@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { SettingsWorkspace } from '../src/ui/SettingsWorkspace.tsx'
+import { sendBackgroundMessage } from '../src/content/bridge.ts'
 import { PulseSettingsPanel } from '../src/ui/PulseSettingsPanel.tsx'
 import {
   AUTO_UPDATE_LABEL,
@@ -139,5 +140,113 @@ describe('SettingsWorkspace privacy and cache', () => {
       await Promise.resolve()
     })
     expect(container?.querySelector('.pulse-settings-error-banner')).toBeNull()
+  })
+
+  it('shows preserved legacy-only channels in Settings and syncs or removes them on click', async () => {
+    const mockedSend = vi.mocked(sendBackgroundMessage)
+    let legacyUnconfirmed = ['legacyonlychan', 'unwantedchan']
+    const defaultImpl = mockedSend.getMockImplementation()
+    mockedSend.mockImplementation(async (message: { type: string; login?: string }) => {
+      if (message.type === 'HEALTH') return { type: 'HEALTH', ok: true }
+      if (message.type === 'GET_UPDATE_CHECK_CAPABILITY') return { type: 'UPDATE_CHECK_CAPABILITY', supported: false, managedBy: 'development' }
+      if (message.type === 'LIST_WATCHLIST') {
+        return {
+          type: 'WATCHLIST',
+          channels: ['confirmedchan', ...legacyUnconfirmed],
+          sync: {
+            overall: 'protected',
+            channels: { confirmedchan: { state: 'protected' } },
+            serverConfirmed: ['confirmedchan'],
+            tombstones: [],
+            legacyUnconfirmed: [...legacyUnconfirmed],
+          },
+        }
+      }
+      if (message.type === 'ADD_WATCHLIST' && message.login) {
+        legacyUnconfirmed = legacyUnconfirmed.filter(item => item !== message.login)
+        return {
+          type: 'WATCHLIST',
+          channels: ['confirmedchan', message.login, ...legacyUnconfirmed],
+          sync: {
+            overall: 'protected',
+            channels: {
+              confirmedchan: { state: 'protected' },
+              [message.login]: { state: 'protected', operation: 'add' },
+            },
+            serverConfirmed: ['confirmedchan', message.login],
+            tombstones: [],
+            ...(legacyUnconfirmed.length > 0 ? { legacyUnconfirmed: [...legacyUnconfirmed] } : {}),
+          },
+        }
+      }
+      if (message.type === 'REMOVE_WATCHLIST' && message.login) {
+        legacyUnconfirmed = legacyUnconfirmed.filter(item => item !== message.login)
+        return {
+          type: 'WATCHLIST',
+          channels: ['confirmedchan', 'legacyonlychan', ...legacyUnconfirmed],
+          sync: {
+            overall: 'protected',
+            channels: {
+              confirmedchan: { state: 'protected' },
+              legacyonlychan: { state: 'protected' },
+            },
+            serverConfirmed: ['confirmedchan', 'legacyonlychan'],
+            tombstones: [],
+            ...(legacyUnconfirmed.length > 0 ? { legacyUnconfirmed: [...legacyUnconfirmed] } : {}),
+          },
+        }
+      }
+      return { ok: true }
+    })
+
+    try {
+      await act(async () => {
+        root?.render(<SettingsWorkspace activeSection="pulse" />)
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+
+      const reviewCard = container?.querySelector('[data-legacy-watchlist-review="true"]')
+      expect(reviewCard).not.toBeNull()
+      expect(container?.querySelector('[data-legacy-watchlist-channel="confirmedchan"]')).toBeNull()
+      const legacyRow = container?.querySelector('[data-legacy-watchlist-channel="legacyonlychan"]')
+      expect(legacyRow).not.toBeNull()
+
+      const confirmBtn = Array.from(legacyRow?.querySelectorAll('button') ?? []).find(btn => btn.textContent?.includes('Confirm & sync')) as HTMLButtonElement | undefined
+      expect(confirmBtn).toBeTruthy()
+      await act(async () => {
+        confirmBtn!.click()
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+
+      expect(mockedSend).toHaveBeenCalledWith({ type: 'ADD_WATCHLIST', login: 'legacyonlychan' })
+      expect(container?.querySelector('[data-legacy-watchlist-channel="legacyonlychan"]')).toBeNull()
+      expect(reviewCard?.textContent).toContain('Confirmed and synced legacyonlychan')
+
+      const unwantedRow = container?.querySelector('[data-legacy-watchlist-channel="unwantedchan"]')
+      const removeBtn = Array.from(unwantedRow?.querySelectorAll('button') ?? []).find(btn => btn.textContent === 'Remove') as HTMLButtonElement | undefined
+      expect(removeBtn).toBeTruthy()
+      await act(async () => {
+        removeBtn!.click()
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+
+      expect(mockedSend).toHaveBeenCalledWith({ type: 'REMOVE_WATCHLIST', login: 'unwantedchan' })
+      expect(container?.querySelector('[data-legacy-watchlist-channel="unwantedchan"]')).toBeNull()
+      expect(container?.textContent).toContain('Removed unwantedchan')
+    } finally {
+      if (defaultImpl) mockedSend.mockImplementation(defaultImpl)
+    }
+  })
+
+  it('hides the legacy watchlist review card when no unconfirmed legacy channels exist', async () => {
+    await act(async () => {
+      root?.render(<SettingsWorkspace activeSection="pulse" />)
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(container?.querySelector('[data-legacy-watchlist-review="true"]')).toBeNull()
   })
 })

@@ -398,6 +398,8 @@ function PulseExperienceSection({ preferences, health, supporterPerks }: { prefe
         />
       </PulseSectionCard>
 
+      <LegacyWatchlistReviewCard />
+
       <PulseSectionCard title="Appearance & placement" headingLevel={3}>
         <PulseBannerControls perks={supporterPerks} />
         <ChatCrestToggles />
@@ -439,6 +441,101 @@ function PulseExperienceSection({ preferences, health, supporterPerks }: { prefe
         </div>
       </PulseSectionCard>
     </section>
+  )
+}
+
+function LegacyWatchlistReviewCard() {
+  const [legacyChannels, setLegacyChannels] = useState<string[]>([])
+  const [busyLogin, setBusyLogin] = useState<string | null>(null)
+  const [status, setStatus] = useState('')
+
+  useEffect(() => {
+    let mounted = true
+    void sendBackgroundMessage({ type: 'LIST_WATCHLIST' })
+      .then(response => {
+        if (!mounted || !response || !('type' in response) || response.type !== 'WATCHLIST') return
+        setLegacyChannels(response.sync?.legacyUnconfirmed ?? [])
+      })
+      .catch(() => undefined)
+    return () => { mounted = false }
+  }, [])
+
+  if (legacyChannels.length === 0 && !status) return null
+
+  async function handleAction(login: string, action: 'confirm' | 'remove'): Promise<void> {
+    setBusyLogin(login)
+    setStatus('')
+    try {
+      const response = await sendBackgroundMessage({
+        type: action === 'confirm' ? 'ADD_WATCHLIST' : 'REMOVE_WATCHLIST',
+        login,
+      })
+      const failure = backgroundErrorMessage(response, 'Could not update saved channel')
+      if (failure || !('type' in response) || response.type !== 'WATCHLIST') {
+        setStatus(failure ?? 'Could not update saved channel')
+        return
+      }
+      setLegacyChannels(response.sync?.legacyUnconfirmed ?? [])
+      if (action === 'remove') {
+        setStatus(`Removed ${login}`)
+      } else {
+        const channelState = response.sync?.channels?.[login]?.state
+        setStatus(
+          channelState === 'protected'
+            ? `Confirmed and synced ${login}`
+            : channelState === 'unauthorized'
+              ? `Confirmed ${login}; connect your device to finish syncing`
+              : `Confirmed ${login}; sync will retry automatically`,
+        )
+      }
+    } catch {
+      setStatus('Could not update saved channel')
+    } finally {
+      setBusyLogin(null)
+    }
+  }
+
+  return (
+    <PulseSectionCard title="Saved channels to confirm" headingLevel={3}>
+      <div data-legacy-watchlist-review="true">
+        {legacyChannels.length > 0 ? (
+          <>
+            <p className="pulse-settings-hint">
+              These channels came from an earlier version of Pulse and were not synced automatically. Confirm the ones you want to protect, or remove any you do not recognize.
+            </p>
+            <ul className="pulse-settings-watchlist">
+              {legacyChannels.map(login => (
+                <li key={login} data-legacy-watchlist-channel={login}>
+                  <span>
+                    <strong>{login}</strong>
+                    <small>Saved locally · waiting for your confirmation</small>
+                  </span>
+                  <div className="pulse-settings-actions-row">
+                    <button
+                      type="button"
+                      className="pulse-secondary-btn"
+                      disabled={busyLogin !== null}
+                      onClick={() => void handleAction(login, 'confirm')}
+                    >
+                      {busyLogin === login ? 'Syncing…' : 'Confirm & sync'}
+                    </button>
+                    <button
+                      type="button"
+                      className="pulse-link-btn"
+                      disabled={busyLogin !== null}
+                      onClick={() => void handleAction(login, 'remove')}
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : null}
+        {status ? <p className="pulse-settings-hint" role="status">{status}</p> : null}
+      </div>
+    </PulseSectionCard>
   )
 }
 

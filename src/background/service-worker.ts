@@ -62,15 +62,17 @@ import {
   trackDiagnosticsWork,
   trustedDiagnosticsBuildMeta,
 } from '../shared/extensionDiagnostics.ts'
-import { getBackendUrl, getProtectSyncState, getSessionCoverage, getSessionPulse, getSupporterPaintStyle, isHostedBackendUrl, setAutoUpdateEnabled, cacheSessionPulseIfEnabled, setProtectSyncState, setSessionCoverage, type ProtectSyncStorageState, type PulseCacheWindow } from '../shared/storage.ts'
+import { getBackendUrl, getSessionCoverage, getSessionPulse, getSupporterPaintStyle, isHostedBackendUrl, setAutoUpdateEnabled, cacheSessionPulseIfEnabled, setSessionCoverage, type ProtectSyncStorageState, type PulseCacheWindow } from '../shared/storage.ts'
 import { sanitizePulseErrorMessage } from '../shared/pulseError.ts'
 import { DEFAULT_SUPPORTER_PAINT } from '../shared/supporterPaint.ts'
 import {
-  addToWatchlist,
-  getWatchlist,
-  normalizeWatchlist,
-  removeFromWatchlist,
-} from '../shared/watchlist.ts'
+  loadTrustedWatchlist,
+  recordTrustedWatchlistAdd,
+  recordTrustedWatchlistRemove,
+  resetTrustedProtectPrincipalIfChanged,
+  updateTrustedWatchlist,
+  type TrustedWatchlistIntentRecord,
+} from './watchlistIntent.ts'
 import {
   appendPulseDebugEntryDirect,
   clearPulseDebugLog,
@@ -96,7 +98,6 @@ import {
 import {
   classifyProtectError,
   classifyProtectHttpStatus,
-  planWatchlistStorageDelta,
   protectStatusMessage,
 } from './alwaysTrackedSync.ts'
 import {
@@ -117,8 +118,6 @@ const watchCoord = createWatchCoordinatorState()
 const extensionHealthCache = createExtensionHealthCache()
 /** Soft stale-refresh notice for content overlays (non-fatal). */
 const softStaleFailureByLogin = new Map<string, number>()
-/** Suppress storage-listener sync while message handlers own the mutation. */
-let suppressWatchlistStorageSync = false
 
 type ProtectWriteOutcome = {
   login: string
@@ -131,7 +130,16 @@ type ProtectWriteOutcome = {
 async function executeProtectWrite(login: string, track: boolean): Promise<ProtectWriteOutcome> {
   const operation: ProtectSyncOperation = track ? 'add' : 'remove'
   try {
-    const result = (await hostedBackend())
+    const hosted = await hostedBackend()
+    if (hosted && !isDeviceCredentialLive(await getDeviceCredential())) {
+      return {
+        login,
+        operation,
+        state: 'unauthorized',
+        message: protectStatusMessage('unauthorized', operation),
+      }
+    }
+    const result = hosted
       ? track ? await addPulseWatchlist(login) : await deletePulseWatchlist(login)
       : await setAlwaysTracked(login, track)
     if (result.ok) {
@@ -166,15 +174,6 @@ async function applyAlwaysTrackedPlan(plan: {
   ])
 }
 
-async function withWatchlistMutationOwnership<T>(fn: () => Promise<T>): Promise<T> {
-  suppressWatchlistStorageSync = true
-  try {
-    return await fn()
-  } finally {
-    suppressWatchlistStorageSync = false
-  }
-}
-
 async function hostedBackend(): Promise<boolean> {
   return isHostedBackendUrl(await getBackendUrl())
 }
@@ -189,7 +188,11 @@ const PROTECT_STATE_PRIORITY: Record<ProtectSyncState | 'idle', number> = {
   unauthorized: 6,
 }
 
-function statusFromStorageState(state: ProtectSyncStorageState, localChannels: string[]): WatchlistSyncStatus {
+function statusFromStorageState(
+  state: ProtectSyncStorageState,
+  localChannels: string[],
+  unconfirmedLegacy: string[] = [],
+): WatchlistSyncStatus {
   const channels: Record<string, ProtectChannelSyncStatus> = {}
   const visibleLogins = new Set([...localChannels, ...state.tombstones])
   for (const login of visibleLogins) {
@@ -213,6 +216,7 @@ function statusFromStorageState(state: ProtectSyncStorageState, localChannels: s
     channels,
     serverConfirmed: [...state.serverConfirmed],
     tombstones: [...state.tombstones],
+    ...(unconfirmedLegacy.length > 0 ? { legacyUnconfirmed: [...unconfirmedLegacy] } : {}),
   }
 }
 
@@ -238,8 +242,18 @@ function markProtectPlanPending(
   }
 }
 
-function applyProtectOutcomes(state: ProtectSyncStorageState, outcomes: ProtectWriteOutcome[]): void {
+function applyProtectOutcomes(
+  record: TrustedWatchlistIntentRecord,
+  outcomes: ProtectWriteOutcome[],
+): void {
+  const state = record.syncState
   for (const outcome of outcomes) {
+    if (outcome.operation === 'add' && (!record.channels.includes(outcome.login) || record.unconfirmedLegacy.includes(outcome.login))) {
+      continue
+    }
+    if (outcome.operation === 'remove' && (record.channels.includes(outcome.login) || !state.tombstones.includes(outcome.login))) {
+      continue
+    }
     if (outcome.state === 'removed') {
       state.serverConfirmed = state.serverConfirmed.filter(login => login !== outcome.login)
       state.tombstones = state.tombstones.filter(login => login !== outcome.login)
@@ -291,19 +305,6 @@ function markProtectReadFailure(
       operation: 'remove',
       message: protectStatusMessage(status, 'remove'),
     })
-  }
-}
-
-async function resetProtectPrincipalIfChanged(
-  state: ProtectSyncStorageState,
-  principalId: string | undefined,
-  localChannels: string[],
-): Promise<void> {
-  if (state.principalId === principalId) return
-  state.principalId = principalId
-  state.serverConfirmed = []
-  for (const login of localChannels) {
-    setProtectChannelState(state, login, { state: 'pending', operation: 'add' })
   }
 }
 
@@ -482,11 +483,10 @@ async function getDeviceAuthStatus(): Promise<DeviceAuthStatus> {
 }
 
 async function markProtectCredentialUnavailable(message: string): Promise<void> {
-  const channels = await getWatchlist().catch(() => [])
-  const state = await getProtectSyncState()
-  state.serverConfirmed = []
-  markProtectReadFailure(state, channels, state.tombstones, new Error(message))
-  await setProtectSyncState(state)
+  await updateTrustedWatchlist(draft => {
+    draft.syncState.serverConfirmed = []
+    markProtectReadFailure(draft.syncState, draft.channels, draft.syncState.tombstones, new Error(message))
+  }).catch(() => undefined)
 }
 
 function senderIsExtensionPage(sender: chrome.runtime.MessageSender): boolean {
@@ -588,89 +588,115 @@ async function ensureTracked(login: string): Promise<void> {
   )
 }
 
-async function syncWatchlistToBackend(force = false): Promise<string[]> {
-  let channels: string[] | null = null
-  try {
-    channels = await getWatchlist()
-  } catch {
-    channels = null
-  }
-
-  if (channels == null) return []
-
+async function syncWatchlistToBackend(force = false): Promise<TrustedWatchlistIntentRecord | null> {
   const hosted = await hostedBackend()
   const credential = hosted ? await getDeviceCredential() : null
-  const state = await getProtectSyncState()
-  await resetProtectPrincipalIfChanged(state, credential?.principalId, channels)
+  const principalId = credential?.principalId
+
+  let initial: TrustedWatchlistIntentRecord
+  try {
+    const updated = await updateTrustedWatchlist(draft => {
+      resetTrustedProtectPrincipalIfChanged(draft, principalId)
+      if (hosted && !isDeviceCredentialLive(credential)) {
+        draft.syncState.serverConfirmed = []
+        markProtectReadFailure(
+          draft.syncState,
+          draft.channels,
+          draft.syncState.tombstones,
+          new Error('device_authorization_required'),
+        )
+      }
+    })
+    initial = updated.record
+  } catch {
+    return null
+  }
 
   if (hosted && !isDeviceCredentialLive(credential)) {
-    state.serverConfirmed = []
-    markProtectReadFailure(state, channels, state.tombstones, new Error('device_authorization_required'))
-    await setProtectSyncState(state)
-    return channels
+    return initial
   }
 
   let serverChannels: string[]
   try {
     serverChannels = hosted ? await fetchPulseWatchlist() : await fetchAlwaysTracked()
   } catch (error) {
-    markProtectReadFailure(state, channels, state.tombstones, error)
-    await setProtectSyncState(state)
-    return channels
+    try {
+      const failed = await updateTrustedWatchlist(draft => {
+        markProtectReadFailure(draft.syncState, draft.channels, draft.syncState.tombstones, error)
+      })
+      return failed.record
+    } catch {
+      return null
+    }
   }
 
-  state.serverConfirmed = [...new Set(serverChannels)].sort()
-  const plan = { trackTrue: [] as string[], trackFalse: [...state.tombstones] }
-  for (const login of channels) {
-    if (state.serverConfirmed.includes(login)) {
-      setProtectChannelState(state, login, { state: 'protected' })
-      state.tombstones = state.tombstones.filter(item => item !== login)
-      continue
-    }
-    const existing = state.channels[login]
-    if (existing?.state === 'protected') {
-      setProtectChannelState(state, login, { state: 'pending', operation: 'add' })
-    }
-    if (shouldRetryProtectAdd(state.channels[login], force)) {
-      plan.trackTrue.push(login)
+  let plan: { trackTrue: string[]; trackFalse: string[] }
+  let afterPlan: TrustedWatchlistIntentRecord
+  try {
+    const planned = await updateTrustedWatchlist(draft => {
+      const state = draft.syncState
+      state.serverConfirmed = [...new Set(serverChannels)].sort()
+      const channelSet = new Set(draft.channels)
+      const unconfirmedSet = new Set(draft.unconfirmedLegacy)
+      const nextPlan = {
+        trackTrue: [] as string[],
+        trackFalse: state.tombstones.filter(login => !channelSet.has(login)),
+      }
+      for (const login of draft.channels) {
+        if (state.serverConfirmed.includes(login)) {
+          setProtectChannelState(state, login, { state: 'protected' })
+          state.tombstones = state.tombstones.filter(item => item !== login)
+          unconfirmedSet.delete(login)
+          continue
+        }
+        // Pre-upgrade legacy-only channels stay visible in `draft.channels`, but
+        // never auto-add to the backend until explicitly chosen via ADD_WATCHLIST.
+        if (unconfirmedSet.has(login)) {
+          delete state.channels[login]
+          continue
+        }
+        const existing = state.channels[login]
+        if (existing?.state === 'protected') {
+          setProtectChannelState(state, login, { state: 'pending', operation: 'add' })
+        }
+        if (shouldRetryProtectAdd(state.channels[login], force)) {
+          nextPlan.trackTrue.push(login)
+        }
+      }
+      draft.unconfirmedLegacy = [...unconfirmedSet].sort()
+      markProtectPlanPending(state, nextPlan)
+      return nextPlan
+    })
+    plan = planned.value
+    afterPlan = planned.record
+  } catch {
+    return null
+  }
+
+  let latest = afterPlan
+  if (plan.trackTrue.length > 0 || plan.trackFalse.length > 0) {
+    const outcomes = await applyAlwaysTrackedPlan(plan)
+    try {
+      const applied = await updateTrustedWatchlist(draft => {
+        applyProtectOutcomes(draft, outcomes)
+      })
+      latest = applied.record
+    } catch {
+      return null
     }
   }
-  markProtectPlanPending(state, plan)
-  const outcomes = await applyAlwaysTrackedPlan(plan)
-  applyProtectOutcomes(state, outcomes)
-  await setProtectSyncState(state)
 
   if (!hosted) {
-    for (const login of channels) {
+    const unconfirmed = new Set(latest.unconfirmedLegacy)
+    for (const login of latest.channels) {
+      if (unconfirmed.has(login)) continue
       if (!isTracked(login)) {
         await ensureTracked(login)
       }
     }
   }
 
-  return channels ?? []
-}
-
-async function syncWatchlistStorageDelta(
-  oldValue: unknown,
-  newValue: unknown,
-): Promise<void> {
-  const plan = planWatchlistStorageDelta(
-    normalizeWatchlist(oldValue),
-    normalizeWatchlist(newValue),
-  )
-  if (plan.trackTrue.length === 0 && plan.trackFalse.length === 0) return
-  const state = await getProtectSyncState()
-  const hosted = await hostedBackend()
-  const credential = hosted ? await getDeviceCredential() : null
-  await resetProtectPrincipalIfChanged(state, credential?.principalId, normalizeWatchlist(newValue))
-  for (const login of plan.trackTrue) {
-    state.tombstones = state.tombstones.filter(item => item !== login)
-  }
-  markProtectPlanPending(state, plan)
-  const outcomes = await applyAlwaysTrackedPlan(plan)
-  applyProtectOutcomes(state, outcomes)
-  await setProtectSyncState(state)
+  return latest
 }
 
 const PAST_VODS_CACHE_MS = 5 * 60 * 1000
@@ -706,14 +732,10 @@ bindReplayLookups({
   },
 })
 
-if (chrome.storage?.onChanged) {
-  chrome.storage.onChanged.addListener((changes, areaName) => {
-    // autoUpdateEnabled is read by content livePoll; SW does not own recurring timers.
-    if (areaName !== 'sync' || !changes.watchlist) return
-    if (suppressWatchlistStorageSync) return
-    void syncWatchlistStorageDelta(changes.watchlist.oldValue, changes.watchlist.newValue)
-  })
-}
+// Do not sync chrome.storage.sync.watchlist changes from storage.onChanged:
+// storage.sync is writable by Twitch content scripts and onChanged carries no
+// sender identity, so reacting to it would bypass the extension-page boundary
+// on ADD_WATCHLIST / REMOVE_WATCHLIST / SYNC_WATCHLIST.
 
 // Firefox users can withdraw this browser-owned permission outside Settings.
 // Deny synchronously in this worker and remove its separate analytics grant.
@@ -1098,11 +1120,7 @@ chrome.runtime.onMessage.addListener((rawMessage, sender, sendResponse) => {
         }
         case 'REVOKE_DEVICE': {
           await revokeDevice()
-          const revokedChannels = await getWatchlist().catch(() => [])
-          const revokedState = await getProtectSyncState()
-          revokedState.serverConfirmed = []
-          markProtectReadFailure(revokedState, revokedChannels, revokedState.tombstones, new Error('device_authorization_required'))
-          await setProtectSyncState(revokedState)
+          await markProtectCredentialUnavailable('device_authorization_required')
           sendResponse({
             type: 'DEVICE_AUTH',
             status: { connected: false, state: 'unauthorized', error: 'device_revoked' },
@@ -1220,37 +1238,97 @@ chrome.runtime.onMessage.addListener((rawMessage, sender, sendResponse) => {
           return
         }
         case 'LIST_WATCHLIST': {
-          const channels = await getWatchlist()
-          const state = await getProtectSyncState()
-          sendResponse({ type: 'WATCHLIST', channels, sync: statusFromStorageState(state, channels) } satisfies BackgroundResponse)
+          const record = await loadTrustedWatchlist()
+          if (!record) {
+            sendResponse({ type: 'WATCHLIST', channels: [], error: 'watchlist_storage_unavailable' } satisfies BackgroundResponse)
+            return
+          }
+          sendResponse({
+            type: 'WATCHLIST',
+            channels: record.channels,
+            sync: statusFromStorageState(record.syncState, record.channels, record.unconfirmedLegacy),
+          } satisfies BackgroundResponse)
           return
         }
         case 'ADD_WATCHLIST': {
-          const result = await withWatchlistMutationOwnership(async () => {
-            const previous = await getWatchlist()
-            const next = await addToWatchlist(message.login)
-            await syncWatchlistStorageDelta(previous, next)
-            return next
-          })
-          const state = await getProtectSyncState()
-          sendResponse({ type: 'WATCHLIST', channels: result, sync: statusFromStorageState(state, result) } satisfies BackgroundResponse)
+          const hosted = await hostedBackend()
+          const credential = hosted ? await getDeviceCredential() : null
+          let added: Awaited<ReturnType<typeof recordTrustedWatchlistAdd>>
+          try {
+            added = await recordTrustedWatchlistAdd(message.login, credential?.principalId, true)
+          } catch (err) {
+            sendResponse({
+              type: 'WATCHLIST',
+              channels: [],
+              error: err instanceof Error && err.message === 'invalid_channel' ? 'invalid_channel' : 'watchlist_storage_unavailable',
+            } satisfies BackgroundResponse)
+            return
+          }
+          let latest = added.record
+          if (added.needsBackendAdd) {
+            const outcome = await executeProtectWrite(added.login, true)
+            try {
+              const applied = await updateTrustedWatchlist(draft => {
+                applyProtectOutcomes(draft, [outcome])
+              })
+              latest = applied.record
+            } catch {
+              sendResponse({ type: 'WATCHLIST', channels: latest.channels, error: 'watchlist_storage_unavailable' } satisfies BackgroundResponse)
+              return
+            }
+          }
+          sendResponse({
+            type: 'WATCHLIST',
+            channels: latest.channels,
+            sync: statusFromStorageState(latest.syncState, latest.channels, latest.unconfirmedLegacy),
+          } satisfies BackgroundResponse)
           return
         }
         case 'REMOVE_WATCHLIST': {
-          const result = await withWatchlistMutationOwnership(async () => {
-            const previous = await getWatchlist()
-            const next = await removeFromWatchlist(message.login)
-            await syncWatchlistStorageDelta(previous, next)
-            return next
-          })
-          const state = await getProtectSyncState()
-          sendResponse({ type: 'WATCHLIST', channels: result, sync: statusFromStorageState(state, result) } satisfies BackgroundResponse)
+          const hosted = await hostedBackend()
+          const credential = hosted ? await getDeviceCredential() : null
+          let removed: Awaited<ReturnType<typeof recordTrustedWatchlistRemove>>
+          try {
+            removed = await recordTrustedWatchlistRemove(message.login, credential?.principalId, true)
+          } catch {
+            sendResponse({
+              type: 'WATCHLIST',
+              channels: [],
+              error: 'watchlist_storage_unavailable',
+            } satisfies BackgroundResponse)
+            return
+          }
+          let latest = removed.record
+          if (removed.login && removed.needsBackendRemove) {
+            const outcome = await executeProtectWrite(removed.login, false)
+            try {
+              const applied = await updateTrustedWatchlist(draft => {
+                applyProtectOutcomes(draft, [outcome])
+              })
+              latest = applied.record
+            } catch {
+              sendResponse({ type: 'WATCHLIST', channels: latest.channels, error: 'watchlist_storage_unavailable' } satisfies BackgroundResponse)
+              return
+            }
+          }
+          sendResponse({
+            type: 'WATCHLIST',
+            channels: latest.channels,
+            sync: statusFromStorageState(latest.syncState, latest.channels, latest.unconfirmedLegacy),
+          } satisfies BackgroundResponse)
           return
         }
         case 'SYNC_WATCHLIST': {
-          const channels = await syncWatchlistToBackend()
-          const state = await getProtectSyncState()
-          sendResponse({ type: 'SYNC_WATCHLIST', channels, sync: statusFromStorageState(state, channels) } satisfies BackgroundResponse)
+          const record = await syncWatchlistToBackend()
+          if (!record) {
+            sendResponse({ type: 'SYNC_WATCHLIST', channels: [], error: 'watchlist_storage_unavailable' } satisfies BackgroundResponse)
+            return
+          }
+          sendResponse({
+            type: 'SYNC_WATCHLIST',
+            channels: record.channels,
+            sync: statusFromStorageState(record.syncState, record.channels, record.unconfirmedLegacy),
+          } satisfies BackgroundResponse)
           return
         }
         case 'HUB_SNAPSHOT': {
