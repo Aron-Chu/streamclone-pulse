@@ -17,7 +17,10 @@ export interface EchoView { destroy(): void; seek(t: number): void; play(): void
 const PILLS = ['#ff5c5c', '#6b8cff', '#3fbf5a', '#e46a5a', '#ff9a6b', '#a8d65a', '#ff7a45', '#4cc38a', '#e8b84a', '#e0904f', '#73b9be', '#52a8ff', '#ff86c3', '#b07bff', '#41f0a0']
 // About 20 lines a second is as fast as an eye can follow; above that, one line in every N is drawn and the canvas says so.
 const NICE = [1, 2, 3, 4, 5, 10, 20, 50, 100]
-const everyFor = (perMin: number) => NICE.find(n => perMin / 60 / n <= 20) ?? 100
+const everyFor = (perMin: number, minutesPerSecond: number) => {
+  const minimum = Math.max(1, Math.ceil(perMin * minutesPerSecond / 20))
+  return NICE.find(n => n >= minimum) ?? minimum
+}
 
 function poisson(lambda: number, random: () => number): number {
   let k = 0, p = Math.exp(-lambda), sum = p
@@ -140,7 +143,7 @@ export function startEcho(canvas: HTMLCanvasElement, minutes: readonly EchoMinut
   const fillStill = () => {
     const random = seeded(Math.round((clock.t + 40) * 997) + options.seed)
     const minute = minuteAt(clock.t)
-    lines = []; offset = 0; every = everyFor(minute.chat)
+    lines = []; offset = 0; every = everyFor(minute.chat, clock.speed)
     let filled = 0
     while (filled < height + lineH) { const line = makeLine(minute, random); lines.unshift(line); filled += line.height }
     draw()
@@ -157,11 +160,12 @@ export function startEcho(canvas: HTMLCanvasElement, minutes: readonly EchoMinut
     const dt = Math.min(0.05, (now - (last || now)) / 1000)
     last = now
     if (document.hidden || !clock.playing) return
+    const previous = clock.t
     clock.t += dt * clock.speed
     if (clock.stopAt != null && clock.t >= clock.stopAt) { clock.t = clock.stopAt; clock.playing = false }
     const minute = minuteAt(clock.t)
-    every = everyFor(minute.chat)
-    acc += rateAt(clock.t) / 60 / every * dt
+    every = everyFor(minute.chat, clock.speed)
+    acc += rateAt(clock.t) * (clock.t - previous) / every
     let spawn = Math.floor(acc); acc -= spawn
     spawn = Math.min(spawn, Math.ceil(height / lineH) + 2)
     for (let index = 0; index < spawn; index += 1) { const line = makeLine(minute, Math.random); lines.push(line); offset += line.height }

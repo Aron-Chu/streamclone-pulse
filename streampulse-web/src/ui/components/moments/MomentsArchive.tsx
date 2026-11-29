@@ -207,22 +207,26 @@ export function MomentsArchive({ params, now, retention, ranked, scope, validati
   }
   // Next walks the list in its own sort and filters; past the loaded rows it loads the server's next page first.
   const next = selected ? archiveNext(rows, selected.key, ranked.canLoad && !query && !ranked.limited) : null
-  const waitingNext = useRef<number | null>(null)
+  const waitingNext = useRef<{ key: string; scope: string } | null>(null)
+  const nextScope = JSON.stringify([scopeKey, scope, creator])
   const onNext = () => {
     if (!next) return
     if (next.moment) { showMoment(next.moment, null); return }
-    waitingNext.current = next.position - 1
+    if (!selected) return
+    waitingNext.current = { key: selected.key, scope: nextScope }
     ranked.loadMore()
   }
   useEffect(() => {
     const want = waitingNext.current
     if (want == null) return
-    const row = rows[want]
+    if (want.key !== current.current || want.key !== selected?.key || want.scope !== nextScope) { waitingNext.current = null; return }
+    const at = rows.findIndex(row => row.key === want.key)
+    const row = at >= 0 ? rows[at + 1] : undefined
     if (row) { waitingNext.current = null; showMoment(row, null) }
     else if (!ranked.loading) waitingNext.current = null
     // Only the rows arriving (or the read ending) moves Next on.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, ranked.loading])
+  }, [rows, ranked.loading, selected?.key, nextScope])
   // What the list is filtered to, in the pill's words: the day, the streamer, the game, the search.
   const gameName = !category ? null : category === ARCHIVE_UNKNOWN_GAME || category === '__unknown__' ? 'Unknown game'
     : v2 ? data?.facets.find(facet => facet.categoryId === category)?.category ?? null : category
@@ -231,12 +235,12 @@ export function MomentsArchive({ params, now, retention, ranked, scope, validati
   const clearFilters = () => {
     setQuery('')
     onParams({ day: null, pick: null, categoryId: null, category: null, categoryMissing: null, scope: null, creator: null,
-      ...(creator && !range?.months.some(item => item.month === month) ? { month: null } : {}) }, true)
+      month: creator && !range?.months.some(item => item.month === month) ? null : month }, true)
     toTop('browse')
   }
   // A link to one game's moment that is the only match: the day's (or month's) other games, from the server's facets.
   const seeMore = archiveSeeMore(rows.length, Boolean(category), query, ranked.canLoad, data?.facets ?? [])
-  const rankWords = selected ? archiveRankWords(selectedIndex + 1, query ? rows.length : data?.eligibility.rankedDetections ?? rows.length,
+  const rankWords = selected && !ranked.retained ? archiveRankWords(selectedIndex + 1, query ? rows.length : data?.eligibility.rankedDetections ?? rows.length,
     { game: gameName, creator, query, where: scopeLabel, day: Boolean(day), newest: shownOrder === 'newest', top: ranksTop }) : ''
   // Compare reads the other channel's moment from the loaded list, else its UTC day (archiveCompareMoment).
   const items = data?.items

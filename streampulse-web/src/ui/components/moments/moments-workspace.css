@@ -416,7 +416,7 @@ a.moments-creator-link:hover strong { text-decoration: underline; text-underline
 .moments-workspace :is(button,a,input,select,summary):focus-visible { outline: 2px solid var(--fma-accent-text); outline-offset: 3px; }
 @media (prefers-reduced-motion: no-preference) {
   .moments-loading__row, .moments-loading-top { animation: moments-loading-breathe 1.8s ease-in-out infinite alternate; }
-  .moments-workspace :is(button,a,select,input) { transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease, scale 260ms cubic-bezier(.34, 1.56, .64, 1); }
+  .moments-workspace :is(button,a,select,input):not(.mr *) { transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease, scale 260ms cubic-bezier(.34, 1.56, .64, 1); }
   /* the approved press (2026-10-21): a button dips and springs back; cards and wide rows dip less */
   .moments-workspace button:where(:not(.maa *, .mr *), .moment-select > button, .moments-notice button):not(:disabled):active { scale: .96; transition-duration: 140ms, 140ms, 140ms, 140ms, 70ms; }
   .moments-workspace :is(.moments-category-track > button, .nc-card-hit):not(:disabled):active { scale: .985; }

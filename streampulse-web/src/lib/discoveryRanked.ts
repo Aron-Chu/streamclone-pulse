@@ -137,9 +137,8 @@ function readArchiveScope(params: URLSearchParams, now: Date, archiveFrom: strin
   const to = day ? date(Date.parse(day) + DAY) : monthEnd < archiveThroughExclusive ? monthEnd : archiveThroughExclusive
   const categoryId = archiveGameFilter(params, 2)
   const creatorScope = params.get('scope') === 'creator' || (!params.has('scope') && params.get('collection') === 'history' && params.has('creator'))
-  const asked = params.get('sort')
-  if (asked && asked !== 'top' && asked !== 'volume' && asked !== 'newest') throw new Error('Choose Biggest or Newest.')
-  const sort: RankedSort = asked === 'top' ? 'top' : params.get('order') === 'newest' ? 'newest' : 'volume'
+  const sort = params.get('sort') || (params.get('order') === 'newest' ? 'newest' : 'volume')
+  if (sort !== 'top' && sort !== 'volume' && sort !== 'newest') throw new Error('Choose Biggest or Newest.')
   const scope: RankedScope = { from, to, creator: creatorScope ? (params.get('creator') || '').trim().toLowerCase() : '', category: '', categoryMissing: false,
     sort, version: 2, ...(categoryId ? { categoryId } : {}) }
   validateScope(scope, now)

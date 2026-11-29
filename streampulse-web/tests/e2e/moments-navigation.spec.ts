@@ -189,7 +189,7 @@ test('a History failure keeps the creator scope and offers Latest', async ({ pag
   await expect(page.getByRole('heading', { name: 'The archive’s dates couldn’t be checked.' })).toBeVisible()
   await expect(page).toHaveURL(/[?&]scope=creator/)
   await expect(page).toHaveURL(/[?&]creator=forsen/)
-  await expect(page.locator('section[data-mark^="20"]')).toHaveCount(0)
+  await expect(page.locator('[data-mark]:not([data-mark="live"])')).toHaveCount(0)
   const notice = page.locator('.mr-notice')
   await expect(notice.getByRole('button', { name: 'Try again' })).toBeVisible()
   await expect(notice.getByRole('link', { name: 'Browse Latest moments', exact: true })).toHaveAttribute('href', '/analytics/moments?view=recent')

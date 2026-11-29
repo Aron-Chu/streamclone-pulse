@@ -224,11 +224,11 @@ export function MomentsArchiveCard({ moment, archive = false, newest = false, ra
   const closeCompare = useCallback(() => { cmpFocus.current = 'go'; setCmp(null) }, [])
   const browsing = phone?.browsing ?? false
   const loadCompare = phone?.loadCompare
-  const compared = cmp && cmp.step === 'ready' && cmp.other?.window ? cmp.other : null
+  const compared = canCompare && cmp && cmp.step === 'ready' && cmp.other?.window ? cmp.other : null
 
   // Moving to another moment ends a replay and a comparison, as on the board; so does opening Browse.
   useEffect(() => { setEchoOn(false); setCmp(null) }, [moment.key])
-  useEffect(() => { if (browsing) setCmp(null) }, [browsing])
+  useEffect(() => { if (browsing || !canCompare) setCmp(null) }, [browsing, canCompare])
   // The chosen channel's moment: the list's own copy, or its day read once; a miss or a failed read says so.
   const loading = cmp && cmp.step === 'load' ? cmp : null
   useEffect(() => {
@@ -294,7 +294,7 @@ export function MomentsArchiveCard({ moment, archive = false, newest = false, ra
         </div>}
     </header>
     <p className="mac-rank">{phone ? phone.rank : <>#{moment.rank.toLocaleString()}{rankTotal != null ? ` of ${rankTotal.toLocaleString()}` : ''} in {scopeLabel}, {newest ? 'newest first' : 'by chat a minute'}</>}</p>
-    {compared && minutes.window ? <CompareCharts hero={moment} heroWindow={minutes.window} other={compared} time={cmpTime} heroAvatar={avatar} otherAvatar={phone!.nightAvatar(compared.login)} />
+    {compared && phone && minutes.window ? <CompareCharts hero={moment} heroWindow={minutes.window} other={compared} time={cmpTime} heroAvatar={avatar} otherAvatar={phone.nightAvatar(compared.login)} />
     : <figure className="mac-figure" data-stage={stage} data-echo={echoOn ? '' : undefined} data-state={geometry ? 'chart' : minutes.status}>
       <div className="mac-wash" aria-hidden="true">{photo ? <img src={photo} alt="" width={480} height={270} decoding="async" referrerPolicy="no-referrer" /> : art}</div>
       <div className="mac-dim" aria-hidden="true" />

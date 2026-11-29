@@ -145,7 +145,7 @@
 .mr-scrim { position: absolute; inset: 0; background: color-mix(in srgb, var(--fma-bg) 72%, transparent); }
 .mr-pk, .mr-dt { position: absolute; border: 1px solid var(--fma-border); background: var(--sp-popover, #18181b); box-shadow: 0 12px 32px #0006; color: var(--fma-text); }
 .mr .mr-pk:focus-visible, .mr .mr-dt:focus-visible { outline: none; }
-.mr-pk { display: grid; gap: 10px; width: min(392px, calc(100vw - 24px)); padding: 14px 14px 12px; border-radius: 12px; }
+.mr-pk { display: grid; max-height: calc(100dvh - 20px); overflow-y: auto; gap: 10px; width: min(392px, calc(100vw - 24px)); padding: 14px 14px 12px; border-radius: 12px; }
 .mr-layer[data-phone] .mr-pk { inset: auto 0 0; width: auto; max-height: 90dvh; overflow-y: auto; padding: 14px 16px max(18px, env(safe-area-inset-bottom)); border-width: 1px 0 0; border-radius: 14px 14px 0 0; }
 .mr-pk-nav { display: flex; align-items: center; gap: 6px; }
 .mr-pk-nav h2 { flex: 1; font-size: 15px; font-weight: 700; text-align: center; }

@@ -485,7 +485,7 @@ export default function AnalyticsMomentsPage() {
 
 function MomentsRiverPage() {
   return <AnalyticsFigmaShell hideSidebar><main id="analytics-main" className="moments-workspace" tabIndex={-1}>
-    <header className="moments-heading"><div><h1>Moments</h1><p>Every big chat reaction, day by day, back to the start of the archive.</p></div><Link to="/analytics">Live activity →</Link></header>
+    <header className="moments-heading"><div><h1>Moments</h1><p>Every big chat reaction, day by day, back to the start of the archive.</p></div><nav aria-label="More activity"><Link to="/analytics/moments?view=recent">Latest moments</Link> · <Link to="/analytics">Live activity →</Link></nav></header>
     <MomentsRiver avatar={moment => <MomentAvatar moment={moment} />} />
   </main></AnalyticsFigmaShell>
 }
@@ -667,7 +667,8 @@ function MomentsWorkspace() {
   if (chosen && selectionId) {
     const current = placement.current
     const listed = naturalIndex >= 0 ? { row: filtered[naturalIndex]!, previousKey: filtered[naturalIndex - 1]?.key ?? null, index: naturalIndex } : null
-    if (current) {
+    if (historyMode) placement.current = { id: selectionId, mode: 'standalone', moment: chosen }
+    else if (current) {
       current.moment = chosen
       if (current.mode === 'inline' && listed) Object.assign(current, listed)
       else if (current.mode === 'inline' && listSettled && !filtered.some(moment => moment.key === current.row?.key)) {
@@ -1174,6 +1175,7 @@ function MomentsWorkspace() {
     <div id="moments-view-panel" role="tabpanel" aria-labelledby={`moments-view-tab-${view}`}>
     {clipsOn && view === 'clips' && NativeClipsLibrary ? <Suspense fallback={null}><NativeClipsLibrary onOpenMoments={() => { changeView('recent'); document.getElementById('moments-view-tab-recent')?.focus() }} /></Suspense>
       // History is the Moments archive (round 4 board, 27 Nov): its own controls, list and card.
+      : historyMode && chosen ? <MomentInlineReveal open standalone id={DETAIL_ID} animate={!swapping} onInsidePress={markInsidePress}>{detail}</MomentInlineReveal>
       : historyMode ? <Suspense fallback={null}><MomentsArchive params={params} now={certifiedClock} retention={retention} ranked={ranked} scope={rankedScope} validation={rankedValidation}
         onParams={(values, replace) => update(values, replace)} avatar={moment => <MomentAvatar moment={moment} />} /></Suspense> : <>
     {/* On phones Latest's explainer is one line, the rest behind 'How it works' (F1, 11-13); wider, it reads as before. */}

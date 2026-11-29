@@ -88,7 +88,7 @@ test('a History outage says the dates could not be checked, offers a retry, and 
   await expect(notice.getByRole('button', { name: 'Try again' })).toBeVisible()
   await expect(notice.getByRole('link', { name: 'Browse Latest moments' })).toHaveAttribute('href', '/analytics/moments?view=recent')
   // No day is drawn as a quiet one, and nothing is ranked from a range nobody checked.
-  await expect(page.locator('section[data-mark^="20"]')).toHaveCount(0)
+  await expect(page.locator('[data-mark]:not([data-mark="live"])')).toHaveCount(0)
   expect(requests).toHaveLength(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })

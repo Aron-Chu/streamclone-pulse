@@ -55,6 +55,16 @@ it('keeps Latest at its own address without requesting undeployed ranked discove
   expect(fetch).not.toHaveBeenCalled()
   expect(screen.queryByText('Top measured moments')).toBeNull()
 })
+it('opens a legacy History bookmark even when its moment is outside the ranked page', async () => {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+  Element.prototype.scrollIntoView = vi.fn()
+  const day = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10)
+  vi.spyOn(availabilityTransport, 'fetchRankedAvailability').mockResolvedValue(certifiedAvailability(day))
+  vi.spyOn(transport, 'fetchRankedDiscovery').mockImplementation(async scope => emptyVolume(scope, day))
+  render(<MemoryRouter initialEntries={[`/analytics/moments?view=history&day=${day}&login=fakechan01&stream=910001&offset=60`]}><AnalyticsMomentsPage /></MemoryRouter>)
+  expect(await screen.findByRole('region', { name: /Selected moment:.*fakechan01/i })).toBeTruthy()
+  expect(screen.getByRole('tab', { name: 'History' }).getAttribute('aria-selected')).toBe('true')
+})
 it('keeps explicit Explore and distinguishes 503 from empty with visible reset and filters', async () => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   vi.spyOn(availabilityTransport, 'fetchRankedAvailability').mockRejectedValue(normalizeApiError(503, { error: 'discovery_unavailable' }))

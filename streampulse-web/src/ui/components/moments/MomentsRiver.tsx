@@ -224,7 +224,8 @@ function LiveSection({ query, categoryId, creator, facets, slots, arrows, motion
   return <RowSection id={markId('live')} mark="live" className="mr-day-live"
     heading={<h2>{kind === 'live' && moments.length ? <i className="mr-live" aria-hidden="true" /> : null}{name}</h2>}
     meta={meta} arrows={arrows && shown.length > 0} motion={motion} rowRef={rowRef}>
-    {!hub.data ? hub.loading ? <Waiting /> : <RowNote>{hub.error ? 'Couldn’t load what’s live right now.' : 'Nothing live has a moment right now.'}</RowNote>
+    {!moments.length && (hub.hubEndpointOk === false || hub.loadSource === 'stats-fallback' || Boolean(hub.error)) && !hub.loading ? <RowNote>Couldn’t load what’s live right now. <button type="button" className="mr-link" disabled={hub.refreshing || hub.retryBlocked} onClick={() => hub.refresh()}>Try again</button></RowNote>
+      : !hub.data ? hub.loading ? <Waiting /> : <RowNote>Nothing live has a moment right now.</RowNote>
       : !shown.length ? <RowNote>{none}</RowNote>
         : shown.map(moment => <LiveCard key={moment.key} moment={moment} kind={kind} slot={slots.get(games.get(moment.key) ?? '')} />)}
   </RowSection>
@@ -254,7 +255,7 @@ function DaySection({ store, day, today, info, order, categoryId, creator, query
   const none = !query ? 'No moments.' : done?.more ? `Searching more of this day for “${query}”…`
     : done?.cursor ? `None of the first ${NUMBER.format(items.length)} of this day’s moments match “${query}”.` : `No moments on this day match “${query}”.`
   // A failed later page keeps the cards already read and its place, and goes on from there (audit 9).
-  const retryMore = <button type="button" className="mr-link" onClick={() => store.loadMore(scope, 'day', true)}>Try again</button>
+  const retryMore = <button type="button" className="mr-link" onClick={() => read?.cursor ? store.loadMore(scope, 'day', true) : store.retry(scope, 'day')}>{read?.cursor ? 'Try again' : 'Refresh day'}</button>
   const loading = !read || read.status === 'loading'
   return <RowSection id={markId(day)} mark={day} heading={<h3>{name.name}{name.date ? <span>{name.date}</span> : null}</h3>} meta={meta}
     arrows={arrows} motion={motion} rowRef={rowRef} busy={loading} onEnd={read?.cursor ? () => store.loadMore(scope, 'day') : undefined}>
@@ -371,7 +372,7 @@ function Tick({ day, info, busiest, on, onJump }: { day: string; info: RiverDayI
 /** "Pick a day": the month as a calendar, each day's count and a line for its biggest; a pick scrolls the river there. */
 function RiverPicker({ store, months, scopes, startMonth, picked, today, from, through, phone, anchor, query, order, categoryId, creator, gameSlot, onPick, onClose }: {
   store: RiverStore; months: readonly string[]; scopes: ReadonlyMap<string, RankedScope | null>; startMonth: string; picked: string | null
-  today: string; from: string; through: string; phone: boolean; anchor: RefObject<HTMLButtonElement>; query: string
+  today: string; from: string; through: string; phone: boolean; anchor: RefObject<HTMLElement>; query: string
   order: Order; categoryId: string; creator: string
   gameSlot: number | undefined | null; onPick: (day: string) => void; onClose: () => void
 }) {
@@ -395,7 +396,7 @@ function RiverPicker({ store, months, scopes, startMonth, picked, today, from, t
   useScrollLock(phone)
   // Hung under its button and kept inside the window; hidden until it is placed.
   const [place, setPlace] = useState<CSSProperties>(phone ? {} : { visibility: 'hidden' })
-  const placed = place.visibility !== 'hidden'
+  const placed = phone || place.visibility !== 'hidden'
   // Focus the day you're on (else the newest with moments) once the month's days are in; the dialog itself until then.
   // A hidden dialog can't take focus, so this waits until it is placed.
   useEffect(() => {
@@ -437,7 +438,7 @@ function RiverPicker({ store, months, scopes, startMonth, picked, today, from, t
   return <div className="mr-layer" data-phone={phone ? '' : undefined}>
     <div className="mr-scrim" aria-hidden="true" onClick={onClose} />
     <div className="mr-pk" ref={dialogRef} role="dialog" aria-modal="true" aria-label="Pick a day" tabIndex={-1}
-      style={{ ...place, ...(gameSlot === null ? {} : slotStyle(gameSlot)) }} onKeyDown={event => dialogKeys(event, dialogRef.current, onClose)}>
+      style={{ ...(phone ? {} : place), ...(gameSlot === null ? {} : slotStyle(gameSlot)) }} onKeyDown={event => dialogKeys(event, dialogRef.current, onClose)}>
       <div className="mr-pk-nav">
         <button type="button" aria-label="Earlier month" disabled={index >= months.length - 1} onClick={() => step(1)}><ChevronLeft size={16} aria-hidden="true" /></button>
         <h2 aria-live="polite">{riverMonthName(month)} {month.slice(0, 4)}</h2>
@@ -445,7 +446,7 @@ function RiverPicker({ store, months, scopes, startMonth, picked, today, from, t
         <button type="button" className="mr-pk-x" aria-label="Close" onClick={onClose}><X size={18} aria-hidden="true" /></button>
       </div>
       {read?.status === 'error' && scope ? <p className="mr-pk-error" role="status">{read.error} <button type="button" className="mr-link" onClick={() => store.retry(scope, 'month')}>Try again</button></p> : null}
-      <div className="mr-pk-grid" ref={gridRef} onKeyDown={move} aria-busy={!read || read.status === 'loading' ? true : undefined}>
+      <div className="mr-pk-grid" ref={gridRef} onKeyDown={move} aria-busy={scope && (!read || read.status === 'loading') ? true : undefined}>
         {WEEKDAYS.map(weekday => <span key={weekday} className="mr-pk-wd" aria-hidden="true">{weekday}</span>)}
         {Array.from({ length: lead }, (_, at) => <span key={`pad-${at}`} className="mr-pc mr-pc-pad" aria-hidden="true" />)}
         {cells.map(({ day, info }) => {
@@ -509,7 +510,7 @@ function RiverDetail({ store, opened, query, phone, motion, avatar, categoryId, 
   const dialogRef = useRef<HTMLDivElement>(null)
   // Focus moves in when the card first shows, before it paints, so Esc and Tab reach it even right after Back, Forward or a reload.
   // A shared link can open this before its moment has arrived (audit 14); stepping to another moment keeps focus where it is.
-  const showing = Boolean(moment)
+  const showing = Boolean(moment || read?.status === 'error')
   useLayoutEffect(() => { if (showing) dialogRef.current?.focus({ preventScroll: true }) }, [showing])
   // Phones (board phone 4, audit 13): the card's place in its row, Next (reading the row's next page first when it must) and Compare, as History passes them.
   const waiting = useRef<number | null>(null)
@@ -529,6 +530,15 @@ function RiverDetail({ store, opened, query, phone, motion, avatar, categoryId, 
       return store.checked(page)
     }), [items, store])
   const nightAvatar = useCallback((login: string) => avatar({ login, displayName: login }), [avatar])
+  if (!moment && read?.status === 'error') return <div className="mr-layer" data-phone={phone ? '' : undefined}>
+    <div className="mr-scrim" aria-hidden="true" onClick={onClose} />
+    <div className="mr-dt mr-seek" ref={dialogRef} role="dialog" aria-modal="true" aria-label="Moment unavailable" tabIndex={-1}
+      onKeyDown={event => dialogKeys(event, dialogRef.current, onClose)}>
+      <p role="status">{read.error}</p>
+      <div className="mr-seek-acts"><button type="button" onClick={() => store.retry(source.scope, source.kind === 'day' ? 'day' : 'month')}>Try again</button>
+        <button type="button" onClick={onClose}>Close</button></div>
+    </div>
+  </div>
   if (!moment) return null
   const nights = read?.data?.nights ? archiveNightMinutes(read.data.nights) : null
   const minute = archiveMinuteOf(moment.at)
@@ -608,10 +618,11 @@ function SharedPick({ store, target, scope, archive, from, inArchive, filtered, 
         : status === 'outside' ? from && target.day < from ? `${date} is before the archive starts on ${riverDateLong(from)}.`
           : `${date} isn’t in the archive yet. A day joins once it’s over and its streams have ended and settled.`
           : status === 'reading' ? `Finding the shared moment on ${date}…${loaded ? ` Read ${NUMBER.format(loaded)} of the day’s moments so far.` : ''}`
+            : status === 'more-failed' && !read?.cursor ? read?.error
             : status === 'failed' || status === 'more-failed' ? `Couldn’t read ${date}’s moments${loaded ? ` past the first ${NUMBER.format(loaded)}` : ''}. The link is kept; try again.`
               : status === 'paused' ? `The shared moment isn’t in the first ${NUMBER.format(loaded)} of ${date}’s moments.`
                 : `This moment isn’t in the archive for ${date}${filtered ? ' with these filters' : ''}. The link may be incomplete, or the day was rebuilt since it was shared.`
-  const retry = status === 'archive-failed' || status === 'empty' ? onRetryArchive : status === 'failed' ? () => store.retry(scope, 'day') : status === 'more-failed' ? () => store.loadMore(scope, 'day', true) : null
+  const retry = status === 'archive-failed' || status === 'empty' ? onRetryArchive : status === 'failed' || (status === 'more-failed' && !read?.cursor) ? () => store.retry(scope, 'day') : status === 'more-failed' ? () => store.loadMore(scope, 'day', true) : null
   return <div className="mr-layer" data-phone={phone ? '' : undefined}>
     <div className="mr-scrim" aria-hidden="true" onClick={onClose} />
     <div className="mr-dt mr-seek" ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="mr-seek-title" aria-busy={status === 'reading' || status === 'checking'}
@@ -619,7 +630,7 @@ function SharedPick({ store, target, scope, archive, from, inArchive, filtered, 
       <h2 id="mr-seek-title">Shared moment</h2>
       <p className="mr-seek-msg" role="status">{message}</p>
       <div className="mr-seek-acts">
-        {retry ? <button type="button" className="mr-seek-go" onClick={retry}>{status === 'empty' ? 'Check again' : 'Try again'}</button> : null}
+        {retry ? <button type="button" className="mr-seek-go" onClick={retry}>{status === 'empty' ? 'Check again' : status === 'more-failed' && !read?.cursor ? 'Refresh day' : 'Try again'}</button> : null}
         {status === 'paused' ? <button type="button" className="mr-seek-go" onClick={() => setUntil(value => value + PICK_SEEK)}>Keep looking</button> : null}
         {inArchive && archive === 'ready' && status !== 'reading' ? <button type="button" onClick={() => onShowDay(target.day)}>Show {riverDayLabel(target.day)}</button> : null}
         <button type="button" onClick={onClose}>Close</button>
@@ -657,6 +668,7 @@ export function MomentsRiver({ avatar }: { avatar: Avatar }) {
     if (next.get('collection') === 'history' && next.has('creator') && !next.has('scope')) next.set('scope', 'creator')
     if (next.get('sort') === 'newest' && !next.has('order')) next.set('order', 'newest')
     if (next.get('categoryMissing') === 'true' && !next.has('categoryId')) next.set('categoryId', ARCHIVE_UNKNOWN_GAME)
+    if (!next.has('categoryId') && next.get('category')) next.set('archiveGame', next.get('category')!)
     for (const key of ['view', 'collection', 'calendar', 'categoryMissing', ...LATEST_PARAMS]) next.delete(key)
     latest.current = next
     setParams(next, { replace: true })
@@ -665,8 +677,9 @@ export function MomentsRiver({ avatar }: { avatar: Avatar }) {
   const phone = useMatchMedia(RIVER_PHONE_QUERY)
   const motion = useAnalyticsMotionEnabled()
   const saved = useSavedMoments()
-  const creator = params.get('scope') === 'creator' || params.get('collection') === 'history' ? (params.get('creator') || '').trim().toLowerCase() : ''
+  const creator = params.get('scope') === 'creator' || (!params.has('scope') && params.get('collection') === 'history') ? (params.get('creator') || '').trim().toLowerCase() : ''
   const categoryId = gameValue(params.get('categoryId'))
+  const legacyGame = categoryId ? '' : params.get('archiveGame') || params.get('category') || ''
   const order: Order = params.get('order') === 'newest' ? 'newest' : 'biggest'
   const [search, setSearch] = useState('')
   const query = search.trim().toLowerCase()
@@ -683,7 +696,8 @@ export function MomentsRiver({ avatar }: { avatar: Avatar }) {
   const months = useMemo(() => ready ? riverMonths(from, today) : [], [ready, from, today])
   const scopes = useMemo(() => new Map(months.map(month => [month, riverMonthScope(month, from, through, categoryId, creator)])), [months, from, through, categoryId, creator])
   // The chips count the newest month with archived days, every game (so a picked game keeps its siblings).
-  const chipMonth = months.find(month => scopes.get(month))
+  const bookmarkMonth = (params.get('day') || params.get('month') || '').slice(0, 7)
+  const chipMonth = legacyGame && months.includes(bookmarkMonth) ? bookmarkMonth : months.find(month => scopes.get(month))
   const chipScope = useMemo(() => chipMonth ? riverMonthScope(chipMonth, from, through, '', creator) : null, [chipMonth, from, through, creator])
   useEffect(() => { if (chipScope) store.request(chipScope, 'month') }, [chipScope, store])
   const chipRead = useRiverRead(store, chipScope)
@@ -700,6 +714,11 @@ export function MomentsRiver({ avatar }: { avatar: Avatar }) {
     }
   }, [archiveChanged, chipRead?.status, creator, from, invalidateArchive, through])
   const facets = useMemo(() => chipRead?.data?.facets ?? [], [chipRead?.data?.facets])
+  useEffect(() => {
+    if (!legacyGame || chipRead?.status !== 'ready') return
+    const ids = facets.filter(game => game.category === legacyGame && game.categoryId)
+    if (ids.length === 1) update({ categoryId: ids[0]!.categoryId!, archiveGame: null })
+  }, [legacyGame, chipRead?.status, facets, update])
   const slots = useMemo(() => riverGameSlots(facets), [facets])
   // A month's count, or 'none' when nothing in it was recorded: the availability's months, else the month's own read (audit 9).
   const monthCount = (month: string): number | 'none' | null => {
@@ -831,7 +850,7 @@ export function MomentsRiver({ avatar }: { avatar: Avatar }) {
   const target = useMemo<PickTarget | null>(() => riverValidDay(linkDay) && pickId ? { day: linkDay!, id: pickId } : null, [linkDay, pickId])
   const pickScope = useMemo(() => target ? riverDayScope(target.day, order, categoryId, creator) : null, [target, order, categoryId, creator])
   // Which row an open card steps through: the one it was opened from, else its day once the shared link's read finds it.
-  const inArchive = Boolean(ready && target && target.day >= from && target.day < through)
+  const inArchive = Boolean(ready && !legacyGame && target && target.day >= from && target.day < through)
   const [hint, setHint] = useState<({ id: string; day: string; store: RiverStore } & Opened) | null>(null)
   const opened: Opened | null = inArchive && target && hint && !hint.store.archiveChanged && hint.id === target.id && hint.day === target.day
     ? { source: hint.source, key: hint.key } : null
@@ -888,6 +907,7 @@ export function MomentsRiver({ avatar }: { avatar: Avatar }) {
   }, [target, opened?.key, jumpTo])
 
   const [picking, setPicking] = useState(false)
+  useEffect(() => { if (target) setPicking(false) }, [target])
   const pickButton = useRef<HTMLButtonElement>(null)
   // Focus goes back to the button that opened the calendar: the rail's, the phone bar's, or the keyboard's Jump to a day (audit 14).
   const pickOpener = useRef<HTMLElement | null>(null)
@@ -931,13 +951,14 @@ export function MomentsRiver({ avatar }: { avatar: Avatar }) {
     <LiveSection query={query} categoryId={categoryId} creator={creator} facets={facets} slots={slots} arrows={arrows} motion={motion} onName={setLiveName} />
     {notice}
     {sync}
-    {ready ? months.map((month, at) => <MonthBlock key={month} store={store} month={month} newest={at === 0} scope={scopes.get(month) ?? null} from={from} through={through}
+    {ready && legacyGame ? <p className="mr-note" role="status">{chipRead?.status === 'loading' ? 'Looking up the game in this bookmark…' : `Pick a game to open this bookmark for “${legacyGame}”, or select All games.`}</p> : null}
+    {ready && !legacyGame ? months.map((month, at) => <MonthBlock key={month} store={store} month={month} newest={at === 0} scope={scopes.get(month) ?? null} from={from} through={through}
       today={today} order={order} categoryId={categoryId} creator={creator} query={query} slots={slots} arrows={arrows} motion={motion} count={monthCount(month)}
       wanted={wanted} onOpen={openMoment} />) : null}
     {ready ? <p className="mr-end">The archive starts on {riverDateLong(from)}. Its days run midnight to midnight UTC.</p> : null}
   </>
   const chips = <GameChips facets={facets} slots={slots} categoryId={categoryId} total={chipRead?.data?.eligibility.totalDetections ?? null} month={chipMonth}
-    onGame={value => update({ categoryId: value || null, pick: null })} />
+    onGame={value => update({ categoryId: value || null, archiveGame: null, pick: null })} />
   const searchBox = <label className="mr-search"><Search size={16} aria-hidden="true" />
     <input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder={phone ? 'Search moments' : 'Search channel, game or emote'}
       aria-label="Search the loaded moments by channel, game or emote" /></label>
@@ -990,12 +1011,12 @@ export function MomentsRiver({ avatar }: { avatar: Avatar }) {
         </nav>
       </div>
     </>}
-    {picking && ready ? <RiverPicker store={store} months={months} scopes={scopes} startMonth={pickedMonth} picked={pickedDay} today={today} from={from} through={through}
-      phone={phone} anchor={pickButton} query={query} order={order} categoryId={categoryId} creator={creator} gameSlot={categoryId ? slots.get(categoryId) : null}
+    {picking && ready && !target ? <RiverPicker store={store} months={months} scopes={scopes} startMonth={pickedMonth} picked={pickedDay} today={today} from={from} through={through}
+      phone={phone} anchor={pickOpener.current?.isConnected ? pickOpener : pickButton} query={query} order={order} categoryId={categoryId} creator={creator} gameSlot={categoryId ? slots.get(categoryId) : null}
       onPick={pickDay} onClose={closePicker} /> : null}
     {opened ? <RiverDetail store={store} opened={opened} query={query} phone={phone} motion={motion} avatar={avatar} categoryId={categoryId} gameName={gameName} creator={creator}
       onMove={moveMoment} onClose={closeMoment} onShowDay={showDay} />
-      : target && pickScope ? <SharedPick store={store} target={target} scope={pickScope} archive={archive} from={from} inArchive={inArchive}
+      : !legacyGame && target && pickScope ? <SharedPick store={store} target={target} scope={pickScope} archive={archive} from={from} inArchive={inArchive}
         filtered={Boolean(categoryId || creator)} phone={phone} onFound={foundPick} onRetryArchive={archiveChanged ? invalidateArchive : retention.refresh} onShowDay={showDay} onClose={closeMoment} /> : null}
   </div>
 }

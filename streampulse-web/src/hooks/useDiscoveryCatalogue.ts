@@ -60,7 +60,7 @@ export function useRankedRetention(enabled: boolean, login = '') {
         : 'The certified date range could not be verified. Try again later.'
       const gone = isApiError(error) && error.status === 404
       // A failed recheck keeps the archive's days on screen; the next recheck tries again.
-      setState(previous => !gone && keepsArchive(previous, login, manualVersion) ? { ...previous, key, leaseKey, loading: false }
+      setState(previous => !gone && keepsArchive(previous, login, manualVersion) ? { ...previous, key, leaseKey, expiresAt: performance.now() + RETENTION_RECHECK_MS, loading: false }
         : { key, leaseKey, localUTCDate, login, manualVersion, loading: false, error: message, ...(gone ? { errorKind: 'not_deployed' as const } : {}) })
     })
     return () => request.abort()

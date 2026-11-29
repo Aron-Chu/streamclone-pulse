@@ -181,8 +181,8 @@ export function riverLiveGame(moment: { category?: string; categoryId?: string }
 export function riverGameShort(name: string | null | undefined): string {
   const words = (name ?? '').replace(/[^\p{L}\p{N} ]/gu, ' ').split(/\s+/).filter(Boolean)
   if (!words.length) return '?'
-  if (words.length === 1) return words[0]!.slice(0, 3).toUpperCase()
-  return words.slice(0, 3).map(word => word[0]!).join('').toUpperCase()
+  if (words.length === 1) return Array.from(words[0]!).slice(0, 3).join('').toUpperCase()
+  return words.slice(0, 3).map(word => Array.from(word)[0]!).join('').toUpperCase()
 }
 
 /** Which river mark (live, a month or a day) a link or a scroll stands on. */

@@ -195,7 +195,7 @@ describe('phones: the moment first (board phone 4)', () => {
     expect(archiveRankWords(3, 12, { ...scope, game: 'Just Chatting', where: 'Nov 2', day: true })).toBe('#3 of 12 Just Chatting moments on Nov 2, by chat a minute')
     expect(archiveRankWords(2, 5, { ...scope, query: 'pog', newest: true })).toBe('#2 of 5 matching “pog” in November, newest first')
     expect(archiveRankWords(1, 1, { ...scope, game: 'Just Chatting', where: 'Nov 2', day: true })).toBe('The only Just Chatting moment on Nov 2')
-    expect(archiveRankWords(1, 1200, { ...scope, creator: 'caedrel' })).toBe('#1 of 1,200 moments from caedrel in November, by chat a minute')
+    expect(archiveRankWords(1, 1200, { ...scope, creator: 'caedrel' })).toBe(`#1 of ${(1200).toLocaleString()} moments from caedrel in November, by chat a minute`)
     // The against-usual ranking says so, as its pill does; it never claims chat a minute.
     expect(archiveRankWords(4, 69, { ...scope, top: true })).toBe('#4 of 69 in November, against usual')
   })

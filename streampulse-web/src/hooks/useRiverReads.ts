@@ -84,7 +84,8 @@ export class RiverStore {
   }
   retry(scope: RankedScope, kind: RiverReadKind) {
     const key = riverScopeKey(scope)
-    if (this.reads.get(key)?.read.status !== 'error') return
+    const read = this.reads.get(key)?.read
+    if (!read || !(read.status === 'error' || (read.error && !read.cursor))) return
     this.reads.delete(key)
     this.request(scope, kind)
   }
@@ -107,9 +108,13 @@ export class RiverStore {
       const page = this.checked(answer)
       const data = appendArchivePage(previous, page)
       this.set(key, kind, { ...read, data, items: data.items, cursor: data.nextCursor, more: false })
-    }).catch(() => {
+    }).catch(error => {
       if (controller.signal.aborted) return
-      this.set(key, kind, { ...read, more: false, error: 'Couldn’t load more of this day.' })
+      if (isApiError(error) && error.code === 'invalid_cursor') {
+        this.set(key, kind, { ...read, cursor: null, more: false, error: 'This list has changed or expired. Refresh the day to continue.' })
+      } else {
+        this.set(key, kind, { ...read, more: false, error: 'Couldn’t load more of this day.' })
+      }
     })
   }
   dispose() {

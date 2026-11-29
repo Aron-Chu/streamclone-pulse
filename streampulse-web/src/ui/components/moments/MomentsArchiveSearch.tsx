@@ -5,7 +5,6 @@ import { useArchiveStreamers } from '../../../hooks/useArchiveStreamers'
 /** The hub search box's pause before a blur closes the list, so a press on a row lands first (HubV5SearchBox). */
 const BLUR_CLOSE_MS = 150
 /** How long after a pick or a clear a remounted box takes focus back (the archive's date check runs in between). */
-const REFOCUS_MS = 5000
 const NUMBER = new Intl.NumberFormat()
 const MONTH_SHORT = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' })
 const monthShort = (month: string) => MONTH_SHORT.format(new Date(`${month}-01T00:00:00Z`))
@@ -71,7 +70,7 @@ export function MomentsArchiveSearch({ query, onQuery, scopeLabel, creator, look
   useEffect(() => () => window.clearTimeout(blurTimer.current), [])
   // The archive re-checks its dates after a pick or a clear and remounts this box; keyboard focus comes back with it.
   useEffect(() => {
-    if (!refocus || Date.now() - refocus.current > REFOCUS_MS) return
+    if (!refocus?.current) return
     refocus.current = 0
     inputRef.current?.focus({ preventScroll: true })
   }, [refocus])
@@ -101,7 +100,7 @@ export function MomentsArchiveSearch({ query, onQuery, scopeLabel, creator, look
       event.preventDefault()
       setOpen(true)
       const step = event.key === 'ArrowDown' ? 1 : -1
-      setActive(index => ((expanded ? index : -1) + step + options.length) % options.length)
+      setActive(index => !expanded || index < 0 ? (step === 1 ? 0 : options.length - 1) : (index + step + options.length) % options.length)
     } else if (event.key === 'Enter') {
       if (!expanded) return
       event.preventDefault()

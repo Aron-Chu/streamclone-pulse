@@ -1,7 +1,8 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MomentsArchiveSearch, archiveStreamerLine } from '../src/ui/components/moments/MomentsArchiveSearch'
+import { ARCHIVE_SEARCH_DELAY_MS } from '../src/hooks/useArchiveStreamers'
 import { v2Streamers } from './fixtures/momentArchiveV2'
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
@@ -23,7 +24,7 @@ const type = (value: string) => { fireEvent.focus(box()); fireEvent.change(box()
 const note = (text: string) => screen.getByText(text, { selector: '.maa-sugg-note' })
 const options = () => screen.queryAllByRole('option', { hidden: true }).map(option => option.textContent)
 
-afterEach(() => { cleanup(); vi.restoreAllMocks() })
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks() })
 
 describe('archive streamer line', () => {
   it.each([
@@ -31,7 +32,7 @@ describe('archive streamer line', () => {
     [{ moments: 1, firstMonth: '2026-11', lastMonth: '2026-11' }, '1 moment in Nov'],
     [{ moments: 9, firstMonth: '2025-11', lastMonth: '2025-11' }, '9 moments in Nov 2025'],
     [{ moments: 5, firstMonth: '2025-09', lastMonth: '2025-11' }, '5 moments, Sep to Nov 2025'],
-    [{ moments: 1200, firstMonth: '2025-12', lastMonth: '2026-02' }, '1,200 moments, Dec 2025 to Feb 2026'],
+    [{ moments: 1200, firstMonth: '2025-12', lastMonth: '2026-02' }, `${(1200).toLocaleString()} moments, Dec 2025 to Feb 2026`],
   ])('%o reads “%s”', (streamer, line) => { expect(archiveStreamerLine(streamer, '2026')).toBe(line) })
 })
 
@@ -51,11 +52,15 @@ describe('History search box', () => {
   })
 
   it('asks nothing for one letter or text no login can start with', () => {
+    vi.useFakeTimers()
     const fetch = vi.spyOn(globalThis, 'fetch')
     render(<Box />)
     type('k')
+    act(() => vi.advanceTimersByTime(ARCHIVE_SEARCH_DELAY_MS + 1))
+    expect(fetch).not.toHaveBeenCalled()
     expect(options()).toEqual(['Search November for “k”'])
     type('KEKW!')
+    act(() => vi.advanceTimersByTime(ARCHIVE_SEARCH_DELAY_MS + 1))
     expect(options()).toEqual(['Search November for “KEKW!”'])
     expect(screen.queryByText('Streamers')).toBeNull()
     expect(fetch).not.toHaveBeenCalled()
@@ -90,8 +95,11 @@ describe('History search box', () => {
   it('removes the chip with Backspace in an empty box, or its ×, and asks nothing while one is picked', () => {
     const fetch = vi.spyOn(globalThis, 'fetch')
     const onClear = vi.fn()
+    vi.useFakeTimers()
     render(<Box start="fixturealpha" onClear={onClear} />)
     type('ke')
+    act(() => vi.advanceTimersByTime(ARCHIVE_SEARCH_DELAY_MS + 1))
+    expect(fetch).not.toHaveBeenCalled()
     expect(options()).toEqual(['Search November for “ke”'])
     fireEvent.keyDown(box(), { key: 'Backspace' })
     expect(onClear).not.toHaveBeenCalled()
@@ -162,8 +170,10 @@ describe('History search box', () => {
 
   it('keeps the plain search on the older archive', () => {
     const fetch = vi.spyOn(globalThis, 'fetch')
+    vi.useFakeTimers()
     render(<Box lookup={false} />)
     type('fixture')
+    act(() => vi.advanceTimersByTime(ARCHIVE_SEARCH_DELAY_MS + 1))
     expect(options()).toEqual(['Search November for “fixture”'])
     expect(fetch).not.toHaveBeenCalled()
   })

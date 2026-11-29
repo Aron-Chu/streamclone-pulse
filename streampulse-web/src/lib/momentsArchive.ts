@@ -49,7 +49,8 @@ export const archiveMonthName = (day: string) => MONTH_LONG.format(new Date(`${d
  */
 export function archiveMomentClock(at: number, utcDay: string, timeZone?: string): string {
   const format = localFormats(timeZone ?? ''), when = new Date(at), time = format.time.format(when)
-  return format.key.format(when) === utcDay ? time : `${format.date.format(when)}, ${time}`
+  const { year, month, day } = Object.fromEntries(format.key.formatToParts(when).map(part => [part.type, part.value]))
+  return [year, month, day].join("-") === utcDay ? time : `${format.date.format(when)}, ${time}`
 }
 const LOCAL_FORMATS = new Map<string, { time: Intl.DateTimeFormat; date: Intl.DateTimeFormat; key: Intl.DateTimeFormat }>()
 function localFormats(timeZone: string) {
@@ -59,7 +60,6 @@ function localFormats(timeZone: string) {
     formats = {
       time: new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZoneName: 'short', ...zone }),
       date: new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', ...zone }),
-      // en-CA writes 2026-11-01, the UTC day's key
       key: new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', ...zone }),
     }
     LOCAL_FORMATS.set(timeZone, formats)
@@ -255,7 +255,7 @@ export function archivePickState(pick: string | null, rows: readonly Pick<Ranked
  * already the month on screen and never the whole recent window first.
  */
 export function archiveScopeParams(params: URLSearchParams, now: Date, retentionFrom: string, certifiedThroughExclusive: string, version: RankedVersion = 1): URLSearchParams {
-  if (params.has('month') || params.has('day')) return params
+  if (params.get('month') || params.get('day')) return params
   const range = archiveMonthsFor(now, retentionFrom, certifiedThroughExclusive, version)
   const month = range ? archiveSelectedMonth(params, range.months) : null
   if (!month) return params

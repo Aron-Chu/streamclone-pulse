@@ -187,6 +187,22 @@ describe('the river’s reads', () => {
     expect(store.getKey(riverScopeKey(scope))).toBe(store.get(scope))
   })
 
+  it('keeps visible rows and starts from page one when the server invalidates the cursor', async () => {
+    const first = page([{ key: 'old' }], 'expired')
+    fetchRankedDiscovery.mockResolvedValueOnce(first)
+      .mockRejectedValueOnce({ kind: 'bad_request', status: 400, code: 'invalid_cursor' })
+      .mockResolvedValueOnce(page([{ key: 'new' }], null))
+    const store = new RiverStore()
+    store.request(scope, 'day')
+    await vi.waitFor(() => expect(store.get(scope)?.status).toBe('ready'))
+    store.loadMore(scope, 'day')
+    await vi.waitFor(() => expect(store.get(scope)?.cursor).toBeNull())
+    expect(store.get(scope)?.items).toEqual(first.items)
+    store.retry(scope, 'day')
+    await vi.waitFor(() => expect(store.get(scope)?.items[0]?.key).toBe('new'))
+    expect(fetchRankedDiscovery).toHaveBeenLastCalledWith(scope, expect.any(AbortSignal))
+  })
+
   it('keeps the first page when a cursor page comes from a different snapshot', async () => {
     const first = page([{ key: 'a', detectionId: 'a', rank: 1, score: 4 }], 'c1')
     const next = page([{ key: 'b', detectionId: 'b', rank: 2, score: 3 }], null)
