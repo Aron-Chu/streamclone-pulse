@@ -11,13 +11,17 @@ test.beforeEach(async ({ page }) => {
 })
 
 test('mobile discovery puts results before secondary filters', async ({ page }) => {
-  await page.goto('/analytics/moments')
-  await expect(page.getByRole('combobox', { name: 'Category', exact: true })).toBeHidden()
+  await page.goto('/analytics/moments?view=recent')
+  // The game covers replaced the Category menu and sit above the results, outside Filters.
+  await expect(page.getByRole('combobox', { name: 'Category', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('list', { name: 'Games, busiest first' })).toBeVisible()
+  await expect(page.getByRole('searchbox', { name: 'Find loaded moments' })).toBeHidden()
   await expect(page.getByRole('button', { name: 'Open moment', exact: false }).first()).toBeVisible()
   const result = await page.locator('.moments-result').first().boundingBox()
   expect(result!.y).toBeLessThan(600)
   await page.getByRole('button', { name: 'Filters', exact: true }).click()
-  await expect(page.getByRole('combobox', { name: 'Category', exact: true })).toBeVisible()
+  await expect(page.getByRole('searchbox', { name: 'Find loaded moments' })).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'Sort loaded results' })).toBeVisible()
 })
 
 test('empty Saved leads straight back to discovery', async ({ page }) => {

@@ -37,6 +37,8 @@ export interface ActivityGeometry {
   line: string
   /** The same runs closed down to the floor. */
   area: string
+  /** The line's measured points, one array per unbroken run, for a chart that morphs between moments. */
+  runs: ActivityPoint[][]
   bars: ActivityBar[]
   /** The stream's earlier average for the line's series, when the comparison supplies one. */
   baselineY: number | null
@@ -117,6 +119,7 @@ export function momentActivityGeometry(
     series,
     line,
     area,
+    runs,
     bars,
     baselineY: usual != null ? fixed(y(usual)) : null,
     moment: own ? { relative: 0, x: fixed(x(0)), y: fixed(y(valueOf(own, series)!)) } : null,
@@ -133,7 +136,7 @@ export function momentActivityGeometry(
  * their values and a quiet minute beside a spike never dips below what was counted.
  * A lone minute has no length to draw; a hair's width with round caps shows it as a dot.
  */
-function monotonePath(points: ActivityPoint[]): string {
+export function monotonePath(points: readonly Pick<ActivityPoint, 'x' | 'y'>[]): string {
   const first = points[0]!
   if (points.length === 1) return `M${first.x},${first.y}h0.01`
   const slopes = points.slice(1).map((point, index) => (point.y - points[index]!.y) / (point.x - points[index]!.x))

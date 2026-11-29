@@ -1,5 +1,26 @@
 # Global Moment History
 
+## Moments archive candidate (schema version 2)
+
+The Day river checks `/v1/public/discovery/ranked/availability` for the archive's
+UTC date range before requesting a month or day. Each request spans at most 31
+days. A date outside the returned range has no established archive coverage.
+If the range shrinks, discard pages from the previous range and check
+availability again. Before the first sweep there may be no complete days.
+
+Biggest uses the observed message count in the peak minute. Within one channel,
+`sort=top` can rank peaks by the multiplier over that stream's earlier measured
+chat rate. The API returns the full ordering score for comparisons and cursors.
+The multiplier shown on a card is rounded. Interrupted provisional minutes
+contribute neither to the archive chart nor to the earlier rate.
+
+Archive reads use `PULSE_MOMENT_ARCHIVE_READ_ENABLED`. The periodic writer
+uses `PULSE_MOMENT_ARCHIVE_ENABLED`. Both default off. Release verification
+requires a v2 response and populated dates.
+An HTTP 200 from the general health endpoint only establishes service health.
+
+## Earlier certified History (schema version 1)
+
 History shows only verified retained UTC dates from indexed, completed public
 IRC broadcasts. It opens on the most recent certified range, at most 30 days.
 Selecting a day narrows the ranking; creator and category filters are optional.
