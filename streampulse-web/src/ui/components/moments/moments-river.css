@@ -1,0 +1,208 @@
+/*
+ * The Moments Day river (Aron's pick A + calendar picker, 28 Nov). Values are the analytics
+ * theme's (--fma-* over --sp-*), spacing on the 2px step; the board's own numbers are kept
+ * where they sit on it. The four game colours are the board's, for the four biggest games
+ * (a proposal: the theme has no game palette). Every animation sits behind
+ * prefers-reduced-motion and the page's motion switch ([data-motion]).
+ */
+.mr {
+  --mr-g0: #0d9488; --mr-g1: #8b5cf6; --mr-g2: #d97706; --mr-g3: #db2777; --mr-gx: #52525b;
+  --mr-hatch: repeating-linear-gradient(135deg, color-mix(in srgb, var(--fma-text) 22%, transparent) 0 1.5px, transparent 1.5px 5px);
+  --mr-chip-bg: color-mix(in srgb, var(--fma-bg) 66%, transparent);
+  --mr-top: 0px; --mr-stick: 0px;
+  display: block; min-width: 0; color: var(--fma-text);
+}
+.mr :is(h2, h3, p) { margin: 0; }
+.mr-link { padding: 0; border: 0; background: none; color: var(--fma-accent-text); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 0.18em; }
+/* Words for screen readers only: a calendar day's date and state, a row's loading, a month that wasn't recorded. */
+.mr-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.mr-notice { margin: 16px 0; }
+/* A notice stands beside the month headings, so it is one of them; it keeps the family's notice size. */
+.mr-notice h2 { font-size: 14px; }
+
+/* Controls: games, search, order, Saved. Sticky under the site's bar on wide screens. */
+.mr-controls { position: sticky; top: var(--mr-top); z-index: 30; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 0; background: var(--fma-bg); border-bottom: 1px solid var(--fma-border); }
+.mr-controls-phone { position: static; display: grid; gap: 10px; border-bottom: 0; padding: 4px 0 6px; }
+.mr-chips { display: flex; gap: 6px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.mr-chips::-webkit-scrollbar { display: none; }
+.mr-chip { display: inline-flex; flex: none; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--fma-border); border-radius: 999px; background: none; color: var(--fma-text); font: inherit; font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.mr-chip span { color: var(--fma-sub); font-weight: 400; font-variant-numeric: tabular-nums; }
+.mr-chip i { width: 8px; height: 8px; border-radius: 2px; background: var(--mr-g); }
+.mr-chip:hover { border-color: var(--fma-border-accent); }
+.mr-chip[aria-pressed='true'] { border-color: var(--fma-accent); background: var(--fma-accent-bg); }
+.mr-search { display: flex; flex: 1 1 260px; max-width: 380px; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border: 1px solid var(--fma-border); border-radius: 10px; background: var(--fma-panel); color: var(--fma-sub); }
+.mr-search:has(input:focus-visible) { outline: 2px solid var(--fma-accent-text); outline-offset: 3px; }
+.mr .mr-search input { flex: 1; min-width: 0; height: auto; padding: 0; border: 0; border-radius: 0; background: none; color: var(--fma-text); font: inherit; font-size: 14px; box-shadow: none; }
+.mr .mr-search input:focus-visible { outline: none; }
+.mr-controls-phone .mr-search { max-width: none; flex: none; }
+.mr-creator { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px 0 12px; border: 1px solid var(--fma-accent); border-radius: 999px; background: var(--fma-accent-bg); color: var(--fma-text); font: inherit; font-size: 13px; cursor: pointer; justify-self: start; }
+.mr-saved { margin-left: auto; color: var(--fma-sub); font-size: 13px; text-decoration: none; white-space: nowrap; }
+.mr-saved:hover { color: var(--fma-text); }
+/* Jump to a day: the calendar early in keyboard order, out of sight until it has focus (audit 14). */
+.mr-skip { height: 34px; padding: 0 12px; border: 1px solid var(--fma-accent); border-radius: 8px; background: var(--fma-panel-alt); color: var(--fma-text); font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.mr-skip:not(:focus) { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.mr .mr-skip:focus-visible { outline: 2px solid var(--fma-accent-text); outline-offset: 2px; }
+/* Phones: Order and Saved under the games (audit 13). */
+.mr-phone-row { display: flex; align-items: center; gap: 10px; }
+
+/* The river and its rail. */
+.mr-grid { display: grid; grid-template-columns: minmax(0, 1fr) 132px; gap: 32px; }
+.mr-main { min-width: 0; padding-bottom: 32px; }
+.mr-day { padding: 18px 0 6px; }
+.mr-day-live { padding-top: 14px; }
+.mr-head { display: flex; align-items: baseline; gap: 14px; min-height: 30px; margin-bottom: 10px; }
+.mr-head :is(h2, h3) { font-size: 19px; font-weight: 700; line-height: 1.3; letter-spacing: -0.01em; white-space: nowrap; }
+.mr-head :is(h2, h3) span { margin-left: 4px; color: var(--fma-sub); font-size: 15px; font-weight: 500; }
+.mr-meta { min-width: 0; overflow: hidden; color: var(--fma-sub); font-size: 14px; white-space: nowrap; text-overflow: ellipsis; }
+.mr-arrows { display: flex; gap: 6px; margin-left: auto; align-self: center; }
+.mr-arrows button { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 1px solid var(--fma-border); border-radius: 8px; background: none; color: var(--fma-text); cursor: pointer; }
+.mr-arrows button:hover { border-color: var(--fma-border-accent); }
+.mr-row { display: grid; grid-auto-flow: column; grid-auto-columns: calc((100% - 64px) / 5); gap: 16px; padding: 2px 0 6px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.mr-row::-webkit-scrollbar { display: none; }
+.mr-row > * { scroll-snap-align: start; }
+.mr-row > .mr-none { grid-column: 1 / -1; scroll-snap-align: none; }
+.mr-none, .mr-note { padding: 12px 0; color: var(--fma-sub); font-size: 14px; line-height: 1.5; }
+.mr-note { padding-top: 0; max-width: 64ch; }
+.mr-live { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--fma-red); vertical-align: 1px; }
+.mr-month { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-top: 30px; padding-top: 18px; border-top: 1px solid var(--fma-border-accent); scroll-margin-top: 0; }
+.mr-month h2 { font-size: 26px; font-weight: 700; line-height: 1.2; letter-spacing: -0.02em; }
+.mr-month > span { color: var(--fma-sub); font-size: 14px; }
+.mr-month .mr-month-error { color: var(--fma-sub); }
+.mr-gap { display: flex; align-items: center; gap: 12px; padding: 14px 0 4px; color: var(--fma-sub); font-size: 14px; }
+.mr-hatch { flex: none; width: 64px; height: 14px; border: 1px solid var(--fma-border); border-radius: 4px; background: var(--mr-hatch); }
+/* How far the archive has settled, when it is behind or stale. */
+.mr-sync { margin-top: 14px; max-width: 72ch; color: var(--fma-sub); font-size: 13px; line-height: 1.5; }
+.mr-end { margin-top: 28px; padding: 18px 0 8px; border-top: 1px solid var(--fma-border); color: var(--fma-muted); font-size: 14px; }
+
+/* A moment's card: the game's colour, its tile, the time, the top emote, the chat line, the figure. */
+.mr-card { display: grid; align-content: start; gap: 2px; min-width: 0; padding: 0; border: 0; background: none; color: var(--fma-text); font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
+.mr-frame { position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden; border: 1px solid var(--fma-border); border-radius: 10px;
+  background: radial-gradient(120% 90% at 50% 100%, color-mix(in srgb, var(--mr-g) 30%, transparent), transparent 70%), linear-gradient(160deg, color-mix(in srgb, var(--mr-g) 16%, var(--fma-panel)), var(--fma-bg) 75%); }
+.mr-card:hover .mr-frame { border-color: var(--fma-border-accent); }
+.mr .mr-card:focus-visible { outline: none; }
+.mr-card:focus-visible .mr-frame { outline: 2px solid var(--fma-accent-text); outline-offset: -2px; }
+.mr-art { position: absolute; left: 8px; top: 8px; display: grid; place-items: center; width: 30px; height: 40px; border-radius: 4px; background: color-mix(in srgb, var(--mr-g) 70%, var(--fma-bg)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fma-text) 12%, transparent); color: var(--fma-text); font-size: 11px; font-weight: 700; }
+/* The time (after the tile) and the top emote share the top edge; the time stays whole and the emote's name gives way. */
+.mr-tags { position: absolute; left: 44px; right: 8px; top: 8px; display: flex; justify-content: space-between; gap: 6px; min-width: 0; }
+.mr-time, .mr-em { flex: 0 1 auto; min-width: 0; padding: 2px 6px; border-radius: 6px; background: var(--mr-chip-bg); font-size: 12px; font-weight: 500; line-height: 1.4; white-space: nowrap; }
+.mr-time { flex: none; }
+.mr-time .mr-live { width: 6px; height: 6px; margin-right: 4px; vertical-align: 1px; }
+.mr-em { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+.mr-em > span { overflow: hidden; text-overflow: ellipsis; }
+.mr-em img { flex: none; }
+.mr-line { position: absolute; left: 0; right: 0; bottom: 0; height: 62%; }
+.mr-line svg { display: block; width: 100%; height: 100%; }
+.mr-line-a { fill: color-mix(in srgb, var(--mr-g) 34%, transparent); }
+.mr-line-l { fill: none; stroke: color-mix(in srgb, var(--fma-text) 85%, transparent); stroke-width: 1.6; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.mr-dot { position: absolute; width: 8px; height: 8px; border-radius: 50%; background: var(--fma-text); box-shadow: 0 0 0 2px var(--fma-bg); translate: -50% -50%; }
+.mr-n { margin-top: 6px; font-size: 18px; font-weight: 700; line-height: 1.3; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.mr-n small { color: var(--fma-sub); font-size: 12px; font-weight: 400; letter-spacing: 0; }
+.mr-sub { overflow: hidden; color: var(--fma-sub); font-size: 13px; white-space: nowrap; text-overflow: ellipsis; }
+.mr-sub b { color: var(--fma-text); font-weight: 600; }
+.mr-card-wait { cursor: default; }
+.mr-card-wait .mr-frame { border-color: transparent; background: color-mix(in srgb, var(--fma-text) 4%, transparent); }
+.mr-card-wait .mr-n, .mr-card-wait .mr-sub { width: 60%; border-radius: 4px; background: color-mix(in srgb, var(--fma-text) 4%, transparent); }
+.mr-card-wait .mr-sub { width: 80%; }
+.mr-card-end { align-self: center; color: var(--fma-sub); font-size: 13px; }
+/* Search more of this day: a search reads on past the loaded pages, a page a press (audit 6). */
+.mr-more { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--fma-accent); border-radius: 8px; background: var(--fma-panel-alt); color: var(--fma-text); font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.mr-none .mr-more { display: flex; width: fit-content; margin-top: 8px; }
+.mr .mr-more:focus-visible { outline: 2px solid var(--fma-accent-text); outline-offset: 2px; }
+
+/* The rail: Pick a day, the months, and the open month's days as ticks sized by count. */
+.mr-rail { position: sticky; top: calc(var(--mr-top) + var(--mr-stick) + 8px); align-self: start; display: grid; gap: 8px; max-height: calc(100vh - var(--mr-top) - var(--mr-stick) - 16px); padding-top: 18px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.mr-rail::-webkit-scrollbar { display: none; }
+.mr-pick { display: inline-flex; align-items: center; justify-self: start; gap: 8px; height: 34px; margin-bottom: 4px; padding: 0 12px; border: 1px solid var(--fma-border); border-radius: 8px; background: var(--fma-panel-alt); color: var(--fma-text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.mr-pick:hover:not(:disabled) { border-color: var(--fma-accent); }
+.mr-pick:disabled { color: var(--fma-muted); cursor: default; }
+.mr-pick[aria-expanded='true'] { border-color: var(--fma-accent); }
+.mr-rm { display: grid; gap: 2px; }
+.mr-rm-l { display: flex; align-items: baseline; gap: 6px; padding: 2px 0; border: 0; background: none; color: var(--fma-text); font: inherit; font-size: 14px; font-weight: 600; text-align: left; cursor: pointer; }
+.mr-rm-l small { color: var(--fma-sub); font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.mr-rm-l:hover, .mr-rm[data-open] .mr-rm-l { color: var(--fma-accent-text); }
+.mr-ticks { display: grid; }
+.mr-tk { display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: center; gap: 6px; width: 100%; height: 20px; padding: 0; border: 0; border-radius: 4px; background: none; cursor: pointer; }
+.mr-tk-n { color: var(--fma-muted); font: 500 11px var(--fma-mono); text-align: right; }
+.mr-tk:hover .mr-tk-n:empty::after, .mr-tk[aria-current] .mr-tk-n:empty::after { content: attr(data-n); }
+.mr-tk-b { display: block; width: var(--mr-w); height: 6px; border-radius: 2px; background: color-mix(in srgb, var(--fma-text) 25%, transparent); }
+.mr-tk:hover .mr-tk-b { background: var(--fma-text); }
+.mr-tk:hover .mr-tk-n { color: var(--fma-text); }
+.mr-tk[aria-current] .mr-tk-b { background: var(--fma-accent); }
+.mr-tk[aria-current] .mr-tk-n { color: var(--fma-accent-text); }
+.mr-tk[data-gap] .mr-tk-b { width: 14px; height: 8px; background: var(--mr-hatch); }
+
+/* Phone: a month bar under the site's bar, the calendar at its end. */
+.mr-mbar { position: sticky; top: var(--mr-top); z-index: 30; display: flex; align-items: center; gap: 8px; padding: 8px 0; background: var(--fma-bg); border-bottom: 1px solid var(--fma-border); }
+.mr-mbar-months { display: flex; gap: 6px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.mr-mbar-months::-webkit-scrollbar { display: none; }
+.mr-mbar-months button { flex: none; height: 30px; padding: 0 12px; border: 1px solid var(--fma-border); border-radius: 999px; background: none; color: var(--fma-text); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
+.mr-mbar-months button[aria-pressed='true'] { border-color: var(--fma-accent); background: var(--fma-accent-bg); }
+.mr-mbar-day { flex: none; margin-left: auto; color: var(--fma-sub); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.mr-pick-icon { flex: none; justify-content: center; width: 34px; height: 30px; margin: 0; padding: 0; }
+
+/* Layers: the calendar and the moment's card, over a scrim. */
+.mr-layer { position: fixed; inset: 0; z-index: 60; }
+.mr-scrim { position: absolute; inset: 0; background: color-mix(in srgb, var(--fma-bg) 72%, transparent); }
+.mr-pk, .mr-dt { position: absolute; border: 1px solid var(--fma-border); background: var(--sp-popover, #18181b); box-shadow: 0 12px 32px #0006; color: var(--fma-text); }
+.mr .mr-pk:focus-visible, .mr .mr-dt:focus-visible { outline: none; }
+.mr-pk { display: grid; gap: 10px; width: min(392px, calc(100vw - 24px)); padding: 14px 14px 12px; border-radius: 12px; }
+.mr-layer[data-phone] .mr-pk { inset: auto 0 0; width: auto; max-height: 90dvh; overflow-y: auto; padding: 14px 16px max(18px, env(safe-area-inset-bottom)); border-width: 1px 0 0; border-radius: 14px 14px 0 0; }
+.mr-pk-nav { display: flex; align-items: center; gap: 6px; }
+.mr-pk-nav h2 { flex: 1; font-size: 15px; font-weight: 700; text-align: center; }
+.mr-pk-nav button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 1px solid var(--fma-border); border-radius: 8px; background: none; color: var(--fma-text); cursor: pointer; }
+.mr-pk-nav button:hover:not(:disabled) { border-color: var(--fma-border-accent); }
+.mr-pk-nav button:disabled { opacity: 0.35; cursor: default; }
+.mr-pk-nav .mr-pk-x { margin-left: 4px; border-color: transparent; }
+.mr-pk-error { color: var(--fma-sub); font-size: 13px; }
+.mr-pk-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.mr-pk-wd { padding-bottom: 2px; color: var(--fma-muted); font-size: 11px; text-align: center; }
+.mr-pc { position: relative; aspect-ratio: 1; overflow: hidden; padding: 0; border: 1px solid var(--fma-border); border-radius: 8px; background: var(--fma-panel); color: var(--fma-text); font: inherit; text-align: left; }
+button.mr-pc { cursor: pointer; }
+button.mr-pc:hover { border-color: var(--fma-border-accent); background: var(--fma-panel-alt); }
+.mr .mr-pc:focus-visible { outline: 2px solid var(--fma-accent-text); outline-offset: 1px; }
+.mr-pc[data-on] { border: 2px solid var(--fma-accent); }
+.mr-pc-pad, .mr-pc-off { border-color: transparent; background: none; }
+.mr-pc-off .mr-pc-d, .mr-pc-empty .mr-pc-d, .mr-pc-none .mr-pc-d { color: var(--fma-muted); }
+.mr-pc-empty { background: none; }
+.mr-pc-none { background: none; }
+.mr-pc-none .mr-hatch { position: absolute; inset: 0; width: auto; height: auto; border: 0; border-radius: 0; opacity: 0.55; }
+.mr-pc-d { position: absolute; left: 4px; top: 2px; font-size: 12px; font-weight: 700; line-height: 18px; }
+.mr-pc[data-today] .mr-pc-d { left: 2px; top: 2px; padding: 0 4px; border-radius: 4px; background: var(--fma-accent); color: var(--fma-bg); }
+.mr-pc-c { position: absolute; right: 4px; top: 4px; color: var(--fma-sub); font-size: 11px; font-weight: 600; line-height: 16px; font-variant-numeric: tabular-nums; }
+/* The day's biggest, as a level: no minute line is sent per day, so its height is its peak against the month's. */
+.mr-pc-l { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--mr-k) * 46%); min-height: 2px; border-top: 2px solid color-mix(in srgb, var(--fma-text) 80%, transparent); background: color-mix(in srgb, var(--mr-g, var(--fma-sub)) 40%, transparent); }
+.mr-pk-foot { color: var(--fma-sub); font-size: 12px; line-height: 1.5; }
+.mr-dt { top: 0; right: 0; bottom: 0; width: min(440px, 100%); overflow-y: auto; overscroll-behavior: contain; padding: 16px 18px 24px; border-width: 0 0 0 1px; scrollbar-width: none; }
+.mr-dt::-webkit-scrollbar { display: none; }
+.mr-dt .mac-card { padding: 0; border: 0; border-radius: 0; background: none; }
+.mr-layer[data-phone] .mr-dt { inset: auto 0 0; width: auto; max-height: 88dvh; padding: 14px 16px max(18px, env(safe-area-inset-bottom)); border-width: 1px 0 0; border-radius: 14px 14px 0 0; }
+/* A shared link's moment while its day is read: what is happening, then what you can do. */
+.mr-seek { display: flex; flex-direction: column; gap: 12px; }
+.mr-seek h2 { margin: 0; font-size: 17px; font-weight: 650; }
+.mr-seek-msg { margin: 0; max-width: 52ch; color: var(--fma-sub); font-size: 14px; line-height: 1.5; }
+.mr-seek-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.mr-seek-acts button { min-height: 44px; padding: 0 14px; border: 1px solid var(--fma-border); border-radius: 8px; background: var(--fma-panel-alt); color: var(--fma-text); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.mr-seek-acts button:hover { border-color: var(--fma-accent); }
+.mr-seek-acts .mr-seek-go { border-color: var(--fma-accent); }
+.mr .mr-seek-acts button:focus-visible { outline: 2px solid var(--fma-accent-text); outline-offset: 2px; }
+
+@media (max-width: 1279px) { .mr-row { grid-auto-columns: calc((100% - 48px) / 4); } }
+@media (max-width: 1100px) { .mr-row { grid-auto-columns: calc((100% - 32px) / 3); } .mr-grid { gap: 24px; } }
+@media (max-width: 850px) {
+  .mr-day { padding-top: 16px; }
+  .mr-head { flex-wrap: wrap; gap: 2px 10px; margin-bottom: 8px; }
+  .mr-head :is(h2, h3) { font-size: 17px; }
+  .mr-meta { flex-basis: 100%; font-size: 13px; }
+  .mr-row { grid-auto-columns: 74%; gap: 12px; }
+  .mr-month h2 { font-size: 22px; }
+  /* Phone targets are 44px at least (audit 13). */
+  .mr-chip, .mr-creator, .mr-search { height: 44px; }
+  .mr-saved { display: inline-flex; align-items: center; min-height: 44px; }
+  .mr-mbar-months button { height: 44px; }
+  .mr-pick-icon { width: 44px; height: 44px; }
+  .mr-pk-nav button { width: 44px; height: 44px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mr[data-motion] .maa-seg-thumb { transition: transform 320ms var(--sp-ease-out); }
+  .mr[data-motion] :is(.mr-frame, .mr-chip, .mr-tk-b, .mr-pc) { transition: border-color 160ms var(--sp-ease-out), background-color 160ms var(--sp-ease-out); }
+}

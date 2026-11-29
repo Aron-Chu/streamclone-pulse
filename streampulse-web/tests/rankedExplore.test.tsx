@@ -1,6 +1,6 @@
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { useEffect } from 'react'
-import { MemoryRouter, useLocation, useNavigate, useNavigationType } from 'react-router-dom'
+import { MemoryRouter, useLocation, useNavigationType } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import AnalyticsMomentsPage from '../src/routes/analytics/AnalyticsMomentsPage'
 import * as transport from '../src/lib/discoveryCatalogue'
@@ -16,7 +16,7 @@ vi.mock('../src/hooks/usePublicHubData', () => ({ usePublicHubData: vi.fn(() => 
 vi.mock('../src/ui/components/analytics/AnalyticsFigmaShell', () => ({ AnalyticsFigmaShell: ({ children }: { children: React.ReactNode }) => <>{children}</> }))
 function emptyVolume(scope: transport.RankedScope, indexedRetentionStart: string | null, freshness: 'ready' | 'stale' = 'ready'): transport.RankedDiscovery {
   const asOf = new Date().toISOString()
-  return { state: 'ready', sort: 'volume', from: scope.from, to: scope.to, creator: scope.creator, category: null, categoryMissing: false,
+  return { schemaVersion: 1, state: 'ready', sort: 'volume', from: scope.from, to: scope.to, creator: scope.creator, category: null, categoryMissing: false,
     asOf, rankingVersion: 'volume-observed-irc-v1', items: [], facets: [], nextCursor: null,
     coverage: { state: 'none', scope: 'time_and_creator_completed_broadcasts_only', indexedStreams: 0, measuredMinutes: 0 },
     eligibility: { scope: 'time_creator_category_before_pagination', totalDetections: 0, rankedDetections: 0, excludedDetections: 0 },
@@ -31,7 +31,7 @@ function certifiedAvailability(from: string): availabilityTransport.RankedAvaila
     state: 'no_measurement' as const, coverage: 'none' as const, streams: 0, measuredStreamMinutes: 0,
     chatMessages: null, emoteUses: null, detections: null,
   }))
-  return { asOf, serverToday, certifiedFrom: from, certifiedThroughExclusive: serverToday,
+  return { schemaVersion: 1, asOf, serverToday, certifiedFrom: from, certifiedThroughExclusive: serverToday,
     verifiedAt: asOf, certificateGeneration: 1, login: '', days }
 }
 function NavigationLog({ entries }: { entries: { search: string; type: string }[] }) {
@@ -46,10 +46,10 @@ afterEach(async () => {
   await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
   vi.restoreAllMocks()
 })
-it('defaults to Latest without requesting undeployed ranked discovery', async () => {
+it('keeps Latest at its own address without requesting undeployed ranked discovery', async () => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   const fetch = vi.spyOn(transport, 'fetchRankedDiscovery').mockRejectedValue(normalizeApiError(404, { error: '404 page not found' }))
-  render(<MemoryRouter initialEntries={['/analytics/moments']}><AnalyticsMomentsPage /></MemoryRouter>)
+  render(<MemoryRouter initialEntries={['/analytics/moments?view=recent']}><AnalyticsMomentsPage /></MemoryRouter>)
   expect(screen.getByRole('tab', { name: 'Latest' }).getAttribute('aria-selected')).toBe('true')
   expect(usePublicHubData).toHaveBeenLastCalledWith({ enabled: true, activityWindow: '30m', projection: 'moments' })
   expect(fetch).not.toHaveBeenCalled()
@@ -97,24 +97,7 @@ it('routes empty Saved discovery to Latest', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Find moments to save' }))
   expect(screen.getByRole('tab', { name: 'Latest' }).getAttribute('aria-selected')).toBe('true')
 })
-it('offers Latest when History is unavailable instead of treating it as empty', async () => {
-  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
-  vi.spyOn(availabilityTransport, 'fetchRankedAvailability').mockRejectedValue(normalizeApiError(503, { error: 'discovery_unavailable' }))
-  render(<MemoryRouter initialEntries={['/analytics/moments?view=history']}><AnalyticsMomentsPage /></MemoryRouter>)
-  await screen.findByRole('heading', { name: 'History unavailable' })
-  expect(screen.getByText(/certified date range is temporarily unavailable/)).toBeTruthy()
-  expect(screen.queryByRole('heading', { name: 'Most active detected moments' })).toBeNull()
-  fireEvent.click(screen.getByRole('link', { name: 'Browse Latest moments' }))
-  expect(screen.getByRole('tab', { name: 'Latest' }).getAttribute('aria-selected')).toBe('true')
-})
-it('names ranked discovery rather than Explore when History receives a 404', async () => {
-  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
-  vi.spyOn(availabilityTransport, 'fetchRankedAvailability').mockRejectedValue(normalizeApiError(404, { error: '404 page not found' }))
-  render(<MemoryRouter initialEntries={['/analytics/moments?view=history']}><AnalyticsMomentsPage /></MemoryRouter>)
-  await screen.findByRole('heading', { name: 'History unavailable' })
-  expect(screen.getByText(/Ranked history is not deployed on this server yet/)).toBeTruthy()
-  expect(screen.queryByText(/Ranked Explore is not deployed/)).toBeNull()
-})
+// History's unavailable and not-deployed panels are the Day river's now: tests/momentsRiverPage.test.tsx (28 Nov).
 it('keeps ranked reads closed while the certificate is unavailable', async () => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   const availability = vi.spyOn(availabilityTransport, 'fetchRankedAvailability').mockRejectedValue(normalizeApiError(503, { error: 'discovery_unavailable' }))
@@ -137,17 +120,6 @@ it('uses certified bounds before requesting a wider Explore collection', async (
   expect(availability).toHaveBeenCalledWith('', expect.any(AbortSignal))
   expect(fetch.mock.calls[0][0]).toMatchObject({ from: boundary, to: today, sort: 'volume' })
   expect(screen.getByText(/Snapshot:/).textContent).toContain(boundary)
-})
-it('hides certified History days when the ranked certificate generation differs', async () => {
-  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
-  const today = new Date().toISOString().slice(0, 10)
-  const boundary = new Date(Date.parse(today) - 5 * 86_400_000).toISOString().slice(0, 10)
-  vi.spyOn(availabilityTransport, 'fetchRankedAvailability').mockResolvedValue(certifiedAvailability(boundary))
-  vi.spyOn(transport, 'fetchRankedDiscovery').mockImplementation(async scope => ({ ...emptyVolume(scope, boundary), certificateGeneration: 2 }))
-  render(<MemoryRouter initialEntries={['/analytics/moments?view=history']}><AnalyticsMomentsPage /></MemoryRouter>)
-  await screen.findByText(/Ranked response could not be verified/)
-  expect(screen.getByText(/Certified calendar hidden/)).toBeTruthy()
-  expect(screen.queryByRole('region', { name: 'Recent activity overview' })).toBeNull()
 })
 it('keeps a valid checked range visible while a routine recheck is in flight', async () => {
   const today = new Date().toISOString().slice(0, 10)
@@ -239,134 +211,5 @@ it('drops a pending Explore creator when navigation from outside the field keeps
   expect((screen.getByLabelText('Exact creator login') as HTMLInputElement).value).toBe('')
   expect(fetch.mock.calls.map(([scope]) => scope.creator)).not.toContain('abc')
 })
-it('keeps the History creator field focused and its filters open and in place while a typed creator is checked', async () => {
-  const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
-  const today = new Date().toISOString().slice(0, 10)
-  const boundary = new Date(Date.parse(today) - 5 * 86_400_000).toISOString().slice(0, 10)
-  let releaseCreator!: (value: availabilityTransport.RankedAvailability) => void
-  const availability = vi.spyOn(availabilityTransport, 'fetchRankedAvailability').mockImplementation(login => login
-    ? new Promise(resolve => { releaseCreator = resolve })
-    : Promise.resolve(certifiedAvailability(boundary)))
-  const fetch = vi.spyOn(transport, 'fetchRankedDiscovery').mockImplementation(async scope => emptyVolume(scope, boundary))
-  const navigations: { search: string; type: string }[] = []
-  render(<MemoryRouter initialEntries={['/analytics/moments?view=history']}><AnalyticsMomentsPage /><NavigationLog entries={navigations} /></MemoryRouter>)
-  const input = await screen.findByLabelText('History creator') as HTMLInputElement
-  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1))
-  const filters = input.closest('details')!
-  const overview = screen.getByRole('region', { name: 'Recent activity overview' })
-  const results = screen.getByRole('region', { name: 'Moment results' })
-  filters.open = true
-  input.focus()
-  await act(nextFrame)
-  navigations.length = 0
-  scrollTo.mockClear()
-  for (const value of PARTIAL_LOGINS) {
-    fireEvent.change(input, { target: { value } })
-    expect(screen.getByLabelText('History creator')).toBe(input)
-    expect(document.activeElement).toBe(input)
-  }
-  await act(() => new Promise(resolve => setTimeout(resolve, CREATOR_COMMIT_DELAY_MS + 50)))
-  await waitFor(() => expect(availability).toHaveBeenCalledTimes(2))
-  expect(availability.mock.calls.map(([login]) => login)).toEqual(['', 'creator'])
-  expect(navigations.map(entry => entry.type)).toEqual(['REPLACE'])
-  // While the new creator is checked, the last checked calendar stays in place (so
-  // nothing above the open panel moves) and the check is announced below the panel.
-  expect(screen.getByText('Checking certified dates…')).toBeTruthy()
-  expect(screen.getByRole('heading', { name: 'Global moments' })).toBeTruthy()
-  expect(screen.getByRole('region', { name: 'Recent activity overview' })).toBe(overview)
-  expect(screen.queryByRole('heading', { name: 'History unavailable' })).toBeNull()
-  // The results below keep their place too, holding the last ranking marked as retained.
-  expect(screen.getByRole('region', { name: 'Moment results' })).toBe(results)
-  expect(screen.getByText(/Previous volume ranking retained/).textContent).toContain('global')
-  expect(fetch).toHaveBeenCalledTimes(1)
-  expect(screen.getByLabelText('History creator')).toBe(input)
-  expect(input.closest('details')).toBe(filters)
-  expect(filters.open).toBe(true)
-  expect(document.activeElement).toBe(input)
-  await act(nextFrame)
-  expect(scrollTo).not.toHaveBeenCalled()
-
-  await act(async () => releaseCreator(certifiedAvailability(boundary)))
-  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2))
-  expect(fetch.mock.calls.map(([scope]) => scope.creator)).toEqual(['', 'creator'])
-  expect(screen.getByRole('heading', { name: '@creator' })).toBeTruthy()
-  expect(screen.queryByText('Checking certified dates…')).toBeNull()
-  expect(screen.getByRole('region', { name: 'Recent activity overview' })).toBe(overview)
-  expect(screen.getByLabelText('History creator')).toBe(input)
-  expect(filters.open).toBe(true)
-  expect(document.activeElement).toBe(input)
-  expect(input.value).toBe('creator')
-  await act(nextFrame)
-  expect(scrollTo).not.toHaveBeenCalled()
-})
-it('does not bring back an old calendar or ranking when History is retried after a failed creator check', async () => {
-  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
-  const today = new Date().toISOString().slice(0, 10)
-  const boundary = new Date(Date.parse(today) - 5 * 86_400_000).toISOString().slice(0, 10)
-  let creatorChecks = 0
-  vi.spyOn(availabilityTransport, 'fetchRankedAvailability').mockImplementation(login => !login
-    ? Promise.resolve(certifiedAvailability(boundary))
-    : ++creatorChecks === 1 ? Promise.reject(normalizeApiError(503, { error: 'discovery_unavailable' })) : new Promise(() => {}))
-  vi.spyOn(transport, 'fetchRankedDiscovery').mockImplementation(async scope => emptyVolume(scope, boundary))
-  render(<MemoryRouter initialEntries={['/analytics/moments?view=history']}><AnalyticsMomentsPage /></MemoryRouter>)
-  const input = await screen.findByLabelText('History creator') as HTMLInputElement
-  await screen.findByRole('region', { name: 'Moment results' })
-  fireEvent.change(input, { target: { value: 'creator' } })
-  fireEvent.keyDown(input, { key: 'Enter' })
-  await screen.findByRole('heading', { name: 'History unavailable' })
-  expect(screen.getByLabelText('History creator')).toBe(input)
-  expect(screen.queryByRole('region', { name: 'Recent activity overview' })).toBeNull()
-  expect(screen.queryByRole('region', { name: 'Moment results' })).toBeNull()
-
-  fireEvent.click(screen.getByRole('button', { name: 'Retry history' }))
-  await screen.findByRole('heading', { name: 'Checking certified dates…' })
-  expect(creatorChecks).toBe(2)
-  expect(screen.queryByRole('region', { name: 'Recent activity overview' })).toBeNull()
-  expect(screen.queryByRole('region', { name: 'Moment results' })).toBeNull()
-  expect(screen.queryByText(/Previous volume ranking retained/)).toBeNull()
-  expect(screen.getByLabelText('History creator')).toBe(input)
-})
-function rankedRow(scope: transport.RankedScope, boundary: string): transport.RankedDiscovery {
-  const login = scope.creator || 'globalrow'
-  return { ...emptyVolume(scope, boundary), items: [{ key: `row-${login}`, detectionId: `row-${login}`, rank: 1, score: 2, at: Date.now() - 86_400_000,
-    rankingVersion: 'volume-observed-irc-v1', scoreExplanation: 'Measured score', categoryMissing: false,
-    login, streamId: 'stream1', offsetSeconds: 60, label: `${login} reaction`, provenance: 'hub' }] } as unknown as transport.RankedDiscovery
-}
-function TestBack() {
-  const navigate = useNavigate()
-  return <button type="button" onClick={() => navigate(-1)}>Test back</button>
-}
-/** A link to a ranked view: neither ranked view offers the other as a tab while ranked is not deployed. */
-function TestOpen({ to, name }: { to: string; name: string }) {
-  const navigate = useNavigate()
-  return <button type="button" onClick={() => navigate(to)}>{name}</button>
-}
-const HISTORY_CREATOR = '/analytics/moments?view=history&scope=creator&creator=creator'
-for (const path of ['History link', 'Back'] as const) it(`does not show Explore rows under a History creator while that creator is checked again (${path})`, async () => {
-  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
-  const today = new Date().toISOString().slice(0, 10)
-  const boundary = new Date(Date.parse(today) - 5 * 86_400_000).toISOString().slice(0, 10)
-  let creatorChecks = 0
-  let releaseCreator!: (value: availabilityTransport.RankedAvailability) => void
-  vi.spyOn(availabilityTransport, 'fetchRankedAvailability').mockImplementation(login => !login || ++creatorChecks === 1
-    ? Promise.resolve(certifiedAvailability(boundary))
-    : new Promise(resolve => { releaseCreator = resolve }))
-  const fetch = vi.spyOn(transport, 'fetchRankedDiscovery').mockImplementation(async scope => rankedRow(scope, boundary))
-  render(<MemoryRouter initialEntries={[HISTORY_CREATOR]}><AnalyticsMomentsPage /><TestBack />
-    <TestOpen to="/analytics/moments?view=explore" name="Test Explore" /><TestOpen to={HISTORY_CREATOR} name="Test History" /></MemoryRouter>)
-  await screen.findByText('creator reaction')
-  fireEvent.click(screen.getByRole('button', { name: 'Test Explore' }))
-  await screen.findByText('globalrow reaction')
-  fireEvent.click(screen.getByRole('button', { name: path === 'Back' ? 'Test back' : 'Test History' }))
-  await screen.findByRole('heading', { name: 'Checking certified dates…' })
-  expect(creatorChecks).toBe(2)
-  // Explore's ranking never stands in for the creator's while the creator's dates are checked.
-  expect(screen.queryByRole('region', { name: 'Moment results' })).toBeNull()
-  expect(screen.queryByText('globalrow reaction')).toBeNull()
-  expect(fetch.mock.calls.map(([scope]) => scope.creator)).toEqual(['creator', ''])
-
-  await act(async () => releaseCreator(certifiedAvailability(boundary)))
-  await screen.findByText('creator reaction')
-  expect(screen.getByRole('heading', { name: '@creator' })).toBeTruthy()
-  expect(fetch.mock.calls.map(([scope]) => scope.creator)).toEqual(['creator', '', 'creator'])
-})
+// History's month list (its search and creator rechecks) gave way to the Day river on 28 Nov;
+// the river's reads and its archive-date check are tested in tests/momentsRiver.test.ts and tests/momentsRiverPage.test.tsx.

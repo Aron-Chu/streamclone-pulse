@@ -39,10 +39,10 @@ describe('frame-src', () => {
     for (const refused of REFUSED) expect(hosts).not.toContain(refused)
   })
 
-  it('in the index.html meta: Turnstile, Twitch player and chat, nothing else', () => {
-    // clips.twitch.tv is missing here (it predates the chat band); the meta never widens past _headers
+  it('in the index.html meta: the same hosts as _headers, nothing else', () => {
+    // The Moments archive plays clips, so the meta now carries clips.twitch.tv as _headers always has; it never widens past _headers
     const hosts = frameSrc(metaPolicy())
-    expect(hosts).toEqual(['https://challenges.cloudflare.com', 'https://player.twitch.tv', 'https://www.twitch.tv'])
+    expect(hosts).toEqual(['https://challenges.cloudflare.com', 'https://clips.twitch.tv', 'https://player.twitch.tv', 'https://www.twitch.tv'])
     for (const refused of REFUSED) expect(hosts).not.toContain(refused)
     for (const host of hosts) expect(frameSrc(headerPolicy())).toContain(host)
   })

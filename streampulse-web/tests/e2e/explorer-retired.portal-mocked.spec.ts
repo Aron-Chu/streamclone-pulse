@@ -29,7 +29,9 @@ test.describe('retired Pulse Explorer', () => {
       const explorerRequests = await install(page)
       await page.goto(path)
       await expect(page).toHaveURL(/\/analytics\/moments$/)
-      await expect(page.getByRole('tablist', { name: 'Moment views' })).toBeVisible()
+      // The Moments page is the Day river now: no Latest tabs.
+      await expect(page.getByText('Every big chat reaction, day by day, back to the start of the archive.', { exact: true })).toBeVisible()
+      await expect(page.getByRole('tablist', { name: 'Moment views' })).toHaveCount(0)
       expect(explorerRequests).toEqual([])
     })
   }

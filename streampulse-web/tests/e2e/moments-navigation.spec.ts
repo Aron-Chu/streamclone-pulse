@@ -1,5 +1,4 @@
 import { test, expect } from '@playwright/test'
-import { installDiscoveryFixture } from './helpers/discoveryFixture'
 import { installHubUxMock } from './helpers/hubUxMock'
 import { answerTwitchLivePictures } from './helpers/twitchLivePictures'
 import { installNewsroomMock } from './helpers/newsroomMock'
@@ -14,138 +13,31 @@ test.beforeEach(async ({ page }) => { await answerTwitchLivePictures(page) })
  */
 const OCCURRENCE_ZONE = /\d (AM|PM) (UTC|GMT[+-]\d{1,2}(:\d{2})?|[A-Z]{2,5})(?=about |[^A-Za-z]|$)/
 
-function rankedHistoryResponse(url: URL) {
-  const from = url.searchParams.get('from')!
-  const to = url.searchParams.get('to')!
-  const sort = 'volume'
-  const base = Date.parse('2026-09-03T10:00:00Z')
-  const logins = ['fixturealpha', 'fixturebeta']
-  const items = logins.map((login, index) => ({
-    id: `dm_${(index + 1).toString(16).padStart(32, '0')}`,
-    login,
-    streamId: login === 'fixturealpha' ? '910001' : '910002',
-    offsetSeconds: 60,
-    at: base,
-    label: `${login} reaction`,
-    category: 'Games',
-    categorySource: 'measured_segment',
-    chatPerMin: login === 'fixturealpha' ? 200 : 100,
-    emotesPerMin: 50,
-    source: 'stored_irc',
-    revision: 1,
-    rank: index + 1,
-    score: sort === 'volume' ? 200 - index * 100 : 2 - index,
-    rankingVersion: 'synthetic-v1',
-    scoreExplanation: 'Synthetic test score',
-    categoryMissing: false,
-  }))
-  return {
-    schemaVersion: 1,
-    state: 'ready',
-    scope: 'indexed_completed_public_irc_streams',
-    from,
-    to,
-    login: '',
-    category: null,
-    categoryMissing: false,
-    sort,
-    asOf: '2026-09-16T12:00:00Z',
-    rankingVersion: 'synthetic-v1',
-    facets: [{ category: 'Games', categoryMissing: false, count: 2, artwork: null }],
-    items,
-    nextCursor: null,
-    coverage: { state: 'partial', scope: 'time_and_creator_completed_broadcasts_only', indexedStreams: 2, measuredMinutes: 60 },
-    eligibility: { scope: 'time_creator_category_before_pagination', totalDetections: 2, rankedDetections: 2, excludedDetections: 0 },
-    freshness: 'ready',
-    indexedRetentionStart: '2026-08-17',
-    indexedRetentionAttestedAt: '2026-09-16T11:59:00Z',
-    certifiedThroughExclusive: '2026-09-16',
-    certificateGeneration: 1,
-    projectionUpdatedAt: null,
-    dataThrough: null,
-  }
-}
-
-for (const width of [390, 1440]) test(`History recent overview and ranking navigation at ${width}px`, async ({ page }) => {
-  await page.setViewportSize({ width, height: 900 })
-  await page.clock.setFixedTime(new Date('2026-09-16T12:00:00Z'))
-  await installDiscoveryFixture(page)
-  const legacyCalendarRequests: URL[] = []
-  await page.route(/\/v1\/public\/discovery(?:\?.*)?$/, route => {
-    legacyCalendarRequests.push(new URL(route.request().url()))
-    return route.fulfill({ status: 500, json: { error: 'Legacy calendar is not a certification source' } })
-  })
-  const availabilityRequests: URL[] = []
-  await page.route(/\/v1\/public\/discovery\/ranked\/availability(?:\?.*)?$/, route => {
-    const url = new URL(route.request().url())
-    availabilityRequests.push(url)
-    const first = Date.parse('2026-08-17T00:00:00Z')
-    return route.fulfill({ json: {
-      schemaVersion: 1, state: 'ready', scope: 'indexed_completed_public_irc_streams', login: url.searchParams.get('login') || '',
-      asOf: '2026-09-16T12:00:00Z', serverToday: '2026-09-16', certifiedFrom: '2026-08-17',
-      certifiedThroughExclusive: '2026-09-16', verifiedAt: '2026-09-16T11:59:00Z', certificateGeneration: 1,
-      days: Array.from({ length: 30 }, (_, index) => {
-        const day = new Date(first + index * 86400000).toISOString().slice(0, 10)
-        const measured = day === '2026-09-03'
-        return { day, state: measured ? 'measured' : 'no_measurement', coverage: measured ? 'partial' : 'none',
-          streams: measured ? 2 : 0, measuredStreamMinutes: measured ? 60 : 0,
-          chatMessages: measured ? 300 : null, emoteUses: measured ? 100 : null, detections: measured ? 2 : null }
-      }),
-    } })
-  })
-  const rankedRequests: URL[] = []
-  await page.route(/\/v1\/public\/discovery\/ranked(?:\?.*)?$/, route => {
-    const url = new URL(route.request().url())
-    rankedRequests.push(url)
-    return route.fulfill({ json: rankedHistoryResponse(url) })
-  })
-  await page.goto('/analytics/moments?view=history&year=2026')
-  await expect(page.getByRole('tab', { name: 'History', exact: true })).toHaveAttribute('aria-selected', 'true')
-  await expect(page.getByRole('heading', { name: 'Global moments', exact: true })).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Recent activity overview', exact: true })).toBeVisible()
-  await expect(page.locator('.moments-result').first()).toContainText('fixturealpha')
-  // The certificate fixes the exact 30 completed UTC days for calendar and ranking.
-  await page.waitForTimeout(200)
-  expect(availabilityRequests.length).toBeGreaterThan(0)
-  expect(rankedRequests.length).toBeGreaterThan(0)
-  expect(new Set(rankedRequests.map(url => url.searchParams.get('from')))).toEqual(new Set(['2026-08-17']))
-  expect(new Set(rankedRequests.map(url => url.searchParams.get('to')))).toEqual(new Set(['2026-09-16']))
-  expect(new Set(rankedRequests.map(url => url.searchParams.get('sort')))).toEqual(new Set(['volume']))
-  expect(legacyCalendarRequests).toHaveLength(0)
-  await expect(page.locator('.moments-result').first().locator('time')).toBeVisible()
-  // The occurrence is in the reader's own zone, named (UTC on CI, e.g. MST locally).
-  await expect(page.locator('.moments-result').first().locator('.moments-result-timing')).toContainText(OCCURRENCE_ZONE)
-  await expect(page.locator('.moments-result').first().locator('.moments-result-timing')).toContainText('into broadcast')
-  const day = page.getByRole('button', { name: /^2026-09-03:/ })
-  await expect(day).toBeVisible()
-  await day.click()
-  await expect(day).toHaveAttribute('aria-pressed', 'true')
-  await expect(page).toHaveURL(/day=2026-09-03/)
-  await expect.poll(() => rankedRequests.at(-1)?.searchParams.get('from')).toBe('2026-09-03')
-  expect(rankedRequests.at(-1)?.searchParams.get('to')).toBe('2026-09-04')
-  await expect(page.locator('.moments-result').first()).toContainText('fixturealpha')
-  await expect(page.getByRole('button', { name: 'Top Relative Moments', exact: true })).toHaveCount(0)
-  await expect(page.locator('.moments-result').first()).toContainText('fixturealpha')
-  await page.getByRole('button', { name: 'Clear day selection' }).click()
-  await expect(page).not.toHaveURL(/day=/)
-  await expect.poll(() => rankedRequests.at(-1)?.searchParams.get('from')).toBe('2026-08-17')
-  expect(legacyCalendarRequests).toHaveLength(0)
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
-  await page.screenshot({ path: `artifacts/moments-history-${width}.png`, fullPage: true })
-})
-
-test('Latest has one category filter, opaque menus and a working Saved shortlist', async ({ page }) => {
+test('Latest filters by game cover, with no Category menu, and keeps a working Saved shortlist', async ({ page }) => {
   await page.route('**/v1/**', route => route.fulfill({ json: {} }))
   await installHubUxMock(page)
   await page.goto('/analytics/moments?view=recent')
   await expect(page.getByRole('button', { name: 'Sessions', exact: true })).toHaveCount(0)
   await expect(page.getByRole('combobox', { name: 'Occurrence window' })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Browse categories' })).toHaveCount(0)
-  await page.getByRole('combobox', { name: 'Category', exact: true }).click()
-  const menu = page.getByRole('listbox', { name: 'Category' })
-  await expect(menu).toHaveCSS('background-color', 'rgb(24, 24, 27)')
-  await page.screenshot({ path: 'artifacts/moments-menu.png' })
-  await page.keyboard.press('Escape')
+  // The game covers replaced the Category menu: one cover picks a game, All games clears it.
+  await expect(page.getByRole('combobox', { name: 'Category', exact: true })).toHaveCount(0)
+  const covers = page.getByRole('list', { name: 'Games, busiest first' })
+  const all = covers.getByRole('button', { name: /^All games: / })
+  await expect(all).toHaveAttribute('aria-pressed', 'true')
+  const before = await page.locator('.moments-result').count()
+  const game = covers.locator('button[data-game]').first()
+  const name = (await game.getAttribute('data-game'))!
+  await game.click()
+  await expect(game).toHaveAttribute('aria-pressed', 'true')
+  await expect(all).toHaveAttribute('aria-pressed', 'false')
+  await expect(page).toHaveURL(new RegExp(`[?&]category=${encodeURIComponent(name).replace(/%20/g, '(%20|\\+)')}(&|$)`))
+  await expect(page.locator('.moments-result').first()).toBeVisible()
+  expect(await page.locator('.moments-result').count()).toBeLessThanOrEqual(before)
+  await all.click()
+  await expect(all).toHaveAttribute('aria-pressed', 'true')
+  await expect(page).not.toHaveURL(/[?&]category=/)
+  await expect(page.locator('.moments-result')).toHaveCount(before)
   await page.locator('.moments-result').first().locator('.msc-picture').click()
   const selected = page.getByRole('region', { name: /^Selected moment: / })
   await expect(selected).toBeVisible()
@@ -189,28 +81,25 @@ test('tab switches retain each view’s filters and keep the tab row steady', as
 })
 
 test('Moment view tabs support roving keyboard focus and expose the selected panel', async ({ page }) => {
+  await page.route('**/v1/**', route => route.fulfill({ json: {} }))
   await installHubUxMock(page)
-  // Latest offers no ranked tab, so this uses a bookmarked History view's three tabs.
-  // Deployed but down: History keeps its tab with its unavailable panel.
-  await page.route(/\/v1\/public\/discovery\/ranked\/availability(?:\?.*)?$/, route => route.fulfill({ status: 503, json: { error: 'discovery_unavailable' } }))
-  await page.goto('/analytics/moments?view=history')
+  // History is the Day river now (28 Nov), with no tabs; Latest keeps its two.
+  await page.goto('/analytics/moments?view=recent')
   const tabs = page.getByRole('tablist', { name: 'Moment views' })
-  await expect(tabs.getByRole('tab')).toHaveCount(3)
-  await expect(page.getByRole('contentinfo', { name: 'Site information' })).toBeVisible()
-  const history = tabs.getByRole('tab', { name: 'History' })
-  await expect(history).toHaveAttribute('aria-selected', 'true')
-  await expect(history).toHaveAttribute('tabindex', '0')
-  await expect(tabs.getByRole('tab', { name: 'Latest' })).toHaveAttribute('tabindex', '-1')
-  await expect(page.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'moments-view-tab-history')
-  await history.focus()
-  await history.press('ArrowRight')
+  await expect(tabs.getByRole('tab')).toHaveCount(2)
+  await expect(page.getByRole('contentinfo')).toBeVisible()
+  const latest = tabs.getByRole('tab', { name: 'Latest' })
+  await expect(latest).toHaveAttribute('aria-selected', 'true')
+  await expect(latest).toHaveAttribute('tabindex', '0')
   const saved = tabs.getByRole('tab', { name: /^Saved/ })
+  await expect(saved).toHaveAttribute('tabindex', '-1')
+  await latest.focus()
+  await latest.press('ArrowRight')
   await expect(saved).toBeFocused()
   await expect(saved).toHaveAttribute('aria-selected', 'true')
   await expect(page).toHaveURL(/view=saved/)
   await expect(page.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'moments-view-tab-saved')
   await saved.press('Home')
-  const latest = tabs.getByRole('tab', { name: 'Latest' })
   await expect(latest).toBeFocused()
   await expect(latest).toHaveAttribute('aria-selected', 'true')
   await latest.press('End')
@@ -227,10 +116,10 @@ test('Latest and Saved hide undeployed ranked views without an availability read
     availabilityReads.push(route.request().url())
     return route.fulfill({ status: 404, contentType: 'text/plain', body: '404 page not found\n' })
   })
-  await page.goto('/analytics/moments')
+  await page.goto('/analytics/moments?view=recent')
   const tabs = page.getByRole('tablist', { name: 'Moment views' }).getByRole('tab')
   await expect(page.locator('.moments-result').first()).toBeVisible()
-  // The first screen is Latest + Saved and makes no discovery read.
+  // Latest + Saved make no discovery read.
   expect(availabilityReads).toHaveLength(0)
   await expect(tabs).toHaveText(['Latest', /^Saved/])
   await expect(page.getByRole('link', { name: 'History', exact: true })).toHaveCount(0)
@@ -245,14 +134,19 @@ test('Latest and Saved hide undeployed ranked views without an availability read
   await page.waitForTimeout(2_500)
   expect(availabilityReads).toHaveLength(0)
   await expect(tabs).toHaveText(['Latest', /^Saved/])
-  for (const view of ['explore', 'history']) {
-    await page.goto(`/analytics/moments?view=${view}`)
-    await expect(page.getByText(/not deployed on this server/).first()).toBeVisible()
-    await expect(tabs).toHaveText(view === 'explore' ? ['Explore', 'Latest', /^Saved/] : ['Latest', 'History', /^Saved/])
-    await page.screenshot({ path: testInfo.outputPath(`moments-bookmarked-${view}.png`) })
-    await page.getByRole('link', { name: 'Browse Latest moments' }).first().click()
-    await expect(tabs).toHaveText(['Latest', /^Saved/])
-  }
+  await page.goto('/analytics/moments?view=explore')
+  await expect(page.getByText(/not deployed on this server/).first()).toBeVisible()
+  await expect(tabs).toHaveText(['Explore', 'Latest', /^Saved/])
+  await page.screenshot({ path: testInfo.outputPath('moments-bookmarked-explore.png') })
+  await page.getByRole('link', { name: 'Browse Latest moments' }).first().click()
+  await expect(tabs).toHaveText(['Latest', /^Saved/])
+  // A History bookmark opens the Day river, which says the archive isn't here and offers Latest.
+  await page.goto('/analytics/moments?view=history')
+  await expect(page.getByRole('heading', { name: 'The archive isn’t on this server yet.' })).toBeVisible()
+  await expect(tabs).toHaveCount(0)
+  await page.screenshot({ path: testInfo.outputPath('moments-bookmarked-history.png') })
+  await page.locator('.mr-notice').getByRole('link', { name: 'Browse Latest moments' }).click()
+  await expect(tabs).toHaveText(['Latest', /^Saved/])
 })
 
 test('saving a Moment keeps the control under the pointer', async ({ page }) => {
@@ -289,13 +183,14 @@ test('legacy session links resolve the authoritative broadcast and keep exact of
   await expect(page).toHaveURL(/story=missing$/)
 })
 
-test('history failure preserves creator scope and offers latest recovery', async ({ page }) => {
+test('a History failure keeps the creator scope and offers Latest', async ({ page }) => {
   await page.route('**/v1/**', route => route.fulfill({ status: 503, json: { error: 'discovery_unavailable' } }))
   await page.goto('/analytics/moments?view=history&scope=creator&creator=forsen&year=2026')
-  await expect(page.getByRole('heading', { name: 'History unavailable' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: '@forsen' })).toBeVisible()
-  await expect(page.getByRole('tab', { name: 'History', exact: true })).toHaveAttribute('aria-selected', 'true')
-  await expect(page).toHaveURL(/scope=creator&creator=forsen/)
-  await expect(page.getByRole('region', { name: 'Recent activity overview' })).toHaveCount(0)
-  await expect(page.getByRole('link', { name: 'Browse Latest moments', exact: true })).toHaveAttribute('href', '/analytics/moments?view=recent')
+  await expect(page.getByRole('heading', { name: 'The archive’s dates couldn’t be checked.' })).toBeVisible()
+  await expect(page).toHaveURL(/[?&]scope=creator/)
+  await expect(page).toHaveURL(/[?&]creator=forsen/)
+  await expect(page.locator('section[data-mark^="20"]')).toHaveCount(0)
+  const notice = page.locator('.mr-notice')
+  await expect(notice.getByRole('button', { name: 'Try again' })).toBeVisible()
+  await expect(notice.getByRole('link', { name: 'Browse Latest moments', exact: true })).toHaveAttribute('href', '/analytics/moments?view=recent')
 })

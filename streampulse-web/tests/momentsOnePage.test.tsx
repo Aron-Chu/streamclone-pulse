@@ -34,7 +34,7 @@ function UrlProbe() {
   currentUrl = location.pathname + location.search
   return null
 }
-const renderMoments = (url = '/analytics/moments') => render(<MemoryRouter initialEntries={[url]}><AnalyticsMomentsPage /><UrlProbe /></MemoryRouter>)
+const renderMoments = (url = '/analytics/moments?view=recent') => render(<MemoryRouter initialEntries={[url]}><AnalyticsMomentsPage /><UrlProbe /></MemoryRouter>)
 const logins = () => [...document.querySelectorAll<HTMLElement>('.moments-result')].map(row => JSON.parse(row.querySelector('[data-discovery-key]')!.getAttribute('data-discovery-key')!)[0] as string)
 const covers = () => screen.getByRole('list', { name: 'Games, busiest first' })
 
@@ -69,10 +69,10 @@ describe('one Moments page', () => {
     ])
     expect(buttons[0].getAttribute('aria-pressed')).toBe('true')
     fireEvent.click(buttons[1])
-    await waitFor(() => expect(currentUrl).toBe('/analytics/moments?category=Minecraft'))
+    await waitFor(() => expect(currentUrl).toBe('/analytics/moments?view=recent&category=Minecraft'))
     await waitFor(() => expect(logins().sort()).toEqual(['pokimane', 'sodapoppin']))
     fireEvent.click(within(covers()).getByRole('button', { name: /^Minecraft: / }))
-    await waitFor(() => expect(currentUrl).toBe('/analytics/moments'))
+    await waitFor(() => expect(currentUrl).toBe('/analytics/moments?view=recent'))
     expect(screen.queryByRole('combobox', { name: 'Category' })).toBeNull()
   })
 
@@ -114,7 +114,7 @@ describe('one Moments page', () => {
     await waitFor(() => expect(logins().sort()).toEqual(['pokimane', 'sodapoppin']))
     expect(within(covers()).getByRole('button', { name: /^Minecraft: / }).getAttribute('aria-pressed')).toBe('true')
     fireEvent.click(within(covers()).getByRole('button', { name: /^All games: / }))
-    await waitFor(() => expect(currentUrl).toBe('/analytics/moments'))
+    await waitFor(() => expect(currentUrl).toBe('/analytics/moments?view=recent'))
     await waitFor(() => expect(logins()).toHaveLength(3))
   })
 
@@ -125,7 +125,7 @@ describe('one Moments page', () => {
     fireEvent.click(xqc.querySelector<HTMLButtonElement>('.moments-card-primary')!)
     const detail = await screen.findByRole('region', { name: /^Selected moment: / })
     fireEvent.click(within(detail).getByRole('button', { name: 'Show Just Chatting moments' }))
-    await waitFor(() => expect(currentUrl).toBe('/analytics/moments?category=Just+Chatting'))
+    await waitFor(() => expect(currentUrl).toBe('/analytics/moments?view=recent&category=Just+Chatting'))
     await waitFor(() => expect(logins()).toEqual(['xqc']))
   })
 

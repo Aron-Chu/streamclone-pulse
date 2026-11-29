@@ -104,7 +104,7 @@ test('a moment opens in line under its row, keeps the list in place, and closes 
   await page.setViewportSize({ width: 1440, height: 900 })
   const { momentAts } = await installHubUxMock(page, { withComparisons: true, momentOffsets: [5400, 7200] })
   await installMinutes(page, { streamId: 's1', login: 'xqc', offsetSeconds: 5400, at: momentAts[0], chat: xqcChat })
-  await page.goto('/analytics/moments')
+  await page.goto('/analytics/moments?view=recent')
   await expect(rows(page)).toHaveCount(2)
   // Playwright's own scroll before a click can move a card title that sits low on the
   // screen, though a reader's click doesn't: take it first, so only opening is measured.
@@ -199,7 +199,7 @@ test('a moment opens in line under its row, keeps the list in place, and closes 
 
 test('Esc closes the open moment and returns focus to its row', async ({ page }) => {
   await installHubUxMock(page, { withComparisons: true })
-  await page.goto('/analytics/moments')
+  await page.goto('/analytics/moments?view=recent')
   const first = rows(page).first()
   await first.locator('.msc-picture').click()
   await expect(detail(page)).toBeVisible()
@@ -218,7 +218,7 @@ test('Esc closes the open moment and returns focus to its row', async ({ page })
 
 test('a press that starts inside the open moment and ends outside it is not a click away', async ({ page }) => {
   await installHubUxMock(page, { withComparisons: true })
-  await page.goto('/analytics/moments')
+  await page.goto('/analytics/moments?view=recent')
   await rows(page).first().locator('.moments-card-primary').click()
   await expect(detail(page)).toBeVisible()
   const clicks = await recordClicks(page)
@@ -239,7 +239,7 @@ test('a press that starts inside the open moment and ends outside it is not a cl
 
 test('selecting text outside the open moment is not a click away', async ({ page }) => {
   await installHubUxMock(page, { withComparisons: true })
-  await page.goto('/analytics/moments')
+  await page.goto('/analytics/moments?view=recent')
   await rows(page).first().locator('.moments-card-primary').click()
   await expect(detail(page)).toBeVisible()
   const clicks = await recordClicks(page)
@@ -261,7 +261,7 @@ test('selecting text outside the open moment is not a click away', async ({ page
 
 test('a row pressed while a close is stepping back opens once the step back lands', async ({ page }) => {
   await installHubUxMock(page, { withComparisons: true })
-  await page.goto('/analytics/moments')
+  await page.goto('/analytics/moments?view=recent')
   await rows(page).first().locator('.moments-card-primary').click()
   await expect(detail(page)).toBeVisible()
   await expect(page).toHaveURL(/login=xqc&stream=s1&offset=420/)
@@ -277,7 +277,7 @@ test('a row pressed while a close is stepping back opens once the step back land
   await expect(page).toHaveURL(/login=sodapoppin&stream=s2&offset=540/)
   // It was pushed over the list: Back returns to the list, not past it.
   await page.goBack()
-  await expect(page).toHaveURL(/\/analytics\/moments$/)
+  await expect(page).toHaveURL(/\/analytics\/moments\?view=recent$/)
   await expect(detail(page)).toHaveCount(0)
 })
 
@@ -317,7 +317,7 @@ test('opening another row closes the first and keeps the clicked row in place', 
   // One card per row (phone width), and short enough that the second sits below the fold under the open detail.
   await page.setViewportSize({ width: 520, height: 700 })
   await installHubUxMock(page, { withComparisons: true })
-  await page.goto('/analytics/moments')
+  await page.goto('/analytics/moments?view=recent')
   await rows(page).first().locator('.moments-card-primary').click()
   await expect(detail(page)).toBeVisible()
   await page.waitForTimeout(400)
@@ -340,7 +340,7 @@ test('opening another row closes the first and keeps the clicked row in place', 
 test('Previous and Next move the detail in line and keep its top on screen', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await installHubUxMock(page, { withComparisons: true })
-  await page.goto('/analytics/moments')
+  await page.goto('/analytics/moments?view=recent')
   await rows(page).first().locator('.moments-card-primary').click()
   await page.waitForTimeout(400)
   const slot = page.locator('#moments-selected-detail')
@@ -360,7 +360,7 @@ test('Previous and Next move the detail in line and keep its top on screen', asy
 
 test('Previous and Next keep focus on the control just used while both still move', async ({ page }) => {
   await installHubUxMock(page, { withComparisons: true, extraPulseMoments: [THIRD_MOMENT] })
-  await page.goto('/analytics/moments')
+  await page.goto('/analytics/moments?view=recent')
   await expect(rows(page)).toHaveCount(3)
   await rows(page).first().locator('.moments-card-primary').click()
   const head = detail(page).locator('.moments-detail-head')
@@ -461,14 +461,14 @@ test('a deep link outside the loaded list stands alone at the top of the list', 
   await expect(open.locator('.moment-minutes__bar')).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(open).toHaveCount(0)
-  await expect(page).toHaveURL(/\/analytics\/moments$/)
+  await expect(page).toHaveURL(/\/analytics\/moments\?view=recent$/)
 })
 
 test('the minute chart draws measured minutes against the earlier average', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
   const { momentAts } = await installHubUxMock(page, { withComparisons: true, momentOffsets: [5400, 7200] })
   const reads = await installMinutes(page, { streamId: 's1', login: 'xqc', offsetSeconds: 5400, at: momentAts[0], chat: xqcChat })
-  await page.goto('/analytics/moments')
+  await page.goto('/analytics/moments?view=recent')
   await expect(rows(page)).toHaveCount(2)
   // The card reads its minutes once it nears the screen and draws them as its line;
   // opening the moment reuses that read.
@@ -519,7 +519,7 @@ test('the minute chart draws nothing before the broadcast started or past the la
   // Six minutes into a live broadcast whose rollups have reached three minutes after the moment.
   const { momentAts } = await installHubUxMock(page, { withComparisons: true, momentOffsets: [360, 7200] })
   const reads = await installMinutes(page, { streamId: 's1', login: 'xqc', offsetSeconds: 360, at: momentAts[0], chat: xqcChat, through: 3 })
-  await page.goto('/analytics/moments')
+  await page.goto('/analytics/moments?view=recent')
   await rows(page).first().locator('.moments-card-primary').click()
   const chart = detail(page).getByRole('figure', { name: 'Chat per minute around this moment' })
   await expect(chart).toHaveAttribute('data-state', 'ready')
@@ -549,7 +549,7 @@ test('at phone width a minute readout never moves the plot under the pointer', a
   // The second moment has no comparison, so its caption carries no line of its own until a press.
   const { momentAts } = await installHubUxMock(page, { withComparisons: true, momentOffsets: [5400, 7200] })
   await installMinutes(page, { streamId: 's2', login: 'sodapoppin', offsetSeconds: 7200, at: momentAts[1], chat: relative => relative === 0 ? 1280 : 1100 + ((relative * 23 + 90) % 45) })
-  await page.goto('/analytics/moments')
+  await page.goto('/analytics/moments?view=recent')
   await rows(page).nth(1).locator('.moments-card-primary').click()
   const chart = detail(page).getByRole('figure', { name: 'Chat per minute around this moment' })
   await expect(chart).toHaveAttribute('data-state', 'ready')
@@ -574,7 +574,7 @@ test('the chart omits the average line without a baseline, and a failed read can
   const { momentAts } = await installHubUxMock(page, { momentOffsets: [5400, 7200] })
   await installMinutes(page, { streamId: 's1', login: 'xqc', offsetSeconds: 5400, at: momentAts[0], chat: xqcChat })
   const failed = await installMinutes(page, { streamId: 's2', login: 'sodapoppin', offsetSeconds: 7200, at: momentAts[1], chat: () => 10, status: 503 })
-  await page.goto('/analytics/moments')
+  await page.goto('/analytics/moments?view=recent')
   await rows(page).first().locator('.moments-card-primary').click()
   const chart = detail(page).getByRole('figure', { name: 'Chat per minute around this moment' })
   await expect(chart).toHaveAttribute('data-state', 'ready')
@@ -642,7 +642,7 @@ test('reduced motion opens, closes and draws the chart without animation', async
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const { momentAts } = await installHubUxMock(page, { withComparisons: true, momentOffsets: [5400, 7200] })
   await installMinutes(page, { streamId: 's1', login: 'xqc', offsetSeconds: 5400, at: momentAts[0], chat: xqcChat })
-  await page.goto('/analytics/moments')
+  await page.goto('/analytics/moments?view=recent')
   await rows(page).first().locator('.moments-card-primary').click()
   const slot = page.locator('.moments-inline')
   await expect(slot).toHaveClass(/is-open/)
@@ -667,7 +667,7 @@ test('reduced motion opens, closes and draws the chart without animation', async
 test('motion: the slot grows from 0fr and the detail fades in', async ({ page }) => {
   await installHubUxMock(page, { withComparisons: true })
   const transitions = await recordInlineTransitions(page)
-  await page.goto('/analytics/moments')
+  await page.goto('/analytics/moments?view=recent')
   await rows(page).first().locator('.moments-card-primary').click()
   const slot = page.locator('.moments-inline')
   await expect(slot).toHaveClass(/is-open/)

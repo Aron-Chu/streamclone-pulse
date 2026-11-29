@@ -5,16 +5,20 @@ import { MomentCategoryBrowser } from './MomentCategoryBrowser'
 import { MomentSelect } from './MomentSelect'
 import { useCreatorDraft } from './useCreatorDraft'
 
-export function RankedExploreControls({ params, indexedRetentionStart, certifiedThroughExclusive, retentionCheckedAt, data, loading, retained, error, invalid, notDeployed = false, onChange, onReset, onRefresh }: {
+export function RankedExploreControls({ params, indexedRetentionStart, certifiedThroughExclusive, retentionCheckedAt, data, loading, retained, error, invalid, notDeployed = false, version = 1, onChange, onReset, onRefresh }: {
   params: URLSearchParams; now: Date; indexedRetentionStart?: string; certifiedThroughExclusive?: string; retentionCheckedAt?: string; data?: RankedDiscovery; loading: boolean; retained: boolean; error: string; invalid: boolean;
   /** The server has no ranked route at all (404); a temporary outage keeps the filters. */
   notDeployed?: boolean;
+  /** The contract the server speaks: 2 reads the moment archive, whose game filter is a category id. */
+  version?: 1 | 2;
   onChange: (values: Record<string, string | null>, options?: { replace?: boolean }) => void; onReset: () => void; onRefresh: () => void;
 }) {
   const creator = useCreatorDraft(params.get('creator') || '', login => onChange({ creator: login || null }, { replace: true }))
   const latestDay = certifiedThroughExclusive ? new Date(Date.parse(certifiedThroughExclusive) - 86_400_000).toISOString().slice(0, 10) : ''
   const period = params.get('period') || 'latest'
-  const selected = params.get('categoryMissing') === 'true' ? '__unknown__' : params.get('category') || ''
+  const archive = version === 2
+  const selected = archive ? params.get('categoryId') || '' : params.get('categoryMissing') === 'true' ? '__unknown__' : params.get('category') || ''
+  const datesLabel = archive ? 'Archive' : 'Certified dates'
   const checkedAt = (retentionCheckedAt || data?.asOf || '').replace('T', ' ').slice(0, 16)
   // On a server without ranked Explore, filters cannot change anything; keep only the retry.
   const unavailable = notDeployed && !data && !indexedRetentionStart && !loading && !invalid
@@ -31,10 +35,12 @@ export function RankedExploreControls({ params, indexedRetentionStart, certified
       <button type="button" onClick={onReset}><RotateCcw size={16} aria-hidden="true" />Reset Explore</button></>}
       <button type="button" data-keeps-selection disabled={loading || invalid} onClick={onRefresh}><RefreshCw size={16} aria-hidden="true" />Reload collection</button>
     </div>
-    {data ? <p className="moments-muted" role="status">{retained ? 'Previous snapshot retained' : 'Snapshot'}: {data.asOf} · {data.from} through {new Date(Date.parse(data.to) - 86400000).toISOString().slice(0, 10)} UTC · {data.creator || 'All creators'} · {data.categoryMissing ? 'Unknown category' : data.category || 'All categories'} · Certified dates {indexedRetentionStart}–{latestDay}; checked {checkedAt} UTC · {data.freshness === 'stale' ? 'Index delayed' : 'Index ready'}</p> : indexedRetentionStart ? <p className="moments-muted">{`Certified dates ${indexedRetentionStart}–${latestDay} UTC · Checked ${checkedAt} UTC · Partial measurement`} · Up to 30 days inclusive</p>
+    {data ? <p className="moments-muted" role="status">{retained ? 'Previous snapshot retained' : 'Snapshot'}: {data.asOf} · {data.from} through {new Date(Date.parse(data.to) - 86400000).toISOString().slice(0, 10)} UTC · {data.creator || 'All creators'} · {data.categoryMissing ? 'Unknown category' : data.category || 'All categories'} · {datesLabel} {indexedRetentionStart}–{latestDay}; checked {checkedAt} UTC · {data.freshness === 'stale' ? archive ? 'Archive catching up' : 'Index delayed' : archive ? 'Archive ready' : 'Index ready'}</p> : indexedRetentionStart ? <p className="moments-muted">{`${datesLabel} ${indexedRetentionStart}–${latestDay} UTC · Checked ${checkedAt} UTC · Partial measurement`} · Up to 30 days inclusive</p>
       : loading ? <p className="moments-muted">Checking certified dates before loading a collection · Up to 30 days inclusive</p> : null}
     {data ? <p className="moments-muted">{data.coverage.state === 'partial' ? 'Partial measurement' : 'No indexed measurement'} · {data.coverage.indexedStreams.toLocaleString()} indexed completed broadcasts · {data.coverage.measuredMinutes.toLocaleString()} measured stream-minutes{data.dataThrough ? ` · Data through ${data.dataThrough}` : ''}</p> : null}
-    {data ? <MomentCategoryBrowser facets={data.facets} selected={selected} onSelect={category => onChange({ category: category && category !== '__unknown__' ? category : null, categoryMissing: category === '__unknown__' ? 'true' : null })} /> : null}
+    {data ? <MomentCategoryBrowser facets={data.facets} selected={selected} byId={archive}
+      onSelect={category => onChange(archive ? { categoryId: category || null, category: null, categoryMissing: null }
+        : { category: category && category !== '__unknown__' ? category : null, categoryMissing: category === '__unknown__' ? 'true' : null })} /> : null}
     {data ? <p className="moments-muted" aria-label="Selection eligibility">
       {data.eligibility.totalDetections.toLocaleString()} matching detections · {data.items.length.toLocaleString()} of {data.eligibility.rankedDetections.toLocaleString()} ranked loaded
       {data.eligibility.excludedDetections > 0 ? <> · <span title="Excluded detections lack a verified IRC volume for this ranking.">{data.eligibility.excludedDetections.toLocaleString()} excluded from volume ranking</span></> : null}

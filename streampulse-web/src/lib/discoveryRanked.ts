@@ -1,17 +1,51 @@
 import { apiClient } from './apiClient'
+import {
+  ARCHIVE_MAX_RANGE_DAYS, ARCHIVE_READ_LIMIT, appendArchivePage, archiveGameFilterValue, normalizeArchiveRanked,
+  type ArchiveBlock, type ArchiveCalendarDay, type ArchiveNight, type ArchiveUsual, type ArchiveWindowMinute,
+} from './discoveryArchive'
 import { fromHubMoment, type DiscoveryMoment } from './discoveryMoments'
 
-export interface RankedScope { from: string; to: string; creator: string; category: string; categoryMissing: boolean; sort?: 'top' | 'volume' }
-export interface RankedFacet { category: string; categoryMissing: boolean; count: number; artwork: null }
-export interface RankedMoment extends DiscoveryMoment { detectionId: string; rank: number; score: number; rankingVersion: string; scoreExplanation: string; categoryMissing: boolean }
+/** Which contract the server speaks: 1, the 30-day certified view; 2, the moment archive. The availability read decides. */
+export type RankedVersion = 1 | 2
+export type RankedSort = 'top' | 'volume' | 'newest'
+export interface RankedScope {
+  from: string; to: string; creator: string; category: string; categoryMissing: boolean; sort?: RankedSort
+  /** v2's game filter: a Twitch category id, or none for the unknown game. v1 filters by name (category). */
+  categoryId?: string
+  /** Absent means v1. */
+  version?: RankedVersion
+  /** v2 only: rows per read, 1–50. */
+  limit?: number
+}
+export interface RankedFacet { category: string; categoryMissing: boolean; count: number; artwork: null; categoryId?: string }
+export interface RankedMoment extends DiscoveryMoment {
+  detectionId: string; rank: number; score: number; rankingVersion: string; scoreExplanation: string; categoryMissing: boolean
+  /** v2: the VOD offset of the peak minute, set with vodId. */
+  vodOffsetSeconds?: number
+  /** v2: a native clip of this moment, and its frame when the server stored one. */
+  clipId?: string; clipUrl?: string; clipThumbnailUrl?: string
+  /** v2: the stream's earlier average; left out when the server doesn't know it. */
+  usual?: ArchiveUsual
+  /** v2: the 21 minutes around the peak. */
+  window?: ArchiveWindowMinute[]
+}
 export interface RankedDiscovery {
-  sort?: 'top' | 'volume';
+  schemaVersion: RankedVersion
+  sort?: RankedSort;
   state: 'ready'; from: string; to: string; creator: string; category: string | null; categoryMissing: boolean;
+  /** v2: the game filter the page was read with. */
+  categoryId?: string | null;
   asOf: string; rankingVersion: string; items: RankedMoment[]; facets: RankedFacet[]; nextCursor: string | null;
-  coverage: { state: 'partial' | 'none'; scope: 'time_and_creator_completed_broadcasts_only'; indexedStreams: number; measuredMinutes: number };
-  eligibility: { scope: 'time_creator_category_before_pagination'; totalDetections: number; rankedDetections: number; excludedDetections: number };
+  coverage: { state: 'partial' | 'none'; scope: 'time_and_creator_completed_broadcasts_only' | 'moment_archive'; indexedStreams: number; measuredMinutes: number };
+  eligibility: { scope: 'time_creator_category_before_pagination' | 'moment_archive'; totalDetections: number; rankedDetections: number; excludedDetections: number };
   freshness: 'ready' | 'stale'; projectionUpdatedAt: string | null; dataThrough: string | null;
+  /** v2 carries the archive's bounds here: from and throughExclusive. */
   indexedRetentionStart: string | null; indexedRetentionAttestedAt: string | null; certifiedThroughExclusive: string | null; certificateGeneration: number | null;
+  /** v2 only. */
+  archive?: ArchiveBlock
+  /** v2, first page only: one entry per day of the range, and the range's whole-site nights. */
+  days?: ArchiveCalendarDay[]
+  nights?: ArchiveNight[]
 }
 const DAY = 86400000
 const date = (ms: number) => new Date(ms).toISOString().slice(0, 10)
@@ -39,9 +73,10 @@ export function rankedRange(period: string, start: string, end: string, now: Dat
   if (days < 1 || days > HISTORY_RECENT_DAYS || Date.parse(from) >= today || Date.parse(to) > Date.parse(certifiedThroughExclusive)) throw new Error('Choose 1 to 30 inclusive certified UTC days.')
   return { from, to }
 }
-export function readRankedScope(params: URLSearchParams, now: Date, indexedRetentionStart: string, certifiedThroughExclusive: string): RankedScope {
+export function readRankedScope(params: URLSearchParams, now: Date, indexedRetentionStart: string, certifiedThroughExclusive: string, version: RankedVersion = 1): RankedScope {
   if (!validDate(indexedRetentionStart) || !validDate(certifiedThroughExclusive) || indexedRetentionStart >= certifiedThroughExclusive) throw new Error('Certified dates are unavailable.')
-  for (const key of ['period', 'from', 'to', 'creator', 'category', 'categoryMissing', 'sort']) if (params.getAll(key).length > 1) throw new Error('Repeated Explore filter.')
+  for (const key of ['period', 'from', 'to', 'creator', 'category', 'categoryMissing', 'categoryId', 'sort']) if (params.getAll(key).length > 1) throw new Error('Repeated Explore filter.')
+  const categoryId = archiveGameFilter(params, version)
   const category = params.get('category') || ''
   const missing = params.get('categoryMissing')
   if (missing !== null && missing !== 'true' && missing !== 'false') throw new Error('Invalid missing-category filter.')
@@ -54,9 +89,60 @@ export function readRankedScope(params: URLSearchParams, now: Date, indexedReten
     range.from = indexedRetentionStart
   }
   const scope: RankedScope = { ...range,
-    creator: (params.get('creator') || '').trim().toLowerCase(), category: category === '__unknown__' ? '' : category, categoryMissing, sort: 'volume' }
+    creator: (params.get('creator') || '').trim().toLowerCase(), category: category === '__unknown__' ? '' : category, categoryMissing, sort: 'volume',
+    ...(version === 2 ? { version, ...(categoryId ? { categoryId } : {}) } : {}) }
   validateScope(scope, now)
   if (params.has('sort') && params.get('sort') !== 'volume') throw new Error('Relative ranking is not certified yet. Choose observed IRC volume.')
+  return scope
+}
+
+/**
+ * v2's game filter: a category id. A v1 name filter (category, categoryMissing)
+ * can't be read by the archive, so a link that carries one asks for the game
+ * again rather than quietly showing every game. v1 reads no id.
+ */
+function archiveGameFilter(params: URLSearchParams, version: RankedVersion): string {
+  const id = params.get('categoryId') || ''
+  if (version !== 2) {
+    if (id) throw new Error('Choose the game again from the list.')
+    return ''
+  }
+  if (params.get('category') || params.get('categoryMissing') === 'true') throw new Error('Choose the game again from the list.')
+  if (id && !archiveGameFilterValue(id)) throw new Error('Choose a valid game.')
+  return id
+}
+
+/**
+ * History's month archive on a v2 server: a month or a day inside the archive's
+ * bounds (no 30-day cap: the archive is kept), Biggest (volume) or Newest, and a
+ * game by id. sort=top in the URL goes to the server as asked, so its
+ * ranking_not_calibrated gate answers it, not the page.
+ */
+function readArchiveScope(params: URLSearchParams, now: Date, archiveFrom: string, archiveThroughExclusive: string): RankedScope {
+  for (const key of ['month', 'day', 'creator', 'scope', 'category', 'categoryMissing', 'categoryId', 'sort', 'order']) {
+    if (params.getAll(key).length > 1) throw new Error('Repeated History filter.')
+  }
+  const latestDay = date(Date.parse(archiveThroughExclusive) - DAY)
+  const covers = `The archive covers ${archiveFrom} through ${latestDay} UTC.`
+  const month = params.get('month') || ''
+  if (month && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error('Choose a valid UTC month.')
+  const day = params.get('day') || ''
+  if (day && (!validDate(day) || (month && !day.startsWith(`${month}-`)))) throw new Error('Choose a valid UTC day.')
+  if (day && (day < archiveFrom || day > latestDay)) throw new Error(`${covers} Choose a day inside it.`)
+  const shown = month || latestDay.slice(0, 7)
+  const monthStart = `${shown}-01`
+  const monthEnd = date(Date.UTC(Number(shown.slice(0, 4)), Number(shown.slice(5, 7)), 1))
+  if (!day && (monthEnd <= archiveFrom || monthStart >= archiveThroughExclusive)) throw new Error(`${covers} Choose a month inside it.`)
+  const from = day || (monthStart > archiveFrom ? monthStart : archiveFrom)
+  const to = day ? date(Date.parse(day) + DAY) : monthEnd < archiveThroughExclusive ? monthEnd : archiveThroughExclusive
+  const categoryId = archiveGameFilter(params, 2)
+  const creatorScope = params.get('scope') === 'creator' || (!params.has('scope') && params.get('collection') === 'history' && params.has('creator'))
+  const asked = params.get('sort')
+  if (asked && asked !== 'top' && asked !== 'volume' && asked !== 'newest') throw new Error('Choose Biggest or Newest.')
+  const sort: RankedSort = asked === 'top' ? 'top' : params.get('order') === 'newest' ? 'newest' : 'volume'
+  const scope: RankedScope = { from, to, creator: creatorScope ? (params.get('creator') || '').trim().toLowerCase() : '', category: '', categoryMissing: false,
+    sort, version: 2, ...(categoryId ? { categoryId } : {}) }
+  validateScope(scope, now)
   return scope
 }
 
@@ -66,8 +152,10 @@ export function readRankedScope(params: URLSearchParams, now: Date, indexedReten
  * offers the recent 30 UTC days clipped to the attested indexed boundary.
  * Legacy month links are clipped; older day or month links fail explicitly.
  */
-export function readHistoryRankedScope(params: URLSearchParams, now: Date, indexedRetentionStart: string, certifiedThroughExclusive: string): RankedScope {
+export function readHistoryRankedScope(params: URLSearchParams, now: Date, indexedRetentionStart: string, certifiedThroughExclusive: string, version: RankedVersion = 1): RankedScope {
   if (!validDate(indexedRetentionStart) || !validDate(certifiedThroughExclusive) || indexedRetentionStart >= certifiedThroughExclusive) throw new Error('Certified dates are unavailable.')
+  if (version === 2) return readArchiveScope(params, now, indexedRetentionStart, certifiedThroughExclusive)
+  if (params.get('categoryId')) throw new Error('Choose the game again from the list.')
   for (const key of ['year', 'month', 'day', 'creator', 'scope', 'category', 'categoryMissing', 'sort']) {
     if (params.getAll(key).length > 1) throw new Error('Repeated History filter.')
   }
@@ -131,8 +219,12 @@ function validateScope(s: RankedScope, now = new Date()) {
   if (!validDate(s.from) || !validDate(s.to)) throw new Error('Choose valid UTC dates.')
   const days = (Date.parse(s.to) - Date.parse(s.from)) / DAY
   const today = Date.parse(now.toISOString().slice(0, 10))
-  if (days < 1 || days > 366 || Date.parse(s.from) > today || Date.parse(s.to) > today + DAY) throw new Error('Choose up to one year, ending no later than today.')
-  if (s.sort !== undefined && s.sort !== 'top' && s.sort !== 'volume') throw new Error('Choose a supported ranking.')
+  const v2 = s.version === 2
+  if (days < 1 || days > (v2 ? ARCHIVE_MAX_RANGE_DAYS : 366) || Date.parse(s.from) > today || Date.parse(s.to) > today + DAY) throw new Error(v2 ? 'Choose 1 to 31 UTC days, ending no later than today.' : 'Choose up to one year, ending no later than today.')
+  if (s.sort !== undefined && s.sort !== 'top' && s.sort !== 'volume' && !(v2 && s.sort === 'newest')) throw new Error('Choose a supported ranking.')
+  if (v2 ? (s.category !== '' || s.categoryMissing || (s.categoryId !== undefined && !archiveGameFilterValue(s.categoryId))
+      || (s.limit !== undefined && (!Number.isSafeInteger(s.limit) || s.limit < 1 || s.limit > ARCHIVE_READ_LIMIT)))
+    : s.categoryId !== undefined || s.limit !== undefined) throw new Error('Choose a valid game.')
   if ((s.creator && !/^[a-z0-9_]{1,25}$/.test(s.creator)) || (s.category && s.categoryMissing)
     || new TextEncoder().encode(s.category).length > 150 || /[\u0000-\u001f]/.test(s.category)
     || s.category.trim().toLowerCase() === '__unknown__') throw new Error('Choose a valid creator and exact category.')
@@ -147,7 +239,15 @@ const facetKey = (f: { category: string; categoryMissing: boolean }) => JSON.str
 function ordered(a: RankedMoment, b: RankedMoment) {
   return b.rank === a.rank + 1 && (a.score > b.score || (a.score === b.score && (a.at! > b.at! || (a.at === b.at && a.detectionId > b.detectionId))))
 }
+/**
+ * The one ranked normalizer History and Explore share. It reads either contract,
+ * by the response's schemaVersion, and only the one the request was written for:
+ * a v1 answer to a v2 request (or the reverse) was read with other filters, so it
+ * fails closed rather than showing rows the filters never applied to.
+ */
 export function normalizeRankedDiscovery(value: unknown, scope: RankedScope, firstRank = 1): RankedDiscovery {
+  if (object(value).schemaVersion === 2) return normalizeArchiveRanked(value, scope, firstRank)
+  if (scope.version === 2) return bad()
   const b = object(value), c = object(b.coverage), e = object(b.eligibility)
   if (b.schemaVersion !== 1 || b.state !== 'ready' || b.scope !== 'indexed_completed_public_irc_streams' || b.sort !== (scope.sort || 'top')
     || b.from !== scope.from || b.to !== scope.to || (b.login ?? '') !== scope.creator || b.categoryMissing !== scope.categoryMissing
@@ -203,6 +303,7 @@ export function normalizeRankedDiscovery(value: unknown, scope: RankedScope, fir
       at: m.at, label: m.label, displayName: typeof m.displayName === 'string' ? m.displayName.slice(0, 100) : undefined,
       category: m.categoryMissing ? undefined : m.category as string, chatPerMin: m.chatPerMin, emotesPerMin: m.emotesPerMin,
       streamEdge: typeof m.streamEdge === 'string' ? m.streamEdge : undefined,
+      // Nothing is read beyond the v1 contract: a v1 row names no game id, picture, VOD or clip (see the contract test).
       topEmotes: Array.isArray(m.topEmotes) ? m.topEmotes.slice(0, 5).flatMap(v => { const e = object(v); return text(e.name, 100) && count(e.count) ? [{ name: e.name, count: e.count, provider: typeof e.provider === 'string' ? e.provider : undefined, imageUrl: typeof e.imageUrl === 'string' ? e.imageUrl : undefined }] : [] }) : [] })
     if (!moment || ids.has(m.id) || keys.has(moment.key)) return bad()
     ids.add(m.id); keys.add(moment.key)
@@ -211,7 +312,7 @@ export function normalizeRankedDiscovery(value: unknown, scope: RankedScope, fir
   })
   if (items.some((m, i) => i > 0 && !ordered(items[i - 1], m))) return bad()
   if (items.some(m => !facets.some(f => f.categoryMissing === m.categoryMissing && f.category === (m.categoryMissing ? 'Unknown' : m.category) && f.count > 0))) return bad()
-  return { state: 'ready', from: scope.from, to: scope.to, creator: scope.creator, category: b.category as string | null,
+  return { schemaVersion: 1, state: 'ready', from: scope.from, to: scope.to, creator: scope.creator, category: b.category as string | null,
     categoryMissing: scope.categoryMissing, sort: scope.sort || 'top', asOf: b.asOf, rankingVersion: b.rankingVersion, facets, items,
     eligibility: { scope: 'time_creator_category_before_pagination', totalDetections: e.totalDetections, rankedDetections: e.rankedDetections, excludedDetections: e.excludedDetections },
     nextCursor: b.nextCursor as string | null, coverage: { state: c.state as 'partial' | 'none', scope: 'time_and_creator_completed_broadcasts_only', indexedStreams: c.indexedStreams, measuredMinutes: c.measuredMinutes }, freshness: b.freshness as RankedDiscovery['freshness'],
@@ -222,6 +323,7 @@ export function normalizeRankedDiscovery(value: unknown, scope: RankedScope, fir
     certificateGeneration: b.certificateGeneration as number | null ?? null }
 }
 export function appendRankedPage(previous: RankedDiscovery, page: RankedDiscovery): RankedDiscovery {
+  if (previous.schemaVersion === 2 || page.schemaVersion === 2) return appendArchivePage(previous, page)
   // The attestation is current request evidence, not part of the cursor's
   // snapshot identity. Keep the indexed boundary and every other field fixed.
   const { items: _old, nextCursor: _cursor, indexedRetentionAttestedAt: _oldAttestation, ...oldMeta } = previous
@@ -231,6 +333,11 @@ export function appendRankedPage(previous: RankedDiscovery, page: RankedDiscover
   return { ...page, items: [...previous.items, ...page.items] }
 }
 export function rankedEmptyMessage(data: RankedDiscovery): string {
+  if (data.schemaVersion === 2) {
+    if (data.coverage.state === 'none') return 'Nothing was recorded in this selection. This does not mean no moments happened.'
+    if (data.eligibility.totalDetections === 0) return 'No moments were archived in this selection. Its streams were only partly recorded.'
+    return 'Moments were archived here, but none can be ranked this way yet. Try Biggest.'
+  }
   if (data.coverage.state === 'none') return 'No indexed measurement in this selection. This does not mean no moments occurred.'
   if (data.eligibility.totalDetections === 0) return 'No stored detections in this measured, partially covered selection.'
   return 'Stored detections exist here, but none qualify for observed IRC volume ranking. Try another date or creator.'
@@ -238,9 +345,12 @@ export function rankedEmptyMessage(data: RankedDiscovery): string {
 export async function fetchRankedDiscovery(scope: RankedScope, signal: AbortSignal, cursor = '', firstRank = 1) {
   validateScope(scope)
   if (cursor.length > 2048) return bad()
-  const query = new URLSearchParams({ from: scope.from, to: scope.to, sort: scope.sort || 'top', limit: '50' })
+  // Each server gets only its own parameters. An unset sort asks for top on both, so the server's gate answers it.
+  const v2 = scope.version === 2
+  const query = new URLSearchParams({ from: scope.from, to: scope.to, sort: scope.sort || 'top', limit: String(v2 ? scope.limit ?? ARCHIVE_READ_LIMIT : 50) })
   if (scope.creator) query.set('login', scope.creator)
-  if (scope.categoryMissing) query.set('categoryMissing', 'true'); else if (scope.category) query.set('category', scope.category)
+  if (v2) { if (scope.categoryId) query.set('categoryId', scope.categoryId) }
+  else if (scope.categoryMissing) query.set('categoryMissing', 'true'); else if (scope.category) query.set('category', scope.category)
   if (cursor) query.set('cursor', cursor)
   const { data } = await apiClient<unknown>(`/v1/public/discovery/ranked?${query}`, { signal, maxResponseBytes: 150000, timeoutMs: 8000 })
   return normalizeRankedDiscovery(data, scope, firstRank)

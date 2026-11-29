@@ -1,20 +1,32 @@
 import { apiClient } from './apiClient'
 import type { DiscoveryDay } from './discoveryCatalogue'
+import { readArchiveBlock, readArchiveMonths, readArchiveStreamers, type ArchiveBlock, type ArchiveMonthSummary, type MomentArchiveStreamersResponse } from './discoveryArchive'
 
 const DAY_MS = 86_400_000
 const MAX_CERTIFICATE_AGE_MS = 2 * 60 * 60 * 1000
 export const CERTIFIED_HISTORY_DAYS = 30
 
 export interface RankedAvailability {
+  /** 1: the 30-day certificate. 2: the moment archive, whose bounds fill certifiedFrom and certifiedThroughExclusive. */
+  schemaVersion: 1 | 2
   asOf: string
   serverToday: string
   certifiedFrom: string
   certifiedThroughExclusive: string
+  /** v2 has no separate proof time: the answer's asOf. */
   verifiedAt: string
-  certificateGeneration: number
+  /** v1 only; null on v2. */
+  certificateGeneration: number | null
   login: string
+  /** v1's per-day strip. v2 has none here: the month's days come with its first ranked page. */
   days: DiscoveryDay[]
+  /** v2 only: one summary per archived month, oldest first. */
+  months?: ArchiveMonthSummary[]
+  archive?: ArchiveBlock
 }
+
+/** Said where a view needs dates to work and the archive holds no settled day yet. */
+export const ARCHIVE_EMPTY_MESSAGE = 'The moment archive has no settled days yet. Try again later.'
 
 const record = (value: unknown): Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
 const day = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
@@ -33,6 +45,7 @@ export function certifiedWindowStart(certifiedFrom: string, serverToday: string)
 export function normalizeRankedAvailability(value: unknown, requestedLogin = ''): RankedAvailability {
   const body = record(value)
   const invalid = (): never => { throw new Error('The certified date range could not be verified.') }
+  if (body.schemaVersion === 2) return normalizeArchiveAvailability(body, requestedLogin, invalid)
   if (body.schemaVersion !== 1 || body.state !== 'ready' || body.scope !== 'indexed_completed_public_irc_streams' || body.login !== requestedLogin
     || !count(body.certificateGeneration) || body.certificateGeneration < 1
     || !instant(body.asOf) || !instant(body.verifiedAt) || !day(body.serverToday)
@@ -57,10 +70,32 @@ export function normalizeRankedAvailability(value: unknown, requestedLogin = '')
       || entry.detections !== null) return invalid()
     return entry as unknown as DiscoveryDay
   })
-  return { asOf: body.asOf, serverToday: body.serverToday, certifiedFrom: body.certifiedFrom,
+  return { schemaVersion: 1, asOf: body.asOf, serverToday: body.serverToday, certifiedFrom: body.certifiedFrom,
     certifiedThroughExclusive: body.certifiedThroughExclusive, verifiedAt: body.verifiedAt,
     certificateGeneration: body.certificateGeneration,
     login: requestedLogin, days }
+}
+
+/**
+ * v2: the archive's bounds and its months. There is no certificate to age out:
+ * the archive is kept, and its freshness is the archive block's. A server that
+ * has not swept yet answers with null bounds: nothing wrong with the data, but
+ * nothing to show either.
+ */
+function normalizeArchiveAvailability(body: Record<string, unknown>, requestedLogin: string, invalid: () => never): RankedAvailability {
+  if (body.state !== 'ready' || body.scope !== 'moment_archive' || (body.login ?? '') !== requestedLogin
+    || !instant(body.asOf) || !day(body.serverToday) || body.serverToday !== body.asOf.slice(0, 10)) return invalid()
+  const archive = readArchiveBlock(body.archive)
+  if (!archive) return invalid()
+  const months = readArchiveMonths(body.months, archive)
+  if (!months) return invalid()
+  if (archive.throughExclusive && archive.throughExclusive > body.serverToday) return invalid()
+  // No settled day yet (unswept, no streams, or the first days' streams still settling): an empty archive, which is
+  // an answer, not a failure. Its bounds stay empty; the archive block says how far the sweep has got.
+  const settled = Boolean(archive.from && archive.throughExclusive && archive.from < archive.throughExclusive)
+  return { schemaVersion: 2, asOf: body.asOf, serverToday: body.serverToday, certifiedFrom: settled ? archive.from! : '',
+    certifiedThroughExclusive: settled ? archive.throughExclusive! : '', verifiedAt: body.asOf, certificateGeneration: null,
+    login: requestedLogin, days: [], months, archive }
 }
 
 export async function fetchRankedAvailability(login: string, signal: AbortSignal) {
@@ -70,4 +105,10 @@ export async function fetchRankedAvailability(login: string, signal: AbortSignal
   const suffix = query.size ? `?${query}` : ''
   const { data } = await apiClient<unknown>(`/v1/public/discovery/ranked/availability${suffix}`, { signal, timeoutMs: 8000, maxResponseBytes: 150_000 })
   return normalizeRankedAvailability(data, login)
+}
+
+/** The archive search: channels with archived moments whose login starts with `prefix` (already checked and lowercased). */
+export async function fetchArchiveStreamers(prefix: string, signal: AbortSignal): Promise<MomentArchiveStreamersResponse> {
+  const { data } = await apiClient<unknown>(`/v1/public/discovery/ranked/streamers?${new URLSearchParams({ prefix })}`, { signal, timeoutMs: 8000, maxResponseBytes: 150_000 })
+  return readArchiveStreamers(data, prefix)
 }

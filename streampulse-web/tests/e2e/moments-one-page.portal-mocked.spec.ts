@@ -51,7 +51,7 @@ test.describe('one Moments page', () => {
   test('Latest leaves out early and weak minutes, and the games on top filter it', async ({ page }) => {
     await installHubUxMock(page, { withComparisons: true })
     await serveRows(page)
-    await page.goto('/analytics/moments')
+    await page.goto('/analytics/moments?view=recent')
     await expect(page.locator('.moments-result').first()).toBeVisible()
     await expect.poll(() => shown(page).then(logins => logins.sort())).toEqual(['caseoh_', 'kaicenat', 'supertf'])
 
@@ -67,7 +67,7 @@ test.describe('one Moments page', () => {
   test('the open moment says how much it rose and links its stream and game', async ({ page }) => {
     await installHubUxMock(page, { withComparisons: true })
     await serveRows(page)
-    await page.goto('/analytics/moments')
+    await page.goto('/analytics/moments?view=recent')
     const caseoh = page.locator('.moments-result').filter({ has: page.locator('[data-discovery-key^="[\\"caseoh_\\""]') })
     await caseoh.locator('.moments-card-primary').click()
     const detail = page.getByRole('region', { name: /^Selected moment: / })
