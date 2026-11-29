@@ -52,6 +52,10 @@ export const SP_LANE_CAP_MIN_SAMPLES = 60
 export const SP_LANE_CAP_RATIO = 4
 /** capOutliers: a capped lane's scale reaches this many times the 99th percentile. */
 export const SP_LANE_CAP_REACH = 1.6
+/** capOutliers: the samples either side of the tallest one that its wave may cover (ten minutes on a session). */
+export const SP_LANE_CAP_WAVE = 10
+
+const p99Of = (s: Float64Array) => s[Math.floor(0.99 * (s.length - 1))]!
 
 /**
  * The value a lane's y-scale fits: laneRawMax, unless the lane sets capOutliers and a few samples in a view of
@@ -59,6 +63,11 @@ export const SP_LANE_CAP_REACH = 1.6
  * view. A stream's goodbye wave is the case: 1,032 emotes a minute where 99 % of minutes stay at 112 or under, which
  * flattened 11 hours into the floor. Then the scale reaches SP_LANE_CAP_REACH times that percentile, so the busiest
  * ordinary minutes still fill the lane. Zoomed in to under an hour, the lane always fits its tallest value.
+ *
+ * A wave longer than 1 % of the view lifts that percentile into itself (xQc 28 Nov: 7 of 592 minutes over 200, so the
+ * percentile was 233 and 812 stood only 3.5 times over it). So the test also measures the view without the
+ * SP_LANE_CAP_WAVE samples either side of the tallest one; the scale still reaches from the whole view's percentile,
+ * and a stretch longer than that window is the stream's shape, never capped.
  */
 export function laneScaleMax(d: SpChartData, L: SpLane, a = 0, b = Infinity): number {
   const raw = laneRawMax(d, L, a, b)
@@ -66,14 +75,35 @@ export function laneScaleMax(d: SpChartData, L: SpLane, a = 0, b = Infinity): nu
   const all = L.lines ? L.lines.map(l => l.values) : [laneSeries(d, L)]
   const i0 = Math.max(0, Math.floor(a))
   const buf: number[] = []
+  let peak = -1
   for (const v of all) {
     if (!v) continue
-    for (let i = i0, e = Math.min(v.length - 1, Math.ceil(b)); i <= e; i += 1) if (d.coverage[i] !== 2 && fin(v[i]!)) buf.push(v[i]!)
+    for (let i = i0, e = Math.min(v.length - 1, Math.ceil(b)); i <= e; i += 1) {
+      if (d.coverage[i] !== 2 && fin(v[i]!)) {
+        buf.push(v[i]!)
+        if (peak < 0 && v[i] === raw) peak = i
+      }
+    }
   }
   if (buf.length < SP_LANE_CAP_MIN_SAMPLES) return raw
   const sorted = Float64Array.from(buf).sort()
-  const p99 = sorted[Math.floor(0.99 * (sorted.length - 1))]!
-  return p99 > 0 && raw > SP_LANE_CAP_RATIO * p99 ? SP_LANE_CAP_REACH * p99 : raw
+  const p99 = p99Of(sorted)
+  if (!(p99 > 0)) return raw
+  if (raw > SP_LANE_CAP_RATIO * p99) return SP_LANE_CAP_REACH * p99
+  // Leaving the wave out raises each order statistic or keeps it, so a floor of the rest's percentile comes from the
+  // sorted view: if raw does not pass that, the rest cannot pass either (Chat on every stream stops here).
+  const cut = (2 * SP_LANE_CAP_WAVE + 1) * all.length
+  if (!(raw > SP_LANE_CAP_RATIO * sorted[Math.max(0, Math.floor(0.99 * (sorted.length - cut - 1)))]!)) return raw
+  const rest: number[] = []
+  for (const v of all) {
+    if (!v) continue
+    for (let i = i0, e = Math.min(v.length - 1, Math.ceil(b)); i <= e; i += 1) {
+      if (Math.abs(i - peak) > SP_LANE_CAP_WAVE && d.coverage[i] !== 2 && fin(v[i]!)) rest.push(v[i]!)
+    }
+  }
+  if (rest.length < SP_LANE_CAP_MIN_SAMPLES) return raw
+  const restP99 = p99Of(Float64Array.from(rest).sort())
+  return restP99 > 0 && raw > SP_LANE_CAP_RATIO * restP99 ? Math.min(raw, SP_LANE_CAP_REACH * p99) : raw
 }
 
 /** A value over a capped lane's top: the run's tallest sample (index, value) and its line's colour. */

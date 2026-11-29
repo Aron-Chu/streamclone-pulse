@@ -468,6 +468,32 @@ describe('capOutliers: a goodbye wave does not flatten the lane', () => {
     expect(laneScaleMax(z, capped(sessionLanes(z)[2]!))).toBe(4)
   })
 
+  // 29 Nov (Aron: "this still has the emote and chat line bug"): xQc's 28 Nov goodbye ran 11 minutes, 7 of 592 over
+  // 200, so the 99th percentile sat inside the wave and the cap never fired. The fixtures above had a 4-minute wave.
+  it('caps a wave longer than 1 % of the view, measuring the rest without it', () => {
+    const n = 600
+    const d = data(n, [])
+    for (let i = 0; i < n; i += 1) d.emotes[i] = 8 + ((i * 13) % 17)
+    for (const [i, v] of [[100, 112], [300, 128], [301, 136], [500, 112]] as const) d.emotes[i] = v
+    ;[300, 150, 210, 220, 215, 160, 700, 800, 450, 60, 20].forEach((v, k) => void (d.emotes[586 + k] = v))
+    const em = capped(sessionLanes(d)[2]!)
+    // the whole view's 99th percentile (the 7th tallest) is the wave's 210, and 800 is under 4 times it
+    expect(800).toBeLessThan(4 * 210)
+    // without the 10 minutes either side of 800 it is 24; the scale reaches 1.6 x 210 from the whole view
+    expect(laneScaleMax(d, em)).toBeCloseTo(336)
+    const box = { key: 'emotes', raw: 800, x: 0, y: 0, width: 800, height: 60, dataTop: 20, max: laneFitMax(laneScaleMax(d, em)), ticks: [] }
+    // the 300 ramp fits; one mark for the run past the top, at 800
+    expect(laneOverMarks(d, em, box, 0, n - 1, 10)).toEqual([{ key: 'emotes:592', i: 593, v: 800, color: em.color }])
+  })
+
+  it('never caps a stretch longer than the wave window: that is the stream shape', () => {
+    const n = 600
+    const d = data(n, [])
+    for (let i = 0; i < n; i += 1) d.emotes[i] = i >= 200 && i < 240 ? 250 + ((i * 7) % 101) : 8 + ((i * 13) % 17)
+    const em = capped(sessionLanes(d)[2]!)
+    expect(laneScaleMax(d, em)).toBe(laneRawMax(d, em))
+  })
+
   it('caps a line lane over every line, and marks one run per wave at its tallest sample', () => {
     const d = goodbyeWave()
     const lanes = sessionLanes(d)
