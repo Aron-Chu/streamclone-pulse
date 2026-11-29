@@ -1,6 +1,6 @@
 import { SupporterAccountSection } from '../options/SupporterAccountSection.tsx'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import type { SettingsHostSection } from '../shared/messages.ts'
+import type { ProtectChannelSyncStatus, SettingsHostSection } from '../shared/messages.ts'
 import { POLICY_LINKS } from '../shared/portalLinks.ts'
 import { sendBackgroundMessage } from '../content/bridge.ts'
 import { backgroundErrorMessage } from '../shared/backgroundResponse.ts'
@@ -446,6 +446,7 @@ function PulseExperienceSection({ preferences, health, supporterPerks }: { prefe
 
 function LegacyWatchlistReviewCard() {
   const [legacyChannels, setLegacyChannels] = useState<string[]>([])
+  const [channelStates, setChannelStates] = useState<Record<string, ProtectChannelSyncStatus>>({})
   const [busyLogin, setBusyLogin] = useState<string | null>(null)
   const [status, setStatus] = useState('')
 
@@ -455,6 +456,7 @@ function LegacyWatchlistReviewCard() {
       .then(response => {
         if (!mounted || !response || !('type' in response) || response.type !== 'WATCHLIST') return
         setLegacyChannels(response.sync?.legacyUnconfirmed ?? [])
+        setChannelStates(response.sync?.channels ?? {})
       })
       .catch(() => undefined)
     return () => { mounted = false }
@@ -476,6 +478,7 @@ function LegacyWatchlistReviewCard() {
         return
       }
       setLegacyChannels(response.sync?.legacyUnconfirmed ?? [])
+      setChannelStates(response.sync?.channels ?? {})
       if (action === 'remove') {
         setStatus(`Removed ${login}`)
       } else {
@@ -483,9 +486,11 @@ function LegacyWatchlistReviewCard() {
         setStatus(
           channelState === 'protected'
             ? `Confirmed and synced ${login}`
-            : channelState === 'unauthorized'
-              ? `Confirmed ${login}; connect your device to finish syncing`
-              : `Confirmed ${login}; sync will retry automatically`,
+            : channelState === 'cap'
+              ? `Watchlist is full. Free a slot, then try again for ${login}.`
+              : channelState === 'unauthorized'
+                ? `Confirmed ${login}; connect your device to finish syncing`
+                : `Confirmed ${login}; sync will retry automatically`,
         )
       }
     } catch {
@@ -504,32 +509,39 @@ function LegacyWatchlistReviewCard() {
               These channels came from an earlier version of Pulse and were not synced automatically. Confirm the ones you want to protect, or remove any you do not recognize.
             </p>
             <ul className="pulse-settings-watchlist">
-              {legacyChannels.map(login => (
-                <li key={login} data-legacy-watchlist-channel={login}>
-                  <span>
-                    <strong>{login}</strong>
-                    <small>Saved locally · waiting for your confirmation</small>
-                  </span>
-                  <div className="pulse-settings-actions-row">
-                    <button
-                      type="button"
-                      className="pulse-secondary-btn"
-                      disabled={busyLogin !== null}
-                      onClick={() => void handleAction(login, 'confirm')}
-                    >
-                      {busyLogin === login ? 'Syncing…' : 'Confirm & sync'}
-                    </button>
-                    <button
-                      type="button"
-                      className="pulse-link-btn"
-                      disabled={busyLogin !== null}
-                      onClick={() => void handleAction(login, 'remove')}
-                    >
-                      Remove
-                    </button>
-                  </div>
-                </li>
-              ))}
+              {legacyChannels.map(login => {
+                const isCap = channelStates[login]?.state === 'cap'
+                return (
+                  <li key={login} data-legacy-watchlist-channel={login} data-legacy-watchlist-state={channelStates[login]?.state ?? 'pending_confirmation'}>
+                    <span>
+                      <strong>{login}</strong>
+                      <small>
+                        {isCap
+                          ? 'Watchlist is full. Free a slot, then try again.'
+                          : 'Saved locally · waiting for your confirmation'}
+                      </small>
+                    </span>
+                    <div className="pulse-settings-actions-row">
+                      <button
+                        type="button"
+                        className="pulse-secondary-btn"
+                        disabled={busyLogin !== null}
+                        onClick={() => void handleAction(login, 'confirm')}
+                      >
+                        {busyLogin === login ? 'Syncing…' : isCap ? 'Try again' : 'Confirm & sync'}
+                      </button>
+                      <button
+                        type="button"
+                        className="pulse-link-btn"
+                        disabled={busyLogin !== null}
+                        onClick={() => void handleAction(login, 'remove')}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  </li>
+                )
+              })}
             </ul>
           </>
         ) : null}

@@ -245,6 +245,7 @@ function markProtectPlanPending(
 function applyProtectOutcomes(
   record: TrustedWatchlistIntentRecord,
   outcomes: ProtectWriteOutcome[],
+  restoreLegacyOnCap?: ReadonlySet<string>,
 ): void {
   const state = record.syncState
   for (const outcome of outcomes) {
@@ -272,6 +273,14 @@ function applyProtectOutcomes(
       ...(outcome.status ? { status: outcome.status } : {}),
       ...(outcome.message ? { message: outcome.message } : {}),
     })
+    if (
+      outcome.operation === 'add'
+      && outcome.state === 'cap'
+      && restoreLegacyOnCap?.has(outcome.login)
+      && !record.unconfirmedLegacy.includes(outcome.login)
+    ) {
+      record.unconfirmedLegacy = [...record.unconfirmedLegacy, outcome.login].sort()
+    }
   }
 }
 
@@ -289,10 +298,17 @@ function markProtectReadFailure(
   localChannels: string[],
   tombstones: string[],
   error: unknown,
+  unconfirmedLegacy: readonly string[] = [],
 ): void {
   const status = classifyProtectError(error)
+  const unconfirmedSet = new Set(unconfirmedLegacy)
   state.serverConfirmed = status === 'unauthorized' ? [] : state.serverConfirmed
   for (const login of localChannels) {
+    // Preserve watchlist-full cap guidance across transient offline startups so
+    // Settings still shows "Try again" until the user clicks or auth drops.
+    if (status !== 'unauthorized' && unconfirmedSet.has(login) && state.channels[login]?.state === 'cap') {
+      continue
+    }
     setProtectChannelState(state, login, {
       state: status,
       operation: 'add',
@@ -622,7 +638,7 @@ async function syncWatchlistToBackend(force = false): Promise<TrustedWatchlistIn
   } catch (error) {
     try {
       const failed = await updateTrustedWatchlist(draft => {
-        markProtectReadFailure(draft.syncState, draft.channels, draft.syncState.tombstones, error)
+        markProtectReadFailure(draft.syncState, draft.channels, draft.syncState.tombstones, error, draft.unconfirmedLegacy)
       })
       return failed.record
     } catch {
@@ -651,8 +667,12 @@ async function syncWatchlistToBackend(force = false): Promise<TrustedWatchlistIn
         }
         // Pre-upgrade legacy-only channels stay visible in `draft.channels`, but
         // never auto-add to the backend until explicitly chosen via ADD_WATCHLIST.
+        // Keep an explicit watchlist-full (409) cap state so Settings continues
+        // offering "Try again" across reopen/restart without auto-retrying.
         if (unconfirmedSet.has(login)) {
-          delete state.channels[login]
+          if (state.channels[login]?.state !== 'cap') {
+            delete state.channels[login]
+          }
           continue
         }
         const existing = state.channels[login]
@@ -1267,9 +1287,10 @@ chrome.runtime.onMessage.addListener((rawMessage, sender, sendResponse) => {
           let latest = added.record
           if (added.needsBackendAdd) {
             const outcome = await executeProtectWrite(added.login, true)
+            const restoreLegacyOnCap = added.wasUnconfirmedLegacy ? new Set([added.login]) : undefined
             try {
               const applied = await updateTrustedWatchlist(draft => {
-                applyProtectOutcomes(draft, [outcome])
+                applyProtectOutcomes(draft, [outcome], restoreLegacyOnCap)
               })
               latest = applied.record
             } catch {

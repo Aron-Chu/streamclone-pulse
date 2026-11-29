@@ -508,6 +508,7 @@ const idbRecords = new Map([[
   },
 ]]);
 let serverWatchlist = ['confirmedchan'];
+let returnCapOnPost = false;
 
 const createIndexedDB = () => ({
   open() {
@@ -594,6 +595,7 @@ async function bootWorker() {
         return new Response(JSON.stringify({ items }), { status: 200, headers: { 'content-type': 'application/json' } });
       }
       if (String(url).endsWith('/v1/pulse/watchlist') && method === 'POST') {
+        if (returnCapOnPost) return new Response(JSON.stringify({ error: 'cap_reached' }), { status: 409, headers: { 'content-type': 'application/json' } });
         const parsed = JSON.parse(body || '{}');
         if (parsed.login && !serverWatchlist.includes(parsed.login)) serverWatchlist.push(parsed.login);
         serverWatchlist.sort();
@@ -648,9 +650,25 @@ const listAfterRestart = await boot2.send({ type: 'LIST_WATCHLIST' }, options);
 const serverAfterRestart = [...serverWatchlist];
 const fetchesOnRestart = [...fetchCalls];
 
-// 3. Explicit choice in the extension options page syncs legacyonlychan to the backend.
+// 3. Explicit choice gets HTTP 409 (watchlist full) -> stays in legacyUnconfirmed with cap state.
 fetchCalls.length = 0;
-const chooseLegacyRes = await boot2.send({ type: 'ADD_WATCHLIST', login: 'legacyonlychan' }, options);
+returnCapOnPost = true;
+const capChoiceRes = await boot2.send({ type: 'ADD_WATCHLIST', login: 'legacyonlychan' }, options);
+const serverAfterCap = [...serverWatchlist];
+
+// 4. Restart worker with a slot freed: no automatic POST happens; cap state and Try again intent persist.
+returnCapOnPost = false;
+fetchCalls.length = 0;
+const boot3 = await bootWorker();
+await boot3.fireStartup();
+const syncAfterCapRestart = await boot3.send({ type: 'SYNC_WATCHLIST' }, options);
+const listAfterCapRestart = await boot3.send({ type: 'LIST_WATCHLIST' }, options);
+const serverAfterCapRestart = [...serverWatchlist];
+const fetchesAfterCapRestart = [...fetchCalls];
+
+// 5. Explicit retry in the extension options page syncs legacyonlychan to the backend.
+fetchCalls.length = 0;
+const chooseLegacyRes = await boot3.send({ type: 'ADD_WATCHLIST', login: 'legacyonlychan' }, options);
 const serverAfterChoice = [...serverWatchlist];
 const fetchesOnChoice = [...fetchCalls];
 
@@ -664,6 +682,12 @@ console.log(JSON.stringify({
   listAfterRestart,
   serverAfterRestart,
   fetchesOnRestart,
+  capChoiceRes,
+  serverAfterCap,
+  syncAfterCapRestart,
+  listAfterCapRestart,
+  serverAfterCapRestart,
+  fetchesAfterCapRestart,
   chooseLegacyRes,
   serverAfterChoice,
   fetchesOnChoice,
@@ -696,6 +720,20 @@ it('preserves legacy-only channels on first upgrade without mutating the backend
   expect(observed.listAfterRestart.sync.legacyUnconfirmed).toEqual(['legacyonlychan'])
   expect(observed.serverAfterRestart).toEqual(['confirmedchan'])
   expect(observed.fetchesOnRestart.map((c: { method: string; url: string }) => `${c.method} ${c.url}`)).toEqual([
+    'GET https://api.streampulse.stream/v1/pulse/watchlist',
+    'GET https://api.streampulse.stream/v1/pulse/watchlist',
+  ])
+
+  // HTTP 409 keeps the channel in legacyUnconfirmed with cap state, and restarting with a free slot does not auto-POST.
+  expect(observed.capChoiceRes.sync.channels.legacyonlychan).toMatchObject({ state: 'cap', operation: 'add', status: 409 })
+  expect(observed.capChoiceRes.sync.legacyUnconfirmed).toEqual(['legacyonlychan'])
+  expect(observed.serverAfterCap).toEqual(['confirmedchan'])
+  expect(observed.syncAfterCapRestart.sync.legacyUnconfirmed).toEqual(['legacyonlychan'])
+  expect(observed.syncAfterCapRestart.sync.channels.legacyonlychan).toMatchObject({ state: 'cap', status: 409 })
+  expect(observed.listAfterCapRestart.sync.legacyUnconfirmed).toEqual(['legacyonlychan'])
+  expect(observed.listAfterCapRestart.sync.channels.legacyonlychan).toMatchObject({ state: 'cap', status: 409 })
+  expect(observed.serverAfterCapRestart).toEqual(['confirmedchan'])
+  expect(observed.fetchesAfterCapRestart.map((c: { method: string; url: string }) => `${c.method} ${c.url}`)).toEqual([
     'GET https://api.streampulse.stream/v1/pulse/watchlist',
     'GET https://api.streampulse.stream/v1/pulse/watchlist',
   ])

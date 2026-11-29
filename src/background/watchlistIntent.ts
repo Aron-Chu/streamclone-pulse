@@ -177,6 +177,7 @@ export async function recordTrustedWatchlistAdd(
   login: string
   record: TrustedWatchlistIntentRecord
   needsBackendAdd: boolean
+  wasUnconfirmedLegacy: boolean
 }> {
   const normalized = normalizeLogin(login)
   if (!normalized) {
@@ -187,6 +188,7 @@ export async function recordTrustedWatchlistAdd(
       resetTrustedProtectPrincipalIfChanged(draft, principalId)
     }
     const hadChannel = draft.channels.includes(normalized)
+    const wasUnconfirmedLegacy = draft.unconfirmedLegacy.includes(normalized)
     if (!hadChannel) {
       draft.channels = normalizeWatchlist([...draft.channels, normalized])
     }
@@ -203,9 +205,14 @@ export async function recordTrustedWatchlistAdd(
         updatedAt: Date.now(),
       }
     }
-    return { needsBackendAdd }
+    return { needsBackendAdd, wasUnconfirmedLegacy }
   }, { mirrorChannels: true })
-  return { login: normalized, record, needsBackendAdd: value.needsBackendAdd }
+  return {
+    login: normalized,
+    record,
+    needsBackendAdd: value.needsBackendAdd,
+    wasUnconfirmedLegacy: value.wasUnconfirmedLegacy,
+  }
 }
 
 export async function recordTrustedWatchlistRemove(

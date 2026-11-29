@@ -249,4 +249,116 @@ describe('SettingsWorkspace privacy and cache', () => {
     })
     expect(container?.querySelector('[data-legacy-watchlist-review="true"]')).toBeNull()
   })
+
+  it('keeps a legacy-only channel under Saved channels to confirm with Try again on HTTP 409, persists across reopen, and clears on retry success', async () => {
+    const mockedSend = vi.mocked(sendBackgroundMessage)
+    const defaultImpl = mockedSend.getMockImplementation()
+    let legacyState: 'pending' | 'cap' | 'protected' = 'pending'
+    mockedSend.mockImplementation(async (message: { type: string; login?: string }) => {
+      if (message.type === 'HEALTH') return { type: 'HEALTH', ok: true }
+      if (message.type === 'GET_UPDATE_CHECK_CAPABILITY') return { type: 'UPDATE_CHECK_CAPABILITY', supported: false, managedBy: 'development' }
+      if (message.type === 'LIST_WATCHLIST') {
+        return {
+          type: 'WATCHLIST',
+          channels: ['confirmedchan', 'legacyonlychan'],
+          sync: {
+            overall: legacyState === 'cap' ? 'cap' : 'protected',
+            channels: {
+              confirmedchan: { state: 'protected' },
+              ...(legacyState === 'cap' ? { legacyonlychan: { state: 'cap', operation: 'add', status: 409, message: 'protect_cap_reached' } } : {}),
+              ...(legacyState === 'protected' ? { legacyonlychan: { state: 'protected', operation: 'add' } } : {}),
+            },
+            serverConfirmed: legacyState === 'protected' ? ['confirmedchan', 'legacyonlychan'] : ['confirmedchan'],
+            tombstones: [],
+            ...(legacyState === 'protected' ? {} : { legacyUnconfirmed: ['legacyonlychan'] }),
+          },
+        }
+      }
+      if (message.type === 'ADD_WATCHLIST' && message.login === 'legacyonlychan') {
+        if (legacyState === 'pending') {
+          legacyState = 'cap'
+          return {
+            type: 'WATCHLIST',
+            channels: ['confirmedchan', 'legacyonlychan'],
+            sync: {
+              overall: 'cap',
+              channels: {
+                confirmedchan: { state: 'protected' },
+                legacyonlychan: { state: 'cap', operation: 'add', status: 409, message: 'protect_cap_reached' },
+              },
+              serverConfirmed: ['confirmedchan'],
+              tombstones: [],
+              legacyUnconfirmed: ['legacyonlychan'],
+            },
+          }
+        }
+        legacyState = 'protected'
+        return {
+          type: 'WATCHLIST',
+          channels: ['confirmedchan', 'legacyonlychan'],
+          sync: {
+            overall: 'protected',
+            channels: {
+              confirmedchan: { state: 'protected' },
+              legacyonlychan: { state: 'protected', operation: 'add' },
+            },
+            serverConfirmed: ['confirmedchan', 'legacyonlychan'],
+            tombstones: [],
+          },
+        }
+      }
+      return { ok: true }
+    })
+
+    try {
+      await act(async () => {
+        root?.render(<SettingsWorkspace activeSection="pulse" />)
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+
+      const row1 = container?.querySelector('[data-legacy-watchlist-channel="legacyonlychan"]')
+      expect(row1).not.toBeNull()
+      const confirmBtn = Array.from(row1?.querySelectorAll('button') ?? []).find(btn => btn.textContent === 'Confirm & sync') as HTMLButtonElement | undefined
+      expect(confirmBtn).toBeTruthy()
+
+      // First click returns 409 (cap): row remains visible with limit explanation and Try again button.
+      await act(async () => {
+        confirmBtn!.click()
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+      const rowAfterCap = container?.querySelector('[data-legacy-watchlist-channel="legacyonlychan"]')
+      expect(rowAfterCap).not.toBeNull()
+      expect(rowAfterCap?.textContent).toContain('Watchlist is full. Free a slot, then try again.')
+      expect(Array.from(rowAfterCap?.querySelectorAll('button') ?? []).some(btn => btn.textContent === 'Try again')).toBe(true)
+
+      // Reopen Settings: persisted cap state still shows the limit explanation and Try again button.
+      await act(async () => {
+        root?.unmount()
+      })
+      root = createRoot(container!)
+      await act(async () => {
+        root?.render(<SettingsWorkspace activeSection="pulse" />)
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+      const reopenedRow = container?.querySelector('[data-legacy-watchlist-channel="legacyonlychan"]')
+      expect(reopenedRow).not.toBeNull()
+      expect(reopenedRow?.textContent).toContain('Watchlist is full. Free a slot, then try again.')
+      const tryAgainBtn = Array.from(reopenedRow?.querySelectorAll('button') ?? []).find(btn => btn.textContent === 'Try again') as HTMLButtonElement | undefined
+      expect(tryAgainBtn).toBeTruthy()
+
+      // Click Try again after freeing a slot: shows success message and removes the row.
+      await act(async () => {
+        tryAgainBtn!.click()
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+      expect(container?.querySelector('[data-legacy-watchlist-channel="legacyonlychan"]')).toBeNull()
+      expect(container?.textContent).toContain('Confirmed and synced legacyonlychan')
+    } finally {
+      if (defaultImpl) mockedSend.mockImplementation(defaultImpl)
+    }
+  })
 })
