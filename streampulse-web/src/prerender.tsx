@@ -21,12 +21,6 @@ import { PublicLayout } from './ui/components/PublicLayout'
 import { AnalyticsRouteFallback } from './routes/AnalyticsRouteFallback'
 import AnalyticsHubV5Page from './routes/analytics/AnalyticsHubV5Page'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { FinishedChannelSummary } from './ui/FinishedChannelSummary'
-import type { FinishedChannelStats } from './lib/channelStats.mjs'
-
-export function prerenderFinishedChannel(heading: string, stats: FinishedChannelStats) {
-  return renderToString(<FinishedChannelSummary heading={heading} stats={stats} />)
-}
 
 /** Render the actual public components, without a network request or private state. */
 export function prerenderPublicPage(path: string): string {

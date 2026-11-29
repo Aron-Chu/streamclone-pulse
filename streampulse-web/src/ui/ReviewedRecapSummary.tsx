@@ -4,9 +4,8 @@ import channelStats from '../generated/reviewed-channel-stats.json'
 import { resolvePageMetadata } from '../lib/pageMetadata'
 import { InstallCta } from './components/InstallCta'
 import { AnalyticsPreferences } from './components/AnalyticsPreferences'
-import { RefreshingChannelSummary, type ReviewedChannel } from './RefreshingChannelSummary'
 
-const reviewedChannels: Record<string, ReviewedChannel> = channelStats
+const reviewedChannels: Record<string, string> = channelStats
 
 /** Both sources contain only the markup rendered by the reviewed snapshot build. */
 function reviewedSummaryHtml(pathname: string, search: string): string | null {
@@ -14,7 +13,7 @@ function reviewedSummaryHtml(pathname: string, search: string): string | null {
   if (metadata.robots !== 'index,follow' || !Object.prototype.hasOwnProperty.call(reviewedMetadata, metadata.canonicalPath)) return null
   const template = document.getElementById('reviewed-recap-summary')
   if (template instanceof HTMLTemplateElement && template.dataset.canonicalPath === metadata.canonicalPath) return template.innerHTML
-  return reviewedChannels[metadata.canonicalPath]?.html ?? null
+  return reviewedChannels[metadata.canonicalPath] ?? null
 }
 
 /** True when this page shows the reviewed summary, whose h1 is then the page's heading. */
@@ -31,9 +30,8 @@ export function ReviewedRecapSummary() {
   const { pathname, search } = useLocation()
   const html = reviewedSummaryHtml(pathname, search)
   if (!html) return null
-  const channel = reviewedChannels[resolvePageMetadata(pathname, search).canonicalPath]
   return <section aria-label="Reviewed reaction summary" data-reviewed-recap-mounted>
-    {channel ? <RefreshingChannelSummary channel={channel} fallbackHtml={html} /> : <div dangerouslySetInnerHTML={{ __html: html }} />}
+    <div dangerouslySetInnerHTML={{ __html: html }} />
     <div className="public-document panel">
       <InstallCta />
       <AnalyticsPreferences />

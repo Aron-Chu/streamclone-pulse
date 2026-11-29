@@ -6,95 +6,6 @@ import { join, dirname, resolve } from 'node:path'
 import { validatePilot, metadataForPage, writeRuntimeManifests, renderRecapSummary, renderRecapDocument, recapStructuredData, recapRedirects, sitemapWithRecaps, replayUrl, recapHeading, otherRecaps } from './recap-pilot.mjs'
 
 import { fixture } from './fixtures/recap-pilot.mjs'
-import { latestChannelStats, measureChannelStream, publishedChannelStats } from '../src/lib/channelStats.mjs'
-import { releaseChannelStats } from './channel-stats-release.mjs'
-import { channelBroadcast, channelSource } from './fixtures/channel-stats.mjs'
-
-test('rolling channel approval survives the pilot date while timed recaps still expire', () => {
-  const { streamId, ...seed } = fixture()
-  const { expiresAt, ...review } = seed.review
-  const channel = { ...seed, kind: 'channel', summary: 'Reviewed observation kept on the rolling channel page.',
-    title: 'Fixture Channel Twitch Stats — StreamPulse', description: 'A reviewed fixture channel with rolling stats.',
-    channelSample: { streamId, firstMinuteOffsetSeconds: 60, messages: 4200, peakPerMinute: 80 },
-    review: { ...review, scope: 'rolling-channel', sourceUrl: 'https://api.streampulse.stream/v1/portal/analytics/channels/fixturechan/live' } }
-  const afterPilot = new Date(Date.parse(expiresAt) + 1000)
-  const warnings = []
-  const pages = validatePilot({ schemaVersion: 1, pages: [fixture(), channel] }, { now: afterPilot, warn: m => warnings.push(m) })
-  assert.deepEqual(pages.map(page => page.path), ['/analytics/fixturechan'])
-  assert.equal(metadataForPage(pages[0]).robots, 'index,follow')
-  assert.match(sitemapWithRecaps('<urlset></urlset>', pages), /<loc>https:\/\/streampulse.stream\/analytics\/fixturechan<\/loc>/)
-  assert.match(renderRecapSummary(pages[0]), /Measured from/)
-  assert.equal(warnings.length, 1)
-  assert.throws(() => validate({ ...channel, review: { ...channel.review, expiresAt } }), /rolling-channel approval requires/)
-  assert.throws(() => validate({ ...channel, channelSample: undefined }), /rolling-channel approval requires/)
-  assert.throws(() => validate({ ...channel, review: { ...channel.review, approved: false } }), /manual review is required/)
-  assert.throws(() => validate({ ...channel, review: { ...review, sourceUrl: channel.review.sourceUrl } }), /review expiresAt/)
-  assert.throws(() => validate({ ...fixture(), review: { ...review, scope: 'rolling-channel' } }), /rolling-channel approval requires/)
-})
-
-test('a refreshed release carries the same finished broadcast in initial HTML, structured data and the sitemap', () => {
-  const base = fixture()
-  const page = { ...base, path: '/analytics/fixturechan', replay: null }
-  const sample = channelBroadcast('fixturechan', '200', '2026-11-01T00:00:00Z')
-  sample.summary.topEmotes[0].name = '</script><b>fixture</b>'
-  const stats = measureChannelStream('fixturechan', sample.stream, sample.recap, sample.summary, sample.minutes)
-  const shell = '<html><head><title>App</title></head><body><!--public-root:start--><div></div><!--public-root:end--></body></html>'
-  const html = renderRecapDocument(shell, page, [page], stats, '<article>Finished broadcast 200</article>')
-  assert.equal((html.match(/Finished broadcast 200/g) ?? []).length, 2)
-  assert.ok(!html.includes('</script><b>fixture'))
-  assert.deepEqual(JSON.parse(html.match(/id="published-channel-stats">([^<]+)<\/script>/)[1]), stats)
-  const schema = JSON.parse(html.match(/type="application\/ld\+json">([^<]+)<\/script>/)[1])
-  assert.equal(schema.dateModified, stats.endedAt)
-  assert.equal(schema.mainEntity.itemListElement[0].url, 'https://streampulse.stream/analytics/fixturechan#moment-900')
-  assert.ok(sitemapWithRecaps('<urlset></urlset>', [page], { [page.path]: stats }).includes(`<lastmod>${stats.endedAt}</lastmod>`))
-})
-
-for (const login of ['fixturechan', 'secondfixture']) {
-  test(`channel refresh uses the newest qualifying finished broadcast for ${login}`, async () => {
-    const baseline = { login, streamId: '100', startedAt: '2020-01-01T00:00:00Z', endedAt: null, firstOffset: 0, lastOffset: 1800, measured: 30, messages: 60 }
-    const finished = channelBroadcast(login, '200', '2020-01-02T00:00:00Z')
-    const broken = channelBroadcast(login, '300', '2020-01-03T00:00:00Z')
-    const open = channelBroadcast(login, '400', '2020-01-04T00:00:00Z')
-    broken.summary.stream.endedAt = broken.stream.endedAt = '2020-01-03T04:00:00Z'
-    open.stream.lifecycleState = 'confirmed_live'
-    const older = channelBroadcast(login, '101', '2020-01-01T12:00:00Z')
-    const source = channelSource(login, [older, broken, open, finished])
-    const stats = await latestChannelStats(baseline, source)
-    assert.equal(stats.streamId, '200')
-    assert.deepEqual(publishedChannelStats(stats, baseline), stats)
-    assert.equal(await latestChannelStats(stats, source), null)
-    assert.equal(publishedChannelStats({ ...stats, login: 'wrong' }, baseline), null)
-    assert.equal(publishedChannelStats({ ...stats, moments: [] }, baseline), null)
-    assert.equal(publishedChannelStats(stats, { ...baseline, startedAt: open.stream.startedAt }), null)
-    const read = async url => url.includes('/_channel-stats/') ? Response.json(stats) : new Response('', { status: 503 })
-    assert.deepEqual(await releaseChannelStats(baseline, read, () => {}), stats)
-    const publish = async url => url.includes('/_channel-stats/') ? new Response('', { status: 404 }) :
-      Response.json(await source(url.split('/v1/portal/analytics')[1]))
-    assert.deepEqual(await releaseChannelStats(baseline, publish), stats)
-    assert.deepEqual(await latestChannelStats(baseline, async path => path.startsWith('/streams/300/') ?
-      Promise.reject({ status: 404 }) : source(path)), stats)
-  })
-}
-
-test('the observed stream can finish without weakening its reviewed measurement window', async () => {
-  const login = 'fixturechan'
-  const sample = channelBroadcast(login, '100', '2020-01-01T00:00:00Z')
-  const baseline = { ...sample.stream, endedAt: null, firstOffset: 60, lastOffset: 3300, measured: 55, messages: 100 }
-  const read = channelSource(login, [sample])
-  assert.equal((await latestChannelStats(baseline, read)).streamId, '100')
-  assert.equal(await latestChannelStats({ ...baseline, measured: 62 }, read), null)
-  for (const mutate of [
-    s => s.summary.stream.login = 'otherchannel', s => s.recap.totalMessages++,
-    s => s.minutes.minutes[10].offsetSeconds = s.minutes.minutes[9].offsetSeconds,
-    s => s.recap.topMoments[0].offsetSeconds++, s => s.summary.analyticsQuality = 'viewers_only',
-    s => s.summary.topEmotes[0].count = 9999, s => s.summary.stream.endedAt = null,
-    s => s.summary.stream.lifecycleState = 'unknown', s => s.recap.topMoments[0] = null,
-  ]) {
-    const damaged = structuredClone(sample)
-    mutate(damaged)
-    assert.equal(measureChannelStream(login, damaged.stream, damaged.recap, damaged.summary, damaged.minutes), null)
-  }
-})
 const now = new Date('2026-10-31T18:00:00Z')
 
 function validate(page) { return validatePilot({ schemaVersion: 1, pages: [page] }, { now })[0] }
@@ -114,6 +25,8 @@ test('a reviewed channel sample links its measured broadcast and respects the wi
   assert.throws(() => validate({ ...input, channelSample: { ...sample, firstMinuteOffsetSeconds: 220 } }), /outside measured window/)
   assert.throws(() => validate({ ...input, startedAt: input.review.reviewedAt }), /ends after its review/)
   assert.throws(() => validate({ ...input, review: { ...input.review, approved: false } }), /manual review/)
+  assert.throws(() => validate({ ...input, review: { ...input.review, expiresAt: undefined } }), /review expiresAt/)
+  assert.throws(() => validate({ ...input, review: { ...input.review, scope: 'rolling-channel' } }), /unsupported field scope/)
   assert.deepEqual(validatePilot({ schemaVersion: 1, pages: [input] }, { now: new Date(input.review.expiresAt), warn() {} }), [])
 })
 

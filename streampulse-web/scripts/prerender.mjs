@@ -6,8 +6,7 @@ import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer, loadConfigFromFile, loadEnv } from 'vite'
-import { channelBaseline, readPilot, recapHeading, writeRuntimeManifests, renderRecapDocument, recapRedirects, sitemapWithRecaps } from './recap-pilot.mjs'
-import { releaseChannelStats } from './channel-stats-release.mjs'
+import { readPilot, writeRuntimeManifests, renderRecapDocument, recapRedirects, sitemapWithRecaps } from './recap-pilot.mjs'
 import { sitemapWithStatedDates, statedUpdateDate } from './sitemap-lastmod.mjs'
 import { accountMomentsOn, accountRedirects } from './account-redirects.mjs'
 import { momentPageRedirects } from './moment-page-redirects.mjs'
@@ -134,9 +133,9 @@ const server = await createServer({
   optimizeDeps: { noDiscovery: true, include: [] },
   server: { middlewareMode: true, watch: null }, appType: 'custom',
 })
-let prerenderPublicPage, prerenderFinishedChannel, GROWTH_PAGES, GITHUB_REPO_URL, renderAccountShell, resolvePageMetadata
+let prerenderPublicPage, GROWTH_PAGES, GITHUB_REPO_URL, renderAccountShell, resolvePageMetadata
 try {
-  ;({ prerenderPublicPage, prerenderFinishedChannel, GROWTH_PAGES } = await server.ssrLoadModule('/src/prerender.tsx'))
+  ;({ prerenderPublicPage, GROWTH_PAGES } = await server.ssrLoadModule('/src/prerender.tsx'))
   ;({ GITHUB_REPO_URL } = await server.ssrLoadModule('/src/lib/externalLinks.ts'))
   ;({ renderAccountShell } = await server.ssrLoadModule(accountShellId))
   ;({ resolvePageMetadata } = await server.ssrLoadModule('/src/lib/pageMetadata.ts'))
@@ -174,7 +173,10 @@ const routes = [
   },
   {
     path: 'analytics',
-    ...resolvePageMetadata('/analytics'),
+    title: 'Live Twitch Chat Stats & Top Emotes — StreamPulse',
+    description: 'Live Twitch chat stats for the channels StreamPulse tracks: chat per minute, top Twitch and 7TV emotes, and the reaction moments when chat jumps.',
+    canonicalPath: '/analytics',
+    robots: 'index,follow',
   },
   // One key per line: the extension's link checks read `path: '…',` at the start of a line.
   {
@@ -477,17 +479,8 @@ for (const [slug, page] of Object.entries(accountShells)) {
   writeFileSync(join(dist, `${location.slice(1)}.html`), html)
 }
 
-const finishedByPath = {}
 for (const page of pilotPages) {
-  let finished = null
-  if (page.channelSample) {
-    if (process.argv.includes('--refresh-channels')) finished = await releaseChannelStats(channelBaseline(page))
-    finishedByPath[page.path] = finished
-    mkdirSync(join(dist, '_channel-stats'), { recursive: true })
-    writeFileSync(join(dist, '_channel-stats', `${page.login}.json`), JSON.stringify(finished))
-  }
-  const shell = renderShell({ ...routes.find(route => route.path === 'analytics'), rootPath: '/analytics-fallback' })
-  const html = renderRecapDocument(shell, page, pilotPages, finished, finished && prerenderFinishedChannel(recapHeading(page), finished))
+  const html = renderRecapDocument(renderShell({ ...routes.find(route => route.path === 'analytics'), rootPath: '/analytics-fallback' }), page, pilotPages)
   const asset = join(dist, '_recap-pages', page.login, ...(page.kind === 'stream' ? [page.streamId] : []))
   mkdirSync(asset, { recursive: true })
   writeFileSync(join(asset, 'index.html'), html)
@@ -497,7 +490,7 @@ const buildEnv = { ...process.env, ...loadEnv('production', root, ['VITE_']) }
 // Bare /account then follows the My Moments switch this build read (scripts/account-redirects.mjs).
 const redirects = accountRedirects(momentPageRedirects(readFileSync(join(root, 'public', '_redirects'), 'utf8'), buildEnv), accountMomentsOn(loadEnv('production', root, ['VITE_'])))
 writeFileSync(join(dist, '_redirects'), slashRedirects(recapRedirects(redirects, pilotPages), routes.map((route) => route.path).filter(Boolean)))
-writeFileSync(join(dist, 'sitemap.xml'), sitemapWithStatedDates(sitemapWithRecaps(readFileSync(join(root, 'public', 'sitemap.xml'), 'utf8'), pilotPages, finishedByPath), statedDates))
+writeFileSync(join(dist, 'sitemap.xml'), sitemapWithStatedDates(sitemapWithRecaps(readFileSync(join(root, 'public', 'sitemap.xml'), 'utf8'), pilotPages), statedDates))
 
 await server.close()
 console.log('prerender: wrote rendered public pages, analytics loading content, and 404 fallback')

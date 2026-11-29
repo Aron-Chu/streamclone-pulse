@@ -28,8 +28,7 @@ function date(value, label) {
 
 /**
  * The draft gate: 60 stream minutes or 30 measured ones, honest coverage, and the stream's own top 3 moments.
- * Snapshot approvals expire. An explicit rolling channel approval keeps a dated fallback on its canonical page
- * while subsequent broadcasts are qualified independently.
+ * Expired approvals stay out of the indexable routes until another snapshot has been reviewed.
  */
 export function validatePilot(input, { now = new Date(), warn = message => console.warn(`Recap pilot: ${message}`) } = {}) {
   record(input, 'manifest', ['schemaVersion', 'pages'])
@@ -85,17 +84,11 @@ export function validatePilot(input, { now = new Date(), warn = message => conso
       text(emote.code, 'emote code', 100)
       number(emote.count, 'emote count')
     }
-    record(page.review, `${label}.review`, ['approved', 'reviewedAt', 'expiresAt', 'scope', 'sourceUrl', 'notes'])
+    record(page.review, `${label}.review`, ['approved', 'reviewedAt', 'expiresAt', 'sourceUrl', 'notes'])
     if (page.review.approved !== true) fail(`${label}: manual review is required`)
     date(page.review.reviewedAt, 'reviewedAt')
-    const rolling = page.review.scope === 'rolling-channel'
-    if (page.review.scope !== undefined && !rolling) fail(`${label}: invalid review scope`)
-    if (rolling) {
-      if (!page.channelSample || page.review.expiresAt !== undefined) fail(`${label}: rolling-channel approval requires a reviewed channel sample and no snapshot expiry`)
-    } else {
-      date(page.review.expiresAt, 'review expiresAt')
-      if (Date.parse(page.review.expiresAt) <= Date.parse(page.review.reviewedAt)) fail(`${label}: review ends before it starts`)
-    }
+    date(page.review.expiresAt, 'review expiresAt')
+    if (Date.parse(page.review.expiresAt) <= Date.parse(page.review.reviewedAt)) fail(`${label}: review ends before it starts`)
     if (page.channelSample && Date.parse(page.startedAt) + page.durationSeconds * 1000 > Date.parse(page.review.reviewedAt)) fail('channelSample ends after its review')
     if (Date.parse(page.review.reviewedAt) > now.getTime()) fail(`${label}: review is future-dated`)
     text(page.review.notes, 'review notes')
@@ -116,7 +109,7 @@ export function validatePilot(input, { now = new Date(), warn = message => conso
     const path = `/analytics/${page.login}${page.kind === 'stream' ? `/${page.streamId}` : ''}`
     if (paths.has(path) || summaries.has(page.summary.trim()) || titles.has(page.title.trim()) || descriptions.has(page.description.trim())) fail(`${label}: duplicate path or explanatory summary`)
     paths.add(path); summaries.add(page.summary.trim()); titles.add(page.title.trim()); descriptions.add(page.description.trim())
-    if (!rolling && Date.parse(page.review.expiresAt) <= now.getTime()) {
+    if (Date.parse(page.review.expiresAt) <= now.getTime()) {
       warn(`${label} ${path}: review expired at ${page.review.expiresAt}; left out until it is reviewed again`)
       return null
     }
@@ -140,18 +133,13 @@ export function recapIndex(pages) {
     .map(page => ({ path: page.path, heading: recapHeading(page), description: page.description,
       ...(page.channelSample ? { channelName: page.displayName } : {}) }))
 }
-export function channelBaseline(page) {
-  return { login: page.login, streamId: page.channelSample.streamId, startedAt: page.startedAt, endedAt: null,
-    firstOffset: page.channelSample.firstMinuteOffsetSeconds, lastOffset: page.durationSeconds - 60,
-    measured: page.nonMissingRollupMinutes, messages: page.channelSample.messages }
-}
 export function writeRuntimeManifests(root, pages) {
   const dir = join(root, 'src', 'generated')
   mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, 'recap-page-list.json'), `${JSON.stringify(recapIndex(pages), null, 2)}\n`)
   // An in-app visit has no prerendered document template. Use the same reviewed, escaped markup.
   const channels = Object.fromEntries(pages.filter(page => page.channelSample).map(page =>
-    [page.path, { heading: recapHeading(page), baseline: channelBaseline(page), html: renderRecapSummary(page, pages) }]))
+    [page.path, renderRecapSummary(page, pages)]))
   writeFileSync(join(dir, 'reviewed-channel-stats.json'), `${JSON.stringify(channels, null, 2)}\n`)
   writeFileSync(join(dir, 'recap-page-paths.json'), `${JSON.stringify(pages.map(page => ({ path: page.path, category: page.kind === 'channel' ? 'channel_summary' : 'stream_recap' })), null, 2)}\n`)
   writeFileSync(join(dir, 'recap-page-metadata.json'), `${JSON.stringify(Object.fromEntries(pages.map(page => [page.path, metadataForPage(page)])), null, 2)}\n`)
@@ -211,32 +199,32 @@ export function renderRecapSummary(page, pages = []) {
   }).join('')
   const timeframe = page.channelSample ? channelStatsMarkup(page) : `<p>Stream started ${recapDate(page.startedAt)}. Recorded duration: ${timestamp(page.durationSeconds)}.</p>`
   const category = page.channelSample && !page.game ? '' : `<p>Game/category: ${page.game === undefined ? 'not available in this reviewed snapshot' : escapeHtml(page.game)}.</p>`
-  const summary = `<p>${escapeHtml(page.summary)}</p>${page.channelSample ? '<p>This measured window stays here until a finished broadcast has enough verified data.</p>' : ''}`
+  const summary = `<p>${escapeHtml(page.summary)}</p>`
   const intro = page.channelSample ? timeframe + summary : summary + timeframe
   return `<article class="public-document panel" data-recap-summary>${breadcrumb}<h1>${heading}</h1>${intro}${category}<h2>Coverage</h2><p>${escapeHtml(page.coverage.state)}: ${escapeHtml(page.coverage.description)}</p><p>Reviewed ${recapDate(page.review.reviewedAt)}. This is a reviewed snapshot; the interactive page shows current availability.</p><h2>Top chat reactions</h2><ol>${moments}</ol>${page.replay ? `<p>Replay availability was checked ${recapDate(page.replay.checkedAt)}. Twitch may remove or restrict it.</p>` : '<p>Archive summary: no verified replay is currently available. Reaction measurements remain below; replay links are disabled.</p>'}<h2>Most-used emotes in the measured data</h2><ul>${page.topEmotes.map(emote => `<li>${escapeHtml(emote.code)}: ${emote.count} uses</li>`).join('')}</ul>${more}<p><a href="/help#install">Get StreamPulse for tracked Twitch streams</a> · <a href="/analytics">Explore tracked channels</a></p></article>`
 }
 
-export function recapStructuredData(page, finished) {
+export function recapStructuredData(page) {
   return JSON.stringify({
     '@context': 'https://schema.org', '@type': 'WebPage',
     name: page.title, description: page.description, url: `${SITE_ORIGIN}${page.path}`,
-    dateModified: pageModifiedAt(page, finished),
+    dateModified: page.review.reviewedAt,
     breadcrumb: { '@type': 'BreadcrumbList', itemListElement: [
       { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE_ORIGIN}/` },
       { '@type': 'ListItem', position: 2, name: 'Recaps', item: `${SITE_ORIGIN}/recaps` },
       { '@type': 'ListItem', position: 3, name: recapHeading(page), item: `${SITE_ORIGIN}${page.path}` },
     ] },
     mainEntity: { '@type': 'ItemList', name: 'Measured chat reactions',
-      itemListElement: [...(finished?.moments ?? page.moments)].sort((a, b) => b.score - a.score).map((moment, index) => ({
+      itemListElement: [...page.moments].sort((a, b) => b.score - a.score).map((moment, index) => ({
         '@type': 'ListItem', position: index + 1, name: `Reaction at ${timestamp(moment.offsetSeconds)}; score ${moment.score}`,
-        url: (!finished && replayUrl(page, moment)) || `${SITE_ORIGIN}${page.path}#moment-${moment.offsetSeconds}`,
+        url: replayUrl(page, moment) ?? `${SITE_ORIGIN}${page.path}#moment-${moment.offsetSeconds}`,
       })),
     },
   }).replaceAll('<', '\\u003c').replaceAll('>', '\\u003e').replaceAll('&', '\\u0026')
 }
 
 /** Reuse the real built analytics document (assets/CSP), replacing only its public snapshot. */
-export function renderRecapDocument(shell, page, pages = [], finished, finishedHtml) {
+export function renderRecapDocument(shell, page, pages = []) {
   let html = shell.replace(/<title>[\s\S]*?<\/title>/i, () => `<title>${escapeHtml(page.title)}</title>`)
   const canonical = `${SITE_ORIGIN}${page.path}`
   const meta = (attribute, key, value) => {
@@ -253,10 +241,9 @@ export function renderRecapDocument(shell, page, pages = [], finished, finishedH
   html = html.replace(/<link\s+rel="canonical"[^>]*>/i, () => canonicalTag)
   const boundary = /<!--public-root:start-->[\s\S]*?<!--public-root:end-->/
   if (!boundary.test(html)) fail('missing public root markers in the built document')
-  const summary = finishedHtml ?? renderRecapSummary(page, pages)
+  const summary = renderRecapSummary(page, pages)
   html = html.replace(boundary, () => `<!--public-root:start--><div id="root" data-prerendered>${summary}</div><!--public-root:end--><template id="reviewed-recap-summary" data-canonical-path="${page.path}">${summary}</template>`)
-  const initialStats = finished ? `<script type="application/json" id="published-channel-stats">${JSON.stringify(finished).replaceAll('<', '\\u003c')}</script>` : ''
-  return html.replace('</head>', () => `${initialStats}<script type="application/ld+json">${recapStructuredData(page, finished)}</script></head>`)
+  return html.replace('</head>', () => `<script type="application/ld+json">${recapStructuredData(page)}</script></head>`)
 }
 
 /** Explicit static rules precede all dynamic matches: Pages redirects beat assets. */
@@ -274,9 +261,6 @@ export function recapRedirects(source, pages) {
   return source.replace(marker, `${marker}\n${rules.join('\n')}`)
 }
 
-function pageModifiedAt(page, finished) {
-  return finished && Date.parse(finished.endedAt) > Date.parse(page.review.reviewedAt) ? finished.endedAt : page.review.reviewedAt
-}
-export function sitemapWithRecaps(source, pages, finishedByPath = {}) {
-  return source.replace('</urlset>', `${pages.map(page => `  <url><loc>${SITE_ORIGIN}${page.path}</loc><lastmod>${pageModifiedAt(page, finishedByPath[page.path])}</lastmod></url>`).join('\n')}\n</urlset>`)
+export function sitemapWithRecaps(source, pages) {
+  return source.replace('</urlset>', `${pages.map(page => `  <url><loc>${SITE_ORIGIN}${page.path}</loc><lastmod>${page.review.reviewedAt}</lastmod></url>`).join('\n')}\n</urlset>`)
 }

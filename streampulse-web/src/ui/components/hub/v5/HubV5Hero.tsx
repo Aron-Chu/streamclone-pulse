@@ -108,7 +108,7 @@ export function HubV5Hero({ live, poolSize, points = NO_POINTS, animated, foot, 
     <header className="hv5-mast" ref={mastRef}>
       <HubV5Conveyor points={points} refs={conveyorRefs} animated={animated} spikes={spikes} shares={shares} onOpen={openEmote} />
       <h1 className="hv5-hero-h" ref={titleRef}>Find your streamer</h1>
-      <p className="hv5-hero-sub">See stream stats for the Twitch channels we track. Explore chat messages per minute, top emotes and the moments that drew the biggest reactions.</p>
+      <p className="hv5-hero-sub">Chat, emotes and top moments for the Twitch channels we track, minute by minute.</p>
       <div className="hv5-hero-field" ref={fieldRef}>
         <HubV5SearchBox live={live} variant="hero" games={games} emotes={emotes} />
       </div>
