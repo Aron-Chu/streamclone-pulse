@@ -21,7 +21,7 @@ const expected = [
   ['index.html', 'StreamPulse: Twitch Chat Stats & Top Moments', 'index,follow', 'https://streampulse.stream/'],
   ['analytics-fallback/index.html', 'StreamPulse Analytics', 'noindex,nofollow', 'https://streampulse.stream/analytics-fallback'],
   ['analytics-console-fallback/index.html', 'StreamPulse Analytics', 'noindex,nofollow', 'https://streampulse.stream/analytics-console-fallback'],
-  ['analytics.html', 'Live Twitch Chat Stats & Top Emotes — StreamPulse', 'index,follow', 'https://streampulse.stream/analytics'],
+  ['analytics.html', 'Twitch Stream Stats by Channel | Chat & Top Emotes — StreamPulse', 'index,follow', 'https://streampulse.stream/analytics'],
   ['help.html', 'Help — StreamPulse', 'index,follow', 'https://streampulse.stream/help'],
   // The old help pages open a section of Help and point search there.
   ['docs.html', 'Help — StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/help'],

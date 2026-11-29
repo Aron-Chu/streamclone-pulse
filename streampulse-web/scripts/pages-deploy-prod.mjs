@@ -204,7 +204,7 @@ console.log(`Portal release ${portalRelease}`)
 // the recap manifests, refreshed so a recap whose review has expired stays out of the bundle.
 run('node', ['scripts/prepare-recap-pilot.mjs'])
 run('npx', ['vite', 'build'], buildEnv)
-run('node', ['scripts/prerender.mjs'])
+run('node', ['scripts/prerender.mjs', '--refresh-channels'])
 run('node', ['scripts/check-public-pages.mjs'])
 run('node', ['scripts/check-backend-url.mjs'])
 

@@ -1,5 +1,6 @@
 node_modules
 dist
+dist-edge
 *.local
 
 # Env and local overrides (keep examples tracked)

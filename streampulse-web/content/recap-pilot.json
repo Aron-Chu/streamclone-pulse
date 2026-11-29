@@ -207,6 +207,79 @@
       "replay": {
         "state": "unavailable"
       }
+    },
+    {
+      "kind": "channel",
+      "login": "piratesoftware",
+      "displayName": "PirateSoftware",
+      "title": "PirateSoftware Twitch Stats and Chat Activity — StreamPulse",
+      "description": "Explore PirateSoftware’s Twitch chat stats. See which broadcast the data covers, how busy chat got, which emotes led and when the strongest reactions happened.",
+      "summary": "YappingDuck led the Twitch emotes recorded in PirateSoftware’s chat with 716 uses. The highest-ranked reaction came 6 hours and 28 minutes into the broadcast, when chat sent 63 messages and used 168 emotes in a minute.",
+      "startedAt": "2026-11-28T08:24:21Z",
+      "durationSeconds": 52839,
+      "nonMissingRollupMinutes": 877,
+      "channelSample": {
+        "streamId": "318737672792",
+        "firstMinuteOffsetSeconds": 219,
+        "messages": 15359,
+        "peakPerMinute": 96
+      },
+      "coverage": {
+        "state": "partial",
+        "description": "The measurements cover 877 consecutive minutes. The opening minutes and any later activity fall outside these figures. Emote totals cover the Twitch emotes observed during this window."
+      },
+      "moments": [
+        {
+          "offsetSeconds": 23319,
+          "score": 66,
+          "chatCount": 63,
+          "emoteCount": 168
+        },
+        {
+          "offsetSeconds": 28599,
+          "score": 53,
+          "chatCount": 38,
+          "emoteCount": 52
+        },
+        {
+          "offsetSeconds": 39999,
+          "score": 49,
+          "chatCount": 23,
+          "emoteCount": 73
+        }
+      ],
+      "topEmotes": [
+        {
+          "code": "YappingDuck",
+          "count": 716
+        },
+        {
+          "code": "LUL",
+          "count": 346
+        },
+        {
+          "code": "yarrRabid",
+          "count": 316
+        },
+        {
+          "code": "GriddyGoose",
+          "count": 227
+        },
+        {
+          "code": "yarrBongos",
+          "count": 165
+        }
+      ],
+      "review": {
+        "approved": true,
+        "reviewedAt": "2026-11-29T05:46:41Z",
+        "scope": "rolling-channel",
+        "sourceUrl": "https://api.streampulse.stream/v1/portal/analytics/channels/piratesoftware/live",
+        "notes": "Reviewed the public channel and stream 318737672792 recap, summary and minutes. The channel and summary reported the same stream identity, start and top emotes. The 877 distinct minute buckets sum to 15,359 chat messages and 5,189 emote uses, peaking at 96 chat messages in a minute. The sample ends at the exclusive boundary after the last measured minute, 23:05 UTC, with no recorded broadcast end at review. The top three use pulse-core mergeRecapMoments with the edges of the observation window excluded. A later replay and whole-broadcast totals were not verified."
+      },
+      "replay": {
+        "state": "unavailable"
+      }
     }
   ]
 }
