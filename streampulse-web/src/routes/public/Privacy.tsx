@@ -2,7 +2,6 @@ import { Link } from 'react-router-dom'
 import { PublicLayout } from '../../ui/components/PublicLayout'
 import { FoldedSections } from '../../ui/components/FoldedSections'
 import { REFUNDS_PATH, SUPPORTER_PATH, TERMS_PATH } from '../../lib/externalLinks'
-import { PrelaunchNotice } from './PrelaunchNotice'
 import { supporterChatBadgesEnabled } from '../../lib/supporterChatBadgesFlag'
 import { supporterWithdrawalEnabled } from '../../lib/supporterWithdrawal'
 import {
@@ -29,8 +28,6 @@ export default function Privacy() {
           </p>
         </header>
 
-        <PrelaunchNotice />
-
         {/* Six plain lines first, then the full policy (audit row 1, Aron 11-02). The
             sections below are the policy; this box only points at them. */}
         <section className="public-glance" aria-labelledby="privacy-glance">
@@ -48,7 +45,7 @@ export default function Privacy() {
               No advertising or tracking cookies. Optional website analytics stay off unless you turn
               them on.
             </li>
-            <li>Supporter payments, once sign-ups open: card details go to Stripe, never to StreamPulse.</li>
+            <li>Supporter payments: card details go to Stripe, never to StreamPulse.</li>
             <li>If you show your Twitch follows, the list is read in your browser and never reaches StreamPulse&rsquo;s servers.</li>
             <li>
               Questions: <a href="mailto:privacy@streampulse.stream">privacy@streampulse.stream</a>
@@ -134,14 +131,10 @@ export default function Privacy() {
 
         <h2 id="payments">Payment data, if you subscribe</h2>
         <p>
-          This section describes what happens once paid sign-ups open. Until then, no payment is
-          taken through StreamPulse.
-        </p>
-        <p>
           Payments are processed by <strong>Stripe</strong>. Card numbers and CVC are entered on
           Stripe's own hosted pages and go to Stripe — StreamPulse never receives or stores them.
         </p>
-        {/* Before paid sales open, verify that deployed account, payment-contact
+        {/* Before each release, verify that deployed account, payment-contact
             handling and retention match this notice. Source alone is not proof. */}
         <p data-testid="privacy-billing-email">
           Stripe asks for a billing email at checkout. Verified payment notifications can send

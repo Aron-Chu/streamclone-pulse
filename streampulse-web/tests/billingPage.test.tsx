@@ -21,11 +21,11 @@ function renderNavigableBilling(path: string) {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('public Supporter handoff', () => {
-  it('states that Supporter sign-ups are closed, starts with the extension and offers no website-account or restore choice', () => {
+  it('makes no pre-launch claim, starts with the extension and offers no website-account or restore choice', () => {
     render(<MemoryRouter><Supporter /></MemoryRouter>)
     expect(screen.queryByRole('link', { name: 'Use a StreamPulse website account' })).toBeNull()
-    // Closed is said once, in the notice; the way in starts with the extension.
-    expect(screen.getByTestId('prelaunch-notice').textContent).toMatch(/^Supporter sign-ups aren’t open yet/)
+    // No pre-launch notice; the way in starts with the extension.
+    expect(screen.queryByTestId('prelaunch-notice')).toBeNull()
     expect(screen.getByTestId('supporter-availability').textContent).toMatch(/^Get the extension/)
     expect(screen.getByText('US$4.99 a month.')).toBeTruthy()
     expect(screen.getByText(/shows the total, including any tax, before you pay/)).toBeTruthy()
@@ -221,7 +221,8 @@ describe('billing lifecycle view', () => {
     expect(document.querySelectorAll('.pulse-membership .pulse-account-primary')).toHaveLength(1)
     expect(emailBilling.classList.contains('pulse-account-primary')).toBe(true)
     expect(screen.getByRole('link', { name: 'Tester sign-in' }).classList.contains('pulse-account-primary')).toBe(false)
-    expect(screen.getByText(/Website or tester sign-in does not connect an extension-only membership/)).toBeTruthy()
+    expect(screen.getByText(/Tester sign-in does not show an extension membership/)).toBeTruthy()
+    expect(screen.getByText((_, el) => el?.tagName === 'P' && /Continue with Twitch in the extension with the same Twitch account to get Supporter back/.test(el.textContent ?? ''))).toBeTruthy()
     expect(screen.getByText(/does not restore extension access/)).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Contact billing support' }).getAttribute('href')).toBe('mailto:privacy@streampulse.stream')
     expect(screen.queryByRole('button', { name: 'Continue to Stripe checkout' })).toBeNull()

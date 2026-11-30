@@ -1,7 +1,6 @@
 import { Link } from 'react-router-dom'
 import { PublicLayout } from '../../ui/components/PublicLayout'
 import { PRIVACY_PATH, REFUNDS_PATH, STRIPE_CUSTOMER_PORTAL_LOGIN_URL, SUPPORTER_TERMS_PATH } from '../../lib/externalLinks'
-import { PrelaunchNotice } from './PrelaunchNotice'
 import { SUPPORTER_WITHDRAWAL_PATH, supporterWithdrawalEnabled } from '../../lib/supporterWithdrawal'
 import { chromeWebStoreUrlForPage } from '../../lib/publicSiteConfig'
 import { SupporterPerkItems, supporterOnlyYou } from '../../ui/components/SupporterPerks'
@@ -50,8 +49,6 @@ export default function Supporter() {
           </p>
         </header>
 
-        <PrelaunchNotice />
-
         <h2>What you get</h2>
         <ul data-testid="supporter-perks">
           <SupporterPerkItems />
@@ -72,8 +69,8 @@ export default function Supporter() {
           </li>
           <li>Stripe handles payment and shows the total, including any tax, before you pay.</li>
           <li data-testid="supporter-reinstall">
-            Your Supporter connection stays in this browser. Reinstalled or using another browser?
-            Contact billing support to restore a membership.
+            Supporter belongs to your Twitch account. Reinstalled or using another browser? Choose{' '}
+            <strong>Continue with Twitch</strong> in the extension with the same Twitch account to get it back.
           </li>
           <li data-testid="supporter-billing-help">
             You can still cancel or update billing in{' '}
@@ -96,9 +93,9 @@ export default function Supporter() {
             <a className="btn btn-primary" href={chromeWebStoreUrlForPage('supporter')} target="_blank" rel="noopener noreferrer">Get the extension</a>
           </p>
           <p className="mb-0">
-            Joining later: choose <strong>Become a Supporter</strong> in the extension&rsquo;s{' '}
-            <strong>Account &amp; Supporter</strong> page and pay on Stripe. No Twitch sign-in or
-            separate StreamPulse sign-up is needed.
+            To join: in the extension&rsquo;s <strong>Account &amp; Supporter</strong> page, choose{' '}
+            <strong>Continue with Twitch</strong>, then <strong>Become a Supporter</strong>, and pay on
+            Stripe. No separate StreamPulse sign-up is needed.
           </p>
         </div>
 
