@@ -6,8 +6,8 @@ import './growth-guides.css'
 
 /**
  * The Twitch VOD timestamp link builder: a replay link and a player time in, a
- * clean link out. Runs in the browser; it uploads nothing and does not check
- * that the replay exists. It sits at the top of the timestamps guide.
+ * clean link out. The replay link and time stay in the browser. The builder
+ * does not check that the replay exists.
  */
 export function TimestampLinkBuilder() {
   const [video, setVideo] = useState('')
