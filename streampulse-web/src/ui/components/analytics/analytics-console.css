@@ -152,6 +152,10 @@
 .broadcast-return a { color: var(--fma-accent-text, #a7dfd2); text-decoration: none; min-height: 38px; display: inline-flex; align-items: center; }
 .broadcast-return a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 .broadcast-return span { color: var(--fma-muted, #a1a1aa); }
+/* A reviewed recap's summary, placed under the back link, keeps the back link's base gap above the console.
+   On a channel stats page, where it comes first, it keeps the same gap under the site header. */
+.hub-sec--console > [data-reviewed-recap-mounted] { margin: 0 0 16px; }
+.hub-sec--console > [data-reviewed-recap-mounted]:first-child { margin-top: 16px; }
 
 .broadcast-save { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 8px 12px 12px; font-size: 13px; }
 .broadcast-save button { min-height: 38px; padding: 8px 14px; border: 1px solid var(--fma-border, #3f3f46); border-radius: 5px; background: var(--sp-popover, #18181b); color: var(--fma-text, #f4f4f5); }
