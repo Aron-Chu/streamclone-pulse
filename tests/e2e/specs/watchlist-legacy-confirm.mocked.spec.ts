@@ -153,6 +153,41 @@ async function openSettingsFromPopup(context: BrowserContext, extensionId: strin
   return { popup, settings }
 }
 
+/**
+ * A fresh worker writes both records this test seeds while it boots: it seals an empty device
+ * credential, then its onInstalled sync (with no credential) stores the watchlist record and
+ * mirrors protectSyncState. A seed written in between is overwritten, and the sync under test
+ * then never asks the server. Wait for both writes; after them the worker writes neither again
+ * until it is asked to.
+ */
+async function waitForFirstBootWrites(serviceWorker: Worker): Promise<void> {
+  await expect.poll(() => serviceWorker.evaluate(async credentialKey => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open('pulse-account-private-v1', 1)
+      req.onupgradeneeded = () => {
+        if (!req.result.objectStoreNames.contains('account')) {
+          req.result.createObjectStore('account')
+        }
+      }
+      req.onsuccess = () => resolve(req.result)
+      req.onerror = () => reject(req.error)
+    })
+    try {
+      const device = await new Promise<unknown>((resolve, reject) => {
+        const tx = db.transaction('account', 'readonly')
+        const request = tx.objectStore('account').get(credentialKey)
+        tx.oncomplete = () => resolve(request.result)
+        tx.onabort = () => reject(tx.error)
+      })
+      const { protectSyncState } = await chrome.storage.local.get('protectSyncState')
+      return { credentialSealed: device === false, syncStateMirrored: protectSyncState !== undefined }
+    } finally {
+      db.close()
+    }
+  }, `deviceCredential:${API}`), { message: 'the worker did not finish its first-boot writes', timeout: 15_000 })
+    .toEqual({ credentialSealed: true, syncStateMirrored: true })
+}
+
 test('legacy-only watchlist channel handles 409 cap, persists Try again across browser restart without auto-adding, and syncs on click', async () => {
   test.setTimeout(90_000)
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-watchlist-409-e2e-'))
@@ -169,6 +204,7 @@ test('legacy-only watchlist channel handles 409 cap, persists Try again across b
     // open Settings from the popup, click "Confirm & sync", and receive HTTP 409.
     const boot1 = await launchDisposableBrowser(userDataDir, fixture)
     activeContext = boot1.context
+    await waitForFirstBootWrites(boot1.serviceWorker)
 
     await boot1.serviceWorker.evaluate(async ({ api, device }) => {
       const db = await new Promise<IDBDatabase>((resolve, reject) => {
