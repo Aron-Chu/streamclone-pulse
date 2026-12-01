@@ -3,7 +3,7 @@
  */
 import { cleanup, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { summarizeActivity } from '../src/lib/hubActivitySummary'
 import { normalizePublicHub, type HubLiveChannel } from '../src/lib/publicHub'
 import { HubActivityPanelV5 } from '../src/ui/components/analytics/HubActivityPanelV5'
@@ -11,6 +11,11 @@ import { HubV5Hero } from '../src/ui/components/hub/v5/HubV5Hero'
 import { createHubV5SearchStore, HubV5SearchContext } from '../src/ui/components/hub/v5/hubV5SearchStore'
 
 afterEach(() => cleanup())
+
+vi.mock('../src/generated/recap-page-list.json', () => ({ default: [
+  { path: '/analytics/fixturechan', heading: 'Fixture channel stats', channelName: 'Fixture' },
+  { path: '/analytics/other/123', heading: 'Other stream recap' },
+] }))
 
 function hero(poolSize: number, { waiting = false, live = [] as HubLiveChannel[] } = {}) {
   return render(
@@ -23,6 +28,11 @@ function hero(poolSize: number, { waiting = false, live = [] as HubLiveChannel[]
 }
 
 describe('the hub’s coverage words (W1, 11-02)', () => {
+  it('links reviewed channel stats from the interactive hub as well as its static HTML', () => {
+    hero(0)
+    expect(screen.getByRole('link', { name: 'Fixture channel stats' }).getAttribute('href')).toBe('/analytics/fixturechan')
+    expect(screen.queryByRole('link', { name: 'Other stream recap' })).toBeNull()
+  })
   it('promises the channels we track, not any channel, in the line under the heading', () => {
     const { container } = hero(1000)
     expect(container.querySelector('.hv5-hero-sub')!.textContent)

@@ -47,7 +47,7 @@ describe('Cloudflare Pages production deployment hygiene', () => {
   // `npx vite build` skips npm's prebuild hook, which drops a recap whose review has expired.
   // Without its own refresh the deploy bundled the committed manifests, expired pages included.
   it('refreshes the recap manifests after the clean-tree check and before the production build', () => {
-    const prepare = deploymentScript.indexOf("run('node', ['scripts/prepare-recap-pilot.mjs'])")
+    const prepare = deploymentScript.indexOf("run('node', ['scripts/prepare-recap-pilot.mjs', '--build'])")
     const build = deploymentScript.indexOf("run('npx', ['vite', 'build'], buildEnv)")
     expect(prepare).toBeGreaterThan(deploymentScript.indexOf('\nassertCleanGitTree()\n'))
     expect(build).toBeGreaterThan(prepare)

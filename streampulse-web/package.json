@@ -44,8 +44,8 @@
     "predev": "node scripts/prepare-recap-pilot.mjs",
     "predev:hosted": "node scripts/prepare-recap-pilot.mjs",
     "predev:vite": "node scripts/prepare-recap-pilot.mjs",
-    "prebuild": "node scripts/prepare-recap-pilot.mjs",
-    "prebuild:ci": "node scripts/prepare-recap-pilot.mjs",
+    "prebuild": "node scripts/prepare-recap-pilot.mjs --build",
+    "prebuild:ci": "node scripts/prepare-recap-pilot.mjs --build",
     "pretypecheck": "node scripts/prepare-recap-pilot.mjs",
     "test:recap": "node --test scripts/recap-pilot.test.mjs"
   },
