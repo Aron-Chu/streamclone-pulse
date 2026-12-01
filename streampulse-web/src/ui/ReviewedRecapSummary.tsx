@@ -1,3 +1,4 @@
+import { createContext, useContext, useLayoutEffect, useState, type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
 import reviewedMetadata from '../generated/recap-page-metadata.json'
 import channelStats from '../generated/reviewed-channel-stats.json'
@@ -37,4 +38,28 @@ export function ReviewedRecapSummary() {
       <AnalyticsPreferences />
     </div>
   </section>
+}
+
+const PlacedInPage = createContext<(placed: boolean) => void>(() => {})
+
+/**
+ * Shows the summary at the top while the page's code and its live-data check load, as the prerendered
+ * document did, so it never blinks out. Once the page places it under its own header, this copy steps aside.
+ */
+export function ReviewedRecapBoot({ children }: { children: ReactNode }) {
+  const [placed, setPlaced] = useState(false)
+  return <PlacedInPage.Provider value={setPlaced}>
+    {placed ? null : <ReviewedRecapSummary />}
+    {children}
+  </PlacedInPage.Provider>
+}
+
+/** The summary in the page, under the site header. It takes over from the boot copy before the next paint. */
+export function PlacedReviewedRecapSummary() {
+  const setPlaced = useContext(PlacedInPage)
+  useLayoutEffect(() => {
+    setPlaced(true)
+    return () => setPlaced(false)
+  }, [setPlaced])
+  return <ReviewedRecapSummary />
 }

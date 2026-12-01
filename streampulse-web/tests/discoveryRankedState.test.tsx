@@ -4,7 +4,7 @@ import * as transport from '../src/lib/discoveryCatalogue'
 import { useRankedDiscovery } from '../src/hooks/useDiscoveryCatalogue'
 
 const scope = { from: '2026-09-13', to: '2026-09-14', category: '', categoryMissing: false, creator: '' }
-const data = { state: 'ready', from: scope.from, to: scope.to, creator: '', category: null, categoryMissing: false,
+const data = { schemaVersion: 1, state: 'ready', from: scope.from, to: scope.to, creator: '', category: null, categoryMissing: false,
   asOf: '2026-09-13T12:00:00Z', rankingVersion: 'fixture', facets: [], nextCursor: 'one',
   eligibility: { scope: 'time_creator_category_before_pagination', totalDetections: 3, rankedDetections: 2, excludedDetections: 1 },
   items: [{ key: 'one', detectionId: 'one', rank: 1, score: 2, at: 1, rankingVersion: 'fixture', scoreExplanation: 'Measured score', categoryMissing: false,

@@ -56,7 +56,7 @@ function UrlProbe() {
   return null
 }
 const tree = (url: string) => <MemoryRouter initialEntries={[url]}><AnalyticsMomentsPage /><UrlProbe /></MemoryRouter>
-const renderMoments = (url = '/analytics/moments') => render(tree(url))
+const renderMoments = (url = '/analytics/moments?view=recent') => render(tree(url))
 const rows = () => [...document.querySelectorAll<HTMLElement>('.moments-result')]
 const primary = (index: number) => rows()[index]!.querySelector<HTMLButtonElement>('.moments-card-primary')!
 const openDetail = () => screen.queryByRole('region', { name: /^Selected moment: / })
@@ -128,7 +128,7 @@ describe('moments open in line', () => {
     fireEvent.pointerDown(screen.getByRole('heading', { level: 1 }))
     fireEvent.click(screen.getByRole('heading', { level: 1 }))
     await waitFor(() => expect(openDetail()).toBeNull())
-    await waitFor(() => expect(currentUrl).toBe('/analytics/moments'))
+    await waitFor(() => expect(currentUrl).toBe('/analytics/moments?view=recent'))
     expect(primary(0).getAttribute('aria-expanded')).toBe('false')
     // Once closed, no row points at the detail slot any more.
     expect(rows().map((_, index) => primary(index).hasAttribute('aria-controls'))).toEqual([false, false])
@@ -152,7 +152,7 @@ describe('moments open in line', () => {
     await waitFor(() => expect(rows()[1]!.nextElementSibling?.id).toBe('moments-selected-detail'))
     act(() => screen.getByRole('button', { name: 'Close' }).focus())
     act(() => historyBack())
-    await waitFor(() => expect(currentUrl).toBe('/analytics/moments'))
+    await waitFor(() => expect(currentUrl).toBe('/analytics/moments?view=recent'))
     await waitFor(() => expect(document.activeElement).toBe(primary(1)))
   })
 
@@ -217,7 +217,7 @@ describe('moments open in line', () => {
     act(() => search.focus())
     fireEvent.change(search, { target: { value: 'soda' } })
     await waitFor(() => expect(openDetail()).toBeNull())
-    expect(currentUrl).toBe('/analytics/moments?q=soda')
+    expect(currentUrl).toBe('/analytics/moments?view=recent&q=soda')
     expect(rows()).toHaveLength(1)
     expect(document.activeElement).toBe(search)
   })
@@ -300,7 +300,7 @@ describe('moments open in line', () => {
     expect(rows().every(row => row.querySelector('.moments-card-primary')!.getAttribute('aria-expanded') === 'false')).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
     await waitFor(() => expect(openDetail()).toBeNull())
-    expect(currentUrl).toBe('/analytics/moments')
+    expect(currentUrl).toBe('/analytics/moments?view=recent')
   })
 })
 
@@ -646,10 +646,10 @@ describe('the open moment stays where it opened', () => {
     await waitFor(() => expect(rows()[1]!.nextElementSibling?.id).toBe('moments-selected-detail'))
     fireEvent.keyDown(document.body, { key: 'Escape' })
     await waitFor(() => expect(openDetail()).toBeNull())
-    expect(currentUrl).toBe('/analytics/moments')
+    expect(currentUrl).toBe('/analytics/moments?view=recent')
     await act(() => new Promise(resolve => setTimeout(resolve, 1200)))
     expect(openDetail()).toBeNull()
-    expect(currentUrl).toBe('/analytics/moments')
+    expect(currentUrl).toBe('/analytics/moments?view=recent')
   })
 })
 
@@ -671,7 +671,7 @@ describe('changes made while a close is stepping back', () => {
     // It was pushed over the list, so closing it steps back to the list.
     stepBack.mode = 'real'
     fireEvent.keyDown(document.body, { key: 'Escape' })
-    await waitFor(() => expect(currentUrl).toBe('/analytics/moments'))
+    await waitFor(() => expect(currentUrl).toBe('/analytics/moments?view=recent'))
     await waitFor(() => expect(openDetail()).toBeNull())
   })
 
@@ -684,7 +684,7 @@ describe('changes made while a close is stepping back', () => {
     fireEvent.change(screen.getByRole('searchbox', { name: 'Find loaded moments' }), { target: { value: 'soda' } })
     expect(stepBack.held).toHaveLength(1)
     act(() => stepBack.held.shift()!())
-    await waitFor(() => expect(currentUrl).toBe('/analytics/moments?q=soda'))
+    await waitFor(() => expect(currentUrl).toBe('/analytics/moments?view=recent&q=soda'))
     await waitFor(() => expect(openDetail()).toBeNull())
     expect(rows()).toHaveLength(1)
   })
@@ -724,7 +724,7 @@ describe('a deep link before its list arrives', () => {
       // Once on screen, Esc closes it as usual.
       fireEvent.keyDown(document.body, { key: 'Escape' })
       await waitFor(() => expect(openDetail()).toBeNull())
-      expect(currentUrl).toBe('/analytics/moments')
+      expect(currentUrl).toBe('/analytics/moments?view=recent')
     } finally {
       Object.assign(hub, original)
     }
@@ -732,9 +732,11 @@ describe('a deep link before its list arrives', () => {
 })
 
 describe('returning from the stream timeline', () => {
-  const list = '/analytics/moments'
-  const xqc = '/analytics/moments?login=xqc&stream=s1&offset=660'
-  const soda = '/analytics/moments?login=sodapoppin&stream=s2&offset=840'
+  // Latest names itself in the address now that the bare address is the Day river (28 Nov).
+  const page = '/analytics/moments'
+  const list = `${page}?view=recent`
+  const xqc = `${list}&login=xqc&stream=s1&offset=660`
+  const soda = `${list}&login=sodapoppin&stream=s2&offset=840`
   let scrollY = 0
   beforeEach(() => {
     vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => scrollY)
@@ -748,7 +750,7 @@ describe('returning from the stream timeline', () => {
     await frames()
   }
   /** The timeline's back link: a new entry for the review, marked as that arrival. */
-  const arriveBack = (url: string) => render(<MemoryRouter initialEntries={[{ pathname: list, search: url.slice(list.length), state: { momentsReturn: true } }]}><AnalyticsMomentsPage /><UrlProbe /></MemoryRouter>)
+  const arriveBack = (url: string) => render(<MemoryRouter initialEntries={[{ pathname: page, search: url.slice(page.length), state: { momentsReturn: true } }]}><AnalyticsMomentsPage /><UrlProbe /></MemoryRouter>)
   const frames = () => act(() => new Promise(resolve => setTimeout(resolve, 120)))
   /** Arrived, with the arrival's own restore run: what follows is the reader's. */
   async function settled() {

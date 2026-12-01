@@ -1,0 +1,302 @@
+/*
+ * The Moments archive (History; Aron's round 4 board, 27 Nov). Values are the
+ * analytics theme's (--fma-* over --sp-*): spacing on the 2px step, radii 4/8,
+ * text 12-14px, breakpoints 600 / 850 / 1100. Every animation sits behind
+ * prefers-reduced-motion and the page's motion switch ([data-motion], [data-animate]).
+ */
+.maa { --maa-spring: cubic-bezier(.32, .72, 0, 1); display: grid; gap: 12px; min-width: 0; }
+.maa-muted, .maa-key { margin: 0; color: var(--fma-sub); font-size: 12px; line-height: 1.5; }
+.maa-notice { display: grid; gap: 8px; justify-items: start; }
+.maa-notice :is(h3, p) { margin: 0; }
+.maa-notice h3 { font-size: 14px; }
+.maa-notice-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; font-size: 13px; }
+.maa-notice-actions a { color: var(--fma-accent-text); text-underline-offset: 0.18em; }
+.maa-more { border: 0; background: none; color: var(--fma-accent-text); font: inherit; font-size: 13px; cursor: pointer; padding: 4px 0; }
+.maa-more { justify-self: start; margin-top: 8px; padding: 8px 12px; border: 1px solid var(--fma-border); border-radius: 8px; color: var(--fma-text); }
+.maa-more:hover:not(:disabled) { border-color: var(--fma-accent-text); }
+.maa-more:disabled { color: var(--fma-muted); cursor: default; }
+
+/* Controls: months, game, order, search. */
+.maa-controls { display: grid; gap: 10px; }
+.maa-row-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.maa-field { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--fma-sub); }
+/* The game control keeps its place while the month loads. */
+.maa-field-pending { display: block; width: 160px; height: 38px; border-radius: 5px; background: color-mix(in srgb, var(--fma-text) 4%, transparent); }
+.maa-seg { position: relative; display: grid; grid-template-columns: repeat(var(--maa-n), minmax(0, 1fr)); padding: 2px; border: 1px solid var(--fma-border); border-radius: 8px; background: var(--fma-panel); isolation: isolate; }
+.maa-seg > button { position: relative; z-index: 1; display: grid; gap: 0; align-content: center; justify-items: center; min-height: 32px; padding: 4px 12px; border: 0; border-radius: 6px; background: none; color: var(--fma-sub); font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.maa-seg > button[aria-pressed='true'] { color: var(--fma-text); }
+.maa-seg > button:hover:not(:disabled):not([aria-pressed='true']) { color: var(--fma-text); }
+.maa-seg > button:disabled { color: var(--fma-muted); cursor: not-allowed; }
+.maa-seg > button small { font-size: 12px; color: var(--fma-muted); }
+.maa-seg-thumb { position: absolute; z-index: 0; inset: 2px auto 2px 2px; width: calc((100% - 4px) / var(--maa-n)); border-radius: 6px; background: color-mix(in srgb, var(--fma-text) 10%, transparent); box-shadow: inset 0 0 0 1px var(--fma-border); transform: translateX(calc(var(--maa-i) * 100%)); }
+.maa-seg[data-none] .maa-seg-thumb { opacity: 0; }
+.maa-controls > .maa-seg { max-width: 560px; }
+/* The search box: a picked streamer's chip, then the text (round 3 board, search option 1 "Archive box", 27 Nov). */
+.maa-search { position: relative; flex: 1 1 240px; min-width: 0; max-width: 360px; }
+.maa-search-box { display: flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 8px 0 10px; border: 1px solid var(--fma-border); border-radius: 5px; background: var(--fma-panel); cursor: text; }
+/* The ring follows the text field; the chip's × keeps its own ring. */
+.maa-search-box:has(input:focus-visible) { outline: 2px solid var(--fma-accent-text); outline-offset: 3px; }
+.maa-search-glass { flex: none; width: 16px; height: 16px; fill: none; stroke: var(--fma-muted); stroke-width: 2; stroke-linecap: round; pointer-events: none; }
+.moments-workspace .maa-search-box input { flex: 1 1 80px; width: auto; min-width: 0; min-height: 36px; padding: 0 2px; border: 0; background: none; }
+.moments-workspace .maa-search-box input:focus-visible { outline: none; }
+.maa-search-box input::-webkit-search-cancel-button { filter: grayscale(1) brightness(1.6); }
+.maa-chip { flex: none; display: inline-flex; gap: 2px; align-items: center; max-width: 60%; padding: 2px 2px 2px 10px; border: 1px solid var(--fma-border); border-radius: 999px; background: color-mix(in srgb, var(--fma-text) 6%, transparent); font-size: 12px; color: var(--fma-text); }
+.maa-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.maa-chip button { border: 0; background: none; color: var(--fma-sub); font: inherit; cursor: pointer; padding: 0 6px; }
+.maa-chip button:hover { color: var(--fma-text); }
+/* Its list: Streamers first, then the month's own search. The game menu's surface (.moment-select-menu): the panel tokens are see-through tints. Right-aligned, so a narrow box's list grows left, not off the page. */
+.maa-sugg { position: absolute; z-index: 40; top: calc(100% + 6px); right: 0; width: max(100%, 280px); max-height: min(60vh, 440px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding: 5px; border: 1px solid var(--fma-border); border-radius: 9px; background: var(--sp-popover, #18181b); box-shadow: 0 12px 32px #0006; color: var(--fma-text); }
+.maa-sugg[hidden] { display: none; }
+.maa-sugg-h { padding: 6px 8px 4px; font-size: 12px; font-weight: 600; line-height: 16px; color: var(--fma-muted); }
+.maa-sugg-r { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 8px; border-radius: 5px; color: var(--fma-text); cursor: pointer; }
+.maa-sugg-r[aria-selected='true'], .maa-sugg-r:hover { background: var(--sp-surface-3, var(--fma-dim)); }
+.maa-sugg-r .moments-avatar { width: 28px; height: 28px; font-size: 12px; }
+.maa-sugg-t { display: grid; min-width: 0; }
+.maa-sugg-t b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; line-height: 20px; }
+.maa-sugg-t span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 16px; color: var(--fma-sub); }
+.maa-sugg-note { padding: 4px 8px 6px; font-size: 12px; line-height: 16px; color: var(--fma-sub); }
+.maa-sugg-q { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--fma-sub); }
+
+/* The whole-site nights key's ring. */
+.maa-ring { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border: 1.5px solid var(--fma-text); border-radius: 50%; vertical-align: 0; }
+
+/* The list and the card beside it. */
+.maa-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); gap: 16px; align-items: start; }
+.maa-list { display: grid; gap: 6px; min-width: 0; }
+.maa-empty { margin: 0; padding: 16px; color: var(--fma-sub); font-size: 13px; }
+.maa-rows-wrap { position: relative; }
+.maa-rows { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.maa-item { content-visibility: auto; contain-intrinsic-size: auto 56px; }
+.maa-glide { position: absolute; z-index: 0; top: 0; left: 0; right: 0; border-radius: 8px; pointer-events: none; opacity: 0;
+  background: color-mix(in srgb, var(--fma-accent) 9%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fma-accent) 42%, transparent); }
+.maa-row { position: relative; z-index: 1; display: grid; grid-template-columns: 48px 32px minmax(0, 1fr) auto 72px; gap: 10px; align-items: center; width: 100%; min-height: 56px; padding: 8px 10px; border: 0; border-radius: 8px; background: none; color: var(--fma-text); font: inherit; text-align: left; cursor: pointer; }
+.maa-row:hover:not(.is-selected) { background: color-mix(in srgb, var(--fma-text) 4%, transparent); }
+.maa-rank { color: var(--fma-sub); white-space: nowrap; font-family: var(--fma-mono); font-size: 12px; font-variant-numeric: tabular-nums; }
+.maa-face { position: relative; display: grid; place-items: center; width: 32px; height: 32px; }
+.maa-face :is(img, .moments-avatar) { width: 28px; height: 28px; border-radius: 50%; }
+.maa-row[data-night] .maa-face::after { content: ''; position: absolute; inset: 0; border: 1.5px solid var(--fma-text); border-radius: 50%; }
+.maa-who { display: grid; gap: 2px; min-width: 0; }
+.maa-who b { overflow: hidden; font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.maa-who span { overflow: hidden; color: var(--fma-sub); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.maa-emotes { display: flex; gap: 8px; align-items: center; min-width: 0; }
+.maa-emote { display: inline-flex; gap: 4px; align-items: center; max-width: 120px; }
+.maa-emote img { width: auto; max-width: 44px; height: 22px; object-fit: contain; }
+.maa-emote-name { overflow: hidden; color: var(--fma-sub); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.maa-fig { display: grid; justify-items: end; font-family: var(--fma-mono); font-size: 13px; font-variant-numeric: tabular-nums; }
+.maa-fig small { color: var(--fma-muted); font-family: inherit; font-size: 12px; }
+/* Never taller than the window under the 72px header, so its foot (the top emotes) stays reachable while the list scrolls. */
+.maa-card { position: sticky; top: 72px; min-width: 0; max-height: calc(100dvh - 88px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.maa-card::-webkit-scrollbar { display: none; }
+.maa-placeholder { display: grid; gap: 2px; }
+.maa-placeholder span { height: 56px; border-radius: 8px; background: color-mix(in srgb, var(--fma-text) 4%, transparent); }
+/* The late line takes the first placeholder's box, so it covers nothing and moves nothing. */
+.maa-placeholder span[data-late] { display: flex; align-items: center; padding: 0 12px; background: none; color: var(--fma-sub); font-size: 12px; }
+
+/* The card. */
+.mac-card { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--fma-border); border-radius: 8px; background: var(--fma-panel); }
+.mac-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; }
+.mac-cover { position: relative; display: block; width: 40px; height: 53px; }
+.mac-cover > :first-child { display: block; width: 40px; height: 53px; border-radius: 4px; overflow: hidden; }
+.mac-cover-none { background: var(--fma-dim); }
+.mac-badge { position: absolute; right: -8px; bottom: -6px; display: grid; place-items: center; width: 24px; height: 24px; border: 2px solid var(--fma-panel); border-radius: 50%; background: var(--fma-panel); overflow: hidden; }
+.mac-badge :is(img, .moments-avatar) { width: 20px; height: 20px; border-radius: 50%; font-size: 12px; }
+.mac-who { min-width: 0; }
+.mac-who h2 { margin: 0; overflow: hidden; font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.mac-who p { margin: 2px 0 0; color: var(--fma-sub); font-size: 12px; }
+.mac-tools { display: flex; gap: 2px; }
+.mac-tools-phone { align-items: center; gap: 6px; }
+.mac-icon { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; color: var(--fma-sub); font: inherit; font-size: 14px; cursor: pointer; }
+.mac-icon:hover:not(:disabled) { background: var(--fma-dim); color: var(--fma-text); }
+.mac-icon:disabled { color: var(--fma-muted); cursor: not-allowed; }
+.mac-rank { margin: 0; color: var(--fma-sub); font-size: 12px; font-variant-numeric: tabular-nums; }
+.mac-figure { position: relative; margin: 0; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: var(--fma-bg); }
+.mac-wash { position: absolute; inset: -12px; display: grid; place-items: center; opacity: .22; filter: blur(14px) saturate(1.2); }
+.mac-wash > *, .mac-wash img { width: 100%; height: 100%; object-fit: cover; }
+.mac-figure[data-stage='clip'] .mac-wash { inset: 0; opacity: .4; filter: none; }
+.mac-dim { position: absolute; inset: 0; background: linear-gradient(to top, color-mix(in srgb, var(--fma-bg) 88%, transparent), color-mix(in srgb, var(--fma-bg) 40%, transparent)); }
+.mac-figure-note { position: absolute; inset: auto 12px 12px; margin: 0; color: var(--fma-sub); font-size: 12px; }
+.mac-figure-wait { position: absolute; inset: 40% 24px auto; height: 2px; border-radius: 2px; background: var(--fma-border); }
+.mac-chips { position: absolute; top: 8px; left: 8px; display: flex; gap: 6px; }
+.mac-chips span { padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--fma-bg) 78%, transparent); color: var(--fma-text); font-size: 12px; }
+.mac-under { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; }
+.mac-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; padding: 0; list-style: none; color: var(--fma-sub); font-size: 12px; }
+.mac-legend li { display: inline-flex; gap: 6px; align-items: center; }
+.mac-legend i { display: inline-block; width: 14px; }
+.mac-lg-line { height: 2px; background: var(--fma-text); }
+.mac-lg-bars { height: 8px; background: color-mix(in srgb, var(--fma-accent) 60%, transparent); border-radius: 1px; }
+.mac-lg-dash { height: 0; border-top: 1.5px dashed var(--fma-sub); }
+.mac-lg-surge { height: 10px; background: color-mix(in srgb, var(--fma-accent) 18%, transparent); }
+.mac-play, .mac-btn, .mac-go { display: inline-flex; gap: 6px; align-items: center; min-height: 32px; padding: 6px 12px; border: 1px solid var(--fma-border); border-radius: 8px; background: none; color: var(--fma-text); font: inherit; font-size: 13px; text-decoration: none; cursor: pointer; }
+.mac-play[aria-pressed='true'] { border-color: var(--fma-accent-text); }
+.mac-go { border-color: transparent; background: var(--fma-accent); color: var(--sp-bg, #09090b); font-weight: 600; }
+.mac-btn:hover, .mac-play:hover { border-color: var(--fma-accent-text); }
+/* The site's a:hover turns links violet; the card's link buttons keep their own words on hover (a tap leaves it on a phone). */
+.mac-card a.mac-go:hover { color: var(--sp-bg, #09090b); }
+.mac-card a.mac-btn:hover { color: var(--fma-text); }
+.mac-link { border: 0; background: none; color: var(--fma-accent-text); font: inherit; font-size: 13px; cursor: pointer; padding: 4px 2px; }
+.mac-note, .mac-keep { margin: 0; color: var(--fma-sub); font-size: 12px; line-height: 1.5; }
+.mac-headline { margin: 0; font-size: 14px; font-weight: 600; }
+/* The reference card's quiet words beside the headline: early in a stream, or at its edge. */
+.mac-quiet { margin-left: 4px; color: var(--fma-sub); font-size: 12px; font-weight: 400; }
+.mac-fig { margin: 0; color: var(--fma-sub); font-family: var(--fma-mono); font-size: 12px; font-variant-numeric: tabular-nums; }
+.mac-night { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin: 0; color: var(--fma-sub); font-size: 12px; }
+.mac-night .mac-ring { width: 8px; height: 8px; border: 1.5px solid var(--fma-text); border-radius: 50%; }
+.mac-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.mac-copied { color: var(--fma-sub); font-size: 12px; }
+.mac-h3 { margin: 4px 0 0; color: var(--fma-sub); font-size: 12px; font-weight: 600; }
+.mac-emotes { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.mac-emotes li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 6px 8px; border-radius: 8px; background: var(--fma-dim); }
+.mac-emotes img { width: auto; max-width: 56px; height: 28px; object-fit: contain; }
+.mac-emote-name { overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.mac-emote-count { color: var(--fma-sub); font-family: var(--fma-mono); font-size: 12px; font-variant-numeric: tabular-nums; }
+
+/* The chart (MomentStreamCard's look). */
+.mac { position: absolute; inset: 0; }
+.mac svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.mac-surge { fill: var(--fma-accent); fill-opacity: .09; }
+.mac-usual { stroke: var(--fma-sub); stroke-opacity: .7; stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; }
+.mac-bars rect { fill: var(--fma-accent); fill-opacity: .6; }
+.mac-area { fill: color-mix(in srgb, var(--fma-text) 9%, transparent); }
+.mac-line { fill: none; stroke: var(--fma-text); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.mac-mark { stroke: var(--fma-text); stroke-opacity: .4; stroke-dasharray: 2 3; vector-effect: non-scaling-stroke; }
+.mac-dot { fill: var(--fma-text); }
+.mac-ping { fill: none; stroke: var(--fma-text); stroke-width: 1.5; opacity: 0; vector-effect: non-scaling-stroke; }
+.mac-guide line { stroke: var(--fma-sub); stroke-opacity: .6; vector-effect: non-scaling-stroke; }
+.mac-guide circle { fill: var(--fma-text); }
+.mac-emote { position: absolute; translate: -50% calc(-100% - 8px); pointer-events: none; }
+.mac-emote img { width: auto; max-width: 44px; height: 28px; object-fit: contain; }
+.mac-tip { position: absolute; top: 8px; display: grid; gap: 2px; padding: 6px 8px; border: 1px solid var(--fma-border); border-radius: 8px; background: color-mix(in srgb, var(--fma-bg) 92%, transparent); color: var(--fma-sub); font-size: 12px; pointer-events: none; white-space: nowrap; }
+.mac-tip b { color: var(--fma-text); font-weight: 600; }
+
+/* Chat replay: the chart sinks to the bottom strip; chat fills the frame above it. */
+.mac-echo { position: absolute; inset: 0 0 32px; }
+.mac-echo canvas { display: block; width: 100%; height: 100%; }
+.mac-echo-at { position: absolute; left: 10px; bottom: -24px; color: var(--fma-sub); font-size: 12px; font-variant-numeric: tabular-nums; }
+.mac-playhead { position: absolute; bottom: -32px; left: var(--mac-play); width: 1px; height: 30px; background: var(--fma-accent-text); }
+.mac-figure[data-echo] .mac-wash { opacity: .1; }
+
+/*
+ * Phones (board phone 4, Aron's pick 28 Nov): the moment first, one Browse button for the controls and the strip,
+ * and a thumb bar. The board's sizes where it set them (22px figure, 48px bar, 15px bar text); radii and colours the theme's.
+ */
+.maa[data-phone] { scroll-margin-top: 72px; }
+.maa-browse { display: flex; gap: 8px; align-items: center; justify-content: space-between; min-width: 0; }
+.maa-browse-go { display: inline-flex; flex: none; gap: 8px; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--fma-border); border-radius: 8px; background: var(--fma-panel); color: var(--fma-text); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.maa-browse-go:hover { border-color: var(--fma-accent-text); }
+.maa-browse-go svg { flex: none; }
+.maa-browse-go[aria-expanded='true'] svg { transform: rotate(180deg); }
+.maa-scope-x { display: inline-flex; gap: 6px; align-items: center; min-width: 0; max-width: 46%; min-height: 44px; padding: 0 12px; border: 1px solid color-mix(in srgb, var(--fma-accent) 42%, transparent); border-radius: 8px;
+  background: color-mix(in srgb, var(--fma-accent) 9%, transparent); color: var(--fma-accent-text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.maa-scope-x span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.maa-scope-x svg { flex: none; }
+.maa-scope { color: var(--fma-sub); font-size: 12px; text-align: right; }
+.maa-browse-panel { display: grid; gap: 12px; padding: 12px; border: 1px solid var(--fma-border); border-radius: 8px; background: var(--fma-panel); }
+.maa-browse-panel[hidden] { display: none; }
+.maa-lst-h { margin: 8px 0 4px; color: var(--fma-sub); font-size: 13px; font-weight: 600; }
+
+.mac-card[data-phone] { padding: 0; border: 0; background: none; }
+.mac-card[data-phone] .mac-badge { border-color: var(--fma-bg); background: var(--fma-bg); }
+.mac-card[data-phone] .mac-who h2 { font-size: 17px; font-weight: 700; }
+.mac-card[data-phone] .mac-who h2:focus { outline: none; }
+.mac-card[data-phone] .mac-who h2:focus-visible { outline: 2px solid var(--fma-accent-text); outline-offset: 2px; border-radius: 4px; }
+.mac-card[data-phone] .mac-who p { font-size: 13px; }
+/* With no card panel around it, the chart is its own panel, as on the board, so its chips read as pills. */
+.mac-card[data-phone] .mac-figure { background: var(--fma-panel); }
+.mac-big { display: grid; justify-items: end; margin: 0; line-height: 1.1; text-align: right; }
+.mac-big b { font-size: 22px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.mac-big span { color: var(--fma-sub); font-size: 12px; }
+.mac-big .mac-from { margin-top: 2px; font-family: var(--fma-mono); font-variant-numeric: tabular-nums; }
+.mac-sub { margin: 0; color: var(--fma-sub); font-size: 12px; }
+
+/* The thumb bar: pinned at the bottom while the moment is on screen, then it settles under it. */
+.mac-bar { position: sticky; bottom: 0; z-index: 3; display: flex; gap: 8px; margin-inline: -2px; padding: 14px 2px max(14px, env(safe-area-inset-bottom));
+  background: linear-gradient(transparent, var(--fma-bg) 34%); }
+.mac-card .mac-bar-go { flex: 1; justify-content: center; min-height: 48px; font-size: 15px; font-weight: 700; }
+.mac-card a.mac-bar-go { flex-direction: column; gap: 2px; padding-block: 4px; line-height: 1.15; }
+/* The workspace mutes every small; on the accent button the line keeps the button's own dark text, as the board pairs it. */
+.mac-card .mac-bar-go small { color: inherit; font-size: 12px; font-weight: 500; }
+.mac-card .mac-btn.mac-bar-go { font-weight: 600; }
+.mac-next { display: inline-flex; flex: none; gap: 6px; align-items: center; min-height: 48px; padding: 0 14px; border: 1px solid var(--fma-border); border-radius: 8px; background: var(--fma-panel); color: var(--fma-text); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.mac-next:hover:not(:disabled) { border-color: var(--fma-accent-text); }
+.mac-next small { color: var(--fma-muted); font-family: var(--fma-mono); font-size: 12px; font-weight: 500; }
+.mac-next:disabled { opacity: .35; cursor: default; }
+
+/* Compare (Astra's "Two channels, one clock"): a whole-site night's channels, then two charts on one scale. */
+.mac-cmp { display: grid; gap: 8px; min-width: 0; }
+.mac-cmp-go { display: flex; gap: 10px; align-items: center; width: 100%; min-height: 44px; padding: 4px 14px; border: 1px solid var(--fma-border); border-radius: 8px; background: var(--fma-panel); color: var(--fma-text); font: inherit; font-size: 14px; font-weight: 600; text-align: left; cursor: pointer; }
+.mac-cmp-go:hover { border-color: var(--fma-accent-text); }
+/* The workspace's `small { text-wrap: pretty }` ties on specificity and loads later, so the count outranks it to stay whole. */
+.mac-card .mac-cmp-go small { flex: none; margin-left: auto; color: var(--fma-sub); font-size: 12px; font-weight: 500; white-space: nowrap; }
+.mac-cmp-at { white-space: nowrap; }
+.mac-cmp-go .mac-ring { flex: none; width: 8px; height: 8px; border: 1.5px solid var(--fma-text); border-radius: 50%; }
+.mac-cmp-pick { display: grid; gap: 2px; padding: 4px 4px 8px; border: 1px solid var(--fma-border); border-radius: 8px; background: var(--fma-panel); }
+.mac-cmp-h { margin: 8px 8px 4px; color: var(--fma-sub); font-size: 13px; }
+.mac-cmp-row { display: grid; grid-template-columns: 24px 32px minmax(0, 1fr) auto; gap: 10px; align-items: center; width: 100%; min-height: 56px; padding: 8px 10px; border: 0; border-radius: 8px; background: none; color: var(--fma-text); font: inherit; text-align: left; cursor: pointer; }
+.mac-cmp-row:hover { background: color-mix(in srgb, var(--fma-text) 4%, transparent); }
+.mac-cmp-n { color: var(--fma-sub); font-family: var(--fma-mono); font-size: 12px; font-variant-numeric: tabular-nums; }
+.mac-cmp-pick .maa-fig { display: grid; }
+.mac-cmp-pick > .mac-btn { justify-content: center; margin: 4px 8px 0; }
+.mac-cmp-fig { display: grid; gap: 6px; margin: 0; }
+.mac-cmp-ch { padding-top: 8px; border-radius: 8px; background: var(--fma-panel); overflow: hidden; }
+.mac-cmp-l { display: flex; gap: 8px; align-items: center; min-width: 0; margin: 0 10px; font-size: 13px; }
+.mac-cmp-face { display: grid; flex: none; place-items: center; width: 20px; height: 20px; }
+.mac-cmp-face :is(img, .moments-avatar) { width: 20px; height: 20px; border-radius: 50%; font-size: 12px; }
+.mac-cmp-l b { font-weight: 600; }
+.mac-cmp-l span { min-width: 0; overflow: hidden; color: var(--fma-sub); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.mac-cmp-l em { margin-left: auto; font-family: var(--fma-mono); font-size: 13px; font-style: normal; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mac-cmp-l em small { color: var(--fma-sub); font-size: 12px; }
+.mac-cmp-svg { display: block; width: 100%; height: auto; }
+.mac-cmp-x { display: flex; justify-content: space-between; margin: 0 2px; color: var(--fma-sub); font-size: 12px; }
+.mac-cmp-end { display: flex; flex-wrap: wrap; gap: 8px; }
+.mac-cmp-end p { flex-basis: 100%; margin: 0; color: var(--fma-sub); font-size: 12px; }
+.mac-cmp-end[data-failed] p { color: var(--fma-amber); }
+
+@media (max-width: 1100px) {
+  .maa-emote-name { display: none; }
+  .maa-layout { grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); }
+}
+@media (max-width: 850px) {
+  /* Touch-sized, as the workspace's buttons are at this width (they leave the archive's out). */
+  .maa-seg > button, .maa-more, .mac-play, .mac-btn, .mac-go { min-height: 44px; }
+  .maa-field-pending { height: 44px; }
+  /* 16px keeps phones from zooming in, as the family's toolbar inputs do. */
+  .maa .maa-search input { font-size: 16px; }
+  .maa-search-box { min-height: 44px; }
+  .moments-workspace .maa-search-box input { min-height: 42px; }
+  .maa-chip button { min-width: 44px; min-height: 44px; margin-block: -12px; }
+  /* Text links keep their line: the tall hit area overhangs it, as .moments-detail-game does. */
+  .mac-link { min-height: 44px; margin-block: -12px; }
+  .mac-icon { width: 44px; height: 44px; }
+  .maa-layout { grid-template-columns: minmax(0, 1fr); }
+  .maa-row { grid-template-columns: 46px 32px minmax(0, 1fr) auto; }
+  .maa-fig { display: none; }
+}
+@media (max-width: 600px) {
+  .maa-controls > .maa-seg { max-width: none; }
+  .maa-seg > button { padding: 4px 6px; font-size: 12px; }
+  .maa-row { grid-template-columns: 32px minmax(0, 1fr) auto; gap: 8px; }
+  .maa-rank { display: none; }
+  .maa-emotes { gap: 4px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .maa[data-motion] .maa-seg-thumb { transition: transform 320ms var(--sp-ease-out); }
+  /* Opens as the game menu does. */
+  .maa[data-motion] .maa-sugg { animation: moment-menu-enter 150ms ease-out; }
+  .maa[data-motion] .maa-glide { transition: transform 320ms var(--maa-spring), height 320ms var(--maa-spring), opacity 160ms ease-out; }
+  .maa[data-motion] .maa-browse-go svg { transition: transform 200ms var(--sp-ease-out); }
+  /* The first moment draws in; later ones morph on the spring in MomentsArchiveChart. */
+  .mac[data-animate]:not([data-drawn]) .mac-draw { animation: mac-draw 900ms cubic-bezier(.33, 0, .2, 1) both; }
+  .mac[data-animate]:not([data-drawn]) .mac-area { animation: mac-fade 600ms ease-out 300ms both; }
+  .mac[data-animate]:not([data-drawn]) .mac-usual { animation: mac-fade 400ms ease-out both; }
+  .mac[data-animate]:not([data-drawn]) .mac-bars rect { transform-box: fill-box; transform-origin: 50% 100%; animation: mac-grow 380ms var(--sp-ease-out) both; animation-delay: calc(280ms + var(--mac-delay, 0ms)); }
+  .mac[data-animate]:not([data-drawn]) .mac-mark { animation: mac-fade 300ms ease-out both; animation-delay: var(--mac-at); }
+  .mac[data-animate]:not([data-drawn]) .mac-dot { transform-box: fill-box; transform-origin: center; animation: mac-pop 340ms var(--sp-ease-out) both; animation-delay: var(--mac-at); }
+  .mac[data-animate]:not([data-drawn]) .mac-ping { transform-box: fill-box; transform-origin: center; animation: mac-ping 900ms ease-out both; animation-delay: var(--mac-at); }
+  .mac[data-animate]:not([data-drawn]) .mac-emote { animation: mac-fade 420ms var(--sp-ease-out) both; animation-delay: calc(var(--mac-at) + 80ms); }
+}
+@keyframes mac-draw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes mac-fade { from { opacity: 0; } }
+@keyframes mac-grow { from { scale: 1 0; } }
+@keyframes mac-pop { from { opacity: 0; scale: .4; } }
+@keyframes mac-ping { 0% { opacity: .7; scale: 1; } 100% { opacity: 0; scale: 3.4; } }

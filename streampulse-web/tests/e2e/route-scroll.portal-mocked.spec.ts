@@ -268,7 +268,7 @@ test.describe('Back to the Moments list', () => {
       await page.setViewportSize({ width: 390, height: 640 })
       // Latest leaves out a stream's first 5 minutes, so these rows sit later in their streams.
       await installHubUxMock(page, { momentOffsets: [1200, 1440] })
-      await page.goto('/analytics/moments')
+      await page.goto('/analytics/moments?view=recent')
       await expect(page.locator('.moments-result').first()).toBeVisible()
       await scrollToBottom(page)
       // The nonsticky phone menu is reached by wheeling back to the bar. Back
@@ -281,7 +281,7 @@ test.describe('Back to the Moments list', () => {
       await expect.poll(() => scrollY(page)).toBe(0)
 
       await page.goBack()
-      await expect(page).toHaveURL(/\/analytics\/moments$/)
+      await expect(page).toHaveURL(/\/analytics\/moments\?view=recent$/)
       await expect(page.locator('.moments-result').first()).toBeVisible()
       await expect.poll(async () => Math.abs((await scrollY(page)) - left)).toBeLessThanOrEqual(2)
       // Still there once the page's own restore and any late rows have settled.

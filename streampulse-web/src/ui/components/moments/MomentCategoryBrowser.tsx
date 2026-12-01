@@ -50,15 +50,17 @@ function CategoryArtwork({ name, boxArtUrl }: { name: string; boxArtUrl?: string
 
 export function MomentCategoryBrowser(props: {
   items?: ReadonlyArray<CategoryItem>; facets?: ReadonlyArray<RankedFacet>; selected: string; onSelect: (category: string) => void
+  /** The archive (v2) filters by category id: a facet's key is its id, and none for the unknown bucket. */
+  byId?: boolean
 }) {
   if (!props.facets) return <LoadedCategoryBrowser items={props.items ?? []} selected={props.selected} onSelect={props.onSelect} />
   return <section className="moments-category-browser moments-ranked-categories" aria-label="Browse measured categories">
     <div className="moments-category-heading"><h2>Browse categories</h2><button type="button" aria-pressed={!props.selected} onClick={() => props.onSelect('')}>All categories</button></div>
     <div className="moments-category-track">{props.facets.map(facet => {
-      const key = facet.categoryMissing ? '__unknown__' : facet.category
+      const key = props.byId ? facet.categoryId ?? 'none' : facet.categoryMissing ? '__unknown__' : facet.category
       const name = facet.categoryMissing ? 'Unknown (category unavailable)' : facet.category
-      const id = !facet.categoryMissing ? artworkIds[facet.category] : undefined
-      return <button type="button" key={JSON.stringify([facet.categoryMissing, facet.category])} aria-pressed={props.selected === key} onClick={() => props.onSelect(props.selected === key ? '' : key)}>
+      const id = props.byId ? facet.categoryId : !facet.categoryMissing ? artworkIds[facet.category] : undefined
+      return <button type="button" key={JSON.stringify([facet.categoryMissing, facet.categoryId ?? facet.category])} aria-pressed={props.selected === key} onClick={() => props.onSelect(props.selected === key ? '' : key)}>
         <CategoryArtwork name={name} boxArtUrl={id ? `https://static-cdn.jtvnw.net/ttv-boxart/${id}-144x192.jpg` : undefined} />
         <span><strong>{name}</strong><small>{facet.count.toLocaleString()} ranked {facet.count === 1 ? 'moment' : 'moments'}</small></span>
       </button>
