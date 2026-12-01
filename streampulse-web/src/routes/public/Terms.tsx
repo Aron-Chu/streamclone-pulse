@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { PublicLayout } from '../../ui/components/PublicLayout'
-import { FoldedSections } from '../../ui/components/FoldedSections'
+import { DocPage, DocRail, type DocRailItem } from '../../ui/components/DocRail'
+import { LegalSections } from '../../ui/components/LegalSections'
 import { HELP_FEEDBACK_PATH, PRIVACY_PATH, REFUNDS_PATH, SECURITY_REPORT_URL, STRIPE_CUSTOMER_PORTAL_LOGIN_URL, SUPPORTER_PATH } from '../../lib/externalLinks'
 import { discordInviteUrl } from '../../lib/discord'
 import { PrelaunchNotice } from './PrelaunchNotice'
@@ -8,34 +9,50 @@ import { SUPPORTER_WITHDRAWAL_PATH, supporterWithdrawalEnabled } from '../../lib
 import { SupporterPerkItems, supporterOnlyYou } from '../../ui/components/SupporterPerks'
 import { TermsSeenInChatBullets } from '../../ui/components/SupporterChatBadgeCopy'
 import { supporterChatBadgesEnabled } from '../../lib/supporterChatBadgesFlag'
+import './legal.css'
+
+const RAIL: ReadonlyArray<DocRailItem> = [
+  { id: 'summary', label: 'Summary' },
+  { id: 'what-streampulse-is', label: 'What StreamPulse is' },
+  { id: 'using', label: 'Using the service' },
+  { id: 'account', label: 'Your account' },
+  { id: 'supporter', label: 'Pulse Supporter' },
+  { id: 'selling-entity', label: 'Selling entity and law' },
+  { id: 'price-changes', label: 'Price and term changes' },
+  { id: 'availability', label: 'Availability' },
+  { id: 'ending', label: 'Ending your use' },
+  { id: 'liability', label: 'Liability' },
+  { id: 'changes', label: 'Changes' },
+  { id: 'contact', label: 'Contact' },
+]
 
 /**
  * Terms of use for the portal, the browser extension and the Supporter
  * subscription. Describes current behaviour only — no clause here promises a
  * feature, entity or process that does not exist.
+ *
+ * Layout: board site-pages-30nov, Legal reader ★A (30 Nov): a rail of every
+ * section beside one column, all sections open, a # link on each heading.
  */
 export default function Terms() {
   const discord = discordInviteUrl()
   return (
     <PublicLayout>
-      <article className="panel public-document" data-testid="terms-of-use">
-        <p className="muted public-document__back">
-          <Link to="/" className="text-zinc-400 hover:text-white inline-flex items-center gap-1">← StreamPulse Home</Link>
-        </p>
-        <header className="mb-6 border-b border-white/[0.08] pb-6">
+      <DocPage testId="terms-of-use" rail={<DocRail title="Sections" items={RAIL} />}>
+        <header>
           <h1>Terms of Use</h1>
-          <p className="mt-2 text-sm text-zinc-400">
+          <p className="doc__meta">
             Last updated: November 5, 2026 · Applies to{' '}
-            <code className="font-mono text-zinc-300">streampulse.stream</code>, the StreamPulse
+            <code>streampulse.stream</code>, the StreamPulse
             browser extension (Chrome, Brave, Edge and Firefox), and the Pulse Supporter subscription.
           </p>
         </header>
 
         <PrelaunchNotice />
 
-        <section className="mt-8 border-t border-white/[0.08] pt-6">
-          <h2 className="!mt-0">Summary</h2>
-          <p className="text-zinc-300">
+        <section aria-labelledby="summary">
+          <h2 id="summary" className="sr-only">Summary</h2>
+          <p className="legal-sum">
             StreamPulse is a free Twitch analytics site and browser extension. Pulse Supporter is an
             optional subscription of US$4.99 per month that funds development and adds cosmetics — it
             does not unlock analytics. Once sign-ups open, you will be able
@@ -44,9 +61,9 @@ export default function Terms() {
           </p>
         </section>
 
-        {/* Each h2 below opens a section that folds under its heading (FoldedSections). */}
-        <FoldedSections>
-        <h2>What StreamPulse is</h2>
+        {/* Every h2 below gets a # link to itself (LegalSections). */}
+        <LegalSections>
+        <h2 id="what-streampulse-is">What StreamPulse is</h2>
         <p>
           StreamPulse shows Twitch stream activity using minute-level aggregates: chat, emote and
           viewer signals, plus coverage state for live streams and VODs. It is provided through this
@@ -59,7 +76,7 @@ export default function Terms() {
           Your use of Twitch stays governed by Twitch's own terms.
         </p>
 
-        <h2>Using the service</h2>
+        <h2 id="using">Using the service</h2>
         <p>
           You may use StreamPulse if you are at least 13 years old. To subscribe you must also be old
           enough to enter into a contract where you live, or have a parent or guardian do it for you.
@@ -86,7 +103,7 @@ export default function Terms() {
           Vulnerability Reporting rather than in a public issue.
         </p>
 
-        <h2>Your account</h2>
+        <h2 id="account">Your account</h2>
         <p data-testid="terms-your-account">
           An extension connection uses private credentials saved in your browser profile. Keep that
           profile secure, and never share a device credential, sign-in link or extension connection
@@ -160,7 +177,7 @@ export default function Terms() {
           <Link to={REFUNDS_PATH}>cancellation and refund policy</Link>.
         </p>
 
-        <h2>Selling entity and applicable law</h2>
+        <h2 id="selling-entity">Selling entity and applicable law</h2>
         {supporterWithdrawalEnabled() ? <p><Link to={SUPPORTER_WITHDRAWAL_PATH}>Withdraw from contract here</Link>.</p> : null}
         <p data-testid="terms-seller-and-law">
           StreamPulse is run by, and Pulse Supporter is sold by, Aron Chu, 906 N Miller Rd,
@@ -177,7 +194,7 @@ export default function Terms() {
         </p>
         <p>Nothing on this page limits rights you have under consumer law that cannot be waived.</p>
 
-        <h2>Price and term changes</h2>
+        <h2 id="price-changes">Price and term changes</h2>
         <p>
           If the Supporter price changes after sign-ups open, members will be notified at their Stripe
           billing email at least 30 days before the change takes effect and will be able to cancel
@@ -185,7 +202,7 @@ export default function Terms() {
           price change is never applied retroactively to a month already paid for.
         </p>
 
-        <h2>Availability</h2>
+        <h2 id="availability">Availability</h2>
         <p>
           StreamPulse is provided <strong>as-is and as-available</strong>, with no guarantee of
           uptime, accuracy, coverage completeness or continued availability of any feature. Analytics
@@ -197,7 +214,7 @@ export default function Terms() {
           withdrawn, affected members will be notified and able to cancel.
         </p>
 
-        <h2>Ending your use</h2>
+        <h2 id="ending">Ending your use</h2>
         <p>
           You can stop using StreamPulse at any time: uninstall the extension, cancel a subscription,
           or stop visiting the site. Uninstalling removes that installation's browser storage.
@@ -207,7 +224,7 @@ export default function Terms() {
           Supporter access ends. Your account, saved settings and free features are not affected.
         </p>
 
-        <h2>Liability</h2>
+        <h2 id="liability">Liability</h2>
         <p>
           StreamPulse is a small project offered without warranty. To the extent the law allows, it is
           not liable for indirect or consequential loss, for lost revenue, or for decisions made on
@@ -216,13 +233,13 @@ export default function Terms() {
           does not limit liability that cannot be limited by law.
         </p>
 
-        <h2>Changes to these terms</h2>
+        <h2 id="changes">Changes to these terms</h2>
         <p>
           Material changes will be posted here with an updated date. If a change materially affects a
           paid subscription, members will be emailed before it takes effect.
         </p>
 
-        <h2>Contact</h2>
+        <h2 id="contact">Contact</h2>
         {/* OWNER CONFIRMED 2026-10-13 (D35): Aron answers billing, cancellation
             and refund requests within 7 days. Private mailbox routing is ops-owned. */}
         <p data-testid="terms-contact">
@@ -236,8 +253,8 @@ export default function Terms() {
           There is no phone support.
         </p>
         <p>Aron answers billing, cancellation and refund requests within 7 days.</p>
-        </FoldedSections>
-      </article>
+        </LegalSections>
+      </DocPage>
     </PublicLayout>
   )
 }
