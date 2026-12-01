@@ -95,8 +95,8 @@ export const PRIVACY_SEEN_IN_CHAT_HEADING = 'Seen in chat (optional, Supporters 
 
 /**
  * Privacy: the Seen in chat section's text. The page writes the `<section>` and
- * its `<h2>` itself, so FoldedSections finds the heading and folds the section
- * under it (it can't see a heading inside a component).
+ * its `<h2>` itself, so LegalSections finds the heading and gives it a # link
+ * (it can't see a heading inside a component).
  */
 export function PrivacySeenInChatBody() {
   return (

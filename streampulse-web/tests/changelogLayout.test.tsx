@@ -39,6 +39,7 @@ vi.mock('../../src/shared/release-notes.json', () => ({
         preview: ['An older highlight.'],
         new: ['Clicking a chart bucket opens a card.'],
         fixed: ['A locked bucket keeps its highlight.'],
+        knownIssues: ['Accounts and Supporter sign-ups are not open yet.', 'Firefox is not supported yet.'],
         links: { details: '/changelog' },
       },
     ],
@@ -54,41 +55,41 @@ function renderPage() {
   return screen.getByTestId('changelog-page')
 }
 
+// Board site-pages-30nov, Changelog ★A (30 Nov): a timeline with the version and
+// date in the margin, every change open, and what is still true said once.
 describe('/changelog layout with the 0.2.2 notes', () => {
-  it('leads with the latest release: its title and three highlights, then all changes', () => {
+  it('says what is still true once, above the releases, from the latest release', () => {
     renderPage()
-    const card = screen.getByTestId('changelog-whats-new')
-    expect(document.getElementById('v0.2.2')!.contains(card)).toBe(true)
-    expect(card.textContent).toContain('What’s new in v0.2.2')
-    expect(within(card).getByRole('heading', { level: 2, name: 'Whole-stream charts and a new popup' })).toBeTruthy()
-    expect([...card.querySelectorAll('li')].map((item) => item.textContent)).toEqual([
-      'Send feedback and Discord links are in settings.',
-      'Top Moments opens a card only when you pick one.',
-      'The 7TV header backdrop is a Supporter perk; sign-ups are not open yet.',
-    ])
-    expect(within(card).getByRole('link', { name: 'See all changes ↓' }).getAttribute('href')).toBe('#v0.2.2-changes')
-    // Only the latest release gets the card; the older one keeps its plain header.
-    expect(screen.getAllByTestId('changelog-whats-new')).toHaveLength(1)
-    expect(document.getElementById('v0.2.1')!.textContent).toContain('v0.2.1 · Released · Aug 31, 2026')
+    const still = screen.getByTestId('changelog-still-true')
+    expect(within(still).getByRole('heading', { level: 2, name: 'Still true in v0.2.2' })).toBeTruthy()
+    expect([...still.querySelectorAll('li')].map((item) => item.textContent)).toEqual(['Accounts and Supporter sign-ups are not open yet.'])
+    // The latest release does not repeat it, and an older one keeps only what the top box does not say.
+    expect(document.getElementById('v0.2.2')!.querySelector('[data-category="knownIssues"]')).toBeNull()
+    const older = document.getElementById('v0.2.1')!.querySelector('[data-category="knownIssues"]')!
+    expect([...older.querySelectorAll('li')].map((item) => item.textContent)).toEqual(['Firefox is not supported yet.'])
+    expect(older.querySelector('summary')!.textContent).toBe('Known limitations at release (1)')
   })
 
-  it('folds New, Improved and Fixed to counts, omits Changed and keeps Known limitations open', () => {
+  it('opens every group, omits an empty one, and puts the version and date in the margin', () => {
     renderPage()
-    const section = document.getElementById('v0.2.2')!
-    const groups = [...section.querySelectorAll('details')].map((group) => ({
-      key: group.dataset.category,
-      open: group.open,
+    const latest = document.getElementById('v0.2.2')!
+    expect(latest.querySelector('details')).toBeNull()
+    const groups = [...latest.querySelectorAll('[data-category]')].map((group) => ({
+      key: (group as HTMLElement).dataset.category,
       label: group.querySelector('h3')!.textContent,
-      count: group.querySelector('summary span')!.textContent,
       items: group.querySelectorAll('li').length,
     }))
     expect(groups).toEqual([
-      { key: 'new', open: false, label: 'New', count: '2', items: 2 },
-      { key: 'improved', open: false, label: 'Improved', count: '1', items: 1 },
-      { key: 'fixed', open: false, label: 'Fixed', count: '3', items: 3 },
-      { key: 'knownIssues', open: true, label: 'Known limitations', count: '1', items: 1 },
+      { key: 'new', label: 'New', items: 2 },
+      { key: 'improved', label: 'Improved', items: 1 },
+      { key: 'fixed', label: 'Fixed', items: 3 },
     ])
-    expect(section.querySelector('[data-category="changed"]')).toBeNull()
-    expect(section.textContent).not.toMatch(/moved from free to Supporter/)
+    expect(latest.querySelector('[data-category="changed"]')).toBeNull()
+    expect(within(latest).getByRole('heading', { level: 2, name: 'Whole-stream charts and a new popup' })).toBeTruthy()
+    expect(latest.querySelector('.changelog-release__when')!.textContent).toBe('v0.2.2ReleasedLatest')
+    expect(document.getElementById('v0.2.1')!.querySelector('.changelog-release__when')!.textContent).toBe('v0.2.1Aug 31, 2026')
+    // The highlights card is gone: the full list is the page.
+    expect(screen.queryByTestId('changelog-whats-new')).toBeNull()
+    expect(document.body.textContent).not.toContain('A fourth highlight')
   })
 })

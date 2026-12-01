@@ -21,12 +21,14 @@ describe('public release routes', () => {
     expect(document.body.textContent).not.toMatch(/public API.*coming soon/i)
   })
 
-  it('lists the page sections in reading order, matching the table of contents', () => {
+  it('lists the page sections in reading order, matching the rail', () => {
     renderRoute(<Help />)
-    const toc = Array.from(document.querySelectorAll('.public-toc a')).map((link) => link.getAttribute('href'))
-    const sections = Array.from(screen.getByTestId('help-page').querySelectorAll('article > section[id]')).map((section) => `#${section.id}`)
-    expect(sections).toEqual(toc)
-    expect(toc).toEqual(['#install', '#fix', '#ask'])
+    const rail = Array.from(document.querySelectorAll('.doc__rail a')).map((link) => link.getAttribute('href')!)
+    expect(rail).toEqual(['#install', '#hub', '#guides', '#fix', '#switch', '#coverage', '#billing-email', '#ask'])
+    const targets = rail.map((href) => document.getElementById(href.slice(1))!)
+    targets.slice(1).forEach((target, index) => {
+      expect(targets[index]!.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING, rail[index + 1]).toBeTruthy()
+    })
   })
 
   it('offers a public issue path and keeps diagnostics strictly allowlisted', () => {
@@ -43,7 +45,7 @@ describe('public release routes', () => {
     const heading = screen.getByRole('heading', { level: 2, name: 'Install' })
     expect(heading.id).toBe('install-title')
     expect(heading.closest('section')?.id).toBe('install')
-    expect(screen.getByRole('link', { name: 'service status' }).getAttribute('href')).toBe('/status')
+    expect(screen.getByRole('link', { name: /service status/ }).getAttribute('href')).toBe('/status')
   })
 
   it('publishes a dedicated privacy policy with a contact path', () => {
@@ -67,8 +69,11 @@ describe('public release routes', () => {
 
   it('lists the extension My Moments database with what it holds and that it stays on the device', () => {
     renderRoute(<Privacy />)
-    // The heading is the summary of its folded section; the list is in that section's body.
-    const storage = screen.getByRole('heading', { name: /what is stored in the browser/i }).closest('details')?.querySelector('ul')
+    // Every section is open (board site-pages-30nov, Legal reader ★A): the list follows its heading
+    // (the row that holds the heading and its # link).
+    const heading = screen.getByRole('heading', { name: /what is stored in the browser/i })
+    let storage: Element | null = (heading.closest('.legal-head') ?? heading).nextElementSibling
+    while (storage && storage.tagName !== 'UL' && storage.tagName !== 'H2') storage = storage.nextElementSibling
     const entry = [...(storage?.querySelectorAll('li') ?? [])].find(item => item.textContent?.includes('pulse-my-moments-v1'))
     const text = entry?.textContent?.replace(/\s+/g, ' ') ?? ''
     expect(text).toMatch(/Extension IndexedDB/)
@@ -85,7 +90,7 @@ describe('public release routes', () => {
     renderRoute(<Help />)
     const page = screen.getByTestId('help-page')
     expect(screen.getByRole('heading', { level: 2, name: 'Fix problems' })).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'service status' }).getAttribute('href')).toBe('/status')
+    expect(screen.getByRole('link', { name: /service status/ }).getAttribute('href')).toBe('/status')
     expect(page.querySelector('a[href="mailto:privacy@streampulse.stream"]')).toBeTruthy()
     const body = page.textContent ?? ''
     expect(body).toMatch(/for privacy, legal, billing and refund questions/i)
