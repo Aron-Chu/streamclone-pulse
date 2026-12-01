@@ -5,13 +5,13 @@ import { fileURLToPath } from 'node:url'
 import { loadEnv } from 'vite'
 import { ACCOUNT_HOME_RULES, ACCOUNT_SETTINGS_ALIASES, accountMomentsOn } from './account-redirects.mjs'
 import { policyResults } from './audit-ai-crawl.mjs'
-import { readPilot, metadataForPage } from './recap-pilot.mjs'
+import { readBuildPilot, metadataForPage } from './recap-pilot.mjs'
 import { textContainsHostedApiOrigin } from '../../scripts/lib/hosted-api-origin.mjs'
 
 const root = dirname(fileURLToPath(import.meta.url))
 const dist = join(root, '..', 'dist')
 
-const pilotPages = readPilot(join(root, '..', 'content', 'recap-pilot.json'))
+const pilotPages = readBuildPilot(join(root, '..'))
 const expected = [
   // The builder's old address shows the guide it moved into and points search there.
   ['tools/twitch-vod-timestamp-link.html', 'Twitch VOD Timestamp Link Builder and Guide — StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/guides/twitch-vod-timestamps'],

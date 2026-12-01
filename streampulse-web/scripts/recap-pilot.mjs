@@ -8,6 +8,7 @@ const LOGIN = /^[a-z0-9_]{1,25}$/
 const ID = /^\d{1,30}$/
 const RESERVED = new Set(['hub', 'emotes', 'streams', 'explore', 'moments', 'newsroom', 'settings'])
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/
+const BUILD_TIME_FILE = '.recap-pilot-build-time.local'
 const PAGE_KEYS = ['kind', 'login', 'streamId', 'displayName', 'game', 'title', 'description', 'summary', 'startedAt', 'durationSeconds', 'nonMissingRollupMinutes', 'coverage', 'moments', 'topEmotes', 'review', 'replay', 'channelSample']
 
 function fail(message) { throw new Error(`Recap pilot: ${message}`) }
@@ -120,6 +121,20 @@ export function validatePilot(input, { now = new Date(), warn = message => conso
 }
 
 export function readPilot(path, options) { return validatePilot(JSON.parse(readFileSync(path, 'utf8')), options) }
+
+export function preparePilot(root, { now = new Date(), build = false } = {}) {
+  const pages = readPilot(join(root, 'content', 'recap-pilot.json'), { now })
+  writeRuntimeManifests(root, pages)
+  if (build) writeFileSync(join(root, BUILD_TIME_FILE), `${now.toISOString()}\n`)
+  return pages
+}
+
+export function readBuildPilot(root) {
+  const timestamp = readFileSync(join(root, BUILD_TIME_FILE), 'utf8').trim()
+  date(timestamp, 'build time')
+  return readPilot(join(root, 'content', 'recap-pilot.json'), { now: new Date(timestamp) })
+}
+
 export function metadataForPage(page) {
   return { title: page.title, description: page.description, canonicalPath: page.path, robots: 'index,follow' }
 }

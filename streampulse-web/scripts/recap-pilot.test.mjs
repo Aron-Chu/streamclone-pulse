@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, mkdtempSync, rmSync } from 'node:fs'
+import { readFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname, resolve } from 'node:path'
-import { validatePilot, metadataForPage, writeRuntimeManifests, renderRecapSummary, renderRecapDocument, recapStructuredData, recapRedirects, sitemapWithRecaps, replayUrl, recapHeading, otherRecaps } from './recap-pilot.mjs'
+import { preparePilot, readBuildPilot, validatePilot, metadataForPage, writeRuntimeManifests, renderRecapSummary, renderRecapDocument, recapStructuredData, recapRedirects, sitemapWithRecaps, replayUrl, recapHeading, otherRecaps } from './recap-pilot.mjs'
 
 import { fixture } from './fixtures/recap-pilot.mjs'
 const now = new Date('2026-10-31T18:00:00Z')
@@ -63,6 +63,51 @@ test('an expired review leaves that page out with a warning instead of failing t
   assert.match(warnings[0], /pages\[0\] \/analytics\/fixturechan\/123: review expired at 2026-10-31T18:00:00/)
   // Every page expired: an empty pilot, which /recaps already shows as "No reviewed recaps yet".
   assert.deepEqual(validatePilot({ schemaVersion: 1, pages: [expired] }, { now, warn() {} }), [])
+})
+
+test('a build keeps its prepared eligibility across review expiry and the next build prunes it', t => {
+  t.mock.method(console, 'warn', () => {})
+  const expiresAt = '2026-10-31T18:00:00.000Z'
+  const { streamId, ...base } = fixture()
+  const page = {
+    ...base,
+    kind: 'channel',
+    channelSample: { streamId, firstMinuteOffsetSeconds: 60, messages: 4200, peakPerMinute: 80 },
+    review: { ...base.review, expiresAt, sourceUrl: 'https://api.streampulse.stream/v1/portal/analytics/channels/fixturechan/live' },
+  }
+  const input = { schemaVersion: 1, pages: [page] }
+  const beforeExpiry = new Date(Date.parse(expiresAt) - 1)
+  const atExpiry = new Date(expiresAt)
+  const canonicalPath = '/analytics/fixturechan'
+  const redirectMarker = '# Reviewed recap pilot routes are inserted here at build time.\n'
+  const parent = resolve(tmpdir())
+  const dir = mkdtempSync(join(parent, 'streampulse-recap-build-test-'))
+  const manifest = name => JSON.parse(readFileSync(join(dir, 'src', 'generated', `${name}.json`), 'utf8'))
+
+  try {
+    mkdirSync(join(dir, 'content'))
+    writeFileSync(join(dir, 'content', 'recap-pilot.json'), JSON.stringify(input))
+    preparePilot(dir, { now: beforeExpiry, build: true })
+    assert.deepEqual(validatePilot(input, { now: atExpiry }), [])
+    const pages = readBuildPilot(dir)
+    assert.deepEqual(pages.map(entry => entry.path), [canonicalPath])
+    assert.equal(manifest('recap-page-list')[0].path, canonicalPath)
+    assert.equal(manifest('reviewed-channel-stats')[canonicalPath], renderRecapSummary(pages[0], pages))
+    assert.ok(recapRedirects(redirectMarker, pages).includes(canonicalPath))
+    assert.ok(sitemapWithRecaps('<urlset></urlset>', pages).includes(canonicalPath))
+    assert.deepEqual(readBuildPilot(dir), pages)
+
+    preparePilot(dir, { now: atExpiry, build: true })
+    const nextBuild = readBuildPilot(dir)
+    assert.deepEqual(nextBuild, [])
+    assert.deepEqual(manifest('recap-page-list'), [])
+    assert.deepEqual(manifest('reviewed-channel-stats'), {})
+    assert.ok(!recapRedirects(redirectMarker, nextBuild).includes(canonicalPath))
+    assert.ok(!sitemapWithRecaps('<urlset></urlset>', nextBuild).includes(canonicalPath))
+  } finally {
+    if (dirname(resolve(dir)) !== parent || !resolve(dir).startsWith(join(parent, 'streampulse-recap-build-test-'))) throw new Error('Refusing unsafe test cleanup')
+    rmSync(dir, { recursive: true })
+  }
 })
 
 test('an expired page is still fully validated and still counts toward duplicates', () => {
