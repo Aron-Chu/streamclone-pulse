@@ -13,7 +13,8 @@ import './growth-guides.css'
 export default function TwitchVodTimestampsGuide() {
   return <PublicLayout><article className="panel public-document growth-guide">
     <h1>Twitch VOD timestamp links</h1>
-    <p>To link to a time in a Twitch replay, add <code>?t=</code> and the time to its link: <code>twitch.tv/videos/<var>video-ID</var>?t=1h23m45s</code> starts 1 hour, 23 minutes and 45 seconds in. Paste the replay link and the time below to get that link ready to copy. It runs in your browser. It doesn’t upload anything or check that the replay still exists.</p>
+    <p>To link to a time in a Twitch replay, add <code>?t=</code> and the time to its URL. For example, <code>twitch.tv/videos/<var>video-ID</var>?t=1h23m45s</code> starts 1 hour, 23 minutes and 45 seconds in. If the URL already has a query string, use <code>&amp;t=</code> instead. If it already has a <code>t</code> parameter, replace its value.</p>
+    <p>Paste the replay link and time below to build a link you can copy. The link and time stay in your browser. Check that the replay still exists before sharing.</p>
     <TimestampLinkBuilder />
     <p>Already watching the replay on Twitch? Its Share button has a <strong>Skip to</strong> option that shares the replay from the second you choose.</p>
     <h2>Which time to enter</h2>
