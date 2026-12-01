@@ -7,7 +7,7 @@ export const GROWTH_PAGES = [
   // TIMESTAMP_TOOL_PATH, opens here.
   { path: 'guides/twitch-vod-timestamps', canonicalPath: '/guides/twitch-vod-timestamps',
     title: 'Twitch VOD Timestamp Link Builder and Guide — StreamPulse',
-    description: 'Make a Twitch VOD link that starts at the time you found, right in your browser. Then check which time to enter and why a replay link can stop working.', robots: 'index,follow' as const },
+    description: 'Build a Twitch VOD link that starts at a specific time. Paste the replay link and player time, then copy the timestamped URL.', robots: 'index,follow' as const },
   // Lists every reviewed recap in content/recap-pilot.json, so it grows with the manifest.
   { path: 'recaps', canonicalPath: '/recaps',
     title: 'Twitch Chat Recaps — StreamPulse',
