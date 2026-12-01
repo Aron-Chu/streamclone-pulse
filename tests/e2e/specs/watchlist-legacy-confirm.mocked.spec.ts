@@ -135,7 +135,15 @@ async function launchDisposableBrowser(userDataDir: string, fixture: LocalBacken
     await route.abort('blockedbyclient')
   })
 
-  const serviceWorker = await waitForExtensionServiceWorker(context)
+  let serviceWorker: Worker
+  try {
+    serviceWorker = await waitForExtensionServiceWorker(context)
+  } catch (error) {
+    // The caller never gets this context, so close it here; a running Chromium keeps its
+    // profile locked and the teardown's profile removal would fail instead of this error.
+    await context.close().catch(() => {})
+    throw error
+  }
   const extensionId = extensionIdFromWorker(serviceWorker)
   return { context, serviceWorker, extensionId }
 }

@@ -33,6 +33,9 @@ beforeEach(() => {
   syncSet = vi.fn(async (items: Record<string, unknown>) => { Object.assign(syncStore, items) })
   localSet = vi.fn(async (items: Record<string, unknown>) => { Object.assign(localStore, items) })
   vi.stubGlobal('chrome', {
+    // Without a runtime id the shared storage helpers treat the extension context as gone
+    // and skip chrome.storage.local writes entirely.
+    runtime: { id: 'test-extension' },
     storage: {
       sync: { get: syncGet, set: syncSet },
       local: {
@@ -121,6 +124,8 @@ describe('trusted watchlist intent storage', () => {
 
     const mod = await loadModule()
     const added = await mod.recordTrustedWatchlistAdd('GoodChan')
+    expect(syncSet).toHaveBeenCalled()
+    expect(localSet).toHaveBeenCalled()
     expect(added.needsBackendAdd).toBe(true)
     expect(added.record.channels).toEqual(['existingchan', 'goodchan'])
     expect(added.record.syncState.channels.goodchan).toMatchObject({ state: 'pending', operation: 'add' })
