@@ -138,6 +138,8 @@ test.describe('in-app navigation scroll', () => {
       await expect(page).toHaveURL(/\/help#api$/)
       await expect(page.locator('details:has(#api)')).toHaveAttribute('open', '')
       await expect(page.locator('#api')).toBeInViewport()
+      // The card's title lands below the 56px sticky header, not under it (audit PUBLIC-08).
+      await expect.poll(() => topOf(page, 'details:has(#api) > summary')).toBeGreaterThanOrEqual(56)
     })
   }
 
@@ -297,20 +299,18 @@ test('the extension "Release details" destination is a prerendered release-notes
   // The document itself carries the page, as Cloudflare Pages serves it on a cold load.
   expect(await response?.text()).toContain('data-testid="changelog-page"')
   await expect(page).toHaveTitle('Release Notes — StreamPulse')
-  await expect(page.getByRole('heading', { level: 1, name: 'Release notes' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Changelog' })).toBeVisible()
   // Released versions only: the page starts with the latest release and never shows an
   // "In development" placeholder for the version being built.
-  const { releases } = releaseNotes as { releases: Array<{ version: string; status: string; preview?: string[] }> }
+  const { releases } = releaseNotes as { releases: Array<{ version: string; status: string }> }
   const latestReleased = releases.find((release) => release.status === 'released')
   expect(latestReleased).toBeTruthy()
-  // The first section is the latest release. It leads with its highlights card
-  // ("What's new in v…"), or says "v… · Released" when it has no highlights.
-  const firstSection = page.getByTestId('changelog-page').locator('section').first()
-  await expect(firstSection).toBeVisible()
-  await expect(firstSection).toHaveAttribute('id', `v${latestReleased!.version}`)
-  await expect(firstSection).toContainText(latestReleased!.preview?.length
-    ? `What’s new in v${latestReleased!.version}`
-    : `v${latestReleased!.version} · Released`)
+  // The first release on the page is the latest one, marked Latest (board site-pages-30nov, Changelog ★A).
+  const firstRelease = page.getByTestId('changelog-page').locator('article').first()
+  await expect(firstRelease).toBeVisible()
+  await expect(firstRelease).toHaveAttribute('id', `v${latestReleased!.version}`)
+  await expect(firstRelease.locator('.changelog-release__when')).toContainText(`v${latestReleased!.version}`)
+  await expect(firstRelease.locator('.changelog-release__when')).toContainText('Latest')
   await expect(page.getByText(/In development/)).toHaveCount(0)
   await expect(page.getByText(/· Preview/)).toHaveCount(0)
   await expect(page.getByTestId('not-found')).toHaveCount(0)

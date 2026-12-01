@@ -170,7 +170,6 @@ select {
 }
 
 .public-document h1,
-.support-page__head h1,
 h1.public-title {
   margin-top: 0;
   font-size: clamp(1.875rem, 1.45rem + 1.2vw, 2.25rem);
@@ -189,7 +188,7 @@ h1.public-title {
   color: #f4f4f7;
 }
 
-:is(.public-document, .support-page__head, .public-title) :is(h1, h2, h3),
+:is(.public-document, .public-title) :is(h1, h2, h3),
 h1.public-title {
   text-wrap: balance;
 }
@@ -198,57 +197,8 @@ h1.public-title {
   text-wrap: pretty;
 }
 
-/* Privacy and Terms (FoldedSections): each section folds under its heading, with a hairline above. */
-.public-document .public-fold {
-  margin-top: 0;
-  padding: 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-}
-
 .public-document .alert {
   max-width: none;
-}
-
-.public-document .public-fold > summary {
-  display: flex;
-  align-items: baseline;
-  gap: 0.6rem;
-  padding: 0.75rem 0;
-  list-style: none;
-  cursor: pointer;
-}
-
-.public-document .public-fold > summary::-webkit-details-marker {
-  display: none;
-}
-
-.public-document .public-fold > summary::before {
-  content: '';
-  flex: none;
-  width: 0.45rem;
-  height: 0.45rem;
-  margin-inline: 0.2rem 0.1rem;
-  border-right: 2px solid #a1a1aa;
-  border-bottom: 2px solid #a1a1aa;
-  transform: translateY(-0.15em) rotate(-45deg);
-}
-
-.public-document .public-fold[open] > summary::before {
-  transform: translateY(-0.2em) rotate(45deg);
-}
-
-.public-document .public-fold > summary > h2 {
-  display: block;
-  min-width: 0;
-  margin: 0;
-}
-
-.public-document .public-fold__body {
-  padding-bottom: 1rem;
-}
-
-.public-document .public-fold__body > :first-child {
-  margin-top: 0;
 }
 
 .public-document h3 {
@@ -337,18 +287,6 @@ nav.recap-breadcrumb {
   margin-inline: 0.45rem;
 }
 
-/* Privacy "At a glance": plain section under a hairline, no box (audit row 1, 11-02). */
-.public-glance {
-  margin-top: 2rem;
-  padding-top: 1.5rem;
-  border-top: 1px solid rgb(255 255 255 / 0.08);
-}
-
-.public-glance ul {
-  margin: 0.75rem 0 0;
-  padding-left: 1.2rem;
-}
-
 .public-toc {
   display: flex;
   flex-wrap: wrap;
@@ -379,91 +317,6 @@ nav.recap-breadcrumb {
   gap: 1rem;
   margin-top: 1.5rem;
 }
-
-/* Modern Status & Telemetry Cards */
-.status-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 1rem;
-  margin: 1.5rem 0;
-}
-
-.status-card {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  padding: 1.25rem;
-  border-radius: 12px;
-  border: 1px solid var(--border);
-  background: var(--bg-card);
-}
-
-.status-card__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.status-card__label {
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: #fff;
-}
-
-.status-card__indicator {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  font-size: 0.75rem;
-  font-weight: 700;
-  font-family: var(--font-mono);
-}
-
-.status-card__dot {
-  width: 0.55rem;
-  height: 0.55rem;
-  border-radius: 999px;
-}
-
-.status-card__dot--operational {
-  background: #34d399;
-  box-shadow: 0 0 10px rgba(52, 211, 153, 0.6);
-}
-
-.status-card__dot--degraded {
-  background: #fbbf24;
-  box-shadow: 0 0 10px rgba(251, 191, 36, 0.6);
-}
-
-.status-card__dot--down {
-  background: #f87171;
-  box-shadow: 0 0 10px rgba(248, 113, 113, 0.6);
-}
-
-.status-card__dot--unchecked {
-  background: #a1a1aa;
-}
-
-.status-card__detail {
-  font-size: 0.8rem;
-  color: var(--text-muted);
-  font-family: var(--font-mono);
-}
-
-/* Build, source and times, folded under one "Details" line (11-02). */
-.status-details > summary {
-  width: fit-content;
-  color: var(--text-muted);
-}
-
-.status-details__list {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
-  gap: 0.75rem 1.5rem;
-  margin: 0.75rem 0 0;
-}
-
-.status-details__list dd { margin: 0.2rem 0 0; }
 
 /* Modern Buttons */
 .btn {

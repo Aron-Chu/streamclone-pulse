@@ -1,0 +1,93 @@
+/* Docs and legal pages (Help, Privacy, Terms; board site-pages-30nov ★A, 30 Nov): a rail of the
+   page's sections beside one readable column, on the page background with no card around it.
+   Plain CSS on the public tokens, like support.css, so a cold route renders before other styles load. */
+
+.doc {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 56px;
+  min-width: 0;
+  padding-top: 0.5rem;
+}
+
+/* The rail sticks under the 56px site header. */
+.doc__rail {
+  position: sticky;
+  top: calc(56px + 1.25rem);
+  align-self: start;
+  max-height: calc(100vh - 56px - 2.5rem);
+  overflow-y: auto;
+  scrollbar-width: none;
+  font-size: 0.875rem;
+}
+.doc__rail::-webkit-scrollbar { display: none; }
+.doc__rail > p { margin: 0 0 0.625rem; color: #8b8b95; font-size: 0.8125rem; font-weight: 600; }
+.doc__rail ol { margin: 0; padding: 0 0 0 0.75rem; list-style: none; border-left: 1px solid #27272a; }
+.doc__rail li { margin: 0; }
+.doc__rail a { display: block; padding: 0.3125rem 0; color: #a1a1aa; line-height: 1.35; text-decoration: none; }
+.doc__rail a:hover { color: #e4e4e7; }
+.doc__rail a.is-on { color: #fff; font-weight: 600; }
+.doc__rail ol ol { margin: 0 0 0.25rem; padding-left: 0.75rem; border: 0; }
+.doc__rail ol ol a { padding: 0.1875rem 0; color: #8b8b95; font-size: 0.8125rem; }
+.doc__rail ol ol a.is-on { color: #e4e4e7; font-weight: 600; }
+
+.doc__main { min-width: 0; max-width: 68ch; color: #d4d4d8; font-size: 1rem; line-height: 1.6; }
+.doc__main :where(h1) { margin: 0; color: #fafafa; font-size: 2.75rem; font-weight: 820; line-height: 1.05; letter-spacing: -0.035em; text-wrap: balance; }
+.doc__main :where(h2) { margin: 3.5rem 0 0.75rem; color: #fafafa; font-size: 1.625rem; font-weight: 780; line-height: 1.2; letter-spacing: -0.022em; text-wrap: balance; }
+.doc__main :where(h3) { margin: 2rem 0 0.5rem; color: #fafafa; font-size: 1.125rem; font-weight: 700; line-height: 1.3; letter-spacing: -0.01em; text-wrap: balance; }
+.doc__main :where(p) { margin: 0 0 0.875rem; text-wrap: pretty; }
+.doc__main :where(ol, ul) { margin: 0 0 0.875rem; padding-left: 1.375rem; }
+.doc__main :where(li) { margin: 0.375rem 0; }
+.doc__main :where(strong) { color: #fafafa; font-weight: 650; }
+.doc__main :where(code) { color: #c4b5fd; font: 500 0.86em var(--font-mono); }
+.doc__main :where(kbd) { padding: 1px 6px; border: 1px solid #2e2e35; border-bottom-width: 2px; border-radius: 5px; background: #15151a; color: #e4e4e7; font: 500 0.86em var(--font-mono); }
+.doc__main [id] { scroll-margin-top: 5rem; }
+.doc__main .alert { margin: 0 0 0.875rem; }
+.doc__main .alert svg { flex: none; width: 18px; height: 18px; margin-top: 2px; }
+
+/* Element rules sit at one class (:where) so a component's own classes (the feedback card, alerts) win.
+   Links in running text: colour alone is not enough (WCAG 1.4.1), as on .public-document. */
+.doc__main :is(p, li, dd) a:not(.btn, .sc-btn) {
+  color: #c4b5fd;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: rgba(196, 181, 253, 0.5);
+  text-underline-offset: 0.2em;
+}
+.doc__main :is(p, li, dd) a:not(.btn, .sc-btn):hover { text-decoration-color: currentColor; }
+
+.doc__lede { margin: 0.75rem 0 0 !important; color: #a1a1aa; font-size: 1.125rem; }
+.doc__meta { margin: 0.75rem 0 0 !important; color: #8b8b95; font-size: 0.875rem; }
+.doc__meta code { color: #a1a1aa; }
+
+/* Phone: the rail is a sticky row of chips under the site header. */
+@media (max-width: 760px) {
+  .doc { grid-template-columns: minmax(0, 1fr); gap: 0; padding-top: 0; }
+  .doc__rail {
+    top: 56px;
+    z-index: 5;
+    max-height: none;
+    overflow: visible;
+    margin: -1rem -1.5rem 1.25rem;
+    padding: 0.625rem 1.5rem;
+    border-bottom: 1px solid #1f1f24;
+    background: rgba(9, 9, 11, 0.94);
+    backdrop-filter: blur(8px);
+  }
+  .doc__rail > p, .doc__rail ol ol { display: none; }
+  .doc__rail > ol { display: flex; gap: 6px; padding: 0; border: 0; overflow-x: auto; scrollbar-width: none; }
+  .doc__rail > ol::-webkit-scrollbar { display: none; }
+  .doc__rail > ol > li { flex: none; }
+  .doc__rail > ol > li > a { padding: 0.3125rem 0.6875rem; border: 1px solid #27272a; border-radius: 999px; font-size: 0.8125rem; white-space: nowrap; }
+  .doc__rail > ol > li > a.is-on { border-color: rgba(139, 92, 246, 0.6); background: rgba(139, 92, 246, 0.14); }
+  .doc__main :where(h1) { font-size: 2.125rem; }
+  .doc__main :where(h2) { margin-top: 2.75rem; font-size: 1.375rem; }
+  .doc__lede { font-size: 1.03rem; }
+  /* A link to a section lands below the header and the chip row (about 106px tall together), not behind
+     them (review, 30 Nov). The second selector outranks the site-wide 6rem on headings and sections. */
+  .doc__main [id], .app-shell .doc__main :is(section, h2, h3)[id] { scroll-margin-top: calc(56px + 4.5rem); }
+}
+/* .app-main's side padding drops to .75rem here (global.css), so the chip row bleeds by that much. */
+@media (max-width: 560px) {
+  .doc__rail { margin-inline: -0.75rem; padding-inline: 0.75rem; }
+}

@@ -1,15 +1,6 @@
 /* The Help page and its private feedback form (v2 design, 2026-10-07). Plain CSS on the public
    tokens so it renders on a cold route before any analytics styles load. */
 
-/* minmax(0, 1fr): nothing inside (a 300px challenge on a 320px phone) can
-   widen the column past the viewport. */
-.support-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.75rem; min-width: 0; }
-
-/* Page title, centred over the card in the same column. */
-.support-page__head { width: min(620px, 100%); margin: 0 auto -0.25rem; text-align: center; }
-.support-page__head h1 { margin: 0.7rem 0 0; }
-.support-page__head p { margin: 0.55rem auto 0; max-width: 52ch; color: #a1a1aa; font-size: 1rem; line-height: 1.5; text-wrap: pretty; }
-
 .feedback-card {
   position: relative;
   width: min(620px, 100%);
@@ -179,8 +170,6 @@ textarea.feedback-input { min-height: 118px; resize: vertical; line-height: 1.5;
 .feedback-public.feedback-public--plain { padding: 0; border: 0; }
 .feedback-public__discord { color: #8b93f8; }
 
-.help-page__status a { color: #e4e4e7; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; text-decoration-color: rgba(255, 255, 255, 0.3); }
-
 @media (max-width: 560px) {
   .feedback-card { padding: 1.3rem 1.1rem; border-radius: 14px; }
   .feedback-card::before { left: 1.1rem; right: 1.1rem; }
@@ -214,10 +203,82 @@ textarea.feedback-input { min-height: 118px; resize: vertical; line-height: 1.5;
   .feedback-spin { animation: none; }
 }
 
-/* Install button and the store it opens (named after detection, 11-02). */
-.support-page__install { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+/* /help (board site-pages-30nov, Help ★A, 30 Nov). The page itself is DocPage (doc-layout.css). */
 
-/* /help: the status line and the section links under the title. */
-.support-page__head .help-page__status { font-size: 0.9rem; }
-.help-page__toc { justify-content: center; }
-.help-page__toc a { display: inline-flex; align-items: center; min-height: 32px; }
+/* The status link: a pill under the lede. The dot stays grey: it does not know the service state. */
+.help-page__status { margin: 1rem 0 0; }
+.help-page__status a { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 32px; padding: 0.25rem 0.75rem 0.25rem 0.625rem; border: 1px solid #27272a; border-radius: 999px; color: #a1a1aa; font-size: 0.85rem; text-decoration: none; }
+.help-page__status a:hover { border-color: #3f3f46; color: #e4e4e7; }
+.help-page__status b { color: #fff; font-weight: 600; }
+.help-page__status-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #71717a; box-shadow: 0 0 0 3px rgba(113, 113, 122, 0.2); }
+.help-page__aside { color: #a1a1aa; font-size: 0.9rem; }
+
+/* Install: one tile per store; Chrome (the store most visitors use) leads. */
+.help-stores { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 1.125rem 0 0.875rem; }
+.help-store { display: flex; flex-direction: column; gap: 2px; padding: 14px; border: 1px solid #27272a; border-radius: 12px; background: #0e0e14; color: #e4e4e7; text-decoration: none; }
+.help-store:hover { border-color: #3f3f46; background: #131319; color: #e4e4e7; }
+.help-store b { color: #fff; font-size: 0.95rem; }
+.help-store > span:not(.install-cta__label) { color: #8b8b95; font-size: 0.8125rem; }
+.help-store .install-cta__label { margin-top: 10px; color: #c4b5fd; font-size: 0.85rem; font-weight: 600; }
+.help-store .install-cta__label::after { content: ' →'; }
+.help-store--main { border-color: rgba(139, 92, 246, 0.55); background: linear-gradient(180deg, rgba(139, 92, 246, 0.12), rgba(139, 92, 246, 0.03)); }
+@media (prefers-reduced-motion: no-preference) {
+  .help-store { transition: border-color 150ms ease, background-color 150ms ease; }
+}
+@media (max-width: 640px) {
+  .help-stores { grid-template-columns: minmax(0, 1fr); }
+  .help-store { flex-direction: row; align-items: center; gap: 10px; }
+  .help-store > span:not(.install-cta__label) { display: none; }
+  .help-store .install-cta__label { margin: 0 0 0 auto; }
+}
+
+/* Numbered steps with the number in a ring. */
+.help-steps { padding: 0 !important; list-style: none; counter-reset: help-step; }
+.help-steps > li { position: relative; margin: 12px 0 !important; padding-left: 38px; counter-increment: help-step; }
+.help-steps > li::before { content: counter(help-step); position: absolute; left: 0; top: 1px; width: 24px; height: 24px; border: 1px solid #2e2e38; border-radius: 50%; background: #18181f; color: #c4b5fd; font: 600 12.5px/22px var(--font-mono); text-align: center; }
+
+/* Fix problems: each problem is a card that opens and closes. */
+.help-issue { margin: 12px 0; overflow: hidden; border: 1px solid #27272a; border-radius: 12px; background: #0e0e14; }
+.help-issue > summary { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 13px 16px; list-style: none; cursor: pointer; }
+.help-issue > summary::-webkit-details-marker { display: none; }
+.help-issue > summary > :is(h3, .help-issue__title) { margin: 0; color: #fff; font-size: 1.03rem; font-weight: 650; line-height: 1.35; letter-spacing: 0; }
+.help-issue > summary > svg { flex: none; width: 18px; height: 18px; margin-left: auto; color: #8b8b95; }
+.help-issue[open] > summary > svg { transform: rotate(180deg); }
+.help-issue > summary:hover > svg { color: #e4e4e7; }
+.help-issue__body { padding: 0 16px 8px; border-top: 1px solid #1f1f24; }
+.help-issue__body > :first-child { margin-top: 14px; }
+/* A link to a card's body (#api) lands with the card's title in view too, not under the header (audit PUBLIC-08). */
+.doc__main .help-issue__body[id] { scroll-margin-top: calc(5rem + 52px); }
+@media (max-width: 760px) { .doc__main .help-issue__body[id] { scroll-margin-top: calc(56px + 4.5rem + 52px); } }
+.help-api { margin: 0 0 0.875rem; padding: 0.875rem 1rem; border: 1px solid #1f1f24; border-radius: 8px; background: #09090b; font-size: 0.75rem; }
+.help-api p { margin: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .help-issue > summary > svg { transition: transform 250ms cubic-bezier(0.2, 0.8, 0.2, 1), color 150ms ease; }
+}
+
+/* The coverage states, as a legend. */
+.help-legend { display: grid; gap: 10px; margin: 14px 0; }
+.help-legend > div { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 12px; color: #a1a1aa; font-size: 0.9rem; }
+.help-legend dt { display: flex; align-items: center; gap: 7px; font: 600 0.75rem var(--font-mono); letter-spacing: 0.03em; text-transform: uppercase; }
+.help-legend dt i { flex: none; width: 7px; height: 7px; border-radius: 50%; }
+.help-legend dd { margin: 0; }
+.help-legend__synced { color: #6ee7b7; } .help-legend__synced i { background: #34d399; }
+.help-legend__collecting { color: #fcd27a; } .help-legend__collecting i { background: #f5b83d; }
+.help-legend__partial { color: #c4b5fd; } .help-legend__partial i { background: #8b5cf6; }
+@media (max-width: 640px) {
+  .help-legend > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+}
+
+/* Ask us: the private ways to reach us as rows of one table, each tagged private. */
+.help-contact { margin: 16px 0; border-top: 1px solid #1f1f24; }
+.help-contact > section { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 4px 16px; align-items: baseline; padding: 14px 0; border-bottom: 1px solid #1f1f24; }
+.help-contact h3 { margin: 0 !important; color: #fff; font-size: 0.95rem !important; font-weight: 650; }
+.help-contact p { margin: 0 !important; color: #a1a1aa; font-size: 0.9rem; }
+.help-tag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 5px; background: rgba(45, 212, 191, 0.12); color: #2dd4bf; font: 600 11px/18px var(--font-mono); vertical-align: 1px; }
+@media (max-width: 640px) {
+  .help-contact > section { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* The private form's card closes the column. */
+.doc__main .feedback-card { width: 100%; margin: 1.75rem 0 0; }
+.doc__main .feedback-card .feedback-card__title { margin: 0; }
