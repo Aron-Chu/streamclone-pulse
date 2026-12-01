@@ -15,7 +15,16 @@ function readLine(element: Element): number {
   return Math.max(READ_LINE_PX, margin + 16)
 }
 
-/** The id of the last section whose heading has scrolled past the read line; the first one until then. */
+/** True once a page that scrolls has been scrolled as far down as it goes. */
+function atPageBottom(): boolean {
+  const height = document.documentElement.scrollHeight
+  return height > window.innerHeight && window.scrollY + window.innerHeight >= height - 2
+}
+
+/**
+ * The id of the last section whose heading has scrolled past the read line; the first one until then.
+ * At the very bottom of the page the last section is marked: its heading may never reach the read line.
+ */
 function useActiveSection(ids: ReadonlyArray<string>): string | undefined {
   const key = ids.join(' ')
   const [active, setActive] = useState<string | undefined>(ids[0])
@@ -29,6 +38,7 @@ function useActiveSection(ids: ReadonlyArray<string>): string | undefined {
         const element = document.getElementById(id)
         if (element && element.getBoundingClientRect().top <= readLine(element)) current = id
       }
+      if (atPageBottom()) current = [...list].reverse().find((id) => document.getElementById(id)) ?? current
       setActive(current)
     }
     const schedule = () => { if (!frame) frame = window.requestAnimationFrame(update) }
