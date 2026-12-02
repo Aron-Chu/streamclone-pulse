@@ -882,6 +882,33 @@
   animation-duration: 34s;
 }
 
+/* (fix, 11-28) WCAG 2.2.2: a pointer holds a strip still, and its Pause button stops it. Focus doesn't hold it:
+   the button is the only thing in the strip that takes focus, so Play would look broken until focus left.
+   The button sits over the trailing fade, 7px in, so its focus ring clears the strip's clipped edge. */
+.sl-ticker:hover .sl-ticker__marquee,
+.sl-ticker[data-paused] .sl-ticker__marquee { animation-play-state: paused; }
+
+.sl-ticker__pause {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  right: 7px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  translate: 0 -50%;
+  border: 1px solid hsl(var(--sc-border));
+  border-radius: 50%;
+  background: hsl(var(--sc-card));
+  color: hsl(var(--sc-muted-foreground));
+  cursor: pointer;
+}
+
+.sl-ticker__pause:hover { color: hsl(var(--sc-foreground)); }
+.sl-ticker__pause:focus-visible { outline: 2px solid #c4b5fd; outline-offset: 2px; }
+
 .sl-ticker__track {
   display: flex;
   flex-shrink: 0;
@@ -1009,6 +1036,8 @@
   }
   /* The rain is not mounted under reduced motion; the chat columns and the ridge stay, still. */
   .sl-fx { display: none; }
+  /* Nothing moves, so there is nothing to pause. */
+  .sl-ticker__pause { display: none; }
   [data-reveal] { opacity: 1; transform: none; }
 }
 
