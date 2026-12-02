@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { TickerTape } from './TickerTape.tsx'
 
@@ -46,6 +46,42 @@ describe('TickerTape', () => {
     expect(tape.hasAttribute('data-held')).toBe(true)
     fireEvent.pointerLeave(scroller)
     expect(tape.hasAttribute('data-held')).toBe(false)
+  })
+
+  it('lets go of the hold when the focused chip leaves the tape', () => {
+    const { rerender } = render(
+      <TickerTape itemIds={['one', 'two']} overflowing motionEnabled autoScroll="overflow">
+        <button type="button" key="one">One</button>
+        <button type="button" key="two">Two</button>
+      </TickerTape>,
+    )
+    const tape = screen.getByTestId('ticker-scroller').parentElement!
+    act(() => screen.getByRole('button', { name: 'One' }).focus())
+    expect(tape.hasAttribute('data-held')).toBe(true)
+    // The chip's signal ages out while it has focus. Its removal fires no blur React can see.
+    rerender(
+      <TickerTape itemIds={['two']} overflowing motionEnabled autoScroll="overflow">
+        <button type="button" key="two">Two</button>
+      </TickerTape>,
+    )
+    expect(tape.hasAttribute('data-held')).toBe(false)
+  })
+
+  it('keeps the hold when the focused chip stays and another one leaves', () => {
+    const { rerender } = render(
+      <TickerTape itemIds={['one', 'two']} overflowing motionEnabled autoScroll="overflow">
+        <button type="button" key="one">One</button>
+        <button type="button" key="two">Two</button>
+      </TickerTape>,
+    )
+    const tape = screen.getByTestId('ticker-scroller').parentElement!
+    act(() => screen.getByRole('button', { name: 'Two' }).focus())
+    rerender(
+      <TickerTape itemIds={['two']} overflowing motionEnabled autoScroll="overflow">
+        <button type="button" key="two">Two</button>
+      </TickerTape>,
+    )
+    expect(tape.hasAttribute('data-held')).toBe(true)
   })
 
   it('lets its own Pause button restart the tape while the button keeps focus and the pointer', () => {

@@ -59,6 +59,14 @@ export function TickerTape({
     }
   }, [itemIds, children])
 
+  // A focused chip that leaves the tape fires no blur React can see (events are off during commit), so recheck focus.
+  useEffect(() => {
+    const scroller = scrollerRef.current
+    if (!scroller || !focusInside.current) return
+    focusInside.current = scroller.contains(document.activeElement)
+    setHeld(pointerInside.current || focusInside.current)
+  }, [itemIds, children])
+
   useEffect(() => {
     if (!eligible || paused || held) return
     const scroller = scrollerRef.current
