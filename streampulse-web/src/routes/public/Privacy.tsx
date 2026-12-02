@@ -498,13 +498,16 @@ export default function Privacy() {
             {' '}After you sign in, it keeps the time of that sign-in, with no account details, so other
             open tabs notice it (<code>pulse.account.signedInAt.v1</code>, removed on sign-out); while a
             sign-in that returns you to a page, such as billing, is in progress, it keeps that page's
-            address (<code>pulse.account.billingReturn.v1</code>, removed when used, at most 15 minutes).
+            address (<code>pulse.account.billingReturn.v1</code>, used for at most 15 minutes and
+            removed when a sign-in finishes).
             {' '}{accountMomentsEnabled()
               ? <>After you sign in, this browser's saved moments and notes are sent to your account once,
                 and the saved list above then shows the account's copy. A second key keeps a one-way tag of
                 the account, each save's ID on the account and any changes still waiting to send
-                (<code>streampulse.account-saves.v1</code>). Signing out sends waiting changes and then
-                clears both from this browser; your account keeps them.</>
+                (<code>streampulse.account-saves.v1</code>). Signing out first sends waiting changes,
+                then clears both from this browser; your account keeps what it received. If changes
+                cannot be sent, sign-out stops and asks first: signing out anyway clears them from this
+                browser without sending them, so they are lost.</>
               : <>Saved moments and notes are not synced to your account and remain on this browser after
                 sign-out.</>}
             {' '}Clearing site data for streampulse.stream removes these keys.
@@ -515,8 +518,8 @@ export default function Privacy() {
             removed when you return); after a Twitch sign-in, the Twitch display name and picture shown
             for that tab (<code>pulse.account.twitch.v1</code>, removed on sign-out); during a
             “Confirm it’s you” check, the action you asked for, the page to return to, when you asked
-            and a one-way tag of the account, never its ID (<code>pulse.account.stepUp.v1</code>, at
-            most 15 minutes); copies of Hub moment lists for this tab
+            and a one-way tag of the account, never its ID (<code>pulse.account.stepUp.v1</code>, used
+            for at most 15 minutes and removed when you return to that page); copies of Hub moment lists for this tab
             (<code>sp:bucketMoments:v2:…</code>, used for up to 30 minutes); a one-time marker that
             this tab already reloaded after a site update (<code>sp:staleBuildReload:v1</code>);
             {supporterWithdrawalEnabled() ? <> when you send the online withdrawal form, a random key
