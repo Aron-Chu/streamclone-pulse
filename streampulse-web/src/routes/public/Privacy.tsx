@@ -6,6 +6,8 @@ import { REFUNDS_PATH, SUPPORTER_PATH, TERMS_PATH } from '../../lib/externalLink
 import { PrelaunchNotice } from './PrelaunchNotice'
 import { supporterChatBadgesEnabled } from '../../lib/supporterChatBadgesFlag'
 import { supporterWithdrawalEnabled } from '../../lib/supporterWithdrawal'
+import { accountMomentsEnabled } from '../../lib/accountMoments'
+import { nativeClipsEnabled } from '../../lib/nativeClipsFlag'
 import {
   PRIVACY_CHATTER_IDENTITY_EXCEPTION,
   PRIVACY_SEEN_IN_CHAT_HEADING,
@@ -53,7 +55,7 @@ export default function Privacy() {
         <header>
           <h1>Privacy Policy</h1>
           <p className="doc__meta">
-            Last updated: November 26, 2026 · Applies to <code>streampulse.stream</code> and the StreamPulse browser extension (Chrome, Brave, Edge and Firefox).
+            Last updated: December 2, 2026 · Applies to <code>streampulse.stream</code> and the StreamPulse browser extension (Chrome, Brave, Edge and Firefox).
           </p>
         </header>
 
@@ -485,21 +487,41 @@ export default function Privacy() {
           <li>
             <strong>Portal localStorage</strong> — stores public hub/analytics cache entries keyed by
             backend URL and activity window (<code>sp:publicHub:v1:…</code>, a hub copy that may be shown,
-            marked as cached, for up to about 6 hours; <code>sp:publicHubProjection:v1:…</code>, Moments
-            and ticker copies used for about 10 minutes), browser-saved moments and any notes you add to them
+            marked as cached, for up to about 6 hours, and the Hub's Top moments rows from the last 24
+            hours; <code>sp:publicHubProjection:v1:…</code>, Moments and ticker copies used for about 10
+            minutes), Twitch game cover picture addresses for games the site's own list lacks
+            (<code>sp:gameArt:v1</code>, kept up to 7 days), browser-saved moments and any notes you add to them
             (<code>streampulse.saved-moments.v2</code>; an older <code>v1</code> copy may remain after
             migration), your optional website analytics choice, and your chart Scroll zoom choice
             (<code>sp.chart.scrollZoom.v1</code>).
-            Saved moments and notes are not synced to your account and remain on this browser after
-            sign-out. Clearing site data for streampulse.stream removes these keys.
+            {nativeClipsEnabled() ? <> It also keeps the clips you save and their labels (<code>streampulse.saved-clips.v1</code>).</> : null}
+            {' '}After you sign in, it keeps the time of that sign-in, with no account details, so other
+            open tabs notice it (<code>pulse.account.signedInAt.v1</code>, removed on sign-out); while a
+            sign-in that returns you to a page, such as billing, is in progress, it keeps that page's
+            address (<code>pulse.account.billingReturn.v1</code>, removed when used, at most 15 minutes).
+            {' '}{accountMomentsEnabled()
+              ? <>After you sign in, this browser's saved moments and notes are sent to your account once,
+                and the saved list above then shows the account's copy. A second key keeps a one-way tag of
+                the account, each save's ID on the account and any changes still waiting to send
+                (<code>streampulse.account-saves.v1</code>). Signing out sends waiting changes and then
+                clears both from this browser; your account keeps them.</>
+              : <>Saved moments and notes are not synced to your account and remain on this browser after
+                sign-out.</>}
+            {' '}Clearing site data for streampulse.stream removes these keys.
           </li>
           <li>
             <strong>Portal sessionStorage</strong> — while a Twitch sign-in is in progress, the
             one-time sign-in value and the page to return to (<code>pulse.account.twitchFlow.v1</code>,
             removed when you return); after a Twitch sign-in, the Twitch display name and picture shown
             for that tab (<code>pulse.account.twitch.v1</code>, removed on sign-out); during a
-            “Confirm it’s you” check, a short tag of the account that asked
-            (<code>pulse.account.billingStepUp.v1</code>, at most 10 minutes); and, while Show my
+            “Confirm it’s you” check, the action you asked for, the page to return to, when you asked
+            and a one-way tag of the account, never its ID (<code>pulse.account.stepUp.v1</code>, at
+            most 15 minutes); copies of Hub moment lists for this tab
+            (<code>sp:bucketMoments:v2:…</code>, used for up to 30 minutes); a one-time marker that
+            this tab already reloaded after a site update (<code>sp:staleBuildReload:v1</code>);
+            {supporterWithdrawalEnabled() ? <> when you send the online withdrawal form, a random key
+            for that request, never what you typed (<code>streampulse.withdrawal.pending-id</code>,
+            removed once StreamPulse receives the request);</> : null} and, while Show my
             Twitch follows is in progress, a one-time sign-in value and the page to return to
             (<code>sp.twitchFollows.pending</code>, removed when you come back from Twitch and ignored
             after 15 minutes). After it, the tab keeps your Twitch login and display name, the logins
