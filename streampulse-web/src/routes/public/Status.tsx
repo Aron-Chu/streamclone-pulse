@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react'
 import { measurementTimeMs } from '@streampulse/pulse-core'
 import { Link } from 'react-router-dom'
 import { apiClient, getBackendUrl } from '../../lib/apiClient'
-import { backendSourceCaption, resolveBackendSource } from '../../lib/backendSource'
+import { backendSourceHost, resolveBackendSource } from '../../lib/backendSource'
 import { portalReleaseShort } from '../../lib/portalRelease'
 import { PublicLayout } from '../../ui/components/PublicLayout'
+import './status.css'
 
 interface PublicStatusPayload {
   status?: string; api?: string; degraded?: boolean; incident?: string | null; updatedAt?: string
@@ -12,8 +13,17 @@ interface PublicStatusPayload {
 }
 interface ExtensionHealthPayload { ok?: boolean; version?: string }
 type ProbeResult<T> = { data: T | null; error: string | null; unchecked?: boolean }
-/** The overall line when the service runs and only coverage or chat tracking is behind. */
-export const QUIET_ONLY_LINE = 'Running · a few channels are quiet'
+/** The verdict when the service runs and only coverage or chat tracking is behind: a word, then a line under it. */
+export const QUIET_ONLY_WORD = 'Running'
+export const QUIET_ONLY_LINE = 'A few channels are quiet.'
+/** What a row's state means for the reader (board site-pages-30nov, Status ★A, 30 Nov); only these were approved.
+ *  Website says only what its check measures: the API answers. The board's "Pages and the Hub load." claimed the Hub
+ *  without checking it (review, 30 Nov; Aron approved this line the same day). */
+const ROW_MEANING: Readonly<Record<string, Partial<Record<State, string>>>> = {
+  Website: { operational: 'The StreamPulse API is answering.' },
+  'Live chat tracking': { degraded: 'Live charts may run a little behind.' },
+  'Twitch panel data': { degraded: 'The panel on Twitch may fill in slowly.' },
+}
 
 // 'unchecked' is this browser failing to ask (timeout, no network), not the service being down.
 type State = 'operational' | 'degraded' | 'unavailable' | 'unchecked' | 'unknown'
@@ -106,45 +116,55 @@ export default function Status() {
     loading ? 'unknown' : healthProbe.error ? probeState(healthProbe) : healthProbe.data?.ok === true ? 'operational' : healthProbe.data?.ok === false ? 'degraded' : 'unknown',
     fromStatus(statusProbe.data?.components?.coverage),
   ])
-  const dotClass = (state: State) => state === 'operational' ? 'status-card__dot--operational' : state === 'degraded' ? 'status-card__dot--degraded' : state === 'unavailable' ? 'status-card__dot--down' : 'status-card__dot--unchecked'
-  const textClass = (state: State) => state === 'operational' ? 'text-emerald-400' : state === 'degraded' ? 'text-amber-400' : state === 'unavailable' ? 'text-red-400' : 'text-zinc-400'
-  const row = (label: string, state: State) => <div className="status-card">
-    <div className="status-card__header"><span className="status-card__label">{label}</span><span className="status-card__indicator">
-      <span className={`status-card__dot ${dotClass(state)}`} />
-      <span className={textClass(state)}>{loading ? 'Checking…' : stateLabel(state)}</span>
-    </span></div>
-  </div>
-  const couldntCheck = !loading && probeFailures.some(probe => probe.unchecked)
+  const tone = (state: State) => state === 'operational' ? 'ok' : state === 'degraded' ? 'slow' : state === 'unavailable' ? 'down' : 'unknown'
+  const row = (label: string, state: State) => {
+    const meaning = loading ? undefined : ROW_MEANING[label]?.[state]
+    return <div className="status-row">
+      <span className="status-row__label">{label}</span>
+      {meaning ? <p className="status-row__meaning">{meaning}</p> : null}
+      <span className={`status-row__state status-row__state--${loading ? 'unknown' : tone(state)}`}><i aria-hidden="true" />{loading ? 'Checking…' : stateLabel(state)}</span>
+    </div>
+  }
+  // Only coverage behind reads neutral, not amber: the service is running.
+  const verdictTone = loading || quietOnly ? 'unknown' : tone(overall)
+  const word = loading ? 'Checking systems…' : quietOnly ? QUIET_ONLY_WORD : stateLabel(overall)
+  const line = loading ? null : quietOnly ? QUIET_ONLY_LINE : 'Public service health.'
+  const version = versionLabel(healthProbe.data?.version)
 
-  return <PublicLayout><section className="panel" data-testid="status-page">
-    <header className="mb-6 border-b border-white/[0.08] pb-6"><div className="flex flex-wrap items-center justify-between gap-4">
-      <div><h1 className="public-title">System Status</h1><p className="mt-1 text-sm text-zinc-400">Public service health. Open the <Link to="/analytics" className="public-inline-link">Hub</Link> for coverage detail.</p></div>
-      <div data-testid="status-overall" className={`inline-flex items-center gap-2.5 rounded-full border px-4 py-2 text-sm font-bold ${overall === 'operational' ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' : overall === 'unknown' || overall === 'unchecked' || quietOnly ? 'border-white/15 bg-white/5 text-zinc-300' : overall === 'unavailable' ? 'border-red-500/30 bg-red-500/10 text-red-300' : 'border-amber-500/30 bg-amber-500/10 text-amber-300'}`}>
-        <span>{loading ? 'Checking systems…' : quietOnly ? QUIET_ONLY_LINE : stateLabel(overall)}</span>
+  return <PublicLayout><section className="status-page" data-testid="status-page">
+    <header className={`status-verdict status-verdict--${verdictTone}`} data-testid="status-overall" data-tone={verdictTone}>
+      <span className="status-verdict__dot" aria-hidden="true"><i /></span>
+      <div className="status-verdict__text">
+        <h1><span className="sr-only">System Status: </span><span className="status-verdict__word">{word}</span></h1>
+        {line ? <p>{line}</p> : null}
       </div>
-    </div></header>
-    {errors.length ? <div className="alert alert-error my-4" role="alert">Some checks could not be completed: {errors.join('; ')}</div> : null}
-    {couldntCheck ? <button type="button" className="btn btn-secondary" onClick={() => { setLoading(true); setAttempt(value => value + 1) }}>Retry</button> : null}
-    <div className="status-grid">
+      <div className="status-verdict__check">
+        {/* The probe line holds the Checked line's place, so nothing moves when the checks answer. */}
+        {loading ? <p className="status-verdict__when" data-testid="status-probing"><span className="analytics-route-fallback__spinner" aria-hidden="true" /><span>Probing StreamPulse services…</span></p>
+          : checkedAt ? <p className="status-verdict__when" data-testid="status-checked">Checked {checkedAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</p> : null}
+        {/* One button for the whole visit, so keyboard focus stays on it while a check runs; aria-disabled, not
+            disabled, because a disabled button drops focus. It ignores presses until the check answers. */}
+        <button type="button" className="btn btn-secondary status-verdict__again" aria-disabled={loading || undefined}
+          onClick={() => { if (loading) return; setLoading(true); setAttempt(value => value + 1) }}>{loading ? 'Checking…' : 'Check again'}</button>
+      </div>
+    </header>
+    {errors.length ? <div className="alert alert-error status-page__alert" role="alert">Some checks could not be completed: {errors.join('; ')}</div> : null}
+    {typeof statusProbe.data?.incident === 'string' && statusProbe.data.incident ? <div className="alert alert-warning status-page__alert"><span><strong>Active incident:</strong> {statusProbe.data.incident}</span></div> : null}
+    <div className="status-rows">
       {row('Website', websiteState)}
       {row('Live chat tracking', chatTrackingState)}
       {row('Twitch panel data', panelState)}
     </div>
-    {/* The cards show from the start and the probe line holds the Checked line's place, so nothing moves when the checks answer. */}
-    {loading ? <p className="mt-4 flex items-center gap-2.5 text-sm text-zinc-400" data-testid="status-probing"><span className="analytics-route-fallback__spinner" aria-hidden="true" /><span>Probing StreamPulse services…</span></p>
-      : checkedAt ? <p className="mt-4 text-sm text-zinc-400" data-testid="status-checked">Checked {checkedAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</p> : null}
-    {typeof statusProbe.data?.incident === 'string' && statusProbe.data.incident ? <div className="alert alert-warning mt-4"><strong>Active incident:</strong> {statusProbe.data.incident}</div> : null}
-    <details className="mt-8 rounded-lg border border-white/[0.08] px-4 py-3" data-testid="status-details">
-      <summary className="cursor-pointer font-semibold text-zinc-200">Details</summary>
-      <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-4 text-xs font-mono">
-        <div><dt className="text-zinc-400 font-bold uppercase">Portal Build</dt><dd className="mt-1 text-zinc-200 font-bold">{PORTAL_VERSION_DISPLAY}</dd></div>
-        <div><dt className="text-zinc-400 font-bold uppercase">API Source</dt><dd className="mt-1 text-zinc-200 font-bold">{backendSourceCaption(backendUrl)}</dd></div>
-        <div><dt className="text-zinc-400 font-bold uppercase">Checked at</dt><dd className="mt-1 text-zinc-200 font-bold">{checkedAt ? checkedAt.toLocaleString() : 'Not checked yet'}</dd></div>
-        <div><dt className="text-zinc-400 font-bold uppercase">Data as of</dt><dd className="mt-1 text-zinc-200 font-bold">{safeDataTime(statusProbe.data?.updatedAt)}</dd></div>
+    <section className="status-details" aria-label="Details" data-testid="status-details">
+      <dl>
+        <div><dt>Data as of</dt><dd>{safeDataTime(statusProbe.data?.updatedAt)}</dd></div>
+        <div><dt>API</dt><dd>{`${backendSourceHost(backendUrl)} · ${version}`}</dd></div>
+        <div><dt>Website build</dt><dd>{PORTAL_VERSION_DISPLAY}</dd></div>
+        <div><dt>Checked at</dt><dd>{checkedAt ? checkedAt.toLocaleString() : 'Not checked yet'}</dd></div>
       </dl>
-      <p className="mt-4 text-xs text-zinc-300 font-mono">{`API version ${versionLabel(healthProbe.data?.version)}`}</p>
-      <p className="mt-4 text-xs text-zinc-400">Public status does not expose fleet counts or packet loss</p>
-      {backendSource !== 'hosted' ? <p className="mt-4 text-xs text-zinc-400">Local or custom API — status reflects that backend, not necessarily production.</p> : null}
-    </details>
+      {backendSource !== 'hosted' ? <p className="status-details__note">Local or custom API — status reflects that backend, not necessarily production.</p> : null}
+    </section>
+    <p className="status-page__foot">Only broken for you? Try <Link to="/help#fix">Help → Fix problems</Link>. For coverage of a channel, open the <Link to="/analytics">Hub</Link>.</p>
+    <p className="status-page__fine">Public status does not expose fleet counts or packet loss</p>
   </section></PublicLayout>
 }

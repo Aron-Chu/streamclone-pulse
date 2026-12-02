@@ -1,4 +1,4 @@
-import { lazy, useEffect, useRef, type ReactElement } from 'react'
+import { lazy, Suspense, useEffect, useRef, type ReactElement } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { analyticsReturnPath, broadcastTimelineHref } from '../../lib/momentsNavigation'
 import { fromHubMoment } from '../../lib/discoveryMoments'
@@ -12,7 +12,8 @@ import '@streampulse/analytics-console/session-signal-tape.css'
 import { HubBackendSourceBanner } from '../../ui/components/analytics/HubBackendSourceBanner'
 import { ChannelHubStatusShell } from '../../ui/components/analytics/ChannelHubStatusShell'
 import { settleThemeFade, useAnalyticsMotionEnabled } from '../../ui/motion/motionEnabled'
-import { useReviewedRecapShown } from '../../ui/ReviewedRecapSummary'
+import { PlacedReviewedRecapSummary, useReviewedRecapShown } from '../../ui/ReviewedRecapSummary'
+import { AnalyticsRouteFallback } from '../AnalyticsRouteFallback'
 import '../../ui/analytics-tailwind.css'
 import '../../ui/components/analytics/analytics-console.css'
 import '../../ui/components/analytics/figma-analytics.css'
@@ -83,9 +84,27 @@ function liveDataFor(streamId: string): LiveData {
 
 const expiredNotice = <p>Live data for this stream has expired. The reviewed summary is available above.</p>
 
+/** The console, or the expired notice once a reviewed recap's check finds its live data gone. */
+function LiveDataGate({ streamId, children }: { streamId: string; children: ReactElement }) {
+  return liveDataFor(streamId) === 'expired' ? expiredNotice : children
+}
+
+/**
+ * On a reviewed recap the console's place alone waits for the live-data check, with the route's
+ * loading skeleton, while the header, back link and summary already show. Elsewhere the console
+ * renders as before.
+ */
+function RecapCheck({ streamId, children }: { streamId: string | null; children: ReactElement }) {
+  if (!streamId) return children
+  return <Suspense fallback={<AnalyticsRouteFallback />}><LiveDataGate streamId={streamId}>{children}</LiveDataGate></Suspense>
+}
+
 /**
  * Streamclone analytics console (default channel view) inside the portal shell. On a reviewed recap
- * whose live data has expired it shows the expired notice without loading the console.
+ * whose live data has expired it shows the expired notice without loading the console. A reviewed
+ * recap's summary sits under the site header and the back link. A channel page with a reviewed summary
+ * is a stats page: it shows the summary alone, without the console, whose channel route would move it
+ * to the latest stream.
  */
 export default function ConsoleChannelView() {
   const { login = '', streamId } = useParams<{ login: string; streamId?: string }>()
@@ -95,7 +114,7 @@ export default function ConsoleChannelView() {
   const consoleRef = useRef<HTMLDivElement>(null)
   const motionEnabled = useAnalyticsMotionEnabled()
   const reviewedRecapShown = useReviewedRecapShown()
-  const liveData = reviewedRecapShown && isMomentStreamId(streamId) ? liveDataFor(streamId) : 'live'
+  const recapCheck = reviewedRecapShown && isMomentStreamId(streamId) ? streamId : null
   const displayChannel = login.trim() || 'channel'
   // Without a return path (e.g. a shared link) go to this creator's broadcasts,
   // not global History, which may not be available on this server.
@@ -109,6 +128,15 @@ export default function ConsoleChannelView() {
     settleThemeFade(consoleRef.current, motionEnabled)
   }, [motionEnabled, login])
 
+  if (reviewedRecapShown && !streamId) {
+    return (
+      <ChannelHubStatusShell displayChannel={displayChannel} hideSidebar mainClassName="figma-analytics__main hub-sec--console">
+        <HubBackendSourceBanner />
+        <PlacedReviewedRecapSummary />
+      </ChannelHubStatusShell>
+    )
+  }
+
   return (
     <ChannelHubStatusShell
       displayChannel={displayChannel}
@@ -121,8 +149,9 @@ export default function ConsoleChannelView() {
         {/* d3-v2 session-original: the session page shows only the back link here. */}
         {streamId ? null : <span>{displayChannel} · Broadcasts</span>}
       </nav>
+      {reviewedRecapShown ? <PlacedReviewedRecapSummary /> : null}
       <div ref={consoleRef} className="sc-analytics-console">
-        {liveData === 'expired' ? expiredNotice : <LazyAnalyticsConsole
+        <RecapCheck streamId={recapCheck}><LazyAnalyticsConsole
           mode="public"
           shellNested
           headingLevel={reviewedRecapShown ? 2 : 1}
@@ -141,7 +170,7 @@ export default function ConsoleChannelView() {
                 {...momentPageWarmth({ streamId: moment.streamId, at: selection.at })}>Moment page →</Link> : null}
               <Link to="/analytics/moments?view=saved">View saved moments →</Link></div> : null
           }}
-        />}
+        /></RecapCheck>
       </div>
     </ChannelHubStatusShell>
   )

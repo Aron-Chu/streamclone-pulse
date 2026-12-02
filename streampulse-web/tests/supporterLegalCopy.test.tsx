@@ -74,9 +74,9 @@ describe('Supporter legal copy', () => {
   })
 
   it('Terms gives the Pulse Supporter section an anchor the extension links to (/terms#supporter)', () => {
-    const { container } = render(<MemoryRouter><Terms /></MemoryRouter>)
-    const heading = container.querySelector('h2#supporter')
-    expect(heading?.textContent).toBe('Pulse Supporter')
+    render(<MemoryRouter><Terms /></MemoryRouter>)
+    // Its # link (LegalSections) is hidden from the accessible name.
+    expect(screen.getByRole('heading', { level: 2, name: 'Pulse Supporter' }).id).toBe('supporter')
   })
 
   it('Supporter links billing help to the public Stripe portal, privacy mailbox and Supporter terms', () => {

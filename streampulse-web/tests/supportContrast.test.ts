@@ -7,7 +7,10 @@ import { describe, expect, it } from 'vitest'
  * backgrounds are the ones measured on the page: the page behind the header
  * (rgb(14, 12, 19)), the card and the inputs' own fill.
  */
-const css = readFileSync(resolve(process.cwd(), 'src/routes/public/support.css'), 'utf8')
+const css = [
+  'src/routes/public/support.css',
+  'src/ui/components/doc-layout.css',
+].map((file) => readFileSync(resolve(process.cwd(), file), 'utf8')).join('\n')
 
 function colorOf(selector: string): string {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -30,7 +33,9 @@ function contrast(a: string, b: string): number {
 
 describe('/help text contrast', () => {
   it.each([
-    { selector: '.support-page__head p', background: '#0e0c13' },
+    { selector: '.doc__lede', background: '#0e0c13' },
+    { selector: '.doc__meta', background: '#0e0c13' },
+    { selector: '.doc__rail a', background: '#0e0c13' },
     { selector: '.feedback-input::placeholder', background: '#09090b' },
     { selector: '.feedback-public__note', background: '#121218' },
     { selector: '.feedback-card__sub', background: '#121218' },

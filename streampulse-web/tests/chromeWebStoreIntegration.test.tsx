@@ -208,7 +208,8 @@ describe('install CTAs across surfaces', () => {
         <Help />
       </MemoryRouter>,
     )
-    for (const link of screen.getAllByRole('link', { name: /Add StreamPulse to Chrome/i })) {
+    // Help's store tiles use the short label (board site-pages-30nov, Help ★A).
+    for (const link of screen.getAllByRole('link', { name: /Add (StreamPulse )?to Chrome/i })) {
       assertSafeCwsLink(link)
     }
     u2()

@@ -8,7 +8,7 @@ import './growth-guides.css'
 export default function Recaps() {
   return <PublicLayout><article className="panel public-document growth-guide">
     <h1>Twitch chat recaps</h1>
-    <p>Each recap covers one tracked stream: the moments chat reacted to most, the emotes it used, and how much of the stream StreamPulse measured. Every recap is reviewed by hand before it is listed here.</p>
+    <p>Explore reviewed broadcasts and channel stats. Each entry shows when chat reacted, which emotes it used, and how much of the broadcast StreamPulse measured.</p>
     {recaps.length
       // A full page load: the reviewed summary ships in the recap's own document.
       ? <ul className="recap-index">{recaps.map(recap => <li key={recap.path}><a href={recap.path}>{recap.heading}</a><p className="muted">{recap.description}</p></li>)}</ul>
