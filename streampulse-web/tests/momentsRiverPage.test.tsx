@@ -81,7 +81,8 @@ it('hides an archive answer for other dates than the ones checked', async () => 
   renderMoments('/analytics/moments')
   await waitFor(() => expect(fetch).toHaveBeenCalled())
   expect((await screen.findAllByText(/didn’t match the archive’s checked dates/)).length).toBeGreaterThan(0)
-  expect(document.querySelectorAll('[data-mark^="20"] .mr-card')).toHaveLength(0)
+  // Rows still loading show placeholders that share the card class, so count real cards only.
+  expect(document.querySelectorAll('[data-mark^="20"] .mr-card:not(.mr-card-wait)')).toHaveLength(0)
 })
 
 it('rechecks once and rebuilds river scopes when the settled-through day moves back', async () => {
