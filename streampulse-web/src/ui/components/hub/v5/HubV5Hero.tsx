@@ -14,6 +14,7 @@ import { Link } from 'react-router-dom'
 import type { HubActivityPoint, HubLiveChannel } from '../../../../lib/publicHub'
 import type { HubSearchEmote, HubSearchGame } from './hubV5Model'
 import { HubV5Avatar } from './HubV5Avatar'
+import { ReviewedChannelStatsLinks } from '../../StreamerChatStats'
 import { HubV5Conveyor, type HubV5ConveyorRefs } from './HubV5Conveyor'
 import type { ConveyorShares, ConveyorSpike } from './hubV5EmoteMapModel'
 import { HubV5Promo } from './HubV5Promo'
@@ -141,6 +142,7 @@ export function HubV5Hero({ live, poolSize, points = NO_POINTS, animated, foot, 
             : null}
         {foot}
       </div>
+      <ReviewedChannelStatsLinks />
     </header>
   )
 }

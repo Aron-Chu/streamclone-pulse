@@ -3,7 +3,11 @@ import { cleanup, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 
 vi.mock('../src/generated/recap-page-metadata.json', () => ({ default: {
+  '/analytics/fixturechan': { title: 'Channel stats', description: 'Measured window', canonicalPath: '/analytics/fixturechan', robots: 'index,follow' },
   '/analytics/fixturechan/123': { title: 'Fixture recap', description: 'Synthetic reviewed summary metadata.', canonicalPath: '/analytics/fixturechan/123', robots: 'index,follow' },
+} }))
+vi.mock('../src/generated/reviewed-channel-stats.json', () => ({ default: {
+  '/analytics/fixturechan': '<article><h1>Fixture channel stats</h1></article>',
 } }))
 import { ReviewedRecapSummary, useReviewedRecapShown } from '../src/ui/ReviewedRecapSummary'
 
@@ -15,6 +19,12 @@ function template(path = '/analytics/fixturechan/123') {
   document.body.appendChild(element)
 }
 describe('reviewed summary after app boot', () => {
+  it('shows the approved channel stats on an in-app visit even with a different document template', () => {
+    template()
+    render(<MemoryRouter initialEntries={['/analytics/fixturechan']}><ReviewedRecapSummary /></MemoryRouter>)
+    expect(screen.getByRole('heading', { name: 'Fixture channel stats' })).toBeTruthy()
+    expect(screen.queryByText('Reviewed synthetic reaction summary')).toBeNull()
+  })
   it('keeps the same summary and working install link on its exact approved page', () => {
     template()
     render(<MemoryRouter initialEntries={['/analytics/fixturechan/123']}><ReviewedRecapSummary /></MemoryRouter>)

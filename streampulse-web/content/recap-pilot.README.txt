@@ -32,8 +32,8 @@ Before adding an entry:
    hours late, and those pages are skipped rather than given a shorter length.
    Skip a stream whose emote count is a small fraction of its chat with next to
    no 7TV: its top emotes are missing the 7TV ones.
-3. Record review approval, the UTC review time, a future review expiry, the exact
-   sanitized recap/live API URL and the review's evidence/limitations.
+3. Record review approval, the UTC review time, a future review expiry, the
+   exact sanitized recap/live API URL and the review's evidence and limitations.
 4. To include replay actions, separately verify the exact VOD ID, signed alignment
    offset, observed archive duration, check time and a future availability review
    expiry. A VOD ID alone is insufficient. Missing/expired verification displays
@@ -41,24 +41,35 @@ Before adding an entry:
 5. Keep the pilot to at most twenty distinct pages. Channel summaries are scoped
    to the supplied broadcast measurements; do not imply complete channel history.
 
+For channel stats, review a kind=channel entry from channels/<login>/live and
+cross-check the same stream ID in its recap, summary and minute buckets. Set
+channelSample.streamId, firstMinuteOffsetSeconds, messages and peakPerMinute.
+Use the sum and maximum of the measured chat counts. For an observation of a
+stream without a recorded end, durationSeconds is the offset of the exclusive
+end of the last observed minute. Display that window in UTC. For an ended
+broadcast the recorded-end check above still applies. Record missing coverage
+and the emote providers observed. The hub links each currently approved
+channel sample. To replace the dated snapshot, review the new measurements and
+explanatory copy, then update the manifest and its approval dates.
+
 The required schema is executable in scripts/recap-pilot.mjs. The synthetic sample
 in scripts/fixtures/recap-pilot.mjs demonstrates fields but is test data only and
 must never be copied into the production manifest. Unknown fields (including raw
 chat, private identity or arbitrary image URLs) are rejected.
 
-Preparation runs before dev, build and typecheck. It generates two runtime files:
+Preparation runs before dev, build and typecheck. Its runtime files include:
 - src/generated/recap-page-paths.json: canonical paths and coarse categories only,
   used by consented measurement. Never transmit the path to analytics.
 - src/generated/recap-page-metadata.json: public metadata retained after app boot.
+- src/generated/recap-page-list.json and src/generated/reviewed-channel-stats.json:
+  links and escaped markup for active reviewed snapshots.
 Commit these generated files with a reviewed manifest change, and regenerate them
 before a release. When a review window ends, the next build leaves that page out
 and prints a "review expired" warning; the build still passes. The page's URL
 then gets the noindex /analytics-fallback/ document and drops out of /recaps, the
 sitemap and the redirects until someone reviews it again and moves its expiry
 forward. An expired entry is still fully validated: a malformed, unapproved or
-duplicate entry fails the build as before. Production snapshots still need a
-scheduled human/approved build review before their review window ends. This
-static pipeline does not introduce a background expiry service.
+duplicate entry fails the build as before.
 
 prerender.mjs emits eligible summaries under /_recap-pages/ and exact public-path
 rewrites ahead of the dynamic fallbacks. This ordering is essential: Cloudflare

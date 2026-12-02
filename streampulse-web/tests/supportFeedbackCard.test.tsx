@@ -811,7 +811,7 @@ describe('page outline', () => {
       .toEqual(['Install', 'Fix problems', 'Ask us', key ? 'Send private feedback' : 'Send feedback'])
     expect(document.getElementById('feedback')!.getAttribute('aria-labelledby')).toBe('feedback-title')
     // The extension is also built for Edge and Firefox, so the title area does not say Chrome.
-    expect(document.querySelector('.support-page__head')!.textContent).not.toContain('Chrome')
+    expect(screen.getByTestId('help-page').querySelector('header')!.textContent).not.toContain('Chrome')
   })
 })
 
@@ -823,9 +823,9 @@ describe('/help sections', () => {
     }
     expect(screen.getByRole('heading', { name: 'The Chat / Pulse switch is missing' })).toBeTruthy()
     const status = screen.getByTestId('help-status')
-    expect(within(status).getByRole('link', { name: 'service status' }).getAttribute('href')).toBe('/status')
+    expect(within(status).getByRole('link', { name: /service status/ }).getAttribute('href')).toBe('/status')
     expect(within(screen.getByRole('navigation', { name: 'On this page' })).getAllByRole('link').map((link) => link.getAttribute('href')))
-      .toEqual(['#install', '#fix', '#ask'])
+      .toEqual(['#install', '#hub', '#guides', '#fix', '#switch', '#coverage', '#billing-email', '#ask'])
   })
 
   it('sends security reports to GitHub private vulnerability reporting', () => {

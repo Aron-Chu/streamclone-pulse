@@ -507,6 +507,8 @@ export interface WatchlistSyncStatus {
   serverConfirmed: string[]
   /** Explicit local removals waiting for a successful server DELETE. */
   tombstones: string[]
+  /** Pre-upgrade saved logins preserved locally until explicitly chosen in the extension. */
+  legacyUnconfirmed?: string[]
 }
 
 export interface PulseBookmark {

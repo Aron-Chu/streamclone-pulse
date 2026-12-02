@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { PublicLayout } from '../../ui/components/PublicLayout'
-import { FoldedSections } from '../../ui/components/FoldedSections'
+import { DocPage, DocRail, type DocRailItem } from '../../ui/components/DocRail'
+import { LegalSections } from '../../ui/components/LegalSections'
 import { REFUNDS_PATH, SUPPORTER_PATH, TERMS_PATH } from '../../lib/externalLinks'
 import { supporterChatBadgesEnabled } from '../../lib/supporterChatBadgesFlag'
 import { supporterWithdrawalEnabled } from '../../lib/supporterWithdrawal'
@@ -12,27 +13,54 @@ import {
   PrivacyObservesChatUsernames,
   PrivacySeenInChatBody,
 } from '../../ui/components/SupporterChatBadgeCopy'
+import './legal.css'
 
-/** Public privacy policy for StreamPulse (portal + browser extension). Current behavior only. */
+/** The rail: every section, Seen in chat only while its copy shows (launch day). */
+function rail(): ReadonlyArray<DocRailItem> {
+  return [
+    { id: 'privacy-glance', label: 'At a glance' },
+    { id: 'account', label: 'Your account' },
+    ...(supporterChatBadgesEnabled() ? [{ id: 'seen-in-chat', label: 'Seen in chat' }] : []),
+    { id: 'payments', label: 'Payment data' },
+    { id: 'cookies', label: 'Cookies' },
+    { id: 'website-analytics', label: 'Website analytics' },
+    { id: 'feedback-form', label: 'Feedback form' },
+    { id: 'extension-observes', label: 'What the extension sees' },
+    { id: 'sent', label: 'What is sent' },
+    { id: 'stored', label: 'What is stored' },
+    { id: 'services', label: 'Other services' },
+    { id: 'purpose', label: 'Purpose' },
+    { id: 'retention', label: 'Retention and deletion' },
+    { id: 'chrome-web-store', label: 'Chrome Web Store use' },
+    { id: 'pilot', label: 'Pilot features' },
+    { id: 'contact', label: 'Contact' },
+    { id: 'related', label: 'Related documents' },
+    { id: 'changes', label: 'Changes' },
+  ]
+}
+
+/**
+ * Public privacy policy for StreamPulse (portal + browser extension). Current behavior only.
+ *
+ * Layout: board site-pages-30nov, Legal reader ★A (30 Nov): a rail of every
+ * section beside one column, all sections open, a # link on each heading.
+ */
 export default function Privacy() {
   return (
     <PublicLayout>
-      <article className="panel public-document" data-testid="privacy-policy">
-        <p className="muted public-document__back">
-          <Link to="/" className="text-zinc-400 hover:text-white inline-flex items-center gap-1">← StreamPulse Home</Link>
-        </p>
-        <header className="mb-6 border-b border-white/[0.08] pb-6">
+      <DocPage testId="privacy-policy" rail={<DocRail title="Sections" items={rail()} />}>
+        <header>
           <h1>Privacy Policy</h1>
-          <p className="mt-2 text-sm text-zinc-400">
-            Last updated: November 26, 2026 · Applies to <code className="font-mono text-zinc-300">streampulse.stream</code> and the StreamPulse browser extension (Chrome, Brave, Edge and Firefox).
+          <p className="doc__meta">
+            Last updated: November 26, 2026 · Applies to <code>streampulse.stream</code> and the StreamPulse browser extension (Chrome, Brave, Edge and Firefox).
           </p>
         </header>
 
         {/* Six plain lines first, then the full policy (audit row 1, Aron 11-02). The
             sections below are the policy; this box only points at them. */}
-        <section className="public-glance" aria-labelledby="privacy-glance">
-          <h2 id="privacy-glance" className="!mt-0">At a glance</h2>
-          <ul>
+        <section aria-labelledby="privacy-glance">
+          <h2 id="privacy-glance" className="sr-only">At a glance</h2>
+          <ul className="legal-glance">
             <li>
               StreamPulse shows minute-by-minute totals of Twitch chat and emotes. The extension and
               this site do not expose raw chat messages or chatter identity to users{supporterChatBadgesEnabled() ? PRIVACY_CHATTER_IDENTITY_EXCEPTION : ''}.
@@ -51,23 +79,10 @@ export default function Privacy() {
               Questions: <a href="mailto:privacy@streampulse.stream">privacy@streampulse.stream</a>
             </li>
           </ul>
-          <nav className="public-toc" aria-label="On this page">
-            <a href="#account">Account</a>
-            <a href="#payments">Payments</a>
-            <a href="#cookies">Cookies</a>
-            <a href="#website-analytics">Website analytics</a>
-            <a href="#extension-observes">What the extension sees</a>
-            <a href="#sent">What is sent</a>
-            <a href="#stored">What is stored</a>
-            <a href="#services">Other services</a>
-            <a href="#retention">Retention</a>
-            <a href="#pilot">Pilot and future features</a>
-            <a href="#contact">Contact</a>
-          </nav>
         </section>
 
-        {/* Each h2 below opens a section that folds under its heading (FoldedSections). */}
-        <FoldedSections>
+        {/* Every h2 below gets a # link to itself (LegalSections). */}
+        <LegalSections>
         <h2 id="account">Your account, if you create one</h2>
         <p data-testid="privacy-installation-account">
           <strong>Extension-only connections.</strong> The extension generates a random installation
@@ -678,8 +693,8 @@ export default function Privacy() {
 
         <h2 id="changes">Changes</h2>
         <p>Material changes to this policy will be reflected on this page with an updated date.</p>
-        </FoldedSections>
-      </article>
+        </LegalSections>
+      </DocPage>
     </PublicLayout>
   )
 }

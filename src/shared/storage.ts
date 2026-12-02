@@ -407,7 +407,7 @@ function normalizeProtectLoginList(value: unknown): string[] {
   )].sort()
 }
 
-function normalizeProtectSyncStorageState(value: unknown): ProtectSyncStorageState {
+export function normalizeProtectSyncStorageState(value: unknown): ProtectSyncStorageState {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return { serverConfirmed: [], tombstones: [], channels: {} }
   }

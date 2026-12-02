@@ -1,11 +1,22 @@
 import { Link } from 'react-router-dom'
 import { buildAnalyticsHref } from '../../lib/analyticsLinks'
+import recaps from '../../generated/recap-page-list.json'
 import './streamer-chat-stats.css'
 
 interface FeaturedStreamer {
   name: string
   login: string
   handleLabel?: string
+}
+
+const reviewedChannels = (recaps as ReadonlyArray<{ path: string; heading: string; channelName?: string }>)
+  .filter(page => page.channelName)
+
+export function ReviewedChannelStatsLinks() {
+  if (!reviewedChannels.length) return null
+  return <nav aria-label="Reviewed channel stats"><ul className="streamer-chat-stats__samples">
+    {reviewedChannels.map(page => <li key={page.path}><Link to={page.path}>{page.heading}</Link></li>)}
+  </ul></nav>
 }
 
 /** Curated channels with measured history. Alphabetical, not a search-volume ranking. */

@@ -255,9 +255,20 @@ test.describe('public surface audit', () => {
 
   test('Help sections follow its table of contents', async ({ page }) => {
     await page.goto('/help')
-    const toc = await page.getByRole('navigation', { name: 'On this page' }).getByRole('link').allInnerTexts()
-    const headings = await page.getByTestId('help-page').locator('h2').allInnerTexts()
-    expect(headings.slice(0, toc.length)).toEqual(toc)
+    // The rail (board site-pages-30nov, Help ★A) lists the sections and, under Fix problems, its cards with
+    // short labels: every link has a target, the targets come in the rail's order, and the top-level links
+    // are the page's sections in order.
+    const rail = page.getByRole('navigation', { name: 'On this page' })
+    const order = await rail.getByRole('link').evaluateAll((links) => links.map((link) => {
+      const target = document.getElementById(link.getAttribute('href')!.slice(1))
+      return target ? [...document.querySelectorAll('[data-testid="help-page"] [id]')].indexOf(target) : -1
+    }))
+    expect(order.length).toBeGreaterThan(5)
+    expect(order.every((index) => index >= 0)).toBe(true)
+    expect(order).toEqual([...order].sort((a, b) => a - b))
+    const top = await rail.locator(':scope > ol > li > a').evaluateAll((links) => links.map((link) => link.getAttribute('href')!.slice(1)))
+    const sections = await page.getByTestId('help-page').locator('section[id]').evaluateAll((list) => list.map((section) => section.id))
+    expect(sections.slice(0, top.length)).toEqual(top)
   })
 
   test('old documentation addresses open Help while unknown documentation routes retain not-found metadata', async ({ page }) => {
@@ -276,7 +287,7 @@ test.describe('public surface audit', () => {
     await expect(page.getByRole('alert')).toContainText(/could not be completed/i)
     await expect(page.getByText('All Systems Operational')).toHaveCount(0)
     await expect(page.getByText('Reported Services Operational')).toHaveCount(0)
-    await expect(page.getByTestId('status-overall')).toHaveText('Down')
+    await expect(page.getByTestId('status-overall').locator('.status-verdict__word')).toHaveText('Down')
     await expect(page.getByText('Down', { exact: true })).toHaveCount(4)
     await expect(page.getByText('Working', { exact: true })).toHaveCount(0)
   })

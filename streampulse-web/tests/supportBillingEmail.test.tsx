@@ -7,8 +7,9 @@ describe('billing email help', () => {
   it('gives signed-in and lost-browser routes without promising a cancellation', () => {
     render(<MemoryRouter><Help /></MemoryRouter>)
     const heading = screen.getByRole('heading', { name: "Can't get into your billing email?" })
-    const section = heading.closest('section')!
-    expect(section.id).toBe('billing-email')
+    // The problem is a card (board site-pages-30nov, Help ★A); its heading keeps the old section id.
+    const section = heading.closest('details')!
+    expect(heading.id).toBe('billing-email')
     expect(section.textContent).toContain('Manage subscription and change the email')
     expect(section.textContent).toContain("We'll review your request to stop future renewals")
     expect(section.textContent).toContain('If the old subscription is still active, you could be charged for both')

@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import Status, { QUIET_ONLY_LINE } from '../src/routes/public/Status'
+import Status, { QUIET_ONLY_LINE, QUIET_ONLY_WORD } from '../src/routes/public/Status'
 
 vi.mock('../src/lib/apiClient', async importOriginal => ({
   ...await importOriginal<typeof import('../src/lib/apiClient')>(),
@@ -15,18 +15,21 @@ const response = (body: unknown, status = 200) => new Response(JSON.stringify(bo
 
 /** The three plain rows, by name, with the word each shows. */
 function rows() {
-  const cards = [...document.querySelectorAll('.status-card')]
-  return Object.fromEntries(cards.map(card => [
-    card.querySelector('.status-card__label')!.textContent!,
-    card.querySelector('.status-card__indicator')!.textContent!,
+  const all = [...document.querySelectorAll('.status-row')]
+  return Object.fromEntries(all.map(row => [
+    row.querySelector('.status-row__label')!.textContent!,
+    row.querySelector('.status-row__state')!.textContent!,
   ]))
 }
-const overall = () => screen.getByTestId('status-overall').textContent
+/** The verdict's one word (board site-pages-30nov, Status ★A). */
+const overall = () => screen.getByTestId('status-overall').querySelector('.status-verdict__word')!.textContent
+const verdictLine = () => screen.getByTestId('status-overall').querySelector('.status-verdict__text p')?.textContent
+const verdictTone = () => screen.getByTestId('status-overall').getAttribute('data-tone')
 
 describe('public Status', () => {
   beforeEach(() => vi.restoreAllMocks())
 
-  it('shows the cards at once while checking, with the probe line where "Checked" goes', async () => {
+  it('shows the rows at once while checking, with the probe line where "Checked" goes', async () => {
     let answer: (value: Response) => void = () => {}
     vi.stubGlobal('fetch', vi.fn()
       .mockReturnValueOnce(new Promise<Response>(resolve => { answer = resolve }))
@@ -34,23 +37,24 @@ describe('public Status', () => {
     render(<MemoryRouter><Status /></MemoryRouter>)
     expect(overall()).toBe('Checking systems…')
     expect(rows()).toEqual({ 'Website': 'Checking…', 'Live chat tracking': 'Checking…', 'Twitch panel data': 'Checking…' })
-    // Nothing between the header and the cards that could collapse when the checks answer.
-    const grid = document.querySelector('.status-grid')!
-    expect(grid.previousElementSibling!.tagName).toBe('HEADER')
+    // Nothing between the verdict and the rows that could collapse when the checks answer.
+    const list = document.querySelector('.status-rows')!
+    expect(list.previousElementSibling!.tagName).toBe('HEADER')
     const probing = screen.getByTestId('status-probing')
     expect(probing.textContent).toBe('Probing StreamPulse services…')
-    expect(probing.previousElementSibling).toBe(grid)
+    const place = probing.parentElement!
+    expect(place.className).toBe('status-verdict__check')
     expect(screen.queryByTestId('status-checked')).toBeNull()
+    // The button is there from the start, marked busy, so focus never has to move.
+    expect(screen.getByRole('button', { name: 'Checking…' }).getAttribute('aria-disabled')).toBe('true')
 
     answer(response({ status: 'operational', components: { api: 'operational', corpus: 'operational', coverage: 'operational' } }))
     const checked = await screen.findByTestId('status-checked')
     // The Checked line takes the probe line's place, in the same type and spacing.
     expect(screen.queryByTestId('status-probing')).toBeNull()
-    expect(checked.previousElementSibling).toBe(grid)
-    for (const name of ['mt-4', 'text-sm', 'text-zinc-400']) {
-      expect(probing.classList.contains(name), name).toBe(true)
-      expect(checked.classList.contains(name), name).toBe(true)
-    }
+    expect(checked.parentElement!.className).toBe('status-verdict__check')
+    expect(checked.className).toBe(probing.className)
+    expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy()
     expect(rows()).toEqual({ 'Website': 'Working', 'Live chat tracking': 'Working', 'Twitch panel data': 'Working' })
   })
 
@@ -59,7 +63,8 @@ describe('public Status', () => {
       .mockResolvedValueOnce(response({ status: 'operational', components: { api: 'operational', corpus: 'degraded', coverage: 'operational' } }))
       .mockResolvedValueOnce(response({ ok: true, version: '0.2.41' })))
     render(<MemoryRouter><Status /></MemoryRouter>)
-    await waitFor(() => expect(overall()).toBe(QUIET_ONLY_LINE))
+    await waitFor(() => expect(overall()).toBe(QUIET_ONLY_WORD))
+    expect(verdictLine()).toBe(QUIET_ONLY_LINE)
     expect(rows()).toEqual({ 'Website': 'Working', 'Live chat tracking': 'Slow', 'Twitch panel data': 'Working' })
     expect(screen.getByTestId('status-checked').textContent).toMatch(/^Checked \d{1,2}:\d{2}/)
     // No operator words on the page itself.
@@ -73,8 +78,9 @@ describe('public Status', () => {
       .mockResolvedValueOnce(response({ status: 'degraded', degraded: true, components: { api: 'operational', corpus: 'operational', coverage: 'degraded' } }))
       .mockResolvedValueOnce(response({ ok: true })))
     const quiet = render(<MemoryRouter><Status /></MemoryRouter>)
-    await waitFor(() => expect(overall()).toBe(QUIET_ONLY_LINE))
-    expect(screen.getByTestId('status-overall').className).not.toContain('amber')
+    await waitFor(() => expect(overall()).toBe(QUIET_ONLY_WORD))
+    expect(verdictLine()).toBe(QUIET_ONLY_LINE)
+    expect(verdictTone()).toBe('unknown')
     quiet.unmount()
 
     vi.stubGlobal('fetch', vi.fn()
@@ -82,7 +88,7 @@ describe('public Status', () => {
       .mockResolvedValueOnce(response({ ok: true })))
     const api = render(<MemoryRouter><Status /></MemoryRouter>)
     await waitFor(() => expect(overall()).toBe('Slow'))
-    expect(screen.getByTestId('status-overall').className).toContain('amber')
+    expect(verdictTone()).toBe('slow')
     api.unmount()
 
     vi.stubGlobal('fetch', vi.fn()
@@ -98,7 +104,7 @@ describe('public Status', () => {
       .mockResolvedValueOnce(response({ ok: true })))
     render(<MemoryRouter><Status /></MemoryRouter>)
     await waitFor(() => expect(overall()).toBe('Slow'))
-    expect(screen.getByTestId('status-overall').className).toContain('amber')
+    expect(verdictTone()).toBe('slow')
   })
 
   it('reads a failing component as Down and a failing extension probe as a Down panel', async () => {
@@ -110,12 +116,33 @@ describe('public Status', () => {
     expect(rows()).toEqual({ 'Website': 'Working', 'Live chat tracking': 'Down', 'Twitch panel data': 'Down' })
   })
 
-  it('reads a network failure as "Couldn\'t check", never Down, and offers Retry', async () => {
+  it('reads a network failure as "Couldn\'t check", never Down, and offers Check again', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
     render(<MemoryRouter><Status /></MemoryRouter>)
-    await screen.findByRole('button', { name: 'Retry' })
+    await screen.findByRole('button', { name: 'Check again' })
     expect(Object.values(rows())).toEqual(['Couldn\'t check', 'Couldn\'t check', 'Couldn\'t check'])
     expect(document.body.textContent).not.toMatch(/\bDown\b/)
+  })
+
+  it('keeps keyboard focus on Check again through a re-check, and ignores presses while it runs', async () => {
+    const answers: Array<(value: Response) => void> = []
+    const fetch = vi.fn(() => new Promise<Response>(resolve => { answers.push(resolve) }))
+    vi.stubGlobal('fetch', fetch)
+    render(<MemoryRouter><Status /></MemoryRouter>)
+    answers.splice(0).forEach(answer => answer(response({ status: 'operational', ok: true })))
+    const button = await screen.findByRole('button', { name: 'Check again' })
+    button.focus()
+    button.click()
+    await waitFor(() => expect(button.textContent).toBe('Checking…'))
+    expect(document.activeElement).toBe(button)
+    expect(button.getAttribute('aria-disabled')).toBe('true')
+    const asked = fetch.mock.calls.length
+    button.click()
+    expect(fetch.mock.calls.length).toBe(asked)
+    answers.splice(0).forEach(answer => answer(response({ status: 'operational', ok: true })))
+    await waitFor(() => expect(button.textContent).toBe('Check again'))
+    expect(document.activeElement).toBe(button)
+    expect(button.hasAttribute('aria-disabled')).toBe(false)
   })
 
   it('keeps a reported "down" as Down when only the panel check could not run', async () => {
@@ -124,7 +151,7 @@ describe('public Status', () => {
       .mockRejectedValueOnce(new TypeError('Failed to fetch')))
     render(<MemoryRouter><Status /></MemoryRouter>)
     await waitFor(() => expect(overall()).toBe('Down'))
-    expect(screen.getByTestId('status-overall').className).toContain('red')
+    expect(verdictTone()).toBe('down')
   })
 
   it('never reads a panel as working while its coverage is unknown', async () => {
@@ -136,22 +163,22 @@ describe('public Status', () => {
     expect(rows()).toEqual({ 'Website': 'Working', 'Live chat tracking': 'Working', 'Twitch panel data': 'Unknown' })
   })
 
-  it('keeps build and provenance facts behind a Details toggle, closed by default', async () => {
+  it('shows the build and provenance facts in a panel under the rows, not behind a toggle', async () => {
     vi.stubGlobal('fetch', vi.fn()
       .mockResolvedValueOnce(response({ status: 'up', updatedAt: '2026-08-01T12:00:00Z' }))
       .mockResolvedValueOnce(response({ ok: true, version: '0.2.41' })))
     render(<MemoryRouter><Status /></MemoryRouter>)
     await waitFor(() => expect(screen.getByTestId('status-checked')).toBeTruthy())
-    const details = screen.getByTestId('status-details') as HTMLDetailsElement
-    expect(details.open).toBe(false)
-    expect(within(details).getByText('Details', { selector: 'summary' })).toBeTruthy()
-    expect(within(details).getByText('Portal Build')).toBeTruthy()
+    const details = screen.getByTestId('status-details')
+    expect(details.tagName).toBe('SECTION')
+    expect(details.closest('details')).toBeNull()
+    expect(within(details).getByText('Website build')).toBeTruthy()
     expect(within(details).getByText('v1.2.3')).toBeTruthy()
-    expect(within(details).getByText('API version v0.2.41')).toBeTruthy()
-    expect(within(details).getByText('Public status does not expose fleet counts or packet loss')).toBeTruthy()
+    expect(within(details).getByText('api.streampulse.stream · v0.2.41')).toBeTruthy()
+    expect(screen.getByText('Public status does not expose fleet counts or packet loss')).toBeTruthy()
   })
 
-  it('keeps an active incident in view, outside the Details toggle', async () => {
+  it('keeps an active incident in view, outside the details panel', async () => {
     vi.stubGlobal('fetch', vi.fn()
       .mockResolvedValueOnce(response({ status: 'degraded', incident: 'Chat tracking is catching up.' }))
       .mockResolvedValueOnce(response({ ok: true })))
@@ -175,7 +202,7 @@ describe('public Status', () => {
       .mockResolvedValueOnce(response({ ok: true, version: 'vv0.2.41' })))
     render(<MemoryRouter><Status /></MemoryRouter>)
     await waitFor(() => expect(overall()).toBe('Working'))
-    expect(screen.getByText('API version v0.2.41')).toBeTruthy()
+    expect(screen.getByText('api.streampulse.stream · v0.2.41')).toBeTruthy()
     expect(screen.getAllByText('Unknown').length).toBeGreaterThanOrEqual(2)
     expect(screen.getByText('Public status does not expose fleet counts or packet loss')).toBeTruthy()
     expect(screen.queryByText(/500\/500|0% packet loss/i)).toBeNull()
@@ -188,7 +215,7 @@ describe('public Status', () => {
       .mockResolvedValueOnce(response({ ok: true, version: '0.2.41' })))
     render(<MemoryRouter><Status /></MemoryRouter>)
     await waitFor(() => expect(overall()).toBe('Down'))
-    expect(screen.getByText('API version v0.2.41')).toBeTruthy()
+    expect(screen.getByText('api.streampulse.stream · v0.2.41')).toBeTruthy()
     expect(screen.getAllByText('Down').length).toBeGreaterThan(0)
     expect(screen.queryByText('Just now')).toBeNull()
   })
@@ -219,7 +246,7 @@ describe('public Status', () => {
       .mockResolvedValueOnce(response({ ok: true, version })))
     render(<MemoryRouter><Status /></MemoryRouter>)
     await waitFor(() => expect(overall()).toBe('Working'))
-    expect(screen.getByText('API version Unknown')).toBeTruthy()
+    expect(screen.getByText('api.streampulse.stream · Unknown')).toBeTruthy()
     expect(screen.queryByText(/Active incident/)).toBeNull()
   })
 })
