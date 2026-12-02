@@ -27,6 +27,12 @@ export function TickerTape({
   const scrollerRef = useRef<HTMLDivElement>(null)
   const announcementRef = useRef<string | undefined>()
   const [paused, setPaused] = useState(false)
+  // A pointer or keyboard focus on the chips holds the tape still, so a focused chip never drifts out of view (WCAG 2.4.11).
+  // The Pause button sits outside the chips, so Resume restarts the tape while the button keeps focus.
+  const [held, setHeld] = useState(false)
+  const pointerInside = useRef(false)
+  const focusInside = useRef(false)
+  const syncHeld = () => setHeld(pointerInside.current || focusInside.current)
   const [measuredOverflow, setMeasuredOverflow] = useState(false)
   const isOverflowing = overflowing || measuredOverflow
   const eligible = isOverflowing && motionEnabled && autoScroll === 'overflow'
@@ -54,7 +60,7 @@ export function TickerTape({
   }, [itemIds, children])
 
   useEffect(() => {
-    if (!eligible || paused) return
+    if (!eligible || paused || held) return
     const scroller = scrollerRef.current
     if (!scroller) return
 
@@ -83,16 +89,24 @@ export function TickerTape({
     }
     frame = requestAnimationFrame(step)
     return () => cancelAnimationFrame(frame)
-  }, [eligible, paused, itemIds])
+  }, [eligible, paused, held, itemIds])
 
   const items = Children.toArray(children)
   return (
-    <div className="session-signal-ticker">
+    <div className="session-signal-ticker" data-held={held ? '' : undefined}>
       <div
         ref={scrollerRef}
         className="session-signal-scroller"
         data-testid="ticker-scroller"
         tabIndex={0}
+        onPointerEnter={() => { pointerInside.current = true; syncHeld() }}
+        onPointerLeave={() => { pointerInside.current = false; syncHeld() }}
+        onFocus={() => { focusInside.current = true; syncHeld() }}
+        onBlur={(event) => {
+          if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return
+          focusInside.current = false
+          syncHeld()
+        }}
         onKeyDown={(event) => {
           if (event.currentTarget !== event.target) return
           if (event.key === 'Home') {

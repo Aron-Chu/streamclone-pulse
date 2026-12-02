@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
+import { Pause, Play } from 'lucide-react'
 import { cn } from '../../primitives/cn'
 import { ResilientImage } from '../ResilientImage'
 import { TICKER_PICTURE_PX, type TickerItem } from './landingData'
@@ -44,13 +45,16 @@ function TickerItems({ items, round }: { items: TickerItem[]; round: boolean }) 
 /**
  * Horizontal auto-scrolling ticker. Two identical tracks in a marquee wrapper
  * keep the loop seamless (avoids the stutter from duplicated inline items).
+ * It holds still under a pointer, and its Pause button stops it for touch and keyboard too
+ * (WCAG 2.2.2); under reduced motion it never moves and the button is hidden (landing.css).
  */
 export function EmoteTicker({ variant, label, icon, items }: EmoteTickerProps) {
+  const [paused, setPaused] = useState(false)
   if (items.length === 0) return null
   const round = variant === 'b'
 
   return (
-    <div className={cn('sl-ticker', variant === 'a' ? 'sl-ticker--a' : 'sl-ticker--b')}>
+    <div className={cn('sl-ticker', variant === 'a' ? 'sl-ticker--a' : 'sl-ticker--b')} data-paused={paused ? '' : undefined}>
       <span className="sl-ticker__lbl">
         <span className="sl-dot" aria-hidden="true" />
         {icon}
@@ -65,6 +69,15 @@ export function EmoteTicker({ variant, label, icon, items }: EmoteTickerProps) {
           <TickerItems items={items} round={round} />
         </div>
       </div>
+      <button
+        type="button"
+        className="sl-ticker__pause"
+        aria-pressed={paused}
+        aria-label={`${paused ? 'Play' : 'Pause'} ${label.toLowerCase()}`}
+        onClick={() => setPaused(value => !value)}
+      >
+        {paused ? <Play size={12} aria-hidden="true" /> : <Pause size={12} aria-hidden="true" />}
+      </button>
     </div>
   )
 }

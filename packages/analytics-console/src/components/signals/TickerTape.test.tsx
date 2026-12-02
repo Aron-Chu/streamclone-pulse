@@ -25,6 +25,47 @@ describe('TickerTape', () => {
     expect(screen.queryByRole('button', { name: /ticker/i })).toBeNull()
   })
 
+  it('holds still while a pointer or keyboard focus is on the chips, and moves again once both leave', () => {
+    render(
+      <TickerTape itemIds={['one', 'two']} overflowing motionEnabled autoScroll="overflow">
+        <button type="button">One</button>
+        <button type="button">Two</button>
+      </TickerTape>,
+    )
+    const scroller = screen.getByTestId('ticker-scroller')
+    const tape = scroller.parentElement!
+    const [one, two] = screen.getAllByRole('button', { name: /One|Two/ })
+    expect(tape.hasAttribute('data-held')).toBe(false)
+    fireEvent.focus(one)
+    expect(tape.hasAttribute('data-held')).toBe(true)
+    // Focus moving between chips keeps the hold.
+    fireEvent.blur(one, { relatedTarget: two })
+    expect(tape.hasAttribute('data-held')).toBe(true)
+    fireEvent.pointerEnter(scroller)
+    fireEvent.blur(two, { relatedTarget: document.body })
+    expect(tape.hasAttribute('data-held')).toBe(true)
+    fireEvent.pointerLeave(scroller)
+    expect(tape.hasAttribute('data-held')).toBe(false)
+  })
+
+  it('lets its own Pause button restart the tape while the button keeps focus and the pointer', () => {
+    render(
+      <TickerTape itemIds={['one', 'two']} overflowing motionEnabled autoScroll="overflow">
+        <button type="button">One</button>
+        <button type="button">Two</button>
+      </TickerTape>,
+    )
+    const tape = screen.getByTestId('ticker-scroller').parentElement!
+    const pause = screen.getByRole('button', { name: 'Pause ticker' })
+    fireEvent.pointerEnter(pause)
+    fireEvent.focus(pause)
+    expect(tape.hasAttribute('data-held')).toBe(false)
+    fireEvent.click(pause)
+    fireEvent.click(screen.getByRole('button', { name: 'Resume ticker' }))
+    expect(tape.hasAttribute('data-held')).toBe(false)
+    expect(screen.getByRole('button', { name: 'Pause ticker' }).getAttribute('aria-pressed')).toBe('false')
+  })
+
   it('assigns item ids to one direct track and exposes polite deduplicated updates', () => {
     const { rerender } = render(
       <TickerTape itemIds={['one', 'two']} announcement="Two arrived">
