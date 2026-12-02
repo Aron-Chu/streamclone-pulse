@@ -13,6 +13,12 @@ import { loadedCategories } from '../ui/components/moments/MomentCategoryBrowser
 export const MOMENTS_START_SECONDS = STREAM_OPENING_EDGE_SECONDS
 export const MOMENTS_MIN_X = 1.2
 
+/**
+ * Latest's own filters and an open Latest moment: a URL with any of these is Latest's, not the river's.
+ * History's old links drop them on their way to the river, so a filtered History bookmark stays there.
+ */
+export const LATEST_PARAMS = ['occurred', 'category', 'game', 'q', 'from', 'to', 'sort', 'login', 'stream', 'offset', 'moment', 'story'] as const
+
 /** The strongest ready × (chat or emotes), or null when the hub sent no comparison to judge by. */
 function bestLift(moment: Pick<DiscoveryMoment, 'comparison'>): number | null {
   let best: number | null = null

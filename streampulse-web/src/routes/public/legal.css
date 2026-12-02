@@ -1,0 +1,47 @@
+/* /privacy and /terms (board site-pages-30nov, Legal reader ★A, 30 Nov): every section open beside
+   the rail, the glance facts as a grid, the summary in a panel, and a # link on each heading.
+   Plain CSS on the public tokens so a cold route renders before other styles load. */
+
+/* Privacy: the six plain facts as tiles, each with a teal check. */
+.legal-glance { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 1.75rem 0 0.5rem; padding: 0; list-style: none; }
+.legal-glance > li {
+  position: relative;
+  margin: 0;
+  padding: 14px 14px 14px 42px;
+  border: 1px solid #27272a;
+  border-radius: 12px;
+  background: #0e0e14;
+  color: #d4d4d8;
+  font-size: 0.906rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.legal-glance > li::before {
+  content: '';
+  position: absolute;
+  top: 16px;
+  left: 14px;
+  width: 18px;
+  height: 18px;
+  background: #2dd4bf;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* Terms: the summary in a panel. */
+.legal-sum { margin: 1.5rem 0 0; padding: 18px 20px; border: 1px solid #27272a; border-radius: 12px; background: #0e0e14; color: #e4e4e7; font-size: 1.03rem; line-height: 1.6; }
+
+/* A # beside each heading, for copying a link to it: shown on hover and on keyboard focus, and always,
+   a little dimmer, on touch screens. The heading keeps its spacing; the row carries it. */
+.legal-head { display: flex; align-items: baseline; gap: 0.375rem; margin: 3.5rem 0 0.75rem; }
+.doc__main .legal-head > h2 { margin: 0; }
+.legal-hash { flex: none; padding: 0.25rem 0.375rem; border-radius: 6px; color: #8b8b95; font-size: 1.25rem; font-weight: 500; line-height: 1; text-decoration: none; opacity: 0; transition: opacity 0.2s; }
+.legal-head:hover .legal-hash, .legal-hash:hover, .legal-hash:focus-visible { opacity: 1; }
+.legal-hash:hover { color: #c4b5fd; }
+@media (hover: none) { .legal-hash { opacity: 0.6; } }
+@media (prefers-reduced-motion: reduce) { .legal-hash { transition: none; } }
+@media (max-width: 760px) { .legal-head { margin-top: 2.75rem; } }
+
+@media (max-width: 640px) {
+  .legal-glance { grid-template-columns: minmax(0, 1fr); }
+}

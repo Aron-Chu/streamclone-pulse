@@ -167,6 +167,17 @@ describe('ranked contract', () => {
       expect(() => normalizeRankedDiscovery({ ...raw, items: [{ ...raw.items[0], ...change }] }, scope)).toThrow()
     }
   })
+  it('reads no field beyond the v1 contract: no game id, picture, signal, comparison, VOD or clip', () => {
+    const raw = rankedFixture()
+    Object.assign(raw.items[0], { categoryId: '509658', boxArtUrl: 'https://static-cdn.jtvnw.net/ttv-boxart/509658-{width}x{height}.jpg',
+      profileImageUrl: 'https://static-cdn.jtvnw.net/jtv_user_pictures/creator-profile_image-70x70.png', kind: 'emote_burst',
+      comparison: { chat: { multiplier: 3 } }, vodId: '123456', clipId: 'SomeClip', clipUrl: 'https://clips.twitch.tv/SomeClip', usual: { chatMultiplier: 3 } })
+    const moment = normalizeRankedDiscovery(raw, scope).items[0] as unknown as Record<string, unknown>
+    for (const field of ['categoryId', 'boxArtUrl', 'profileImageUrl', 'reactionSignal', 'comparison', 'vodId', 'clipId', 'clipUrl', 'usual', 'window']) {
+      expect(moment[field], field).toBeUndefined()
+    }
+    expect(moment).toMatchObject({ chatPerMin: 4, emotesPerMin: 2, category: 'Games' })
+  })
   it('rejects fractional source offsets and invalid RFC3339 calendar timestamps', () => {
     expect(() => normalizeRankedDiscovery({ ...rankedFixture(), items: [{ ...rankedFixture().items[0], offsetSeconds: 1.5 }] }, scope)).toThrow()
     expect(() => normalizeRankedDiscovery({ ...rankedFixture(), projectionUpdatedAt: '2026-02-30T00:00:00Z' }, scope)).toThrow()

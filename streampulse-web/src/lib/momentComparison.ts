@@ -66,6 +66,22 @@ export function momentComparisonBadge(comparison?: LiveWireMomentComparison, sig
   return null
 }
 
+/**
+ * The archive's (v2) badge: the server's own multipliers, as sent. The page never
+ * divides a peak by an average itself (F8): a moment the server sent no multiplier
+ * for shows no badge, and a ratio under 1 is not why the moment exists.
+ */
+export function momentUsualBadge(usual?: { chatMultiplier?: number; emoteMultiplier?: number }, signal?: MomentReactionSignal): MomentComparisonBadge | null {
+  const chat = ['Chat', 'chat', usual?.chatMultiplier] as const
+  const emotes = ['Emotes', 'emotes', usual?.emoteMultiplier] as const
+  for (const [label, series, multiplier] of signal === 'emotes' ? [emotes, chat] : [chat, emotes]) {
+    if (multiplier == null || !Number.isFinite(multiplier) || multiplier < 1) continue
+    const words = formatLiftWords(multiplier, series)
+    return { label, series, words, short: multiplierText(multiplier), long: `${words} than this stream's earlier average`, belowBaseline: false }
+  }
+  return null
+}
+
 /** One headline policy for discovery and review. Fallback always names its actual metric. */
 export function momentComparisonSummary(comparison?: LiveWireMomentComparison, signal?: MomentReactionSignal): string | null {
   for (const [label, metric] of comparisonCandidates(comparison, signal)) {

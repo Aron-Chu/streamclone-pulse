@@ -15,7 +15,7 @@ vi.mock('../src/hooks/usePublicHubData', () => ({ usePublicHubData: (options: { 
 
 const tabNames = () => screen.getAllByRole('tab').map(tab => tab.textContent)
 const tabs = () => document.querySelector<HTMLElement>('.moments-tabs')!
-const renderMoments = (url = '/analytics/moments') => render(<MemoryRouter initialEntries={[url]}><AnalyticsMomentsPage /></MemoryRouter>)
+const renderMoments = (url = '/analytics/moments?view=recent') => render(<MemoryRouter initialEntries={[url]}><AnalyticsMomentsPage /></MemoryRouter>)
 
 beforeEach(() => {
   hubReads.length = 0

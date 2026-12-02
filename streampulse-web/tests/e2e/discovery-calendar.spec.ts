@@ -76,81 +76,31 @@ async function installRecentHistory(page: Page, options: HistoryFixtureOptions =
   return { today, firstDay, eventDay, requests }
 }
 
-for (const width of [320, 390, 768, 1440]) {
-  test(`recent History calendar selects an exact UTC day at ${width}px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 })
-    const { firstDay, eventDay, today, requests } = await installRecentHistory(page)
-    await page.goto('/analytics/moments?view=history')
-    const overview = page.getByRole('region', { name: 'Recent activity overview' })
-    await expect(overview).toBeVisible()
-    await expect(overview.locator('.discovery-year__grid button')).toHaveCount(30)
-    await expect(page.getByRole('combobox', { name: 'Activity year' })).toHaveCount(0)
-    await expect(page.getByRole('heading', { name: 'Most active detected moments' })).toBeVisible()
-    const measuredDay = overview.getByRole('button', { name: new RegExp(`^${eventDay}:`) })
-    await expect(measuredDay).toBeVisible()
-    const widthPx = await measuredDay.evaluate(element => element.getBoundingClientRect().width)
-    expect(widthPx).toBeGreaterThanOrEqual(width <= 520 ? 40 : 32)
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-    await measuredDay.click()
-    await expect(measuredDay).toHaveAttribute('aria-pressed', 'true')
-    await expect(page).toHaveURL(new RegExp(`day=${eventDay}`))
-    await expect(page.locator('.moments-result')).toHaveCount(2)
-    await expect.poll(() => requests.some(url =>
-      url.searchParams.get('from') === eventDay && url.searchParams.get('to') === today
-      && url.searchParams.get('sort') === 'volume')).toBe(true)
-    await page.getByRole('button', { name: 'Clear day selection' }).click()
-    await expect.poll(() => requests.some(url => url.searchParams.get('from') === firstDay)).toBe(true)
-  })
-}
+// History is the Day river now (Aron's pick A, 28 Nov): these old History addresses open it, and a
+// server that can't list days says so instead of drawing a quiet archive.
 
-test('old year links explain the retention boundary and recover into recent volume History', async ({ page }) => {
+test('a History outage says the dates could not be checked, offers a retry, and fetches no moments', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 })
+  const { requests } = await installRecentHistory(page, { unavailable: true })
+  await page.goto('/analytics/moments?view=history')
+  await expect(page.getByRole('heading', { name: 'The archive’s dates couldn’t be checked.' })).toBeVisible()
+  const notice = page.locator('.mr-notice')
+  await expect(notice.getByRole('button', { name: 'Try again' })).toBeVisible()
+  await expect(notice.getByRole('link', { name: 'Browse Latest moments' })).toHaveAttribute('href', '/analytics/moments?view=recent')
+  // No day is drawn as a quiet one, and nothing is ranked from a range nobody checked.
+  await expect(page.locator('[data-mark]:not([data-mark="live"])')).toHaveCount(0)
+  expect(requests).toHaveLength(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+})
+
+test('an old creator bookmark keeps its creator on a server that cannot list days yet', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   const { firstDay, requests } = await installRecentHistory(page)
-  const oldYear = Number(firstDay.slice(0, 4)) - 1
-  await page.goto(`/analytics/moments?view=history&year=${oldYear}`)
-  await expect(page.getByText(/History currently covers .* UTC. Choose a recent day/)).toBeVisible()
-  expect(requests).toHaveLength(0) // Invalid filters never fetch a ranked collection.
-  await page.getByRole('button', { name: 'Open recent volume history' }).click()
-  await expect.poll(() => requests.some(url => url.searchParams.get('from') === firstDay && url.searchParams.get('sort') === 'volume')).toBe(true)
-})
-
-test('old creator month bookmarks keep identity and use only retained days', async ({ page }) => {
-  const { today, firstDay, requests } = await installRecentHistory(page)
-  const month = today.slice(0, 7)
-  const from = `${month}-01` > firstDay ? `${month}-01` : firstDay
-  await page.goto(`/analytics/moments?view=recent&collection=history&creator=fixturealpha&month=${month}&calendar=year`)
-  await expect(page).toHaveURL(new RegExp('view=history.*creator=fixturealpha.*month='))
-  await expect(page.getByRole('heading', { name: '@fixturealpha' })).toBeVisible()
-  await expect(page.getByText(`Month ${month} · date filter`)).toBeVisible()
-  await expect.poll(() => requests.some(url => url.searchParams.get('from') === from
-    && url.searchParams.get('to') === today
-    && url.searchParams.get('login') === 'fixturealpha')).toBe(true)
-  expect(requests.every(url => url.searchParams.get('login') === 'fixturealpha')).toBe(true)
-})
-
-test('old creator month bookmarks outside retention explain the limit without dropping the creator', async ({ page }) => {
-  const { today, requests } = await installRecentHistory(page)
-  const oldMonth = utcDay(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 3, 1)).slice(0, 7)
-  await page.goto(`/analytics/moments?view=recent&collection=history&creator=fixturealpha&month=${oldMonth}&calendar=year`)
-  await expect(page.getByRole('heading', { name: '@fixturealpha' })).toBeVisible()
-  await expect(page.getByText(/Older months are not a durable archive/)).toBeVisible()
-  expect(requests).toHaveLength(0) // Invalid month never fetches a ranked collection.
-})
-
-test('unmeasured day and measured zero remain different states', async ({ page }) => {
-  const { eventDay } = await installRecentHistory(page, { detections: 0 })
-  await page.goto('/analytics/moments?view=history')
-  const overview = page.getByRole('region', { name: 'Recent activity overview' })
-  await expect(overview.getByRole('button', { name: new RegExp(`^${eventDay}:`) })).toHaveAttribute('data-state', 'measured')
-  const otherDay = utcDay(Date.parse(eventDay) - DAY)
-  await expect(overview.getByRole('button', { name: new RegExp(`^${otherDay}:`) })).toHaveAttribute('data-state', 'no_measurement')
-  await expect(page.getByText(/No stored detections in this/)).toBeVisible()
-})
-
-test('history outage shows recovery, without turning missing data into a quiet day', async ({ page }) => {
-  await installRecentHistory(page, { unavailable: true })
-  await page.goto('/analytics/moments?view=history')
-  await expect(page.getByRole('heading', { name: 'History unavailable' })).toBeVisible()
-  await expect(page.getByText(/No indexed measurement in this selection/)).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Open recent volume history' })).toHaveCount(0)
-  await expect(page.getByRole('link', { name: 'Browse Latest moments' })).toBeVisible()
+  await page.goto(`/analytics/moments?view=recent&collection=history&creator=fixturealpha&month=${firstDay.slice(0, 7)}&calendar=year`)
+  await expect(page.getByRole('heading', { name: 'This server’s archive can’t list days yet.' })).toBeVisible()
+  await expect(page).toHaveURL(/[?&]creator=fixturealpha/)
+  await expect(page).toHaveURL(/[?&]scope=creator/)
+  await expect(page.getByRole('button', { name: 'Show every channel, not only fixturealpha' })).toBeVisible()
+  await expect(page.getByRole('tab')).toHaveCount(0)
+  expect(requests).toHaveLength(0)
 })

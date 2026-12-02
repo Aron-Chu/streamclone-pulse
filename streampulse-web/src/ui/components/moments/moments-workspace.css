@@ -10,11 +10,11 @@
 
 .moments-workspace * { box-sizing: border-box; }
 .moments-workspace h1 { margin: 0; font-size: 26px; letter-spacing: -0.5px; }
-.moments-workspace h2 { margin: 0 0 14px; font-size: 18px; }
-.moments-workspace p { margin: 8px 0 14px; line-height: 1.55; }
+.moments-workspace h2:where(:not(.maa *, .maa-notice *, .mr *)) { margin: 0 0 14px; font-size: 18px; }
+.moments-workspace p:where(:not(.maa *, .maa-notice *, .mr *)) { margin: 8px 0 14px; line-height: 1.55; }
 .moments-workspace small,
 .moments-muted { color: var(--fma-muted, hsl(var(--sc-muted-foreground))); font-size: 12px; line-height: 1.5; text-wrap: pretty; }
-.moments-workspace a { color: var(--fma-accent-text, hsl(var(--sc-chart-3))); text-underline-offset: 0.18em; }
+.moments-workspace a:where(:not(.maa *, .maa-notice *, .mr *)) { color: var(--fma-accent-text, hsl(var(--sc-chart-3))); text-underline-offset: 0.18em; }
 .moments-muted a { text-decoration: underline; }
 
 .moments-heading {
@@ -34,7 +34,8 @@
 /* The browser's default placeholder grey reads at ~4.2:1 here; the theme's muted text clears 4.5:1. */
 .moments-workspace :is(input, textarea)::placeholder { color: var(--fma-muted, hsl(var(--sc-muted-foreground))); opacity: 1; }
 
-.moments-workspace button,
+/* The Moments archive (.maa) and the Day river (.mr) draw their own buttons, so these rules leave them out (the shared select keeps them); :where adds no specificity. */
+.moments-workspace button:where(:not(.maa *, .mr *), .moment-select > button, .moments-notice button),
 .moments-workspace input,
 .moments-workspace select,
 .moments-actions a,
@@ -50,7 +51,7 @@
   font-size: 13px;
 }
 
-.moments-workspace button,
+.moments-workspace button:where(:not(.maa *, .mr *), .moment-select > button, .moments-notice button),
 .moments-actions a,
 .moments-back {
   display: inline-flex;
@@ -60,11 +61,11 @@
   text-decoration: none;
 }
 
-.moments-workspace button:hover:not(:disabled),
+.moments-workspace button:where(:not(.maa *, .mr *), .moment-select > button, .moments-notice button):hover:not(:disabled),
 .moments-actions a:hover,
 .moments-back:hover { background: var(--sp-surface-3, var(--fma-dim, hsl(var(--sc-muted)))); }
-.moments-workspace button:disabled { cursor: default; opacity: 0.65; }
-.moments-workspace button[aria-pressed="true"] { border-color: var(--fma-accent, hsl(var(--sc-chart-3))); color: var(--fma-accent-text, hsl(var(--sc-chart-3))); }
+.moments-workspace button:where(:not(.maa *, .mr *), .moment-select > button, .moments-notice button):disabled { cursor: default; opacity: 0.65; }
+.moments-workspace button:where(:not(.maa *, .mr *), .moment-select > button, .moments-notice button)[aria-pressed="true"] { border-color: var(--fma-accent, hsl(var(--sc-chart-3))); color: var(--fma-accent-text, hsl(var(--sc-chart-3))); }
 .moments-workspace :is(button, input, select, a, summary):focus-visible,
 .moments-workspace [tabindex]:focus-visible { outline: 2px solid var(--fma-accent-text, hsl(var(--sc-chart-3))); outline-offset: 2px; }
 
@@ -112,6 +113,8 @@
 .moments-tabs.moments-tabs-two { grid-template-columns: repeat(2, minmax(6.5rem, 1fr)); }
 .moments-tabs-two .moments-tab-indicator { width: calc((100% - 8px) / 2); }
 .moments-tabs-two[data-view="saved"] .moments-tab-indicator { transform: translateX(100%); }
+/* The way back to the Day river from the views still reached by their own address (28 Nov). */
+.moments-workspace .moments-all-link { margin: 0 0 10px; font-size: 14px; }
 /* With the Clips tab on, the tab set varies, so the indicator follows the selected tab's index. */
 .moments-tabs.moments-tabs-indexed[data-view] .moments-tab-indicator { transform: translateX(calc(var(--moments-tab-index, 0) * 100%)); }
 .moments-explore { min-width: 0; }
@@ -413,9 +416,9 @@ a.moments-creator-link:hover strong { text-decoration: underline; text-underline
 .moments-workspace :is(button,a,input,select,summary):focus-visible { outline: 2px solid var(--fma-accent-text); outline-offset: 3px; }
 @media (prefers-reduced-motion: no-preference) {
   .moments-loading__row, .moments-loading-top { animation: moments-loading-breathe 1.8s ease-in-out infinite alternate; }
-  .moments-workspace :is(button,a,select,input) { transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease, scale 260ms cubic-bezier(.34, 1.56, .64, 1); }
+  .moments-workspace :is(button,a,select,input):not(.mr *) { transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease, scale 260ms cubic-bezier(.34, 1.56, .64, 1); }
   /* the approved press (2026-10-21): a button dips and springs back; cards and wide rows dip less */
-  .moments-workspace button:not(:disabled):active { scale: .96; transition-duration: 140ms, 140ms, 140ms, 140ms, 70ms; }
+  .moments-workspace button:where(:not(.maa *, .mr *), .moment-select > button, .moments-notice button):not(:disabled):active { scale: .96; transition-duration: 140ms, 140ms, 140ms, 140ms, 70ms; }
   .moments-workspace :is(.moments-category-track > button, .nc-card-hit):not(:disabled):active { scale: .985; }
 }
 @keyframes moments-loading-breathe { from { opacity: .5; } to { opacity: .9; } }
@@ -518,7 +521,7 @@ a.moments-creator-link:hover strong { text-decoration: underline; text-underline
   .moments-result,
   .moments-inline { scroll-margin-block-start: 120px; }
   .moments-idle { display: none; }
-  .moments-workspace button,
+  .moments-workspace button:where(:not(.maa *, .mr *), .moment-select > button, .moments-notice button),
   .moments-workspace input,
   .moments-workspace select,
   .moments-actions a,

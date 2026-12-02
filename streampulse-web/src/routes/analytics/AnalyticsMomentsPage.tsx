@@ -8,7 +8,8 @@ import { usePublicHubData } from '../../hooks/usePublicHubData'
 import { useRankedDiscovery, useRankedRetention } from '../../hooks/useDiscoveryCatalogue'
 import { useMomentProfiles } from '../../hooks/useMomentProfiles'
 import { readRankedScope, readHistoryRankedScope, rankedEmptyMessage, type RankedScope } from '../../lib/discoveryCatalogue'
-import { HistoryExplorerControls } from '../../ui/components/moments/HistoryExplorerControls'
+import { ARCHIVE_EMPTY_MESSAGE } from '../../lib/discoveryAvailability'
+import { archiveScopeParams } from '../../lib/momentsArchive'
 import { RankedExploreControls } from '../../ui/components/moments/RankedExploreControls'
 import { resolveLivePulseMoments } from '../../lib/figmaSessionAnalytics'
 import { fromHubMoment, uniqueDiscoveryMoments,
@@ -50,9 +51,10 @@ import { newsroomProfileUrl } from '../../lib/newsroomProfiles'
 import { creatorHistoryHref } from '../../lib/creatorHistoryHref'
 import type { PublicHubLoadSource } from '../../lib/publicHub'
 import { nativeClipsEnabled } from '../../lib/nativeClipsFlag'
-import { momentLiftLine, momentsGameName, momentsGames, shownOnMomentsPage } from '../../lib/momentsPage'
+import { LATEST_PARAMS, momentLiftLine, momentsGameName, momentsGames, shownOnMomentsPage } from '../../lib/momentsPage'
 import { isExactCategoryBoxArt } from '../../lib/momentCategoryArtwork'
 import { MomentsGameRow } from '../../ui/components/moments/MomentsGameRow'
+import { MomentsRiver } from '../../ui/components/moments/MomentsRiver'
 import '../../ui/components/analytics/figma-analytics.css'
 import '../../ui/components/moments/moments-workspace.css'
 
@@ -60,6 +62,8 @@ const clipsBuildFlag = import.meta.env.VITE_PUBLIC_NATIVE_CLIPS
 /** null in a production build without the flag, so the clip library isn't bundled at all. */
 const NativeClipsLibrary = !import.meta.env.PROD || clipsBuildFlag === 'on' || clipsBuildFlag === '1'
   ? lazy(() => import('../../ui/components/clips/NativeClipsLibrary')) : null
+// History's archive loads only when History opens, so a Latest visit doesn't download it.
+const MomentsArchive = lazy(() => import('../../ui/components/moments/MomentsArchive').then(module => ({ default: module.MomentsArchive })))
 
 const present = (value?: number) => value != null && Number.isFinite(value) ? value.toLocaleString(undefined, { maximumFractionDigits: 1 }) : 'Unavailable'
 const valid = (moment: DiscoveryMoment | null): moment is DiscoveryMoment => moment !== null
@@ -464,9 +468,26 @@ function MomentDetail({ moment: suppliedMoment, variant, onClose, saved, onSourc
   </section>
 }
 
+/**
+ * The Day river (Aron's pick, 28 Nov) is the Moments page: the bare URL and History's links.
+ * Latest, Saved, Clips and Explore keep their own views; an open History selection keeps the archive.
+ */
+export function showsMomentsRiver(params: URLSearchParams): boolean {
+  const view = params.get('view')
+  if (view === 'history' || params.get('collection') === 'history') return !isSelectionParams(params)
+  return !view && !LATEST_PARAMS.some(key => params.has(key))
+}
+
 export default function AnalyticsMomentsPage() {
   const [params] = useSearchParams()
-  return params.get('view') === 'sessions' ? <LegacyMomentSession /> : <MomentsWorkspace />
+  return params.get('view') === 'sessions' ? <LegacyMomentSession /> : showsMomentsRiver(params) ? <MomentsRiverPage /> : <MomentsWorkspace />
+}
+
+function MomentsRiverPage() {
+  return <AnalyticsFigmaShell hideSidebar><main id="analytics-main" className="moments-workspace" tabIndex={-1}>
+    <header className="moments-heading"><div><h1>Moments</h1><p>Every big chat reaction, day by day, back to the start of the archive.</p></div><nav aria-label="More activity"><Link to="/analytics/moments?view=recent">Latest moments</Link> · <Link to="/analytics">Live activity →</Link></nav></header>
+    <MomentsRiver avatar={moment => <MomentAvatar moment={moment} />} />
+  </main></AnalyticsFigmaShell>
 }
 
 function MomentsWorkspace() {
@@ -501,7 +522,10 @@ function MomentsWorkspace() {
   const certifiedClock = retention.asOf ? new Date(retention.asOf) : rankedClock
   let rankedScope: RankedScope | null = null, rankedValidation = ''
   if (retention.from && retention.throughExclusive) {
-    try { rankedScope = historyMode ? readHistoryRankedScope(params, certifiedClock, retention.from, retention.throughExclusive) : readRankedScope(params, certifiedClock, retention.from, retention.throughExclusive) }
+    // History is the month archive: with no month or day asked, it reads the newest certified month.
+    // One reader per view for both contracts: the availability read says which one this server speaks.
+    const version = retention.schemaVersion ?? 1
+    try { rankedScope = historyMode ? readHistoryRankedScope(archiveScopeParams(params, certifiedClock, retention.from, retention.throughExclusive, version), certifiedClock, retention.from, retention.throughExclusive, version) : readRankedScope(params, certifiedClock, retention.from, retention.throughExclusive, version) }
     catch (error) { rankedValidation = error instanceof Error ? error.message : 'Choose valid filters.' }
   }
   // While History checks a new creator's dates right after a range History showed, the ranking
@@ -643,7 +667,8 @@ function MomentsWorkspace() {
   if (chosen && selectionId) {
     const current = placement.current
     const listed = naturalIndex >= 0 ? { row: filtered[naturalIndex]!, previousKey: filtered[naturalIndex - 1]?.key ?? null, index: naturalIndex } : null
-    if (current) {
+    if (historyMode) placement.current = { id: selectionId, mode: 'standalone', moment: chosen }
+    else if (current) {
       current.moment = chosen
       if (current.mode === 'inline' && listed) Object.assign(current, listed)
       else if (current.mode === 'inline' && listSettled && !filtered.some(moment => moment.key === current.row?.key)) {
@@ -765,6 +790,8 @@ function MomentsWorkspace() {
     const reviewing = reviewingNow()
     const next = new URLSearchParams(latestParams.current)
     for (const [key, value] of Object.entries(values)) value == null ? next.delete(key) : next.set(key, value)
+    // The bare address is the Day river now (28 Nov): an edit in Latest names Latest, so clearing its last filter stays here.
+    if (view === 'recent' && !next.has('view')) next.set('view', 'recent')
     latestParams.current = next
     const current = state === undefined ? latestState.current : state
     const nextState = current && typeof current === 'object' ? { ...current } as Record<string, unknown> : {}
@@ -1124,8 +1151,8 @@ function MomentsWorkspace() {
   const detail = chosen ? <MomentDetail key={`${chosen.key}:${chosen.publicMomentId || ''}:${openGeneration.current}`} variant={inlineKey ? 'inline' : 'standalone'} moment={chosen} onSourceState={onSourceState} onClose={() => close('row')} saved={view === 'saved' && Boolean(selected)} navigation={loadedMomentNeighbors(reviewOrder, chosen.key)} onNavigate={review}
     pickedGame={category} onGame={rankedMode ? undefined : pickGame} outside={outside}
     continuation={rankedMode && ranked.data ? { loading: ranked.loading, canLoad: ranked.canLoad, limited: ranked.limited, error: ranked.error, load: ranked.loadMore } : undefined} /> : null
-  // Explore and History stay hidden while the ranked backend is not deployed (owner
-  // request). A bookmarked ranked view keeps its own tab and honest unavailable panel.
+  // The Day river is the Moments page (28 Nov); this workspace keeps master’s tabs for the views
+  // still reached by their own address (Latest, Saved, an open History moment), and ‘← All moments’ goes back to the river.
   const viewTabs = (['explore', 'recent', 'clips', 'history', 'saved'] as const).filter(tab => tab === view || tab === 'recent' || tab === 'saved' || (tab === 'clips' && clipsOn))
   const historyAvailable = viewTabs.includes('history')
   function onViewTabsKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
@@ -1141,11 +1168,16 @@ function MomentsWorkspace() {
     document.getElementById(`moments-view-tab-${next}`)?.focus()
   }
   return <AnalyticsFigmaShell hideSidebar><main ref={workspaceRef} id="analytics-main" className="moments-workspace" data-filters-expanded={filtersExpanded} tabIndex={-1}>
-    <header className="moments-heading"><div><h1>{historyMode ? 'Moment history' : view === 'saved' ? 'Saved moments' : view === 'clips' ? 'Clips' : 'Moments'}</h1><p>{historyMode ? 'Browse recent indexed detections by UTC day and creator.' : view === 'saved' ? 'Your shortlist of reactions to return to.' : view === 'clips' ? 'Twitch clips StreamPulse made when chat reacted strongly.' : 'Catch a reaction. Open its timeline. Keep what matters.'}</p></div><Link to="/analytics">Live activity →</Link></header>
+    <header className="moments-heading"><div><h1>{historyMode ? 'Moment history' : view === 'saved' ? 'Saved moments' : view === 'clips' ? 'Clips' : 'Moments'}</h1><p>{historyMode ? 'The biggest chat reactions, month by month.' : view === 'saved' ? 'Your shortlist of reactions to return to.' : view === 'clips' ? 'Twitch clips StreamPulse made when chat reacted strongly.' : 'Catch a reaction. Open its timeline. Keep what matters.'}</p></div><Link to="/analytics">Live activity →</Link></header>
+    <p className="moments-all-link"><Link to="/analytics/moments">← All moments</Link></p>
     <nav aria-label="Moment views"><div className={`moments-tabs${viewTabs.length === 4 ? ' moments-tabs-four' : viewTabs.length === 2 ? ' moments-tabs-two' : ''}${clipsOn ? ' moments-tabs-indexed' : ''}`} style={clipsOn ? { '--moments-tab-index': viewTabs.indexOf(view) } as CSSProperties : undefined} data-view={view} role="tablist" aria-label="Moment views" onKeyDown={onViewTabsKeyDown}><span className="moments-tab-indicator" aria-hidden="true" />{viewTabs.map(tab => <button type="button" role="tab" id={`moments-view-tab-${tab}`} aria-controls="moments-view-panel" aria-selected={view === tab} tabIndex={view === tab ? 0 : -1} key={tab} onClick={() => changeView(tab)}>{tab === 'saved' ? `Saved (${saved.items.length})` : tab === 'recent' ? 'Latest' : tab === 'clips' ? 'Clips' : tab === 'explore' ? 'Explore' : 'History'}</button>)}</div></nav>
     {/* Not a Tab stop of its own: its first control follows the tabs (J, 11-13). */}
     <div id="moments-view-panel" role="tabpanel" aria-labelledby={`moments-view-tab-${view}`}>
-    {clipsOn && view === 'clips' && NativeClipsLibrary ? <Suspense fallback={null}><NativeClipsLibrary onOpenMoments={() => { changeView('recent'); document.getElementById('moments-view-tab-recent')?.focus() }} /></Suspense> : <>
+    {clipsOn && view === 'clips' && NativeClipsLibrary ? <Suspense fallback={null}><NativeClipsLibrary onOpenMoments={() => { changeView('recent'); document.getElementById('moments-view-tab-recent')?.focus() }} /></Suspense>
+      // History is the Moments archive (round 4 board, 27 Nov): its own controls, list and card.
+      : historyMode && chosen ? <MomentInlineReveal open standalone id={DETAIL_ID} animate={!swapping} onInsidePress={markInsidePress}>{detail}</MomentInlineReveal>
+      : historyMode ? <Suspense fallback={null}><MomentsArchive params={params} now={certifiedClock} retention={retention} ranked={ranked} scope={rankedScope} validation={rankedValidation}
+        onParams={(values, replace) => update(values, replace)} avatar={moment => <MomentAvatar moment={moment} />} /></Suspense> : <>
     {/* On phones Latest's explainer is one line, the rest behind 'How it works' (F1, 11-13); wider, it reads as before. */}
     {!explore && !historyMode && view !== 'saved' ? <p className="moments-muted moments-explainer" data-open={explainerOpen}>
       <span className="moments-explainer-lead">Latest shows up to 10 high-scoring detections from currently live streams, ordered by occurrence time.</span>
@@ -1153,14 +1185,11 @@ function MomentsWorkspace() {
       <button type="button" className="moments-explainer-toggle" aria-expanded={explainerOpen} aria-controls="moments-explainer-rest" onClick={() => setExplainerOpen(open => !open)}>How it works</button>
     </p>
       : <p className="moments-muted">{explore ? 'Detector-selected moments from indexed completed broadcasts, ordered by observed IRC chat/min. Coverage is partial; this is not a list of all busy Twitch minutes.' : view === 'saved' ? savedToAccount ? <>Saved in this browser and your account · <Link to="/account/moments">My Moments</Link></> : 'Saved in this browser · not synced to the extension or your account.' : 'Recent indexed completed broadcasts with measured IRC activity. Coverage is partial; older days are not a durable archive.'}</p>}
-    {explore ? <RankedExploreControls params={params} now={certifiedClock} indexedRetentionStart={retention.from} certifiedThroughExclusive={retention.throughExclusive} retentionCheckedAt={retention.checkedAt} data={ranked.data} loading={retention.loading || ranked.loading} retained={ranked.retained || Boolean(rankedValidation)} error={retention.error || rankedValidation || ranked.error} invalid={Boolean(rankedValidation)} notDeployed={retention.notDeployed}
+    {explore ? <RankedExploreControls params={params} now={certifiedClock} indexedRetentionStart={retention.from} certifiedThroughExclusive={retention.throughExclusive} retentionCheckedAt={retention.checkedAt} data={ranked.data} loading={retention.loading || ranked.loading} retained={ranked.retained || Boolean(rankedValidation)} error={retention.error || (retention.empty ? ARCHIVE_EMPTY_MESSAGE : '') || rankedValidation || ranked.error} invalid={Boolean(rankedValidation)} notDeployed={retention.notDeployed} version={retention.schemaVersion}
       onChange={(values, options) => { leaveSelection(); keepPlaceFor(options); update({ ...resetSelection, ...values, view: 'explore', sort: 'volume', q: null }, options?.replace ?? false) }}
       onReset={() => { leaveSelection(); setRankedClock(new Date()); setParams({ view: 'explore', period: 'latest', sort: 'volume' }) }}
       onRefresh={() => { if (!chosen) setRankedClock(new Date()); retention.refresh() }} /> : null}
     {saved.warning ? <p role="status" className="moments-notice">{saved.warning}</p> : null}
-    {historyMode ? <HistoryExplorerControls params={params} now={certifiedClock} indexedRetentionStart={retention.from} certifiedThroughExclusive={retention.throughExclusive} retentionCheckedAt={retention.checkedAt} days={ranked.error ? undefined : retention.days} data={ranked.data} loading={retention.loading || ranked.loading} retained={ranked.retained || Boolean(rankedValidation)} error={retention.error || rankedValidation || ranked.error} invalid={Boolean(rankedValidation)}
-      onChange={(values, options) => { leaveSelection(); keepPlaceFor(options); update({ ...resetSelection, ...values, calendar: null, month: null, q: null }, options?.replace ?? false) }}
-      onRefresh={() => { if (!chosen) setRankedClock(new Date()); retention.refresh() }} /> : null}
     {/* The games on top, outside the filters so a phone shows them too (M1, 10-22). */}
     {!rankedMode && (games.length > 0 || category) ? <MomentsGameRow games={games} total={collection.length} picked={category} onPick={pickGame} /> : null}
     {/* While Latest first loads, the games row and filters keep their space (L1, 11-13). */}

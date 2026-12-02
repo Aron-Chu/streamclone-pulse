@@ -219,7 +219,7 @@ test('rechecking keeps the player mounted through slow and failed lookups but cl
 
 test('designed menus support keyboard selection and reduced motion on a narrow screen', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/analytics/moments')
+  await page.goto('/analytics/moments?view=recent')
   await page.getByRole('button', { name: 'Filters', exact: true }).click()
   const trigger = page.getByRole('combobox', { name: 'Sort loaded results' })
   await trigger.focus()
@@ -245,7 +245,7 @@ test('moment evidence bars and saved notes survive reload without replacing the 
   // past a stream's first 20 minutes, where the bars show (X1, 11-13)
   await installHubUxMock(page, { withComparisons: true, momentOffsets: [5400, 7200] })
   await page.setViewportSize({ width: 1440, height: 1000 })
-  await page.goto('/analytics/moments')
+  await page.goto('/analytics/moments?view=recent')
   await page.locator('[data-discovery-key]').first().click()
   const selected = page.getByRole('region', { name: /^Selected moment: / })
   const chart = selected.getByRole('figure', { name: 'Reaction compared with earlier stream activity' })
@@ -304,7 +304,7 @@ test('exact moment source, device save, reload and legacy session link', async (
   page.on('request', request => { if (request.url().includes('momentOffsetSeconds=')) exactRefreshes.push(request.url()) })
   await installHubUxMock(page, { firstMomentHandoffRef: 'cr_c3RhbGU' })
   await installNewsroomMock(page)
-  await page.goto('/analytics/moments')
+  await page.goto('/analytics/moments?view=recent')
   await expect(page.locator('.moments-result')).toHaveCount(2)
   await page.locator('.moments-result').first().getByRole('button', { name: 'Open moment' }).click()
   await expect(page.getByRole('link', { name: /^Open VOD at/ })).toHaveAttribute('href', 'https://www.twitch.tv/videos/123456?t=420s')
@@ -317,16 +317,21 @@ test('exact moment source, device save, reload and legacy session link', async (
   await expect(page.getByRole('link', { name: /^Open VOD at/ })).toBeVisible()
   await expect.poll(() => exactRefreshes.some(url => new URL(url).searchParams.get('momentOffsetSeconds') === '420')).toBe(true)
   expect(await page.evaluate(() => localStorage.getItem('streampulse.saved-moments.v2'))).not.toContain('handoffRef')
+  // A retired Newsroom story lands on the Moments page, which is the Day river.
   await page.goto('/analytics/newsroom/story-xqc?window=live#keep')
   await expect(page).toHaveURL(/\/analytics\/moments$/)
-  await expect(page.getByRole('tablist', { name: 'Moment views' })).toBeVisible()
+  await expect(page.getByText(riverIntro, { exact: true })).toBeVisible()
+  await expect(page.getByRole('tablist', { name: 'Moment views' })).toHaveCount(0)
 })
+
+// The Day river's line under the Moments title: the bare URL opens the river, not Latest.
+const riverIntro = 'Every big chat reaction, day by day, back to the start of the archive.'
 
 // The games row on top picks a category (it replaced the Category menu in #229).
 const gameCover = (page: Page, name: string) => page.getByRole('list', { name: 'Games, busiest first' }).getByRole('button', { name: new RegExp(`^${name}: `) })
 
 test('category survives detail and browser back; retired Sessions bookmarks reach Moments', async ({ page }) => {
-  await page.goto('/analytics/moments')
+  await page.goto('/analytics/moments?view=recent')
   await gameCover(page, 'Minecraft').click()
   await expect(page.locator('.moments-result')).toHaveCount(1)
   await page.locator('.moments-result').getByRole('button', { name: 'Open moment' }).click()
@@ -336,20 +341,22 @@ test('category survives detail and browser back; retired Sessions bookmarks reac
   await expect(page.locator('.moments-result').getByRole('button', { name: 'Open moment' })).toBeFocused()
   await page.goto('/analytics/moments?view=sessions&window=7d')
   await expect(page).toHaveURL(/\/analytics\/moments$/)
-  await expect(page.getByRole('tablist', { name: 'Moment views' })).toBeVisible()
+  await expect(page.getByText(riverIntro, { exact: true })).toBeVisible()
+  await expect(page.getByRole('tablist', { name: 'Moment views' })).toHaveCount(0)
 })
 
 test('creator links open the channel while History is hidden; a History creator link and Back keep browse filters', async ({ page }) => {
   await page.route('**/v1/public/discovery/ranked?*', route => route.fulfill({ status: 404, json: {} }))
-  await page.goto('/analytics/moments')
+  await page.goto('/analytics/moments?view=recent')
   await gameCover(page, 'Minecraft').click()
   await expect(page.locator('.moments-result')).toHaveCount(1)
   // History is not offered while ranked is not deployed: the creator opens their broadcasts.
   await expect(page.locator('.moments-result').getByRole('link', { name: /^All .+ broadcasts$/ })).toHaveAttribute('href', '/analytics/xqc')
   await expect(page.locator('.moments-result').getByRole('link', { name: /^Browse .* history$/ })).toHaveCount(0)
-  // A bookmarked History creator link still opens stored history.
+  // A bookmarked History creator link opens the Day river, which says why it has no days here.
   await page.goto('/analytics/moments?view=history&scope=creator&creator=xqc')
-  await expect(page.getByRole('heading', { name: 'History unavailable' })).toBeVisible()
+  await expect(page.getByText(riverIntro, { exact: true })).toBeVisible()
+  await expect(page.locator('.mr-notice h2')).toBeVisible()
   await expect(page.locator('.moments-detail')).toHaveCount(0)
   await page.goBack()
   await expect(gameCover(page, 'Minecraft')).toHaveAttribute('aria-pressed', 'true')
@@ -357,8 +364,9 @@ test('creator links open the channel while History is hidden; a History creator 
 })
 
 test('in-page Back does not leave a detail entry that browser Back reopens', async ({ page }) => {
+  // The nav's Moments link now opens the Day river, so Latest is visited directly.
   await page.goto('/analytics')
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Moments', exact: true }).click()
+  await page.goto('/analytics/moments?view=recent')
   await page.locator('.moments-result').first().getByRole('button', { name: 'Open moment' }).click()
   await expect(page.locator('.moments-detail')).toBeVisible()
   // Revisit this detail after unmounting the page: its return origin must be
@@ -396,7 +404,7 @@ test('invalid supplied avatar recovers consistently in results and selected revi
     await route.fulfill({ json: { login: 'xqc', profileImageUrl: photo } })
   })
   await page.route(photo, route => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><rect width="48" height="48" fill="#222"/></svg>' }))
-  await page.goto('/analytics/moments')
+  await page.goto('/analytics/moments?view=recent')
   await expect.poll(() => profileRequests).toBe(1)
   await page.locator('.moments-result').first().getByRole('button', { name: 'Open moment' }).click()
   await expect(page.locator('.moments-detail')).toBeVisible()
@@ -412,7 +420,7 @@ test('invalid supplied avatar recovers consistently in results and selected revi
 
 test('storage failure has one workspace warning rather than a warning per card', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('streampulse.saved-moments.v1', 'malformed'))
-  await page.goto('/analytics/moments')
+  await page.goto('/analytics/moments?view=recent')
   await expect(page.locator('.moments-result')).toHaveCount(2)
   await expect(page.getByText('Saved data could not be read.', { exact: false })).toHaveCount(1)
   await page.locator('.moments-result').first().getByRole('button', { name: /^Save / }).click()
@@ -428,7 +436,7 @@ test('reviewed archive artwork returns only to its exact card without background
     checks++
     return route.fulfill({ json: { vodTiming: { state: 'verified' }, vodDurationSeconds: 18000, vodAlignSeconds: 0, channel: 'xqc', stream: { streamId: 's1', vodId: '123456' }, vodArtwork: artwork } })
   })
-  await page.goto('/analytics/moments')
+  await page.goto('/analytics/moments?view=recent')
   await expect(page.locator('.moments-result')).toHaveCount(2)
   expect(checks).toBe(0)
   await expect(page.locator('.moments-card-artwork')).toHaveCount(0)
@@ -457,7 +465,7 @@ test('recent hub artwork is display-only, request-free per card, and suppressed 
     sourceChecks++
     return route.fulfill({ json: { channel: 'xqc', stream: { streamId: 's1' }, availability: { vodState: 'unavailable' } } })
   })
-  await page.goto('/analytics/moments')
+  await page.goto('/analytics/moments?view=recent')
   const first = page.locator('.moments-result').first()
   await expect(first.locator('.moments-card-artwork img')).toHaveAttribute('src', artwork.url)
   await expect(first.locator('.moments-card-artwork img')).toHaveAttribute('loading', 'lazy')
@@ -488,7 +496,7 @@ test('a young moment shows its stream’s live picture only once Twitch’s answ
   // 2 to 8 minutes old, under the 10-minute rule, and the mock's reply (stamped with the
   // wall clock) stays inside the 5-minute skew every measurement time is read with.
   await page.clock.setFixedTime(Date.now() - 4 * 60_000)
-  await page.goto('/analytics/moments')
+  await page.goto('/analytics/moments?view=recent')
   const first = page.locator('.moments-result').first()
   await expect(first.locator('.msc-picture')).toHaveAttribute('data-picture', 'photo')
   await expect(first.locator('img.msc-photo')).toHaveAttribute('src', /\/previews-ttv\/live_user_xqc-640x360\.jpg$/)
@@ -500,7 +508,7 @@ test('a young moment shows its stream’s live picture only once Twitch’s answ
 })
 
 test('moment cards keep background, keyboard, Save, analytics, and emote interactions independent', async ({ page }) => {
-  await page.goto('/analytics/moments')
+  await page.goto('/analytics/moments?view=recent')
   const first = page.locator('.moments-result').first()
   await expect(first).toHaveAttribute('aria-label', 'xQc Twitch emote spike at about 0:07:00 into broadcast')
   // The card's picture is its evidence (its minutes, or its emotes when they
@@ -570,7 +578,7 @@ test('moment cards keep background, keyboard, Save, analytics, and emote interac
 })
 
 test('cached recent moments render immediately, then converge to the healthy refresh', async ({ page }) => {
-  await page.goto('/analytics/moments')
+  await page.goto('/analytics/moments?view=recent')
   await expect(page.locator('.moments-result')).toHaveCount(2)
   // The saved copy is written in idle time (up to 2 s, publicHubCache's plan §2.6), so wait for it rather than read it the instant the list draws.
   await expect.poll(() => page.evaluate(() => Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index)).filter(key => key?.startsWith('sp:publicHubProjection:v1:')).length), { timeout: 4_000 }).toBeGreaterThan(0)
@@ -601,7 +609,7 @@ test('unavailable exact source remains saveable and recovery does not substitute
 })
 
 test('loaded search and ordering survive exact-detail Back and refresh', async ({ page }) => {
-  await page.goto('/analytics/moments')
+  await page.goto('/analytics/moments?view=recent')
   await page.getByRole('combobox', { name: 'Sort loaded results', exact: true }).click()
   await page.getByRole('option', { name: 'Category A–Z', exact: true }).click()
   await page.getByLabel('Find loaded moments').fill('xqc')
@@ -664,7 +672,7 @@ test('selected verified preview stays unloaded until asked, then plays without a
 for (const width of [390, 768, 1440]) {
   test(`flat workspace fits ${width}px with readable detail`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 960 })
-    await page.goto('/analytics/moments')
+    await page.goto('/analytics/moments?view=recent')
     await expect(page.locator('.moments-result')).toHaveCount(2)
     await page.screenshot({ path: info.outputPath(`moments-${width}.png`), fullPage: true })
     await page.locator('.moments-result').first().getByRole('button', { name: 'Open moment' }).click()
