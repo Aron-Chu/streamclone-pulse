@@ -26,6 +26,7 @@ import {
   MAX_LOOPS,
   PLAYER_W,
   SCROLL,
+  scrollFor,
   SCRUB_STEP_MS,
   SCRUB_STEPS,
   sceneRatio,
@@ -222,15 +223,18 @@ function createRun(els: Elements, rt: Runtime, layout: () => StageLayout, reduce
     kick()
   }
 
+  /** Scrolls the panel picture for the step and camera on screen. */
+  const place = () => { panel.style.transform = `translateY(${-scrollFor(Number(stage.dataset.beat ?? 0) as Beat, cam)}px)` }
   const setCam = (next: Cam) => {
     cam = next
     const [x, y, s] = layout().cam[next]
     stage.dataset.cam = next
     world.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${s.toFixed(4)})`
+    place()
   }
   const setBeat = (beat: Beat) => {
     stage.dataset.beat = String(beat)
-    panel.style.transform = `translateY(${-SCROLL[beat]}px)`
+    place()
     steps.forEach((step, i) => {
       if (i === beat) step.setAttribute('aria-current', 'step')
       else step.removeAttribute('aria-current')
@@ -585,13 +589,13 @@ export function LandingBesideChat() {
                 <div className="es-lines" ref={lines} />
               </div>
               <div className="es-panel" ref={panel}>
-                <img className="es-p-base" src={vodBase} alt="" width={340} height={1340} decoding="async" />
-                <img className="es-p-card" src={vodCard} alt="" width={340} height={900} decoding="async" />
+                <img className="es-p-base" src={vodBase} alt="" width={340} height={1111} decoding="async" />
+                <img className="es-p-card" src={vodCard} alt="" width={340} height={690} decoding="async" />
                 <img className="es-p-jump" src={vodJumped} alt="" width={340} height={24} decoding="async" />
                 <span className="es-ring" />
               </div>
             </div>
-            <img className="es-settings" src={settingsBar} alt="" width={340} height={60} decoding="async" />
+            <img className="es-settings" src={settingsBar} alt="" width={340} height={50} decoding="async" />
           </div>
           <span className="es-cursor" ref={cursor}>
             <svg viewBox="0 0 24 24">

@@ -53,4 +53,24 @@ describe('the install card’s chat (11-01)', () => {
     act(() => { vi.advanceTimersByTime(12_200 - 2600) })
     expect(lines.childElementCount).toBe(3)
   })
+
+  it('uses PogChamp and the made-up emotes only, no face emotes (front accuracy board T1, 1 Dec)', () => {
+    vi.useFakeTimers()
+    let enter = () => {}
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(callback: IntersectionObserverCallback) {
+        enter = () => callback([{ isIntersecting: true } as IntersectionObserverEntry], this as unknown as IntersectionObserver)
+      }
+      observe() {}
+      disconnect() {}
+    })
+    const { container } = render(<HubV5Promo />)
+    act(() => enter())
+    act(() => { vi.advanceTimersByTime(12_000) })
+    const srcs = [...container.querySelectorAll('.hv5-pr-lines img')].map((img) => img.getAttribute('src') ?? '')
+    expect(srcs.length).toBeGreaterThan(5)
+    // Twitch's CDN serves PogChamp alone; the made-up emotes are bundled (small ones inline as data URLs).
+    for (const src of srcs) expect(src).toMatch(/^https:\/\/static-cdn\.jtvnw\.net\/emoticons\/v2\/305954156\/|^data:image\/svg\+xml|\.svg$/)
+    expect(srcs.some((src) => !src.includes('jtvnw'))).toBe(true)
+  })
 })

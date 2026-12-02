@@ -164,25 +164,26 @@
   left: 0;
   top: 0;
   width: 340px;
-  height: 1340px;
+  height: 1457px;
   opacity: 0;
   transition: opacity 0.35s ease, transform 0.85s cubic-bezier(0.3, 0.7, 0.2, 1);
   will-change: transform;
 }
 .es-panel img { position: absolute; left: 0; width: 340px; transition: opacity 0.35s ease; }
-.es-p-base { top: 0; height: 1340px; }
-/* The selected-moment card and the "Jumped" line, cut from the same capture at their places on it. */
-.es-p-card { top: 440px; height: 900px; opacity: 0; }
-.es-p-jump { top: 1246px; height: 24px; opacity: 0; }
+/* 0.2.8 on the made-up replay (front accuracy board C1, 1 Dec): the whole panel with no card open, then step 4's view
+   of it with the card open, and the "Jumped" line from step 5, each at its place on the panel. */
+.es-p-base { top: 0; height: 1111px; }
+.es-p-card { top: 767px; height: 690px; opacity: 0; }
+.es-p-jump { top: 1189px; height: 24px; opacity: 0; }
 .es:not([data-beat='0']) .es-panel { opacity: 1; }
 .es:is([data-beat='3'], [data-beat='4']) .es-p-card { opacity: 1; }
 .es[data-beat='4'] .es-p-jump { opacity: 1; }
 .es-ring {
   position: absolute;
-  left: 160px;
-  top: 596px;
+  left: 158.5px;
+  top: 593.2px;
   width: 36px;
-  height: 112px;
+  height: 76px;
   border-radius: 8px;
   box-shadow: 0 0 0 2px rgb(251 113 133 / 0.8);
   background: rgb(251 113 133 / 0.1);
@@ -190,7 +191,8 @@
   transition: opacity 0.35s;
 }
 .es[data-beat='1'] .es-ring { opacity: 1; transition-delay: 0.5s; }
-.es-settings { position: absolute; z-index: 2; left: 0; bottom: 0; width: 340px; height: 60px; opacity: 0; transition: opacity 0.35s; }
+/* 0.2.8's bottom bar: settings, Discord, saved moments and Analytics Hub. */
+.es-settings { position: absolute; z-index: 2; left: 0; bottom: 0; width: 340px; height: 50px; opacity: 0; transition: opacity 0.35s; }
 .es:not([data-beat='0']) .es-settings { opacity: 1; }
 
 /* Twitch's chat replay, as the viewer has it before opening Pulse. */
