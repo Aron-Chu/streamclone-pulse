@@ -84,11 +84,11 @@ describe('landing page', () => {
     expect(dock).toBeTruthy()
     expect(dock!.hasAttribute('data-shown')).toBe(false)
     expect(document.querySelector<HTMLButtonElement>('.site-header .hv5-dock-btn')!.hidden).toBe(true)
-    // BrainChat, coming later, right after the demo (board extension-brainchat 11-22, ★ B1). The Fastest chats band
-    // is gone (debloat board 11-24): the hero leads straight to the demo.
+    // Also in the works, right after the demo (board demos-1dec, ★ A; it replaced BrainChat's card, ★ B1 11-22). The
+    // Fastest chats band is gone (debloat board 11-24): the hero leads straight to the demo.
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
       expect.stringMatching(/see it beside twitch chat/i),
-      'BrainChat',
+      'Also in the works',
       'Twitch chat stats by streamer',
       'What is StreamPulse?',
     ])
@@ -105,10 +105,10 @@ describe('landing page', () => {
     }
     expect(screen.queryByText(/public analytics — no account needed/i)).toBeNull()
     expect(screen.queryByText(/see an example of the pulse tab/i)).toBeNull()
-    // ReplayForge was dropped, and the Signal replay waits for the /extension page.
+    // The old roadmap and the Signal replay stay off; ReplayForge is back only in "Also in the works" (1 Dec).
     expect(screen.queryByRole('heading', { name: /^roadmap$/i })).toBeNull()
     expect(screen.queryByRole('heading', { name: /see a stream become a signal/i })).toBeNull()
-    expect(screen.queryByText(/replayforge/i)).toBeNull()
+    expect(screen.queryByRole('link', { name: /replayforge/i })).toBeNull()
     expect(screen.queryByRole('link', { name: /^(roadmap|signal replay)$/i })).toBeNull()
   })
 
@@ -170,12 +170,12 @@ describe('landing page', () => {
     // The demo follows the hero directly (debloat board 11-24: the Fastest chats band is gone).
     expect(container.querySelector('main > section:nth-child(2)')?.id).toBe('demo')
     expect(container.querySelector('.sl-cn')).toBeNull()
-    // The hero's cue (★ A1) leads to the demo, which takes focus from it; BrainChat's card follows the demo.
+    // The hero's cue (★ A1) leads to the demo, which takes focus from it; Also in the works follows the demo.
     const cue = screen.getByRole('link', { name: 'See the extension beside Twitch chat' })
     expect(cue.getAttribute('href')).toBe('#demo')
     expect(cue.closest('.sl-stage')?.querySelector('.sl-hero__desk')?.nextElementSibling).toBe(cue)
     expect(container.querySelector('#demo')?.getAttribute('tabindex')).toBe('-1')
-    expect(container.querySelector('#demo')?.nextElementSibling?.getAttribute('aria-labelledby')).toBe('brainchat-title')
+    expect(container.querySelector('#demo')?.nextElementSibling?.getAttribute('aria-labelledby')).toBe('in-the-works-title')
     expect(container.querySelector('#analysis')).toBeNull()
     expect(container.querySelector('#roadmap')).toBeNull()
     expect(container.querySelectorAll('.lsg')).toHaveLength(0)

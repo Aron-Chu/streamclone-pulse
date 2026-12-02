@@ -478,6 +478,20 @@ test('on a phone the promo opens on See how it works, and Find emote clears with
   await expect(promo.locator('.hv5-pr-stage')).toBeVisible()
   await expect(promo.locator('.hv5-pr-p')).toBeVisible()
   await noSideScroll(page)
+  // The still puts Jump 52 px above the scene window's foot, as the play does (P1, 1 Dec). Jump's centre is at y 357 of
+  // the 338-wide card picture.
+  const jumpFromFoot = () => promo.locator('.hv5-pr-stage').evaluate((stage) => {
+    const vp = stage.querySelector('.hv5-pr-vp')!.getBoundingClientRect()
+    const card = stage.querySelector('.hv5-pr-card img')!.getBoundingClientRect()
+    return Math.round(vp.bottom - (card.top + (357 * card.width) / 338))
+  })
+  await expect.poll(jumpFromFoot).toBeGreaterThanOrEqual(50)
+  expect(await jumpFromFoot()).toBeLessThanOrEqual(54)
+  // The still stays up, so a narrower screen places it again. Until it does, Jump sits about 126 px up.
+  await page.setViewportSize({ width: 320, height: 844 })
+  await expect.poll(jumpFromFoot).toBeLessThanOrEqual(54)
+  expect(await jumpFromFoot()).toBeGreaterThanOrEqual(50)
+  await page.setViewportSize({ width: 390, height: 844 })
   await more.click()
   await expect(more).toHaveAttribute('aria-expanded', 'false')
   await expect(promo.locator('.hv5-pr-stage')).toBeHidden()

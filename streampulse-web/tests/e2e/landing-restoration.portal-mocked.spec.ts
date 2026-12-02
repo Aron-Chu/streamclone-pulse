@@ -26,7 +26,10 @@ for (const width of [390, 1440]) {
     await expect(page.locator('.es-demo .es')).toBeVisible()
     await expect(page.locator('.es-demo .es')).toHaveAttribute('data-beat', '3')
     await expect(page.locator('.es-poster').first()).toBeVisible()
-    await expect(page.getByRole('region', { name: 'BrainChat' })).toBeVisible()
+    // Also in the works shows each demo's last frame, still (board demos-1dec, ★ A).
+    await expect(page.getByRole('region', { name: 'Also in the works' })).toBeVisible()
+    await expect(page.locator('#in-the-works-demo [data-mode]')).toHaveAttribute('data-mode', 'still')
+    await expect(page.locator('.sl-itw-bc__ans')).toBeVisible()
     await expect(page.locator('.lsg')).toHaveCount(0)
     await expect(page.locator('.sl-fx')).toHaveCount(0)
     // The bar stays at the top from 720 px; on phones it scrolls away with the page (site-header.css).
