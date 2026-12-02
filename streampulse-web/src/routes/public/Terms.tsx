@@ -35,8 +35,8 @@ export default function Terms() {
           <p className="text-zinc-300">
             StreamPulse is a free Twitch analytics site and browser extension. Pulse Supporter is an
             optional subscription of US$4.99 per month that funds development and adds cosmetics — it
-            does not unlock analytics. You can cancel at any time and keep access until the end of the
-            period you paid for. The service is provided as-is, with no uptime guarantee.
+            does not unlock analytics. You can cancel at any time and keep access until the end of
+            your current billing period. The service is provided as-is, with no uptime guarantee.
           </p>
         </section>
 
@@ -110,7 +110,7 @@ export default function Terms() {
             reachable through Manage subscription in the connected extension or through{' '}
             <a href={STRIPE_CUSTOMER_PORTAL_LOGIN_URL} target="_blank" rel="noopener noreferrer">Stripe's billing-email portal</a>.
             Cancelling stops future charges and takes effect at the
-            end of the period you already paid for; your access continues until then.
+            end of your current billing period; your access continues until then.
           </li>
           <li data-testid="terms-supporter-benefits">
             <strong>What you get:</strong> every Supporter perk the extension gives, the same list

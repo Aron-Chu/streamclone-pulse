@@ -34,7 +34,7 @@ export default function Refunds() {
           <h2 className="!mt-0">Summary</h2>
           <p className="text-zinc-300">
             You can cancel whenever you like and keep
-            access until the end of the period you already paid for. No cancellation fee, no minimum
+            access until the end of your current billing period. No cancellation fee, no minimum
             term, and no need to ask anyone. If something went wrong — a duplicate charge, a charge
             you did not intend, or a feature that did not work — email and it gets refunded.
           </p>
@@ -52,7 +52,7 @@ export default function Refunds() {
           under How to ask.
         </p>
         <ul>
-          <li>Cancelling takes effect at the end of the period you have already paid for.</li>
+          <li>Cancelling takes effect at the end of your current billing period.</li>
           <li>Supporter cosmetics stay active until then; nothing is switched off early.</li>
           <li>There is no cancellation fee and no minimum term.</li>
           <li>

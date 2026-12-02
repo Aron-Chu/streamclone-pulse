@@ -136,11 +136,17 @@ describe('restore confirmation', () => {
 })
 
 describe('static payment return', () => {
-  it.each(['/supporter/thanks?attempt=fake&success=1', '/supporter/thanks?attempt=fake&cancelled=1'])('makes no authenticated reads or payment claims for %s', path => {
+  it.each([
+    ['/supporter/thanks?attempt=fake&success=1', 'Thanks for choosing Supporter', /Your extension will check its status/],
+    ['/supporter/thanks?attempt=fake&cancelled=1', 'You left checkout', /If you didn’t finish paying, you can start again/],
+  ])('makes no authenticated reads or payment claims for %s', (path, heading, intro) => {
     render(<MemoryRouter initialEntries={[path]}><SupporterThanks /></MemoryRouter>)
-    expect(screen.getByRole('heading', { name: 'Return to your extension' })).toBeTruthy()
-    expect(screen.getByText(/Your extension will check its status/)).toBeTruthy()
+    expect(screen.getByRole('heading', { name: heading })).toBeTruthy()
+    expect(screen.getByText(intro)).toBeTruthy()
+    expect(screen.getByText('This page can’t see payments. Your extension shows your real status.')).toBeTruthy()
     expect(screen.queryByText(/Payment received|nothing was charged|Supporter is active/i)).toBeNull()
+    // Refunds apply to a payment; an abandoned checkout made none.
+    expect(screen.queryAllByRole('link', { name: 'Cancellation & refunds' })).toHaveLength(path.includes('cancelled=1') ? 0 : 1)
     expect(restoreRequest).not.toHaveBeenCalled()
     expect(screen.getAllByRole('link', { name: 'Help' }).some((link) => link.classList.contains('pulse-account-primary') && link.getAttribute('href') === '/help')).toBe(true)
     expect(document.querySelectorAll('[data-testid="supporter-checkout-return"] .pulse-account-primary')).toHaveLength(1)

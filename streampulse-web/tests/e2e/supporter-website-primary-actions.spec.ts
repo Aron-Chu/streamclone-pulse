@@ -47,9 +47,13 @@ const states: State[] = [
   // provider fields must never independently grant or invent entitlement.
   { ...billing('billing-cancellation-scheduled', 'active', 'Supporter active', 'Manage subscription', false), snapshot: { cancelAtPeriodEnd: true, cancellationScheduled: true } },
   { ...billing('billing-refunded', 'expired', 'Supporter ended', 'Billing history', false), snapshot: { refunded: true } },
+  // The server's renewal fact, not provider fields, marks a member who won't renew.
+  { ...billing('billing-renewal-ends', 'active', 'Supporter won’t renew', 'Keep Supporter', false), snapshot: { renewal: 'ends', endsOn: '2026-10-19T00:00:00Z' } },
+  // Live Checkout is Twitch-only, so a website account that can't buy gets support, not a refresh.
+  { ...billing('billing-twitch-only', 'none', 'Supporter needs a Twitch account', 'Contact support', false), snapshot: { environment: 'live', accountKind: 'email' } },
   { ...billing('billing-invalid-provider-alias', 'canceled', 'Billing status is unavailable right now', 'Check again', false) },
-  { name: 'static-thanks', path: '/supporter/thanks?attempt=untrusted&success=1', heading: 'Return to your extension', primary: 'Help' },
-  { name: 'static-cancelled', path: '/supporter/thanks?cancelled=1', heading: 'Return to your extension', primary: 'Help' },
+  { name: 'static-thanks', path: '/supporter/thanks?attempt=untrusted&success=1', heading: 'Thanks for choosing Supporter', primary: 'Help' },
+  { name: 'static-cancelled', path: '/supporter/thanks?cancelled=1', heading: 'You left checkout', primary: 'Help' },
   ...([
     ['ready', 'Restore your Supporter', 'Confirm restore'],
     ['confirmed', 'Restore confirmed', 'Help'],

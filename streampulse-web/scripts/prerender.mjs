@@ -215,7 +215,7 @@ const routes = [
     // "and", not "&": renderShell splices the title in raw, and the same string
     // is reused inside og:/twitter: content attributes.
     title: 'Cancellation and Refunds — StreamPulse',
-    description: 'How cancelling the optional Pulse Supporter membership works: no fee or minimum term, access until the paid period ends, and when a charge is refunded.',
+    description: 'How cancelling a Pulse Supporter membership works: no fee or minimum term, access until your current billing period ends, and when a charge is refunded.',
     canonicalPath: '/refunds',
     robots: 'index,follow',
   },

@@ -8,10 +8,14 @@ export default function SupporterThanks() {
   const cancelled = new URLSearchParams(useLocation().search).get('cancelled') === '1'
   return <PublicLayout><section className="pulse-account" aria-label="Supporter checkout return" data-testid="supporter-checkout-return">
     <p className="pulse-account-kicker"><Puzzle size={16} aria-hidden="true" /> Pulse Supporter</p>
-    <h1>Return to your extension</h1>
-    <p className="pulse-account-intro">{cancelled ? 'You returned from Checkout.' : 'Checkout returned.'} Your extension will check its status and update by itself.</p>
-    <p>Open StreamPulse settings to see your membership. You can close this tab.</p>
-    <p>This page does not confirm a payment or grant Supporter access.</p>
-    <footer className="pulse-account-footer"><p>Your free Pulse tools stay available.</p><nav aria-label="Checkout help"><Link className="pulse-account-button pulse-account-primary" to="/help">Help</Link><Link to="/refunds">Cancellation &amp; refunds</Link></nav></footer>
+    {cancelled ? <>
+      <h1>You left checkout</h1>
+      <p className="pulse-account-intro">If you didn’t finish paying, you can start again any time from Account &amp; Supporter in StreamPulse settings.</p>
+    </> : <>
+      <h1>Thanks for choosing Supporter</h1>
+      <p className="pulse-account-intro">Your extension will check its status and update by itself. Open Account &amp; Supporter in StreamPulse settings to see your membership. You can close this tab.</p>
+    </>}
+    <p className="pulse-account-meta">This page can’t see payments. Your extension shows your real status.</p>
+    <footer className="pulse-account-footer"><p>Your free Pulse tools stay available.</p><nav aria-label="Checkout help"><Link className="pulse-account-button pulse-account-primary" to="/help">Help</Link>{cancelled ? null : <Link to="/refunds">Cancellation &amp; refunds</Link>}</nav></footer>
   </section></PublicLayout>
 }

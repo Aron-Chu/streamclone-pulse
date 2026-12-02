@@ -51,7 +51,7 @@ describe('Supporter legal copy', () => {
     expect(body).toContain('US$4.99 per month, charged in US dollars')
     expect(body).toContain('Taxes are handled as stated at checkout')
     expect(body).toMatch(/cancel at any time in the Stripe Customer Portal/)
-    expect(body).toMatch(/takes effect at the end of the period you already paid for/)
+    expect(body).toMatch(/takes effect at the end of your current billing period/)
     expect(body).toMatch(/active for up to 72 hours after the paid period ends/)
     expect(body).toMatch(/7-day grace period/)
     expect(body).toMatch(/A full refund, or a payment dispute that reverses the charge, ends Supporter access for the period/)
@@ -100,14 +100,14 @@ describe('Supporter legal copy', () => {
     expect(body).toMatch(/active for up to 72 hours after the paid period ends/)
     expect(body).toMatch(/7-day grace period/)
     expect(body).toMatch(/self-service in the Stripe Customer Portal/)
-    expect(body).toMatch(/Cancelling takes effect at the end of the period you have already paid for/)
+    expect(body).toMatch(/Cancelling takes effect at the end of your current billing period/)
   })
 
   it('Supporter states the USD price once, keeps the chat badge excluded and promises nothing more', () => {
     render(<MemoryRouter><Supporter /></MemoryRouter>)
     const terms = (screen.getByTestId('supporter-terms').textContent ?? '').replace(/\s+/g, ' ')
     expect(terms).toContain('US$4.99 a month. It renews monthly until you cancel.')
-    expect(terms).toContain('You keep Supporter until the end of the month you paid for.')
+    expect(terms).toContain('You keep Supporter until the end of your current billing period.')
     expect(terms).toContain('Stripe handles payment and shows the total, including any tax, before you pay.')
     const body = screen.getByTestId('supporter-offer').textContent ?? ''
     expect(body.match(/US\$4\.99/g)).toHaveLength(1)

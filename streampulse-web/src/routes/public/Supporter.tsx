@@ -65,7 +65,7 @@ export default function Supporter() {
           <li><strong>{PRICE_DISPLAY}</strong> It renews monthly until you cancel.</li>
           <li>
             Cancel any time in Stripe, from the extension&rsquo;s <strong>Account &amp; Supporter</strong>{' '}
-            page. You keep Supporter until the end of the month you paid for.
+            page. You keep Supporter until the end of your current billing period.
           </li>
           <li>Stripe handles payment and shows the total, including any tax, before you pay.</li>
           <li data-testid="supporter-reinstall">

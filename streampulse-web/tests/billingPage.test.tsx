@@ -114,10 +114,98 @@ describe('billing membership copy', () => {
     expect(screen.queryByText('Access through')).toBeNull()
   })
 
-  it('points cancellation at the Customer Portal and the end of the paid period', async () => {
+  it('points cancellation at the Customer Portal and the end of the current billing period', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(membership('active')))
     render(<MemoryRouter><BillingPage /></MemoryRouter>)
-    expect(await screen.findByText(/Stripe Customer Portal\. Cancellation takes effect at the end of the paid period/)).toBeTruthy()
+    expect(await screen.findByText(/Stripe Customer Portal\. Cancellation takes effect at the end of your current billing period/)).toBeTruthy()
+    expect(screen.getByText(/access continues until the end of your current billing period/)).toBeTruthy()
+  })
+
+  const day = (value: string) => new Date(value).toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' })
+
+  it('shows a cancelled member when access ends and offers to keep Supporter', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(membership('active', false, { renewal: 'ends', endsOn: '2026-12-30T12:00:00Z', accessUntil: '2026-12-30T12:00:00Z' })))
+    render(<MemoryRouter><BillingPage /></MemoryRouter>)
+    expect(await screen.findByRole('heading', { name: 'Supporter won’t renew' })).toBeTruthy()
+    expect(screen.getByText(new RegExp(`Your membership is set to end\\. Supporter stays active until ${day('2026-12-30T12:00:00Z')}\\.`))).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(/You cancelled|charged again/)
+    expect(screen.getByText('Ends on').nextElementSibling?.textContent).toBe(day('2026-12-30T12:00:00Z'))
+    expect(screen.queryByText('Access through')).toBeNull()
+    expect(screen.queryByText('Renews on')).toBeNull()
+    expect(document.querySelectorAll('.pulse-account-primary')).toHaveLength(1)
+    expect(screen.getByRole('button', { name: 'Keep Supporter' }).classList.contains('pulse-account-primary')).toBe(true)
+    expect(document.querySelector('.pulse-membership')?.getAttribute('data-state')).toBe('active')
+  })
+
+  it('falls back to the billing period when a cancelled member has no valid end date', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(membership('active', false, { renewal: 'ends', endsOn: 'soon', accessUntil: '2026-12-30T12:00:00Z' })))
+    render(<MemoryRouter><BillingPage /></MemoryRouter>)
+    expect(await screen.findByRole('heading', { name: 'Supporter won’t renew' })).toBeTruthy()
+    expect(screen.getByText(/Supporter stays active until the end of your current billing period\./)).toBeTruthy()
+    expect(screen.queryByText('Ends on')).toBeNull()
+    expect(screen.getByText('Access through')).toBeTruthy()
+  })
+
+  it('dates the next renewal for a member who renews', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(membership('active', false, { renewal: 'auto', renewsOn: '2026-12-30T12:00:00Z', accessUntil: '2026-12-30T12:00:00Z' })))
+    render(<MemoryRouter><BillingPage /></MemoryRouter>)
+    expect(await screen.findByRole('heading', { name: 'Supporter active' })).toBeTruthy()
+    expect(screen.getByText('Renews on').nextElementSibling?.textContent).toBe(day('2026-12-30T12:00:00Z'))
+    expect(screen.queryByText('Access through')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Manage subscription' })).toBeTruthy()
+  })
+
+  it.each(['none', 'unknown'])('keeps the plain renewal view when renewal is %s', async renewal => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(membership('active', false, { renewal, renewsOn: '2026-12-30T12:00:00Z', endsOn: '2026-12-30T12:00:00Z', accessUntil: '2026-12-30T12:00:00Z' })))
+    render(<MemoryRouter><BillingPage /></MemoryRouter>)
+    expect(await screen.findByRole('heading', { name: 'Supporter active' })).toBeTruthy()
+    expect(screen.getByText('Access through')).toBeTruthy()
+    expect(screen.queryByText('Renews on')).toBeNull()
+    expect(screen.queryByText('Ends on')).toBeNull()
+  })
+})
+
+describe('billing account kind', () => {
+  it.each(['email', 'installation'])('tells a live %s account that Supporter needs Twitch, not that sign-ups are closed', async accountKind => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(membership('none', false, { environment: 'live', accountKind })))
+    render(<MemoryRouter><BillingPage /></MemoryRouter>)
+    expect(await screen.findByRole('heading', { name: 'Supporter needs a Twitch account' })).toBeTruthy()
+    expect(screen.getByText(/only for accounts created with Continue with Twitch, so this account can’t buy it\. Your account and free tools are unaffected\./)).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(/not open yet/)
+    expect(screen.queryByRole('button', { name: /checkout|Refresh status/i })).toBeNull()
+    expect(screen.queryByText('Price')).toBeNull()
+    expect(screen.getByRole('link', { name: 'Contact support' }).getAttribute('href')).toBe('/help#ask')
+    // Every billing state keeps exactly one emphasized action.
+    expect([...document.querySelectorAll('.pulse-account-primary')].map(node => node.textContent)).toEqual(['Contact support'])
+    expect(document.querySelector('.pulse-membership')?.getAttribute('data-state')).toBe('twitch-only')
+  })
+
+  it.each([
+    ['a Twitch account in live', { environment: 'live', accountKind: 'twitch' }],
+    ['an email account in sandbox', { environment: 'sandbox', accountKind: 'email' }],
+    ['a live account with no kind', { environment: 'live' }],
+    ['a live account with an empty kind', { environment: 'live', accountKind: '' }],
+  ] as const)('keeps the closed copy for %s', async (_, extra) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(membership('none', false, extra)))
+    render(<MemoryRouter><BillingPage /></MemoryRouter>)
+    expect(await screen.findByRole('heading', { name: 'Supporter sign-ups are not open yet' })).toBeTruthy()
+    expect(screen.queryByText(/Continue with Twitch, so this account/)).toBeNull()
+    expect(screen.getByRole('button', { name: 'Refresh status' })).toBeTruthy()
+  })
+
+  it('names the Twitch rule when a live non-Twitch member has expired', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(membership('expired', false, { environment: 'live', accountKind: 'email' })))
+    render(<MemoryRouter><BillingPage /></MemoryRouter>)
+    expect(await screen.findByRole('heading', { name: 'Supporter ended' })).toBeTruthy()
+    expect(screen.getByText(/billing history stays available\. Supporter is only for accounts created with Continue with Twitch/)).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(/not open yet/)
+  })
+
+  it('offers checkout to a live non-Twitch account whenever the server enables it', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(membership('none', true, { environment: 'live', accountKind: 'email' })))
+    render(<MemoryRouter><BillingPage /></MemoryRouter>)
+    expect(await screen.findByRole('heading', { name: 'Become a Pulse Supporter' })).toBeTruthy()
+    expect(screen.queryByText(/Continue with Twitch, so this account/)).toBeNull()
   })
 })
 

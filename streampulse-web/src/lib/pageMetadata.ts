@@ -125,7 +125,7 @@ function resolveBasePageMetadata(pathname: string): PageMetadata {
     case '/terms':
       return { title: 'Terms of Use — StreamPulse', description: 'Terms of use for the StreamPulse website, the StreamPulse browser extension and the optional Pulse Supporter subscription.', canonicalPath: normalizedPath, robots: 'index,follow' }
     case '/refunds':
-      return { title: 'Cancellation and Refunds — StreamPulse', description: 'How cancelling the optional Pulse Supporter membership works: no fee or minimum term, access until the paid period ends, and when a charge is refunded.', canonicalPath: normalizedPath, robots: 'index,follow' }
+      return { title: 'Cancellation and Refunds — StreamPulse', description: 'How cancelling a Pulse Supporter membership works: no fee or minimum term, access until your current billing period ends, and when a charge is refunded.', canonicalPath: normalizedPath, robots: 'index,follow' }
     case '/withdraw':
       return { title: 'Withdraw from your contract — StreamPulse', description: 'Send a withdrawal request for your Pulse Supporter subscription.', canonicalPath: normalizedPath, robots: 'noindex,nofollow' }
     case '/discord':

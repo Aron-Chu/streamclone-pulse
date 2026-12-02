@@ -17,8 +17,8 @@ for (const width of [1440, 390]) {
       const apiRequests: string[] = []
       page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/v1/')) apiRequests.push(request.url()) })
       await page.goto(`/supporter/thanks?attempt=untrusted&success=1${cancelled ? '&cancelled=1' : ''}`)
-      await expect(page.getByRole('heading', { name: 'Return to your extension' })).toBeVisible()
-      await expect(page.getByText(/Your extension will check its status/)).toBeVisible()
+      await expect(page.getByRole('heading', { name: cancelled ? 'You left checkout' : 'Thanks for choosing Supporter' })).toBeVisible()
+      await expect(page.getByText(cancelled ? /If you didn’t finish paying/ : /Your extension will check its status/)).toBeVisible()
       await expect(page.getByText(/Payment received|nothing was charged|Supporter is active/i)).toHaveCount(0)
       expect(apiRequests).toEqual([])
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
