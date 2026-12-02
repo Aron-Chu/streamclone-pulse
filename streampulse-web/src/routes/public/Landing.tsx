@@ -23,7 +23,7 @@ import { channelHref, channelsByViewers, formatHubInt, hubCategoryArt, hubSearch
 import { createHubV5SearchStore, HubV5SearchContext, useHubV5SearchStore } from '../../ui/components/hub/v5/hubV5SearchStore'
 
 import { LandingScrollCue } from '../../ui/components/landing/LandingScrollCue'
-import { LandingBrainChat } from './LandingBrainChat'
+import { LandingInTheWorks } from './LandingInTheWorks'
 
 // The demo beside Twitch chat (board extension-brainchat 11-22, ★ E1): its code, and the stream's three.js after it,
 // load only when the section comes into view.
@@ -295,8 +295,8 @@ export default function Landing() {
               <DeferredDemo><LandingBesideChat /></DeferredDemo>
             </div>
           </section>
-          {/* ★ B1: BrainChat, coming later */}
-          <LandingBrainChat />
+          {/* ★ A (board demos-1dec): BrainChat, ReplayForge and ClipFind, coming later */}
+          <LandingInTheWorks />
           <div className="sl-container sl-streamer-stats"><StreamerChatStats /></div>
           <section className="sl-section" aria-labelledby="about-title">
             <div className="sl-container">
