@@ -4,7 +4,7 @@
  * spike, Top moments, open one and press Jump, the player lands just before it), at most twice
  * while half of it is on screen, then rests on the last. Hover plays it once more; reduced motion
  * and a hidden tab show the last beat still. The panel pictures are 2× captures of the real panel
- * (the sandbox /extension demo); the stream is drawn sample art. One install button, for the
+ * (0.2.8 on a made-up replay); the stream is drawn sample art. One install button, for the
  * visitor's own browser.
  *
  * Phones (A, 11-02, a named change from 11-01's "panel alone" there only) get no install button but a compact card:
@@ -13,6 +13,9 @@
  *
  * Desktop and tablet show the original card again (O1, 11-16; it was C1 10-21 + P2 10-22): the panel's three pictures
  * crossfading beside the title, the line and the button. The stage is the phone card's only.
+ *
+ * The panel pictures are 0.2.8 on the made-up cat replay (front accuracy board P1, 1 Dec), and the phone chat uses
+ * made-up emotes (T1); no real person's face is pictured. The player still tells the earlier Minecraft story.
  */
 import { forwardRef, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { formatMomentOffset } from '@streampulse/pulse-core'
@@ -24,19 +27,27 @@ import sceneMoments from '../../../../demo/pictures/panel-scene-moments-2x.webp'
 import panelChart from '../../../../demo/pictures/panel-chart-2x.webp'
 import panelCard from '../../../../demo/pictures/panel-moment-card-2x.webp'
 import panelMoments from '../../../../demo/pictures/panel-top-moments-2x.webp'
+import lolWave from '../../../../demo/pictures/emotes/lolWave.svg'
+import pulseHype from '../../../../demo/pictures/emotes/pulseHype.svg'
+import wowPop from '../../../../demo/pictures/emotes/wowPop.svg'
 import { useMatchMedia } from '../../../hooks/useMatchMedia'
 import { InstallCta } from '../../InstallCta'
 import { HubV5Icon } from './HubV5Icon'
 
-/** Twitch global emotes, by id. */
-const EMOTES = { PogChamp: 305954156, LUL: 425618, Kreygasm: 41, WutFace: 28087 } as const
+/** PogChamp is Twitch's global emote (a lizard); the others are made-up emotes drawn for the demos (T1, 1 Dec). */
+const EMOTES = {
+  PogChamp: 'https://static-cdn.jtvnw.net/emoticons/v2/305954156/default/dark/2.0',
+  lolWave,
+  pulseHype,
+  wowPop,
+} as const
 type Emote = keyof typeof EMOTES
-const emoteUrl = (name: Emote) => `https://static-cdn.jtvnw.net/emoticons/v2/${EMOTES[name]}/default/dark/2.0`
+const emoteUrl = (name: Emote) => EMOTES[name]
 
 const CHAT: ReadonlyArray<readonly [color: string, name: string, says: string | readonly Emote[]]> = [
-  ['#f472b6', 'pixelmoth', ['LUL']], ['#60a5fa', 'kayto', 'no way'], ['#34d399', 'gr4vy', ['PogChamp', 'PogChamp']], ['#fbbf24', 'nub_irl', 'CAVE FIGHT'],
-  ['#a78bfa', 'zeph', ['PogChamp']], ['#f87171', 'motoko', ['Kreygasm']], ['#60a5fa', 'kayto', ['PogChamp', 'LUL']], ['#34d399', 'wisp', 'clip it'],
-  ['#f472b6', 'pixelmoth', ['PogChamp', 'PogChamp', 'PogChamp']], ['#fbbf24', 'lumen', ['WutFace']], ['#a78bfa', 'zeph', ['LUL', 'LUL']], ['#f87171', 'arro', ['PogChamp']],
+  ['#f472b6', 'pixelmoth', ['lolWave']], ['#60a5fa', 'kayto', 'no way'], ['#34d399', 'gr4vy', ['PogChamp', 'PogChamp']], ['#fbbf24', 'nub_irl', 'CAVE FIGHT'],
+  ['#a78bfa', 'zeph', ['PogChamp']], ['#f87171', 'motoko', ['pulseHype']], ['#60a5fa', 'kayto', ['PogChamp', 'lolWave']], ['#34d399', 'wisp', 'clip it'],
+  ['#f472b6', 'pixelmoth', ['PogChamp', 'PogChamp', 'PogChamp']], ['#fbbf24', 'lumen', ['wowPop']], ['#a78bfa', 'zeph', ['lolWave', 'lolWave']], ['#f87171', 'arro', ['PogChamp']],
 ]
 const CALM: ReadonlyArray<readonly [string, string, string]> = [
   ['#94a3b8', 'quietfox', 'gg that run'], ['#60a5fa', 'kayto', 'what seed is this'], ['#34d399', 'wisp', 'cave next?'],
@@ -52,14 +63,14 @@ const FROM_S = 3080
 const TO_S = 8295
 const LOOP_MS = 12200
 const MAX_LOOPS = 2
-/** The panel pictures are 338 px wide at 1×; the card's Jump button sits at (58, 385). */
+/** The panel pictures are 338 px wide at 1×; the card's Jump button sits at (92, 357) on 0.2.8's (P1, 1 Dec). */
 const PANEL_W = 338
-const JUMP = { x: 58, y: 385 }
+const JUMP = { x: 92, y: 357 }
 
 /** The pictured player's clock, h:mm:ss through pulse-core (K1, 11-13). */
 const clock = (s: number) => formatMomentOffset(s)
 
-/** The original card's pictures (P2, 10-22): Top moments first, as reduced motion keeps it. */
+/** The original card's pictures (P2, 10-22), retaken from 0.2.8 (P1, 1 Dec): Top moments first, as reduced motion keeps it. */
 const PANEL_FRAMES = [panelMoments, panelChart, panelCard] as const
 const PANEL_FRAME_MS = 4000
 
@@ -177,22 +188,33 @@ export const HubV5Promo = forwardRef<HTMLDivElement>(function HubV5Promo(_props,
       cursor.classList.add('hv5-pr-click')
     }
 
+    /**
+     * Moves the card scene up until Jump sits 52 px above the window's foot. The panel pictures scale with the side's
+     * width, so this is worked out each time, once the stage is drawn.
+     */
+    const fit = () => {
+      const k = side.clientWidth / PANEL_W
+      const shift = Math.max(0, Math.round(JUMP.y * k + 52 - vp.clientHeight))
+      stage.style.setProperty('--hv5-pr-shift', `${-shift}px`)
+      return { k, shift }
+    }
+
     const still = () => {
       halt()
       lines.replaceChildren()
       cursor.style.opacity = '0'
       time.textContent = clock(TO_S)
+      // A closed phone card's stage is not drawn yet: it keeps the CSS shift until it opens.
+      if (side.clientWidth > 0) fit()
       snap(LAST)
     }
 
     const play = () => {
       halt()
       running = true
-      // Where things are this time round: the panel pictures scale with the side's width.
-      const k = side.clientWidth / PANEL_W
+      // Where things are this time round.
+      const { k, shift } = fit()
       const top = side.offsetTop + vp.offsetTop
-      const shift = Math.max(0, Math.round(JUMP.y * k + 52 - vp.clientHeight))
-      stage.style.setProperty('--hv5-pr-shift', `${-shift}px`)
       const to = (x: number, y: number) => { cursor.style.transform = `translate(${Math.round(side.offsetLeft + x)}px, ${Math.round(top + y)}px)` }
 
       lines.replaceChildren(...CALM.map(chatLine))
@@ -209,9 +231,9 @@ export const HubV5Promo = forwardRef<HTMLDivElement>(function HubV5Promo(_props,
       at(2600, () => {
         window.clearInterval(chatTimer)
         setBeat(1)
-        to(side.clientWidth * 0.74, 228 * k)
+        to(176 * k, 251 * k)
       })
-      at(5200, () => { setBeat(2); to(150 * k, 95 * k) })
+      at(5200, () => { setBeat(2); to(150 * k, 83 * k) })
       at(6900, click)
       at(7200, () => { setBeat(3); to(JUMP.x * k, JUMP.y * k - shift) })
       at(8900, click)
@@ -234,8 +256,12 @@ export const HubV5Promo = forwardRef<HTMLDivElement>(function HubV5Promo(_props,
 
     if (reduce || typeof IntersectionObserver === 'undefined') {
       still()
-      playOnce.current = null
-      return halt
+      // A phone card opened later is drawn then, so its still is placed again for its width.
+      playOnce.current = still
+      return () => {
+        playOnce.current = null
+        halt()
+      }
     }
 
     // Ready at the first beat, so the stage never flashes the last one before it plays.
@@ -278,7 +304,7 @@ export const HubV5Promo = forwardRef<HTMLDivElement>(function HubV5Promo(_props,
       halt()
     }
   }, [reduce])
-  // opened on a phone: the stage is drawn now, so it plays once (reduced motion keeps the still)
+  // opened on a phone: the stage is drawn now, so it plays once (reduced motion places the still)
   useEffect(() => {
     if (open) playOnce.current?.()
   }, [open])
@@ -303,7 +329,7 @@ export const HubV5Promo = forwardRef<HTMLDivElement>(function HubV5Promo(_props,
         <div className="hv5-pr-side">
           <div className="hv5-pr-tabs">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="5" width="12" height="14" rx="2" /><path d="M15 12h6m-3-3 3 3-3 3" /></svg>
-            <span className="hv5-pr-pills"><span className="hv5-pr-chat-t">CHAT</span><span className="hv5-pr-pulse-t">PULSE</span></span>
+            <span className="hv5-pr-pills"><span className="hv5-pr-chat-t">Chat</span><span className="hv5-pr-pulse-t">Pulse</span></span>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="9" cy="9" r="3" /><circle cx="17" cy="10" r="2.5" /><path d="M3 19c1-3 3.5-4.5 6-4.5s5 1.5 6 4.5M15 15.5c1.5-.6 3.5-.3 5 1.5" /></svg>
           </div>
           <div className="hv5-pr-vp">
