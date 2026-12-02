@@ -77,6 +77,34 @@ describe('the phone promo card (A, 11-02)', () => {
     expect(stage.dataset.beat).toBe('4')
   })
 
+  it('places the reduced-motion still again when its side changes size', () => {
+    const real = window.matchMedia
+    vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => ({ ...real(query), matches: query === '(prefers-reduced-motion: reduce)' }))
+    let resized = () => {}
+    let stopped = false
+    const watched: Element[] = []
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(report: () => void) { resized = report }
+      observe(el: Element) { watched.push(el) }
+      disconnect() { stopped = true }
+    })
+    const { stage } = renderPromo()
+    const side = stage.querySelector<HTMLElement>('.hv5-pr-side')!
+    const vp = stage.querySelector<HTMLElement>('.hv5-pr-vp')!
+    expect(watched).toEqual([side, vp])
+    const size = (width: number) => {
+      Object.defineProperty(side, 'clientWidth', { configurable: true, value: width })
+      Object.defineProperty(vp, 'clientHeight', { configurable: true, value: 100 })
+      resized()
+      return stage.style.getPropertyValue('--hv5-pr-shift')
+    }
+    // Jump sits at y 357 of the 338-wide card picture and belongs 52 px above the window's foot.
+    expect(size(338)).toBe('-309px')
+    expect(size(676)).toBe('-666px')
+    cleanup()
+    expect(stopped).toBe(true)
+  })
+
   it('hides the stage and the line only on a closed phone card, and the button above 719 px', () => {
     expect(css).toMatch(/\n\.hv5-pr-sub,\s*\n\.hv5-pr-more \{ display: none; \}/)
     expect(css).toMatch(/\.hub-v5 \.hv5-mast \.hv5-promo:not\(\[data-open\]\) :is\(\.hv5-pr-stage, \.hv5-pr-p\) \{ display: none; \}/)

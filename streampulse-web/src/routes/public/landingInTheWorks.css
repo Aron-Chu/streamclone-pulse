@@ -154,8 +154,9 @@
 .sl-itw__link { margin-top: 10px; }
 
 .sl-itw__stage { min-width: 0; }
-/* The old picture fades on top of the new one; on a phone the box eases to the new demo's height. */
-.sl-itw__shot { position: relative; overflow: hidden; border-radius: 12px; }
+/* The old picture fades on top of the new one; on a phone the box eases to the new demo's height.
+   The box is the demos' query container, so a demo and what is inside it turn to the phone layout at the same width. */
+.sl-itw__shot { position: relative; container-type: inline-size; overflow: hidden; border-radius: 12px; }
 .sl-itw__shot > [data-stage='out'] { position: absolute; top: 0; right: 0; left: 0; z-index: 1; pointer-events: none; }
 .sl-itw__copy { display: none; }
 
@@ -208,7 +209,6 @@
 /* ── The demos: shared bones ── */
 .sl-itw-stage {
   position: relative;
-  container-type: inline-size;
   overflow: hidden;
   border-radius: 12px;
   font-size: 12px;

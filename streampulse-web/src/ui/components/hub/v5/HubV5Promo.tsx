@@ -258,7 +258,12 @@ export const HubV5Promo = forwardRef<HTMLDivElement>(function HubV5Promo(_props,
       still()
       // A phone card opened later is drawn then, so its still is placed again for its width.
       playOnce.current = still
+      // The still stays up, so it is placed again whenever the side or the scene window changes size.
+      const sizes = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => { if (side.clientWidth > 0) fit() })
+      sizes?.observe(side)
+      sizes?.observe(vp)
       return () => {
+        sizes?.disconnect()
         playOnce.current = null
         halt()
       }

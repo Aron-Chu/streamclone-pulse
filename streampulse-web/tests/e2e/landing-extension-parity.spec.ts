@@ -217,4 +217,23 @@ test.describe('Also in the works, under the demo (board demos-1dec, ★ A)', () 
     await expect(section.locator('.sl-itw-cf__chap')).toHaveAttribute('data-on', '', { timeout: 10_000 })
     await assertNoPageOverflow(page)
   })
+
+  // Names beside a narrow demo (about 760 to 990 px): the demo is in its phone layout, so its box must grow with it.
+  test('cuts nothing off a demo that sits narrow beside the names', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.setViewportSize({ width: 860, height: 900 })
+    await openHome(page)
+    const section = page.getByRole('region', { name: 'Also in the works' })
+    await section.locator('#in-the-works-demo').scrollIntoViewIfNeeded()
+    const picks = section.getByRole('list', { name: 'Tools in the works' }).getByRole('button')
+    const tops = await picks.evaluateAll((buttons) => buttons.map((b) => Math.round(b.getBoundingClientRect().top)))
+    expect(new Set(tops).size).toBe(3)
+    for (let i = 0; i < 3; i += 1) {
+      await picks.nth(i).click()
+      await expect(picks.nth(i)).toHaveAttribute('aria-pressed', 'true')
+      const cut = await section.locator('.sl-itw__shot > [data-stage="in"] > .sl-itw-stage').evaluate((stage) => stage.scrollHeight - stage.clientHeight)
+      expect(cut).toBeLessThanOrEqual(1)
+    }
+    await assertNoPageOverflow(page)
+  })
 })
