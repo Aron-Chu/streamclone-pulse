@@ -102,9 +102,9 @@ for (const surface of ['plot', 'navigator track'] as const) {
   })
 }
 
-// S1 (11-19): over the hub chart Ctrl+wheel zooms the chart, as a map does (a trackpad pinch arrives as one, so it
-// zooms the chart too). Meta+wheel, and Ctrl+wheel anywhere off the chart, stay the browser's own zoom.
-test('Ctrl+wheel over the hub chart zooms the chart; Meta+wheel and Ctrl+wheel off it stay the browser zoom (S1, 11-19)', async ({ page }) => {
+// Hub keepers (Aron 1 Dec, "you can't zoom in with scroll wheel"): a plain wheel zooms the hub chart at once, like
+// the stream chart, so Ctrl+wheel and Meta+wheel stay the browser's own zoom everywhere, over the chart too.
+test('Ctrl+wheel and Meta+wheel stay the browser zoom, on and off the hub chart', async ({ page }) => {
   await installHubUxMock(page)
   await page.goto('/analytics')
   const navigator = page.getByRole('group', { name: 'Chart navigator', exact: true })
@@ -127,8 +127,8 @@ test('Ctrl+wheel over the hub chart zooms the chart; Meta+wheel and Ctrl+wheel o
   }
   expect(await consumed('#busiest', 'ctrlKey')).toBe(false)
   await expect(navigator).toHaveAttribute('data-hub-chart-navigator-window', initial)
-  expect(await consumed(HUB_PLOT, 'ctrlKey')).toBe(true)
-  await expect(navigator).not.toHaveAttribute('data-hub-chart-navigator-window', initial)
+  expect(await consumed(HUB_PLOT, 'ctrlKey')).toBe(false)
+  await expect(navigator).toHaveAttribute('data-hub-chart-navigator-window', initial)
 })
 
 test('on a phone the hub merges its chat bars so each stays readable', async ({ page }) => {

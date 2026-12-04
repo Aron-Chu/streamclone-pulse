@@ -2365,6 +2365,132 @@
   .hub-v5 .hv5-ch5-n { gap: 8px; }
 }
 
+/* C1 (real products board round 2, 29 Nov): Emotes/min after Chat/min, Activity change, the sort chips, and an
+   arrow before each name that opens the stream's last 30 minutes under its row. The board's own colours: chat
+   violet, emotes green, viewers grey; an Activity change up by a tenth or more in the board's up green. */
+.hv5-ch5-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 10px; }
+/* .hv5-channels in the selectors: over the base button reset above, which outranks two classes */
+.hub-v5 .hv5-channels .hv5-ch5-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 16px;
+  background: var(--sp-raised);
+  color: var(--sp-text-2);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.hub-v5 .hv5-channels .hv5-ch5-chip:hover { color: var(--sp-text-1); }
+.hub-v5 .hv5-channels .hv5-ch5-chip[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--hv5-accent) 10%, transparent);
+  color: var(--hv5-accent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hv5-accent) 35%, transparent);
+}
+.hv5-ch5 col.k-em { width: 80px; }
+.hv5-ch5 col.k-tr { width: 96px; }
+/* Under 800 px of table the number columns give a little width each, so the name keeps room beside the new two. */
+.hv5-ch5 col.k-gm { width: 18%; }
+.hv5-ch5 col.k-vw { width: 76px; }
+.hv5-ch5 col.k-ct { width: 84px; }
+.hv5-ch5 col.k-vs { width: 104px; }
+/* From 800 px, the board's shares (round2 C1 colgroup). */
+@container hv5chan (min-width: 800px) {
+  .hv5-ch5 col.k-ch { width: 21%; }
+  .hv5-ch5 col.k-gm { width: 17%; }
+  .hv5-ch5 col.k-vw { width: 10%; }
+  .hv5-ch5 col.k-ct { width: 15%; }
+  .hv5-ch5 col.k-em,
+  .hv5-ch5 col.k-tr { width: 11%; }
+  .hv5-ch5 col.k-vs { width: 15%; }
+  .hv5-ch5.one-game col.k-ch { width: 30%; }
+  .hv5-ch5.one-game col.k-vw { width: 12%; }
+  .hv5-ch5.one-game col.k-ct { width: 17%; }
+  .hv5-ch5.one-game col.k-em,
+  .hv5-ch5.one-game col.k-tr { width: 13%; }
+  .hv5-ch5.one-game col.k-vs { width: 15%; }
+}
+.hv5-ch5-c { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.hv5-ch5-c .hv5-ch5-n { flex: 1 1 auto; min-width: 0; }
+.hub-v5 .hv5-ch5-ex { position: relative; }
+/* as tall as the sort buttons' reach (32 px and 6 px around it) */
+.hv5-ch5-ex::after { content: ""; position: absolute; inset: -6px -2px; }
+.hub-v5 .hv5-ch5-ex[aria-expanded="true"] { color: var(--sp-text-1); }
+.hv5-ch5-ex[aria-expanded="true"] .hv5-ico { rotate: 90deg; }
+@media (prefers-reduced-motion: no-preference) {
+  .hv5-ch5-ex .hv5-ico { transition: rotate 200ms cubic-bezier(.2, .8, .2, 1); }
+}
+.hv5-ch5-ev { color: var(--sp-text-1); }
+.hv5-ch5-tr { font-weight: 600; color: var(--sp-text-3); }
+.hv5-ch5-tr.up { color: #34d399; }
+/* phones: the Activity change figure rides the game line (its column is hidden there) */
+.hv5-ch5-g2tr { display: none; }
+.hub-v5 .hv5-ch5 tr[data-open] > td { background: color-mix(in srgb, var(--hv5-accent) 5%, transparent); }
+.hub-v5 .hv5-tbl tr.hv5-ch5-otr > td {
+  height: auto;
+  max-width: none;
+  padding: 0;
+  overflow: visible;
+  white-space: normal;
+  background: color-mix(in srgb, var(--sp-text-1) 3%, transparent);
+}
+@media (max-width: 719px) {
+  .hv5-ch5 col.k-em,
+  .hv5-ch5 .c-emotes,
+  .hv5-ch5 col.k-tr,
+  .hv5-ch5 .c-trend { display: none; }
+  .hv5-ch5-g2tr { display: inline; }
+  .hv5-ch5-g2tr.up b { color: #34d399; }
+  .hv5-ch5-g2tr b { font-weight: 600; }
+  .hv5-ch5-c { gap: 2px; }
+  /* the phone widths above, which the base widths of this block would otherwise replace */
+  .hv5-ch5 col.k-vw { width: 64px; }
+  .hv5-ch5 col.k-ct { width: 64px; }
+  .hv5-ch5 col.k-vs { width: 60px; }
+}
+
+/* The open row: the stream's last 30 minutes (board .r2-op). Viewers get their own chart: one axis each. */
+.hv5-cm { --hv5-viewers: #c0c7ce; overflow: hidden; }
+.hv5-cm-in { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 32px; align-items: start; padding: 16px 14px 18px; }
+.hv5-cm-tx { min-width: 0; }
+.hub-v5 .hv5-cm-tx p { margin: 0 0 6px; color: var(--sp-text-2); font-size: 13px; line-height: 1.5; text-wrap: pretty; }
+.hv5-cm-tx p b { color: var(--sp-text-1); font-weight: 600; font-variant-numeric: tabular-nums; }
+.hub-v5 .hv5-cm-tx .hv5-cm-k { margin-bottom: 8px; color: var(--sp-text-3); font-size: 12px; font-weight: 600; }
+.hv5-cm-to { font-weight: 500; }
+.hv5-cm-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.hub-v5 .hv5-cm-acts .hv5-btn { height: 32px; font-size: 13px; }
+.hv5-cm-gr { min-width: 0; min-height: 168px; border-radius: 6px; touch-action: pan-y; cursor: crosshair; }
+.hub-v5 .hv5-cm-gr:focus-visible { outline-offset: 4px; }
+.hub-v5 .hv5-cm-read { margin: 0 0 8px; min-height: 18px; color: var(--sp-text-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.hv5-cm-hint-t { display: none; }
+@media (pointer: coarse) {
+  .hv5-cm-hint-p { display: none; }
+  .hv5-cm-hint-t { display: inline; }
+}
+.hv5-cm-ch + .hv5-cm-ch { margin-top: 10px; }
+.hv5-cm-l { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; color: var(--sp-text-3); font-size: 12px; }
+.hv5-cm-sw { flex: none; width: 10px; height: 3px; border-radius: 2px; }
+.hv5-cm-sw.ch { background: var(--hv5-chat); }
+.hv5-cm-sw.em { margin-left: 8px; background: var(--hv5-emotes); }
+.hv5-cm-pl { position: relative; height: 56px; margin-right: 5px; border-bottom: 1px solid var(--sp-line-strong); }
+.hv5-cm-ch.k .hv5-cm-pl { height: 64px; }
+.hv5-cm-pl svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.hv5-cm-ln { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
+.hv5-cm-ln.vw { stroke: var(--hv5-viewers); }
+.hv5-cm-ln.ch { stroke: var(--hv5-chat); }
+.hv5-cm-ln.em { stroke: var(--hv5-emotes); }
+.hv5-cm-ar { fill: color-mix(in srgb, var(--hv5-viewers) 8%, transparent); }
+.hv5-cm-dot { position: absolute; left: 100%; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; box-shadow: 0 0 0 2px var(--sp-panel); }
+.hv5-cm-dot.vw { background: var(--hv5-viewers); }
+.hv5-cm-dot.ch { background: var(--hv5-chat); }
+.hv5-cm-dot.em { background: var(--hv5-emotes); }
+.hv5-cm-rule { position: absolute; top: 0; bottom: 0; width: 1px; margin-left: -.5px; background: color-mix(in srgb, var(--sp-text-1) 40%, transparent); pointer-events: none; }
+.hub-v5 .hv5-cm-ax { display: flex; justify-content: space-between; margin: 4px 5px 0 0; color: var(--sp-text-3); font-size: 12px; }
+.hub-v5 .hv5-cm-state { display: grid; place-items: center; min-height: 168px; margin: 0; color: var(--sp-text-3); font-size: 13px; text-align: center; }
+@media (max-width: 719px) {
+  .hv5-cm-in { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 12px 4px 8px; }
+}
+
 /* ---------- 7. How this is measured (shared.css details.dis) ---------- */
 .hv5-dis { border-top: 1px solid var(--sp-line-strong); }
 .hv5-dis > summary {

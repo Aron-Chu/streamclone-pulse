@@ -9,6 +9,7 @@ import { HubV5Channels } from '../src/ui/components/hub/v5/HubV5Channels'
 import { HubV5Rack } from '../src/ui/components/hub/v5/HubV5Rack'
 import {
   BUSIEST_PICTURE_LINE,
+  HUB_TREND_COVERS,
   busiestAria,
   busiestTip,
   channelChat,
@@ -142,9 +143,15 @@ describe('the lists on the recent average (HUB-1 candidate, 10-30)', () => {
     const oneGame = channelRows(live, { q: '', game: 'Just Chatting', sort: 'viewers', dir: -1, basis: 'avg_35' })
     expect(oneGame.map((c) => c.login)).toEqual(['yuyuta0702', 'summit1g'])
     expect(channelsTip(live.length, 1000, 'avg_35')).toBe(
-      `Every channel in the live pool (${live.length} of the ~1,000 we track). The 5-minute counts did not load, so Chat/min is each channel’s recent average: up to the last 35 minutes, counting only minutes with data and the current unfinished minute, so it can cover much less. vs avg has nothing to compare. `
-        + 'A dash means not measured: viewers-only channels have no chat count. Click a channel to open its stream page.',
+      `Every channel in the live pool (${live.length} of the ~1,000 we track). The 5-minute counts did not load, so Chat/min and Emotes/min are each channel’s recent average: up to the last 35 minutes, counting only minutes with data and the current unfinished minute, so it can cover much less. vs avg has nothing to compare. `
+        + `${HUB_TREND_COVERS} `
+        + 'A dash means not measured: viewers-only channels have no chat count. Click a channel to open its stream page, or the arrow beside it for its last 30 minutes.',
     )
+    // C1: what Activity change covers, said in full before anyone reads it as a five-minute change (the audit, 29 Nov)
+    expect(HUB_TREND_COVERS).toMatch(/chat messages plus emote uses/)
+    expect(HUB_TREND_COVERS).toMatch(/fewer when there are fewer minutes/)
+    expect(HUB_TREND_COVERS).toMatch(/0% when there are under 4 minutes/)
+    expect(HUB_TREND_COVERS).toMatch(/100% when activity starts from nothing/)
   })
 })
 
@@ -180,10 +187,17 @@ describe('the sections on the recent average (HUB-1 candidate, 10-30)', () => {
     const { container } = render(<MemoryRouter>
       <HubV5Channels live={live} poolSize={1000} game={null} onClearGame={() => {}} windowKey="24h" />
     </MemoryRouter>)
-    expect(screen.getByText('Chat/min = recent average')).toBeTruthy()
+    // C1 (29 Nov): Emotes/min sits beside Chat/min on the same recent average, so the header names both.
+    expect(screen.getByText('Chat/min and Emotes/min = recent average')).toBeTruthy()
     expect(container.textContent).not.toMatch(FIXED_35)
-    const cells = (login: string) => [...container.querySelectorAll(`tr[data-login="${login}"] td.r`)].slice(1).map((td) => td.textContent)
+    // Chat/min and vs avg, as before the C1 columns
+    const cells = (login: string) => [...container.querySelectorAll(`tr[data-login="${login}"] td.r:not(.c-emotes):not(.c-trend)`)].slice(1).map((td) => td.textContent)
     expect(cells('xqc')).toEqual(['244', '—comparison unavailable right now'])
     expect(cells('hazlanz')).toEqual(['—viewers only', '—viewers only'])
+    // C1: Emotes/min is the row's own recent average; Activity change is the backend's trendPct, a dash with no chat count
+    const added = (login: string) => [...container.querySelectorAll(`tr[data-login="${login}"] :is(td.c-emotes, td.c-trend)`)].map((td) => td.textContent)
+    expect(added('xqc')).toEqual(['6.2', '▲ 171%activity up 171%'])
+    expect(added('aldo_geo')).toEqual(['321', '▼ 64%activity down 64%'])
+    expect(added('hazlanz')).toEqual(['—viewers only', '—viewers only'])
   })
 })
