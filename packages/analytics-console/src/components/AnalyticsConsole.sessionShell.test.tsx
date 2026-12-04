@@ -36,7 +36,6 @@ vi.mock('./analytics/AnalyticsChart.tsx', () => ({
 vi.mock('./analytics/TopEmoteTable.tsx', () => ({ TopEmoteTable: () => <div>Emote list</div> }))
 vi.mock('./analytics/MomentReviewPanel.tsx', () => ({ MomentReviewPanel: () => <div>Moment details</div> }))
 vi.mock('./analytics/SessionRecapMomentsStrip.tsx', () => ({ SessionRecapMomentsStrip: () => null }))
-vi.mock('./analytics/StreamRecapPanel.tsx', () => ({ StreamRecapPanel: () => null }))
 vi.mock('./analytics/SyncStatusPanel.tsx', () => ({ SyncStatusPanel: () => <div>Status details</div> }))
 vi.mock('./analytics/StreamQualityBanner.tsx', () => ({ StreamQualityBanner: () => null }))
 vi.mock('./signals/SessionSignalTape.tsx', () => ({ SessionSignalTape: () => null }))

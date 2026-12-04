@@ -89,6 +89,12 @@ function renderLock(props: Partial<HubV5BarCardProps> = {}) {
 
 const select = (i: number) => act(() => selectHubBucket({ t: T0 + i * BUCKET, endT: T0 + (i + 1) * BUCKET, barMinutes: 6, source: 'bar' }))
 const card = () => document.querySelector('[data-hub-bar-card]')
+
+/** jsdom has no PointerEvent: a press and its release that carry their button, as a browser's do. */
+const press = (el: Element, type: string, button = 0) => fireEvent(el, new MouseEvent(type, { bubbles: true, cancelable: true, button }))
+const tap = (el: Element, button = 0) => { press(el, 'pointerdown', button); press(el, 'pointerup', button) }
+/** A touch that turns into a page scroll: the browser cancels it. */
+const scrollFrom = (el: Element) => { press(el, 'pointerdown'); press(el, 'pointercancel') }
 const names = () => [...card()!.querySelectorAll('.hbk-rows .hbk-n > span')].map((n) => n.textContent)
 const note = () => card()!.querySelector('.hbk-none')?.textContent ?? null
 const live = () => document.querySelector('[data-hub-bar-card-live]')!.textContent
@@ -179,6 +185,31 @@ describe('HubV5BarCard (L1, bar-lock board 11-01)', () => {
     expect(card()?.getAttribute('data-hub-bar-card')).toBe('leave')
     act(() => { vi.advanceTimersByTime(200) })
     expect(card()).toBeNull()
+  })
+
+  it('unlocks on a click off the chart and the card, not on a click inside either (1 Dec)', () => {
+    vi.useFakeTimers()
+    const chart = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'activity' }))
+    const off = document.body.appendChild(document.createElement('p'))
+    try {
+      setHubChartBridge(bridge())
+      renderLock()
+      select(0)
+      tap(chart)
+      tap(card()!)
+      // a right click, or the page's own scrollbar, is not a click off
+      tap(off, 2)
+      tap(document.documentElement)
+      // a finger that scrolls the page from off the chart is not a click off
+      scrollFrom(off)
+      expect(getHubBucketSelectionSnapshot().selection).not.toBeNull()
+      tap(off)
+      expect(getHubBucketSelectionSnapshot().selection).toBeNull()
+      expect(card()?.getAttribute('data-hub-bar-card')).toBe('leave')
+    } finally {
+      chart.remove()
+      off.remove()
+    }
   })
 
   it('says the lock after the swap, then only what its list did', async () => {

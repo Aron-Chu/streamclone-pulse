@@ -225,16 +225,20 @@ test.describe('analytics session page shell, d3-v2 session-original (mocked)', (
 
   test('the centre column ends level with the right one on the Moments tab', async ({ page }) => {
     await openSessionPage(page, 1440)
-    const rows = page.locator('#session-panel-moments [data-moment-row]')
-    await expect(rows.first()).toBeVisible()
+    // The top moments as cards; every moment in stream order follows them (MomentOrderList, data-moment-order-row).
+    const cards = page.locator('#session-panel-moments [data-moment-row]:not([data-moment-order-row])')
+    await expect(cards.first()).toBeVisible()
     await page.evaluate(() => window.scrollTo(0, 0))
     await expect.poll(async () => page.evaluate(() => {
       const centre = document.querySelector('[data-analytics-center-column]')!.getBoundingClientRect()
       const right = document.querySelector('[data-analytics-right-column]')!.getBoundingClientRect()
       return Math.round(Math.abs(centre.bottom - right.bottom))
     }), { message: 'centre and right column bottoms differ' }).toBeLessThanOrEqual(2)
-    // The top 3 rows, never more (Aron 2026-10-15), whatever room the column has.
-    expect(await rows.count()).toBe(Math.min(3, MOMENTS))
+    // The top 3 as cards, never more (Aron 2026-10-15), whatever room the column has; then every moment in the
+    // order it happened, always shown with no button (Aron 2026-11-28: "Show all N in order" went).
+    expect(await cards.count()).toBe(Math.min(3, MOMENTS))
+    await expect(page.locator('#session-panel-moments [data-moment-reel] [data-moment-row]')).toHaveCount(Math.min(3, MOMENTS))
+    await expect(page.locator('#session-panel-moments [data-moment-order-row]')).toHaveCount(MOMENTS)
   })
 
   test('390 px: one column, no horizontal scroll, no header actions, stat figures three across', async ({ page }) => {

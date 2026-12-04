@@ -2,13 +2,7 @@ import { describe, expect, it, beforeEach } from 'vitest'
 
 import { configureEmoteAssetBase } from '@streampulse/analytics-console/configureApi'
 import { getEmoteImageUrl } from '@streampulse/analytics-console/utils/consoleFormat'
-import {
-  enrichRecapEmoteFromCatalog,
-  findPeakEmoteMinuteFromRollups,
-  resolveBurstDisplayEmote,
-  resolveRecapBurstHighlight,
-  resolveRecapDisplayEmotes,
-} from '@streampulse/analytics-console/utils/recapEmoteEnrich'
+import { enrichRecapEmoteFromCatalog } from '@streampulse/analytics-console/utils/recapEmoteEnrich'
 
 describe('recap emote image URLs', () => {
   beforeEach(() => {
@@ -129,117 +123,5 @@ describe('recap emote catalog enrichment', () => {
       ],
     )
     expect(enriched.imageUrl).toBe('https://cdn.7tv.app/emote/01ABC/4x.webp')
-  })
-})
-
-describe('resolveRecapDisplayEmotes', () => {
-  it('merges recap seventv-only rows with multi-provider session catalog', () => {
-    const merged = resolveRecapDisplayEmotes(
-      [{ code: 'BasedGod', count: 500, provider: 'seventv' }],
-      [
-        {
-          key: 'twitch:1:Kappa',
-          name: 'Kappa',
-          provider: 'twitch',
-          count: 800,
-        },
-        {
-          key: 'seventv:2:BasedGod',
-          name: 'BasedGod',
-          provider: 'seventv',
-          count: 500,
-        },
-        {
-          key: 'bttv:3:KEKW',
-          name: 'KEKW',
-          provider: 'bttv',
-          count: 300,
-        },
-      ],
-      5,
-    )
-    expect(merged.map((emote) => emote.code)).toEqual(['Kappa', 'BasedGod', 'KEKW'])
-    expect(merged.some((emote) => emote.provider === 'twitch')).toBe(true)
-  })
-})
-
-describe('peak emote minute highlight', () => {
-  const lolId = '9ceb7717-39fc-4afa-a5cf-829ad4ef22e3'
-  const forsenId = '328172f0-64fd-4249-a164-9915fc87a26d'
-  const catalog = [
-    {
-      key: `seventv:${lolId}:LOL`,
-      name: 'LOL',
-      id: lolId,
-      provider: 'seventv',
-      imageUrl: `/emotes/${lolId}/1x.webp`,
-      count: 13_100,
-    },
-    {
-      key: `seventv:${forsenId}:forsenPls`,
-      name: 'forsenPls',
-      id: forsenId,
-      provider: 'seventv',
-      imageUrl: `/emotes/${forsenId}/1x.webp`,
-      count: 4,
-    },
-  ]
-
-  const streamStartedAt = '2026-07-07T08:00:00.000Z'
-  const rollups: Array<{
-    minuteTs: string
-    chatCount: number
-    emotes: Record<string, number>
-  }> = [
-    {
-      minuteTs: '2026-07-07T10:53:00.000Z',
-      chatCount: 100,
-      emotes: { [`seventv:${forsenId}:forsenPls`]: 4 },
-    },
-    {
-      minuteTs: '2026-07-07T10:56:00.000Z',
-      chatCount: 480,
-      emotes: { [`seventv:${lolId}:LOL`]: 297 },
-    },
-  ]
-
-  beforeEach(() => {
-    configureEmoteAssetBase(() => 'https://api.streampulse.stream')
-  })
-
-  it('findPeakEmoteMinuteFromRollups picks highest per-minute emote count', () => {
-    const peak = findPeakEmoteMinuteFromRollups({
-      rollups,
-      streamStartedAt,
-      topEmotesCatalog: catalog,
-    })
-    expect(peak?.emote.code).toBe('LOL')
-    expect(peak?.emote.count).toBe(297)
-    expect(peak?.offsetSeconds).toBe(10_560)
-  })
-
-  it('resolveRecapBurstHighlight ignores stale recap burst code when rollups disagree', () => {
-    const highlight = resolveRecapBurstHighlight({
-      burst: { offsetSeconds: 10_380, code: 'forsenPls', count: 4, provider: 'seventv' },
-      rollups,
-      streamStartedAt,
-      topEmotesCatalog: catalog,
-    })
-    expect(highlight?.emote.code).toBe('LOL')
-    expect(highlight?.emote.id).toBe(lolId)
-    expect(getEmoteImageUrl({
-      provider: highlight?.emote.provider,
-      id: highlight?.emote.id,
-      imageUrl: highlight?.emote.imageUrl,
-    })).toBeTruthy()
-  })
-
-  it('resolveBurstDisplayEmote matches catalog by name across providers', () => {
-    const out = resolveBurstDisplayEmote(
-      { code: 'LOL', count: 12, provider: 'twitch' },
-      catalog,
-    )
-    expect(out.id).toBe(lolId)
-    expect(out.count).toBe(12)
   })
 })

@@ -9,6 +9,8 @@ import {
   formatStripClock,
   momentPlayAt,
   momentsInBar,
+  nearestGapLabel,
+  nearestMomentToBar,
   resolveBarSpan,
   stripClockRange,
   stripRate,
@@ -78,6 +80,26 @@ describe('moments in a bar', () => {
     ]
     expect(bestMomentInSpan(unscored, { startSec: 3100, endSec: 3300 })?.offsetSeconds).toBe(3120)
     expect(bestMomentInSpan(ranked, { startSec: 6000, endSec: 6060 })).toBeNull()
+  })
+
+  it('names the closest moment to a bar that holds none, keeping its rank (A1, 11-30)', () => {
+    // a minute 574 s after #4 (3200): rounds to 10 min
+    const near = nearestMomentToBar(ranked, { startSec: 3774, endSec: 3834 })!
+    expect(near.rank).toBe(4)
+    expect(near.side).toBe('before')
+    expect(nearestGapLabel(near.gapSec, near.side)).toBe('10 min before')
+    const after = nearestMomentToBar(ranked, { startSec: 2400, endSec: 2700 })!
+    expect([after.rank, after.side, nearestGapLabel(after.gapSec, after.side)]).toEqual([1, 'after', '7 min after'])
+    expect(nearestMomentToBar(ranked, { startSec: 3000, endSec: 3300 })).toBeNull()
+    expect(nearestMomentToBar([], { startSec: 0, endSec: 60 })).toBeNull()
+  })
+
+  it('breaks a tie toward the earlier moment and writes hours', () => {
+    const tie = [moment(4000, 50), moment(2000, 40)]
+    expect(nearestMomentToBar(tie, { startSec: 3000, endSec: 3060 })?.moment.offsetSeconds).toBe(2000)
+    expect(nearestGapLabel(6600, 'after')).toBe('1 h 50 min after')
+    expect(nearestGapLabel(7200, 'before')).toBe('2 h before')
+    expect(nearestGapLabel(10, 'before')).toBe('1 min before')
   })
 
   it("labels a moment with the backend's reason and score", () => {

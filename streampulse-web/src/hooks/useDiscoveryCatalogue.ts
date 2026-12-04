@@ -12,7 +12,7 @@ const RETENTION_SAFETY_MS = 60 * 1000
 const RETENTION_RECHECK_MS = 2 * 60 * 1000
 /** v2 reads the server's day again this long after it turns. */
 const ROLLOVER_GRACE_MS = 1000
-type RetentionState = { key: string; leaseKey: string; localUTCDate: string; login: string; manualVersion: number; availability?: RankedAvailability; expiresAt?: number; loading: boolean; error: string; errorKind?: 'not_deployed' }
+type RetentionState = { key: string; leaseKey: string; localUTCDate: string; login: string; manualVersion: number; availability?: RankedAvailability; expiresAt?: number; loading: boolean; error: string; errorKind?: 'not_deployed' | 'not_open' }
 /**
  * The archive (v2) has no certificate to age out. Keep the checked range during routine rechecks;
  * ranked reads can invalidate it if a sweep pulls the latest settled day back.
@@ -54,14 +54,18 @@ export function useRankedRetention(enabled: boolean, login = '') {
       if (!request.signal.aborted) setState({ key, leaseKey, localUTCDate, login, manualVersion, availability, expiresAt: performance.now() + remaining, loading: false, error: '' })
     }).catch(error => {
       if (request.signal.aborted) return
+      // The archive's routes answer 503 discovery_unavailable while they are switched off, and also when a
+      // read fails. The page cannot tell which, so its words fit both and never promise a quick return.
+      const notOpen = isApiError(error) && error.status === 503 && error.code === 'discovery_unavailable'
       const message = isApiError(error) && error.status === 404 ? 'Ranked history is not deployed on this server yet.'
+        : notOpen ? 'The archive may not be switched on yet.'
         : isApiError(error) && error.status === 503 ? 'The certified date range is temporarily unavailable. Try again later.'
         : error instanceof Error && (error.message.startsWith('The certified date range') || error.message.startsWith('The moment archive')) ? error.message
         : 'The certified date range could not be verified. Try again later.'
       const gone = isApiError(error) && error.status === 404
       // A failed recheck keeps the archive's days on screen; the next recheck tries again.
       setState(previous => !gone && keepsArchive(previous, login, manualVersion) ? { ...previous, key, leaseKey, expiresAt: performance.now() + RETENTION_RECHECK_MS, loading: false }
-        : { key, leaseKey, localUTCDate, login, manualVersion, loading: false, error: message, ...(gone ? { errorKind: 'not_deployed' as const } : {}) })
+        : { key, leaseKey, localUTCDate, login, manualVersion, loading: false, error: message, ...(gone ? { errorKind: 'not_deployed' as const } : notOpen ? { errorKind: 'not_open' as const } : {}) })
     })
     return () => request.abort()
   }, [key, leaseKey, enabled, localUTCDate, login, manualVersion, discard])
@@ -111,6 +115,8 @@ export function useRankedRetention(enabled: boolean, login = '') {
     loading: pending && !current, rechecking: pending && current,
     error: enabled && state.key === key ? state.error : '',
     notDeployed: enabled && state.key === key && state.errorKind === 'not_deployed',
+    /** The archive answered that it is unavailable: switched off, or a read failed. */
+    notOpen: enabled && state.key === key && state.errorKind === 'not_open',
     refresh, invalidate }
 }
 

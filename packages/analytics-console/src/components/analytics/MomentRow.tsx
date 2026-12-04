@@ -239,6 +239,11 @@ export interface SessionMomentRowModel {
   series: MomentRowSeries
   /** Backend reaction score, rounded (reactionScore, else score). */
   score: number | null
+  /**
+   * The recap's chat in the moment's minute (`chatCount`), when it is above zero; the rail's cards lead with it
+   * (session rail round 3, 27 Nov). Null or unset: no count, and the cards fall back to the score, greyed.
+   */
+  chat?: number | null
   /** The measured minute's rate on `series`; null without an exact minute. */
   rate: number | null
   spark: MomentRowSparkBar[]

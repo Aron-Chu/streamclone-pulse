@@ -28,9 +28,9 @@ export interface ChartSurface {
   /** The plot's own visible range, as navigator steps, once settled. */
   plotSteps: () => Promise<number>
   /**
-   * Arms a plain wheel, with the pointer already over the chart. The hub's wheel zooms only after a
-   * click on its chart (or with Ctrl), until the pointer leaves it (S1, 11-19); the stream chart's
-   * always zooms, so this does nothing there.
+   * Arms a plain wheel, with the pointer already over the chart. Since the hub keepers build (1 Dec)
+   * both charts zoom with a plain wheel at once, so this is no longer needed; the hub's press is
+   * kept because it does no harm, and the stream chart's does nothing.
    */
   arm: () => Promise<void>
 }

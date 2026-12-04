@@ -153,6 +153,33 @@ describe('SelectedMomentCompactCard (bar strip)', () => {
     expect(document.querySelector('.mpl-cap')).toBeNull()
   })
 
+  it('shows the nearest moment as a row when the minute holds none, and jumps there (A1, 11-30)', async () => {
+    const onLockMoment = vi.fn()
+    const far = moment(2274, 48)
+    renderStrip({
+      rollup: ROWS[0]!,
+      barSpan: { startMs: START_MS + 2994_000, endMs: START_MS + 3054_000, levelMinutes: 1 },
+      barMoments: [],
+      nearestMoment: { rank: 8, moment: far, gapSec: 720, side: 'before' },
+      lockedMomentOffsetSeconds: null,
+      onLockMoment,
+    })
+    await act(async () => {})
+    expect(document.querySelector('.bkc-mom .r')?.textContent).toBe('none in this minute')
+    const row = screen.getByRole('button', { name: /^Moment 8 at .*, Nearest · 12 min before, / })
+    expect(row.querySelector('.rk')?.textContent).toBe('8')
+    expect(row.querySelector('.lb')?.textContent).toBe('Nearest · 12 min before')
+    expect(row.hasAttribute('data-strip-moment-nearest')).toBe(true)
+    fireEvent.click(row)
+    expect(onLockMoment).toHaveBeenCalledWith(2274)
+  })
+
+  it('drops the nearest row when the bar holds a moment of its own', async () => {
+    renderStrip({ nearestMoment: { rank: 9, moment: moment(9000, 10), gapSec: 600, side: 'after' } })
+    await act(async () => {})
+    expect(document.querySelector('[data-strip-moment-nearest]')).toBeNull()
+  })
+
   it('offers no Play and no timed link when the VOD alignment is not verified', async () => {
     renderStrip({ vodAlignSeconds: null })
     await act(async () => {})

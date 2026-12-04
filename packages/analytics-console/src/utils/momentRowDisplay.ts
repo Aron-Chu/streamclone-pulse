@@ -225,7 +225,7 @@ export function momentRowRollupOffset(rollup: AnalyticsMinuteRollup, startMs: nu
 }
 
 export interface MomentRowSparkBar {
-  /** 0-16: the minute's place in the ±8 min window. */
+  /** 0-16: the minute's place in the ±8 min window (0-20 for the card spark's ±10 min). */
   slot: number
   value: number
   /** The minute that holds the moment. */
@@ -234,6 +234,8 @@ export interface MomentRowSparkBar {
 
 /** Minutes either side of the moment in the row spark. */
 export const MOMENT_ROW_SPARK_HALF_SECONDS = 480
+/** Minutes either side of moment 1 in the rail card's spark (session rail round 3, 27 Nov: ten minutes). */
+export const MOMENT_CARD_SPARK_HALF_SECONDS = 600
 
 /**
  * The row spark (moment-rows.js spikeSVG): the series' measured minutes 8 minutes
@@ -244,12 +246,16 @@ export function momentRowSparkBars(args: {
   rollups?: AnalyticsMinuteRollup[]
   streamStartedAt?: string
   series: MomentRowSeries
+  /** Seconds either side of the moment; the row's ±8 min when omitted. */
+  halfSeconds?: number
 }): MomentRowSparkBar[] {
   const { offsetSeconds, rollups, streamStartedAt, series } = args
+  const half = args.halfSeconds ?? MOMENT_ROW_SPARK_HALF_SECONDS
+  const lastSlot = Math.round((2 * half) / 60)
   const start = streamStartedAt ? Date.parse(streamStartedAt) : NaN
   if (!Number.isFinite(start) || !Number.isFinite(offsetSeconds) || !rollups?.length) return []
-  const from = offsetSeconds - MOMENT_ROW_SPARK_HALF_SECONDS
-  const to = offsetSeconds + MOMENT_ROW_SPARK_HALF_SECONDS
+  const from = offsetSeconds - half
+  const to = offsetSeconds + half
   const bars: MomentRowSparkBar[] = []
   const used = new Set<number>()
   for (const rollup of rollups) {
@@ -259,7 +265,7 @@ export function momentRowSparkBars(args: {
     const value = momentRowRate(rollup, series)
     if (value == null) continue
     const slot = Math.round((offset - from) / 60)
-    if (slot < 0 || slot > 16 || used.has(slot)) continue
+    if (slot < 0 || slot > lastSlot || used.has(slot)) continue
     used.add(slot)
     bars.push({ slot, value, at: offsetSeconds >= offset && offsetSeconds < offset + 60 })
   }

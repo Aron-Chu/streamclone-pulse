@@ -293,6 +293,25 @@ export function laneBars(o: SpLaneBarArgs): SpLaneBar[] {
   return out
 }
 
+/**
+ * Lane bars as stroked paths: one vertical segment per bar (butt caps, stroke width = bar width), one path per
+ * (opacity, width, partial) group. Same geometry as a rect per bar, but a few elements to restyle: with laneFit the
+ * chart writes each path's stroke-width per frame so the bars follow the zoom between settles.
+ */
+export interface SpLaneBarPath { key: string; d: string; w: number; op: number; partial: boolean; count: number }
+
+export function laneBarPaths(bars: readonly SpLaneBar[]): SpLaneBarPath[] {
+  const by = new Map<string, SpLaneBarPath>()
+  for (const b of bars) {
+    const key = b.op + '|' + b.w + (b.partial ? '|p' : '')
+    let g = by.get(key)
+    if (!g) by.set(key, (g = { key, d: '', w: b.w, op: b.op, partial: b.partial, count: 0 }))
+    g.d += 'M' + Math.round((b.x + b.w / 2) * 1e4) / 1e4 + ' ' + b.y + 'V' + r1(b.y + b.h)
+    g.count += 1
+  }
+  return [...by.values()]
+}
+
 /** Slot centres and averages over the whole data at a step (NaN = no value). */
 export function laneSlots(values: ArrayLike<number>, coverage: ArrayLike<number>, step: number, phase: number) {
   const x: number[] = [], x0: number[] = [], x1: number[] = [], v: number[] = []
@@ -316,6 +335,44 @@ export function movingAverage3(v: readonly number[]): number[] {
         s += w
         k += 1
       }
+    }
+    return s / k
+  })
+}
+
+/** About this many px of chart go into one point of a bars lane's trend (smoothing A, 27 Nov board). */
+export const TREND_SPAN_PX = 10
+
+/**
+ * The trend's window in slots at a zoom: about TREND_SPAN_PX of chart, odd, never under 3 (today's
+ * movingAverage3). slotPx is one slot's width in px at the settled view.
+ */
+export function trendWindow(slotPx: number): number {
+  if (!(slotPx > 0)) return 3
+  const w = Math.max(3, Math.round(TREND_SPAN_PX / slotPx))
+  return w % 2 ? w : w + 1
+}
+
+/** The bars-lane trend at a window: today's flat 3-slot average at 3 (close views stay as they were), else triangle weights. */
+export function trendAverage(v: readonly number[], w: number): number[] {
+  return w <= 3 ? movingAverage3(v) : triangleAverage(v, w)
+}
+
+/**
+ * Centred, triangle-weighted average of the measured slots over w slots (w odd); NaN where the slot
+ * itself has no value, so the line still stops there. Value-less neighbours drop out of the weights.
+ */
+export function triangleAverage(v: readonly number[], w: number): number[] {
+  const h = Math.max(1, Math.floor(w / 2))
+  return v.map((c, i) => {
+    if (!fin(c)) return NaN
+    let s = 0, k = 0
+    for (let j = -h; j <= h; j += 1) {
+      const x = v[i + j]
+      if (x == null || !fin(x)) continue
+      const wt = h + 1 - Math.abs(j)
+      s += x * wt
+      k += wt
     }
     return s / k
   })
@@ -353,6 +410,20 @@ export function laneRuns(s: { x: number[]; x0: number[]; x1: number[] }, v: read
     run.push({ x: s.x[i]!, y: y(val) })
   }
   return runs
+}
+
+/**
+ * A held series (viewers: sampled every few minutes, the figure held between samples) as its sample points: the
+ * first point of each stretch of equal values, plus the run's last point so the line still reaches its end. A
+ * curve through every point keeps the steps; through these it runs from sample to sample.
+ */
+export function heldKnots(run: readonly Pt[]): Pt[] {
+  const n = run.length
+  if (n < 3) return run.slice()
+  const out: Pt[] = [run[0]!]
+  for (let i = 1; i < n - 1; i += 1) if (run[i]!.y !== run[i - 1]!.y) out.push(run[i]!)
+  out.push(run[n - 1]!)
+  return out
 }
 
 const at = (p: Pt) => r2(p.x) + ' ' + r1(p.y)

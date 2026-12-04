@@ -12,6 +12,7 @@ import {
   channelVs,
   rankBusiest,
   screenerDown,
+  screenerFailedCount,
   whereChatIs,
 } from '../src/ui/components/hub/v5/hubV5Model'
 
@@ -26,6 +27,12 @@ const row = (login: string) => live.find((c) => c.login === login)!
 function withReason(c: HubLiveChannel, reason: string): HubLiveChannel {
   const s = c.screenerV1!
   return { ...c, screenerV1: { ...s, reason, chat: { ...s.chat!, reason }, emotes: { ...s.emotes!, reason } } }
+}
+
+/** A row whose 5-minute counts did load: a full window at this rate. */
+function ready(c: HubLiveChannel, perMin: number): HubLiveChannel {
+  const s = c.screenerV1!
+  return { ...c, screenerV1: { ...s, state: 'ready', currentWindow: { ...s.currentWindow!, measuredMinutes: 5, coveragePct: 100 }, chat: { ...s.chat!, state: 'ready', currentPerMin: perMin } } }
 }
 
 describe('a screener outage is not "no full 5-minute window" (HUB-3 fix, 10-30)', () => {
@@ -72,13 +79,40 @@ describe('a screener outage is not "no full 5-minute window" (HUB-3 fix, 10-30)'
     expect(screen.queryByText(/full 5-minute window/)).toBeNull()
   })
 
+  it('keeps the outage line when no count loaded at all, on a fresh answer', () => {
+    render(<MemoryRouter><HubV5Busiest live={live} nowMs={Date.parse(down.generatedAt)} countsDown /></MemoryRouter>)
+    expect(screen.getByText('Chat counts are unavailable right now. Picking up now and Where chat is come back with them.')).toBeTruthy()
+  })
+
+  // Live audit, 4 Dec: at least half the rows lost their counts, so the page folded for an outage, but the rest still
+  // ranked. The line said "unavailable" under 741/391/375 chat/min tiles, and that Where chat is would come back while it
+  // showed its shares.
+  it('over tiles, says how many channels lost their counts, never that the counts are unavailable', () => {
+    const partial = live.map((c, i) => (i < 3 ? ready(c, 300 - i * 50) : c))
+    expect(screenerDown(partial)).toBe(true)
+    expect(screenerFailedCount(partial)).toBe(5)
+    expect(whereChatIs(partial).counted).toBe(3)
+    const { container } = render(<MemoryRouter>
+      <HubV5Busiest live={partial} nowMs={Date.parse(down.generatedAt)} countsDown />
+    </MemoryRouter>)
+    expect(container.querySelectorAll('.hv5-bzc-it')).toHaveLength(3)
+    expect(container.querySelector('[data-counts-down]')!.textContent).toBe(
+      '5-minute chat counts didn’t load for 5 of 8 channels, so these and Where chat is leave them out. Picking up now comes back with them.')
+    expect(container.textContent).not.toContain('unavailable right now')
+  })
+
   it('puts the reason on each Chat/min and vs own avg dash in Channels', () => {
     const { container } = render(<MemoryRouter>
       <HubV5Channels live={live} poolSize={1000} game={null} onClearGame={() => {}} />
     </MemoryRouter>)
-    const cells = (login: string) => [...container.querySelectorAll(`tr[data-login="${login}"] td.r`)].slice(1).map((td) => td.textContent)
+    const cells = (login: string) => [...container.querySelectorAll(`tr[data-login="${login}"] td.r:not(.c-emotes):not(.c-trend)`)].slice(1).map((td) => td.textContent)
     expect(cells('xqc')).toEqual(['—chat counts unavailable right now', '—chat counts unavailable right now'])
     expect(cells('hazlanz')).toEqual(['—viewers only', '—viewers only'])
+    // C1: Emotes/min shares Chat/min's 5-minute window, so it carries the same reason; Activity change comes from the
+    // minutes the reply has, not the screener, so it still shows.
+    const added = (login: string) => [...container.querySelectorAll(`tr[data-login="${login}"] :is(td.c-emotes, td.c-trend)`)].map((td) => td.textContent)
+    expect(added('xqc')).toEqual(['—chat counts unavailable right now', '▲ 171%activity up 171%'])
+    expect(added('hazlanz')).toEqual(['—viewers only', '—viewers only'])
     expect(container.textContent).not.toContain('no full 5 minutes yet')
   })
 })

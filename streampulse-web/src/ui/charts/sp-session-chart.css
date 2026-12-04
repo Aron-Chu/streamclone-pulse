@@ -611,7 +611,6 @@
   align-items: center;
   height: 18px;
   padding: 0 6px;
-  overflow: hidden;
   border-right: 1px solid var(--sp-canvas);
   background: var(--sp-raised);
   color: var(--sp-text-2);
@@ -621,13 +620,15 @@
   cursor: zoom-in;
 }
 
+/* (fix, 11-28) a 24px tap target (WCAG 2.5.8): the band stays 18px tall and its hit area reaches 6px into the plot.
+   The band no longer clips (that clipped this ::after too); its two labels clip themselves. */
 .ssc .ssc-band::after {
   content: '';
   position: absolute;
   left: 0;
   right: 0;
-  top: -6px;
-  bottom: -20px;
+  top: 0;
+  bottom: -6px;
 }
 
 .ssc .ssc-band:hover,
@@ -656,9 +657,15 @@
 }
 
 .ssc-band-end {
-  flex: none;
+  /* The game's name gives way first; then this clips where the band's own clip did, at its padding edge:
+     the label's box reaches into the band's 6px right padding, and its text keeps its place. */
+  flex: 0 0.001 auto;
+  min-width: 0;
+  overflow: hidden;
   margin-left: auto;
+  margin-right: -6px;
   padding-left: 6px;
+  padding-right: 6px;
   color: var(--sp-text-3);
 }
 
@@ -895,10 +902,5 @@
   }
 }
 
-/* Retain the current named remove control's32x44px touch area, reserving
-  44px token rows so adjacent wrapped controls cannot share a hit target. */
-.analytics-console [data-session-emote-remove]::after {
-  content: '';
-  position: absolute;
-  inset: -12px -6px;
-}
+/* The whole emote chip is its remove control (1 Dec), already 44 px tall, so it
+  needs no widened hit area; a widened one would overlap the next chip. */

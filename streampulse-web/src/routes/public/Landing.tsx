@@ -23,7 +23,7 @@ import { channelHref, channelsByViewers, formatHubInt, hubCategoryArt, hubSearch
 import { createHubV5SearchStore, HubV5SearchContext, useHubV5SearchStore } from '../../ui/components/hub/v5/hubV5SearchStore'
 
 import { LandingScrollCue } from '../../ui/components/landing/LandingScrollCue'
-import { LandingBrainChat } from './LandingBrainChat'
+import { LandingInTheWorks } from './LandingInTheWorks'
 
 // The demo beside Twitch chat (board extension-brainchat 11-22, ★ E1): its code, and the stream's three.js after it,
 // load only when the section comes into view.
@@ -219,12 +219,35 @@ function Hero({
   )
 }
 
+/** How long the front page's one Hub read may say who is live. */
+const LIVE_NOW_MAX_AGE_MS = 10 * 60_000
+
 export default function Landing() {
   // Marketing needs one bounded snapshot, not a full analytics poll loop.
-  const { data } = usePublicHubData({ pollMs: 0, activityWindow: '30m', projection: 'tickers' })
+  const { data, loadSource, hubEndpointOk, error, dataAsOf } = usePublicHubData({ pollMs: 0, activityWindow: '30m', projection: 'tickers' })
   const emoteItems = useMemo(() => buildEmoteTicker(data), [data])
   const moverItems = useMemo(() => buildMoverTicker(data), [data])
   const live = data?.liveChannels ?? NO_LIVE
+  // S1: only a Hub answer read just now confirms who is live; a saved copy or the stats fallback does not. The page
+  // reads it once, so "Live now" goes away LIVE_NOW_MAX_AGE_MS after that answer's data (or, when its age can't be
+  // seen, after it arrived), and a page left open never shows a stale live list (the review, 29 Nov).
+  const hubFresh = Boolean(data) && loadSource === 'full' && hubEndpointOk && !error
+  const [liveShown, setLiveShown] = useState(false)
+  useEffect(() => {
+    if (!hubFresh) { setLiveShown(false); return }
+    const until = (dataAsOf ?? Date.now()) + LIVE_NOW_MAX_AGE_MS
+    const check = () => { const left = until - Date.now(); setLiveShown(left > 0); return left }
+    const left = check()
+    if (left <= 0) return
+    // One long timer can fire late after a laptop sleeps or a phone tab is put away, so the clock is read again every
+    // 30 s and whenever the page is shown again (the review, 29 Nov).
+    const t = setInterval(() => { if (check() <= 0) clearInterval(t) }, Math.min(30_000, left))
+    const back = () => { if (document.visibilityState !== 'hidden') check() }
+    document.addEventListener('visibilitychange', back)
+    window.addEventListener('pageshow', back)
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', back); window.removeEventListener('pageshow', back) }
+  }, [hubFresh, data, dataAsOf])
+  const confirmedLive = hubFresh && liveShown ? live : undefined
   const searchGames = useMemo(() => hubSearchGames(whereChatIs(live, undefined, '30m'), hubCategoryArt(data?.livePulseMoments ?? [])), [live, data?.livePulseMoments])
   const searchEmotes = useMemo(() => hubSearchEmotes([{ topEmotes: data?.topEmotes }]), [data?.topEmotes])
   // One store for the box and the / shortcut.
@@ -295,9 +318,9 @@ export default function Landing() {
               <DeferredDemo><LandingBesideChat /></DeferredDemo>
             </div>
           </section>
-          {/* ★ B1: BrainChat, coming later */}
-          <LandingBrainChat />
-          <div className="sl-container sl-streamer-stats"><StreamerChatStats /></div>
+          {/* ★ A (board demos-1dec): BrainChat, ReplayForge and ClipFind, coming later */}
+          <LandingInTheWorks />
+          <div className="sl-container sl-streamer-stats"><StreamerChatStats live={confirmedLive} /></div>
           <section className="sl-section" aria-labelledby="about-title">
             <div className="sl-container">
               <div className="sl-section-head" data-reveal>

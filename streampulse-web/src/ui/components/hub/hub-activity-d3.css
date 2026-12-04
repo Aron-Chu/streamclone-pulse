@@ -1,5 +1,5 @@
 /*
- * Hub activity card (U6): header row, readout row, chart hooks, stamp and
+ * Hub activity card (U6): header row, readout row, chart hooks, peak faces and
  * provider lanes. Values follow the pinned d3-v2 mockup (hub.html #activity
  * rules and shared.css .rh/.seg/.fig). Every rule sits under .hub-act, the
  * card's own class; the card is not .hubx and not .hub-d3, so the old hub.css
@@ -272,7 +272,7 @@
   opacity: 0.45;
 }
 
-/* ---------- chart hooks, stamp, markers ---------- */
+/* ---------- chart hooks, peak faces, markers ---------- */
 .hub-act .hx-plot-stack {
   position: relative;
   min-width: 0;
@@ -285,26 +285,56 @@
   pointer-events: none;
 }
 
-.hub-act .hub-act-stamp {
+/* Faces at peaks (board 3A; E1, 1 Dec): a 14 px face on an 18 px tile, centred over the emote line's peak. */
+.hub-act .hub-act-face {
   position: absolute;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  transform: translateX(-50%);
-  padding: 2px 6px 2px 2px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-left: -9px;
+  border-radius: 4px;
+  background: rgb(9 9 11 / 0.86);
+  box-shadow: inset 0 0 0 1px var(--ha-line-strong);
+}
+
+/* E1: a thin tick from the tile down toward the line, 4 px short of it */
+.hub-act .hub-act-face::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  width: 1px;
+  height: 8px;
+  margin-left: -0.5px;
+  background: var(--ha-emotes);
+}
+
+.hub-act .hub-act-face img {
+  display: block;
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+}
+
+/* The busiest face's count: 4 px right of the tile, or left of it near the plot's right edge. */
+.hub-act .hub-act-face-n {
+  position: absolute;
+  top: 1px;
+  left: 22px;
+  padding: 0 4px;
   border-radius: 4px;
   background: rgb(9 9 11 / 0.86);
   color: var(--ha-text-1);
   font-size: 12px;
   line-height: 16px;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-.hub-act .hub-act-stamp img {
-  display: block;
-  width: 20px;
-  height: 20px;
-  object-fit: contain;
+.hub-act .hub-act-face[data-side='l'] .hub-act-face-n {
+  left: auto;
+  right: 22px;
 }
 
 .hub-act .hub-act-marker {

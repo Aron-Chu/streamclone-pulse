@@ -45,8 +45,11 @@ export const UP_TIP = `Live channels whose chat over the last 5 minutes ran at l
 export const UP_NONE = 'Nothing is picking up right now.'
 export const upSavedNone = (clock: string) => `Nothing was picking up as of ${clock}.`
 export const UP_UNAVAILABLE = 'Unavailable right now.'
-/** The chat counts behind the list did not load: never "nothing is picking up". */
-export const UP_DOWN = "Can't tell right now — chat counts didn't load."
+/**
+ * The chat counts behind the list did not load (for at least half the channels, screenerDown): never "nothing is picking
+ * up". "For many channels" since the 4 Dec audit: the Climbing rows under it and Busiest now's tiles can still show counts.
+ */
+export const UP_DOWN = "Can't tell right now — chat counts didn't load for many channels."
 /** The data is older than LIVE lasts (15 min): the same line, with the time it last knew. */
 export const upOld = (clock: string) => `Can't tell right now — last known at ${clock}.`
 

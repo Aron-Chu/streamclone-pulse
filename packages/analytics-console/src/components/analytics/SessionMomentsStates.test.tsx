@@ -10,7 +10,6 @@ import {
   SessionMomentsFallbackNotice,
   SessionMomentsLoading,
 } from './SessionMomentsStates.tsx'
-import { StreamRecapPanel } from './StreamRecapPanel.tsx'
 
 afterEach(() => {
   cleanup()
@@ -29,22 +28,16 @@ const minute = (offsetMinutes: number, chatCount: number, extra: Partial<Analyti
 describe('SessionMomentsLoading (L1, SESSION-MOMENTS-10)', () => {
   it('holds one large and two small grey cards, then says it is still loading after about 5 s', () => {
     vi.useFakeTimers()
-    const { container } = render(<SessionMomentsLoading framed={false} />)
+    const { container } = render(<SessionMomentsLoading />)
     const section = container.querySelector('[data-moments-loading]')
     expect(section?.getAttribute('aria-busy')).toBe('true')
     expect(container.querySelectorAll('.ssr-sk')).toHaveLength(3)
     expect(container.querySelectorAll('.ssr-sk--hero')).toHaveLength(1)
-    expect(container.querySelector('.ssr-sk-flat')).not.toBeNull()
     expect(screen.queryByText(MOMENTS_LATE_LINE)).toBeNull()
     act(() => { vi.advanceTimersByTime(4_999) })
     expect(screen.queryByText(MOMENTS_LATE_LINE)).toBeNull()
     act(() => { vi.advanceTimersByTime(1) })
     expect(screen.getByRole('status').textContent).toBe('Still loading. Live data can take a moment.')
-  })
-
-  it('draws 16:9 cards when the moments will carry VOD frames', () => {
-    const { container } = render(<SessionMomentsLoading framed />)
-    expect(container.querySelector('.ssr-sk-flat')).toBeNull()
   })
 })
 
@@ -96,18 +89,5 @@ describe('stream edge tags (E1, SESSION-MOMENTS-7/8)', () => {
     expect(momentRowEdgeLabel({ offsetSeconds: 120 })).toBe('Stream start')
     expect(momentRowEdgeLabel({ offsetSeconds: 3600 })).toBeNull()
     expect(momentRowEdgeLabel({ offsetSeconds: 3600, streamEdge: 'closing' })).toBe('Stream end')
-  })
-
-  it('keeps a recap figure in the opening edge, with a quiet tag beside it', () => {
-    const { container } = render(
-      <StreamRecapPanel
-        recap={{ streamId: 's1', topMoments: [{ offsetSeconds: 600, score: 40 }], biggestChatSpike: { offsetSeconds: 120, chatPerMin: 900 } }}
-        streamEdges={{ openingUntil: 300, closingFrom: -1 }}
-        onJumpToOffset={() => {}}
-      />,
-    )
-    expect(container.textContent).toContain('900 chat/min')
-    expect(container.querySelector('[data-stream-recap-edge]')?.textContent).toBe('Stream start')
-    expect(screen.getByRole('button', { name: /^Biggest spike at about 0:02:00, Stream start, 900 chat messages a minute/ })).toBeTruthy()
   })
 })

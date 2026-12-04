@@ -60,19 +60,19 @@
   column-gap: 24px;
   /* H1 (11-19): who is hot, which emotes, when it spiked, then the full lists; Top moments today is a still list since
      the carousel left (11-25) */
-  grid-template-areas: "mast" "fol" "busy" "emr" "act" "intv" "tops" "rail" "emo" "games" "chan" "meas";
+  grid-template-areas: "mast" "fol" "busy" "emr" "act" "intv" "tops" "rail" "emo" "lock" "games" "chan" "meas";
   color: var(--sp-text-1);
   font: 400 13px/1.4 var(--sp-font);
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1;
   -webkit-font-smoothing: antialiased;
 }
-.hub-v5 :is(.hv5-mast, .hv5-fol, .hv5-emr, .hv5-tops, .hv5-busiest, .hv5-latest, .hv5-emotes, .hv5-games, .hv5-channels, .hv5-dis) :is(*, *::before, *::after),
+.hub-v5 :is(.hv5-mast, .hv5-fol, .hv5-emr, .hv5-tops, .hv5-busiest, .hv5-latest, .hv5-emotes, .hv5-lock, .hv5-games, .hv5-channels, .hv5-dis) :is(*, *::before, *::after),
 .hv5-layer,
 .hv5-layer :is(*, *::before, *::after) {
   box-sizing: border-box;
 }
-.hub-v5 :is(.hv5-mast, .hv5-fol, .hv5-emr, .hv5-tops, .hv5-busiest, .hv5-latest, .hv5-emotes, .hv5-games, .hv5-channels, .hv5-dis) :is(h1, h2, h3, p, ol, ul),
+.hub-v5 :is(.hv5-mast, .hv5-fol, .hv5-emr, .hv5-tops, .hv5-busiest, .hv5-latest, .hv5-emotes, .hv5-lock, .hv5-games, .hv5-channels, .hv5-dis) :is(h1, h2, h3, p, ol, ul),
 .hv5-layer :is(p, ol, ul) {
   margin: 0;
 }
@@ -80,20 +80,20 @@
 .hv5-layer img {
   display: block;
 }
-.hub-v5 :is(.hv5-mast, .hv5-fol, .hv5-emr, .hv5-tops, .hv5-busiest, .hv5-latest, .hv5-emotes, .hv5-games, .hv5-channels, .hv5-dis) a {
+.hub-v5 :is(.hv5-mast, .hv5-fol, .hv5-emr, .hv5-tops, .hv5-busiest, .hv5-latest, .hv5-emotes, .hv5-lock, .hv5-games, .hv5-channels, .hv5-dis) a {
   color: var(--hv5-accent);
   text-decoration: none;
 }
-.hub-v5 :is(.hv5-mast, .hv5-fol, .hv5-emr, .hv5-tops, .hv5-busiest, .hv5-latest, .hv5-emotes, .hv5-games, .hv5-channels, .hv5-dis) a:hover {
+.hub-v5 :is(.hv5-mast, .hv5-fol, .hv5-emr, .hv5-tops, .hv5-busiest, .hv5-latest, .hv5-emotes, .hv5-lock, .hv5-games, .hv5-channels, .hv5-dis) a:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.hub-v5 :is(.hv5-mast, .hv5-fol, .hv5-emr, .hv5-tops, .hv5-busiest, .hv5-latest, .hv5-emotes, .hv5-games, .hv5-channels, .hv5-dis) :is(button, input) {
+.hub-v5 :is(.hv5-mast, .hv5-fol, .hv5-emr, .hv5-tops, .hv5-busiest, .hv5-latest, .hv5-emotes, .hv5-lock, .hv5-games, .hv5-channels, .hv5-dis) :is(button, input) {
   font: inherit;
   color: inherit;
   letter-spacing: inherit;
 }
-.hub-v5 :is(.hv5-mast, .hv5-fol, .hv5-emr, .hv5-tops, .hv5-busiest, .hv5-latest, .hv5-emotes, .hv5-games, .hv5-channels, .hv5-dis) button {
+.hub-v5 :is(.hv5-mast, .hv5-fol, .hv5-emr, .hv5-tops, .hv5-busiest, .hv5-latest, .hv5-emotes, .hv5-lock, .hv5-games, .hv5-channels, .hv5-dis) button {
   margin: 0;
   padding: 0;
   border: 0;
@@ -148,6 +148,10 @@
 /* from 720 px its rows are 45 px (44 + the 1 px rule): 43 + 5 x 45 */
 @media (min-width: 720px) { .hv5-tops[data-wait] { min-height: 268px; } }
 .hv5-channels { grid-area: chan; margin-top: 32px; scroll-margin-top: 72px; }
+/* 1A (hub keepers board, 27 Nov): a locked emote opens as its own row across both columns, so no gap is left under
+   Where chat is; on a phone the row sits under the map. Empty while nothing is locked. */
+.hv5-lock { grid-area: lock; margin-top: 32px; min-width: 0; scroll-margin-top: 72px; }
+.hv5-lock:empty { display: none; }
 .hv5-dis { grid-area: meas; margin-top: 32px; }
 .hv5-sec { min-width: 0; }
 
@@ -155,7 +159,7 @@
 @media (min-width: 720px) {
   .hub-v5.hub-d3 {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-areas: "mast mast" "fol fol" "busy busy" "emr emr" "act act" "intv intv" "tops tops" "rail rail" "emo games" "chan chan" "meas meas";
+    grid-template-areas: "mast mast" "fol fol" "busy busy" "emr emr" "act act" "intv intv" "tops tops" "rail rail" "emo games" "lock lock" "chan chan" "meas meas";
   }
 }
 @media (max-width: 719px) {
@@ -637,7 +641,6 @@
   border-radius: 7px;
   color: #a1a1aa;
   font: 800 12px/1 var(--sp-font);
-  letter-spacing: 0.06em;
   transition: background-color 0.25s, color 0.25s;
 }
 .hv5-pr-vp { position: relative; flex: 1; overflow: hidden; }
@@ -682,12 +685,13 @@
 .hv5-pr-chart, .hv5-pr-mom, .hv5-pr-card { opacity: 0; }
 .hv5-pr-mom { transform: translateY(60px); }
 .hv5-pr-card { transform: translateY(var(--hv5-pr-shift)); }
+/* Around 0.2.8's spike on the chart picture (P1, 1 Dec). */
 .hv5-pr-hl {
   position: absolute;
-  left: 71.5%;
-  top: 46%;
-  width: 5%;
-  height: 37%;
+  left: 48.4%;
+  top: 55.2%;
+  width: 7.1%;
+  height: 18.5%;
   border-radius: 4px;
   transition: box-shadow 0.4s, background-color 0.4s;
 }
@@ -1689,6 +1693,8 @@
   white-space: nowrap;
   transition: opacity 0.2s, color 0.15s, background-color 0.15s;
 }
+/* (fix, 11-28) the 20 px label takes taps 2 px above and below it: a 24 px target (WCAG 2.5.8), with no change to how it looks */
+.hub-v5 .hv5-emotes .hv5-em-fl::after { content: ''; position: absolute; inset: -2px 0; }
 .hub-v5 .hv5-emotes .hv5-em-fl:hover { color: var(--sp-text-1); background: var(--sp-raised); }
 .hv5-em-fl i { width: 7px; height: 7px; border-radius: 50%; background: var(--fc); }
 .hv5-em-fl b { font-weight: 500; color: var(--sp-text-3); }
@@ -1929,15 +1935,15 @@
 }
 .hv5-el-h b { font: 600 14px/20px var(--sp-font); color: var(--sp-text-1); }
 .hv5-el-ti { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.hub-v5 .hv5-emotes .hv5-el-ti img { width: 24px; height: 24px; object-fit: contain; }
-.hub-v5 .hv5-emotes .hv5-el-clear { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; height: 26px; padding: 0 6px; border-radius: 4px; color: var(--sp-text-2); }
-.hub-v5 .hv5-emotes .hv5-el-clear .hv5-ico { width: 12px; height: 12px; stroke-width: 2; }
-.hub-v5 .hv5-emotes .hv5-el-clear:hover { color: var(--sp-text-1); background: var(--sp-raised); }
+.hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-el-ti img { width: 24px; height: 24px; object-fit: contain; }
+.hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-el-clear { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; height: 26px; padding: 0 6px; border-radius: 4px; color: var(--sp-text-2); }
+.hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-el-clear .hv5-ico { width: 12px; height: 12px; stroke-width: 2; }
+.hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-el-clear:hover { color: var(--sp-text-1); background: var(--sp-raised); }
 .hv5-el-sub,
 .hv5-el-none { font: 500 12px/16px var(--sp-font); color: var(--sp-text-3); }
-.hub-v5 .hv5-emotes .hv5-el-sub { margin-bottom: 4px; }
-.hub-v5 .hv5-emotes .hv5-el-none { padding: 10px 0; }
-.hub-v5 .hv5-emotes .hv5-el-cols {
+.hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-el-sub { margin-bottom: 4px; }
+.hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-el-none { padding: 10px 0; }
+.hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-el-cols {
   list-style: none;
   padding: 0;
   display: grid;
@@ -1948,8 +1954,8 @@
 }
 .hv5-el-cols > li { min-width: 0; animation: hv5-el-rise 0.35s both; }
 /* a short list (3 streams that drove it, 5 live moments) fills the width in one column, not half of it */
-.hub-v5 .hv5-emotes .hv5-el-cols.hv5-el-one { grid-template-columns: minmax(0, 1fr); grid-auto-flow: row; grid-template-rows: none; }
-.hub-v5 .hv5-emotes .hv5-el-r {
+.hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-el-cols.hv5-el-one { grid-template-columns: minmax(0, 1fr); grid-auto-flow: row; grid-template-rows: none; }
+.hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-el-r {
   display: grid;
   grid-template-columns: 16px 24px minmax(0, 1fr) auto auto;
   gap: 8px;
@@ -1964,14 +1970,14 @@
 }
 /* the change chips share one right-aligned column, so the shares beside them line up from row to row;
    68 px holds every chip up to "↗ +999%" and "↘ −100%" (67 px), so only a rare 4-digit rise nudges its share */
-.hub-v5 .hv5-emotes .hv5-el-pace { grid-template-columns: 16px 24px minmax(0, 1fr) auto minmax(68px, auto); }
-.hub-v5 .hv5-emotes .hv5-el-pace > .hv5-chg { justify-self: end; }
-.hub-v5 .hv5-emotes a.hv5-el-r,
-.hub-v5 .hv5-emotes a.hv5-el-r:hover { color: var(--sp-text-1); text-decoration: none; }
-.hub-v5 .hv5-emotes .hv5-el-r:hover .hv5-el-n { text-decoration: underline; text-underline-offset: 3px; }
+.hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-el-pace { grid-template-columns: 16px 24px minmax(0, 1fr) auto minmax(68px, auto); }
+.hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-el-pace > .hv5-chg { justify-self: end; }
+.hub-v5 :is(.hv5-emotes, .hv5-lock) a.hv5-el-r,
+.hub-v5 :is(.hv5-emotes, .hv5-lock) a.hv5-el-r:hover { color: var(--sp-text-1); text-decoration: none; }
+.hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-el-r:hover .hv5-el-n { text-decoration: underline; text-underline-offset: 3px; }
 .hv5-el-i { font-size: 12px; color: var(--sp-text-3); font-variant-numeric: tabular-nums; }
 .hv5-el-im { display: grid; place-items: center; width: 24px; height: 24px; }
-.hub-v5 .hv5-emotes .hv5-el-im img { max-width: 24px; max-height: 24px; object-fit: contain; }
+.hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-el-im img { max-width: 24px; max-height: 24px; object-fit: contain; }
 .hv5-el-n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hv5-el-n small { margin-left: 6px; font-size: 12px; color: var(--sp-text-3); }
 .hv5-el-v { font-size: 12px; color: var(--sp-text-2); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -1980,7 +1986,7 @@
 @keyframes hv5-el-rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 /* 4A (11-22): the locked emote's head — its picture, name and provider, its uses and share, and a 44 px clear in
    its own column, so it never wraps on a phone */
-.hub-v5 .hv5-emotes .hv5-el-lk {
+.hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-el-lk {
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr) 44px;
   gap: 2px 12px;
@@ -1988,12 +1994,12 @@
   margin-bottom: 0;
 }
 .hv5-el-pic { grid-row: span 2; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; background: var(--sp-raised); }
-.hub-v5 .hv5-emotes .hv5-el-pic img { width: 32px; height: 32px; object-fit: contain; }
+.hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-el-pic img { width: 32px; height: 32px; object-fit: contain; }
 .hv5-el-lk .hv5-el-ti { align-self: end; align-items: baseline; gap: 6px; }
 .hv5-el-lk .hv5-el-ti b { overflow: hidden; font: 600 18px/24px var(--sp-font); text-overflow: ellipsis; white-space: nowrap; }
 .hv5-el-lk .hv5-el-ti > span { flex: none; font: 500 13px/16px var(--sp-font); color: var(--sp-text-3); }
 .hv5-el-facts { grid-column: 2; align-self: start; font: 500 13px/18px var(--sp-font); color: var(--sp-text-2); font-variant-numeric: tabular-nums; }
-.hub-v5 .hv5-emotes .hv5-el-lk .hv5-el-clear {
+.hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-el-lk .hv5-el-clear {
   grid-column: 3;
   grid-row: 1 / span 2;
   justify-content: center;
@@ -2004,16 +2010,18 @@
   border-radius: 8px;
   color: var(--sp-text-3);
 }
-.hub-v5 .hv5-emotes .hv5-el-lk .hv5-el-clear .hv5-ico { width: 16px; height: 16px; stroke-width: 1.75; }
-.hub-v5 .hv5-emotes .hv5-el-lk .hv5-el-clear:focus-visible { outline: 2px solid var(--sp-focus); outline-offset: 2px; }
+.hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-el-lk .hv5-el-clear .hv5-ico { width: 16px; height: 16px; stroke-width: 1.75; }
+.hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-el-lk .hv5-el-clear:focus-visible { outline: 2px solid var(--sp-focus); outline-offset: 2px; }
 /* paragraph margins sit past the base reset's (0,2,1), as .hv5-el-sub's do */
-.hub-v5 .hv5-emotes .hv5-el-pc { margin-top: 12px; }
+.hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-el-pc { margin-top: 12px; }
 .hv5-el-pc { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font: 500 13px/18px var(--sp-font); color: var(--sp-text-2); }
 /* C1 (10-30 board) as a chart (4A, 11-22): uses a minute per interval on a scale with a top line, the busiest bar
    labelled where it stands, round times under it, then who drove it */
 .hv5-es { margin: 12px 0 16px; }
-/* room above for the busiest bar's label (row 1) and the top line's (row 2) */
-.hv5-es-c { position: relative; margin-top: 34px; border-radius: 4px; }
+/* L1: one line above the bars says what they are and when they peaked */
+.hv5-es-cap { font: 500 12px/16px var(--sp-font); color: var(--sp-text-3); font-variant-numeric: tabular-nums; }
+.hv5-es-cap b { font-weight: 600; color: var(--sp-text-1); }
+.hv5-es-c { position: relative; margin-top: 8px; border-radius: 4px; }
 .hv5-es-c:focus-visible { outline: 2px solid var(--sp-focus); outline-offset: 4px; }
 .hv5-es-bars { display: block; width: 100%; height: 120px; overflow: visible; }
 .hv5-es-grid line { stroke: var(--sp-line-strong); stroke-width: 1; vector-effect: non-scaling-stroke; }
@@ -2022,33 +2030,6 @@
 .hv5-es-bars .hv5-es-hi { fill: var(--hv5-accent); }
 .hv5-es-bars .hv5-es-on { fill: var(--sp-text-1); }
 .hv5-es-bars .hv5-es-gap { fill: var(--sp-line-strong); }
-.hv5-es-top {
-  position: absolute;
-  top: -15px;
-  left: 0;
-  font: 500 12px/14px var(--sp-font);
-  color: var(--sp-text-3);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  pointer-events: none;
-}
-.hv5-es-top-r { left: auto; right: 0; }
-.hv5-es-pk {
-  position: absolute;
-  top: -32px;
-  transform: translateX(-50%);
-  font: 600 12px/16px var(--sp-font);
-  color: var(--sp-text-1);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  pointer-events: none;
-}
-.hv5-es-pk span { font-weight: 500; color: var(--sp-text-3); }
-.hv5-es-pk::after { content: ""; position: absolute; top: 18px; left: 50%; width: 1px; height: 14px; background: var(--sp-text-3); }
-.hv5-es-pk-l { transform: translateX(-8px); }
-.hv5-es-pk-l::after { left: 8px; }
-.hv5-es-pk-r { transform: translateX(calc(-100% + 8px)); }
-.hv5-es-pk-r::after { left: auto; right: 8px; }
 .hv5-es-ax { position: relative; height: 16px; margin-top: 6px; font: 500 12px/16px var(--sp-font); color: var(--sp-text-3); font-variant-numeric: tabular-nums; }
 .hv5-es-ax span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
 .hv5-es-ax .hv5-es-ax-l { transform: none; }
@@ -2059,23 +2040,72 @@
 .hv5-es-key i { display: inline-block; width: 10px; height: 3px; margin-right: 6px; border-radius: 1px; background: var(--sp-line-strong); vertical-align: middle; }
 .hv5-es-uses b { font-weight: 600; color: var(--sp-text-1); }
 .hv5-el-sub b { font-weight: 600; color: var(--sp-text-1); }
-.hub-v5 .hv5-emotes .hv5-es-live { margin-top: 12px; }
-.hub-v5 .hv5-emotes .hv5-es-read { margin-top: 8px; }
-.hub-v5 .hv5-emotes .hv5-es-key { margin-top: 4px; }
-.hub-v5 .hv5-emotes .hv5-es-rows { grid-template-rows: repeat(3, auto); }
-.hv5-es-at { color: var(--hv5-accent); }
+.hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-es-live { margin-top: 12px; }
+.hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-es-read { margin-top: 8px; }
+.hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-es-key { margin-top: 4px; }
+.hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-es-rows { grid-template-rows: repeat(3, auto); }
+/* L1: the minute sits under its number, once; a name keeps 8 characters before it truncates */
+.hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-es-rows .hv5-el-r { grid-template-columns: 16px 24px minmax(8ch, 1fr) auto; }
+.hv5-es-at { display: block; font-size: 12px; line-height: 16px; color: var(--hv5-accent); }
+.hv5-el-lh { font: 600 13px/18px var(--sp-font); color: var(--sp-text-1); }
+.hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-es-rest { margin: 8px 0 0; }
 .hv5-es-ph { display: flex; align-items: center; height: 36px; border-bottom: 1px solid var(--sp-line); }
 .hv5-es-ph::before { content: ""; width: 60%; height: 10px; border-radius: 4px; background: var(--sp-line-strong); animation: hv5-es-wait 1.2s ease-in-out infinite alternate; }
 @keyframes hv5-es-wait { from { opacity: 0.5; } to { opacity: 1; } }
-/* a narrow card: a shorter chart, and the drivers drop their ▶ column (the time is in the rate) */
+/* 1A (hub keepers board, 27 Nov): the lock row. Its head runs across; from 720 px the picture and Who drove it sit side
+   by side. Each side is a size container, so the drivers' narrow rules below read its own width. */
+.hub-v5 .hv5-lock .hv5-lk-wide { margin-top: 0; }
+.hv5-lk-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 32px; }
+.hv5-lk-l, .hv5-lk-r { min-width: 0; container-type: inline-size; }
+@media (min-width: 720px) {
+  .hv5-lk-body { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+  .hub-v5 .hv5-lock .hv5-lk-r > .hv5-el-lh:first-child { margin-top: 14px; }
+}
+/* 1A: the burst card, for a lock whose top-10 intervals all sit within an hour: its busiest interval's rate and time,
+   where that interval sits in the window (the strip), and its minutes on a ruler with each driving stream's busiest
+   minute pinned at its rate */
+.hv5-bu { margin: 12px 0 4px; padding: 14px 16px 12px; border-radius: 8px; background: var(--sp-raised); box-shadow: inset 0 0 0 1px var(--sp-line-strong); }
+.hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-bu-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 0; }
+.hv5-bu-fig { font: 700 26px/30px var(--sp-font); letter-spacing: -0.02em; color: var(--sp-text-1); }
+.hv5-bu-fig small { margin-left: 2px; font: 600 14px/1 var(--sp-font); letter-spacing: 0; color: var(--sp-text-2); }
+.hv5-bu-when { font: 600 14px/20px var(--sp-font); color: var(--sp-text-1); }
+.hv5-bu-what { flex-basis: 100%; font: 400 12px/16px var(--sp-font); color: var(--sp-text-3); text-wrap: pretty; }
+.hv5-bu-pic { position: relative; margin-top: 14px; }
+.hv5-bu-strip { position: relative; height: 6px; border-radius: 3px; background: var(--sp-line-strong); }
+.hv5-bu-strip > i { position: absolute; top: -2px; height: 10px; border-radius: 1.5px; background: var(--hv5-accent); }
+.hv5-bu-ends { position: absolute; top: 12px; left: 0; right: 0; display: flex; justify-content: space-between; font: 500 12px/16px var(--sp-font); color: var(--sp-text-3); pointer-events: none; }
+.hv5-bu-win { display: block; width: 100%; height: 32px; margin-top: 3px; overflow: visible; }
+.hv5-bu-win path { fill: color-mix(in oklab, var(--hv5-accent) 8%, transparent); stroke: color-mix(in oklab, var(--hv5-accent) 45%, transparent); stroke-width: 1; }
+.hv5-bu-pins { position: relative; height: 112px; border-bottom: 1px solid var(--sp-line-strong); }
+.hv5-bu-pin { position: absolute; bottom: 0; width: 1.5px; margin-left: -0.75px; background: var(--hv5-accent); }
+.hv5-bu-pin > .hv5-av { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); }
+.hv5-bu-pv { position: absolute; bottom: calc(100% + 24px); left: 50%; transform: translateX(-50%); font: 500 12px/16px var(--sp-font); color: var(--sp-text-3); white-space: nowrap; }
+.hv5-bu-pv b { font-weight: 600; color: var(--sp-text-1); }
+.hv5-bu-pv > span { display: inline-block; max-width: 14ch; margin-left: 4px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+.hv5-bu-pin-l .hv5-bu-pv { transform: translateX(-10px); }
+.hv5-bu-pin-r .hv5-bu-pv { transform: translateX(calc(-100% + 10px)); }
+.hv5-bu-ax { position: relative; height: 24px; }
+.hv5-bu-tk { position: absolute; top: 0; padding-top: 8px; transform: translateX(-50%); font: 500 12px/14px var(--sp-font); color: var(--sp-text-3); white-space: nowrap; }
+.hv5-bu-tk::before { content: ""; position: absolute; top: 0; left: 50%; width: 1px; height: 5px; background: var(--sp-text-3); }
+.hv5-bu-tk[data-end="l"] { transform: none; }
+.hv5-bu-tk[data-end="l"]::before { left: 0; }
+.hv5-bu-tk[data-end="r"] { transform: translateX(-100%); }
+.hv5-bu-tk[data-end="r"]::before { left: auto; right: 0; }
+/* 2A: a game picked in Where chat is rings the emotes that led a live moment in it and dims the rest; sizes stay all of
+   chat, as the key under the map says */
+.hub-v5 .hv5-emotes .hv5-em-t[data-ring] { z-index: 2; }
+.hub-v5 .hv5-emotes .hv5-em-t[data-ring] > .hv5-em-pl { box-shadow: inset 0 0 0 calc(2px * var(--iz, 1)) var(--sp-text-1); }
+.hub-v5 .hv5-emotes .hv5-em-t[data-dim] { opacity: 0.32; }
+.hub-v5 .hv5-emotes .hv5-em-ring { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 8px; font: 500 12px/16px var(--sp-font); color: var(--sp-text-3); }
+.hv5-em-ring > span:first-child { color: var(--sp-text-2); }
+.hv5-em-ring i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 2px; box-shadow: inset 0 0 0 2px var(--sp-text-1); vertical-align: -1px; }
+/* a narrow card: a shorter chart */
 @container (max-width: 419px) {
   .hv5-es-bars { height: 96px; }
-  .hub-v5 .hv5-emotes .hv5-es-rows .hv5-el-r { grid-template-columns: 16px 24px minmax(0, 1fr) auto; }
-  .hub-v5 .hv5-emotes .hv5-es-at { display: none; }
 }
 /* two columns only where a name still fits beside its numbers */
 @container (max-width: 559px) {
-  .hub-v5 .hv5-emotes .hv5-el-cols { grid-template-columns: minmax(0, 1fr); grid-auto-flow: row; grid-template-rows: none; }
+  .hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-el-cols { grid-template-columns: minmax(0, 1fr); grid-auto-flow: row; grid-template-rows: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .hv5-em-ly,
@@ -2139,13 +2169,14 @@
 .hv5-gc-ch > span:nth-child(2) { flex: 1; min-width: 0; color: var(--sp-text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hv5-gc-ch > span:last-child { color: var(--sp-text-3); }
 
-/* ---------- 5. Where chat is: one share bar and eight rows (9A, 11-22; it was the ranked rack, R5-22) ---------- */
+/* ---------- 5. Where chat is: one share bar and 8 to 16 rows (9A, 11-22; it was the ranked rack, R5-22) ---------- */
 /* the shares in one bar, the rows' tones in rank order, the rest of the games last */
 .hv5-gs { display: flex; gap: 2px; height: 24px; margin-top: 4px; border-radius: 6px; overflow: hidden; }
 .hv5-gs i { display: block; flex: 1 1 0; min-width: 2px; height: 100%; }
-/* the block fills its grid row like the map beside it, so the two footers sit on one line */
-.hub-v5 .hv5-games .hv5-gr-list { display: flex; flex-direction: column; flex: 1 0 auto; margin: 8px 0 0; padding: 0; list-style: none; }
-/* 8 rows that share the block's height (44 to 60 px each); the figure columns are fixed, so the shares line up */
+/* the block fills its grid row like the map beside it, so the two footers sit on one line. The list takes the height
+   the row leaves (flex-basis 0px, never its rows' height), and HubV5Rack fills it with as many games as fit (11-29). */
+.hub-v5 .hv5-games .hv5-gr-list { display: flex; flex-direction: column; flex: 1 1 0px; min-height: 392px; margin: 8px 0 0; padding: 0; list-style: none; }
+/* rows that share the list's height (49 to 60 px each; 8 × 49 = the minimum); the figure columns are fixed, so the shares line up */
 .hv5-gr-list li { display: flex; flex: 1 1 44px; max-height: 60px; min-width: 0; }
 .hub-v5 .hv5-games .hv5-gr {
   display: grid;
@@ -2334,6 +2365,132 @@
   .hub-v5 .hv5-ch5-n { gap: 8px; }
 }
 
+/* C1 (real products board round 2, 29 Nov): Emotes/min after Chat/min, Activity change, the sort chips, and an
+   arrow before each name that opens the stream's last 30 minutes under its row. The board's own colours: chat
+   violet, emotes green, viewers grey; an Activity change up by a tenth or more in the board's up green. */
+.hv5-ch5-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 10px; }
+/* .hv5-channels in the selectors: over the base button reset above, which outranks two classes */
+.hub-v5 .hv5-channels .hv5-ch5-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 16px;
+  background: var(--sp-raised);
+  color: var(--sp-text-2);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.hub-v5 .hv5-channels .hv5-ch5-chip:hover { color: var(--sp-text-1); }
+.hub-v5 .hv5-channels .hv5-ch5-chip[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--hv5-accent) 10%, transparent);
+  color: var(--hv5-accent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hv5-accent) 35%, transparent);
+}
+.hv5-ch5 col.k-em { width: 80px; }
+.hv5-ch5 col.k-tr { width: 96px; }
+/* Under 800 px of table the number columns give a little width each, so the name keeps room beside the new two. */
+.hv5-ch5 col.k-gm { width: 18%; }
+.hv5-ch5 col.k-vw { width: 76px; }
+.hv5-ch5 col.k-ct { width: 84px; }
+.hv5-ch5 col.k-vs { width: 104px; }
+/* From 800 px, the board's shares (round2 C1 colgroup). */
+@container hv5chan (min-width: 800px) {
+  .hv5-ch5 col.k-ch { width: 21%; }
+  .hv5-ch5 col.k-gm { width: 17%; }
+  .hv5-ch5 col.k-vw { width: 10%; }
+  .hv5-ch5 col.k-ct { width: 15%; }
+  .hv5-ch5 col.k-em,
+  .hv5-ch5 col.k-tr { width: 11%; }
+  .hv5-ch5 col.k-vs { width: 15%; }
+  .hv5-ch5.one-game col.k-ch { width: 30%; }
+  .hv5-ch5.one-game col.k-vw { width: 12%; }
+  .hv5-ch5.one-game col.k-ct { width: 17%; }
+  .hv5-ch5.one-game col.k-em,
+  .hv5-ch5.one-game col.k-tr { width: 13%; }
+  .hv5-ch5.one-game col.k-vs { width: 15%; }
+}
+.hv5-ch5-c { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.hv5-ch5-c .hv5-ch5-n { flex: 1 1 auto; min-width: 0; }
+.hub-v5 .hv5-ch5-ex { position: relative; }
+/* as tall as the sort buttons' reach (32 px and 6 px around it) */
+.hv5-ch5-ex::after { content: ""; position: absolute; inset: -6px -2px; }
+.hub-v5 .hv5-ch5-ex[aria-expanded="true"] { color: var(--sp-text-1); }
+.hv5-ch5-ex[aria-expanded="true"] .hv5-ico { rotate: 90deg; }
+@media (prefers-reduced-motion: no-preference) {
+  .hv5-ch5-ex .hv5-ico { transition: rotate 200ms cubic-bezier(.2, .8, .2, 1); }
+}
+.hv5-ch5-ev { color: var(--sp-text-1); }
+.hv5-ch5-tr { font-weight: 600; color: var(--sp-text-3); }
+.hv5-ch5-tr.up { color: #34d399; }
+/* phones: the Activity change figure rides the game line (its column is hidden there) */
+.hv5-ch5-g2tr { display: none; }
+.hub-v5 .hv5-ch5 tr[data-open] > td { background: color-mix(in srgb, var(--hv5-accent) 5%, transparent); }
+.hub-v5 .hv5-tbl tr.hv5-ch5-otr > td {
+  height: auto;
+  max-width: none;
+  padding: 0;
+  overflow: visible;
+  white-space: normal;
+  background: color-mix(in srgb, var(--sp-text-1) 3%, transparent);
+}
+@media (max-width: 719px) {
+  .hv5-ch5 col.k-em,
+  .hv5-ch5 .c-emotes,
+  .hv5-ch5 col.k-tr,
+  .hv5-ch5 .c-trend { display: none; }
+  .hv5-ch5-g2tr { display: inline; }
+  .hv5-ch5-g2tr.up b { color: #34d399; }
+  .hv5-ch5-g2tr b { font-weight: 600; }
+  .hv5-ch5-c { gap: 2px; }
+  /* the phone widths above, which the base widths of this block would otherwise replace */
+  .hv5-ch5 col.k-vw { width: 64px; }
+  .hv5-ch5 col.k-ct { width: 64px; }
+  .hv5-ch5 col.k-vs { width: 60px; }
+}
+
+/* The open row: the stream's last 30 minutes (board .r2-op). Viewers get their own chart: one axis each. */
+.hv5-cm { --hv5-viewers: #c0c7ce; overflow: hidden; }
+.hv5-cm-in { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 32px; align-items: start; padding: 16px 14px 18px; }
+.hv5-cm-tx { min-width: 0; }
+.hub-v5 .hv5-cm-tx p { margin: 0 0 6px; color: var(--sp-text-2); font-size: 13px; line-height: 1.5; text-wrap: pretty; }
+.hv5-cm-tx p b { color: var(--sp-text-1); font-weight: 600; font-variant-numeric: tabular-nums; }
+.hub-v5 .hv5-cm-tx .hv5-cm-k { margin-bottom: 8px; color: var(--sp-text-3); font-size: 12px; font-weight: 600; }
+.hv5-cm-to { font-weight: 500; }
+.hv5-cm-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.hub-v5 .hv5-cm-acts .hv5-btn { height: 32px; font-size: 13px; }
+.hv5-cm-gr { min-width: 0; min-height: 168px; border-radius: 6px; touch-action: pan-y; cursor: crosshair; }
+.hub-v5 .hv5-cm-gr:focus-visible { outline-offset: 4px; }
+.hub-v5 .hv5-cm-read { margin: 0 0 8px; min-height: 18px; color: var(--sp-text-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.hv5-cm-hint-t { display: none; }
+@media (pointer: coarse) {
+  .hv5-cm-hint-p { display: none; }
+  .hv5-cm-hint-t { display: inline; }
+}
+.hv5-cm-ch + .hv5-cm-ch { margin-top: 10px; }
+.hv5-cm-l { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; color: var(--sp-text-3); font-size: 12px; }
+.hv5-cm-sw { flex: none; width: 10px; height: 3px; border-radius: 2px; }
+.hv5-cm-sw.ch { background: var(--hv5-chat); }
+.hv5-cm-sw.em { margin-left: 8px; background: var(--hv5-emotes); }
+.hv5-cm-pl { position: relative; height: 56px; margin-right: 5px; border-bottom: 1px solid var(--sp-line-strong); }
+.hv5-cm-ch.k .hv5-cm-pl { height: 64px; }
+.hv5-cm-pl svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.hv5-cm-ln { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
+.hv5-cm-ln.vw { stroke: var(--hv5-viewers); }
+.hv5-cm-ln.ch { stroke: var(--hv5-chat); }
+.hv5-cm-ln.em { stroke: var(--hv5-emotes); }
+.hv5-cm-ar { fill: color-mix(in srgb, var(--hv5-viewers) 8%, transparent); }
+.hv5-cm-dot { position: absolute; left: 100%; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; box-shadow: 0 0 0 2px var(--sp-panel); }
+.hv5-cm-dot.vw { background: var(--hv5-viewers); }
+.hv5-cm-dot.ch { background: var(--hv5-chat); }
+.hv5-cm-dot.em { background: var(--hv5-emotes); }
+.hv5-cm-rule { position: absolute; top: 0; bottom: 0; width: 1px; margin-left: -.5px; background: color-mix(in srgb, var(--sp-text-1) 40%, transparent); pointer-events: none; }
+.hub-v5 .hv5-cm-ax { display: flex; justify-content: space-between; margin: 4px 5px 0 0; color: var(--sp-text-3); font-size: 12px; }
+.hub-v5 .hv5-cm-state { display: grid; place-items: center; min-height: 168px; margin: 0; color: var(--sp-text-3); font-size: 13px; text-align: center; }
+@media (max-width: 719px) {
+  .hv5-cm-in { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 12px 4px 8px; }
+}
+
 /* ---------- 7. How this is measured (shared.css details.dis) ---------- */
 .hv5-dis { border-top: 1px solid var(--sp-line-strong); }
 .hv5-dis > summary {
@@ -2496,18 +2653,21 @@
    takes the whole row. The two lists that follow each other, Top moments today and Picking up now, sit side by side
    without changing the DOM order, each filling its own column so no hole opens between them (11-16, 11-25). */
 @media (min-width: 1200px) {
-  .hub-v5.hub-d3 { grid-template-areas: "mast mast" "fol fol" "busy busy" "emr emr" "act act" "intv intv" "tops rail" "emo games" "chan chan" "meas meas"; }
+  .hub-v5.hub-d3 { grid-template-areas: "mast mast" "fol fol" "busy busy" "emr emr" "act act" "intv intv" "tops rail" "emo games" "lock lock" "chan chan" "meas meas"; }
   .hv5-busiest { margin-top: 12px; width: 100%; max-width: none; }
   .hv5-tops, .hv5-latest { width: 100%; max-width: none; }
 }
 /* L1 (11-16): from 1536 px Picking up now is the column on the right again, as on 11-08 before B1 (11-11) moved it under
-   the chart. It runs from Busiest now down and stays in view while the page scrolls; under 1536 px B1's order stays. */
+   the chart; under 1536 px B1's order stays. A (11-28, board hub-top-moments-side-20261128): Top moments today heads that
+   column beside Busiest now and Top emotes, and Picking up now follows from the chart down, staying in view while the
+   page scrolls. */
 @media (min-width: 1536px) {
   .hub-v5.hub-d3 {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 380px;
-    grid-template-areas: "mast mast mast" "fol fol fol" "busy busy rail" "emr emr rail" "act act rail" "intv intv rail" "tops tops rail" "emo games rail" "chan chan rail" "meas meas rail";
+    grid-template-areas: "mast mast mast" "fol fol fol" "busy busy tops" "emr emr tops" "act act rail" "intv intv rail" "emo games rail" "lock lock rail" "chan chan rail" "meas meas rail";
   }
-  .hv5-latest { position: sticky; top: 72px; align-self: start; margin-top: 12px; }
+  .hv5-tops { align-self: start; margin-top: 12px; }
+  .hv5-latest { position: sticky; top: 72px; align-self: start; margin-top: 24px; }
   /* the whole list is in the column and scrolls inside the window (scrollbar hidden), its last rows fading while more is
      below (data-more) */
   .hv5-feed.hv5-up { display: flex; flex-direction: column; max-height: calc(100vh - 88px); }
@@ -2578,27 +2738,7 @@
   .hv5-tops .hv5-rh .hv5-end { grid-area: 2 / 3; }
 }
 
-/* A counts outage (H1, 11-19): Busiest now says it once and Where chat is steps aside, so no empty column or half row is
-   left. Picking up now keeps its row: its Climbing list is what it shows then. Equal specificity at each width, so the
-   later width wins. */
+/* A counts outage (H1, 11-19): Busiest now says it once. Picking up now keeps its row: its Climbing list is what it shows
+   then. Where chat is keeps its place beside the emote map too (11-29): H1 had folded it and let the map take the whole
+   row, which read as the map growing. */
 .hub-v5 .hv5-busiest .hv5-bzv-down { margin-top: 8px; font: 500 12px/16px var(--sp-font); color: var(--sp-text-2); }
-.hub-v5.hub-d3[data-counts-down] {
-  grid-template-areas: "mast" "fol" "busy" "emr" "act" "intv" "tops" "rail" "emo" "chan" "meas";
-}
-@media (min-width: 720px) {
-  .hub-v5.hub-d3[data-counts-down] {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-areas: "mast mast" "fol fol" "busy busy" "emr emr" "act act" "intv intv" "tops tops" "rail rail" "emo emo" "chan chan" "meas meas";
-  }
-}
-@media (min-width: 1200px) {
-  .hub-v5.hub-d3[data-counts-down] {
-    grid-template-areas: "mast mast" "fol fol" "busy busy" "emr emr" "act act" "intv intv" "tops rail" "emo emo" "chan chan" "meas meas";
-  }
-}
-@media (min-width: 1536px) {
-  .hub-v5.hub-d3[data-counts-down] {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 380px;
-    grid-template-areas: "mast mast mast" "fol fol fol" "busy busy rail" "emr emr rail" "act act rail" "intv intv rail" "tops tops rail" "emo emo rail" "chan chan rail" "meas meas rail";
-  }
-}

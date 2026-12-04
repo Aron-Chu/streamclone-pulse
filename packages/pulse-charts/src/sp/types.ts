@@ -128,6 +128,11 @@ export interface SpLane {
   trend?: { opacity?: number; width?: readonly [number, number]; color?: string } | null
   /** Monotone curve instead of straight segments. */
   smooth?: boolean
+  /**
+   * The series is sampled sparsely and held between samples (viewers): the line and its fill run through the
+   * first minute of each stretch of equal values and the run's last point (heldKnots), not every minute.
+   */
+  held?: boolean
   lineOpacity?: number
   /** Area fill opacity at the top and at the baseline. */
   gradient?: readonly [number, number]

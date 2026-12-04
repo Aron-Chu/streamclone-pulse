@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import Landing from '../src/routes/public/Landing'
@@ -84,11 +84,11 @@ describe('landing page', () => {
     expect(dock).toBeTruthy()
     expect(dock!.hasAttribute('data-shown')).toBe(false)
     expect(document.querySelector<HTMLButtonElement>('.site-header .hv5-dock-btn')!.hidden).toBe(true)
-    // BrainChat, coming later, right after the demo (board extension-brainchat 11-22, ★ B1). The Fastest chats band
-    // is gone (debloat board 11-24): the hero leads straight to the demo.
+    // Also in the works, right after the demo (board demos-1dec, ★ A; it replaced BrainChat's card, ★ B1 11-22). The
+    // Fastest chats band is gone (debloat board 11-24): the hero leads straight to the demo.
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
       expect.stringMatching(/see it beside twitch chat/i),
-      'BrainChat',
+      'Also in the works',
       'Twitch chat stats by streamer',
       'What is StreamPulse?',
     ])
@@ -105,10 +105,10 @@ describe('landing page', () => {
     }
     expect(screen.queryByText(/public analytics — no account needed/i)).toBeNull()
     expect(screen.queryByText(/see an example of the pulse tab/i)).toBeNull()
-    // ReplayForge was dropped, and the Signal replay waits for the /extension page.
+    // The old roadmap and the Signal replay stay off; ReplayForge is back only in "Also in the works" (1 Dec).
     expect(screen.queryByRole('heading', { name: /^roadmap$/i })).toBeNull()
     expect(screen.queryByRole('heading', { name: /see a stream become a signal/i })).toBeNull()
-    expect(screen.queryByText(/replayforge/i)).toBeNull()
+    expect(screen.queryByRole('link', { name: /replayforge/i })).toBeNull()
     expect(screen.queryByRole('link', { name: /^(roadmap|signal replay)$/i })).toBeNull()
   })
 
@@ -170,12 +170,12 @@ describe('landing page', () => {
     // The demo follows the hero directly (debloat board 11-24: the Fastest chats band is gone).
     expect(container.querySelector('main > section:nth-child(2)')?.id).toBe('demo')
     expect(container.querySelector('.sl-cn')).toBeNull()
-    // The hero's cue (★ A1) leads to the demo, which takes focus from it; BrainChat's card follows the demo.
+    // The hero's cue (★ A1) leads to the demo, which takes focus from it; Also in the works follows the demo.
     const cue = screen.getByRole('link', { name: 'See the extension beside Twitch chat' })
     expect(cue.getAttribute('href')).toBe('#demo')
     expect(cue.closest('.sl-stage')?.querySelector('.sl-hero__desk')?.nextElementSibling).toBe(cue)
     expect(container.querySelector('#demo')?.getAttribute('tabindex')).toBe('-1')
-    expect(container.querySelector('#demo')?.nextElementSibling?.getAttribute('aria-labelledby')).toBe('brainchat-title')
+    expect(container.querySelector('#demo')?.nextElementSibling?.getAttribute('aria-labelledby')).toBe('in-the-works-title')
     expect(container.querySelector('#analysis')).toBeNull()
     expect(container.querySelector('#roadmap')).toBeNull()
     expect(container.querySelectorAll('.lsg')).toHaveLength(0)
@@ -255,6 +255,35 @@ describe('landing page', () => {
     await screen.findByRole('heading', { name: /actually reacted to/i })
     expect(screen.getByText(/trending emotes/i)).toBeTruthy()
     expect(screen.getByText(/trending channels/i)).toBeTruthy()
+  })
+
+  it('says who of the 20 is live from the one Hub read, and stops saying it 10 minutes later (S1, the review)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      renderLanding()
+      // xQc is in the made-up Hub answer and in the 20
+      await screen.findByRole('link', { name: /^xQc\s*, live now/ })
+      await act(async () => { vi.advanceTimersByTime(9 * 60_000) })
+      expect(screen.queryByRole('link', { name: /, live now/ })).toBeTruthy()
+      await act(async () => { vi.advanceTimersByTime(60_000 + 1000) })
+      expect(screen.queryByRole('link', { name: /, live now/ })).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('reads the clock again when the tab comes back, so a sleeping laptop never wakes to a stale live mark (round 2, 29 Nov)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      renderLanding()
+      await screen.findByRole('link', { name: /^xQc\s*, live now/ })
+      // the clock jumps 11 minutes with no timer run, as after a sleep; only coming back to the tab can notice
+      vi.setSystemTime(Date.now() + 11 * 60_000)
+      await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+      expect(screen.queryByRole('link', { name: /, live now/ })).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

@@ -143,27 +143,17 @@ describe('HubActivityPanelV5 wheel zone', () => {
       return event
     }
     const surface = '[data-hub-chart-wheel-surface]'
-    // S1 (11-19): the reader scrolls past this chart, so a plain wheel scrolls the page until a click on the chart,
-    // and says how to zoom.
-    expect(wheel(surface).defaultPrevented).toBe(false)
-    expect(navigatorWindow()).toBe('0:239')
-    expect(container.querySelector('[data-chart-wheel-tip]')!.textContent).toBe('Click to zoom with the wheel')
-    // A click on the chart arms the wheel (even right after the page took one) and hides the tip.
-    act(() => { fireEvent.pointerDown(container.querySelector(surface)!) })
-    expect(container.querySelector('[data-chart-wheel-tip]')).toBeNull()
+    // Scroll zoom On (Aron 10-09; 1 Dec "you can't zoom in with scroll wheel"): a plain wheel over the graph zooms at
+    // once, no click first, and no "click to zoom" tip.
     expect(wheel(surface).defaultPrevented).toBe(true)
     expect(navigatorWindow()).not.toBe('0:239')
+    expect(container.querySelector('[data-chart-wheel-tip]')).toBeNull()
+    expect(container.querySelector('.hx-chart-navigator__hint')!.textContent).not.toMatch(/Click the chart/)
     act(() => { fireEvent.click(container.querySelector('button[aria-label="Reset zoom"]')!) })
     expect(navigatorWindow()).toBe('0:239')
-    // Leaving the chart disarms it; Ctrl+wheel zooms the chart at once, instead of the browser's zoom.
-    act(() => { fireEvent.pointerLeave(container.querySelector('.hx-plot-stack')!) })
-    expect(wheel(surface).defaultPrevented).toBe(false)
+    // Ctrl+wheel stays the browser's page zoom, as on the session chart.
+    expect(wheel(surface, { ctrlKey: true }).defaultPrevented).toBe(false)
     expect(navigatorWindow()).toBe('0:239')
-    expect(wheel(surface, { ctrlKey: true }).defaultPrevented).toBe(true)
-    expect(navigatorWindow()).not.toBe('0:239')
-    act(() => { fireEvent.click(container.querySelector('button[aria-label="Reset zoom"]')!) })
-    expect(navigatorWindow()).toBe('0:239')
-    act(() => { fireEvent.pointerDown(container.querySelector(surface)!) })
     for (const selector of ['[data-hub-activity-header] h2', '[data-hub-window-seg] button', '[data-hub-series-chip]', '[data-hub-readout]', '[data-hub-provider-lanes]', '.hub-act']) {
       expect(wheel(selector).defaultPrevented, selector).toBe(false)
       expect(navigatorWindow(), selector).toBe('0:239')
