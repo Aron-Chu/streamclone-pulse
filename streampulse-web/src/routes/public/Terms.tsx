@@ -4,7 +4,6 @@ import { DocPage, DocRail, type DocRailItem } from '../../ui/components/DocRail'
 import { LegalSections } from '../../ui/components/LegalSections'
 import { HELP_FEEDBACK_PATH, PRIVACY_PATH, REFUNDS_PATH, SECURITY_REPORT_URL, STRIPE_CUSTOMER_PORTAL_LOGIN_URL, SUPPORTER_PATH } from '../../lib/externalLinks'
 import { discordInviteUrl } from '../../lib/discord'
-import { PrelaunchNotice } from './PrelaunchNotice'
 import { SUPPORTER_WITHDRAWAL_PATH, supporterWithdrawalEnabled } from '../../lib/supporterWithdrawal'
 import { SupporterPerkItems, supporterOnlyYou } from '../../ui/components/SupporterPerks'
 import { TermsSeenInChatBullets } from '../../ui/components/SupporterChatBadgeCopy'
@@ -48,16 +47,13 @@ export default function Terms() {
           </p>
         </header>
 
-        <PrelaunchNotice />
-
         <section aria-labelledby="summary">
           <h2 id="summary" className="sr-only">Summary</h2>
           <p className="legal-sum">
             StreamPulse is a free Twitch analytics site and browser extension. Pulse Supporter is an
             optional subscription of US$4.99 per month that funds development and adds cosmetics — it
-            does not unlock analytics. Once sign-ups open, you will be able
-            to cancel at any time and keep access until the end of the period you paid for. The
-            service is provided as-is, with no uptime guarantee.
+            does not unlock analytics. You can cancel at any time and keep access until the end of
+            your current billing period. The service is provided as-is, with no uptime guarantee.
           </p>
         </section>
 
@@ -83,9 +79,9 @@ export default function Terms() {
         </p>
         <p>
           Core Pulse is free and does not require an account. You can connect the extension without
-          Twitch or a separate StreamPulse sign-up; connecting starts no payment. Once paid sales
-          open, a Supporter purchase is offered separately through Stripe and linked to that extension
-          connection.
+          Twitch or a separate StreamPulse sign-up; connecting starts no payment. To buy Supporter,
+          choose Continue with Twitch in the extension: the purchase is offered separately through
+          Stripe and linked to the StreamPulse account of that Twitch sign-in.
         </p>
         <p>Please do not:</p>
         <ul>
@@ -118,8 +114,7 @@ export default function Terms() {
         <h2 id="supporter">Pulse Supporter</h2>
         <p>
           Supporter is optional. Full details are on the{' '}
-          <Link to={SUPPORTER_PATH}>Supporter page</Link>. Once sign-ups open, the terms of the offer
-          are:
+          <Link to={SUPPORTER_PATH}>Supporter page</Link>. The terms of the offer are:
         </p>
         <ul>
           <li>
@@ -132,7 +127,7 @@ export default function Terms() {
             reachable through Manage subscription in the connected extension or through{' '}
             <a href={STRIPE_CUSTOMER_PORTAL_LOGIN_URL} target="_blank" rel="noopener noreferrer">Stripe's billing-email portal</a>.
             Cancelling stops future charges and takes effect at the
-            end of the period you already paid for; your access continues until then.
+            end of your current billing period; your access continues until then.
           </li>
           <li data-testid="terms-supporter-benefits">
             <strong>What you get:</strong> every Supporter perk the extension gives, the same list
@@ -157,9 +152,10 @@ export default function Terms() {
           extension claims.
         </p>
         <p data-testid="terms-billing-email">
-          Stripe uses the email you give at checkout for receipts and billing. An extension-only
-          connection is saved in its browser profile; reinstalling or using another browser does not
-          restore it automatically. You can still manage billing through Stripe with the email you
+          Stripe uses the email you give at checkout for receipts and billing. Supporter belongs to
+          the Twitch account you bought it with: after reinstalling or in another browser, choose
+          Continue with Twitch in the extension with that same account to get it back. You can
+          manage billing through Stripe with the email you
           paid with. Contact billing support for help with your membership. Billing changes
           do not move Supporter to another account; starting another checkout is not a recovery step.
         </p>
@@ -196,7 +192,7 @@ export default function Terms() {
 
         <h2 id="price-changes">Price and term changes</h2>
         <p>
-          If the Supporter price changes after sign-ups open, members will be notified at their Stripe
+          If the Supporter price changes, members will be notified at their Stripe
           billing email at least 30 days before the change takes effect and will be able to cancel
           before being charged the new amount. A
           price change is never applied retroactively to a month already paid for.

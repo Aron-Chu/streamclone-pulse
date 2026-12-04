@@ -25,11 +25,10 @@ function textOf(Page: ComponentType, testId: string): string {
 }
 
 describe('Supporter legal copy', () => {
-  it.each(pages)('%s states that Supporter sign-ups are not open yet', (_, Page, testId) => {
-    render(<MemoryRouter><Page /></MemoryRouter>)
-    const notice = screen.getByTestId('prelaunch-notice')
-    expect(notice.textContent).toMatch(/^Supporter sign-ups aren’t open yet, so you can’t buy it today\./)
-    expect(screen.getByTestId(testId).contains(notice)).toBe(true)
+  it.each(pages)('%s makes no pre-launch claim', (_, Page, testId) => {
+    const body = textOf(Page, testId)
+    expect(screen.queryByTestId('prelaunch-notice')).toBeNull()
+    expect(body).not.toMatch(/not open yet|aren’t open yet|sign-ups are not open|once (paid )?sign-ups open|before (paid )?sign-ups open|once paid sales open|no sale is offered/i)
   })
 
   it.each(pages)('%s makes none of the withdrawn promises', (_, Page, testId) => {
@@ -52,7 +51,7 @@ describe('Supporter legal copy', () => {
     expect(body).toContain('US$4.99 per month, charged in US dollars')
     expect(body).toContain('Taxes are handled as stated at checkout')
     expect(body).toMatch(/cancel at any time in the Stripe Customer Portal/)
-    expect(body).toMatch(/takes effect at the end of the period you already paid for/)
+    expect(body).toMatch(/takes effect at the end of your current billing period/)
     expect(body).toMatch(/active for up to 72 hours after the paid period ends/)
     expect(body).toMatch(/7-day grace period/)
     expect(body).toMatch(/A full refund, or a payment dispute that reverses the charge, ends Supporter access for the period/)
@@ -62,14 +61,13 @@ describe('Supporter legal copy', () => {
     expect(body).toMatch(/no public Twitch chat badge — it is not included/)
   })
 
-  it('Terms states the owner-supplied seller details while keeping sales closed', () => {
+  it('Terms states the owner-supplied seller details', () => {
     render(<MemoryRouter><Terms /></MemoryRouter>)
     const seller = screen.getByTestId('terms-seller-and-law')
     expect(seller.textContent?.replace(/\s+/g, ' ')).toContain(
       'Aron Chu, 906 N Miller Rd, Unit 3099, Tempe, AZ 85288, USA.',
     )
     expect(seller.textContent).toContain('governed by the law of Arizona, USA')
-    expect(screen.getByTestId('prelaunch-notice').textContent).toContain('aren’t open yet')
     expect(screen.queryByTestId('terms-pending-owner-input')).toBeNull()
   })
 
@@ -102,14 +100,14 @@ describe('Supporter legal copy', () => {
     expect(body).toMatch(/active for up to 72 hours after the paid period ends/)
     expect(body).toMatch(/7-day grace period/)
     expect(body).toMatch(/self-service in the Stripe Customer Portal/)
-    expect(body).toMatch(/Cancelling takes effect at the end of the period you have already paid for/)
+    expect(body).toMatch(/Cancelling takes effect at the end of your current billing period/)
   })
 
   it('Supporter states the USD price once, keeps the chat badge excluded and promises nothing more', () => {
     render(<MemoryRouter><Supporter /></MemoryRouter>)
     const terms = (screen.getByTestId('supporter-terms').textContent ?? '').replace(/\s+/g, ' ')
     expect(terms).toContain('US$4.99 a month. It renews monthly until you cancel.')
-    expect(terms).toContain('You keep Supporter until the end of the month you paid for.')
+    expect(terms).toContain('You keep Supporter until the end of your current billing period.')
     expect(terms).toContain('Stripe handles payment and shows the total, including any tax, before you pay.')
     const body = screen.getByTestId('supporter-offer').textContent ?? ''
     expect(body.match(/US\$4\.99/g)).toHaveLength(1)
@@ -163,11 +161,12 @@ describe('Supporter legal copy', () => {
     expect(body).not.toMatch(/all set by the StreamPulse API at/)
   })
 
-  it('directs new buyers to a nonpaid extension connection, then a separate offered purchase', () => {
+  it('directs new buyers to Continue with Twitch in the extension, then a separate offered purchase', () => {
     render(<MemoryRouter><Supporter /></MemoryRouter>)
     expect(screen.getByRole('link', { name: 'Get the extension' }).getAttribute('href')).toMatch(/^https:\/\/chromewebstore\.google\.com\//)
-    expect(screen.getByTestId('supporter-availability').textContent).toMatch(/choose Become a Supporter.*and pay on Stripe/)
-    expect(screen.getByTestId('supporter-availability').textContent).toMatch(/No Twitch sign-in or separate StreamPulse sign-up is needed/)
+    expect(screen.getByTestId('supporter-availability').textContent).toMatch(/choose Continue with Twitch, then Become a Supporter, and pay on Stripe/)
+    expect(screen.getByTestId('supporter-availability').textContent).toMatch(/No separate StreamPulse sign-up is needed/)
+    expect(screen.getByTestId('supporter-offer').textContent).not.toMatch(/No Twitch sign-in/)
     expect(screen.queryByRole('link', { name: 'Use a StreamPulse website account' })).toBeNull()
     expect(screen.queryByRole('link', { name: 'Open account billing' })).toBeNull()
     expect(screen.getByTestId('supporter-offer').textContent).not.toMatch(/Restore my Supporter|restore link/)
@@ -187,7 +186,7 @@ describe('Supporter legal copy', () => {
     expect(billing).toMatch(/checks the notification's\s+signature and removes contact details before saving the new payment notification/)
     expect(billing).toMatch(/keyed, one-way hash of the billing email as a recovery\s+lookup, rather than the address itself/)
     expect(billing).toMatch(/does not automatically combine accounts\s+or grant Supporter access/)
-    expect(screen.getByTestId('privacy-policy').textContent).toMatch(/This section describes what happens once paid sign-ups open/)
+    expect(screen.getByTestId('privacy-policy').textContent).not.toMatch(/once paid sign-ups open/)
     expect(screen.getByTestId('privacy-installation-account').textContent).toMatch(/Looking at your status does not create a connection/)
     expect(screen.getByTestId('privacy-installation-account').textContent).toMatch(/One is saved only when you choose\s+Restore with Stripe email, or Become a Supporter in an extension version without\s+Continue with Twitch\. Continue with Twitch does not create one\./)
     expect(screen.getByTestId('privacy-continue-with-twitch').textContent).not.toMatch(/If Continue with Twitch is offered/)
@@ -197,10 +196,11 @@ describe('Supporter legal copy', () => {
     expect(twitch).toMatch(/never receives your Twitch password, Twitch email or a\s+Twitch access token/)
   })
 
-  it('Terms preserves billing management without promising automatic connection recovery', () => {
+  it('Terms ties Supporter recovery to the same Twitch account and keeps billing management', () => {
     render(<MemoryRouter><Terms /></MemoryRouter>)
     const billing = screen.getByTestId('terms-billing-email').textContent ?? ''
-    expect(billing).toMatch(/reinstalling or using another browser does not\s+restore it automatically/)
+    expect(billing).toMatch(/choose\s+Continue with Twitch in the extension with that same account to get it back/)
+    expect(billing).not.toMatch(/does not\s+restore it automatically/)
     expect(billing).toMatch(/manage billing through Stripe with the email you\s+paid with/)
     expect(billing).toMatch(/Billing changes\s+do not move Supporter to another account/)
     expect(screen.getByTestId('terms-your-account').textContent).toMatch(/private credentials saved in your browser profile/)

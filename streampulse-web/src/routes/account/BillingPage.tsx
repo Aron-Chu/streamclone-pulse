@@ -329,6 +329,14 @@ export default function BillingPage() {
   // Only an explicit "sandbox" proves test mode; anything else shows no banner.
   const sandbox = snapshot?.environment === 'sandbox'
   const accessUntil = longDate(snapshot?.accessUntil)
+  // Live Checkout sells only to accounts created with Continue with Twitch.
+  // Sandbox, or a kind the server did not send, keeps the plain closed copy.
+  const accountKind = typeof snapshot?.accountKind === 'string' ? snapshot.accountKind : ''
+  const twitchOnly = !checkoutEnabled && snapshot?.environment === 'live' && accountKind !== '' && accountKind !== 'twitch'
+  const closedLine = twitchOnly ? 'Supporter is only for accounts created with Continue with Twitch, so this account can’t buy it.' : 'New Supporter sign-ups are not open yet.'
+  // Filled by the server for active members only; an unknown value shows neither date.
+  const endsOn = snapshot?.renewal === 'ends' ? longDate(snapshot?.endsOn) : null
+  const renewsOn = snapshot?.renewal === 'auto' ? longDate(snapshot?.renewsOn) : null
   const periods = typeof snapshot?.supportPeriods === 'number' && snapshot.supportPeriods > 0 ? snapshot.supportPeriods : 0
   const reference = accountReference(snapshot?.accountId)
   // A welcome belongs to this purchase only: not to a stale or foreign return link.
@@ -355,10 +363,10 @@ export default function BillingPage() {
     state = 'signed-out'
     title = 'Manage your Supporter membership'
     body = <>
-      <p>Supporter sign-ups are not open yet. Free tools work without an account.</p>
+      <p>Become a Supporter from the extension’s Account &amp; Supporter page: choose <strong>Continue with Twitch</strong>, then <strong>Become a Supporter</strong>. Free tools work without an account.</p>
       {attempt && !cancelled ? <p>If you just paid, return to the extension that started checkout, or use Tester sign-in for a website account. Don’t start another checkout.</p> : null}
-      <p>Bought Supporter without Twitch? In the same browser’s extension, open Account &amp; Supporter and choose <strong>Manage subscription</strong>. Website or tester sign-in does not connect an extension-only membership.</p>
-      <p>Reinstalled or using another browser? <a href="mailto:privacy@streampulse.stream">Contact billing support</a> for help with the existing membership. Stripe’s email sign-in manages payments, invoices and cancellation only; it does not restore extension access.</p>
+      <p>Bought Supporter in the extension? Open Account &amp; Supporter there and choose <strong>Manage subscription</strong>. Tester sign-in does not show an extension membership.</p>
+      <p>Reinstalled or using another browser? Choose <strong>Continue with Twitch</strong> in the extension with the same Twitch account to get Supporter back. Stripe’s email sign-in manages payments, invoices and cancellation only; it does not restore extension access. <a href="mailto:privacy@streampulse.stream">Contact billing support</a> if that doesn’t work.</p>
     </>
     primary = <a className="pulse-account-button pulse-account-primary" href={STRIPE_CUSTOMER_PORTAL_LOGIN_URL} target="_blank" rel="noopener noreferrer">Manage billing by email</a>
     secondary = [<Link key="tester-sign-in" className="pulse-account-button" to={signInHref}>Tester sign-in</Link>]
@@ -386,10 +394,16 @@ export default function BillingPage() {
     title = 'You’re a Supporter'
     body = <p>Thank you. Your Supporter perks unlock in any StreamPulse extension connected to this account, and a connected extension updates by itself.</p>
     primary = portal('Manage subscription')
+  } else if (status === 'active' && snapshot.renewal === 'ends') {
+    // Still a member until the end date, so it keeps the active card's look.
+    state = 'active'
+    title = 'Supporter won’t renew'
+    body = <p>Your membership is set to end. Supporter stays active until {endsOn ?? 'the end of your current billing period'}. Changed your mind? You can keep it in the Stripe Customer Portal.</p>
+    primary = portal('Keep Supporter')
   } else if (status === 'active') {
     state = 'active'
     title = 'Supporter active'
-    body = <p>Thank you for supporting Pulse. If you cancel, access continues until the end of the period you’ve paid for.</p>
+    body = <p>Thank you for supporting Pulse. If you cancel, access continues until the end of your current billing period.</p>
     primary = portal('Manage subscription')
   } else if (status === 'grace') {
     state = 'grace'
@@ -405,31 +419,36 @@ export default function BillingPage() {
   } else if (status === 'expired') {
     state = 'expired'
     title = 'Supporter ended'
-    body = <p>Saved Supporter preferences are kept but inactive, and your billing history stays available.{checkoutEnabled ? '' : ' New Supporter sign-ups are not open yet.'}</p>
+    body = <p>Saved Supporter preferences are kept but inactive, and your billing history stays available.{checkoutEnabled ? '' : ` ${closedLine}`}</p>
     terms = checkoutEnabled
     primary = checkoutEnabled ? checkout('Rejoin Supporter') : portal('Billing history')
     secondary = checkoutEnabled ? portal('Billing history', false) : null
   } else if (cancelled && attempt && OPEN_ATTEMPT.has(attemptState)) {
     state = 'checkout-cancelled'
     title = 'Checkout cancelled'
-    body = <><p>You left Stripe checkout before paying. Nothing was charged.</p>{!checkoutEnabled && <p>New Supporter sign-ups are not open yet.</p>}</>
+    body = <><p>You left Stripe checkout before paying. Nothing was charged.</p>{!checkoutEnabled && <p>{closedLine}</p>}</>
     terms = checkoutEnabled
     primary = checkoutEnabled ? checkout('Return to checkout') : refresh('Refresh status')
     if (!checkoutEnabled) showRefresh = false
   } else {
-    state = checkoutEnabled ? 'offer' : 'closed'
-    title = attempt && attemptState === 'expired' ? 'This checkout expired' : checkoutEnabled ? 'Become a Pulse Supporter' : 'Supporter sign-ups are not open yet'
+    state = checkoutEnabled ? 'offer' : twitchOnly ? 'twitch-only' : 'closed'
+    title = attempt && attemptState === 'expired' ? 'This checkout expired' : checkoutEnabled ? 'Become a Pulse Supporter' : twitchOnly ? 'Supporter needs a Twitch account' : 'Supporter sign-ups are not open yet'
     body = attempt && attemptState === 'expired'
       ? <p>It ended without a payment. Nothing was charged.</p>
       : checkoutEnabled ? <p>Supporter funds Pulse development and adds a few original cosmetics. Every analytics feature stays free.</p>
-      : <p>New Supporter sign-ups are not open yet. Your account and free tools are unaffected.</p>
-    terms = true
-    primary = checkoutEnabled ? checkout(attempt && attemptState === 'expired' ? 'Start a new checkout' : 'Continue to Stripe checkout') : refresh('Refresh status')
+      : <p>{closedLine} Your account and free tools are unaffected.</p>
+    // Refreshing can't change the account kind, so this account gets support instead.
+    terms = !twitchOnly
+    primary = checkoutEnabled ? checkout(attempt && attemptState === 'expired' ? 'Start a new checkout' : 'Continue to Stripe checkout')
+      : twitchOnly ? <Link className="pulse-account-button pulse-account-primary" to="/help#ask">Contact support</Link>
+      : refresh('Refresh status')
     if (!checkoutEnabled) showRefresh = false
   }
 
   const facts: Array<[string, string]> = []
-  if ((status === 'active' || status === 'grace') && accessUntil) facts.push([status === 'grace' ? 'Access until' : 'Access through', accessUntil])
+  if (status === 'active' && endsOn) facts.push(['Ends on', endsOn])
+  else if (status === 'active' && renewsOn) facts.push(['Renews on', renewsOn])
+  else if ((status === 'active' || status === 'grace') && accessUntil) facts.push([status === 'grace' ? 'Access until' : 'Access through', accessUntil])
   if (periods && status !== 'none') facts.push(['Supported', `${periods} ${periods === 1 ? 'month' : 'months'}`])
   if (reference && load === 'ready') facts.push(['Pulse account', reference])
 
@@ -453,7 +472,7 @@ export default function BillingPage() {
       {reauth && !twitchSignInEnabled() ? <div className="pulse-account-note" role="alert"><p>Changing billing for this website account needs a sign-in from the last 10 minutes. Nothing was charged.</p><Link className="pulse-account-button pulse-account-primary" to={signInHref}>Sign in again</Link></div> : null}
       {!reauth && (primary || secondary) ? <div className="pulse-account-actions">{primary}{secondary}</div> : null}
       {retrySeconds > 0 && <p role="status">Wait {retrySeconds} seconds before checking again.</p>}
-      {status !== 'none' && load === 'ready' && !uncertain ? <p className="pulse-account-meta">Payment details, invoices and cancellation are in the Stripe Customer Portal. Cancellation takes effect at the end of the paid period.</p> : null}
+      {status !== 'none' && load === 'ready' && !uncertain ? <p className="pulse-account-meta">Payment details, invoices and cancellation are in the Stripe Customer Portal. Cancellation takes effect at the end of your current billing period.</p> : null}
       {!reauth && showRefresh ? <button className="pulse-account-text-button" type="button" disabled={readBusy} onClick={() => void checkAgain()}>{busy ? 'Checking…' : 'Refresh status'}</button> : null}
     </div>
     <p className="pulse-account-links">{load !== 'signed_out' ? <><Link to="/account/link-device">Connect your extension</Link><span aria-hidden="true">·</span></> : null}<Link to={SUPPORTER_TERMS_PATH}>Supporter terms</Link><span aria-hidden="true">·</span><Link to="/refunds">Cancellation and refunds</Link>{supporterWithdrawalEnabled() ? <><span aria-hidden="true">·</span><Link to={SUPPORTER_WITHDRAWAL_PATH}>Withdraw from contract here</Link></> : null}<span aria-hidden="true">·</span><Link to="/help">Help</Link></p>

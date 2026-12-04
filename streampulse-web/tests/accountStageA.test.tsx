@@ -27,15 +27,15 @@ function stubSignedOut() {
 afterEach(() => { vi.unstubAllGlobals() })
 
 describe('/supporter', () => {
-  it('offers no website-account or restore choice and says how sign-ups will work', () => {
+  it('offers no website-account or restore choice and says how to join', () => {
     render(<MemoryRouter><Supporter /></MemoryRouter>)
     const body = screen.getByTestId('supporter-offer').textContent ?? ''
     expect(body).not.toMatch(/website account/i)
     expect(body).not.toMatch(/Restore my Supporter|restore link|installation/i)
     const availability = screen.getByTestId('supporter-availability').textContent ?? ''
     expect(availability).toMatch(/^Get the extension and try the looks in settings\. It’s free\./)
-    expect(availability).toContain('Joining later: choose Become a Supporter in the extension’s Account & Supporter page and pay on Stripe. No Twitch sign-in or separate StreamPulse sign-up is needed.')
-    expect(screen.getByTestId('supporter-reinstall').textContent).toMatch(/Contact billing support to restore a membership/)
+    expect(availability).toContain('To join: in the extension’s Account & Supporter page, choose Continue with Twitch, then Become a Supporter, and pay on Stripe. No separate StreamPulse sign-up is needed.')
+    expect(screen.getByTestId('supporter-reinstall').textContent).toMatch(/Continue with Twitch in the extension with the same Twitch account to get it back/)
     // Restoring browser access is separate from Stripe billing.
     expect(screen.getByTestId('supporter-billing-help').textContent).toMatch(/Billing changes do not restore extension access/)
     for (const link of screen.getAllByRole('link')) expect(link.getAttribute('href')).not.toMatch(/^\/account(\/|$)/)
@@ -61,9 +61,9 @@ describe('/account/billing, signed out', () => {
     stubSignedOut()
     render(<MemoryRouter initialEntries={['/account/billing']}><BillingPage /></MemoryRouter>)
     expect((await screen.findByRole('link', { name: 'Tester sign-in' })).getAttribute('href')).toBe('/account/sign-in?returnTo=%2Faccount%2Fbilling')
-    expect(screen.getByText(/Supporter sign-ups are not open yet\. Free tools work without an account/)).toBeTruthy()
+    expect(screen.getByText((_, el) => el?.tagName === 'P' && /choose Continue with Twitch, then Become a Supporter\. Free tools work without an account/.test(el.textContent ?? ''))).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Manage billing by email' }).getAttribute('href')).toMatch(/^https:\/\/billing\.stripe\.com\/p\/login\//)
-    expect(screen.getByText(/Website or tester sign-in does not connect an extension-only membership/)).toBeTruthy()
+    expect(screen.getByText(/Tester sign-in does not show an extension membership/)).toBeTruthy()
     expect(screen.queryByRole('link', { name: 'Connect your extension' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Continue with Twitch' })).toBeNull()
   })
