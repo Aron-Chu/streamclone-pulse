@@ -131,20 +131,26 @@ describe('HubActivityChart: the d3 activity card on SpChart', () => {
     expect(container.querySelector('[data-k="emotes"]')!.className).toContain('off')
   })
 
-  it('stamps the busiest chat bucket with its top emote as a layer', async () => {
-    const points = day((index) => (index === 120 ? { chat: 900 * 6, topEmotes: [{ name: 'OMEGALUL', count: 3_327 }] } : {}))
+  it('puts a face over the emote line\'s peak, with its top emote and count, as a layer (E1, 1 Dec)', async () => {
+    // chat peaks at 60 and emotes at 120: the face goes on the emote line's peak
+    const points = day((index) => (index === 60 ? { chat: 2_000 * 6 } : index === 120 ? { emotes: 900 * 6, topEmotes: [{ name: 'OMEGALUL', count: 3_327 }] } : {}))
     const { container, findByRole } = render(<HubActivityChart points={points} windowMinutes={1440} channelCount={100} bucketMinutes={6} />)
     const stamp = await findByRole('img', { name: 'OMEGALUL: 3,327 uses in 6 min' })
     expect(stamp.hasAttribute('data-hub-stamp')).toBe(true)
     expect(stamp.textContent).toBe('×3,327')
-    // the chat chip hides the stamp with the chat bars
+    // only the peak stands out: the other bars carry no emotes and sit under 0.4 × the peak
+    expect(container.querySelectorAll('[data-hub-face]')).toHaveLength(1)
+    // the chat chip leaves the faces on the line; the emotes chip hides them with it
     fireEvent.click(container.querySelector('[data-hub-series-chip][data-s="chat"]')!)
+    expect(container.querySelector('[data-hub-stamp]')).not.toBeNull()
+    fireEvent.click(container.querySelector('[data-hub-series-chip][data-s="chat"]')!)
+    fireEvent.click(container.querySelector('[data-hub-series-chip][data-s="emotes"]')!)
     expect(container.querySelector('[data-hub-stamp]')).toBeNull()
   })
 
-  it("draws the stamp's 20 px picture from the smallest file, a still one for Twitch", async () => {
+  it("draws the face's 14 px picture from the smallest file, a still one for Twitch", async () => {
     const stampPicture = async (imageUrl: string) => {
-      const points = day((index) => (index === 120 ? { chat: 900 * 6, topEmotes: [{ name: 'OMEGALUL', count: 3_327, imageUrl }] } : {}))
+      const points = day((index) => (index === 120 ? { emotes: 900 * 6, topEmotes: [{ name: 'OMEGALUL', count: 3_327, imageUrl }] } : {}))
       const view = render(<HubActivityChart points={points} windowMinutes={1440} channelCount={100} bucketMinutes={6} />)
       const stamp = await view.findByRole('img', { name: 'OMEGALUL: 3,327 uses in 6 min' })
       const img = stamp.querySelector('img')
@@ -153,9 +159,9 @@ describe('HubActivityChart: the d3 activity card on SpChart', () => {
       return drawn
     }
     expect(await stampPicture('https://cdn.7tv.app/emote/01ABC/4x.webp'))
-      .toEqual({ src: 'https://cdn.7tv.app/emote/01ABC/1x.webp', width: '20' })
+      .toEqual({ src: 'https://cdn.7tv.app/emote/01ABC/1x.webp', width: '14' })
     expect(await stampPicture('https://static-cdn.jtvnw.net/emoticons/v2/25/default/dark/2.0'))
-      .toEqual({ src: 'https://static-cdn.jtvnw.net/emoticons/v2/25/static/dark/1.0', width: '20' })
+      .toEqual({ src: 'https://static-cdn.jtvnw.net/emoticons/v2/25/static/dark/1.0', width: '14' })
     // A host off the allowlist draws no picture at all.
     expect(await stampPicture('https://evil.example/x.webp')).toEqual({ src: undefined, width: undefined })
   })

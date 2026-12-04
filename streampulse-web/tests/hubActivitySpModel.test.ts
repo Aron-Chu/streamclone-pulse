@@ -100,14 +100,13 @@ describe('buildHubActivitySpModel', () => {
     expect(Number.isNaN(model.data.chat[6]!)).toBe(true)
   })
 
-  it('takes peaks as the max over the served points and stamps the busiest chat bucket\'s top emote', () => {
+  it('takes peaks as the max over the served points and sorts a bucket\'s top emotes busiest first', () => {
     const points = series(20, 6, (index) => (index === 12
       ? { chat: 9_000 * 6, topEmotes: [{ name: 'KEKW', count: 40 }, { name: 'OMEGALUL', count: 3_327 }] }
       : {}))
     const model = buildHubActivitySpModel(points, 120, { bucketMinutes: 6 })!
     expect(model.peakChat).toMatchObject({ value: 9_000, index: 12, t: points[12]!.t })
     expect(model.peakViewers).toMatchObject({ value: points[19]!.viewers, index: 19, live: 80 })
-    expect(model.stamp).toMatchObject({ index: 12, emote: { name: 'OMEGALUL', count: 3_327 } })
     expect(sortedTopEmotes(points[12]).map((emote) => emote.name)).toEqual(['OMEGALUL', 'KEKW'])
   })
 

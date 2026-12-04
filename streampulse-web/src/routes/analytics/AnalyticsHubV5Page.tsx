@@ -299,6 +299,7 @@ export default function AnalyticsHubV5Page() {
   // The game filter lives in the link (?game=, 3A), so the front page's search can open the hub on a game; any game a
   // live channel is counted in can be picked from the search, not only the rack's top 16.
   const game = searchParams.get('game') || null
+  const [lockSlot, setLockSlot] = useState<HTMLDivElement | null>(null)
   const channelsRef = useRef<HTMLElement>(null)
   const writeGame = useCallback((next: string | null) => {
     setSearchParams((prev) => {
@@ -496,9 +497,17 @@ export default function AnalyticsHubV5Page() {
               historyBehind={historyBehind}
               topEmotes={data.topEmotes}
               findRequest={emoteFind}
+              game={game}
+              lockSlot={lockSlot}
             />
 
-            {countsDown ? null : <HubV5Rack games={games} game={game} onGame={setGame} art={gameArt} avatars={avatars} loading={measurementsWaiting} unavailable={measurementsUnavailable} />}
+            {/* 1A (hub keepers board, 27 Nov): a locked emote opens here, across both columns, so no gap is left under
+                Where chat is; on a phone it sits under the map. Right after the map in the reading order, as the lock
+                follows the click that made it. */}
+            <div className="hv5-lock" ref={setLockSlot} />
+
+            {/* stays through a counts outage, on the recent average when there is one (11-29; H1 had folded it) */}
+            <HubV5Rack games={games} game={game} onGame={setGame} art={gameArt} avatars={avatars} loading={measurementsWaiting} unavailable={measurementsUnavailable} />
 
             <HubV5Channels
               ref={channelsRef}

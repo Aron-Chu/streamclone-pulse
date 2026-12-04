@@ -27,6 +27,7 @@ import {
   momentRowsV5,
   multiplierWords,
   rackFoot,
+  rackRowsFor,
   rankBusiest,
   searchChannels,
   searchEmotes,
@@ -350,6 +351,17 @@ describe('hub v5 rack (Where chat is)', () => {
     const all = [game('Game One', 50), game('Game Two', 30), game('Game Three', 12), game('Game Four', 8)]
     expect(rackFoot({ all }, 2)).toBe('The other 2 games: 20.0% of chat')
     expect(rackFoot({ all }, 4)).toBe('Every game shown')
+  })
+
+  // 11-29 (Aron: "fill to the bottom"): as many 52-60 px rows as the list's height holds, 8 to 16
+  it('fills the list height with 8 to 16 rows', () => {
+    expect(rackRowsFor(0)).toBe(8)
+    expect(rackRowsFor(Number.NaN)).toBe(8)
+    expect(rackRowsFor(384)).toBe(8)
+    expect(rackRowsFor(520)).toBe(10)
+    expect(rackRowsFor(571)).toBe(10)
+    expect(rackRowsFor(572)).toBe(11)
+    expect(rackRowsFor(5000)).toBe(16)
   })
 
   it('makes initials from the first two words', () => {

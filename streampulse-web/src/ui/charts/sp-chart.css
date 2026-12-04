@@ -66,11 +66,13 @@
 }
 
 /* chat bars: slot averages; partial slots and bars outside a selection are lighter */
-.spc-bar {
+.spc-bar,
+.spc-bar-o {
   fill: rgb(167 139 250 / 0.4);
 }
 
-.spc-bar[data-bar-partial] {
+.spc-bar[data-bar-partial],
+.spc-bar-o[data-bar-partial] {
   fill-opacity: 0.5;
 }
 
@@ -197,6 +199,11 @@ div.spc-layer {
   will-change: transform;
 }
 
+/* settle fade: a copy of the old bar layer fades out under the new one (fade.ts; its bars are -o classes) */
+.spc-fade-old {
+  pointer-events: none;
+}
+
 .spc-chip {
   position: absolute;
   left: 4px;
@@ -315,7 +322,8 @@ div.spc-layer {
 
 /* ---- lanes mode (session-original): lane colours and opacities come from the lane config ---- */
 /* a lane's bars: one vertical segment per bar, stroked at the bar's width (laneFit writes the width per frame) */
-.spc-lane-bars .spc-barline {
+.spc-lane-bars .spc-barline,
+.spc-lane-bars-o .spc-barline-o {
   fill: none;
   stroke-linecap: butt;
 }
