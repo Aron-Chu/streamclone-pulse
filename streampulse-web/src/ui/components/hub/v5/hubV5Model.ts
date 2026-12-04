@@ -148,11 +148,12 @@ export const HUB_COUNTS_DOWN_LATEST = 'Picking up now comes back with them.'
 export const HUB_COUNTS_DOWN_AVG = '5-minute chat counts are unavailable, so these and Where chat is use each channel’s recent average. ' + HUB_COUNTS_DOWN_LATEST
 /**
  * Over Busiest now's tiles when the counts are down for at least half the channels but not for all of them (live audit,
- * 4 Dec): the tiles and Where chat is rank the channels whose counts did load, so the line says how many did not,
- * never that the counts are unavailable above counts on screen.
+ * 4 Dec): the tiles and Where chat is rank the channels whose counts did load, so the line says how many did not and
+ * that those are left out, never that the counts are unavailable above counts on screen. It does not say the rest are
+ * all counted: a channel without a full 5-minute window is left out as always (CodeRabbit on #325).
  */
 export const hubCountsPartial = (failed: number, total: number) =>
-  `5-minute chat counts didn’t load for ${formatHubInt(failed)} of ${formatHubInt(total)} channels, so these and Where chat is count only the rest. ${HUB_COUNTS_DOWN_LATEST}`
+  `5-minute chat counts didn’t load for ${formatHubInt(failed)} of ${formatHubInt(total)} channels, so these and Where chat is leave them out. ${HUB_COUNTS_DOWN_LATEST}`
 
 /** The hub windows whose reply averages row chatPerMin over up to 35 minutes (HubChatBasis); 7d and longer look back 47 minutes or more. */
 const AVG_35_WINDOWS: ReadonlySet<string> = new Set(['30m', '24h'])

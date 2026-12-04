@@ -97,7 +97,7 @@ describe('a screener outage is not "no full 5-minute window" (HUB-3 fix, 10-30)'
     </MemoryRouter>)
     expect(container.querySelectorAll('.hv5-bzc-it')).toHaveLength(3)
     expect(container.querySelector('[data-counts-down]')!.textContent).toBe(
-      '5-minute chat counts didn’t load for 5 of 8 channels, so these and Where chat is count only the rest. Picking up now comes back with them.')
+      '5-minute chat counts didn’t load for 5 of 8 channels, so these and Where chat is leave them out. Picking up now comes back with them.')
     expect(container.textContent).not.toContain('unavailable right now')
   })
 
