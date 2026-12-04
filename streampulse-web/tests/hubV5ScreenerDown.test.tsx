@@ -76,9 +76,14 @@ describe('a screener outage is not "no full 5-minute window" (HUB-3 fix, 10-30)'
     const { container } = render(<MemoryRouter>
       <HubV5Channels live={live} poolSize={1000} game={null} onClearGame={() => {}} />
     </MemoryRouter>)
-    const cells = (login: string) => [...container.querySelectorAll(`tr[data-login="${login}"] td.r`)].slice(1).map((td) => td.textContent)
+    const cells = (login: string) => [...container.querySelectorAll(`tr[data-login="${login}"] td.r:not(.c-emotes):not(.c-trend)`)].slice(1).map((td) => td.textContent)
     expect(cells('xqc')).toEqual(['—chat counts unavailable right now', '—chat counts unavailable right now'])
     expect(cells('hazlanz')).toEqual(['—viewers only', '—viewers only'])
+    // C1: Emotes/min shares Chat/min's 5-minute window, so it carries the same reason; Activity change comes from the
+    // minutes the reply has, not the screener, so it still shows.
+    const added = (login: string) => [...container.querySelectorAll(`tr[data-login="${login}"] :is(td.c-emotes, td.c-trend)`)].map((td) => td.textContent)
+    expect(added('xqc')).toEqual(['—chat counts unavailable right now', '▲ 171%activity up 171%'])
+    expect(added('hazlanz')).toEqual(['—viewers only', '—viewers only'])
     expect(container.textContent).not.toContain('no full 5 minutes yet')
   })
 })

@@ -133,3 +133,33 @@
   .streamer-chat-stats__header { flex-direction: column; gap: .5rem; }
   .streamer-chat-stats__list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1rem; margin-top: 1rem; }
 }
+
+/* N1 (front accuracy board, 1 Dec; it replaced the 29 Nov S1 Live now cards): on the front page a live name gets a
+   small red dot and, at the end of its line, the viewer count, like Twitch's sidebar. The count shows only where the
+   column has room for it (not on phone), so no row grows or moves when the live answer lands. */
+.streamer-chat-stats__list li { container-type: inline-size; }
+.streamer-chat-stats__ldot {
+  display: inline-block;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-right: .5rem;
+  border-radius: 50%;
+  background: #ef4444;
+  vertical-align: .1em;
+}
+.streamer-chat-stats__cnt {
+  display: none;
+  flex: none;
+  margin-left: auto;
+  color: #d4d4d8;
+  font-size: .8125rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+@container (min-width: 13.5rem) {
+  .streamer-chat-stats__cnt { display: inline; }
+}
+.streamer-chat-stats__sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* before the section is on screen the dots and counts wait unseen, so they can come in when it is (motion only) */
+.streamer-chat-stats[data-live-wait] :is(.streamer-chat-stats__ldot, .streamer-chat-stats__cnt) { opacity: 0; }

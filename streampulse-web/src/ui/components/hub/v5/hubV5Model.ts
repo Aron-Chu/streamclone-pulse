@@ -332,12 +332,25 @@ export function boxArtAt(url: string, w: number, h: number): string {
 
 /* ---------- Channels (R5-7) ---------- */
 
-export type HubChannelSort = 'viewers' | 'chat' | 'vs'
+export type HubChannelSort = 'viewers' | 'chat' | 'emotes' | 'trend' | 'vs'
 
+/** The table's columns in order (real products board C1, 29 Nov: Emotes/min back after Chat/min, then Activity change). */
 export const HUB_CHANNEL_SORTS: ReadonlyArray<readonly [HubChannelSort, string]> = [
   ['viewers', 'Viewers'],
   ['chat', 'Chat/min'],
+  ['emotes', 'Emotes/min'],
+  ['trend', 'Activity change'],
   ['vs', 'vs avg'],
+]
+
+/**
+ * The sort chips above the table (board C1): each is a column sorted high to low. Picking up is Activity change
+ * high to low.
+ */
+export const HUB_CHANNEL_CHIPS: ReadonlyArray<readonly [HubChannelSort, string]> = [
+  ['viewers', 'Most watched'],
+  ['chat', 'Most chat'],
+  ['trend', 'Picking up'],
 ]
 
 const WHY: Record<string, string> = {
@@ -382,6 +395,80 @@ export function channelChat(c: HubLiveChannel, basis: HubChatBasis = 'five_min')
   return countedOn(basis)(c) ? rateOn(basis)(c) : null
 }
 
+/**
+ * Emotes/min in the same window as Chat/min: the screener's emote count for the last 5 closed minutes, or, on the
+ * recent average, the row's own emotesPerMin (all providers, the same lookback as its chatPerMin). Null when not
+ * measured (channelEmotesWhy says why).
+ */
+export function channelEmotes(c: HubLiveChannel, basis: HubChatBasis = 'five_min'): number | null {
+  if (basis === 'avg_35') return hasChatAverage(c) && finite(c.emotesPerMin) && c.emotesPerMin >= 0 ? c.emotesPerMin : null
+  if (!hasFullChatWindow(c)) return null
+  const rate = c.screenerV1?.emotes?.currentPerMin
+  return finite(rate) && rate >= 0 ? rate : null
+}
+
+/** Why Emotes/min shows a dash: Chat/min's own reason when there is no chat count, else the emote count is missing. */
+export function channelEmotesWhy(c: HubLiveChannel, basis: HubChatBasis = 'five_min'): string {
+  return channelChat(c, basis) == null ? channelChatWhy(c) : 'emote counts unavailable right now'
+}
+
+/**
+ * Activity change: the backend's trendPct (hub_overview.go windowTrendPct). Chat messages plus emote uses in the
+ * recent minutes against the same number of minutes before, from the minutes the reply has: up to 5 against 5, fewer
+ * when the stream has fewer; 0 under 4 minutes; 100 when activity starts from zero; held to -100…500. Null for a row
+ * with no chat count at all (a viewers-only channel's 0 says nothing), and for a row under HUB_TREND_MIN_CHAT chat
+ * a minute, where one message swings it and "100% from nothing" would top Picking up (the review, 29 Nov: hosted had
+ * 12 rows at exactly 100% on 0.03–0.91 chat/min).
+ */
+export function channelTrend(c: HubLiveChannel, basis: HubChatBasis = 'five_min'): number | null {
+  const chat = trendChat(c, basis)
+  if (chat == null || chat < HUB_TREND_MIN_CHAT) return null
+  return finite(c.trendPct) ? c.trendPct : null
+}
+
+/** Chat a minute under which Activity change is a dash: a handful of messages can't show a change. */
+export const HUB_TREND_MIN_CHAT = 1
+
+/**
+ * The chat figure Activity change is judged on: the Chat/min the row shows beside it, so the two never disagree (the
+ * review, 29 Nov: the 35-minute average dashed a channel showing 3.0 chat/min). When the row's 5-minute count failed,
+ * it falls back to the row's recent average: the backend builds that and trendPct from the same minute rollups
+ * (hub_overview.go), so both stay good while the screener is down. A young stream with no full 5 minutes yet, or a row
+ * that isn't synced, is a dash with Chat/min's own reason (round 2, 29 Nov).
+ */
+function trendChat(c: HubLiveChannel, basis: HubChatBasis): number | null {
+  const shown = channelChat(c, basis)
+  if (shown != null) return shown
+  if (c.coverageState !== 'synced' || !NO_COUNT_REASONS.has(screenerReason(c))) return null
+  return finite(c.chatPerMin) ? c.chatPerMin : null
+}
+
+/** Why Activity change shows a dash: Chat/min's own reason when there is no chat figure, else too little chat. */
+export function channelTrendWhy(c: HubLiveChannel, basis: HubChatBasis = 'five_min'): string {
+  const chat = trendChat(c, basis)
+  if (chat == null) return channelChatWhy(c)
+  if (chat < HUB_TREND_MIN_CHAT) return 'too little chat to compare'
+  return 'not measured'
+}
+
+/** "▲ 34%", "▼ 3%", "0%" (board C1). */
+export function formatHubTrend(pct: number): string {
+  const n = Math.round(pct)
+  return n === 0 ? '0%' : `${n > 0 ? '▲' : '▼'} ${Math.abs(n)}%`
+}
+
+/** The same figure in words, for screen readers. */
+export function hubTrendWords(pct: number): string {
+  const n = Math.round(pct)
+  return n === 0 ? 'activity change 0%' : `activity ${n > 0 ? 'up' : 'down'} ${Math.abs(n)}%`
+}
+
+/** Up by a tenth or more, as the figure reads (rounded): it is drawn in the up colour (board C1, m-tr.up). */
+export const isHubTrendUp = (pct: number) => Math.round(pct) >= 10
+
+/** What Activity change covers, said before anyone reads it as a five-minute change (the audit, 29 Nov). */
+export const HUB_TREND_COVERS = 'Activity change is chat messages plus emote uses in the most recent minutes against the same number of minutes before: up to 5 against 5, fewer when there are fewer minutes. It reads 0% when there are under 4 minutes, and 100% when activity starts from nothing. It is held between −100% and +500%, and shows a dash when Chat/min is under 1. When a channel’s 5-minute count is unavailable, it is judged on the channel’s recent average instead.'
+
 export type HubChannelVs = { x: number } | { why: string }
 
 /**
@@ -408,6 +495,8 @@ const vsValue = (c: HubLiveChannel, basis: HubChatBasis) => {
 const SORT_VALUE: Record<HubChannelSort, (c: HubLiveChannel, basis: HubChatBasis) => number | null> = {
   viewers: (c) => (finite(c.viewers) ? c.viewers : null),
   chat: channelChat,
+  emotes: channelEmotes,
+  trend: channelTrend,
   vs: vsValue,
 }
 
@@ -444,12 +533,14 @@ export function channelRows(live: readonly HubLiveChannel[], query: HubChannelQu
 export function channelsTip(liveCount: number, poolSize: number, basis: HubChatBasis = 'five_min'): string {
   // the recent average says what it is and why (candidate, 10-30)
   if (basis === 'avg_35') {
-    return `Every channel in the live pool (${formatHubInt(liveCount)} of the ~${formatHubInt(poolSize)} we track). The 5-minute counts did not load, so Chat/min is each channel’s recent average: up to the last 35 minutes, counting only minutes with data and the current unfinished minute, so it can cover much less. vs avg has nothing to compare. `
-      + 'A dash means not measured: viewers-only channels have no chat count. Click a channel to open its stream page.'
+    return `Every channel in the live pool (${formatHubInt(liveCount)} of the ~${formatHubInt(poolSize)} we track). The 5-minute counts did not load, so Chat/min and Emotes/min are each channel’s recent average: up to the last 35 minutes, counting only minutes with data and the current unfinished minute, so it can cover much less. vs avg has nothing to compare. `
+      + `${HUB_TREND_COVERS} `
+      + 'A dash means not measured: viewers-only channels have no chat count. Click a channel to open its stream page, or the arrow beside it for its last 30 minutes.'
   }
-  return `Every channel in the live pool (${formatHubInt(liveCount)} of the ~${formatHubInt(poolSize)} we track). Chat/min is the last 5 closed minutes. `
-    + 'vs avg compares those 5 minutes with the stream’s own measured average so far, shown only when that average is ready and built from at least 10 measured minutes. '
-    + 'A dash means not measured: viewers-only channels have no chat count, and young streams have no average yet. Click a channel to open its stream page.'
+  return `Every channel in the live pool (${formatHubInt(liveCount)} of the ~${formatHubInt(poolSize)} we track). Chat/min and Emotes/min are the last 5 closed minutes. `
+    + `${HUB_TREND_COVERS} `
+    + 'vs avg compares the 5 minutes of chat with the stream’s own measured average so far, shown only when that average is ready and built from at least 10 measured minutes. '
+    + 'A dash means not measured: viewers-only channels have no chat count, and young streams have no average yet. Click a channel to open its stream page, or the arrow beside it for its last 30 minutes.'
 }
 
 /* ---------- Moments (R5-2) ---------- */
