@@ -52,6 +52,8 @@ export function sessionBandSegments(
 
 /** (fix, 10-30) GP-3: the "Data ends" word needs this much segment; the dashed edge shows at any width. */
 const BAND_END_LABEL_MIN_PX = 120
+/** The smallest pointer target, WCAG 2.5.8: a narrower segment's hit area reaches out to this width. */
+const BAND_MIN_TARGET_PX = 24
 
 interface BandProps {
   ctx: SpLayerContext
@@ -78,6 +80,9 @@ function BandSegments({ ctx, segments, highlightedKey, onHoverKey, onZoom }: Ban
         if (box.hidden) return
         el.style.transform = `translateX(${box.left.toFixed(1)}px)`
         el.style.width = `${box.width.toFixed(1)}px`
+        // (fix, 12-04) a segment narrower than a 24px target (WCAG 2.5.8) gets a 24px-wide hit area, centred on it.
+        if (box.width < BAND_MIN_TARGET_PX) el.setAttribute('data-narrow', '')
+        else el.removeAttribute('data-narrow')
         const label = el.firstElementChild as HTMLElement | null
         if (label) label.style.visibility = box.showLabel ? '' : 'hidden'
         if (!segment.openEnd) return

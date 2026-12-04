@@ -103,6 +103,15 @@ describe('SessionSpChart category band', () => {
     expect(end).toBe(8_940)
   })
 
+  it('gives a segment under 24 px a 24 px hit area, and a wider one none', () => {
+    // Five minutes of Just Chatting in 210 is a few pixels wide; the next game fills the rest.
+    const { container } = renderBand([game(1, 'Just Chatting', 0, 300), game(2, 'Elden Ring', 300, 12_300)])
+    const [short, long] = bandSegments(container)
+    expect(Number.parseFloat(short!.style.width)).toBeLessThan(24)
+    expect(short!.hasAttribute('data-narrow')).toBe(true)
+    expect(long!.hasAttribute('data-narrow')).toBe(false)
+  })
+
   it('lights the Games played row from the band, and the band from the Games played row', () => {
     const { container } = renderBand(GAMES)
     const segment = screen.getByRole('button', { name: 'Elden Ring, zoom to this segment' })

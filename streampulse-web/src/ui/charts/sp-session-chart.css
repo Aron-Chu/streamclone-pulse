@@ -631,6 +631,19 @@
   bottom: -6px;
 }
 
+/* (fix, 12-04) a segment under 24px wide (SessionChartLayers sets data-narrow): its hit area is 24px wide, centred,
+   and drawn above its neighbours' edges, so a short game stays tappable. Nothing visible changes. */
+.ssc .ssc-band[data-narrow] {
+  z-index: 1;
+}
+
+.ssc .ssc-band[data-narrow]::after {
+  left: 50%;
+  right: auto;
+  width: 24px;
+  margin-left: -12px;
+}
+
 .ssc .ssc-band:hover,
 .ssc .ssc-band:focus-visible,
 .ssc .ssc-band[data-active] {

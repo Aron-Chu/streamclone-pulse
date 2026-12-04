@@ -70,7 +70,7 @@ it('keeps explicit Explore and distinguishes 503 from empty with visible reset a
   vi.spyOn(availabilityTransport, 'fetchRankedAvailability').mockRejectedValue(normalizeApiError(503, { error: 'discovery_unavailable' }))
   render(<MemoryRouter initialEntries={['/analytics/moments?view=explore']}><AnalyticsMomentsPage /></MemoryRouter>)
   await waitFor(() => expect(screen.getByRole('tab', { name: 'Explore' }).getAttribute('aria-selected')).toBe('true'))
-  await screen.findByRole('heading', { name: 'Ranked moments unavailable' })
+  await screen.findByRole('heading', { name: 'Moments can’t load right now' })
   expect(screen.getByText(/archive may not be switched on yet/)).toBeTruthy()
   expect(screen.queryByText(/No ranked moments/)).toBeNull()
   expect(screen.queryByRole('heading', { name: 'Most active detected moments' })).toBeNull()
@@ -97,9 +97,9 @@ it('hides filters that cannot apply when ranked Explore is not deployed', async 
   await screen.findByText(/Ranked history is not deployed on this server yet/)
   expect(screen.queryByLabelText('Period')).toBeNull()
   expect(screen.queryByRole('button', { name: 'Reset Explore' })).toBeNull()
-  expect(screen.queryByText(/Checking certified dates/)).toBeNull()
+  expect(screen.queryByText(/Checking which days are ready/)).toBeNull()
   expect(screen.queryByRole('heading', { name: 'Browse categories' })).toBeNull()
-  expect(screen.getByRole('button', { name: 'Reload collection' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Reload' })).toBeTruthy()
 })
 it('routes empty Saved discovery to Latest', () => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
@@ -113,10 +113,10 @@ it('keeps ranked reads closed while the certificate is unavailable', async () =>
   const availability = vi.spyOn(availabilityTransport, 'fetchRankedAvailability').mockRejectedValue(normalizeApiError(503, { error: 'discovery_unavailable' }))
   const fetch = vi.spyOn(transport, 'fetchRankedDiscovery').mockImplementation(async scope => emptyVolume(scope, null))
   render(<MemoryRouter initialEntries={['/analytics/moments?view=explore&period=last7']}><AnalyticsMomentsPage /></MemoryRouter>)
-  await screen.findByRole('heading', { name: 'Ranked moments unavailable' })
+  await screen.findByRole('heading', { name: 'Moments can’t load right now' })
   expect(availability).toHaveBeenCalledTimes(1)
   expect(fetch).not.toHaveBeenCalled()
-  expect(screen.queryByText(/No indexed measurement in this selection/)).toBeNull()
+  expect(screen.queryByText(/Nothing was recorded in this selection/)).toBeNull()
 })
 it('uses certified bounds before requesting a wider Explore collection', async () => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
@@ -129,7 +129,7 @@ it('uses certified bounds before requesting a wider Explore collection', async (
   await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1))
   expect(availability).toHaveBeenCalledWith('', expect.any(AbortSignal))
   expect(fetch.mock.calls[0][0]).toMatchObject({ from: boundary, to: today, sort: 'volume' })
-  expect(screen.getByText(/Snapshot:/).textContent).toContain(boundary)
+  expect(screen.getByText(/^As of /).textContent).toContain(boundary)
 })
 it('keeps a valid checked range visible while a routine recheck is in flight', async () => {
   const today = new Date().toISOString().slice(0, 10)
@@ -155,9 +155,9 @@ it('shows full selected eligibility counts without confusing excluded detections
     eligibility: { scope: 'time_creator_category_before_pagination', totalDetections: 60, rankedDetections: 52, excludedDetections: 8 },
   } as unknown as transport.RankedDiscovery
   render(<MemoryRouter><RankedExploreControls params={new URLSearchParams()} now={new Date('2026-09-13T12:00:00Z')} data={data} loading={false} retained={false} error="" invalid={false} onChange={() => {}} onReset={() => {}} onRefresh={() => {}} /></MemoryRouter>)
-  expect(screen.getByLabelText('Selection eligibility').textContent).toContain('60 matching detections')
-  expect(screen.getByLabelText('Selection eligibility').textContent).toContain('1 of 52 ranked loaded')
-  expect(screen.getByLabelText('Selection eligibility').textContent).toContain('8 excluded from volume ranking')
+  expect(screen.getByLabelText('Selection eligibility').textContent).toContain('60 matching moments')
+  expect(screen.getByLabelText('Selection eligibility').textContent).toContain('1 of 52 shown')
+  expect(screen.getByLabelText('Selection eligibility').textContent).toContain('8 left out')
 })
 it('applies a typed Explore creator once, replacing the URL entry instead of one per keystroke', async () => {
   const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
@@ -196,7 +196,7 @@ it('applies a typed Explore creator once, replacing the URL entry instead of one
   // A reset from outside the field wins over the typed value and starts at the top.
   fireEvent.click(screen.getByRole('button', { name: 'Reset Explore' }))
   expect(input.value).toBe('')
-  await waitFor(() => expect(screen.getByText(/Snapshot:/).textContent).toContain('All creators'))
+  await waitFor(() => expect(screen.getByText(/^As of /).textContent).toContain('All creators'))
   await act(nextFrame)
   expect(scrollTo).toHaveBeenLastCalledWith(0, 0)
 })

@@ -96,7 +96,7 @@ export const archiveGameFilterValue = (v: unknown): v is string => v === ARCHIVE
 /** Twitch's own image hosts, the only ones a clip frame may come from (the backend's rule). */
 const twitchImage = (v: unknown): v is string => typeof v === 'string' && v.length <= 2048 && /^https:\/\/(static-cdn\.jtvnw\.net|clips-media-assets2\.twitch\.tv)\/[^\s]+$/.test(v)
 const https = (v: unknown): v is string => typeof v === 'string' && v.length <= 2048 && /^https:\/\/[^\s]+$/.test(v)
-const bad = (): never => { throw new Error('Ranked response could not be verified. Reload the collection.') }
+const bad = (): never => { throw new Error('The moments answer could not be verified. Reload to try again.') }
 
 /** The shared archive block, or null when it breaks the contract. */
 export function readArchiveBlock(value: unknown): ArchiveBlock | null {

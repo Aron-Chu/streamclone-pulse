@@ -50,7 +50,7 @@ export function useRankedRetention(enabled: boolean, login = '') {
       // v2: nothing to expire, so no safety margin; the server's day is read again just after it turns (and at least every two hours).
       const remaining = availability.schemaVersion === 2 ? Math.min(RETENTION_MAX_AGE_MS, untilMidnight + ROLLOVER_GRACE_MS)
         : Math.min(RETENTION_MAX_AGE_MS - (Date.parse(availability.asOf) - Date.parse(availability.verifiedAt)) - RETENTION_SAFETY_MS, untilMidnight - RETENTION_SAFETY_MS)
-      if (!Number.isFinite(remaining) || remaining <= 0) throw new Error('The certified date range cannot be verified while the check expires.')
+      if (!Number.isFinite(remaining) || remaining <= 0) throw new Error('The archive’s days can’t be checked right now. Try again in a moment.')
       if (!request.signal.aborted) setState({ key, leaseKey, localUTCDate, login, manualVersion, availability, expiresAt: performance.now() + remaining, loading: false, error: '' })
     }).catch(error => {
       if (request.signal.aborted) return
@@ -59,9 +59,9 @@ export function useRankedRetention(enabled: boolean, login = '') {
       const notOpen = isApiError(error) && error.status === 503 && error.code === 'discovery_unavailable'
       const message = isApiError(error) && error.status === 404 ? 'Ranked history is not deployed on this server yet.'
         : notOpen ? 'The archive may not be switched on yet.'
-        : isApiError(error) && error.status === 503 ? 'The certified date range is temporarily unavailable. Try again later.'
-        : error instanceof Error && (error.message.startsWith('The certified date range') || error.message.startsWith('The moment archive')) ? error.message
-        : 'The certified date range could not be verified. Try again later.'
+        : isApiError(error) && error.status === 503 ? 'The archive’s days can’t be read right now. Try again later.'
+        : error instanceof Error && (error.message.startsWith('The archive’s days') || error.message.startsWith('The moment archive')) ? error.message
+        : 'The archive’s days couldn’t be checked. Try again later.'
       const gone = isApiError(error) && error.status === 404
       // A failed recheck keeps the archive's days on screen; the next recheck tries again.
       setState(previous => !gone && keepsArchive(previous, login, manualVersion) ? { ...previous, key, leaseKey, expiresAt: performance.now() + RETENTION_RECHECK_MS, loading: false }
@@ -75,7 +75,7 @@ export function useRankedRetention(enabled: boolean, login = '') {
     if (!enabled || state.key !== key || !state.expiresAt || (archive && state.loading)) return
     const timer = setTimeout(() => {
       if (archive || document.visibilityState === 'visible') setAttempt(value => value + 1)
-      else setState(previous => ({ ...previous, availability: undefined, loading: false, error: 'The certified date check expired. Return to this tab to retry.' }))
+      else setState(previous => ({ ...previous, availability: undefined, loading: false, error: 'The check on the archive’s days ran out. Come back to this tab to try again.' }))
     }, Math.max(0, state.expiresAt - performance.now()))
     return () => clearTimeout(timer)
   }, [enabled, key, state.expiresAt, state.key, state.availability, state.loading])
@@ -151,7 +151,7 @@ export function useRankedDiscovery(enabled: boolean, scope: RankedScope | null, 
     const request = new AbortController(); controller.current = request; locked.current = true
     setState(previous => ({ ...previous, key, loading: true, error: '', failed: false }))
     void fetchRankedDiscovery(scope, request.signal).then(data => {
-      if (!sameRetention(data, expectedRetentionStart, expectedCertifiedThroughExclusive, expectedCertificateGeneration)) throw new Error('Ranked response could not be verified. Reload the collection.')
+      if (!sameRetention(data, expectedRetentionStart, expectedCertifiedThroughExclusive, expectedCertificateGeneration)) throw new Error('The moments answer could not be verified. Reload to try again.')
       // v1 refuses a delayed index; the archive (v2) keeps what it holds and says it is catching up.
       if (expectedRetentionStart && data.schemaVersion === 1 && data.freshness !== 'ready') throw new Error('Ranked index delayed')
       if (!request.signal.aborted && ticket === generation.current && activeKey.current === key) {
@@ -164,13 +164,13 @@ export function useRankedDiscovery(enabled: boolean, scope: RankedScope | null, 
         const code = error && typeof error === 'object' && 'code' in error ? error.code : ''
         const message = isApiError(error) && error.status === 404 ? 'Ranked discovery is not deployed on this server (HTTP 404). Latest remains a separate, unranked live preview.'
           : code === 'ranking_not_calibrated' ? NOT_CALIBRATED
-          : isApiError(error) && error.status === 503 ? 'Ranked moments are temporarily unavailable (HTTP 503). This is not an empty result.'
-          : code === 'discovery_out_of_retention' ? 'This range is outside indexed retention. Choose a later range.'
-          : code === 'discovery_busy' || code === 'discovery_rate_limited' ? 'Ranked reads are busy. Wait a moment, then reload.'
-          : error instanceof Error && error.message === 'Ranked response could not be verified. Reload the collection.' ? error.message
-          : 'Ranked moments are unavailable. This is not an empty result.'
+          : isApiError(error) && error.status === 503 ? 'The server is busy or restarting. This doesn’t mean there are no moments.'
+          : code === 'discovery_out_of_retention' ? 'These dates are older than the archive keeps. Choose later dates.'
+          : code === 'discovery_busy' || code === 'discovery_rate_limited' ? 'Explore is busy. Wait a moment, then reload.'
+          : error instanceof Error && error.message === 'The moments answer could not be verified. Reload to try again.' ? error.message
+          : 'Try again soon. This doesn’t mean there are no moments.'
         const invalidated = isApiError(error) && error.status === 503 || code === 'discovery_out_of_retention'
-          || error instanceof Error && (error.message === 'Ranked index delayed' || error.message === 'Ranked response could not be verified. Reload the collection.')
+          || error instanceof Error && (error.message === 'Ranked index delayed' || error.message === 'The moments answer could not be verified. Reload to try again.')
         setState(previous => ({ ...previous, key, data: invalidated ? undefined : previous.data, loading: false, failed: true, error: message }))
       }
     }).finally(() => { if (ticket === generation.current) locked.current = false })
@@ -202,9 +202,9 @@ export function useRankedDiscovery(enabled: boolean, scope: RankedScope | null, 
         const invalidated = isApiError(error) && error.status === 503 || code === 'discovery_out_of_retention'
           || error instanceof Error && error.message === 'Retention boundary changed'
         setState(s => ({ ...s, data: invalidated ? undefined : s.data, loading: false, failed: true,
-          error: invalidated ? 'The indexed range can no longer be verified. Reload the collection.'
+          error: invalidated ? 'These dates can no longer be checked. Reload to try again.'
             : code === 'invalid_cursor' ? 'This list has expired. The loaded rows stay; reload for a fresh list.'
-            : 'Continuation failed. The loaded snapshot is retained. Reload the collection for a fresh snapshot.' }))
+            : 'More moments couldn’t load. The ones shown stay. Reload for a fresh list.' }))
       }
     } finally { if (ticket === generation.current) locked.current = false }
   }, [canLoad, expectedRetentionStart, expectedCertifiedThroughExclusive, expectedCertificateGeneration, key, scope, state])
@@ -253,7 +253,7 @@ export function useDiscoveryCatalogue(enabled: boolean, scope: DiscoveryScope) {
           data: { ...page, items: items.slice(0, MAX_LOADED) } })
       }
     } catch {
-      if (!request.signal.aborted && ticket === generation.current && key === activeKey.current) setState(previous => ({ ...previous, loading: false, error: 'More results could not be loaded. Retry, or refresh this collection if its cursor has expired.' }))
+      if (!request.signal.aborted && ticket === generation.current && key === activeKey.current) setState(previous => ({ ...previous, loading: false, error: 'More moments couldn’t load. Try again, or reload if it keeps failing.' }))
     }
   }, [data, enabled, key, loading, scope, state.seenCursors])
   return { data, loading, loadMore, refresh: () => setAttempt(value => value + 1),

@@ -90,7 +90,7 @@ it('keeps the old words for a 503 with any other code', async () => {
   vi.spyOn(availabilityTransport, 'fetchRankedAvailability').mockRejectedValue(normalizeApiError(503, { error: 'upstream_busy' }))
   renderMoments('/analytics/moments')
   await screen.findByRole('heading', { name: 'The archive’s dates couldn’t be checked.' })
-  expect(screen.getByText(/certified date range is temporarily unavailable/)).toBeTruthy()
+  expect(screen.getByText(/archive’s days can’t be read right now/)).toBeTruthy()
 })
 
 it('hides an archive answer for other dates than the ones checked', async () => {
