@@ -126,8 +126,12 @@ const screenerReason = (c: HubLiveChannel) => c.screenerV1?.chat?.reason || c.sc
  */
 export function screenerDown(live: readonly HubLiveChannel[]): boolean {
   if (!live.length) return false
-  const failed = live.filter((c) => c.screenerV1?.state === 'unavailable' && SCREENER_READ_FAILED.has(screenerReason(c))).length
-  return failed * 2 >= live.length
+  return screenerFailedCount(live) * 2 >= live.length
+}
+
+/** The rows whose 5-minute counts our history read could not build (the rows screenerDown counts). */
+export function screenerFailedCount(live: readonly HubLiveChannel[]): number {
+  return live.filter((c) => c.screenerV1?.state === 'unavailable' && SCREENER_READ_FAILED.has(screenerReason(c))).length
 }
 
 /** The empty line of Busiest now and Where chat is when the counts did not come (fix, 10-30). */
@@ -142,6 +146,13 @@ export const HUB_COUNTS_DOWN_REST = 'Picking up now and Where chat is come back 
 export const HUB_COUNTS_DOWN_LATEST = 'Picking up now comes back with them.'
 /** Over Busiest now's recent averages, while the 5-minute counts are down; Where chat is shares out the same average. */
 export const HUB_COUNTS_DOWN_AVG = '5-minute chat counts are unavailable, so these and Where chat is use each channel’s recent average. ' + HUB_COUNTS_DOWN_LATEST
+/**
+ * Over Busiest now's tiles when the counts are down for at least half the channels but not for all of them (live audit,
+ * 4 Dec): the tiles and Where chat is rank the channels whose counts did load, so the line says how many did not,
+ * never that the counts are unavailable above counts on screen.
+ */
+export const hubCountsPartial = (failed: number, total: number) =>
+  `5-minute chat counts didn’t load for ${formatHubInt(failed)} of ${formatHubInt(total)} channels, so these and Where chat is count only the rest. ${HUB_COUNTS_DOWN_LATEST}`
 
 /** The hub windows whose reply averages row chatPerMin over up to 35 minutes (HubChatBasis); 7d and longer look back 47 minutes or more. */
 const AVG_35_WINDOWS: ReadonlySet<string> = new Set(['30m', '24h'])
