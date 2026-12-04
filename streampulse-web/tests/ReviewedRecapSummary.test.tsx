@@ -30,6 +30,9 @@ describe('reviewed summary after app boot', () => {
     render(<MemoryRouter initialEntries={['/analytics/fixturechan/123']}><ReviewedRecapSummary /></MemoryRouter>)
     expect(screen.getByRole('heading', { name: 'Reviewed synthetic reaction summary' })).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Install guide' }).getAttribute('href')).toBe('/docs#extension')
+    // No second install card: the header has Add to Chrome and the footer has Analytics preferences.
+    expect(screen.queryByRole('link', { name: 'Add StreamPulse to Chrome' })).toBeNull()
+    expect(screen.queryByText('Analytics preferences')).toBeNull()
   })
   it('does not show another page snapshot or an unchecked template', () => {
     template('/analytics/someoneelse/123')

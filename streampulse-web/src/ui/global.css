@@ -228,8 +228,8 @@ h1.public-title {
 /* Reviewed recap pages (scripts/recap-pilot.mjs): the breadcrumb sits where the
    "StreamPulse" link was, in the policy pages' back-link grey, and takes the same
    one 1.65rem line, so the heading does not move. A long
-   title ends in an ellipsis rather than wrapping. Its links and the install link
-   under the summary keep a 24px tap target without moving the text. */
+   title ends in an ellipsis rather than wrapping. Its links keep a 24px tap
+   target without moving the text. */
 .recap-breadcrumb {
   display: flex;
   align-items: center;
@@ -251,8 +251,10 @@ h1.public-title {
 
 /* The separators and the current crumb share the links' grey; `nav.` outranks `.muted`, which comes later.
    The size is set here too (the analytics stylesheet's `.muted` also gives 0.75rem), so the one line
-   stays 1.65rem tall whichever stylesheet loads last. */
-nav.recap-breadcrumb {
+   stays 1.65rem tall whichever stylesheet loads last. An archived recap's "Archived snapshot" line under
+   the heading takes the same grey and size, for the same reason. */
+nav.recap-breadcrumb,
+p.recap-archived {
   color: #a1a1aa;
   font-size: 0.75rem;
 }
@@ -268,12 +270,8 @@ nav.recap-breadcrumb {
   text-overflow: ellipsis;
 }
 
-.recap-breadcrumb a,
-[data-reviewed-recap-mounted] a[data-cta="chrome-install"] {
-  display: inline-block;
-}
-
 .recap-breadcrumb a {
+  display: inline-block;
   padding-block: 0.2rem;
   color: #a1a1aa;
 }
@@ -384,7 +382,10 @@ nav.recap-breadcrumb {
   color: #fca5a5;
 }
 
-.alert-warning {
+/* The second selector keeps the border on an expired recap's notice, which sits in the analytics
+   console's place, where the console's scoped preflight would otherwise zero it. */
+.alert-warning,
+.sc-analytics-console .alert-warning {
   background: rgba(245, 158, 11, 0.1);
   border: 1px solid rgba(245, 158, 11, 0.3);
   color: #fcd34d;
