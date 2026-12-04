@@ -1,8 +1,8 @@
 /**
  * The hub activity card (plan §2.3 U6, d3-v2 hub.html #activity) on the
  * shared SpChart core: header row (heading, window seg, series chips,
- * "bars N-min avg", the (i)), the Now/hover readout, the chart with the stamp
- * and moment markers as layers, the d3 navigator, and the provider lanes.
+ * "bars N-min avg", the (i)), the Now/hover readout, the chart with faces at
+ * peaks and moment markers as layers, the d3 navigator, and the provider lanes.
  *
  * - Bars sit on the served bucket grid (`activity.bucketMinutes`, clock
  *   aligned); wider bars average whole buckets. No peak caps (F3).
@@ -58,7 +58,7 @@ import { HubChartNavigator, type HubChartNavigatorPreset } from './HubChartNavig
 import { HubToggletip } from './d3/HubToggletip'
 import { HubActivityReadout, type HubReadoutLock, type HubReadoutSeries } from './HubActivityReadout'
 import { HubProviderLanes } from './HubProviderLanes'
-import { hubMarkersLayer, hubStampLayer } from './HubActivityLayers'
+import { hubFacesLayer, hubMarkersLayer } from './HubActivityLayers'
 import { buildHubActivitySpModel, type HubActivitySpModel } from './hubActivitySpModel'
 import '../../charts/sp-chart.css'
 import '../../charts/sp-navigator.css'
@@ -112,7 +112,7 @@ export interface HubActivityChartProps {
   showProviderOverlay?: boolean
   /** Aggregate provider-completeness assertion from the activity payload. */
   providerTotalsComplete?: boolean
-  /** Lowercase emote name → image URL, for the readout and the stamp. */
+  /** Lowercase emote name → image URL, for the readout and the peak faces. */
   emoteImages?: Map<string, string>
   /** `activity.bucketMinutes` from the API: the finest bar. */
   bucketMinutes?: number | null
@@ -388,8 +388,8 @@ function HubActivityNavigator({ model, store, windowMinutes, levelMinutes, minVi
       presets={presets}
       wheelSurfaceRef={wheelSurfaceRef}
       wheelAnchor={wheelAnchor}
-      // the hub is read by scrolling past this chart: its wheel zooms after a click on it, or with Ctrl (S1, 11-19)
-      armWheel
+      // Scroll zoom On: the wheel zooms over the graph at once, as on the session chart (Aron 10-09; again 1 Dec:
+      // "you can't zoom in with scroll wheel"). A page scroll sweeping past keeps scrolling; at the full range the wheel down scrolls the page.
       minVisibleCount={minVisibleCount}
       onChange={noop}
       onReset={onReset}
@@ -695,8 +695,8 @@ function HubActivityReady({ model, windowMinutes, rangeControl, annotationLane, 
     [momentMarkers],
   )
   const layers = useMemo(
-    () => [series.chat ? hubStampLayer(model, emoteImages) : null, hubMarkersLayer(markerInputs)].filter((layer): layer is SpLayer => layer != null),
-    [model, emoteImages, markerInputs, series.chat],
+    () => [series.emotes ? hubFacesLayer(model, levels, emoteImages) : null, hubMarkersLayer(markerInputs)].filter((layer): layer is SpLayer => layer != null),
+    [model, levels, emoteImages, markerInputs, series.emotes],
   )
   const chartSeries = useMemo(() => ({ chat: series.chat, emotes: series.emotes, viewers: series.viewers }), [series])
   const frame = useCallback(() => chartRef.current?.frame() ?? null, [])

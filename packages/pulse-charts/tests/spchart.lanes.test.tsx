@@ -5,7 +5,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { writeFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { barWidthPx } from '../src/sp/bars.ts'
-import { laneFigure, laneFitMax, laneLayout, laneOverMarks, laneRawMax, laneScaleMax, laneTick, laneWidth, snapToSlots } from '../src/sp/lanes.ts'
+import { heldKnots, laneFigure, laneFitMax, laneLayout, laneOverMarks, laneRawMax, laneScaleMax, laneTick, laneWidth, snapToSlots } from '../src/sp/lanes.ts'
 import { SpChart } from '../src/sp/SpChart.tsx'
 import { laneBarsOf } from './laneBarsDom.ts'
 import { createSpViewportStore } from '../src/sp/viewportStore.ts'
@@ -577,5 +577,60 @@ describe('capOutliers in SpChart', () => {
     const ref = mount(sessionLanes(d), d)
     expect(ref.current!.layout()!.lanes![2]!.max).toBe(laneFitMax(1032))
     expect(container.querySelectorAll('.spc-over')).toHaveLength(0)
+  })
+})
+
+describe('held viewers: the line runs through the samples, not every held minute', () => {
+  it("keeps the first point of each stretch of equal values and the run's last point", () => {
+    const P = [10, 10, 10, 20, 20, 15, 15, 15].map((y, x) => ({ x, y }))
+    expect(heldKnots(P).map(p => p.x)).toEqual([0, 3, 5, 7])
+    expect(heldKnots([{ x: 0, y: 1 }, { x: 1, y: 1 }]).map(p => p.x)).toEqual([0, 1])
+    expect(heldKnots([{ x: 0, y: 1 }, { x: 1, y: 1 }, { x: 2, y: 1 }]).map(p => p.x)).toEqual([0, 2])
+  })
+
+  let root: Root | null = null
+  let container: HTMLDivElement
+  beforeEach(() => {
+    vi.stubGlobal('requestAnimationFrame', () => 0)
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+  })
+  afterEach(() => {
+    act(() => root?.unmount())
+    container.remove()
+    vi.unstubAllGlobals()
+  })
+
+  // 120 minutes, a new viewer sample every 5 minutes held between them; a 10-minute coverage gap at 60
+  function heldData(): SpChartData {
+    const d = data(120, [[60, 70]])
+    for (let i = 0; i < 120; i += 1) d.viewers[i] = i >= 60 && i < 70 ? NaN : 30_000 + Math.floor(i / 5) * 400
+    return d
+  }
+  const gaps = [{ startMs: START + 60 * MIN, endMs: START + 70 * MIN }]
+  const draw = (held: boolean) => {
+    const d = heldData()
+    const lanes = sessionLanes(d).map(L => (L.key === 'viewers' ? { ...L, held } : L))
+    act(() => root!.render(<SpChart data={d} viewport={store(120)} plotHeight={440} width={1256} lanes={lanes} minHatchPx={6} gaps={gaps} />))
+    const line = container.querySelector('g.spc-lane-area path[stroke="#22d3ee"]')!.getAttribute('d')!
+    const fill = container.querySelector('g.spc-lane-area path.spc-lane-fill')?.getAttribute('d') ?? ''
+    const hatch = container.querySelector('path.spc-hatch')!.getAttribute('d')!
+    return { line, fill, hatch }
+  }
+  const segments = (d: string) => d.split('M').filter(Boolean).map(r => (r.match(/C/g) ?? []).length)
+
+  it('draws one curve segment per sample, both runs reaching their ends, with the gap and hatch as before', () => {
+    const before = draw(false)
+    const after = draw(true)
+    // two runs either side of the gap; every minute is a knot without held (59 and 49 segments)
+    expect(segments(before.line)).toEqual([59, 49])
+    // held: minutes 0, 5, ... 55 and 59 (12 segments); 70, 75, ... 115 and 119 (10 segments)
+    expect(segments(after.line)).toEqual([12, 10])
+    // the runs start and end where they did, so the fill and the coverage gap keep their edges
+    const ends = (d: string) => d.split('M').filter(Boolean).map(r => [r.split(/[ C]/)[0], r.trim().split(' ').slice(-2)[0]])
+    expect(ends(after.line)).toEqual(ends(before.line))
+    expect(after.hatch).toBe(before.hatch)
+    expect(after.fill.match(/Z/g)?.length ?? 0).toBe(before.fill.match(/Z/g)?.length ?? 0)
   })
 })

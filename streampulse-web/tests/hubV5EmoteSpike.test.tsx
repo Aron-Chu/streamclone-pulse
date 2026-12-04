@@ -64,7 +64,7 @@ function answer(bucketT: number, moments: HubLivePulseMoment[]): PublicHubMoment
 }
 
 function renderMap(
-  props: { intervalWindow?: HubApiWindow; historyBehind?: string | null } = { intervalWindow: '24h' },
+  props: { intervalWindow?: HubApiWindow; historyBehind?: string | null; lockSlot?: HTMLElement | null } = { intervalWindow: '24h' },
   pts = points(),
   bm = BM,
   nowMs = T1 + MIN,
@@ -73,6 +73,12 @@ function renderMap(
 }
 
 const pickPog = () => fireEvent.click(screen.getByRole('button', { name: /^#2 Pog/ }))
+
+/** jsdom has no PointerEvent: a press and its release that carry their button, as a browser's do. */
+const press = (el: Element, type: string, button = 0) => fireEvent(el, new MouseEvent(type, { bubbles: true, cancelable: true, button }))
+const tap = (el: Element, button = 0) => { press(el, 'pointerdown', button); press(el, 'pointerup', button) }
+/** A touch that turns into a page scroll: the browser cancels it. */
+const scrollFrom = (el: Element) => { press(el, 'pointerdown'); press(el, 'pointercancel') }
 
 /** The chart's bars: two shapes (one subpath a bar) and the busiest as its own rect (4A, 11-22). */
 function drawn(svg: Element) {
@@ -94,28 +100,28 @@ afterEach(() => {
 })
 
 describe('a clicked emote (C1, 10-30)', () => {
-  it('draws its uses a minute per interval on a scale, the busiest labelled where it stands (4A, 11-22)', () => {
+  it('draws its uses a minute per interval on a scale, the busiest named in the line above it (4A, 11-22; L1, 1 Dec)', () => {
     requestHubBucketMoments.mockReturnValue(new Promise(() => {}))
     const { container } = renderMap()
     pickPog()
     const bars = container.querySelector('svg.hv5-es-bars')!
     expect(drawn(bars)).toEqual({ all: 239, gaps: 237, hi: 1 })
-    // top, middle and bottom lines; the busiest bar (10 a minute) reaches the top line at 10/min
+    // top, middle and bottom lines; the busiest bar (10 a minute) reaches the top line
     expect(bars.querySelectorAll('.hv5-es-grid line')).toHaveLength(3)
     expect(bars.querySelector('rect.hv5-es-hi')!.getAttribute('height')).toBe('100')
-    expect(container.querySelector('.hv5-es-top')!.textContent).toBe('top line 10/min')
     const busiest = hubClockRange(SPIKE, SPIKE + BM * MIN)
+    // L1: one plain line above the bars, no "top line" and no label over the bar
+    expect(container.querySelector('.hv5-es-cap')!.textContent).toBe(`Pog a minute · last 24 h · busiest at 10/min, ${busiest}`)
+    expect(container.querySelector('.hv5-es-top, .hv5-es-pk')).toBeNull()
     const chart = screen.getByRole('group', { name: `Pog: uses a minute, 6-minute bars, last 24 h, busiest ${busiest} at 10 a minute. Arrow keys step through the bars.` })
     expect(chart.getAttribute('tabindex')).toBe('0')
-    expect(container.querySelector('.hv5-es-pk')!.textContent).toBe(`10/min ${busiest}`)
-    // the busiest bar is 42% along: the label centres on it
-    expect(container.querySelector('.hv5-es-pk')!.classList.contains('hv5-es-pk-c')).toBe(true)
     expect(container.querySelector('.hv5-es-ax')!.textContent).toMatch(/now$/)
     expect(container.querySelector('.hv5-es-ax')!.querySelectorAll('span').length).toBeGreaterThan(2)
     expect(container.querySelector('.hv5-es-read')!.textContent).toMatch(/^6-minute bars, /)
     expect(container.querySelector('.hv5-es-key')!.textContent).toBe('not in that interval’s top 10, so not counted')
-    // the head: its uses in the window and its share of the map; the clear is one icon named Clear
-    expect(container.querySelector('.hv5-el-facts')!.textContent).toMatch(/^84 uses in the last 24 h · 0\.3\d% of the map$/)
+    // the head, in a sentence (L1): its uses in the window and its share of the map; the clear is one icon named Clear
+    expect(container.querySelector('.hv5-el-ti')!.textContent).toBe('PogTwitch emote')
+    expect(container.querySelector('.hv5-el-facts')!.textContent).toMatch(/^Used 84 times in the last 24 h\. That’s 0\.3\d% of all emote uses on the map\.$/)
     expect(screen.getByRole('button', { name: 'Clear' }).textContent).toBe('Clear')
     // the read is on its way: grey rows, a spoken line
     expect(container.querySelector('[aria-busy="true"]')!.textContent).toContain('Loading the streams for that interval.')
@@ -152,11 +158,15 @@ describe('a clicked emote (C1, 10-30)', () => {
     await waitFor(() => expect(container.querySelectorAll('.hv5-es-rows a')).toHaveLength(2))
     expect(requestHubBucketMoments).toHaveBeenCalledTimes(1)
     expect(requestHubBucketMoments).toHaveBeenCalledWith(expect.objectContaining({ bucketT: SPIKE, activityWindow: '24h' }))
-    expect(container.textContent).toContain(`Who drove it · the busiest chats in ${hubClockRange(SPIKE, SPIKE + BM * MIN)} with Pog in their top 3`)
+    expect(container.querySelector('.hv5-el-lh')!.textContent).toBe('Chats using it most at its peak')
+    expect(container.textContent).toContain(`${hubClockRange(SPIKE, SPIKE + BM * MIN)} · chats with Pog in their top 3`)
     expect(screen.getByText('2 streams in that interval had Pog in their top 3.').getAttribute('role')).toBe('status')
     const links = [...container.querySelectorAll('.hv5-es-rows a')]
-    // one unit with the chart (4A): uses in its busiest minute
-    expect(links.map((a) => a.querySelector('.hv5-es-uses')!.textContent)).toEqual([`41/min at ${hubClock(SPIKE + 2 * MIN)}`, `12/min at ${hubClock(SPIKE + 3 * MIN)}`])
+    // one unit with the chart (4A): uses in its busiest minute, and that minute under it, once (L1)
+    expect(links.map((a) => a.querySelector('.hv5-es-uses')!.textContent)).toEqual([`41/min▶ ${hubClock(SPIKE + 2 * MIN)}`, `12/min▶ ${hubClock(SPIKE + 3 * MIN)}`])
+    expect(links.map((a) => a.querySelectorAll('.hv5-es-at').length)).toEqual([1, 1])
+    // 53 a minute from the rows is over half the busiest 10: no line about chats not listed
+    expect(container.querySelector('.hv5-es-rest')).toBeNull()
     expect(links[0]!.getAttribute('href')).toContain('login=xqc')
     expect(links[0]!.querySelector('.hv5-es-at')!.textContent).toBe(`▶ ${hubClock(SPIKE + 2 * MIN)}`)
     // The accessible name, from the hidden text: the visible parts are aria-hidden (WCAG 2.5.3).
@@ -167,6 +177,65 @@ describe('a clicked emote (C1, 10-30)', () => {
     // the clear names its action; its × is the hub's icon, hidden from screen readers
     const clear = screen.getByRole('button', { name: 'Clear' })
     expect(clear.querySelector('svg.hv5-ico')!.getAttribute('aria-hidden')).toBe('true')
+  })
+
+  it('lets go of the lock on a click off the map or on Esc, as the chart’s bucket lock does (1 Dec)', () => {
+    requestHubBucketMoments.mockReturnValue(new Promise(() => {}))
+    const off = document.body.appendChild(document.createElement('p'))
+    const locked = () => screen.queryByRole('button', { name: 'Clear' }) != null
+    try {
+      const { container } = renderMap()
+      pickPog()
+      expect(locked()).toBe(true)
+      // a click inside the map, a right click, or the page's scrollbar keeps it
+      tap(container.querySelector('#emotes')!)
+      tap(off, 2)
+      tap(document.documentElement)
+      // a finger that scrolls the page from off the map is not a click off
+      scrollFrom(off)
+      expect(locked()).toBe(true)
+      tap(off)
+      expect(locked()).toBe(false)
+      pickPog()
+      expect(locked()).toBe(true)
+      // Esc while typing in a field leaves it; Esc anywhere else lets go
+      const field = document.body.appendChild(document.createElement('input'))
+      fireEvent.keyDown(field, { key: 'Escape' })
+      field.remove()
+      expect(locked()).toBe(true)
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      expect(locked()).toBe(false)
+    } finally {
+      off.remove()
+    }
+  })
+
+  it('keeps the lock on a click inside its panel where the page puts it beside the map (1 Dec)', () => {
+    requestHubBucketMoments.mockReturnValue(new Promise(() => {}))
+    const slot = document.body.appendChild(document.createElement('div'))
+    const off = document.body.appendChild(document.createElement('p'))
+    const locked = () => screen.queryByRole('button', { name: 'Clear' }) != null
+    try {
+      renderMap({ intervalWindow: '24h', lockSlot: slot })
+      pickPog()
+      expect(locked()).toBe(true)
+      expect(slot.childElementCount).toBeGreaterThan(0)
+      tap(slot.firstElementChild!)
+      expect(locked()).toBe(true)
+      tap(off)
+      expect(locked()).toBe(false)
+    } finally {
+      off.remove()
+      slot.remove()
+    }
+  })
+
+  it('says most of the busiest rate came from chats not listed when the rows add up to under half of it (L1, 1 Dec)', async () => {
+    requestHubBucketMoments.mockResolvedValue(answer(SPIKE, [row('xqc', SPIKE + 2 * MIN, [['Pog', 'twitch', 3]])]))
+    const { container } = renderMap()
+    pickPog()
+    await waitFor(() => expect(container.querySelectorAll('.hv5-es-rows a')).toHaveLength(1))
+    expect(container.querySelector('.hv5-es-rest')!.textContent).toBe('Most of the 10 a minute came from chats not listed here.')
   })
 
   it('says when the read fails, lists nothing, or finds no match; the bars stay', async () => {
