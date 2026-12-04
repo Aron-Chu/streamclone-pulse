@@ -87,7 +87,6 @@ import { SessionChannelAvatar } from './analytics/SessionChannelAvatar.tsx'
 import { RelativeTimeText } from './analytics/RelativeTimeText.tsx'
 import { SessionRecapMomentsStrip } from './analytics/SessionRecapMomentsStrip.tsx'
 import { SelectedMomentCompactCard } from './analytics/SelectedMomentCompactCard.tsx'
-import { StreamRecapPanel } from './analytics/StreamRecapPanel.tsx'
 import { hasRecapMomentsAvailable } from '../utils/recapMomentsAvailable.ts'
 import { resolveMomentVodJump } from '../utils/selectedMomentDisplay.ts'
 import { SyncStatusPanel } from './analytics/SyncStatusPanel.tsx'
@@ -98,14 +97,14 @@ import { sessionIsEnded, sessionStreamedLine, sessionVodLine } from '../utils/se
 import { isTerminalSyncPhase, pollSyncUntilDone } from '../utils/syncPolling.ts'
 import { buildSessionSignals } from '../signals/buildSessionSignals.ts'
 import { SessionSignalTape } from './signals/SessionSignalTape.tsx'
-import { AnalyticsConsoleDataSkeleton, StreamRecapSkeleton } from './AnalyticsConsoleDataSkeleton.tsx'
+import { AnalyticsConsoleDataSkeleton } from './AnalyticsConsoleDataSkeleton.tsx'
 import { SessionInfoToggletip } from './analytics/SessionInfoToggletip.tsx'
 import { useSessionColumnFill } from '../hooks/useSessionColumnFill.ts'
 import { useOneColumnLayout } from '../hooks/useOneColumnLayout.ts'
 import { minuteDataRecap } from '../utils/minuteDataMoments.ts'
 import { SessionMomentsFallbackNotice, SessionMomentsLoading } from './analytics/SessionMomentsStates.tsx'
 import { sessionStreamEdges, sessionStripMoments, stripHasReactionCoverage } from '../utils/sessionStripMoments.ts'
-import { bestMomentInSpan, momentsInBar } from '../utils/sessionBarStrip.ts'
+import { bestMomentInSpan, momentsInBar, nearestMomentToBar } from '../utils/sessionBarStrip.ts'
 import { SESSION_OWNER_SWITCHES } from '../sessionOwnerSwitches.ts'
 // Signal tape styles ship as `@streampulse/analytics-console/session-signal-tape.css`:
 // package modules stay CSS-free so plain Node ESM consumers can import them.
@@ -1578,6 +1577,13 @@ export function AnalyticsConsole({
     }),
     [streamStartMs],
   )
+  // A one-minute click carries no bar (the chart locks only wider bars), so the nearest moment (A1) is measured
+  // from the selected minute itself.
+  const selectedMinuteSpan = useMemo(() => {
+    if (!selectedRollup) return null
+    const startMs = Date.parse(selectedRollup.minuteTs)
+    return Number.isFinite(startMs) ? { startMs, endMs: startMs + 60_000 } : null
+  }, [selectedRollup])
   const momentOffsetInBar = useCallback(
     (span: { startMs: number; endMs: number }) => {
       if (!Number.isFinite(streamStartMs) || !stripMoments.length) return null
@@ -1642,14 +1648,6 @@ export function AnalyticsConsole({
   const sessionMetaSettling = !sessionReadPending && (
     (statusReadEnabled && statusQuery.isPending) || (summaryReadEnabled && summaryQuery.isPending) || vodLinkPending
   )
-  // The recap's slot keeps its height until the recap answer settles, so the Moments tabs under it do not
-  // jump when it lands. The channel route holds the slot too while it may still open the session page.
-  // (fix, 10-30) VOD-4: it waits on the list only until some rows (or the live read's own stream)
-  // name the session, not on the 100-row read.
-  const recapSlotPending = !effectiveSessionNotFound && (layer2Enabled
-    ? !recapRetrying && (recapQuery.isLoading || (recapQuery.isPending && !detail))
-    : detailQuery.isLoading || (sidebarListLoading && !liveRouteSessionTarget) || shouldRedirectLiveRouteToSession)
-
   // A status heading (never recorded, an unknown date, not found, a failed read) says so in
   // the h1; every other heading is the channel's name (C1, 11-11).
   const statusHeading = channelNotRecorded
@@ -1707,12 +1705,10 @@ export function AnalyticsConsole({
   const StreamColumn = focusLayout ? 'details' : 'aside'
   const RightColumn = focusLayout ? 'details' : 'aside'
 
-  // L1: the Moments tab's placeholders stand while the recap answer is out (the recap slot's own rule)
+  // L1: the Moments tab's placeholders stand while the recap answer is out
   // A failed session read never starts the recap request (it waits on the chart detail), so it is not
   // pending: the Moments panel says the read failed instead of loading forever (OP3-DES-011).
   const momentsRecapPending = !sessionLoadFailed && !recapRetrying && (recapQuery.isLoading || (recapQuery.isPending && !detail))
-  const momentsFramed = Boolean(streamVodId) && typeof detail?.vodAlignSeconds === 'number'
-    && Number.isFinite(detail.vodAlignSeconds)
   // d3-v2 session-original: "Watch VOD" sits in the meta line; only a missing VOD still says why under the chart.
   const noVodNote = !streamVodId ? (
     <p className={`text-xs font-semibold ${noVodLine.failed ? 'text-amber-200' : 'text-zinc-400'}`} data-session-vod-line data-vod-status={vodLinkState.status}>
@@ -1795,7 +1791,7 @@ export function AnalyticsConsole({
               onPlayOffset={handlePlayRecapOffset}
             />
           ) : (layer2Enabled && momentsRecapPending) || shouldRedirectLiveRouteToSession ? (
-            <SessionMomentsLoading framed={momentsFramed} />
+            <SessionMomentsLoading />
           ) : recapUnavailable ? (
             <>
               <SessionMomentsFallbackNotice
@@ -2174,6 +2170,8 @@ export function AnalyticsConsole({
                       label: matchedHeatmapPoint?.reason ? momentScoreReasonLabel(matchedHeatmapPoint.reason) : undefined }) : null}
                   barSpan={bar}
                   barMoments={bar && Number.isFinite(streamStartMs) ? momentsInBar(stripMoments, barSecondsSpan(bar)) : null}
+                  nearestMoment={(bar ?? selectedMinuteSpan) && Number.isFinite(streamStartMs)
+                    ? nearestMomentToBar(stripMoments, barSecondsSpan(bar ?? selectedMinuteSpan!)) : null}
                   lockedMomentOffsetSeconds={bar ? selectedOffsetSeconds : null}
                   onLockMoment={handleJumpToRecapOffset}
                   playRequest={playRequest}
@@ -2260,6 +2258,9 @@ export function AnalyticsConsole({
             </StreamColumn>
           ) : null}
 
+          {/* One column puts the Moments tabs under the chart, which leaves this column empty: no empty
+              grid row (and its gap). The Stream Recap card left it (Aron 2026-11-27, board session-rail-round3). */}
+          {momentsUnderChart ? null : (
           <RightColumn
             ref={rightColumnRef as never}
             className={rightColumnClassName}
@@ -2271,25 +2272,10 @@ export function AnalyticsConsole({
               </summary>
             ) : null}
             <div className={focusLayout ? 'mt-3 space-y-3' : 'contents'}>
-            {layer2Enabled && recapForStream ? (
-              <StreamRecapPanel
-                recap={recapForStream}
-                topEmotesCatalog={detailForRender?.topEmotes}
-                rollups={detail?.momentRollups ?? detail?.rollups ?? []}
-                streamStartedAt={stream?.startedAt}
-                vodId={streamVodId}
-                vodAlignSeconds={detail?.vodAlignSeconds}
-                vodDurationSeconds={detail?.vodDurationSeconds}
-                onJumpToOffset={handleJumpToRecapOffset}
-                onPreviewOffset={handlePreviewRecapOffset}
-                streamEdges={sessionEdges}
-              />
-            ) : recapSlotPending ? (
-              <StreamRecapSkeleton />
-            ) : null}
-            {momentsUnderChart ? null : sessionDetailsTabs}
+            {sessionDetailsTabs}
             </div>
           </RightColumn>
+          )}
         </div>
         </>}
       </div>

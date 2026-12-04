@@ -39,12 +39,6 @@ export interface HubSpLatest {
   roster: number | null
 }
 
-export interface HubSpStamp {
-  index: number
-  t: number
-  emote: HubBucketEmote
-}
-
 export interface HubActivitySpModel {
   data: SpChartData
   bucketMinutes: number
@@ -63,8 +57,6 @@ export interface HubActivitySpModel {
   peakEmotes: HubSpPeak | null
   peakViewers: HubSpViewerPeak | null
   latest: HubSpLatest | null
-  /** The busiest chat bucket's top emote (bucket total), or null. */
-  stamp: HubSpStamp | null
 }
 
 export interface HubActivitySpModelOptions {
@@ -226,12 +218,6 @@ export function buildHubActivitySpModel(
     }
   }
 
-  let stamp: HubSpStamp | null = null
-  if (peakChat) {
-    const top = sortedTopEmotes(slots[peakChat.index])[0]
-    if (top && top.count > 0) stamp = { index: peakChat.index, t: peakChat.t, emote: top }
-  }
-
   return {
     data: { startMs, stepMs: bucketMs, chat, emotes, viewers, coverage },
     bucketMinutes,
@@ -247,7 +233,6 @@ export function buildHubActivitySpModel(
     peakEmotes,
     peakViewers,
     latest,
-    stamp,
   }
 }
 

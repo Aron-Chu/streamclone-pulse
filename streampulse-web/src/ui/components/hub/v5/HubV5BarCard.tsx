@@ -22,6 +22,7 @@ import { loadHubIntervalMoments, planHubInterval, readHubIntervalMoments, type H
 import type { HubApiWindow } from '../../../../lib/hubWindows'
 import type { HubActivityPoint, HubLivePulseMoment } from '../../../../lib/publicHub'
 import { clearHubBucketSelection, getHubChartBridge, hubBucketSelectionStore, selectHubBucket } from '../../../../lib/hubBucketSelection'
+import { listenClickOff } from '../../../../lib/clickOff'
 import { HubV5Avatar } from './HubV5Avatar'
 import { HubV5Icon } from './HubV5Icon'
 import { buildHubV5BarCard, hubV5BarChats, hubV5BarClock, HUB_V5_BAR_CHATS, type HubV5BarCardModel, type HubV5BarEmote } from './hubV5BarCardModel'
@@ -423,6 +424,13 @@ function BarCardView({ model, avatars, intervalWindow, intervalBucketMinutes, be
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
+  }, [isOpen])
+
+  // A click off the chart and this card unlocks too (Aron 1 Dec: "unlock bucket when clicking off"); scrolling the
+  // page does not. A click on another bar moves the lock; the chart's own controls keep it.
+  useEffect(() => {
+    if (!isOpen) return undefined
+    return listenClickOff((target) => target.closest('#activity, [data-hub-bar-card-host]') != null, clearHubBucketSelection)
   }, [isOpen])
 
   // One status line says each change, after the swap: "9:30 to 9:36 PM locked. 6 busiest chats listed."

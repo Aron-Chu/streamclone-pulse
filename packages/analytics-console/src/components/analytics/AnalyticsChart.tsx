@@ -50,6 +50,7 @@ import {
 import { spMark } from '@streampulse/pulse-charts/perfMarks'
 import { classifyLiveEmptyState } from '../../utils/liveEmptyState.ts'
 import { liveWarmupHintLine } from '../../utils/liveCollectionWarmup.ts'
+import { setSessionChartView } from '../../utils/sessionChartView.ts'
 import { CoreMinuteChartsNotice } from '../CoreMinuteChartsNotice.tsx'
 import LiveCollectionWarmup from './LiveCollectionWarmup.tsx'
 import { useConsoleMotion } from '../../hooks/useConsoleMotion.ts'
@@ -250,6 +251,15 @@ function useViewAtEnd(store: SpViewportStore, n: number): boolean {
   return useSyncExternalStore(store.subscribeTarget, read, read)
 }
 
+/** Whether the view is zoomed in, so a drag on the plot pans it (one render per change, not per zoom). */
+function useViewPannable(store: SpViewportStore, n: number): boolean {
+  const read = useCallback(() => {
+    const t = store.getTarget()
+    return t.startIndex > 0 || t.endIndex < n - 1
+  }, [n, store])
+  return useSyncExternalStore(store.subscribeTarget, read, read)
+}
+
 /** The window's inner height, kept current on resize while `on` (Expand fills it). */
 function useWindowHeight(on: boolean): number {
   const [height, setHeight] = useState(() => (typeof window === 'undefined' ? 0 : window.innerHeight))
@@ -306,6 +316,43 @@ function useDetailOpen(open: boolean): boolean {
     return () => cancelAnimationFrame(frame)
   }, [held])
   return open && !held
+}
+
+/**
+ * The bucket card's release mirrors its entrance (Aron, 1 Dec: "the unlock is like instant with no animation"): the
+ * card that was open stays for one fade, 120 ms and 4 px as it came in, then goes. It keeps the same wrapper, so the
+ * card is not mounted again. Reduced motion, or no Web Animations (jsdom), drops it at once.
+ */
+function useDetailExit(node: ReactNode): { leaving: ReactNode; ref: RefObject<HTMLDivElement> } {
+  const ref = useRef<HTMLDivElement>(null)
+  const last = useRef<ReactNode>(null)
+  const open = Boolean(node)
+  const [wasOpen, setWasOpen] = useState(open)
+  const [leaving, setLeaving] = useState<ReactNode>(null)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    const motion = typeof Element !== 'undefined' && typeof Element.prototype.animate === 'function'
+      && !(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)
+    setLeaving(!open && motion ? last.current : null)
+  }
+  useEffect(() => {
+    if (open) last.current = node
+  })
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!leaving || !el) return
+    // out of the tab order while it fades, not only hidden from screen readers
+    el.inert = true
+    const fade = el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(4px)' }], { duration: 120, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' })
+    fade.onfinish = () => setLeaving(null)
+    return () => {
+      fade.onfinish = null
+      fade.cancel()
+      // the same div holds a card reopened within the fade: give it the tab order back
+      el.inert = false
+    }
+  }, [leaving])
+  return { leaving, ref }
 }
 
 function AnalyticsChart({
@@ -678,6 +725,33 @@ function AnalyticsChart({
   useEffect(() => {
     store.setCount(Math.max(2, n))
   }, [n, store])
+  // The Moments rail's ribbon brackets the part of the stream the chart shows while it is zoomed in (session rail
+  // round 3, Aron 2026-11-27); null while the chart shows the whole stream.
+  useEffect(() => {
+    if (!model || !streamKey) {
+      setSessionChartView(null)
+      return undefined
+    }
+    const publish = () => {
+      const { startIndex, endIndex } = store.getTarget()
+      if (startIndex <= 0 && endIndex >= model.n - 1) {
+        setSessionChartView(null)
+        return
+      }
+      const at = (index: number) => (model.data.startMs + index * model.data.stepMs - model.originMs) / 1000
+      setSessionChartView({
+        streamId: streamKey,
+        fromSeconds: Math.max(0, at(startIndex)),
+        toSeconds: Math.max(0, at(endIndex) + model.data.stepMs / 1000),
+      })
+    }
+    publish()
+    const off = store.subscribeTarget(publish)
+    return () => {
+      off()
+      setSessionChartView(null)
+    }
+  }, [model, store, streamKey])
   const hover: SpHoverStore = useMemo(createSpHoverStore, [])
   useEffect(() => {
     const off = store.subscribeGesture(active => spMark(active ? 'sp:wheel-start' : 'sp:wheel-settle'))
@@ -991,6 +1065,7 @@ function AnalyticsChart({
   )
   const selectedDetailNode = typeof selectedDetail === 'function' ? selectedDetail(barLock) : selectedDetail
   const detailOpen = useDetailOpen(Boolean(selectedDetailNode))
+  const detailExit = useDetailExit(selectedDetailNode)
 
   // The plot's + / - / 0 keys step exactly like Zoom in / Zoom out / Reset zoom
   // (the chart core's own step differs, so the stack takes these keys first).
@@ -1023,6 +1098,13 @@ function AnalyticsChart({
     store.setTarget({ startIndex: 0, endIndex: n - 1 }, { animate: true })
   }
 
+  // The plot's cursor says what a drag does (Aron 2026-11-28, "can it turn into something more like a grab"): grab
+  // while zoomed in, grabbing during a pan, a crosshair at full view, where the hover still reads values
+  // (sp-session-rows.css [data-plot-cursor]).
+  const pannable = useViewPannable(store, n)
+  const [panning, setPanning] = useState(false)
+  const plotCursor = panning ? 'grabbing' : pannable ? 'grab' : 'crosshair'
+
   // Drag on a zoomed plot pans it, following the pointer without easing.
   const onStackPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 || event.pointerType === 'touch') return
@@ -1041,10 +1123,12 @@ function AnalyticsChart({
     }
     const end = (e: PointerEvent) => {
       if (e.type === 'pointerup') move(e)
+      setPanning(false)
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', end)
       window.removeEventListener('pointercancel', end)
     }
+    setPanning(true)
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', end)
     window.addEventListener('pointercancel', end)
@@ -1457,6 +1541,7 @@ function AnalyticsChart({
           <div
             className="ssc-stack"
             data-session-chart-stack=""
+            data-plot-cursor={plotCursor}
             ref={chartStackRef}
             onKeyDownCapture={onStackKeyDownCapture}
             onPointerDown={onStackPointerDown}
@@ -1517,8 +1602,12 @@ function AnalyticsChart({
       {/* No reserved height: it never stopped the content below from moving (a
           pinned card is taller than any fixed reserve) and left a blank band at
           rest. */}
-      <div className={detailOpen ? 'mt-3' : undefined} data-chart-selected-detail-slot>
-        {detailOpen ? <div data-chart-selected-detail data-chart-action="true">{selectedDetailNode}</div> : null}
+      <div className={detailOpen || detailExit.leaving ? 'mt-3' : undefined} data-chart-selected-detail-slot>
+        {detailOpen
+          ? <div data-chart-selected-detail data-chart-action="true">{selectedDetailNode}</div>
+          : detailExit.leaving
+            ? <div ref={detailExit.ref} data-chart-selected-detail-leaving="" aria-hidden="true" style={{ pointerEvents: 'none' }}>{detailExit.leaving}</div>
+            : null}
       </div>
 
       {minuteTableOutside ? null : minuteTable}

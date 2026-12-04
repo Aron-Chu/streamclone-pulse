@@ -99,7 +99,9 @@ export function sessionLanes(
   const lanes: SpLane[] = []
   if (o.series.viewers !== false) {
     lanes.push({
-      key: 'viewers', label: 'Viewers', kind: 'area', color: T.viewer.color, unit: ' viewers', smooth: true,
+      // held: viewers are sampled every few minutes and held between samples, so the curve runs sample to sample
+      // (Aron 2026-11-28: "smooth out the viewer line"); the readout keeps the held figure of the minute
+      key: 'viewers', label: 'Viewers', kind: 'area', color: T.viewer.color, unit: ' viewers', smooth: true, held: true,
       lineOpacity: T.viewer.line, gradient: [T.viewer.fillTop, T.viewer.fillBottom], width: SP_LANE_WIDTH, baseline: false,
       caption: vPeak != null ? { peak: vPeak, avg: o.showAvg ? v?.avg ?? null : null } : undefined,
     })

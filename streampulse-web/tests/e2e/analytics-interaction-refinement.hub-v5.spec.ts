@@ -66,7 +66,7 @@ for (const width of [390, 768, 1080, 1150, 1262, 1440, 1920]) {
 
 for (const width of [1440, 1535, 1536, 1920]) {
   // under the chart below 1536 px (B1, 11-11), beside Top moments today from 1200 px (H1, 11-19); from 1536 px the
-  // sticky column on the right (L1, 11-16)
+  // sticky column on the right (L1, 11-16), under Top moments today and beside the chart (A, 11-28)
   const column = width >= 1536
   test(`Picking up now sits ${column ? 'in the right column' : 'under the chart'}, keeping the canvas width at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 1000 })

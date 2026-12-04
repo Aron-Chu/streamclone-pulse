@@ -23,6 +23,13 @@
   --ssr-focus: #99f6e4;
   --ssr-emotes: #34d399;
   --ssr-chat: #a78bfa;
+  /* the ribbon's four shades of chat a minute, quiet to busy (round 3, board session-rail-round3 `#ab` 1); the
+     order list's dots take the third */
+  --ssr-heat-0: #1c1a26;
+  --ssr-heat-1: #342b5c;
+  --ssr-heat-2: #6450b8;
+  --ssr-heat-3: #b9a6fb;
+  --ssr-bg: #09090b;
   --ssr-fs-label: 12px;
   --ssr-fs-title: 16px;
   --ssr-dur-quick: 120ms;
@@ -220,18 +227,22 @@
 .ssr-live + .ssr-reel, .ssr-live + .ssr-row { margin-top: 6px; }
 .ssr-reel-note { margin: 0; padding: 0 2px; font-size: 11px; line-height: 15px; color: var(--ssr-text-3); }
 /* L1 (11-13, SESSION-MOMENTS-10): while the recap is out, grey cards in the reel's shape (SessionMomentsStates.tsx),
-   16:9 when the cards will carry VOD frames, else the flat cards' height; then the 5 s late line */
-.ssr-sk { aspect-ratio: 16 / 9; }
-.ssr-sk-flat .ssr-sk { aspect-ratio: auto; height: 102px; }
-.ssr-sk-flat .ssr-sk--hero { height: 116px; }
+   the cards' own height (a frame goes behind a card and adds none); then the 5 s late line */
+.ssr-sk { height: 90px; }
+.ssr-sk--hero { height: 184px; }
 .ssr-late { margin: 0; padding: 8px 10px 10px; font-size: var(--ssr-fs-label); line-height: 16px; color: var(--ssr-text-2); }
+/* Round 3 (Aron 2026-11-27, board session-rail-round3 `#ab` 1): the rank and the time on top, then the moment's chat
+   a minute, large, #1's spark (ten minutes either side) and the emotes; the cover or the top emote small in the
+   corner. With a frame (`.pb`), the picture fills the card behind it all under a veil instead (Aron 2026-11-29,
+   "Build B", board moment-pictures-board-20261129 ★ B), so a card is the same height with or without one. The score
+   is in the title and the label only. */
 .ssr-rc {
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  display: block;
+  display: flex;
+  flex-direction: column;
   width: 100%;
-  aspect-ratio: 16 / 9;
   padding: 0;
   border: 1px solid var(--ssr-line);
   border-radius: 8px;
@@ -244,54 +255,114 @@
   cursor: pointer;
   transition: border-color var(--ssr-dur-quick) var(--ssr-ease);
 }
-.ssr-rc-pic { position: absolute; inset: 0; z-index: -2; overflow: hidden; background: radial-gradient(120% 90% at 30% 20%, #1a1a1d 0, #0c0c0e 70%); pointer-events: none; }
+/* the picture layer: the whole card, under everything (the card's isolated stack keeps it above the card's own
+   background); only a card with a frame shows it */
+.ssr-rc-pic { display: none; }
+.ssr-rc.pb .ssr-rc-pic {
+  position: absolute; inset: 0; z-index: -1; display: block; overflow: hidden; container-type: size;
+  background: #0c0c0e; pointer-events: none;
+}
+/* the veil: light at the top, deepest where the count, the emotes and the game sit, so every label reads on a bright
+   frame (WCAG AA on a near-white still, board check) */
+.ssr-rc-pic::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgb(9 9 11 / .3) 0, rgb(9 9 11 / .64) 17%, rgb(9 9 11 / .76) 36%, rgb(9 9 11 / .86) 62%, rgb(9 9 11 / .92) 100%);
+}
+/* the tile is a crop of Twitch's sprite sheet (frameBackgroundStyle), so its box stays 16:9: as wide as the card or
+   as the card's height at 16:9, whichever is wider, centred, so it covers the card without stretching */
+.ssr-rc-fr {
+  position: absolute; left: 50%; top: 50%; width: max(100cqw, 100cqh * 16 / 9); aspect-ratio: 16 / 9;
+  transform: translate(-50%, -50%); background-color: #000; animation: ssr-rc-in .16s var(--ssr-ease);
+}
+/* no frame: a clip viewers made near the moment (Aron 2026-12-01), in the frame's box, cover-cropped; it fades in once
+   its picture is in rather than when it mounts, so a slow picture never flashes black */
+.ssr-rc-clip { max-width: none; height: auto; object-fit: cover; animation: none; opacity: 0; transition: opacity .16s var(--ssr-ease); }
+.ssr-rc-clip[data-ready] { opacity: 1; }
+/* over a frame: the lighter greys, a fainter edge, and no corner kept free for a cover */
+.ssr-rc.pb { --ssr-text-2: #d4d4d8; --ssr-text-3: #a1a1aa; border-color: rgb(255 255 255 / .1); }
+.ssr-rc.pb .ssr-ab { color: var(--ssr-text-2); }
+@keyframes ssr-rc-in { from { opacity: 0; } to { opacity: 1; } }
 /* the cover whole and sharp in the corner (candidate, 10-30, PIC-2); the img asks Twitch for ~2x this size */
 .ssr-rc-cover {
-  position: absolute; right: 12px; top: 12px; z-index: -1; display: block;
-  width: auto; height: min(46%, 144px); max-width: none; aspect-ratio: 3 / 4; object-fit: cover;
+  position: absolute; right: 10px; top: 8px; z-index: -1; display: block;
+  width: auto; height: 56px; max-width: none; aspect-ratio: 3 / 4; object-fit: cover;
   border-radius: 4px; box-shadow: 0 0 0 1px rgb(255 255 255 / .14), 0 4px 14px rgb(0 0 0 / .5); pointer-events: none;
 }
-.ssr-rc-fr { position: absolute; inset: 0; background-color: #000; animation: ssr-rc-in .16s var(--ssr-ease); }
-/* Just Chatting / IRL: the moment's top emote, large, where a game's cover would sit (only on a card with no frame) */
+/* Just Chatting / IRL: the moment's top emote where a game's cover would sit (only on a card with no frame) */
 .ssr-rc-emote {
   position: absolute; right: 10px; top: 8px; z-index: -1; display: block;
   width: auto; height: 56px; max-width: none; aspect-ratio: 1; object-fit: contain; pointer-events: none;
 }
-/* no frame means no box (11-02): a compact card, the rank on top and the words under it, the cover or the top
-   emote small in the corner; the 16:9 picture comes back once a frame loads */
-.ssr-rc.flat { aspect-ratio: auto; min-height: 0; padding: 36px 10px 9px; }
-.ssr-rc.flat .ssr-rc-cap { position: relative; left: auto; right: auto; bottom: auto; padding-right: 72px; }
-.ssr-rc.flat .ssr-rc-cover { top: 8px; right: 10px; height: 56px; }
-@keyframes ssr-rc-in { from { opacity: 0; } to { opacity: 1; } }
-/* the shade under the words over a frame: dark at the top (rank) and the bottom (caption), open in between */
-.ssr-rc::after {
-  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
-  background: linear-gradient(180deg, rgb(9 9 11 / .5) 0, rgb(9 9 11 / 0) 30%, rgb(9 9 11 / 0) 38%, rgb(9 9 11 / .9) 100%);
+/* the top row keeps the corner free for the cover; with a frame there is no cover, so it runs to the edge */
+.ssr-rc-top {
+  position: relative; z-index: 1; padding: 8px 60px 0 8px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; pointer-events: none;
 }
-.ssr-rc:not(.has-fr)::after { content: none; }
-.ssr-rc-top { position: absolute; left: 8px; top: 8px; display: flex; align-items: center; gap: 6px; pointer-events: none; }
+.ssr-rc.pb .ssr-rc-top { padding-right: 8px; }
 .ssr-rc .ssr-rk { background: rgb(9 9 11 / .72); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .16); }
-.ssr-rc-cap { position: absolute; left: 10px; right: 52px; bottom: 9px; display: flex; flex-direction: column; gap: 5px; min-width: 0; pointer-events: none; }
-.ssr-rc-l1, .ssr-rc-l2, .ssr-rc-l3 { display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; }
-.ssr-rc .ssr-off { text-shadow: 0 1px 6px rgb(0 0 0 / .65); }
-.ssr-rc .ssr-clk, .ssr-rc .ssr-sc, .ssr-rc-gm, .ssr-rc .ssr-nn, .ssr-rc .ssr-ab, .ssr-rc .ssr-edge { color: var(--ssr-text-2); text-shadow: 0 1px 4px rgb(0 0 0 / .8); }
-.ssr-rc-l2 { flex-wrap: wrap; row-gap: 4px; }
-.ssr-rc-gm { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--ssr-fs-label); }
-.ssr-rc .ssr-why { background: rgb(9 9 11 / .62); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .14); }
+/* the time: a pill that reads over a frame and on the flat card alike */
+.ssr-rc-tp {
+  display: inline-flex; align-items: center; height: 22px; padding: 0 6px; border-radius: 4px;
+  background: rgb(9 9 11 / .72); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .12);
+}
+.ssr-rc-tp .ssr-off { font-size: 13px; line-height: 22px; font-weight: 700; }
+.ssr-rc-tp .ssr-ab { font-size: var(--ssr-fs-label); line-height: 22px; }
+.ssr-rc-top .ssr-tag { margin-left: auto; }
+/* the biggest emote burst, on the card it falls in */
+.ssr-tag {
+  display: inline-flex; align-items: center; gap: 4px; flex: none; max-width: 100%; height: 20px; padding: 0 7px;
+  border-radius: 10px; background: rgb(9 9 11 / .78); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ssr-emotes) 45%, transparent);
+  color: var(--ssr-text-1); font-size: var(--ssr-fs-label); font-weight: 600; line-height: 16px; white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.ssr-tag-img { display: block; width: 14px; height: 14px; max-width: none; object-fit: contain; flex: none; }
+.ssr-tag-c { color: var(--ssr-emotes); }
+.ssr-rc-bd { position: relative; display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 9px 10px 10px; pointer-events: none; }
+/* the count leads: chat a minute large, its unit small; a moment with no count shows its score, greyed */
+.ssr-num { display: flex; align-items: baseline; gap: 6px; min-width: 0; white-space: nowrap; }
+.ssr-num b { font-size: 30px; line-height: 30px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--ssr-text-1); }
+.ssr-num > span { font-size: var(--ssr-fs-label); line-height: 16px; color: var(--ssr-text-2); }
+.ssr-num.nc b { color: var(--ssr-text-2); }
+.ssr-rc--sm .ssr-num b { font-size: 20px; line-height: 22px; }
+.ssr-rc--hero .ssr-num { padding-right: 56px; }
+.ssr-rc--hero.pb .ssr-num { padding-right: 0; }
+/* #1's spark: chat a minute ten minutes either side, the moment's minute dotted, its top emote over it */
+.ssr-spk { position: relative; display: block; height: 36px; margin-top: 8px; }
+.ssr-spk svg { display: block; width: 100%; height: 36px; overflow: visible; }
+.ssr-spk-a { fill: var(--ssr-chat); fill-opacity: .14; }
+.ssr-spk-l { fill: none; stroke: var(--ssr-chat); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+.ssr-spk-dot { position: absolute; width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; border-radius: 50%; background: var(--ssr-text-1); }
+.ssr-spk-pk { position: absolute; top: -10px; width: 22px; height: 22px; margin-left: -11px; }
+.ssr-spk-img { display: block; width: 22px; height: 22px; max-width: none; object-fit: contain; }
+.ssr-rc-ems { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; font-size: var(--ssr-fs-label); }
+.ssr-rc-meta { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; white-space: nowrap; font-size: var(--ssr-fs-label); color: var(--ssr-text-3); }
+.ssr-rc-gm { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ssr-text-2); }
+.ssr-rc .ssr-why { flex: none; }
+.ssr-rc--hero:has(.ssr-go) :is(.ssr-rc-ems, .ssr-rc-meta) { padding-right: 40px; }
 :is(.ssr-rc, .ssr-row) .ssr-toks { gap: 4px 10px; flex-wrap: wrap; overflow: visible; }
-:is(.ssr-rc, .ssr-row) .ssr-tok, :is(.ssr-rc, .ssr-row) .ssr-tok:nth-child(n+2) { display: inline-flex; flex: 0 1 auto; max-width: 100%; white-space: normal; }
+:is(.ssr-rc, .ssr-row, .ssr-ord-r) .ssr-tok, :is(.ssr-rc, .ssr-row, .ssr-ord-r) .ssr-tok:nth-child(n+2) { display: inline-flex; flex: 0 1 auto; max-width: 100%; white-space: normal; }
 /* Cards and rows already render up to three names. Wrap them instead of
    hiding tokens or cropping names, including in a narrow Moments column. */
-:is(.ssr-rc, .ssr-row) .ssr-tok-c { position: static !important; width: auto; height: auto; overflow: visible; clip: auto; text-overflow: clip; max-width: none; white-space: normal; overflow-wrap: anywhere; }
+:is(.ssr-rc, .ssr-row, .ssr-ord-r) .ssr-tok-c { position: static !important; width: auto; height: auto; overflow: visible; clip: auto; text-overflow: clip; max-width: none; white-space: normal; overflow-wrap: anywhere; }
 .ssr-row .ssr-m2 { flex-wrap: wrap; }
-.ssr-rc .ssr-go { position: absolute; right: 10px; bottom: 10px; }
-/* the tile's start on the stream's clock, and the scrub track (hover, or while scrubbing) */
-.ssr-rc-at, .ssr-rc-bar { opacity: 0; transition: opacity var(--ssr-dur-quick) var(--ssr-ease); pointer-events: none; }
+.ssr-rc .ssr-go { position: absolute; right: 10px; bottom: 10px; z-index: 1; }
+/* the tile's start on the stream's clock, and the scrub track along the card's foot (hover, or while scrubbing), in
+   the picture layer; the time sits top right on #1, under the top row (its play button is at the foot). #2 and #3
+   have no free corner (the play button top right, the words below), so there the tile's time takes the time pill's
+   place while you move across the card, and the moment's own time comes back when you leave */
+.ssr-rc-at, .ssr-rc-bar { z-index: 1; opacity: 0; transition: opacity var(--ssr-dur-quick) var(--ssr-ease); pointer-events: none; }
 .ssr-rc-at {
-  position: absolute; right: 8px; top: 8px; padding: 1px 6px; border-radius: 4px; background: rgb(0 0 0 / .62);
-  font-size: 11px; font-weight: 600; line-height: 16px; color: var(--ssr-text-1); font-variant-numeric: tabular-nums;
+  position: absolute; right: 8px; bottom: 10px; padding: 1px 6px; border-radius: 4px; background: rgb(0 0 0 / .62);
+  font-size: var(--ssr-fs-label); font-weight: 600; line-height: 16px; color: var(--ssr-text-1); font-variant-numeric: tabular-nums;
 }
-.ssr-rc-bar { position: absolute; left: 10px; right: 10px; top: 36px; height: 3px; border-radius: 3px; background: rgb(255 255 255 / .2); }
+.ssr-rc--hero .ssr-rc-at { top: 34px; bottom: auto; }
+/* #2 and #3: in the time pill, crossfading with the moment's own time */
+.ssr-rc--sm .ssr-rc-tp { position: relative; }
+.ssr-rc--sm .ssr-rc-at { inset: 0; display: flex; align-items: center; padding: 0 6px; background: none; line-height: 22px; white-space: nowrap; }
+.ssr-rc--sm .ssr-rc-tp:has(.ssr-rc-at) .ssr-at { transition: opacity var(--ssr-dur-quick) var(--ssr-ease); }
+@media (hover: hover) { .ssr-rc--sm:hover .ssr-rc-tp:has(.ssr-rc-at) .ssr-at { opacity: 0; } }
+.ssr-rc--sm.scrubbing .ssr-rc-tp:has(.ssr-rc-at) .ssr-at { opacity: 0; }
+.ssr-rc-bar { position: absolute; left: 10px; right: 10px; bottom: 3px; height: 3px; border-radius: 3px; background: rgb(255 255 255 / .2); }
 .ssr-rc-bar i { position: absolute; top: -2px; width: 7px; height: 7px; margin-left: -3.5px; border-radius: 50%; background: #fff; }
 @media (hover: hover) {
   .ssr-rc:hover .ssr-rc-at, .ssr-rc:hover .ssr-rc-bar { opacity: 1; }
@@ -302,37 +373,118 @@
 .ssr-rc:focus-visible { outline: 2px solid var(--ssr-focus); outline-offset: 2px; border-color: var(--ssr-line-strong); }
 .ssr-rc.lk { border-color: var(--ssr-accent); box-shadow: 0 0 0 1px var(--ssr-accent); }
 .ssr-rc.lk .ssr-rk { background: var(--ssr-accent); color: #09090b; box-shadow: none; }
-/* #2 and #3: time and score, then the reason; play top right */
-.ssr-rc--sm .ssr-rc-cap { left: 8px; right: 8px; bottom: 7px; gap: 4px; }
-.ssr-rc--sm .ssr-rc-l1 { gap: 0 6px; flex-wrap: wrap; }
-/* round 2: with 'about' the clock line can outgrow a small card, so the score takes its own line, never 'sc…' */
-.ssr-rc--sm .ssr-rc-l1 .ssr-sc { flex: none; }
-.ssr-rc--sm .ssr-off { font-size: 13px; line-height: 16px; }
-.ssr-rc--sm .ssr-sc { font-size: 11px; line-height: 16px; }
-.ssr-rc--sm .ssr-why { height: 18px; padding: 0 6px; gap: 5px; font-size: 11px; }
-.ssr-rc--sm :is(.ssr-ab, .ssr-edge) { font-size: 11px; line-height: 16px; }
-/* #2 and #3: one emote line, the top emote and its count (SESSION-MOMENTS-9 C1); a long name wraps, never cut */
-.ssr-rc-l3--one { white-space: normal; }
-.ssr-rc-l3--one .ssr-toks { font-size: 11px; line-height: 16px; }
-.ssr-rc-l3--one .ssr-tok-img { width: 18px; height: 18px; }
-/* with a frame, the words sit in the card's flow so a wrapped line grows the card instead of covering the rank;
-   the frame keeps its 16:9 at the top and the shade runs on into the card's own dark */
-.ssr-rc--sm:not(.flat) { display: flex; flex-direction: column; justify-content: flex-end; }
-/* round 2 (SESSION-MOMENTS-9): 'hidden' made the card a scroll container, which keeps 16:9 and lets the words
-   ride up under the rank and Play; 'clip' still rounds the corners but lets the card grow to its words */
-.ssr .ssr-rc--sm:not(.flat) { overflow: clip; }
-.ssr-rc--sm:not(.flat) .ssr-rc-cap { position: relative; left: auto; right: auto; bottom: auto; margin: 32px 8px 7px; }
-.ssr-rc--sm .ssr-rc-pic { bottom: auto; aspect-ratio: 16 / 9; }
-.ssr-rc--sm .ssr-rc-top { left: 6px; top: 6px; }
+/* #2 and #3: the count, the top emote; play top right; a burst tag here wraps rather than clips */
+.ssr-rc--sm .ssr-rc-top { padding: 6px 64px 0 6px; }
+.ssr-rc--sm.pb .ssr-rc-top { padding-right: 6px; }
+.ssr-rc--sm.pb:has(.ssr-go) .ssr-rc-top { padding-right: 38px; }
+.ssr-rc--sm .ssr-rc-bd { gap: 4px; padding: 7px 8px 8px; }
+/* #2 and #3 carry the spark at two-thirds the height (board session-moments-cards-20261130 ★ B1) */
+.ssr-rc--sm .ssr-spk { height: 24px; margin: 6px 0 4px; }
+.ssr-rc--sm .ssr-spk svg { height: 24px; }
+.ssr-rc--sm .ssr-tag { align-self: flex-start; height: auto; min-height: 20px; padding-block: 2px; white-space: normal; }
+.ssr-rc--sm .ssr-tok-img { width: 18px; height: 18px; }
+/* ★ R2 (Aron 2026-12-01, board site-polish-1dec): a burst of the card's own emote, joined under its emote line, in
+   line with the name (the 18 px picture and the token's 5 px gap) */
+.ssr-rc-burst { margin-top: -2px; font-size: var(--ssr-fs-label); line-height: 16px; color: var(--ssr-emotes); font-variant-numeric: tabular-nums; }
+.ssr-rc-ems:has(.ssr-tok-img) + .ssr-rc-burst { margin-left: 23px; }
 .ssr-rc--sm .ssr-go { top: 6px; right: 6px; bottom: auto; width: 26px; height: 26px; }
 .ssr-rc--sm .ssr-go svg { width: 11px; height: 11px; }
-.ssr-rc--sm .ssr-rc-at { top: 8px; right: 38px; }
-.ssr-rc--sm .ssr-rc-bar { left: 8px; right: 8px; top: 32px; }
-.ssr-rc--sm .ssr-rc-cover { top: 6px; right: 38px; height: min(40%, 96px); border-radius: 3px; }
-.ssr-rc--sm.flat { padding: 34px 8px 7px; }
-.ssr-rc--sm.flat .ssr-rc-cap { padding-right: 0; }
-.ssr-rc--sm.flat :is(.ssr-rc-cover, .ssr-rc-emote) { top: 5px; right: 38px; height: 26px; }
-@media (prefers-reduced-motion: reduce) { .ssr-rc, .ssr-rc-at, .ssr-rc-bar { transition: none; } .ssr-rc-fr { animation: none; } }
+.ssr-rc--sm :is(.ssr-rc-cover, .ssr-rc-emote) { top: 5px; right: 38px; height: 26px; border-radius: 3px; }
+@media (prefers-reduced-motion: reduce) { .ssr-rc, .ssr-rc-at, .ssr-rc-bar, .ssr-rc-tp .ssr-at, .ssr-rc-clip { transition: none; } .ssr-rc-fr { animation: none; } }
+
+/* ---------- the ribbon (round 3, board `#ab` 1): the whole stream's chat a minute above the cards ----------
+   Markup: MomentRibbon.tsx. Six-minute cells in four shades, a gap at each game change (names under it), pins for
+   #1 to #3, ticks for the rest, the peak's mark, and a bracket for the chart's zoom. */
+.ssr-rib { flex: none; padding: 10px 10px 8px; border-bottom: 1px solid rgb(255 255 255 / .07); }
+.ssr-rib-hd { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--ssr-fs-label); line-height: 16px; color: var(--ssr-text-2); }
+.ssr-rib-hd b { font-weight: 600; color: var(--ssr-text-1); }
+.ssr-rib-key { display: inline-flex; align-items: center; gap: 3px; color: var(--ssr-text-3); white-space: nowrap; }
+.ssr-rib-key i { display: block; width: 10px; height: 8px; border-radius: 1px; }
+.ssr-rib-key i:first-of-type { margin-left: 3px; }
+.ssr-rib-key i.h3 { margin-right: 3px; }
+.ssr-rib-key .h0 { background: var(--ssr-heat-0); }
+.ssr-rib-key .h1 { background: var(--ssr-heat-1); }
+.ssr-rib-key .h2 { background: var(--ssr-heat-2); }
+.ssr-rib-key .h3 { background: var(--ssr-heat-3); }
+.ssr-rib-key .ssr-rib-kpk { width: 8px; height: 6px; margin: 0 2px 0 6px; border-radius: 0; background: var(--ssr-text-1); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.ssr-rib-w { position: relative; height: 46px; margin-top: 4px; }
+.ssr-rib-bar { position: absolute; left: 0; right: 0; top: 22px; height: 14px; display: flex; gap: 3px; border-radius: 2px; overflow: hidden; }
+.ssr-rib-seg { display: block; flex-basis: 0; flex-shrink: 1; min-width: 0; height: 14px; }
+.ssr-rib-seg rect.h0 { fill: var(--ssr-heat-0); }
+.ssr-rib-seg rect.h1 { fill: var(--ssr-heat-1); }
+.ssr-rib-seg rect.h2 { fill: var(--ssr-heat-2); }
+.ssr-rib-seg rect.h3 { fill: var(--ssr-heat-3); }
+.ssr-rib-seg rect.nm { fill: transparent; }
+/* a pin is a 24 x 44 px target; its disc carries the rank */
+.ssr-rib-pin {
+  position: absolute; top: 0; width: 24px; height: 44px; margin-left: -12px; padding: 2px 0 0;
+  display: flex; justify-content: center; align-items: flex-start; background: none; border: 0; cursor: pointer;
+}
+.ssr-rib-pin span {
+  display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--ssr-text-1); color: var(--ssr-bg); font-size: var(--ssr-fs-label); font-weight: 800; line-height: 18px;
+  font-variant-numeric: tabular-nums; transition: background-color var(--ssr-dur-quick) var(--ssr-ease), scale var(--ssr-dur-quick) var(--ssr-ease);
+}
+.ssr-rib-pin::after { content: ""; position: absolute; left: 50%; top: 20px; width: 1px; height: 16px; margin-left: -.5px; background: rgb(237 237 239 / .55); }
+.ssr-rib-pin:is(.hot, .lk) span { background: var(--ssr-accent); scale: 1.12; }
+.ssr-rib-pin:is(.hot, .lk)::after { background: var(--ssr-accent); }
+.ssr-rib-pin:focus-visible { outline: 2px solid var(--ssr-focus); outline-offset: 0; }
+.ssr-rib-tk { position: absolute; top: 38px; width: 1px; height: 5px; margin-left: -.5px; background: var(--ssr-text-3); pointer-events: none; }
+.ssr-rib-tk:is(.hot, .lk) { height: 7px; background: var(--ssr-accent); }
+.ssr-rib-pk { position: absolute; top: 38px; width: 8px; height: 6px; margin-left: -4px; background: var(--ssr-text-1); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.ssr-rib-pk:is(.hot, .lk) { background: var(--ssr-accent); }
+.ssr-rib-br { position: absolute; top: 19px; height: 20px; border: 1px solid rgb(237 237 239 / .7); border-radius: 3px; pointer-events: none; }
+.ssr-rib-ft { display: flex; gap: 3px; margin-top: 2px; font-size: var(--ssr-fs-label); line-height: 16px; color: var(--ssr-text-3); }
+.ssr-rib-ft span { flex-basis: 0; flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .ssr-rib-pin span { transition: none; } }
+
+/* ---------- every moment in order, always under the cards (round 3, board `#ab` 1, B's list) ----------
+   Markup: MomentOrderList.tsx. Game chapters, then one row per moment in stream order: a dot sized by chat a minute
+   (hollow with no count), the time, the count and the top emote, the rank at the end, filled for the three cards
+   above. "Show all N in order" went (Aron 2026-11-28: "why do we need a show more makes it look weird"). */
+.ssr-ord { margin: 0 -6px; }
+.ssr-ord-h {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0; padding: 10px 10px 6px;
+  border-top: 1px solid rgb(255 255 255 / .07); font-size: var(--ssr-fs-label); line-height: 16px; color: var(--ssr-text-2);
+}
+.ssr-ord-h b { font-weight: 600; color: var(--ssr-text-1); }
+.ssr-ord-l { position: relative; margin: 0; padding: 0 6px 8px; list-style: none; }
+/* the stream's line, through the dots' centres */
+.ssr-ord-l::before { content: ""; position: absolute; left: 21px; top: 4px; bottom: 12px; width: 1px; background: var(--ssr-line-strong); }
+.ssr-ord-l > li { position: relative; }
+.ssr-ord-ch {
+  display: flex; align-items: center; gap: 8px; min-width: 0; padding: 10px 4px 6px 8px;
+  font-size: var(--ssr-fs-label); line-height: 16px; font-weight: 600; color: var(--ssr-text-1);
+}
+.ssr-ord-ch :is(img, i) {
+  position: relative; z-index: 1; display: block; flex: none; width: 15px; height: 20px; max-width: none; border-radius: 2px;
+  object-fit: cover; background: var(--ssr-raised); box-shadow: 0 0 0 1px var(--ssr-line-strong), 0 0 0 3px var(--ssr-bg);
+}
+.ssr-ord-gm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ssr-ord-from { flex: none; font-weight: 400; color: var(--ssr-text-3); font-variant-numeric: tabular-nums; }
+.ssr-ord-r {
+  display: grid; grid-template-columns: 32px 64px minmax(0, 1fr) auto; align-items: center; gap: 6px;
+  width: 100%; min-height: 44px; padding: 4px 8px 4px 0; border: 1px solid transparent; border-radius: 8px;
+  background: none; text-align: left; color: var(--ssr-text-1); font-size: 14px; font-weight: 400; line-height: 20px; cursor: pointer;
+}
+.ssr-ord-dot { position: relative; z-index: 1; justify-self: center; display: block; border-radius: 50%; background: var(--ssr-heat-2); box-shadow: 0 0 0 2px var(--ssr-bg); }
+.ssr-ord-dot.nc { background: var(--ssr-bg); box-shadow: inset 0 0 0 1.5px var(--ssr-heat-2), 0 0 0 2px var(--ssr-bg); }
+.ssr-ord-t { font-size: 13px; font-weight: 600; line-height: 20px; color: var(--ssr-text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ssr-ord-m { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-width: 0; }
+.ssr-ord-m .ssr-num b { font-size: 14px; line-height: 18px; letter-spacing: 0; }
+.ssr-ord-rk {
+  display: grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px;
+  box-shadow: inset 0 0 0 1px var(--ssr-line-strong); font-size: var(--ssr-fs-label); font-weight: 600; line-height: 20px;
+  color: var(--ssr-text-3); font-variant-numeric: tabular-nums;
+}
+.ssr-ord-r.t3 .ssr-ord-rk { background: var(--ssr-text-1); color: var(--ssr-bg); font-weight: 700; box-shadow: none; }
+.ssr-ord-r.lk { border-color: var(--ssr-accent); box-shadow: 0 0 0 1px var(--ssr-accent); }
+.ssr-ord-r.lk .ssr-ord-rk { background: var(--ssr-accent); color: var(--ssr-bg); box-shadow: none; }
+.ssr-ord-r.lk .ssr-ord-dot:not(.nc) { background: var(--ssr-accent); }
+@media (hover: hover) {
+  .ssr-ord-r:hover, .ssr-ord-r.ghost { border-color: var(--ssr-line-strong); background: rgb(255 255 255 / .02); }
+}
+.ssr-ord-r:focus-visible { outline: 2px solid var(--ssr-focus); outline-offset: 2px; }
 @container ssr-mom (min-width: 641px) {
   .ssr-reel { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
   .ssr-reel-two { grid-template-columns: minmax(0, 1fr); }
@@ -380,4 +532,32 @@
 .ssr .ssr-rc.sc-moment-row-selected::after { inset: 0; box-shadow: none; opacity: 1; animation: none; }
 .ssr .ssr-row.ssr-row[aria-expanded="true"] { border-radius: 8px 8px 0 0; }
 .ssr .ssr-more.ssr-more { border-radius: 0; }
+.ssr .ssr-rib-pin.ssr-rib-pin { border-radius: 0; font-weight: 800; }
+.ssr .ssr-ord-r.ssr-ord-r { border-radius: 8px; font-weight: 400; }
 .ssr .ssr-pl-go.ssr-pl-go { border-radius: 999px; }
+
+/* In the console grid (1280 px and up) the Moments tab stops at the chart column's height and the list scrolls
+   inside it, scrollbar hidden as above; size containment keeps the list from pushing the columns apart, and its
+   edges fade (useEdgeFade's --ft / --fb), as the Emotes rows and the streams column do (sp-session-page.css
+   .ssp-et-b, .ssp-sl-sc). Stacked, Focus chart and Expand keep the whole list in the page scroll, with no mask.
+   Rows stay buttons, so Tab scrolls each into view, clear of the fades. */
+@media (min-width: 1280px) {
+  .analytics-console [data-analytics-console-grid] > aside[data-analytics-right-column] .ssr--rail { flex: 1 1 auto; }
+  .analytics-console [data-analytics-console-grid] > aside[data-analytics-right-column] .ssr--rail .ssr-list {
+    flex: 1 1 auto;
+    contain: size;
+    min-height: 225px;
+    scroll-padding-block: 24px;
+    -webkit-mask-image: linear-gradient(#0000, #000 var(--ft, 0px), #000 calc(100% - var(--fb, 0px)), #0000);
+    mask-image: linear-gradient(#0000, #000 var(--ft, 0px), #000 calc(100% - var(--fb, 0px)), #0000);
+  }
+}
+
+/* The plot's cursor says what a drag does (AnalyticsChart.tsx data-plot-cursor): grab while zoomed in, a crosshair
+   at full view, where the hover still reads values. Only the plot's svg takes it; the pins, the band, the navigator
+   and the buttons keep their own. During a pan the whole stack shows grabbing, so a pin passed under the pointer
+   does not flash its hand. These belong in sp-session-chart.css with the chart once the a11y PR (which owns it) lands. */
+.ssc-stack[data-plot-cursor="crosshair"] .spc-svg { cursor: crosshair; }
+.ssc-stack[data-plot-cursor="grab"] .spc-svg { cursor: grab; }
+.ssc-stack[data-plot-cursor="grabbing"],
+.ssc-stack[data-plot-cursor="grabbing"] * { cursor: grabbing; }

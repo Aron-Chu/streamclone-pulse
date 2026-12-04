@@ -43,12 +43,12 @@ for (const [label, featuredSession] of [['with', READY_FEATURED_SESSION], ['with
     }).toPass(SETTLED)
     await noSideScroll(page)
 
-    // from 1200 px Top moments today and Picking up now share the row under the chart (H1); from 1536 px Picking up now
-    // is the sticky column on the right, from Busiest now down (L1, 11-16)
+    // from 1200 px Top moments today and Picking up now share the row under the chart (H1); from 1536 px they are the
+    // column on the right (L1, 11-16): Top moments today beside Busiest now, then Picking up now, sticky (A, 11-28)
     for (const [width, height] of [[1440, 900], [1920, 1000]] as const) {
       await page.setViewportSize({ width, height })
       const column = width >= 1536
-      const flow = column ? order.filter((selector) => selector !== '#latest') : order
+      const flow = column ? order.filter((selector) => selector !== '#latest' && selector !== '#top-moments') : order
       await expect(async () => {
         const ys: number[] = []
         for (const selector of flow) ys.push((await box(page, selector)).y)
@@ -59,15 +59,19 @@ for (const [label, featuredSession] of [['with', READY_FEATURED_SESSION], ['with
         expect(Math.abs(row.width - activity.width)).toBeLessThanOrEqual(1)
         expect(row.y).toBeGreaterThanOrEqual(busiest.y + busiest.height - 1)
         expect(activity.y).toBeGreaterThanOrEqual(row.y + row.height - 1)
-        expect(Math.abs(top.x - activity.x)).toBeLessThanOrEqual(1)
-        expect(top.y).toBeGreaterThanOrEqual(activity.y + activity.height - 1)
         if (column) {
+          // Top moments today heads the right column, level with Busiest now; Picking up now follows under it
+          expect(Math.abs(top.width - 380)).toBeLessThanOrEqual(1)
+          expect(Math.abs(top.y - busiest.y)).toBeLessThanOrEqual(1)
+          expect(top.x).toBeGreaterThanOrEqual(activity.x + activity.width + 23)
           expect(Math.abs(rail.width - 380)).toBeLessThanOrEqual(1)
-          expect(Math.abs(rail.y - busiest.y)).toBeLessThanOrEqual(1)
+          expect(Math.abs(rail.x - top.x)).toBeLessThanOrEqual(1)
+          expect(rail.y).toBeGreaterThanOrEqual(top.y + top.height + 23)
           expect(rail.x).toBeGreaterThanOrEqual(activity.x + activity.width + 23)
           expect(games.x + games.width).toBeLessThanOrEqual(rail.x - 23)
-          expect(Math.abs(top.width - activity.width)).toBeLessThanOrEqual(1)
         } else {
+          expect(Math.abs(top.x - activity.x)).toBeLessThanOrEqual(1)
+          expect(top.y).toBeGreaterThanOrEqual(activity.y + activity.height - 1)
           expect(Math.abs(rail.y - top.y)).toBeLessThanOrEqual(1)
           expect(rail.x).toBeGreaterThanOrEqual(top.x + top.width + 1)
           expect(emotes.y).toBeGreaterThanOrEqual(Math.max(top.y + top.height, rail.y + rail.height) - 1)
@@ -232,7 +236,8 @@ test('an emote from the hero search is found on the Top emotes map, and Find emo
   await expect(found).toHaveCount(1)
   await expect(found).toHaveAttribute('aria-pressed', 'true')
   await expect(found).toHaveAttribute('aria-label', /OMEGALUL/)
-  await expect(emotes.locator('.hv5-el-ti')).toContainText('OMEGALUL')
+  // 1A: the locked emote opens in the lock row under both columns
+  await expect(page.locator('.hv5-lock .hv5-el-ti')).toContainText('OMEGALUL')
   await expect(emotes).toBeInViewport()
   // typed in the map's own box: the best match, and a plain line when nothing matches
   await find.fill('Dino')
@@ -333,9 +338,10 @@ test('Channels sorts, filters, shows more and marks what is not measured', async
   await channels.getByRole('button', { name: 'Show 4 more' }).click()
   await expect(rows).toHaveCount(14)
   await expect(channels.getByRole('button', { name: 'Show fewer' })).toBeFocused()
-  // Viewers only, and an average under 10 measured minutes: a dash with its reason.
-  await expect(channels.locator('tr[data-login="channel13"] .hv5-na')).toHaveCount(2)
-  await expect(channels.locator('tr[data-login="channel12"] td').nth(4).locator('.hv5-na')).toHaveCount(1)
+  // Viewers only, and an average under 10 measured minutes: a dash with its reason. Viewers only dashes Chat/min,
+  // Emotes/min, Activity change and vs avg (C1, 29 Nov); vs avg is the seventh column.
+  await expect(channels.locator('tr[data-login="channel13"] .hv5-na')).toHaveCount(4)
+  await expect(channels.locator('tr[data-login="channel12"] td').nth(6).locator('.hv5-na')).toHaveCount(1)
   await channels.getByRole('button', { name: 'Show fewer' }).click()
   await expect(rows).toHaveCount(10)
 

@@ -5,10 +5,7 @@
   --sl-shell: 1120px;
   /* Clip decorations without creating a second scroll container for the header. */
   overflow-x: clip;
-  background:
-    radial-gradient(circle at 50% -10%, hsl(var(--sc-chart-5) / 0.18), transparent 38rem),
-    radial-gradient(circle at 100% 10%, hsl(var(--sc-chart-1) / 0.12), transparent 32rem),
-    hsl(var(--sc-background));
+  background: hsl(var(--sc-background));
   color: hsl(var(--sc-foreground));
   font-family: var(--sc-font);
 }

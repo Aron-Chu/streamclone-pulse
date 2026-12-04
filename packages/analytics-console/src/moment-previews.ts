@@ -122,11 +122,13 @@ export function momentMiddleVodSecond(offsetSeconds: number, vodAlignSeconds: nu
 
 /**
  * The clip from the same broadcast nearest the moment, when its middle is within
- * NEARBY_CLIP_WINDOW_SECONDS of the moment's middle; else null. A clip from any other VOD never matches.
+ * `windowSeconds` (NEARBY_CLIP_WINDOW_SECONDS unless a caller says) of the moment's middle; else null.
+ * A clip from any other VOD never matches.
  */
 export function matchNearbyClip(
   clips: readonly MomentClip[],
   target: { vodId?: string | null; vodSecond?: number | null },
+  windowSeconds = NEARBY_CLIP_WINDOW_SECONDS,
 ): NearbyClip | null {
   const { vodId, vodSecond } = target
   if (!vodId || !VOD_ID.test(vodId) || vodSecond == null || !Number.isFinite(vodSecond)) return null
@@ -134,7 +136,7 @@ export function matchNearbyClip(
   for (const clip of clips) {
     if (clip.videoId !== vodId) continue
     const distance = Math.abs(clip.vodOffsetSeconds + clip.durationSeconds / 2 - vodSecond)
-    if (distance > NEARBY_CLIP_WINDOW_SECONDS) continue
+    if (distance > windowSeconds) continue
     if (!best || distance < best.distanceSeconds || (distance === best.distanceSeconds && clip.viewCount > best.viewCount)) {
       best = { ...clip, distanceSeconds: distance }
     }
