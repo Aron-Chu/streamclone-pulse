@@ -632,16 +632,25 @@
 }
 
 /* (fix, 12-04) a segment under 24px wide (SessionChartLayers sets data-narrow): its hit area is 24px wide, centred,
-   and drawn above its neighbours' edges, so a short game stays tappable. Nothing visible changes. */
+   and drawn above a wider neighbour's edge, so a short game stays tappable. Beside another short game it stops at its
+   own edge (data-hit-stop), so each keeps its own strip. Nothing visible changes. */
 .ssc .ssc-band[data-narrow] {
   z-index: 1;
 }
 
 .ssc .ssc-band[data-narrow]::after {
-  left: 50%;
-  right: auto;
-  width: 24px;
-  margin-left: -12px;
+  left: calc(50% - 12px);
+  right: calc(50% - 12px);
+}
+
+.ssc .ssc-band[data-narrow][data-hit-stop='left']::after,
+.ssc .ssc-band[data-narrow][data-hit-stop='both']::after {
+  left: 0;
+}
+
+.ssc .ssc-band[data-narrow][data-hit-stop='right']::after,
+.ssc .ssc-band[data-narrow][data-hit-stop='both']::after {
+  right: 0;
 }
 
 .ssc .ssc-band:hover,

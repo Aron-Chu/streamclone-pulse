@@ -68,10 +68,11 @@ function BandSegments({ ctx, segments, highlightedKey, onHoverKey, onZoom }: Ban
   const { frame, width } = ctx
   useLayoutEffect(() => {
     const place = () => {
+      const boxes = segments.map(segment => bandBox(frame.xOfMs(segment.startMs), frame.xOfMs(segment.endMs), width))
       segments.forEach((segment, index) => {
         const el = refs.current[index]
         if (!el) return
-        const box = bandBox(frame.xOfMs(segment.startMs), frame.xOfMs(segment.endMs), width)
+        const box = boxes[index]!
         el.style.display = box.hidden ? 'none' : ''
         // (fix, 10-30) GP-3: mark the data end only while it is on screen.
         const endVisible = Boolean(segment.openEnd) && !box.hidden && frame.xOfMs(segment.endMs) <= width + 0.5
@@ -80,9 +81,18 @@ function BandSegments({ ctx, segments, highlightedKey, onHoverKey, onZoom }: Ban
         if (box.hidden) return
         el.style.transform = `translateX(${box.left.toFixed(1)}px)`
         el.style.width = `${box.width.toFixed(1)}px`
-        // (fix, 12-04) a segment narrower than a 24px target (WCAG 2.5.8) gets a 24px-wide hit area, centred on it.
-        if (box.width < BAND_MIN_TARGET_PX) el.setAttribute('data-narrow', '')
-        else el.removeAttribute('data-narrow')
+        // (fix, 12-04) a segment narrower than a 24px target (WCAG 2.5.8) gets a hit area up to 24px wide, centred on it.
+        // It reaches over a wider neighbour's edge but stops at a narrow neighbour's, so each short game keeps its own strip.
+        if (box.width < BAND_MIN_TARGET_PX) {
+          const narrow = (other: typeof box | undefined) => Boolean(other && !other.hidden && other.width < BAND_MIN_TARGET_PX)
+          const stopLeft = narrow(boxes[index - 1]), stopRight = narrow(boxes[index + 1])
+          el.setAttribute('data-narrow', '')
+          if (stopLeft || stopRight) el.setAttribute('data-hit-stop', stopLeft && stopRight ? 'both' : stopLeft ? 'left' : 'right')
+          else el.removeAttribute('data-hit-stop')
+        } else {
+          el.removeAttribute('data-narrow')
+          el.removeAttribute('data-hit-stop')
+        }
         const label = el.firstElementChild as HTMLElement | null
         if (label) label.style.visibility = box.showLabel ? '' : 'hidden'
         if (!segment.openEnd) return
