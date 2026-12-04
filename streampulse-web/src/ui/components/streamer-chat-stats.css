@@ -39,18 +39,6 @@
   text-decoration: none;
 }
 
-.hub-v5 .hv5-mast .streamer-chat-stats__samples {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: .75rem 1.25rem;
-  margin: .75rem 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.streamer-chat-stats__samples a { text-decoration: underline; text-underline-offset: .2em; }
-
 .streamer-chat-stats__list {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

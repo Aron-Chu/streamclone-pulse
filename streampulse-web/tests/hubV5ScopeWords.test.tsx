@@ -28,10 +28,11 @@ function hero(poolSize: number, { waiting = false, live = [] as HubLiveChannel[]
 }
 
 describe('the hub’s coverage words (W1, 11-02)', () => {
-  it('links reviewed channel stats from the interactive hub as well as its static HTML', () => {
+  it('leaves reviewed channel stats to the recaps list: the hub singles out no channel', () => {
     hero(0)
-    expect(screen.getByRole('link', { name: 'Fixture channel stats' }).getAttribute('href')).toBe('/analytics/fixturechan')
+    expect(screen.queryByRole('link', { name: 'Fixture channel stats' })).toBeNull()
     expect(screen.queryByRole('link', { name: 'Other stream recap' })).toBeNull()
+    expect(screen.queryByRole('navigation', { name: 'Reviewed channel stats' })).toBeNull()
   })
   it('promises the channels we track, not any channel, in the line under the heading', () => {
     const { container } = hero(1000)

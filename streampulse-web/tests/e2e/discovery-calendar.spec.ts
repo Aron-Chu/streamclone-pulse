@@ -79,13 +79,13 @@ async function installRecentHistory(page: Page, options: HistoryFixtureOptions =
 // History is the Day river now (Aron's pick A, 28 Nov): these old History addresses open it, and a
 // server that can't list days says so instead of drawing a quiet archive.
 
-test('a History outage says the dates could not be checked, offers a retry, and fetches no moments', async ({ page }) => {
+test('an unavailable archive says it isn’t open, offers a recheck, and fetches no moments', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 900 })
   const { requests } = await installRecentHistory(page, { unavailable: true })
   await page.goto('/analytics/moments?view=history')
-  await expect(page.getByRole('heading', { name: 'The archive’s dates couldn’t be checked.' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'The archive isn’t open.' })).toBeVisible()
   const notice = page.locator('.mr-notice')
-  await expect(notice.getByRole('button', { name: 'Try again' })).toBeVisible()
+  await expect(notice.getByRole('button', { name: 'Check again' })).toBeVisible()
   await expect(notice.getByRole('link', { name: 'Browse Latest moments' })).toHaveAttribute('href', '/analytics/moments?view=recent')
   // No day is drawn as a quiet one, and nothing is ranked from a range nobody checked.
   await expect(page.locator('[data-mark]:not([data-mark="live"])')).toHaveCount(0)
