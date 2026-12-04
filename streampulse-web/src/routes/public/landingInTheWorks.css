@@ -235,7 +235,7 @@
   white-space: nowrap;
 }
 
-/* BrainChat: the Studio's Stream page, glass islands over a still painting */
+/* BrainChat: the Studio's Stream page, glass islands over a still painting. Its smallest words are 11px (live audit, 4 Dec). */
 .sl-itw-bc {
   aspect-ratio: 620 / 460;
   color: #f2f2f6;
@@ -254,19 +254,19 @@
 .sl-itw-bc__toprow { display: flex; align-items: center; gap: 8px; }
 .sl-itw-bc__toprow > b { font-size: 12px; }
 .sl-itw-bc__sw { display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px; background: hsl(0 0% 100% / 0.06); }
-.sl-itw-bc__sw span { padding: 2px 8px; border-radius: 6px; color: hsl(0 0% 100% / 0.75); font-size: 10.5px; font-weight: 600; }
+.sl-itw-bc__sw span { padding: 2px 8px; border-radius: 6px; color: hsl(0 0% 100% / 0.75); font-size: 11px; font-weight: 600; }
 .sl-itw-bc__sw span[data-on] { background: hsl(258 60% 40% / 0.65); outline: 1px solid hsl(258 90% 75% / 0.8); color: #fff; }
-.sl-itw-bc__td { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; color: hsl(0 0% 100% / 0.6); font-size: 10px; }
+.sl-itw-bc__td { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; color: hsl(0 0% 100% / 0.6); font-size: 11px; }
 .sl-itw-bc__td::before { content: ''; width: 7px; height: 7px; border: 1px solid currentColor; border-radius: 50%; }
 .sl-itw-bc__cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .sl-itw-bc__card { padding: 5px 8px; border: 1px solid hsl(0 0% 100% / 0.1); border-radius: 9px; background: hsl(240 8% 14% / 0.85); }
 .sl-itw-bc__card[data-lit] { outline: 1.5px solid hsl(258 90% 78%); }
 .sl-itw-bc__card > b { display: block; overflow: hidden; font-size: 11px; white-space: nowrap; text-overflow: ellipsis; }
-.sl-itw-bc__card small { color: hsl(0 0% 100% / 0.65); font-size: 9.5px; }
+.sl-itw-bc__card small { color: hsl(0 0% 100% / 0.65); font-size: 11px; }
 .sl-itw-bc__main { display: flex; flex-direction: column; min-height: 0; overflow: hidden; padding: 10px 12px 8px; }
 .sl-itw-bc__title { font-size: 19px; font-weight: 700; line-height: 1.05; letter-spacing: -0.03em; }
 .sl-itw-bc__sub { margin-top: 4px; color: hsl(0 0% 100% / 0.8); font-size: 11px; }
-.sl-itw-bc__chartlab { display: flex; justify-content: space-between; margin-top: 6px; font-size: 10.5px; font-weight: 600; }
+.sl-itw-bc__chartlab { display: flex; justify-content: space-between; margin-top: 6px; font-size: 11px; font-weight: 600; }
 .sl-itw-bc__chartlab span:last-child { color: hsl(0 0% 100% / 0.55); font-weight: 500; }
 .sl-itw-bc__chart { position: relative; flex: 1; min-height: 56px; margin-top: 2px; }
 .sl-itw-bc__chart svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
@@ -288,10 +288,10 @@
   border-radius: 9px;
   background: hsl(240 8% 14% / 0.85);
 }
-.sl-itw-bc__k { color: hsl(var(--sc-chart-2)); font: 500 10px/1.3 var(--sc-font-mono); }
+.sl-itw-bc__k { color: hsl(var(--sc-chart-2)); font: 500 11px/1.3 var(--sc-font-mono); text-wrap: balance; }
 .sl-itw-bc__read .sl-itw-bc__k { grid-column: 1 / -1; }
 .sl-itw-bc__rh { font-size: 13px; font-weight: 700; }
-.sl-itw-bc__read small { display: block; color: hsl(0 0% 100% / 0.6); font-size: 9.5px; }
+.sl-itw-bc__read small { display: block; color: hsl(0 0% 100% / 0.6); font-size: 11px; }
 .sl-itw-bc__read div b { font-size: 11px; }
 .sl-itw-bc__ask { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 7px 8px 7px 12px; }
 .sl-itw-bc__q { min-height: 20px; color: hsl(0 0% 100% / 0.5); font-size: 14px; }
@@ -302,12 +302,13 @@
 }
 @keyframes sl-itw-blink { 50% { opacity: 0; } }
 .sl-itw-bc__askrow { display: flex; align-items: center; gap: 6px; }
+.sl-itw-bc .sl-itw-chip { font-size: 11px; }
 .sl-itw-bc__askbtn { margin-left: auto; padding: 5px 12px; border-radius: 9px; background: #e8ff5a; color: #15141c; font-size: 12px; font-weight: 700; }
 .sl-itw-bc__ans { padding: 8px 10px; border: 1px solid hsl(0 0% 100% / 0.1); border-radius: 9px; background: hsl(240 8% 14% / 0.85); }
 [data-mode='play'] .sl-itw-bc__ans { animation: sl-itw-in 380ms ease both; }
 @keyframes sl-itw-in { from { opacity: 0; transform: translateY(6px); } }
 .sl-itw-bc__ans p { margin-top: 3px; font-size: 12px; }
-.sl-itw-bc__src { margin-top: 4px; color: hsl(0 0% 100% / 0.6); font-size: 10px; }
+.sl-itw-bc__src { margin-top: 4px; color: hsl(0 0% 100% / 0.6); font-size: 11px; }
 
 /* ReplayForge: the 9:16 draft on its night page. Its own look has an ember glow round the draft; the front page
    has no glow (1 Dec), so the draft sits on a plain shadow. */

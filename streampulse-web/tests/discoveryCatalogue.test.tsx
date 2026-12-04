@@ -144,7 +144,7 @@ describe('catalogue request ownership', () => {
     expect(result.current.data?.items).toHaveLength(2)
     await act(async () => { await result.current.loadMore() })
     expect(result.current.data?.items).toHaveLength(2)
-    expect(result.current.error).toMatch(/could not be loaded/i)
+    expect(result.current.error).toMatch(/More moments couldn’t load/)
   })
   it('rejects a duplicate-only page that makes no identity progress', async () => {
     const api = vi.mocked(apiClient)
@@ -154,7 +154,7 @@ describe('catalogue request ownership', () => {
     await waitFor(() => expect(result.current.data?.items).toHaveLength(1))
     await act(async () => { await result.current.loadMore() })
     expect(result.current.data?.items).toHaveLength(1)
-    expect(result.current.error).toMatch(/could not be loaded/i)
+    expect(result.current.error).toMatch(/More moments couldn’t load/)
   })
   it('caps a final overflowing page and reports withheld results even without a next cursor', async () => {
     const api=vi.mocked(apiClient)

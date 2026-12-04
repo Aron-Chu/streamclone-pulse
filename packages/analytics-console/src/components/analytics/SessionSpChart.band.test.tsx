@@ -103,6 +103,38 @@ describe('SessionSpChart category band', () => {
     expect(end).toBe(8_940)
   })
 
+  it('gives a segment under 24 px a 24 px hit area, and a wider one none', () => {
+    // Five minutes of Just Chatting in 210 is a few pixels wide; the next game fills the rest.
+    const { container } = renderBand([game(1, 'Just Chatting', 0, 300), game(2, 'Elden Ring', 300, 12_300)])
+    const [short, long] = bandSegments(container)
+    expect(Number.parseFloat(short!.style.width)).toBeLessThan(24)
+    expect(short!.hasAttribute('data-narrow')).toBe(true)
+    expect(long!.hasAttribute('data-narrow')).toBe(false)
+    // Its only neighbour is wide, so its hit area reaches out on both sides.
+    expect(short!.hasAttribute('data-hit-stop')).toBe(false)
+  })
+
+  it('stops a short game’s hit area at a short neighbour, so each keeps its own strip', () => {
+    const { container } = renderBand([game(1, 'Just Chatting', 0, 300), game(2, 'Elden Ring', 300, 300), game(3, 'Balatro', 600, 12_000)])
+    const [first, second, wide] = bandSegments(container)
+    expect(first!.hasAttribute('data-narrow') && second!.hasAttribute('data-narrow')).toBe(true)
+    // Each stops at the side it shares with the other, and still reaches out on its other side.
+    expect(first!.getAttribute('data-hit-stop')).toBe('right')
+    expect(second!.getAttribute('data-hit-stop')).toBe('left')
+    expect(wide!.hasAttribute('data-narrow')).toBe(false)
+  })
+
+  it('stops at the next short game across a hidden one in between', () => {
+    // Five seconds of Chess is under 2 px, so it is hidden; the short games on either side still stop at each other.
+    const { container } = renderBand([
+      game(1, 'Just Chatting', 0, 300), game(2, 'Chess', 300, 5), game(3, 'Elden Ring', 305, 300), game(4, 'Balatro', 605, 11_995),
+    ])
+    const [first, hidden, third] = bandSegments(container)
+    expect(hidden!.style.display).toBe('none')
+    expect(first!.getAttribute('data-hit-stop')).toBe('right')
+    expect(third!.getAttribute('data-hit-stop')).toBe('left')
+  })
+
   it('lights the Games played row from the band, and the band from the Games played row', () => {
     const { container } = renderBand(GAMES)
     const segment = screen.getByRole('button', { name: 'Elden Ring, zoom to this segment' })

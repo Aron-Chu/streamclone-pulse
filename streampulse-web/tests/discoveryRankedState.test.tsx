@@ -17,7 +17,7 @@ it('retains rows on continuation failure and replaces atomically on explicit rel
   const { result } = renderHook(() => useRankedDiscovery(true, scope))
   await waitFor(() => expect(result.current.data).toEqual(data))
   act(() => { result.current.loadMore(); result.current.loadMore() })
-  await waitFor(() => expect(result.current.error).toContain('snapshot'))
+  await waitFor(() => expect(result.current.error).toContain('The ones shown stay'))
   expect(fetch).toHaveBeenCalledTimes(2)
   expect(result.current.data?.items).toEqual(data.items)
   expect(result.current.canLoad).toBe(false)

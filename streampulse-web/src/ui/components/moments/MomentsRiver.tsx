@@ -23,6 +23,8 @@ import { routeScrollState } from '../../../lib/routeScroll'
 import { useMatchMedia } from '../../hooks/useMatchMedia'
 import { useAnalyticsMotionEnabled } from '../../motion/motionEnabled'
 import { EmoteImg } from '../analytics/EmoteImg'
+import { GameArt } from '../hub/v5/HubV5Rack'
+import { isExactCategoryBoxArt } from '../../../lib/momentCategoryArtwork'
 import { Segmented } from './Segmented'
 import type { ArchiveCardPhone } from './MomentsArchiveCard'
 import './moments-archive.css'
@@ -115,14 +117,24 @@ const cardLabel = (moment: CardMoment, tag: string | null, time: CardTime | null
 }
 
 /** The board's card: the game's colour, its tile, the time, the top emote, the chat line (archive only), the figure. */
-function CardBody({ moment, line, live = false, time }: { moment: CardMoment; line: (number | null)[] | null; live?: boolean; time: CardTime | null }) {
+function CardBody({ moment, line, live = false, time, art, streamId }: {
+  moment: CardMoment; line: (number | null)[] | null; live?: boolean; time: CardTime | null
+  /** The game's exact box art, where the moment carries it (MomentStreamCard's rule); otherwise the cover is found by name. */
+  art?: string
+  /** The moment's stream, whose game list the cover is looked up in when Twitch has none by name (the Hub's rule). */
+  streamId?: string
+}) {
   const emote = moment.topEmotes?.[0]
   const src = emote ? emote.imageUrl ?? emoteImageUrlFromIdentity(emote.provider, emote.id) : undefined
   const path = line ? riverLinePath(line, 200, 56) : null
   const peak = line ? riverLinePeak(line, 56) : null
   return <>
     <span className="mr-frame">
-      <span className="mr-art" aria-hidden="true">{riverGameShort(moment.category)}</span>
+      {/* Live now's cards carry no chat line, so their frame stood empty (live audit, 4 Dec): the game's cover fills it,
+          blurred far back, as under a Latest card's line (MomentStreamCard's wash). Nothing shows until the cover is checked. */}
+      {!path && moment.category ? <span className="mr-wash" aria-hidden="true"><GameArt url={art} name={moment.category} w={30} h={40} streamIds={[streamId]} /></span> : null}
+      {/* The tile is the game's cover, as on the Hub's game cards and the session rail; its initials while there is none. */}
+      <span className="mr-art" aria-hidden="true">{moment.category ? <GameArt url={art} name={moment.category} w={30} h={40} streamIds={[streamId]} /> : riverGameShort(moment.category)}</span>
       <span className="mr-tags">
         {live || time ? <span className="mr-time">{live ? <><i className="mr-live" aria-hidden="true" />Live · </> : null}{time?.shown}</span> : <span />}
         {emote ? <span className="mr-em">{src ? <EmoteImg src={src} name={emote.name} width={16} height={16} hideFallbackText /> : null}<span>{emote.name}</span></span> : null}
@@ -160,7 +172,8 @@ function LiveCard({ moment, slot, kind }: { moment: DiscoveryMoment; slot: numbe
   return <Link className="mr-card" to={page ?? discoveryMomentHref(moment)} style={slotStyle(slot)} aria-label={cardLabel(moment, tag, time)}
     state={page ? { from: 'moments', moment: handOverMoment(moment, moment.at) } : undefined}
     {...(page ? momentPageWarmth({ streamId: moment.streamId, at: moment.at }) : {})}>
-    <CardBody moment={moment} line={null} live={kind === 'live'} time={time} />
+    <CardBody moment={moment} line={null} live={kind === 'live'} time={time} streamId={moment.streamId}
+      art={moment.categoryId && moment.boxArtUrl && !moment.categoryMetadataRejected && isExactCategoryBoxArt(moment.boxArtUrl, moment.categoryId) ? moment.boxArtUrl : undefined} />
   </Link>
 }
 

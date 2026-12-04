@@ -44,7 +44,7 @@ export function certifiedWindowStart(certifiedFrom: string, serverToday: string)
 /** Only the ranked availability route can establish calendar and retention evidence. */
 export function normalizeRankedAvailability(value: unknown, requestedLogin = ''): RankedAvailability {
   const body = record(value)
-  const invalid = (): never => { throw new Error('The certified date range could not be verified.') }
+  const invalid = (): never => { throw new Error('The archive’s days could not be verified.') }
   if (body.schemaVersion === 2) return normalizeArchiveAvailability(body, requestedLogin, invalid)
   if (body.schemaVersion !== 1 || body.state !== 'ready' || body.scope !== 'indexed_completed_public_irc_streams' || body.login !== requestedLogin
     || !count(body.certificateGeneration) || body.certificateGeneration < 1

@@ -54,27 +54,27 @@ export const HISTORY_RECENT_DAYS = 30
 export function historyRecentWindow(now: Date, indexedRetentionStart: string, certifiedThroughExclusive: string) {
   const today = Date.parse(now.toISOString().slice(0, 10))
   if (!validDate(indexedRetentionStart) || !validDate(certifiedThroughExclusive)
-    || indexedRetentionStart >= certifiedThroughExclusive || certifiedThroughExclusive > date(today)) throw new Error('Certified dates are unavailable.')
+    || indexedRetentionStart >= certifiedThroughExclusive || certifiedThroughExclusive > date(today)) throw new Error('The archive’s days aren’t available.')
   const cap = date(today - HISTORY_RECENT_DAYS * DAY)
   const from = indexedRetentionStart > cap ? indexedRetentionStart : cap
-  if (from >= certifiedThroughExclusive) throw new Error('No certified recent UTC days are available.')
+  if (from >= certifiedThroughExclusive) throw new Error('No full UTC days are ready yet.')
   return { from, to: certifiedThroughExclusive, latestDay: date(Date.parse(certifiedThroughExclusive) - DAY), today: date(today) }
 }
 export function rankedRange(period: string, start: string, end: string, now: Date, certifiedThroughExclusive: string) {
   const today = Date.parse(now.toISOString().slice(0, 10))
-  if (!validDate(certifiedThroughExclusive) || Date.parse(certifiedThroughExclusive) > today) throw new Error('Certified dates are unavailable.')
+  if (!validDate(certifiedThroughExclusive) || Date.parse(certifiedThroughExclusive) > today) throw new Error('The archive’s days aren’t available.')
   let from = date(Date.parse(certifiedThroughExclusive) - DAY), to = certifiedThroughExclusive
   if (period === 'last7') from = date(Date.parse(certifiedThroughExclusive) - 7 * DAY)
   else if (period === 'custom') {
     if (!validDate(start) || !validDate(end)) throw new Error('Choose valid UTC dates.')
     from = start; to = date(Date.parse(end) + DAY)
-  } else if (period !== 'latest') throw new Error('Choose a certified period. The open UTC day is available in Latest moments.')
+  } else if (period !== 'latest') throw new Error('Choose full days. Today’s moments so far are in Latest.')
   const days = (Date.parse(to) - Date.parse(from)) / DAY
-  if (days < 1 || days > HISTORY_RECENT_DAYS || Date.parse(from) >= today || Date.parse(to) > Date.parse(certifiedThroughExclusive)) throw new Error('Choose 1 to 30 inclusive certified UTC days.')
+  if (days < 1 || days > HISTORY_RECENT_DAYS || Date.parse(from) >= today || Date.parse(to) > Date.parse(certifiedThroughExclusive)) throw new Error('Choose 1 to 30 full UTC days.')
   return { from, to }
 }
 export function readRankedScope(params: URLSearchParams, now: Date, indexedRetentionStart: string, certifiedThroughExclusive: string, version: RankedVersion = 1): RankedScope {
-  if (!validDate(indexedRetentionStart) || !validDate(certifiedThroughExclusive) || indexedRetentionStart >= certifiedThroughExclusive) throw new Error('Certified dates are unavailable.')
+  if (!validDate(indexedRetentionStart) || !validDate(certifiedThroughExclusive) || indexedRetentionStart >= certifiedThroughExclusive) throw new Error('The archive’s days aren’t available.')
   for (const key of ['period', 'from', 'to', 'creator', 'category', 'categoryMissing', 'categoryId', 'sort']) if (params.getAll(key).length > 1) throw new Error('Repeated Explore filter.')
   const categoryId = archiveGameFilter(params, version)
   const category = params.get('category') || ''
@@ -92,7 +92,7 @@ export function readRankedScope(params: URLSearchParams, now: Date, indexedReten
     creator: (params.get('creator') || '').trim().toLowerCase(), category: category === '__unknown__' ? '' : category, categoryMissing, sort: 'volume',
     ...(version === 2 ? { version, ...(categoryId ? { categoryId } : {}) } : {}) }
   validateScope(scope, now)
-  if (params.has('sort') && params.get('sort') !== 'volume') throw new Error('Relative ranking is not certified yet. Choose observed IRC volume.')
+  if (params.has('sort') && params.get('sort') !== 'volume') throw new Error('Ranking by how unusual a moment was isn’t calibrated yet. Biggest ranks by chat a minute.')
   return scope
 }
 
@@ -152,7 +152,7 @@ function readArchiveScope(params: URLSearchParams, now: Date, archiveFrom: strin
  * Legacy month links are clipped; older day or month links fail explicitly.
  */
 export function readHistoryRankedScope(params: URLSearchParams, now: Date, indexedRetentionStart: string, certifiedThroughExclusive: string, version: RankedVersion = 1): RankedScope {
-  if (!validDate(indexedRetentionStart) || !validDate(certifiedThroughExclusive) || indexedRetentionStart >= certifiedThroughExclusive) throw new Error('Certified dates are unavailable.')
+  if (!validDate(indexedRetentionStart) || !validDate(certifiedThroughExclusive) || indexedRetentionStart >= certifiedThroughExclusive) throw new Error('The archive’s days aren’t available.')
   if (version === 2) return readArchiveScope(params, now, indexedRetentionStart, certifiedThroughExclusive)
   if (params.get('categoryId')) throw new Error('Choose the game again from the list.')
   for (const key of ['year', 'month', 'day', 'creator', 'scope', 'category', 'categoryMissing', 'sort']) {
@@ -201,7 +201,7 @@ export function readHistoryRankedScope(params: URLSearchParams, now: Date, index
     || (!params.has('scope') && params.get('collection') === 'history' && params.has('creator'))
   const creator = scope ? (params.get('creator') || '').trim().toLowerCase() : ''
   const sort = params.get('sort') || 'volume'
-  if (sort !== 'volume') throw new Error('Relative ranking is not certified yet. Choose observed IRC volume.')
+  if (sort !== 'volume') throw new Error('Ranking by how unusual a moment was isn’t calibrated yet. Biggest ranks by chat a minute.')
 
   const result: RankedScope = {
     from,
@@ -233,7 +233,7 @@ const count = (v: unknown): v is number => typeof v === 'number' && Number.isSaf
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const text = (v: unknown, max: number): v is string => typeof v === 'string' && v.trim().length > 0 && v.length <= max
 const timestamp = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,9})?(?:Z|\+00:00)$/.test(v) && validDate(v.slice(0, 10)) && Number.isFinite(Date.parse(v))
-const bad = (): never => { throw new Error('Ranked response could not be verified. Reload the collection.') }
+const bad = (): never => { throw new Error('The moments answer could not be verified. Reload to try again.') }
 const facetKey = (f: { category: string; categoryMissing: boolean }) => JSON.stringify([f.categoryMissing, f.category])
 function ordered(a: RankedMoment, b: RankedMoment) {
   return b.rank === a.rank + 1 && (a.score > b.score || (a.score === b.score && (a.at! > b.at! || (a.at === b.at && a.detectionId > b.detectionId))))
@@ -337,9 +337,9 @@ export function rankedEmptyMessage(data: RankedDiscovery): string {
     if (data.eligibility.totalDetections === 0) return 'No moments were archived in this selection. Its streams were only partly recorded.'
     return 'Moments were archived here, but none can be ranked this way yet. Try Biggest.'
   }
-  if (data.coverage.state === 'none') return 'No indexed measurement in this selection. This does not mean no moments occurred.'
-  if (data.eligibility.totalDetections === 0) return 'No stored detections in this measured, partially covered selection.'
-  return 'Stored detections exist here, but none qualify for observed IRC volume ranking. Try another date or creator.'
+  if (data.coverage.state === 'none') return 'Nothing was recorded in this selection. This does not mean no moments happened.'
+  if (data.eligibility.totalDetections === 0) return 'No moments were found in this selection. Its streams were only partly recorded.'
+  return 'Moments were found here, but none have a full chat count to rank by. Try another date or creator.'
 }
 export async function fetchRankedDiscovery(scope: RankedScope, signal: AbortSignal, cursor = '', firstRank = 1) {
   validateScope(scope)

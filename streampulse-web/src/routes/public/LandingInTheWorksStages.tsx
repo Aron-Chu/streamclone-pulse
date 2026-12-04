@@ -145,7 +145,7 @@ export function BrainChatStage(props: StageProps) {
           </div>
           <div className="sl-itw-bc__askrow">
             <span className="sl-itw-chip">@ fakechan01</span>
-            <span className="sl-itw-chip">Keyword rules + qwen3:8b ›</span>
+            <span className="sl-itw-chip">Keyword rules + AI model ›</span>
             <span className="sl-itw-bc__askbtn">↑ Ask</span>
           </div>
         </div>
