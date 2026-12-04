@@ -333,9 +333,10 @@ test('Channels sorts, filters, shows more and marks what is not measured', async
   await channels.getByRole('button', { name: 'Show 4 more' }).click()
   await expect(rows).toHaveCount(14)
   await expect(channels.getByRole('button', { name: 'Show fewer' })).toBeFocused()
-  // Viewers only, and an average under 10 measured minutes: a dash with its reason.
-  await expect(channels.locator('tr[data-login="channel13"] .hv5-na')).toHaveCount(2)
-  await expect(channels.locator('tr[data-login="channel12"] td').nth(4).locator('.hv5-na')).toHaveCount(1)
+  // Viewers only, and an average under 10 measured minutes: a dash with its reason. Viewers only dashes Chat/min,
+  // Emotes/min, Activity change and vs avg (C1, 29 Nov); vs avg is the seventh column.
+  await expect(channels.locator('tr[data-login="channel13"] .hv5-na')).toHaveCount(4)
+  await expect(channels.locator('tr[data-login="channel12"] td').nth(6).locator('.hv5-na')).toHaveCount(1)
   await channels.getByRole('button', { name: 'Show fewer' }).click()
   await expect(rows).toHaveCount(10)
 

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import Landing from '../src/routes/public/Landing'
@@ -255,6 +255,35 @@ describe('landing page', () => {
     await screen.findByRole('heading', { name: /actually reacted to/i })
     expect(screen.getByText(/trending emotes/i)).toBeTruthy()
     expect(screen.getByText(/trending channels/i)).toBeTruthy()
+  })
+
+  it('says who of the 20 is live from the one Hub read, and stops saying it 10 minutes later (S1, the review)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      renderLanding()
+      // xQc is in the made-up Hub answer and in the 20
+      await screen.findByRole('link', { name: /^xQc\s*, live now/ })
+      await act(async () => { vi.advanceTimersByTime(9 * 60_000) })
+      expect(screen.queryByRole('link', { name: /, live now/ })).toBeTruthy()
+      await act(async () => { vi.advanceTimersByTime(60_000 + 1000) })
+      expect(screen.queryByRole('link', { name: /, live now/ })).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('reads the clock again when the tab comes back, so a sleeping laptop never wakes to a stale live mark (round 2, 29 Nov)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      renderLanding()
+      await screen.findByRole('link', { name: /^xQc\s*, live now/ })
+      // the clock jumps 11 minutes with no timer run, as after a sleep; only coming back to the tab can notice
+      vi.setSystemTime(Date.now() + 11 * 60_000)
+      await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+      expect(screen.queryByRole('link', { name: /, live now/ })).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 
