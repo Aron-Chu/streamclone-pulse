@@ -29,10 +29,10 @@ import {
 // is never trapped: a zoom-out at the full range, a wheel outside the chart,
 // and a page scroll that sweeps the plot under the pointer all scroll the page.
 //
-// S1 (11-19): the hub is read by scrolling past
-// its chart, so a plain wheel there zooms only after a click on the chart (until
-// the pointer leaves it), and Ctrl+wheel over it zooms the chart, as a map does.
-// The stream chart is unchanged. surface.arm() is that click on the hub.
+// Hub keepers (Aron 1 Dec, "you can't zoom in with scroll wheel"): the hub chart
+// now zooms with a plain wheel at once, like the stream chart, and Ctrl+wheel
+// stays the browser's zoom on both. surface.arm() still clicks the hub chart;
+// the click is no longer needed but does no harm.
 
 type Mode = 'default' | 'off' | 'alt'
 
@@ -154,7 +154,7 @@ for (const [surfaceName, open] of Object.entries(SURFACES)) {
       }
     })
 
-    test('Shift+wheel and horizontal swipes pan a zoomed view; Ctrl/Meta+wheel stay browser zoom (Ctrl zooms the hub chart)', async ({ page }) => {
+    test('Shift+wheel and horizontal swipes pan a zoomed view; Ctrl/Meta+wheel stay browser zoom', async ({ page }) => {
       const surface = await open(page)
       await reset(surface)
       let point = await center(page, surface)
@@ -184,20 +184,16 @@ for (const [surfaceName, open] of Object.entries(SURFACES)) {
       expect(await scrollYOf(page)).toBe(scrollBefore)
 
       // Ctrl/Meta+wheel (and a touchpad pinch, which arrives as Ctrl+wheel)
-      // are never taken from the browser, in any mode, except that Ctrl+wheel
-      // over the hub chart zooms the chart (S1). Meta+wheel stays the browser's.
-      const ctrlZoomsChart = surface.name === 'hub'
+      // are never taken from the browser, in any mode, on either chart.
       for (const scrollZoom of [true, false]) {
         await setScrollZoom(surface, scrollZoom)
         for (const modifiers of [{ ctrlKey: true }, { metaKey: true }, { ctrlKey: true, altKey: true }]) {
           const kept = await sendProfile(page, point, { name: 'modified', lines: -3 }, modifiers)
-          const chartTakesIt = ctrlZoomsChart && modifiers.ctrlKey === true
-          expect(kept, JSON.stringify(modifiers)).toBe(chartTakesIt ? 0 : 1)
+          expect(kept, JSON.stringify(modifiers)).toBe(1)
         }
       }
       await surface.settle()
-      if (ctrlZoomsChart) expect((await windowOf(surface)).count, 'Ctrl+wheel zoomed the hub chart in').toBeLessThan(zoomed.count)
-      else expect((await windowOf(surface)).count).toBe(zoomed.count)
+      expect((await windowOf(surface)).count).toBe(zoomed.count)
     })
 
     test('the page is never trapped: a zoom-out at the full range scrolls the page, a zoom-in at the floor is held only mid-gesture', async ({ page }) => {
