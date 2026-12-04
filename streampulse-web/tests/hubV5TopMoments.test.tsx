@@ -143,6 +143,39 @@ describe('Top moments today from the Moments list (the still list, H1)', () => {
     }
   })
 
+  it('lets a waiting read in when a resize drops the focused 7th row, which fires no blur', async () => {
+    let beside = true
+    const changes = new Set<() => void>()
+    vi.stubGlobal('matchMedia', (media: string) => ({
+      media,
+      get matches() { return beside && media === TOP_BESIDE_QUERY },
+      addEventListener: (_: string, cb: () => void) => changes.add(cb),
+      removeEventListener: (_: string, cb: () => void) => changes.delete(cb),
+    }))
+    const keyboard = focusVisible()
+    try {
+      const { rerender } = render(view({ attempt: 1 }))
+      await waitFor(() => expect(topRows()).toHaveLength(TOP_LIST_ROWS_BESIDE))
+      const before = ids()
+      act(() => topRows()[TOP_LIST_ROWS_BESIDE - 1]!.querySelector('a')!.focus())
+      const top = fixture.items.find((i) => i.id === before[0])!
+      const fresh = { ...top, id: `${top.id}-new`, login: 'newcomer', streamId: 'new-stream', minuteStart: NOW - MIN, score: top.score + 1 }
+      items = [...fixture.items, fresh]
+      rerender(view({ attempt: 2 }))
+      await waitFor(() => expect(feed.load).toHaveBeenCalledTimes(2))
+      await act(async () => {})
+      expect(ids()).toEqual(before)
+      // wider than 1535: the list drops to 5, and the focused row with it
+      beside = false
+      act(() => changes.forEach((cb) => cb()))
+      expect(topRows()).toHaveLength(TOP_LIST_ROWS)
+      await waitFor(() => expect(ids()[0]).toBe(fresh.id))
+    } finally {
+      keyboard.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('keeps what a read brings waiting while keyboard focus is in the list, so a row never moves under Enter', async () => {
     const { rerender } = render(view({ attempt: 1 }))
     await waitFor(() => expect(topRows()).toHaveLength(TOP_LIST_ROWS))

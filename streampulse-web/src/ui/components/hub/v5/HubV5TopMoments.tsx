@@ -498,6 +498,11 @@ export function HubV5TopList({ top, nowMs }: { top: TopToday; nowMs: number }) {
   }, [hold])
   const listRows = useMatchMedia(TOP_BESIDE_QUERY) ? TOP_LIST_ROWS_BESIDE : TOP_LIST_ROWS
   const rows = shown?.rows.slice(0, listRows) ?? []
+  const listRef = useRef<HTMLOListElement>(null)
+  // a resize that drops the focused row (7 to 5) fires no blur React hears: once focus has left the list, a waiting read comes in
+  useEffect(() => {
+    if (listRef.current && !listRef.current.contains(document.activeElement)) hold('focus', false)
+  }, [listRows, hold])
   // the link goes where the rail's does: the picked game's moments while its Moments list is shown, else every game's
   const linkGame = isFeed(shown) ? top.game : null
   const line = shown?.source === 'none' ? TOP_NONE
@@ -524,6 +529,7 @@ export function HubV5TopList({ top, nowMs }: { top: TopToday; nowMs: number }) {
       {top.chips ? <TopGames games={top.games} game={top.game} onGame={top.pickGame} /> : null}
       {shown ? (
         <ol
+          ref={listRef}
           className="hv5-tm-list"
           onPointerEnter={(event) => { if (event.pointerType === 'mouse') top.hold('hover', true) }}
           onPointerLeave={(event) => { if (event.pointerType === 'mouse') top.hold('hover', false) }}
