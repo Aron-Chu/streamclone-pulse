@@ -35,6 +35,7 @@ import { createSpHoverStore } from './hoverStore.ts'
 import { createSpFrame, layerNodes, type SpLayerBase, type SpLayerSlot } from './layers.ts'
 import { panelY, SP_TICK_COLUMN, spLayout } from './layout.ts'
 import {
+  heldKnots,
   laneBarPaths,
   laneBars,
   laneFigure,
@@ -49,12 +50,14 @@ import {
   laneSlots,
   laneTick,
   laneWidth,
-  movingAverage3,
+  trendAverage,
+  trendWindow,
   snapToSlots,
   SP_LANE_GAP,
   SP_LANE_WIDTH,
 } from './lanes.ts'
 import { linePaths, slotPhase, type SpLinePaths } from './lines.ts'
+import { canFade, snapshotBars, startFade, stopFade, type SpFade } from './fade.ts'
 import { clockTicks, compact, elapsedTicks, formatClock, formatElapsed, formatInt } from './scale.ts'
 import { prefersReducedMotion, SpSelBand } from './selBand.tsx'
 import type { SpCaption, SpChartData, SpChartHandle, SpChartProps, SpHit, SpLane, SpLaneBox, SpLayerPanel, SpLayout, SpLevelInfo, SpRange, SpValuePanel } from './types.ts'
@@ -192,6 +195,8 @@ export const SpChart = forwardRef<SpChartHandle, SpChartProps>(function SpChart(
 
   const rootRef = useRef<HTMLDivElement>(null)
   const svgRef = useRef<SVGSVGElement>(null)
+  /** The bar layer (chat bars and lane bars): the settle fade's unit. */
+  const barLayerRef = useRef<SVGGElement>(null)
   const rectRef = useRef<DOMRect | null>(null)
   const [measured, setMeasured] = useState(0)
   const W = p.width ?? measured
@@ -260,6 +265,9 @@ export const SpChart = forwardRef<SpChartHandle, SpChartProps>(function SpChart(
     live: null as unknown as Live,
     /** The visual range as of the last frame. */
     vis: { ...view.range } as SpRange,
+    /** Settle fade (fade.ts): the old bar layer's snapshot until the commit, then the running fade. */
+    fadeOld: null as SVGGElement | null,
+    fade: null as SpFade | null,
   }).current
   m.view = view
   const bo = p.barOptions
@@ -274,6 +282,9 @@ export const SpChart = forwardRef<SpChartHandle, SpChartProps>(function SpChart(
     return capLevel(levels, lv, span, bo?.maxRects)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, levels, view, PW, boKey, fixed])
+  // settle fade: a settle that changes the bar step keeps a copy of the bars still on screen (a DOM read, once per
+  // such settle) for the commit to fade out under the new ones
+  if (m.settling && level && m.step && level.step !== m.step && !m.fadeOld && canFade()) m.fadeOld = snapshotBars(barLayerRef.current)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const win = useMemo(() => (level ? barWindow(level, d!, range, bo?.maxRects) : null), [level, view])
   const sxS = PW / span
@@ -288,6 +299,30 @@ export const SpChart = forwardRef<SpChartHandle, SpChartProps>(function SpChart(
   const slide = p.selSlide ?? null
   // lanes / selSlide: the selection snapped outward to whole bars at the current level
   const selS = selU && level && (lanesIn || slide) ? snapToSlots(selU[0]!, selU[1]!, level.step, slotPhase(d!, alignMs, level.step), n) : null
+  // A released band fades out (Aron, 1 Dec: "the unlock is like instant with no animation"): the last band stays
+  // for one fade as long as the bucket card's own (120 ms), then goes. A new selection, a level change, reduced
+  // motion or no Web Animations (jsdom) drop it at once (canFade).
+  const lastSel = useRef<{ a: number; b: number; step: number } | null>(null)
+  const selOutRef = useRef<SVGGElement>(null)
+  const [hadSel, setHadSel] = useState(!!selS)
+  const [selOut, setSelOut] = useState<{ a: number; b: number; step: number } | null>(null)
+  if (!!selS !== hadSel) {
+    setHadSel(!!selS)
+    setSelOut(!selS && slide && lastSel.current && lastSel.current.step === level?.step && canFade() ? lastSel.current : null)
+  }
+  useEffect(() => {
+    lastSel.current = selS && level ? { a: selS[0], b: selS[1], step: level.step } : null
+  })
+  useLayoutEffect(() => {
+    const g = selOutRef.current
+    if (!selOut || !g) return
+    const fade = g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' })
+    fade.onfinish = () => setSelOut(null)
+    return () => {
+      fade.onfinish = null
+      fade.cancel()
+    }
+  }, [selOut])
 
   const bars = useMemo(() => {
     if (!level || !win || !R || !sChat || lanesIn) return null
@@ -404,17 +439,20 @@ export const SpChart = forwardRef<SpChartHandle, SpChartProps>(function SpChart(
         const v = laneSeries(d, L)
         if (!v || !L.trend) return null
         const sl = laneSlots(v, d.coverage, lineStep, ph)
-        return [{ key: L.key, color: L.trend.color ?? L.color, ...lanePaths(laneRuns(sl, movingAverage3(sl.v), y, minU), true, false, floor, false) }]
+        // smoothing A: the trend averages about TREND_SPAN_PX of chart at the settled zoom (triangle weights),
+        // so a long view reads as a calm line and a close one keeps today's 3-slot average
+        return [{ key: L.key, color: L.trend.color ?? L.color, ...lanePaths(laneRuns(sl, trendAverage(sl.v, trendWindow(lineStep * sxS)), y, minU), true, false, floor, false) }]
       }
       const src = L.lines ?? [{ key: L.key, color: L.color, values: laneSeries(d, L) }]
       return src.map(line => {
         if (!line.values) return { key: line.key, color: line.color, line: '', dots: '', fill: '' }
         const sl = laneSlots(line.values, d.coverage, lineStep, ph)
-        return { key: line.key, color: line.color, ...lanePaths(laneRuns(sl, sl.v, y, minU), !!L.smooth, L.kind === 'area', floor) }
+        const runs = laneRuns(sl, sl.v, y, minU)
+        return { key: line.key, color: line.color, ...lanePaths(L.held ? runs.map(heldKnots) : runs, !!L.smooth, L.kind === 'area', floor) }
       })
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lanesIn, LB, d, alignMs, lineStep, minLU])
+  }, [lanesIn, LB, d, alignMs, lineStep, minLU, sxS])
 
   const lines = useMemo(() => {
     if (!d || !layout || lanesIn) return null
@@ -725,6 +763,11 @@ export const SpChart = forwardRef<SpChartHandle, SpChartProps>(function SpChart(
       if (on) fitKick()
     }
     cursor()
+    if (m.fadeOld) {
+      stopFade(m.fade)
+      m.fade = level && before !== level.step && barLayerRef.current ? startFade(barLayerRef.current, m.fadeOld) : null
+      m.fadeOld = null
+    }
     if (m.settling) {
       m.settling = false
       gesture(false)
@@ -745,7 +788,12 @@ export const SpChart = forwardRef<SpChartHandle, SpChartProps>(function SpChart(
     if (t.startIndex !== r0.startIndex || t.endIndex !== r0.endIndex) setView({ range: { ...t }, moving: false })
     const offs = [
       vp.subscribeFrame(v => {
-        if (!frame.moving) gesture(true)
+        if (!frame.moving) {
+          // a new gesture cuts a running settle fade short
+          stopFade(m.fade)
+          m.fade = null
+          gesture(true)
+        }
         applyFrame(v, true)
         m.vis = v
         fitKick()
@@ -768,6 +816,7 @@ export const SpChart = forwardRef<SpChartHandle, SpChartProps>(function SpChart(
   }, [vp, hover])
 
   useEffect(() => () => void (fit.raf && typeof cancelAnimationFrame === 'function' && cancelAnimationFrame(fit.raf)), [fit])
+  useEffect(() => () => stopFade(m.fade), [m])
 
   useEffect(() => {
     const inv = () => void (rectRef.current = null)
@@ -958,8 +1007,10 @@ export const SpChart = forwardRef<SpChartHandle, SpChartProps>(function SpChart(
                 <g ref={reg} data-spc-scaled="">
                   <path ref={hovRef} className="spc-hov" />
                   {hatch && <path className="spc-hatch" d={hatch} fill={'url(#' + uid + ')'} />}
-                  <g className="spc-bars">{bars}</g>
-                  {laneRects}
+                  <g ref={barLayerRef} className="spc-barlayer">
+                    <g className="spc-bars">{bars}</g>
+                    {laneRects}
+                  </g>
                   {lanePathsAll && laneLines(lanePathsAll)}
                   {series('viewers', lines?.v)}
                   {series('emotes', lines?.e)}
@@ -971,6 +1022,11 @@ export const SpChart = forwardRef<SpChartHandle, SpChartProps>(function SpChart(
                       ? <SpSelBand key={level!.step} a={selS[0]} b={selS[1]} y0={R.y} y1={R.y + R.height} sx={sxS} settleMs={slide.settleMs} reduced={slide.reducedMotion ? slide.reducedMotion() : prefersReducedMotion()} />
                       : line('spc-sel', boxPath(selS[0], selS[1], R.y, R.y + R.height))
                     : selU && R && line('spc-sel', selBar ? boxPath(selU[0]!, selU[1]!, R.y, R.y + R.height) : rule((selU[0]! + selU[1]!) / 2, top, H))}
+                  {!selS && selOut && R && selOut.step === level?.step ? (
+                    <g ref={selOutRef} data-chart-selband-out="" aria-hidden="true">
+                      <SpSelBand a={selOut.a} b={selOut.b} y0={R.y} y1={R.y + R.height} sx={sxS} reduced />
+                    </g>
+                  ) : null}
                   <path ref={crossRef} className="spc-cross" vectorEffect="non-scaling-stroke" />
                   {liveU != null && line('spc-live-rule', rule(liveU, top, H))}
                   {lay(PANELS, 'scaled')}

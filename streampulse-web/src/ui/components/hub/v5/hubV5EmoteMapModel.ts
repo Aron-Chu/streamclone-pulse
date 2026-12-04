@@ -974,6 +974,79 @@ export function emoteSpike(data: HubEmoteMapData, a: HubEmoteAgg, win: HubEmoteW
   return { bars, peak, peakT: peak >= 0 ? starts[peak]! : 0, peakCount: peak >= 0 ? bars[peak]! : 0 }
 }
 
+/** A lock whose counted intervals all sit within an hour of each other (1A, hub keepers board 27 Nov). */
+export interface EmoteBurst {
+  /** How many intervals counted it. */
+  counted: number
+  /** It counted in one interval only. */
+  only: boolean
+}
+
+/**
+ * 1A: an emote whose top-10 intervals all sit within an hour reads as one
+ * burst, so the lock draws it zoomed to its busiest interval instead of as one
+ * bar in the window's ~240. null otherwise, and in a window of fewer than 30
+ * intervals, whose bars already read.
+ */
+export function emoteBurst(spike: EmoteSpike, bucketMinutes: number): EmoteBurst | null {
+  if (spike.peak < 0 || spike.bars.length < 30) return null
+  let first = -1
+  let last = -1
+  let counted = 0
+  spike.bars.forEach((c, i) => {
+    if (typeof c !== 'number' || !(c > 0)) return
+    if (first < 0) first = i
+    last = i
+    counted += 1
+  })
+  if (!counted || (last - first) * Math.max(1, bucketMinutes) >= 60) return null
+  return { counted, only: counted === 1 }
+}
+
+export interface BurstLabel {
+  /** The pin's label: its rate and stream, its rate alone, or none (its avatar still shows, and Who drove it lists it). */
+  show: 'full' | 'rate' | 'none'
+  /** Which way the label runs from its pin: left-aligned near the left edge, right-aligned near the right, else centred. */
+  side: 'l' | 'c' | 'r'
+}
+
+/** The longest stream name a burst pin's label spells out; a longer one ends in an ellipsis. */
+export const BURST_NAME_CHARS = 14
+
+/**
+ * 1A: which burst-card pins keep a label, so no two labels overlap and none
+ * runs off the card. The busiest stream labels first; a pin whose label would
+ * collide drops the name, then the label. Widths are estimated from the 12 px
+ * label type; names show only on a card 420 px or wider, as on the board.
+ */
+export function burstPinLabels(
+  pins: readonly { x: number; rate: string; name: string; uses: number }[],
+  width: number,
+): BurstLabel[] {
+  const out: BurstLabel[] = pins.map(() => ({ show: 'none', side: 'c' }))
+  if (!(width > 0)) return out
+  const taken: Array<[number, number]> = []
+  const order = pins.map((_, i) => i).sort((a, b) => pins[b]!.uses - pins[a]!.uses || a - b)
+  for (const i of order) {
+    const p = pins[i]!
+    const px = Math.min(1, Math.max(0, p.x)) * width
+    const rateW = p.rate.length * 7.2
+    const tries: Array<['full' | 'rate', number]> = []
+    if (width >= 420 && p.name) tries.push(['full', rateW + 4 + Math.min(p.name.length, BURST_NAME_CHARS) * 6.8])
+    tries.push(['rate', rateW])
+    for (const [show, w] of tries) {
+      const side = px - w / 2 < 0 ? 'l' : px + w / 2 > width ? 'r' : 'c'
+      const left = side === 'l' ? px - 10 : side === 'r' ? px + 10 - w : px - w / 2
+      if (left < 0 || left + w > width) continue
+      if (taken.some(([l, r]) => left < r + 8 && left + w > l - 8)) continue
+      taken.push([left, left + w])
+      out[i] = { show, side }
+      break
+    }
+  }
+  return out
+}
+
 const DAY: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }
 
 /** "Oct 12", "Oct 12–13", "Sep 30–Oct 2": the days from a to b. */

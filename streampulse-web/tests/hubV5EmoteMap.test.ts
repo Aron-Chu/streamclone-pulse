@@ -13,7 +13,9 @@ import {
   conveyorEmotes,
   conveyorRng,
   emoteAxisTicks,
+  burstPinLabels,
   emoteBarWords,
+  emoteBurst,
   emoteChange,
   emoteDrivers,
   emoteFlagKey,
@@ -571,6 +573,48 @@ describe('the spike bars (C1, 10-30)', () => {
     expect(s.bars).toEqual([null, null, 9, null, null])
     expect(s).toMatchObject({ peak: 2, peakT: T0 + 17 * 6 * MIN, peakCount: 9 })
     expect(emoteSpike(d, p, 15)).toEqual({ bars: [null, null], peak: -1, peakT: 0, peakCount: 0 })
+  })
+})
+
+describe('the burst card (1A, 11-27 board)', () => {
+  // a 24 h window of six-minute intervals: 240 bars, with top-10 counts where given
+  const spike = (at: Record<number, number>, n = 240) => {
+    const bars: Array<number | null | undefined> = Array.from({ length: n }, (_, i) => (at[i] != null ? at[i]! : null))
+    const peak = Object.keys(at).map(Number).sort((x, y) => (at[y]! - at[x]!) || x - y)[0] ?? -1
+    return { bars, peak, peakT: 0, peakCount: peak >= 0 ? at[peak]! : 0 }
+  }
+
+  it('shows for one top-10 interval, and for several that sit within an hour', () => {
+    expect(emoteBurst(spike({ 120: 279 }), 6)).toEqual({ counted: 1, only: true })
+    // 9 intervals apart is 54 minutes
+    expect(emoteBurst(spike({ 120: 40, 125: 90, 129: 12 }), 6)).toEqual({ counted: 3, only: false })
+  })
+
+  it('keeps the bars when the intervals spread over an hour, or the window is short', () => {
+    // 10 intervals apart is 60 minutes
+    expect(emoteBurst(spike({ 120: 40, 130: 90 }), 6)).toBeNull()
+    expect(emoteBurst(spike({ 3: 40 }, 20), 6)).toBeNull()
+    expect(emoteBurst(spike({}), 6)).toBeNull()
+  })
+
+  it('labels pins without overlap or spill: the busiest first, then the rate alone, then none', () => {
+    const pin = (x: number, uses: number, name = 'HasanAbi') => ({ x, rate: `${uses}/min`, name, uses })
+    // a wide card: both names fit far apart
+    expect(burstPinLabels([pin(0.2, 33), pin(0.8, 12)], 700)).toEqual([{ show: 'full', side: 'c' }, { show: 'full', side: 'c' }])
+    // the same minute: the busier keeps its label, the other drops it
+    expect(burstPinLabels([pin(0.5, 12), pin(0.5, 33)], 700).map((l) => l.show)).toEqual(['none', 'full'])
+    // a phone card: rates only, and an edge pin runs its label inward
+    expect(burstPinLabels([pin(0.05, 33), pin(0.97, 12)], 358)).toEqual([{ show: 'rate', side: 'l' }, { show: 'rate', side: 'r' }])
+    // nearby pins on a wide card: the second drops its name before its rate
+    expect(burstPinLabels([pin(0.4, 33), pin(0.55, 20)], 700).map((l) => l.show)).toEqual(['full', 'rate'])
+    expect(burstPinLabels([pin(0.5, 33)], 0)).toEqual([{ show: 'none', side: 'c' }])
+  })
+
+  it('counts no gaps or outages as intervals', () => {
+    const s = spike({ 120: 50 })
+    s.bars[10] = undefined
+    s.bars[200] = 0
+    expect(emoteBurst(s, 6)).toEqual({ counted: 1, only: true })
   })
 })
 

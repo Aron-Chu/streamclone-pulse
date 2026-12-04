@@ -134,11 +134,14 @@ export function screenerDown(live: readonly HubLiveChannel[]): boolean {
 export const HUB_CHAT_COUNTS_DOWN = 'Chat counts are unavailable right now.'
 /**
  * H1 (11-19): one outage of the 5-minute counts said so in three places (Busiest now, Picking up now, Where chat is).
- * Busiest now says it once, and the other two step aside until the counts are back.
+ * Busiest now says it once. Since 11-29 (Aron: "why did where chat is disappear") Where chat is keeps its place beside the
+ * emote map: on the recent average when there is one, else its empty line, so this line names it only then.
  */
 export const HUB_COUNTS_DOWN_REST = 'Picking up now and Where chat is come back with them.'
-/** Over Busiest now's recent averages, while the 5-minute counts are down. */
-export const HUB_COUNTS_DOWN_AVG = '5-minute chat counts are unavailable, so these rank by each channel’s recent average. ' + HUB_COUNTS_DOWN_REST
+/** Picking up now's part of the line, when Where chat is shows the recent average (11-29). */
+export const HUB_COUNTS_DOWN_LATEST = 'Picking up now comes back with them.'
+/** Over Busiest now's recent averages, while the 5-minute counts are down; Where chat is shares out the same average. */
+export const HUB_COUNTS_DOWN_AVG = '5-minute chat counts are unavailable, so these and Where chat is use each channel’s recent average. ' + HUB_COUNTS_DOWN_LATEST
 
 /** The hub windows whose reply averages row chatPerMin over up to 35 minutes (HubChatBasis); 7d and longer look back 47 minutes or more. */
 const AVG_35_WINDOWS: ReadonlySet<string> = new Set(['30m', '24h'])
@@ -260,8 +263,10 @@ export function whereChatIs(live: readonly HubLiveChannel[], limit = 10, windowK
   return { top: all.slice(0, limit), rest: all.slice(limit), all, counted: ok.length, noWindow: synced - ok.length, down: screenerDown(live), basis }
 }
 
-export function whereChatIsTip(games: HubWhereChatIs): string {
-  const rest = games.rest.reduce((sum, g) => sum + g.chatShare, 0)
+/** `shown`: the rows on screen, so the tip's "other games" match the footer (11-29); else the answer's own top. */
+export function whereChatIsTip(games: HubWhereChatIs, shown = games.top.length): string {
+  const others = games.all.slice(shown)
+  const rest = others.reduce((sum, g) => sum + g.chatShare, 0)
   // the recent average says what it is and why (candidate, 10-30)
   const lead = games.basis === 'avg_35'
     ? `The 5-minute counts did not load, so this is each game’s share of recent average chat messages per minute (each channel’s average over up to the last 35 minutes, minutes with data only, so it can cover much less), across the ${formatHubInt(games.counted)} synced channels with a chat average among the 500 biggest live channels we track`
@@ -270,7 +275,7 @@ export function whereChatIsTip(games: HubWhereChatIs): string {
       + (games.noWindow > 0 ? ` (${games.noWindow} more ${games.noWindow === 1 ? 'has' : 'have'} none yet)` : '')
   return lead
     + '. It is not a share of all of Twitch: Twitch has tens of thousands of live channels and no one counts chat on all of them, so a Twitch-wide figure would be a guess. The game is each channel’s current category. '
-    + (games.rest.length ? `The other ${games.rest.length} games share ${rest.toFixed(1)}%. ` : '')
+    + (others.length ? `The other ${others.length} games share ${rest.toFixed(1)}%. ` : '')
     + 'Click a game to list its channels below.'
 }
 
@@ -283,8 +288,21 @@ export function gameAria(game: HubGameShare, pressed: boolean, basis: HubChatBas
 
 /* ---------- Where chat is as a ranked rack (R5-22, mockup hub-rack.js) ---------- */
 
-/** Rows the rack holds: eight under one share bar, at every width (9A, 11-22; it was 10, or 16 in two columns). */
+/** Rows the rack holds at least: eight under one share bar, at every width (9A, 11-22; it was 10, or 16 in two columns). */
 export const HUB_RACK_ROWS = 8
+/** Rows the rack holds at most, when the emote map beside it makes the row tall (11-29). */
+export const HUB_RACK_MAX_ROWS = 16
+/** The smallest row the list fills with; rows grow to 60 px, so a list of this many fills its height (11-29). */
+const RACK_ROW_MIN_PX = 52
+
+/**
+ * How many games fill a list `height` px tall (11-29, Aron: Where chat is should "fill to the bottom" beside the emote
+ * map): eight at least, sixteen at most, each row 52 to 60 px.
+ */
+export function rackRowsFor(height: number): number {
+  if (!Number.isFinite(height) || height <= 0) return HUB_RACK_ROWS
+  return Math.min(HUB_RACK_MAX_ROWS, Math.max(HUB_RACK_ROWS, Math.floor(height / RACK_ROW_MIN_PX)))
+}
 
 /** "The other 12 games: 8.4% of chat" under the first `shown` rows. */
 export function rackFoot(games: Pick<HubWhereChatIs, 'all'>, shown: number): string {
