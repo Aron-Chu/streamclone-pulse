@@ -84,8 +84,13 @@ function BandSegments({ ctx, segments, highlightedKey, onHoverKey, onZoom }: Ban
         // (fix, 12-04) a segment narrower than a 24px target (WCAG 2.5.8) gets a hit area up to 24px wide, centred on it.
         // It reaches over a wider neighbour's edge but stops at a narrow neighbour's, so each short game keeps its own strip.
         if (box.width < BAND_MIN_TARGET_PX) {
-          const narrow = (other: typeof box | undefined) => Boolean(other && !other.hidden && other.width < BAND_MIN_TARGET_PX)
-          const stopLeft = narrow(boxes[index - 1]), stopRight = narrow(boxes[index + 1])
+          // The nearest shown segment on each side: one under 2px is hidden, and must not hide a short game beyond it.
+          const shown = (step: number) => {
+            for (let i = index + step; i >= 0 && i < boxes.length; i += step) if (!boxes[i]!.hidden) return boxes[i]
+            return undefined
+          }
+          const narrow = (other: typeof box | undefined) => Boolean(other && other.width < BAND_MIN_TARGET_PX)
+          const stopLeft = narrow(shown(-1)), stopRight = narrow(shown(1))
           el.setAttribute('data-narrow', '')
           if (stopLeft || stopRight) el.setAttribute('data-hit-stop', stopLeft && stopRight ? 'both' : stopLeft ? 'left' : 'right')
           else el.removeAttribute('data-hit-stop')

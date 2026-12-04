@@ -124,6 +124,17 @@ describe('SessionSpChart category band', () => {
     expect(wide!.hasAttribute('data-narrow')).toBe(false)
   })
 
+  it('stops at the next short game across a hidden one in between', () => {
+    // Five seconds of Chess is under 2 px, so it is hidden; the short games on either side still stop at each other.
+    const { container } = renderBand([
+      game(1, 'Just Chatting', 0, 300), game(2, 'Chess', 300, 5), game(3, 'Elden Ring', 305, 300), game(4, 'Balatro', 605, 11_995),
+    ])
+    const [first, hidden, third] = bandSegments(container)
+    expect(hidden!.style.display).toBe('none')
+    expect(first!.getAttribute('data-hit-stop')).toBe('right')
+    expect(third!.getAttribute('data-hit-stop')).toBe('left')
+  })
+
   it('lights the Games played row from the band, and the band from the Games played row', () => {
     const { container } = renderBand(GAMES)
     const segment = screen.getByRole('button', { name: 'Elden Ring, zoom to this segment' })
