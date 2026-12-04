@@ -57,15 +57,40 @@ it('sends a History address to the river, keeping its creator', async () => {
   expect(screen.queryAllByRole('tab')).toHaveLength(0)
 })
 
-it('says the archive’s dates could not be checked instead of showing an empty archive, and offers Latest', async () => {
+it('says the archive isn’t open when it answers unavailable, instead of showing an empty archive, and offers Latest', async () => {
+  const availability = vi.spyOn(availabilityTransport, 'fetchRankedAvailability').mockRejectedValue(normalizeApiError(503, { error: 'discovery_unavailable' }))
+  renderMoments('/analytics/moments')
+  await screen.findByRole('heading', { name: 'The archive isn’t open.' })
+  expect(screen.getByText('It may not be switched on yet. Live now still shows what’s on.')).toBeTruthy()
+  expect(screen.queryByText(/temporarily unavailable|Try again later/)).toBeNull()
+  expect(screen.queryByText(/No moments/)).toBeNull()
+  expect(availability).toHaveBeenCalledTimes(1)
+  fireEvent.click(screen.getByRole('button', { name: 'Check again' }))
+  await waitFor(() => expect(availability).toHaveBeenCalledTimes(2))
+  await screen.findByRole('heading', { name: 'The archive isn’t open.' })
+  fireEvent.click(screen.getByRole('link', { name: 'Browse Latest moments' }))
+  expect(screen.getByRole('tab', { name: 'Latest' }).getAttribute('aria-selected')).toBe('true')
+})
+
+it('a shared moment on an archive that isn’t open says so in the same words as the page', async () => {
   vi.spyOn(availabilityTransport, 'fetchRankedAvailability').mockRejectedValue(normalizeApiError(503, { error: 'discovery_unavailable' }))
+  renderMoments(`/analytics/moments?day=${daysBefore(1)}&pick=dm_${'1'.repeat(32)}`)
+  await screen.findByText('The archive isn’t open, so this moment can’t be found yet.')
+  expect(screen.queryByText(/dates couldn’t be checked/)).toBeNull()
+})
+
+it('still says the dates couldn’t be checked for any other failure', async () => {
+  vi.spyOn(availabilityTransport, 'fetchRankedAvailability').mockRejectedValue(normalizeApiError(500, { error: 'internal' }))
+  renderMoments('/analytics/moments')
+  await screen.findByRole('heading', { name: 'The archive’s dates couldn’t be checked.' })
+  expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy()
+})
+
+it('keeps the old words for a 503 with any other code', async () => {
+  vi.spyOn(availabilityTransport, 'fetchRankedAvailability').mockRejectedValue(normalizeApiError(503, { error: 'upstream_busy' }))
   renderMoments('/analytics/moments')
   await screen.findByRole('heading', { name: 'The archive’s dates couldn’t be checked.' })
   expect(screen.getByText(/certified date range is temporarily unavailable/)).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy()
-  expect(screen.queryByText(/No moments/)).toBeNull()
-  fireEvent.click(screen.getByRole('link', { name: 'Browse Latest moments' }))
-  expect(screen.getByRole('tab', { name: 'Latest' }).getAttribute('aria-selected')).toBe('true')
 })
 
 it('hides an archive answer for other dates than the ones checked', async () => {

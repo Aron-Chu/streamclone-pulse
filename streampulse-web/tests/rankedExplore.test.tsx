@@ -71,7 +71,7 @@ it('keeps explicit Explore and distinguishes 503 from empty with visible reset a
   render(<MemoryRouter initialEntries={['/analytics/moments?view=explore']}><AnalyticsMomentsPage /></MemoryRouter>)
   await waitFor(() => expect(screen.getByRole('tab', { name: 'Explore' }).getAttribute('aria-selected')).toBe('true'))
   await screen.findByRole('heading', { name: 'Ranked moments unavailable' })
-  expect(screen.getByText(/certified date range is temporarily unavailable/)).toBeTruthy()
+  expect(screen.getByText(/archive may not be switched on yet/)).toBeTruthy()
   expect(screen.queryByText(/No ranked moments/)).toBeNull()
   expect(screen.queryByRole('heading', { name: 'Most active detected moments' })).toBeNull()
   expect(screen.getByRole('button', { name: 'Reset Explore' })).toBeTruthy()

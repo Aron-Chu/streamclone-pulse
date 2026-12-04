@@ -589,8 +589,8 @@ type Archive = 'checking' | 'failed' | 'unavailable' | 'empty' | 'ready'
  * A shared moment (?day=…&pick=…) while its day is read: the link stays in the address the whole time,
  * up to five pages are read for it, then the reader can look further, retry a failed read, or show the day.
  */
-function SharedPick({ store, target, scope, archive, from, inArchive, filtered, phone, onFound, onRetryArchive, onShowDay, onClose }: {
-  store: RiverStore; target: PickTarget; scope: RankedScope; archive: Archive; from: string; inArchive: boolean; filtered: boolean; phone: boolean
+function SharedPick({ store, target, scope, archive, notOpen = false, from, inArchive, filtered, phone, onFound, onRetryArchive, onShowDay, onClose }: {
+  store: RiverStore; target: PickTarget; scope: RankedScope; archive: Archive; notOpen?: boolean; from: string; inArchive: boolean; filtered: boolean; phone: boolean
   onFound: (moment: RankedMoment) => void; onRetryArchive: () => void; onShowDay: (day: string) => void; onClose: () => void
 }) {
   const reading = archive === 'ready' && inArchive
@@ -612,7 +612,7 @@ function SharedPick({ store, target, scope, archive, from, inArchive, filtered, 
   const date = riverDayLong(target.day)
   const loaded = read?.items.length ?? 0
   const message = status === 'checking' ? 'Checking which days the archive holds…'
-    : status === 'archive-failed' ? 'The archive’s dates couldn’t be checked, so this moment can’t be found yet.'
+    : status === 'archive-failed' ? notOpen ? 'The archive isn’t open, so this moment can’t be found yet.' : 'The archive’s dates couldn’t be checked, so this moment can’t be found yet.'
       : status === 'empty' ? 'The archive has no settled days yet, so this moment can’t be found yet.'
       : status === 'unavailable' ? 'This server’s archive can’t list days yet, so this moment can’t be opened here.'
         : status === 'outside' ? from && target.day < from ? `${date} is before the archive starts on ${riverDateLong(from)}.`
@@ -930,8 +930,11 @@ export function MomentsRiver({ avatar }: { avatar: Avatar }) {
   const archive: Archive = ready ? 'ready' : retention.notDeployed ? 'unavailable' : retention.error || archiveChanged ? 'failed' : retention.empty ? 'empty'
     : retention.loading || !from ? 'checking' : 'unavailable'
   const swept = retention.archive?.sweptAt ?? null
+  // The archive answered unavailable: switched off, or a read failed. Same rank as any other error, under "dates changed".
+  const notOpen = !ready && !archiveChanged && retention.notOpen
   const notice = retention.notDeployed ? <Notice title="The archive isn’t on this server yet." body="Live now still shows what’s on." />
     : archiveChanged ? <Notice title="The archive’s dates changed." body="Check again to see which days are settled." retry={invalidateArchive} />
+    : notOpen ? <Notice title="The archive isn’t open." body="It may not be switched on yet. Live now still shows what’s on." retry={retention.refresh} retryLabel="Check again" />
     : !ready && retention.error ? <Notice title="The archive’s dates couldn’t be checked." body={retention.error} retry={retention.refresh} />
       : !ready && retention.empty ? <Notice title={swept == null ? 'The archive hasn’t been built yet.' : 'No settled days yet.'}
         body={`${swept == null ? 'Its first sweep hasn’t run. ' : ''}A day joins once it’s over and its streams have ended and settled. Live now shows what’s on.`}
@@ -1016,7 +1019,7 @@ export function MomentsRiver({ avatar }: { avatar: Avatar }) {
       onPick={pickDay} onClose={closePicker} /> : null}
     {opened ? <RiverDetail store={store} opened={opened} query={query} phone={phone} motion={motion} avatar={avatar} categoryId={categoryId} gameName={gameName} creator={creator}
       onMove={moveMoment} onClose={closeMoment} onShowDay={showDay} />
-      : !legacyGame && target && pickScope ? <SharedPick store={store} target={target} scope={pickScope} archive={archive} from={from} inArchive={inArchive}
+      : !legacyGame && target && pickScope ? <SharedPick store={store} target={target} scope={pickScope} archive={archive} notOpen={notOpen} from={from} inArchive={inArchive}
         filtered={Boolean(categoryId || creator)} phone={phone} onFound={foundPick} onRetryArchive={archiveChanged ? invalidateArchive : retention.refresh} onShowDay={showDay} onClose={closeMoment} /> : null}
   </div>
 }
