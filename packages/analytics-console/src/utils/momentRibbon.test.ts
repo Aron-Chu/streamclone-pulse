@@ -24,9 +24,9 @@ describe('buildMomentRibbon', () => {
     expect(buildMomentRibbon({ rollups: [rollup(0, 1, true)], streamStartedAt: START })).toBeNull()
   })
 
-  it("runs the stream in six-minute cells, split at each game change, to the chart's last minute row", () => {
+  it("runs the stream in six-minute cells, split at each game change, to the chart's last minute with data", () => {
     const model = buildMomentRibbon({
-      // minutes 30 to 39 are rows the backend marked missing: the chart plots them as a gap, and so does the ribbon
+      // minutes 30 to 39 are trailing rows the backend marked missing: the chart ends at minute 29, and so does the ribbon
       rollups: [...Array.from({ length: 30 }, (_, m) => rollup(m, m)), ...Array.from({ length: 10 }, (_, m) => rollup(30 + m, undefined, true))],
       streamStartedAt: START,
       games: [
@@ -35,13 +35,22 @@ describe('buildMomentRibbon', () => {
         { gameName: 'Elden Ring', offsetSeconds: 25 * 60, durationSeconds: 900 },
       ],
     })!
-    expect(model.minutes).toBe(40)
+    expect(model.minutes).toBe(30)
     // the first game always starts the stream; a repeat of one game is one segment
-    expect(model.segments.map((s) => [s.name, s.fromMinute, s.toMinute])).toEqual([['Just Chatting', 0, 20], ['Elden Ring', 20, 40]])
+    expect(model.segments.map((s) => [s.name, s.fromMinute, s.toMinute])).toEqual([['Just Chatting', 0, 20], ['Elden Ring', 20, 30]])
     expect(model.segments[0]!.cells.map((c) => [c.fromMinute, c.toMinute, c.busiest]))
       .toEqual([[0, 6, 5], [6, 12, 11], [12, 18, 17], [18, 20, 19]])
-    // minutes 30 to 39 were never measured: no shade, never a quiet one
-    expect(model.segments[1]!.cells.slice(-2).map((c) => [c.busiest, c.shade])).toEqual([[null, null], [null, null]])
+    expect(model.segments[1]!.cells.map((c) => [c.fromMinute, c.toMinute, c.busiest])).toEqual([[20, 26, 25], [26, 30, 29]])
+  })
+
+  it('leaves a gap inside the stream unshaded, never a quiet cell', () => {
+    const model = buildMomentRibbon({
+      // minutes 12 to 23 were never measured; minutes 24 to 29 were
+      rollups: [...Array.from({ length: 12 }, (_, m) => rollup(m, m)), ...Array.from({ length: 12 }, (_, m) => rollup(12 + m, undefined, true)), ...Array.from({ length: 6 }, (_, m) => rollup(24 + m, 24 + m))],
+      streamStartedAt: START,
+    })!
+    expect(model.minutes).toBe(30)
+    expect(model.segments[0]!.cells.map((c) => [c.fromMinute, c.busiest, c.shade == null])).toEqual([[0, 5, false], [6, 11, false], [12, null, true], [18, null, true], [24, 29, false]])
   })
 
   it("shades by this stream's own range: cuts at the 60th, 85th and 95th percentile of its cells", () => {

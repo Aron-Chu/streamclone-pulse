@@ -7,6 +7,7 @@
  * read as zero) and the session's game segments. The four shades follow this stream's own range (cuts at the 60th,
  * 85th and 95th percentile of its cells), as the chart's height follows its own peak. No scoring here (F8).
  */
+import { rollupHasMinuteData } from '@streampulse/pulse-charts'
 import type { AnalyticsMinuteRollup } from '../apiTypes.ts'
 import type { MomentRowGameSegment } from './momentRowDisplay.ts'
 
@@ -95,13 +96,14 @@ function shadeOf(value: number, cuts: readonly [number, number, number] | null, 
 }
 
 /**
- * The last minute the chart plots: its last rollup row, a missing one included (AnalyticsChart's
- * minuteRollupEndOffsetSeconds). The ribbon ends there too, never at the stream's recorded end, which can come hours
- * after the last minute (a session closed late) and would leave the ribbon's right side empty.
+ * The last minute the chart plots: its newest minute with data (AnalyticsChart's plotEndMinutes, which drops trailing
+ * missing or empty rows through rollupsThroughMinute). The ribbon ends there too, never at the stream's recorded end,
+ * which can come hours after the last minute (a session closed late) and would leave the ribbon's right side empty.
  */
 function lastRollupMinute(rollups: AnalyticsMinuteRollup[] | null | undefined, start: number): number {
   let last = -1
   for (const rollup of rollups ?? []) {
+    if (!rollupHasMinuteData(rollup)) continue
     const at = Date.parse(rollup.minuteTs)
     if (Number.isFinite(at)) last = Math.max(last, Math.floor((at - start) / 60_000))
   }

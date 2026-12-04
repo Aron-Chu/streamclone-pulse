@@ -348,6 +348,8 @@ function useDetailExit(node: ReactNode): { leaving: ReactNode; ref: RefObject<HT
     return () => {
       fade.onfinish = null
       fade.cancel()
+      // the same div holds a card reopened within the fade: give it the tab order back
+      el.inert = false
     }
   }, [leaving])
   return { leaving, ref }

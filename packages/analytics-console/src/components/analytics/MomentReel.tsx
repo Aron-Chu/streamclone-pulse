@@ -581,5 +581,6 @@ export function reelNote(args: {
   const live = recording ?? reason === 'recording'
   // Cards that mix covers and emotes (xQc, 25 Nov: ROB RUN, then two Just Chatting) name both, never box art alone.
   if (!live && hasArt && hasEmote) return `${PREVIEW_UNAVAILABLE_COPY} Pictures are the game's box art or the moment's top emote.`
+  if (!live && hasEmote) return `${PREVIEW_UNAVAILABLE_COPY} Pictures are the moment's top emote.`
   return previewMissLine({ recording: live, hasArt })
 }

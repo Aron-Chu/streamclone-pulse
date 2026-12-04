@@ -113,6 +113,10 @@ describe('MomentReel helpers', () => {
     expect(reelNote({ frame: null, reason: 'no_storyboard', loading: false, hasArt: true, hasEmote: true }))
       .toBe("Preview frames aren't available right now. Pictures are the game's box art or the moment's top emote.")
     expect(reelNote({ frame: null, reason: 'no_storyboard', loading: false, hasArt: true, hasEmote: true, recording: true })).toBe('No preview frames while live.')
+    // top emotes only, no cover: the line names the emote
+    expect(reelNote({ frame: null, reason: 'no_storyboard', loading: false, hasArt: false, hasEmote: true }))
+      .toBe("Preview frames aren't available right now. Pictures are the moment's top emote.")
+    expect(reelNote({ frame: null, reason: 'no_storyboard', loading: false, hasArt: false, hasEmote: true, recording: true })).toBe('No preview frames while live.')
     expect(reelNote({ frame: null, reason: null, loading: true, hasArt: true })).toBeNull()
   })
 
