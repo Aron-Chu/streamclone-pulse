@@ -84,7 +84,7 @@ export function PlotOnChartStrip({
     // data-chart-action, as the minute table and the selected detail carry: a press on the bar or its panel is
     // not outside the chart, so a pinned minute stays pinned (Aron, 2026-11-22).
     <div className="relative" data-chart-overlay-selector data-chart-action="true">
-      {/* A click anywhere on the bar opens or closes the panel; its buttons (×, Add emote) do their own thing. */}
+      {/* A click anywhere on the bar opens or closes the panel; its buttons (an emote, Add emote) do their own thing. */}
       <div
         ref={barRef}
         onClick={event => {
@@ -99,12 +99,14 @@ export function PlotOnChartStrip({
           const emote = emoteOf(key)
           const name = emote?.name ?? parseEmoteKey(key).name
           const color = emoteChartColorForKey(key, plottedKeys)
+          // The whole emote is the remove button (Aron, 1 Dec: "click on the emote it unlocks instead of having to aim
+          // for the x"); the × stays as the sign of what a click does.
           return (
-            <span key={key} className="inline-flex min-h-11 min-w-0 max-w-full items-center gap-1 rounded border px-1.5 py-0.5 text-xs" style={{ borderColor: `${color}80`, color }} title={name} data-chart-overlay-plotted={key} data-session-emote-token={key}>
+            <button key={key} type="button" aria-label={`Remove ${name} from the chart`} className="group inline-flex min-h-11 min-w-0 max-w-full items-center gap-1 rounded border px-1.5 py-0.5 text-xs transition-colors hover:bg-slate-400/10" style={{ borderColor: `${color}80`, color }} title={name} data-chart-overlay-plotted={key} data-session-emote-token={key} data-session-emote-remove={key} onClick={() => { onToggleEmote(key); addRef.current?.focus() }}>
               <ConsoleEmoteImg src={emote ? getEmoteImageUrl(emote) : undefined} name={name} className="sc-ov-pop h-4 w-4 object-contain" fallbackClassName="sc-ov-pop inline-flex h-4 w-4 items-center justify-center text-xs font-bold text-slate-400" />
               <span className="max-w-32 truncate">{name}</span>
-              <button type="button" aria-label={`Remove ${name} from the chart`} data-session-emote-remove={key} className="relative grid h-5 w-5 shrink-0 place-items-center rounded text-xs" onClick={() => { onToggleEmote(key); addRef.current?.focus() }}>×</button>
-            </span>
+              <span aria-hidden="true" className="grid h-5 w-5 shrink-0 place-items-center rounded text-xs opacity-70 transition-opacity group-hover:opacity-100">×</span>
+            </button>
           )
         })}
         {/* With one short emote the row fits from 390 px with ~6 px to spare (Windows fonts; Linux renders Inter

@@ -46,7 +46,7 @@ for (const width of [390, 768]) {
       expect(a.x < b.x+b.width-.5 && a.x+a.width > b.x+.5 && a.y < b.y+b.height-.5 && a.y+a.height > b.y+.5, `overlap ${targets[i].name}/${targets[j].name}`).toBe(false)
     }
     const first = targets.find(t => t.remove)!
-    // Press the retained expanded target above the visible20px icon, not just its centre.
+    // Press near the chip's top edge, not just its centre: the whole 44 px chip is the remove button (1 Dec).
     const hit = { x:first.physical.x+first.physical.width/2, y:first.effective.y+2 }
     expect(await page.evaluate(({x,y}) => Boolean(document.elementFromPoint(x,y)?.closest('[data-session-emote-remove]')),hit)).toBe(true)
     await page.mouse.click(hit.x, hit.y)

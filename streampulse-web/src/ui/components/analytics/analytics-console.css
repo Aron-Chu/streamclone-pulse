@@ -49,7 +49,7 @@
     transition-duration: 140ms, 140ms, 140ms, 140ms, 140ms, 70ms, 200ms;
   }
   /* wide targets dip less */
-  .sc-analytics-console .analytics-console :is(.ssr-rc, .ssr-row, [data-chart-overlay-selector] > button, [data-stream-recap-row] button, .ssc-band):not(:disabled):active {
+  .sc-analytics-console .analytics-console :is(.ssr-rc, .ssr-row, [data-chart-overlay-selector] > button, .ssc-band):not(:disabled):active {
     scale: .985;
   }
 }

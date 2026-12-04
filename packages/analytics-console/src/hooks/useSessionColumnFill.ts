@@ -256,13 +256,11 @@ export function useSessionColumnFill(
  */
 export function useEdgeFade<T extends HTMLElement>(fade = 24): (el: T | null) => void {
   const detach = useRef<(() => void) | null>(null)
-  useEffect(() => () => {
+  const node = useRef<T | null>(null)
+  const attach = useCallback((el: T | null) => {
     detach.current?.()
     detach.current = null
-  }, [])
-  return useCallback((el: T | null) => {
-    detach.current?.()
-    detach.current = null
+    node.current = el
     if (!el) return
     let frame = 0
     const update = () => {
@@ -302,4 +300,14 @@ export function useEdgeFade<T extends HTMLElement>(fade = 24): (el: T | null) =>
       swaps?.disconnect()
     }
   }, [fade])
+  // A scroller that mounts with its component: React 18's StrictMode runs this cleanup once without calling the
+  // ref again, which left it with no fade in dev (seen on the Moments list, 2026-11-28). Re-attach when that happens.
+  useEffect(() => {
+    if (node.current && !detach.current) attach(node.current)
+    return () => {
+      detach.current?.()
+      detach.current = null
+    }
+  }, [attach])
+  return attach
 }
