@@ -326,13 +326,22 @@ export function StreamSidebar({
               const badgeTone =
                 syncBadge === 'syncing'
                   ? 'bg-violet-500/10 text-violet-300'
-                  : syncBadge === 'synced'
-                    ? 'bg-emerald-500/10 text-emerald-300'
-                    : syncBadge === 'partial'
-                      ? 'bg-amber-500/10 text-amber-300'
                   : syncBadge === 'unknown'
                     ? 'bg-white/[0.06] text-zinc-400'
                     : 'bg-amber-500/10 text-amber-300'
+              // A synced row has no badge: one every row carries says nothing, so only the exceptions show (audit P3, 12-04).
+              const rowBadge = rowLive ? (
+                <span className="rounded bg-red-500/15 px-1.5 py-0.5 text-xs font-black uppercase text-red-300" data-stream-row-live>
+                  Live
+                </span>
+              ) : syncBadge === 'synced' ? null : (
+                <span
+                  className={`rounded px-1.5 py-0.5 text-xs font-black uppercase ${badgeTone}`}
+                  title={streamSyncBadgeTitle(syncBadge, stream, syncEvidence)}
+                >
+                  {streamSyncBadgeLabel(syncBadge)}
+                </span>
+              )
 
               return (
                 <Link
@@ -352,22 +361,13 @@ export function StreamSidebar({
                   >
                     {streamTitle}
                   </div>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                    {/* Covers + names, not the uppercase "Games played: …" chip (GP-4, candidate, 10-30). */}
-                    {games.length ? <StreamRowGames games={games} /> : null}
-                    {rowLive ? (
-                      <span className="rounded bg-red-500/15 px-1.5 py-0.5 text-xs font-black uppercase text-red-300" data-stream-row-live>
-                        Live
-                      </span>
-                    ) : (
-                      <span
-                        className={`rounded px-1.5 py-0.5 text-xs font-black uppercase ${badgeTone}`}
-                        title={streamSyncBadgeTitle(syncBadge, stream, syncEvidence)}
-                      >
-                        {streamSyncBadgeLabel(syncBadge)}
-                      </span>
-                    )}
-                  </div>
+                  {games.length || rowBadge ? (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      {/* Covers + names, not the uppercase "Games played: …" chip (GP-4, candidate, 10-30). */}
+                      {games.length ? <StreamRowGames games={games} /> : null}
+                      {rowBadge}
+                    </div>
+                  ) : null}
                   {isActive && activeMinutesUnavailable ? (
                     <p className="mt-1.5 text-xs font-semibold leading-snug text-amber-200/80">
                       Session metadata synced; minute chart unavailable — try refresh or pick another session.

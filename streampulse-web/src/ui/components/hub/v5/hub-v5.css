@@ -2657,6 +2657,8 @@
   .hv5-busiest { margin-top: 12px; width: 100%; max-width: none; }
   .hv5-tops, .hv5-latest { width: 100%; max-width: none; }
 }
+/* beside Picking up now it lists 7 (TOP_LIST_ROWS_BESIDE, audit P3 12-04), and waits in their height: 43 + 7 x 45 */
+@media (min-width: 1200px) and (max-width: 1535px) { .hv5-tops[data-wait] { min-height: 358px; } }
 /* L1 (11-16): from 1536 px Picking up now is the column on the right again, as on 11-08 before B1 (11-11) moved it under
    the chart; under 1536 px B1's order stays. A (11-28, board hub-top-moments-side-20261128): Top moments today heads that
    column beside Busiest now and Top emotes, and Picking up now follows from the chart down, staying in view while the

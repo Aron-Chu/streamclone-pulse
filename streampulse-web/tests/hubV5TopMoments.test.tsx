@@ -23,7 +23,7 @@ vi.mock('../src/lib/momentsFeed', async (importOriginal) => ({
 import { formatLiftRatio, formatLiftWords } from '@streampulse/pulse-core'
 import { HubV5PickingUp, UP_DOWN, UP_FIRST, upOld } from '../src/ui/components/hub/v5/HubV5PickingUp'
 import { feedClockFloor } from '../src/ui/components/hub/v5/hubV5FeedModel'
-import { HubV5TopList, TOP_DAY_KEY, TOP_LIST_ROWS, useTopToday } from '../src/ui/components/hub/v5/HubV5TopMoments'
+import { HubV5TopList, TOP_BESIDE_QUERY, TOP_DAY_KEY, TOP_LIST_ROWS, TOP_LIST_ROWS_BESIDE, useTopToday } from '../src/ui/components/hub/v5/HubV5TopMoments'
 import { hubTopRows, topFeedRows } from '../src/ui/components/hub/v5/hubV5TopModel'
 
 /** The backend as the list reads it: the window, the verdict and the game filter the moments, the total and the games facet. */
@@ -129,6 +129,18 @@ describe('Top moments today from the Moments list (the still list, H1)', () => {
     expect(within(tops()).queryAllByRole('button', { name: /^\d\. / })).toHaveLength(0)
     // Picking up has none of the day's rows
     expect(rail().querySelector('.hv5-tm-it')).toBeNull()
+  })
+
+  it('beside Picking up now (1200 to 1535 px) lists 7 and waits in 7, so no band is left under it (audit P3, 12-04)', async () => {
+    vi.stubGlobal('matchMedia', (media: string) => ({ media, matches: media === TOP_BESIDE_QUERY, addEventListener() {}, removeEventListener() {} }))
+    try {
+      const { rerender } = render(view({ attempt: 0 }))
+      expect(tops().querySelectorAll('.hv5-tm-wait > li')).toHaveLength(TOP_LIST_ROWS_BESIDE)
+      rerender(view({ attempt: 1 }))
+      await waitFor(() => expect(topRows()).toHaveLength(TOP_LIST_ROWS_BESIDE))
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('keeps what a read brings waiting while keyboard focus is in the list, so a row never moves under Enter', async () => {
@@ -381,7 +393,7 @@ describe('Top moments today’s fallbacks', () => {
     expect(topRows()).toHaveLength(TOP_LIST_ROWS)
   })
 
-  it('describes the hub’s list of 5 in its (i): its 10 highest-scoring, one row per moment, a busiest minute under 5', async () => {
+  it('describes the hub’s list in its (i): its 10 highest-scoring, one row per moment, a busiest minute when too few stand out', async () => {
     feed.load.mockImplementation(() => Promise.reject(normalizeApiError(404, {})))
     render(view({ attempt: 1, hub: capture }))
     await waitFor(() => expect(ids()).toEqual(hubRows))
@@ -389,7 +401,9 @@ describe('Top moments today’s fallbacks', () => {
     const tip = document.querySelector('[data-hub-toggletip-pop]')!.textContent!
     expect(tip).toContain('the hub sends its 10 highest-scoring, from the 12 chattiest live channels.')
     expect(tip).toContain('strongest × first, one row per moment.')
-    expect(tip).toContain(`Under ${TOP_LIST_ROWS}, a “Busiest minute” row fills in for other channels`)
+    // no count: the list shows 5, or 7 beside Picking up now (12-04)
+    expect(tip).toContain('When too few moments stand out, a “Busiest minute” row fills in for other channels')
+    expect(tip).not.toMatch(/Under \d/)
     expect(tip).not.toMatch(/card|carousel|latest 10/)
   })
 
