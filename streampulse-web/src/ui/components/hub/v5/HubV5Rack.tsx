@@ -1,6 +1,8 @@
 /**
  * Where chat is (9A, 11-22; board artifacts/hub-audit-board-20261122 Q9): one
- * share bar for the top eight games and the rest, then the eight as rows. Each
+ * share bar for the top games and the rest, then those games as rows: eight at
+ * least, and as many more as fill the row down to the emote map's bottom
+ * (11-29, Aron: "fill to the bottom"; sixteen at most). Each
  * row keeps the game's cover to the left of its name (Aron, 11-22: "the actual
  * game played card to the left the game name"; 27 × 36, else its initials),
  * then its tone, share and channel count. It replaces the ranked rack
@@ -21,6 +23,7 @@ import {
   HUB_NO_CATEGORY,
   HUB_RACK_ROWS,
   boxArtAt,
+  rackRowsFor,
   channelChat,
   formatHubInt,
   gameAria,
@@ -34,7 +37,7 @@ import {
 import { isFocusVisible, placeHubV5Card } from './hubV5HoverCard'
 
 const H_ID = 'hv5-gm-h'
-/** The eight rows' tones, chat purple stepping down to greys, and the rest of the games (9A). */
+/** The rows' tones, chat purple stepping down to greys (9A); rows nine to sixteen keep stepping down (11-29). */
 const GAME_TONES = [
   'var(--hv5-chat)',
   'color-mix(in oklab, var(--hv5-chat) 72%, var(--sp-panel))',
@@ -44,6 +47,14 @@ const GAME_TONES = [
   'color-mix(in oklab, var(--sp-text-3) 62%, var(--sp-panel))',
   'color-mix(in oklab, var(--sp-text-3) 44%, var(--sp-panel))',
   'color-mix(in oklab, var(--sp-text-3) 30%, var(--sp-panel))',
+  'color-mix(in oklab, var(--sp-text-3) 26%, var(--sp-panel))',
+  'color-mix(in oklab, var(--sp-text-3) 23%, var(--sp-panel))',
+  'color-mix(in oklab, var(--sp-text-3) 20%, var(--sp-panel))',
+  'color-mix(in oklab, var(--sp-text-3) 18%, var(--sp-panel))',
+  'color-mix(in oklab, var(--sp-text-3) 16%, var(--sp-panel))',
+  'color-mix(in oklab, var(--sp-text-3) 14%, var(--sp-panel))',
+  'color-mix(in oklab, var(--sp-text-3) 12%, var(--sp-panel))',
+  'color-mix(in oklab, var(--sp-text-3) 10%, var(--sp-panel))',
 ] as const
 const REST_TONE = 'var(--sp-line-strong)'
 
@@ -138,8 +149,19 @@ export function HubV5Rack({ games, game, onGame, art, avatars, loading, unavaila
   /** The hub request failed: the empty line says so (INT-02). */
   unavailable?: boolean
 }) {
-  const list = games.all.slice(0, HUB_RACK_ROWS)
-  const restShare = games.all.slice(HUB_RACK_ROWS).reduce((sum, g) => sum + g.chatShare, 0)
+  // the list's height comes from the grid row (the emote map beside it), never from its rows, so filling it cannot grow it
+  const [listEl, setListEl] = useState<HTMLOListElement | null>(null)
+  const [rows, setRows] = useState(HUB_RACK_ROWS)
+  useLayoutEffect(() => {
+    if (!listEl || typeof ResizeObserver === 'undefined') return undefined
+    const fit = () => setRows(rackRowsFor(listEl.getBoundingClientRect().height))
+    fit()
+    const ro = new ResizeObserver(fit)
+    ro.observe(listEl)
+    return () => ro.disconnect()
+  }, [listEl])
+  const list = games.all.slice(0, rows)
+  const restShare = games.all.slice(rows).reduce((sum, g) => sum + g.chatShare, 0)
   const restCount = games.all.length - list.length
   const secRef = useRef<HTMLElement>(null)
   const cardRef = useRef<HTMLDivElement>(null)
@@ -204,13 +226,13 @@ export function HubV5Rack({ games, game, onGame, art, avatars, loading, unavaila
     <section id="games" ref={secRef} className="hv5-sec hv5-games" aria-labelledby={H_ID} aria-busy={loading || undefined} {...handlers}>
       <div className="hv5-rh hv5-gm-rh">
         <h2 id={H_ID}>Where chat is</h2>
-        <HubToggletip tip={whereChatIsTip(games)} label="About Where chat is" />
+        <HubToggletip tip={whereChatIsTip(games, list.length)} label="About Where chat is" />
         {/* the recent average says so (candidate, 10-30) */}
         <span className="hv5-meta hv5-gm-meta">{games.basis === 'avg_35' ? 'share of chat in the top 500 live channels · recent average' : 'share of chat in the top 500 live channels · last 5 min'}</span>
       </div>
       {list.length ? (
         <>
-          {/* one bar of the shares: the eight rows' tones, then the rest of the games in one part */}
+          {/* one bar of the shares: the rows' tones, then the rest of the games in one part */}
           <div
             className="hv5-gs"
             role="img"
@@ -221,7 +243,7 @@ export function HubV5Rack({ games, game, onGame, art, avatars, loading, unavaila
             ))}
             {restCount > 0 && restShare > 0 ?<i style={{ flexGrow: restShare, background: REST_TONE }} /> : null}
           </div>
-          <ol className="hv5-gr-list" aria-labelledby={H_ID}>
+          <ol ref={setListEl} className="hv5-gr-list" aria-labelledby={H_ID}>
             {list.map((g, i) => {
               const pressed = game === g.name
               const n = g.rows.length
@@ -239,7 +261,7 @@ export function HubV5Rack({ games, game, onGame, art, avatars, loading, unavaila
               )
             })}
           </ol>
-          <p className="hv5-gr-foot">{rackFoot(games, HUB_RACK_ROWS)}</p>
+          <p className="hv5-gr-foot">{rackFoot(games, list.length)}</p>
         </>
       ) : loading ? (
         <div className="hv5-gr-skel" aria-hidden="true" />

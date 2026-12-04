@@ -20,7 +20,7 @@ import { normalizePublicHub, type HubLiveChannel, type HubLivePulseMoment, type 
 import type { HubChannelScreenerV1 } from '../src/lib/channelScreenerContract'
 import AnalyticsHubV5Page from '../src/routes/analytics/AnalyticsHubV5Page'
 import { TOP_HUB_EMPTY, TOP_NONE, topSavedLine } from '../src/ui/components/hub/v5/HubV5TopMoments'
-import { HUB_COUNTS_DOWN_REST, hubClock, hubSavedClock } from '../src/ui/components/hub/v5/hubV5Model'
+import { hubClock, hubSavedClock } from '../src/ui/components/hub/v5/hubV5Model'
 
 const MIN = 60_000
 const NOW = new Date(2026, 9, 28, 10, 55).getTime()
@@ -414,23 +414,25 @@ describe('a saved copy on screen (S1, Q1, N1, 10-28)', () => {
 describe('a chat counts outage on a fresh answer (H1, 11-19)', () => {
   // every channel's 5-minute counts came back unavailable (the 10-30 outage answer)
   const outage = () => normalizePublicHub(JSON.parse(readFileSync(resolve(__dirname, 'fixtures/hub_screener_down_20261030.json'), 'utf8')))
-  const saying = (root: ParentNode) => [...root.querySelectorAll('p, li')].filter((el) => el.textContent!.includes(HUB_COUNTS_DOWN_REST))
+  // Busiest now's line: "… come back with them." or, on the recent average, "Picking up now comes back with them."
+  const saying = (root: ParentNode) => [...root.querySelectorAll('p, li')].filter((el) => /back with them\./.test(el.textContent!))
 
-  it('says so once, in Busiest now, and folds Where chat is until the counts are back; Picking up now stays', () => {
+  it('says so once, in Busiest now; Where chat is and Picking up now keep their places (11-29)', () => {
     setHub({ data: outage(), loadSource: 'full', hubReadPending: false, lastUpdated: NOW })
     const { container, rerender } = render(page())
     const hub = container.querySelector<HTMLElement>('.hub-v5')!
     expect(hub.hasAttribute('data-counts-down')).toBe(true)
     // Picking up now keeps its place: its Climbing list is for this state (11-21)
     expect(document.getElementById('latest')).toBeTruthy()
-    expect(document.getElementById('games')).toBeNull()
+    // Where chat is stays beside the emote map (Aron, 11-29: "why did where chat is disappear")
+    expect(document.getElementById('games')).toBeTruthy()
     const said = saying(hub)
     expect(said).toHaveLength(1)
     expect(said[0]!.closest('#busiest')).toBeTruthy()
     // the sections it does not rank stay
     expect(container.querySelector('.hv5-emr')).toBeTruthy()
 
-    // the counts are back: Where chat is returns, and nothing says they are down
+    // the counts are back: nothing says they are down
     setHub({ data: answered(), loadSource: 'full', hubReadPending: false, lastUpdated: NOW })
     rerender(page())
     expect(hub.hasAttribute('data-counts-down')).toBe(false)
