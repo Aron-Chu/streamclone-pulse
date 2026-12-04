@@ -49,7 +49,6 @@ vi.mock('./analytics/MomentReviewPanel.tsx', () => ({
 }))
 vi.mock('./analytics/PastBroadcastBanner.tsx', () => ({ SessionLifecycleMeta: () => null }))
 vi.mock('./analytics/SessionRecapMomentsStrip.tsx', () => ({ SessionRecapMomentsStrip: () => null }))
-vi.mock('./analytics/StreamRecapPanel.tsx', () => ({ StreamRecapPanel: () => null }))
 vi.mock('./analytics/SyncStatusPanel.tsx', () => ({
   SyncStatusPanel: () => <div>Status details</div>,
 }))

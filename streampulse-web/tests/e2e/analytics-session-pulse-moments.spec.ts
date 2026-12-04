@@ -51,13 +51,6 @@ test.describe('analytics session pulse moments', () => {
 
     expect(await panel.locator('img').count()).toBeGreaterThanOrEqual(1)
 
-    await page.evaluate(() => window.scrollTo(0, 800))
-    const burstChip = page.locator('section').filter({ hasText: 'Stream Recap' }).locator('.font-mono').first()
-    if (await burstChip.count()) {
-      const chipText = await burstChip.textContent()
-      expect(chipText?.trim()).not.toBe('7')
-    }
-
     await assertNoConsoleErrors(page, filterBenignConsoleErrors(errors))
   })
 
@@ -88,7 +81,7 @@ test.describe('analytics session pulse moments', () => {
     await assertNoConsoleErrors(page, filterBenignConsoleErrors(errors))
   })
 
-  test('jynxzi session shows CDN emote images in pulse moments and burst chip', async ({ page }) => {
+  test('jynxzi session shows CDN emote images in pulse moments', async ({ page }) => {
     const errors = attachConsoleErrorGuard(page)
 
     await page.goto(JYNXZI_SESSION_PATH, { waitUntil: 'domcontentloaded' })
@@ -101,13 +94,6 @@ test.describe('analytics session pulse moments', () => {
     const rowEmoteImg = rail.locator('button img[src]').first()
     await expect(rowEmoteImg).toBeVisible({ timeout: 30_000 })
     await expect(rowEmoteImg).toHaveAttribute('src', /cdn\.7tv\.app|static-cdn\.jtvnw\.net/)
-
-    const recapSection = page.locator('section').filter({ hasText: 'Stream Recap' })
-    if (await recapSection.filter({ hasText: 'Emote burst' }).count()) {
-      const burstImg = recapSection.locator('img[src]').first()
-      await expect(burstImg).toBeVisible({ timeout: 15_000 })
-      await expect(burstImg).toHaveAttribute('src', /cdn\.7tv\.app|static-cdn\.jtvnw\.net/)
-    }
 
     await assertNoConsoleErrors(page, filterBenignConsoleErrors(errors))
   })

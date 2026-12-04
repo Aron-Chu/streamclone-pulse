@@ -53,9 +53,6 @@ vi.mock('./analytics/PastBroadcastBanner.tsx', () => ({ SessionLifecycleMeta: ()
 vi.mock('./analytics/SessionRecapMomentsStrip.tsx', () => ({
   SessionRecapMomentsStrip: () => <div>Pulse Moments</div>,
 }))
-vi.mock('./analytics/StreamRecapPanel.tsx', () => ({
-  StreamRecapPanel: () => <div>Stream Recap</div>,
-}))
 vi.mock('./analytics/SyncStatusPanel.tsx', () => ({ SyncStatusPanel: () => null }))
 vi.mock('./analytics/StreamQualityBanner.tsx', () => ({ StreamQualityBanner: () => null }))
 
@@ -201,8 +198,8 @@ describe('AnalyticsConsole hosted stream-id alias', () => {
       )
     })
 
-    expect(await screen.findByText('Stream Recap')).not.toBeNull()
-    expect(screen.getByText('Pulse Moments')).not.toBeNull()
+    // the Moments strip mounts only for a recap the page accepted for this stream
+    expect(await screen.findByText('Pulse Moments')).not.toBeNull()
     expect(screen.queryByText('Top Moments')).toBeNull()
 
     expect(await screen.findByRole('region', { name: 'Session signals' })).not.toBeNull()

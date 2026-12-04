@@ -107,6 +107,40 @@ export function momentsInBar(
     .filter(({ moment }) => momentInSpan(moment, span))
 }
 
+/**
+ * The ranked moment closest to a bar that holds none (Aron's board session-moments-cards-20261130, pick A1):
+ * the gap runs from the bar's first minute back to an earlier moment, or from its last minute on to a later
+ * one. A tie goes to the earlier moment. Null when the bar holds a moment or the list has none.
+ */
+export function nearestMomentToBar(
+  ranked: readonly PulseRecapMoment[],
+  span: { startSec: number; endSec: number },
+): (SessionBarMoment & { gapSec: number; side: 'before' | 'after' }) | null {
+  const lastMinute = Math.max(span.startSec, span.endSec - 60)
+  let best: (SessionBarMoment & { gapSec: number; side: 'before' | 'after' }) | null = null
+  for (let index = 0; index < ranked.length; index += 1) {
+    const moment = ranked[index]!
+    const off = recapMomentAnalyticalOffset(moment)
+    if (!Number.isFinite(off)) continue
+    if (momentInSpan(moment, span)) return null
+    const side = off < span.startSec ? 'before' : 'after'
+    const gapSec = side === 'before' ? span.startSec - off : off - lastMinute
+    const better = !best || gapSec < best.gapSec
+      || (gapSec === best.gapSec && off < recapMomentAnalyticalOffset(best.moment))
+    if (better) best = { rank: index + 1, moment, gapSec, side }
+  }
+  return best
+}
+
+/** "12 min before", "1 h 50 min after", "2 h before": the gap in whole minutes, at least 1. */
+export function nearestGapLabel(gapSec: number, side: 'before' | 'after'): string {
+  const minutes = Math.max(1, Math.round(gapSec / 60))
+  const h = Math.floor(minutes / 60)
+  const m = minutes % 60
+  const text = h === 0 ? `${m} min` : m === 0 ? `${h} h` : `${h} h ${m} min`
+  return `${text} ${side}`
+}
+
 const hasScore = (moment: PulseRecapMoment) =>
   Number.isFinite(moment.reactionScore ?? Number.NaN) || Number.isFinite(moment.score)
 
@@ -229,6 +263,11 @@ export interface StripMomentItem {
   moment: PulseRecapMoment
 }
 
+/** A moment outside the bar, shown when the bar holds none; `gapLabel` reads "12 min before". */
+export interface StripNearestMoment extends StripMomentItem {
+  gapLabel: string
+}
+
 export interface StripVod {
   vodId: string | null
   /** VOD second Play starts at; null = no Play. */
@@ -265,6 +304,8 @@ export interface SessionBarStripModel {
   categorySwitch: string | null
   moments: StripMomentItem[]
   lockedMoment: StripMomentItem | null
+  /** The closest moment when `moments` is empty, else null (A1). */
+  nearest: StripNearestMoment | null
   vod: StripVod
   /** True when the bar has no measured minute. */
   gap: boolean
@@ -290,6 +331,8 @@ export function buildSessionBarStrip(args: {
   /** Used for the category when `games` is absent. */
   gameName?: string | null
   moments?: readonly SessionBarMoment[]
+  /** The closest moment when the bar holds none (nearestMomentToBar); the card shows it as one row (A1). */
+  nearestMoment?: (SessionBarMoment & { gapSec: number; side: 'before' | 'after' }) | null
   lockedMomentOffsetSeconds?: number | null
   vodLinkState: VodLinkState
   vodId?: string | null
@@ -407,32 +450,38 @@ export function buildSessionBarStrip(args: {
 
   // moments in the bar, in rank order; the locked one is marked
   const lockedOff = args.lockedMomentOffsetSeconds
+  const momentItem = ({ rank, moment }: SessionBarMoment): StripMomentItem => {
+    const offsetSec = recapMomentAnalyticalOffset(moment)
+    const exact = resolveMomentRowRollup({ moment, rollups: args.rollups as AnalyticsMinuteRollup[], streamStartedAt: startedAt })
+    const exactTotal = exact ? minuteEmoteTotal(exact) : 0
+    const exactNamed = exact ? sum(Object.values(exact.emotes ?? {}), (v) => v) : 0
+    const fewNames = exact != null && exactTotal > 0 && (exactNamed / exactTotal) * 100 < NAMED_MIN_PCT
+    const top = fewNames ? null : stripMomentEmotes({
+      moment, rollups: args.rollups as AnalyticsMinuteRollup[], streamStartedAt: startedAt, topEmotesCatalog,
+    }).emotes[0] ?? null
+    const clock = momentClockDisplay(moment)
+    return {
+      key: `m${offsetSec}`,
+      rank,
+      offsetSec,
+      offsetLabel: clock.text,
+      approximate: clock.approximate,
+      edgeLabel: momentRowEdgeLabel(moment, args.streamEdges),
+      label: barMomentLabel(moment),
+      topEmote: top ? { code: top.name, count: top.count, imageUrl: getEmoteImageUrl(top) || null } : null,
+      locked: lockedOff != null && Number.isFinite(lockedOff) && Math.abs(lockedOff - offsetSec) < 1,
+      moment,
+    }
+  }
   const moments: StripMomentItem[] = (args.moments ?? [])
     .filter(({ moment }) => momentInSpan(moment, { startSec: span.startSec, endSec: end }))
-    .map(({ rank, moment }) => {
-      const offsetSec = recapMomentAnalyticalOffset(moment)
-      const exact = resolveMomentRowRollup({ moment, rollups: args.rollups as AnalyticsMinuteRollup[], streamStartedAt: startedAt })
-      const exactTotal = exact ? minuteEmoteTotal(exact) : 0
-      const exactNamed = exact ? sum(Object.values(exact.emotes ?? {}), (v) => v) : 0
-      const fewNames = exact != null && exactTotal > 0 && (exactNamed / exactTotal) * 100 < NAMED_MIN_PCT
-      const top = fewNames ? null : stripMomentEmotes({
-        moment, rollups: args.rollups as AnalyticsMinuteRollup[], streamStartedAt: startedAt, topEmotesCatalog,
-      }).emotes[0] ?? null
-      const clock = momentClockDisplay(moment)
-      return {
-        key: `m${offsetSec}`,
-        rank,
-        offsetSec,
-        offsetLabel: clock.text,
-        approximate: clock.approximate,
-        edgeLabel: momentRowEdgeLabel(moment, args.streamEdges),
-        label: barMomentLabel(moment),
-        topEmote: top ? { code: top.name, count: top.count, imageUrl: getEmoteImageUrl(top) || null } : null,
-        locked: lockedOff != null && Number.isFinite(lockedOff) && Math.abs(lockedOff - offsetSec) < 1,
-        moment,
-      }
-    })
+    .map(momentItem)
   const lockedMoment = moments.find((m) => m.locked) ?? null
+  // A bar with no moment names the closest one in its place, as a normal row (A1); its label says how far.
+  const near = !moments.length && args.nearestMoment ? args.nearestMoment : null
+  const nearest: StripNearestMoment | null = near
+    ? { ...momentItem(near), locked: false, gapLabel: nearestGapLabel(near.gapSec, near.side) }
+    : null
 
   // VOD: Play + lead-in only when the VOD is linked and its alignment is a number (PORT-PLAN §2.4)
   const linked = args.vodLinkState.status === 'linked'
@@ -515,6 +564,7 @@ export function buildSessionBarStrip(args: {
     categorySwitch,
     moments,
     lockedMoment,
+    nearest,
     vod,
     gap: n === 0,
   }

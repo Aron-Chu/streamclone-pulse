@@ -154,11 +154,12 @@ describe('PlotOnChartStrip (Emote overlays under the session chart)', () => {
     fireEvent.pointerDown(bar)
     fireEvent.click(bar)
     expect(manage().getAttribute('aria-expanded')).toBe('false')
+    // a click on an emote's name removes it, as its × does (Aron, 1 Dec), and leaves the panel shut
     fireEvent.click(container.querySelector('[data-session-emote-token="LUL"] span.truncate')!)
-    expect(manage().getAttribute('aria-expanded')).toBe('true')
-    fireEvent.click(bar)
+    expect(keys()).toBe('Pog')
+    expect(manage().getAttribute('aria-expanded')).toBe('false')
     fireEvent.click(screen.getByRole('button', { name: 'Remove Pog from the chart' }))
-    expect(keys()).toBe('LUL')
+    expect(keys()).toBe('')
     expect(manage().getAttribute('aria-expanded')).toBe('false')
     // Add emote still toggles once per click, not twice through the bar
     fireEvent.click(manage())

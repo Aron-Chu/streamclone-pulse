@@ -2,7 +2,8 @@
  * The session Moments tab's in-between states (11-13):
  *
  * - L1 (SESSION-MOMENTS-10): while the recap is out, one large and two small grey cards in the reel's own
- *   shape (16:9 with a verified VOD, the compact flat cards without), so nothing jumps when moments land.
+ *   shape (the flat cards' height: a VOD frame goes behind a card and adds no height, board moment-pictures ★ B),
+ *   so nothing jumps when moments land.
  *   After about 5 s a status line says 'Still loading. Live data can take a moment.'
  * - R1 (SESSION-MOMENTS-4): when the recap failed or came back without moments, one plain line over the rows
  *   ranked from minute data, 'Recap unavailable, ranked from minute data', with Try again.
@@ -19,9 +20,7 @@ export const RECAP_UNAVAILABLE_LINE = 'Recap unavailable.'
 
 const SKELETON_CARD = 'ssr-sk block rounded-lg border border-white/[0.07] bg-zinc-800/80 animate-pulse motion-reduce:animate-none'
 
-export function SessionMomentsLoading({ framed, lateMs = MOMENTS_LATE_MS }: {
-  /** The cards will carry VOD frames (a verified VOD): 16:9 placeholders; otherwise the flat cards' height. */
-  framed: boolean
+export function SessionMomentsLoading({ lateMs = MOMENTS_LATE_MS }: {
   lateMs?: number
 }) {
   const [late, setLate] = useState(false)
@@ -32,7 +31,7 @@ export function SessionMomentsLoading({ framed, lateMs = MOMENTS_LATE_MS }: {
   return (
     <section className="ssr ssr--rail" aria-label="Pulse moments recap" aria-busy="true" data-moments-loading>
       <div className="ssr-list">
-        <div className={`ssr-reel${framed ? '' : ' ssr-sk-flat'}`} aria-hidden="true" data-console-skeleton="moments">
+        <div className="ssr-reel" aria-hidden="true" data-console-skeleton="moments">
           <span className={`${SKELETON_CARD} ssr-sk--hero`} />
           <div className="ssr-reel-two">
             <span className={SKELETON_CARD} />

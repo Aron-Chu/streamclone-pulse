@@ -902,10 +902,5 @@
   }
 }
 
-/* Retain the current named remove control's32x44px touch area, reserving
-  44px token rows so adjacent wrapped controls cannot share a hit target. */
-.analytics-console [data-session-emote-remove]::after {
-  content: '';
-  position: absolute;
-  inset: -12px -6px;
-}
+/* The whole emote chip is its remove control (1 Dec), already 44 px tall, so it
+  needs no widened hit area; a widened one would overlap the next chip. */

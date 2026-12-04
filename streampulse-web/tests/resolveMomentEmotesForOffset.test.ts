@@ -1,32 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import {
-  resolveBurstDisplayEmote,
-  resolveMomentEmotesForOffset,
-} from '@streampulse/analytics-console/utils/recapEmoteEnrich'
-
-describe('resolveBurstDisplayEmote', () => {
-  const catalog = [
-    {
-      key: 'seventv:7cinema-id:7Cinema',
-      name: '7Cinema',
-      id: '7cinema-id',
-      provider: 'seventv',
-      imageUrl: 'https://cdn.7tv.app/emote/7Cinema/4x.webp',
-      count: 7,
-    },
-  ]
-
-  it('keeps minute burst count when catalog has higher session total', () => {
-    const out = resolveBurstDisplayEmote(
-      { code: '7Cinema', count: 1, provider: 'seventv' },
-      catalog,
-    )
-    expect(out.count).toBe(1)
-    expect(out.id).toBe('7cinema-id')
-    expect(out.code).toBe('7Cinema')
-  })
-})
+import { resolveMomentEmotesForOffset } from '@streampulse/analytics-console/utils/recapEmoteEnrich'
 
 describe('resolveMomentEmotesForOffset', () => {
   const catalog = [

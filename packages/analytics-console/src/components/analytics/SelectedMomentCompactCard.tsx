@@ -32,6 +32,7 @@ import {
   type SessionBarMoment,
   type SessionBarStripModel,
   type StripGame,
+  type StripMomentItem,
 } from '../../utils/sessionBarStrip.ts'
 import { boxArtAtSize } from '../../utils/boxArtSize.ts'
 import type { VodLinkState } from '../../utils/twitchVodUrl.ts'
@@ -62,6 +63,11 @@ export interface SelectedMomentCompactCardProps {
   barSpan?: { startMs: number; endMs: number; levelMinutes?: number | null } | null
   /** The Moments list's entries inside the bar, with their rank (`momentsInBar`). */
   barMoments?: SessionBarMoment[] | null
+  /**
+   * The closest moment when the bar holds none (`nearestMomentToBar`): the Moments half shows it as one row,
+   * click to jump there (board session-moments-cards-20261130, pick A1).
+   */
+  nearestMoment?: (SessionBarMoment & { gapSec: number; side: 'before' | 'after' }) | null
   /** The analytical offset of the moment the bar locked (`bestMomentInSpan` or a row click). */
   lockedMomentOffsetSeconds?: number | null
   /** A moment row in the strip was clicked: lock that moment (the bar stays). */
@@ -172,6 +178,56 @@ function TopEmotes({ model }: { model: SessionBarStripModel }) {
   )
 }
 
+/**
+ * One moment row: rank, clock, label, edge and the minute's top emote. A row click locks that moment.
+ * `nearest` is the closest moment to a bar that holds none (board session-moments-cards-20261130, pick A1):
+ * the same row, its label saying how far ("Nearest · 12 min before").
+ */
+function MomentRow({
+  item,
+  nearest,
+  onLockMoment,
+}: {
+  item: StripMomentItem
+  nearest?: string | null
+  onLockMoment?: (offsetSeconds: number) => void
+}) {
+  const label = nearest ? `Nearest · ${nearest}` : item.label
+  const content = (
+    <>
+      <span className="rk">{item.rank ?? ''}</span>
+      <span className="tm">{item.approximate ? <><span className="ab">about</span>{' '}</> : null}{item.offsetLabel}</span>
+      <span className="lb">{label}</span>
+      {item.edgeLabel ? <span className="eg" data-strip-moment-edge>{item.edgeLabel}</span> : null}
+      {item.topEmote ? (
+        <span className="em" title={`${item.topEmote.code}: ${stripInt(item.topEmote.count)} uses in that minute`}>
+          {item.topEmote.imageUrl ? (
+            <ConsoleEmoteImg src={item.topEmote.imageUrl} name={item.topEmote.code} width={20} height={20} fallbackClassName="bkc-noimg sm" />
+          ) : null}
+          <span className="sr-only">{item.topEmote.code} </span>{stripInt(item.topEmote.count)} uses
+        </span>
+      ) : null}
+    </>
+  )
+  const at = `${item.approximate ? 'about ' : ''}${item.offsetLabel}`
+  const rank = item.rank != null ? ` ${item.rank}` : ''
+  const aria = `Moment${rank} at ${at}, ${nearest ? `${label}, ${item.label}` : label}${item.edgeLabel ? `, ${item.edgeLabel}` : ''}`
+  return onLockMoment ? (
+    <button type="button" className={`bkc-mr${item.locked ? ' lk' : ''}`} aria-label={aria}
+      aria-current={item.locked ? 'true' : undefined} data-strip-moment={item.offsetSec}
+      data-strip-moment-nearest={nearest ? '' : undefined}
+      onClick={() => onLockMoment(item.offsetSec)}>
+      {content}
+    </button>
+  ) : (
+    <div className={`bkc-mr${item.locked ? ' lk' : ''}`}
+      aria-current={item.locked ? 'true' : undefined} data-strip-moment={item.offsetSec}
+      data-strip-moment-nearest={nearest ? '' : undefined}>
+      {content}
+    </div>
+  )
+}
+
 function Moments({
   model,
   onLockMoment,
@@ -183,9 +239,18 @@ function Moments({
 }) {
   const items = model.moments
   if (!items.length) {
+    const near = model.nearest
     return (
       <div className="bkc-mom">
-        <p className="bkc-sl"><span>Moments</span><span className="r">none</span></p>
+        <p className="bkc-sl">
+          <span>Moments</span>
+          <span className="r">{near ? `none in this ${model.span.levelMinutes === 1 ? 'minute' : 'bar'}` : 'none'}</span>
+        </p>
+        {near ? (
+          <ul className="bkc-ml">
+            <li key={near.key}><MomentRow item={near} nearest={near.gapLabel} onLockMoment={onLockMoment} /></li>
+          </ul>
+        ) : null}
       </div>
     )
   }
@@ -195,42 +260,9 @@ function Moments({
     <div className="bkc-mom">
       <p className="bkc-sl"><span>Moments</span><span className="r">{items.length}</span></p>
       <ul className="bkc-ml">
-        {shown.map((item) => {
-          const content = (
-            <>
-              <span className="rk">{item.rank ?? ''}</span>
-              <span className="tm">{item.approximate ? <><span className="ab">about</span>{' '}</> : null}{item.offsetLabel}</span>
-              <span className="lb">{item.label}</span>
-              {item.edgeLabel ? <span className="eg" data-strip-moment-edge>{item.edgeLabel}</span> : null}
-              {item.topEmote ? (
-                <span className="em" title={`${item.topEmote.code}: ${stripInt(item.topEmote.count)} uses in that minute`}>
-                  {item.topEmote.imageUrl ? (
-                    <ConsoleEmoteImg src={item.topEmote.imageUrl} name={item.topEmote.code} width={20} height={20} fallbackClassName="bkc-noimg sm" />
-                  ) : null}
-                  <span className="sr-only">{item.topEmote.code} </span>{stripInt(item.topEmote.count)} uses
-                </span>
-              ) : null}
-            </>
-          )
-          const at = `${item.approximate ? 'about ' : ''}${item.offsetLabel}`
-          const label = `Moment${item.rank != null ? ` ${item.rank}` : ''} at ${at}, ${item.label}${item.edgeLabel ? `, ${item.edgeLabel}` : ''}`
-          return (
-            <li key={item.key}>
-              {onLockMoment ? (
-                <button type="button" className={`bkc-mr${item.locked ? ' lk' : ''}`} aria-label={label}
-                  aria-current={item.locked ? 'true' : undefined} data-strip-moment={item.offsetSec}
-                  onClick={() => onLockMoment(item.offsetSec)}>
-                  {content}
-                </button>
-              ) : (
-                <div className={`bkc-mr${item.locked ? ' lk' : ''}`}
-                  aria-current={item.locked ? 'true' : undefined} data-strip-moment={item.offsetSec}>
-                  {content}
-                </div>
-              )}
-            </li>
-          )
-        })}
+        {shown.map((item) => (
+          <li key={item.key}><MomentRow item={item} onLockMoment={onLockMoment} /></li>
+        ))}
       </ul>
       {rest > 0 ? (
         onShowMoreMoments ? (
@@ -264,6 +296,7 @@ export function stripSummary(model: SessionBarStripModel): string {
     parts.push(fig.key === 'viewers' ? `Viewers ${stripInt(fig.value)}` : `${fig.key === 'chat' ? 'Chat' : 'Emotes'} ${stripInt(fig.value)} per minute`)
   }
   if (model.moments.length) parts.push(`${model.moments.length} moment${model.moments.length === 1 ? '' : 's'}`)
+  else if (model.nearest) parts.push(`No moment in this ${model.span.levelMinutes === 1 ? 'minute' : 'bar'}. Nearest · ${model.nearest.gapLabel}`)
   return `${parts.join('. ')}.`
 }
 
@@ -394,6 +427,7 @@ export function SelectedMomentCompactCard({
   vodDurationSeconds,
   barSpan,
   barMoments,
+  nearestMoment,
   lockedMomentOffsetSeconds,
   onLockMoment,
   vodId,
@@ -432,6 +466,7 @@ export function SelectedMomentCompactCard({
       games,
       gameName,
       moments: moments ?? [],
+      nearestMoment: nearestMoment ?? null,
       lockedMomentOffsetSeconds: locked,
       vodLinkState,
       vodId,
@@ -439,7 +474,7 @@ export function SelectedMomentCompactCard({
       vodDurationSeconds,
       streamEdges,
     })
-  }, [barMoments, barSpan, clockStart, gameName, games, lockedMomentOffsetSeconds, recapMoment, rollup, rollups,
+  }, [barMoments, barSpan, clockStart, gameName, games, lockedMomentOffsetSeconds, nearestMoment, recapMoment, rollup, rollups,
     streamEdges, topEmotesCatalog, vodAlignSeconds, vodDurationSeconds, vodId, vodLinkState])
 
   const { vod } = model
