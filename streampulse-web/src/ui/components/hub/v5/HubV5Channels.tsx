@@ -173,8 +173,10 @@ export const HubV5Channels = forwardRef<HTMLElement, HubV5ChannelsProps>(functio
   }, [open])
   const readState: ChannelMinutesState = !open ? { status: 'loading' } : !open.streamId ? { status: 'unmatched' }
     : read?.n === open.n ? read.state : { status: 'loading' }
+  // A row is open only for the stream it was opened on: a new stream on the same channel closes it.
+  const isOpenRow = (c: HubLiveChannel) => open?.login === c.login && open.streamId === (c.streamId?.trim() || null)
   const toggle = (c: HubLiveChannel) => {
-    if (open?.login === c.login) setOpen(null)
+    if (isOpenRow(c)) setOpen(null)
     else setOpen({ login: c.login, streamId: c.streamId?.trim() || null, n: ++opens.current })
   }
 
@@ -388,7 +390,7 @@ export const HubV5Channels = forwardRef<HTMLElement, HubV5ChannelsProps>(functio
             const emotes = channelEmotes(c, basis)
             const trend = channelTrend(c, basis)
             const climb = climbBy.get(c.login.toLowerCase())
-            const isOpen = open?.login === c.login
+            const isOpen = isOpenRow(c)
             return (
               <Fragment key={c.login}>
               <tr data-login={c.login} data-slide={c.login} data-open={isOpen ? '' : undefined}>

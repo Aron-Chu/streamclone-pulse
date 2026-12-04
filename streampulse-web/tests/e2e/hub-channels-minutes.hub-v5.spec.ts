@@ -60,7 +60,7 @@ test('desktop: the new columns, Picking up, and a row that opens under its chann
   await expect(channels.getByRole('button', { name: 'Picking up' })).toHaveAttribute('aria-pressed', 'true')
   const first = channels.locator('tbody tr[data-login]').first()
   await expect(first).toHaveAttribute('data-login', 'channel3')
-  await expect(first.locator('.hv5-ch5-tr.up')).toHaveText('▲ 210%')
+  await expect(first.locator('.hv5-ch5-tr.up [aria-hidden="true"]')).toHaveText('▲ 210%')
 
   // the name is the stream page's link; the arrow before it is the only way to open the row
   const row = channels.locator('tr[data-login="channel6"]')
