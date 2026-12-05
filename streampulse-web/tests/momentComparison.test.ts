@@ -69,6 +69,12 @@ describe('compact comparison badge', () => {
     expect(momentComparisonBadge(comparison, 'emotes')).toEqual({ label: 'Emotes', series: 'emotes', words: '7.1× more emotes', short: '7.1×', long: "7.1× more emotes than this stream's earlier average", belowBaseline: false, lift: 7.1 })
     expect(momentComparisonBadge(comparison, 'chat')).toEqual({ label: 'Chat', series: 'chat', words: '2.1× more chat', short: '2.1×', long: "2.1× more chat than this stream's earlier average", belowBaseline: false, lift: 2.1 })
   })
+  it('orders by the × it shows, so two cards that read the same tie', () => {
+    const at = (multiplier: number) => momentComparisonBadge({ ...comparison, emotes: { ...comparison.emotes, multiplier } } as LiveWireMomentComparison, 'emotes')
+    expect(at(6.24)).toMatchObject({ short: '6.2×', lift: 6.2 })
+    expect(at(6.21)?.lift).toBe(at(6.24)?.lift)
+    expect(at(12.4)).toMatchObject({ short: '12×', lift: 12 })
+  })
   it('never shows a dip as the chip: it moves to the signal that rose', () => {
     const dip = { ...comparison, chat: { ...comparison.chat, multiplier: 0.14 } } as LiveWireMomentComparison
     expect(momentComparisonBadge(dip, 'chat')).toEqual({ label: 'Emotes', series: 'emotes', words: '7.1× more emotes', short: '7.1×', long: "7.1× more emotes than this stream's earlier average", belowBaseline: false, lift: 7.1 })

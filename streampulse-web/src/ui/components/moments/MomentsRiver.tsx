@@ -130,8 +130,9 @@ const liveLift = (moment: DiscoveryMoment) => earlyInStream(moment.offsetSeconds
 function dialogKeys(event: KeyboardEvent<HTMLElement>, container: HTMLElement | null, onClose: () => void) {
   if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); onClose(); return }
   if (event.key !== 'Tab' || !container) return
-  const items = [...container.querySelectorAll<HTMLElement>('a[href], button:not(:disabled), input, select, textarea, [tabindex]')]
-    .filter(item => item.tabIndex >= 0 && item.getClientRects().length > 0)
+  const items = [...container.querySelectorAll<HTMLElement>('a[href], button:not(:disabled), input, select, textarea, summary, [tabindex]')]
+    // A folded section's own summary is a stop; what it folds away is not, though Chrome still lays it out (checkVisibility says so).
+    .filter(item => item.tabIndex >= 0 && item.getClientRects().length > 0 && item.checkVisibility?.() !== false)
   if (!items.length) { event.preventDefault(); return }
   const first = items[0]!, last = items[items.length - 1]!, active = document.activeElement
   if (event.shiftKey && (active === first || active === container)) { event.preventDefault(); last.focus() }

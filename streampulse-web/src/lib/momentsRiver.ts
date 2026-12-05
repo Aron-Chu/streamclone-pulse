@@ -179,7 +179,7 @@ export function riverLiveGame(moment: { category?: string; categoryId?: string }
 }
 /**
  * Live now in the page's order (O2, 5 Dec): Newest puts the newest first; Biggest puts the biggest × a card shows first
- * (`lift`, the server's multiplier as the card reads it), cards with no × after those, and the newer first among equals.
+ * (`lift`, the × as the card shows it), cards with no × after those, and the newer first among equals, so two cards that read 6.2× go newer first.
  */
 export function riverLiveOrder<T extends { at?: number | null }>(moments: readonly T[], order: 'biggest' | 'newest', lift: (moment: T) => number | null): T[] {
   const newer = (a: T, b: T) => (b.at ?? 0) - (a.at ?? 0)

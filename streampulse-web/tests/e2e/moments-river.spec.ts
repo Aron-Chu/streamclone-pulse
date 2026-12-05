@@ -541,6 +541,21 @@ test.describe('the Day river', () => {
     await expect(names).toHaveText(['xQc', 'sodapoppin', 'channel2'])
   })
 
+  test('keyboard: the sheet’s Tab loop reaches More about this moment, and Enter opens it', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await serveRiver(page)
+    await page.goto('/analytics/moments')
+    await cards(page, 'live').first().click()
+    const sheet = page.getByRole('dialog', { name: 'Moment: xQc' })
+    await expect(sheet).toBeVisible()
+    const more = sheet.locator('summary', { hasText: 'More about this moment' })
+    // Back from the start of the loop lands on its last stop: the folded details, not the control before them.
+    await page.keyboard.press('Shift+Tab')
+    await expect(more).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(sheet.locator('details.moments-detail-more')).toHaveAttribute('open', '')
+  })
+
   test('phone: the Live now sheet is a bottom sheet, every target 44 px, nothing scrolls sideways', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await serveRiver(page)
