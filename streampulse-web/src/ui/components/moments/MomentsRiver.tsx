@@ -5,17 +5,20 @@ import { useRankedRetention } from '../../../hooks/useDiscoveryCatalogue'
 import { usePublicHubData } from '../../../hooks/usePublicHubData'
 import { useRiverMonths, useRiverRead, useRiverStore, useRiverVersion, type RiverStore } from '../../../hooks/useRiverReads'
 import { resolveLivePulseMoments } from '../../../lib/figmaSessionAnalytics'
-import { discoveryMomentHref, fromHubMoment, uniqueDiscoveryMoments, type DiscoveryMoment } from '../../../lib/discoveryMoments'
+import { fromHubMoment, uniqueDiscoveryMoments, type DiscoveryMoment } from '../../../lib/discoveryMoments'
 import { LATEST_PARAMS, shownOnMomentsPage } from '../../../lib/momentsPage'
+import { momentComparisonBadge } from '../../../lib/momentComparison'
+import { earlyInStream } from '../../../lib/momentsChecked'
 import { archiveCompareMoment, archiveNext, archiveRankWords, archiveSearchText } from '../../../lib/momentsArchive'
 import { ARCHIVE_UNKNOWN_GAME, archiveMinuteOf, archiveNightMinutes } from '../../../lib/discoveryArchive'
 import { fetchRankedDiscovery, type RankedFacet, type RankedMoment, type RankedScope } from '../../../lib/discoveryRanked'
-import { handOverMoment, momentPageHref, momentPageWarmth } from '../../../lib/momentPageFlag'
 import { useSavedMoments } from '../../../lib/savedDiscoveryMoments'
 import { emoteImageUrlFromIdentity } from '../../../lib/emoteAssetUrl'
+import { momentRowClock } from '../../../lib/formatStreamOffset'
+import type { NearbyClip } from '../../../lib/momentNearbyClip'
 import {
   RIVER_DAY_LIMIT, RIVER_PHONE_QUERY, pickerCells, pickerScale, riverAddDays, riverDateLong, riverDayInfo, riverDayLabel, riverDayLong,
-  riverDayMeta, riverDayName, riverDayScope, riverFacetValue, riverGameShort, riverGameSlots, riverLine, riverLiveGame, riverLinePath, riverLinePeak,
+  riverDayMeta, riverDayName, riverDayScope, riverFacetValue, riverGameShort, riverGameSlots, riverLine, riverLiveGame, riverLiveOrder, riverLinePath, riverLinePeak,
   riverMarkLabel, riverMomentDay, riverMonthBusiest, riverMonthDays, riverMonthName, riverMonthPeak, riverMonthScope, riverMonths,
   riverStartMark, riverTickWidth, riverValidDay, type RiverDayInfo, type RiverMark,
 } from '../../../lib/momentsRiver'
@@ -26,6 +29,7 @@ import { EmoteImg } from '../analytics/EmoteImg'
 import { GameArt } from '../hub/v5/HubV5Rack'
 import { isExactCategoryBoxArt } from '../../../lib/momentCategoryArtwork'
 import { Segmented } from './Segmented'
+import { MomentPictureFrame, useMomentPicture } from './MomentStreamCard'
 import type { ArchiveCardPhone } from './MomentsArchiveCard'
 import './moments-archive.css'
 import './moments-river.css'
@@ -42,6 +46,15 @@ type OpenMoment = (source: Source, moment: RankedMoment, opener: HTMLElement | n
 type CardMoment = Pick<DiscoveryMoment, 'key' | 'login' | 'displayName' | 'category' | 'chatPerMin' | 'topEmotes' | 'at'>
 /** What Live now's rows are: the network's live moments from a full, current answer; the featured stream's; or rows kept from an earlier answer. */
 type LiveKind = 'live' | 'featured' | 'last'
+/** A Live now card's nearby clip or live frame, for its sheet: the sheet shows what the card showed. */
+type LivePhoto = { url: string; clip: NearbyClip | null }
+type OpenLive = (moment: DiscoveryMoment, opener: HTMLElement) => void
+/** The sheet's body, the Latest detail: the page supplies it, so the river doesn't carry the page's detail code. */
+export type LiveSheet = (moment: DiscoveryMoment, picture: ReactNode, onClose: () => void) => ReactNode
+/** The sheet's slide out (M2), the board's 180 ms: the sheet leaves once it has played. */
+const LIVE_SHEET_OUT_MS = 180
+/** How long the page's arrival (M1) holds after Live now answers: its last card has risen by then. */
+const ARRIVAL_MS = 1200
 
 const NUMBER = new Intl.NumberFormat()
 const figure = (value?: number | null) => value != null && Number.isFinite(value) ? NUMBER.format(Math.round(value)) : null
@@ -97,6 +110,22 @@ function useScrollLock(on: boolean) {
   }, [on])
 }
 
+/**
+ * Where a wide screen's sheet starts (S2, 5 Dec): 12px under the controls as they stand when it opens, so it clears them on a
+ * page that isn't scrolled too (the CSS keeps it under the stuck controls either way). A phone's sheet comes up from the bottom.
+ */
+function useSheetTop(ref: RefObject<HTMLDivElement | null>, phone: boolean, showing: boolean | 'moment' | 'error' = true) {
+  useLayoutEffect(() => {
+    const sheet = ref.current
+    if (!sheet || phone || !showing) return
+    const bar = sheet.closest('.mr')?.querySelector<HTMLElement>('.mr-controls')
+    if (bar) sheet.style.setProperty('--mr-dt-top', `${Math.round(bar.getBoundingClientRect().bottom)}px`)
+  }, [ref, phone, showing])
+}
+
+/** The × a live card shows (its comparison's; none early in a stream), which Biggest orders Live now by (O2). */
+const liveLift = (moment: DiscoveryMoment) => earlyInStream(moment.offsetSeconds) ? null : momentComparisonBadge(moment.comparison, moment.reactionSignal)?.lift ?? null
+
 /** Esc closes a dialog; Tab stays inside it. */
 function dialogKeys(event: KeyboardEvent<HTMLElement>, container: HTMLElement | null, onClose: () => void) {
   if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); onClose(); return }
@@ -109,10 +138,10 @@ function dialogKeys(event: KeyboardEvent<HTMLElement>, container: HTMLElement | 
   else if (!event.shiftKey && active === last) { event.preventDefault(); first.focus() }
 }
 
-/** A card's name: who, how big, the game, the top emote it shows (audit 14), what kind of row, and when. */
-const cardLabel = (moment: CardMoment, tag: string | null, time: CardTime | null) => {
+/** A card's name: who, how big (a live card's × line, as it shows), the game, the top emote it shows (audit 14), what kind of row, and when. */
+const cardLabel = (moment: CardMoment, tag: string | null, time: CardTime | null, headline?: string) => {
   const emote = moment.topEmotes?.[0]?.name
-  return [moment.displayName || moment.login, figure(moment.chatPerMin) ? `${figure(moment.chatPerMin)} chat a minute` : null, moment.category,
+  return [moment.displayName || moment.login, headline ?? (figure(moment.chatPerMin) ? `${figure(moment.chatPerMin)} chat a minute` : null), moment.category,
     emote ? `top emote ${emote}` : null, tag, time?.said].filter(Boolean).join(', ')
 }
 
@@ -162,19 +191,33 @@ function ArchiveCard({ moment, slot, day, withDay, onOpen }: {
 }
 
 /**
- * A live moment opens its own page (or the Latest detail), as Latest's rows do. Live moments carry no minute line.
- * Only a confirmed live row says Live; the featured stream's and a kept answer's rows show their day and say what they are.
+ * A live moment (A3, A4, 5 Dec): Latest's own picture (a nearby clip or a live frame, else the spike line with the top
+ * emote over the minute) and Latest's words, the × over the stream's earlier average. It opens in the river's side sheet
+ * (A7), as an archived card does. Only a confirmed live row says Live; the featured stream's and a kept answer's rows
+ * show their day and say what they are.
  */
-function LiveCard({ moment, slot, kind }: { moment: DiscoveryMoment; slot: number | undefined; kind: LiveKind }) {
-  const page = momentPageHref({ streamId: moment.streamId, at: moment.at })
+function LiveCard({ moment, slot, kind, index, motion, onOpen, onPhoto }: {
+  moment: DiscoveryMoment; slot: number | undefined; kind: LiveKind; index: number; motion: boolean; onOpen: OpenLive
+  onPhoto: (key: string, photo: LivePhoto | null) => void
+}) {
+  const pic = useMomentPicture(moment, kind === 'live')
   const time = kind === 'live' ? cardTime(moment.at, null, false) : cardTime(moment.at, riverMomentDay(moment.at), true)
   const tag = kind === 'live' ? 'live now' : kind === 'featured' ? 'from the featured stream' : 'not confirmed live'
-  return <Link className="mr-card" to={page ?? discoveryMomentHref(moment)} style={slotStyle(slot)} aria-label={cardLabel(moment, tag, time)}
-    state={page ? { from: 'moments', moment: handOverMoment(moment, moment.at) } : undefined}
-    {...(page ? momentPageWarmth({ streamId: moment.streamId, at: moment.at }) : {})}>
-    <CardBody moment={moment} line={null} live={kind === 'live'} time={time} streamId={moment.streamId}
-      art={moment.categoryId && moment.boxArtUrl && !moment.categoryMetadataRejected && isExactCategoryBoxArt(moment.boxArtUrl, moment.categoryId) ? moment.boxArtUrl : undefined} />
-  </Link>
+  const photo = pic.picture === 'photo' ? pic.photo : null
+  const clip = pic.clip
+  useEffect(() => { onPhoto(moment.key, photo ? { url: photo, clip } : null) }, [moment.key, photo, clip, onPhoto])
+  const art = moment.categoryId && moment.boxArtUrl && !moment.categoryMetadataRejected && isExactCategoryBoxArt(moment.boxArtUrl, moment.categoryId) ? moment.boxArtUrl : undefined
+  // The row rises in one card after another (M1, 40 ms apart), then each picture draws in as Latest's do.
+  const rise = 120 + Math.min(index, 7) * 40
+  return <button type="button" className="mr-card mr-live-card moments-stream-card" data-key={moment.key} aria-haspopup="dialog"
+    style={{ ...slotStyle(slot), '--mr-d': `${rise}ms`, '--msc-d': `${rise + 40}ms` } as CSSProperties}
+    aria-label={cardLabel(moment, tag, time, pic.headline)} onClick={event => onOpen(moment, event.currentTarget)}>
+    <MomentPictureFrame inline moment={moment} pic={pic} motion={motion}
+      wash={moment.category ? <GameArt url={art} name={moment.category} w={40} h={53} streamIds={[moment.streamId]} /> : null}
+      at={kind === 'live' || time ? <>{kind === 'live' ? <i className="mr-live" aria-hidden="true" /> : null}{time?.shown ?? 'Live'}</> : null} />
+    <span className="mr-hl">{pic.headline}</span>
+    <span className="mr-sub"><b>{moment.displayName || moment.login}</b>{moment.category ? ` · ${moment.category}` : ''}</span>
+  </button>
 }
 
 /** Cards' shapes while a row reads: the row keeps its height, so jumps land where they aim. */
@@ -204,27 +247,33 @@ function RowSection({ id, mark, className, heading, meta, arrows, motion, rowRef
   </section>
 }
 
-function LiveSection({ query, categoryId, creator, facets, slots, arrows, motion, onName }: {
-  query: string; categoryId: string; creator: string; facets: readonly RankedFacet[]; slots: ReadonlyMap<string, number>; arrows: boolean; motion: boolean
-  onName: (name: string) => void
-}) {
+/** Live now's moments, read once for its row and its sheet, in the page's order (O2). */
+function useLiveRow(query: string, categoryId: string, creator: string, facets: readonly RankedFacet[], order: Order) {
   const hub = usePublicHubData({ activityWindow: '30m', projection: 'moments' })
   const feed = useMemo(() => hub.data ? resolveLivePulseMoments(hub.data) : null, [hub.data])
-  const moments = useMemo(() => uniqueDiscoveryMoments((feed?.moments ?? []).map((row): DiscoveryMoment | null => {
+  const moments = useMemo(() => riverLiveOrder(uniqueDiscoveryMoments((feed?.moments ?? []).map((row): DiscoveryMoment | null => {
     const moment = fromHubMoment(row)
     return moment ? { ...moment, evidenceAsOf: hub.data?.generatedAt } : null
-  }).filter((moment): moment is DiscoveryMoment => moment !== null).filter(shownOnMomentsPage)).sort((a, b) => (b.at ?? 0) - (a.at ?? 0)), [feed, hub.data])
+  }).filter((moment): moment is DiscoveryMoment => moment !== null).filter(shownOnMomentsPage)), order, liveLift), [feed, hub.data, order])
   // Live is kept for the network's live rows from a full, current answer (audit 4). The featured stream's rows, and rows from a
   // kept or failed answer, say what they are, and so do the heading and the count.
   const fresh = hub.loadSource === 'full' && !hub.error
   const kind: LiveKind = feed?.source === 'network' && fresh ? 'live' : feed?.source === 'featured_fallback' && fresh ? 'featured' : 'last'
   const name = kind === 'live' || !moments.length ? 'Live now' : kind === 'featured' ? 'Featured stream' : 'Recent moments'
-  useEffect(() => { onName(name) }, [name, onName])
   // Live moments carry a game's name only: match it to the archive's games for the colour and the filter.
   const games = useMemo(() => new Map(moments.map(moment => [moment.key, riverLiveGame(moment, facets)])), [moments, facets])
   // A creator link narrows this row too, counts included (audit 5).
-  const scoped = creator ? moments.filter(moment => (moment.login || '').toLowerCase() === creator) : moments
-  const shown = scoped.filter(moment => (!categoryId || games.get(moment.key) === categoryId) && matches(moment, query))
+  const scoped = useMemo(() => creator ? moments.filter(moment => (moment.login || '').toLowerCase() === creator) : moments, [moments, creator])
+  const shown = useMemo(() => scoped.filter(moment => (!categoryId || games.get(moment.key) === categoryId) && matches(moment, query)), [scoped, categoryId, games, query])
+  return { hub, moments, kind, name, games, scoped, shown }
+}
+type LiveRow = ReturnType<typeof useLiveRow>
+
+function LiveSection({ live, query, categoryId, creator, slots, arrows, motion, onOpen, onPhoto }: {
+  live: LiveRow; query: string; categoryId: string; creator: string; slots: ReadonlyMap<string, number>; arrows: boolean; motion: boolean
+  onOpen: OpenLive; onPhoto: (key: string, photo: LivePhoto | null) => void
+}) {
+  const { hub, moments, kind, name, games, scoped, shown } = live
   const channels = new Set(scoped.map(moment => moment.login)).size
   const rowRef = useRef<HTMLDivElement>(null)
   const count = (n: number) => `${NUMBER.format(n)} moment${n === 1 ? '' : 's'}`
@@ -240,7 +289,8 @@ function LiveSection({ query, categoryId, creator, facets, slots, arrows, motion
     {!moments.length && (hub.hubEndpointOk === false || hub.loadSource === 'stats-fallback' || Boolean(hub.error)) && !hub.loading ? <RowNote>Couldn’t load what’s live right now. <button type="button" className="mr-link" disabled={hub.refreshing || hub.retryBlocked} onClick={() => hub.refresh()}>Try again</button></RowNote>
       : !hub.data ? hub.loading ? <Waiting /> : <RowNote>Nothing live has a moment right now.</RowNote>
       : !shown.length ? <RowNote>{none}</RowNote>
-        : shown.map(moment => <LiveCard key={moment.key} moment={moment} kind={kind} slot={slots.get(games.get(moment.key) ?? '')} />)}
+        : shown.map((moment, index) => <LiveCard key={moment.key} moment={moment} kind={kind} index={index} motion={motion} onOpen={onOpen} onPhoto={onPhoto}
+          slot={slots.get(games.get(moment.key) ?? '')} />)}
   </RowSection>
 }
 
@@ -355,8 +405,10 @@ function MonthBlock({ store, month, newest, scope, from, through, today, order, 
   </div>
 }
 
-function GameChips({ facets, slots, categoryId, total, month, onGame }: {
-  facets: readonly RankedFacet[]; slots: ReadonlyMap<string, number>; categoryId: string; total: number | null; month: string | undefined; onGame: (value: string) => void
+function GameChips({ facets, slots, categoryId, total, month, asked, onGame }: {
+  facets: readonly RankedFacet[]; slots: ReadonlyMap<string, number>; categoryId: string; total: number | null; month: string | undefined
+  /** A bookmark asks for a game ("Pick a game … or select All games"), so the row stays to answer it. */
+  asked: boolean; onGame: (value: string) => void
 }) {
   const chips = [...facets].filter(facet => facet.categoryId).sort((a, b) => b.count - a.count).slice(0, 4)
     .map(facet => ({ value: riverFacetValue(facet), name: facet.category || 'Unknown game', count: facet.count as number | null }))
@@ -364,6 +416,10 @@ function GameChips({ facets, slots, categoryId, total, month, onGame }: {
     const facet = facets.find(item => riverFacetValue(item) === categoryId)
     chips.push({ value: categoryId, name: facet?.category || (categoryId === ARCHIVE_UNKNOWN_GAME ? 'Unknown game' : 'This game'), count: facet?.count ?? null })
   }
+  // One game that holds every moment, or none, is nothing to pick between (A2): the row shows once a pick would
+  // narrow the month (a second game, or moments with no known game beside the one), or a game is already picked.
+  const narrows = chips.length > 1 || (chips.length === 1 && total != null && chips[0]!.count != null && chips[0]!.count < total)
+  if (!narrows && !categoryId && !asked) return null
   return <div className="mr-chips" role="group" aria-label={month ? `Game (counts for ${riverMonthName(month)})` : 'Game'}>
     <button type="button" className="mr-chip" aria-pressed={!categoryId} onClick={() => onGame('')}>All games{total != null ? <span>{NUMBER.format(total)}</span> : null}</button>
     {chips.map(chip => <button key={chip.value} type="button" className="mr-chip" aria-pressed={categoryId === chip.value} onClick={() => onGame(chip.value)}>
@@ -524,6 +580,8 @@ function RiverDetail({ store, opened, query, phone, motion, avatar, categoryId, 
   // Focus moves in when the card first shows, before it paints, so Esc and Tab reach it even right after Back, Forward or a reload.
   // A shared link can open this before its moment has arrived (audit 14); stepping to another moment keeps focus where it is.
   const showing = Boolean(moment || read?.status === 'error')
+  // Measured again when the error card gives way to the moment: they are two different sheets.
+  useSheetTop(dialogRef, phone, moment ? 'moment' : showing && 'error')
   useLayoutEffect(() => { if (showing) dialogRef.current?.focus({ preventScroll: true }) }, [showing])
   // Phones (board phone 4, audit 13): the card's place in its row, Next (reading the row's next page first when it must) and Compare, as History passes them.
   const waiting = useRef<number | null>(null)
@@ -593,6 +651,63 @@ function RiverDetail({ store, opened, query, phone, motion, avatar, categoryId, 
   </div>
 }
 
+/**
+ * A Live now moment in the river's side sheet (A7, 5 Dec): the archive cards' sheet, with the Latest detail inside
+ * (the page's liveSheet). ‹ › step through the row as it shows; Esc, × or a click outside closes it, and you stay where
+ * you were. It slides in from the side, from below on a phone, and back out as it closes (M2).
+ */
+function LiveDetail({ moment, list, kind, phone, motion, photo, sheet, onMove, onClose }: {
+  moment: DiscoveryMoment; list: readonly DiscoveryMoment[]; kind: LiveKind; phone: boolean; motion: boolean; photo: LivePhoto | null
+  sheet: LiveSheet; onMove: (moment: DiscoveryMoment) => void; onClose: () => void
+}) {
+  useScrollLock(phone)
+  const dialogRef = useRef<HTMLDivElement>(null)
+  useSheetTop(dialogRef, phone)
+  // Focus moves in before the sheet paints, so Esc and Tab reach it at once; stepping keeps focus where it is.
+  useLayoutEffect(() => { dialogRef.current?.focus({ preventScroll: true }) }, [])
+  const [leaving, setLeaving] = useState(false)
+  const close = useCallback(() => {
+    if (leaving) return
+    const still = !motion || (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+    if (still) onClose()
+    else setLeaving(true)
+  }, [leaving, motion, onClose])
+  useEffect(() => {
+    if (!leaving) return
+    const timer = setTimeout(onClose, LIVE_SHEET_OUT_MS)
+    return () => clearTimeout(timer)
+  }, [leaving, onClose])
+  const index = list.findIndex(item => item.key === moment.key)
+  const previous = index > 0 ? list[index - 1] : undefined
+  const next = index >= 0 ? list[index + 1] : undefined
+  const time = kind === 'live' ? cardTime(moment.at, null, false) : cardTime(moment.at, riverMomentDay(moment.at), true)
+  const into = momentRowClock(moment.offsetSeconds)
+  // The card's nearby clip or live frame leads; with neither, the chart takes its place (A7).
+  const picture = photo ? <figure className="mr-live-photo">
+    <img src={photo.url} alt="" width={480} height={270} decoding="async" referrerPolicy="no-referrer" />
+    {/* The card's own two chips, as the board draws the sheet: the time, and what the picture is in Latest's words. */}
+    <figcaption className="mr-live-photo-chips">{kind === 'live' || time ? <span>{kind === 'live' ? <i className="mr-live" aria-hidden="true" /> : null}{time?.shown ?? 'Live'}</span> : null}<span>{photo.clip ? 'Nearby clip' : 'Live now'}</span></figcaption>
+  </figure> : null
+  return <div className="mr-layer mr-live-layer" data-phone={phone ? '' : undefined} data-leaving={leaving ? '' : undefined}>
+    <div className="mr-scrim" aria-hidden="true" onClick={close} />
+    <div className="mr-dt mr-live-dt" ref={dialogRef} role="dialog" aria-modal="true" aria-label={`Moment: ${moment.displayName || moment.login}`} tabIndex={-1}
+      onKeyDown={event => dialogKeys(event, dialogRef.current, close)}>
+      <header className="mac-head mr-live-head">
+        <div className="mac-who">
+          <h2>{kind === 'live' ? <><i className="mr-live" aria-hidden="true" />Live · </> : null}{time?.shown}</h2>
+          <p>{into.approximate ? 'about ' : ''}{into.text} in</p>
+        </div>
+        <div className="mac-tools">
+          <button type="button" className="mac-icon" aria-label="Previous moment" disabled={!previous} onClick={() => { if (previous) onMove(previous) }}><ChevronLeft size={16} aria-hidden="true" /></button>
+          <button type="button" className="mac-icon" aria-label="Next moment" disabled={!next} onClick={() => { if (next) onMove(next) }}><ChevronRight size={16} aria-hidden="true" /></button>
+          <button type="button" className="mac-icon" aria-label="Close" onClick={close}><X size={16} aria-hidden="true" /></button>
+        </div>
+      </header>
+      <div className="mr-live-body" key={moment.key}>{sheet(moment, picture, close)}</div>
+    </div>
+  </div>
+}
+
 /** How many of a day's moments a shared link reads before it asks to look further: five pages, then the reader decides. */
 const PICK_SEEK = RIVER_DAY_LIMIT * 5
 type PickTarget = { day: string; id: string }
@@ -620,6 +735,7 @@ function SharedPick({ store, target, scope, archive, notOpen = false, from, inAr
   }, [status, read, until, store, scope])
   useScrollLock(phone)
   const dialogRef = useRef<HTMLDivElement>(null)
+  useSheetTop(dialogRef, phone)
   useLayoutEffect(() => { dialogRef.current?.focus({ preventScroll: true }) }, [])
   if (status === 'found') return null
   const date = riverDayLong(target.day)
@@ -652,10 +768,12 @@ function SharedPick({ store, target, scope, archive, notOpen = false, from, inAr
   </div>
 }
 
+/** The archive's state while it isn't open, as one quiet line under Live now (A6): the hatch the calendar uses for days not recorded, what's so, and what you can do. */
 function Notice({ title, body, retry, retryLabel = 'Try again' }: { title: string; body: string; retry?: () => void; retryLabel?: string }) {
-  return <section className="moments-notice maa-notice mr-notice" role="status"><h2>{title}</h2><p>{body}</p>
-    <div className="maa-notice-actions">{retry ? <button type="button" onClick={retry}>{retryLabel}</button> : null}<Link to="/analytics/moments?view=recent">Browse Latest moments</Link></div>
-  </section>
+  return <p className="mr-notice" role="status"><span className="mr-hatch" aria-hidden="true" />
+    <span><b>{title}</b> {body}</span>
+    {retry ? <button type="button" className="mr-link" onClick={retry}>{retryLabel}</button> : null}
+  </p>
 }
 
 /**
@@ -663,7 +781,7 @@ function Notice({ title, body, retry, retryLabel = 'Try again' }: { title: strin
  * archive's start, each a sideways row of its moments; a month rail and a calendar to jump with.
  * Every number is the server's: the archive's reads, day by day as they scroll near.
  */
-export function MomentsRiver({ avatar }: { avatar: Avatar }) {
+export function MomentsRiver({ avatar, liveSheet }: { avatar: Avatar; liveSheet: LiveSheet }) {
   const [params, setParams] = useSearchParams()
   const latest = useRef(params)
   useLayoutEffect(() => { latest.current = params }, [params])
@@ -744,8 +862,17 @@ export function MomentsRiver({ avatar }: { avatar: Avatar }) {
 
   // What you're on: the last mark above the sticky bar's edge.
   const [mark, setMark] = useState<RiverMark>('live')
-  // Live now's heading as it reads (Featured stream, Recent moments), for the phone bar.
-  const [liveName, setLiveName] = useState('Live now')
+  // Live now's row: its heading as it reads (Featured stream, Recent moments) also names the phone bar.
+  const live = useLiveRow(query, categoryId, creator, facets, order)
+  const liveName = live.name
+  // The page's arrival (M1): the controls, Live now and its cards rise in once, as the first answer lands; later answers don't replay it.
+  const [arriving, setArriving] = useState(motion)
+  const liveAnswered = Boolean(live.hub.data) || !live.hub.loading
+  useEffect(() => {
+    if (!arriving || !liveAnswered) return
+    const timer = setTimeout(() => setArriving(false), ARRIVAL_MS)
+    return () => clearTimeout(timer)
+  }, [arriving, liveAnswered])
   const currentMonth = mark === 'live' ? months[0] ?? '' : mark.slice(0, 7)
   useEffect(() => { const scope = scopes.get(currentMonth); if (scope) store.request(scope, 'month') }, [currentMonth, scopes, store])
   const rootRef = useRef<HTMLDivElement>(null)
@@ -919,10 +1046,46 @@ export function MomentsRiver({ avatar }: { avatar: Avatar }) {
     if (day) requestAnimationFrame(() => jumpTo(day))
   }, [target, opened?.key, jumpTo])
 
+  // A Live now card's sheet: its moment is the history entry's (state.riverLive), so Back closes it and the address stays the river's.
+  const liveState = (location.state as { riverLive?: unknown } | null)?.riverLive
+  const liveKey = typeof liveState === 'string' ? liveState : null
+  const liveMoment = liveKey ? live.shown.find(moment => moment.key === liveKey) ?? live.moments.find(moment => moment.key === liveKey) ?? null : null
+  const livePhotos = useRef(new Map<string, LivePhoto>())
+  const notePhoto = useCallback((key: string, photo: LivePhoto | null) => { if (photo) livePhotos.current.set(key, photo); else livePhotos.current.delete(key) }, [])
+  const liveOpener = useRef<HTMLElement | null>(null)
+  const here = () => `${location.pathname}?${latest.current.toString()}`
+  const openLive = useCallback<OpenLive>((moment, from) => {
+    liveOpener.current = from
+    navigate(`${location.pathname}?${latest.current.toString()}`, { state: { riverLive: moment.key, ...routeScrollState('keep') } })
+  }, [navigate, location.pathname])
+  // Stepping moves the return too: closing goes back to the card of the moment now shown.
+  const moveLive = (moment: DiscoveryMoment) => {
+    liveOpener.current = null
+    navigate(here(), { replace: true, state: { riverLive: moment.key, ...routeScrollState('keep') } })
+  }
+  const closeLive = useCallback(() => navigate(-1), [navigate])
+  // A moment that has left Live now's answer closes its sheet, in place.
+  const liveGone = Boolean(liveKey && !liveMoment && live.hub.data && !live.hub.loading)
+  useEffect(() => {
+    if (liveGone) navigate(`${location.pathname}?${latest.current.toString()}`, { replace: true, state: routeScrollState('keep') })
+  }, [liveGone, navigate, location.pathname])
+  // Once the sheet closes, focus goes back to the card it came from.
+  const liveShown = useRef<string | null>(null)
+  useEffect(() => {
+    if (liveKey) { liveShown.current = liveKey; return }
+    const key = liveShown.current
+    if (!key) return
+    liveShown.current = null
+    const card = liveOpener.current?.isConnected ? liveOpener.current
+      : [...mainRef.current?.querySelectorAll<HTMLElement>('.mr-day-live .mr-card[data-key]') ?? []].find(element => element.dataset.key === key) ?? null
+    liveOpener.current = null
+    card?.focus({ preventScroll: true })
+  }, [liveKey])
+
   const [picking, setPicking] = useState(false)
   useEffect(() => { if (target) setPicking(false) }, [target])
   const pickButton = useRef<HTMLButtonElement>(null)
-  // Focus goes back to the button that opened the calendar: the rail's, the phone bar's, or the keyboard's Jump to a day (audit 14).
+  // Focus goes back to the button that opened the calendar: the controls' or the phone bar's (audit 14).
   const pickOpener = useRef<HTMLElement | null>(null)
   const openPicker = useCallback((button: HTMLElement) => { pickOpener.current = button; setPicking(true) }, [])
   const refocusPicker = useCallback(() => {
@@ -947,12 +1110,12 @@ export function MomentsRiver({ avatar }: { avatar: Avatar }) {
   const notOpen = !ready && !archiveChanged && retention.notOpen
   const notice = retention.notDeployed ? <Notice title="The archive isn’t on this server yet." body="Live now still shows what’s on." />
     : archiveChanged ? <Notice title="The archive’s dates changed." body="Check again to see which days are settled." retry={invalidateArchive} />
-    : notOpen ? <Notice title="The archive isn’t open." body="It may not be switched on yet. Live now still shows what’s on." retry={retention.refresh} retryLabel="Check again" />
+    : notOpen ? <Notice title="The archive isn’t open." body="It may not be switched on yet. Older days show up here once it is." retry={retention.refresh} retryLabel="Check again" />
     : !ready && retention.error ? <Notice title="The archive’s dates couldn’t be checked." body={retention.error} retry={retention.refresh} />
       : !ready && retention.empty ? <Notice title={swept == null ? 'The archive hasn’t been built yet.' : 'No settled days yet.'}
         body={`${swept == null ? 'Its first sweep hasn’t run. ' : ''}A day joins once it’s over and its streams have ended and settled. Live now shows what’s on.`}
         retry={retention.refresh} retryLabel="Check again" />
-        : !ready && (retention.loading || !from) ? <section className="moments-notice maa-notice mr-notice" role="status"><h2>Checking the archive…</h2><p>Checking which days the archive holds.</p></section>
+        : !ready && (retention.loading || !from) ? <Notice title="Checking the archive…" body="Checking which days the archive holds." />
           : !ready ? <Notice title="This server’s archive can’t list days yet." body="Live now and Latest still work." /> : null
   // Behind or stale: how far the archive has settled, with no promise of when the next day lands (audit 8).
   const behind = ready && through < today
@@ -964,7 +1127,7 @@ export function MomentsRiver({ avatar }: { avatar: Avatar }) {
     {stale ? `The archive last updated ${sweptAt && Number.isFinite(sweptAt.getTime()) ? WHEN.format(sweptAt) : 'a while ago'}, so it may be behind.` : ''}
   </p> : null
   const body = <>
-    <LiveSection query={query} categoryId={categoryId} creator={creator} facets={facets} slots={slots} arrows={arrows} motion={motion} onName={setLiveName} />
+    <LiveSection live={live} query={query} categoryId={categoryId} creator={creator} slots={slots} arrows={arrows} motion={motion} onOpen={openLive} onPhoto={notePhoto} />
     {notice}
     {sync}
     {ready && legacyGame ? <p className="mr-note" role="status">{chipRead?.status === 'loading' ? 'Looking up the game in this bookmark…' : `Pick a game to open this bookmark for “${legacyGame}”, or select All games.`}</p> : null}
@@ -973,7 +1136,7 @@ export function MomentsRiver({ avatar }: { avatar: Avatar }) {
       wanted={wanted} onOpen={openMoment} />) : null}
     {ready ? <p className="mr-end">The archive starts on {riverDateLong(from)}. Its days run midnight to midnight UTC.</p> : null}
   </>
-  const chips = <GameChips facets={facets} slots={slots} categoryId={categoryId} total={chipRead?.data?.eligibility.totalDetections ?? null} month={chipMonth}
+  const chips = <GameChips facets={facets} slots={slots} categoryId={categoryId} total={chipRead?.data?.eligibility.totalDetections ?? null} month={chipMonth} asked={Boolean(legacyGame)}
     onGame={value => update({ categoryId: value || null, archiveGame: null, pick: null })} />
   const searchBox = <label className="mr-search"><Search size={16} aria-hidden="true" />
     <input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder={phone ? 'Search moments' : 'Search channel, game or emote'}
@@ -993,7 +1156,7 @@ export function MomentsRiver({ avatar }: { avatar: Avatar }) {
   // A month mark is its own month; a day mark's month is its first seven characters.
   const pickedMonth = mark === 'live' ? today.slice(0, 7) : mark.slice(0, 7)
 
-  return <div className="mr" ref={rootRef} data-motion={motion ? '' : undefined} data-phone={phone ? '' : undefined}>
+  return <div className="mr" ref={rootRef} data-motion={motion ? '' : undefined} data-arriving={motion && arriving ? '' : undefined} data-phone={phone ? '' : undefined}>
     {phone ? <>
       <div className="mr-controls mr-controls-phone">{searchBox}{chips}{creatorPill}<div className="mr-phone-row">{orderControl}{savedLink}</div></div>
       <div className="mr-mbar" ref={stickyRef}>
@@ -1007,14 +1170,15 @@ export function MomentsRiver({ avatar }: { avatar: Avatar }) {
       <div className="mr-main" ref={mainRef}>{body}</div>
     </> : <>
       <div className="mr-controls" ref={stickyRef}>
-        {chips}{searchBox}{orderControl}{creatorPill}{savedLink}
-        <button type="button" className="mr-skip" aria-haspopup="dialog" aria-expanded={picking} disabled={!ready} onClick={event => openPicker(event.currentTarget)}>Jump to a day</button>
+        {chips}{searchBox}{orderControl}
+        {ready ? <button ref={pickButton} type="button" className="mr-pick" aria-haspopup="dialog" aria-expanded={picking} onClick={event => openPicker(event.currentTarget)}>
+          <CalendarDays size={16} aria-hidden="true" />Pick a day</button> : null}
+        {creatorPill}{savedLink}
       </div>
-      <div className="mr-grid">
+      <div className="mr-grid" data-rail={ready ? '' : undefined}>
         <div className="mr-main" ref={mainRef}>{body}</div>
-        <nav className="mr-rail" aria-label="Jump to a month or day">
-          <button ref={pickButton} type="button" className="mr-pick" aria-haspopup="dialog" aria-expanded={picking} disabled={!ready} onClick={event => openPicker(event.currentTarget)}>
-            <CalendarDays size={16} aria-hidden="true" />Pick a day</button>
+        {/* No empty column while the archive is closed (A5): the rail comes with the archive's days. */}
+        {ready ? <nav className="mr-rail" aria-label="Jump to a month or day">
           {months.map(month => {
             const count = monthCount(month)
             return <div key={month} className="mr-rm" data-open={month === currentMonth ? '' : undefined}>
@@ -1024,7 +1188,7 @@ export function MomentsRiver({ avatar }: { avatar: Avatar }) {
                 busiest={busiest} on={day === mark} onJump={jumpTo} />)}</div> : null}
             </div>
           })}
-        </nav>
+        </nav> : null}
       </div>
     </>}
     {picking && ready && !target ? <RiverPicker store={store} months={months} scopes={scopes} startMonth={pickedMonth} picked={pickedDay} today={today} from={from} through={through}
@@ -1034,5 +1198,7 @@ export function MomentsRiver({ avatar }: { avatar: Avatar }) {
       onMove={moveMoment} onClose={closeMoment} onShowDay={showDay} />
       : !legacyGame && target && pickScope ? <SharedPick store={store} target={target} scope={pickScope} archive={archive} notOpen={notOpen} from={from} inArchive={inArchive}
         filtered={Boolean(categoryId || creator)} phone={phone} onFound={foundPick} onRetryArchive={archiveChanged ? invalidateArchive : retention.refresh} onShowDay={showDay} onClose={closeMoment} /> : null}
+    {liveMoment && !target ? <LiveDetail moment={liveMoment} list={live.shown} kind={live.kind} phone={phone} motion={motion} photo={livePhotos.current.get(liveMoment.key) ?? null}
+      sheet={liveSheet} onMove={moveLive} onClose={closeLive} /> : null}
   </div>
 }

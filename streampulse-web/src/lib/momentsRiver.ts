@@ -177,6 +177,16 @@ export function riverLiveGame(moment: { category?: string; categoryId?: string }
   }
   return found?.categoryId ?? null
 }
+/**
+ * Live now in the page's order (O2, 5 Dec): Newest puts the newest first; Biggest puts the biggest × a card shows first
+ * (`lift`, the server's multiplier as the card reads it), cards with no × after those, and the newer first among equals.
+ */
+export function riverLiveOrder<T extends { at?: number | null }>(moments: readonly T[], order: 'biggest' | 'newest', lift: (moment: T) => number | null): T[] {
+  const newer = (a: T, b: T) => (b.at ?? 0) - (a.at ?? 0)
+  if (order === 'newest') return [...moments].sort(newer)
+  const lifts = new Map(moments.map(moment => [moment, lift(moment) ?? -1]))
+  return [...moments].sort((a, b) => lifts.get(b)! - lifts.get(a)! || newer(a, b))
+}
 /** A game's short tile: its initials ("Just Chatting" → JC), or its first three letters. */
 export function riverGameShort(name: string | null | undefined): string {
   const words = (name ?? '').replace(/[^\p{L}\p{N} ]/gu, ' ').split(/\s+/).filter(Boolean)

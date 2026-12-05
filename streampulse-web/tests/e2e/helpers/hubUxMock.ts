@@ -107,8 +107,8 @@ export type HubUxMockOptions = {
   recentHubGate?: Promise<void>
   /** Broadcast offsets for the two Pulse moments (default 420s and 540s: past the first 5 minutes, which Latest hides). */
   momentOffsets?: [number, number]
-  /** More Pulse moments after the two defaults, `minutesBefore` the second one. */
-  extraPulseMoments?: Array<{ login: string; streamId: string; offsetSeconds: number; label: string; minutesBefore: number }>
+  /** More Pulse moments after the two defaults, `minutesBefore` the second one; `chatLift` gives one a measured comparison, its chat that × its earlier average. */
+  extraPulseMoments?: Array<{ login: string; streamId: string; offsetSeconds: number; label: string; minutesBefore: number; chatLift?: number }>
   /** The hub's featured stream (default: none qualifies, so the Featured stream card stays off). */
   featuredSession?: unknown
   /** Serves the 24h activity without the buckets this returns false for (index from the oldest): a window the collector missed. */
@@ -175,12 +175,14 @@ export async function installHubUxMock(page: Page, options: HubUxMockOptions = {
     currentMeasuredMinutes: 1, currentExpectedMinutes: 1,
     baselineMeasuredMinutes: 30, baselineExpectedMinutes: 30, baselineCoveragePct: 100,
   })
-  const comparison = options.withComparisons ? {
-    baselineKind: 'current_stream_measured_average_before_event', eventAt: newsroomMomentAt,
-    baselineWindow: { start: newsroomMomentAt - 30 * 60_000, end: newsroomMomentAt, expectedMinutes: 30, measuredMinutes: 30, coveragePct: 100 },
-    chat: comparisonMetric(393, 160), emotes: comparisonMetric(133, 40),
+  /** A full measured comparison for a moment at `eventAt`: each signal's [current, earlier average] per minute. */
+  const measuredComparison = (eventAt: number, chat: [number, number], emotes: [number, number]) => ({
+    baselineKind: 'current_stream_measured_average_before_event', eventAt,
+    baselineWindow: { start: eventAt - 30 * 60_000, end: eventAt, expectedMinutes: 30, measuredMinutes: 30, coveragePct: 100 },
+    chat: comparisonMetric(...chat), emotes: comparisonMetric(...emotes),
     evidence: { ircBound: true, eventRollupAvailable: true, baselineMeasuredMinutes: 30, baselineExpectedMinutes: 30, baselineCoveragePct: 100 },
-  } : undefined
+  })
+  const comparison = options.withComparisons ? measuredComparison(newsroomMomentAt, [393, 160], [133, 40]) : undefined
 
   await page.addInitScript(() => {
     const resetMarker = 'sp:e2e:hub-storage-reset:v1'
@@ -417,8 +419,9 @@ export async function installHubUxMock(page: Page, options: HubUxMockOptions = {
               { name: 'OMEGALUL', provider: 'bttv', count: 88, sharePct: 31 },
             ],
           },
-          ...(options.extraPulseMoments ?? []).map(({ minutesBefore, ...moment }, index) => ({
+          ...(options.extraPulseMoments ?? []).map(({ minutesBefore, chatLift, ...moment }, index) => ({
             ...moment,
+            ...(chatLift ? { comparison: measuredComparison(newsroomMomentAt - 6 * 60_000 - minutesBefore * 60_000, [40 * chatLift, 40], [40, 40]) } : {}),
             publicMomentId: `public-extra-${index + 1}`,
             displayName: moment.login,
             score: 80 - index,

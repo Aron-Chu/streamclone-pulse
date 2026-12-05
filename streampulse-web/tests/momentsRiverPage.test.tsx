@@ -17,6 +17,8 @@ function UrlProbe() {
   currentUrl = location.pathname + location.search
   return null
 }
+/** The archive's notice: one quiet line under the row, its title in bold (A6, 5 Dec). */
+const findNotice = (title: string) => screen.findByText(title, { selector: '.mr-notice b' })
 const renderMoments = (url: string) => render(<MemoryRouter initialEntries={[url]}><AnalyticsMomentsPage /><UrlProbe /></MemoryRouter>)
 const today = () => new Date().toISOString().slice(0, 10)
 const daysBefore = (days: number) => new Date(Date.parse(today()) - days * 86_400_000).toISOString().slice(0, 10)
@@ -41,9 +43,9 @@ it('opens the Day river at the bare address, with no view tabs and one read of t
   const availability = vi.spyOn(availabilityTransport, 'fetchRankedAvailability').mockRejectedValue(normalizeApiError(404, { error: '404 page not found' }))
   renderMoments('/analytics/moments')
   expect(screen.getByRole('heading', { name: 'Live now' })).toBeTruthy()
-  await screen.findByRole('heading', { name: 'The archive isn’t on this server yet.' })
+  await findNotice('The archive isn’t on this server yet.')
   expect(screen.queryAllByRole('tab')).toHaveLength(0)
-  expect(screen.getByRole('link', { name: 'Browse Latest moments' }).getAttribute('href')).toBe('/analytics/moments?view=recent')
+  expect(screen.getByRole('link', { name: 'Latest moments' }).getAttribute('href')).toBe('/analytics/moments?view=recent')
   expect(screen.queryByText(/Ranked Explore is not deployed/)).toBeNull()
   expect(availability).toHaveBeenCalledTimes(1)
   expect(availability).toHaveBeenCalledWith('', expect.any(AbortSignal))
@@ -52,7 +54,7 @@ it('opens the Day river at the bare address, with no view tabs and one read of t
 it('sends a History address to the river, keeping its creator', async () => {
   vi.spyOn(availabilityTransport, 'fetchRankedAvailability').mockRejectedValue(normalizeApiError(404, { error: '404 page not found' }))
   renderMoments('/analytics/moments?collection=history&creator=fixturealpha')
-  await screen.findByRole('heading', { name: 'The archive isn’t on this server yet.' })
+  await findNotice('The archive isn’t on this server yet.')
   await waitFor(() => expect(currentUrl).toBe('/analytics/moments?creator=fixturealpha&scope=creator'))
   expect(screen.queryAllByRole('tab')).toHaveLength(0)
 })
@@ -60,15 +62,15 @@ it('sends a History address to the river, keeping its creator', async () => {
 it('says the archive isn’t open when it answers unavailable, instead of showing an empty archive, and offers Latest', async () => {
   const availability = vi.spyOn(availabilityTransport, 'fetchRankedAvailability').mockRejectedValue(normalizeApiError(503, { error: 'discovery_unavailable' }))
   renderMoments('/analytics/moments')
-  await screen.findByRole('heading', { name: 'The archive isn’t open.' })
-  expect(screen.getByText('It may not be switched on yet. Live now still shows what’s on.')).toBeTruthy()
+  await findNotice('The archive isn’t open.')
+  expect(screen.getByText(/It may not be switched on yet. Older days show up here once it is./)).toBeTruthy()
   expect(screen.queryByText(/temporarily unavailable|Try again later/)).toBeNull()
   expect(screen.queryByText(/No moments/)).toBeNull()
   expect(availability).toHaveBeenCalledTimes(1)
   fireEvent.click(screen.getByRole('button', { name: 'Check again' }))
   await waitFor(() => expect(availability).toHaveBeenCalledTimes(2))
-  await screen.findByRole('heading', { name: 'The archive isn’t open.' })
-  fireEvent.click(screen.getByRole('link', { name: 'Browse Latest moments' }))
+  await findNotice('The archive isn’t open.')
+  fireEvent.click(screen.getByRole('link', { name: 'Latest moments' }))
   expect(screen.getByRole('tab', { name: 'Latest' }).getAttribute('aria-selected')).toBe('true')
 })
 
@@ -82,14 +84,14 @@ it('a shared moment on an archive that isn’t open says so in the same words as
 it('still says the dates couldn’t be checked for any other failure', async () => {
   vi.spyOn(availabilityTransport, 'fetchRankedAvailability').mockRejectedValue(normalizeApiError(500, { error: 'internal' }))
   renderMoments('/analytics/moments')
-  await screen.findByRole('heading', { name: 'The archive’s dates couldn’t be checked.' })
+  await findNotice('The archive’s dates couldn’t be checked.')
   expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy()
 })
 
 it('keeps the old words for a 503 with any other code', async () => {
   vi.spyOn(availabilityTransport, 'fetchRankedAvailability').mockRejectedValue(normalizeApiError(503, { error: 'upstream_busy' }))
   renderMoments('/analytics/moments')
-  await screen.findByRole('heading', { name: 'The archive’s dates couldn’t be checked.' })
+  await findNotice('The archive’s dates couldn’t be checked.')
   expect(screen.getByText(/archive’s days can’t be read right now/)).toBeTruthy()
 })
 
@@ -125,7 +127,7 @@ it('rechecks once and rebuilds river scopes when the settled-through day moves b
   const link = `/analytics/moments?day=${through}&pick=dm_${'1'.repeat(32)}`
   renderMoments(link)
   await waitFor(() => expect(availability).toHaveBeenCalledTimes(2))
-  await screen.findByRole('heading', { name: 'Checking the archive…' })
+  await findNotice('Checking the archive…')
   await waitFor(() => expect(ranked.mock.calls.every(([, signal]) => signal.aborted)).toBe(true))
   await act(async () => confirmBounds(archiveAvailability(from, through)))
   await screen.findByText(/Settled through/)
@@ -145,11 +147,11 @@ it('offers an explicit availability retry while the archive surfaces keep disagr
     schemaVersion: 2, indexedRetentionStart: null, certifiedThroughExclusive: null, certificateGeneration: null,
   } as unknown as rankedTransport.RankedDiscovery)
   renderMoments('/analytics/moments')
-  await screen.findByRole('heading', { name: 'The archive’s dates changed.' })
+  await findNotice('The archive’s dates changed.')
   expect(availability).toHaveBeenCalledTimes(2)
   expect(screen.queryByText(/No moments\.|Settled through/)).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
   await waitFor(() => expect(availability).toHaveBeenCalledTimes(3))
-  await screen.findByRole('heading', { name: 'The archive’s dates changed.' })
+  await findNotice('The archive’s dates changed.')
   expect(availability).toHaveBeenCalledTimes(3)
 })

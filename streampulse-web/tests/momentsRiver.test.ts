@@ -3,7 +3,7 @@ import { ARCHIVE_UNKNOWN_GAME, type ArchiveCalendarDay, type ArchiveWindowMinute
 import type { RankedDiscovery, RankedFacet, RankedMoment } from '../src/lib/discoveryRanked'
 import {
   RIVER_BEST_LIMIT, RIVER_DAY_LIMIT, pickerCells, pickerScale, riverAddDays, riverDayInfo, riverDayLabel, riverDayMeta, riverDayName, riverDayScope,
-  riverGameShort, riverGameSlots, riverLine, riverLiveGame, riverLinePath, riverLinePeak, riverMarkLabel, riverMomentDay, riverMonthBusiest, riverMonthDays,
+  riverGameShort, riverGameSlots, riverLine, riverLiveGame, riverLiveOrder, riverLinePath, riverLinePeak, riverMarkLabel, riverMomentDay, riverMonthBusiest, riverMonthDays,
   riverMonthPeak, riverMonthScope, riverMonths, riverStartMark, riverTickWidth, riverValidDay,
 } from '../src/lib/momentsRiver'
 
@@ -155,6 +155,17 @@ describe('cards', () => {
     expect(riverLiveGame({ category: '  ' }, facets)).toBe(ARCHIVE_UNKNOWN_GAME)
     expect(riverLiveGame({ category: 'Fortnite', categoryId: '33214' }, facets)).toBe('33214')
     expect(riverLiveGame({ category: 'Just Chatting' }, [])).toBeNull()
+  })
+
+  it('orders Live now by the page’s order: Newest by time, Biggest by the card’s × with the newer first among equals', () => {
+    const rows = [
+      { key: 'a', at: 1_000, lift: 2.5 }, { key: 'b', at: 4_000, lift: null }, { key: 'c', at: 3_000, lift: 21 },
+      { key: 'd', at: 2_000, lift: 2.5 }, { key: 'e', at: 5_000, lift: 4.5 },
+    ]
+    const keys = (order: 'biggest' | 'newest') => riverLiveOrder(rows, order, row => row.lift).map(row => row.key)
+    expect(keys('newest')).toEqual(['e', 'b', 'c', 'd', 'a'])
+    expect(keys('biggest')).toEqual(['c', 'e', 'd', 'a', 'b'])
+    expect(rows.map(row => row.key)).toEqual(['a', 'b', 'c', 'd', 'e'])
   })
 
   it('shortens a game to its initials', () => {

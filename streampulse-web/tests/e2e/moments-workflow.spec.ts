@@ -356,7 +356,7 @@ test('creator links open the channel while History is hidden; a History creator 
   // A bookmarked History creator link opens the Day river, which says why it has no days here.
   await page.goto('/analytics/moments?view=history&scope=creator&creator=xqc')
   await expect(page.getByText(riverIntro, { exact: true })).toBeVisible()
-  await expect(page.locator('.mr-notice h2')).toBeVisible()
+  await expect(page.locator('.mr-notice b')).toBeVisible()
   await expect(page.locator('.moments-detail')).toHaveCount(0)
   await page.goBack()
   await expect(gameCover(page, 'Minecraft')).toHaveAttribute('aria-pressed', 'true')

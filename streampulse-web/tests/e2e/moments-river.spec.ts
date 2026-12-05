@@ -178,11 +178,15 @@ async function calendarBack(page: Page, shown: string, month: string) {
   }
 }
 /** Targets under 44 × 44 px inside `selector`, by name and size. */
-const smallTargets = (page: Page, selector: string) => page.evaluate(root => [...document.querySelectorAll<HTMLElement>(`${root} :is(button, a[href], input, select)`)]
+// Sizes are read once motion settles: a translate mid-arrival reads 43.999 for a 44 px box.
+const smallTargets = async (page: Page, selector: string) => page.evaluate(async root => {
+  await Promise.all(document.getAnimations().filter(animation => animation.effect?.getComputedTiming().endTime !== Infinity).map(animation => animation.finished.catch(() => null)))
+  return [...document.querySelectorAll<HTMLElement>(`${root} :is(button, a[href], input, select)`)]
   .filter(element => element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden')
   .map(element => ({ element, box: element.getBoundingClientRect() }))
   .filter(({ box }) => box.width < 44 || box.height < 44)
-  .map(({ element, box }) => `${element.tagName.toLowerCase()}.${String(element.className).trim().split(/\s+/).join('.')} "${(element.getAttribute('aria-label') ?? element.textContent ?? '').trim().slice(0, 40)}" ${Math.round(box.width)}x${Math.round(box.height)}`), selector)
+  .map(({ element, box }) => `${element.tagName.toLowerCase()}.${String(element.className).trim().split(/\s+/).join('.')} "${(element.getAttribute('aria-label') ?? element.textContent ?? '').trim().slice(0, 40)}" ${Math.round(box.width)}x${Math.round(box.height)}`)
+}, selector)
 /** How far `selector` (the page when empty) scrolls sideways. */
 const sideways = (page: Page, selector = '') => page.evaluate(value => {
   const element = value ? document.querySelector<HTMLElement>(value) : document.documentElement
@@ -207,10 +211,10 @@ test.describe('the Day river', () => {
     await expect(cards(page, yesterday)).toHaveCount(3)
     await expect(cards(page, yesterday).locator('.mr-sub b')).toHaveText(['FixtureAlpha', 'fixturebeta', 'fixturegamma'])
     await expect(day(page, yesterday).locator('.mr-meta')).toHaveText('3 moments · biggest 900 by FixtureAlpha')
-    // No client-side ×: the card shows the figure and the game, and the archive's minute line.
+    // No client-side × on the archive's cards: the figure, the game and the archive's minute line (Live now's cards say Latest's ×).
     await expect(cards(page, yesterday).first().locator('.mr-n')).toHaveText('900 chat a minute')
     await expect(cards(page, yesterday).first().locator('.mr-line')).toBeVisible()
-    await expect(page.locator('.mr-card').getByText(/×/)).toHaveCount(0)
+    await expect(day(page, yesterday).locator('.mr-card').getByText(/×/)).toHaveCount(0)
     if (Number(yesterday.slice(8)) > 1) await expect(page.locator('.mr-gap .mr-hatch').first()).toBeVisible()
     // Every read is the archive's, by volume.
     for (const url of requests) expect(url.searchParams.get('sort')).toBe('volume')
@@ -296,7 +300,8 @@ test.describe('the Day river', () => {
     })
     await page.route(url => url.pathname.endsWith('/discovery/ranked'), (route: Route) =>
       route.fulfill({ json: ranked(new URL(route.request().url()), () => moments().map(item => ({ ...item, window: goWindow(item.chatPerMin) }))) }))
-    page.on('request', request => { const url = new URL(request.url()); if (url.pathname.endsWith('/minutes')) fallback.push(url) })
+    // Live now's cards read their own streams' minutes for the picture line (A3); only the archive's streams count here.
+    page.on('request', request => { const url = new URL(request.url()); if (url.pathname.endsWith('/minutes') && url.pathname.includes('fixture-stream')) fallback.push(url) })
     await page.goto('/analytics/moments')
     const first = cards(page, yesterday).first()
     await expect(first.locator('.mr-line')).toBeVisible()
@@ -346,6 +351,214 @@ test.describe('the Day river', () => {
     await page.goto('/analytics/moments?categoryId=none')
     await expect(day(page, 'live').locator('.mr-meta')).toHaveText('0 of 2 moments match')
     await expect(live).toHaveCount(0)
+  })
+
+  // A3, A4, A7–A9 (5 Dec): Live now's cards are Latest's, and one opens its moment in the archive's side sheet.
+  test('a Live now card opens its moment in the side sheet; Esc, × and outside close it, ‹ › step, focus comes back', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await serveRiver(page)
+    await page.goto('/analytics/moments')
+    const live = cards(page, 'live')
+    await expect(live).toHaveCount(2)
+    // Latest's picture and its words: no chat figure on the card.
+    await expect(live.first().locator('.msc-picture')).toBeVisible()
+    await expect(live.first().locator('.mr-hl')).not.toBeEmpty()
+    await expect(live.first()).not.toContainText('chat a minute')
+    const address = page.url()
+    const first = live.first()
+    const firstName = (await first.locator('.mr-sub b').textContent())!
+    await first.click()
+    const sheet = page.getByRole('dialog', { name: `Moment: ${firstName}` })
+    await expect(sheet).toBeVisible()
+    await expect(sheet).toBeFocused()
+    // No clip and no live frame on this card (its picture is the top emotes), so the sheet has no picture: the chart is first (A7).
+    await expect(sheet.locator('.mr-live-photo')).toHaveCount(0)
+    // You stay where you were: the river's address, its page behind.
+    expect(page.url()).toBe(address)
+    await expect(cards(page, yesterday)).toHaveCount(3)
+    // One line of rates; the rest folded under "More about this moment".
+    await expect(sheet.locator('.moments-detail-stat')).toHaveText(/^\d[\d,]* chat a minute · \d[\d,]* emotes a minute$/)
+    const more = sheet.locator('details.moments-detail-more')
+    await expect(more.locator(':scope > summary')).toHaveText('More about this moment')
+    await expect(more).not.toHaveAttribute('open', /.*/)
+    await expect(sheet.getByText('Detection window')).toBeHidden()
+    await more.locator(':scope > summary').click()
+    await expect(sheet.getByText('Detection window')).toBeVisible()
+    // Esc closes it and gives focus back to the card.
+    await page.keyboard.press('Escape')
+    await expect(sheet).toBeHidden()
+    await expect(first).toBeFocused()
+    expect(page.url()).toBe(address)
+
+    // › steps to the next live moment; × closes, back on that moment's card.
+    await first.click()
+    await expect(sheet).toBeVisible()
+    await expect(page.getByRole('dialog').getByRole('button', { name: 'Previous moment' })).toBeDisabled()
+    await page.getByRole('dialog').getByRole('button', { name: 'Next moment' }).click()
+    const secondName = (await live.nth(1).locator('.mr-sub b').textContent())!
+    const second = page.getByRole('dialog', { name: `Moment: ${secondName}` })
+    await expect(second).toBeVisible()
+    await expect(second.getByRole('button', { name: 'Next moment' })).toBeDisabled()
+    await second.getByRole('button', { name: 'Close', exact: true }).click()
+    await expect(second).toBeHidden()
+    await expect(live.nth(1)).toBeFocused()
+
+    // A click outside closes it; so does Back, and Forward opens it again.
+    await first.click()
+    await expect(sheet).toBeVisible()
+    await page.mouse.click(200, 450)
+    await expect(sheet).toBeHidden()
+    await first.click()
+    await expect(sheet).toBeVisible()
+    await page.goBack()
+    await expect(sheet).toBeHidden()
+    expect(page.url()).toBe(address)
+    await page.goForward()
+    await expect(sheet).toBeVisible()
+  })
+
+  // M2 (5 Dec): the sheet slides in and back out; with reduced motion it simply appears and goes.
+  test('a Live now moment with a nearby clip keeps the card’s two chips on the sheet’s picture, with no link of its own', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await serveRiver(page)
+    // Registered after the river's reads, so it answers first: one clip made 30 s after each live moment.
+    await page.route(url => /\/v1\/channels\/[^/]+\/clips$/.test(url.pathname), route => {
+      const from = Date.parse(new URL(route.request().url()).searchParams.get('startedAt')!)
+      return route.fulfill({ json: { items: [{ url: 'https://clips.twitch.tv/FixtureClipLive', title: 'fixture clip', viewCount: 3,
+        thumbnailUrl: 'https://static-cdn.jtvnw.net/twitch-clips/fixture-live-480x272.jpg', createdAt: new Date(from + 90_000).toISOString() }] } })
+    })
+    await page.goto('/analytics/moments')
+    const first = cards(page, 'live').first()
+    await expect(first.locator('.msc-source')).toHaveText('Nearby clip')
+    const time = (await first.locator('.msc-at').textContent())!.trim()
+    await first.click()
+    const sheet = page.getByRole('dialog', { name: /^Moment: / })
+    await expect(sheet).toBeVisible()
+    // As the board draws the sheet: the time with its live dot, and what the picture is, both plain chips.
+    const chips = sheet.locator('.mr-live-photo-chips > span')
+    await expect(chips).toHaveText([time, 'Nearby clip'])
+    await expect(chips.first().locator('.mr-live')).toHaveCount(1)
+    await expect(sheet.locator('.mr-live-photo a')).toHaveCount(0)
+  })
+
+  test('the Live now sheet slides in and out, and is still under reduced motion', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await serveRiver(page)
+    await page.goto('/analytics/moments')
+    const first = cards(page, 'live').first()
+    await first.click()
+    const sheet = page.locator('.mr-live-dt')
+    await expect(sheet).toBeVisible()
+    expect(await sheet.evaluate(element => getComputedStyle(element).animationName)).toBe('mr-slide-in')
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.mr-live-layer[data-leaving]')).toHaveCount(1)
+    await expect(sheet).toHaveCount(0)
+    await expect(first).toBeFocused()
+
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await first.click()
+    await expect(sheet).toBeVisible()
+    expect(await sheet.evaluate(element => getComputedStyle(element).animationName)).toBe('none')
+    expect(await page.locator('.mr-live-body .moments-detail > *').first().evaluate(element => getComputedStyle(element).animationName)).toBe('none')
+    await page.keyboard.press('Escape')
+    await expect(sheet).toHaveCount(0)
+    await expect(page.locator('.mr-live-layer[data-leaving]')).toHaveCount(0)
+    await expect(first).toBeFocused()
+  })
+
+  // A5, A6 (5 Dec): a closed archive is one quiet line under the row, and its empty rail goes.
+  test('a closed archive: one quiet line with Check again, no rail, and the row takes the width', async ({ page }) => {
+    // At this width the rail leaves room for three cards; without it, four (the board's A5).
+    await page.setViewportSize({ width: 1024, height: 900 })
+    await serveRiver(page)
+    await page.route(url => url.pathname.endsWith('/discovery/ranked/availability'), (route: Route) => route.fulfill({ status: 503, json: { error: 'discovery_unavailable' } }))
+    await page.goto('/analytics/moments')
+    const notice = page.locator('.mr-notice')
+    await expect(notice.locator('b')).toHaveText('The archive isn’t open.')
+    await expect(notice).toContainText('Older days show up here once it is.')
+    await expect(notice.getByRole('heading')).toHaveCount(0)
+    await expect(notice.getByRole('button', { name: 'Check again' })).toBeVisible()
+    await expect(page.locator('.mr-rail')).toHaveCount(0)
+    await expect(page.locator('.mr-controls').getByRole('button', { name: 'Pick a day' })).toHaveCount(0)
+    // With the rail's column gone, four cards fit across at this width, not three.
+    const card = (await day(page, 'live').locator('.mr-card').first().boundingBox())!.width
+    const row = await day(page, 'live').locator('.mr-row').evaluate(element => element.clientWidth)
+    expect(Math.floor((row + 16) / (card + 16))).toBe(4)
+    // The page header has one link: Latest moments.
+    await expect(page.getByRole('navigation', { name: 'More activity' }).getByRole('link')).toHaveText(['Latest moments'])
+  })
+
+  test('the side sheet is a card sized to what it holds, 12 px under the controls and in from the window’s edge (S2)', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await serveRiver(page)
+    await page.goto('/analytics/moments')
+    const bar = (await page.locator('.mr-controls').boundingBox())!
+    await cards(page, 'live').first().click()
+    const sheet = page.getByRole('dialog', { name: /^Moment: / })
+    await expect(sheet).toBeVisible()
+    const box = (await sheet.boundingBox())!
+    expect(Math.round(box.y)).toBe(Math.round(bar.y + bar.height + 12))
+    expect(Math.round(1440 - box.x - box.width)).toBe(12)
+    await expect(sheet).toHaveCSS('border-top-left-radius', '12px')
+    // It ends with its content, above the window's foot, and grows when "More about this moment" opens.
+    const fits = () => sheet.evaluate(element => element.scrollHeight - element.clientHeight)
+    expect(await fits()).toBeLessThanOrEqual(0)
+    expect(box.y + box.height).toBeLessThan(900 - 12)
+    await sheet.getByText('More about this moment').click()
+    await expect.poll(async () => (await sheet.boundingBox())!.height).toBeGreaterThan(box.height)
+    expect((await sheet.boundingBox())!.y + (await sheet.boundingBox())!.height).toBeLessThanOrEqual(900 - 12 + 0.5)
+    // Scrolled, it sits under the stuck controls the same way.
+    await page.keyboard.press('Escape')
+    await expect(sheet).toHaveCount(0)
+    await page.mouse.wheel(0, 600)
+    await expect.poll(() => page.locator('.mr-controls').evaluate(element => Math.round(element.getBoundingClientRect().top))).toBeLessThan(Math.round(bar.y))
+    const stuck = (await page.locator('.mr-controls').boundingBox())!
+    await cards(page, yesterday).first().click()
+    const archived = page.getByRole('dialog', { name: /^Moment: / })
+    await expect(archived).toBeVisible()
+    expect(Math.round((await archived.boundingBox())!.y)).toBe(Math.round(stuck.y + stuck.height + 12))
+  })
+
+  test('Biggest and Newest order Live now too: the biggest × first, or the newest first (O2)', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await serveRiver(page, [], { hub: { extraPulseMoments: [{ login: 'channel2', streamId: 's3', offsetSeconds: 3_600, label: 'Chat spike', minutesBefore: 4, chatLift: 6.5 }] } })
+    await page.goto('/analytics/moments')
+    const names = cards(page, 'live').locator('.mr-sub b')
+    // Biggest is the page's default: the one card with a × leads, the rest newest first.
+    await expect(page.getByRole('button', { name: 'Biggest', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect(names).toHaveText(['channel2', 'xQc', 'sodapoppin'])
+    await expect(cards(page, 'live').first().locator('.mr-hl')).toHaveText(/^6\.5× more chat/)
+    // The sheet steps through the row in the order it shows: the oldest card leads, and Next goes to the newest.
+    await cards(page, 'live').first().click()
+    const sheet = page.getByRole('dialog', { name: 'Moment: channel2' })
+    await expect(sheet).toBeVisible()
+    await sheet.getByRole('button', { name: 'Next moment' }).click()
+    await expect(page.getByRole('dialog', { name: 'Moment: xQc' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Newest', exact: true }).click()
+    await expect(names).toHaveText(['xQc', 'sodapoppin', 'channel2'])
+  })
+
+  test('phone: the Live now sheet is a bottom sheet, every target 44 px, nothing scrolls sideways', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await serveRiver(page)
+    await page.goto('/analytics/moments')
+    const first = cards(page, 'live').first()
+    await first.click()
+    const sheet = page.locator('.mr-live-dt')
+    await expect(sheet).toBeVisible()
+    await page.waitForTimeout(400)
+    const box = (await sheet.boundingBox())!
+    expect(Math.round(box.y + box.height)).toBeGreaterThanOrEqual(840)
+    expect(Math.round(box.width)).toBeGreaterThanOrEqual(388)
+    expect(await smallTargets(page, '.mr-live-head')).toEqual([])
+    expect(await sideways(page, '.mr-live-dt')).toBeLessThanOrEqual(0)
+    expect(await sideways(page)).toBeLessThanOrEqual(0)
+    await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click()
+    await expect(sheet).toHaveCount(0)
+    await expect(first).toBeFocused()
   })
 
   test('a shared link to #81 of a 100-moment day opens that exact detection, and a refresh reopens it', async ({ page }) => {
@@ -581,7 +794,7 @@ test.describe('the Day river', () => {
       await serveRiver(page, [], { bounds })
       await page.goto('/analytics/moments')
       const notice = page.locator('.mr-notice')
-      await expect(notice.getByRole('heading', { name: title })).toBeVisible()
+      await expect(notice.locator('b')).toHaveText(title)
       await expect(notice.getByRole('button', { name: 'Check again' })).toBeVisible()
       await expect(page.locator('.mr')).not.toContainText('couldn’t be checked')
       await expect(page.locator('.mr')).not.toContainText('midnight')
@@ -802,7 +1015,7 @@ test.describe('the Day river', () => {
   })
 
   // Audit 14.
-  test('keyboard and screen readers: loading is said, Jump to a day comes early, unavailable dates say why, focus comes back', async ({ page }) => {
+  test('keyboard and screen readers: loading is said, Pick a day is in the controls, unavailable dates say why, focus comes back', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await serveRiver(page, [], { delay: url => isDayRead(url) && url.searchParams.get('from') === yesterday ? 1500 : 0 })
     await page.goto('/analytics/moments')
@@ -812,9 +1025,10 @@ test.describe('the Day river', () => {
     await expect(day(page, yesterday)).not.toHaveAttribute('aria-busy', 'true')
     await expect(cards(page, yesterday).first()).toHaveAttribute('aria-label', /, top emote KEKW, /)
 
+    // Pick a day sits in the controls row, just before Saved, so it comes early in keyboard order (A2, 5 Dec).
     await page.locator('.mr-controls .mr-saved').focus()
-    await page.keyboard.press('Tab')
-    const skip = page.getByRole('button', { name: 'Jump to a day' })
+    await page.keyboard.press('Shift+Tab')
+    const skip = page.locator('.mr-controls').getByRole('button', { name: 'Pick a day' })
     await expect(skip).toBeFocused()
     await expect(skip).toBeVisible()
     await page.keyboard.press('Enter')

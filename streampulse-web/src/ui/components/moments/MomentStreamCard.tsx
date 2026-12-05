@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MutableRefObject, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { streamEdgeLabel } from '@streampulse/pulse-core'
 import { momentRowClock, momentRowClockText } from '../../../lib/formatStreamOffset'
@@ -53,8 +53,8 @@ type Nearby = { key: string; done: boolean; clip: NearbyClip | null }
  * screen ahead, its reads (minutes, a nearby clip, the live check) are usually done
  * by the time it scrolls in, rather than showing it waiting (Aron, 11-22).
  */
-function useSeen<T extends Element>(): [RefObject<T>, boolean] {
-  const ref = useRef<T>(null)
+function useSeen(): [MutableRefObject<HTMLElement | null>, boolean] {
+  const ref = useRef<HTMLElement | null>(null)
   const [seen, setSeen] = useState(false)
   useEffect(() => {
     const element = ref.current
@@ -168,10 +168,11 @@ const LINE_KEY: Record<ActivitySeries, string> = {
  * series as bars, and the top emote where the moment lands. It draws itself in
  * once, as it first shows.
  */
-function ActivityPicture({ geometry, emote }: { geometry: ActivityGeometry; emote: Emote | undefined }) {
+function ActivityPicture({ geometry, emote, inline }: { geometry: ActivityGeometry; emote: Emote | undefined; inline: boolean }) {
   const at = Math.round(geometry.momentAt * DRAW_MS * 0.8)
   const src = emote ? emoteSrc(emote) : null
-  return <div className="msc-activity" style={{ '--msc-at': `${at}ms` } as CSSProperties}>
+  const Box = inline ? 'span' : 'div'
+  return <Box className="msc-activity" style={{ '--msc-at': `${at}ms` } as CSSProperties}>
     <svg viewBox={`0 0 ${ACTIVITY_WIDTH} ${ACTIVITY_HEIGHT}`} aria-hidden="true" focusable="false">
       {geometry.surge ? <rect className="msc-surge" x={geometry.surge.fromX} y={geometry.top - 6} width={geometry.surge.toX - geometry.surge.fromX} height={geometry.floor - geometry.top + 6} /> : null}
       <g className="msc-bars">
@@ -192,7 +193,7 @@ function ActivityPicture({ geometry, emote }: { geometry: ActivityGeometry; emot
     {geometry.moment && emote && src ? <span className="msc-emote" style={{ left: `${geometry.moment.x / ACTIVITY_WIDTH * 100}%`, top: `${geometry.moment.y / ACTIVITY_HEIGHT * 100}%` }}>
       <EmoteImg name={emote.name} src={src} width={32} height={32} hideFallbackText />
     </span> : null}
-  </div>
+  </Box>
 }
 
 /**
@@ -200,8 +201,10 @@ function ActivityPicture({ geometry, emote }: { geometry: ActivityGeometry; emot
  * replace, a screen reader hears each by name and uses, and one with no picture, or
  * whose picture fails, shows its name, not a letter (MOMENTS-PAGE-8).
  */
-function EmotePicture({ emotes }: { emotes: readonly Emote[] }) {
-  return <div className="msc-emotes" role="list" aria-label="Measured emote reactions">
+function EmotePicture({ emotes, inline }: { emotes: readonly Emote[]; inline: boolean }) {
+  const Box = inline ? 'span' : 'div'
+  // Inside a button (the river's card) the emotes are the button's picture: its name already says the top one.
+  return <Box className="msc-emotes" {...(inline ? { 'aria-hidden': true } : { role: 'list', 'aria-label': 'Measured emote reactions' })}>
     {emotes.slice(0, 4).map((emote, index) => {
       const src = emoteSrc(emote)
       const uses = present(emote.count)
@@ -212,7 +215,7 @@ function EmotePicture({ emotes }: { emotes: readonly Emote[] }) {
           : <span className="msc-emote-name">{emote.name}{uses != null ? <span className="sr-only">{`, ${uses} uses`}</span> : null}</span>}
       </span>
     })}
-  </div>
+  </Box>
 }
 
 /** When the picture is a line or a photo, a screen reader still hears the moment's emotes, as it did on the row. */
@@ -222,18 +225,91 @@ function EmoteNames({ emotes }: { emotes: readonly Emote[] }) {
   </ul>
 }
 
+export type MomentPicture = ReturnType<typeof useMomentPicture>
+
+/**
+ * A moment's picture, worked out once for any card that shows it (Latest's card, the
+ * river's Live now card): the realest one there is, in this order, a clip viewers made
+ * near the moment, then, for a moment under ten minutes old on a live stream, the
+ * stream's live picture once it is proven not to be Twitch's offline one (the Hub's
+ * rules, HUB-6); either carries the activity line along its bottom. With neither, the
+ * line fills the frame over the game's cover. When the minutes can't be read, the
+ * moment's emotes stand in. Nothing is read until the picture nears the screen.
+ */
+export function useMomentPicture(moment: DiscoveryMoment, live: boolean) {
+  // The Hub's rules (X1, E1, 11-13): no × in a stream's first 20 minutes.
+  const early = earlyInStream(moment.offsetSeconds)
+  const badge = early ? null : momentComparisonBadge(moment.comparison, moment.reactionSignal)
+  const [pictureRef, seen] = useSeen()
+  const activity = useMomentActivity(moment, seen)
+  const nearby = useNearbyClip(moment, seen)
+  const [shownAt] = useState(() => Date.now())
+  const [clipFailed, setClipFailed] = useState(false)
+  const clip = nearby.clip && !clipFailed ? nearby.clip : null
+  // Asked only once the clip lookup is done, so a nearby clip never costs a live picture's request.
+  const liveCandidate = seen && nearby.done && !clip && live && moment.at != null && bigLivePicture(moment.at, shownAt)
+    ? twitchLivePreviewUrl(moment.login, 640, 360) : null
+  const [liveProven, settleLive] = useLivePictureCheck(liveCandidate)
+  const photo = clip?.thumbnailUrl ?? (liveProven ? liveCandidate : null)
+  const badgeSeries = badge?.series
+  const overPhoto = photo != null
+  const geometry = useMemo(() => {
+    if (!activity.window) return null
+    const series = momentActivitySeries(activity.window, badgeSeries)
+    // Early in a stream its earlier average is too short to judge by (X1): no usual line, no surge.
+    const usual = early ? null : seriesUsual(moment.comparison, series)
+    return momentActivityGeometry(activity.window, usual, { series, frame: overPhoto ? ACTIVITY_FRAME_PHOTO : ACTIVITY_FRAME_FULL })
+  }, [activity.window, badgeSeries, early, moment.comparison, overPhoto])
+  // One × on the card, the comparison's; the surge's length only when the line is that series.
+  const headline = badge?.words ? momentActivityHeadline(badge.words, geometry?.series === badge.series ? geometry.surge?.minutes : null) : moment.label
+  const settled = seen && activity.status !== 'waiting' && nearby.done && (liveCandidate == null || liveProven != null)
+  const picture: 'waiting' | 'photo' | 'line' | 'emotes' = !settled ? 'waiting' : photo ? 'photo' : geometry ? 'line' : 'emotes'
+  const emotes = moment.topEmotes?.length ? moment.topEmotes : null
+  const source = picture === 'photo' ? (clip ? 'Nearby clip' : 'Live now') : picture === 'emotes' && emotes ? 'Top emotes' : null
+  const failPhoto = useCallback((url: string) => (clip ? setClipFailed(true) : settleLive(url, false)), [clip, settleLive])
+  return { pictureRef, early, badge, clip, liveCandidate, liveProven, settleLive, failPhoto, photo, geometry, headline, picture, emotes, source }
+}
+
+/**
+ * The picture itself: the cover's wash, the photo or the line, and the chips. `inline`
+ * draws it in spans, for a card that is one button (the river's).
+ */
+export function MomentPictureFrame({ moment, pic, wash, at, motion, inline = false }: {
+  moment: DiscoveryMoment; pic: MomentPicture; wash: ReactNode; at: ReactNode; motion: boolean; inline?: boolean
+}) {
+  const Box = inline ? 'span' : 'div'
+  const { picture, photo, clip, geometry, liveCandidate, liveProven, settleLive, emotes, source } = pic
+  return <Box ref={(node: HTMLElement | null) => { pic.pictureRef.current = node }} className="msc-picture" data-picture={picture} data-animate={motion ? '' : undefined}
+    title={geometry && (picture === 'line' || picture === 'photo') ? LINE_KEY[geometry.series] : undefined}>
+    {/* The cover's wash stays under a photo, so the frame is never blank while the photo loads. */}
+    <Box className="msc-wash" aria-hidden="true">{wash}</Box>
+    {/* crossOrigin and referrerPolicy before src: React sets them in this order, and set after it they
+        restart the request (the Hub's note). The live picture keeps the probe's CORS mode, so it comes from cache.
+        No lazy loading: the card asks for a photo only once it nears the screen. */}
+    {picture === 'photo' ? <>
+      <img key={photo!} className="msc-photo" alt="" width={480} height={270} decoding="async" crossOrigin={clip ? undefined : 'anonymous'} referrerPolicy="no-referrer"
+        src={photo!} onLoad={event => { event.currentTarget.dataset.ready = '' }} onError={() => pic.failPhoto(photo!)} />
+      <Box className="msc-scrim" />
+    </> : <Box className="msc-fade" />}
+    {liveCandidate && liveProven == null ? <img className="msc-probe" alt="" width={480} height={270} decoding="async" crossOrigin="anonymous" referrerPolicy="no-referrer"
+      src={liveCandidate}
+      onLoad={event => { void isTwitchOfflinePreview(event.currentTarget).then(offline => settleLive(liveCandidate, !offline), () => settleLive(liveCandidate, true)) }}
+      onError={() => settleLive(liveCandidate, false)} /> : null}
+    {(picture === 'photo' || picture === 'line') && geometry ? <ActivityPicture geometry={geometry} emote={moment.topEmotes?.[0]} inline={inline} />
+      : picture === 'emotes' && emotes ? <EmotePicture emotes={emotes} inline={inline} /> : null}
+    <span className="msc-chips">
+      {at != null ? <span className="msc-at">{at}</span> : null}
+      {source ? <span className="msc-source">{source}</span> : null}
+    </span>
+  </Box>
+}
+
 /**
  * One stream on Latest (B, 11-22; A+ and G1 of round 3). The card keeps the result
  * row's hooks the page relies on (`.moments-result`, the primary button and its
  * key), so a press, a click away, Esc and Back behave as they do on a row.
  *
- * The picture is the realest one there is, in this order: a clip viewers made near
- * the moment, then, for a moment under ten minutes old on a live stream, the
- * stream's live picture once it is proven not to be Twitch's offline one (the
- * Hub's rules, HUB-6); either carries the activity line
- * along its bottom. With neither, the line fills the frame over the game's cover,
- * blurred far back. When the minutes can't be read, the moment's emotes stand
- * in over the same cover.
+ * Its picture is useMomentPicture's, over the game's cover blurred far back.
  */
 export function MomentStreamCard({ moment, selected, artwork, avatar, creator, detailId, lead = true, live = false, stagger = 0, more, onSelect }: {
   moment: DiscoveryMoment
@@ -260,43 +336,17 @@ export function MomentStreamCard({ moment, selected, artwork, avatar, creator, d
   const offset = momentRowClockText(moment.offsetSeconds)
   const occurred = formatMomentDateTime(moment.at)
   const age = useMomentRelativeAge(occurred)
-  // The Hub's rules (X1, E1, 11-13): no × in a stream's first 20 minutes, and the edge named.
-  const early = earlyInStream(moment.offsetSeconds)
+  const motion = useAnalyticsMotionEnabled()
+  const pic = useMomentPicture(moment, live)
+  const { early, badge, clip, headline, picture, emotes } = pic
+  // The Hub's rules (X1, E1, 11-13): the edge named.
   const edge = momentEdge(moment.offsetSeconds, moment.streamEdge)
-  const badge = early ? null : momentComparisonBadge(moment.comparison, moment.reactionSignal)
   // As on the row, a stream's edge is still named after its first 20 minutes, beside a wordless ×.
   const quiet = early ? (edge ? streamEdgeLabel(edge) : EARLY_STREAM_WORDS)
     : [edge ? streamEdgeLabel(edge) : null, badge && !badge.words ? `${badge.label} new` : null].filter(Boolean).join(' · ') || null
-  const motion = useAnalyticsMotionEnabled()
-  const [pictureRef, seen] = useSeen<HTMLDivElement>()
-  const activity = useMomentActivity(moment, seen)
-  const nearby = useNearbyClip(moment, seen)
-  const [shownAt] = useState(() => Date.now())
-  const [clipFailed, setClipFailed] = useState(false)
-  const clip = nearby.clip && !clipFailed ? nearby.clip : null
-  // Asked only once the clip lookup is done, so a nearby clip never costs a live picture's request.
-  const liveCandidate = seen && nearby.done && !clip && live && moment.at != null && bigLivePicture(moment.at, shownAt)
-    ? twitchLivePreviewUrl(moment.login, 640, 360) : null
-  const [liveProven, settleLive] = useLivePictureCheck(liveCandidate)
-  const photo = clip?.thumbnailUrl ?? (liveProven ? liveCandidate : null)
-  const badgeSeries = badge?.series
-  const overPhoto = photo != null
-  const geometry = useMemo(() => {
-    if (!activity.window) return null
-    const series = momentActivitySeries(activity.window, badgeSeries)
-    // Early in a stream its earlier average is too short to judge by (X1): no usual line, no surge.
-    const usual = early ? null : seriesUsual(moment.comparison, series)
-    return momentActivityGeometry(activity.window, usual, { series, frame: overPhoto ? ACTIVITY_FRAME_PHOTO : ACTIVITY_FRAME_FULL })
-  }, [activity.window, badgeSeries, early, moment.comparison, overPhoto])
-  // One × on the card, the comparison's; the surge's length only when the line is that series.
-  const headline = badge?.words ? momentActivityHeadline(badge.words, geometry?.series === badge.series ? geometry.surge?.minutes : null) : moment.label
-  const settled = seen && activity.status !== 'waiting' && nearby.done && (liveCandidate == null || liveProven != null)
-  const picture = !settled ? 'waiting' : photo ? 'photo' : geometry ? 'line' : 'emotes'
   const replay = validVodId(moment.vodId) ? buildVodTimestampUrl(moment.vodId, Math.max(0, moment.offsetSeconds - REPLAY_LEAD_SECONDS)) : null
   const coverArt = moment.category ? <GameArt name={moment.category} w={COVER_W} h={COVER_H} streamIds={[moment.streamId]}
     url={moment.categoryId && moment.boxArtUrl && !moment.categoryMetadataRejected && isExactCategoryBoxArt(moment.boxArtUrl, moment.categoryId) ? moment.boxArtUrl : undefined} /> : null
-  const emotes = moment.topEmotes?.length ? moment.topEmotes : null
-  const source = picture === 'photo' ? (clip ? 'Nearby clip' : 'Live now') : picture === 'emotes' && emotes ? 'Top emotes' : null
   return <article
     className={`moments-result moments-stream-card${selected ? ' is-selected' : ''}`}
     data-arrival-key={moment.key}
@@ -309,28 +359,8 @@ export function MomentStreamCard({ moment, selected, artwork, avatar, creator, d
       onSelect(moment, event.currentTarget)
     }}
   >
-    <div ref={pictureRef} className="msc-picture" data-picture={picture} data-animate={motion ? '' : undefined} title={geometry && (picture === 'line' || picture === 'photo') ? LINE_KEY[geometry.series] : undefined}>
-      {/* The cover's wash stays under a photo, so the frame is never blank while the photo loads. */}
-      <div className="msc-wash" aria-hidden="true">{artwork ? <MomentArchiveArtwork artwork={artwork} /> : coverArt}</div>
-      {/* crossOrigin and referrerPolicy before src: React sets them in this order, and set after it they
-          restart the request (the Hub's note). The live picture keeps the probe's CORS mode, so it comes from cache.
-          No lazy loading: the card asks for a photo only once it nears the screen. */}
-      {picture === 'photo' ? <>
-        <img key={photo!} className="msc-photo" alt="" width={480} height={270} decoding="async" crossOrigin={clip ? undefined : 'anonymous'} referrerPolicy="no-referrer"
-          src={photo!} onLoad={event => { event.currentTarget.dataset.ready = '' }} onError={() => (clip ? setClipFailed(true) : settleLive(photo!, false))} />
-        <div className="msc-scrim" />
-      </> : <div className="msc-fade" />}
-      {liveCandidate && liveProven == null ? <img className="msc-probe" alt="" width={480} height={270} decoding="async" crossOrigin="anonymous" referrerPolicy="no-referrer"
-        src={liveCandidate}
-        onLoad={event => { void isTwitchOfflinePreview(event.currentTarget).then(offline => settleLive(liveCandidate, !offline), () => settleLive(liveCandidate, true)) }}
-        onError={() => settleLive(liveCandidate, false)} /> : null}
-      {(picture === 'photo' || picture === 'line') && geometry ? <ActivityPicture geometry={geometry} emote={moment.topEmotes?.[0]} />
-        : picture === 'emotes' && emotes ? <EmotePicture emotes={emotes} /> : null}
-      <span className="msc-chips">
-        <span className="msc-at">{clock.approximate ? <><span className="msc-about">about</span>{' '}</> : null}{clock.text} in</span>
-        {source ? <span className="msc-source">{source}</span> : null}
-      </span>
-    </div>
+    <MomentPictureFrame moment={moment} pic={pic} motion={motion} wash={artwork ? <MomentArchiveArtwork artwork={artwork} /> : coverArt}
+      at={<>{clock.approximate ? <><span className="msc-about">about</span>{' '}</> : null}{clock.text} in</>} />
     <div className="msc-body">
       <div className="msc-lead" data-cover={coverArt ? '' : undefined}>
         {coverArt ? <span className="msc-cover">{coverArt}</span> : null}
