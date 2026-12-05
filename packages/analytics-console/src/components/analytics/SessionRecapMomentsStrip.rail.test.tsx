@@ -1,13 +1,13 @@
 /**
- * The session rail's round 3 (Aron 2026-11-27, board session-rail-round3 `#ab` 1): the ribbon over the cards, the
+ * The session rail's round 3 (Aron 2026-11-27, board session-rail-round3 `#ab` 1): the
  * count-led cards, the burst tag and moment 1's spark, and every moment in order under the cards. Every number on it is one the
- * page already has (F8): no client scoring, no "× usual".
+ * page already has (F8): no client scoring, no "× usual". The heat ribbon over the cards went 2026-12-05 (Aron: "top heat
+ * bar is unnecessary").
  */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AnalyticsMinuteRollup, PulseStreamRecap } from '../../apiTypes.ts'
 import { configureAnalyticsApi, type AnalyticsApi } from '../../configureApi.ts'
-import { setSessionChartView } from '../../utils/sessionChartView.ts'
 import { setStripPinHover } from '../../utils/sessionStripMoments.ts'
 import { resetVodFrameCache } from '../../utils/vodFrames.ts'
 import { SessionRecapMomentsStrip } from './SessionRecapMomentsStrip.tsx'
@@ -63,7 +63,6 @@ function strip(props: Partial<Parameters<typeof SessionRecapMomentsStrip>[0]> = 
 }
 
 const card = (rank: number) => document.querySelector<HTMLElement>(`[data-moment-card][data-moment-rank="${rank}"]`)!
-const pin = (rank: number) => document.querySelector<HTMLElement>(`[data-ribbon-pin="${rank}"]`)!
 const orderRow = (rank: number) => document.querySelector<HTMLElement>(`[data-moment-order-row][data-moment-rank="${rank}"]`)!
 
 beforeEach(() => {
@@ -72,113 +71,84 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
-  act(() => setSessionChartView(null))
   act(() => setStripPinHover(null))
 })
 
-describe('the ribbon', () => {
-  it('draws the stream in game segments, pins #1 to #3, ticks for the rest and marks the peak', () => {
+describe('above the cards', () => {
+  it('draws no heat ribbon (Aron 2026-12-05: "top heat bar is unnecessary")', () => {
     render(strip({ recap: recap({ biggestChatSpike: { offsetSeconds: 3000, chatPerMin: 300 } }) }))
-    const ribbon = document.querySelector('[data-moment-ribbon]')!
-    expect(ribbon.querySelector('.ssr-rib-hd')!.textContent).toContain('6 moments')
-    expect(Array.from(ribbon.querySelectorAll<SVGElement>('[data-ribbon-game]')).map((seg) => seg.dataset.ribbonGame))
-      .toEqual(['Just Chatting', 'Grand Theft Auto V'])
-    expect(ribbon.querySelector('.ssr-rib-ft')!.textContent).toBe('Just ChattingGrand Theft Auto V')
-    expect(ribbon.querySelector('[role="img"]')!.getAttribute('aria-label'))
-      .toBe('Chat a minute across the stream, brighter is busier; moments 1 to 3 numbered; peak 300 chat a minute at 0:50:00')
-    expect([1, 2, 3].map((rank) => pin(rank).getAttribute('aria-label')))
-      .toEqual(['Moment 1, about 0:50:00', 'Moment 2, about 0:20:00', 'Moment 3, about 1:10:00'])
-    // #1 sits at the middle of minute 50 of 90
-    expect(pin(1).style.left).toBe(`${((50.5 / 90) * 100).toFixed(3)}%`)
-    expect(ribbon.querySelectorAll('.ssr-rib-tk')).toHaveLength(3)
-    const peak = ribbon.querySelector<HTMLElement>('[data-ribbon-peak]')!
-    expect(peak.getAttribute('aria-hidden')).toBe('true')
-    expect(peak.getAttribute('title')).toBe('Peak: 300 chat a minute at 0:50:00')
+    expect(document.querySelector('[data-moment-ribbon], .ssr-rib')).toBeNull()
+    expect(document.querySelector('[data-moment-reel]')).not.toBeNull()
   })
 
-  it('a game too short to name keeps its gap and its title, never a one-letter name', () => {
-    render(strip({ games: [...GAMES, { gameName: 'Elden Ring', categoryId: '512953', boxArtUrl: '', offsetSeconds: 4800, durationSeconds: 600 }] }))
-    const names = Array.from(document.querySelectorAll<HTMLElement>('[data-moment-ribbon] .ssr-rib-ft span'))
-    expect(names.map((span) => [span.textContent, span.title])).toEqual([
-      ['Just Chatting', 'Just Chatting'],
-      ['Grand Theft Auto V', 'Grand Theft Auto V'],
-      ['', 'Elden Ring'],
-    ])
-  })
-
-  it('a pin lights its card and a click locks both; the same pin again releases it', () => {
-    const onSelectOffset = vi.fn()
-    const onReleaseOffset = vi.fn()
-    render(strip({ onSelectOffset, onReleaseOffset }))
-    fireEvent.pointerEnter(pin(2))
-    expect(card(2).classList.contains('ghost')).toBe(true)
-    fireEvent.pointerLeave(pin(2))
-    expect(card(2).classList.contains('ghost')).toBe(false)
-    fireEvent.click(pin(2))
-    expect(onSelectOffset).toHaveBeenLastCalledWith(1200)
-    expect(pin(2).getAttribute('aria-pressed')).toBe('true')
-    expect(card(2).getAttribute('aria-pressed')).toBe('true')
-    fireEvent.click(pin(2))
-    expect(onReleaseOffset).toHaveBeenCalledWith(1200)
-    expect(card(2).getAttribute('aria-pressed')).toBe('false')
-  })
-
-  it("hovering a card lights its pin; a chart pin over a moment lights both", () => {
+  it('a chart pin over a moment lights its card', () => {
     render(strip())
-    fireEvent.pointerEnter(card(3))
-    expect(pin(3).classList.contains('hot')).toBe(true)
-    fireEvent.pointerLeave(card(3))
-    expect(pin(3).classList.contains('hot')).toBe(false)
     act(() => setStripPinHover(3000))
-    expect(pin(1).classList.contains('hot')).toBe(true)
     expect(card(1).classList.contains('ghost')).toBe(true)
   })
 
-  it("brackets the chart's zoom on this stream only", () => {
-    render(strip())
-    expect(document.querySelector('[data-ribbon-view]')).toBeNull()
-    act(() => setSessionChartView({ streamId: STREAM, fromSeconds: 1800, toSeconds: 2700 }))
-    const bracket = document.querySelector<HTMLElement>('[data-ribbon-view]')!
-    expect(bracket.style.left).toBe(`${((30 / 90) * 100).toFixed(3)}%`)
-    expect(bracket.style.width).toBe(`${((15 / 90) * 100).toFixed(3)}%`)
-    act(() => setSessionChartView({ streamId: 'another-stream', fromSeconds: 1800, toSeconds: 2700 }))
-    expect(document.querySelector('[data-ribbon-view]')).toBeNull()
-  })
-
-  it('draws nothing without measured minutes, and nothing in row mode', () => {
-    const { unmount } = render(strip({ rollups: [] }))
-    expect(document.querySelector('[data-moment-ribbon]')).toBeNull()
-    unmount()
+  it('in row mode there is no reel order list', () => {
     render(strip({ lockMode: 'row' }))
-    expect(document.querySelector('[data-moment-ribbon]')).toBeNull()
     expect(document.querySelector('[data-moment-order]')).toBeNull()
   })
 })
 
 describe('the cards', () => {
   it('lead with chat a minute; a moment with no count shows its score, greyed', () => {
-    render(strip({ recap: recap({ topMoments: [{ offsetSeconds: 3000, score: 90, reasons: ['chat_spike'] }] }) }))
+    // no recap count, and its minute measured zero (a zero is no count, as the recap's is)
+    render(strip({
+      recap: recap({ topMoments: [{ offsetSeconds: 3000, score: 90, reasons: ['chat_spike'] }] }),
+      rollups: ROLLUPS.map((row, minute) => (minute === 50 ? { ...row, chatCount: 0 } : row)),
+    }))
     const count = card(1).querySelector('[data-moment-count]')!
     expect(count.getAttribute('data-moment-count')).toBe('score')
     expect(count.textContent).toBe('90 score, no count')
     expect(card(1).getAttribute('aria-label')).toContain('no chat count for that minute, reaction score 90')
   })
 
-  it('carry the burst on the card it falls in, and every card its spark (B1, 11-30)', () => {
+  it('without a recap count, read the measured minute their line marks', () => {
+    render(strip({ recap: recap({ topMoments: [{ offsetSeconds: 3000, score: 90, reasons: ['chat_spike'] }] }) }))
+    const count = card(1).querySelector('[data-moment-count]')!
+    expect(count.getAttribute('data-moment-count')).toBe('chat')
+    expect(count.textContent).toBe('300 chat a minute')
+    expect(card(1).getAttribute('aria-label')).toContain('300 chat a minute, reaction score 90')
+  })
+
+  it('carry the burst on the card it falls in, and every card its minutes as the line (★ C1, 5 Dec)', () => {
     render(strip({
       recap: recap({ funniestEmoteBurst: { offsetSeconds: 1230, code: 'KEKW', count: 42 } }),
       topEmotesCatalog: [{ key: 'KEKW', name: 'KEKW', count: 900, imageUrl: 'https://cdn.7tv.app/emote/01KEKW/1x.webp' }],
     }))
     expect(card(1).querySelector('[data-moment-burst]')).toBeNull()
     const tag = card(2).querySelector('[data-moment-burst]')!
-    expect(tag.textContent).toBe('KEKW Burst 42 at 0:20:30')
+    expect(tag.textContent).toBe('KEKW burst of 42 at 0:20:30')
     expect(card(2).getAttribute('aria-label')).toContain('biggest emote burst KEKW 42 at 0:20:30')
-    expect(card(1).querySelector('[data-moment-card-spark]')).not.toBeNull()
-    expect(card(2).querySelector('[data-moment-card-spark]')).not.toBeNull()
-    expect(card(3).querySelector('[data-moment-card-spark]')).not.toBeNull()
-    // only #1 puts its top emote over the dot
-    expect(card(2).querySelector('.ssr-spk-pk')).toBeNull()
-    expect(card(3).querySelector('.ssr-spk-pk')).toBeNull()
+    for (const rank of [1, 2, 3]) {
+      expect(card(rank).querySelector('.msc-picture')!.getAttribute('data-picture')).toBe('line')
+      expect(card(rank).querySelector('[data-moment-card-line] circle.msc-dot')).not.toBeNull()
+    }
+    // chat alone (no emote counts in these minutes): no bars, and the title names the line only
+    expect(card(1).querySelectorAll('.msc-bars rect')).toHaveLength(0)
+    expect(card(1).getAttribute('title')).toBe('Reaction score 90 in this stream. Line: chat per minute.')
+    // no names in these minutes: nothing sits on the dot
+    expect(document.querySelector('[data-moment-card-emote]')).toBeNull()
+  })
+
+  it("put each moment's top emote on its own dot, #2 and #3 too, with the minute's emote uses as bars", () => {
+    // #1, #2 and #3 sit in minutes 50, 20 and 70; each names its own emote
+    const named: Record<number, string> = { 50: 'E1', 20: 'E2', 70: 'E3' }
+    const rollups = ROLLUPS.map((rollup, minute) => ({
+      ...rollup,
+      totalEmoteCount: 40,
+      ...(named[minute] ? { emotes: { [named[minute]!]: 40 } } : {}),
+    }))
+    const topEmotesCatalog = Object.values(named).map((code) => ({ key: code, name: code, count: 400, imageUrl: `https://cdn.7tv.app/emote/01${code}/1x.webp` }))
+    render(strip({ rollups, topEmotesCatalog }))
+    for (const rank of [1, 2, 3]) {
+      expect(card(rank).querySelector(`[data-moment-card-emote="E${rank}"] img`)!.getAttribute('src')).toBe(`https://cdn.7tv.app/emote/01E${rank}/1x.webp`)
+      expect(card(rank).querySelectorAll('.msc-bars rect').length).toBeGreaterThan(0)
+    }
+    expect(card(1).getAttribute('title')).toBe('Reaction score 90 in this stream. Line: chat per minute. Bars: emotes per minute.')
   })
 
   it('leave a burst off when it falls by a moment past the cards', () => {
@@ -189,7 +159,8 @@ describe('the cards', () => {
 
 describe('every moment in order, always under the cards', () => {
   it('lists every moment in the order it happened, in game chapters, the top three filled', () => {
-    render(strip())
+    // #5 (0:30) has no recap count and its minute is unmeasured: no count
+    render(strip({ rollups: ROLLUPS.map((row, minute) => (minute === 30 ? { ...row, missing: true } : row)) }))
     const list = document.querySelector('[data-moment-order]')!
     expect(list.querySelector('.ssr-ord-h')!.textContent).toBe('All 6 in the order they happenedrank')
     const items = Array.from(list.querySelectorAll<HTMLElement>('[data-moment-order-chapter], [data-moment-order-row]'))
@@ -205,6 +176,13 @@ describe('every moment in order, always under the cards', () => {
     expect(orderRow(5).querySelector('.ssr-ord-dot')!.classList.contains('nc')).toBe(true)
     expect(orderRow(5).querySelector('[data-moment-count]')!.textContent).toBe('50 score, no count')
     expect(orderRow(4).textContent).toContain('120 chat a minute')
+  })
+
+  it('a moment with no recap count reads its measured minute in its row too', () => {
+    render(strip())
+    expect(orderRow(5).querySelector('.ssr-ord-dot')!.classList.contains('nc')).toBe(false)
+    expect(orderRow(5).querySelector('[data-moment-count]')!.getAttribute('data-moment-count')).toBe('chat')
+    expect(orderRow(5).textContent).toContain('50 chat a minute')
   })
 
   it('a lock shows on the card and its row at once', () => {

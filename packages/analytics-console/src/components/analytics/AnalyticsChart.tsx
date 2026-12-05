@@ -50,7 +50,6 @@ import {
 import { spMark } from '@streampulse/pulse-charts/perfMarks'
 import { classifyLiveEmptyState } from '../../utils/liveEmptyState.ts'
 import { liveWarmupHintLine } from '../../utils/liveCollectionWarmup.ts'
-import { setSessionChartView } from '../../utils/sessionChartView.ts'
 import { CoreMinuteChartsNotice } from '../CoreMinuteChartsNotice.tsx'
 import LiveCollectionWarmup from './LiveCollectionWarmup.tsx'
 import { useConsoleMotion } from '../../hooks/useConsoleMotion.ts'
@@ -725,33 +724,6 @@ function AnalyticsChart({
   useEffect(() => {
     store.setCount(Math.max(2, n))
   }, [n, store])
-  // The Moments rail's ribbon brackets the part of the stream the chart shows while it is zoomed in (session rail
-  // round 3, Aron 2026-11-27); null while the chart shows the whole stream.
-  useEffect(() => {
-    if (!model || !streamKey) {
-      setSessionChartView(null)
-      return undefined
-    }
-    const publish = () => {
-      const { startIndex, endIndex } = store.getTarget()
-      if (startIndex <= 0 && endIndex >= model.n - 1) {
-        setSessionChartView(null)
-        return
-      }
-      const at = (index: number) => (model.data.startMs + index * model.data.stepMs - model.originMs) / 1000
-      setSessionChartView({
-        streamId: streamKey,
-        fromSeconds: Math.max(0, at(startIndex)),
-        toSeconds: Math.max(0, at(endIndex) + model.data.stepMs / 1000),
-      })
-    }
-    publish()
-    const off = store.subscribeTarget(publish)
-    return () => {
-      off()
-      setSessionChartView(null)
-    }
-  }, [model, store, streamKey])
   const hover: SpHoverStore = useMemo(createSpHoverStore, [])
   useEffect(() => {
     const off = store.subscribeGesture(active => spMark(active ? 'sp:wheel-start' : 'sp:wheel-settle'))

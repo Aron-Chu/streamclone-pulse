@@ -15,8 +15,12 @@ export const SITE_NAV_ITEMS: readonly SiteNavItem[] = [
   { label: 'Help', to: HELP_PATH },
 ]
 
-/** Site information: the footer's second row, and the phone Menu's second group. */
+/**
+ * Site information: the footer's second row, and the phone Menu's second group. Recaps leads it (Aron
+ * 2026-12-05, board stream-moment-cards ★ R1): reachable from every page without a fourth header link.
+ */
 export const SITE_FOOTER_ITEMS: readonly SiteNavItem[] = [
+  { label: 'Recaps', to: '/recaps' },
   { label: 'Status', to: '/status' },
   { label: 'Changelog', to: '/changelog' },
   { label: 'Privacy', to: PRIVACY_PATH },

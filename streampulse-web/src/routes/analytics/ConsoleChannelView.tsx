@@ -25,6 +25,8 @@ import '../../ui/components/analytics/analytics-compact.css'
 import '../../ui/charts/sp-chart.css'
 import '../../ui/charts/sp-navigator.css'
 import '../../ui/charts/sp-session-chart.css'
+// The top-three moment cards are the Moments page's card (★ C1): its picture, line and chips.
+import '../../ui/components/moments/moment-stream-cards.css'
 // The rest of the session page (d3-v2 session-original): shell, moment rows, bar strip.
 import '../../ui/charts/sp-session-page.css'
 import '../../ui/charts/sp-session-rows.css'

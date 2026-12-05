@@ -21,6 +21,7 @@ import { viewerReadoutValue } from '@streampulse/pulse-charts'
 import type { ReplayHeatmapPoint } from '../types/heatmap.ts'
 import { minuteEmoteTotal } from '../components/analytics/chartRollupUtils.ts'
 import { enrichRecapEmotesFromCatalog, resolveMomentEmotesForOffset } from './recapEmoteEnrich.ts'
+import { ACTIVITY_MINUTES_AFTER, ACTIVITY_MINUTES_BEFORE, type ActivitySlot, type ActivityWindow } from './momentActivityGeometry.ts'
 
 export interface MomentRowStats {
   viewers: number | null
@@ -225,7 +226,7 @@ export function momentRowRollupOffset(rollup: AnalyticsMinuteRollup, startMs: nu
 }
 
 export interface MomentRowSparkBar {
-  /** 0-16: the minute's place in the ±8 min window (0-20 for the card spark's ±10 min). */
+  /** 0-16: the minute's place in the ±8 min window. */
   slot: number
   value: number
   /** The minute that holds the moment. */
@@ -234,8 +235,6 @@ export interface MomentRowSparkBar {
 
 /** Minutes either side of the moment in the row spark. */
 export const MOMENT_ROW_SPARK_HALF_SECONDS = 480
-/** Minutes either side of moment 1 in the rail card's spark (session rail round 3, 27 Nov: ten minutes). */
-export const MOMENT_CARD_SPARK_HALF_SECONDS = 600
 
 /**
  * The row spark (moment-rows.js spikeSVG): the series' measured minutes 8 minutes
@@ -270,6 +269,60 @@ export function momentRowSparkBars(args: {
     bars.push({ slot, value, at: offsetSeconds >= offset && offsetSeconds < offset + 60 })
   }
   return bars.sort((a, b) => a.slot - b.slot)
+}
+
+/**
+ * The stream page's top-three cards draw the Moments card's activity line (board
+ * stream-moment-cards ★ C1): chat a minute as the line, emotes a minute as the bars,
+ * ten minutes either side of the moment, from the stream's own minute rollups. Minutes
+ * are placed by their clock minute against the moment's, as the Moments page's window
+ * does. A missing minute breaks the line, and one with no chat count is left undrawn.
+ * Null when no minute in range counted chat.
+ */
+export function momentActivityWindow(args: {
+  offsetSeconds: number
+  rollups?: AnalyticsMinuteRollup[]
+  streamStartedAt?: string
+}): ActivityWindow | null {
+  const { offsetSeconds, rollups, streamStartedAt } = args
+  const start = streamStartedAt ? Date.parse(streamStartedAt) : NaN
+  if (!Number.isFinite(start) || !Number.isFinite(offsetSeconds) || !rollups?.length) return null
+  const momentMinute = Math.floor((start + offsetSeconds * 1000) / 60_000)
+  const byRelative = new Map<number, ActivitySlot>()
+  for (const rollup of rollups) {
+    if (momentRowRollupOffset(rollup, start) == null) continue
+    const relative = Math.floor(Date.parse(rollup.minuteTs) / 60_000) - momentMinute
+    if (relative < -ACTIVITY_MINUTES_BEFORE || relative > ACTIVITY_MINUTES_AFTER) continue
+    const chat = momentRowRate(rollup, 'chat')
+    const emotes = momentRowRate(rollup, 'emotes')
+    // A repeated minute keeps its last row, as the Moments page's window does.
+    byRelative.set(relative, rollup.missing
+      ? { relative, state: 'unmeasured', chatPerMin: null }
+      : chat == null
+        ? { relative, state: 'unrecorded', chatPerMin: null }
+        : emotes != null && emotes > 0
+          ? { relative, state: 'measured', chatPerMin: chat, emotesPerMin: emotes }
+          : { relative, state: 'measured', chatPerMin: chat })
+  }
+  if (![...byRelative.values()].some(slot => slot.state === 'measured')) return null
+  const slots: ActivitySlot[] = []
+  for (let relative = -ACTIVITY_MINUTES_BEFORE; relative <= ACTIVITY_MINUTES_AFTER; relative += 1) {
+    slots.push(byRelative.get(relative) ?? { relative, state: 'outside', chatPerMin: null })
+  }
+  return { slots }
+}
+
+/**
+ * Chat a minute in the moment's own minute: the minute its card's line marks (momentActivityWindow's
+ * slot 0), when that minute is measured and above zero. A measured zero is no count, as the recap's zero is.
+ */
+export function momentMinuteChat(args: {
+  offsetSeconds: number
+  rollups?: AnalyticsMinuteRollup[]
+  streamStartedAt?: string
+}): number | null {
+  const slot = momentActivityWindow(args)?.slots.find(row => row.relative === 0)
+  return slot?.state === 'measured' && slot.chatPerMin != null && slot.chatPerMin > 0 ? Math.round(slot.chatPerMin) : null
 }
 
 /** Under this share of a minute's emote uses named, the row names no emote (card-model NAMED_MIN_PCT). */

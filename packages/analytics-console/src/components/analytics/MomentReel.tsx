@@ -2,7 +2,8 @@
  * The session page's highlight reel (recap-r1 concept C1; Aron 2026-10-16: "i like the highlight wheel quite a
  * bit"): the top three moments as cards, #1 large and #2, #3 side by side, on the strip's own ranking (pin N is
  * card N). Session rail round 3 (Aron 2026-11-27: "we can combine a and b", then "Go with 1 ★"; board
- * session-rail-round3 `#ab` 1): each card leads with the moment's chat a minute (the recap's `chatCount`), the
+ * session-rail-round3 `#ab` 1): each card leads with the moment's chat a minute (the recap's `chatCount`, else the
+ * measured minute its line marks), the
  * reaction score moves to the tooltip and the accessible name, #1 gets a ten-minute spark, and the biggest emote
  * burst is tagged on the card it falls in. #2 and #3 carry the same spark at two-thirds the height, without the
  * emote over the dot, so all three cards read the same way (Aron 2026-11-30: "Build A1 + B1", board
@@ -20,24 +21,31 @@
  * PIC-2). The small cards show their emote once, on the emote line, with the burst joined under it when the burst is
  * that emote (Aron 2026-12-01, board site-polish-1dec ★ R2).
  *
+ * Since 5 Dec each card is the Moments page's card (Aron 2026-12-05: "Build C1 + R1", board stream-moment-cards
+ * ★ C1): the picture on top, not darkened, the stream's minutes across it and the words under it. It replaced the
+ * veil (★ B) and the purple spark (★ B1) described above; the pictures' order and the scrub stay.
+ *
  * Evidence follows F8: every number is one the page already has (the recap's counts and score, the measured
  * minutes); no client scoring, no client "× usual".
  * A card is the row's toggle (`aria-pressed`, `data-moment-row`): a click locks the moment on the chart, the
  * same card again releases it, and the round play button locks it and asks the page to play.
  * Styles: WEB/src/ui/charts/sp-session-rows.css (`.ssr-reel`, `.ssr-rc*`).
  */
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useConsoleMotion } from '../../hooks/useConsoleMotion.ts'
 import { boxArtAtSize } from '../../utils/boxArtSize.ts'
 import { getEmoteImageUrl } from '../../utils/consoleFormat.ts'
 import { sanitizeConsoleEmoteUrl } from '../../utils/emoteImageUrl.ts'
-import { isChattingCategory } from '../../utils/streamSidebarGames.ts'
-import { sessionHasFrame } from '../../utils/sessionState.ts'
 import {
-  MOMENT_CARD_SPARK_HALF_SECONDS,
-  momentRowHms,
-  momentRowInt,
-  type MomentRowSparkBar,
-} from '../../utils/momentRowDisplay.ts'
+  ACTIVITY_FRAME_FULL,
+  ACTIVITY_FRAME_PHOTO,
+  ACTIVITY_HEIGHT,
+  ACTIVITY_WIDTH,
+  momentActivityGeometry,
+  type ActivityGeometry,
+  type ActivityWindow,
+} from '../../utils/momentActivityGeometry.ts'
+import { momentRowHms, momentRowInt } from '../../utils/momentRowDisplay.ts'
 import {
   frameBackgroundStyle,
   frameTimingPhrase,
@@ -52,9 +60,7 @@ import { ConsoleEmoteImg } from './ConsoleEmoteImg.tsx'
 import { PREVIEW_UNAVAILABLE_COPY, previewMissLine } from './MomentPreviewTile.tsx'
 import {
   MomentPlayIcon,
-  SessionMomentClock,
   SessionMomentEdgeTag,
-  SessionMomentToken,
   type SessionMomentRowModel,
 } from './MomentRow.tsx'
 
@@ -68,16 +74,6 @@ export const REEL_SIZE = 3
  * on its hover chip, as the Moments section's cards take a clip made from a minute before to five after.
  */
 export const REEL_CLIP_WINDOW_SECONDS = 180
-
-function prefersReducedMotion(): boolean {
-  try {
-    return typeof window !== 'undefined'
-      && typeof window.matchMedia === 'function'
-      && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  } catch {
-    return false
-  }
-}
 
 const clamp = (value: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, value))
 
@@ -170,72 +166,78 @@ export function MomentCount({ model }: { model: Pick<SessionMomentRowModel, 'cha
   )
 }
 
-/** The burst tag: the emote, then "Burst N at h:mm:ss". */
-export function MomentBurstTag({ burst }: { burst: MomentBurst }) {
+/** The line draws in over this long; the dot and the emote land when it reaches the moment (the Moments card's timing). */
+const DRAW_MS = 900
+
+/**
+ * The card's twenty minutes (board stream-moment-cards ★ C1), drawn by the Moments card's own geometry: chat a
+ * minute as the line, emotes a minute as the bars, a dot on the moment's minute and its top emote on the dot (above
+ * it on #1, beside it on #2 and #3). No usual line and no surge band: this page has no measured comparison for its
+ * moments, and the page may not work one out (F8, no client "× usual").
+ */
+function ReelActivity({ geometry, emote, small }: {
+  geometry: ActivityGeometry
+  emote: SessionMomentRowModel['emotes'][number] | null
+  small: boolean
+}) {
+  const at = Math.round(geometry.momentAt * DRAW_MS * 0.8)
+  // only an allowlisted emote CDN picture goes on the dot; any other payload URL leaves the dot bare
+  const src = emote ? sanitizeConsoleEmoteUrl(getEmoteImageUrl(emote)) : undefined
+  const size = small ? 22 : 32
   return (
-    <span className="ssr-tag" data-moment-burst>
-      {burst.src ? (
-        <ConsoleEmoteImg
-          src={burst.src}
-          name={burst.code ?? ''}
-          width={14}
-          height={14}
-          className="ssr-tag-img"
-          fallbackClassName="ssr-tag-img ssr-tok-ini"
-        />
+    <span className="msc-activity" style={{ '--msc-at': `${at}ms` } as CSSProperties} data-moment-card-line>
+      <svg viewBox={`0 0 ${ACTIVITY_WIDTH} ${ACTIVITY_HEIGHT}`} aria-hidden="true" focusable="false">
+        <g className="msc-bars">
+          {geometry.bars.map((bar) => (
+            <rect
+              key={bar.relative}
+              x={bar.x}
+              y={bar.y}
+              width="6"
+              height={bar.height}
+              rx="1.5"
+              style={{ '--msc-delay': `${Math.min(400, Math.abs(bar.relative) * 36)}ms` } as CSSProperties}
+            />
+          ))}
+        </g>
+        <g className="msc-draw">
+          <path className="msc-area" d={geometry.area} />
+          <path className="msc-line" d={geometry.line} />
+        </g>
+        {geometry.moment ? (
+          <>
+            <line className="msc-mark" x1={geometry.moment.x} x2={geometry.moment.x} y1={geometry.top - 10} y2={geometry.floor} />
+            <circle className="msc-ping" cx={geometry.moment.x} cy={geometry.moment.y} r="4" />
+            <circle className="msc-dot" cx={geometry.moment.x} cy={geometry.moment.y} r="4" />
+          </>
+        ) : null}
+      </svg>
+      {geometry.moment && emote && src ? (
+        <span
+          className="msc-emote"
+          style={{ left: `${((geometry.moment.x / ACTIVITY_WIDTH) * 100).toFixed(2)}%`, top: `${((geometry.moment.y / ACTIVITY_HEIGHT) * 100).toFixed(2)}%` }}
+          data-moment-card-emote={emote.name}
+        >
+          {/* a picture that fails twice leaves the dot bare, never a letter floating over the line */}
+          <ConsoleEmoteImg src={src} name={emote.name} width={size} height={size} fallbackClassName="msc-emote-gone" />
+        </span>
       ) : null}
-      {burst.code ? <span className={burst.src ? 'ssr-vh' : 'ssr-tag-c'}>{burst.code}</span> : null}
-      {' '}{momentBurstWords(burst)}
     </span>
   )
 }
 
-const SPARK_W = 300
-const SPARK_H = 36
-
-/**
- * A card's spark (board session-rail-round3 `#ab` 1; #2 and #3 from board session-moments-cards-20261130 ★ B1): chat
- * a minute ten minutes either side, as a line that breaks where a minute was not measured, a dot on the moment's
- * minute and, on #1 only, its top emote over the moment. The small cards' height is CSS (24 px, `.ssr-rc--sm`).
- */
-export function MomentCardSpark({ bars, emote }: { bars: MomentRowSparkBar[]; emote: SessionMomentRowModel['emotes'][number] | null }) {
-  if (bars.length < 2) return null
-  const lastSlot = Math.round((2 * MOMENT_CARD_SPARK_HALF_SECONDS) / 60)
-  const max = Math.max(1, ...bars.map((bar) => bar.value))
-  const x = (slot: number) => (slot / lastSlot) * SPARK_W
-  const y = (value: number) => SPARK_H - 2 - (value / max) * (SPARK_H - 8)
-  const runs: MomentRowSparkBar[][] = []
-  for (const bar of bars) {
-    const run = runs[runs.length - 1]
-    if (run && bar.slot === run[run.length - 1]!.slot + 1) run.push(bar)
-    else runs.push([bar])
-  }
-  const line = runs
-    .map((run) => run.map((bar, index) => `${index ? 'L' : 'M'}${x(bar.slot).toFixed(1)} ${y(bar.value).toFixed(1)}`).join(''))
-    .join('')
-  const area = runs
-    .filter((run) => run.length > 1)
-    .map((run) => `M${x(run[0]!.slot).toFixed(1)} ${SPARK_H}${run.map((bar) => `L${x(bar.slot).toFixed(1)} ${y(bar.value).toFixed(1)}`).join('')}L${x(run[run.length - 1]!.slot).toFixed(1)} ${SPARK_H}Z`)
-    .join('')
-  const at = bars.find((bar) => bar.at) ?? null
-  const src = emote ? getEmoteImageUrl(emote) : undefined
+/** With no minutes to draw: the moment's top emotes, the first one large, over the cover's wash (the Moments card's fallback). */
+function ReelEmotes({ emotes, small }: { emotes: SessionMomentRowModel['emotes']; small: boolean }) {
   return (
-    <span className="ssr-spk" aria-hidden="true" data-moment-card-spark>
-      <svg viewBox={`0 0 ${SPARK_W} ${SPARK_H}`} preserveAspectRatio="none" focusable="false">
-        {area ? <path className="ssr-spk-a" d={area} /> : null}
-        <path className="ssr-spk-l" d={line} vectorEffect="non-scaling-stroke" />
-      </svg>
-      {at ? (
-        <i
-          className="ssr-spk-dot"
-          style={{ left: `${((x(at.slot) / SPARK_W) * 100).toFixed(2)}%`, top: `${((y(at.value) / SPARK_H) * 100).toFixed(2)}%` }}
-        />
-      ) : null}
-      {emote && src ? (
-        <span className="ssr-spk-pk" style={{ left: `${(((at ? x(at.slot) : SPARK_W / 2) / SPARK_W) * 100).toFixed(2)}%` }}>
-          <ConsoleEmoteImg src={src} name={emote.name} width={22} height={22} className="ssr-spk-img" fallbackClassName="ssr-spk-img ssr-tok-ini" />
-        </span>
-      ) : null}
+    <span className="msc-emotes" data-moment-card-emotes>
+      {emotes.slice(0, small ? 2 : 3).map((emote, index) => {
+        const size = index ? (small ? 24 : 36) : (small ? 36 : 60)
+        return (
+          <span key={`${emote.key ?? emote.name}-${index}`} style={{ '--msc-i': index } as CSSProperties}>
+            <ConsoleEmoteImg src={getEmoteImageUrl(emote)} name={emote.name} width={size} height={size} fallbackClassName="msc-emote-name" />
+          </span>
+        )
+      })}
     </span>
   )
 }
@@ -243,10 +245,10 @@ export function MomentCardSpark({ bars, emote }: { bars: MomentRowSparkBar[]; em
 export interface MomentReelCardProps {
   model: SessionMomentRowModel
   size: 'hero' | 'small'
-  /** The game's box art: a sharp cover in the corner when there is no frame. */
+  /** The game's box art: blurred far back behind the line when there is no clip or frame (the Moments card's wash). */
   artUrl: string | null
   locked: boolean
-  /** This moment is under the pointer elsewhere: a chart pin, a ribbon pin, its in-order row. */
+  /** This moment is under the pointer elsewhere: a chart pin, its in-order row. */
   ghost?: boolean
   showPlay: boolean
   /** Changes each time this card becomes the locked one: plays the lock glow once. */
@@ -258,37 +260,25 @@ export interface MomentReelCardProps {
   clip?: NearbyClip | null
   /** The moment's own start on the VOD's clock (the frame note's "from about N s before the moment"). */
   momentVodStart: number | null
-  /** VOD time = stream time + this; the hover chip shows the tile's start on the stream's clock. */
+  /** VOD time = stream time + this; while you move across a frame, the time chip shows the tile's start on the stream's clock. */
   alignSeconds: number | null
   /** The biggest emote burst, when it falls in this moment. */
   burst?: MomentBurst | null
-  /** Chat a minute ten minutes either side: every card (#1 with its top emote over the dot, #2 and #3 without). */
-  spark?: MomentRowSparkBar[]
+  /** The stream's measured minutes ten either side of the moment (momentActivityWindow): the line and the bars. */
+  activity?: ActivityWindow | null
   onActivate: (play: boolean) => void
   onHover?: (hovering: boolean) => void
   onArtError?: (url: string) => void
 }
 
 /**
- * Just Chatting / IRL has no gameplay to picture (Aron's pick 4): the card shows the moment's top emote,
- * large, in the cover's place. Null for a game, or when no emote has a picture. Payload URLs are untrusted:
- * only an https allowlisted CDN/proxy URL is returned for the <img>, as in ConsoleEmoteImg.
- */
-export function reelCardEmote(model: Pick<SessionMomentRowModel, 'game' | 'emotes'>): { emote: SessionMomentRowModel['emotes'][number]; src: string } | null {
-  if (!isChattingCategory(model.game?.name)) return null
-  for (const emote of model.emotes) {
-    const src = sanitizeConsoleEmoteUrl(getEmoteImageUrl(emote))
-    if (src) return { emote, src }
-  }
-  return null
-}
-
-/**
- * One reel card (session rail round 3, board `#ab` 1): the rank, the time and, on #1, the burst tag; under them the
- * count first ("264 chat a minute"), #1's spark, the emotes and #1's game and reason. With a frame, the VOD tile
- * fills the card behind all of it under a veil (cropped to cover, never stretched; board moment-pictures ★ B), so
- * the card is the same height either way. No frame: the cover (or the top emote) small in its corner. The reaction
- * score is in the tooltip and the accessible name only.
+ * One reel card, the Moments card's look (board stream-moment-cards ★ C1, Aron 2026-12-05: "Build C1 + R1"; it
+ * replaced 29 Nov's darkened picture and 30 Nov's purple spark). The picture is on top, 16:9 and not darkened: the
+ * VOD frame, else a clip viewers made near the moment, else the game's cover blurred far back. The stream's
+ * minutes run across it (ActivityPicture's geometry, along the bottom over a photo, filling the frame without one),
+ * with the top emote on the moment's dot. Chips top left: the rank (the chart's pin), the time and, on #1, where
+ * the photo came from; play top right. Under the picture: chat a minute, then the top emotes, then the burst when
+ * it falls in this moment. The reaction score is in the tooltip and the accessible name only.
  */
 export function MomentReelCard({
   model,
@@ -304,7 +294,7 @@ export function MomentReelCard({
   momentVodStart,
   alignSeconds,
   burst = null,
-  spark,
+  activity = null,
   onActivate,
   onHover,
   onArtError,
@@ -312,6 +302,7 @@ export function MomentReelCard({
   const hero = size === 'hero'
   const ref = useRef<HTMLButtonElement | null>(null)
   const picRef = useRef<HTMLSpanElement | null>(null)
+  const { motionEnabled } = useConsoleMotion()
   const base = useVodFrame(vodId, frameVodOffset)
   const frame = base.result?.frame ?? null
   const step = frame?.intervalSec ?? null
@@ -319,10 +310,7 @@ export function MomentReelCard({
   const [scrub, setScrub] = useState<{ position: number; frame: VodFrame } | null>(null)
   const want = useRef<number | null>(null)
   const [popDone, setPopDone] = useState(0)
-  // A top-emote picture that fails to load is dropped (SESSION-MOMENTS-6): the card falls back to the cover or
-  // the plain card, never a broken-image icon.
-  const [failedEmoteSrc, setFailedEmoteSrc] = useState<string | null>(null)
-  // A clip picture that fails to load is dropped the same way: the card falls to its emote or cover.
+  // A clip picture that fails to load is dropped: the card falls to its line over the cover.
   const [failedClipSrc, setFailedClipSrc] = useState<string | null>(null)
   const [clipReady, setClipReady] = useState<string | null>(null)
 
@@ -335,18 +323,30 @@ export function MomentReelCard({
   // a scrub tile on a sheet that failed to load gives way to the moment's own picture (or its fallback)
   const scrubFrame = scrub && !isVodSheetFailed(scrub.frame.sheetUrl) ? scrub.frame : null
   const shown = scrubFrame ?? frame
-  const chip = shown && shown.fromSec != null && alignSeconds != null
-    ? `about ${momentRowHms(Math.max(0, shown.fromSec - alignSeconds))}`
-    : null
   const frameNote = frame ? frameTimingPhrase(frame, momentVodStart, 'moment') : null
   // no frame: a clip made near the moment, named as a clip and how far it is from the moment
   const clipShown = !shown && clip && clip.thumbnailUrl !== failedClipSrc ? clip : null
   const clipMiddle = clipShown ? clipShown.vodOffsetSeconds + clipShown.durationSeconds / 2 : null
   const clipWhen = clipShown && clipMiddle != null && frameVodOffset != null ? reelClipWhen(clipMiddle, frameVodOffset) : null
-  const atChip = chip ?? (clipShown && alignSeconds != null
-    ? `clip at ${momentRowHms(Math.max(0, clipShown.vodOffsetSeconds - alignSeconds))}`
-    : null)
-  const showPop = pop > 0 && pop !== popDone && locked && !prefersReducedMotion()
+  const photo = Boolean(shown || clipShown)
+  const geometry = useMemo(
+    () => (activity ? momentActivityGeometry(activity, null, { series: 'chat', frame: photo ? ACTIVITY_FRAME_PHOTO : ACTIVITY_FRAME_FULL }) : null),
+    [activity, photo],
+  )
+  const named = model.namesNotCaptured ? [] : model.emotes
+  const picture = photo ? 'photo' : geometry ? 'line' : named.length ? 'emotes' : artUrl ? 'art' : 'none'
+  // While you move across a frame, the chip shows that tile's start on the stream's clock.
+  const tileTime = scrubFrame && scrubFrame.fromSec != null && alignSeconds != null
+    ? momentRowHms(Math.max(0, scrubFrame.fromSec - alignSeconds))
+    : null
+  const about = tileTime != null || Boolean(model.approximate)
+  const source = shown ? 'Preview frame' : clipShown ? 'Nearby clip' : null
+  const sourceTitle = shown
+    ? (frameNote ? `Twitch's VOD preview frame ${frameNote}` : undefined)
+    : clipShown && alignSeconds != null
+      ? `A clip viewers made at ${momentRowHms(Math.max(0, clipShown.vodOffsetSeconds - alignSeconds))}${clipWhen ? `, ${clipWhen}` : ''}`
+      : undefined
+  const showPop = pop > 0 && pop !== popDone && locked && motionEnabled
 
   function scrubAt(clientX: number) {
     const box = (picRef.current ?? ref.current)?.getBoundingClientRect()
@@ -368,26 +368,23 @@ export function MomentReelCard({
     })
   }
 
-  // #2 and #3 show their emote once, on the emote line (★ R2): only #1 keeps it in the corner
-  const cornerEmote = reelCardEmote(model)
-  const emotePick = shown || clipShown || !hero ? null : cornerEmote
-  const bigEmote = emotePick && emotePick.src !== failedEmoteSrc ? emotePick : null
-  // One layout with or without a frame (rank, time, the words). A frame goes behind the whole card (`pb`) once it
-  // loads; without one, the cover or top emote sits in the corner.
   const className = [
     'ssr-rc',
     hero ? 'ssr-rc--hero' : 'ssr-rc--sm',
-    shown || clipShown ? 'has-fr' : bigEmote ? 'has-emote' : artUrl ? 'has-art' : '',
-    sessionHasFrame(shown) || clipShown ? 'pb' : '',
+    'moments-stream-card',
     locked ? 'lk sc-moment-row-selected' : '',
     ghost ? 'ghost' : '',
     scrub ? 'scrubbing' : '',
   ].filter(Boolean).join(' ')
   const label = `${momentAriaLabel(model, burst)}${frameNote ? `. Preview frame ${frameNote}.` : clipWhen ? `. Picture: a clip viewers made, ${clipWhen}.` : ''}`
-  const emotes = hero ? model.emotes.slice(0, 3) : model.emotes.slice(0, 1)
-  // ★ R2: on #2 and #3 a burst of the card's own emote joins its emote line; a burst of another emote keeps its tag
-  const joinedBurst = !hero && burst && !model.namesNotCaptured && emotes[0] && burst.code != null && burst.code === emotes[0].name
-    ? burst : null
+  const title = [
+    model.score != null ? `Reaction score ${model.score} in this stream.` : null,
+    geometry ? (geometry.bars.length ? 'Line: chat per minute. Bars: emotes per minute.' : 'Line: chat per minute.') : null,
+  ].filter(Boolean).join(' ') || undefined
+  const emotes = named.slice(0, hero ? 3 : 2)
+  // A burst of the card's top emote reads with it ("burst of 412 at 2:41:07"); a burst of another names its emote.
+  const ownBurst = burst && emotes[0] && burst.code != null && burst.code === emotes[0].name ? burst : null
+  const burstSrc = burst && !ownBurst && burst.src ? burst.src : null
 
   return (
     <button
@@ -401,7 +398,7 @@ export function MomentReelCard({
       data-moment-frame={shown ? 'frame' : clipShown ? 'clip' : base.loading ? 'loading' : 'fallback'}
       aria-pressed={locked}
       aria-label={label}
-      title={model.score != null ? `Reaction score ${model.score} in this stream` : undefined}
+      title={title}
       onClick={(event) => {
         const target = event.target as Element | null
         onActivate(Boolean(target?.closest?.('[data-moment-row-play]')))
@@ -422,14 +419,37 @@ export function MomentReelCard({
       onFocus={() => onHover?.(true)}
       onBlur={() => onHover?.(false)}
     >
-      <span ref={picRef} className="ssr-rc-pic" aria-hidden="true">
-        {shown ? <span className="ssr-rc-fr" style={frameBackgroundStyle(shown)} data-moment-card-frame /> : null}
+      <span
+        ref={picRef}
+        className="msc-picture"
+        data-picture={picture}
+        data-animate={motionEnabled ? '' : undefined}
+        style={{ '--msc-d': `${(model.rank - 1) * 110}ms` } as CSSProperties}
+        aria-hidden="true"
+      >
+        {/* the cover's wash stays under a photo, so the frame is never blank while it loads; asked at ~2x the
+            Moments card's cover; a failed load still reports the games answer's URL */}
+        {artUrl ? (
+          <span className="msc-wash">
+            <img
+              src={boxArtAtSize(artUrl, 84, 112)}
+              alt=""
+              decoding="async"
+              referrerPolicy="no-referrer"
+              data-moment-card-art
+              onError={() => onArtError?.(artUrl)}
+            />
+          </span>
+        ) : null}
+        {shown ? <span className="msc-photo" data-ready="" style={frameBackgroundStyle(shown)} data-moment-card-frame /> : null}
         {clipShown ? (
           <img
             key={clipShown.thumbnailUrl}
-            className="ssr-rc-fr ssr-rc-clip"
+            className="msc-photo"
             src={clipShown.thumbnailUrl}
             alt=""
+            width={480}
+            height={270}
             decoding="async"
             referrerPolicy="no-referrer"
             data-ready={clipReady === clipShown.thumbnailUrl ? '' : undefined}
@@ -438,92 +458,29 @@ export function MomentReelCard({
             onError={() => setFailedClipSrc(clipShown.thumbnailUrl)}
           />
         ) : null}
+        {photo ? <span className="msc-scrim" /> : <span className="msc-fade" />}
+        {geometry ? <ReelActivity geometry={geometry} emote={named[0] ?? null} small={!hero} />
+          : picture === 'emotes' ? <ReelEmotes emotes={named} small={!hero} /> : null}
+        <span className="msc-chips">
+          <span className="ssr-rk">{model.rank}</span>
+          <span className="msc-at" data-moment-card-time>
+            {about ? <><span className="msc-about">about</span>{' '}</> : null}
+            {tileTime ?? model.offsetLabel}
+          </span>
+          {source ? <span className="msc-source" title={sourceTitle}>{source}</span> : null}
+        </span>
         {canScrub ? (
           <span className="ssr-rc-bar">
             <i style={{ left: `${((scrub?.position ?? 0.5) * 100).toFixed(1)}%` }} />
           </span>
         ) : null}
-        {atChip && hero ? <span className="ssr-rc-at">{atChip}</span> : null}
-      </span>
-      {/* the cover whole and sharp in the corner, no blur, no zoom (candidate, 10-30, PIC-2); asked at ~2x the
-          drawn size; a failed load still reports the games answer's URL */}
-      {bigEmote ? (
-        <img
-          className="ssr-rc-emote"
-          src={bigEmote.src}
-          alt=""
-          aria-hidden="true"
-          decoding="async"
-          loading="lazy"
-          referrerPolicy="no-referrer"
-          data-moment-card-emote={bigEmote.emote.name}
-          onError={() => setFailedEmoteSrc(bigEmote.src)}
-        />
-      ) : null}
-      {!shown && !clipShown && !bigEmote && artUrl && !(cornerEmote && !hero) ? (
-        <img
-          className="ssr-rc-cover"
-          src={boxArtAtSize(artUrl, hero ? 84 : 40, hero ? 112 : 52)}
-          alt=""
-          aria-hidden="true"
-          decoding="async"
-          referrerPolicy="no-referrer"
-          onError={() => onArtError?.(artUrl)}
-        />
-      ) : null}
-      <span className="ssr-rc-top" aria-hidden="true">
-        <span className="ssr-rk">{model.rank}</span>
-        {/* #2 and #3 have no free corner (the play button top right, the words below): the tile's time shows
-            inside the time pill, over the moment's own, while you move across the card */}
-        <span className="ssr-rc-tp">
-          <SessionMomentClock model={model} />
-          {atChip && !hero ? <span className="ssr-rc-at">{atChip}</span> : null}
-        </span>
-        {hero && burst ? <MomentBurstTag burst={burst} /> : null}
-      </span>
-      <span className="ssr-rc-bd" aria-hidden="true">
-        <MomentCount model={model} />
-        {!hero && burst && !joinedBurst ? <MomentBurstTag burst={burst} /> : null}
-        {spark ? <MomentCardSpark bars={spark} emote={hero && !model.namesNotCaptured ? model.emotes[0] ?? null : null} /> : null}
-        {model.namesNotCaptured ? (
-          <span className="ssr-rc-ems"><span className="ssr-nn" title={model.namesNotCaptured}>names not in this update</span></span>
-        ) : emotes.length > 0 || (!hero && model.edgeLabel) ? (
-          <span className="ssr-rc-ems" data-moment-card-top-emote={hero ? undefined : ''}>
-            {emotes.length > 0 ? (
-              <span
-                className="ssr-toks"
-                title={model.snapshotOnly
-                  ? 'No measured minute lines up with this detection, so the emotes come from the detection window itself.'
-                  : undefined}
-              >
-                {emotes.map((emote, index) => (
-                  <Fragment key={`${emote.key ?? emote.name}-${index}`}>
-                    {index > 0 ? ' ' : null}
-                    <SessionMomentToken emote={emote} />
-                  </Fragment>
-                ))}
-              </span>
-            ) : null}
-            {!hero ? <SessionMomentEdgeTag label={model.edgeLabel} /> : null}
-          </span>
-        ) : null}
-        {joinedBurst ? (
-          <span className="ssr-rc-burst" data-moment-burst>
-            {joinedBurst.count === emotes[0]?.count ? 'burst' : `burst of ${momentRowInt(joinedBurst.count)}`} at {momentRowHms(joinedBurst.offsetSeconds)}
-          </span>
-        ) : null}
-        {/* #1 names its game and the backend's reason; the two small cards leave the line out, as the board's m-ab1
-            draws them (Aron's pick). Their game stays in the accessible name; their edge tag sits on the emote line. */}
-        {hero ? (
-          <span className="ssr-rc-meta">
-            {model.game ? <span className="ssr-rc-gm">{model.game.name}</span> : null}
-            {model.game ? <span aria-hidden="true">·</span> : null}
-            <span className={`ssr-why ${model.reasonTone}`}>
-              <i />
-              {model.reasonLabel}
-            </span>
-            <SessionMomentEdgeTag label={model.edgeLabel} />
-          </span>
+        {showPop ? (
+          <span
+            key={pop}
+            className="ssr-mpop"
+            data-moment-row-pop
+            onAnimationEnd={() => setPopDone(pop)}
+          />
         ) : null}
       </span>
       {showPlay ? (
@@ -531,14 +488,44 @@ export function MomentReelCard({
           <MomentPlayIcon />
         </span>
       ) : null}
-      {showPop ? (
+      <span className={model.chat != null ? 'ssr-rc-hl' : 'ssr-rc-hl nc'} aria-hidden="true" data-moment-count={model.chat != null ? 'chat' : 'score'}>
+        {model.chat != null ? momentChatWords(model) : `${model.score ?? '—'} score, no count`}
+      </span>
+      {model.namesNotCaptured || emotes.length > 0 || model.edgeLabel ? (
         <span
-          key={pop}
-          className="ssr-mpop"
+          className="ssr-rc-sub"
           aria-hidden="true"
-          data-moment-row-pop
-          onAnimationEnd={() => setPopDone(pop)}
-        />
+          data-moment-card-emotes-line
+          title={model.snapshotOnly && emotes.length
+            ? 'No measured minute lines up with this detection, so the emotes come from the detection window itself.'
+            : undefined}
+        >
+          {model.namesNotCaptured ? <span className="ssr-nn" title={model.namesNotCaptured}>names not in this update</span> : null}
+          {emotes.map((emote, index) => (
+            <Fragment key={`${emote.key ?? emote.name}-${index}`}>
+              {index > 0 ? <span className="ssr-rc-sep"> · </span> : null}
+              <span className="ssr-rc-em">
+                {index === 0 ? <b className="ssr-rc-em-n">{emote.name}</b> : <span className="ssr-rc-em-n">{emote.name}</span>}
+                {' '}{momentRowInt(emote.count)}
+              </span>
+            </Fragment>
+          ))}
+          {model.edgeLabel ? <>{model.namesNotCaptured || emotes.length ? <span className="ssr-rc-sep"> · </span> : null}<SessionMomentEdgeTag label={model.edgeLabel} /></> : null}
+        </span>
+      ) : null}
+      {burst ? (
+        <span className="ssr-rc-burst" aria-hidden="true" data-moment-burst>
+          {ownBurst ? (
+            ownBurst.count === emotes[0]?.count ? `burst at ${momentRowHms(ownBurst.offsetSeconds)}` : `burst of ${momentRowInt(ownBurst.count)} at ${momentRowHms(ownBurst.offsetSeconds)}`
+          ) : (
+            <>
+              {burstSrc ? (
+                <ConsoleEmoteImg src={burstSrc} name={burst.code ?? ''} width={14} height={14} className="ssr-rc-burst-img" fallbackClassName="msc-emote-gone" />
+              ) : null}
+              {burst.code ? `${burst.code} burst` : 'Burst'} of {momentRowInt(burst.count)} at {momentRowHms(burst.offsetSeconds)}
+            </>
+          )}
+        </span>
       ) : null}
     </button>
   )
@@ -551,7 +538,7 @@ export function reelNote(args: {
   loading: boolean
   /** A card shows the game's box art. */
   hasArt: boolean
-  /** A Just Chatting / IRL card shows its top emote instead (reelCardEmote). */
+  /** A card shows the moment's top emote instead. */
   hasEmote?: boolean
   /** The page's flag (the channel's current live stream). Without it, the frame answer's own reason. */
   recording?: boolean
