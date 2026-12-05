@@ -29,13 +29,12 @@
  * picture tops the list (LiveNowTile.tsx). Never on a moment card or the bar.
  *
  * Session rail round 3 (reel on; Aron 2026-11-27: "we can combine a and b",
- * then "Go with 1 ★"; board session-rail-round3 `#ab` 1): a ribbon of the
- * whole stream's chat a minute sits above the list (MomentRibbon.tsx), outside
- * its scroll, with pins 1 to 3 on the cards' moments; the cards lead with the
- * moment's chat a minute; every moment in the order it happened
+ * then "Go with 1 ★"; board session-rail-round3 `#ab` 1): the cards lead with
+ * the moment's chat a minute; every moment in the order it happened
  * (MomentOrderList.tsx) always follows the cards, with no button (Aron
  * 2026-11-28: "Show all N in order" went). One lock and one hover light every
- * copy of a moment (card, row, pin).
+ * copy of a moment (card, row, chart pin). The heat ribbon that sat above the
+ * cards went on 2026-12-05 (Aron: "top heat bar is unnecessary").
  */
 import {
   useCallback,
@@ -58,7 +57,7 @@ import type {
 } from '../../apiTypes.ts'
 import type { ReplayHeatmapPoint } from '../../types/heatmap.ts'
 import {
-  MOMENT_CARD_SPARK_HALF_SECONDS,
+  momentActivityWindow,
   momentRowClock,
   momentRowEdgeLabel,
   momentRowGameAt,
@@ -85,15 +84,13 @@ import {
 } from '../../utils/sessionStripMoments.ts'
 import { alignedVodOffset } from '../../utils/twitchVodUrl.ts'
 import { getEmoteImageUrl } from '../../utils/consoleFormat.ts'
-import { buildMomentRibbon } from '../../utils/momentRibbon.ts'
 import { useVodFrame } from '../../utils/vodFrames.ts'
 import { useEdgeFade } from '../../hooks/useSessionColumnFill.ts'
 import { sessionCanPlay } from '../../utils/sessionState.ts'
 import { gameArtCandidates, isKnownGenericTwitchArtwork } from './GamesPlayedStrip.tsx'
 import { LiveNowTile } from './LiveNowTile.tsx'
-import { MomentReelCard, REEL_CLIP_WINDOW_SECONDS, REEL_SIZE, reelCardEmote, reelNote, type MomentBurst } from './MomentReel.tsx'
+import { MomentReelCard, REEL_CLIP_WINDOW_SECONDS, REEL_SIZE, reelNote, type MomentBurst } from './MomentReel.tsx'
 import { loadMomentClips, matchNearbyClip, momentClipRange, wantMomentClips, type MomentClip } from '../../moment-previews.ts'
-import { MomentRibbon } from './MomentRibbon.tsx'
 import { MomentOrderList } from './MomentOrderList.tsx'
 import {
   SessionMomentDetail,
@@ -214,7 +211,7 @@ export function SessionRecapMomentsStrip({
   // From 1280 px the list scrolls inside the Moments tab; its edges fade as the Emotes rows' and the streams
   // column's do (the mask is CSS, in the grid only: sp-session-rows.css)
   const listFadeRef = useEdgeFade<HTMLDivElement>()
-  // strip mode with the reel: the round-3 rail (ribbon, count-led cards, every moment in order)
+  // strip mode with the reel: the round-3 rail (count-led cards, every moment in order)
   const reelOn = reel && lockMode === 'strip'
   const validVodId = vodId && VOD_ID_PATTERN.test(String(vodId).trim()) ? String(vodId).trim() : null
   const pageRecording = recording ?? vodRecording
@@ -369,25 +366,15 @@ export function SessionRecapMomentsStrip({
     ? matchNearbyClip(shownClips, { vodId: validVodId, vodSecond: vodAt(model.offsetSeconds + 30) }, REEL_CLIP_WINDOW_SECONDS)
     : null)
 
-  // ---- round 3: the ribbon, moment 1's spark, the burst tag (reel on only) ----
-  const ribbon = useMemo(
-    () => (reelOn ? buildMomentRibbon({ rollups, streamStartedAt, games }) : null),
-    [reelOn, rollups, streamStartedAt, recap.durationSeconds, games],
-  )
+  // ---- round 3: the peak, the burst tag (reel on only) ----
   const spike = recap.biggestChatSpike
   const peak = spike && Number.isFinite(spike.offsetSeconds) && Number.isFinite(spike.chatPerMin) ? spike : null
-  // Every card's spark (#1 round 3; #2 and #3 board session-moments-cards-20261130 ★ B1), keyed by the moment's offset.
+  // Every card's twenty minutes, the Moments card's line (board stream-moment-cards ★ C1), keyed by the moment's offset.
   const reelOffsetsKey = reelRows.map((row) => row.offsetSeconds).join(',')
-  const reelSparks = useMemo(() => {
-    const out = new Map<number, ReturnType<typeof momentRowSparkBars>>()
+  const reelWindows = useMemo(() => {
+    const out = new Map<number, ReturnType<typeof momentActivityWindow>>()
     for (const offsetSeconds of reelOffsetsKey ? reelOffsetsKey.split(',').map(Number) : []) {
-      out.set(offsetSeconds, momentRowSparkBars({
-        offsetSeconds,
-        rollups,
-        streamStartedAt,
-        series: 'chat',
-        halfSeconds: MOMENT_CARD_SPARK_HALF_SECONDS,
-      }))
+      out.set(offsetSeconds, momentActivityWindow({ offsetSeconds, rollups, streamStartedAt }))
     }
     return out
   }, [reelOffsetsKey, rollups, streamStartedAt])
@@ -506,24 +493,20 @@ export function SessionRecapMomentsStrip({
       momentVodStart={vodAt(model.offsetSeconds)}
       alignSeconds={align}
       burst={burst?.offsetSeconds === model.offsetSeconds ? burst.burst : null}
-      spark={reelSparks.get(model.offsetSeconds)}
+      activity={reelWindows.get(model.offsetSeconds)}
       onActivate={(play) => activateRow(model.offsetSeconds, play)}
       onHover={(hovering) => hoverMoment(hovering ? model.offsetSeconds : null)}
       onArtError={handleArtError}
     />
   )
-  // what each card shows without a frame: a clip; #1's top emote (Just Chatting / IRL); a game's cover; or nothing
-  // (#2 and #3 in Just Chatting show their emote on the emote line only, ★ R2)
-  const reelPictures = reelRows.map((model, index) => (clipFor(model)
-    ? 'clip'
-    : reelCardEmote(model) ? (index === 0 ? 'emote' : 'none') : artFor(model) ? 'art' : 'none'))
+  // what each card shows without a frame: a clip, else the game's cover blurred behind its line (★ C1), or nothing
+  const reelPictures = reelRows.map((model) => (clipFor(model) ? 'clip' : artFor(model) ? 'art' : 'none'))
   const reelNoteText = reelRows.length > 0
     ? reelNote({
       frame: heroFrame.result?.frame ?? null,
       reason: heroFrame.result?.reason ?? null,
       loading: heroFrame.loading || clipsLoading,
       hasArt: reelPictures.includes('art'),
-      hasEmote: reelPictures.includes('emote'),
       recording: pageRecording,
       clipCards: reelPictures.filter((picture) => picture === 'clip').length,
       cards: reelRows.length,
@@ -551,19 +534,6 @@ export function SessionRecapMomentsStrip({
         <div className="ssr-pinned" data-moment-review-pinned>
           {selectedDetail}
         </div>
-      ) : null}
-
-      {reelOn && ribbon ? (
-        <MomentRibbon
-          model={ribbon}
-          moments={rows}
-          peak={peak}
-          streamId={recap.streamId}
-          lockedOffset={lockedOffset}
-          hotOffset={hotOffset}
-          onHover={hoverMoment}
-          onActivate={(offset) => activateRow(offset, false)}
-        />
       ) : null}
 
       <div ref={listFadeRef} className="ssr-list" data-moment-list>

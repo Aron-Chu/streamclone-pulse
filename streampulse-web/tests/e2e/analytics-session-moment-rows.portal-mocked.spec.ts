@@ -17,12 +17,14 @@ import {
 // a ±8 min spark, no backdrop: the game's small cover is the row's only picture
 // (F6: never a live frame; candidate 10-30, PIC-2: the blurred box art went).
 // Since 2026-10-16 the top three are the highlight reel (recap-r1 C1, MomentReel.tsx):
-// #1 a large card, #2 and #3 side by side, each the moment's VOD preview frame or, with no
-// frame, a compact card with the game's box art as a sharp cover (Just Chatting / IRL: the
-// moment's top emote). Since round 3 (Aron 2026-11-27, board session-rail-round3 `#ab` 1) a ribbon of the
-// stream's chat a minute sits above them, the cards lead with chat a minute (the score is in the title and the
-// label only), and every moment in stream order (MomentOrderList.tsx) sits under the cards, with no button
-// (Aron 2026-11-28: "Show all N in order" went). Row mode keeps the d3-v2 rows.
+// #1 a large card, #2 and #3 side by side. Since 5 Dec (board stream-moment-cards ★ C1) each is the Moments page's
+// card: a 16:9 picture (the VOD preview frame, else a clip near the moment, else the game's cover blurred far
+// back) with the stream's own minutes across it, the top emote on the moment's dot, and under the picture chat a
+// minute and the top emotes. Since round 3 (Aron 2026-11-27, board session-rail-round3 `#ab` 1) the score is in the
+// title and the label only, and every moment in
+// stream order (MomentOrderList.tsx) sits under the cards, with no button (Aron 2026-11-28: "Show all N in
+// order" went). The heat ribbon that sat above the cards went 5 Dec (Aron: "top heat bar is unnecessary").
+// Row mode keeps the d3-v2 rows.
 const LIST = '[data-moment-list]'
 const ROW = '[data-moment-row]'
 const REEL = '[data-moment-reel]'
@@ -150,7 +152,7 @@ const box = (loc: Locator) => loc.evaluate(el => {
 test.describe('session Moments rows (d3-v2) at 1440', () => {
   test.use({ viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: 'reduce' } })
 
-  test("the top three are the highlight reel: rank, time, reason, chat a minute, no prod #N cards", async ({ page }) => {
+  test("the top three are the highlight reel: the Moments card's picture, rank, time, chat a minute, no prod #N cards", async ({ page }) => {
     await open(page)
     const region = page.getByRole('region', { name: 'Pulse moments recap' })
     await expect(region).toHaveCount(1)
@@ -165,46 +167,56 @@ test.describe('session Moments rows (d3-v2) at 1440', () => {
     await expect(page.locator(LIST_ROW)).toHaveCount(0)
 
     const first = row(page, 1)
-    await expect(first.locator('.ssr-off')).toHaveText('0:10:00')
-    await expect(first.locator('.ssr-why')).toHaveText('Chat spike')
-    // Small cards 2 and 3 drop the reason line (picked session-rail board, 27 Nov).
-    await expect(row(page, 2).locator('.ssr-why')).toHaveCount(0)
+    await expect(first.locator('.msc-chips .ssr-rk')).toHaveText('1')
+    await expect(first.locator('[data-moment-card-time]')).toHaveText('about 0:10:00')
+    // ★ C1: no reason or game line on any card; the Moments card's words under the picture
+    await expect(page.locator(`${CARD} .ssr-why, ${CARD} .ssr-rc-meta`)).toHaveCount(0)
     // Round 3: chat a minute leads; the backend's score is in the title and the label only (F8).
     await expect(first.locator('[data-moment-count="chat"]')).toHaveText('120 chat a minute')
-    await expect(first).toHaveAttribute('title', 'Reaction score 89 in this stream')
-    await expect(row(page, 3)).toHaveAttribute('title', 'Reaction score 83 in this stream')
+    await expect(first).toHaveAttribute('title', /^Reaction score 89 in this stream\. Line: chat per minute\./)
+    await expect(row(page, 3)).toHaveAttribute('title', /^Reaction score 83 in this stream\./)
     await expect(first).not.toContainText('score')
     await expect(first).toHaveAccessibleName(/^Moment 1, about 0:10:00, .*120 chat a minute, reaction score 89/)
     await expect(page.locator(`${CARD} .ssr-rt, ${CARD} svg.ssr-msp`)).toHaveCount(0)
-    // The ribbon: three numbered pins over the stream's chat, ticks for the other five.
-    await expect(page.locator('[data-moment-ribbon] [data-ribbon-pin]')).toHaveCount(3)
-    await expect(page.locator('[data-moment-ribbon] .ssr-rib-tk')).toHaveCount(5)
+    // No heat ribbon above the cards (Aron 2026-12-05: "top heat bar is unnecessary").
+    await expect(page.locator('[data-moment-ribbon], .ssr-rib')).toHaveCount(0)
 
-    // 8 px radius and weight 400 (the console's button reset would make them 6 px and 600);
-    // #1 is the big one, #2 and #3 share the other column at 1440. No frame means no picture layer
-    // (board moment-pictures ★ B puts a frame behind the card): never an empty picture box.
+    // No box round the card and weight 400 (the console's button reset would make it 6 px and 600): the picture is
+    // the card, 16:9 with the Moments card's 12 px corners. #1 is the big one, #2 and #3 share the other column.
     const style = await first.evaluate(el => {
       const cs = getComputedStyle(el)
-      return { radius: cs.borderTopLeftRadius, weight: cs.fontWeight }
+      return { radius: cs.borderTopLeftRadius, weight: cs.fontWeight, border: cs.borderTopWidth }
     })
-    expect(style).toEqual({ radius: '8px', weight: '400' })
+    expect(style).toEqual({ radius: '0px', weight: '400', border: '0px' })
+    const pictures = await page.locator(`${CARD} .msc-picture`).evaluateAll(els => els.map(el => {
+      const r = el.getBoundingClientRect()
+      return { ratio: Math.round((r.width / r.height) * 100) / 100, radius: getComputedStyle(el).borderTopLeftRadius, picture: el.getAttribute('data-picture') }
+    }))
+    expect(pictures).toEqual([1, 2, 3].map(() => ({ ratio: 1.78, radius: '12px', picture: 'line' })))
     const hero = await box(first)
     const small = await box(row(page, 2))
-    expect(await page.locator(CARD).evaluateAll(els => els.map(el => el.classList.contains('pb'))))
-      .toEqual([false, false, false])
-    expect(await page.locator(`${CARD} .ssr-rc-pic`).evaluateAll(els => els.map(el => getComputedStyle(el).display)))
-      .toEqual(['none', 'none', 'none'])
-    // Z02 (11-13, SESSION-MOMENTS-9): a small card now carries one emote line, so at 160 px wide it is taller
-    // than 9/16 of its width; it is still a compact row (no picture box), no taller than the big card.
     expect(small.h).toBeLessThanOrEqual(hero.h)
     expect(hero.w).toBeGreaterThan(small.w * 1.5)
+    // the stream's own minutes across each picture: the line, the bars and the dot on the moment's minute
+    for (const n of [1, 2, 3]) {
+      const line = row(page, n).locator('[data-moment-card-line]')
+      await expect(line.locator('path.msc-line')).toHaveCount(1)
+      await expect(line.locator('circle.msc-dot')).toHaveCount(1)
+      expect(await line.locator('.msc-bars rect').count()).toBeGreaterThan(0)
+    }
+    // the words under the picture: chat a minute, then the top emotes (three on #1, two on #2 and #3)
+    await expect(first.locator('[data-moment-card-emotes-line] .ssr-rc-em-n')).toHaveCount(3)
+    await expect(row(page, 2).locator('[data-moment-card-emotes-line] .ssr-rc-em-n')).toHaveCount(2)
 
     // No reduced-motion glow, and no frame without a verified VOD: the picture is box art (F6).
     await expect(page.locator('[data-moment-row-pop]')).toHaveCount(0)
     await expect(page.locator('[data-moment-card-frame]')).toHaveCount(0)
     expect(await page.locator(CARD).evaluateAll(els => els.map(el => el.getAttribute('data-moment-frame')))).toEqual(['fallback', 'fallback', 'fallback'])
-    const srcs = await page.locator(`${CARD} img.ssr-rc-cover`).evaluateAll(els => els.map(el => el.getAttribute('src') ?? ''))
+    const srcs = await page.locator(`${CARD} img[data-moment-card-art]`).evaluateAll(els => els.map(el => el.getAttribute('src') ?? ''))
+    expect(srcs).toHaveLength(3)
     for (const src of srcs) expect(src.startsWith('https://static-cdn.jtvnw.net/ttv-boxart/')).toBe(true)
+    // no source chip without a frame or a clip
+    await expect(page.locator(`${CARD} .msc-source`)).toHaveCount(0)
     // The fixture stream is live with no VOD yet: the reel says why there are no frames, plainly,
     // never "for this stream" (F6 is our lookup) and never the box-art line over emote cards.
     await expect(page.locator('[data-moment-reel-note]')).toHaveText('No preview frames while live.')
@@ -288,7 +300,8 @@ test.describe('session Moments rows (d3-v2) at 1440', () => {
   test('keyboard focus shows the ring and Enter locks', async ({ page }) => {
     await open(page)
     await row(page, 1).focus()
-    const outline = await row(page, 1).evaluate(el => getComputedStyle(el).outlineStyle)
+    // ★ C1: the ring goes round the picture, the card's visible shape
+    const outline = await row(page, 1).locator('.msc-picture').evaluate(el => getComputedStyle(el).outlineStyle)
     expect(outline).not.toBe('none')
     await page.keyboard.press('Enter')
     await settle(page)
@@ -301,26 +314,26 @@ test.describe('session Moments rows (d3-v2) at 1440', () => {
 test.describe('session Moments rows: game art', () => {
   test.use({ viewport: { width: 1440, height: 900 } })
 
-  test('a Just Chatting card shows its top emote large in the cover\'s place; rows keep only the small cover', async ({ page }) => {
+  test("a card draws the stream's minutes over its game's cover, blurred far back, its top emote on the dot; the list keeps the small cover", async ({ page }) => {
     await open(page)
     const first = row(page, 1)
-    await expect(first.locator('.ssr-rc-gm'), 'the page passes games= to SessionRecapMomentsStrip').toHaveText('Just Chatting')
-    // Just Chatting / IRL has no gameplay to picture: the moment's top emote, not the category's box art
-    await expect(first).toHaveClass(/\bhas-emote\b/)
-    await expect(first.locator('img.ssr-rc-cover')).toHaveCount(0)
-    const art = first.locator('img.ssr-rc-emote')
-    await expect(art).toHaveCount(1)
-    await expect(art).toHaveAttribute('loading', 'lazy')
-    await expect(art).toHaveAttribute('data-moment-card-emote', /\S/)
-    // No blur and no zoom: the emote sits whole inside the card.
-    expect(await art.evaluate(el => getComputedStyle(el).filter)).toBe('none')
-    const card = (await first.boundingBox())!
-    const cover = (await art.boundingBox())!
-    expect(cover.x).toBeGreaterThanOrEqual(card.x)
-    expect(cover.y).toBeGreaterThanOrEqual(card.y)
-    expect(cover.x + cover.width).toBeLessThanOrEqual(card.x + card.width)
-    expect(cover.y + cover.height).toBeLessThanOrEqual(card.y + card.height)
-    await expect(first.locator('.ssr-rc-pic img')).toHaveCount(0)
+    // the page passes games= to SessionRecapMomentsStrip: the Just Chatting cover is the wash under the line
+    const art = first.locator('img[data-moment-card-art]')
+    await expect(art, 'the page passes games= to SessionRecapMomentsStrip').toHaveAttribute('src', /^https:\/\/static-cdn\.jtvnw\.net\/ttv-boxart\/.+-84x112\.jpg$/)
+    expect(await art.evaluate(el => getComputedStyle(el).filter)).toMatch(/blur/)
+    await expect(first.locator('.msc-picture')).toHaveAttribute('data-picture', 'line')
+    // the top emote sits on the moment's dot, inside the picture
+    const emote = first.locator('[data-moment-card-emote]')
+    await expect(emote).toHaveAttribute('data-moment-card-emote', /\S/)
+    await expect(emote.locator('img')).toHaveCount(1)
+    const picture = (await first.locator('.msc-picture').boundingBox())!
+    const onDot = (await emote.locator('img').boundingBox())!
+    expect(onDot.x).toBeGreaterThanOrEqual(picture.x)
+    expect(onDot.y).toBeGreaterThanOrEqual(picture.y)
+    expect(onDot.x + onDot.width).toBeLessThanOrEqual(picture.x + picture.width)
+    expect(onDot.y + onDot.height).toBeLessThanOrEqual(picture.y + picture.height)
+    // on #2 and #3 the emote sits beside the dot, smaller
+    expect((await row(page, 2).locator('[data-moment-card-emote] img').boundingBox())!.height).toBeLessThan(onDot.height)
 
     await toOrderList(page)
     // the in-order list names each game once, as a chapter with its small cover
@@ -348,8 +361,8 @@ test.describe('session Moments rows: game art', () => {
     await open(page, {}, { verifiedVod: true, beforeOpen: () => stubStoryboard(page) })
     const shown = await page.locator(CARD).count()
     await expect(page.locator(`${ROW} [data-moment-row-play]`)).toHaveCount(shown)
-    expect((await box(row(page, 1).locator('[data-moment-row-play]'))).w).toBe(32)
-    expect((await box(row(page, 2).locator('[data-moment-row-play]'))).w).toBe(26)
+    expect((await box(row(page, 1).locator('[data-moment-row-play]'))).w).toBe(28)
+    expect((await box(row(page, 2).locator('[data-moment-row-play]'))).w).toBe(24)
     await row(page, 2).locator('[data-moment-row-play]').click()
     await settle(page)
     await expect(row(page, 2)).toHaveAttribute('aria-pressed', 'true')
@@ -371,29 +384,28 @@ test.describe('session Moments rows: game art', () => {
     for (const offset of [750, 1050, 1350]) expect(asked).toContain(offset)
     const frame = first.locator('[data-moment-card-frame]')
     expect(await frame.evaluate(el => getComputedStyle(el).backgroundImage)).toContain(`${SHEET_HOST}/fixture_xqc/storyboards/${PORTAL_VOD_ID}-high-0.jpg`)
-    // Board moment-pictures ★ B: each frame fills its card behind the text, no cover in the corner, and the tile's
-    // 16:9 box covers the card without stretching (a crop of the sheet), centred.
-    expect(await page.locator(CARD).evaluateAll(els => els.map(el => el.classList.contains('pb')))).toEqual([true, true, true])
-    await expect(page.locator(`${CARD} img.ssr-rc-cover`)).toHaveCount(0)
+    // ★ C1: each frame fills the card's 16:9 picture, not darkened (a crop of the sheet, never stretched), the
+    // line along its foot; the time chip says the moment's time and the source chip says it is a preview frame.
     for (const n of [1, 2, 3]) {
-      const card = await row(page, n).boundingBox()
+      await expect(row(page, n).locator('.msc-picture')).toHaveAttribute('data-picture', 'photo')
+      const pic = await row(page, n).locator('.msc-picture').boundingBox()
       const fr = await row(page, n).locator('[data-moment-card-frame]').boundingBox()
-      if (!card || !fr) throw new Error('no layout box')
-      expect(fr.width).toBeGreaterThanOrEqual(card.width - 3)
-      expect(fr.height).toBeGreaterThanOrEqual(card.height - 3)
+      if (!pic || !fr) throw new Error('no layout box')
+      expect(fr.width).toBeGreaterThanOrEqual(pic.width - 1)
+      expect(fr.height).toBeGreaterThanOrEqual(pic.height - 1)
       expect(Math.abs(fr.width / fr.height - 16 / 9)).toBeLessThan(0.02)
-      expect(Math.abs((fr.x + fr.width / 2) - (card.x + card.width / 2))).toBeLessThan(2)
     }
-    // Tile 3 (747-996 s): the chip shows its start on the stream's clock.
-    await expect(first.locator('.ssr-rc-at')).toHaveText('about 0:10:27')
+    await expect(first.locator('[data-moment-card-time]')).toHaveText('about 0:10:00')
+    await expect(first.locator('.msc-source')).toHaveText('Preview frame')
+    await expect(first.locator('.msc-source')).toBeVisible()
     await expect(page.locator('[data-moment-reel-note]')).toHaveText(
       "Pictures are Twitch's VOD preview frames, one every 4 min 9 s. Move across one to step through them.",
     )
 
     // Hover prefetches the tiles either side; the right edge is three tiles on (VOD 1497 s, tile 6).
-    // The ribbon sits above the reel since round 3: bring the card on screen, and move across its picture.
+    // Bring the card on screen, and move across its picture.
     await first.scrollIntoViewIfNeeded()
-    const b = await first.locator('.ssr-rc-pic').boundingBox()
+    const b = await first.locator('.msc-picture').boundingBox()
     if (!b) throw new Error('no layout box')
     await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
     await settle(page)
@@ -401,36 +413,28 @@ test.describe('session Moments rows: game art', () => {
     await page.mouse.move(b.x + b.width - 2, b.y + b.height / 2)
     await settle(page)
     await expect(first).toHaveClass(/\bscrubbing\b/)
-    await expect(first.locator('.ssr-rc-at')).toHaveText('about 0:22:54')
+    // while scrubbing, the time chip shows the tile's start on the stream's clock (tile 6, from 1494 s on the VOD)
+    await expect(first.locator('[data-moment-card-time]')).toHaveText('about 0:22:54')
     await page.mouse.move(2, 2)
     await settle(page)
     await expect(first).not.toHaveClass(/\bscrubbing\b/)
-    await expect(first.locator('.ssr-rc-at')).toHaveText('about 0:10:27')
+    await expect(first.locator('[data-moment-card-time]')).toHaveText('about 0:10:00')
 
-    // #2 has no free corner (its play button top right, the words below): over it, the tile's time (tile 4,
-    // 996-1245 s on the VOD) shows inside the time pill in place of the moment's own, which comes back on leaving.
+    // #2 and #3 hide "about" and the source chip; over #2 its chip shows the tile's time (tile 4, 996-1245 s on the
+    // VOD), and the moment's own comes back on leaving
     const second = row(page, 2)
-    const pill = second.locator('.ssr-rc-tp')
-    const own = pill.locator('.ssr-at')
-    const at = pill.locator('.ssr-rc-at')
-    await expect(at).toHaveText('about 0:14:36')
-    await expect(at).toHaveCSS('opacity', '0')
-    await expect(own).toHaveCSS('opacity', '1')
-    const sb = await second.locator('.ssr-rc-pic').boundingBox()
+    const at = second.locator('[data-moment-card-time]')
+    await expect(second.locator('.msc-about')).toBeHidden()
+    await expect(second.locator('.msc-source')).toBeHidden()
+    await expect(at).toHaveText('about 0:15:00')
+    const sb = await second.locator('.msc-picture').boundingBox()
     if (!sb) throw new Error('no layout box')
     await page.mouse.move(sb.x + sb.width / 2, sb.y + sb.height / 2)
     await settle(page)
-    await expect(at).toHaveCSS('opacity', '1')
-    await expect(own).toHaveCSS('opacity', '0')
-    const [pillBox, atBox] = [await pill.boundingBox(), await at.boundingBox()]
-    if (!pillBox || !atBox) throw new Error('no layout box')
-    expect(atBox.x).toBeGreaterThanOrEqual(pillBox.x - 1)
-    expect(atBox.x + atBox.width).toBeLessThanOrEqual(pillBox.x + pillBox.width + 1)
-    expect(Math.abs(atBox.y - pillBox.y)).toBeLessThan(1)
+    await expect(at).toHaveText('about 0:14:36')
     await page.mouse.move(2, 2)
     await settle(page)
-    await expect(own).toHaveCSS('opacity', '1')
-    await expect(at).toHaveCSS('opacity', '0')
+    await expect(at).toHaveText('about 0:15:00')
   })
 })
 
@@ -452,15 +456,20 @@ test.describe('session Moments rows at 390', () => {
     const hero = row(page, 1)
     await expect(hero).toBeVisible()
     await settle(page)
-    await expect(hero.locator('.ssr-tok-c')).toHaveText(names)
+    // ★ C1: the hero's line under the picture names all three; it wraps, never cuts a name
+    await expect(hero.locator('[data-moment-card-emotes-line] .ssr-rc-em-n')).toHaveText(names)
     const geometry = await hero.evaluate(card => {
       const box = card.getBoundingClientRect()
-      return [...card.querySelectorAll<HTMLElement>('.ssr-tok-c')].map(name => {
-        const bounds = name.getBoundingClientRect()
-        return { visible: bounds.width > 0 && bounds.height > 0, clipped: name.scrollWidth > name.clientWidth + 1 || name.scrollHeight > name.clientHeight + 1, inside: bounds.left >= box.left && bounds.right <= box.right && bounds.top >= box.top && bounds.bottom <= box.bottom }
-      })
+      const line = card.querySelector<HTMLElement>('[data-moment-card-emotes-line]')!
+      return {
+        line: line.scrollWidth <= line.clientWidth + 1,
+        names: [...line.querySelectorAll<HTMLElement>('.ssr-rc-em-n')].map(name => {
+          const bounds = name.getBoundingClientRect()
+          return { visible: bounds.width > 0 && bounds.height > 0, inside: bounds.left >= box.left && bounds.right <= box.right && bounds.top >= box.top && bounds.bottom <= box.bottom }
+        }),
+      }
     })
-    expect(geometry).toEqual(names.map(() => ({ visible: true, clipped: false, inside: true })))
+    expect(geometry).toEqual({ line: true, names: names.map(() => ({ visible: true, inside: true })) })
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
     await hero.screenshot({ path: testInfo.outputPath('three-full-emote-names.png') })
     await toOrderList(page)
@@ -478,7 +487,7 @@ test.describe('session Moments rows at 390', () => {
     const list = page.locator(LIST)
     await list.scrollIntoViewIfNeeded()
     const first = row(page, 1)
-    await expect(first.locator('.ssr-off')).toHaveText('0:10:00')
+    await expect(first.locator('[data-moment-card-time]')).toHaveText('about 0:10:00')
     const [hero, two, three] = await Promise.all([1, 2, 3].map(rank => row(page, rank).boundingBox()))
     if (!hero || !two || !three) throw new Error('no layout box')
     expect(Math.abs(two.y - three.y)).toBeLessThan(1)

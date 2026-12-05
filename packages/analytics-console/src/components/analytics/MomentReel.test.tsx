@@ -6,7 +6,7 @@ import { setStripPinHover } from '../../utils/sessionStripMoments.ts'
 import { resetVodFrameCache } from '../../utils/vodFrames.ts'
 import { configureMomentClipsReader, resetMomentClipCache } from '../../moment-previews.ts'
 import { SESSION_OWNER_SWITCHES } from '../../sessionOwnerSwitches.ts'
-import { reelCardEmote, reelClipWhen, reelIntervalLabel, reelNote, reelScrubOffsets, reelScrubStep } from './MomentReel.tsx'
+import { reelClipWhen, reelIntervalLabel, reelNote, reelScrubOffsets, reelScrubStep } from './MomentReel.tsx'
 import { SessionRecapMomentsStrip } from './SessionRecapMomentsStrip.tsx'
 
 const START = '2026-09-08T18:00:00Z'
@@ -163,19 +163,21 @@ describe('SessionRecapMomentsStrip reel', () => {
     expect(document.querySelectorAll('[data-moment-row]')).toHaveLength(9)
   })
 
-  it("leads with chat a minute; the backend's reason, its score only in the title and label (F8); no '× usual'", () => {
+  it("leads with chat a minute; its score only in the title and label (F8); no game or reason on the card; no '× usual'", () => {
     render(reel())
     expect(card(1).querySelector('[data-moment-count="chat"]')!.textContent).toBe('100 chat a minute')
-    expect(card(1).textContent).toContain('Emote spike')
-    expect(card(1).textContent).toContain('Grand Theft Auto V')
+    // ★ C1 (5 Dec): the Moments card's words, the count and the emotes; the game stays in the name
+    expect(card(1).textContent).not.toContain('Emote spike')
+    expect(card(1).textContent).not.toContain('Grand Theft Auto V')
     expect(card(1).textContent).not.toMatch(/score/)
-    expect(card(1).getAttribute('title')).toBe('Reaction score 90 in this stream')
+    expect(card(1).getAttribute('title')).toBe('Reaction score 90 in this stream.')
     expect(card(1).getAttribute('aria-label')).toMatch(/^Moment 1, about 0:10:00, Grand Theft Auto V, 100 chat a minute, reaction score 90/)
     expect(card(2).getAttribute('aria-label')).toContain('reaction score 89')
     expect(card(2).textContent).not.toMatch(/score/)
-    // the board's m-ab1 (Aron's pick): the two small cards leave out the game and reason line; the name keeps the game
-    for (const rank of [2, 3]) expect(card(rank).querySelector('.ssr-rc-meta')).toBeNull()
     expect(card(2).getAttribute('aria-label')).toContain('Grand Theft Auto V')
+    // the time chip on the picture; no source chip without a frame or clip
+    expect(card(1).querySelector('.msc-chips [data-moment-card-time]')!.textContent).toBe('about 0:10:00')
+    expect(card(1).querySelector('.msc-source')).toBeNull()
     const reelText = document.querySelector('[data-moment-reel]')!.textContent!
     expect(reelText).not.toMatch(/×/)
     expect(reelText).not.toMatch(/\btop\b/i)
@@ -217,19 +219,19 @@ describe('SessionRecapMomentsStrip reel', () => {
     expect(get).toHaveBeenCalledWith(VOD, 625)
     expect(get).toHaveBeenCalledWith(VOD, 1225)
     expect(get).toHaveBeenCalledWith(VOD, 1825)
-    // board moment-pictures ★ B: the frame goes behind the whole card, and the corner cover goes
-    for (const n of [1, 2, 3]) expect(card(n).classList.contains('pb')).toBe(true)
-    expect(card(1).querySelector('img.ssr-rc-cover')).toBeNull()
+    // ★ C1: the frame is the Moments card's photo, the cover's wash kept under it while it loads
+    for (const n of [1, 2, 3]) expect(card(n).querySelector('.msc-picture')!.getAttribute('data-picture')).toBe('photo')
+    expect(card(1).querySelector('img[data-moment-card-art]')).not.toBeNull()
     const fr = card(1).querySelector<HTMLElement>('[data-moment-card-frame]')!
     expect(fr.style.backgroundImage).toContain(SHEET(0))
     expect(fr.style.backgroundPosition).toBe('50% 0%') // tile 2: column 3 of 5, row 1 of 10
-    expect(card(1).querySelector('.ssr-rc-at')!.textContent).toBe('about 0:08:23') // tile 2 starts 498 s on the VOD
-    // the tile's time: on #1 in the picture under the top row; #2 and #3 have no free corner, so it sits in the time pill
-    expect(card(1).querySelector('.ssr-rc-pic > .ssr-rc-at')).not.toBeNull()
-    for (const n of [2, 3]) {
-      expect(card(n).querySelector('.ssr-rc-pic .ssr-rc-at')).toBeNull()
-      expect(card(n).querySelector('.ssr-rc-tp > .ssr-rc-at')).not.toBeNull()
-    }
+    // the time chip says the moment's time; the source chip says what the picture is, its timing in the title
+    expect(card(1).querySelector('[data-moment-card-time]')!.textContent).toBe('about 0:10:00')
+    const source = card(1).querySelector<HTMLElement>('.msc-source')!
+    expect(source.textContent).toBe('Preview frame')
+    expect(source.title).toBe("Twitch's VOD preview frame from about 97 s before the moment")
+    // #2 and #3 carry the same chips; their CSS hides "about" and the source chip
+    for (const n of [2, 3]) expect(card(n).querySelector('.msc-chips .msc-source')!.textContent).toBe('Preview frame')
     expect(card(1).getAttribute('aria-label')).toContain('Preview frame from about 97 s before the moment.')
     expect(screen.getByText(/one every 4 min 9 s/)).toBeTruthy()
   })
@@ -240,22 +242,21 @@ describe('SessionRecapMomentsStrip reel', () => {
     render(reel({ vodId: VOD }))
     expect(get).not.toHaveBeenCalled()
     expect(card(1).dataset.momentFrame).toBe('fallback')
-    // (candidate, 10-30, PIC-2) the cover whole and sharp in the corner, at ~2x its drawn size (round 3: 56 px
-    // tall on #1, 26 px on #2 and #3); nothing blurred fills the card
-    expect(card(1).querySelector('img.ssr-rc-cover')!.getAttribute('src'))
-      .toBe('https://static-cdn.jtvnw.net/ttv-boxart/32982_IGDB-84x112.jpg')
-    expect(card(2).querySelector('img.ssr-rc-cover')!.getAttribute('src'))
-      .toBe('https://static-cdn.jtvnw.net/ttv-boxart/32982_IGDB-40x52.jpg')
-    expect(card(1).querySelector('.ssr-rc-pic img')).toBeNull()
-    expect(document.querySelector('.ssr-rc-art')).toBeNull()
+    // ★ C1: the cover blurred far back as the Moments card's wash, the same size on every card; no photo
+    for (const n of [1, 2]) {
+      expect(card(n).querySelector('img[data-moment-card-art]')!.getAttribute('src'))
+        .toBe('https://static-cdn.jtvnw.net/ttv-boxart/32982_IGDB-84x112.jpg')
+      expect(card(n).querySelector('.msc-picture')!.getAttribute('data-picture')).toBe('art')
+      expect(card(n).querySelector('.msc-photo')).toBeNull()
+    }
     expect(screen.getByText("Preview frames aren't available right now. Pictures are the game's box art.")).toBeTruthy()
   })
 
   it("a cover that fails at the asked size reports the games answer's URL, so the next candidate takes over", () => {
     configure(vi.fn(async () => ({ reason: 'no_storyboard' })))
     render(reel({ vodId: VOD }))
-    fireEvent.error(card(1).querySelector('img.ssr-rc-cover')!)
-    const next = card(1).querySelector('img.ssr-rc-cover')?.getAttribute('src') ?? null
+    fireEvent.error(card(1).querySelector('img[data-moment-card-art]')!)
+    const next = card(1).querySelector('img[data-moment-card-art]')?.getAttribute('src') ?? null
     expect(next).toBe('https://static-cdn.jtvnw.net/ttv-boxart/32982-84x112.jpg')
   })
 
@@ -283,18 +284,19 @@ describe('SessionRecapMomentsStrip reel', () => {
     render(reel({ vodId: VOD, vodAlignSeconds: ALIGN }))
     await waitFor(() => expect(card(1).dataset.momentFrame).toBe('frame'))
     const hero = card(1)
-    // the scrub spans the picture strip (round 3), not the whole card
-    vi.spyOn(hero.querySelector<HTMLElement>('.ssr-rc-pic')!, 'getBoundingClientRect').mockReturnValue(PIC_RECT)
+    // the scrub spans the picture, not the words under it
+    vi.spyOn(hero.querySelector<HTMLElement>('.msc-picture')!, 'getBoundingClientRect').mockReturnValue(PIC_RECT)
     fireEvent.pointerEnter(hero)
     // the six tiles around it are asked for up front
     await waitFor(() => expect(get).toHaveBeenCalledWith(VOD, 625 + 3 * 249))
     expect(get).toHaveBeenCalledWith(VOD, 625 - 2 * 249)
     fireEvent.pointerMove(hero, { clientX: 300 })
-    await waitFor(() => expect(hero.querySelector('.ssr-rc-at')!.textContent).toBe('about 0:20:50')) // tile 5 starts 1245 s on the VOD
+    // while scrubbing, the time chip shows the tile's start: tile 5 starts 1245 s on the VOD
+    await waitFor(() => expect(hero.querySelector('[data-moment-card-time]')!.textContent).toBe('about 0:20:50'))
     expect(hero.classList.contains('scrubbing')).toBe(true)
     expect(hero.querySelector<HTMLElement>('.ssr-rc-bar i')!.style.left).toBe('100%')
     fireEvent.pointerLeave(hero)
-    expect(hero.querySelector('.ssr-rc-at')!.textContent).toBe('about 0:08:23')
+    expect(hero.querySelector('[data-moment-card-time]')!.textContent).toBe('about 0:10:00')
     expect(hero.classList.contains('scrubbing')).toBe(false)
   })
 
@@ -315,13 +317,12 @@ describe('SessionRecapMomentsStrip reel', () => {
     render(reel({ vodId: VOD, vodAlignSeconds: ALIGN }))
     await waitFor(() => expect(card(1).dataset.momentFrame).toBe('frame'))
     const hero = card(1)
-    // the scrub spans the picture strip (round 3), not the whole card
-    vi.spyOn(hero.querySelector<HTMLElement>('.ssr-rc-pic')!, 'getBoundingClientRect').mockReturnValue(PIC_RECT)
+    vi.spyOn(hero.querySelector<HTMLElement>('.msc-picture')!, 'getBoundingClientRect').mockReturnValue(PIC_RECT)
     fireEvent.pointerEnter(hero)
     fireEvent.pointerMove(hero, { clientX: 300 })
-    await waitFor(() => expect(hero.querySelector('.ssr-rc-at')!.textContent).toBe('about 0:20:50'))
+    await waitFor(() => expect(hero.querySelector('[data-moment-card-time]')!.textContent).toBe('about 0:20:50'))
     act(() => images.find((image) => image.src === SHEET(1))!.onerror?.())
-    expect(hero.querySelector('.ssr-rc-at')!.textContent).toBe('about 0:08:23')
+    expect(hero.querySelector('[data-moment-card-time]')!.textContent).toBe('about 0:10:00')
     expect(hero.querySelector<HTMLElement>('[data-moment-card-frame]')!.style.backgroundImage).toContain(SHEET(0))
   })
 
@@ -343,10 +344,14 @@ describe('SessionRecapMomentsStrip reel', () => {
     expect(img.getAttribute('src')).toContain('preview-480x272.jpg')
     expect(img.getAttribute('referrerpolicy')).toBe('no-referrer')
     expect(img.getAttribute('alt')).toBe('')
-    expect(card(1).classList.contains('pb')).toBe(true)
+    expect(card(1).querySelector('.msc-picture')!.getAttribute('data-picture')).toBe('photo')
     expect(card(1).getAttribute('aria-label')).toMatch(/\. Picture: a clip viewers made, 1 min after it\.$/)
-    // the clip's own time on the stream's clock: 660 s on the VOD is 665 s into the stream
-    expect(card(1).querySelector('.ssr-rc-at')!.textContent).toBe('clip at 0:11:05')
+    // the chip names it a clip; its title gives the clip's own time on the stream's clock (660 s on the VOD is
+    // 665 s into the stream) and where it sits against the moment
+    const source = card(1).querySelector<HTMLElement>('.msc-source')!
+    expect(source.textContent).toBe('Nearby clip')
+    expect(source.title).toBe('A clip viewers made at 0:11:05, 1 min after it')
+    expect(card(1).querySelector('[data-moment-card-time]')!.textContent).toBe('about 0:10:00')
     for (const n of [2, 3]) expect(card(n).dataset.momentFrame).toBe('fallback')
     expect(screen.getByText("Pictures are clips viewers made near each moment, not the moment itself. The others show the game's box art.")).toBeTruthy()
     // a clip picture that fails to load gives way to the card's own fallback
@@ -368,18 +373,21 @@ describe('SessionRecapMomentsStrip reel', () => {
     expect(read).not.toHaveBeenCalled()
   })
 
-  it('#2 and #3 show their emote once, on the emote line, with the burst joined under it (R2, 1 Dec)', async () => {
+  it('a small card names its emote once on the emote line, with the burst of that emote under it (R2, 1 Dec; ★ C1)', async () => {
     const LUL = 'https://static-cdn.jtvnw.net/emoticons/v2/425618/default/dark/1.0'
     const recap = recapWith(6)
     recap.topMoments![1] = { ...recap.topMoments![1]!, topEmotes: [{ code: 'LUL', count: 40, provider: 'twitch', id: '425618', imageUrl: LUL }] }
     const jc = [{ ...GAMES[0]!, gameName: 'Just Chatting', categoryId: '509658', boxArtUrl: 'https://static-cdn.jtvnw.net/ttv-boxart/509658-210x280.jpg' }]
     const { unmount } = render(reel({ recap: { ...recap, funniestEmoteBurst: { offsetSeconds: 1210, code: 'LUL', count: 40 } }, games: jc }))
     const two = card(2)
-    // the burst is the line's own emote: no second tag, no corner picture, the picture once
+    // the burst is the line's own emote: one quiet line, no picture of its own
     expect(two.querySelectorAll('[data-moment-burst]')).toHaveLength(1)
     expect(two.querySelector('[data-moment-burst]')!.className).toBe('ssr-rc-burst')
     expect(two.querySelector('[data-moment-burst]')!.textContent).toBe('burst at 0:20:10')
-    expect(two.querySelector('[data-moment-card-emote]')).toBeNull()
+    expect(two.querySelector('[data-moment-card-emotes-line]')!.textContent).toBe('LUL 40')
+    // no minutes to draw: the picture is the emote itself, over the cover's wash (the Moments card's fallback)
+    expect(two.querySelector('.msc-picture')!.getAttribute('data-picture')).toBe('emotes')
+    expect(two.querySelector('[data-moment-card-line]')).toBeNull()
     expect(two.querySelectorAll('img[src*="425618"]')).toHaveLength(1)
     unmount()
     // a bigger burst than the line's count says its size
@@ -402,33 +410,83 @@ describe('SessionRecapMomentsStrip reel', () => {
     expect(document.querySelector('[data-moment-list-more]')).toBeNull()
   })
 
-  it('no frame means no picture layer, with or without a cover', async () => {
+  it('no frame or clip means no photo: the bare card, or the cover\'s wash', async () => {
     const { unmount } = render(reel({ games: [] }))
     await waitFor(() => expect(cards()[0]!.dataset.momentFrame).toBe('fallback'))
-    for (const card of cards()) expect(card.classList.contains('pb')).toBe(false)
+    for (const card of cards()) {
+      expect(card.querySelector('.msc-picture')!.getAttribute('data-picture')).toBe('none')
+      expect(card.querySelector('.msc-photo, img[data-moment-card-art]')).toBeNull()
+    }
     unmount()
     render(reel())
     await waitFor(() => expect(cards()[0]!.dataset.momentFrame).toBe('fallback'))
-    for (const card of cards()) expect(card.classList.contains('pb')).toBe(false)
+    for (const card of cards()) {
+      expect(card.querySelector('.msc-picture')!.getAttribute('data-picture')).toBe('art')
+      expect(card.querySelector('.msc-photo')).toBeNull()
+    }
   })
 })
 
-describe('reelCardEmote (Just Chatting / IRL cards)', () => {
-  const emote = { name: 'HUH', count: 56, provider: '7tv', id: '01HUH', imageUrl: 'https://cdn.7tv.app/emote/01HUH/1x.webp' }
-  it('shows the top emote with a picture on a Just Chatting or IRL moment', () => {
-    expect(reelCardEmote({ game: { name: 'Just Chatting', artUrls: [] }, emotes: [{ name: 'x', count: 1 }, emote] })?.emote.name).toBe('HUH')
-    expect(reelCardEmote({ game: { name: 'IRL', artUrls: [] }, emotes: [emote] })?.src).toBeTruthy()
+describe('the line across each card (board stream-moment-cards ★ C1)', () => {
+  const PEPE = 'https://cdn.7tv.app/emote/01PEPE/1x.webp'
+  /** Twenty-one minutes around 0:10:00: chat rises to 715 at the moment's minute, emotes with it. */
+  const ROLLUPS = Array.from({ length: 21 }, (_, i) => ({
+    minuteTs: new Date(Date.parse(START) + (i + 0) * 60_000).toISOString(),
+    chatCount: i === 10 ? 715 : 100 + i,
+    totalEmoteCount: i === 10 ? 400 : 20,
+  }))
+  function lineRecap() {
+    const recap = recapWith(6)
+    recap.topMoments = recap.topMoments!.map((moment, i) => ({
+      ...moment,
+      topEmotes: [
+        { code: 'xdd', count: 119 - i, provider: '7tv', id: '01XDD', imageUrl: 'https://cdn.7tv.app/emote/01XDD/1x.webp' },
+        { code: 'LO', count: 107 - i, provider: '7tv', id: '01LO', imageUrl: 'https://cdn.7tv.app/emote/01LO/1x.webp' },
+        { code: 'HOLY', count: 88 - i, provider: '7tv', id: '01HOLY', imageUrl: PEPE },
+      ],
+    }))
+    return recap
+  }
+
+  it("draws the stream's own minutes, the dot on the moment's minute and its top emote on the dot", () => {
+    render(reel({ recap: lineRecap(), rollups: ROLLUPS }))
+    const hero = card(1)
+    expect(hero.querySelector('.msc-picture')!.getAttribute('data-picture')).toBe('line')
+    const line = hero.querySelector('[data-moment-card-line]')!
+    expect(line.querySelector('path.msc-line')!.getAttribute('d')).toMatch(/^M/)
+    // twenty-one measured minutes with emotes: a bar each
+    expect(line.querySelectorAll('.msc-bars rect')).toHaveLength(21)
+    expect(line.querySelector('circle.msc-dot')).not.toBeNull()
+    expect(hero.querySelector('[data-moment-card-emote="xdd"] img')!.getAttribute('src')).toBe('https://cdn.7tv.app/emote/01XDD/1x.webp')
+    // the line's key is in the title, never on the picture
+    expect(hero.getAttribute('title')).toBe('Reaction score 90 in this stream. Line: chat per minute. Bars: emotes per minute.')
+    // no usual line and no surge band (F8): nothing on this page measures the moment against its stream
+    expect(line.querySelector('.msc-base, .msc-surge')).toBeNull()
+    // #2 has its own window: its moment is 0:20:00, so the line holds the ten minutes before it
+    expect(card(2).querySelector('[data-moment-card-line]')).not.toBeNull()
   })
-  it('never on a game, nor without an emote picture', () => {
-    expect(reelCardEmote({ game: { name: 'Grand Theft Auto V', artUrls: [] }, emotes: [emote] })).toBeNull()
-    expect(reelCardEmote({ game: { name: 'Just Chatting', artUrls: [] }, emotes: [] })).toBeNull()
-    expect(reelCardEmote({ game: null, emotes: [emote] })).toBeNull()
+
+  it('under the picture: chat a minute, then the top emotes, the first bold (#1 three, #2 and #3 two)', () => {
+    render(reel({ recap: lineRecap(), rollups: ROLLUPS }))
+    const sub = card(1).querySelector('[data-moment-card-emotes-line]')!
+    expect(sub.textContent).toBe('xdd 119 · LO 107 · HOLY 88')
+    expect(sub.querySelector('b')!.textContent).toBe('xdd')
+    expect(card(2).querySelector('[data-moment-card-emotes-line]')!.textContent).toBe('xdd 118 · LO 106')
   })
-  it('binds only an https emote CDN URL, never a payload URL from elsewhere', () => {
-    const game = { name: 'Just Chatting', artUrls: [] }
-    expect(reelCardEmote({ game, emotes: [emote] })?.src).toBe('https://cdn.7tv.app/emote/01HUH/1x.webp')
-    for (const imageUrl of ['javascript:alert(1)', 'http://cdn.7tv.app/emote/01HUH/1x.webp', 'https://evil.example/huh.webp']) {
-      expect(reelCardEmote({ game, emotes: [{ name: 'HUH', count: 56, imageUrl }] })).toBeNull()
-    }
+
+  it('without a measured minute near the moment, no line', () => {
+    const missing = ROLLUPS.map((rollup) => ({ ...rollup, missing: true }))
+    render(reel({ recap: lineRecap(), rollups: missing }))
+    expect(card(1).querySelector('[data-moment-card-line]')).toBeNull()
+    expect(card(1).querySelector('.msc-picture')!.getAttribute('data-picture')).toBe('emotes')
+  })
+
+  it('puts only an allowlisted emote picture on the dot; any other payload URL leaves it bare', () => {
+    const recap = lineRecap()
+    recap.topMoments![0] = { ...recap.topMoments![0]!, topEmotes: [{ code: 'HUH', count: 56, imageUrl: 'https://evil.example/huh.webp' }] }
+    render(reel({ recap, rollups: ROLLUPS }))
+    expect(card(1).querySelector('[data-moment-card-line]')).not.toBeNull()
+    expect(card(1).querySelector('[data-moment-card-emote]')).toBeNull()
+    expect(document.querySelector('img[src*="evil.example"]')).toBeNull()
   })
 })

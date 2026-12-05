@@ -166,7 +166,7 @@ test.describe('portal VOD correctness (mocked)', () => {
     await expect(page.locator(`a[href*="/videos/${OTHER_VOD_ID}"]`)).toHaveCount(0)
 
     // A recap moment is minute-only, so its clock reads "about" (K1, shared momentClockDisplay). Moment 1 is the
-    // first of the top cards (data-moment-reel); the ribbon's pin above it carries the same "Moment 1, about" name.
+    // first of the top cards (data-moment-reel).
     const moment = page
       .getByRole('region', { name: 'Pulse moments recap' })
       .locator('[data-moment-reel]')

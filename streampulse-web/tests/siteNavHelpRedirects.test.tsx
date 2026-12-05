@@ -11,7 +11,7 @@ import { SiteFooter } from '../src/ui/components/SiteFooter'
 import { SiteHeader } from '../src/ui/components/SiteHeader'
 
 const NAV = [['Hub', '/analytics'], ['Moments', '/analytics/moments'], ['Help', '/help']]
-const FOOTER = [['Status', '/status'], ['Changelog', '/changelog'], ['Privacy', '/privacy'], ['Terms', '/terms']]
+const FOOTER = [['Recaps', '/recaps'], ['Status', '/status'], ['Changelog', '/changelog'], ['Privacy', '/privacy'], ['Terms', '/terms']]
 
 /** The site's own links that sit directly in a row: not the store button, not the analytics choice's policy link. */
 function links(container: HTMLElement) {
@@ -42,7 +42,7 @@ describe('shared site navigation', () => {
     expect(links(rows[1])).toEqual(FOOTER)
     // Off the menus, still reachable by their own addresses.
     const footer = document.querySelector('footer')!
-    for (const gone of ['/recaps', '/supporter', '/refunds', '/account', '/docs', '/support', '/feedback']) {
+    for (const gone of ['/supporter', '/refunds', '/account', '/docs', '/support', '/feedback']) {
       expect(footer.querySelector(`a[href="${gone}"]`), gone).toBeNull()
     }
   })

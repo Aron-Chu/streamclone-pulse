@@ -75,7 +75,7 @@ describe('/analytics support menu', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }))
     const menu = screen.getByRole('dialog')
     const hrefs = Array.from(menu.querySelectorAll('.site-menu__more a')).map(link => link.getAttribute('href'))
-    expect(hrefs).toEqual(['/status', '/changelog', '/privacy', '/terms'])
+    expect(hrefs).toEqual(['/recaps', '/status', '/changelog', '/privacy', '/terms'])
     // the bar's own links sit at the top of the menu, which phones show in place of the bar's row
     expect(Array.from(menu.querySelectorAll('.site-menu__main a')).map(link => link.getAttribute('href'))).toEqual(['/analytics', '/analytics/moments', '/help'])
     expect(hrefs.some(href => href?.startsWith('/account'))).toBe(false)

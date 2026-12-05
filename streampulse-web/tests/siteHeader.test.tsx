@@ -83,7 +83,7 @@ describe('SiteHeader (one bar on every page, 11-24)', () => {
     expect(within(pages).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/analytics', '/analytics/moments', '/help'])
     expect(within(pages).getByRole('link', { name: 'Hub' }).getAttribute('aria-current')).toBe('true')
     const more = within(drawer).getByRole('navigation', { name: 'Site information' })
-    expect(within(more).getAllByRole('link').map((a) => a.textContent)).toEqual(['Status', 'Changelog', 'Privacy', 'Terms'])
+    expect(within(more).getAllByRole('link').map((a) => a.textContent)).toEqual(['Recaps', 'Status', 'Changelog', 'Privacy', 'Terms'])
     // Focus goes into the drawer, on its first stop (Close, in its head).
     expect(document.activeElement).toBe(within(drawer).getByRole('button', { name: 'Close menu' }))
   })

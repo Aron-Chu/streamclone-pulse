@@ -202,7 +202,7 @@ describe('feedback and Discord beyond the landing page', () => {
     expect(discordLinks()).toEqual([bar])
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }))
     const panel = screen.getByRole('dialog')
-    expect([...panel.querySelectorAll('nav a')].map((a) => a.textContent)).toEqual(['Hub', 'Moments', 'Help', 'Status', 'Changelog', 'Privacy', 'Terms'])
+    expect([...panel.querySelectorAll('nav a')].map((a) => a.textContent)).toEqual(['Hub', 'Moments', 'Help', 'Recaps', 'Status', 'Changelog', 'Privacy', 'Terms'])
     const inMenu = panel.querySelector<HTMLAnchorElement>('a.site-menu__discord')!
     expect(inMenu.getAttribute('href')).toBe(SHORT_INVITE)
     expect(inMenu.target).toBe('_blank')
