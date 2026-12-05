@@ -80,10 +80,10 @@ export function DocRail({ title, items }: { title: string; items: ReadonlyArray<
   )
 }
 
-/** The page: the rail, then one readable column. */
-export function DocPage({ rail, children, testId }: { rail: ReactNode; children: ReactNode; testId?: string }) {
+/** The page: the rail, then one readable column. A className scopes one page's own styles. */
+export function DocPage({ rail, children, testId, className }: { rail: ReactNode; children: ReactNode; testId?: string; className?: string }) {
   return (
-    <div className="doc" data-testid={testId}>
+    <div className={className ? `doc ${className}` : 'doc'} data-testid={testId}>
       {rail}
       <div className="doc__main">{children}</div>
     </div>

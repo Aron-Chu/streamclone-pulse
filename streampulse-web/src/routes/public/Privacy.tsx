@@ -51,7 +51,7 @@ function rail(): ReadonlyArray<DocRailItem> {
 export default function Privacy() {
   return (
     <PublicLayout>
-      <DocPage testId="privacy-policy" rail={<DocRail title="Sections" items={rail()} />}>
+      <DocPage testId="privacy-policy" className="privacy-page" rail={<DocRail title="Sections" items={rail()} />}>
         <header>
           <h1>Privacy Policy</h1>
           <p className="doc__meta">
