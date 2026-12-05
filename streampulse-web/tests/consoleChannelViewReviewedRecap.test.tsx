@@ -24,7 +24,9 @@ vi.mock('../src/ui/components/analytics/AnalyticsFigmaShell', () => ({
 
 const RECAP = '/analytics/fixturechan/123'
 const STREAM_READ = '/v1/portal/analytics/streams/123'
-const EXPIRED = 'Live data for this stream has expired. The reviewed summary is available above.'
+const EXPIRED = 'Live data expired: this stream’s timeline is no longer available. The reviewed summary above was saved before the data expired.'
+/** The expired notice: the site's warning notice holding EXPIRED (its lead-in is bold, so the text spans elements). */
+const isExpiredNotice = (_: string, element: Element | null) => element?.matches('p.alert.alert-warning') === true && element.textContent === EXPIRED
 
 /** The prerendered recap document's summary template (only those documents carry one). */
 function template(path = RECAP) {
@@ -70,7 +72,8 @@ describe('ConsoleChannelView on a reviewed recap page', () => {
     template()
     request.mockRejectedValue({ kind: 'bad_request', message: 'stream_not_found', status: 404 })
     await renderView()
-    expect(await screen.findByText(EXPIRED)).toBeTruthy()
+    // The site's notice style (Help, Status), not a bare line.
+    expect(await screen.findByText(isExpiredNotice)).toBeTruthy()
     expect(streamReads()).toHaveLength(1)
     // Give a stray load the chance to show itself.
     await new Promise(resolve => setTimeout(resolve, 20))
@@ -84,7 +87,7 @@ describe('ConsoleChannelView on a reviewed recap page', () => {
     const { container } = await renderView()
     expect(container.querySelector('.sc-analytics-console [data-analytics-route-skeleton]')).toBeTruthy()
     expect(await screen.findByTestId('analytics-console')).toBeTruthy()
-    expect(screen.queryByText(EXPIRED)).toBeNull()
+    expect(screen.queryByText(isExpiredNotice)).toBeNull()
     expect(streamReads()).toHaveLength(1)
     expect(loads.api).toBe(1)
   })
@@ -136,7 +139,7 @@ describe('ConsoleChannelView on a reviewed recap page', () => {
     request.mockRejectedValue(failure)
     await renderView()
     expect(await screen.findByTestId('analytics-console')).toBeTruthy()
-    expect(screen.queryByText(EXPIRED)).toBeNull()
+    expect(screen.queryByText(isExpiredNotice)).toBeNull()
   })
 })
 

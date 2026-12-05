@@ -60,15 +60,16 @@ try {
   await page.locator('[data-reviewed-recap-mounted]').waitFor({ state: 'visible' })
   if (captureProof) {
     assert.equal(captures.length, 0, 'No capture before voluntary consent')
-    const preferences = page.locator('[data-reviewed-recap-mounted] .analytics-preferences')
+    const preferences = page.locator('footer .analytics-preferences')
     await preferences.locator('summary').click()
     await preferences.getByRole('button', { name: 'Allow anonymous analytics' }).click()
-    await page.waitForFunction(() => document.querySelector('[data-reviewed-recap-mounted] .analytics-preferences')?.textContent.includes('analytics are on'))
+    await page.waitForFunction(() => document.querySelector('footer .analytics-preferences')?.textContent.includes('analytics are on'))
     await expect.poll(() => captures.length).toBe(1)
     assert.equal(captures[0].properties.page_category, 'stream_recap')
     await preferences.locator('summary').click()
   }
-  const cta = page.locator('[data-reviewed-recap-mounted]').getByRole('link', { name: 'Add StreamPulse to Chrome', exact: true })
+  // The summary has no install card of its own: the site header's Add to Chrome is the page's install button.
+  const cta = page.locator('header a[data-cta="chrome-install-analytics"]')
   const popupPromise = context.waitForEvent('page')
   await cta.click()
   const popup = await popupPromise
@@ -82,7 +83,7 @@ try {
   }
   checks.push('Install click opens the canonical store destination; external request blocked by proof guard')
 
-  const preferences = page.locator('[data-reviewed-recap-mounted] .analytics-preferences')
+  const preferences = page.locator('footer .analytics-preferences')
   await preferences.locator('summary').click()
   assert.equal(await preferences.evaluate(element => element.open), true)
   await page.keyboard.press('Escape')

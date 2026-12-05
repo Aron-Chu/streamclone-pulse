@@ -3,8 +3,6 @@ import { useLocation } from 'react-router-dom'
 import reviewedMetadata from '../generated/recap-page-metadata.json'
 import channelStats from '../generated/reviewed-channel-stats.json'
 import { resolvePageMetadata } from '../lib/pageMetadata'
-import { InstallCta } from './components/InstallCta'
-import { AnalyticsPreferences } from './components/AnalyticsPreferences'
 
 const reviewedChannels: Record<string, string> = channelStats
 
@@ -31,12 +29,10 @@ export function ReviewedRecapSummary() {
   const { pathname, search } = useLocation()
   const html = reviewedSummaryHtml(pathname, search)
   if (!html) return null
+  // The summary ends with the install guide link; the site header has Add to Chrome and the footer
+  // has Analytics preferences, so no second install card follows it.
   return <section aria-label="Reviewed reaction summary" data-reviewed-recap-mounted>
     <div dangerouslySetInnerHTML={{ __html: html }} />
-    <div className="public-document panel">
-      <InstallCta />
-      <AnalyticsPreferences />
-    </div>
   </section>
 }
 

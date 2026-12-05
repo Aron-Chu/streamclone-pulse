@@ -10,7 +10,7 @@ const now = new Date('2026-10-31T18:00:00Z')
 
 function validate(page) { return validatePilot({ schemaVersion: 1, pages: [page] }, { now })[0] }
 
-test('a reviewed channel sample links its measured broadcast and respects the window and review expiry', () => {
+test('a reviewed channel sample links its measured broadcast and respects the window and review dates', () => {
   const { streamId, ...base } = fixture()
   const sample = { streamId, firstMinuteOffsetSeconds: 60, messages: 4200, peakPerMinute: 80 }
   const input = { ...base, kind: 'channel', channelSample: sample,
@@ -27,7 +27,11 @@ test('a reviewed channel sample links its measured broadcast and respects the wi
   assert.throws(() => validate({ ...input, review: { ...input.review, approved: false } }), /manual review/)
   assert.throws(() => validate({ ...input, review: { ...input.review, expiresAt: undefined } }), /review expiresAt/)
   assert.throws(() => validate({ ...input, review: { ...input.review, scope: 'rolling-channel' } }), /unsupported field scope/)
-  assert.deepEqual(validatePilot({ schemaVersion: 1, pages: [input] }, { now: new Date(input.review.expiresAt), warn() {} }), [])
+  // After the review window the channel page stays, without its link to the live timeline.
+  const archived = validatePilot({ schemaVersion: 1, pages: [input] }, { now: new Date(input.review.expiresAt) })[0]
+  assert.equal(archived.archived, true)
+  assert.match(renderRecapSummary(archived), /4,200/)
+  assert.doesNotMatch(renderRecapSummary(archived), /Explore this broadcast/)
 })
 
 test('uses canonical draft OR alternatives and honest partial coverage', () => {
@@ -43,7 +47,7 @@ test('fails closed for fewer than three moments, unknown coverage and an unappro
   assert.throws(() => validate(fixture({ moments: Array.from({ length: 21 }, (_, i) => ({ offsetSeconds: i * 60, score: 50 })) })), /top 3/)
   assert.throws(() => validate(fixture({ coverage: { state: 'unknown', description: 'Unknown.' } })), /coverage/)
   for (const review of [{ ...fixture().review, approved: false }, { ...fixture().review, reviewedAt: '2026-11-01T17:00:00Z' }, { ...fixture().review, reviewedAt: '2026-10-31T17:00:00Z', expiresAt: '2026-10-31T17:00:00Z' }]) {
-    assert.throws(() => validatePilot({ schemaVersion: 1, pages: [fixture({ review })] }, { now, warn() {} }), /review/)
+    assert.throws(() => validatePilot({ schemaVersion: 1, pages: [fixture({ review })] }, { now }), /review/)
   }
 })
 
@@ -54,19 +58,20 @@ function second() {
     review: { ...fixture().review, sourceUrl: 'https://api.streampulse.stream/v1/portal/analytics/streams/124/recap' } })
 }
 
-test('an expired review leaves that page out with a warning instead of failing the build', () => {
-  const warnings = []
+test('after its review window a page stays up as a dated archive, without live links (owner decision 2026-12-04)', () => {
   const expired = fixture({ review: { ...fixture().review, expiresAt: now.toISOString() } })
-  const pages = validatePilot({ schemaVersion: 1, pages: [expired, second()] }, { now, warn: message => warnings.push(message) })
-  assert.deepEqual(pages.map(page => page.path), ['/analytics/fixturechan/124'])
-  assert.equal(warnings.length, 1)
-  assert.match(warnings[0], /pages\[0\] \/analytics\/fixturechan\/123: review expired at 2026-10-31T18:00:00/)
-  // Every page expired: an empty pilot, which /recaps already shows as "No reviewed recaps yet".
-  assert.deepEqual(validatePilot({ schemaVersion: 1, pages: [expired] }, { now, warn() {} }), [])
+  const pages = validatePilot({ schemaVersion: 1, pages: [expired, second()] }, { now })
+  assert.deepEqual(pages.map(page => [page.path, page.archived]), [['/analytics/fixturechan/123', true], ['/analytics/fixturechan/124', false]])
+  // Its replay check is still current, but an archive carries no replay links.
+  assert.equal(pages[0].replay, null)
+  assert.equal(metadataForPage(pages[0]).robots, 'index,follow')
+  const html = renderRecapSummary(pages[0])
+  assert.match(html, /<\/h1><p class="muted recap-archived">Archived snapshot · Reviewed <time datetime="[^"]+">[A-Z][a-z]{2} \d{1,2}, \d{4}<\/time><\/p>/)
+  assert.doesNotMatch(html, /twitch\.tv\/videos|This summary is a reviewed snapshot/)
+  assert.doesNotMatch(renderRecapSummary(pages[1]), /Archived snapshot/)
 })
 
-test('a build keeps its prepared eligibility across review expiry and the next build prunes it', t => {
-  t.mock.method(console, 'warn', () => {})
+test('a build keeps its prepared state across the review window and the next build keeps the page as an archive', () => {
   const expiresAt = '2026-10-31T18:00:00.000Z'
   const { streamId, ...base } = fixture()
   const page = {
@@ -88,9 +93,9 @@ test('a build keeps its prepared eligibility across review expiry and the next b
     mkdirSync(join(dir, 'content'))
     writeFileSync(join(dir, 'content', 'recap-pilot.json'), JSON.stringify(input))
     preparePilot(dir, { now: beforeExpiry, build: true })
-    assert.deepEqual(validatePilot(input, { now: atExpiry }), [])
+    assert.equal(validatePilot(input, { now: atExpiry })[0].archived, true)
     const pages = readBuildPilot(dir)
-    assert.deepEqual(pages.map(entry => entry.path), [canonicalPath])
+    assert.deepEqual(pages.map(entry => [entry.path, entry.archived]), [[canonicalPath, false]])
     assert.equal(manifest('recap-page-list')[0].path, canonicalPath)
     assert.equal(manifest('reviewed-channel-stats')[canonicalPath], renderRecapSummary(pages[0], pages))
     assert.ok(recapRedirects(redirectMarker, pages).includes(canonicalPath))
@@ -99,29 +104,23 @@ test('a build keeps its prepared eligibility across review expiry and the next b
 
     preparePilot(dir, { now: atExpiry, build: true })
     const nextBuild = readBuildPilot(dir)
-    assert.deepEqual(nextBuild, [])
-    assert.deepEqual(manifest('recap-page-list'), [])
-    assert.deepEqual(manifest('reviewed-channel-stats'), {})
-    assert.ok(!recapRedirects(redirectMarker, nextBuild).includes(canonicalPath))
-    assert.ok(!sitemapWithRecaps('<urlset></urlset>', nextBuild).includes(canonicalPath))
+    assert.deepEqual(nextBuild.map(entry => [entry.path, entry.archived]), [[canonicalPath, true]])
+    assert.equal(manifest('recap-page-list')[0].path, canonicalPath)
+    assert.equal(manifest('reviewed-channel-stats')[canonicalPath], renderRecapSummary(nextBuild[0], nextBuild))
+    assert.match(manifest('reviewed-channel-stats')[canonicalPath], /Archived snapshot/)
+    assert.ok(recapRedirects(redirectMarker, nextBuild).includes(canonicalPath))
+    assert.ok(sitemapWithRecaps('<urlset></urlset>', nextBuild).includes(canonicalPath))
   } finally {
     if (dirname(resolve(dir)) !== parent || !resolve(dir).startsWith(join(parent, 'streampulse-recap-build-test-'))) throw new Error('Refusing unsafe test cleanup')
     rmSync(dir, { recursive: true })
   }
 })
 
-test('an expired page is still fully validated and still counts toward duplicates', () => {
+test('an archived page is still fully validated and still counts toward duplicates', () => {
   const expiredReview = { ...fixture().review, expiresAt: now.toISOString() }
-  assert.throws(() => validatePilot({ schemaVersion: 1, pages: [fixture({ review: expiredReview, rawChat: ['private'] })] }, { now, warn() {} }), /unsupported field/)
-  assert.throws(() => validatePilot({ schemaVersion: 1, pages: [fixture({ review: { ...expiredReview, approved: false } })] }, { now, warn() {} }), /manual review/)
-  assert.throws(() => validatePilot({ schemaVersion: 1, pages: [fixture({ review: expiredReview }), fixture()] }, { now, warn() {} }), /duplicate/)
-})
-
-test('by default the expiry warning goes to the build log', t => {
-  const warn = t.mock.method(console, 'warn', () => {})
-  validatePilot({ schemaVersion: 1, pages: [fixture({ review: { ...fixture().review, expiresAt: now.toISOString() } })] }, { now })
-  assert.equal(warn.mock.callCount(), 1)
-  assert.match(warn.mock.calls[0].arguments[0], /^Recap pilot: pages\[0\] .*review expired.*left out until it is reviewed again/)
+  assert.throws(() => validatePilot({ schemaVersion: 1, pages: [fixture({ review: expiredReview, rawChat: ['private'] })] }, { now }), /unsupported field/)
+  assert.throws(() => validatePilot({ schemaVersion: 1, pages: [fixture({ review: { ...expiredReview, approved: false } })] }, { now }), /manual review/)
+  assert.throws(() => validatePilot({ schemaVersion: 1, pages: [fixture({ review: expiredReview }), fixture()] }, { now }), /duplicate/)
 })
 
 test('a stream qualifies on its own top 3, whatever their absolute scores (owner decision 2026-11-05)', () => {
@@ -156,8 +155,28 @@ test('maps verified replay offsets and keeps useful expired archives without rep
   const expired = validate(fixture({ replay: { ...fixture().replay, expiresAt: '2026-10-31T17:30:00Z' } }))
   assert.equal(expired.replay, null)
   assert.equal(metadataForPage(expired).robots, 'index,follow')
-  assert.match(renderRecapSummary(expired), /Archive summary/)
+  assert.match(renderRecapSummary(expired), /No verified Twitch replay is currently available for this stream, so the times above have no replay links\./)
   assert.doesNotMatch(renderRecapSummary(expired), /twitch.tv\/videos/)
+})
+
+test('writes coverage, reaction rows and counts in plain words for readers', () => {
+  const page = validate(fixture({
+    moments: [{ offsetSeconds: 2979, score: 61, chatCount: 1679, emoteCount: 862 }, { offsetSeconds: 1159, score: 46, chatCount: 1 }, { offsetSeconds: 300, score: 9 }],
+    topEmotes: [{ code: 'KEKW', count: 3602 }, { code: 'hasL', count: 1 }],
+  }))
+  const html = renderRecapSummary(page)
+  // The coverage state is in the description's words, never printed as a raw label.
+  assert.doesNotMatch(html, /<h2>Coverage<\/h2><p>(partial|complete):/)
+  assert.match(html, new RegExp(`<h2>Coverage</h2><p>${page.coverage.description.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}</p>`))
+  assert.doesNotMatch(html, /reaction recorded|watch the reaction|— score /)
+  // A row with a verified replay links its time; the others show the time alone.
+  assert.match(html, /<li id="moment-2979">(<a [^>]*>Watch 0:49:39 on Twitch<\/a>|0:49:39) — 1,679 chat messages and 862 emote uses in that minute\. Reaction score 61 of 100\.<\/li>/)
+  assert.match(html, /<li id="moment-1159">(<a [^>]*>Watch 0:19:19 on Twitch<\/a>|0:19:19) — 1 chat message in that minute\. Reaction score 46 of 100\.<\/li>/)
+  assert.match(html, /<li id="moment-300">(<a [^>]*>Watch 0:05:00 on Twitch<\/a>|0:05:00) — Reaction score 9 of 100\.<\/li>/)
+  assert.match(html, /<li>KEKW: 3,602 uses<\/li><li>hasL: 1 use<\/li>/)
+  // The page data names each reaction by its counts, never by a bare score.
+  const names = JSON.parse(recapStructuredData(page)).mainEntity.itemListElement.map(item => item.name)
+  assert.deepEqual(names, ['Reaction at 0:49:39: 1,679 chat messages and 862 emote uses', 'Reaction at 0:19:19: 1 chat message', 'Reaction at 0:05:00'])
 })
 
 test('escapes HTML and JSON-LD instead of treating external text as code', () => {

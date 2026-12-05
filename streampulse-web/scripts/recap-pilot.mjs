@@ -29,9 +29,9 @@ function date(value, label) {
 
 /**
  * The draft gate: 60 stream minutes or 30 measured ones, honest coverage, and the stream's own top 3 moments.
- * Expired approvals stay out of the indexable routes until another snapshot has been reviewed.
+ * Once a review window ends, the page stays published as a dated archive (owner decision 2026-12-04).
  */
-export function validatePilot(input, { now = new Date(), warn = message => console.warn(`Recap pilot: ${message}`) } = {}) {
+export function validatePilot(input, { now = new Date() } = {}) {
   record(input, 'manifest', ['schemaVersion', 'pages'])
   if (input.schemaVersion !== 1 || !Array.isArray(input.pages) || input.pages.length > 20) fail('expected schemaVersion 1 and at most 20 pilot pages')
   const paths = new Set()
@@ -110,14 +110,13 @@ export function validatePilot(input, { now = new Date(), warn = message => conso
     const path = `/analytics/${page.login}${page.kind === 'stream' ? `/${page.streamId}` : ''}`
     if (paths.has(path) || summaries.has(page.summary.trim()) || titles.has(page.title.trim()) || descriptions.has(page.description.trim())) fail(`${label}: duplicate path or explanatory summary`)
     paths.add(path); summaries.add(page.summary.trim()); titles.add(page.title.trim()); descriptions.add(page.description.trim())
-    if (Date.parse(page.review.expiresAt) <= now.getTime()) {
-      warn(`${label} ${path}: review expired at ${page.review.expiresAt}; left out until it is reviewed again`)
-      return null
-    }
-    const replay = page.replay?.state === 'available' && Date.parse(page.replay.expiresAt) > now.getTime() ? page.replay : null
-    return { ...page, path, replay }
+    // Owner decision 2026-12-04 ("Keep, as archives"): after the review window the page stays up as an
+    // archived snapshot. Only its live links go: the replay actions and the timeline link.
+    const archived = Date.parse(page.review.expiresAt) <= now.getTime()
+    const replay = !archived && page.replay?.state === 'available' && Date.parse(page.replay.expiresAt) > now.getTime() ? page.replay : null
+    return { ...page, path, replay, archived }
   })
-  return pages.filter(Boolean).sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0)
+  return pages.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0)
 }
 
 export function readPilot(path, options) { return validatePilot(JSON.parse(readFileSync(path, 'utf8')), options) }
@@ -168,6 +167,22 @@ const RECAP_DATE = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'nume
 export function recapDate(iso) {
   return `<time datetime="${escapeHtml(iso)}">${escapeHtml(RECAP_DATE.format(new Date(iso)))}</time>`
 }
+/** A count for readers, with separators ("3,602 uses"), as the channel stats metrics write theirs. */
+function plural(count, one, many) {
+  return `${count.toLocaleString('en-US')} ${count === 1 ? one : many}`
+}
+/** What chat did in a moment's minute, in words ("679 chat messages and 862 emote uses"), or '' with no counts. */
+function momentCounts(moment) {
+  return [
+    moment.chatCount === undefined ? null : plural(moment.chatCount, 'chat message', 'chat messages'),
+    moment.emoteCount === undefined ? null : plural(moment.emoteCount, 'emote use', 'emote uses'),
+  ].filter(Boolean).join(' and ')
+}
+/** One reaction row in words: what chat did in that minute, then its score within the stream. */
+function momentWords(moment) {
+  const counts = momentCounts(moment)
+  return `${counts ? `${counts} in that minute. ` : ''}Reaction score ${moment.score} of 100.`
+}
 function timestamp(seconds) {
   const total = Math.floor(seconds)
   return `${Math.floor(total / 3600)}:${String(Math.floor(total / 60) % 60).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
@@ -198,7 +213,8 @@ function channelStatsMarkup(page) {
     ['Peak messages per minute', sample.peakPerMinute],
     ['Measured minutes', page.nonMissingRollupMinutes],
   ]
-  return `<p>Measured from ${window}.</p><dl class="channel-stats-metrics">${metrics.map(([label, value]) => `<div><dt>${label}</dt><dd>${value.toLocaleString('en-US')}</dd></div>`).join('')}</dl><p><a href="/analytics/${page.login}/${sample.streamId}">Explore this broadcast’s timeline</a></p>`
+  const timeline = page.archived ? '' : `<p><a href="/analytics/${page.login}/${sample.streamId}">Explore this broadcast’s timeline</a></p>`
+  return `<p>Measured from ${window}.</p><dl class="channel-stats-metrics">${metrics.map(([label, value]) => `<div><dt>${label}</dt><dd>${value.toLocaleString('en-US')}</dd></div>`).join('')}</dl>${timeline}`
 }
 
 export function renderRecapSummary(page, pages = []) {
@@ -210,13 +226,17 @@ export function renderRecapSummary(page, pages = []) {
   const moments = [...page.moments].sort((a, b) => b.score - a.score).map(moment => {
     const label = timestamp(moment.offsetSeconds)
     const url = replayUrl(page, moment)
-    return `<li id="moment-${moment.offsetSeconds}">${url ? `<a href="${escapeHtml(url)}" rel="noopener noreferrer">${label}: watch the reaction</a>` : `${label}: reaction recorded`} — score ${moment.score}${moment.chatCount === undefined ? '' : `; ${moment.chatCount} chat messages in this minute`}${moment.emoteCount === undefined ? '' : `; ${moment.emoteCount} emote uses`}</li>`
+    const time = url ? `<a href="${escapeHtml(url)}" rel="noopener noreferrer">Watch ${label} on Twitch</a>` : label
+    return `<li id="moment-${moment.offsetSeconds}">${time} — ${momentWords(moment)}</li>`
   }).join('')
   const timeframe = page.channelSample ? channelStatsMarkup(page) : `<p>Stream started ${recapDate(page.startedAt)}. Recorded duration: ${timestamp(page.durationSeconds)}.</p>`
   const category = page.channelSample && !page.game ? '' : `<p>Game/category: ${page.game === undefined ? 'not available in this reviewed snapshot' : escapeHtml(page.game)}.</p>`
   const summary = `<p>${escapeHtml(page.summary)}</p>`
   const intro = page.channelSample ? timeframe + summary : summary + timeframe
-  return `<article class="public-document panel" data-recap-summary>${breadcrumb}<h1>${heading}</h1>${intro}${category}<h2>Coverage</h2><p>${escapeHtml(page.coverage.state)}: ${escapeHtml(page.coverage.description)}</p><p>Reviewed ${recapDate(page.review.reviewedAt)}. This is a reviewed snapshot; the interactive page shows current availability.</p><h2>Top chat reactions</h2><ol>${moments}</ol>${page.replay ? `<p>Replay availability was checked ${recapDate(page.replay.checkedAt)}. Twitch may remove or restrict it.</p>` : '<p>Archive summary: no verified replay is currently available. Reaction measurements remain below; replay links are disabled.</p>'}<h2>Most-used emotes in the measured data</h2><ul>${page.topEmotes.map(emote => `<li>${escapeHtml(emote.code)}: ${emote.count} uses</li>`).join('')}</ul>${more}<p><a href="/help#install">Get StreamPulse for tracked Twitch streams</a> · <a href="/analytics">Explore tracked channels</a></p></article>`
+  const reviewed = recapDate(page.review.reviewedAt)
+  const archived = page.archived ? `<p class="muted recap-archived">Archived snapshot · Reviewed ${reviewed}</p>` : ''
+  const reviewLine = page.archived ? '' : `<p>Reviewed ${reviewed}. This summary is a reviewed snapshot.</p>`
+  return `<article class="public-document panel" data-recap-summary>${breadcrumb}<h1>${heading}</h1>${archived}${intro}${category}<h2>Coverage</h2><p>${escapeHtml(page.coverage.description)}</p>${reviewLine}<h2>Top chat reactions</h2><ol>${moments}</ol>${page.replay ? `<p>Replay availability was checked ${recapDate(page.replay.checkedAt)}. Twitch may remove or restrict it.</p>` : '<p>No verified Twitch replay is currently available for this stream, so the times above have no replay links.</p>'}<h2>Most-used emotes in the measured data</h2><ul>${page.topEmotes.map(emote => `<li>${escapeHtml(emote.code)}: ${plural(emote.count, 'use', 'uses')}</li>`).join('')}</ul>${more}<p><a href="/help#install">Get StreamPulse for tracked Twitch streams</a> · <a href="/analytics">Explore tracked channels</a></p></article>`
 }
 
 export function recapStructuredData(page) {
@@ -231,7 +251,7 @@ export function recapStructuredData(page) {
     ] },
     mainEntity: { '@type': 'ItemList', name: 'Measured chat reactions',
       itemListElement: [...page.moments].sort((a, b) => b.score - a.score).map((moment, index) => ({
-        '@type': 'ListItem', position: index + 1, name: `Reaction at ${timestamp(moment.offsetSeconds)}; score ${moment.score}`,
+        '@type': 'ListItem', position: index + 1, name: `Reaction at ${timestamp(moment.offsetSeconds)}${momentCounts(moment) ? `: ${momentCounts(moment)}` : ''}`,
         url: replayUrl(page, moment) ?? `${SITE_ORIGIN}${page.path}#moment-${moment.offsetSeconds}`,
       })),
     },

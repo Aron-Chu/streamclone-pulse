@@ -82,7 +82,11 @@ function liveDataFor(streamId: string): LiveData {
   return check.result
 }
 
-const expiredNotice = <p>Live data for this stream has expired. The reviewed summary is available above.</p>
+// The site's notice (as on Help and Status: a bold lead-in, the text in one span), in the console's
+// place under the summary.
+const expiredNotice = <p className="alert alert-warning">
+  <span><strong>Live data expired:</strong> this stream’s timeline is no longer available. The reviewed summary above was saved before the data expired.</span>
+</p>
 
 /** The console, or the expired notice once a reviewed recap's check finds its live data gone. */
 function LiveDataGate({ streamId, children }: { streamId: string; children: ReactElement }) {
