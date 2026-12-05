@@ -1,5 +1,5 @@
 import { Fragment, Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, RefObject, SyntheticEvent } from 'react'
+import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode, RefObject, SyntheticEvent } from 'react'
 import { X } from 'lucide-react'
 import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom'
 import LegacyMomentSession from './LegacyMomentSession'
@@ -251,13 +251,19 @@ function MomentCreator({ moment, historyAvailable, onNavigate, nameOnly = false 
  * `inline` opens under the moment's own row, which already names the creator,
  * reaction and time, so it carries no identity header. `standalone` is a
  * selection with no row in the loaded list (a deep link, or one filtered out),
- * and keeps its own identity, title and occurrence time.
+ * and keeps its own identity, title and occurrence time. `sheet` is the river's side
+ * sheet for a Live now card (A7 to A9, 5 Dec): the sheet's own head names the time,
+ * so it has no head row; the picture or the chart leads, then the × line, who and the
+ * game, the rates on one line and the actions; the rest folds under "More about this
+ * moment".
  */
-function MomentDetail({ moment: suppliedMoment, variant, onClose, saved, onSourceState, navigation, onNavigate, continuation, pickedGame, onGame, outside }: { moment: DiscoveryMoment; variant: 'inline' | 'standalone'; onClose: () => void; saved: boolean; onSourceState: (key: string, state: string, artwork?: ArchiveArtwork) => void; navigation: ReturnType<typeof loadedMomentNeighbors<DiscoveryMoment>>; onNavigate: (moment: DiscoveryMoment, control: 'previous' | 'next') => void; continuation?: ReviewContinuation
+function MomentDetail({ moment: suppliedMoment, variant, onClose, saved, onSourceState, navigation, onNavigate, continuation, pickedGame, onGame, outside, picture }: { moment: DiscoveryMoment; variant: 'inline' | 'standalone' | 'sheet'; onClose: () => void; saved: boolean; onSourceState: (key: string, state: string, artwork?: ArchiveArtwork) => void; navigation: ReturnType<typeof loadedMomentNeighbors<DiscoveryMoment>>; onNavigate: (moment: DiscoveryMoment, control: 'previous' | 'next') => void; continuation?: ReviewContinuation
   /** The game the list shows (?category=), and how to show another game's moments (C1, 10-22: the game is a link). */
   pickedGame: string; onGame?: (name: string) => void
   /** What a selection outside the list says it is (Z05, 11-13): 'Shared moment, not in Latest right now'. */
-  outside: string }) {
+  outside: string
+  /** The sheet's picture: the card's nearby clip or live frame, when it had one. */
+  picture?: ReactNode }) {
   const detailLocation = useLocation()
   const phone = usePhoneLayout()
   const detailRef = useRef<HTMLElement>(null)
@@ -357,7 +363,8 @@ function MomentDetail({ moment: suppliedMoment, variant, onClose, saved, onSourc
   const head = <>
     {lift ? <p className="moments-detail-lede"><b>{lift.x}</b> more {lift.what} than this stream’s earlier average{edge ? <span className="moments-detail-edge"> · {streamEdgeLabel(edge)}</span> : null}</p>
       : early ? <p className="moments-detail-lede moments-detail-lede--early">{edge ? streamEdgeLabel(edge) : EARLY_STREAM_WORDS}</p> : null}
-    {variant === 'standalone' || game ? <p className="moments-detail-meta">
+    {variant === 'sheet' ? <p className="moments-detail-meta"><b>{moment.displayName || moment.login}</b>{game ? <span aria-hidden="true">·</span> : null}{game}</p>
+      : variant === 'standalone' || game ? <p className="moments-detail-meta">
       {variant === 'standalone' ? <>{occurrenceDateTime ? <><time dateTime={occurrenceDateTime}>{occurrenceLabel}</time><span aria-hidden="true">·</span></> : null}
         <span>{clock.approximate ? 'about ' : ''}<b>{clock.text}</b> into broadcast</span>{game ? <span aria-hidden="true">·</span> : null}</> : null}
       {game}
@@ -396,8 +403,8 @@ function MomentDetail({ moment: suppliedMoment, variant, onClose, saved, onSourc
     {momentPageTo ? <Link to={momentPageTo} state={{ from: 'moments', moment: handOverMoment(moment, occurrenceMs) }} data-focus-key="moment-page"
       {...momentPageWarmth({ streamId: moment.streamId, at: occurrenceMs })}>Open the Moment’s page</Link> : null}
   </div>
-  const actionsInPreview = phone && Boolean(source?.vodHref)
-  const watch = <>
+  const actionsInPreview = variant !== 'sheet' && phone && Boolean(source?.vodHref)
+  const replay = <>
     <WatchFocusCarry scope={source?.vodHref ?? moment.key} root={detailRef} />
     {source?.vodHref ? <MomentVodPreview key={source.vodHref} href={source.vodHref} artwork={source.archiveArtwork} actions={actionsInPreview ? actions : undefined} /> : null}
     {!source?.vodHref ? <div className="moment-replay-pending" role="status"><span className="moment-replay-symbol" aria-hidden="true">▷</span>
@@ -408,8 +415,53 @@ function MomentDetail({ moment: suppliedMoment, variant, onClose, saved, onSourc
       </div>
     </div> : null}
     {source?.vodHref && (loading || error) ? <p className="moments-muted" role="status">{loading ? 'Rechecking source without restarting the preview…' : error}</p> : null}
-    {actionsInPreview ? null : actions}
   </>
+  const watch = <>{replay}{actionsInPreview ? null : actions}</>
+  const evidenceNote = evidenceState ? <p className="moments-muted" role="status">{evidenceState}{!evidenceState.startsWith('Loading') ? <> <button type="button" onClick={() => { forgetFailedMomentReads(suppliedMoment.streamId); setEvidenceAttempt(value => value + 1) }}>Retry reaction details</button></> : null}</p> : null
+  const evidence = <details className="moments-evidence"><summary>Measured evidence</summary>
+    {moment.measurementScope === 'verified_minute' && <p>Counts and comparison use the same verified minute. Measurements can change between published snapshots.</p>}
+    <p>{moment.provenance === 'session' ? `Session update${moment.revision != null ? ` · revision ${moment.revision}` : ''}` : moment.provenance === 'saved' ? 'Saved detection snapshot' : 'Detection feed snapshot'}{moment.evidenceAsOf && Number.isFinite(Date.parse(moment.evidenceAsOf)) ? ` · published ${new Date(moment.evidenceAsOf).toLocaleString()}` : ''}. Publication time is separate from the reaction timestamp. Rechecking playback does not refresh these measurements.</p>
+    <dl><dt>Chat</dt><dd>{perMinute(moment.chatPerMin)}</dd><dt>Emotes</dt><dd>{perMinute(moment.emotesPerMin)}</dd>
+      <dt>Baseline measured</dt><dd>{comparison ? `${comparison.evidence.baselineMeasuredMinutes}/${comparison.evidence.baselineExpectedMinutes} minutes` : 'Unavailable'}</dd>
+      <dt>Source stream</dt><dd>{moment.streamId}</dd><dt>Public moment</dt><dd>{moment.publicMomentId || 'Not supplied'}</dd></dl>
+    <p>Reaction measurements are not editorial quality ratings.</p>
+  </details>
+  const sourceLinks = <div className="moments-actions">
+    {watchHref ? <a href={watchHref} target="_blank" rel="noopener noreferrer">Review in Streamclone ↗</a> : null}
+    {/* The row already links this moment's analytics; in review it belongs with the other source navigation. */}
+    <Link to={streamPage}>View stream timeline</Link>
+    {!loading ? <button type="button" onClick={() => { setAutomaticChecks(0); setAttempt(value => value + 1) }}>Recheck source</button> : null}
+  </div>
+  if (variant === 'sheet') {
+    // One line for the rates (A8): a missing one is left out, not written as Unavailable.
+    const rates = [measured(moment.chatPerMin) ? <><b>{present(moment.chatPerMin)}</b> chat a minute</> : null,
+      measured(moment.emotesPerMin) ? <><b>{present(moment.emotesPerMin)}</b> emotes a minute</> : null].filter(Boolean)
+    return <section ref={detailRef} className="moments-detail" data-variant="sheet" aria-label={`Selected moment: ${spokenMoment(moment)}`} tabIndex={-1}>
+      {picture}
+      <MomentMinuteChart moment={moment} />
+      {head}
+      {rates.length ? <p className="moments-detail-stat">{rates.map((part, index) => <Fragment key={index}>{index ? ' · ' : null}{part}</Fragment>)}</p> : null}
+      {evidenceNote}
+      {actions}
+      <MomentNote key={moment.key} momentKey={moment.key} />
+      {/* The rest of the Latest detail, folded (A9): the window, the reactions, the replay, the source and the evidence. */}
+      <details className="moments-detail-more"><summary>More about this moment</summary>
+        <dl className="moments-detail-window"><div><dt>Detection window</dt><dd>1 minute</dd></div></dl>
+        {early ? null : <MomentEvidenceBars moment={moment} />}
+        {reactions}
+        {replay}
+        <details className="moments-source"><summary>Source &amp; playback details</summary>
+          <div aria-live="polite">
+            {source?.vodHref ? <p>{error || source.reason}</p> : null}
+            {sourceLinks}
+            {source?.liveHref ? <small>Live playback does not replay this detection.</small> : null}
+            {watchHref ? <small>Opens this archive and timestamp in the watch app. Clipping requires a separate permission check and confirmation there.</small> : null}
+          </div>
+        </details>
+        {evidence}
+      </details>
+    </section>
+  }
   // Named for its moment: in line it has no heading of its own, and Previous/Next swap it in place.
   return <section ref={detailRef} className="moments-detail" data-variant={variant} aria-label={`Selected moment: ${spokenMoment(moment)}`} tabIndex={-1}>
     <div className="moments-detail-head">
@@ -431,7 +483,7 @@ function MomentDetail({ moment: suppliedMoment, variant, onClose, saved, onSourc
     {variant === 'standalone' ? <h2 tabIndex={-1} className="moments-detail-title"><Link className="moments-detail-name" to={streamPage} title="Open the stream’s page">{moment.displayName || moment.login}</Link> · {moment.label}</h2> : null}
     {head}
     {phone ? <div className="moments-detail-watch">{watch}</div> : null}
-    {evidenceState ? <p className="moments-muted" role="status">{evidenceState}{!evidenceState.startsWith('Loading') ? <> <button type="button" onClick={() => { forgetFailedMomentReads(suppliedMoment.streamId); setEvidenceAttempt(value => value + 1) }}>Retry reaction details</button></> : null}</p> : null}
+    {evidenceNote}
     <MomentMinuteChart moment={moment} />
     <div className="moments-detail-grid">
       {/* What happened (why it was selected) on the left; watching and actions on the right. */}
@@ -445,24 +497,12 @@ function MomentDetail({ moment: suppliedMoment, variant, onClose, saved, onSourc
           <strong>{loading ? 'Checking source…' : source?.vodHref ? 'VOD link available' : 'No replay link confirmed'}</strong>
           {source?.vodHref ? <p>{error || source.reason}</p> : null}
           {saved ? <p>Saved metadata is historical. Source links are checked again when opened here.</p> : null}
-          <div className="moments-actions">
-            {watchHref ? <a href={watchHref} target="_blank" rel="noopener noreferrer">Review in Streamclone ↗</a> : null}
-            {/* The row already links this moment's analytics; in review it belongs with the other source navigation. */}
-            <Link to={streamPage}>View stream timeline</Link>
-            {!loading ? <button type="button" onClick={() => { setAutomaticChecks(0); setAttempt(value => value + 1) }}>Recheck source</button> : null}
-          </div>
+          {sourceLinks}
           {source?.liveHref ? <small>Live playback does not replay this detection.</small> : null}
           {watchHref ? <small>Opens this archive and timestamp in the watch app. Clipping requires a separate permission check and confirmation there.</small> : null}
           </div>
         </details>
-        <details className="moments-evidence"><summary>Measured evidence</summary>
-          {moment.measurementScope === 'verified_minute' && <p>Counts and comparison use the same verified minute. Measurements can change between published snapshots.</p>}
-          <p>{moment.provenance === 'session' ? `Session update${moment.revision != null ? ` · revision ${moment.revision}` : ''}` : moment.provenance === 'saved' ? 'Saved detection snapshot' : 'Detection feed snapshot'}{moment.evidenceAsOf && Number.isFinite(Date.parse(moment.evidenceAsOf)) ? ` · published ${new Date(moment.evidenceAsOf).toLocaleString()}` : ''}. Publication time is separate from the reaction timestamp. Rechecking playback does not refresh these measurements.</p>
-          <dl><dt>Chat</dt><dd>{perMinute(moment.chatPerMin)}</dd><dt>Emotes</dt><dd>{perMinute(moment.emotesPerMin)}</dd>
-            <dt>Baseline measured</dt><dd>{comparison ? `${comparison.evidence.baselineMeasuredMinutes}/${comparison.evidence.baselineExpectedMinutes} minutes` : 'Unavailable'}</dd>
-            <dt>Source stream</dt><dd>{moment.streamId}</dd><dt>Public moment</dt><dd>{moment.publicMomentId || 'Not supplied'}</dd></dl>
-          <p>Reaction measurements are not editorial quality ratings.</p>
-        </details>
+        {evidence}
       </div>
     </div>
   </section>
@@ -483,10 +523,17 @@ export default function AnalyticsMomentsPage() {
   return params.get('view') === 'sessions' ? <LegacyMomentSession /> : showsMomentsRiver(params) ? <MomentsRiverPage /> : <MomentsWorkspace />
 }
 
+/** The sheet reviews one moment: it has no list to step through, and reports its source to no row. */
+const SHEET_NAVIGATION = { position: null, total: 0, previous: undefined, next: undefined }
+const SHEET_QUIET = () => {}
+
 function MomentsRiverPage() {
+  const liveSheet = useCallback((moment: DiscoveryMoment, picture: ReactNode, onClose: () => void) =>
+    <MomentDetail variant="sheet" moment={moment} picture={picture} saved={false} onSourceState={SHEET_QUIET} navigation={SHEET_NAVIGATION} onNavigate={SHEET_QUIET}
+      onClose={onClose} pickedGame="" outside="" />, [])
   return <AnalyticsFigmaShell hideSidebar><main id="analytics-main" className="moments-workspace" tabIndex={-1}>
-    <header className="moments-heading"><div><h1>Moments</h1><p>Every big chat reaction, day by day, back to the start of the archive.</p></div><nav aria-label="More activity"><Link to="/analytics/moments?view=recent">Latest moments</Link> · <Link to="/analytics">Live activity →</Link></nav></header>
-    <MomentsRiver avatar={moment => <MomentAvatar moment={moment} />} />
+    <header className="moments-heading"><div><h1>Moments</h1><p>Every big chat reaction, day by day, back to the start of the archive.</p></div><nav aria-label="More activity"><Link to="/analytics/moments?view=recent">Latest moments</Link></nav></header>
+    <MomentsRiver avatar={moment => <MomentAvatar moment={moment} />} liveSheet={liveSheet} />
   </main></AnalyticsFigmaShell>
 }
 

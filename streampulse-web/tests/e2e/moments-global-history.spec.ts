@@ -31,7 +31,7 @@ for (const width of [390, 1440]) test(`a History address on a server that can't 
   })
   // A creator without scope=creator is not a creator scope: the whole site's river opens.
   await page.goto('/analytics/moments?view=history&creator=xqc')
-  await expect(page.getByRole('heading', { name: 'This server’s archive can’t list days yet.' })).toBeVisible()
+  await expect(page.locator('.mr-notice b')).toHaveText('This server’s archive can’t list days yet.')
   await expect(page.getByRole('button', { name: /^Show every channel, not only/ })).toHaveCount(0)
   await expect(page.getByRole('tab')).toHaveCount(0)
   await page.waitForTimeout(200)

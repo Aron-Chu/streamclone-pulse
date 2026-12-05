@@ -10,11 +10,11 @@
 
 .moments-workspace * { box-sizing: border-box; }
 .moments-workspace h1 { margin: 0; font-size: 26px; letter-spacing: -0.5px; }
-.moments-workspace h2:where(:not(.maa *, .maa-notice *, .mr *)) { margin: 0 0 14px; font-size: 18px; }
-.moments-workspace p:where(:not(.maa *, .maa-notice *, .mr *)) { margin: 8px 0 14px; line-height: 1.55; }
+.moments-workspace h2:where(:not(.maa *, .maa-notice *, .mr *), .mr .moments-detail *) { margin: 0 0 14px; font-size: 18px; }
+.moments-workspace p:where(:not(.maa *, .maa-notice *, .mr *), .mr .moments-detail *) { margin: 8px 0 14px; line-height: 1.55; }
 .moments-workspace small,
 .moments-muted { color: var(--fma-muted, hsl(var(--sc-muted-foreground))); font-size: 12px; line-height: 1.5; text-wrap: pretty; }
-.moments-workspace a:where(:not(.maa *, .maa-notice *, .mr *)) { color: var(--fma-accent-text, hsl(var(--sc-chart-3))); text-underline-offset: 0.18em; }
+.moments-workspace a:where(:not(.maa *, .maa-notice *, .mr *), .mr .moments-detail *) { color: var(--fma-accent-text, hsl(var(--sc-chart-3))); text-underline-offset: 0.18em; }
 .moments-muted a { text-decoration: underline; }
 
 .moments-heading {
@@ -35,7 +35,7 @@
 .moments-workspace :is(input, textarea)::placeholder { color: var(--fma-muted, hsl(var(--sc-muted-foreground))); opacity: 1; }
 
 /* The Moments archive (.maa) and the Day river (.mr) draw their own buttons, so these rules leave them out (the shared select keeps them); :where adds no specificity. */
-.moments-workspace button:where(:not(.maa *, .mr *), .moment-select > button, .moments-notice button),
+.moments-workspace button:where(:not(.maa *, .mr *), .mr .moments-detail *, .moment-select > button, .moments-notice button),
 .moments-workspace input,
 .moments-workspace select,
 .moments-actions a,
@@ -51,7 +51,7 @@
   font-size: 13px;
 }
 
-.moments-workspace button:where(:not(.maa *, .mr *), .moment-select > button, .moments-notice button),
+.moments-workspace button:where(:not(.maa *, .mr *), .mr .moments-detail *, .moment-select > button, .moments-notice button),
 .moments-actions a,
 .moments-back {
   display: inline-flex;
@@ -61,11 +61,11 @@
   text-decoration: none;
 }
 
-.moments-workspace button:where(:not(.maa *, .mr *), .moment-select > button, .moments-notice button):hover:not(:disabled),
+.moments-workspace button:where(:not(.maa *, .mr *), .mr .moments-detail *, .moment-select > button, .moments-notice button):hover:not(:disabled),
 .moments-actions a:hover,
 .moments-back:hover { background: var(--sp-surface-3, var(--fma-dim, hsl(var(--sc-muted)))); }
-.moments-workspace button:where(:not(.maa *, .mr *), .moment-select > button, .moments-notice button):disabled { cursor: default; opacity: 0.65; }
-.moments-workspace button:where(:not(.maa *, .mr *), .moment-select > button, .moments-notice button)[aria-pressed="true"] { border-color: var(--fma-accent, hsl(var(--sc-chart-3))); color: var(--fma-accent-text, hsl(var(--sc-chart-3))); }
+.moments-workspace button:where(:not(.maa *, .mr *), .mr .moments-detail *, .moment-select > button, .moments-notice button):disabled { cursor: default; opacity: 0.65; }
+.moments-workspace button:where(:not(.maa *, .mr *), .mr .moments-detail *, .moment-select > button, .moments-notice button)[aria-pressed="true"] { border-color: var(--fma-accent, hsl(var(--sc-chart-3))); color: var(--fma-accent-text, hsl(var(--sc-chart-3))); }
 .moments-workspace :is(button, input, select, a, summary):focus-visible,
 .moments-workspace [tabindex]:focus-visible { outline: 2px solid var(--fma-accent-text, hsl(var(--sc-chart-3))); outline-offset: 2px; }
 
@@ -418,9 +418,9 @@ a.moments-creator-link:hover strong { text-decoration: underline; text-underline
 .moments-workspace :is(button,a,input,select,summary):focus-visible { outline: 2px solid var(--fma-accent-text); outline-offset: 3px; }
 @media (prefers-reduced-motion: no-preference) {
   .moments-loading__row, .moments-loading-top { animation: moments-loading-breathe 1.8s ease-in-out infinite alternate; }
-  .moments-workspace :is(button,a,select,input):not(.mr *) { transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease, scale 260ms cubic-bezier(.34, 1.56, .64, 1); }
+  .moments-workspace :is(button,a,select,input):not(.mr *), .moments-workspace .mr .moments-detail :is(button,a,select,input) { transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease, scale 260ms cubic-bezier(.34, 1.56, .64, 1); }
   /* the approved press (2026-10-21): a button dips and springs back; cards and wide rows dip less */
-  .moments-workspace button:where(:not(.maa *, .mr *), .moment-select > button, .moments-notice button):not(:disabled):active { scale: .96; transition-duration: 140ms, 140ms, 140ms, 140ms, 70ms; }
+  .moments-workspace button:where(:not(.maa *, .mr *), .mr .moments-detail *, .moment-select > button, .moments-notice button):not(:disabled):active { scale: .96; transition-duration: 140ms, 140ms, 140ms, 140ms, 70ms; }
   .moments-workspace :is(.moments-category-track > button, .nc-card-hit):not(:disabled):active { scale: .985; }
 }
 @keyframes moments-loading-breathe { from { opacity: .5; } to { opacity: .9; } }
@@ -523,7 +523,7 @@ a.moments-creator-link:hover strong { text-decoration: underline; text-underline
   .moments-result,
   .moments-inline { scroll-margin-block-start: 120px; }
   .moments-idle { display: none; }
-  .moments-workspace button:where(:not(.maa *, .mr *), .moment-select > button, .moments-notice button),
+  .moments-workspace button:where(:not(.maa *, .mr *), .mr .moments-detail *, .moment-select > button, .moments-notice button),
   .moments-workspace input,
   .moments-workspace select,
   .moments-actions a,
@@ -694,6 +694,32 @@ a.moments-creator-link:hover strong { text-decoration: underline; text-underline
 /* On phones the watch row sits under the lede, before the evidence (D1, 11-13). */
 .moments-detail-watch { margin-bottom: 18px; }
 .moments-detail-watch > .moments-primary-actions:last-child { margin-bottom: 0; }
+/* A Live now moment in the river's sheet (A7–A9, 5 Dec): no frame of its own (the sheet is the
+   frame); the picture or the chart, the × line at the headline's size, who and the game, one line
+   of rates, what to do, then the rest folded under "More about this moment". */
+.moments-detail[data-variant='sheet'] { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; }
+.moments-detail[data-variant='sheet'] > .moment-minutes { margin: 12px 0 0; }
+.moments-detail[data-variant='sheet'] > .mr-live-photo + .moment-minutes { margin-top: 16px; }
+.moments-detail[data-variant='sheet'] .moments-detail-lede { margin: 16px 0 2px; color: var(--fma-text); font-size: 18px; font-weight: 600; line-height: 1.35; letter-spacing: -0.01em; }
+.moments-detail[data-variant='sheet'] .moments-detail-lede b { font-weight: 700; }
+.moments-detail[data-variant='sheet'] .moments-detail-lede--early { color: var(--fma-sub); }
+.moments-detail[data-variant='sheet'] .moments-detail-meta { margin: 0; color: var(--fma-sub); font-size: 14px; }
+.moments-detail[data-variant='sheet'] .moments-detail-meta b { color: var(--fma-text); }
+.moments-detail-stat { margin: 10px 0 0; color: var(--fma-sub); font-size: 14px; font-variant-numeric: tabular-nums; }
+.moments-detail-stat b { color: var(--fma-text); font-weight: 600; }
+.moments-detail[data-variant='sheet'] .moments-primary-actions { margin-top: 16px; }
+.moments-detail-more { margin-top: 20px; border-top: 1px solid var(--fma-border); }
+.moments-detail-more > summary { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 0 6px; color: var(--fma-sub); font-size: 14px; cursor: pointer; list-style: none; }
+.moments-detail-more > summary::-webkit-details-marker { display: none; }
+.moments-detail-more > summary::before { content: '▸'; font-size: 11px; }
+.moments-detail-more[open] > summary::before { rotate: 90deg; }
+.moments-detail-more > summary:hover { color: var(--fma-text); }
+.moments-detail-window { display: flex; gap: 8px; margin: 8px 0 14px; color: var(--fma-sub); font-size: 13px; }
+.moments-detail-window div { display: contents; }
+.moments-detail-window dd { margin: 0; color: var(--fma-text); font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: no-preference) {
+  .mr[data-motion] .moments-detail-more > summary::before { transition: rotate 200ms var(--sp-ease-out); }
+}
 /* ...and Save and Open VOD sit right under "Watch on Twitch at …", above its playback note, so
    the three read as one group (D, round 2 11-13). The DOM holds that order too (round 3), so
    nothing is reordered: the link's and the note's paragraphs step aside and the three stack. */

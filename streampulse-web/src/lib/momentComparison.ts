@@ -34,6 +34,8 @@ export interface MomentComparisonBadge {
   long: string
   /** Under the earlier average — a dip, which must not be styled as a spike. */
   belowBaseline: boolean
+  /** The × `words` shows, rounded as it shows (6.2, 12), for ordering by it (the river's Biggest): two cards that read the same tie. Absent for a new-activity baseline. */
+  lift?: number
 }
 
 /**
@@ -59,7 +61,7 @@ export function momentComparisonBadge(comparison?: LiveWireMomentComparison, sig
       if (metric.multiplier < 1) continue
       const words = formatLiftWords(metric.multiplier, series)
       return { label, series, words, short: multiplierText(metric.multiplier), long: `${words} than this stream's earlier average`,
-        belowBaseline: false }
+        belowBaseline: false, lift: Number(formatLiftRatio(metric.multiplier)) }
     }
     return null
   }
@@ -77,7 +79,7 @@ export function momentUsualBadge(usual?: { chatMultiplier?: number; emoteMultipl
   for (const [label, series, multiplier] of signal === 'emotes' ? [emotes, chat] : [chat, emotes]) {
     if (multiplier == null || !Number.isFinite(multiplier) || multiplier < 1) continue
     const words = formatLiftWords(multiplier, series)
-    return { label, series, words, short: multiplierText(multiplier), long: `${words} than this stream's earlier average`, belowBaseline: false }
+    return { label, series, words, short: multiplierText(multiplier), long: `${words} than this stream's earlier average`, belowBaseline: false, lift: Number(formatLiftRatio(multiplier)) }
   }
   return null
 }

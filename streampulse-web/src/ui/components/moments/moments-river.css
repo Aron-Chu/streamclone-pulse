@@ -16,9 +16,13 @@
 .mr-link { padding: 0; border: 0; background: none; color: var(--fma-accent-text); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 0.18em; }
 /* Words for screen readers only: a calendar day's date and state, a row's loading, a month that wasn't recorded. */
 .mr-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-.mr-notice { margin: 16px 0; }
-/* A notice stands beside the month headings, so it is one of them; it keeps the family's notice size. */
-.mr-notice h2 { font-size: 14px; }
+/* A closed or unreadable archive: one quiet line under the row, not a card (A6, 5 Dec). */
+.mr-notice { display: flex; align-items: center; gap: 12px; margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--fma-border); color: var(--fma-sub); font-size: 14px; line-height: 1.5; }
+.mr-notice b { color: var(--fma-text); font-weight: 600; }
+.mr-notice .mr-hatch { width: 40px; }
+.mr-notice .mr-link { flex: none; margin-left: auto; text-decoration: none; white-space: nowrap; }
+.mr-notice .mr-link:hover { text-decoration: underline; }
+.mr .mr-link:focus-visible { outline: 2px solid var(--fma-accent-text); outline-offset: 2px; border-radius: 2px; }
 
 /* Controls: games, search, order, Saved. Sticky under the site's bar on wide screens. */
 .mr-controls { position: sticky; top: var(--mr-top); z-index: 30; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 0; background: var(--fma-bg); border-bottom: 1px solid var(--fma-border); }
@@ -38,15 +42,13 @@
 .mr-creator { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px 0 12px; border: 1px solid var(--fma-accent); border-radius: 999px; background: var(--fma-accent-bg); color: var(--fma-text); font: inherit; font-size: 13px; cursor: pointer; justify-self: start; }
 .mr-saved { margin-left: auto; color: var(--fma-sub); font-size: 13px; text-decoration: none; white-space: nowrap; }
 .mr-saved:hover { color: var(--fma-text); }
-/* Jump to a day: the calendar early in keyboard order, out of sight until it has focus (audit 14). */
-.mr-skip { height: 34px; padding: 0 12px; border: 1px solid var(--fma-accent); border-radius: 8px; background: var(--fma-panel-alt); color: var(--fma-text); font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
-.mr-skip:not(:focus) { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-.mr .mr-skip:focus-visible { outline: 2px solid var(--fma-accent-text); outline-offset: 2px; }
 /* Phones: Order and Saved under the games (audit 13). */
 .mr-phone-row { display: flex; align-items: center; gap: 10px; }
 
 /* The river and its rail. */
 .mr-grid { display: grid; grid-template-columns: minmax(0, 1fr) 132px; gap: 32px; }
+/* No rail while the archive is closed: the row takes the width (A5). */
+.mr-grid:not([data-rail]) { grid-template-columns: minmax(0, 1fr); }
 .mr-main { min-width: 0; padding-bottom: 32px; }
 .mr-day { padding: 18px 0 6px; }
 .mr-day-live { padding-top: 14px; }
@@ -85,7 +87,7 @@
 /* The tile shows the game's cover, cropped as on the Hub's game cards; its initials while there is none (live audit, 4 Dec). */
 .mr-art { overflow: hidden; }
 .mr-art img { display: block; width: 100%; height: 100%; object-fit: cover; }
-/* A card without a chat line (Live now's): the same cover fills the frame, blurred far back, as under a Latest card (.msc-wash). */
+/* A card without a chat line: the same cover fills the frame, blurred far back, as under a Latest card (.msc-wash). */
 .mr-wash { position: absolute; inset: 0; overflow: hidden; }
 .mr-wash img { position: absolute; top: -12%; left: -12%; width: 124%; height: 124%; max-width: none; object-fit: cover; filter: blur(22px) brightness(0.26) saturate(1.1); }
 .mr-wash span { display: none; }
@@ -111,15 +113,21 @@
 .mr-card-wait .mr-n, .mr-card-wait .mr-sub { width: 60%; border-radius: 4px; background: color-mix(in srgb, var(--fma-text) 4%, transparent); }
 .mr-card-wait .mr-sub { width: 80%; }
 .mr-card-end { align-self: center; color: var(--fma-sub); font-size: 13px; }
+/* Live now's card is Latest's (A3, A4): its picture (moment-stream-cards.css), the × headline, the channel and game. */
+.mr .mr-live-card .msc-picture { display: block; }
+.mr-live-card .msc-chips { max-width: calc(100% - 16px); }
+.mr-live-card .msc-at .mr-live, .mr-live-photo-chips .mr-live { width: 6px; height: 6px; margin-right: 4px; vertical-align: 1px; }
+.mr .mr-live-card:focus-visible .msc-picture { outline: 2px solid var(--fma-accent-text); outline-offset: 2px; }
+.mr-hl { margin-top: 8px; overflow: hidden; font-size: 15px; font-weight: 600; line-height: 1.35; white-space: nowrap; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 /* Search more of this day: a search reads on past the loaded pages, a page a press (audit 6). */
 .mr-more { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--fma-accent); border-radius: 8px; background: var(--fma-panel-alt); color: var(--fma-text); font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .mr-none .mr-more { display: flex; width: fit-content; margin-top: 8px; }
 .mr .mr-more:focus-visible { outline: 2px solid var(--fma-accent-text); outline-offset: 2px; }
 
-/* The rail: Pick a day, the months, and the open month's days as ticks sized by count. */
+/* The rail, once the archive is open: the months, and the open month's days as ticks sized by count. Pick a day sits in the controls (A2). */
 .mr-rail { position: sticky; top: calc(var(--mr-top) + var(--mr-stick) + 8px); align-self: start; display: grid; gap: 8px; max-height: calc(100vh - var(--mr-top) - var(--mr-stick) - 16px); padding-top: 18px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
 .mr-rail::-webkit-scrollbar { display: none; }
-.mr-pick { display: inline-flex; align-items: center; justify-self: start; gap: 8px; height: 34px; margin-bottom: 4px; padding: 0 12px; border: 1px solid var(--fma-border); border-radius: 8px; background: var(--fma-panel-alt); color: var(--fma-text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.mr-pick { display: inline-flex; align-items: center; justify-self: start; gap: 8px; height: 34px; padding: 0 12px; border: 1px solid var(--fma-border); border-radius: 8px; background: var(--fma-panel-alt); color: var(--fma-text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .mr-pick:hover:not(:disabled) { border-color: var(--fma-accent); }
 .mr-pick:disabled { color: var(--fma-muted); cursor: default; }
 .mr-pick[aria-expanded='true'] { border-color: var(--fma-accent); }
@@ -179,10 +187,22 @@ button.mr-pc:hover { border-color: var(--fma-border-accent); background: var(--f
 /* The day's biggest, as a level: no minute line is sent per day, so its height is its peak against the month's. */
 .mr-pc-l { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--mr-k) * 46%); min-height: 2px; border-top: 2px solid color-mix(in srgb, var(--fma-text) 80%, transparent); background: color-mix(in srgb, var(--mr-g, var(--fma-sub)) 40%, transparent); }
 .mr-pk-foot { color: var(--fma-sub); font-size: 12px; line-height: 1.5; }
-.mr-dt { top: 0; right: 0; bottom: 0; width: min(440px, 100%); overflow-y: auto; overscroll-behavior: contain; padding: 16px 18px 24px; border-width: 0 0 0 1px; scrollbar-width: none; }
+/* The side sheet is a card sized to what it holds (S2, 5 Dec, as the A+ board drew A7): 12px under the controls where they
+   stand when it opens (--mr-dt-top, set as it opens) and 12px in from the window's edge, scrolling inside only past the window.
+   The page frame is its own stacking layer, so the sticky site header (z 40, outside it) paints over anything at the top:
+   the card never starts above the stuck controls, --mr-top (the header, 0 on a phone) plus --mr-stick (the controls). */
+.mr-dt { --mr-dt-at: calc(max(var(--mr-dt-top, 0px), var(--mr-top) + var(--mr-stick)) + 12px); top: var(--mr-dt-at); right: 12px; width: min(440px, calc(100% - 24px)); max-height: calc(100dvh - var(--mr-dt-at) - 12px); overflow-y: auto; overscroll-behavior: contain; padding: 16px 18px 24px; border-radius: 12px; scrollbar-width: none; }
 .mr-dt::-webkit-scrollbar { display: none; }
 .mr-dt .mac-card { padding: 0; border: 0; border-radius: 0; background: none; }
 .mr-layer[data-phone] .mr-dt { inset: auto 0 0; width: auto; max-height: 88dvh; padding: 14px 16px max(18px, env(safe-area-inset-bottom)); border-width: 1px 0 0; border-radius: 14px 14px 0 0; }
+/* A Live now moment in the archive's sheet (A7): its time, then back, next and close; the picture, else the chart, leads. */
+.mr-live-head { grid-template-columns: minmax(0, 1fr) auto; }
+.mr-live-head h2 .mr-live { width: 6px; height: 6px; }
+.mr-live-photo { position: relative; margin: 12px 0 0; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 12px; background: var(--sp-surface-3); }
+.mr-live-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* Latest's chips (.msc-at, .msc-source in moment-stream-cards.css), which are scoped to its card. */
+.mr-live-photo-chips { position: absolute; top: 8px; left: 8px; display: flex; gap: 4px; max-width: calc(100% - 16px); }
+.mr-live-photo-chips > span { overflow: hidden; padding: 3px 5px; border-radius: 4px; background: color-mix(in srgb, var(--fma-bg) 86%, transparent); color: var(--fma-text); font-size: 12px; font-weight: 600; line-height: 1; white-space: nowrap; text-overflow: ellipsis; }
 /* A shared link's moment while its day is read: what is happening, then what you can do. */
 .mr-seek { display: flex; flex-direction: column; gap: 12px; }
 .mr-seek h2 { margin: 0; font-size: 17px; font-weight: 650; }
@@ -193,8 +213,15 @@ button.mr-pc:hover { border-color: var(--fma-border-accent); background: var(--f
 .mr-seek-acts .mr-seek-go { border-color: var(--fma-accent); }
 .mr .mr-seek-acts button:focus-visible { outline: 2px solid var(--fma-accent-text); outline-offset: 2px; }
 
-@media (max-width: 1279px) { .mr-row { grid-auto-columns: calc((100% - 48px) / 4); } }
-@media (max-width: 1100px) { .mr-row { grid-auto-columns: calc((100% - 32px) / 3); } .mr-grid { gap: 24px; } }
+@media (max-width: 1279px) {
+  .mr-row { grid-auto-columns: calc((100% - 48px) / 4); }
+  /* Without the rail's 132px the row keeps a column more. */
+  .mr-grid:not([data-rail]) .mr-row { grid-auto-columns: calc((100% - 64px) / 5); }
+}
+@media (max-width: 1100px) {
+  .mr-row { grid-auto-columns: calc((100% - 32px) / 3); } .mr-grid { gap: 24px; }
+  .mr-grid:not([data-rail]) .mr-row { grid-auto-columns: calc((100% - 48px) / 4); }
+}
 @media (max-width: 850px) {
   .mr-day { padding-top: 16px; }
   .mr-head { flex-wrap: wrap; gap: 2px 10px; margin-bottom: 8px; }
@@ -212,4 +239,40 @@ button.mr-pc:hover { border-color: var(--fma-border-accent); background: var(--f
 @media (prefers-reduced-motion: no-preference) {
   .mr[data-motion] .maa-seg-thumb { transition: transform 320ms var(--sp-ease-out); }
   .mr[data-motion] :is(.mr-frame, .mr-chip, .mr-tk-b, .mr-pc) { transition: border-color 160ms var(--sp-ease-out), background-color 160ms var(--sp-ease-out); }
+
+  /* M1, arrival: the page settles top to bottom, in place by about 0.56 s. Each part rises 8px; the
+     cards 40ms apart (--mr-d), each picture's line then drawing with Latest's own timing (--msc-d).
+     The live dot pings once. Only on the first load ([data-arriving]), never on a filter or a poll. */
+  .moments-workspace:has(> .mr[data-motion][data-arriving]) > .moments-heading,
+  .mr[data-motion][data-arriving] :is(.mr-controls, .mr-controls-phone, .mr-day-live .mr-head, .mr-day-live .mr-live-card, .mr-notice) { animation: mr-rise 320ms var(--sp-ease-out) both; }
+  .mr[data-motion][data-arriving] :is(.mr-controls, .mr-controls-phone) { animation-delay: 40ms; }
+  .mr[data-motion][data-arriving] .mr-day-live .mr-head { animation-delay: 80ms; }
+  .mr[data-motion][data-arriving] .mr-day-live .mr-live-card { animation-delay: var(--mr-d, 120ms); }
+  .mr[data-motion][data-arriving] .mr-notice { animation-delay: 280ms; }
+  .mr[data-motion][data-arriving] .mr-day-live h2 .mr-live { position: relative; }
+  .mr[data-motion][data-arriving] .mr-day-live h2 .mr-live::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: var(--fma-red); opacity: 0; animation: mr-ping 600ms ease-out 400ms 1 both; }
+
+  /* M2, the sheet: it slides in 24px (from below on phones) while the page keeps its place; the
+     chart's bars grow from the floor; the sheet's parts rise in order. Close slides out in 180ms. */
+  .mr[data-motion] .mr-live-layer .mr-scrim { animation: mr-fade 200ms ease-out both; }
+  .mr[data-motion] .mr-live-dt { animation: mr-slide-in 240ms var(--sp-ease-out) both; }
+  .mr[data-motion] .mr-live-layer[data-phone] .mr-live-dt { animation-name: mr-slide-up; }
+  .mr[data-motion] .mr-live-layer[data-leaving] .mr-scrim { animation: mr-fade-out 180ms ease-in both; }
+  .mr[data-motion] .mr-live-layer[data-leaving] .mr-live-dt { animation: mr-slide-out 180ms cubic-bezier(.4, 0, 1, 1) both; }
+  .mr[data-motion] .mr-live-layer[data-phone][data-leaving] .mr-live-dt { animation-name: mr-slide-down; }
+  .mr[data-motion] .mr-live-dt .moment-minutes__bar { animation: moment-minute-bar-enter 380ms var(--sp-ease-out) both; }
+  .mr[data-motion] .mr-live-body .moments-detail > * { animation: mr-rise 280ms var(--sp-ease-out) both; animation-delay: 280ms; }
+  .mr[data-motion] .mr-live-body .moments-detail > :nth-child(1) { animation-delay: 80ms; }
+  .mr[data-motion] .mr-live-body .moments-detail > :nth-child(2) { animation-delay: 140ms; }
+  .mr[data-motion] .mr-live-body .moments-detail > :nth-child(3) { animation-delay: 160ms; }
+  .mr[data-motion] .mr-live-body .moments-detail > :nth-child(4) { animation-delay: 200ms; }
+  .mr[data-motion] .mr-live-body .moments-detail > :nth-child(5) { animation-delay: 240ms; }
 }
+@keyframes mr-rise { from { opacity: 0; translate: 0 8px; } }
+@keyframes mr-fade { from { opacity: 0; } }
+@keyframes mr-fade-out { to { opacity: 0; } }
+@keyframes mr-ping { 0% { opacity: .7; scale: 1; } 100% { opacity: 0; scale: 3.2; } }
+@keyframes mr-slide-in { from { opacity: 0; translate: 24px 0; } }
+@keyframes mr-slide-out { to { opacity: 0; translate: 24px 0; } }
+@keyframes mr-slide-up { from { opacity: 0; translate: 0 24px; } }
+@keyframes mr-slide-down { to { opacity: 0; translate: 0 24px; } }
