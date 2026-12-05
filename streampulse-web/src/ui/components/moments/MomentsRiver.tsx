@@ -1077,27 +1077,28 @@ export function MomentsRiver({ avatar, liveSheet }: { avatar: Avatar; liveSheet:
     && Math.floor(moment.offsetSeconds) === linkSeed.offsetSeconds) ?? null : null
   // The first moment the sheet shows stays while it is open: a refresh that drops the row, a retry while the Hub is down,
   // or a row arriving after the link's own moment never hides or swaps it (a swap would remount the body and drop focus).
-  // The same row keeps its fresh numbers.
+  // The same row keeps its fresh numbers, and the sheet keeps the last of them once the row drops.
   const [linkHeld, setLinkHeld] = useState<{ seed: string, moment: DiscoveryMoment } | null>(null)
   const held = linkHeld && linkSeed && linkHeld.seed === linkSeed.key ? linkHeld.moment : null
   const linkMoment = !linkSeed ? null : held ? (linkRow?.key === held.key ? linkRow : held)
     : linkRow ?? (live.hub.loading && !live.hub.data ? null : linkSeed)
   useEffect(() => {
     if (!linkSeed) setLinkHeld(null)
-    else if (linkMoment && !held) setLinkHeld({ seed: linkSeed.key, moment: linkMoment })
+    else if (linkMoment && (!held || (linkMoment !== held && linkMoment.key === held.key))) setLinkHeld({ seed: linkSeed.key, moment: linkMoment })
   }, [linkSeed, linkMoment, held])
   const linkList = useMemo(() => linkMoment ? [linkMoment] : [], [linkMoment])
   // Live now's kind belongs to its current answer: a moment it no longer holds says only when it was.
   const linkKind: LiveKind = linkMoment && linkRow?.key === linkMoment.key ? live.kind : 'last'
   const linkClosed = useRef<string | null>(null)
   const closeLink = useCallback(() => {
-    linkClosed.current = linkMoment?.key ?? null
+    // The link's row, when Live now holds it, is the card to go back to, even while the sheet holds the link's own moment.
+    linkClosed.current = linkRow?.key ?? linkMoment?.key ?? null
     const next = new URLSearchParams(latest.current)
     for (const key of MOMENT_LINK_PARAMS) next.delete(key)
     latest.current = next
     const query = next.toString()
     navigate(`${location.pathname}${query ? `?${query}` : ''}`, { replace: true, state: routeScrollState('keep') })
-  }, [navigate, location.pathname, linkMoment?.key])
+  }, [navigate, location.pathname, linkRow?.key, linkMoment?.key])
   // Closed, focus goes to that moment's Live now card when one shows, else to the page's main region.
   useEffect(() => {
     const key = linkClosed.current

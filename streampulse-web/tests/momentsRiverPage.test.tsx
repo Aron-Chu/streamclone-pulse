@@ -230,7 +230,7 @@ it('keeps the Twitch link after a failed first check, while it rechecks', async 
 })
 
 // The first moment a link's sheet shows stays while it is open, whatever Live now does meanwhile (CodeRabbit, 5 Dec).
-it('keeps a link’s sheet and its moment through Hub retries, a late row and a dropped row', async () => {
+it('keeps a link’s sheet and its moment through Hub retries and a late row, and closes to that row’s card', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('network disabled in tests') }))
   vi.spyOn(availabilityTransport, 'fetchRankedAvailability').mockRejectedValue(normalizeApiError(503, { error: 'discovery_unavailable' }))
   vi.spyOn(discoveryMoments, 'checkMomentSource').mockResolvedValue({ vodHref: null, liveHref: null, pendingArchive: true, reason: 'pending' })
@@ -255,6 +255,42 @@ it('keeps a link’s sheet and its moment through Hub retries, a late row and a 
     setHub({ loading: false, error: null, loadSource: 'full', data: hub([row('typicalgamer', '318788413912', 59964.4)]) })
     expect(sheet.querySelector('.mr-live-body')).toBe(body)
     expect(document.activeElement).toBe(timeline)
+    // Closed, focus goes back to that row's Live now card, though the sheet held the link's own moment.
+    const card = document.querySelector<HTMLElement>('.mr-day-live .mr-card[data-key]')!
+    expect(JSON.parse(card.dataset.key!)).toEqual(['typicalgamer', '318788413912', 59964.4])
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(document.activeElement).toBe(card))
+  } finally {
+    vi.mocked(publicHub.usePublicHubData).mockImplementation(() => ({ data: null, loading: false }) as unknown as publicHub.PublicHubState)
+  }
+})
+
+it('keeps the held row’s latest numbers after Live now drops it', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('network disabled in tests') }))
+  vi.spyOn(availabilityTransport, 'fetchRankedAvailability').mockRejectedValue(normalizeApiError(503, { error: 'discovery_unavailable' }))
+  vi.spyOn(discoveryMoments, 'checkMomentSource').mockResolvedValue({ vodHref: null, liveHref: null, pendingArchive: true, reason: 'pending' })
+  const subscribers = new Set<() => void>()
+  const row = (login: string, streamId: string, offsetSeconds: number, chatPerMin = 420) => ({ login, displayName: login, streamId, offsetSeconds,
+    at: Date.now() - 60_000, score: 100, label: 'Chat spike', chatPerMin, topEmotes: [] })
+  const hub = (rows: ReturnType<typeof row>[]) => ({ generatedAt: new Date().toISOString(), livePulseMoments: rows }) as unknown as publicHub.PublicHubState['data']
+  let state = { data: hub([row('typicalgamer', '318788413912', 59964.4)]), loading: false, error: null, loadSource: 'full' } as unknown as publicHub.PublicHubState
+  const setHub = (next: Partial<publicHub.PublicHubState>) => act(() => { state = { ...state, ...next } as publicHub.PublicHubState; subscribers.forEach(notify => notify()) })
+  vi.mocked(publicHub.usePublicHubData).mockImplementation(() => useSyncExternalStore(notify => { subscribers.add(notify); return () => { subscribers.delete(notify) } }, () => state))
+  try {
+    renderMoments('/analytics/moments?login=typicalgamer&stream=318788413912&offset=59964')
+    const sheet = await screen.findByRole('dialog', { name: 'Moment: typicalgamer' })
+    const body = sheet.querySelector('.mr-live-body')!
+    expect(sheet.textContent).toContain('420 chat a minute')
+    // The same row, measured again: the sheet shows the new number in place.
+    setHub({ data: hub([row('typicalgamer', '318788413912', 59964.4, 500)]) })
+    expect(sheet.textContent).toContain('500 chat a minute')
+    // Live now drops it: the sheet keeps the last number it showed, not the one it opened with.
+    setHub({ data: hub([row('rezonfn', '319494856423', 24226)]) })
+    expect(screen.getByRole('dialog', { name: 'Moment: typicalgamer' })).toBe(sheet)
+    expect(sheet.querySelector('.mr-live-body')).toBe(body)
+    expect(sheet.textContent).toContain('500 chat a minute')
+    expect(sheet.textContent).not.toContain('420 chat a minute')
   } finally {
     vi.mocked(publicHub.usePublicHubData).mockImplementation(() => ({ data: null, loading: false }) as unknown as publicHub.PublicHubState)
   }
