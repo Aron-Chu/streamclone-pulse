@@ -2,7 +2,8 @@
  * The session page's highlight reel (recap-r1 concept C1; Aron 2026-10-16: "i like the highlight wheel quite a
  * bit"): the top three moments as cards, #1 large and #2, #3 side by side, on the strip's own ranking (pin N is
  * card N). Session rail round 3 (Aron 2026-11-27: "we can combine a and b", then "Go with 1 ★"; board
- * session-rail-round3 `#ab` 1): each card leads with the moment's chat a minute (the recap's `chatCount`), the
+ * session-rail-round3 `#ab` 1): each card leads with the moment's chat a minute (the recap's `chatCount`, else the
+ * measured minute its line marks), the
  * reaction score moves to the tooltip and the accessible name, #1 gets a ten-minute spark, and the biggest emote
  * burst is tagged on the card it falls in. #2 and #3 carry the same spark at two-thirds the height, without the
  * emote over the dot, so all three cards read the same way (Aron 2026-11-30: "Build A1 + B1", board

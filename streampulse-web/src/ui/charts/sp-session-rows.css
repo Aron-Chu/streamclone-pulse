@@ -287,9 +287,10 @@
 .ssr-rc.ghost .msc-picture { border-radius: 4px; }
 .ssr-rc.lk .msc-picture { box-shadow: 0 0 0 2px var(--ssr-accent); }
 .ssr-rc:focus-visible .msc-picture { outline: 2px solid var(--ssr-focus); outline-offset: 2px; }
-/* #2 and #3: the chips and play closer to the corner, no "about" or source chip, the emote beside the dot */
+/* #2 and #3: the chips and play closer to the corner, no source chip (an approximate time keeps its "about"),
+   the emote beside the dot */
 .ssr-rc--sm.moments-stream-card .msc-chips { top: 6px; left: 6px; max-width: calc(100% - 40px); }
-.ssr-rc--sm :is(.msc-source, .msc-about) { display: none; }
+.ssr-rc--sm .msc-source { display: none; }
 .ssr-rc--sm .ssr-go { top: 6px; right: 6px; width: 24px; height: 24px; }
 .ssr-rc--sm .ssr-go svg { width: 11px; height: 11px; }
 .ssr-rc--sm.moments-stream-card .msc-emote { translate: 8px -50%; }

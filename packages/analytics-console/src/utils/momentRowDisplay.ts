@@ -312,6 +312,19 @@ export function momentActivityWindow(args: {
   return { slots }
 }
 
+/**
+ * Chat a minute in the moment's own minute: the minute its card's line marks (momentActivityWindow's
+ * slot 0), when that minute is measured and above zero. A measured zero is no count, as the recap's zero is.
+ */
+export function momentMinuteChat(args: {
+  offsetSeconds: number
+  rollups?: AnalyticsMinuteRollup[]
+  streamStartedAt?: string
+}): number | null {
+  const slot = momentActivityWindow(args)?.slots.find(row => row.relative === 0)
+  return slot?.state === 'measured' && slot.chatPerMin != null && slot.chatPerMin > 0 ? Math.round(slot.chatPerMin) : null
+}
+
 /** Under this share of a minute's emote uses named, the row names no emote (card-model NAMED_MIN_PCT). */
 export const MOMENT_ROW_NAMED_MIN_PCT = 25
 

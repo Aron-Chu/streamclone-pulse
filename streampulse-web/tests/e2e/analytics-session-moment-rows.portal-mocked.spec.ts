@@ -420,11 +420,11 @@ test.describe('session Moments rows: game art', () => {
     await expect(first).not.toHaveClass(/\bscrubbing\b/)
     await expect(first.locator('[data-moment-card-time]')).toHaveText('about 0:10:00')
 
-    // #2 and #3 hide "about" and the source chip; over #2 its chip shows the tile's time (tile 4, 996-1245 s on the
-    // VOD), and the moment's own comes back on leaving
+    // #2 and #3 hide the source chip but keep "about" on an approximate time; over #2 its chip shows the tile's time
+    // (tile 4, 996-1245 s on the VOD), and the moment's own comes back on leaving
     const second = row(page, 2)
     const at = second.locator('[data-moment-card-time]')
-    await expect(second.locator('.msc-about')).toBeHidden()
+    await expect(second.locator('.msc-about')).toBeVisible()
     await expect(second.locator('.msc-source')).toBeHidden()
     await expect(at).toHaveText('about 0:15:00')
     const sb = await second.locator('.msc-picture').boundingBox()

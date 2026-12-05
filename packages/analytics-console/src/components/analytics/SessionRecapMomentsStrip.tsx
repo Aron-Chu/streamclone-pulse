@@ -58,6 +58,7 @@ import type {
 import type { ReplayHeatmapPoint } from '../../types/heatmap.ts'
 import {
   momentActivityWindow,
+  momentMinuteChat,
   momentRowClock,
   momentRowEdgeLabel,
   momentRowGameAt,
@@ -307,9 +308,11 @@ export function SessionRecapMomentsStrip({
         reasonTone: momentRowReasonTone(reasonLabel),
         series,
         score: typeof rawScore === 'number' && Number.isFinite(rawScore) ? Math.round(rawScore) : null,
+        // The recap's count, else the measured minute the card's line marks, so the headline, the accessible
+        // name, the line and the order row agree on whether the moment has a count.
         chat: typeof moment.chatCount === 'number' && Number.isFinite(moment.chatCount) && moment.chatCount > 0
           ? Math.round(moment.chatCount)
-          : null,
+          : momentMinuteChat({ offsetSeconds, rollups, streamStartedAt }),
         rate: momentRowRate(exactRollup, series),
         spark: momentRowSparkBars({ offsetSeconds, rollups, streamStartedAt, series }),
         game: game

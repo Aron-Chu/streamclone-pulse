@@ -95,11 +95,23 @@ describe('above the cards', () => {
 
 describe('the cards', () => {
   it('lead with chat a minute; a moment with no count shows its score, greyed', () => {
-    render(strip({ recap: recap({ topMoments: [{ offsetSeconds: 3000, score: 90, reasons: ['chat_spike'] }] }) }))
+    // no recap count, and its minute measured zero (a zero is no count, as the recap's is)
+    render(strip({
+      recap: recap({ topMoments: [{ offsetSeconds: 3000, score: 90, reasons: ['chat_spike'] }] }),
+      rollups: ROLLUPS.map((row, minute) => (minute === 50 ? { ...row, chatCount: 0 } : row)),
+    }))
     const count = card(1).querySelector('[data-moment-count]')!
     expect(count.getAttribute('data-moment-count')).toBe('score')
     expect(count.textContent).toBe('90 score, no count')
     expect(card(1).getAttribute('aria-label')).toContain('no chat count for that minute, reaction score 90')
+  })
+
+  it('without a recap count, read the measured minute their line marks', () => {
+    render(strip({ recap: recap({ topMoments: [{ offsetSeconds: 3000, score: 90, reasons: ['chat_spike'] }] }) }))
+    const count = card(1).querySelector('[data-moment-count]')!
+    expect(count.getAttribute('data-moment-count')).toBe('chat')
+    expect(count.textContent).toBe('300 chat a minute')
+    expect(card(1).getAttribute('aria-label')).toContain('300 chat a minute, reaction score 90')
   })
 
   it('carry the burst on the card it falls in, and every card its minutes as the line (★ C1, 5 Dec)', () => {
@@ -147,7 +159,8 @@ describe('the cards', () => {
 
 describe('every moment in order, always under the cards', () => {
   it('lists every moment in the order it happened, in game chapters, the top three filled', () => {
-    render(strip())
+    // #5 (0:30) has no recap count and its minute is unmeasured: no count
+    render(strip({ rollups: ROLLUPS.map((row, minute) => (minute === 30 ? { ...row, missing: true } : row)) }))
     const list = document.querySelector('[data-moment-order]')!
     expect(list.querySelector('.ssr-ord-h')!.textContent).toBe('All 6 in the order they happenedrank')
     const items = Array.from(list.querySelectorAll<HTMLElement>('[data-moment-order-chapter], [data-moment-order-row]'))
@@ -163,6 +176,13 @@ describe('every moment in order, always under the cards', () => {
     expect(orderRow(5).querySelector('.ssr-ord-dot')!.classList.contains('nc')).toBe(true)
     expect(orderRow(5).querySelector('[data-moment-count]')!.textContent).toBe('50 score, no count')
     expect(orderRow(4).textContent).toContain('120 chat a minute')
+  })
+
+  it('a moment with no recap count reads its measured minute in its row too', () => {
+    render(strip())
+    expect(orderRow(5).querySelector('.ssr-ord-dot')!.classList.contains('nc')).toBe(false)
+    expect(orderRow(5).querySelector('[data-moment-count]')!.getAttribute('data-moment-count')).toBe('chat')
+    expect(orderRow(5).textContent).toContain('50 chat a minute')
   })
 
   it('a lock shows on the card and its row at once', () => {
