@@ -1075,13 +1075,20 @@ export function MomentsRiver({ avatar, liveSheet }: { avatar: Avatar; liveSheet:
   // The Hub's link rounds the offset down; the row keeps the measured one.
   const linkRow = linkSeed ? live.moments.find(moment => moment.login === linkSeed.login && moment.streamId === linkSeed.streamId
     && Math.floor(moment.offsetSeconds) === linkSeed.offsetSeconds) ?? null : null
-  // Once the row's moment shows, it stays while the sheet is open, even if a refresh drops it from Live now.
-  const [linkPinned, setLinkPinned] = useState<{ seed: string, moment: DiscoveryMoment } | null>(null)
-  useEffect(() => { if (linkRow && linkSeed) setLinkPinned({ seed: linkSeed.key, moment: linkRow }) }, [linkRow, linkSeed])
-  const linkShown = linkRow ?? (linkPinned && linkSeed && linkPinned.seed === linkSeed.key ? linkPinned.moment : null)
-  const linkMoment = linkSeed && !(live.hub.loading && !live.hub.data) ? linkShown ?? linkSeed : null
+  // The first moment the sheet shows stays while it is open: a refresh that drops the row, a retry while the Hub is down,
+  // or a row arriving after the link's own moment never hides or swaps it (a swap would remount the body and drop focus).
+  // The same row keeps its fresh numbers.
+  const [linkHeld, setLinkHeld] = useState<{ seed: string, moment: DiscoveryMoment } | null>(null)
+  const held = linkHeld && linkSeed && linkHeld.seed === linkSeed.key ? linkHeld.moment : null
+  const linkMoment = !linkSeed ? null : held ? (linkRow?.key === held.key ? linkRow : held)
+    : linkRow ?? (live.hub.loading && !live.hub.data ? null : linkSeed)
+  useEffect(() => {
+    if (!linkSeed) setLinkHeld(null)
+    else if (linkMoment && !held) setLinkHeld({ seed: linkSeed.key, moment: linkMoment })
+  }, [linkSeed, linkMoment, held])
   const linkList = useMemo(() => linkMoment ? [linkMoment] : [], [linkMoment])
-  const linkKind: LiveKind = linkMoment && linkMoment !== linkSeed ? live.kind : 'last'
+  // Live now's kind belongs to its current answer: a moment it no longer holds says only when it was.
+  const linkKind: LiveKind = linkMoment && linkRow?.key === linkMoment.key ? live.kind : 'last'
   const linkClosed = useRef<string | null>(null)
   const closeLink = useCallback(() => {
     linkClosed.current = linkMoment?.key ?? null

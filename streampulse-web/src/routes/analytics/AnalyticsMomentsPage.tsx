@@ -294,6 +294,8 @@ function MomentDetail({ moment: suppliedMoment, variant, onClose, saved, onSourc
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
   const [automaticChecks, setAutomaticChecks] = useState(0)
+  // The moment whose source check has answered at least once, found or failed: the sheet's way out waits only for that.
+  const [answeredFor, setAnsweredFor] = useState<string | null>(null)
   useEffect(() => {
     const controller = new AbortController()
     let expiry: ReturnType<typeof setTimeout> | undefined
@@ -319,9 +321,10 @@ function MomentDetail({ moment: suppliedMoment, variant, onClose, saved, onSourc
       setSource(previous => previous ? { ...previous, liveHref: null } : null)
       onSourceState(moment.key, 'Source check failed')
     } })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false) })
+      .finally(() => { if (!controller.signal.aborted) { setLoading(false); setAnsweredFor(moment.key) } })
     return () => { controller.abort(); if (expiry) clearTimeout(expiry) }
   }, [moment.key, attempt, onSourceState, saved])
+  const answered = answeredFor === moment.key
   const autoRechecking = !loading && automaticChecks < 5 && Boolean(source?.retryable || error)
   useEffect(() => {
     if (!autoRechecking) return
@@ -400,12 +403,12 @@ function MomentDetail({ moment: suppliedMoment, variant, onClose, saved, onSourc
     {source?.vodHref ? <a href={source.vodHref} target="_blank" rel="noopener noreferrer" data-focus-key="open-vod">Open VOD at {formatStreamOffset(source.vodOffsetSeconds ?? moment.offsetSeconds)} ↗</a> : null}
     {source?.liveHref ? <a href={source.liveHref} target="_blank" rel="noopener noreferrer" data-focus-key="watch-live">Watch live now ↗</a> : null}
     {/* The sheet keeps its way out in sight (5 Dec): Twitch, at the moment when the replay is mapped, else the channel; and the stream's page.
-        Only the first check hides them: a recheck keeps the last answer, so a focused link never vanishes under the reader. */}
-    {variant === 'sheet' && !(loading && !source) && !source?.vodHref && !source?.liveHref
+        Only the first check hides them: a recheck, even after a failed first check, keeps them, so a focused link never vanishes under the reader. */}
+    {variant === 'sheet' && answered && !source?.vodHref && !source?.liveHref
       ? <a href={`https://www.twitch.tv/${encodeURIComponent(moment.login)}`} target="_blank" rel="noopener noreferrer" data-focus-key="twitch-channel">Open channel on Twitch ↗</a> : null}
     {variant === 'sheet' ? <Link to={streamPage} data-focus-key="stream-page">View stream timeline</Link> : null}
     {source?.vodHref && source.vodOffsetSeconds != null ? <VodOffsetNote broadcastSeconds={moment.offsetSeconds} vodSeconds={source.vodOffsetSeconds} /> : null}
-    {variant === 'sheet' && !(loading && !source) && !source?.vodHref && source?.pendingArchive
+    {variant === 'sheet' && answered && !source?.vodHref && source?.pendingArchive
       ? <small className="moments-vod-offset-note">No timestamped replay yet: waiting for this broadcast’s archive.</small> : null}
     {momentPageTo ? <Link to={momentPageTo} state={{ from: 'moments', moment: handOverMoment(moment, occurrenceMs) }} data-focus-key="moment-page"
       {...momentPageWarmth({ streamId: moment.streamId, at: occurrenceMs })}>Open the Moment’s page</Link> : null}

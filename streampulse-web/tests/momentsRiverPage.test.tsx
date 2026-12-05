@@ -5,6 +5,8 @@ import AnalyticsMomentsPage from '../src/routes/analytics/AnalyticsMomentsPage'
 import * as availabilityTransport from '../src/lib/discoveryAvailability'
 import * as rankedTransport from '../src/lib/discoveryRanked'
 import * as discoveryMoments from '../src/lib/discoveryMoments'
+import * as publicHub from '../src/hooks/usePublicHubData'
+import { useSyncExternalStore } from 'react'
 import { normalizeApiError } from '../src/lib/apiClient'
 
 // The Day river at /analytics/moments (28 Nov): the honesty the History tab kept, now the river's.
@@ -209,4 +211,75 @@ it('shows the replay at the moment, not the channel, once the source maps it', a
   expect(vod.closest('details')).toBeNull()
   expect(within(sheet).queryByRole('link', { name: 'Open channel on Twitch ↗' })).toBeNull()
   expect(within(sheet).getByRole('link', { name: 'View stream timeline' })).toBeTruthy()
+})
+
+it('keeps the Twitch link after a failed first check, while it rechecks', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('network disabled in tests') }))
+  vi.spyOn(availabilityTransport, 'fetchRankedAvailability').mockRejectedValue(normalizeApiError(503, { error: 'discovery_unavailable' }))
+  const check = vi.spyOn(discoveryMoments, 'checkMomentSource')
+    .mockRejectedValueOnce(new TypeError('offline'))
+    .mockReturnValue(new Promise(() => {}))
+  renderMoments('/analytics/moments?login=typicalgamer&stream=318788413912&offset=59964')
+  const sheet = await screen.findByRole('dialog', { name: 'Moment: typicalgamer' })
+  const channel = await within(sheet).findByRole('link', { name: 'Open channel on Twitch ↗' })
+  channel.focus()
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Check replay now', hidden: true }))
+  await waitFor(() => expect(check).toHaveBeenCalledTimes(2))
+  expect(within(sheet).getByRole('link', { name: 'Open channel on Twitch ↗' })).toBe(channel)
+  expect(document.activeElement).toBe(channel)
+})
+
+// The first moment a link's sheet shows stays while it is open, whatever Live now does meanwhile (CodeRabbit, 5 Dec).
+it('keeps a link’s sheet and its moment through Hub retries, a late row and a dropped row', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('network disabled in tests') }))
+  vi.spyOn(availabilityTransport, 'fetchRankedAvailability').mockRejectedValue(normalizeApiError(503, { error: 'discovery_unavailable' }))
+  vi.spyOn(discoveryMoments, 'checkMomentSource').mockResolvedValue({ vodHref: null, liveHref: null, pendingArchive: true, reason: 'pending' })
+  const subscribers = new Set<() => void>()
+  let state = { data: null, loading: false, error: 'hub_unavailable' } as unknown as publicHub.PublicHubState
+  const setHub = (next: Partial<publicHub.PublicHubState>) => act(() => { state = { ...state, ...next } as publicHub.PublicHubState; subscribers.forEach(notify => notify()) })
+  const row = (login: string, streamId: string, offsetSeconds: number) => ({ login, displayName: login, streamId, offsetSeconds, at: Date.now() - 60_000,
+    score: 100, label: 'Chat spike', chatPerMin: 420, topEmotes: [] })
+  const hub = (rows: ReturnType<typeof row>[]) => ({ generatedAt: new Date().toISOString(), livePulseMoments: rows }) as unknown as publicHub.PublicHubState['data']
+  vi.mocked(publicHub.usePublicHubData).mockImplementation(() => useSyncExternalStore(notify => { subscribers.add(notify); return () => { subscribers.delete(notify) } }, () => state))
+  try {
+    renderMoments('/analytics/moments?login=typicalgamer&stream=318788413912&offset=59964')
+    // The Hub is down: the link's own moment shows.
+    const sheet = await screen.findByRole('dialog', { name: 'Moment: typicalgamer' })
+    const body = sheet.querySelector('.mr-live-body')!
+    const timeline = await within(sheet).findByRole('link', { name: 'View stream timeline' })
+    timeline.focus()
+    // A retry while the Hub is still down keeps it open.
+    setHub({ loading: true })
+    expect(screen.getByRole('dialog', { name: 'Moment: typicalgamer' })).toBe(sheet)
+    // The matching row arrives with its measured offset: the sheet keeps the moment it shows, and focus with it.
+    setHub({ loading: false, error: null, loadSource: 'full', data: hub([row('typicalgamer', '318788413912', 59964.4)]) })
+    expect(sheet.querySelector('.mr-live-body')).toBe(body)
+    expect(document.activeElement).toBe(timeline)
+  } finally {
+    vi.mocked(publicHub.usePublicHubData).mockImplementation(() => ({ data: null, loading: false }) as unknown as publicHub.PublicHubState)
+  }
+})
+
+it('says Live only while Live now still holds the linked row', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('network disabled in tests') }))
+  vi.spyOn(availabilityTransport, 'fetchRankedAvailability').mockRejectedValue(normalizeApiError(503, { error: 'discovery_unavailable' }))
+  vi.spyOn(discoveryMoments, 'checkMomentSource').mockResolvedValue({ vodHref: null, liveHref: null, pendingArchive: true, reason: 'pending' })
+  const subscribers = new Set<() => void>()
+  const row = (login: string, streamId: string, offsetSeconds: number) => ({ login, displayName: login, streamId, offsetSeconds, at: Date.now() - 60_000,
+    score: 100, label: 'Chat spike', chatPerMin: 420, topEmotes: [] })
+  const hub = (rows: ReturnType<typeof row>[]) => ({ generatedAt: new Date().toISOString(), livePulseMoments: rows }) as unknown as publicHub.PublicHubState['data']
+  let state = { data: hub([row('typicalgamer', '318788413912', 59964.4)]), loading: false, error: null, loadSource: 'full' } as unknown as publicHub.PublicHubState
+  const setHub = (next: Partial<publicHub.PublicHubState>) => act(() => { state = { ...state, ...next } as publicHub.PublicHubState; subscribers.forEach(notify => notify()) })
+  vi.mocked(publicHub.usePublicHubData).mockImplementation(() => useSyncExternalStore(notify => { subscribers.add(notify); return () => { subscribers.delete(notify) } }, () => state))
+  try {
+    renderMoments('/analytics/moments?login=typicalgamer&stream=318788413912&offset=59964')
+    const sheet = await screen.findByRole('dialog', { name: 'Moment: typicalgamer' })
+    expect(sheet.querySelector('h2')!.textContent).toMatch(/^Live · /)
+    // A full answer without it: the sheet keeps the moment, and no longer calls it live.
+    setHub({ data: hub([row('rezonfn', '319494856423', 24226)]) })
+    expect(screen.getByRole('dialog', { name: 'Moment: typicalgamer' })).toBe(sheet)
+    expect(sheet.querySelector('h2')!.textContent).not.toMatch(/^Live/)
+  } finally {
+    vi.mocked(publicHub.usePublicHubData).mockImplementation(() => ({ data: null, loading: false }) as unknown as publicHub.PublicHubState)
+  }
 })
