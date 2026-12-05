@@ -186,11 +186,11 @@ test('legacy session links resolve the authoritative broadcast and keep exact of
 test('a History failure keeps the creator scope and offers Latest', async ({ page }) => {
   await page.route('**/v1/**', route => route.fulfill({ status: 503, json: { error: 'discovery_unavailable' } }))
   await page.goto('/analytics/moments?view=history&scope=creator&creator=forsen&year=2026')
-  await expect(page.getByRole('heading', { name: 'The archive’s dates couldn’t be checked.' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'The archive isn’t open.' })).toBeVisible()
   await expect(page).toHaveURL(/[?&]scope=creator/)
   await expect(page).toHaveURL(/[?&]creator=forsen/)
   await expect(page.locator('[data-mark]:not([data-mark="live"])')).toHaveCount(0)
   const notice = page.locator('.mr-notice')
-  await expect(notice.getByRole('button', { name: 'Try again' })).toBeVisible()
+  await expect(notice.getByRole('button', { name: 'Check again' })).toBeVisible()
   await expect(notice.getByRole('link', { name: 'Browse Latest moments', exact: true })).toHaveAttribute('href', '/analytics/moments?view=recent')
 })

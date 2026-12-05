@@ -23,6 +23,8 @@ import { routeScrollState } from '../../../lib/routeScroll'
 import { useMatchMedia } from '../../hooks/useMatchMedia'
 import { useAnalyticsMotionEnabled } from '../../motion/motionEnabled'
 import { EmoteImg } from '../analytics/EmoteImg'
+import { GameArt } from '../hub/v5/HubV5Rack'
+import { isExactCategoryBoxArt } from '../../../lib/momentCategoryArtwork'
 import { Segmented } from './Segmented'
 import type { ArchiveCardPhone } from './MomentsArchiveCard'
 import './moments-archive.css'
@@ -115,14 +117,24 @@ const cardLabel = (moment: CardMoment, tag: string | null, time: CardTime | null
 }
 
 /** The board's card: the game's colour, its tile, the time, the top emote, the chat line (archive only), the figure. */
-function CardBody({ moment, line, live = false, time }: { moment: CardMoment; line: (number | null)[] | null; live?: boolean; time: CardTime | null }) {
+function CardBody({ moment, line, live = false, time, art, streamId }: {
+  moment: CardMoment; line: (number | null)[] | null; live?: boolean; time: CardTime | null
+  /** The game's exact box art, where the moment carries it (MomentStreamCard's rule); otherwise the cover is found by name. */
+  art?: string
+  /** The moment's stream, whose game list the cover is looked up in when Twitch has none by name (the Hub's rule). */
+  streamId?: string
+}) {
   const emote = moment.topEmotes?.[0]
   const src = emote ? emote.imageUrl ?? emoteImageUrlFromIdentity(emote.provider, emote.id) : undefined
   const path = line ? riverLinePath(line, 200, 56) : null
   const peak = line ? riverLinePeak(line, 56) : null
   return <>
     <span className="mr-frame">
-      <span className="mr-art" aria-hidden="true">{riverGameShort(moment.category)}</span>
+      {/* Live now's cards carry no chat line, so their frame stood empty (live audit, 4 Dec): the game's cover fills it,
+          blurred far back, as under a Latest card's line (MomentStreamCard's wash). Nothing shows until the cover is checked. */}
+      {!path && moment.category ? <span className="mr-wash" aria-hidden="true"><GameArt url={art} name={moment.category} w={30} h={40} streamIds={[streamId]} /></span> : null}
+      {/* The tile is the game's cover, as on the Hub's game cards and the session rail; its initials while there is none. */}
+      <span className="mr-art" aria-hidden="true">{moment.category ? <GameArt url={art} name={moment.category} w={30} h={40} streamIds={[streamId]} /> : riverGameShort(moment.category)}</span>
       <span className="mr-tags">
         {live || time ? <span className="mr-time">{live ? <><i className="mr-live" aria-hidden="true" />Live · </> : null}{time?.shown}</span> : <span />}
         {emote ? <span className="mr-em">{src ? <EmoteImg src={src} name={emote.name} width={16} height={16} hideFallbackText /> : null}<span>{emote.name}</span></span> : null}
@@ -160,7 +172,8 @@ function LiveCard({ moment, slot, kind }: { moment: DiscoveryMoment; slot: numbe
   return <Link className="mr-card" to={page ?? discoveryMomentHref(moment)} style={slotStyle(slot)} aria-label={cardLabel(moment, tag, time)}
     state={page ? { from: 'moments', moment: handOverMoment(moment, moment.at) } : undefined}
     {...(page ? momentPageWarmth({ streamId: moment.streamId, at: moment.at }) : {})}>
-    <CardBody moment={moment} line={null} live={kind === 'live'} time={time} />
+    <CardBody moment={moment} line={null} live={kind === 'live'} time={time} streamId={moment.streamId}
+      art={moment.categoryId && moment.boxArtUrl && !moment.categoryMetadataRejected && isExactCategoryBoxArt(moment.boxArtUrl, moment.categoryId) ? moment.boxArtUrl : undefined} />
   </Link>
 }
 
@@ -589,8 +602,8 @@ type Archive = 'checking' | 'failed' | 'unavailable' | 'empty' | 'ready'
  * A shared moment (?day=…&pick=…) while its day is read: the link stays in the address the whole time,
  * up to five pages are read for it, then the reader can look further, retry a failed read, or show the day.
  */
-function SharedPick({ store, target, scope, archive, from, inArchive, filtered, phone, onFound, onRetryArchive, onShowDay, onClose }: {
-  store: RiverStore; target: PickTarget; scope: RankedScope; archive: Archive; from: string; inArchive: boolean; filtered: boolean; phone: boolean
+function SharedPick({ store, target, scope, archive, notOpen = false, from, inArchive, filtered, phone, onFound, onRetryArchive, onShowDay, onClose }: {
+  store: RiverStore; target: PickTarget; scope: RankedScope; archive: Archive; notOpen?: boolean; from: string; inArchive: boolean; filtered: boolean; phone: boolean
   onFound: (moment: RankedMoment) => void; onRetryArchive: () => void; onShowDay: (day: string) => void; onClose: () => void
 }) {
   const reading = archive === 'ready' && inArchive
@@ -612,7 +625,7 @@ function SharedPick({ store, target, scope, archive, from, inArchive, filtered, 
   const date = riverDayLong(target.day)
   const loaded = read?.items.length ?? 0
   const message = status === 'checking' ? 'Checking which days the archive holds…'
-    : status === 'archive-failed' ? 'The archive’s dates couldn’t be checked, so this moment can’t be found yet.'
+    : status === 'archive-failed' ? notOpen ? 'The archive isn’t open, so this moment can’t be found yet.' : 'The archive’s dates couldn’t be checked, so this moment can’t be found yet.'
       : status === 'empty' ? 'The archive has no settled days yet, so this moment can’t be found yet.'
       : status === 'unavailable' ? 'This server’s archive can’t list days yet, so this moment can’t be opened here.'
         : status === 'outside' ? from && target.day < from ? `${date} is before the archive starts on ${riverDateLong(from)}.`
@@ -930,8 +943,11 @@ export function MomentsRiver({ avatar }: { avatar: Avatar }) {
   const archive: Archive = ready ? 'ready' : retention.notDeployed ? 'unavailable' : retention.error || archiveChanged ? 'failed' : retention.empty ? 'empty'
     : retention.loading || !from ? 'checking' : 'unavailable'
   const swept = retention.archive?.sweptAt ?? null
+  // The archive answered unavailable: switched off, or a read failed. Same rank as any other error, under "dates changed".
+  const notOpen = !ready && !archiveChanged && retention.notOpen
   const notice = retention.notDeployed ? <Notice title="The archive isn’t on this server yet." body="Live now still shows what’s on." />
     : archiveChanged ? <Notice title="The archive’s dates changed." body="Check again to see which days are settled." retry={invalidateArchive} />
+    : notOpen ? <Notice title="The archive isn’t open." body="It may not be switched on yet. Live now still shows what’s on." retry={retention.refresh} retryLabel="Check again" />
     : !ready && retention.error ? <Notice title="The archive’s dates couldn’t be checked." body={retention.error} retry={retention.refresh} />
       : !ready && retention.empty ? <Notice title={swept == null ? 'The archive hasn’t been built yet.' : 'No settled days yet.'}
         body={`${swept == null ? 'Its first sweep hasn’t run. ' : ''}A day joins once it’s over and its streams have ended and settled. Live now shows what’s on.`}
@@ -1016,7 +1032,7 @@ export function MomentsRiver({ avatar }: { avatar: Avatar }) {
       onPick={pickDay} onClose={closePicker} /> : null}
     {opened ? <RiverDetail store={store} opened={opened} query={query} phone={phone} motion={motion} avatar={avatar} categoryId={categoryId} gameName={gameName} creator={creator}
       onMove={moveMoment} onClose={closeMoment} onShowDay={showDay} />
-      : !legacyGame && target && pickScope ? <SharedPick store={store} target={target} scope={pickScope} archive={archive} from={from} inArchive={inArchive}
+      : !legacyGame && target && pickScope ? <SharedPick store={store} target={target} scope={pickScope} archive={archive} notOpen={notOpen} from={from} inArchive={inArchive}
         filtered={Boolean(categoryId || creator)} phone={phone} onFound={foundPick} onRetryArchive={archiveChanged ? invalidateArchive : retention.refresh} onShowDay={showDay} onClose={closeMoment} /> : null}
   </div>
 }

@@ -82,6 +82,13 @@
 .mr .mr-card:focus-visible { outline: none; }
 .mr-card:focus-visible .mr-frame { outline: 2px solid var(--fma-accent-text); outline-offset: -2px; }
 .mr-art { position: absolute; left: 8px; top: 8px; display: grid; place-items: center; width: 30px; height: 40px; border-radius: 4px; background: color-mix(in srgb, var(--mr-g) 70%, var(--fma-bg)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fma-text) 12%, transparent); color: var(--fma-text); font-size: 11px; font-weight: 700; }
+/* The tile shows the game's cover, cropped as on the Hub's game cards; its initials while there is none (live audit, 4 Dec). */
+.mr-art { overflow: hidden; }
+.mr-art img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* A card without a chat line (Live now's): the same cover fills the frame, blurred far back, as under a Latest card (.msc-wash). */
+.mr-wash { position: absolute; inset: 0; overflow: hidden; }
+.mr-wash img { position: absolute; top: -12%; left: -12%; width: 124%; height: 124%; max-width: none; object-fit: cover; filter: blur(22px) brightness(0.26) saturate(1.1); }
+.mr-wash span { display: none; }
 /* The time (after the tile) and the top emote share the top edge; the time stays whole and the emote's name gives way. */
 .mr-tags { position: absolute; left: 44px; right: 8px; top: 8px; display: flex; justify-content: space-between; gap: 6px; min-width: 0; }
 .mr-time, .mr-em { flex: 0 1 auto; min-width: 0; padding: 2px 6px; border-radius: 6px; background: var(--mr-chip-bg); font-size: 12px; font-weight: 500; line-height: 1.4; white-space: nowrap; }

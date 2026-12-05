@@ -287,9 +287,13 @@ function dataLabel(): string | null {
   return document.querySelector('[data-data-quality]')?.getAttribute('data-quality-label') ?? null
 }
 
-/** The row badge that says the same thing as "Data: <label>". */
-function badgeFor(label: string): string {
-  return label === 'Good' ? 'Synced' : 'Partial'
+/** The row badge that says the same thing as "Data: <label>": a synced row ("Good") shows none (audit P3, 12-04). */
+function badgeFor(label: string): string | undefined {
+  return label === 'Good' ? undefined : 'Partial'
+}
+
+function selectedRow(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('a.sc-stream-row[aria-current="page"]')
 }
 
 async function settled(f: Fixture, answers?: () => void) {
@@ -297,7 +301,7 @@ async function settled(f: Fixture, answers?: () => void) {
   await waitFor(() => expect(api.getStreamSummary).toHaveBeenCalled())
   await waitFor(() => {
     expect(dataLabel()).not.toBeNull()
-    expect(selectedRowBadge() ?? selectedRowLive()).toBeTruthy()
+    expect(selectedRow()).toBeTruthy()
   })
   // Let the summary answer reach both the header and the row.
   await new Promise((resolve) => setTimeout(resolve, 50))
@@ -322,7 +326,7 @@ describe('pick 11A: the selected row badge agrees with "Data: <label>"', () => {
     expect(selectedRowBadge()).toBeUndefined()
   })
 
-  it('316655688306 once ended (99.44 %, synced, full_pulse): "Data: Good" and the selected row says Synced', async () => {
+  it('316655688306 once ended (99.44 %, synced, full_pulse): "Data: Good" and the selected row shows no badge', async () => {
     await settled(LIVE_ENDED)
     const label = dataLabel()!
     expect(label).toBe('Good')
@@ -330,12 +334,12 @@ describe('pick 11A: the selected row badge agrees with "Data: <label>"', () => {
     expect(selectedRowLive()).toBeNull()
   })
 
-  it('316655688306 once ended: the selected row hover text does not claim chat is missing while the session has chat minutes', async () => {
+  it('316655688306 once ended: the selected row does not claim chat is missing while the session has chat minutes', async () => {
     await settled(LIVE_ENDED)
-    await waitFor(() => expect(selectedRowBadge()?.textContent).toBe('Synced'))
-    const title = selectedRowBadge()?.getAttribute('title') ?? ''
-    expect(title).not.toMatch(/chat rollups missing/i)
-    expect(title).toBe('Minute-level viewer, chat, and emote rollups are synced for charts.')
+    expect(selectedRowBadge()).toBeUndefined()
+    const row = selectedRow()!
+    expect(row.textContent).not.toMatch(/Synced/)
+    expect(row.querySelector('[title*="chat rollups missing" i]')).toBeNull()
   })
 
   it('control: past 316705728883 (99.5 %, same ~2 min join gap, longer stream) agrees', async () => {
@@ -356,7 +360,7 @@ describe('pick 11A: the selected row badge agrees with "Data: <label>"', () => {
   })
 
   // Review 10-30: with no summary the row read chatCoveragePct (the backend's chat-only share) as its data share.
-  it('summary failed, chat in 40 % of rows but data in 90 % of minutes (full_pulse): both say Good / Synced, and no "40%"', async () => {
+  it('summary failed, chat in 40 % of rows but data in 90 % of minutes (full_pulse): "Data: Good", no row badge, and no "40%"', async () => {
     const f: Fixture = { ...LIVE_ENDED, coveragePct: 90 }
     await settled(f, () => {
       api.getAnalyticsStream.mockResolvedValue({ ...detail(f), chatCoveragePct: 40 })
@@ -364,8 +368,8 @@ describe('pick 11A: the selected row badge agrees with "Data: <label>"', () => {
       api.getStreamSummary.mockResolvedValue(null)
     })
     expect(dataLabel()).toBe('Good')
-    await waitFor(() => expect(selectedRowBadge()?.textContent).toBe('Synced'))
-    expect(selectedRowBadge()?.getAttribute('title')).not.toMatch(/40%/)
+    expect(selectedRowBadge()).toBeUndefined()
+    expect(selectedRow()!.outerHTML).not.toMatch(/40%/)
   })
 
   it('summary failed, data in 70 % of minutes, chat in 95 %: the hover text names the data share, not chat’s', async () => {
@@ -392,14 +396,15 @@ describe('pick 11A: the selected row badge agrees with "Data: <label>"', () => {
     await waitFor(() => expect(selectedRowBadge()?.textContent).toBe('Partial'))
   })
 
-  it('minutes read failed, summary synced 99.44 %: both say Good / Synced, and the hover text says the chart did not load', async () => {
+  it('minutes read failed, summary synced 99.44 %: "Data: Good", no row badge, and the row says the chart did not load', async () => {
     await settled(LIVE_ENDED, () => {
       api.getAnalyticsStream.mockResolvedValue({ ...detail(LIVE_ENDED), rollups: [], momentRollups: undefined, minutesUnavailable: true, timelineMinutes: 0 })
     })
     expect(dataLabel()).toBe('Good')
-    await waitFor(() => expect(selectedRowBadge()?.textContent).toBe('Synced'))
-    // not "rollups are synced for charts" beside the row's "minute chart unavailable" note (review 10-30)
-    expect(selectedRowBadge()?.getAttribute('title')).toBe('Data synced; the minute chart did not load on this page.')
+    expect(selectedRowBadge()).toBeUndefined()
+    // the row's own note says so, with no "rollups are synced for charts" beside it (review 10-30)
+    expect(selectedRow()!.textContent).toMatch(/minute chart unavailable/)
+    expect(selectedRow()!.outerHTML).not.toMatch(/synced for charts/)
   })
 
   it('left alone: an unselected open row still says Partial, since the list sends it no chat count', async () => {

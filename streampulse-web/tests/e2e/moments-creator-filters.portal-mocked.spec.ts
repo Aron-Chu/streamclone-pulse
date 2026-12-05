@@ -60,7 +60,7 @@ test('Explore creator login applies once after typing, replaces the history entr
   await page.setViewportSize({ width: 390, height: 844 })
   const { ranked } = await installRankedCollections(page)
   await page.goto('/analytics/moments?view=explore')
-  await expect(page.getByText(/Snapshot:/)).toBeVisible()
+  await expect(page.getByText(/^As of /)).toBeVisible()
   const historyLength = await page.evaluate(() => history.length)
   const input = page.getByLabel('Exact creator login')
   const scrollY = await scrollFieldTo(page, 'Exact creator login', 120)

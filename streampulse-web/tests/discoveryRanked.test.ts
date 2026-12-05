@@ -25,7 +25,7 @@ describe('ranked contract', () => {
     expect(rankedRange('latest', '', '', now)).toEqual({ from: '2026-09-12', to: '2026-09-13' })
     expect(rankedRange('last7', '', '', now)).toEqual({ from: '2026-09-06', to: '2026-09-13' })
     expect(rankedRange('custom', '2026-08-14', '2026-09-12', now)).toEqual({ from: '2026-08-14', to: '2026-09-13' })
-    expect(() => rankedRange('today', '', '', now)).toThrow(/certified period/)
+    expect(() => rankedRange('today', '', '', now)).toThrow(/Choose full days/)
     for (const [from, to] of [['2026-08-12', '2026-09-12'], ['2026-02-30', '2026-03-01'], ['2026-09-14', '2026-09-14'], ['2026-09-13', '2026-09-12']]) expect(() => rankedRange('custom', from, to, now)).toThrow()
   })
   it('distinguishes named Unknown from missing and rejects conflicting deep links', () => {
@@ -36,7 +36,7 @@ describe('ranked contract', () => {
     expect(read().sort).toBe('volume')
     expect(() => read('category=Games&categoryMissing=true')).toThrow()
     expect(read('sort=volume').sort).toBe('volume')
-    expect(() => read('sort=top')).toThrow(/not certified/)
+    expect(() => read('sort=top')).toThrow(/isn’t calibrated yet/)
   })
   it('clips named ranges to an attested indexed boundary and rejects older custom dates', () => {
     const now = new Date('2026-09-13T12:00:00Z')
@@ -53,7 +53,7 @@ describe('ranked contract', () => {
     expect(readHistoryRankedScope(new URLSearchParams('view=history&year=2026&day=2026-08-16&scope=creator&creator=xqc&sort=volume'), now, '2026-08-16')).toMatchObject({
       from: '2026-08-16', to: '2026-08-17', creator: 'xqc', sort: 'volume',
     })
-    expect(() => readHistoryRankedScope(new URLSearchParams('sort=top'), now, '2026-08-16')).toThrow(/not certified/)
+    expect(() => readHistoryRankedScope(new URLSearchParams('sort=top'), now, '2026-08-16')).toThrow(/isn’t calibrated yet/)
     expect(() => readHistoryRankedScope(new URLSearchParams('year=2026&day=2026-08-15'), now, '2026-08-16')).toThrow(/not a durable archive/)
     expect(() => readHistoryRankedScope(new URLSearchParams('year=2026&day=2026-09-15'), now, '2026-08-16')).toThrow()
     expect(readHistoryRankedScope(new URLSearchParams('view=history&month=2026-09'), now, '2026-08-16')).toMatchObject({
@@ -153,10 +153,10 @@ describe('ranked contract', () => {
       coverage: { state: 'none', scope: 'time_and_creator_completed_broadcasts_only', indexedStreams: 0, measuredMinutes: 0 } }
     const empty = normalizeRankedDiscovery(raw, scope)
     expect(empty.items).toEqual([])
-    expect(rankedEmptyMessage(empty)).toContain('No indexed measurement')
+    expect(rankedEmptyMessage(empty)).toContain('Nothing was recorded')
     expect(() => normalizeRankedDiscovery({ ...raw, eligibility: { ...raw.eligibility, totalDetections: 1, excludedDetections: 1 } }, scope)).toThrow()
-    expect(rankedEmptyMessage({ ...empty, coverage: { ...empty.coverage, state: 'partial', indexedStreams: 1, measuredMinutes: 1 } })).toContain('No stored detections')
-    expect(rankedEmptyMessage({ ...empty, coverage: { ...empty.coverage, state: 'partial', indexedStreams: 1, measuredMinutes: 1 }, eligibility: { ...empty.eligibility, totalDetections: 1, excludedDetections: 1 } })).toContain('none qualify')
+    expect(rankedEmptyMessage({ ...empty, coverage: { ...empty.coverage, state: 'partial', indexedStreams: 1, measuredMinutes: 1 } })).toContain('No moments were found')
+    expect(rankedEmptyMessage({ ...empty, coverage: { ...empty.coverage, state: 'partial', indexedStreams: 1, measuredMinutes: 1 }, eligibility: { ...empty.eligibility, totalDetections: 1, excludedDetections: 1 } })).toContain('none have a full chat count')
   })
   it('validates response identity and drops arbitrary playback and artwork authority', () => {
     const raw = rankedFixture()

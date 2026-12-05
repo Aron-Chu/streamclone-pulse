@@ -23,14 +23,18 @@ describe('Top moments today while it waits (U6, 10-28; five rows since H1, 11-19
     expect(1 + 4 + 22 + 16 + 5 * (52 + 1)).toBe(308)
   })
 
-  it('reserves it only while waiting: on phones, and from 720 px', () => {
+  it('reserves it only while waiting: on phones, from 720 px, and in 7 rows beside Picking up now', () => {
     const reservations = [...css.matchAll(/([^{}\n]*\.hv5-tops[^{}\n]*)\{[^}]*min-height/g)].map(m => m[1].trim())
-    expect(reservations).toEqual(['.hv5-tops[data-wait]', '.hv5-tops[data-wait]', '.hv5-tops[data-wait]'])
-    expect(css.split('.hv5-tops[data-wait]')).toHaveLength(4)
+    expect(reservations).toEqual(['.hv5-tops[data-wait]', '.hv5-tops[data-wait]', '.hv5-tops[data-wait]', '.hv5-tops[data-wait]'])
+    expect(css.split('.hv5-tops[data-wait]')).toHaveLength(5)
     expect(phone).toContain('.hv5-tops[data-wait]')
     // from 720 px each row is 44 px and its 1 px rule
     expect(css).toContain('@media (min-width: 720px) { .hv5-tops[data-wait] { min-height: 268px; } }')
     expect(1 + 4 + 22 + 16 + 5 * (44 + 1)).toBe(268)
+    // beside Picking up now it lists 7 (TOP_LIST_ROWS_BESIDE, audit P3 12-04), after the 720 px rule so it wins there
+    const beside = '@media (min-width: 1200px) and (max-width: 1535px) { .hv5-tops[data-wait] { min-height: 358px; } }'
+    expect(css.indexOf(beside)).toBeGreaterThan(css.indexOf('@media (min-width: 720px) { .hv5-tops[data-wait]'))
+    expect(1 + 4 + 22 + 16 + 7 * (44 + 1)).toBe(358)
     // the peek and the carousel are gone
     expect(css).not.toContain('.hv5-f3-peek')
     expect(css).not.toContain('.hv5-bm-')
