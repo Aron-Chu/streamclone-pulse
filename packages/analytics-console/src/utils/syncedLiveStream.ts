@@ -9,7 +9,7 @@ export interface StreamSyncEvidence {
   /** The share of the stream's minutes with data (the backend's data coverage), never the chat-only share. */
   coveragePct?: number
   syncHealthState?: string
-  /** The open session's "Data: <label>": the selected row says Synced exactly when it says Good (pick 11A review, 10-30). */
+  /** The open session's "Data: <label>": the selected row is synced exactly when it says Good (pick 11A review, 10-30); a synced row shows no badge (12-04). */
   quality?: AnalyticsQualityLabel
 }
 

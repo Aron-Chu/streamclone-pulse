@@ -36,6 +36,7 @@ import type { HubLivePulseMoment, PublicHub } from '../../../../lib/publicHub'
 import { publicHubCacheWritesStopped, STORAGE_PREFIX } from '../../../../lib/publicHubCacheReset'
 import '../d3/hub-d3-tokens.css'
 import { HubToggletip } from '../d3/HubToggletip'
+import { useMatchMedia } from '../../../hooks/useMatchMedia'
 import { HubV5Avatar } from './HubV5Avatar'
 import { GameArt } from './HubV5Rack'
 import { bigWhen } from './hubV5BigMomentsModel'
@@ -442,7 +443,7 @@ const hubTip = (savedAt: string | null) => `The day’s strongest moments, the l
   + 'the hub sends its 10 highest-scoring, from the 12 chattiest live channels. '
   + `Those at least ${TOP_MIN_X}× the stream’s own average before them come first, strongest × first, one row per moment. `
   + `A moment from a stream’s first ${TOP_START_MIN} minutes (too soon for its average), or one whose two counts disagree, shows its rate a minute and no ×. `
-  + `Under ${TOP_LIST_ROWS}, a “Busiest minute” row fills in for other channels: the most chat a minute in the chart’s reads, not a spike. `
+  + 'When too few moments stand out, a “Busiest minute” row fills in for other channels: the most chat a minute in the chart’s reads, not a spike. '
   + 'This browser keeps the moments the hub sent earlier today, so a moment stays after its stream ends.'
 /** Top moments today's "?": the Moments list's words, or the hub's. */
 export const topTip = (v: TopView, nowMs: number) => (isFeed(v) ? FEED_TIP : hubTip(v.source === 'saved' && v.asOf != null ? hubSavedAt(v.asOf, nowMs) : null))
@@ -465,6 +466,12 @@ export const topEndLine = (v: TopView, rows: number, nowMs: number) => { const c
 
 /** Rows the hub lists; the rest are on the Moments page (H1, 11-19). */
 export const TOP_LIST_ROWS = 5
+/**
+ * Beside Picking up now (1200 to 1535 px, hub-v5.css) it lists 7, so its column ends level with Picking up's 6 rows
+ * and "Show all" instead of leaving a band empty under 5 (audit P3, 12-04). The list fills up to 10 (TOP_FILL_TO).
+ */
+export const TOP_LIST_ROWS_BESIDE = 7
+export const TOP_BESIDE_QUERY = '(min-width: 1200px) and (max-width: 1535px)'
 
 /** Focus the keyboard put there: a tap's or a click's is not :focus-visible, and holds nothing (as the carousel had it). */
 const keyboardFocus = (el: Element) => {
@@ -477,7 +484,7 @@ const keyboardFocus = (el: Element) => {
 
 /**
  * Top moments today (H1, 11-19): one still list of the day's 5 strongest
- * moments under the chart, in place of the "Top today" peek under the hero and
+ * moments (7 beside Picking up now, TOP_LIST_ROWS_BESIDE) under the chart, in place of the "Top today" peek under the hero and
  * the carousel that turned by itself, which showed the same moments twice. A
  * row opens its moment; "All moments →" opens the Moments page, on the picked
  * game while the game chips show. No live dot: it is the day's list (D1, 11-13).
@@ -489,7 +496,13 @@ export function HubV5TopList({ top, nowMs }: { top: TopToday; nowMs: number }) {
     hold('hover', false)
     hold('focus', false)
   }, [hold])
-  const rows = shown?.rows.slice(0, TOP_LIST_ROWS) ?? []
+  const listRows = useMatchMedia(TOP_BESIDE_QUERY) ? TOP_LIST_ROWS_BESIDE : TOP_LIST_ROWS
+  const rows = shown?.rows.slice(0, listRows) ?? []
+  const listRef = useRef<HTMLOListElement>(null)
+  // a resize that drops the focused row (7 to 5) fires no blur React hears: once focus has left the list, a waiting read comes in
+  useEffect(() => {
+    if (listRef.current && !listRef.current.contains(document.activeElement)) hold('focus', false)
+  }, [listRows, hold])
   // the link goes where the rail's does: the picked game's moments while its Moments list is shown, else every game's
   const linkGame = isFeed(shown) ? top.game : null
   const line = shown?.source === 'none' ? TOP_NONE
@@ -516,6 +529,7 @@ export function HubV5TopList({ top, nowMs }: { top: TopToday; nowMs: number }) {
       {top.chips ? <TopGames games={top.games} game={top.game} onGame={top.pickGame} /> : null}
       {shown ? (
         <ol
+          ref={listRef}
           className="hv5-tm-list"
           onPointerEnter={(event) => { if (event.pointerType === 'mouse') top.hold('hover', true) }}
           onPointerLeave={(event) => { if (event.pointerType === 'mouse') top.hold('hover', false) }}
@@ -535,7 +549,7 @@ export function HubV5TopList({ top, nowMs }: { top: TopToday; nowMs: number }) {
         </ol>
       ) : (
         <ol className="hv5-tm-list hv5-tm-wait" aria-hidden="true">
-          {Array.from({ length: TOP_LIST_ROWS }, (_, i) => <li key={i} />)}
+          {Array.from({ length: listRows }, (_, i) => <li key={i} />)}
         </ol>
       )}
     </section>

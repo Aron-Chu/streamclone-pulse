@@ -31,7 +31,7 @@ export function RankedExploreControls({ params, indexedRetentionStart, certified
       {period === 'custom' ? <><label>From (UTC)<input aria-label="From (UTC)" type="date" min={indexedRetentionStart} max={latestDay} value={params.get('from') || ''} onChange={e => onChange({ from: e.target.value })} /></label>
         <label>Through (UTC, inclusive)<input aria-label="Through (UTC, inclusive)" type="date" min={indexedRetentionStart} max={latestDay} value={params.get('to') || ''} onChange={e => onChange({ to: e.target.value })} /></label></> : null}
       <label>Creator<input aria-label="Exact creator login" type="search" maxLength={25} {...creator} placeholder="All creators" /></label>
-      <span className="moments-muted">Busiest chat first</span>
+      <span className="moments-muted moments-explore-sort">Busiest chat first</span>
       <button type="button" onClick={onReset}><RotateCcw size={16} aria-hidden="true" />Reset Explore</button></>}
       <button type="button" data-keeps-selection disabled={loading || invalid} onClick={onRefresh}><RefreshCw size={16} aria-hidden="true" />Reload</button>
     </div>

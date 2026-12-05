@@ -122,6 +122,8 @@
 .moments-explore-toolbar label { display: grid; min-width: 0; gap: 5px; color: var(--fma-muted); font-size: 12px; }
 .moments-explore-toolbar input { min-width: 0; width: 100%; }
 .moments-explore-toolbar button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; }
+/* the sort's words sit level with the buttons' and the fields' text, in their 44 px row, not on the row's bottom edge */
+.moments-explore-toolbar .moments-explore-sort { display: flex; align-items: center; min-height: 44px; }
 .moments-explore .moments-muted { overflow-wrap: anywhere; }
 .moments-explore > .moments-muted { margin-block: 6px; }
 .moments-explore .moments-ranked-categories { display: block !important; min-height: 118px; }
