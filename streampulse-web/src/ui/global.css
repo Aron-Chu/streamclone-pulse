@@ -284,26 +284,6 @@ p.recap-archived {
   margin-inline: 0.45rem;
 }
 
-.public-toc {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem 1rem;
-  margin-top: 1.25rem;
-  padding-top: 1rem;
-  border-top: 1px solid rgb(255 255 255 / 0.08);
-  font-size: 0.85rem;
-}
-
-.public-toc a {
-  color: #c4b5fd;
-  text-decoration: none;
-}
-
-.public-toc a:hover,
-.public-toc a:focus-visible {
-  text-decoration: underline;
-}
-
 .public-document :is(h2, h3, section, details)[id] {
   scroll-margin-top: 5rem;
 }
@@ -588,8 +568,6 @@ p.recap-archived {
    so a focused button showed both rings (2026-11-02). */
 .app-shell .sc-btn:focus-visible { outline: none; }
 .app-shell :is(section, h2, h3)[id] { scroll-margin-top: 6rem; }
-.public-toc { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; }
-.public-toc a { padding-block: .5rem; }
 .moment-handoff-actions { display: flex; flex-wrap: wrap; gap: .5rem; padding-top: .5rem; }
 .moment-handoff-actions :is(small, [role="status"]) { flex-basis: 100%; overflow-wrap: anywhere; color: #b5adbf; }
 
