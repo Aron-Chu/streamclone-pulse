@@ -51,7 +51,7 @@ import { newsroomProfileUrl } from '../../lib/newsroomProfiles'
 import { creatorHistoryHref } from '../../lib/creatorHistoryHref'
 import type { PublicHubLoadSource } from '../../lib/publicHub'
 import { nativeClipsEnabled } from '../../lib/nativeClipsFlag'
-import { LATEST_PARAMS, momentLiftLine, momentsGameName, momentsGames, shownOnMomentsPage } from '../../lib/momentsPage'
+import { LATEST_PARAMS, MOMENT_LINK_PARAMS, linkedMoment, momentLiftLine, momentsGameName, momentsGames, shownOnMomentsPage } from '../../lib/momentsPage'
 import { isExactCategoryBoxArt } from '../../lib/momentCategoryArtwork'
 import { MomentsGameRow } from '../../ui/components/moments/MomentsGameRow'
 import { MomentsRiver } from '../../ui/components/moments/MomentsRiver'
@@ -399,7 +399,14 @@ function MomentDetail({ moment: suppliedMoment, variant, onClose, saved, onSourc
   const actions = <div className="moments-actions moments-primary-actions"><SaveMomentButton moment={moment} focusKey="save" />
     {source?.vodHref ? <a href={source.vodHref} target="_blank" rel="noopener noreferrer" data-focus-key="open-vod">Open VOD at {formatStreamOffset(source.vodOffsetSeconds ?? moment.offsetSeconds)} ↗</a> : null}
     {source?.liveHref ? <a href={source.liveHref} target="_blank" rel="noopener noreferrer" data-focus-key="watch-live">Watch live now ↗</a> : null}
+    {/* The sheet keeps its way out in sight (5 Dec): Twitch, at the moment when the replay is mapped, else the channel; and the stream's page.
+        Only the first check hides them: a recheck keeps the last answer, so a focused link never vanishes under the reader. */}
+    {variant === 'sheet' && !(loading && !source) && !source?.vodHref && !source?.liveHref
+      ? <a href={`https://www.twitch.tv/${encodeURIComponent(moment.login)}`} target="_blank" rel="noopener noreferrer" data-focus-key="twitch-channel">Open channel on Twitch ↗</a> : null}
+    {variant === 'sheet' ? <Link to={streamPage} data-focus-key="stream-page">View stream timeline</Link> : null}
     {source?.vodHref && source.vodOffsetSeconds != null ? <VodOffsetNote broadcastSeconds={moment.offsetSeconds} vodSeconds={source.vodOffsetSeconds} /> : null}
+    {variant === 'sheet' && !(loading && !source) && !source?.vodHref && source?.pendingArchive
+      ? <small className="moments-vod-offset-note">No timestamped replay yet: waiting for this broadcast’s archive.</small> : null}
     {momentPageTo ? <Link to={momentPageTo} state={{ from: 'moments', moment: handOverMoment(moment, occurrenceMs) }} data-focus-key="moment-page"
       {...momentPageWarmth({ streamId: moment.streamId, at: occurrenceMs })}>Open the Moment’s page</Link> : null}
   </div>
@@ -428,8 +435,8 @@ function MomentDetail({ moment: suppliedMoment, variant, onClose, saved, onSourc
   </details>
   const sourceLinks = <div className="moments-actions">
     {watchHref ? <a href={watchHref} target="_blank" rel="noopener noreferrer">Review in Streamclone ↗</a> : null}
-    {/* The row already links this moment's analytics; in review it belongs with the other source navigation. */}
-    <Link to={streamPage}>View stream timeline</Link>
+    {/* The row already links this moment's analytics; in review it belongs with the other source navigation. The sheet has it in its actions. */}
+    {variant !== 'sheet' ? <Link to={streamPage}>View stream timeline</Link> : null}
     {!loading ? <button type="button" onClick={() => { setAutomaticChecks(0); setAttempt(value => value + 1) }}>Recheck source</button> : null}
   </div>
   if (variant === 'sheet') {
@@ -509,13 +516,16 @@ function MomentDetail({ moment: suppliedMoment, variant, onClose, saved, onSourc
 }
 
 /**
- * The Day river (Aron's pick, 28 Nov) is the Moments page: the bare URL and History's links.
- * Latest, Saved, Clips and Explore keep their own views; an open History selection keeps the archive.
+ * The Day river (Aron's pick, 28 Nov) is the Moments page: the bare URL, History's links, and a link to one moment
+ * (the Hub's Top moments), which opens that moment's sheet over it (5 Dec).
+ * Latest, Saved, Clips and Explore keep their own views; an open History selection keeps the archive; Latest's filters keep Latest.
  */
 export function showsMomentsRiver(params: URLSearchParams): boolean {
   const view = params.get('view')
   if (view === 'history' || params.get('collection') === 'history') return !isSelectionParams(params)
-  return !view && !LATEST_PARAMS.some(key => params.has(key))
+  if (view) return false
+  const link = linkedMoment(params) !== null
+  return LATEST_PARAMS.every(key => !params.has(key) || (link && (MOMENT_LINK_PARAMS as readonly string[]).includes(key)))
 }
 
 export default function AnalyticsMomentsPage() {

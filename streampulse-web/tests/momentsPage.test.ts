@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { DiscoveryMoment } from '../src/lib/discoveryMoments'
-import { MOMENTS_MIN_X, MOMENTS_START_SECONDS, momentLiftLine, momentsGameName, momentsGames, shownOnMomentsPage } from '../src/lib/momentsPage'
+import { MOMENTS_MIN_X, MOMENTS_START_SECONDS, linkedMoment, momentLiftLine, momentsGameName, momentsGames, shownOnMomentsPage } from '../src/lib/momentsPage'
+import { showsMomentsRiver } from '../src/routes/analytics/AnalyticsMomentsPage'
 
 type Metric = NonNullable<NonNullable<DiscoveryMoment['comparison']>['chat']>
 const ready = (multiplier: number) => ({ state: 'ready', multiplier }) as unknown as Metric
@@ -74,5 +75,28 @@ describe('the games row', () => {
   it('names a game from the hub’s id link', () => {
     expect(momentsGameName('27471', rows)).toBe('Minecraft')
     expect(momentsGameName('1', rows)).toBeNull()
+  })
+})
+
+describe('a link to one moment (the Hub’s Top moments)', () => {
+  const link = (query: string) => new URLSearchParams(query)
+  it('names its moment by channel, stream and offset, as the Live now row keys it', () => {
+    const moment = linkedMoment(link('login=TypicalGamer&stream=318788413912&offset=59964&moment=pm_1'))
+    expect(moment?.key).toBe(JSON.stringify(['typicalgamer', '318788413912', 59964]))
+    expect(moment?.publicMomentId).toBe('pm_1')
+  })
+  it('names none with a view, a missing part or an offset that is not whole seconds', () => {
+    expect(linkedMoment(link('view=recent&login=xqc&stream=s1&offset=60'))).toBeNull()
+    expect(linkedMoment(link('login=xqc&stream=s1'))).toBeNull()
+    expect(linkedMoment(link('login=xqc&stream=s1&offset=6.5'))).toBeNull()
+    expect(linkedMoment(link('login=xqc&stream=s1&offset=-1'))).toBeNull()
+  })
+  it('opens the river; Latest’s view, its filters and a story keep Latest', () => {
+    expect(showsMomentsRiver(link('login=xqc&stream=s1&offset=60'))).toBe(true)
+    expect(showsMomentsRiver(link('login=xqc&stream=s1&offset=60&moment=pm_1'))).toBe(true)
+    expect(showsMomentsRiver(link('view=recent&login=xqc&stream=s1&offset=60'))).toBe(false)
+    expect(showsMomentsRiver(link('login=xqc&stream=s1&offset=60&q=xqc'))).toBe(false)
+    expect(showsMomentsRiver(link('login=xqc&stream=s1&offset=60&story=story-xqc'))).toBe(false)
+    expect(showsMomentsRiver(link('login=xqc&stream=s1&offset=bad'))).toBe(false)
   })
 })

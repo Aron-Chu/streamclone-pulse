@@ -25,7 +25,7 @@ test('live archive recovery keeps the selected broadcast and enables only its ex
   await page.route('**/v1/portal/analytics/streams/321192454233/recap', route => route.fulfill({ json: {
     login: 'xqc', streamId: '321192454233', topMoments: [{ offsetSeconds: 5183, reasons: ['chat_spike'] }],
   } }))
-  await page.goto('/analytics/moments?login=xqc&stream=321192454233&offset=5183')
+  await page.goto('/analytics/moments?view=recent&login=xqc&stream=321192454233&offset=5183')
   const detail = page.getByRole('region', { name: /^Selected moment: / })
   await expect(detail.getByRole('button', { name: 'Recheck source', exact: true })).toBeVisible()
   await expect(detail.getByRole('link', { name: /^Open VOD at/ })).toHaveCount(0)
@@ -45,10 +45,10 @@ test('archive-origin contract maps the selected replay and preserves Save outsid
   await page.route('**/v1/portal/analytics/streams/321192454233/recap', route => route.fulfill({ json: {
     login: 'xqc', streamId: '321192454233', topMoments: [{ offsetSeconds: 5183, reasons: ['chat_spike'], topEmotes: [{ code: 'KEKW', count: 45, provider: 'seventv' }] }],
   } }))
-  await page.goto('/analytics/moments?login=xqc&stream=321192454233&offset=5183')
+  await page.goto('/analytics/moments?view=recent&login=xqc&stream=321192454233&offset=5183')
   const detail = page.getByRole('region', { name: /^Selected moment: / })
   await expect(detail.getByRole('link', { name: /^Open VOD at/ })).toHaveAttribute('href', 'https://www.twitch.tv/videos/2864434763?t=5107s')
-  await page.goto('/analytics/moments?login=xqc&stream=321192454233&offset=18100')
+  await page.goto('/analytics/moments?view=recent&login=xqc&stream=321192454233&offset=18100')
   await expect(detail.locator('.moment-replay-pending').getByText('This detection is outside the archive', { exact: false })).toBeVisible()
   await expect(detail.getByRole('link', { name: /^Open VOD at/ })).toHaveCount(0)
   await expect(detail.locator('iframe')).toHaveCount(0)
@@ -71,7 +71,7 @@ test('a deep-linked detection outside recent results restores exact recap reacti
   await page.route(/\/v1\/portal\/analytics\/streams\/s1(?:\?.*)?$/, route => route.fulfill({ json: {
     channel: 'xqc', stream: { streamId: 's1', startedAt: '2026-09-05T00:04:42Z' }, availability: { vodState: 'pending_live' },
   } }))
-  await page.goto('/analytics/moments?login=xqc&stream=s1&offset=17058')
+  await page.goto('/analytics/moments?view=recent&login=xqc&stream=s1&offset=17058')
   const detail = page.locator('.moments-detail')
   // With no row above it, the detail is named "<channel> · <reason>" (C1, 10-22).
   await expect(detail.getByRole('heading', { name: 'xqc · Emote spike', exact: true })).toBeVisible()
@@ -101,7 +101,7 @@ test('late recap responses cannot overwrite a different selection and failed evi
     started(); await gate
     await route.fulfill({ json: { login: 'xqc', streamId: 'old', topMoments: [{ offsetSeconds: 9999, topEmotes: [{ code: 'Obsolete reaction' }] }] } }).catch(() => {})
   })
-  await page.goto('/analytics/moments?login=xqc&stream=old&offset=9999')
+  await page.goto('/analytics/moments?view=recent&login=xqc&stream=old&offset=9999')
   await entered
   await page.locator('.moments-detail').getByRole('button', { name: 'Close', exact: true }).click()
   await page.locator('.moments-result').first().getByRole('button', { name: 'Open moment' }).click()
@@ -111,7 +111,7 @@ test('late recap responses cannot overwrite a different selection and failed evi
   await page.route('**/v1/portal/analytics/streams/old/recap', route => recovered
     ? route.fulfill({ json: { login: 'xqc', streamId: 'old', topMoments: [{ offsetSeconds: 9999, topEmotes: [{ code: 'Recovered reaction' }] }] } })
     : route.fulfill({ status: 403, json: {} }))
-  await page.goto('/analytics/moments?login=xqc&stream=old&offset=9999')
+  await page.goto('/analytics/moments?view=recent&login=xqc&stream=old&offset=9999')
   await expect(page.getByText('Reaction details could not be loaded.', { exact: false })).toBeVisible()
   recovered = true
   await page.getByRole('button', { name: 'Retry reaction details' }).click()
@@ -144,7 +144,7 @@ test('pending replay recovers automatically for the same selected broadcast', as
       ? { channel: 'xqc', stream: { streamId: 's1', vodId: '123456' }, vodTiming: { state: 'verified' }, vodAlignSeconds: 0, vodDurationSeconds: 18000 }
       : { channel: 'xqc', stream: { streamId: 's1' }, vodTiming: { state: 'unavailable', reason: 'archive_not_linked' }, availability: { vodState: 'pending_live' } } })
   })
-  await page.goto('/analytics/moments?login=xqc&stream=s1&offset=420')
+  await page.goto('/analytics/moments?view=recent&login=xqc&stream=s1&offset=420')
   const detail = page.getByRole('region', { name: /^Selected moment: / })
   await expect(detail.getByText('Waiting for this broadcast’s archive', { exact: true })).toBeVisible()
   await expect(detail.locator('iframe')).toHaveCount(0)
@@ -166,7 +166,7 @@ test('pending replay retries stop after five checks and manual retry restarts re
     if (new URL(route.request().url()).searchParams.get('momentOffsetSeconds') === '420') reads++
     return route.fulfill({ json: { channel: 'xqc', stream: { streamId: 's1' }, availability: { vodState: 'pending_live' } } })
   })
-  await page.goto('/analytics/moments?login=xqc&stream=s1&offset=420')
+  await page.goto('/analytics/moments?view=recent&login=xqc&stream=s1&offset=420')
   const detail = page.getByRole('region', { name: /^Selected moment: / })
   await expect(detail.getByRole('button', { name: 'Check replay now' })).toBeVisible()
   const initialReads = reads
@@ -193,7 +193,7 @@ test('rechecking keeps the player mounted through slow and failed lookups but cl
       ? { channel: 'xqc', stream: { streamId: 's1' }, availability: { vodState: 'unavailable' } }
       : { channel: 'xqc', stream: { streamId: 's1', vodId: '123456' }, vodTiming: { state: 'verified' }, vodAlignSeconds: 0, vodDurationSeconds: 18000 } })
   })
-  await page.goto('/analytics/moments?login=xqc&stream=s1&offset=420')
+  await page.goto('/analytics/moments?view=recent&login=xqc&stream=s1&offset=420')
   const detail = page.getByRole('region', { name: /^Selected moment: / })
   await detail.getByRole('button', { name: /Load Twitch preview/ }).click()
   await expect(detail.locator('iframe')).toHaveAttribute('src', /video=v123456&time=420s/)
@@ -383,7 +383,7 @@ test('in-page Back does not leave a detail entry that browser Back reopens', asy
 
 test('archive start keeps opt-in preview and exact zero timestamp', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 960 })
-  await page.goto('/analytics/moments?login=xqc&stream=s1&offset=0')
+  await page.goto('/analytics/moments?view=recent&login=xqc&stream=s1&offset=0')
   await expect(page.getByRole('link', { name: /^Open VOD at/ })).toHaveAttribute('href', 'https://www.twitch.tv/videos/123456?t=0s')
   await expect(page.locator('.moments-detail iframe')).toHaveCount(0)
   await page.getByRole('button', { name: /Load Twitch preview/ }).click()
@@ -595,7 +595,7 @@ test('cached recent moments render immediately, then converge to the healthy ref
 test('unavailable exact source remains saveable and recovery does not substitute another stream', async ({ page }) => {
   let available = false
   await page.route('**/v1/portal/analytics/streams/*', route => route.fulfill({ json: { vodTiming: { state: 'verified' }, vodDurationSeconds: 18000, vodAlignSeconds: 0, channel: 'xqc', stream: { streamId: available ? 's1' : 'other', vodId: '123456' } } }))
-  await page.goto('/analytics/moments?login=xqc&stream=s1&offset=9999')
+  await page.goto('/analytics/moments?view=recent&login=xqc&stream=s1&offset=9999')
   await expect(page.getByText('Saved metadata is historical.', { exact: false })).toHaveCount(0)
   await expect(page.getByText('Source identity could not be confirmed. No substitute stream was selected.')).toBeVisible()
   await expect(page.getByRole('link', { name: /^Open VOD at/ })).toHaveCount(0)
@@ -636,7 +636,7 @@ test('selected verified preview stays unloaded until asked, then plays without a
     playerRequests += 1
     return route.fulfill({ contentType: 'text/html', body: '<p>Player contract fixture</p>' })
   })
-  await page.goto('/analytics/moments?login=xqc&stream=s1&offset=420')
+  await page.goto('/analytics/moments?view=recent&login=xqc&stream=s1&offset=420')
   const frame = page.getByTitle('Selected moment Twitch VOD preview')
 
   // Selecting a result must not create player traffic.

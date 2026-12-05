@@ -6,7 +6,7 @@ import { usePublicHubData } from '../../../hooks/usePublicHubData'
 import { useRiverMonths, useRiverRead, useRiverStore, useRiverVersion, type RiverStore } from '../../../hooks/useRiverReads'
 import { resolveLivePulseMoments } from '../../../lib/figmaSessionAnalytics'
 import { fromHubMoment, uniqueDiscoveryMoments, type DiscoveryMoment } from '../../../lib/discoveryMoments'
-import { LATEST_PARAMS, shownOnMomentsPage } from '../../../lib/momentsPage'
+import { LATEST_PARAMS, MOMENT_LINK_PARAMS, linkedMoment, shownOnMomentsPage } from '../../../lib/momentsPage'
 import { momentComparisonBadge } from '../../../lib/momentComparison'
 import { earlyInStream } from '../../../lib/momentsChecked'
 import { archiveCompareMoment, archiveNext, archiveRankWords, archiveSearchText } from '../../../lib/momentsArchive'
@@ -695,7 +695,7 @@ function LiveDetail({ moment, list, kind, phone, motion, photo, sheet, onMove, o
       onKeyDown={event => dialogKeys(event, dialogRef.current, close)}>
       <header className="mac-head mr-live-head">
         <div className="mac-who">
-          <h2>{kind === 'live' ? <><i className="mr-live" aria-hidden="true" />Live · </> : null}{time?.shown}</h2>
+          <h2>{kind === 'live' ? <><i className="mr-live" aria-hidden="true" />Live · </> : null}{time?.shown ?? (moment.displayName || moment.login)}</h2>
           <p>{into.approximate ? 'about ' : ''}{into.text} in</p>
         </div>
         <div className="mac-tools">
@@ -708,6 +708,9 @@ function LiveDetail({ moment, list, kind, phone, motion, photo, sheet, onMove, o
     </div>
   </div>
 }
+
+/** A linked moment's sheet shows that one moment: it has nothing to step to. */
+const LINK_STAYS = () => {}
 
 /** How many of a day's moments a shared link reads before it asks to look further: five pages, then the reader decides. */
 const PICK_SEEK = RIVER_DAY_LIMIT * 5
@@ -1065,6 +1068,37 @@ export function MomentsRiver({ avatar, liveSheet }: { avatar: Avatar; liveSheet:
     navigate(here(), { replace: true, state: { riverLive: moment.key, ...routeScrollState('keep') } })
   }
   const closeLive = useCallback(() => navigate(-1), [navigate])
+  // A link to one moment (?login=…&stream=…&offset=…: the Hub's Top moments, older links) opens its sheet over the river once
+  // Live now has answered: the row's moment when it has it, else the moment the link names. It shows that one moment; closing
+  // it leaves the river's own address, in place, since the link may have come from another page (5 Dec).
+  const linkSeed = useMemo(() => linkedMoment(params), [params])
+  // The Hub's link rounds the offset down; the row keeps the measured one.
+  const linkRow = linkSeed ? live.moments.find(moment => moment.login === linkSeed.login && moment.streamId === linkSeed.streamId
+    && Math.floor(moment.offsetSeconds) === linkSeed.offsetSeconds) ?? null : null
+  // Once the row's moment shows, it stays while the sheet is open, even if a refresh drops it from Live now.
+  const [linkPinned, setLinkPinned] = useState<{ seed: string, moment: DiscoveryMoment } | null>(null)
+  useEffect(() => { if (linkRow && linkSeed) setLinkPinned({ seed: linkSeed.key, moment: linkRow }) }, [linkRow, linkSeed])
+  const linkShown = linkRow ?? (linkPinned && linkSeed && linkPinned.seed === linkSeed.key ? linkPinned.moment : null)
+  const linkMoment = linkSeed && !(live.hub.loading && !live.hub.data) ? linkShown ?? linkSeed : null
+  const linkList = useMemo(() => linkMoment ? [linkMoment] : [], [linkMoment])
+  const linkKind: LiveKind = linkMoment && linkMoment !== linkSeed ? live.kind : 'last'
+  const linkClosed = useRef<string | null>(null)
+  const closeLink = useCallback(() => {
+    linkClosed.current = linkMoment?.key ?? null
+    const next = new URLSearchParams(latest.current)
+    for (const key of MOMENT_LINK_PARAMS) next.delete(key)
+    latest.current = next
+    const query = next.toString()
+    navigate(`${location.pathname}${query ? `?${query}` : ''}`, { replace: true, state: routeScrollState('keep') })
+  }, [navigate, location.pathname, linkMoment?.key])
+  // Closed, focus goes to that moment's Live now card when one shows, else to the page's main region.
+  useEffect(() => {
+    const key = linkClosed.current
+    if (linkSeed || !key) return
+    linkClosed.current = null
+    const card = [...mainRef.current?.querySelectorAll<HTMLElement>('.mr-day-live .mr-card[data-key]') ?? []].find(element => element.dataset.key === key)
+    ;(card ?? document.getElementById('analytics-main'))?.focus({ preventScroll: true })
+  }, [linkSeed])
   // A moment that has left Live now's answer closes its sheet, in place.
   const liveGone = Boolean(liveKey && !liveMoment && live.hub.data && !live.hub.loading)
   useEffect(() => {
@@ -1200,6 +1234,8 @@ export function MomentsRiver({ avatar, liveSheet }: { avatar: Avatar; liveSheet:
       : !legacyGame && target && pickScope ? <SharedPick store={store} target={target} scope={pickScope} archive={archive} notOpen={notOpen} from={from} inArchive={inArchive}
         filtered={Boolean(categoryId || creator)} phone={phone} onFound={foundPick} onRetryArchive={archiveChanged ? invalidateArchive : retention.refresh} onShowDay={showDay} onClose={closeMoment} /> : null}
     {liveMoment && !target ? <LiveDetail moment={liveMoment} list={live.shown} kind={live.kind} phone={phone} motion={motion} photo={livePhotos.current.get(liveMoment.key) ?? null}
-      sheet={liveSheet} onMove={moveLive} onClose={closeLive} /> : null}
+      sheet={liveSheet} onMove={moveLive} onClose={closeLive} />
+      : linkMoment && !target && !liveKey ? <LiveDetail moment={linkMoment} list={linkList} kind={linkKind} phone={phone} motion={motion} photo={livePhotos.current.get(linkMoment.key) ?? null}
+        sheet={liveSheet} onMove={LINK_STAYS} onClose={closeLink} /> : null}
   </div>
 }

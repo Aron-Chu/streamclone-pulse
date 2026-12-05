@@ -1,9 +1,10 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import AnalyticsMomentsPage from '../src/routes/analytics/AnalyticsMomentsPage'
 import * as availabilityTransport from '../src/lib/discoveryAvailability'
 import * as rankedTransport from '../src/lib/discoveryRanked'
+import * as discoveryMoments from '../src/lib/discoveryMoments'
 import { normalizeApiError } from '../src/lib/apiClient'
 
 // The Day river at /analytics/moments (28 Nov): the honesty the History tab kept, now the river's.
@@ -154,4 +155,58 @@ it('offers an explicit availability retry while the archive surfaces keep disagr
   await waitFor(() => expect(availability).toHaveBeenCalledTimes(3))
   await findNotice('The archive’s dates changed.')
   expect(availability).toHaveBeenCalledTimes(3)
+})
+
+// A link to one moment (the Hub's Top moments, 5 Dec): its sheet over the river, with Twitch and the stream's page in its actions.
+it('opens a moment link as the river’s sheet, with Twitch and the stream timeline in view, and closes to the river', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('network disabled in tests') }))
+  vi.spyOn(availabilityTransport, 'fetchRankedAvailability').mockRejectedValue(normalizeApiError(503, { error: 'discovery_unavailable' }))
+  vi.spyOn(discoveryMoments, 'checkMomentSource').mockResolvedValue({ vodHref: null, liveHref: null, pendingArchive: true, reason: 'pending' })
+  renderMoments('/analytics/moments?login=typicalgamer&stream=318788413912&offset=59964')
+  const sheet = await screen.findByRole('dialog', { name: 'Moment: typicalgamer' })
+  expect(screen.getByRole('heading', { name: 'Live now' })).toBeTruthy()
+  expect(screen.queryAllByRole('tab')).toHaveLength(0)
+  const channel = await within(sheet).findByRole('link', { name: 'Open channel on Twitch ↗' })
+  expect(channel.getAttribute('href')).toBe('https://www.twitch.tv/typicalgamer')
+  const timeline = within(sheet).getByRole('link', { name: 'View stream timeline' })
+  expect(timeline.getAttribute('href')).toMatch(/^\/analytics\/typicalgamer\/318788413912\?/)
+  // In the actions row, not folded away: one stream timeline link in the sheet.
+  expect(channel.closest('details')).toBeNull()
+  expect(timeline.closest('details')).toBeNull()
+  expect(within(sheet).getAllByRole('link', { name: 'View stream timeline', hidden: true })).toHaveLength(1)
+  expect(within(sheet).getByText('No timestamped replay yet: waiting for this broadcast’s archive.')).toBeTruthy()
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(currentUrl).toBe('/analytics/moments')
+  // No Live now card holds it, so focus lands on the page's main region, not the body.
+  await waitFor(() => expect(document.activeElement?.id).toBe('analytics-main'))
+})
+
+it('keeps the focused Twitch link in the sheet while its replay is rechecked', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('network disabled in tests') }))
+  vi.spyOn(availabilityTransport, 'fetchRankedAvailability').mockRejectedValue(normalizeApiError(503, { error: 'discovery_unavailable' }))
+  const check = vi.spyOn(discoveryMoments, 'checkMomentSource')
+    .mockResolvedValueOnce({ vodHref: null, liveHref: null, pendingArchive: true, retryable: true, reason: 'pending' })
+    .mockReturnValue(new Promise(() => {}))
+  renderMoments('/analytics/moments?login=typicalgamer&stream=318788413912&offset=59964')
+  const sheet = await screen.findByRole('dialog', { name: 'Moment: typicalgamer' })
+  const channel = await within(sheet).findByRole('link', { name: 'Open channel on Twitch ↗' })
+  channel.focus()
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Check replay now', hidden: true }))
+  await waitFor(() => expect(check).toHaveBeenCalledTimes(2))
+  expect(within(sheet).getByRole('link', { name: 'Open channel on Twitch ↗' })).toBe(channel)
+  expect(document.activeElement).toBe(channel)
+  expect(within(sheet).getByText('No timestamped replay yet: waiting for this broadcast’s archive.')).toBeTruthy()
+})
+
+it('shows the replay at the moment, not the channel, once the source maps it', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('network disabled in tests') }))
+  vi.spyOn(availabilityTransport, 'fetchRankedAvailability').mockRejectedValue(normalizeApiError(503, { error: 'discovery_unavailable' }))
+  vi.spyOn(discoveryMoments, 'checkMomentSource').mockResolvedValue({ vodHref: 'https://www.twitch.tv/videos/2949545136?t=16h39m15s', vodOffsetSeconds: 59955, liveHref: null, reason: 'checked' })
+  renderMoments('/analytics/moments?login=typicalgamer&stream=318788413912&offset=59964')
+  const sheet = await screen.findByRole('dialog', { name: 'Moment: typicalgamer' })
+  const vod = await within(sheet).findByRole('link', { name: 'Open VOD at 16:39:15 ↗' })
+  expect(vod.closest('details')).toBeNull()
+  expect(within(sheet).queryByRole('link', { name: 'Open channel on Twitch ↗' })).toBeNull()
+  expect(within(sheet).getByRole('link', { name: 'View stream timeline' })).toBeTruthy()
 })
