@@ -95,6 +95,15 @@ test('/terms#supporter lands on the Pulse Supporter heading with its text below 
   await expect(page.getByTestId('terms-supporter-benefits')).toBeVisible()
 })
 
+test('privacy shows the effective date and opt-in watched-history disclosure', async ({ page }) => {
+  await guardNetwork(page)
+  await page.goto('/privacy')
+  const policy = page.getByTestId('privacy-policy')
+  await expect(policy).toContainText('Last updated: December 6, 2026')
+  await expect(policy).toContainText('Chrome Web Store build (including in Brave) or the Edge Add-ons build')
+  await expect(policy).toContainText('When you turn it on and the service supports sync, the extension sends eligible watched jumps to StreamPulse')
+})
+
 test('/privacy#feedback-form lands on the Feedback form heading', async ({ page }) => {
   await guardNetwork(page)
   await page.goto('/privacy#feedback-form')

@@ -67,7 +67,7 @@ describe('public release routes', () => {
     expect(body).not.toMatch(/security@streampulse\.stream/i)
   })
 
-  it('lists the extension My Moments database with what it holds and that it stays on the device', () => {
+  it('describes local My Moments records and opt-in account history sync', () => {
     renderRoute(<Privacy />)
     // Every section is open (board site-pages-30nov, Legal reader ★A): the list follows its heading
     // (the row that holds the heading and its # link).
@@ -80,9 +80,13 @@ describe('public release routes', () => {
     expect(text).toMatch(/history \(off by default/i)
     expect(text).toMatch(/notes you add to saved moments/i)
     expect(text).toMatch(/bookmarks you save while no account is linked/i)
-    expect(text).toMatch(/None of it is uploaded to StreamPulse or synced/i)
-    expect(text).toMatch(/incognito windows neither read it nor add to it/i)
-    expect(text).toMatch(/uninstalling the extension deletes it/i)
+    expect(text).toMatch(/These records do not sync through your browser profile/i)
+    expect(text).toContain('Chrome Web Store build (including in Brave) or the Edge Add-ons build')
+    expect(text).toContain('turn on account history sync for a previously linked StreamPulse account')
+    expect(text).toContain('When you turn it on and the service supports sync, the extension sends eligible watched jumps to StreamPulse')
+    expect(text).toMatch(/Notes and saved pictures stay in this browser/i)
+    expect(text).toMatch(/incognito windows neither read these records nor add to them/i)
+    expect(text).toMatch(/uninstalling the extension deletes the local copy/i)
     expect(text).toMatch(/Bookmarks saved while an account is linked are stored by StreamPulse with that account/i)
   })
 

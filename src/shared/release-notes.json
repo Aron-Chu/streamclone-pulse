@@ -38,7 +38,7 @@
       ],
       "knownIssues": [
         "Supporter isn't on sale yet, and Sign in with Twitch is not available in this release.",
-        "Bookmarks, notes and watched history stay in the browser where you saved them.",
+        "Notes and saved pictures stay in this browser. Bookmarks can be stored with a previously linked account. Eligible watched jumps can also sync if your browser supports account history sync and you turn it on.",
         "Refresh open Twitch tabs after updating.",
         "Moments you missed get a picture only if the stream has a Twitch VOD."
       ],
