@@ -15,7 +15,7 @@ for (const width of [390, 1370, 1920]) {
     await page.route('**/v1/portal/analytics/streams/321192454233/recap', route => route.fulfill({ json: {
       login: 'xqc', streamId: '321192454233', topMoments: [{ offsetSeconds: 5183, reasons: ['chat_spike'] }],
     } }))
-    await page.goto('/analytics/moments?login=xqc&stream=321192454233&offset=5183')
+    await page.goto('/analytics/moments?view=recent&login=xqc&stream=321192454233&offset=5183')
     const detail = page.getByRole('region', { name: /^Selected moment: / })
     await expect(detail.getByRole('link', { name: /^Open VOD at/ })).toHaveCount(1)
     // Let the lazy reads settle before measuring.

@@ -422,14 +422,14 @@ test('a deep link keeps its selection through a click or Esc while its feed is s
   let release!: () => void
   const recentHubGate = new Promise<void>(resolve => { release = resolve })
   await installHubUxMock(page, { withComparisons: true, recentHubGate })
-  await page.goto('/analytics/moments?login=sodapoppin&stream=s2&offset=540')
+  await page.goto('/analytics/moments?view=recent&login=sodapoppin&stream=s2&offset=540')
   await expect(page.locator('.moments-loading')).toBeVisible()
   await expect(detail(page)).toHaveCount(0)
   // Nothing is on screen to click away from yet.
   await page.getByRole('heading', { level: 1 }).click()
   await page.keyboard.press('Escape')
   await page.waitForTimeout(300)
-  await expect(page).toHaveURL(/\?login=sodapoppin&stream=s2&offset=540$/)
+  await expect(page).toHaveURL(/\?view=recent&login=sodapoppin&stream=s2&offset=540$/)
   release()
   await expect(detail(page)).toBeVisible()
   expect(await slotAfter(rows(page).nth(1))).toBe('moments-selected-detail')
@@ -443,7 +443,7 @@ test('a deep link outside the loaded list stands alone at the top of the list', 
   await page.route('**/v1/portal/analytics/streams/s9/recap', route => route.fulfill({ json: {
     login: 'xqc', streamId: 's9', topMoments: [{ offsetSeconds: 600, reasons: ['chat_spike'], topEmotes: [{ code: 'KEKW', count: 5, provider: 'seventv' }] }],
   } }))
-  await page.goto('/analytics/moments?login=xqc&stream=s9&offset=600')
+  await page.goto('/analytics/moments?view=recent&login=xqc&stream=s9&offset=600')
   const open = detail(page)
   await expect(open.getByRole('heading', { name: 'Chat spike', exact: true })).toBeVisible()
   await expect(open.getByText('Shared moment, not in Latest right now', { exact: true })).toBeVisible()
@@ -700,7 +700,7 @@ test('crossing the phone breakpoint keeps focus on the same watch control, both 
   await page.route('**/v1/portal/analytics/streams/321192454233/recap', route => route.fulfill({ json: {
     login: 'xqc', streamId: '321192454233', topMoments: [{ offsetSeconds: 5183, reasons: ['chat_spike'] }],
   } }))
-  await page.goto('/analytics/moments?login=xqc&stream=321192454233&offset=5183')
+  await page.goto('/analytics/moments?view=recent&login=xqc&stream=321192454233&offset=5183')
   const open = detail(page)
   await expect(open.getByRole('link', { name: /^Open VOD at/ })).toHaveCount(1)
   const focused = () => page.evaluate(() => document.activeElement?.getAttribute('data-focus-key') ?? document.activeElement?.tagName)

@@ -1,5 +1,5 @@
 import { STREAM_OPENING_EDGE_SECONDS, formatLiftRatio } from '@streampulse/pulse-core'
-import type { DiscoveryMoment } from './discoveryMoments'
+import { fromHubMoment, type DiscoveryMoment } from './discoveryMoments'
 import { isExactCategoryBoxArt } from './momentCategoryArtwork'
 import { loadedCategories } from '../ui/components/moments/MomentCategoryBrowser'
 
@@ -18,6 +18,18 @@ export const MOMENTS_MIN_X = 1.2
  * History's old links drop them on their way to the river, so a filtered History bookmark stays there.
  */
 export const LATEST_PARAMS = ['occurred', 'category', 'game', 'q', 'from', 'to', 'sort', 'login', 'stream', 'offset', 'moment', 'story'] as const
+
+/** A link to one moment (the Hub's Top moments, older links): these alone open its sheet over the river, not Latest. */
+export const MOMENT_LINK_PARAMS = ['login', 'stream', 'offset', 'moment'] as const
+
+/** The moment a link names (?login=…&stream=…&offset=…, &moment=… optional), or null when it names none or another view is asked for. */
+export function linkedMoment(params: URLSearchParams): DiscoveryMoment | null {
+  if (params.has('view') || !params.has('login') || !params.has('stream') || !params.has('offset')) return null
+  const offsetSeconds = Number(params.get('offset'))
+  if (!Number.isInteger(offsetSeconds)) return null
+  return fromHubMoment({ login: params.get('login') || '', streamId: params.get('stream') || '', offsetSeconds,
+    publicMomentId: params.get('moment') || undefined, label: 'Selected reaction' })
+}
 
 /** The strongest ready × (chat or emotes), or null when the hub sent no comparison to judge by. */
 function bestLift(moment: Pick<DiscoveryMoment, 'comparison'>): number | null {

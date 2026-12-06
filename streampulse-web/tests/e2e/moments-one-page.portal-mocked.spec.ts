@@ -77,7 +77,7 @@ test.describe('one Moments page', () => {
     await expect.poll(() => shown(page).then(logins => logins.sort())).toEqual(['caseoh_', 'kaicenat'])
 
     // A link to a moment outside the list shows it on its own, its name opening the stream's page there.
-    await page.goto('/analytics/moments?login=forsen&stream=s9&offset=600')
+    await page.goto('/analytics/moments?view=recent&login=forsen&stream=s9&offset=600')
     const name = page.locator('#moments-selected-detail h2 a.moments-detail-name')
     await expect(name).toHaveText('forsen')
     await expect(name).toHaveAttribute('href', /^\/analytics\/forsen\/s9\?returnTo=.*#t=600$/)

@@ -50,7 +50,7 @@ test('second and third session updates hand off their own aligned archive time',
 
 test('saved selection rechecks source before offering watch handoff; failure remains saveable', async ({ page }) => {
   const detail = page.getByRole('region', { name: /^Selected moment: / })
-  await page.goto(`/analytics/moments?login=xqc&stream=${streamId}&offset=5183`)
+  await page.goto(`/analytics/moments?view=recent&login=xqc&stream=${streamId}&offset=5183`)
   await expect(detail.getByRole('link', { name: 'Review in Streamclone ↗' })).toBeVisible()
   await detail.getByRole('button', { name: 'Save', exact: true }).click()
   const stored = await page.evaluate(() => localStorage.getItem('streampulse.saved-moments.v2'))
@@ -70,7 +70,7 @@ test('saved selection rechecks source before offering watch handoff; failure rem
   await detail.getByRole('button', { name: 'Recheck source' }).click()
   await expect(detail.getByRole('link', { name: 'Review in Streamclone ↗' })).toHaveAttribute('href',
     `${watchOrigin}/c/xqc?vod=${vodId}&offset=5107&sid=${streamId}&from=analytics`)
-  await page.goto(`/analytics/moments?login=xqc&stream=${streamId}&offset=18100`)
+  await page.goto(`/analytics/moments?view=recent&login=xqc&stream=${streamId}&offset=18100`)
   await expect(detail.getByText('This detection is outside the archive', { exact: false })).toBeVisible()
   await expect(detail.getByRole('link', { name: 'Review in Streamclone ↗' })).toHaveCount(0)
   await expect(detail.getByRole('button', { name: 'Save', exact: true })).toBeEnabled()
@@ -93,7 +93,7 @@ for (const width of [390, 768, 1440]) test(`actual watch app receives selected s
     // No test permission to publish. An unexpected call fails the assertions.
     return route.fulfill({ status: 403, json: { error: 'publication_not_authorized_in_handoff_test' } })
   })
-  await page.goto(`/analytics/moments?login=xqc&stream=${streamId}&offset=5183`)
+  await page.goto(`/analytics/moments?view=recent&login=xqc&stream=${streamId}&offset=5183`)
   const link = page.getByRole('link', { name: 'Review in Streamclone ↗' })
   await expect(link).toBeVisible()
   const popupPromise = page.waitForEvent('popup')

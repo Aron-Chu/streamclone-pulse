@@ -243,7 +243,7 @@ describe('moments open in line', () => {
     const seen: MutationRecord[] = []
     const classes = new MutationObserver(records => { seen.push(...records) })
     classes.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'], attributeOldValue: true })
-    renderMoments('/analytics/moments?login=sodapoppin&stream=s2&offset=840')
+    renderMoments('/analytics/moments?view=recent&login=sodapoppin&stream=s2&offset=840')
     await waitFor(() => expect(openDetail()).not.toBeNull())
     expect(rows()[1]!.nextElementSibling?.id).toBe('moments-selected-detail')
     await waitFor(() => expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ block: 'start' }))
@@ -261,11 +261,11 @@ describe('moments open in line', () => {
     const saved = { data: hub.data, loading: hub.loading, error: hub.error }
     try {
       Object.assign(hub, { data: undefined, loading: false, error: 'Moments could not be refreshed' })
-      const view = renderMoments('/analytics/moments?login=forsen&stream=s9&offset=600')
+      const view = renderMoments('/analytics/moments?view=recent&login=forsen&stream=s9&offset=600')
       await waitFor(() => expect(openDetail()).not.toBeNull())
       // The next poll reports loading again; the card must not collapse and reopen.
       Object.assign(hub, { loading: true })
-      view.rerender(<MemoryRouter initialEntries={['/analytics/moments?login=forsen&stream=s9&offset=600']}><AnalyticsMomentsPage /><UrlProbe /></MemoryRouter>)
+      view.rerender(<MemoryRouter initialEntries={['/analytics/moments?view=recent&login=forsen&stream=s9&offset=600']}><AnalyticsMomentsPage /><UrlProbe /></MemoryRouter>)
       expect(document.querySelector('.moments-inline')!.className).toContain('is-open')
       expect(document.querySelector('.moments-inline.is-closing')).toBeNull()
       // The failure notice stays below the card through each poll, in the skeleton's place.
@@ -280,7 +280,7 @@ describe('moments open in line', () => {
   })
 
   it('shows a deep link outside the loaded list as a standalone card at the top', async () => {
-    renderMoments('/analytics/moments?login=forsen&stream=s9&offset=600')
+    renderMoments('/analytics/moments?view=recent&login=forsen&stream=s9&offset=600')
     await waitFor(() => expect(openDetail()).not.toBeNull())
     // It leads the results, ahead of the list and any loading or empty state.
     const card = document.getElementById('moments-selected-detail')!
@@ -327,7 +327,7 @@ describe('the feed notice sits in the results slot', () => {
 
   it('takes focus back from a closed selection in place of the results heading', async () => {
     Object.assign(hub, { data: undefined, loading: false, error: 'The hub took too long to respond.' })
-    renderMoments('/analytics/moments?login=forsen&stream=s9&offset=600')
+    renderMoments('/analytics/moments?view=recent&login=forsen&stream=s9&offset=600')
     await waitFor(() => expect(openDetail()).not.toBeNull())
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Couldn’t load moments.' })))
@@ -492,13 +492,13 @@ describe('the open moment stays where it opened', () => {
 
   it('keeps a standalone card in place when a late feed lists its row', async () => {
     Object.assign(hub, { data: { generatedAt: new Date().toISOString(), livePulseMoments: [] } })
-    const view = renderMoments('/analytics/moments?login=sodapoppin&stream=s2&offset=840')
+    const view = renderMoments('/analytics/moments?view=recent&login=sodapoppin&stream=s2&offset=840')
     await waitFor(() => expect(openDetail()).not.toBeNull())
     const card = document.getElementById('moments-selected-detail')!
     const detail = openDetail()!
     await waitFor(() => expect(document.activeElement).toBe(detail.querySelector('h2')))
     Object.assign(hub, { data: original.data })
-    view.rerender(tree('/analytics/moments?login=sodapoppin&stream=s2&offset=840'))
+    view.rerender(tree('/analytics/moments?view=recent&login=sodapoppin&stream=s2&offset=840'))
     await waitFor(() => expect(rows()).toHaveLength(2))
     await settle()
     expect(document.getElementById('moments-selected-detail')).toBe(card)
@@ -510,12 +510,12 @@ describe('the open moment stays where it opened', () => {
 
   it('moves a cached row the live feed dropped to a standalone card, in view and focused', async () => {
     Object.assign(hub, { loadSource: 'cache' })
-    const view = renderMoments('/analytics/moments?login=xqc&stream=s1&offset=660')
+    const view = renderMoments('/analytics/moments?view=recent&login=xqc&stream=s1&offset=660')
     await waitFor(() => expect(rows()[0]!.nextElementSibling?.id).toBe('moments-selected-detail'))
     vi.mocked(Element.prototype.scrollIntoView).mockClear()
     // The network answer replaces the cached snapshot and no longer has the open row.
     Object.assign(hub, { loadSource: 'network', data: { generatedAt: new Date().toISOString(), livePulseMoments: [original.data.livePulseMoments[1]!] } })
-    view.rerender(tree('/analytics/moments?login=xqc&stream=s1&offset=660'))
+    view.rerender(tree('/analytics/moments?view=recent&login=xqc&stream=s1&offset=660'))
     await waitFor(() => expect(rows()).toHaveLength(1))
     const card = document.getElementById('moments-selected-detail')!
     expect(card.className).toContain('moments-inline--standalone')
@@ -707,7 +707,7 @@ describe('changes made while a close is stepping back', () => {
 describe('a deep link before its list arrives', () => {
   it('keeps the selection through a click or Esc on the page while nothing is shown yet', async () => {
     const original = { data: hub.data, loading: hub.loading }
-    const url = '/analytics/moments?login=sodapoppin&stream=s2&offset=840'
+    const url = '/analytics/moments?view=recent&login=sodapoppin&stream=s2&offset=840'
     try {
       Object.assign(hub, { data: undefined, loading: true })
       const view = renderMoments(url)
