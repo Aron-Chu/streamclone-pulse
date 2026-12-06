@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 
-import { useReducedMotion } from './useReducedMotion.ts'
-
+/**
+ * Length of the chart shell's height reveal. It is the CSS transition on
+ * `.pulse-oc` (`--pulse-motion-data`), which the global reduced-motion rule
+ * turns off.
+ */
 export const CHART_EXPANSION_MS = 180
-
-const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
 export interface ChartExpansionHeights {
   collapsed: number
@@ -14,27 +15,6 @@ export interface ChartExpansionHeights {
 export interface ChartExpansionOptions {
   identity: string
   heights: ChartExpansionHeights
-  reducedMotion?: boolean
-}
-
-export interface ChartExpansionFrame {
-  height: number
-  progress: number
-}
-
-export function interpolateChartExpansionFrame(
-  from: ChartExpansionFrame,
-  to: ChartExpansionFrame,
-  elapsedMs: number,
-  reducedMotion = false,
-): ChartExpansionFrame {
-  if (reducedMotion) return to
-  const progress = Math.min(1, Math.max(0, elapsedMs / CHART_EXPANSION_MS))
-  const eased = 1 - (1 - progress) ** 3
-  return {
-    height: progress >= 1 ? to.height : from.height + (to.height - from.height) * eased,
-    progress: progress >= 1 ? to.progress : from.progress + (to.progress - from.progress) * eased,
-  }
 }
 
 export interface ChartExpansionState {
@@ -45,103 +25,22 @@ export interface ChartExpansionState {
   reset: () => void
 }
 
-export function useChartExpansion({
-  identity,
-  heights,
-  reducedMotion: reducedMotionOverride,
-}: ChartExpansionOptions): ChartExpansionState {
-  const systemReducedMotion = useReducedMotion()
-  const reducedMotion = reducedMotionOverride ?? systemReducedMotion
-  const [expanded, setExpanded] = useState(false)
-  const [height, setHeight] = useState(heights.collapsed)
-  const [progress, setProgress] = useState(0)
-  const identityRef = useRef(identity)
-  const heightRef = useRef(heights.collapsed)
-  const progressRef = useRef(0)
-  const expandedRef = useRef(false)
-  const frameRef = useRef<number | null>(null)
-
-  const cancel = () => {
-    if (frameRef.current != null) {
-      cancelAnimationFrame(frameRef.current)
-      frameRef.current = null
-    }
-  }
-
-  const settle = (nextExpanded: boolean) => {
-    cancel()
-    expandedRef.current = nextExpanded
-    setExpanded(nextExpanded)
-    const target = nextExpanded ? heights.expanded : heights.collapsed
-    const targetFrame = { height: target, progress: nextExpanded ? 1 : 0 }
-    if (
-      reducedMotion
-      || (heightRef.current === targetFrame.height && progressRef.current === targetFrame.progress)
-    ) {
-      heightRef.current = targetFrame.height
-      progressRef.current = targetFrame.progress
-      setHeight(targetFrame.height)
-      setProgress(targetFrame.progress)
-      return
-    }
-    const from = { height: heightRef.current, progress: progressRef.current }
-    const startedAt = performance.now()
-    const tick = (now: number) => {
-      const next = interpolateChartExpansionFrame(from, targetFrame, now - startedAt)
-      heightRef.current = next.height
-      progressRef.current = next.progress
-      setHeight(next.height)
-      setProgress(next.progress)
-      if (now - startedAt < CHART_EXPANSION_MS) {
-        frameRef.current = requestAnimationFrame(tick)
-      } else {
-        frameRef.current = null
-      }
-    }
-    frameRef.current = requestAnimationFrame(tick)
-  }
-
-  // Reset state during render so a new stream/VOD cannot commit the previous
-  // identity's expanded frame before the effect that cancels its RAF runs.
-  const identityChanged = identityRef.current !== identity
-  if (identityChanged) {
-    identityRef.current = identity
-    expandedRef.current = false
-    heightRef.current = heights.collapsed
-    progressRef.current = 0
-    setExpanded(false)
-    setHeight(heights.collapsed)
-    setProgress(0)
-  }
-
-  useIsomorphicLayoutEffect(() => {
-    cancel()
-  }, [identity])
-
-  useEffect(() => {
-    if (reducedMotion) {
-      cancel()
-      const target = expandedRef.current ? heights.expanded : heights.collapsed
-      heightRef.current = target
-      progressRef.current = expandedRef.current ? 1 : 0
-      setHeight(target)
-      setProgress(progressRef.current)
-      return
-    }
-    const target = expandedRef.current ? heights.expanded : heights.collapsed
-    const targetProgress = expandedRef.current ? 1 : 0
-    if (heightRef.current !== target || progressRef.current !== targetProgress) {
-      settle(expandedRef.current)
-    }
-  }, [heights.collapsed, heights.expanded, reducedMotion])
-
-  useEffect(() => () => cancel(), [])
-
+/**
+ * Expand and Reset settle in one render. The chart lays out once at its final
+ * height and lane split, and the shell's CSS height transition reveals it.
+ * A per-frame animation used to re-render the whole chart about eleven times
+ * per toggle.
+ */
+export function useChartExpansion({ identity, heights }: ChartExpansionOptions): ChartExpansionState {
+  // Expansion belongs to one stream/VOD: a new identity reads as collapsed in
+  // the same render, so it never paints the previous identity's expanded frame.
+  const [state, setState] = useState({ identity, expanded: false })
+  const expanded = state.identity === identity && state.expanded
   return {
-    expanded: identityChanged ? false : expanded,
-    height: identityChanged ? heights.collapsed : height,
-    progress: identityChanged ? 0 : progress,
-    expand: () => settle(true),
-    reset: () => settle(false),
+    expanded,
+    height: expanded ? heights.expanded : heights.collapsed,
+    progress: expanded ? 1 : 0,
+    expand: () => setState({ identity, expanded: true }),
+    reset: () => setState({ identity, expanded: false }),
   }
 }

@@ -1,46 +1,14 @@
-import type { CSSProperties } from 'react'
-import { tone } from './theme.ts'
-
-function SkeletonBlock({ style }: { style?: CSSProperties }) {
-  return <div className="pulse-shimmer" style={{ ...styles.block, ...style }} aria-hidden="true" />
-}
-
+/** The recap loading takes its card's shape: three figures, the games, then the chart. */
 export function RecapSkeleton() {
   return (
-    <div style={styles.wrap} aria-busy="true" aria-label="Loading stream recap">
-      <SkeletonBlock style={styles.hero} />
-      <div style={styles.statBand}>
-        <SkeletonBlock style={styles.stat} />
-        <SkeletonBlock style={styles.stat} />
+    <div className="pulse-skel-stack" aria-busy="true" aria-label="Loading stream recap">
+      <div className="pulse-skel-metrics">
+        <div className="pulse-shimmer" />
+        <div className="pulse-shimmer" />
+        <div className="pulse-shimmer" />
       </div>
-      <SkeletonBlock style={styles.highlight} />
-      <div style={styles.emoteRow}>
-        {Array.from({ length: 4 }, (_, index) => (
-          <SkeletonBlock key={index} style={styles.emoteCell} />
-        ))}
-      </div>
-      <div style={styles.momentList}>
-        {Array.from({ length: 3 }, (_, index) => (
-          <SkeletonBlock key={index} style={styles.momentRow} />
-        ))}
-      </div>
+      <div className="pulse-shimmer pulse-skel-games" />
+      <div className="pulse-shimmer pulse-skel-chart" />
     </div>
   )
-}
-
-const styles: Record<string, CSSProperties> = {
-  wrap: { display: 'grid', gap: 10 },
-  block: {
-    background: tone('rgba(255, 255, 255, 0.06)'),
-    borderRadius: 10,
-    minHeight: 12,
-  },
-  hero: { height: 132 },
-  statBand: { display: 'grid', gap: 8, gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' },
-  stat: { height: 56 },
-  highlight: { height: 44 },
-  emoteRow: { display: 'grid', gap: 6, gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' },
-  emoteCell: { height: 36 },
-  momentList: { display: 'grid', gap: 6 },
-  momentRow: { height: 40 },
 }

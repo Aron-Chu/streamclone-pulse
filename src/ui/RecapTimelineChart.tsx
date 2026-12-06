@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import type { CSSProperties, ReactElement } from 'react'
-import { createPortal } from 'react-dom'
+import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
+import { PanelLeavesContext } from './panelLeaves.ts'
 import { deriveLiveStats, formatMomentOffset, reactionAnalyticalOffset, toLiveStatsInputFromExtension, type LiveHeatPoint } from '@streampulse/pulse-core'
-import type { ExtensionEmote, ExtensionPeak, PulsePayload, PulseRecapMoment } from '../shared/messages.ts'
+import type { ExtensionEmote, ExtensionPeak, ExtensionRollup, PulsePayload, PulseRecapMoment } from '../shared/messages.ts'
 import {
   fullHistoryActivationKey,
   hasStableFullHistoryActivation,
@@ -10,10 +10,11 @@ import {
   makeFullHistoryActivation,
   type FullHistoryRequestResult,
 } from '../shared/fullHistoryAuth.ts'
-import { getRecapSpikeMarkersChoice, setRecapSpikeMarkersChoice } from '../shared/storage.ts'
 import {
   aggregateChartEmotes,
   buildEmoteOverlaySeries,
+  CHART_WINDOW_OPTIONS,
+  CHART_WINDOW_SECONDS,
   chartEmptyMessage,
   describeRollupGap,
   DEFAULT_CHART_TIMELINE_WINDOW,
@@ -24,30 +25,32 @@ import {
   PLOT_PICKER_EMOTE_LIMIT,
   pruneUnavailableEmoteSelections,
   toggleEmotePlotKeys,
+  type ChartTimelineWindow,
 } from './chatActivityEmotes.ts'
 import { minuteEmoteTotal } from './chartRollupUtils.ts'
 import { nearestRollupIndex } from './extensionChartPoints.ts'
-import { extensionRollupViewerCount, safeGameTimeline } from './extensionChartAdapter.ts'
+import { chartHighlightedGameKey, extensionGamesForOverviewChart, extensionRollupViewerCount } from './extensionChartAdapter.ts'
+import { GamesPlayedStrip } from './GamesPlayedStrip.tsx'
 import { PulseEmoteImg } from './PulseEmoteImg.tsx'
 import { PulseOverviewChart } from './PulseOverviewChart.tsx'
-import { ChartReadoutBand } from './ChartReadoutBand.tsx'
+import { ChartReadoutBand, type ChartReadoutMode } from './ChartReadoutBand.tsx'
+import { createChartHoverOffsetStore, createChartValueStore, useChartHoverOffset, type ChartHoverOffsetStore } from './chartHoverStore.ts'
 import { useVodPlayhead, vodPlayheadOffset } from '../hooks/useVodPlayhead.ts'
 import { pickRecapRollups } from './recapMomentMetrics.ts'
 import { zeroFillRollupsForRecap } from './recapChartPrep.ts'
 import { mergeRecapMoments, recapStreamDurationSeconds, rollupToRecapHeatPoint } from './recapChartPeaks.ts'
 import { SevenTvEmotePanel } from './SevenTvEmotePanel.tsx'
 import { StreamActivityChartHeader } from './StreamActivityChartHeader.tsx'
-import { trackedFromLabel } from './coverageStartHint.ts'
+import { PULSE_STREAM_START_TOLERANCE_SEC, trackedFromLabel } from './coverageStartHint.ts'
 import { useChartExpansion } from './motion/useChartExpansion.ts'
 import { shouldShowChartRail } from './ChartPositionRail.tsx'
-import { ChartViewportControls } from './ChartViewportControls.tsx'
+import { ChartToolbar, ChartViewportControls, ChartZoomPreview } from './ChartViewportControls.tsx'
 import { selectVisibleChartMomentPeaks } from './chartMomentMarkers.ts'
 import {
   clampViewportToCoverage,
   jumpToOffset as jumpChartViewportToOffset,
   MIN_VIEWPORT_SECONDS,
   resolveViewport,
-  viewportContainsOffset,
   viewportDurationSeconds,
   zoomViewport,
   type ChartViewport,
@@ -61,7 +64,6 @@ export interface RecapTimelineChartProps {
   pinOffsetSeconds?: number | null
   previewOffsetSeconds?: number | null
   sidebarFill?: boolean
-  highlightedGameSegmentKey?: string | null
   onSelectPoint: (point: LiveHeatPoint) => void
   /**
    * A spike marker's moment. Returns true when the recap shows it as a listed
@@ -70,19 +72,11 @@ export interface RecapTimelineChartProps {
   onSelectMoment?: (peak: ExtensionPeak) => boolean
   onClearSelection?: () => void
   onRequestFullRollups?: () => Promise<FullHistoryRequestResult>
-  /**
-   * On a replay: the top moments' offsets, best first. The markers then show
-   * from the start as pins, numbered for these (PulseOverviewChart).
-   */
-  pins?: readonly number[]
-  /** On a replay, Plot on chart draws here (null: not yet) instead of under the chart. */
-  plotHost?: HTMLElement | null
   /** This tab plays the payload's VOD: the chart marks and reads out the minute playing. */
   followVod?: boolean
+  /** Right under the chart, as on live: the card of a minute the list does not rank. */
+  belowChart?: ReactNode
 }
-
-/** The viewer's Spikes choice once read (undefined: not yet), so later recaps start with it. */
-let spikeMarkersChoice: boolean | null | undefined
 
 export function RecapTimelineChart({
   payload,
@@ -92,14 +86,12 @@ export function RecapTimelineChart({
   pinOffsetSeconds = null,
   previewOffsetSeconds = null,
   sidebarFill = false,
-  highlightedGameSegmentKey = null,
   onSelectPoint,
   onSelectMoment,
   onClearSelection,
   onRequestFullRollups,
-  pins,
-  plotHost,
   followVod = false,
+  belowChart,
 }: RecapTimelineChartProps) {
   const activation = useMemo(
     () => makeFullHistoryActivation(payload),
@@ -108,12 +100,16 @@ export function RecapTimelineChart({
   const activationKey = fullHistoryActivationKey(activation)
   const hasFullRollups = hasValidatedFullHistory(payload, activation)
   const [timelineLoading, setTimelineLoading] = useState(false)
-  const [chartHoverOffsetSeconds, setChartHoverOffsetSeconds] = useState<number | null>(null)
+  // Only the readout subscribes, so hover re-renders it and not the whole recap.
+  const [chartHoverStore] = useState(createChartHoverOffsetStore)
+  const [zoomPreviewStore] = useState(() => createChartValueStore<ChartViewport | null>(null))
   const [selectedEmoteKeys, setSelectedEmoteKeys] = useState<string[]>([])
-  // Spikes start off everywhere until the viewer presses the toggle; their
-  // choice then holds for every recap.
-  const [spikesChoice, setSpikesChoice] = useState<boolean | null>(spikeMarkersChoice ?? null)
-  const showPeakMarkers = spikesChoice ?? false
+  // Spikes start off on every visit, as on live, including a return from the Chat tab.
+  const [showPeakMarkers, setShowPeakMarkers] = useState(false)
+  const panelLeaves = useContext(PanelLeavesContext)
+  useEffect(() => { setShowPeakMarkers(false) }, [panelLeaves])
+  const [chartWindow, setChartWindow] = useState<ChartTimelineWindow>('full')
+  const [hoveredGameKey, setHoveredGameKey] = useState<string | null>(null)
   const [emotePanelExpanded, setEmotePanelExpanded] = useState(false)
   const [focusedSeriesKey, setFocusedSeriesKey] = useState<string | null>(null)
   const fullTimelineRequestedRef = useRef(false)
@@ -127,10 +123,10 @@ export function RecapTimelineChart({
     () => recapStreamDurationSeconds(payload),
     [payload],
   )
-  // Reject stale cross-stream timelines before they reach the chart overlay.
-  const recapGames = useMemo(
-    () => safeGameTimeline(payload.games, currentOffsetSeconds),
-    [payload.games, currentOffsetSeconds],
+  // As on live: the games played, or else the stream's category as its one game.
+  const chartGames = useMemo(
+    () => extensionGamesForOverviewChart(payload.games, payload.category, currentOffsetSeconds),
+    [payload.games, payload.category, currentOffsetSeconds],
   )
 
   const minuteRollups = useMemo(() => {
@@ -198,7 +194,8 @@ export function RecapTimelineChart({
   const sourceRollups = pickRecapRollups(payload)
   const firstRollupOffset = sourceRollups[0]?.offsetSeconds ?? 0
   const rollupSinceHint =
-    firstRollupOffset > 0
+    // A start inside the first two minutes counts as the start, as on live.
+    firstRollupOffset > PULSE_STREAM_START_TOLERANCE_SEC
       ? trackedFromLabel(firstRollupOffset)
       : (!hasFullRollups || fullRollupsMissingStreamPrefix(payload)) && timelineLoading
         ? 'Loading full stream…'
@@ -232,9 +229,8 @@ export function RecapTimelineChart({
       chartPeakMarkers,
       chartViewportForRender.startSeconds,
       chartViewportForRender.endSeconds,
-      pins ? Infinity : undefined,
     ).visible.length,
-    [chartPeakMarkers, chartViewportForRender.endSeconds, chartViewportForRender.startSeconds, pins],
+    [chartPeakMarkers, chartViewportForRender.endSeconds, chartViewportForRender.startSeconds],
   )
 
   useEffect(() => {
@@ -321,31 +317,12 @@ export function RecapTimelineChart({
   const playheadChartIndex = playheadOffset == null ? null : findChartIndexByOffset(chartOffsets, playheadOffset, { bucketed: true })
   const playheadRollup = playheadChartIndex != null ? minuteRollups[playheadChartIndex] : undefined
 
-  const hoveredRollup = useMemo(
-    () => chartHoverOffsetSeconds == null ? undefined : minuteRollups.find(rollup => rollup.offsetSeconds === chartHoverOffsetSeconds),
-    [chartHoverOffsetSeconds, minuteRollups],
-  )
-  const readoutRollup = hoveredRollup ?? pinRollup ?? previewRollup ?? playheadRollup
-
-  const minuteReadoutEmotes = readoutRollup?.topEmotes?.filter(emote => (emote.count ?? 0) > 0) ?? []
-  const canShowStreamEmoteFallback = Boolean(
-    readoutRollup
-    && minuteEmoteTotal(readoutRollup) > 0
-    && topEmotesForPicker.length > 0,
-  )
-  const readoutEmotes = minuteReadoutEmotes.length > 0
-    ? minuteReadoutEmotes
-    : canShowStreamEmoteFallback
-      ? topEmotesForPicker
-      : []
-  const readoutEmoteScope = minuteReadoutEmotes.length > 0 ? 'minute' : 'stream'
-
   const chartInteractionRef = useRef<HTMLDivElement | null>(null)
 
   const handleClearChartSelection = useCallback((): void => {
-    setChartHoverOffsetSeconds(null)
+    chartHoverStore.set(null)
     onClearSelection?.()
-  }, [onClearSelection])
+  }, [chartHoverStore, onClearSelection])
 
   useEffect(() => {
     fullTimelineRequestedRef.current = false
@@ -373,27 +350,13 @@ export function RecapTimelineChart({
   }, [activationKey, requestFullTimeline])
 
   useEffect(() => {
-    setChartHoverOffsetSeconds(null)
+    chartHoverStore.set(null)
     setSelectedEmoteKeys([])
     setFocusedSeriesKey(null)
-  }, [chartIdentity])
-
-  useEffect(() => {
-    if (spikeMarkersChoice !== undefined) return
-    let mounted = true
-    void getRecapSpikeMarkersChoice().then(choice => {
-      if (spikeMarkersChoice === undefined) spikeMarkersChoice = choice
-      if (mounted) setSpikesChoice(spikeMarkersChoice ?? null)
-    }).catch(() => {})
-    return () => { mounted = false }
-  }, [])
-
-  const toggleSpikeMarkers = useCallback((): void => {
-    const next = !showPeakMarkers
-    spikeMarkersChoice = next
-    setSpikesChoice(next)
-    void setRecapSpikeMarkersChoice(next).catch(() => {})
-  }, [showPeakMarkers])
+    setShowPeakMarkers(false)
+    setChartWindow('full')
+    setHoveredGameKey(null)
+  }, [chartHoverStore, chartIdentity])
 
   useEffect(() => {
     setChartViewport(resolveViewport({
@@ -409,8 +372,8 @@ export function RecapTimelineChart({
     if (pinOffsetSeconds != null) {
       setEmotePanelExpanded(false)
     }
-    setChartHoverOffsetSeconds(null)
-  }, [pinOffsetSeconds])
+    chartHoverStore.set(null)
+  }, [chartHoverStore, pinOffsetSeconds])
 
   const selectPointAtIndex = useCallback((index: number): void => {
     const rollup = minuteRollups[index]
@@ -421,15 +384,15 @@ export function RecapTimelineChart({
 
   const handleChartSelect = useCallback((index: number): void => {
     selectPointAtIndex(index)
-    setChartHoverOffsetSeconds(null)
-  }, [selectPointAtIndex])
+    chartHoverStore.set(null)
+  }, [chartHoverStore, selectPointAtIndex])
 
   const handleChartMomentSelect = useCallback((peak: ExtensionPeak): void => {
     // A listed moment shows in the Top Moments card, as in the live panel.
     // Any other selects its nearest minute, the same path as a bar click.
     if (!onSelectMoment?.(peak)) selectPointAtIndex(nearestRollupIndex(minuteRollups, reactionAnalyticalOffset(peak)))
-    setChartHoverOffsetSeconds(null)
-  }, [minuteRollups, onSelectMoment, selectPointAtIndex])
+    chartHoverStore.set(null)
+  }, [chartHoverStore, minuteRollups, onSelectMoment, selectPointAtIndex])
 
   function toggleEmotePlot(emote: ExtensionEmote): void {
     const key = emoteSelectionKey(emote)
@@ -478,6 +441,7 @@ export function RecapTimelineChart({
   ])
 
   const resetChartViewport = useCallback((): void => {
+    setChartWindow('full')
     handleChartViewportChange(resolveViewport({
       durationSeconds: chartDurationSeconds,
       zoomSeconds: 'full',
@@ -485,15 +449,31 @@ export function RecapTimelineChart({
     }))
   }, [chartCoverageStartSeconds, chartDurationSeconds, handleChartViewportChange])
 
+  // A Range preset shows that much of the stream around the minute playing,
+  // or else the picked one, or else the stream's end, as on live.
+  const changeChartWindow = (window: ChartTimelineWindow): void => {
+    setChartWindow(window)
+    handleChartViewportChange(resolveViewport({
+      durationSeconds: chartDurationSeconds,
+      zoomSeconds: window === 'full' ? 'full' : CHART_WINDOW_SECONDS[window],
+      anchorSeconds: playheadOffset ?? pinOffsetSeconds ?? chartDurationSeconds,
+      coverageStartSeconds: chartCoverageStartSeconds,
+    }))
+  }
+  const gamesVisibleRange = chartWindow === 'full'
+    ? null
+    : { startOffset: chartViewportForRender.startSeconds, endOffset: chartViewportForRender.endSeconds }
+  const highlightedGameKey = chartHighlightedGameKey(hoveredGameKey, chartGames, chartDurationSeconds, gamesVisibleRange)
+
   const chartRailVisible = shouldShowChartRail(
     chartViewportForRender,
     chartDurationSeconds,
     chartCoverageStartSeconds,
   )
-  const chartAtAvailableRange = chartViewportForRender.startSeconds <= chartCoverageStartSeconds + 5
-    && chartViewportForRender.endSeconds >= chartDurationSeconds - 5
-  const selectedOutsideViewport = pinOffsetSeconds != null
-    && !viewportContainsOffset(chartViewportForRender, pinOffsetSeconds)
+  const atAvailableRange = (view: ChartViewport): boolean => view.startSeconds <= chartCoverageStartSeconds + 5
+    && view.endSeconds >= chartDurationSeconds - 5
+  const chartAtAvailableRange = atAvailableRange(chartViewportForRender)
+  const clampChartView = (view: ChartViewport): ChartViewport => clampViewportToCoverage(view, chartDurationSeconds, chartCoverageStartSeconds)
   const returnToSelected = useCallback((): void => {
     if (pinOffsetSeconds == null || chartDurationSeconds <= 0) return
     if (!hasFullRollups && (!pinRollup || pinRollup.missing)) {
@@ -537,66 +517,20 @@ export function RecapTimelineChart({
       chartCoverageStartSeconds,
     ))
   }, [chartCoverageStartSeconds, chartDurationSeconds, hasFullRollups, pinOffsetSeconds, pinRollup])
-  const chartIsFullRange = chartAtAvailableRange && chartCoverageStartSeconds <= 5
-  const chartRangeStatus = chartIsFullRange
-    ? 'Full stream'
-    : chartAtAvailableRange
-      ? `Available coverage · from ${formatMomentOffset(chartCoverageStartSeconds)}`
-      : `Viewing ${formatMomentOffset(chartViewportForRender.startSeconds)} – ${formatMomentOffset(chartViewportForRender.endSeconds)}`
-  // Preview only for a hover that found its minute, so the video's minute never reads as one.
-  const chartReadoutMode = hoveredRollup && hoveredRollup.offsetSeconds !== pinOffsetSeconds
-    ? 'preview'
-    : pinOffsetSeconds != null
-      ? 'selected'
-      : previewRollup
-        ? 'preview'
-        // Nothing hovered or picked: on a playing VOD the band follows the video.
-        : readoutRollup
-          ? playhead?.paused ? 'paused' : 'playing'
-          : 'idle'
-
+  const rangeStatus = (view: ChartViewport): string => {
+    const atAvailable = atAvailableRange(view)
+    return atAvailable && chartCoverageStartSeconds <= 5
+      ? 'Full stream'
+      : atAvailable
+        ? `Available coverage · from ${formatMomentOffset(chartCoverageStartSeconds)}`
+        : `Viewing ${formatMomentOffset(view.startSeconds)} – ${formatMomentOffset(view.endSeconds)}`
+  }
   return (
     <div ref={chartInteractionRef} className="pulse-rc">
       <StreamActivityChartHeader
         showViewerLegend={showViewerStrip}
         focusedSeriesKey={focusedSeriesKey}
         onToggleSeriesFocus={toggleSeriesFocus}
-        leadingControl={
-          <button
-            type="button"
-            className={`pulse-chart-toggle-btn${showPeakMarkers ? ' pulse-chart-toggle-btn-active' : ''}`}
-            data-chart-action="true"
-            data-chart-moment-toggle="true"
-            disabled={chartPeakMarkers.length === 0}
-            aria-pressed={showPeakMarkers}
-            aria-label={showPeakMarkers ? 'Hide spike markers' : 'Show spike markers'}
-            title={chartPeakMarkers.length > 0
-              ? `${chartPeakMarkerVisibleCount} of ${chartPeakMarkers.length} ranked recap moments in this range`
-              : 'No backend spikes are available yet'}
-            onClick={toggleSpikeMarkers}
-          >
-            Spikes{chartPeakMarkers.length > 0 ? ` · ${chartPeakMarkerVisibleCount}` : ''}
-          </button>
-        }
-        expandControl={
-          <button
-            type="button"
-            className={`pulse-chart-expand-btn${tracesExpanded ? ' pulse-chart-expand-btn-active' : ''}`}
-            onClick={() => {
-              if (tracesExpanded) {
-                setFocusedSeriesKey(null)
-                chartExpansion.reset()
-              } else {
-                chartExpansion.expand()
-              }
-            }}
-            aria-expanded={tracesExpanded}
-            aria-controls={chartRegionId}
-            aria-label={tracesExpanded ? 'Reset stream activity chart' : 'Expand stream activity chart'}
-          >
-            {tracesExpanded ? 'Reset' : 'Expand'}
-          </button>
-        }
         overlayLegend={
           hasPlottedEmotes ? (
             <>
@@ -612,22 +546,20 @@ export function RecapTimelineChart({
                     type="button"
                     className="pulse-chart-overlay-legend-chip"
                     data-chart-action="true"
-                    style={{
-                      borderColor: plotColor,
-                      boxShadow: `inset 2px 0 0 ${plotColor}`,
-                      opacity: isDimmed ? 0.4 : 1,
-                    }}
+                    style={isDimmed ? { opacity: 0.4 } : undefined}
                     aria-label={emote.name}
                     aria-pressed={isFocused}
                     title={isFocused ? 'Show all series' : `Highlight ${emote.name}`}
                     onClick={() => toggleSeriesFocus(overlayKey)}
                   >
+                    <i className="pulse-ch-plot-key" style={{ color: plotColor }} aria-hidden="true" />
                     <PulseEmoteImg
                       emote={emote}
                       backendUrl={backendUrl}
                       width={18}
                       height={18}
                       style={styles.overlayLegendEmoteImg}
+                      eager
                     />
                   </button>
                 )
@@ -636,24 +568,80 @@ export function RecapTimelineChart({
           ) : undefined
         }
       />
+      <GamesPlayedStrip
+        games={chartGames}
+        activationKey={chartIdentity}
+        durationSeconds={chartDurationSeconds}
+        highlightedKey={highlightedGameKey}
+        onHighlightKey={setHoveredGameKey}
+        visibleRange={gamesVisibleRange}
+        plotPadLeft={4}
+        plotPadRight={12}
+        settled
+      />
+      <ChartToolbar
+        rangeValue={chartWindow}
+        rangeOptions={CHART_WINDOW_OPTIONS}
+        onRangeChange={changeChartWindow}
+        expandControl={
+          <span className="pulse-chart-actions">
+            <button
+              type="button"
+              className={`pulse-chart-toggle-btn${showPeakMarkers ? ' pulse-chart-toggle-btn-active' : ''}`}
+              data-chart-action="true"
+              data-chart-moment-toggle="true"
+              disabled={chartPeakMarkers.length === 0}
+              aria-pressed={showPeakMarkers}
+              aria-label={showPeakMarkers ? 'Hide spike markers' : 'Show spike markers'}
+              title={chartPeakMarkers.length > 0
+                ? `${chartPeakMarkerVisibleCount} of ${chartPeakMarkers.length} ranked recap moments in this range`
+                : 'No backend spikes are available yet'}
+              onClick={() => setShowPeakMarkers(on => !on)}
+            >
+              Spikes{chartPeakMarkers.length > 0 ? ` · ${chartPeakMarkerVisibleCount}` : ''}
+            </button>
+            <button
+              type="button"
+              className={`pulse-chart-expand-btn${tracesExpanded ? ' pulse-chart-expand-btn-active' : ''}`}
+              data-chart-action="true"
+              onClick={() => {
+                if (tracesExpanded) {
+                  setFocusedSeriesKey(null)
+                  chartExpansion.reset()
+                } else {
+                  chartExpansion.expand()
+                }
+              }}
+              aria-expanded={tracesExpanded}
+              aria-controls={chartRegionId}
+              aria-label={tracesExpanded ? 'Collapse stream activity chart' : 'Expand stream activity chart'}
+            >
+              {/* Both words share one cell, so the button is as wide either way and the row never shifts. */}
+              <span data-off={tracesExpanded ? '' : undefined}>Expand</span>
+              <span data-off={tracesExpanded ? undefined : ''}>Collapse</span>
+            </button>
+          </span>
+        }
+      />
 
       <div className="pulse-rc-surface" data-chart-surface="true">
-        <ChartReadoutBand
-          mode={chartReadoutMode}
-          offsetSeconds={readoutRollup?.offsetSeconds ?? pinOffsetSeconds}
-          viewerValue={readoutRollup ? extensionRollupViewerCount(readoutRollup) : null}
-          chatValue={readoutRollup?.chatCount}
-          emoteValue={readoutRollup ? minuteEmoteTotal(readoutRollup) : null}
+        <RecapReadout
+          hoverStore={chartHoverStore}
+          minuteRollups={minuteRollups}
+          pinRollup={pinRollup}
+          previewRollup={previewRollup}
+          playheadRollup={playheadRollup}
+          playheadPaused={Boolean(playhead?.paused)}
+          pinOffsetSeconds={pinOffsetSeconds}
+          streamTopEmotes={topEmotesForPicker}
           viewerVisible={showViewerStrip}
-          topEmotes={readoutEmotes}
           backendUrl={backendUrl}
-          emoteScope={readoutEmoteScope}
           onClearSelection={handleClearChartSelection}
         />
         <div className="pulse-rc-stack">
           <PulseOverviewChart
             rollups={minuteRollups}
-            games={recapGames}
+            games={chartGames}
             backendUrl={backendUrl}
             interactionResetKey={`${payload.login}:${payload.streamId ?? payload.vodId ?? ''}`}
             durationSeconds={chartDurationSeconds}
@@ -673,15 +661,15 @@ export function RecapTimelineChart({
             onSelectIndex={handleChartSelect}
             onSelectMoment={handleChartMomentSelect}
             onClearSelection={handleClearChartSelection}
-            onHoverOffsetChange={setChartHoverOffsetSeconds}
+            onHoverOffsetChange={chartHoverStore.set}
             viewport={chartViewportForRender}
             coverageStartSeconds={chartCoverageStartSeconds}
             onViewportChange={handleChartViewportChange}
-            highlightedGameSegmentKey={highlightedGameSegmentKey}
+            onWheelZoomTarget={zoomPreviewStore.set}
+            highlightedGameSegmentKey={highlightedGameKey}
             overlayLines={emoteOverlays}
             peakMarkers={chartPeakMarkers}
             showPeakMarkers={showPeakMarkers}
-            pinOffsets={pins}
             playheadOffsetSeconds={playheadRollup?.offsetSeconds ?? null}
             emptyMessage={chartEmpty || 'Loading the full stream…'}
             // Full history is enrichment for recap too: keep any recent/partial
@@ -690,27 +678,33 @@ export function RecapTimelineChart({
             isLive={false}
           />
         </div>
+        {belowChart}
       </div>
         {chartRailVisible ? (
-          <ChartViewportControls
-            viewport={chartViewportForRender}
-            durationSeconds={chartDurationSeconds}
-            coverageStartSeconds={chartCoverageStartSeconds}
-            rangeLabel={chartRangeStatus}
-            coverageHint={rollupSinceHint}
-            selectedOffsetSeconds={pinOffsetSeconds}
-            onViewportChange={handleChartViewportChange}
-            onReturnToSelected={returnToSelected}
-            onZoomIn={() => changeChartZoom('in')}
-            onZoomOut={() => changeChartZoom('out')}
-            onReset={resetChartViewport}
-            zoomOutDisabled={chartAtAvailableRange}
-            resetDisabled={chartAtAvailableRange}
-            zoomInDisabled={viewportDurationSeconds(chartViewportForRender) <= Math.min(MIN_VIEWPORT_SECONDS, Math.max(0, chartDurationSeconds - chartCoverageStartSeconds))}
-          />
+          <ChartZoomPreview store={zoomPreviewStore} viewport={chartViewportForRender} clamp={clampChartView}>
+            {view => (
+              <ChartViewportControls
+                viewport={view}
+                durationSeconds={chartDurationSeconds}
+                coverageStartSeconds={chartCoverageStartSeconds}
+                rangeLabel={rangeStatus(view)}
+                coverageHint={rollupSinceHint}
+                selectedOffsetSeconds={pinOffsetSeconds}
+                onViewportChange={handleChartViewportChange}
+                onReturnToSelected={returnToSelected}
+                onZoomIn={() => changeChartZoom('in')}
+                onZoomOut={() => changeChartZoom('out')}
+                onReset={resetChartViewport}
+                zoomOutDisabled={atAvailableRange(view)}
+                resetDisabled={atAvailableRange(view)}
+                zoomInDisabled={viewportDurationSeconds(view) <= Math.min(MIN_VIEWPORT_SECONDS, Math.max(0, chartDurationSeconds - chartCoverageStartSeconds))}
+              />
+            )}
+          </ChartZoomPreview>
         ) : null}
 
-      {topEmotesForPicker.length > 0 && plotHost !== null ? portal(
+      {rollupGapNotice ? <p className="pulse-rc-gap">{rollupGapNotice}</p> : null}
+      {topEmotesForPicker.length > 0 ? (
         <div data-chart-action="true">
           <SevenTvEmotePanel
             expanded={emotePanelExpanded}
@@ -727,18 +721,87 @@ export function RecapTimelineChart({
             maxSelected={MAX_PLOTTED_EMOTES}
             rollupsLoading={timelineLoadingFlag}
           />
-        </div>,
-        plotHost,
+        </div>
       ) : null}
-
-      {rollupGapNotice ? <p className="pulse-rc-gap">{rollupGapNotice}</p> : null}
     </div>
   )
 }
 
-/** Into `host` when there is one, else in place. */
-function portal(node: ReactElement, host: HTMLElement | undefined): ReactElement {
-  return host ? createPortal(node, host) : node
+/**
+ * The Past streams readout. Only this subscribes to the chart's hover store,
+ * so moving across minutes re-renders it and not the whole recap chart.
+ */
+function RecapReadout({
+  hoverStore,
+  minuteRollups,
+  pinRollup,
+  previewRollup,
+  playheadRollup,
+  playheadPaused,
+  pinOffsetSeconds,
+  streamTopEmotes,
+  viewerVisible,
+  backendUrl,
+  onClearSelection,
+}: {
+  hoverStore: ChartHoverOffsetStore
+  minuteRollups: ExtensionRollup[]
+  pinRollup: ExtensionRollup | undefined
+  previewRollup: ExtensionRollup | undefined
+  playheadRollup: ExtensionRollup | undefined
+  playheadPaused: boolean
+  pinOffsetSeconds: number | null
+  streamTopEmotes: ExtensionEmote[]
+  viewerVisible: boolean
+  backendUrl: string
+  onClearSelection: () => void
+}) {
+  const chartHoverOffsetSeconds = useChartHoverOffset(hoverStore)
+  const hoveredRollup = useMemo(
+    () => chartHoverOffsetSeconds == null ? undefined : minuteRollups.find(rollup => rollup.offsetSeconds === chartHoverOffsetSeconds),
+    [chartHoverOffsetSeconds, minuteRollups],
+  )
+  const readoutRollup = hoveredRollup ?? pinRollup ?? previewRollup ?? playheadRollup
+
+  const minuteReadoutEmotes = readoutRollup?.topEmotes?.filter(emote => (emote.count ?? 0) > 0) ?? []
+  const canShowStreamEmoteFallback = Boolean(
+    readoutRollup
+    && minuteEmoteTotal(readoutRollup) > 0
+    && streamTopEmotes.length > 0,
+  )
+  const readoutEmotes = minuteReadoutEmotes.length > 0
+    ? minuteReadoutEmotes
+    : canShowStreamEmoteFallback
+      ? streamTopEmotes
+      : []
+  const readoutEmoteScope = minuteReadoutEmotes.length > 0 ? 'minute' : 'stream'
+
+  // Preview only for a hover that found its minute, so the video's minute never reads as one.
+  const mode: ChartReadoutMode = hoveredRollup && hoveredRollup.offsetSeconds !== pinOffsetSeconds
+    ? 'preview'
+    : pinOffsetSeconds != null
+      ? 'selected'
+      : previewRollup
+        ? 'preview'
+        // Nothing hovered or picked: on a playing VOD the band follows the video.
+        : readoutRollup
+          ? playheadPaused ? 'paused' : 'playing'
+          : 'idle'
+
+  return (
+    <ChartReadoutBand
+      mode={mode}
+      offsetSeconds={readoutRollup?.offsetSeconds ?? pinOffsetSeconds}
+      viewerValue={readoutRollup ? extensionRollupViewerCount(readoutRollup) : null}
+      chatValue={readoutRollup?.chatCount}
+      emoteValue={readoutRollup ? minuteEmoteTotal(readoutRollup) : null}
+      viewerVisible={viewerVisible}
+      topEmotes={readoutEmotes}
+      backendUrl={backendUrl}
+      emoteScope={readoutEmoteScope}
+      onClearSelection={onClearSelection}
+    />
+  )
 }
 
 const styles: Record<string, CSSProperties> = {

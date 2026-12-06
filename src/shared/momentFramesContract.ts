@@ -6,7 +6,8 @@
  * The content script owns the data (which moment, where it starts, which game)
  * and leaves an empty element for each picture; the frames script owns the
  * pixels. Frames stay in the tab's memory and are gone when it closes, except
- * the one the worker asks for when a moment is saved or watched. A moment the
+ * the one the worker asks for when a moment is saved or watched (the VOD's own
+ * frame of it, as its card shows, when the tab holds none). A moment the
  * tab holds no frame of shows, in a card or an `exact` row, the exact frame
  * from the VOD's video; else Twitch's VOD tile of it, else the backend's
  * picture (MomentPictureAt), else a card's stand-in (`art`, `emote`).
@@ -77,6 +78,11 @@ export interface MomentPictureWant {
   token: string
   /** The stream the frame must come from; any while unknown (a VOD-only save). */
   stream?: string
+  /**
+   * The moment's VOD. A tab that holds no frame of the moment answers with the
+   * frame its card shows instead: the VOD's own frame of `peak`, 360 px.
+   */
+  vod?: string
   from: number
   to: number
   peak: number

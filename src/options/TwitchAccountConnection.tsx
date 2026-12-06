@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { SupporterAccountState } from '../shared/supporterAccount.ts'
 import type { TwitchProfile, TwitchSignInMode, TwitchSignInOutcome, TwitchSignInRequest, TwitchSignInResponse, TwitchSignInStatus } from '../shared/twitchSignIn.ts'
+import { TESTER_LINK_IN_DEVELOPER } from '../shared/deviceLink.ts'
 import { deviceLinkWithCode } from '../shared/portalLinks.ts'
 import { PulseSectionCard } from '../ui/PulseSectionCard.tsx'
 import type { AccountConnectionModel } from './useAccountConnection.ts'
@@ -31,7 +32,7 @@ const OUTCOME_COPY: Partial<Record<TwitchSignInOutcome, string>> = {
   token_invalid: 'Twitch’s reply could not be verified, so nothing changed. Try again.',
   flow_expired: 'The sign-in took too long. Try again and finish in the Twitch window within a few minutes.',
   pilot_only: 'Twitch sign-in is open to invited testers right now. Free tools work without an account.',
-  link_required: 'This Twitch account isn’t linked to a StreamPulse account yet. Invited testers can connect with a one-time code below instead.',
+  link_required: `This Twitch account isn’t linked to a StreamPulse account yet.${TESTER_LINK_IN_DEVELOPER ? ' Invited testers can connect with a one-time code under Developer instead.' : ''}`,
   identity_in_use: 'That Twitch account already has its own StreamPulse account. We never combine accounts. Contact us if one of them has a membership.',
   account_deleted: 'That StreamPulse account was deleted. Try again in a few minutes to start a new one.',
   signup_unavailable: 'New StreamPulse accounts are paused right now. Your free tools still work; try again later.',

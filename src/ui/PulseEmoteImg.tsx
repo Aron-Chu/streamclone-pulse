@@ -58,11 +58,17 @@ export function PulseEmoteImg({
   )
   const [tooltipOpen, setTooltipOpen] = useState(false)
   const tooltipTimerRef = useRef<number | null>(null)
+  const imgRef = useRef<HTMLImageElement | null>(null)
   const previewId = `pulse-emote-tooltip-${useId().replace(/:/g, '')}`
 
-  useEffect(() => {
+  // A new emote in the same node (a readout chip keyed by place) starts over
+  // in this render, so the old picture never shows for a frame.
+  const [seenCandidateKey, setSeenCandidateKey] = useState(candidateKey)
+  if (seenCandidateKey !== candidateKey) {
+    setSeenCandidateKey(candidateKey)
     setCandidateIndex(0)
-  }, [candidateKey])
+    setResolved(peekProxiedEmoteSrc(candidates[0]))
+  }
 
   const candidate = candidates[candidateIndex]
 
@@ -97,6 +103,17 @@ export function PulseEmoteImg({
     }
   }, [candidate])
 
+  // An in-view picture that has neither drawn nor failed after 8 s counts as failed, so the next
+  // file, then the name's letters, show instead of an empty box. Lazy ones may still be off screen.
+  useEffect(() => {
+    if (!eager || !resolved) return
+    const timer = window.setTimeout(() => {
+      const img = imgRef.current
+      if (img && !(img.complete && img.naturalWidth > 0)) setCandidateIndex(index => index + 1)
+    }, 8000)
+    return () => window.clearTimeout(timer)
+  }, [eager, resolved])
+
   useEffect(() => () => {
     if (tooltipTimerRef.current != null) window.clearTimeout(tooltipTimerRef.current)
   }, [])
@@ -126,6 +143,7 @@ export function PulseEmoteImg({
 
   const content = resolved ? (
     <img
+      ref={imgRef}
       src={resolved}
       alt={previewFocusable && showHoverPreview ? '' : emote.name}
       width={width}

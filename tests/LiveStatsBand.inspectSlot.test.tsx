@@ -1,7 +1,9 @@
+import { JSDOM } from 'jsdom'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { ExtensionPeak, ExtensionRollup, PulsePayload } from '../src/shared/messages.ts'
 import { LiveStatsBand } from '../src/ui/LiveStatsBand.tsx'
+import { ink, theme } from '../src/ui/theme.ts'
 
 function makePayload(peaks: ExtensionPeak[]): PulsePayload {
   return {
@@ -50,7 +52,7 @@ describe('LiveStatsBand chart layout', () => {
     expect(markup).not.toContain('Open Analytics Hub')
   })
 
-  it('keeps Stream Activity, Games Played, chart, and picker in order', () => {
+  it('keeps the Now island, then tools, games, line switches, chart, zoom rail and picker in the chart island', () => {
     const payload = makePayload([refinedPeak])
     payload.games = [
       {
@@ -79,21 +81,24 @@ describe('LiveStatsBand chart layout', () => {
         onPinOffset={vi.fn()}
       />,
     )
-    const activityIdx = markup.indexOf('Stream activity')
-    const gamesIdx = markup.indexOf('data-games-played="true"')
+    // O1: the Now island, then one chart island holding tools, line switches, chart, games and coverage.
+    // Z1 (29 Nov fix board): the zoom rail sits directly under the plot, above the games strip.
+    const nowIdx = markup.indexOf('pulse-now-island')
+    const islandIdx = markup.indexOf('pulse-chart-island')
     const toolbarIdx = markup.indexOf('data-chart-toolbar="true"')
+    const legendIdx = markup.indexOf('data-chart-legend="true"')
     const chartIdx = markup.indexOf('data-testid="pulse-overview-chart"')
+    const gamesIdx = markup.indexOf('data-games-played="true"')
     const viewportIdx = markup.indexOf('data-chart-viewport-controls="true"')
     const plotIdx = markup.indexOf('Plot on chart')
-    expect(activityIdx).toBeGreaterThan(-1)
-    expect(gamesIdx).toBeGreaterThan(-1)
-    expect(toolbarIdx).toBeGreaterThan(-1)
-    expect(chartIdx).toBeGreaterThan(-1)
-    expect(viewportIdx).toBeGreaterThan(-1)
-    expect(plotIdx).toBeGreaterThan(-1)
-    expect(activityIdx).toBeLessThan(gamesIdx)
-    expect(gamesIdx).toBeLessThan(toolbarIdx)
-    expect(toolbarIdx).toBeLessThan(chartIdx)
+    for (const idx of [nowIdx, islandIdx, toolbarIdx, legendIdx, chartIdx, gamesIdx, viewportIdx, plotIdx]) expect(idx).toBeGreaterThan(-1)
+    expect(markup).not.toContain('Stream activity')
+    expect(nowIdx).toBeLessThan(islandIdx)
+    expect(islandIdx).toBeLessThan(toolbarIdx)
+    // Games played sit between the range row and the chart's key, where they were before (Aron, 1 Dec).
+    expect(toolbarIdx).toBeLessThan(gamesIdx)
+    expect(gamesIdx).toBeLessThan(legendIdx)
+    expect(legendIdx).toBeLessThan(chartIdx)
     expect(chartIdx).toBeLessThan(viewportIdx)
     expect(chartIdx).toBeLessThan(plotIdx)
     expect(markup.indexOf('data-chart-moment-toggle="true"')).toBeGreaterThan(toolbarIdx)
@@ -222,6 +227,37 @@ describe('LiveStatsBand chart layout', () => {
     expect(markup).not.toContain('>0 · 5m')
   })
 
+  it('reads a minute that closes late as on time, not as a delay', () => {
+    const payload = makePayload([])
+    // Samples come with the chat minutes, which close a minute or two behind the clock.
+    payload.rollups = payload.rollups.map((rollup, i) => ({ ...rollup, viewerCount: 1_000 + i * 10 }))
+    payload.currentOffsetSeconds = 700
+    const markup = renderToStaticMarkup(
+      <LiveStatsBand payload={payload} backendUrl="https://api.streampulse.stream" currentOffsetSeconds={700} isLive />,
+    )
+    expect(markup).not.toContain('Viewer timeline delayed')
+    expect(markup).not.toContain('— · 5m')
+  })
+
+  it('says a viewer delay in amber, and paused updates in the muted grey', () => {
+    const statusColor = (markup: string, text: string) => markup.match(new RegExp(`<span style="([^"]*)">${text}</span>`))?.[1]
+      .split(';').find(rule => rule.startsWith('color:'))?.slice('color:'.length)
+    const delayed = makePayload([])
+    delayed.rollups = delayed.rollups.map(rollup => ({ ...rollup, viewerCount: 1_000 }))
+    delayed.currentOffsetSeconds = 900
+    const late = renderToStaticMarkup(
+      <LiveStatsBand payload={delayed} backendUrl="https://api.streampulse.stream" currentOffsetSeconds={900} isLive />,
+    )
+    expect(statusColor(late, 'Viewer timeline delayed')).toBe(ink('#fcd34d'))
+    const paused = makePayload([])
+    paused.helixEnabled = true
+    paused.currentOffsetSeconds = 60
+    const off = renderToStaticMarkup(
+      <LiveStatsBand payload={paused} backendUrl="https://api.streampulse.stream" currentOffsetSeconds={60} isLive autoUpdate={false} />,
+    )
+    expect(statusColor(off, 'Viewer updates paused')).toBe(theme.textMuted)
+  })
+
   it('names the missing 5m change, not the count, when the count has no known age', () => {
     const markup = renderToStaticMarkup(
       <LiveStatsBand
@@ -232,8 +268,9 @@ describe('LiveStatsBand chart layout', () => {
         liveMetadata={{ available: true, isLive: true, viewerCount: 1_200 }}
       />,
     )
-    expect(markup).toContain('1,200')
-    expect(markup).toContain('5m change unknown')
+    // Each digit of a number is its own element (it rolls when it changes).
+    expect(new JSDOM(markup).window.document.body.textContent).toContain('1,200')
+    expect(markup).toContain('unknown · 5m')
     expect(markup).not.toContain('5m · unavailable')
   })
 
@@ -251,7 +288,9 @@ describe('LiveStatsBand chart layout', () => {
     )
     expect(idle).not.toContain('data-chart-inspector-owner="activity-chart"')
     expect(idle).toContain('data-chart-readout-state="idle"')
-    expect(idle).toContain('Hover the chart to inspect a minute')
+    // The Now island reads the latest numbers while nothing is pointed at.
+    expect(idle).toMatch(/Right now|Latest minute/)
+    expect(idle).not.toMatch(/pulse-now-back"[^>]*data-on/)
   })
 
   it('keeps the rail and zoom controls visible for a short full-range chart', () => {
@@ -320,8 +359,9 @@ describe('LiveStatsBand chart layout', () => {
 
     expect(markup).not.toContain('data-chart-locked-index=')
     expect(markup).toContain('data-chart-inspector-owner="activity-chart"')
-    expect(markup).toContain('777 chat')
-    expect(markup).toContain('14 emotes')
+    // Each figure's number is its own white run before the unit (board A).
+    expect(markup).toContain('<b class="pulse-sel-fig">777</b> chat')
+    expect(markup).toContain('<b class="pulse-sel-fig">14</b> emotes')
   })
 
   it('updates the pinned chart index when the selected offset changes', () => {
@@ -488,7 +528,7 @@ describe('LiveStatsBand chart layout', () => {
       />,
     )
     expect(markup).toContain('data-viewer-sample-state="sampled"')
-    expect(markup).toContain('0 viewers')
+    expect(markup).toContain('<b class="pulse-sel-fig">0</b> viewers')
     expect(markup).not.toContain('Viewers not sampled')
   })
 
@@ -510,10 +550,13 @@ describe('LiveStatsBand chart layout', () => {
         onPinOffset={vi.fn()}
       />,
     )
-    expect(markup).toContain('data-viewer-sample-marker="start"')
+    expect(markup).not.toContain('data-viewer-sample-marker="start"')
     expect(markup).toContain('data-viewer-sample-marker="end"')
-    expect(markup).toContain('Viewer tracking began')
+    expect(markup).not.toContain('Viewer tracking began')
     expect(markup).toContain('Viewer tracking ended')
-    expect(markup).toContain('Viewer data 0:03:00–0:07:00')
+    // O1's coverage line: an ended stream's muted dot, and the viewer interval
+    // in words because it is narrower than the recorded minutes.
+    expect(markup).toMatch(/data-chart-coverage-hint="true" data-tone="done"/)
+    expect(markup).toMatch(/· viewers [^<·]+–[^<·]+<\/span>/)
   })
 })

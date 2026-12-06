@@ -9,6 +9,7 @@ import { PulseMomentRow } from '../src/ui/PulseMomentRow.tsx'
 import { SelectedMomentCard } from '../src/ui/SelectedMomentCard.tsx'
 import { sendBackgroundMessage } from '../src/content/bridge.ts'
 import type { PulseBookmark } from '../src/shared/messages.ts'
+import { EXIT_MS } from '../src/ui/useExitPresence.ts'
 vi.mock('../src/content/bridge.ts', () => ({ sendBackgroundMessage: vi.fn() }))
 // Sign in with Twitch is a compile-time switch; each test picks the build it describes.
 const signIn = vi.hoisted(() => ({ on: true }))
@@ -42,6 +43,12 @@ async function panel(children: ReactNode, context: Context = {}) {
 const card = (context?: Context) => panel(<SelectedMomentCard point={point} backendUrl={API} onJump={() => undefined} onAnalytics={() => undefined} />, context)
 const bookmark = () => host.querySelector<HTMLButtonElement>('[data-moment-action="bookmark"]')
 const toast = () => host.querySelector<HTMLElement>('.pulse-bookmark-toast')
+/** A dismissed toast plays its exit, out of the way, before it is removed. */
+async function afterExit() {
+  expect(toast()?.classList.contains('pulse-exit')).toBe(true)
+  expect(toast()?.getAttribute('aria-hidden')).toBe('true')
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, EXIT_MS + 20)) })
+}
 async function press(target: HTMLElement | null) {
   if (!target) throw new Error('Missing control')
   await act(async () => target.click())
@@ -103,6 +110,12 @@ it('saves the stream offset after a dedupe preflight, then shows it saved on the
   expect(bookmark()?.getAttribute('data-moment-save-state')).toBe('saved')
   expect(bookmark()?.getAttribute('aria-pressed')).toBe('true')
   expect(bookmark()?.getAttribute('aria-label')).toBe('Saved moment at about 0:02:00')
+})
+
+it('has no Share button: the card offers Jump and Save only', async () => {
+  await card()
+  expect(host.querySelector('[data-moment-inspector-action="card"]')).toBeNull()
+  expect([...host.querySelectorAll('.pulse-sel-actions button')].some(button => /share/i.test(button.textContent ?? ''))).toBe(false)
 })
 
 it('offers no bookmark outside the panel, as on demo cards', async () => {
@@ -196,6 +209,7 @@ it('puts a removed bookmark back with Undo', async () => {
     login: 'xqc', streamId: '123456', offsetSeconds: 120, label: 'Chat spike', source: 'extension',
   } }])
   expect(bookmark()?.getAttribute('data-moment-save-state')).toBe('saved')
+  await afterExit()
   expect(toast()).toBeNull()
 })
 
@@ -221,6 +235,7 @@ it('takes a save back with Undo', async () => {
   await press(host.querySelector('[data-bookmark-toast-action="undo"]'))
   expect(calls('REMOVE_BOOKMARK')).toEqual([{ type: 'REMOVE_BOOKMARK', id: 'one', login: 'xqc', streamId: '123456' }])
   expect(bookmark()?.getAttribute('data-moment-save-state')).toBe('ready')
+  await afterExit()
   expect(toast()).toBeNull()
 })
 
@@ -397,6 +412,8 @@ describe('the toast', () => {
     await act(async () => vi.advanceTimersByTime(5900))
     expect(toast()).not.toBeNull()
     await act(async () => vi.advanceTimersByTime(200))
+    expect(toast()?.classList.contains('pulse-exit')).toBe(true)
+    await act(async () => vi.advanceTimersByTime(EXIT_MS))
     expect(toast()).toBeNull()
   })
   it('waits while the pointer is on it', async () => {
@@ -406,6 +423,7 @@ describe('the toast', () => {
     expect(toast()).not.toBeNull()
     await act(async () => toast()?.dispatchEvent(new MouseEvent('mouseout', { bubbles: true })))
     await act(async () => vi.advanceTimersByTime(6100))
+    await act(async () => vi.advanceTimersByTime(EXIT_MS))
     expect(toast()).toBeNull()
   })
   it('reads "Saved at …  Undo  View", and View opens My Moments on Saved', async () => {
@@ -422,6 +440,44 @@ describe('the toast', () => {
     expect(host.querySelector('.pulse-bookmark-toast-text')?.textContent).toBe('Added to History.')
     await press(host.querySelector('[data-bookmark-toast-action="view"]'))
     expect(sendBackgroundMessage).toHaveBeenLastCalledWith({ type: 'OPEN_SETTINGS_HOST', section: 'moments-history' })
+  })
+  it('D1: a save or a View on a tab that lost the extension says so and offers only Reload page', async () => {
+    const reload = vi.fn()
+    const location = window.location
+    Object.defineProperty(window, 'location', { configurable: true, value: { ...location, reload } })
+    try {
+      vi.mocked(sendBackgroundMessage).mockResolvedValue({ ok: false, error: 'extension_context_invalidated' } as never)
+      await card()
+      await press(bookmark())
+      expect(toast()?.getAttribute('role')).toBe('alert')
+      expect(host.querySelector('.pulse-bookmark-toast-text')?.textContent).toBe('Extension disconnected. Reload the page to bookmark.')
+      expect([...toast()!.querySelectorAll('button')].map(b => b.textContent)).toEqual(['Reload page'])
+      await press(host.querySelector('[data-bookmark-toast-action="reload"]'))
+      expect(reload).toHaveBeenCalledTimes(1)
+    } finally {
+      Object.defineProperty(window, 'location', { configurable: true, value: location })
+    }
+  })
+  it('D1: My Moments from a disconnected tab says so instead of "Try again"; any other failure still says try again', async () => {
+    vi.mocked(sendBackgroundMessage).mockResolvedValue({ ok: false, error: 'request_failed' } as never)
+    await panel(<MyMomentsLink />)
+    await act(async () => { host.querySelector<HTMLButtonElement>('[data-moment-action="open-library"]')!.click(); await new Promise(resolve => setTimeout(resolve, 5)) })
+    expect(host.querySelector('.pulse-bookmark-toast-text')?.textContent).toBe('Could not open settings. Try again.')
+    vi.mocked(sendBackgroundMessage).mockResolvedValue({ ok: false, error: 'extension_context_invalidated' } as never)
+    await act(async () => { host.querySelector<HTMLButtonElement>('[data-moment-action="open-library"]')!.click(); await new Promise(resolve => setTimeout(resolve, 5)) })
+    expect(host.querySelector('.pulse-bookmark-toast-text')?.textContent).toBe('Extension disconnected.')
+    expect([...toast()!.querySelectorAll('button')].map(b => b.textContent)).toEqual(['Reload page'])
+  })
+  it('lets the History notice go sooner than a save, as it has nothing to undo (Aron, 1 Dec)', async () => {
+    vi.useFakeTimers()
+    await act(async () => root.render(
+      <MomentBookmarksProvider login="xqc" streamId="123456" notice={{ key: 1, text: 'Added to History.' }}><MomentBookmarkToast /></MomentBookmarksProvider>))
+    await act(async () => vi.advanceTimersByTime(3400))
+    expect(toast()?.classList.contains('pulse-exit')).toBe(false)
+    await act(async () => vi.advanceTimersByTime(200))
+    expect(toast()?.classList.contains('pulse-exit')).toBe(true)
+    await act(async () => vi.advanceTimersByTime(EXIT_MS))
+    expect(toast()).toBeNull()
   })
 })
 
@@ -506,4 +562,88 @@ it('PAGE-1: a live save without a findable archive still saves, stream-only', as
   const save = calls('SAVE_BOOKMARK')[0] as { bookmark: Record<string, unknown> }
   expect(save.bookmark).not.toHaveProperty('vodId')
   expect(toast()?.textContent).toContain('Saved at 0:02:00')
+})
+
+describe('saves changed outside the panel', () => {
+  const covered = (on: boolean) => act(async () => root.render(
+    <MomentBookmarksProvider login="xqc" streamId="123456" covered={on}>
+      <SelectedMomentCard point={point} backendUrl={API} onJump={() => undefined} onAnalytics={() => undefined} />
+    </MomentBookmarksProvider>,
+  ))
+  const listed = (...answers: PulseBookmark[][]) => {
+    const queue = [...answers]
+    vi.mocked(sendBackgroundMessage).mockImplementation(async request =>
+      request.type === 'LIST_BOOKMARKS' ? { type: 'BOOKMARKS', items: queue.length > 1 ? queue.shift()! : queue[0] } : { type: 'MOMENT_FRAMES_SCRIPT', script: '' } as never)
+  }
+
+  it('a save removed in My Moments stops showing as saved once My Moments closes', async () => {
+    runtime()
+    listed([item], [])
+    await covered(false)
+    expect(bookmark()?.getAttribute('data-moment-save-state')).toBe('saved')
+    expect(calls('LIST_BOOKMARKS')).toHaveLength(1)
+    await covered(true)
+    expect(calls('LIST_BOOKMARKS')).toHaveLength(1)
+    await covered(false)
+    expect(calls('LIST_BOOKMARKS')).toHaveLength(2)
+    expect(bookmark()?.getAttribute('data-moment-save-state')).not.toBe('saved')
+  })
+
+  it('reads the saves again when the tab comes back into view', async () => {
+    runtime()
+    listed([], [item])
+    await covered(false)
+    expect(bookmark()?.getAttribute('data-moment-save-state')).not.toBe('saved')
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+    expect(bookmark()?.getAttribute('data-moment-save-state')).toBe('saved')
+  })
+
+  it('a longer listing adds to what is shown and drops nothing', async () => {
+    runtime()
+    const other = { ...item, id: 'two', offsetSeconds: 4000 }
+    vi.mocked(sendBackgroundMessage).mockImplementation(async request =>
+      request.type === 'LIST_BOOKMARKS'
+        ? calls('LIST_BOOKMARKS').length === 1 ? { type: 'BOOKMARKS', items: [item] } : { type: 'BOOKMARKS', items: [other], nextCursor: 'more' }
+        : { type: 'MOMENT_FRAMES_SCRIPT', script: '' } as never)
+    await covered(false)
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+    expect(calls('LIST_BOOKMARKS')).toHaveLength(2)
+    expect(bookmark()?.getAttribute('data-moment-save-state')).toBe('saved')
+  })
+
+  /** LIST_BOOKMARKS answers in call order; a function answer is held until the test lets it go. */
+  function answers(...list: (PulseBookmark[] | Promise<PulseBookmark[]>)[]) {
+    vi.mocked(sendBackgroundMessage).mockImplementation(async request => {
+      if (request.type === 'SAVE_BOOKMARK') return { type: 'BOOKMARK', item }
+      if (request.type !== 'LIST_BOOKMARKS') return { type: 'MOMENT_FRAMES_SCRIPT', script: '' } as never
+      const next = list[calls('LIST_BOOKMARKS').length - 1] ?? []
+      return { type: 'BOOKMARKS', items: await next }
+    })
+  }
+  const held = () => { let release!: (items: PulseBookmark[]) => void; const promise = new Promise<PulseBookmark[]>(resolve => { release = resolve }); return { promise, release } }
+
+  it('an older listing that answers last does not bring a removed save back', async () => {
+    runtime()
+    const late = held()
+    answers([item], late.promise, [])
+    await covered(false)
+    await covered(true)
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')) }) // asked before the removal
+    await covered(false) // My Moments closed after removing it
+    expect(bookmark()?.getAttribute('data-moment-save-state')).not.toBe('saved')
+    await act(async () => { late.release([item]) })
+    expect(bookmark()?.getAttribute('data-moment-save-state')).not.toBe('saved')
+  })
+
+  it('a listing asked for before a save on the card does not undo it', async () => {
+    runtime()
+    const late = held()
+    answers(late.promise, [])
+    await covered(false)
+    await press(bookmark())
+    expect(calls('SAVE_BOOKMARK')).toHaveLength(1)
+    expect(bookmark()?.getAttribute('data-moment-save-state')).toBe('saved')
+    await act(async () => { late.release([]) })
+    expect(bookmark()?.getAttribute('data-moment-save-state')).toBe('saved')
+  })
 })

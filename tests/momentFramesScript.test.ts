@@ -3,9 +3,13 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 import { MESSAGE_SENDER_SCOPE } from '../src/background/pulseBroadcastTargets.ts'
-import { MOMENT_FRAMES_SCRIPT_FILE, injectMomentFrames } from '../src/background/momentFramesScript.ts'
+import { HOSTED_CHUNK_FILES, injectHostedChunk, type ChunkScripting } from '../src/background/injectChunk.ts'
 import { parseBackgroundRequest } from '../src/shared/parseBackgroundRequest.ts'
 import { contentScriptModules } from './helpers/contentGraph.ts'
+
+// The worker injects every on-request script through one helper (src/background/injectChunk.ts).
+const injectMomentFrames = (scripting: ChunkScripting, sender: chrome.runtime.MessageSender, enabled: () => Promise<boolean>) => injectHostedChunk(scripting, sender, 'MOMENT_FRAMES_SCRIPT', enabled)
+const MOMENT_FRAMES_SCRIPT_FILE = HOSTED_CHUNK_FILES.MOMENT_FRAMES_SCRIPT
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const tab = { id: 42 } as chrome.tabs.Tab

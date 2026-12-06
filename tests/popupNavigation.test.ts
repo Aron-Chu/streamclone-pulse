@@ -7,13 +7,26 @@ describe('toolbar popup ownership', () => {
 
     expect(source).toContain('Open Twitch')
     expect(source).toContain('Open analytics hub')
-    expect(source).toContain('openHubAnalytics(backendUrl)')
+    // D2: the Hub is a real link built by the shared helper, and the popup has no Discord row (D1).
+    expect(source).toContain('href={buildHubAnalyticsUrl(defaultWebAnalyticsBaseUrlForApi(backendUrl))')
+    expect(source).not.toMatch(/discord/i)
     expect(source).toContain('Open settings')
     expect(source).toContain("section: 'pulse'")
     expect(source).toContain('installedExtensionVersion')
     expect(source).not.toContain('getChatClosedPulseDockEnabled')
     expect(source).not.toContain('setChatClosedPulseDockEnabled')
     expect(source).not.toContain('Settings live in the Pulse sidebar')
+  })
+
+  it('opens an offline channel on Analytics in one click and leaves the live button alone', () => {
+    const source = readFileSync(new URL('../src/popup/popup.tsx', import.meta.url), 'utf8')
+
+    // Offline and charted: the primary button is the channel's Analytics, built by the shared link helper.
+    expect(source).toContain('(noPanel || (summary && !isLive && !notCharted))')
+    expect(source).toContain('{login} on Analytics <ExternalIcon />')
+    expect(source).toContain('analyticsHref={buildAnalyticsUrl({ webAnalyticsBaseUrl: defaultWebAnalyticsBaseUrlForApi(backendUrl), channelLogin: view.login })')
+    // Live (and an unloaded summary) still gets the Pulse panel button.
+    expect(source).toContain('data-popup-action="open-pulse" onClick={onOpen}')
   })
 
   it('reads channel data through the worker and never writes Twitch pages', () => {

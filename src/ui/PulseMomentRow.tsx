@@ -52,7 +52,8 @@ export function PulseMomentRow({
   const collecting = point.collecting
   // Viewers first when known, then the rates (chat/min, emotes/min).
   const counts = momentMetricsParts(point)
-  const viewers = !counts[0]!.includes('/') && counts.shift()
+  // Only the viewer figure goes in the viewer slot; "No chat read" stays with the rates.
+  const viewers = counts[0]!.endsWith(' viewers') && counts.shift()
   const bookmarks = useMomentBookmarks()
   const saved = !collecting && bookmarks?.canSave === true && bookmarks.savedFor({ kind: 'moment', offsetSeconds: analyticalOffset }) != null
   const ref = useRef<HTMLButtonElement>(null)
@@ -152,10 +153,12 @@ export function PulseMomentRow({
       data-chart-action="true"
       // A pick by keyboard moves focus to the card's Jump; Escape there
       // brings it back to the row (J1). A pointer pick leaves focus alone.
+      // No scroll of its own: the card is still growing (MomentCardSlot), and
+      // the panel already scrolls to show it on the same curve.
       onClick={event => {
         onSelect(point)
         if (!event.detail && !selected) {
-          requestAnimationFrame(() => ref.current?.parentElement?.parentElement?.querySelector<HTMLElement>('[data-moment-inspector-action="jump"]')?.focus())
+          requestAnimationFrame(() => ref.current?.parentElement?.parentElement?.querySelector<HTMLElement>('[data-moment-inspector-action="jump"]')?.focus({ preventScroll: true }))
         }
       }}
       onMouseEnter={() => onHighlight(analyticalOffset)}

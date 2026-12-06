@@ -1,4 +1,4 @@
-import type { SettingsHostSection, SettingsHostTarget } from '../shared/messages.ts'
+import type { SettingsHostTarget } from '../shared/messages.ts'
 
 export type { SettingsHostSection } from '../shared/messages.ts'
 

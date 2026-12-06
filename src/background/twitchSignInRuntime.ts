@@ -1,4 +1,5 @@
 import { TWITCH_SIGNIN_ENABLED } from '../shared/twitchSignIn.ts'
+import { ACCOUNT_SELF_SERVICE_ENABLED } from '../shared/accountSelfService.ts'
 import { ACCOUNT_BACKEND_URL, accountRequestsAllowed, bindTwitchStepUp, supporterAccount, twitchSignInMetaRecord } from './supporterAccountRuntime.ts'
 import { TwitchSignIn, twitchSurface, type WebAuthFlowDetails } from './twitchSignIn.ts'
 import { accountHooks } from './accountHooks.ts'
@@ -20,9 +21,12 @@ const surface = twitchSurface(target, runtimeUrl, typeof navigator === 'undefine
 
 const PROFILE_KEY = 'pulseTwitchProfile'
 let memoryProfile: unknown = null
+const DELETE_MARK_KEY = 'pulseAccountDeleteSentAt'
+let memoryDeleteMark: unknown = null
 
 export const twitchSignIn = new TwitchSignIn({
   enabled: TWITCH_SIGNIN_ENABLED,
+  selfService: ACCOUNT_SELF_SERVICE_ENABLED,
   account: supporterAccount,
   fetch: (input, init) => fetch(input, init),
   launchWebAuthFlow: typeof identity?.launchWebAuthFlow === 'function' ? details => identity.launchWebAuthFlow!(details) : undefined,
@@ -48,6 +52,20 @@ export const twitchSignIn = new TwitchSignIn({
       if (!session) { memoryProfile = value; return }
       if (value == null) await session.remove(PROFILE_KEY)
       else await session.set({ [PROFILE_KEY]: value })
+    },
+  },
+  // When a delete was last sent: session storage, so it outlives a worker
+  // restart but not the browser session.
+  deleteMark: !ACCOUNT_SELF_SERVICE_ENABLED ? undefined : {
+    read: async () => {
+      const session = chrome.storage?.session
+      if (!session) return memoryDeleteMark
+      return (await session.get(DELETE_MARK_KEY))[DELETE_MARK_KEY] ?? null
+    },
+    write: async value => {
+      const session = chrome.storage?.session
+      if (!session) { memoryDeleteMark = value; return }
+      await session.set({ [DELETE_MARK_KEY]: value })
     },
   },
   flushAccount: () => accountHooks.flush(),

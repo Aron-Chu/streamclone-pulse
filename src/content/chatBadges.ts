@@ -146,9 +146,11 @@ function start(): ChatBadgesInstance {
 // registers, and a registered script also runs on the next load. An instance
 // left behind by a reloaded extension is torn down and replaced.
 const existing = globalThis.__pulseChatBadges
-if (existing?.alive()) existing.refresh()
+// Checked by shape: a page element with this id can show through window's named access.
+const live = typeof existing?.alive === 'function'
+if (live && existing.alive()) existing.refresh()
 else {
-  existing?.teardown()
+  if (typeof existing?.teardown === 'function') existing.teardown()
   globalThis.__pulseChatBadges = start()
 }
 

@@ -26,6 +26,8 @@ export interface LibraryMoment extends MomentReference {
   historyExpiresAt?: number
   note: string
   collectionId?: string
+  /** History entries only: the game the panel showed when it was watched, kept on this device (src/shared/keptGame.ts). */
+  game?: import('../../shared/keptGame.ts').KeptGame
 }
 export interface LibraryPreferences { captureHistory: boolean; retentionDays: 7 | 30 | 90 }
 export interface LibraryCollection { id: string; name: string }
@@ -56,7 +58,8 @@ export type MomentInteraction =
   | { kind: 'selected' | 'opened-link' | 'seek-failed'; reference: MomentReference }
   | { kind: 'seek-confirmed'; reference: MomentReference; occurredAt: number; incognito: boolean }
 export type LibraryCommand =
-  | { kind: 'save'; reference: MomentReference }
+  /** `savedAt`: Undo of a remove puts the save back with the time it had; a plain Save omits it and is stamped now. */
+  | { kind: 'save'; reference: MomentReference; savedAt?: number }
   | { kind: 'unsave'; id: string }
   | { kind: 'edit'; id: string; note: string; collectionId?: string }
   | { kind: 'clear-history' }
@@ -129,11 +132,11 @@ export function replayAvailability(m: Pick<MomentReference, 'vodId' | 'offsetSec
 }
 /**
  * H2: what a My Moments row says about its replay, and what its main button
- * does. A replay that plays is watched; one not linked yet is previewed; one
- * that may be gone opens the channel instead.
+ * does. A replay that plays is watched, with no chip: its Watch button says so.
+ * One not linked yet is previewed; one that may be gone opens the channel instead.
  */
-export function rowReplay(moment: MomentReference): { chip: string; tone: 'ok' | 'wait' | 'gone'; main: 'watch' | 'preview' | 'channel' } {
-  return replayUrl(moment) ? { chip: 'Replay ready', tone: 'ok', main: 'watch' }
+export function rowReplay(moment: MomentReference): { chip?: string; tone: 'ok' | 'wait' | 'gone'; main: 'watch' | 'preview' | 'channel' } {
+  return replayUrl(moment) ? { tone: 'ok', main: 'watch' }
     : moment.availability === 'unavailable' ? { chip: 'Replay may be gone', tone: 'gone', main: 'channel' }
       : { chip: 'Replay not linked yet', tone: 'wait', main: 'preview' }
 }

@@ -2,13 +2,15 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { PastVodsSection } from '../src/ui/PastVodsSection.tsx'
 import { Overlay } from '../src/ui/Overlay.tsx'
 import { overlayBaseStyles } from '../src/ui/overlayStyles.ts'
 import { shadowStyles } from '../src/ui/theme.ts'
 import { PanelErrorBoundary } from '../src/ui/PanelErrorBoundary.tsx'
 import { StreamRecapSection } from '../src/ui/StreamRecapSection.tsx'
 import { CoverageCard } from '../src/ui/CoverageCard.tsx'
-import { PulseSettingsPanel } from '../src/ui/PulseSettingsPanel.tsx'
+import { SettingsWindow } from '../src/ui/settingsWindow/SettingsWindow.tsx'
+import { resetSupporterAppearanceForTests } from '../src/ui/useSupporterAppearance.ts'
 import { sendBackgroundMessage } from '../src/content/bridge.ts'
 import offlinePulse from './e2e/fixtures/api/pulse-offline.json'
 import { EXTENSION_RECONNECT_MESSAGE } from '../src/shared/backgroundResponse.ts'
@@ -21,6 +23,11 @@ vi.mock('../src/content/bridge.ts', () => ({
   sendBackgroundMessage: vi.fn(async () => ({ ok: false })),
 }))
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+// jsdom has no modal dialogs; browser runs cover focus and Escape.
+Object.defineProperties(HTMLDialogElement.prototype, {
+  showModal: { configurable: true, value() { this.setAttribute('open', '') } },
+  close: { configurable: true, value() { this.removeAttribute('open') } },
+})
 
 const CHANNEL: TwitchPageContext = { kind: 'channel', login: 'fixturechan', vodId: null }
 const VOD: TwitchPageContext = { kind: 'vod', login: null, vodId: '2806037629' }
@@ -56,14 +63,16 @@ describe('Overlay load, error and dock states', () => {
   let root: Root
 
   beforeEach(() => {
+    // As if the worker had already injected content/recap.js.
+    globalThis.__pulseRecap = { StreamRecapSection, PastVodsSection }
     const storage = { get: vi.fn(async () => ({})), set: vi.fn(async () => {}) }
     vi.stubGlobal('chrome', {
       runtime: { id: 'test', getManifest: () => ({ version: '0.2.1' }), getURL: (path: string) => path },
       storage: { sync: storage, local: storage, session: storage, onChanged: { addListener: vi.fn(), removeListener: vi.fn() } },
     })
     vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
-    // As if the worker had already injected content/quick-settings.js.
-    globalThis.__pulseQuickSettings = PulseSettingsPanel
+    // As if the worker had already injected content/settings-window.js.
+    globalThis.__pulseSettingsWindow = SettingsWindow
     node = document.createElement('div')
     document.body.append(node)
     root = createRoot(node)
@@ -73,9 +82,11 @@ describe('Overlay load, error and dock states', () => {
     act(() => root.unmount())
     node.remove()
     vi.mocked(sendBackgroundMessage).mockImplementation(async () => ({ ok: false }))
-    delete globalThis.__pulseQuickSettings
-    delete globalThis.__pulseQuickSettingsHost
+    delete globalThis.__pulseSettingsWindow
+    delete globalThis.__pulseSettingsWindowHost
     vi.useRealTimers()
+    delete globalThis.__pulseRecap
+    delete globalThis.__pulseRecapHost
     vi.unstubAllGlobals()
   })
 
@@ -151,10 +162,10 @@ describe('Overlay load, error and dock states', () => {
       expect(collapsed?.style.width).toBe('100%')
       expect(collapsed?.style.height).toBe('100%')
 
+      // Inside chat ignores a saved Mini: the lit Pulse tab shows the full panel, never a strip over chat.
       await render({ effectivePlacement: 'sidebar', sidebarSnapped: true, sidebarPart: 'body', sidebarTab: 'pulse', overlayMode: 'mini' })
-      const mini = node.querySelector<HTMLElement>('section[aria-label="StreamPulse mini overlay"]')
-      expect(mini?.style.width).toBe('100%')
-      expect(mini?.style.height).toBe('100%')
+      expect(node.querySelector('section[aria-label="StreamPulse mini overlay"]')).toBeNull()
+      expect(node.querySelector('[aria-label="StreamPulse overlay"]')).not.toBeNull()
     })
   })
 
@@ -516,38 +527,48 @@ describe('Overlay load, error and dock states', () => {
     })
   })
 
-  describe('LIFE-5 / TWI-6: quick settings never names the internal VOD placeholder', () => {
+  describe('LIFE-5 / TWI-6: the Settings window never names the internal VOD placeholder', () => {
     async function openSettings(): Promise<void> {
       const entry = node.querySelector<HTMLButtonElement>('button[data-pulse-settings-entry="bottom-bar"]')
       expect(entry).not.toBeNull()
       await act(async () => { entry!.click() })
-      expect(text()).toContain('Quick settings')
+      // The window is a modal dialog outside the panel, straight under Pulse's root (here the page's body).
+      expect(document.querySelector('#pulse-sw[open]')).not.toBeNull()
+      expect(entry!.getAttribute('aria-expanded')).toBe('true')
+      expect(document.body.textContent).not.toContain('__vod__')
     }
 
-    it('leaves out the channel card while the VOD owner is unknown', async () => {
+    it('leaves the placeholder out of the menu and the header while the VOD owner is unknown', async () => {
       await render({
         context: VOD,
         login: '__vod__:2806037629',
+        backendUrl: 'https://api.streampulse.stream',
         vodPulse: vodStatus('missing', 'No replay analytics have been indexed for this VOD yet.'),
         vodPulseLoading: false,
       })
       await openSettings()
-      expect(node.querySelector('.pulse-settings-channel')).toBeNull()
+      expect(node.querySelector('.pulse-channel-link')).toBeNull()
       expect(text()).not.toContain('__vod__')
     })
 
-    it('still shows the channel card once the VOD names its channel', async () => {
+    it('names the channel in the header, as a link to its page, once the VOD names it', async () => {
       await render({
         context: VOD,
         login: 'fixturechan',
+        backendUrl: 'https://api.streampulse.stream',
         vodPulse: vodStatus('missing', 'No replay analytics have been indexed for this VOD yet.'),
         vodPulseLoading: false,
       })
+      const link = node.querySelector<HTMLAnchorElement>('a.pulse-channel-link')
+      expect(link?.textContent).toBe('fixturechan')
+      expect(link?.getAttribute('href')).toBe('https://streampulse.stream/analytics/fixturechan')
+      expect(link?.getAttribute('target')).toBe('_blank')
+      expect(link?.getAttribute('rel')).toBe('noopener noreferrer')
       await openSettings()
-      expect(node.querySelector('.pulse-settings-channel strong')?.textContent).toBe('fixturechan')
+      expect(text()).not.toContain('__vod__')
     })
   })
-  describe('Quick settings arrives as its own script', () => {
+  describe('The Settings window arrives as its own script', () => {
     const vodRender = {
       context: VOD,
       login: 'fixturechan',
@@ -561,42 +582,102 @@ describe('Overlay load, error and dock states', () => {
       return entry!
     }
 
-    const settingsView = () => node.querySelector('.pulse-panel-view-settings')
+    const menuOpen = () => document.querySelector('#pulse-sw[open]')
 
-    it('keeps the Pulse view until the script is in, then switches straight to Quick settings', async () => {
-      delete globalThis.__pulseQuickSettings
+    it('keeps the panel as it is until the script is in, then opens the window over it', async () => {
+      delete globalThis.__pulseSettingsWindow
       let inject!: () => void
       vi.mocked(sendBackgroundMessage).mockImplementation(async message => {
-        if (message.type !== 'QUICK_SETTINGS_SCRIPT') return { ok: false } as never
+        // A connected tab: a tab that lost the extension shows only Reload page.
+        if (message.type === 'HEALTH') return { type: 'HEALTH', ok: true } as never
+        if (message.type !== 'SETTINGS_WINDOW_SCRIPT') return { ok: false } as never
         await new Promise<void>(done => { inject = done })
-        globalThis.__pulseQuickSettings = PulseSettingsPanel
-        return { type: 'QUICK_SETTINGS_SCRIPT', ok: true }
+        globalThis.__pulseSettingsWindow = SettingsWindow
+        return { type: 'SETTINGS_WINDOW_SCRIPT', ok: true }
       })
       await render(vodRender)
       await act(async () => { settingsEntry().click() })
-      expect(settingsView()).toBeNull()
-      expect(node.querySelector('button[data-pulse-settings-entry="bottom-bar"]')).not.toBeNull()
+      expect(menuOpen()).toBeNull()
+      expect(settingsEntry().getAttribute('aria-expanded')).toBe('false')
       await act(async () => { inject() })
-      expect(settingsView()).not.toBeNull()
-      expect(text()).toContain('Quick settings')
-      expect(node.querySelector('[data-settings-host-cta="pulse"]')).not.toBeNull()
+      expect(menuOpen()).not.toBeNull()
+      expect(settingsEntry().getAttribute('aria-expanded')).toBe('true')
+      expect(document.querySelector('#pulse-sw [data-settings-host-cta="moments"]')).not.toBeNull()
+      // The panel stays under the window.
+      expect(node.querySelector('.pulse-panel-view-settings')).toBeNull()
     })
 
-    it('stays on the Pulse view when the script cannot load, and asks again on the next click', async () => {
-      delete globalThis.__pulseQuickSettings
+    it('stays closed when the script cannot load, and asks again on the next click', async () => {
+      delete globalThis.__pulseSettingsWindow
       vi.mocked(sendBackgroundMessage).mockImplementation(async message => (
-        message.type === 'QUICK_SETTINGS_SCRIPT' ? { type: 'QUICK_SETTINGS_SCRIPT', ok: false } : { ok: false }
+        message.type === 'SETTINGS_WINDOW_SCRIPT' ? { type: 'SETTINGS_WINDOW_SCRIPT', ok: false } : { ok: false }
       ) as never)
       await render(vodRender)
       await act(async () => { settingsEntry().click() })
-      expect(settingsView()).toBeNull()
+      expect(menuOpen()).toBeNull()
       vi.mocked(sendBackgroundMessage).mockImplementation(async message => {
-        if (message.type !== 'QUICK_SETTINGS_SCRIPT') return { ok: false } as never
-        globalThis.__pulseQuickSettings = PulseSettingsPanel
-        return { type: 'QUICK_SETTINGS_SCRIPT', ok: true }
+        if (message.type !== 'SETTINGS_WINDOW_SCRIPT') return { ok: false } as never
+        globalThis.__pulseSettingsWindow = SettingsWindow
+        return { type: 'SETTINGS_WINDOW_SCRIPT', ok: true }
       })
       await act(async () => { settingsEntry().click() })
-      expect(settingsView()).not.toBeNull()
+      expect(menuOpen()).not.toBeNull()
+    })
+  })
+
+  describe('supporter-door 1A: the Supporter chip in the header', () => {
+    const chip = () => node.querySelector<HTMLButtonElement>('button[data-supporter-door="header"]')
+    const opened = () => document.querySelector('#pulse-sw[open]')
+    const selectedTab = () => document.querySelector('#pulse-sw [role="tab"][aria-selected="true"]')?.getAttribute('data-sw-section')
+    const FRAMED = { version: '0.2.1', web_accessible_resources: [{ resources: ['window-frame/index.html', 'window-frame/supporter.html'], matches: ['https://www.twitch.tv/*'], use_dynamic_url: true }] }
+    function stubFramed() {
+      const storage = { get: vi.fn(async () => ({})), set: vi.fn(async () => {}) }
+      vi.stubGlobal('chrome', {
+        runtime: { id: 'test', getManifest: () => FRAMED, getURL: (path: string) => `chrome-extension://dynamic/${path}` },
+        storage: { sync: storage, local: storage, session: storage, onChanged: { addListener: vi.fn(), removeListener: vi.fn() } },
+      })
+      // A connected tab: a tab that lost the extension shows only Reload page.
+      vi.mocked(sendBackgroundMessage).mockImplementation(async message => (
+        message.type === 'HEALTH' ? { type: 'HEALTH', ok: true } : { ok: false }
+      ) as never)
+    }
+    beforeEach(() => { resetSupporterAppearanceForTests() })
+    afterEach(() => { resetSupporterAppearanceForTests() })
+
+    it('shows a quiet chip when not a Supporter; with no framed page it opens the StreamPulse page', async () => {
+      await render({})
+      expect(chip()?.textContent).toBe('Supporter')
+      expect(chip()!.className).toContain('pulse-quiet-btn')
+      vi.mocked(sendBackgroundMessage).mockClear()
+      await act(async () => { chip()!.click() })
+      expect(vi.mocked(sendBackgroundMessage)).toHaveBeenCalledWith({ type: 'OPEN_SETTINGS_HOST', section: 'supporter' })
+      expect(opened()).toBeNull()
+    })
+
+    it('hides for a Supporter, from the check the header already runs', async () => {
+      vi.mocked(sendBackgroundMessage).mockImplementation(async message => (
+        message.type === 'SUPPORTER_APPEARANCE' ? { type: 'SUPPORTER_APPEARANCE', finish: null, validForMs: 60_000, perks: true } : { ok: false }
+      ) as never)
+      await render({})
+      expect(chip()).toBeNull()
+    })
+
+    it('opens the window on the framed Supporter tab', async () => {
+      stubFramed()
+      await render({})
+      await act(async () => { chip()!.click() })
+      expect(opened()).not.toBeNull()
+      expect(selectedTab()).toBe('supporter')
+      expect(document.querySelector<HTMLIFrameElement>('#pulse-sw iframe.pulse-sw-frame')!.getAttribute('src')).toBe('chrome-extension://dynamic/window-frame/supporter.html')
+    })
+
+    it('opens it once for a fresh ask from the toolbar popup, never for a stale one', async () => {
+      stubFramed()
+      await render({ supporterAsk: Date.now() - 10_000 })
+      expect(opened()).toBeNull()
+      await render({ supporterAsk: Date.now() })
+      expect(opened()).not.toBeNull()
+      expect(selectedTab()).toBe('supporter')
     })
   })
 })

@@ -1,5 +1,5 @@
 import { compareStreamEdgeLast, reactionAnalyticalOffset } from '@streampulse/pulse-core'
-import type { ExtensionPeak } from '../shared/messages.ts'
+import type { ExtensionEmote, ExtensionPeak, ExtensionRollup } from '../shared/messages.ts'
 
 export const MAX_CHART_MOMENT_MARKERS = 12
 export const CHART_MOMENT_VIEWPORT_PADDING_SECONDS = 60
@@ -78,6 +78,26 @@ export function chartMomentMarkerPresentation(active: boolean): ChartMomentMarke
     haloRadius: 0,
     haloOpacity: 0,
   }
+}
+
+/**
+ * The emote that led an emote spike, shown as the spike's mark: the busiest of
+ * the peak's own top emotes, else of its minute's. Backend lists arrive
+ * unsorted, so rank by count here.
+ */
+export function chartSpikeLeadEmote(
+  peak: Pick<ExtensionPeak, 'topEmotes'>,
+  minute?: Pick<ExtensionRollup, 'topEmotes'> | null,
+): ExtensionEmote | null {
+  for (const list of [peak.topEmotes, minute?.topEmotes]) {
+    let lead: ExtensionEmote | null = null
+    for (const emote of list ?? []) {
+      if (!emote?.name || !(emote.count > 0)) continue
+      if (!lead || emote.count > lead.count) lead = emote
+    }
+    if (lead) return lead
+  }
+  return null
 }
 
 export function chartMomentMarkerKey(offsetSeconds: number, score: number, rank: number): string {

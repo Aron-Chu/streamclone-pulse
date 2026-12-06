@@ -13,10 +13,12 @@ import type {
   ExtensionEmote,
   ExtensionPeak,
   ExtensionRollup,
+  PulseCoverageRange,
   PulsePayload,
   PulseRecapMoment,
   PulseStreamRecap,
 } from '../shared/messages.ts'
+import { PULSE_STREAM_START_TOLERANCE_SEC } from './coverageStartHint.ts'
 import { pickRecapRollups, recapMomentToLiveHeatPoint, rollupAtOffset, rollupEmoteCount } from './recapMomentMetrics.ts'
 import { nearestMomentForOffset } from './chartRollupUtils.ts'
 import { buildRecapEmoteCatalog } from './recapEmotes.ts'
@@ -66,8 +68,11 @@ export function resolveRecapSelectionFromOffset(args: {
         score: 0,
         reasonLabel: 'Stream moment',
         reason: 'chat_spike' as LiveHeatReason,
+        // No minute was found here, so there is no count to show: "—", not 0.
         chatCount: 0,
         emoteCount: 0,
+        chatCountUnknown: true,
+        emoteCountUnknown: true,
         topEmotes: [],
         estimated: true,
         collecting: false,
@@ -260,6 +265,62 @@ export function recapStreamDurationSeconds(payload: PulsePayload): number {
   return 0
 }
 
+/** How much of an ended stream Pulse read, for figures that must not count unread minutes as quiet. */
+export interface RecapReadSpan {
+  /** Seconds of the stream Pulse read. */
+  readSeconds: number
+  /** True when Pulse read the whole stream. */
+  full: boolean
+  /** Where reading began when Pulse joined late, else null. */
+  lateStartSeconds: number | null
+}
+
+/**
+ * The minutes Pulse read: the coverage window from its start to its end, less
+ * its missing ranges. A start within PULSE_STREAM_START_TOLERANCE_SEC counts as
+ * from the start, as for the coverage hint.
+ */
+export function recapReadSpan(payload: PulsePayload): RecapReadSpan {
+  const duration = Math.max(0, recapStreamDurationSeconds(payload))
+  const whole: RecapReadSpan = { readSeconds: duration, full: true, lateStartSeconds: null }
+  const coverage = payload.coverage
+  if (!coverage) {
+    // An older reply with only a start offset.
+    const start = Math.max(0, payload.coverageStartOffsetSeconds ?? 0)
+    if (start <= PULSE_STREAM_START_TOLERANCE_SEC) return whole
+    return { readSeconds: Math.max(0, duration - start), full: false, lateStartSeconds: start }
+  }
+  if (coverage.hasFullStreamCoverage) return whole
+
+  const coverageStart = Math.max(0, coverage.coverageStartOffsetSeconds ?? 0)
+  const fromStart = coverage.trackedFromStart === true || coverageStart <= PULSE_STREAM_START_TOLERANCE_SEC
+  const start = fromStart ? 0 : Math.min(coverageStart, duration)
+  // The end offset names the last minute read, which runs a minute past it.
+  const end = (coverage.coverageEndOffsetSeconds ?? 0) > 0
+    ? Math.min(duration, coverage.coverageEndOffsetSeconds + 60)
+    : duration
+  const readSeconds = Math.max(0, end - start - missingSecondsWithin(coverage.missingRanges ?? [], start, end))
+  if (fromStart && readSeconds >= duration - 60) return whole
+  return { readSeconds, full: false, lateStartSeconds: fromStart ? null : start }
+}
+
+/** Seconds the missing ranges cover between start and end, overlaps counted once. */
+function missingSecondsWithin(ranges: readonly PulseCoverageRange[], start: number, end: number): number {
+  // A range names its first and last unread minute, both included, so it ends a minute after `toOffsetSeconds`.
+  const clipped = ranges
+    .map(range => [Math.max(start, range.fromOffsetSeconds), Math.min(end, range.toOffsetSeconds + 60)] as const)
+    .filter(([from, to]) => to > from)
+    .sort((a, b) => a[0] - b[0])
+  let total = 0
+  let reach = start
+  for (const [from, to] of clipped) {
+    if (to <= reach) continue
+    total += to - Math.max(from, reach)
+    reach = to
+  }
+  return total
+}
+
 export function recapChatSpikeToHeatPoint(
   spike: NonNullable<PulseStreamRecap['biggestChatSpike']>,
   catalog: ExtensionEmote[],
@@ -317,7 +378,9 @@ export function rollupToRecapHeatPoint(
     emoteCount: rollup.totalEmoteCount ?? rollup.sevenTvEmoteCount,
     topEmotes: rollup.topEmotes,
   }
-  return peaksToLiveHeatPoints([synthetic], startedAt, catalog)[0]!
+  const point = peaksToLiveHeatPoints([synthetic], startedAt, catalog)[0]!
+  // An unread minute's zeros are not quiet: its line says "No chat read".
+  return rollup.missing ? { ...point, missing: true } : point
 }
 
 /** How many moments the recap lists. */

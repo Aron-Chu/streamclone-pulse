@@ -185,6 +185,48 @@ describe('resolveRecapSelectionFromOffset', () => {
   })
 })
 
+// Guardrail policy: a picked minute's line shows a measured 0 as 0, a count
+// nobody sent as "—", and an unread minute as "No chat read".
+describe('recap picked minute counts', () => {
+  it('keeps a quiet minute as measured zeros', async () => {
+    const { rollupToRecapHeatPoint } = await import('../src/ui/recapChartPeaks.ts')
+    const { formatMomentMetricsLine } = await import('../src/ui/momentActivity.ts')
+    const point = rollupToRecapHeatPoint({ offsetSeconds: 600, chatCount: 0, sevenTvEmoteCount: 0 }, undefined, [])
+    expect(point.missing).toBeUndefined()
+    expect(formatMomentMetricsLine(point)).toBe('0 chat/min · 0 emotes/min')
+  })
+
+  it('says an unread minute went unread', async () => {
+    const { rollupToRecapHeatPoint } = await import('../src/ui/recapChartPeaks.ts')
+    const { formatMomentMetricsLine } = await import('../src/ui/momentActivity.ts')
+    // The chart's stand-in for an unread minute carries zeros and `missing`.
+    const point = rollupToRecapHeatPoint({ offsetSeconds: 600, chatCount: 0, sevenTvEmoteCount: 0, missing: true }, undefined, [])
+    expect(point.missing).toBe(true)
+    expect(formatMomentMetricsLine(point)).toBe('No chat read')
+  })
+
+  it('shows a dash for counts the minute left out', async () => {
+    const { rollupToRecapHeatPoint } = await import('../src/ui/recapChartPeaks.ts')
+    const { formatMomentMetricsLine } = await import('../src/ui/momentActivity.ts')
+    const point = rollupToRecapHeatPoint({ offsetSeconds: 600 } as never, undefined, [])
+    expect(formatMomentMetricsLine(point)).toBe('— chat/min · — emotes/min')
+  })
+
+  it('shows a dash when no minute is found at the picked spot', async () => {
+    const { resolveRecapSelectionFromOffset } = await import('../src/ui/recapChartPeaks.ts')
+    const { formatMomentMetricsLine } = await import('../src/ui/momentActivity.ts')
+    const resolved = resolveRecapSelectionFromOffset({
+      streamId: 'stream-1',
+      offsetSeconds: 900,
+      moments: [],
+      rollups: [],
+      startedAt: '2026-01-01T00:00:00.000Z',
+      catalog: [],
+    })
+    expect(formatMomentMetricsLine(resolved.overridePoint!)).toBe('— chat/min · — emotes/min')
+  })
+})
+
 describe('resolveRecapPointFromRollup', () => {
   it('keeps an adjacent bucket exact when snapping is disabled', () => {
     const rollup = { offsetSeconds: 26340, chatCount: 326, sevenTvEmoteCount: 331 }

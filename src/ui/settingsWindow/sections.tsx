@@ -1,0 +1,468 @@
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { sendBackgroundMessage } from '../../content/bridge.ts'
+import { backgroundErrorMessage } from '../../shared/backgroundResponse.ts'
+import type { SettingsHostTarget } from '../../shared/messages.ts'
+import { COMMUNITY_LINKS, HELP_LINKS } from '../../shared/portalLinks.ts'
+import { CURRENT_RELEASE, installedExtensionVersion } from '../../shared/releaseManifest.ts'
+import { DEFAULT_CHART_LOOK, getMomentPicturesEnabled, getPanelLayout, getVodJumpChartPinEnabled, setMomentPicturesEnabled, setPanelLayout, setVodJumpChartPinEnabled, type ChartColours, type ChartLook, type ChartStyle, type ChartWeight, type PanelLayout } from '../../shared/storage.ts'
+import { getChatEffectsEnabled, setChatEffectsEnabled } from '../../shared/chatEffects.ts'
+import { ChatEffectsDemo } from '../../options/ChatEffectsDemo.tsx'
+import { releaseHighlights } from '../ChangelogCard.tsx'
+import { CHART_PALETTES, saveChartLook, useChartLook } from '../chartLook.ts'
+import { ChoicePicker, type ChoiceOption } from '../ChoicePicker.tsx'
+import { ACCENT_THEME_OPTIONS } from '../overlayTheme.ts'
+import { PLACEMENT_CHOICES } from '../placementChoices.tsx'
+import { PanelTitleRow, usePanelTitle } from '../PulseBanner.tsx'
+import { SAVE_FAILED } from '../SaveStatus.tsx'
+import { DOCK_NEEDS_SIDEBAR, PLACEMENT_LABEL } from '../settingLabels.ts'
+import type { usePulsePreferences } from '../usePulsePreferences.ts'
+import { ROWS, SWITCH_ROWS, type RowId, type SectionId } from './settingsIndex.ts'
+
+type Preferences = ReturnType<typeof usePulsePreferences>
+export type OpenOnPage = (target: SettingsHostTarget) => void
+
+/**
+ * The rows only the StreamPulse page can run, built by the page and shown in
+ * place of the ↗ rows (board settings-window, Phase 2). They read data a
+ * Twitch tab can't reach (kept pictures, the session cache, My Moments,
+ * sharing choices), so they never ship in this chunk.
+ */
+export interface PageParts {
+  /** At the top of Panel: channels an earlier version saved but never synced, to confirm or remove. */
+  legacyWatchlist?: ReactNode
+  /** Under Moment pictures: Remove kept pictures. */
+  keptPictures?: ReactNode
+  /** Cache recently viewed channel data, its count and Clear. */
+  cache?: ReactNode
+  /** My Moments history: how long it's kept, sync, space used, backup. */
+  history?: ReactNode
+  /** Share usage and Share crash reports. */
+  sharing?: ReactNode
+  inTheWorks?: ReactNode
+  releaseNotes?: ReactNode
+  /** The end of the Chat card: Supporter crests and paints. */
+  chat?: ReactNode
+}
+
+// The board's icons (24 x 24, stroked by the stylesheet).
+export const OUT = 'M7 17 17 7M9 7h8v8'
+export const REDO = 'M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5'
+export const DONE = 'm5 12.5 4.5 4.5L19 7.5'
+export const CLOSE = 'M6 6l12 12M18 6 6 18'
+export const FIND = 'm20 20-4.5-4.5M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0'
+export const ON = 'm9 6 6 6-6 6'
+export const Icon = ({ d }: { d: string }) => <svg className="pulse-sw-i" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d={d} /></svg>
+
+/** What Panel's Reset replaced, for the 20-second Undo beside it. */
+export type PanelUndo = Pick<Preferences, 'accent' | 'placement' | 'dock' | 'density'> & { title: string; layout: PanelLayout | null; look: ChartLook }
+export type PanelUndoState = [PanelUndo | null, (next: PanelUndo | null) => void]
+
+/**
+ * The Undo and its 20-second clock. The window holds it, so going to another
+ * section and back keeps the Undo until its time runs out.
+ */
+export function usePanelUndo(): PanelUndoState {
+  const [undo, setUndo] = useState<PanelUndo | null>(null)
+  useEffect(() => {
+    if (!undo) return
+    const timer = window.setTimeout(() => setUndo(null), 20_000)
+    return () => window.clearTimeout(timer)
+  }, [undo])
+  return [undo, setUndo]
+}
+
+/** The open section's rows. Each row carries data-sw-row, which search lands on. */
+export function SectionBody({ section, preferences, openOnPage, opening, parts, openMoments, panelUndo }: {
+  section: SectionId
+  preferences: Preferences
+  openOnPage: OpenOnPage
+  opening: boolean
+  /** On the StreamPulse page: its own rows, in place of the ↗ rows. */
+  parts?: PageParts
+  /** Over Twitch, when My Moments is a tab of the window: opens it. */
+  openMoments?: () => void
+  /** Panel's Undo, held by the window so a section switch keeps it. */
+  panelUndo?: PanelUndoState
+}) {
+  switch (section) {
+    case 'panel': return <>{parts?.legacyWatchlist}<PanelSection preferences={preferences} panelUndo={panelUndo} /></>
+    case 'chart': return <ChartSection />
+    case 'watch': return (
+      <div className="pulse-sw-card">
+        <ToggleRow id="autoUpdate" checked={preferences.autoUpdate} onChange={preferences.setAutoUpdate} />
+        <StoredToggleRow id="vodPin" read={getVodJumpChartPinEnabled} write={setVodJumpChartPinEnabled} />
+      </div>
+    )
+    case 'chat': return (
+      <div className="pulse-sw-card">
+        <StoredToggleRow id="chatEffects" read={getChatEffectsEnabled} write={setChatEffectsEnabled} />
+        {/* The chat effects lesson, folded until Show me how. */}
+        <details className="pulse-settings-fx-disclosure" data-chat-effects-tutorial-slot>
+          <summary>
+            <span>Start a message with a colour or a motion, like <code>gold:wave: GG</code></span>
+            <span className="pulse-settings-fx-disclosure-open" aria-hidden="true">Show me how<span className="pulse-settings-fx-disclosure-chevron">›</span></span>
+          </summary>
+          <div className="pulse-settings-tutorial-slot"><ChatEffectsDemo /></div>
+        </details>
+        {parts?.chat}
+      </div>
+    )
+    case 'privacy': return parts ? <>
+      <div className="pulse-sw-card">
+        <StoredToggleRow id="momentPictures" read={getMomentPicturesEnabled} write={setMomentPicturesEnabled} />
+        <div data-sw-row="keptData">{parts.keptPictures}{parts.cache}</div>
+      </div>
+      <div data-sw-row="history">{parts.history}</div>
+      {parts.sharing ? <div data-sw-row="sharing">{parts.sharing}</div> : null}
+    </> : <>
+      <div className="pulse-sw-card">
+        <StoredToggleRow id="momentPictures" read={getMomentPicturesEnabled} write={setMomentPicturesEnabled} />
+        {openMoments ? (
+          // My Moments' tab keeps History longer and leads on to Clear; sync and backup stay on the page.
+          <button type="button" className="pulse-sw-row" data-sw-row="history" onClick={openMoments}>
+            <span>{ROWS.history.label}<span className="pulse-sw-hint">How long it’s kept and Clear history, in My Moments.</span></span>
+            <Icon d={ON} />
+          </button>
+        ) : null}
+      </div>
+      <div className="pulse-sw-card">
+        <p className="pulse-sw-ct">On the StreamPulse page</p>
+        <PageRow id="keptData" openOnPage={openOnPage} opening={opening} />
+        {openMoments ? null : <PageRow id="history" openOnPage={openOnPage} opening={opening} />}
+      </div>
+    </>
+    case 'updates': return <UpdatesSection openOnPage={openOnPage} opening={opening} parts={parts} />
+  }
+}
+
+function PanelSection({ preferences, panelUndo }: { preferences: Preferences; panelUndo?: PanelUndoState }) {
+  const isSidebar = preferences.placement === 'sidebar'
+  const accentName = ACCENT_THEME_OPTIONS.find(option => option.value === preferences.accent)?.label
+  const panelTitle = usePanelTitle()
+  const look = useChartLook()
+  const [resetting, setResetting] = useState(false)
+  const [failed, setFailed] = useState(false)
+  // What Reset replaced, for the 20-second Undo beside it: the window's when it passes one.
+  const ownUndo = usePanelUndo()
+  const [undo, setUndo] = panelUndo ?? ownUndo
+
+  function reset(): void {
+    setResetting(true)
+    setFailed(false)
+    setUndo(null)
+    const { accent, placement, dock, density } = preferences
+    const title = panelTitle.banner.value.title
+    const before = look
+    void getPanelLayout().catch(() => null).then(layout =>
+      Promise.all([preferences.resetAppearanceAndLayout(), panelTitle.reset()]).then(([done, titleDone]) => {
+        if (!done || !titleDone) return setFailed(true)
+        saveChartLook(DEFAULT_CHART_LOOK)
+        setUndo({ accent, placement, dock, density, title, layout, look: before })
+      }))
+      .finally(() => setResetting(false))
+  }
+  /** Puts back the look, the layout, the title and the chart look Reset replaced. */
+  function putBack(): void {
+    const before = undo
+    if (!before) return
+    setUndo(null)
+    setResetting(true)
+    saveChartLook(before.look)
+    void Promise.all([
+      preferences.setAccent(before.accent), preferences.setPlacement(before.placement), preferences.setDock(before.dock), preferences.setDensity(before.density),
+      before.layout ? setPanelLayout(before.layout).then(() => true, () => false) : Promise.resolve(true),
+      panelTitle.commit(before.title).then(ok => { panelTitle.setTitle(before.title); return ok }),
+    ]).then(results => setFailed(!results.every(Boolean))).finally(() => setResetting(false))
+  }
+
+  return <>
+    <div className="pulse-sw-card">
+      <p className="pulse-sw-ct">{ROWS.placement.label}</p>
+      <div className="pulse-sw-field" data-sw-row="placement">
+        <ChoicePicker kind="placement" groupLabel={PLACEMENT_LABEL} options={PLACEMENT_CHOICES} value={preferences.placement} onChange={next => void preferences.setPlacement(next)} />
+      </div>
+      {/* Indented under the placements: it only works with Inside chat. */}
+      <ToggleRow id="dock" indent hint={isSidebar ? undefined : DOCK_NEEDS_SIDEBAR} checked={preferences.dock} disabled={!isSidebar} onChange={preferences.setDock} />
+    </div>
+    <div className="pulse-sw-card">
+      <div className="pulse-settings-toggle-row" data-sw-row="accent">
+        <div>
+          <span className="pulse-settings-label">{ROWS.accent.label}<span aria-hidden="true"> · <span className="pulse-settings-choice-name">{accentName}</span></span></span>
+          <span className="pulse-settings-hint">{ROWS.accent.hint}</span>
+        </div>
+        <ChoicePicker kind="accent" groupLabel={ROWS.accent.label} options={ACCENT_THEME_OPTIONS} value={preferences.accent} onChange={next => void preferences.setAccent(next)} />
+      </div>
+      <div data-sw-row="title"><PanelTitleRow panelTitle={panelTitle} /></div>
+    </div>
+    <div className="pulse-sw-foot" data-sw-row="reset">
+      <button type="button" className="pulse-quiet-btn" aria-busy={resetting || undefined} onClick={() => { if (!resetting) reset() }}>{ROWS.reset.label}</button>
+      {undo ? <span className="pulse-settings-undo-pill" role="status">Look and layout reset<button type="button" className="pulse-settings-undo" disabled={resetting} onClick={putBack}>Undo</button></span> : null}
+      {failed ? <span className="pulse-save-failure" role="alert">{SAVE_FAILED}</span> : null}
+    </div>
+  </>
+}
+
+/** A stored on/off setting read on mount, read again when storage changes elsewhere, and saved on each change. */
+function StoredToggleRow({ id, read, write }: { id: RowId; read: () => Promise<boolean>; write: (on: boolean) => Promise<void> }) {
+  const [on, setOn] = useState<boolean>()
+  const [problem, setProblem] = useState<'load' | 'save'>()
+  useEffect(() => {
+    let live = true
+    const load = () => { read().then(value => { if (live) setOn(value) }, () => { if (live) setProblem('load') }) }
+    load()
+    // The StreamPulse page or another tab may change it while the window is open.
+    const changed = (_changes: Record<string, chrome.storage.StorageChange>, area: string) => { if (area === 'sync' || area === 'local') load() }
+    const events = typeof chrome === 'undefined' ? undefined : chrome.storage?.onChanged
+    events?.addListener(changed)
+    return () => {
+      live = false
+      events?.removeListener(changed)
+    }
+  }, [read])
+  // A load error is a status; a save failure is an alert.
+  const note = problem === 'save' ? <span className="pulse-sw-hint pulse-save-failure" role="alert">{SAVE_FAILED}</span>
+    : problem === 'load' && on === undefined ? <span className="pulse-sw-hint pulse-save-failure" role="status">Could not load this setting</span>
+    : null
+  return <ToggleRow id={id} checked={on === true} disabled={on === undefined} note={note}
+    onChange={next => { setOn(next); setProblem(undefined); write(next).catch(() => { setOn(!next); setProblem('save') }) }} />
+}
+
+interface SwitchProps {
+  hint?: string
+  /** Under the hint: a load or save problem. */
+  note?: ReactNode
+  indent?: boolean
+  checked: boolean
+  disabled?: boolean
+  onChange: (checked: boolean) => unknown
+}
+
+/** A switch row from the index: its label and hint are the row's. */
+function ToggleRow({ id, label, hint, ...rest }: SwitchProps & { id: RowId; label?: string }) {
+  const row = ROWS[id]
+  return <SwitchRow row={id} label={label ?? row.label} hint={hint ?? ('hint' in row ? row.hint : undefined)} {...rest} />
+}
+
+/**
+ * One switch row: the whole row is its label, so a click anywhere on it
+ * switches. The switch is named by the label alone; the hint describes it.
+ */
+export function SwitchRow({ row, label, hint, note, indent = false, checked, disabled = false, onChange }: SwitchProps & { row?: string; label: string }) {
+  const inputId = useId()
+  return (
+    <label className={indent ? 'pulse-sw-row pulse-sw-indent' : 'pulse-sw-row'} htmlFor={inputId} data-sw-row={row} data-disabled={disabled || undefined}>
+      <span><span id={`${inputId}-name`}>{label}</span>{hint ? <span className="pulse-sw-hint" id={`${inputId}-hint`}>{hint}</span> : null}{note}</span>
+      <input id={inputId} type="checkbox" className="pulse-settings-toggle" checked={checked} disabled={disabled}
+        aria-labelledby={`${inputId}-name`} aria-describedby={hint ? `${inputId}-hint` : undefined}
+        onChange={event => void onChange(event.target.checked)} />
+    </label>
+  )
+}
+
+/** A row that opens its place on the StreamPulse page (↗). */
+function PageRow({ id, openOnPage, opening }: { id: RowId; openOnPage: OpenOnPage; opening: boolean }) {
+  const row = ROWS[id]
+  if (!('opens' in row)) return null
+  return (
+    <button type="button" className="pulse-sw-row" data-sw-row={id} data-settings-host-cta={row.opens} disabled={opening} onClick={() => openOnPage(row.opens)}>
+      <span>{row.label}{'hint' in row ? <span className="pulse-sw-hint">{row.hint}</span> : null}</span>
+      <Icon d={OUT} />
+    </button>
+  )
+}
+
+/** A link to a StreamPulse web page, in a new tab. */
+/** A website link in a new tab, named by its label and described by its hint, as a switch row is. */
+function WebRow({ id, href }: { id: RowId; href: string }) {
+  const row = ROWS[id]
+  const ids = useId()
+  const hint = 'hint' in row ? row.hint : null
+  return (
+    <a className="pulse-sw-row" data-sw-row={id} href={href} target="_blank" rel="noopener noreferrer"
+      aria-labelledby={`${ids}-name`} aria-describedby={hint ? `${ids}-hint` : undefined}>
+      <span><span id={`${ids}-name`}>{row.label}<span className="pulse-sw-sr"> (opens in a new tab)</span></span>{hint ? <span className="pulse-sw-hint" id={`${ids}-hint`}>{hint}</span> : null}</span>
+      <Icon d={OUT} />
+    </a>
+  )
+}
+
+type UpdateCapability = 'loading' | 'supported' | 'browser' | 'development'
+const CAPABILITY_COPY: Record<UpdateCapability, string> = {
+  loading: 'Checking browser update support…',
+  supported: 'Automatic browser updates are enabled.',
+  browser: 'Updates are managed by this browser.',
+  development: 'Development builds update when rebuilt and reloaded.',
+}
+
+function UpdatesSection({ openOnPage, opening, parts }: { openOnPage: OpenOnPage; opening: boolean; parts?: PageParts }) {
+  const [capability, setCapability] = useState<UpdateCapability>('loading')
+  const [status, setStatus] = useState('')
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    void sendBackgroundMessage({ type: 'GET_UPDATE_CHECK_CAPABILITY' }).catch(() => null).then(answer => {
+      if (!mounted.current) return
+      setCapability(answer && 'type' in answer && answer.type === 'UPDATE_CHECK_CAPABILITY' ? answer.supported ? 'supported' : answer.managedBy : 'browser')
+    })
+    return () => { mounted.current = false }
+  }, [])
+  async function check(): Promise<void> {
+    setStatus('Checking for updates…')
+    let next = 'Could not check for updates'
+    try {
+      const response = await sendBackgroundMessage({ type: 'CHECK_FOR_UPDATE' })
+      const failure = backgroundErrorMessage(response, next)
+      if (failure) next = failure
+      else if ('type' in response && response.type === 'UPDATE_CHECK') {
+        if (response.status === 'current') next = 'StreamPulse is up to date'
+        else if (response.status === 'update_available') next = response.version ? `Update ${response.version} is available` : 'An update is available'
+        else if (response.status === 'throttled') next = 'The browser is checking automatically'
+        else if (response.status === 'unsupported') next = 'Updates are managed by the browser'
+      }
+    } catch { /* the default says it */ }
+    if (mounted.current) setStatus(next)
+  }
+  const release = CURRENT_RELEASE
+  return <>
+    <div className="pulse-sw-card">
+      <div className="pulse-sw-version" data-sw-row="version">
+        <strong>StreamPulse {installedExtensionVersion()}</strong>
+        <span className="pulse-sw-hint">{CAPABILITY_COPY[capability]}</span>
+        {capability === 'supported' ? <button type="button" className="pulse-secondary-btn" aria-busy={status === 'Checking for updates…' || undefined} onClick={() => void check()}>Check now</button> : null}
+      </div>
+      {status ? <p className="pulse-sw-hint" role="status">{status}</p> : null}
+      {release ? (
+        <div className="pulse-sw-news" data-sw-row="whatsNew">
+          <p className="pulse-sw-ct">{ROWS.whatsNew.label}</p>
+          <h4>{release.title}</h4>
+          <ul>{releaseHighlights(release, 3).map((item, index) => <li key={index}>{item}</li>)}</ul>
+        </div>
+      ) : null}
+    </div>
+    <div className="pulse-sw-card">
+      <WebRow id="help" href={HELP_LINKS.help} />
+      <WebRow id="discord" href={COMMUNITY_LINKS.discord} />
+      <WebRow id="feedback" href={COMMUNITY_LINKS.feedback} />
+      {parts ? null : <>
+        <PageRow id="inTheWorks" openOnPage={openOnPage} opening={opening} />
+        <PageRow id="releaseNotes" openOnPage={openOnPage} opening={opening} />
+      </>}
+    </div>
+    {parts ? <>
+      <div data-sw-row="inTheWorks">{parts.inTheWorks}</div>
+      <div data-sw-row="releaseNotes">{parts.releaseNotes}</div>
+    </> : null}
+  </>
+}
+
+// ---- Chart (board chart-looks-2dec, ★Q), as Quick settings had it ----
+
+const COLOUR_NAMES: Record<ChartColours, string> = { today: 'Today', cash: 'Cash', signal: 'Signal', colorblind: 'Colorblind', mono: 'Mono', custom: 'Custom' }
+const STYLE_NAMES: Record<ChartStyle, string> = { lines: 'Lines', areas: 'Areas', bars: 'Bars', both: 'Lines + bars' }
+const LANES = ['Chat', 'Emotes', 'Viewers'] as const
+
+const Stripes = ({ colours }: { colours: readonly string[] }) => (
+  <span className="pulse-sw-stripes" aria-hidden="true">{colours.map((colour, index) => <i key={index} style={{ background: colour }} />)}</span>
+)
+
+// A small line, bar or area picture per style (22 x 14).
+const STYLE_LINE = 'M1 11 6 7l4 2 5-6 6 3'
+const StyleIcon = ({ style }: { style: ChartStyle }) => (
+  <svg viewBox="0 0 22 14" width="22" height="14" aria-hidden="true" focusable="false" style={{ flex: 'none' }}>
+    {style === 'bars' || style === 'both'
+      ? [8, 5, 7, 2, 5].map((top, index) => <rect key={index} x={1 + index * 4} y={top} width="3" height={14 - top} rx="0.6" fill="currentColor" opacity={style === 'bars' ? 0.75 : 0.35} />)
+      : null}
+    {style === 'areas' ? <path d={`${STYLE_LINE}V14H1Z`} fill="currentColor" opacity="0.28" /> : null}
+    {style === 'bars' ? null : <path d={STYLE_LINE} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />}
+  </svg>
+)
+const STYLE_OPTIONS: ReadonlyArray<ChoiceOption<ChartStyle>> = (['lines', 'areas', 'bars', 'both'] as const)
+  .map(value => ({ value, label: STYLE_NAMES[value], icon: <StyleIcon style={value} /> }))
+const WEIGHT_OPTIONS: ReadonlyArray<ChoiceOption<ChartWeight>> = [
+  { value: 'thin', label: 'Thin' },
+  { value: 'regular', label: 'Regular' },
+  { value: 'bold', label: 'Bold' },
+]
+
+/** Neon's contrast guard (board ★D): under 3.2:1 on the chart ground, lift toward white to 3.5:1. */
+function guardColour(hex: string): string {
+  const rgb = [1, 3, 5].map(at => Number.parseInt(hex.slice(at, at + 2), 16))
+  const lum = (c: number[]) => c.reduce((sum, v, i) => {
+    const s = v / 255
+    return sum + [0.2126, 0.7152, 0.0722][i]! * (s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4)
+  }, 0)
+  const ground = lum([13, 13, 18])
+  const ratio = (c: number[]) => (lum(c) + 0.05) / (ground + 0.05)
+  if (ratio(rgb) >= 3.2) return hex
+  const toward = (t: number) => rgb.map(v => v + (255 - v) * t)
+  let low = 0
+  let high = 1
+  for (let step = 0; step < 14; step++) {
+    const mid = (low + high) / 2
+    if (ratio(toward(mid)) >= 3.5) high = mid
+    else low = mid
+  }
+  return `#${toward(high).map(v => Math.round(v).toString(16).padStart(2, '0')).join('')}`
+}
+
+/** One custom lane colour. It saves once the picker rests, as the colour the chart can show. */
+function ColourRow({ name, value, onPick }: { name: string; value: string; onPick: (hex: string) => void }) {
+  const [draft, setDraft] = useState(value)
+  const timer = useRef<number>()
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+  const shown = guardColour(draft)
+  return (
+    <label className="pulse-sw-row pulse-sw-indent">
+      <span>{name}{shown !== draft ? <span className="pulse-sw-hint">Too dark on the chart. Shown as {shown}.</span> : null}</span>
+      <input
+        type="color"
+        className="pulse-sw-color"
+        value={draft}
+        onChange={event => {
+          const next = event.target.value
+          setDraft(next)
+          window.clearTimeout(timer.current)
+          timer.current = window.setTimeout(() => onPick(guardColour(next)), 250)
+        }}
+      />
+    </label>
+  )
+}
+
+function Field({ id, name, children, className }: { id: RowId; name?: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <div className={className ? `pulse-sw-field ${className}` : 'pulse-sw-field'} data-sw-row={id}>
+      <span>{ROWS[id].label}{name ? <> · <span className="pulse-settings-choice-name">{name}</span></> : null}</span>
+      {children}
+    </div>
+  )
+}
+
+function ChartSection() {
+  const look = useChartLook()
+  const save = (change: Partial<ChartLook>) => saveChartLook({ ...look, ...change })
+  const colourOptions: ReadonlyArray<ChoiceOption<ChartColours>> = (Object.keys(COLOUR_NAMES) as ChartColours[]).map(value => ({
+    value,
+    label: COLOUR_NAMES[value],
+    icon: <Stripes colours={value === 'custom' ? look.custom : CHART_PALETTES[value]} />,
+  }))
+  return <>
+    <div className="pulse-sw-card">
+      <Field id="colours" name={COLOUR_NAMES[look.colours]}>
+        <ChoicePicker kind="look" groupLabel="Chart colours" options={colourOptions} value={look.colours} onChange={colours => save({ colours })} />
+      </Field>
+      {look.colours === 'custom' ? LANES.map((name, lane) => (
+        <ColourRow key={name} name={name} value={look.custom[lane]} onPick={hex => save({ custom: look.custom.map((colour, index) => index === lane ? hex : colour) as ChartLook['custom'] })} />
+      )) : null}
+      <Field id="style" name={STYLE_NAMES[look.style]}>
+        <ChoicePicker kind="look" groupLabel="Chart style" options={STYLE_OPTIONS} value={look.style} onChange={style => save({ style })} />
+      </Field>
+      <Field id="weight" className="pulse-sw-three">
+        <ChoicePicker kind="density" groupLabel="Line weight" options={WEIGHT_OPTIONS} value={look.weight} onChange={weight => save({ weight })} />
+      </Field>
+    </div>
+    <div className="pulse-sw-card">
+      {SWITCH_ROWS.map(key => <ToggleRow key={key} id={key} checked={look[key]} onChange={on => save({ [key]: on })} />)}
+    </div>
+  </>
+}

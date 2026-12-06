@@ -205,7 +205,7 @@ describe('resolvePulsePanelSurfaceState', () => {
     expect(pulseSurfaceStatusLabel('unsupported')).toBe('Not charted')
     expect(pulseSurfaceStatusLabel('live_untracked')).toBe('Not charted')
     expect(pulseSurfaceStatusLabel('offline_empty')).not.toBe('Not charted')
-    expect(pulseSurfaceStatusLabel('offline_recap')).toBe('Replay ready')
+    expect(pulseSurfaceStatusLabel('offline_recap')).toBe('Replay')
     expect(pulseSurfaceStatusLabel('error')).toBe('Unavailable')
   })
 })

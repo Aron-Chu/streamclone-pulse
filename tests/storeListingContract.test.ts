@@ -81,10 +81,14 @@ describe('Chrome Web Store listing copy (0.2.7)', () => {
   it('justifies scripting with the injections the extension actually makes', () => {
     const scripting = section('### scripting')
     expect(scripting).toContain('gql.twitch.tv')
-    expect(scripting).toContain('content/supporter-card.js')
+    // The quick-settings Supporter card's script was removed with the card.
+    expect(scripting).not.toContain('content/supporter-card.js')
+    expect(scripting).toContain('content/afterglow.js')
+    expect(scripting).toContain('content/wallpaper.js')
     expect(scripting).toContain('content/moment-frames.js')
     expect(scripting).toContain('content/catch-me-up.js')
-    expect(scripting).toContain('content/quick-settings.js')
+    expect(scripting).toContain('content/settings-window.js')
+    expect(scripting).toContain('content/chat-effects.js')
     expect(scripting).toContain('channel avatar')
     expect(scripting).toContain('does not need this permission')
   })

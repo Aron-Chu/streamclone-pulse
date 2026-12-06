@@ -1,16 +1,18 @@
 import { test, expect } from '../helpers/testFixtures.ts'
 import type { CDPSession } from '@playwright/test'
 import { openTwitchChannel } from '../helpers/mockTwitch.ts'
+import { backToSupporter, startTesterLink } from '../helpers/testerLink.ts'
 
 /**
  * The invited-tester Supporter journey with Twitch sign-in off (stage A),
- * packaged, with fixture APIs only: Connect tester account from the closed
- * tester disclosure → (website sign-in + one approval, simulated by the poll
- * fixture) → Continue to checkout on the website → delayed payment
- * confirmation → membership and a pre-chosen finish reach settings and an
- * already-open Twitch tab without any reload, then a remote revocation removes
- * the finish from that tab, again without reload. A signed-out page offers no
- * purchase of its own.
+ * packaged, with fixture APIs only: Connect tester account under Developer →
+ * (website sign-in + one approval, simulated by the poll fixture) → the
+ * connected account, not a Twitch account, reads not on sale and is offered no
+ * purchase → a membership the server grants reaches settings when the page
+ * regains focus, and a look equipped there reaches an already-open Twitch tab
+ * without any reload → a remote revocation removes it from that tab, again
+ * without reload. A signed-out page offers no purchase either: only a Twitch
+ * account is ever on sale.
  *
  * Nothing here talks to Stripe or the real website; the portal half of the
  * journey has its own browser spec in streampulse-web.
@@ -52,7 +54,7 @@ async function recordOpenedTabs(page: import('@playwright/test').Page) {
   return () => page.evaluate(() => (window as unknown as { __openedTabs: string[] }).__openedTabs)
 }
 
-test('tester purchase journey needs no codes, refreshes or reloads, and revocation reaches an open Twitch tab', async ({ extension, prepare }, info) => {
+test('tester journey: no purchase without Twitch, a granted membership needs no codes, refreshes or reloads, and revocation reaches an open Twitch tab', async ({ extension, prepare }, info) => {
   test.setTimeout(150_000)
   await prepare({ scenario: 'live-ready' })
   const context = extension.context
@@ -62,7 +64,7 @@ test('tester purchase journey needs no codes, refreshes or reloads, and revocati
     return route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>portal fixture</title>' })
   })
   let approved = false
-  let status: 'none' | 'pending' | 'active' = 'none'
+  let status: 'none' | 'active' = 'none'
   let revoked = false
   let cosmetics = { enabled: false, finish: 'glass' }
   const cosmeticWrites: unknown[] = []
@@ -100,54 +102,57 @@ test('tester purchase journey needs no codes, refreshes or reloads, and revocati
   await expect.poll(() => bannerFinish(cdp)).toBe(null)
   await settings.bringToFront()
 
-  // While signed out, the closed studio is try-on only and offers no saved choice.
-  await settings.getByText('Preview Supporter looks', { exact: true }).click()
+  // While signed out, the studio is try-on only and offers no saved choice.
   await expect(settings.locator('.pulse-supporter-studio .pulse-account-link-actions')).toHaveCount(0)
 
-  // Signed out, the page offers only the one-click Become a Supporter; an
-  // invited tester connects from the closed disclosure instead.
-  await expect(settings.getByRole('button', { name: 'Become a Supporter', exact: true })).toHaveCount(1)
+  // Signed out in this build, nothing is on sale: no card (B, 30 Nov), and an
+  // invited tester connects under Developer instead.
+  const journey = settings.locator('.pulse-journey')
+  await expect(journey).toHaveAttribute('data-offer-state', 'not-on-sale')
+  await expect(journey.getByRole('button', { name: 'Try the looks', exact: true })).toHaveCount(0)
+  await expect(settings.getByRole('button', { name: 'Become a Supporter', exact: true })).toHaveCount(0)
   await expect(settings.getByRole('button', { name: 'Connect this extension', exact: true })).toHaveCount(0)
   const openedTabs = await recordOpenedTabs(settings)
   const opened = context.waitForEvent('page')
-  await settings.getByText('Invited tester? Connect a tester account', { exact: true }).click()
-  await settings.getByRole('button', { name: 'Connect tester account', exact: true }).click()
+  await startTesterLink(settings)
   const portal = await opened
   expect(await openedTabs()).toEqual(['https://streampulse.stream/account/link-device#code=ABCDE12345'])
+  // Account & Supporter shows the pending link too.
+  await backToSupporter(settings)
   await expect(settings.locator('[data-journey-state="link-pending"]')).toBeVisible()
   await settings.screenshot({ path: info.outputPath('journey-1-link-pending.png'), fullPage: true, animations: 'disabled' })
 
   // The user signs in and approves on the website; the settings page finishes
-  // connecting by itself, then offers the website checkout.
+  // connecting by itself. The server says checkout is open, but this account is
+  // not a Twitch account, so nothing is on sale: no price, no purchase, and no
+  // website checkout link.
   approved = true
   await portal.bringToFront()
-  await expect(settings.locator('[data-journey-state="offer"]')).toBeVisible({ timeout: 20_000 })
+  await expect(settings.locator('[data-journey-state="checkout-closed"]')).toBeAttached({ timeout: 20_000 })
   await expect(settings.getByText('Connected to this extension · ··1a1b2c')).toBeVisible()
   await settings.bringToFront()
-  // The connected account now has an explicit checkoutEnabled: true answer.
-  // Only this open state may keep a paint for the membership to apply later.
-  await settings.getByRole('group', { name: 'Paint' }).getByRole('radio', { name: 'Halo', exact: true }).check()
-  await settings.getByRole('button', { name: 'Use this look when Supporter starts', exact: true }).click()
-  await expect(settings.locator('[data-supporter-finish-intent="halo"]')).toBeVisible()
-  await expect(settings.locator('[data-supporter-finish-intent="halo"]')).toContainText('We keep this choice for 7 days.')
-  expect(cosmeticWrites).toEqual([])
-  const checkout = context.waitForEvent('page')
-  await settings.locator('a[data-supporter-action="billing"]').click()
-  await checkout
-  await expect(settings.locator('[data-journey-state="purchase-continuing"]')).toBeVisible()
+  await expect(journey).toHaveAttribute('data-offer-state', 'not-on-sale')
+  await expect(journey.locator('.pulse-journey-primary')).toHaveCount(0)
+  await expect(journey).not.toContainText('US$4.99')
+  await expect(settings.locator('a[data-supporter-action="billing"]')).toHaveCount(0)
+  await settings.screenshot({ path: info.outputPath('journey-2-connected-not-on-sale.png'), fullPage: true, animations: 'disabled' })
 
-  // Stripe's webhook is delayed: pending, then active. No refresh button is pressed.
-  status = 'pending'
-  await expect(settings.locator('[data-journey-state="payment-pending"]')).toBeVisible({ timeout: 20_000 })
-  await expect(settings.getByText("Stripe is still confirming your payment. Supporter turns on by itself. Don't pay again.", { exact: true })).toBeVisible()
-  await settings.screenshot({ path: info.outputPath('journey-2-payment-pending.png'), fullPage: true, animations: 'disabled' })
+  // A membership the server grants arrives when the page regains focus. No
+  // refresh button is pressed.
   status = 'active'
-  await expect(settings.locator('[data-journey-state="active"]')).toBeVisible({ timeout: 30_000 })
-  await expect(settings.getByText("You're a Supporter", { exact: true })).toBeVisible()
+  await settings.waitForTimeout(5_200)
+  await settings.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(settings.locator('[data-journey-state="active"]')).toBeVisible({ timeout: 20_000 })
+  await expect(journey).toHaveAttribute('data-offer-state', 'member')
+  expect(cosmeticWrites).toEqual([])
 
-  // The worker applied the explicit choice once access was verified.
+  // The member equips Halo in Your look (Paint is in the Look & paint tab, S1); the worker saves it once.
+  await settings.locator('.pulse-supporter-studio').getByRole('tab', { name: 'Look & paint', exact: true }).click()
+  await settings.getByRole('group', { name: 'Paint' }).getByRole('radio', { name: 'Halo', exact: true }).check()
+  await settings.getByRole('button', { name: 'Equip look', exact: true }).click()
+  await expect(settings.locator('.pulse-supporter-save-status')).toContainText('Equipped:')
   await expect.poll(() => cosmeticWrites).toEqual([{ enabled: true, finish: 'halo' }])
-  // The Halo swatch carries the Equipped chip (the old "Halo active" line is gone).
+  // The Halo swatch carries the Equipped chip.
   await expect(settings.locator('.pulse-supporter-tile').filter({ hasText: 'Halo' }).locator('[data-chip="equipped"]')).toHaveText('· Equipped')
   await settings.screenshot({ path: info.outputPath('journey-3-active.png'), fullPage: true, animations: 'disabled' })
   // …and the open Twitch tab shows it without a reload.

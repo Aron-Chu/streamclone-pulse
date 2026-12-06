@@ -2,8 +2,11 @@
  * Toolbar popup stylesheet. The popup is its own page, so it carries its own
  * small sheet instead of the overlay's shadow styles. Accent colours come from
  * the `--pulse-*` properties applyAccentTheme writes on <html>; the popup
- * follows the browser's light or dark scheme like other browser UI.
+ * follows the browser's light or dark scheme like other browser UI. Its
+ * buttons are the shared set (buttonSet.ts) in the popup's own colours.
  */
+import { buttonSetCss } from '../ui/buttonSet.ts'
+
 export const popupStyles = `
 :root {
   color-scheme: dark;
@@ -24,6 +27,17 @@ export const popupStyles = `
   --pp-ok: #22c55e;
   --pp-bad: #f87171;
   --pp-shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset;
+  /* The shared motion tokens: the press (T1) and the button set. */
+  --pulse-motion-fast: 100ms;
+  --pulse-motion-interactive: 140ms;
+  --pulse-motion-data: 180ms;
+  --pulse-motion-exit: 140ms;
+  --pulse-ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --pulse-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --pulse-ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --pulse-ease-settle: linear(0, 0.42 9%, 0.78 20%, 0.97 32%, 1.06 44%, 1.04 56%, 1.01 72%, 1);
+  /* MO8: the live dot's single ring when the popup opens, the one move longer than 240 ms. */
+  --pulse-motion-ring: 900ms;
 }
 @media (prefers-color-scheme: light) {
   :root {
@@ -64,16 +78,8 @@ button { font: inherit; color: inherit; }
 .pp-top { display: flex; align-items: center; gap: 8px; min-height: 30px; }
 .pp-mark { width: 22px; height: 22px; border-radius: 6px; display: block; }
 .pp-word { margin: 0; font-size: 14px; font-weight: 700; letter-spacing: -0.01em; }
-.pp-icon {
-  margin-left: auto;
-  width: 32px; height: 32px;
-  display: grid; place-items: center;
-  border: 0; border-radius: 8px;
-  background: transparent; color: var(--pp-text-2);
-  cursor: pointer;
-  transition: background-color 120ms ease, color 120ms ease;
-}
-.pp-icon:hover { background: var(--pp-hover); color: var(--pp-text); }
+${buttonSetCss({ fg: 'var(--pp-text-2)', fgHi: 'var(--pp-text)', line: 'var(--pp-line-strong)', edge: 'var(--pp-line)', lineHi: 'var(--pp-text-3)', wash: 'var(--pp-hover)', hover: 'var(--pp-line)', ink: 'var(--pp-ink)', link: 'var(--pp-ink)', linkHi: 'var(--pp-text)', track: 'var(--pp-line-strong)' })}
+.pp-icon { margin-left: auto; }
 .pp-icon svg { width: 18px; height: 18px; }
 
 .pp-card {
@@ -82,7 +88,7 @@ button { font: inherit; color: inherit; }
   border-radius: 12px;
   box-shadow: var(--pp-shadow);
   padding: 10px 12px;
-  animation: pp-rise 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: pp-rise 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
 .pp-chan { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 0 10px; align-items: center; }
@@ -120,17 +126,18 @@ button { font: inherit; color: inherit; }
 .pp-rate { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .pp-rate small { font-size: 11px; font-weight: 600; color: var(--pp-text-3); }
 .pp-spark { display: block; width: 100%; height: 44px; margin-top: 6px; overflow: visible; }
-.pp-spark-area { fill: url(#pp-spark-fill); animation: pp-fade 500ms 200ms ease both; }
+.pp-spark-area { fill: url(#pp-spark-fill); animation: pp-fade 240ms ease both; }
 .pp-spark-fill-top { stop-color: var(--pp-chart-fill); }
 .pp-spark-fill-bottom { stop-color: var(--pp-chart-fill); stop-opacity: 0; }
 .pp-spark-line {
   fill: none; stroke: var(--pp-chart); stroke-width: 1.75;
   stroke-linecap: round; stroke-linejoin: round;
   stroke-dasharray: 1; stroke-dashoffset: 0;
-  animation: pp-draw 700ms cubic-bezier(0.45, 0, 0.2, 1) both;
+  animation: pp-draw 240ms cubic-bezier(0.45, 0, 0.2, 1) both;
 }
 .pp-spark-dot { fill: var(--pp-chart); }
-.pp-spark-halo { fill: var(--pp-chart); transform-box: fill-box; transform-origin: center; animation: pp-halo 2.4s ease-out 700ms infinite; opacity: 0; }
+/* MO8: the live point rings once after the line draws, then rests. */
+.pp-spark-halo { fill: none; stroke: var(--pp-chart); stroke-width: 2; vector-effect: non-scaling-stroke; transform-box: fill-box; transform-origin: center; opacity: 0; animation: pp-ring var(--pulse-motion-ring) var(--pulse-ease-out) 240ms 1 both; }
 .pp-axis { display: flex; justify-content: space-between; margin-top: 3px; font-size: 11px; color: var(--pp-text-3); }
 
 .pp-stats { display: grid; grid-template-columns: 1fr; gap: 8px; margin: 8px 0 0; }
@@ -167,17 +174,7 @@ button { font: inherit; color: inherit; }
   cursor: pointer;
 }
 
-.pp-primary {
-  width: 100%; min-height: 36px; margin-top: 10px;
-  display: flex; align-items: center; justify-content: center; gap: 6px;
-  border: 0; border-radius: 8px;
-  background: var(--pulse-accent-strong, #7c3aed); color: var(--pulse-on-accent, #fff);
-  font-size: 13px; font-weight: 700;
-  cursor: pointer;
-  transition: filter 120ms ease, transform 120ms ease;
-}
-.pp-primary:hover { filter: brightness(1.08); }
-.pp-primary:active { transform: translateY(1px); }
+.pp-primary { --pulse-btn-h: 36px; display: flex; margin-top: 10px; width: 100%; }
 .pp-primary svg { width: 16px; height: 16px; }
 
 .pp-hero { display: grid; justify-items: start; gap: 4px; }
@@ -186,20 +183,25 @@ button { font: inherit; color: inherit; }
 
 .pp-live { overflow: hidden; }
 .pp-live-title { margin: 0; font-size: 15px; font-weight: 750; letter-spacing: -0.01em; }
-.pp-live-count { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; color: var(--pp-text-2); font-variant-numeric: tabular-nums; }
-.pp-live-count::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--pp-live); animation: pp-beat 2s ease-out infinite; }
+.pp-live-count { position: relative; display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; color: var(--pp-text-2); font-variant-numeric: tabular-nums; }
+.pp-live-count::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--pp-live); }
+/* MO8: one ring around the live dot when the popup opens, then still. */
+.pp-live-count::after { content: ""; position: absolute; left: 0; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid var(--pp-live); opacity: 0; animation: pp-ring var(--pulse-motion-ring) var(--pulse-ease-out) 1 both; }
+.pp-live-count[data-stale]::before { background: var(--pp-text-3); }
+.pp-live-count[data-stale]::after { display: none; }
+.pp-live-asof { margin: 3px 0 0; font-size: 12px; color: var(--pp-text-2); }
 .pp-live-stats { margin: 3px 0 0; font-size: 12px; color: var(--pp-text-2); font-variant-numeric: tabular-nums; }
 .pp-live-stats b { color: var(--pp-text); font-weight: 700; }
 
+/* MO8: a still row of the top emotes; only its right edge fades where it runs past the card. */
 .pp-ticker {
   position: relative; overflow: hidden;
   margin: -10px -12px 8px; padding: 6px 0;
   border-bottom: 1px solid var(--pp-line);
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
-  mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent);
+  mask-image: linear-gradient(90deg, #000 88%, transparent);
 }
-.pp-ticker-track { display: inline-flex; gap: 18px; padding-left: 12px; white-space: nowrap; animation: pp-slide 40s linear infinite; }
-.pp-ticker:hover .pp-ticker-track { animation-play-state: paused; }
+.pp-ticker-track { display: inline-flex; gap: 18px; padding-left: 12px; white-space: nowrap; }
 .pp-tick { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .pp-tick small { font-size: 11px; font-weight: 600; color: var(--pp-text-3); }
 .pp-tick-emote { width: 20px; height: 20px; object-fit: contain; display: block; }
@@ -208,10 +210,10 @@ button { font: inherit; color: inherit; }
 .pp-chan-row {
   width: 100%; min-height: 44px; padding: 5px 8px;
   display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 10px; align-items: center;
-  border: 0; border-radius: 8px; background: transparent; text-align: left; cursor: pointer;
-  transition: background-color 120ms ease;
+  border: 0; border-radius: 8px; background: transparent; color: inherit; text-decoration: none; text-align: left; cursor: pointer;
+  transition: background-color 120ms ease, transform var(--pulse-press-ms, var(--pulse-motion-interactive)) var(--pulse-ease-out);
 }
-button.pp-chan-row:hover { background: var(--pp-hover); }
+a.pp-chan-row:hover { background: var(--pp-hover); }
 .pp-chan-avatar {
   width: 30px; height: 30px; border-radius: 50%; object-fit: cover;
   display: grid; place-items: center;
@@ -226,13 +228,13 @@ button.pp-chan-row:hover { background: var(--pp-hover); }
 .pp-chan-rate b { font-size: 12.5px; font-weight: 700; }
 .pp-chan-rate small { font-size: 11px; font-weight: 600; color: var(--pp-text-3); }
 .pp-chan-bar { width: 56px; height: 4px; border-radius: 2px; background: var(--pp-well); overflow: hidden; }
-.pp-chan-bar span { display: block; height: 100%; border-radius: 2px; background: var(--pp-chart); transform-origin: left; animation: pp-grow 700ms 150ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.pp-chan-bar span { display: block; height: 100%; border-radius: 2px; background: var(--pp-chart); transform-origin: left; animation: pp-grow 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 
 .pp-jump {
   width: 100%; min-height: 40px; padding: 4px 8px;
   display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 10px; align-items: center;
-  border: 0; border-radius: 8px; background: transparent; text-align: left; cursor: pointer;
-  transition: background-color 120ms ease;
+  border: 0; border-radius: 8px; background: transparent; color: inherit; text-decoration: none; text-align: left; cursor: pointer;
+  transition: background-color 120ms ease, transform var(--pulse-press-ms, var(--pulse-motion-interactive)) var(--pulse-ease-out);
 }
 .pp-jump:hover { background: var(--pp-hover); }
 .pp-jump-icon { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: var(--pp-tint); color: var(--pp-ink); }
@@ -242,15 +244,7 @@ button.pp-chan-row:hover { background: var(--pp-hover); }
 .pp-jump-text small { font-size: 11px; color: var(--pp-text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pp-jump-go { font-size: 12px; font-weight: 700; color: var(--pp-ink); white-space: nowrap; }
 
-.pp-quiet {
-  width: 100%; min-height: 34px; margin-top: 8px;
-  border: 0; border-radius: 8px;
-  background: var(--pp-well); color: var(--pp-text);
-  box-shadow: inset 0 0 0 1px var(--pp-line);
-  font-size: 12.5px; font-weight: 700; cursor: pointer;
-  transition: background-color 120ms ease;
-}
-.pp-quiet:hover { background: color-mix(in srgb, var(--pp-well) 85%, var(--pp-text)); }
+.pp-quiet { display: flex; margin-top: 8px; width: 100%; }
 
 .pp-skel { border-radius: 6px; background: var(--pp-well); animation: pp-pulse 1.2s ease-in-out infinite alternate; }
 
@@ -260,33 +254,25 @@ button.pp-chan-row:hover { background: var(--pp-hover); }
   display: grid; grid-template-columns: 28px minmax(0, 1fr); column-gap: 8px; align-items: center;
   border: 1px solid var(--pp-line); border-radius: 10px;
   background: var(--pp-card); box-shadow: var(--pp-shadow);
-  text-align: left; cursor: pointer;
-  animation: pp-rise 260ms cubic-bezier(0.2, 0.8, 0.2, 1) 60ms both;
-  transition: border-color 120ms ease, background-color 120ms ease;
+  color: inherit; text-decoration: none; text-align: left; cursor: pointer;
+  /* backwards, not both: it ends where the tile rests anyway, and a held fill would hide the press. */
+  animation: pp-rise 240ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  transition: border-color 120ms ease, background-color 120ms ease, transform var(--pulse-press-ms, var(--pulse-motion-interactive)) var(--pulse-ease-out);
 }
-.pp-link + .pp-link { animation-delay: 100ms; }
+.pp-link + .pp-link { animation-delay: 40ms; }
 .pp-link:hover { border-color: var(--pp-line-strong); background: color-mix(in srgb, var(--pp-card) 92%, var(--pp-text)); }
 .pp-link-icon { grid-row: span 2; width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center; background: var(--pp-tint); color: var(--pp-ink); }
 .pp-link-icon svg { width: 16px; height: 16px; }
 .pp-link-label { display: flex; align-items: center; gap: 3px; font-size: 13px; font-weight: 650; white-space: nowrap; }
 .pp-link-label svg { width: 12px; height: 12px; color: var(--pp-text-3); }
 .pp-link-desc { font-size: 11px; color: var(--pp-text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-/* One slim row: the tiles stay the popup's main links. Blurple marks it as Discord. */
-.pp-discord {
-  min-height: 36px; padding: 0 10px 0 5px;
-  display: flex; align-items: center; gap: 8px;
-  border: 1px solid rgba(88, 101, 242, 0.55); border-radius: 10px;
-  background: linear-gradient(180deg, rgba(88, 101, 242, 0.22), rgba(88, 101, 242, 0.1)), var(--pp-card);
-  color: var(--pp-text); font: inherit; font-size: 12.5px; font-weight: 650; text-align: left;
-  cursor: pointer;
-  animation: pp-rise 260ms cubic-bezier(0.2, 0.8, 0.2, 1) 140ms both;
-  transition: border-color 120ms ease, background-color 120ms ease;
-}
-.pp-discord:hover { border-color: rgba(88, 101, 242, 0.85); }
-.pp-discord-icon { width: 24px; height: 24px; border-radius: 6px; display: grid; place-items: center; background: #5865f2; color: #fff; flex: none; }
-.pp-discord-icon svg { width: 15px; height: 15px; }
-.pp-discord > svg { width: 12px; height: 12px; margin-left: auto; color: var(--pp-text-3); flex: none; }
+/* Supporter (board supporter-door ★1C): the same tile across both columns, a chevron at its end; its line keeps its height while it loads. */
+.pp-link-wide { grid-column: 1 / -1; grid-template-columns: 28px minmax(0, 1fr) auto; }
+.pp-link-wide :is(.pp-link-label, .pp-link-desc) { grid-column: 2; }
+.pp-link-wide .pp-link-desc { min-height: 1lh; }
+.pp-link-go { grid-column: 3; grid-row: 1 / span 2; display: grid; place-items: center; color: var(--pp-text-3); }
+.pp-link-go svg { width: 14px; height: 14px; }
+.pp-crest { fill: rgba(var(--pulse-accent-rgb, 139, 92, 246), 0.18); stroke: currentColor; }
 
 .pp-foot { display: flex; align-items: center; gap: 6px; min-height: 24px; padding: 0 2px; font-size: 11px; color: var(--pp-text-3); }
 .pp-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--pp-text-3); }
@@ -298,17 +284,21 @@ button.pp-chan-row:hover { background: var(--pp-hover); }
 @keyframes pp-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes pp-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes pp-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-@keyframes pp-halo { 0% { opacity: 0.45; transform: scale(1); } 70%, 100% { opacity: 0; transform: scale(3.2); } }
+/* MO8: the board's ring, once: it grows from the dot to 3.2 times and fades out. */
+@keyframes pp-ring { from { opacity: 0.9; transform: scale(1); } to { opacity: 0; transform: scale(3.2); } }
 @keyframes pp-pulse { from { opacity: 0.55; } to { opacity: 1; } }
-@keyframes pp-slide { to { transform: translateX(-50%); } }
 @keyframes pp-grow { from { transform: scaleX(0); } }
-@keyframes pp-beat { 0% { box-shadow: 0 0 0 0 rgba(235, 4, 0, 0.45); } 70%, 100% { box-shadow: 0 0 0 6px rgba(235, 4, 0, 0); } }
 
+/* T1: one press for the popup's buttons and tiles, in at the fast length, back at the interactive one. */
+:is(a.pp-chan-row, .pp-jump, .pp-link):active:not(:disabled, [aria-disabled="true"]) { --pulse-press-ms: var(--pulse-motion-fast); transform: scale(0.97); }
+
+/* Reduced motion: no ring, no rise, no draw (MO8 included). */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+  :is(a.pp-chan-row, .pp-jump, .pp-link):active:not(:disabled, [aria-disabled="true"]) { transform: none; }
 }
 @media (forced-colors: active) {
-  .pp-card, .pp-link, .pp-stat, .pp-discord { border: 1px solid CanvasText; }
+  .pp-card, .pp-link, .pp-stat { border: 1px solid CanvasText; }
   .pp-badge { border: 1px solid CanvasText; }
 }
 `

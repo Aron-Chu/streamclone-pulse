@@ -1,10 +1,8 @@
 import type { ReactNode } from 'react'
 import { CHART_LANE, CHART_THEME } from './chartTheme.ts'
 
+/** The chart's title and legend; its controls sit in the toolbar below (ChartToolbar). */
 export interface StreamActivityChartHeaderProps {
-  rightControl?: ReactNode
-  leadingControl?: ReactNode
-  expandControl?: ReactNode
   overlayLegend?: ReactNode
   focusedSeriesKey?: string | null
   onToggleSeriesFocus?: (seriesKey: string) => void
@@ -19,9 +17,6 @@ function legendChipClassName(focused: boolean, dimmed: boolean): string {
 }
 
 export function StreamActivityChartHeader({
-  rightControl,
-  leadingControl,
-  expandControl,
   overlayLegend,
   focusedSeriesKey = null,
   onToggleSeriesFocus,
@@ -68,13 +63,6 @@ export function StreamActivityChartHeader({
         <div className="pulse-ch-title-row">
           <span className="pulse-ch-title">Stream activity</span>
         </div>
-        {leadingControl || expandControl || rightControl ? (
-          <div className="pulse-ch-controls">
-            {leadingControl ? <div className="pulse-ch-slot">{leadingControl}</div> : null}
-            {expandControl ? <div className="pulse-ch-slot">{expandControl}</div> : null}
-            {rightControl}
-          </div>
-        ) : null}
       </div>
       <div className="pulse-ch-legend" aria-label="Chart series legend">
         {showViewerLegend

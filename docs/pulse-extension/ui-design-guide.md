@@ -49,7 +49,7 @@ Canonical dark palette (current implementation):
 | Page / host mock | `bg` | `#18181b` |
 | Panel | `panel` | `#262633` |
 | Elevated panel | `panelElevated` | `#2a2440` |
-| Glass panel | `panelGlass` | `rgba(17, 17, 23, 0.92)` |
+| Floating panel shell (opaque, no blur) | `panelShell` | `#111117` |
 | Text primary | `textPrimary` | `#fafafc` |
 | Text secondary | `textSecondary` | `#a1a1b2` |
 | Text muted | `textMuted` | `#8b8ba0` |

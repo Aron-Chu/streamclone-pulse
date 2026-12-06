@@ -126,6 +126,16 @@ describe('one History visit at a time (✕ and Undo)', () => {
     expect(parse({ kind: 'restore-visit', reference, jumpedAt: now - 92 * DAY })).toBeNull()
     expect(parse({ kind: 'restore-visit', reference })).toBeNull()
   })
+  it('Undo of a removed save keeps its saved time', async () => {
+    const parse = (command: object) => parseMyMoments({ type: 'MY_MOMENTS', action: 'mutate', scope: localScope, command })
+    expect(parse({ kind: 'save', reference, savedAt: now - DAY })).not.toBeNull()
+    expect(parse({ kind: 'save', reference, savedAt: now + DAY })).toBeNull()
+    expect(parse({ kind: 'save', reference, savedAt: 'yesterday' })).toBeNull()
+    f.data.set(localScope, emptyPersonalData())
+    const back = await mutate({ kind: 'save', reference, savedAt: now - DAY }) as { snapshot?: { moments: { id: string; savedAt?: number }[] } }
+    // A device save gets a new local id; the time is what Undo must keep.
+    expect(back.snapshot!.moments.map(m => m.savedAt)).toEqual([now - DAY])
+  })
   it('removes one visit and puts it back at its time', async () => {
     const on: PersonalData = { ...emptyPersonalData(), preferences: { captureHistory: true, retentionDays: 30 } }
     f.data.set(localScope, importHistory(on, [save(20, { at: now - DAY }), save(30, { at: now - 2 * DAY })], now))

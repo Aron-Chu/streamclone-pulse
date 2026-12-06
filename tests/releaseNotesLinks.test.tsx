@@ -11,7 +11,7 @@ import { ChangelogCard } from '../src/ui/ChangelogCard.tsx'
  */
 describe('release notes links', () => {
   const html = renderToStaticMarkup(<ChangelogCard variant="history" />)
-  const hrefs = [...html.matchAll(/<a href="([^"]+)"[^>]*>Release details/g)].map(match => match[1])
+  const hrefs = [...html.matchAll(/<a [^>]*?href="([^"]+)"[^>]*>Release details/g)].map(match => match[1])
 
   it('offers Release details only for released versions, each deep-linked to its own entry', () => {
     const released = releaseNotes.releases.filter(release => release.status === 'released' && release.links?.details)

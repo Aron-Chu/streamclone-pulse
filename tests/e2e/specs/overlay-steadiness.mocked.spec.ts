@@ -25,10 +25,10 @@ interface SteadinessLog {
   statusesSeen: string[]
 }
 
-/** The header status pill; "Live chart" while the live panel is up. */
+/** The header status pill; "Live" while the live panel is up. */
 const STATUS_PILL = '.pulse-personal-banner .pulse-banner-copy span[aria-label]'
 const LIVE_CHART = 'svg[data-testid="pulse-overview-chart"]'
-const LIVE_STATUS = 'Live chart'
+const LIVE_STATUS = 'Live'
 
 test('live: side nav collapse/expand, a whisper, a Twitch popup and an ad do not move, blink or re-animate the panel', async ({
   extension, prepare, evidence,
@@ -166,5 +166,55 @@ test('live: side nav collapse/expand, a whisper, a Twitch popup and an ad do not
   expect(log.statusesSeen, 'header left the live status').toEqual([])
   expect(log.statusChangedFrames, 'header left the live status').toBe(0)
   await expect(root.locator(LIVE_CHART)).toBeVisible()
+  assertNoUncaughtErrors(evidence)
+})
+
+test('Twitch menus open over the panel, and the panel stays over theatre mode', async ({
+  extension, prepare, evidence,
+}, info) => {
+  await prepare({ scenario: 'live-ready', twitchKind: 'live' })
+  const page = extension.page
+  await openTwitchChannel(page)
+  await waitForPulseRoot(page)
+  const root = page.locator(`#${PULSE_ROOT_ID}`)
+  await expect(root.locator(LIVE_CHART)).toBeVisible()
+  await page.waitForTimeout(800)
+  const spot = await root.evaluate(host => {
+    const r = host.getBoundingClientRect()
+    return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height * 0.6) }
+  })
+  const topAt = () => page.evaluate(({ x, y }) => {
+    const el = document.elementFromPoint(x, y)
+    return el?.id || el?.tagName || ''
+  }, spot)
+
+  // Theatre mode: Twitch fixes the chat column at z-index 3001 over the page.
+  await page.evaluate(() => {
+    const column = document.createElement('div')
+    column.id = 'theatre-column-fixture'
+    column.style.cssText = 'position:fixed;inset:0;z-index:3001;background:#18181b'
+    document.body.append(column)
+  })
+  expect(await topAt(), 'panel went under the theatre chat column').toBe(PULSE_ROOT_ID)
+
+  // Twitch's chat settings menu opens in its dialog layer (z-index 5000), over the panel.
+  await page.evaluate(({ x, y }) => {
+    const layer = document.createElement('div')
+    layer.className = 'tw-dialog-layer'
+    layer.style.cssText = 'position:relative;z-index:5000'
+    const overlay = document.createElement('div')
+    overlay.className = 'ReactModal__Overlay'
+    overlay.style.cssText = 'position:fixed;inset:0;pointer-events:none'
+    const menu = document.createElement('div')
+    menu.id = 'chat-settings-fixture'
+    menu.setAttribute('data-a-target', 'chat-settings-balloon')
+    menu.style.cssText = `position:absolute;left:${x - 160}px;top:${y - 170}px;width:320px;height:340px;background:#18181b;color:#efeff1;pointer-events:auto`
+    menu.textContent = 'Popout Chat'
+    overlay.append(menu)
+    layer.append(overlay)
+    document.body.append(layer)
+  }, spot)
+  await info.attach('twitch-menu-over-panel.png', { body: await page.screenshot(), contentType: 'image/png' })
+  expect(await topAt(), 'Twitch chat settings menu opened under the panel').toBe('chat-settings-fixture')
   assertNoUncaughtErrors(evidence)
 })

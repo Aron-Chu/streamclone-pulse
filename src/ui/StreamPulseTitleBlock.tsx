@@ -1,5 +1,4 @@
 import type { CSSProperties } from 'react'
-import { LIVE_HEAT_SUBTITLE } from '@streampulse/pulse-core'
 import type { SupporterPaintStyle, SupporterTenure } from '../shared/supporterPaint.ts'
 import type { SupporterFinishId } from './supporterFinish.ts'
 import { ink, theme } from './theme.ts'
@@ -23,7 +22,7 @@ export const streamPulseHeaderChrome: CSSProperties = {
   flexWrap: 'wrap',
   gap: 12,
   justifyContent: 'space-between',
-  marginBottom: 14,
+  marginBottom: 12,
   padding: '12px 14px',
   width: '100%',
 }
@@ -41,13 +40,14 @@ export const streamPulseHeaderChromeSidebar: CSSProperties = {
 }
 
 export function StreamPulseTitleBlock({
-  title = 'Stream Pulse',
+  title = 'StreamPulse',
   finish = null,
   tenure,
   paint,
   statusLabel,
   statusTone = 'idle',
-  lead = LIVE_HEAT_SUBTITLE,
+  lead,
+  channel,
 }: {
   title?: string
   finish?: SupporterFinishId | null
@@ -57,8 +57,10 @@ export function StreamPulseTitleBlock({
   paint?: SupporterPaintStyle
   statusLabel: string
   statusTone?: StreamPulseStatusTone
-  /** The line under the title; a replay shows its own date, length and category. */
+  /** The line under the title, only on a replay: its date, length and category. */
   lead?: string
+  /** The channel the panel is open on (D1): its name opens that channel's page on streampulse.stream, then the lead. */
+  channel?: { name: string; href: string }
 }) {
   return (
     <>
@@ -69,7 +71,13 @@ export function StreamPulseTitleBlock({
           : <h2 style={styles.plainTitle}>{title}</h2>}
         <span style={styles[`${statusTone}Pill`]} aria-label={statusLabel}>{statusLabel}</span>
       </div>
-      <p style={styles.lead}>{lead}</p>
+      {channel || lead ? (
+        <p style={styles.lead}>
+          {channel ? <a className="pulse-channel-link" href={channel.href} target="_blank" rel="noopener noreferrer">{channel.name}</a> : null}
+          {channel && lead ? ' · ' : null}
+          {lead}
+        </p>
+      ) : null}
     </>
   )
 }
@@ -77,36 +85,34 @@ export function StreamPulseTitleBlock({
 const pillBase: CSSProperties = {
   borderRadius: 999,
   fontSize: 12,
-  fontWeight: 800,
-  padding: '2px 8px',
+  fontWeight: 600,
+  padding: '1px 8px',
 }
 
 const styles: Record<string, CSSProperties> = {
   titleRow: { alignItems: 'center', display: 'flex', flexWrap: 'wrap', gap: 8 },
-  plainTitle: { color: ink('#fafafa'), fontSize: 17, fontWeight: 800, letterSpacing: 0, lineHeight: 1.25, margin: 0, overflowWrap: 'anywhere', minWidth: 0 },
-  paintedTitle: { fontSize: 17, fontWeight: 800, letterSpacing: 0, lineHeight: 1.25, margin: 0, overflowWrap: 'anywhere', minWidth: 0 },
-  lead: { color: theme.textSecondary, fontSize: 11, fontWeight: 600, lineHeight: 1.4, margin: '6px 0 0' },
+  plainTitle: { color: ink('#fafafa'), fontSize: 17, fontWeight: 700, letterSpacing: 0, lineHeight: 1.25, margin: 0, overflowWrap: 'anywhere', minWidth: 0 },
+  paintedTitle: { fontSize: 17, fontWeight: 700, letterSpacing: 0, lineHeight: 1.25, margin: 0, overflowWrap: 'anywhere', minWidth: 0 },
+  lead: { color: theme.textSecondary, fontSize: 12, fontWeight: 500, fontVariantNumeric: 'tabular-nums', lineHeight: 1.4, margin: '3px 0 0' },
   livePill: {
     ...pillBase,
     background: 'rgba(34, 197, 94, 0.14)',
     border: '1px solid rgba(34, 197, 94, 0.35)',
     color: ink('rgba(187, 247, 208, 0.95)'),
   },
+  /** Offline, Not charted, Unavailable, Stream changed: as quiet as a replay. */
   idlePill: {
     ...pillBase,
-    background: 'rgba(var(--pulse-accent-rgb, 139, 92, 246), 0.22)',
-    border: '1px solid rgba(var(--pulse-accent-light-rgb, 167, 139, 250), 0.45)',
-    color: 'var(--pulse-accent-soft, #c4b5fd)',
-    fontSize: 12,
-    fontWeight: 900,
-    padding: '4px 10px',
+    background: 'transparent',
+    border: `1px solid ${theme.border}`,
+    color: theme.textSecondary,
   },
-  /** A cool blue no live state uses, so a replay never reads as live or offline. */
+  /** A quiet outline: a replay is the calm state, so only Live and Local carry colour. */
   replayPill: {
     ...pillBase,
-    background: 'rgba(56, 189, 248, 0.14)',
-    border: '1px solid rgba(56, 189, 248, 0.4)',
-    color: ink('#bae6fd'),
+    background: 'transparent',
+    border: `1px solid ${theme.border}`,
+    color: theme.textSecondary,
   },
   localPill: {
     ...pillBase,

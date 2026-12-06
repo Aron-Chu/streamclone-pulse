@@ -8,7 +8,7 @@ import {
   type ChartMinuteRollup,
 } from '@streampulse/pulse-charts'
 import type { ExtensionEmote, ExtensionGameSegment, ExtensionRollup } from '../shared/messages.ts'
-import type { GamesPlayedVisibleRange } from './GamesPlayedStrip.tsx'
+import type { GamesPlayedVisibleRange } from './gameArt.ts'
 import { emoteSelectionKey } from './chatActivityEmotes.ts'
 
 /** Normalize runtime viewer values without collapsing missing data into zero. */

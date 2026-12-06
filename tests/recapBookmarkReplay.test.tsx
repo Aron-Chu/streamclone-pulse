@@ -69,7 +69,7 @@ async function bookmarkFirstMoment(data: PulsePayload) {
 }
 
 describe('offline recap Bookmark', () => {
-  it.each([['Stream Recap', withRecap()], ['Last Stream Recap (peaks only)', payload({})]])('%s: a save after the stream ended links its replay', async (_name, data) => {
+  it.each([['Stream recap', withRecap()], ['Stream recap (peaks only)', payload({})]])('%s: a save after the stream ended links its replay', async (_name, data) => {
     const save = await bookmarkFirstMoment(data)
     expect(requests()).toContainEqual({ type: 'LIST_PAST_VODS', login: 'xqc' })
     expect(save).toMatchObject({ type: 'SAVE_BOOKMARK', bookmark: { login: 'xqc', streamId: '123456', vodId: '2903000000' } })

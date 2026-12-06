@@ -133,6 +133,61 @@ describe('deriveLiveStats', () => {
     assert.equal(stats.viewerState, 'unknown')
   })
 
+  // Guardrail policy, "Quiet, not recorded, unknown": a measured 0 stays 0,
+  // and a figure nobody read is null (shown as "—"), never 0.
+  it('keeps a quiet minute as a measured zero', () => {
+    const stats = deriveLiveStats({
+      state: 'live',
+      rollups: [{ finalized: true, chatCount: 0, totalEmoteCount: 0, viewerSamples: 0 }],
+    })
+    assert.equal(stats.chatPerMin1m, 0)
+    assert.equal(stats.chatPerMin5m, 0)
+    assert.equal(stats.totalEmotePerMin, 0)
+  })
+
+  it('reports no chat or emote rate when only unrecorded minutes exist', () => {
+    const stats = deriveLiveStats({
+      state: 'live',
+      rollups: [{ missing: true, chatCount: 0, totalEmoteCount: 0 }],
+    })
+    assert.equal(stats.chatPerMin1m, null)
+    assert.equal(stats.chatPerMin5m, null)
+    assert.equal(stats.totalEmotePerMin, null)
+    assert.equal(stats.chatTrend, 'stable')
+  })
+
+  it('reports no chat or emote rate before the first minute', () => {
+    const stats = deriveLiveStats({ state: 'live', rollups: [] })
+    assert.equal(stats.chatPerMin1m, null)
+    assert.equal(stats.chatPerMin5m, null)
+    assert.equal(stats.totalEmotePerMin, null)
+  })
+
+  it('does not turn a left-out chat or emote count into zero', () => {
+    const stats = deriveLiveStats({
+      state: 'live',
+      rollups: [{ finalized: true, viewerSamples: 0 }],
+    })
+    assert.equal(stats.completedRollupCount, 1)
+    assert.equal(stats.chatPerMin1m, null)
+    assert.equal(stats.chatPerMin5m, null)
+    assert.equal(stats.totalEmotePerMin, null)
+    assert.equal(stats.chatTrend, 'stable')
+  })
+
+  it('averages five minutes over the minutes whose chat count is known', () => {
+    const stats = deriveLiveStats({
+      state: 'live',
+      rollups: [
+        { finalized: true, chatCount: 10 },
+        { finalized: true, chatCount: 20 },
+        { finalized: true },
+      ],
+    })
+    assert.equal(stats.chatPerMin1m, null)
+    assert.equal(stats.chatPerMin5m, 15)
+  })
+
   it('uses explicit finalization so a quiet completed minute is retained', () => {
     const stats = deriveLiveStats({
       state: 'live',

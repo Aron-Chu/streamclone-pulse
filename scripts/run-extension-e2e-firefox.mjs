@@ -92,8 +92,8 @@ try {
   const hostname = await extensionHostname(driver)
   if (!hostname) throw new Error(`Could not resolve moz-extension hostname for ${ADDON_ID}`)
 
-  // The settings host opens on My Moments; each settings section is addressed by
-  // its hash (see src/options/SettingsHostShell.tsx).
+  // The settings host opens on Panel (#pulse); each section has an address
+  // (see src/options/SettingsHostShell.tsx) and shows as a tab.
   const waitForText = (expected, label) => driver.wait(async () => {
     const text = await driver.executeScript(`return document.body?.textContent || ''`)
     return expected.every(item => text.includes(item))
@@ -102,12 +102,12 @@ try {
   await driver.get(`moz-extension://${hostname}/options/index.html#pulse`)
   await driver.wait(until.titleIs(EXPECTED_TITLE), timeoutMs)
   await driver.wait(until.elementLocated(By.css('[data-settings-workspace="true"]')), timeoutMs)
-  await driver.wait(until.elementLocated(By.css('[data-settings-section="pulse"]')), timeoutMs)
-  await waitForText(['StreamPulse', 'Extension settings', 'Pulse on Twitch'], 'the Pulse on Twitch section')
+  await driver.wait(until.elementLocated(By.css('[role="tab"][data-sw-section="panel"][aria-selected="true"]')), timeoutMs)
+  await waitForText(['StreamPulse', 'Where Pulse sits'], 'the Panel section')
 
   await driver.get(`moz-extension://${hostname}/options/index.html#updates`)
-  await driver.wait(until.elementLocated(By.css('[data-settings-section="updates"]')), timeoutMs)
-  await waitForText(['Updates & Changelog', 'Updates are managed by this browser'], 'the Updates & Changelog section')
+  await driver.wait(until.elementLocated(By.css('[role="tab"][data-sw-section="updates"][aria-selected="true"]')), timeoutMs)
+  await waitForText(['Updates & help', 'Updates are managed by this browser'], 'the Updates & help section')
   const updateButtons = await driver.findElements(By.xpath("//button[contains(normalize-space(.), 'Check now')]"))
   if (updateButtons.length !== 0) {
     throw new Error('Firefox must not render a manual update-check button')

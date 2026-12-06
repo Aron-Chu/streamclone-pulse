@@ -1,5 +1,6 @@
 import type { ExtensionRollup } from '../shared/messages.ts'
 import { downsampleRollupsForChart } from './extensionChartPoints.ts'
+import { isUnrecordedMinute } from './chartRollupUtils.ts'
 
 export interface ChartViewport {
   startSeconds: number
@@ -139,10 +140,12 @@ export function clampViewportToMaxSpan(
   if (maxSpan <= 0 || viewportDurationSeconds(normalized) <= maxSpan + 1) {
     return normalized
   }
+  // A view at the live edge stays there: zooming it around its middle would
+  // draw one frame of an older window before following live moves it back.
   return zoomViewport({
     viewport: normalized,
     zoomSeconds: maxSpan,
-    anchorSeconds: viewportCenterSeconds(normalized),
+    anchorSeconds: isFollowingLive(normalized, durationSeconds) ? normalized.endSeconds : viewportCenterSeconds(normalized),
     durationSeconds,
     coverageStartSeconds,
   })
@@ -346,6 +349,29 @@ export function viewportBucketRanges(
 /** Each range's most active real minute, unmodified (downsampleRollupsForChart's pick). */
 export function bucketRollups(minuteRollups: ExtensionRollup[], ranges: Array<[number, number]>): ExtensionRollup[] {
   return ranges.map(([start, end]) => downsampleRollupsForChart(minuteRollups.slice(start, end), 1)[0]!)
+}
+
+/**
+ * One lane's drawn value per range: its own busiest recorded minute, or null
+ * when no minute in it was recorded. Only lane geometry reads this, so an
+ * emote wall in a quieter minute still shows; readouts, pins and the viewer
+ * line keep bucketRollups' real minute. A quiet range is a measured 0, not a
+ * gap (guardrail policy, "Quiet"), so a lone burst between quiet minutes still
+ * draws a line at rest; missing and filled-in minutes stay gaps.
+ */
+export function bucketLanePeaks(
+  minuteRollups: ExtensionRollup[],
+  ranges: Array<[number, number]>,
+  value: (rollup: ExtensionRollup) => number,
+): Array<number | null> {
+  return ranges.map(([start, end]) => {
+    let peak: number | null = null
+    for (let i = start; i < end; i += 1) {
+      const minute = minuteRollups[i]!
+      if (!isUnrecordedMinute(minute)) peak = Math.max(peak ?? 0, value(minute))
+    }
+    return peak
+  })
 }
 
 export function viewportBuckets(

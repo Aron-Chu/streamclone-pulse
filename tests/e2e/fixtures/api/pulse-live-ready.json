@@ -8,6 +8,7 @@
   "title": "Fixture live stream",
   "category": "Just Chatting",
   "currentOffsetSeconds": 3600,
+  "peakViewers": 1250,
   "coverageStartOffsetSeconds": 30,
   "helixEnabled": true,
   "top500Eligible": true,

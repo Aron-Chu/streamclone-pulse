@@ -11,70 +11,21 @@ import { theme } from '../ui/theme.ts'
  * Viewport media queries are legitimate here because this file styles a real
  * top-level page, not a ~320px panel embedded in someone else's layout.
  */
+
 const hostStyles = `
-  /* The Supporter banner, "Crown, staged" (2026-10-07 round, direction B):
-     the Emote Pile gets the whole right half, with a soft glow behind it that
-     swells at each peak (data-glow="peak" on the stage); the copy, a bigger
-     headline and three perk chips hold the left half. --spk-fin* is the shown
-     kit's paint. The frame is the container its narrow layout answers to. */
-  .pulse-settings-supporter-banner-frame { container: pulse-supporter-banner / inline-size; margin: 0 0 18px; min-width: 0; }
-  .pulse-settings-supporter-banner {
-    align-items: center;
-    background: #15151c;
-    border: 1px solid rgba(255, 255, 255, 0.09);
-    border-radius: 12px;
-    color: #fafafc;
-    cursor: pointer;
-    display: flex;
-    font-family: inherit;
-    gap: 14px;
-    height: 132px;
-    isolation: isolate;
-    letter-spacing: 0;
-    margin: 0;
-    overflow: hidden;
-    padding: 0 18px;
-    position: relative;
-    text-align: left;
-    transition: border-color 300ms;
-    width: 100%;
-  }
-  .pulse-settings-supporter-banner:hover, .pulse-settings-supporter-banner:focus-visible { border-color: rgba(var(--spk-fin-rgb), 0.5); }
-  .pulse-settings-supporter-banner::before { background: linear-gradient(90deg, #15151c 0%, #15151c 47%, rgba(21, 21, 28, 0) 53%); content: ""; inset: 0; pointer-events: none; position: absolute; z-index: -1; }
-  /* The pile runs to the banner's edge, so it clips itself: a body or the peak glow at the edge never widens the banner. */
-  .pulse-supporter-pile { bottom: 0; left: 50%; overflow: clip; pointer-events: none; position: absolute; right: 0; top: 0; z-index: -2; }
-  .pulse-supporter-pile::before { background: radial-gradient(52% 78% at 56% 100%, rgba(var(--spk-fin-rgb), 0.17), transparent 72%); content: ""; inset: 0; opacity: 0.75; pointer-events: none; position: absolute; transform-origin: 56% 100%; transition: opacity 700ms ease, transform 700ms ease; z-index: -1; }
-  .pulse-supporter-pile[data-glow="peak"]::before { opacity: 1; transform: scale(1.12); }
-  .pulse-settings-supporter-banner-copy { display: grid; gap: 3px; max-width: min(372px, 50%); min-width: 0; position: relative; }
-  .pulse-settings-supporter-banner-eyebrow { align-items: center; color: var(--spk-fin); column-gap: 6px; display: flex; flex-wrap: wrap; font-size: 12px; font-weight: 800; letter-spacing: 0.07em; line-height: 15px; row-gap: 1px; text-transform: uppercase; }
-  .pulse-settings-supporter-banner-eyebrow > * { flex: none; }
-  .pulse-settings-supporter-banner-eyebrow em { color: #9090a5; font-style: normal; white-space: nowrap; }
-  .pulse-settings-supporter-banner-copy strong { font-size: 17px; font-weight: 800; letter-spacing: -0.01em; line-height: 22px; }
-  .pulse-settings-supporter-banner-copy small { color: rgba(250, 250, 252, 0.72); font-size: 12px; line-height: 16px; text-wrap: pretty; }
-  .pulse-settings-supporter-banner-perks { display: flex; flex-wrap: wrap; gap: 4px; margin: 3px 0 1px; }
-  .pulse-settings-supporter-perk { align-items: center; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 999px; color: #e4e4ec; display: inline-flex; font-size: 12px; font-weight: 700; gap: 5px; height: 22px; line-height: 1; padding: 0 8px 0 4px; white-space: nowrap; }
-  .pulse-settings-supporter-perk .pulse-crest { height: 15px; width: 15px; }
-  .pulse-settings-supporter-perk img { height: 15px; width: auto; }
-  .pulse-settings-supporter-swatch { border-radius: 50%; display: inline-block; flex: none; height: 13px; width: 13px; }
-  .pulse-settings-supporter-banner-arrow { background: rgba(13, 13, 18, 0.8); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 999px; color: var(--spk-fin-core); font-size: 12px; font-weight: 700; padding: 6px 11px; position: absolute; right: 12px; top: 12px; transition: background 200ms, border-color 200ms; white-space: nowrap; z-index: 1; }
-  .pulse-settings-supporter-banner[data-supporter-kit="sample"] .pulse-settings-supporter-banner-arrow { background: rgba(var(--spk-fin-rgb), 0.14); border-color: rgba(var(--spk-fin-rgb), 0.45); }
-  .pulse-settings-supporter-banner:is(:hover, :focus-visible) .pulse-settings-supporter-banner-arrow { background: rgba(var(--spk-fin-rgb), 0.22); border-color: rgba(var(--spk-fin-rgb), 0.6); }
-  .pulse-banner-customize [data-supporter-perk] a { color: var(--pulse-accent-ink, #ddd6fe); font-weight: 700; }
-  @container pulse-supporter-banner (max-width: 560px) {
-    .pulse-settings-supporter-banner { display: block; height: auto; padding: 14px 14px 92px; }
-    .pulse-settings-supporter-banner::before { display: none; }
-    .pulse-settings-supporter-banner-copy { max-width: none; }
-    /* Here the pile spans the whole banner along its bottom; drops may fall in from above it, never sideways. */
-    .pulse-supporter-pile { height: 84px; left: 0; overflow-y: visible; right: 0; top: auto; }
-    .pulse-settings-supporter-banner-arrow { display: inline-block; margin-top: 10px; position: relative; right: auto; top: auto; }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .pulse-supporter-pile::before, .pulse-settings-supporter-banner-arrow { transition: none; }
-  }
+  /* Supporter while sales are open: one quiet row under the section's last
+     card. Its rule replaces the footer's, so the page foot has one. Still,
+     original art only. */
+  .pulse-settings-supporter-row + .pulse-host-footer { border-top: 0; }
+  .pulse-settings-supporter-row { align-items: center; background: transparent; border: 0; border-top: 1px solid ${theme.border}; box-sizing: border-box; color: ${theme.textPrimary}; cursor: pointer; display: flex; font: inherit; gap: 12px; margin: 0; min-height: 56px; padding: 12px 0; text-align: left; width: 100%; }
+  .pulse-settings-supporter-row > span:not([aria-hidden]) { display: grid; flex: 1 1 auto; gap: 1px; min-width: 0; }
+  .pulse-settings-supporter-row strong { font-size: 13px; font-weight: 700; }
+  .pulse-settings-supporter-row small, .pulse-settings-supporter-row > span[aria-hidden] { color: ${theme.textSecondary}; font-size: 12px; }
+  .pulse-settings-supporter-row:hover strong { color: var(--pulse-accent-soft, #c4b5fd); }
   .pulse-account-link-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-  .pulse-account-link-actions button, .pulse-account-link-actions a { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 8px 14px; border: 1px solid ${theme.border}; border-radius: 9px; background: ${theme.panel}; color: ${theme.textPrimary}; font: inherit; font-weight: 700; cursor: pointer; transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease, transform 140ms ease; }
+  .pulse-account-link-actions button, .pulse-account-link-actions a { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 8px 14px; border: 1px solid ${theme.border}; border-radius: 9px; background: ${theme.panel}; color: ${theme.textPrimary}; font: inherit; font-weight: 700; cursor: pointer; transition: border-color var(--pulse-motion-interactive) var(--pulse-ease-standard), background-color var(--pulse-motion-interactive) var(--pulse-ease-standard), color var(--pulse-motion-interactive) var(--pulse-ease-standard), transform var(--pulse-press-ms, var(--pulse-motion-interactive)) var(--pulse-ease-out); }
   .pulse-account-link-actions button:hover:not(:disabled, [aria-disabled="true"]), .pulse-account-link-actions a:hover { border-color: ${theme.accentSoft}; background: ${theme.panelElevated}; color: ${theme.textPrimary}; transform: translateY(-1px); }
-  .pulse-account-link-actions button:active:not(:disabled, [aria-disabled="true"]), .pulse-account-link-actions a:active { transform: translateY(0); }
+  .pulse-account-link-actions button:active:not(:disabled, [aria-disabled="true"]), .pulse-account-link-actions a:active { --pulse-press-ms: var(--pulse-motion-fast); transform: scale(0.97); }
   .pulse-account-link-actions button:is(:disabled, [aria-disabled="true"]) { opacity: .6; cursor: not-allowed; }
   .pulse-account-link-actions button[aria-busy="true"] { cursor: wait; }
   .pulse-supporter-remove-intent { display: inline-flex; align-items: center; min-height: 44px; margin-left: 4px; padding: 6px 12px; border: 1px solid ${theme.border}; border-radius: 9px; background: ${theme.panel}; color: ${theme.textPrimary}; font: inherit; font-weight: 700; cursor: pointer; }
@@ -85,6 +36,13 @@ const hostStyles = `
   .pulse-account-link-actions .pulse-twitch-signin:hover:not(:disabled, [aria-disabled="true"]) { border-color: #772CE8; background: #772CE8; color: #FFFFFF; }
   .pulse-twitch-glitch { flex: none; }
   .pulse-account-link-actions .pulse-account-quiet-button { border-color: transparent; background: transparent; color: ${theme.textSecondary}; font-weight: 600; }
+  /* Delete account: the error tone as an outline, so the page keeps its one filled button. */
+  .pulse-account-link-actions .pulse-account-danger { border-color: rgba(${theme.errorRgb}, 0.55); color: ${theme.error}; }
+  .pulse-account-link-actions .pulse-account-danger:hover:not(:disabled, [aria-disabled="true"]) { border-color: ${theme.error}; background: rgba(${theme.errorRgb}, 0.1); color: ${theme.error}; }
+  .pulse-account-delete-phrase { color: ${theme.textSecondary}; font-size: 12px; }
+  .pulse-account-delete-phrase strong { color: ${theme.textPrimary}; }
+  .pulse-account-delete-phrase .pulse-settings-input { box-sizing: border-box; max-width: 320px; min-height: 44px; width: 100%; }
+  .pulse-account-delete-phrase .pulse-settings-input:focus-visible { outline: 2px solid ${theme.accentSoft}; outline-offset: 2px; }
   .pulse-account-identity { display: flex; align-items: center; gap: 12px; min-width: 0; }
   .pulse-account-identity > div { display: grid; gap: 2px; min-width: 0; }
   .pulse-account-avatar { flex: none; width: 40px; height: 40px; border-radius: 50%; border: 1px solid ${theme.border}; object-fit: cover; }
@@ -93,11 +51,11 @@ const hostStyles = `
   .pulse-account-other-ways > summary { width: fit-content; min-height: 32px; display: flex; align-items: center; gap: 6px; color: ${theme.textSecondary}; font-size: 13px; font-weight: 700; cursor: pointer; }
   .pulse-account-other-ways[open] > summary { color: ${theme.textPrimary}; }
   .pulse-account-other-ways > summary:focus-visible {   border-radius: 4px; }
-  .pulse-supporter-settings { max-width: 720px; }
+  .pulse-supporter-settings { container: pulse-supporter / inline-size; max-width: 880px; }
   .pulse-supporter-settings .pulse-section-card { grid-template-columns: minmax(0, 1fr); }
   .pulse-supporter-settings p { margin: 0; line-height: 1.6; }
   /* One Supporter journey card: progress, status, facts, one primary action. */
-  .pulse-journey { display: grid; gap: 12px; min-width: 0; min-height: 72px; }
+  .pulse-journey { display: grid; gap: 12px; min-width: 0; min-height: 72px; overflow-wrap: anywhere; }
   .pulse-journey-status { display: grid; gap: 6px; min-width: 0; }
   .pulse-journey-title { font-size: 15px; }
   .pulse-journey-notice { padding: 8px 10px; border: 1px solid ${theme.border}; border-radius: 8px; background: ${theme.bgCanvas}; color: ${theme.textSecondary}; font-size: 12px; }
@@ -118,34 +76,17 @@ const hostStyles = `
   .pulse-chat-badge-preview dt { color: ${theme.textSecondary}; font-size: 12px; font-weight: 700; white-space: nowrap; }
   .pulse-supporter-settings .pulse-chat-badge-preview .pulse-supporter-chat-line { margin: 0; min-width: 0; overflow: hidden; overflow-wrap: normal; padding: 4px 8px; text-overflow: ellipsis; white-space: nowrap; }
   .pulse-chat-badge-plain-name { color: #ff7f50; }
-  .pulse-supporter-linked { border-top: 1px solid ${theme.border}; padding-top: 12px; }
-  .pulse-supporter-linked-body { display: grid; gap: 8px; }
-  .pulse-supporter-linked-heading { color: ${theme.textPrimary}; font-size: 12.5px; font-weight: 800; margin: 0; }
   @media (max-width: 420px) {
     .pulse-chat-badge-preview { grid-template-columns: minmax(0, 1fr); }
   }
-  .pulse-journey-steps { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding: 0; list-style: none; font-size: 12px; color: ${theme.textMuted}; }
-  .pulse-journey-steps li { display: inline-flex; align-items: center; gap: 6px; min-height: 22px; }
-  .pulse-journey-step-mark { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border: 1px solid ${theme.border}; border-radius: 999px; font-size: 12px; font-weight: 700; }
-  .pulse-journey-steps li[data-step="current"] { color: ${theme.textPrimary}; font-weight: 600; }
-  .pulse-journey-steps li[data-step="current"] .pulse-journey-step-mark { border-color: var(--pulse-accent-soft, #c4b5fd); color: var(--pulse-accent-soft, #c4b5fd); }
-  .pulse-journey-steps li[data-step="done"] { color: ${theme.textSecondary}; }
-  .pulse-journey-steps li[data-step="done"] .pulse-journey-step-mark { border-color: ${theme.live}; background: rgba(34, 197, 94, 0.14); color: ${theme.liveSoft}; }
   .pulse-journey-facts { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; font-size: 13px; }
   .pulse-journey-facts div { display: grid; gap: 1px; min-width: 0; }
   .pulse-journey-facts dt { color: ${theme.textMuted}; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
   .pulse-journey-facts dd { margin: 0; color: ${theme.textPrimary}; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
   .pulse-account-link-actions .pulse-journey-primary { border-color: var(--pulse-accent-strong, #7c3aed); background: var(--pulse-accent-strong, #7c3aed); color: var(--pulse-on-accent, #fff); text-decoration: none; }
   .pulse-account-link-actions .pulse-journey-primary:hover:not(:disabled, [aria-disabled="true"]) { border-color: var(--pulse-accent-strong, #7c3aed); background: var(--pulse-accent-strong, #7c3aed); color: var(--pulse-on-accent, #fff); filter: brightness(0.9); }
-  .pulse-account-link-actions .pulse-journey-secondary-link { text-decoration: none; }
   .pulse-account-link-code { font-variant-numeric: tabular-nums; font-weight: 700; letter-spacing: .08em; color: ${theme.textPrimary}; user-select: all; }
   .pulse-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .pulse-journey-restore { display: grid; gap: 8px; min-width: 0; }
-  .pulse-journey-restore form { display: grid; gap: 8px; }
-  .pulse-restore-wait { display: grid; gap: 8px; }
-  .pulse-restore-wait .pulse-account-link-code { font-size: 20px; letter-spacing: .16em; }
-  .pulse-journey-restore label { font-size: 12px; color: ${theme.textSecondary}; }
-  .pulse-journey-restore input { box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; border: 1px solid ${theme.border}; border-radius: 8px; background: ${theme.panel}; color: ${theme.textPrimary}; padding: 10px 12px; font: inherit; }
   .pulse-journey-devices { border-top: 1px solid ${theme.border}; padding-top: 8px; min-width: 0; }
   .pulse-journey-devices summary { box-sizing: border-box; min-height: 44px; padding: 10px 0; cursor: pointer; color: ${theme.textSecondary}; }
   .pulse-journey-devices summary:focus-visible {   border-radius: 4px; }
@@ -157,23 +98,35 @@ const hostStyles = `
   .pulse-supporter-settings .pulse-settings-workspace-heading { margin-bottom: 20px; }
   .pulse-supporter-settings h2 { font-size: 20px; margin: 0 0 6px; }
   .pulse-supporter-detail { color: ${theme.textSecondary}; font-size: 12px; }
-  /* Plain definition rows for the offer terms. Restrained on purpose: guide §14
-     says the options page carries preferences, not a marketing hero. */
-  .pulse-supporter-settings .pulse-supporter-terms { color: ${theme.textSecondary}; font-size: 12.5px; }
-  .pulse-supporter-terms b { color: ${theme.textPrimary}; }
-  .pulse-supporter-terms > span::before { content: " · "; }
   /* The one perk list, under the offer's price line. */
-  .pulse-supporter-perks { display: grid; gap: 4px; }
-  .pulse-supporter-perks p { margin: 0; }
-  .pulse-supporter-perks ul { color: ${theme.textSecondary}; display: grid; font-size: 12px; gap: 3px; line-height: 1.4; margin: 0; padding-left: 18px; }
-  .pulse-supporter-perks li b { color: ${theme.textPrimary}; }
-  .pulse-supporter-perks-compact ul { display: flex; flex-wrap: wrap; gap: 4px 14px; list-style: none; padding: 0; }
-  .pulse-supporter-preview-disclosure, .pulse-supporter-help, .pulse-supporter-wave-disclosure { min-width: 0; }
-  .pulse-supporter-preview-disclosure { border-top: 1px solid ${theme.border}; margin: 0 16px; }
-  .pulse-supporter-preview-disclosure > summary, .pulse-supporter-help > summary, .pulse-supporter-wave-disclosure > summary { box-sizing: border-box; color: ${theme.textPrimary}; cursor: pointer; font-size: 13px; font-weight: 700; min-height: 44px; padding: 12px 0; }
-  .pulse-supporter-preview-disclosure > summary:focus-visible, .pulse-supporter-help > summary:focus-visible, .pulse-supporter-wave-disclosure > summary:focus-visible { border-radius: 4px;   }
-  .pulse-supporter-preview-content { display: grid; gap: 14px; min-width: 0; padding-bottom: 16px; }
-  .pulse-supporter-preview-content .pulse-supporter-card-ladder { padding: 8px 0; }
+  .pulse-supporter-help { min-width: 0; }
+  .pulse-supporter-help > summary { box-sizing: border-box; color: ${theme.textPrimary}; cursor: pointer; font-size: 13px; font-weight: 700; min-height: 44px; padding: 12px 0; }
+  .pulse-supporter-help > summary:focus-visible { border-radius: 4px;   }
+  /* The crest drawn large with a foil sheen (2026-11-22 pick 5): CSS tilt and sweep, no WebGL. */
+  .pulse-foil-crest { --rx: 0deg; --ry: 0deg; --mx: 50%; --my: 35%; flex: none; height: 96px; perspective: 640px; touch-action: none; width: 96px; }
+  .pulse-foil-crest-tilt { height: 100%; position: relative; transform: rotateX(var(--rx)) rotateY(var(--ry)); transition: transform 0.2s ease-out; width: 100%; }
+  .pulse-foil-crest-gem { display: block; filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.55)); height: 100%; overflow: visible; width: 100%; }
+  .pulse-foil-crest-sheen {
+    background:
+      radial-gradient(circle at var(--mx) var(--my), rgba(255, 255, 255, 0.5), transparent 40%),
+      linear-gradient(115deg, transparent 38%, color-mix(in srgb, var(--edge) 60%, transparent) 47%, rgba(255, 255, 255, 0.45) 50%, color-mix(in srgb, var(--edge) 60%, transparent) 53%, transparent 62%);
+    background-position: 0 0, var(--mx) var(--my);
+    background-size: 100% 100%, 260% 260%;
+    clip-path: var(--clip);
+    inset: 0;
+    mix-blend-mode: screen;
+    opacity: 0.8;
+    pointer-events: none;
+    position: absolute;
+  }
+  .pulse-foil-crest.is-sweeping .pulse-foil-crest-tilt { animation: pulse-foil-pop 0.9s ease-out; }
+  .pulse-foil-crest.is-sweeping .pulse-foil-crest-sheen { animation: pulse-foil-sweep 0.9s ease-out; }
+  @keyframes pulse-foil-sweep { from { background-position: 0 0, 120% 120%; } to { background-position: 0 0, -20% -20%; } }
+  @keyframes pulse-foil-pop { 40% { transform: rotateX(var(--rx)) rotateY(var(--ry)) scale(1.06); } }
+  @media (prefers-reduced-motion: reduce) {
+    .pulse-foil-crest-tilt { transform: none; transition: none; }
+    .pulse-foil-crest.is-sweeping .pulse-foil-crest-tilt, .pulse-foil-crest.is-sweeping .pulse-foil-crest-sheen { animation: none; }
+  }
   .pulse-supporter-help > .pulse-supporter-rows { margin: 0 0 10px; }
   /* Policy destinations sit below the offer as a quiet row, not three CTAs. */
   .pulse-supporter-policies {
@@ -190,101 +143,191 @@ const hostStyles = `
   .pulse-journey-inline-link:hover:not(:disabled, [aria-disabled="true"]) { color: var(--pulse-accent-soft, #c4b5fd); }
   .pulse-journey-inline-link:is(:disabled, [aria-disabled="true"]) { opacity: .6; cursor: not-allowed; }
   .pulse-supporter-save-status { min-height: 20px; }
+  /* Empty, the Looks card's save line takes no room; it stays in the page so what it says later is announced. */
+  .pulse-supporter-studio > .pulse-supporter-save-status:empty { min-height: 0; position: absolute; }
 
-  /* ---------- Account & Supporter, direction B "Your card" (2026-10-07) ----------
-     A Twitch-style viewer card: emote rain across its top (no gradient), the
-     avatar overlapping it, the name and membership, a five-step crest ladder,
-     and the membership journey as its footer. --spk-fin* is the card's paint. */
+  /* ---------- Account & Supporter: one column, the Supporter banner first (S1, 29 Nov) ----------
+     The banner is the preview: on the left what Supporter adds, or who the
+     member is, and the membership journey (one filled button at most, the price
+     terms once under it, and text links); on the right a small panel in the
+     look being tried, over the wallpaper being tried, which fills the banner. */
   .pulse-supporter-card {
+    align-items: center;
     background: linear-gradient(180deg, #16161d 0%, #0d0d12 100%);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 14px;
+    border: 1px solid rgba(167, 139, 250, .22);
+    border-radius: 16px;
     box-shadow: inset 0 1px rgba(255, 255, 255, 0.04);
-    container: pulse-supporter-card / inline-size;
     display: grid;
+    gap: 22px;
+    grid-template-columns: minmax(0, 1fr) 256px;
+    isolation: isolate;
     margin-bottom: 14px;
+    min-height: 312px;
     min-width: 0;
     overflow: clip;
+    padding: 28px 26px 22px 30px;
     position: relative;
   }
-  .pulse-supporter-card-banner { height: 92px; isolation: isolate; overflow: hidden; position: relative; }
-  .pulse-supporter-card-banner .pulse-banner-art { z-index: 0; }
-  .pulse-supporter-card-banner .pulse-banner-art svg { height: 30px; width: 30px; }
-  .pulse-supporter-card-banner .pulse-banner-art[data-mode="rain"] svg { animation-name: pulse-supporter-header-rain; }
-  @keyframes pulse-supporter-header-rain { from { translate: 0 8px; rotate: -12deg; } to { translate: -12px calc(100cqh - 42px); rotate: 18deg; } }
-  @media (prefers-reduced-motion: reduce) { .pulse-supporter-card-banner .pulse-banner-art[data-mode="rain"] svg { top: clamp(8px, calc(var(--i) * 12%), calc(100% - 42px)) !important; } }
-  .pulse-supporter-card-sample { background: rgba(13, 13, 18, 0.92); border: 1px solid rgba(var(--spk-fin-rgb), 0.55); border-radius: 999px; color: var(--spk-fin-core); font-size: 12px; font-weight: 800; letter-spacing: 0.03em; line-height: 16px; padding: 2px 8px; pointer-events: none; position: absolute; right: 8px; top: 8px; z-index: 3; }
-  .pulse-supporter-card-body { align-items: end; display: flex; flex-wrap: wrap; gap: 10px 14px; margin-top: -30px; padding: 0 16px; position: relative; z-index: 1; }
-  .pulse-supporter-card-avatar { align-items: center; background: #1d1d26; border-radius: 999px; box-shadow: 0 0 0 4px #15151c, 0 0 0 6px var(--spk-fin); color: var(--spk-fin); display: inline-flex; flex: none; font-size: 26px; font-weight: 900; height: 64px; justify-content: center; overflow: hidden; width: 64px; }
-  .pulse-supporter-card-avatar[data-identity="none"], .pulse-supporter-card-avatar[data-identity="unknown"] { box-shadow: 0 0 0 4px #15151c, 0 0 0 6px ${theme.border}; color: ${theme.textMuted}; }
+  .pulse-supporter-card[data-supporter-wallpaper] { background: #0c0a14; }
+  .pulse-supporter-stage-art, .pulse-supporter-stage-art > div { inset: 0; position: absolute; z-index: -2; }
+  .pulse-supporter-stage-wallpaper { display: block; height: 100%; pointer-events: none; width: 100%; }
+  /* Dark under the words, clear over the picture on the right. */
+  .pulse-supporter-card[data-supporter-wallpaper]::before { background: linear-gradient(90deg, rgba(8, 7, 13, .92) 0%, rgba(8, 7, 13, .74) 38%, rgba(8, 7, 13, .12) 72%); content: ""; inset: 0; pointer-events: none; position: absolute; z-index: -1; }
+  .pulse-supporter-stage-panel { align-self: center; min-width: 0; }
+  /* The banner's words for anyone who isn't a Supporter (A, 1 Dec), as on the board; the label is 12 px, the page's smallest text. */
+  .pulse-supporter-stage-label { align-items: center; background: rgba(139, 92, 246, .16); border: 1px solid rgba(167, 139, 250, .32); border-radius: 999px; color: #ddd6fe; display: inline-flex; font-size: 12px; font-weight: 700; height: 22px; justify-self: start; padding: 0 9px; }
+  .pulse-supporter-stage-title { color: ${theme.textPrimary}; font-size: 34px; font-weight: 700; letter-spacing: -.02em; line-height: 1.06; margin: 0; text-wrap: balance; }
+  .pulse-supporter-stage-lead { color: #cfcfdb; font-size: 13.5px; line-height: 1.5; margin: 0; text-wrap: pretty; }
+  .pulse-supporter-stage-status { color: #b9b9c9; font-size: 12.5px; line-height: 1.5; margin: 0; }
+  .pulse-supporter-stage-acts { margin-top: 4px; }
+  @container pulse-supporter (max-width: 560px) {
+    .pulse-supporter-card { gap: 18px; grid-template-columns: minmax(0, 1fr); min-height: 0; padding: 20px 18px 18px; }
+    .pulse-supporter-card[data-supporter-wallpaper]::before { background: linear-gradient(180deg, rgba(8, 7, 13, .9) 0%, rgba(8, 7, 13, .6) 52%, rgba(8, 7, 13, .2) 100%); }
+    .pulse-supporter-stage-title { font-size: 26px; }
+  }
+  .pulse-supporter-card-banner { border-radius: 10px; height: 92px; isolation: isolate; overflow: hidden; position: relative; }
+  .pulse-supporter-card-banner :is(.pulse-banner-art, .pulse-spike-fx) { z-index: 0; }
+  .pulse-supporter-card-title { display: grid; gap: 2px; left: 16px; max-width: calc(100% - 96px); position: absolute; top: 18px; z-index: 2; }
+  .pulse-supporter-card-title strong { color: ${theme.textPrimary}; font-size: 15px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pulse-supporter-card-title span { color: ${theme.textSecondary}; font-size: 12px; }
+  .pulse-supporter-card-sample { color: ${theme.textMuted}; font-size: 12px; pointer-events: none; position: absolute; right: 12px; top: 12px; z-index: 2; }
+  .pulse-supporter-card .pulse-supporter-card-replay { bottom: 0; font-size: 12.5px; position: absolute; right: 8px; z-index: 2; }
+  /* One column: the banner, the library, Seen in chat, then the account. */
+  .pulse-supporter-column { display: grid; gap: 14px; margin-bottom: 14px; min-width: 0; }
+  .pulse-supporter-column > :is(.pulse-supporter-card, .pulse-section-card) { margin-bottom: 0; }
+  /* On a narrow window each row's name sits above its choices. */
+  .pulse-supporter-studio { container: pulse-supporter-studio / inline-size; }
+  @container pulse-supporter-studio (max-width: 480px) {
+    .pulse-supporter-studio .pulse-supporter-look-row { grid-template-columns: minmax(0, 1fr); }
+    .pulse-supporter-studio .pulse-supporter-look-row > legend { float: none; padding: 0; }
+  }
+  @container pulse-supporter-studio (max-width: 520px) {
+    .pulse-supporter-studio .pulse-supporter-look-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  /* Looks (S1, 29 Nov): its name, the count and the lock note, then the tabs as one segmented control on the right. */
+  .pulse-supporter-library-head { align-items: center; display: flex; flex-wrap: wrap; gap: 8px 12px; margin: 0 0 2px; }
+  .pulse-supporter-library-title { color: ${theme.textPrimary}; font-size: 15px; font-weight: 700; line-height: 1.3; margin: 0; }
+  .pulse-supporter-library-count { color: ${theme.textMuted}; font-size: 12.5px; }
+  .pulse-supporter-tabs { background: #0b0b10; border: 1px solid #262632; border-radius: 10px; display: inline-flex; margin-left: auto; padding: 3px; }
+  .pulse-supporter-tab { appearance: none; background: none; border: 0; border-radius: 8px; color: ${theme.textSecondary}; cursor: pointer; font: inherit; font-size: 12.5px; font-weight: 600; line-height: 1.3; min-height: 32px; padding: 6px 12px; transition: color var(--pulse-motion-interactive) var(--pulse-ease-standard), background-color var(--pulse-motion-interactive) var(--pulse-ease-standard); }
+  .pulse-supporter-tab:hover { color: ${theme.textPrimary}; }
+  .pulse-supporter-tab[aria-selected="true"] { background: #211c33; color: var(--pulse-accent-ink, #ddd6fe); }
+  .pulse-supporter-tab:focus-visible { outline: 2px solid ${theme.accentSoft}; outline-offset: 2px; }
+  .pulse-supporter-lock-note, .pulse-supporter-library-note { align-items: center; color: ${theme.textSecondary}; display: inline-flex; font-size: 12.5px; gap: 6px; line-height: 1.4; }
+  @container pulse-supporter-studio (max-width: 520px) {
+    .pulse-supporter-tabs { margin-left: 0; width: 100%; }
+    .pulse-supporter-tab { flex: 1 1 0; padding: 6px 8px; }
+  }
+  /* A lock marks a Supporter look; it never blocks trying it. */
+  .pulse-supporter-lock { color: var(--pulse-accent-soft, #c4b5fd); display: inline-grid; flex: none; place-items: center; }
+  .pulse-supporter-lock svg { height: 11px; width: 11px; }
+  .pulse-supporter-look-row > legend .pulse-supporter-lock { margin-left: 6px; vertical-align: -1px; }
+  :is(.pulse-supporter-wallpaper-thumb, .pulse-supporter-look-tile, .pulse-supporter-style-tile) .pulse-supporter-lock { background: rgba(8, 8, 12, .7); border: 1px solid rgba(255, 255, 255, .14); border-radius: 7px; color: #e9e5ff; height: 22px; position: absolute; right: 6px; top: 6px; width: 22px; }
+  :is(.pulse-supporter-wallpaper-thumb, .pulse-supporter-look-tile, .pulse-supporter-style-tile) .pulse-supporter-lock svg { height: 12px; width: 12px; }
+  /* Looks as tiles: the panel title in the look's paint over its edge, then the name. */
+  .pulse-supporter-look-set { border: 0; display: grid; gap: 8px; margin: 0 0 6px; min-width: 0; padding: 0; }
+  .pulse-supporter-look-tiles { display: grid; gap: 10px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .pulse-supporter-look-tile { background: #111118; border: 1px solid #262632; border-radius: 10px; color: ${theme.textPrimary}; cursor: pointer; display: grid; gap: 8px; min-width: 0; padding: 12px; position: relative; transition: border-color var(--pulse-motion-interactive) var(--pulse-ease-standard), box-shadow var(--pulse-motion-interactive) var(--pulse-ease-standard); }
+  .pulse-supporter-look-tile:hover { border-color: #3d3d4c; }
+  .pulse-supporter-look-tile:has(:checked) { border-color: transparent; box-shadow: 0 0 0 2px var(--pulse-accent, #8b5cf6); }
+  .pulse-supporter-look-tile:has(:focus-visible) { outline: 2px solid ${theme.accentSoft}; outline-offset: 2px; }
+  .pulse-supporter-look-tile input { height: 1px; opacity: 0; position: absolute; width: 1px; }
+  .pulse-supporter-look-tile-head { border-bottom: 1.5px solid var(--spk-fin, ${theme.border}); min-width: 0; padding: 0 26px 7px 0; }
+  .pulse-supporter-look-tile-head b { display: block; font-size: 13px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pulse-supporter-look-tile small { font-size: 12.5px; font-weight: 600; overflow-wrap: anywhere; }
+  .pulse-supporter-look-set:disabled .pulse-supporter-look-tile { cursor: wait; }
+  .pulse-supporter-look-tiles > .pulse-supporter-saved-look { align-items: stretch; display: flex; min-width: 0; }
+  .pulse-supporter-look-tiles > .pulse-supporter-saved-look > .pulse-supporter-look-tile { flex: 1 1 auto; }
+  .pulse-supporter-look-tiles > .pulse-supporter-save-look { min-height: 64px; }
+  .pulse-supporter-look-pane { display: grid; gap: 12px; }
+  .pulse-supporter-look-pane[hidden] { display: none; }
+  /* Under both while there is no Account box: who handles payments, then the policies, as wide as the pair.
+     Its links drop their side padding so a wrapped row starts in line with the sentence; each stays a 44 px target.
+     It sits just above the settings footer, so it takes that footer's size and links. */
+  /* The footer line spans the column, as wide as the cards above it. */
+  .pulse-supporter-policies[data-supporter-footline] { column-gap: 24px; font-size: 13px; max-width: none; }
+  .pulse-supporter-policies[data-supporter-footline] a { color: var(--pulse-accent-soft, #c4b5fd); font-weight: 400; padding: 0; }
+  .pulse-supporter-policies > span { align-self: center; color: ${theme.textMuted}; }
+  .pulse-supporter-card-body { display: grid; min-width: 0; padding: 0; }
+  .pulse-supporter-card[data-supporter-card="offer"] .pulse-supporter-card-body { align-content: center; gap: 10px; max-width: 410px; }
+  .pulse-supporter-card-who { align-items: center; display: flex; gap: 10px; min-width: 0; }
+  .pulse-supporter-card-who > div { display: grid; gap: 2px; min-width: 0; }
+  .pulse-supporter-card-who strong { color: ${theme.textPrimary}; font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+  .pulse-supporter-card-who span { align-items: center; color: ${theme.textSecondary}; display: flex; font-size: 12px; gap: 6px; }
+  .pulse-supporter-card-avatar { align-items: center; background: ${theme.panel}; border-radius: 50%; color: var(--pulse-accent-ink, #ddd6fe); display: inline-flex; flex: 0 0 36px; font-weight: 700; height: 36px; justify-content: center; overflow: hidden; width: 36px; }
   .pulse-supporter-card-avatar img { height: 100%; object-fit: cover; width: 100%; }
-  .pulse-supporter-card-who { display: grid; flex: 1 1 200px; gap: 2px; min-width: 0; padding-bottom: 2px; }
-  .pulse-supporter-card-who strong { align-items: center; color: ${theme.textPrimary}; display: flex; flex-wrap: wrap; font-size: 20px; font-weight: 900; gap: 7px; letter-spacing: -0.01em; line-height: 1.2; overflow-wrap: anywhere; }
-  .pulse-supporter-card-who strong .pulse-crest { height: 24px; width: 24px; }
-  .pulse-supporter-card-who > span { color: ${theme.textSecondary}; font-size: 12.5px; font-weight: 600; }
-  .pulse-supporter-card-ladder { display: grid; gap: 8px; padding: 16px 16px 14px; }
-  .pulse-supporter-ladder { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); list-style: none; margin: 0; padding: 0; position: relative; }
-  .pulse-supporter-ladder::before, .pulse-supporter-ladder::after { border-radius: 999px; content: ""; height: 3px; left: 10%; position: absolute; top: 16px; }
-  .pulse-supporter-ladder::before { background: #2a2a36; right: 10%; }
-  .pulse-supporter-ladder::after { background: linear-gradient(90deg, var(--spk-fin), rgba(var(--spk-fin-rgb), 0.6)); width: calc(80% * var(--fill, 0)); }
-  .pulse-supporter-ladder li { align-items: center; display: grid; gap: 4px; justify-items: center; position: relative; z-index: 1; }
-  .pulse-supporter-ladder li > span { align-items: center; background: #15151c; border: 1px solid #2f2f3a; border-radius: 999px; display: flex; height: 35px; justify-content: center; width: 35px; }
-  .pulse-supporter-ladder li .pulse-crest { height: 22px; width: 22px; }
-  .pulse-supporter-ladder li small { color: ${theme.textMuted}; font-size: 12px; font-weight: 700; white-space: nowrap; }
-  .pulse-supporter-ladder li[data-step="off"] .pulse-crest { filter: grayscale(1); opacity: 0.32; }
-  .pulse-supporter-ladder li[data-step="current"] > span { border-color: var(--spk-fin); box-shadow: 0 0 0 3px rgba(var(--spk-fin-rgb), 0.2), 0 0 18px rgba(var(--spk-fin-rgb), 0.35); }
-  .pulse-supporter-ladder li[data-step="current"] small { color: var(--spk-fin-core); }
-  .pulse-supporter-ladder li[data-step="start"] > span { border-color: #55556a; border-style: dashed; }
-  .pulse-supporter-ladder li[data-step="start"] .pulse-crest { opacity: 0.7; }
-  .pulse-supporter-settings .pulse-supporter-ladder-next { color: ${theme.textSecondary}; font-size: 12px; text-align: center; }
-  .pulse-supporter-ladder-next b { color: ${theme.textPrimary}; }
-  /* The card's footer is the membership journey: its status, then one action. */
-  .pulse-supporter-card > .pulse-journey { border-top: 1px solid rgba(255, 255, 255, 0.07); gap: 10px; min-height: 0; padding: 12px 16px; }
-  .pulse-supporter-card > .pulse-journey[data-tone="warn"] { background: rgba(253, 186, 116, 0.07); border-top-color: rgba(253, 186, 116, 0.3); }
-  .pulse-supporter-card > .pulse-journey[data-tone="warn"] .pulse-journey-status { color: #fed7aa; }
-  .pulse-journey-row { align-items: center; display: flex; flex-wrap: wrap; gap: 10px 14px; justify-content: space-between; min-width: 0; }
-  .pulse-journey-main { display: grid; flex: 1 1 260px; gap: 6px; min-width: 0; }
-  .pulse-journey-row > .pulse-journey-actions { flex: none; }
-  .pulse-supporter-card > .pulse-journey .pulse-journey-status p:not(.pulse-journey-title) { color: ${theme.textSecondary}; font-size: 12.5px; }
-  /* Facts read as one line here: "Access through Oct 27, 2026". */
-  .pulse-supporter-card > .pulse-journey .pulse-journey-facts { font-size: 12.5px; }
-  .pulse-supporter-card > .pulse-journey .pulse-journey-facts div { display: flex; flex-wrap: wrap; gap: 0 5px; }
-  .pulse-supporter-card > .pulse-journey .pulse-journey-facts dt { color: ${theme.textSecondary}; font-size: 12.5px; font-weight: 600; letter-spacing: 0; text-transform: none; }
-  .pulse-supporter-card > .pulse-journey .pulse-journey-facts dd { font-weight: 700; }
+  .pulse-supporter-card-crest { fill: ${theme.panelElevated}; flex: none; stroke: var(--pulse-accent-soft, #c4b5fd); }
+  /* The foot: a rule under the perks or the member, then status, price, button, terms and links. */
+  .pulse-supporter-card .pulse-journey { gap: 12px; min-height: 0; }
+  .pulse-supporter-card-body > * + .pulse-journey { border-top: 1px solid rgba(255, 255, 255, 0.07); margin-top: 18px; padding-top: 16px; }
+  .pulse-supporter-card-body > * + .pulse-journey[data-journey-state="active"] { border-top: 0; margin-top: 2px; padding-top: 0; }
+  /* On the offer the status and the button follow the sentence, as on the board: no rule between them. */
+  .pulse-supporter-card[data-supporter-card="offer"] .pulse-supporter-card-body > * + .pulse-journey { border-top: 0; margin-top: 0; padding-top: 0; }
+  .pulse-supporter-card[data-supporter-card="offer"] .pulse-journey { gap: 14px; }
+  .pulse-supporter-card[data-supporter-card="offer"] .pulse-journey-status p:not(.pulse-journey-title, .pulse-journey-notice) { color: #b9b9c9; font-size: 12.5px; line-height: 1.5; }
+  /* An empty status leaves no gap; it stays in the page so what it says later is announced. */
+  .pulse-supporter-card .pulse-journey-status:empty { position: absolute; }
+  .pulse-supporter-card .pulse-journey-status p:not(.pulse-journey-title, .pulse-journey-notice) { color: ${theme.textSecondary}; font-size: 13px; }
+  .pulse-supporter-card .pulse-journey[data-tone="warn"] .pulse-journey-title { color: #fed7aa; }
+  .pulse-supporter-card .pulse-journey-actions > * { flex: 1 1 100%; }
+  .pulse-supporter-price { align-items: baseline; display: flex; gap: 6px; }
+  .pulse-supporter-price b { color: ${theme.textPrimary}; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+  .pulse-supporter-price span { color: ${theme.textSecondary}; }
+  .pulse-supporter-settings .pulse-supporter-fine { color: ${theme.textMuted}; font-size: 12px; line-height: 1.5; }
+  .pulse-journey-links { align-items: center; display: flex; flex-wrap: wrap; gap: 0 12px; }
+  .pulse-journey-links > .pulse-journey-inline-link:first-child { margin-left: -4px; }
+  .pulse-supporter-rowline { border-top: 1px solid rgba(255, 255, 255, 0.07); display: grid; gap: 2px; padding-top: 14px; }
+  .pulse-supporter-settings .pulse-supporter-rowline-key { color: ${theme.textMuted}; font-size: 12px; }
+  .pulse-supporter-line { align-items: center; display: flex; flex-wrap: wrap; gap: 0 12px; justify-content: space-between; }
+  .pulse-supporter-line > .pulse-journey-inline-link:first-child { margin-left: -4px; }
+  .pulse-supporter-line [data-journey-renewal] { color: ${theme.textSecondary}; font-size: 12px; }
   .pulse-supporter-ext { font-size: 0.9em; margin-left: 5px; opacity: 0.8; }
 
-  /* The Your look studio's live preview, pinned above its controls while they scroll. */
-  .pulse-supporter-preview { background: ${theme.panel}; border: 1px solid ${theme.border}; border-radius: 12px; box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35); display: grid; gap: 8px; margin: 0 0 14px; padding: 10px; position: sticky; top: 8px; z-index: 2; }
-  .pulse-supporter-preview > [role="img"] { display: grid; gap: 6px; }
-  /* Tall enough for the backdrop to read behind the title. */
-  .pulse-supporter-preview .pulse-supporter-mini-head { align-items: flex-end; display: flex; min-height: 72px; padding-bottom: 9px; }
-  .pulse-supporter-preview-badge { background: rgba(11, 11, 15, 0.82); border: 1px solid ${theme.border}; border-radius: 999px; color: ${theme.textSecondary}; font-size: 12px; font-weight: 800; line-height: 18px; padding: 0 8px; position: absolute; right: 8px; top: 7px; white-space: nowrap; z-index: 3; }
-  .pulse-supporter-preview-foot { align-items: baseline; color: ${theme.textSecondary}; display: flex; flex-wrap: wrap; font-size: 12px; gap: 4px 12px; }
-  .pulse-supporter-preview-foot small { color: ${theme.textMuted}; font-size: 12px; }
-  .pulse-supporter-preview-foot .pulse-supporter-preview-state { color: ${theme.textSecondary}; font-weight: 800; margin-left: auto; }
-  .pulse-supporter-mini-head { background: ${theme.bgCanvas}; border: 1px solid #2a2a36; border-radius: 8px; isolation: isolate; overflow: hidden; padding: 7px 10px; position: relative; }
-  .pulse-supporter-mini-head .pulse-banner-art { z-index: 0; }
+  /* Your look's live preview: the small panel on the banner (S1, 29 Nov), frosted over the wallpaper as much as the card shade says. */
+  .pulse-supporter-preview { display: grid; gap: 8px; margin: 0; min-width: 0; position: relative; }
+  .pulse-supporter-sample { background: ${theme.panel}; border: 1px solid ${theme.border}; border-radius: 12px; box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.7); display: grid; gap: 10px; min-width: 0; padding: 12px; position: relative; }
+  /* The sample's header card takes its own --pulse-frost (Adapts or Steady) like the sample's other cards, as the panel's header island does; until the wallpaper is read, the card shade less 12%. */
+  .pulse-supporter-card[data-supporter-wallpaper] .pulse-supporter-sample { -webkit-backdrop-filter: blur(4px) saturate(1.15); backdrop-filter: blur(4px) saturate(1.15); background: rgba(14, 13, 20, var(--pulse-frost, calc(var(--pulse-scrim, .78) - .12))); border-color: rgba(255, 255, 255, .12); }
+  /* The header and the spike line: the backdrop and a replayed spike play here only, never over the numbers. */
+  .pulse-supporter-mini-head { border-radius: 11px 11px 0 0; display: grid; gap: 10px; isolation: isolate; margin: -12px -12px 0; overflow: hidden; padding: 0 12px; position: relative; }
+  .pulse-supporter-mini-head :is(.pulse-banner-art, .pulse-spike-fx) { z-index: 0; }
+  /* The backdrop lights the header row only, above the spike line (its 20 px face and the 10 px gap); a replayed spike falls over the spike line too. */
+  .pulse-supporter-mini-head > .pulse-banner-art { bottom: 30px; }
   .pulse-supporter-mini-head .pulse-banner-art svg { height: 24px; width: 24px; }
-  .pulse-supporter-mini-head > div:not(.pulse-banner-art) { position: relative; z-index: 1; }
-  .pulse-supporter-mini-head h2 + span { align-self: center; }
-  /* The real title block, without its lead line: one row, like the panel's top. */
-  .pulse-supporter-mini-head > p { display: none; }
+  .pulse-supporter-mini-head > :not(.pulse-banner-art, .pulse-spike-fx) { position: relative; z-index: 1; }
+  .pulse-supporter-sample-head { align-items: center; background: linear-gradient(180deg, color-mix(in oklab, var(--spk-fin, #8b5cf6) 30%, transparent), transparent); border-bottom: 1.5px solid var(--spk-fin, rgba(196, 181, 253, .35)); display: flex; gap: 8px; margin: 0 -12px; min-width: 0; padding: 11px 12px 10px; }
+  .pulse-supporter-sample-head > div { flex-wrap: nowrap !important; min-width: 0; }
+  .pulse-supporter-sample-head h2 { font-size: 15px !important; letter-spacing: -.01em !important; }
+  .pulse-supporter-sample-head h2 + span { align-self: center; }
+  .pulse-supporter-sample-head .pulse-supporter-preview-state { border: 1px solid rgba(255, 255, 255, .14); border-radius: 999px; color: #b9b9c9; flex: none; font-size: 12px; font-weight: 600; line-height: 1.4; margin-left: auto; padding: 0 7px; }
+  .pulse-supporter-settings .pulse-supporter-sample-spike { align-items: center; color: #d9d9e4; display: flex; font-size: 12px; gap: 6px; line-height: 1.4; margin: 0; min-width: 0; }
+  .pulse-supporter-sample-spike b { color: #f4f1ff; font-weight: 600; }
+  .pulse-supporter-sample-spike span { color: #a9a9bb; }
+  .pulse-supporter-sample-face { background: center / contain no-repeat; flex: none; height: 20px; width: 20px; }
+  .pulse-supporter-sample-metrics { display: grid; gap: 6px; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; }
+  .pulse-supporter-sample-metrics > div { display: grid; gap: 1px; min-width: 0; }
+  .pulse-supporter-sample-metrics dt { color: #a9a9bb; font-size: 12px; }
+  .pulse-supporter-sample-metrics dd { color: ${theme.textPrimary}; font-size: 15px; font-variant-numeric: tabular-nums; font-weight: 700; margin: 0; }
+  .pulse-supporter-preview-foot { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; }
+  .pulse-supporter-preview-replay { align-items: center; background: rgba(10, 10, 15, .62); border: 1px solid rgba(255, 255, 255, .1); border-radius: 9px; color: ${theme.textSecondary}; cursor: pointer; display: inline-flex; font: inherit; font-size: 13px; font-weight: 600; gap: 7px; min-height: 36px; padding: 0 8px; transition: color var(--pulse-motion-interactive) var(--pulse-ease-standard), background-color var(--pulse-motion-interactive) var(--pulse-ease-standard); }
+  .pulse-supporter-preview-replay:hover { background: rgba(26, 26, 34, .8); color: ${theme.textPrimary}; }
+  .pulse-supporter-preview-replay:focus-visible { outline: 2px solid ${theme.accentSoft}; outline-offset: 2px; }
+  .pulse-supporter-stage-now { background: rgba(10, 10, 15, .62); border: 1px solid rgba(255, 255, 255, .1); border-radius: 999px; color: #d6d6e2; font-size: 12px; line-height: 1.5; padding: 3px 9px; }
+  .pulse-supporter-stage-now b { font-weight: 600; }
   .pulse-supporter-settings .pulse-supporter-chat-line { background: #18181b; border: 1px solid #2f2f35; border-radius: 8px; color: #efeff1; font: 13px/20px Inter, ui-sans-serif, system-ui, sans-serif; overflow-wrap: anywhere; padding: 6px 10px; }
   .pulse-supporter-chat-line b { font-weight: 700; }
   .pulse-supporter-chat-line .pulse-crest, .pulse-supporter-chat-line svg { display: inline-block; height: 18px; margin: 0 3px -4px 0; width: 18px; }
-  @container pulse-supporter-card (max-width: 520px) {
-    .pulse-supporter-card-body { padding: 0 14px; }
-  }
 
   /* "Your look": looks, paint, motion and backdrop as rows of pills. */
   .pulse-supporter-look { display: grid; gap: 12px; }
   .pulse-supporter-look-row { align-items: start; border: 0; display: grid; gap: 6px 14px; grid-template-columns: minmax(0, 120px) minmax(0, 1fr); margin: 0; min-width: 0; padding: 0; }
   .pulse-supporter-look-row > legend { color: ${theme.textSecondary}; float: left; font-size: 12px; font-weight: 700; padding: 8px 0 0; }
   .pulse-supporter-tiles { display: flex; flex-wrap: wrap; gap: 6px; }
-  .pulse-supporter-tile { align-items: center; background: rgba(255, 255, 255, 0.024); border: 1px solid ${theme.border}; border-radius: 999px; color: ${theme.textSecondary}; cursor: pointer; display: inline-flex; gap: 6px; min-height: 34px; min-width: 0; padding: 4px 12px; position: relative; transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease; }
+  .pulse-supporter-tile { align-items: center; background: rgba(255, 255, 255, 0.024); border: 1px solid ${theme.border}; border-radius: 999px; color: ${theme.textSecondary}; cursor: pointer; display: inline-flex; gap: 6px; min-height: 34px; min-width: 0; padding: 4px 12px; position: relative; transition: border-color var(--pulse-motion-interactive) var(--pulse-ease-standard), background-color var(--pulse-motion-interactive) var(--pulse-ease-standard), color var(--pulse-motion-interactive) var(--pulse-ease-standard), transform var(--pulse-press-ms, var(--pulse-motion-interactive)) var(--pulse-ease-out); }
   .pulse-supporter-tile:hover { border-color: ${theme.accentSoft}; color: ${theme.textPrimary}; }
   .pulse-supporter-tile:has(:checked) { background: ${theme.panelElevated}; border-color: ${theme.accentSoft}; box-shadow: inset 0 0 0 1px rgba(var(--pulse-accent-light-rgb, 167, 139, 250), 0.14); color: ${theme.textPrimary}; }
-  .pulse-supporter-tile:focus-within { outline: 2px solid ${theme.accentSoft}; outline-offset: 2px; }
+  /* Keyboard focus only: a click on a tile, wallpaper, cover or Off leaves no ring. */
+  .pulse-supporter-tile:is(:focus-visible, :has(:focus-visible)) { outline: 2px solid ${theme.accentSoft}; outline-offset: 2px; }
   .pulse-supporter-tile input { height: 1px; opacity: 0; position: absolute; width: 1px; }
   /* A paint's colour, from the kit's finish variables; Default shows your theme accent. */
   .pulse-supporter-swatch { background: var(--spk-fin, ${theme.accentSoft}); border-radius: 50%; box-shadow: 0 0 8px rgba(var(--spk-fin-rgb, 167, 139, 250), 0.55); flex: none; height: 10px; width: 10px; }
@@ -295,67 +338,238 @@ const hostStyles = `
   .pulse-supporter-look-remove { background: transparent; border: 0; border-radius: 999px; color: ${theme.textSecondary}; cursor: pointer; font: inherit; font-size: 16px; height: 30px; line-height: 1; padding: 0; width: 30px; }
   .pulse-supporter-look-remove:hover { background: rgba(255, 255, 255, 0.06); color: ${theme.textPrimary}; }
   .pulse-supporter-look-remove:disabled, .pulse-supporter-save-look:disabled { cursor: not-allowed; opacity: .6; }
-  .pulse-supporter-look-remove:focus-visible, .pulse-supporter-save-look:focus-visible, .pulse-supporter-intensity input:focus-visible { outline: 2px solid ${theme.accentSoft}; outline-offset: 2px; }
+  .pulse-supporter-look-remove:focus-visible, .pulse-supporter-save-look:focus-visible { outline: 2px solid ${theme.accentSoft}; outline-offset: 2px; }
   .pulse-supporter-save-look { background: transparent; border: 1px dashed ${theme.border}; border-radius: 999px; color: ${theme.textSecondary}; cursor: pointer; font: inherit; font-size: 12px; font-weight: 700; min-height: 34px; padding: 4px 12px; }
   .pulse-supporter-save-look:hover { border-color: ${theme.accentSoft}; color: ${theme.textPrimary}; }
   .pulse-supporter-backdrop { align-items: center; display: flex; flex-wrap: wrap; gap: 8px 14px; }
-  .pulse-supporter-intensity { align-items: center; color: ${theme.textSecondary}; display: inline-flex; font-size: 12px; font-weight: 700; gap: 8px; }
-  .pulse-supporter-intensity input { accent-color: ${theme.accentSoft}; min-height: 24px; width: 140px; }
-  .pulse-supporter-intensity output { color: ${theme.textPrimary}; font-variant-numeric: tabular-nums; min-width: 4ch; }
+  /* Intensity: a full row under the styles, laid out like Shade (the shared slider rules are under the wallpaper bar). */
+  /* Inset by the wallpaper bar's padding and border (12px + 1px), so the Intensity bar lines up with the Shade bar (S1 Pill). */
+  .pulse-supporter-intensity { flex: 1 1 100%; margin-inline: 13px; }
   .pulse-supporter-tile small { font-size: 12px; font-weight: 700; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pulse-supporter-tile-chip { background: ${theme.panel}; border: 1px solid ${theme.border}; border-radius: 999px; box-sizing: border-box; color: ${theme.textPrimary}; font-size: 12px; font-weight: 700; line-height: 16px; max-width: 100%; overflow: hidden; padding: 0 6px; pointer-events: none; text-overflow: ellipsis; white-space: nowrap; }
   .pulse-supporter-tile-chip[data-chip="previewing"] { border-color: ${theme.accentSoft}; border-style: dashed; }
   .pulse-supporter-look-row:disabled .pulse-supporter-tile { cursor: wait; }
-  .pulse-supporter-seg { background: ${theme.bgCanvas}; border: 1px solid ${theme.border}; border-radius: 10px; display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; }
-  .pulse-supporter-seg button { background: transparent; border: 0; border-radius: 7px; color: ${theme.textSecondary}; cursor: pointer; font: inherit; font-size: 12px; font-weight: 700; min-height: 30px; padding: 5px 11px; }
-  .pulse-supporter-seg button[aria-pressed="true"] { background: rgba(var(--pulse-accent-rgb, 139, 92, 246), 0.2); outline: 2px solid ${theme.textPrimary}; outline-offset: -2px; color: ${theme.accentInk}; }
-  .pulse-supporter-seg button:focus-visible { outline: 2px solid ${theme.accentSoft}; outline-offset: 2px; }
-  .pulse-supporter-seg button:is(:disabled, [aria-disabled="true"]) { cursor: not-allowed; opacity: 0.6; }
-  .pulse-supporter-look-row [data-supporter-perk] { margin-top: 6px; }
+  /* A wallpaper tile and a shelf cover: the picture edge to edge, its whole name under it (two lines when it needs them, never cut). */
+  .pulse-supporter-wallpaper-thumb, .pulse-wallpaper-cover { align-content: start; background: #111118; border: 1px solid #262632; border-radius: 10px; color: ${theme.textSecondary}; cursor: pointer; display: grid; min-width: 0; overflow: hidden; position: relative; transition: border-color var(--pulse-motion-interactive) var(--pulse-ease-standard), color var(--pulse-motion-interactive) var(--pulse-ease-standard); }
+  .pulse-wallpaper-cover:hover { border-color: #3d3d4c; color: ${theme.textPrimary}; }
+  .pulse-wallpaper-cover:has(:checked) { border-color: rgba(167, 139, 250, .6); box-shadow: 0 0 0 1px rgba(167, 139, 250, .35); color: ${theme.textPrimary}; }
+  :is(.pulse-supporter-wallpaper-thumb, .pulse-wallpaper-cover):has(:focus-visible) { outline: 2px solid ${theme.accentSoft}; outline-offset: 2px; }
+  .pulse-supporter-wallpaper-thumb input, .pulse-wallpaper-cover input { height: 1px; opacity: 0; position: absolute; width: 1px; }
+  .pulse-supporter-wallpaper-thumb canvas, .pulse-wallpaper-cover canvas { background: ${theme.bgCanvas}; display: block; height: 72px; width: 100%; }
+  /* A tile: the picture framed on its own, its whole name under it. */
+  .pulse-supporter-wallpaper-thumb { background: none; border: 0; border-radius: 10px; color: ${theme.textPrimary}; gap: 6px; overflow: visible; }
+  .pulse-supporter-wallpaper-thumb canvas { aspect-ratio: 16 / 10; border: 1px solid #262632; border-radius: 10px; box-sizing: border-box; height: auto; transition: border-color var(--pulse-motion-interactive) var(--pulse-ease-standard), box-shadow var(--pulse-motion-interactive) var(--pulse-ease-standard); }
+  .pulse-supporter-wallpaper-thumb:hover canvas { border-color: #3d3d4c; }
+  .pulse-supporter-wallpaper-thumb:has(:checked) canvas { border-color: transparent; box-shadow: 0 0 0 2px var(--pulse-accent, #8b5cf6), 0 0 0 4px rgba(139, 92, 246, .25); }
+  .pulse-supporter-wallpaper-thumb span { font-size: 12.5px; font-weight: 600; hyphens: auto; line-height: 1.25; overflow-wrap: break-word; }
+  .pulse-wallpaper-set:disabled :is(.pulse-supporter-wallpaper-thumb, .pulse-wallpaper-cover) { cursor: wait; }
+  /* Shelf covers: one sideways row, scrolled by its arrows; no scrollbar. */
+  .pulse-wallpaper-covers-wrap { min-width: 0; position: relative; }
+  .pulse-wallpaper-covers { display: grid; gap: 8px; grid-auto-columns: calc((100% - 32px) / 5); grid-auto-flow: column; margin: -4px; overflow-x: auto; overscroll-behavior-x: contain; padding: 4px; scroll-padding: 0 40px; scroll-snap-type: x proximity; scrollbar-width: none; }
+  .pulse-wallpaper-covers::-webkit-scrollbar { display: none; }
+  .pulse-wallpaper-cover { scroll-snap-align: start; }
+  .pulse-wallpaper-cover canvas { height: 54px; margin-bottom: 6px; }
+  .pulse-wallpaper-cover b { color: ${theme.textPrimary}; font-size: 12.5px; font-weight: 600; line-height: 1.3; padding: 0 10px; }
+  .pulse-wallpaper-cover small { color: ${theme.textMuted}; font-size: 12px; line-height: 1.3; padding: 2px 10px 8px; }
+  .pulse-wallpaper-covers-arrow { align-items: center; background: rgba(14, 14, 18, .92); border: 1px solid ${theme.border}; border-radius: 50%; color: ${theme.textSecondary}; cursor: pointer; display: grid; height: 28px; justify-items: center; padding: 0; position: absolute; top: calc(50% - 14px); transition: border-color var(--pulse-motion-interactive) var(--pulse-ease-standard), color var(--pulse-motion-interactive) var(--pulse-ease-standard); width: 28px; }
+  .pulse-wallpaper-covers-arrow:hover { border-color: ${theme.accentSoft}; color: ${theme.textPrimary}; }
+  .pulse-wallpaper-covers-arrow[hidden] { display: none; }
+  .pulse-wallpaper-covers-arrow[data-dir="-1"] { left: 6px; }
+  .pulse-wallpaper-covers-arrow[data-dir="1"] { right: 6px; }
+  .pulse-wallpaper-icon { flex: none; }
+  /* The bar under the tiles (S1, 29 Nov): the pick and its line, ghost Shuffle (or One layout), Back and Off, then Shade over a wallpaper. */
+  .pulse-wallpaper-caption { align-items: center; background: #0b0b10; border: 1px solid #22222c; border-radius: 10px; color: ${theme.textSecondary}; display: grid; font-size: 12.5px; gap: 6px 16px; grid-template-columns: minmax(0, 1fr) auto; line-height: 1.45; margin-top: 6px; padding: 12px; }
+  .pulse-wallpaper-caption p { margin: 0; min-width: 0; }
+  .pulse-wallpaper-caption p b { color: ${theme.textPrimary}; display: block; font-size: 13px; font-weight: 600; }
+  .pulse-wallpaper-caption p span { display: block; }
+  .pulse-wallpaper-caption-acts { align-items: center; display: flex; flex-wrap: wrap; gap: 4px; }
+  .pulse-wallpaper-caption-acts .pulse-wallpaper-ghost { --pulse-btn-h: 36px; background: transparent; border-color: transparent; color: ${theme.textSecondary}; padding: 0 8px; }
+  .pulse-wallpaper-caption-acts .pulse-wallpaper-ghost:hover:not(:disabled, [aria-disabled="true"]) { background: rgba(255, 255, 255, .05); border-color: transparent; color: ${theme.textPrimary}; }
+  .pulse-wallpaper-caption-acts .pulse-wallpaper-ghost:focus-visible { outline: 2px solid ${theme.accentSoft}; outline-offset: 2px; }
+  .pulse-wallpaper-caption-acts .pulse-wallpaper-off[aria-pressed="true"] { color: ${theme.textPrimary}; }
+  .pulse-wallpaper-caption > .pulse-wallpaper-shade { grid-column: 1 / -1; }
+  /* The two sliders, Shade and Intensity, as one Pill (slider board S1, Aron's pick 30 Nov; PillRange.tsx): a 32 px bar with the name and
+     number inside, a soft violet fill and a slim light edge at the value, which fades where it would cross the name or the number. Hover
+     adds fill, lightens the rim and thickens the edge; a drag keeps that, deepens the fill and turns the number bold; keyboard focus rings
+     the bar. Keys glide 120 ms, a click 160 ms, a drag follows at once. A real range input lies invisibly over the bar. */
+  label.pulse-pill-range { align-items: center; background: #17171f; border-radius: 10px; box-shadow: inset 0 0 0 1px #2a2a35; box-sizing: border-box; color: ${theme.textSecondary}; cursor: ew-resize; display: flex; font-size: 12.5px; font-weight: 600; gap: 10px; height: 32px; justify-content: space-between; min-width: 0; overflow: hidden; padding: 0 12px; position: relative; transition: box-shadow 120ms ease; }
+  .pulse-pill-range::before { background: rgba(var(--pulse-accent-rgb, 139, 92, 246), .30); bottom: 0; content: ''; left: 0; position: absolute; top: 0; transition: width 120ms ease, background-color 120ms ease; width: calc(var(--pulse-pill, 0) * 100%); }
+  .pulse-pill-range::after { background: ${theme.accentSoft}; border-radius: 2px; bottom: 7px; content: ''; left: clamp(6px, calc(var(--pulse-pill, 0) * 100%), calc(100% - 6px)); position: absolute; top: 7px; transform: translateX(-50%); transition: left 120ms ease, width 120ms ease, opacity 120ms ease; width: 2px; }
+  .pulse-pill-range[data-aside]::after { opacity: 0; }
+  .pulse-pill-range > :is(.pulse-pill-range-name, output, .pulse-pill-range-lit) { pointer-events: none; position: relative; text-shadow: 0 0 1px #17171f, 0 0 4px rgb(23 23 31 / .9); white-space: nowrap; z-index: 1; }
+  .pulse-pill-range > output { color: ${theme.textPrimary}; font-variant-numeric: tabular-nums; }
+  .pulse-pill-range > .pulse-pill-range-lit { align-items: center; bottom: 0; box-sizing: border-box; clip-path: inset(0 calc((1 - var(--pulse-pill, 0)) * 100%) 0 0); color: #fff; display: flex; left: 0; padding: 0 12px; position: absolute; right: 0; top: 0; transition: clip-path 120ms ease; }
+  .pulse-pill-range > input[type="range"] { -webkit-appearance: none; appearance: none; background: transparent; cursor: inherit; height: 100%; inset: 0; margin: 0; min-height: 0; opacity: 0; position: absolute; width: 100%; z-index: 2; }
+  .pulse-pill-range > input[type="range"]::-webkit-slider-runnable-track { background: transparent; height: 100%; }
+  /* The invisible thumb is 2 px wide, so a click lands where the edge is drawn. */
+  .pulse-pill-range > input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; height: 100%; width: 2px; }
+  .pulse-pill-range > input[type="range"]::-moz-range-thumb { border: 0; height: 100%; width: 2px; }
+  .pulse-pill-range:not([data-disabled]):hover, .pulse-pill-range[data-down] { box-shadow: inset 0 0 0 1px #4a4a5a; }
+  .pulse-pill-range:not([data-disabled]):hover::before { background: rgba(var(--pulse-accent-rgb, 139, 92, 246), .38); }
+  .pulse-pill-range[data-down]::before { background: rgba(var(--pulse-accent-rgb, 139, 92, 246), .40); }
+  .pulse-pill-range:not([data-disabled]):hover::after, .pulse-pill-range[data-down]::after { width: 4px; }
+  .pulse-pill-range[data-down] > output { font-weight: 700; }
+  .pulse-pill-range:has(> input:focus-visible) { outline: 2px solid ${theme.accentSoft}; outline-offset: 2px; }
+  .pulse-pill-range[data-disabled] { cursor: not-allowed; opacity: .45; }
+  .pulse-pill-range[data-down]::before, .pulse-pill-range[data-down]::after, .pulse-pill-range[data-down] > .pulse-pill-range-lit { transition-duration: 160ms; }
+  .pulse-pill-range[data-moving]::before, .pulse-pill-range[data-moving]::after, .pulse-pill-range[data-moving] > .pulse-pill-range-lit { transition: none; }
+  @media (prefers-reduced-motion: reduce) {
+    .pulse-pill-range, .pulse-pill-range::before, .pulse-pill-range::after, .pulse-pill-range > .pulse-pill-range-lit { transition: none; }
+  }
+  .pulse-wallpaper-one { align-items: center; border: 1px dashed ${theme.border}; border-radius: 8px; color: ${theme.textMuted}; display: inline-flex; font-size: 12px; font-weight: 600; min-height: 30px; padding: 0 9px; white-space: nowrap; }
+
+  /* Wallpaper: the library's first tab at full width; the banner above is its preview. */
+  .pulse-wallpaper-library { container: pulse-wallpaper / inline-size; display: grid; min-width: 0; }
+  .pulse-wallpaper-controls { display: grid; gap: 12px; min-width: 0; }
+  .pulse-wallpaper-set { border: 0; display: grid; gap: 8px; margin: 0; min-width: 0; padding: 0; }
+  .pulse-wallpaper-grid { display: grid; gap: 10px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .pulse-wallpaper-follows { border-top: 1px solid ${theme.border}; padding-top: 12px; }
+  .pulse-wallpaper-shade { align-items: center; color: ${theme.textSecondary}; display: grid; font-size: 12px; font-weight: 700; gap: 4px 10px; grid-template-columns: minmax(0, 1fr) auto; }
+  .pulse-wallpaper-frost > .pulse-settings-choice-grid, .pulse-wallpaper-frost > .pulse-settings-hint { grid-column: 1 / -1; }
+  .pulse-wallpaper-frost > .pulse-settings-hint { font-weight: 400; }
+  .pulse-wallpaper-frost { border: 0; margin: 0; min-width: 0; padding: 0; }
+  .pulse-wallpaper-frost > .pulse-settings-choice-grid { justify-self: start; }
+  .pulse-wallpaper-source { align-items: center; background: ${theme.bgCanvas}; border: 1px solid ${theme.border}; border-radius: 10px; color: ${theme.textSecondary}; display: flex; flex-wrap: wrap; font-size: 13px; gap: 8px 12px; margin: 0; padding: 10px 12px; }
+  .pulse-wallpaper-source[data-empty] { color: ${theme.textMuted}; }
+  .pulse-wallpaper-source b { color: ${theme.textPrimary}; }
+  .pulse-wallpaper-source-faces { display: inline-flex; gap: 3px; }
+  .pulse-wallpaper-source-faces img { height: 20px; object-fit: contain; width: 20px; }
+  .pulse-wallpaper-source > .pulse-link-btn { margin-left: auto; }
+  /* An Emotes wallpaper with none saved: a quiet word over its sky on covers and tiles, one line under the sample. */
+  :is(.pulse-supporter-wallpaper-thumb, .pulse-wallpaper-cover):has(> .pulse-wallpaper-empty) > canvas { grid-area: 1 / 1; }
+  :is(.pulse-supporter-wallpaper-thumb, .pulse-wallpaper-cover) > .pulse-wallpaper-empty { align-self: center; color: ${theme.textMuted}; font-size: 12px; font-weight: 500; grid-area: 1 / 1; justify-self: center; line-height: 1.3; padding: 0 8px; pointer-events: none; text-align: center; }
+  .pulse-wallpaper-cover > .pulse-wallpaper-empty { margin-bottom: 6px; }
+  .pulse-wallpaper-sample-empty { background: rgba(10, 10, 15, .62); border: 1px solid rgba(255, 255, 255, .1); border-radius: 10px; color: #b4b4c4; font-size: 12.5px; line-height: 1.4; margin: 0 0 8px; order: 3; padding: 8px 10px; }
+  /* The banner's small panel (A, 1 Dec): the look's mini panel, then Replay a spike and what it shows, as on the board. */
+  .pulse-supporter-sample-stage { display: grid; gap: 8px; min-width: 0; }
+  /* The Trying line (A1): one line under the banner, what is being tried and Reset. */
+  .pulse-supporter-trying { align-items: center; background: #0e0e13; border: 1px solid #26262e; border-radius: 12px; box-sizing: border-box; display: flex; gap: 10px; justify-self: stretch; min-width: 0; padding: 8px 8px 8px 12px; }
+  .pulse-supporter-trying-text { display: grid; flex: 1; gap: 1px; min-width: 0; }
+  .pulse-supporter-trying-text b { color: ${theme.textPrimary}; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pulse-supporter-trying-text span { color: ${theme.textMuted}; font-size: 12px; }
+  .pulse-supporter-trying .pulse-supporter-trying-reset { --pulse-btn-h: 32px; flex: none; }
+  .pulse-wallpaper-controls > .pulse-supporter-detail { margin: 0; }
+  @container pulse-wallpaper (max-width: 600px) {
+    .pulse-wallpaper-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .pulse-wallpaper-covers { grid-auto-columns: calc((100% - 24px) / 4); }
+  }
+  /* Too narrow to read beside its buttons: the line takes the full width and the buttons go under it. */
+  @container pulse-wallpaper (max-width: 520px) {
+    /* S1 (29 Nov): at phone width the covers sit two by two, all in view, so neither arrow shows. */
+    .pulse-wallpaper-covers { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .pulse-wallpaper-cover canvas { height: 40px; }
+    .pulse-wallpaper-caption { grid-template-columns: minmax(0, 1fr); }
+    .pulse-wallpaper-caption-acts { margin-left: -8px; }
+  }
+  @container pulse-wallpaper (max-width: 440px) {
+    .pulse-wallpaper-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  /* Transparency effects off: solid cards, the same shade and edge the panel's islands take then (theme.ts), so the preview stays honest. */
+  @media (prefers-reduced-transparency: reduce) {
+    .pulse-supporter-card[data-supporter-wallpaper] .pulse-supporter-sample { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(16, 14, 24, .96); border-color: rgba(255, 255, 255, .1); }
+    /* The preview's Replay a spike button: solid too, the same colours without the see-through. */
+    .pulse-supporter-preview-replay { background: rgb(10, 10, 15); }
+    .pulse-supporter-preview-replay:hover { background: rgb(26, 26, 34); }
+  }
   @media (max-width: 620px) {
     .pulse-supporter-look-row { grid-template-columns: minmax(0, 1fr); }
     .pulse-supporter-look-row > legend { float: none; padding: 0; }
   }
 
+  /* Paint and Motion (S1, 29 Nov): the row's name and what it does, the choices as one segmented control. */
+  .pulse-supporter-look-row.pulse-supporter-seg-row { align-items: center; gap: 0 14px; grid-template-areas: "name seg" "hint seg"; grid-template-columns: minmax(0, 1fr) auto; padding: 6px 0; }
+  .pulse-supporter-look-row.pulse-supporter-seg-row > legend { color: ${theme.textPrimary}; float: left; font-size: 13px; font-weight: 600; grid-area: name; padding: 0; }
+  .pulse-supporter-seg-row > .pulse-supporter-row-hint { color: ${theme.textSecondary}; font-size: 12.5px; grid-area: hint; line-height: 1.45; }
+  .pulse-supporter-seg-row > .pulse-supporter-seg { grid-area: seg; }
+  .pulse-supporter-seg-row > .pulse-supporter-row-note { grid-column: 1 / -1; margin-top: 6px; }
+  .pulse-supporter-seg { background: #0d0d12; border: 1px solid #22222b; border-radius: 9px; display: inline-flex; flex-wrap: wrap; gap: 0; justify-self: end; padding: 2px; }
+  .pulse-supporter-seg .pulse-supporter-tile { background: none; border: 0; border-radius: 7px; box-shadow: none; color: ${theme.textSecondary}; min-height: 30px; padding: 5px 10px; }
+  .pulse-supporter-seg .pulse-supporter-tile:hover { color: ${theme.textPrimary}; }
+  .pulse-supporter-seg .pulse-supporter-tile small { font-size: 13px; font-weight: 400; }
+  .pulse-supporter-seg .pulse-supporter-tile:has(:checked) { background: #1f1b2e; box-shadow: inset 0 0 0 1px rgba(167, 139, 250, .3); color: ${theme.textPrimary}; }
+  @container pulse-supporter-studio (max-width: 520px) {
+    .pulse-supporter-look-row.pulse-supporter-seg-row { grid-template-areas: "name" "hint" "seg"; grid-template-columns: minmax(0, 1fr); }
+    .pulse-supporter-seg { justify-self: start; margin-top: 8px; }
+  }
+  /* Header style: a tile per style, a still picture of it drawn by the panel's own backdrop, its name and what it does. */
+  .pulse-supporter-look-row.pulse-supporter-style-set { grid-template-columns: minmax(0, 1fr); }
+  .pulse-supporter-style-tiles { display: grid; flex: 1 1 100%; gap: 10px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .pulse-supporter-style-tile { align-content: start; background: #111118; border: 1px solid #262632; border-radius: 10px; color: ${theme.textPrimary}; cursor: pointer; display: grid; gap: 8px; min-width: 0; padding: 12px; position: relative; transition: border-color var(--pulse-motion-interactive) var(--pulse-ease-standard), box-shadow var(--pulse-motion-interactive) var(--pulse-ease-standard); }
+  .pulse-supporter-style-tile:hover { border-color: #3d3d4c; }
+  .pulse-supporter-style-tile:has(:checked) { border-color: transparent; box-shadow: 0 0 0 2px var(--pulse-accent, #8b5cf6); }
+  .pulse-supporter-style-tile:has(:focus-visible) { outline: 2px solid ${theme.accentSoft}; outline-offset: 2px; }
+  .pulse-supporter-style-tile input { height: 1px; opacity: 0; position: absolute; width: 1px; }
+  .pulse-supporter-style-demo { background: #0b0b10; border-radius: 8px; display: block; height: 46px; isolation: isolate; overflow: hidden; position: relative; }
+  .pulse-supporter-style-demo :is(.pulse-banner-art, .pulse-spike-fx) { z-index: 0; }
+  .pulse-supporter-style-tile small { font-size: 12.5px; font-weight: 600; }
+  .pulse-supporter-style-hint { color: ${theme.textMuted}; font-size: 12px; line-height: 1.4; }
+  .pulse-supporter-look-row:disabled .pulse-supporter-style-tile { cursor: wait; }
+  @container pulse-supporter-studio (max-width: 600px) {
+    .pulse-supporter-style-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  /* Seen in chat folded into one row: its name, what it is about and its state, a chevron to open it. */
+  .pulse-chat-badge-fold-title { margin: 0; }
+  .pulse-chat-badge-fold-title button { align-items: center; appearance: none; background: none; border: 0; border-radius: 8px; color: inherit; cursor: pointer; display: flex; font: inherit; gap: 12px; margin: -4px; padding: 4px; text-align: left; width: calc(100% + 8px); }
+  .pulse-chat-badge-fold-title button:focus-visible { outline: 2px solid ${theme.accentSoft}; outline-offset: 2px; }
+  .pulse-chat-badge-fold-text { display: grid; flex: 1 1 auto; gap: 2px; min-width: 0; }
+  .pulse-chat-badge-fold-text b { color: ${theme.textPrimary}; font-size: 13.5px; font-weight: 700; }
+  .pulse-chat-badge-fold-text span { color: ${theme.textSecondary}; font-size: 12.5px; font-weight: 400; line-height: 1.45; }
+  .pulse-chat-badge-fold-chev { color: ${theme.textMuted}; flex: none; transform: rotate(-90deg); transition: transform var(--pulse-motion-interactive) var(--pulse-ease-standard); }
+  .pulse-chat-badge-fold.is-open .pulse-chat-badge-fold-chev { transform: none; }
+  .pulse-chat-badge-fold-body { display: grid; gap: 12px; }
+  .pulse-chat-badge-fold-body[hidden] { display: none; }
+  .pulse-chat-badge-fold-tag { display: flex; }
+  /* The Account card's sign-in: what signing in keeps, and Continue with Twitch as an outline button. */
+  .pulse-supporter-rows > div[data-row="sign-in"] { grid-template-columns: minmax(0, 1fr) auto; }
+  .pulse-supporter-rows [data-row="sign-in"] dd strong { display: block; font-size: 13px; font-weight: 600; }
+  .pulse-supporter-rows [data-row="sign-in"] dd small { font-size: 12.5px; }
+  .pulse-supporter-rows .pulse-account-link-actions .pulse-twitch-signin { background: #15151c; border-color: #3a3a48; color: ${theme.textPrimary}; min-height: 36px; }
+  .pulse-supporter-rows .pulse-account-link-actions .pulse-twitch-signin:hover:not(:disabled, [aria-disabled="true"]) { background: #1c1c25; border-color: #4a4a5a; color: ${theme.textPrimary}; }
+
   /* The Account card: plain label / value / action rows. */
   .pulse-supporter-rows { display: grid; gap: 0; margin: 0; }
   .pulse-supporter-rows > div { align-items: center; border-top: 1px solid rgba(255, 255, 255, 0.06); display: grid; gap: 4px 14px; grid-template-columns: minmax(0, 120px) minmax(0, 1fr) auto; padding: 10px 0; }
   .pulse-supporter-rows > div:first-child { border-top: 0; padding-top: 2px; }
-  .pulse-supporter-rows dt { color: ${theme.textMuted}; font-size: 12px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; }
+  .pulse-supporter-rows dt { color: ${theme.textSecondary}; font-size: 12.5px; font-weight: 600; }
   .pulse-supporter-rows dd { color: ${theme.textPrimary}; font-size: 13px; margin: 0; min-width: 0; }
   .pulse-supporter-rows dd small { color: ${theme.textSecondary}; display: block; font-size: 12px; }
   .pulse-supporter-rows .pulse-account-link-actions { gap: 6px; }
   .pulse-supporter-rows .pulse-account-link-actions button { min-height: 44px; padding: 6px 12px; }
+  .pulse-supporter-rows [data-row="your-data"] .pulse-account-link-actions a { padding: 6px 12px; text-decoration: none; }
   /* The outcome of an Account action, under its rows; empty, it takes no room. */
   .pulse-supporter-account-status:not(:empty) { margin-top: 10px; }
   @media (max-width: 620px) {
-    .pulse-supporter-rows > div { grid-template-columns: minmax(0, 1fr); }
-    .pulse-supporter-linked .pulse-supporter-rows .pulse-account-link-actions button { width: 100%; }
+    .pulse-supporter-rows > div, .pulse-supporter-rows > div[data-row="sign-in"] { grid-template-columns: minmax(0, 1fr); }
   }
   @media (prefers-reduced-motion: reduce) {
-    .pulse-account-link-actions button, .pulse-account-link-actions a, .pulse-supporter-tile { transition: none; transform: none !important; }
+    .pulse-account-link-actions button, .pulse-account-link-actions a, .pulse-supporter-tile, .pulse-supporter-style-tile, .pulse-supporter-tab, .pulse-supporter-preview-replay, .pulse-supporter-wallpaper-thumb canvas { transition: none; transform: none !important; }
+    .pulse-chat-badge-fold-chev { transition: none; }
   }
   :root {
     color-scheme: dark;
-    /* Shared height for the extension-page brand row. */
-    --pulse-host-bar-h: 56px;
+    /* The motion tokens and the pulse-in / pulse-exit keyframes come from
+       theme.ts (injectStyles runs first on both settings pages). */
+  }
+  /* T1: one press for the page's buttons and pills, in place of the 1px translate.
+     Not inputs, sliders, prose links or the changelog's full-width rows. */
+  .pulse-supporter-remove-intent, .pulse-supporter-save-look, .pulse-supporter-look-remove { transition: transform var(--pulse-press-ms, var(--pulse-motion-interactive)) var(--pulse-ease-out); }
+  :is(.pulse-supporter-remove-intent, .pulse-supporter-save-look, .pulse-supporter-look-remove, .pulse-settings-choice-card):active:not(:disabled, [aria-disabled="true"]),
+  .pulse-supporter-tile:active:not(:has(:disabled)) { --pulse-press-ms: var(--pulse-motion-fast); transform: scale(0.97); }
+  @media (prefers-reduced-motion: reduce) {
+    .pulse-supporter-remove-intent, .pulse-supporter-save-look, .pulse-supporter-look-remove { transition: none; }
+    :is(.pulse-supporter-remove-intent, .pulse-supporter-save-look, .pulse-supporter-look-remove, .pulse-settings-choice-card):active:not(:disabled, [aria-disabled="true"]),
+    .pulse-supporter-tile:active:not(:has(:disabled)),
+    .pulse-account-link-actions button:active:not(:disabled, [aria-disabled="true"]), .pulse-account-link-actions a:active { transform: none; }
   }
   * { box-sizing: border-box; }
+  /* Scrollbars stay hidden; the page still scrolls by wheel, touch and keys. */
   html, body {
     background: #0b0b0f;
     margin: 0;
     padding: 0;
-    scrollbar-color: rgba(255, 255, 255, 0.22) #0b0b0f;
-    scrollbar-width: thin;
+    scrollbar-width: none;
   }
-  html::-webkit-scrollbar { width: 10px; }
-  html::-webkit-scrollbar-track { background: #0b0b0f; }
-  html::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.18);
-    border: 3px solid #0b0b0f;
-    border-radius: 999px;
-  }
-  html::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.28); }
+  html::-webkit-scrollbar { display: none; }
   body {
     color: ${theme.textPrimary};
     font-family: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -365,211 +579,24 @@ const hostStyles = `
   }
   a { color: var(--pulse-accent-soft, #c4b5fd); }
 
+  /* The page is the Settings window, centred (board settings-window, Phase 2). */
+  /* Widths follow the page box, not 100vw: vw can lag a resize by a frame, and the page box never does. */
   .pulse-host {
     display: grid;
-    grid-template-rows: auto 1fr;
-    min-height: 100vh;
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 100dvh;
+    padding: 24px;
+    place-items: center;
+  }
+  /* Text sections read at 720 px. Account & sign-in is wider (Aron, 2 Dec: "make it wider so the library doesn't have one just hanging"): the five shelves sit in one row. */
+  .pulse-host .pulse-sw-page > * { max-width: 720px; }
+  .pulse-host[data-host-active-section="supporter"] .pulse-sw-page > * { max-width: 880px; }
+  @media (max-width: 640px) {
+    .pulse-host { padding: 0; }
   }
 
-  /* ---------- brand bar ---------- */
-  .pulse-host-bar {
-    align-items: center;
-    backdrop-filter: blur(8px);
-    background: rgba(13, 13, 18, 0.92);
-    border-bottom: 1px solid ${theme.border};
-    box-sizing: border-box;
-    display: flex;
-    gap: 12px;
-    min-height: var(--pulse-host-bar-h);
-    padding: 12px 20px;
-  }
-  .pulse-host-brand {
-    align-items: center;
-    display: flex;
-    gap: 9px;
-    min-width: 0;
-  }
-  .pulse-host-mark {
-    border-radius: 8px;
-    box-shadow: 0 0 0 1px ${theme.border};
-    display: block;
-    flex-shrink: 0;
-    height: 28px;
-    object-fit: contain;
-    width: 28px;
-  }
-  /* Monogram fallback keeps the bar intact when the icon cannot be resolved. */
-  .pulse-host-mark-fallback {
-    align-items: center;
-    background: linear-gradient(140deg, var(--pulse-accent, #8b5cf6), var(--pulse-accent-strong, #7c3aed));
-    box-shadow: 0 2px 10px rgba(124, 58, 237, 0.35);
-    color: #fff;
-    display: inline-flex;
-    font-size: 13px;
-    font-weight: 900;
-    justify-content: center;
-  }
-  .pulse-host-titles {
-    display: grid;
-    min-width: 0;
-  }
-  .pulse-host-titles h1 {
-    font-size: 13px;
-    font-weight: 800;
-    letter-spacing: -0.01em;
-    line-height: 1.2;
-    margin: 0;
-  }
-  .pulse-host-titles span {
-    color: ${theme.textMuted};
-    /* Caps step, deliberately below the 13px title it sits under. */
-    font-size: 12px;
-    font-weight: 700;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-  }
-  .pulse-host-bar-spacer { flex: 1 1 auto; }
-  .pulse-host-version {
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid ${theme.border};
-    border-radius: 999px;
-    color: ${theme.textSecondary};
-    flex-shrink: 0;
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 13px;
-    font-weight: 700;
-    padding: 4px 9px;
-  }
-
-  /* ---------- body: section links + content ---------- */
-  .pulse-host-body {
-    display: grid;
-    /* Rows hug their content: a short section must not spread the stacked rail and content apart. */
-    align-content: start;
-    align-items: start;
-    gap: 24px;
-    grid-template-columns: 184px minmax(0, 720px);
-    margin: 0 auto;
-    max-width: 1040px;
-    padding: 24px 20px 56px;
-    width: 100%;
-  }
-  /* The rail (section list + Community card) stays in view while a long section scrolls. */
-  .pulse-host-rail {
-    display: grid;
-    gap: 18px;
-    min-width: 0;
-    position: sticky;
-    top: 18px;
-  }
-  .pulse-host-nav {
-    display: grid;
-    gap: 5px;
-  }
-  .pulse-host-nav-label {
-    color: ${theme.textMuted};
-    display: block;
-    font-size: 12px;
-    font-weight: 800;
-    letter-spacing: 0.08em;
-    padding: 0 9px 5px;
-    text-transform: uppercase;
-  }
-  .pulse-host-nav a {
-    align-items: center;
-    background: transparent;
-    border: 1px solid transparent;
-    border-radius: 9px;
-    color: ${theme.textSecondary};
-    display: flex;
-    gap: 8px;
-    font-size: 12px;
-    font-weight: 700;
-    padding: 9px 10px;
-    text-decoration: none;
-    transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
-  }
-  .pulse-host-nav a:hover {
-    background: rgba(255, 255, 255, 0.045);
-    color: ${theme.textPrimary};
-  }
-  .pulse-host-nav a[aria-current="page"] {
-    background: rgba(var(--pulse-accent-rgb, 139, 92, 246), 0.11);
-    border-color: rgba(var(--pulse-accent-light-rgb, 167, 139, 250), 0.24);
-    color: var(--pulse-accent-ink, #ddd6fe);
-  }
-  .pulse-host-nav-indicator {
-    background: currentColor;
-    border-radius: 999px;
-    height: 5px;
-    opacity: 0;
-    width: 5px;
-  }
-  .pulse-host-nav a[aria-current="page"] .pulse-host-nav-indicator { opacity: 1; }
-  /* ---------- Community card: Discord + feedback, under the section list ---------- */
-  .pulse-host-community {
-    background: #0f0f14;
-    border: 1px solid ${theme.border};
-    border-radius: 12px;
-    display: grid;
-    gap: 6px;
-    padding: 10px;
-  }
-  .pulse-host-community .pulse-host-nav-label { padding: 0 2px 2px; }
-  .pulse-host-community-link {
-    align-items: center;
-    background: #15151c;
-    border: 1px solid #2a2a36;
-    border-radius: 9px;
-    color: ${theme.textPrimary};
-    display: flex;
-    font-size: 12px;
-    font-weight: 700;
-    /* 6 and 9, not 8 and 10: with the subline the links still fit the 184 px rail
-       (measured: "Ideas or problems" fits at 390 to 1440 px; "Ideas and problems" did not). */
-    gap: 6px;
-    min-height: 36px;
-    padding: 0 9px;
-    text-decoration: none;
-    transition: background 140ms ease, border-color 140ms ease;
-    white-space: nowrap;
-  }
-  .pulse-host-community-link > svg { flex: none; height: 15px; width: 15px; }
-  /* A short subline under each label says what the link is. The muted text
-     uses the dark link; the Discord Blurple link keeps its white subline.
-     The label and subline wrap inside the link when they do not fit, instead of
-     running into the new-tab arrow or pushing the card past the rail: Linux has
-     no Inter or Segoe UI and falls back to the much wider DejaVu Sans, and at
-     320 px "Join the Discord" does not fit even in Segoe UI. With Segoe UI both
-     stay on one line from 390 px up. */
-  .pulse-host-community-copy { display: grid; gap: 1px; line-height: 1.2; min-width: 0; overflow-wrap: anywhere; padding: 6px 0; white-space: normal; }
-  .pulse-host-community-copy small { color: ${theme.textMuted}; font-size: 12px; font-weight: 600; }
-  .pulse-host-community-link[data-community-link="discord"] .pulse-host-community-copy small { color: #fff; font-weight: 500; }
-  .pulse-host-community-link > svg:last-child { height: 11px; margin-left: auto; opacity: 0.8; width: 11px; }
-  .pulse-host-community-link[data-community-link="feedback"] > svg:first-child { color: var(--pulse-accent-soft, #c4b5fd); }
-  .pulse-host-community-link:hover { background: #1c1c25; border-color: #3a3a48; }
-  /* Discord Blurple with white text: 4.6:1. */
-  .pulse-host-community-link[data-community-link="discord"] { background: #5865f2; border-color: #5865f2; color: #fff; }
-  .pulse-host-community-link[data-community-link="discord"]:hover { background: #4752c4; border-color: #4752c4; }
-  .pulse-host-community-sr {
-    clip: rect(0 0 0 0);
-    height: 1px;
-    overflow: hidden;
-    position: absolute;
-    white-space: nowrap;
-    width: 1px;
-  }
-  /* A rail taller than a short window would hide its own bottom while stuck. */
-  @media (max-height: 560px) {
-    .pulse-host-rail { position: static; }
-  }
-
-  .pulse-host-main {
-    display: grid;
-    gap: 12px;
-    min-width: 0;
-  }
   .pulse-host-footer {
+    align-items: center;
     border-top: 1px solid ${theme.border};
     color: ${theme.textMuted};
     display: flex;
@@ -579,52 +606,9 @@ const hostStyles = `
     margin-top: 6px;
     padding-top: 12px;
   }
-
-  /* Narrow windows turn the rail into compact top navigation. */
-  @media (max-width: 860px) {
-    .pulse-host-body {
-      gap: 14px;
-      grid-template-columns: minmax(0, 1fr);
-      padding: 14px 14px 40px;
-    }
-    .pulse-host-rail {
-      gap: 10px;
-      position: static;
-    }
-    .pulse-host-nav {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 5px;
-    }
-    .pulse-host-community {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-      padding: 8px;
-    }
-    .pulse-host-community .pulse-host-nav-label { display: none; }
-    .pulse-host-community-link { justify-content: center; padding: 0 8px; }
-    .pulse-host-community-link > svg:last-child { margin-left: 0; }
-    .pulse-host-nav-label { display: none; }
-    .pulse-host-nav a {
-      flex: 1 1 auto;
-      justify-content: center;
-      padding: 8px 9px;
-    }
-    .pulse-host-nav-indicator { display: none; }
-  }
+  .pulse-host-footer a { align-items: center; display: inline-flex; min-height: 24px; }
 
   /* ---------- host-only settings controls ---------- */
-  .pulse-settings-sections {
-    display: grid;
-    gap: 12px;
-  }
-  @keyframes pulse-settings-section-enter {
-    from { opacity: 0; transform: translateY(5px); }
-    to { opacity: 1; transform: translateY(0); }
-  }
-  .pulse-settings-section-stage {
-    animation: pulse-settings-section-enter 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
-    min-width: 0;
-  }
   .pulse-settings-flat-section {
     min-width: 0;
     scroll-margin-top: 16px;
@@ -634,134 +618,38 @@ const hostStyles = `
     gap: 12px;
     min-width: 0;
   }
-  .pulse-settings-page-intro { display: grid; gap: 4px; margin-bottom: 2px; }
-  .pulse-settings-page-intro h2 {
-    color: ${theme.textPrimary};
-    font-size: 22px;
-    letter-spacing: -0.025em;
-    line-height: 1.15;
-    margin: 0;
-  }
-  .pulse-settings-page-intro p {
-    color: ${theme.textMuted};
-    font-size: 12px;
-    line-height: 1.5;
-    margin: 0;
-    max-width: 62ch;
-  }
+  /* A section whose code could not load (lazySection.tsx). */
   .pulse-settings-host-connection {
     align-items: center;
     display: flex;
-    gap: 10px;
-    min-width: 0;
-  }
-  .pulse-settings-host-connection > span:nth-child(2) { display: grid; flex: 1 1 auto; min-width: 0; }
-  .pulse-settings-host-connection strong { color: ${theme.textPrimary}; font-size: 12px; }
-  .pulse-settings-host-connection small { color: ${theme.textMuted}; font-size: 13px; }
-  .pulse-settings-choice-grid {
-    display: grid;
-    gap: 7px;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .pulse-settings-choice-grid[aria-label="Placement"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .pulse-settings-choice-card {
-    align-items: center;
-    appearance: none;
-    background: rgba(255, 255, 255, 0.025);
-    border: 1px solid ${theme.border};
-    border-radius: 9px;
-    color: ${theme.textSecondary};
-    cursor: pointer;
-    display: flex;
-    font-family: inherit;
-    gap: 9px;
-    min-width: 0;
-    padding: 10px;
-    text-align: left;
-    transition: background 120ms ease, border-color 120ms ease, color 120ms ease, transform 120ms ease;
-  }
-  .pulse-settings-choice-card:hover { background: rgba(255, 255, 255, 0.045); transform: translateY(-1px); }
-  .pulse-settings-choice-card-active {
-    background: rgba(var(--pulse-accent-rgb, 139, 92, 246), 0.1);
-    border-color: rgba(var(--pulse-accent-light-rgb, 167, 139, 250), 0.4);
-    color: var(--pulse-accent-ink, #ddd6fe);
-  }
-  .pulse-settings-choice-card > span:last-child { display: grid; min-width: 0; }
-  .pulse-settings-choice-card strong { color: inherit; font-size: 14px; }
-  .pulse-settings-choice-card small { color: ${theme.textMuted}; font-size: 13px; }
-  /* Styled here rather than inline so it uses the error token like every other
-     failure surface. The class previously existed in no stylesheet at all. */
-  .pulse-settings-error-banner {
-    align-items: center;
-    background: rgba(${theme.errorRgb}, 0.15);
-    border: 1px solid rgba(${theme.errorRgb}, 0.4);
-    border-radius: 8px;
-    color: ${theme.error};
-    display: flex;
-    font-size: 12px;
+    flex-wrap: wrap;
     gap: 8px;
-    justify-content: space-between;
-    margin-bottom: 12px;
-    padding: 8px 12px;
+    justify-content: flex-end;
+    min-width: 0;
   }
-  .pulse-settings-error-banner-dismiss {
-    color: ${theme.error};
-    cursor: pointer;
-    flex-shrink: 0;
+  /* Account & sign-in's look previews (SupporterCosmeticControls.tsx): drawn at the panel's own width and shown at 82%, at its full height. */
+  .pulse-settings-preview-frame { zoom: 0.82; }
+  /* Top moments: no sort menu, and each row keeps the empty picture slot the panel shows before a frame arrives. */
+  .pulse-settings-preview-frame .pulse-tm-controls { display: none !important; }
+  .pulse-settings-preview-frame .pulse-mr-thumb { align-self: center; background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.07) 0 3px, rgba(255, 255, 255, 0.02) 3px 7px); border-radius: 4px; display: block; flex: none; height: 27px; width: 48px; }
+  /* The sample is a picture of the panel, cropped as the board draws it: numbers, legend, chart, Top moments.
+     The chart's working controls (status lane, games, range, readout, rail) stay on Twitch. The Right now
+     island's numbers are a readout too (.pulse-now) and stay, or the island would show as an empty card. */
+  .pulse-settings-preview-frame :is([data-chart-status-lane], [data-games-played], [data-chart-toolbar], [data-chart-readout]:not(.pulse-now), [data-chart-viewport-controls], [data-viewer-sample-marker]) { display: none !important; }
+  /* Arrivals (2 Dec): tab panels, the picked "in the works" tool and opened folds come in with the page's fade instead of popping. Entry only. */
+  .pulse-supporter-look > [role="tabpanel"]:not([hidden]), .pulse-itw-more, .pulse-itw-figure img, .pulse-chat-badge-fold-body:not([hidden]),
+  :is(.pulse-settings-fx-disclosure, .pulse-account-other-ways, .pulse-journey-devices, .pulse-supporter-help)[open] > :not(summary) { animation: pulse-in var(--pulse-motion-data) var(--pulse-ease-out) backwards; }
+  .pulse-itw-picks li { transition: background-color var(--pulse-motion-interactive) var(--pulse-ease-standard), box-shadow var(--pulse-motion-interactive) var(--pulse-ease-standard); }
+  @media (prefers-reduced-motion: reduce) {
+    .pulse-supporter-look > [role="tabpanel"]:not([hidden]), .pulse-itw-more, .pulse-itw-figure img, .pulse-chat-badge-fold-body:not([hidden]),
+    :is(.pulse-settings-fx-disclosure, .pulse-account-other-ways, .pulse-journey-devices, .pulse-supporter-help)[open] > :not(summary) { animation: none; }
+    .pulse-itw-picks li { transition: none; }
   }
-  .pulse-settings-choice-swatch {
-    border: 1px solid rgba(255, 255, 255, 0.22);
-    border-radius: 999px;
-    box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.18);
-    flex: 0 0 auto;
-    height: 14px;
-    width: 14px;
-  }
-  .pulse-settings-policy-link {
-    color: var(--pulse-accent-soft, #c4b5fd);
-    font-size: 14px;
-    font-weight: 700;
-    justify-self: start;
-  }
-  /* Policy destinations read as one row, not a stack of unrelated CTAs. */
-  .pulse-settings-policy-links {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px 20px;
-    justify-self: start;
-  }
-  .pulse-settings-version-card {
-    align-items: center;
-    background: rgba(var(--pulse-accent-rgb, 139, 92, 246), 0.075);
-    border: 1px solid rgba(var(--pulse-accent-light-rgb, 167, 139, 250), 0.22);
-    border-radius: 11px;
-    display: grid;
-    gap: 12px;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    padding: 12px 13px;
-  }
-  .pulse-settings-version-card > span:first-child { display: grid; }
-  .pulse-settings-version-card small { color: ${theme.textMuted}; font-size: 12px; font-weight: 700; text-transform: uppercase; }
-  .pulse-settings-version-card strong { color: ${theme.textPrimary}; font-size: 16px; }
-  .pulse-settings-update-copy { color: ${theme.textSecondary}; font-size: 13px; }
-  .pulse-settings-update-row {
-    align-items: center;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 7px;
-  }
-  .pulse-settings-update-row > span {
-    color: ${theme.textMuted};
-    font-size: 12px;
-    font-weight: 800;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-  }
-  .pulse-settings-update-row small {
-    color: ${theme.textMuted};
-    font-size: 12px;
-    line-height: 1.35;
-  }
+
+  /* A setting that depends on the one above it sits indented under it. */
+  .pulse-settings-dependent { padding-left: 16px; }
+  /* Its two hints differ in length: two lines' room, so changing placement never moves the card. */
+  .pulse-settings-dependent .pulse-settings-hint { min-height: 2lh; }
   .pulse-settings-debug-log {
     background: rgba(0, 0, 0, 0.28);
     border: 1px solid ${theme.border};
@@ -780,18 +668,7 @@ const hostStyles = `
     font-size: 13px;
     font-weight: 700;
   }
-  .pulse-settings-subsection {
-    display: grid;
-    gap: 7px;
-  }
-  .pulse-settings-subsection + .pulse-settings-subsection {
-    border-top: 1px solid rgba(255, 255, 255, 0.06);
-    padding-top: 11px;
-  }
-  .pulse-settings-subhead,
-  .pulse-settings-input-row,
-  .pulse-settings-about-row,
-  .pulse-settings-cache-meta {
+  .pulse-settings-input-row {
     align-items: center;
     display: flex;
     gap: 7px;
@@ -802,45 +679,8 @@ const hostStyles = `
     flex: 1 1 auto;
     min-width: 0;
   }
-  .pulse-settings-watchlist {
-    display: grid;
-    gap: 5px;
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-  .pulse-settings-watchlist li {
-    align-items: center;
-    background: rgba(255, 255, 255, 0.025);
-    border-radius: 7px;
-    display: flex;
-    gap: 8px;
-    justify-content: space-between;
-    padding: 7px 8px;
-  }
-  .pulse-settings-watchlist li > span {
-    display: grid;
-    min-width: 0;
-  }
-  .pulse-settings-watchlist strong {
-    color: ${theme.textPrimary};
-    font-size: 14px;
-  }
-  .pulse-settings-watchlist small,
-  .pulse-settings-about-row {
-    color: ${theme.textMuted};
-    font-size: 12px;
-  }
-  .pulse-settings-about-row a { color: var(--pulse-accent-soft, #c4b5fd); }
-  .pulse-settings-nav h1 {
-    color: ${theme.textPrimary};
-    font-size: 14px;
-    font-weight: 800;
-    letter-spacing: 0.01em;
-    margin: 0;
-  }
   .pulse-settings-skip-link {
-    background: var(--pulse-accent, #8b5cf6);
+    background: var(--pulse-accent-strong, #7c3aed);
     border-radius: 6px;
     color: var(--pulse-on-accent, #fff);
     font-size: 14px;
@@ -849,7 +689,7 @@ const hostStyles = `
     padding: 7px 11px;
     position: absolute;
     top: -100px;
-    transition: top 120ms ease;
+    transition: top var(--pulse-motion-interactive) var(--pulse-ease-standard);
     z-index: 40;
   }
   .pulse-settings-skip-link:focus, .pulse-settings-skip-link:focus-visible { top: 10px; }
@@ -870,45 +710,16 @@ const hostStyles = `
     font-size: 14px;
     padding: 7px 8px;
   }
-  .pulse-segment-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-  }
-  .pulse-segment-btn {
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid ${theme.border};
-    border-radius: 7px;
-    color: ${theme.textSecondary};
-    cursor: pointer;
-    font-family: inherit;
-    font-size: 13px;
-    font-weight: 700;
-    padding: 6px 10px;
-  }
-  .pulse-segment-btn:hover:not(:disabled, [aria-disabled="true"]) {
-    background: rgba(255, 255, 255, 0.075);
-    color: ${theme.textPrimary};
-  }
-  .pulse-segment-btn-active {
-    background: rgba(var(--pulse-accent-rgb, 139, 92, 246), 0.2);
-    border-color: rgba(var(--pulse-accent-light-rgb, 167, 139, 250), 0.45);
-    color: var(--pulse-accent-ink, #ddd6fe);
-  }
-  .pulse-segment-btn:disabled {
-    cursor: not-allowed;
-    opacity: 0.5;
-  }
 
-  .pulse-settings-cache-meta {
-    background: rgba(0, 0, 0, 0.18);
-    border: 1px solid rgba(255, 255, 255, 0.06);
-    border-radius: 8px;
-    color: ${theme.textMuted};
-    font-size: 14px;
-    line-height: 1.45;
-    padding: 8px 10px;
-  }
+  /* Account & sign-in and Developer read at page size: setting names 14 px semibold, hints 13 px (the window's cards keep theirs). */
+  .pulse-host .pulse-settings-label { font-size: 14px; font-weight: 600; }
+  .pulse-host .pulse-settings-hint { font-size: 13px; }
+  /* Card titles in sentence case; the shared card sets capitals inline, so this needs !important. */
+  .pulse-host [data-pulse-section-heading] :is(h2, h3) { letter-spacing: 0 !important; text-transform: none !important; }
+  .pulse-host .pulse-link-btn:disabled { cursor: not-allowed; opacity: 0.45; }
+  /* The small text buttons keep their look but get a 24 px target. */
+  .pulse-host .pulse-link-btn { position: relative; }
+  .pulse-host .pulse-link-btn::before { content: ""; height: max(100%, 24px); left: 50%; position: absolute; top: 50%; transform: translate(-50%, -50%); width: max(100%, 24px); }
 
   /* ---------- changelog ---------- */
   .pulse-changelog {
@@ -921,13 +732,12 @@ const hostStyles = `
     border-radius: 10px;
     min-width: 0;
     overflow: hidden;
-    transition: background 180ms ease, border-color 180ms ease;
+    transition: background var(--pulse-motion-interactive) var(--pulse-ease-standard), border-color var(--pulse-motion-interactive) var(--pulse-ease-standard);
   }
   .pulse-changelog-release[data-changelog-open="true"] {
-    background: rgba(var(--pulse-accent-rgb, 139, 92, 246), 0.035);
-    border-color: rgba(var(--pulse-accent-light-rgb, 167, 139, 250), 0.24);
+    background: rgba(255, 255, 255, 0.035);
+    border-color: rgba(255, 255, 255, 0.14);
   }
-  .pulse-changelog-heading,
   .pulse-changelog-toggle {
     align-items: center;
     display: grid;
@@ -973,7 +783,7 @@ const hostStyles = `
     background: rgba(34, 197, 94, 0.1);
     border: 1px solid rgba(34, 197, 94, 0.28);
     color: rgba(187, 247, 208, 0.95);
-    text-transform: uppercase;
+    letter-spacing: 0;
   }
   .pulse-changelog-lifecycle[data-release-status="unreleased"] {
     background: rgba(251, 191, 36, 0.1);
@@ -992,7 +802,8 @@ const hostStyles = `
     font-size: 20px;
     line-height: 1;
     transform: rotate(0deg);
-    transition: color 160ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    /* Closing: the exit's length and curve. Opening (below): the data length, ease-out. */
+    transition: color var(--pulse-motion-interactive) var(--pulse-ease-standard), transform var(--pulse-motion-exit) var(--pulse-ease-in);
   }
   .pulse-changelog-release[data-changelog-open="true"] .pulse-changelog-chevron {
     color: var(--pulse-accent-soft, #c4b5fd);
@@ -1002,7 +813,9 @@ const hostStyles = `
     display: grid;
     grid-template-rows: 0fr;
     opacity: 0;
-    transition: grid-template-rows 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease;
+    /* Closing: the rows fold at the data length while the text fades out on the
+       exit, and it stays visible until that fade has run. */
+    transition: grid-template-rows var(--pulse-motion-data) var(--pulse-ease-standard), opacity var(--pulse-motion-exit) var(--pulse-ease-in), visibility 0s linear var(--pulse-motion-exit);
     visibility: hidden;
   }
   .pulse-changelog-release[data-changelog-open="true"] .pulse-changelog-reveal {
@@ -1078,9 +891,15 @@ const hostStyles = `
     font-size: 18px;
     line-height: 1;
     margin-left: auto;
-    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: transform var(--pulse-motion-exit) var(--pulse-ease-in);
   }
   .pulse-changelog-category[open] .pulse-changelog-group-chevron { transform: rotate(90deg); }
+  /* Opening plays the entrance timing; closing keeps the exit set above. */
+  @media (prefers-reduced-motion: no-preference) {
+    .pulse-changelog-release[data-changelog-open="true"] .pulse-changelog-chevron { transition: color var(--pulse-motion-interactive) var(--pulse-ease-standard), transform var(--pulse-motion-data) var(--pulse-ease-out); }
+    .pulse-changelog-release[data-changelog-open="true"] .pulse-changelog-reveal { transition: grid-template-rows var(--pulse-motion-data) var(--pulse-ease-standard), opacity var(--pulse-motion-data) var(--pulse-ease-out), visibility 0s; }
+    .pulse-changelog-category[open] .pulse-changelog-group-chevron { transition: transform var(--pulse-motion-data) var(--pulse-ease-out); }
+  }
   .pulse-changelog-category h3 {
     color: var(--pulse-accent-soft, #c4b5fd);
     font-size: 12px;
@@ -1090,24 +909,15 @@ const hostStyles = `
     text-transform: uppercase;
   }
   .pulse-changelog-category[data-release-category="knownIssues"] h3 { color: #fbbf24; }
-  .pulse-changelog-links { display: flex; flex-wrap: wrap; gap: 12px; }
-  .pulse-changelog-links a { color: var(--pulse-accent-soft, #c4b5fd); font-size: 13px; font-weight: 700; }
+  .pulse-changelog-links { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; }
   /* Updates & Changelog leads with this version's title and three highlights. */
   .pulse-whatsnew {
-    background: linear-gradient(135deg, rgba(var(--pulse-accent-rgb, 139, 92, 246), 0.13), rgba(var(--pulse-accent-rgb, 139, 92, 246), 0.03));
-    border: 1px solid rgba(var(--pulse-accent-light-rgb, 167, 139, 250), 0.3);
+    background: rgba(255, 255, 255, 0.02);
+    border: 1px solid ${theme.border};
     border-radius: 12px;
     display: grid;
     gap: 10px;
     padding: 16px 18px;
-  }
-  .pulse-whatsnew header { align-items: center; display: flex; gap: 8px; }
-  .pulse-whatsnew-eyebrow {
-    color: var(--pulse-accent-soft, #c4b5fd);
-    font-size: 12px;
-    font-weight: 800;
-    letter-spacing: 0.07em;
-    text-transform: uppercase;
   }
   .pulse-whatsnew-title { color: ${theme.textPrimary}; font-size: 18px; font-weight: 800; line-height: 1.25; margin: 0; }
   .pulse-whatsnew .pulse-changelog-list { font-size: 14px; gap: 6px; }
@@ -1125,21 +935,90 @@ const hostStyles = `
     padding: 2px 0;
   }
   .pulse-whatsnew-all:hover { text-decoration: underline; }
-  .pulse-settings-history { scroll-margin-top: 16px; }
+  /* Also in the works (BrainChat, ReplayForge): not launched, a quiet, neutral card under What's new. */
+  .pulse-itw {
+    background: rgba(255, 255, 255, 0.02);
+    border: 1px solid ${theme.border};
+    border-radius: 12px;
+    container: pulse-itw / inline-size;
+    display: grid;
+    gap: 10px;
+    padding: 16px 18px;
+  }
+  .pulse-itw header { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; }
+  .pulse-itw-title { color: ${theme.textPrimary}; font-size: 15px; font-weight: 800; line-height: 1.25; margin: 0; }
+  /* The neutral pill the changelog counts use. */
+  .pulse-itw-chip {
+    background: rgba(255, 255, 255, 0.06);
+    border-radius: 999px;
+    color: ${theme.textMuted};
+    font-size: 12px;
+    font-weight: 800;
+    line-height: 1;
+    padding: 3px 7px;
+    white-space: nowrap;
+  }
+  /* Like the site: the names on the left, the picked one boxed with its note; the picture on the right. */
+  .pulse-itw-body { align-items: start; display: grid; gap: 16px; grid-template-columns: 232px minmax(0, 1fr); }
+  .pulse-itw-picks { display: grid; gap: 4px; list-style: none; margin: 0; padding: 0; }
+  .pulse-itw-picks li { border-radius: 10px; display: grid; gap: 8px; padding: 10px 12px; }
+  .pulse-itw-picks li:not([data-on]):hover { background: rgba(255, 255, 255, 0.03); }
+  .pulse-itw-picks li[data-on] { background: #1a1726; box-shadow: inset 0 0 0 1px rgba(167, 139, 250, 0.28); }
+  .pulse-itw-picks button {
+    appearance: none;
+    background: none;
+    border: 0;
+    border-radius: 6px;
+    color: ${theme.textSecondary};
+    cursor: pointer;
+    display: grid;
+    font: inherit;
+    gap: 4px;
+    padding: 0;
+    text-align: left;
+  }
+  .pulse-itw-picks button:focus-visible { outline: 2px solid ${theme.accentSoft}; outline-offset: 4px; }
+  .pulse-itw-picks strong { color: ${theme.textPrimary}; font-size: 14px; font-weight: 700; line-height: 1.3; }
+  .pulse-itw-picks button > span { font-size: 13px; line-height: 1.45; }
+  .pulse-itw-more { display: grid; gap: 8px; }
+  .pulse-itw-more p { color: ${theme.textMuted}; font-size: 12px; line-height: 1.45; margin: 0; }
+  .pulse-itw-figure { display: grid; gap: 8px; margin: 0; min-width: 0; }
+  .pulse-itw-figure img {
+    background: ${theme.bgCanvas};
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 10px;
+    display: block;
+    height: auto;
+    width: 100%;
+  }
+  .pulse-itw-figure figcaption { color: ${theme.textMuted}; font-size: 12px; }
+  .pulse-itw-narrow { display: none; }
+  /* Narrow: the names become a switch above the picture, with the Looks tabs' values (.pulse-supporter-tabs). */
+  @container pulse-itw (max-width: 599px) {
+    .pulse-itw-body { gap: 10px; grid-template-columns: minmax(0, 1fr); }
+    .pulse-itw-picks { background: #0b0b10; border: 1px solid #262632; border-radius: 10px; display: flex; gap: 0; padding: 3px; }
+    .pulse-itw-picks li { flex: 1 1 0; padding: 0; }
+    .pulse-itw-picks li[data-on] { background: none; box-shadow: none; }
+    .pulse-itw-picks li:not([data-on]):hover { background: none; }
+    .pulse-itw-picks button { border-radius: 8px; font-size: 12.5px; font-weight: 600; line-height: 1.3; min-height: 32px; padding: 6px 8px; place-content: center; text-align: center; }
+    .pulse-itw-picks button:hover { color: ${theme.textPrimary}; }
+    .pulse-itw-picks button[aria-pressed="true"] { background: #211c33; color: var(--pulse-accent-ink, #ddd6fe); }
+    .pulse-itw-picks button:focus-visible { outline-offset: 2px; }
+    .pulse-itw-picks strong { color: inherit; font-size: inherit; font-weight: inherit; }
+    .pulse-itw-picks button > span, .pulse-itw-picks .pulse-itw-more { display: none; }
+    .pulse-itw-narrow { display: grid; }
+    p.pulse-itw-narrow { display: block; margin: 0; }
+  }
 
   @media (prefers-reduced-motion: reduce) {
-    .pulse-host-nav a,
-    .pulse-host-community-link,
     .pulse-settings-skip-link,
     .pulse-changelog-release,
     .pulse-changelog-chevron,
     .pulse-changelog-group-chevron,
     .pulse-changelog-reveal,
     .pulse-settings-choice-card { transition: none; }
-    .pulse-settings-section-stage { animation: none; }
   }
   @media (max-width: 620px) {
-    .pulse-changelog-heading,
     .pulse-changelog-toggle {
       align-items: start;
       grid-template-columns: minmax(0, 1fr) auto;
@@ -1147,10 +1026,13 @@ const hostStyles = `
     .pulse-changelog-badges { grid-column: 1; }
     .pulse-changelog-heading-copy { grid-column: 1 / -1; grid-row: 2; }
     .pulse-changelog-chevron { grid-column: 2; grid-row: 1; }
-    .pulse-settings-choice-grid { grid-template-columns: minmax(0, 1fr); }
-    .pulse-settings-version-card { align-items: start; grid-template-columns: minmax(0, 1fr) auto; }
-    .pulse-settings-update-copy { grid-column: 1 / -1; grid-row: 2; }
+    /* Account & sign-in's pickers stack; the window's segmented pickers stay one row. */
+    .pulse-settings-choice-grid:not(.pulse-sw-card *) { grid-template-columns: minmax(0, 1fr); }
   }
+  /* The Supporter crest switches (parked) keep the page's old save tick: a fixed
+     slot, so "Saved" appearing never moves the row, in the row's own colour. */
+  [data-settings-chat-crests] .pulse-save-status { color: inherit; font-size: 13px; justify-content: flex-end; min-width: 5em; pointer-events: none; text-align: right; white-space: normal; }
+  [data-settings-chat-crests] .pulse-save-tick path { stroke-width: 2.4; }
 `
 
 let hostStylesInjected = false

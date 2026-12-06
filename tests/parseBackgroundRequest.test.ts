@@ -40,13 +40,10 @@ describe('parseBackgroundRequest', () => {
     expect(parseBackgroundRequest({ type: 'OPEN_SETTINGS_HOST', section: 'pulse-background' })).toEqual({ type: 'OPEN_SETTINGS_HOST', section: 'pulse-background' })
     // My Moments on History: the panel toast's View after a moment joined it.
     expect(parseBackgroundRequest({ type: 'OPEN_SETTINGS_HOST', section: 'moments-history' })).toEqual({ type: 'OPEN_SETTINGS_HOST', section: 'moments-history' })
+    expect(parseBackgroundRequest({ type: 'OPEN_SETTINGS_HOST', section: 'moments-storage' })).toEqual({ type: 'OPEN_SETTINGS_HOST', section: 'moments-storage' })
     expect(parseBackgroundRequest({ type: 'OPEN_SETTINGS_HOST', section: 'moments-saved' })).toBeNull()
-    // A fixed community link name only, never a caller-controlled URL.
-    expect(parseBackgroundRequest({ type: 'OPEN_COMMUNITY_LINK', link: 'discord' })).toEqual({ type: 'OPEN_COMMUNITY_LINK', link: 'discord' })
-    expect(parseBackgroundRequest({ type: 'OPEN_COMMUNITY_LINK', link: 'feedback' })).toEqual({ type: 'OPEN_COMMUNITY_LINK', link: 'feedback' })
-    expect(parseBackgroundRequest({ type: 'OPEN_COMMUNITY_LINK', link: 'https://evil.test' })).toBeNull()
-    expect(parseBackgroundRequest({ type: 'OPEN_COMMUNITY_LINK' })).toBeNull()
-    expect(parseBackgroundRequest({ type: 'OPEN_COMMUNITY_LINK', link: 'discord', url: 'https://evil.test' })).toBeNull()
+    // D2: community pages are plain links now, so the worker opens none by name.
+    expect(parseBackgroundRequest({ type: 'OPEN_COMMUNITY_LINK', link: 'discord' })).toBeNull()
     expect(parseBackgroundRequest({
       type: 'GET_PULSE_VOD',
       vodId: '2806037629',
@@ -176,6 +173,16 @@ describe('parseBackgroundRequest', () => {
     }
   })
 
+  it('passes a minute ask with the channel and VOD the panel names, and nothing malformed', () => {
+    expect(parseBackgroundRequest({ type: 'MOMENT_MINUTE', streamId: '321911879770', offsetSeconds: 754 }))
+      .toEqual({ type: 'MOMENT_MINUTE', streamId: '321911879770', offsetSeconds: 754 })
+    expect(parseBackgroundRequest({ type: 'MOMENT_MINUTE', streamId: '321911879770', offsetSeconds: 754, login: 'XQC', contextVodId: '2806037629' }))
+      .toEqual({ type: 'MOMENT_MINUTE', streamId: '321911879770', offsetSeconds: 754, login: 'xqc', contextVodId: '2806037629' })
+    for (const bad of [{ login: 'not valid' }, { login: 7 }, { login: 'xqc', contextVodId: 'abc' }, { contextVodId: 2806037629 }, { streamId: 'abc' }, { offsetSeconds: 7.5 }]) {
+      expect(parseBackgroundRequest({ type: 'MOMENT_MINUTE', streamId: '321911879770', offsetSeconds: 754, ...bad })).toBeNull()
+    }
+  })
+
   it('keeps the removed id an Undo save names, and nothing malformed', () => {
     const bookmark = { login: 'xqc', streamId: '123', offsetSeconds: 120, source: 'extension' }
     expect(parseBackgroundRequest({ type: 'SAVE_BOOKMARK', bookmark, restoreOf: 'bk' })).toMatchObject({ type: 'SAVE_BOOKMARK', restoreOf: 'bk' })
@@ -249,6 +256,15 @@ describe('parseBackgroundRequest', () => {
     ]) expect(parseBackgroundRequest(bad)).toBeNull()
   })
 
+  it('download and delete stay unknown in a build without the switch', () => {
+    for (const message of [
+      { type: 'TWITCH_SIGN_IN', action: 'export_account' },
+      { type: 'TWITCH_SIGN_IN', action: 'export_account', confirm: true },
+      { type: 'TWITCH_SIGN_IN', action: 'delete_account', confirm: 'delete my account' },
+      { type: 'TWITCH_SIGN_IN', action: 'delete_account_check' },
+    ]) expect(parseBackgroundRequest(message)).toBeNull()
+  })
+
   it('accepts only the exact Sign out everywhere shapes', () => {
     expect(parseBackgroundRequest({ type: 'TWITCH_SIGN_IN', action: 'sign_out_everywhere' })).toEqual({ type: 'TWITCH_SIGN_IN', action: 'sign_out_everywhere' })
     expect(parseBackgroundRequest({ type: 'TWITCH_SIGN_IN', action: 'sign_out_everywhere', confirm: false })).toEqual({ type: 'TWITCH_SIGN_IN', action: 'sign_out_everywhere' })
@@ -258,5 +274,12 @@ describe('parseBackgroundRequest', () => {
       { type: 'TWITCH_SIGN_IN', action: 'sign_out_everywhere', mode: 'interactive' },
       ...['accountId', 'token', 'url', 'path'].map(field => ({ type: 'TWITCH_SIGN_IN', action: 'sign_out_everywhere', [field]: 'attacker' })),
     ]) expect(parseBackgroundRequest(bad)).toBeNull()
+  })
+  it('passes a page answering the change signal as a held membership read, and nothing else', () => {
+    for (const type of ['SUPPORTER_ENTITLEMENT', 'SUPPORTER_APPEARANCE'] as const) {
+      expect(parseBackgroundRequest({ type })).toEqual({ type })
+      expect(parseBackgroundRequest({ type, held: true })).toEqual({ type, held: true })
+      for (const bad of [{ type, held: false }, { type, held: 'yes' }, { type, held: true, fresh: true }, { type, fresh: true }]) expect(parseBackgroundRequest(bad)).toBeNull()
+    }
   })
 })

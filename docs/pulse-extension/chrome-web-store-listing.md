@@ -146,11 +146,19 @@ Stores StreamPulse settings (theme, panel placement, chart preferences) in chrom
 Only on Twitch tabs, using code packaged in the extension:
 1. VOD id: a function reads stream and VOD ids from the page; if missing, it asks gql.twitch.tv for the archive id without cookies.
 2. VOD pictures: a function reads Twitch preview pictures or a few seconds of low-resolution VOD video (gql.twitch.tv, usher.ttvnw.net, video servers), without cookies.
-3. Packaged files injected only when needed:
-- content/supporter-card.js: Supporter card preview.
+3. Packaged files the worker injects or registers:
+- content/afterglow.js: the Afterglow header look, only for a Supporter who has it on.
+- content/wallpaper.js: the panel wallpaper, only for a Supporter who has one on. It is drawn in the tab; nothing is uploaded.
 - content/moment-frames.js: small player stills while Moment pictures is on, kept in tab memory; saved moments keep one picture in this browser. Nothing is uploaded.
 - content/catch-me-up.js: the top of a stream recap.
-- content/quick-settings.js: the panel's Quick settings view.
+- content/settings-window.js: the panel's Settings window, when the pointer or focus first reaches its gear, or a Settings button in the panel is pressed.
+- content/recap.js: the panel's stream recap views, the first time the panel shows one.
+- content/panel-arrange.js: Arrange, for moving or removing the live panel's islands, the first time you hold one or press Arrange. The order is kept in this browser; nothing is uploaded.
+- content/top-slot.js: the top of the live panel, the emote tube and its widgets, when the live panel shows its top.
+- content/my-moments.js: My Moments in the panel, this channel's saves, the first time the panel's bookmark button is hovered, focused or pressed.
+- content/streamers.js: Your streamers, a widget for the top of the live panel, the first time you put it there. Its list of channels is kept in this browser and is never uploaded as a list.
+- content/chat-badges.js: Supporter crests and name paints in chat, only while Show Supporter crests in chat is on and the public Supporter list has someone to show. It reads the chat on your screen and adds the crests on this computer only; nothing is sent.
+- content/chat-effects.js: chat effects, a message that starts with a colour or motion word like gold:wave:, on unless you switch Show chat effects off. It reads the chat on your screen on this computer only; nothing is stored or sent.
 4. Popup: reads the channel avatar Twitch shows and checks whether the panel is showing.
 The Pulse panel is the declared content script and does not need this permission.
 ```
@@ -179,7 +187,7 @@ No. All JavaScript is packaged with the extension. No remote JavaScript or WebAs
 | Personally identifiable information | No | No name, email or Twitch identity is collected by the currently offered store flows: Sign in with Twitch is compiled off, and email restore is not offered while Supporter sales are closed. |
 | User activity | **Yes** (only with a linked account) | Without an account, bookmarks, notes, watched history and saved pictures stay in the browser. If you link an invited-tester StreamPulse account, bookmarks and watched history can be saved to that account. |
 | Financial and payment information | **Yes** (Supporter control only) | The extension reads membership and payment state when connected. Checkout is Stripe-hosted and sales are not open yet; the extension never reads card details. |
-| Personal communications, health, location | No | Chat messages are never read into or sent by the extension. |
+| Personal communications, health, location | No | Chat messages are never stored or sent by the extension. Your Twitch tab counts the chat lines and emotes on screen for chat speed and, with Show chat effects on, looks at how each message starts; both stay on this computer. |
 | Certifications | All three | Not sold to third parties; not used for unrelated purposes; not used for creditworthiness. Matches the Limited Use statement on `/privacy`. |
 
 The package carries the same disclosures in its Firefox manifest. Supporter

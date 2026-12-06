@@ -2,6 +2,7 @@ import { formatMomentOffset } from '@streampulse/pulse-core'
 import type { JumpResult } from './jumpMomentAction.ts'
 import type { ExtensionGameSegment, ExtensionRollup } from '../shared/messages.ts'
 import { MomentSelectionCard } from './MomentSelectionCard.tsx'
+import { isUnrecordedMinute } from './chartRollupUtils.ts'
 import { gameAtOffset, minutePictureView } from './momentPicture.ts'
 import { formatCount } from './mostReacted.ts'
 import { theme } from './theme.ts'
@@ -33,19 +34,18 @@ export function ChartMinuteInspectCard({
   const timeLabel = formatMomentOffset(offset)
   const viewers = rollup.viewerCount ?? 0
   const sampled = (rollup.viewerSamples ?? 0) > 0 || viewers > 0
+  // A minute Pulse has no record of says so once, as the card's label: the
+  // figures' line stays short enough to show whole in a 340 px panel.
+  const unrecorded = isUnrecordedMinute(rollup)
 
   return (
     <MomentSelectionCard
       kind="minute"
       label="Selected minute"
       timeLabel={timeLabel}
-      detail="Minute activity"
+      detail={unrecorded ? 'Not recorded' : 'Minute activity'}
       detailStyle={DETAIL_STYLE}
-      activityLine={[
-        sampled ? `${formatCount(Math.max(0, viewers))} viewers` : 'Viewers not sampled',
-        `${formatCount(Math.max(0, rollup.chatCount ?? 0))} chat/min`,
-        `${formatCount(Math.max(0, rollup.totalEmoteCount ?? rollup.sevenTvEmoteCount ?? 0))} emotes/min`,
-      ].join(' · ')}
+      activityLine={activityLine(rollup, sampled ? viewers : null, unrecorded)}
       activityTitle={sampled ? undefined : viewerUnavailableDetail}
       viewerSampleState={sampled ? 'sampled' : 'not-sampled'}
       topEmotes={rollup.topEmotes ?? []}
@@ -63,5 +63,25 @@ export function ChartMinuteInspectCard({
   )
 }
 
-/** The selection card's detail line, as the Top moments card colours its reason. */
-const DETAIL_STYLE = { color: theme.accentSoft, fontSize: 11, fontWeight: 750 }
+/**
+ * The minute's figures, per the guardrail policy's three states: a measured 0
+ * reads "0", a count the minute left out reads "—", and a minute Pulse has no
+ * record of (missing, or filled in between records) reads "—" for each figure
+ * it has no number for; the card's label says "Not recorded".
+ */
+function activityLine(rollup: ExtensionRollup, sampledViewers: number | null, unrecorded: boolean): string {
+  const viewerText = sampledViewers != null ? `${formatCount(Math.max(0, sampledViewers))} viewers` : null
+  if (unrecorded) return [viewerText ?? '— viewers', '— chat/min', '— emotes/min'].join(' · ')
+  return [
+    viewerText ?? 'Viewers not sampled',
+    `${rateText(rollup.chatCount)} chat/min`,
+    `${rateText(rollup.totalEmoteCount ?? rollup.sevenTvEmoteCount)} emotes/min`,
+  ].join(' · ')
+}
+
+function rateText(count: number | undefined): string {
+  return typeof count === 'number' && Number.isFinite(count) ? formatCount(Math.max(0, count)) : '—'
+}
+
+/** The selection card's label: a quiet grey label, as the card's own kicker (board A); the numbers under it carry the white. */
+const DETAIL_STYLE = { color: theme.textMuted, fontSize: 11, fontWeight: 800 }

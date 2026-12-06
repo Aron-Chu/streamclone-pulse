@@ -4,13 +4,13 @@ import { formatMomentOffset } from '@streampulse/pulse-core'
 import {
   buildGamesPlayedTimelineSlots,
   gameSegmentKey,
-  hasMeaningfulGameSegments,
   normalizeGameSegments,
   resolveGamesPlayedTimelineRange,
 } from '@streampulse/pulse-charts'
 import type { ExtensionGameSegment } from '../shared/messages.ts'
 import { onOutsidePointerDown, usePulsePortalRoot } from './pulsePortalContext.ts'
 import { isRenderableGameName } from './extensionChartAdapter.ts'
+import { markGameArtLoaded, resolveGameArtCandidates, resolveGamesPlayedKeyboardTarget, type GamesPlayedVisibleRange } from './gameArt.ts'
 import {
   GAMES_PLAYED_ART_WIDTH_PX,
   GAMES_PLAYED_CHIP_GAP_PX as CHIP_GAP_PX,
@@ -19,6 +19,7 @@ import {
 } from './gamesPlayedLayout.ts'
 
 export { isRenderableGameName } from './extensionChartAdapter.ts'
+export type { GamesPlayedVisibleRange } from './gameArt.ts'
 
 export {
   GAMES_PLAYED_ART_WIDTH_PX,
@@ -35,12 +36,6 @@ const SCROLL_EDGE_EPSILON_PX = 0.5
 // Inline, not in shadow.css: the portal's `.app-shell button:focus-visible`
 // ring outranks a class rule but not an inline style.
 const CARD_STYLE = { outline: 'none' } as const
-const GAME_ART_PATH = /^\/ttv-boxart\/\d+(?:_IGDB)?-\d+x\d+\.(?:jpe?g|png)$/i
-export interface GamesPlayedVisibleRange {
-  startOffset: number
-  endOffset: number
-}
-
 export interface GamesPlayedScrollState {
   maxScroll: number
   canScrollLeft: boolean
@@ -60,8 +55,12 @@ export interface GamesPlayedStripProps {
   visibleRange?: GamesPlayedVisibleRange | null
   plotPadLeft?: number
   plotPadRight?: number
-  /** Draw nothing when the games are unknown (the recap), instead of an "Unavailable" strip. */
-  hideWhenUnknown?: boolean
+  /** The stream is over and its games are known: an empty strip closes instead of keeping room for cards. */
+  settled?: boolean
+  /** False when the games are only the channel's category standing in for the stream: no time is claimed for them. */
+  timed?: boolean
+  /** One game that runs the whole stream says so in the header ("4h 31m · the whole stream so far"). */
+  whole?: boolean
 }
 
 export function resolveGamesPlayedActivationKey(
@@ -92,52 +91,6 @@ export function resolveGamesPlayedScrollState(
     visibleStart,
     visibleEnd,
   }
-}
-
-export function resolveGamesPlayedKeyboardTarget(key: string, currentIndex: number, totalItems: number): number | null {
-  if (totalItems <= 0) return null
-  const index = Math.max(0, Math.min(totalItems - 1, Math.trunc(currentIndex)))
-  if (key === 'ArrowRight' || key === 'ArrowDown') return Math.min(totalItems - 1, index + 1)
-  if (key === 'ArrowLeft' || key === 'ArrowUp') return Math.max(0, index - 1)
-  if (key === 'Home') return 0
-  if (key === 'End') return totalItems - 1
-  return null
-}
-
-export function safeGameArtUrl(raw: string | undefined): string | null {
-  if (!raw) return null
-  try {
-    const url = new URL(raw)
-    const hostname = url.hostname.toLowerCase()
-    if (
-      url.protocol !== 'https:'
-      || url.host.toLowerCase() !== hostname
-      || url.username
-      || url.password
-      || hostname !== 'static-cdn.jtvnw.net'
-      || !GAME_ART_PATH.test(url.pathname)
-    ) return null
-    return url.toString()
-  } catch {
-    return null
-  }
-}
-
-export function resolveGameArtCandidates(boxArtUrl: string | undefined, categoryId: string | undefined): string[] {
-  const candidates: string[] = []
-  const explicit = safeGameArtUrl(boxArtUrl)
-  if (explicit) candidates.push(explicit)
-  const id = categoryId?.trim()
-  if (id && /^\d{1,20}$/.test(id)) {
-    const igdb = `https://static-cdn.jtvnw.net/ttv-boxart/${id}_IGDB-144x192.jpg`
-    if (id === '14842174') candidates.unshift(igdb)
-    for (const suffix of ['144x192.jpg', '144x192.png']) {
-      const candidate = `https://static-cdn.jtvnw.net/ttv-boxart/${id}-${suffix}`
-      if (!candidates.includes(candidate)) candidates.push(candidate)
-    }
-    if (!candidates.includes(igdb)) candidates.push(igdb)
-  }
-  return candidates
 }
 
 export function initialsForGame(gameName: string): string {
@@ -189,6 +142,7 @@ function GameArt({
           decoding="async"
           referrerPolicy="no-referrer"
           className="pulse-games-art-image"
+          onLoad={() => markGameArtLoaded(src)}
           onError={() => setCandidateIndex(index => index + 1)}
         />
       ) : null}
@@ -207,7 +161,9 @@ export function GamesPlayedStrip({
   visibleRange = null,
   plotPadLeft = 0,
   plotPadRight = 0,
-  hideWhenUnknown = false,
+  settled = false,
+  timed = true,
+  whole: sayWhole = false,
 }: GamesPlayedStripProps) {
   const rootRef = useRef<HTMLDivElement | null>(null)
   const portalRoot = usePulsePortalRoot()
@@ -318,14 +274,16 @@ export function GamesPlayedStrip({
     }
   }, [onHighlightKey, onSelectKey, portalRoot, selectedKey])
 
-  const unknown = !hasMeaningfulGameSegments(segments, durationSeconds) || !timelineRange || gameSlots.length === 0
-  // Decided on the first draw and kept: games that arrive later leave the
-  // strip hidden rather than push the chart and moments below it down.
-  const startedUnknown = useRef(unknown)
-  if (hideWhenUnknown && startedUnknown.current) return null
+  // One game is still a game: its card shows, on live and replay alike. The
+  // empty strip keeps the cards' height, so games that arrive push nothing down.
+  // On a replay (settled) with no games at all, none will arrive, so it closes to
+  // its header and one line. A zoomed stretch with no game keeps the room, so
+  // zooming moves nothing below it, and so does a replay whose length is not
+  // known yet (its category may still stand in as its one game).
+  const unknown = segments.length === 0 || !timelineRange || gameSlots.length === 0
   if (unknown) {
     return (
-      <div data-games-played data-games-played-empty aria-label="Games played" className="pulse-games">
+      <div data-games-played data-games-played-empty data-games-settled={settled && segments.length === 0 && durationSeconds > 0 ? 'true' : undefined} aria-label="Games played" className="pulse-games">
         <div data-games-played-header className="pulse-games-header">
           <span data-games-played-label className="pulse-games-label">Games played</span>
           <span data-games-played-count className="pulse-games-count">Unavailable</span>
@@ -344,6 +302,13 @@ export function GamesPlayedStrip({
       ? gameSlots[0]
       : null
   const scrollBehavior = reducedMotion ? 'auto' : 'smooth'
+  // A game's stretch and length; none when no time can be claimed for it.
+  const windowText = (slot: typeof gameSlots[number]) => timed ? formatWindowLabel(slot.visibleStart, slot.visibleEnd) : ''
+  const shown = displayedSlot?.segment
+  const meta = !shown ? ''
+    : timed && sayWhole && gameSlots.length === 1 && shown.offsetSeconds <= 60 && shown.offsetSeconds + shown.durationSeconds >= durationSeconds - 120
+      ? `${formatStreamDuration(shown.durationSeconds)} · the whole stream${settled ? '' : ' so far'}`
+      : windowText(displayedSlot!)
 
   function scrollBy(direction: -1 | 1): void {
     const track = trackRef.current
@@ -390,8 +355,7 @@ export function GamesPlayedStrip({
             <>
               <strong className="pulse-games-name">{displayedSlot.segment.gameName}</strong>
               <span className="pulse-games-meta">
-                {formatWindowLabel(displayedSlot.visibleStart, displayedSlot.visibleEnd)}
-                {selectedKey === displayedKey ? ' · pinned' : ''}
+                {[meta, selectedKey != null && selectedKey === displayedKey && 'pinned'].filter(Boolean).join(' · ')}
               </span>
             </>
           ) : <span className="pulse-games-label">Games played</span>}
@@ -418,7 +382,7 @@ export function GamesPlayedStrip({
             const key = gameSegmentKey(slot.segment)
             const selected = selectedKey === key
             const highlighted = highlightedKey === key || selected
-            const title = `${slot.segment.gameName} · ${formatWindowLabel(slot.visibleStart, slot.visibleEnd)}${slot.clipped ? ' · clipped to chart' : ''}`
+            const title = [slot.segment.gameName, windowText(slot), slot.clipped && 'clipped to chart'].filter(Boolean).join(' · ')
             return (
               <div key={`${key}-${index}`} role="listitem" className="pulse-games-item">
                 <button

@@ -417,6 +417,11 @@ export default function Privacy() {
           can be returned.
         </p>
         <p>
+          While the Your streamers widget is on screen, the service worker asks StreamPulse for up to 5 of
+          those channels&apos; public charts every 2 minutes, one channel per request and without your
+          sign-in. The list of channels you added stays in your browser and is never sent as a list.
+        </p>
+        <p>
            Protect enrollment is not offered in this release. Earlier beta builds used a one-time enrollment flow:
            the service worker sent the key only to
            <code>https://api.streampulse.stream/v1/extension/auth/device</code>, then discarded it.
@@ -449,7 +454,7 @@ export default function Privacy() {
         <ul>
           <li>
             <strong>Extension sync storage</strong> (<code>storage.sync</code>) — extension preferences such as theme, color scheme,
-            overlay placement, chart range, watchlist entries, and related settings that may sync with your
+            overlay placement, chart range, watchlist entries, the channels you add to Your streamers, and related settings that may sync with your
             browser profile.
           </li>
           <li>
@@ -458,12 +463,30 @@ export default function Privacy() {
             and picture for that browser session.
           </li>
           <li>
-             <strong>Extension local storage</strong> (<code>storage.local</code>) — the local opaque device token, device identifier, and
-             expiry from earlier Protect enrollment; server-confirmed Protect sync metadata and removal tombstones;
-             optional debug log entries only when debug logging is enabled; a versioned diagnostics-consent
+             <strong>Extension local storage</strong> (<code>storage.local</code>) — server-confirmed Protect sync metadata and
+             removal tombstones; a random marker that changes when the device credential changes (the credential
+             itself is kept in IndexedDB, below; earlier versions kept it here, and updating moves it and removes
+             this copy); optional debug log entries only when debug logging is enabled; a versioned diagnostics-consent
              record when you opt in via Options (default off); and a separate versioned analytics-consent
              record when you opt in to anonymous product usage (default off). The one-time beta key is not
              stored.
+          </li>
+          <li>
+            <strong>Extension local storage</strong> (<code>storage.local</code>), panel and recap state — how you arranged the
+            live panel and the widget you picked for its top; for each live channel, where its count of new moments
+            starts (the broadcast, the stream position and when Pulse was last open); the chat spikes you were there
+            for on each channel&rsquo;s latest stream, which the recap counts; whether a review request has been shown
+            (a count of up to 3 saves, with no channel or moment); while you try a Supporter look, which look and when
+            the try ends; and whether picking a wallpaper also picks its paint. None of it is synced or sent to
+            StreamPulse; uninstalling the extension deletes it.
+          </li>
+          <li>
+            <strong>Extension local storage</strong> (<code>storage.local</code>), last stream&rsquo;s emotes — while you
+            watch a live channel with the Pulse panel open, the names, picture addresses and use counts of that
+            stream&rsquo;s top emotes (up to 8), the channel&rsquo;s name and the date, so Settings can draw the Emotes
+            backgrounds and say whose stream they came from. The next live stream you watch replaces them, at
+            most about once a minute. Nothing is saved from incognito windows. They are never synced or sent to
+            StreamPulse; Forget in Settings or uninstalling the extension deletes them.
           </li>
           <li>
             <strong>Extension IndexedDB</strong> (<code>pulse-account-private-v1</code>) — private

@@ -42,7 +42,7 @@ describe('asking a tab for a moment’s picture', () => {
   it('asks that tab and frame for the moment’s span', async () => {
     await want(true, sender('https://www.twitch.tv/xqc', 7, 3))
     expect(deps.sent).toEqual([{ tabId: 7, frameId: 3, message: { type: 'MOMENT_PICTURE_WANTS',
-      wants: [{ token: TOKEN, stream: '123456', from: 105, to: 155, peak: 122, until: 21_000 }] } }])
+      wants: [{ token: TOKEN, stream: '123456', vod: '1234567890', from: 105, to: 155, peak: 122, until: 21_000 }] } }])
   })
 
   it('asks nothing while Moment pictures is off, from a private window, or when the moment has a picture', async () => {
@@ -77,6 +77,17 @@ describe('asking a tab for a moment’s picture', () => {
       expect(await handleMomentPicture(answer, from, async () => true, deps)).toEqual({ type: 'MOMENT_PICTURE', ok: false })
       expect(map.size).toBe(0)
     }
+  })
+
+  it('tells an open My Moments page when it keeps a picture, and only then', async () => {
+    const changed = vi.fn()
+    deps.changed = changed
+    await want()
+    expect((await handleMomentPicture(frame(160), sender(), async () => true, deps)).ok).toBe(false)
+    expect(changed).not.toHaveBeenCalled()
+    await want()
+    expect((await handleMomentPicture(frame(121, '00000000-0000-4000-8000-000000000002'), sender(), async () => true, deps)).ok).toBe(true)
+    expect(changed).toHaveBeenCalledOnce()
   })
 
   it('accepts the VOD page of the moment', async () => {

@@ -19,3 +19,5 @@ declare const __EXTENSION_RELEASE_PREVIEW__: {
 }
 /** Sign in with Twitch build stage (PULSE_EXTENSION_TWITCH_SIGNIN); the same in every bundle. */
 declare const __TWITCH_SIGNIN_STAGE__: 'off' | 'tester' | 'public'
+/** Download and delete from the Account card (PULSE_EXTENSION_ACCOUNT_SELF_SERVICE=on); off by default. */
+declare const __ACCOUNT_SELF_SERVICE__: boolean

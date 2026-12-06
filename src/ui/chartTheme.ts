@@ -8,6 +8,9 @@ import type { CSSProperties } from 'react'
  * - **Interaction chrome** (pin band and crosshair): uses `--pulse-*` CSS
  *   variables from overlayTheme so selection follows the user's accent theme.
  */
+/** The chat lane on Twitch's light theme: twitchLightTheme.ts rewrites the SVG to it, and canvas drawings (the chat ridge) use it directly. */
+export const CHART_LIGHT_CHAT = '#7c3aed'
+
 export const CHART_SIGNAL = {
   chat: '#c4b5fd',
   emotes: '#34d399',

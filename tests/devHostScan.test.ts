@@ -59,8 +59,13 @@ describe('extension build configs', () => {
   it('give every bundle the store-build flag, so shared dev-only code compiles out', () => {
     const configs = readdirSync(root).filter(name => /^vite\..*config\.ts$/.test(name))
     expect(configs.length).toBeGreaterThanOrEqual(5)
+    const flag = '__EXTENSION_STORE_BUILD__: JSON.stringify(isStoreBuild)'
+    // Hosted chunks (content/settings-window.js, content/recap.js) take their whole config from vite.shared.ts.
+    const hosted = /export function hostedChunkConfig[\s\S]*?\n}\n/.exec(readFileSync(join(root, 'vite.shared.ts'), 'utf8'))?.[0] ?? ''
+    expect(hosted).toContain(flag)
     for (const name of configs) {
-      expect(readFileSync(join(root, name), 'utf8'), name).toContain('__EXTENSION_STORE_BUILD__: JSON.stringify(isStoreBuild)')
+      const source = readFileSync(join(root, name), 'utf8')
+      expect(source.includes(flag) || source.includes('defineConfig(hostedChunkConfig('), name).toBe(true)
     }
   })
 })

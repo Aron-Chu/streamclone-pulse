@@ -128,9 +128,9 @@ describe('replay status (F10, H2)', () => {
     expect(replayAvailability({ vodId: '12', offsetSeconds: 120 }, now, now)).toBe('unresolved')
     expect(replayAvailability({ vodId: '1234567890', offsetSeconds: null }, now, now)).toBe('unresolved')
   })
-  it('gives each status one chip and one main button', () => {
+  it('gives each status one main button, and a chip only when the replay does not simply play', () => {
     const moment = { id: 'm', channel: 'xqc', title: 'Clutch', ...vod }
-    expect(rowReplay({ ...moment, availability: 'available' })).toEqual({ chip: 'Replay ready', tone: 'ok', main: 'watch' })
+    expect(rowReplay({ ...moment, availability: 'available' })).toEqual({ tone: 'ok', main: 'watch' })
     expect(rowReplay({ ...moment, availability: 'unavailable' })).toEqual({ chip: 'Replay may be gone', tone: 'gone', main: 'channel' })
     expect(rowReplay({ ...moment, availability: 'unresolved' })).toEqual({ chip: 'Replay not linked yet', tone: 'wait', main: 'preview' })
     // Available but with nothing to address: not linked yet, never a dead Watch.

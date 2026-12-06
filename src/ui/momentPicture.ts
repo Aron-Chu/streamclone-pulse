@@ -5,18 +5,24 @@ import { resolveLiveMediaEdge } from '../content/twitch.ts'
 import type { ExtensionGameSegment } from '../shared/messages.ts'
 import { MOMENT_FRAMES_READY_EVENT, type MomentFramesApi, type MomentPictureAt, type MomentPictureView } from '../shared/momentFramesContract.ts'
 import { MOMENT_PICTURES_KEY } from '../shared/storage.ts'
-import { resolveGameArtCandidates } from './GamesPlayedStrip.tsx'
+import { resolveGameArtCandidates } from './gameArt.ts'
+import { keptGame, type KeptGame } from '../shared/keptGame.ts'
+import { askForHostedChunk } from './hostedChunk.ts'
 import { isRenderableGameName } from './extensionChartAdapter.ts'
+import { useSampleView } from './sampleView.ts'
 
 let asked = false
 let waitingForFrames = 0
 
+// Checked by shape: a page element named __pulseMomentFrames can show through window's named access.
+const registeredFrames = (): MomentFramesApi | undefined => typeof globalThis.__pulseMomentFrames?.mount === 'function' ? globalThis.__pulseMomentFrames : undefined
+
 function askForFrames(): void {
-  if (globalThis.__pulseMomentFrames) return
+  if (registeredFrames()) return
   asked = true
-  Promise.resolve()
-    .then(() => sendBackgroundMessage({ type: 'MOMENT_FRAMES_SCRIPT' }))
-    .catch(() => { asked = false })
+  // The script announces itself with MOMENT_FRAMES_READY_EVENT. A worker that declines (Moment pictures off)
+  // is not asked again until the setting turns on; only a failed bridge lets the next slot ask.
+  askForHostedChunk('MOMENT_FRAMES_SCRIPT').catch(() => { asked = false })
 }
 
 function retryFramesOnEnable(changes: Record<string, chrome.storage.StorageChange>, area: string): void {
@@ -40,10 +46,12 @@ function subscribeAt(listener: () => void): () => void {
  * pictures is off. Waiting slots share one retry when the setting turns on.
  */
 export function useMomentFrames(): MomentFramesApi | undefined {
-  const [frames, setFrames] = useState(() => globalThis.__pulseMomentFrames)
+  // A sample panel draws no pictures: they would ask the worker and the network.
+  const sample = useSampleView()
+  const [frames, setFrames] = useState(registeredFrames)
   useEffect(() => {
-    if (frames) return
-    const ready = (): void => setFrames(globalThis.__pulseMomentFrames)
+    if (frames || sample) return
+    const ready = (): void => setFrames(registeredFrames())
     addEventListener(MOMENT_FRAMES_READY_EVENT, ready)
     ready()
     const storage = globalThis.chrome?.storage?.onChanged
@@ -53,8 +61,8 @@ export function useMomentFrames(): MomentFramesApi | undefined {
       removeEventListener(MOMENT_FRAMES_READY_EVENT, ready)
       if (--waitingForFrames === 0) storage?.removeListener(retryFramesOnEnable)
     }
-  }, [frames])
-  return frames
+  }, [frames, sample])
+  return sample ? undefined : frames
 }
 
 /**
@@ -129,6 +137,7 @@ export function useMomentPicture<T extends HTMLElement>(view: MomentPictureView 
 export interface MomentGame {
   name: string
   art?: string
+  categoryId?: string
 }
 
 /** The game on screen at `offsetSeconds`; the latest segment covers a live stream's growing end. */
@@ -141,7 +150,12 @@ export function gameAtOffset(games: readonly ExtensionGameSegment[] | undefined,
   if (!segment) return undefined
   const last = (games ?? []).every(game => game.offsetSeconds <= segment.offsetSeconds)
   if (!last && offsetSeconds >= segment.offsetSeconds + segment.durationSeconds) return undefined
-  return { name: segment.gameName, art: resolveGameArtCandidates(segment.boxArtUrl, segment.categoryId)[0] }
+  return { name: segment.gameName, art: resolveGameArtCandidates(segment.boxArtUrl, segment.categoryId)[0], ...(segment.categoryId ? { categoryId: segment.categoryId } : {}) }
+}
+/** The game kept beside a save or a History entry at `offsetSeconds`: its name and category id only. */
+export function keptGameAt(games: readonly ExtensionGameSegment[] | undefined, offsetSeconds: number): KeptGame | undefined {
+  const game = gameAtOffset(games, offsetSeconds)
+  return game ? keptGame({ name: game.name, ...(game.categoryId ? { categoryId: game.categoryId } : {}) }) : undefined
 }
 
 export interface MomentCaptureStream {

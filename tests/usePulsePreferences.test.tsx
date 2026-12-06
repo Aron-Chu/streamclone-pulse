@@ -11,8 +11,8 @@ vi.mock('../src/content/bridge.ts', () => ({
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-function Probe({ id }: { id: string }) {
-  const preferences = usePulsePreferences()
+function Probe({ id, inline = false, keepLoadError }: { id: string; inline?: boolean; keepLoadError?: boolean }) {
+  const preferences = usePulsePreferences(inline, keepLoadError ?? inline)
   return (
     <div data-probe={id} data-accent={preferences.accent} data-status={preferences.status}>
       <button type="button" onClick={() => void preferences.setAccent('volt')}>Use Volt</button>
@@ -26,16 +26,19 @@ describe('shared Pulse preferences', () => {
   let syncStore: Record<string, unknown>
   let storageListeners: Set<(changes: Record<string, chrome.storage.StorageChange>, areaName: string) => void>
   let rejectWrites: boolean
+  let rejectReads: boolean
 
   beforeEach(() => {
     syncStore = {}
     storageListeners = new Set()
     rejectWrites = false
+    rejectReads = false
     vi.stubGlobal('chrome', {
       runtime: { id: 'test-extension' },
       storage: {
         sync: {
           get: vi.fn(async (keys: string | string[] | Record<string, unknown> | null) => {
+            if (rejectReads) throw new Error('read failed')
             if (keys === null) return { ...syncStore }
             const list = Array.isArray(keys) ? keys : typeof keys === 'string' ? [keys] : Object.keys(keys)
             return Object.fromEntries(list.map(key => [key, syncStore[key]]))
@@ -59,6 +62,7 @@ describe('shared Pulse preferences', () => {
     container?.remove()
     container = null
     vi.unstubAllGlobals()
+    vi.useRealTimers()
   })
 
   async function renderProbes(): Promise<void> {
@@ -88,7 +92,9 @@ describe('shared Pulse preferences', () => {
 
     expect(container?.querySelector('[data-probe="overlay"]')?.getAttribute('data-accent')).toBe('volt')
     expect(container?.querySelector('[data-probe="options"]')?.getAttribute('data-accent')).toBe('volt')
-    expect(document.documentElement.style.getPropertyValue('--pulse-accent')).toBe('#f97316')
+    // The panel stays violet; the reader's accent paints only the active tab and the Hub button.
+    expect(document.documentElement.style.getPropertyValue('--pulse-accent')).toBe('#8b5cf6')
+    expect(document.documentElement.style.getPropertyValue('--pulse-user-accent')).toBe('#ea580c')
   })
 
   it('rolls an optimistic preference change back when persistence fails', async () => {
@@ -104,5 +110,56 @@ describe('shared Pulse preferences', () => {
     const probe = container?.querySelector('[data-probe="overlay"]')
     expect(probe?.getAttribute('data-accent')).toBe('aurora')
     expect(probe?.getAttribute('data-status')).toBe('Could not save')
+  })
+
+  it('Reset look and layout puts the live panel’s islands back too', async () => {
+    const localSet = vi.fn(async () => undefined)
+    ;(chrome.storage as unknown as { local: unknown }).local = { get: vi.fn(async () => ({})), set: localSet }
+    let reset: (() => Promise<boolean>) | null = null
+    function ResetProbe() {
+      const preferences = usePulsePreferences(true)
+      reset = preferences.resetAppearanceAndLayout
+      return null
+    }
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+    await act(async () => { root?.render(<ResetProbe />) })
+    let saved = false
+    await act(async () => { saved = await reset!() })
+    expect(saved).toBe(true)
+    expect(localSet).toHaveBeenCalledWith({ panelLayout: { order: ['now', 'chart', 'moments', 'clips', 'streams'], removed: [] } })
+  })
+
+  it('keeps a load failure on screen in full settings until a later load works, and lets it fade in quick settings', async () => {
+    vi.useFakeTimers()
+    rejectReads = true
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+    await act(async () => {
+      root?.render(<><Probe id="quick" /><Probe id="full" inline /><Probe id="page" keepLoadError /></>)
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    const status = (id: string) => container?.querySelector(`[data-probe="${id}"]`)?.getAttribute('data-status')
+    expect(status('quick')).toBe('Could not load settings')
+    expect(status('full')).toBe('Could not load settings')
+    expect(status('page')).toBe('Could not load settings')
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(5_000) })
+    expect(status('quick')).toBe('')
+    // Like Privacy's load error: it does not clear by itself.
+    expect(status('full')).toBe('Could not load settings')
+    // The StreamPulse page draws the Settings window, and keeps it too.
+    expect(status('page')).toBe('Could not load settings')
+
+    // A later read that works clears it.
+    rejectReads = false
+    await act(async () => {
+      for (const listener of storageListeners) listener({ themePreference: { newValue: 'volt' } }, 'sync')
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(status('full')).toBe('')
+    expect(status('page')).toBe('')
   })
 })

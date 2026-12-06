@@ -39,10 +39,13 @@ const minutes = {
 
 afterEach(() => { vi.unstubAllGlobals(); document.body.replaceChildren() })
 
-async function mountPage() {
-  const sendMessage = vi.fn(async (message: { type: string; streamId?: string; offsetSeconds?: number }) => {
+type MinuteAsk = { type: string; streamId?: string; offsetSeconds?: number }
+const minuteAnswer = (message: MinuteAsk) => ({ type: 'MOMENT_MINUTE', context: momentContextFromMinutes(minutes, { streamId: message.streamId!, offsetSeconds: message.offsetSeconds! }, { capturedAt: saved }) })
+
+async function mountPage(answer: (message: MinuteAsk) => unknown = minuteAnswer) {
+  const sendMessage = vi.fn(async (message: MinuteAsk) => {
     if (message.type === 'MY_MOMENTS') return { type: 'MY_MOMENTS', snapshot: structuredClone(snapshot) }
-    if (message.type === 'MOMENT_MINUTE') return { type: 'MOMENT_MINUTE', context: momentContextFromMinutes(minutes, { streamId: message.streamId!, offsetSeconds: message.offsetSeconds! }, { capturedAt: saved }) }
+    if (message.type === 'MOMENT_MINUTE') return answer(message)
     return undefined
   })
   vi.stubGlobal('chrome', {
@@ -78,8 +81,11 @@ it('shows the minute’s viewers, chat and emotes in Preview, most used emotes f
     // One read when the list opens, for the moment that has a stream; none for a VOD-only save.
     const reads = page.sendMessage.mock.calls.map(([message]) => message).filter(message => message.type === 'MOMENT_MINUTE')
     expect(reads).toEqual([{ type: 'MOMENT_MINUTE', streamId: '321911879770', offsetSeconds: 3884 }])
-    // The list rows are unchanged: the stats live in Preview.
+    // L1: each row leads with its minute, chat per minute as bars and chat's top emotes with their uses; the full minute stays in Preview.
     expect(page.host.querySelector('.pl-glance')).toBeNull()
+    const row = page.host.querySelector('.pl-moment')!
+    expect(row.querySelector('.pl-spark')?.getAttribute('aria-label')).toContain('this minute 817 messages')
+    expect([...row.querySelectorAll('.pl-emotes li')].map(chip => chip.getAttribute('title'))).toEqual([`LOL: ${(224).toLocaleString()} uses that minute`, 'LO: 113 uses that minute', 'forsenCD: 47 uses that minute'])
 
     const dialog = await page.preview('Chat spike')
     const stats = [...dialog.querySelectorAll('.pl-moment-stats > div')].map(item => [item.querySelector('dt')?.textContent, item.querySelector('dd')?.textContent])
@@ -110,5 +116,30 @@ it('shows the minute’s viewers, chat and emotes in Preview, most used emotes f
     expect(other.querySelector('.pl-around-chart')).toBeNull()
     // A VOD and no stream: Watch and Clip, but no session page to open.
     expect([...other.querySelectorAll('.pl-around-actions > *')].map(item => item.textContent?.replace(/[^\x20-\x7e]/g, '').trim())).toEqual(['Watch', 'Clip'])
+  } finally { page.cleanup() }
+})
+
+it('keeps a failed minute read apart from no minute, and asks again when Preview opens (F1)', async () => {
+  let reachable = false
+  const page = await mountPage(message => reachable ? minuteAnswer(message) : { type: 'MOMENT_MINUTE', context: null, error: 'minutes 503' })
+  const asks = () => page.sendMessage.mock.calls.filter(([message]) => message.type === 'MOMENT_MINUTE').length
+  try {
+    expect(asks()).toBe(1)
+    expect(page.host.querySelector('.pl-moment .pl-emotes')).toBeNull()
+    // Preview asks again; still down, it says so rather than "unavailable".
+    let dialog = await page.preview('Chat spike')
+    expect(asks()).toBe(2)
+    expect(dialog.textContent).toContain('Couldn’t reach StreamPulse. Close and open Preview to try again.')
+    expect(dialog.textContent).not.toContain('Moment stats are unavailable')
+    await page.close()
+    reachable = true
+    dialog = await page.preview('Chat spike')
+    expect(asks()).toBe(3)
+    expect(dialog.querySelector('.pl-around-chart')).not.toBeNull()
+    expect(page.host.querySelector('.pl-moment .pl-emotes li')).not.toBeNull()
+    // A read that worked is not asked again.
+    await page.close()
+    await page.preview('Chat spike')
+    expect(asks()).toBe(3)
   } finally { page.cleanup() }
 })

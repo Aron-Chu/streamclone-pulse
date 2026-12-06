@@ -241,12 +241,26 @@ describe('chart empty-gap selection', () => {
       '[data-chart-scrubber]',
     )
 
+    // Resting bars live in two shapes per lane (plus a picked bar), one bar per bucket.
+    const signalBars = (signal: string) => {
+      const bars: Array<{ x: number; y: number; width: number; height: number }> = []
+      for (const node of container?.querySelectorAll(`[data-chart-signal-bar="${signal}"]`) ?? []) {
+        if (node.hasAttribute('data-chart-bar-hover')) continue
+        const attr = (name: string) => Number(node.getAttribute(name))
+        if (node.tagName.toLowerCase() === 'rect') {
+          bars.push({ x: attr('x'), y: attr('y'), width: attr('width'), height: attr('height') })
+        } else {
+          for (const [, x, y, width, height] of (node.getAttribute('d') ?? '').matchAll(/M([-\d.]+) ([-\d.]+)h([-\d.]+)v([-\d.]+)/g)) {
+            bars.push({ x: Number(x), y: Number(y), width: Number(width), height: Number(height) })
+          }
+        }
+      }
+      return bars.sort((a, b) => a.x - b.x)
+    }
     for (const signal of ['chat', 'emotes']) {
-      const bar = container?.querySelectorAll(`[data-chart-signal-bar="${signal}"]`)[1]
+      const bar = signalBars(signal)[1]
       expect(bar).toBeTruthy()
-      click(plot,
-        Number(bar?.getAttribute('x')) + Number(bar?.getAttribute('width')) / 2,
-        Number(bar?.getAttribute('y')) + Number(bar?.getAttribute('height')) / 2)
+      click(plot, bar!.x + bar!.width / 2, bar!.y + bar!.height / 2)
       expect(select).toHaveBeenLastCalledWith(1)
     }
     expect(select).toHaveBeenCalledTimes(2)

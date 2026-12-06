@@ -3,8 +3,15 @@
  * Enforce content-bundle size budget (raw + gzip).
  * Baseline recorded from the clean parent build immediately before the chart
  * interaction stabilization commit. Keep the 10% headroom gate intact.
+ *
+ * The gate measures the STORE build (EXTENSION_TARGET=cws|edge|firefox), which
+ * is what users get: it drops local-stack and test-only code (about 4,500 bytes
+ * gzip of twitch.js). It refuses a development dist, so a pass can never come
+ * from the larger dev build. `--build-store` builds the cws dist first
+ * (and leaves dist/ as that store build; run `npm run build` to restore dev).
  */
 import { readFileSync, existsSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
 import { gzipSync } from 'node:zlib'
 import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -13,7 +20,25 @@ const here = dirname(fileURLToPath(import.meta.url))
 const root = resolve(here, '..')
 const contentBundle = resolve(root, 'dist/content/twitch.js')
 const chatBadgesChunk = resolve(root, 'dist/content/chat-badges.js')
-const quickSettingsChunk = resolve(root, 'dist/content/quick-settings.js')
+const settingsWindowChunk = resolve(root, 'dist/content/settings-window.js')
+const recapChunk = resolve(root, 'dist/content/recap.js')
+const wallpaperChunk = resolve(root, 'dist/content/wallpaper.js')
+const chatEffectsChunk = resolve(root, 'dist/content/chat-effects.js')
+const panelArrangeChunk = resolve(root, 'dist/content/panel-arrange.js')
+const topSlotChunk = resolve(root, 'dist/content/top-slot.js')
+const targetFile = resolve(root, 'dist/extension-target.json')
+const STORE_TARGETS = ['cws', 'edge', 'firefox']
+
+/** Ok only when dist/ was built for a store target (what users get), never a development build. */
+export function checkStoreBuild(path = targetFile) {
+  if (!existsSync(path)) return { ok: false, errors: [`missing ${path} — run npm run check:bundle-budget:build`] }
+  let target
+  try { target = JSON.parse(readFileSync(path, 'utf8')).target } catch { /* reported below */ }
+  if (!STORE_TARGETS.includes(target)) {
+    return { ok: false, target, errors: [`dist/ is a ${target ?? 'unreadable'} build; the budget measures the store build (EXTENSION_TARGET=cws) — run npm run check:bundle-budget:build`] }
+  }
+  return { ok: true, target, errors: [] }
+}
 
 /** Keep the opt-in chat decorator separate from the existing Twitch bundle. */
 export const CHAT_BADGES_CHUNK_MAX_GZIP = 8_000
@@ -29,32 +54,171 @@ export function checkChatBadgesChunk(chunkPath = chatBadgesChunk, contentPath = 
 }
 
 /**
- * Quick settings ships in its own injected script and renders with the content
- * script's React (src/shared/quickSettingsContract.ts). It must stay out of
- * twitch.js and must never bundle a second React.
+ * The Settings window ships in its own injected script and renders with the
+ * content script's React (src/shared/settingsWindowContract.ts). It must stay
+ * out of twitch.js and must never bundle a second React.
  */
-export const QUICK_SETTINGS_CHUNK_MAX_GZIP = 8_000
-const QUICK_SETTINGS_MARKER = 'Docking needs Sidebar placement'
+// 22,730 gzip + 10%, rounded up to the next 100: the Settings window (board settings-window ★B), 5 Dec, which
+// replaced Quick settings (cap 9,600). It loads only when the pointer or focus first reaches the gear, or a panel Settings button is pressed.
+// 26,211 gzip + 10%, rounded up to the next 100: the roomy window beside the panel with the panel lit (board settings-roomy ★1B ★2A), 5 Dec.
+export const SETTINGS_WINDOW_CHUNK_MAX_GZIP = 28_900
+const SETTINGS_WINDOW_MARKER = 'No setting matches.'
 const REACT_COPY_MARKERS = ['react.transitional.element', '__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE']
 
-export function checkQuickSettingsChunk(chunkPath = quickSettingsChunk, contentPath = contentBundle) {
+export function checkSettingsWindowChunk(chunkPath = settingsWindowChunk, contentPath = contentBundle) {
   if (!existsSync(chunkPath)) return { ok: false, errors: [`missing ${chunkPath} — run npm run build first`] }
   const raw = readFileSync(chunkPath)
   const gzip = gzipSync(raw, { level: 9 }).length
   const source = raw.toString('utf8')
   const errors = []
-  if (gzip > QUICK_SETTINGS_CHUNK_MAX_GZIP) errors.push(`quick-settings.js gzip ${gzip} > cap ${QUICK_SETTINGS_CHUNK_MAX_GZIP}`)
-  if (!source.includes(QUICK_SETTINGS_MARKER)) errors.push('quick-settings.js does not carry the Quick settings view')
-  if (REACT_COPY_MARKERS.some(marker => source.includes(marker))) errors.push('quick-settings.js bundles its own React')
-  if (existsSync(contentPath) && readFileSync(contentPath, 'utf8').includes(QUICK_SETTINGS_MARKER)) errors.push('twitch.js contains the Quick settings view')
-  return { ok: errors.length === 0, errors, raw: raw.length, gzip, maxGzip: QUICK_SETTINGS_CHUNK_MAX_GZIP }
+  if (gzip > SETTINGS_WINDOW_CHUNK_MAX_GZIP) errors.push(`settings-window.js gzip ${gzip} > cap ${SETTINGS_WINDOW_CHUNK_MAX_GZIP}`)
+  if (!source.includes(SETTINGS_WINDOW_MARKER)) errors.push('settings-window.js does not carry the Settings window')
+  if (REACT_COPY_MARKERS.some(marker => source.includes(marker))) errors.push('settings-window.js bundles its own React')
+  if (existsSync(contentPath) && readFileSync(contentPath, 'utf8').includes(SETTINGS_WINDOW_MARKER)) errors.push('twitch.js contains the Settings window')
+  return { ok: errors.length === 0, errors, raw: raw.length, gzip, maxGzip: SETTINGS_WINDOW_CHUNK_MAX_GZIP }
+}
+
+/**
+ * The Stream recap and Past streams ship in their own injected script and
+ * render with the content script's React (src/shared/recapContract.ts). They
+ * must stay out of twitch.js and must never bundle a second React.
+ *
+ * 21,000 (was 18,700): the Games played cards (GamesPlayedStrip) and the
+ * chart header (StreamActivityChartHeader) moved here off the every-tab
+ * twitch.js path, since only the recap draws them. The store build's recap.js
+ * was 19,020 bytes gzip after the move; the cap is that plus 10%, rounded up
+ * to the next 100.
+ */
+export const RECAP_CHUNK_MAX_GZIP = 21_000
+const RECAP_MARKERS = ['Peak viewers', 'Open all stream history']
+
+export function checkRecapChunk(chunkPath = recapChunk, contentPath = contentBundle) {
+  if (!existsSync(chunkPath)) return { ok: false, errors: [`missing ${chunkPath} — run npm run build first`] }
+  const raw = readFileSync(chunkPath)
+  const gzip = gzipSync(raw, { level: 9 }).length
+  const source = raw.toString('utf8')
+  const errors = []
+  if (gzip > RECAP_CHUNK_MAX_GZIP) errors.push(`recap.js gzip ${gzip} > cap ${RECAP_CHUNK_MAX_GZIP}`)
+  if (!RECAP_MARKERS.every(marker => source.includes(marker))) errors.push('recap.js does not carry the Stream recap and Past streams')
+  if (REACT_COPY_MARKERS.some(marker => source.includes(marker))) errors.push('recap.js bundles its own React')
+  if (existsSync(contentPath)) {
+    const content = readFileSync(contentPath, 'utf8')
+    if (RECAP_MARKERS.some(marker => content.includes(marker))) errors.push('twitch.js contains the Stream recap or Past streams')
+  }
+  return { ok: errors.length === 0, errors, raw: raw.length, gzip, maxGzip: RECAP_CHUNK_MAX_GZIP }
+}
+
+/**
+ * The Supporter panel wallpapers ship in their own injected script
+ * (src/background/injectChunk.ts), loaded only when a Supporter's panel
+ * shows one. They must stay out of twitch.js.
+ */
+export const WALLPAPER_CHUNK_MAX_GZIP = 26_000
+const WALLPAPER_MARKER = 'Meteor shower'
+
+export function checkWallpaperChunk(chunkPath = wallpaperChunk, contentPath = contentBundle) {
+  if (!existsSync(chunkPath)) return { ok: false, errors: [`missing ${chunkPath} — run npm run build first`] }
+  const raw = readFileSync(chunkPath)
+  const gzip = gzipSync(raw, { level: 9 }).length
+  const errors = []
+  if (gzip > WALLPAPER_CHUNK_MAX_GZIP) errors.push(`wallpaper.js gzip ${gzip} > cap ${WALLPAPER_CHUNK_MAX_GZIP}`)
+  if (!raw.toString('utf8').includes(WALLPAPER_MARKER)) errors.push('wallpaper.js does not carry the wallpapers')
+  if (existsSync(contentPath) && readFileSync(contentPath, 'utf8').includes(WALLPAPER_MARKER)) errors.push('twitch.js contains the wallpapers')
+  return { ok: errors.length === 0, errors, raw: raw.length, gzip, maxGzip: WALLPAPER_CHUNK_MAX_GZIP }
+}
+
+/**
+ * Chat effects (`gold:wave: hi`) ship in their own injected script
+ * (src/background/chatEffectsRuntime.ts), registered while the viewer has them
+ * on. They must stay out of twitch.js.
+ */
+export const CHAT_EFFECTS_CHUNK_MAX_GZIP = 4_000
+const CHAT_EFFECTS_MARKER = 'sp-fx-'
+
+export function checkChatEffectsChunk(chunkPath = chatEffectsChunk, contentPath = contentBundle) {
+  if (!existsSync(chunkPath)) return { ok: false, errors: [`missing ${chunkPath} — run npm run build first`] }
+  const raw = readFileSync(chunkPath)
+  const gzip = gzipSync(raw, { level: 9 }).length
+  const errors = []
+  if (gzip > CHAT_EFFECTS_CHUNK_MAX_GZIP) errors.push(`chat-effects.js gzip ${gzip} > cap ${CHAT_EFFECTS_CHUNK_MAX_GZIP}`)
+  if (!raw.toString('utf8').includes(CHAT_EFFECTS_MARKER)) errors.push('chat-effects.js does not carry the chat effects')
+  if (existsSync(contentPath) && readFileSync(contentPath, 'utf8').includes(CHAT_EFFECTS_MARKER)) errors.push('twitch.js contains the chat effects')
+  return { ok: errors.length === 0, errors, raw: raw.length, gzip, maxGzip: CHAT_EFFECTS_CHUNK_MAX_GZIP }
+}
+
+/**
+ * The live panel's edit mode (hold to move) ships in its own injected script
+ * and renders with the content script's React (src/shared/panelArrangeContract.ts).
+ * It must stay out of twitch.js and must never bundle a second React.
+ */
+export const PANEL_ARRANGE_CHUNK_MAX_GZIP = 8_000
+const PANEL_ARRANGE_MARKER = 'Drag to move. Done when finished.'
+
+export function checkPanelArrangeChunk(chunkPath = panelArrangeChunk, contentPath = contentBundle) {
+  if (!existsSync(chunkPath)) return { ok: false, errors: [`missing ${chunkPath} — run npm run build first`] }
+  const raw = readFileSync(chunkPath)
+  const gzip = gzipSync(raw, { level: 9 }).length
+  const source = raw.toString('utf8')
+  const errors = []
+  if (gzip > PANEL_ARRANGE_CHUNK_MAX_GZIP) errors.push(`panel-arrange.js gzip ${gzip} > cap ${PANEL_ARRANGE_CHUNK_MAX_GZIP}`)
+  if (!source.includes(PANEL_ARRANGE_MARKER)) errors.push('panel-arrange.js does not carry the edit mode')
+  if (REACT_COPY_MARKERS.some(marker => source.includes(marker))) errors.push('panel-arrange.js bundles its own React')
+  if (existsSync(contentPath) && readFileSync(contentPath, 'utf8').includes(PANEL_ARRANGE_MARKER)) errors.push('twitch.js contains the edit mode')
+  return { ok: errors.length === 0, errors, raw: raw.length, gzip, maxGzip: PANEL_ARRANGE_CHUNK_MAX_GZIP }
+}
+
+/**
+ * The top of the live panel (the emote tube and its widgets) ships in its own
+ * injected script and renders with the content script's React
+ * (src/shared/topSlotContract.ts). It must stay out of twitch.js and must never
+ * bundle a second React.
+ */
+// 11,473 on 2 Dec with Your streamers' spot (★S2 with ★L1); its face and card are content/streamers.js.
+export const TOP_SLOT_CHUNK_MAX_GZIP = 11_500
+const TOP_SLOT_MARKER = 'Widgets for the top'
+
+export function checkTopSlotChunk(chunkPath = topSlotChunk, contentPath = contentBundle) {
+  if (!existsSync(chunkPath)) return { ok: false, errors: [`missing ${chunkPath} — run npm run build first`] }
+  const raw = readFileSync(chunkPath)
+  const gzip = gzipSync(raw, { level: 9 }).length
+  const source = raw.toString('utf8')
+  const errors = []
+  if (gzip > TOP_SLOT_CHUNK_MAX_GZIP) errors.push(`top-slot.js gzip ${gzip} > cap ${TOP_SLOT_CHUNK_MAX_GZIP}`)
+  if (!source.includes(TOP_SLOT_MARKER)) errors.push('top-slot.js does not carry the top of the panel')
+  if (REACT_COPY_MARKERS.some(marker => source.includes(marker))) errors.push('top-slot.js bundles its own React')
+  if (existsSync(contentPath) && readFileSync(contentPath, 'utf8').includes(TOP_SLOT_MARKER)) errors.push('twitch.js contains the top of the panel')
+  return { ok: errors.length === 0, errors, raw: raw.length, gzip, maxGzip: TOP_SLOT_CHUNK_MAX_GZIP }
+}
+
+/**
+ * Lazily injected chunks and the panel stylesheet. Each cap is the store
+ * build's gzip size plus 10%, rounded up to the next 100 (30 Nov 2026 sizes in
+ * the comments); shadow.css is a flat owner cap.
+ */
+export const LAZY_FILE_CAPS = {
+  'shadow.css': 30_000, // 28,426 gzip; the panel's styles, loaded on every Twitch page
+  'moment-frames.js': 7_700, // 6,954
+  'afterglow.js': 3_500, // 3,161
+  'catch-me-up.js': 2_100, // 1,875
+  'my-moments.js': 8_100, // 7,940; the panel's My Moments view: ★ N1's Saved strip and History list, chat lines, games, ··· menus, 2 Dec, and ★E's kept frames, 4 Dec (was 4,600 for ★ P2)
+  'streamers.js': 2_600, // 2,371; Your streamers on the top (★S2 with ★L1): its face and card, 2 Dec
+}
+
+export function checkCappedFile(name, cap, dir = resolve(root, 'dist/content')) {
+  const path = resolve(dir, name)
+  if (!existsSync(path)) return { ok: false, errors: [`missing ${path} — run npm run build first`], maxGzip: cap }
+  const raw = readFileSync(path)
+  const gzip = gzipSync(raw, { level: 9 }).length
+  const errors = gzip > cap ? [`${name} gzip ${gzip} > cap ${cap}`] : []
+  return { ok: errors.length === 0, errors, raw: raw.length, gzip, maxGzip: cap }
 }
 
 /** Accepted parent baseline (bytes) from clean `npm run build` — headroom ≤10%. */
 export const CONTENT_BUNDLE_BASELINE = {
   // Accommodates Quick settings panel, appearance preview, theme/density controls, and chart readout band.
-  raw: 535_000,
-  gzip: 153_000,
+  // Raised on 27 Nov 2026 by the owner from 535,000 / 153,000 (caps 588,500 / 168,300).
+  raw: 560_000,
+  gzip: 160_000,
 }
 
 const HEADROOM = 1.1
@@ -78,6 +242,15 @@ export function assertWithinBudget(sizes, baseline = CONTENT_BUNDLE_BASELINE, he
 }
 
 function main() {
+  if (process.argv.includes('--build-store')) {
+    const built = spawnSync('npx', ['vite', 'build'], { cwd: root, stdio: 'inherit', shell: true, env: { ...process.env, EXTENSION_TARGET: 'cws' } })
+    if (built.status !== 0) process.exit(built.status ?? 1)
+  }
+  const store = checkStoreBuild()
+  if (!store.ok) {
+    console.error(`bundle-budget: ${store.errors[0]}`)
+    process.exit(1)
+  }
   const sizes = measureContentBundle()
   const result = assertWithinBudget(sizes)
   console.log(
@@ -97,10 +270,25 @@ function main() {
   )
   const chat = checkChatBadgesChunk()
   console.log(JSON.stringify({ path: 'dist/content/chat-badges.js', raw: chat.raw, gzip: chat.gzip, maxGzip: chat.maxGzip, ok: chat.ok }, null, 2))
-  const quickSettings = checkQuickSettingsChunk()
-  console.log(JSON.stringify({ path: 'dist/content/quick-settings.js', raw: quickSettings.raw, gzip: quickSettings.gzip, maxGzip: quickSettings.maxGzip, ok: quickSettings.ok }, null, 2))
-  if (!result.ok || !chat.ok || !quickSettings.ok) {
-    for (const e of [...result.errors, ...chat.errors, ...quickSettings.errors]) console.error(`bundle-budget: ${e}`)
+  const settingsWindow = checkSettingsWindowChunk()
+  console.log(JSON.stringify({ path: 'dist/content/settings-window.js', raw: settingsWindow.raw, gzip: settingsWindow.gzip, maxGzip: settingsWindow.maxGzip, ok: settingsWindow.ok }, null, 2))
+  const recap = checkRecapChunk()
+  console.log(JSON.stringify({ path: 'dist/content/recap.js', raw: recap.raw, gzip: recap.gzip, maxGzip: recap.maxGzip, ok: recap.ok }, null, 2))
+  const wallpaper = checkWallpaperChunk()
+  console.log(JSON.stringify({ path: 'dist/content/wallpaper.js', raw: wallpaper.raw, gzip: wallpaper.gzip, maxGzip: wallpaper.maxGzip, ok: wallpaper.ok }, null, 2))
+  const effects = checkChatEffectsChunk()
+  console.log(JSON.stringify({ path: 'dist/content/chat-effects.js', raw: effects.raw, gzip: effects.gzip, maxGzip: effects.maxGzip, ok: effects.ok }, null, 2))
+  const arrange = checkPanelArrangeChunk()
+  console.log(JSON.stringify({ path: 'dist/content/panel-arrange.js', raw: arrange.raw, gzip: arrange.gzip, maxGzip: arrange.maxGzip, ok: arrange.ok }, null, 2))
+  const top = checkTopSlotChunk()
+  console.log(JSON.stringify({ path: 'dist/content/top-slot.js', raw: top.raw, gzip: top.gzip, maxGzip: top.maxGzip, ok: top.ok }, null, 2))
+  const lazy = Object.entries(LAZY_FILE_CAPS).map(([name, cap]) => {
+    const r = checkCappedFile(name, cap)
+    console.log(JSON.stringify({ path: `dist/content/${name}`, raw: r.raw, gzip: r.gzip, maxGzip: r.maxGzip, ok: r.ok }, null, 2))
+    return r
+  })
+  if (!result.ok || lazy.some(r => !r.ok) || !chat.ok || !settingsWindow.ok || !recap.ok || !wallpaper.ok || !effects.ok || !arrange.ok || !top.ok) {
+    for (const e of [...result.errors, ...chat.errors, ...settingsWindow.errors, ...recap.errors, ...wallpaper.errors, ...effects.errors, ...arrange.errors, ...top.errors, ...lazy.flatMap(r => r.errors)]) console.error(`bundle-budget: ${e}`)
     process.exit(1)
   }
 }

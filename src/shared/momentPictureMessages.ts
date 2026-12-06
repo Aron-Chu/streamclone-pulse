@@ -4,7 +4,10 @@
  * (`vod`, src/shared/vodPictures.ts).
  */
 
-/** Largest JPEG accepted; the frames script sends 320 px wide frames of ~20 KB. */
+/**
+ * Largest JPEG accepted; the frames script sends 320 px wide frames of ~20 KB,
+ * or the 360 px VOD frame of a moment it holds none of.
+ */
 export const MAX_PICTURE_BYTES = 120_000
 
 export type MomentPictureRequest =

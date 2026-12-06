@@ -4,9 +4,9 @@ import { chatSeriesFromRollups, chartRollupSeries } from './chatActivityEmotes.t
 import type { PulsePayload } from '../shared/messages.ts'
 import { momentReasonLabelStyle } from './momentReasonStyles.ts'
 import { theme } from './theme.ts'
-import { SettingsGearIcon } from './SettingsGearIcon.tsx'
 import { MomentTime } from './MomentTime.tsx'
 import type { JumpNote, JumpPromise, JumpResult } from './jumpMomentAction.ts'
+import { awayDurationText, type AwayNote } from './awayNote.ts'
 
 const MINI_HEAT_BARS = 12
 
@@ -14,12 +14,11 @@ export interface MiniDockProps {
   login: string
   payload: PulsePayload | null | undefined
   tracking: boolean
-  isLive: boolean
   trackBusy: boolean
   sidebarFill?: boolean
   onExpand: () => void
-  onSettings: () => void
   onHide: () => void
+  /** Only where tracking can start from here. */
   onTrack?: () => void
   /** The first row of the panel's Top moments list, when the panel would show it. */
   topMoment?: LiveHeatPoint | null
@@ -29,23 +28,24 @@ export interface MiniDockProps {
   onAnalyticsTopMoment?: (point: LiveHeatPoint) => void
   /** Where Jump goes, as the card's Jump says it: 'Jump in player' or 'Jump in VOD'. */
   jumpLabel?: string
+  /** Moments new since Pulse was last open; none shown when absent or 0. */
+  newCount?: number | null
 }
 
 export function MiniDock({
   login,
   payload,
   tracking,
-  isLive,
   trackBusy,
   sidebarFill = false,
   onExpand,
-  onSettings,
   onHide,
   onTrack,
   topMoment = null,
   onJumpTopMoment,
   onAnalyticsTopMoment,
   jumpLabel = 'Jump in player',
+  newCount,
 }: MiniDockProps) {
   // What Jump did, read on the second line for a few seconds (U).
   const [note, setNote] = useState<JumpNote | null>(null)
@@ -69,6 +69,8 @@ export function MiniDock({
   const clock = topMoment && momentClockDisplay(topMoment)
   const jumpName = topMoment ? `${jumpLabel} to the top moment at ${formatMomentClock(topMoment)}` : ''
   const shownNote = topMoment && note
+  const openName = `Expand Pulse panel${newMomentsLabel(newCount)}`
+  const count = <NewCount count={newCount} />
 
   return (
     <section
@@ -80,14 +82,14 @@ export function MiniDock({
         type="button"
         className="pulse-mini-dock-main"
         onClick={onExpand}
-        title="Expand Pulse panel"
-        aria-label="Expand Pulse panel"
+        title={openName}
+        aria-label={openName}
       >
         <BrandMark compact />
         {topMoment ? (
           // Two lines, so the time never ellipses away in the narrow sidebar dock.
           <span className="pulse-mini-moment" data-mini-top-moment="true">
-            <span className="pulse-mini-moment-label">Top moment</span>
+            <span className="pulse-mini-moment-label">Top moment{count}</span>
             <span className="pulse-mini-moment-detail">
               <span className="pulse-mini-moment-time"><MomentTime text={clock!.text} about={clock!.approximate} /></span>
               {topDetail ? (
@@ -100,10 +102,10 @@ export function MiniDock({
           </span>
         ) : (
           <>
-            <span className="pulse-mini-brand">Pulse</span>
+            <span className="pulse-mini-brand">Pulse{count}</span>
             <span className={tracking ? 'pulse-mini-status pulse-mini-status-live' : 'pulse-mini-status'}>
               <span
-                className={`pulse-mini-dot${tracking ? ' pulse-mini-dot-live' : ''}${tracking && isLive ? ' pulse-live-dot' : ''}`}
+                className={tracking ? 'pulse-mini-dot pulse-mini-dot-live' : 'pulse-mini-dot'}
                 aria-hidden
               />
               <span className="pulse-mini-status-text" title={statusTitle}>{statusLabel}</span>
@@ -113,70 +115,43 @@ export function MiniDock({
         )}
       </button>
 
-      {/* Outside the buttons, whose text is not read out; always present, so a new note is announced in full. */}
+      {/* Jump, Track and Hide sit beside the open button, never inside it, above the card it covers.
+          The status is outside the buttons, whose text is not read out; always present, so a new note is announced in full. */}
       <span className="pulse-sr-only" role="status">{shownNote?.text}</span>
-      <div className="pulse-mini-dock-actions" aria-label="Mini dock controls">
+      <div className="pulse-mini-dock-actions" role="group" aria-label="Mini dock controls">
         {topMoment && onJumpTopMoment ? (
+          // Icon only, so the strip's two lines keep their words beside Open Pulse; the name and tooltip say it.
           <button
             type="button"
             className="pulse-mini-chip pulse-mini-jump"
             data-mini-top-moment-jump="true"
-            onClick={event => {
-              event.stopPropagation()
-              void (onJumpTopMoment(topMoment) as JumpPromise)?.then(next => next && setNote(next))
-            }}
+            onClick={() => void (onJumpTopMoment(topMoment) as JumpPromise)?.then(next => next && setNote(next))}
             title={jumpName}
             aria-label={jumpName}
           >
             <PlayIcon />
-            Jump
           </button>
         ) : null}
-        {!tracking && onTrack ? (
+        {onTrack ? (
           <button
             type="button"
             className="pulse-mini-chip"
             disabled={trackBusy}
-            onClick={event => {
-              event.stopPropagation()
-              onTrack()
-            }}
+            onClick={onTrack}
             title="Track this channel"
+            aria-label="Track this channel"
           >
             {trackBusy ? '…' : 'Track'}
           </button>
         ) : null}
-        <button
-          type="button"
-          className="pulse-settings-gear-btn pulse-mini-icon"
-          onClick={event => {
-            event.stopPropagation()
-            onSettings()
-          }}
-          title="Open settings"
-          aria-label="Open settings"
-        >
-          <SettingsGearIcon size={14} />
+        {/* Says how to get the panel back: Mini folds it up, it never goes. */}
+        <button type="button" className="pulse-mini-chip pulse-mini-open" onClick={onExpand}>
+          Open Pulse <span aria-hidden="true">˄</span>
         </button>
         <button
           type="button"
           className="pulse-mini-icon"
-          onClick={event => {
-            event.stopPropagation()
-            onExpand()
-          }}
-          title="Expand panel"
-          aria-label="Expand panel"
-        >
-          <ExpandIcon />
-        </button>
-        <button
-          type="button"
-          className="pulse-mini-icon"
-          onClick={event => {
-            event.stopPropagation()
-            onHide()
-          }}
+          onClick={onHide}
           title="Hide overlay"
           aria-label="Hide overlay"
         >
@@ -192,6 +167,63 @@ export function MiniDock({
           ) : null}
         </div>
       ) : null}
+    </section>
+  )
+}
+
+/** ', 2 new moments' for a control's name; empty with nothing new. */
+export function newMomentsLabel(count?: number | null): string {
+  return count ? `, ${count} new moment${count === 1 ? '' : 's'}` : ''
+}
+
+/** The small "2 new" beside the dock's title and the pill's name. Keyed by the count, so each new count fades in once. */
+export function NewCount({ count }: { count?: number | null }) {
+  return count ? <span key={count} className="pulse-new-count">{count} new</span> : null
+}
+
+/**
+ * While you were away: one still note where the mini dock sits, above Twitch's
+ * chat box, after the tab was hidden for a while and moments happened. The
+ * whole note opens Pulse, as the dock does; × only closes it.
+ */
+export function AwayNoteDock({ note, onOpen, onDismiss }: {
+  note: AwayNote
+  onOpen: () => void
+  onDismiss: () => void
+}) {
+  const clock = momentClockDisplay(note.top)
+  const leader = note.top.topEmotes[0]?.name
+  const one = note.count === 1
+  const what = one ? '1 moment' : `biggest of ${note.count}`
+  const lead = leader ? `, led by ${leader}` : ''
+  const sentence = `While you were away, ${awayDurationText(note.awayMinutes)}: ${one ? '1 moment, at' : `${note.count} moments, biggest at`} ${formatMomentClock(note.top)}${lead}.`
+  // Filled once the note is on screen: its host is hidden from screen readers until then, and a
+  // status that arrives already filled is not read out. The dock's own status fills the same way.
+  const [said, setSaid] = useState('')
+  useEffect(() => {
+    const timer = setTimeout(() => setSaid(sentence), 250)
+    return () => clearTimeout(timer)
+  }, [sentence])
+  return (
+    <section className="pulse-mini-dock pulse-mini-dock-sidebar" aria-label="While you were away">
+      <button type="button" className="pulse-mini-dock-main" onClick={onOpen} title={`Open in Pulse. ${sentence}`} aria-label={`Open in Pulse. ${sentence}`}>
+        <BrandMark compact />
+        <span className="pulse-mini-moment" data-away-note="true">
+          <span className="pulse-mini-moment-label">While you were away · {awayDurationText(note.awayMinutes)}</span>
+          {/* "time · what", as the dock's own line, so a narrow chat cuts the emote, never the time; "led by" is in the name. */}
+          <span className="pulse-mini-moment-detail">
+            <span className="pulse-mini-moment-time"><MomentTime text={clock.text} about={clock.approximate} /></span>
+            {` · ${what}`}
+            {leader ? ` · ${leader}` : null}
+          </span>
+        </span>
+      </button>
+      <span className="pulse-sr-only" role="status">{said}</span>
+      <div className="pulse-mini-dock-actions" role="group" aria-label="While you were away controls">
+        <button type="button" className="pulse-mini-icon" onClick={onDismiss} title="Dismiss" aria-label="Dismiss">
+          <HideIcon />
+        </button>
+      </div>
     </section>
   )
 }
@@ -237,20 +269,6 @@ function MiniHeatStrip({ values }: { values: number[] }) {
         )
       })}
     </div>
-  )
-}
-
-function ExpandIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
-      <path
-        d="M4.5 2.5h7v7M11.5 2.5 2.5 11.5"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
   )
 }
 

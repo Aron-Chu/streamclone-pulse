@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react'
 import { useReducedMotion } from './motion/useReducedMotion.ts'
 import type { CSSProperties } from 'react'
 import type { PulseBackfillJob } from '../shared/messages.ts'
@@ -181,6 +180,3 @@ const styles: Record<string, CSSProperties> = {
     margin: '0 0 6px',
   },
 }
-
-/** @deprecated Use CoverageCard */
-export const MissedMomentsBanner = CoverageCard

@@ -186,9 +186,9 @@ test.describe('chart preview/lock interactions', () => {
       .poll(async () => (await probeChart(extension.page)).lockedIndex, { timeout: 5_000 })
       .not.toBeNull()
 
-    // The visible-range control is outside the chart boundary but remains a
-    // normal clickable surface. Its pointerdown must release the pin.
-    await extension.page.locator(`#${PULSE_ROOT_ID} [data-chart-visible-range]`).click()
+    // The coverage line is outside the chart boundary but remains a normal
+    // clickable surface. Its pointerdown must release the pin.
+    await extension.page.locator(`#${PULSE_ROOT_ID} [data-chart-coverage-hint] .pulse-cov-t`).click()
     await expect
       .poll(async () => (await probeChart(extension.page)).lockedIndex, { timeout: 5_000 })
       .toBeNull()
@@ -268,7 +268,8 @@ test.describe('chart preview/lock interactions', () => {
 
     // Games Played is outside the chart interaction boundary and exercises the
     // real document-level clear path through the extension shadow root.
-    await games.click()
+    // Its game chips are chart controls, so the press lands on its label.
+    await games.locator('[data-games-played-label]').click()
     await expect
       .poll(async () => (await probeChart(extension.page)).lockedIndex, { timeout: 5_000 })
       .toBeNull()
@@ -291,7 +292,7 @@ test.describe('chart preview/lock interactions', () => {
     await expect(extension.page.locator(`#${PULSE_ROOT_ID} [aria-label^="Selected moment at"]`)).toHaveCount(1)
     await expect(mostReactedRow).toHaveAttribute('aria-pressed', 'true')
 
-    await extension.page.locator(`#${PULSE_ROOT_ID} [data-chart-visible-range]`).click()
+    await extension.page.locator(`#${PULSE_ROOT_ID} [data-chart-coverage-hint] .pulse-cov-t`).click()
     await expect(extension.page.locator(`#${PULSE_ROOT_ID} [aria-label^="Selected moment at"]`)).toHaveCount(0)
     await expect(mostReactedRow).toHaveAttribute('aria-pressed', 'false')
     await expect
@@ -324,7 +325,7 @@ test.describe('chart preview/lock interactions', () => {
     expect((await probeChart(extension.page)).lockedIndex).toBeNull()
     await expect(
       extension.page.locator(`#${PULSE_ROOT_ID} [data-chart-readout="true"][data-chart-readout-state="preview"]`),
-    ).toContainText('Preview')
+    ).toContainText(/At \d/)
 
     // Keyboard events go to the focused element; hover alone never focuses
     // anything, so focus the scrubber explicitly before committing.
@@ -403,12 +404,13 @@ test.describe('chart preview/lock interactions', () => {
       return { focusVisible: element.matches(':focus-visible'), stroke: style.stroke, outlineStyle: style.outlineStyle }
     })
 
-    // Mouse: clicking the plot (away from the marker) focuses it with no ring.
+    // Mouse: clicking the plot (away from the marker) leaves no focus on it, so the next key lights no ring.
     await scrubber.click({ position: { x: 12, y: 12 } })
-    await expect(scrubber).toBeFocused()
+    await expect(scrubber).not.toBeFocused()
     expect(await ring(scrubber)).toMatchObject({ focusVisible: false, stroke: 'none' })
 
-    // Keyboard: Tab on to the moment marker, then Shift+Tab back to the plot.
+    // Keyboard: from the plot, Tab on to the moment marker, then Shift+Tab back to the plot.
+    await scrubber.focus()
     await extension.page.keyboard.press('Tab')
     await expect(markers.first()).toBeFocused()
     expect(await ring(markers.first())).toMatchObject({ focusVisible: true, outlineStyle: 'solid' })
@@ -485,6 +487,9 @@ test.describe('chart preview/lock interactions', () => {
       const svg = document.getElementById(rootId)?.shadowRoot?.querySelector('svg[data-testid="pulse-overview-chart"]')
       svg?.scrollIntoView({ block: 'center', inline: 'nearest' })
     }, PULSE_ROOT_ID)
+    // Scroll events fire at the next rendering step, where the docked panel follows the page
+    // in the same painted frame. Read the chart's box after that frame, as a viewer sees it.
+    await extension.page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())))
 
     const before = await probeChart(extension.page)
     expect(before.svg!.y + before.svg!.height).toBeGreaterThan(0)
@@ -514,6 +519,56 @@ test.describe('chart preview/lock interactions', () => {
     // …and the native non-passive handler collapsed the plotted viewport (zoom).
     expect(await spanOf()).toBeLessThan(spanBefore)
 
+    assertNoUncaughtErrors(evidence)
+  })
+
+  // 2 Dec (Aron: the zoom bar waited for the wheel to stop): the zoom row follows a wheel tick
+  // at once, while the chart is still easing toward that view; when it lands the two agree.
+  test('the zoom row follows a wheel tick before the chart lands', async ({
+    extension,
+    prepare,
+    evidence,
+  }) => {
+    await prepare({ scenario: 'live-ready', twitchKind: 'live' })
+    await openTwitchChannel(extension.page)
+    await waitForPulseRoot(extension.page)
+    await expect
+      .poll(async () => (await probeChart(extension.page)).svg, { timeout: 20_000 })
+      .not.toBeNull()
+
+    const seen = await extension.page.evaluate(async rootId => {
+      const root = document.getElementById(rootId)!.shadowRoot!
+      const svg = root.querySelector('svg[data-testid="pulse-overview-chart"]')!
+      const read = () => ({
+        label: root.querySelector('[data-chart-visible-range="true"]')?.textContent ?? null,
+        drawn: `${svg.getAttribute('data-chart-viewport-start')}-${svg.getAttribute('data-chart-viewport-end')}`,
+      })
+      const markers = root.querySelector('[data-chart-moment-markers]') != null
+      const before = read()
+      const box = svg.getBoundingClientRect()
+      svg.dispatchEvent(new WheelEvent('wheel', {
+        deltaY: -240,
+        clientX: box.left + box.width * 0.6,
+        clientY: box.top + box.height / 2,
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+      }))
+      await new Promise(resolve => requestAnimationFrame(() => resolve(null)))
+      const tick = read()
+      await new Promise(resolve => setTimeout(resolve, 450))
+      return { markers, before, tick, landed: read() }
+    }, PULSE_ROOT_ID)
+
+    // Moment markers redraw each frame instead (their faces never stretch); this scenario has none.
+    expect(seen.markers).toBe(false)
+    // One frame in: the chart has not redrawn, but the row already says where it is headed…
+    expect(seen.tick.drawn).toBe(seen.before.drawn)
+    expect(seen.tick.label).toMatch(/^Viewing /)
+    expect(seen.tick.label).not.toBe(seen.before.label)
+    // …and once the zoom lands, the chart has moved and the row still agrees with it.
+    expect(seen.landed.drawn).not.toBe(seen.before.drawn)
+    expect(seen.landed.label).toBe(seen.tick.label)
     assertNoUncaughtErrors(evidence)
   })
 
@@ -634,7 +689,7 @@ test.describe('chart preview/lock interactions', () => {
     assertNoUncaughtErrors(evidence)
   })
 
-  test('keeps Games Played above the plot and opens settings from the bottom bar', async ({
+  test('keeps the range above the plot, Games Played between them, and opens settings from the bottom bar', async ({
     extension,
     prepare,
     evidence,
@@ -652,16 +707,20 @@ test.describe('chart preview/lock interactions', () => {
     const rangeBox = await range.boundingBox()
     const gamesBox = await games.boundingBox()
     const chartBox = await chart.boundingBox()
-    expect(gamesBox?.y ?? Infinity).toBeLessThan(rangeBox?.y ?? -Infinity)
-    expect(rangeBox?.y ?? Infinity).toBeLessThan(chartBox?.y ?? -Infinity)
+    // The games sit between the range row and the chart's key, where they were before
+    // (Aron, 1 Dec): a Games played line over one row of box-art tiles (C3).
+    expect(rangeBox?.y ?? Infinity).toBeLessThan(gamesBox?.y ?? -Infinity)
+    expect(gamesBox?.y ?? Infinity).toBeLessThan(chartBox?.y ?? -Infinity)
+    expect(gamesBox?.height ?? Infinity).toBeLessThanOrEqual(100)
 
     const settings = extension.page.locator(`#${PULSE_ROOT_ID} [data-pulse-settings-entry="bottom-bar"]`)
     await expect(settings).toBeVisible()
     await expect(settings).toHaveAttribute('aria-label', 'Open settings')
-    expect(await settings.evaluate(node => Number.parseFloat(getComputedStyle(node).minHeight))).toBeGreaterThanOrEqual(40)
+    // The gear in the pinned bottom bar: a 36 px square, like its Discord and Hub neighbours.
+    expect((await settings.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(36)
     await settings.focus()
     await settings.press('Enter')
-    await expect(extension.page.getByRole('heading', { name: 'Quick settings' })).toBeVisible()
+    await expect(extension.page.getByRole('dialog', { name: 'StreamPulse settings' })).toBeVisible()
     await expect(extension.page.getByRole('combobox', { name: 'Default chart range' })).toHaveCount(0)
     assertNoUncaughtErrors(evidence)
   })

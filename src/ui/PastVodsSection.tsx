@@ -1,18 +1,16 @@
-import { useEffect, useState } from 'react'
-import type { CSSProperties } from 'react'
+import { useEffect, useId, useState } from 'react'
 import type { PastVodRow } from '../shared/messages.ts'
-import { openHubAnalytics, openStreamAnalytics } from '../shared/analyticsLinks.ts'
+import { buildHubAnalyticsUrl, defaultWebAnalyticsBaseUrlForApi, resolveStreamAnalyticsHref } from '../shared/analyticsLinks.ts'
 import { sendBackgroundMessage } from '../content/bridge.ts'
 import {
   buildTwitchVodUrl,
   formatPastVodDate,
-  pastVodAnalyticsStatusClass,
-  pastVodAnalyticsStatusLabel,
+  formatPastVodDuration,
   vodThumbnailUrl,
 } from '../shared/pastVods.ts'
 import { safeImageUrl } from '../shared/safeUrl.ts'
 import { MAX_PAST_STREAM_ROWS } from './chatActivityEmotes.ts'
-import { PulseSectionCard } from './PulseSectionCard.tsx'
+import { OutLink, PastVodsCard, PastVodsEmpty, PastVodsLoading } from './pastVodsCard.tsx'
 
 export interface PastVodsSectionProps {
   login: string
@@ -43,6 +41,8 @@ export function PastVodsSection({
   const [loading, setLoading] = useState(!demoRows)
   const [error, setError] = useState<string | null>(null)
   const [expanded, setExpanded] = useState(false)
+  // One row open at a time; a second row's toggle closes the first.
+  const [openRow, setOpenRow] = useState<string | null>(null)
   const [requestNonce, setRequestNonce] = useState(0)
 
   useEffect(() => {
@@ -83,72 +83,38 @@ export function PastVodsSection({
     }
   }, [login, vodId, liveStreamId, isLive, demoRows, requestNonce])
 
-  const subtitle = channelOffline
-    ? 'Recent broadcasts'
-    : 'Stream history · Twitch VOD for playback'
-
   const visibleRows = expanded ? rows : rows.slice(0, MAX_PAST_STREAM_ROWS)
   const hiddenCount = Math.max(0, rows.length - MAX_PAST_STREAM_ROWS)
 
-  function openAnalytics(streamId: string): void {
-    openStreamAnalytics({
-      apiBaseUrl: backendUrl,
-      channelLogin: login,
-      streamId,
-    })
-  }
-
-  function openTwitchVod(row: PastVodRow): void {
-    if (!row.videoId) return
-    window.open(buildTwitchVodUrl(row.videoId), '_blank', 'noopener,noreferrer')
-  }
-
-  function openAllAnalytics(): void {
-    openHubAnalytics(backendUrl)
+  // D2: rows, Watch, Stats and the history footer are real links (hover shows
+  // the address, middle click opens a background tab). The landing demo keeps
+  // inert buttons, since its rows are samples with nowhere to go.
+  const hubHref = demoMode ? null : buildHubAnalyticsUrl(defaultWebAnalyticsBaseUrlForApi(backendUrl))
+  function analyticsHref(streamId: string): string | null {
+    return demoMode ? null : resolveStreamAnalyticsHref({ apiBaseUrl: backendUrl, channelLogin: login, streamId })
   }
 
   return (
-    <PulseSectionCard
-      title="Past streams"
-      subtitle={subtitle}
-      meta={loading ? '…' : String(rows.length)}
-      style={sectionStyle}
-    >
-      {loading ? (
-        <div className="pulse-shimmer pulse-pv-loading" aria-hidden="true" />
-      ) : null}
+    <PastVodsCard channelOffline={channelOffline} meta={loading ? '…' : String(rows.length)}>
+      {loading ? <PastVodsLoading /> : null}
 
       {!loading && rows.length === 0 ? (
-        <div className="pulse-pv-empty" data-past-vods-state={error ? 'error' : 'empty'}>
-          <strong className="pulse-pv-empty-title">
-            {error ? "Couldn't load stream history" : 'No stream history yet'}
-          </strong>
-          <p className="pulse-pv-empty-text">
-            {error
-              ? 'Could not load stream history from StreamPulse.'
-              : 'No past streams recorded for this channel.'}
-          </p>
-          {error ? (
-            <button type="button" className="pulse-past-vod-footer pulse-pv-empty-action" onClick={() => setRequestNonce(value => value + 1)}>
-              Retry stream history
-            </button>
-          ) : null}
-          <button type="button" className="pulse-past-vod-footer pulse-pv-empty-action" onClick={openAllAnalytics}>
-            Open full analytics →
-          </button>
-        </div>
+        <PastVodsEmpty error={!!error} hubHref={hubHref} demoMode={demoMode} onRetry={() => setRequestNonce(value => value + 1)} />
       ) : null}
 
       {!loading && rows.length > 0 ? (
         <div className="pulse-past-vod-shell" data-past-vods-state="ready">
           <div role="list" className="pulse-pv-list">
             {visibleRows.map(row => (
-                <PastVodRowCard
-                  key={row.streamId}
-                  row={row}
-                  backendUrl={backendUrl}
-                onAnalytics={demoMode ? () => undefined : () => openAnalytics(row.streamId)}
-                onTwitchVod={demoMode ? () => undefined : () => openTwitchVod(row)}
+              <PastVodRowCard
+                key={row.streamId}
+                row={row}
+                login={login}
+                backendUrl={backendUrl}
+                analyticsHref={analyticsHref(row.streamId)}
+                vodHref={!demoMode && row.videoId ? buildTwitchVodUrl(row.videoId) : null}
+                open={openRow === row.streamId}
+                onToggle={() => setOpenRow(id => (id === row.streamId ? null : row.streamId))}
                 onFromStart={row.analyticsStatus === 'current-live' ? onOpenFromStart : undefined}
               />
             ))}
@@ -158,79 +124,111 @@ export function PastVodsSection({
               View all ({rows.length}) →
             </button>
           ) : (
-            <button type="button" className="pulse-past-vod-footer" disabled={demoMode} onClick={demoMode ? undefined : openAllAnalytics}>
+            <OutLink href={hubHref} className="pulse-past-vod-footer" disabled={demoMode}>
               Open all stream history →
-            </button>
+            </OutLink>
           )}
         </div>
       ) : null}
-    </PulseSectionCard>
+    </PastVodsCard>
   )
 }
 
+/**
+ * Twitch's live preview for a channel. A stream Twitch is still recording has
+ * no VOD picture yet (or a "processing" one on a host we do not load), so the
+ * live row shows this instead. 160x90 stays crisp at the 72 px thumb.
+ */
+export function twitchLivePreviewUrl(login: string, width = 160, height = 90): string | undefined {
+  const name = login.trim().toLowerCase()
+  if (!/^[a-z0-9_]{1,25}$/.test(name)) return undefined
+  return `https://static-cdn.jtvnw.net/previews-ttv/live_user_${name}-${width}x${height}.jpg`
+}
+
+export function pastVodThumbSrc(row: PastVodRow, login: string, backendUrl: string): string | undefined {
+  const vodThumb = safeImageUrl(vodThumbnailUrl(row.thumbnailUrl, 80, 45), backendUrl)
+  if (vodThumb) return vodThumb
+  if (row.analyticsStatus !== 'current-live') return undefined
+  return safeImageUrl(twitchLivePreviewUrl(login), backendUrl)
+}
+
+/** A flag only when a stream's chart is missing or has gaps (board P1 + P7); a charted stream says nothing. */
+const CHART_FLAG: Record<string, string> = { 'stats-only': 'No chart', 'sync-interrupted': 'Chart has gaps', unknown: 'Not charted' }
+
+/**
+ * Board P1: one compact line per stream (picture, title, then date or Live,
+ * length, flag, No VOD and game; the end ellipsizes, so the first two survive). The row is a toggle; open, it shows the actions this stream
+ * really has as quiet buttons: From start (the live row), Watch (a VOD) and Stats.
+ */
 function PastVodRowCard({
   row,
+  login,
   backendUrl,
-  onAnalytics,
-  onTwitchVod,
+  analyticsHref,
+  vodHref,
+  open,
+  onToggle,
   onFromStart,
 }: {
   row: PastVodRow
+  login: string
   backendUrl: string
-  onAnalytics: () => void
-  onTwitchVod: () => void
+  analyticsHref: string | null
+  vodHref: string | null
+  open: boolean
+  onToggle: () => void
   onFromStart?: () => void
 }) {
-  const thumb = safeImageUrl(vodThumbnailUrl(row.thumbnailUrl, 80, 45), backendUrl)
-  const dateLabel = formatPastVodDate(row.startedAt)
-  const statusLabel = pastVodAnalyticsStatusLabel(row.analyticsStatus)
-  const statusClass = pastVodAnalyticsStatusClass(row.analyticsStatus)
+  const src = pastVodThumbSrc(row, login, backendUrl)
+  // A picture that fails to load (an offline preview, a dead VOD thumb), or a
+  // stream with none, leaves a plain tile, as the chart's game cards do: never a word or a broken image.
+  const [failedSrc, setFailedSrc] = useState<string | null>(null)
+  const thumb = src && src !== failedSrc ? src : undefined
+  const id = useId()
+  const live = row.analyticsStatus === 'current-live'
+  const meta = [
+    live ? 'Live' : formatPastVodDate(row.startedAt),
+    // Length second, so it survives the end-of-line cut at the narrowest sidebar.
+    formatPastVodDuration(row.durationMinutes),
+    CHART_FLAG[row.analyticsStatus],
+    // A live stream is not finished, so it has no VOD yet rather than none.
+    live || row.videoId ? '' : 'No VOD',
+    row.category,
+  ].filter(Boolean).join(' · ')
 
   return (
-    <article
-      className="pulse-past-vod-row pulse-past-vod-row-compact pulse-pv-row"
-      // Inline so the landing's one-column override stays masked, as before.
-      style={rowStyle}
-      role="listitem"
-    >
-      <button type="button" className="pulse-past-vod-main pulse-pv-main" onClick={onAnalytics}>
-        <div className="pulse-pv-thumb-wrap">
-          {thumb ? (
-            <img src={thumb} alt="" className="pulse-pv-thumb" loading="lazy" decoding="async" />
-          ) : (
-            <span className="pulse-pv-thumb-fallback">VOD</span>
-          )}
-        </div>
-        <div className="pulse-pv-copy">
-          <strong className="pulse-past-vod-title pulse-pv-title">
-            {row.title}
-          </strong>
-          <span className="pulse-past-vod-meta-row pulse-pv-meta">
-            <span className={`${statusClass} pulse-pv-status`}>
-              {statusLabel}
-            </span>
-            {[dateLabel, row.category].filter(Boolean).join(' · ')}
-          </span>
-        </div>
+    <article className="pulse-past-vod-row pulse-pv-row" role="listitem" data-open={open || undefined}>
+      <button type="button" className="pulse-past-vod-main pulse-pv-main" aria-expanded={open} aria-controls={id} onClick={onToggle}>
+        <span className="pulse-pv-thumb-wrap">
+          {thumb ? <img src={thumb} alt="" className="pulse-pv-thumb" loading="lazy" decoding="async" onError={() => setFailedSrc(thumb)} /> : null}
+        </span>
+        <span className="pulse-pv-copy">
+          <strong className="pulse-past-vod-title pulse-pv-title">{row.title}</strong>
+          <span className="pulse-pv-meta" data-live={live || undefined}>{meta}</span>
+        </span>
+        <span className="pulse-tm-chevron" aria-hidden="true">{open ? '▾' : '▸'}</span>
       </button>
-      <div className="pulse-past-vod-actions">
-        {onFromStart ? (
-          <button type="button" className="pulse-past-vod-action pulse-past-vod-action-start" onClick={onFromStart}>
-            From start
-          </button>
-        ) : null}
-        <button type="button" className="pulse-past-vod-action" onClick={onAnalytics}>
-          Analytics
-        </button>
-        {row.videoId ? (
-          <button type="button" className="pulse-past-vod-action pulse-past-vod-action-vod" onClick={onTwitchVod}>
-            VOD
-          </button>
-        ) : null}
+      {/* Always drawn so it can unfold; closed, it is hidden from focus and screen readers. */}
+      <div id={id} className="pulse-pv-reveal">
+        <div>
+          <div className="pulse-past-vod-actions">
+            {onFromStart ? (
+              <button type="button" className="pulse-quiet-btn" onClick={onFromStart}>
+                From start
+              </button>
+            ) : null}
+            {row.videoId ? (
+              <OutLink href={vodHref} className="pulse-quiet-btn">
+                <span aria-hidden="true" className="pulse-past-vod-play">▶</span>
+                Watch
+              </OutLink>
+            ) : null}
+            <OutLink href={analyticsHref} className="pulse-quiet-btn">
+              Stats
+            </OutLink>
+          </div>
+        </div>
       </div>
     </article>
   )
 }
-
-const sectionStyle: CSSProperties = { marginTop: 16 }
-const rowStyle: CSSProperties = { gridTemplateColumns: 'minmax(0, 1fr) auto' }

@@ -129,7 +129,7 @@ test.describe('Seen in chat: viewer setting, kill switch and motion', () => {
     await expectDecorated(page, FIXTURE_LIST.length)
     await setViewerSetting(extension.serviceWorker, { chatSupporterCrestsEnabled: false })
     await expect.poll(async () => decorations(page)).toMatchObject({ style: false, crests: 0, painted: 0 })
-    await expect.poll(() => registeredChatScripts(extension.serviceWorker)).toEqual([])
+    await expect.poll(() => registeredChatScripts(extension.serviceWorker)).not.toContain('pulse-chat-badges')
     expect(await page.evaluate(() => document.querySelectorAll('[data-sp-wave], .sp-cb-crest').length)).toBe(0)
     const before = list.requests.length
     await page.reload({ waitUntil: 'load' })
@@ -147,7 +147,7 @@ test.describe('Seen in chat: viewer setting, kill switch and motion', () => {
     await expect.poll(() => list.requests.length).toBeGreaterThanOrEqual(1)
     await page.waitForTimeout(1_500)
     expect(await decorations(page)).toMatchObject({ style: false, crests: 0, painted: 0 })
-    expect(await registeredChatScripts(extension.serviceWorker)).toEqual([])
+    expect(await registeredChatScripts(extension.serviceWorker)).not.toContain('pulse-chat-badges')
   })
 
   test('a list signed with an unpinned key is refused: nothing injected', async ({ extension, list }) => {
@@ -160,7 +160,7 @@ test.describe('Seen in chat: viewer setting, kill switch and motion', () => {
     const page = await openChat(extension)
     await page.waitForTimeout(2_000)
     expect(await decorations(page)).toMatchObject({ style: false, crests: 0 })
-    expect(await registeredChatScripts(extension.serviceWorker)).toEqual([])
+    expect(await registeredChatScripts(extension.serviceWorker)).not.toContain('pulse-chat-badges')
   })
 
   test('still by default; Animate paints adds only the slow Aurora drift; reduced motion stops it', async ({ extension }) => {
@@ -179,13 +179,18 @@ test.describe('Seen in chat: viewer setting, kill switch and motion', () => {
     await expect.poll(running).toEqual([])
   })
 
-  test('the viewer settings appear in Appearance & placement once a list has arrived', async ({ extension }) => {
+  test('the viewer settings appear in Chat once a list has arrived', async ({ extension }) => {
     const page = await openChat(extension)
     await expectDecorated(page, FIXTURE_LIST.length)
-    await page.goto(`chrome-extension://${extension.extensionId}/options/index.html#pulse`)
+    // The Settings window's Chat section, on the StreamPulse page.
+    await page.goto(`chrome-extension://${extension.extensionId}/options/index.html#chat`)
     const crests = page.getByRole('checkbox', { name: 'Show Supporter crests in chat' })
     await expect(crests).toBeChecked()
-    await expect(page.getByRole('checkbox', { name: 'Animate paints in chat' })).not.toBeChecked()
+    const motion = page.getByRole('checkbox', { name: 'Animate paints in chat' })
+    await expect(motion).not.toBeChecked()
+    // Paints only move where crests show, so the switch sits indented under crests, like Dock.
+    await expect(page.locator('[data-settings-chat-crests] .pulse-settings-dependent').getByRole('checkbox', { name: 'Animate paints in chat' })).toHaveCount(1)
+    await expect(page.locator('[data-settings-chat-crests] .pulse-settings-dependent').getByRole('checkbox', { name: 'Show Supporter crests in chat' })).toHaveCount(0)
   })
 })
 
@@ -298,6 +303,12 @@ test.describe('Seen in chat: your own entry', () => {
     await options.goto(`chrome-extension://${extension.extensionId}/options/index.html#supporter`)
     const card = options.locator('.pulse-chat-badge')
     await expect(card).toHaveAttribute('data-chat-badge-state', 'off')
+    // Seen in chat is one folded row (S1): its line says it is off, and the chevron opens the card as it was.
+    const fold = options.locator('.pulse-chat-badge-fold-title button')
+    await expect(fold).toHaveAttribute('aria-expanded', 'false')
+    await expect(fold).toContainText('What other StreamPulse viewers see next to your name · all off')
+    await fold.click()
+    await expect(fold).toHaveAttribute('aria-expanded', 'true')
     await card.getByRole('button', { name: 'Review and turn on' }).click()
     const consent = card.locator(`[data-chat-badge-consent="${CHAT_BADGE_CONSENT_VERSION}"]`)
     await expect(consent).toContainText('Anyone can download this list.')

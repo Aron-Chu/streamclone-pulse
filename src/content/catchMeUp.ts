@@ -13,7 +13,7 @@ import { formatSpan } from '../ui/missedMoments.ts'
 
 /**
  * Entry of `content/catch-me-up.js`, injected by the worker into a Twitch tab
- * whose Pulse panel shows a stream recap (src/background/catchMeUpScript.ts),
+ * whose Pulse panel shows a stream recap (src/background/injectChunk.ts),
  * so it never counts against the content script's size budget.
  *
  * It draws the summary at the top of the recap: Twitch's cover of the VOD
@@ -120,12 +120,13 @@ function summary(model: CatchMeUpModel, actions: CatchMeUpActions, frames: Momen
 
 function mount(host: HTMLElement, model: CatchMeUpModel, actions: CatchMeUpActions): CatchMeUpBlock | null {
   addStyles(host)
-  const facts = summary(model, actions, globalThis.__pulseMomentFrames)
+  const facts = summary(model, actions, typeof globalThis.__pulseMomentFrames?.mount === 'function' ? globalThis.__pulseMomentFrames : undefined)
   host.replaceChildren(...(facts ? [facts] : []))
   return facts ? { remove: () => host.replaceChildren() } : null
 }
 
 const api: CatchMeUpApi = { mount }
 
-globalThis.__pulseCatchMeUp ??= api
+// Checked by shape: a page element with this id can show through window's named access.
+if (typeof globalThis.__pulseCatchMeUp?.mount !== 'function') globalThis.__pulseCatchMeUp = api
 window.dispatchEvent(new Event(CATCH_ME_UP_READY_EVENT))

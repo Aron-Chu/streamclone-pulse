@@ -1,7 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { CHAT_BADGE_CONSENT_COPY, SupporterChatBadgeControls } from '../src/options/SupporterChatBadgeControls.tsx'
-import { SupporterPerkList } from '../src/options/SupporterPerkList.tsx'
 import { SupporterLookPreview } from '../src/options/SupporterLookPreview.tsx'
 import { DEFAULT_SUPPORTER_PAINT } from '../src/shared/supporterPaint.ts'
 
@@ -16,24 +15,14 @@ describe('shared cosmetics disclosure', () => {
     expect(consent).not.toMatch(/leaves the list within about an hour/)
   })
 
-  it('keeps the original private copy when chat cosmetics are unavailable', () => {
-    const html = renderToStaticMarkup(<SupporterPerkList />)
-    expect(html).toContain('Nothing is added to Twitch chat')
-    expect(html).not.toContain('Seen in chat')
-  })
-
-  it('replaces the private-only claim when shared chat appearance is offered', () => {
-    // The full list keeps the perk and leaves who-sees-what to the cards' tags.
-    const html = renderToStaticMarkup(<SupporterPerkList seenInChat />)
-    expect(html).toContain('Seen in chat')
-    expect(html).toContain('Off until you turn it on')
-    expect(html).not.toContain('Nothing is added to Twitch chat')
-    expect(html).not.toContain('only if you turn it on')
-    const offer = renderToStaticMarkup(<SupporterPerkList compact seenInChat />)
-    expect(offer).toContain('only if you turn it on')
-    expect(offer).not.toContain('Nothing is added to Twitch chat')
-    const preview = renderToStaticMarkup(<SupporterLookPreview finish="glass" paint={DEFAULT_SUPPORTER_PAINT} tenure="new" banner={{ mode: 'off', intensity: 35, title: '' }} name="Quiet" seenInChat />)
-    expect(preview).toContain('separately opt in')
+  // S1 (29 Nov): the look preview is a sample panel and says nothing about chat;
+  // Seen in chat's own folded row says what it is and that it is off.
+  it('keeps chat out of the look preview, and names Seen in chat on its own folded row', () => {
+    const preview = renderToStaticMarkup(<SupporterLookPreview finish="glass" paint={DEFAULT_SUPPORTER_PAINT} tenure="new" banner={{ mode: 'off', intensity: 35, title: '' }} name="Quiet" />)
+    // A1 (30 Nov): the label above the sample says Sample; the header carries no chip of its own.
+    expect(preview).toContain('data-supporter-preview="pending"')
+    expect(preview).not.toContain('data-sample')
+    expect(preview).not.toContain('Seen in chat')
     expect(preview).not.toContain('Everyone else on Twitch sees normal chat.')
   })
 
@@ -43,6 +32,8 @@ describe('shared cosmetics disclosure', () => {
       chatBadge: { available: true, state: 'paused', login: 'fixture', consentVersion: 1 },
     }} look={{ finish: null, paint: DEFAULT_SUPPORTER_PAINT, tenure: '6m' }} />)
     expect(html).toContain('Public · Needs your OK')
+    expect(html).toContain('What other StreamPulse viewers see next to your name · needs your OK')
+    expect(html).toContain('aria-expanded="false"')
     expect(html).toContain('Turn on again to keep showing')
     // Without a pinned key, Review and turn on waits; Turn off works.
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Review and turn on<\/button>/)

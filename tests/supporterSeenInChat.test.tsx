@@ -3,7 +3,6 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CHAT_BADGE_CONSENT_COPY, CHAT_BADGE_COPY, SupporterChatBadgeControls, type SeenInChatLink, type SeenInChatLook } from '../src/options/SupporterChatBadgeControls.tsx'
-import { LINKED_COPY, SupporterLinkedRows } from '../src/options/SupporterLinkedRows.tsx'
 import type { SupporterEntitlement } from '../src/shared/supporterAccount.ts'
 import type { ChatBadgeSnapshot } from '../src/shared/chatBadges.ts'
 import { DEFAULT_SUPPORTER_PAINT } from '../src/shared/supporterPaint.ts'
@@ -42,7 +41,8 @@ async function render(node: React.ReactNode) {
     text: () => host.textContent ?? '',
     tag: () => host.querySelector('.pulse-supporter-tag')?.textContent,
     button,
-    buttons: () => [...host.querySelectorAll('button')].map(element => element.textContent ?? ''),
+    // The card's own actions; the folded row's toggle (S1) is not one of them.
+    buttons: () => [...host.querySelectorAll('button:not([aria-expanded])')].map(element => element.textContent ?? ''),
     click: async (name: string) => { const target = button(name); if (!target) throw new Error(`no button ${name}`); await act(async () => target.click()) },
     cleanup: () => { act(() => root.unmount()); host.remove() },
   }
@@ -65,6 +65,26 @@ describe('Seen in chat card', () => {
       expect(preview.querySelector('.pulse-paint')?.getAttribute('data-sheen')).toBe('none')
       expect(view.text()).toContain(CHAT_BADGE_COPY.off)
       expect(view.buttons()).toEqual([CHAT_BADGE_COPY.review])
+    } finally { view.cleanup() }
+  })
+
+  // S1 (29 Nov): the card folds into one row; its controls stay inside, unchanged and off.
+  it('folds into one row that names its state, and opens on its chevron with every control unchanged', async () => {
+    stubWorker()
+    const view = await render(<SupporterChatBadgeControls entitlement={member({ available: true, state: 'off', login: 'my_login' })} look={LOOK} />)
+    try {
+      const toggle = view.host.querySelector<HTMLButtonElement>('.pulse-chat-badge-fold-title button')!
+      expect(toggle.closest('h3')).not.toBeNull()
+      expect(toggle.textContent).toBe(`${CHAT_BADGE_COPY.title}${CHAT_BADGE_COPY.fold} · all off`)
+      expect(toggle.getAttribute('aria-expanded')).toBe('false')
+      const body = document.getElementById(toggle.getAttribute('aria-controls')!)!
+      expect(body.hidden).toBe(true)
+      await act(async () => toggle.click())
+      expect(toggle.getAttribute('aria-expanded')).toBe('true')
+      expect(body.hidden).toBe(false)
+      expect(body.textContent).toContain(CHAT_BADGE_COPY.off)
+      expect(view.buttons()).toEqual([CHAT_BADGE_COPY.review])
+      expect(view.host.querySelector('[role="switch"]')).toBeNull()
     } finally { view.cleanup() }
   })
 
@@ -207,93 +227,5 @@ describe('Seen in chat card', () => {
   })
 })
 
-describe('Linked to this membership', () => {
-  const rows = (props: Partial<React.ComponentProps<typeof SupporterLinkedRows>> = {}) => <SupporterLinkedRows
-    twitch={{ linked: false }} open={false} onOpen={() => undefined} onClose={() => undefined} onLinked={() => undefined} onUnlinked={() => undefined} {...props}
-  />
-
-  it('lists the Stripe email and an unlinked Twitch with Link Twitch', async () => {
-    stubWorker()
-    const view = await render(rows())
-    try {
-      expect(view.text()).toContain(`${LINKED_COPY.stripe}${LINKED_COPY.stripeValue}`)
-      expect(view.text()).toContain(`${LINKED_COPY.twitch}${LINKED_COPY.notLinked}`)
-      expect(view.buttons()).toEqual([LINKED_COPY.link])
-    } finally { view.cleanup() }
-  })
-
-  it('opens the inline panel with its three points and moves focus to it', async () => {
-    stubWorker()
-    const view = await render(rows({ open: true }))
-    try {
-      const panel = view.host.querySelector('[data-twitch-link-panel]')!
-      expect([...panel.querySelectorAll('li')].map(item => item.textContent)).toEqual([...LINKED_COPY.panelPoints])
-      expect(panel.textContent).toContain(LINKED_COPY.confirmTwitch)
-      expect(document.activeElement?.textContent).toBe(LINKED_COPY.panelHeading)
-    } finally { view.cleanup() }
-  })
-
-  it('links, reports the login, and moves focus to the confirmation', async () => {
-    const sendMessage = stubWorker({ 'SUPPORTER_TWITCH_LINK:link': () => ({ type: 'SUPPORTER_TWITCH_LINK', ok: true, login: 'my_login' }) })
-    const onLinked = vi.fn()
-    const onClose = vi.fn()
-    const view = await render(rows({ open: true, onLinked, onClose }))
-    try {
-      await view.click(LINKED_COPY.continue)
-      expect(sendMessage).toHaveBeenCalledWith({ type: 'SUPPORTER_TWITCH_LINK', action: 'link' })
-      expect(onLinked).toHaveBeenCalledWith('my_login')
-      expect(onClose).toHaveBeenCalledWith(false)
-      await view.rerender(rows({ open: false, twitch: { linked: true, login: 'my_login' }, onLinked, onClose }))
-      expect(view.host.querySelector('[role="status"]')?.textContent).toBe('Twitch linked as @my_login. Your membership didn’t change.')
-      expect(view.text()).toContain('@my_login')
-      expect(view.buttons()).toEqual([LINKED_COPY.unlink])
-    } finally { view.cleanup() }
-  })
-
-  it.each([
-    ['linked_elsewhere', LINKED_COPY.elsewhere],
-    ['cancelled', LINKED_COPY.nothingChanged],
-    ['network', LINKED_COPY.failed],
-  ])('changes nothing and says so when linking fails: %s', async (error, words) => {
-    stubWorker({ 'SUPPORTER_TWITCH_LINK:link': () => ({ type: 'SUPPORTER_TWITCH_LINK', ok: false, error }) })
-    const onLinked = vi.fn()
-    const view = await render(rows({ open: true, onLinked }))
-    try {
-      await view.click(LINKED_COPY.continue)
-      expect(onLinked).not.toHaveBeenCalled()
-      // Failures are alerts, as in the Seen in chat card; the polite region stays empty.
-      const alert = view.host.querySelector('[data-twitch-link-alert]')!
-      expect(alert.getAttribute('role')).toBe('alert')
-      expect(alert.textContent).toContain(words)
-      expect(!!alert.querySelector('a')).toBe(error === 'linked_elsewhere')
-      expect(view.host.querySelector('[data-twitch-link-notice]')?.textContent).toBe('')
-    } finally { view.cleanup() }
-  })
-
-  it('asks before unlinking, says Seen in chat turns off first, and Cancel changes nothing', async () => {
-    const sendMessage = stubWorker()
-    const view = await render(rows({ twitch: { linked: true } }))
-    try {
-      expect(view.text()).toContain(`${LINKED_COPY.twitch}${LINKED_COPY.linkedNoLogin}`)
-      await view.click(LINKED_COPY.unlink)
-      expect(view.text()).toContain(LINKED_COPY.unlinkBody)
-      expect(document.activeElement?.textContent).toBe(LINKED_COPY.unlinkHeading)
-      await view.click(LINKED_COPY.cancel)
-      expect(document.activeElement?.textContent).toBe(LINKED_COPY.unlink)
-      expect(sendMessage.mock.calls.filter(([message]) => message.type === 'SUPPORTER_TWITCH_LINK')).toHaveLength(0)
-    } finally { view.cleanup() }
-  })
-
-  it('unlinks after the confirm', async () => {
-    stubWorker({ 'SUPPORTER_TWITCH_LINK:unlink': () => ({ type: 'SUPPORTER_TWITCH_LINK', ok: true }) })
-    const onUnlinked = vi.fn()
-    const view = await render(rows({ twitch: { linked: true, login: 'my_login' }, onUnlinked }))
-    try {
-      await view.click(LINKED_COPY.unlink)
-      const confirm = [...view.host.querySelectorAll<HTMLButtonElement>('[data-twitch-unlink-panel] button')].find(button => button.textContent === LINKED_COPY.unlinkConfirm)!
-      await act(async () => confirm.click())
-      expect(onUnlinked).toHaveBeenCalledOnce()
-      expect(view.host.querySelector('[role="status"]')?.textContent).toBe(LINKED_COPY.unlinked)
-    } finally { view.cleanup() }
-  })
-})
+// The "Linked to this membership" rows (Stripe email, Link Twitch) were
+// removed with the restore and pay-first copy, so their tests went too.

@@ -1,4 +1,5 @@
 import type { MomentReference } from '../ui/library/model.ts'
+import type { KeptGame } from '../shared/keptGame.ts'
 
 export interface PlaybackSample { time: number; clock: number; source: unknown; active: boolean }
 export function watchedProgress(start: number, end: number, source: unknown) {
@@ -23,7 +24,7 @@ const sourceOf = (video: HTMLVideoElement): unknown => video.currentSrc || video
  * Watch link. No page events can start capture.
  */
 export async function observeMomentPlayback(video: HTMLVideoElement | null, reference: MomentReference, start: number, end: number,
-  onRecorded?: () => void): Promise<void> {
+  onRecorded?: () => void, game?: KeptGame): Promise<void> {
   cancel?.()
   let cancelled = false
   cancel = () => { cancelled = true }
@@ -44,7 +45,7 @@ export async function observeMomentPlayback(video: HTMLVideoElement | null, refe
     if (cancelled || !video.isConnected || location.href !== url || performance.now() >= deadline || result === 'stop' || result === 'watched') {
       clearInterval(timer)
       if (!cancelled && video.isConnected && location.href === url && result === 'watched') {
-        void chrome.runtime.sendMessage({ type: 'MOMENT_CAPTURE', action: 'record', epoch: status.epoch, reference, watchedSeconds: 10 })
+        void chrome.runtime.sendMessage({ type: 'MOMENT_CAPTURE', action: 'record', epoch: status.epoch, reference, watchedSeconds: 10, ...(game ? { game } : {}) })
           .then(result => { if (result?.ok === true) onRecorded?.() }).catch(() => undefined)
       }
     }

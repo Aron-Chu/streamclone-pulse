@@ -9,21 +9,17 @@ import type { PulsePayload } from '../shared/messages.ts'
 import type { ExtensionRollup } from '../shared/messages.ts'
 import { resolvePinnedMomentPoint } from './chartSelectedMoment.ts'
 import {
-  MOMENT_SORT_OPTIONS,
   MOST_REACTED_VISIBLE_COUNT,
-  TOP_MOMENTS_SUBTITLE,
   TOP_MOMENTS_TITLE,
   liveHeatPointKey,
   resolveMostReactedHeat,
   sortLiveHeatPoints,
   type MomentSortMode,
 } from './mostReacted.ts'
-import { MyMomentsLink } from './momentBookmarks.tsx'
 import { PulseMomentRow, momentRowKey } from './PulseMomentRow.tsx'
 import { PulseSectionCard } from './PulseSectionCard.tsx'
-import { PulseThemedSelect } from './PulseThemedSelect.tsx'
+import { TopMomentsControls } from './TopMomentsControls.tsx'
 import { TopMomentCard } from './TopMomentCard.tsx'
-import { theme, tone } from './theme.ts'
 import type { JumpResult } from './jumpMomentAction.ts'
 
 export interface MostReactedSectionProps {
@@ -105,26 +101,16 @@ export function MostReactedSection({
 
   return (
     <PulseSectionCard
+      className="pulse-moments-island"
       title={TOP_MOMENTS_TITLE}
-      subtitle={TOP_MOMENTS_SUBTITLE}
-      titleAction={demoMode ? undefined : <MyMomentsLink />}
-      stackMeta
-      meta={
-        heat.visible ? (
-          <>
-            <span data-most-reacted-count="true" style={styles.momentCount}>
-              {heat.points.length} moment{heat.points.length === 1 ? '' : 's'}
-            </span>
-            <PulseThemedSelect
-              label="Sort"
-              value={sortMode}
-              options={MOMENT_SORT_OPTIONS}
-              ariaLabel="Sort top moments"
-              disabled={demoMode}
-              onChange={setSortMode}
-            />
-          </>
-        ) : undefined
+      titleAction={
+        <TopMomentsControls
+          sortMode={sortMode}
+          onSortChange={setSortMode}
+          showSort={heat.visible}
+          sortDisabled={demoMode}
+          showMyMoments={!demoMode}
+        />
       }
     >
       {!heat.visible && !pinnedMomentPoint ? (
@@ -132,12 +118,12 @@ export function MostReactedSection({
           data-testid="most-reacted-status"
           data-most-reacted-state={isCollectingMoments ? 'collecting' : 'empty'}
           role="status"
-          style={styles.status}
+          className="pulse-tm-status"
         >
-          <strong style={styles.statusTitle}>
+          <strong className="pulse-tm-status-title">
             {isCollectingMoments ? 'Collecting reaction moments' : 'No reaction moments yet'}
           </strong>
-          <span style={styles.statusText}>
+          <span className="pulse-tm-status-text">
             {isCollectingMoments
               ? `Top moments appear after enough chat and emote rollups are complete. ${heat.completedRollupCount} completed minute${heat.completedRollupCount === 1 ? '' : 's'} recorded.`
               : 'There are no qualifying chat or emote moments in this stream yet.'}
@@ -194,7 +180,7 @@ export function MostReactedSection({
         {listExpanded || hiddenPointCount > 0 ? (
           <button
             type="button"
-            style={styles.expandButton}
+            className="pulse-tm-more"
             disabled={demoMode}
             data-chart-action="true"
             data-most-reacted-expand="true"
@@ -206,7 +192,7 @@ export function MostReactedSection({
                 ? 'Show less'
                 : `Show ${hiddenPointCount} more moment${hiddenPointCount === 1 ? '' : 's'}`}
             </span>
-            <span style={styles.expandChevron} aria-hidden="true">
+            <span className="pulse-tm-chevron" aria-hidden="true">
               {listExpanded ? '▾' : '▸'}
             </span>
           </button>
@@ -217,32 +203,5 @@ export function MostReactedSection({
 }
 
 const styles: Record<string, CSSProperties> = {
-  momentCount: { color: theme.textMuted, fontSize: 11, fontVariantNumeric: 'tabular-nums', marginRight: 6 },
   momentList: { display: 'grid', gap: 4 },
-  status: {
-    background: tone('rgba(255, 255, 255, 0.035)'),
-    border: `1px solid ${tone('rgba(255, 255, 255, 0.08)')}`,
-    borderRadius: 8,
-    display: 'grid',
-    gap: 4,
-    padding: '10px 12px',
-  },
-  statusTitle: { color: theme.textSecondary, fontSize: 11, fontWeight: 800 },
-  statusText: { color: theme.textMuted, fontSize: 11, lineHeight: 1.4 },
-  expandButton: {
-    alignItems: 'center',
-    background: 'transparent',
-    border: 0,
-    color: theme.accentSoft,
-    cursor: 'pointer',
-    display: 'flex',
-    fontSize: 12,
-    fontWeight: 700,
-    gap: 4,
-    // The section's 12 px grid gap, plus its own 2 px.
-    marginTop: 14,
-    padding: '4px 0',
-    width: '100%',
-  },
-  expandChevron: { fontSize: 11, lineHeight: 1 },
 }

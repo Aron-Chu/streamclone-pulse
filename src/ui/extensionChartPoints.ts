@@ -46,7 +46,8 @@ export function chartBucketRanges(
  * The bucket representative is a REAL minute, returned unmodified. An earlier
  * version overrode `viewerCount` with the bucket maximum, which paired one
  * minute's chat with another minute's viewer sample and made the viewer line
- * spiky at long windows.
+ * spiky at long windows. The chat and emote lanes draw their own per-bucket
+ * peaks from `bucketLanePeaks` (chartViewport.ts) instead of patching this pick.
  */
 export function downsampleRollupsForChart(
   rollups: ExtensionRollup[],
@@ -75,6 +76,17 @@ export function downsampleRollupsForChart(
     out.push(best)
   }
   return out
+}
+
+/**
+ * Emote lane top: the nearest-rank 95th percentile of the plotted values
+ * × 1.25, never above the true max. Under 20 values, or on a flat stream, that
+ * is the max itself, so only an outlier flood is clipped at the lane top.
+ */
+export function emoteLaneAxisMax(values: ReadonlyArray<number | null>): number {
+  const sorted = values.filter((value): value is number => (value ?? 0) > 0).sort((a, b) => a - b)
+  if (sorted.length === 0) return 1
+  return Math.min(sorted[sorted.length - 1]!, sorted[Math.ceil(sorted.length * 0.95) - 1]! * 1.25)
 }
 
 export function nearestRollupForOffset(

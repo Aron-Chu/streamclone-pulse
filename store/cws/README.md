@@ -1,5 +1,12 @@
 # Chrome Web Store assets (StreamPulse)
 
+December 2 source in development: **0.3.0** (pick the top of the live panel,
+Arrange, My Moments in the panel, chat effects, smoother charts). Manifests,
+root package/lock metadata and the current release-notes entry read `0.3.0`.
+Its notes are `unreleased` with no `releasedAt`, so store packaging fails
+closed. Nothing is packaged, uploaded or submitted, and no release date is
+set. The 0.2.8 checkpoint below is the last one sent to a store.
+
 November 16 source candidate: **0.2.8**, a Firefox desktop-only correction
 that retains Firefox 140 ESR support and includes the React build hardening.
 The release notes are dated November 16 for packaging. Store approval is
@@ -179,7 +186,7 @@ May still include optional localhost hosts for local BFF debugging. That is **no
 | Permission / host | Why retained |
 |-------------------|--------------|
 | `storage` | Settings, short-lived caches, and device-only bookmarks, notes and watched history |
-| `scripting` | MAIN-world page inspection for live/VOD metadata; on-demand packaged files (`content/supporter-card.js`, `content/moment-frames.js`, `content/catch-me-up.js`, `content/quick-settings.js`); popup avatar and panel-shown reads |
+| `scripting` | MAIN-world page inspection for live/VOD metadata; on-demand packaged files (`content/afterglow.js`, `content/wallpaper.js`, `content/moment-frames.js`, `content/catch-me-up.js`, `content/settings-window.js`); popup avatar and panel-shown reads |
 | `https://api.streampulse.stream/*` | Hosted Pulse API |
 | `https://*.twitch.tv/*` | Content-script / scripting injection on Twitch hosts (www, m, clips, …), and the popup reading the active Twitch tab's URL. Wildcard also covers `gql.twitch.tv` for extension-origin network access, but GQL discovery runs in page MAIN world without a separate `gql.twitch.tv` host entry. |
 

@@ -4,8 +4,10 @@ import {
   CANONICAL_PORTAL_ORIGIN,
   COMMUNITY_LINKS,
   deviceLinkWithCode,
+  HELP_LINKS,
   POLICY_LINKS,
   portalOriginOrCanonical,
+  PREVIEW_LINKS,
   productLink,
 } from '../src/shared/portalLinks.ts'
 import { contentScriptModules } from './helpers/contentGraph.ts'
@@ -52,6 +54,11 @@ describe('portal link registry', () => {
     expect(POLICY_LINKS.refunds).toBe(`${CANONICAL_PORTAL_ORIGIN}/refunds`)
   })
 
+  it('keeps the BrainChat preview link on its fixed, slash-free production page', () => {
+    // BrainChat is not out: the website page says so. A dev origin never rewrites it.
+    expect(PREVIEW_LINKS).toEqual({ brainchat: `${CANONICAL_PORTAL_ORIGIN}/brainchat` })
+  })
+
   it('keeps the community links on fixed, slash-free production pages', () => {
     // The extension's contract with the website: /feedback holds the private
     // feedback form and /discord holds the invite. A dev origin never rewrites them.
@@ -62,6 +69,19 @@ describe('portal link registry', () => {
       expect(url.search).toBe('')
       expect(url.hash).toBe('')
     }
+  })
+
+  it('keeps the help and status links on fixed, untracked production pages', () => {
+    // The settings "?" links open a section of /help; the top bar's failure
+    // state links to /status. Written once in siteUrls.ts, which the panel reads.
+    expect(HELP_LINKS).toEqual({
+      help: `${CANONICAL_PORTAL_ORIGIN}/help`,
+      install: `${CANONICAL_PORTAL_ORIGIN}/help#install`,
+      coverage: `${CANONICAL_PORTAL_ORIGIN}/help#coverage`,
+      fix: `${CANONICAL_PORTAL_ORIGIN}/help#fix`,
+      status: `${CANONICAL_PORTAL_ORIGIN}/status`,
+    })
+    for (const link of Object.values(HELP_LINKS)) expect(new URL(link).search).toBe('')
   })
 
   it('resolves product links against a configured dev portal origin', () => {
@@ -163,9 +183,11 @@ describe('website routes', () => {
     expect(prerendered).toContain('/privacy')
     expect(rewritten).toContain('/account/link-device')
 
-    // Every page path portalLinks.ts writes: policy, community and product links.
-    const linked = [...new Set([...readFileSync('src/shared/portalLinks.ts', 'utf8').matchAll(/(?:\$\{CANONICAL_PORTAL_ORIGIN\}|')(\/[a-z][\w/-]*)[`']/g)].map(match => match[1]))]
-    for (const link of [...Object.values(POLICY_LINKS), ...Object.values(COMMUNITY_LINKS), productLink('supporter'), productLink('billing'), productLink('signIn'), productLink('linkDevice')]) {
+    // Every page path portalLinks.ts and siteUrls.ts write: policy, community,
+    // help, preview and product links.
+    const source = ['src/shared/portalLinks.ts', 'src/shared/siteUrls.ts'].map(file => readFileSync(file, 'utf8')).join('\n')
+    const linked = [...new Set([...source.matchAll(/(?:\$\{(?:CANONICAL_PORTAL_ORIGIN|SITE_ORIGIN)\}|')(\/[a-z][\w/-]*)[`']/g)].map(match => match[1]))]
+    for (const link of [...Object.values(POLICY_LINKS), ...Object.values(COMMUNITY_LINKS), ...Object.values(HELP_LINKS), ...Object.values(PREVIEW_LINKS), productLink('supporter'), productLink('billing'), productLink('signIn'), productLink('linkDevice'), productLink('account')]) {
       expect(linked, 'the path scan missed a registry link').toContain(new URL(link).pathname)
     }
 
@@ -184,7 +206,10 @@ describe('content bundle', () => {
   // literal (`${C}/discord`), so a full 'streampulse.stream/discord' string never
   // appears in any build. Match the bare path, at a path-segment end so
   // '/supporter' is not read as '/support'.
-  const markers = ['/refunds', '/terms', '/privacy', '/discord', '/support', '/feedback']
+  // '/discord' is not a marker: since D1/D2 (board settings-motion) the panel
+  // bar's Discord icon is a real link to the website's /discord page, written
+  // once in siteUrls.ts, so twitch.js carries that one path on purpose.
+  const markers = ['/refunds', '/terms', '/privacy', '/support', '/feedback']
   const pathSegment = (marker: string) => new RegExp(`${marker}(?![\\w-])`)
 
   it('matches a marker only at a path-segment end', () => {

@@ -1,3 +1,5 @@
+import { PULSE_HOST_Z_INDEX } from '../ui/overlayStyles.ts'
+
 /** Non-destructive Twitch DOM tweaks while Pulse sidebar snap is active. */
 
 
@@ -167,4 +169,24 @@ export function applyTwitchSidebarChromeHides(active: boolean, hideMessages = fa
 
   document.head.appendChild(style)
 
+}
+
+/**
+ * Twitch draws its live-now toast, like its other onsite notifications, inside the top nav: a flex item at z-index
+ * 1000, so the Pulse hosts above it covered the toast where it hangs over the chat header. While a toast shows, the
+ * nav goes above the hosts and stays under Twitch's menus and dialogs (5000). The nav band never overlaps a host,
+ * and theatre mode hides it.
+ */
+export const TWITCH_NOTIFICATION_LIFT_STYLE_ID = 'streamclone-pulse-notification-lift'
+export const TWITCH_TOAST_NAV_SELECTOR = '.top-nav:has(.onsite-notifications-toast-manager > *)'
+
+export function liftTwitchNotifications(on: boolean): void {
+  if (typeof document === 'undefined') return
+  const existing = document.getElementById(TWITCH_NOTIFICATION_LIFT_STYLE_ID)
+  if (!on) { existing?.remove(); return }
+  if (existing) return
+  const style = document.createElement('style')
+  style.id = TWITCH_NOTIFICATION_LIFT_STYLE_ID
+  style.textContent = `${TWITCH_TOAST_NAV_SELECTOR} { z-index: ${PULSE_HOST_Z_INDEX + 2} !important; }`
+  document.head.appendChild(style)
 }

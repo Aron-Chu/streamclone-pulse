@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { sendBackgroundMessage } from '../content/bridge.ts'
 import { CHAT_BADGE_CONSENT_VERSION, type ChatBadgeActionError } from '../shared/chatBadges.ts'
 import type { SupporterEntitlement } from '../shared/supporterAccount.ts'
 import { SUPPORTER_TENURES, type SupporterPaintStyle, type SupporterTenure } from '../shared/supporterPaint.ts'
 import { finishVars } from '../supporter/kit.ts'
-import { PulseSectionCard } from '../ui/PulseSectionCard.tsx'
 import type { SupporterFinishId } from '../ui/supporterFinish.ts'
+import { PulseSectionCard } from '../ui/PulseSectionCard.tsx'
 import { SupporterCardTag } from './SupporterCardTag.tsx'
 import { TwitchGlitch } from './TwitchAccountConnection.tsx'
 import { useChatBadgeListReceived, type ChatBadgeReply } from './useChatBadges.ts'
@@ -32,6 +32,8 @@ export const CHAT_BADGE_CONSENT_COPY = {
 
 export const CHAT_BADGE_COPY = {
   title: 'Seen in chat',
+  /** The folded row's line (S1, 29 Nov), then its state: "all off" while off, as on the board. */
+  fold: 'What other StreamPulse viewers see next to your name',
   lead: 'Show my crest and paint to other StreamPulse viewers in chat',
   off: 'Off. Only you see your crest and paint.',
   turnedOff: 'Off. Your entry will leave future lists; cached copies may take time to refresh.',
@@ -114,6 +116,38 @@ function PublicTag({ state }: { state: keyof typeof CHAT_BADGE_TAGS }) {
   return <SupporterCardTag audience="public" tone={state === 'on' ? 'on' : state === 'pending' ? 'pending' : state === 'unknown' ? 'unknown' : undefined}>{`Public · ${CHAT_BADGE_TAGS[state]}`}</SupporterCardTag>
 }
 
+/** The folded row's state after its line: "all off" while off, as on the board, otherwise the card's own tag. */
+const FOLD_STATE: Record<keyof typeof CHAT_BADGE_TAGS, string> = {
+  off: 'all off', pending: 'pending', on: 'on', paused: 'paused', renew: 'needs your OK', unknown: 'can’t check right now',
+}
+
+/**
+ * Seen in chat folded into one row (S1, 29 Nov): its name, what it is about and
+ * its state, and a chevron that opens the card as it was. Folding hides
+ * nothing that changes: every control stays inside, unchanged.
+ */
+function SeenInChatFold({ state, children }: { state: keyof typeof CHAT_BADGE_TAGS; children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  const id = useId()
+  return (
+    <PulseSectionCard className={`pulse-chat-badge-card pulse-chat-badge-fold${open ? ' is-open' : ''}`}>
+      <h3 className="pulse-chat-badge-fold-title">
+        <button type="button" id={`${id}-title`} aria-expanded={open} aria-controls={`${id}-body`} onClick={() => setOpen(value => !value)}>
+          <span className="pulse-chat-badge-fold-text">
+            <b>{CHAT_BADGE_COPY.title}</b>
+            <span>{CHAT_BADGE_COPY.fold} · {FOLD_STATE[state]}</span>
+          </span>
+          <svg className="pulse-chat-badge-fold-chev" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        </button>
+      </h3>
+      <div className="pulse-chat-badge-fold-body" id={`${id}-body`} hidden={!open}>
+        <div className="pulse-chat-badge-fold-tag"><PublicTag state={state} /></div>
+        {children}
+      </div>
+    </PulseSectionCard>
+  )
+}
+
 /**
  * The two chat lines this card is about: what StreamPulse viewers would see,
  * drawn with the overlay's own paint and crest styles, and the normal line
@@ -190,7 +224,7 @@ export function SupporterChatBadgeControls({ entitlement, unavailable = false, l
     // A failed read is not Off: say so, with the last state this browser saw.
     if (!unavailable || !lastKnown) return null
     return (
-      <PulseSectionCard title={CHAT_BADGE_COPY.title} headingLevel={3} className="pulse-chat-badge-card" titleAction={<PublicTag state="unknown" />}>
+      <SeenInChatFold state="unknown">
         <div className="pulse-chat-badge" data-chat-badge-state="unknown">
           <p className="pulse-settings-hint" role="status">{CHAT_BADGE_COPY.unknown}{lastKnown === 'on' ? ` ${CHAT_BADGE_COPY.lastKnownOn}` : ''}</p>
           {link?.checkAgain ? <div className="pulse-account-link-actions pulse-journey-actions">
@@ -200,7 +234,7 @@ export function SupporterChatBadgeControls({ entitlement, unavailable = false, l
             }}>{checking ? CHAT_BADGE_COPY.checking : CHAT_BADGE_COPY.checkAgain}</button>
           </div> : null}
         </div>
-      </PulseSectionCard>
+      </SeenInChatFold>
     )
   }
   if (!visible) return null
@@ -256,7 +290,7 @@ export function SupporterChatBadgeControls({ entitlement, unavailable = false, l
   const reviewShown = canReview && !confirming
 
   return (
-    <PulseSectionCard title={CHAT_BADGE_COPY.title} headingLevel={3} className="pulse-chat-badge-card" titleAction={<PublicTag state={PHASE_TAG[phase]} />}>
+    <SeenInChatFold state={PHASE_TAG[phase]}>
       <div className="pulse-chat-badge" data-chat-badge-state={phase}>
         <p className="pulse-supporter-detail">{CHAT_BADGE_COPY.lead}</p>
         <ChatPreview look={look} login={login} live={phase === 'on'} />
@@ -280,6 +314,6 @@ export function SupporterChatBadgeControls({ entitlement, unavailable = false, l
         </div> : null}
         {notice ? <p className="pulse-settings-hint" role="alert">{notice}</p> : null}
       </div>
-    </PulseSectionCard>
+    </SeenInChatFold>
   )
 }

@@ -59,7 +59,7 @@ function preserveRecentAuthoritativeFields(
   return next as unknown as PulsePayload
 }
 
-function samePayloadValue(a: unknown, b: unknown): boolean {
+export function samePayloadValue(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true
   if (a === null || b === null || typeof a !== typeof b) return false
   if (typeof a !== 'object' || typeof b !== 'object') return false

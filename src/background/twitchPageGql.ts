@@ -174,7 +174,8 @@ export async function vodFrameInTab(tabId: number, vodId: string, seconds: numbe
   try {
     const page = await runInPageAsync(tabId, vodFrameInPage, [vodId, seconds, height])
     if (!page || 'error' in page) return page
-    return page.image.startsWith('data:image/jpeg;base64,') && page.image.length < 400_000 ? page : { error: 'bad_image' }
+    // JPEG SOI bytes FF D8 FF encode to base64 prefix /9j/
+    return page.image.startsWith('data:image/jpeg;base64,/9j/') && page.image.length < 400_000 ? page : { error: 'bad_image' }
   } catch (error) {
     return { error: error instanceof Error ? error.message : 'inject_failed' }
   }

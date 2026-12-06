@@ -20,9 +20,8 @@ describe('chart motion and accessibility chrome', () => {
   it('does not make disabled actions look interactive on hover', () => {
     for (const selector of [
       '.pulse-action-chip:hover:not(:disabled)',
-      '.pulse-analytics-hub-cta:hover:not(:disabled)',
+      '.pulse-primary-btn:hover:not(:disabled,[aria-disabled="true"],[aria-busy="true"])',
       '.pulse-chart-zoom-button:hover:not(:disabled)',
-      '.pulse-past-vod-action:hover:not(:disabled)',
       '.pulse-sidebar-tab:not(.active):hover:not(:disabled)',
     ]) {
       expect(shadowStyles).toContain(selector)

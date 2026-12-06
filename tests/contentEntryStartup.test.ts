@@ -26,8 +26,8 @@ type WorkerMessage = { type: string; login?: string }
 const sent: WorkerMessage[] = []
 let reply: (message: WorkerMessage) => Promise<unknown> = async () => ({ ok: true })
 let stored: Record<string, unknown> = {}
-/** A storage key whose reads wait until `release` runs. */
-let heldKey: string | null = null
+/** Storage keys whose reads wait until `release` runs. */
+let heldKey: string | string[] | null = null
 let release: (() => void) | null = null
 let startup: { sent: WorkerMessage[]; mounted: unknown[] } = { sent: [], mounted: [] }
 
@@ -73,7 +73,7 @@ describe('content entry startup', () => {
       get: async (keys: string | string[]) => {
         const list = typeof keys === 'string' ? [keys] : keys
         const values = Object.fromEntries(list.filter(key => key in stored).map(key => [key, stored[key]]))
-        if (heldKey && list.includes(heldKey)) {
+        if (heldKey !== null && [heldKey].flat().some(key => list.includes(key))) {
           return new Promise(resolve => { release = () => resolve(values) })
         }
         return values
@@ -131,14 +131,31 @@ describe('content entry startup', () => {
   })
 
   it('asks for the chart before the auto-track settings are read', async () => {
+    // Only the local stack reads them.
+    stored = { backendUrl: 'http://localhost:8081', localBackendOptIn: true }
     heldKey = 'autoTrackPolicy'
-    await navigate('/heldchan', 400)
-    expect(pulseRequests('heldchan')).toHaveLength(1)
-    expect(mountedPayloads('heldchan')).toEqual([null])
+    try {
+      await navigate('/heldchan', 400)
+      expect(pulseRequests('heldchan')).toHaveLength(1)
+      expect(mountedPayloads('heldchan')).toEqual([null])
 
-    release?.()
-    await flushMicrotasks()
-    expect(mountedPayloads('heldchan').at(-1)).toMatchObject({ login: 'heldchan' })
+      release?.()
+      await flushMicrotasks()
+      expect(mountedPayloads('heldchan').at(-1)).toMatchObject({ login: 'heldchan' })
+    } finally {
+      stored = {}
+    }
+  })
+
+  it('on the hosted backend, the answer follows the empty panel with no settings read between', async () => {
+    // A read there would let the worker's copy of the answer draw it first,
+    // and the answer's panel then draw it again. No panel up: the quick-answer path.
+    await navigate('/directory')
+    heldKey = ['autoTrackPolicy', 'watchlist']
+    await navigate('/hostedchan', 400)
+    expect(pulseRequests('hostedchan')).toHaveLength(1)
+    expect(mountedPayloads('hostedchan')).toEqual([null, expect.objectContaining({ login: 'hostedchan' })])
+    expect(release).toBeNull()
   })
 
   it('a same-route URL rewrite never cancels the load in flight', async () => {

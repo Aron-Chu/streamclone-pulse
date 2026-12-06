@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { CHAT_BADGES_SCRIPT_FILE, CHAT_BADGES_SCRIPT_ID, notifyChatBadgeTabs, reconcileChatBadgeScript, type ChatBadgeScripting } from '../src/background/chatBadgeScript.ts'
+import { CHAT_EFFECTS_SCRIPT } from '../src/background/chatEffectsRuntime.ts'
 
 describe('Seen in chat script registration', () => {
   function scripting(registered = false) {
@@ -47,6 +48,18 @@ describe('Seen in chat script registration', () => {
     api.unregisterContentScripts.mockRejectedValueOnce(new Error('browser unavailable'))
     expect(await reconcileChatBadgeScript(api, tabs, false)).toBe('error')
     expect(await reconcileChatBadgeScript(api, tabs, false)).toBe('unregistered')
+  })
+
+  it('registers chat effects under their own id and file, not mistaking the crests for them', async () => {
+    // The crests are registered; that must not read as chat effects being registered.
+    const api = scripting(true)
+    expect(CHAT_EFFECTS_SCRIPT).toEqual({ id: 'pulse-chat-effects', file: 'content/chat-effects.js' })
+    expect(await reconcileChatBadgeScript(api, tabs, true, CHAT_EFFECTS_SCRIPT)).toBe('registered')
+    expect(api.getRegisteredContentScripts).toHaveBeenCalledWith({ ids: ['pulse-chat-effects'] })
+    expect(api.registerContentScripts).toHaveBeenCalledWith([{ id: 'pulse-chat-effects', matches: ['https://www.twitch.tv/*'], js: ['content/chat-effects.js'], runAt: 'document_idle', allFrames: false, world: 'ISOLATED', persistAcrossSessions: true }])
+    expect(api.executeScript.mock.calls.map(([injection]) => injection.files)).toEqual([['content/chat-effects.js'], ['content/chat-effects.js']])
+    expect(await reconcileChatBadgeScript(api, tabs, false, CHAT_EFFECTS_SCRIPT)).toBe('unregistered')
+    expect(api.unregisterContentScripts).toHaveBeenCalledWith({ ids: ['pulse-chat-effects'] })
   })
 
   it('does not inject into open tabs when registration fails', async () => {

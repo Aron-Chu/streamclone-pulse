@@ -6,12 +6,15 @@ import { loadManifestForTarget, manifestForTwitchSignInStage, resolveSupporterBa
 import { resolveChatBadgeDevKeys } from './scripts/chat-badge-keys.mjs'
 import { reactDomNoInnerHtml } from './scripts/lib/react-dom-inner-html.mjs'
 import { extensionBuildId, extensionReleasePreview, extensionResolve, extensionTarget, isStoreBuild, sharedOutput } from './vite.shared.ts'
+import { settingsPageCss } from './vite.settingsCss.ts'
 
 const root = __dirname
 const supporterBackendOrigin = resolveSupporterBackendOrigin(extensionTarget)
 // Same stage in every bundle (vite.content.config.ts too); the content script
 // reads it only to pick its copy and carries no sign-in code.
 const twitchSignInStage = resolveTwitchSignInStage(extensionTarget)
+// Account card download and delete: off unless the build asks for it (src/shared/accountSelfService.ts).
+const accountSelfService = process.env.PULSE_EXTENSION_ACCOUNT_SELF_SERVICE === 'on'
 
 function copyToDist(rootDir: string, relativePath: string): void {
   const src = resolve(rootDir, relativePath)
@@ -26,17 +29,31 @@ function chromeExtensionPlugin() {
     async closeBundle() {
       // One-shot builds: content IIFE via dedicated config (dev watch uses the same file).
       await viteBuild({ configFile: resolve(__dirname, 'vite.content.config.ts') })
-      // The Supporter card's stage, injected on demand; never part of content/twitch.js.
-      await viteBuild({ configFile: resolve(__dirname, 'vite.supporterCard.config.ts') })
+      // The Afterglow header look and the Moment Card drawer, injected on demand; never part of content/twitch.js.
+      await viteBuild({ configFile: resolve(__dirname, 'vite.afterglow.config.ts') })
+      // A Supporter's panel wallpaper, injected when the panel shows one; never part of content/twitch.js.
+      await viteBuild({ configFile: resolve(__dirname, 'vite.wallpaper.config.ts') })
       // Isolated from the main Twitch bundle; the worker registers it only
       // when a trusted list has entries to show.
       await viteBuild({ configFile: resolve(__dirname, 'vite.chatBadges.config.ts') })
+      // Chat effects (`gold:wave: hi`), registered while the viewer has them on; never part of content/twitch.js.
+      await viteBuild({ configFile: resolve(__dirname, 'vite.chatEffects.config.ts') })
       // Moment pictures, injected while Pulse shows; never part of content/twitch.js.
       await viteBuild({ configFile: resolve(__dirname, 'vite.momentFrames.config.ts') })
       // A stream recap's Catch me up block, injected with the recap; never part of content/twitch.js.
       await viteBuild({ configFile: resolve(__dirname, 'vite.catchMeUp.config.ts') })
-      // The panel's Quick settings view, injected when the panel is first used; never part of content/twitch.js.
-      await viteBuild({ configFile: resolve(__dirname, 'vite.quickSettings.config.ts') })
+      // The panel's Settings window, injected when the gear is first reached; never part of content/twitch.js.
+      await viteBuild({ configFile: resolve(__dirname, 'vite.settingsWindow.config.ts') })
+      // The panel's Stream recap and Past streams, injected when the panel first shows either; never part of content/twitch.js.
+      await viteBuild({ configFile: resolve(__dirname, 'vite.recap.config.ts') })
+      // The panel's edit mode (hold to move), injected on the first hold or Arrange press; never part of content/twitch.js.
+      await viteBuild({ configFile: resolve(__dirname, 'vite.panelArrange.config.ts') })
+      // The top of the live panel (the emote tube and its widgets), injected when the panel first shows it; never part of content/twitch.js.
+      await viteBuild({ configFile: resolve(__dirname, 'vite.topSlot.config.ts') })
+      // My Moments in the panel (this channel's saves), injected the first time its bookmark is used; never part of content/twitch.js.
+      await viteBuild({ configFile: resolve(__dirname, 'vite.myMoments.config.ts') })
+      // Your streamers (a widget for the top), injected the first time it is on top; part of neither twitch.js nor top-slot.js.
+      await viteBuild({ configFile: resolve(__dirname, 'vite.streamers.config.ts') })
 
       const dist = resolve(__dirname, 'dist')
       mkdirSync(dist, { recursive: true })
@@ -46,7 +63,9 @@ function chromeExtensionPlugin() {
         resolve(dist, 'extension-target.json'),
         JSON.stringify({ buildId: extensionBuildId, target: extensionTarget, version: manifest.version, supporterBackendOrigin }, null, 2),
       )
-      const pages = ['popup/index.html', 'options/index.html'] as const
+      // window-frame: My Moments framed in the panel's Settings window (src/windowFrame/).
+      // window-frame/supporter: Supporter framed in the same window (board supporter-door ★2A).
+      const pages = ['popup/index.html', 'options/index.html', 'window-frame/index.html', 'window-frame/supporter.html'] as const
       for (const page of pages) {
         copyToDist(__dirname, page)
       }
@@ -59,8 +78,9 @@ function chromeExtensionPlugin() {
 }
 
 export default defineConfig({
-  // reactDomNoInnerHtml: popup/options share React DOM through chunks/momentArrival.js (Firefox add-on lint).
-  plugins: [reactDomNoInnerHtml(), react(), chromeExtensionPlugin()],
+  // reactDomNoInnerHtml: popup/options share React DOM through a shared chunk (Firefox add-on lint).
+  // settingsPageCss: the settings page's injected stylesheets ship minified, without rules nothing here can match (vite.settingsCss.ts).
+  plugins: [reactDomNoInnerHtml(), react(), settingsPageCss(), chromeExtensionPlugin()],
   resolve: extensionResolve(),
   define: {
     __EXTENSION_STORE_BUILD__: JSON.stringify(isStoreBuild),
@@ -72,6 +92,7 @@ export default defineConfig({
     __EXTENSION_BUILD_ID__: JSON.stringify(extensionBuildId),
     __EXTENSION_RELEASE_PREVIEW__: JSON.stringify(extensionReleasePreview),
     __TWITCH_SIGNIN_STAGE__: JSON.stringify(twitchSignInStage),
+    __ACCOUNT_SELF_SERVICE__: JSON.stringify(accountSelfService),
     __CHAT_BADGE_DEV_KEYS__: JSON.stringify(resolveChatBadgeDevKeys(extensionTarget)),
   },
   build: {
@@ -85,6 +106,8 @@ export default defineConfig({
           __dirname,
           isStoreBuild ? 'src/options/storeOptions.tsx' : 'src/options/options.tsx',
         ),
+        'window-frame/window-frame': resolve(__dirname, 'src/windowFrame/windowFrame.tsx'),
+        'window-frame/supporter': resolve(__dirname, 'src/windowFrame/supporterFrame.tsx'),
       },
       output: sharedOutput,
     },

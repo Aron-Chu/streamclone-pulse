@@ -3,6 +3,10 @@ export const CHAT_BADGES_SCRIPT_FILE = 'content/chat-badges.js'
 export const CHAT_BADGES_SCRIPT_ID = 'pulse-chat-badges'
 export const CHAT_BADGES_TAB_PATTERN = 'https://www.twitch.tv/*'
 
+/** A lazily registered Twitch chat script: the crests (default) or chat effects. */
+export interface ChatScriptSpec { id: string; file: string }
+const CHAT_BADGES_SCRIPT: ChatScriptSpec = { id: CHAT_BADGES_SCRIPT_ID, file: CHAT_BADGES_SCRIPT_FILE }
+
 type Registered = { id: string }
 export type ChatBadgeScripting = {
   getRegisteredContentScripts: (filter?: { ids?: string[] }) => Promise<Registered[]>
@@ -25,19 +29,19 @@ export type ChatBadgeTabs = {
  * Top frame, isolated world, the extension's existing `scripting` permission
  * and Twitch host access: no new permission and no manifest change.
  */
-export async function reconcileChatBadgeScript(scripting: ChatBadgeScripting, tabs: ChatBadgeTabs, want: boolean): Promise<'registered' | 'unregistered' | 'unchanged' | 'error'> {
+export async function reconcileChatBadgeScript(scripting: ChatBadgeScripting, tabs: ChatBadgeTabs, want: boolean, script: ChatScriptSpec = CHAT_BADGES_SCRIPT): Promise<'registered' | 'unregistered' | 'unchanged' | 'error'> {
   let registered = false
   try {
-    registered = (await scripting.getRegisteredContentScripts({ ids: [CHAT_BADGES_SCRIPT_ID] })).some(script => script.id === CHAT_BADGES_SCRIPT_ID)
+    registered = (await scripting.getRegisteredContentScripts({ ids: [script.id] })).some(found => found.id === script.id)
   } catch {
     return 'error'
   }
   if (want && !registered) {
     try {
       await scripting.registerContentScripts([{
-        id: CHAT_BADGES_SCRIPT_ID,
+        id: script.id,
         matches: [CHAT_BADGES_TAB_PATTERN],
-        js: [CHAT_BADGES_SCRIPT_FILE],
+        js: [script.file],
         runAt: 'document_idle',
         allFrames: false,
         world: 'ISOLATED',
@@ -48,13 +52,13 @@ export async function reconcileChatBadgeScript(scripting: ChatBadgeScripting, ta
     }
     const open = await tabs.query({ url: CHAT_BADGES_TAB_PATTERN }).catch(() => [])
     await Promise.all(open.map(tab => typeof tab.id === 'number'
-      ? scripting.executeScript({ target: { tabId: tab.id }, world: 'ISOLATED', files: [CHAT_BADGES_SCRIPT_FILE] }).catch(() => undefined)
+      ? scripting.executeScript({ target: { tabId: tab.id }, world: 'ISOLATED', files: [script.file] }).catch(() => undefined)
       : undefined))
     return 'registered'
   }
   if (!want && registered) {
     try {
-      await scripting.unregisterContentScripts({ ids: [CHAT_BADGES_SCRIPT_ID] })
+      await scripting.unregisterContentScripts({ ids: [script.id] })
     } catch {
       return 'error'
     }

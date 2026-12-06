@@ -13,7 +13,7 @@ function loadManifest(name: string) {
     host_permissions?: string[]
     optional_host_permissions?: string[]
     content_scripts?: Array<{ matches?: string[] }>
-    web_accessible_resources?: Array<{ resources?: string[]; matches?: string[] }>
+    web_accessible_resources?: Array<{ resources?: string[]; matches?: string[]; use_dynamic_url?: boolean }>
     version?: string
   }
 }
@@ -42,6 +42,14 @@ const EXPECTED_CONTENT_SCRIPT_MATCHES = ['https://*.twitch.tv/*']
 const EXPECTED_WEB_ACCESSIBLE_RESOURCES = [{
   resources: ['content/shadow.css'],
   matches: EXPECTED_CONTENT_SCRIPT_MATCHES,
+}]
+// Chromium builds also frame My Moments in the panel's Settings window: only on
+// www.twitch.tv, and only at the per-session address a content script knows.
+// Firefox keeps the StreamPulse page button (not checked there yet).
+const EXPECTED_CHROMIUM_WEB_ACCESSIBLE_RESOURCES = [...EXPECTED_WEB_ACCESSIBLE_RESOURCES, {
+  resources: ['window-frame/index.html', 'window-frame/supporter.html'],
+  matches: ['https://www.twitch.tv/*'],
+  use_dynamic_url: true,
 }]
 
 describe('manifest targets', () => {
@@ -106,7 +114,7 @@ describe('manifest targets', () => {
       const manifest = loadManifest(name)
       const matches = manifest.content_scripts?.flatMap((entry) => entry.matches ?? []) ?? []
       expect(matches).toEqual(EXPECTED_CONTENT_SCRIPT_MATCHES)
-      expect(manifest.web_accessible_resources).toEqual(EXPECTED_WEB_ACCESSIBLE_RESOURCES)
+      expect(manifest.web_accessible_resources).toEqual(name === 'firefox.json' ? EXPECTED_WEB_ACCESSIBLE_RESOURCES : EXPECTED_CHROMIUM_WEB_ACCESSIBLE_RESOURCES)
     }
   })
 })

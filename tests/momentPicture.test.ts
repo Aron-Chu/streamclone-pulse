@@ -36,8 +36,8 @@ describe('moment pictures', () => {
   })
 
   it('names the game on screen at an offset, with its box art', () => {
-    expect(gameAtOffset(games, 100)).toEqual({ name: 'Just Chatting', art: expect.stringContaining('509658') })
-    expect(gameAtOffset(games, 1_900)).toEqual({ name: 'Minecraft', art: expect.stringContaining('27471') })
+    expect(gameAtOffset(games, 100)).toEqual({ name: 'Just Chatting', art: expect.stringContaining('509658'), categoryId: '509658' })
+    expect(gameAtOffset(games, 1_900)).toEqual({ name: 'Minecraft', art: expect.stringContaining('27471'), categoryId: '27471' })
   })
 
   it('the latest game covers a live stream past its last known duration', () => {

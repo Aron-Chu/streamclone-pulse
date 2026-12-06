@@ -80,6 +80,15 @@ export interface LiveHeatPoint {
   reasonLabel: string
   chatCount: number
   emoteCount: number
+  /**
+   * True when the source left the chat count out: `chatCount` then holds 0 for
+   * sorting only, and the line shows "—" (guardrail policy, "unknown").
+   */
+  chatCountUnknown?: boolean
+  /** True when the source left the emote count out, as for `chatCountUnknown`. */
+  emoteCountUnknown?: boolean
+  /** True when Pulse did not read this minute, so its zeros are not quiet ("No chat read"). */
+  missing?: boolean
   topEmotes: LiveHeatEmote[]
   collecting: boolean
   viewerCount?: number

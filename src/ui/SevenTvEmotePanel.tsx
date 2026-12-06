@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { useReducedMotion } from './motion/useReducedMotion.ts'
+import { EASE_OUT } from './motion/curves.ts'
 import type { ExtensionEmote, ExtensionRollup } from '../shared/messages.ts'
 import {
   emoteActivityInRollups,
@@ -117,26 +118,22 @@ export function SevenTvEmotePanel({
               title={`Top emotes: ${previewNames}`}
               aria-label={`Top emotes: ${previewNames}`}
             >
-              {previewEmotes.map(emote => {
-                const selIdx = normalizedSelectedKeys.indexOf(emoteSelectionKey(emote))
-                const lineColor = selIdx >= 0 ? emoteChartColor(selIdx) : 'rgba(255, 255, 255, 0.12)'
-                return (
-                  <span
-                    key={emoteSelectionKey(emote)}
-                    data-emote-picker-preview-image="true"
-                    className="pulse-seven-tv-preview-emote"
-                    style={{ borderColor: lineColor }}
-                  >
-                    <PulseEmoteImg
-                      emote={emote}
-                      backendUrl={backendUrl}
-                      width={18}
-                      height={18}
-                      style={styles.previewImg}
-                    />
-                  </span>
-                )
-              })}
+              {previewEmotes.map(emote => (
+                <span
+                  key={emoteSelectionKey(emote)}
+                  data-emote-picker-preview-image="true"
+                  className="pulse-seven-tv-preview-emote"
+                >
+                  <PulseEmoteImg
+                    emote={emote}
+                    backendUrl={backendUrl}
+                    width={18}
+                    height={18}
+                    style={styles.previewImg}
+                    eager
+                  />
+                </span>
+              ))}
             </span>
           ) : null}
           <span
@@ -204,15 +201,6 @@ export function SevenTvEmotePanel({
                   disabled={disabled}
                   tabIndex={expanded ? 0 : -1}
                   className={`pulse-seven-tv-chip${sidebarCompact ? ' pulse-seven-tv-chip-compact' : ''}${selected ? ' pulse-seven-tv-chip-active' : ''}${disabled ? ' pulse-seven-tv-chip-disabled' : ''}`}
-                  style={selected ? (() => {
-                    const selIdx = normalizedSelectedKeys.indexOf(key)
-                    const lineColor = selIdx >= 0 ? emoteChartColor(selIdx) : '#a78bfa'
-                    return {
-                      background: `${lineColor}22`,
-                      borderColor: `${lineColor}f2`,
-                      boxShadow: `0 0 0 1px ${lineColor}cc, 0 0 10px ${lineColor}33`,
-                    }
-                  })() : undefined}
                   title={`${emote.name} · ${formatCount(emote.count)} uses · ${hint}`}
                   onClick={() => handleChipActivate(emote, activity)}
                 >
@@ -232,7 +220,7 @@ export function SevenTvEmotePanel({
                     return (
                       <span
                         className="pulse-seven-tv-swatch"
-                        style={{ background: lineColor, boxShadow: `0 0 5px ${lineColor}55` }}
+                        style={{ background: lineColor }}
                         aria-hidden="true"
                         title={`Chart line: ${lineColor}`}
                       />
@@ -286,7 +274,7 @@ const styles: Record<string, CSSProperties> = {
     padding: '0 8px',
     pointerEvents: 'none',
     transform: 'translateY(-4px)',
-    transition: 'grid-template-rows .22s cubic-bezier(.2,0,0,1), opacity .18s cubic-bezier(.2,0,0,1), padding .22s cubic-bezier(.2,0,0,1), border-color .22s cubic-bezier(.2,0,0,1), transform .18s cubic-bezier(.2,0,0,1)',
+    transition: `grid-template-rows .22s ${EASE_OUT}, opacity .18s ${EASE_OUT}, padding .22s ${EASE_OUT}, border-color .22s ${EASE_OUT}, transform .18s ${EASE_OUT}`,
   },
   bodyExpanded: {
     borderTop: `1px solid ${tone('rgba(255, 255, 255, 0.06)')}`,

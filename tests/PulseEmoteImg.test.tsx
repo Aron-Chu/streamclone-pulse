@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createElement } from 'react'
+import { act, createElement, useLayoutEffect } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -118,6 +118,100 @@ describe('PulseEmoteImg', () => {
     })
 
     expect(container.querySelector('img')?.getAttribute('loading')).toBe('lazy')
+  })
+
+  // Aron 5 Dec: plotted chips showed empty boxes. An in-view picture that never draws moves on to
+  // the next file and ends on the name's letters; a lazy one may just be off screen, so it waits.
+  it('turns an in-view picture that never draws into the name letters, and leaves lazy ones alone', async () => {
+    vi.useFakeTimers()
+    try {
+      await act(async () => {
+        root.render(createElement(PulseEmoteImg, { emote: AWARE, backendUrl: 'https://api.streampulse.stream', eager: true }))
+        await Promise.resolve()
+      })
+      expect(container.querySelector('img')).not.toBeNull()
+      for (let i = 0; i < 8 && !container.querySelector('.pulse-emote-fallback'); i++) {
+        await act(async () => {
+          vi.advanceTimersByTime(8000)
+          await Promise.resolve()
+          await Promise.resolve()
+        })
+      }
+      expect(container.querySelector('img')).toBeNull()
+      expect(container.querySelector('.pulse-emote-fallback')?.textContent).toBe(AWARE.name.slice(0, fallbackLabelLength(28)))
+
+      await act(async () => {
+        root.render(createElement(PulseEmoteImg, { emote: { ...AWARE, id: '01GB4CK01800090V9B3D8CGEEX', name: 'Based' }, backendUrl: 'https://api.streampulse.stream' }))
+        await Promise.resolve()
+      })
+      await act(async () => {
+        vi.advanceTimersByTime(60_000)
+        await Promise.resolve()
+      })
+      expect(container.querySelector('img')?.getAttribute('loading')).toBe('lazy')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps an in-view picture that has drawn', async () => {
+    vi.useFakeTimers()
+    try {
+      await act(async () => {
+        root.render(createElement(PulseEmoteImg, { emote: AWARE, backendUrl: 'https://api.streampulse.stream', eager: true }))
+        await Promise.resolve()
+      })
+      const img = container.querySelector('img') as HTMLImageElement
+      Object.defineProperty(img, 'complete', { configurable: true, get: () => true })
+      Object.defineProperty(img, 'naturalWidth', { configurable: true, get: () => 64 })
+      const src = img.getAttribute('src')
+      await act(async () => {
+        vi.advanceTimersByTime(30_000)
+        await Promise.resolve()
+      })
+      expect(container.querySelector('img')).toBe(img)
+      expect(img.getAttribute('src')).toBe(src)
+      expect(container.querySelector('.pulse-emote-fallback')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  // The chart readout keys its three chips by place, so one node shows a new
+  // emote as the pointer moves. Its first committed frame must be the new
+  // picture (or the loading box), never the old emote's.
+  it('shows a new emote in the same node on its first frame, never the old picture', async () => {
+    const BASED = { id: '01GB4CK01800090V9B3D8CGEEX', name: 'Based', provider: '7TV', count: 9 }
+    const COLD = { id: '01HZZZ8KQ3N9V4Z7T6X2B5C8DE', name: 'Cold', provider: '7TV', count: 2 }
+    const frames: Array<{ src: string | null; img: Element | null }> = []
+    function Probe({ emote }: { emote: typeof AWARE }) {
+      useLayoutEffect(() => {
+        const img = container.querySelector('img')
+        frames.push({ src: img?.getAttribute('src') ?? null, img })
+      })
+      return createElement(PulseEmoteImg, { emote, backendUrl: 'https://api.streampulse.stream', eager: true, width: 16, height: 16 })
+    }
+    // Warm both pictures first.
+    for (const emote of [BASED, AWARE]) {
+      await act(async () => {
+        root.render(createElement(Probe, { emote }))
+        await Promise.resolve()
+      })
+    }
+    const awareImg = container.querySelector('img')
+    expect(awareImg?.getAttribute('src')).toContain(AWARE.id)
+
+    frames.length = 0
+    act(() => { root.render(createElement(Probe, { emote: BASED })) })
+    expect(frames[0]?.src).toContain(BASED.id)
+    expect(frames[0]?.img).toBe(awareImg)
+
+    frames.length = 0
+    act(() => { root.render(createElement(Probe, { emote: COLD })) })
+    expect(frames[0]?.img).toBeNull()
+    expect(container.querySelector('.pulse-emote-loading')).not.toBeNull()
+    await act(async () => { await Promise.resolve() })
+    expect(container.querySelector('img')?.getAttribute('src')).toContain(COLD.id)
   })
 })
 

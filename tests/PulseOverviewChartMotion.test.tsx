@@ -63,7 +63,7 @@ describe('PulseOverviewChart bucket-lock motion', () => {
     expect(html).toContain('data-chart-locked-index="1"')
     expect(html).toContain('data-chart-selection-band="locked"')
     expect(shadowStyles).toContain('[data-chart-selection-band="locked"]')
-    expect(shadowStyles).toContain('pulse-selection-band 180ms')
+    expect(shadowStyles).toContain('pulse-selection-band var(--pulse-motion-data) var(--pulse-ease-out)')
     expect(html).not.toContain('data-chart-hover-marker')
   })
 

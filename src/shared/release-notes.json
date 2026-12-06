@@ -1,7 +1,52 @@
 {
   "schemaVersion": 1,
-  "currentVersion": "0.2.8",
+  "currentVersion": "0.3.0",
   "releases": [
+    {
+      "version": "0.3.0",
+      "status": "released",
+      "releasedAt": "2026-12-07",
+      "title": "Pick your top, arrange your panel",
+      "summary": "Choose what sits on top of the live panel, move or remove its sections, and open My Moments inside the panel. Charts stay smooth on long streams. Supporter isn't on sale yet.",
+      "preview": [
+        "Pick the top of the live panel: the emote tube or one of 17 widgets.",
+        "Arrange the live panel: move or remove its sections.",
+        "One Settings window over Twitch, My Moments in the panel, and smoother charts on long streams."
+      ],
+      "new": [
+        "One Settings window over Twitch: press the gear, find any setting by name and change it without leaving the stream. Account, kept data and backups open on the StreamPulse page.",
+        "Your pick on top: on live streams the panel starts with Chat right now and Top emote now. Hold the top, or press the Arrange button and then Change top, to swap in the emote tube or another widget. There are 18 to choose from.",
+        "The emote tube shows the emotes chat is sending right now. It is worked out in your own Twitch tab from the chat you already see. No chat messages are stored or sent.",
+        "Top emote now plays the emote's own animation, or a still picture when your system asks for reduced motion.",
+        "Arrange the live panel: move or remove its sections. Undo puts a removed section back, and Reset restores the default.",
+        "Chat effects: start a message with a colour or a motion, like gold:wave: GG, and viewers with StreamPulse see it play. Everyone else sees your message as typed. Turn off Show chat effects in settings to stop seeing them.",
+        "My Moments opens inside the panel with this channel's saves, and links to all channels and History.",
+        "Saved moments are grouped by day in My Moments.",
+        "Wallpapers join the Supporter preview. Supporter isn't on sale yet."
+      ],
+      "changed": [
+        "The Account & Supporter page is simpler: one banner with a sample panel, then the looks.",
+        "My Moments on the StreamPulse page uses the same cards as the panel: saves in a grid, then History."
+      ],
+      "improved": [
+        "Pointing at the chart and zooming it re-draw less, and a live update no longer holds up the page, so long streams stay smooth.",
+        "Zooming the chart with the mouse wheel eases instead of jumping.",
+        "The emote line rests as one smooth line and shows each minute when you point at the chart."
+      ],
+      "fixed": [
+        "The chatters button knows when the list is open on Twitch pages in other languages."
+      ],
+      "knownIssues": [
+        "Supporter isn't on sale yet, and Sign in with Twitch is not available in this release.",
+        "Bookmarks, notes and watched history stay in the browser where you saved them.",
+        "Refresh open Twitch tabs after updating.",
+        "Moments you missed get a picture only if the stream has a Twitch VOD."
+      ],
+      "links": {
+        "details": "/changelog",
+        "support": "/support"
+      }
+    },
     {
       "version": "0.2.8",
       "status": "released",

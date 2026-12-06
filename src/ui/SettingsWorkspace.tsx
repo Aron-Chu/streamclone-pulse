@@ -1,7 +1,7 @@
-import { SupporterAccountSection } from '../options/SupporterAccountSection.tsx'
+import { ButtonIcon } from './ButtonIcon.tsx'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import type { ProtectChannelSyncStatus, SettingsHostSection } from '../shared/messages.ts'
-import { POLICY_LINKS } from '../shared/portalLinks.ts'
+import type { ProtectChannelSyncStatus } from '../shared/messages.ts'
+import { PREVIEW_LINKS } from '../shared/portalLinks.ts'
 import { sendBackgroundMessage } from '../content/bridge.ts'
 import { backgroundErrorMessage } from '../shared/backgroundResponse.ts'
 import {
@@ -10,11 +10,8 @@ import {
   countSessionPulseEntries,
   getKeepLocalCache,
   getMomentPicturesEnabled,
-  getVodJumpChartPinEnabled,
   MOMENT_PICTURES_KEY,
   setKeepLocalCache,
-  setMomentPicturesEnabled,
-  setVodJumpChartPinEnabled,
 } from '../shared/storage.ts'
 import {
   EXTENSION_DIAGNOSTICS_INGEST_ENABLED,
@@ -24,39 +21,31 @@ import {
 import { momentPictures } from '../shared/momentPictureStore.ts'
 import { ANALYTICS_CONSENT_STORAGE, parseAnalyticsConsent, prepareAnalyticsConsentGrant, readAnalyticsConsentState, requestAnalyticsConsentChange } from '../shared/analyticsConsent.ts'
 import { EXTENSION_ANALYTICS_INGEST_ENABLED } from '../shared/extensionAnalytics.ts'
-import { installedExtensionVersion } from '../shared/releaseManifest.ts'
-import { compactViewerSamplingLabel, summarizeViewerSampling } from '../shared/viewerSamplingStatus.ts'
-import { ChangelogCard, WhatsNewCard } from './ChangelogCard.tsx'
-import { ACCENT_THEME_OPTIONS } from './overlayTheme.ts'
-import { ChoicePicker } from './ChoicePicker.tsx'
-import { DENSITY_OPTIONS, PLACEMENT_OPTIONS } from './preferenceOptions.ts'
-import { AUTO_UPDATE_LABEL, DENSITY_LABEL, DOCK_LABEL, LIVE_SETTINGS_TITLE, PLACEMENT_LABEL, VOD_JUMP_PIN_LABEL } from './settingLabels.ts'
-import { withDescriptions } from '../options/preferenceDescriptions.ts'
-import { PulseSectionCard } from './PulseSectionCard.tsx'
-import { usePulseHealth } from './usePulseHealth.ts'
-import { usePulsePreferences } from './usePulsePreferences.ts'
-import { PulseBannerControls } from './PulseBanner.tsx'
+import { ChangelogCard } from './ChangelogCard.tsx'
+import { SAVE_FAILED, SaveStatus, useSaveStatus, type SaveState } from './SaveStatus.tsx'
+import { SwitchRow, type PageParts } from './settingsWindow/sections.tsx'
 import { CHAT_CRESTS_KEY, CHAT_PAINT_MOTION_KEY, DEFAULT_CHAT_CRESTS, DEFAULT_CHAT_PAINT_MOTION } from '../shared/chatBadges.ts'
 import { useChatBadgeListReceived } from '../options/useChatBadges.ts'
 
-type UpdateCapability = 'loading' | 'supported' | 'browser' | 'development'
-
-
-function useTransientStatus(): [string, (message?: string) => void] {
-  const [status, setStatus] = useState('')
-  const timerRef = useRef<number | null>(null)
-  const show = useCallback((message = 'Saved') => {
-    if (timerRef.current != null) window.clearTimeout(timerRef.current)
-    setStatus(message)
-    timerRef.current = window.setTimeout(() => {
-      timerRef.current = null
-      setStatus('')
-    }, 1_500)
-  }, [])
-  useEffect(() => () => {
-    if (timerRef.current != null) window.clearTimeout(timerRef.current)
-  }, [])
-  return [status, show]
+/**
+ * The StreamPulse page's own rows (board settings-window, Phase 2). The page
+ * shows the Settings window (SettingsPage), and these run there in place of
+ * its ↗ rows: they read what a Twitch tab can't (kept pictures, the session
+ * cache, sharing choices, every release note). They are written as the
+ * window's rows, so the page and the window look and read alike.
+ */
+export function usePageParts(extra?: Partial<PageParts>): PageParts {
+  const settings = useAdministrativeSettings()
+  return {
+    legacyWatchlist: <LegacyWatchlistReviewCard />,
+    keptPictures: <KeptPicturesOffer />,
+    cache: <CacheRows settings={settings} />,
+    sharing: EXTENSION_ANALYTICS_INGEST_ENABLED || EXTENSION_DIAGNOSTICS_INGEST_ENABLED ? <SharingCard settings={settings} /> : null,
+    inTheWorks: <InTheWorksCard />,
+    releaseNotes: <ReleaseNotes />,
+    chat: <ChatCrestToggles />,
+    ...extra,
+  }
 }
 
 function useAdministrativeSettings() {
@@ -73,10 +62,7 @@ function useAdministrativeSettings() {
   const analyticsTicket = useRef<string | null>(null)
   const analyticsTicketRevision = useRef(0)
   const [diagnosticsConsent, setDiagnosticsConsentState] = useState(false)
-  const [updateCapability, setUpdateCapability] = useState<UpdateCapability>('loading')
-  const [updateStatus, setUpdateStatus] = useState('')
-  const [savedStatus, showSavedStatus] = useTransientStatus()
-  const [saveError, setSaveError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState(false)
 
   const clearAnalyticsGrantPreparation = useCallback(() => {
     analyticsTicketRevision.current += 1
@@ -143,17 +129,7 @@ function useAdministrativeSettings() {
       setKeepCacheState(storedCache)
       setCacheEntryCount(cacheCount)
       setDiagnosticsConsentState(storedDiagnosticsConsent)
-    }).catch(() => { if (mounted) showSavedStatus('Could not load privacy settings') })
-    void sendBackgroundMessage({ type: 'GET_UPDATE_CHECK_CAPABILITY' })
-      .catch(() => null)
-      .then(capability => {
-        if (!mounted) return
-        if (capability && 'type' in capability && capability.type === 'UPDATE_CHECK_CAPABILITY') {
-          setUpdateCapability(capability.supported ? 'supported' : capability.managedBy)
-        } else {
-          setUpdateCapability('browser')
-        }
-      })
+    }).catch(() => { if (mounted) setLoadError(true) })
     return () => {
       mounted = false
       analyticsMounted.current = false
@@ -161,24 +137,17 @@ function useAdministrativeSettings() {
       analyticsTicket.current = null
       chrome.storage.onChanged?.removeListener?.(onStorageChange)
     }
-  }, [clearAnalyticsGrantPreparation, prepareAnalyticsGrant, showSavedStatus])
+  }, [clearAnalyticsGrantPreparation, prepareAnalyticsGrant])
 
-  async function persistSetting<T>(
-    setter: (val: T) => void,
-    previous: T,
-    next: T,
-    task: Promise<unknown>,
-    errorMessage: string,
-  ): Promise<void> {
+  /** Shows the change at once and reverts it if the write fails; resolves to whether it saved. */
+  async function persistSetting<T>(setter: (val: T) => void, previous: T, next: T, task: Promise<unknown>): Promise<boolean> {
     setter(next)
-    setSaveError(null)
     try {
       await task
-      showSavedStatus('Saved')
+      return true
     } catch {
       setter(previous)
-      setSaveError(errorMessage)
-      showSavedStatus('Could not save')
+      return false
     }
   }
 
@@ -191,23 +160,12 @@ function useAdministrativeSettings() {
     analyticsAvailability,
     analyticsGrantPreparation,
     diagnosticsConsent,
-    savedStatus,
-    saveError,
-    clearSaveError() {
-      setSaveError(null)
-    },
-    updateCapability,
-    updateStatus,
+    loadError,
     setCache(enabled: boolean) {
-      void persistSetting(
-        setKeepCacheState,
-        keepCache,
-        enabled,
-        setKeepLocalCache(enabled),
-        'Could not update cache preference. Changes were reverted.',
-      )
+      return persistSetting(setKeepCacheState, keepCache, enabled, setKeepLocalCache(enabled))
     },
-    setAnalytics(enabled: boolean) {
+    /** Undefined when no write starts (one is already running, or a grant is not ready). */
+    setAnalytics(enabled: boolean): Promise<boolean> | undefined {
       if (analyticsSaving.current) return
       const ticket = enabled ? analyticsTicket.current : undefined
       if (enabled && !ticket) return
@@ -217,22 +175,20 @@ function useAdministrativeSettings() {
       const previousAvailability = analyticsAvailability
       setAnalyticsBusy(true)
       setAnalyticsConsentState(enabled)
-      setSaveError(null)
-      void requestAnalyticsConsentChange(enabled, ticket ?? undefined).then(() => {
+      return requestAnalyticsConsentChange(enabled, ticket ?? undefined).then(() => {
         if (analyticsRevision.current === revision) {
           setAnalyticsConsentState(enabled)
           setAnalyticsAvailability('ready')
           if (!enabled) prepareAnalyticsGrant()
         }
-        showSavedStatus('Saved')
-      }).catch(() => {
+        return true
+      }, () => {
         if (analyticsRevision.current === revision) {
           setAnalyticsConsentState(analyticsConsent)
           setAnalyticsAvailability(previousAvailability === 'ready' ? 'ready' : 'unavailable')
           if (!analyticsConsent && previousAvailability === 'ready') prepareAnalyticsGrant()
         }
-        setSaveError('Could not save analytics sharing. Please try again.')
-        showSavedStatus('Could not save')
+        return false
       }).finally(() => {
         analyticsSaving.current = false
         setAnalyticsBusy(false)
@@ -242,208 +198,155 @@ function useAdministrativeSettings() {
       prepareAnalyticsGrant()
     },
     setDiagnostics(enabled: boolean) {
-      void persistSetting(
-        setDiagnosticsConsentState,
-        diagnosticsConsent,
-        enabled,
-        setDiagnosticsConsentEnabled(enabled),
-        'Could not update crash diagnostics sharing. Changes were reverted.',
-      )
+      return persistSetting(setDiagnosticsConsentState, diagnosticsConsent, enabled, setDiagnosticsConsentEnabled(enabled))
     },
-    async clearCache(): Promise<void> {
+    async clearCache(): Promise<boolean> {
       setCacheBusy(true)
       try {
         await clearSessionPulseCache()
         setCacheEntryCount(await countSessionPulseEntries())
-        showSavedStatus('Cache cleared')
+        return true
       } catch {
-        showSavedStatus('Could not clear cache')
+        return false
       } finally {
         setCacheBusy(false)
-      }
-    },
-    async checkForUpdate(): Promise<void> {
-      setUpdateStatus('Checking for updates…')
-      try {
-        const response = await sendBackgroundMessage({ type: 'CHECK_FOR_UPDATE' })
-        const failure = backgroundErrorMessage(response, 'Could not check for updates')
-        if (failure) return setUpdateStatus(failure)
-        if (!('type' in response) || response.type !== 'UPDATE_CHECK') return setUpdateStatus('Could not check for updates')
-        if (response.status === 'current') setUpdateStatus('StreamPulse is up to date')
-        else if (response.status === 'update_available') setUpdateStatus(response.version ? `Update ${response.version} is available` : 'An update is available')
-        else if (response.status === 'throttled') setUpdateStatus('The browser is checking automatically')
-        else if (response.status === 'unsupported') setUpdateStatus('Updates are managed by the browser')
-        else setUpdateStatus('Could not check for updates')
-      } catch {
-        setUpdateStatus('Could not check for updates')
       }
     },
   }
 }
 
-export function SettingsWorkspace({
-  activeSection = 'pulse',
-  developerTools,
-  supporterPerks,
-}: {
-  activeSection?: SettingsHostSection
-  developerTools?: ReactNode
-  /** Verified by the settings page's Supporter banner; unlocks emote rain. Undefined until it answers. */
-  supporterPerks?: boolean
-}) {
-  const preferences = usePulsePreferences()
-  const administrative = useAdministrativeSettings()
-  const health = usePulseHealth()
-  const visibleSection = activeSection === 'developer' && !developerTools ? 'pulse' : activeSection
+type AdministrativeSettings = ReturnType<typeof useAdministrativeSettings>
 
+/** As in the window: a switch shows its own change, so only a failure is written out. */
+function Failed({ state, copy = SAVE_FAILED }: { state: SaveState; copy?: string }) {
+  return state === 'failed' ? <span className="pulse-sw-hint pulse-save-failure" role="alert">{copy}</span> : null
+}
+
+/**
+ * Turning Moment pictures off keeps no new ones; the pictures already kept
+ * with saves and History stay until removed here (or with their moment).
+ */
+function KeptPicturesOffer() {
+  const [kept, setKept] = useState(0)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    let mounted = true
+    const refresh = () => void Promise.all([getMomentPicturesEnabled(), momentPictures.count()])
+      .then(([on, count]) => { if (mounted) setKept(on ? 0 : count) }).catch(() => undefined)
+    const changed = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+      if (area === 'sync' && MOMENT_PICTURES_KEY in changes) refresh()
+    }
+    refresh()
+    chrome.storage?.onChanged?.addListener(changed)
+    return () => {
+      mounted = false
+      chrome.storage?.onChanged?.removeListener(changed)
+    }
+  }, [])
+  if (!kept) return null
   return (
-    <div
-      className={`pulse-settings-panel pulse-density-${preferences.density}`}
-      data-settings-workspace="true"
-      data-settings-surface="internal-host"
-      data-settings-active-section={visibleSection}
-      data-pulse-density={preferences.density}
-    >
-      <main className="pulse-settings-sections" id="settings-content" tabIndex={-1}>
-        {preferences.status || administrative.savedStatus ? (
-          <span
-            className={(preferences.status || administrative.savedStatus).includes('Could not')
-              ? 'pulse-settings-status-fail'
-              : 'pulse-settings-saved'}
-            role="status"
-          >
-            {preferences.status || administrative.savedStatus}
-          </span>
-        ) : null}
-
-        <div
-          key={visibleSection}
-          className="pulse-settings-section-stage"
-          data-settings-section-stage={visibleSection}
-        >
-          {visibleSection === 'pulse' ? (
-            <PulseExperienceSection preferences={preferences} health={health} supporterPerks={supporterPerks} />
-          ) : null}
-          {visibleSection === 'privacy' ? (
-            <PrivacySection settings={administrative} />
-          ) : null}
-          {visibleSection === 'updates' ? (
-            <UpdatesSection settings={administrative} />
-          ) : null}
-          {visibleSection === 'supporter' ? <SupporterAccountSection /> : null}
-          {visibleSection === 'developer' ? developerTools : null}
-        </div>
-      </main>
+    <div className="pulse-sw-row pulse-sw-indent" data-kept-pictures>
+      <span>{kept} saved picture{kept === 1 ? ' is' : 's are'} still kept.</span>
+      <button type="button" className="pulse-secondary-btn" disabled={busy} onClick={() => {
+        setBusy(true)
+        void momentPictures.clear().then(() => setKept(0)).catch(() => undefined).finally(() => setBusy(false))
+      }}>
+        {busy ? 'Removing…' : 'Remove pictures'}
+      </button>
     </div>
   )
 }
 
-type PulsePreferences = ReturnType<typeof usePulsePreferences>
-type PulseHealth = ReturnType<typeof usePulseHealth>
-type AdministrativeSettings = ReturnType<typeof useAdministrativeSettings>
+/** Cache recently viewed channel data: the switch, then how much is kept and Clear. */
+function CacheRows({ settings }: { settings: AdministrativeSettings }) {
+  const [cacheSave, reportCache] = useSaveStatus()
+  const [clearSave, reportClear] = useSaveStatus()
+  const count = settings.cacheEntryCount
+  return <>
+    <SwitchRow
+      label="Cache recently viewed channel data"
+      hint="Keep temporary Pulse snapshots in browser session storage for the current browser session."
+      note={settings.loadError ? <span className="pulse-sw-hint pulse-save-failure" role="status">Could not load privacy settings</span> : <Failed state={cacheSave} />}
+      checked={settings.keepCache}
+      onChange={next => settings.setCache(next).then(reportCache)}
+    />
+    <div className="pulse-sw-row pulse-sw-indent" data-cache-count>
+      <span>
+        {count} cached channel{count === 1 ? '' : 's'}
+        <Failed state={clearSave} copy="Could not clear cache" />
+      </span>
+      <button type="button" className="pulse-secondary-btn" aria-busy={settings.cacheBusy || undefined} disabled={settings.cacheBusy || count === 0} onClick={() => void settings.clearCache().then(reportClear)}>
+        {settings.cacheBusy ? 'Clearing…' : 'Clear'}
+      </button>
+    </div>
+  </>
+}
 
-function SectionIntro({ title, copy }: { title: string; copy: string }) {
+/** Share usage and Share crash reports: they change what leaves this computer. */
+function SharingCard({ settings }: { settings: AdministrativeSettings }) {
+  const [analyticsSave, reportAnalytics] = useSaveStatus()
+  const [diagnosticsSave, reportDiagnostics] = useSaveStatus()
+  const changeAnalytics = (enabled: boolean) => settings.setAnalytics(enabled)?.then(reportAnalytics)
+  const waiting = settings.analyticsAvailability !== 'ready'
+    ? settings.analyticsAvailability === 'loading' ? 'Checking your saved analytics choice…' : 'Unable to check your saved analytics choice.'
+    : !settings.analyticsConsent && settings.analyticsGrantPreparation !== 'ready'
+      ? settings.analyticsGrantPreparation === 'unavailable' ? 'Unable to prepare the sharing control.' : 'Preparing the sharing control…'
+      : ''
   return (
-    <header className="pulse-settings-page-intro">
-      <h2>{title}</h2>
-      <p>{copy}</p>
-    </header>
+    <div className="pulse-sw-card">
+      <p className="pulse-sw-ct">Optional sharing</p>
+      {EXTENSION_ANALYTICS_INGEST_ENABLED ? <>
+        <SwitchRow
+          label="Share anonymous product usage"
+          hint="Shares when Pulse receives data without a reported error and when a panel rendering error is shown. StreamPulse sends aggregate counts to PostHog to improve the extension. Turning this off stops new events from this browser. Events already sent to StreamPulse may still be added to totals sent to PostHog. PostHog keeps these events for six calendar months, then permanently deletes expired events at the following monthly cleanup."
+          note={<>
+            {waiting ? <span className="pulse-sw-hint" role="status">{waiting}</span> : null}
+            <Failed state={analyticsSave} copy="Could not save analytics sharing. Please try again." />
+          </>}
+          checked={settings.analyticsConsent}
+          disabled={settings.analyticsBusy || settings.analyticsAvailability !== 'ready' || (!settings.analyticsConsent && settings.analyticsGrantPreparation !== 'ready')}
+          onChange={changeAnalytics}
+        />
+        {settings.analyticsAvailability !== 'ready' ? (
+          <div className="pulse-sw-foot"><button type="button" className="pulse-quiet-btn" disabled={settings.analyticsBusy} onClick={() => void changeAnalytics(false)}>Turn off sharing</button></div>
+        ) : settings.analyticsGrantPreparation === 'unavailable' && !settings.analyticsConsent ? (
+          <div className="pulse-sw-foot"><button type="button" className="pulse-quiet-btn" disabled={settings.analyticsBusy} onClick={settings.retryAnalyticsGrant}>Try again</button></div>
+        ) : null}
+      </> : null}
+      {EXTENSION_DIAGNOSTICS_INGEST_ENABLED ? (
+        <SwitchRow label="Share crash diagnostics" note={<Failed state={diagnosticsSave} />}
+          checked={settings.diagnosticsConsent} onChange={next => settings.setDiagnostics(next).then(reportDiagnostics)} />
+      ) : null}
+    </div>
   )
 }
 
-function PulseExperienceSection({ preferences, health, supporterPerks }: { preferences: PulsePreferences; health: PulseHealth; supporterPerks: boolean | undefined }) {
-  const reachable = health.health?.ok === true
-  const apiStatus = health.checking ? 'checking' : reachable ? 'connected' : 'unreachable'
-  const sampler = summarizeViewerSampling(reachable ? health.health?.viewerSampling : undefined)
+/** Every published release, folded, under the window's What's new. */
+function ReleaseNotes() {
   return (
-    <section data-settings-section="pulse" className="pulse-settings-page-section">
-      <SectionIntro title="Pulse on Twitch" copy="Control how Pulse looks, refreshes, and docks alongside Twitch chat." />
-
-      <PulseSectionCard title="Connection" headingLevel={3}>
-        <div className="pulse-settings-host-connection">
-          <span className={`pulse-settings-status-dot pulse-settings-status-dot-${apiStatus}`} aria-hidden="true" />
-          <span>
-            <strong data-api-status={apiStatus}>{reachable ? 'Connected to StreamPulse' : health.checking ? 'Checking connection' : health.error ? 'Extension disconnected' : 'API unreachable'}</strong>
-            <small data-sampler-status={sampler.state}>Viewer counts · {reachable ? compactViewerSamplingLabel(sampler) : 'Unknown'}</small>
-          </span>
-          <button type="button" className="pulse-secondary-btn" disabled={health.checking} onClick={() => void health.refresh(true)}>
-            {health.checking ? 'Testing…' : 'Test connection'}
-          </button>
-        </div>
-        {health.error ? <p className="pulse-settings-hint" role="status">{health.error}</p> : null}
-      </PulseSectionCard>
-
-      <PulseSectionCard title={LIVE_SETTINGS_TITLE} headingLevel={3}>
-        <ToggleRow
-          id="settings-auto-update"
-          label={AUTO_UPDATE_LABEL}
-          hint="Auto-update live activity and viewer metrics continuously on open channels."
-          checked={preferences.autoUpdate}
-          onChange={preferences.setAutoUpdate}
-        />
-        <ToggleRow
-          id="settings-chat-dock"
-          label={DOCK_LABEL}
-          hint={preferences.placement === 'sidebar' ? 'Show a mini Pulse dock when Twitch chat is hidden.' : 'Docking needs Sidebar placement.'}
-          checked={preferences.dock}
-          disabled={preferences.placement !== 'sidebar'}
-          onChange={preferences.setDock}
-        />
-        <StoredToggleRow
-          id="settings-vod-jump-chart-pin"
-          label={VOD_JUMP_PIN_LABEL}
-          hint="Keep playback seeking enabled while optionally pinning the jumped-to offset in the activity chart."
-          read={getVodJumpChartPinEnabled}
-          write={setVodJumpChartPinEnabled}
-        />
-      </PulseSectionCard>
-
-      <LegacyWatchlistReviewCard />
-
-      <PulseSectionCard title="Appearance & placement" headingLevel={3}>
-        <PulseBannerControls perks={supporterPerks} />
-        <ChatCrestToggles />
-        <div className="pulse-settings-field">
-          <span className="pulse-settings-label">Accent</span>
-          <ChoicePicker
-            kind="accent"
-            variant="detailed"
-            groupLabel="Accent theme"
-            options={withDescriptions('accent', ACCENT_THEME_OPTIONS)}
-            value={preferences.accent}
-            onChange={next => void preferences.setAccent(next)}
-          />
-        </div>
-        <div className="pulse-settings-field">
-          <span className="pulse-settings-label">{DENSITY_LABEL}</span>
-          <ChoicePicker
-            kind="density"
-            variant="detailed"
-            groupLabel={DENSITY_LABEL}
-            options={withDescriptions('density', DENSITY_OPTIONS)}
-            value={preferences.density}
-            onChange={next => void preferences.setDensity(next)}
-          />
-        </div>
-        <div className="pulse-settings-field">
-          <span className="pulse-settings-label">{PLACEMENT_LABEL}</span>
-          <ChoicePicker
-            kind="placement"
-            variant="detailed"
-            groupLabel={PLACEMENT_LABEL}
-            options={withDescriptions('placement', PLACEMENT_OPTIONS).map(option => ({
-              ...option,
-              icon: <span className="pulse-placement-icon" data-placement={option.value} aria-hidden="true" />,
-            }))}
-            value={preferences.placement}
-            onChange={next => void preferences.setPlacement(next)}
-          />
-        </div>
-      </PulseSectionCard>
-    </section>
+    <div className="pulse-sw-notes">
+      <p className="pulse-sw-ct">All release notes</p>
+      <ChangelogCard variant="history" startCollapsed />
+    </div>
   )
 }
 
+/** B1 (30 Nov): each hint on Pulse on Twitch is one line, word for word from the board. */
+const HINTS = {
+  dock: 'Floats on the right until chat is back.',
+  accent: 'The active tab and the Hub button.',
+  chatEffects: 'Messages that start with gold: or wave: show in colour or move once.',
+  // Shown in Privacy & data, and word for word in Quick settings.
+  momentPictures: 'Frames for Top moments, saves and History. Kept on this device.',
+  crests: 'Crests and name paints for Supporters who chose to be seen.',
+  paintMotion: 'Always still with reduced motion.',
+} as const
+
+/**
+ * Channels an earlier version saved on this device but never synced: each
+ * waits here for Confirm & sync or Remove, and nothing is added for the user.
+ * Shown at the top of Panel on the StreamPulse page, and only while one waits.
+ */
 function LegacyWatchlistReviewCard() {
   const [legacyChannels, setLegacyChannels] = useState<string[]>([])
   const [channelStates, setChannelStates] = useState<Record<string, ProtectChannelSyncStatus>>({})
@@ -501,64 +404,45 @@ function LegacyWatchlistReviewCard() {
   }
 
   return (
-    <PulseSectionCard title="Saved channels to confirm" headingLevel={3}>
-      <div data-legacy-watchlist-review="true">
-        {legacyChannels.length > 0 ? (
-          <>
-            <p className="pulse-settings-hint">
-              These channels came from an earlier version of Pulse and were not synced automatically. Confirm the ones you want to protect, or remove any you do not recognize.
-            </p>
-            <ul className="pulse-settings-watchlist">
-              {legacyChannels.map(login => {
-                const isCap = channelStates[login]?.state === 'cap'
-                return (
-                  <li key={login} data-legacy-watchlist-channel={login} data-legacy-watchlist-state={channelStates[login]?.state ?? 'pending_confirmation'}>
-                    <span>
-                      <strong>{login}</strong>
-                      <small>
-                        {isCap
-                          ? 'Watchlist is full. Free a slot, then try again.'
-                          : 'Saved locally · waiting for your confirmation'}
-                      </small>
-                    </span>
-                    <div className="pulse-settings-actions-row">
-                      <button
-                        type="button"
-                        className="pulse-secondary-btn"
-                        disabled={busyLogin !== null}
-                        onClick={() => void handleAction(login, 'confirm')}
-                      >
-                        {busyLogin === login ? 'Syncing…' : isCap ? 'Try again' : 'Confirm & sync'}
-                      </button>
-                      <button
-                        type="button"
-                        className="pulse-link-btn"
-                        disabled={busyLogin !== null}
-                        onClick={() => void handleAction(login, 'remove')}
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  </li>
-                )
-              })}
-            </ul>
-          </>
-        ) : null}
-        {status ? <p className="pulse-settings-hint" role="status">{status}</p> : null}
-      </div>
-    </PulseSectionCard>
+    <div className="pulse-sw-card" data-legacy-watchlist-review="true">
+      <p className="pulse-sw-ct">Saved channels to confirm</p>
+      {legacyChannels.length > 0 ? <>
+        <p className="pulse-settings-hint">
+          These channels came from an earlier version of Pulse and were not synced automatically. Confirm the ones you want to protect, or remove any you do not recognize.
+        </p>
+        {legacyChannels.map(login => {
+          const isCap = channelStates[login]?.state === 'cap'
+          return (
+            <div key={login} className="pulse-sw-row" data-legacy-watchlist-channel={login} data-legacy-watchlist-state={channelStates[login]?.state ?? 'pending_confirmation'}>
+              <span>
+                {login}
+                <span className="pulse-sw-hint">{isCap ? 'Watchlist is full. Free a slot, then try again.' : 'Saved locally · waiting for your confirmation'}</span>
+              </span>
+              <span className="pulse-sw-buttons">
+                <button type="button" className="pulse-secondary-btn" disabled={busyLogin !== null} onClick={() => void handleAction(login, 'confirm')}>
+                  {busyLogin === login ? 'Syncing…' : isCap ? 'Try again' : 'Confirm & sync'}
+                </button>
+                <button type="button" className="pulse-quiet-btn" disabled={busyLogin !== null} onClick={() => void handleAction(login, 'remove')}>
+                  Remove
+                </button>
+              </span>
+            </div>
+          )
+        })}
+      </> : null}
+      {status ? <p className="pulse-settings-hint" role="status">{status}</p> : null}
+    </div>
   )
 }
 
-/** A switch stored on its own key: loads before it can be flipped, and reverts if saving fails. */
 /** Viewer controls only appear after this build receives a verified public list. */
 export function ChatCrestToggles() {
   const [received] = useChatBadgeListReceived()
   const [crests, setCrests] = useState(DEFAULT_CHAT_CRESTS)
   const [motion, setMotion] = useState(DEFAULT_CHAT_PAINT_MOTION)
   const [saving, setSaving] = useState(false)
-  const [status, setStatus] = useState('')
+  const [crestsSave, reportCrests] = useSaveStatus()
+  const [motionSave, reportMotion] = useSaveStatus()
   useEffect(() => {
     let mounted = true
     void chrome.storage.sync.get([CHAT_CRESTS_KEY, CHAT_PAINT_MOTION_KEY]).then(stored => {
@@ -569,16 +453,15 @@ export function ChatCrestToggles() {
     return () => { mounted = false }
   }, [])
   if (!received) return null
-  async function save(key: string, next: boolean, apply: (value: boolean) => void, previous: boolean) {
+  async function save(key: string, next: boolean, apply: (value: boolean) => void, previous: boolean, report: (ok: boolean) => void) {
     setSaving(true)
-    setStatus('')
     apply(next)
     try {
       await chrome.storage.sync.set({ [key]: next })
-      setStatus('Saved')
+      report(true)
     } catch {
       apply(previous)
-      setStatus('Could not save; changes were reverted.')
+      report(false)
     } finally {
       setSaving(false)
     }
@@ -586,203 +469,99 @@ export function ChatCrestToggles() {
   return (
     <div data-settings-chat-crests="true">
       <ToggleRow id="settings-chat-crests" label="Show Supporter crests in chat"
-        hint="Show crests and name paints for Supporters who chose to be visible. The public list is downloaded without the chat name."
-        checked={crests} disabled={saving} onChange={next => save(CHAT_CRESTS_KEY, next, setCrests, crests)} />
-      <ToggleRow id="settings-chat-paint-motion" label="Animate paints in chat"
-        hint="Always still when your system asks for reduced motion."
-        checked={motion} disabled={saving || !crests} onChange={next => save(CHAT_PAINT_MOTION_KEY, next, setMotion, motion)} />
-      {status ? <span className="pulse-settings-hint" role="status">{status}</span> : null}
+        hint={HINTS.crests}
+        checked={crests} disabled={saving} status={<SaveStatus state={crestsSave} />}
+        onChange={next => save(CHAT_CRESTS_KEY, next, setCrests, crests, reportCrests)} />
+      {/* Indented under crests: paints only show where crests do. */}
+      <div className="pulse-settings-dependent">
+        <ToggleRow id="settings-chat-paint-motion" label="Animate paints in chat"
+          hint={HINTS.paintMotion}
+          checked={motion} disabled={saving || !crests} status={<SaveStatus state={motionSave} />}
+          onChange={next => save(CHAT_PAINT_MOTION_KEY, next, setMotion, motion, reportMotion)} />
+      </div>
     </div>
-  )
-}
-
-function StoredToggleRow({ id, label, hint, read, write }: {
-  id: string
-  label: string
-  hint: string
-  read: () => Promise<boolean>
-  write: (enabled: boolean) => Promise<void>
-}) {
-  const [enabled, setEnabled] = useState(true)
-  const [status, setStatus] = useState('')
-  const [loaded, setLoaded] = useState(false)
-  useEffect(() => {
-    let mounted = true
-    void read().then(value => {
-      if (!mounted) return
-      setEnabled(value)
-      setLoaded(true)
-    }).catch(() => {
-      if (mounted) setStatus('Could not load this setting')
-    })
-    return () => { mounted = false }
-  }, [])
-  async function update(next: boolean): Promise<void> {
-    const previous = enabled
-    setEnabled(next)
-    setStatus('')
-    try {
-      await write(next)
-      setStatus('Saved')
-    } catch {
-      setEnabled(previous)
-      setStatus('Could not save; changes were reverted.')
-    }
-  }
-  return (
-    <>
-      <ToggleRow
-        id={id}
-        label={label}
-        hint={hint}
-        checked={enabled}
-        disabled={!loaded}
-        onChange={update}
-      />
-      {status ? <span className="pulse-settings-hint" role="status">{status}</span> : null}
-    </>
   )
 }
 
 /**
- * Turning Moment pictures off keeps no new ones; the pictures already kept
- * with saves and History stay until removed here (or with their moment).
+ * The website's "Also in the works" (LandingInTheWorks.tsx), word for word,
+ * as a quiet card under What's new. Neither tool is out: no date, no sign-up,
+ * nothing collected. The pictures are stills of the site's demos (made-up
+ * streams, and the card says so). Only BrainChat has a page to link to.
  */
-function KeptPicturesOffer() {
-  const [kept, setKept] = useState(0)
-  const [busy, setBusy] = useState(false)
-  useEffect(() => {
-    let mounted = true
-    const refresh = () => void Promise.all([getMomentPicturesEnabled(), momentPictures.count()])
-      .then(([on, count]) => { if (mounted) setKept(on ? 0 : count) }).catch(() => undefined)
-    const changed = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
-      if (area === 'sync' && MOMENT_PICTURES_KEY in changes) refresh()
-    }
-    refresh()
-    chrome.storage?.onChanged?.addListener(changed)
-    return () => {
-      mounted = false
-      chrome.storage?.onChanged?.removeListener(changed)
-    }
-  }, [])
-  if (!kept) return null
-  return (
-    <div className="pulse-settings-cache-meta" data-kept-pictures>
-      <span>{kept} saved picture{kept === 1 ? ' is' : 's are'} still kept.</span>
-      <button type="button" className="pulse-link-btn" disabled={busy} onClick={() => {
-        setBusy(true)
-        void momentPictures.clear().then(() => setKept(0)).catch(() => undefined).finally(() => setBusy(false))
-      }}>
-        {busy ? 'Removing…' : 'Remove pictures'}
-      </button>
+const IN_THE_WORKS = [
+  {
+    id: 'brainchat',
+    name: 'BrainChat',
+    line: 'Says what Twitch chat was about around a moment, and answers questions about a stream.',
+    note: 'It runs on your own PC and isn’t connected to the extension. There’s no date and nothing to sign up for.',
+    picture: 'previews/brainchat.webp',
+    label: 'Picture of BrainChat on a made-up stream: chat peaks at Moment 8, 41:20, and it answers “When did chat go off?”',
+    link: PREVIEW_LINKS.brainchat,
+  },
+  {
+    id: 'replayforge',
+    name: 'ReplayForge',
+    line: 'Turns a good moment into a vertical clip you check and download.',
+    note: 'You check the framing and the captions, then download it. Nothing is posted for you.',
+    picture: 'previews/replayforge.webp',
+    label: 'Picture of ReplayForge turning a StreamPulse moment into a vertical clip with captions, ready to download.',
+    link: null,
+  },
+] as const
+
+function previewPictureUrl(path: string) {
+  try {
+    return chrome.runtime.getURL(path)
+  } catch {
+    return ''
+  }
+}
+
+function InTheWorksCard() {
+  const titleId = useId()
+  const pictureId = useId()
+  const [pickedId, setPickedId] = useState<(typeof IN_THE_WORKS)[number]['id']>('brainchat')
+  const picked = IN_THE_WORKS.find(tool => tool.id === pickedId) ?? IN_THE_WORKS[0]
+  const src = previewPictureUrl(picked.picture)
+  const demo = picked.link ? (
+    <div className="pulse-changelog-links">
+      <a className="pulse-quiet-btn" href={picked.link} target="_blank" rel="noopener noreferrer">See the demo<ButtonIcon to="away" /></a>
     </div>
-  )
-}
-
-function PrivacySection({ settings }: { settings: AdministrativeSettings }) {
+  ) : null
   return (
-    <section data-settings-section="privacy" className="pulse-settings-page-section">
-      <SectionIntro title="Privacy & Data" copy="Choose what stays in this browser and clear temporary Pulse data at any time." />
-      {settings.saveError ? (
-        <div
-          className="pulse-settings-error-banner"
-          role="alert"
-        >
-          <span>{settings.saveError}</span>
-          <button
-            type="button"
-            className="pulse-settings-error-banner-dismiss pulse-link-btn"
-            onClick={settings.clearSaveError}
-          >
-            Dismiss
-          </button>
-        </div>
-      ) : null}
-      <PulseSectionCard title="Local data" headingLevel={3}>
-        <ToggleRow
-          label="Cache recently viewed channel data"
-          hint="Keep temporary Pulse snapshots in browser session storage for the current browser session."
-          checked={settings.keepCache}
-          onChange={settings.setCache}
-        />
-        <div className="pulse-settings-cache-meta">
-          <span>{settings.cacheEntryCount} cached channel{settings.cacheEntryCount === 1 ? '' : 's'}</span>
-          <button type="button" className="pulse-link-btn" disabled={settings.cacheBusy || settings.cacheEntryCount === 0} onClick={() => void settings.clearCache()}>
-            {settings.cacheBusy ? 'Clearing…' : 'Clear'}
-          </button>
-        </div>
-        <StoredToggleRow
-          id="settings-moment-pictures"
-          label="Moment pictures"
-          hint="Frames of what you watch, for Top Moments and kept with your saves and History. On this device only, never uploaded."
-          read={getMomentPicturesEnabled}
-          write={setMomentPicturesEnabled}
-        />
-        <KeptPicturesOffer />
-      </PulseSectionCard>
-      {(EXTENSION_ANALYTICS_INGEST_ENABLED || EXTENSION_DIAGNOSTICS_INGEST_ENABLED) ? (
-        <PulseSectionCard title="Optional sharing" headingLevel={3}>
-          {EXTENSION_ANALYTICS_INGEST_ENABLED ? (
-            <>
-              <ToggleRow label="Share anonymous product usage" hint="Shares when Pulse receives data without a reported error and when a panel rendering error is shown. StreamPulse sends aggregate counts to PostHog to improve the extension. Turning this off stops new events from this browser. Events already sent to StreamPulse may still be added to totals sent to PostHog. PostHog keeps these events for six calendar months, then permanently deletes expired events at the following monthly cleanup." checked={settings.analyticsConsent} disabled={settings.analyticsBusy || settings.analyticsAvailability !== 'ready' || (!settings.analyticsConsent && settings.analyticsGrantPreparation !== 'ready')} onChange={settings.setAnalytics} />
-              {settings.analyticsAvailability !== 'ready' ? (
-                <div>
-                  <p role="status">{settings.analyticsAvailability === 'loading' ? 'Checking your saved analytics choice…' : 'Unable to check your saved analytics choice.'}</p>
-                  <button type="button" className="pulse-link-btn" disabled={settings.analyticsBusy} onClick={() => settings.setAnalytics(false)}>Turn off sharing</button>
-                </div>
-              ) : null}
-              {settings.analyticsAvailability === 'ready' && !settings.analyticsConsent && settings.analyticsGrantPreparation !== 'ready' ? (
-                <div>
-                  <p role="status">{settings.analyticsGrantPreparation === 'unavailable' ? 'Unable to prepare the sharing control.' : 'Preparing the sharing control…'}</p>
-                  {settings.analyticsGrantPreparation === 'unavailable' ? <button type="button" className="pulse-link-btn" disabled={settings.analyticsBusy} onClick={settings.retryAnalyticsGrant}>Try again</button> : null}
-                </div>
-              ) : null}
-            </>
-          ) : null}
-          {EXTENSION_DIAGNOSTICS_INGEST_ENABLED ? <ToggleRow label="Share crash diagnostics" checked={settings.diagnosticsConsent} onChange={settings.setDiagnostics} /> : null}
-        </PulseSectionCard>
-      ) : null}
-      <div className="pulse-settings-policy-links">
-        <a className="pulse-settings-policy-link" href={POLICY_LINKS.privacy} target="_blank" rel="noreferrer">Read the privacy policy ↗</a>
-        <a className="pulse-settings-policy-link" href={POLICY_LINKS.terms} target="_blank" rel="noreferrer">Terms of use ↗</a>
+    <article className="pulse-itw" data-in-the-works="true" aria-labelledby={titleId}>
+      <header>
+        <h3 id={titleId} className="pulse-itw-title">Also in the works</h3>
+        <span className="pulse-itw-chip">Coming later</span>
+      </header>
+      <p className="pulse-changelog-summary-copy">Two tools we’re building next to the extension. Neither is out yet.</p>
+      <div className="pulse-itw-body">
+        {/* Wide: the names on the left, the picked one boxed with its note. Narrow: they become a switch. */}
+        <ul className="pulse-itw-picks" aria-label="Tools in the works">
+          {IN_THE_WORKS.map(tool => {
+            const on = tool.id === picked.id
+            return (
+              <li key={tool.id} data-on={on || undefined}>
+                <button type="button" aria-pressed={on} aria-controls={pictureId} onClick={() => setPickedId(tool.id)}>
+                  <strong>{tool.name}</strong>
+                  <span>{tool.line}</span>
+                </button>
+                {on ? <div className="pulse-itw-more"><p>{tool.note}</p>{demo}</div> : null}
+              </li>
+            )
+          })}
+        </ul>
+        {/* Narrow only: the picked tool's words around its picture, as on the site. */}
+        <p className="pulse-changelog-summary-copy pulse-itw-narrow">{picked.line}</p>
+        <figure id={pictureId} className="pulse-itw-figure">
+          {/* Keyed by the pick, so a new picture arrives with the fade instead of swapping in place. */}
+          {src ? <img key={picked.id} src={src} alt={picked.label} width={644} height={479} decoding="async" /> : null}
+          <figcaption>Made-up stream and clips. A simplified picture of the app’s real screen.</figcaption>
+        </figure>
+        <div className="pulse-itw-more pulse-itw-narrow"><p>{picked.note}</p>{demo}</div>
       </div>
-    </section>
-  )
-}
-
-function UpdatesSection({ settings }: { settings: AdministrativeSettings }) {
-  // The What's new card leads; the release list starts folded under it. See all
-  // changes unfolds this version's notes, scrolls to them and moves focus there.
-  const [seeAll, setSeeAll] = useState(0)
-  const historyRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const history = historyRef.current
-    if (!seeAll || !history) return
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    history.scrollIntoView?.({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
-    history.querySelector<HTMLElement>('.pulse-changelog-release[data-changelog-open="true"] .pulse-changelog-toggle')?.focus({ preventScroll: true })
-  }, [seeAll])
-  return (
-    <section data-settings-section="updates" className="pulse-settings-page-section">
-      <SectionIntro title="Updates & Changelog" copy="Review the installed build, check update handling, and inspect every published release note." />
-      <div className="pulse-settings-version-card">
-        <span><small>Installed version</small><strong>v{installedExtensionVersion()}</strong></span>
-        <span className="pulse-settings-update-copy">
-          {settings.updateCapability === 'loading' ? 'Checking browser update support…' : null}
-          {settings.updateCapability === 'supported' ? 'Automatic browser updates are enabled.' : null}
-          {settings.updateCapability === 'browser' ? 'Updates are managed by this browser.' : null}
-          {settings.updateCapability === 'development' ? 'Development builds update when rebuilt and reloaded.' : null}
-        </span>
-        {settings.updateCapability === 'supported' ? (
-          <button type="button" className="pulse-secondary-btn" onClick={() => void settings.checkForUpdate()}>Check now</button>
-        ) : null}
-      </div>
-      {settings.updateStatus ? <span className="pulse-settings-hint" role="status">{settings.updateStatus}</span> : null}
-      <WhatsNewCard onSeeAll={() => setSeeAll(count => count + 1)} />
-      <div ref={historyRef} className="pulse-settings-history">
-        <ChangelogCard key={seeAll} variant="history" startCollapsed={seeAll === 0} />
-      </div>
-    </section>
+    </article>
   )
 }
 
@@ -792,6 +571,9 @@ function ToggleRow({
   hint,
   checked,
   disabled = false,
+  status,
+  help,
+  spot,
   onChange,
 }: {
   id?: string
@@ -799,17 +581,25 @@ function ToggleRow({
   hint?: string
   checked: boolean
   disabled?: boolean
-  onChange: (checked: boolean) => void | Promise<void>
+  /** This switch's save status, shown between its text and the switch. */
+  status?: ReactNode
+  /** A "?" link to this setting's help, just before the switch. */
+  help?: ReactNode
+  /** The parts of the sample panel this setting changes (All settings' preview). */
+  spot?: string
+  onChange: (checked: boolean) => unknown
 }) {
   const generatedId = useId()
   const inputId = id ?? generatedId
   const hintId = `${inputId}-hint`
   return (
-    <div className="pulse-settings-toggle-row">
+    <div className="pulse-settings-toggle-row" data-spot={spot}>
       <div>
         <label className="pulse-settings-label" htmlFor={inputId}>{label}</label>
         {hint ? <span className="pulse-settings-hint" id={hintId}>{hint}</span> : null}
       </div>
+      {status}
+      {help}
       <input
         id={inputId}
         type="checkbox"

@@ -1,0 +1,89 @@
+import { FEEDBACK_DETAIL_NEUTRAL, FEEDBACK_DETAIL_PRIVATE, FEEDBACK_FORM_LIVE } from '../../shared/feedbackPolicy.ts'
+import type { SettingsHostTarget } from '../../shared/messages.ts'
+import { AUTO_UPDATE_LABEL, DOCK_HINT, DOCK_LABEL, LIVE_SETTINGS_TITLE, VOD_JUMP_PIN_LABEL } from '../settingLabels.ts'
+import { EXTENSION_ANALYTICS_INGEST_ENABLED } from '../../shared/extensionAnalytics.ts'
+import { EXTENSION_DIAGNOSTICS_INGEST_ENABLED } from '../../shared/diagnosticsConsent.ts'
+import { TWITCH_SIGNIN_ENABLED } from '../../shared/twitchSignIn.ts'
+
+/**
+ * The Settings window's sections and rows, in the order they show (board
+ * settings-window, ★B). Search reads this table; each row renders its label
+ * and hint from it, so a row and its search result never disagree. `terms`
+ * are extra words search matches and nobody sees.
+ */
+export type SectionId = 'panel' | 'chart' | 'watch' | 'chat' | 'privacy' | 'updates'
+
+/** `pageIntro`: the intro on the StreamPulse page, where a section has no rows that open somewhere else. */
+export const SECTIONS: ReadonlyArray<{ id: SectionId; name: string; intro: string; pageIntro?: string }> = [
+  { id: 'panel', name: 'Panel', intro: 'Where Pulse sits and how it looks.' },
+  { id: 'chart', name: 'Chart', intro: 'How the chart draws its lanes.' },
+  { id: 'watch', name: LIVE_SETTINGS_TITLE, intro: 'What Pulse does while a stream or replay plays.' },
+  { id: 'chat', name: 'Chat', intro: 'Effects in Twitch chat.' },
+  { id: 'privacy', name: 'Privacy & data', intro: 'What Pulse keeps, and where to change the rest.', pageIntro: 'What Pulse keeps, and how to remove it.' },
+  { id: 'updates', name: 'Updates & help', intro: 'Your version, what’s new and where to ask.' },
+]
+
+export interface SettingsRow {
+  /** null: a sidebar link with no section of its own. */
+  section: SectionId | null
+  label: string
+  hint?: string
+  terms?: string
+  /** Opens this place on the StreamPulse page instead of working in the window. */
+  opens?: SettingsHostTarget
+  /** Only the StreamPulse page shows this row, so only its search finds it. */
+  page?: true
+}
+
+export const SWITCH_ROWS = ['dim', 'gameLine', 'grid'] as const
+
+/** Sharing shows only while usage or crash reports can be sent; until then no row names it. */
+const SHARING = EXTENSION_ANALYTICS_INGEST_ENABLED || EXTENSION_DIAGNOSTICS_INGEST_ENABLED
+
+export const ROWS = {
+  placement: { section: 'panel', label: 'Where Pulse sits', terms: 'placement inside chat floating right below sidebar' },
+  dock: { section: 'panel', label: DOCK_LABEL, hint: DOCK_HINT, terms: 'dock' },
+  accent: { section: 'panel', label: 'Accent', hint: 'The active tab and the Hub button.', terms: 'colour color theme' },
+  title: { section: 'panel', label: 'Panel title', hint: 'Only you see it.', terms: 'name banner' },
+  reset: { section: 'panel', label: 'Reset look and layout', terms: 'default undo chart look' },
+  colours: { section: 'chart', label: 'Colours', terms: 'chart palette colorblind mono custom' },
+  style: { section: 'chart', label: 'Style', terms: 'chart lines areas bars' },
+  weight: { section: 'chart', label: 'Line weight', terms: 'thin regular bold' },
+  dim: { section: 'chart', label: 'Dim after the pointer', hint: 'Fades the chart right of where you point.' },
+  gameLine: { section: 'chart', label: 'Live game line', hint: 'The dashed line at the end: this game is still going.' },
+  grid: { section: 'chart', label: 'Guide lines', hint: 'Faint lines and lane shading behind the chart.' },
+  autoUpdate: { section: 'watch', label: AUTO_UPDATE_LABEL, hint: 'Keeps the chart and viewer count current.', terms: 'live poll' },
+  vodPin: { section: 'watch', label: VOD_JUMP_PIN_LABEL, hint: 'A flag where you jumped in a replay.', terms: 'vod replay' },
+  chatEffects: { section: 'chat', label: 'Show chat effects', hint: 'Messages that start with gold: or wave: show in colour or move once.', terms: 'show me how lesson motion' },
+  momentPictures: { section: 'privacy', label: 'Moment pictures', hint: 'Frames for Top moments, saves and History. Kept on this device.', terms: 'images thumbnails' },
+  keptData: SHARING
+    ? { section: 'privacy', label: 'Kept pictures, channel cache and sharing', hint: 'Remove kept pictures, the channel cache, usage and crash reports.', terms: 'share analytics diagnostics', opens: 'privacy' }
+    : { section: 'privacy', label: 'Kept pictures and channel cache', hint: 'Remove kept pictures and the channel cache.', opens: 'privacy' },
+  history: { section: 'privacy', label: 'My Moments history', hint: 'How long it’s kept, Clear, sync and backup.', terms: 'saved storage space', opens: 'moments-storage' },
+  sharing: { section: 'privacy', label: 'Share usage and crash reports', terms: 'analytics diagnostics', page: true },
+  version: { section: 'updates', label: 'Version', terms: 'update check now' },
+  whatsNew: { section: 'updates', label: 'What’s new', terms: 'release changelog' },
+  help: { section: 'updates', label: 'Help', terms: 'support questions' },
+  discord: { section: 'updates', label: 'Discord', hint: 'Public server', terms: 'community chat' },
+  feedback: { section: 'updates', label: 'Send feedback', hint: FEEDBACK_FORM_LIVE ? FEEDBACK_DETAIL_PRIVATE : FEEDBACK_DETAIL_NEUTRAL, terms: 'ideas problems bug' },
+  inTheWorks: { section: 'updates', label: 'Also in the works', terms: 'coming soon preview', opens: 'updates' },
+  releaseNotes: { section: 'updates', label: 'All release notes', terms: 'changelog history', opens: 'updates' },
+  // Without Twitch sign-in in the build, the page it opens is Account & Supporter: the row says so.
+  account: { section: null, label: TWITCH_SIGNIN_ENABLED ? 'Account & sign-in' : 'Account & Supporter', terms: TWITCH_SIGNIN_ENABLED ? 'twitch login' : undefined, opens: 'supporter' },
+  moments: { section: null, label: 'My Moments', terms: 'saved history bookmarks', opens: 'moments' },
+} satisfies Record<string, SettingsRow>
+
+export type RowId = keyof typeof ROWS
+
+/** Rows whose label, hint or terms hold every word of the query, in the window's order. */
+export function searchRows(query: string, page = false): RowId[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  if (!words.length) return []
+  return (Object.keys(ROWS) as RowId[]).filter(id => {
+    const row: SettingsRow = ROWS[id]
+    if (row.page && !page) return false
+    if (id === 'sharing' && !SHARING) return false
+    const text = `${row.label} ${row.hint ?? ''} ${row.terms ?? ''}`.toLowerCase()
+    return words.every(word => text.includes(word))
+  })
+}

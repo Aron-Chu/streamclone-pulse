@@ -9,10 +9,13 @@ import {
   listScrollableAncestors,
 } from './pulseSelectPosition.ts'
 import { theme, tone } from './theme.ts'
+import { EXITING, useExitPresence } from './useExitPresence.ts'
 
 export interface PulseSelectOption<T extends string = string> {
   value: T
   label: string
+  /** The closed trigger's words, where the full label would crowd its row. */
+  short?: string
   disabled?: boolean
 }
 
@@ -69,6 +72,7 @@ export function PulseThemedSelect<T extends string>({
   const menuRef = useRef<HTMLUListElement | null>(null)
   const portalRoot = usePulsePortalRoot()
   const [open, setOpen] = useState(false)
+  const [menuShown, menuClosing] = useExitPresence(open)
   const [menuStyle, setMenuStyle] = useState<CSSProperties>({})
   const [activeIndex, setActiveIndex] = useState(() => indexForValue(options, value))
 
@@ -224,6 +228,8 @@ export function PulseThemedSelect<T extends string>({
       case 'Escape':
         if (open) {
           event.preventDefault()
+          event.stopPropagation()
+          event.nativeEvent.stopPropagation()
           closeMenu(true)
         }
         break
@@ -276,7 +282,7 @@ export function PulseThemedSelect<T extends string>({
         }}
         onKeyDown={handleTriggerKeyDown}
       >
-        <span style={styles.triggerValue}>{selected?.label ?? value}</span>
+        <span style={styles.triggerValue}>{selected?.short ?? selected?.label ?? value}</span>
         <span
           className="pulse-themed-select-chevron"
           data-open={open ? 'true' : 'false'}
@@ -286,16 +292,17 @@ export function PulseThemedSelect<T extends string>({
           ▾
         </span>
       </button>
-      {open && menuHost
+      {menuShown && menuHost
         ? createPortal(
             <ul
               ref={menuRef}
               id={listId}
               role="listbox"
               aria-label={ariaLabel}
-              className="pulse-themed-select-menu"
+              className={menuClosing ? 'pulse-themed-select-menu pulse-exit' : 'pulse-themed-select-menu'}
               data-chart-action="true"
               style={{ ...styles.menu, ...menuStyle }}
+              {...(menuClosing ? EXITING : null)}
             >
               {options.map((option, index) => {
                 const active = option.value === value

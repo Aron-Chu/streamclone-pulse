@@ -99,6 +99,21 @@ describe('MomentCardSlot', () => {
     expect(held.style.minHeight).toBe('330px')
   })
 
+  it('grows from nothing when it opens, clipping only while it moves', () => {
+    vi.useFakeTimers()
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+    act(() => root?.render(<MomentCardSlot exiting={false} momentKey="a"><p>card</p></MomentCardSlot>))
+    const slot = container.querySelector<HTMLElement>('.pulse-moment-slot')!
+    // Shut for one reflow, then released, so the CSS row transition runs from 0fr.
+    expect(slot.hasAttribute('data-shut')).toBe(false)
+    expect(slot.hasAttribute('data-moving')).toBe(true)
+    act(() => { vi.advanceTimersByTime(280) })
+    expect(slot.hasAttribute('data-moving')).toBe(false)
+    vi.useRealTimers()
+  })
+
   it('collapses through the exit class when the selection clears', () => {
     container = document.createElement('div')
     document.body.appendChild(container)

@@ -1,0 +1,72 @@
+{
+  "idle": {
+    "seconds": 20,
+    "extensionJsSelfMs": 1.2,
+    "layoutCount": 0,
+    "layoutMs": 0,
+    "recalcStyleCount": 0,
+    "recalcStyleMs": 0,
+    "scriptMs": 10.5,
+    "taskMs": 117.2,
+    "topExtensionFrames": [
+      "0.6ms content/twitch.js:(anon):0:177471",
+      "0.5ms content/twitch.js:Ui:0:199051"
+    ]
+  },
+  "chatNoWord": {
+    "seconds": 20,
+    "extensionJsSelfMs": 2.2,
+    "layoutCount": 201,
+    "layoutMs": 47.4,
+    "recalcStyleCount": 201,
+    "recalcStyleMs": 10.5,
+    "scriptMs": 44,
+    "taskMs": 232.6,
+    "topExtensionFrames": [
+      "0.6ms content/twitch.js:Ui:0:199051",
+      "0.6ms content/twitch.js:(anon):0:177471",
+      "0.5ms content/twitch.js:(anon):0:176950",
+      "0.5ms content/twitch.js:(anon):0:293456"
+    ]
+  },
+  "chatWithWord": {
+    "seconds": 20,
+    "extensionJsSelfMs": 171.3,
+    "layoutCount": 200,
+    "layoutMs": 49.8,
+    "recalcStyleCount": 200,
+    "recalcStyleMs": 11.1,
+    "scriptMs": 746.8,
+    "taskMs": 1130.5,
+    "topExtensionFrames": [
+      "65.6ms content/twitch.js:Fi:0:198361",
+      "10.7ms content/twitch.js:(anon):0:200966",
+      "8.0ms content/twitch.js:(anon):0:198708",
+      "7.3ms content/twitch.js:n:0:200624",
+      "6.9ms content/twitch.js:Hi:0:199657",
+      "6.8ms content/twitch.js:r:0:573",
+      "6.7ms content/twitch.js:(anon):0:200240",
+      "5.9ms content/twitch.js:(anon):0:200718"
+    ]
+  },
+  "styleChurnOutsideChat": {
+    "seconds": 20,
+    "extensionJsSelfMs": 56.1,
+    "layoutCount": 1,
+    "layoutMs": 0.1,
+    "recalcStyleCount": 4807,
+    "recalcStyleMs": 173.2,
+    "scriptMs": 317.1,
+    "taskMs": 2632.4,
+    "topExtensionFrames": [
+      "16.1ms content/twitch.js:(anon):0:202984",
+      "8.8ms content/twitch.js:qi:0:199843",
+      "7.3ms content/twitch.js:(anon):0:199863",
+      "5.2ms content/twitch.js:(anon):0:199993",
+      "5.1ms content/twitch.js:(anon):0:202966",
+      "4.1ms content/twitch.js:(anon):0:200039",
+      "3.6ms content/twitch.js:(anon):0:200085",
+      "2.5ms content/twitch.js:Gi:0:199913"
+    ]
+  }
+}

@@ -51,16 +51,16 @@ test.describe('accent sweep across settings surfaces', () => {
       // Each option shows its own colour, so assert the *selected* card's
       // swatch rather than the first one in the grid.
       const activeSwatch = page
-        .getByRole('group', { name: 'Accent theme' })
+        .getByRole('radiogroup', { name: 'Accent', exact: true })
         .locator('.pulse-settings-choice-card-active .pulse-settings-choice-swatch')
       await expect(activeSwatch).toHaveCSS('background-color', EXPECTED_ACCENT[accent])
 
-      // Focus ring colour must follow the accent, not the Aurora fallback.
-      const navLink = page.locator('.pulse-host-nav a').first()
+      // The focus ring stays violet: the reader's accent paints only the active tab and the Hub button.
+      const navLink = page.locator('.pulse-sw [role="tab"]').first()
       await navLink.focus()
       const outline = await navLink.evaluate(element => getComputedStyle(element).outlineColor)
       if (accent !== 'aurora') {
-        expect(outline, `focus outline stayed Aurora under ${accent}`).not.toBe('rgb(167, 139, 250)')
+        expect(outline, `focus outline took the ${accent} accent`).not.toBe(EXPECTED_ACCENT[accent])
       }
 
       await page.screenshot({
@@ -71,7 +71,7 @@ test.describe('accent sweep across settings surfaces', () => {
     })
   }
 
-  test('accent variables resolve for every accent without Aurora leakage', async ({ extension, prepare }) => {
+  test('the panel accent stays violet for every accent; only the user accent follows the pick', async ({ extension, prepare }) => {
     await prepare({ scenario: 'live-ready' })
     const page = extension.page
     await page.goto(`chrome-extension://${extension.extensionId}/options/index.html#pulse`)
@@ -86,15 +86,14 @@ test.describe('accent sweep across settings surfaces', () => {
 
       const resolved = await page.evaluate(() => {
         const style = getComputedStyle(document.documentElement)
-        return ['--pulse-accent', '--pulse-accent-strong', '--pulse-accent-light', '--pulse-accent-soft', '--pulse-accent-ink']
+        return ['--pulse-accent', '--pulse-accent-strong', '--pulse-accent-light', '--pulse-accent-soft', '--pulse-accent-ink', '--pulse-user-accent']
           .map(name => style.getPropertyValue(name).trim().toLowerCase())
       })
       expect(resolved.every(value => value !== ''), `${accent} left a variable unset`).toBe(true)
-      if (accent !== 'aurora') {
-        for (const value of resolved) {
-          expect(AURORA_RESIDUE, `${accent} resolved an Aurora value: ${value}`).not.toContain(value)
-        }
-      }
+      const user = resolved.pop()!
+      // Switches, links, sliders and rings stay violet; the pick reaches only the tab and Hub.
+      for (const value of resolved) expect(AURORA_RESIDUE, `${accent} moved a panel accent off violet: ${value}`).toContain(value)
+      if (accent !== 'aurora') expect(AURORA_RESIDUE, `${accent} left the user accent violet`).not.toContain(user)
     }
   })
 
@@ -104,11 +103,12 @@ test.describe('accent sweep across settings surfaces', () => {
     await page.goto(`chrome-extension://${extension.extensionId}/options/index.html#pulse`)
     // Both surfaces now read one option list, so the page must show the shared
     // placement labels rather than its own former wording.
-    for (const label of ['Sidebar', 'Right dock', 'Bottom dock']) {
-      await expect(page.getByRole('group', { name: 'Placement', exact: true }).getByText(label, { exact: true })).toBeVisible()
+    for (const label of ['Inside chat', 'Floating right', 'Floating below']) {
+      await expect(page.getByRole('radiogroup', { name: 'Placement', exact: true }).getByText(label, { exact: true })).toBeVisible()
     }
+    // Accent swatches carry their names for assistive tech; the chosen one is also written beside the row.
     for (const accent of ['Aurora', 'Volt', 'Emerald', 'Azure']) {
-      await expect(page.getByRole('group', { name: 'Accent theme' }).getByText(accent, { exact: true })).toBeVisible()
+      await expect(page.getByRole('radiogroup', { name: 'Accent', exact: true }).getByRole('radio', { name: accent, exact: true })).toBeVisible()
     }
   })
 })

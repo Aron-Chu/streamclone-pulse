@@ -13,3 +13,11 @@
  */
 export const DEVICE_LINK_ENABLED: boolean =
   (typeof __EXTENSION_TARGET__ === 'undefined' ? 'development' : __EXTENSION_TARGET__) !== 'firefox'
+
+/**
+ * The tester link lives under Developer, and only builds with that section
+ * offer it (store builds have none). Copy that points testers there checks
+ * this, so it never names a button the page lacks.
+ */
+export const TESTER_LINK_IN_DEVELOPER: boolean =
+  DEVICE_LINK_ENABLED && !(typeof __EXTENSION_STORE_BUILD__ !== 'undefined' && __EXTENSION_STORE_BUILD__)

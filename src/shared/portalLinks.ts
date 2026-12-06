@@ -1,5 +1,6 @@
 import { safeWebAnalyticsOrigin } from './analyticsLinks.ts'
 import { DEVICE_LINK_ENABLED } from './deviceLink.ts'
+import { HELP_ANCHORS, SITE_ORIGIN, SITE_URLS } from './siteUrls.ts'
 
 /**
  * Every streampulse.stream link the extension publishes, in one place.
@@ -20,7 +21,7 @@ import { DEVICE_LINK_ENABLED } from './deviceLink.ts'
  * This module must stay out of the content bundle — the content-script gzip
  * budget has three figures of headroom. `tests/portalLinks.test.ts` asserts it.
  */
-export const CANONICAL_PORTAL_ORIGIN = 'https://streampulse.stream'
+export const CANONICAL_PORTAL_ORIGIN = SITE_ORIGIN
 
 /** Legal and help destinations. Always production, never a configured origin. */
 export const POLICY_LINKS = {
@@ -53,7 +54,30 @@ export const POLICY_LINKS = {
  */
 export const COMMUNITY_LINKS = {
   feedback: `${CANONICAL_PORTAL_ORIGIN}/feedback`,
-  discord: `${CANONICAL_PORTAL_ORIGIN}/discord`,
+  discord: SITE_URLS.discord,
+} as const
+
+/**
+ * Help and status pages, written once in `siteUrls.ts` (the panel reads them
+ * there). Fixed production pages: the "?" links beside settings open a section
+ * of the help page, and "Can't reach StreamPulse" links to the status page.
+ */
+export const HELP_LINKS = {
+  help: SITE_URLS.help,
+  install: HELP_ANCHORS.install,
+  coverage: HELP_ANCHORS.coverage,
+  fix: HELP_ANCHORS.fix,
+  status: SITE_URLS.status,
+} as const
+
+/**
+ * Pages about features that are not out yet. Fixed production pages, like the
+ * community links: `/brainchat` says BrainChat is coming later and asks for
+ * nothing. Website work this file depends on: the route lands, and is
+ * deployed, before an extension release carries the link.
+ */
+export const PREVIEW_LINKS = {
+  brainchat: `${CANONICAL_PORTAL_ORIGIN}/brainchat`,
 } as const
 
 const PRODUCT_PATHS = {
@@ -62,6 +86,10 @@ const PRODUCT_PATHS = {
   signIn: '/account/sign-in',
   // Firefox builds have no device link (deviceLink.ts), so not its page either.
   linkDevice: DEVICE_LINK_ENABLED ? '/account/link-device' : '/account/sign-in',
+  // Download or delete the account. The backend takes both only from the
+  // website's own sign-in, never this extension's device credential. A site
+  // built without My Moments sends /account to Settings, which has neither.
+  account: '/account',
 } as const
 
 export type ProductLinkName = keyof typeof PRODUCT_PATHS

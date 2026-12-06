@@ -1,6 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
+
+// The switch-on build: Download and Delete are compiled in. tests/accountSelfServiceOff.test.ts
+// covers the switch-off build.
+vi.mock('../src/shared/accountSelfService.ts', () => ({
+  ACCOUNT_SELF_SERVICE_ENABLED: true,
+  ACCOUNT_DELETE_PHRASE: 'delete my account',
+}))
 import { SupporterAccountCoordinator } from '../src/background/supporterAccount.ts'
 import {
+  EXPORT_MAX_BYTES,
   parseAuthorizeRedirect,
   parseTwitchProfile,
   requiresStepUp,
@@ -708,6 +716,392 @@ describe('Sign out everywhere', () => {
     const c = new SupporterAccountCoordinator({ read: async () => stored, write: async next => { stored = next }, request })
     expect(await c.forgetSignedOutEverywhere('44444444-4444-4444-8444-444444444444')).toMatchObject({ state: 'linked', accountId: ACCOUNT_ID })
     expect(stored).toMatchObject({ kind: 'linked' })
+    expect(await c.forgetSignedOutEverywhere(ACCOUNT_ID)).toEqual({ state: 'signed_out' })
+    expect(stored).toBeNull()
+    expect(request).not.toHaveBeenCalled()
+  })
+})
+
+describe('Download and delete in the extension (account route A)', () => {
+  const EXPORT = '/v1/account/export'
+  const DELETE = '/v1/account/delete'
+  // The follow-up after a lost answer is HEAD on the export route, mounted exactly when delete is.
+  const FOLLOW_UP = EXPORT
+  /** HEAD with a bearer: 204 after the bearer check alone. */
+  const alive = () => new Response(null, { status: 204 })
+  const START = '/v1/account/auth/twitch/start-device'
+  const STEP_UP = '/v1/account/auth/twitch/stepup'
+  const TOKEN = 'c'.repeat(64)
+  const stepUpNeeded = () => json(403, { error: 'recent_auth_required' })
+  const deleteGrant = () => json(200, { status: 'step_up_granted', purpose: 'delete', expiresAt: future(0.007) })
+  const deleted = () => json(200, { status: 'deleted' })
+  const doc = { schemaVersion: 1, exportedAt: future(0), account: { id: ACCOUNT_ID }, devices: [], bookmarks: [{ id: 'b1', label: 'clutch' }], history: [], billing: null }
+  /** Answers from a queue, the last answer repeating. */
+  const answers = (...queue: Array<() => Response>): Route => () => (queue.length > 1 ? queue.shift()! : queue[0])()
+  const on = (routes: Record<string, Route>, extra: Parameters<typeof fixture>[0] = {}) =>
+    fixture({ stored: linkedRecord, ...extra, routes, ports: { selfService: true, ...extra.ports } })
+  const headers = (init: RequestInit | undefined) => init!.headers as Record<string, string>
+
+  it('is off unless the build switch and Twitch sign-in are both on, and then sends nothing', async () => {
+    for (const ports of [{}, { selfService: false }, { selfService: true, enabled: false }] as Array<Partial<TwitchSignInPorts>>) {
+      const f = fixture({ stored: linkedRecord, routes: { [EXPORT]: () => json(200, doc), [DELETE]: deleted }, ports })
+      expect((await f.signIn.exportAccount()).accountExport).toBe('disabled')
+      expect((await f.signIn.deleteAccount()).accountDelete).toBe('disabled')
+      expect((await f.signIn.checkDeleted()).accountDelete).toBe('disabled')
+      expect(f.fetchMock).not.toHaveBeenCalled()
+      expect(f.stored()).toMatchObject({ kind: 'linked', token: TOKEN })
+    }
+  })
+
+  describe('Download', () => {
+    it('reads the export as a GET with the device bearer and hands this account\'s document to the page', async () => {
+      const f = on({ [EXPORT]: () => json(200, doc) })
+      const response = await f.signIn.exportAccount()
+      expect(response.accountExport).toBe('exported')
+      expect(response.exportData).toEqual(doc)
+      const [, init] = f.calls(EXPORT)[0]
+      expect(init).toMatchObject({ method: 'GET', credentials: 'omit', redirect: 'error', cache: 'no-store' })
+      expect(init!.body).toBeUndefined()
+      expect(headers(init)).toEqual({ Authorization: `Bearer ${TOKEN}` })
+      expect(f.calls(START)).toHaveLength(0)
+      expect(JSON.stringify(response)).not.toContain(TOKEN)
+    })
+
+    it('on recent_auth_required tries one silent Twitch check, then retries once', async () => {
+      const f = on({ [EXPORT]: answers(stepUpNeeded, () => json(200, doc)) })
+      expect((await f.signIn.exportAccount()).accountExport).toBe('exported')
+      expect(f.calls(EXPORT)).toHaveLength(2)
+      expect(f.bodyOf(START)).toEqual({ surface: 'chrome', purpose: 'stepup', mode: 'silent', forceVerify: false })
+      expect(f.launch).toHaveBeenCalledWith(expect.objectContaining({ interactive: false }))
+    })
+
+    it('asks for a click when the silent check cannot finish; the click opens the Twitch window and retries once', async () => {
+      const quiet = on({ [EXPORT]: stepUpNeeded }, { launch: async () => { throw new Error('User interaction required.') } })
+      expect((await quiet.signIn.exportAccount()).accountExport).toBe('step_up_required')
+      expect(quiet.calls(EXPORT)).toHaveLength(1)
+      const click = on({ [EXPORT]: answers(stepUpNeeded, () => json(200, doc)) })
+      expect((await click.signIn.exportAccount('interactive')).accountExport).toBe('exported')
+      expect(click.launch).toHaveBeenCalledWith({ url: authorizeUrl(), interactive: true })
+      expect(click.bodyOf(START)).toMatchObject({ purpose: 'stepup', mode: 'interactive' })
+    })
+
+    it('never loops: a refusal after a passed check asks again', async () => {
+      const f = on({ [EXPORT]: stepUpNeeded })
+      expect((await f.signIn.exportAccount('interactive')).accountExport).toBe('step_up_required')
+      expect(f.calls(EXPORT)).toHaveLength(2)
+      expect(f.calls(STEP_UP)).toHaveLength(1)
+    })
+
+    it('refuses an export that names another account or no schema', async () => {
+      for (const body of [{ ...doc, account: { id: '44444444-4444-4444-8444-444444444444' } }, { ...doc, schemaVersion: undefined }, [doc], null]) {
+        const f = on({ [EXPORT]: () => json(200, body) })
+        const response = await f.signIn.exportAccount()
+        expect(response.accountExport).toBe('unavailable')
+        expect(response.exportData).toBeUndefined()
+      }
+    })
+
+    it('drops an answer over the cap, by its declared length and by the bytes as they arrive', async () => {
+      const declared = on({ [EXPORT]: () => json(200, doc, { 'Content-Length': String(EXPORT_MAX_BYTES + 1) }) })
+      expect((await declared.signIn.exportAccount()).accountExport).toBe('too_large')
+      const chunk = new Uint8Array(1 << 20).fill(0x20)
+      let pulled = 0
+      let cancelled = false
+      const streamed = on({ [EXPORT]: () => new Response(new ReadableStream<Uint8Array>({
+        pull: controller => { pulled++; controller.enqueue(chunk) },
+        cancel: () => { cancelled = true },
+      }), { status: 200 }) })
+      const response = await streamed.signIn.exportAccount()
+      expect(response.accountExport).toBe('too_large')
+      expect(response.exportData).toBeUndefined()
+      // Stopped one chunk past the cap, not at the end of an endless body.
+      expect(pulled).toBeLessThanOrEqual(EXPORT_MAX_BYTES / chunk.byteLength + 2)
+      expect(cancelled).toBe(true)
+      expect(streamed.stored()).toMatchObject({ kind: 'linked', token: TOKEN })
+    })
+
+    it.each([
+      [403, { error: 'browser_sign_in_required' }, {}, 'browser_sign_in_required'],
+      [404, { error: 'not_found' }, {}, 'not_available'],
+      [503, { error: 'billing_unavailable' }, {}, 'unavailable'],
+      [500, null, {}, 'unavailable'],
+    ] as const)('maps %i without a Twitch check, keeping the sign-in', async (status, body, extra, result) => {
+      const f = on({ [EXPORT]: () => json(status, body, extra) })
+      expect((await f.signIn.exportAccount()).accountExport).toBe(result)
+      expect(f.calls(START)).toHaveLength(0)
+      expect(f.stored()).toMatchObject({ kind: 'linked', token: TOKEN })
+    })
+
+    it('passes a rate limit through with its wait, and a network failure as failed', async () => {
+      const limited = on({ [EXPORT]: () => json(429, { error: 'try_later' }, { 'Retry-After': '120' }) })
+      expect(await limited.signIn.exportAccount()).toMatchObject({ accountExport: 'try_later', retryAfterSeconds: 120 })
+      const offline = on({ [EXPORT]: () => { throw new TypeError('Failed to fetch') } })
+      expect((await offline.signIn.exportAccount()).accountExport).toBe('failed')
+      expect(offline.stored()).toMatchObject({ kind: 'linked' })
+    })
+
+    it('treats a refused bearer as an ended sign-in, and needs a signed-in extension', async () => {
+      const refused = on({ [EXPORT]: () => json(401, { error: 'sign_in_required' }) })
+      expect((await refused.signIn.exportAccount()).accountExport).toBe('sign_in_required')
+      expect(refused.stored()).toEqual({ kind: 'relink_required' })
+      const signedOut = fixture({ ports: { selfService: true } })
+      expect((await signedOut.signIn.exportAccount()).accountExport).toBe('sign_in_required')
+      expect(signedOut.fetchMock).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('Delete', () => {
+    it('posts the phrase with the bearer, opens the delete-kind Twitch window with forced verify, retries once, and signs this browser out', async () => {
+      const f = on({ [DELETE]: answers(stepUpNeeded, deleted), [STEP_UP]: deleteGrant }, { meta: { v: 1, firstInstallPending: true, signedOutByUser: false, serverRevoked: false } })
+      const response = await f.signIn.deleteAccount()
+      expect(response.accountDelete).toBe('deleted')
+      expect(response.account).toEqual({ state: 'signed_out' })
+      expect(f.calls(DELETE)).toHaveLength(2)
+      const [, init] = f.calls(DELETE)[0]
+      expect(init).toMatchObject({ method: 'POST', credentials: 'omit', redirect: 'error', cache: 'no-store' })
+      expect(headers(init)).toEqual({ Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' })
+      expect(f.bodyOf(DELETE)).toEqual({ confirm: 'delete my account' })
+      expect(f.bodyOf(START)).toEqual({ surface: 'chrome', purpose: 'delete', mode: 'interactive', forceVerify: true })
+      expect(f.launch).toHaveBeenCalledWith({ url: authorizeUrl(), interactive: true })
+      expect(f.stored()).toBeNull()
+      expect(f.meta()).toMatchObject({ signedOutByUser: true, firstInstallPending: false })
+      expect(response.status.profile).toBeNull()
+      // No disconnect request for a credential the server already deleted.
+      expect(f.accountRequest).not.toHaveBeenCalled()
+      expect(JSON.stringify(response)).not.toContain(TOKEN)
+    })
+
+    it('never runs a silent check, even on a first install', async () => {
+      const f = on({ [DELETE]: answers(stepUpNeeded, deleted), [STEP_UP]: deleteGrant }, { meta: { v: 1, firstInstallPending: true, signedOutByUser: false, serverRevoked: false } })
+      await f.signIn.deleteAccount()
+      expect(f.launch.mock.calls.every(([details]) => details.interactive === true)).toBe(true)
+      expect(f.calls(START).map((_, index) => f.bodyOf(START, index).mode)).toEqual(['interactive'])
+    })
+
+    it('refuses a Twitch check that does not come back as a delete check, and retries nothing', async () => {
+      const f = on({ [DELETE]: stepUpNeeded })
+      expect((await f.signIn.deleteAccount()).accountDelete).toBe('step_up_failed')
+      expect(f.calls(DELETE)).toHaveLength(1)
+      expect(f.stored()).toMatchObject({ kind: 'linked', token: TOKEN })
+    })
+
+    it('reports a closed Twitch window as cancelled and a passed check the server still refuses as step_up_failed', async () => {
+      const closed = on({ [DELETE]: stepUpNeeded, [STEP_UP]: deleteGrant }, { launch: async () => { throw new Error('The user did not approve access.') } })
+      expect((await closed.signIn.deleteAccount()).accountDelete).toBe('cancelled')
+      expect(closed.calls(DELETE)).toHaveLength(1)
+      const refused = on({ [DELETE]: stepUpNeeded, [STEP_UP]: deleteGrant })
+      expect((await refused.signIn.deleteAccount()).accountDelete).toBe('step_up_failed')
+      expect(refused.calls(DELETE)).toHaveLength(2)
+      expect(refused.calls(STEP_UP)).toHaveLength(1)
+      expect(refused.stored()).toMatchObject({ kind: 'linked' })
+    })
+
+    it('opens nothing where the browser has no Twitch window', async () => {
+      const f = on({ [DELETE]: stepUpNeeded }, { ports: { selfService: true, launchWebAuthFlow: undefined } })
+      expect((await f.signIn.deleteAccount()).accountDelete).toBe('step_up_failed')
+      expect(f.calls(START)).toHaveLength(0)
+    })
+
+    it('names a different Twitch account and deletes nothing', async () => {
+      const f = on({ [DELETE]: stepUpNeeded, [STEP_UP]: () => json(403, { error: 'identity_mismatch' }) })
+      expect((await f.signIn.deleteAccount()).accountDelete).toBe('wrong_account')
+      expect(f.calls(DELETE)).toHaveLength(1)
+      expect(f.stored()).toMatchObject({ kind: 'linked', token: TOKEN })
+    })
+
+    it.each([
+      [409, { error: 'billing_pending' }, { 'Retry-After': '60' }, { accountDelete: 'billing_pending', retryAfterSeconds: 60 }],
+      [409, { error: 'subscription_active' }, {}, { accountDelete: 'subscription_active' }],
+      [400, { error: 'confirmation_required' }, {}, { accountDelete: 'confirmation_required' }],
+      [403, { error: 'browser_sign_in_required' }, {}, { accountDelete: 'browser_sign_in_required' }],
+      [404, { error: 'not_found' }, {}, { accountDelete: 'not_available' }],
+      [429, { error: 'try_later' }, { 'Retry-After': '300' }, { accountDelete: 'try_later', retryAfterSeconds: 300 }],
+      [503, { error: 'request_unavailable' }, {}, { accountDelete: 'unavailable' }],
+    ] as const)('keeps this extension signed in on %i %j', async (status, body, extra, expected) => {
+      const f = on({ [DELETE]: () => json(status, body, extra) })
+      expect(await f.signIn.deleteAccount()).toMatchObject(expected)
+      expect(f.calls(FOLLOW_UP)).toHaveLength(0)
+      expect(f.stored()).toMatchObject({ kind: 'linked', token: TOKEN })
+      expect(f.meta()).toBeNull()
+    })
+
+    it('treats a refused bearer as an ended sign-in: the link clears', async () => {
+      const f = on({ [DELETE]: () => json(401, { error: 'sign_in_required' }) })
+      expect((await f.signIn.deleteAccount()).accountDelete).toBe('sign_in_required')
+      expect(f.stored()).toEqual({ kind: 'relink_required' })
+      expect(f.calls(FOLLOW_UP)).toHaveLength(0)
+    })
+
+    it.each([
+      [() => json(401, { error: 'sign_in_required' }), 'deleted', null],
+      [alive, 'kept', { kind: 'linked', token: TOKEN }],
+      // Only the check's own 204 says kept: a 200 or a Twitch-check answer is not it,
+      // and a server without the check answers 405.
+      [() => json(200, doc), 'unknown', { kind: 'linked', token: TOKEN }],
+      [() => json(403, { error: 'recent_auth_required' }), 'unknown', { kind: 'linked', token: TOKEN }],
+      [() => json(405, { error: 'method_not_allowed' }), 'unknown', { kind: 'linked', token: TOKEN }],
+      [() => json(403, { error: 'origin_not_allowed' }), 'unknown', { kind: 'linked', token: TOKEN }],
+      [() => json(404, { error: 'not_found' }), 'unknown', { kind: 'linked', token: TOKEN }],
+      [() => json(503, { error: 'request_unavailable' }), 'unknown', { kind: 'linked', token: TOKEN }],
+      [() => { throw new TypeError('Failed to fetch') }, 'unknown', { kind: 'linked', token: TOKEN }],
+    ] as const)('when the answer is lost, one signed read decides (%#)', async (followUp, result, stored) => {
+      // A timeout comes after 60 s, the settle window, so the delete has settled.
+      let clock = 0
+      const f = on({ [DELETE]: () => { clock += 60_000; throw new DOMException('The operation timed out.', 'TimeoutError') }, [FOLLOW_UP]: followUp }, { ports: { now: () => clock } })
+      const response = await f.signIn.deleteAccount()
+      expect(response.accountDelete).toBe(result)
+      expect(f.calls(DELETE)).toHaveLength(1)
+      expect(f.calls(FOLLOW_UP)).toHaveLength(1)
+      expect(f.calls(FOLLOW_UP)[0][1]!.method).toBe('HEAD')
+      expect(headers(f.calls(FOLLOW_UP)[0][1])).toEqual({ Authorization: `Bearer ${TOKEN}` })
+      // A delete read off a refused sign-in is inferred, and says so.
+      expect(response.accountDeleteInferred).toBe(result === 'deleted' ? true : undefined)
+      if (stored === null) { expect(f.stored()).toBeNull(); expect(response.account).toEqual({ state: 'signed_out' }) }
+      else expect(f.stored()).toMatchObject(stored)
+    })
+
+    it.each([
+      [() => new Response('<html>502 Bad Gateway</html>', { status: 502 })],
+      [() => json(504, null)],
+    ])('a gateway 5xx without the server\'s error code is checked the same way (%#)', async gateway => {
+      const f = on({ [DELETE]: gateway, [FOLLOW_UP]: () => json(401, { error: 'sign_in_required' }) })
+      const response = await f.signIn.deleteAccount()
+      expect(response.accountDelete).toBe('deleted')
+      expect(response.accountDeleteInferred).toBe(true)
+      expect(f.calls(FOLLOW_UP)).toHaveLength(1)
+      expect(f.stored()).toBeNull()
+    })
+
+    it('an account that still answers right after a fast failure is not yet kept: Check again decides once the delete has settled', async () => {
+      let clock = 0
+      const f = on({ [DELETE]: () => { throw new TypeError('Failed to fetch') }, [FOLLOW_UP]: alive }, { ports: { now: () => clock } })
+      expect((await f.signIn.deleteAccount()).accountDelete).toBe('unknown')
+      clock += 59_000
+      expect((await f.signIn.checkDeleted()).accountDelete).toBe('unknown')
+      clock += 1_000
+      expect((await f.signIn.checkDeleted()).accountDelete).toBe('kept')
+      expect(f.calls(DELETE)).toHaveLength(1)
+      expect(f.calls(FOLLOW_UP)).toHaveLength(3)
+      expect(f.stored()).toMatchObject({ kind: 'linked', token: TOKEN })
+    })
+
+    it('a gateway error with the account still answering at once is unknown, not kept', async () => {
+      const f = on({ [DELETE]: () => json(502, null), [FOLLOW_UP]: alive }, { ports: { now: () => 0 } })
+      expect((await f.signIn.deleteAccount()).accountDelete).toBe('unknown')
+      expect(f.calls(FOLLOW_UP)).toHaveLength(1)
+      expect(f.stored()).toMatchObject({ kind: 'linked', token: TOKEN })
+    })
+
+    it('a worker restarted mid-delete still waits for the delete to settle before saying kept', async () => {
+      let clock = 0
+      let mark: unknown = null
+      const deleteMark = { read: async () => mark, write: async (value: unknown) => { mark = value } }
+      const first = on({ [DELETE]: () => { throw new TypeError('Failed to fetch') }, [FOLLOW_UP]: alive }, { ports: { now: () => clock, deleteMark } })
+      expect((await first.signIn.deleteAccount()).accountDelete).toBe('unknown')
+      expect(mark).toEqual({ sentAt: 0 })
+      // A new worker: nothing in memory, only the session mark.
+      const restarted = on({ [FOLLOW_UP]: alive }, { ports: { now: () => clock, deleteMark } })
+      clock = 30_000
+      expect((await restarted.signIn.checkDeleted()).accountDelete).toBe('unknown')
+      clock = 60_000
+      expect((await restarted.signIn.checkDeleted()).accountDelete).toBe('kept')
+      expect(restarted.calls(DELETE)).toHaveLength(0)
+    })
+
+    it('a check sent inside the window is unknown even when its answer comes back after it', async () => {
+      let clock = 0
+      let answeredAt: number | null = null
+      const late: Route = () => { if (answeredAt !== null) clock = answeredAt; return alive() }
+      const f = on({ [DELETE]: () => { throw new TypeError('Failed to fetch') }, [FOLLOW_UP]: late }, { ports: { now: () => clock } })
+      expect((await f.signIn.deleteAccount()).accountDelete).toBe('unknown')
+      // The server read the account at 59 s, while the delete may still have been running; the answer lands at 61 s.
+      clock = 59_000
+      answeredAt = 61_000
+      expect((await f.signIn.checkDeleted()).accountDelete).toBe('unknown')
+      answeredAt = null
+      clock = 60_000
+      expect((await f.signIn.checkDeleted()).accountDelete).toBe('kept')
+    })
+
+    it('a mark that cannot be read never says kept', async () => {
+      const deleteMark = { read: async () => { throw new Error('storage closed') }, write: async () => {} }
+      const f = on({ [FOLLOW_UP]: alive }, { ports: { now: () => 10_000_000, deleteMark } })
+      expect((await f.signIn.checkDeleted()).accountDelete).toBe('unknown')
+      // Without a mark at all, nothing was sent this session: an answering account is kept.
+      const fresh = on({ [FOLLOW_UP]: alive }, { ports: { now: () => 10_000_000 } })
+      expect((await fresh.signIn.checkDeleted()).accountDelete).toBe('kept')
+    })
+
+    it('the server\'s own deleted is not inferred', async () => {
+      const response = await on({ [DELETE]: deleted }).signIn.deleteAccount()
+      expect(response.accountDelete).toBe('deleted')
+      expect(response.accountDeleteInferred).toBeUndefined()
+    })
+
+    it('a 200 that is not a delete is checked the same way, and Check again asks once more', async () => {
+      const f = on({ [DELETE]: () => json(200, { status: 'queued' }), [FOLLOW_UP]: answers(() => json(503, null), () => json(401, { error: 'sign_in_required' })) })
+      expect((await f.signIn.deleteAccount()).accountDelete).toBe('unknown')
+      expect(f.stored()).toMatchObject({ kind: 'linked' })
+      const again = await f.signIn.checkDeleted()
+      expect(again.accountDelete).toBe('deleted')
+      expect(f.calls(DELETE)).toHaveLength(1)
+      expect(f.calls(FOLLOW_UP)).toHaveLength(2)
+      expect(f.stored()).toBeNull()
+    })
+
+    it('a request never sent is not checked: it reports failed', async () => {
+      const f = on({ [DELETE]: deleted }, { ports: { selfService: true, hosted: async () => false } })
+      expect((await f.signIn.deleteAccount()).accountDelete).toBe('failed')
+      expect(f.fetchMock).not.toHaveBeenCalled()
+      expect(f.stored()).toMatchObject({ kind: 'linked' })
+    })
+
+    it('when the answer is lost and the refresh before the read is refused, the account is gone and this browser forgets it', async () => {
+      let clock = Date.parse('2026-12-01T12:00:00Z')
+      let stored: unknown = { ...linkedRecord, expiresAt: new Date(clock + 100_000).toISOString() }
+      const request = vi.fn(async (path: string) => path === '/v1/account/devices/refresh' ? { status: 401, body: { error: 'sign_in_required' } } : { status: 204, body: null })
+      const account = new SupporterAccountCoordinator({ read: async () => stored, write: async next => { stored = next }, request, now: () => clock })
+      // The delete waits 60 s; by then the token is inside its refresh window.
+      const f = on({ [DELETE]: () => { clock += 60_000; throw new DOMException('The operation timed out.', 'TimeoutError') } }, { ports: { selfService: true, account } })
+      const response = await f.signIn.deleteAccount()
+      expect(response.accountDelete).toBe('deleted')
+      expect(request).toHaveBeenCalledWith('/v1/account/devices/refresh', expect.anything())
+      expect(f.calls(FOLLOW_UP)).toHaveLength(0)
+      expect(stored).toBeNull()
+      expect(response.account).toEqual({ state: 'signed_out' })
+    })
+
+    it('holds token refresh while the delete is on its way', async () => {
+      let answer!: (response: Response) => void
+      const f = on({ [DELETE]: () => new Promise<Response>(resolve => { answer = resolve }) })
+      const pending = f.signIn.deleteAccount()
+      await vi.waitFor(() => expect(f.calls(DELETE)).toHaveLength(1))
+      let status: unknown = null
+      void f.account.run('status').then(value => { status = value })
+      await new Promise(resolve => setTimeout(resolve, 20))
+      expect(status).toBeNull()
+      answer(json(409, { error: 'subscription_active' }))
+      expect((await pending).accountDelete).toBe('subscription_active')
+      await vi.waitFor(() => expect(status).toMatchObject({ state: 'linked' }))
+    })
+
+    it('answers busy while another Twitch sign-in is open, and sends nothing', async () => {
+      let release!: () => void
+      const f = on({ [DELETE]: deleted }, { launch: () => new Promise(resolve => { release = () => resolve(undefined) }) })
+      const open = f.signIn.stepUp('interactive')
+      await vi.waitFor(() => expect(f.launch).toHaveBeenCalled())
+      expect((await f.signIn.deleteAccount()).accountDelete).toBe('busy')
+      expect((await f.signIn.exportAccount()).accountExport).toBe('busy')
+      expect(f.calls(DELETE)).toHaveLength(0)
+      release()
+      await open
+    })
+  })
+
+  it('the coordinator forgets a credential the server refused, which names no identity', async () => {
+    let stored: unknown = { kind: 'relink_required' }
+    const request = vi.fn(async () => ({ status: 204, body: null }))
+    const c = new SupporterAccountCoordinator({ read: async () => stored, write: async next => { stored = next }, request })
     expect(await c.forgetSignedOutEverywhere(ACCOUNT_ID)).toEqual({ state: 'signed_out' })
     expect(stored).toBeNull()
     expect(request).not.toHaveBeenCalled()

@@ -87,7 +87,8 @@ describe('loadHubSnapshot', () => {
     await loadHubSnapshot(d)
     d.fetchHub = vi.fn(async () => { throw new Error('hub 503') })
     d.now = () => 1_000_000 + 5 * 60_000
-    expect(await loadHubSnapshot(d)).toEqual(snapshot)
+    // Served as an older copy: it says when it was taken, so the popup never shows it as live.
+    expect(await loadHubSnapshot(d)).toEqual({ ...snapshot, asOf: 1_000_000 })
     d.now = () => 1_000_000 + 11 * 60_000
     await expect(loadHubSnapshot(d)).rejects.toThrow('hub 503')
     d.now = () => 1_000_000 + 30_000

@@ -171,13 +171,35 @@ selects a floating Node.js release, not a fixed patch version.
 
 - `content/twitch.js` is the only declared content script (Twitch pages only).
   It renders the panel in a closed shadow root and never changes Twitch chat.
-- `content/supporter-card.js` is a packaged file the background injects with
-  `scripting.executeScript({ files })` into the Twitch tab only while the
-  quick-settings Supporter card is open. It is not remote code.
+- The background injects packaged files with
+  `scripting.executeScript({ files })` into the Twitch tab only when needed;
+  none is remote code.
+  `content/afterglow.js` (the Afterglow header look, only for a Supporter who
+  has it on), `content/wallpaper.js` (the panel wallpaper, only for a Supporter
+  who has one on; drawn in the tab, nothing is uploaded),
   `content/moment-frames.js` (only while Moment pictures is on; it keeps small
   player stills in the tab's memory), `content/catch-me-up.js` (when the
-  panel shows a stream recap) and `content/quick-settings.js` (the panel's
-  Quick settings view, when the panel is first used) are injected the same way.
+  panel shows a stream recap), `content/settings-window.js` (the panel's
+  Settings window, when the pointer or focus first reaches its gear, or a Settings button in the panel is pressed), `content/recap.js` (the
+  panel's stream recap views, the first time the panel shows one),
+  `content/panel-arrange.js` (Arrange, for moving or removing the live panel's
+  islands, the first time the person holds one or presses Arrange; the order is
+  kept in this browser, nothing is uploaded), `content/top-slot.js` (the top of
+  the live panel, the emote tube and its widgets, when the live panel shows its
+  top), `content/my-moments.js` (My Moments in the panel, this channel's
+  saves, the first time the panel's bookmark button is hovered, focused or
+  pressed) and `content/streamers.js` (Your streamers, a widget for that top,
+  the first time the person puts it there; its list of channels is kept in
+  this browser and is never uploaded as a list) are injected the same way.
+- The background registers two packaged content scripts for Twitch pages with
+  `scripting.registerContentScripts`, each only while its setting is on:
+  `content/chat-effects.js` (chat effects: a message that starts with a colour
+  or motion word like `gold:wave:` shows in that colour and moves once; on
+  unless the person switches Show chat effects off) and `content/chat-badges.js`
+  (Supporter crests and name paints in chat, while Show Supporter crests in chat
+  is on and the public Supporter list has someone to show). Both read the chat
+  on screen and add their own nodes on this computer only; nothing is stored or
+  sent.
 - The background reads Twitch's own page state with
   `scripting.executeScript({ world: "MAIN", func })` to find the current
   stream and VOD ids; the functions are bundled, and their results are only ids.

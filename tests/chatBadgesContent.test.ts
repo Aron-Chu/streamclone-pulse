@@ -40,6 +40,14 @@ describe('chat badge content script', () => {
     document.head.innerHTML = ''
   })
 
+  it('replaces a page element that shows through window named access as the registered instance', async () => {
+    const imposter = Object.assign(document.createElement('div'), { id: '__pulseChatBadges' })
+    ;(globalThis as Record<string, unknown>).__pulseChatBadges = imposter
+    sendMessage.mockImplementation(() => new Promise(() => {}))
+    await import('../src/content/chatBadges.ts')
+    expect(typeof globalThis.__pulseChatBadges?.alive).toBe('function')
+  })
+
   it('removes an expired badge even while the worker does not respond', async () => {
     sendMessage.mockResolvedValueOnce(reply(NOW / 1000 + 5)).mockImplementation(() => new Promise(() => {}))
     await import('../src/content/chatBadges.ts')

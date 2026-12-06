@@ -167,18 +167,18 @@ describe('MostReactedSection', () => {
     expect(active).toContain('aria-label="Selected moment at about 0:02:00')
     expect(active.match(/data-moment-inspector-card="true"/g)).toHaveLength(1)
     expect(active.match(/aria-pressed="true"/g)).toHaveLength(1)
-    expect(active).toContain('data-most-reacted-count="true"')
+    expect(active).toContain('aria-label="Sort top moments"')
     expect(active).toContain('Top moments')
   })
 
-  it('uses a stacked metadata row for the narrow Most Reacted header', () => {
+  it('keeps the title, Sort and My Moments on one line with no subtitle or count', () => {
     const html = renderSection(makePayload({ peaks: [peak] }))
 
-    expect(html).toContain('data-pulse-section-heading="stacked"')
-    expect(html).toContain('data-pulse-section-meta="true"')
-    expect(html).toContain('data-most-reacted-count="true"')
-    expect(html).toContain('Top moments')
-    expect(html).toContain('Chat and emote spikes')
+    expect(html).toContain('data-pulse-section-heading="inline"')
+    expect(html).toMatch(/class="pulse-section-title-row">[\s\S]*Top moments[\s\S]*class="pulse-tm-controls"[\s\S]*aria-label="Sort top moments"/)
+    expect(html).not.toContain('data-pulse-section-meta="true"')
+    expect(html).not.toContain('data-most-reacted-count')
+    expect(html).not.toContain('Chat and emote spikes')
   })
 
   it('keeps the pinned row listed at the end when it ranks past the fold', () => {

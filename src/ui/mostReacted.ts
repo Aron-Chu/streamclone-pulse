@@ -35,11 +35,12 @@ export function peakEmoteKey(emote: ExtensionEmote, index: number): string {
   return emote.id ?? `${emote.name}-${emote.provider ?? 'unknown'}-${index}`
 }
 
+// Built once: formatCount runs for every emote chip on every render.
+const STANDARD_COUNT = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 })
+const COMPACT_COUNT = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 })
+
 export function formatCount(value: number): string {
-  return new Intl.NumberFormat('en-US', {
-    notation: value >= 10_000 ? 'compact' : 'standard',
-    maximumFractionDigits: 1,
-  }).format(value)
+  return (value >= 10_000 ? COMPACT_COUNT : STANDARD_COUNT).format(value)
 }
 
 export function selectedMomentKey(
@@ -335,15 +336,14 @@ export function resolveSelectedMomentKey(
 
 export type MomentSortMode = 'reaction' | 'chat' | 'emotes'
 
-/** Top moments' Sort, on live and in a recap. */
-export const MOMENT_SORT_OPTIONS: ReadonlyArray<{ value: MomentSortMode; label: string }> = [
-  { value: 'reaction', label: 'Strongest reaction' },
-  { value: 'chat', label: 'Chat activity' },
-  { value: 'emotes', label: 'Emote activity' },
+/** Top moments' Sort, on live and in a recap. The short words keep its title line to one line. */
+export const MOMENT_SORT_OPTIONS: ReadonlyArray<{ value: MomentSortMode; label: string; short: string }> = [
+  { value: 'reaction', label: 'Strongest reaction', short: 'Strongest' },
+  { value: 'chat', label: 'Chat activity', short: 'Chat' },
+  { value: 'emotes', label: 'Emote activity', short: 'Emotes' },
 ]
 
 export const TOP_MOMENTS_TITLE = 'Top moments'
-export const TOP_MOMENTS_SUBTITLE = 'Chat and emote spikes'
 
 function isChatSpikeReason(reason: string, reasonLabel?: string): boolean {
   const normalized = reason.trim().toLowerCase()

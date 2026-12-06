@@ -42,7 +42,8 @@ describe('the recap while its stream flips live and ended', () => {
     await draw(true)
     expect(host.textContent).toBe('')
     await draw(false)
-    expect(host.textContent).toContain('Recap')
+    // master's heading is "Recap", the combined preview's is "Stream recap".
+    expect(host.textContent).toMatch(/recap/i)
     await draw(true)
     expect(host.textContent).toBe('')
   })

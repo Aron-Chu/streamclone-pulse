@@ -75,10 +75,25 @@ describe('SelectedMomentCard', () => {
     const analytics = container.querySelector<HTMLButtonElement>('[data-moment-inspector-action="analytics"]')
     const clear = container.querySelector<HTMLButtonElement>('[aria-label="Clear selected moment"]')
     expect(actions?.classList.contains('pulse-sel-actions')).toBe(true)
-    expect(panelRule('pulse-sel-actions')).toContain(' justify-content: space-between;')
+    // Jump, Save and Card sit together on the left; Analytics keeps the right edge.
+    expect(panelRule('pulse-sel-actions')).toContain(' justify-content: flex-start;')
     expect(jump?.querySelector('[data-selected-moment-play-icon="true"]')).not.toBeNull()
+    // Narrow, Jump shows only its verb on screen but keeps "in player" in its name.
+    expect(jump?.textContent).toBe('▶Jump in player')
+    expect(jump?.getAttribute('aria-label')).toBe('Jump in player')
+    expect(jump?.getAttribute('title')).toBe('Jump in player')
+    expect(jump?.querySelector('.pulse-sel-jump-where')?.textContent).toBe(' in player')
+    expect(panelRule('pulse-sel-jump-where')).toContain(' display: none;')
     expect(analytics?.classList.contains('pulse-sel-link')).toBe(true)
-    expect(panelRule('pulse-sel-link')).toContain(' margin-left: auto;')
+    // Board A: Analytics sits at the right end of the label line, not among the buttons.
+    expect(analytics?.parentElement?.classList.contains('pulse-sel-detail-row')).toBe(true)
+    expect(analytics?.parentElement?.querySelector('.pulse-sel-detail')?.textContent).toBe('Emote spike')
+    expect(actions?.contains(analytics!)).toBe(false)
+    expect(panelRule('pulse-sel-detail-row')).toContain(' justify-content: space-between;')
+    // The figures: numbers white, units grey, the text unchanged.
+    const figures = [...container.querySelectorAll('.pulse-sel-activity .pulse-sel-fig')].map(node => node.textContent)
+    expect(figures).toEqual(['10.8K', '794', '709'])
+    expect(panelRule('pulse-sel-activity')).toContain(' white-space: nowrap;')
     act(() => jump?.click())
     act(() => analytics?.click())
     act(() => clear?.click())
@@ -114,7 +129,7 @@ describe('SelectedMomentCard', () => {
     expect(document.activeElement).toBe(firstJump)
   })
 
-  it('says what Jump did on the Analytics line under the buttons, for this moment only (U)', async () => {
+  it('says what Jump did on one line under the buttons, for this moment only (U)', async () => {
     container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
@@ -131,16 +146,21 @@ describe('SelectedMomentCard', () => {
     expect(before.textContent).toBe('Analytics↗')
     await act(async () => { container?.querySelector<HTMLButtonElement>('[data-moment-inspector-action="jump"]')!.click() })
     expect(note()?.textContent).toBe(text)
+    expect(note()?.getAttribute('title')).toBe(text)
     expect(note()?.classList.contains('pulse-note-warn')).toBe(true)
-    // The Analytics control never moves or changes: the note wraps in the band under the buttons beside it.
+    // The Analytics control never moves or changes: the note is one line under the buttons.
     expect(analytics()).toHaveLength(1)
     expect(analytics()![0]).toBe(before)
     expect(note()?.contains(before)).toBe(false)
     expect(before.textContent).toBe('Analytics↗')
     act(() => analytics()![0].click())
     expect(onAnalytics).toHaveBeenCalledTimes(1)
-    expect(panelRule('pulse-sel-note')).toContain(' position: absolute;')
-    expect(panelRule('pulse-sel-note')).not.toContain('nowrap')
+    // Its own kept line under the last row of buttons, so a wrapped Share never sits under it.
+    expect(panelRule('pulse-sel-note')).toContain(' flex: 0 0 100%;')
+    expect(panelRule('pulse-sel-note')).toContain(' height: 14px;')
+    expect(panelRule('pulse-sel-note')).not.toContain('position: absolute')
+    expect(panelRule('pulse-sel-note')).toContain(' white-space: nowrap;')
+    expect(panelRule('pulse-sel-note')).toContain(' text-overflow: ellipsis;')
     expect(panelRule('pulse-sel-actions')).toContain(' container-type: inline-size;')
     // Another moment in the card does not carry the last one's answer.
     render({ ...point, offsetSeconds: 150, minuteTs: '2026-08-29T12:02:00.000Z' })

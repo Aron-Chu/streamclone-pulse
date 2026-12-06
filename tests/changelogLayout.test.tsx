@@ -71,7 +71,8 @@ describe('Updates & Changelog layout', () => {
 
   it('shows the current version\'s title and three highlights, then See all changes', () => {
     const html = renderToStaticMarkup(<WhatsNewCard onSeeAll={() => {}} />)
-    expect(html).toContain(`<span class="pulse-changelog-version">v${current.version}</span>`)
+    // The version shows once on the page, in the installed-version card above this one.
+    expect(html).not.toContain('pulse-changelog-version')
     expect(html).toContain(`>${current.title}</h3>`)
     expect([...html.matchAll(/<li>([^<]*)<\/li>/g)].map(match => match[1])).toEqual(current.preview)
     expect(html).toContain('data-changelog-see-all="true"')

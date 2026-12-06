@@ -4,10 +4,11 @@ import type { SupporterAccountState } from './supporterAccount.ts'
  * Sign in with Twitch build stage, fixed at build time from
  * PULSE_EXTENSION_TWITCH_SIGNIN (see scripts/extension-target.mjs):
  *
- *   - `off` (the default and every store build today): an explicit nonpaid
- *     connection checks server availability for an installation account. The
- *     invited-tester device link stays behind a closed disclosure. The worker
- *     answers TWITCH_SIGN_IN without network I/O.
+ *   - `off` (the default and every store build today): Supporter is not sold
+ *     and the worker creates no installation account; Become a Supporter
+ *     answers that it isn't on sale. The invited-tester device link stays
+ *     behind a closed disclosure. The worker answers TWITCH_SIGN_IN without
+ *     network I/O.
  *   - `tester`: development and preview builds for invited testers while the
  *     backend runs Twitch sign-in in pilot mode. Store builds refuse it.
  *   - `public`: Continue with Twitch for everyone. A store build accepts it
@@ -132,11 +133,82 @@ export type TwitchSignOutEverywhereResult =
   | 'busy'
   | 'disabled'
 
+/**
+ * How Download your data (GET /v1/account/export) ended. The shared ones mean
+ * what they mean for Sign out everywhere; nothing here changes the account.
+ *
+ *   - `exported`: `exportData` holds the account's export, checked to be this
+ *     account's.
+ *   - `browser_sign_in_required`: this account has no Twitch identity, or the
+ *     server has Twitch sign-in off (403); the website can do it.
+ *   - `too_large`: the answer was over the size this extension accepts.
+ */
+export type TwitchAccountExportResult =
+  | 'exported'
+  | 'step_up_required'
+  | 'wrong_account'
+  | 'sign_in_required'
+  | 'browser_sign_in_required'
+  | 'not_available'
+  | 'try_later'
+  | 'step_up_failed'
+  | 'too_large'
+  | 'unavailable'
+  | 'failed'
+  | 'busy'
+  | 'disabled'
+
+/**
+ * How Delete account (POST /v1/account/delete) ended. It always takes a fresh
+ * Twitch check of the delete kind, which always opens the Twitch window.
+ *
+ *   - `deleted`: the server deleted the account (or, after a lost answer, its
+ *     device sign-in is refused); this extension is signed out and has removed
+ *     its copy of the account's history and notes.
+ *   - `kept`: a lost answer, and a later check found the account still signed
+ *     in: it was not deleted.
+ *   - `unknown`: a lost answer, and the check could not tell; `delete_account_check`
+ *     asks again.
+ *   - `cancelled`: the Twitch window was closed. Nothing was deleted.
+ *   - `confirmation_required`: the phrase did not match (400).
+ *   - `billing_pending`: a payment is still settling (409); `retryAfterSeconds` says when.
+ *   - `subscription_active`: the server cannot end the membership yet (409).
+ *
+ * The rest mean what they mean for Download, and nothing was deleted.
+ */
+export type TwitchAccountDeleteResult =
+  | 'deleted'
+  | 'kept'
+  | 'unknown'
+  | 'cancelled'
+  | 'wrong_account'
+  | 'sign_in_required'
+  | 'browser_sign_in_required'
+  | 'confirmation_required'
+  | 'billing_pending'
+  | 'subscription_active'
+  | 'not_available'
+  | 'try_later'
+  | 'step_up_failed'
+  | 'unavailable'
+  | 'failed'
+  | 'busy'
+  | 'disabled'
+
+/** The parsed export document: an object with a numeric `schemaVersion` and this account's `account.id`. */
+export type AccountExportDocument = Record<string, unknown> & { schemaVersion: number; account: Record<string, unknown> & { id: string } }
+
 export type TwitchSignInRequest =
   | { type: 'TWITCH_SIGN_IN'; action: 'status' }
   | { type: 'TWITCH_SIGN_IN'; action: 'sign_in'; mode: TwitchSignInMode; forceVerify?: true }
   /** `confirm`: a click asked for the Twitch window when a silent check could not finish. */
   | { type: 'TWITCH_SIGN_IN'; action: 'sign_out_everywhere'; confirm?: true }
+  /** `confirm`: as for Sign out everywhere. */
+  | { type: 'TWITCH_SIGN_IN'; action: 'export_account'; confirm?: true }
+  /** `confirm` is the phrase the person typed: exactly `ACCOUNT_DELETE_PHRASE`. */
+  | { type: 'TWITCH_SIGN_IN'; action: 'delete_account'; confirm: 'delete my account' }
+  /** After `unknown`: check again whether the delete went through. */
+  | { type: 'TWITCH_SIGN_IN'; action: 'delete_account_check' }
 
 export interface TwitchSignInResponse {
   type: 'TWITCH_SIGN_IN'
@@ -146,4 +218,16 @@ export interface TwitchSignInResponse {
   retryAfterSeconds?: number
   /** Present only in the answer to `sign_out_everywhere`. */
   everywhere?: TwitchSignOutEverywhereResult
+  /** Present only in the answer to `export_account`. */
+  accountExport?: TwitchAccountExportResult
+  /** Present only with `accountExport: 'exported'`. */
+  exportData?: AccountExportDocument
+  /** Present only in the answer to `delete_account` and `delete_account_check`. */
+  accountDelete?: TwitchAccountDeleteResult
+  /**
+   * With `accountDelete: 'deleted'` when the delete's own answer was lost and
+   * a later check found the account refusing this browser's sign-in: most
+   * likely deleted, but a sign-out everywhere looks the same.
+   */
+  accountDeleteInferred?: true
 }

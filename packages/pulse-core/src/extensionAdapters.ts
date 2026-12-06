@@ -119,6 +119,10 @@ function peakTopEmotesToLiveHeatEmotes(
     })
 }
 
+function isCount(value: number | undefined): value is number {
+  return typeof value === 'number' && Number.isFinite(value)
+}
+
 /** Map BFF extension peaks to ranked LiveHeatPoint rows (backend scores, not estimated). */
 export function peaksToLiveHeatPoints(
   peaks: ExtensionPeakLike[],
@@ -152,6 +156,9 @@ export function peaksToLiveHeatPoints(
       reasonLabel,
       chatCount: Math.max(0, Math.round(peak.chatCount ?? 0)),
       emoteCount: Math.max(0, Math.round(peak.emoteCount ?? 0)),
+      // A left-out count is unknown, not a quiet 0. A known one adds no key.
+      ...(isCount(peak.chatCount) ? {} : { chatCountUnknown: true }),
+      ...(isCount(peak.emoteCount) ? {} : { emoteCountUnknown: true }),
       topEmotes: peakTopEmotesToLiveHeatEmotes(peak, catalog, byName),
       collecting: false,
       reactionOnsetOffsetSeconds: peak.reactionOnsetOffsetSeconds,

@@ -1,6 +1,7 @@
+import { startTransition } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { Overlay, type SidebarTabChangeSource } from '../ui/Overlay.tsx'
-import { mergePulsePayload } from '../background/pulsePayloadMerge.ts'
+import { mergePulsePayload, samePayloadValue } from '../background/pulsePayloadMerge.ts'
 import { resolveOverlayErrorState } from '../shared/pulseError.ts'
 import type { ExtensionCoverageTierResponse, PulsePayload, PulseUpdateMessage } from '../shared/messages.ts'
 import type { ExtensionVodPulseResponse } from '../types/vodPulseTypes.ts'
@@ -23,6 +24,8 @@ import {
 import { applyAccentTheme } from '../ui/overlayTheme.ts'
 import { PulsePortalContext } from '../ui/pulsePortalContext.ts'
 import { overlayStyles as BASE_STYLE } from '../ui/overlayStyles.ts'
+import { EXIT_MS } from '../ui/useExitPresence.ts'
+import { prefersReducedMotion } from '../ui/motion/useReducedMotion.ts'
 import {
   observeChatSnapLayout,
   buildSidebarBodyRect,
@@ -42,7 +45,8 @@ import {
   snapLayoutNeedsRender,
   type OverlayHostVisibility,
 } from './resolveOverlayHostVisibility.ts'
-import { applyTwitchSidebarChromeHides } from './twitchSidebarChrome.ts'
+import { applyTwitchSidebarChromeHides, liftTwitchNotifications } from './twitchSidebarChrome.ts'
+import { isTwitchChattersListShown, toggleTwitchChatters } from './twitchChatControls.ts'
 import type { TwitchPageContext } from './twitch.ts'
 import { detectTwitchChannelLive, getPrimaryVideo } from './twitch.ts'
 import { installContentDiagnosticsEmitters } from '../shared/extensionDiagnostics.ts'
@@ -110,6 +114,15 @@ let lastTabsRenderKey = ''
 let lastPanelPayloadRef: PulsePayload | null | undefined = undefined
 let lastPanelError: string | undefined
 let lastPanelCoverageTier: ExtensionCoverageTierResponse | null | undefined = undefined
+let lastPanelMinute = 0
+
+/** Remembers what the panel just drew, so an identical poll that follows can skip React. */
+function notePanelDrawn(): void {
+  lastPanelPayloadRef = currentPayload
+  lastPanelError = currentError
+  lastPanelCoverageTier = currentCoverageTier
+  lastPanelMinute = Math.floor(Date.now() / 60_000)
+}
 let currentLogin = ''
 let currentContext: TwitchPageContext = { kind: 'non-channel', login: null, vodId: null }
 let currentVodPulse: ExtensionVodPulseResponse | null = null
@@ -122,6 +135,7 @@ let placementResolved = false
 let sidebarFallbackToFloat = false
 let sidebarFallbackTimer: number | null = null
 let dockTimer = 0
+let panelHideTimer = 0
 let chatClosedPulseDockEnabled = false
 let mountStorageListenerInstalled = false
 let overlayDiagnosticsInstalled = false
@@ -131,15 +145,16 @@ let twitchThemeObserver: MutationObserver | null = null
 let nativeChatFocusHandoff: NativeChatFocusHandoff | null = null
 
 /**
- * Both hosts carry Twitch's theme and the Pulse accent: the light stylesheet in
- * content/shadow.css keys its rules and accent inks on them.
+ * Both hosts carry the Pulse accent. The tabs host carries Twitch's theme, so
+ * the Chat / Pulse tabs match Twitch; the panel stays dark on both Twitch
+ * themes, as 0.2.7 did (L1, 1 Dec), so its wallpaper shows on either.
  */
 function syncTwitchTheme(): void {
   const root = document.documentElement
   const theme = twitchTheme(root)
   for (const host of [tabsHostEl, panelHostEl]) {
     if (host) {
-      host.dataset.twitchTheme = theme
+      host.dataset.twitchTheme = host === panelHostEl ? 'dark' : theme
       host.dataset.pulseAccent = root.dataset.pulseAccent ?? ''
     }
   }
@@ -184,6 +199,8 @@ let currentSidebarTab: SidebarTab = 'pulse'
  * chose Back to chat. Never saved, so the next channel opens on the reader's tab.
  */
 let autoChat = false
+/** When the toolbar popup's Supporter row last asked for the Settings window at Supporter (board supporter-door ★1C). */
+let supporterAsk = 0
 /** Which channel visit autoChat belongs to (login, VOD and session start). */
 let autoChatVisit = ''
 let currentOverlayMode: OverlayMode = 'expanded'
@@ -202,6 +219,10 @@ function handleSidebarTabChange(
   source: SidebarTabChangeSource = 'sync',
 ): void {
   const shown = shownSidebarTab()
+  // Twitch's chatters list keeps its Community header over the tabs and pushes
+  // Pulse down out of view: close it on the way to Pulse, while chat still shows.
+  // Only when the list is surely open: the toggle would open it on a guess.
+  if (tab === 'pulse' && source === 'user' && isTwitchChattersListShown()) toggleTwitchChatters()
   if (source === 'auto') autoChat = true
   // A click on the tab already shown changes nothing: an automatic Chat stays
   // this visit's, and the saved tab stays the reader's.
@@ -217,6 +238,17 @@ function handleSidebarTabChange(
 /** The tab on screen: the saved one, unless this visit has nothing to chart. */
 function shownSidebarTab(): SidebarTab {
   return autoChat ? 'chat' : currentSidebarTab
+}
+
+/** The Chat tab shows the While you were away note, docked where the mini dock sits. */
+let chatNoteShown = false
+
+function handleChatNoteChange(shown: boolean, closedByReader = false): void {
+  if (shown === chatNoteShown) return
+  chatNoteShown = shown
+  applyHostVisibility(currentHostVisibility())
+  // × hands focus back to Twitch's chat box, as switching to Chat does.
+  if (closedByReader && shownSidebarTab() === 'chat') scheduleNativeChatFocus()
 }
 
 function handleOverlayModeChange(mode: OverlayMode): void {
@@ -325,12 +357,15 @@ function createShadowHost(id: string): { host: HTMLElement; shadow: ShadowRoot; 
     window.requestAnimationFrame(() => {
       window.requestAnimationFrame(() => {
         host.style.visibility = ''
+        // Colour fades switch on a frame after the reveal (overlayStyles).
+        window.requestAnimationFrame(() => { host.dataset.pulseReady = '' })
       })
     })
   }, { once: true })
   componentStyles.addEventListener('error', () => {
     host.dataset.streampulseStyles = 'error'
     host.style.visibility = ''
+    host.dataset.pulseReady = ''
   }, { once: true })
   shadow.append(style, componentStyles)
   const mountPoint = document.createElement('div')
@@ -354,6 +389,18 @@ function applyFixedRect(host: HTMLElement | null, rect: ChatRectSnapshot | null,
   host.style.right = 'auto'
   host.style.bottom = 'auto'
   host.style.overflow = 'hidden'
+}
+
+/** Hides the sidebar panel host once its exit has played (or at once). */
+function hidePanelHost(): void {
+  clearPanelHideTimer()
+  applyFixedRect(panelHostEl, null, false)
+  if (panelHostEl) panelHostEl.style.overflow = ''
+}
+
+function clearPanelHideTimer(): void {
+  window.clearTimeout(panelHideTimer)
+  panelHideTimer = 0
 }
 
 function stopDockTimer(): void {
@@ -423,24 +470,41 @@ function applySidebarSnapLayout(): void {
   if (!sidebarLayout) return
 
   const pulseTabActive = shownSidebarTab() === 'pulse'
+  // Inside chat ignores a saved Mini: Mini only applies when Pulse floats.
+  const collapsed = currentOverlayMode === 'collapsed'
   // Pulse owns the body, so hide Twitch's native message chrome while it is
   // active. Chat owns the body, so remove the style entirely and restore all
-  // native banners/messages when the user switches back. The collapsed and mini
-  // docks cover only the bottom of the column, so chat messages stay readable.
-  applyTwitchSidebarChromeHides(pulseTabActive, pulseTabActive && currentOverlayMode === 'expanded')
+  // native banners/messages when the user switches back. The collapsed
+  // dock covers only the bottom of the column, so chat messages stay readable.
+  applyTwitchSidebarChromeHides(pulseTabActive, pulseTabActive && !collapsed)
   applyFixedRect(tabsHostEl, sidebarLayout.header, true)
 
   const showPanel = pulseTabActive
+  if (!showPanel && chatNoteShown && panelHostEl) {
+    clearPanelHideTimer()
+    // Chat stays Twitch's; only the note's strip under the chat header is Pulse's,
+    // floating over the oldest lines so new lines stay clear and chat never moves.
+    const body = buildSidebarBodyRect(sidebarLayout)
+    applyFixedRect(panelHostEl, { ...body, height: SIDEBAR_MINI_PANEL_HEIGHT, bottom: body.top + SIDEBAR_MINI_PANEL_HEIGHT }, true)
+    panelHostEl.style.overflow = 'hidden'
+    panelHostEl.removeAttribute('aria-hidden')
+    ;(panelHostEl as HTMLElement & { inert?: boolean }).inert = false
+    return
+  }
   if (!showPanel) {
-    applyFixedRect(panelHostEl, null, false)
     if (panelHostEl) {
-      panelHostEl.style.overflow = ''
       panelHostEl.setAttribute('aria-hidden', 'true')
       ;(panelHostEl as HTMLElement & { inert?: boolean }).inert = true
     }
+    // A shown panel plays its exit first (Overlay's useExitPresence); the
+    // timer is kept across the layout calls that follow, not restarted.
+    if (panelHostEl?.style.display === 'block' && !prefersReducedMotion()) {
+      panelHideTimer ||= window.setTimeout(hidePanelHost, EXIT_MS + 40)
+    } else hidePanelHost()
     return
   }
 
+  clearPanelHideTimer()
   if (panelHostEl) {
     panelHostEl.removeAttribute('aria-hidden')
     ;(panelHostEl as HTMLElement & { inert?: boolean }).inert = false
@@ -448,7 +512,7 @@ function applySidebarSnapLayout(): void {
 
   const bodyRect = buildSidebarBodyRect(sidebarLayout)
 
-  if (currentOverlayMode === 'collapsed') {
+  if (collapsed) {
     const collapsedRect = buildDockHostRect(
       bodyRect,
       sidebarLayout.column,
@@ -456,13 +520,6 @@ function applySidebarSnapLayout(): void {
     )
     applyFixedRect(panelHostEl, collapsedRect, true)
     if (panelHostEl) panelHostEl.style.overflow = 'visible'
-    return
-  }
-
-  if (currentOverlayMode === 'mini') {
-    const miniRect = buildDockHostRect(bodyRect, sidebarLayout.column, SIDEBAR_MINI_PANEL_HEIGHT)
-    applyFixedRect(panelHostEl, miniRect, true)
-    if (panelHostEl) panelHostEl.style.overflow = 'hidden'
     return
   }
 
@@ -479,11 +536,13 @@ function applyHostVisibility(visibility: OverlayHostVisibility): void {
 
   applyTwitchSidebarChromeHides(false)
   applyFixedRect(tabsHostEl, null, false)
+  clearPanelHideTimer()
 
   if (visibility.mode === 'floating') {
     if (visibility.effectivePlacement === 'bottom') {
       syncDockSpan()
-      dockTimer ||= window.setInterval(syncDockSpan, 400)
+      // Skipped in a hidden tab (G9): nothing there to line up with.
+      dockTimer ||= window.setInterval(() => document.hidden || syncDockSpan(), 400)
     } else stopDockTimer()
     applyFloatingHost(panelHostEl)
   } else {
@@ -547,13 +606,17 @@ function installMountStorageListener(): void {
     }
   })
   if (chrome.runtime?.onMessage) {
-    chrome.runtime.onMessage.addListener((message: unknown) => {
+    chrome.runtime.onMessage.addListener((message: unknown, _sender: unknown, reply: (heard: boolean) => void) => {
       if (message && typeof message === 'object' && 'type' in message && message.type === 'OPEN_PULSE_SIDEBAR') {
         autoChat = false
+        // The popup's Supporter row: the panel opens its Settings window there, and says it heard.
+        const supporter = 'supporter' in message && message.supporter === true
+        if (supporter) supporterAsk = Date.now()
         currentSidebarTab = 'pulse'
         currentOverlayMode = 'expanded'
         syncSidebarObserver()
         renderOverlay(currentPayload, currentError)
+        if (supporter) reply(true)
       }
     })
   }
@@ -576,6 +639,7 @@ function renderOverlay(payload: PulsePayload | null, error?: string): void {
     pendingTrackPrompt: currentOptions.pendingTrackPrompt ?? false,
     onTrackStarted: currentOptions.onTrackStarted,
     sessionOpenedAtMs: currentOptions.sessionOpenedAtMs ?? null,
+    supporterAsk,
     coverageTier: currentCoverageTier,
     effectivePlacement,
     sidebarSnapped,
@@ -590,6 +654,7 @@ function renderOverlay(payload: PulsePayload | null, error?: string): void {
     },
     onLivePollWindowChange: currentOptions.onLivePollWindowChange,
     livePollStore: currentOptions.livePollStore,
+    onChatNoteChange: handleChatNoteChange,
     softStaleRefreshWarning: currentOptions.softStaleRefreshWarning ?? false,
     vodPulse: currentVodPulse,
     vodPulseLoading: currentVodPulseLoading,
@@ -698,6 +763,7 @@ export function mountOverlay(
     tabsHostEl = tabs.host
     tabsShadowRoot = tabs.shadow
     tabsRoot = tabs.root
+    liftTwitchNotifications(true)
   }
   if (!panelHostEl) {
     const panel = createShadowHost(PANEL_HOST_ID)
@@ -719,6 +785,9 @@ export function mountOverlay(
   void getThemePreference().then(pref => applyAccentTheme(pref))
   syncSidebarObserver()
   renderOverlay(currentPayload, currentError)
+  // The first fetch's answer comes back and is also sent to this tab: its
+  // second copy then takes the identical-poll skip.
+  notePanelDrawn()
 
   if (!needsDisplayHydration) return
 
@@ -761,9 +830,7 @@ export function updateOverlayPayload(
       ...currentOptions,
       softStaleRefreshWarning: true,
     }
-    lastPanelPayloadRef = currentPayload
-    lastPanelError = currentError
-    lastPanelCoverageTier = currentCoverageTier
+    notePanelDrawn()
     renderOverlay(currentPayload, currentError)
     return
   }
@@ -788,21 +855,29 @@ export function updateOverlayPayload(
   // null only means the worker had no tier to hand (a failed request, or its
   // 60 s coverage cache lapsed), not that the channel left the pool. Keep the
   // last one; mountOverlay resets it when the channel changes (STATE-1/QUAL-2).
-  if (coverageTier) {
+  // Every message brings a new tier object: keep the old one when nothing in
+  // it changed, so an identical poll still takes the skip below.
+  if (coverageTier && !samePayloadValue(coverageTier, currentCoverageTier)) {
     currentCoverageTier = coverageTier
   }
   // Identical poll after merge: skip React work (tabs shell never needed chart payloads).
+  // A new minute still draws: the header's "Xh YYm · started" reads the clock as it renders.
   if (
     currentPayload === previousPayload
     && currentPayload === lastPanelPayloadRef
     && currentError === lastPanelError
     && currentCoverageTier === lastPanelCoverageTier
+    && Math.floor(Date.now() / 60_000) === lastPanelMinute
   ) {
     return
   }
-  lastPanelPayloadRef = currentPayload
-  lastPanelError = currentError
-  lastPanelCoverageTier = currentCoverageTier
+  notePanelDrawn()
+  // A poll that only refreshes the chart already on screen renders as a
+  // transition: React splits the work across frames instead of blocking one.
+  if (previousPayload && currentPayload && !currentError) {
+    startTransition(() => renderOverlay(currentPayload, currentError))
+    return
+  }
   renderOverlay(currentPayload, currentError)
 }
 
@@ -848,7 +923,8 @@ export function unmountOverlay(): void {
   placementResolved = false
   chatClosedPulseDockEnabled = false
   resetSidebarFallback()
-  if (!yieldedToOtherInstall) applyTwitchSidebarChromeHides(false)
+  clearPanelHideTimer()
+  if (!yieldedToOtherInstall) { applyTwitchSidebarChromeHides(false); liftTwitchNotifications(false) }
   yieldedToOtherInstall = false
   tabsRoot?.unmount()
   panelRoot?.unmount()

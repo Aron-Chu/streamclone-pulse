@@ -2,7 +2,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { SettingsWorkspace } from '../src/ui/SettingsWorkspace.tsx'
+import { described, PageRows, switchNamed } from './helpers/pageRows.tsx'
 
 vi.mock('../src/shared/extensionAnalytics.ts', async importOriginal => ({
   ...(await importOriginal<typeof import('../src/shared/extensionAnalytics.ts')>()),
@@ -53,13 +53,7 @@ describe('analytics consent in open settings', () => {
     vi.unstubAllGlobals()
   })
 
-  function toggle(): HTMLInputElement {
-    const label = [...container.querySelectorAll('label')].find(node => node.textContent === 'Share anonymous product usage')
-    if (!label) throw new Error('Missing analytics toggle')
-    const input = document.getElementById(label.htmlFor)
-    if (!(input instanceof HTMLInputElement)) throw new Error('Missing analytics input')
-    return input
-  }
+  const toggle = (): HTMLInputElement => switchNamed(container, 'Share anonymous product usage')
 
   function turnOffButton(): HTMLButtonElement {
     const button = [...container.querySelectorAll('button')].find(node => node.textContent === 'Turn off sharing')
@@ -68,18 +62,18 @@ describe('analytics consent in open settings', () => {
   }
 
   it('associates the sharing purpose, scope, processor and withdrawal limits with the control', async () => {
-    await act(async () => { root.render(<SettingsWorkspace activeSection="privacy" />) })
-    const description = document.getElementById(toggle().getAttribute('aria-describedby') ?? '')
-    expect(description?.textContent).toMatch(/Pulse receives data without a reported error and when a panel rendering error is shown/)
-    expect(description?.textContent).toMatch(/aggregate counts to PostHog/)
-    expect(description?.textContent).toMatch(/stops new events from this browser/)
-    expect(description?.textContent).toMatch(/Events already sent to StreamPulse may still be added to totals sent to PostHog/)
-    expect(description?.textContent).toMatch(/six calendar months/)
-    expect(description?.textContent).toMatch(/permanently deletes expired events at the following monthly cleanup/)
+    await act(async () => { root.render(<PageRows sections={['privacy']} />) })
+    const description = described(toggle())
+    expect(description).toMatch(/Pulse receives data without a reported error and when a panel rendering error is shown/)
+    expect(description).toMatch(/aggregate counts to PostHog/)
+    expect(description).toMatch(/stops new events from this browser/)
+    expect(description).toMatch(/Events already sent to StreamPulse may still be added to totals sent to PostHog/)
+    expect(description).toMatch(/six calendar months/)
+    expect(description).toMatch(/permanently deletes expired events at the following monthly cleanup/)
   })
 
   it('reflects a withdrawal made in another context', async () => {
-    await act(async () => { root.render(<SettingsWorkspace activeSection="privacy" />) })
+    await act(async () => { root.render(<PageRows sections={['privacy']} />) })
     expect(toggle().checked).toBe(true)
     delete local[key]
     await act(async () => { for (const listener of listeners) listener({ [key]: { oldValue: grant } }, 'local') })
@@ -88,7 +82,7 @@ describe('analytics consent in open settings', () => {
 
   it('still shows an existing analytics grant if the unrelated cache count cannot load', async () => {
     vi.mocked(chrome.storage.session.get).mockRejectedValueOnce(new Error('cache unavailable'))
-    await act(async () => { root.render(<SettingsWorkspace activeSection="privacy" />) })
+    await act(async () => { root.render(<PageRows sections={['privacy']} />) })
     expect(toggle().checked).toBe(true)
     expect(container.textContent).toContain('Could not load privacy settings')
   })
@@ -96,7 +90,7 @@ describe('analytics consent in open settings', () => {
   it('does not wait for a stalled cache count before displaying the analytics choice', async () => {
     let resumeCache!: (value: Record<string, unknown>) => void
     vi.mocked(chrome.storage.session.get).mockImplementationOnce(() => new Promise(resolve => { resumeCache = resolve }))
-    await act(async () => { root.render(<SettingsWorkspace activeSection="privacy" />) })
+    await act(async () => { root.render(<PageRows sections={['privacy']} />) })
     expect(toggle().checked).toBe(true)
     expect(toggle().disabled).toBe(false)
     await act(async () => { resumeCache({}) })
@@ -106,7 +100,7 @@ describe('analytics consent in open settings', () => {
     delete local[key]
     let finishPrepare!: (value: { ok: boolean; grantTicket: string }) => void
     sendMessage.mockImplementationOnce(() => new Promise(resolve => { finishPrepare = resolve }))
-    await act(async () => { root.render(<SettingsWorkspace activeSection="privacy" />) })
+    await act(async () => { root.render(<PageRows sections={['privacy']} />) })
     expect(toggle().checked).toBe(false)
     expect(toggle().disabled).toBe(true)
     expect(container.textContent).toContain('Preparing the sharing control')
@@ -121,7 +115,7 @@ describe('analytics consent in open settings', () => {
   it('allows the user to retry when preparing a grant fails', async () => {
     delete local[key]
     sendMessage.mockResolvedValueOnce({ ok: false })
-    await act(async () => { root.render(<SettingsWorkspace activeSection="privacy" />) })
+    await act(async () => { root.render(<PageRows sections={['privacy']} />) })
     expect(toggle().disabled).toBe(true)
     expect(container.textContent).toContain('Unable to prepare the sharing control')
     const retry = [...container.querySelectorAll('button')].find(node => node.textContent === 'Try again')
@@ -133,7 +127,7 @@ describe('analytics consent in open settings', () => {
   it('allows an explicit withdrawal while a consent read is pending and ignores the stale result', async () => {
     let resumeRead!: (value: Record<string, unknown>) => void
     vi.mocked(chrome.storage.local.get).mockImplementationOnce(() => new Promise(resolve => { resumeRead = resolve }))
-    await act(async () => { root.render(<SettingsWorkspace activeSection="privacy" />) })
+    await act(async () => { root.render(<PageRows sections={['privacy']} />) })
     expect(toggle().disabled).toBe(true)
     expect(container.textContent).toContain('Checking your saved analytics choice')
     await act(async () => { turnOffButton().click() })
@@ -148,7 +142,7 @@ describe('analytics consent in open settings', () => {
       if (name === key) throw new Error('consent read unavailable')
       return {}
     })
-    await act(async () => { root.render(<SettingsWorkspace activeSection="privacy" />) })
+    await act(async () => { root.render(<PageRows sections={['privacy']} />) })
     expect(toggle().disabled).toBe(true)
     expect(container.textContent).toContain('Unable to check your saved analytics choice')
     await act(async () => { turnOffButton().click() })
@@ -163,7 +157,7 @@ describe('analytics consent in open settings', () => {
       return {}
     })
     sendMessage.mockResolvedValueOnce({ ok: false })
-    await act(async () => { root.render(<SettingsWorkspace activeSection="privacy" />) })
+    await act(async () => { root.render(<PageRows sections={['privacy']} />) })
     await act(async () => { turnOffButton().click() })
     expect(toggle().disabled).toBe(true)
     expect(turnOffButton().disabled).toBe(false)
@@ -175,7 +169,7 @@ describe('analytics consent in open settings', () => {
     let resumeRead!: (value: Record<string, unknown>) => void
     vi.mocked(chrome.storage.local.get).mockImplementationOnce(() => new Promise(resolve => { resumeRead = resolve }))
     sendMessage.mockResolvedValueOnce({ ok: false })
-    await act(async () => { root.render(<SettingsWorkspace activeSection="privacy" />) })
+    await act(async () => { root.render(<PageRows sections={['privacy']} />) })
     await act(async () => { turnOffButton().click() })
     await act(async () => { resumeRead({ [key]: grant }) })
     expect(toggle().disabled).toBe(true)
@@ -188,7 +182,7 @@ describe('analytics consent in open settings', () => {
   it('does not restore a stale initial grant after a withdrawal', async () => {
     let resumeRead!: (value: Record<string, unknown>) => void
     vi.mocked(chrome.storage.local.get).mockImplementationOnce(() => new Promise(resolve => { resumeRead = resolve }))
-    await act(async () => { root.render(<SettingsWorkspace activeSection="privacy" />) })
+    await act(async () => { root.render(<PageRows sections={['privacy']} />) })
     delete local[key]
     await act(async () => { for (const listener of listeners) listener({ [key]: { oldValue: grant } }, 'local') })
     await act(async () => { resumeRead({ [key]: grant }) })
@@ -198,7 +192,7 @@ describe('analytics consent in open settings', () => {
   it('does not undo a newer withdrawal when an older save response fails', async () => {
     let rejectSave!: (error: Error) => void
     sendMessage.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectSave = reject }))
-    await act(async () => { root.render(<SettingsWorkspace activeSection="privacy" />) })
+    await act(async () => { root.render(<PageRows sections={['privacy']} />) })
     expect(toggle().checked).toBe(true)
     await act(async () => { toggle().click() })
     expect(toggle().disabled).toBe(true)

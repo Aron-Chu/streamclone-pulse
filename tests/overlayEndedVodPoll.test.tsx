@@ -2,6 +2,8 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { StreamRecapSection } from '../src/ui/StreamRecapSection.tsx'
+import { PastVodsSection } from '../src/ui/PastVodsSection.tsx'
 import { ENDED_VOD_POLL_MAX_CHECKS, Overlay } from '../src/ui/Overlay.tsx'
 import { sendBackgroundMessage } from '../src/content/bridge.ts'
 import type { ExtensionRollup, PulsePayload } from '../src/shared/messages.ts'
@@ -84,6 +86,8 @@ describe('the ended-stream VOD check', () => {
   }
 
   beforeEach(() => {
+    // As if the worker had already injected content/recap.js.
+    globalThis.__pulseRecap = { StreamRecapSection, PastVodsSection }
     vi.useFakeTimers()
     hidden = false
     Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden })
@@ -103,6 +107,8 @@ describe('the ended-stream VOD check', () => {
     act(() => root.unmount())
     node.remove()
     vi.useRealTimers()
+    delete globalThis.__pulseRecap
+    delete globalThis.__pulseRecapHost
     vi.unstubAllGlobals()
     Reflect.deleteProperty(document, 'hidden')
   })

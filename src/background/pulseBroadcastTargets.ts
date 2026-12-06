@@ -7,6 +7,7 @@ export { isSupportedTwitchUrl }
 export interface RuntimeSenderLike {
   id?: string
   url?: string
+  origin?: string
   frameId?: number
   tab?: { url?: string }
 }
@@ -42,6 +43,11 @@ export function isTrustedTwitchTopFrameSender(sender: RuntimeSenderLike, extensi
  *   matches the requested login.
  * - `twitch-any`: extension pages, or any top-frame Twitch tab.
  * - `twitch-channel-or-vod`: same channel rule, or an exact requested VOD URL.
+ *   A VOD address names no channel, so the messages in VOD_OWNER_BOUND pass
+ *   there only for the channel StreamPulse's server named as that VOD's.
+ *
+ * The Settings window's framed My Moments page sits apart from all four: it
+ * reaches only WINDOW_FRAME_MESSAGES, whatever their scope.
  *
  * Exhaustive Record, not a set with a permissive fallback. Adding a message
  * type without classifying it is a type error, not a silent grant to the
@@ -61,8 +67,9 @@ export const MESSAGE_SENDER_SCOPE: Record<BackgroundRequest['type'], MessageSend
   SUPPORTER_COSMETICS: 'extension-page',
   SUPPORTER_APPEARANCE: 'twitch-any',
   SUPPORTER_FINISH_INTENT: 'extension-page',
-  // A Twitch tab's quick settings asks for the card script in its own frame only.
-  SUPPORTER_CARD_SCRIPT: 'twitch-any',
+  // A Twitch tab asks for the Afterglow header look, the panel wallpaper or the Moment Card drawer in its own frame only.
+  AFTERGLOW_SCRIPT: 'twitch-any',
+  WALLPAPER_SCRIPT: 'twitch-any',
   SUPPORTER_CHAT_BADGE: 'extension-page',
   SUPPORTER_TWITCH_LINK: 'extension-page',
   CHAT_BADGES: 'twitch-any',
@@ -72,8 +79,19 @@ export const MESSAGE_SENDER_SCOPE: Record<BackgroundRequest['type'], MessageSend
   MOMENT_PICTURE: 'twitch-any',
   // A Twitch tab's stream recap asks for the Catch me up script in its own frame only.
   CATCH_ME_UP_SCRIPT: 'twitch-any',
-  // A Twitch tab's panel asks for the Quick settings script in its own frame only.
-  QUICK_SETTINGS_SCRIPT: 'twitch-any',
+  // A Twitch tab's panel asks for the Settings window's script in its own frame only.
+  SETTINGS_WINDOW_SCRIPT: 'twitch-any',
+  // A Twitch tab's panel asks for the Stream recap script in its own frame only.
+  RECAP_SCRIPT: 'twitch-any',
+  // A Twitch tab's panel asks for its edit mode script in its own frame only.
+  ARRANGE_SCRIPT: 'twitch-any',
+  // A Twitch tab's panel asks for the script of its top (the emote tube) in its own frame only.
+  TOP_SLOT_SCRIPT: 'twitch-any',
+  MY_MOMENTS_SCRIPT: 'twitch-any',
+  // The top's Your streamers widget: its script in the asking frame, and who of the browser's own
+  // list is live now. The list is read by the worker; the tab sends at most its own channel's login.
+  STREAMERS_SCRIPT: 'twitch-any',
+  YOUR_STREAMERS: 'twitch-any',
   ENROLL_DEVICE: 'extension-page',
   GET_DEVICE_AUTH_STATUS: 'extension-page',
   ROTATE_DEVICE: 'extension-page',
@@ -85,7 +103,14 @@ export const MESSAGE_SENDER_SCOPE: Record<BackgroundRequest['type'], MessageSend
   DELETE_BOOKMARK: 'extension-page',
   MY_MOMENTS: 'extension-page',
   HUB_SNAPSHOT: 'extension-page',
-  MOMENT_MINUTE: 'extension-page',
+  // The panel's My Moments reads its rows' minutes on its own channel or VOD page only. The
+  // stream id is not tied to the channel: the minutes are public and read without a credential.
+  MOMENT_MINUTE: 'twitch-channel-or-vod',
+  // The panel's History of the channel it shows; the worker filters to that login. Every channel's
+  // History (MY_MOMENTS) stays 'extension-page'.
+  CHANNEL_HISTORY: 'twitch-channel-or-vod',
+  // The panel's My Moments pictures, as its History: the worker answers for moments of that login only (keptPictures).
+  KEPT_PICTURES: 'twitch-channel-or-vod',
   MOMENT_CAPTURE: 'twitch-any',
   GET_PULSE_DEBUG_LOG: 'extension-page',
   CLEAR_PULSE_DEBUG_LOG: 'extension-page',
@@ -109,7 +134,6 @@ export const MESSAGE_SENDER_SCOPE: Record<BackgroundRequest['type'], MessageSend
   GET_UPDATE_CHECK_CAPABILITY: 'twitch-any',
   CHECK_FOR_UPDATE: 'twitch-any',
   OPEN_SETTINGS_HOST: 'twitch-any',
-  OPEN_COMMUNITY_LINK: 'twitch-any',
   REPORT_EXTENSION_DIAGNOSTIC: 'twitch-any',
   EMIT_EXTENSION_ANALYTICS: 'twitch-any',
   PREPARE_ANALYTICS_CONSENT_GRANT: 'extension-page',
@@ -124,8 +148,73 @@ export const MESSAGE_SENDER_SCOPE: Record<BackgroundRequest['type'], MessageSend
 const SCOPE_BY_MESSAGE_TYPE = new Map<string, MessageSenderScope>(Object.entries(MESSAGE_SENDER_SCOPE))
 
 /**
+ * The panel messages that read or change this device's saves and History for
+ * one channel. On a /videos/<id> page the address names no channel, and the
+ * page can't vouch for one, so these pass there only when the asked login is
+ * the one StreamPulse's server named as that VOD's channel (vodOwners.ts).
+ * The other VOD-page messages read public Pulse data.
+ */
+export const VOD_OWNER_BOUND: ReadonlySet<string> = new Set<BackgroundRequest['type']>([
+  'CHANNEL_HISTORY', 'KEPT_PICTURES', 'LIST_BOOKMARKS', 'REMOVE_BOOKMARK', 'SAVE_BOOKMARK',
+])
+
+/** The Settings window's framed My Moments page: web-accessible on www.twitch.tv only, at a per-session address (manifests). */
+export const WINDOW_FRAME_PATH = '/window-frame/index.html'
+
+/** The Settings window's framed Supporter page (board supporter-door ★2A): the same rules, its own page, its own list below. */
+export const WINDOW_FRAME_SUPPORTER_PATH = '/window-frame/supporter.html'
+
+/**
+ * What that framed page may send. It is our own page, but it sits inside a
+ * Twitch tab, so it reaches My Moments (narrowed again by windowFrameMayRun),
+ * a minute's public chat numbers and opening the StreamPulse page. Never
+ * accounts, devices, Supporter or the panel's channel messages.
+ */
+export const WINDOW_FRAME_MESSAGES: ReadonlySet<string> = new Set<BackgroundRequest['type']>(['MY_MOMENTS', 'MOMENT_MINUTE', 'OPEN_SETTINGS_HOST'])
+
+/**
+ * What the framed Supporter page may send: the membership card and the Your
+ * look studio. It reads membership, signs in with Twitch, opens Stripe's
+ * checkout or portal, and saves looks. Which action of each is narrowed again
+ * by supporterFrameMayRun (windowFrameRules.ts): no sign out, no account data,
+ * no devices, restore, chat badge changes or My Moments. Those stay on the
+ * StreamPulse page.
+ */
+export const WINDOW_FRAME_SUPPORTER_MESSAGES: ReadonlySet<string> = new Set<BackgroundRequest['type']>([
+  'SUPPORTER_ENTITLEMENT', 'SUPPORTER_APPEARANCE', 'SUPPORTER_ACCOUNT', 'SUPPORTER_BILLING', 'TWITCH_SIGN_IN',
+  'SUPPORTER_FINISH_INTENT', 'SUPPORTER_COSMETICS', 'SUPPORTER_CHAT_BADGE', 'OPEN_SETTINGS_HOST',
+])
+
+/**
+ * Which framed page sent this, if any: our extension, a child frame (never
+ * the tab itself), a document at our own origin and exactly one of the two
+ * paths, in a tab whose address is Twitch. A Twitch page can't load either
+ * page itself: its address is the per-session one only a content script knows.
+ */
+export function windowFrameSenderKind(sender: RuntimeSenderLike, extensionId: string, ownOrigin = `chrome-extension://${extensionId}`): 'moments' | 'supporter' | null {
+  if (!sender.id || sender.id !== extensionId) return null
+  if (typeof sender.frameId !== 'number' || sender.frameId <= 0) return null
+  if (!isSupportedTwitchUrl(sender.tab?.url)) return null
+  if (sender.origin !== undefined && sender.origin !== ownOrigin) return null
+  try {
+    // Scheme and host, not URL.origin: outside a browser an extension scheme's origin reads as 'null'.
+    const url = new URL(sender.url ?? '')
+    if (`${url.protocol}//${url.host}` !== ownOrigin) return null
+    return url.pathname === WINDOW_FRAME_PATH ? 'moments' : url.pathname === WINDOW_FRAME_SUPPORTER_PATH ? 'supporter' : null
+  } catch {
+    return null
+  }
+}
+
+/** The framed My Moments page (windowFrameSenderKind). */
+export function isWindowFrameSender(sender: RuntimeSenderLike, extensionId: string, ownOrigin = `chrome-extension://${extensionId}`): boolean {
+  return windowFrameSenderKind(sender, extensionId, ownOrigin) === 'moments'
+}
+
+/**
  * Authorizes one runtime message by sender. `login` is required only for
- * `twitch-channel` messages; pass the message's own login.
+ * `twitch-channel` messages; pass the message's own login. `vodOwner` is the
+ * channel the server named for `vodId`, or null when it never did.
  */
 export function isSenderAuthorizedForMessage(
   messageType: string,
@@ -133,19 +222,25 @@ export function isSenderAuthorizedForMessage(
   sender: RuntimeSenderLike,
   extensionId: string,
   vodId?: string,
+  vodOwner?: string | null,
 ): boolean {
   if (!sender.id || sender.id !== extensionId) return false
   // Own-property lookup only. Plain indexing would resolve `__proto__` and
   // `toString` to inherited values and authorize an unclassified type.
   const scope = SCOPE_BY_MESSAGE_TYPE.get(messageType)
   if (scope !== 'extension-page' && scope !== 'twitch-channel' && scope !== 'twitch-channel-or-vod' && scope !== 'twitch-any') return false
+  const frame = windowFrameSenderKind(sender, extensionId)
+  if (frame === 'moments') return WINDOW_FRAME_MESSAGES.has(messageType)
+  if (frame === 'supporter') return WINDOW_FRAME_SUPPORTER_MESSAGES.has(messageType)
   if (scope === 'extension-page') return isExtensionPageSender(sender, extensionId)
   if (isExtensionPageSender(sender, extensionId)) return true
   if (!isTrustedTwitchTopFrameSender(sender, extensionId)) return false
   if (scope === 'twitch-any') return true
   if (scope === 'twitch-channel-or-vod' && login && vodId && /^\d+$/.test(vodId)) {
     const path = new URL(sender.tab!.url!).pathname
-    if (path === `/videos/${vodId}` || path === `/videos/${vodId}/`) return true
+    if (path === `/videos/${vodId}` || path === `/videos/${vodId}/`) {
+      return !VOD_OWNER_BOUND.has(messageType) || (!!vodOwner && normalizeLogin(login) === vodOwner)
+    }
   }
   return Boolean(login && tabUrlMatchesPulseLogin(sender.tab?.url, login))
 }

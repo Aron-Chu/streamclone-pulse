@@ -65,6 +65,18 @@ describe('moment row figures', () => {
     expect(row({ ...point, reason: 'emote_spike', reasonLabel: 'Emote spike' }).counts.getAttribute('data-reason')).toBe('emote_spike')
   })
 
+  // Guardrail policy: an unread minute's phrase sits with the rates, never in the viewer slot.
+  it('puts "No chat read" with the rates for an unread minute', () => {
+    const unread = { ...point, chatCount: 0, emoteCount: 0, missing: true }
+    expect(row({ ...unread, viewerCount: undefined })).toMatchObject({ viewers: '', rates: ['No chat read'] })
+    expect(row(unread)).toMatchObject({ viewers: '11.3K viewers', rates: ['No chat read'] })
+  })
+
+  it('shows a dash for counts the moment left out', () => {
+    const leftOut = { ...point, chatCount: 0, emoteCount: 0, viewerCount: undefined, chatCountUnknown: true, emoteCountUnknown: true }
+    expect(row(leftOut)).toMatchObject({ viewers: '', rates: ['— chat/min', '— emotes/min'] })
+  })
+
   it('says it is counting while the minute collects, with no viewer figure', () => {
     const { viewers, counts } = row({ ...point, collecting: true })
     expect(viewers).toBe('')

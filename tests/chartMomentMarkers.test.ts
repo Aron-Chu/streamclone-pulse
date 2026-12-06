@@ -3,6 +3,7 @@ import type { ExtensionPeak } from '../src/shared/messages.ts'
 import {
   chartMomentMarkerPresentation,
   chartMomentMarkerY,
+  chartSpikeLeadEmote,
   MAX_CHART_MOMENT_MARKERS,
   selectVisibleChartMomentPeaks,
 } from '../src/ui/chartMomentMarkers.ts'
@@ -67,5 +68,24 @@ describe('chart moment marker presentation', () => {
     expect(active.showGuide).toBe(true)
     expect(active.guideDasharray).toBe('2 3')
     expect(active.haloRadius).toBeGreaterThan(0)
+  })
+})
+
+describe('chartSpikeLeadEmote', () => {
+  it('picks the busiest of the peak emotes, which arrive unsorted', () => {
+    const lead = chartSpikeLeadEmote({
+      topEmotes: [
+        { name: 'Pog', count: 12 },
+        { name: 'KEKW', count: 40 },
+        { name: 'Sadge', count: 0 },
+      ],
+    })
+    expect(lead?.name).toBe('KEKW')
+  })
+
+  it("falls back to the minute's emotes when the peak has none", () => {
+    expect(chartSpikeLeadEmote({ topEmotes: [] }, { topEmotes: [{ name: 'catJAM', count: 3 }] })?.name).toBe('catJAM')
+    expect(chartSpikeLeadEmote({}, { topEmotes: [{ name: '', count: 9 }] })).toBeNull()
+    expect(chartSpikeLeadEmote({}, null)).toBeNull()
   })
 })

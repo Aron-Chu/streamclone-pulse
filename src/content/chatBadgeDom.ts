@@ -1,5 +1,8 @@
 import { SUPPORTER_TENURES, supporterCrestCssUrl } from '../shared/supporterPaint.ts'
 import type { ChatBadgeEntry } from '../shared/chatBadges.ts'
+import { CHAT_LINE, locateChat, newestFirst, type ChatStyle } from './chatLines.ts'
+
+export { CHAT_CONTAINERS, CHAT_LINE, locateChat, type ChatStyle } from './chatLines.ts'
 
 /**
  * Seen in chat, DOM side: find Twitch's chat, match a chat line's author
@@ -13,38 +16,13 @@ import type { ChatBadgeEntry } from '../shared/chatBadges.ts'
  * in these files), never inserts list strings into the page, and only reads
  * attributes and text Twitch, FFZ, BTTV and 7TV already put on each line.
  *
- * Selector tables are ordered and were checked against captured markup
- * (tests/fixtures/chat-badges/*.html; native captured 2026-10-09 from a public
- * channel's popout chat).
+ * Where chat lines are lives in chatLines.ts (shared with chat effects).
  */
-
-export type ChatStyle = 'native' | '7tv'
-
-/** Message containers, most specific first: 7TV replaces Twitch's list with its own. */
-export const CHAT_CONTAINERS: ReadonlyArray<readonly [string, ChatStyle]> = [
-  ['.seventv-chat-list', '7tv'],
-  ['[data-test-selector="chat-scrollable-area__message-container"]', 'native'],
-  ['.chat-scrollable-area__message-container', 'native'],
-]
-
-/** One chat line per style. BTTV decorates native lines; FFZ renders its own with the same class. */
-export const CHAT_LINE: Record<ChatStyle, string> = {
-  native: '.chat-line__message',
-  '7tv': '.seventv-message',
-}
 
 const LOGIN = /^[a-z0-9_]{1,25}$/
 const DISPLAY_LOGIN = /^[A-Za-z0-9_]{1,25}$/
 const INTL_LOGIN = /\(([A-Za-z0-9_]{1,25})\)\s*$/
 const USER_ID = /^[1-9][0-9]{0,19}$/
-
-export function locateChat(root: ParentNode): { container: Element; style: ChatStyle } | null {
-  for (const [selector, style] of CHAT_CONTAINERS) {
-    const container = root.querySelector(selector)
-    if (container) return { container, style }
-  }
-  return null
-}
 
 /** code = tier | paint << 3 | wave << 5. */
 export interface ChatBadgeIndex { byId: Map<string, number>; byLogin: Map<string, number>; size: number }
@@ -221,11 +199,6 @@ export const CHAT_BADGES_STYLE_ID = 'streampulse-chat-badges'
 /** Lines handled synchronously per observer callback; the rest wait for the next task. */
 export const MAX_LINES_PER_CALLBACK = 300
 const SAMPLE_RING = 1024
-
-/** A container's lines, newest (bottom, on screen) first. */
-function newestFirst(container: Element): Element[] {
-  return Array.from(container.children).reverse()
-}
 
 export interface ChatBadgeStats {
   lines: number

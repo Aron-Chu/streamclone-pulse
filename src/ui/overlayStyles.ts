@@ -1,5 +1,15 @@
 import { theme } from './theme.ts'
 
+/**
+ * Above Twitch's page, theatre mode included (player 3000, chat column 3001), and below
+ * Twitch's notification layer (--z-index-notification, 4000: the red banner and the cookie
+ * banner) and its menu and dialog layer (.tw-dialog-layer, 5000), so those show over Pulse
+ * instead of under it. At 4000 the hosts tied with the notification layer and won it, as they
+ * come after Twitch's body. The live-now toast sits in the top nav instead (z 1000): see
+ * liftTwitchNotifications in src/content/twitchSidebarChrome.ts.
+ */
+export const PULSE_HOST_Z_INDEX = 3999
+
 export const overlayBaseStyles = `
   :host {
     display: block;
@@ -7,11 +17,15 @@ export const overlayBaseStyles = `
     color: ${theme.textPrimary};
     pointer-events: none;
     position: fixed;
-    z-index: 2147483000;
+    z-index: ${PULSE_HOST_Z_INDEX};
     isolation: isolate;
     box-sizing: border-box;
   }
   * { box-sizing: border-box; }
+  /* The component sheet loads after the first paint. Until the host is ready,
+     its colours apply at once instead of fading in from browser-default grey. */
+  :host(:not([data-pulse-ready])) *, :host(:not([data-pulse-ready])) *::before,
+  :host(:not([data-pulse-ready])) *::after { transition: none !important; }
   button, input, select, textarea { font: inherit; }
   /* Keep mouse focus quiet while preserving the browser keyboard indicator. */
   button:focus:not(:focus-visible), input:focus:not(:focus-visible),
@@ -37,14 +51,13 @@ export const overlayBaseStyles = `
     width: 100%;
     min-height: 0;
     overflow: auto;
-    background: ${theme.panelGlass};
+    background: ${theme.panelShell};
     border: 1px solid ${theme.borderAccent};
     border-radius: ${theme.radiusPanel}px;
     box-shadow: 0 22px 60px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.04) inset;
-    backdrop-filter: blur(14px);
     color: ${theme.textPrimary};
     font-family: ${theme.font};
-    animation: pulse-in 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: pulse-in var(--pulse-motion-data) var(--pulse-ease-out) both;
   }
   .placement-right {
     position: fixed;

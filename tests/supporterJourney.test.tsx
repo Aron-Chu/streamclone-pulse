@@ -1,13 +1,12 @@
 // @vitest-environment jsdom
-import SUPPORTER_PERKS from '../src/shared/supporter-perks.json'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ACCOUNT_COPY, MEMBERSHIP_WAKE_DEBOUNCE_MS, MEMBERSHIP_WATCH_DELAYS_MS, MEMBERSHIP_WATCH_MS, SupporterJourney, accountReference, retryWaitCopy } from '../src/options/SupporterJourney.tsx'
+import { ACCOUNT_COPY, MEMBERSHIP_WAKE_DEBOUNCE_MS, MEMBERSHIP_WATCH_DELAYS_MS, MEMBERSHIP_WATCH_MS, SupporterJourney, accountReference, retryWaitCopy, type FramedSupporter } from '../src/options/SupporterJourney.tsx'
 import type { SupporterAccountAction, SupporterAccountState, SupporterEntitlement, SupporterBillingState, SupporterRestoreState } from '../src/shared/supporterAccount.ts'
 import type { TwitchSignInResponse, TwitchSignInStage } from '../src/shared/twitchSignIn.ts'
 import type { SeenInChatLink } from '../src/options/SupporterChatBadgeControls.tsx'
-import { LINKED_COPY } from '../src/options/SupporterLinkedRows.tsx'
+import { CANONICAL_PORTAL_ORIGIN } from '../src/shared/portalLinks.ts'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -24,6 +23,10 @@ const wakeLater = async () => {
 const pendingLink = (overrides: Record<string, unknown> = {}) => ({ state: 'pending', code: 'ABCDE-12345', expiresAt: new Date(Date.now() + 600_000).toISOString(), retryAfterSeconds: 5, ...overrides }) as SupporterAccountState
 const ready = (status: string, extra: Partial<Extract<SupporterEntitlement, { state: 'ready' }>> = {}): SupporterEntitlement =>
   ({ state: 'ready', status, supportPeriods: status === 'none' ? 0 : 2, features: [], checkoutEnabled: true, ...(extra.installationAccountsEnabled ? { accountKind: 'installation', restoreEligible: true } : {}), ...extra }) as SupporterEntitlement
+/** A member's one Stripe door: a quiet link, never a filled button. */
+const BILLING = 'Billing and receipts on Stripe ↗'
+/** B (30 Nov): nothing on sale, a non-member gets no card; the Looks library says Supporter isn't on sale. */
+const NOT_ON_SALE = "isn't on sale"
 
 type Worker = {
   account: (action: SupporterAccountAction) => SupporterAccountState | Promise<SupporterAccountState> | Error
@@ -37,7 +40,7 @@ type Worker = {
   moments?: (message: { action?: string; command?: { kind: string }; answer?: string }) => unknown
 }
 
-async function mount(worker: Worker, onEntitlement?: (value: SupporterEntitlement | null) => void, twitchStage: TwitchSignInStage = 'off', slots: { children?: React.ReactNode; publicCard?: (link: SeenInChatLink) => React.ReactNode } = {}) {
+async function mount(worker: Worker, onEntitlement?: (value: SupporterEntitlement | null) => void, twitchStage: TwitchSignInStage = 'off', slots: { children?: React.ReactNode; publicCard?: (link: SeenInChatLink) => React.ReactNode; onSaleChange?: (onSale: boolean) => void; framed?: FramedSupporter } = {}) {
   const write = vi.fn()
   const listeners = new Set<(changes: Record<string, chrome.storage.StorageChange>) => void>()
   const sendMessage = vi.fn(async (message: { type: string; action?: string; email?: string; deviceId?: string; mode?: string; forceVerify?: boolean; confirm?: boolean; command?: { kind: string }; answer?: string }) => {
@@ -76,7 +79,7 @@ async function mount(worker: Worker, onEntitlement?: (value: SupporterEntitlemen
   const host = document.createElement('div')
   document.body.append(host)
   const root = createRoot(host)
-  await act(async () => root.render(<SupporterJourney onEntitlement={onEntitlement} twitchStage={twitchStage} publicCard={slots.publicCard}>{slots.children}</SupporterJourney>))
+  await act(async () => root.render(<SupporterJourney onEntitlement={onEntitlement} onSaleChange={slots.onSaleChange} twitchStage={twitchStage} publicCard={slots.publicCard} framed={slots.framed}>{slots.children}</SupporterJourney>))
   const button = (name: string) => [...host.querySelectorAll('button')].find(element => element.textContent === name)
   return {
     host, sendMessage, create, write, listeners,
@@ -84,10 +87,15 @@ async function mount(worker: Worker, onEntitlement?: (value: SupporterEntitlemen
     state: () => host.querySelector('[data-journey-state]')?.getAttribute('data-journey-state'),
     link: () => host.querySelector<HTMLAnchorElement>('a[data-supporter-action="billing"]'),
     hrefs: () => [...host.querySelectorAll('a')].map(anchor => anchor.getAttribute('href') ?? ''),
-    buttons: () => [...host.querySelectorAll('button')].map(element => element.textContent ?? ''),
+    /** The journey's buttons; the header's Replay link is checked on its own. */
+    buttons: () => [...host.querySelectorAll('button')].filter(element => !element.closest('[data-afterglow-replay]')).map(element => element.textContent ?? ''),
+    /** B (30 Nov): no card is drawn; the journey stays, hidden, for its state. */
+    noCard: () => host.querySelector('.pulse-supporter-card') === null && host.querySelector('[hidden][data-supporter-card="none"] [data-journey-state]') !== null,
+    /** Which of offer A's four states the card is in. */
+    offer: () => host.querySelector('[data-journey-state]')?.getAttribute('data-offer-state') ?? null,
+    /** The filled buttons: at most one. */
+    primaries: () => [...host.querySelectorAll('.pulse-journey-primary')].map(element => element.textContent ?? ''),
     click: async (name: string) => { const target = button(name); if (!target) throw new Error(`no button ${name}: ${[...host.querySelectorAll('button')].map(b => b.textContent)}`); await act(async () => target.click()) },
-    enterRestoreEmail: async (email: string) => { const input = host.querySelector<HTMLInputElement>('#supporter-restore-email'); if (!input) throw new Error('no restore email input'); await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, email); input.dispatchEvent(new Event('input', { bubbles: true })) }) },
-    submitRestore: async () => { const form = host.querySelector<HTMLFormElement>('.pulse-journey-restore form'); if (!form) throw new Error('no restore form'); await act(async () => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))) },
     change: async (changes: Record<string, chrome.storage.StorageChange>) => { await act(async () => { for (const listener of listeners) listener(changes) }) },
     calls: (type: string, action?: string) => sendMessage.mock.calls.filter(([message]) => message.type === type && (action === undefined || message.action === action)).length,
     cleanup: () => { act(() => root.unmount()); host.remove() },
@@ -138,8 +146,8 @@ describe('pay-first settings', () => {
     try {
       expect(view.calls('SUPPORTER_RESTORE')).toBe(0)
       expect(view.state()).toBe('active')
-      expect(view.host.querySelector('.pulse-journey-primary')?.textContent).toBe('Manage on Stripe ↗')
-      await view.click('Manage on Stripe ↗')
+      expect(view.primaries()).toEqual([])
+      await view.click(BILLING)
       expect(view.calls('SUPPORTER_BILLING', 'portal')).toBe(1)
     } finally { view.cleanup() }
   })
@@ -163,7 +171,7 @@ describe('pay-first settings', () => {
       expect(view.text()).not.toContain('Your Supporter finishes are unlocked')
       expect(view.buttons()).not.toContain('Rejoin')
       expect(view.buttons()).not.toContain('Become a Supporter')
-      expect(view.buttons()).not.toContain('Manage on Stripe ↗')
+      expect(view.buttons()).not.toContain(BILLING)
       expect(onEntitlement.mock.calls.some(([value]) => value?.state === 'ready' && (value.status === 'active' || value.status === 'grace'))).toBe(false)
       membership = ready('active', { installationAccountsEnabled: true })
       await view.click('Check again')
@@ -173,7 +181,8 @@ describe('pay-first settings', () => {
       expect(view.calls('SUPPORTER_BILLING', 'portal')).toBe(0)
       expect(view.create).not.toHaveBeenCalled()
       expect(view.state()).toBe('active')
-      expect(view.host.querySelector('.pulse-journey-primary')?.textContent).toBe('Manage on Stripe ↗')
+      expect(view.primaries()).toEqual([])
+      expect(view.buttons()).toContain(BILLING)
       expect(onEntitlement).toHaveBeenLastCalledWith(membership)
     } finally { view.cleanup() }
   })
@@ -195,14 +204,13 @@ describe('pay-first settings', () => {
     } finally { view.cleanup() }
   })
   it.each([
-    ['active', 'Manage on Stripe ↗'],
-    ['grace', 'Fix payment ↗'],
-  ] as const)('keeps verified %s membership management above worker payment confirmation', async (status, label) => {
+    ['active', BILLING, 0],
+    ['grace', 'Fix payment ↗', 1],
+  ] as const)('keeps verified %s membership management above worker payment confirmation', async (status, label, filled) => {
     const view = await mount({ account: () => linked, entitlement: () => ready(status, { installationAccountsEnabled: true }), billing: () => ({ state: 'active' }) })
     try {
       expect(view.state()).toBe(status)
-      expect(view.host.querySelectorAll('.pulse-journey-primary')).toHaveLength(1)
-      expect(view.host.querySelector('.pulse-journey-primary')?.textContent).toBe(label)
+      expect(view.primaries()).toEqual(filled ? [label] : [])
       await view.click(label)
       expect(view.calls('SUPPORTER_BILLING', 'portal')).toBe(1)
       expect(view.calls('SUPPORTER_BILLING', 'checkout')).toBe(0)
@@ -214,13 +222,16 @@ describe('pay-first settings', () => {
       const view = await mount({ account: () => linked, entitlement: () => ready(status, { installationAccountsEnabled: true, checkoutEnabled }), billing: () => ({ state: 'expired' }) })
       try {
         expect(view.state()).toBe('checkout-closed')
-        expect(view.host.querySelectorAll('.pulse-journey-primary')).toHaveLength(1)
-        expect(view.host.querySelector('.pulse-journey-primary')?.textContent).toBe('Try the looks')
-        expect(view.text()).toContain('Try the looks below. Nothing is saved.')
+        expect(view.offer()).toBe('not-on-sale')
+        expect(view.primaries()).toEqual([])
+        // A paid (ended) membership keeps the card for its withdraw link; a new visitor gets none.
+        expect(view.noCard()).toBe(status === 'none')
+        expect(view.text()).not.toContain(NOT_ON_SALE)
+        expect(view.host.querySelector('[data-offer-price]')).toBeNull()
         expect(view.buttons()).not.toContain('Start checkout again')
         expect(view.buttons()).not.toContain('Rejoin')
         expect(view.buttons()).not.toContain('Check again')
-        await view.click('Try the looks')
+        expect(view.buttons()).not.toContain('Try the looks')
         await wakeLater()
         expect(view.calls('SUPPORTER_ENTITLEMENT')).toBeGreaterThan(1)
         expect(view.calls('SUPPORTER_BILLING', 'checkout')).toBe(0)
@@ -231,7 +242,8 @@ describe('pay-first settings', () => {
   })
   it.each(['none', 'expired'] as const)('allows one fresh Checkout after confirmed session expiry when the %s membership can open Checkout', async status => {
     let billing: SupporterBillingState = { state: 'expired' }
-    const view = await mount({ account: () => linked, entitlement: () => ready(status, { installationAccountsEnabled: true, checkoutEnabled: true }), billing: action => action === 'checkout' ? (billing = { state: 'confirming' }) : billing })
+    // On sale needs Twitch sign-in in the build and a Twitch account.
+    const view = await mount({ account: () => linked, entitlement: () => ready(status, { accountKind: 'twitch', checkoutEnabled: true }), billing: action => action === 'checkout' ? (billing = { state: 'confirming' }) : billing }, undefined, 'public')
     try {
       expect(view.state()).toBe('checkout-expired')
       expect(view.host.querySelectorAll('.pulse-journey-primary')).toHaveLength(1)
@@ -251,23 +263,24 @@ describe('pay-first settings', () => {
     ['still_confirming', 'still-confirming', 'Check payment status', 'check'],
     ['reconnect_required', 'previous-payment-unresolved', 'Contact support', 'support'],
     ['review', 'review', 'Contact support', 'support'],
-    ['closed', 'checkout-closed', 'Try the looks', 'looks'],
+    ['closed', 'checkout-closed', null, 'none'],
     ['unavailable', 'billing-unavailable', 'Try again', 'read'],
     ['error', 'billing-unavailable', 'Try again', 'read'],
   ] as const)('keeps the %s action above an ended installation membership', async (billingState, journeyState, label, action) => {
+    // Closed sign-ups have no action at all (B, 30 Nov): only the withdraw link of a paid membership.
     for (const checkoutEnabled of [true, false]) {
       const view = await mount({ account: () => linked, entitlement: () => ready('expired', { installationAccountsEnabled: true, checkoutEnabled }), billing: () => ({ state: billingState }) })
       try {
         expect(view.state()).toBe(journeyState)
-        expect(view.host.querySelectorAll('.pulse-journey-primary')).toHaveLength(1)
-        expect(view.host.querySelector('.pulse-journey-primary')?.textContent).toBe(label)
+        expect(view.primaries()).toEqual(label === null ? [] : [label])
+        if (label === null) expect(view.host.querySelectorAll('.pulse-journey button')).toHaveLength(0)
         expect(view.buttons()).not.toContain('Rejoin')
-        expect(view.buttons()).not.toContain('Manage on Stripe ↗')
-        expect(view.text()).not.toContain("US$4.99 a month")
+        expect(view.buttons()).not.toContain(BILLING)
+        expect(view.text()).not.toContain('US$4.99')
         if (billingState === 'confirming' || billingState === 'still_confirming' || billingState === 'review') expect(view.text()).toContain('Do not pay again')
         if (action === 'support') {
           expect(view.host.querySelector<HTMLAnchorElement>('a.pulse-journey-primary')?.href).toBe('https://streampulse.stream/support')
-        } else {
+        } else if (label !== null) {
           await view.click(label)
           if (action === 'resume' || action === 'check') expect(view.calls('SUPPORTER_BILLING', action)).toBe(1)
           if (action === 'read') expect(view.calls('SUPPORTER_ENTITLEMENT')).toBeGreaterThan(1)
@@ -290,30 +303,51 @@ describe('pay-first settings', () => {
     } finally { view.cleanup() }
   })
   it.each([
-    ['active', true, 'confirming', 'Manage on Stripe ↗', 'portal'],
-    ['grace', true, 'still_confirming', 'Fix payment ↗', 'portal'],
-    ['expired', true, 'idle', 'Become a Supporter', 'checkout'],
-    ['review', true, 'fallback', 'Manage on Stripe ↗', 'portal'],
-  ] as const)('keeps the ordinary %s installation action with Checkout %s and billing %s', async (status, checkoutEnabled, billingState, label, action) => {
-    const view = await mount({ account: () => linked, entitlement: () => ready(status, { installationAccountsEnabled: true, checkoutEnabled }), billing: () => ({ state: billingState }) })
+    ['active', true, 'confirming', BILLING, 'portal', 0, 'off'],
+    ['grace', true, 'still_confirming', 'Fix payment ↗', 'portal', 1, 'off'],
+    ['expired', true, 'idle', BILLING, 'portal', 0, 'off'],
+    // An installation account is never on sale, even with Twitch sign-in in the build: receipts only.
+    ['expired', true, 'idle', BILLING, 'portal', 0, 'public'],
+    ['review', true, 'fallback', 'Manage on Stripe ↗', 'portal', 1, 'off'],
+  ] as const)('keeps the ordinary %s installation action with Checkout %s and billing %s', async (status, checkoutEnabled, billingState, label, action, filled, stage) => {
+    const view = await mount({ account: () => linked, entitlement: () => ready(status, { installationAccountsEnabled: true, checkoutEnabled }), billing: () => ({ state: billingState }) }, undefined, stage)
     try {
       expect(view.state()).toBe(status)
-      expect(view.host.querySelectorAll('.pulse-journey-primary')).toHaveLength(1)
-      expect(view.host.querySelector('.pulse-journey-primary')?.textContent).toBe(label)
+      expect(view.primaries()).toEqual(filled ? [label] : [])
       await view.click(label)
       expect(view.calls('SUPPORTER_BILLING', action)).toBe(1)
       if (billingState === 'fallback') expect(view.create).toHaveBeenCalledWith({ url: 'https://streampulse.stream/account/billing' })
       else expect(view.create).not.toHaveBeenCalled()
     } finally { view.cleanup() }
   })
-  it('offers no Rejoin on an ended installation membership while sales are closed, and keeps Stripe in Billing help', async () => {
+  // On sale needs a Twitch account: an installation account never is, with or without Twitch sign-in in the build.
+  it.each(['none', 'expired'] as const)('never offers Checkout to a %s installation account, even when the server allows it', async status => {
+    const billings: SupporterBillingState[] = [{ state: 'idle' }, { state: 'expired' }, { state: 'checkout_not_opened' }, { state: 'try_later', retryAt: Date.now() - 1_000 }]
+    for (const stage of ['off', 'public'] as const) for (const billing of billings) {
+      const view = await mount({ account: () => linked, entitlement: () => ready(status, { accountKind: 'installation', installationAccountsEnabled: true, checkoutEnabled: true }), billing: () => billing }, undefined, stage)
+      try {
+        for (const buy of ['Become a Supporter', 'Rejoin', 'Start checkout again', 'Continue to checkout']) expect(view.buttons()).not.toContain(buy)
+        expect(view.host.querySelector('[data-offer-price]')).toBeNull()
+        if (billing.state === 'expired' || billing.state === 'idle' && status === 'none') expect(view.offer()).toBe('not-on-sale')
+        const retry = [...view.host.querySelectorAll<HTMLButtonElement>('.pulse-journey-primary')].find(button => button.textContent === 'Try again')
+        // Disabled buttons stay focusable and say so; a press does nothing.
+        if (billing.state === 'try_later') expect(retry?.getAttribute('aria-disabled')).toBe('true')
+        if (retry) await act(async () => retry.click())
+        expect(view.calls('SUPPORTER_BILLING', 'checkout')).toBe(0)
+        expect(view.calls('SUPPORTER_BILLING', 'connect')).toBe(0)
+      } finally { view.cleanup() }
+    }
+  })
+  it('offers no Rejoin on an ended installation membership while sales are closed, and keeps receipts one link away', async () => {
     const view = await mount({ account: () => linked, entitlement: () => ready('expired', { installationAccountsEnabled: true, checkoutEnabled: false }), billing: () => ({ state: 'idle' }) })
     try {
       expect(view.state()).toBe('expired')
-      expect(view.host.querySelectorAll('.pulse-journey-primary')).toHaveLength(0)
+      expect(view.primaries()).toEqual([])
       expect(view.buttons()).not.toContain('Rejoin')
+      expect(view.buttons()).not.toContain('Become a Supporter')
+      expect(view.host.querySelector('[data-offer-price]')).toBeNull()
       expect(view.text()).toContain('Your look is kept for when you come back.')
-      await view.click('Open Stripe ↗')
+      await view.click(BILLING)
       expect(view.calls('SUPPORTER_BILLING', 'portal')).toBe(1)
       expect(view.calls('SUPPORTER_BILLING', 'checkout')).toBe(0)
       expect(view.create).not.toHaveBeenCalled()
@@ -333,31 +367,36 @@ describe('pay-first settings', () => {
       expect(view.text()).toContain('connection was revoked')
     } finally { view.cleanup() }
   })
-  it('explains an unexpected sign-out and offers recovery without starting a new payment', async () => {
+  it('explains an unexpected sign-out without offering a payment or an email restore', async () => {
     const view = await mount({ account: () => ({ state: 'relink_required' }), entitlement: () => ({ state: 'not_linked' }), billing: () => ({ state: 'idle' }) })
     try {
       expect(view.text()).toContain('This extension was disconnected from your StreamPulse account.')
-      expect(view.host.querySelector('.pulse-journey-primary')?.textContent).toBe('Supporter details')
+      expect(view.offer()).toBe('not-on-sale')
+      expect(view.primaries()).toEqual([])
+      // The card stays only to say why: no pitch, no try-on button.
+      expect(view.text()).not.toContain(NOT_ON_SALE)
+      expect(view.buttons()).not.toContain('Try the looks')
       expect(view.buttons()).not.toContain('Become a Supporter')
-      expect(view.buttons()).toContain('Restore with Stripe email')
+      expect(view.buttons()).not.toContain('Restore with Stripe email')
       expect(view.buttons()).not.toContain('Use a StreamPulse website account')
       expect(view.buttons()).not.toContain('Start a new membership')
       expect(view.calls('SUPPORTER_BILLING', 'checkout')).toBe(0)
       expect(view.calls('SUPPORTER_RESTORE')).toBe(0)
     } finally { view.cleanup() }
   })
-  it.each([{ accountKind: 'email' as const, installationAccountsEnabled: true, restoreEligible: true }, { accountKind: 'installation' as const, installationAccountsEnabled: false, restoreEligible: true }, { accountKind: 'installation' as const, installationAccountsEnabled: true, restoreEligible: false }])('hides restore when server capability refuses this account: %s', async capability => {
-    const view = await mount({ account: () => linked, entitlement: () => ready('none', capability), billing: () => ({ state: 'idle' }) })
-    try { expect(view.buttons()).not.toContain('Restore with Stripe email') } finally { view.cleanup() }
-  })
-  it.each(['active', 'grace', 'expired', 'review'])('never sends a known installation to an unrelated website cookie account when billing capability is off: %s', async status => {
+  it.each<[string, string, number]>([
+    ['active', BILLING, 0],
+    ['grace', 'Fix payment ↗', 1],
+    ['expired', BILLING, 0],
+    ['review', 'Manage on Stripe ↗', 1],
+  ])('never sends a known installation to an unrelated website cookie account when billing capability is off: %s', async (status, label, filled) => {
     const view = await mount({ account: () => linked, entitlement: () => ready(status, { accountKind: 'installation', installationAccountsEnabled: false }), billing: () => ({ state: 'idle' }) })
     try {
       expect(view.host.querySelector('a[data-supporter-action="billing"]')).toBeNull()
-      expect(view.text()).toContain('New Supporter sign-ups are temporarily unavailable')
-      expect(view.host.querySelectorAll('.pulse-journey-primary')).toHaveLength(1)
-      expect(view.host.querySelector('.pulse-journey-primary')?.textContent).toBe(status === 'grace' ? 'Fix payment ↗' : 'Manage on Stripe ↗')
-      await view.click(status === 'grace' ? 'Fix payment ↗' : 'Manage on Stripe ↗')
+      // A member keeps the member card, and nothing says sign-ups are unavailable.
+      expect(view.text()).not.toContain('sign-ups are temporarily unavailable')
+      expect(view.primaries()).toEqual(filled ? [label] : [])
+      await view.click(label)
       expect(view.calls('SUPPORTER_BILLING', 'portal')).toBe(1)
       expect(view.create).not.toHaveBeenCalled()
     } finally { view.cleanup() }
@@ -387,13 +426,14 @@ describe('pay-first settings', () => {
     } finally { view.cleanup() }
   })
   it('opens payment through the worker for a signed-in account and waits without a second purchase action', async () => {
-    let membership: SupporterEntitlement = ready('none', { installationAccountsEnabled: true })
+    let membership: SupporterEntitlement = ready('none', { accountKind: 'twitch' })
     let billing: SupporterBillingState = { state: 'idle' }
     const view = await mount({ account: () => linked, entitlement: () => membership, billing: action => {
       if (action === 'checkout') billing = { state: 'waiting', attemptId: 'safe-local-attempt' }
       return billing
-    } })
+    } }, undefined, 'public')
     try {
+      expect(view.offer()).toBe('on-sale-signed-in')
       await view.click('Become a Supporter')
       expect(view.state()).toBe('stripe-open')
       expect(view.calls('SUPPORTER_BILLING', 'checkout')).toBe(1)
@@ -406,7 +446,7 @@ describe('pay-first settings', () => {
       expect(view.state()).toBe('payment-pending')
       expect(view.text()).toContain('Do not pay again')
       expect(view.buttons()).not.toContain('Return to Stripe checkout')
-      membership = ready('active', { installationAccountsEnabled: true }); billing = { state: 'idle' }
+      membership = ready('active', { accountKind: 'twitch' }); billing = { state: 'idle' }
       await view.change({ pulseSupporterRevision: { newValue: 'active' } })
       expect(view.state()).toBe('active')
       expect(view.text()).toContain("You're a Supporter")
@@ -423,193 +463,95 @@ describe('pay-first settings', () => {
   it('uses bearer Portal management through the worker for installation-capable accounts', async () => {
     const view = await mount({ account: () => linked, entitlement: () => ready('active', { installationAccountsEnabled: true }), billing: () => ({ state: 'idle' }) })
     try {
-      expect(view.host.querySelectorAll('.pulse-journey-primary')).toHaveLength(1)
-      expect(view.host.querySelector('.pulse-journey-primary')?.textContent).toBe('Manage on Stripe ↗')
-      await view.click('Manage on Stripe ↗')
+      expect(view.primaries()).toEqual([])
+      await view.click(BILLING)
       expect(view.calls('SUPPORTER_BILLING', 'portal')).toBe(1)
       expect(view.create).not.toHaveBeenCalled()
     } finally { view.cleanup() }
   })
   it.each(['idle', 'closed'] as const)('re-reads closed sign-ups on return, with one primary action: %s', async billing => {
-    let membership = ready('none', { installationAccountsEnabled: true, checkoutEnabled: false })
+    let membership = ready('none', { accountKind: 'twitch', checkoutEnabled: false })
     let currentBilling: SupporterBillingState = { state: billing }
-    const view = await mount({ account: () => linked, entitlement: () => membership, billing: () => currentBilling })
+    const studio = <div className="pulse-supporter-studio"><input aria-label="Afterglow" type="radio" name="look" defaultChecked /></div>
+    const view = await mount({ account: () => linked, entitlement: () => membership, billing: () => currentBilling }, undefined, 'public', { children: studio })
     try {
       expect(view.state()).toBe('checkout-closed')
-      expect(view.host.querySelectorAll('.pulse-journey-primary')).toHaveLength(1)
-      expect(view.host.querySelector('.pulse-journey-primary')?.textContent).toBe('Try the looks')
-      expect(view.host.querySelector('a[data-supporter-action="details"]')?.textContent).toBe('What you get')
-      expect(view.text()).not.toContain('US$4.99 a month')
-      await view.click('Try the looks')
-      expect(view.host.querySelector<HTMLDetailsElement>('[data-supporter-preview-disclosure]')?.open).toBe(true)
+      expect(view.offer()).toBe('not-on-sale')
+      expect(view.primaries()).toEqual([])
+      expect(view.text()).not.toContain('US$4.99')
+      // No card and no button: the Looks library below says Supporter isn't on sale.
+      expect(view.noCard()).toBe(true)
+      expect(view.buttons()).not.toContain('Try the looks')
       await wakeLater()
       expect(view.calls('SUPPORTER_ENTITLEMENT')).toBeGreaterThan(1)
       expect(view.calls('SUPPORTER_ACCOUNT', 'start')).toBe(0)
       expect(view.calls('SUPPORTER_BILLING', 'checkout')).toBe(0)
       expect(view.create).not.toHaveBeenCalled()
       expect(view.write).not.toHaveBeenCalled()
-      expect(view.text()).toContain("Supporter isn't on sale yet")
-      membership = ready('none', { installationAccountsEnabled: true, checkoutEnabled: true })
+      expect(view.noCard()).toBe(true)
+      membership = ready('none', { accountKind: 'twitch', checkoutEnabled: true })
       currentBilling = { state: 'idle' }
       await wakeLater()
       expect(view.state()).toBe('offer')
+      expect(view.offer()).toBe('on-sale-signed-in')
+      expect(view.primaries()).toEqual(['Become a Supporter'])
       expect(view.calls('SUPPORTER_BILLING', 'checkout')).toBe(0)
     } finally { view.cleanup() }
   })
-  it('does not read or start email recovery until explicitly requested', async () => {
-    for (const account of [{ state: 'signed_out' }, { state: 'relink_required' }, linked] as SupporterAccountState[]) {
-      const view = await mount({ account: () => account, entitlement: () => account.state === 'linked' ? ready('none', { accountKind: 'installation', installationAccountsEnabled: true, restoreEligible: true }) : { state: 'not_linked' }, billing: () => ({ state: 'reconnect_required' }), restore: () => ({ state: 'idle' }) })
-      try {
-        expect(view.host.querySelector('input[type="email"]')).toBeNull()
-        expect(view.text()).not.toMatch(/restore link|email you used at checkout/i)
-        expect(view.calls('SUPPORTER_RESTORE')).toBe(0)
-        expect(view.calls('SUPPORTER_BILLING', 'checkout')).toBe(0)
-      } finally { view.cleanup() }
-    }
-  })
-  it('lets a signed-out customer request a restore without creating a payment or persisting the email', async () => {
-    const view = await mount({ account: () => ({ state: 'signed_out' }), entitlement: () => ({ state: 'not_linked' }), billing: () => ({ state: 'idle' }), restore: action => action === 'start' ? { state: 'pending', expiresAt: new Date(Date.now() + 900_000).toISOString(), comparisonCode: 'A3B4C5' } : { state: 'idle' } })
-    try {
-      expect(view.calls('SUPPORTER_RESTORE')).toBe(0)
-      await view.click('Restore with Stripe email')
-      expect(view.calls('SUPPORTER_RESTORE', 'status')).toBe(1)
-      expect(view.buttons()).not.toContain('Become a Supporter')
-      expect(view.buttons()).not.toContain('Manage on Stripe ↗')
-      expect(view.text()).toContain("Use the email your Stripe receipt went to. This won't charge you.")
-      expect(view.host.querySelector('label[for="supporter-restore-email"]')?.textContent).toBe('Stripe email')
-      await view.enterRestoreEmail('payer@example.test')
-      await view.submitRestore()
-      expect(view.sendMessage).toHaveBeenCalledWith({ type: 'SUPPORTER_RESTORE', action: 'start', email: 'payer@example.test' })
-      expect(view.text()).toContain('A3B4C5')
-      expect(view.text()).toContain('If that email matches a recoverable membership')
-      expect(view.host.querySelector<HTMLAnchorElement>('.pulse-journey-restore a')?.href).toBe('https://streampulse.stream/support#billing-email')
-      expect(view.text()).not.toContain('payer@example.test')
-      expect(JSON.stringify(view.write.mock.calls)).not.toContain('payer@example.test')
-      expect(view.calls('SUPPORTER_BILLING', 'checkout')).toBe(0)
-    } finally { view.cleanup() }
-  })
-  it.each(['signed_out', 'relink_required'] as const)('offers restore and support without subscription management when %s', async state => {
-    const view = await mount({ account: () => ({ state }), entitlement: () => ({ state: 'not_linked' }), billing: () => ({ state: 'idle' }), restore: () => ({ state: 'idle' }) })
-    try {
-      expect(view.buttons()).toContain('Restore with Stripe email')
-      expect(view.buttons()).not.toContain('Manage on Stripe ↗')
-      await view.click('Restore with Stripe email')
-      expect(view.text()).toContain("Can't get into that email? Support can help")
-      expect(view.calls('SUPPORTER_BILLING', 'portal')).toBe(0)
-      expect(view.calls('SUPPORTER_BILLING', 'checkout')).toBe(0)
-    } finally { view.cleanup() }
-  })
-  it.each(['conflict', 'ineligible', 'expired', 'error', 'unavailable', 'uncertain', 'fallback'] as const)('links restore %s help to billing email support', async state => {
-    const view = await mount({ account: () => ({ state: 'signed_out' }), entitlement: () => ({ state: 'not_linked' }), billing: () => ({ state: 'idle' }), restore: () => ({ state }) })
-    try {
-      await view.click('Restore with Stripe email')
-      const link = view.host.querySelector<HTMLAnchorElement>('.pulse-journey-restore a')
-      expect(link?.textContent).toBe('Contact support')
-      expect(link?.href).toBe('https://streampulse.stream/support#billing-email')
-    } finally { view.cleanup() }
-  })
-  it('recovers an uncertain request by its existing key instead of resending email', async () => {
-    const view = await mount({ account: () => ({ state: 'signed_out' }), entitlement: () => ({ state: 'not_linked' }), billing: () => ({ state: 'idle' }), restore: action => action === 'start' ? { state: 'uncertain' } : action === 'check' ? { state: 'pending', expiresAt: new Date(Date.now() + 900_000).toISOString(), comparisonCode: 'A3B4C5' } : { state: 'idle' } })
-    try {
-      await view.click('Restore with Stripe email')
-      await view.enterRestoreEmail('payer@example.test'); await view.submitRestore()
-      expect(view.buttons()).toContain('Check restore request')
-      expect(view.host.querySelector('input[type="email"]')).toBeNull()
-      await view.click('Check restore request')
-      expect(view.text()).toContain('A3B4C5')
-      expect(view.calls('SUPPORTER_RESTORE', 'start')).toBe(1)
-      expect(view.calls('SUPPORTER_RESTORE', 'check')).toBe(1)
-      expect(view.calls('SUPPORTER_BILLING', 'checkout')).toBe(0)
-    } finally { view.cleanup() }
-  })
-  it('resumes a pending restore after settings reopens without sending another email', async () => {
-    const view = await mount({ account: () => ({ state: 'signed_out' }), entitlement: () => ({ state: 'not_linked' }), billing: () => ({ state: 'reconnect_required' }), restore: () => ({ state: 'pending', expiresAt: new Date(Date.now() + 900_000).toISOString(), comparisonCode: 'A3B4C5' }) })
-    try {
-      await view.click('Restore with Stripe email')
-      expect(view.text()).toContain('A3B4C5')
-      expect(view.calls('SUPPORTER_RESTORE', 'start')).toBe(0)
-      expect(view.calls('SUPPORTER_BILLING', 'checkout')).toBe(0)
-    } finally { view.cleanup() }
-  })
-  it('shows the restored account after approval without opening checkout', async () => {
-    let restored = false
-    const view = await mount({ account: () => restored ? linked : { state: 'signed_out' }, entitlement: () => restored ? ready('active', { installationAccountsEnabled: true, restoreEligible: false }) : { state: 'not_linked' }, billing: () => ({ state: 'idle' }), restore: action => {
-      if (action === 'start') return { state: 'pending', expiresAt: new Date(Date.now() + 900_000).toISOString(), comparisonCode: 'A3B4C5' }
-      if (action === 'check') { restored = true; return { state: 'restored' } }
-      return { state: 'idle' }
-    } })
-    try {
-      await view.click('Restore with Stripe email')
-      await view.enterRestoreEmail('payer@example.test'); await view.submitRestore()
-      await view.click('Check restore status')
-      expect(view.state()).toBe('active')
-      expect(view.text()).toContain('Your previous connection was restored')
-      expect(view.calls('SUPPORTER_BILLING', 'checkout')).toBe(0)
-    } finally { view.cleanup() }
-  })
-  it('asks to check membership if another worker poll already consumed the restore result', async () => {
-    let restored = false
-    const view = await mount({ account: () => restored ? linked : { state: 'signed_out' }, entitlement: () => restored ? ready('active', { installationAccountsEnabled: true, restoreEligible: false }) : { state: 'not_linked' }, billing: () => ({ state: 'idle' }), restore: action => {
-      if (action === 'start') return { state: 'pending', expiresAt: new Date(Date.now() + 900_000).toISOString(), comparisonCode: 'A3B4C5' }
-      if (action === 'check') { restored = true; return { state: 'idle' } }
-      return { state: 'idle' }
-    } })
-    try {
-      await view.click('Restore with Stripe email')
-      await view.enterRestoreEmail('payer@example.test'); await view.submitRestore()
-      await view.click('Check restore status')
-      expect(view.buttons()).toContain('Check Supporter status')
-      expect(view.text()).not.toContain('Your previous connection was restored')
-      await view.click('Check Supporter status')
-      expect(view.state()).toBe('active')
-      expect(view.calls('SUPPORTER_BILLING', 'checkout')).toBe(0)
-    } finally { view.cleanup() }
-  })
-  it('treats a lost start response as uncertain and never silently sends another email', async () => {
-    const view = await mount({ account: () => ({ state: 'signed_out' }), entitlement: () => ({ state: 'not_linked' }), billing: () => ({ state: 'idle' }), restore: action => {
-      if (action === 'start') throw new Error('lost response')
-      return { state: 'idle' }
-    } })
-    try {
-      await view.click('Restore with Stripe email')
-      await view.enterRestoreEmail('payer@example.test'); await view.submitRestore()
-      expect(view.buttons()).toContain('Check restore request')
-      await view.click('Check restore request')
-      expect(view.buttons()).toContain('Check Supporter status')
-      expect(view.calls('SUPPORTER_RESTORE', 'start')).toBe(1)
-      expect(view.calls('SUPPORTER_BILLING', 'checkout')).toBe(0)
-    } finally { view.cleanup() }
-  })
-  it('does not offer restore over an owned checkout or a paid account', async () => {
-    for (const [membership, billing] of [[ready('none', { installationAccountsEnabled: true }), { state: 'waiting' }], [ready('active', { installationAccountsEnabled: true, restoreEligible: false }), { state: 'idle' }], [ready('active', { installationAccountsEnabled: true, restoreEligible: true }), { state: 'idle' }], [ready('pending', { installationAccountsEnabled: true, restoreEligible: true }), { state: 'idle' }]] as [SupporterEntitlement, SupporterBillingState][]) {
-      const view = await mount({ account: () => linked, entitlement: () => membership, billing: () => billing, restore: () => ({ state: 'idle' }) })
-      try { expect(view.buttons()).not.toContain('Restore with Stripe email'); expect(view.calls('SUPPORTER_RESTORE')).toBe(0) } finally { view.cleanup() }
+  // The Restore-with-email door was removed: Twitch sign-in is the only way back.
+  it('offers no email restore in any state; Twitch sign-in is the way back', async () => {
+    for (const stage of ['off', 'public'] as const) {
+      for (const account of [{ state: 'signed_out' }, { state: 'relink_required' }, linked] as SupporterAccountState[]) {
+        const view = await mount({ account: () => account, entitlement: () => account.state === 'linked' ? ready('none', { accountKind: 'installation', installationAccountsEnabled: true, restoreEligible: true }) : { state: 'not_linked' }, billing: () => ({ state: 'idle' }), restore: () => ({ state: 'idle' }) }, undefined, stage)
+        try {
+          expect(view.host.querySelector('input[type="email"]')).toBeNull()
+          expect(view.buttons()).not.toContain('Restore with Stripe email')
+          expect(view.text()).not.toMatch(/restore link|email you used at checkout|Stripe email/i)
+          expect(view.calls('SUPPORTER_RESTORE')).toBe(0)
+          expect(view.calls('SUPPORTER_BILLING', 'checkout')).toBe(0)
+        } finally { view.cleanup() }
+      }
     }
   })
 })
 
 describe('Twitch sign-in off (stage A): signed out', () => {
-  it('offers one Become a Supporter button and details, and starts nothing before the click', async () => {
+  it('draws no card, no price and no button, and starts nothing', async () => {
     const view = await mount({ account: () => ({ state: 'signed_out' }), entitlement: () => ({ state: 'not_linked' }) })
     try {
       expect(view.state()).toBe('signed-out')
-      expect(view.text()).toContain('Opens Stripe checkout. No account or sign-up. Saves a key in this browser.')
-      expect(view.text()).toContain('Free tools work without an account.')
-      expect(view.text()).not.toContain('When they open, you\'ll choose')
-      expect(view.text()).toContain("US$4.99 a month")
-      // Your card says who is here: nobody, and that is fine. The Account card does not repeat it.
-      expect(card(view.host).name().textContent).toBe('Not connected')
+      // A build without Twitch sign-in is never on sale: no price, no button.
+      expect(view.offer()).toBe('not-on-sale')
+      expect(view.noCard()).toBe(true)
+      expect(view.primaries()).toEqual([])
+      expect(view.host.querySelector('[data-offer-price]')).toBeNull()
+      expect(view.host.querySelector('[data-offer-terms]')).toBeNull()
+      expect(view.buttons()).not.toContain('Try the looks')
+      expect(view.text()).not.toMatch(/no account|saves a key|stripe email/i)
+      // No card (B, 30 Nov): it names nobody, and the Account card does not either.
+      expect(card(view.host).gone()).toBe(true)
+      expect(card(view.host).who()).toBeNull()
       expect(view.host.querySelector('[data-row="account"]')).toBeNull()
-      expect(view.text().match(/Not connected/g)).toHaveLength(1)
-      const primary = view.host.querySelectorAll<HTMLElement>('.pulse-journey-primary')
-      expect(primary).toHaveLength(1)
-      expect(primary[0].textContent).toBe('Become a Supporter')
-      expect(view.hrefs()).toContain('https://streampulse.stream/supporter')
-      for (const gone of ['Connect this extension', 'Restore my Supporter', 'Use a StreamPulse website account', 'Continue with Twitch']) expect(view.buttons()).not.toContain(gone)
+      expect(view.host.querySelector('[data-row="sign-in"]')).toBeNull()
+      expect(view.text()).not.toContain('Not connected')
+      // With nothing to put in it, the Account box is not drawn (round 2): one
+      // line under the card links Privacy; Stripe and refunds wait until sales open.
+      expect([...view.host.querySelectorAll('h3')].map(heading => heading.textContent)).not.toContain('Account')
+      const footline = view.host.querySelector<HTMLElement>('[data-supporter-footline]')!
+      expect(footline.textContent).toBe('Privacy')
+      expect([...footline.querySelectorAll('a')].map(anchor => [anchor.textContent, anchor.target, anchor.rel])).toEqual([
+        ['Privacy', '_blank', 'noopener noreferrer'],
+      ])
+      // Account outcomes come from actions in the box, which stays to announce them.
+      expect(view.host.querySelector('[data-account-notice]')).toBeNull()
+      // "Isn't on sale yet" is the Looks library's to say, not the journey's.
+      expect(view.text()).not.toContain(NOT_ON_SALE)
+      // The invited-tester link lives under Developer; buyers never see it.
+      expect(view.host.querySelector('details[data-tester-bridge]')).toBeNull()
+      expect(view.buttons()).not.toContain('Connect tester account')
+      for (const gone of ['Become a Supporter', 'Connect this extension', 'Restore my Supporter', 'Restore with Stripe email', 'Use a StreamPulse website account', 'Continue with Twitch']) expect(view.buttons()).not.toContain(gone)
       expect(view.host.querySelector('.pulse-journey')?.textContent).not.toMatch(/website account/i)
-      expect(view.buttons()).toContain('Restore with Stripe email')
-      expect(view.text()).toContain('Your connection stays in this browser.')
-      // Until the click, nothing asks the worker to buy, restore, or sign in with Twitch.
+      // Nothing asks the worker to buy, restore, or sign in with Twitch.
       expect(view.calls('SUPPORTER_BILLING', 'checkout')).toBe(0)
       expect(view.calls('SUPPORTER_BILLING', 'connect')).toBe(0)
       expect(view.calls('SUPPORTER_RESTORE')).toBe(0)
@@ -619,18 +561,14 @@ describe('Twitch sign-in off (stage A): signed out', () => {
     } finally { view.cleanup() }
   })
 
-  it('keeps the invited-tester device link behind a closed disclosure, never as a purchase', async () => {
-    let account: SupporterAccountState = { state: 'signed_out' }
-    const view = await mount({ account: action => action === 'start' ? (account = pendingLink({ pollingSecret: 'c'.repeat(64), unknownField: 'leak' })) : account, entitlement: () => ({ state: 'not_linked' }) })
+  it('never starts the tester device link, and shows one started under Developer without its secrets', async () => {
+    const view = await mount({ account: () => pendingLink({ pollingSecret: 'c'.repeat(64), unknownField: 'leak' }), entitlement: () => ({ state: 'not_linked' }) })
     try {
-      const bridge = view.host.querySelector<HTMLDetailsElement>('details[data-tester-bridge]')!
-      expect(bridge.open).toBe(false)
-      expect(bridge.querySelector('summary')?.textContent).toBe('Invited tester? Connect a tester account')
-      expect(bridge.textContent).toContain('This is not a purchase.')
-      await view.click('Connect tester account')
-      expect(view.sendMessage).toHaveBeenCalledWith({ type: 'SUPPORTER_ACCOUNT', action: 'start' })
-      // Only the human code travels, and no billing continuation.
-      expect(view.create).toHaveBeenCalledExactlyOnceWith({ url: 'https://streampulse.stream/account/link-device#code=ABCDE12345' })
+      expect(view.host.querySelector('details[data-tester-bridge]')).toBeNull()
+      expect(view.buttons()).not.toContain('Connect tester account')
+      expect(view.calls('SUPPORTER_ACCOUNT', 'start')).toBe(0)
+      // Only the human code shows, and no billing continuation.
+      expect(view.create).not.toHaveBeenCalled()
       expect(view.state()).toBe('link-pending')
       expect(view.text()).toContain('Finish on streampulse.stream')
       expect(view.text()).toContain('ABCDE-12345')
@@ -642,18 +580,16 @@ describe('Twitch sign-in off (stage A): signed out', () => {
     } finally { view.cleanup() }
   })
 
-  it('collapses repeated clicks into one link request', async () => {
-    let release!: (value: SupporterAccountState) => void
-    const view = await mount({
-      account: action => action === 'start' ? new Promise(resolve => { release = resolve }) : { state: 'signed_out' },
-      entitlement: () => ({ state: 'not_linked' }),
-    })
+  it('in the framed window, sends Cancel to the StreamPulse page, which started the link (supporter-door 2A)', async () => {
+    const openPage = vi.fn()
+    const view = await mount({ account: () => pendingLink(), entitlement: () => ({ state: 'not_linked' }) }, undefined, 'off', { framed: { openPage } })
     try {
-      const button = [...view.host.querySelectorAll('button')].find(element => element.textContent === 'Connect tester account')!
-      await act(async () => { button.click(); button.click(); button.click() })
-      expect(view.calls('SUPPORTER_ACCOUNT', 'start')).toBe(1)
-      await act(async () => release(pendingLink()))
-      expect(view.create).toHaveBeenCalledOnce()
+      expect(view.state()).toBe('link-pending')
+      expect(view.buttons()).not.toContain('Cancel')
+      await view.click('Cancel on the StreamPulse page')
+      expect(openPage).toHaveBeenCalledTimes(1)
+      expect(view.calls('SUPPORTER_ACCOUNT', 'cancel')).toBe(0)
+      expect(view.text()).toContain('ABCDE-12345')
     } finally { view.cleanup() }
   })
 
@@ -682,31 +618,23 @@ describe('Twitch sign-in off (stage A): signed out', () => {
     } finally { if (!unmounted) view.cleanup() }
   })
 
-  it('lets a connected tester continue to website checkout and turns Supporter on without a manual refresh', async () => {
+  it('sends a Twitch account to website checkout when the server names no account kind, and turns Supporter on without a manual refresh', async () => {
     vi.useFakeTimers()
     let account: SupporterAccountState = { state: 'signed_out' }
     let membership: SupporterEntitlement = { state: 'not_linked' }
-    const view = await mount({
-      account: action => {
-        if (action === 'start') account = pendingLink()
-        return account
-      },
-      entitlement: () => membership,
-    })
+    const view = await mount({ account: () => account, entitlement: () => membership, twitch: () => ({ status: { enabled: true, available: true, silentEligible: false, profile: null }, account }) }, undefined, 'tester')
     try {
-      await view.click('Connect tester account')
-      // Approval on the website: the worker's next poll completes the link and
-      // signals the account revision.
-      account = linked
+      expect(view.state()).toBe('signed-out')
+      // Continue with Twitch finished in the worker, which signals the account revision.
+      account = { ...linked, twitch: true } as SupporterAccountState
       membership = ready('none')
-      await act(async () => { await vi.advanceTimersByTimeAsync(5_000) })
       await view.change({ pulseAccountRevision: { newValue: 'linked' } })
       expect(view.state()).toBe('offer')
       await act(async () => view.link()!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })))
       expect(view.state()).toBe('purchase-continuing')
       expect(view.text()).toContain('Complete your purchase on streampulse.stream')
       expect(view.link()?.href).toBe('https://streampulse.stream/account/billing')
-      expect(view.text()).toContain(accountReference(ACCOUNT_ID))
+      expect(accountRow(view.host)).toContain('Signed in with Twitch')
       expect(view.calls('SUPPORTER_BILLING', 'checkout')).toBe(0)
       // payment pending, then confirmed: the card follows on its own backoff.
       membership = ready('pending')
@@ -740,36 +668,45 @@ describe('Twitch sign-in off (stage A): signed out', () => {
 })
 
 describe('membership states', () => {
-  it.each<[string, SupporterEntitlement, string, string | null]>([
-    ['offer', ready('none'), 'Continue to checkout', 'https://streampulse.stream/account/billing'],
-    ['checkout-closed', ready('none', { checkoutEnabled: false }), '', null],
-    ['active', ready('active', { accessUntil: '2026-11-01T12:00:00Z' }), 'Manage on Stripe ↗', 'https://streampulse.stream/account/billing'],
-    ['grace', ready('grace', { accessUntil: '2026-10-19T12:00:00Z' }), 'Fix payment ↗', 'https://streampulse.stream/account/billing'],
-    ['expired', ready('expired'), 'Rejoin', 'https://streampulse.stream/account/billing'],
-    ['expired', ready('expired', { checkoutEnabled: false }), '', null],
-    ['payment-pending', ready('pending'), 'View payment status', 'https://streampulse.stream/account/billing'],
-    ['review', ready('review'), 'Review membership ↗', 'https://streampulse.stream/account/billing'],
-  ])('renders %s with one truthful action', async (state, entitlement, label, href) => {
-    const view = await mount({ account: () => linked, entitlement: () => entitlement })
+  const BILLING_HREF = 'https://streampulse.stream/account/billing'
+  // On sale needs the server's open checkout, Twitch sign-in in the build and a
+  // Twitch account. The connected tester here is not one, so nothing is on sale.
+  it.each<[string, SupporterEntitlement, TwitchSignInStage, string, string | null, number]>([
+    ['checkout-closed', ready('none'), 'tester', '', null, 0],
+    ['checkout-closed', ready('none'), 'off', '', null, 0],
+    ['checkout-closed', ready('none', { checkoutEnabled: false }), 'tester', '', null, 0],
+    ['active', ready('active', { accessUntil: '2026-11-01T12:00:00Z' }), 'off', BILLING, BILLING_HREF, 0],
+    ['grace', ready('grace', { accessUntil: '2026-10-19T12:00:00Z' }), 'off', 'Fix payment ↗', BILLING_HREF, 1],
+    ['expired', ready('expired'), 'tester', BILLING, BILLING_HREF, 0],
+    ['expired', ready('expired'), 'off', BILLING, BILLING_HREF, 0],
+    ['expired', ready('expired', { checkoutEnabled: false }), 'tester', BILLING, BILLING_HREF, 0],
+    ['payment-pending', ready('pending'), 'off', 'View payment status', BILLING_HREF, 1],
+    ['review', ready('review'), 'off', 'Review membership ↗', BILLING_HREF, 1],
+  ])('renders %s (%#) with one truthful action', async (state, entitlement, stage, label, href, filled) => {
+    const view = await mount({ account: () => linked, entitlement: () => entitlement }, undefined, stage)
     try {
       expect(view.state()).toBe(state)
       expect(view.link()?.href ?? null).toBe(href)
       if (label) expect(view.link()?.textContent).toBe(label)
-      // An ended membership has nothing to buy while sales are closed.
-      expect(view.host.querySelectorAll('.pulse-journey-primary')).toHaveLength(state === 'expired' && !href ? 0 : 1)
+      // At most one filled button; a member and a closed sale have none.
+      expect(view.primaries()).toHaveLength(filled)
       if (state === 'checkout-closed') {
-        expect(view.text()).toContain("Supporter isn't on sale yet")
-        expect(view.text()).not.toContain('US$4.99 a month')
-        expect(view.hrefs()).not.toContain('https://streampulse.stream/account/billing')
+        expect(view.offer()).toBe('not-on-sale')
+        expect(view.noCard()).toBe(true)
+        expect(view.text()).not.toContain('US$4.99')
+        expect(view.hrefs()).not.toContain(BILLING_HREF)
       }
       if (state === 'grace') {
         const date = new Date('2026-10-19T12:00:00Z').toLocaleDateString([], { month: 'short', day: 'numeric' })
         expect(view.text()).toContain(`stays on until ${date}`)
         expect(view.text()).not.toMatch(/7-day|seven days/)
+        // A failed payment needs an action, so grace is its own offer state with one filled button.
+        expect(view.offer()).toBe('grace')
       }
       if (state === 'active') {
-        expect(view.text()).not.toContain("US$4.99 a month")
-        expect(view.text()).toContain('2 months')
+        expect(view.offer()).toBe('member')
+        expect(view.text()).not.toContain('US$4.99')
+        expect(card(view.host).sub()).toBe('Supporter for 2 months')
       }
       // A connected tester always names the account and can sign out.
       expect(view.text()).toContain(accountReference(ACCOUNT_ID))
@@ -785,8 +722,9 @@ describe('membership states', () => {
     [{ state: 'unavailable', reason: 'environment_mismatch' }, "isn't available in this version"],
     [{ state: 'error' }, "We couldn't check your Supporter status"],
     [new Error('worker gone'), "We couldn't check your Supporter status"],
-  ])('treats an unknown membership as unknown, never as an offer: %s', async (entitlement, copy) => {
-    const view = await mount({ account: () => linked, entitlement: () => entitlement })
+  ])('treats an unknown membership as unknown for a signed-in Twitch account, never as an offer: %s', async (entitlement, copy) => {
+    const account = ({ ...linked, twitch: true }) as SupporterAccountState
+    const view = await mount({ account: () => account, entitlement: () => entitlement, twitch: () => ({ status: { enabled: true, available: true, silentEligible: false, profile: null }, account }) }, undefined, 'public')
     try {
       expect(view.state()).toBe('membership-unknown')
       expect(view.text()).toContain(copy)
@@ -800,11 +738,34 @@ describe('membership states', () => {
     } finally { view.cleanup() }
   })
 
-  it('re-reads from Check again', async () => {
-    let entitlement: SupporterEntitlement = { state: 'error' }
+  // Where nothing can be bought (here a build without Twitch sign-in), an
+  // unknown membership is the not-on-sale card: nothing to retry, nothing to buy.
+  it.each<SupporterEntitlement | Error>([
+    { state: 'unavailable', reason: 'not_deployed' },
+    { state: 'unavailable', reason: 'temporarily_unavailable' },
+    { state: 'unavailable', reason: 'environment_mismatch' },
+    { state: 'error' },
+    new Error('worker gone'),
+  ])('draws no card for an unknown membership where nothing can be bought: %s', async entitlement => {
     const view = await mount({ account: () => linked, entitlement: () => entitlement })
     try {
-      entitlement = ready('active')
+      expect(view.state()).toBe('membership-unknown')
+      expect(view.offer()).toBe('not-on-sale')
+      expect(view.noCard()).toBe(true)
+      expect(view.primaries()).toEqual([])
+      expect(view.buttons()).not.toContain('Try the looks')
+      expect(view.buttons()).not.toContain('Check again')
+      expect(view.link()).toBeNull()
+      expect(view.text()).not.toContain('US$4.99 a month')
+    } finally { view.cleanup() }
+  })
+
+  it('re-reads from Check again', async () => {
+    let entitlement: SupporterEntitlement = { state: 'error' }
+    const account = ({ ...linked, twitch: true }) as SupporterAccountState
+    const view = await mount({ account: () => account, entitlement: () => entitlement, twitch: () => ({ status: { enabled: true, available: true, silentEligible: false, profile: null }, account }) }, undefined, 'public')
+    try {
+      entitlement = ready('active', { accountKind: 'twitch' })
       await view.click('Check again')
       expect(view.state()).toBe('active')
     } finally { view.cleanup() }
@@ -843,17 +804,24 @@ describe('connection states', () => {
 
     const missing = await mount({ account: () => ({ state: 'unavailable', reason: 'not_deployed' }), entitlement: () => ({ state: 'unavailable', reason: 'not_deployed' }) })
     try {
-      // Linking that is not deployed is explained, never offered.
-      expect(missing.text()).toContain('Account sign-in is not available on the server yet')
+      // Linking that is not deployed is never offered: no card at all.
+      expect(missing.state()).toBe('not-deployed')
+      expect(missing.offer()).toBe('not-on-sale')
+      expect(missing.noCard()).toBe(true)
       expect(missing.buttons()).toEqual([])
       expect(missing.link()).toBeNull()
     } finally { missing.cleanup(); vi.unstubAllGlobals() }
 
     const down = await mount({ account: () => ({ state: 'unavailable', reason: 'temporarily_unavailable' }), entitlement: () => ({ state: 'not_linked' }) })
     try {
-      expect(down.text()).toContain('could not be reached')
-      expect(down.buttons()).toEqual(['Check again'])
-      expect(down.host.querySelectorAll('.pulse-journey-primary')).toHaveLength(1)
+      // Signed out, there is nothing to retry here: no card, and the Account
+      // card says the connection is unavailable.
+      expect(down.state()).toBe('account-unavailable')
+      expect(down.offer()).toBe('not-on-sale')
+      expect(down.noCard()).toBe(true)
+      expect(down.buttons()).toEqual([])
+      expect(down.primaries()).toEqual([])
+      expect(accountRow(down.host)).toContain('Connection status unavailable')
       expect(down.text()).not.toContain('Become a Supporter')
     } finally { down.cleanup() }
   })
@@ -867,7 +835,7 @@ describe('connection states', () => {
       await view.change({ pulseAccountRevision: { newValue: 'revoked' } })
       expect(view.text()).toContain('was disconnected from your StreamPulse account')
       expect(view.buttons()).not.toContain('Restore my Supporter')
-      expect(view.host.querySelector('details[data-tester-bridge]')).not.toBeNull()
+      expect(view.host.querySelector('details[data-tester-bridge]')).toBeNull()
       await view.change({ pulseAccountRevision: { newValue: 'again' } })
       expect(view.text()).toContain('was disconnected from your StreamPulse account')
     } finally { view.cleanup() }
@@ -886,11 +854,13 @@ describe('connection states', () => {
     ['denied', 'declined'],
     ['expired', 'expired before it was approved'],
     ['relink_required', 'was disconnected from your StreamPulse account'],
-  ] as const)('explains a %s request and lets a tester start again', async (state, copy) => {
+  ] as const)('explains a %s request and names where a tester starts again', async (state, copy) => {
     const view = await mount({ account: () => ({ state }), entitlement: () => ({ state: 'not_linked' }) })
     try {
       expect(view.text()).toContain(copy)
-      expect(view.buttons()).toContain('Connect tester account')
+      // The button lives under Developer; the notice says so instead of offering it here.
+      expect(view.text().includes('Start again under Developer.')).toBe(state !== 'relink_required')
+      expect(view.buttons()).not.toContain('Connect tester account')
       expect(view.buttons()).not.toContain('Become a Supporter')
     } finally { view.cleanup() }
   })
@@ -930,12 +900,12 @@ describe('notices beside the action that caused them', () => {
     } finally { view.cleanup() }
   })
 
-  it('reports a failed Manage on Stripe in the card footer, with no second Stripe door in the Account card', async () => {
+  it('reports a failed billing link in the card footer, with no second Stripe door in the Account card', async () => {
     const view = await mount({ account: () => linked, entitlement: () => ready('active', { installationAccountsEnabled: true }), billing: action => action === 'portal' ? { state: 'error' } : { state: 'idle' } })
     try {
       const page = sections(view.host)
       expect([...page.account.querySelectorAll('button, a')].map(control => control.textContent)).not.toContain('Manage subscription ↗')
-      await view.click('Manage on Stripe ↗')
+      await view.click(BILLING)
       expect(view.calls('SUPPORTER_BILLING', 'portal')).toBe(1)
       expect(page.footer()).toContain(MANAGE_FAILED)
       expect(page.accountStatus()?.textContent).toBe('')
@@ -944,12 +914,12 @@ describe('notices beside the action that caused them', () => {
     } finally { view.cleanup() }
   })
 
-  it('keeps Manage on Stripe enabled and focused while it opens, ignores a second press, and reports the failure beside it', async () => {
+  it('keeps the billing link enabled and focused while it opens, ignores a second press, and reports the failure beside it', async () => {
     let answer: (billing: SupporterBillingState) => void = () => undefined
     const view = await mount({ account: () => linked, entitlement: () => ready('active', { installationAccountsEnabled: true }), billing: action => action === 'portal' ? new Promise<SupporterBillingState>(resolve => { answer = resolve }) : { state: 'idle' } })
     try {
       const page = sections(view.host)
-      const manage = [...view.host.querySelectorAll<HTMLButtonElement>('.pulse-journey button')].find(button => button.textContent === 'Manage on Stripe ↗')!
+      const manage = [...view.host.querySelectorAll<HTMLButtonElement>('.pulse-journey button')].find(button => button.textContent === BILLING)!
       manage.focus()
       await act(async () => manage.click())
       // While the request is open: still enabled (a disabled button drops focus), marked busy, and a second press does nothing.
@@ -993,74 +963,135 @@ describe('notices beside the action that caused them', () => {
   })
 })
 
-describe('the offer names what the banner sells', () => {
-  // The offer lists every perk from the one perk list the settings banner,
-  // quick settings, /supporter and the Terms share, in the same order.
-  it.each([
-    ['signed out', () => ({ state: 'signed_out' }) as SupporterAccountState, () => ({ state: 'not_linked' }) as SupporterEntitlement],
-    ['linked without a membership', () => linked, () => ready('none')],
-  ] as const)('lists every perk from the shared list when %s', async (_name, account, entitlement) => {
-    const view = await mount({ account, entitlement, billing: () => ({ state: 'idle' }) })
+describe('the card makes no pitch', () => {
+  // B (30 Nov): no pill, no "Make Pulse yours", no pitch. Nothing on sale, no card at all.
+  it('draws no card for someone with no membership while nothing is on sale', async () => {
+    const view = await mount({ account: () => linked, entitlement: () => ready('none'), billing: () => ({ state: 'idle' }) })
     try {
-      // One list beside the price, not a second copy in the preview.
-      const lists = view.host.querySelectorAll<HTMLElement>('[data-supporter-perks-list="true"]')
-      expect(lists).toHaveLength(1)
-      const [list] = lists
-      expect([...list.querySelectorAll('li')].map(item => item.textContent)).toEqual(SUPPORTER_PERKS.names)
-      expect(list.textContent).toContain(SUPPORTER_PERKS.onlyYou)
-      expect(view.text().split(SUPPORTER_PERKS.onlyYou)).toHaveLength(2)
-      expect(list.textContent).not.toMatch(/signature|header accent|concept/i)
+      expect(card(view.host).gone()).toBe(true)
+      expect(view.text()).not.toMatch(/Make Pulse yours|emote rain|Supporters keep them|Try the looks/)
+    } finally { view.cleanup() }
+  })
+
+  it('keeps an ended membership\'s card to its own words, with no pitch', async () => {
+    const view = await mount({ account: () => linked, entitlement: () => ready('expired'), billing: () => ({ state: 'idle' }) })
+    try {
+      const yours = card(view.host)
+      expect(yours.root.dataset.supporterCard).toBe('offer')
+      expect(yours.root.querySelector('h4, .pulse-supporter-card-perks')).toBeNull()
+      expect(view.text()).toContain('Supporter ended')
+      expect(view.text()).not.toMatch(/Make Pulse yours|emote rain|Supporters keep them/)
+      // The header is the real look at panel width, marked as a sample.
+      expect(yours.sample()).toBe(true)
+      expect(yours.title().textContent).toBe('StreamPulse')
+      expect(yours.root.querySelector('.pulse-supporter-card-title span')?.textContent).toBe('Live for 2 h 14 min')
+      expect(yours.who()).toBeNull()
+    } finally { view.cleanup() }
+  })
+
+  it('shows no pitch to a member', async () => {
+    const view = await mount({ account: () => linked, entitlement: () => ready('active', { features: PERKS, cosmetics: HALO }) })
+    try {
+      const yours = card(view.host)
+      expect(yours.root.dataset.supporterCard).toBe('member')
+      expect(yours.root.querySelector('h4, .pulse-supporter-card-perks')).toBeNull()
+      // A member's header is their own look: no Sample tag (round 2).
+      expect(yours.sample()).toBe(false)
+      expect(view.text()).not.toContain('US$4.99')
+    } finally { view.cleanup() }
+  })
+
+  it('replays one spike only when asked', async () => {
+    const view = await mount({ account: () => linked, entitlement: () => ready('expired') })
+    try {
+      const replay = card(view.host).root.querySelector<HTMLButtonElement>('[data-afterglow-replay]')!
+      expect(replay.textContent).toBe('Replay')
+      // Short on screen; named in full, as Quick settings names it.
+      expect(replay.getAttribute('aria-label')).toBe('Replay a spike')
+      // A text link, the card's second and last control style.
+      expect(replay.className).toContain('pulse-journey-inline-link')
+      await act(async () => replay.click())
+      expect(view.sendMessage.mock.calls.length).toBeGreaterThan(0)
+      expect(view.calls('SUPPORTER_BILLING', 'checkout')).toBe(0)
     } finally { view.cleanup() }
   })
 })
 
-describe('the price comes before the button that buys it', () => {
-  // Reading and Tab order follow the DOM: a screen-reader or keyboard user must
-  // hear the price and that it renews monthly before reaching the purchase
-  // button, and at narrow widths the price sits above it.
-  it.each<[string, () => SupporterAccountState, () => SupporterEntitlement, string]>([
-    ['signed-out', () => ({ state: 'signed_out' }), () => ({ state: 'not_linked' }), 'Become a Supporter'],
-    ['offer', () => linked, () => ready('none', { installationAccountsEnabled: true }), 'Become a Supporter'],
-    ['offer', () => linked, () => ready('none'), 'Continue to checkout'],
-    ['expired', () => linked, () => ready('expired'), 'Rejoin'],
-  ])('in the %s state, before "%s"', async (state, account, entitlement, label) => {
-    const view = await mount({ account, entitlement })
+describe('the price comes before the button that buys it, the terms after', () => {
+  // Reading and Tab order follow the DOM: the price is heard before the button,
+  // and its terms, once and small, right after it.
+  const SIGNED_OUT_TERMS = 'Continue with Twitch, then pay on Stripe. Renews monthly until you cancel; you keep it to the end of the paid month. Tax shown before you pay.'
+  const signedInTerms = (who: string) => `${who} Pay on Stripe. Renews monthly until you cancel; you keep it to the end of the paid month. Tax shown before you pay.`
+  const twitch = (profile: { displayName: string } | null, account: SupporterAccountState) => () => ({ status: { enabled: true, available: true, silentEligible: false, profile }, account })
+  it.each<[string, SupporterAccountState, SupporterEntitlement, TwitchSignInStage, { displayName: string } | null, string | null, string, string]>([
+    // A signed-out browser is only on sale where the server says so for it; mocked here.
+    ['signed-out', { state: 'signed_out' }, ready('none'), 'public', null, 'on-sale-signed-out', 'Continue with Twitch', SIGNED_OUT_TERMS],
+    ['offer', { ...linked, twitch: true } as SupporterAccountState, ready('none', { accountKind: 'twitch' }), 'public', { displayName: 'PulseViewer' }, 'on-sale-signed-in', 'Become a Supporter', signedInTerms('Signed in as PulseViewer.')],
+    // A Twitch account whose server names no account kind checks out on the website.
+    ['offer', { ...linked, twitch: true } as SupporterAccountState, ready('none'), 'tester', null, 'on-sale-signed-in', 'Continue to checkout', signedInTerms('Signed in with Twitch.')],
+    // An ended membership rejoins under one name, through the worker or the website.
+    ['expired', { ...linked, twitch: true } as SupporterAccountState, ready('expired', { accountKind: 'twitch' }), 'public', null, null, 'Rejoin', signedInTerms('Signed in with Twitch.')],
+    ['expired', { ...linked, twitch: true } as SupporterAccountState, ready('expired'), 'tester', null, null, 'Rejoin', signedInTerms('Signed in with Twitch.')],
+  ])('in the %s state (%#)', async (state, account, entitlement, stage, profile, offer, label, fine) => {
+    const view = await mount({ account: () => account, entitlement: () => entitlement, twitch: twitch(profile, account) }, undefined, stage)
     try {
       expect(view.state()).toBe(state)
+      if (offer) expect(view.offer()).toBe(offer)
+      const price = view.host.querySelector<HTMLElement>('[data-offer-price]')!
+      expect(price.textContent).toBe('US$4.99 a month')
+      expect(view.primaries()).toEqual([label])
       const primary = view.host.querySelector<HTMLElement>('.pulse-journey-primary')!
-      expect(primary.textContent).toBe(label)
-      const terms = view.host.querySelector<HTMLElement>('.pulse-supporter-terms')!
-      expect(terms.textContent).toContain("US$4.99 a month")
-      expect(terms.textContent).toContain("renews until you cancel")
-      const youGet = view.host.querySelector<HTMLElement>('[data-supporter-perks-list="true"]')!
-      for (const line of [terms, youGet]) expect(line.compareDocumentPosition(primary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-      // Beside the button's own column, not after the row that holds it.
-      expect(terms.closest('.pulse-journey-main')).not.toBeNull()
+      const terms = view.host.querySelector<HTMLElement>('[data-offer-terms]')!
+      expect(terms.textContent).toBe(fine)
+      expect(price.compareDocumentPosition(primary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(primary.compareDocumentPosition(terms) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      // The price and its terms appear once.
+      expect(view.text().split('US$4.99')).toHaveLength(2)
+      expect(view.text().match(/enews monthly/g)).toHaveLength(1)
+      expect(view.text()).not.toMatch(/no account|saves a key|stripe email/i)
+    } finally { view.cleanup() }
+  })
+})
+
+describe('Your look follows the card', () => {
+  // Your look offers its choice for when Supporter starts on exactly this answer.
+  it.each<[string, SupporterAccountState, SupporterEntitlement, TwitchSignInStage, boolean]>([
+    ['a Twitch account with checkout open', { ...linked, twitch: true } as SupporterAccountState, ready('none', { accountKind: 'twitch' }), 'public', true],
+    ['an email account with checkout open', linked, ready('none', { accountKind: 'email' }), 'tester', false],
+    ['a Twitch account in a build without Twitch sign-in', { ...linked, twitch: true } as SupporterAccountState, ready('none', { accountKind: 'twitch' }), 'off', false],
+    ['a Twitch account with checkout closed', { ...linked, twitch: true } as SupporterAccountState, ready('none', { accountKind: 'twitch', checkoutEnabled: false }), 'public', false],
+  ])('reports on sale for %s only when the card is', async (_name, account, entitlement, stage, onSale) => {
+    const onSaleChange = vi.fn()
+    const view = await mount({ account: () => account, entitlement: () => entitlement, twitch: () => ({ status: { enabled: stage !== 'off', available: true, silentEligible: false, profile: null }, account }) }, undefined, stage, { onSaleChange })
+    try {
+      expect(view.offer()).toBe(onSale ? 'on-sale-signed-in' : 'not-on-sale')
+      expect(onSaleChange).toHaveBeenLastCalledWith(onSale)
     } finally { view.cleanup() }
   })
 })
 
 describe('Your card is a headed section', () => {
-  // Pressing H from the page's h2 must stop at the card, before its name,
-  // ladder, status and action, not skip to "Your look" below it.
-  it.each<[string, () => SupporterAccountState, () => SupporterEntitlement, string, string]>([
-    ['signed-out', () => ({ state: 'signed_out' }), () => ({ state: 'not_linked' }), 'Become a Supporter', 'Become a Supporter'],
-    ['grace', () => linked, () => ready('grace', { accessUntil: '2026-10-19T12:00:00Z' }), "Your last payment didn't go through.", 'Fix payment ↗'],
-  ])('in the %s state', async (_state, account, entitlement, title, action) => {
+  // Pressing H from the page's h2 must stop at the card, before its header,
+  // status and action, not skip to "Your look" below it.
+  it.each<[string, () => SupporterAccountState, () => SupporterEntitlement, string[], string, string | null]>([
+    ['expired', () => linked, () => ready('expired'), ['H3 Your Supporter card'], 'Supporter ended', null],
+    ['grace', () => linked, () => ready('grace', { accessUntil: '2026-10-19T12:00:00Z' }), ['H3 Your Supporter card'], "Your last payment didn't go through.", 'Fix payment ↗'],
+  ])('in the %s state', async (_state, account, entitlement, expected, line, action) => {
     const view = await mount({ account, entitlement })
     try {
       const section = view.host.querySelector<HTMLElement>('section.pulse-supporter-card')!
       const headings = [...section.querySelectorAll('h1, h2, h3, h4, h5, h6, [role="heading"]')]
-      expect(headings.map(heading => `${heading.tagName} ${heading.textContent}`)).toEqual(['H3 Your Supporter card'])
+      expect(headings.map(heading => `${heading.tagName} ${heading.textContent}`)).toEqual(expected)
       const [heading] = headings
       expect(section.getAttribute('aria-labelledby')).toBe(heading.id)
       expect(heading.id).not.toBe('')
       expect(document.getElementById(heading.id)).toBe(heading)
       const status = section.querySelector('.pulse-journey-status')!
-      expect(status.textContent).toContain(title)
-      const primary = section.querySelector<HTMLElement>('.pulse-journey-primary')!
-      expect(primary.textContent).toBe(action)
-      for (const after of [section.querySelector('.pulse-supporter-card-who')!, section.querySelector('.pulse-supporter-ladder')!, status, primary]) {
+      expect(status.textContent).toContain(line)
+      const primary = section.querySelector<HTMLElement>('.pulse-journey-primary')
+      expect(primary?.textContent ?? null).toBe(action)
+      // Everything the card has follows its heading.
+      for (const after of [section.querySelector('.pulse-supporter-card-banner'), section.querySelector('.pulse-supporter-card-who'), status, primary].filter((node): node is Element => node !== null)) {
         expect(heading.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       }
     } finally { view.cleanup() }
@@ -1070,15 +1101,20 @@ describe('Your card is a headed section', () => {
 const PERKS = ['supporter.banner.v1', 'supporter.finish.v1']
 const HALO = { enabled: true, finish: 'halo' } as const
 function card(host: HTMLElement) {
-  const root = host.querySelector<HTMLElement>('.pulse-supporter-card')!
+  const found = host.querySelector<HTMLElement>('.pulse-supporter-card')
+  const root = found!
   return {
     root,
+    /** A member's row: avatar, name, crest and tenure. */
+    who: () => found?.querySelector<HTMLElement>('.pulse-supporter-card-who') ?? null,
     name: () => root.querySelector<HTMLElement>('.pulse-supporter-card-who strong')!,
-    sub: () => root.querySelector('.pulse-supporter-card-who > span')?.textContent ?? '',
+    sub: () => root.querySelector('.pulse-supporter-card-who > div > span')?.textContent ?? '',
     avatar: () => root.querySelector('.pulse-supporter-card-avatar')?.getAttribute('data-identity'),
     sample: () => root.querySelector('.pulse-supporter-card-sample') !== null,
-    steps: () => [...root.querySelectorAll<HTMLElement>('.pulse-supporter-ladder li')].map(step => step.dataset.step),
-    next: () => root.querySelector('.pulse-supporter-ladder-next')?.textContent ?? '',
+    /** B (30 Nov): with nothing on sale a non-member gets no card at all. */
+    gone: () => found === null && host.querySelector('[data-supporter-card="none"]') !== null,
+    /** The header's title, which wears a member's paint. */
+    title: () => root.querySelector<HTMLElement>('.pulse-supporter-card-title strong')!,
   }
 }
 const accountRow = (host: HTMLElement) => host.querySelector('[data-row="account"] dd')?.textContent ?? ''
@@ -1091,34 +1127,46 @@ describe('Your card while the account is unknown', () => {
     try {
       const yours = card(view.host)
       expect(view.state()).toBe('loading')
-      expect(yours.name().textContent).toBe('Checking your account…')
+      // The membership can arrive first: a member is "You", never an account not yet read.
+      expect(yours.name().textContent).toBe('You')
       expect(yours.avatar()).toBe('unknown')
-      // The server-confirmed membership is stated, but nothing paints a status line as a name.
-      expect(yours.name().querySelector('.pulse-paint, .pulse-crest')).toBeNull()
+      expect(yours.name().querySelector('.pulse-paint')).toBeNull()
       expect(accountRow(view.host)).toContain('Checking the connection…')
       expect(view.text()).not.toContain('Not signed in')
       expect(view.text()).not.toContain('Free tools work without')
       expect(view.buttons()).not.toContain('Sign out')
       await act(async () => answer(linked))
-      // The card says "You"; the Account row names the account, masked as the website shows it.
       expect(yours.name().textContent).toBe('You')
       expect(yours.avatar()).toBe('pulse')
-      expect(yours.name().querySelector('.pulse-paint')?.getAttribute('data-text')).toBe('You')
+      // The paint is on the header title, never on the name.
+      expect(yours.title().getAttribute('data-finish')).toBe('halo')
+      expect(yours.name().querySelector('.pulse-paint')).toBeNull()
       expect(accountRow(view.host)).toContain(`Connected to this extension · ${accountReference(ACCOUNT_ID)}`)
     } finally { view.cleanup() }
   })
 
-  it('says the account is unavailable, unpainted, when the account read fails but membership is active', async () => {
+  it('names nobody when the account read fails but membership is active', async () => {
     const view = await mount({ account: () => new Error('worker asleep'), entitlement: () => ready('active', { features: PERKS, cosmetics: HALO }) })
     try {
       const yours = card(view.host)
       expect(view.state()).toBe('account-unavailable')
-      expect(yours.name().textContent).toBe('Account unavailable')
+      expect(yours.name().textContent).toBe('You')
       expect(yours.avatar()).toBe('unknown')
-      expect(yours.name().querySelector('.pulse-paint, .pulse-crest')).toBeNull()
-      expect(yours.sub()).not.toContain('Free tools work without')
+      expect(yours.name().querySelector('.pulse-paint')).toBeNull()
       expect(accountRow(view.host)).toContain('Connection status unavailable')
       expect(view.text()).not.toContain('Not signed in')
+    } finally { view.cleanup() }
+  })
+
+  it('keeps a member on the retry when the account service fails, never "not on sale"', async () => {
+    const view = await mount({ account: () => ({ state: 'error' }), entitlement: () => ready('active', { features: PERKS, cosmetics: HALO }) })
+    try {
+      expect(view.state()).toBe('account-unavailable')
+      expect(view.offer()).not.toBe('not-on-sale')
+      expect(view.text()).toContain('Account service unavailable')
+      expect(view.primaries()).toEqual(['Check again'])
+      expect(view.text()).not.toContain("isn't on sale")
+      expect(accountRow(view.host)).toContain('Connection status unavailable')
     } finally { view.cleanup() }
   })
 
@@ -1126,13 +1174,16 @@ describe('Your card while the account is unknown', () => {
     ['an account error', { state: 'error' }],
     ['a pending revocation', { state: 'error', revocationPending: true }],
     ['an unreachable account service', { state: 'unavailable', reason: 'temporarily_unavailable' }],
-  ])('stays neutral for %s', async (_label, account) => {
+  ])('stays neutral for %s: no member row and no pitch', async (_label, account) => {
     const view = await mount({ account: () => account, entitlement: () => ({ state: 'not_linked' }) })
     try {
       const yours = card(view.host)
-      expect(yours.name().textContent).toBe('Account unavailable')
-      expect(yours.avatar()).toBe('unknown')
-      expect(yours.sub()).toBe('Your free tools still work.')
+      expect(yours.who()).toBeNull()
+      // Nothing on sale and nothing to retry: no card; a pending revocation keeps its retry.
+      const revoking = account.state === 'error' && account.revocationPending === true
+      expect(yours.gone()).toBe(!revoking)
+      if (revoking) expect(yours.sample()).toBe(true)
+      expect(view.host.querySelector('[data-offer-price]')).toBeNull()
       expect(accountRow(view.host)).toContain('Connection status unavailable')
       expect(view.text()).not.toContain('Not signed in')
     } finally { view.cleanup() }
@@ -1144,22 +1195,21 @@ describe('Your card while the account is unknown', () => {
     { state: 'expired' },
     { state: 'relink_required' },
     { state: 'unavailable', reason: 'not_deployed' },
-  ])('says Not signed in only when the account state is known: %o', async account => {
+  ])('makes no pitch, and shows no account row, when the account state is known: %o', async account => {
     const view = await mount({ account: () => account, entitlement: () => ({ state: 'not_linked' }) })
     try {
       const yours = card(view.host)
-      expect(yours.name().textContent).toBe(account.state === 'signed_out' ? 'Not connected' : 'Not signed in')
-      expect(yours.avatar()).toBe('none')
-      expect(yours.sub()).toBe('Free tools work without an account.')
-      expect(view.host.querySelector('[data-row=\"account\"]')).toBeNull()
+      expect(yours.who()).toBeNull()
+      // No card, unless it says why this browser was signed out.
+      expect(yours.gone()).toBe(account.state === 'signed_out' || account.state === 'unavailable')
+      expect(view.text()).not.toMatch(/isn't on sale|Make Pulse yours/)
+      expect(view.buttons()).not.toContain('Try the looks')
+      expect(view.host.querySelector('[data-row="account"]')).toBeNull()
     } finally { view.cleanup() }
   })
 })
 
 describe('Your card states only the membership it knows', () => {
-  const NEUTRAL_LADDER = ['off', 'off', 'off', 'off', 'off']
-  const NEUTRAL_NEXT = 'A crest starts at New and grows at 3, 6, 12 and 24 months.'
-
   it('says it is checking, not "not a Supporter yet", while a linked account waits for the membership read', async () => {
     let answer!: (value: SupporterEntitlement) => void
     const reply = new Promise<SupporterEntitlement>(resolve => { answer = resolve })
@@ -1167,23 +1217,22 @@ describe('Your card states only the membership it knows', () => {
     try {
       const yours = card(view.host)
       expect(view.state()).toBe('membership-loading')
-      expect(yours.name().textContent).toBe('You')
-      expect(yours.sub()).toBe('StreamPulse account · checking membership…')
-      expect(yours.sample()).toBe(false)
-      expect(yours.steps()).toEqual(NEUTRAL_LADDER)
-      expect(yours.next()).toBe(NEUTRAL_NEXT)
+      expect(yours.who()).toBeNull()
+      expect(yours.gone()).toBe(false)
       expect(view.text()).not.toContain('not a Supporter yet')
       await act(async () => answer(ready('active', { supportPeriods: 7, features: PERKS, cosmetics: HALO })))
+      expect(yours.root.dataset.supporterCard).toBe('member')
       expect(yours.sub()).toBe('Supporter for 7 months')
-      expect(yours.steps()).toEqual(['past', 'past', 'current', 'off', 'off'])
+      expect(yours.sample()).toBe(false)
     } finally { view.cleanup() }
   })
 
   it('treats a linked account still reported as not linked as checking', async () => {
     const view = await mount({ account: () => linked, entitlement: () => ({ state: 'not_linked' }) })
     try {
-      expect(card(view.host).sub()).toBe('StreamPulse account · checking membership…')
-      expect(card(view.host).sample()).toBe(false)
+      expect(view.state()).toBe('membership-loading')
+      expect(card(view.host).who()).toBeNull()
+      expect(card(view.host).gone()).toBe(false)
     } finally { view.cleanup() }
   })
 
@@ -1192,15 +1241,14 @@ describe('Your card states only the membership it knows', () => {
     ['a temporarily unavailable service', { state: 'unavailable', reason: 'temporarily_unavailable' }],
     ['Supporter not deployed', { state: 'unavailable', reason: 'not_deployed' }],
     ['a thrown read', new Error('worker gone')],
-  ])('says the membership is unavailable after %s, matching the footer', async (_label, entitlement) => {
+  ])('claims no membership after %s, matching the footer', async (_label, entitlement) => {
     const view = await mount({ account: () => linked, entitlement: () => entitlement })
     try {
       const yours = card(view.host)
       expect(view.state()).toBe('membership-unknown')
-      expect(yours.sub()).toBe('StreamPulse account · membership status unavailable')
-      expect(yours.sample()).toBe(false)
-      expect(yours.steps()).toEqual(NEUTRAL_LADDER)
-      expect(yours.next()).toBe(NEUTRAL_NEXT)
+      expect(yours.who()).toBeNull()
+      // Nothing can be bought in this build, so there is no card to claim anything.
+      expect(yours.gone()).toBe(true)
       expect(view.text()).not.toContain('not a Supporter yet')
     } finally { view.cleanup() }
   })
@@ -1209,39 +1257,45 @@ describe('Your card states only the membership it knows', () => {
     const view = await mount({ account: () => new Promise<SupporterAccountState>(() => {}), entitlement: () => new Promise<SupporterEntitlement>(() => {}) })
     try {
       const yours = card(view.host)
-      expect(yours.name().textContent).toBe('Checking your account…')
-      expect(yours.sub()).toBe('Your free tools still work.')
-      expect(yours.sample()).toBe(false)
-      expect(yours.steps()).toEqual(NEUTRAL_LADDER)
+      expect(yours.who()).toBeNull()
+      expect(yours.gone()).toBe(false)
       expect(view.text()).not.toMatch(/not a Supporter yet|Not signed in|Free tools work without/)
     } finally { view.cleanup() }
   })
 
-  it('names a membership under review and holds the crest it earned', async () => {
+  it('shows neither the pitch nor a member row for a membership under review', async () => {
     const view = await mount({ account: () => linked, entitlement: () => ready('review', { supportPeriods: 13, features: PERKS, cosmetics: HALO }) })
     try {
       const yours = card(view.host)
       expect(view.state()).toBe('review')
-      expect(yours.sub()).toBe('StreamPulse account · membership needs review')
-      expect(yours.steps()).toEqual(['past', 'past', 'past', 'current', 'off'])
-      expect(yours.next()).toBe('Year-one crest earned · on hold while your membership is reviewed')
-      expect(view.text()).not.toContain('not a Supporter yet')
-      expect(view.text()).not.toContain('Your crest starts at New')
+      expect(yours.who()).toBeNull()
+      expect(yours.gone()).toBe(false)
+      expect(view.text()).toContain('Membership needs review')
     } finally { view.cleanup() }
   })
 
-  it.each<[string, SupporterEntitlement, string]>([
-    ['pending', ready('pending', { supportPeriods: 0 }), 'StreamPulse account · payment pending'],
-    ['none', ready('none'), 'StreamPulse account · not a Supporter yet'],
-    ['expired', ready('expired'), 'StreamPulse account · Supporter ended'],
-  ])('states a known %s membership as the server reports it', async (_status, entitlement, line) => {
+  it.each<[string, SupporterEntitlement, boolean]>([
+    ['pending', ready('pending', { supportPeriods: 0 }), false],
+    ['none', ready('none'), true],
+    ['expired', ready('expired'), false],
+  ])('states a known %s membership as the server reports it', async (_status, entitlement, gone) => {
     const view = await mount({ account: () => linked, entitlement: () => entitlement })
     try {
       const yours = card(view.host)
+      expect(yours.who()).toBeNull()
+      expect(yours.gone()).toBe(gone)
+      if (!gone) expect(yours.sample()).toBe(true)
+    } finally { view.cleanup() }
+  })
+
+  it.each<[number, string]>([[0, 'New Supporter'], [1, 'Supporter for 1 month'], [9, 'Supporter for 9 months']])('names a member\'s tenure in months: %i', async (months, line) => {
+    const view = await mount({ account: () => linked, entitlement: () => ready('active', { supportPeriods: months, features: PERKS, cosmetics: HALO }) })
+    try {
+      const yours = card(view.host)
       expect(yours.sub()).toBe(line)
-      expect(yours.sample()).toBe(true)
-      expect(yours.steps()).toEqual(['start', 'off', 'off', 'off', 'off'])
-      expect(yours.next()).toBe('Your crest starts at New and grows at 3, 6, 12 and 24 months.')
+      // One monochrome crest, the same at every tenure.
+      expect(yours.who()?.querySelectorAll('.pulse-supporter-card-crest')).toHaveLength(1)
+      expect(yours.name().textContent).toBe('You')
     } finally { view.cleanup() }
   })
 })
@@ -1276,24 +1330,24 @@ describe('change signals and stale reads', () => {
       expect(view.state()).toBe('membership-unknown')
       expect(view.host.querySelector('[data-journey-stale="true"]')).not.toBeNull()
       expect(onEntitlement).toHaveBeenLastCalledWith(null)
-      // The card still wears the confirmed look: no sample tag, the paint and crest stay.
+      // The card still wears the confirmed look: the painted title and the crest
+      // stay, and a member's own header carries no Sample tag.
       const yours = card(view.host)
-      expect(yours.root.dataset.supporterCard).toBe('own')
+      expect(yours.root.dataset.supporterCard).toBe('member')
       expect(yours.sample()).toBe(false)
-      expect(yours.name().querySelector('.pulse-paint')?.getAttribute('data-finish')).toBe('halo')
-      expect(yours.name().querySelector('.pulse-crest')).not.toBeNull()
-      expect(yours.root.style.getPropertyValue('--spk-fin')).toBe('#e6a9d6')
+      expect(yours.title().getAttribute('data-finish')).toBe('halo')
+      expect(yours.who()?.querySelector('.pulse-supporter-card-crest')).not.toBeNull()
       expect(yours.sub()).toBe('Supporter for 2 months')
     } finally { view.cleanup() }
   })
 
-  it('never tags a Supporter’s card as a sample, even when the server withholds the look', async () => {
+  it('tags no Supporter’s header as a sample, even when the server withholds the look', async () => {
     const view = await mount({ account: () => linked, entitlement: () => ready('active', { features: [] }) })
     try {
       const yours = card(view.host)
       expect(yours.sub()).toBe('Supporter for 2 months')
       expect(yours.sample()).toBe(false)
-      expect(yours.name().querySelector('.pulse-paint')).toBeNull()
+      expect(yours.title().classList.contains('pulse-paint')).toBe(false)
     } finally { view.cleanup() }
   })
 
@@ -1334,11 +1388,12 @@ describe('change signals and stale reads', () => {
 
 describe('journey continuity across a settings reload', () => {
   it('keeps a tester connection in progress across a reload, and forgets the journey once Supporter is active', async () => {
-    let account: SupporterAccountState = { state: 'signed_out' }
+    // Started under Developer; the worker holds it.
+    let account: SupporterAccountState = pendingLink()
     let membership: SupporterEntitlement = { state: 'not_linked' }
-    const worker: Worker = { account: action => action === 'start' ? (account = pendingLink()) : account, entitlement: () => membership }
+    const worker: Worker = { account: () => account, entitlement: () => membership }
     const first = await mount(worker)
-    await first.click('Connect tester account')
+    expect(first.state()).toBe('link-pending')
     first.cleanup()
     const reloaded = await mount(worker)
     try {
@@ -1347,7 +1402,8 @@ describe('journey continuity across a settings reload', () => {
       account = linked
       membership = ready('active')
       await reloaded.change({ pulseAccountRevision: { newValue: 'linked' } })
-      expect(reloaded.text()).toContain('Supporter active')
+      expect(reloaded.state()).toBe('active')
+      expect(card(reloaded.host).sub()).toBe('Supporter for 2 months')
       expect(sessionStorage.getItem('pulse.supporterJourneyIntent.v1')).toBeNull()
     } finally { reloaded.cleanup() }
   })
@@ -1364,22 +1420,24 @@ describe('Continue with Twitch (tester and public stages)', () => {
   const twitchStatus = (overrides: Partial<TwitchSignInResponse['status']> = {}) => ({ enabled: true, available: true, silentEligible: false, profile: null, ...overrides })
   const twitchAccount = (status: string, extra: Partial<Extract<SupporterEntitlement, { state: 'ready' }>> = {}) => ready(status, { accountKind: 'twitch', ...extra })
 
-  it.each(['tester', 'public'] as const)('signs out to Continue with Twitch, with the device link only under testers (%s)', async stage => {
+  it.each(['tester', 'public'] as const)('signs out to Continue with Twitch, with no device link (%s)', async stage => {
     const view = await mount({ account: () => ({ state: 'signed_out' }), entitlement: () => ({ state: 'not_linked' }), twitch: () => ({ status: twitchStatus(), account: { state: 'signed_out' } }) }, undefined, stage)
     try {
       expect(view.state()).toBe('signed-out')
-      const button = view.host.querySelector<HTMLButtonElement>('button[data-twitch-signin]')!
+      // Not on sale: no card, and sign-in is the Account card's row.
+      expect(view.offer()).toBe('not-on-sale')
+      expect(view.noCard()).toBe(true)
+      expect(view.primaries()).toEqual([])
+      const button = view.host.querySelector<HTMLButtonElement>('[data-row="sign-in"] button[data-twitch-signin]')!
       expect(button.textContent).toBe('Continue with Twitch')
-      expect(button.disabled).toBe(false)
-      // One verb for signing in: the spec's "Continue with Twitch", never a second "Sign in with Twitch".
-      expect(view.host.querySelector('.pulse-journey-title')?.textContent).toBe('Supporter starts with Twitch sign-in')
-      expect(view.text()).toContain('Choose Continue with Twitch, then pay on Stripe. Free tools work without an account.')
+      expect(button.getAttribute('aria-disabled')).toBeNull()
+      expect(view.host.querySelectorAll('button[data-twitch-signin]')).toHaveLength(1)
       expect(view.text()).not.toContain('Sign in with Twitch')
       expect(view.text().includes('Twitch sign-in is open to invited testers right now.')).toBe(stage === 'tester')
-      expect(view.host.querySelector('details[data-tester-bridge] summary')?.textContent).toBe('Other ways to connect (testers)')
-      expect(view.host.querySelector<HTMLDetailsElement>('details[data-tester-bridge]')!.open).toBe(false)
-      expect(view.hrefs()).toContain('https://streampulse.stream/supporter')
-      for (const gone of ['Become a Supporter', 'Restore my Supporter', 'Use a StreamPulse website account']) expect(view.buttons()).not.toContain(gone)
+      // The invited-tester link lives under Developer, not on the page buyers see.
+      expect(view.host.querySelector('details[data-tester-bridge]')).toBeNull()
+      expect(view.buttons()).not.toContain('Connect tester account')
+      for (const gone of ['Become a Supporter', 'Restore my Supporter', 'Restore with Stripe email', 'Use a StreamPulse website account']) expect(view.buttons()).not.toContain(gone)
       // Reinstall and new browsers come back through the same Twitch account.
       expect(view.host.querySelector('[data-row="new-browser"]')?.textContent).toContain('Continue with Twitch with the same Twitch account.')
       expect(view.host.querySelector('[data-row="lost-twitch"]')?.textContent).toContain("Billing changes don't move Supporter to another Twitch account.")
@@ -1404,12 +1462,12 @@ describe('Continue with Twitch (tester and public stages)', () => {
     try {
       await view.click('Continue with Twitch')
       expect(view.sendMessage).toHaveBeenCalledWith({ type: 'TWITCH_SIGN_IN', action: 'sign_in', mode: 'interactive' })
-      expect(card(view.host).name().textContent).toBe('PulseViewer')
+      // The Account card names the account; the card's member row is for members.
       expect(accountRow(view.host)).toContain('Signed in with Twitch as PulseViewer')
-      expect(card(view.host).sub()).toContain('Signed in with Twitch')
+      expect(card(view.host).who()).toBeNull()
       // Closed sign-ups: truthful, and no purchase.
       expect(view.state()).toBe('checkout-closed')
-      expect(view.text()).toContain("Supporter isn't on sale yet")
+      expect(view.noCard()).toBe(true)
       expect(view.buttons()).not.toContain('Become a Supporter')
       expect(view.buttons()).toContain('Sign out')
       expect(view.buttons()).toContain('Not you?')
@@ -1509,9 +1567,7 @@ describe('Continue with Twitch (tester and public stages)', () => {
   ])('stays a Twitch sign-in after a browser restart drops the display name, when %s', async (_label, membership) => {
     const view = await mount({ account: () => ({ ...linked, twitch: true }), entitlement: () => membership, twitch: () => ({ status: twitchStatus(), account: { ...linked, twitch: true } }) }, undefined, 'public')
     try {
-      expect(card(view.host).name().textContent).toBe('You')
-      expect(card(view.host).avatar()).toBe('twitch')
-      expect(card(view.host).sub()).toContain('Signed in with Twitch')
+      expect(card(view.host).who()).toBeNull()
       expect(accountRow(view.host)).toContain('Signed in with Twitch')
       expect(accountRow(view.host)).not.toContain('Connected to this extension')
       expect(view.text()).not.toContain('invited tester')
@@ -1527,11 +1583,10 @@ describe('Continue with Twitch (tester and public stages)', () => {
       const order = view.sendMessage.mock.calls.map(([message]) => message.type === 'SUPPORTER_BILLING' ? null : `${message.type}:${message.action ?? ''}`).filter(Boolean)
       expect(order.slice(0, 3)).toEqual(['SUPPORTER_ACCOUNT:status', 'TWITCH_SIGN_IN:status', 'SUPPORTER_ENTITLEMENT:'])
       // A slow membership read never shows a Twitch sign-in as an invited tester's connection.
-      expect(card(view.host).name().textContent).toBe('Checking your account…')
+      expect(card(view.host).who()).toBeNull()
       expect(accountRow(view.host)).toContain('Checking the connection…')
       expect(view.text()).not.toContain('invited tester')
       await act(async () => answer({ status: twitchStatus({ profile: PROFILE }), account: linked }))
-      expect(card(view.host).name().textContent).toBe('PulseViewer')
       expect(accountRow(view.host)).toContain('Signed in with Twitch as PulseViewer')
     } finally { view.cleanup() }
   })
@@ -1599,7 +1654,7 @@ describe('Continue with Twitch (tester and public stages)', () => {
 
   it.each<[string, string]>([
     ['pilot_only', 'Twitch sign-in is open to invited testers right now.'],
-    ['link_required', 'This Twitch account isn’t linked to a StreamPulse account yet. Invited testers can connect with a one-time code below instead.'],
+    ['link_required', 'This Twitch account isn’t linked to a StreamPulse account yet. Invited testers can connect with a one-time code under Developer instead.'],
     ['identity_in_use', 'We never combine accounts.'],
   ])('explains %s with tester copy and creates nothing', async (outcome, copy) => {
     const view = await mount({ account: () => ({ state: 'signed_out' }), entitlement: () => ({ state: 'not_linked' }), twitch: message => ({ status: twitchStatus(), account: { state: 'signed_out' }, ...(message.action === 'sign_in' ? { outcome: outcome as TwitchSignInResponse['outcome'] } : {}) }) }, undefined, 'tester')
@@ -1625,7 +1680,9 @@ describe('Continue with Twitch (tester and public stages)', () => {
     const view = await mount({ account: () => linked, entitlement: () => twitchAccount('none'), billing: action => action === 'checkout' ? (billing = { state: 'waiting', attemptId: 'safe-local-attempt' }) : billing, twitch: () => ({ status: twitchStatus({ profile: PROFILE }), account: linked }) }, undefined, 'public')
     try {
       expect(view.state()).toBe('offer')
-      expect(view.text()).toContain('It can be different from your Twitch email')
+      expect(view.offer()).toBe('on-sale-signed-in')
+      // The fine line names the account the purchase goes to.
+      expect(view.host.querySelector('[data-offer-terms]')?.textContent).toBe('Signed in as PulseViewer. Pay on Stripe. Renews monthly until you cancel; you keep it to the end of the paid month. Tax shown before you pay.')
       await view.click('Become a Supporter')
       expect(view.calls('SUPPORTER_BILLING', 'checkout')).toBe(1)
       expect(view.calls('SUPPORTER_ACCOUNT', 'start')).toBe(0)
@@ -1634,12 +1691,25 @@ describe('Continue with Twitch (tester and public stages)', () => {
     } finally { view.cleanup() }
   })
 
-  it('sends an invited tester whose account the server refuses for bearer Checkout to the website, without a second payment', async () => {
-    const view = await mount({ account: () => linked, entitlement: () => ready('none', { accountKind: 'email' }), billing: action => action === 'checkout' ? { state: 'fallback' } : { state: 'idle' }, twitch: () => ({ status: twitchStatus(), account: linked }) }, undefined, 'tester')
+  it('sends an invited tester signed in with Twitch whose account the server refuses for bearer Checkout to the website, without a second payment', async () => {
+    const account = { ...linked, twitch: true } as SupporterAccountState
+    const view = await mount({ account: () => account, entitlement: () => ready('none', { accountKind: 'email' }), billing: action => action === 'checkout' ? { state: 'fallback' } : { state: 'idle' }, twitch: () => ({ status: twitchStatus(), account }) }, undefined, 'tester')
     try {
       await view.click('Become a Supporter')
       expect(view.create).toHaveBeenCalledExactlyOnceWith({ url: 'https://streampulse.stream/account/billing' })
       expect(view.calls('SUPPORTER_BILLING', 'checkout')).toBe(1)
+    } finally { view.cleanup() }
+  })
+
+  // Only a Twitch account is ever on sale: an email account without Twitch reads not on sale.
+  it('never offers a purchase to an email account that is not signed in with Twitch', async () => {
+    const view = await mount({ account: () => linked, entitlement: () => ready('none', { accountKind: 'email' }), twitch: () => ({ status: twitchStatus(), account: linked }) }, undefined, 'tester')
+    try {
+      expect(view.offer()).toBe('not-on-sale')
+      expect(view.noCard()).toBe(true)
+      expect(view.primaries()).toEqual([])
+      expect(view.buttons()).not.toContain('Become a Supporter')
+      expect(view.calls('SUPPORTER_BILLING', 'checkout')).toBe(0)
     } finally { view.cleanup() }
   })
 
@@ -1651,8 +1721,8 @@ describe('Continue with Twitch (tester and public stages)', () => {
       return { state: 'idle' }
     }, twitch: () => ({ status: twitchStatus({ profile: PROFILE }), account: linked }) }, undefined, 'public')
     try {
-      expect(view.host.querySelector('.pulse-journey-primary')?.textContent).toBe('Manage on Stripe ↗')
-      await view.click('Manage on Stripe ↗')
+      expect(view.primaries()).toEqual([])
+      await view.click(BILLING)
       expect(view.calls('SUPPORTER_BILLING', 'portal')).toBe(1)
       expect(view.state()).toBe('confirm-identity')
       expect(view.text()).toContain(ACCOUNT_COPY.confirmHeading)
@@ -1696,11 +1766,11 @@ describe('Continue with Twitch (tester and public stages)', () => {
     } finally { view.cleanup(); vi.useRealTimers() }
   })
 
-  it('names the wait when Manage subscription is paused by a 429', async () => {
+  it('names the wait when the billing link is paused by a 429', async () => {
     const retryAt = Date.now() + 2 * 60 * 60_000
     const view = await mount({ account: () => linked, entitlement: () => twitchAccount('active', { features: PERKS }), billing: action => action === 'portal' ? { state: 'try_later', retryAt } : { state: 'idle' }, twitch: () => ({ status: twitchStatus({ profile: PROFILE }), account: linked }) }, undefined, 'public')
     try {
-      await view.click('Manage on Stripe ↗')
+      await view.click(BILLING)
       expect(view.calls('SUPPORTER_BILLING', 'portal')).toBe(1)
       expect(view.text()).toContain(`Subscription management was opened too many times in a short while, so it is paused for this account. Your membership is unchanged. Try again after ${retryWaitCopy(retryAt).at} (about 2 hours).`)
       expect(view.text()).not.toContain('Could not open subscription management')
@@ -1712,7 +1782,7 @@ describe('Continue with Twitch (tester and public stages)', () => {
   it('names a different Twitch account in the check and never opens the portal', async () => {
     const view = await mount({ account: () => linked, entitlement: () => twitchAccount('active'), billing: action => action === 'portal' ? { state: 'wrong_account' } : { state: 'idle' }, twitch: () => ({ status: twitchStatus(), account: linked }) }, undefined, 'public')
     try {
-      await view.click('Manage on Stripe ↗')
+      await view.click(BILLING)
       expect(view.text()).toContain('This subscription belongs to a different Twitch account. Sign out, then Continue with Twitch with the account you subscribed with.')
       expect(view.create).not.toHaveBeenCalled()
       expect(view.state()).toBe('active')
@@ -1915,71 +1985,77 @@ describe('Sign out everywhere (Twitch sign-in on)', () => {
   })
 })
 
-describe('one Become a Supporter button with Twitch sign-in off', () => {
-  it.each([
-    ['waiting', 'stripe-open'],
-    ['closed', 'checkout-closed'],
-    // A server without installation accounts (today's prod) is closed too.
-    ['fallback', 'checkout-closed'],
-    ['unavailable', 'billing-unavailable'],
-  ] as const)('one click asks the worker for checkout and shows its answer: %s', async (answer, state) => {
-    const view = await mount({
-      account: () => ({ state: 'signed_out' }),
-      entitlement: () => ({ state: 'not_linked' }),
-      billing: action => action === 'checkout' ? { state: answer } as SupporterBillingState : { state: 'idle' },
-    })
+describe('Your data: download or delete on the website', () => {
+  const twitchStatus = { enabled: true, available: true, silentEligible: false, profile: { displayName: 'PulseViewer' } }
+  const dataRow = (host: HTMLElement) => host.querySelector('[data-row="your-data"]')
+  /** Nothing the row does may reach the worker: download and delete happen on the website only. */
+  const dataMessages = (view: Awaited<ReturnType<typeof mount>>) => view.sendMessage.mock.calls
+    .map(([message]) => JSON.stringify(message))
+    .filter(message => /export|delete|erase|download/i.test(message))
+
+  it.each(['tester', 'public'] as const)('links a Twitch sign-in to the website Account page, in a new tab (%s)', async stage => {
+    const view = await mount({ account: () => linked, entitlement: () => ready('none', { accountKind: 'twitch', checkoutEnabled: false }), twitch: () => ({ status: twitchStatus, account: linked }) }, undefined, stage)
     try {
-      expect(view.calls('SUPPORTER_BILLING', 'checkout')).toBe(0)
-      await view.click('Become a Supporter')
-      expect(view.calls('SUPPORTER_BILLING', 'checkout')).toBe(1)
-      expect(view.calls('SUPPORTER_BILLING', 'connect')).toBe(0)
-      expect(view.state()).toBe(state)
-      // The worker opens Stripe itself; nothing here sends anyone to the website.
-      expect(view.create).not.toHaveBeenCalled()
-      if (state === 'checkout-closed') {
-        expect(view.text()).toContain("Supporter isn't on sale yet")
-        expect(view.text()).not.toMatch(/could not|error/i)
-        expect(view.buttons()).toContain('Try the looks')
-        await wakeLater()
-        expect(view.state()).toBe('signed-out')
-        expect(view.buttons()).toContain('Become a Supporter')
-      }
+      const row = dataRow(view.host)!
+      expect(row.querySelector('dt')?.textContent).toBe('Your data')
+      expect(row.textContent).toContain('Download or delete your account')
+      expect(row.textContent).toContain(ACCOUNT_COPY.yourDataHint)
+      const link = row.querySelector('a')!
+      expect(link.getAttribute('href')).toBe(`${CANONICAL_PORTAL_ORIGIN}/account`)
+      expect(link.getAttribute('target')).toBe('_blank')
+      expect(link.getAttribute('rel')).toBe('noopener noreferrer')
+      expect(link.textContent).toContain(ACCOUNT_COPY.openAccountPage)
+      // A link, not a button: no second filled button, and the row is the last in the list.
+      expect(row.querySelector('button')).toBeNull()
+      expect(row.parentElement?.lastElementChild).toBe(row)
+      link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+      expect(dataMessages(view)).toEqual([])
     } finally { view.cleanup() }
   })
 
-  it('retries a paused checkout with the same one click', async () => {
-    let answer: SupporterBillingState = { state: 'try_later', retryAt: Date.now() - 1 }
-    const view = await mount({
-      account: () => ({ state: 'signed_out' }),
-      entitlement: () => ({ state: 'not_linked' }),
-      billing: action => action === 'checkout' ? answer : { state: 'idle' },
-    })
-    try {
-      await view.click('Become a Supporter')
-      expect(view.state()).toBe('try-later')
-      answer = { state: 'closed' }
-      await view.click('Try again')
-      expect(view.calls('SUPPORTER_BILLING', 'checkout')).toBe(2)
-      expect(view.state()).toBe('checkout-closed')
-    } finally { view.cleanup() }
+  it('is not offered signed out, to a key-only browser, an invited tester, or while the account is unknown', async () => {
+    const cases: Array<[string, Parameters<typeof mount>[0], TwitchSignInStage]> = [
+      ['signed out, Twitch sign-in on', { account: () => ({ state: 'signed_out' }), entitlement: () => ({ state: 'not_linked' }), twitch: () => ({ status: { ...twitchStatus, profile: null }, account: { state: 'signed_out' } }) }, 'public'],
+      ['Twitch account, Twitch sign-in off in this build', { account: () => linked, entitlement: () => ready('none', { accountKind: 'twitch' }) }, 'off'],
+      ['key-only browser', { account: () => linked, entitlement: () => ready('none', { accountKind: 'installation' }) }, 'off'],
+      ['invited tester, Twitch sign-in off', { account: () => linked, entitlement: () => ready('none', { accountKind: 'email' }) }, 'off'],
+      ['invited tester, Twitch sign-in on', { account: () => linked, entitlement: () => ready('none', { accountKind: 'email' }), twitch: () => ({ status: { ...twitchStatus, profile: null }, account: linked }) }, 'tester'],
+      ['account read failed', { account: () => new Error('worker gone'), entitlement: () => ({ state: 'unavailable' }) }, 'public'],
+      ['account still checking', { account: () => new Promise<SupporterAccountState>(() => undefined), entitlement: () => ready('none', { accountKind: 'twitch' }) }, 'public'],
+    ]
+    for (const [name, worker, stage] of cases) {
+      const view = await mount(worker, undefined, stage)
+      try {
+        expect(dataRow(view.host), name).toBeNull()
+        expect(view.text(), name).not.toContain('Download or delete your account')
+        expect(dataMessages(view), name).toEqual([])
+      } finally { view.cleanup() }
+    }
   })
+})
+
+// Pay-first checkout without Twitch sign-in was removed: a build without
+// Twitch sign-in is never on sale, so the old one-click tests went with it.
+describe('Twitch sign-in off is never on sale', () => {
+
 
   it('calls a key-only connection a connected browser, not an account, while sales are closed', async () => {
     const view = await mount({ account: () => linked, entitlement: () => ready('none', { accountKind: 'installation', checkoutEnabled: false, installationAccountsEnabled: true }) })
     try {
       expect(view.state()).toBe('checkout-closed')
-      expect(view.text()).toContain("Supporter isn't on sale yet")
+      expect(view.noCard()).toBe(true)
       expect(view.text()).not.toContain('Your account is connected.')
-      // A key-only connection has no account to name.
-      expect(card(view.host).name().textContent).toBe('You')
-      expect(view.text()).toContain('This browser · not a Supporter yet')
+      // A key-only connection has no account to name, and no member row before it pays.
+      expect(card(view.host).who()).toBeNull()
+      expect(accountRow(view.host)).toContain('Connected to this extension')
+      expect(accountRow(view.host)).toContain('Connection saved in this browser.')
       expect(view.text()).not.toContain('StreamPulse account ·')
     } finally { view.cleanup() }
   })
 
   it('pauses a previously open purchase after a failed quiet capability read', async () => {
-    let membership: SupporterEntitlement | Error = ready('none', { accountKind: 'installation', checkoutEnabled: true, installationAccountsEnabled: true })
-    const view = await mount({ account: () => linked, entitlement: () => membership })
+    let membership: SupporterEntitlement | Error = ready('none', { accountKind: 'twitch', checkoutEnabled: true })
+    const view = await mount({ account: () => linked, entitlement: () => membership }, undefined, 'public')
     try {
       expect(view.buttons()).toContain('Become a Supporter')
       membership = new Error('offline')
@@ -1999,10 +2075,13 @@ describe('one Become a Supporter button with Twitch sign-in off', () => {
     } finally { view.cleanup() }
   })
 
-  it.each(['off', 'tester', 'public'] as const)('uses connection wording only for the anonymous installation stage: %s', async stage => {
+  it.each(['off', 'tester', 'public'] as const)('names nobody signed out, and offers sign-in only where Twitch sign-in is built: %s', async stage => {
     const view = await mount({ account: () => ({ state: 'signed_out' }), entitlement: () => ({ state: 'not_linked' }) }, undefined, stage)
     try {
-      expect(card(view.host).name().textContent).toBe(stage === 'off' ? 'Not connected' : 'Not signed in')
+      expect(card(view.host).who()).toBeNull()
+      const signIn = view.host.querySelector('[data-row="sign-in"]')
+      expect(signIn !== null).toBe(stage !== 'off')
+      if (signIn) expect(signIn.textContent).toContain('Not signed in')
     } finally { view.cleanup() }
   })
 
@@ -2010,93 +2089,32 @@ describe('one Become a Supporter button with Twitch sign-in off', () => {
     for (const state of ['expired', 'denied', 'relink_required'] as const) {
       const view = await mount({ account: () => ({ state }), entitlement: () => ({ state: 'not_linked' }) })
       try {
-        expect(view.host.querySelector('.pulse-journey-primary')?.textContent).toBe('Supporter details')
+        expect(view.primaries()).toEqual([])
+        expect(view.buttons()).not.toContain('Try the looks')
         expect(view.calls('SUPPORTER_BILLING', 'checkout')).toBe(0)
       } finally { view.cleanup() }
     }
   })
 })
 
-describe('Link Twitch to a pay-first membership', () => {
-  const installationMember = (chatBadge: { available: boolean; state: 'off' | 'on'; login?: string }) =>
-    ready('active', { installationAccountsEnabled: true, restoreEligible: false, chatBadge })
-
-  it('lists what the membership is linked to and offers Link Twitch where Twitch sign-in is on', async () => {
+// Linking Twitch to a pay-first membership left with the pay-first path:
+// Twitch sign-in is the only way in, so the journey hands Seen in chat no Link Twitch.
+describe('Seen in chat gets no Link Twitch from the journey', () => {
+  it.each(['off', 'tester'] as const)('offers no Link Twitch rows or panel: %s', async stage => {
     let offered: SeenInChatLink | null = null
-    const view = await mount({ account: () => linked, entitlement: () => installationMember({ available: false, state: 'off' }) }, undefined, 'tester', {
+    const view = await mount({ account: () => linked, entitlement: () => ready('active', { installationAccountsEnabled: true, restoreEligible: false, chatBadge: { available: false, state: 'off' } }) }, undefined, stage, {
       children: <section className="pulse-supporter-studio" data-testid="look">Your look</section>,
       publicCard: link => { offered = link; return <section data-testid="public">Seen in chat</section> },
     })
     try {
-      expect(view.text()).toContain(LINKED_COPY.heading)
-      expect(view.text()).toContain(`${LINKED_COPY.stripe}${LINKED_COPY.stripeValue}`)
-      expect(view.text()).toContain(`${LINKED_COPY.twitch}${LINKED_COPY.notLinked}`)
-      expect(offered!.open).toBeTypeOf('function')
-      // Membership, then Your look, then Seen in chat; nothing public inside the preview disclosure.
-      const disclosure = view.host.querySelector<HTMLDetailsElement>('[data-supporter-preview-disclosure]')!
-      expect(disclosure.open).toBe(false)
+      expect(view.text()).not.toContain('Linked to this membership')
+      expect(view.host.querySelector('[data-supporter-linked]')).toBeNull()
+      expect(offered!.open).toBeNull()
+      // Membership, then Your look, then Seen in chat.
       const look = view.host.querySelector('[data-testid="look"]')!
       const publicCard = view.host.querySelector('[data-testid="public"]')!
-      expect(disclosure.contains(look)).toBe(false)
-      expect(disclosure.contains(publicCard)).toBe(false)
+      expect(view.host.querySelector('[data-journey-state]')!.compareDocumentPosition(look) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       expect(look.compareDocumentPosition(publicCard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    } finally { view.cleanup() }
-  })
-
-  it('opens one inline panel from Seen in chat, links, and shows the login', async () => {
-    let offered: SeenInChatLink | null = null
-    const view = await mount({
-      account: () => linked,
-      entitlement: () => installationMember({ available: false, state: 'off' }),
-      link: () => ({ ok: true, login: 'my_login' }),
-    }, undefined, 'tester', { publicCard: link => { offered = link; return null } })
-    try {
-      // The card's messages go through sendBackgroundMessage, which needs a live extension context.
-      ;(globalThis.chrome.runtime as { id?: string }).id = 'test'
-      await act(async () => offered!.open!())
-      expect(view.host.querySelector('[data-twitch-link-panel]')).not.toBeNull()
-      await view.click(LINKED_COPY.continue)
-      expect(view.calls('SUPPORTER_TWITCH_LINK', 'link')).toBe(1)
-      expect(view.text()).toContain('Twitch linked as @my_login. Your membership didn’t change.')
-      expect(view.text()).toContain(`${LINKED_COPY.twitch}@my_login`)
-      expect(offered!.open).toBeNull()
-      expect(offered!.login).toBe('my_login')
-    } finally { view.cleanup() }
-  })
-
-  it('a failed link from the row returns focus to its Link Twitch, once it is enabled again, and alerts', async () => {
-    const view = await mount({
-      account: () => linked,
-      entitlement: () => installationMember({ available: false, state: 'off' }),
-      link: () => ({ ok: false, error: 'network' }),
-    }, undefined, 'tester', { publicCard: () => null })
-    try {
-      ;(globalThis.chrome.runtime as { id?: string }).id = 'test'
-      const rowButton = [...view.host.querySelectorAll<HTMLButtonElement>('[data-supporter-linked] button')].find(button => button.textContent === LINKED_COPY.link)!
-      rowButton.focus()
-      await view.click(LINKED_COPY.link)
-      await view.click(LINKED_COPY.continue)
-      expect(view.host.querySelector('[data-twitch-link-panel]')).toBeNull()
-      expect(document.activeElement).toBe(rowButton)
-      expect(view.host.querySelector('[role="alert"]')?.textContent).toBe(LINKED_COPY.failed)
-    } finally { view.cleanup() }
-  })
-
-  it('offers no Link Twitch where Twitch sign-in is compiled off', async () => {
-    let offered: SeenInChatLink | null = null
-    const view = await mount({ account: () => linked, entitlement: () => installationMember({ available: false, state: 'off' }) }, undefined, 'off', { publicCard: link => { offered = link; return null } })
-    try {
-      expect(view.text()).not.toContain(LINKED_COPY.heading)
-      expect(offered!.open).toBeNull()
-    } finally { view.cleanup() }
-  })
-
-  it('never offers Link Twitch to a browser that is not the paid one', async () => {
-    const view = await mount({ account: () => ({ state: 'signed_out' }), entitlement: () => ({ state: 'not_linked' }) }, undefined, 'tester')
-    try {
-      expect(view.text()).not.toContain(LINKED_COPY.heading)
-      // The Stripe email still restores a membership where Twitch sign-in is on.
-      expect(view.buttons()).toContain('Restore with Stripe email')
     } finally { view.cleanup() }
   })
 })
@@ -2106,31 +2124,33 @@ describe('approved audit state and accessibility fixes', () => {
     const view = await mount({ account: () => linked, entitlement: () => ready('expired', { installationAccountsEnabled: true }), billing: () => ({ state: 'active' }) })
     try {
       expect(view.state()).toBe('membership-loading')
-      expect(view.host.querySelector('.pulse-supporter-card-who > span')?.textContent).toContain('checking membership…')
-      expect(view.host.querySelector('.pulse-supporter-card-who > span')?.textContent).not.toContain('Supporter ended')
+      // Checking claims neither the pitch nor a member row.
+      expect(card(view.host).who()).toBeNull()
+      expect(card(view.host).gone()).toBe(false)
       expect(view.text()).toContain('Checking Supporter status…')
       expect(view.calls('SUPPORTER_BILLING', 'checkout')).toBe(0)
     } finally { view.cleanup() }
   })
-  it('uses payment pending in the card until the worker clears the completed ended attempt', async () => {
+  it('holds Rejoin back while a payment is pending, until the worker clears the completed ended attempt', async () => {
     let billing: SupporterBillingState = { state: 'still_confirming' }
-    const view = await mount({ account: () => linked, entitlement: () => ready('expired', { installationAccountsEnabled: true }), billing: () => billing })
+    const view = await mount({ account: () => linked, entitlement: () => ready('expired', { accountKind: 'twitch' }), billing: () => billing }, undefined, 'public')
     try {
-      const line = () => view.host.querySelector('.pulse-supporter-card-who > span')?.textContent
-      expect(line()).toContain('payment pending')
-      expect(line()).not.toContain('Supporter ended')
+      expect(card(view.host).gone()).toBe(false)
+      expect(card(view.host).who()).toBeNull()
+      expect(view.buttons()).not.toContain('Rejoin')
       billing = { state: 'idle' }
       await view.click('Check payment status')
-      expect(line()).toContain('Supporter ended')
+      expect(view.state()).toBe('expired')
+      expect(view.text()).toContain('Supporter ended')
       expect(view.text()).not.toContain('Still confirming your payment')
-      expect(view.buttons()).toContain('Become a Supporter')
+      expect(view.buttons()).toContain('Rejoin')
       expect(view.calls('SUPPORTER_BILLING', 'checkout')).toBe(0)
     } finally { view.cleanup() }
   })
   it('keeps checkout focus while busy, blocks repeats, and announces preparation in the existing status area', async () => {
     let finish!: (state: SupporterBillingState) => void
     const pending = new Promise<SupporterBillingState>(resolve => { finish = resolve })
-    const view = await mount({ account: () => linked, entitlement: () => ready('none', { installationAccountsEnabled: true }), billing: action => action === 'checkout' ? pending : { state: 'idle' } })
+    const view = await mount({ account: () => linked, entitlement: () => ready('none', { accountKind: 'twitch' }), billing: action => action === 'checkout' ? pending : { state: 'idle' } }, undefined, 'public')
     try {
       const button = [...view.host.querySelectorAll('button')].find(b => b.textContent === 'Become a Supporter')!
       const status = view.host.querySelector('.pulse-journey-status')!
@@ -2158,7 +2178,8 @@ describe('approved audit state and accessibility fixes', () => {
     const view = await mount({ account: () => linked, entitlement: () => ready(status, { installationAccountsEnabled: true }), billing: () => ({ state: 'review' }) })
     try {
       expect(view.state()).toBe('review')
-      expect(view.host.querySelector('.pulse-supporter-card-who > span')?.textContent).toContain('membership needs review')
+      expect(card(view.host).who()).toBeNull()
+      expect(card(view.host).gone()).toBe(false)
       expect(view.buttons()).not.toContain('Become a Supporter')
     } finally { view.cleanup() }
   })
@@ -2166,10 +2187,10 @@ describe('approved audit state and accessibility fixes', () => {
     let finish!: (state: SupporterBillingState) => void
     const pending = new Promise<SupporterBillingState>(resolve => { finish = resolve })
     let payment: SupporterBillingState = { state: 'idle' }
-    const view = await mount({ account: () => linked, entitlement: () => ready('none', { installationAccountsEnabled: true }), billing: current => {
+    const view = await mount({ account: () => linked, entitlement: () => ready('none', { accountKind: 'twitch' }), billing: current => {
       if (current === 'checkout') payment = { state: 'waiting', automaticPolling: false }
       return current === action ? pending : payment
-    } })
+    } }, undefined, 'public')
     try {
       await view.click('Become a Supporter')
       const controls = [...view.host.querySelectorAll('button')]
@@ -2191,51 +2212,20 @@ describe('approved audit state and accessibility fixes', () => {
     } finally { view.cleanup() }
   })
   it.each([true, false])('refreshes unavailable checkout before retrying when sales reopen: %s', async checkoutEnabled => {
-    let entitlement: SupporterEntitlement = ready('none', { installationAccountsEnabled: true })
-    const view = await mount({ account: () => linked, entitlement: () => entitlement, billing: () => ({ state: 'checkout_not_opened' }) })
+    let entitlement: SupporterEntitlement = ready('none', { accountKind: 'twitch' })
+    const view = await mount({ account: () => linked, entitlement: () => entitlement, billing: () => ({ state: 'checkout_not_opened' }) }, undefined, 'public')
     try {
       entitlement = { state: 'error' }
       await view.click('Try again')
       expect(view.state()).toBe('checkout-not-opened')
       expect(view.calls('SUPPORTER_BILLING', 'checkout')).toBe(1)
       const reads = view.calls('SUPPORTER_ENTITLEMENT')
-      entitlement = ready('none', { installationAccountsEnabled: true, checkoutEnabled })
+      entitlement = ready('none', { accountKind: 'twitch', checkoutEnabled })
       await view.click('Try again')
       expect(view.calls('SUPPORTER_ENTITLEMENT')).toBe(reads + 1)
       expect(view.calls('SUPPORTER_BILLING', 'checkout')).toBe(1)
       await view.click('Try again')
       expect(view.calls('SUPPORTER_BILLING', 'checkout')).toBe(checkoutEnabled ? 2 : 1)
-    } finally { view.cleanup() }
-  })
-  it('keeps one restore status region and preserves focus unless the form disappears', async () => {
-    let finish!: (state: SupporterRestoreState) => void
-    const pending = new Promise<SupporterRestoreState>(resolve => { finish = resolve })
-    const waiting: SupporterRestoreState = { state: 'pending', comparisonCode: 'A3B4C5', expiresAt: new Date(Date.now() + 900_000).toISOString() }
-    const view = await mount({ account: () => ({ state: 'signed_out' }), entitlement: () => ({ state: 'not_linked' }), billing: () => ({ state: 'idle' }), restore: action => action === 'start' ? pending : action === 'check' ? waiting : { state: 'idle' } })
-    try {
-      await view.click('Restore with Stripe email')
-      await view.enterRestoreEmail('payer@example.test')
-      const restore = view.host.querySelector('.pulse-journey-restore')!
-      const region = restore.querySelector<HTMLElement>('[role="status"]')!
-      expect(restore.querySelectorAll('[role="status"]')).toHaveLength(1)
-      const send = restore.querySelector<HTMLButtonElement>('button[type="submit"]')!
-      send.focus()
-      await view.submitRestore()
-      expect(document.activeElement).toBe(send)
-      expect(send.disabled).toBe(false)
-      expect(send.getAttribute('aria-busy')).toBe('true')
-      expect([...restore.querySelectorAll('button')].find(button => button.textContent === 'Back')?.hasAttribute('aria-busy')).toBe(false)
-      await view.submitRestore()
-      expect(view.calls('SUPPORTER_RESTORE', 'start')).toBe(1)
-      await act(async () => finish(waiting))
-      expect(restore.querySelector('[role="status"]')).toBe(region)
-      expect(region.textContent).toContain('A3B4C5')
-      expect(document.activeElement).toBe(region)
-      const check = [...restore.querySelectorAll('button')].find(b => b.textContent === 'Check restore status')!
-      check.focus()
-      await act(async () => check.click())
-      expect(document.activeElement).toBe(check)
-      expect(restore.querySelector('[role="status"]')).toBe(region)
     } finally { view.cleanup() }
   })
 })

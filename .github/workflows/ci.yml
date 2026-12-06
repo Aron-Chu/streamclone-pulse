@@ -204,9 +204,6 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Content bundle budget
-        run: npm run check:bundle-budget
-
       - name: Package validation
         run: |
           set -euo pipefail
@@ -242,6 +239,8 @@ jobs:
           # Rebuilds dist for each store target. Mocked E2E shards build their own development dist.
           VERSION="$(node -p "require('./package.json').version")"
           npm run package:cws
+          # The size gate measures the store build users get, so it runs on the cws dist.
+          npm run check:bundle-budget
           npm run package:edge
           npm run package:firefox
           for target in cws edge firefox; do

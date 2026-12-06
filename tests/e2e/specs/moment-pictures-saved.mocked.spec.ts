@@ -1,11 +1,13 @@
 import { test, expect } from '../helpers/testFixtures.ts'
+import { openMomentMenu, savedCards } from '../helpers/myMomentsPage.ts'
 import { openTwitchVod } from '../helpers/mockTwitch.ts'
 import { waitForPulseRoot } from '../helpers/assertions.ts'
 
 /**
  * A moment saved from the panel while the tab holds a frame of it keeps that
  * frame on this device: its My Moments row and Preview show it. A save with no
- * frame keeps the clock tile at the same size. Removing it in Preview removes
+ * frame, and no VOD frame from Twitch, shows an empty frame of the same size,
+ * its time chip in the same corner. Removing it in Preview removes
  * its picture. With Moment pictures off, Settings offers to remove the
  * pictures still kept.
  */
@@ -58,7 +60,7 @@ test('a save keeps the frame its tab held; My Moments shows it, and Settings can
   await expect(bookmark).toHaveAttribute('data-moment-save-state', 'saved')
   await expect.poll(pictures, { timeout: 20000, intervals: [1000] }).toBe(1)
 
-  // A save of a moment this tab never played keeps no picture.
+  // A save of a moment this tab never played keeps no picture: this mock's Twitch has no VOD frame either.
   await extension.serviceWorker.evaluate(async () => {
     const tab = (await chrome.tabs.query({ url: 'https://www.twitch.tv/videos/*' }))[0]
     await chrome.scripting.executeScript({ target: { tabId: tab.id! }, world: 'ISOLATED', func: () => chrome.runtime.sendMessage({
@@ -67,30 +69,32 @@ test('a save keeps the frame its tab held; My Moments shows it, and Settings can
 
   const library = extension.page
   await library.goto(`chrome-extension://${extension.extensionId}/options/index.html#moments`)
-  const withPicture = library.locator('.pl-moment').filter({ has: library.locator('.pl-media-compact img[src^="blob:"]') })
-  const withClock = library.locator('.pl-moment').filter({ hasText: 'Saved without picture' })
+  // ★M1: Saved is the settings window's cards, each with its picture (or No picture) and its time in the corner.
+  const withPicture = savedCards(library).filter({ has: library.locator('.pulse-mm-shot img[src^="blob:"]') })
+  const withClock = savedCards(library).filter({ hasText: 'Saved without picture' })
   await expect(withPicture).toHaveCount(1)
-  await expect(withClock.locator('.pl-media-tile')).toContainText('33:20')
-  // One 16:9 size either way, so titles line up.
-  const picture = (await withPicture.locator('.pl-media-compact').boundingBox())!
-  const clock = (await withClock.locator('.pl-media-tile').boundingBox())!
-  expect(Math.round(picture.width)).toBe(128)
+  await expect(withClock.locator('.pulse-mm-none')).toHaveText('No picture')
+  await expect(withClock.locator('.pulse-mm-t')).toHaveText(/33:20$/)
+  // One frame size either way, so titles line up, and the time chip in the same corner.
+  const frameBox = async (card: typeof withClock) => (await card.locator('.pulse-mm-ch').boundingBox())!
+  const corner = async (card: typeof withClock) => {
+    const frame = await frameBox(card)
+    const chip = (await card.locator('.pulse-mm-t').boundingBox())!
+    return [frame.x + frame.width - chip.x - chip.width, frame.y + frame.height - chip.y - chip.height]
+  }
+  const [picture, clock] = [await frameBox(withPicture), await frameBox(withClock)]
+  const [pictureCorner, clockCorner] = [await corner(withPicture), await corner(withClock)]
+  expect(Math.abs(pictureCorner[0]! - clockCorner[0]!)).toBeLessThanOrEqual(1)
+  expect(Math.abs(pictureCorner[1]! - clockCorner[1]!)).toBeLessThanOrEqual(1)
   expect(Math.abs(picture.width - clock.width)).toBeLessThanOrEqual(1)
   expect(Math.abs(picture.height - clock.height)).toBeLessThanOrEqual(2)
-  expect(Math.abs(picture.x - clock.x)).toBeLessThanOrEqual(1)
 
-  // A replay that plays is watched from the row; Preview sits under ⋯ (H2).
-  await withPicture.locator('summary[aria-label^="More actions:"]').click()
-  await withPicture.getByRole('button', { name: /^Preview: / }).click()
-  const preview = library.getByRole('dialog', { name: 'Moment preview' })
-  await expect(preview.locator('img[src^="blob:"]')).toBeVisible()
-  await expect(preview).toContainText('Saved frame · 0:02:')
-  // Removing the bookmark in Preview takes its picture with it. (Undo is a unit
-  // test: this fixture's stream id is not numeric, so the worker refuses it.)
-  await preview.getByRole('button', { name: /^Remove bookmark: / }).click()
-  await expect(preview).toContainText('Bookmark removed.')
+  // Removing the save takes its picture with it. (Undo is a unit test: this
+  // fixture's stream id is not numeric, so the worker refuses it.)
+  const title = (await withPicture.locator('.pulse-mm-tl b').innerText()).trim()
+  await (await openMomentMenu(library, title)).getByRole('button', { name: 'Remove', exact: true }).click()
+  await expect(library.getByText('Removed from Saved.', { exact: true })).toBeVisible()
   await expect.poll(pictures, { timeout: 10000 }).toBe(0)
-  await library.keyboard.press('Escape')
   // Saving the same minute again from the tab that still holds its frame keeps it again.
   await extension.serviceWorker.evaluate(async () => {
     const tab = (await chrome.tabs.query({ url: 'https://www.twitch.tv/videos/*' }))[0]
@@ -100,10 +104,7 @@ test('a save keeps the frame its tab held; My Moments shows it, and Settings can
   await expect.poll(pictures, { timeout: 20000, intervals: [1000] }).toBe(1)
   await library.reload()
   await expect(withPicture).toHaveCount(1)
-  await withClock.locator('summary[aria-label^="More actions:"]').click()
-  await withClock.getByRole('button', { name: /^Preview: / }).click()
-  await expect(library.getByRole('dialog', { name: 'Moment preview' }).locator('img[src^="blob:"]')).toHaveCount(0)
-  await expect(library.getByRole('dialog', { name: 'Moment preview' })).not.toContainText('Saved frame')
+  await expect(withClock.locator('.pulse-mm-shot img')).toHaveCount(0)
 
   // Off keeps nothing new; the pictures already kept stay until removed.
   await extension.serviceWorker.evaluate(() => chrome.storage.sync.set({ momentPicturesEnabled: false }))

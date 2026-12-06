@@ -1,5 +1,7 @@
+import { ButtonIcon } from './ButtonIcon.tsx'
 import { useId, useState } from 'react'
 import { allReleases, CURRENT_RELEASE, installedExtensionVersion, type ReleaseEntry } from '../shared/releaseManifest.ts'
+import { SITE_ORIGIN } from '../shared/siteUrls.ts'
 
 type ChangelogCardProps =
   | { variant: 'preview'; limit?: number; maxHighlights?: number }
@@ -14,7 +16,8 @@ const CATEGORY_LABELS = {
   knownIssues: 'Known limitations',
 } as const
 
-function releaseHighlights(entry: ReleaseEntry, limit: number): string[] {
+/** A release's preview lines, else its first notes: the What's new card's and the Settings window's list. */
+export function releaseHighlights(entry: ReleaseEntry, limit: number): string[] {
   const source = (entry.preview ?? []).filter(Boolean)
   if (source.length > 0) return source.slice(0, limit)
   return [
@@ -40,17 +43,29 @@ function releaseDate(value: string | null): string | null {
 
 function releaseLink(value: string | undefined): string | undefined {
   if (!value) return undefined
-  if (value.startsWith('/')) return `https://streampulse.stream${value}`
-  return value.startsWith('https://streampulse.stream/') ? value : undefined
+  if (value.startsWith('/')) return `${SITE_ORIGIN}${value}`
+  return value.startsWith(`${SITE_ORIGIN}/`) ? value : undefined
 }
 
 /**
- * The installed build, a version the store published, or one that never was
- * (an internal preview, or the next version before it ships).
+ * The badge a release row carries, if any. The installed build always says so,
+ * published or not; a published version needs no badge; one that never was
+ * (an internal preview, or the next version before it ships) says so.
  */
-export function releaseLifecycleLabel(entry: Pick<ReleaseEntry, 'status'>, isInstalled: boolean): string {
-  return isInstalled ? 'Installed' : entry.status === 'released' ? 'Released' : 'Not published'
+export function releaseLifecycleLabel(entry: Pick<ReleaseEntry, 'status'>, isInstalled: boolean): string | null {
+  return isInstalled ? 'Installed' : entry.status === 'released' ? null : 'Not published'
 }
+
+/** Store builds list what was published, plus whatever build is installed. */
+export function visibleReleases<T extends Pick<ReleaseEntry, 'status' | 'version'>>(
+  releases: ReadonlyArray<T>,
+  installed: string,
+  storeBuild: boolean,
+): ReadonlyArray<T> {
+  return storeBuild ? releases.filter(entry => entry.status === 'released' || entry.version === installed) : releases
+}
+
+const STORE_BUILD = typeof __EXTENSION_STORE_BUILD__ !== 'undefined' && __EXTENSION_STORE_BUILD__
 
 function ReleaseHeading({ entry, isInstalled }: { entry: ReleaseEntry; isInstalled: boolean }) {
   const lifecycle = releaseLifecycleLabel(entry, isInstalled)
@@ -59,7 +74,7 @@ function ReleaseHeading({ entry, isInstalled }: { entry: ReleaseEntry; isInstall
     <>
       <span className="pulse-changelog-badges">
         <span className="pulse-changelog-version">v{entry.version}</span>
-        <span className="pulse-changelog-lifecycle" data-release-status={entry.status}>{lifecycle}</span>
+        {lifecycle ? <span className="pulse-changelog-lifecycle" data-release-status={entry.status}>{lifecycle}</span> : null}
       </span>
       <span className="pulse-changelog-heading-copy">
         <span className="pulse-changelog-title">{entry.title}</span>
@@ -114,8 +129,8 @@ function HistoryBody({ entry }: { entry: ReleaseEntry }) {
       ))}
       {details || support ? (
         <div className="pulse-changelog-links">
-          {details ? <a href={`${details}#v${entry.version}`} target="_blank" rel="noreferrer">Release details ↗</a> : null}
-          {support ? <a href={support} target="_blank" rel="noreferrer">Support ↗</a> : null}
+          {details ? <a className="pulse-quiet-btn" href={`${details}#v${entry.version}`} target="_blank" rel="noopener noreferrer">Release details<ButtonIcon to="away" /></a> : null}
+          {support ? <a className="pulse-quiet-btn" href={support} target="_blank" rel="noopener noreferrer">Support<ButtonIcon to="away" /></a> : null}
         </div>
       ) : null}
     </div>
@@ -170,7 +185,8 @@ function ChangelogEntry({
 export function ChangelogCard(props: ChangelogCardProps) {
   const installed = installedExtensionVersion()
   const limit = props.variant === 'preview' ? Math.max(0, props.limit ?? 1) : undefined
-  const releases = typeof limit === 'number' ? allReleases().slice(0, limit) : allReleases()
+  const listed = visibleReleases(allReleases(), installed, STORE_BUILD)
+  const releases = typeof limit === 'number' ? listed.slice(0, limit) : listed
   const maxHighlights = props.variant === 'preview' ? Math.max(0, props.maxHighlights ?? 3) : 0
   if (releases.length === 0) return null
 
@@ -201,10 +217,7 @@ export function WhatsNewCard({ onSeeAll }: { onSeeAll: () => void }) {
   if (!entry) return null
   return (
     <article className="pulse-whatsnew" data-whatsnew="true" aria-labelledby={titleId}>
-      <header>
-        <span className="pulse-changelog-version">v{entry.version}</span>
-        <span className="pulse-whatsnew-eyebrow">What&rsquo;s new</span>
-      </header>
+      {/* No label over the heading; the version shows once on this page, in the installed-version card. */}
       <h3 id={titleId} className="pulse-whatsnew-title">{entry.title}</h3>
       <ul className="pulse-changelog-list">
         {releaseHighlights(entry, 3).map((item, index) => <li key={index}>{item}</li>)}

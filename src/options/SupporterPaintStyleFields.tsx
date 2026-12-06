@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import {
   DEFAULT_SUPPORTER_PAINT,
   SUPPORTER_PAINT_KEY,
@@ -8,6 +8,7 @@ import {
 import { SUPPORTER_LOOKS_KEY, SUPPORTER_MOTIONS, normalizeSupporterLooks, type SupporterLook, type SupporterMotion } from '../shared/supporterLook.ts'
 import { getSupporterLooks, getSupporterPaintStyle, setSupporterLooks } from '../shared/storage.ts'
 import type { SupporterFinishId } from '../ui/supporterFinish.ts'
+import { SupporterLock } from './SupporterCardTag.tsx'
 
 /**
  * The profile's paint motion (stored as wave and sheen), as saved. Your look
@@ -63,11 +64,13 @@ export function useSavedLooks() {
  * drifts). Each pill carries a live sample in the paint being tried; under
  * reduced motion everything shows still, and the row says so.
  */
-export function SupporterMotionField({ motion, finish, onChoose, disabled = false }: {
+export function SupporterMotionField({ motion, finish, onChoose, disabled = false, locked = false }: {
   motion: SupporterMotion
   finish: SupporterFinishId | null
   onChoose: (next: SupporterMotion) => void
   disabled?: boolean
+  /** Known not to be a Supporter: the row's name wears the lock, as Paint's does. */
+  locked?: boolean
 }) {
   const [reduced, setReduced] = useState(false)
   useEffect(() => {
@@ -78,25 +81,23 @@ export function SupporterMotionField({ motion, finish, onChoose, disabled = fals
     query.addEventListener?.('change', update)
     return () => query.removeEventListener?.('change', update)
   }, [])
-  return <fieldset className="pulse-supporter-look-row" disabled={disabled}><legend>Motion</legend>
-    <div>
-      <div className="pulse-supporter-tiles">
-        {SUPPORTER_MOTIONS.map(option => <label key={option.id} className="pulse-supporter-tile" title={option.description}>
-          <input
-            type="radio"
-            name="supporter-motion"
-            value={`motion-${option.id}`}
-            aria-label={`${option.label} motion`}
-            checked={motion === option.id}
-            onChange={() => onChoose(option.id)}
-          />
-          {finish
-            ? <b className="pulse-paint pulse-supporter-motion-sample" data-finish={finish} data-wave={option.paint.wave} data-sheen={option.paint.sheen} data-text="Aa" aria-hidden="true">Aa</b>
-            : null}
-          <small>{option.label}</small>
-        </label>)}
-      </div>
-      {reduced ? <p className="pulse-supporter-detail" data-supporter-reduced-motion>Your system asks for less motion, so every look shows still here.</p> : null}
+  const hint = useId()
+  // A row as on the board (S1, 29 Nov): its name and what it does, the choices as one segmented control.
+  return <fieldset className="pulse-supporter-look-row pulse-supporter-seg-row" disabled={disabled} aria-describedby={hint} data-finish={finish ?? undefined}><legend>Motion{locked ? <SupporterLock /> : null}</legend>
+    <span className="pulse-supporter-row-hint" id={hint}>Still while you watch unless you pick one</span>
+    <div className="pulse-supporter-tiles pulse-supporter-seg">
+      {SUPPORTER_MOTIONS.map(option => <label key={option.id} className="pulse-supporter-tile" title={option.description}>
+        <input
+          type="radio"
+          name="supporter-motion"
+          value={`motion-${option.id}`}
+          aria-label={`${option.label} motion`}
+          checked={motion === option.id}
+          onChange={() => onChoose(option.id)}
+        />
+        <small>{option.label}</small>
+      </label>)}
     </div>
+    {reduced ? <p className="pulse-supporter-detail pulse-supporter-row-note" data-supporter-reduced-motion>Your system asks for less motion, so every look shows still here.</p> : null}
   </fieldset>
 }

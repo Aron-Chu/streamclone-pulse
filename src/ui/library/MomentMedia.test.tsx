@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { MomentMedia, MomentSignal, safePresentationUrl } from './MomentMedia.tsx'
+import { MomentMedia, MomentSignal, safeEmoteArtUrl, safePresentationUrl } from './MomentMedia.tsx'
 import { MomentStats, MomentEmotes, emoteShare } from './MomentStats.tsx'
 import { demoReference } from '../../../docs/pulse-extension/monetization-mockups/library-workflow/demoRepository.ts'
 import { demoContexts } from '../../../docs/pulse-extension/monetization-mockups/library-workflow/demoContexts.ts'
@@ -23,16 +23,39 @@ describe('Moment media and statistics', () => {
     expect(img.alt).toContain('near 1:42:10')
     expect(container.querySelector('.pl-media-clock')?.textContent).toBe('1:42:18')
     await act(async () => img.dispatchEvent(new Event('error')))
-    expect(container.querySelector('figure')).toBeNull()
-    expect(container.querySelector('.pl-media-tile')?.textContent).toContain('1:42:18')
+    expect(container.querySelector('img')).toBeNull()
+    expect(container.querySelector('.pl-media-frame[data-empty] .pl-media-clock')?.textContent).toBe('1:42:18')
   })
-  it('shows a list row without a frame as its clock, with no placeholder picture', async () => {
+  it('shows a list row without a frame as the same frame, the time chip in its corner and no status repeated', async () => {
     await render(<MomentMedia moment={demoReference} />)
-    expect(container.querySelector('.pl-media-tile')?.textContent).toContain('1:42:18')
-    expect(container.querySelector('.pl-media-frame')).toBeNull()
+    expect(container.querySelector('.pl-media-frame[data-empty] .pl-media-clock')?.textContent).toBe('1:42:18')
+    expect(container.querySelector('.pl-media-none')?.textContent).toBe('No picture')
     expect(container.textContent).not.toContain('Preview image unavailable')
     await act(async () => root!.render(<MomentMedia moment={{ ...demoReference, availability: 'unavailable' }} />))
-    expect(container.querySelector('.pl-media-tile')?.textContent).toContain('Source unavailable')
+    // The row's chip says the replay may be gone; the frame does not repeat it.
+    expect(container.textContent).not.toContain('Source unavailable')
+    expect(container.querySelector('.pl-media-clock')?.textContent).toBe('1:42:18')
+  })
+  it('shows chat’s top emote when no frame was kept, and No picture when that fails too', async () => {
+    const emote = { url: 'https://cdn.7tv.app/emote/01ABC/2x.webp', name: 'catJAM' }
+    await render(<MomentMedia moment={demoReference} presentation={{ emote }} />)
+    const img = container.querySelector<HTMLImageElement>('img.pl-media-emote')!
+    expect(img.getAttribute('src')).toBe(emote.url)
+    expect(img.alt).toContain('catJAM')
+    expect(container.querySelector('.pl-media-frame')?.getAttribute('data-stand-in')).toBe('emote')
+    expect(container.querySelector('.pl-media-none')).toBeNull()
+    expect(container.querySelector('.pl-media-clock')?.textContent).toBe('1:42:18')
+    await act(async () => img.dispatchEvent(new Event('error')))
+    expect(container.querySelector('.pl-media-frame[data-empty] .pl-media-none')?.textContent).toBe('No picture')
+  })
+  it('prefers the kept frame over the emote, and ignores emote art from other hosts', async () => {
+    await render(<MomentMedia moment={demoReference} presentation={{ image: { url: 'https://example.com/frame.webp', sampledOffsetSeconds: 6130 }, emote: { url: 'https://cdn.7tv.app/emote/01ABC/2x.webp', name: 'catJAM' } }} />)
+    expect(container.querySelector('img.pl-media-emote')).toBeNull()
+    expect(container.querySelector('img')?.getAttribute('src')).toBe('https://example.com/frame.webp')
+    await act(async () => root!.render(<MomentMedia moment={demoReference} presentation={{ emote: { url: 'https://example.com/e.png', name: 'x' } }} />))
+    expect(container.querySelector('.pl-media-none')?.textContent).toBe('No picture')
+    expect(safeEmoteArtUrl('https://static-cdn.jtvnw.net/emoticons/v2/25/static/dark/2.0')).toBeDefined()
+    expect(safeEmoteArtUrl('http://cdn.7tv.app/emote/a/2x.webp')).toBeUndefined()
   })
   it('rejects unsafe links and does not invent a baseline', async () => {
     for (const url of ['javascript:alert(1)', 'https://user:pass@example.com', 'http://example.com', 'broken']) expect(safePresentationUrl(url)).toBeUndefined()

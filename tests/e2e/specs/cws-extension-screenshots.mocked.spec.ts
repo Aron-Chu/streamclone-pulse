@@ -423,7 +423,7 @@ test.describe('CWS extension-on-Twitch screenshots', () => {
     const page = extension.page
     const root = await openStoreLive(page, prepare)
     // From the chart's legend to its time axis.
-    const legend = root.locator('.pulse-ch-legend').first()
+    const legend = root.locator('[data-chart-legend]').first()
     const chart = root.locator('svg[data-testid="pulse-overview-chart"]').first()
     await scrollPanelTo(legend)
     // Point at the biggest spike, so the readout shows that minute.

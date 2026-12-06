@@ -14,7 +14,7 @@ import { MomentFrameStore, nearestFrameIndex, type StoredFrame } from './momentF
 
 /**
  * Entry of `content/moment-frames.js`, injected by the worker into a Twitch tab
- * that shows Pulse (src/background/momentFramesScript.ts), so it never counts
+ * that shows Pulse (src/background/injectChunk.ts), so it never counts
  * against the content script's size budget.
  *
  * It keeps a 320 px JPEG of the player every few seconds, drawn from Twitch's
@@ -155,6 +155,10 @@ function start(source: MomentFrameSource): () => void {
 // reserve (data-moment-reserve) grows by the rest, as padding outside its
 // min-height that follows the card's width, so its cards still all open to
 // one height.
+// L1 + L2: a card's picture fades in. A card with a stand-in (box art, or
+// chat's top emote) opens at its full height and the picture takes the
+// stand-in's place; a card with neither opens without one, since holding a
+// place for a picture that may never come would close it again mid-motion.
 const CSS = `
 .pmf-thumb{display:none;position:relative;flex:none;align-self:center;width:48px;height:27px;border-radius:4px;overflow:hidden;background:repeating-linear-gradient(135deg,rgba(255,255,255,.07) 0 3px,rgba(255,255,255,.02) 3px 7px)}
 [data-pmf-pictures] .pmf-thumb{display:block!important}
@@ -196,6 +200,8 @@ const CSS = `
 [data-moment-reserve]>.pulse-sel:has(>div>.pmf-stage[data-top]){margin-top:calc(39px - 56.25%)}
 [data-moment-reserve=games]:has(>.pulse-sel>div>.pmf-stage[data-top]){padding-top:calc(56.25% - 57px)}
 [data-moment-reserve=games]>.pulse-sel:has(>div>.pmf-stage[data-top]){margin-top:calc(57px - 56.25%)}
+.pmf-stage>.pmf-pic{animation:pmf-in 240ms cubic-bezier(.2,0,0,1) backwards}
+@keyframes pmf-in{from{opacity:0}}
 `
 
 const styledRoots = new WeakSet<Node>()
@@ -417,7 +423,7 @@ function mount(host: HTMLElement, view: MomentPictureView, at?: MomentPictureAt)
   }
 
   /** A stand-in's chip: why there is no VOD tile, then what it shows instead. */
-  const standIn = (what: string): string => `${at?.vodId && recording.has(at.vodId) ? 'VOD still recording' : 'No VOD'} · ${what}`
+  const standIn = (what: string): string => `${at?.vodId && recording.has(at.vodId) ? 'VOD still recording' : 'No picture yet'} · ${what}`
 
   /** A card's stand-ins, each built once: the game's box art, and chat's top emote. */
   let art: HTMLElement | null | undefined
@@ -722,6 +728,15 @@ function mount(host: HTMLElement, view: MomentPictureView, at?: MomentPictureAt)
 let wants: MomentPictureWant[] = []
 const sending = new Set<string>()
 
+/**
+ * A want this tab holds no frame of is answered once, after VOD_FALLBACK_MS,
+ * with the frame its moment's card shows: the VOD's own frame of its peak,
+ * 360 px, the one a card already read when there is one. The wait lets a tab
+ * about to play the moment (a jump) send its own frame first.
+ */
+const VOD_FALLBACK_MS = 6_000
+const fallbacks = new Set<string>()
+
 function dataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
@@ -731,20 +746,43 @@ function dataUrl(blob: Blob): Promise<string> {
   })
 }
 
+/** Sends the picture at object URL `url`, of stream second `offset`, as the answer to `want`. */
+function answer(want: MomentPictureWant, url: string, offset: number): Promise<void> {
+  sending.add(want.token)
+  return fetch(url).then(response => response.blob()).then(dataUrl)
+    .then(image => chrome.runtime.sendMessage({ type: 'MOMENT_PICTURE', action: 'frame', token: want.token, image, offset }))
+    .then(() => { wants = wants.filter(other => other.token !== want.token) })
+    .catch(() => undefined)
+    .finally(() => sending.delete(want.token))
+}
+
+function vodFallback(want: MomentPictureWant): void {
+  if (!want.vod || fallbacks.has(want.token)) return
+  fallbacks.add(want.token)
+  window.setTimeout(() => {
+    // The VOD the panel last named gives the stream's VOD start; another VOD's moment gets nothing.
+    const at = lastAt
+    if (!enabled || sending.has(want.token) || !wants.some(other => other.token === want.token) || !at?.vodId || at.vodId !== want.vod) return
+    sending.add(want.token)
+    void vodFrame(at, want.peak - (at.vodOriginDeltaSeconds ?? 0), 360)
+      .then(url => {
+        sending.delete(want.token)
+        if (url && enabled && wants.some(other => other.token === want.token)) return answer(want, url, want.peak)
+      })
+      .catch(() => sending.delete(want.token))
+  }, VOD_FALLBACK_MS)
+}
+
 function serveWants(): void {
   wants = wants.filter(want => want.until > Date.now())
+  for (const token of fallbacks) if (!wants.some(want => want.token === token)) fallbacks.delete(token)
   const key = sources[sources.length - 1]?.key
   for (const want of wants) {
-    if (!enabled || sending.has(want.token) || (want.stream && want.stream !== key)) continue
-    const frames = store.inRange(want.from, want.to)
+    if (!enabled || sending.has(want.token)) continue
+    const frames = want.stream && want.stream !== key ? [] : store.inRange(want.from, want.to)
     const frame = frames[nearestFrameIndex(frames, want.peak)]
-    if (!frame) continue
-    sending.add(want.token)
-    void fetch(frame.url).then(response => response.blob()).then(dataUrl)
-      .then(image => chrome.runtime.sendMessage({ type: 'MOMENT_PICTURE', action: 'frame', token: want.token, image, offset: frame.offset }))
-      .then(() => { wants = wants.filter(other => other.token !== want.token) })
-      .catch(() => undefined)
-      .finally(() => sending.delete(want.token))
+    if (frame) void answer(want, frame.url, frame.offset)
+    else vodFallback(want)
   }
 }
 
@@ -762,7 +800,8 @@ const api: MomentFramesApi = {
   vod,
 }
 
-if (!globalThis.__pulseMomentFrames) {
+// Checked by shape: a page element with this id can show through window's named access.
+if (typeof globalThis.__pulseMomentFrames?.mount !== 'function') {
   globalThis.__pulseMomentFrames = api
   chrome.storage?.onChanged?.addListener((changes, area) => {
     if (area !== 'sync' || !(PICTURES_KEY in changes)) return

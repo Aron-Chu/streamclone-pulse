@@ -17,11 +17,11 @@ function fixture(initial: unknown = null, environments?: readonly ('sandbox' | '
   return { coordinator, request, identityChanged, stored: () => value, key: () => installationKey, advance: (ms: number) => { clock += ms } }
 }
 describe('private supporter account coordinator', () => {
-  it('keeps a restored installation on the durable refresh path even though its bootstrap belonged to the waiting account', async () => {
+  it('keeps an installation an older version restored on the durable refresh path even though its bootstrap belonged to the waiting account', async () => {
     const key = { state: 'claimed', key: 'c'.repeat(64), accountId: creds.accountId }
-    const f = fixture(creds, undefined, key)
     const restored = { ...creds, accountId: '55555555-5555-4555-8555-555555555555', deviceId: '66666666-6666-4666-8666-666666666666', token: 'd'.repeat(64), refreshToken: 'e'.repeat(64), expiresAt: iso(100) }
-    expect(await f.coordinator.adoptRestoredCredentials(restored, creds.accountId)).toBe(true)
+    // What restore adoption saved before restore with email was retired.
+    const f = fixture({ ...restored, installation: true }, undefined, key)
     expect(await f.coordinator.isInstallationIdentity()).toBe(true)
     expect(f.key()).toEqual(key)
     f.advance(60_000)

@@ -93,7 +93,7 @@ describe('Overlay first-run line', () => {
 
   it('stays out of the floating panel, which has no Chat tab', async () => {
     await render({ effectivePlacement: 'right', sidebarPart: 'full' })
-    expect(node.textContent).toContain('Open Analytics Hub')
+    expect(node.textContent).toContain('Analytics Hub')
     expect(line()).toBeNull()
   })
 

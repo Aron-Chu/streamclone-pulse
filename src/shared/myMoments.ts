@@ -2,6 +2,7 @@ import type { LibraryCommand, LibrarySnapshot, MomentReference } from '../ui/lib
 import type { PulseBookmark } from './messages.ts'
 import { keptVodOriginDelta } from './vodOriginAlignment.ts'
 import { BACKUP_MAX_HISTORY, BACKUP_MAX_SAVES, validBackupMoment } from './myMomentsBackup.ts'
+import { validOptionalGame, type KeptGame } from './keptGame.ts'
 
 export type MyMomentsCommand = Extract<LibraryCommand, { kind: 'save' | 'unsave' | 'edit' | 'clear-history' | 'preferences' | 'import-device-saves' | 'history-sync'
   | 'remove-visit' | 'restore-visit' | 'import-backup' | 'import-device-history' }>
@@ -19,7 +20,8 @@ export type MyMomentsRequest =
   | { type: 'MY_MOMENTS'; action: 'mutate'; scope: string; command: MyMomentsCommand }
   /** `reference`: the moment a jump or arrival plays, so its picture can be kept (src/background/momentPictures.ts). */
   | { type: 'MOMENT_CAPTURE'; action: 'status'; reference?: MomentReference }
-  | { type: 'MOMENT_CAPTURE'; action: 'record'; epoch: number; reference: MomentReference; watchedSeconds: number }
+  /** `game`: the game the panel showed at that second; History keeps it on this device. */
+  | { type: 'MOMENT_CAPTURE'; action: 'record'; epoch: number; reference: MomentReference; watchedSeconds: number; game?: KeptGame }
 export interface MyMomentsFirstSignIn { type: 'MY_MOMENTS_FIRST_SIGN_IN'; ask: boolean; otherAccountSeen: boolean }
 /** The worker tells open extension pages that My Moments changed elsewhere: a watched moment joined History. */
 export const MY_MOMENTS_CHANGED = 'MY_MOMENTS_CHANGED'
@@ -29,6 +31,8 @@ export const MY_MOMENTS_CHANGED = 'MY_MOMENTS_CHANGED'
  * (`MomentReference.vodOriginDeltaSeconds`). The delta never leaves the device.
  */
 export type DeviceBookmark = PulseBookmark & { vodOriginDeltaSeconds?: number }
+/** One entry of the panel's channel History (CHANNEL_HISTORY): what the popup's Jump back in carries, plus its game. */
+export type ChannelHistoryItem = MomentReference & { jumpedAt: number; game?: KeptGame }
 /**
  * Why the hosted bookmark list is missing.
  *
@@ -86,11 +90,11 @@ export function parseMyMoments(raw: Record<string, unknown>): MyMomentsRequest |
   if (raw.type === 'MOMENT_CAPTURE') {
     if (raw.action === 'status' && keys(raw, ['type', 'action'])) return { type: raw.type, action: raw.action }
     if (raw.action === 'status' && keys(raw, ['type', 'action', 'reference']) && validMomentReference(raw.reference)) return { type: raw.type, action: raw.action, reference: raw.reference }
-    if (raw.action !== 'record' || !keys(raw, ['type','action','epoch','reference','watchedSeconds'])
+    if (raw.action !== 'record' || !keys(raw, ['type','action','epoch','reference','watchedSeconds','game']) || !validOptionalGame(raw.game)
       || !Number.isSafeInteger(raw.epoch) || !validMomentReference(raw.reference)
       || typeof raw.watchedSeconds !== 'number' || !Number.isFinite(raw.watchedSeconds)
       || raw.watchedSeconds < 10 || raw.watchedSeconds > 300) return null
-    return { type: raw.type, action: raw.action, epoch: raw.epoch as number, reference: raw.reference, watchedSeconds: raw.watchedSeconds }
+    return { type: raw.type, action: raw.action, epoch: raw.epoch as number, reference: raw.reference, watchedSeconds: raw.watchedSeconds, ...(raw.game === undefined ? {} : { game: raw.game as KeptGame }) }
   }
   if (raw.type !== 'MY_MOMENTS') return null
   if ((raw.action === 'load' || raw.action === 'recent') && keys(raw, ['type','action'])) return { type: raw.type, action: raw.action }
@@ -100,7 +104,8 @@ export function parseMyMoments(raw: Record<string, unknown>): MyMomentsRequest |
   }
   if (raw.action !== 'mutate' || !keys(raw, ['type','action','scope','command']) || typeof raw.scope !== 'string' || raw.scope.length > 500 || !record(raw.command)) return null
   const c = raw.command
-  const valid = c.kind === 'save' ? keys(c, ['kind','reference']) && validMomentReference(c.reference)
+  const valid = c.kind === 'save' ? keys(c, ['kind','reference','savedAt']) && validMomentReference(c.reference)
+        && (c.savedAt === undefined || typeof c.savedAt === 'number' && Number.isSafeInteger(c.savedAt) && c.savedAt > 0 && c.savedAt <= Date.now() + 60_000)
     : c.kind === 'clear-history' || c.kind === 'import-device-history' ? keys(c, ['kind'])
       : c.kind === 'import-device-saves' ? keys(c, ['kind', 'id']) && (c.id === undefined || typeof c.id === 'string' && c.id.length > 0 && c.id.length <= 200)
       : c.kind === 'history-sync' ? keys(c, ['kind','enabled']) && typeof c.enabled === 'boolean'

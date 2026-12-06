@@ -130,6 +130,12 @@ export class MomentPictureStore {
     await this.backend.remove((await this.backend.all()).map(picture => picture.key))
   }
 
+  /** The pictures `scope` keeps of the identities asked for. */
+  async ofScope(scope: string, identities: readonly string[]): Promise<Map<string, SavedPicture>> {
+    const wanted = new Set(identities)
+    return new Map((await this.backend.all()).filter(picture => picture.scope === scope && wanted.has(picture.identity)).map(picture => [picture.identity, picture]))
+  }
+
   /** The newest picture of each identity asked for, from any scope. */
   async forMoments(identities: readonly string[]): Promise<Map<string, SavedPicture>> {
     const wanted = new Set(identities)

@@ -15,7 +15,7 @@ import {
   type ChartViewport,
 } from './chartViewport.ts'
 import { theme, tone } from './theme.ts'
-import { prefersReducedMotion } from './motion/useSmoothedScalar.ts'
+import { prefersReducedMotion } from './motion/useReducedMotion.ts'
 
 export interface ChartPositionRailProps {
   viewport: ChartViewport
@@ -582,8 +582,11 @@ export const ChartPositionRail = memo(function ChartPositionRail({
             style={{
               ...styles.resizeHandle,
               borderLeft: `1px solid ${interacting ? 'rgba(221, 214, 254, 0.95)' : 'rgba(196, 181, 253, 0.55)'}`,
-              left: 0,
-              ...(geometry.thumbWidth < 13 ? { maxWidth: 'none', transform: 'translateX(-100%)' } : {}),
+              // A thin thumb puts its handles just outside it, 1 px clear: at a
+              // fractional left a 2 px thumb's pixels snap, and a handle flush
+              // against it hit-tested over half of the thumb, so a press at its
+              // middle resized instead of panning.
+              ...(geometry.thumbWidth < 13 ? { maxWidth: 'none', right: THIN_HANDLE_GAP } : { left: 0 }),
             }}
             data-chart-rail-resize="start"
             data-chart-rail-handle="start"
@@ -596,8 +599,7 @@ export const ChartPositionRail = memo(function ChartPositionRail({
             style={{
               ...styles.resizeHandle,
               borderRight: `1px solid ${interacting ? 'rgba(221, 214, 254, 0.95)' : 'rgba(196, 181, 253, 0.55)'}`,
-              right: 0,
-              ...(geometry.thumbWidth < 13 ? { maxWidth: 'none', transform: 'translateX(100%)' } : {}),
+              ...(geometry.thumbWidth < 13 ? { maxWidth: 'none', left: THIN_HANDLE_GAP } : { right: 0 }),
             }}
             data-chart-rail-resize="end"
             data-chart-rail-handle="end"
@@ -611,6 +613,9 @@ export const ChartPositionRail = memo(function ChartPositionRail({
     </div>
   )
 })
+
+/** Where a thin thumb's handles start: just past its edge, 1 px clear. */
+const THIN_HANDLE_GAP = 'calc(100% + 1px)'
 
 const styles: Record<string, CSSProperties> = {
   labelRow: {

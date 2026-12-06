@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import releaseNotes from '../src/shared/release-notes.json'
 import { evaluateReleaseNotesGate } from '../scripts/lib/release-notes-gate.mjs'
 import { selectExtensionReleasePreview } from '../scripts/release-preview.ts'
-import { releaseLifecycleLabel } from '../src/ui/ChangelogCard.tsx'
+import { releaseLifecycleLabel, visibleReleases } from '../src/ui/ChangelogCard.tsx'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { JSDOM } from 'jsdom'
@@ -96,7 +96,7 @@ describe('0.2.6 release notes', () => {
     for (const name of perks.names) expect(supporterLine.toLowerCase()).toContain((shippedName[name] ?? name).toLowerCase())
   })
 
-  it('keep the quick-settings preview no larger than it was when numbered 0.2.2, for the content-script budget', () => {
+  it('keep the release preview no larger than it was when numbered 0.2.2, for the content-script budget', () => {
     const preview = selectExtensionReleasePreview(releaseNotes)
     expect([preview.title, ...preview.bullets].join('').length).toBeLessThanOrEqual(271)
   })
@@ -107,11 +107,26 @@ describe('changelog labels', () => {
     expect(entry('0.2.1')).toMatchObject({ status: 'released', releasedAt: '2026-08-31' })
   })
 
-  it('says Installed, Released or Not published, never Preview', () => {
+  it('says Installed or Not published, and nothing on an ordinary released build', () => {
     expect(releaseLifecycleLabel({ status: 'released' }, true)).toBe('Installed')
-    expect(releaseLifecycleLabel({ status: 'released' }, false)).toBe('Released')
+    // Every published build would carry the same green "Released" as Installed; it says nothing.
+    expect(releaseLifecycleLabel({ status: 'released' }, false)).toBeNull()
     expect(releaseLifecycleLabel({ status: 'unreleased' }, false)).toBe('Not published')
+    expect(releaseLifecycleLabel({ status: 'unreleased' }, true)).toBe('Installed')
+    // 0.1.0 never reached a store; every later entry is released.
     expect(releases.filter(release => release.status !== 'released').map(release => release.version)).toEqual(['0.1.0'])
+  })
+
+  it('hides other unpublished builds in store builds, but never the one installed', () => {
+    const list = [
+      { version: '0.3.0', status: 'unreleased' as const },
+      { version: '0.2.8', status: 'released' as const },
+      { version: '0.1.0', status: 'unreleased' as const },
+    ]
+    expect(visibleReleases(list, '0.2.8', true).map(release => release.version)).toEqual(['0.2.8'])
+    expect(visibleReleases(list, '0.3.0', true).map(release => release.version)).toEqual(['0.3.0', '0.2.8'])
+    // Development builds keep the whole history.
+    expect(visibleReleases(list, '0.2.8', false).map(release => release.version)).toEqual(['0.3.0', '0.2.8', '0.1.0'])
   })
 })
 
@@ -132,11 +147,10 @@ describe('0.2.7 release notes', () => {
 
 describe('0.2.8 Firefox release notes', () => {
   it('passes packaging with the desktop-only correction and retains 0.2.7 history', () => {
-    expect(releaseNotes.currentVersion).toBe('0.2.8')
     expect(entry('0.2.8')).toMatchObject({ status: 'released', releasedAt: '2026-11-16' })
     expect(entry('0.2.8').summary).toContain('Firefox 140 ESR')
     expect(entry('0.2.8').summary).toContain('Firefox for Android remains unsupported')
-    expect(evaluateReleaseNotesGate({ notes: releaseNotes, version: '0.2.8', storeTarget: true }).failures).toEqual([])
+    expect(evaluateReleaseNotesGate({ notes: { ...releaseNotes, currentVersion: '0.2.8' }, version: '0.2.8', storeTarget: true }).failures).toEqual([])
     expect(entry('0.2.7').title).toBe('Clearer moments and smoother replay charts')
   })
 
@@ -144,9 +158,43 @@ describe('0.2.8 Firefox release notes', () => {
     const rendered = renderToStaticMarkup(createElement(ChangelogCard, { variant: 'history', startCollapsed: true }))
     const document = new JSDOM(rendered).window.document
     expect([...document.querySelectorAll('.pulse-changelog-release .pulse-changelog-version')].map(node => node.textContent))
-      .toEqual(['v0.2.8', 'v0.2.7', 'v0.2.6', 'v0.2.1', 'v0.1.1', 'v0.1.0'])
+      .toEqual(['v0.3.0', 'v0.2.8', 'v0.2.7', 'v0.2.6', 'v0.2.1', 'v0.1.1', 'v0.1.0'])
     expect(document.querySelector('.pulse-changelog-lifecycle')?.textContent).toBe('Installed')
     const whatsNew = renderToStaticMarkup(createElement(WhatsNewCard, { onSeeAll: () => {} }))
-    expect(new JSDOM(whatsNew).window.document.querySelector('[data-whatsnew] .pulse-changelog-version')?.textContent).toBe('v0.2.8')
+    expect(new JSDOM(whatsNew).window.document.querySelector('[data-whatsnew] .pulse-changelog-version')).toBeNull()
+    expect(document.querySelectorAll('.pulse-changelog-lifecycle')).toHaveLength(2)
+    expect(rendered).not.toContain('>Released<')
+  })
+})
+
+describe('0.3.0 release notes', () => {
+  it('is the current version, released on the tag day, and passes the store packaging gate', () => {
+    expect(releaseNotes.currentVersion).toBe('0.3.0')
+    // releasedAt is the UTC day the v0.3.0 tag is signed; the signing script refuses any other day.
+    expect(entry('0.3.0')).toMatchObject({ status: 'released', releasedAt: '2026-12-07' })
+    const store = evaluateReleaseNotesGate({ notes: releaseNotes, version: '0.3.0', storeTarget: true })
+    expect(store.uploadable).toBe(true)
+    expect(store.publishable).toBe(true)
+    expect(store.failures).toEqual([])
+  })
+
+  it('keeps the shipped history as it was', () => {
+    expect(releases.map(release => release.version)).toEqual(['0.3.0', '0.2.8', '0.2.7', '0.2.6', '0.2.1', '0.1.1', '0.1.0'])
+    expect(entry('0.2.8').title).toBe('Firefox desktop compatibility')
+  })
+
+  it('does not say Supporter is on sale or that sign-in is open', () => {
+    const notes = entry('0.3.0')
+    expect(notes.knownIssues).toContain("Supporter isn't on sale yet, and Sign in with Twitch is not available in this release.")
+    expect(notes.summary).toContain("Supporter isn't on sale yet.")
+    expect(text(notes)).not.toMatch(/\$|per month|subscribe|buy now|free trial/i)
+    // The notes ship inside every store package: no store is named.
+    expect(text(notes)).not.toMatch(/Edge|Firefox|Chrome Web Store/)
+  })
+
+  it('counts the top widgets the way the code does', async () => {
+    const { TOP_WIDE, TOP_SMALL } = await import('../src/shared/topSlotContract.ts')
+    const choices = TOP_WIDE.length + TOP_SMALL.length
+    expect(text(entry('0.3.0'))).toContain(`one of ${choices - 1} widgets`)
   })
 })

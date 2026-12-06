@@ -30,13 +30,20 @@ test(`${surface} recap shows clips from its stream and can scroll`, async ({ ext
   // Past the halfway mark, so scroll snap settles on the next card.
   await expect.poll(() => carousel.evaluate(element => element.scrollLeft)).toBeGreaterThan(100)
   await extension.page.waitForTimeout(400)
-  // A vertical wheel over the rail scrolls the panel, never the rail. The rail
-  // is the panel's last section, so the panel sits at its end: wheel up.
+  // A vertical wheel over the rail pages the clips a card a notch while the rail can still move that way.
   const body = root.locator('.pulse-panel-body')
+  await carousel.evaluate(element => { element.scrollLeft = 0 })
   await carousel.hover()
+  await extension.page.mouse.wheel(0, 120)
+  await expect.poll(() => carousel.evaluate(element => element.scrollLeft)).toBeGreaterThan(100)
+  // At the rail's start a wheel up goes back to the panel. The rail is the panel's last section, so the
+  // panel sits at its end.
+  await carousel.evaluate(element => { element.scrollLeft = 0 })
+  await extension.page.waitForTimeout(300)
   const railLeft = await carousel.evaluate(element => element.scrollLeft)
   const bodyTop = await body.evaluate(element => element.scrollTop)
   expect(bodyTop).toBeGreaterThan(40)
+  await carousel.hover()
   await extension.page.mouse.wheel(0, -80)
   await expect.poll(() => body.evaluate(element => element.scrollTop)).toBeLessThan(bodyTop)
   await extension.page.waitForTimeout(300)

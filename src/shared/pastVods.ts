@@ -109,9 +109,8 @@ export function formatPastVodDuration(durationMinutes?: number): string {
   const total = Math.round(durationMinutes)
   const hours = Math.floor(total / 60)
   const minutes = total % 60
-  if (hours > 0 && minutes > 0) return `${hours}h ${minutes}m`
-  if (hours > 0) return `${hours}h`
-  return `${minutes}m`
+  // The panel header's format: "1h 00m", "2h 05m", "45m".
+  return hours > 0 ? `${hours}h ${String(minutes).padStart(2, '0')}m` : `${minutes}m`
 }
 
 function durationMinutesFromAnalytics(item: AnalyticsStreamListItem): number | undefined {

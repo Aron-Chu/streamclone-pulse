@@ -4,29 +4,26 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ExtensionRollup, PulsePayload } from '../src/shared/messages.ts'
-import {
-  CHART_EXPANSION_MS,
-  interpolateChartExpansionFrame,
-  useChartExpansion,
-} from '../src/ui/motion/useChartExpansion.ts'
+import { useChartExpansion } from '../src/ui/motion/useChartExpansion.ts'
 import { LiveStatsBand } from '../src/ui/LiveStatsBand.tsx'
 import { PulseOverviewChart } from '../src/ui/PulseOverviewChart.tsx'
 import { RecapTimelineChart } from '../src/ui/RecapTimelineChart.tsx'
-import { shadowStyles, tone } from '../src/ui/theme.ts'
+import { shadowStyles } from '../src/ui/theme.ts'
 import { ChartViewportControls } from '../src/ui/ChartViewportControls.tsx'
 import { panelRule } from './helpers/panelRule.ts'
 import { panelComponentCss } from '../src/ui/panelComponentStyles.ts'
 
 interface ProbeProps {
   identity: string
-  reducedMotion: boolean
 }
 
-function ExpansionProbe({ identity, reducedMotion }: ProbeProps) {
+let probeRenders = 0
+
+function ExpansionProbe({ identity }: ProbeProps) {
+  probeRenders += 1
   const expansion = useChartExpansion({
     identity,
     heights: { collapsed: 184, expanded: 232 },
-    reducedMotion,
   })
   return (
     <div
@@ -89,73 +86,26 @@ function chatClipGeometry(html: string): { y: number; height: number } {
   return { y: Number(match[1]), height: Number(match[2]) }
 }
 
-describe('interpolateChartExpansionFrame', () => {
-  it('preserves endpoints and moves intermediate frames monotonically', () => {
-    const from = { height: 184, progress: 0 }
-    const to = { height: 232, progress: 1 }
-    const frames = [0, 45, 90, 135, CHART_EXPANSION_MS].map(elapsed =>
-      interpolateChartExpansionFrame(from, to, elapsed),
-    )
-
-    expect(frames[0]).toEqual(from)
-    expect(frames.at(-1)).toEqual(to)
-    expect(frames[2].height).toBeGreaterThan(frames[1].height)
-    expect(frames[3].height).toBeGreaterThan(frames[2].height)
-    expect(frames[2].progress).toBeGreaterThan(frames[1].progress)
-  })
-
-  it('reverses from the current frame and snaps only for reduced motion', () => {
-    const midpoint = interpolateChartExpansionFrame(
-      { height: 184, progress: 0 },
-      { height: 232, progress: 1 },
-      90,
-    )
-    const reversal = interpolateChartExpansionFrame(
-      midpoint,
-      { height: 184, progress: 0 },
-      90,
-    )
-
-    expect(reversal.height).toBeLessThan(midpoint.height)
-    expect(reversal.height).toBeGreaterThan(184)
-    expect(reversal.progress).toBeLessThan(midpoint.progress)
-    expect(
-      interpolateChartExpansionFrame(midpoint, { height: 184, progress: 0 }, 1, true),
-    ).toEqual({ height: 184, progress: 0 })
-  })
-})
-
 describe('useChartExpansion', () => {
   let container: HTMLDivElement
   let root: Root
-  let now = 0
-  let nextFrameId = 0
-  let frameCallbacks: Map<number, FrameRequestCallback>
+  let frames: number
 
   beforeEach(() => {
     ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
     container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
-    now = 0
-    nextFrameId = 0
-    frameCallbacks = new Map()
-    vi.spyOn(performance, 'now').mockImplementation(() => now)
-    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
-      const id = ++nextFrameId
-      frameCallbacks.set(id, callback)
-      return id
-    })
-    vi.stubGlobal('cancelAnimationFrame', (id: number) => {
-      frameCallbacks.delete(id)
-    })
+    probeRenders = 0
+    frames = 0
+    vi.stubGlobal('requestAnimationFrame', () => ++frames)
+    vi.stubGlobal('cancelAnimationFrame', () => undefined)
   })
 
   afterEach(() => {
     act(() => root.unmount())
     container.remove()
     vi.unstubAllGlobals()
-    vi.restoreAllMocks()
   })
 
   function renderProbe(props: ProbeProps): void {
@@ -164,74 +114,45 @@ describe('useChartExpansion', () => {
     })
   }
 
-  function advanceFrame(time: number): void {
-    now = time
-    const pending = [...frameCallbacks.values()]
-    frameCallbacks.clear()
+  function toggle(): void {
     act(() => {
-      pending.forEach(callback => callback(time))
+      ;(container.querySelector('button') as HTMLButtonElement).click()
     })
   }
 
-  it('animates the +48px endpoints and reverses from an intermediate frame', () => {
-    renderProbe({ identity: 'channel:stream-a:vod-a', reducedMotion: false })
+  it('settles Expand and Reset at the +48px endpoints in one render each', () => {
+    renderProbe({ identity: 'channel:stream-a:vod-a' })
     expect(readProbe(container)).toEqual({ expanded: false, height: 184, progress: 0 })
 
-    act(() => {
-      ;(container.querySelector('button') as HTMLButtonElement).click()
-    })
-    expect(readProbe(container)).toEqual({ expanded: true, height: 184, progress: 0 })
-
-    advanceFrame(60)
-    const midpoint = readProbe(container)
-    advanceFrame(120)
-    const later = readProbe(container)
-    expect(later.height).toBeGreaterThan(midpoint.height)
-    expect(later.progress).toBeGreaterThan(midpoint.progress)
-    advanceFrame(180)
+    const before = probeRenders
+    toggle()
     expect(readProbe(container)).toEqual({ expanded: true, height: 232, progress: 1 })
+    expect(probeRenders - before).toBe(1)
 
-    act(() => {
-      ;(container.querySelector('button') as HTMLButtonElement).click()
-    })
-    expect(readProbe(container)).toEqual({ expanded: false, height: 232, progress: 1 })
-    advanceFrame(240)
-    const reversing = readProbe(container)
-    expect(reversing.height).toBeLessThan(232)
-    expect(reversing.height).toBeGreaterThan(184)
-    advanceFrame(360)
+    toggle()
     expect(readProbe(container)).toEqual({ expanded: false, height: 184, progress: 0 })
-  })
-
-  it('applies a reduced-motion change immediately at the current target', () => {
-    renderProbe({ identity: 'channel:stream-a:vod-a', reducedMotion: false })
-    act(() => {
-      ;(container.querySelector('button') as HTMLButtonElement).click()
-    })
-    advanceFrame(60)
-
-    renderProbe({ identity: 'channel:stream-a:vod-a', reducedMotion: true })
-    expect(readProbe(container)).toEqual({ expanded: true, height: 232, progress: 1 })
-    expect(frameCallbacks.size).toBe(0)
-
-    act(() => {
-      ;(container.querySelector('button') as HTMLButtonElement).click()
-    })
-    expect(readProbe(container)).toEqual({ expanded: false, height: 184, progress: 0 })
+    expect(probeRenders - before).toBe(2)
+    // The shell's CSS transition reveals the height; nothing runs per frame.
+    expect(frames).toBe(0)
   })
 
   it('resets identity atomically before the next stream/VOD can paint', () => {
-    renderProbe({ identity: 'channel:stream-a:vod-a', reducedMotion: false })
-    act(() => {
-      ;(container.querySelector('button') as HTMLButtonElement).click()
-    })
-    advanceFrame(60)
-    expect(readProbe(container).progress).toBeGreaterThan(0)
+    renderProbe({ identity: 'channel:stream-a:vod-a' })
+    toggle()
+    expect(readProbe(container).progress).toBe(1)
 
-    renderProbe({ identity: 'channel:stream-b:vod-b', reducedMotion: false })
+    renderProbe({ identity: 'channel:stream-b:vod-b' })
     expect(readProbe(container)).toEqual({ expanded: false, height: 184, progress: 0 })
-    advanceFrame(240)
-    expect(readProbe(container)).toEqual({ expanded: false, height: 184, progress: 0 })
+    toggle()
+    expect(readProbe(container)).toEqual({ expanded: true, height: 232, progress: 1 })
+  })
+
+  it('reveals the new height with a 180 ms shell transition that reduced motion removes', () => {
+    expect(panelRule('pulse-oc')).toContain(
+      'transition: height var(--pulse-motion-data, 180ms) var(--pulse-ease-out, cubic-bezier(0.2, 0, 0, 1)), min-height',
+    )
+    const reducedMotionStyles = shadowStyles.slice(shadowStyles.indexOf('@media (prefers-reduced-motion: reduce)'))
+    expect(reducedMotionStyles).toContain('transition-duration: 0.01ms !important;')
   })
 })
 
@@ -285,8 +206,11 @@ describe('chart shells and controls', () => {
     expect(html).toContain('data-chart-viewer-lane="true"')
     expect(html).toContain('data-chart-viewer-strip-share="0.28"')
     // Nothing hovered: the readout is one quiet line, not "Viewers Unavailable".
-    expect(html).toContain('Hover the chart to inspect a minute.')
-    expect(html).not.toContain('Unavailable')
+    // (The games strip above it may still say Unavailable: its card keeps its height.)
+    const readoutStart = html.indexOf('data-chart-readout="true"')
+    const readout = html.slice(readoutStart, html.indexOf('</div>', readoutStart))
+    expect(readout).toContain('Hover the chart to inspect a minute.')
+    expect(readout).not.toContain('Unavailable')
   })
 
   it('keeps populated, loading, and empty shells at the same animated height', () => {
@@ -455,10 +379,10 @@ describe('interactive chart controls', () => {
   }
 
   it('keeps live and recap Expand/Reset active styling, focus, and ARIA in sync', () => {
-    // The recap chart styles its buttons from shadow CSS under .pulse-rc; the live band inline.
+    // Both charts style their Spikes and Expand buttons from the same shadow CSS.
     const css = panelComponentCss()
-    expect(css).toContain('.pulse-rc .pulse-chart-toggle-btn, .pulse-rc .pulse-chart-expand-btn { background: rgba(255, 255, 255, 0.05);')
-    expect(css).toContain('.pulse-rc .pulse-chart-toggle-btn-active, .pulse-rc .pulse-chart-expand-btn-active { background: rgba(139, 92, 246, 0.12);')
+    expect(css).toContain('  .pulse-chart-toggle-btn, .pulse-chart-expand-btn { background: rgba(255, 255, 255, 0.05);')
+    expect(css).toContain('  .pulse-chart-toggle-btn-active, .pulse-chart-expand-btn-active { background: rgba(139, 92, 246, 0.12);')
     const charts = [
       <LiveStatsBand payload={makePayload()} backendUrl="https://api.example.test" />,
       <RecapTimelineChart
@@ -480,17 +404,17 @@ describe('interactive chart controls', () => {
       act(() => button.click())
       expect(document.activeElement).toBe(button)
       expect(button.getAttribute('aria-expanded')).toBe('true')
-      expect(button.getAttribute('aria-label')).toBe('Reset stream activity chart')
+      expect(button.getAttribute('aria-label')).toBe('Collapse stream activity chart')
       expect(button.classList.contains('pulse-chart-expand-btn-active')).toBe(true)
-      const inline = button.closest('.pulse-rc') == null
-      if (inline) expect(button.style.background).toBe('rgba(139, 92, 246, 0.12)')
+      // The look comes from the shared class, never an inline style.
+      expect(button.style.background).toBe('')
 
       act(() => button.click())
       expect(document.activeElement).toBe(button)
       expect(button.getAttribute('aria-expanded')).toBe('false')
       expect(button.getAttribute('aria-label')).toBe('Expand stream activity chart')
       expect(button.classList.contains('pulse-chart-expand-btn-active')).toBe(false)
-      if (inline) expect(button.style.background).toBe(tone('rgba(255, 255, 255, 0.05)'))
+      expect(button.style.background).toBe('')
     }
   })
 })

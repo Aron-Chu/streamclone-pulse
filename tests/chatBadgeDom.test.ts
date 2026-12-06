@@ -282,8 +282,10 @@ describe('Seen in chat stylesheet', () => {
 
 describe('Seen in chat decorator: static guarantees', () => {
   it('never reads layout or writes HTML strings (no forced reflow, no injected markup)', () => {
-    const files = readdirSync(resolve(root, 'src/content')).filter(file => /^chatBadge/.test(file))
+    // Chat effects (and the line locator both share) keep the same guarantees.
+    const files = readdirSync(resolve(root, 'src/content')).filter(file => /^(chatBadge|chatEffects|chatLines)/.test(file))
     expect(files).toContain('chatBadgeDom.ts')
+    expect(files).toEqual(expect.arrayContaining(['chatEffects.ts', 'chatEffectsDom.ts', 'chatLines.ts']))
     for (const file of files) {
       const source = readFileSync(resolve(root, 'src/content', file), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')
       expect(source, file).not.toMatch(/getBoundingClientRect|offset[A-Z]|client[A-Z]|scroll[A-Z]|getComputedStyle|innerHTML|outerHTML|insertAdjacentHTML|document\.write/)

@@ -160,14 +160,14 @@ describe('supporter recognition', () => {
     const free = render(<StreamPulseTitleBlock statusLabel="Live chart" statusTone="live" />)
     expect(free.querySelector('.pulse-crest')).toBeNull()
     expect(free.querySelector('h2')!.classList.contains('pulse-paint')).toBe(false)
-    expect(free.querySelector('h2')!.textContent).toBe('Stream Pulse')
+    expect(free.querySelector('h2')!.textContent).toBe('StreamPulse')
     expect(free.textContent).toContain('Live chart')
 
     const supporter = render(<StreamPulseTitleBlock finish="glass" tenure="12m" paint={{ wave: 'aurora', sheen: 'glint' }} statusLabel="Live chart" statusTone="live" />)
     expect(supporter.querySelector('.pulse-crest')!.getAttribute('data-tenure')).toBe('12m')
     const title = supporter.querySelector('h2')!
     expect(title.classList.contains('pulse-paint')).toBe(true)
-    expect(title.dataset).toMatchObject({ finish: 'glass', wave: 'aurora', sheen: 'glint', text: 'Stream Pulse' })
+    expect(title.dataset).toMatchObject({ finish: 'glass', wave: 'aurora', sheen: 'glint', text: 'StreamPulse' })
     expect(supporter.textContent).toContain('Live chart')
 
     // Before the worker reports a support count, the crest starts at the first stage.
