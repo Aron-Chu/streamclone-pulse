@@ -502,9 +502,10 @@ export default function Privacy() {
             kept in this browser profile: the moments you watch when you turn on history (off by
             default, kept for the retention period you choose), the notes you add to saved moments, and
             bookmarks you save while no account is linked (channel, stream or VOD, time offset and label).
-            These records do not sync through your browser profile. If you previously linked a StreamPulse
-            account in Chrome or Edge and turn on account history sync, eligible watched jumps are also
-            sent to StreamPulse when the service supports sync. Notes and saved pictures stay in this browser.
+            These records do not sync through your browser profile. If you use the Chrome Web Store build
+            (including in Brave) or the Edge Add-ons build, you can turn on account history sync for a
+            previously linked StreamPulse account. When you turn it on and the service supports sync,
+            the extension sends eligible watched jumps to StreamPulse. Notes and saved pictures stay in this browser.
             Incognito windows neither read these records nor add to them. Removing a save, clearing
             history in My Moments or uninstalling the extension deletes the local copy. Bookmarks saved while
             an account is linked are stored by StreamPulse with that account.
