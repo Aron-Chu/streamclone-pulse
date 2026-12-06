@@ -3,6 +3,7 @@ import type { CreatePulseBookmarkInput, PulseBookmark } from '../shared/messages
 import type { DeviceBookmark, FirstSignInAnswer } from '../shared/myMoments.ts'
 import type { BackupMoment } from '../shared/myMomentsBackup.ts'
 import { keptVodOriginDelta } from '../shared/vodOriginAlignment.ts'
+import { keptGame, type KeptGame } from '../shared/keptGame.ts'
 import { replayAvailability, type LibraryMoment, type LibraryPreferences } from '../ui/library/model.ts'
 import type { AccountHistorySync } from './historySync.ts'
 import { streamKey } from './bookmarkReplay.ts'
@@ -32,6 +33,11 @@ export interface PersonalData {
    * hosted bookmark has no field for it; saves made elsewhere have none.
    */
   replayDeltas?: Record<string, { vodId: string; seconds: number }>
+  /**
+   * Account scopes only: the game the panel showed when this device saved a
+   * hosted bookmark, by bookmark id. Never posted; saves made elsewhere have none.
+   */
+  saveGames?: Record<string, KeptGame>
   /**
    * The `|local` scope only: the Twitch accounts that signed in on this
    * browser, oldest first, and each one's answer to the one-time "move this
@@ -76,7 +82,7 @@ export function prunePersonalData(data: PersonalData, now: number): PersonalData
  * list. Rows must pass the hosted page parser, so an import can post them as-is.
  */
 export function addDeviceBookmark(data: PersonalData, input: Pick<CreatePulseBookmarkInput, 'login' | 'streamId' | 'vodId' | 'offsetSeconds' | 'label'>
-  & { vodOriginDeltaSeconds?: number }, now: number): PersonalData {
+  & { vodOriginDeltaSeconds?: number; game?: unknown }, now: number): PersonalData {
   const at = new Date(now).toISOString()
   const [bookmark] = parseBookmarkPage({ items: [{ id: `local:${crypto.randomUUID()}`, login: input.login, offsetSeconds: Math.floor(input.offsetSeconds),
     label: (input.label ?? '').slice(0, 160), notes: '', source: 'extension', createdAt: at, updatedAt: at,
@@ -85,7 +91,14 @@ export function addDeviceBookmark(data: PersonalData, input: Pick<CreatePulseBoo
   if (data.bookmarks.some(b => bookmarkIdentity(b) === bookmarkIdentity(bookmark))) return data
   // Only beside the VOD id it was reported for.
   const delta = bookmark.vodId ? keptVodOriginDelta(input.vodOriginDeltaSeconds) : undefined
-  return { ...data, bookmarks: [...data.bookmarks, delta === undefined ? bookmark : { ...bookmark, vodOriginDeltaSeconds: delta }] }
+  const game = keptGame(input.game)
+  return { ...data, bookmarks: [...data.bookmarks, { ...bookmark, ...(delta === undefined ? {} : { vodOriginDeltaSeconds: delta }), ...(game ? { game } : {}) }] }
+}
+/** Keeps the game of a hosted save this device made; a game already kept stays. */
+export function keepSaveGame(data: PersonalData, id: string, raw: unknown): PersonalData {
+  const game = keptGame(raw)
+  if (!game || data.saveGames?.[id]) return data
+  return { ...data, saveGames: { ...data.saveGames, [id]: game } }
 }
 /** Keeps the delta of a hosted save this device made; a delta already kept stays. */
 export function keepReplayDelta(data: PersonalData, id: string, vodId: string | undefined, raw: unknown): PersonalData {
@@ -169,7 +182,10 @@ export function noteFirstSignIn(data: PersonalData, accountId: string, answer?: 
 export function recordWatched(data: PersonalData, moment: LibraryMoment, epoch: number, now: number): PersonalData {
   const next = prunePersonalData(data, now)
   if (!data.preferences.captureHistory || data.epoch !== epoch) return next
-  const entry = { ...moment, jumpedAt: now, historyExpiresAt: now + data.preferences.retentionDays * 86400000 }
+  // A watch without a game keeps the one an earlier watch of the same moment kept.
+  const { game: rawGame, ...rest } = moment
+  const game = keptGame(rawGame) ?? next.history.find(m => m.id === moment.id)?.game
+  const entry = { ...rest, ...(game ? { game } : {}), jumpedAt: now, historyExpiresAt: now + data.preferences.retentionDays * 86400000 }
   const sync = next.accountSync
   // While the account syncs, the jump waits in the queue until it is sent.
   const key = `${entry.channel}:${entry.streamId || entry.vodId}:${Math.floor(entry.offsetSeconds ?? 0)}`

@@ -20,7 +20,7 @@
  * darken until they keep 4.5:1 on #efeff1, Twitch's darkest light surface.
  */
 
-import { CHART_LANE, CHART_SIGNAL } from './chartTheme.ts'
+import { CHART_LANE, CHART_LIGHT_CHAT, CHART_SIGNAL } from './chartTheme.ts'
 
 /** Panel host only: the tab strip host keeps its own hand-made light rules. */
 export const LIGHT_HOST = '#streamclone-pulse-root[data-twitch-theme=light]'
@@ -373,6 +373,10 @@ export const TWITCH_LIGHT_SNAP: Record<string, string> = {
   '#fafafc': '#0e0e10', // textPrimary -> Twitch ink
   '#fafafa': '#0e0e10', // the title's own white -> Twitch ink
   '#a1a1b2': '#53535f', // textSecondary -> Twitch secondary ink
+  // The Live pill's ink sits on its own green tint, not #efeff1: the remap's
+  // green kept only 4.43:1 there. One step darker than the light chart's live
+  // green (#15803d) keeps 5.5:1 on the tint.
+  'rgba(187, 247, 208, 0.95)': '#166534',
 }
 
 export function lightTokenCss(tokens: { tone: Iterable<string>; ink: Iterable<string> }): string {
@@ -398,19 +402,14 @@ export function lightTokenCss(tokens: { tone: Iterable<string>; ink: Iterable<st
  */
 export const LIGHT_ACCENT_INKS = {
   aurora: { ink: '#5b21b6', soft: '#6d28d9', light: '#7c3aed' },
-  emerald: { ink: '#065f46', soft: '#047857', light: '#047857' },
-  volt: { ink: '#9a3412', soft: '#c2410c', light: '#c2410c' },
-  azure: { ink: '#155e75', soft: '#0e7490', light: '#0e7490' },
 } as const
 
 const rgbList = (hex: string) => parseColour(hex)!.rgb.join(',')
 
+/** Violet is the only accent (the reader's paints only the tab and Hub), so light mode needs violet's inks alone. */
 function accentInkCss(): string {
-  return Object.entries(LIGHT_ACCENT_INKS).map(([accent, { ink, soft, light }]) => {
-    // Aurora is also the default before the accent attribute lands.
-    const selector = accent === 'aurora' ? HOST : `:host(${LIGHT_HOST}[data-pulse-accent=${accent}])`
-    return `${selector}{--pulse-accent-ink:${ink};--pulse-accent-soft:${soft};--pulse-accent-light:${light};--pulse-accent-soft-rgb:${rgbList(soft)};--pulse-accent-light-rgb:${rgbList(light)}}`
-  }).join('')
+  const { ink, soft, light } = LIGHT_ACCENT_INKS.aurora
+  return `${HOST}{--pulse-accent-ink:${ink};--pulse-accent-soft:${soft};--pulse-accent-light:${light};--pulse-accent-soft-rgb:${rgbList(soft)};--pulse-accent-light-rgb:${rgbList(light)}}`
 }
 
 /** Chart ground and lanes, matched against the board's a-chart mock. */
@@ -427,7 +426,7 @@ export const LIGHT_CHART = {
  */
 export const LIGHT_CHART_SVG: Record<string, string> = {
   [CHART_SIGNAL.viewers]: '#0e7490',
-  [CHART_SIGNAL.chat]: '#7c3aed',
+  [CHART_SIGNAL.chat]: CHART_LIGHT_CHAT,
   [CHART_LANE.chatTrend]: '#6d28d9',
   [CHART_SIGNAL.emotes]: '#047857',
   [CHART_SIGNAL.heat]: '#b45309',
@@ -469,15 +468,14 @@ function chartSvgCss(): string {
 }
 
 /**
- * The Supporter card's link takes its colour from the shown paint (--spk-fin,
- * set at runtime by the card's own chunk). Every paint is a pale tint, so light
- * mode mixes it toward Twitch ink; where color-mix is missing (Chrome < 111)
- * the declaration drops to the card's inherited ink.
+ * Emote rain's faces draw their eyes and mouth in the canvas colour, which the
+ * remap turns white. The faces keep their own dark features on a light page.
  */
-const SUPPORTER_LINK = `${HOST} .pulse-supporter-cta-head span{color:color-mix(in oklab,var(--spk-fin,#efc96a) 45%,#0e0e10)}`
+export const LIGHT_FACE_FEATURES = '#0b0b0f'
+const RAIN_FACES = `${HOST} .pulse-banner-art .pulse-face-feature{fill:${LIGHT_FACE_FEATURES}}${HOST} .pulse-banner-art .pulse-face-line{stroke:${LIGHT_FACE_FEATURES}}`
 
 export function twitchLightOverrides(): string {
-  return `${accentInkCss()}${HOST}{--pulse-chart-bg:${LIGHT_CHART.background}}${chartSvgCss()}${SUPPORTER_LINK}`
+  return `${accentInkCss()}${HOST}{--pulse-chart-bg:${LIGHT_CHART.background}}${chartSvgCss()}${RAIN_FACES}`
 }
 
 /** Everything content/shadow.css appends for Twitch light mode. */

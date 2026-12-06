@@ -2,7 +2,8 @@ import { readPrivateRecord, writePrivateRecord } from './privateExtensionStorage
 import { DEFAULT_BACKEND_URL, getBackendUrl, getSupporterLookExtras, setSupporterLookExtras } from '../shared/storage.ts'
 import { ACCOUNT_REVISION_KEY, SUPPORTER_REVISION_KEY } from '../shared/supporterAccount.ts'
 import { TWITCH_SIGNIN_ENABLED, type TwitchSignInMode, type TwitchStepUpResult } from '../shared/twitchSignIn.ts'
-import { AccountRequestNotSent, SupporterAccountCoordinator } from './supporterAccount.ts'
+import { AccountRequestNotSent } from './supporterAccount.ts'
+import { HoldingSupporterAccount } from './supporterHeldRead.ts'
 import { SupporterPayFirstCoordinator } from './supporterPayFirst.ts'
 
 /**
@@ -30,8 +31,8 @@ const FINISH_INTENT_KEY = 'supporter-finish-intent'
 const INSTALLATION_KEY = 'supporter-installation-key'
 const JOURNEY_KEY = 'supporter-pay-first'
 async function access(write: boolean, value?: unknown, key: string = DEFAULT_BACKEND_URL): Promise<unknown> {
-  // The unpacked local sandbox has no access to the production record or any
-  // bootstrap/restore key kept by a development build with the usual origin.
+  // The unpacked local sandbox has no access to the production record or the
+  // installation key a development build with the usual origin kept.
   const privateKey = ACCOUNT_BACKEND_URL === DEFAULT_BACKEND_URL ? key : `${ACCOUNT_BACKEND_URL}:${key}`
   return write ? writePrivateRecord(privateKey, value) : readPrivateRecord(privateKey)
 }
@@ -51,7 +52,8 @@ export const twitchSignInMetaRecord = {
   read: () => access(false, undefined, TWITCH_SIGN_IN_META_KEY),
   write: async (value: unknown) => { await access(true, value, TWITCH_SIGN_IN_META_KEY) },
 }
-export const supporterAccount = new SupporterAccountCoordinator({
+// It holds its last membership read, so a page answering the change signal never reads again.
+export const supporterAccount = new HoldingSupporterAccount({
   // Only an invalidation signal is public, never an account ID or credential.
   identityChanged: async () => { await supporterPayFirst.reconcileIdentity(); await chrome.storage.local.set({ [ACCOUNT_REVISION_KEY]: crypto.randomUUID() }) },
   projectionChanged: async () => { await chrome.storage.local.set({ [SUPPORTER_REVISION_KEY]: crypto.randomUUID() }) },
@@ -69,10 +71,9 @@ export const supporterAccount = new SupporterAccountCoordinator({
   write: async value => { await access(true, value) },
   request: accountRequest,
 })
-/** Network budget includes the deliberately indistinguishable restore response. */
+/** Creating a Stripe session gets a longer network budget than other account requests. */
 export function accountRequestDeadlineMs(path: string): number {
-  return path === '/v1/billing/checkout' || path === '/v1/billing/portal' ? 40_000
-    : path === '/v1/account/restores' ? 25_000 : 12_000
+  return path === '/v1/billing/checkout' || path === '/v1/billing/portal' ? 40_000 : 12_000
 }
 export async function accountRequest(path: string, body?: Record<string, unknown>, bearer?: string): Promise<{ status: number; body: unknown; retryAfterMs?: number }> {
     if (!await accountRequestsAllowed()) throw new AccountRequestNotSent('account_hosted_only')
@@ -132,6 +133,13 @@ export function watchPendingLink(): void {
     linkWatch = setTimeout(() => { void tick() }, LINK_WATCH_MS)
   }
   linkWatch = setTimeout(() => { void tick() }, LINK_WATCH_MS)
+}
+/**
+ * Worker start: drop what an older version kept for the retired pay-first
+ * flows (Restore with email secrets, a never-confirmed installation key).
+ */
+export async function retireSupporterLeftovers(): Promise<void> {
+  await Promise.all([supporterPayFirst.retireRestoreLeftovers(), supporterAccount.clearUnclaimedInstallationKey()])
 }
 /** A worker that restarted mid-link resumes collecting it. */
 export async function resumePendingLink(): Promise<void> {

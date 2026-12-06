@@ -36,7 +36,7 @@ test('Twitch content scripts cannot invoke the account transport', async ({ exte
       entitlement: await chrome.runtime.sendMessage({ type: 'SUPPORTER_ENTITLEMENT' }),
       equip: await chrome.runtime.sendMessage({ type: 'SUPPORTER_COSMETICS', enabled: true, finish: 'halo' }),
       checkout: await chrome.runtime.sendMessage({ type: 'SUPPORTER_BILLING', action: 'checkout' }),
-      restore: await chrome.runtime.sendMessage({ type: 'SUPPORTER_RESTORE', action: 'start', email: 'payer@example.test' }),
+      restore: await chrome.runtime.sendMessage({ type: 'SUPPORTER_RESTORE', action: 'start' }),
       devices: await chrome.runtime.sendMessage({ type: 'SUPPORTER_DEVICES', action: 'list' }),
       appearance: await chrome.runtime.sendMessage({ type: 'SUPPORTER_APPEARANCE' }),
     }) })
@@ -72,7 +72,12 @@ test('packaged disconnect keeps private retry authority across settings reload',
   expect(JSON.stringify(status)).not.toContain('a'.repeat(64))
   available = true
   await extension.page.getByRole('button', { name: 'Retry sign out', exact: true }).click()
-  await expect(extension.page.locator('[data-journey-state="signed-out"]')).toBeVisible()
+  // Signed out with Twitch sign-in off nothing is on sale: the banner says so (A, 1 Dec), and the journey,
+  // kept hidden in the page, reads signed-out.
+  await expect(extension.page.locator('[data-journey-state="signed-out"]')).toBeAttached()
+  // A (1 Dec): the banner is always there; with nothing on sale it says so once, and no member card.
+  await expect(extension.page.locator('[data-supporter-card="offer"] .pulse-supporter-stage-status')).toHaveText('Supporter isn\'t on sale yet. You can try every look now.')
+  await expect(extension.page.locator('[data-supporter-card="member"]')).toHaveCount(0)
 })
 
 test('the worker collects a website approval by itself after settings close', async ({ extension, prepare }) => {

@@ -435,8 +435,17 @@ export function pickChatColumn<T extends { rect: RectLike }>(
   return null
 }
 
+/**
+ * Twitch chat lines carry aria-label="user: text", so the aria-label column
+ * fallbacks also match any line that says "chat". A line is never the column.
+ */
+function outsideMessageList(element: Element): boolean {
+  return !matchesAnySelectorAncestry(element, CHAT_MESSAGE_LIST_IGNORE_SELECTORS)
+}
+
 function collectCandidates(doc: Document): ChatColumnCandidate[] {
   return [...new Set(queryAll(doc, CHAT_COLUMN_SELECTORS))]
+    .filter(outsideMessageList)
     .map(element => ({ element, rect: element.getBoundingClientRect() }))
 }
 
@@ -1170,103 +1179,17 @@ export function createBoundedRemeasureScheduler(
   return { schedule, dispose }
 }
 
-function chatGeometryObservationTargets(
+export function chatGeometryObservationTargets(
   doc: Document,
   column: Element | null,
 ): Element[] {
   // The header row can sit outside the column element, inside the chat stack.
+  // Chat lines are left out: each new one would change the target set, and
+  // re-observing fires the ResizeObserver, which starts another measure burst.
   const targets = queryAll(column?.closest?.(CHAT_SCOPE_SELECTOR) ?? column ?? doc, CHAT_GEOMETRY_SELECTORS)
+    .filter(outsideMessageList)
   if (column) targets.unshift(column)
   return [...new Set(targets)]
-}
-
-/**
- * Observe the chat column rect and invoke `cb` with the latest snapshot, or null
- * when the column disappears (popout/theater/layout change). Combines a
- * ResizeObserver on the found element, a MutationObserver on the body, window
- * resize/scroll, a throttled rAF re-measure, and a low-frequency interval as a
- * safety net. Returns a cleanup function.
- */
-export function observeChatRect(cb: (rect: DOMRect | null) => void): () => void {
-  let lastKey: string | null = null
-  let observedTargets: Element[] = []
-  let singleRafId: number | null = null
-  let disposed = false
-
-  function syncObservedTargets(column: Element | null): void {
-    const nextTargets = chatGeometryObservationTargets(document, column)
-    if (
-      nextTargets.length === observedTargets.length
-      && nextTargets.every((element, index) => element === observedTargets[index])
-    ) {
-      return
-    }
-    resizeObserver?.disconnect()
-    observedTargets = nextTargets
-    for (const element of observedTargets) resizeObserver?.observe(element)
-  }
-
-  function measure(): void {
-    if (disposed) return
-    const resolved = resolveChatColumn()
-    const rect = resolved?.rect ?? null
-    syncObservedTargets(resolved?.element ?? null)
-
-    const key = rectKey(rect)
-    if (key !== lastKey) {
-      lastKey = key
-      cb(rect)
-    }
-  }
-
-  const remeasurer = createBoundedRemeasureScheduler(measure, {
-    now: () => Date.now(),
-    requestAnimationFrame: callback => window.requestAnimationFrame(callback),
-    cancelAnimationFrame: id => window.cancelAnimationFrame(id),
-    setTimeout: (callback, ms) => window.setTimeout(callback, ms),
-    clearTimeout: id => window.clearTimeout(id),
-  })
-  const scheduleMeasure = () => remeasurer.schedule()
-  const scheduleSingleMeasure = () => {
-    if (disposed || singleRafId !== null) return
-    singleRafId = window.requestAnimationFrame(() => {
-      singleRafId = null
-      measure()
-    })
-  }
-
-  const resizeObserver =
-    typeof ResizeObserver !== 'undefined' ? new ResizeObserver(scheduleMeasure) : null
-
-  const mutationObserver = new MutationObserver(mutations => {
-    if (shouldScheduleChatGeometryFromMutations(mutations)) scheduleMeasure()
-  })
-  if (document.body) {
-    mutationObserver.observe(document.body, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: [...CHAT_GEOMETRY_ATTRIBUTE_FILTER],
-    })
-  }
-
-  window.addEventListener('resize', scheduleMeasure, { passive: true })
-  window.addEventListener('scroll', scheduleSingleMeasure, { passive: true, capture: true })
-  const intervalId = window.setInterval(measure, PERIODIC_REMEASURE_MS)
-
-  measure()
-
-  return () => {
-    disposed = true
-    remeasurer.dispose()
-    if (singleRafId !== null) window.cancelAnimationFrame(singleRafId)
-    singleRafId = null
-    window.clearInterval(intervalId)
-    window.removeEventListener('resize', scheduleMeasure)
-    window.removeEventListener('scroll', scheduleSingleMeasure, { capture: true } as EventListenerOptions)
-    mutationObserver.disconnect()
-    resizeObserver?.disconnect()
-  }
 }
 
 /**
@@ -1305,11 +1228,17 @@ function holdsPlacedLayout(
  * Twitch's CSS transitions still produce a stable snapshot on any refresh rate.
  *
  * Triggers: a ResizeObserver on the column, header and composer; the filtered
- * body MutationObserver; window resize; a 250 ms check of the column's own
- * rect, which catches moves without a resize (an ancestor transform, theatre
- * or side-nav transitions, a page scroll); and a full measure every 2 s.
- * There is no scroll listener: Twitch scrolls its chat list on every message,
- * and none of those scrolls can move the column.
+ * body MutationObserver; window resize; a page scroll, looked at once a frame
+ * in a rAF (which runs before that frame paints, so the fixed hosts move in
+ * the same frame as the page): it reads only the column's rect and measures
+ * the layout again only when the column moved; a 250 ms check of the
+ * column's own rect, which catches moves without a resize (an ancestor
+ * transform, theatre or side-nav transitions); and a full measure every 2 s.
+ * The scroll listener is on the window without capture, so it hears only the
+ * page's own scroll: Twitch scrolls its chat list on every message, and those
+ * element scrolls (which cannot move the column) never reach it. Before it,
+ * a page scroll waited for the 250 ms check, and the panel sat at its old
+ * place, then jumped by the scrolled distance.
  *
  * When the layout turns null while the column is missing from a page with chat
  * (a chat remount) or still usable (a brief header/composer gap), the last
@@ -1347,12 +1276,14 @@ export function observeChatSnapLayout(
     for (const element of observedTargets) resizeObserver?.observe(element)
   }
 
-  function measure(): void {
+  function measure(): void { place(true) }
+
+  function place(syncTargets: boolean): void {
     if (disposed) return
     const resolved = resolveChatColumn()
     column = resolved?.element ?? null
     columnKey = rectKey(resolved?.rect ?? null)
-    syncObservedTargets()
+    if (syncTargets) syncObservedTargets()
     const layout = resolved && snapLayoutFor(chatMeasure(document, resolved)!)
     if (lastLayout && holdsPlacedLayout(lastLayout, layout, !!resolved)) {
       // The tick below keeps measuring while a hold runs, then this drops it.
@@ -1395,12 +1326,36 @@ export function observeChatSnapLayout(
   }
 
   window.addEventListener('resize', scheduleMeasure, { passive: true })
+  // A page scroll is looked at once a frame, in a rAF that runs before that
+  // frame paints, so the fixed hosts stay on the column through the scroll
+  // instead of a tick later. Only the column's rect is read; the layout is
+  // measured again (without re-checking what is observed, and with no burst)
+  // only when the column moved or is gone.
+  let scrollFrame = 0
+  const onScroll = () => {
+    if (scrollFrame) return
+    scrollFrame = window.requestAnimationFrame(() => {
+      scrollFrame = 0
+      if (disposed) return
+      if (column?.isConnected && rectKey(column.getBoundingClientRect()) === columnKey) return
+      place(false)
+    })
+  }
+  window.addEventListener('scroll', onScroll, { passive: true })
   // One rect read per tick; a moved (or detached) column starts a burst. A
   // full measure runs every 2 s, and on every tick while a hold runs.
   const intervalId = window.setInterval(() => {
+    // A hidden tab paints nothing: no rect reads until it shows again.
+    if (document.hidden) return
     if (holdUntil || ++ticks % (PERIODIC_REMEASURE_MS / CHAT_MOVE_CHECK_MS) === 0) measure()
     else if (column && rectKey(column.getBoundingClientRect()) !== columnKey) scheduleMeasure()
   }, CHAT_MOVE_CHECK_MS)
+  // The ticks skip a hidden tab, so a tab that shows again measures at once
+  // instead of waiting up to 2 s for the next full measure.
+  const onVisible = (): void => {
+    if (!document.hidden) measure()
+  }
+  document.addEventListener('visibilitychange', onVisible)
 
   measure()
 
@@ -1408,7 +1363,10 @@ export function observeChatSnapLayout(
     disposed = true
     remeasurer.dispose()
     window.clearInterval(intervalId)
+    document.removeEventListener('visibilitychange', onVisible)
+    window.cancelAnimationFrame(scrollFrame)
     window.removeEventListener('resize', scheduleMeasure)
+    window.removeEventListener('scroll', onScroll)
     mutationObserver.disconnect()
     resizeObserver?.disconnect()
   }

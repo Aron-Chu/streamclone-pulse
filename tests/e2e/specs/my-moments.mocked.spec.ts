@@ -1,12 +1,6 @@
-import type { Page } from '@playwright/test'
 import { test, expect } from '../helpers/testFixtures.ts'
 import { openTwitchChannel } from '../helpers/mockTwitch.ts'
-
-/** Opens a row's ⋯ (H2: Preview when it is not the main button, notes, Analytics) unless it is open already. */
-async function openMore(page: Page, title: string) {
-  const summary = page.locator(`summary[aria-label="More actions: ${title}"]`)
-  if (!await summary.evaluate(s => (s.parentElement as HTMLDetailsElement).open)) await summary.click()
-}
+import { expectNote, historyRows, openMomentMenu, savedCards } from '../helpers/myMomentsPage.ts'
 
 test('packaged My Moments retains notes, separates consent and clears history without bookmarks', async ({extension,prepare}, testInfo) => {
   // Three account links each require a five-second poll cooldown.
@@ -48,7 +42,7 @@ test('packaged My Moments retains notes, separates consent and clears history wi
     }
     await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({items})})
   })
-  // PV-1: Preview reads the bookmark's minute from the public minutes route, by stream id and offset, with no credential.
+  // PV-1: the card reads the bookmark's minute from the public minutes route, by stream id and offset, with no credential.
   const minuteReads: string[] = []
   await extension.context.route('https://api.streampulse.stream/v1/portal/analytics/streams/*/minutes**', async route => {
     expect(route.request().headers().authorization).toBeUndefined()
@@ -68,41 +62,34 @@ test('packaged My Moments retains notes, separates consent and clears history wi
       return response.account.state
     }, { timeout: 15000, intervals: [1000] }).toBe('linked')
   }
-  await expect(page.getByText('Bookmarks are saved on this device', { exact: true })).toBeVisible()
+  // The intro already says saves stay in this browser, so no box repeats it (F4).
+  await expect(page.getByText(/Bookmarks are free and stay in this browser/)).toBeVisible()
+  await expect(page.getByText('Saved on this device', { exact: true })).toHaveCount(0)
   // Sign-in is compiled off: no account to promise, connect to or retry.
-  await expect(page.getByText(/Accounts are coming with Continue with Twitch/).first()).toBeVisible()
+  await expect(page.getByText(/Accounts are coming/)).toHaveCount(0)
   await expect(page.getByText(/free Pulse account/)).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Connect account', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Retry', exact: true })).toHaveCount(0)
   await link()
   await expect(page.getByRole('heading',{name:'My Moments',exact:true})).toBeVisible()
   await expect(page.getByText('Saved comeback',{exact:true})).toBeVisible()
-  // H2: a replay that plays is watched from the row; Preview moves under ⋯.
-  const comeback = page.getByRole('listitem').filter({ hasText: 'Saved comeback' })
-  await expect(comeback.locator('.pl-chip')).toHaveText('Replay ready')
+  // ★M1: Saved is the settings window's cards; a replay that plays opens from the card.
+  const comeback = savedCards(page).filter({ hasText: 'Saved comeback' })
   await expect(comeback.getByRole('link', { name: 'Watch: Saved comeback (new tab)', exact: true })).toHaveAttribute('href', 'https://www.twitch.tv/videos/2806037629?t=100s')
-  await openMore(page, 'Saved comeback')
-  await page.getByRole('button',{name:'Preview: Saved comeback',exact:true}).click()
-  const preview=page.getByRole('dialog',{name:'Moment preview'})
-  await expect(preview.locator('.pl-moment-stats')).toContainText('2,941')
-  await expect(preview.locator('.pl-moment-stats')).toContainText('817')
-  await expect(preview.locator('.pl-moment-stats')).toContainText('604')
-  await expect(preview.locator('.pl-emote-name strong')).toHaveText(['LOL','LO','forsenCD'])
+  // The card shows its minute's chat.
+  await expect(comeback).toContainText('817 chat a minute')
   // Each account link remounts the page, so count the distinct reads, not the requests.
   expect([...new Set(minuteReads)]).toEqual(['/v1/portal/analytics/streams/123456789/minutes?afterOffset=0'])
-  await preview.getByRole('button',{name:'Close Moment preview'}).click()
-  await openMore(page, 'Saved comeback')
-  await page.getByRole('button',{name:'Edit note: Saved comeback'}).click()
+  await (await openMomentMenu(page, 'Saved comeback')).getByRole('button', { name: /^(Edit note|Note)$/ }).click()
   await page.getByLabel('Your note').fill('My note across reload')
   await page.getByRole('button',{name:'Save changes',exact:true}).click()
-  await expect(page.getByText('My note across reload',{exact:true})).toBeVisible()
+  await expectNote(page, 'My note across reload', 'Saved comeback')
   await page.reload()
-  await expect(page.getByText('My note across reload',{exact:true})).toBeVisible()
-  await page.getByRole('tab',{name:'Storage & privacy',exact:true}).click()
-  const capture=page.getByRole('checkbox',{name:/Remember watched moments/})
-  await expect(capture).not.toBeChecked()
+  await expectNote(page, 'My note across reload', 'Saved comeback')
+  const capture=page.getByRole('switch',{name:'History',exact:true})
+  await expect(capture).toHaveAttribute('aria-checked','false')
   await capture.click()
-  await expect(capture).toBeChecked()
+  await expect(capture).toHaveAttribute('aria-checked','true')
   await expect(page.getByText('Local history enabled.',{exact:false})).toBeVisible()
   const twitch=await extension.context.newPage()
   await openTwitchChannel(twitch)
@@ -121,21 +108,20 @@ test('packaged My Moments retains notes, separates consent and clears history wi
   expect(result.recorded).toEqual({ok:true})
   await page.bringToFront()
   await page.reload()
-  await page.getByRole('tab',{name:'History',exact:true}).click()
-  await expect(page.getByText('Saved comeback',{exact:true})).toBeVisible()
-  await expect(page.getByText(/^Watched \S/).first()).toBeVisible()
-  await page.getByRole('button',{name:'Save: Another watched moment',exact:true}).click()
+  // History rows show no title (★N1): each one's ··· names it, under a day header.
+  await expect(historyRows(page).getByRole('button', { name: 'More for Saved comeback', exact: true })).toBeVisible()
+  await expect(page.locator('.pulse-mm-past .pulse-mm-day h4').first()).toBeVisible()
+  await (await openMomentMenu(page, 'Another watched moment', 'history')).getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.getByText('Moment saved. It will remain when history expires.',{exact:true})).toBeVisible()
-  await page.getByRole('tab',{name:'Storage & privacy',exact:true}).click()
+  // Clear history sits with the rest of My Moments history in Privacy & data.
+  await page.getByRole('tab',{name:'Privacy & data',exact:true}).click()
   await page.getByRole('button',{name:/Clear history/}).click()
   await page.getByRole('button',{name:'Confirm change'}).click()
-  await page.getByRole('tab',{name:'Saved',exact:true}).click()
-  await expect(page.getByText('My note across reload',{exact:true})).toBeVisible()
-  await expect(page.getByText('Another watched moment',{exact:true})).toBeVisible()
-  await page.getByRole('tab',{name:'History',exact:true}).click()
+  await page.getByRole('tab',{name:'My Moments',exact:true}).click()
+  await expectNote(page, 'My note across reload', 'Saved comeback')
+  await expect(savedCards(page).filter({ hasText: 'Another watched moment' })).toBeVisible()
   await expect(page.getByRole('switch',{name:'History'})).toHaveAttribute('aria-checked','true')
-  await expect(page.getByRole('heading',{name:'Nothing yet'})).toBeVisible()
-  await page.getByRole('tab',{name:'Saved',exact:true}).click()
+  await expect(page.getByText('Nothing yet.',{exact:true})).toBeVisible()
   for(const width of [1440,390,320]) {
     await page.setViewportSize({width,height:900})
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
@@ -147,39 +133,40 @@ test('packaged My Moments retains notes, separates consent and clears history wi
   await expect(page.getByText('Could not reach StreamPulse', { exact: true })).toBeVisible()
   unavailable = false
   await page.getByRole('button', { name: 'Retry', exact: true }).click()
-  await expect(page.getByText('My note across reload', { exact: true })).toBeVisible()
-  // H2: ✕ removes at once, with Undo instead of a confirm.
-  await page.getByRole('button', { name: 'Remove: Another watched moment', exact: true }).click()
+  await expectNote(page, 'My note across reload', 'Saved comeback')
+  // Remove goes at once, with Undo instead of a confirm.
+  await (await openMomentMenu(page, 'Another watched moment')).getByRole('button', { name: 'Remove', exact: true }).click()
   await expect(page.getByText('Removed from Saved.', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeVisible()
-  await expect(page.getByText('Another watched moment', { exact: true })).toHaveCount(0)
+  await expect(savedCards(page).filter({ hasText: 'Another watched moment' })).toHaveCount(0)
   await page.reload()
-  await expect(page.getByText('Another watched moment', { exact: true })).toHaveCount(0)
-  await expect(page.getByText('My note across reload', { exact: true })).toBeVisible()
+  await expect(savedCards(page).filter({ hasText: 'Another watched moment' })).toHaveCount(0)
+  await expectNote(page, 'My note across reload', 'Saved comeback')
   const disconnected = await page.evaluate(() => chrome.runtime.sendMessage({ type: 'SUPPORTER_ACCOUNT', action: 'disconnect' }))
   expect(disconnected.account.state).toBe('signed_out')
-  await expect(page.getByText('Bookmarks are saved on this device', { exact: true })).toBeVisible()
-  await expect(page.getByText('My note across reload', { exact: true })).toHaveCount(0)
+  await expect(page.getByText(/Bookmarks are free and stay in this browser/)).toBeVisible()
+  await expect(page.getByText('Saved on this device', { exact: true })).toHaveCount(0)
+  await expect(savedCards(page)).toHaveCount(0)
   const firstAccountItems = items
   items = []
   accountId = '33333333-3333-4333-8333-333333333333'
   await link()
-  await expect(page.getByRole('heading', { name: 'No saves yet' })).toBeVisible()
-  await expect(page.getByText('My note across reload', { exact: true })).toHaveCount(0)
+  await expect(page.getByText('No saves yet.', { exact: true })).toBeVisible()
+  await expect(savedCards(page)).toHaveCount(0)
   await page.evaluate(() => chrome.runtime.sendMessage({ type: 'SUPPORTER_ACCOUNT', action: 'disconnect' }))
   accountId = '22222222-2222-4222-8222-222222222222'
   items = firstAccountItems
   await link()
   // The bookmark is the account's and comes back; the note was this browser's
   // copy and was removed when it signed out of the account.
-  await expect(page.getByText('Saved comeback', { exact: true })).toBeVisible()
-  await expect(page.getByText('My note across reload', { exact: true })).toHaveCount(0)
+  await expect(savedCards(page).filter({ hasText: 'Saved comeback' })).toBeVisible()
+  await expectNote(page, 'My note across reload', null)
   const publicStorage = await extension.serviceWorker.evaluate(() => chrome.storage.local.get(null))
   expect(JSON.stringify(publicStorage)).not.toContain(bearer)
   expect(JSON.stringify(publicStorage)).not.toContain('b'.repeat(64))
 })
 
-test('previewing a save with no stream id shows no numbers and reads no minutes', async ({ extension, prepare }) => {
+test('a save with no stream id shows no chat numbers on its card and reads no minutes', async ({ extension, prepare }) => {
   await prepare()
   const minuteReads: string[] = []
   await extension.context.route('https://api.streampulse.stream/v1/portal/analytics/streams/*/minutes**', async route => {
@@ -198,35 +185,21 @@ test('previewing a save with no stream id shows no numbers and reads no minutes'
   expect(saved.item.streamId).toBeUndefined()
   const page = extension.page
   await page.goto(`chrome-extension://${extension.extensionId}/options/index.html#moments`)
-  await openMore(page, 'Saved without stream')
-  await page.getByRole('button', { name: 'Preview: Saved without stream', exact: true }).click()
-  const preview = page.getByRole('dialog', { name: 'Moment preview' })
-  // The unavailable state, not a chart or a grid of zeros; one screen, no tabs.
-  await expect(preview.getByRole('status')).toBeVisible()
-  await expect(preview.locator('.pl-moment-stats, .pl-emote-mix, dd, .pl-around-chart, .pl-around-frame, [role="tab"]')).toHaveCount(0)
-  expect(await preview.locator('.pl-around-body').innerText()).not.toMatch(/(^|[^\d:.,])0(?![\d:.,])/)
-  // No stream id: no session page to open. The VOD still clips, from 30 s before the moment.
-  await expect(preview.getByRole('link', { name: /Analysis/ })).toHaveCount(0)
-  await preview.getByRole('button', { name: 'Clip', exact: true }).click()
-  const onTwitch = preview.getByRole('link', { name: /Clip on Twitch/ })
-  await expect(onTwitch).toBeFocused()
-  await expect(onTwitch).toHaveAttribute('href', 'https://www.twitch.tv/videos/2806037629?t=0h01m10s')
-  await expect(onTwitch).toHaveAttribute('target', '_blank')
-  await expect(preview.getByText('Twitch makes the clip, up to 60 s.', { exact: true })).toBeVisible()
-  // The window's controls work from the keyboard.
-  await preview.getByRole('button', { name: '+15 s', exact: true }).focus()
-  await page.keyboard.press('Enter')
-  await expect(onTwitch).toHaveAttribute('href', 'https://www.twitch.tv/videos/2806037629?t=0h01m25s')
-  await preview.getByRole('button', { name: '30 s', exact: true }).focus()
-  await page.keyboard.press('Space')
-  await expect(preview.getByRole('button', { name: '30 s', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await preview.getByRole('button', { name: 'Cancel', exact: true }).click()
-  await expect(preview.getByRole('button', { name: 'Clip', exact: true })).toBeFocused()
+  // ★M1: no Preview on the page. The card keeps no minute to read: no chat line, no zeros.
+  const card = savedCards(page).filter({ hasText: 'Saved without stream' })
+  await expect(card).toBeVisible()
+  await expect(card).not.toHaveAttribute('data-minute')
+  await expect(card).not.toContainText('chat a minute')
+  expect(await card.innerText()).not.toMatch(/(^|[^\d:.,])0(?![\d:.,])/)
+  // No stream id: no session page to open from its ···.
+  await expect((await openMomentMenu(page, 'Saved without stream')).getByRole('link', { name: /analytics/i })).toHaveCount(0)
+  await page.keyboard.press('Escape')
   // No stream id, so nothing asks the minutes route.
+  await page.waitForTimeout(500)
   expect(minuteReads).toEqual([])
 })
 
-test('removing the bookmark in Preview offers Undo, which brings it back with its note', async ({ extension, prepare }) => {
+test('removing a save offers Undo, which brings it back with its note', async ({ extension, prepare }) => {
   await prepare()
   const twitch = await extension.context.newPage()
   await openTwitchChannel(twitch)
@@ -237,24 +210,17 @@ test('removing the bookmark in Preview offers Undo, which brings it back with it
   })
   const page = extension.page
   await page.goto(`chrome-extension://${extension.extensionId}/options/index.html#moments`)
-  await openMore(page, 'Undo me')
-  await page.getByRole('button', { name: 'Add note: Undo me', exact: true }).click()
+  await (await openMomentMenu(page, 'Undo me')).getByRole('button', { name: 'Note', exact: true }).click()
   await page.getByLabel('Your note').fill('Keep this note')
   await page.getByRole('button', { name: 'Save changes', exact: true }).click()
-  await expect(page.getByText('Keep this note', { exact: true })).toBeVisible()
-  await openMore(page, 'Undo me')
-  await page.getByRole('button', { name: 'Preview: Undo me', exact: true }).click()
-  const preview = page.getByRole('dialog', { name: 'Moment preview' })
-  // Gone at once, no confirm step; Preview stays on the moment with Undo.
-  await preview.getByRole('button', { name: 'Remove bookmark: Undo me', exact: true }).click()
-  await expect(preview.getByText('Bookmark removed.', { exact: true })).toBeVisible()
-  await expect(preview.getByRole('button', { name: 'Bookmark: Undo me', exact: true })).toBeVisible()
-  await preview.getByRole('button', { name: 'Undo', exact: true }).click()
-  await expect(preview.getByRole('button', { name: 'Remove bookmark: Undo me', exact: true })).toBeVisible()
-  await expect(preview.getByText('Bookmark removed.', { exact: true })).toHaveCount(0)
+  await expectNote(page, 'Keep this note', 'Undo me')
+  // Gone at once, no confirm step; Undo brings it back with its note.
+  await (await openMomentMenu(page, 'Undo me')).getByRole('button', { name: 'Remove', exact: true }).click()
+  await expect(page.getByText('Removed from Saved.', { exact: true })).toBeVisible()
+  await expect(savedCards(page)).toHaveCount(0)
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
   await expect(page.getByText('Back in Saved, with its note.', { exact: true })).toBeAttached()
-  await preview.getByRole('button', { name: 'Close Moment preview', exact: true }).click()
+  await expect(savedCards(page).filter({ hasText: 'Undo me' })).toBeVisible()
   await page.reload()
-  await expect(page.getByText('Undo me', { exact: true })).toBeVisible()
-  await expect(page.getByText('Keep this note', { exact: true })).toBeVisible()
+  await expectNote(page, 'Keep this note', 'Undo me')
 })

@@ -128,10 +128,14 @@ describe('MOMENT_MINUTE request', () => {
     }
   })
 
-  it('is for extension pages only, never a Twitch content script', () => {
+  it('is for extension pages and the panel on its own channel or VOD page only (Aron, 1 Dec)', () => {
     const extensionId = 'abcdefghijklmnopabcdefghijklmnop'
-    expect(MESSAGE_SENDER_SCOPE.MOMENT_MINUTE).toBe('extension-page')
+    expect(MESSAGE_SENDER_SCOPE.MOMENT_MINUTE).toBe('twitch-channel-or-vod')
     expect(isSenderAuthorizedForMessage('MOMENT_MINUTE', undefined, { id: extensionId, url: `chrome-extension://${extensionId}/options/index.html` }, extensionId)).toBe(true)
-    expect(isSenderAuthorizedForMessage('MOMENT_MINUTE', 'xqc', { id: extensionId, frameId: 0, tab: { url: 'https://www.twitch.tv/xqc' } }, extensionId)).toBe(false)
+    expect(isSenderAuthorizedForMessage('MOMENT_MINUTE', 'xqc', { id: extensionId, frameId: 0, tab: { url: 'https://www.twitch.tv/xqc' } }, extensionId)).toBe(true)
+    // Another channel's page, a page with no channel, and a content script that names none are refused.
+    expect(isSenderAuthorizedForMessage('MOMENT_MINUTE', 'xqc', { id: extensionId, frameId: 0, tab: { url: 'https://www.twitch.tv/shroud' } }, extensionId)).toBe(false)
+    expect(isSenderAuthorizedForMessage('MOMENT_MINUTE', 'xqc', { id: extensionId, frameId: 0, tab: { url: 'https://www.twitch.tv/directory' } }, extensionId)).toBe(false)
+    expect(isSenderAuthorizedForMessage('MOMENT_MINUTE', undefined, { id: extensionId, frameId: 0, tab: { url: 'https://www.twitch.tv/xqc' } }, extensionId)).toBe(false)
   })
 })

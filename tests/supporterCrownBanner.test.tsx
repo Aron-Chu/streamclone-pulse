@@ -1,45 +1,66 @@
 // @vitest-environment jsdom
-import SUPPORTER_PERKS from '../src/shared/supporter-perks.json'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { SettingsHostShell } from '../src/options/SettingsHostShell.tsx'
-import { SupporterBanner } from '../src/options/SupporterCrownBanner.tsx'
-import { resetSupporterAppearanceForTests } from '../src/ui/useSupporterAppearance.ts'
+import type { TwitchSignInStage } from '../src/shared/twitchSignIn.ts'
+
+// The build's Twitch sign-in stage, which the settings shell's row reads.
+const signIn = vi.hoisted(() => ({ stage: 'public' as TwitchSignInStage }))
+vi.mock('../src/shared/twitchSignIn.ts', async original => ({
+  ...(await original<typeof import('../src/shared/twitchSignIn.ts')>()),
+  get TWITCH_SIGNIN_STAGE() { return signIn.stage },
+}))
+
+const { SettingsHostShell } = await import('../src/options/SettingsHostShell.tsx')
+const { SupporterBanner } = await import('../src/options/SupporterCrownBanner.tsx')
+const { resetSupporterAppearanceForTests } = await import('../src/ui/useSupporterAppearance.ts')
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-/** The full-settings Supporter banner: the lab's "Emote Pile · Crown". */
+/**
+ * The full-settings Supporter ad: nothing while sales are closed or unknown,
+ * and one quiet still row once the server confirms they are open to a Twitch
+ * account in a build with Twitch sign-in.
+ */
 const NON_SUPPORTER = { type: 'SUPPORTER_APPEARANCE', finish: null, validForMs: 0 }
 const SUPPORTER = { type: 'SUPPORTER_APPEARANCE', finish: 'halo', validForMs: 60_000, tenure: '12m', paint: { wave: 'chrome', sheen: 'glint' }, perks: true }
-const PLAIN_SUPPORTER = { type: 'SUPPORTER_APPEARANCE', finish: null, validForMs: 60_000, tenure: '3m', perks: true }
+const OPEN = { state: 'ready', status: 'none', checkoutEnabled: true, accountKind: 'twitch' }
+const CLOSED = { state: 'ready', status: 'none', checkoutEnabled: false }
 
-let hidden = false
-let frames: Array<{ id: number; run: FrameRequestCallback }> = []
-let clock = 0
-let intersect: ((entries: Array<{ isIntersecting: boolean }>) => void) | null = null
 let stored: Record<string, unknown> = {}
-const raf = vi.fn((run: FrameRequestCallback) => { const id = frames.length + 1 + Math.random(); frames.push({ id, run }); return id })
-const caf = vi.fn((id: number) => { frames = frames.filter(frame => frame.id !== id) })
+const raf = vi.fn(() => 1)
 
-function runFrames(count: number) {
-  for (let k = 0; k < count && frames.length; k++) frames.shift()!.run(clock += 50)
-}
+type Listener = (changes: Record<string, chrome.storage.StorageChange>, area: string) => void
 
-function stubExtension(appearance: unknown, reducedMotion = false, entitlement?: unknown) {
+function stubExtension(appearance: unknown, entitlement?: () => unknown) {
+  const listeners = new Set<Listener>()
+  const sendMessage = vi.fn((message: { type: string }) => {
+    if (message.type === 'SUPPORTER_APPEARANCE') return Promise.resolve(appearance)
+    if (message.type === 'SUPPORTER_ENTITLEMENT' && entitlement) {
+      const value = entitlement()
+      return Promise.resolve(value === undefined ? undefined : { type: 'SUPPORTER_ENTITLEMENT', entitlement: value })
+    }
+    return Promise.resolve(undefined)
+  })
   vi.stubGlobal('chrome', {
-    runtime: { id: 'test-extension', getURL: (path: string) => path, sendMessage: vi.fn(async (message: { type: string }) => message.type === 'SUPPORTER_APPEARANCE' ? appearance : message.type === 'SUPPORTER_ENTITLEMENT' && entitlement ? { type: 'SUPPORTER_ENTITLEMENT', entitlement } : undefined) },
+    runtime: { id: 'test-extension', getURL: (path: string) => path, sendMessage },
     storage: {
-      sync: { get: vi.fn(async (key: string) => (key in stored ? { [key]: stored[key] } : key === 'pulseBanner' ? { pulseBanner: { mode: 'off', intensity: 35, title: '' } } : {})), set: vi.fn(async (items: Record<string, unknown>) => { Object.assign(stored, items) }) },
-      onChanged: { addListener() {}, removeListener() {} },
+      sync: { get: vi.fn(async (key: string) => (key in stored ? { [key]: stored[key] } : {})), set: vi.fn(async (items: Record<string, unknown>) => { Object.assign(stored, items) }) },
+      onChanged: { addListener: (listener: Listener) => listeners.add(listener), removeListener: (listener: Listener) => listeners.delete(listener) },
     },
   })
-  const matchMedia = (query: string) => ({ matches: reducedMotion && query.includes('reduce'), addEventListener() {}, removeEventListener() {} })
-  vi.stubGlobal('matchMedia', matchMedia)
-  Object.defineProperty(window, 'matchMedia', { configurable: true, value: matchMedia })
+  const signal = async (key: string, area = 'local') => {
+    await act(async () => { for (const listener of listeners) listener({ [key]: { newValue: 'next', oldValue: 'prev' } }, area) })
+    await settle()
+  }
+  const sent = (type: string) => sendMessage.mock.calls.filter(([message]) => message.type === type).length
+  return { signal, sent, listeners }
 }
 
-/** Roots a test mounted, unmounted in afterEach too, so a failing test never leaks a running pile. */
+async function settle() {
+  for (let k = 0; k < 4; k++) await act(async () => { await Promise.resolve() })
+}
+
 const roots: Array<() => void> = []
 
 async function mount(node: React.ReactNode) {
@@ -47,303 +68,164 @@ async function mount(node: React.ReactNode) {
   document.body.append(host)
   const root = createRoot(host)
   await act(async () => root.render(node))
-  for (let k = 0; k < 4; k++) await act(async () => { await Promise.resolve() })
-  const banner = () => host.querySelector<HTMLButtonElement>('[data-settings-host-banner="supporter"]')!
-  const stage = () => host.querySelector<HTMLElement>('.pulse-supporter-pile')!
+  await settle()
+  const row = () => host.querySelector<HTMLButtonElement>('[data-settings-host-banner="supporter"]')
   let done = false
   const unmount = () => { if (done) return; done = true; act(() => root.unmount()); host.remove() }
   roots.push(unmount)
-  return { host, banner, stage, unmount }
+  return { host, row, unmount }
 }
 
 beforeEach(() => {
   resetSupporterAppearanceForTests()
-  hidden = false
-  frames = []
-  clock = 0
-  intersect = null
+  signIn.stage = 'public'
   stored = {}
   raf.mockClear()
-  caf.mockClear()
-  Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden })
   vi.stubGlobal('requestAnimationFrame', raf)
-  vi.stubGlobal('cancelAnimationFrame', caf)
-  vi.stubGlobal('IntersectionObserver', class { constructor(callback: typeof intersect) { intersect = callback } observe() {} disconnect() {} })
-  // jsdom has no layout; give the pile the lab banner's stage size (44% to 150 px from the edge of 720).
-  Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get() { return (this as HTMLElement).classList.contains('pulse-supporter-pile') ? 253 : 0 } })
-  Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get() { return (this as HTMLElement).classList.contains('pulse-supporter-pile') ? 108 : 0 } })
 })
 
 afterEach(() => {
   for (const unmount of roots.splice(0)) unmount()
   vi.unstubAllGlobals()
   vi.useRealTimers()
-  delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth
-  delete (HTMLElement.prototype as { clientHeight?: number }).clientHeight
-  delete (window as { matchMedia?: unknown }).matchMedia
   document.body.replaceChildren()
 })
 
-const youImages = (stage: HTMLElement) => [...stage.querySelectorAll<HTMLImageElement>('.spk-you img')].map(img => img.src)
-const chips = (banner: HTMLElement) => [...banner.querySelectorAll('.pulse-settings-supporter-perk')].map(chip => chip.textContent)
-
-describe('full-settings Supporter banner: Crown, staged', () => {
-  it('shows the price only while paid sign-ups are open, and See what’s coming only while the server says they are closed', async () => {
-    for (const [entitlement, eyebrow, arrow] of [
-      // A browser that cannot ask yet is never told Supporter is closed.
-      [undefined, 'Pulse Supporter', 'View benefits →'],
-      [{ state: 'not_linked' }, 'Pulse Supporter', 'View benefits →'],
-      [{ state: 'ready', status: 'none', checkoutEnabled: false }, 'Pulse Supporter', 'See what’s coming →'],
-      [{ state: 'ready', status: 'none', checkoutEnabled: true }, 'Pulse Supporter· US$4.99/mo', 'View benefits →'],
-    ] as const) {
-      stubExtension(NON_SUPPORTER, false, entitlement)
-      const onOpen = vi.fn()
-      const view = await mount(<SupporterBanner onOpen={onOpen} />)
-      expect(view.banner().querySelector('.pulse-settings-supporter-banner-eyebrow')?.textContent, JSON.stringify(entitlement)).toBe(eyebrow)
-      expect(view.banner().querySelector('.pulse-settings-supporter-banner-arrow')?.textContent).toBe(arrow)
-      // Same target either way: the Supporter page.
-      view.banner().click()
-      expect(onOpen).toHaveBeenCalledTimes(1)
-      view.unmount()
-    }
-  })
-
-  it('reads Checkout again when the worker signals a new account or membership, and drops the price when it closes', async () => {
-    stubExtension(NON_SUPPORTER)
-    let entitlement: unknown = { state: 'ready', status: 'none', checkoutEnabled: false }
-    const listeners = new Set<(changes: Record<string, chrome.storage.StorageChange>, area: string) => void>()
-    const extension = (globalThis as unknown as { chrome: { runtime: { sendMessage: unknown }; storage: { onChanged: unknown } } }).chrome
-    extension.runtime.sendMessage = vi.fn(async (message: { type: string }) => message.type === 'SUPPORTER_APPEARANCE' ? NON_SUPPORTER : message.type === 'SUPPORTER_ENTITLEMENT' ? { type: 'SUPPORTER_ENTITLEMENT', entitlement } : undefined)
-    extension.storage.onChanged = { addListener: (listener: never) => listeners.add(listener), removeListener: (listener: never) => listeners.delete(listener) }
-    const view = await mount(<SupporterBanner onOpen={() => {}} />)
-    const eyebrow = () => view.banner().querySelector('.pulse-settings-supporter-banner-eyebrow')?.textContent
-    const signal = async (key: string, area = 'local') => {
-      await act(async () => { for (const listener of listeners) listener({ [key]: { newValue: 'next', oldValue: 'prev' } }, area) })
-      for (let k = 0; k < 4; k++) await act(async () => { await Promise.resolve() })
-    }
-    expect(eyebrow()).toBe('Pulse Supporter')
-    entitlement = { state: 'ready', status: 'none', checkoutEnabled: true }
-    await signal('pulseSupporterRevision', 'sync')
-    expect(eyebrow()).toBe('Pulse Supporter')
-    await signal('pulseSupporterRevision')
-    expect(eyebrow()).toBe('Pulse Supporter· US$4.99/mo')
-    entitlement = { state: 'not_linked' }
-    await signal('pulseAccountRevision')
-    expect(eyebrow()).toBe('Pulse Supporter')
-  })
-
-  it('drops an open Checkout price when a later worker read throws synchronously', async () => {
-    stubExtension(NON_SUPPORTER)
-    let unavailable = false
-    const listeners = new Set<(changes: Record<string, chrome.storage.StorageChange>, area: string) => void>()
-    const extension = (globalThis as unknown as { chrome: { runtime: { sendMessage: unknown }; storage: { onChanged: unknown } } }).chrome
-    extension.runtime.sendMessage = vi.fn((message: { type: string }) => {
-      if (message.type === 'SUPPORTER_ENTITLEMENT' && unavailable) throw new Error('worker unavailable')
-      return Promise.resolve(message.type === 'SUPPORTER_APPEARANCE' ? NON_SUPPORTER : message.type === 'SUPPORTER_ENTITLEMENT' ? { type: 'SUPPORTER_ENTITLEMENT', entitlement: { state: 'ready', status: 'none', checkoutEnabled: true } } : undefined)
-    })
-    extension.storage.onChanged = { addListener: (listener: never) => listeners.add(listener), removeListener: (listener: never) => listeners.delete(listener) }
-    const view = await mount(<SupporterBanner onOpen={() => {}} />)
-    const eyebrow = () => view.banner().querySelector('.pulse-settings-supporter-banner-eyebrow')?.textContent
-    expect(eyebrow()).toBe('Pulse Supporter· US$4.99/mo')
-    unavailable = true
-    await act(async () => { for (const listener of listeners) listener({ pulseSupporterRevision: { newValue: 'next', oldValue: 'prev' } }, 'local') })
-    expect(eyebrow()).toBe('Pulse Supporter')
-    // A failed read is not an answer: no price, and no claim that sales closed.
-    expect(view.banner().querySelector('.pulse-settings-supporter-banner-arrow')?.textContent).toBe('View benefits →')
-  })
-
-  it('renders the staged Crown for a non-Supporter: the sample kit, a chip for every perk and the way to the benefits', async () => {
-    stubExtension(NON_SUPPORTER)
-    const onPerks = vi.fn()
+describe('full-settings Supporter ad', () => {
+  it.each<[string, unknown, TwitchSignInStage, boolean]>([
+    // A browser that cannot ask yet, or is not signed in, is never advertised to.
+    ['no answer', undefined, 'public', false],
+    ['not signed in', { state: 'not_linked' }, 'public', false],
+    ['sales closed', CLOSED, 'public', false],
+    ['open, without Twitch sign-in in the build', OPEN, 'off', false],
+    // As on the card, only a Twitch account is ever on sale.
+    ['open, an installation account', { ...OPEN, accountKind: 'installation' }, 'public', false],
+    ['open, an email account', { ...OPEN, accountKind: 'email' }, 'public', false],
+    ['open, an account the server names no kind for', { state: 'ready', status: 'none', checkoutEnabled: true }, 'public', false],
+    ['open, tester build', OPEN, 'tester', true],
+    ['open, public build', OPEN, 'public', true],
+  ])('draws nothing unless sales are confirmed open with Twitch sign-in: %s', async (_name, entitlement, stage, shown) => {
+    const extension = stubExtension(NON_SUPPORTER, () => entitlement)
     const onOpen = vi.fn()
-    const view = await mount(<SupporterBanner onOpen={onOpen} onPerks={onPerks} />)
-    expect(onPerks).toHaveBeenLastCalledWith(false)
-    expect(view.banner().dataset.supporterKit).toBe('sample')
-    expect(view.stage().dataset.mode).toBe('crown')
-    expect(view.stage().getAttribute('aria-hidden')).toBe('true')
-    expect(view.stage().dataset.running).toBe('true')
-    // No entitlement answer yet: no price, and no claim that sign-ups are closed.
-    expect(view.banner().querySelector('.pulse-settings-supporter-banner-eyebrow')?.textContent).toBe('Pulse Supporter')
-    expect(view.banner().querySelector('strong')?.textContent).toBe('Your crest lands on top')
-    expect(chips(view.banner())).toEqual(SUPPORTER_PERKS.names)
-    expect(chips(view.banner())).toEqual(['Title paint', 'Tenure crest', 'Backdrop', 'Supporter card'])
-    expect(view.banner().querySelector('[data-perk="crest"] .pulse-crest')?.getAttribute('data-tenure')).toBe('12m')
-    expect(view.banner().querySelector('small')?.textContent).toBe('Only you see them. Core tools stay free.')
-    expect(view.banner().textContent).not.toMatch(/signature/i)
-    expect(view.banner().querySelector('.pulse-settings-supporter-banner-arrow')?.textContent).toBe('View benefits →')
-    expect(view.banner().style.getPropertyValue('--spk-fin')).toBe('#efc96a')
-    runFrames(1)
-    // The lab builds nine chat emotes and one of yours into a settled pile. Yours is your crest, not an emote.
-    expect(view.stage().querySelectorAll('.spk-body')).toHaveLength(10)
-    expect(youImages(view.stage())).toEqual([])
-    const you = view.stage().querySelector<HTMLElement>('.spk-you')!
-    expect(you.querySelector('.spk-crest')?.getAttribute('data-tenure')).toBe('12m')
-    // The sample crest's frame is drawn in the sample's Etched paint.
-    expect(you.querySelector('.spk-crest polygon')?.getAttribute('stroke')).toBe('#efc96a')
-    // A small "you" tag rides above it.
-    const tag = view.stage().querySelector<HTMLElement>('.spk-tag')!
-    expect(tag.textContent).toBe('you')
-    expect(tag.style.opacity).toBe('1')
-    runFrames(600)
-    const bodies = view.stage().querySelectorAll('.spk-body')
-    expect(bodies.length).toBeGreaterThan(10)
-    // Staged keeps fewer bodies on screen than the lab's 26.
-    expect(bodies.length).toBeLessThanOrEqual(22 + 2)
-    for (const img of view.stage().querySelectorAll('img')) {
-      expect(img.src).toMatch(/^https:\/\/(static-cdn\.jtvnw\.net\/emoticons\/v2\/\d+\/default\/dark\/2\.0|cdn\.7tv\.app\/emote\/[0-9A-Z]+\/2x\.webp)$/)
+    const view = await mount(<SupporterBanner onOpen={onOpen} twitchStage={stage} />)
+    expect(view.row() !== null).toBe(shown)
+    // A build without Twitch sign-in never asks whether sales are open.
+    if (stage === 'off') expect(extension.sent('SUPPORTER_ENTITLEMENT')).toBe(0)
+    if (!shown) {
+      expect(view.host.textContent).toBe('')
+      return
     }
-    // Hover shakes the pile and drops your crest in; a click opens the benefits.
-    const yours = view.stage().querySelectorAll('.spk-you').length
-    view.banner().dispatchEvent(new Event('pointerenter'))
-    expect(view.stage().querySelectorAll('.spk-you').length).toBeGreaterThan(Math.min(yours, 2) - 1)
-    view.banner().click()
+    expect(view.row()!.textContent).toBe('Pulse SupporterUS$4.99 a month→')
+    view.row()!.click()
     expect(onOpen).toHaveBeenCalledTimes(1)
-    view.unmount()
-    expect(frames).toHaveLength(0)
   })
 
-  it('crowns the pile with a Supporter’s own crest in their paint, and names their kit', async () => {
-    stubExtension(SUPPORTER)
+  it('is one quiet still row: the crest in the accent, no pictures, no motion', async () => {
+    stubExtension(NON_SUPPORTER, () => OPEN)
     const view = await mount(<SupporterBanner onOpen={() => {}} />)
-    expect(view.banner().dataset.supporterKit).toBe('own')
-    expect(view.banner().style.getPropertyValue('--spk-fin')).toBe('#e6a9d6')
-    expect(view.banner().querySelector('.pulse-settings-supporter-banner-eyebrow')?.textContent).toBe('Your kit')
-    expect(view.banner().querySelector('strong')?.textContent).toBe('Yours lands on top')
-    expect(chips(view.banner())).toEqual(['Halo paint', 'Year-one crest', 'Backdrop', 'Supporter card'])
-    expect(view.banner().textContent).not.toContain('4.99')
-    runFrames(1)
-    expect(youImages(view.stage())).toEqual([])
-    const you = view.stage().querySelector<HTMLElement>('.spk-you')!
-    expect(you.querySelector('.spk-crest')?.getAttribute('data-tenure')).toBe('12m')
-    // The crest's frame is drawn in the Halo paint, and the tag's "you" wears their real paint.
-    expect(you.querySelector('.spk-crest polygon')?.getAttribute('stroke')).toBe('#e6a9d6')
-    expect(view.stage().querySelector<HTMLElement>('.spk-tag .pulse-paint')?.dataset).toMatchObject({ finish: 'halo', wave: 'chrome', sheen: 'glint', text: 'you' })
-    // A crest stays nearly upright, like a wide emote, so it reads.
-    const angle = Number(/rotate\(([-\d.]+)deg\)/.exec(you.querySelector<HTMLElement>('.spk-inner')!.style.transform)![1])
-    expect(Math.abs(angle)).toBeLessThanOrEqual(20)
-    view.unmount()
-  })
-
-  it('gives a Supporter without a finish the Peak teal, their own crest and a default paint chip', async () => {
-    stubExtension(PLAIN_SUPPORTER)
-    const view = await mount(<SupporterBanner onOpen={() => {}} />)
-    expect(view.banner().dataset.supporterKit).toBe('own')
-    expect(view.banner().style.getPropertyValue('--spk-fin')).toBe('#2dd4bf')
-    expect(chips(view.banner())).toEqual(['Default paint', 'Signal set', 'Backdrop', 'Supporter card'])
-    runFrames(1)
-    expect(view.stage().querySelector('.spk-you .spk-crest')?.getAttribute('data-tenure')).toBe('3m')
-    expect(view.stage().querySelector('.spk-tag .spk-name')?.className).toBe('spk-name')
-    view.unmount()
-  })
-
-  it('runs calmer than the lab: the first peak at 8 s, then one every 28 to 36 s, each swelling the glow for a moment', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    stubExtension(NON_SUPPORTER)
-    const view = await mount(<SupporterBanner onOpen={() => {}} />)
-    runFrames(150)
-    expect(view.stage().dataset.peaks).toBeUndefined()
-    runFrames(20)
-    expect(view.stage().dataset.peaks).toBe('1')
-    expect(view.stage().dataset.glow).toBe('peak')
-    await act(async () => { vi.advanceTimersByTime(1500) })
-    expect(view.stage().dataset.glow).toBeUndefined()
-    // 35 s in, still only the first peak; by 45 s the second.
-    runFrames(530)
-    expect(view.stage().dataset.peaks).toBe('1')
-    runFrames(200)
-    expect(view.stage().dataset.peaks).toBe('2')
-    const stage = view.stage()
-    expect(stage.dataset.glow).toBe('peak')
-    view.unmount()
-    // Stopping the pile drops a glow that was still swollen.
-    expect(stage.dataset.glow).toBeUndefined()
-  })
-
-  it('never reads or shows an emote stored by the dropped signature perk', async () => {
-    for (const appearance of [NON_SUPPORTER, SUPPORTER]) {
-      resetSupporterAppearanceForTests()
-      stubExtension(appearance)
-      stored = { supporterSignatureEmote: 'PartyParrot' }
-      const view = await mount(<SupporterBanner onOpen={() => {}} />)
-      runFrames(300)
-      expect(view.stage().querySelector('img[src*="01FKSDK14G0008TM5NY9QEG0QV"]')).toBeNull()
-      expect((chrome.storage.sync.get as ReturnType<typeof vi.fn>).mock.calls.flat()).not.toContain('supporterSignatureEmote')
-      expect(stored).toEqual({ supporterSignatureEmote: 'PartyParrot' })
-      view.unmount()
-    }
-  })
-
-  it('pauses in a hidden tab and offscreen, and resumes when shown', async () => {
-    stubExtension(NON_SUPPORTER)
-    const view = await mount(<SupporterBanner onOpen={() => {}} />)
-    expect(view.stage().dataset.running).toBe('true')
-    act(() => { hidden = true; document.dispatchEvent(new Event('visibilitychange')) })
-    expect(view.stage().dataset.running).toBe('false')
-    expect(frames).toHaveLength(0)
-    act(() => { hidden = false; document.dispatchEvent(new Event('visibilitychange')) })
-    expect(view.stage().dataset.running).toBe('true')
-    act(() => intersect!([{ isIntersecting: false }]))
-    expect(view.stage().dataset.running).toBe('false')
-    expect(frames).toHaveLength(0)
-    act(() => intersect!([{ isIntersecting: true }]))
-    expect(view.stage().dataset.running).toBe('true')
-    view.unmount()
-    expect(frames).toHaveLength(0)
-  })
-
-  it('draws one settled still pile from static images under reduced motion and never schedules a frame', async () => {
-    stubExtension(SUPPORTER, true)
-    const view = await mount(<SupporterBanner onOpen={() => {}} />)
-    expect(view.stage().dataset.still).toBe('true')
-    expect(view.stage().dataset.running).toBe('false')
-    const bodies = [...view.stage().querySelectorAll<HTMLElement>('.spk-body')]
-    expect(bodies.length).toBeGreaterThanOrEqual(10)
-    // Everything has landed: each body rests on the floor or on another body, inside the stage
-    // (the lab's pair push can sink a body a pixel or two into the floor; the banner clips it).
-    for (const body of bodies) {
-      const [, , y] = /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(body.style.transform)!.map(Number)
-      expect(y + parseFloat(body.style.height)).toBeLessThanOrEqual(111)
-      expect(y).toBeGreaterThan(-20)
-    }
-    expect(youImages(view.stage())).toEqual([])
-    expect(view.stage().querySelector('.spk-you .spk-crest')?.getAttribute('data-tenure')).toBe('12m')
-    expect(view.stage().querySelector<HTMLElement>('.spk-tag')?.style.opacity).toBe('1')
-    expect([...view.stage().querySelectorAll<HTMLImageElement>('img')].filter(img => img.src.includes('cdn.7tv.app')).every(img => img.src.endsWith('/2x_static.webp'))).toBe(true)
-    view.banner().dispatchEvent(new Event('pointerenter'))
-    expect(view.stage().querySelectorAll('.spk-body')).toHaveLength(bodies.length)
-    view.unmount()
+    const row = view.row()!
+    expect(row.tagName).toBe('BUTTON')
+    expect(row.className).toBe('pulse-settings-supporter-row')
+    expect(row.querySelector('svg.pulse-supporter-card-crest')?.getAttribute('aria-hidden')).toBe('true')
+    // Original art only: no emote images or third-party pictures, and no pile.
+    expect(row.querySelectorAll('img')).toHaveLength(0)
+    expect(view.host.querySelector('.pulse-supporter-pile')).toBeNull()
+    expect(row.textContent).not.toMatch(/·|\/mo|benefits|coming/)
     expect(raf).not.toHaveBeenCalled()
   })
 
-  it('reports no answer until a verified membership reply, then falls back to the sample pile', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    stubExtension({ type: 'SUPPORTER_APPEARANCE', finish: null, validForMs: 0, unverified: true })
+  it('shows the row when the worker signals sales opened, and removes it when they close or the account goes', async () => {
+    let entitlement: unknown = CLOSED
+    const extension = stubExtension(NON_SUPPORTER, () => entitlement)
+    const view = await mount(<SupporterBanner onOpen={() => {}} />)
+    expect(view.row()).toBeNull()
+    entitlement = OPEN
+    // A synced revision is another device's; this browser's worker signals locally.
+    await extension.signal('pulseSupporterRevision', 'sync')
+    expect(view.row()).toBeNull()
+    await extension.signal('pulseSupporterRevision')
+    expect(view.row()).not.toBeNull()
+    entitlement = { state: 'not_linked' }
+    await extension.signal('pulseAccountRevision')
+    expect(view.row()).toBeNull()
+  })
+
+  it('removes the row when a later worker read throws synchronously', async () => {
+    const extension = stubExtension(NON_SUPPORTER, () => OPEN)
+    const sendMessage = chrome.runtime.sendMessage as unknown as ReturnType<typeof vi.fn>
+    const view = await mount(<SupporterBanner onOpen={() => {}} />)
+    expect(view.row()).not.toBeNull()
+    const answer = sendMessage.getMockImplementation()!
+    sendMessage.mockImplementation((message: { type: string }) => {
+      if (message.type === 'SUPPORTER_ENTITLEMENT') throw new Error('worker unavailable')
+      return answer(message)
+    })
+    await extension.signal('pulseSupporterRevision')
+    // A failed read is not an answer, so it is never open.
+    expect(view.row()).toBeNull()
+  })
+
+  it('advertises nothing to a Supporter, and reports their perks to the page', async () => {
+    stubExtension(SUPPORTER, () => ({ ...OPEN, status: 'active' }))
+    const onPerks = vi.fn()
+    const view = await mount(<SupporterBanner onOpen={() => {}} onPerks={onPerks} />)
+    expect(onPerks).toHaveBeenLastCalledWith(true)
+    expect(view.row()).toBeNull()
+  })
+
+  it('reports no answer, and draws nothing, until a verified membership reply', async () => {
+    stubExtension({ type: 'SUPPORTER_APPEARANCE', finish: null, validForMs: 0, unverified: true }, () => OPEN)
     const waiting = vi.fn()
     const view = await mount(<SupporterBanner onOpen={() => {}} onPerks={waiting} />)
     // A failed or renewal-paused account read is not an answer either.
     expect(waiting).toHaveBeenCalled()
     expect(waiting.mock.calls.every(([perks]) => perks === undefined)).toBe(true)
-    expect(view.banner().dataset.supporterKit).toBe('pending')
-    expect(view.stage().childElementCount).toBe(0)
-    await act(async () => { vi.advanceTimersByTime(1300) })
-    expect(view.banner().dataset.supporterKit).toBe('sample')
-    expect(view.stage().dataset.mode).toBe('crown')
-    view.unmount()
+    expect(view.row()).toBeNull()
   })
 
-  it('shares the banner’s membership check with the settings it frames', async () => {
-    // My Moments is a working page with no banner, so the check is shared from Pulse on Twitch.
+  it('never reads an emote stored by the dropped signature perk', async () => {
+    stubExtension(NON_SUPPORTER, () => OPEN)
+    stored = { supporterSignatureEmote: 'PartyParrot' }
+    const view = await mount(<SupporterBanner onOpen={() => {}} />)
+    expect(view.row()).not.toBeNull()
+    expect((chrome.storage.sync.get as ReturnType<typeof vi.fn>).mock.calls.flat()).not.toContain('supporterSignatureEmote')
+    expect(stored).toEqual({ supporterSignatureEmote: 'PartyParrot' })
+  })
+
+  it('sits under the section’s last card, never above the title, and stays off Supporter and My Moments', async () => {
+    try {
+      for (const [hash, shown] of [['#pulse', true], ['#supporter', false], ['#moments', false]] as const) {
+        resetSupporterAppearanceForTests()
+        window.location.hash = hash
+        stubExtension(NON_SUPPORTER, () => OPEN)
+        const view = await mount(<SettingsHostShell>{section => <section data-probe={section}><h2>Section</h2></section>}</SettingsHostShell>)
+        const row = view.row()
+        expect(row !== null, hash).toBe(shown)
+        if (row) {
+          const probe = view.host.querySelector('[data-probe]')!
+          expect(probe.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+          expect(row.nextElementSibling?.tagName).toBe('FOOTER')
+        }
+        view.unmount()
+      }
+    } finally { window.location.hash = '' }
+  })
+
+  it('shares the ad’s membership check with the settings it frames', async () => {
+    // My Moments is a working page with no ad, so the check is shared from Pulse on Twitch.
     window.location.hash = '#pulse'
     try {
       for (const [appearance, perks] of [[NON_SUPPORTER, 'false'], [SUPPORTER, 'true']] as const) {
-        resetSupporterAppearanceForTests()
-        stubExtension(appearance)
-        const view = await mount(<SettingsHostShell>{(section, supporterPerks) => <span data-probe={`${section}:${supporterPerks}`} />}</SettingsHostShell>)
-        expect(view.host.querySelector('[data-probe]')?.getAttribute('data-probe')).toBe(`pulse:${perks}`)
-        expect(view.stage().dataset.mode).toBe('crown')
-        const sent = (chrome.runtime.sendMessage as ReturnType<typeof vi.fn>).mock.calls.filter(([message]) => message.type === 'SUPPORTER_APPEARANCE')
-        expect(sent).toHaveLength(1)
-        view.unmount()
+        for (const stage of ['off', 'public'] as const) {
+          resetSupporterAppearanceForTests()
+          signIn.stage = stage
+          const extension = stubExtension(appearance, () => CLOSED)
+          const view = await mount(<SettingsHostShell>{(section, supporterPerks) => <span data-probe={`${section}:${supporterPerks}`} />}</SettingsHostShell>)
+          expect(view.host.querySelector('[data-probe]')?.getAttribute('data-probe')).toBe(`pulse:${perks}`)
+          expect(view.row()).toBeNull()
+          expect(extension.sent('SUPPORTER_APPEARANCE')).toBe(1)
+          view.unmount()
+        }
       }
     } finally { window.location.hash = '' }
   })

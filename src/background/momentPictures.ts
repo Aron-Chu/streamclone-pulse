@@ -2,11 +2,13 @@ import { MOMENT_PICTURE_WANTS, savedPictureView, type MomentPictureWant } from '
 import { momentPictures, type MomentPictureStore } from '../shared/momentPictureStore.ts'
 import { MAX_PICTURE_BYTES, type MomentPictureRequest } from '../shared/momentPictureMessages.ts'
 import { getMomentPicturesEnabled } from '../shared/storage.ts'
+import { MY_MOMENTS_CHANGED } from '../shared/myMoments.ts'
 
 /**
  * Keeps a moment's picture with it when it is saved or watched: the worker
  * asks the tab it happened in for the frame content/moment-frames.js already
- * holds, and stores the answer on this device (src/shared/momentPictureStore.ts).
+ * holds (or, holding none, the VOD frame the moment's card shows), and stores
+ * the answer on this device (src/shared/momentPictureStore.ts).
  *
  * Asking only goes to that tab and frame, only while Moment pictures is on,
  * never from a private window. Each request answers once, from that tab, with
@@ -37,6 +39,8 @@ export interface PictureDeps {
   store: MomentPictureStore
   now: () => number
   token: () => string
+  /** Tells an open My Moments page a picture arrived, so its row shows it without a reload. */
+  changed?: () => void
 }
 
 const defaults: PictureDeps = {
@@ -45,6 +49,7 @@ const defaults: PictureDeps = {
   store: momentPictures,
   now: () => Date.now(),
   token: () => crypto.randomUUID(),
+  changed: () => { void Promise.resolve().then(() => chrome.runtime.sendMessage({ type: MY_MOMENTS_CHANGED })).catch(() => undefined) },
 }
 
 const pending = new Map<string, PendingPicture>()
@@ -55,7 +60,7 @@ function prune(now: number): void {
 
 function openFor(tabId: number, frameId: number): MomentPictureWant[] {
   return [...pending.values()].filter(want => want.tabId === tabId && want.frameId === frameId)
-    .map(({ token, stream, from, to, peak, until }) => ({ token, ...(stream ? { stream } : {}), from, to, peak, until }))
+    .map(({ token, stream, vod, from, to, peak, until }) => ({ token, ...(stream ? { stream } : {}), ...(vod ? { vod } : {}), from, to, peak, until }))
 }
 
 /** Asks the sender's tab for the frame of `moment`, unless the moment already has a picture. */
@@ -73,7 +78,8 @@ export async function wantPicture(sender: chrome.runtime.MessageSender, moment: 
   const token = deps.token()
   pending.set(token, {
     ...savedPictureView(moment.offsetSeconds), token, until: now + options.waitMs,
-    ...(moment.streamId ? { stream: moment.streamId } : {}), tabId, frameId, scope, identity, moment, owned: options.owned,
+    ...(moment.streamId ? { stream: moment.streamId } : {}), ...(moment.vodId ? { vod: moment.vodId } : {}),
+    tabId, frameId, scope, identity, moment, owned: options.owned,
   })
   await deps.send(tabId, { type: MOMENT_PICTURE_WANTS, wants: openFor(tabId, frameId) }, frameId).catch(() => undefined)
 }
@@ -112,7 +118,9 @@ export async function handleMomentPicture(message: Exclude<MomentPictureRequest,
   if (!image || !fits || !onMomentPage(sender, want.moment) || !(await deps.enabled().catch(() => false))) return { type: 'MOMENT_PICTURE' as const, ok: false }
   // A watched moment keeps a picture only while it is saved or in History.
   if (!want.owned && !(await listed(want.scope, want.identity, want.moment).catch(() => false))) return { type: 'MOMENT_PICTURE' as const, ok: false }
-  return { type: 'MOMENT_PICTURE' as const, ok: await deps.store.attach(want.scope, want.identity, image, Math.round(message.offset), deps.now()) }
+  const ok = await deps.store.attach(want.scope, want.identity, image, Math.round(message.offset), deps.now())
+  if (ok) deps.changed?.()
+  return { type: 'MOMENT_PICTURE' as const, ok }
 }
 
 /** Tests only. */

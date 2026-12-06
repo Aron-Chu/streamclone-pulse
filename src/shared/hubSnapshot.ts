@@ -32,6 +32,14 @@ export interface HubSnapshot {
   channels: HubChannel[]
 }
 
+/** A channel live now, for Your streamers: public metadata and its viewer count only. */
+export interface HubLive {
+  login: string
+  displayName: string
+  category: string | null
+  viewers: number
+}
+
 const TOP_EMOTES = 12
 const TOP_CHANNELS = 3
 
@@ -90,4 +98,17 @@ export function slimHubSnapshot(raw: unknown): HubSnapshot | null {
     topEmotes,
     channels: channels.slice(0, TOP_CHANNELS),
   }
+}
+
+/** Every live channel in a raw `/v1/public/hub` body (the hub lists the top 250), whether or not Pulse reads its chat. */
+export function hubLiveChannels(raw: unknown): HubLive[] {
+  const live: HubLive[] = []
+  for (const channel of isRecord(raw) && Array.isArray(raw.liveChannels) ? raw.liveChannels : []) {
+    if (!isRecord(channel)) continue
+    const login = text(channel.login, 25)
+    const viewers = count(channel.viewers)
+    if (!login || !/^\w{1,25}$/.test(login) || viewers === null) continue
+    live.push({ login: login.toLowerCase(), displayName: text(channel.displayName, 50) ?? login, category: text(channel.category, 120), viewers })
+  }
+  return live
 }

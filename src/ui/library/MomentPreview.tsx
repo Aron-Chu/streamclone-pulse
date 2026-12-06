@@ -3,6 +3,8 @@ import { LibraryDialog } from './LibraryPrimitives.tsx'
 import { replayUrl, timestamp, videoUrl, type LibraryMoment, type MomentReference } from './model.ts'
 import { safePresentationUrl, type MomentPresentation } from './MomentMedia.tsx'
 import { EmoteArtwork, MomentStats, MomentEmotes } from './MomentStats.tsx'
+import { minutesAround } from './MomentSpark.tsx'
+import { keptVodOriginDelta } from '../../shared/vodOriginAlignment.ts'
 import { CLIP_LENGTHS, CLIP_NUDGE_SECONDS, centreClipWindow, clipOnTwitchUrl, defaultClipWindow, nudgeClipWindow, resizeClipWindow, type ClipWindow } from './clipWindow.ts'
 
 /** Display-only backend projection. This view never derives a Pulse score or sentiment. */
@@ -22,7 +24,7 @@ export interface MomentContext {
 export type MomentContextState =
   | { kind: 'ready'; value: MomentContext }
   | { kind: 'loading' }
-  | { kind: 'unavailable'; reason: string }
+  | { kind: 'unavailable'; reason: string; failed?: true }
 
 /** Minutes either side of the moment on Preview's chart. */
 const SPAN = 10
@@ -33,24 +35,6 @@ const BAR = W / BARS
 
 const validSeconds = (value: number | null | undefined): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0
 const clock = (seconds: number) => timestamp(Math.max(0, Math.floor(seconds / 60) * 60))
-
-/**
- * Chat per minute for the 21 minutes around the moment, from the context's
- * consecutive samples. Offsets before the stream start clamp to 0, so the
- * minutes are counted back from the last sample. A gap stays null, never zero.
- */
-function minutesAround(context: MomentContext, seconds: number): (number | null)[] {
-  const values: (number | null)[] = Array.from({ length: BARS }, () => null)
-  const samples = context.samples
-  const last = samples[samples.length - 1]
-  if (!last) return values
-  const lastMinute = Math.round((last.offsetSeconds - seconds) / 60)
-  samples.forEach((sample, index) => {
-    const minute = lastMinute - (samples.length - 1 - index)
-    if (Math.abs(minute) <= SPAN && sample.messages !== null && Number.isFinite(sample.messages) && sample.messages >= 0) values[minute + SPAN] = sample.messages
-  })
-  return values
-}
 
 /** Where the moment falls inside its minute bar; the rollups bucket by wall-clock minute when the start is known. */
 function minuteFraction(context: MomentContext, seconds: number): number {
@@ -126,11 +110,13 @@ function BookmarkIcon({ filled }: { filled: boolean }) {
  * its top emotes. Clip picks a 30 or 60 s window and opens the VOD there; Twitch's
  * own Clip button makes the clip, so nothing is created or sent from here.
  */
-export function MomentPreview({ moment, context, presentation, busy, error, removed = false, onClose, onSave, onRemove, onUndo, onOpenLink }: {
+export function MomentPreview({ moment, context, presentation, busy, error, removed = false, closing = false, onClose, onSave, onRemove, onUndo, onOpenLink }: {
   moment: LibraryMoment; context?: MomentContextState; busy: boolean; error: string | null
   presentation?: MomentPresentation
   /** True right after this Preview removed the bookmark, until Undo or close. */
   removed?: boolean
+  /** Closed, and playing its exit before the owner unmounts it. */
+  closing?: boolean
   onClose: () => void; onSave: (reference: MomentReference) => void; onOpenLink: () => void
   onRemove?: (moment: LibraryMoment) => void; onUndo?: () => void
 }) {
@@ -161,7 +147,7 @@ export function MomentPreview({ moment, context, presentation, busy, error, remo
   const tryUrl = moment.availability === 'unavailable' ? videoUrl(moment) : null
   // Same gate as Watch: a resolved numeric VOD id and a real position.
   const canClip = watch !== null && seconds !== null
-  const clipUrl = clip ? clipOnTwitchUrl(moment.vodId, clip) : null
+  const clipUrl = clip ? clipOnTwitchUrl(moment.vodId, clip, keptVodOriginDelta(moment.vodOriginDeltaSeconds) ?? 0) : null
   const analysisUrl = safePresentationUrl(presentation?.analysisUrl)
   const saved = moment.savedAt !== undefined
   // Without a usable frame the whole picture block is left out.
@@ -175,7 +161,7 @@ export function MomentPreview({ moment, context, presentation, busy, error, remo
     try { await navigator.clipboard.writeText(clipUrl); setCopied('Link copied.') }
     catch { setCopied('Could not copy. Clip on Twitch opens the same link.') }
   }
-  return <LibraryDialog title="Moment preview" bare className="pl-around" onClose={onClose} canClose={!busy}>
+  return <LibraryDialog title="Moment preview" bare className="pl-around" onClose={onClose} canClose={!busy} closing={closing}>
     <header className="pl-around-head">
       <div><small>{[moment.channel, streamDate(data, seconds), timestamp(moment.offsetSeconds)].filter(Boolean).join(' · ')}</small><h2 ref={title} tabIndex={-1}>{moment.title}</h2>
         {data?.provenance === 'fixture' ? <p className="pl-muted">Illustrative analysis · fixture data</p> : null}</div>
@@ -194,7 +180,7 @@ export function MomentPreview({ moment, context, presentation, busy, error, remo
       {data && seconds !== null ? <AroundChart context={data} seconds={seconds} clip={clip}
         aside={!framed && top ? `${top.name} ×${top.count.toLocaleString()}` : null}
         onPick={at => setClip(clip ? centreClipWindow(clip, at) : null)} />
-        : !data ? <p className="pl-muted" role="status">{context?.kind === 'loading' ? 'Moment stats are loading.' : 'Moment stats are unavailable; missing values are not zero.'}</p> : null}
+        : !data ? <p className="pl-muted" role="status">{context?.kind === 'loading' ? 'Moment stats are loading.' : context?.kind === 'unavailable' && context.failed ? 'Couldn’t reach StreamPulse. Close and open Preview to try again.' : 'Moment stats are unavailable; missing values are not zero.'}</p> : null}
       {clip ? <>
         <div className="pl-around-ctl">
           <p className="pl-around-start" role="status">{timestamp(clip.start)}<small>{clip.length} s</small></p>

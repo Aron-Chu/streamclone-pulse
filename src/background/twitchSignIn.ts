@@ -2,7 +2,11 @@ import { AccountRequestNotSent } from './supporterAccount.ts'
 import { TWITCH_LOGIN, isChatBadgeEntry, parseChatBadgeSnapshot, type ChatBadgeActionError, type ChatBadgeEntry, type ChatBadgeSnapshot, type TwitchLinkError } from '../shared/chatBadges.ts'
 import type { SupporterWave } from '../shared/supporterPaint.ts'
 import type { SupporterAccountAction, SupporterAccountState } from '../shared/supporterAccount.ts'
+import { ACCOUNT_DELETE_PHRASE, ACCOUNT_SELF_SERVICE_ENABLED } from '../shared/accountSelfService.ts'
 import type {
+  AccountExportDocument,
+  TwitchAccountDeleteResult,
+  TwitchAccountExportResult,
   TwitchProfile,
   TwitchSignInMode,
   TwitchSignInOutcome,
@@ -79,6 +83,15 @@ export interface TwitchSignInPorts {
   flushAccount?: () => Promise<void>
   /** Notes each account that signs in here, for the one-time "move this browser's saves" ask. */
   accountSeen?: (accountId: string) => Promise<void>
+  /** Build switch for Download and Delete account (ACCOUNT_SELF_SERVICE_ENABLED); absent is off. */
+  selfService?: boolean
+  /** Clock for the delete's settle window; Date.now when absent. */
+  now?: () => number
+  /**
+   * When the last delete was sent, kept for this browser session so a worker
+   * restart mid-delete still knows the server may be running it.
+   */
+  deleteMark?: Record_
 }
 
 /** Persisted markers. A missing or unreadable record is never a first install. */
@@ -93,6 +106,28 @@ const NO_META: TwitchSignInMeta = { v: 1, firstInstallPending: false, signedOutB
 const SILENT_TIMEOUT_MS = 5_000
 const MAX_ID_TOKEN = 3_800
 const MAX_RESPONSE = 16_384
+/**
+ * Largest export this extension accepts. The biggest one the server can build
+ * (5,000 saves with every text field at its limit in characters it escapes,
+ * 1,000 devices, 1,000 watched streams) measures under 40 MiB in
+ * tests/accountSelfService.test.ts; this rounds up. The page gets it re-encoded,
+ * which is never longer, and Chrome carries messages up to 64 MiB.
+ */
+export const EXPORT_MAX_BYTES = 48 * 1024 * 1024
+const EXPORT_TIMEOUT_MS = 45_000
+/**
+ * The server may take 45 s to delete (billing, then the store). Wait the whole
+ * DELETE_SETTLED_MS, so a delete that times out has settled when its check leaves.
+ */
+const DELETE_TIMEOUT_MS = 60_000
+/**
+ * Until this long after a delete was sent, the server may still be running it
+ * without its caller, so an account that still answers is not yet "kept".
+ * The server's 45 s starts once it has read the request, a little after it
+ * left here, and a check is answered by a plain read while the delete runs,
+ * so a minute leaves room for both trips.
+ */
+const DELETE_SETTLED_MS = 60_000
 
 type Http = { status: number; body: unknown; retryAfterSeconds?: number }
 type Flow = { flowId: string; flowSecret: string; authorizeUrl: string; redirectUri: string }
@@ -198,8 +233,81 @@ function signInOutcome(value: Failure['outcome']): TwitchSignInOutcome {
   return value === 'sign_in_required' || value === 'identity_mismatch' ? 'error' : value
 }
 
+/** An answer over the size a request accepts. */
+class ResponseTooLarge extends Error {
+  constructor() { super('account_response_too_large') }
+}
+
+/**
+ * Read at most `maxBytes` of a body, counted in bytes as they arrive, so an
+ * oversized answer is dropped before it is all in memory.
+ */
+async function readCapped(response: Response, maxBytes: number): Promise<string> {
+  const declared = response.headers.get('Content-Length')
+  if (declared !== null && /^\d+$/.test(declared) && Number(declared) > maxBytes) {
+    await response.body?.cancel().catch(() => undefined)
+    throw new ResponseTooLarge()
+  }
+  if (!response.body) return ''
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let size = 0
+  let text = ''
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.byteLength
+    if (size > maxBytes) {
+      await reader.cancel().catch(() => undefined)
+      throw new ResponseTooLarge()
+    }
+    text += decoder.decode(value, { stream: true })
+  }
+  return text + decoder.decode()
+}
+
+type SelfServiceEnd = 'sign_in_required' | 'unavailable' | 'failed'
+
+/** A self-service request that threw: the device sign-in ended, the service is out, or no answer came. */
+function selfServiceThrown(error: unknown): SelfServiceEnd {
+  const { outcome } = thrownFailure(error)
+  return outcome === 'sign_in_required' ? 'sign_in_required' : outcome === 'unavailable' || outcome === 'error' ? 'unavailable' : 'failed'
+}
+
+/** The answers Download and Delete share once the server has answered. */
+function selfServiceAnswer(answer: Http): { result: 'browser_sign_in_required' | 'not_available' | 'try_later' | 'unavailable'; retryAfterSeconds?: number } {
+  if (answer.status === 403 && object(answer.body).error === 'browser_sign_in_required') return { result: 'browser_sign_in_required' }
+  // 404: the routes are not mounted on this server.
+  if (answer.status === 404) return { result: 'not_available' }
+  if (answer.status === 429) return { result: 'try_later', ...(answer.retryAfterSeconds !== undefined ? { retryAfterSeconds: answer.retryAfterSeconds } : {}) }
+  // 503 request_unavailable or billing_unavailable, another 5xx, or a status this client does not expect.
+  return { result: 'unavailable' }
+}
+
+/** How a Twitch check that did not pass ends the action, as Sign out everywhere does. */
+function stepUpEnd(error: TwitchStepUpError, mode: TwitchSignInMode): 'step_up_required' | 'wrong_account' | 'sign_in_required' | 'try_later' | 'failed' | 'unavailable' | 'step_up_failed' {
+  if (error === 'identity_mismatch') return 'wrong_account'
+  if (error === 'sign_in_required') return 'sign_in_required'
+  if (mode === 'silent' || error === 'cancelled' || error === 'interaction_required' || error === 'busy') return 'step_up_required'
+  if (error === 'try_later') return 'try_later'
+  if (error === 'network') return 'failed'
+  if (error === 'unavailable') return 'unavailable'
+  // The Twitch window, flow or reply did not finish.
+  return 'step_up_failed'
+}
+
+/** The export must be an object that names its schema and this account. */
+function exportDocument(body: unknown, accountId: string): AccountExportDocument | null {
+  const doc = object(body)
+  const account = object(doc.account)
+  if (typeof doc.schemaVersion !== 'number' || !Number.isFinite(doc.schemaVersion) || account.id !== accountId) return null
+  return doc as AccountExportDocument
+}
+
 export class TwitchSignIn {
   private active = false
+  /** When the last delete request left, for DELETE_SETTLED_MS. */
+  private deleteSentAt: number | null = null
 
   constructor(private ports: TwitchSignInPorts) {}
 
@@ -332,6 +440,221 @@ export class TwitchSignIn {
   }
 
   /**
+   * Download your data: GET /v1/account/export with this device's bearer. The
+   * server answers 403 `recent_auth_required` without a Twitch check from the
+   * last 10 minutes; that is handled as Sign out everywhere does: one silent
+   * check (or, from a click, the Twitch window) and one retry. The export comes
+   * back parsed, checked to be this account's, for the page to save.
+   */
+  async exportAccount(mode: TwitchSignInMode = 'silent'): Promise<TwitchSignInResponse> {
+    const reply = async (result: TwitchAccountExportResult, extra: { account?: SupporterAccountState; retryAfterSeconds?: number; data?: AccountExportDocument } = {}) => {
+      const response = await this.respond(extra.account ?? await this.ports.account.run('status'), extra.retryAfterSeconds !== undefined ? { retryAfterSeconds: extra.retryAfterSeconds } : {})
+      response.accountExport = result
+      if (extra.data) response.exportData = extra.data
+      return response
+    }
+    // The constant first, so a build with the switch off drops the rest.
+    if (!ACCOUNT_SELF_SERVICE_ENABLED || !this.ports.enabled || !this.ports.selfService) return reply('disabled')
+    if (this.active) return reply('busy')
+    this.active = true
+    try {
+      const account = await this.ports.account.run('status')
+      if (account.state === 'unavailable' && account.linked) return await reply('unavailable', { account })
+      if (account.state !== 'linked') return await reply('sign_in_required', { account })
+      const accountId = account.accountId
+      const read = () => this.ports.account.withCredential(async token => {
+        const result = await this.send('GET', '/v1/account/export', token, { timeoutMs: EXPORT_TIMEOUT_MS, maxBytes: EXPORT_MAX_BYTES })
+        return { status: result.status, result }
+      }, accountId)
+      let answer: Http
+      try {
+        answer = (await read()).result
+        if (requiresStepUp(answer)) {
+          if (!this.available) return await reply('step_up_required')
+          const proof = await this.runStepUp(mode)
+          if (!proof.ok) return await reply(stepUpEnd(proof.error, mode), { retryAfterSeconds: proof.retryAfterSeconds })
+          answer = (await read()).result
+          if (requiresStepUp(answer)) return await reply('step_up_required')
+        }
+      } catch (error) {
+        if (error instanceof ResponseTooLarge) return await reply('too_large')
+        // A 401 has already cleared this device's credential (withCredential).
+        return await reply(selfServiceThrown(error))
+      }
+      if (answer.status === 200) {
+        const data = exportDocument(answer.body, accountId)
+        return data ? await reply('exported', { data }) : await reply('unavailable')
+      }
+      const ended = selfServiceAnswer(answer)
+      return await reply(ended.result, { retryAfterSeconds: ended.retryAfterSeconds })
+    } catch {
+      return reply('failed')
+    } finally {
+      this.active = false
+    }
+  }
+
+  /**
+   * Delete account: POST /v1/account/delete with this device's bearer and the
+   * phrase. The server wants a Twitch check of the delete kind from this
+   * device (403 `recent_auth_required`), which always opens the Twitch window
+   * and is used up by the delete; a check for anything else never counts. So:
+   * one request, the window, one retry, never a loop. Both requests run inside
+   * the account queue, so no token refresh starts while one is on its way.
+   *
+   * The server may take up to 45 s. If the answer is lost, one signed read
+   * decides: refused means the account is gone, answered means it was kept
+   * (once the delete has had DELETE_SETTLED_MS to finish),
+   * and anything else is `unknown` (`checkDeleted` asks again). After a delete
+   * this browser is signed out the way Sign out everywhere signs it out.
+   */
+  async deleteAccount(): Promise<TwitchSignInResponse> {
+    if (!ACCOUNT_SELF_SERVICE_ENABLED || !this.ports.enabled || !this.ports.selfService) return this.deleteReply('disabled')
+    if (this.active) return this.deleteReply('busy')
+    this.active = true
+    try {
+      const account = await this.ports.account.run('status')
+      if (account.state === 'unavailable' && account.linked) return await this.deleteReply('unavailable', { account })
+      if (account.state !== 'linked') return await this.deleteReply('sign_in_required', { account })
+      const accountId = account.accountId
+      const remove = () => this.ports.account.withCredential(async token => {
+        const sentAt = (this.ports.now ?? Date.now)()
+        this.deleteSentAt = sentAt
+        await this.ports.deleteMark?.write({ sentAt }).catch(() => undefined)
+        const result = await this.send('POST', '/v1/account/delete', token, { body: { confirm: ACCOUNT_DELETE_PHRASE }, timeoutMs: DELETE_TIMEOUT_MS, maxBytes: MAX_RESPONSE })
+        return { status: result.status, result }
+      }, accountId)
+      let answer: Http
+      try {
+        answer = (await remove()).result
+        if (requiresStepUp(answer)) {
+          if (!this.available) return await this.deleteReply('step_up_failed')
+          const proof = await this.runStepUp('interactive', 'delete')
+          if (!proof.ok) {
+            const ended = stepUpEnd(proof.error, 'interactive')
+            return await this.deleteReply(ended === 'step_up_required' ? 'cancelled' : ended, { retryAfterSeconds: proof.retryAfterSeconds })
+          }
+          answer = (await remove()).result
+          // The check passed but did not count: say so rather than ask again.
+          if (requiresStepUp(answer)) return await this.deleteReply('step_up_failed')
+        }
+      } catch (error) {
+        const ended = selfServiceThrown(error)
+        // Sent, but no answer came: it may have gone through.
+        if (ended === 'failed' && !(error instanceof AccountRequestNotSent)) return await this.checkedReply(accountId)
+        return await this.deleteReply(ended)
+      }
+      const code = object(answer.body).error
+      if (answer.status === 200 && object(answer.body).status === 'deleted') return await this.deleteReply('deleted', { account: await this.forgetDeleted(accountId) })
+      if (answer.status === 200) return await this.checkedReply(accountId)
+      if (answer.status === 400 && code === 'confirmation_required') return await this.deleteReply('confirmation_required')
+      if (answer.status === 409 && code === 'billing_pending') return await this.deleteReply('billing_pending', { retryAfterSeconds: answer.retryAfterSeconds })
+      if (answer.status === 409 && code === 'subscription_active') return await this.deleteReply('subscription_active')
+      // A 5xx without the server's own error code came from a gateway: the
+      // delete runs on without the caller, so its answer may be lost too.
+      if (answer.status >= 500 && typeof code !== 'string') return await this.checkedReply(accountId)
+      const ended = selfServiceAnswer(answer)
+      return await this.deleteReply(ended.result, { retryAfterSeconds: ended.retryAfterSeconds })
+    } catch {
+      return this.deleteReply('unknown')
+    } finally {
+      this.active = false
+    }
+  }
+
+  /** After `unknown`: the same one signed read, from a click. */
+  async checkDeleted(): Promise<TwitchSignInResponse> {
+    if (!ACCOUNT_SELF_SERVICE_ENABLED || !this.ports.enabled || !this.ports.selfService) return this.deleteReply('disabled')
+    if (this.active) return this.deleteReply('busy')
+    this.active = true
+    try {
+      const account = await this.ports.account.run('status')
+      if (account.state === 'unavailable' && account.linked) return await this.deleteReply('unknown', { account })
+      if (account.state !== 'linked') return await this.deleteReply('sign_in_required', { account })
+      return await this.checkedReply(account.accountId)
+    } catch {
+      return this.deleteReply('unknown')
+    } finally {
+      this.active = false
+    }
+  }
+
+  /** The lost-answer check, as the reply: a `deleted` here is inferred, never the server's own answer. */
+  private async checkedReply(accountId: string): Promise<TwitchSignInResponse> {
+    const checked = await this.confirmDeleted(accountId)
+    return this.deleteReply(checked.result, { account: checked.account, inferred: checked.result === 'deleted' })
+  }
+
+  /**
+   * One signed check after a delete whose answer was lost. The account's
+   * devices stop signing in when it is deleted (or signed out everywhere),
+   * so a refused bearer (here, or on the refresh before it) reads as deleted,
+   * and an answer means kept. Anything else cannot tell.
+   *
+   * The check is HEAD on the export route: it is mounted exactly when the
+   * delete route is (billing may be off), and with a bearer it answers 204
+   * after the bearer check alone, without a step-up, an export or the
+   * hourly download budget. An account that still answers within
+   * DELETE_SETTLED_MS of the delete leaving (a dropped connection or a
+   * gateway error comes back fast) may yet be deleted, so that is `unknown`.
+   */
+  private async confirmDeleted(accountId: string): Promise<{ result: 'deleted' | 'kept' | 'unknown'; account?: SupporterAccountState }> {
+    if (!ACCOUNT_SELF_SERVICE_ENABLED) return { result: 'unknown' }
+    try {
+      // When the check left, not when its answer came back: the server read the
+      // account then, and a delete still running would not have shown yet.
+      let checkedAt = 0
+      const { result } = await this.ports.account.withCredential(async token => {
+        checkedAt = (this.ports.now ?? Date.now)()
+        const result = await this.send('HEAD', '/v1/account/export', token, { timeoutMs: 12_000, maxBytes: MAX_RESPONSE })
+        // Here a refused bearer is the answer, not a reason to keep a "sign in again" state.
+        return { status: result.status === 401 ? 410 : result.status, result }
+      }, accountId)
+      if (result.status === 401) return { result: 'deleted', account: await this.forgetDeleted(accountId) }
+      if (result.status === 204) return { result: await this.deleteSettling(checkedAt) ? 'unknown' : 'kept' }
+      return { result: 'unknown' }
+    } catch (error) {
+      if (error instanceof Error && error.message === 'account_authorization_required'
+        && (await this.ports.account.run('status')).state === 'relink_required') {
+        return { result: 'deleted', account: await this.forgetDeleted(accountId) }
+      }
+      return { result: 'unknown' }
+    }
+  }
+
+  /**
+   * True if a delete sent from this browser session may still have been
+   * running at `at`, when the check left.
+   * The mark outlives a worker restart; one that cannot be read counts as
+   * running, so a check never says "kept" too early.
+   */
+  private async deleteSettling(at: number): Promise<boolean> {
+    let sentAt = this.deleteSentAt
+    if (sentAt === null && this.ports.deleteMark) {
+      try {
+        const value = object(await this.ports.deleteMark.read()).sentAt
+        sentAt = typeof value === 'number' && Number.isFinite(value) ? value : null
+      } catch { return true }
+    }
+    return sentAt !== null && at - sentAt < DELETE_SETTLED_MS
+  }
+
+  /** The account is gone: sign this browser out the way Sign out everywhere does. */
+  private async forgetDeleted(accountId: string): Promise<SupporterAccountState> {
+    await this.markSignedOutByUser().catch(() => undefined)
+    return this.ports.account.forgetSignedOutEverywhere
+      ? await this.ports.account.forgetSignedOutEverywhere(accountId)
+      : await this.ports.account.run('disconnect')
+  }
+
+  private async deleteReply(result: TwitchAccountDeleteResult, extra: { account?: SupporterAccountState; retryAfterSeconds?: number; inferred?: boolean } = {}): Promise<TwitchSignInResponse> {
+    const response = await this.respond(extra.account ?? await this.ports.account.run('status'), extra.retryAfterSeconds !== undefined ? { retryAfterSeconds: extra.retryAfterSeconds } : {})
+    response.accountDelete = result
+    if (extra.inferred) response.accountDeleteInferred = true
+    return response
+  }
+
+  /**
    * Seen in chat opt-in: a fresh Twitch check that ends in one consent action.
    *
    * start-device with purpose `badge` (bound to this device's bearer, like a
@@ -447,15 +770,20 @@ export class TwitchSignIn {
     }
   }
 
-  /** One step-up round; the caller holds `active`. */
-  private async runStepUp(mode: TwitchSignInMode): Promise<TwitchStepUpResult> {
+  /**
+   * One step-up round; the caller holds `active`. A `delete` check is its own
+   * kind: the server shows Twitch's screen for it every time and counts it only
+   * for the delete, so it is always interactive.
+   */
+  private async runStepUp(mode: TwitchSignInMode, purpose: 'stepup' | 'delete' = 'stepup'): Promise<TwitchStepUpResult> {
     if (!this.available) return { ok: false, error: 'unsupported' }
+    if (purpose === 'delete' && mode !== 'interactive') return { ok: false, error: 'interaction_required' }
     try {
       const account = await this.ports.account.run('status')
       if (account.state === 'unavailable' && account.linked) return { ok: false, error: 'unavailable' }
       if (account.state !== 'linked') return { ok: false, error: 'sign_in_required' }
       const started = await this.ports.account.withCredential(async token => {
-        const result = await this.post('/v1/account/auth/twitch/start-device', { surface: this.ports.surface, purpose: 'stepup', mode, forceVerify: false }, token)
+        const result = await this.post('/v1/account/auth/twitch/start-device', { surface: this.ports.surface, purpose, mode, forceVerify: purpose === 'delete' }, token)
         return { status: bearerStatus(result), result }
       }, account.accountId)
       const flow = this.parseStart(started.result)
@@ -467,7 +795,9 @@ export class TwitchSignIn {
         return { status: bearerStatus(result), result }
       }, account.accountId)
       const body = object(finished.result.body)
-      if (finished.result.status === 200 && body.status === 'step_up_granted' && date(body.expiresAt)) return { ok: true, expiresAt: body.expiresAt }
+      // A delete check must come back as one; anything else would only be refused again.
+      if (finished.result.status === 200 && body.status === 'step_up_granted' && date(body.expiresAt)
+        && (purpose === 'stepup' || body.purpose === purpose)) return { ok: true, expiresAt: body.expiresAt }
       if (finished.result.status === 200) return { ok: false, error: 'error' }
       return stepUpFailure(serverFailure(finished.result))
     } catch (error) {
@@ -602,6 +932,23 @@ export class TwitchSignIn {
     })
     const text = await response.text()
     if (text.length > MAX_RESPONSE) throw new Error('account_response_invalid')
+    let data: unknown = null
+    try { data = text ? JSON.parse(text) : null } catch { /* the status still says enough */ }
+    const seconds = retryAfter(response.headers.get('Retry-After'))
+    return { status: response.status, body: data, ...(seconds !== undefined ? { retryAfterSeconds: seconds } : {}) }
+  }
+
+  /** A bearer request with its own method, deadline and byte cap (Download and Delete). */
+  private async send(method: 'GET' | 'HEAD' | 'POST', path: string, bearer: string, options: { body?: Record<string, unknown>; timeoutMs: number; maxBytes: number }): Promise<Http> {
+    // Account credentials never follow a developer-selected backend address.
+    if (!await this.ports.hosted()) throw new AccountRequestNotSent('account_hosted_only')
+    const headers: Record<string, string> = { Authorization: `Bearer ${bearer}` }
+    if (options.body) headers['Content-Type'] = 'application/json'
+    const response = await this.ports.fetch(`${this.ports.apiOrigin}${path}`, {
+      method, headers, ...(options.body ? { body: JSON.stringify(options.body) } : {}),
+      credentials: 'omit', redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(options.timeoutMs),
+    })
+    const text = await readCapped(response, options.maxBytes)
     let data: unknown = null
     try { data = text ? JSON.parse(text) : null } catch { /* the status still says enough */ }
     const seconds = retryAfter(response.headers.get('Retry-After'))

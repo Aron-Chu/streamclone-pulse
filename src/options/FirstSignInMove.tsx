@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { PulseSectionCard } from '../ui/PulseSectionCard.tsx'
 import type { FirstSignInAnswer, MyMomentsSnapshot } from '../shared/myMoments.ts'
-import { myMomentsProblem } from './MyMomentsPage.tsx'
+// From the data module, not MyMomentsPage.tsx: importing the page pulls it and its stylesheet
+// into the Supporter chunk, which renames assets/options.css that options/index.html links.
+import { myMomentsProblem } from './myMomentsData.ts'
 
 const count = (n: number, one: string, many: string) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`
 const saves = (n: number) => count(n, 'save', 'saves')
@@ -155,7 +157,7 @@ export function AccountFollows({ saves: saved, historySync, supporter }: {
     {historySync === 'unavailable' ? null : <div data-row="watched-history">
       <dt>{ACCOUNT_FOLLOWS_COPY.history}</dt>
       <dd>{historySync === 'on' ? ACCOUNT_FOLLOWS_COPY.historyOn : ACCOUNT_FOLLOWS_COPY.historyOff}</dd>
-      <dd className="pulse-account-link-actions"><a href="#moments-history">{ACCOUNT_FOLLOWS_COPY.change}</a></dd>
+      <dd className="pulse-account-link-actions"><a href="#moments-storage">{ACCOUNT_FOLLOWS_COPY.change}</a></dd>
     </div>}
     {supporter ? <div data-row="supporter">
       <dt>{ACCOUNT_FOLLOWS_COPY.supporter}</dt>

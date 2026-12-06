@@ -198,6 +198,10 @@ test.describe('emote picker redesign (mocked MV3)', () => {
     await expect
       .poll(async () => (await pickerMetrics(extension.page)).selected.length)
       .toBe(0)
+    // Cleared lines leave with their 150ms fade before they go.
+    await expect
+      .poll(async () => (await pickerMetrics(extension.page)).emoteTraceCount)
+      .toBe(0)
     metrics = await pickerMetrics(extension.page)
     expect(metrics.label).toMatch(/Plot on chart · 0\/6/i)
     expect(metrics.legendCount).toBe(0)

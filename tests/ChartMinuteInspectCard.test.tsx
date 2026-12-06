@@ -182,6 +182,54 @@ describe('ChartMinuteInspectCard', () => {
     expect(container.querySelector('[data-moment-inspector-state="selected"]')?.classList.contains('pulse-moment-selection-card')).toBe(true)
   })
 
+  // Guardrail policy, "Quiet, not recorded, unknown": each state reads differently.
+  function activityLine(rollup: Record<string, unknown>): string | null | undefined {
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+    act(() => {
+      root?.render(
+        <ChartMinuteInspectCard
+          rollup={{ offsetSeconds: 600, viewerCount: 50, viewerSamples: 2, ...rollup } as never}
+          backendUrl="https://api.streampulse.stream"
+          onClose={() => undefined}
+        />,
+      )
+    })
+    return container.querySelector<HTMLElement>('[data-moment-inspector-activity="true"]')?.textContent
+  }
+
+  it('shows a quiet minute as measured zeros', () => {
+    expect(activityLine({ chatCount: 0, sevenTvEmoteCount: 0, totalEmoteCount: 0 }))
+      .toBe('50 viewers · 0 chat/min · 0 emotes/min')
+  })
+
+  it('shows a dash, not 0, for counts the minute left out', () => {
+    expect(activityLine({})).toBe('50 viewers · — chat/min · — emotes/min')
+  })
+
+  it('still reads the 7TV count when the total is left out', () => {
+    expect(activityLine({ chatCount: 9, sevenTvEmoteCount: 12 }))
+      .toBe('50 viewers · 9 chat/min · 12 emotes/min')
+  })
+
+  // A minute with no record says "Not recorded" once, as the card's label, and
+  // "—" for each figure (a sampled viewer count stays real), so the line fits whole.
+  it('says "Not recorded" once with a dash per figure for a minute Pulse did not record', () => {
+    const line = activityLine({ missing: true, chatCount: 0, sevenTvEmoteCount: 0, totalEmoteCount: 0 })
+    expect(line).toBe('50 viewers · — chat/min · — emotes/min')
+    expect(container?.querySelector('.pulse-sel-detail')?.textContent).toBe('Not recorded')
+    expect(container?.textContent?.match(/Not recorded/g)).toHaveLength(1)
+  })
+
+  it('says "Not recorded" once, not 0 or "not sampled", for a minute filled in between records', () => {
+    const line = activityLine({ unrecorded: true, missing: false, chatCount: 0, sevenTvEmoteCount: 0, viewerCount: undefined, viewerSamples: undefined })
+    expect(line).toBe('— viewers · — chat/min · — emotes/min')
+    expect(container?.textContent?.match(/Not recorded/g)).toHaveLength(1)
+    expect(line).not.toMatch(/\b0\b/)
+    expect(container?.textContent).not.toMatch(/not sampled|Minute activity/i)
+  })
+
   it('renders selected-minute emotes as vertical name and usage rows', () => {
     container = document.createElement('div')
     document.body.appendChild(container)

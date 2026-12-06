@@ -97,6 +97,20 @@ describe('device saves keep the VOD origin delta', () => {
     expect(replayUrl(moment!)).toBe(`https://www.twitch.tv/videos/${VOD}?t=612s`)
   })
 
+  it('a save put back by Undo keeps the time it was saved, not now', async () => {
+    const reference: MomentReference = { id: 'x', channel: 'zackrawrr', title: 'Chat spike', vodId: VOD, streamId: '123456', offsetSeconds: 600, availability: 'available' }
+    const earlier = Date.now() - 3 * 86_400_000
+    await mutate(localScope, { kind: 'save', reference, savedAt: earlier })
+    expect(saved(await load())[0]?.savedAt).toBe(earlier)
+    // Not a plausible past time (the future, or not a number): stamped now, as a plain Save is.
+    for (const [offset, savedAt] of [[700, Date.now() + 86_400_000], [800, 'soon']] as const) {
+      const before = Date.now()
+      await mutate(localScope, { kind: 'save', reference: { ...reference, offsetSeconds: offset }, savedAt })
+      const row = saved(await load()).find(m => m.offsetSeconds === offset)
+      expect(row!.savedAt).toBeGreaterThanOrEqual(before)
+    }
+  })
+
   it('"Add to account" moves the delta beside the hosted id, and posts none of it', async () => {
     const { item } = await panelSave(7375, { vodOriginDeltaSeconds: 95 })
     f.accountId = 'one'

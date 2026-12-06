@@ -1,4 +1,5 @@
 import { test, expect } from '../helpers/testFixtures.ts'
+import { historyRows } from '../helpers/myMomentsPage.ts'
 import { openTwitchChannel } from '../helpers/mockTwitch.ts'
 
 type Row = Record<string, string | number>
@@ -49,8 +50,9 @@ test('packaged history sync joins the account, sends real jumps, pulls other bro
   await expect.poll(async () => (await page.evaluate(() => chrome.runtime.sendMessage({ type: 'SUPPORTER_ACCOUNT', action: 'poll' }))).account.state,
     { timeout: 15000, intervals: [1000] }).toBe('linked')
 
-  await page.getByRole('tab', { name: 'Storage & privacy', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Sync with your account' })).toBeVisible()
+  // History sync sits with My Moments' other storage controls in Privacy & data.
+  await page.getByRole('tab', { name: 'Privacy & data', exact: true }).click()
+  await expect(page.getByText('Sync with your account', { exact: true })).toBeVisible()
   const sync = page.getByRole('checkbox', { name: /Sync watched history to your account/ })
   await expect(sync).not.toBeChecked()
   await expect(page.getByText('Off. Only this browser keeps its history, and removing the extension removes it. Turn sync on to keep it through a reinstall.', { exact: true })).toBeVisible()
@@ -61,7 +63,8 @@ test('packaged history sync joins the account, sends real jumps, pulls other bro
   await sync.click()
   await expect(page.getByText(/History sync is on\./)).toBeVisible()
   await expect(sync).toBeChecked()
-  await expect(page.getByRole('checkbox', { name: /Remember watched moments/ })).toBeChecked()
+  // History's on/off switch lives on My Moments' History tab only (★H1); Privacy & data has no copy of it.
+  await expect(page.getByRole('checkbox', { name: /Remember watched moments/ })).toHaveCount(0)
   await expect(page.getByText('Synced just now.', { exact: false })).toBeVisible()
   expect(server.settings).toEqual({ syncEnabled: true, retentionDays: 30 })
 
@@ -87,10 +90,11 @@ test('packaged history sync joins the account, sends real jumps, pulls other bro
   server.rows.set('fixturechan:123456789:250', { key: 'fixturechan:123456789:250', login: 'fixturechan', streamId: '123456789', vodId: '2806037629', offsetSeconds: 250,
     title: 'Seen on my laptop', jumpedAt: new Date(Date.now() - 60000).toISOString(), expiresAt: new Date(Date.now() + 29 * 86400000).toISOString() })
   await page.reload()
-  await page.getByRole('tab', { name: 'History', exact: true }).click()
-  await expect(page.getByText('Seen on my laptop', { exact: true })).toBeVisible()
-  await expect(page.getByText('Clutch round', { exact: true })).toBeVisible()
-  await page.getByRole('tab', { name: 'Storage & privacy', exact: true }).click()
+  await page.getByRole('tab', { name: 'My Moments', exact: true }).click()
+  // ★M1: History rows show no title; each one's ··· names it.
+  await expect(historyRows(page).getByRole('button', { name: 'More for Seen on my laptop', exact: true })).toBeVisible()
+  await expect(historyRows(page).getByRole('button', { name: 'More for Clutch round', exact: true })).toBeVisible()
+  await page.getByRole('tab', { name: 'Privacy & data', exact: true }).click()
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)

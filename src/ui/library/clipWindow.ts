@@ -39,7 +39,10 @@ export function twitchTime(seconds: number): string {
   return `${Math.floor(value / 3600)}h${pad(Math.floor(value / 60) % 60)}m${pad(value % 60)}s`
 }
 
-/** The VOD at the window's start, where Twitch's Clip button picks up; null without a numeric VOD id. */
-export function clipOnTwitchUrl(vodId: string | null | undefined, window: ClipWindow): string | null {
-  return vodId && /^\d+$/.test(vodId) ? `https://www.twitch.tv/videos/${vodId}?t=${twitchTime(window.start)}` : null
+/**
+ * The VOD at the window's start, where Twitch's Clip button picks up; null without a numeric VOD id.
+ * The window counts from go-live and `?t=` from the archive start, so a kept origin delta comes off, as Watch does (model.ts videoUrl).
+ */
+export function clipOnTwitchUrl(vodId: string | null | undefined, window: ClipWindow, vodOriginDeltaSeconds = 0): string | null {
+  return vodId && /^\d+$/.test(vodId) ? `https://www.twitch.tv/videos/${vodId}?t=${twitchTime(window.start - vodOriginDeltaSeconds)}` : null
 }

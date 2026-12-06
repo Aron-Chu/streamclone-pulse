@@ -30,6 +30,7 @@ import {
 } from '../shared/extensionAnalytics.ts'
 
 import {
+  type AutoTrackPolicy,
   getAutoTrackPolicy,
   getAutoUpdateEnabled,
   getBackendUrl,
@@ -392,7 +393,13 @@ async function activateChannel(context: TwitchPageContext): Promise<void> {
   updateOverlayVodState({ vodPulse: null, loading: false })
   syncLivePoll(intendedLogin, context, hosted)
 
-  const [policy, watchlist] = await Promise.all([getAutoTrackPolicy(), getWatchlist()])
+  // Only the local dev stack tracks on its own, so only it reads these. Elsewhere nothing
+  // but an answer already in is awaited between the empty panel above and the answer's
+  // panel below, so the worker's copy of that answer can't land in between and draw it
+  // first: it comes after, and the panel skips it as already drawn.
+  const [policy, watchlist]: [AutoTrackPolicy, string[]] = localStack
+    ? await Promise.all([getAutoTrackPolicy(), getWatchlist()])
+    : ['off', []]
   if (generation !== activationGate.current()) return
   if (activeSession?.kind !== 'channel' || activeSession.login !== intendedLogin) return
 

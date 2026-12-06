@@ -25,7 +25,8 @@ function makePayload(overrides: Partial<PulsePayload> = {}): PulsePayload {
   }
 }
 
-describe('recap chart Spikes choice', () => {
+// Spikes start off on every visit, as on live: a press lasts for its chart only.
+describe('recap chart Spikes', () => {
   let container: HTMLDivElement
   let root: Root
   let stored: Record<string, unknown>
@@ -61,18 +62,21 @@ describe('recap chart Spikes choice', () => {
     vi.unstubAllGlobals()
   })
 
-  async function renderChart(options: { pins?: readonly number[]; streamId?: string } = {}): Promise<HTMLButtonElement> {
+  async function renderChart(options: { streamId?: string; leaves?: number } = {}): Promise<HTMLButtonElement> {
     const { RecapTimelineChart } = await import('../src/ui/RecapTimelineChart.tsx')
+    // Imported after resetModules, as the chart is, so both share one context.
+    const { PanelLeavesContext } = await import('../src/ui/panelLeaves.ts')
     await act(async () => {
       root.render(
+        <PanelLeavesContext.Provider value={options.leaves ?? 0}>
         <RecapTimelineChart
           payload={makePayload({ streamId: options.streamId ?? 'stream-a', vodId: `vod-${options.streamId ?? 'a'}` })}
           backendUrl="https://api.example.test"
           peakOffsets={[60]}
           catalog={[]}
           onSelectPoint={() => undefined}
-          pins={options.pins}
-        />,
+        />
+        </PanelLeavesContext.Provider>,
       )
     })
     const button = container.querySelector('[data-chart-moment-toggle="true"]')
@@ -80,30 +84,36 @@ describe('recap chart Spikes choice', () => {
     return button
   }
 
-  it('starts off everywhere, pins or not, until pressed', async () => {
-    expect((await renderChart({ pins: [] })).getAttribute('aria-pressed')).toBe('false')
+  it('starts off until pressed', async () => {
+    expect((await renderChart()).getAttribute('aria-pressed')).toBe('false')
     expect((await renderChart({ streamId: 'b' })).getAttribute('aria-pressed')).toBe('false')
-    expect(setCalls).toEqual([])
   })
 
-  it('keeps the pressed choice for every recap after, and stores it', async () => {
-    const button = await renderChart({ pins: [] })
+  it('turns on for this chart only, and the next recap starts with Spikes off', async () => {
+    const button = await renderChart()
     act(() => button.click())
     expect(button.getAttribute('aria-pressed')).toBe('true')
     expect(button.getAttribute('aria-label')).toBe('Hide spike markers')
-    expect(setCalls).toEqual([{ recapSpikeMarkers: true }])
 
     // A new chart, as when the viewer opens another recap.
     act(() => root.unmount())
     root = createRoot(container)
-    const next = await renderChart({ pins: [], streamId: 'b' })
-    expect(next.getAttribute('aria-pressed')).toBe('true')
+    expect((await renderChart({ streamId: 'b' })).getAttribute('aria-pressed')).toBe('false')
+    expect(setCalls).toEqual([])
   })
 
-  it('reads the stored choice on a fresh page', async () => {
-    stored.recapSpikeMarkers = true
-    const button = await renderChart({ streamId: 'b' })
+  it('is off again when the panel comes back from the Chat tab, which keeps it mounted', async () => {
+    const button = await renderChart()
+    act(() => button.click())
     expect(button.getAttribute('aria-pressed')).toBe('true')
-    expect(button.getAttribute('aria-label')).toBe('Hide spike markers')
+    // Same chart, same stream: only the panel left for Chat and came back.
+    const again = await renderChart({ leaves: 1 })
+    expect(again).toBe(button)
+    expect(again.getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('ignores a choice an earlier version stored', async () => {
+    stored.recapSpikeMarkers = true
+    expect((await renderChart({ streamId: 'b' })).getAttribute('aria-pressed')).toBe('false')
   })
 })

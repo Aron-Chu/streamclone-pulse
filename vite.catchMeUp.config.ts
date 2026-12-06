@@ -10,7 +10,7 @@ const root = fileURLToPath(new URL('.', import.meta.url))
  * and the next two), built on its own so it never counts against the Twitch
  * content script's size budget. The worker injects it into a Twitch tab with
  * chrome.scripting when Pulse shows a recap there
- * (src/background/catchMeUpScript.ts). Framework-free and self-contained:
+ * (src/background/injectChunk.ts). Framework-free and self-contained:
  * one IIFE, no shared chunks.
  */
 export default defineConfig({

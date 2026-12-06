@@ -1,6 +1,7 @@
 import { test, expect } from '../helpers/testFixtures.ts'
 import { openTwitchChannel, openTwitchVod } from '../helpers/mockTwitch.ts'
 import { waitForPulseRoot } from '../helpers/assertions.ts'
+import { expectNote, historyRows } from '../helpers/myMomentsPage.ts'
 
 // Signed out, everything here stays on this device: no account routes.
 
@@ -9,12 +10,11 @@ test('History shows a newly watched moment without a reload', async ({ extension
   await prepare()
   const page = extension.page
   await page.goto(`chrome-extension://${extension.extensionId}/options/index.html#moments`)
-  await page.getByRole('tab', { name: 'Storage & privacy', exact: true }).click()
-  await page.getByRole('checkbox', { name: /Remember watched moments/ }).click()
+  await page.getByRole('switch', { name: 'History', exact: true }).click()
   await expect(page.getByText('Local history enabled.', { exact: false })).toBeVisible()
-  const history = page.getByRole('tab', { name: 'History', exact: true })
-  await history.click()
-  await expect(page.getByText('Clutch round', { exact: true })).toHaveCount(0)
+  // History rows show no title (★N1): each one's ··· names it.
+  const clutch = historyRows(page).getByRole('button', { name: 'More for Clutch round', exact: true })
+  await expect(clutch).toHaveCount(0)
   // A reload would drop this mark.
   await page.evaluate(() => { (window as unknown as { pulseNoReload?: boolean }).pulseNoReload = true })
 
@@ -32,10 +32,9 @@ test('History shows a newly watched moment without a reload', async ({ extension
   })
   expect(recorded).toEqual({ ok: true })
 
-  // The open page catches up in place: still on History, never reloaded.
+  // The open page catches up in place, never reloaded.
   await page.bringToFront()
-  await expect(page.getByText('Clutch round', { exact: true })).toBeVisible()
-  await expect(history).toHaveAttribute('aria-selected', 'true')
+  await expect(clutch).toBeVisible()
   expect(await page.evaluate(() => (window as unknown as { pulseNoReload?: boolean }).pulseNoReload)).toBe(true)
 })
 
@@ -57,11 +56,13 @@ test('Undo puts back a note kept on this device, for two minutes', async ({ exte
 
   const moments = await extension.context.newPage()
   await moments.goto(`chrome-extension://${extension.extensionId}/options/index.html#moments`)
-  await moments.locator('summary[aria-label^="More actions:"]').click()
-  await moments.getByRole('button', { name: /^(Add|Edit) note:/ }).click()
+  // ★M1: the one Saved card's ··· holds its note.
+  await moments.locator('.pl-mm-grid .pulse-mm-more').first().click()
+  await moments.locator('.pl-mm-menu').getByRole('button', { name: /^(Edit note|Note)$/ }).click()
   await moments.getByLabel('Your note').fill('clutch round')
   await moments.getByRole('button', { name: 'Save changes', exact: true }).click()
-  await expect(moments.getByText('clutch round', { exact: true })).toBeVisible()
+  const title = (await moments.locator('.pl-mm-grid .pulse-mm-tl b').first().innerText()).trim()
+  await expectNote(moments, 'clutch round', title)
 
   const removeThenUndo = async (late: boolean) => {
     await twitch.bringToFront()
@@ -82,9 +83,9 @@ test('Undo puts back a note kept on this device, for two minutes', async ({ exte
   }
 
   await removeThenUndo(false)
-  await expect(moments.getByText('clutch round', { exact: true })).toBeVisible()
+  await expectNote(moments, 'clutch round', title)
 
   // Too late: the bookmark comes back without its note.
   await removeThenUndo(true)
-  await expect(moments.getByText('clutch round', { exact: true })).toHaveCount(0)
+  await expectNote(moments, 'clutch round', null)
 })

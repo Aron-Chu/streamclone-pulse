@@ -157,6 +157,16 @@ describe('settings persistence (mocked chrome.storage)', () => {
     expect(sessionStore['unrelated']).toBe(true)
   })
 
+  it('counts a channel once, whatever windows and streams it keeps', async () => {
+    // One live channel keeps a key per window, and one per stream as well (setSessionPulse).
+    sessionStore['pulse:xqc:recent'] = { fetchedAt: 1 }
+    sessionStore['pulse:xqc:recent:123'] = { fetchedAt: 1 }
+    sessionStore['pulse:xqc:full:123'] = { fetchedAt: 1 }
+    sessionStore['pulse:caseoh_:recent'] = { fetchedAt: 2 }
+    sessionStore['coverage:xqc'] = { fetchedAt: 2 }
+    expect(await countSessionPulseEntries()).toBe(2)
+  })
+
   it('migrates legacy Streamclone :8090 URLs to hosted prod', async () => {
     syncStore.backendUrl = 'http://localhost:8090'
     expect(await getBackendUrl()).toBe(DEFAULT_BACKEND_URL)

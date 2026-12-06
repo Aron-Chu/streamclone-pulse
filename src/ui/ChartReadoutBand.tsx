@@ -91,9 +91,10 @@ export function ChartReadoutBand({
               data-chart-readout-emote-scope={emoteScope}
               title={emoteScopeLabel}
             >
-              {visibleEmotes.map(emote => (
+              {visibleEmotes.map((emote, index) => (
+                // Keyed by place: moving across minutes swaps the picture in the same node.
                 <span
-                  key={`${emote.provider ?? 'emote'}:${emote.id ?? emote.name}`}
+                  key={index}
                   className="pulse-rb-emote"
                   data-chart-readout-emote="true"
                   title={`${emote.name}${emoteScope === 'stream' ? ' · stream total' : ''}`}

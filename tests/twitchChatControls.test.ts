@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { JSDOM } from 'jsdom'
 import {
+  isTwitchChattersListShown,
   isTwitchChattersOpen,
   toggleTwitchChatters,
 } from '../src/content/twitchChatControls.ts'
@@ -117,6 +118,38 @@ describe('isTwitchChattersOpen', () => {
     const doc = twitchDoc(languages[1]!, true, 'channel')
     doc.querySelector('[data-test-selector="chat-viewer-list"]')!.removeAttribute('data-test-selector')
     expect(isTwitchChattersOpen(doc)).toBe(false)
+  })
+})
+
+describe('isTwitchChattersListShown', () => {
+  for (const language of languages) {
+    for (const layout of ['channel', 'popout'] as const) {
+      it(`${language.lang} ${layout}: sees an open list, and not a closed one`, () => {
+        expect(isTwitchChattersListShown(twitchDoc(language, true, layout))).toBe(true)
+        expect(isTwitchChattersListShown(twitchDoc(language, false, layout))).toBe(false)
+      })
+    }
+  }
+
+  it('takes no other Close on the page for the list, so Pulse never opens it', () => {
+    const doc = twitchDoc(languages[0]!, false, 'channel')
+    const close = doc.createElement('button')
+    close.setAttribute('aria-label', 'Close')
+    close.setAttribute('data-a-target', 'modal-close-button')
+    close.getBoundingClientRect = () => ({ x: 0, y: 0, top: 0, left: 0, width: 32, height: 32, right: 32, bottom: 32, toJSON: () => ({}) })
+    doc.body.append(close)
+    // The wider check takes it, which only matters when closing.
+    expect(isTwitchChattersOpen(doc)).toBe(true)
+    expect(isTwitchChattersListShown(doc)).toBe(false)
+  })
+
+  it('sees a chatters toggle that says it is expanded', () => {
+    const doc = twitchDoc(languages[0]!, false, 'channel')
+    const users = doc.createElement('button')
+    users.setAttribute('data-a-target', 'chat-viewers')
+    users.setAttribute('aria-expanded', 'true')
+    doc.body.append(users)
+    expect(isTwitchChattersListShown(doc)).toBe(true)
   })
 })
 

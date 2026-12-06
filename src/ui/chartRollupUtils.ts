@@ -10,6 +10,14 @@ export function formatVodClock(sec?: number): string {
   return `${s}s`
 }
 
+/**
+ * Guardrail policy, "Not recorded": a minute coverage calls missing, or one the
+ * chart filled in because no record came for it. Its zeros are not a quiet minute.
+ */
+export function isUnrecordedMinute(rollup: Pick<ExtensionRollup, 'missing' | 'unrecorded'>): boolean {
+  return rollup.missing === true || rollup.unrecorded === true
+}
+
 export function seriesMax(values: Array<number | null>): number {
   return Math.max(0, ...values.map(value => value ?? 0))
 }
@@ -486,7 +494,7 @@ export function smoothSeriesValues(values: number[], window = 3): number[] {
   })
 }
 
-/** Adaptive window for the resting chat trend line (longer timelines → slightly smoother). Emotes are drawn unsmoothed: averaging flattens their short bursts. */
+/** Adaptive window for the resting chat trend line and the emote lane's peak line (longer timelines → slightly smoother). */
 export function trendSmoothingWindow(pointCount: number): number {
   if (pointCount <= 30) return 3
   if (pointCount <= 90) return 5
@@ -550,6 +558,32 @@ export function smoothNullableSeriesValues(
     }
     return count > 0 ? sum / count : value
   })
+}
+
+/**
+ * The emote lane's resting "peak line": each point first takes its busiest
+ * neighbour within half a window, then gets the same centered average as
+ * chat's trend. A lone one-minute burst keeps its full height (averaging alone
+ * flattens it about 7x over a full stream) and the line still reads as calm as
+ * chat's. Gaps stay null, so it keeps the minute line's shape and the two can
+ * reshape into each other (chartLineReshape.ts).
+ */
+export function peakEnvelopeSeriesValues(
+  values: Array<number | null>,
+  window = 5,
+): Array<number | null> {
+  if (window <= 1 || values.length < 3) return values
+  const radius = Math.floor(window / 2)
+  const peaks = values.map((value, index) => {
+    if (value === null) return null
+    let peak = value
+    for (let offset = -radius; offset <= radius; offset += 1) {
+      const sample = values[index + offset]
+      if (sample != null && sample > peak) peak = sample
+    }
+    return peak
+  })
+  return smoothNullableSeriesValues(peaks, window)
 }
 
 export function areaPath(

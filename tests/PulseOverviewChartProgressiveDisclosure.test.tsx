@@ -67,7 +67,7 @@ describe('PulseOverviewChart signal disclosure', () => {
 
     // No broad line morphing: exactly one short opacity fade (hover chrome).
     expect(html.match(/transition:/g)).toHaveLength(1)
-    expect(html).toContain('opacity 160ms cubic-bezier(0.22, 1, 0.36, 1)')
+    expect(html).toContain('opacity var(--pulse-motion-interactive) var(--pulse-ease-standard)')
     expect(html).not.toContain('420ms')
     // Reduced motion removes even that.
     const still = renderToStaticMarkup(

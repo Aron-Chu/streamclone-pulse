@@ -8,14 +8,20 @@ export type MessageType =
   | 'SUPPORTER_COSMETICS'
   | 'SUPPORTER_APPEARANCE'
   | 'SUPPORTER_FINISH_INTENT'
-  | 'SUPPORTER_CARD_SCRIPT'
+  | 'AFTERGLOW_SCRIPT'
+  | 'WALLPAPER_SCRIPT'
   | 'SUPPORTER_CHAT_BADGE'
   | 'SUPPORTER_TWITCH_LINK'
   | 'CHAT_BADGES'
   | 'MOMENT_FRAMES_SCRIPT'
   | 'MOMENT_PICTURE'
   | 'CATCH_ME_UP_SCRIPT'
-  | 'QUICK_SETTINGS_SCRIPT'
+  | 'SETTINGS_WINDOW_SCRIPT'
+  | 'RECAP_SCRIPT'
+  | 'ARRANGE_SCRIPT'
+  | 'TOP_SLOT_SCRIPT'
+  | 'MY_MOMENTS_SCRIPT'
+  | 'STREAMERS_SCRIPT'
   | 'SUPPORTER_BILLING'
   | 'SUPPORTER_RESTORE'
   | 'SUPPORTER_DEVICES'
@@ -27,14 +33,16 @@ export type MessageType =
   | 'GET_CLIP'
   | 'HEALTH'
   | 'HUB_SNAPSHOT'
+  | 'YOUR_STREAMERS'
   | 'MOMENT_MINUTE'
   | 'GET_UPDATE_CHECK_CAPABILITY'
   | 'CHECK_FOR_UPDATE'
   | 'OPEN_SETTINGS_HOST'
-  | 'OPEN_COMMUNITY_LINK'
   | 'LIST_BOOKMARKS'
   | 'MY_MOMENTS'
   | 'MOMENT_CAPTURE'
+  | 'CHANNEL_HISTORY'
+  | 'KEPT_PICTURES'
   | 'SAVE_BOOKMARK'
   | 'DELETE_BOOKMARK'
   | 'REMOVE_BOOKMARK'
@@ -186,23 +194,15 @@ export interface CheckForUpdateMessage {
 export type SettingsHostSection = 'moments' | 'pulse' | 'supporter' | 'privacy' | 'updates' | 'help' | 'developer'
 /**
  * A section, or a place inside one: `pulse-background` opens Pulse with
- * Background & motion expanded; `moments-history`, My Moments on History.
+ * Background & motion expanded; `moments-history`, My Moments on History;
+ * `moments-storage`, Privacy & data with My Moments history lit.
  */
-export type SettingsHostTarget = SettingsHostSection | 'pulse-background' | 'moments-history'
+export type SettingsHostTarget = SettingsHostSection | 'pulse-background' | 'moments-history' | 'moments-storage'
 
 /** Open the packaged extension-origin settings host from a Twitch surface. */
 export interface OpenSettingsHostMessage {
   type: 'OPEN_SETTINGS_HOST'
   section?: SettingsHostTarget
-}
-
-/**
- * Open a fixed community page (the website's /discord or /feedback) from a
- * Twitch surface. The worker owns the URL, so the content script carries no page links.
- */
-export interface OpenCommunityLinkMessage {
-  type: 'OPEN_COMMUNITY_LINK'
-  link: 'discord' | 'feedback'
 }
 
 export interface EnrollDeviceMessage {
@@ -276,6 +276,8 @@ export interface SaveBookmarkMessage {
    * that payload's VOD. Kept on this device beside the save, never posted.
    */
   vodOriginDeltaSeconds?: number
+  /** The game the panel showed at the saved second. Kept on this device beside the save, never posted. */
+  game?: import('./keptGame.ts').KeptGame
 }
 
 export interface DeleteBookmarkMessage {
@@ -297,22 +299,31 @@ export interface RemoveBookmarkMessage {
   contextVodId?: string
 }
 
+/** A panel row whose kept picture is asked for (KEPT_PICTURES): its stream or VOD and second; the channel is the message's. */
+export interface KeptPictureAsk {
+  streamId?: string
+  vodId?: string
+  offsetSeconds: number
+}
+
 export type BackgroundRequest =
   | import('./myMoments.ts').MyMomentsRequest
   | { type: 'SUPPORTER_ACCOUNT'; action: SupporterAccountAction }
   | import('./twitchSignIn.ts').TwitchSignInRequest
   /** `portal_confirm`: a click-started Twitch check, then the portal (Twitch sign-in builds only). */
-  | { type: 'SUPPORTER_BILLING'; action: 'status' | 'check' | 'connect' | 'checkout' | 'resume' | 'portal' | 'portal_confirm' }
-  | { type: 'SUPPORTER_RESTORE'; action: 'status' | 'start' | 'check' | 'cancel'; email?: string }
+  | { type: 'SUPPORTER_BILLING'; action: 'status' | 'check' | 'checkout' | 'resume' | 'portal' | 'portal_confirm' }
+  | { type: 'SUPPORTER_RESTORE'; action: 'status' | 'start' | 'check' | 'cancel' }
   | { type: 'SUPPORTER_DEVICES'; action: 'list'; cursor?: string }
   | { type: 'SUPPORTER_DEVICES'; action: 'revoke'; deviceId: string }
-  | { type: 'SUPPORTER_ENTITLEMENT' }
+  /** `held`: a page answering the worker's change signal, answered from the read the worker holds. */
+  | { type: 'SUPPORTER_ENTITLEMENT'; held?: true }
   | { type: 'SUPPORTER_COSMETICS'; enabled: boolean; finish: 'glass' | 'etched' | 'halo' }
-  | { type: 'SUPPORTER_APPEARANCE' }
+  | { type: 'SUPPORTER_APPEARANCE'; held?: true }
   /** Omit `finish` to read; null clears the pre-purchase choice. `look` rides with a finish only. */
   | { type: 'SUPPORTER_FINISH_INTENT'; finish?: 'glass' | 'etched' | 'halo' | null; look?: import('./supporterLook.ts').SupporterLookExtras }
-  /** Injects the quick-settings Supporter card's stage script into the sender's own Twitch tab. */
-  | { type: 'SUPPORTER_CARD_SCRIPT' }
+  /** Injects the Afterglow header look into the sender's own Twitch tab. */
+  | { type: 'AFTERGLOW_SCRIPT' }
+  | { type: 'WALLPAPER_SCRIPT' }
   /** Explicit opt-in/out controls are restricted to extension pages. */
   | { type: 'SUPPORTER_CHAT_BADGE'; action: 'status' | 'on' | 'off' }
   | { type: 'SUPPORTER_CHAT_BADGE'; action: 'style'; wave: SupporterPaintStyle['wave'] }
@@ -325,8 +336,17 @@ export type BackgroundRequest =
   | import('./momentPictureMessages.ts').MomentPictureRequest
   /** Injects the stream recap's Catch me up script into the sender's own Twitch tab. */
   | { type: 'CATCH_ME_UP_SCRIPT' }
-  /** Injects the panel's Quick settings script into the sender's own Twitch tab. */
-  | { type: 'QUICK_SETTINGS_SCRIPT' }
+  /** Injects the panel's Settings window script into the sender's own Twitch tab. */
+  | { type: 'SETTINGS_WINDOW_SCRIPT' }
+  /** Injects the panel's Stream recap script into the sender's own Twitch tab. */
+  | { type: 'RECAP_SCRIPT' }
+  /** Injects the panel's edit mode (hold to move) script into the sender's own Twitch tab. */
+  | { type: 'ARRANGE_SCRIPT' }
+  /** Injects the script for the top of the live panel (the emote tube) into the sender's own Twitch tab. */
+  | { type: 'TOP_SLOT_SCRIPT' }
+  | { type: 'MY_MOMENTS_SCRIPT' }
+  /** Injects Your streamers (the top widget's face and card) into the sender's own Twitch tab. */
+  | { type: 'STREAMERS_SCRIPT' }
   | TrackMessage
   | UntrackMessage
   | GetPulseMessage
@@ -335,12 +355,29 @@ export type BackgroundRequest =
   | GetClipMessage
   | HealthMessage
   | { type: 'HUB_SNAPSHOT' }
-  /** A saved moment's minute for My Moments' Preview, from the public minutes API. */
-  | { type: 'MOMENT_MINUTE'; streamId: string; offsetSeconds: number }
+  /** Your streamers live now; the worker reads the list itself. `login`: the channel the tab shows, for its display name. */
+  | { type: 'YOUR_STREAMERS'; login?: string }
+  /**
+   * A saved moment's minute for My Moments, from the public minutes API. The
+   * panel's list names its channel (and a VOD page its VOD), which the worker
+   * checks against the tab; the full page names neither.
+   */
+  | { type: 'MOMENT_MINUTE'; streamId: string; offsetSeconds: number; login?: string; contextVodId?: string }
+  /**
+   * The panel's My Moments History for the channel it shows: this device's
+   * History of that channel only, newest first. Checked against the tab like
+   * LIST_BOOKMARKS; every channel's History stays on the extension's own page.
+   */
+  | { type: 'CHANNEL_HISTORY'; login: string; contextVodId?: string }
+  /**
+   * The panel's My Moments pictures: the frame this device kept with each of
+   * its rows (src/shared/momentPictureStore.ts), for moments of the channel it
+   * shows only. Checked against the tab like CHANNEL_HISTORY.
+   */
+  | { type: 'KEPT_PICTURES'; login: string; contextVodId?: string; moments: KeptPictureAsk[] }
   | GetUpdateCheckCapabilityMessage
   | CheckForUpdateMessage
   | OpenSettingsHostMessage
-  | OpenCommunityLinkMessage
   | EnrollDeviceMessage
   | GetDeviceAuthStatusMessage
   | RotateDeviceMessage
@@ -405,6 +442,12 @@ export interface ExtensionRollup {
   keywordCount?: number
   topEmotes?: ExtensionEmote[]
   missing?: boolean
+  /**
+   * Set by the panel, never sent by the backend: a minute the chart filled in
+   * between records because no record came for it. Its zeros are not a measured
+   * quiet minute, so readouts show "—" and "Not recorded" for it.
+   */
+  unrecorded?: boolean
 }
 
 export interface ExtensionPeak {
@@ -523,6 +566,8 @@ export interface PulseBookmark {
   source: 'web' | 'extension'
   createdAt: string
   updatedAt: string
+  /** Set by this device's worker only, from what it kept beside the save; never sent to or read from the hosted API. */
+  game?: import('./keptGame.ts').KeptGame
 }
 
 /** A bounded private page. Callers must preserve nextCursor; this is not the full Library. */
@@ -828,8 +873,9 @@ export type BackgroundResponse =
       error?: string
     }
   | { type: 'OPEN_SETTINGS_HOST'; ok: boolean; error?: 'settings_host_open_failed' }
-  | { type: 'OPEN_COMMUNITY_LINK'; ok: boolean }
   | { type: 'HUB_SNAPSHOT'; snapshot: import('./hubSnapshot.ts').HubSnapshot | null; error?: string }
+  /** `live` is null when who is live could not be checked. */
+  | { type: 'YOUR_STREAMERS'; live: import('./yourStreamers.ts').StreamerRow[] | null; here?: string; error?: string }
   | { type: 'MOMENT_MINUTE'; context: import('../ui/library/MomentPreview.tsx').MomentContext | null; error?: string }
   | { type: 'MY_MOMENTS_RECENT'; recent: import('./myMoments.ts').MyMomentsRecent }
   | import('./myMoments.ts').MyMomentsFirstSignIn
@@ -846,14 +892,20 @@ export type BackgroundResponse =
    */
   | { type: 'SUPPORTER_APPEARANCE'; finish: 'glass' | 'etched' | 'halo' | null; validForMs: number; tenure?: SupporterTenure; paint?: SupporterPaintStyle; perks?: true; unverified?: true }
   | { type: 'SUPPORTER_FINISH_INTENT'; finish: 'glass' | 'etched' | 'halo' | null; setAt?: number; look?: import('./supporterLook.ts').SupporterLookExtras }
-  | { type: 'SUPPORTER_CARD_SCRIPT'; ok: boolean }
+  | { type: 'AFTERGLOW_SCRIPT'; ok: boolean }
+  | { type: 'WALLPAPER_SCRIPT'; ok: boolean }
   | import('./chatBadges.ts').ChatBadgesReply
   | { type: 'SUPPORTER_CHAT_BADGE'; ok: boolean; listReceived: boolean; keysPinned?: boolean; own?: 'on' | 'off'; login?: string; error?: import('./chatBadges.ts').ChatBadgeActionError }
   | { type: 'SUPPORTER_TWITCH_LINK'; ok: boolean; login?: string; error?: import('./chatBadges.ts').TwitchLinkError }
   | { type: 'MOMENT_FRAMES_SCRIPT'; ok: boolean }
   | { type: 'MOMENT_PICTURE'; wants?: import('./momentFramesContract.ts').MomentPictureWant[]; ok?: boolean; vod?: import('./vodPictures.ts').VodPictures | null; frame?: import('../background/vodFrameInject.ts').VodFrame | { error: string } | null }
   | { type: 'CATCH_ME_UP_SCRIPT'; ok: boolean }
-  | { type: 'QUICK_SETTINGS_SCRIPT'; ok: boolean }
+  | { type: 'SETTINGS_WINDOW_SCRIPT'; ok: boolean }
+  | { type: 'RECAP_SCRIPT'; ok: boolean }
+  | { type: 'ARRANGE_SCRIPT'; ok: boolean }
+  | { type: 'TOP_SLOT_SCRIPT'; ok: boolean }
+  | { type: 'MY_MOMENTS_SCRIPT'; ok: boolean }
+  | { type: 'STREAMERS_SCRIPT'; ok: boolean }
   | { type: 'DEVICE_AUTH'; status: DeviceAuthStatus }
   | { type: 'PULSE_DEBUG_LOG'; entries: import('./pulseDebug.ts').PulseDebugEntry[] }
   /** `device`: saved without an account; these rows never leave this browser. */
@@ -861,6 +913,9 @@ export type BackgroundResponse =
   | { type: 'BOOKMARK'; item: PulseBookmark; device?: true; reviewRequest?: true; error?: string }
   | { type: 'DELETE_BOOKMARK'; ok: boolean; error?: string }
   | { type: 'REMOVE_BOOKMARK'; ok: boolean; device?: true; error?: string }
+  | { type: 'CHANNEL_HISTORY'; items: import('./myMoments.ts').ChannelHistoryItem[]; error?: string }
+  /** One per moment asked, in order: its kept JPEG as a data URL and the second it shows, or null. */
+  | { type: 'KEPT_PICTURES'; pictures: Array<{ image: string; offset: number } | null>; error?: string }
   | { type: 'WATCHLIST'; channels: string[]; sync?: WatchlistSyncStatus; error?: string }
   | { type: 'SYNC_WATCHLIST'; channels: string[]; sync?: WatchlistSyncStatus; error?: string }
   | { type: 'PAST_VODS'; items: PastVodRow[]; error?: string }

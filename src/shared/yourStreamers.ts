@@ -1,0 +1,39 @@
+import { normalizeLogin } from './login.ts'
+
+/**
+ * Your streamers (the top widget, ★S2 with ★L1): the channels a viewer added
+ * from the widget's card. Kept in this browser's extension sync storage, so
+ * Chrome syncs it where Chrome sync is on. StreamPulse never receives it as a
+ * list: the worker asks only for the public charts of the ones live now.
+ */
+export const YOUR_STREAMERS_KEY = 'yourStreamers'
+/** Plenty for a hand-picked list; past it, the oldest one goes. */
+export const YOUR_STREAMERS_MAX = 50
+
+/** One of Your streamers live now, as the widget's card shows it. */
+export interface StreamerRow {
+  login: string
+  name: string
+  category: string | null
+  viewers: number
+  /** Its latest moment from StreamPulse: the label, when it happened (epoch ms), and its replay when Twitch has one. */
+  moment?: { label: string; at: number; href?: string }
+}
+
+/** Valid logins in the order they were added (newest last), each once, at most YOUR_STREAMERS_MAX. */
+export function normalizeYourStreamers(raw: unknown): string[] {
+  const logins = (Array.isArray(raw) ? raw : []).map(value => (typeof value === 'string' ? normalizeLogin(value) : null))
+  return [...new Set(logins.filter((login): login is string => !!login))].slice(-YOUR_STREAMERS_MAX)
+}
+
+export async function getYourStreamers(): Promise<string[]> {
+  return normalizeYourStreamers((await chrome.storage.sync.get(YOUR_STREAMERS_KEY))[YOUR_STREAMERS_KEY])
+}
+
+/** Adds or removes one channel; another tab's open widget hears it through storage. */
+export async function changeYourStreamers(login: string, add: boolean): Promise<string[]> {
+  const list = (await getYourStreamers()).filter(item => item !== login)
+  const next = normalizeYourStreamers(add ? [...list, login] : list)
+  await chrome.storage.sync.set({ [YOUR_STREAMERS_KEY]: next })
+  return next
+}

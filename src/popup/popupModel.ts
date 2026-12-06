@@ -104,6 +104,11 @@ export function emoteImage(value: string | null | undefined): EmoteImage | null 
   if (url.hostname === 'static-cdn.jtvnw.net' && url.pathname.includes('/default/')) {
     return { src: safe, still: safe.replace('/default/', '/static/') }
   }
+  // FFZ's plain emoticon picture (the form emoteUrl.ts writes) is already still; its animated ones live under /animated/.
+  if (url.hostname === 'cdn.frankerfacez.com' && /^\/emoticon\/\d+\/[1-4]$/.test(url.pathname)) {
+    return { src: safe, still: safe }
+  }
+  // BTTV and anything else: no known still, so a still row shows the name only.
   return { src: safe, still: null }
 }
 

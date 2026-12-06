@@ -3,13 +3,13 @@ import { readFileSync } from 'node:fs'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DEFAULT_NAV, SettingsHostShell } from '../src/options/SettingsHostShell.tsx'
 import { injectHostStyles } from '../src/options/hostStyles.ts'
+import { StreamPulsePage } from '../src/options/settingsPage.tsx'
 import { FEEDBACK_FORM_LIVE } from '../src/shared/feedbackPolicy.ts'
-import { COMMUNITY_LINKS } from '../src/shared/portalLinks.ts'
-import { SettingsWorkspace } from '../src/ui/SettingsWorkspace.tsx'
-import { MyMomentsPage } from '../src/options/MyMomentsPage.tsx'
+import { COMMUNITY_LINKS, HELP_LINKS, PREVIEW_LINKS } from '../src/shared/portalLinks.ts'
+import { SETTINGS_WINDOW_CSS } from '../src/ui/settingsWindow/settingsWindowCss.ts'
 import { resetSupporterAppearanceForTests } from '../src/ui/useSupporterAppearance.ts'
+import { described } from './helpers/pageRows.tsx'
 import { listSourceFiles } from './helpers/sourceFiles.ts'
 
 vi.mock('../src/content/bridge.ts', () => ({
@@ -23,13 +23,12 @@ vi.mock('../src/content/bridge.ts', () => ({
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 /**
- * Feedback and Discord in the extension settings page: two website links in the
- * Community card on every section, never an invite. The website's /discord page
- * owns the invite, so it can rotate (or not exist yet) without a store release.
- * The Help & Feedback section that repeated them was removed on 2026-10-11. A
- * short subline under each link says what it is: "Public server" for Discord,
- * and a neutral line for feedback until the private form opens (D19,
- * FEEDBACK_FORM_LIVE; settingsCommunityFormLive.test.tsx covers the live state).
+ * Help, feedback and Discord on the StreamPulse page: website links, never an
+ * invite. The website's /discord page owns the invite, so it can rotate (or not
+ * exist yet) without a store release. The page is the settings window, so all
+ * three are link rows in Updates & help, as in the window; Send feedback has a
+ * neutral hint until the private form opens (D19, FEEDBACK_FORM_LIVE;
+ * settingsCommunityFormLive.test.tsx covers the live state).
  */
 const roots: Array<() => void> = []
 
@@ -38,15 +37,14 @@ async function mountAt(hash: string) {
   const host = document.createElement('div')
   document.body.append(host)
   const root = createRoot(host)
-  await act(async () => root.render(
-    <SettingsHostShell>
-      {(section, perks) => <SettingsWorkspace activeSection={section} supporterPerks={perks} />}
-    </SettingsHostShell>,
-  ))
-  for (let k = 0; k < 4; k++) await act(async () => { await Promise.resolve() })
+  await act(async () => root.render(<StreamPulsePage />))
+  for (let k = 0; k < 6; k++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 1)) })
   roots.push(() => { act(() => root.unmount()); host.remove() })
   return host
 }
+
+const tabNames = (host: Element) => [...host.querySelectorAll('[role="tab"]')].map(tab => tab.textContent)
+const named = (element: Element) => element.ownerDocument.getElementById(element.getAttribute('aria-labelledby') ?? '')?.textContent
 
 function expectNewTabLink(link: Element | null | undefined, href: string) {
   expect(link, `link to ${href}`).toBeTruthy()
@@ -65,6 +63,7 @@ beforeEach(() => {
       sendMessage: vi.fn(async (message: { type: string }) => message.type === 'SUPPORTER_APPEARANCE'
         ? { type: 'SUPPORTER_APPEARANCE', finish: null, validForMs: 0 }
         : undefined),
+      onMessage: { addListener() {}, removeListener() {} },
     },
     storage: {
       sync: { get: vi.fn(async () => ({})), set: vi.fn(async () => {}) },
@@ -96,9 +95,10 @@ describe('community links', () => {
     })
   })
 
-  it('have no Help & Feedback section: the nav ends on Updates & Changelog', () => {
-    expect(DEFAULT_NAV.map(item => item.id)).toEqual(['moments', 'pulse', 'supporter', 'privacy', 'updates'])
-    expect(DEFAULT_NAV.map(item => item.label)).not.toContain('Help & Feedback')
+  it('have no Help & Feedback section: the window’s sections, then Account & Supporter and My Moments', async () => {
+    const host = await mountAt('updates')
+    expect(tabNames(host)).toEqual(['Panel', 'Chart', 'While you watch', 'Chat', 'Privacy & data', 'Updates & help', 'Account & Supporter', 'My Moments'])
+    expect(tabNames(host)).not.toContain('Help & Feedback')
   })
 })
 
@@ -109,84 +109,130 @@ const luminance = (rgb: Rgb) => {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b
 }
 const contrast = (a: Rgb, b: Rgb) => { const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05) }
-/** Declarations of the settings-page rules whose selector list is exactly `selector` (narrow-layout overrides merged in). */
-function hostRule(selector: string): Record<string, string> {
-  injectHostStyles()
-  const css = document.getElementById('streampulse-settings-host-styles')!.textContent!.replace(/\/\*[\s\S]*?\*\//g, '')
+/** Declarations of the window sheet's rules whose selector list is exactly `selector`. */
+function windowRule(selector: string): Record<string, string> {
+  const css = SETTINGS_WINDOW_CSS.replace(/\/\*[\s\S]*?\*\//g, '')
   const rules = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter(([, head]) => head.trim() === selector)
   expect(rules.length, selector).toBeGreaterThan(0)
   return Object.assign({}, ...rules.map(rule => Object.fromEntries(rule[2].split(';').map(d => d.split(':').map(v => v.trim())).filter(([k, v]) => k && v))))
 }
+// Theme colours carry a Twitch-light var() over the dark literal; this page has no light mode, so the literal renders.
+const literal = (value: string | undefined) => (value ?? '').replace(/^var\(--[\w-]+, (.+)\)$/, '$1')
 
-describe('settings page: Community card', () => {
-  it('sends an old #help link to Updates & Changelog', async () => {
+describe('the StreamPulse page: help and feedback', () => {
+  it('sends an old #help link to Updates & help', async () => {
     const host = await mountAt('help')
     expect(host.querySelector('.pulse-host')?.getAttribute('data-host-active-section')).toBe('updates')
     expect(window.location.hash).toBe('#updates')
-    expect(host.querySelector('[data-settings-section="updates"]')).not.toBeNull()
-    expect(host.querySelector('[data-settings-section="help"]')).toBeNull()
-    expect(host.querySelector('[data-settings-host-banner="supporter"]')).not.toBeNull()
+    expect(host.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe('Updates & help')
+    expect(host.querySelector('[data-sw-section="help"]')).toBeNull()
+    // Sales are not confirmed open here, so there is no Supporter ad.
+    expect(host.querySelector('[data-settings-host-banner="supporter"]')).toBeNull()
+  })
+
+  it('shows Also in the works (BrainChat, ReplayForge) as a quiet Coming later card after the links, with pictures it calls made up', async () => {
+    const host = await mountAt('updates')
+    const section = host.querySelector('.pulse-sw-page[role="tabpanel"]')!
+    const card = section.querySelector<HTMLElement>('[data-in-the-works="true"]')!
+    expect(card).not.toBeNull()
+    // After the card of links (Send feedback last), before All release notes.
+    const slot = card.closest('[data-sw-row="inTheWorks"]')!
+    expect(slot.previousElementSibling?.lastElementChild?.matches('[data-sw-row="feedback"]')).toBe(true)
+    expect(slot.nextElementSibling?.matches('[data-sw-row="releaseNotes"]')).toBe(true)
+    expect(card.querySelector('h3')?.textContent).toBe('Also in the works')
+    expect(card.querySelector('.pulse-itw-chip')?.textContent).toBe('Coming later')
+    // The site's two tools (ClipFind is left out for now), BrainChat picked first.
+    const list = card.querySelector('ul[aria-label="Tools in the works"]')!
+    const picks = Array.from(list.querySelectorAll<HTMLButtonElement>('li > button'))
+    expect(picks.map(button => button.querySelector('strong')?.textContent)).toEqual(['BrainChat', 'ReplayForge'])
+    expect(card.textContent).not.toContain('ClipFind')
+    expect(picks.map(button => button.getAttribute('aria-pressed'))).toEqual(['true', 'false'])
+    const figure = card.querySelector('figure')!
+    expect(picks.every(button => button.getAttribute('aria-controls') === figure.id)).toBe(true)
+    expect(figure.querySelector('img')?.getAttribute('src')).toBe('previews/brainchat.webp')
+    expect(figure.querySelector('img')?.getAttribute('alt')).toMatch(/^Picture of BrainChat on a made-up stream/)
+    expect(figure.querySelector('figcaption')?.textContent).toBe('Made-up stream and clips. A simplified picture of the app’s real screen.')
+    // The picked tool's note sits in its box; only BrainChat has a page, so only it links out, in a new tab.
+    const pickedNote = list.querySelector('li[data-on] .pulse-itw-more')!
+    expect(pickedNote.textContent).toContain('It runs on your own PC and isn’t connected to the extension.')
+    const link = pickedNote.querySelector('a')!
+    expect(link.textContent).toBe('See the demo')
+    expect(link.getAttribute('href')).toBe(PREVIEW_LINKS.brainchat)
+    expect(link.getAttribute('target')).toBe('_blank')
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer')
+    await act(async () => { picks[1].click() })
+    expect(picks.map(button => button.getAttribute('aria-pressed'))).toEqual(['false', 'true'])
+    expect(figure.querySelector('img')?.getAttribute('src')).toBe('previews/replayforge.webp')
+    expect(figure.querySelector('img')?.getAttribute('alt')).toMatch(/^Picture of ReplayForge/)
+    expect(list.querySelector('li[data-on] .pulse-itw-more')?.textContent).toBe('You check the framing and the captions, then download it. Nothing is posted for you.')
+    expect(card.querySelectorAll('a')).toHaveLength(0)
+    // Not launched: nothing to fill in, no date, nowhere it sends anything yet.
+    expect(card.querySelectorAll('input, form, textarea, select')).toHaveLength(0)
+    // BrainChat's note says "nothing to sign up for"; no other sign-up words, no year, no email.
+    expect(card.textContent!.replace('nothing to sign up for', '')).not.toMatch(/\b(20\d\d|sign up|sign-up|email|waitlist)\b/i)
+    // Supporter is not on sale: its banner draws nothing (SupporterCrownBanner.tsx), so no ad sits near the card.
+    expect(host.querySelector('[data-settings-host-banner="supporter"]')).toBeNull()
   })
 
   it('opens My Moments on History from #moments-history (the panel toast’s View) and keeps the place', async () => {
-    Object.assign((globalThis as unknown as { chrome: { runtime: object } }).chrome.runtime, { onMessage: { addListener() {}, removeListener() {} } })
-    window.history.replaceState(null, '', '/options/index.html#moments-history')
-    const host = document.createElement('div')
-    document.body.append(host)
-    const root = createRoot(host)
-    await act(async () => root.render(<SettingsHostShell>{section => section === 'moments' ? <MyMomentsPage /> : null}</SettingsHostShell>))
-    for (let k = 0; k < 6; k++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 1)) })
-    roots.push(() => { act(() => root.unmount()); host.remove() })
+    const host = await mountAt('moments-history')
     expect(host.querySelector('.pulse-host')?.getAttribute('data-host-active-section')).toBe('moments')
     expect(window.location.hash).toBe('#moments-history')
-    expect(host.querySelector('.pl-tabs [role="tab"][aria-selected="true"]')?.textContent).toBe('History')
+    // ★M1: Saved and History share one page, with no tabs; MomentsCards.test.tsx
+    // covers bringing History into view once the list has loaded.
+    expect(host.querySelector('[data-library-part="moments"]')).not.toBeNull()
+    expect(host.querySelector('.pl-tabs')).toBeNull()
   })
 
-  it('shows the Community card under the section list on every section, with a subline that makes no privacy promise while the form is off', async () => {
-    for (const section of ['moments', 'pulse', 'supporter', 'privacy', 'updates']) {
+  it('puts Help, Discord and Send feedback as link rows in Updates & help, with no rail of link-outs on other sections', async () => {
+    for (const section of ['pulse', 'privacy']) {
       const host = await mountAt(section)
-      const card = host.querySelector('.pulse-host-rail > aside.pulse-host-community')
-      expect(card?.getAttribute('aria-label')).toBe('Community')
-      const discord = card?.querySelector('[data-community-link="discord"]')
-      const feedback = card?.querySelector('[data-community-link="feedback"]')
-      expectNewTabLink(discord, COMMUNITY_LINKS.discord)
-      expectNewTabLink(feedback, COMMUNITY_LINKS.feedback)
-      expect(FEEDBACK_FORM_LIVE).toBe(false)
-      for (const [link, label, detail] of [[discord, 'Join the Discord', 'Public server'], [feedback, 'Send feedback', 'Ideas or problems']] as const) {
-        // The label names the link; the visible subline is its description, not part of its name.
-        expect(link!.querySelector('.pulse-host-community-copy > span')?.textContent).toBe(label)
-        const small = link!.querySelector('.pulse-host-community-copy > small')!
-        expect(small.textContent).toBe(detail)
-        expect(small.getAttribute('aria-hidden')).toBe('true')
-        expect(link!.getAttribute('aria-describedby')).toBe(small.id)
-        expect(link!.querySelector('.pulse-host-community-sr')?.textContent).toBe(' (opens in a new tab)')
-      }
-      // /feedback lists only public places to ask until the form opens, so nothing here says private.
-      expect(card?.textContent).not.toMatch(/private|only the team/i)
-      // The card follows the nav, so keyboard order is still skip link, sections, content.
-      const rail = host.querySelector('.pulse-host-rail')!
-      expect(rail.firstElementChild?.matches('nav.pulse-host-nav')).toBe(true)
-      // The Supporter banner shows everywhere except its own section and the working My Moments page.
-      expect(host.querySelector('[data-settings-host-banner="supporter"]') !== null).toBe(section !== 'supporter' && section !== 'moments')
+      for (const href of [HELP_LINKS.help, COMMUNITY_LINKS.discord, COMMUNITY_LINKS.feedback]) expect(host.querySelector(`a[href="${href}"]`), `${section}: ${href}`).toBeNull()
+      // The old rail and Community card are gone.
+      expect(host.querySelector('.pulse-host-rail, .pulse-host-linkouts, .pulse-host-community')).toBeNull()
+      // While sales are not confirmed open there is no Supporter ad on any section; the Account & Supporter tab is the way in.
+      expect(host.querySelector('[data-settings-host-banner="supporter"]')).toBeNull()
+      expect(tabNames(host)).toContain('Account & Supporter')
       roots.splice(0).forEach(unmount => unmount())
+    }
+    const host = await mountAt('updates')
+    const rows = ['help', 'discord', 'feedback'].map(id => host.querySelector(`.pulse-sw-page a[data-sw-row="${id}"]`)!)
+    expectNewTabLink(rows[0], HELP_LINKS.help)
+    expectNewTabLink(rows[1], COMMUNITY_LINKS.discord)
+    expectNewTabLink(rows[2], COMMUNITY_LINKS.feedback)
+    // One card of links. The label names each link; its hint describes it, not part of its name.
+    expect(new Set(rows.map(row => row.parentElement)).size).toBe(1)
+    expect(rows.map(named)).toEqual(['Help (opens in a new tab)', 'Discord (opens in a new tab)', 'Send feedback (opens in a new tab)'])
+    expect(rows.map(row => described(row as HTMLElement))).toEqual([undefined, 'Public server', 'Ideas or problems'])
+    expect(FEEDBACK_FORM_LIVE).toBe(false)
+    // /feedback lists only public places to ask until the form opens, so nothing here says private.
+    expect(rows[2].textContent).not.toMatch(/private|only the team/i)
+  })
+
+  it('keeps each hint at 4.5:1 or better on its card, at rest and hovered', () => {
+    const card = literal(windowRule('.pulse-sw-card').background)
+    const muted = literal(windowRule('.pulse-sw-hint').color)
+    const hovered = windowRule('.pulse-sw-row:is(button, a):hover')
+    expect(card).toMatch(/^#[0-9a-f]{6}$/i)
+    expect(muted).toMatch(/^#[0-9a-f]{6}$/i)
+    // A hovered link row keeps the card behind it and inks only its label.
+    expect(hovered.background).toBeUndefined()
+    expect(contrast(hex(muted), hex(card))).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(hex(literal(hovered.color)), hex(card))).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('draws Discord as the same quiet link row as Help, with no Blurple of its own', () => {
+    injectHostStyles()
+    const host = document.getElementById('streampulse-settings-host-styles')!.textContent!
+    for (const css of [host, SETTINGS_WINDOW_CSS].map(sheet => sheet.replace(/\/\*[\s\S]*?\*\//g, ''))) {
+      const rules = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter(([, head]) => /discord/i.test(head))
+      // Violet is the page's only accent: no Discord rule, no Blurple fill or outline.
+      expect(rules).toEqual([])
+      expect(css).not.toMatch(/#5865f2/i)
     }
   })
 
-  it('keeps each subline at 4.5:1 or better, at rest and hovered', () => {
-    const link = hostRule('.pulse-host-community-link')
-    const hover = hostRule('.pulse-host-community-link:hover')
-    const discord = hostRule('.pulse-host-community-link[data-community-link="discord"]')
-    const discordHover = hostRule('.pulse-host-community-link[data-community-link="discord"]:hover')
-    // Theme inks carry a Twitch-light var() over the dark literal; this page has no light mode, so the literal renders.
-    const muted = hostRule('.pulse-host-community-copy small').color.replace(/^var\(--[\w-]+, (.+)\)$/, '$1')
-    const onBlurple = hostRule('.pulse-host-community-link[data-community-link="discord"] .pulse-host-community-copy small').color
-    expect(muted).toMatch(/^#[0-9a-f]{6}$/i)
-    expect(onBlurple).toBe('#fff')
-    for (const background of [link.background, hover.background]) expect(contrast(hex(muted), hex(background))).toBeGreaterThanOrEqual(4.5)
-    for (const background of [discord.background, discordHover.background]) expect(contrast(hex('#ffffff'), hex(background))).toBeGreaterThanOrEqual(4.5)
-  })
-
-  it('has no Help link left on Updates & Changelog', async () => {
+  it('has no Help link left on Updates & help', async () => {
     const host = await mountAt('updates')
     expect(host.querySelector('a[href="#help"]')).toBeNull()
     expect(host.textContent).not.toContain('Get help or send feedback')

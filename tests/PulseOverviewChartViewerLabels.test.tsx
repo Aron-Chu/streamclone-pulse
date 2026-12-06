@@ -8,7 +8,6 @@ import { PulseOverviewChart } from '../src/ui/PulseOverviewChart.tsx'
 // and these unchanged 11 px strings. Native-browser proof separately exercises
 // the real API; this fixture lets ordinary unit CI catch placement regressions.
 const metrics = {
-  'Viewer tracking began': { width: 117.62939453125, bearing: -1 },
   'Viewer tracking ended': { width: 117.4951171875, bearing: -117.3125 },
 }
 let root: Root
@@ -78,77 +77,71 @@ function expectReadableLabels(count: number) {
     expect(bounds.x + bounds.width).toBeLessThanOrEqual(viewportWidth - 12 + 0.01)
     expect(overlaps(bounds, box(tag))).toBe(false)
     expect(label.getAttribute('font-size')).toBe('11')
-    expect(label.textContent).toMatch(/^Viewer tracking (began|ended)$/)
+    expect(label.textContent).toBe('Viewer tracking ended')
   }
-  if (labels.length === 2) expect(overlaps(box(labels[0]), box(labels[1]))).toBe(false)
 }
 
 describe('viewer sampling label glyph bounds', () => {
+  // Aron, 2 Dec: the "Viewer tracking began" marker is gone from the chart; the
+  // hover readout says it. Every case passes a start offset to prove it never draws.
+  afterEach(() => {
+    expect(container.querySelector('[data-viewer-sample-marker="start"]')).toBeNull()
+    expect(container.textContent).not.toContain('Viewer tracking began')
+  })
   it('keeps an early completed marker right of the tag and inside the plot', async () => {
-    await render(null, 120)
-    expectReadableLabels(1)
-  })
-  it('keeps a near-right start label inside the plot', async () => {
-    await render(3540, null)
-    expectReadableLabels(1)
-  })
-  it.each([[60, 120], [3300, 3540]])('separates both short-lane labels at %s–%s', async (start, end) => {
-    await render(start, end)
-    expectReadableLabels(2)
-  })
-  it('uses separate rows when a narrow lane cannot fit both full labels', async () => {
-    viewportWidth = 280
     await render(60, 120)
-    expectReadableLabels(2)
-    const labels = [...container.querySelectorAll<SVGTextElement>('[data-viewer-sample-marker] text')]
-    expect(Number(labels[1].getAttribute('y'))).toBeGreaterThan(Number(labels[0].getAttribute('y')))
+    expectReadableLabels(1)
+  })
+  it.each([[60, 120], [3300, 3540], [600, 3000]])('keeps the end label inside a short lane at %s–%s', async (start, end) => {
+    await render(start, end)
+    expectReadableLabels(1)
+  })
+  it('keeps the end label inside a narrow lane', async () => {
+    viewportWidth = 250
+    await render(60, 120)
+    expectReadableLabels(1)
+    await render(60, 3540, false)
+    expectReadableLabels(1)
   })
   it('keeps normal full-window label text and markers', async () => {
     await render(0, 3600, false)
-    expectReadableLabels(2)
-    expect(container.querySelector('[data-viewer-sample-marker="start"] line')?.getAttribute('x1')).toBe('4')
+    expectReadableLabels(1)
     expect(container.querySelector('[data-viewer-sample-marker="end"] line')?.getAttribute('x1')).toBe('308')
   })
-  it('separates overlapping full-lane labels and repositions after new samples', async () => {
+  it('draws no label while tracking is still going, then repositions after new samples', async () => {
+    await render(600, null, false)
+    expectReadableLabels(0)
     await render(600, 3000, false)
-    expectReadableLabels(2)
-    await render(3540, null, false)
     expectReadableLabels(1)
   })
   it.each([159, 162, 166])('clears the tag at a near-threshold lane height (%s px chart)', async height => {
-    await render(0, null, false, height)
+    await render(60, 120, false, height)
     expectReadableLabels(1)
   })
-  it('removes stacked lane space when viewers hide, then measures on show', async () => {
-    viewportWidth = 280
+  it('keeps the lane height when viewers hide, then measures on show', async () => {
     await render(60, 120)
-    expectReadableLabels(2)
+    expectReadableLabels(1)
     await render(60, 120, true, 160, false)
     expect(container.querySelector('svg')?.getAttribute('data-chart-viewer-lane')).toBe('false')
     expect(container.querySelector('clipPath[id$="-activity-clip"] rect')?.getAttribute('y')).toBe('18')
     await render(60, 120)
-    expectReadableLabels(2)
+    expectReadableLabels(1)
   })
   it('remeasures an initially hidden chart when visibility changes at the same width', async () => {
     glyphsVisible = false
     await render(60, 120)
     glyphsVisible = true
     await resize(320)
-    expectReadableLabels(2)
+    expectReadableLabels(1)
   })
-  it('stays stable across stacked width changes near the tag-clearance threshold', async () => {
+  it('stays stable across width changes near the tag-clearance threshold', async () => {
     viewportWidth = 280
-    await render(0, 3600, false, 159)
-    expectReadableLabels(2)
+    await render(60, 3600, false, 159)
+    expectReadableLabels(1)
     await resize(320)
-    expectReadableLabels(2)
+    expectReadableLabels(1)
     await resize(280)
-    expectReadableLabels(2)
-  })
-  it('places narrow full-lane rows below the tag', async () => {
-    viewportWidth = 250
-    await render(60, 120, false)
-    expectReadableLabels(2)
+    expectReadableLabels(1)
   })
   it('repositions newly mounted text after loading replaces the SVG with unchanged data', async () => {
     await render(null, 120)
@@ -158,22 +151,13 @@ describe('viewer sampling label glyph bounds', () => {
     await render(null, 120)
     expectReadableLabels(1)
   })
-  it('repositions both labels after an empty placeholder replaces the plot', async () => {
+  it('repositions the end label after an empty placeholder replaces the plot', async () => {
     await render(60, 120)
-    expectReadableLabels(2)
+    expectReadableLabels(1)
     await render(60, 120, true, 160, true, false, true)
     expect(container.querySelector('svg')).toBeNull()
     await render(60, 120)
-    expectReadableLabels(2)
-  })
-  it('rebuilds a stacked lane after a loading placeholder at the same width', async () => {
-    viewportWidth = 280
-    await render(60, 120)
-    expectReadableLabels(2)
-    await render(60, 120, true, 160, true, true)
-    expect(container.querySelector('svg')).toBeNull()
-    await render(60, 120)
-    expectReadableLabels(2)
+    expectReadableLabels(1)
   })
 })
 

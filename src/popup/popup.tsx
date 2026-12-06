@@ -1,22 +1,23 @@
 import { createRoot } from 'react-dom/client'
-import { useCallback, useEffect, useId, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useState, type MouseEvent, type ReactNode } from 'react'
 import { sendBackgroundMessage } from '../content/bridge.ts'
 import { getBackendUrl, getThemePreference, setOverlayMode, setSidebarTab } from '../shared/storage.ts'
 import { extensionBackendSourceCaption, extensionBackendSourceLabel, resolveExtensionBackendSource } from '../shared/backendSource.ts'
 import { installedExtensionVersion } from '../shared/releaseManifest.ts'
-import { DEFAULT_WEB_ANALYTICS_BASE_URL, buildAnalyticsUrl, defaultWebAnalyticsBaseUrlForApi, openHubAnalytics } from '../shared/analyticsLinks.ts'
-import { COMMUNITY_LINKS } from '../shared/portalLinks.ts'
-import { DiscordMark } from '../ui/communityIcons.tsx'
+import { DEFAULT_WEB_ANALYTICS_BASE_URL, buildAnalyticsUrl, buildHubAnalyticsUrl, defaultWebAnalyticsBaseUrlForApi } from '../shared/analyticsLinks.ts'
 import { applyAccentTheme } from '../ui/overlayTheme.ts'
 import { replayUrl, type MomentReference } from '../ui/library/model.ts'
 import { rememberMomentArrival } from '../shared/momentArrival.ts'
-import type { HubSnapshot } from '../shared/hubSnapshot.ts'
+import type { PopupHubSnapshot as HubSnapshot } from '../background/hubSnapshot.ts'
 import type { MyMomentsRecent } from '../shared/myMoments.ts'
 import { popupStyles } from './popupStyles.ts'
+import { CrestIcon } from '../ui/CrestIcon.tsx'
+import { SUPPORTER_PRICE_LINE, useCheckoutAvailability } from '../ui/supporterOffer.ts'
+import { TWITCH_SIGNIN_STAGE } from '../shared/twitchSignIn.ts'
+import { EmoteTicker, StillEmote } from './EmoteTicker.tsx'
 import { formatAgo, formatMomentOffset } from '@streampulse/pulse-core'
 import {
   formatCount,
-  emoteImage,
   notChartedNote,
   popupShowsDeviceHistory,
   popupTabView,
@@ -32,9 +33,28 @@ type ChannelLoad =
   | { status: 'loading' }
   | { status: 'ready'; summary: PopupChannelSummary }
   | { status: 'error' }
+/** Whole minutes since an older copy of the hub numbers was taken, or null when they are fresh. */
+function hubAgeMinutes(hub: HubLoad): number | null {
+  const asOf = hub.status === 'ready' ? hub.snapshot.asOf : undefined
+  return typeof asOf === 'number' ? Math.max(1, Math.round((Date.now() - asOf) / 60_000)) : null
+}
+
 type HubLoad = { status: 'loading' } | { status: 'ready'; snapshot: HubSnapshot } | { status: 'error' }
 
 const PULSE_TIMEOUT_MS = 8_000
+const TWITCH_URL = 'https://www.twitch.tv'
+/** Links out open a new tab and say nothing about where they came from (D2). */
+const NEW_TAB = { target: '_blank', rel: 'noopener noreferrer' } as const
+
+/**
+ * A plain left click that the popup handles itself (it saves a note first);
+ * a middle click, a modified click or the context menu keeps the link's own behaviour.
+ */
+function plainClick(event: MouseEvent<HTMLAnchorElement>, run: () => void): void {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  event.preventDefault()
+  run()
+}
 
 function PopupApp() {
   const [backendUrl, setBackendUrl] = useState('')
@@ -48,6 +68,8 @@ function PopupApp() {
   // The tab answered that no Pulse panel can show there (an offline channel without chat).
   const [panelHidden, setPanelHidden] = useState(false)
 
+  // The hub could not be reached and these are older numbers: the popup says so and drops the green.
+  const hubAge = hubAgeMinutes(hub)
   const checkHealth = useCallback(async () => {
     setHealth({ state: 'checking' })
     try {
@@ -121,6 +143,8 @@ function PopupApp() {
     return () => storageChanged.removeListener(listener)
   }, [checkHealth, loadChannel])
 
+  const supporterLine = useSupporterLine()
+
   async function openPulsePanel(): Promise<void> {
     if (tabId === null) return
     await Promise.all([
@@ -163,7 +187,7 @@ function PopupApp() {
       setSidebarTab('pulse').catch(() => null),
       setOverlayMode('expanded').catch(() => null),
     ])
-    await openUrl(`https://www.twitch.tv/${login}`)
+    await openUrl(`${TWITCH_URL}/${login}`)
     window.close()
   }
 
@@ -172,6 +196,22 @@ function PopupApp() {
       ? { type: 'OPEN_SETTINGS_HOST' as const, section: 'moments' as const }
       : { type: 'OPEN_SETTINGS_HOST' as const, section: 'pulse' as const }
     await sendBackgroundMessage(request).catch(() => null)
+  }
+
+  /**
+   * Supporter's row (board supporter-door ★1C): on a Twitch channel whose panel can show,
+   * the panel opens its Settings window at Supporter; anywhere else the StreamPulse page opens there.
+   */
+  async function openSupporter(): Promise<void> {
+    if (view?.kind === 'channel' && tabId !== null) {
+      const heard = await chrome.tabs.sendMessage(tabId, { type: 'OPEN_PULSE_SIDEBAR', supporter: true }).catch(() => false)
+      if (heard === true && await pulsePanelShown(tabId)) {
+        await chrome.tabs.update(tabId, { active: true }).catch(() => null)
+        window.close()
+        return
+      }
+    }
+    await sendBackgroundMessage({ type: 'OPEN_SETTINGS_HOST', section: 'supporter' }).catch(() => null)
   }
 
   const source = backendUrl ? resolveExtensionBackendSource(backendUrl) : 'hosted'
@@ -183,7 +223,7 @@ function PopupApp() {
         <p className="pp-word">StreamPulse</p>
         <button
           type="button"
-          className="pp-icon"
+          className="pp-icon pulse-icon-btn"
           data-popup-action="open-settings"
           aria-label="Open settings"
           title="Settings"
@@ -195,19 +235,19 @@ function PopupApp() {
 
       {view?.kind === 'channel' ? (
         <ChannelCard login={view.login} load={channel} avatar={avatar} onOpen={() => void openPulsePanel()} onRetry={() => void loadChannel(view.login)}
-          analyticsHref={panelHidden ? buildAnalyticsUrl({ webAnalyticsBaseUrl: defaultWebAnalyticsBaseUrlForApi(backendUrl), channelLogin: view.login }) ?? buildAnalyticsUrl({ webAnalyticsBaseUrl: DEFAULT_WEB_ANALYTICS_BASE_URL, channelLogin: view.login }) : null}
-          onOpenUrl={url => void openUrl(url)} />
+          analyticsHref={buildAnalyticsUrl({ webAnalyticsBaseUrl: defaultWebAnalyticsBaseUrlForApi(backendUrl), channelLogin: view.login }) ?? buildAnalyticsUrl({ webAnalyticsBaseUrl: DEFAULT_WEB_ANALYTICS_BASE_URL, channelLogin: view.login })}
+          noPanel={panelHidden} />
       ) : view?.kind === 'vod' ? (
         <section className="pp-card pp-hero" aria-labelledby="pp-hero-title">
           <h1 id="pp-hero-title">Watching a replay</h1>
           <p>Pulse charts this VOD’s chat beside the video, with its biggest moments ready to jump to.</p>
-          <button type="button" className="pp-primary" data-popup-action="open-pulse" onClick={() => void openPulsePanel()}>
+          <button type="button" className="pp-primary pulse-primary-btn" data-popup-action="open-pulse" onClick={() => void openPulsePanel()}>
             Open Pulse panel <ArrowIcon />
           </button>
         </section>
       ) : view ? (
         <>
-          {recent ? <JumpBackIn recent={recent} onReplay={(url, moment) => void replay(url, moment)} onOpenMoments={() => void openSettings('moments')} /> : null}
+          {recent ? <JumpBackIn recent={recent} onReplay={(url, moment) => void replay(url, moment)} /> : null}
           {hub.status === 'error' ? (
             <section className="pp-card pp-hero" aria-labelledby="pp-hero-title">
               <h1 id="pp-hero-title">{view.kind === 'browsing' ? 'Pick a stream' : 'Pulse lives beside Twitch chat'}</h1>
@@ -215,17 +255,18 @@ function PopupApp() {
                 ? 'Pulse appears beside chat on every channel page.'
                 : 'Open any stream to see its chat activity, biggest moments and top clips.'}</p>
               {view.kind === 'elsewhere' ? (
-                <button type="button" className="pp-primary" data-popup-action="open-pulse" onClick={() => void openUrl('https://www.twitch.tv')}>
+                <a className="pp-primary pulse-primary-btn" data-popup-action="open-pulse" href={TWITCH_URL} {...NEW_TAB}>
                   Open Twitch
-                </button>
+                </a>
               ) : null}
             </section>
           ) : (
             <LiveNow
-              title={view.kind === 'browsing' ? 'Pick a stream' : 'Live on Pulse now'}
+              title={view.kind === 'browsing' ? 'Pick a stream' : hubAge === null ? 'Live on Pulse now' : 'On Pulse earlier'}
               hub={hub}
+              ageMinutes={hubAge}
               onOpenStream={login => void openStream(login)}
-              onOpenTwitch={view.kind === 'elsewhere' ? () => void openUrl('https://www.twitch.tv') : undefined}
+              offerTwitch={view.kind === 'elsewhere'}
             />
           )}
         </>
@@ -243,30 +284,30 @@ function PopupApp() {
           action="open-moments"
           onClick={() => void openSettings('moments')}
         />
-        {/* Analytics hub opens through the shared hub link, like the overlay CTA. */}
+        {/* Analytics hub is the shared hub address, like the panel's Hub button: a real link (D2). */}
         <LinkTile
           label="Analytics Hub"
           accessibleName="Open analytics hub"
           description="Stream history"
           icon={<ChartIcon />}
-          external
           action="open-hub"
-          onClick={() => openHubAnalytics(backendUrl)}
+          href={buildHubAnalyticsUrl(defaultWebAnalyticsBaseUrlForApi(backendUrl)) ?? `${DEFAULT_WEB_ANALYTICS_BASE_URL}/analytics`}
+        />
+        {/* Supporter (board supporter-door ★1C, ★3A): the same tile across both columns; its second line follows the state. */}
+        <LinkTile
+          label="Supporter"
+          description={supporterLine}
+          icon={<CrestIcon size={16} className="pp-crest" />}
+          action="open-supporter"
+          wide
+          onClick={() => void openSupporter()}
         />
       </nav>
 
-      {/* The website's /discord page holds the invite; none ships in the extension. */}
-      <button type="button" className="pp-discord" data-popup-action="open-discord" onClick={() => void openUrl(COMMUNITY_LINKS.discord)}>
-        <span className="pp-discord-icon" aria-hidden="true"><DiscordMark /></span>
-        Join the StreamPulse Discord
-        <span className="pp-sr"> (opens in a new tab)</span>
-        <ExternalIcon />
-      </button>
-
       <footer className="pp-foot">
-        <span className="pp-dot" data-tone={health.state === 'ok' ? 'ok' : health.state === 'down' ? 'bad' : undefined} aria-hidden="true" />
+        <span className="pp-dot" data-tone={health.state === 'down' ? 'bad' : health.state === 'ok' && hubAge === null ? 'ok' : undefined} aria-hidden="true" />
         <span role="status" title={backendUrl ? extensionBackendSourceCaption(backendUrl) + (health.state === 'ok' && health.version ? ` · API ${health.version}` : '') : undefined}>
-          {health.state === 'ok' ? 'Connected' : health.state === 'down' ? 'Can’t reach StreamPulse' : 'Checking connection…'}
+          {health.state === 'ok' ? hubAge === null ? 'Connected' : `Numbers are from ${hubAge} min ago` : health.state === 'down' ? 'Can’t reach StreamPulse' : 'Checking connection…'}
         </span>
         {health.state === 'down' ? (
           <button type="button" className="pp-inline" onClick={() => void checkHealth()}>Retry</button>
@@ -278,15 +319,16 @@ function PopupApp() {
   )
 }
 
-function ChannelCard({ login, load, avatar, onOpen, onRetry, analyticsHref = null, onOpenUrl }: {
+function ChannelCard({ login, load, avatar, onOpen, onRetry, analyticsHref = null, noPanel = false }: {
   login: string
   load: ChannelLoad
   avatar: string | null
   onOpen: () => void
   onRetry: () => void
-  /** Set when the tab said no Pulse panel can show there: the button opens the channel on Analytics instead. */
+  /** The channel on Analytics: an offline channel's one-click button, and the way on when the tab said no panel can show. */
   analyticsHref?: string | null
-  onOpenUrl?: (url: string) => void
+  /** The tab said no Pulse panel can show there. */
+  noPanel?: boolean
 }) {
   if (load.status === 'loading') {
     return (
@@ -308,11 +350,7 @@ function ChannelCard({ login, load, avatar, onOpen, onRetry, analyticsHref = nul
   return (
     <section className="pp-card" aria-labelledby="pp-channel-name">
       <div className="pp-chan">
-        {avatar ? (
-          <img className="pp-avatar" src={avatar} alt="" data-live={isLive ? '' : undefined} />
-        ) : (
-          <span className="pp-avatar" aria-hidden="true" data-live={isLive ? '' : undefined}>{name.charAt(0).toUpperCase()}</span>
-        )}
+        <ChannelPicture className="pp-avatar" src={avatar} name={name} live={isLive} />
         <div className="pp-who">
           <h1 className="pp-name" id="pp-channel-name">{name}</h1>
           {meta ? <p className="pp-meta">{meta}</p> : null}
@@ -334,16 +372,26 @@ function ChannelCard({ login, load, avatar, onOpen, onRetry, analyticsHref = nul
         <ChannelPulse summary={summary} />
       ) : null}
 
-      {analyticsHref ? <>
-        <p className="pp-note" role="status">The Pulse panel opens beside Twitch chat, and this page has none.</p>
-        <button type="button" className="pp-primary" data-popup-action="open-analytics" onClick={() => onOpenUrl?.(analyticsHref)}>
-          {login} on Analytics <span aria-hidden="true">↗</span>
-        </button>
-      </> : notCharted ? null : <button type="button" className="pp-primary" data-popup-action="open-pulse" onClick={onOpen}>
+      {analyticsHref && (noPanel || (summary && !isLive && !notCharted)) ? <>
+        {noPanel ? <p className="pp-note" role="status">The Pulse panel opens beside Twitch chat, and this page has none.</p> : null}
+        <a className="pp-primary pulse-primary-btn" data-popup-action="open-analytics" href={analyticsHref} {...NEW_TAB}>
+          {login} on Analytics <ExternalIcon />
+          <span className="pp-sr"> (opens in a new tab)</span>
+        </a>
+      </> : notCharted ? null : <button type="button" className="pp-primary pulse-primary-btn" data-popup-action="open-pulse" onClick={onOpen}>
         Open Pulse panel <ArrowIcon />
       </button>}
     </section>
   )
+}
+
+/** A channel's picture, or its first letter when there is none or it fails to load (never a broken-image icon). */
+function ChannelPicture({ className, src, name, live }: { className: string, src: string | null, name: string, live?: boolean }) {
+  const [failed, setFailed] = useState<string | null>(null)
+  const ring = live ? '' : undefined
+  return src && failed !== src
+    ? <img className={className} src={src} alt="" data-live={ring} onError={() => setFailed(src)} />
+    : <span className={className} aria-hidden="true" data-live={ring}>{name.charAt(0).toUpperCase()}</span>
 }
 
 function ChannelPulse({ summary }: { summary: PopupChannelSummary }) {
@@ -353,7 +401,8 @@ function ChannelPulse({ summary }: { summary: PopupChannelSummary }) {
   const height = 44
   const geometry = sparkGeometry(summary.spark, width, height)
   const hasSpark = geometry.line !== ''
-  const label = summary.isLive ? 'Chat activity · last 30 min' : 'Last stream · chat activity'
+  const span = Math.min(summary.spark.length, 30)
+  const label = summary.isLive ? `Chat activity · last ${span} min` : 'Last stream · chat activity'
   const description = summary.isLive && summary.chatPerMinute !== null
     ? `${label}. Latest minute: ${formatCount(summary.chatPerMinute)} messages.`
     : label
@@ -386,7 +435,7 @@ function ChannelPulse({ summary }: { summary: PopupChannelSummary }) {
               ) : null}
             </svg>
             <div className="pp-axis" aria-hidden="true">
-              <span>{summary.isLive ? `${Math.min(summary.spark.length, 30)} min ago` : 'Start'}</span>
+              <span>{summary.isLive ? `${span} min ago` : 'Start'}</span>
               <span>{summary.isLive ? 'Now' : 'End'}</span>
             </div>
           </>
@@ -407,7 +456,7 @@ function ChannelPulse({ summary }: { summary: PopupChannelSummary }) {
             <div className="pp-stat pp-stat-wide">
               <dt>Top emote · this stream</dt>
               <dd>
-                {summary.topEmote.imageUrl ? <img className="pp-emote" src={summary.topEmote.imageUrl} alt="" /> : null}
+                <StillEmote imageUrl={summary.topEmote.imageUrl} className="pp-emote" />
                 <span>{summary.topEmote.name}</span>
                 <small>{formatCount(summary.topEmote.count)} uses</small>
               </dd>
@@ -431,40 +480,48 @@ function ChannelPulse({ summary }: { summary: PopupChannelSummary }) {
   )
 }
 
-function LinkTile({ label, accessibleName, description, icon, external = false, action, onClick }: {
+/**
+ * A tile: a real link when it leaves for a web page (`href`), a button when it
+ * opens an extension page, which only the worker can open or focus.
+ */
+function LinkTile({ label, accessibleName, description, icon, action, href, onClick, wide }: {
   label: string
   accessibleName?: string
   description: string
   icon: ReactNode
-  external?: boolean
   action: string
-  onClick: () => void
+  href?: string
+  onClick?: () => void
+  /** Across both columns, with a chevron at its end. */
+  wide?: boolean
 }) {
   const id = useId()
-  return (
-    <button
-      type="button"
-      className="pp-link"
-      data-popup-action={action}
-      aria-label={accessibleName}
-      aria-labelledby={accessibleName ? undefined : `${id}-label`}
-      aria-describedby={`${id}-desc`}
-      onClick={onClick}
-    >
-      <span className="pp-link-icon" aria-hidden="true">{icon}</span>
-      <span className="pp-link-label" id={`${id}-label`}>{label}{external ? <ExternalIcon /> : null}</span>
-      <span className="pp-link-desc" id={`${id}-desc`}>{description}{external ? <span className="pp-sr"> (opens in a new tab)</span> : null}</span>
-    </button>
-  )
+  const external = Boolean(href)
+  const props = {
+    className: wide ? 'pp-link pp-link-wide' : 'pp-link',
+    'data-popup-action': action,
+    'aria-label': accessibleName,
+    'aria-labelledby': accessibleName ? undefined : `${id}-label`,
+    'aria-describedby': `${id}-desc`,
+  }
+  const body = <>
+    <span className="pp-link-icon" aria-hidden="true">{icon}</span>
+    <span className="pp-link-label" id={`${id}-label`}>{label}{external ? <ExternalIcon /> : null}</span>
+    <span className="pp-link-desc" id={`${id}-desc`}>{description}{external ? <span className="pp-sr"> (opens in a new tab)</span> : null}</span>
+    {wide ? <span className="pp-link-go" aria-hidden="true"><ChevronIcon /></span> : null}
+  </>
+  return href
+    ? <a {...props} href={href} {...NEW_TAB}>{body}</a>
+    : <button type="button" {...props} onClick={onClick}>{body}</button>
 }
 
-/** The last moments jumped to on this device, and its saves; only shown when there are some. */
-function JumpBackIn({ recent, onReplay, onOpenMoments }: {
+/** The last moments jumped to on this device, and its saves; only shown when one can be replayed. */
+function JumpBackIn({ recent, onReplay }: {
   recent: MyMomentsRecent
   onReplay: (url: string, moment: MomentReference) => void
-  onOpenMoments: () => void
 }) {
   // Two rows at most (H3): the latest save, and the latest replayable watch of another moment.
+  // A save with no replay gets no row (★R1, 2 Dec): it only opened My Moments, the tile right above.
   const save = recent.deviceSaves > 0 ? recent.latestSave : null
   const saveUrl = save ? replayUrl(save) : null
   const key = (m: MomentReference) => `${m.channel}:${m.streamId || m.vodId}:${Math.floor(m.offsetSeconds ?? 0)}`
@@ -472,35 +529,35 @@ function JumpBackIn({ recent, onReplay, onOpenMoments }: {
     const url = replayUrl(moment)
     return url && (!save || key(save) !== key(moment)) ? [{ moment, url }] : []
   }).slice(0, 1)
-  if (watched.length === 0 && recent.deviceSaves === 0) return null
+  if (watched.length === 0 && !saveUrl) return null
   const saves = `${recent.deviceSaves === 1 ? '1 save' : `${formatCount(recent.deviceSaves)} saves`} on this device`
   return (
     <section className="pp-card" aria-labelledby="pp-jump-title">
       <p className="pp-label" id="pp-jump-title">Jump back in</p>
       <ul className="pp-jump-list">
-        {recent.deviceSaves > 0 ? (
+        {saveUrl && save ? (
           <li>
-            <button type="button" className="pp-jump" data-popup-action={saveUrl ? 'replay-save' : 'open-saves'}
-              onClick={() => saveUrl && save ? onReplay(saveUrl, save) : onOpenMoments()}>
+            <a className="pp-jump" data-popup-action="replay-save" href={saveUrl} {...NEW_TAB}
+              onClick={event => plainClick(event, () => onReplay(saveUrl, save))}>
               <span className="pp-jump-icon" aria-hidden="true"><BookmarkIcon /></span>
               <span className="pp-jump-text">
-                <b>{save ? `${save.channel} · ${save.title}` : saves}</b>
-                <small>{save ? `Last saved · ${saves}` : 'Open My Moments'}</small>
+                <b>{`${save.channel} · ${save.title}`}</b>
+                <small>{`Last saved · ${saves}`}</small>
               </span>
-              <span className="pp-jump-go" aria-hidden="true">{saveUrl ? 'Watch ›' : 'Open ›'}</span>
-            </button>
+              <span className="pp-jump-go" aria-hidden="true">Watch ›</span>
+            </a>
           </li>
         ) : null}
         {watched.map(({ moment, url }) => (
           <li key={moment.id}>
-            <button type="button" className="pp-jump" data-popup-action="replay" onClick={() => onReplay(url, moment)}>
+            <a className="pp-jump" data-popup-action="replay" href={url} {...NEW_TAB} onClick={event => plainClick(event, () => onReplay(url, moment))}>
               <span className="pp-jump-icon" aria-hidden="true"><BoltIcon /></span>
               <span className="pp-jump-text">
                 <b>{moment.channel} · {moment.title}</b>
                 <small><span className="pp-k">Last watched</span> {formatAgo(moment.jumpedAt, Date.now())} · replay at {formatMomentOffset(moment.offsetSeconds ?? 0)}</small>
               </span>
               <span className="pp-jump-go" aria-hidden="true">Watch ›</span>
-            </button>
+            </a>
           </li>
         ))}
       </ul>
@@ -509,11 +566,14 @@ function JumpBackIn({ recent, onReplay, onOpenMoments }: {
 }
 
 /** The busiest chats Pulse is reading right now, each one click from its stream. */
-function LiveNow({ title, hub, onOpenStream, onOpenTwitch }: {
+function LiveNow({ title, hub, ageMinutes = null, onOpenStream, offerTwitch = false }: {
   title: string
   hub: Exclude<HubLoad, { status: 'error' }>
+  /** Older numbers, served because the hub could not be reached: not shown as live. */
+  ageMinutes?: number | null
   onOpenStream: (login: string) => void
-  onOpenTwitch?: () => void
+  /** Away from Twitch: an empty list offers Twitch itself. */
+  offerTwitch?: boolean
 }) {
   const snapshot = hub.status === 'ready' ? hub.snapshot : null
   const busiest = snapshot ? Math.max(...snapshot.channels.map(channel => channel.chatPerMin), 1) : 1
@@ -522,8 +582,9 @@ function LiveNow({ title, hub, onOpenStream, onOpenTwitch }: {
       {snapshot && snapshot.topEmotes.length > 0 ? <EmoteTicker emotes={snapshot.topEmotes} /> : null}
       <div className="pp-row">
         <h1 className="pp-live-title" id="pp-live-title">{title}</h1>
-        {snapshot ? <span className="pp-live-count">{formatCount(snapshot.liveChannels)} live</span> : null}
+        {snapshot ? <span className="pp-live-count" data-stale={ageMinutes === null ? undefined : ''}>{formatCount(snapshot.liveChannels)} {ageMinutes === null ? 'live' : 'were live'}</span> : null}
       </div>
+      {snapshot && ageMinutes !== null ? <p className="pp-live-asof" role="status">As of {ageMinutes} min ago. StreamPulse can’t be reached right now.</p> : null}
       {snapshot && (snapshot.viewers !== null || snapshot.emotesPerMin !== null) ? (
         <p className="pp-live-stats">
           {snapshot.viewers !== null ? <><b>{formatCount(snapshot.viewers)}</b> watching</> : null}
@@ -537,16 +598,16 @@ function LiveNow({ title, hub, onOpenStream, onOpenTwitch }: {
           const rate = Math.round(channel.chatPerMin)
           return (
             <li key={channel.login}>
-              <button
-                type="button"
+              {/* A real link to the stream; a plain click also opens the Pulse panel there. */}
+              <a
                 className="pp-chan-row"
                 data-popup-action="open-stream"
+                href={`${TWITCH_URL}/${encodeURIComponent(channel.login)}`}
+                {...NEW_TAB}
                 aria-label={`Watch ${channel.displayName} with Pulse. ${formatCount(channel.viewers)} watching, ${formatCount(rate)} chat messages a minute.`}
-                onClick={() => onOpenStream(channel.login)}
+                onClick={event => plainClick(event, () => onOpenStream(channel.login))}
               >
-                {avatar
-                  ? <img className="pp-chan-avatar" src={avatar} alt="" />
-                  : <span className="pp-chan-avatar" aria-hidden="true">{channel.displayName.charAt(0).toUpperCase()}</span>}
+                <ChannelPicture className="pp-chan-avatar" src={avatar} name={channel.displayName} />
                 <span className="pp-chan-text">
                   <b>{channel.displayName}</b>
                   <small>{formatCount(channel.viewers)} watching{channel.category ? ` · ${channel.category}` : ''}</small>
@@ -555,7 +616,7 @@ function LiveNow({ title, hub, onOpenStream, onOpenTwitch }: {
                   <b>{formatCount(rate)}<small>/min</small></b>
                   <span className="pp-chan-bar"><span style={{ width: `${Math.max(6, Math.round(channel.chatPerMin / busiest * 100))}%` }} /></span>
                 </span>
-              </button>
+              </a>
             </li>
           )
         }) : [0, 1, 2].map(index => (
@@ -566,38 +627,14 @@ function LiveNow({ title, hub, onOpenStream, onOpenTwitch }: {
         ))}
       </ul>
       {snapshot && snapshot.channels.length === 0 ? <p className="pp-note">No chats are busy enough to show right now.</p> : null}
-      {/* The rows already open Twitch; the plain button is only for an empty list. */}
-      {onOpenTwitch && snapshot && snapshot.channels.length === 0 ? (
-        <button type="button" className="pp-quiet" data-popup-action="open-pulse" onClick={onOpenTwitch}>Open Twitch</button>
+      {/* The rows already open Twitch; the plain link is only for an empty list. */}
+      {offerTwitch && snapshot && snapshot.channels.length === 0 ? (
+        <a className="pp-quiet pulse-quiet-btn" data-popup-action="open-pulse" href={TWITCH_URL} {...NEW_TAB}>Open Twitch</a>
       ) : null}
     </section>
   )
 }
 
-/** The most-used emotes across those chats, drifting by like a ticker. */
-function EmoteTicker({ emotes }: { emotes: HubSnapshot['topEmotes'] }) {
-  const items = emotes.map((emote, index) => {
-    const image = emoteImage(emote.imageUrl)
-    return (
-      <span className="pp-tick" key={`${emote.name}-${index}`}>
-        {image ? (
-          <picture>
-            {image.still ? <source media="(prefers-reduced-motion: reduce)" srcSet={image.still} /> : null}
-            <img className="pp-tick-emote" src={image.src} alt="" />
-          </picture>
-        ) : null}
-        {emote.name}<small>×{formatCount(emote.count)}</small>
-      </span>
-    )
-  })
-  return (
-    <div className="pp-ticker">
-      <p className="pp-sr">Top emotes in the last 30 minutes: {emotes.map(emote => `${emote.name}, ${formatCount(emote.count)} uses`).join('; ')}.</p>
-      {/* Two copies make the loop seamless; the second is decoration only. */}
-      <div className="pp-ticker-track" aria-hidden="true">{items}{items}</div>
-    </div>
-  )
-}
 
 function SkeletonChannel() {
   return (
@@ -711,6 +748,30 @@ function ArrowIcon() {
       <path d="M5 12h14M13 6l6 6-6 6" />
     </svg>
   )
+}
+
+function ChevronIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="m9 6 6 6-6 6" />
+    </svg>
+  )
+}
+
+/**
+ * Supporter's second line (board supporter-door ★1C): Your look for a Supporter, the price once
+ * checkout is open to this Twitch account, else the looks to try (★3A). Empty until the worker says
+ * whether this is a Supporter, and empty when it can't check, so a Supporter is never shown the offer.
+ */
+function useSupporterLine(): string {
+  const [member, setMember] = useState<boolean | null>(null)
+  const sale = useCheckoutAvailability(TWITCH_SIGNIN_STAGE !== 'off') === 'open'
+  useEffect(() => {
+    void sendBackgroundMessage({ type: 'SUPPORTER_APPEARANCE' })
+      .then(reply => { if ('type' in reply && reply.type === 'SUPPORTER_APPEARANCE' && !reply.unverified) setMember(reply.perks === true) })
+      .catch(() => null)
+  }, [])
+  return member === null ? '' : member ? 'Your look' : sale ? SUPPORTER_PRICE_LINE : 'Try the looks'
 }
 
 function ExternalIcon() {

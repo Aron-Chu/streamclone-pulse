@@ -24,6 +24,8 @@ import {
   resolveChatHeaderBarRect,
   resolveChatHeaderHeight,
   shouldScheduleChatGeometryFromMutations,
+  chatGeometryObservationTargets,
+  resolveChatColumn,
   toChatRectSnapshot,
   CHAT_MOVE_CHECK_MS,
   measureSidebarSnapLayout,
@@ -882,6 +884,7 @@ describe('observeChatSnapLayout', () => {
     const timeouts = new Map<number, () => void>()
     const frames = new Map<number, () => void>()
     const listeners: string[] = []
+    const handlers = new Map<string, { fn: () => void; options?: AddEventListenerOptions }>()
     const fakeWindow = {
       setInterval: (fn: () => void) => { intervals.set(nextId, fn); return nextId++ },
       clearInterval: (id: number) => { intervals.delete(id) },
@@ -889,15 +892,23 @@ describe('observeChatSnapLayout', () => {
       clearTimeout: (id: number) => { timeouts.delete(id) },
       requestAnimationFrame: (fn: () => void) => { frames.set(nextId, fn); return nextId++ },
       cancelAnimationFrame: (id: number) => { frames.delete(id) },
-      addEventListener: (type: string) => { listeners.push(type) },
-      removeEventListener: () => {},
+      addEventListener: (type: string, fn: () => void, options?: AddEventListenerOptions) => {
+        listeners.push(type)
+        handlers.set(type, { fn, options })
+      },
+      removeEventListener: (type: string, fn: () => void) => {
+        if (handlers.get(type)?.fn === fn) handlers.delete(type)
+      },
     }
     vi.stubGlobal('window', fakeWindow)
+    // A shown tab, like the one someone is watching (JSDOM alone reports hidden).
+    Object.defineProperty(page.doc, 'hidden', { configurable: true, value: false })
     vi.stubGlobal('document', page.doc)
     vi.stubGlobal('MutationObserver', page.dom.window.MutationObserver)
     vi.spyOn(Date, 'now').mockImplementation(() => clock)
     return {
       listeners,
+      handlers,
       /** One 250 ms tick of the move check / periodic measure. */
       tick() {
         clock += CHAT_MOVE_CHECK_MS
@@ -913,6 +924,13 @@ describe('observeChatSnapLayout', () => {
       },
       pendingBursts: () => timeouts.size,
       intervalCount: () => intervals.size,
+      /** Run the animation frames due now. */
+      frame() {
+        const due = [...frames.values()]
+        frames.clear()
+        for (const fn of due) fn()
+      },
+      pendingFrames: () => frames.size,
     }
   }
 
@@ -997,11 +1015,46 @@ describe('observeChatSnapLayout', () => {
     stop()
   })
 
-  it('installs no scroll listener and catches a move without a resize on the next tick', () => {
+  it('moves with a page scroll in the same frame, and hears no element scroll', () => {
     const page = makeStackedChatPage()
     const env = installObserverGlobals(page)
     const { seen, stop } = observe()
-    expect(env.listeners).not.toContain('scroll')
+    const scroll = env.handlers.get('scroll')
+    expect(scroll).toBeDefined()
+    // Without capture: Twitch's chat list scrolls on every message, and an
+    // element's scroll does not bubble to a non-capturing window listener.
+    expect(scroll!.options?.capture ?? false).toBe(false)
+    expect(scroll!.options?.passive).toBe(true)
+
+    // The page scrolls 80 px: the column moves up with it, nothing resizes.
+    for (const name of ['stack', 'header', 'collapse', 'title', 'viewers', 'column', 'messages', 'composer']) {
+      const rect = page.byTest(name).getBoundingClientRect()
+      page.place(name, { top: rect.top - 80, left: rect.left, width: rect.width, height: rect.height })
+    }
+    expect(seen).toHaveLength(1)
+    // Scroll events in one frame ask for one rAF (it runs before that frame
+    // paints), which places the panel with no tick and no burst.
+    scroll!.fn()
+    scroll!.fn()
+    expect(env.pendingFrames()).toBe(1)
+    env.frame()
+    expect(seen).toHaveLength(2)
+    expect(seen[1]!.header.top).toBe(seen[0]!.header.top - 80)
+    expect(env.pendingBursts()).toBe(0)
+
+    // A scroll that leaves the column where it was reads its rect and changes nothing.
+    scroll!.fn()
+    env.frame()
+    expect(seen).toHaveLength(2)
+
+    stop()
+    expect(env.handlers.has('scroll')).toBe(false)
+  })
+
+  it('catches a move without a resize on the next tick', () => {
+    const page = makeStackedChatPage()
+    const env = installObserverGlobals(page)
+    const { seen, stop } = observe()
     expect(env.listeners).toContain('resize')
 
     // An ancestor transform shifts the whole chat stack 24 px down; nothing resizes.
@@ -1019,6 +1072,57 @@ describe('observeChatSnapLayout', () => {
 
     stop()
     expect(env.intervalCount()).toBe(0)
+  })
+
+  it('reads no chat rects while the tab is hidden, and catches a move on the first tick after it shows', () => {
+    const page = makeStackedChatPage()
+    const env = installObserverGlobals(page)
+    const { seen, stop } = observe()
+    let hidden = true
+    Object.defineProperty(page.doc, 'hidden', { configurable: true, get: () => hidden })
+    for (const name of ['stack', 'header', 'collapse', 'title', 'viewers', 'column', 'messages', 'composer']) {
+      const rect = page.byTest(name).getBoundingClientRect()
+      page.place(name, { top: rect.top + 24, left: rect.left, width: rect.width, height: rect.height })
+    }
+    // Two seconds hidden: neither the move check nor the periodic measure looks.
+    for (let i = 0; i < 8; i += 1) env.tick()
+    expect(env.pendingBursts()).toBe(0)
+    expect(seen).toHaveLength(1)
+
+    hidden = false
+    env.tick()
+    expect(env.pendingBursts()).toBe(1)
+    env.flushBurst()
+    expect(seen).toHaveLength(2)
+    expect(seen[1]?.header.top).toBe(84)
+
+    stop()
+  })
+
+  it('measures at once when a hidden tab shows again, before any tick', () => {
+    const page = makeStackedChatPage()
+    const env = installObserverGlobals(page)
+    const removed = vi.spyOn(page.doc, 'removeEventListener')
+    const { seen, stop } = observe()
+    let hidden = true
+    Object.defineProperty(page.doc, 'hidden', { configurable: true, get: () => hidden })
+    for (const name of ['stack', 'header', 'collapse', 'title', 'viewers', 'column', 'messages', 'composer']) {
+      const rect = page.byTest(name).getBoundingClientRect()
+      page.place(name, { top: rect.top + 24, left: rect.left, width: rect.width, height: rect.height })
+    }
+    for (let i = 0; i < 8; i += 1) env.tick()
+    // Still hidden: a visibilitychange that leaves it hidden reads nothing.
+    page.doc.dispatchEvent(new page.dom.window.Event('visibilitychange'))
+    expect(seen).toHaveLength(1)
+
+    hidden = false
+    page.doc.dispatchEvent(new page.dom.window.Event('visibilitychange'))
+    expect(seen).toHaveLength(2)
+    expect(seen[1]?.header.top).toBe(84)
+    expect(env.pendingBursts()).toBe(0)
+
+    stop()
+    expect(removed.mock.calls.some(([type]) => type === 'visibilitychange')).toBe(true)
   })
 
   it('starts from a seeded layout without re-emitting it, and holds it through a remount', () => {
@@ -1196,5 +1300,36 @@ describe('sidebar panel entrance animation', () => {
     const [sidebar, floating] = Array.from(dom.window.document.querySelectorAll('section'))
     expect(dom.window.getComputedStyle(sidebar).animationName).toBe('none')
     expect(dom.window.getComputedStyle(floating).animationName).toBe('pulse-in-right')
+  })
+})
+
+describe('chat lines are never chat geometry', () => {
+  // Twitch lines carry aria-label="user: text". A line that says "chat" matched the
+  // aria-label column fallback, so busy chats kept a measure loop running.
+  function page() {
+    const dom = new JSDOM(`<!doctype html><body>
+      <div class="channel-root__right-column">
+        <section data-test-selector="chat-room-component-layout" aria-label="Chat">
+          <div class="chat-scrollable-area__message-container" role="log">
+            <div class="chat-line__message" aria-label="viewer1: Chatting again"></div>
+          </div>
+        </section>
+      </div></body>`, { url: 'https://www.twitch.tv/somechannel' })
+    const doc = dom.window.document
+    return { doc, column: doc.querySelector('section')!, line: doc.querySelector('.chat-line__message')! }
+  }
+
+  it('leaves message lines out of the observed targets', () => {
+    const { doc, column, line } = page()
+    const targets = chatGeometryObservationTargets(doc, column)
+    expect(targets).toContain(column)
+    expect(targets).not.toContain(line)
+  })
+
+  it('never takes a message line for the chat column', () => {
+    const { doc, line } = page()
+    const usable = { top: 0, left: 0, right: 340, bottom: 600, width: 340, height: 600, x: 0, y: 0 }
+    line.getBoundingClientRect = () => ({ ...usable, toJSON: () => usable }) as DOMRect
+    expect(resolveChatColumn(doc)?.element).not.toBe(line)
   })
 })

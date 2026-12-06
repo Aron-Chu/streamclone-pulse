@@ -5,7 +5,9 @@
  * fragmented MP4 after its init segment). The segment is read in Range steps
  * only until the frame can be decoded, decoded with WebCodecs and drawn to a
  * JPEG. It works
- * while Twitch is still recording the VOD. The picture goes back to the asking
+ * while Twitch is still recording the VOD. Every request of one frame shares a
+ * 20 s deadline and no answer is read past its size cap, so a slow or oversized
+ * answer ends the read. The picture goes back to the asking
  * tab only (src/content/momentFrames.ts); nothing is stored or sent to Pulse.
  */
 export interface VodFrame {
@@ -23,6 +25,19 @@ export async function vodFrameInPage(vodId: string, seconds: number, minHeight: 
   const clientId = 'kimne78kx3ncx6brgo4mv6wki5h1ko'
   // Read on until a frame this far past the second starts: frames can be shown out of decode order.
   const pastTarget = 0.5
+  // One deadline for every request of this frame, and a cap on each answer: playlists,
+  // the MP4 init segment, and all that is read of the media segment, Range ignored or not.
+  const deadline = new AbortController()
+  const timer = setTimeout(() => deadline.abort(), 20_000)
+  const textCap = 4 << 20
+  const initCap = 1 << 20
+  const segmentCap = 8 << 20
+  // Twitch's own video hosts over https only: no playlist line, nor the playlist cache on the page's window, sends a read elsewhere.
+  const safeHlsUrl = (raw: string, base?: string): string => {
+    const parsed = base ? new URL(raw, base) : new URL(raw)
+    if (parsed.protocol !== 'https:' || !/(?:^|\.)(ttvnw\.net|cloudfront\.net|twitch\.tv)$/.test(parsed.hostname)) throw new Error('bad_hls_host')
+    return parsed.href
+  }
 
   interface Segment { start: number; duration: number; url: string; init?: string }
   interface Playlist {
@@ -45,10 +60,38 @@ export async function vodFrameInPage(vodId: string, seconds: number, minHeight: 
   }
   interface Unit { pts: number; data: Uint8Array }
 
+  /** An answer's body, read up to `cap` bytes; a longer one ends the read. */
+  async function bytes(res: Response, cap: number): Promise<Uint8Array> {
+    if (Number(res.headers.get('content-length')) > cap) {
+      void res.body?.cancel().catch(() => undefined)
+      throw new Error('too_large')
+    }
+    const parts: Uint8Array[] = []
+    let size = 0
+    const reader = res.body?.getReader()
+    while (reader) {
+      const { done, value } = await reader.read()
+      if (done) break
+      size += value.length
+      if (size > cap) {
+        void reader.cancel().catch(() => undefined)
+        throw new Error('too_large')
+      }
+      parts.push(value)
+    }
+    const all = new Uint8Array(size)
+    let o = 0
+    for (const part of parts) {
+      all.set(part, o)
+      o += part.length
+    }
+    return all
+  }
+
   async function text(url: string, init?: RequestInit): Promise<string> {
-    const res = await fetch(url, { ...init, credentials: 'omit' })
+    const res = await fetch(url, { ...init, credentials: 'omit', signal: deadline.signal })
     if (!res.ok) throw new Error(`http_${res.status}`)
-    return res.text()
+    return new TextDecoder().decode(await bytes(res, textCap))
   }
 
   async function readPlaylist(): Promise<Playlist> {
@@ -63,7 +106,8 @@ export async function vodFrameInPage(vodId: string, seconds: number, minHeight: 
     const token = body.data?.videoPlaybackAccessToken
     if (!token) throw new Error('no_token')
     const query = new URLSearchParams({ allow_source: 'true', nauth: token.value, nauthsig: token.signature, player: 'twitchweb', p: String(Math.floor(Math.random() * 1e6)) })
-    const master = await text(`https://usher.ttvnw.net/vod/${vodId}.m3u8?${query}`)
+    const masterUrl = `https://usher.ttvnw.net/vod/${vodId}.m3u8?${query}`
+    const master = await text(masterUrl)
     const variants = [...master.matchAll(/#EXT-X-STREAM-INF:([^\n]*)\r?\n([^\n]+)/g)]
       .map(([, info, uri]) => ({
         height: Number(/RESOLUTION=\d+x(\d+)/.exec(info!)?.[1] ?? 0),
@@ -76,7 +120,8 @@ export async function vodFrameInPage(vodId: string, seconds: number, minHeight: 
     if (!variant) throw new Error('no_rendition')
     // A VOD with only source quality would cost several MB a frame: no frame then.
     if (variant.height > 480) throw new Error('no_small_rendition')
-    const media = await text(variant.uri)
+    const variantUrl = safeHlsUrl(variant.uri, masterUrl)
+    const media = await text(variantUrl)
     const segments: Segment[] = []
     let at = 0
     let duration: number | null = null
@@ -84,10 +129,10 @@ export async function vodFrameInPage(vodId: string, seconds: number, minHeight: 
     for (const line of media.split(/\r?\n/)) {
       const map = /^#EXT-X-MAP:.*URI="([^"]+)"/.exec(line)
       const info = /^#EXTINF:([\d.]+)/.exec(line)
-      if (map) init = new URL(map[1]!, variant.uri).href
+      if (map) init = safeHlsUrl(map[1]!, variantUrl)
       else if (info) duration = Number(info[1])
       else if (duration != null && line.trim() && !line.startsWith('#')) {
-        segments.push({ start: at, duration, url: new URL(line.trim(), variant.uri).href, init })
+        segments.push({ start: at, duration, url: safeHlsUrl(line.trim(), variantUrl), init })
         at += duration
         duration = null
       }
@@ -119,9 +164,9 @@ export async function vodFrameInPage(vodId: string, seconds: number, minHeight: 
   const child = (d: Uint8Array, parent: { start: number; end: number }, type: string) => children(d, parent.start, parent.end).find(item => item.type === type)
 
   async function readTrack(url: string): Promise<Track> {
-    const res = await fetch(url, { credentials: 'omit' })
+    const res = await fetch(url, { credentials: 'omit', signal: deadline.signal })
     if (!res.ok) throw new Error(`http_${res.status}`)
-    const d = new Uint8Array(await res.arrayBuffer())
+    const d = await bytes(res, initCap)
     const moov = children(d, 0, d.length).find(item => item.type === 'moov')
     if (!moov) throw new Error('no_moov')
     for (const trak of children(d, moov.start, moov.end).filter(item => item.type === 'trak')) {
@@ -174,14 +219,17 @@ export async function vodFrameInPage(vodId: string, seconds: number, minHeight: 
     }
     const segment = list.segments.find(item => seconds >= item.start && seconds < item.start + item.duration)
     if (!segment) return { error: list.live ? 'not_recorded_yet' : 'outside_vod' }
+    // The page can write to that cache: check a cached segment's addresses again before reading them.
+    const segmentUrl = safeHlsUrl(segment.url)
+    const initUrl = segment.init ? safeHlsUrl(segment.init) : undefined
     let track: Track | null = null
-    if (segment.init) {
+    if (initUrl) {
       const inits = list.inits
-      let asked = inits.get(segment.init)
+      let asked = inits.get(initUrl)
       if (!asked) {
-        asked = readTrack(segment.init)
-        inits.set(segment.init, asked)
-        asked.catch(() => inits.delete(segment.init!))
+        asked = readTrack(initUrl)
+        inits.set(initUrl, asked)
+        asked.catch(() => inits.delete(initUrl))
       }
       track = await asked
     }
@@ -196,17 +244,20 @@ export async function vodFrameInPage(vodId: string, seconds: number, minHeight: 
     const rate = list.rate > 0 ? Math.max(1 << 13, list.rate) : 1 << 17
     let want = Math.ceil(rate * (seconds - segment.start + pastTarget + 1))
     let received = 0
+    /** All Twitch sent for the segment, a whole segment sent in place of a Range included. */
+    let sent = 0
     let last = false
     /** The segment's next bytes, to `want` or one more step; null past its end. */
     const more = async (): Promise<Uint8Array | null> => {
       if (last) return null
       const stop = Math.max(want, received + Math.ceil(Math.max(rate, received / 4)))
       want = 0
-      const res = await fetch(segment.url, { credentials: 'omit', headers: { Range: `bytes=${received}-${stop - 1}` } })
+      const res = await fetch(segmentUrl, { credentials: 'omit', signal: deadline.signal, headers: { Range: `bytes=${received}-${stop - 1}` } })
       // 416: the step before ended exactly at the segment's end.
       if (res.status === 416) return null
       if (!res.ok) throw new Error(`http_${res.status}`)
-      let data = new Uint8Array(await res.arrayBuffer())
+      let data = await bytes(res, segmentCap - sent)
+      sent += data.length
       // A server that ignores Range sends the whole segment.
       if (res.status !== 206) data = data.subarray(received)
       last = res.status !== 206 || data.length < stop - received
@@ -424,6 +475,9 @@ export async function vodFrameInPage(vodId: string, seconds: number, minHeight: 
     })
     return { image, width: canvas.width, height: canvas.height, at: Math.round(shown * 10) / 10 }
   } catch (error) {
+    if (deadline.signal.aborted) return { error: 'timeout' }
     return { error: error instanceof Error ? error.message : 'failed' }
+  } finally {
+    clearTimeout(timer)
   }
 }

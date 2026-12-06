@@ -2,10 +2,10 @@
 import SUPPORTER_PERKS from '../src/shared/supporter-perks.json'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SupporterAccountSection } from '../src/options/SupporterAccountSection.tsx'
-import { renewalLine } from '../src/options/SupporterJourney.tsx'
-import { SupporterCosmeticControls } from '../src/options/SupporterCosmeticControls.tsx'
+import { NOT_ON_SALE_LINE, renewalLine } from '../src/options/SupporterJourney.tsx'
+import { SupporterCosmeticControls, TRY_THE_LOOKS } from '../src/options/SupporterCosmeticControls.tsx'
 import { injectHostStyles } from '../src/options/hostStyles.ts'
 import { parseBackgroundRequest } from '../src/shared/parseBackgroundRequest.ts'
 import type { SupporterEntitlement } from '../src/shared/supporterAccount.ts'
@@ -20,6 +20,9 @@ const chipState = (host: HTMLElement) => [...host.querySelectorAll('.pulse-suppo
   .flatMap(tile => [...tile.querySelectorAll('[data-chip]')].map(chip => `${chip.textContent?.trim().replace(/^· /, '')}:${tile.querySelector('input')!.value.replace('finish-', '')}`))
   .sort()
 
+// Extension pages register the Afterglow renderer when they load (options.tsx), so nothing is injected.
+beforeEach(() => { vi.stubGlobal('__pulseAfterglow', () => null) })
+
 describe('equipping paint without losing keyboard focus', () => {
   it.each([false, true])('keeps focus while saving and respects a user moving elsewhere: %s', async moveElsewhere => {
     let finish!: (value: unknown) => void
@@ -30,6 +33,8 @@ describe('equipping paint without losing keyboard focus', () => {
     const root = createRoot(host)
     try {
       await act(async () => root.render(<SupporterCosmeticControls entitlement={{ state: 'ready', status: 'active', supportPeriods: 2, features: ['supporter.banner.v1', 'supporter.finish.v1'], cosmetics: { enabled: true, finish: 'glass' } }} />))
+      // The paints are in the library's Look & paint tab (S1).
+      await act(async () => [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(tab => tab.textContent === 'Look & paint')!.click())
       const halo = host.querySelector<HTMLInputElement>('input[value="finish-halo"]')!
       await act(async () => halo.click())
       const equip = [...host.querySelectorAll('button')].find(button => button.textContent === 'Equip look')!
@@ -46,7 +51,7 @@ describe('equipping paint without losing keyboard focus', () => {
       expect(halo.checked).toBe(true)
       expect(document.activeElement).toBe(moveElsewhere ? outside : halo)
       expect([...host.querySelectorAll('button')].some(button => button.textContent === 'Equip look')).toBe(false)
-      expect(host.querySelector('.pulse-supporter-save-status')?.textContent).toBe('Equipped: Halo · Shimmer · no backdrop.')
+      expect(host.querySelector('.pulse-supporter-save-status')?.textContent).toBe('Equipped: Halo · Shimmer · Afterglow 35%.')
       expect(halo.closest('label')?.textContent).toContain('· Equipped')
       expect(halo.closest('label')?.querySelector('.pulse-supporter-tile-chip')).toBeNull()
     } finally { act(() => root.unmount()); host.remove(); outside.remove(); vi.unstubAllGlobals() }
@@ -87,69 +92,99 @@ describe('supporter settings', () => {
     try {
       await act(async () => root.render(<SupporterAccountSection />))
       expect(host.querySelector('h2')?.textContent).toBe('Account & Supporter')
-      // Your card: only an identity that exists. Twitch sign-in is off, so nobody is signed in and no Twitch name is drawn.
-      const card = host.querySelector<HTMLElement>('.pulse-supporter-card')!
-      // Heading navigation stops at the card: a visually hidden h3 names it,
-      // between the page's h2 and "Your look" (the preview's own title is decoration).
+      // B (30 Nov): the subtitle promises no look on Twitch to someone who isn't a Supporter.
+      expect(host.querySelector('.pulse-settings-workspace-heading p')?.textContent).toBe('Supporter looks and your StreamPulse account.')
+      // A (1 Dec): the banner is the sample for anyone who isn't a Supporter. It says once that Supporter isn't on sale,
+      // and its one violet button goes to the looks.
+      const banner = host.querySelector<HTMLElement>('.pulse-supporter-card')!
+      expect(banner.dataset.supporterCard).toBe('offer')
+      expect(banner.querySelector('.pulse-supporter-stage-label')?.textContent).toBe('Supporter')
+      expect(banner.querySelector('.pulse-supporter-stage-status')?.textContent).toBe(NOT_ON_SALE_LINE)
+      expect(host.textContent!.split("isn't on sale").length - 1).toBe(1)
       const outline = [...host.querySelectorAll<HTMLElement>('h2, h3')].filter(heading => !heading.closest('[aria-hidden="true"]')).map(heading => `${heading.tagName} ${heading.textContent}`)
-      expect(outline).toEqual(['H2 Account & Supporter', 'H3 Your Supporter card', 'H3 Your look', 'H3 Account'])
-      const heading = card.querySelector('h3')!
-      expect(card.firstElementChild).toBe(heading)
-      expect(heading.id).not.toBe('')
-      expect(card.getAttribute('aria-labelledby')).toBe(heading.id)
-      expect(card.hasAttribute('aria-label')).toBe(false)
-      expect(heading.className).toBe('pulse-visually-hidden')
-      expect(card.dataset.supporterCard).toBe('sample')
-      expect(card.querySelector('.pulse-supporter-card-who strong')?.textContent).toBe('Not connected')
-      expect(card.querySelector('.pulse-supporter-card-avatar')?.getAttribute('data-identity')).toBe('none')
-      expect(card.querySelector('.pulse-supporter-card-sample')?.textContent).toBe('Sample look')
-      // The card names nobody; the footer says how Supporter will start.
-      expect(card.querySelector('.pulse-supporter-card-who')?.textContent).not.toMatch(/twitch/i)
-      // The card wears the sample paint, with the backdrop across its top and no gradient layer of its own.
-      expect(card.style.getPropertyValue('--spk-fin')).toBe('#efc96a')
-      expect(card.querySelector('.pulse-supporter-card-banner .pulse-banner-art')?.getAttribute('data-mode')).toBe('rain')
-      expect(card.querySelectorAll('.pulse-supporter-card-banner .pulse-banner-art svg')).toHaveLength(6)
-      expect(card.querySelectorAll('.pulse-supporter-card-banner img')).toHaveLength(0)
-      // The five-step crest ladder starts at New for everyone who is not a Supporter.
-      const steps = [...card.querySelectorAll<HTMLElement>('.pulse-supporter-ladder li')]
-      expect(steps.map(step => step.textContent)).toEqual(['New', '3 mo', '6 mo', '1 year', '2 years'])
-      expect(steps.map(step => step.dataset.step)).toEqual(['start', 'off', 'off', 'off', 'off'])
-      expect(card.querySelector('.pulse-supporter-ladder-next')?.textContent).toBe('Your crest starts at New and grows at 3, 6, 12 and 24 months.')
-      // The journey is the card's footer: one primary action, with the price.
-      const journey = card.querySelector<HTMLElement>('.pulse-journey')!
+      // No Account box while it would be empty (no Twitch sign-in, nothing connected). Wallpaper is a tab of Looks, not a card.
+      expect(outline).toEqual(['H2 Account & Supporter', 'H3 Make Pulse yours', 'H3 Looks'])
+      // One column: the banner, then the library across the page, with no sample beside them; one line says who handles payments.
+      const column = host.querySelector<HTMLElement>('.pulse-supporter-column')!
+      expect([...column.children].map(child => child.getAttribute('data-supporter-card') ?? child.className)).toEqual(['offer', expect.stringContaining('pulse-supporter-studio')])
+      expect(host.querySelector('.pulse-settings-live, .pulse-settings-preview, .pulse-supporter-sample-aside')).toBeNull()
+      expect(host.querySelector('[data-supporter-footline]')?.textContent).toBe('Privacy')
+      // One filled button on the page: the banner's Try the looks.
+      const primary = [...host.querySelectorAll<HTMLButtonElement>('.pulse-supporter-settings :is(.pulse-primary-btn, .pulse-journey-primary)')]
+      expect(primary.map(button => button.textContent)).toEqual([TRY_THE_LOOKS])
+      expect(TRY_THE_LOOKS).toBe('Try the looks')
+      expect(primary[0]!.closest('.pulse-supporter-card')).toBe(banner)
+      expect(host.textContent).not.toContain('Not connected')
+      // Swirling stars fills the banner; the small panel at its right wears the start look, with one Sample chip and no pictures.
+      expect(banner.dataset.supporterWallpaper).toBe('swirl')
+      expect(banner.querySelector(':scope > .pulse-supporter-stage-art [role="img"]')?.getAttribute('aria-label')).toContain('the Swirling stars wallpaper')
+      const sample = banner.querySelector<HTMLElement>(':scope > .pulse-supporter-stage-panel [data-supporter-sample]')!
+      expect(sample.querySelectorAll('.pulse-supporter-preview-state')).toHaveLength(1)
+      const panelHead = sample.querySelector<HTMLElement>('.pulse-supporter-mini-head')!
+      expect(panelHead.querySelector('.pulse-banner-art')?.getAttribute('data-mode')).toBe('rain')
+      expect(sample.querySelectorAll('img')).toHaveLength(0)
+      expect(panelHead.querySelector('h2')?.textContent).toBe('StreamPulse')
+      expect(panelHead.querySelector<HTMLElement>('h2.pulse-paint')?.dataset.finish).toBe('glass')
+      expect(sample.querySelector('.pulse-supporter-stage-now')?.textContent).toMatch(/^Showing Swirling stars · /)
+      // Try the looks takes you to the library and puts focus on its open tab.
+      const scrolledFrom: Element[] = []
+      Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value(this: Element) { scrolledFrom.push(this) } })
+      await act(async () => primary[0]!.click())
+      delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView
+      expect(scrolledFrom).toEqual([host.querySelector('.pulse-supporter-library-head')])
+      expect(document.activeElement?.getAttribute('role')).toBe('tab')
+      expect(document.activeElement?.textContent).toBe('Wallpaper')
+      expect(host.querySelector('.pulse-supporter-ladder')).toBeNull()
+      // The journey stays in the page, hidden. This build has no Twitch sign-in, so Supporter is not on sale: no price, no button.
+      const journey = host.querySelector<HTMLElement>('.pulse-journey')!
       expect(journey.dataset.journeyState).toBe('signed-out')
-      expect([...journey.querySelectorAll('.pulse-journey-primary')].map(button => button.textContent)).toEqual(['Become a Supporter'])
-      expect(journey.textContent).toContain("US$4.99 a month")
-      // One click saves a key and asks the server; nothing starts before it.
-      expect(journey.textContent).toContain('Opens Stripe checkout. No account or sign-up. Saves a key in this browser.')
-      expect(card.textContent?.match(/Free tools work without an account\./g)).toHaveLength(1)
-      const previewDisclosure = host.querySelector<HTMLDetailsElement>('[data-supporter-preview-disclosure]')!
-      expect(previewDisclosure.open).toBe(false)
-      expect(previewDisclosure.querySelector('summary')?.textContent).toBe('Preview Supporter looks')
-      expect(previewDisclosure.contains(journey)).toBe(false)
-      const help = host.querySelector<HTMLDetailsElement>('.pulse-supporter-help')!
-      expect(help.open).toBe(false)
-      expect(help.querySelector('summary')?.textContent).toBe('Account help')
-      expect(help.querySelector('[data-row="payments"]')).not.toBeNull()
+      expect(journey.dataset.offerState).toBe('not-on-sale')
+      expect(journey.closest('[hidden]')).not.toBeNull()
+      expect(journey.textContent).toBe('')
+      expect(host.textContent).not.toContain('US$4.99')
+      expect(host.textContent).not.toMatch(/no account|saves a key|stripe email/i)
+      // Account help lived in the Account box, which is not drawn here: the footline carries payments and the policies.
+      expect(host.querySelector('.pulse-supporter-help')).toBeNull()
       expect(host.textContent).not.toMatch(/Restore my Supporter|website account|Connect this extension/)
-      expect(host.textContent).toContain('remain free')
-      // The Your look studio's preview, pinned above its controls: it says once
-      // that only you see it, names every perk, and offers nothing unbuilt.
-      const preview = host.querySelector<HTMLElement>('.pulse-supporter-studio [data-supporter-preview]')!
+      // The look in the small panel: the header only, as on the real panel since F1 removed Latest spike.
+      // No spike line; its foot says what it shows (A, 1 Dec). It offers nothing unbuilt.
+      const preview = sample.querySelector<HTMLElement>('[data-supporter-preview]')!
       expect(preview.dataset.supporterPreview).toBe('sample')
-      expect(preview.querySelector('.pulse-supporter-preview-badge')?.textContent).toBe('Preview · only you see this')
-      expect(preview.querySelector('[data-supporter-perk-names="true"]')?.textContent).toBe(SUPPORTER_PERKS.names.join(' · '))
-      expect(preview.textContent).toContain('Everyone else on Twitch sees normal chat.')
-      expect(preview.textContent).not.toContain('Sample look')
-      // It wears the sample paint and crest, with the sample's backdrop drifting.
-      expect(preview.style.getPropertyValue('--spk-fin')).toBe('#efc96a')
-      expect(preview.querySelector('.pulse-supporter-chat-line .pulse-crest')).not.toBeNull()
+      expect(preview.querySelector('.pulse-supporter-sample-spike, [data-supporter-showing]')).toBeNull()
+      expect([...preview.querySelectorAll('.pulse-supporter-sample-metrics dt')].map(term => term.textContent)).toEqual(['Viewers', 'Chat/min', 'Emotes/min'])
+      expect([...preview.querySelectorAll('.pulse-supporter-sample-metrics dd')].map(value => value.textContent)).toEqual(['29.9K', '198', '185'])
+      expect(preview.textContent).not.toMatch(/only you|Sample look/i)
+      expect(preview.querySelector('[data-supporter-perk-names], [data-supporter-crest-stage]')).toBeNull()
+      expect(SUPPORTER_PERKS.names.length).toBeGreaterThan(0)
+      // It starts on the banner's look (A, 1 Dec): Glass paint and the crest, in Emote rain.
+      // Replay waits for a face to rain, and this DOM draws none.
+      expect(preview.style.getPropertyValue('--spk-fin')).toBe('#78dce8')
+      expect(host.querySelector('[data-afterglow-replay]')).toBeNull()
+      expect(preview.querySelector('.pulse-supporter-sample-head .pulse-crest')).not.toBeNull()
       expect(preview.querySelector('.pulse-banner-art')?.getAttribute('data-mode')).toBe('rain')
       expect(host.querySelector('[data-concept]')).toBeNull()
       expect(host.textContent).not.toContain('Concept · not built')
-      // Your look: looks, paint, motion and backdrop; the backdrop can be tried here, not saved.
-      expect([...host.querySelectorAll('.pulse-supporter-look-row > legend')].map(legend => legend.textContent)).toEqual(['Looks', 'Paint', 'Motion', 'Backdrop'])
-      expect(host.querySelector('[data-supporter-perk="backdrop"]')?.textContent).toBe('The backdrop is a Supporter perk. Only you see it. See Supporter →')
+      // Your look is one library in three tabs, Wallpaper first: looks, paint and motion share a tab, the backdrop has its own. All can be tried here, not saved.
+      expect([...host.querySelectorAll('.pulse-supporter-studio [role="tab"]')].map(tab => `${tab.textContent}:${tab.getAttribute('aria-selected')}`)).toEqual(['Wallpaper:true', 'Look & paint:false', 'Header style:false'])
+      expect([...host.querySelectorAll<HTMLElement>('.pulse-supporter-studio [role="tabpanel"]')].map(panel => panel.hidden)).toEqual([false, true, true])
+      expect([...host.querySelectorAll('.pulse-supporter-look-set > legend, .pulse-supporter-look-row > legend')].map(legend => legend.textContent)).toEqual(['Looks', 'Paint', 'Motion', 'Style'])
+      const wallpaperCard = host.querySelector('.pulse-supporter-studio [role="tabpanel"] > .pulse-wallpaper-library')
+      expect(wallpaperCard?.getAttribute('data-supporter-wallpaper')).toBe('swirl')
+      // The banner's Swirling stars is worn, so its shelf opens with it chosen.
+      expect(wallpaperCard?.querySelector<HTMLInputElement>('.pulse-wallpaper-grid input[name="supporter-wallpaper"]:checked')?.value).toBe('wallpaper-swirl')
+      // Paint follows the wallpaper sits in Look & paint (A, 1 Dec), on.
+      const follows = host.querySelector<HTMLInputElement>('#supporter-wallpaper-paint-follows')!
+      expect(follows.checked).toBe(true)
+      expect([...host.querySelectorAll('.pulse-supporter-studio [role="tabpanel"]')].indexOf(follows.closest('[role="tabpanel"]')!)).toBe(1)
+      expect(wallpaperCard?.querySelector('#supporter-wallpaper-paint-follows')).toBeNull()
+      // Nothing tried yet: no Trying line, and no Try on my panel anywhere (A1: nothing here reaches the Twitch panel).
+      expect(host.querySelector('.pulse-supporter-trying')).toBeNull()
+      expect([...host.querySelectorAll('button')].some(button => button.textContent === 'Try on my panel')).toBe(false)
+      expect([...host.querySelectorAll<HTMLInputElement>('input[name="supporter-style"]')].map(input => input.getAttribute('aria-label'))).toEqual(['Afterglow style', 'Emote rain style', 'Drift style', 'Style off'])
+      // A (1 Dec): the lock note says the looks are Supporter's and can be tried here; the banner alone says Supporter isn't on sale.
+      expect(host.querySelector('.pulse-supporter-studio .pulse-supporter-lock-note')?.textContent).toBe('Supporter looks. Click any to try it here.')
+      expect(host.querySelector('[data-supporter-perk="backdrop"]')).toBeNull()
+      expect(host.textContent!.split("isn't on sale yet").length - 1).toBe(1)
       // No signature emote anywhere, and the old badge preview is gone.
       expect(host.textContent).not.toMatch(/signature/i)
       expect(host.querySelector('.pulse-supporter-tenure-choices, .pulse-supporter-chat-preview')).toBeNull()
@@ -192,32 +227,33 @@ describe('supporter settings', () => {
     try {
       await act(async () => root.render(<SupporterAccountSection />))
       const card = host.querySelector<HTMLElement>('.pulse-supporter-card')!
-      expect(card.dataset.supporterCard).toBe('own')
-      expect(card.querySelector('.pulse-supporter-card-sample')).toBeNull()
+      expect(card.dataset.supporterCard).toBe('member')
+      // A member's small panel in the banner wears their own look; its numbers are a sample, so its chip says Sample (A, 1 Dec).
+      expect(card.querySelector('[data-supporter-sample] [data-supporter-preview]')?.getAttribute('data-supporter-preview')).toBe('own')
+      expect(card.querySelector('[data-supporter-sample] .pulse-supporter-preview-state')?.textContent).toBe('Sample')
+      // No pitch to a member.
+      expect(card.querySelector('.pulse-supporter-card-perks')).toBeNull()
       // The card says "You"; the Account row names the connected StreamPulse account, masked as the website shows it.
       const name = card.querySelector<HTMLElement>('.pulse-supporter-card-who strong')!
       expect(name.textContent).toBe('You')
       expect(host.textContent).toContain('Connected to this extension · ··1a1b2c')
       expect(card.querySelector('.pulse-supporter-card-avatar')?.getAttribute('data-identity')).toBe('pulse')
-      // Painted in their equipped finish, with the crest the server's count earns.
-      expect(name.querySelector('.pulse-crest')?.getAttribute('data-tenure')).toBe('6m')
-      expect(name.querySelector<HTMLElement>('.pulse-paint')?.dataset).toMatchObject({ finish: 'halo', text: 'You' })
-      expect(card.style.getPropertyValue('--spk-fin')).toBe('#e6a9d6')
-      expect(card.querySelector('.pulse-supporter-card-who > span')?.textContent).toBe('Supporter for 7 months')
-      const steps = [...card.querySelectorAll<HTMLElement>('.pulse-supporter-ladder li')]
-      expect(steps.map(step => step.dataset.step)).toEqual(['past', 'past', 'current', 'off', 'off'])
-      expect(steps[2].getAttribute('aria-current')).toBe('step')
-      expect(card.querySelector('.pulse-supporter-ladder-next')?.textContent).toBe('Next crest in 5 months')
+      // A plain name, one violet crest and the server's count of months.
+      expect(name.querySelector('.pulse-paint, .pulse-crest')).toBeNull()
+      expect(card.querySelector('.pulse-supporter-card-who svg.pulse-supporter-card-crest')).not.toBeNull()
+      expect(card.querySelector('.pulse-supporter-card-who > div > span')?.textContent).toBe('Supporter for 7 months')
+      // Their paint is on the sample panel's title, as on the panel.
+      expect(host.querySelector<HTMLElement>('[data-supporter-sample] .pulse-supporter-mini-head h2.pulse-paint')?.dataset.finish).toBe('halo')
+      expect(card.querySelector('.pulse-supporter-ladder')).toBeNull()
       // A paid-up member's footer is not the payment-issue warning.
       const journey = card.querySelector<HTMLElement>('.pulse-journey')!
       expect(journey.dataset.journeyState).toBe('active')
+      expect(journey.dataset.offerState).toBe('member')
       expect(journey.hasAttribute('data-tone')).toBe(false)
-      // Billing is one tap away on the card, with no second door in the Account card, and nothing about a chat badge is offered as included.
-      expect(host.querySelector('.pulse-journey-primary[data-supporter-action="billing"]')?.textContent).toBe('Manage on Stripe ↗')
-      // The ladder and perks stay in the disclosure, closed for members too: Your look and Seen in chat sit below the card.
-      expect(host.querySelector<HTMLDetailsElement>('[data-supporter-preview-disclosure]')?.open).toBe(false)
+      // No filled button for a member: billing is one link on the card, with no second door in the Account card.
+      expect(journey.querySelectorAll('.pulse-journey-primary')).toHaveLength(0)
+      expect(host.querySelector('[data-supporter-action="billing"]')?.textContent).toBe('Billing and receipts on Stripe ↗')
       expect(host.querySelector('[data-row="billing"]')).toBeNull()
-      expect(host.querySelector('.pulse-journey')?.closest('[data-supporter-preview-disclosure]')).toBeNull()
       expect(host.textContent).not.toContain('Concept · not built')
       expect(host.textContent).not.toContain("US$4.99 a month")
       // An active member's pre-purchase choice is never read.
@@ -229,23 +265,30 @@ describe('supporter settings', () => {
     }
   })
 
-  it.each<[string, SupporterEntitlement | null, string | null]>([
-    ['open', { state: 'ready', status: 'none', supportPeriods: 0, features: [], checkoutEnabled: true }, "The backdrop is a Supporter perk. Only you see it. See Supporter →"],
-    ['closed', { state: 'ready', status: 'none', supportPeriods: 0, features: [], checkoutEnabled: false }, "The backdrop is a Supporter perk. Only you see it. Supporter isn't on sale yet. See Supporter →"],
-    ['older server', { state: 'ready', status: 'none', supportPeriods: 0, features: [] }, null],
-    ['failed', { state: 'error' }, null],
-    ['unavailable', { state: 'unavailable', reason: 'temporarily_unavailable' }, null],
-    ['member', { state: 'ready', status: 'active', supportPeriods: 1, features: ['supporter.banner.v1', 'supporter.finish.v1'], checkoutEnabled: true }, null],
-    ['pending', null, null],
-  ])('keeps backdrop availability honest when %s without changing entitlement', async (_name, entitlement, copy) => {
+  // The fourth value is the card's on-sale rule (checkout open to a Twitch account), which Your look follows.
+  // The third is the Style row's state; whatever the sales state, the card alone states it (round 2).
+  it.each<[string, SupporterEntitlement | null, 'locked' | 'on' | 'pending', boolean?]>([
+    ['on sale', { state: 'ready', status: 'none', supportPeriods: 0, features: [], checkoutEnabled: true, accountKind: 'twitch' }, 'locked', true],
+    ['open to an email account, so not on sale', { state: 'ready', status: 'none', supportPeriods: 0, features: [], checkoutEnabled: true, accountKind: 'email' }, 'locked'],
+    ['closed', { state: 'ready', status: 'none', supportPeriods: 0, features: [], checkoutEnabled: false }, 'locked'],
+    ['older server', { state: 'ready', status: 'none', supportPeriods: 0, features: [] }, 'locked'],
+    ['failed', { state: 'error' }, 'locked'],
+    ['unavailable', { state: 'unavailable', reason: 'temporarily_unavailable' }, 'locked'],
+    ['member', { state: 'ready', status: 'active', supportPeriods: 1, features: ['supporter.banner.v1', 'supporter.finish.v1'], checkoutEnabled: true }, 'on'],
+    ['pending', null, 'pending'],
+  ])('keeps backdrop availability honest when %s without changing entitlement', async (_name, entitlement, perks, onSale) => {
     const sendMessage = vi.fn(async (_message: { type: string }) => undefined)
     vi.stubGlobal('chrome', { runtime: { sendMessage } })
     const host = document.createElement('div')
     document.body.append(host)
     const root = createRoot(host)
     try {
-      await act(async () => root.render(<SupporterCosmeticControls entitlement={entitlement} />))
-      expect(host.querySelector('[data-supporter-perk="backdrop"]')?.textContent ?? null).toBe(copy)
+      await act(async () => root.render(<SupporterCosmeticControls entitlement={entitlement} onSale={onSale} />))
+      expect(host.querySelector('[data-supporter-perk="backdrop"]')).toBeNull()
+      expect(host.textContent).not.toMatch(/Supporter perk/)
+      // Your look never says the sales line: the banner says it once (A, 1 Dec).
+      expect(host.textContent).not.toContain("isn't on sale")
+      expect(host.querySelector('[data-supporter-perks]')?.getAttribute('data-supporter-perks')).toBe(perks)
       if (entitlement === null) {
         expect(host.querySelector('[data-supporter-perks="pending"]')?.hasAttribute('disabled')).toBe(true)
         expect(host.textContent).toContain('Checking Supporter status…')
@@ -282,23 +325,32 @@ describe('supporter settings', () => {
             features: ['supporter.banner.v1', 'supporter.finish.v1'],
             cosmetics: { enabled: true, finish: 'glass' },
             checkoutEnabled: true,
+            accountKind: 'twitch',
           }}
+          onSale
         />,
       ))
-      // An expired member has nothing to equip: with checkout open, the only action is the choice for when Supporter starts, never Equip look.
-      expect([...host.querySelectorAll('.pulse-account-link-actions button')].map(button => button.textContent)).toEqual(['Use this look when Supporter starts'])
+      // An expired member has nothing to equip. The try-on starts on the banner's look (Glass, Emote rain), which needs no
+      // choice; with the card on sale, trying anything else offers the choice for when Supporter starts, never Equip look.
+      const actions = () => [...host.querySelectorAll('.pulse-account-link-actions button')].map(button => button.textContent)
+      expect(actions()).toEqual([])
       expect(host.textContent).not.toMatch(/Equip look|Default active/)
-      // The backdrop can be tried in the preview only: it starts on the sample's backdrop, and a press saves nothing.
+      // The style can be tried in the preview only: it starts on the banner's Emote rain, and a choice saves nothing.
       const locked = host.querySelector('[data-supporter-perks="locked"]')!
-      expect(locked.querySelectorAll('button:disabled')).toHaveLength(0)
-      expect([...locked.querySelectorAll('[aria-pressed="true"]')].map(button => button.textContent)).toEqual(['On'])
-      await act(async () => { [...locked.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Off')!.click() })
-      expect([...locked.querySelectorAll('[aria-pressed="true"]')].map(button => button.textContent)).toEqual(['Off'])
+      const styleChecked = () => [...locked.querySelectorAll<HTMLInputElement>('input[name="supporter-style"]:checked')].map(input => input.value)
+      expect(locked.querySelectorAll('input:disabled')).toHaveLength(0)
+      expect(styleChecked()).toEqual(['style-rain'])
+      await act(async () => { locked.querySelector<HTMLInputElement>('input[value="style-off"]')!.click() })
+      expect(styleChecked()).toEqual(['style-off'])
       expect(host.querySelector('[data-supporter-preview] .pulse-banner-art')?.getAttribute('data-mode')).toBe('off')
+      expect(actions()).toEqual(['Use this look when Supporter starts'])
       // No "Preview: … / Active: …" line: the swatches carry the state.
       expect(host.textContent).not.toMatch(/Preview: |Active: /)
       expect(chipState(host)).toEqual([])
       expect(host.textContent).toContain('Preview is free. Choose a look now and it applies when your Supporter membership starts.')
+      await act(async () => { host.querySelector<HTMLInputElement>('input[value="finish-halo"]')!.click() })
+      expect(actions()).toEqual(['Use this look when Supporter starts'])
+      expect(host.textContent).not.toMatch(/Equip look/)
       // Only a read of the optional saved choice; never a save.
       expect(sendMessage.mock.calls).toEqual([[{ type: 'SUPPORTER_FINISH_INTENT' }]])
     } finally {
@@ -308,7 +360,7 @@ describe('supporter settings', () => {
     }
   })
 
-  it('tries every closed-state cosmetic locally, starting on the sample look, without any writes or new worker calls', async () => {
+  it('tries every closed-state cosmetic locally, starting on the banner’s look, without any writes or new worker calls', async () => {
     const sendMessage = vi.fn(async (message: { type: string }) => message.type === 'SUPPORTER_FINISH_INTENT' ? { type: 'SUPPORTER_FINISH_INTENT', ok: true, finish: null } : undefined)
     const write = vi.fn()
     vi.stubGlobal('chrome', { runtime: { id: 'test-extension', sendMessage }, storage: { sync: { get: vi.fn(async () => ({ supporterPaintStyle: { wave: 'ripple', sheen: 'glint' }, pulseBanner: { mode: 'off', intensity: 20, title: '' } })), set: write }, local: { set: write } } })
@@ -318,22 +370,29 @@ describe('supporter settings', () => {
     const checked = (name: string) => [...host.querySelectorAll<HTMLInputElement>(`input[name="${name}"]:checked`)].map(input => input.value)
     try {
       await act(async () => root.render(<SupporterCosmeticControls entitlement={CLOSED} tenure="new" />))
-      expect(host.textContent).toContain("Try a look. Changes here aren't saved.")
+      expect(host.textContent).toContain('Supporter looks. Click any to try it here.')
       expect(host.textContent).not.toContain('Try anything')
-      // A visitor starts on the sample look (Gold leaf), not on what this profile saved or on Default.
-      expect(checked('supporter-look')).toEqual(['look-Gold leaf'])
-      expect(checked('supporter-finish')).toEqual(['finish-etched'])
-      expect(checked('supporter-motion')).toEqual(['motion-drift'])
+      // A visitor starts on the banner's look (Emote rain in Glass, A 1 Dec), not on what this profile saved;
+      // Gold leaf stays a starter on the shelf.
+      expect(checked('supporter-look')).toEqual([])
+      expect(host.querySelector('input[value="look-Gold leaf"]')).not.toBeNull()
+      expect(checked('supporter-finish')).toEqual(['finish-glass'])
+      expect(checked('supporter-motion')).toEqual(['motion-shimmer'])
+      expect(checked('supporter-style')).toEqual(['style-rain'])
       expect(host.querySelector('.pulse-supporter-preview .pulse-banner-art')?.getAttribute('data-mode')).toBe('rain')
-      expect(host.querySelector<HTMLInputElement>('input[type="range"]')!.value).toBe('40')
+      expect(host.querySelector<HTMLInputElement>('.pulse-supporter-intensity input[type="range"]')!.value).toBe('35')
       const callsBeforeTry = sendMessage.mock.calls.length
       await act(async () => { host.querySelector<HTMLInputElement>('input[value="finish-halo"]')!.click() })
       await act(async () => { host.querySelector<HTMLInputElement>('input[value="motion-still"]')!.click() })
       expect(host.querySelector('.pulse-supporter-preview .pulse-paint')?.getAttribute('data-finish')).toBe('halo')
       expect(host.querySelector('.pulse-supporter-preview .pulse-paint')?.getAttribute('data-wave')).toBe('smooth')
       expect(host.querySelector('.pulse-supporter-preview .pulse-paint')?.getAttribute('data-sheen')).toBe('none')
+      // Still motion stills the paint and Drift; Emote rain, like Afterglow, only ever plays on a spike, so it stays.
+      expect(host.querySelector('.pulse-supporter-preview .pulse-banner-art')?.getAttribute('data-mode')).toBe('rain')
+      await act(async () => { host.querySelector<HTMLInputElement>('input[value="style-drift"]')!.click() })
       expect(host.querySelector('.pulse-supporter-preview .pulse-banner-art')?.getAttribute('data-mode')).toBe('still')
-      await act(async () => { [...host.querySelectorAll<HTMLButtonElement>('[data-supporter-perks="locked"] button')].find(button => button.textContent === 'Off')!.click() })
+      expect(host.querySelector('[data-afterglow-replay]')).toBeNull()
+      await act(async () => { host.querySelector<HTMLInputElement>('input[value="style-off"]')!.click() })
       expect(host.querySelector('.pulse-supporter-preview .pulse-banner-art')?.getAttribute('data-mode')).toBe('off')
       await act(async () => { host.querySelector<HTMLInputElement>('input[value="look-Signal"]')!.click() })
       expect(checked('supporter-finish')).toEqual(['finish-glass'])
@@ -382,18 +441,18 @@ describe('supporter settings', () => {
     } finally { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals() }
   })
 
-  it('keeps the seven-day line before saving a choice while checkout is open', async () => {
+  it('keeps the seven-day line before saving a choice while the card is on sale', async () => {
     const sendMessage = vi.fn(async (message: { type: string; finish?: string | null }) => ({ type: 'SUPPORTER_FINISH_INTENT', finish: message.finish ?? null, ...(message.finish ? { setAt: Date.now() } : {}) }))
     vi.stubGlobal('chrome', { runtime: { sendMessage } })
     const host = document.createElement('div'); document.body.append(host)
     const root = createRoot(host)
     try {
-      await act(async () => root.render(<SupporterCosmeticControls entitlement={{ state: 'ready', status: 'none', supportPeriods: 0, features: [], checkoutEnabled: true }} tenure="new" />))
+      await act(async () => root.render(<SupporterCosmeticControls entitlement={{ state: 'ready', status: 'none', supportPeriods: 0, features: [], checkoutEnabled: true, accountKind: 'twitch' }} onSale tenure="new" />))
       expect(host.textContent).toContain('We keep this choice for 7 days.')
     } finally { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals() }
   })
 
-  it('keeps the seven-day line after saving a choice while checkout is open, and clears it on request', async () => {
+  it('keeps the seven-day line after saving a choice while the card is on sale, and clears it on request', async () => {
     // A live sync store: the choice must leave it untouched, its motion and backdrop wait with the worker.
     const store: Record<string, unknown> = {}
     const listeners = new Set<(changes: Record<string, chrome.storage.StorageChange>, area: string) => void>()
@@ -411,12 +470,12 @@ describe('supporter settings', () => {
     const root = createRoot(host)
     const buttons = () => [...host.querySelectorAll<HTMLButtonElement>('button')].map(button => button.textContent)
     try {
-      await act(async () => root.render(<SupporterCosmeticControls entitlement={{ state: 'ready', status: 'none', supportPeriods: 0, features: [], checkoutEnabled: true }} tenure="new" />))
+      await act(async () => root.render(<SupporterCosmeticControls entitlement={{ state: 'ready', status: 'none', supportPeriods: 0, features: [], checkoutEnabled: true, accountKind: 'twitch' }} onSale tenure="new" />))
       await act(async () => host.querySelector<HTMLInputElement>('input[value="finish-halo"]')!.click())
       const choose = [...host.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Use this look when Supporter starts')!
       await act(async () => choose.click())
-      // The whole look rides with the choice: Halo with the sample's Drift and 40% backdrop.
-      expect(sendMessage).toHaveBeenLastCalledWith({ type: 'SUPPORTER_FINISH_INTENT', finish: 'halo', look: { motion: 'drift', backdrop: true, intensity: 40 } })
+      // The whole look rides with the choice: Halo with the banner's Shimmer and Emote rain at 35%.
+      expect(sendMessage).toHaveBeenLastCalledWith({ type: 'SUPPORTER_FINISH_INTENT', finish: 'halo', look: { motion: 'shimmer', backdrop: true, intensity: 35, style: 'rain' } })
       expect(set).not.toHaveBeenCalled()
       expect(host.querySelector('.pulse-supporter-save-status')?.textContent).toBe('Halo will be applied when your Supporter membership is confirmed.')
       expect(buttons()).toContain('Clear choice')
@@ -429,7 +488,8 @@ describe('supporter settings', () => {
       // Clearing leaves nothing behind in this profile's settings, and the look stays as tried.
       expect(set).not.toHaveBeenCalled()
       expect(host.querySelector<HTMLInputElement>('input[value="finish-halo"]')?.checked).toBe(true)
-      expect(host.querySelector<HTMLInputElement>('input[value="motion-drift"]')?.checked).toBe(true)
+      expect(host.querySelector<HTMLInputElement>('input[value="motion-shimmer"]')?.checked).toBe(true)
+      expect(host.querySelector<HTMLInputElement>('input[value="style-rain"]')?.checked).toBe(true)
     } finally { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals() }
   })
 
@@ -498,7 +558,7 @@ describe('supporter settings', () => {
       act(() => (host.querySelector('input[value="finish-halo"]') as HTMLInputElement).click())
       await act(async () => (host.querySelector('.pulse-account-link-actions button') as HTMLButtonElement).click())
       expect(sendMessage).toHaveBeenCalledOnce()
-      expect(host.querySelector('.pulse-supporter-save-status')?.textContent).toBe('Equipped: Halo · Shimmer · no backdrop.')
+      expect(host.querySelector('.pulse-supporter-save-status')?.textContent).toBe('Equipped: Halo · Shimmer · Afterglow 35%.')
       expect(chipState(host)).toEqual(['Equipped:halo'])
 
       await act(async () => {
@@ -532,16 +592,12 @@ describe('Your card: payment issue and the top crest', () => {
     const root = createRoot(host)
     await act(async () => root.render(<SupporterAccountSection />))
     const card = host.querySelector<HTMLElement>('.pulse-supporter-card')!
-    const steps = [...card.querySelectorAll<HTMLElement>('.pulse-supporter-ladder li')]
     return {
       host,
       card,
       journey: card.querySelector<HTMLElement>('.pulse-journey')!,
-      subline: card.querySelector('.pulse-supporter-card-who > span')?.textContent,
-      crest: card.querySelector('.pulse-supporter-card-who strong .pulse-crest')?.getAttribute('data-tenure'),
-      steps: steps.map(step => step.dataset.step),
-      currentStep: steps.filter(step => step.getAttribute('aria-current') === 'step').map(step => step.dataset.tier),
-      next: card.querySelector('.pulse-supporter-ladder-next')?.textContent,
+      subline: card.querySelector('.pulse-supporter-card-who > div > span')?.textContent,
+      crest: card.querySelector('.pulse-supporter-card-who svg.pulse-supporter-card-crest') !== null,
       cleanup: () => {
         act(() => root.unmount())
         host.remove()
@@ -550,17 +606,15 @@ describe('Your card: payment issue and the top crest', () => {
     }
   }
 
-  it('warns in the footer and the subline when a renewal failed, with the earned crest held on the ladder', async () => {
+  it('warns in the footer when a renewal failed, and keeps the member row', async () => {
     const view = await renderCard(supporter('grace', 7, { accessUntil: '2026-10-19T12:00:00Z' }))
     try {
-      // The card is still the member's own, painted, with the crest 7 months earned.
-      expect(view.card.dataset.supporterCard).toBe('own')
-      expect(view.card.querySelector('.pulse-supporter-card-sample')).toBeNull()
-      expect(view.crest).toBe('6m')
-      expect(view.subline).toBe('Supporter for 7 months · payment due')
-      expect(view.steps).toEqual(['past', 'past', 'current', 'off', 'off'])
-      expect(view.currentStep).toEqual(['6m'])
-      expect(view.next).toBe('Next crest in 5 months')
+      // The card is still the member's own, with the crest and their months.
+      expect(view.card.dataset.supporterCard).toBe('member')
+      expect(document.querySelector('[data-supporter-sample] [data-supporter-preview]')?.getAttribute('data-supporter-preview')).toBe('own')
+      expect(view.crest).toBe(true)
+      // One fact per line: the months, and the warning in the footer.
+      expect(view.subline).toBe('Supporter for 7 months')
       // The footer carries the warm payment-issue tone, one line, its date and the fix.
       expect(view.journey.dataset.journeyState).toBe('grace')
       expect(view.journey.dataset.tone).toBe('warn')
@@ -572,12 +626,9 @@ describe('Your card: payment issue and the top crest', () => {
       injectHostStyles()
       const css = document.getElementById('streampulse-settings-host-styles')?.textContent ?? ''
       const warnRules = [...css.matchAll(/([^{}]*\[data-tone="warn"\][^{}]*)\{([^}]*)\}/g)].map(([, selector, body]) => ({ selector: selector.trim(), body }))
-      const footerRule = warnRules.find(rule => rule.selector === '.pulse-supporter-card > .pulse-journey[data-tone="warn"]')
-      expect(footerRule?.body).toMatch(/background:\s*rgba\(253, 186, 116/)
-      expect(view.journey.matches(footerRule!.selector)).toBe(true)
-      const statusRule = warnRules.find(rule => rule.selector.endsWith('.pulse-journey-status'))
-      expect(statusRule).toBeDefined()
-      expect(view.journey.querySelector('.pulse-journey-status')?.matches(statusRule!.selector)).toBe(true)
+      const titleRule = warnRules.find(rule => rule.selector.endsWith('.pulse-journey-title'))
+      expect(titleRule?.body).toMatch(/color:\s*#fed7aa/)
+      expect(view.journey.querySelector('.pulse-journey-title')?.matches(titleRule!.selector)).toBe(true)
     } finally {
       view.cleanup()
     }
@@ -590,47 +641,50 @@ describe('Your card: payment issue and the top crest', () => {
       expect(view.subline).not.toContain('payment due')
       expect(view.journey.dataset.journeyState).toBe('active')
       expect(view.journey.hasAttribute('data-tone')).toBe(false)
-      expect(view.journey.querySelector('.pulse-journey-title')?.textContent).toBe('Supporter active')
+      // The member row already says Supporter; the footer adds no title of its own.
+      expect(view.journey.querySelector('.pulse-journey-title')).toBeNull()
       expect(view.journey.querySelector('.pulse-journey-facts')).toBeNull()
     } finally {
       view.cleanup()
     }
   })
 
-  it('puts the renewal date in the one status line: until a date after a cancel, renews while renewing, nothing from an older server', async () => {
+  it('puts the renewal date beside the billing link: cancels on a date, renews while renewing, nothing from an older server', async () => {
     const end = '2026-11-30T17:00:00Z'
     const day = new Date(end).toLocaleDateString([], { month: 'short', day: 'numeric' })
     expect(day).not.toContain('2026')
-    const title = (journey: HTMLElement) => journey.querySelector('.pulse-journey-title')?.textContent
+    const renewal = (journey: HTMLElement) => journey.querySelector('[data-journey-renewal]')?.textContent
     const primary = (journey: HTMLElement) => [...journey.querySelectorAll('.pulse-journey-primary')].map(action => action.textContent)
     const cancelled = await renderCard(supporter('active', 7, { accessUntil: end, renewal: 'ends', endsOn: end }))
     try {
       expect(cancelled.journey.dataset.journeyState).toBe('active')
-      expect(title(cancelled.journey)).toBe(`Supporter until ${day} · won't renew`)
-      expect(primary(cancelled.journey)).toEqual(['Keep Supporter ↗'])
+      expect(renewal(cancelled.journey)).toBe(`Cancels on ${day}`)
+      // Billing stays a link; a member gets no filled button.
+      expect(primary(cancelled.journey)).toEqual([])
+      expect(cancelled.journey.querySelector('[data-supporter-action="billing"]')?.textContent).toBe('Billing and receipts on Stripe ↗')
       expect(cancelled.journey.querySelector('.pulse-journey-facts')).toBeNull()
     } finally {
       cancelled.cleanup()
     }
     const renewing = await renderCard(supporter('active', 7, { accessUntil: end, renewal: 'auto', renewsOn: end }))
     try {
-      expect(title(renewing.journey)).toBe(`Supporter · renews ${day}`)
-      expect(primary(renewing.journey)).toEqual(['Manage on Stripe ↗'])
+      expect(renewal(renewing.journey)).toBe(`Renews on ${day}`)
+      expect(primary(renewing.journey)).toEqual([])
     } finally {
       renewing.cleanup()
     }
     const older = await renderCard(supporter('active', 7, { accessUntil: end }))
     try {
-      expect(title(older.journey)).toBe('Supporter active')
-      expect(older.journey.textContent).not.toMatch(/renews|won't renew/)
+      expect(renewal(older.journey)).toBeUndefined()
+      expect(older.journey.textContent).not.toMatch(/renews|cancels/i)
     } finally {
       older.cleanup()
     }
     // A failed renewal keeps its own warning, with no renewal date.
     const grace = await renderCard(supporter('grace', 7, { accessUntil: end, renewal: 'auto', renewsOn: end }))
     try {
-      expect(title(grace.journey)).toBe("Your last payment didn't go through.")
-      expect(grace.journey.textContent).not.toContain('renews')
+      expect(grace.journey.querySelector('.pulse-journey-title')?.textContent).toBe("Your last payment didn't go through.")
+      expect(grace.journey.textContent).not.toMatch(/renews/i)
     } finally {
       grace.cleanup()
     }
@@ -652,29 +706,22 @@ describe('Your card: payment issue and the top crest', () => {
     expect(renewalLine(null)).toBeNull()
   })
 
-  it.each([
-    [23, '12m', ['past', 'past', 'past', 'current', 'off'], 'Next crest in 1 month'],
-    [24, '24m', ['past', 'past', 'past', 'past', 'current'], 'You have the top crest'],
-    [31, '24m', ['past', 'past', 'past', 'past', 'current'], 'You have the top crest'],
-  ] as const)('puts %i months at the right rung, naming the top crest from 24 months', async (months, tier, steps, next) => {
+  it.each([1, 23, 24, 31])('states %i months as the server counts them, with the same crest at every tenure', async months => {
     const view = await renderCard(supporter('active', months))
     try {
-      expect(view.subline).toBe(`Supporter for ${months} months`)
-      expect(view.crest).toBe(tier)
-      expect(view.steps).toEqual(steps)
-      expect(view.currentStep).toEqual([tier])
-      expect(view.next).toBe(next)
+      expect(view.subline).toBe(months === 1 ? 'Supporter for 1 month' : `Supporter for ${months} months`)
+      expect(view.crest).toBe(true)
+      expect(view.card.querySelector('.pulse-supporter-ladder')).toBeNull()
     } finally {
       view.cleanup()
     }
   })
 
-  it('keeps the top crest through a payment issue', async () => {
+  it('keeps the member row through a payment issue', async () => {
     const view = await renderCard(supporter('grace', 26))
     try {
-      expect(view.subline).toBe('Supporter for 26 months · payment due')
-      expect(view.currentStep).toEqual(['24m'])
-      expect(view.next).toBe('You have the top crest')
+      expect(view.subline).toBe('Supporter for 26 months')
+      expect(view.crest).toBe(true)
       expect(view.journey.dataset.tone).toBe('warn')
     } finally {
       view.cleanup()
@@ -707,17 +754,17 @@ describe('Your card through a failed refresh', () => {
       const card = host.querySelector<HTMLElement>('.pulse-supporter-card')!
       return {
         card: card.dataset.supporterCard,
-        sample: card.querySelector('.pulse-supporter-card-sample') !== null,
-        finish: card.style.getPropertyValue('--spk-fin'),
-        paint: card.querySelector('.pulse-supporter-card-who strong .pulse-paint')?.getAttribute('data-finish'),
-        crest: card.querySelector('.pulse-supporter-card-who strong .pulse-crest')?.getAttribute('data-tenure'),
-        line: card.querySelector('.pulse-supporter-card-who > span')?.textContent,
+        paint: host.querySelector('[data-supporter-sample] .pulse-supporter-mini-head h2.pulse-paint')?.getAttribute('data-finish'),
+        crest: card.querySelector('.pulse-supporter-card-who svg.pulse-supporter-card-crest') !== null,
+        line: card.querySelector('.pulse-supporter-card-who > div > span')?.textContent,
       }
     }
     try {
       await act(async () => root.render(<SupporterAccountSection />))
       const confirmed = look()
-      expect(confirmed).toEqual({ card: 'own', sample: false, finish: '#e6a9d6', paint: 'halo', crest: '12m', line: 'Supporter for 13 months' })
+      expect(confirmed).toEqual({ card: 'member', paint: 'halo', crest: true, line: 'Supporter for 13 months' })
+      // The small panel wears the member's own look; its numbers are a sample, so it says Sample (S1).
+      expect(host.querySelector('[data-supporter-preview]')?.getAttribute('data-supporter-preview')).toBe('own')
       expect(host.textContent).not.toContain('Shown with the sample look')
 
       // A quiet re-read fails: the footer says it shows the last confirmed status.
@@ -822,7 +869,7 @@ describe('cosmetics while membership is unavailable', () => {
     try {
       await act(async () => root.render(<SupporterAccountSection />))
       // Nothing can be bought on that server, so the studio is a try-on like closed checkout: no new choice.
-      expect(host.textContent).toContain("Try a look. Changes here aren't saved.")
+      expect(host.textContent).toContain('Supporter looks. Click any to try it here.')
       expect(host.textContent).not.toMatch(/Use this look when Supporter starts/)
       // The footer says the server has no Supporter yet; the studio itself does not pause.
       expect([...host.querySelectorAll('.pulse-account-link-actions button')].map(button => button.textContent)).not.toContain('Supporter status unavailable')
@@ -833,7 +880,8 @@ describe('cosmetics while membership is unavailable', () => {
     }
   })
 
-  it('drops the not-on-sale line from the backdrop line once paid sign-ups open', async () => {
+  // A (1 Dec): the banner says once that Supporter isn't on sale; Your look never does, on sale or not.
+  it('leaves the sales line to the banner: Your look never says it, on sale or not', async () => {
     vi.stubGlobal('chrome', { runtime: { sendMessage: vi.fn() } })
     const host = document.createElement('div')
     document.body.append(host)
@@ -841,10 +889,17 @@ describe('cosmetics while membership is unavailable', () => {
     const none = (checkoutEnabled: boolean): SupporterEntitlement => ({ state: 'ready', status: 'none', supportPeriods: 0, features: [], checkoutEnabled })
     const rain = () => host.querySelector('[data-supporter-perk="backdrop"]')?.textContent
     try {
+      const said = () => host.textContent!.split("isn't on sale").length - 1
       await act(async () => root.render(<SupporterCosmeticControls entitlement={none(false)} />))
-      expect(rain()).toBe("The backdrop is a Supporter perk. Only you see it. Supporter isn't on sale yet. See Supporter →")
+      expect(rain()).toBeUndefined()
+      expect(said()).toBe(0)
+      // Open checkout alone is not on sale: the card also needs a Twitch account.
       await act(async () => root.render(<SupporterCosmeticControls entitlement={none(true)} />))
-      expect(rain()).toBe('The backdrop is a Supporter perk. Only you see it. See Supporter →')
+      expect(rain()).toBeUndefined()
+      expect(said()).toBe(0)
+      await act(async () => root.render(<SupporterCosmeticControls entitlement={none(true)} onSale />))
+      expect(rain()).toBeUndefined()
+      expect(host.textContent).not.toContain('on sale')
     } finally {
       act(() => root.unmount())
       host.remove()
@@ -872,7 +927,7 @@ describe('cosmetic save races', () => {
       // The worker's change signal made settings re-read first.
       await act(async () => root.render(<SupporterCosmeticControls entitlement={active('halo', true)} />))
       await act(async () => respond({ type: 'SUPPORTER_COSMETICS', ok: true }))
-      expect(host.textContent).toContain('Equipped: Halo · Shimmer · no backdrop.')
+      expect(host.textContent).toContain('Equipped: Halo · Shimmer · Afterglow 35%.')
       expect(chipState(host)).toEqual(['Equipped:halo'])
     } finally {
       act(() => root.unmount())
@@ -900,7 +955,7 @@ describe('cosmetic save races', () => {
       await act(async () => root.render(<SupporterCosmeticControls entitlement={null} />))
       await act(async () => root.render(<SupporterCosmeticControls entitlement={active('halo', true)} />))
       await act(async () => respond({ type: 'SUPPORTER_COSMETICS', ok: true }))
-      expect(host.querySelector('.pulse-supporter-save-status')?.textContent).toBe('Equipped: Halo · Shimmer · no backdrop.')
+      expect(host.querySelector('.pulse-supporter-save-status')?.textContent).toBe('Equipped: Halo · Shimmer · Afterglow 35%.')
       expect(chipState(host)).toEqual(['Equipped:halo'])
     } finally {
       act(() => root.unmount())
@@ -945,7 +1000,8 @@ describe('cosmetic save races', () => {
 
   it('keeps Equip look enabled and focused through its save, and announces each save afresh', async () => {
     // Each storage write waits for the test to settle it; a settled write is read back like a synced change.
-    const store: Record<string, unknown> = {}
+    // The backdrop starts off (the default is Afterglow on), so turning it on is a change to save.
+    const store: Record<string, unknown> = { pulseBanner: { mode: 'off', intensity: 35, title: '' } }
     const listeners = new Set<(changes: Record<string, chrome.storage.StorageChange>, area: string) => void>()
     const writes: Array<{ settle: (ok: boolean) => void }> = []
     const set = vi.fn((items: Record<string, unknown>) => new Promise<void>((resolve, reject) => {
@@ -976,15 +1032,15 @@ describe('cosmetic save races', () => {
     try {
       await act(async () => root.render(<SupporterCosmeticControls entitlement={entitlement} tenure="new" />))
       const group = host.querySelector<HTMLFieldSetElement>('[data-supporter-perks="on"]')!
-      expect(group.querySelector('legend')?.textContent).toBe('Backdrop')
-      const choice = (name: string) => [...group.querySelectorAll('button')].find(button => button.textContent === name)!
+      expect(group.querySelector('legend')?.textContent).toBe('Style')
+      const choice = (value: 'afterglow' | 'off') => group.querySelector<HTMLInputElement>(`input[value="style-${value}"]`)!
       const equip = () => [...host.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Equip look' || button.textContent === 'Saving...')!
       // One live region, present and empty before any save, so each result is announced.
       const status = host.querySelector<HTMLElement>('.pulse-supporter-save-status')!
       expect(status.getAttribute('role')).toBe('status')
       expect(status.textContent).toBe('')
 
-      await act(async () => choice('On').click())
+      await act(async () => choice('afterglow').click())
       expect(set).not.toHaveBeenCalled()
       equip().focus()
       await act(async () => equip().click())
@@ -999,13 +1055,13 @@ describe('cosmetic save races', () => {
       await settleAll(true)
       expect(host.querySelector('.pulse-supporter-save-status')).toBe(status)
       expect(status.textContent).toBe('Equipped: Signal.')
-      expect(choice('On').getAttribute('aria-pressed')).toBe('true')
+      expect(choice('afterglow').checked).toBe(true)
       // The buttons leave once the look is worn; focus moves to the look now worn.
       expect(equip()).toBeUndefined()
       expect(document.activeElement).toBe(host.querySelector('.pulse-supporter-look input:checked'))
 
       // The next save clears the last confirmation while it runs, then reports its own result.
-      await act(async () => choice('Off').click())
+      await act(async () => choice('off').click())
       equip().focus()
       await act(async () => equip().click())
       expect(set).toHaveBeenCalledTimes(2)

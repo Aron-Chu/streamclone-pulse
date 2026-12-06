@@ -4,7 +4,8 @@ import { shadowStyles } from '../src/ui/theme.ts'
 /**
  * The bottom of the Pulse panel beside Twitch chat (2026-10-11 polish): a soft
  * edge so a row cut mid-scroll reads as "more below", and a hairline above the
- * pinned Settings bar. Both ship in shadow.css, not the content script.
+ * pinned bottom bar (the action bar on Pulse, the settings footer in Settings).
+ * Both ship in shadow.css, not the content script.
  */
 const rule = (selector: string) => {
   const start = shadowStyles.indexOf(`${selector} {`)
@@ -23,9 +24,11 @@ describe('panel bottom edge', () => {
     expect(body).toContain('overscroll-behavior: contain;')
   })
 
-  it('draws a hairline between the scroll area and the pinned Settings bar', () => {
+  it('draws a hairline between the scroll area and the pinned bottom bar', () => {
     const footer = rule('.placement-sidebar.pulse-sidebar-panel .pulse-settings-footer')
     expect(footer).toContain('border-top: 1px solid rgba(255, 255, 255, 0.08);')
-    expect(footer).toContain('padding-top: 6px !important;')
+    // The settings footer keeps its 6 px; the action bar sets its own height.
+    expect(rule('.placement-sidebar.pulse-sidebar-panel .pulse-settings-footer:not(.pulse-action-bar)')).toContain('padding-top: 6px !important;')
+    expect(rule('.pulse-action-bar')).toContain('height: 50px;')
   })
 })

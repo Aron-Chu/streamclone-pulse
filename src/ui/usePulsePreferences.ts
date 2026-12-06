@@ -12,9 +12,11 @@ import {
   getDensityPreference,
   getOverlayPlacement,
   getThemePreference,
+  normalizePanelLayout,
   setChatClosedPulseDockEnabled,
   setDensityPreference,
   setOverlayPlacement,
+  setPanelLayout,
   setThemePreference,
   type DensityPreference,
   type OverlayPlacement,
@@ -30,7 +32,14 @@ const PREFERENCE_KEYS = new Set([
   DENSITY_PREFERENCE_KEY,
 ])
 
-export function usePulsePreferences() {
+/**
+ * `inline`: full settings shows each save beside its own control, so the hook
+ * keeps its shared status for load failures only, and that one stays on screen.
+ * Every setter resolves to whether the write was saved.
+ * `keepLoadError`: the StreamPulse page, which draws the Settings window, keeps
+ * a load failure on screen too, so its switches never pass defaults off as saved.
+ */
+export function usePulsePreferences(inline = false, keepLoadError = inline) {
   type Preferences = {
     autoUpdate: boolean
     accent: ThemePreference
@@ -78,10 +87,18 @@ export function usePulsePreferences() {
         dock: nextDock,
         density: nextDensity,
       })
+      if (inline) setStatus('')
+      else if (keepLoadError) setStatus(current => current === 'Could not load settings' ? '' : current)
     } catch {
-      showStatus('Could not load settings')
+      // Full settings keeps a load failure on screen until a later load works;
+      // the Settings window over Twitch lets it fade like its other notes.
+      if (keepLoadError && statusTimerRef.current != null) {
+        window.clearTimeout(statusTimerRef.current)
+        statusTimerRef.current = null
+      }
+      ;(keepLoadError ? setStatus : showStatus)('Could not load settings')
     }
-  }, [showStatus])
+  }, [inline, keepLoadError, showStatus])
 
   useEffect(() => {
     void refresh()
@@ -99,17 +116,19 @@ export function usePulsePreferences() {
     next: Preferences[K],
     task: Promise<unknown>,
     apply?: (value: Preferences[K]) => void,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const previous = preferences[key]
     setPreferences(current => ({ ...current, [key]: next }))
     apply?.(next)
     try {
       await task
-      showStatus('Saved')
+      if (!inline) showStatus('Saved')
+      return true
     } catch {
       setPreferences(current => ({ ...current, [key]: previous }))
       apply?.(previous)
-      showStatus('Could not save')
+      if (!inline) showStatus('Could not save')
+      return false
     }
   }
 
@@ -134,7 +153,8 @@ export function usePulsePreferences() {
     setDensity(next: DensityPreference) {
       return persist('density', next, setDensityPreference(next))
     },
-    async resetAppearanceAndLayout(): Promise<void> {
+    /** Resolves true once every default is stored; full settings shows its own tick. */
+    async resetAppearanceAndLayout(): Promise<boolean> {
       const prev = { ...preferences }
       setPreferences(current => ({
         ...current,
@@ -150,12 +170,16 @@ export function usePulsePreferences() {
           setOverlayPlacement(DEFAULT_OVERLAY_PLACEMENT),
           setChatClosedPulseDockEnabled(DEFAULT_CHAT_CLOSED_PULSE_DOCK_ENABLED),
           setDensityPreference(DEFAULT_DENSITY_PREFERENCE),
+          // The live panel's islands (W1) too: every island back, in the default order.
+          setPanelLayout(normalizePanelLayout(null)),
         ])
-        showStatus('Saved')
+        if (!inline) showStatus('Saved')
+        return true
       } catch {
         setPreferences(prev)
         applyAccentTheme(prev.accent)
-        showStatus('Could not save')
+        if (!inline) showStatus('Could not save')
+        return false
       }
     },
   }

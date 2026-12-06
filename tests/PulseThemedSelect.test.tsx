@@ -3,8 +3,15 @@ import { act, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
 import { PulseThemedSelect, __test } from '../src/ui/PulseThemedSelect.tsx'
+import { EXIT_MS } from '../src/ui/useExitPresence.ts'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+/** A closed menu plays its exit, out of the way, before it is removed. */
+async function afterExit(): Promise<void> {
+  expect(document.querySelector('[role="listbox"]')?.getAttribute('aria-hidden')).toBe('true')
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, EXIT_MS + 20)) })
+}
 
 it('portals outside transformed settings panels but stays inside a native modal', () => {
   const panel = document.createElement('div')
@@ -47,12 +54,14 @@ it('keyboard navigation skips paid disabled options and Escape returns focus wit
     expect(changed).toHaveBeenCalledExactlyOnceWith('90')
     await key('Enter')
     await key('Escape')
+    await afterExit()
     expect(document.querySelector('[role="listbox"]')).toBeNull()
     expect(document.activeElement).toBe(trigger)
     expect(changed).toHaveBeenCalledTimes(1)
     await key('ArrowDown')
     expect(trigger.getAttribute('aria-expanded')).toBe('true')
     await key('Tab')
+    await afterExit()
     expect(document.querySelector('[role="listbox"]')).toBeNull()
     expect(trigger.getAttribute('aria-expanded')).toBe('false')
     expect(changed).toHaveBeenCalledTimes(1)
@@ -94,6 +103,47 @@ it('selects a portaled option through a pointer click without closing on trigger
     })
     expect(host.querySelector('[role="combobox"]')?.textContent).toContain('1 hour')
   } finally {
+    await act(async () => root.unmount())
+    host.remove()
+    bounds.mockRestore()
+  }
+})
+
+it('stops Escape propagation when closing an open menu so outer Escape handlers do not fire', async () => {
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  const bounds = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ x: 10, y: 10, top: 10, left: 10, bottom: 42, right: 210, width: 200, height: 32, toJSON() {} })
+  Object.defineProperty(document.documentElement, 'clientWidth', { configurable: true, value: 1000 })
+  const parentEscape = vi.fn()
+  const docEscape = vi.fn()
+  const onDocKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') docEscape() }
+  document.addEventListener('keydown', onDocKeyDown)
+  try {
+    await act(async () => root.render(
+      <div onKeyDown={event => { if (event.key === 'Escape') parentEscape() }}>
+        <PulseThemedSelect
+          ariaLabel="Sort"
+          value="strongest"
+          onChange={() => undefined}
+          options={[{ value: 'strongest', label: 'Strongest' }, { value: 'newest', label: 'Newest' }]}
+        />
+      </div>,
+    ))
+    const trigger = host.querySelector<HTMLButtonElement>('[role="combobox"]')!
+    trigger.focus()
+    await act(async () => { trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
+    expect(trigger.getAttribute('aria-expanded')).toBe('true')
+    await act(async () => { trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })) })
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
+    expect(parentEscape).not.toHaveBeenCalled()
+    expect(docEscape).not.toHaveBeenCalled()
+    // Once closed, Escape bubbles normally to outer handlers.
+    await act(async () => { trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })) })
+    expect(parentEscape).toHaveBeenCalledTimes(1)
+    expect(docEscape).toHaveBeenCalledTimes(1)
+  } finally {
+    document.removeEventListener('keydown', onDocKeyDown)
     await act(async () => root.unmount())
     host.remove()
     bounds.mockRestore()

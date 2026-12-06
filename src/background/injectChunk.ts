@@ -1,0 +1,113 @@
+import { getMomentPicturesEnabled } from '../shared/storage.ts'
+
+/**
+ * The scripts the worker injects on request, by the message that asks. Each is
+ * built by its own vite.*.config.ts and is never part of content/twitch.js, which
+ * keeps it out of the size-gated content script:
+ * - AFTERGLOW_SCRIPT: the Afterglow header look, when a Supporter's header shows it;
+ * - WALLPAPER_SCRIPT: the wallpaper engine, when a Supporter's panel shows a wallpaper;
+ * - MOMENT_FRAMES_SCRIPT: moment pictures, so Pulse can hand it empty picture slots
+ *   (nothing is injected while Moment pictures is off in Settings);
+ * - CATCH_ME_UP_SCRIPT: Catch me up, so a stream recap can hand it an empty slot;
+ * - SETTINGS_WINDOW_SCRIPT, RECAP_SCRIPT, ARRANGE_SCRIPT: the Settings window,
+ *   the recap views and Arrange, the first time the panel shows them;
+ * - TOP_SLOT_SCRIPT: the top of the live panel (the emote tube and its widgets);
+ * - MY_MOMENTS_SCRIPT: My Moments in the panel, the first time its bookmark is used;
+ * - STREAMERS_SCRIPT: Your streamers, when that widget is on the top.
+ */
+export const HOSTED_CHUNK_FILES = {
+  AFTERGLOW_SCRIPT: 'content/afterglow.js',
+  WALLPAPER_SCRIPT: 'content/wallpaper.js',
+  MOMENT_FRAMES_SCRIPT: 'content/moment-frames.js',
+  CATCH_ME_UP_SCRIPT: 'content/catch-me-up.js',
+  SETTINGS_WINDOW_SCRIPT: 'content/settings-window.js',
+  RECAP_SCRIPT: 'content/recap.js',
+  ARRANGE_SCRIPT: 'content/panel-arrange.js',
+  TOP_SLOT_SCRIPT: 'content/top-slot.js',
+  MY_MOMENTS_SCRIPT: 'content/my-moments.js',
+  STREAMERS_SCRIPT: 'content/streamers.js',
+} as const
+
+export type HostedChunkType = keyof typeof HOSTED_CHUNK_FILES
+export type ChunkScripting = { executeScript: (injection: chrome.scripting.ScriptInjection<unknown[], unknown>) => Promise<unknown> }
+
+/** The build this worker (and the content/twitch.js loaded with it) came from; null in tests. */
+const RUNNING_BUILD_ID = typeof __EXTENSION_BUILD_ID__ !== 'undefined' ? __EXTENSION_BUILD_ID__ : null
+
+/**
+ * The build now in the extension folder, from dist's extension-target.json.
+ * Null when it can't be read: store packages leave that file out. A store
+ * install (its manifest has an update_url) is not read at all, so it doesn't
+ * fail a file read on every on-request script.
+ */
+export async function readPackagedBuildId(): Promise<string | null> {
+  if (chrome.runtime.getManifest?.().update_url) return null
+  try {
+    const response = await fetch(chrome.runtime.getURL('extension-target.json'), { cache: 'no-store' })
+    if (!response.ok) return null
+    const { buildId } = (await response.json()) as { buildId?: unknown }
+    return typeof buildId === 'string' && buildId ? buildId : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * False when the extension folder now holds another build than the one running.
+ * Chrome keeps a loaded unpacked extension's worker and content/twitch.js until
+ * it is reloaded, but executeScript reads each file above from disk. A build
+ * copied over the folder without a reload would put a new script next to the
+ * old content/twitch.js, and a piece the new script takes from it can be missing
+ * (3 Dec 2026: content/recap.js asked for ChartZoomPreview, and React error #130
+ * replaced the whole panel). Refusing leaves that part on its own could-not-load
+ * state. True whenever either build is unknown, so a store package never refuses.
+ */
+export async function packagedBuildMatches(
+  running: string | null = RUNNING_BUILD_ID,
+  readPackaged: () => Promise<string | null> = readPackagedBuildId,
+): Promise<boolean> {
+  if (!running) return true
+  const packaged = await readPackaged()
+  if (!packaged || packaged === running) return true
+  console.error(
+    `StreamPulse: the extension folder now holds build ${packaged}, but the browser still runs build ${running}. ` +
+      'Reload StreamPulse at chrome://extensions, then reload the Twitch tab.',
+  )
+  return false
+}
+
+/**
+ * Injects one fixed file into the asking tab, in the frame that asked, in the
+ * extension's isolated world (the one its content scripts share), so the panel
+ * can call what it registers. The file comes from the table above; the message
+ * carries nothing a page could steer. False without a sending tab, when the
+ * folder now holds another build (packagedBuildMatches) or when the injection fails.
+ */
+export async function injectChunk(
+  scripting: ChunkScripting,
+  sender: chrome.runtime.MessageSender,
+  file: string,
+  buildMatches: () => Promise<boolean> = packagedBuildMatches,
+): Promise<boolean> {
+  const tabId = sender.tab?.id
+  if (typeof tabId !== 'number' || tabId < 0) return false
+  if (!(await buildMatches())) return false
+  try {
+    await scripting.executeScript({ target: { tabId, frameIds: [sender.frameId ?? 0] }, world: 'ISOLATED', files: [file] })
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Injects the script a message asks for. Moment pictures is skipped while it is off in Settings. */
+export async function injectHostedChunk(
+  scripting: ChunkScripting,
+  sender: chrome.runtime.MessageSender,
+  type: HostedChunkType,
+  momentPicturesEnabled: () => Promise<boolean> = getMomentPicturesEnabled,
+): Promise<boolean> {
+  if (typeof sender.tab?.id !== 'number' || sender.tab.id < 0) return false
+  if (type === 'MOMENT_FRAMES_SCRIPT' && !(await momentPicturesEnabled().catch(() => false))) return false
+  return injectChunk(scripting, sender, HOSTED_CHUNK_FILES[type])
+}

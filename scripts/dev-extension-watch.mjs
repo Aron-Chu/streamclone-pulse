@@ -29,10 +29,17 @@ function spawnWatch(args, label) {
 const children = [
   spawnWatch(['build', '--watch'], 'main'),
   spawnWatch(['build', '--watch', '--config', 'vite.content.config.ts'], 'content'),
-  spawnWatch(['build', '--watch', '--config', 'vite.supporterCard.config.ts'], 'supporter-card'),
+  spawnWatch(['build', '--watch', '--config', 'vite.afterglow.config.ts'], 'afterglow'),
+  spawnWatch(['build', '--watch', '--config', 'vite.wallpaper.config.ts'], 'wallpaper'),
+  spawnWatch(['build', '--watch', '--config', 'vite.chatEffects.config.ts'], 'chat-effects'),
   spawnWatch(['build', '--watch', '--config', 'vite.momentFrames.config.ts'], 'moment-frames'),
   spawnWatch(['build', '--watch', '--config', 'vite.catchMeUp.config.ts'], 'catch-me-up'),
-  spawnWatch(['build', '--watch', '--config', 'vite.quickSettings.config.ts'], 'quick-settings'),
+  spawnWatch(['build', '--watch', '--config', 'vite.settingsWindow.config.ts'], 'settings-window'),
+  spawnWatch(['build', '--watch', '--config', 'vite.recap.config.ts'], 'recap'),
+  spawnWatch(['build', '--watch', '--config', 'vite.panelArrange.config.ts'], 'panel-arrange'),
+  spawnWatch(['build', '--watch', '--config', 'vite.topSlot.config.ts'], 'top-slot'),
+  spawnWatch(['build', '--watch', '--config', 'vite.myMoments.config.ts'], 'my-moments'),
+  spawnWatch(['build', '--watch', '--config', 'vite.streamers.config.ts'], 'streamers'),
 ]
 
 function shutdown(code = 0) {

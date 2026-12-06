@@ -12,6 +12,7 @@ import {
   barDisplayAxisMax,
   rollupsToChartMinuteRollups,
   smoothLinePathInBand,
+  peakEnvelopeSeriesValues,
   smoothNullableSeriesValues,
   smoothSeriesValues,
   STREAM_START_RAMP_MAX_BUCKETS,
@@ -143,6 +144,34 @@ describe('smoothNullableSeriesValues', () => {
   it('returns input unchanged when fewer than three points', () => {
     const values = [5, 10]
     expect(smoothNullableSeriesValues(values, 5)).toBe(values)
+  })
+})
+
+describe('peakEnvelopeSeriesValues', () => {
+  it('keeps a lone burst at its full height, where averaging alone flattens it', () => {
+    const values = [2, 2, 2, 2, 70, 2, 2, 2, 2]
+    const peak = peakEnvelopeSeriesValues(values, 5)
+    expect(peak[4]).toBe(70)
+    expect(Math.max(...(smoothNullableSeriesValues(values, 5) as number[]))).toBeLessThan(20)
+    // Calm, not a needle: the shoulders rise toward the burst.
+    expect(peak[2]).toBeGreaterThan(2)
+    expect(peak[2]).toBeLessThan(70)
+  })
+
+  it('never drops below the minute it stands on and keeps gaps', () => {
+    const values = [null, 5, 9, 3, null, 4, 8]
+    const peak = peakEnvelopeSeriesValues(values, 3)
+    expect(peak.map(value => value === null)).toEqual(values.map(value => value === null))
+    values.forEach((value, index) => {
+      if (value != null) expect(peak[index]!).toBeGreaterThanOrEqual(value)
+    })
+  })
+
+  it('returns input unchanged for a window of one or fewer than three points', () => {
+    const values = [5, 10]
+    expect(peakEnvelopeSeriesValues(values, 5)).toBe(values)
+    const longer = [1, 2, 3]
+    expect(peakEnvelopeSeriesValues(longer, 1)).toBe(longer)
   })
 })
 

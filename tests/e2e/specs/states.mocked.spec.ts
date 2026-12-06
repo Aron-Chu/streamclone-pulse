@@ -201,23 +201,32 @@ test.describe('extension mocked states', () => {
     ] as const
     const trigger = extension.page.getByRole('combobox', { name: 'Chart time range' })
     const viewport = extension.page.locator('[data-chart-viewport-controls="true"]')
+    const chart = extension.page.locator('svg[data-testid="pulse-overview-chart"]')
+    // The chart's own drawn window, which the rail used to echo.
+    const chartWindow = async () => ({
+      start: Number(await chart.getAttribute('data-chart-viewport-start')),
+      end: Number(await chart.getAttribute('data-chart-viewport-end')),
+    })
 
     for (const [label, expectedDuration] of expectedRanges) {
       await selectChartRangeOption(extension.page, label)
       await expect(trigger).toContainText(label)
-      await expect(viewport).toBeVisible()
+      const span = expectedDuration == null ? 3660 : Math.min(expectedDuration, 3660)
       await expect.poll(async () => {
-        const text = await viewport.locator('[data-chart-rail]').getAttribute('aria-valuetext')
-        const window = readRailWindow(text)
-        return window ? window.end - window.start : 0
-      }).toBe(expectedDuration == null ? 3660 : Math.min(expectedDuration, 3660))
+        const window = await chartWindow()
+        return window.end - window.start
+      }).toBe(span)
+      // O1 has no resting rail: it shows only for part of the stream, and then echoes the chart.
+      if (span >= 3660) {
+        await expect(viewport).toHaveCount(0)
+      } else {
+        await expect(viewport).toBeVisible()
+        const window = readRailWindow(await viewport.locator('[data-chart-rail]').getAttribute('aria-valuetext'))
+        expect(window ? window.end - window.start : 0).toBe(span)
+      }
     }
 
-    const rangeText = () => viewport.locator('[data-chart-rail]').getAttribute('aria-valuetext')
-    const readStart = async () => {
-      const window = readRailWindow(await rangeText())
-      return window?.start ?? 0
-    }
+    const readStart = async () => (await chartWindow()).start
     const fullStart = await readStart()
     await selectChartRangeOption(extension.page, '1 hour')
     // The selected label commits before the viewport preset effect. Observe the
@@ -314,25 +323,43 @@ test.describe('extension mocked states', () => {
     await waitForPulseRoot(extension.page)
 
     await extension.page.getByRole('button', { name: 'Open settings' }).click()
-    // Everyday controls and a compact current-release preview stay in Twitch;
-    // complete history and administrative controls live on the advanced page.
+    // Everyday controls stay in Twitch, in the Settings window; complete history
+    // and administrative controls live on the StreamPulse page.
     const settings = extension.page.locator('[data-overlay-settings-panel="true"]')
     await expect(settings).toBeVisible()
     await expect(settings.locator('[data-api-status]')).toBeVisible()
-    // Backend sampler health lives in full settings, not on the channel card.
+    // Backend sampler health lives on the StreamPulse page, not in the window.
     await expect(settings.locator('[data-sampler-status]')).toHaveCount(0)
     await expect(settings.getByText('Remember recently opened channels')).toHaveCount(0)
     await expect(settings.locator('[data-settings-section]')).toHaveCount(0)
     await expect(settings.locator('input[type="password"]')).toHaveCount(0)
-    const releasePreview = settings.locator('[data-changelog-preview="true"]')
-    await expect(releasePreview).toBeVisible()
-    // One line, not a disclosure: the version, the title and All show without a click.
-    await expect(releasePreview.locator('summary')).toHaveCount(0)
-    await expect(releasePreview.locator('li')).toHaveCount(0)
-    await expect(releasePreview).toContainText('What’s new:')
-    expect(await releasePreview.evaluate(element => element.getBoundingClientRect().height < 48)).toBe(true)
 
-    // Quick controls persist immediately.
+    // Accent, placement and the dock switch are on Panel, where the window opens.
+    const volt = settings.getByRole('radio', { name: 'Volt', exact: true })
+    await expect(volt).toHaveAttribute('aria-checked', 'false')
+    await volt.click()
+    await expect(volt).toHaveAttribute('aria-checked', 'true')
+    await expect.poll(async () => {
+      const stored = await readExtensionStorage(extension.serviceWorker, ['themePreference'])
+      return stored.themePreference
+    }).toBe('volt')
+    await expect.poll(() => extension.page.evaluate(() => document.documentElement.getAttribute('data-pulse-accent'))).toBe('volt')
+
+    const dock = settings.getByRole('checkbox', { name: /Keep Pulse visible when chat closes/ })
+    await dock.click()
+    await expect.poll(async () => {
+      const stored = await readExtensionStorage(extension.serviceWorker, ['chatClosedPulseDockEnabled'])
+      return stored.chatClosedPulseDockEnabled
+    }).toBe(true)
+
+    await settings.getByRole('radio', { name: 'Floating right', exact: true }).click()
+    await expect.poll(async () => {
+      const stored = await readExtensionStorage(extension.serviceWorker, ['overlayPlacement'])
+      return stored.overlayPlacement
+    }).toBe('right')
+
+    // Controls in every section persist immediately.
+    await settings.getByRole('tab', { name: 'While you watch' }).click()
     const autoUpdate = settings.getByRole('checkbox', { name: /Refresh live data automatically|Auto-update/ })
     await autoUpdate.click()
     await expect.poll(async () => {
@@ -340,66 +367,54 @@ test.describe('extension mocked states', () => {
       return stored.autoUpdateEnabled
     }).toBe(false)
 
-    const volt = settings.getByRole('button', { name: 'Volt', exact: true })
-    await expect(volt).toHaveAttribute('aria-pressed', 'false')
-    await volt.click()
-    await expect(volt).toHaveAttribute('aria-pressed', 'true')
-    await expect.poll(async () => {
-      const stored = await readExtensionStorage(extension.serviceWorker, ['themePreference'])
-      return stored.themePreference
-    }).toBe('volt')
-    await expect.poll(() => extension.page.evaluate(() => document.documentElement.getAttribute('data-pulse-accent'))).toBe('volt')
-
-    const dock = settings.getByRole('checkbox', { name: 'Dock when chat is closed' })
-    await dock.click()
-    await expect.poll(async () => {
-      const stored = await readExtensionStorage(extension.serviceWorker, ['chatClosedPulseDockEnabled'])
-      return stored.chatClosedPulseDockEnabled
-    }).toBe(true)
-
-    await settings.getByRole('button', { name: 'Right dock', exact: true }).click()
-    await expect.poll(async () => {
-      const stored = await readExtensionStorage(extension.serviceWorker, ['overlayPlacement'])
-      return stored.overlayPlacement
-    }).toBe('right')
-
-    await expect(settings.locator('[data-settings-host-cta="updates"]')).toBeVisible()
+    // Updates & help shows only the current release; All release notes opens the StreamPulse page.
+    await settings.getByRole('tab', { name: 'Updates & help' }).click()
+    await expect(settings.locator('[data-sw-row="whatsNew"]')).toHaveCount(1)
     const settingsHost = extension.context.waitForEvent('page')
-    await settings.locator('[data-settings-host-cta="updates"]').click()
+    await settings.getByRole('button', { name: /All release notes/ }).click()
     const hostPage = await settingsHost
     await hostPage.waitForLoadState('domcontentloaded')
     await expect(hostPage).toHaveURL(new RegExp(`/options/index\\.html#updates$`))
-    await expect(hostPage.locator('[data-settings-surface="internal-host"]')).toBeVisible()
-    await expect(hostPage.locator('[data-settings-section="updates"]')).toBeVisible()
-    await expect(hostPage.locator('[data-settings-section]')).toHaveCount(1)
-    await expect(hostPage.getByText('Extension settings', { exact: true })).toBeVisible()
+    // The page is the Settings window, open on Updates & help, where every release note works in place.
+    const hostTabs = hostPage.getByRole('tablist', { name: 'Settings sections' })
+    const hostSection = (name: string) => hostPage.getByRole('tabpanel', { name, exact: true })
+    await expect(hostPage.locator('.pulse-sw[data-sw-surface="page"]')).toBeVisible()
+    await expect(hostSection('Updates & help')).toBeVisible()
+    await expect(hostPage.getByRole('tabpanel')).toHaveCount(1)
+    await expect(hostPage.getByRole('heading', { level: 1, name: 'StreamPulse settings', exact: true })).toBeVisible()
     await expect(hostPage.getByRole('navigation', { name: 'Settings sections' })).toBeVisible()
-    await expect(hostPage.locator('img.pulse-host-mark')).toHaveAttribute('src', /icons\/icon128\.png$/)
-    await expect(hostPage.locator('.pulse-host-nav [aria-current="page"]')).toHaveCount(1)
-    await expect(hostPage.getByRole('link', { name: 'Updates & Changelog' })).toHaveAttribute('aria-current', 'page')
-    await expect(hostPage.getByText('Installed version', { exact: true })).toBeVisible()
-    await expect(hostPage.locator('.pulse-changelog-release')).toHaveCount(6)
-    await expect(hostPage.locator('.pulse-changelog-release .pulse-changelog-version')).toHaveText(['v0.2.8', 'v0.2.7', 'v0.2.6', 'v0.2.1', 'v0.1.1', 'v0.1.0'])
-    // What's new leads the page with the version you have.
-    await expect(hostPage.locator('[data-whatsnew="true"] .pulse-changelog-version')).toHaveText('v0.2.8')
+    await expect(hostTabs.locator('[aria-selected="true"]')).toHaveCount(1)
+    await expect(hostTabs.getByRole('tab', { name: 'Updates & help', exact: true })).toHaveAttribute('aria-selected', 'true')
+    await expect(hostPage.locator('.pulse-changelog-release')).toHaveCount(7)
+    await expect(hostPage.locator('.pulse-changelog-release .pulse-changelog-version')).toHaveText(['v0.3.0', 'v0.2.8', 'v0.2.7', 'v0.2.6', 'v0.2.1', 'v0.1.1', 'v0.1.0'])
+    // The installed version shows once, on the version card: none in the bar, none in What's new.
+    await expect(hostPage.locator('[data-sw-row="version"]')).toHaveCount(1)
+    await expect(hostPage.locator('[data-sw-row="version"] strong')).toHaveText(/^StreamPulse \d/)
+    await expect(hostPage.locator('.pulse-sw-bar')).not.toContainText(/\d+\.\d+\.\d+/)
+    await expect(hostPage.locator('[data-sw-row="whatsNew"] .pulse-changelog-version')).toHaveCount(0)
 
     // The complete page owns the superset, and shared storage changes are reflected
-    // by the already-open Twitch quick controls without reloading either surface.
-    await hostPage.getByRole('link', { name: 'Pulse on Twitch', exact: true }).click()
-    await expect(hostPage).toHaveURL(new RegExp(`/options/index\\.html#pulse$`))
-    await expect(hostPage.locator('[data-settings-section="pulse"]')).toBeVisible()
+    // by the Settings window already open on Twitch without reloading either surface.
+    await hostTabs.getByRole('tab', { name: 'While you watch', exact: true }).click()
     await expect(hostPage.getByText('Refresh live data automatically', { exact: true })).toBeVisible()
+    await hostTabs.getByRole('tab', { name: 'Panel', exact: true }).click()
+    await expect(hostPage).toHaveURL(new RegExp(`/options/index\\.html#pulse$`))
+    await expect(hostSection('Panel')).toBeVisible()
     // Chart range is a live chart control, not a persisted full-settings
     // preference. Keep the secure settings hand-off focused on settings-owned
     // controls so this test does not regress when chart state changes.
     await expect(hostPage.getByText('Default chart range', { exact: true })).toHaveCount(0)
-    await expect(hostPage.getByRole('group', { name: 'Accent theme' })).toBeVisible()
-    await expect(hostPage.getByRole('group', { name: 'Placement', exact: true })).toBeVisible()
-    await expect(hostPage.getByText('Dock when chat is closed', { exact: true })).toBeVisible()
-    await hostPage.getByRole('button', { name: /Azure/ }).click()
-    await expect(settings.getByRole('button', { name: 'Azure', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect(hostPage.getByRole('radiogroup', { name: 'Accent', exact: true })).toBeVisible()
+    await expect(hostPage.getByRole('radiogroup', { name: 'Placement', exact: true })).toBeVisible()
+    await expect(hostPage.getByText('Keep Pulse visible when chat closes', { exact: true })).toBeVisible()
+    await hostPage.getByRole('radio', { name: /Azure/ }).click()
+    // The window shows one section at a time: back on Panel, it has the new accent.
+    await extension.page.bringToFront()
+    await settings.getByRole('tab', { name: 'Panel' }).click()
+    await expect(settings.getByRole('radio', { name: 'Azure', exact: true })).toHaveAttribute('aria-checked', 'true')
+    await hostPage.bringToFront()
 
-    await hostPage.getByRole('link', { name: 'Privacy & Data', exact: true }).click()
+    await hostTabs.getByRole('tab', { name: 'Privacy & data', exact: true }).click()
     await expect(hostPage).toHaveURL(new RegExp(`/options/index\\.html#privacy$`))
     await expect(hostPage.getByText(/Cache recently viewed channel data|Remember recently opened channels/)).toBeVisible()
     await expect(hostPage.locator('input[type="password"]')).toHaveCount(0)
@@ -426,7 +441,9 @@ test.describe('extension mocked states', () => {
     await trigger.click()
     await extension.page.getByRole('option', { name: 'Chat activity', exact: true }).click()
 
-    await expect(trigger).toContainText('Chat activity')
+    // The closed trigger shows the short word, so the title line stays one line.
+    await expect(trigger).toContainText('Chat')
+    await expect(trigger).not.toContainText('Strongest')
     await expect(trigger).toHaveAttribute('aria-expanded', 'false')
   })
 
@@ -449,8 +466,10 @@ test.describe('extension mocked states', () => {
 
     const miniDock = extension.page.getByRole('region', { name: 'StreamPulse mini dock' })
     await expect(miniDock).toBeVisible()
-    await expect(miniDock.getByRole('button', { name: 'Open settings' })).toBeVisible()
-    await expect(miniDock.getByRole('button', { name: 'Expand panel' })).toBeVisible()
+    await expect(miniDock.getByRole('button', { name: 'Expand Pulse panel' })).toBeVisible()
+    // One card: no settings gear and no second expand icon.
+    await expect(miniDock.getByRole('button', { name: 'Open settings' })).toHaveCount(0)
+    await expect(miniDock.getByRole('button', { name: 'Expand panel' })).toHaveCount(0)
     await miniDock.getByRole('button', { name: 'Hide overlay' }).click()
 
     const openPill = extension.page.getByRole('button', { name: 'Open Pulse panel' })
@@ -474,7 +493,7 @@ test.describe('extension mocked states', () => {
     }).toBe('right:expanded')
   })
 
-  test('mini settings opens the overlay session panel and returns to Pulse', async ({
+  test('mini dock reaches settings through the open panel and returns to Pulse', async ({
     extension,
     prepare,
   }) => {
@@ -491,23 +510,24 @@ test.describe('extension mocked states', () => {
     await waitForPulseRoot(extension.page)
 
     const miniDock = extension.page.getByRole('region', { name: 'StreamPulse mini dock' })
-    await miniDock.getByRole('button', { name: 'Open settings' }).click()
+    // The card opens Pulse; Settings is the open panel's Settings bar.
+    await miniDock.getByRole('button', { name: 'Expand Pulse panel' }).click()
+    await extension.page.getByRole('button', { name: 'Open settings', exact: true }).click()
     const settings = extension.page.locator('[data-overlay-settings-panel="true"]')
     await expect(settings).toBeVisible()
-    const releasePreview = settings.locator('[data-changelog-preview="true"]')
-    await expect(releasePreview).toContainText('What’s new:')
+    // The window opens over Twitch, on Panel; the panel stays as it was behind it.
+    await settings.evaluate(el => Promise.all(el.getAnimations({ subtree: true }).map(animation => animation.finished)))
     const settingsShell = extension.page.locator('#streamclone-pulse-root section[aria-label="StreamPulse overlay"]')
-    await expect(settingsShell).toBeVisible()
-    await expect(settings.locator('[data-settings-host-cta="supporter"]')).toHaveAccessibleDescription("Supporter perks: Title paint, Tenure crest, Backdrop, Supporter card. Only you see them. The chat lines are a preview; Twitch chat doesn't change. Core tools stay free.")
-    await expect(settingsShell).toHaveScreenshot('overlay-settings-panel.png', {
+    await expect(settingsShell).toBeAttached()
+    // No Supporter ad, and so no scripted motion to mask.
+    await expect(settings.locator('.pulse-supporter-stage, img')).toHaveCount(0)
+    await expect(settings).toHaveScreenshot('overlay-settings-panel.png', {
       animations: 'disabled',
-      // The Supporter card's chat stage is live, scripted motion; its copy and frame stay covered.
-      mask: [settingsShell.locator('.pulse-supporter-stage')],
       caret: 'hide',
       maxDiffPixelRatio: 0.04,
     })
-    await expect(releasePreview.locator('[data-settings-host-cta="updates"]')).toBeVisible()
-    await settings.getByRole('button', { name: 'Back to Pulse' }).click()
+    await extension.page.keyboard.press('Escape')
+    await expect(settings).toBeHidden()
     await expect(extension.page.getByRole('combobox', { name: 'Chart time range' })).toBeVisible()
   })
 
@@ -537,11 +557,14 @@ test.describe('extension mocked states', () => {
       const mini = (await miniShell.boundingBox())!
       expect(mini.height).toBeLessThanOrEqual(80)
       expect(mini.width).toBeLessThanOrEqual(870)
+      // Right: one card that fits Twitch's 340 px chat column. Bottom: hugs its content.
+      expect(mini.width).toBeLessThanOrEqual(placement === 'right' ? 324 : 440)
       expect(mini.x).toBeGreaterThanOrEqual(0)
       expect(mini.x + mini.width).toBeLessThanOrEqual(viewport.width)
       expect(mini.y + mini.height).toBeLessThanOrEqual(viewport.height)
       const miniDock = extension.page.getByRole('region', { name: 'StreamPulse mini dock' })
-      for (const name of ['Open settings', 'Expand panel', 'Hide overlay']) {
+      await expect(miniDock.getByRole('button', { name: 'Open settings' })).toHaveCount(0)
+      for (const name of ['Expand Pulse panel', 'Hide overlay']) {
         const control = (await miniDock.getByRole('button', { name }).boundingBox())!
         expect(control.x, `${name} sits inside the mini bar`).toBeGreaterThanOrEqual(mini.x - 1)
         expect(control.x + control.width, `${name} sits inside the mini bar`).toBeLessThanOrEqual(mini.x + mini.width + 1)
@@ -603,23 +626,25 @@ test.describe('extension mocked states', () => {
     const workspace = host.locator('[data-settings-workspace="true"]')
     await expect(workspace).toBeVisible()
     await expect(host).toHaveURL(new RegExp(`/options/index\\.html#pulse$`))
-    await expect(workspace.locator('[data-settings-section="pulse"]')).toBeVisible()
-    await expect(workspace.locator('[data-settings-section]')).toHaveCount(1)
+    // The page is the Settings window, one section at a time.
+    const section = (name: string) => workspace.getByRole('tabpanel', { name, exact: true })
+    await expect(section('Panel')).toBeVisible()
+    await expect(workspace.getByRole('tabpanel')).toHaveCount(1)
     await expect(workspace.locator('[data-developer-tools="true"]')).toHaveCount(0)
     const skipLink = host.getByRole('link', { name: 'Skip to settings' })
     await expect(skipLink).toBeVisible()
-    // Exactly one h1 on the page, owned by the brand bar.
+    // Exactly one h1 on the page, owned by the window's bar.
     await expect(host.locator('h1')).toHaveCount(1)
-    await expect(host.locator('h1')).toHaveText('StreamPulse')
+    await expect(host.locator('h1')).toHaveText('StreamPulse settings')
     await expect(host.locator('main#settings-content')).toHaveCount(1)
-    await expect(workspace.getByRole('button', { name: 'Test', exact: true })).toHaveCount(0)
 
-    // Designed page order: skip link first, then the section navigation, then the
-    // content. The skip link exists precisely so keyboard users can bypass the nav.
+    // Designed page order: skip link first, then the bar, the section list, then the
+    // content. The skip link exists precisely so keyboard users can bypass the list.
     const sectionNav = host.getByRole('navigation', { name: 'Settings sections' })
+    const tabs = host.getByRole('tablist', { name: 'Settings sections' })
     await expect(sectionNav).toBeVisible()
-    await expect(sectionNav.getByRole('link', { name: 'Pulse on Twitch' })).toHaveAttribute('aria-current', 'page')
-    await expect(sectionNav.locator('[aria-current="page"]')).toHaveCount(1)
+    await expect(tabs.getByRole('tab', { name: 'Panel', exact: true })).toHaveAttribute('aria-selected', 'true')
+    await expect(tabs.locator('[aria-selected="true"]')).toHaveCount(1)
     await host.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
     await host.keyboard.press('Tab')
     await expect(skipLink).toBeFocused()
@@ -627,37 +652,41 @@ test.describe('extension mocked states', () => {
     await expect(skipLink).toBeInViewport()
     await expect(skipLink).toHaveCSS('outline-style', 'solid')
     await expect(skipLink).toHaveCSS('outline-width', '2px')
+    // The bar's Test comes before the section list: its search, then the open section's tab.
     await host.keyboard.press('Tab')
-    await expect(sectionNav.getByRole('link').first()).toBeFocused()
+    await expect(workspace.locator('.pulse-sw-bar').getByRole('button', { name: 'Test connection', exact: true })).toBeFocused()
+    await host.keyboard.press('Tab')
+    await expect(sectionNav.getByRole('searchbox', { name: 'Search settings' })).toBeFocused()
+    await host.keyboard.press('Tab')
+    await expect(tabs.getByRole('tab', { name: 'Panel', exact: true })).toBeFocused()
 
     await skipLink.focus()
     await skipLink.press('Enter')
     await expect(host.locator('main#settings-content')).toBeFocused()
 
-    await sectionNav.getByRole('link', { name: 'Updates & Changelog' }).click()
+    await tabs.getByRole('tab', { name: 'Updates & help', exact: true }).click()
     await expect(host).toHaveURL(new RegExp(`/options/index\\.html#updates$`))
-    await expect(workspace.locator('[data-settings-section="updates"]')).toBeVisible()
-    await expect(workspace.locator('[data-settings-section]')).toHaveCount(1)
+    await expect(section('Updates & help')).toBeVisible()
+    await expect(workspace.getByRole('tabpanel')).toHaveCount(1)
     const releases = workspace.locator('.pulse-changelog-release')
-    await expect(releases).toHaveCount(6)
-    await expect(releases.locator('.pulse-changelog-version')).toHaveText(['v0.2.8', 'v0.2.7', 'v0.2.6', 'v0.2.1', 'v0.1.1', 'v0.1.0'])
+    await expect(releases).toHaveCount(7)
+    await expect(releases.locator('.pulse-changelog-version')).toHaveText(['v0.3.0', 'v0.2.8', 'v0.2.7', 'v0.2.6', 'v0.2.1', 'v0.1.1', 'v0.1.0'])
     const latestRelease = releases.nth(0)
     const olderRelease = releases.nth(1)
-    // What's new leads with this version's three Firefox compatibility highlights.
-    const whatsNew = workspace.locator('[data-whatsnew="true"]')
+    // What's new leads with this version's three highlights, above every release note.
+    const whatsNew = workspace.locator('[data-sw-row="whatsNew"]')
     await expect(whatsNew).toBeVisible()
     await expect(whatsNew.locator('li')).toHaveCount(3)
-    for (let index = 0; index < 6; index += 1) await expect(releases.nth(index)).toHaveAttribute('data-changelog-open', 'false')
+    for (let index = 0; index < 7; index += 1) await expect(releases.nth(index)).toHaveAttribute('data-changelog-open', 'false')
     expect((await whatsNew.boundingBox())!.y).toBeLessThan((await latestRelease.boundingBox())!.y)
-    // See all changes unfolds this version's notes and moves focus there.
+    // A release's notes unfold from its own row.
     // New, Improved and Fixed fold; Changed and Known limitations stay open.
-    await whatsNew.getByRole('button', { name: 'See all changes ↓', exact: true }).click()
+    await latestRelease.locator('.pulse-changelog-toggle').click()
     await expect(latestRelease).toHaveAttribute('data-changelog-open', 'true')
-    await expect(latestRelease.locator('.pulse-changelog-toggle')).toBeFocused()
     await expect(olderRelease).toHaveAttribute('data-changelog-open', 'false')
     const groups = latestRelease.locator('details.pulse-changelog-category')
-    await expect(groups.locator('summary h3')).toHaveText(['Fixed', 'Known limitations'])
-    expect(await groups.evaluateAll(details => details.map(group => (group as HTMLDetailsElement).open))).toEqual([false, true])
+    await expect(groups.locator('summary h3')).toHaveText(['New', 'Changed', 'Improved', 'Fixed', 'Known limitations'])
+    expect(await groups.evaluateAll(details => details.map(group => (group as HTMLDetailsElement).open))).toEqual([false, true, false, false, true])
     await expect(latestRelease.locator('[data-release-category="fixed"] .pulse-changelog-count')).toHaveText('1')
     await latestRelease.locator('[data-release-category="fixed"] summary').click()
     await expect(latestRelease.locator('[data-release-category="fixed"] li').first()).toBeVisible()
@@ -677,8 +706,8 @@ test.describe('extension mocked states', () => {
     await expect(olderReveal).toHaveAttribute('aria-hidden', 'false')
     await expect(olderReveal).toHaveCSS('visibility', 'visible')
     const historicalGroups = olderRelease.locator('details.pulse-changelog-category')
-    await expect(historicalGroups.locator('summary h3')).toHaveText(['New', 'Changed', 'Improved', 'Fixed', 'Known limitations'])
-    expect(await historicalGroups.evaluateAll(details => details.map(group => (group as HTMLDetailsElement).open))).toEqual([false, true, false, false, true])
+    await expect(historicalGroups.locator('summary h3')).toHaveText(['Fixed', 'Known limitations'])
+    expect(await historicalGroups.evaluateAll(details => details.map(group => (group as HTMLDetailsElement).open))).toEqual([false, true])
     await olderToggle.click()
     await expect(olderRelease).toHaveAttribute('data-changelog-open', 'false')
     await host.emulateMedia({ reducedMotion: 'reduce' })
@@ -690,9 +719,6 @@ test.describe('extension mocked states', () => {
     // refresh never has to stop at the first stale one.
     await expect.soft(host.locator('.pulse-host')).toHaveScreenshot('full-settings-changelog-v028.png', {
       animations: 'disabled',
-      // Only the Supporter banner's emote pile moves, so it is masked. On wide banners the pile spans the right
-      // half under the "View benefits" pill, so the mask hides the pill too: bannerPillOnTop() checks it instead.
-      mask: [host.locator('.pulse-supporter-pile')],
       caret: 'hide',
       maxDiffPixelRatio: 0.04,
     })
@@ -702,65 +728,50 @@ test.describe('extension mocked states', () => {
     await host.locator('.pulse-host').screenshot({
       path: testInfo.outputPath('full-settings-changelog-current.png'),
       animations: 'disabled',
-      mask: [host.locator('.pulse-supporter-pile')],
       caret: 'hide',
     })
 
-    // Visual coverage for the complete page shell and its responsive top nav.
-    await sectionNav.getByRole('link', { name: 'Pulse on Twitch' }).click()
-    expect(await host.locator('.pulse-host-rail').evaluate(element => getComputedStyle(element).position)).toBe('sticky')
-    await host.evaluate(() => window.scrollTo(0, 0))
-    // The pill sits inside the banner and paints above the (masked) pile: the topmost element at its centre is the pill.
-    const bannerPill = host.locator('.pulse-settings-supporter-banner-arrow')
-    const bannerPillOnTop = () => bannerPill.evaluate(pill => {
-      const box = pill.getBoundingClientRect()
-      const banner = pill.closest('.pulse-settings-supporter-banner')?.getBoundingClientRect()
-      const root = pill.getRootNode() as Document | ShadowRoot
-      const hit = root.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
-      return Boolean(banner && box.width > 0 && box.left >= banner.left && box.right <= banner.right && box.top >= banner.top && box.bottom <= banner.bottom && hit && pill.contains(hit))
-    })
-    // A browser with no account cannot tell whether sales are open, so the pill makes no claim.
-    await expect(bannerPill).toHaveText('View benefits →')
-    expect(await bannerPillOnTop()).toBe(true)
+    // Visual coverage for the complete page and its narrow layout.
+    await tabs.getByRole('tab', { name: 'Panel', exact: true }).click()
+    // Wide pages keep the section list beside the section.
+    expect(await sectionNav.evaluate(element => getComputedStyle(element).flexDirection)).toBe('column')
+    // A browser with no account cannot tell whether sales are open, so the page carries no Supporter ad
+    // (and nothing moves on the page to mask): the Account & Supporter tab is the way in.
+    const supporterAd = host.locator('[data-settings-host-banner="supporter"], .pulse-settings-supporter-row, .pulse-supporter-pile')
+    await expect(supporterAd).toHaveCount(0)
     await expect.soft(host.locator('.pulse-host')).toHaveScreenshot('settings-host-page.png', {
       animations: 'disabled',
-      // Only the Supporter banner's emote pile moves, so it is masked. On wide banners the pile spans the right
-      // half under the "View benefits" pill, so the mask hides the pill too: bannerPillOnTop() checks it instead.
-      mask: [host.locator('.pulse-supporter-pile')],
       caret: 'hide',
       maxDiffPixelRatio: 0.04,
     })
     await host.setViewportSize({ width: 620, height: 820 })
-    // The rail (section list + Community card) is what sticks on wide pages; narrow pages flow it as a block.
-    await expect.poll(() => host.locator('.pulse-host-rail').evaluate(element => getComputedStyle(element).position)).toBe('static')
-    expect(await bannerPillOnTop()).toBe(true)
+    // Narrow pages put the section list in a row above the section.
+    await expect.poll(() => sectionNav.evaluate(element => getComputedStyle(element).flexDirection)).toBe('row')
+    await expect(supporterAd).toHaveCount(0)
     await expect.soft(host.locator('.pulse-host')).toHaveScreenshot('settings-host-page-narrow.png', {
       animations: 'disabled',
-      // Only the Supporter banner's emote pile moves, so it is masked. On wide banners the pile spans the right
-      // half under the "View benefits" pill, so the mask hides the pill too: bannerPillOnTop() checks it instead.
-      mask: [host.locator('.pulse-supporter-pile')],
       caret: 'hide',
       maxDiffPixelRatio: 0.04,
     })
     await host.setViewportSize({ width: 1000, height: 720 })
 
     // Browser history restores both the hash and the focused section.
-    await sectionNav.getByRole('link', { name: 'Privacy & Data' }).click()
-    await expect(workspace.locator('[data-settings-section="privacy"]')).toBeVisible()
+    await tabs.getByRole('tab', { name: 'Privacy & data', exact: true }).click()
+    await expect(section('Privacy & data')).toBeVisible()
     await host.goBack()
     await expect(host).toHaveURL(new RegExp(`#pulse$`))
-    await expect(workspace.locator('[data-settings-section="pulse"]')).toBeVisible()
+    await expect(section('Panel')).toBeVisible()
     await host.goForward()
     await expect(host).toHaveURL(new RegExp(`#privacy$`))
-    await expect(workspace.locator('[data-settings-section="privacy"]')).toBeVisible()
+    await expect(section('Privacy & data')).toBeVisible()
 
     // Development tools exist only behind the development-only section.
-    await sectionNav.getByRole('link', { name: 'Developer' }).click()
+    await tabs.getByRole('tab', { name: 'Developer', exact: true }).click()
     await expect(workspace.locator('[data-developer-tools="true"]')).toBeVisible()
 
-    // The document remains the one normal scroll owner.
-    await expect.poll(() => host.locator('.pulse-host-main').evaluate(element => getComputedStyle(element).overflowY)).not.toMatch(/auto|scroll/)
-    expect(await host.evaluate(() => document.scrollingElement === document.documentElement)).toBe(true)
+    // The window fits the page, and the open section scrolls inside it.
+    await expect.poll(() => workspace.getByRole('tabpanel').evaluate(element => getComputedStyle(element).overflowY)).toBe('auto')
+    expect(await host.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBe(true)
     await host.close()
   })
 

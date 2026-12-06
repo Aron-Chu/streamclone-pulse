@@ -1,9 +1,10 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Fragment, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { extensionEmoteImageUrls } from '../shared/emoteUrl.ts'
 import type { ExtensionEmote } from '../shared/messages.ts'
 import type { MomentPictureView } from '../shared/momentFramesContract.ts'
 import { useMomentBookmarks, type BookmarkTarget } from './momentBookmarks.tsx'
 import { useMomentPicture, type MomentGame } from './momentPicture.ts'
+import { markGameArtLoaded } from './gameArt.ts'
 import { formatCount } from './mostReacted.ts'
 import { PulseEmoteImg } from './PulseEmoteImg.tsx'
 import type { JumpNote, JumpPromise, JumpResult } from './jumpMomentAction.ts'
@@ -129,7 +130,21 @@ export function MomentSelectionCard({
           ) : null}
         </div>
 
-        <p className="pulse-sel-detail" style={detailStyle}>{detail}</p>
+        {/* The label line: what this is on the left, Analytics on the right (board A). */}
+        <div className="pulse-sel-detail-row">
+          <p className="pulse-sel-detail" style={detailStyle}>{detail}</p>
+          {onAnalytics ? (
+            <button
+              type="button"
+              className="pulse-sel-link"
+              data-moment-inspector-action="analytics"
+              onClick={onAnalytics}
+            >
+              <span className="pulse-sel-link-text">Analytics</span>
+              <span aria-hidden="true" className="pulse-sel-link-icon">↗</span>
+            </button>
+          ) : null}
+        </div>
         {game ? (
           <p className="pulse-sel-game" data-moment-game="true" title={`Playing ${game.name}`}>
             {game.art ? (
@@ -139,6 +154,7 @@ export function MomentSelectionCard({
                 width={12}
                 height={16}
                 className="pulse-sel-game-art"
+                onLoad={event => markGameArtLoaded(event.currentTarget.getAttribute('src') ?? '')}
                 onError={event => { event.currentTarget.style.display = 'none' }}
               />
             ) : null}
@@ -151,7 +167,7 @@ export function MomentSelectionCard({
           data-viewer-sample-state={viewerSampleState}
           title={activityTitle}
         >
-          {activityLine}
+          <ActivityFigures line={activityLine} />
         </p>
 
         {topEmotes.length > 0 ? (
@@ -185,17 +201,20 @@ export function MomentSelectionCard({
           </ul>
         ) : null}
 
-        {onJump || onAnalytics || canBookmark ? (
+        {onJump || canBookmark ? (
           <div className="pulse-sel-actions">
             {onJump ? (
               <button
                 type="button"
                 className="pulse-action-chip pulse-action-chip-primary pulse-sel-primary"
                 data-moment-inspector-action="jump"
+                aria-label={jumpLabel}
+                title={jumpLabel}
                 onClick={() => void (onJump() as JumpPromise)?.then(next => next && setNote({ ...next, key: contentKey }))}
               >
                 <span aria-hidden="true" className="pulse-sel-play" data-selected-moment-play-icon="true">▶</span>
-                {jumpLabel}
+                {/* Too narrow for Jump and Save on one line, Jump shows only its verb; its name keeps the whole label. */}
+                {jumpLabel.startsWith('Jump ') ? <span>Jump<span className="pulse-sel-jump-where">{jumpLabel.slice(4)}</span></span> : jumpLabel}
               </button>
             ) : null}
             {canBookmark ? (
@@ -215,21 +234,13 @@ export function MomentSelectionCard({
                 {saved ? '✓ Saved' : 'Save'}
               </button>
             ) : null}
-            {onAnalytics ? (
-              // Never moves or changes: a Jump note shows beside or under it (U).
-              <button
-                type="button"
-                className="pulse-sel-link"
-                data-moment-inspector-action="analytics"
-                onClick={onAnalytics}
-              >
-                <span className="pulse-sel-link-text">Analytics</span>
-                <span aria-hidden="true" className="pulse-sel-link-icon">↗</span>
-              </button>
-            ) : null}
             {onJump ? (
-              // In the space under the buttons the card already keeps, wrapped rather than cut.
-              <p className={`pulse-sel-note${shownNote?.ok === false ? ' pulse-note-warn' : ''}`} role="status">
+              // One line under the buttons, in the space the card already keeps: cut with "…", the whole text in its title.
+              <p
+                className={`pulse-sel-note${shownNote?.ok === false ? ' pulse-note-warn' : ''}`}
+                role="status"
+                title={shownNote?.text || undefined}
+              >
                 {shownNote?.text}
               </p>
             ) : null}
@@ -237,6 +248,26 @@ export function MomentSelectionCard({
         ) : null}
       </div>
     </div>
+  )
+}
+
+/**
+ * The activity line with each figure's number in white and its unit grey
+ * (board A). The text stays the same; a part with no leading number stays plain.
+ */
+function ActivityFigures({ line }: { line: string }) {
+  return (
+    <>
+      {line.split(' · ').map((part, index) => {
+        const figure = /^(\d[\d.,]*[KMBT]?)(\s.*)$/.exec(part)
+        return (
+          <Fragment key={index}>
+            {index > 0 ? ' · ' : null}
+            {figure ? <><b className="pulse-sel-fig">{figure[1]}</b>{figure[2]}</> : part}
+          </Fragment>
+        )
+      })}
+    </>
   )
 }
 

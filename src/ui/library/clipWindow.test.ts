@@ -37,6 +37,9 @@ describe('Clip window', () => {
   })
   it('links the VOD at the window start, and nothing without a numeric VOD id', () => {
     expect(clipOnTwitchUrl('2806037629', { start: 1782, length: 60 })).toBe('https://www.twitch.tv/videos/2806037629?t=0h29m42s')
+    // An archive that starts 45 s after go-live: the link lands 45 s earlier in the VOD, as Watch does, and never before its start.
+    expect(clipOnTwitchUrl('2806037629', { start: 1782, length: 60 }, 45)).toBe('https://www.twitch.tv/videos/2806037629?t=0h28m57s')
+    expect(clipOnTwitchUrl('2806037629', { start: 20, length: 60 }, 45)).toBe('https://www.twitch.tv/videos/2806037629?t=0h00m00s')
     for (const vodId of [null, undefined, '', 'v123', '12/34']) expect(clipOnTwitchUrl(vodId, { start: 1782, length: 60 })).toBeNull()
   })
 })

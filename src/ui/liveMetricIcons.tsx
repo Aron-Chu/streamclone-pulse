@@ -20,7 +20,8 @@ export function LiveMetricIcon({
   style?: CSSProperties
 }) {
   const color = ICON_COLORS[kind]
-  const common = { width: size, height: size, fill: 'none', stroke: color, strokeWidth: 1.6, 'aria-hidden': true as const }
+  // The class lets a chart look recolour the icon with its lane (chartLook.ts).
+  const common = { className: 'pulse-metric-icon', width: size, height: size, fill: 'none', stroke: color, strokeWidth: 1.6, 'aria-hidden': true as const }
 
   if (kind === 'viewers') {
     return (

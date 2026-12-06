@@ -184,7 +184,8 @@ describe('what follows the account', () => {
       expect(view.row('saves')?.textContent).toBe('Saves12 · on every browser you sign in toOpen')
       expect(view.row('saves')?.querySelector('a')?.getAttribute('href')).toBe('#moments')
       expect(view.row('watched-history')?.textContent).toBe('Watched historySyncing · up to 1,000 momentsChange')
-      expect(view.row('watched-history')?.querySelector('a')?.getAttribute('href')).toBe('#moments-history')
+      // The history switch lives on My Moments, Storage & privacy.
+      expect(view.row('watched-history')?.querySelector('a')?.getAttribute('href')).toBe('#moments-storage')
       expect(view.row('supporter')?.textContent).toBe('SupporterActive · Renews on Dec 5Details')
       expect(view.row('notes')?.textContent).toBe('NotesThis browser only, until you sign out')
       // The rows' words live in one exported const, like ACCOUNT_COPY and LINKED_COPY.

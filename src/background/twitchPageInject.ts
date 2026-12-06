@@ -194,6 +194,6 @@ export async function gqlVodPicturesInPage(vodId: string): Promise<{ video: unkn
   const index = video?.seekPreviewsURL
   return {
     video,
-    index: typeof index === 'string' && /^https:\/\/[\w.-]+\.(cloudfront\.net|twitch\.tv)\//.test(index) ? await read(index) : null,
+    index: typeof index === 'string' && /^https:\/\/[\w.-]+\.(cloudfront\.net|twitch\.tv)\/[^?#]*\/storyboards\/[^?#]+\.json(?:\?[^#]*)?$/.test(index) ? await read(index) : null,
   }
 }

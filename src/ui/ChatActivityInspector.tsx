@@ -14,9 +14,12 @@ function formatInspectorActivity(args: {
   viewerDelta?: number
   reason?: LiveHeatReason | string
 }): string {
+  // A count the caller leaves out is unknown ("—"), not a quiet 0.
   return formatMomentMetricsLine({
     chatCount: args.chatCount ?? 0,
     emoteCount: args.emoteCount ?? 0,
+    chatCountUnknown: args.chatCount == null,
+    emoteCountUnknown: args.emoteCount == null,
     viewerCount: args.viewerCount,
   })
 }
@@ -43,8 +46,8 @@ export function ChatActivityInspector({
   backendUrl,
   offsetSeconds,
   emotes,
-  chatCount = 0,
-  emoteCount = 0,
+  chatCount,
+  emoteCount,
   viewerCount,
   viewerDelta,
   reason,

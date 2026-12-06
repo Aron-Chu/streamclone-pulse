@@ -6,8 +6,8 @@ import type { TwitchSignInMode, TwitchStepUpResult } from '../src/shared/twitchS
 
 /**
  * Account journey spec (closeout 2026-10-08b) §2 E2: with Twitch sign-in on,
- * the worker's Checkout and portal need a signed-in account (`ensureSignedIn`
- * replaces `ensureInstallation`), a portal that answers 403
+ * the worker's Checkout and portal need a signed-in account (nothing creates
+ * an installation account), a portal that answers 403
  * `recent_auth_required` gets one silent step-up (or the click's interactive
  * one) and one retry, and a check that names a different Twitch account never
  * opens the portal.

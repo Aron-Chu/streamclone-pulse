@@ -1,20 +1,25 @@
 import { createRoot } from 'react-dom/client'
-import { installedExtensionVersion } from '../shared/releaseManifest.ts'
 import { getThemePreference } from '../shared/storage.ts'
 import { applyAccentTheme } from '../ui/overlayTheme.ts'
-import { SettingsWorkspace } from '../ui/SettingsWorkspace.tsx'
 import { injectStyles } from '../ui/theme.ts'
 import { injectHostStyles } from './hostStyles.ts'
-import { SettingsHostShell } from './SettingsHostShell.tsx'
-import { MyMomentsPage } from './MyMomentsPage.tsx'
+// Settings pages draw Afterglow themselves; only a Twitch tab asks the worker for it.
+import '../content/afterglow.ts'
+import { initialSection } from './SettingsHostShell.tsx'
+import { loadPageSection, StreamPulsePage } from './settingsPage.tsx'
 
 // Shared control styles first, then the page shell so host rules win on ties.
 injectStyles()
 injectHostStyles()
 void getThemePreference().then(applyAccentTheme)
 
-createRoot(document.getElementById('root')!).render(
-  <SettingsHostShell version={installedExtensionVersion()}>
-    {(activeSection, supporterPerks) => activeSection === 'moments' ? <MyMomentsPage /> : <SettingsWorkspace activeSection={activeSection} supporterPerks={supporterPerks} />}
-  </SettingsHostShell>,
-)
+// A section whose code loads on demand starts loading first when the page opens on it.
+const opening = loadPageSection(initialSection())
+
+const root = createRoot(document.getElementById('root')!)
+function render(): void {
+  root.render(<StreamPulsePage />)
+}
+// The first paint is whole: it waits for that section's code.
+if (opening) void opening.then(render)
+else render()

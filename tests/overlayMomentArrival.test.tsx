@@ -2,6 +2,8 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { StreamRecapSection } from '../src/ui/StreamRecapSection.tsx'
+import { PastVodsSection } from '../src/ui/PastVodsSection.tsx'
 import { Overlay } from '../src/ui/Overlay.tsx'
 import { sendBackgroundMessage } from '../src/content/bridge.ts'
 import type { TwitchPageContext } from '../src/content/twitch.ts'
@@ -73,6 +75,8 @@ describe('board E: a Watch link lands on its moment', () => {
   }
 
   beforeEach(() => {
+    // As if the worker had already injected content/recap.js.
+    globalThis.__pulseRecap = { StreamRecapSection, PastVodsSection }
     resetMomentArrivalPage(null)
     local = new Map()
     const empty = storageWith(new Map())
@@ -91,6 +95,8 @@ describe('board E: a Watch link lands on its moment', () => {
     act(() => root.unmount())
     node.remove()
     vi.mocked(sendBackgroundMessage).mockImplementation(async () => ({ ok: false }))
+    delete globalThis.__pulseRecap
+    delete globalThis.__pulseRecapHost
     vi.unstubAllGlobals()
   })
 
@@ -132,7 +138,7 @@ describe('board E: a Watch link lands on its moment', () => {
     await open()
 
     expect(chip()?.dataset.momentArrival).toBe('link')
-    expect(chip()?.textContent).toContain('From link')
+    expect(chip()?.textContent).toContain('Opened at')
     expect(card()).not.toBeNull()
     await settle()
     expect(vi.mocked(sendBackgroundMessage).mock.calls.some(([request]) => (request as { type: string }).type === 'MOMENT_CAPTURE')).toBe(false)
@@ -145,7 +151,7 @@ describe('board E: a Watch link lands on its moment', () => {
     resetMomentArrivalPage(`https://www.twitch.tv/videos/${VOD_ID}?t=1h6m40s`)
     await open()
 
-    expect(chip()?.textContent).toContain('From link · 1:06:40')
+    expect(chip()?.textContent).toContain('Opened at 1:06:40')
     expect(card()?.getAttribute('aria-label')).toMatch(/^Selected moment at (about )?1:06:/)
     const readout = node.querySelector<HTMLElement>('[data-chart-readout-state="selected"]')
     expect(readout?.textContent).toContain('1:06:00')

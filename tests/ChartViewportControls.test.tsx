@@ -1,6 +1,35 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { ChartViewportControls } from '../src/ui/ChartViewportControls.tsx'
+import { ChartViewportControls, ChartZoomPreview } from '../src/ui/ChartViewportControls.tsx'
+import { createChartValueStore } from '../src/ui/chartHoverStore.ts'
+import type { ChartViewport } from '../src/ui/chartViewport.ts'
+
+// 2 Dec (Aron: the zoom bar waited for the wheel to stop): the row reads where a wheel zoom is
+// headed from the store, clamped the way the drawn view is, and the drawn view once it clears.
+describe('ChartZoomPreview', () => {
+  const clamp = (view: ChartViewport): ChartViewport => ({
+    startSeconds: Math.max(600, view.startSeconds),
+    endSeconds: Math.min(3_600, view.endSeconds),
+  })
+  const show = (view: ChartViewport) => <span data-view={`${view.startSeconds}-${view.endSeconds}`} />
+
+  it('shows the drawn view while no wheel zoom is in flight', () => {
+    const store = createChartValueStore<ChartViewport | null>(null)
+    const html = renderToStaticMarkup(
+      <ChartZoomPreview store={store} viewport={{ startSeconds: 600, endSeconds: 3_600 }} clamp={clamp}>{show}</ChartZoomPreview>,
+    )
+    expect(html).toContain('data-view="600-3600"')
+  })
+
+  it('shows where the wheel is headed, clamped like the drawn view', () => {
+    const store = createChartValueStore<ChartViewport | null>(null)
+    store.set({ startSeconds: 300, endSeconds: 1_500 })
+    const html = renderToStaticMarkup(
+      <ChartZoomPreview store={store} viewport={{ startSeconds: 600, endSeconds: 3_600 }} clamp={clamp}>{show}</ChartZoomPreview>,
+    )
+    expect(html).toContain('data-view="600-1500"')
+  })
+})
 
 function renderControls(selectedOffsetSeconds: number | null) {
   return renderToStaticMarkup(

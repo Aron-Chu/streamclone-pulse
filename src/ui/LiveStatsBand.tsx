@@ -1,7 +1,9 @@
-import { useEffect, useId, useMemo, useRef, useState, useCallback } from 'react'
+import { useContext, useEffect, useId, useMemo, useRef, useState, useCallback } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
+import { PanelLeavesContext } from './panelLeaves.ts'
 import {
   deriveLiveStats,
+  extensionRollupsForDerivation,
   formatMomentOffset,
   reactionAnalyticalOffset,
   toLiveStatsInputFromExtension,
@@ -11,7 +13,7 @@ import {
   type LiveViewerMetadata,
   type TrendDirection,
 } from '@streampulse/pulse-core'
-import type { ExtensionPeak, ExtensionRollup, PulsePayload } from '../shared/messages.ts'
+import type { ExtensionEmote, ExtensionPeak, ExtensionRollup, PulsePayload } from '../shared/messages.ts'
 import {
   fullHistoryActivationKey,
   hasStableFullHistoryActivation,
@@ -21,12 +23,15 @@ import {
 } from '../shared/fullHistoryAuth.ts'
 import { PulseEmoteImg } from './PulseEmoteImg.tsx'
 import { GamesPlayedStrip } from './GamesPlayedStrip.tsx'
+import { recordedEveryMinuteSince } from './ChatRidge.tsx'
 import { PulseOverviewChart } from './PulseOverviewChart.tsx'
-import { ChartReadoutBand, type ChartReadoutMode } from './ChartReadoutBand.tsx'
+import type { ChartReadoutMode } from './ChartReadoutBand.tsx'
 import { ChartMinuteInspectCard } from './ChartMinuteInspectCard.tsx'
 import type { JumpResult } from './jumpMomentAction.ts'
 import { SelectedMomentCard } from './SelectedMomentCard.tsx'
 import { MomentCardSlot } from './MomentCardSlot.tsx'
+import { RollingNumber } from './RollingNumber.tsx'
+import { createChartHoverOffsetStore, createChartValueStore, useChartHoverOffset, useChartValuePick, type ChartHoverOffsetStore } from './chartHoverStore.ts'
 import { resolvePinnedMomentPoint } from './chartSelectedMoment.ts'
 import { usePinnedCardHold } from './pinnedCardExit.ts'
 import {
@@ -57,25 +62,26 @@ import {
   chartVisibleRangeFromRollups,
   extensionGamesForOverviewChart,
   extensionRollupViewerCount,
+  isRenderableGameName,
 } from './extensionChartAdapter.ts'
-import { firstViewerOffsetSeconds, firstActiveRollupOffset, minuteEmoteTotal } from './chartRollupUtils.ts'
+import { firstViewerOffsetSeconds, firstActiveRollupOffset, isUnrecordedMinute, minuteEmoteTotal } from './chartRollupUtils.ts'
 import { LiveMetricIcon } from './liveMetricIcons.tsx'
 import { emoteSyncStatusLabel, emoteSyncStatusTone } from './emoteSync.ts'
 import { overlayTextLinkButton } from './momentReasonStyles.ts'
 import { PulseSectionCard } from './PulseSectionCard.tsx'
 import { resolveMostReactedHeat, sortLiveHeatPoints } from './mostReacted.ts'
 import { SevenTvEmotePanel } from './SevenTvEmotePanel.tsx'
-import { StreamActivityChartHeader } from './StreamActivityChartHeader.tsx'
 import { ink, theme, tone } from './theme.ts'
 import { resolveCoverageStartHint } from './coverageStartHint.ts'
 import { useChartExpansion } from './motion/useChartExpansion.ts'
-import { prefersReducedMotion } from './motion/useSmoothedScalar.ts'
+import { prefersReducedMotion } from './motion/useReducedMotion.ts'
+import { EXITING } from './useExitPresence.ts'
 import {
   MIN_MEANINGFUL_CHART_DURATION_SECONDS,
   shouldShowChartRail,
 } from './ChartPositionRail.tsx'
-import { ChartToolbar, ChartViewportControls } from './ChartViewportControls.tsx'
-import { classifyViewerAvailability } from './viewerAvailability.ts'
+import { ChartToolbar, ChartViewportControls, ChartZoomPreview } from './ChartViewportControls.tsx'
+import { classifyViewerAvailability, newestMinuteOffset, topViewers } from './viewerAvailability.ts'
 import { selectVisibleChartMomentPeaks } from './chartMomentMarkers.ts'
 import {
   advanceFollowingLiveViewport,
@@ -95,6 +101,8 @@ export interface LiveStatsBandProps {
   backendUrl: string
   sidebarFill?: boolean
   compact?: boolean
+  /** Floating below the video: wide and short, so the plot keeps 160 px and the Now island sits beside it. */
+  wideDock?: boolean
   coverageStartOffsetSeconds?: number
   currentOffsetSeconds?: number
   isLive?: boolean
@@ -169,7 +177,6 @@ const STANDARD_NUMBER = new Intl.NumberFormat('en-US', {
   notation: 'standard',
   maximumFractionDigits: 1,
 })
-const METRIC_MOTION_MS = 180
 
 function formatSignedDelta(delta: number | null): string {
   if (delta === null) return '—'
@@ -188,51 +195,17 @@ function formatFreshnessAge(seconds: number | null | undefined): string {
   return `${Math.floor(seconds)}s ago`
 }
 
-function useCountUp(value: number, duration = METRIC_MOTION_MS): number {
-  const [display, setDisplay] = useState(value)
-  const displayRef = useRef(value)
-  const fromRef = useRef(value)
-  const startRef = useRef(0)
-  const reducedMotion = prefersReducedMotion()
-  displayRef.current = display
-
-  useEffect(() => {
-    if (reducedMotion) {
-      fromRef.current = value
-      setDisplay(value)
-      return
-    }
-    fromRef.current = displayRef.current
-    startRef.current = performance.now()
-    let frame = 0
-    const tick = (now: number) => {
-      const t = Math.min(1, (now - startRef.current) / duration)
-      const eased = 1 - (1 - t) ** 3
-      setDisplay(Math.round(fromRef.current + (value - fromRef.current) * eased))
-      if (t < 1) frame = requestAnimationFrame(tick)
-    }
-    frame = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(frame)
-  }, [duration, reducedMotion, value])
-
-  return display
-}
-
-function AnimatedMetric({
-  value,
-  format,
-  valueStyle,
-}: {
-  value: number | null
-  format?: (value: number) => string
-  valueStyle?: CSSProperties
-}) {
-  const animated = useCountUp(value ?? 0)
-  return (
-    <span style={{ ...styles.metricValue, ...valueStyle }}>
-      {value == null ? '—' : format ? format(animated) : formatNumber(animated)}
-    </span>
-  )
+/**
+ * One identity for the component's life that always runs the latest render's
+ * `fn`. The wrapper closes over this hook's scope only. A useCallback that
+ * changes on polls, next to ones that change on clock ticks, keeps each
+ * render's scope alive through the other's, so every poll's rollups pile up.
+ */
+function useLatestCallback<Args extends unknown[], Result>(fn: (...args: Args) => Result): (...args: Args) => Result {
+  const latest = useRef(fn)
+  latest.current = fn
+  const [stable] = useState(() => (...args: Args) => latest.current(...args))
+  return stable
 }
 
 function TrendArrow({ trend }: { trend: TrendDirection }) {
@@ -244,11 +217,277 @@ function TrendArrow({ trend }: { trend: TrendDirection }) {
   )
 }
 
+/** "8:33 PM" for a minute of a stream that started at `startedAt`; null when the start is unknown. */
+function streamClock(startedAt: string | null | undefined, offsetSeconds: number): string | null {
+  const start = startedAt ? Date.parse(startedAt) : Number.NaN
+  if (!Number.isFinite(start)) return null
+  return new Date(start + offsetSeconds * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+}
+
+export interface NowMetric {
+  label: string
+  kind: 'viewers' | 'chat' | 'emotes'
+  /** The live number, as plain text. */
+  value: string
+  /** The line under it (5 min change, average); hidden while pointing so nothing jumps. */
+  meta: ReactNode
+  metaStyle?: CSSProperties
+  trend?: TrendDirection | null
+}
+
+/**
+ * The Now island (O1): one line that says "Right now", or "At 8:33 PM" while
+ * the chart is pointed at or a minute is picked, over three numbers that follow
+ * it. It replaces the separate readout band, so it keeps the band's
+ * `data-chart-readout` hooks. Only this subscribes to the chart's hover store,
+ * so moving across buckets re-renders it and not the whole panel.
+ */
+function NowReadout({
+  hoverStore,
+  rollups,
+  chartOffsets,
+  bucketed,
+  selectedRollup,
+  pinOffsetSeconds,
+  previewOffsetSeconds,
+  previewChartIndex,
+  topEmotesForChips,
+  viewerVisible,
+  backendUrl,
+  startedAt,
+  isLive,
+  metrics,
+  metricsClass,
+  badge,
+  onClearSelection,
+}: {
+  hoverStore: ChartHoverOffsetStore
+  rollups: ExtensionRollup[]
+  chartOffsets: readonly number[]
+  bucketed: boolean
+  selectedRollup: ExtensionRollup | undefined
+  pinOffsetSeconds: number | null
+  previewOffsetSeconds: number | null
+  previewChartIndex: number | null
+  topEmotesForChips: ExtensionEmote[]
+  viewerVisible: boolean
+  backendUrl: string
+  startedAt?: string | null
+  isLive: boolean
+  metrics: NowMetric[]
+  metricsClass: string
+  badge?: ReactNode
+  onClearSelection?: () => void
+}) {
+  const chartHoverOffsetSeconds = useChartHoverOffset(hoverStore)
+  const hoverChartIndex = chartHoverOffsetSeconds == null
+    ? null
+    : findChartIndexByOffset(chartOffsets, chartHoverOffsetSeconds, { bucketed })
+
+  const readoutRollup = useMemo(() => {
+    if (chartHoverOffsetSeconds != null) {
+      const hovered = rollups.find(rollup => rollup.offsetSeconds === chartHoverOffsetSeconds)
+      if (hovered) return hovered
+      if (hoverChartIndex != null && rollups[hoverChartIndex]) {
+        return rollups[hoverChartIndex]
+      }
+    }
+    if (selectedRollup) return selectedRollup
+    if (previewOffsetSeconds != null && previewChartIndex != null) {
+      return rollups[previewChartIndex]
+    }
+    return undefined
+  }, [chartHoverOffsetSeconds, rollups, hoverChartIndex, selectedRollup, previewOffsetSeconds, previewChartIndex])
+
+  const minuteReadoutEmotes = readoutRollup?.topEmotes?.filter(emote => (emote.count ?? 0) > 0) ?? []
+  const canShowStreamEmoteFallback = Boolean(
+    readoutRollup
+    && minuteEmoteTotal(readoutRollup) > 0
+    && topEmotesForChips.length > 0,
+  )
+  const readoutEmotes = (minuteReadoutEmotes.length > 0
+    ? minuteReadoutEmotes
+    : canShowStreamEmoteFallback
+      ? topEmotesForChips
+      : []).slice(0, 3)
+  const readoutEmoteScope = minuteReadoutEmotes.length > 0 ? 'minute' : 'stream'
+  const emoteScopeLabel = readoutEmoteScope === 'minute'
+    ? 'Top emotes in this minute'
+    : 'Stream top emotes; this minute has no emote breakdown'
+
+  const mode: ChartReadoutMode = readoutRollup && chartHoverOffsetSeconds != null
+    && readoutRollup.offsetSeconds !== pinOffsetSeconds
+    ? 'preview'
+    : pinOffsetSeconds != null
+      ? 'selected'
+      : readoutRollup
+        ? 'preview'
+        : 'idle'
+  const offset = readoutRollup?.offsetSeconds ?? pinOffsetSeconds
+  const pointing = mode !== 'idle' && offset != null
+  const label = !pointing
+    ? isLive ? 'Right now' : 'Latest minute'
+    : `At ${streamClock(startedAt, offset) ?? formatMomentOffset(offset)}`
+  // A minute with no record (or one coverage calls missing) is not a quiet
+  // minute: its chat and emotes read "—" and the line says "Not recorded".
+  const unrecorded = pointing && readoutRollup != null && isUnrecordedMinute(readoutRollup)
+  // A locked minute's header is the board's: its time and "Back to now". The
+  // minute card under the chart carries its emotes; the feed badge describes
+  // the live feed, so it steps aside while the line names another minute.
+  const locked = mode === 'selected'
+  const pointed = (kind: NowMetric['kind']): string => {
+    if (!readoutRollup) return '—'
+    if (unrecorded && kind !== 'viewers') return '—'
+    const value = kind === 'viewers'
+      ? viewerVisible ? extensionRollupViewerCount(readoutRollup) : null
+      : kind === 'chat' ? readoutRollup.chatCount : minuteEmoteTotal(readoutRollup)
+    return typeof value === 'number' && Number.isFinite(value) ? formatNumber(value) : '—'
+  }
+
+  return (
+    <div
+      className="pulse-now"
+      data-chart-readout="true"
+      data-chart-readout-state={mode}
+      data-now-pointing={pointing ? 'true' : undefined}
+      aria-live={mode === 'selected' ? 'polite' : 'off'}
+      aria-atomic="true"
+    >
+      <div className="pulse-now-h">
+        <h3 className="pulse-now-l" title={pointing && offset != null ? formatMomentOffset(offset) : undefined}>{label}</h3>
+        {pointing && !locked && !unrecorded && readoutEmotes.length > 0 ? (
+          <span
+            className="pulse-rb-emotes"
+            aria-label={emoteScopeLabel}
+            data-chart-readout-emotes="true"
+            data-chart-readout-emote-scope={readoutEmoteScope}
+            title={emoteScopeLabel}
+          >
+            {readoutEmotes.map((emote, index) => (
+              // Keyed by place, so moving across minutes swaps the picture in the same node instead of remounting three images.
+              <span
+                key={index}
+                className="pulse-rb-emote"
+                data-chart-readout-emote="true"
+                title={`${emote.name}${readoutEmoteScope === 'stream' ? ' · stream total' : ''}`}
+              >
+                <PulseEmoteImg
+                  emote={emote}
+                  backendUrl={backendUrl}
+                  width={16}
+                  height={16}
+                  style={styles.nowEmoteImg}
+                  showHoverPreview={false}
+                  previewFocusable={false}
+                  eager
+                />
+              </span>
+            ))}
+          </span>
+        ) : null}
+        {pointing ? null : badge}
+        {/* Hidden (visibility: hidden, so out of the Tab order too) and out of the flow, so it never wraps the line; shown, it sits at the line's end.
+            In a tight island it reads "Now" so the time stays whole; its name stays "Back to now". */}
+        <button
+          type="button"
+          className="pulse-now-back"
+          aria-label="Back to now"
+          data-on={mode === 'selected' && onClearSelection ? 'true' : undefined}
+          onClick={() => onClearSelection?.()}
+        >
+          <span className="pulse-now-back-lead">Back to </span><span className="pulse-now-back-tail">now</span>
+        </button>
+      </div>
+      <div className={metricsClass} data-chart-readout-metrics={pointing ? 'true' : undefined}>
+        {metrics.map(metric => (
+          <div key={metric.kind} className="pulse-metric">
+            <span className="pulse-metric-label">{metric.label}</span>
+            <span className="pulse-metric-row">
+              <LiveMetricIcon kind={metric.kind} />
+              <span className="pulse-metric-value"><RollingNumber value={pointing ? pointed(metric.kind) : metric.value} instant={chartHoverOffsetSeconds != null} /></span>
+              {!pointing && metric.trend ? <TrendArrow trend={metric.trend} /> : null}
+            </span>
+            {unrecorded && metric.kind === 'chat' ? (
+              // Said once, on the line the 5-minute figures leave free while pointing.
+              <span className="pulse-metric-meta pulse-now-nr" data-now-unrecorded="true">Not recorded</span>
+            ) : (
+              <span className="pulse-metric-meta" style={pointing ? { ...metric.metaStyle, visibility: 'hidden' } : metric.metaStyle}>
+                {metric.meta}
+              </span>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * The chart's line switches (Chat / Emotes / Viewers), each key drawn like its
+ * mark, the viewer range beside the Viewers key, and the chart's top at the
+ * right. A key that is off hides its line; at least one stays on.
+ */
+function ChartLineSwitches({
+  hidden,
+  onToggle,
+  showViewers,
+  viewerRange,
+  scaleTop,
+  overlayLegend,
+}: {
+  hidden: ReadonlySet<string>
+  onToggle: (key: string) => void
+  showViewers: boolean
+  viewerRange: string | null
+  scaleTop: number | null
+  overlayLegend?: ReactNode
+}) {
+  const keys = (showViewers ? ['chat', 'emotes', 'viewers'] : ['chat', 'emotes']) as Array<'chat' | 'emotes' | 'viewers'>
+  const names = { chat: 'Chat', emotes: 'Emotes', viewers: 'Viewers' }
+  return (
+    <>
+    <div className="pulse-lg" data-chart-legend="true">
+      <div className="pulse-lg-k" role="group" aria-label="Lines on the chart">
+        {keys.map(key => {
+          const on = !hidden.has(key)
+          const last = on && keys.filter(k => !hidden.has(k)).length === 1
+          return (
+            <span key={key} className="pulse-lg-item">
+              <button
+                type="button"
+                className="pulse-lgk"
+                data-lane={key}
+                data-chart-action="true"
+                aria-pressed={on}
+                aria-disabled={last ? true : undefined}
+                title={last ? 'One line stays on' : on ? `Hide ${names[key].toLowerCase()}` : `Show ${names[key].toLowerCase()}`}
+                onClick={() => { if (!last) onToggle(key) }}
+              >
+                <i aria-hidden="true" />
+                {names[key]}
+              </button>
+            </span>
+          )
+        })}
+        {/* Its own item, so a tight row drops the range and keeps the Viewers switch. */}
+        {showViewers && viewerRange && !hidden.has('viewers') ? <span className="pulse-lg-r">{viewerRange}</span> : null}
+      </div>
+      {scaleTop != null && !hidden.has('chat') ? (
+        <span className="pulse-lg-top" title="The top of the chat bars, in messages a minute">{formatNumber(scaleTop)} / min</span>
+      ) : null}
+    </div>
+    {/* Plotted emotes get their own row: the switches' row clips, and these must never drop out. */}
+    {overlayLegend ? <div className="pulse-ch-overlay-legend">{overlayLegend}</div> : null}
+    </>
+  )
+}
+
 export function LiveStatsBand({
   payload,
   backendUrl,
   sidebarFill = false,
   compact = false,
+  wideDock = false,
   coverageStartOffsetSeconds = 0,
   currentOffsetSeconds = 0,
   isLive = false,
@@ -309,8 +548,21 @@ export function LiveStatsBand({
   chartWindowRef.current = chartWindow
   const [chartViewport, setChartViewport] = useState<ChartViewport>(() => resolveViewport({ durationSeconds: effectiveCurrentOffsetSeconds, zoomSeconds: 'full' }))
   const chartViewportUserChangedRef = useRef(false)
+  // A poll moves the live edge: the viewport follows it in the same render, so
+  // each poll commits once instead of drawing the chart twice.
+  const [chartDurationSeen, setChartDurationSeen] = useState(effectiveCurrentOffsetSeconds)
+  if (chartDurationSeen !== effectiveCurrentOffsetSeconds) {
+    const previousDurationSeconds = chartDurationSeen
+    setChartDurationSeen(effectiveCurrentOffsetSeconds)
+    setChartViewport(current => (!chartViewportUserChangedRef.current
+      ? resolveViewport({ durationSeconds: effectiveCurrentOffsetSeconds, zoomSeconds: 'full' })
+      : advanceFollowingLiveViewport({
+        viewport: current,
+        previousDurationSeconds,
+        durationSeconds: effectiveCurrentOffsetSeconds,
+      })))
+  }
   const chartWindowAppliedRef = useRef<ChartTimelineWindow | null>(null)
-  const previousChartDurationRef = useRef(effectiveCurrentOffsetSeconds)
   const [timelineLoading, setTimelineLoading] = useState(false)
   const [fullTimelineFailed, setFullTimelineFailed] = useState(false)
   /** Explicit Full requests are de-duplicated per activation; retries are still user-triggered. */
@@ -377,18 +629,25 @@ export function LiveStatsBand({
   // Spike markers are an optional annotation layer; keep the default chart
   // focused on the activity lines and let the user opt in per stream.
   const [showPeakMarkers, setShowPeakMarkers] = useState(false)
+  // The panel stays mounted on the Chat tab: Spikes is off again when it comes back.
+  const panelLeaves = useContext(PanelLeavesContext)
+  useEffect(() => { setShowPeakMarkers(false) }, [panelLeaves])
   const [focusedSeriesKey, setFocusedSeriesKey] = useState<string | null>(null)
+  // The legend's line switches: a key that is off hides its line (CSS on data-lines-off).
+  const [hiddenLines, setHiddenLines] = useState<ReadonlySet<string>>(NO_HIDDEN_LINES)
+  const [chatScaleTop, setChatScaleTop] = useState<number | null>(null)
   const [hoveredGameKey, setHoveredGameKey] = useState<string | null>(null)
   // Transient chart hover offset. The chart reports bucket changes (and null on
-  // pointer-out), so this is local UI state and is never lifted to the host.
-  const [chartHoverOffsetSeconds, setChartHoverOffsetSeconds] = useState<number | null>(null)
+  // pointer-out); only the readout band subscribes, and it is never lifted to the host.
+  const [chartHoverStore] = useState(createChartHoverOffsetStore)
+  const [zoomPreviewStore] = useState(() => createChartValueStore<ChartViewport | null>(null))
 
   const handleClearChartSelection = useCallback((): void => {
     pendingReturnSpanRef.current = null
-    setChartHoverOffsetSeconds(null)
+    chartHoverStore.set(null)
     onPinOffset?.(null)
     onChartMinuteSelect?.(null)
-  }, [onChartMinuteSelect, onPinOffset])
+  }, [chartHoverStore, onChartMinuteSelect, onPinOffset])
 
   useEffect(() => {
     setHoveredGameKey(null)
@@ -396,25 +655,10 @@ export function LiveStatsBand({
 
   useEffect(() => {
     chartViewportUserChangedRef.current = false
-    previousChartDurationRef.current = effectiveCurrentOffsetSeconds
     setChartViewport(resolveViewport({ durationSeconds: effectiveCurrentOffsetSeconds, zoomSeconds: 'full' }))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset only when the stream/VOD activation changes
   }, [activationKey])
 
-  useEffect(() => {
-    const previousDurationSeconds = previousChartDurationRef.current
-    previousChartDurationRef.current = effectiveCurrentOffsetSeconds
-    setChartViewport(current => {
-      if (!chartViewportUserChangedRef.current) {
-        return resolveViewport({ durationSeconds: effectiveCurrentOffsetSeconds, zoomSeconds: 'full' })
-      }
-      return advanceFollowingLiveViewport({
-        viewport: current,
-        previousDurationSeconds,
-        durationSeconds: effectiveCurrentOffsetSeconds,
-      })
-    })
-  }, [effectiveCurrentOffsetSeconds])
 
   useEffect(() => {
     if (!fullTimeline) return
@@ -424,7 +668,7 @@ export function LiveStatsBand({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- activation-scoped unlock uses current activation
   }, [fullTimeline, activationKey])
 
-  const requestFullTimeline = useCallback((retry = false): void => {
+  const requestFullTimeline = useLatestCallback((retry = false): void => {
     const request = onRequestFullTimelineRef.current
     if (!request || !hasStableFullHistoryActivation(activation)) return
     if (!retry && hasValidatedFullHistory(payload, activation)) return
@@ -476,7 +720,7 @@ export function LiveStatsBand({
           setTimelineLoading(false)
         }
       })
-  }, [activation, activationKey, payload])
+  })
 
   useEffect(() => {
     if (
@@ -486,7 +730,7 @@ export function LiveStatsBand({
       || hasFullRollups
     ) return
     requestFullTimeline()
-  }, [activationKey, demoMode, fullTimeline, hasFullRollups, needsFullRollups, requestFullTimeline])
+  }, [activation, activationKey, demoMode, fullTimeline, hasFullRollups, needsFullRollups, payload, requestFullTimeline])
 
   useEffect(() => {
     const category = payload.category?.trim().toLowerCase() ?? ''
@@ -504,13 +748,13 @@ export function LiveStatsBand({
     // games array. Refresh Full once per category transition so Games Played
     // catches up without turning recurring polling into window=full traffic.
     requestFullTimeline(true)
-  }, [activationKey, hasFullRollups, isLive, payload.category, requestFullTimeline])
+  }, [activation, activationKey, hasFullRollups, isLive, payload, payload.category, requestFullTimeline])
 
   useEffect(() => {
     onPinOffset?.(null)
     onChartMinuteSelect?.(null)
-    setChartHoverOffsetSeconds(null)
-  }, [onChartMinuteSelect, onPinOffset, payload.streamId])
+    chartHoverStore.set(null)
+  }, [chartHoverStore, onChartMinuteSelect, onPinOffset, payload.streamId])
 
   const pinChartIndex = useMemo(() => {
     if (pinOffsetSeconds == null) return null
@@ -540,16 +784,6 @@ export function LiveStatsBand({
       ? rollups[pinChartIndex]
       : undefined
 
-  // Hover preview. The chart reports a bucket change (not every pointer pixel),
-  // so this re-renders once per bucket without changing the committed pin.
-  const hoverChartIndex = useMemo(() => {
-    if (chartHoverOffsetSeconds == null) return null
-    return findChartIndexByOffset(chartOffsets, chartHoverOffsetSeconds, {
-      bucketed: chartWindow === 'full',
-    })
-  }, [chartHoverOffsetSeconds, chartOffsets, chartWindow])
-
-  const previewRollupIndex = hoverChartIndex
   // Chart hover only. The Top Moments row coupling also reports a preview index
   // (`previewOffsetSeconds`), but that row sits below the chart: opening a card
   // for it would shift the row out from under the pointer. Chart hover is safe
@@ -591,43 +825,6 @@ export function LiveStatsBand({
     return (payload.topEmotes?.length ? payload.topEmotes : stats.topEmotes).slice(0, PLOT_PICKER_EMOTE_LIMIT)
   }, [payload.topEmotes, rollups, stats.topEmotes])
 
-  const readoutRollup = useMemo(() => {
-    if (chartHoverOffsetSeconds != null) {
-      const hovered = rollups.find(rollup => rollup.offsetSeconds === chartHoverOffsetSeconds)
-      if (hovered) return hovered
-      if (hoverChartIndex != null && rollups[hoverChartIndex]) {
-        return rollups[hoverChartIndex]
-      }
-    }
-    if (selectedRollup) return selectedRollup
-    if (previewOffsetSeconds != null && previewChartIndex != null) {
-      return rollups[previewChartIndex]
-    }
-    return undefined
-  }, [chartHoverOffsetSeconds, rollups, hoverChartIndex, selectedRollup, previewOffsetSeconds, previewChartIndex])
-
-  const minuteReadoutEmotes = readoutRollup?.topEmotes?.filter(emote => (emote.count ?? 0) > 0) ?? []
-  const canShowStreamEmoteFallback = Boolean(
-    readoutRollup
-    && minuteEmoteTotal(readoutRollup) > 0
-    && topEmotesForChips.length > 0,
-  )
-  const readoutEmotes = minuteReadoutEmotes.length > 0
-    ? minuteReadoutEmotes
-    : canShowStreamEmoteFallback
-      ? topEmotesForChips
-      : []
-  const readoutEmoteScope = minuteReadoutEmotes.length > 0 ? 'minute' : 'stream'
-
-  const chartReadoutMode: ChartReadoutMode = readoutRollup && chartHoverOffsetSeconds != null
-    && readoutRollup.offsetSeconds !== pinOffsetSeconds
-    ? 'preview'
-    : pinOffsetSeconds != null
-      ? 'selected'
-      : readoutRollup
-        ? 'preview'
-        : 'idle'
-
   useEffect(() => {
     setSelectedEmoteKeys(current => {
       const next = pruneUnavailableEmoteSelections(current, topEmotesForChips, rollups, {
@@ -665,14 +862,8 @@ export function LiveStatsBand({
   }, [])
 
   const emoteSyncTone = emoteSyncStatusTone(payload.emoteSync)
-  const emoteAvg5m = emoteAveragesFromRollups(rollups, 5)
-  const emoteSyncStyle =
-    emoteSyncTone === 'ok'
-      ? { color: ink('#6ee7b7') }
-      : emoteSyncTone === 'warn'
-        ? { color: ink('#fcd34d') }
-        : { color: theme.textMuted }
-
+  // The raw minutes chat's avg · 5m reads, not the chart's merged buckets.
+  const emoteAvg5m = useMemo(() => emoteAveragesFromRollups(extensionRollupsForDerivation(payload), 5), [payload])
   const emoteSyncLabel = emoteSyncStatusLabel(payload.emoteSync)
   const selectedOffsetSeconds = selectedRollup?.offsetSeconds ?? null
 
@@ -813,7 +1004,7 @@ export function LiveStatsBand({
     }))
   }, [chartCoverageStartSeconds, chartRailDurationSeconds, chartWindow])
 
-  const handleChartWindowChange = useCallback((window: ChartTimelineWindow): void => {
+  const handleChartWindowChange = useLatestCallback((window: ChartTimelineWindow): void => {
     chartWindowUserPickedRef.current = true
     const reselected = chartWindowRef.current === window
     chartWindowRef.current = window
@@ -833,7 +1024,7 @@ export function LiveStatsBand({
     setChartWindow(window)
     onChartWindowChange?.(window)
     if (chartWindowNeedsFullFetch(window, payload, effectiveCurrentOffsetSeconds, activation)) requestFullTimeline()
-  }, [activation, chartCoverageStartSeconds, chartRailDurationSeconds, effectiveCurrentOffsetSeconds, onChartWindowChange, payload, requestFullTimeline])
+  })
 
   const visibleChartRollupCount = chartUsesViewport
     ? rollups.filter(rollup => (
@@ -866,7 +1057,7 @@ export function LiveStatsBand({
     setChartViewport(clamped)
   }, [chartCoverageStartSeconds, chartRailDurationSeconds, chartWindow])
 
-  const changeChartZoom = useCallback((direction: 'in' | 'out'): void => {
+  const changeChartZoom = useLatestCallback((direction: 'in' | 'out'): void => {
     if (chartRailDurationSeconds <= 0) return
     const currentDuration = viewportDurationSeconds(chartViewportForRender)
     const availableDuration = Math.max(0, chartRailDurationSeconds - chartCoverageStartSeconds)
@@ -884,13 +1075,7 @@ export function LiveStatsBand({
         coverageStartSeconds: chartCoverageStartSeconds,
       }),
     )
-  }, [
-    chartCoverageStartSeconds,
-    chartRailDurationSeconds,
-    chartWindow,
-    chartViewportForRender,
-    handleChartViewportChange,
-  ])
+  })
 
   const resetChartViewport = useCallback((): void => {
     if (chartRailDurationSeconds <= 0) return
@@ -904,6 +1089,22 @@ export function LiveStatsBand({
       }),
     )
   }, [chartCoverageStartSeconds, chartRailDurationSeconds, chartWindow, handleChartViewportChange])
+
+  // Back at the full range the zoom rail leaves with the reset (O1 has no
+  // resting rail), so focus moves to the chart instead of falling to the page.
+  const chartSurfaceRef = useRef<HTMLDivElement | null>(null)
+  const resetChartViewportKeepingFocus = useCallback((): void => {
+    resetChartViewport()
+    requestAnimationFrame(() => {
+      const surface = chartSurfaceRef.current
+      if (!surface) return
+      const active = (surface.getRootNode() as Document | ShadowRoot).activeElement
+      // The closing rail stays on screen, inert, for its 200 ms fold, so focus
+      // left inside it counts as gone too.
+      if (active && active !== document.body && active.isConnected && !active.closest('[inert]')) return
+      surface.querySelector<SVGElement>('[data-chart-scrubber]')?.focus({ preventScroll: true })
+    })
+  }, [resetChartViewport])
 
   const returnToSelected = useCallback((): void => {
     if (pinOffsetSeconds == null || chartRailDurationSeconds <= 0) return
@@ -970,7 +1171,11 @@ export function LiveStatsBand({
     () => chartVisibleRangeFromRollups(displayRollups),
     [displayRollups],
   )
-  const gamesVisibleRange = chartWindow === 'full' ? null : visibleRange
+  // The games band sits on the chart's own time axis: the drawn viewport when
+  // the chart has one, else the range the chart derives from its minutes.
+  const gamesVisibleRange = chartUsesViewport
+    ? { startOffset: chartViewportForRender.startSeconds, endOffset: chartViewportForRender.endSeconds }
+    : visibleRange
 
   const chartHighlightedGameKeyValue = useMemo(
     () => chartHighlightedGameKey(hoveredGameKey, chartGames, currentOffsetSeconds, gamesVisibleRange),
@@ -996,10 +1201,27 @@ export function LiveStatsBand({
     payload.mode ?? '',
   ].join(':')
   const chartRegionId = `pulse-live-chart-${useId().replace(/:/g, '')}`
+  // S2 on the 29 Nov fix board: in the sidebar the chart grows with the panel, from 150 px at a
+  // 741 px panel to 216 px at about 950 px. The panel's height is set by the Twitch column, not by
+  // what it holds, so a taller chart never feeds back into the measurement.
+  const fitsPanel = sidebarFill && !wideDock
+  const [panelHeight, setPanelHeight] = useState(0)
+  useEffect(() => {
+    if (!fitsPanel || typeof ResizeObserver === 'undefined') return
+    const shell = chartSurfaceRef.current?.closest<HTMLElement>('.pulse-personal-panel')
+    if (!shell) return
+    // A hidden panel reads 0; keep the last real height.
+    const read = () => { if (shell.clientHeight > 0) setPanelHeight(Math.round(shell.clientHeight)) }
+    read()
+    const observer = new ResizeObserver(read)
+    observer.observe(shell)
+    return () => observer.disconnect()
+  }, [fitsPanel])
   const chartExpansion = useChartExpansion({
     identity: chartIdentity,
+    // Floating below the video the panel is wide and short, and keeps its own 160 px.
     heights: {
-      collapsed: sidebarFill ? 216 : 184,
+      collapsed: wideDock ? WIDE_DOCK_CHART_HEIGHT : fitsPanel ? chartHeightForPanel(panelHeight) : LIVE_CHART_HEIGHT,
       expanded: (sidebarFill ? 216 : 184) + 48,
     },
   })
@@ -1023,11 +1245,7 @@ export function LiveStatsBand({
     chartExpansion.reset()
   }
 
-  const metricsStyle = sidebarFill
-    ? { ...styles.metrics, ...styles.metricsSidebar }
-    : compact
-      ? { ...styles.metrics, ...styles.metricsCompact }
-      : styles.metrics
+  const metricsClass = `pulse-metrics${sidebarFill ? ' pulse-metrics-sidebar' : compact ? ' pulse-metrics-compact' : ''}`
 
   function toggleEmotePanelKey(emote: (typeof topEmotesForChips)[number]): void {
     const key = emoteSelectionKey(emote)
@@ -1041,8 +1259,9 @@ export function LiveStatsBand({
         .join(' · ')
     }
     // The same metric as the headline (all emotes), so no "7TV" next to a number ("17TV").
-    if (emoteAvg5m.minutes > 0) return `avg ${formatNumber(emoteAvg5m.totalPerMin)} (5 min)`
-    return 'No emotes this minute'
+    if (emoteAvg5m.minutes > 0) return `avg ${formatNumber(emoteAvg5m.totalPerMin)} · 5m`
+    // "No emotes this minute" claims a measured zero; an unread count is unknown.
+    return stats.totalEmotePerMin == null ? 'No emote data' : 'No emotes this minute'
   })()
 
   const coverageHint = resolveCoverageStartHint({
@@ -1084,21 +1303,22 @@ export function LiveStatsBand({
   const viewerWarming = viewerLaneExpected
     && !viewerSamplesAvailable
     && effectiveCurrentOffsetSeconds <= 3 * 60
+  // The prepared rollups are filled out to the clock, so the newest real minute comes from the payload.
+  const newestMinute = useMemo(() => newestMinuteOffset(payload), [payload])
   const viewerAvailability = classifyViewerAvailability({
     sampleCount: viewerSamples.length,
     samplesInRange: viewerSamplesInRange.length,
     isLive,
     latestSampleOffsetSeconds: viewerSamples[viewerSamples.length - 1]?.offsetSeconds,
     currentOffsetSeconds: effectiveCurrentOffsetSeconds,
+    newestMinuteOffsetSeconds: newestMinute,
   })
   // Always show the viewer lane on live streams so the placeholder is visible
   // when data is warming up or the backend hasn't enabled Helix sampling.
   const showViewerStrip = isLive || viewerAvailability === 'visible' || viewerAvailability === 'paused' || viewerWarming
   // Only real sampled points determine the viewer axis. Headline metadata is
   // intentionally excluded so a stale snapshot cannot reshape the graph.
-  const viewerPeak = viewerSamples.length > 0
-    ? Math.max(...viewerSamples.map(rollup => extensionRollupViewerCount(rollup) ?? 0))
-    : 0
+  const viewerPeak = viewerSamples.reduce((peak, rollup) => Math.max(peak, extensionRollupViewerCount(rollup) ?? 0), 0)
   const viewerStartOffsetSeconds = Math.max(
     0,
     viewerSamples[0]?.offsetSeconds
@@ -1132,6 +1352,13 @@ export function LiveStatsBand({
           : viewerAvailability === 'absent' && viewerLaneExpected
         ? 'Viewer data unavailable'
         : null
+  // The lane is never green (emote sync speaks only when not ready): amber when
+  // viewer samples are behind or missing, or emotes are syncing; muted otherwise.
+  const chartStatusStyle = {
+    color: (emoteSyncLabel && emoteSyncTone === 'warn') || (viewerStatusText && autoUpdate && !viewerWarming && (viewerPaused || viewerAvailability === 'absent'))
+      ? ink('#fcd34d')
+      : theme.textMuted,
+  }
   const firstActivityOffsetSeconds = useMemo(
     () => firstActiveRollupOffset(rollups),
     [rollups],
@@ -1141,6 +1368,12 @@ export function LiveStatsBand({
     && firstActivityOffsetSeconds != null
     && firstActivityOffsetSeconds > coverageStartOffsetSeconds + 10 * 60
   const showPartialRangeStatus = chartWindow !== 'full'
+  // Under the chart (G1): Retry once a full-history load failed, Load full history while it is still needed.
+  const historyAction = !onRequestFullTimeline
+    ? null
+    : fullTimelineFailed
+      ? 'retry'
+      : !showPartialRangeStatus && needsFullRollups ? 'load' : null
   const chartRailVisible =
     chartUsesViewport
     && chartHasMeaningfulData
@@ -1149,165 +1382,196 @@ export function LiveStatsBand({
       chartRailDurationSeconds,
       chartCoverageStartSeconds,
     )
-  const chartAtAvailableRange =
+  const atAvailableRange = (view: ChartViewport): boolean =>
     chartRailDurationSeconds <= 0
-    || (chartViewportForRender.startSeconds <= chartCoverageStartSeconds + 5
-      && chartViewportForRender.endSeconds >= chartRailDurationSeconds - 5)
+    || (view.startSeconds <= chartCoverageStartSeconds + 5
+      && view.endSeconds >= chartRailDurationSeconds - 5)
+  const chartAtAvailableRange = atAvailableRange(chartViewportForRender)
+  const clampChartView = (view: ChartViewport): ChartViewport => clampViewportToMaxSpan(
+    view,
+    chartRailDurationSeconds,
+    chartWindow === 'full' ? 'full' : CHART_WINDOW_SECONDS[chartWindow],
+    chartCoverageStartSeconds,
+  )
+  // A wheel zoom eases before the chart redraws once (C, 2 Dec); the row opens for where it is headed
+  // at the first tick, not when the wheel stops (Aron, 2 Dec).
+  const previewZoomed = useChartValuePick(zoomPreviewStore, view => (view == null ? null : !atAvailableRange(clampChartView(view))))
+  // The zoom row slides open and closed over 200 ms (A1) rather than pushing everything below in one frame.
+  // Closing, it keeps its last look until the slide ends; under reduced motion it goes at once.
+  const railOpen = chartRailVisible && (previewZoomed ?? !chartAtAvailableRange)
+  const railLook = useRef<ReactNode>(null)
+  const [railHeld, setRailHeld] = useState(railOpen)
+  if (railOpen && !railHeld) setRailHeld(true)
+  useEffect(() => {
+    if (railOpen || !railHeld) return
+    const timer = setTimeout(() => setRailHeld(false), prefersReducedMotion() ? 0 : 200)
+    return () => clearTimeout(timer)
+  }, [railOpen, railHeld])
   const chartMaxRangeDuration = chartWindow === 'full'
     ? Math.max(0, chartRailDurationSeconds - chartCoverageStartSeconds)
     : Math.min(
       CHART_WINDOW_SECONDS[chartWindow],
       Math.max(0, chartRailDurationSeconds - chartCoverageStartSeconds),
     )
-  const chartAtRangeLimit = chartMaxRangeDuration <= 0
-    || viewportDurationSeconds(chartViewportForRender) >= chartMaxRangeDuration - 5
-  const chartIsFullRange = chartWindow === 'full' && chartAtAvailableRange
-  const chartRangeStatus = chartIsFullRange
-    ? 'Full stream'
-    : chartAtAvailableRange
-      ? `Available coverage · ${formatMomentOffset(chartCoverageStartSeconds)}–${formatMomentOffset(chartRailDurationSeconds)}`
-      : `Viewing ${formatMomentOffset(chartViewportForRender.startSeconds)} – ${formatMomentOffset(chartViewportForRender.endSeconds)}`
+  const atRangeLimit = (view: ChartViewport): boolean => chartMaxRangeDuration <= 0
+    || viewportDurationSeconds(view) >= chartMaxRangeDuration - 5
+  const rangeStatus = (view: ChartViewport): string => {
+    const atAvailable = atAvailableRange(view)
+    return chartWindow === 'full' && atAvailable
+      ? 'Full stream'
+      : atAvailable
+        ? `Available coverage · ${formatMomentOffset(chartCoverageStartSeconds)}–${formatMomentOffset(chartRailDurationSeconds)}`
+        : `Viewing ${formatMomentOffset(view.startSeconds)} – ${formatMomentOffset(view.endSeconds)}`
+  }
   const chartStatusText = [
     emoteSyncLabel,
     viewerStatusText,
   ].filter(Boolean).join(' · ')
-  const viewerMetricValue = stats.viewerState === 'stale' ? null : stats.currentViewers
-  const viewerMetricMeta = stats.viewerState === 'stale' && liveMetadata?.viewerCount != null
-    ? `Last known ${formatNumber(liveMetadata.viewerCount)} · ${formatFreshnessAge(liveMetadata.freshnessSeconds)}`
+  // O1 coverage: one line under the chart, a dot and words. The dot is the
+  // state: green while this live stream is recorded now, amber when minutes
+  // or viewer samples are missing, muted once the stream has ended.
+  const coverageClock = (offsetSeconds: number) =>
+    streamClock(payload.startedAt, offsetSeconds) ?? formatMomentOffset(offsetSeconds)
+  const coverageFromSeconds = Math.floor(Math.max(0, chartCoverageStartSeconds) / 60) * 60
+  // "Every minute" only when all the stream's read minutes (not just this
+  // window's) run back to back from the "since" time; sparse, late-starting or
+  // bucketed history says "Recorded since" and claims no more than that.
+  const coverageRecords = hasFullRollups ? [...(payload.fullRollups ?? []), ...payload.rollups] : payload.rollups
+  const coverageEveryMinute = rollupGapNotice == null && recordedEveryMinuteSince(coverageRecords, coverageFromSeconds) ? 'every minute ' : ''
+  const coveragePrimary = showCoverageStartHint
+    ? coverageHint.text
+    : isLive
+      ? `Recorded ${coverageEveryMinute}since ${coverageClock(coverageFromSeconds)}`
+      : `Recorded ${coverageEveryMinute}${coverageClock(coverageFromSeconds)}–${coverageClock(Math.max(coverageFromSeconds, chartRailDurationSeconds))}`
+  const viewerLatePiece = viewerSamplesAvailable && viewerEndOffsetSeconds != null
+    ? isLive && (!autoUpdate || viewerPaused)
+      ? `viewers latest ${coverageClock(viewerEndOffsetSeconds)}`
+      : viewerStartOffsetSeconds > coverageFromSeconds + 120
+        ? `viewers ${isLive ? 'since ' + coverageClock(viewerStartOffsetSeconds) : coverageClock(viewerStartOffsetSeconds) + '–' + coverageClock(viewerEndOffsetSeconds)}`
+        : null
+    : null
+  const coverageWords = [
+    coveragePrimary,
+    sparseActivityWarmup && firstActivityOffsetSeconds != null
+      ? `activity from ${coverageClock(firstActivityOffsetSeconds)}`
+      : null,
+    viewerLatePiece,
+  ].filter(Boolean).join(' · ')
+  const coverageTitle = [
+    coverageWords,
+    viewerTimelineHint && !viewerLatePiece ? viewerTimelineHint : null,
+  ].filter(Boolean).join(' · ')
+  const coverageTone = (showCoverageStartHint && coverageHint.tone === 'warn') || rollupGapNotice != null || viewerPaused
+    ? 'warn'
+    : isLive ? 'live' : 'done'
+  // The same figures the top's Viewers and Viewer change show (topViewers).
+  const viewerHeadline = topViewers(stats, liveMetadata, viewerPaused)
+  const viewerMetricValue = viewerHeadline.count
+  const viewerMetricMeta = viewerHeadline.lastKnown != null
+    ? `Last known ${formatNumber(viewerHeadline.lastKnown)} · ${formatFreshnessAge(liveMetadata?.freshnessSeconds)}`
     // A count of unknown age has no 5m change; saying only "unavailable" under
     // the count read as if the count itself were missing.
     : stats.viewerState === 'unknown' && stats.currentViewers != null
-      ? '5m change unknown'
+      ? 'unknown · 5m'
       // While viewer data is delayed a 5m change of 0 means no data, not no change.
-      : `${formatSignedDelta(viewerPaused ? null : stats.viewerDelta5m)} · 5m${stats.viewerState === 'unknown' ? ' · unavailable' : ''}`
+      : `${formatSignedDelta(viewerHeadline.delta5m)} · 5m${stats.viewerState === 'unknown' ? ' · unavailable' : ''}`
 
+  const viewerRange = (() => {
+    if (!showViewerStrip) return null
+    let lo = Infinity
+    let hi = -Infinity
+    for (const rollup of rollups) {
+      const count = extensionRollupViewerCount(rollup)
+      if (count == null || !Number.isFinite(count)) continue
+      if (count < lo) lo = count
+      if (count > hi) hi = count
+    }
+    if (!Number.isFinite(lo)) return null
+    return lo === hi ? formatNumber(hi) : `${formatNumber(lo)}–${formatNumber(hi)}`
+  })()
+  const toggleLine = (key: string) => setHiddenLines(current => {
+    const next = new Set(current)
+    if (!next.delete(key)) next.add(key)
+    return next
+  })
+  const nowMetrics: NowMetric[] = [
+    {
+      label: 'Viewers',
+      kind: 'viewers',
+      value: viewerMetricValue == null ? '—' : formatNumber(viewerMetricValue),
+      meta: viewerMetricMeta,
+      metaStyle: { color: stats.viewerState === 'stale' ? ink('#fcd34d') : theme.textMuted },
+    },
+    {
+      label: 'Chat/min',
+      kind: 'chat',
+      value: stats.chatPerMin1m != null ? formatNumber(stats.chatPerMin1m) : '—',
+      meta: `${stats.chatPerMin5m != null ? formatNumber(stats.chatPerMin5m) : '—'} avg · 5m`,
+      // An unknown rate has no trend: a flat arrow beside "—" would claim one.
+      trend: stats.chatPerMin1m != null ? stats.chatTrend : null,
+    },
+    {
+      label: 'Emotes/min',
+      kind: 'emotes',
+      value: stats.totalEmotePerMin != null ? formatNumber(stats.totalEmotePerMin) : '—',
+      meta: emoteMetaLine,
+    },
+  ]
+
+  // O1: Live now and the readout band are one Now island; the legend, games,
+  // tools and coverage hints fold into the chart island under it.
   return (
-    <PulseSectionCard
-      title="Live now"
-      titleTone="muted"
-      style={{ marginBottom: sidebarFill ? 10 : 14, width: '100%' }}
-      meta={
-        <span style={styles.headerMeta}>
-          {showConfidenceBadge ? (
-            <span
-              style={{
-                background: confidenceStyle.background,
-                border: `1px solid ${confidenceStyle.border}`,
-                borderRadius: 999,
-                color: confidenceStyle.color,
-                fontSize: 12,
-                fontWeight: 800,
-                padding: '3px 8px',
-              }}
-              data-chart-confidence={stats.confidence}
-            >
-              {stats.confidence}
-            </span>
-          ) : null}
-        </span>
-      }
-    >
-      <div style={metricsStyle}>
-        <div style={styles.metric}>
-          <span style={styles.metricLabel}>Viewers</span>
-          <span style={styles.metricValueRow}>
-            <LiveMetricIcon kind="viewers" />
-            <AnimatedMetric value={viewerMetricValue} format={formatNumber} valueStyle={sidebarFill ? styles.metricValueSidebar : undefined} />
+    <>
+    <PulseSectionCard className="pulse-now-island" style={{ width: '100%' }}>
+      <NowReadout
+        hoverStore={chartHoverStore}
+        rollups={rollups}
+        chartOffsets={chartOffsets}
+        bucketed={chartWindow === 'full'}
+        selectedRollup={selectedRollup}
+        pinOffsetSeconds={pinOffsetSeconds}
+        previewOffsetSeconds={previewOffsetSeconds}
+        previewChartIndex={previewChartIndex}
+        topEmotesForChips={topEmotesForChips}
+        viewerVisible={showViewerStrip}
+        backendUrl={backendUrl}
+        startedAt={payload.startedAt}
+        isLive={isLive}
+        metrics={nowMetrics}
+        metricsClass={metricsClass}
+        badge={showConfidenceBadge ? (
+          <span
+            className="pulse-now-badge"
+            style={{
+              background: confidenceStyle.background,
+              border: `1px solid ${confidenceStyle.border}`,
+              color: confidenceStyle.color,
+            }}
+            data-chart-confidence={stats.confidence}
+          >
+            {stats.confidence}
           </span>
-          <span style={{ ...styles.metricMeta, color: stats.viewerState === 'stale' ? ink('#fcd34d') : theme.textMuted }}>
-            {viewerMetricMeta}
-          </span>
-        </div>
-        <div style={styles.metric}>
-          <span style={styles.metricLabel}>Chat/min</span>
-          <span style={styles.metricValueRow}>
-            <LiveMetricIcon kind="chat" />
-            <AnimatedMetric value={stats.chatPerMin1m} format={formatNumber} valueStyle={sidebarFill ? styles.metricValueSidebar : undefined} />
-            <TrendArrow trend={stats.chatTrend} />
-          </span>
-          <span style={styles.metricMeta}>
-            {formatNumber(stats.chatPerMin5m)} avg · 5m
-          </span>
-        </div>
-        <div style={styles.metric}>
-          <span style={styles.metricLabel}>Emotes/min</span>
-          <span style={styles.metricValueRow}>
-            <LiveMetricIcon kind="emotes" />
-            <AnimatedMetric value={stats.totalEmotePerMin} format={formatNumber} valueStyle={sidebarFill ? styles.metricValueSidebar : undefined} />
-          </span>
-          <span style={styles.metricMeta}>{emoteMetaLine}</span>
-        </div>
-      </div>
-
+        ) : null}
+        onClearSelection={demoMode ? undefined : handleClearChartSelection}
+      />
       <div
+        className="pulse-now-status"
         style={styles.chartStatusLane}
         data-chart-status-lane="true"
         aria-live="polite"
         title={chartStatusText || undefined}
       >
         {chartStatusText ? (
-          <span style={{ ...styles.chartStatusText, ...emoteSyncStyle }}>{chartStatusText}</span>
+          <span style={{ ...styles.chartStatusText, ...chartStatusStyle }}>{chartStatusText}</span>
         ) : null}
       </div>
-
-      <div ref={sparklineBlockRef} style={styles.sparklineBlock}>
-        <div style={styles.chartLeadIn}>
-          <StreamActivityChartHeader
-            showViewerLegend={showViewerStrip}
-            focusedSeriesKey={focusedSeriesKey}
-            onToggleSeriesFocus={toggleSeriesFocus}
-            overlayLegend={
-              selectedEmotesForOverlay.length > 0 ? (
-                <>
-                  {selectedEmotesForOverlay.map((emote, index) => {
-                    const key = emoteSelectionKey(emote)
-                    const plotColor = emoteOverlays[index]?.color ?? '#fb7185'
-                    const overlayKey = emoteOverlays[index]?.key ?? key
-                    const isFocused = focusedSeriesKey === overlayKey
-                    const isDimmed = focusedSeriesKey != null && !isFocused
-                    return (
-                      <button
-                        key={key}
-                        type="button"
-                        className="pulse-chart-overlay-legend-chip"
-                        data-chart-action="true"
-                        style={{
-                          ...styles.overlayLegendChipImg,
-                          borderColor: plotColor,
-                          boxShadow: `inset 2px 0 0 ${plotColor}`,
-                          opacity: isDimmed ? 0.4 : 1,
-                          cursor: 'pointer',
-                        }}
-                        aria-label={emote.name}
-                        aria-pressed={isFocused}
-                        title={isFocused ? 'Show all series' : `Highlight ${emote.name}`}
-                        onClick={() => toggleSeriesFocus(overlayKey)}
-                      >
-                        <PulseEmoteImg
-                          emote={emote}
-                          backendUrl={backendUrl}
-                          width={18}
-                          height={18}
-                          style={styles.overlayLegendEmoteImg}
-                        />
-                      </button>
-                    )
-                  })}
-                </>
-              ) : undefined
-            }
-          />
-        </div>
-        <GamesPlayedStrip
-          games={chartGames}
-          activationKey={activationKey}
-          durationSeconds={chartRailDurationSeconds}
-          highlightedKey={chartHighlightedGameKeyValue}
-          onHighlightKey={setHoveredGameKey}
-          visibleRange={gamesVisibleRange}
-          plotPadLeft={4}
-          plotPadRight={12}
-        />
+    </PulseSectionCard>
+    <PulseSectionCard className="pulse-chart-island" style={{ width: '100%' }}>
+      <div
+        ref={sparklineBlockRef}
+        style={styles.sparklineBlock}
+        data-lines-off={hiddenLines.size > 0 ? [...hiddenLines].join(' ') : undefined}
+      >
         <ChartToolbar
           rangeValue={chartWindow}
           rangeOptions={CHART_WINDOW_OPTIONS}
@@ -1331,41 +1595,13 @@ export function LiveStatsBand({
                   Full
                 </button>
               ) : null}
-              {!showPartialRangeStatus && needsFullRollups && !fullTimelineFailed && onRequestFullTimeline ? (
-                <button
-                  type="button"
-                  data-testid="load-full-history"
-                  style={styles.streamStartLink}
-                  disabled={timelineLoading || demoMode}
-                  title="Load the full stream chart (live polling remains recent)"
-                  onClick={() => requestFullTimeline()}
-                >
-                  {timelineLoading ? 'Loading…' : 'Load full history'}
-                </button>
-              ) : null}
-              {fullTimelineFailed && onRequestFullTimeline ? (
-                <button
-                  type="button"
-                  data-testid="load-full-history"
-                  style={styles.streamStartLink}
-                  disabled={timelineLoading || demoMode}
-                  title="Retry loading the whole stream"
-                  onClick={() => requestFullTimeline(true)}
-                >
-                  {timelineLoading ? 'Loading…' : 'Retry full history'}
-                </button>
-              ) : null}
             </>
           }
           expandControl={
-            <div style={styles.chartToolbarActions}>
+            <span className="pulse-chart-actions">
               <button
                 type="button"
                 className={`pulse-chart-toggle-btn${showPeakMarkers ? ' pulse-chart-toggle-btn-active' : ''}`}
-                style={{
-                  ...styles.expandButton,
-                  ...(showPeakMarkers ? styles.expandButtonActive : null),
-                }}
                 data-chart-action="true"
                 data-chart-moment-toggle="true"
                 disabled={chartPeakMarkers.length === 0}
@@ -1384,10 +1620,6 @@ export function LiveStatsBand({
               <button
                 type="button"
                 className={`pulse-chart-expand-btn${activityExpanded ? ' pulse-chart-expand-btn-active' : ''}`}
-                style={{
-                  ...styles.expandButton,
-                  ...(activityExpanded ? styles.expandButtonActive : null),
-                }}
                 data-chart-action="true"
                 onClick={() => {
                   if (activityExpanded) resetChartExpansion()
@@ -1395,26 +1627,76 @@ export function LiveStatsBand({
                 }}
                 aria-expanded={activityExpanded}
                 aria-controls={chartRegionId}
-                aria-label={activityExpanded ? 'Reset stream activity chart' : 'Expand stream activity chart'}
+                aria-label={activityExpanded ? 'Collapse stream activity chart' : 'Expand stream activity chart'}
               >
-                {activityExpanded ? 'Reset' : 'Expand'}
+                {/* Both words share one cell, so the button is as wide either way and the row never shifts. */}
+                <span data-off={activityExpanded ? '' : undefined}>Expand</span>
+                <span data-off={activityExpanded ? undefined : ''}>Collapse</span>
               </button>
-            </div>
+            </span>
           }
         />
-        <div style={styles.chartSurface} data-chart-surface="true">
-          <ChartReadoutBand
-            mode={chartReadoutMode}
-            offsetSeconds={readoutRollup?.offsetSeconds ?? pinOffsetSeconds}
-            viewerValue={readoutRollup ? extensionRollupViewerCount(readoutRollup) : null}
-            chatValue={readoutRollup?.chatCount}
-            emoteValue={readoutRollup ? minuteEmoteTotal(readoutRollup) : null}
-            viewerVisible={showViewerStrip}
-            topEmotes={readoutEmotes}
-            backendUrl={backendUrl}
-            emoteScope={readoutEmoteScope}
-            onClearSelection={demoMode ? undefined : handleClearChartSelection}
+        {/* The old Games played tiles (C3), between the range row and the chart's key, where they sat before (Aron, 1 Dec). No games, no strip. */}
+        {chartGames.some(game => isRenderableGameName(game.gameName)) ? (
+          <GamesPlayedStrip
+            games={chartGames}
+            activationKey={activationKey}
+            durationSeconds={chartRailDurationSeconds}
+            highlightedKey={chartHighlightedGameKeyValue}
+            onHighlightKey={setHoveredGameKey}
+            visibleRange={gamesVisibleRange}
+            plotPadLeft={4}
+            plotPadRight={12}
+            settled={!isLive}
+            whole
+            // The channel's category standing in for the stream's games claims no time on it, nor do games with no lengths.
+            timed={payload.games?.includes(chartGames[0]!) === true && chartGames.some(game => game.durationSeconds > 0)}
           />
+        ) : null}
+        <ChartLineSwitches
+          hidden={hiddenLines}
+          onToggle={toggleLine}
+          showViewers={showViewerStrip}
+          viewerRange={viewerRange}
+          scaleTop={chatScaleTop}
+          overlayLegend={
+              selectedEmotesForOverlay.length > 0 ? (
+                <>
+                  {selectedEmotesForOverlay.map((emote, index) => {
+                    const key = emoteSelectionKey(emote)
+                    const plotColor = emoteOverlays[index]?.color ?? '#fb7185'
+                    const overlayKey = emoteOverlays[index]?.key ?? key
+                    const isFocused = focusedSeriesKey === overlayKey
+                    const isDimmed = focusedSeriesKey != null && !isFocused
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        className="pulse-chart-overlay-legend-chip"
+                        data-chart-action="true"
+                        style={isDimmed ? { opacity: 0.4 } : undefined}
+                        aria-label={emote.name}
+                        aria-pressed={isFocused}
+                        title={isFocused ? 'Show all series' : `Highlight ${emote.name}`}
+                        onClick={() => toggleSeriesFocus(overlayKey)}
+                      >
+                        <i className="pulse-ch-plot-key" style={{ color: plotColor }} aria-hidden="true" />
+                        <PulseEmoteImg
+                          emote={emote}
+                          backendUrl={backendUrl}
+                          width={18}
+                          height={18}
+                          style={styles.overlayLegendEmoteImg}
+                          eager
+                        />
+                      </button>
+                    )
+                  })}
+                </>
+              ) : undefined
+          }
+        />
+        <div ref={chartSurfaceRef} style={styles.chartSurface} data-chart-surface="true">
           <div style={styles.chartStack}>
             <PulseOverviewChart
               rollups={rollups}
@@ -1442,10 +1724,11 @@ export function LiveStatsBand({
               onFocusedSeriesKeyChange={demoMode ? undefined : setFocusedSeriesKey}
               onSelectIndex={demoMode ? undefined : handleChartSelect}
               onClearSelection={demoMode ? undefined : handleClearChartSelection}
-              onHoverOffsetChange={demoMode ? undefined : setChartHoverOffsetSeconds}
+              onHoverOffsetChange={demoMode ? undefined : chartHoverStore.set}
               viewport={chartUsesViewport ? chartViewportForRender : undefined}
               coverageStartSeconds={chartCoverageStartSeconds}
               onViewportChange={chartUsesViewport ? handleChartViewportChange : undefined}
+              onWheelZoomTarget={chartUsesViewport ? zoomPreviewStore.set : undefined}
               onJumpToOffset={onJumpToOffset}
               highlightedGameSegmentKey={chartHighlightedGameKeyValue}
               overlayLines={emoteOverlays}
@@ -1456,8 +1739,43 @@ export function LiveStatsBand({
               loading={chartLoading}
               isLive={isLive}
               emoteSyncTone={emoteSyncTone}
+              onChatScaleChange={setChatScaleTop}
             />
           </div>
+          {/* O1 has no resting rail: the zoom rail shows once the chart is zoomed or set to a part of the stream.
+              Z1 (29 Nov fix board): it sits directly under the plot, above the games strip. */}
+          <div className="pulse-zoom-fold" data-open={railOpen || undefined} {...(railOpen ? null : EXITING)}><div>
+          {railOpen ? (railLook.current = (
+            <ChartZoomPreview store={zoomPreviewStore} viewport={chartViewportForRender} clamp={clampChartView}>
+              {view => (
+                <ChartViewportControls
+                  viewport={view}
+                  durationSeconds={chartRailDurationSeconds}
+                  coverageStartSeconds={chartCoverageStartSeconds}
+                  rangeLabel={rangeStatus(view)}
+                  hasMeaningfulData={chartHasMeaningfulData}
+                  disabled={demoMode}
+                  zoomOutDisabled={atRangeLimit(view)}
+                  resetDisabled={atRangeLimit(view) && isFollowingLive(view, chartRailDurationSeconds)}
+                  zoomInDisabled={
+                    viewportDurationSeconds(view)
+                    <= Math.min(
+                      MIN_VIEWPORT_SECONDS,
+                      Math.max(0, chartRailDurationSeconds - chartCoverageStartSeconds),
+                    )
+                  }
+                  onViewportChange={handleChartViewportChange}
+                  onJumpToOffset={onJumpToOffset}
+                  onZoomIn={() => changeChartZoom('in')}
+                  onZoomOut={() => changeChartZoom('out')}
+                  onReset={resetChartViewportKeepingFocus}
+                  selectedOffsetSeconds={pinOffsetSeconds}
+                  onReturnToSelected={returnToSelected}
+                />
+              )}
+            </ChartZoomPreview>
+          )) : railHeld ? railLook.current : null}
+          </div></div>
           {arrivalNote}
           {inspectorHold.point ? (
             <MomentCardSlot
@@ -1468,6 +1786,12 @@ export function LiveStatsBand({
               data-chart-inspector-kind={inspectorHold.point.moment ? 'moment' : 'minute'}
               data-chart-inspector-exiting={inspectorHold.exiting ? 'true' : undefined}
               aria-live="polite"
+              // Escape closes the card and hands focus back to the chart, not to nowhere.
+              onKeyDown={demoMode ? undefined : event => {
+                if (event.key !== 'Escape' || event.defaultPrevented) return
+                event.currentTarget.closest('[data-chart-surface]')?.querySelector<SVGElement>('[data-chart-scrubber]')?.focus({ preventScroll: true })
+                handleClearChartSelection()
+              }}
             >
               {/* The gap above the card grows and collapses with it, so a press below never drifts. */}
               <div style={styles.chartInspectorGap}>
@@ -1499,71 +1823,48 @@ export function LiveStatsBand({
             </MomentCardSlot>
           ) : null}
         </div>
-        {chartRailVisible ? (
-          <ChartViewportControls
-            viewport={chartViewportForRender}
-            durationSeconds={chartRailDurationSeconds}
-            coverageStartSeconds={chartCoverageStartSeconds}
-            rangeLabel={chartRangeStatus}
-            hasMeaningfulData={chartHasMeaningfulData}
-            disabled={demoMode}
-            zoomOutDisabled={
-              chartAtRangeLimit
-            }
-            resetDisabled={chartAtRangeLimit && isFollowingLive(chartViewportForRender, chartRailDurationSeconds)}
-            zoomInDisabled={
-              viewportDurationSeconds(chartViewportForRender)
-              <= Math.min(
-                MIN_VIEWPORT_SECONDS,
-                Math.max(0, chartRailDurationSeconds - chartCoverageStartSeconds),
-              )
-            }
-            onViewportChange={handleChartViewportChange}
-            onJumpToOffset={onJumpToOffset}
-            onZoomIn={() => changeChartZoom('in')}
-            onZoomOut={() => changeChartZoom('out')}
-            onReset={resetChartViewport}
-            selectedOffsetSeconds={pinOffsetSeconds}
-            onReturnToSelected={returnToSelected}
-            coverageHint={
-              showCoverageStartHint || sparseActivityWarmup || viewerTimelineHint || (showLoadFromStart && onLoadFromStart) ? (
-                <>
-                  {showCoverageStartHint ? (
-                    <span style={coverageHint.tone === 'warn' ? styles.timelineHintWarn : undefined}>
-                      {coverageHint.text}
-                    </span>
-                  ) : null}
-                  {showCoverageStartHint && sparseActivityWarmup ? <span style={styles.timelineHintSep}> · </span> : null}
-                  {sparseActivityWarmup && firstActivityOffsetSeconds != null ? (
-                    <span>Activity chart from {formatMomentOffset(firstActivityOffsetSeconds)}</span>
-                  ) : null}
-                  {(showCoverageStartHint || sparseActivityWarmup) && viewerTimelineHint ? (
-                    <span style={styles.timelineHintSep}> · </span>
-                  ) : null}
-                  {viewerTimelineHint ? (
-                    <span>{viewerTimelineHint}</span>
-                  ) : null}
-                  {(showCoverageStartHint || sparseActivityWarmup || viewerTimelineHint) && showLoadFromStart && onLoadFromStart ? (
-                    <span style={styles.timelineHintSep}> · </span>
-                  ) : null}
-                  {showLoadFromStart && onLoadFromStart ? (
-                  <button
-                    type="button"
-                    style={styles.streamStartLink}
-                    data-chart-action="true"
-                    disabled={loadFromStartBusy}
-                      title="Expand the activity chart from stream start and jump the player when a VOD is available."
-                      onClick={() => {
-                        onLoadFromStart()
-                      }}
-                    >
-                      {loadFromStartBusy ? 'Loading…' : 'Load full stream chart'}
-                    </button>
-                  ) : null}
-                </>
-              ) : null
-            }
-          />
+        {chartHasMeaningfulData || historyAction ? (
+          <div
+            className="pulse-cov"
+            data-chart-coverage-hint={chartHasMeaningfulData ? 'true' : undefined}
+            data-tone={coverageTone}
+            title={chartHasMeaningfulData ? coverageTitle : undefined}
+          >
+            {chartHasMeaningfulData ? (
+              <>
+                <i aria-hidden="true" />
+                <span className="pulse-cov-t">{coverageWords}</span>
+              </>
+            ) : null}
+            {/* G1: Load full history and its Retry sit on this line, so the chart's top row never wraps. */}
+            {historyAction ? (
+              <button
+                type="button"
+                data-testid="load-full-history"
+                style={styles.streamStartLink}
+                data-chart-action="true"
+                disabled={timelineLoading || demoMode}
+                title={historyAction === 'retry' ? 'Retry loading the whole stream' : 'Load the full stream chart (live polling remains recent)'}
+                onClick={() => requestFullTimeline(historyAction === 'retry')}
+              >
+                {timelineLoading ? 'Loading…' : historyAction === 'retry' ? 'Retry full history' : 'Load full history'}
+              </button>
+            ) : null}
+            {showLoadFromStart && onLoadFromStart ? (
+              <button
+                type="button"
+                style={styles.streamStartLink}
+                data-chart-action="true"
+                disabled={loadFromStartBusy}
+                title="Expand the activity chart from stream start and jump the player when a VOD is available."
+                onClick={() => {
+                  onLoadFromStart()
+                }}
+              >
+                {loadFromStartBusy ? 'Loading…' : 'Load full stream chart'}
+              </button>
+            ) : null}
+          </div>
         ) : null}
         {rollupGapNotice ? <p style={styles.gapNotice}>{rollupGapNotice}</p> : null}
         {topEmotesForChips.length > 0 ? (
@@ -1587,51 +1888,28 @@ export function LiveStatsBand({
         ) : null}
       </div>
     </PulseSectionCard>
+    </>
   )
 }
 
+const NO_HIDDEN_LINES: ReadonlySet<string> = new Set()
+/** The live chart's resting height (29 Nov fix board, S2); in the sidebar it grows with the panel. */
+const LIVE_CHART_HEIGHT = 150
+const LIVE_CHART_MAX_HEIGHT = 216
+/** Panel heights where the sidebar chart starts and stops growing. */
+const PANEL_H_AT_MIN_CHART = 741
+const PANEL_H_AT_MAX_CHART = 950
+
+function chartHeightForPanel(panelHeight: number): number {
+  if (!(panelHeight > PANEL_H_AT_MIN_CHART)) return LIVE_CHART_HEIGHT
+  const t = Math.min(1, (panelHeight - PANEL_H_AT_MIN_CHART) / (PANEL_H_AT_MAX_CHART - PANEL_H_AT_MIN_CHART))
+  return Math.round(LIVE_CHART_HEIGHT + t * (LIVE_CHART_MAX_HEIGHT - LIVE_CHART_HEIGHT))
+}
+/** The plot's resting height floating below the video, where the Now island sits beside it. */
+const WIDE_DOCK_CHART_HEIGHT = 160
+
 const styles: Record<string, CSSProperties> = {
-  metrics: {
-    display: 'grid',
-    gap: 10,
-    gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-    marginBottom: 10,
-    width: '100%',
-    // Tops line up, so a two-line meta under one value leaves the other labels
-    // and values where they are.
-    alignItems: 'start',
-  },
-  metricsSidebar: { gap: 6, gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' },
-  metricsCompact: { gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' },
-  metric: { display: 'grid', gap: 2, minWidth: 0 },
-  metricValueSidebar: { fontSize: 18, lineHeight: 1.05 },
-  metricLabel: {
-    color: theme.textMuted,
-    fontSize: 11,
-    fontWeight: 800,
-    minWidth: 0,
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-  },
-  metricValue: { fontSize: 22, fontWeight: 900, lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' },
-  metricValueRow: { alignItems: 'flex-end', display: 'flex', gap: 5, minWidth: 0, overflow: 'hidden' },
-  // Up to two lines, so "5m change unknown" reads in full in a narrow column;
-  // the ellipsis only comes past line two.
-  metricMeta: {
-    color: theme.textSecondary,
-    display: '-webkit-box',
-    fontSize: 11,
-    fontWeight: 600,
-    lineHeight: '14px',
-    maxHeight: 28,
-    minHeight: 14,
-    minWidth: 0,
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    WebkitBoxOrient: 'vertical',
-    WebkitLineClamp: 2,
-  },
+  nowEmoteImg: { display: 'block', height: 16, objectFit: 'contain', width: 16 },
   trendArrow: { fontSize: 11, fontWeight: 900 },
   chartStatusLane: {
     alignItems: 'center',
@@ -1674,15 +1952,9 @@ const styles: Record<string, CSSProperties> = {
     display: 'grid',
     gap: 4,
   },
-  chartToolbarActions: {
-    alignItems: 'center',
-    display: 'inline-flex',
-    gap: 4,
-  },
   sparklineBlock: {
     display: 'grid',
     gap: 6,
-    marginTop: 8,
     minWidth: 0,
     overflow: 'visible',
     width: '100%',
@@ -1693,15 +1965,6 @@ const styles: Record<string, CSSProperties> = {
     fontWeight: 600,
     lineHeight: 1.35,
     margin: 0,
-  },
-  overlayLegendChipImg: {
-    alignItems: 'center',
-    background: tone('rgba(255, 255, 255, 0.04)'),
-    border: `1px solid ${tone('rgba(255, 255, 255, 0.1)')}`,
-    borderRadius: 6,
-    display: 'inline-flex',
-    flexShrink: 0,
-    padding: '2px 5px',
   },
   overlayLegendEmoteImg: { display: 'block', objectFit: 'contain' },
   chartStack: {
@@ -1715,21 +1978,5 @@ const styles: Record<string, CSSProperties> = {
     flexWrap: 'wrap',
     gap: 8,
     justifyContent: 'flex-end',
-  },
-  expandButton: {
-    background: tone('rgba(255, 255, 255, 0.05)'),
-    border: `1px solid ${tone('rgba(255, 255, 255, 0.12)')}`,
-    borderRadius: 8,
-    color: theme.textSecondary,
-    cursor: 'pointer',
-    fontSize: 12,
-    fontWeight: 800,
-    padding: '5px 8px',
-    whiteSpace: 'nowrap',
-  },
-  expandButtonActive: {
-    background: 'rgba(139, 92, 246, 0.12)',
-    border: '1px solid rgba(167, 139, 250, 0.35)',
-    color: ink('#ddd6fe'),
   },
 }

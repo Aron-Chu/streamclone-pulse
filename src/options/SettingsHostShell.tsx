@@ -1,52 +1,120 @@
-import { useEffect, useId, useMemo, useState, type MouseEvent, type ReactNode } from 'react'
-import type { SettingsHostSection } from '../shared/messages.ts'
-import { FEEDBACK_DETAIL_NEUTRAL, FEEDBACK_DETAIL_PRIVATE, FEEDBACK_FORM_LIVE } from '../shared/feedbackPolicy.ts'
-import { COMMUNITY_LINKS, POLICY_LINKS } from '../shared/portalLinks.ts'
-import { DiscordMark, FeedbackIcon, NewTabArrow } from '../ui/communityIcons.tsx'
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode, type SyntheticEvent } from 'react'
+import { flushSync } from 'react-dom'
+import { POLICY_LINKS } from '../shared/portalLinks.ts'
+import type { PageParts } from '../ui/settingsWindow/sections.tsx'
+import { ROWS, SECTIONS, type RowId } from '../ui/settingsWindow/settingsIndex.ts'
+import { SettingsPage, type PageFrame, type PageSection, type PageSectionId } from '../ui/settingsWindow/SettingsWindow.tsx'
 import { SupporterBanner } from './SupporterCrownBanner.tsx'
 
-export interface HostNavItem {
-  id: SettingsHostSection
-  label: string
+/**
+ * A section of the StreamPulse page, as its address names it. Panel keeps the
+ * page's old address, #pulse, which the worker and older links open; the
+ * window calls it 'panel'.
+ */
+export type PageKey = 'pulse' | 'chart' | 'watch' | 'chat' | 'privacy' | 'updates' | PageSectionId
+
+const toWindow = (key: PageKey): PageSection => key === 'pulse' ? 'panel' : key
+const toKey = (section: PageSection): PageKey => section === 'panel' ? 'pulse' : section
+
+/**
+ * Addresses that name a place inside a section. They stay in the address:
+ * #pulse-background lands on the panel title (PulseBanner.tsx), #moments-history
+ * opens My Moments on History, #moments-storage lights My Moments history in
+ * Privacy & data.
+ */
+const PLACES: ReadonlyMap<string, PageKey> = new Map([['pulse-background', 'pulse'], ['moments-history', 'moments'], ['moments-storage', 'privacy']])
+
+function keys(developer: boolean): PageKey[] {
+  return [...SECTIONS.map(item => toKey(item.id)), 'supporter', 'moments', ...(developer ? ['developer' as const] : [])]
 }
 
-function initialSection(navItems: ReadonlyArray<HostNavItem>): SettingsHostSection {
-  if (typeof window === 'undefined') return navItems[0]?.id ?? 'pulse'
-  // A place inside a section opens that section (#pulse-background: Pulse, Background & motion;
-  // #moments-history: My Moments on History).
-  // Help & Feedback is gone (2026-10-11): an old #help link lands on Updates & Changelog.
-  const hash = window.location.hash.replace(/^#/, '').replace(/^pulse-background$/, 'pulse').replace(/^moments-history$/, 'moments').replace(/^help$/, 'updates')
-  return navItems.some(item => item.id === hash) ? hash as SettingsHostSection : navItems[0]?.id ?? 'pulse'
+export function initialSection(developer = false): PageKey {
+  if (typeof window === 'undefined') return 'pulse'
+  const hash = window.location.hash.replace(/^#/, '')
+  // Help & Feedback is gone (2026-10-11): an old #help link lands on Updates & help.
+  if (hash === 'help') return 'updates'
+  return PLACES.get(hash) ?? (keys(developer).includes(hash as PageKey) ? hash as PageKey : 'pulse')
 }
 
-/** Responsive page shell for the complete extension-owned settings workspace. */
+/** The row an address lights; `focus` when the address changed after the page opened. */
+function landing(focus: boolean): { row: RowId; focus: boolean } | null {
+  return typeof window !== 'undefined' && window.location.hash === '#moments-storage' ? { row: 'history', focus } : null
+}
+
+const noParts = (): PageParts => ({})
+
+/**
+ * The StreamPulse page (board settings-window, Phase 2): the Settings window,
+ * shown as the page itself, with the page's own sections in its sidebar and
+ * its own rows working in place (`useParts`). Each section has an address
+ * (#pulse, #chart, … #moments); Back and Forward move between them.
+ */
 export function SettingsHostShell({
   children,
-  version,
-  navItems = DEFAULT_NAV,
+  developer = false,
+  loadSection,
+  useParts = noParts,
 }: {
-  /** `supporterPerks` is the banner's membership check, shared so the page polls once; undefined until it answers. */
-  children: ReactNode | ((activeSection: SettingsHostSection, supporterPerks: boolean | undefined) => ReactNode)
-  version?: string
-  navItems?: ReadonlyArray<HostNavItem>
+  /**
+   * The section's page-side content: Account & sign-in, My Moments, Developer.
+   * `supporterPerks` is the banner's membership check, shared so the page polls once; undefined until it answers.
+   */
+  children?: ReactNode | ((activeSection: PageKey, supporterPerks: boolean | undefined) => ReactNode)
+  /** Development builds: the Developer section. */
+  developer?: boolean
+  /**
+   * Starts loading a section's code: a promise while it loads, nothing once it
+   * is in (settingsSections.tsx). A section opens when its code is in, and
+   * anything that opens a section starts its load when pointed at or focused.
+   */
+  loadSection?: (section: PageKey) => Promise<void> | undefined
+  /** Builds the page's own rows (a hook: called once per render, always). */
+  useParts?: () => PageParts
 }) {
-  const [activeSection, setActiveSection] = useState<SettingsHostSection>(() => initialSection(navItems))
+  const [activeSection, setActiveSection] = useState<PageKey>(() => initialSection(developer))
+  const [land, setLand] = useState<PageFrame['land']>(null)
+  const requestedSection = useRef<PageKey>()
   const [supporterPerks, setSupporterPerks] = useState<boolean>()
-  const brandIconUrl = useMemo(() => {
-    try {
-      return chrome.runtime.getURL('icons/icon128.png')
-    } catch {
-      return ''
-    }
-  }, [])
+  // Set by a switch from outside the sidebar (the Supporter banner), so focus goes to the new section's tab.
+  const focusTab = useRef(false)
+  const parts = useParts()
+
+  /**
+   * Opens a section now when its code is in. Otherwise it opens the moment the
+   * code arrives, in one step as if it had been there, unless another section
+   * was asked for meanwhile.
+   */
+  function whenReady(section: PageKey, open: () => void): void {
+    requestedSection.current = section
+    const loading = loadSection?.(section)
+    if (!loading) return open()
+    void loading.then(() => {
+      if (requestedSection.current === section) flushSync(open)
+    })
+  }
+
+  /**
+   * Pointing at or focusing anything that opens a section starts loading its
+   * code: a sidebar tab, the Supporter banner, or a link on the page such as
+   * My Moments' Connect account (#supporter).
+   */
+  function preloadSection(event: SyntheticEvent): void {
+    const opener = event.target instanceof Element ? event.target.closest('[data-sw-section], [data-settings-host-banner], a[href^="#"]') : null
+    const id = opener?.getAttribute('data-settings-host-banner') ?? opener?.getAttribute('data-sw-section') ?? opener?.getAttribute('href')?.slice(1)
+    const key = id ? toKey(id as PageSection) : null
+    if (key && keys(developer).includes(key)) void loadSection?.(key)
+  }
 
   useEffect(() => {
-    function syncFromHash(): void {
-      const nextSection = initialSection(navItems)
-      // #pulse-background (#moments-history) stays in the address so Background & motion (History) can open whenever it mounts.
-      const valid = window.location.hash === '#pulse-background' || window.location.hash === '#moments-history' || navItems.some(item => `#${item.id}` === window.location.hash)
-      if (!valid) window.history.replaceState(null, '', `#${nextSection}`)
-      setActiveSection(nextSection)
+    function syncFromHash(event?: Event): void {
+      const nextSection = initialSection(developer)
+      const hash = window.location.hash.replace(/^#/, '')
+      if (!PLACES.has(hash) && hash !== nextSection) window.history.replaceState(null, '', `#${nextSection}`)
+      const place = landing(event !== undefined)
+      whenReady(nextSection, () => {
+        setActiveSection(nextSection)
+        if (place) setLand(place)
+      })
     }
     window.addEventListener('hashchange', syncFromHash)
     window.addEventListener('popstate', syncFromHash)
@@ -55,7 +123,13 @@ export function SettingsHostShell({
       window.removeEventListener('hashchange', syncFromHash)
       window.removeEventListener('popstate', syncFromHash)
     }
-  }, [navItems])
+  }, [developer, loadSection])
+
+  useEffect(() => {
+    if (!focusTab.current) return
+    focusTab.current = false
+    document.querySelector<HTMLElement>('.pulse-sw [role="tab"][aria-selected="true"]')?.focus({ preventScroll: true })
+  }, [activeSection])
 
   function focusSettings(event: MouseEvent<HTMLAnchorElement>): void {
     const target = document.getElementById('settings-content')
@@ -65,110 +139,43 @@ export function SettingsHostShell({
     target.scrollIntoView({ block: 'start' })
   }
 
-  function selectSection(event: MouseEvent<HTMLAnchorElement>, id: SettingsHostSection): void {
-    event.preventDefault()
-    navigateToSection(id)
+  function navigateToSection(id: PageKey): void {
+    whenReady(id, () => {
+      if (activeSection !== id) window.history.pushState(null, '', `#${id}`)
+      setActiveSection(id)
+    })
   }
 
-  function navigateToSection(id: SettingsHostSection): void {
-    if (activeSection !== id) window.history.pushState(null, '', `#${id}`)
-    setActiveSection(id)
-    window.scrollTo({ top: 0, behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
-  }
+  const tabs: PageFrame['tabs'] = [
+    { id: 'supporter', name: ROWS.account.label },
+    { id: 'moments', name: ROWS.moments.label },
+    ...(developer ? [{ id: 'developer' as const, name: 'Developer' }] : []),
+  ]
 
   return (
-    <div className="pulse-host" data-host-active-section={activeSection}>
+    <div className="pulse-host" data-host-active-section={activeSection} onPointerOver={loadSection ? preloadSection : undefined} onFocus={loadSection ? preloadSection : undefined}>
       <a className="pulse-settings-skip-link" href="#settings-content" onClick={focusSettings}>Skip to settings</a>
-
-      <header className="pulse-host-bar">
-        <div className="pulse-host-brand">
-          {brandIconUrl
-            ? <img className="pulse-host-mark" src={brandIconUrl} alt="" width={28} height={28} />
-            : <span className="pulse-host-mark pulse-host-mark-fallback" aria-hidden="true">SP</span>}
-          <span className="pulse-host-titles">
-            <h1>StreamPulse</h1>
-            <span>Extension settings</span>
-          </span>
-        </div>
-        <span className="pulse-host-bar-spacer" />
-        {version ? <span className="pulse-host-version">v{version}</span> : null}
-      </header>
-
-      <div className="pulse-host-body">
-        <div className="pulse-host-rail">
-          <nav className="pulse-host-nav" aria-label="Settings sections">
-            <span className="pulse-host-nav-label">Settings</span>
-            {navItems.map(item => (
-              <a
-                key={item.id}
-                href={`#${item.id}`}
-                aria-current={activeSection === item.id ? 'page' : undefined}
-                onClick={event => selectSection(event, item.id)}
-              >
-                <span className="pulse-host-nav-indicator" aria-hidden="true" />
-                {item.label}
-              </a>
-            ))}
-          </nav>
-          {/* On every section: the community links never move. */}
-          <CommunityCard />
-        </div>
-
-        <div className="pulse-host-main">
-          {/* My Moments is a working page; the banner stays off it. */}
+      <SettingsPage
+        section={toWindow(activeSection)}
+        tabs={tabs}
+        onSection={section => navigateToSection(toKey(section))}
+        parts={parts}
+        land={land}
+        after={<>
+          {/* Under the section's last card, and only while sales are open. My Moments is a working page; the row stays off it. */}
           {activeSection !== 'supporter' && activeSection !== 'moments'
-            ? <SupporterBanner onOpen={() => navigateToSection('supporter')} onPerks={setSupporterPerks} />
+            ? <SupporterBanner onOpen={() => { focusTab.current = true; navigateToSection('supporter') }} onPerks={setSupporterPerks} />
             : null}
-          {typeof children === 'function' ? children(activeSection, supporterPerks) : children}
           <footer className="pulse-host-footer">
             <span>StreamPulse extension settings</span>
             <a href={POLICY_LINKS.support} target="_blank" rel="noopener noreferrer">Support</a>
             <a href={POLICY_LINKS.privacy} target="_blank" rel="noopener noreferrer">Privacy</a>
             <a href={POLICY_LINKS.terms} target="_blank" rel="noopener noreferrer">Terms</a>
           </footer>
-        </div>
-      </div>
+        </>}
+      >
+        {typeof children === 'function' ? children(activeSection, supporterPerks) : children}
+      </SettingsPage>
     </div>
   )
 }
-
-/**
- * The two community links, under the section list on every section. Both
- * open streampulse.stream pages; the Discord invite lives on the website only.
- * A short subline says what each one is before you click: "Public server" for
- * Discord, and for feedback a neutral line until the private form opens
- * (FEEDBACK_FORM_LIVE), then "Private to the team". It is the link's
- * description, so the name stays "Join the Discord" / "Send feedback".
- */
-function CommunityCard() {
-  const id = useId()
-  return (
-    <aside className="pulse-host-community" aria-label="Community">
-      <span className="pulse-host-nav-label">Community</span>
-      <CommunityLink kind="discord" href={COMMUNITY_LINKS.discord} icon={<DiscordMark />} label="Join the Discord" detail="Public server" detailId={`${id}-discord`} />
-      <CommunityLink kind="feedback" href={COMMUNITY_LINKS.feedback} icon={<FeedbackIcon />} label="Send feedback" detail={FEEDBACK_FORM_LIVE ? FEEDBACK_DETAIL_PRIVATE : FEEDBACK_DETAIL_NEUTRAL} detailId={`${id}-feedback`} />
-    </aside>
-  )
-}
-
-function CommunityLink({ kind, href, icon, label, detail, detailId }: { kind: 'discord' | 'feedback'; href: string; icon: ReactNode; label: string; detail: string; detailId: string }) {
-  return (
-    <a className="pulse-host-community-link" data-community-link={kind} href={href} target="_blank" rel="noopener noreferrer" aria-describedby={detailId}>
-      {icon}
-      <span className="pulse-host-community-copy">
-        <span>{label}</span>
-        <small id={detailId} aria-hidden="true">{detail}</small>
-      </span>
-      <span className="pulse-host-community-sr"> (opens in a new tab)</span>
-      <NewTabArrow />
-    </a>
-  )
-}
-
-export const DEFAULT_NAV: ReadonlyArray<HostNavItem> = [
-  { id: 'moments', label: 'My Moments' },
-  { id: 'pulse', label: 'Pulse on Twitch' },
-  { id: 'supporter', label: 'Account & Supporter' },
-  { id: 'privacy', label: 'Privacy & Data' },
-  { id: 'updates', label: 'Updates & Changelog' },
-]

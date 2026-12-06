@@ -10,6 +10,7 @@ import {
   useSupporterAppearance,
   useSupporterAppearanceDetails,
 } from '../src/ui/useSupporterAppearance.ts'
+import { ACCOUNT_REVISION_KEY } from '../src/shared/supporterAccount.ts'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -363,5 +364,71 @@ describe('worker change signals', () => {
     expect(probe()).toMatchObject({ perks: 'off', finish: 'none' })
     act(() => root.unmount())
     host.remove()
+  })
+})
+
+describe('the shared ask', () => {
+  type Listener = (changes: Record<string, chrome.storage.StorageChange>, area: string) => void
+  const listeners = new Set<Listener>()
+  const sent: Array<{ message: { held?: true }; resolve: (reply: unknown) => void; reject: (error: Error) => void }> = []
+  beforeEach(() => {
+    sent.length = 0
+    listeners.clear()
+    vi.stubGlobal('chrome', {
+      runtime: { id: 'test-extension', sendMessage: (message: { held?: true }) => new Promise((resolve, reject) => { sent.push({ message, resolve, reject }) }) },
+      storage: { onChanged: {
+        addListener: (listener: Listener) => listeners.add(listener),
+        removeListener: (listener: Listener) => listeners.delete(listener),
+      } },
+    })
+  })
+  afterEach(() => { vi.unstubAllGlobals() })
+  // The panel header and its wallpaper, each with the default ask.
+  const mountDefault = () => {
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = createRoot(host)
+    function Probe() {
+      const finish = useSupporterAppearance()
+      return <span data-finish={finish ?? 'none'} />
+    }
+    act(() => root.render(<Probe />))
+    return { finish: () => host.querySelector('span')?.getAttribute('data-finish'), unmount: () => { act(() => root.unmount()); host.remove() } }
+  }
+
+  it('sends one ask when the panel and its wallpaper mount together, and both get its answer', async () => {
+    const panel = mountDefault()
+    const wallpaper = mountDefault()
+    await advance(0)
+    expect(sent).toHaveLength(1)
+    await act(async () => { sent[0].resolve(accent()) })
+    expect(panel.finish()).toBe('halo')
+    expect(wallpaper.finish()).toBe('halo')
+    panel.unmount()
+    wallpaper.unmount()
+  })
+
+  it('asks again after a failed ask instead of sharing the failure', async () => {
+    const panel = mountDefault()
+    await advance(0)
+    await act(async () => { sent[0].reject(new Error('worker busy')) })
+    const wallpaper = mountDefault()
+    await advance(0)
+    expect(sent).toHaveLength(2)
+    panel.unmount()
+    wallpaper.unmount()
+  })
+
+  it('never lets a hook mounting after a change signal share an ask that started before it', async () => {
+    const panel = mountDefault()
+    await advance(0)
+    expect(sent).toHaveLength(1)
+    await act(async () => { for (const listener of listeners) listener({ [ACCOUNT_REVISION_KEY]: { newValue: 'x' } }, 'local') })
+    const wallpaper = mountDefault()
+    await advance(0)
+    expect(sent).toHaveLength(2)
+    expect(sent[1].message.held).toBeUndefined()
+    panel.unmount()
+    wallpaper.unmount()
   })
 })

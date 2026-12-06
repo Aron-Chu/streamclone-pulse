@@ -123,17 +123,24 @@ export interface LiveStats {
   viewersStale: boolean
   /** Signed change in viewers over the last DELTA_WINDOW_MINUTES, or null if unknown. */
   viewerDelta5m: number | null
-  /** Chat messages in the most recent completed minute. */
-  chatPerMin1m: number
-  /** Average chat messages/minute over the last DELTA_WINDOW_MINUTES completed minutes. */
-  chatPerMin5m: number
+  /**
+   * Chat messages in the most recent completed minute, or null when no minute
+   * is complete or its chat count was left out (unknown, shown as "—").
+   */
+  chatPerMin1m: number | null
+  /**
+   * Average chat messages/minute over the last DELTA_WINDOW_MINUTES completed
+   * minutes whose chat count is known, or null when none is.
+   */
+  chatPerMin5m: number | null
+  /** Stable while either chat figure is unknown. */
   chatTrend: TrendDirection
   /** Emotes/min split by provider for the most recent completed minute (Req 18.1). */
   emoteProviderRates: EmoteProviderRate[]
   /** Whether at least one provider reported emote activity this minute. */
   hasProviderSplit: boolean
-  /** Total emotes/min for the most recent completed minute. */
-  totalEmotePerMin: number
+  /** Total emotes/min for the most recent completed minute, or null when unknown. */
+  totalEmotePerMin: number | null
   /** Up to MAX_TOP_EMOTES top emotes with images. */
   topEmotes: LiveTopEmote[]
   confidence: LiveConfidenceState
@@ -152,6 +159,12 @@ function isCompletedRollup(r: LiveStatsRollup): boolean {
     (r.chatCount ?? 0) > 0 ||
     (r.totalEmoteCount ?? 0) > 0
   )
+}
+
+/** A count the backend sent (clamped at 0), or null when it left the count out. */
+function measuredCount(value: number | undefined): number | null {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null
+  return Math.max(0, value)
 }
 
 function viewerOf(r: LiveStatsRollup): number | null {
@@ -325,18 +338,26 @@ export function deriveLiveStats(input: LiveStatsInput): LiveStats {
     }
   }
 
-  const chatPerMin1m = last ? Math.max(0, Math.round(last.chatCount ?? 0)) : 0
+  // Guardrail policy, "Quiet, not recorded, unknown": a left-out count is
+  // unknown (null, shown as "—"), never a measured 0.
+  const lastChat = last ? measuredCount(last.chatCount) : null
+  const chatPerMin1m = lastChat != null ? Math.round(lastChat) : null
 
-  const lastFive = completed.slice(-DELTA_WINDOW_MINUTES)
+  const knownChat = completed
+    .slice(-DELTA_WINDOW_MINUTES)
+    .map(r => measuredCount(r.chatCount))
+    .filter((count): count is number => count != null)
   const chatPerMin5m =
-    lastFive.length > 0
-      ? lastFive.reduce((sum, r) => sum + Math.max(0, r.chatCount ?? 0), 0) / lastFive.length
-      : 0
+    knownChat.length > 0
+      ? knownChat.reduce((sum, count) => sum + count, 0) / knownChat.length
+      : null
 
-  const chatTrend = computeTrend(chatPerMin1m, chatPerMin5m)
+  const chatTrend =
+    chatPerMin1m != null && chatPerMin5m != null ? computeTrend(chatPerMin1m, chatPerMin5m) : 'stable'
 
   const emoteProviderRates = splitEmoteProviderRates(last)
-  const totalEmotePerMin = last ? Math.max(0, Math.round(last.totalEmoteCount ?? 0)) : 0
+  const lastEmotes = last ? measuredCount(last.totalEmoteCount) : null
+  const totalEmotePerMin = lastEmotes != null ? Math.round(lastEmotes) : null
 
   const topEmotes = (input.topEmotes ?? [])
     .filter(e => (e.count ?? 0) >= 0)
@@ -349,10 +370,11 @@ export function deriveLiveStats(input: LiveStatsInput): LiveStats {
     viewersStale,
     viewerDelta5m,
     chatPerMin1m,
-    chatPerMin5m: Math.round(chatPerMin5m * 10) / 10,
+    chatPerMin5m: chatPerMin5m != null ? Math.round(chatPerMin5m * 10) / 10 : null,
     chatTrend,
     emoteProviderRates,
-    hasProviderSplit: emoteProviderRates.length > 0,
+    // A split needs two sources: one alone would repeat the headline ("Other 13" under 13).
+    hasProviderSplit: emoteProviderRates.length > 1,
     totalEmotePerMin,
     topEmotes,
     confidence: liveConfidenceState(input),

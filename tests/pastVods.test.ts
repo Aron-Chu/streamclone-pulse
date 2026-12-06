@@ -64,6 +64,9 @@ describe('formatPastVodDuration', () => {
   it('formats hours and minutes', () => {
     expect(formatPastVodDuration(252)).toBe('4h 12m')
     expect(formatPastVodDuration(45)).toBe('45m')
+    // The panel header's format: minutes padded once there are hours.
+    expect(formatPastVodDuration(60)).toBe('1h 00m')
+    expect(formatPastVodDuration(125)).toBe('2h 05m')
   })
 })
 

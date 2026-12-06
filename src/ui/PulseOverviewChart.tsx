@@ -20,6 +20,7 @@ import { activityAxisBoundsFromZero, overlaySeriesAxisMax } from './chatActivity
 import type { EmoteOverlaySeries } from './chatActivityEmotes.ts'
 import { recapPinHeads } from './recapPins.ts'
 import { CHART_BAR_ALPHA, CHART_INTERACTION, CHART_THEME, hexToRgba } from './chartTheme.ts'
+import { areaPath, chartLookCss, useChartLook } from './chartLook.ts'
 import {
   barDisplayAxisMax,
   chartBarBucketOpacity,
@@ -32,22 +33,28 @@ import {
   rollupsToChartMinuteRollups,
   seriesMax,
   smoothLinePathInBand,
+  peakEnvelopeSeriesValues,
   smoothNullableSeriesValues,
   smoothSeriesValues,
   trendSmoothingWindow,
 } from './chartRollupUtils.ts'
-import { prefersReducedMotion } from './motion/useSmoothedScalar.ts'
+import { prefersReducedMotion } from './motion/useReducedMotion.ts'
+import { useEasedHeadroom, useNewMinuteSlide, useViewEpoch } from './chartHeadroom.ts'
+import { useExitPresence } from './useExitPresence.ts'
+import { useLineReshape } from './chartLineReshape.ts'
 import { eventPathIncludesNode, onOutsidePointerDown, usePulsePortalRoot } from './pulsePortalContext.ts'
-import { EXTENSION_CHART_MAX_POINTS, nearestRollupIndex } from './extensionChartPoints.ts'
+import { EXTENSION_CHART_MAX_POINTS, emoteLaneAxisMax, nearestRollupIndex } from './extensionChartPoints.ts'
 import { panDeltaSecondsFromPointer } from './chartPanMath.ts'
-import { FOLLOW_LIVE_EPSILON_SECONDS, MIN_VIEWPORT_SECONDS, bucketRollups, viewportBucketRanges, wheelZoom, zoomViewport, panViewport, type ChartViewport } from './chartViewport.ts'
+import { FOLLOW_LIVE_EPSILON_SECONDS, MIN_VIEWPORT_SECONDS, bucketLanePeaks, bucketRollups, viewportBucketRanges, wheelZoom, zoomViewport, panViewport, type ChartViewport } from './chartViewport.ts'
 import {
   chartMomentMarkerKey,
   chartMomentMarkerPresentation,
   chartMomentMarkerY,
+  chartSpikeLeadEmote,
   MAX_CHART_MOMENT_MARKERS,
   selectVisibleChartMomentPeaks,
 } from './chartMomentMarkers.ts'
+import { PulseEmoteImg } from './PulseEmoteImg.tsx'
 
 export interface PulseOverviewChartProps {
   rollups: ExtensionRollup[]
@@ -85,6 +92,8 @@ export interface PulseOverviewChartProps {
   loading?: boolean
   isLive?: boolean
   emoteSyncTone?: 'ok' | 'warn' | 'muted'
+  /** The chat bars' top, in messages a minute, for a scale shown outside the chart (the live legend); null with no chat. */
+  onChatScaleChange?: (top: number | null) => void
   overlayLines?: EmoteOverlaySeries[]
   /** Backend-authored top moments; the owning surface controls visibility. */
   peakMarkers?: readonly ExtensionPeak[]
@@ -103,6 +112,8 @@ export interface PulseOverviewChartProps {
   viewport?: ChartViewport
   coverageStartSeconds?: number
   onViewportChange?: (viewport: ChartViewport) => void
+  /** While a wheel zoom eases, the view it is headed for; null once the chart draws it or the zoom stops. The zoom row follows it at once. */
+  onWheelZoomTarget?: (target: ChartViewport | null) => void
   onJumpToOffset?: (offsetSeconds: number) => void
   backendUrl?: string
   /** Reset ephemeral chart interaction when the live stream/channel changes. */
@@ -127,6 +138,9 @@ export function isChartActionPointerTarget(event: Pick<PointerEvent, 'composedPa
 }
 
 const DEFAULT_WIDTH = 320
+// The last measured width. A remount (panel reopen, a placement change)
+// starts there, so the first render is already the right size.
+let lastMeasuredWidth: number | null = null
 const DEFAULT_HEIGHT = 160
 const PAD_LEFT = 4
 const PAD_RIGHT = 12
@@ -145,6 +159,56 @@ const SIDEBAR_EMOTE_BARS_FRACTION = 0.32
 const ACTIVITY_CHAT_FRACTION_EXPANDED = 0.62
 const ACTIVITY_EMOTE_BARS_FRACTION_EXPANDED = 0.26
 const RESTING_TREND_STROKE = 2
+/** The viewer line under the chat bars: 1.25 px at 88%, readable on the dark well (29 Nov fix board, C2). */
+const VIEWER_LINE_STROKE = 1.25
+const VIEWER_LINE_OPACITY = 0.88
+/** A wheel tick eases to its zoom over this long (Z1). Reduced motion stays instant. */
+const WHEEL_EASE_MS = 180
+/** What a wheel zoom moves by transform while it eases: the marks drawn along the time axis. */
+const ZOOM_MARKS = '[data-chart-viewer-line],[data-chart-signal-group],path[data-chart-path-state],[data-chart-no-data],[data-chart-selection-band],[data-chart-playhead],[data-game-highlight],[data-viewer-sample-marker] line'
+
+interface WheelEase {
+  frame: number
+  target: ChartViewport
+  /** Where the ease has got to. */
+  emitted: ChartViewport
+  /** The view the marks are drawn for while a transform eases them; null hands each frame up instead. */
+  drawn: ChartViewport | null
+}
+
+const sameView = (a: ChartViewport, b: ChartViewport): boolean =>
+  Math.abs(a.startSeconds - b.startSeconds) <= 0.5 && Math.abs(a.endSeconds - b.endSeconds) <= 0.5
+
+/** The offsets at a view's plot edges, its first and last drawn points, as the chart lays them out. */
+function drawnSpan(source: ExtensionRollup[], view: ChartViewport): ChartViewport | null {
+  const points = bucketRollups(source, viewportBucketRanges(source, view, EXTENSION_CHART_MAX_POINTS))
+  const first = points[0]?.offsetSeconds
+  const last = points[points.length - 1]?.offsetSeconds
+  return first != null && last != null && last - first >= 1 ? { startSeconds: first, endSeconds: last } : null
+}
+
+/** Lays the marks drawn across `drawn` out as `view` would draw them: x' = a·x + b along the plot. */
+function paintZoom(svg: SVGSVGElement, extra: Element | null, painted: Set<Element>, drawn: ChartViewport, view: ChartViewport, plotWidth: number): void {
+  const span = view.endSeconds - view.startSeconds
+  const a = (drawn.endSeconds - drawn.startSeconds) / span
+  const b = PAD_LEFT - a * PAD_LEFT + (drawn.startSeconds - view.startSeconds) * plotWidth / span
+  const matrix = `matrix(${a.toFixed(5)} 0 0 1 ${b.toFixed(2)} 0)`
+  svg.setAttribute('data-chart-zooming', '')
+  for (const node of [...svg.querySelectorAll(ZOOM_MARKS), ...(extra ? [extra] : [])]) {
+    node.setAttribute('transform', matrix)
+    painted.add(node)
+  }
+}
+
+function clearZoom(svg: SVGSVGElement | null, painted: Set<Element>): void {
+  for (const node of painted) node.removeAttribute('transform')
+  painted.clear()
+  if (!svg?.hasAttribute('data-chart-zooming')) return
+  // Held one more frame, so the redrawn view lands without a glide (theme.ts).
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (painted.size === 0) svg.removeAttribute('data-chart-zooming')
+  }))
+}
 const CHAT_TREND_STROKE = RESTING_TREND_STROKE
 const EMOTE_TREND_STROKE = RESTING_TREND_STROKE
 const TRACE_LANE_MIN_HEIGHT = 16
@@ -161,10 +225,14 @@ const CHART_SELECTION_PIN_WASH = 'rgba(var(--pulse-accent-rgb, 139, 92, 246), 0.
 const CHART_SELECTION_PREVIEW_WASH = 'rgba(var(--pulse-accent-rgb, 139, 92, 246), 0.09)'
 const CHART_SELECTION_PREVIEW_MIN_WIDTH = 6
 const CHART_SELECTION_PIN_MIN_WIDTH = 8
+/** An emote spike's face and the panel-coloured tile behind it (a 2 px ring). */
+const SPIKE_FACE_SIZE = 14
+const SPIKE_FACE_TILE = 18
+/** An unpicked emote line stays this long to fade out (`.pulse-chart-trace-leave`). */
+const TRACE_LEAVE_MS = 150
 // Hover chrome fades in/out with one short ease-out; plotted data geometry is
 // always immediate (no line morphing, no delayed data animation).
-const MARKER_FADE_MS = 160
-const MARKER_FADE_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)'
+const MARKER_FADE = 'opacity var(--pulse-motion-interactive) var(--pulse-ease-standard)'
 const PLOT_DRAG_THRESHOLD_PX = 5
 const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
@@ -326,6 +394,66 @@ type SignalBar = {
   hasValue: boolean
 }
 
+const SIGNAL_BAR_REST_ALPHA = { emotes: 0.18, chat: 0.08 } as const
+
+type SignalBarHighlight = 'locked' | 'hovered' | 'idle'
+
+/** A bar's opacity for its state. Every resting bar of a lane shares one look. */
+function signalBarOpacity(
+  state: SignalBarHighlight,
+  hasValue: boolean,
+  seriesKey: 'chat' | 'emotes',
+  focusedSeriesKey: string | null,
+): number {
+  const base = state === 'locked'
+    ? 0.98
+    : state === 'hovered'
+      ? (hasValue ? 0.84 : 0.5)
+      : !hasValue
+        ? CHART_BAR_ALPHA.empty
+        // Bars show only while some bucket is active (pointer, preview or pin),
+        // so a resting bar always takes the dimmed step of a bucket that is not
+        // the active one.
+        : chartBarBucketOpacity({ index: 0, activeIndex: 1, baseOpacity: SIGNAL_BAR_REST_ALPHA[seriesKey] })
+  return seriesFocusOpacity(focusedSeriesKey, seriesKey, base)
+}
+
+/**
+ * The hover bar draws over its resting bar, which stays in the lane's shape,
+ * so it takes the opacity that makes the two read as one hovered bar.
+ */
+function signalHoverBarOpacity(hasValue: boolean, seriesKey: 'chat' | 'emotes', focusedSeriesKey: string | null): number {
+  const hovered = signalBarOpacity('hovered', hasValue, seriesKey, focusedSeriesKey)
+  const resting = signalBarOpacity('idle', hasValue, seriesKey, focusedSeriesKey)
+  const layer = resting >= 1 ? 0 : (hovered - resting) / (1 - resting)
+  return Math.round(Math.min(1, Math.max(0, layer)) * 10_000) / 10_000
+}
+
+const barCoord = (value: number): number => Math.round(value * 100) / 100
+
+function signalBarSubpath(bar: SignalBar): string {
+  return `M${barCoord(bar.x)} ${barCoord(bar.y)}h${barCoord(bar.width)}v${barCoord(bar.height)}h${barCoord(-bar.width)}z`
+}
+
+/**
+ * Writes an attribute only when it changes, so a pointer move that stays in
+ * its bucket touches nothing and a new bucket touches only what moved.
+ */
+function setChartAttr(node: Element | null | undefined, name: string, value: string | number | null | undefined): void {
+  if (!node) return
+  if (value == null) {
+    if (node.hasAttribute(name)) node.removeAttribute(name)
+    return
+  }
+  const next = String(value)
+  if (node.getAttribute(name) !== next) node.setAttribute(name, next)
+}
+
+/**
+ * One activity lane: its resting bars as two shapes (with a value, empty), the
+ * pinned bar on its own, and one hover bar that the pointer layer moves over
+ * the resting bar it lights. Hover never rewrites the shapes.
+ */
 const SignalBarLane = memo(function SignalBarLane({
   bars,
   seriesKey,
@@ -333,7 +461,7 @@ const SignalBarLane = memo(function SignalBarLane({
   pinIndex,
   activeIndex,
   focusedSeriesKey,
-  restAlpha,
+  hoverBarRef,
 }: {
   bars: SignalBar[]
   seriesKey: 'chat' | 'emotes'
@@ -341,42 +469,74 @@ const SignalBarLane = memo(function SignalBarLane({
   pinIndex: number | null
   activeIndex: number | null
   focusedSeriesKey: string | null
-  restAlpha: number
+  hoverBarRef: RefObject<SVGRectElement>
 }) {
+  const shapes = useMemo(() => {
+    let value = ''
+    let empty = ''
+    bars.forEach((bar, index) => {
+      if (index === pinIndex) return
+      if (bar.hasValue) value += signalBarSubpath(bar)
+      else empty += signalBarSubpath(bar)
+    })
+    return { value, empty }
+  }, [bars, pinIndex])
+  const pinBar = pinIndex != null ? bars[pinIndex] : undefined
+  // React places the hover bar for a committed preview; the pointer layer
+  // moves it for the pointer's bucket.
+  const hoverIndex = activeIndex != null && activeIndex !== pinIndex && bars[activeIndex] ? activeIndex : null
+  const hoverBar = hoverIndex != null ? bars[hoverIndex] : undefined
   return (
     <>
-      {bars.map((bar, index) => {
-        const { key, hasValue: _hasValue, ...geometry } = bar
-        const state = pinIndex === index
-          ? 'locked'
-          : activeIndex === index
-            ? 'hovered'
-            : 'idle'
-        const base = (() => {
-          if (state === 'locked') return 0.98
-          if (state === 'hovered') return bar.hasValue ? 0.84 : 0.5
-          if (!bar.hasValue) return CHART_BAR_ALPHA.empty
-          return chartBarBucketOpacity({
-            index,
-            activeIndex,
-            baseOpacity: restAlpha,
-            highlightOpacity: Math.min(1, restAlpha * 2.4),
-          })
-        })()
-        const opacity = seriesFocusOpacity(focusedSeriesKey, seriesKey, base)
-        return (
-          <rect
-            key={key}
-            {...geometry}
-            data-chart-signal-bar={seriesKey}
-            data-chart-bucket-index={index}
-            data-chart-bar-highlight={state}
-            fill={color}
-            opacity={opacity}
-            pointerEvents="none"
-          />
-        )
-      })}
+      {shapes.value ? (
+        <path
+          d={shapes.value}
+          data-chart-signal-bar={seriesKey}
+          data-chart-bar-set="value"
+          fill={color}
+          opacity={signalBarOpacity('idle', true, seriesKey, focusedSeriesKey)}
+          pointerEvents="none"
+        />
+      ) : null}
+      {shapes.empty ? (
+        <path
+          d={shapes.empty}
+          data-chart-signal-bar={seriesKey}
+          data-chart-bar-set="empty"
+          fill={color}
+          opacity={signalBarOpacity('idle', false, seriesKey, focusedSeriesKey)}
+          pointerEvents="none"
+        />
+      ) : null}
+      {pinBar ? (
+        <rect
+          x={pinBar.x}
+          y={pinBar.y}
+          width={pinBar.width}
+          height={pinBar.height}
+          data-chart-signal-bar={seriesKey}
+          data-chart-bucket-index={pinIndex ?? undefined}
+          data-chart-bar-highlight="locked"
+          fill={color}
+          opacity={signalBarOpacity('locked', pinBar.hasValue, seriesKey, focusedSeriesKey)}
+          pointerEvents="none"
+        />
+      ) : null}
+      <rect
+        ref={hoverBarRef}
+        x={hoverBar?.x ?? 0}
+        y={hoverBar?.y ?? 0}
+        width={hoverBar?.width ?? 0}
+        height={hoverBar?.height ?? 0}
+        display={hoverBar ? undefined : 'none'}
+        data-chart-signal-bar={seriesKey}
+        data-chart-bar-hover="true"
+        data-chart-bucket-index={hoverIndex ?? undefined}
+        data-chart-bar-highlight="hovered"
+        fill={color}
+        opacity={hoverBar ? signalHoverBarOpacity(hoverBar.hasValue, seriesKey, focusedSeriesKey) : 0}
+        pointerEvents="none"
+      />
     </>
   )
 })
@@ -419,8 +579,11 @@ function PulseOverviewChartImpl({
   viewport: externalViewport,
   coverageStartSeconds = 0,
   onViewportChange,
+  onWheelZoomTarget,
   interactionResetKey,
   playheadOffsetSeconds,
+  backendUrl = '',
+  onChatScaleChange,
 }: PulseOverviewChartProps) {
   const chartId = useId().replace(/:/g, '')
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -453,11 +616,14 @@ function PulseOverviewChartImpl({
     },
     [visibleRollups, fullIndexByOffset],
   )
-  const [width, setWidth] = useState(DEFAULT_WIDTH)
-  const viewerStartLabelRef = useRef<SVGTextElement | null>(null)
+  const [width, setWidth] = useState(() => lastMeasuredWidth ?? DEFAULT_WIDTH)
+  // Until the first measure, the series are not drawn: drawing them at a
+  // guessed width and again at the real one doubled the panel's open cost.
+  const [widthKnown, setWidthKnown] = useState(
+    () => lastMeasuredWidth != null || typeof ResizeObserver === 'undefined',
+  )
   const viewerEndLabelRef = useRef<SVGTextElement | null>(null)
   const viewerLabelPlacementRef = useRef<(() => void) | null>(null)
-  const [viewerLabelStackHeight, setViewerLabelStackHeight] = useState(0)
   const [activeMomentMarkerKey, setActiveMomentMarkerKey] = useState<string | null>(null)
   // Pointer previews are committed to lightweight SVG chrome imperatively
   // (Aug-16 hover shell): keeping them out of React prevents every hovered
@@ -465,9 +631,25 @@ function PulseOverviewChartImpl({
   const hoverIndexRef = useRef<number | null>(null)
   const chartHoverActiveRef = useRef(false)
   const [chartHoverActive, setChartHoverActive] = useState(false)
-  const [hoveredBucketIndex, setHoveredBucketIndex] = useState<number | null>(null)
+  // Bar indexes the pointer layer has repainted away from React's values.
+  const emoteHoverBarRef = useRef<SVGRectElement | null>(null)
+  const chatHoverBarRef = useRef<SVGRectElement | null>(null)
+  const previewColumnRef = useRef<SVGRectElement | null>(null)
   const interactionLayerRef = useRef<SVGGElement | null>(null)
+  // Settings → Chart: a stylesheet for the look, and two layers drawn here.
+  const look = useChartLook()
+  const lookCss = useMemo(() => chartLookCss(look), [look])
+  const dimRef = useRef<SVGRectElement | null>(null)
   const emoteBarsGroupRef = useRef<SVGGElement | null>(null)
+  // E1: each lane's resting and minute lines (and their areas) reshape into each other.
+  const emoteRestLineRef = useRef<SVGPathElement | null>(null)
+  const emoteDetailLineRef = useRef<SVGPathElement | null>(null)
+  const emoteRestAreaRef = useRef<SVGPathElement | null>(null)
+  const emoteDetailAreaRef = useRef<SVGPathElement | null>(null)
+  const chatRestLineRef = useRef<SVGPathElement | null>(null)
+  const chatDetailLineRef = useRef<SVGPathElement | null>(null)
+  const chatRestAreaRef = useRef<SVGPathElement | null>(null)
+  const chatDetailAreaRef = useRef<SVGPathElement | null>(null)
   const chatBarsGroupRef = useRef<SVGGElement | null>(null)
   const svgRef = useRef<SVGSVGElement | null>(null)
   const pendingHoverTargetRef = useRef<{ clientX: number; clientY: number } | null>(null)
@@ -490,8 +672,60 @@ function PulseOverviewChartImpl({
   // Latest viewport state for the native non-passive wheel listener below.
   // React registers root wheel listeners as passive, so onWheel preventDefault()
   // is ignored and zoom gestures would scroll the host Twitch page.
-  const wheelStateRef = useRef({ onViewportChange, internalViewport, durationSeconds, width, coverageStartSeconds })
-  wheelStateRef.current = { onViewportChange, internalViewport, durationSeconds, width, coverageStartSeconds }
+  const wheelState = {
+    onViewportChange,
+    onWheelZoomTarget,
+    internalViewport,
+    durationSeconds,
+    width,
+    coverageStartSeconds,
+    reducedMotion,
+    external: externalViewport != null,
+    source: sourceRollups,
+    /** Where the drawn marks sit now: the first and last drawn points' offsets. */
+    layout: visibleRollups.length > 1 && visibleRollups[visibleRollups.length - 1]!.offsetSeconds - visibleRollups[0]!.offsetSeconds >= 1
+      ? { startSeconds: visibleRollups[0]!.offsetSeconds, endSeconds: visibleRollups[visibleRollups.length - 1]!.offsetSeconds }
+      : null,
+  }
+  const wheelStateRef = useRef(wheelState)
+  wheelStateRef.current = wheelState
+  // The wheel zoom in flight. It eases the drawn marks by transform and hands the
+  // view up once, when it lands, so the chart redraws once per zoom, not per frame.
+  const wheelEaseRef = useRef<WheelEase | null>(null)
+  const zoomMarksRef = useRef(new Set<Element>())
+  // These read refs only, so the wheel listener can hold an older copy.
+  const paintWheelEase = (view: ChartViewport): void => {
+    const svg = svgRef.current
+    const state = wheelStateRef.current
+    const to = drawnSpan(state.source, view)
+    if (svg && state.layout && to) {
+      paintZoom(svg, previewColumnRef.current, zoomMarksRef.current, state.layout, to, Math.max(1, state.width - PAD_LEFT - PAD_RIGHT))
+    }
+  }
+  const landWheelEase = (ease: WheelEase): void => {
+    if (ease.drawn) paintWheelEase(ease.target)
+    if (ease.drawn && sameView(ease.drawn, ease.target)) {
+      clearZoom(svgRef.current, zoomMarksRef.current)
+      wheelStateRef.current.onWheelZoomTarget?.(null)
+      return
+    }
+    wheelStateRef.current.onViewportChange?.(ease.target)
+    // The redraw clears the transform (below); this covers a view the host does not take.
+    if (ease.drawn) setTimeout(() => {
+      if (wheelEaseRef.current) return
+      clearZoom(svgRef.current, zoomMarksRef.current)
+      wheelStateRef.current.onWheelZoomTarget?.(null)
+    }, 300)
+  }
+  /** A press mid-zoom lands it first, so a drag starts from where the zoom was headed. */
+  const finishWheelEase = (): ChartViewport | null => {
+    const ease = wheelEaseRef.current
+    if (!ease) return null
+    cancelAnimationFrame(ease.frame)
+    wheelEaseRef.current = null
+    landWheelEase(ease)
+    return ease.target
+  }
 
   useIsomorphicLayoutEffect(() => {
     const node = containerRef.current
@@ -510,26 +744,96 @@ function PulseOverviewChartImpl({
         0,
         1,
       )
+      // Mid-ease, the next tick builds on where the zoom is headed, so ticks merge and a fast
+      // scroll lands where instant ticks would.
+      const easing = wheelEaseRef.current
+      const base = easing ? easing.target : state.internalViewport
       const anchorSeconds =
-        state.internalViewport.startSeconds +
-        fraction * (state.internalViewport.endSeconds - state.internalViewport.startSeconds)
-      state.onViewportChange(
-        wheelZoom({
-          viewport: state.internalViewport,
-          deltaY: event.deltaY,
-          deltaMode: event.deltaMode,
-          anchorSeconds,
-          durationSeconds: state.durationSeconds,
-          coverageStartSeconds: state.coverageStartSeconds,
-        }),
-      )
+        base.startSeconds +
+        fraction * (base.endSeconds - base.startSeconds)
+      const target = wheelZoom({
+        viewport: base,
+        deltaY: event.deltaY,
+        deltaMode: event.deltaMode,
+        anchorSeconds,
+        durationSeconds: state.durationSeconds,
+        coverageStartSeconds: state.coverageStartSeconds,
+      })
+      if (easing) cancelAnimationFrame(easing.frame)
+      if (state.reducedMotion || prefersReducedMotion() || typeof requestAnimationFrame !== 'function') {
+        wheelEaseRef.current = null
+        clearZoom(svgRef.current, zoomMarksRef.current)
+        if (easing?.drawn) state.onWheelZoomTarget?.(null)
+        state.onViewportChange(target)
+        return
+      }
+      const from = easing ? easing.emitted : state.internalViewport
+      // Moment markers are drawn faces a transform would stretch: with them shown, each frame redraws.
+      const transform = state.external && state.layout != null && !svgRef.current?.querySelector('[data-chart-moment-markers]')
+      let drawn = transform ? easing?.drawn ?? state.internalViewport : null
+      // Zooming out: draw both ends once, then ease inside them.
+      const widen = drawn != null && (target.startSeconds < drawn.startSeconds || target.endSeconds > drawn.endSeconds)
+      if (!drawn) clearZoom(svgRef.current, zoomMarksRef.current)
+      else if (widen) {
+        drawn = { startSeconds: Math.min(from.startSeconds, target.startSeconds), endSeconds: Math.max(from.endSeconds, target.endSeconds) }
+      }
+      const startedAt = performance.now()
+      const ease: WheelEase = { frame: 0, target, emitted: from, drawn }
+      const step = (now: number) => {
+        if (wheelEaseRef.current !== ease) return
+        const progress = clampNumber((now - startedAt) / WHEEL_EASE_MS, 0, 1)
+        const eased = 1 - Math.pow(1 - progress, 3)
+        const next = progress >= 1 ? target : {
+          startSeconds: from.startSeconds + (target.startSeconds - from.startSeconds) * eased,
+          endSeconds: from.endSeconds + (target.endSeconds - from.endSeconds) * eased,
+        }
+        ease.emitted = next
+        if (progress >= 1) {
+          wheelEaseRef.current = null
+          landWheelEase(ease)
+          return
+        }
+        ease.frame = requestAnimationFrame(step)
+        if (ease.drawn) paintWheelEase(next)
+        else wheelStateRef.current.onViewportChange?.(next)
+      }
+      wheelEaseRef.current = ease
+      // The zoom row shows where the wheel is headed now, while the drawn marks ease there.
+      if (drawn) state.onWheelZoomTarget?.(target)
+      if (widen && drawn) state.onViewportChange(drawn)
+      ease.frame = requestAnimationFrame(step)
     }
     node.addEventListener('wheel', handleWheel, { passive: false })
     return () => node.removeEventListener('wheel', handleWheel)
     // The loading/empty branches and the plotted branch render different
     // container nodes. Rebind after the chart node replaces the placeholder;
     // otherwise the first live-data render loses the non-passive wheel guard.
-  }, [loading, visibleRollups.length])
+  }, [loading, widthKnown, visibleRollups.length])
+
+  useIsomorphicLayoutEffect(() => {
+    const ease = wheelEaseRef.current
+    if (ease?.drawn && sameView(internalViewport, ease.drawn)) {
+      // The wider draw landed: lay its marks where the ease has got to, before paint.
+      paintWheelEase(ease.emitted)
+      return
+    }
+    if (ease && !sameView(internalViewport, ease.drawn ?? ease.emitted)) {
+      cancelAnimationFrame(ease.frame)
+      wheelEaseRef.current = null
+    }
+    if (!wheelEaseRef.current) clearZoom(svgRef.current, zoomMarksRef.current)
+    // The view is drawn (or the ease was dropped): the zoom row reads the drawn view again, in this same commit.
+    if (!wheelEaseRef.current?.drawn) wheelStateRef.current.onWheelZoomTarget?.(null)
+    // paintWheelEase reads refs only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [internalViewport.startSeconds, internalViewport.endSeconds])
+
+  useEffect(() => () => {
+    const ease = wheelEaseRef.current
+    if (ease) cancelAnimationFrame(ease.frame)
+    wheelEaseRef.current = null
+    if (ease?.drawn) wheelStateRef.current.onWheelZoomTarget?.(null)
+  }, [])
 
   useIsomorphicLayoutEffect(() => {
     const node = containerRef.current
@@ -543,7 +847,10 @@ function PulseOverviewChartImpl({
       lastRounded = next
       captureBoundsRef.current = null
       // Tiny pre-layout widths (e.g. 1px) make plotWidth = width-pads = -15 and SVG rects throw.
-      setWidth(next >= minPlotWidth ? next : DEFAULT_WIDTH)
+      const usable = next >= minPlotWidth ? next : DEFAULT_WIDTH
+      if (next >= minPlotWidth) lastMeasuredWidth = next
+      setWidth(usable)
+      setWidthKnown(true)
     }
     const observer = new ResizeObserver(entries => {
       const next = entries[0]?.contentRect.width
@@ -557,7 +864,6 @@ function PulseOverviewChartImpl({
   useEffect(() => {
     chartHoverActiveRef.current = false
     setChartHoverActive(false)
-    setHoveredBucketIndex(null)
     return () => {
       if (hoverFrameRef.current != null) {
         cancelAnimationFrame(hoverFrameRef.current)
@@ -569,7 +875,7 @@ function PulseOverviewChartImpl({
       suppressNextClickRef.current = false
       if (hoverIndexRef.current != null) {
         hoverIndexRef.current = null
-        applyInspectionDOM(null)
+        paintInspection(null)
         hoverOffsetChangeRef.current?.(null)
       }
     }
@@ -639,14 +945,19 @@ function PulseOverviewChartImpl({
     || viewerLaneExpected
     || viewerPeak != null
   )
+  // Each lane draws its own busiest minute per bucket; `rollups` keeps the
+  // bucket's real minute for the readout, pins, markers and viewer line.
   const chat = useMemo(
-    () => rollups.map(point => (point.missing ? null : (point.chatCount ?? 0) || null)),
-    [rollups],
+    () => bucketLanePeaks(sourceRollups, visibleRanges, point => point.chatCount ?? 0),
+    [sourceRollups, visibleRanges],
   )
   const emotes = useMemo(
-    () => rollups.map(point => (point.missing ? null : minuteEmoteTotal(point) || null)),
-    [rollups],
+    () => bucketLanePeaks(sourceRollups, visibleRanges, minuteEmoteTotal),
+    [sourceRollups, visibleRanges],
   )
+  const emoteMax = useMemo(() => seriesMax(emotes), [emotes])
+  // One flood must not flatten the emote lane: scale at p95 and clip above it.
+  const emoteClipMax = useMemo(() => emoteLaneAxisMax(emotes), [emotes])
 
   const trendWindow = useMemo(() => trendSmoothingWindow(rollups.length), [rollups.length])
   // The stream-start ramp and the carry to Now see the bucket flags so they
@@ -673,18 +984,40 @@ function PulseOverviewChartImpl({
   const emoteDetailValues = useMemo(
     () =>
       rampNullableSeriesFromStreamStart(
-        extendSeriesToTrailingEdge(emotes, rollups),
+        extendSeriesToTrailingEdge(emotes.map(value => value && Math.min(value, emoteClipMax)), rollups),
         rollups,
       ),
-    [emotes, rollups],
+    [emotes, emoteClipMax, rollups],
+  )
+  // E1 (6 Dec): at rest the emote line is a peak line, so a short burst keeps
+  // its full height while the line calms like chat's; hover reshapes it into
+  // emoteDetailValues.
+  const emoteTrendValues = useMemo(
+    () =>
+      rampNullableSeriesFromStreamStart(
+        extendSeriesToTrailingEdge(
+          peakEnvelopeSeriesValues(emotes.map(value => value && Math.min(value, emoteClipMax)), trendWindow),
+          rollups,
+        ),
+        rollups,
+      ),
+    [emotes, emoteClipMax, trendWindow, rollups],
   )
 
   const chatMax = useMemo(() => seriesMax(chat), [chat])
-  const emoteMax = useMemo(() => seriesMax(emotes), [emotes])
-  const chatTrendAxisMax = Math.max(chatMax, 1)
-  const emoteTrendAxisMax = Math.max(emoteMax, 1)
-  const chatBarAxisMax = useMemo(() => barDisplayAxisMax(chat), [chat])
-  const emoteBarAxisMax = useMemo(() => barDisplayAxisMax(emotes), [emotes])
+  const chatBarMax = useMemo(() => barDisplayAxisMax(chat), [chat])
+  const emoteBarMax = useMemo(() => Math.min(barDisplayAxisMax(emotes), emoteClipMax), [emotes, emoteClipMax])
+  // N1: live, each lane's top keeps about 10% headroom, changes rarely and
+  // eases when it does (chartHeadroom.ts); a view the viewer moves jumps.
+  const liveEdge = durationSeconds - internalViewport.endSeconds <= FOLLOW_LIVE_EPSILON_SECONDS
+  const viewEpoch = useViewEpoch(internalViewport.startSeconds, internalViewport.endSeconds, liveEdge)
+  const headroom = useEasedHeadroom([Math.max(chatMax, 1), chatBarMax, emoteClipMax, emoteBarMax], isLive, viewEpoch)
+  const [chatTrendAxisMax, chatBarAxisMax, emoteAxisMax, emoteBarAxisMax] = headroom.shown as [number, number, number, number]
+  // The legend names where the scale settles, not each step of the ease.
+  const chatScaleTop = headroom.target[1]!
+  useEffect(() => {
+    onChatScaleChange?.(chatMax > 0 ? Math.round(chatScaleTop) : null)
+  }, [onChatScaleChange, chatMax, chatScaleTop])
   const viewerAxis = useMemo(
     () => viewerScaleBounds(viewers, viewerPeak ?? 0, true),
     [viewers, viewerPeak],
@@ -743,7 +1076,7 @@ function PulseOverviewChartImpl({
   const plotHeight = Math.max(48, plotBottom - plotTop)
   const viewerBandTop = plotTop
   const viewerBaseBandHeight = plotHeight * viewerStripShare
-  const viewerBandBottom = plotTop + (showViewerStrip ? Math.max(viewerBaseBandHeight, viewerLabelStackHeight) : 0)
+  const viewerBandBottom = plotTop + (showViewerStrip ? viewerBaseBandHeight : 0)
   // A lane too short to stack the Viewers tag over a marker label puts the label beside the tag.
   const viewerLabelMinX = viewerBaseBandHeight < 38 ? PAD_LEFT + 4 + VIEWER_TAG_WIDTH + 6 : PAD_LEFT + 4
   const activityTop = viewerBandBottom + (showViewerStrip ? 4 : 0)
@@ -823,9 +1156,9 @@ function PulseOverviewChartImpl({
   // Leading-edge policy: the unsampled prefix stays NULL. Do not ramp or
   // backfill it. Both invent viewer history that Helix never observed, and the
   // ramp additionally overwrites authoritative sampled zeroes that precede the
-  // first positive value ([0, 0, 100] would render as [0, 50, 100]). The
-  // sampling-window marker ("Viewer tracking began") is what explains the gap;
-  // a lone first sample renders with the existing horizontal stroke.
+  // first positive value ([0, 0, 100] would render as [0, 50, 100]). The hover
+  // readout ("Viewer tracking began at …") is what explains the gap; a lone
+  // first sample renders with the existing horizontal stroke.
   const viewerTimedValues = useMemo<ViewerTimedValue[]>(
     () => rollups.map((point, index) => ({
       minuteTs: chartMinuteRollups[index]?.minuteTs ?? new Date(Math.max(0, point.offsetSeconds) * 1000).toISOString(),
@@ -896,7 +1229,7 @@ function PulseOverviewChartImpl({
     if (emoteMax <= 0) return ''
     return smoothLinePathInBand(
       emoteDetailValues,
-      emoteTrendAxisMax,
+      emoteAxisMax,
       width,
       height,
       PAD_LEFT,
@@ -904,10 +1237,22 @@ function PulseOverviewChartImpl({
       emoteLaneTop,
       emoteLaneBottom,
     )
-  }, [emoteDetailValues, emoteMax, emoteTrendAxisMax, width, height, emoteLaneTop, emoteLaneBottom])
-  // Emotes come in short bursts that averaging flattens (over a full stream a
-  // one-minute spike drops ~7x), so at rest the line is the hover and lock line.
-  const emoteLinePath = emoteDetailLinePath
+  }, [emoteDetailValues, emoteMax, emoteAxisMax, width, height, emoteLaneTop, emoteLaneBottom])
+  // Emotes come in short bursts that averaging alone flattens (over a full
+  // stream a one-minute spike drops ~7x), so the resting line is the peak line.
+  const emoteLinePath = useMemo(() => {
+    if (emoteMax <= 0) return ''
+    return smoothLinePathInBand(
+      emoteTrendValues,
+      emoteAxisMax,
+      width,
+      height,
+      PAD_LEFT,
+      PAD_RIGHT,
+      emoteLaneTop,
+      emoteLaneBottom,
+    )
+  }, [emoteTrendValues, emoteMax, emoteAxisMax, width, height, emoteLaneTop, emoteLaneBottom])
 
   const n = visibleRollups.length
 
@@ -928,7 +1273,7 @@ function PulseOverviewChartImpl({
     const firstOffset = visibleRollups[0]?.offsetSeconds ?? internalViewport.startSeconds
     const lastOffset = visibleRollups[n - 1]?.offsetSeconds ?? internalViewport.endSeconds
     const selectedPeaks = selectVisibleChartMomentPeaks(peakMarkers, firstOffset, lastOffset, pinOffsets ? Infinity : MAX_CHART_MOMENT_MARKERS)
-    return selectedPeaks.visible
+    const markers = selectedPeaks.visible
       .map((peak, rank) => {
         const offsetSeconds = reactionAnalyticalOffset(peak)
         if (offsetSeconds < firstOffset - 60 || offsetSeconds > lastOffset + 60) return null
@@ -949,13 +1294,13 @@ function PulseOverviewChartImpl({
         const value = signal === 'viewers'
           ? viewers[sourceIndex]
           : signal === 'emotes'
-            ? emoteDetailValues[sourceIndex]
+            ? emoteTrendValues[sourceIndex]
             : chatTrendValues[sourceIndex]
         const axisMin = signal === 'viewers' ? viewerAxisMin : 0
         const axisMax = signal === 'viewers'
           ? viewerAxisMax
           : signal === 'emotes'
-            ? emoteTrendAxisMax
+            ? emoteAxisMax
             : chatTrendAxisMax
         return {
           peak,
@@ -969,18 +1314,30 @@ function PulseOverviewChartImpl({
           y: chartMomentMarkerY({ value, axisMin, axisMax, band }),
           signal,
           color: CHART_MOMENT_MARKER_COLORS[signal],
+          // An emote spike shows the face of the emote that led it.
+          face: signal === 'emotes' ? chartSpikeLeadEmote(peak, sourceRollups[fullIndex]) : null,
         }
       })
       .filter((marker): marker is NonNullable<typeof marker> => marker !== null)
+    // A spike keeps its key through a live rescore or rank shift, so its mark
+    // updates in place (no replayed pop) and keeps its hover or focus. Two
+    // spikes on one minute and signal fall back to the score-rank key.
+    const keys = new Set<string>()
+    return markers.map(marker => {
+      const spikeKey = `${marker.signal}:${marker.offsetSeconds}`
+      const key = keys.has(spikeKey) ? marker.key : spikeKey
+      keys.add(key)
+      return key === marker.key ? marker : { ...marker, key }
+    })
   }, [
     chatLaneBottom,
     chatLaneTop,
     chatTrendAxisMax,
     chatTrendValues,
-    emoteTrendAxisMax,
-    emoteDetailValues,
+    emoteAxisMax,
     emoteLaneBottom,
     emoteLaneTop,
+    emoteTrendValues,
     internalViewport.endSeconds,
     internalViewport.startSeconds,
     n,
@@ -1005,6 +1362,11 @@ function PulseOverviewChartImpl({
   // Dots paint first and pin 1 last, so a numbered pin is never under a dot.
   const paintedMomentMarkers = visibleMomentMarkers.map((marker, index) => ({ marker, pin: pinHeads?.[index] }))
   if (pinHeads) paintedMomentMarkers.sort((a, b) => (b.pin!.n || 9) - (a.pin!.n || 9))
+  // Spikes off: the dots leave as they were last drawn rather than vanish.
+  const [markersShown, markersClosing] = useExitPresence(showPeakMarkers)
+  const lastPaintedMarkers = useRef(paintedMomentMarkers)
+  if (!markersClosing) lastPaintedMarkers.current = paintedMomentMarkers
+  const shownMomentMarkers = markersShown ? lastPaintedMarkers.current : []
 
   useEffect(() => {
     if (activeMomentMarkerKey == null) return
@@ -1029,9 +1391,10 @@ function PulseOverviewChartImpl({
   const listPreviewIndex =
     previewVisibleIndex != null && previewVisibleIndex !== pinIndex ? previewVisibleIndex : null
 
-  // Pointer/keyboard preview is independent from the committed lock. This lets
-  // a lighter preview move bucket-by-bucket while the locked bar stays strong.
-  const activeIndex = hoveredBucketIndex ?? pinIndex ?? listPreviewIndex
+  // React renders committed state only: the pin, else a Top Moments preview.
+  // The pointer and keyboard preview is painted on top by paintInspection, so
+  // moving across buckets never re-renders the chart.
+  const activeIndex = pinIndex ?? listPreviewIndex
   const detailPresentationState: 'idle' | 'preview' | 'locked' = pinIndex != null
     ? 'locked'
     : listPreviewIndex != null || chartHoverActive
@@ -1055,11 +1418,13 @@ function PulseOverviewChartImpl({
     durationSeconds > 0 &&
     viewportSpan >= Math.max(1, durationSeconds - FOLLOW_LIVE_EPSILON_SECONDS)
   const motionEnabled = !reducedMotion && !prefersReducedMotion()
-  const markerFade = motionEnabled
-    ? `opacity ${MARKER_FADE_MS}ms ${MARKER_FADE_EASING}`
-    : undefined
+  const markerFade = motionEnabled ? MARKER_FADE : undefined
   const overviewPathClassName = 'pulse-chart-overview-path'
   const detailPathClassName = 'pulse-chart-detail-path'
+  useLineReshape(detailActive, motionEnabled, [
+    { rest: emoteRestLineRef, detail: emoteDetailLineRef, restArea: emoteRestAreaRef, detailArea: emoteDetailAreaRef, bottom: emoteLaneBottom },
+    { rest: chatRestLineRef, detail: chatDetailLineRef, restArea: chatRestAreaRef, detailArea: chatDetailAreaRef, bottom: chatLaneBottom },
+  ])
   const interactionLayerOpacity = activeIndex != null || highlightedGamePlotBounds != null ? 1 : 0
   const svgIds = {
     viewerGradient: `${chartId}-viewer-gradient`,
@@ -1146,7 +1511,44 @@ function PulseOverviewChartImpl({
     traceLaneBottom,
   ])
 
+  // An unpicked line keeps its last geometry for TRACE_LEAVE_MS so it can fade
+  // out; a picked line draws itself in on mount (CSS). Reduced motion drops it
+  // at once.
+  type TracePath = (typeof tracePaths)[number]
+  const [leavingTraces, setLeavingTraces] = useState<TracePath[]>([])
+  const shownTracesRef = useRef<TracePath[]>([])
+  const traceLeaveTimersRef = useRef<number[]>([])
+  useIsomorphicLayoutEffect(() => {
+    const previous = shownTracesRef.current
+    shownTracesRef.current = tracePaths
+    if (!motionEnabled) return
+    const keys = new Set(tracePaths.map(series => series.key))
+    const gone = previous.filter(series => series.path && !keys.has(series.key))
+    if (gone.length === 0) return
+    const goneKeys = new Set(gone.map(series => series.key))
+    setLeavingTraces(current => [...current.filter(series => !goneKeys.has(series.key)), ...gone])
+    traceLeaveTimersRef.current.push(window.setTimeout(() => {
+      setLeavingTraces(current => current.filter(series => !goneKeys.has(series.key)))
+    }, TRACE_LEAVE_MS))
+  }, [tracePaths, motionEnabled])
+  useEffect(() => () => {
+    for (const timer of traceLeaveTimersRef.current) window.clearTimeout(timer)
+  }, [])
+  const tracePathKeys = new Set(tracePaths.map(series => series.key))
+  const renderedTraces = [
+    ...tracePaths.map(series => ({ series, leaving: false })),
+    ...(motionEnabled ? leavingTraces : [])
+      .filter(series => !tracePathKeys.has(series.key))
+      .map(series => ({ series, leaving: true })),
+  ]
 
+  useNewMinuteSlide(svgRef, isLive, viewEpoch, { n, first: visibleRollups[0]?.offsetSeconds, last: visibleRollups[n - 1]?.offsetSeconds }, plotWidth)
+  // L1: the locked minute's highlight glides to the next minute picked in the
+  // same view (theme.ts), and jumps when the view itself moves or a minute lands.
+  const pinViewKey = `${n} ${plotWidth} ${visibleRollups[0]?.offsetSeconds}`
+  const pinViewRef = useRef(pinViewKey)
+  const pinGlide = motionEnabled && pinViewRef.current === pinViewKey
+  useLayoutEffect(() => { pinViewRef.current = pinViewKey })
   const pinColumn = selectionColumnRect(
     pinIndex,
     n,
@@ -1156,11 +1558,8 @@ function PulseOverviewChartImpl({
     CHART_SELECTION_PIN_WASH,
     CHART_SELECTION_PIN_MIN_WIDTH,
   )
-  const previewBucketIndex = hoveredBucketIndex != null && hoveredBucketIndex !== pinIndex
-    ? hoveredBucketIndex
-    : listPreviewIndex
   const previewColumn = selectionColumnRect(
-    previewBucketIndex,
+    listPreviewIndex,
     n,
     plotWidth,
     crosshairTop,
@@ -1176,7 +1575,6 @@ function PulseOverviewChartImpl({
     if (offsetSeconds < first || offsetSeconds > last) return null
     return interpolatePlotXForOffset(offsetSeconds, visibleRollups, plotWidth)
   }
-  const viewerStartMarkerX = visibleViewerMarkerX(viewerSampleStartOffsetSeconds)
   // A bucket is drawn at its busiest minute, so the edge buckets can miss the playhead's
   // minute: inside the viewport, the line holds at the edge point.
   const playheadX = playheadOffsetSeconds != null && n > 0
@@ -1198,31 +1596,19 @@ function PulseOverviewChartImpl({
         if (!box.width || !box.height) return null
         return { node, marker, width: box.width, height: box.height, bearing: box.x - Number(node.getAttribute('x')), left: 0 }
       }
-      const start = measure(viewerStartLabelRef.current, viewerStartMarkerX)
       const end = measure(viewerEndLabelRef.current, viewerEndMarkerX)
-      const left = viewerLabelMinX + 1
-      const right = width - PAD_RIGHT - 1
-      const stacked = Boolean(start && end && start.width + end.width + 2 > right - left)
-      setViewerLabelStackHeight(stacked && start && end ? 2 * Math.max(start.height, end.height) + (viewerBaseBandHeight < 38 ? 10 : 31) : 0)
-      if (start) start.left = clampNumber(start.marker + 4, left, right - start.width)
-      if (end) end.left = clampNumber(end.marker - 4 - end.width, left, right - end.width)
-      if (start && end && !stacked && start.left + start.width + 2 > end.left) {
-        end.left = Math.min(right - end.width, start.left + start.width + 2)
-        start.left = Math.max(left, Math.min(start.left, end.left - start.width - 2))
-      }
-      // Clamp measured glyph bounds, not just an SVG anchor. Keep both full
-      // 11 px labels; narrower lanes use two rows instead of overlapping them.
-      for (const label of [start, end]) {
-        if (!label) continue
-        label.node.setAttribute('x', String(label.left - label.bearing))
-        label.node.setAttribute('y', String(viewerBandBottom - 4 - (label === start && stacked ? Math.max(start!.height, end!.height) + 2 : 0)))
-      }
+      if (!end) return
+      // Clamp the measured glyph bounds, not just the SVG anchor, so the full
+      // 11 px label stays inside the lane.
+      const left = clampNumber(end.marker - 4 - end.width, viewerLabelMinX + 1, width - PAD_RIGHT - 1 - end.width)
+      end.node.setAttribute('x', String(left - end.bearing))
+      end.node.setAttribute('y', String(viewerBandBottom - 4))
     }
     viewerLabelPlacementRef.current = placeLabels
     placeLabels()
     void document.fonts?.ready.then(placeLabels)
     return () => { disposed = true; viewerLabelPlacementRef.current = null }
-  }, [loading, n, showViewerStrip, viewerStartMarkerX, viewerEndMarkerX, viewerLabelMinX, viewerBaseBandHeight, viewerBandBottom, width])
+  }, [loading, widthKnown, n, showViewerStrip, viewerEndMarkerX, viewerLabelMinX, viewerBandBottom, width])
 
   const emoteBars = useMemo(() => {
     if (n === 0) return []
@@ -1248,76 +1634,109 @@ function PulseOverviewChartImpl({
     })
   }, [chat, n, plotWidth, chatBarAxisMax, chatLaneBottom, chatLaneHeight])
 
-  // Live render values for imperative chrome updates (hover runs outside React).
-  const chromeStateRef = useRef({ visibleRollups, n, plotWidth })
-  chromeStateRef.current = { visibleRollups, n, plotWidth }
-  // The imperative hover layer writes bar-group opacity directly. It must know
-  // about a committed pin, otherwise clearing hover hides a lane that React
-  // still considers visible — and React will not repair it, because the
-  // rendered `opacity` prop did not change across that update.
-  const pinIndexRef = useRef<number | null>(pinIndex)
-  pinIndexRef.current = pinIndex
+  // Live render values for the pointer layer, which paints outside React.
+  const chromeStateRef = useRef({
+    visibleRollups, n, plotWidth, pinIndex, listPreviewIndex, activeIndex, focusedSeriesKey,
+    emoteBars, chatBars, crosshairTop, crosshairBottom, gameHighlighted: highlightedGamePlotBounds != null,
+  })
+  chromeStateRef.current = {
+    visibleRollups, n, plotWidth, pinIndex, listPreviewIndex, activeIndex, focusedSeriesKey,
+    emoteBars, chatBars, crosshairTop, crosshairBottom, gameHighlighted: highlightedGamePlotBounds != null,
+  }
 
-  // React owns committed chrome (pin/preview); reapply the imperative hover
-  // layer whenever the underlying geometry or committed state changes so a
-  // stale hover position never survives a resize/viewport/pin update.
+  // React owns committed chrome (pin, Top Moments preview) and may rewrite it on
+  // any render, so repaint the pointer layer after every one. With no pointer
+  // bucket this writes back exactly what React rendered, which also repairs
+  // anything the reconciler skipped because its prop did not change.
   useLayoutEffect(() => {
-    const hover = hoverIndexRef.current
-    if (hover == null) {
-      // Restore React-owned committed attributes that imperative hover may
-      // have overwritten during a previous pointer pass.
-      const svg = svgRef.current
-      if (svg) {
-        svg.removeAttribute('data-chart-hover-index')
-        if (listPreviewIndex != null) {
-          svg.setAttribute('data-chart-preview-index', String(listPreviewIndex))
-        } else {
-          svg.removeAttribute('data-chart-preview-index')
-        }
-      }
-      // Reassert lane visibility from React state. The reconciler skips the
-      // write when the rendered `opacity` prop is unchanged, so an imperative
-      // hover teardown can otherwise leave a pinned lane hidden.
-      const restedOpacity = activeIndex != null ? '1' : '0'
-      interactionLayerRef.current?.setAttribute('opacity', restedOpacity)
-      emoteBarsGroupRef.current?.setAttribute('opacity', restedOpacity)
-      chatBarsGroupRef.current?.setAttribute('opacity', restedOpacity)
-      return
-    }
-    applyInspectionDOM(hover)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeIndex, n, plotWidth, listPreviewIndex])
+    paintInspection(hoverIndexRef.current)
+  })
 
-  // Imperative inspection shell (Aug-16 pattern): direct pointer hover moves the
-  // marker and reveals whisper bars without reconciling
-  // the chart subtree. Committed pins/previews still flow through React props.
-  function applyInspectionDOM(index: number | null): void {
+  // Pointer inspection shell (Aug-16 pattern): the pointer's bucket moves the
+  // column, one hover bar per lane, the svg data attributes and the lane
+  // visibility directly. Nothing here re-renders the chart, and the lanes'
+  // resting shapes are never touched; each write happens only on a change.
+  function paintInspection(hover: number | null): void {
+    const state = chromeStateRef.current
+    const active = hover ?? state.activeIndex
     const svg = svgRef.current
-    if (svg) {
-      // Direct hover previews through the same attribute the committed
-      // list-preview uses; the resync layout effect restores React's value
-      // whenever committed state or geometry changes.
-      if (index == null) {
-        svg.removeAttribute('data-chart-hover-index')
-        if (listPreviewIndex != null) {
-          svg.setAttribute('data-chart-preview-index', String(listPreviewIndex))
-        } else {
-          svg.removeAttribute('data-chart-preview-index')
-        }
+    setChartAttr(svg, 'data-chart-hover-index', hover)
+    setChartAttr(svg, 'data-chart-preview-index', hover ?? state.listPreviewIndex)
+    setChartAttr(svg, 'data-chart-active-index', active)
+    setChartAttr(svg, 'data-chart-active-offset', active != null ? state.visibleRollups[active]?.offsetSeconds : null)
+
+    // Lanes show while any bucket is active. A committed pin keeps them up
+    // after the pointer leaves; an unpinned chart returns to rest.
+    const lanesVisible = active != null ? '1' : '0'
+    setChartAttr(interactionLayerRef.current, 'opacity', active != null || state.gameHighlighted ? '1' : '0')
+    setChartAttr(emoteBarsGroupRef.current, 'opacity', lanesVisible)
+    setChartAttr(chatBarsGroupRef.current, 'opacity', lanesVisible)
+
+    // Bars: the pointer's bucket, else the committed Top Moments preview, lit
+    // by the lane's hover bar. The pinned bucket keeps its own locked bar.
+    const lit = hover ?? (state.activeIndex !== state.pinIndex ? state.activeIndex : null)
+    const lanes = [
+      { node: emoteHoverBarRef.current, bars: state.emoteBars, seriesKey: 'emotes' as const },
+      { node: chatHoverBarRef.current, bars: state.chatBars, seriesKey: 'chat' as const },
+    ]
+    for (const lane of lanes) {
+      const bar = lit != null && lit !== state.pinIndex ? lane.bars[lit] : undefined
+      if (!lane.node) continue
+      if (!bar) {
+        setChartAttr(lane.node, 'display', 'none')
+        setChartAttr(lane.node, 'data-chart-bucket-index', null)
+        continue
+      }
+      setChartAttr(lane.node, 'x', bar.x)
+      setChartAttr(lane.node, 'y', bar.y)
+      setChartAttr(lane.node, 'width', bar.width)
+      setChartAttr(lane.node, 'height', bar.height)
+      setChartAttr(lane.node, 'opacity', signalHoverBarOpacity(bar.hasValue, lane.seriesKey, state.focusedSeriesKey))
+      setChartAttr(lane.node, 'data-chart-bucket-index', lit)
+      setChartAttr(lane.node, 'display', null)
+    }
+
+    // Column: the pointer's bucket, else the committed Top Moments preview. The
+    // pinned bucket already has its own locked column.
+    const columnNode = previewColumnRef.current
+    if (columnNode) {
+      const columnIndex = hover != null && hover !== state.pinIndex ? hover : state.listPreviewIndex
+      const column = selectionColumnRect(
+        columnIndex,
+        state.n,
+        state.plotWidth,
+        state.crosshairTop,
+        state.crosshairBottom,
+        CHART_SELECTION_PREVIEW_WASH,
+        CHART_SELECTION_PREVIEW_MIN_WIDTH,
+      )
+      if (column && columnIndex != null) {
+        setChartAttr(columnNode, 'x', column.x)
+        setChartAttr(columnNode, 'y', column.y)
+        setChartAttr(columnNode, 'width', column.width)
+        setChartAttr(columnNode, 'height', column.height)
+        setChartAttr(columnNode, 'data-chart-selection-band', 'preview')
+        setChartAttr(columnNode, 'data-chart-bucket-index', columnIndex)
+        setChartAttr(columnNode, 'display', null)
       } else {
-        svg.setAttribute('data-chart-hover-index', String(index))
-        svg.setAttribute('data-chart-preview-index', String(index))
+        setChartAttr(columnNode, 'display', 'none')
+        setChartAttr(columnNode, 'data-chart-selection-band', null)
+        setChartAttr(columnNode, 'data-chart-bucket-index', null)
       }
     }
-    // A committed pin keeps the lanes and the locked bucket visible after the
-    // pointer leaves. Only an unpinned chart returns to the resting hidden state.
-    const visible = index != null || pinIndexRef.current != null
-    const layer = interactionLayerRef.current
-    if (layer) layer.setAttribute('opacity', visible ? '1' : '0')
-    const emoteGroup = emoteBarsGroupRef.current
-    if (emoteGroup) emoteGroup.setAttribute('opacity', visible ? '1' : '0')
-    const chatGroup = chatBarsGroupRef.current
-    if (chatGroup) chatGroup.setAttribute('opacity', visible ? '1' : '0')
+
+    // Dim after the pointer (a chart look): everything right of the pointer's minute fades.
+    const dimNode = dimRef.current
+    if (dimNode) {
+      const from = hover != null ? plotXForIndex(hover, state.n, PAD_LEFT, state.plotWidth) : null
+      setChartAttr(dimNode, 'display', from == null ? 'none' : null)
+      if (from != null) {
+        setChartAttr(dimNode, 'x', from)
+        setChartAttr(dimNode, 'width', Math.max(0, PAD_LEFT + state.plotWidth - from))
+        setChartAttr(dimNode, 'y', state.crosshairTop)
+        setChartAttr(dimNode, 'height', Math.max(0, state.crosshairBottom - state.crosshairTop))
+      }
+    }
   }
 
   function setChartHoverState(active: boolean): void {
@@ -1329,8 +1748,7 @@ function PulseOverviewChartImpl({
   function clearHoverPreview(): void {
     if (hoverIndexRef.current == null) return
     hoverIndexRef.current = null
-    setHoveredBucketIndex(null)
-    applyInspectionDOM(null)
+    paintInspection(null)
     onHoverOffsetChange?.(null)
   }
 
@@ -1388,7 +1806,7 @@ function PulseOverviewChartImpl({
       startClientX: event.clientX,
       movedPx: 0,
       active: false,
-      startViewport: internalViewport,
+      startViewport: finishWheelEase() ?? internalViewport,
     }
     try {
       event.currentTarget.setPointerCapture(event.pointerId)
@@ -1459,8 +1877,7 @@ function PulseOverviewChartImpl({
     const index = indexForPointer(pending.clientX, pending.clientY, bounds)
     if (hoverIndexRef.current === index) return
     hoverIndexRef.current = index
-    setHoveredBucketIndex(index)
-    applyInspectionDOM(index)
+    paintInspection(index)
     const offset =
       index != null ? chromeStateRef.current.visibleRollups[index]?.offsetSeconds ?? null : null
     onHoverOffsetChange?.(offset)
@@ -1535,8 +1952,7 @@ function PulseOverviewChartImpl({
     }
     pendingHoverTargetRef.current = null
     hoverIndexRef.current = next
-    setHoveredBucketIndex(next)
-    applyInspectionDOM(next)
+    paintInspection(next)
     onHoverOffsetChange?.(visibleRollups[next]?.offsetSeconds ?? null)
   }
 
@@ -1588,8 +2004,28 @@ function PulseOverviewChartImpl({
     )
   }
 
+  if (!widthKnown) {
+    // Same root element as the chart below, so the measured node is kept.
+    return <div ref={containerRef} id={chartRegionId} className="pulse-oc pulse-sparkline-wrap" style={shellStyle} />
+  }
+
+  /** The Areas look: a fill under a lane's line, fading in step with that line. */
+  const lineArea = (d: string, bottom: number, series: 'chat' | 'emotes', state: 'overview' | 'detail', opacity: number, ref: typeof emoteRestAreaRef) => look.style === 'areas' && d ? (
+    <path
+      ref={ref}
+      d={areaPath(d, bottom)}
+      data-chart-path-state={state}
+      data-chart-area={series}
+      fill={series === 'chat' ? CHART_THEME.chat.line : CHART_THEME.emote.color}
+      fillOpacity={series === 'chat' ? 0.34 : 0.26}
+      opacity={seriesFocusOpacity(focusedSeriesKey, series, opacity)}
+      pointerEvents="none"
+    />
+  ) : null
+
   return (
     <div ref={containerRef} id={chartRegionId} className="pulse-oc pulse-sparkline-wrap" style={shellStyle}>
+      {lookCss ? <style>{lookCss}</style> : null}
       <svg
         ref={svgRef}
         data-testid="pulse-overview-chart"
@@ -1607,7 +2043,7 @@ function PulseOverviewChartImpl({
           activeIndex != null ? visibleRollups[activeIndex]?.offsetSeconds ?? undefined : undefined
         }
         data-chart-locked-index={pinIndex ?? undefined}
-        data-chart-preview-index={hoveredBucketIndex ?? listPreviewIndex ?? undefined}
+        data-chart-preview-index={listPreviewIndex ?? undefined}
         viewBox={`0 0 ${width} ${height}`}
         // role="img" hides its children from assistive tech, so it only fits
         // a chart with nothing to focus; the plot and moment markers are controls.
@@ -1658,6 +2094,7 @@ function PulseOverviewChartImpl({
           y1={viewerBandTop}
           y2={viewerBandTop}
           stroke="rgba(255,255,255,0.055)"
+          data-chart-guide=""
           strokeWidth="1"
           opacity={showViewerStrip ? 1 : 0}
         />
@@ -1667,6 +2104,7 @@ function PulseOverviewChartImpl({
           y1={activityBottom}
           y2={activityBottom}
           stroke="rgba(255,255,255,0.08)"
+          data-chart-guide=""
           strokeWidth="1"
           opacity={detailActive ? 1 : 0}
         />
@@ -1677,6 +2115,7 @@ function PulseOverviewChartImpl({
           y1={viewerBandBottom + 2}
           y2={viewerBandBottom + 2}
           stroke="rgba(255,255,255,0.10)"
+          data-chart-guide=""
           strokeWidth="1"
           opacity={showViewerStrip ? 1 : 0}
         />
@@ -1695,6 +2134,7 @@ function PulseOverviewChartImpl({
               width={plotWidth}
               height={viewerBandBottom - viewerBandTop}
               fill="rgba(255,255,255,0.02)"
+              data-chart-guide=""
             />
           ) : null}
           {showViewerStrip && viewerLinePath ? (
@@ -1704,17 +2144,17 @@ function PulseOverviewChartImpl({
                   lineD={viewerLinePath}
                   areaD={viewerAreaPath}
                   gradientId={svgIds.viewerGradient}
-                  lineOpacity={seriesFocusOpacity(focusedSeriesKey, 'viewers', overviewRange ? 0.72 : 0.88)}
+                  lineOpacity={seriesFocusOpacity(focusedSeriesKey, 'viewers', VIEWER_LINE_OPACITY)}
                   areaOpacity={seriesFocusOpacity(focusedSeriesKey, 'viewers', overviewRange ? 0.07 : 0.11)}
                   color={CHART_THEME.viewer.color}
-                  strokeWidth={RESTING_TREND_STROKE}
+                  strokeWidth={VIEWER_LINE_STROKE}
                   motionEnabled={motionEnabled}
                 />
               </g>
             </g>
           ) : null}
         {showViewerStrip ? (
-          <g data-chart-viewer-lane-label="true" pointerEvents="none">
+          <g data-chart-viewer-lane-label="true" data-chart-series="viewers" pointerEvents="none">
             <rect
               x={PAD_LEFT + 4}
               y={viewerBandTop + 4}
@@ -1737,31 +2177,7 @@ function PulseOverviewChartImpl({
             </text>
           </g>
         ) : null}
-          {showViewerStrip && viewerStartMarkerX != null ? (
-            <g data-viewer-sample-marker="start" pointerEvents="none" aria-hidden="true">
-              <line
-                x1={viewerStartMarkerX}
-                x2={viewerStartMarkerX}
-                y1={viewerBandTop}
-                y2={viewerBandBottom}
-                stroke={CHART_THEME.viewer.color}
-                strokeWidth={1.25}
-                strokeDasharray="3 2"
-                opacity={0.72}
-              />
-              <text
-                ref={viewerStartLabelRef}
-                x={Math.min(width - PAD_RIGHT - 4, Math.max(viewerStartMarkerX + 4, viewerLabelMinX))}
-                y={viewerBandBottom - 4}
-                fill={CHART_THEME.viewer.color}
-                fontSize="11"
-                fontWeight="750"
-              >
-                Viewer tracking began
-              </text>
-            </g>
-          ) : null}
-          {showViewerStrip && viewerEndMarkerX != null && viewerEndMarkerX !== viewerStartMarkerX ? (
+          {showViewerStrip && viewerEndMarkerX != null ? (
             <g data-viewer-sample-marker="end" pointerEvents="none" aria-hidden="true">
               <line
                 x1={viewerEndMarkerX}
@@ -1821,6 +2237,7 @@ function PulseOverviewChartImpl({
             width={plotWidth}
             height={activityBottom - activityTop}
             fill={CHART_INTERACTION.activityFill}
+            data-chart-guide=""
           />
           {/* Missing buckets get a dim no-data column so a hole never reads as a
               quiet minute (their bars are 1px at near-zero opacity). A thinned
@@ -1850,29 +2267,32 @@ function PulseOverviewChartImpl({
               fill={pinColumn.fill}
               rx={2}
               data-chart-selection-band="locked"
+              data-glide={pinGlide ? '' : undefined}
               data-chart-bucket-index={pinIndex ?? undefined}
               pointerEvents="none"
             />
           ) : null}
-          {previewColumn ? (
-            <rect
-              x={previewColumn.x}
-              y={previewColumn.y}
-              width={previewColumn.width}
-              height={previewColumn.height}
-              fill={previewColumn.fill}
-              rx={2}
-              data-chart-selection-band="preview"
-              data-chart-bucket-index={previewBucketIndex ?? undefined}
-              pointerEvents="none"
-            />
-          ) : null}
+          {/* Always mounted so the pointer layer can move it without a render. */}
+          <rect
+            ref={previewColumnRef}
+            x={previewColumn?.x ?? PAD_LEFT}
+            y={previewColumn?.y ?? crosshairTop}
+            width={previewColumn?.width ?? 0}
+            height={previewColumn?.height ?? 0}
+            fill={CHART_SELECTION_PREVIEW_WASH}
+            rx={2}
+            display={previewColumn ? undefined : 'none'}
+            data-chart-selection-band={previewColumn ? 'preview' : undefined}
+            data-chart-bucket-index={previewColumn ? listPreviewIndex ?? undefined : undefined}
+            pointerEvents="none"
+          />
           <line
             x1={PAD_LEFT}
             x2={width - PAD_RIGHT}
             y1={chatLaneBottom + 1}
             y2={chatLaneBottom + 1}
             stroke={CHART_INTERACTION.gridLine}
+            data-chart-guide=""
             strokeWidth="1"
             opacity={0.55}
           />
@@ -1882,6 +2302,7 @@ function PulseOverviewChartImpl({
             y1={traceLaneBottom + 1}
             y2={traceLaneBottom + 1}
             stroke={CHART_INTERACTION.gridLine}
+            data-chart-guide=""
             strokeWidth="1"
             opacity={0.45}
           />
@@ -1899,11 +2320,14 @@ function PulseOverviewChartImpl({
               pinIndex={pinIndex}
               activeIndex={activeIndex}
               focusedSeriesKey={focusedSeriesKey}
-              restAlpha={0.18}
+              hoverBarRef={emoteHoverBarRef}
             />
             </g>
+            {lineArea(emoteLinePath, emoteLaneBottom, 'emotes', 'overview', overviewPresentationOpacity * (overviewRange ? 0.3 : 0.58), emoteRestAreaRef)}
+            {lineArea(emoteDetailLinePath, emoteLaneBottom, 'emotes', 'detail', detailPresentationOpacity, emoteDetailAreaRef)}
             {emoteLinePath ? (
               <path
+                ref={emoteRestLineRef}
                 className={overviewPathClassName}
                 d={emoteLinePath}
                 data-chart-path-state="overview"
@@ -1923,6 +2347,7 @@ function PulseOverviewChartImpl({
             ) : null}
             {emoteDetailLinePath ? (
               <path
+                ref={emoteDetailLineRef}
                 className={detailPathClassName}
                 d={emoteDetailLinePath}
                 data-chart-layer="detail-overlay"
@@ -1952,11 +2377,14 @@ function PulseOverviewChartImpl({
               pinIndex={pinIndex}
               activeIndex={activeIndex}
               focusedSeriesKey={focusedSeriesKey}
-              restAlpha={0.08}
+              hoverBarRef={chatHoverBarRef}
             />
             </g>
+            {lineArea(chatLinePath, chatLaneBottom, 'chat', 'overview', overviewPresentationOpacity * (overviewRange ? 0.3 : 0.58), chatRestAreaRef)}
+            {lineArea(chatDetailLinePath, chatLaneBottom, 'chat', 'detail', detailPresentationOpacity, chatDetailAreaRef)}
             {chatLinePath ? (
               <path
+                ref={chatRestLineRef}
                 className={overviewPathClassName}
                 d={chatLinePath}
                 data-chart-path-state="overview"
@@ -1976,6 +2404,7 @@ function PulseOverviewChartImpl({
             ) : null}
             {chatDetailLinePath ? (
               <path
+                ref={chatDetailLineRef}
                 className={detailPathClassName}
                 d={chatDetailLinePath}
                 data-chart-layer="detail-overlay"
@@ -1993,10 +2422,14 @@ function PulseOverviewChartImpl({
           </g>
 
           <g clipPath={`url(#${svgIds.traceClip})`}>
-            {tracePaths.map(series => {
+            {renderedTraces.map(({ series, leaving }) => {
               if (!series.path) return null
               return (
-                <g key={series.key}>
+                <g
+                  key={series.key}
+                  className={leaving ? 'pulse-chart-trace-leave' : 'pulse-chart-trace-enter'}
+                  data-chart-trace-state={leaving ? 'leaving' : undefined}
+                >
                   <path
                     className={`sc-emote-plot-line ${overviewPathClassName}`}
                     d={series.path}
@@ -2038,6 +2471,9 @@ function PulseOverviewChartImpl({
           </g>
         </g>
 
+        {look.dim ? (
+          <rect ref={dimRef} data-chart-hover-dim="" display="none" opacity={0.55} pointerEvents="none" style={{ fill: 'var(--pulse-chart-bg, #0d0d12)' }} />
+        ) : null}
 
         <g
           ref={interactionLayerRef}
@@ -2147,6 +2583,8 @@ function PulseOverviewChartImpl({
             }
           }}
           onPointerUp={event => {
+            // A mouse click keeps no keyboard focus on the plot, so the next key (even Shift) lights no ring.
+            if (event.pointerType === 'mouse') event.currentTarget.blur()
             handlePlotPointerUp(event)
             // A drag ending outside the plot must not leave stale hover chrome.
             const rect = event.currentTarget.getBoundingClientRect()
@@ -2233,15 +2671,27 @@ function PulseOverviewChartImpl({
 
         {/* Paint after the transparent scrubber so opted-in moment dots are
             actual interactive targets instead of being covered by the plot. */}
-        {visibleMomentMarkers.length > 0 ? (
-          <g data-chart-moment-markers="true" aria-label="Top moment markers">
-            {paintedMomentMarkers.map(({ marker, pin }) => {
+        {shownMomentMarkers.length > 0 ? (
+          <g
+            data-chart-moment-markers="true"
+            aria-label="Top moment markers"
+            className={markersClosing ? 'pulse-exit' : undefined}
+            aria-hidden={markersClosing || undefined}
+          >
+            {shownMomentMarkers.map(({ marker, pin }) => {
               const active = marker.pinned || activeMomentMarkerKey === marker.key
               const presentation = chartMomentMarkerPresentation(active)
               const accessibleClock = formatMomentClock(marker.peak)
               // A pin's head sits on the top edge, a guide down to its minute.
               const head = pin ? { x: pin.x, y: 8 } : marker
               const tint = pin?.n ? '#ff4f8b' : '#a78bfa'
+              // The face tile sits just above its spike and stays inside the chart.
+              const face = pin ? null : marker.face
+              const faceX = clampNumber(marker.x, SPIKE_FACE_TILE / 2, width - SPIKE_FACE_TILE / 2)
+              const faceY = Math.max(PAD_TOP + SPIKE_FACE_TILE / 2, marker.y - SPIKE_FACE_TILE / 2)
+              const reason = marker.peak.reasonLabel ?? marker.signal
+              const leader = face ? ` · top emote ${face.name}` : ''
+              const score = ` · score ${Math.round(marker.peak.score)}`
               return (
                 <g
                   key={marker.key}
@@ -2271,7 +2721,7 @@ function PulseOverviewChartImpl({
                   data-chart-pin={pin?.n || undefined}
                   role={onSelectIndex || onSelectMoment ? 'button' : undefined}
                   tabIndex={onSelectIndex || onSelectMoment ? 0 : undefined}
-                  aria-label={`${pin?.n ? `#${pin.n} moment, ` : ''}${accessibleClock} ${marker.peak.reasonLabel ?? marker.signal} · score ${Math.round(marker.peak.score)}`}
+                  aria-label={`${pin?.n ? `#${pin.n} moment, ` : ''}${accessibleClock} ${reason}${leader}${score}`}
                   pointerEvents={onSelectIndex || onSelectMoment ? 'all' : 'none'}
                   style={{ cursor: onSelectIndex || onSelectMoment ? 'pointer' : 'default' }}
                   onMouseEnter={() => setActiveMomentMarkerKey(marker.key)}
@@ -2289,9 +2739,7 @@ function PulseOverviewChartImpl({
                     handlePeakMarkerClick(marker)
                   }}
                 >
-                  <title>
-                    {accessibleClock} · {marker.peak.reasonLabel ?? marker.signal} · score {Math.round(marker.peak.score)}
-                  </title>
+                  <title>{`${accessibleClock} · ${reason}${leader}${score}`}</title>
                   {pin ? (
                     <>
                       {head.x === marker.x ? null : <line x1={head.x} y1="12" x2={marker.x} y2="15" stroke={tint} />}
@@ -2309,20 +2757,52 @@ function PulseOverviewChartImpl({
                       />
                   ) : null}
                   <circle
-                    cx={head.x}
-                    cy={head.y}
-                    r="9"
+                    cx={face ? faceX : head.x}
+                    cy={face ? faceY : head.y}
+                    r={face ? 11 : 9}
                     fill="transparent"
                     pointerEvents="all"
                   />
-                  {pin ? null : (
-                    <path
-                      data-spike-symbol="diamond"
-                      d={`M ${marker.x} ${marker.y - 5.5} l 5.5 5.5 -5.5 5.5 -5.5 -5.5 Z`}
-                      fill="#fbbf24"
-                      stroke="#0b0b0f"
-                      strokeWidth="2"
-                      opacity="1"
+                  {pin ? null : face ? (
+                    <g
+                      className="pulse-chart-spike-mark"
+                      data-spike-symbol="face"
+                      data-spike-emote={face.name}
+                      pointerEvents="none"
+                    >
+                      <rect
+                        x={faceX - SPIKE_FACE_TILE / 2}
+                        y={faceY - SPIKE_FACE_TILE / 2}
+                        width={SPIKE_FACE_TILE}
+                        height={SPIKE_FACE_TILE}
+                        rx={6}
+                        fill={CHART_THEME.background}
+                      />
+                      <foreignObject
+                        x={faceX - SPIKE_FACE_SIZE / 2}
+                        y={faceY - SPIKE_FACE_SIZE / 2}
+                        width={SPIKE_FACE_SIZE}
+                        height={SPIKE_FACE_SIZE}
+                      >
+                        <PulseEmoteImg
+                          emote={face}
+                          backendUrl={backendUrl}
+                          width={SPIKE_FACE_SIZE}
+                          height={SPIKE_FACE_SIZE}
+                          eager
+                        />
+                      </foreignObject>
+                    </g>
+                  ) : (
+                    <circle
+                      className="pulse-chart-spike-mark"
+                      data-spike-symbol="ring"
+                      cx={marker.x}
+                      cy={marker.y}
+                      r={3.5}
+                      fill={CHART_THEME.background}
+                      stroke={marker.color}
+                      strokeWidth={1.75}
                       pointerEvents="none"
                     />
                   )}

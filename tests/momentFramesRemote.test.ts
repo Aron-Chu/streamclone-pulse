@@ -9,6 +9,8 @@ type StorageListener = (changes: Record<string, { newValue?: unknown }>, area: s
 let api: MomentFramesApi
 let remoteUrl: (at: MomentPictureAt | undefined, t: number) => string | null
 const storageListeners: StorageListener[] = []
+/** The frames script's listeners for the worker's messages (MOMENT_PICTURE_WANTS). */
+const messageListeners: Array<(message: unknown) => void> = []
 /** Every <img> the renderer made; a picture loads detached until it is ready. */
 let images: HTMLImageElement[] = []
 /** What the worker answers for each VOD the frames script asks about. */
@@ -34,7 +36,7 @@ const EMOTE = 'https://cdn.7tv.app/emote/01F6MQ33FG000FFJ97ZB8MWV52/2x.webp'
 beforeAll(async () => {
   vi.stubGlobal('chrome', {
     storage: { onChanged: { addListener: (listener: StorageListener) => storageListeners.push(listener) } },
-    runtime: { onMessage: { addListener: () => undefined }, sendMessage },
+    runtime: { onMessage: { addListener: (listener: (message: unknown) => void) => messageListeners.push(listener) }, sendMessage },
   })
   vi.stubGlobal('matchMedia', () => ({ matches: false }))
   Object.assign(URL, { createObjectURL: () => `blob:pulse-frame-${++made}`, revokeObjectURL })
@@ -255,7 +257,7 @@ describe('Moment pictures from Twitch, and the card stand-ins', () => {
     const card = cardHost()
     const unmount = api.mount(card, { ...CARD, art: ART, emote: EMOTE }, { ...AT, vodId: '2905053848' })
     expect(card.hasAttribute('data-top')).toBe(true)
-    expect(card.querySelector('.pmf-chip')!.textContent).toBe('No VOD · game art')
+    expect(card.querySelector('.pmf-chip')!.textContent).toBe('No picture yet · game art')
     await load(SHEET(3))
     expect(card.hasAttribute('data-top')).toBe(true)
     expect(card.querySelector('.pmf-chip')!.textContent).toBe('Twitch VOD preview')
@@ -274,7 +276,7 @@ describe('Moment pictures from Twitch, and the card stand-ins', () => {
       const card = cardHost()
       const unmount = api.mount(card, { ...CARD, emote: EMOTE }, at)
       // Until Twitch answers, the card can't tell.
-      expect(chip(card)).toBe('No VOD · chat’s top emote')
+      expect(chip(card)).toBe('No picture yet · chat’s top emote')
       await load(EMOTE)
       expect(chip(card)).toBe('VOD still recording · chat’s top emote')
       expect(card.querySelector('.pmf-pic')!.getAttribute('aria-label')).toContain(': VOD still recording · chat’s top emote')
@@ -325,7 +327,7 @@ describe('Moment pictures from Twitch, and the card stand-ins', () => {
     await load(ART)
     expect(card.querySelector<HTMLElement>('.pmf-art')!.style.backgroundImage).toContain(ART)
     expect(card.querySelector<HTMLElement>('.pmf-box')!.style.backgroundImage).toContain(ART)
-    expect(card.querySelector('.pmf-chip')!.textContent).toBe('No VOD · game art')
+    expect(card.querySelector('.pmf-chip')!.textContent).toBe('No picture yet · game art')
     expect(card.hasAttribute('data-top')).toBe(true)
     unmountArt()
 
@@ -333,7 +335,7 @@ describe('Moment pictures from Twitch, and the card stand-ins', () => {
     await load(ART, 'error')
     await load(EMOTE)
     expect(card.querySelector('img.pmf-big')!.getAttribute('src')).toBe(EMOTE)
-    expect(card.querySelector('.pmf-chip')!.textContent).toBe('No VOD · chat’s top emote')
+    expect(card.querySelector('.pmf-chip')!.textContent).toBe('No picture yet · chat’s top emote')
     unmountEmote()
 
     // Neither loads: the stand-in goes, and the card has no top.
@@ -750,6 +752,42 @@ describe('Exact VOD frames', () => {
     expect(card.childElementCount).toBe(0)
     setPictures(true)
     next()
+  })
+
+  it("answers a save this tab holds no frame of with its card's VOD frame, once, after a short wait", async () => {
+    const id = '2905053881'
+    const other = '2905053882'
+    const at: MomentPictureAt = { key: null, vodId: id, vodOriginDeltaSeconds: 1500 }
+    frameReplies.set(id, FRAME)
+    frameReplies.set(other, FRAME)
+    const card = cardHost()
+    const unmountCard = api.mount(card, CARD, at)
+    await load(`blob:pulse-frame-${made + 1}`)
+    expect(card.querySelector('.pmf-chip')!.textContent).toBe('Twitch VOD frame')
+    const answers = () => sendMessage.mock.calls.map(([message]) => message).filter(message => message.action === 'frame')
+    const before = answers().length
+    const realFetch = globalThis.fetch
+    globalThis.fetch = vi.fn(async () => ({ blob: async () => new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: 'image/jpeg' }) })) as unknown as typeof fetch
+    const want = { token: '00000000-0000-4000-8000-000000000001', vod: id, from: 3019, to: 3109, peak: 3049, until: Date.now() + 60_000 }
+    const tell = (wants: unknown[]) => { for (const listener of messageListeners) listener({ type: 'MOMENT_PICTURE_WANTS', wants }) }
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      // Another VOD's save: the panel names no VOD start for it, so it gets nothing.
+      tell([want, { ...want, token: '00000000-0000-4000-8000-000000000002', vod: other }])
+      await vi.advanceTimersByTimeAsync(5_990)
+      expect(answers()).toHaveLength(before)
+      await vi.advanceTimersByTimeAsync(60)
+    } finally {
+      vi.useRealTimers()
+    }
+    for (let tick = 0; tick < 4; tick++) await settle()
+    expect(answers().slice(before)).toEqual([{ type: 'MOMENT_PICTURE', action: 'frame', token: want.token, image: 'data:image/jpeg;base64,/9j/2Q==', offset: 3049 }])
+    // The card's frame, not another read of Twitch.
+    expect(frameAsks(id)).toHaveLength(1)
+    expect(frameAsks(other)).toHaveLength(0)
+    tell([])
+    globalThis.fetch = realFetch
+    unmountCard()
   })
 })
 

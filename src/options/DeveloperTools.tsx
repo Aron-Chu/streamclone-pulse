@@ -19,6 +19,12 @@ import {
   type PulseDebugEntry,
 } from '../shared/pulseDebug.ts'
 import { PulseSectionCard } from '../ui/PulseSectionCard.tsx'
+import { DEVICE_LINK_ENABLED } from '../shared/deviceLink.ts'
+import { deviceLinkWithCode } from '../shared/portalLinks.ts'
+import type { SupporterAccountState } from '../shared/supporterAccount.ts'
+import { openPortal } from './openPortal.ts'
+import { useAccountConnection } from './useAccountConnection.ts'
+import { usePortalOrigin } from './usePortalOrigin.ts'
 
 export function DeveloperTools() {
   const [backendUrl, setBackendUrlState] = useState(DEFAULT_BACKEND_URL)
@@ -60,20 +66,36 @@ export function DeveloperTools() {
     else setDebugLog([])
   }
 
+  function readSaved() {
+    return Promise.all([getBackendUrl(), getPollIntervalMs()])
+  }
+
   async function testAndApply(): Promise<void> {
     setBusy(true)
-    const [previousUrl, previousInterval] = await Promise.all([getBackendUrl(), getPollIntervalMs()])
+    let previous: Awaited<ReturnType<typeof readSaved>> | undefined
     try {
+      previous = await readSaved()
       await Promise.all([setBackendUrl(backendUrl), setPollIntervalMs(pollMs)])
       const response = await sendBackgroundMessage({ type: 'HEALTH', force: true })
       const failure = backgroundErrorMessage(response, 'backend_test_failed')
       if (failure || !('type' in response) || response.type !== 'HEALTH' || !response.ok) throw new Error(failure ?? 'backend_test_failed')
       showStatus('Developer tools applied')
     } catch {
-      await Promise.all([setBackendUrl(previousUrl), setPollIntervalMs(previousInterval)])
+      if (!previous) {
+        // The saved settings could not even be read: the extension was reloaded or updated under this page.
+        showStatus('Test failed. Reload this page and try again.')
+        return
+      }
+      const [previousUrl, previousInterval] = previous
       setBackendUrlState(previousUrl)
       setPollMsState(previousInterval)
-      showStatus('Test failed; previous settings restored')
+      try {
+        await Promise.all([setBackendUrl(previousUrl), setPollIntervalMs(previousInterval)])
+        showStatus('Test failed; previous settings restored')
+      } catch {
+        // The extension was reloaded or updated under this page: storage is gone until it reloads.
+        showStatus('Test failed. Reload this page and try again.')
+      }
     } finally {
       setBusy(false)
     }
@@ -108,7 +130,59 @@ export function DeveloperTools() {
           <button type="button" className="pulse-primary-btn" disabled={busy} onClick={() => void testAndApply()}>{busy ? 'Testing…' : 'Test & Apply'}</button>
           {status ? <span className="pulse-settings-hint" role="status">{status}</span> : null}
         </div>
+        {DEVICE_LINK_ENABLED ? <TesterAccount /> : null}
       </PulseSectionCard>
     </section>
+  )
+}
+
+/** What the tester field says for each account state; signed out needs no line. */
+function testerLine(account: SupporterAccountState | null): string | null {
+  if (!account) return 'Checking the connection…'
+  switch (account.state) {
+    case 'linked': return 'This extension is connected. Sign out from Account & Supporter.'
+    case 'pending': return `Finish on streampulse.stream. If it asks for a code, it is ${account.code}.`
+    case 'denied': return 'The last request was declined. You can start again.'
+    case 'expired': return 'The last code expired before it was approved. Start again for a new one.'
+    case 'relink_required': return 'This extension was disconnected from its StreamPulse account.'
+    case 'unavailable': return account.reason === 'not_deployed' ? 'Account linking is not available on this server yet.' : 'The account service is unavailable. Try again in a moment.'
+    case 'error': return 'The account service could not be reached.'
+    default: return null
+  }
+}
+
+/**
+ * Invited testers connect this extension to a StreamPulse account with a
+ * one-time code approved on streampulse.stream. It is never a purchase, so it
+ * sits here, not on the Supporter offer. Account & Supporter shows the same
+ * pending code and the connection once it is approved.
+ */
+function TesterAccount() {
+  const { account, busy, request } = useAccountConnection()
+  const portalOrigin = usePortalOrigin()
+  const opening = useRef(false)
+  useEffect(() => {
+    if (!opening.current || busy || !account) return
+    opening.current = false
+    if (account.state === 'pending') openPortal(deviceLinkWithCode(account.code, portalOrigin))
+  }, [account, busy, portalOrigin])
+  const line = testerLine(account)
+  const notDeployed = account?.state === 'unavailable' && account.reason === 'not_deployed'
+  return (
+    <div className="pulse-settings-field" data-tester-account>
+      <span className="pulse-settings-label">Tester account</span>
+      <span className="pulse-settings-hint">For invited testers with a StreamPulse account: connect this extension with a one-time code from streampulse.stream. This is not a purchase.</span>
+      {line ? <span className="pulse-settings-hint" role="status">{line}</span> : null}
+      <div className="pulse-settings-actions-row">
+        {account?.state === 'pending'
+          ? <>
+            <a className="pulse-secondary-btn" href={deviceLinkWithCode(account.code, portalOrigin)} target="_blank" rel="noopener noreferrer">Open streampulse.stream</a>
+            <button type="button" className="pulse-secondary-btn" disabled={busy} onClick={() => void request('cancel')}>Cancel</button>
+          </>
+          : account && account.state !== 'linked' && !notDeployed
+            ? <button type="button" className="pulse-secondary-btn" disabled={busy} aria-busy={busy || undefined} onClick={() => { opening.current = true; void request('start') }}>{busy ? 'Connecting…' : 'Connect tester account'}</button>
+            : null}
+      </div>
+    </div>
   )
 }

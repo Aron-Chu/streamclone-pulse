@@ -100,16 +100,13 @@ const VAR_NAMES: Record<keyof AccentPalette, string> = {
 export interface AccentThemeOption {
   value: ThemePreference
   label: string
-  /** Optional page-only cue; compact pickers never render it. */
-  description?: string
   /** Derived from the palette so a swatch can never drift from its accent. */
   swatch: string
 }
 
 /**
  * Visible options for the theme picker (avoid product-specific naming). Labels live here
- * rather than in each picker so every surface agrees; descriptions are
- * page-only (see options/preferenceDescriptions.ts).
+ * rather than in each picker so every surface agrees.
  */
 export const ACCENT_THEME_OPTIONS: ReadonlyArray<AccentThemeOption> = (
   [
@@ -121,17 +118,24 @@ export const ACCENT_THEME_OPTIONS: ReadonlyArray<AccentThemeOption> = (
 ).map(option => ({ ...option, swatch: ACCENT_PALETTES[option.value].accent }))
 
 /**
- * Write the accent palette as `--pulse-*` custom properties on the document root
- * so they cascade into the overlay's shadow trees. Safe to call repeatedly.
+ * Write the accent variables on the document root so they cascade into the
+ * overlay's shadow trees. Safe to call repeatedly.
+ *
+ * Violet is the only accent: every `--pulse-accent*` variable stays Aurora. The
+ * reader's own accent goes in `--pulse-user-accent` / `--pulse-user-on-accent`,
+ * which paint only the active Chat / Pulse tab and the Hub button.
  */
 export function applyAccentTheme(pref: ThemePreference): void {
   const palette = ACCENT_PALETTES[pref] ?? ACCENT_PALETTES.aurora
+  const violet = ACCENT_PALETTES.aurora
   const root = typeof document !== 'undefined' ? document.documentElement : null
   if (!root) return
   ;(Object.keys(VAR_NAMES) as Array<keyof AccentPalette>).forEach(key => {
-    root.style.setProperty(VAR_NAMES[key], palette[key])
+    root.style.setProperty(VAR_NAMES[key], violet[key])
   })
-  root.style.setProperty('--pulse-accent-border', `rgba(${palette.accentRgb}, 0.35)`)
+  root.style.setProperty('--pulse-user-accent', palette.accentStrong)
+  root.style.setProperty('--pulse-user-on-accent', palette.onAccent)
+  root.style.setProperty('--pulse-accent-border', `rgba(${violet.accentRgb}, 0.35)`)
   root.style.setProperty('--pulse-chart-bg', '#0d0d12')
   root.setAttribute('data-pulse-accent', pref)
 }

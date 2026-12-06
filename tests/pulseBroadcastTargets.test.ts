@@ -6,6 +6,7 @@ import {
   isSenderAuthorizedForMessage,
   MESSAGE_SENDER_SCOPE,
   tabUrlMatchesPulseLogin,
+  VOD_OWNER_BOUND,
   type MessageSenderScope,
 } from '../src/background/pulseBroadcastTargets.ts'
 
@@ -99,6 +100,17 @@ describe('isSenderAuthorizedForMessage', () => {
     expect(isSenderAuthorizedForMessage('DELETE_BOOKMARK', 'xqc', twitchTab, extensionId)).toBe(false)
   })
 
+  it('lets the panel read a save’s minute only on its own channel page (1 Dec)', () => {
+    expect(isSenderAuthorizedForMessage('MOMENT_MINUTE', 'xqc', twitchTab, extensionId)).toBe(true)
+    expect(isSenderAuthorizedForMessage('MOMENT_MINUTE', 'shroud', twitchTab, extensionId)).toBe(false)
+    expect(isSenderAuthorizedForMessage('MOMENT_MINUTE', undefined, twitchTab, extensionId)).toBe(false)
+    expect(isSenderAuthorizedForMessage('MOMENT_MINUTE', 'xqc', { ...twitchTab, frameId: 1 }, extensionId)).toBe(false)
+    expect(isSenderAuthorizedForMessage('MOMENT_MINUTE', 'xqc', { ...twitchTab, tab: { url: 'https://www.twitch.tv/directory' } }, extensionId)).toBe(false)
+    expect(isSenderAuthorizedForMessage('MOMENT_MINUTE', 'xqc', { id: extensionId, frameId: 0, tab: { url: 'https://example.com/xqc' } }, extensionId)).toBe(false)
+    // The full page still asks without naming a channel.
+    expect(isSenderAuthorizedForMessage('MOMENT_MINUTE', undefined, optionsPage, extensionId)).toBe(true)
+  })
+
   it('allows twitch-any messages from any top-frame Twitch tab', () => {
     const directory = { id: extensionId, frameId: 0, tab: { url: 'https://www.twitch.tv/directory' } }
     expect(isSenderAuthorizedForMessage('HEALTH', undefined, directory, extensionId)).toBe(true)
@@ -107,14 +119,36 @@ describe('isSenderAuthorizedForMessage', () => {
 
   it('binds VOD clip, bookmark and past-stream requests to the exact top-frame video', () => {
     const vod = { id: extensionId, frameId: 0, tab: { url: 'https://www.twitch.tv/videos/123?t=2m' } }
-    for (const type of ['GET_CLIP', 'LIST_BOOKMARKS', 'SAVE_BOOKMARK', 'REMOVE_BOOKMARK', 'LIST_PAST_VODS']) {
-      expect(isSenderAuthorizedForMessage(type, 'xqc', vod, extensionId, '123')).toBe(true)
-      expect(isSenderAuthorizedForMessage(type, 'xqc', vod, extensionId, '456')).toBe(false)
+    for (const type of ['GET_CLIP', 'LIST_BOOKMARKS', 'SAVE_BOOKMARK', 'REMOVE_BOOKMARK', 'LIST_PAST_VODS', 'MOMENT_MINUTE', 'CHANNEL_HISTORY', 'KEPT_PICTURES']) {
+      expect(isSenderAuthorizedForMessage(type, 'xqc', vod, extensionId, '123', 'xqc')).toBe(true)
+      expect(isSenderAuthorizedForMessage(type, 'xqc', vod, extensionId, '456', 'xqc')).toBe(false)
       expect(isSenderAuthorizedForMessage(type, 'xqc', vod, extensionId)).toBe(false)
-      expect(isSenderAuthorizedForMessage(type, undefined, vod, extensionId, '123')).toBe(false)
-      expect(isSenderAuthorizedForMessage(type, 'xqc', { ...vod, frameId: 1 }, extensionId, '123')).toBe(false)
-      expect(isSenderAuthorizedForMessage(type, 'xqc', { ...vod, id: 'other' }, extensionId, '123')).toBe(false)
-      expect(isSenderAuthorizedForMessage(type, 'shroud', twitchTab, extensionId, '123')).toBe(false)
+      expect(isSenderAuthorizedForMessage(type, undefined, vod, extensionId, '123', 'xqc')).toBe(false)
+      expect(isSenderAuthorizedForMessage(type, 'xqc', { ...vod, frameId: 1 }, extensionId, '123', 'xqc')).toBe(false)
+      expect(isSenderAuthorizedForMessage(type, 'xqc', { ...vod, id: 'other' }, extensionId, '123', 'xqc')).toBe(false)
+      expect(isSenderAuthorizedForMessage(type, 'shroud', twitchTab, extensionId, '123', 'shroud')).toBe(false)
+    }
+  })
+
+  it('lets a VOD page reach saves and History only for the channel the server named for that VOD', () => {
+    const vod = { id: extensionId, frameId: 0, tab: { url: 'https://www.twitch.tv/videos/123' } }
+    expect([...VOD_OWNER_BOUND].sort()).toEqual(['CHANNEL_HISTORY', 'KEPT_PICTURES', 'LIST_BOOKMARKS', 'REMOVE_BOOKMARK', 'SAVE_BOOKMARK'])
+    for (const type of VOD_OWNER_BOUND) {
+      expect(MESSAGE_SENDER_SCOPE[type as keyof typeof MESSAGE_SENDER_SCOPE]).toBe('twitch-channel-or-vod')
+      // The VOD's own channel, in any case, still passes.
+      expect(isSenderAuthorizedForMessage(type, 'xqc', vod, extensionId, '123', 'xqc')).toBe(true)
+      expect(isSenderAuthorizedForMessage(type, 'XQC', vod, extensionId, '123', 'xqc')).toBe(true)
+      // Another channel named on the VOD page, or a VOD the server never named, is refused.
+      expect(isSenderAuthorizedForMessage(type, 'shroud', vod, extensionId, '123', 'xqc')).toBe(false)
+      expect(isSenderAuthorizedForMessage(type, 'xqc', vod, extensionId, '123', null)).toBe(false)
+      expect(isSenderAuthorizedForMessage(type, 'xqc', vod, extensionId, '123')).toBe(false)
+      expect(isSenderAuthorizedForMessage(type, 'videos', vod, extensionId, '123', null)).toBe(false)
+      // A channel's own address names it, so no server answer is needed there.
+      expect(isSenderAuthorizedForMessage(type, 'xqc', { ...vod, tab: { url: 'https://www.twitch.tv/xqc/videos/123' } }, extensionId, '123', null)).toBe(true)
+    }
+    // Public Pulse reads keep working on any VOD page.
+    for (const type of ['GET_CLIP', 'LIST_PAST_VODS', 'MOMENT_MINUTE']) {
+      expect(isSenderAuthorizedForMessage(type, 'xqc', vod, extensionId, '123', null)).toBe(true)
     }
     for (const type of scopedTypes('extension-page')) {
       expect(isSenderAuthorizedForMessage(type, 'xqc', vod, extensionId, '123')).toBe(false)

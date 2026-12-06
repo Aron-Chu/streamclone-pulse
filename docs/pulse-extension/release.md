@@ -1,5 +1,12 @@
 # StreamPulse extension — Release policy
 
+December 2 source in development: **0.3.0** (pick the top of the live panel,
+Arrange, My Moments in the panel, chat effects, smoother charts). Manifests,
+root package/lock metadata and the current release-notes entry read `0.3.0`.
+Its notes are `unreleased` with no `releasedAt`, so store packaging fails
+closed. Nothing is packaged, uploaded or submitted, and no release date is
+set. The 0.2.8 checkpoint below is the last one sent to a store.
+
 November 16 source candidate: **0.2.8**, a Firefox desktop-only correction
 that retains Firefox 140 ESR support and includes the React build hardening.
 The release notes are dated November 16 for packaging. Store approval is

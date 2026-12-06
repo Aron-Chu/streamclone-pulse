@@ -32,7 +32,6 @@ test.describe('StreamPulse final visual, interaction & failure-state audit', () 
         overlayMode: 'expanded',
         sidebarTab: 'pulse',
         themePreference: 'volt',
-        densityPreference: 'compact',
         defaultChartWindowMigratedToRecentV2: true,
       },
     })
@@ -51,68 +50,20 @@ test.describe('StreamPulse final visual, interaction & failure-state audit', () 
     await expect(chart).toBeVisible()
     await expect.poll(seriesColors).toEqual(semantic)
 
-    // Quick Settings previews the saved appearance (title and backdrop) in the Your look strip.
+    // The Settings window opens on Panel, where accent is.
     await extension.page.getByRole('button', { name: 'Open settings' }).click()
     const settingsPanel = extension.page.locator('[data-overlay-settings-panel="true"]')
     await expect(settingsPanel).toBeVisible()
-    const preview = settingsPanel.locator('.pulse-quick-look')
-    await expect(preview).toBeVisible()
-    await expect(preview.locator('strong')).not.toBeEmpty()
     await saveScreenshot(extension.page, '15-appearance-preview-semantic-colors.png', settingsPanel)
 
     // Switching the accent to Azure must leave the semantic lanes unchanged.
-    const azureBtn = settingsPanel.getByRole('button', { name: 'Azure', exact: true })
+    const azureBtn = settingsPanel.getByRole('radio', { name: 'Azure', exact: true })
     await azureBtn.click()
-    await expect(azureBtn).toHaveAttribute('aria-pressed', 'true')
+    await expect(azureBtn).toHaveAttribute('aria-checked', 'true')
     await saveScreenshot(extension.page, '16-quick-settings-azure-theme.png', settingsPanel)
-    await extension.page.getByRole('button', { name: 'Back to Pulse' }).click()
+    await extension.page.keyboard.press('Escape')
     await expect(chart).toBeVisible()
     await expect.poll(seriesColors).toEqual(semantic)
-  })
-
-  test('2. Compact density in live sidebar mode', async ({
-    extension,
-    prepare,
-  }) => {
-    await prepare({
-      scenario: 'live-ready',
-      twitchKind: 'live',
-      storage: {
-        overlayPlacement: 'sidebar',
-        overlayMode: 'expanded',
-        sidebarTab: 'pulse',
-        densityPreference: 'compact',
-        themePreference: 'aurora',
-        defaultChartWindowMigratedToRecentV2: true,
-      },
-    })
-    await openTwitchChannel(extension.page)
-    await waitForPulseRoot(extension.page)
-
-    const shell = extension.page.locator('#streamclone-pulse-root .pulse-shell')
-    await expect(shell).toBeVisible()
-
-    // Assert compact density class / attribute
-    await expect(shell).toHaveAttribute('data-pulse-density', 'compact')
-
-    // Assert games played strip dimensions
-    const gameItem = extension.page.locator('#streamclone-pulse-root [data-games-played-item]').first()
-    await expect(gameItem).toBeVisible()
-    const itemHeight = await gameItem.evaluate(el => parseFloat(getComputedStyle(el).height))
-    expect(itemHeight).toBeGreaterThanOrEqual(64)
-
-    // Check section card margins inside shadow root
-    const marginInfo = await extension.page.evaluate(rootId => {
-      const root = document.getElementById(rootId)?.shadowRoot
-      const card = root?.querySelector('.pulse-section-card, [data-games-played="true"]')
-      return card ? parseFloat(getComputedStyle(card).marginBottom) : null
-    }, PULSE_ROOT_ID)
-    if (marginInfo != null) {
-      expect(marginInfo).toBeLessThanOrEqual(8.5)
-    }
-
-    // Capture screenshot of compact live sidebar
-    await saveScreenshot(extension.page, '17-live-sidebar-compact-density.png', shell)
   })
 
   test('3. Progressive disclosure in Stream Recap', async ({
@@ -246,7 +197,8 @@ test.describe('StreamPulse final visual, interaction & failure-state audit', () 
     // Look for unreachable status and retry button
     const statusEl = settings.locator('[data-api-status="unreachable"]')
     await expect(statusEl).toBeVisible()
-    await expect(statusEl).toHaveText('Can’t reach StreamPulse. Try again.')
+    await expect(statusEl).toHaveText('Can’t reach StreamPulse')
+    await expect(settings.getByRole('link', { name: 'Status' })).toHaveAttribute('href', 'https://streampulse.stream/status')
 
     const retryBtn = settings.getByRole('button', { name: 'Test connection' })
     await expect(retryBtn).toBeVisible()

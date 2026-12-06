@@ -26,7 +26,6 @@ export function coverageDiagnostics(
   const tracking = Boolean(source.tracking)
   const hasVod = Boolean(String(source.vodId ?? '').trim())
   const backendVod = backendResolvedVod(source)
-  const hasStream = Boolean(String(source.streamId ?? '').trim())
 
   checks.push({
     label: 'Live tracking',

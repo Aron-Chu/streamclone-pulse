@@ -2,7 +2,7 @@
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it } from 'vitest'
-import { ACCOUNT_INTRO, DEVICE_ONLY_COPY, DEVICE_ONLY_INTRO, HistorySyncCard, LibraryWorkspace } from '../src/ui/library/LibraryWorkspace.tsx'
+import { ACCOUNT_INTRO, DEVICE_ONLY_INTRO, HistorySyncCard, LibraryWorkspace } from '../src/ui/library/LibraryWorkspace.tsx'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { LibraryRepository } from '../src/ui/library/model.ts'
 import type { MyMomentsSnapshot } from '../src/shared/myMoments.ts'
@@ -46,16 +46,13 @@ describe('My Moments with sign-in compiled off', () => {
     expect(TWITCH_SIGNIN_ENABLED).toBe(false)
   })
 
-  it('says saves stay in this browser and accounts are coming, with no account button and no Retry', async () => {
+  it('says saves stay in this browser, promises no accounts, and has no account button and no Retry', async () => {
     const view = await render('not_linked')
     try {
-      expect(view.text()).toContain('Bookmarks are saved on this device')
-      expect(view.text()).toContain(DEVICE_ONLY_COPY)
+      // The intro says it once; no box repeats it (F4).
       expect(view.text()).toContain(DEVICE_ONLY_INTRO)
-      expect(DEVICE_ONLY_COPY).toContain('Accounts are coming with Continue with Twitch')
-      // Said once, in the notice, not again in the page intro.
-      expect(view.text().split('Accounts are coming with Continue with Twitch')).toHaveLength(2)
-      expect(DEVICE_ONLY_INTRO).not.toContain('Accounts are coming')
+      expect(view.host.querySelector('.pulse-section-card')).toBeNull()
+      expect(view.text()).not.toContain('Accounts are coming')
       expect(view.text()).not.toMatch(/free Pulse account|Connect account|follow you to any device/)
       expect(view.buttons()).not.toContain('Connect account')
       expect(view.buttons()).not.toContain('Retry')

@@ -20,7 +20,7 @@ export function discoverLiveVodIdFromDom(expectedStreamId?: string | null): stri
     if (text) scriptTexts.push(text)
   }
 
-  const scraped = scrapeVodFromPageTexts(document.documentElement.innerHTML, scriptTexts)
+  const scraped = scrapeVodFromPageTexts('', scriptTexts)
   if (!scraped.vodId) return null
 
   const expected = expectedStreamId?.trim()

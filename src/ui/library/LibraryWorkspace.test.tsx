@@ -15,9 +15,9 @@ Object.defineProperties(HTMLDialogElement.prototype, {
 })
 let root: Root | undefined
 let container: HTMLDivElement
-async function render(repository: LibraryRepository, analyticsOrigin?: string) {
+async function render(repository: LibraryRepository, analyticsOrigin?: string, accountsOpen?: boolean) {
   container = document.createElement('div'); document.body.append(container); root = createRoot(container)
-  await act(async () => { root!.render(<LibraryWorkspace repository={repository} onExport={() => {}} contexts={demoContexts} presentations={demoPresentations} analyticsOrigin={analyticsOrigin} />); await new Promise(r => setTimeout(r, 5)) })
+  await act(async () => { root!.render(<LibraryWorkspace repository={repository} onExport={() => {}} contexts={demoContexts} presentations={demoPresentations} analyticsOrigin={analyticsOrigin} {...(accountsOpen === undefined ? {} : { accountsOpen })} />); await new Promise(r => setTimeout(r, 5)) })
   await act(async () => { await new Promise(r => setTimeout(r, 5)) })
 }
 async function click(text: string) {
@@ -27,18 +27,14 @@ async function click(text: string) {
 }
 afterEach(async () => { await act(async () => root?.unmount()); document.body.replaceChildren() })
 describe('My Moments frontend', () => {
-  it('shows stats and 7TV on populated bookmark cards without opening a dialog', async () => {
+  it('leads each bookmark card with its minute without opening a dialog', async () => {
     await render(createDemoRepository('design', 0))
     expect(container.querySelector('dialog')).toBeNull()
-    const card = container.querySelector('.pl-moment')!
-    expect(card.textContent).toContain('18,500')
-    expect(card.textContent).toContain('Chat/min')
-    expect(card.textContent).toContain('Emotes/min')
-    expect(card.textContent).toContain('416')
-    expect(card.textContent).toContain('520')
-    expect(card.textContent).toContain('7TV')
-    expect(card.querySelectorAll('.pl-emote-art img')).toHaveLength(3)
-    expect(card.textContent).toContain('Example statistics')
+    // L1: chat's top emotes that minute, with their uses, under the title.
+    const line = container.querySelector('.pl-moment .pl-emotes-line')!
+    expect(line.querySelector('.pl-emotes li')?.getAttribute('title')).toBe('forsenPls: 156 uses that minute')
+    // Fixture minutes say so.
+    expect(line.querySelector('.pl-row-sample')?.textContent).toBe('Example')
   })
   it('does not turn an unverified replay reference into a playable link', async () => {
     await render(createDemoRepository('ready', 0))
@@ -186,11 +182,30 @@ describe('My Moments frontend', () => {
   })
   it('shows source failures and reaches storage settings', async () => {
     await render(createDemoRepository('ready', 0))
-    expect(container.textContent).toContain('Source unavailable')
+    // The row's chip names the gone source; the picture frame no longer repeats it.
+    expect(container.textContent).toContain('Replay may be gone')
     await click('Storage & privacy')
-    expect(container.textContent).toContain('Remember watched moments on this device')
+    expect(container.textContent).toContain('Private browsing is excluded.')
     expect(container.textContent).toContain('Moment data allowance')
+    // History's switch is on the History tab only (★H1), and "No videos are downloaded" is the footnote's alone.
+    expect(container.querySelector('input[type="checkbox"]')).toBeNull()
+    expect(container.querySelector('.pl-library-results')?.textContent).not.toContain('No videos')
   })
+  it('offers to hide watched saves only while a save counts as watched', async () => {
+    await render(createDemoRepository('ready', 0))
+    expect(container.querySelector('.pl-check')?.textContent).toBe('Hide ones I’ve watched')
+    await act(async () => root?.unmount()); document.body.replaceChildren()
+    // The same saves with their History expired: nothing counts as watched, so nothing to hide.
+    const ready = createDemoRepository('ready', 0)
+    const unwatched: LibraryRepository = { ...ready, load: async signal => {
+      const snapshot = await ready.load(signal)
+      return { ...snapshot, moments: snapshot.moments.map(m => m.jumpedAt === undefined ? m : { ...m, historyExpiresAt: 1 }) }
+    } }
+    await render(unwatched)
+    expect(container.querySelector('input[type="search"]')).not.toBeNull()
+    expect(container.querySelector('.pl-check')).toBeNull()
+  })
+
   it('keeps empty and loading states truthful, without filters over an empty list', async () => {
     await render(createDemoRepository('new', 0))
     expect(container.textContent).toContain('No saves yet')
@@ -209,10 +224,11 @@ describe('My Moments frontend', () => {
     }
 
     await render(withState('not_linked'))
-    expect(container.textContent).toContain('Bookmarks are saved on this device')
-    // Sign-in is compiled off: no account to promise or connect (a sign-in build
-    // keeps Connect account; tests/myMomentsDeviceOnly.test.tsx covers both).
-    expect(container.textContent).toContain('stay in this browser and are never uploaded')
+    // Sign-in is compiled off: the page's intro already says saves stay in this
+    // browser, so no box repeats it (F4), and there is no account to promise or
+    // connect (a sign-in build keeps Connect account; tests/myMomentsDeviceOnly.test.tsx covers both).
+    expect(container.textContent).toContain('stay in this browser')
+    expect(container.textContent).not.toContain('Saved on this device')
     expect(container.querySelector('a[href="#supporter"]')).toBeNull()
 
     await act(async () => root?.unmount())
@@ -236,10 +252,22 @@ describe('My Moments frontend', () => {
     await act(async () => root?.unmount())
     document.body.replaceChildren()
     await render(withState('ready'))
-    expect(container.textContent).not.toContain('Bookmarks are saved on this device')
+    expect(container.textContent).not.toContain('Saved on this device')
     expect(container.textContent).not.toContain('Could not reach StreamPulse')
     expect(container.textContent).not.toContain('saved without an account')
   })
+  it('says "Saved on this device" once when the notice and the device saves show together', async () => {
+    const deviceBookmarks = [{ id: 'local:a', login: 'xqc', streamId: '123456', offsetSeconds: 754, label: 'Chat spike', notes: '', source: 'extension',
+      createdAt: '2026-10-01T12:00:00.000Z', updatedAt: '2026-10-01T12:00:00.000Z' }]
+    const snapshot = { ...createDemoSnapshot('new', 0), bookmarksState: 'not_linked', bookmarksAvailable: false, deviceBookmarks }
+    await render({ load: async () => snapshot as unknown as LibrarySnapshot, execute: async () => snapshot as unknown as LibrarySnapshot, export: async () => '' })
+    expect(container.textContent?.split('Saved on this device')).toHaveLength(2)
+    // The device saves keep their heading; the notice keeps its words without a title.
+    expect([...container.querySelectorAll('h3')].filter(heading => heading.textContent === 'Saved on this device')).toHaveLength(1)
+    expect(container.querySelector('.pl-device-saves h3')?.textContent).toBe('Saved on this device')
+    expect(container.textContent).toContain('stay in this browser')
+  })
+
   it('lists pre-account device saves while an account is linked, with replay and analytics links and remove', async () => {
     const save = (id: string, extra: object) => ({ id, login: 'xqc', streamId: '123456', offsetSeconds: 754, label: '', notes: '', source: 'extension',
       createdAt: '2026-10-01T12:00:00.000Z', updatedAt: '2026-10-01T12:00:00.000Z', ...extra })
@@ -333,6 +361,9 @@ describe('My Moments frontend', () => {
     await act(async () => { changed(); await Promise.resolve() })
     const stale = pending!
     await act(async () => { container.querySelector<HTMLButtonElement>('button[aria-label^="Remove: Halloween"]')!.click(); await new Promise(r => setTimeout(r, 5)) })
+    // It folds away first (M3), then is gone.
+    expect(folding()?.textContent).toContain('Halloween: The Game')
+    await settle()
     expect(container.textContent).not.toContain('Halloween: The Game')
     await act(async () => { stale(createDemoSnapshot('ready', 0)); await new Promise(r => setTimeout(r, 5)) })
     expect(container.textContent).not.toContain('Halloween: The Game')
@@ -365,14 +396,19 @@ async function press(element: Element | null) {
   if (!element) throw new Error('Missing element')
   await act(async () => { (element as HTMLElement).click(); await new Promise(r => setTimeout(r, 5)) })
 }
+// M3: a removed row folds for 180 ms, and Undo and Preview leave over 140 ms, before they go.
+async function settle(ms = 200) {
+  await act(async () => { await new Promise(r => setTimeout(r, ms)) })
+}
+const folding = () => container.querySelector<HTMLElement>('li.pl-fold[data-fold="closing"]')
 describe('My Moments picks (H1–H4)', () => {
-  it('H1: History has its own switch, the Storage setting, with an empty state for off and on', async () => {
+  it('H1: History has the only switch, with an empty state for off and on', async () => {
     const { repository, commands } = recording(createDemoSnapshot('new'), (s, c) => c.kind === 'preferences' ? { ...s, preferences: c.value } : s)
     await render(repository)
     await click('History')
     const toggle = () => container.querySelector<HTMLButtonElement>('button[role="switch"]')!
     expect(toggle().getAttribute('aria-checked')).toBe('false')
-    expect(container.textContent).toContain('Keeps the moments you watch, on this browser only.')
+    expect(container.textContent).toContain('Keeps moments you play for 10 seconds, on this browser only.')
     expect(container.textContent).toContain('History is off')
     expect(container.textContent).toContain('Turn it on to find streams you watched again.')
     await press(toggle())
@@ -381,15 +417,15 @@ describe('My Moments picks (H1–H4)', () => {
     expect(container.textContent).toContain('Nothing yet')
     expect(container.textContent).toContain('Jump to a moment and watch it for 10 seconds.')
     await click('Storage & privacy')
-    const remember = [...container.querySelectorAll('label')].find(label => label.textContent?.includes('Remember watched moments on this device'))
-    expect(remember?.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked).toBe(true)
+    expect(container.querySelector('button[role="switch"], input[type="checkbox"]')).toBeNull()
   })
   it('H1: keeps the "saved on this device" notice on Saved only', async () => {
     const snapshot = { ...createDemoSnapshot('new'), bookmarksState: 'not_linked', bookmarksAvailable: false } as LibrarySnapshot
-    await render(recording(snapshot).repository)
-    expect(container.textContent).toContain('Bookmarks are saved on this device')
+    // A sign-in build: the notice has an account to offer (a device-only build drops it, F4).
+    await render(recording(snapshot).repository, undefined, true)
+    expect(container.textContent).toContain('Saved on this device')
     await click('History')
-    expect(container.textContent).not.toContain('Bookmarks are saved on this device')
+    expect(container.textContent).not.toContain('Saved on this device')
   })
   it('H2: each row shows a replay chip, and its main button follows the chip', async () => {
     await render(createDemoRepository('ready', 0))
@@ -412,11 +448,14 @@ describe('My Moments picks (H1–H4)', () => {
     await click('History')
     // Ready: Watch is the main link; a History row not saved offers Save; a saved one says so.
     const ready = row('Chat spike after the reveal')
-    expect(ready.querySelector('.pl-chip')?.textContent).toBe('Replay ready')
-    expect(ready.querySelector<HTMLAnchorElement>('.pl-actions > a.pl-primary[aria-label^="Watch:"]')?.getAttribute('href')).toBe('https://www.twitch.tv/videos/9999999993?t=2284s')
+    expect(ready.querySelector('.pl-chip')).toBeNull()
+    expect(ready.querySelector<HTMLAnchorElement>('.pl-actions > a.pl-watch[aria-label^="Watch:"]')?.getAttribute('href')).toBe('https://www.twitch.tv/videos/9999999993?t=2284s')
+    // Watch is the tinted chip, not a filled button: a page of rows keeps one filled button at most.
+    expect(ready.querySelector(".pl-actions .pl-primary")).toBeNull()
     expect(ready.querySelector('button[aria-label="Save: Chat spike after the reveal"]')?.textContent).toBe('Save')
     expect(ready.querySelector('.pl-tag')).toBeNull()
-    expect(row('Reaction worth keeping').querySelector('.pl-tag')?.textContent).toBe('Saved')
+    // A saved History row says so in its channel line (F2).
+    expect(row('Reaction worth keeping').querySelector('.pl-moment-identity')?.textContent).toMatch(/ · Saved$/)
     expect(row('Reaction worth keeping').querySelector('button[aria-label^="Save:"]')).toBeNull()
   })
   it('H2: ✕ removes a save at once and Undo brings it back with its note', async () => {
@@ -425,13 +464,17 @@ describe('My Moments picks (H1–H4)', () => {
     await press(container.querySelector('button[aria-label="Remove: Halloween: The Game · emote reaction"]'))
     expect(container.querySelector('dialog')).toBeNull()
     expect(status()).toBe('Removed from Saved.')
+    // The row folds away (M3), out of reach while it does, then is gone.
+    expect(folding()?.textContent).toContain('Halloween: The Game')
+    await settle()
     expect(container.textContent).not.toContain('Halloween: The Game')
     // J1: the row is gone, so its Undo takes focus, not the page.
     expect(document.activeElement?.textContent).toBe('Undo')
     await click('Undo')
     await act(async () => { await new Promise(r => setTimeout(r, 10)) })
-    // Undo leaves too; the message saying what came back holds focus.
+    // Undo leaves too, playing its exit first; the message saying what came back holds focus.
     expect(document.activeElement).toBe(container.querySelector('.pl-feedback'))
+    await settle()
     const back = (await repo.load(new AbortController().signal)).moments.find(m => m.id === 'one')
     expect(back?.savedAt).toBeTypeOf('number')
     expect(back?.note).toBe('Come back to this part of the Halloween stream.')
@@ -450,6 +493,8 @@ describe('My Moments picks (H1–H4)', () => {
     expect(commands.map(c => c.kind)).toEqual(['remove-visit'])
     expect((commands[0] as { reference: { id: string } }).reference.id).toBe('two')
     expect(status()).toBe('Removed from History.')
+    expect(folding()?.textContent).toContain('Chat spike after the reveal')
+    await settle()
     expect(container.textContent).not.toContain('Chat spike after the reveal')
     expect(document.activeElement?.textContent).toBe('Undo')
     await click('Undo')
@@ -475,15 +520,17 @@ describe('My Moments picks (H1–H4)', () => {
       Object.defineProperty(input, 'files', { configurable: true, value: [{ size, text: async () => text }] })
       await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })); await new Promise(r => setTimeout(r, 10)) })
     }
-    it('offers Export, Import and Clear history with the import rule', async () => {
+    it('offers Export and Import with the import rule, and Clear history with the history it clears', async () => {
       await render(recording(createDemoSnapshot('new')).repository)
       await click('Storage & privacy')
-      const card = [...container.querySelectorAll('section, .pl-stack > *')].find(el => el.textContent?.startsWith('Backup'))!
-      expect(card.textContent).toContain('Save your moments and notes to a file, or load one from another browser.')
-      expect([...card.querySelectorAll('button')].map(b => b.textContent)).toEqual(['Export', 'Import', 'Clear history…'])
-      expect(card.textContent).toContain('Import adds what’s new and skips moments you already have.')
-      // Nothing watched: nothing to clear.
-      expect([...card.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent === 'Clear history…')?.disabled).toBe(true)
+      const card = (title: string) => [...container.querySelectorAll('.pulse-sw-card')].find(el => el.querySelector('.pulse-sw-ct')?.textContent === title)!
+      const backup = card('Backup')
+      expect(backup.textContent).toContain('Save your moments and notes to a file, or load one from another browser.')
+      expect([...backup.querySelectorAll('button')].map(b => b.textContent)).toEqual(['Export', 'Import'])
+      expect(backup.textContent).toContain('Import adds what’s new and skips moments you already have.')
+      // Clear history… sits in the My Moments history card (Privacy & data on the page); nothing watched, nothing to clear.
+      const history = [...card('My Moments history').querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent === 'Clear history…')!
+      expect(history.disabled).toBe(true)
     })
     it('rejects files that are not an export, too large or empty, without a change', async () => {
       const { repository, commands } = recording(createDemoSnapshot('new'))
@@ -520,5 +567,104 @@ describe('My Moments picks (H1–H4)', () => {
       await pick(exportFile([{ ...saved, jumpedAt: now - 1000 }, saved]))
       expect(status()).toBe('Added 1 moment. Skipped 1 you already have. History is off, so watched moments were not added.')
     })
+  })
+})
+describe('M3 and T2: rows, Undo and Preview move, then go', () => {
+  const halloween = 'button[aria-label="Remove: Halloween: The Game · emote reaction"]'
+  const preview = 'button[aria-label="Preview: Halloween: The Game · emote reaction"]'
+  function reduceMotion() {
+    Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true,
+      value: (query: string) => ({ matches: query.includes('reduce'), media: query }) as MediaQueryList })
+  }
+  afterEach(() => { delete (window as { matchMedia?: unknown }).matchMedia })
+  it('a removed row stays where it was, folding and out of reach, then leaves', async () => {
+    await render(createDemoRepository('ready', 0))
+    // The first row, under its day header (L1).
+    const first = container.querySelector('.pl-list > li:not(.pl-day)')
+    await press(container.querySelector(halloween))
+    const row = folding()!
+    expect(row).toBe(first)
+    expect(row.textContent).toContain('Halloween: The Game')
+    expect(row.hasAttribute('inert')).toBe(true)
+    expect(container.querySelectorAll('.pl-list > li[data-fold]')).toHaveLength(1)
+    await settle()
+    expect(row.isConnected).toBe(false)
+    expect(container.textContent).not.toContain('Halloween: The Game')
+    expect(container.querySelectorAll('.pl-list > li[data-fold]')).toHaveLength(0)
+  })
+  it('Undo during the fold opens the same row back from where it got to', async () => {
+    await render(createDemoRepository('ready', 0))
+    await press(container.querySelector(halloween))
+    const row = folding()!
+    await click('Undo')
+    expect(row.isConnected).toBe(true)
+    expect(row.dataset.fold).toBe('reopening')
+    expect(row.hasAttribute('inert')).toBe(false)
+    await settle()
+    expect(row.isConnected).toBe(true)
+    expect(row.hasAttribute('data-fold')).toBe(false)
+    expect(row.textContent).toContain('Halloween: The Game')
+  })
+  it('Undo plays its exit before it goes', async () => {
+    await render(createDemoRepository('ready', 0))
+    await press(container.querySelector(halloween))
+    await click('Undo')
+    const undo = container.querySelector<HTMLButtonElement>('.pl-undo')!
+    expect(undo.hasAttribute('data-leaving')).toBe(true)
+    expect(undo.getAttribute('aria-hidden')).toBe('true')
+    expect(undo.hasAttribute('inert')).toBe(true)
+    await settle()
+    expect(container.querySelector('.pl-undo')).toBeNull()
+  })
+  it('Preview plays its exit before it unmounts, then hands focus back, from Close or Escape', async () => {
+    await render(createDemoRepository('ready', 0))
+    const opener = container.querySelector<HTMLButtonElement>(preview)!
+    opener.focus(); await press(opener)
+    const dialog = container.querySelector('dialog[open]')!
+    expect(dialog.classList.contains('pl-closing')).toBe(false)
+    await press(dialog.querySelector('button[aria-label="Close Moment preview"]'))
+    // Still mounted, open and named while the exit plays.
+    expect(container.querySelector('dialog')).toBe(dialog)
+    expect(dialog.hasAttribute('open')).toBe(true)
+    expect(dialog.classList.contains('pl-closing')).toBe(true)
+    expect(dialog.getAttribute('aria-label')).toBe('Moment preview')
+    await settle()
+    expect(container.querySelector('dialog')).toBeNull()
+    expect(document.activeElement).toBe(opener)
+    opener.focus(); await press(opener)
+    const again = container.querySelector('dialog[open]')!
+    await act(async () => { again.dispatchEvent(new Event('cancel', { cancelable: true })); await new Promise(r => setTimeout(r, 5)) })
+    expect(again.classList.contains('pl-closing')).toBe(true)
+    await settle()
+    expect(container.querySelector('dialog')).toBeNull()
+    expect(document.activeElement).toBe(opener)
+  })
+  it('with reduced motion, a removed row, Undo and Preview go at once', async () => {
+    reduceMotion()
+    await render(createDemoRepository('ready', 0))
+    await press(container.querySelector(halloween))
+    expect(container.querySelector('.pl-list > li[data-fold]')).toBeNull()
+    expect(container.textContent).not.toContain('Halloween: The Game')
+    expect(document.activeElement?.textContent).toBe('Undo')
+    await click('Undo')
+    expect(container.querySelector('.pl-undo')).toBeNull()
+    expect(row('Halloween: The Game')).toBeTruthy()
+    expect(container.querySelector('.pl-list > li[data-fold]')).toBeNull()
+    const opener = container.querySelector<HTMLButtonElement>(preview)!
+    opener.focus(); await press(opener)
+    await press(container.querySelector('dialog[open] button[aria-label="Close Moment preview"]'))
+    expect(container.querySelector('dialog')).toBeNull()
+    expect(document.activeElement).toBe(opener)
+  })
+  it('T2: one underline follows the selected tab, and each view fades in on the same panel', async () => {
+    await render(createDemoRepository('ready', 0))
+    const tabs = container.querySelector<HTMLElement>('.pl-tabs')!
+    expect(tabs.dataset.indicator).toBe('ready')
+    expect(tabs.style.getPropertyValue('--pl-tab-w')).not.toBe('')
+    const saved = container.querySelector('.pl-library-results')
+    await click('History')
+    // The same element, so the live count inside it keeps being read out.
+    expect(container.querySelector('.pl-library-results')).toBe(saved)
+    expect(container.querySelector('.pl-library-results')?.getAttribute('aria-label')).toBe('History')
   })
 })

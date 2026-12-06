@@ -150,8 +150,3 @@ export function openStreamAnalytics(args: {
 }): void {
   openAnalyticsHref(resolveStreamAnalyticsHref(args))
 }
-
-export function openHubAnalytics(apiBaseUrl: string): void {
-  const webAnalyticsBaseUrl = defaultWebAnalyticsBaseUrlForApi(apiBaseUrl)
-  openAnalyticsHref(buildHubAnalyticsUrl(webAnalyticsBaseUrl))
-}

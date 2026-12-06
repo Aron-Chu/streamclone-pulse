@@ -15,6 +15,14 @@ const QUIET_MS = 120
 /** Never push the opening card above the panel's top edge, less this margin. */
 const CARD_TOP_PAD = 8
 
+/** Each panel's pressed element while its session runs. */
+const anchors = new WeakMap<Element, Element>()
+
+/** What the panel's keep-in-place session holds still, while one runs (MomentCardSlot leaves a press below its card to it). */
+export function keepInPlaceAnchor(scroller: Element): Element | undefined {
+  return anchors.get(scroller)
+}
+
 function elementAfter(slot: Element, scroller: Element): Element | null {
   for (let node: Element | null = slot; node && node !== scroller; node = node.parentElement) {
     if (node.nextElementSibling) return node.nextElementSibling
@@ -22,11 +30,26 @@ function elementAfter(slot: Element, scroller: Element): Element | null {
   return null
 }
 
+/** The live panel's islands, which the viewer can put in another order (W1, usePanelArrange.tsx). */
+const ISLAND = '.pulse-now-island,.pulse-chart-island,.pulse-moments-island,.pulse-clips-section,.pulse-past-island'
+
+/**
+ * Whether `element` is laid out above `anchor`. The islands' order is CSS
+ * `order`, so between two islands their places on screen decide; anywhere
+ * else, document order does.
+ */
+function precedes(element: Element, anchor: Element): boolean {
+  const from = element.closest(ISLAND)
+  const to = anchor.closest(ISLAND)
+  if (from && to && from !== to) return from.getBoundingClientRect().top < to.getBoundingClientRect().top
+  return Boolean(element.compareDocumentPosition(anchor) & Node.DOCUMENT_POSITION_FOLLOWING)
+}
+
 /** Total height of the tracked elements laid out before the anchor. */
 function trackedHeightBefore(scroller: Element, anchor: Element): number {
   let height = 0
   for (const element of scroller.querySelectorAll(TRACKED)) {
-    if (element.contains(anchor) || !(element.compareDocumentPosition(anchor) & Node.DOCUMENT_POSITION_FOLLOWING)) continue
+    if (element.contains(anchor) || !precedes(element, anchor)) continue
     height += element.getBoundingClientRect().height
   }
   return height
@@ -61,11 +84,18 @@ export function bindKeepPressedInPlace(scroller: HTMLElement): () => void {
     if (!anchor) return
     cancelAnimationFrame(frame)
     scroller.removeAttribute('data-keep-in-place')
+    anchors.delete(scroller)
     anchor = null
   }
   const tick = (now: number): void => {
     if (!anchor) return
-    if (!anchor.isConnected || Math.abs(scroller.scrollTop - expected) > 1) return stop()
+    if (!anchor.isConnected) return stop()
+    if (Math.abs(scroller.scrollTop - expected) > 1) {
+      // Content shrinking under the panel's bottom clamps scrollTop: that is the layout, not the viewer scrolling.
+      const max = scroller.scrollHeight - scroller.clientHeight
+      if (scroller.scrollTop < expected && scroller.scrollTop >= max - 1) expected = scroller.scrollTop
+      else return stop()
+    }
     let drift = anchor.getBoundingClientRect().top - top
     // Only movement the tracked elements caused is taken back.
     const tracked = trackedHeightBefore(scroller, anchor) - trackedBase
@@ -73,7 +103,7 @@ export function bindKeepPressedInPlace(scroller: HTMLElement): () => void {
     if (drift > 0) {
       let slot: Element | null = null
       for (const candidate of scroller.querySelectorAll(SLOT)) {
-        if (candidate.compareDocumentPosition(anchor) & Node.DOCUMENT_POSITION_FOLLOWING) slot = candidate
+        if (precedes(candidate, anchor)) slot = candidate
       }
       if (slot) {
         const room = slot.getBoundingClientRect().top - scroller.getBoundingClientRect().top - CARD_TOP_PAD
@@ -109,6 +139,7 @@ export function bindKeepPressedInPlace(scroller: HTMLElement): () => void {
     until = performance.now() + SESSION_MS
     deadline = until + SESSION_MS
     scroller.setAttribute('data-keep-in-place', '')
+    anchors.set(scroller, anchor)
     frame = requestAnimationFrame(tick)
   }
   const down = (event: PointerEvent): void => {
@@ -144,7 +175,7 @@ export function bindKeepPressedInPlace(scroller: HTMLElement): () => void {
 }
 
 /**
- * How long a reveal follows its card. The card opens in 240 ms, but its
+ * How long a reveal follows its card. The card opens in 280 ms, but its
  * picture (Moment pictures) can mount many seconds later, on a slow capture,
  * and make it taller.
  */
@@ -180,6 +211,7 @@ export function revealCardBelow(chip: HTMLElement | (() => HTMLElement | null)):
   const stop = (): void => {
     cancelAnimationFrame(frame)
     observer?.disconnect()
+    scroller.removeAttribute('data-card-reveal')
     for (const type of REVEAL_STOP) scroller.removeEventListener(type, stop, true)
   }
   const follow = (now: number): boolean => {
@@ -211,6 +243,8 @@ export function revealCardBelow(chip: HTMLElement | (() => HTMLElement | null)):
     if (follow(now) && now - opened <= REVEAL_OPEN_MS) frame = requestAnimationFrame(tick)
   }
   for (const type of REVEAL_STOP) scroller.addEventListener(type, stop, { capture: true, passive: true })
+  // MomentCardSlot leaves the scrolling to this reveal while it runs.
+  scroller.setAttribute('data-card-reveal', '')
   frame = requestAnimationFrame(tick)
   if (typeof ResizeObserver !== 'undefined') {
     // The card's picture, anything above it, or the window resizing.

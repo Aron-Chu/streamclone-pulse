@@ -4,25 +4,35 @@ import { parseMomentPicture } from './momentPictureMessages.ts'
 import { validBookmarkCursor, validBookmarkPageLimit } from './bookmarkPage.ts'
 import { keptVodOriginDelta, resolveVodOriginAlignment } from './vodOriginAlignment.ts'
 import { lookExtrasOf } from './supporterLook.ts'
-import type { BackgroundRequest, CreatePulseBookmarkInput } from './messages.ts'
+import { validOptionalGame, type KeptGame } from './keptGame.ts'
+import { ACCOUNT_DELETE_PHRASE, ACCOUNT_SELF_SERVICE_ENABLED } from './accountSelfService.ts'
+import type { BackgroundRequest, CreatePulseBookmarkInput, KeptPictureAsk } from './messages.ts'
 
 const KNOWN_MESSAGE_TYPES = new Set<string>([
   'MY_MOMENTS',
   'MOMENT_CAPTURE',
+  'CHANNEL_HISTORY',
+  'KEPT_PICTURES',
   'SUPPORTER_ACCOUNT',
   'TWITCH_SIGN_IN',
   'SUPPORTER_ENTITLEMENT',
   'SUPPORTER_COSMETICS',
   'SUPPORTER_APPEARANCE',
   'SUPPORTER_FINISH_INTENT',
-  'SUPPORTER_CARD_SCRIPT',
+  'AFTERGLOW_SCRIPT',
+  'WALLPAPER_SCRIPT',
   'SUPPORTER_CHAT_BADGE',
   'SUPPORTER_TWITCH_LINK',
   'CHAT_BADGES',
   'MOMENT_FRAMES_SCRIPT',
   'MOMENT_PICTURE',
   'CATCH_ME_UP_SCRIPT',
-  'QUICK_SETTINGS_SCRIPT',
+  'SETTINGS_WINDOW_SCRIPT',
+  'RECAP_SCRIPT',
+  'ARRANGE_SCRIPT',
+  'TOP_SLOT_SCRIPT',
+  'MY_MOMENTS_SCRIPT',
+  'STREAMERS_SCRIPT',
   'SUPPORTER_BILLING',
   'SUPPORTER_RESTORE',
   'SUPPORTER_DEVICES',
@@ -34,11 +44,11 @@ const KNOWN_MESSAGE_TYPES = new Set<string>([
   'GET_CLIP',
   'HEALTH',
   'HUB_SNAPSHOT',
+  'YOUR_STREAMERS',
   'MOMENT_MINUTE',
   'GET_UPDATE_CHECK_CAPABILITY',
   'CHECK_FOR_UPDATE',
   'OPEN_SETTINGS_HOST',
-  'OPEN_COMMUNITY_LINK',
   'LIST_BOOKMARKS',
   'SAVE_BOOKMARK',
   'DELETE_BOOKMARK',
@@ -259,7 +269,8 @@ export function parseBackgroundRequest(raw: unknown): BackgroundRequest | null {
       const rawDelta = raw.vodOriginDeltaSeconds
       if (rawDelta !== undefined && (typeof rawDelta !== 'number' || resolveVodOriginAlignment(rawDelta).kind !== 'aligned' || !bookmark.vodId)) return null
       const delta = keptVodOriginDelta(rawDelta)
-      const extra = delta === undefined ? {} : { vodOriginDeltaSeconds: delta }
+      if (!validOptionalGame(raw.game)) return null
+      const extra = { ...(delta === undefined ? {} : { vodOriginDeltaSeconds: delta }), ...(raw.game === undefined ? {} : { game: raw.game as KeptGame }) }
       if (raw.restoreOf === undefined) return { type, bookmark, ...extra }
       const restoreOf = requireString(raw.restoreOf)
       if (!restoreOf || restoreOf.length > 200) return null
@@ -290,12 +301,44 @@ export function parseBackgroundRequest(raw: unknown): BackgroundRequest | null {
     }
     case 'HEALTH':
       return { type, force: optionalBoolean(raw.force) }
+    case 'CHANNEL_HISTORY': {
+      if (Object.keys(raw).some(key => key !== 'type' && key !== 'login' && key !== 'contextVodId')) return null
+      const login = requireLogin(raw.login)
+      if (!login) return null
+      if (raw.contextVodId !== undefined && (typeof raw.contextVodId !== 'string' || !/^\d{1,20}$/.test(raw.contextVodId))) return null
+      return { type, login, ...(raw.contextVodId !== undefined ? { contextVodId: raw.contextVodId as string } : {}) }
+    }
+    case 'KEPT_PICTURES': {
+      // The panel's rows of one channel (at most 100 saves and 50 History entries): a numeric stream or VOD id and a whole second within a week each.
+      if (Object.keys(raw).some(key => key !== 'type' && key !== 'login' && key !== 'contextVodId' && key !== 'moments')) return null
+      const login = requireLogin(raw.login)
+      if (!login || !Array.isArray(raw.moments) || !raw.moments.length || raw.moments.length > 150) return null
+      if (raw.contextVodId !== undefined && (typeof raw.contextVodId !== 'string' || !/^\d{1,20}$/.test(raw.contextVodId))) return null
+      const id = (value: unknown) => value === undefined || (typeof value === 'string' && /^\d{1,20}$/.test(value))
+      const moments: KeptPictureAsk[] = []
+      for (const moment of raw.moments) {
+        if (!isObject(moment) || Object.keys(moment).some(key => key !== 'streamId' && key !== 'vodId' && key !== 'offsetSeconds')) return null
+        const { streamId, vodId, offsetSeconds: offset } = moment
+        if (!id(streamId) || !id(vodId) || (streamId === undefined && vodId === undefined)) return null
+        if (typeof offset !== 'number' || !Number.isInteger(offset) || offset < 0 || offset > 7 * 86_400) return null
+        moments.push({ ...(streamId === undefined ? {} : { streamId: streamId as string }), ...(vodId === undefined ? {} : { vodId: vodId as string }), offsetSeconds: offset })
+      }
+      return { type, login, ...(raw.contextVodId !== undefined ? { contextVodId: raw.contextVodId as string } : {}), moments }
+    }
     case 'MOMENT_MINUTE': {
       // A Twitch stream id and a whole-second offset within a week; nothing else reaches the URL.
       if (typeof raw.streamId !== 'string' || !/^\d{1,20}$/.test(raw.streamId)) return null
       const offset = raw.offsetSeconds
       if (typeof offset !== 'number' || !Number.isInteger(offset) || offset < 0 || offset > 7 * 86_400) return null
-      return { type, streamId: raw.streamId, offsetSeconds: offset }
+      // The panel names its channel, and a VOD page its VOD, for the sender check; the full page names neither.
+      const login = raw.login === undefined ? undefined : requireLogin(raw.login)
+      if (raw.login !== undefined && !login) return null
+      if (raw.contextVodId !== undefined && (typeof raw.contextVodId !== 'string' || !/^\d{1,20}$/.test(raw.contextVodId))) return null
+      return {
+        type, streamId: raw.streamId, offsetSeconds: offset,
+        ...(login ? { login } : {}),
+        ...(raw.contextVodId !== undefined ? { contextVodId: raw.contextVodId as string } : {}),
+      }
     }
     case 'HUB_SNAPSHOT':
     case 'GET_UPDATE_CHECK_CAPABILITY':
@@ -306,16 +349,12 @@ export function parseBackgroundRequest(raw: unknown): BackgroundRequest | null {
       // a caller-controlled destination into this content-script-reachable action.
       if ('url' in raw || 'path' in raw || 'target' in raw) return null
       const section =
-        raw.section === 'moments' || raw.section === 'pulse' || raw.section === 'supporter' || raw.section === 'privacy' || raw.section === 'updates' || raw.section === 'help' || raw.section === 'developer' || raw.section === 'pulse-background' || raw.section === 'moments-history'
+        raw.section === 'moments' || raw.section === 'pulse' || raw.section === 'supporter' || raw.section === 'privacy' || raw.section === 'updates' || raw.section === 'help' || raw.section === 'developer' || raw.section === 'pulse-background' || raw.section === 'moments-history' || raw.section === 'moments-storage'
           ? raw.section
           : raw.section == null ? undefined : null
       if (section === null) return null
       return section ? { type, section } : { type }
     }
-    case 'OPEN_COMMUNITY_LINK':
-      // A fixed link name only; the worker resolves it. Never a caller-controlled URL.
-      if (Object.keys(raw).some(key => key !== 'type' && key !== 'link')) return null
-      return raw.link === 'discord' || raw.link === 'feedback' ? { type, link: raw.link } : null
     case 'SUPPORTER_ACCOUNT': {
       if (Object.keys(raw).some(key => key !== 'type' && key !== 'action')) return null
       const action = raw.action
@@ -331,6 +370,15 @@ export function parseBackgroundRequest(raw: unknown): BackgroundRequest | null {
         if (raw.confirm === undefined || raw.confirm === false) return { type, action: 'sign_out_everywhere' }
         return raw.confirm === true ? { type, action: 'sign_out_everywhere', confirm: true } : null
       }
+      if (raw.action === 'export_account' || raw.action === 'delete_account' || raw.action === 'delete_account_check') {
+        // Built only with the switch on; otherwise a page cannot name them at all.
+        if (!ACCOUNT_SELF_SERVICE_ENABLED) return null
+        if (raw.action === 'delete_account_check') return keys.length === 2 ? { type, action: 'delete_account_check' } : null
+        if (keys.some(key => !['type', 'action', 'confirm'].includes(key))) return null
+        if (raw.action === 'delete_account') return raw.confirm === ACCOUNT_DELETE_PHRASE ? { type, action: 'delete_account', confirm: ACCOUNT_DELETE_PHRASE } : null
+        if (raw.confirm === undefined || raw.confirm === false) return { type, action: 'export_account' }
+        return raw.confirm === true ? { type, action: 'export_account', confirm: true } : null
+      }
       if (raw.action !== 'sign_in' || keys.some(key => !['type', 'action', 'mode', 'forceVerify'].includes(key))) return null
       if (raw.mode !== 'interactive' && raw.mode !== 'silent') return null
       if (raw.forceVerify === undefined || raw.forceVerify === false) return { type, action: 'sign_in', mode: raw.mode }
@@ -339,14 +387,10 @@ export function parseBackgroundRequest(raw: unknown): BackgroundRequest | null {
     }
     case 'SUPPORTER_BILLING':
       if (Object.keys(raw).some(key => key !== 'type' && key !== 'action')) return null
-      return raw.action === 'status' || raw.action === 'check' || raw.action === 'connect' || raw.action === 'checkout' || raw.action === 'resume' || raw.action === 'portal' || raw.action === 'portal_confirm' ? { type, action: raw.action } : null
-    case 'SUPPORTER_RESTORE': {
-      if (Object.keys(raw).some(key => !['type', 'action', 'email'].includes(key))) return null
-      if (raw.action === 'status' || raw.action === 'check' || raw.action === 'cancel') return 'email' in raw ? null : { type, action: raw.action }
-      if (raw.action !== 'start' || typeof raw.email !== 'string') return null
-      const email = raw.email.trim()
-      return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? { type, action: 'start', email } : null
-    }
+      return raw.action === 'status' || raw.action === 'check' || raw.action === 'checkout' || raw.action === 'resume' || raw.action === 'portal' || raw.action === 'portal_confirm' ? { type, action: raw.action } : null
+    case 'SUPPORTER_RESTORE':
+      if (Object.keys(raw).some(key => key !== 'type' && key !== 'action')) return null
+      return raw.action === 'status' || raw.action === 'start' || raw.action === 'check' || raw.action === 'cancel' ? { type, action: raw.action } : null
     case 'SUPPORTER_DEVICES': {
       const deviceId = (value: unknown): value is string => typeof value === 'string' && /^[a-f0-9-]{36}$/.test(value)
       if (raw.action === 'list' && Object.keys(raw).every(key => ['type', 'action', 'cursor'].includes(key)) && (raw.cursor === undefined || deviceId(raw.cursor))) return { type, action: 'list', ...(typeof raw.cursor === 'string' ? { cursor: raw.cursor } : {}) }
@@ -380,14 +424,31 @@ export function parseBackgroundRequest(raw: unknown): BackgroundRequest | null {
       if (raw.have === undefined) return { type }
       return typeof raw.have === 'string' && /^[0-9]{1,16}\.[0-9]{1,16}$/.test(raw.have) ? { type, have: raw.have } : null
     }
+    // `held`: a page answering the worker's change signal; the worker answers from the read it holds.
     case 'SUPPORTER_ENTITLEMENT':
-    case 'SUPPORTER_APPEARANCE':
+    case 'SUPPORTER_APPEARANCE': {
+      const keys = Object.keys(raw)
+      if (keys.length === 2 && raw.held === true) return { type, held: true }
+      return keys.length === 1 ? { type } : null
+    }
     // No file, tab or frame comes from the caller: the worker injects one fixed script into the sender's own frame.
-    case 'SUPPORTER_CARD_SCRIPT':
+    case 'AFTERGLOW_SCRIPT':
+    case 'WALLPAPER_SCRIPT':
     case 'MOMENT_FRAMES_SCRIPT':
     case 'CATCH_ME_UP_SCRIPT':
-    case 'QUICK_SETTINGS_SCRIPT':
+    case 'SETTINGS_WINDOW_SCRIPT':
+    case 'RECAP_SCRIPT':
+    case 'ARRANGE_SCRIPT':
+    case 'TOP_SLOT_SCRIPT':
+    case 'MY_MOMENTS_SCRIPT':
+    case 'STREAMERS_SCRIPT':
       return Object.keys(raw).length === 1 ? { type } : null
+    // Only the tab's own channel, for its display name; the list itself is never taken from the caller.
+    case 'YOUR_STREAMERS': {
+      if (raw.login === undefined) return Object.keys(raw).length === 1 ? { type } : null
+      const login = requireLogin(raw.login)
+      return login && Object.keys(raw).length === 2 ? { type, login } : null
+    }
     case 'GET_DEVICE_AUTH_STATUS':
     case 'ROTATE_DEVICE':
     case 'REVOKE_DEVICE':

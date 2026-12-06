@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   chartBucketRanges,
   downsampleRollupsForChart,
+  emoteLaneAxisMax,
   nearestRollupIndex,
 } from '../src/ui/extensionChartPoints.ts'
 import type { ExtensionRollup } from '../src/shared/messages.ts'
@@ -44,6 +45,24 @@ describe('extensionChartPoints', () => {
       if (index === 0) return
       expect(range.start).toBe(ranges[index - 1]?.end)
     })
+  })
+
+  it('scales the emote lane at p95 × 1.25 so one closing flood does not flatten the rest', () => {
+    const steady = Array.from({ length: 119 }, (_, i) => (i < 100 ? 20 + (i % 10) : 40))
+    // p95 of the 120 plotted values is 40, so the lane top is 50; the flood clips.
+    expect(emoteLaneAxisMax([...steady, 2_400])).toBe(50)
+    // Nulls (no emotes, missing buckets) are not plotted and do not count.
+    expect(emoteLaneAxisMax([null, ...steady, null, 2_400])).toBe(50)
+  })
+
+  it('keeps the true max for short, flat and empty emote lanes', () => {
+    // Under 20 plotted values the nearest-rank p95 is the max itself.
+    expect(emoteLaneAxisMax([3, 4, 5, 100])).toBe(100)
+    expect(emoteLaneAxisMax(Array.from({ length: 19 }, (_, i) => (i === 18 ? 900 : 10)))).toBe(900)
+    // Flat stream: p95 × 1.25 exceeds the max, which wins.
+    expect(emoteLaneAxisMax(Array.from({ length: 120 }, (_, i) => 80 + (i % 5)))).toBe(84)
+    expect(emoteLaneAxisMax([])).toBe(1)
+    expect(emoteLaneAxisMax([null, null])).toBe(1)
   })
 
   it('finds nearest ordered rollups with clamping, ties, irregular gaps, and empty input', () => {

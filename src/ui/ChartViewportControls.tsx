@@ -2,6 +2,8 @@ import { useRef, type ReactNode } from 'react'
 import { viewportContainsOffset, viewportDurationSeconds, type ChartViewport } from './chartViewport.ts'
 import { ChartPositionRail, shouldShowChartRail } from './ChartPositionRail.tsx'
 import { PulseThemedSelect, type PulseSelectOption } from './PulseThemedSelect.tsx'
+import { EXITING, useExitPresence } from './useExitPresence.ts'
+import { useChartValue, type ChartValueStore } from './chartHoverStore.ts'
 
 export interface ChartToolbarProps<T extends string = string> {
   rangeValue: T
@@ -29,7 +31,6 @@ export function ChartToolbar<T extends string>({
     >
       <div className="pulse-vp-range" data-chart-action="true">
         <PulseThemedSelect
-          label="Range"
           value={rangeValue}
           options={rangeOptions}
           disabled={rangeDisabled}
@@ -76,6 +77,27 @@ export interface ChartViewportControlsProps {
   onZoomOut: () => void
   onReset: () => void
   onReturnToSelected?: () => void
+}
+
+/**
+ * The zoom row while a wheel zoom eases (Aron, 2 Dec: it waited for the wheel to stop). The chart
+ * redraws once per zoom, so at each wheel tick it hands the view it is headed for to this store, and
+ * the row (rail, range words, zoom buttons) follows the wheel at once. The store clears when the
+ * chart draws that view.
+ */
+export function ChartZoomPreview({
+  store,
+  viewport,
+  clamp,
+  children,
+}: {
+  store: ChartValueStore<ChartViewport | null>
+  viewport: ChartViewport
+  clamp: (view: ChartViewport) => ChartViewport
+  children: (view: ChartViewport) => ReactNode
+}) {
+  const preview = useChartValue(store)
+  return <>{children(preview ? clamp(preview) : viewport)}</>
 }
 
 export function ChartReturnToSelection({
@@ -126,13 +148,15 @@ export function ChartViewportControls({
   onReturnToSelected,
 }: ChartViewportControlsProps) {
   const railRef = useRef<HTMLDivElement>(null)
+  const viewportDuration = viewportDurationSeconds(viewport)
+  const availableDuration = Math.max(0, durationSeconds - coverageStartSeconds)
+  const isZoomed = availableDuration > 0 && viewportDuration < availableDuration - 1
+  // Back at full view, the zoom controls leave rather than vanish.
+  const [zoomShown, zoomClosing] = useExitPresence(isZoomed)
   if (!hasMeaningfulData || !shouldShowChartRail(viewport, durationSeconds, coverageStartSeconds)) return null
 
   const selectedOutsideViewport = selectedOffsetSeconds != null
     && !viewportContainsOffset(viewport, selectedOffsetSeconds)
-  const viewportDuration = viewportDurationSeconds(viewport)
-  const availableDuration = Math.max(0, durationSeconds - coverageStartSeconds)
-  const isZoomed = availableDuration > 0 && viewportDuration < availableDuration - 1
   const zoomLabel = viewportDuration > 0
     ? `${Math.min(999, availableDuration / viewportDuration).toFixed(1)}x`
     : '1.0x'
@@ -178,12 +202,13 @@ export function ChartViewportControls({
             selectedOffsetSeconds={selectedOffsetSeconds}
           />
         </div>
-        {isZoomed ? (
+        {zoomShown ? (
           <div
-            className="pulse-chart-zoom-controls pulse-vp-zoom-controls"
+            className={zoomClosing ? 'pulse-chart-zoom-controls pulse-vp-zoom-controls pulse-exit' : 'pulse-chart-zoom-controls pulse-vp-zoom-controls'}
             data-chart-zoom-expanded={isZoomed ? 'true' : 'false'}
             aria-label="Chart zoom controls"
             title={`${zoomLabel} zoom`}
+            {...(zoomClosing ? EXITING : null)}
           >
             <button
               type="button"

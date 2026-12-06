@@ -1,62 +1,90 @@
-import type { CSSProperties } from 'react'
+import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import type { SupporterPaintStyle, SupporterTenure } from '../shared/supporterPaint.ts'
 import type { PulseBannerPreference } from '../shared/storage.ts'
 import { finishVars, TENURES, tenureIndex } from '../supporter/kit.ts'
+import { LOOK_STYLES, lookStyleOf } from '../shared/supporterLook.ts'
+import { wallpaperApi } from '../supporter/wallpaper/index.ts'
 import { PulseBannerBackdrop } from '../ui/PulseBanner.tsx'
-import { names as PERK_NAMES } from '../shared/supporter-perks.json'
 import { StreamPulseTitleBlock } from '../ui/StreamPulseTitleBlock.tsx'
 import { SUPPORTER_FINISH_OPTIONS, type SupporterFinishId } from '../ui/supporterFinish.ts'
 
 /**
- * The Your look studio's live preview, pinned above its controls so every
- * choice shows at once: your Pulse panel's header in the look being tried
- * (paint, motion and backdrop) with your crest, and your line on the Supporter
- * card. The crest is earned, so it shows under every paint, Default included,
- * and its stage is named under the preview. It says once that only you see
- * this, and that everyone else on Twitch sees normal chat. Every perk (the one
- * list in src/shared/supporter-perks.json) is named under it. Nothing unbuilt
- * is shown: the preview draws with the overlay's own paint, crest and
- * backdrop styles.
+ * The small panel's numbers (S1, 29 Nov), word for word from the board. They
+ * are a sample, never a channel's real figures, and the panel says so.
  */
-export function SupporterLookPreview({ finish, paint, tenure, banner, name, shown, hideStateLabel = false, seenInChat = false }: {
+export const SAMPLE_PANEL = {
+  emote: 'pulseHype',
+  spike: 'leads a spike',
+  when: '· now',
+  metrics: [['Viewers', '29.9K'], ['Chat/min', '198'], ['Emotes/min', '185']],
+} as const
+
+/** One original Pulse stand-in face as an image, for the sample spike line and the replayed rain; none where canvas cannot draw. */
+function useStandInFace(): string | undefined {
+  return useMemo(() => {
+    try {
+      const url = wallpaperApi.standInSprites()[0]?.toDataURL('image/png')
+      return typeof url === 'string' && url.startsWith('data:image/') ? url : undefined
+    } catch {
+      return undefined
+    }
+  }, [])
+}
+
+/**
+ * Your look's live preview, the small panel on the Supporter banner (A,
+ * 1 Dec), so every choice shows at once: your Pulse panel's header in the look
+ * being tried (paint, crest, motion and backdrop) and its sample numbers, with
+ * a Sample chip, since the numbers are never a channel's. It has no spike
+ * line: the real panel lost Latest spike in F1. The backdrop holds still;
+ * Replay a spike, under the panel, plays one spike over the header, and with
+ * reduced motion holds a still burst for two seconds. Beside it, `now` says
+ * what the panel shows. Nothing unbuilt is shown: the preview draws with the
+ * overlay's own paint, crest and backdrop.
+ */
+export function SupporterLookPreview({ finish, paint, tenure, banner, name, shown, now }: {
   finish: SupporterFinishId | null
   paint: SupporterPaintStyle
   tenure: SupporterTenure
   /** The backdrop behind your panel: being tried, the sample's, or a Supporter's own. */
   banner: PulseBannerPreference
-  /** The look's name, for the preview's description. */
-  name: string
+  /** A starter's name, for the preview's description and caption; unset for a look of your own. */
+  name?: string
   /** Whose look it wears: a Supporter's own, the sample, or one being tried; unset while membership is unknown. */
   shown?: 'own' | 'sample' | 'trying'
-  hideStateLabel?: boolean
-  seenInChat?: boolean
+  /** What the panel shows (the wallpaper and the look), beside Replay a spike. */
+  now?: ReactNode
 }) {
   const stage = TENURES[tenureIndex(tenure)]
+  const [replay, setReplay] = useState(0)
+  const face = useStandInFace()
   const paintLabel = SUPPORTER_FINISH_OPTIONS.find(option => option.id === finish)?.label
-  const description = `Preview of the ${name} look: your Pulse panel title in ${paintLabel ? `${paintLabel} paint` : 'the default colour'}, ${banner.mode === 'off' ? 'no backdrop' : 'the backdrop on'}, your ${stage.title} crest, and your line on the Supporter card`
+  const style = lookStyleOf(banner.mode)
+  const styleLabel = LOOK_STYLES.find(option => option.value === style)?.label
+  const description = `Sample preview of ${name ? `the ${name} look` : 'this look'}: your Pulse panel title in ${paintLabel ? `${paintLabel} paint` : 'the default colour'}, ${styleLabel ? `the ${styleLabel} backdrop` : 'no backdrop'}, and your ${stage.title} crest`
+  // A spike plays where the style answers one: Afterglow's line, or Emote rain's faces (only with a face to rain).
+  const replays = banner.mode === 'afterglow' || (banner.mode === 'rain' && Boolean(face))
+  // Light only: one spike plays in the header and no number changes.
+  const replayButton = replays
+    ? <button type="button" className="pulse-supporter-preview-replay" data-afterglow-replay aria-label="Replay a spike in the preview" onClick={() => setReplay(count => count + 1)}>
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M5 3.5v9l7.5-4.5z" fill="currentColor" /></svg>Replay a spike
+    </button>
+    : null
   return (
     <div className="pulse-supporter-preview" data-supporter-preview={shown ?? 'pending'} style={finishVars(finish) as CSSProperties}>
-      <div role="img" aria-label={description}>
+      <div className="pulse-supporter-sample" role="img" aria-label={description}>
         <div className="pulse-supporter-mini-head pulse-personal-panel" aria-hidden="true">
-          <PulseBannerBackdrop value={banner} finish={finish} perks />
-          <span className="pulse-supporter-preview-badge">Preview · only you see this</span>
-          <StreamPulseTitleBlock finish={finish} tenure={tenure} paint={paint} statusLabel="Live chart" statusTone="live" />
+          <PulseBannerBackdrop value={banner} finish={finish} perks paused replay={replay} celebrate={banner.mode === 'rain' && face ? { emote: SAMPLE_PANEL.emote, kind: 'rain', src: face } : undefined} />
+          <div className="pulse-supporter-sample-head">
+            <StreamPulseTitleBlock finish={finish} tenure={tenure} paint={paint} statusLabel="Live" statusTone="live" />
+            <span className="pulse-supporter-preview-state">Sample</span>
+          </div>
         </div>
-        <p className="pulse-supporter-chat-line" aria-hidden="true">
-          <i className="pulse-crest" data-tenure={tenure} />
-          {finish
-            ? <b className="pulse-paint" data-finish={finish} data-wave={paint.wave} data-sheen={paint.sheen} data-text="you">you</b>
-            : <b>you</b>}
-          : here again
-        </p>
+        <dl className="pulse-supporter-sample-metrics" aria-hidden="true">
+          {SAMPLE_PANEL.metrics.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+        </dl>
       </div>
-      <div className="pulse-supporter-preview-foot">
-        <span>{seenInChat ? 'This preview is local. You can separately opt in to show your crest and paint to StreamPulse viewers in chat.' : 'Everyone else on Twitch sees normal chat.'}</span>
-        <small data-supporter-crest-stage={tenure}>Crest: {stage.title} · {stage.label}</small>
-        <small data-supporter-perk-names="true">{PERK_NAMES.join(' · ')}</small>
-        {/* The card above already says "Sample look"; the preview names only a look that is yours or being tried. */}
-        {shown && shown !== 'sample' && !hideStateLabel ? <small className="pulse-supporter-preview-state">{shown === 'own' ? 'Your look' : 'Trying'}</small> : null}
-      </div>
+      {replayButton || now ? <div className="pulse-supporter-preview-foot">{replayButton}{now}</div> : null}
     </div>
   )
 }

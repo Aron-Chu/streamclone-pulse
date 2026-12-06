@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
-/** Same duration as `.pulse-moment-slot-exit`. */
-export const SELECTED_MOMENT_CARD_EXIT_MS = 180
+/** Same as `.pulse-moment-slot-exit`: the slot shrinks for 200 ms after a 40 ms wait (theme.ts). */
+export const SELECTED_MOMENT_CARD_EXIT_MS = 240
 
 export function nextPinnedCardHold<T>(args: {
   incoming: T | null

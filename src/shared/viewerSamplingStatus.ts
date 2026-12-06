@@ -5,17 +5,6 @@ export interface ViewerSamplingSummary {
   label: string
 }
 
-/** Short state label for compact status rows; `label` retains the full detail. */
-export function compactViewerSamplingLabel(summary: ViewerSamplingSummary): string {
-  switch (summary.state) {
-    case 'ok': return 'Updating'
-    case 'warming': return 'Warming up'
-    case 'off': return 'Off'
-    case 'error': return 'Error'
-    default: return 'Unavailable'
-  }
-}
-
 export function displayBackendVersion(version?: string): string {
   const normalized = String(version ?? '').trim()
   if (!normalized) return 'unknown version'

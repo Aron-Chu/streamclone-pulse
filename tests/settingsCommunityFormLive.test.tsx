@@ -2,12 +2,13 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { SettingsHostShell } from '../src/options/SettingsHostShell.tsx'
+import { StreamPulsePage } from '../src/options/settingsPage.tsx'
 import { resetSupporterAppearanceForTests } from '../src/ui/useSupporterAppearance.ts'
+import { described } from './helpers/pageRows.tsx'
 
 // The private feedback form is off at launch (D19), so "Send feedback" makes no
 // privacy promise. This file flips FEEDBACK_FORM_LIVE on, as the release after
-// the form opens will, and checks the subline then says it is private.
+// the form opens will, and checks the hint then says it is private.
 vi.mock('../src/shared/feedbackPolicy.ts', async importOriginal => ({
   ...await importOriginal<typeof import('../src/shared/feedbackPolicy.ts')>(),
   FEEDBACK_FORM_LIVE: true,
@@ -31,6 +32,7 @@ beforeEach(() => {
       sendMessage: vi.fn(async (message: { type: string }) => message.type === 'SUPPORTER_APPEARANCE'
         ? { type: 'SUPPORTER_APPEARANCE', finish: null, validForMs: 0 }
         : undefined),
+      onMessage: { addListener() {}, removeListener() {} },
     },
     storage: {
       sync: { get: vi.fn(async () => ({})), set: vi.fn(async () => {}) },
@@ -54,22 +56,20 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-describe('with FEEDBACK_FORM_LIVE on, the Community card says feedback is private', () => {
+describe('with FEEDBACK_FORM_LIVE on, Updates & help says feedback is private', () => {
   it('shows "Private to the team" under Send feedback, as its description', async () => {
     window.history.replaceState(null, '', '/options/index.html#updates')
     const host = document.createElement('div')
     document.body.append(host)
     const root = createRoot(host)
-    await act(async () => root.render(<SettingsHostShell>{() => null}</SettingsHostShell>))
+    await act(async () => root.render(<StreamPulsePage />))
     for (let k = 0; k < 4; k++) await act(async () => { await Promise.resolve() })
     unmount = () => { act(() => root.unmount()); host.remove() }
 
-    const feedback = host.querySelector('.pulse-host-community [data-community-link="feedback"]')!
-    const small = feedback.querySelector('.pulse-host-community-copy > small')!
-    expect(feedback.querySelector('.pulse-host-community-copy > span')?.textContent).toBe('Send feedback')
-    expect(small.textContent).toBe('Private to the team')
-    expect(feedback.getAttribute('aria-describedby')).toBe(small.id)
-    // Discord stays public either way.
-    expect(host.querySelector('.pulse-host-community [data-community-link="discord"] small')?.textContent).toBe('Public server')
+    const feedback = host.querySelector<HTMLAnchorElement>('.pulse-sw-page a[data-sw-row="feedback"]')!
+    expect(document.getElementById(feedback.getAttribute('aria-labelledby') ?? '')?.textContent).toBe('Send feedback (opens in a new tab)')
+    expect(described(feedback)).toBe('Private to the team')
+    // Discord stays a public link row either way.
+    expect(described(host.querySelector<HTMLAnchorElement>('.pulse-sw-page a[data-sw-row="discord"]')!)).toBe('Public server')
   })
 })

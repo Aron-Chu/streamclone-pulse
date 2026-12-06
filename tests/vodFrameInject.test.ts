@@ -260,6 +260,68 @@ describe('vodFrameInPage', () => {
     expect(fetched.filter(url => url.endsWith('index-dvr.m3u8'))).toHaveLength(2)
   })
 
+  it('passes one deadline to every request of a frame', async () => {
+    twitch({ mp4: true })
+    expect(await vodFrameInPage('2906185991', 5, 160)).toMatchObject({ at: 5 })
+    const calls = vi.mocked(fetch).mock.calls
+    const signals = new Set(calls.map(([, init]) => init?.signal))
+    expect(calls.length).toBeGreaterThan(4)
+    expect(signals.size).toBe(1)
+    expect([...signals][0]).toBeInstanceOf(AbortSignal)
+  })
+
+  it('ends the read at an answer past its size cap, said or sent', async () => {
+    // A segment server that ignores Range and sends more than 8 MiB.
+    twitch()
+    const inner = vi.mocked(fetch).getMockImplementation()!
+    vi.mocked(fetch).mockImplementation(async (url, init) => String(url).endsWith('.ts') ? new Response(new Uint8Array((8 << 20) + 1)) : inner(url, init))
+    expect(await vodFrameInPage('2906185992', 5, 160)).toEqual({ error: 'too_large' })
+    // A playlist that says it is larger than 4 MiB is not read at all.
+    vi.mocked(fetch).mockImplementation(async (url, init) => String(url).endsWith('index-dvr.m3u8')
+      ? new Response('#EXTM3U', { headers: { 'content-length': String((4 << 20) + 1) } })
+      : inner(url, init))
+    expect(await vodFrameInPage('2906185993', 5, 160)).toEqual({ error: 'too_large' })
+  })
+
+  it('gives up on a request still unanswered after 20 s', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => new Promise<Response>((_, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+      })))
+      const frame = vodFrameInPage('2906185994', 5, 160)
+      await vi.advanceTimersByTimeAsync(19_990)
+      expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(10)
+      expect(await frame).toEqual({ error: 'timeout' })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('reads only from Twitch video hosts over https, a playlist line or the page-held cache alike', async () => {
+    // A media playlist whose segment points off Twitch's hosts.
+    twitch()
+    const inner = vi.mocked(fetch).getMockImplementation()!
+    vi.mocked(fetch).mockImplementation(async (url, init) => String(url).endsWith('index-dvr.m3u8')
+      ? new Response(['#EXTM3U', '#EXTINF:10.000,', 'https://elsewhere.example/0.ts', '#EXT-X-ENDLIST'].join('\n'))
+      : inner(url, init))
+    expect(await vodFrameInPage('2906185995', 5, 160)).toEqual({ error: 'bad_hls_host' })
+    expect(fetched.some(url => url.includes('elsewhere.example'))).toBe(false)
+
+    // A playlist the page wrote into the shared cache, over plain http.
+    fetched = []
+    twitch()
+    const page = window as unknown as { __pulseVodFramePlaylists?: Map<string, Promise<unknown>> }
+    page.__pulseVodFramePlaylists ??= new Map()
+    page.__pulseVodFramePlaylists.set('2906185996:160', Promise.resolve({
+      segments: [{ start: 0, duration: 10, url: 'http://vod.example.ttvnw.net/abc/160p30/0.ts' }],
+      live: false, fetched: Date.now(), rate: 16_875, inits: new Map(),
+    }))
+    expect(await vodFrameInPage('2906185996', 5, 160)).toEqual({ error: 'bad_hls_host' })
+    expect(fetched).toEqual([])
+  })
+
   it('gives up without a playback token or WebCodecs', async () => {
     twitch({ token: false })
     expect(await vodFrameInPage('2906185986', 5, 160)).toEqual({ error: 'no_token' })

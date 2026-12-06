@@ -91,7 +91,10 @@ test.describe('toolbar popup', () => {
     await page.setViewportSize({ width: 320, height: 600 })
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     await routeMedia(page)
-    await routeHub(page, readFixture('hub-popup.json'))
+    // One BTTV emote: BTTV serves no still picture, so the still row shows its name only.
+    const hubBody = readFixture('hub-popup.json') as { topEmotes: Array<Record<string, unknown>> }
+    hubBody.topEmotes[hubBody.topEmotes.length - 1] = { ...hubBody.topEmotes[hubBody.topEmotes.length - 1], provider: 'bttv', imageUrl: 'https://cdn.betterttv.net/emote/5f1b0186cf6d2144653d2970/2x.webp', animated: true }
+    await routeHub(page, hubBody)
     await page.goto(`chrome-extension://${extension.extensionId}/popup/index.html`)
 
     const live = page.locator('section.pp-live')
@@ -105,26 +108,36 @@ test.describe('toolbar popup', () => {
     await expect(rows.nth(1)).toContainText('PixelPilot')
     await expect(rows.nth(2)).toContainText('MapleMoth')
     await expect(live.locator('.pp-sr')).toContainText('LOL, 4,937 uses')
-    await expect(live.locator('.pp-ticker-track')).toHaveCSS('animation-name', 'pp-slide')
-    await expect(live.locator('.pp-tick-emote').first()).toHaveAttribute('src', 'https://cdn.7tv.app/emote/01FZ975PV8000B4AWRZNMVNEXN/2x.webp')
-    // The rows open Twitch, so the list needs no separate Open Twitch button.
-    await expect(page.getByRole('button', { name: 'Open Twitch', exact: true })).toHaveCount(0)
+    // MO8: the emote row stands still; only the live dot rings, once, on open.
+    await expect(live.locator('.pp-ticker-track')).toHaveCSS('animation-name', 'none')
+    expect(await live.locator('.pp-live-count').evaluate(element => {
+      const ring = getComputedStyle(element, '::after')
+      return { name: ring.animationName, count: ring.animationIterationCount }
+    })).toEqual({ name: 'pp-ring', count: '1' })
+    // A still row shows each emote's still picture, so an animated emote doesn't loop at rest.
+    await expect(live.locator('.pp-tick-emote').first()).toHaveAttribute('src', 'https://cdn.7tv.app/emote/01FZ975PV8000B4AWRZNMVNEXN/2x_static.webp')
+    await expect(live.locator('.pp-tick').filter({ hasText: 'plink' }).locator('img')).toHaveCount(0)
+    expect(await live.locator('.pp-tick-emote').evaluateAll(images => images.map(image => image.getAttribute('src')).filter(src => !/_static\.webp$|\/static\//.test(src ?? '')))).toEqual([])
+    // The rows open Twitch, so the list needs no separate Open Twitch link.
+    await expect(page.getByRole('link', { name: 'Open Twitch', exact: true })).toHaveCount(0)
+    // D2: every stream row is a real new-tab link to that channel, with no tracking tags.
+    await expect(rows.nth(0)).toHaveAttribute('href', 'https://www.twitch.tv/novarunner')
+    await expect(rows.nth(0)).toHaveAttribute('target', '_blank')
+    await expect(rows.nth(0)).toHaveAttribute('rel', 'noopener noreferrer')
     await expect(page.locator('.pp-hero-art')).toHaveCount(0)
-    // Small enough to sit well inside Chrome's 800 x 600 popup limit.
-    expect(await page.evaluate(() => document.querySelector('main')!.getBoundingClientRect().height)).toBeLessThan(440)
+    // Small enough to sit well inside Chrome's 800 x 600 popup limit (the
+    // Supporter door's row, owner's pick 5 Dec, added a few pixels).
+    expect(await page.evaluate(() => document.querySelector('main')!.getBoundingClientRect().height)).toBeLessThan(460)
     await expect(page.getByRole('button', { name: 'My Moments', exact: true })).toHaveAccessibleDescription('Saves & history')
-    const hub = page.getByRole('button', { name: 'Open analytics hub', exact: true })
+    const hub = page.getByRole('link', { name: 'Open analytics hub', exact: true })
     await expect(hub).toHaveAccessibleDescription(/Stream history/)
+    await expect(hub).toHaveAttribute('href', 'https://streampulse.stream/analytics')
+    await expect(hub).toHaveAttribute('rel', 'noopener noreferrer')
     await expect(page.getByRole('button', { name: 'Open settings', exact: true })).toBeVisible()
-    // One slim Discord row under the tiles; it opens the website's /discord page, never an invite.
-    const discord = page.getByRole('button', { name: 'Join the StreamPulse Discord (opens in a new tab)', exact: true })
-    await expect(discord).toBeVisible()
-    expect(await discord.evaluate(element => element.getBoundingClientRect().height)).toBeLessThanOrEqual(40)
-    expect(await discord.evaluate(element => {
-      const tiles = document.querySelector('.pp-links')!.getBoundingClientRect()
-      const row = element.getBoundingClientRect()
-      return row.top >= tiles.bottom && Math.abs(row.left - tiles.left) < 1 && Math.abs(row.width - tiles.width) < 1
-    })).toBe(true)
+    // D1: Discord lives on the panel bar and in All settings, not in the popup.
+    await expect(page.getByRole('link', { name: /Discord/ })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /Discord/ })).toHaveCount(0)
+    expect(await page.evaluate(() => [...document.querySelectorAll('a[href]')].map(a => a.getAttribute('href')).filter(href => /utm_|[?&]ref=/.test(href ?? '')))).toEqual([])
     await expect(page.getByRole('status')).toHaveText('Connected')
     await expect(page.locator('.pp-version')).toHaveText(/^v\d+\.\d+\.\d+/)
     await expect.poll(() => page.evaluate(() => [...document.images].every(image => image.complete && image.naturalWidth > 0))).toBe(true)
@@ -163,7 +176,7 @@ test.describe('toolbar popup', () => {
     await extension.serviceWorker.evaluate(() => chrome.storage.session.clear())
     await page.goto(`chrome-extension://${extension.extensionId}/popup/index.html`)
     await expect(page.getByRole('heading', { name: 'Pulse lives beside Twitch chat' })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Open Twitch', exact: true })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Open Twitch', exact: true })).toHaveAttribute('href', 'https://www.twitch.tv')
     await expect(page.locator('.pp-live, .pp-hero-art')).toHaveCount(0)
     await settle(page)
     await page.screenshot({ path: info.outputPath('popup-hub-down.png') })
@@ -247,7 +260,7 @@ test.describe('toolbar popup', () => {
     await expect(card.locator('.pp-meta')).toHaveText(/^Just Chatting · 3h 0m$/)
     await expect(card.locator('img.pp-avatar')).toHaveAttribute('src', AVATAR_URL)
     await expect(card.locator('.pp-rate')).toHaveText(/chat\/min/)
-    await expect(card.getByRole('img', { name: /Chat activity · last 30 min\. Latest minute: [\d,]+ messages\./ })).toBeVisible()
+    await expect(card.getByRole('img', { name: /Chat activity · last \d+ min\. Latest minute: [\d,]+ messages\./ })).toBeVisible()
     await expect(card.locator('.pp-spark-line')).toHaveAttribute('d', /^M[\d. L]+$/)
     await expect(card.locator('.pp-stat').first()).toContainText('Watching now')
     await expect(card.locator('.pp-stat').first()).toContainText('42.1K')
@@ -256,11 +269,13 @@ test.describe('toolbar popup', () => {
     const widths = await card.locator('.pp-stat').evaluateAll(stats => stats.map(stat => stat.getBoundingClientRect().width))
     expect(Math.abs(widths[0] - widths[1])).toBeLessThanOrEqual(1)
 
-    await expect(card.locator('img.pp-emote')).toHaveAttribute('src', EMOTE_URL)
+    // MO8: the popup rests, so the top emote shows its still picture.
+    await expect(card.locator('img.pp-emote')).toHaveAttribute('src', 'https://cdn.7tv.app/emote/01FIXTUREKEKW/2x_static.webp')
     // The panel's #1, in its words: time into the stream, minute-only so 'about' (M, K1).
     await expect(card.locator('.pp-moment')).toContainText('Top moment · Chat spike')
     await expect(card.locator('.pp-moment time')).toHaveText('at about 2:50:00')
     await expect(card.getByRole('button', { name: 'Open Pulse panel' })).toBeVisible()
+    await expect(card.locator('[data-popup-action="open-analytics"]')).toHaveCount(0)
     await expect.poll(() => page.evaluate(() => [...document.images].every(image => image.complete && image.naturalWidth > 0))).toBe(true)
 
     await settle(page)
@@ -340,15 +355,14 @@ test.describe('toolbar popup', () => {
       .toEqual({ sidebarTab: 'pulse', overlayMode: 'expanded' })
   })
 
-  test('on a channel page with no Pulse panel to show it stays open and offers the channel on Analytics', async ({ extension, prepare }, info) => {
+  test('on an offline channel the primary button opens its Analytics in one click', async ({ extension, prepare }, info) => {
     await prepare()
     const page = extension.page
     await page.setViewportSize({ width: 320, height: 600 })
     await routeMedia(page)
     await page.addInitScript(({ avatar }) => {
       chrome.tabs.query = (async () => [{ id: 4242, url: 'https://www.twitch.tv/fixturechan', active: true }]) as unknown as typeof chrome.tabs.query
-      // The panel host is display:none on this page (an offline channel without chat); the avatar read still answers.
-      chrome.scripting.executeScript = (async (injection: { args?: unknown[] }) => [{ result: injection.args?.[0] === 'streamclone-pulse-root' ? false : avatar }]) as unknown as typeof chrome.scripting.executeScript
+      chrome.scripting.executeScript = (async () => [{ result: avatar }]) as unknown as typeof chrome.scripting.executeScript
       chrome.tabs.sendMessage = (async () => undefined) as unknown as typeof chrome.tabs.sendMessage
       const created: string[] = []
       ;(window as unknown as { created: string[] }).created = created
@@ -359,16 +373,40 @@ test.describe('toolbar popup', () => {
     await page.goto(`chrome-extension://${extension.extensionId}/popup/index.html`)
     await expect(page.locator('.pp-badge')).toHaveText('Offline')
 
+    // No panel step first: the primary button is the channel's Analytics.
+    await expect(page.getByRole('button', { name: 'Open Pulse panel' })).toHaveCount(0)
+    await expect(page.getByRole('status').filter({ hasText: 'this page has none' })).toHaveCount(0)
+    const analytics = page.getByRole('link', { name: /^fixturechan on Analytics/ })
+    await expect(analytics).toContainText('(opens in a new tab)')
+    await settle(page)
+    await page.screenshot({ path: info.outputPath('popup-offline-analytics.png') })
+    // D2: a real new-tab link, so hover shows the address and middle click works.
+    await expect(analytics).toHaveAttribute('href', /\/analytics\/fixturechan$/)
+    await expect(analytics).toHaveAttribute('target', '_blank')
+  })
+
+  test('on a live channel page with no Pulse panel to show it stays open and offers the channel on Analytics', async ({ extension, prepare }) => {
+    await prepare()
+    const page = extension.page
+    await page.setViewportSize({ width: 320, height: 600 })
+    await routeMedia(page)
+    await page.addInitScript(({ avatar }) => {
+      chrome.tabs.query = (async () => [{ id: 4242, url: 'https://www.twitch.tv/fixturechan', active: true }]) as unknown as typeof chrome.tabs.query
+      chrome.scripting.executeScript = (async (injection: { args?: unknown[] }) => [{ result: injection.args?.[0] === 'streamclone-pulse-root' ? false : avatar }]) as unknown as typeof chrome.scripting.executeScript
+      chrome.tabs.sendMessage = (async () => undefined) as unknown as typeof chrome.tabs.sendMessage
+      const created: string[] = []
+      ;(window as unknown as { created: string[] }).created = created
+      chrome.tabs.create = (async (props: { url?: string }) => { created.push(props.url ?? ''); return {} }) as unknown as typeof chrome.tabs.create
+    }, { avatar: AVATAR_URL })
+    const setPulse = await routePulse(page)
+    setPulse(richLivePayload())
+    await page.goto(`chrome-extension://${extension.extensionId}/popup/index.html`)
+    await expect(page.locator('.pp-badge')).toHaveText('Live')
+
     await page.getByRole('button', { name: 'Open Pulse panel' }).click()
-    // The popup stays open: the button becomes the channel on Analytics, with a line saying why.
-    const analytics = page.getByRole('button', { name: /^fixturechan on Analytics/ })
-    await expect(analytics).toBeVisible()
     await expect(page.getByRole('status').filter({ hasText: 'The Pulse panel opens beside Twitch chat, and this page has none.' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Open Pulse panel' })).toHaveCount(0)
-    await settle(page)
-    await page.screenshot({ path: info.outputPath('popup-offline-no-panel.png') })
-    await analytics.click()
-    await expect.poll(() => page.evaluate(() => (window as unknown as { created: string[] }).created)).toEqual([expect.stringMatching(/\/analytics\/fixturechan$/)])
+    await expect(page.getByRole('link', { name: /^fixturechan on Analytics/ })).toHaveAttribute('href', /\/analytics\/fixturechan$/)
   })
 
   test('says plainly when a channel is offline, uncharted or unreachable', async ({ extension, prepare }, info) => {
@@ -398,6 +436,14 @@ test.describe('toolbar popup', () => {
     await expect(page.locator('.pp-note')).toHaveText('Not chartedStreamPulse only charts Twitch’s busiest channels.')
     await expect(page.locator('[data-popup-action="open-pulse"]')).toHaveCount(0)
     await expect(page.locator('[data-popup-action="open-hub"]')).toBeVisible()
+
+    // Offline and not charted: still no primary button, not even Analytics.
+    setPulse({ ...readFixture('pulse-offline.json'), rosterEligible: false })
+    await extension.serviceWorker.evaluate(() => chrome.storage.session.clear())
+    await page.reload()
+    await expect(page.locator('.pp-badge')).toHaveText('Offline')
+    await expect(page.locator('.pp-note')).toContainText('Not charted')
+    await expect(page.locator('[data-popup-action="open-pulse"], [data-popup-action="open-analytics"]')).toHaveCount(0)
 
     setPulse(null)
     await extension.serviceWorker.evaluate(() => chrome.storage.session.clear())

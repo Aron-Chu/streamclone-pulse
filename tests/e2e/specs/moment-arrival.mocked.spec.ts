@@ -60,7 +60,7 @@ test('a timestamped VOD link locks its minute until ×', async ({ extension, pre
 
   const chip = root.locator('.pulse-arrival')
   await expect(chip).toHaveAttribute('data-moment-arrival', 'link')
-  await expect(chip).toContainText('From link · 0:01:00')
+  await expect(chip).toContainText('Opened at 0:01:00')
   await expect(root.getByLabel(/^Selected moment at/)).toBeVisible()
 
   await chip.getByRole('button', { name: 'Unlock this moment' }).click()
@@ -113,7 +113,7 @@ function arrivalFitTest(placement: keyof typeof PLACEMENTS, size: { width: numbe
     await stubTwitchMedia(vod, 'vod')
     await waitForPulseRoot(vod)
     const root = vod.locator('#streamclone-pulse-root')
-    await expect(root.locator('.pulse-arrival')).toContainText(`${source === 'library' ? 'From My Moments' : 'From link'} · 0:02:05`)
+    await expect(root.locator('.pulse-arrival')).toContainText(source === 'library' ? 'From My Moments · 0:02:05' : 'Opened at 0:02:05')
     const card = root.getByLabel(/^Selected (moment|minute) at/)
     await expect(card).toBeVisible()
 

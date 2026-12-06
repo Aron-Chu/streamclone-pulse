@@ -70,10 +70,10 @@ export function pulseSurfaceStatusLabel(state: PulsePanelSurfaceState): string {
     case 'error': return 'Unavailable'
     case 'identity_mismatch': return 'Stream changed'
     case 'unsupported': return NOT_CHARTED_TITLE
-    case 'live_tracked': return 'Live chart'
+    case 'live_tracked': return 'Live'
     case 'live_late': return 'Joined late'
     case 'live_untracked': return NOT_CHARTED_TITLE
-    case 'offline_recap': return 'Replay ready'
+    case 'offline_recap': return 'Replay'
     case 'offline_empty': return 'Offline'
   }
 }

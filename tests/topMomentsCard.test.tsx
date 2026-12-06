@@ -933,9 +933,38 @@ describe('a card slot on its own', () => {
     const scrollBy = vi.fn()
     panel.scrollBy = scrollBy as unknown as HTMLElement['scrollBy']
     act(() => { vi.advanceTimersByTime(1000) })
-    // A card that a poll or a chart pick opens leaves the panel where it is.
+    // A card a poll opens, with no press of the viewer's, leaves the panel where it is.
     expect(panel.scrollTop).toBe(0)
     expect(scrollBy).not.toHaveBeenCalled()
+  })
+
+  it('after a press, scrolls just far enough to show the card, never past its top, as the card grows', () => {
+    vi.useFakeTimers()
+    const host = mount(<div className="pulse-panel-body" data-keep-in-place="" />)
+    const panel = host.querySelector<HTMLElement>('.pulse-panel-body')!
+    const rect = (top: number, height: number) => ({ top, bottom: top + height, height } as DOMRect)
+    panel.getBoundingClientRect = () => rect(0, 500)
+    let scrolled = 0
+    const steps: number[] = []
+    Object.defineProperty(panel, 'scrollTop', { configurable: true, get: () => scrolled, set: (value: number) => { scrolled = value; steps.push(value) } })
+    const slotTop = { value: 440 }
+    const original = HTMLElement.prototype.getBoundingClientRect
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      return this.classList.contains('pulse-moment-slot') ? rect(slotTop.value, 120) : original.call(this)
+    }
+    const inner = createRoot(panel)
+    try {
+      // The card's bottom is 60px past the panel's: it scrolls 60 + 8, frame
+      // by frame on the curve the card grows on (280 ms), not in one jump.
+      act(() => { inner.render(<MomentCardSlot exiting={false} momentKey="a"><p>card</p></MomentCardSlot>) })
+      act(() => { vi.advanceTimersByTime(400) })
+      expect(scrolled).toBeCloseTo(68, 5)
+      expect(steps.length).toBeGreaterThan(2)
+      expect(steps[0]).toBeLessThan(68)
+    } finally {
+      act(() => inner.unmount())
+      HTMLElement.prototype.getBoundingClientRect = original
+    }
   })
 })
 

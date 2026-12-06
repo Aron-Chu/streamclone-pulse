@@ -69,12 +69,9 @@ export function scrapeVodChannelLoginFromPage(doc: Document = document): string 
   const fromMeta = scrapeVodChannelLoginFromText(ogUrl)
   if (fromMeta && fromMeta !== 'videos') return fromMeta
 
-  const html = doc.documentElement?.innerHTML ?? ''
   const scriptTexts = Array.from(doc.querySelectorAll('script'))
     .map(node => node.textContent ?? '')
     .filter(text => text.length >= 40)
-  const fromHtml = scrapeVodChannelLoginFromText(html)
-  if (fromHtml) return fromHtml
   for (const scriptText of scriptTexts) {
     const fromScript = scrapeVodChannelLoginFromText(scriptText)
     if (fromScript) return fromScript

@@ -1,0 +1,172 @@
+import { test, expect } from '../helpers/testFixtures.ts'
+import { openTwitchChannel } from '../helpers/mockTwitch.ts'
+import { waitForPulseRoot } from '../helpers/assertions.ts'
+
+// After the gap, My Moments: our own page framed in the window (board settings-roomy, A-lite).
+const SECTIONS = ['Supporter', 'Panel', 'Chart', 'While you watch', 'Chat', 'Privacy & data', 'Updates & help', 'My Moments']
+
+test('the gear opens the Settings window beside the panel, on Panel with the panel lit, and Esc closes it to the gear', async ({ extension, prepare }, info) => {
+  await prepare({ scenario: 'live-ready', twitchKind: 'live', storage: { overlayPlacement: 'sidebar', sidebarTab: 'pulse', overlayMode: 'expanded' } })
+  await openTwitchChannel(extension.page)
+  await waitForPulseRoot(extension.page)
+  const page = extension.page
+  const root = page.locator('#streamclone-pulse-root')
+  const gear = root.getByRole('button', { name: 'Open settings', exact: true })
+  await gear.click()
+  const win = root.getByRole('dialog', { name: 'StreamPulse settings' })
+  await expect(win).toBeVisible()
+  await expect(gear).toHaveAttribute('aria-expanded', 'true')
+  await expect(win.getByRole('tab', { name: 'Panel' })).toBeFocused()
+  await expect(win.getByRole('tab')).toHaveText(SECTIONS)
+  await expect(win.getByRole('heading', { name: 'Panel', level: 3 })).toBeVisible()
+  await expect(win.getByRole('radiogroup', { name: 'Placement' })).toBeVisible()
+  // Supporter is the first tab; the window carries no stage or picture.
+  await expect(win.locator('.pulse-supporter-stage, img')).toHaveCount(0)
+
+  // Board settings-roomy ★2A: on Panel the dim lifts off the panel and a ring goes round it.
+  await expect(win.locator('.pulse-sw-spot[data-lit]')).toHaveCount(1)
+  await expect(win.getByText('Changes show on your panel')).toBeVisible()
+  const panel = root.locator('section.pulse-personal-panel')
+  const box0 = win.locator('.pulse-sw')
+  for (const [width, height] of [[1280, 900], [720, 900], [1280, 560]]) {
+    await page.setViewportSize({ width, height })
+    // Measured once the opening has finished.
+    await win.evaluate(el => Promise.all(el.getAnimations({ subtree: true }).map(animation => animation.finished)))
+    const box = (await box0.boundingBox())!
+    const shell = (await panel.boundingBox())!
+    if (shell.x - 12 - 16 >= 600) {
+      // ★1B: beside the panel, 12 px from it, at most 820 wide.
+      expect(Math.abs(box.x + box.width + 12 - shell.x), `beside the panel at ${width}`).toBeLessThanOrEqual(2)
+      expect(box.width).toBeLessThanOrEqual(820)
+    } else {
+      expect(Math.abs(box.x + box.width / 2 - width / 2), `centred at ${width}`).toBeLessThanOrEqual(2)
+    }
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.y).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(width)
+    expect(box.y + box.height).toBeLessThanOrEqual(height)
+    // The open section scrolls by itself; nothing in it runs wider.
+    expect(await win.locator('.pulse-sw-page').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    await page.screenshot({ path: info.outputPath(`settings-window-${width}x${height}.png`), animations: 'disabled' })
+  }
+
+  // Keyboard: the arrows move between sections, and Esc closes the window back to the gear.
+  await page.keyboard.press('ArrowDown')
+  await expect(win.getByRole('tab', { name: 'Chart' })).toHaveAttribute('aria-selected', 'true')
+  await expect(win.getByRole('tab', { name: 'Chart' })).toBeFocused()
+  await expect(win.getByRole('radiogroup', { name: 'Chart colours' })).toBeVisible()
+  await page.keyboard.press('ArrowDown')
+  // Off Panel and Chart the panel dims again.
+  await expect(win.locator('.pulse-sw-spot[data-lit]')).toHaveCount(0)
+  await expect(win.getByText('Changes show on your panel')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(win).toBeHidden()
+  await expect(gear).toHaveAttribute('aria-expanded', 'false')
+  await expect(gear).toBeFocused()
+
+  // It opens again on Panel.
+  await gear.click()
+  await expect(win.getByRole('tab', { name: 'Panel' })).toHaveAttribute('aria-selected', 'true')
+  // The lit panel is a preview: a press on it keeps the window open.
+  const shell = (await panel.boundingBox())!
+  await page.mouse.click(shell.x + shell.width / 2, shell.y + shell.height / 2)
+  await expect(win).toBeVisible()
+})
+
+test('search finds a setting; the first Esc empties it, the next closes the window', async ({ extension, prepare }) => {
+  await prepare({ scenario: 'live-ready', twitchKind: 'live', storage: { overlayPlacement: 'sidebar', sidebarTab: 'pulse', overlayMode: 'expanded' } })
+  await openTwitchChannel(extension.page)
+  await waitForPulseRoot(extension.page)
+  const page = extension.page
+  const root = page.locator('#streamclone-pulse-root')
+  await root.getByRole('button', { name: 'Open settings', exact: true }).click()
+  const win = root.getByRole('dialog', { name: 'StreamPulse settings' })
+  const search = win.getByRole('searchbox', { name: 'Search settings' })
+  await search.fill('guide')
+  await expect(win.locator('.pulse-sw-hit')).toHaveCount(1)
+  await search.press('Enter')
+  await expect(win.getByRole('tab', { name: 'Chart' })).toHaveAttribute('aria-selected', 'true')
+  await expect(win.getByRole('checkbox', { name: /Guide lines/ })).toBeFocused()
+
+  await search.fill('zzz')
+  await expect(win.getByText('No setting matches.')).toBeVisible()
+  await search.press('Escape')
+  await expect(search).toHaveValue('')
+  await expect(win).toBeVisible()
+  await search.press('Escape')
+  await expect(win).toBeHidden()
+})
+
+test('the window is modal: keys stay in it, Twitch’s page can’t be reached, and a click on the dimmed page closes it', async ({ extension, prepare }) => {
+  await prepare({ scenario: 'live-ready', twitchKind: 'live', storage: { overlayPlacement: 'sidebar', sidebarTab: 'pulse', overlayMode: 'expanded' } })
+  await openTwitchChannel(extension.page)
+  await waitForPulseRoot(extension.page)
+  const page = extension.page
+  const root = page.locator('#streamclone-pulse-root')
+  // Twitch's player listens for f, m, k, t and / on its page; a control of Twitch's stands after the panel.
+  await page.evaluate(() => {
+    const heard: string[] = []
+    ;(window as unknown as { __heard: string[] }).__heard = heard
+    for (const type of ['keydown', 'keyup', 'keypress']) window.addEventListener(type, event => { heard.push(`${type}:${(event as KeyboardEvent).key}`) })
+    const next = document.createElement('button')
+    next.id = 'twitch-next-control'
+    next.textContent = 'Chat settings'
+    document.querySelector('#streamclone-pulse-root')!.after(next)
+  })
+  const heard = () => page.evaluate(() => (window as unknown as { __heard: string[] }).__heard.splice(0))
+  const gear = root.getByRole('button', { name: 'Open settings', exact: true })
+  await gear.click()
+  const win = root.getByRole('dialog', { name: 'StreamPulse settings' })
+  await expect(win).toBeVisible()
+
+  const search = win.getByRole('searchbox', { name: 'Search settings' })
+  await search.focus()
+  await page.keyboard.type('fmkt/')
+  await expect(search).toHaveValue('fmkt/')
+  expect(await heard()).toEqual([])
+
+  // Tab goes round the window and never reaches Twitch's page. Past the last
+  // control, Chrome hands Tab to its own address bar; headless has none, so
+  // there that one Tab lands on the document. Only Tab is heard, never a key.
+  await search.fill('')
+  for (let step = 0; step < 30; step++) {
+    await page.keyboard.press('Tab')
+    await expect(page.locator('#twitch-next-control')).not.toBeFocused()
+  }
+  expect((await heard()).filter(key => !key.endsWith(':Tab'))).toEqual([])
+
+  // A press on blank space in the window keeps focus in it, so a player key
+  // typed next is not heard.
+  const box = (await win.locator('.pulse-sw').boundingBox())!
+  await page.mouse.click(box.x + box.width / 2, box.y + 3)
+  await expect(win).toBeVisible()
+  await page.keyboard.press('f')
+  expect(await heard()).toEqual([])
+
+  // A click on the dimmed page, outside the window.
+  await page.mouse.click(4, 4)
+  await expect(win).toBeHidden()
+  await expect(gear).toHaveAttribute('aria-expanded', 'false')
+  // Closed, keys reach Twitch's page again.
+  await page.locator('#twitch-next-control').focus()
+  await page.keyboard.press('f')
+  expect(await heard()).toContain('keydown:f')
+})
+
+test('page-only rows open the StreamPulse page in a new tab', async ({ extension, prepare }) => {
+  await prepare({ scenario: 'live-ready', twitchKind: 'live', storage: { overlayPlacement: 'sidebar', sidebarTab: 'pulse', overlayMode: 'expanded' } })
+  await openTwitchChannel(extension.page)
+  await waitForPulseRoot(extension.page)
+  const root = extension.page.locator('#streamclone-pulse-root')
+  await root.getByRole('button', { name: 'Open settings', exact: true }).click()
+  const win = root.getByRole('dialog', { name: 'StreamPulse settings' })
+  // My Moments is a tab now; Account & Supporter is the one page link left.
+  await expect(win.locator('[data-settings-host-cta]')).toHaveCount(1)
+  const opened = extension.context.waitForEvent('page')
+  // Its name follows the build's Twitch sign-in stage.
+  await win.getByRole('button', { name: /Account & (Supporter|sign-in)/ }).click()
+  const account = await opened
+  await account.waitForLoadState('domcontentloaded')
+  expect(account.url()).toContain('options/index.html#supporter')
+  await account.close()
+})

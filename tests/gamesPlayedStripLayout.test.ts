@@ -7,10 +7,9 @@ import {
   GAMES_PLAYED_HIT_TARGET_HEIGHT_PX,
   GamesPlayedStrip,
   initialsForGame,
-  resolveGameArtCandidates,
   resolveGamesPlayedActivationKey,
-  safeGameArtUrl,
 } from '../src/ui/GamesPlayedStrip.tsx'
+import { resolveGameArtCandidates, safeGameArtUrl } from '../src/ui/gameArt.ts'
 
 describe('GamesPlayedStrip equal chips', () => {
   it('keeps a stable portrait hit target for short late games', () => {

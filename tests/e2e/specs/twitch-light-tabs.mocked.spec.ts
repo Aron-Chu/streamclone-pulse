@@ -19,7 +19,10 @@ async function setTwitchTheme(page: Page, theme: 'light' | 'dark') {
     // Paint every light-DOM box in Twitch's ground; shadow internals are untouched.
     paint.textContent = `html, body, body * { background-color: ${theme === 'light' ? '#ffffff' : '#0e0e10'} !important; }`
   }, theme)
-  await expect(page.locator(PANEL)).toHaveAttribute('data-twitch-theme', theme)
+  // The panel stays dark on both Twitch themes, as 0.2.7 did (L1, 1 Dec); only the Chat / Pulse row follows Twitch.
+  await expect(page.locator(PANEL)).toHaveAttribute('data-twitch-theme', 'dark')
+  const tabs = page.locator('#streamclone-pulse-tabs')
+  if (await tabs.count()) await expect(tabs).toHaveAttribute('data-twitch-theme', theme)
   await settle(page)
 }
 
@@ -99,8 +102,8 @@ async function captureStops(page: Page, stops: [string, Locator | null][], outpu
   const failures: Awaited<ReturnType<typeof lowContrastText>> = []
   for (const theme of ['light', 'dark'] as const) {
     await setTwitchTheme(page, theme)
-    // Twitch's panel white in light; the dark canvas comes back in dark.
-    await expect(page.locator(PANEL).locator('.pulse-shell').first()).toHaveCSS('background-color', theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(11, 11, 15)')
+    // The dark canvas on both Twitch themes (L1, 1 Dec).
+    await expect(page.locator(PANEL).locator('.pulse-shell').first()).toHaveCSS('background-color', 'rgb(11, 11, 15)')
     for (const [name, target] of stops) {
       if (target) await scrollPanelTo(target)
       else await page.locator(PANEL).locator('.pulse-shell').first().evaluate(node => { node.scrollTop = 0 })
@@ -129,7 +132,8 @@ test('the CHAT/PULSE row follows Twitch light and dark themes', async ({ extensi
     document.head.append(style)
   })
   await expect(host).toHaveAttribute('data-twitch-theme', 'light')
-  await expect(page.locator('#streamclone-pulse-root')).toHaveAttribute('data-twitch-theme', 'light')
+  // The panel under the row stays dark (L1, 1 Dec).
+  await expect(page.locator('#streamclone-pulse-root')).toHaveAttribute('data-twitch-theme', 'dark')
 
   // The row is opaque in the sidebar placement, so it must repaint itself.
   await expect(host.locator('section.pulse-sidebar-header-tabs')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
@@ -147,7 +151,7 @@ test('the CHAT/PULSE row follows Twitch light and dark themes', async ({ extensi
   await expect(host.locator('section.pulse-sidebar-header-tabs')).toHaveCSS('background-color', 'rgb(11, 11, 15)')
 })
 
-test('the Pulse panel follows Twitch light on a VOD recap', async ({ extension, prepare }, info) => {
+test('the Pulse panel stays dark on light Twitch on a VOD recap', async ({ extension, prepare }, info) => {
   await prepare({ scenario: 'vod-ready', twitchKind: 'vod' })
   const page = extension.page
   await page.setViewportSize({ width: 1440, height: 1100 })
@@ -161,7 +165,7 @@ test('the Pulse panel follows Twitch light on a VOD recap', async ({ extension, 
   ], name => info.outputPath(name)).then(failures => expect(failures).toEqual([]))
 })
 
-test('the Pulse panel follows Twitch light while live', async ({ extension, prepare }, info) => {
+test('the Pulse panel stays dark on light Twitch while live', async ({ extension, prepare }, info) => {
   await prepare({ scenario: 'live-ready' })
   const page = extension.page
   await page.setViewportSize({ width: 1440, height: 1100 })
@@ -170,18 +174,20 @@ test('the Pulse panel follows Twitch light while live', async ({ extension, prep
   await expect(root.getByText(/^Top moments$/i).first()).toBeAttached({ timeout: 30_000 })
   await captureStops(page, [
     ['live-top', null],
-    ['live-chart', root.locator('.pulse-ch-legend').first()],
+    // The islands pick replaced the live legend with the line switches (.pulse-lg); the VOD recap keeps .pulse-ch-legend.
+    ['live-chart', root.locator('.pulse-lg').first()],
     ['live-moments', root.getByText(/^Top moments$/i).first()],
   ], name => info.outputPath(name)).then(failures => expect(failures).toEqual([]))
   await root.getByRole('button', { name: 'Open settings', exact: true }).click()
   await expect(root.locator('[data-overlay-settings-panel="true"]')).toBeVisible()
   await captureStops(page, [
-    ['live-settings-top', root.locator('[data-overlay-settings-panel="true"] .pulse-settings-supporter-cta').first()],
+    // The Settings window is drawn over Twitch, dark on light Twitch too.
+    ['live-settings-top', root.locator('[data-overlay-settings-panel="true"]').first()],
     ['live-settings', null],
   ], name => info.outputPath(name)).then(failures => expect(failures).toEqual([]))
 })
 
-test('the docked Pulse panel follows Twitch light', async ({ extension, prepare }, info) => {
+test('the docked Pulse panel stays dark on light Twitch', async ({ extension, prepare }, info) => {
   await prepare({ scenario: 'live-ready', storage: { overlayPlacement: 'right', overlayMode: 'expanded' } })
   const page = extension.page
   await page.setViewportSize({ width: 1440, height: 1000 })

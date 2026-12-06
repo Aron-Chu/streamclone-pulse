@@ -3,7 +3,6 @@ import type { TwitchSignInMode, TwitchStepUpResult } from '../shared/twitchSignI
 import type { SupporterAccountCoordinator } from './supporterAccount.ts'
 
 export const PAY_FIRST_WATCH_MS = 30 * 60_000
-const RESTORE_WATCH_MS = 15 * 60_000
 const POLL_MS = 5_000
 /**
  * After the fast watch ends, a status read (settings opening) still checks
@@ -15,11 +14,9 @@ const ATTEMPT_MAX_MS = 24 * 60 * 60_000
 const RETRY_MAX_MS = 24 * 60 * 60_000
 type Billing = { accountId: string; attemptId?: string; phase: 'waiting' | 'confirming'; until: number; watchUntil: number; nextPoll: number; url?: string; checkoutReceived?: true; notOpened?: true }
 type UnresolvedAccount = { hash: string; until: number }
-type Restore = { accountId: string; restoreId: string; secret: string; key?: string; expiresAt: string; comparisonCode: string; nextPoll: number; interval: number }
-type RestoreStart = { accountId: string; key: string; until: number; nextRetry: number }
-type PrivateJourney = { billing?: Billing; checkoutNotOpened?: string; billingRetryUntil?: number; restoreRetryUntil?: number; restore?: Restore; restoreStart?: RestoreStart; unresolvedAccounts?: UnresolvedAccount[]; restoreResult?: 'restored' | 'expired' | 'conflict' }
+type PrivateJourney = { billing?: Billing; checkoutNotOpened?: string; billingRetryUntil?: number; unresolvedAccounts?: UnresolvedAccount[] }
 type Result = { status: number; body: unknown; retryAfterMs?: number }
-type BillingAction = 'status' | 'check' | 'connect' | 'checkout' | 'resume' | 'portal' | 'portal_confirm'
+type BillingAction = 'status' | 'check' | 'checkout' | 'resume' | 'portal' | 'portal_confirm'
 type Ports = {
   account: SupporterAccountCoordinator
   request: (path: string, body?: Record<string, unknown>, bearer?: string) => Promise<Result>
@@ -39,9 +36,6 @@ type Ports = {
 const object = (value: unknown): Record<string, unknown> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
 const id = (value: unknown): value is string => typeof value === 'string' && /^[a-f0-9-]{36}$/.test(value)
 const secret = (value: unknown): value is string => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)
-const code = (value: unknown): value is string => typeof value === 'string' && /^[A-F0-9]{6}$/.test(value)
-const emailAddress = (value: unknown): value is string => typeof value === 'string' && value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
-const randomKey = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, '0')).join('')
 async function accountHash(accountId: string): Promise<string> { return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`supporter-payment-account-v1:${accountId}`))), byte => byte.toString(16).padStart(2, '0')).join('') }
 /** The answer a step-up-gated bearer route gives without a fresh Twitch check. */
 const needsStepUp = (result: Result) => result.status === 403 && object(result.body).error === 'recent_auth_required'
@@ -69,11 +63,10 @@ export class SupporterPayFirstCoordinator {
     return task
   }
   private async read(): Promise<PrivateJourney> {
-    const raw = object(await this.ports.read()), b = object(raw.billing), r = object(raw.restore), start = object(raw.restoreStart)
+    // Restore fields an older version kept are not read, so the next write drops them.
+    const raw = object(await this.ports.read()), b = object(raw.billing)
     const value: PrivateJourney = {}
     if (id(b.accountId) && (b.attemptId === undefined || id(b.attemptId)) && (b.phase === 'waiting' || b.phase === 'confirming') && typeof b.until === 'number' && Number.isFinite(b.until) && typeof b.nextPoll === 'number' && Number.isFinite(b.nextPoll)) value.billing = { ...b, watchUntil: typeof b.watchUntil === 'number' && Number.isFinite(b.watchUntil) ? b.watchUntil : Math.min(b.until, this.now() + PAY_FIRST_WATCH_MS), url: validatedStripeUrl(b.url, 'checkout') ?? undefined } as Billing
-    if (id(r.accountId) && id(r.restoreId) && secret(r.secret) && (r.key === undefined || secret(r.key)) && code(r.comparisonCode) && typeof r.expiresAt === 'string' && Number.isFinite(Date.parse(r.expiresAt)) && typeof r.nextPoll === 'number' && Number.isFinite(r.nextPoll) && typeof r.interval === 'number' && r.interval >= POLL_MS && r.interval <= 60_000) value.restore = r as unknown as Restore
-    if (id(start.accountId) && secret(start.key) && typeof start.until === 'number' && Number.isFinite(start.until) && typeof start.nextRetry === 'number' && Number.isFinite(start.nextRetry)) value.restoreStart = { accountId: start.accountId, key: start.key, until: start.until, nextRetry: start.nextRetry }
     if (Array.isArray(raw.unresolvedAccounts)) {
       // Upgrade old unbounded hashes once; reconcile persists these deadlines.
       const entries = raw.unresolvedAccounts.map(item => secret(item) ? { hash: item, until: this.now() + ATTEMPT_MAX_MS } : object(item))
@@ -81,8 +74,6 @@ export class SupporterPayFirstCoordinator {
       if (!value.unresolvedAccounts.length) delete value.unresolvedAccounts
     }
     if (typeof raw.billingRetryUntil === 'number' && Number.isFinite(raw.billingRetryUntil) && raw.billingRetryUntil > this.now() && raw.billingRetryUntil <= this.now() + RETRY_MAX_MS) value.billingRetryUntil = raw.billingRetryUntil
-    if (typeof raw.restoreRetryUntil === 'number' && Number.isFinite(raw.restoreRetryUntil) && raw.restoreRetryUntil > this.now() && raw.restoreRetryUntil <= this.now() + RETRY_MAX_MS) value.restoreRetryUntil = raw.restoreRetryUntil
-    if (raw.restoreResult === 'restored' || raw.restoreResult === 'expired' || raw.restoreResult === 'conflict') value.restoreResult = raw.restoreResult
     if (id(raw.checkoutNotOpened)) value.checkoutNotOpened = raw.checkoutNotOpened
     if (value.billing) {
       if (value.billing.url || value.billing.phase === 'waiting' || b.checkoutReceived === true) value.billing.checkoutReceived = true
@@ -103,20 +94,21 @@ export class SupporterPayFirstCoordinator {
       // precaution by the attempt deadline instead of permanently locking out.
       delete value.billing
     }
-    if (value.restore?.accountId !== current) delete value.restore
-    if (value.restoreStart?.accountId !== current) delete value.restoreStart
     await this.ports.write(value)
   }
   async hasPending(): Promise<boolean> {
     const value = await this.read(), current = await this.ports.account.localAccountId()
-    return Boolean(value.billing && value.billing.accountId === current && Math.min(value.billing.until, value.billing.watchUntil) > this.now() || value.restore && value.restore.accountId === current && Date.parse(value.restore.expiresAt) > this.now())
+    return Boolean(value.billing && value.billing.accountId === current && Math.min(value.billing.until, value.billing.watchUntil) > this.now())
   }
   billing(action: BillingAction): Promise<SupporterBillingState> {
     return this.serialize(() => this.performBilling(action), { state: 'unavailable' })
   }
-  restore(action: 'status' | 'start' | 'check' | 'cancel', email?: string): Promise<SupporterRestoreState> {
-    return this.serialize(() => this.performRestore(action, email), { state: 'unavailable' })
-  }
+  /**
+   * Restore with email is retired: Supporter is bought and kept with Twitch
+   * sign-in. Every restore message gets this answer, with no storage or
+   * network access, so it can never create or adopt an account.
+   */
+  async restore(): Promise<SupporterRestoreState> { return { state: 'fallback' } }
   devices(action: 'list' | 'revoke', deviceId?: string, cursor?: string): Promise<SupporterDevicesState> {
     return this.serialize(async (): Promise<SupporterDevicesState> => {
       const current = await this.identity()
@@ -141,28 +133,34 @@ export class SupporterPayFirstCoordinator {
       return { state: 'ready', devices: devices.filter(item => item !== null), currentDeviceId: body.currentDeviceId, ...(typeof body.nextCursor === 'string' ? { nextCursor: body.nextCursor } : {}) }
     }, { state: 'unavailable' })
   }
-  async tick(): Promise<void> { await this.restore('status'); await this.billing('status') }
+  async tick(): Promise<void> { await this.billing('status') }
+  /**
+   * Runs on every worker start and is safe to repeat: a checkout record an
+   * older version kept may still hold a Restore with email wait and its
+   * secrets. Reading drops them; this writes the record back only when there
+   * was something to drop.
+   */
+  retireRestoreLeftovers(): Promise<void> {
+    return this.serialize(async () => {
+      const raw = object(await this.ports.read())
+      if (['restore', 'restoreStart', 'restoreResult', 'restoreRetryUntil'].some(key => key in raw)) await this.ports.write(await this.read())
+    }, undefined)
+  }
   private async identity(): Promise<string | null> {
     const state = await this.ports.account.run('status')
     return state.state === 'linked' ? state.accountId : null
   }
+  /**
+   * Supporter is sold with Twitch sign-in only: only a signed-in account that
+   * is not an installation may create or reopen a Checkout session. Otherwise
+   * a leftover attempt is only read.
+   */
+  private async mayCreateCheckout(): Promise<boolean> {
+    return this.ports.twitchSignIn === true && !await this.ports.account.isInstallationIdentity()
+  }
   private async performBilling(action: BillingAction): Promise<SupporterBillingState> {
     await this.reconcileIdentity()
     const value = await this.read()
-    // An explicit connection is nonpaid. Never let it enter the continuation
-    // below, which can poll or recover an existing Checkout attempt.
-    if (action === 'connect') {
-      if (this.ports.twitchSignIn) return { state: 'unavailable' }
-      if (value.billing || value.unresolvedAccounts?.length || value.restore || value.restoreStart) return { state: 'reconnect_required' }
-      const retryAt = Math.max(value.billingRetryUntil ?? 0, value.restoreRetryUntil ?? 0)
-      if (retryAt > this.now()) return { state: 'try_later', retryAt }
-      const connection = await this.ports.account.ensureInstallation('connect')
-      if (connection.state === 'fallback') return { state: 'closed' }
-      if (connection.state !== 'linked') return { state: 'unavailable' }
-      const capability = await this.ports.account.entitlement()
-      if (await this.ports.account.localAccountId() !== connection.accountId || capability.state !== 'ready' || capability.accountKind !== 'installation') return { state: 'unavailable' }
-      return { state: capability.installationAccountsEnabled === true && capability.checkoutEnabled === true ? 'idle' : 'closed' }
-    }
     // Inside a server Retry-After window nothing is sent: a pending payment
     // stays pending, and a new Checkout or portal request waits it out.
     if (value.billingRetryUntil && value.billingRetryUntil > this.now()) {
@@ -172,13 +170,13 @@ export class SupporterPayFirstCoordinator {
     const portal = action === 'portal' || action === 'portal_confirm'
     if (value.billing) {
       if (await this.identity() !== value.billing.accountId) { await this.reconcileIdentity(); return { state: 'reconnect_required' } }
-      if (action === 'resume' && value.billing.phase === 'waiting' && value.billing.url && value.billing.until > this.now()) {
+      if (action === 'resume' && value.billing.phase === 'waiting' && value.billing.url && value.billing.until > this.now() && await this.mayCreateCheckout()) {
         await this.ports.open(value.billing.url)
         return { state: 'waiting', ...(value.billing.attemptId ? { attemptId: value.billing.attemptId } : {}) }
       }
       if (!portal) {
-        if (action === 'checkout' && value.billing.notOpened) return this.createOrRecoverCheckout(value, value.billing.accountId, true)
-        if (action === 'check' && !value.billing.url) {
+        if (action === 'checkout' && value.billing.notOpened) return await this.mayCreateCheckout() ? this.createOrRecoverCheckout(value, value.billing.accountId, true) : { state: 'closed' }
+        if (action === 'check' && !value.billing.url && await this.mayCreateCheckout()) {
           const recovered = await this.createOrRecoverCheckout(value, value.billing.accountId, false)
           // A named expired/pending result also has an owned read that may
           // establish terminal proof. An explicit recovery never loops POSTs.
@@ -203,6 +201,9 @@ export class SupporterPayFirstCoordinator {
       } else {
         const currentHash = await accountHash(current)
         if (action !== 'check' || !value.unresolvedAccounts.some(item => item.hash === currentHash)) return { state: 'reconnect_required' }
+        // Recovering the attempt means asking for its Checkout session again.
+        // Without that, the earlier payment stays unknown until its deadline.
+        if (!await this.mayCreateCheckout()) return { state: 'still_confirming' }
         value.billing = { accountId: current, phase: 'confirming', until: this.now() + ATTEMPT_MAX_MS, watchUntil: this.now() + PAY_FIRST_WATCH_MS, nextPoll: this.now() }
         await this.ports.write(value)
         return this.createOrRecoverCheckout(value, current, false)
@@ -213,40 +214,31 @@ export class SupporterPayFirstCoordinator {
       const signedIn = await this.signedInBilling(action, value)
       if (signedIn) return signedIn
     } else if (action === 'portal_confirm') return { state: 'unavailable' }
-    const installation = await this.ports.account.ensureInstallation()
-    if (installation.state === 'fallback') return { state: 'fallback' }
-    if (installation.state !== 'linked') return { state: 'unavailable' }
+    // No Twitch sign-in, or an installation account: Supporter is not sold.
+    // Nothing here creates an account or a Checkout session (a leftover
+    // attempt above was only read): Checkout is closed, and only an account
+    // this browser already holds can open its portal.
+    if (!portal) return { state: 'closed' }
+    const accountId = await this.identity()
+    if (!accountId) return { state: 'unavailable' }
     const capability = await this.ports.account.entitlement()
     if (capability.state !== 'ready') return { state: 'unavailable' }
-    // An email account keeps its fresh-signin website journey. Configuration
-    // skew on a created installation must never switch to a different cookie account.
+    // An email account keeps its fresh-signin website journey.
     if (capability.accountKind === 'email') return { state: 'fallback' }
     if (capability.accountKind === undefined && capability.installationAccountsEnabled !== true && !await this.ports.account.isInstallationIdentity()) return { state: 'fallback' }
-    if (capability.accountKind !== 'installation' || !portal && capability.installationAccountsEnabled !== true) return { state: 'unavailable' }
-    if (portal) {
-      const result = await this.ports.account.withCredential(token => this.ports.request('/v1/billing/portal', {}, token), installation.accountId)
-      if (result.status === 429) { value.billingRetryUntil = this.now() + retryMs(result); await this.ports.write(value); return { state: 'try_later', retryAt: value.billingRetryUntil } }
-      const url = result.status === 200 ? validatedStripeUrl(object(result.body).url, 'portal') : null
-      if (!url) return { state: result.status === 404 || result.status === 503 ? 'unavailable' : 'error' }
-      if (await this.identity() !== installation.accountId) return { state: 'error' }
-      await this.ports.open(url)
-      return { state: 'idle' }
-    }
-    if (capability.status === 'active' || capability.status === 'grace') return { state: 'active' }
-    if (capability.status === 'review') return { state: 'review' }
-    if (capability.status === 'pending') return { state: 'confirming' }
-    if (!capability.checkoutEnabled) return { state: 'closed' }
-    delete value.restoreResult
-    delete value.checkoutNotOpened
-    value.billing = { accountId: installation.accountId, phase: 'confirming', until: this.now() + ATTEMPT_MAX_MS, watchUntil: this.now() + PAY_FIRST_WATCH_MS, nextPoll: this.now() + POLL_MS }
-    await this.ports.write(value)
-    return this.createOrRecoverCheckout(value, installation.accountId, true)
+    if (capability.accountKind !== 'installation') return { state: 'unavailable' }
+    const result = await this.ports.account.withCredential(token => this.ports.request('/v1/billing/portal', {}, token), accountId)
+    if (result.status === 429) { value.billingRetryUntil = this.now() + retryMs(result); await this.ports.write(value); return { state: 'try_later', retryAt: value.billingRetryUntil } }
+    const url = result.status === 200 ? validatedStripeUrl(object(result.body).url, 'portal') : null
+    if (!url) return { state: result.status === 404 || result.status === 503 ? 'unavailable' : 'error' }
+    if (await this.identity() !== accountId) return { state: 'error' }
+    await this.ports.open(url)
+    return { state: 'idle' }
   }
   /**
    * Checkout and the portal for a signed-in account (Sign in with Twitch
-   * builds): this replaces `ensureInstallation`, so nothing here creates an
-   * account. Returns null only for an installation account, which keeps its
-   * existing path.
+   * builds). Nothing here creates an account. Returns null only for an
+   * installation account, which keeps only its portal.
    */
   private async signedInBilling(action: 'checkout' | 'resume' | 'portal' | 'portal_confirm', value: PrivateJourney): Promise<SupporterBillingState | null> {
     if (action === 'resume') return { state: 'idle' }
@@ -259,8 +251,7 @@ export class SupporterPayFirstCoordinator {
     if (capability.status === 'active' || capability.status === 'grace') return { state: 'active' }
     if (capability.status === 'review') return { state: 'review' }
     if (capability.status === 'pending') return { state: 'confirming' }
-    if (!capability.checkoutEnabled) return { state: 'closed' }
-    delete value.restoreResult
+    if (!capability.checkoutEnabled || !await this.mayCreateCheckout()) return { state: 'closed' }
     value.billing = { accountId: account.accountId, phase: 'confirming', until: this.now() + ATTEMPT_MAX_MS, watchUntil: this.now() + PAY_FIRST_WATCH_MS, nextPoll: this.now() + POLL_MS }
     await this.ports.write(value)
     return this.createOrRecoverCheckout(value, account.accountId, true)
@@ -306,6 +297,8 @@ export class SupporterPayFirstCoordinator {
     await this.ports.write(value)
   }
   private async createOrRecoverCheckout(value: PrivateJourney, accountId: string, navigate: boolean): Promise<SupporterBillingState> {
+    // The only Checkout POST. Callers check first; this keeps it true for any later caller.
+    if (!await this.mayCreateCheckout()) return { state: 'closed' }
     if (value.billing?.notOpened) { delete value.billing.notOpened; await this.ports.write(value) }
     let result: Result
     try { result = await this.ports.account.withCredential(token => this.ports.request('/v1/billing/checkout', {}, token), accountId) }
@@ -403,84 +396,5 @@ export class SupporterPayFirstCoordinator {
     }
     await this.ports.write(value)
     return projection()
-  }
-  private async performRestore(action: 'status' | 'start' | 'check' | 'cancel', email?: string): Promise<SupporterRestoreState> {
-    await this.reconcileIdentity()
-    const value = await this.read()
-    if (action === 'cancel') { delete value.restore; delete value.restoreStart; delete value.restoreResult; await this.ports.write(value); return { state: 'idle' } }
-    if (value.restore) {
-      const pending = value.restore
-      const projection = (): SupporterRestoreState => ({ state: 'pending', expiresAt: pending.expiresAt, comparisonCode: pending.comparisonCode })
-      // An older pending request has no key for the strengthened redemption
-      // check. Keep its payment barrier until status is read, then require a
-      // new explicit restore rather than sending an unbound poll.
-      if (!pending.key) { delete value.restore; value.restoreResult = 'expired'; await this.ports.write(value); return { state: 'expired' } }
-      if (Date.parse(pending.expiresAt) <= this.now()) { delete value.restore; value.restoreResult = 'expired'; await this.ports.write(value); return { state: 'expired' } }
-      if (pending.nextPoll > this.now()) return projection()
-      pending.nextPoll = this.now() + pending.interval
-      await this.ports.write(value)
-      let result: Result
-      try { result = await this.ports.account.withCredential(token => this.ports.request('/v1/account/restores/poll', { restoreId: pending.restoreId, pollingSecret: pending.secret, restoreKey: pending.key }, token), pending.accountId, async response => { await this.ports.account.discardRestoredCredentials(response.body) }) }
-      catch (error) {
-        if (error instanceof Error && error.message === 'account_temporarily_unavailable') return projection()
-        throw error
-      }
-      const body = object(result.body)
-      if (result.status === 429) { pending.nextPoll = this.now() + retryMs(result); await this.ports.write(value); return projection() }
-      if (result.status === 200 && body.state === 'approved') {
-        if (!await this.ports.account.adoptRestoredCredentials(body, pending.accountId)) return { state: 'error' }
-        delete value.restore; value.restoreResult = 'restored'; await this.ports.write(value)
-        await this.reconcileIdentity()
-        await this.ports.changed?.().catch(() => undefined)
-        return { state: 'restored' }
-      }
-      if (result.status === 410 || body.state === 'expired' || body.state === 'restore_conflict') {
-        delete value.restore; value.restoreResult = body.state === 'restore_conflict' ? 'conflict' : 'expired'; await this.ports.write(value); return { state: value.restoreResult }
-      }
-      return projection()
-    }
-    if (value.restoreStart) {
-      if (value.restoreStart.until <= this.now()) { delete value.restoreStart; value.restoreResult = 'expired'; await this.ports.write(value); return { state: 'expired' } }
-      if (action !== 'check' || value.restoreStart.nextRetry > this.now()) return { state: 'uncertain' }
-      return this.startOrRecoverRestore(value)
-    }
-    if (action === 'status' || action === 'check') {
-      if (value.restoreResult) {
-        const capability = await this.ports.account.entitlement()
-        if (capability.state === 'ready' && (capability.restoreEligible === false || capability.status === 'active' || capability.status === 'grace')) {
-          delete value.restoreResult
-          await this.ports.write(value)
-        }
-      }
-      return { state: value.restoreResult ?? 'idle' }
-    }
-    if (value.restoreRetryUntil && value.restoreRetryUntil > this.now()) return { state: 'unavailable' }
-    if (!emailAddress(email)) return { state: 'error' }
-    const installation = await this.ports.account.ensureInstallation('restore')
-    if (installation.state === 'fallback') return { state: 'fallback' }
-    if (installation.state !== 'linked') return { state: 'unavailable', reason: 'connection' }
-    const capability = await this.ports.account.entitlement()
-    if (capability.state !== 'ready') return { state: 'unavailable', reason: capability.state === 'error' ? 'membership_invalid' : capability.state === 'unavailable' && capability.reason === 'environment_mismatch' ? 'environment_mismatch' : 'membership' }
-    if (capability.accountKind !== 'installation' || capability.installationAccountsEnabled !== true || capability.restoreEligible !== true) return { state: 'ineligible' }
-    value.restoreStart = { accountId: installation.accountId, key: randomKey(), until: this.now() + RESTORE_WATCH_MS, nextRetry: this.now() }
-    delete value.restoreResult
-    await this.ports.write(value)
-    return this.startOrRecoverRestore(value, email)
-  }
-  private async startOrRecoverRestore(value: PrivateJourney, email?: string): Promise<SupporterRestoreState> {
-    const start = value.restoreStart!
-    let result: Result
-    try { result = await this.ports.account.withCredential(token => this.ports.request('/v1/account/restores', { restoreKey: start.key, ...(email ? { email } : {}) }, token), start.accountId) }
-    catch { return { state: 'uncertain' } }
-    if (await this.ports.account.localAccountId() !== start.accountId) { await this.reconcileIdentity(); return { state: 'ineligible' } }
-    const body = object(result.body)
-    if (result.status === 429 || result.status === 503) { start.nextRetry = this.now() + retryMs(result); value.restoreRetryUntil = start.nextRetry; await this.ports.write(value); return { state: 'uncertain' } }
-    if (result.status === 404 && body.error === 'restore_request_not_found') { delete value.restoreStart; await this.ports.write(value); return { state: 'error' } }
-    if (result.status === 409 || result.status === 400 || result.status === 401) { delete value.restoreStart; await this.ports.write(value); return { state: result.status === 401 ? 'expired' : 'ineligible' } }
-    if (result.status !== 201 || !id(body.restoreId) || !secret(body.pollingSecret) || !code(body.comparisonCode) || typeof body.expiresAt !== 'string' || !Number.isFinite(Date.parse(body.expiresAt)) || Date.parse(body.expiresAt) <= this.now() || Date.parse(body.expiresAt) > this.now() + RESTORE_WATCH_MS || typeof body.intervalSeconds !== 'number' || body.intervalSeconds < 5 || body.intervalSeconds > 60) return { state: 'uncertain' }
-    value.restore = { accountId: start.accountId, restoreId: body.restoreId, secret: body.pollingSecret, key: start.key, expiresAt: body.expiresAt, comparisonCode: body.comparisonCode, nextPoll: this.now() + body.intervalSeconds * 1000, interval: body.intervalSeconds * 1000 }
-    delete value.restoreStart
-    await this.ports.write(value)
-    return { state: 'pending', expiresAt: body.expiresAt, comparisonCode: body.comparisonCode }
   }
 }

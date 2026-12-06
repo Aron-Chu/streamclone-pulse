@@ -1,4 +1,7 @@
+import type { WallpaperPaint } from './wallpaperContract.ts'
+import { TOP_SMALL, TOP_WIDE, type PanelTop, type TopWidget } from './topSlotContract.ts'
 import { normalizeLogin } from './login.ts'
+import { safeImageUrl } from './safeUrl.ts'
 import { SUPPORTER_PAINT_KEY, normalizeSupporterPaintStyle, type SupporterPaintStyle } from './supporterPaint.ts'
 import { SUPPORTER_LOOKS_KEY, lookExtras, lookStorage, normalizeSupporterLooks, type SupporterLook, type SupporterLookExtras } from './supporterLook.ts'
 import type {
@@ -23,7 +26,6 @@ export const AUTO_UPDATE_ENABLED_KEY = 'autoUpdateEnabled'
 const THEME_PREFERENCE_KEY = 'themePreference'
 const DENSITY_PREFERENCE_KEY = 'densityPreference'
 const VOD_JUMP_CHART_PIN_KEY = 'vodJumpChartPinEnabled'
-const RECAP_SPIKE_MARKERS_KEY = 'recapSpikeMarkers'
 /** Read by content/moment-frames.js too, which drops its frames when this turns off. */
 export const MOMENT_PICTURES_KEY = 'momentPicturesEnabled'
 export { THEME_PREFERENCE_KEY, CHAT_CLOSED_PULSE_DOCK_ENABLED_KEY, DENSITY_PREFERENCE_KEY, VOD_JUMP_CHART_PIN_KEY }
@@ -148,7 +150,9 @@ async function syncStorageGet(
 }
 
 async function syncStorageSet(items: Record<string, unknown>): Promise<void> {
-  if (!isExtensionContextAlive()) return
+  // A tab left open across an extension reload has no storage: say the write
+  // failed rather than letting a caller show "Saved" for nothing.
+  if (!isExtensionContextAlive()) throw new Error('Extension context invalidated')
   try {
     await chrome.storage.sync.set(items)
   } catch (err) {
@@ -265,16 +269,6 @@ async function localStorageRemove(keys: string | string[]): Promise<void> {
   if (!isExtensionContextAlive()) return
   try {
     await chrome.storage.local.remove(keys)
-  } catch (err) {
-    if (isBenignStorageError(err)) return
-    throw err
-  }
-}
-
-async function syncStorageRemove(keys: string | string[]): Promise<void> {
-  if (!isExtensionContextAlive()) return
-  try {
-    await chrome.storage.sync.remove(keys)
   } catch (err) {
     if (isBenignStorageError(err)) return
     throw err
@@ -625,13 +619,23 @@ export async function setThemePreference(pref: ThemePreference): Promise<void> {
 }
 
 export const PULSE_BANNER_KEY = 'pulseBanner'
-export type PulseBannerPreference = { mode: 'off' | 'still' | 'rain'; intensity: number; title: string }
-export const DEFAULT_PULSE_BANNER: PulseBannerPreference = { mode: 'off', intensity: 35, title: '' }
+/**
+ * The header backdrop's style. Afterglow (a line of light that answers chat)
+ * is the default Supporter look; Emote rain drops original Pulse faces; Drift
+ * floats the Pulse marks; Still holds the marks in place (a look whose motion
+ * is Still). Builds before Afterglow read 'afterglow' and 'drift' as off.
+ */
+export type PulseBannerMode = 'off' | 'still' | 'rain' | 'drift' | 'afterglow'
+export const PULSE_BANNER_MODES: readonly PulseBannerMode[] = ['off', 'still', 'rain', 'drift', 'afterglow']
+export type PulseBannerPreference = { mode: PulseBannerMode; intensity: number; title: string }
+export const DEFAULT_PULSE_BANNER: PulseBannerPreference = { mode: 'afterglow', intensity: 35, title: '' }
+
+export const isPulseBannerMode = (value: unknown): value is PulseBannerMode => PULSE_BANNER_MODES.includes(value as PulseBannerMode)
 
 export function normalizePulseBanner(value: unknown): PulseBannerPreference {
   const raw = value && typeof value === 'object' ? value as Record<string, unknown> : {}
   return {
-    mode: raw.mode === 'off' || raw.mode === 'still' || raw.mode === 'rain' ? raw.mode : DEFAULT_PULSE_BANNER.mode,
+    mode: isPulseBannerMode(raw.mode) ? raw.mode : DEFAULT_PULSE_BANNER.mode,
     intensity: typeof raw.intensity === 'number' && Number.isFinite(raw.intensity)
       ? Math.min(70, Math.max(10, Math.round(raw.intensity))) : DEFAULT_PULSE_BANNER.intensity,
     title: typeof raw.title === 'string' ? raw.title.trim().slice(0, 40) : '',
@@ -667,6 +671,310 @@ export async function setPulseBanner(value: PulseBannerPreference): Promise<void
 }
 
 /**
+ * A Supporter's panel wallpaper: which one (null is off), its seed, and the
+ * card shade (`scrim`, percent, 40-95). Synced. The key is not
+ * checked against the list of wallpapers here, so twitch.js never carries
+ * that list; an unknown key draws nothing.
+ */
+export const PULSE_WALLPAPER_KEY = 'pulseWallpaper'
+/**
+ * `frost`: how the panel's glass islands shade over the wallpaper. Adapts (the
+ * default, left out when stored) adds just enough dark per island for its grey
+ * text; Steady keeps one shade for the whole wallpaper. `scrim` is the card
+ * shade, a floor under the frost: the islands are never lighter than it. At
+ * the default 40 it does nothing on its own (Adapts starts near 42%, Steady at
+ * 64-74%); stored values from 70 to 95 stay valid.
+ */
+export type PulseWallpaperFrost = 'adapt' | 'steady'
+/** `still`: a Moving wallpaper shown as its still frame (left out when it moves with chat). */
+export type PulseWallpaperPreference = { key: string | null; seed: number; scrim: number; frost?: PulseWallpaperFrost; still?: true }
+export const DEFAULT_PULSE_WALLPAPER: PulseWallpaperPreference = { key: null, seed: 1, scrim: 40 }
+
+export function normalizePulseWallpaper(value: unknown): PulseWallpaperPreference {
+  const raw = value && typeof value === 'object' ? value as Record<string, unknown> : {}
+  const num = (v: unknown, lo: number, hi: number, fallback: number) =>
+    typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : fallback
+  return {
+    key: typeof raw.key === 'string' && /^[a-z]{2,16}$/.test(raw.key) ? raw.key : null,
+    seed: num(raw.seed, 1, 97, DEFAULT_PULSE_WALLPAPER.seed),
+    scrim: num(raw.scrim, 40, 95, DEFAULT_PULSE_WALLPAPER.scrim),
+    ...(raw.frost === 'steady' ? { frost: 'steady' as const } : null),
+    ...(raw.still === true ? { still: true as const } : null),
+  }
+}
+
+export async function getPulseWallpaper(): Promise<PulseWallpaperPreference> {
+  const stored = await syncStorageGet(PULSE_WALLPAPER_KEY)
+  return normalizePulseWallpaper(stored[PULSE_WALLPAPER_KEY])
+}
+
+export async function setPulseWallpaper(value: PulseWallpaperPreference): Promise<void> {
+  await syncStorageSet({ [PULSE_WALLPAPER_KEY]: normalizePulseWallpaper(value) })
+}
+
+/**
+ * A wallpaper being tried on this computer's Twitch panel from Settings (Try on
+ * my panel), with the paint it is drawn in. Local only, never synced or sent.
+ * Settings removes it on Stop or when it closes; `until` ends one left behind.
+ * `owner` marks which Settings page wrote it, so one page never ends another's.
+ */
+export const PULSE_WALLPAPER_TRIAL_KEY = 'pulseWallpaperTrial'
+export const PULSE_WALLPAPER_TRIAL_MS = 60 * 60 * 1000
+// A clock set back a little between the write and the read keeps a fresh trial.
+const TRIAL_CLOCK_SLACK_MS = 5_000
+export type PulseWallpaperTrial = PulseWallpaperPreference & { key: string; paint: WallpaperPaint; until: number }
+const TRIAL_PAINTS: readonly string[] = ['none', 'glass', 'etched', 'halo']
+
+export function normalizePulseWallpaperTrial(value: unknown, now = Date.now()): PulseWallpaperTrial | null {
+  const raw = value && typeof value === 'object' ? value as Record<string, unknown> : {}
+  const { key, seed, scrim, frost } = normalizePulseWallpaper(raw)
+  const until = typeof raw.until === 'number' ? raw.until : 0
+  if (!key || !(until > now) || until > now + PULSE_WALLPAPER_TRIAL_MS + TRIAL_CLOCK_SLACK_MS) return null
+  return { key, seed, scrim, ...(frost ? { frost } : null), paint: TRIAL_PAINTS.includes(raw.paint as string) ? raw.paint as WallpaperPaint : 'none', until }
+}
+
+export async function getPulseWallpaperTrial(): Promise<PulseWallpaperTrial | null> {
+  const stored = await localStorageGet(PULSE_WALLPAPER_TRIAL_KEY)
+  return normalizePulseWallpaperTrial(stored[PULSE_WALLPAPER_TRIAL_KEY])
+}
+
+export async function setPulseWallpaperTrial(value: Omit<PulseWallpaperTrial, 'until'>, owner?: string): Promise<void> {
+  await localStorageSet({ [PULSE_WALLPAPER_TRIAL_KEY]: { ...value, until: Date.now() + PULSE_WALLPAPER_TRIAL_MS, ...(owner ? { owner } : {}) } })
+}
+
+/** The Settings page whose trial is on now, or null when none is. */
+export async function pulseWallpaperTrialOwner(): Promise<string | null> {
+  const raw = (await localStorageGet(PULSE_WALLPAPER_TRIAL_KEY))[PULSE_WALLPAPER_TRIAL_KEY] as { owner?: unknown } | undefined
+  return normalizePulseWallpaperTrial(raw) && typeof raw?.owner === 'string' ? raw.owner : null
+}
+
+/** Ends the trial. Given an owner, only when that page's trial is the one on. */
+export async function clearPulseWallpaperTrial(owner?: string): Promise<void> {
+  if (owner !== undefined && await pulseWallpaperTrialOwner() !== owner) return
+  await localStorageRemove(PULSE_WALLPAPER_TRIAL_KEY)
+}
+
+/* ---------- Last stream's emotes (backgrounds board, 30 Nov) ---------- */
+
+/**
+ * The top emotes of the last live stream watched with the panel open, for the
+ * Emotes wallpapers in Settings: each emote's name, picture address (trusted
+ * emote CDNs only) and use count, the channel, and when. This browser only,
+ * never synced or sent. The panel overwrites it each stream, at most about
+ * once a minute; Forget in Settings deletes it; uninstalling removes it.
+ */
+export const PULSE_LAST_STREAM_EMOTES_KEY = 'pulseLastStreamEmotes'
+export const PULSE_LAST_STREAM_EMOTES_MAX = 8
+export type PulseStreamEmote = { name: string; url: string; n: number }
+export type PulseLastStreamEmotes = { channel: string; at: number; emotes: PulseStreamEmote[] }
+
+export function normalizePulseLastStreamEmotes(value: unknown): PulseLastStreamEmotes | null {
+  const raw = value && typeof value === 'object' ? value as Record<string, unknown> : {}
+  const channel = typeof raw.channel === 'string' ? normalizeLogin(raw.channel) : ''
+  const at = typeof raw.at === 'number' && Number.isFinite(raw.at) && raw.at > 0 ? raw.at : 0
+  const emotes: PulseStreamEmote[] = []
+  for (const item of Array.isArray(raw.emotes) ? raw.emotes : []) {
+    const e = item && typeof item === 'object' ? item as Record<string, unknown> : {}
+    const url = typeof e.url === 'string' ? safeImageUrl(e.url) : undefined
+    const name = typeof e.name === 'string' ? e.name.trim().slice(0, 64) : ''
+    if (!url || !name || emotes.length >= PULSE_LAST_STREAM_EMOTES_MAX) continue
+    emotes.push({ name, url, n: typeof e.n === 'number' && e.n > 0 ? Math.round(e.n) : 1 })
+  }
+  return channel && at && emotes.length ? { channel, at, emotes } : null
+}
+
+export async function getPulseLastStreamEmotes(): Promise<PulseLastStreamEmotes | null> {
+  const stored = await localStorageGet(PULSE_LAST_STREAM_EMOTES_KEY)
+  return normalizePulseLastStreamEmotes(stored[PULSE_LAST_STREAM_EMOTES_KEY])
+}
+
+/** The panel writes what it built from trusted emote addresses; Settings checks it again on reading (normalize above), so the Twitch content script stays small. */
+export async function setPulseLastStreamEmotes(value: PulseLastStreamEmotes): Promise<void> {
+  await localStorageSet({ [PULSE_LAST_STREAM_EMOTES_KEY]: value })
+}
+
+export async function forgetPulseLastStreamEmotes(): Promise<void> {
+  await localStorageRemove(PULSE_LAST_STREAM_EMOTES_KEY)
+}
+
+/* ---------- end of last stream's emotes ---------- */
+
+/** Whether picking a wallpaper in Settings also picks its best paint. On unless turned off; this browser only. */
+export const PULSE_WALLPAPER_PAINT_FOLLOWS_KEY = 'pulseWallpaperPaintFollows'
+
+export async function getPulseWallpaperPaintFollows(): Promise<boolean> {
+  const stored = await localStorageGet(PULSE_WALLPAPER_PAINT_FOLLOWS_KEY)
+  return stored[PULSE_WALLPAPER_PAINT_FOLLOWS_KEY] !== false
+}
+
+export async function setPulseWallpaperPaintFollows(value: boolean): Promise<void> {
+  await localStorageSet({ [PULSE_WALLPAPER_PAINT_FOLLOWS_KEY]: value })
+}
+
+/**
+ * A member's style kept for one channel ("this channel only"), by Twitch
+ * login. Only the backdrop style is kept per channel; paint and title follow
+ * the person everywhere. Synced, and capped so it never crowds sync storage.
+ */
+export const PULSE_BANNER_CHANNELS_KEY = 'pulseBannerChannels'
+export const MAX_PULSE_BANNER_CHANNELS = 40
+export type PulseBannerChannels = Record<string, PulseBannerMode>
+
+export function normalizePulseBannerChannels(value: unknown): PulseBannerChannels {
+  const out: PulseBannerChannels = {}
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return out
+  for (const [login, mode] of Object.entries(value as Record<string, unknown>)) {
+    if (Object.keys(out).length === MAX_PULSE_BANNER_CHANNELS) break
+    if (/^[a-z0-9_]{1,25}$/.test(login) && isPulseBannerMode(mode)) out[login] = mode
+  }
+  return out
+}
+
+export async function getPulseBannerChannels(): Promise<PulseBannerChannels> {
+  const stored = await syncStorageGet(PULSE_BANNER_CHANNELS_KEY)
+  return normalizePulseBannerChannels(stored[PULSE_BANNER_CHANNELS_KEY])
+}
+
+/** Keep `mode` for `login`, or forget that channel's style with null. The newest channel is kept when the cap is reached. */
+export async function setPulseBannerChannel(login: string, mode: PulseBannerMode | null): Promise<PulseBannerChannels> {
+  const current = await getPulseBannerChannels()
+  delete current[login]
+  const next = normalizePulseBannerChannels(mode ? { [login]: mode, ...current } : current)
+  await syncStorageSet({ [PULSE_BANNER_CHANNELS_KEY]: next })
+  return next
+}
+
+/**
+ * A Supporter's spike emote per channel: when that emote leads a chat spike
+ * there, the header plays the celebration. Synced, capped like the
+ * per-channel style, and only an emote's name is kept.
+ */
+export const PULSE_SPIKE_EMOTES_KEY = 'pulseSpikeEmotes'
+export type SpikeCelebration = 'rain' | 'burst' | 'glow'
+export interface SpikeEmotePick { emote: string; kind: SpikeCelebration }
+export type PulseSpikeEmotes = Record<string, SpikeEmotePick>
+
+export function normalizePulseSpikeEmotes(value: unknown): PulseSpikeEmotes {
+  const out: PulseSpikeEmotes = {}
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return out
+  for (const [login, pick] of Object.entries(value as Record<string, unknown>)) {
+    if (Object.keys(out).length === MAX_PULSE_BANNER_CHANNELS) break
+    const { emote, kind } = (pick ?? {}) as Record<string, unknown>
+    if (/^[a-z0-9_]{1,25}$/.test(login) && typeof emote === 'string' && emote.trim() && emote.length <= 40 && (kind === 'rain' || kind === 'burst' || kind === 'glow')) out[login] = { emote: emote.trim(), kind }
+  }
+  return out
+}
+
+export async function getPulseSpikeEmotes(): Promise<PulseSpikeEmotes> {
+  const stored = await syncStorageGet(PULSE_SPIKE_EMOTES_KEY)
+  return normalizePulseSpikeEmotes(stored[PULSE_SPIKE_EMOTES_KEY])
+}
+
+/** Keep `pick` for `login`, or forget it with null. The newest channel is kept when the cap is reached. */
+export async function setPulseSpikeEmote(login: string, pick: SpikeEmotePick | null): Promise<PulseSpikeEmotes> {
+  const current = await getPulseSpikeEmotes()
+  delete current[login]
+  const next = normalizePulseSpikeEmotes(pick ? { [login]: pick, ...current } : current)
+  await syncStorageSet({ [PULSE_SPIKE_EMOTES_KEY]: next })
+  return next
+}
+
+/**
+ * The chat spikes this person was there for, per channel, for its latest
+ * stream only. Kept on this computer and never sent: the recap reads it back
+ * as "You were there for 4 spikes, 2 led by KEKW." `last` is the newest
+ * spike's start, so a header drawn twice counts a spike once.
+ */
+export const SPIKE_TALLY_KEY = 'pulseSpikeTally'
+export interface SpikeTally { stream: string; spikes: number; led: Record<string, number>; last: number }
+
+function normalizeSpikeTallies(value: unknown): Record<string, SpikeTally> {
+  const out: Record<string, SpikeTally> = {}
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return out
+  for (const [login, tally] of Object.entries(value as Record<string, unknown>)) {
+    const { stream, spikes, led, last } = (tally ?? {}) as Record<string, unknown>
+    if (!/^[a-z0-9_]{1,25}$/.test(login) || typeof stream !== 'string' || typeof spikes !== 'number' || typeof last !== 'number' || !led || typeof led !== 'object') continue
+    out[login] = { stream, spikes, led: Object.fromEntries(Object.entries(led).filter(([, n]) => typeof n === 'number').slice(0, 20)) as Record<string, number>, last }
+  }
+  return out
+}
+
+export async function getSpikeTally(login: string): Promise<SpikeTally | undefined> {
+  const stored = await localStorageGet(SPIKE_TALLY_KEY)
+  return normalizeSpikeTallies(stored[SPIKE_TALLY_KEY])[login]
+}
+
+/** A private window shares storage.local with the normal one: what is watched there is never saved (as the emote save and My Moments do). */
+const privateWindow = (): boolean => !!globalThis.chrome?.extension?.inIncognitoContext
+
+/** Count one spike on `login`'s stream `stream`; a new stream starts the count again. Keeps the 30 newest channels. Never in a private window. */
+export async function addSpikeTally(login: string, stream: string, at: number, leader?: string): Promise<void> {
+  if (privateWindow()) return
+  const stored = await localStorageGet(SPIKE_TALLY_KEY)
+  const all = normalizeSpikeTallies(stored[SPIKE_TALLY_KEY])
+  const kept = all[login]?.stream === stream ? all[login] : { stream, spikes: 0, led: {}, last: 0 }
+  if (kept.last >= at) return
+  const led = leader ? { ...kept.led, [leader]: (kept.led[leader] ?? 0) + 1 } : kept.led
+  all[login] = { stream, spikes: kept.spikes + 1, led, last: at }
+  const newest = Object.entries(all).sort(([, a], [, b]) => b.last - a.last).slice(0, 30)
+  await localStorageSet({ [SPIKE_TALLY_KEY]: Object.fromEntries(newest) })
+}
+
+/** The live panel's movable islands, top first as the panel draws them by default. */
+export const PANEL_ISLANDS = ['now', 'chart', 'moments', 'clips', 'streams'] as const
+export type PanelIsland = (typeof PANEL_ISLANDS)[number]
+/**
+ * How the viewer arranged the live panel's islands (W1 hold to move): every
+ * island in its order, and the ones they removed. Kept on this computer only.
+ * Stream activity (`chart`) is never removed: moments from every island open on it.
+ */
+export type PanelLayout = { order: PanelIsland[]; removed: PanelIsland[] }
+export const PANEL_LAYOUT_KEY = 'panelLayout'
+
+/** Unknown and repeated islands drop out; ones an older layout lacks join at the end, in the default order. */
+export function normalizePanelLayout(value: unknown): PanelLayout {
+  const raw = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>
+  const known = (list: unknown): PanelIsland[] => (Array.isArray(list) ? [...new Set<unknown>(list)] : [])
+    .filter((id): id is PanelIsland => (PANEL_ISLANDS as readonly unknown[]).includes(id))
+  return { order: [...new Set([...known(raw.order), ...PANEL_ISLANDS])], removed: known(raw.removed).filter(id => id !== 'chart') }
+}
+
+export async function getPanelLayout(): Promise<PanelLayout> {
+  return normalizePanelLayout((await localStorageGet(PANEL_LAYOUT_KEY))[PANEL_LAYOUT_KEY])
+}
+
+export async function setPanelLayout(layout: PanelLayout): Promise<void> {
+  await localStorageSet({ [PANEL_LAYOUT_KEY]: normalizePanelLayout(layout) })
+}
+
+// ---- The top of the panel (C1 pick in place), kept on this computer like the layout above ----
+
+export type { PanelTop, TopWidget }
+export const PANEL_TOP_KEY = 'panelTop'
+
+/** Chat right now on the left, Top emote now on the right, until a pick is saved (Aron, 2 Dec). */
+export const DEFAULT_TOP: readonly TopWidget[] = ['chatnow', 'topnow']
+
+/** The default top, moving, unless a valid pick was saved. Ids this build doesn't know are dropped. */
+export function normalizePanelTop(value: unknown): PanelTop {
+  const raw = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>
+  const list = (Array.isArray(raw.pick) ? raw.pick : []).filter(id => [...TOP_WIDE, ...TOP_SMALL].includes(id))
+  const wide = (TOP_WIDE as readonly unknown[]).includes(list[0]) ? [list[0] as TopWidget] : []
+  const small = [...new Set(list)].filter((id): id is TopWidget => (TOP_SMALL as readonly unknown[]).includes(id)).slice(0, 2)
+  return { pick: wide.length ? wide : small.length ? small : [...DEFAULT_TOP], still: raw.still === true }
+}
+
+export async function getPanelTop(): Promise<PanelTop> {
+  return normalizePanelTop((await localStorageGet(PANEL_TOP_KEY))[PANEL_TOP_KEY])
+}
+
+export async function setPanelTop(top: PanelTop): Promise<void> {
+  await localStorageSet({ [PANEL_TOP_KEY]: normalizePanelTop(top) })
+}
+
+// ---- end of the top of the panel ----
+
+/**
  * Equip a look's motion and backdrop in one write, so both save or neither
  * does. It starts from what is stored at that moment: a panel title renamed
  * meanwhile is kept, and so are wave and sheen when the motion is unchanged.
@@ -700,20 +1008,6 @@ export async function getVodJumpChartPinEnabled(): Promise<boolean> {
 
 export async function setVodJumpChartPinEnabled(enabled: boolean): Promise<void> {
   await syncStorageSet({ [VOD_JUMP_CHART_PIN_KEY]: Boolean(enabled) })
-}
-
-/**
- * The recap chart's Spikes toggle as the viewer last left it, kept for every
- * recap after. Null until they first press it.
- */
-export async function getRecapSpikeMarkersChoice(): Promise<boolean | null> {
-  const stored = await syncStorageGet(RECAP_SPIKE_MARKERS_KEY)
-  const value = stored[RECAP_SPIKE_MARKERS_KEY]
-  return typeof value === 'boolean' ? value : null
-}
-
-export async function setRecapSpikeMarkersChoice(on: boolean): Promise<void> {
-  await syncStorageSet({ [RECAP_SPIKE_MARKERS_KEY]: on })
 }
 
 /**
@@ -813,9 +1107,10 @@ export async function setKeepLocalCache(keep: boolean): Promise<void> {
   if (!keep) await clearSessionPulseCache()
 }
 
+/** Channels with cached Pulse data. One channel keeps a key per window, and one per stream too (setSessionPulse). */
 export async function countSessionPulseEntries(): Promise<number> {
   const stored = await sessionStorageGet(null)
-  return Object.keys(stored).filter(key => key.startsWith('pulse:')).length
+  return new Set(Object.keys(stored).filter(key => key.startsWith('pulse:')).map(key => key.split(':')[1])).size
 }
 
 export async function clearSessionPulseCache(): Promise<void> {
@@ -981,4 +1276,95 @@ function normalizeDefaultChartWindow(value: unknown): DefaultChartWindow {
     || value === 'full'
     ? value
     : DEFAULT_DEFAULT_CHART_WINDOW
+}
+
+const NEW_MOMENTS_KEY = 'pulseNewMoments'
+const NEW_MOMENTS_MAX_CHANNELS = 50
+
+/**
+ * Where a live channel's "new" count starts: its broadcast, the stream position
+ * Pulse was last open at (null after a missed poll), and when that was set.
+ */
+export interface NewMomentsMark {
+  streamId: string
+  lastSeenOffsetSeconds: number | null
+  lastOpenedAtMs: number
+}
+
+async function newMomentsMarks(): Promise<Record<string, NewMomentsMark>> {
+  const marks = (await localStorageGet(NEW_MOMENTS_KEY))[NEW_MOMENTS_KEY]
+  return marks && typeof marks === 'object' ? marks as Record<string, NewMomentsMark> : {}
+}
+
+export async function getNewMomentsMark(login: string): Promise<NewMomentsMark | null> {
+  const mark = (await newMomentsMarks())[login]
+  return typeof mark?.streamId === 'string' ? mark : null
+}
+
+/** Saves a channel's mark, keeping the 50 channels set most recently. Never in a private window. */
+export async function setNewMomentsMark(login: string, mark: NewMomentsMark): Promise<void> {
+  if (privateWindow()) return
+  const marks = { ...(await newMomentsMarks()), [login]: mark }
+  const kept = Object.keys(marks)
+    .sort((a, b) => (marks[b].lastOpenedAtMs || 0) - (marks[a].lastOpenedAtMs || 0))
+    .slice(0, NEW_MOMENTS_MAX_CHANNELS)
+  await localStorageSet({ [NEW_MOMENTS_KEY]: Object.fromEntries(kept.map(key => [key, marks[key]])) })
+}
+
+/** Settings → Chart (src/ui/chartLook.ts draws it). Custom colours are stored as drawn, after the contrast guard. */
+export const CHART_LOOK_KEY = 'chartLook'
+export type ChartColours = 'today' | 'cash' | 'signal' | 'colorblind' | 'mono' | 'custom'
+export type ChartStyle = 'lines' | 'areas' | 'bars' | 'both'
+export type ChartWeight = 'thin' | 'regular' | 'bold'
+export interface ChartLook {
+  colours: ChartColours
+  /** Chat, emotes, viewers. */
+  custom: [string, string, string]
+  style: ChartStyle
+  weight: ChartWeight
+  dim: boolean
+  gameLine: boolean
+  grid: boolean
+}
+/** Today's chart. Custom starts from today's colours. */
+export const DEFAULT_CHART_LOOK: ChartLook = {
+  colours: 'today',
+  custom: ['#c4b5fd', '#34d399', '#22d3ee'],
+  style: 'lines',
+  weight: 'regular',
+  dim: false,
+  gameLine: true,
+  grid: true,
+}
+
+function oneOf<T extends string>(value: unknown, options: readonly T[], fallback: T): T {
+  return options.includes(value as T) ? value as T : fallback
+}
+
+/** Anything stored becomes a look the chart can draw; a colour must be #rrggbb, since it goes into a stylesheet. */
+export function normalizeChartLook(value: unknown): ChartLook {
+  const stored = (value && typeof value === 'object' ? value : {}) as Partial<Record<keyof ChartLook, unknown>>
+  const base = DEFAULT_CHART_LOOK
+  const custom = Array.isArray(stored.custom) ? stored.custom : []
+  const flag = (key: 'dim' | 'gameLine' | 'grid') => typeof stored[key] === 'boolean' ? stored[key] as boolean : base[key]
+  return {
+    colours: oneOf(stored.colours, ['today', 'cash', 'signal', 'colorblind', 'mono', 'custom'], base.colours),
+    custom: base.custom.map((colour, index) => {
+      const next = custom[index]
+      return typeof next === 'string' && /^#[0-9a-f]{6}$/i.test(next) ? next.toLowerCase() : colour
+    }) as ChartLook['custom'],
+    style: oneOf(stored.style, ['lines', 'areas', 'bars', 'both'], base.style),
+    weight: oneOf(stored.weight, ['thin', 'regular', 'bold'], base.weight),
+    dim: flag('dim'),
+    gameLine: flag('gameLine'),
+    grid: flag('grid'),
+  }
+}
+
+export async function getChartLook(): Promise<ChartLook> {
+  return normalizeChartLook((await syncStorageGet(CHART_LOOK_KEY))[CHART_LOOK_KEY])
+}
+
+export async function setChartLook(look: ChartLook): Promise<void> {
+  await syncStorageSet({ [CHART_LOOK_KEY]: normalizeChartLook(look) })
 }

@@ -7,7 +7,6 @@ import {
   type FullHistoryActivation,
 } from '../shared/fullHistoryAuth.ts'
 import { chartBucketRanges } from './extensionChartPoints.ts'
-import { firstActiveRollupOffset } from './chartRollupUtils.ts'
 
 export const MAX_PAST_STREAM_ROWS = 3
 export const CHAT_INSPECTOR_EMOTE_LIMIT = 8
@@ -239,28 +238,45 @@ export function chatSeriesFromRollups(rollups: ExtensionRollup[]): number[] {
   return rollups.map(rollup => Math.max(0, rollup.chatCount ?? 0))
 }
 
-/** Average emote counts over the last N completed rollup minutes. */
+/** The fields the emote average reads; raw backend minutes and chart minutes both carry them. */
+type EmoteAverageMinute = Partial<Pick<
+  ExtensionRollup,
+  'missing' | 'unrecorded' | 'finalized' | 'viewerSamples' | 'chatCount' | 'totalEmoteCount' | 'sevenTvEmoteCount'
+>>
+
+/**
+ * Average emote uses over the last N finished minutes: the same minutes the
+ * chat average uses, so a quiet minute counts as 0 instead of being skipped.
+ * A minute that left its emote count out is unknown and is left out.
+ * Pass raw minutes (extensionRollupsForDerivation), never the chart's merged
+ * buckets: on a long Full stream one bucket holds several minutes.
+ * One decimal, like the chat average.
+ */
 export function emoteAveragesFromRollups(
-  rollups: ExtensionRollup[],
+  rollups: readonly EmoteAverageMinute[],
   windowMinutes = 5,
 ): { totalPerMin: number; sevenTvPerMin: number; minutes: number } {
-  const completed = rollups.filter(r =>
-    !r.missing && ((r.totalEmoteCount ?? 0) > 0 || (r.sevenTvEmoteCount ?? 0) > 0),
+  const completed = rollups.filter(r => {
+    if (r.missing || r.unrecorded) return false
+    if (typeof r.finalized === 'boolean') return r.finalized
+    return (r.viewerSamples ?? 0) > 0 || (r.chatCount ?? 0) > 0 || (r.totalEmoteCount ?? 0) > 0 || (r.sevenTvEmoteCount ?? 0) > 0
+  })
+  const slice = completed.slice(-windowMinutes).filter(r =>
+    Number.isFinite(r.totalEmoteCount ?? r.sevenTvEmoteCount),
   )
-  const slice = completed.slice(-windowMinutes)
   if (slice.length === 0) {
     return { totalPerMin: 0, sevenTvPerMin: 0, minutes: 0 }
   }
   let total = 0
   let sevenTv = 0
   for (const rollup of slice) {
-    total += rollup.totalEmoteCount ?? rollup.sevenTvEmoteCount ?? 0
-    sevenTv += rollup.sevenTvEmoteCount ?? 0
+    total += Math.max(0, rollup.totalEmoteCount ?? rollup.sevenTvEmoteCount ?? 0)
+    sevenTv += Math.max(0, rollup.sevenTvEmoteCount ?? 0)
   }
   const minutes = slice.length
   return {
-    totalPerMin: Math.round(total / minutes),
-    sevenTvPerMin: Math.round(sevenTv / minutes),
+    totalPerMin: Math.round((total / minutes) * 10) / 10,
+    sevenTvPerMin: Math.round((sevenTv / minutes) * 10) / 10,
     minutes,
   }
 }
@@ -452,12 +468,12 @@ export function densifyRollupsForTimeline(
       offsetSeconds >= range.fromOffsetSeconds && offsetSeconds < range.toOffsetSeconds
     ))
 
-  const syntheticRollup = (offsetSeconds: number): ExtensionRollup => ({
-    offsetSeconds,
-    chatCount: 0,
-    sevenTvEmoteCount: 0,
-    missing: isMissingOffset(offsetSeconds),
-  })
+  // A filled-in minute had no record: coverage may call it missing, and
+  // otherwise it is still not a measured zero (`unrecorded`).
+  const syntheticRollup = (offsetSeconds: number): ExtensionRollup => {
+    const missing = isMissingOffset(offsetSeconds)
+    return { offsetSeconds, chatCount: 0, sevenTvEmoteCount: 0, missing, ...(missing ? {} : { unrecorded: true }) }
+  }
 
   const step = 60
   const totalMinutes = Math.floor((toOffset - fromOffset) / step) + 1

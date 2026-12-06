@@ -195,6 +195,24 @@ describe('peaksToLiveHeatPoints', () => {
     assert.equal(points[0]?.topEmotes[0]?.count, 2)
   })
 
+  // Guardrail policy: a count the peak leaves out is unknown, not a quiet 0.
+  it('marks a left-out chat or emote count as unknown and keeps a measured 0', () => {
+    const [quiet, leftOut, known] = peaksToLiveHeatPoints([
+      { offsetSeconds: 60, score: 10, reasons: ['chat_spike'], chatCount: 0, emoteCount: 0 },
+      { offsetSeconds: 120, score: 10, reasons: ['chat_spike'] },
+      { offsetSeconds: 180, score: 10, reasons: ['chat_spike'], chatCount: 40, emoteCount: 3 },
+    ], STARTED_AT)
+    assert.equal(quiet?.chatCount, 0)
+    assert.equal(quiet?.chatCountUnknown, undefined)
+    assert.equal(quiet?.emoteCountUnknown, undefined)
+    assert.equal(leftOut?.chatCount, 0)
+    assert.equal(leftOut?.chatCountUnknown, true)
+    assert.equal(leftOut?.emoteCountUnknown, true)
+    // A known count adds no key, so points stay as they were.
+    assert.equal(Object.hasOwn(known!, 'chatCountUnknown'), false)
+    assert.equal(Object.hasOwn(known!, 'emoteCountUnknown'), false)
+  })
+
   it('extensionSupportsPeaks is true only when peaks field is present', () => {
     assert.equal(extensionSupportsPeaks(makeExtensionPayload(1, { peaks: [] })), true)
     assert.equal(extensionSupportsPeaks(makeExtensionPayload(1)), false)

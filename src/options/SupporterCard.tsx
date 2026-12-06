@@ -1,8 +1,8 @@
-import { useId, type CSSProperties, type ReactNode } from 'react'
+import { useId, useState, type CSSProperties, type ReactNode } from 'react'
 import type { SupporterStatus } from '../shared/supporterAccount.ts'
 import type { SupporterPaintStyle, SupporterTenure } from '../shared/supporterPaint.ts'
 import { DEFAULT_PULSE_BANNER, type PulseBannerPreference } from '../shared/storage.ts'
-import { TENURES, finishVars, tenureIndex } from '../supporter/kit.ts'
+import { CrestIcon } from '../ui/CrestIcon.tsx'
 import { PeakMark } from '../ui/PeakMark.tsx'
 import { PulseBannerBackdrop } from '../ui/PulseBanner.tsx'
 import type { SupporterFinishId } from '../ui/supporterFinish.ts'
@@ -38,152 +38,134 @@ export interface CardMembership {
   tenure: SupporterTenure
 }
 
-/** How the card is painted: a Supporter's look, or the sample everyone else sees. */
+/** How a member's header is painted. Everyone else sees the plain sample. */
 export interface CardLook {
   finish: SupporterFinishId | null
   paint: SupporterPaintStyle
-  /** Supporter perks are on: the name wears the paint and crest, and the sample tag goes. */
+  /** Supporter perks are on: the header title wears the paint. */
   perks: boolean
 }
 
-/** The ladder's five crests, with the month each one arrives. */
-const LADDER: ReadonlyArray<{ id: SupporterTenure; label: string; months: number }> = [
-  { id: 'new', label: 'New', months: 0 },
-  { id: '3m', label: '3 mo', months: 3 },
-  { id: '6m', label: '6 mo', months: 6 },
-  { id: '12m', label: '1 year', months: 12 },
-  { id: '24m', label: '2 years', months: 24 },
-]
-
-/** The card's own backdrop: decoration, the same original marks the Pulse panel draws, falling. */
-const CARD_RAIN: PulseBannerPreference = { ...DEFAULT_PULSE_BANNER, mode: 'rain', intensity: 50 }
-
-const months = (count: number) => `${count} ${count === 1 ? 'month' : 'months'}`
-
-/** The card's line for a membership that is not active or in grace, after the account. */
-const STATUS_LINE: Record<Exclude<CardStatus, 'active' | 'grace'>, string> = {
-  checking: 'checking membership…',
-  unknown: 'membership status unavailable',
-  none: 'not a Supporter yet',
-  pending: 'payment pending',
-  review: 'membership needs review',
-  expired: 'Supporter ended',
+/**
+ * The banner is the sample (A, 1 Dec): Your look draws the wallpaper being
+ * tried behind the whole banner (`art`) and the small panel in the look being
+ * tried at its right (`panel`); `style` carries the card shade.
+ */
+export interface CardStage {
+  art: ReactNode
+  panel: ReactNode
+  style?: CSSProperties
+  /** A wallpaper is behind the banner. */
+  wallpaper?: string
+  /** The banner's one button while Supporter isn't on sale: Try the looks. */
+  cta?: ReactNode
 }
 
+/** The banner's words for anyone who isn't a Supporter (A, 1 Dec), word for word from the board. */
+export const STAGE_LEAD = {
+  label: 'Supporter',
+  title: 'Make Pulse yours',
+  body: 'Wallpapers behind the panel, a painted header, and emote rain when chat spikes. Supporters keep them on Twitch.',
+} as const
+
+/** The header at the panel's own default strength, drawn with Afterglow. */
+const CARD_BANNER: PulseBannerPreference = { ...DEFAULT_PULSE_BANNER, mode: 'afterglow' }
+
+/** The sample header's second line, as the panel shows it during a stream. */
+const SAMPLE_LIVE_LINE = 'Live for 2 h 14 min'
+
 const isSupporter = (status: CardStatus) => status === 'active' || status === 'grace'
-const isKnown = (status: CardStatus) => status !== 'checking' && status !== 'unknown'
 
 /**
- * The Account & Supporter page's lead, direction B "Your card" of the
- * 2026-10-07 redesign: a Twitch-style viewer card with the backdrop across its
- * top, the avatar, the name (painted, with the crest, for a Supporter), the
- * membership in one line and the action for the current account state.
- * The five-step crest ladder and cosmetic studio share a preview disclosure,
- * collapsed for nonmembers. The membership journey (`children`) stays visible:
- * the price and one button, or the renewal date and billing.
+ * The Account & Supporter page's lead: one banner across the column (S1,
+ * 29 Nov). A member reads who they are and how long they've stayed; `children`
+ * is the membership journey's foot: the price and one button, a member's look
+ * and billing, or a state that needs words. With Your look (`stage`, A, 1 Dec)
+ * the banner is the sample: the wallpaper being tried behind it, the small
+ * panel in the look being tried at its right, and for anyone who isn't a
+ * Supporter the words Make Pulse yours. Without it, the real Supporter
+ * header at panel width, Afterglow with the panel title, held still until
+ * Replay plays one spike.
  *
- * The card is a section headed by a visually hidden h3, so heading navigation
- * stops here between the page's h2 and "Your look"; the card's own lines
- * (the name, the membership, the footer's title) stay as drawn.
+ * The card is a section headed by an h3 (Make Pulse yours, or a visually
+ * hidden one), so heading navigation stops here between the page's h2 and Looks.
  */
-export function SupporterCard({ identity, membership, look, children, preview }: {
+export function SupporterCard({ identity, membership, look, title, stage, children }: {
   identity: CardIdentity
   membership: CardMembership
   look: CardLook
+  /** The panel title the header shows: the one set in settings, or StreamPulse. */
+  title: string
+  stage?: CardStage
   children: ReactNode
-  preview?: ReactNode
 }) {
   const { status } = membership
-  const known = isKnown(status)
-  const own = isSupporter(status) && look.perks
-  // A crest earned before a review is held, not lost.
-  const current = isSupporter(status) || (status === 'review' && membership.months > 0) ? tenureIndex(membership.tenure) : -1
-  const name = cardName(identity)
-  // Only a real identity wears the paint and crest; a status line never does.
-  const painted = own && look.finish && (identity.kind === 'pulse' || identity.kind === 'twitch')
+  const member = isSupporter(status)
   const headingId = useId()
+  const [replay, setReplay] = useState(0)
+  // A member's header wears their paint; the sample stays in the accent violet.
+  const finish = member && look.perks ? look.finish : null
+  // The pitch is for anyone who isn't a Supporter, once their status is known (A, 1 Dec).
+  const lead = stage !== undefined && !member && status !== 'checking'
   return (
-    <section className="pulse-supporter-card" aria-labelledby={headingId} data-supporter-card={own ? 'own' : 'sample'} style={finishVars(look.finish) as CSSProperties}>
-      <h3 id={headingId} className="pulse-visually-hidden">Your Supporter card</h3>
-      <div className="pulse-supporter-card-banner pulse-personal-panel">
-        <PulseBannerBackdrop value={CARD_RAIN} finish={look.finish} perks />
-        {/* Only a known non-Supporter is told the look is a sample. */}
-        {isSupporter(status) || !known ? null : <span className="pulse-supporter-card-sample">Sample look</span>}
-      </div>
+    <section className="pulse-supporter-card" aria-labelledby={headingId} data-supporter-card={member ? 'member' : 'offer'} data-supporter-wallpaper={stage?.wallpaper} style={stage?.style}>
+      {lead ? null : <h3 id={headingId} className="pulse-visually-hidden">Your Supporter card</h3>}
+      {stage?.art ? <div className="pulse-supporter-stage-art">{stage.art}</div> : null}
       <div className="pulse-supporter-card-body">
-        <CardAvatar identity={identity} />
-        <div className="pulse-supporter-card-who">
-          <strong data-identity={identity.kind}>
-            {painted ? <i className="pulse-crest" data-tenure={membership.tenure} aria-hidden="true" /> : null}
-            {painted
-              ? <span className="pulse-paint" data-finish={look.finish ?? undefined} data-wave={look.paint.wave} data-sheen={look.paint.sheen} data-text={name}>{name}</span>
-              : name}
-          </strong>
-          <span>{subline(identity, membership)}</span>
-        </div>
-      </div>
-      {children}
-      <details className="pulse-supporter-preview-disclosure" data-supporter-preview-disclosure>
-        <summary>{isSupporter(status) ? 'Your crest' : 'Preview Supporter looks'}</summary>
-        <div className="pulse-supporter-preview-content">
-          <div className="pulse-supporter-card-ladder">
-            <ol className="pulse-supporter-ladder" aria-label="Crest ladder" style={{ '--fill': current > 0 ? current / (LADDER.length - 1) : 0 } as CSSProperties}>
-              {LADDER.map((step, index) => (
-                <li key={step.id} data-tier={step.id} data-step={current < 0 ? (known && index === 0 ? 'start' : 'off') : index < current ? 'past' : index === current ? 'current' : 'off'} aria-current={index === current ? 'step' : undefined}>
-                  <span><i className="pulse-crest" data-tenure={step.id} aria-hidden="true" /></span>
-                  <small>{step.label}</small>
-                </li>
-              ))}
-            </ol>
-            <p className="pulse-supporter-ladder-next">{nextLine(membership, current)}</p>
+        {lead ? <>
+          <span className="pulse-supporter-stage-label">{STAGE_LEAD.label}</span>
+          <h3 id={headingId} className="pulse-supporter-stage-title">{STAGE_LEAD.title}</h3>
+          <p className="pulse-supporter-stage-lead">{STAGE_LEAD.body}</p>
+        </> : null}
+        {member ? <div className="pulse-supporter-card-who">
+          <CardAvatar identity={identity} />
+          <div>
+            <strong data-identity={identity.kind}>{cardName(identity)}</strong>
+            <span><CrestIcon />{tenureLine(membership.months)}</span>
           </div>
-          {preview}
-        </div>
-      </details>
+        </div> : null}
+        {children}
+      </div>
+      <div className="pulse-supporter-stage-panel">
+        {stage ? stage.panel : <div className="pulse-supporter-card-banner pulse-personal-panel">
+          <PulseBannerBackdrop value={CARD_BANNER} finish={finish} perks paused replay={replay} />
+          <div className="pulse-supporter-card-title">
+            {finish
+              ? <strong className="pulse-paint" data-finish={finish} data-wave={look.paint.wave} data-sheen={look.paint.sheen} data-text={title}>{title}</strong>
+              : <strong>{title}</strong>}
+            <span>{SAMPLE_LIVE_LINE}</span>
+          </div>
+          {/* A member's header is their own look, never a sample. */}
+          {member ? null : <span className="pulse-supporter-card-sample">Sample</span>}
+          {/* Light only: one spike plays and no number changes. */}
+          <button type="button" className="pulse-journey-inline-link pulse-supporter-card-replay" data-afterglow-replay aria-label="Replay a spike" onClick={() => setReplay(count => count + 1)}>Replay</button>
+        </div>}
+      </div>
     </section>
   )
 }
 
+/** "Supporter for 9 months", from the periods the server counts; a first month reads as new. */
+export function tenureLine(months: number): string {
+  return months < 1 ? 'New Supporter' : `Supporter for ${months} ${months === 1 ? 'month' : 'months'}`
+}
+
 function cardName(identity: CardIdentity): string {
-  switch (identity.kind) {
-    case 'none': return identity.connection === 'installation' ? 'Not connected' : 'Not signed in'
-    case 'unknown': return identity.reason === 'checking' ? 'Checking your account…' : 'Account unavailable'
-    case 'twitch': return identity.displayName ?? 'You'
-    // A StreamPulse account has no public name; its reference stays in Account, not on the card.
-    default: return 'You'
-  }
+  return identity.kind === 'twitch' && identity.displayName ? identity.displayName : 'You'
 }
 
-function subline(identity: CardIdentity, membership: CardMembership): string {
-  const { status } = membership
-  if (identity.kind === 'none') return 'Free tools work without an account.'
-  if (status === 'active' || status === 'grace') return [membership.months > 0 ? `Supporter for ${months(membership.months)}` : 'Pulse Supporter', status === 'grace' ? 'payment due' : null].filter(Boolean).join(' · ')
-  const line = STATUS_LINE[status]
-  if (identity.kind === 'unknown') return isKnown(status) ? line.charAt(0).toUpperCase() + line.slice(1) : 'Your free tools still work.'
-  const who = identity.kind === 'twitch' ? 'Signed in with Twitch' : identity.connection === 'installation' ? 'This browser' : 'StreamPulse account'
-  return `${who} · ${line}`
-}
+/** The Supporter crest lives in src/ui/CrestIcon.tsx, shared with the panel's chip, the window and the popup. */
+export { CrestIcon }
 
-function nextLine(membership: CardMembership, current: number): ReactNode {
-  if (!isKnown(membership.status)) return <>A crest starts at <b>New</b> and grows at 3, 6, 12 and 24 months.</>
-  if (current < 0) return <>Your crest starts at <b>New</b> and grows at 3, 6, 12 and 24 months.</>
-  if (membership.status === 'review') return <><b>{TENURES[current].title}</b> earned · on hold while your membership is reviewed</>
-  const next = LADDER[current + 1]
-  if (!next) return <>You have the top crest</>
-  return <>Next crest in <b>{months(Math.max(1, next.months - membership.months))}</b></>
-}
-
-/** The avatar: a neutral silhouette for nobody or an account not known yet, the StreamPulse mark for an account with no name to show. */
+/** The avatar: the Twitch picture or initial, or the StreamPulse mark for an account with no name to show. */
 function CardAvatar({ identity }: { identity: CardIdentity }) {
   return (
     <span className="pulse-supporter-card-avatar" data-identity={identity.kind} aria-hidden="true">
-      {identity.kind === 'none' || identity.kind === 'unknown'
-        ? <svg width="28" height="28" viewBox="0 0 24 24"><circle cx="12" cy="9" r="4" fill="currentColor" /><path d="M4.5 20c0-4.1 3.4-6.5 7.5-6.5s7.5 2.4 7.5 6.5z" fill="currentColor" /></svg>
-        : identity.kind === 'pulse' || !identity.displayName
-          ? <PeakMark size={30} strokeWidth={1.8} stroke="currentColor" />
-          : identity.picture
-            ? <img src={identity.picture} alt="" referrerPolicy="no-referrer" />
-            : identity.displayName.charAt(0).toUpperCase()}
+      {identity.kind !== 'twitch' || !identity.displayName
+        ? <PeakMark size={20} strokeWidth={1.8} stroke="currentColor" />
+        : identity.picture
+          ? <img src={identity.picture} alt="" referrerPolicy="no-referrer" />
+          : identity.displayName.charAt(0).toUpperCase()}
     </span>
   )
 }

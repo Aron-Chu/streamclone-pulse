@@ -4,7 +4,6 @@ import { resolve } from 'node:path'
 import { transform } from 'lightningcss'
 import { describe, expect, it } from 'vitest'
 import { twitchTheme } from '../src/content/mount.tsx'
-import { CHAT_STACK_CSS, EMOTE_PILE_CSS } from '../src/supporter/styles.ts'
 import { CHART_LANE, CHART_SIGNAL, CHART_THEME } from '../src/ui/chartTheme.ts'
 import { overlayBaseStyles } from '../src/ui/overlayStyles.ts'
 import { ACCENT_PALETTES } from '../src/ui/overlayTheme.ts'
@@ -87,7 +86,7 @@ describe('light Twitch tab row', () => {
 
   it('keeps the active accent pill readable and outlined for every accent', () => {
     const active = lightRule('.pulse-sidebar-header-tabs .pulse-sidebar-tab.active')
-    expect(active.color).toContain('--pulse-on-accent')
+    expect(active.color).toContain('--pulse-user-on-accent')
     const ring = rgba(active['box-shadow'])
     for (const palette of Object.values(ACCENT_PALETTES)) {
       const pill = hex(palette.accentStrong)
@@ -112,7 +111,7 @@ function sourceFiles(dir = SRC): string[] {
 // As vite.content.config.ts builds it.
 const injected = ['content/catchMeUp.ts', 'content/momentFrames.ts']
   .map(file => /^const CSS = `([\s\S]*?)^`/m.exec(readFileSync(resolve(SRC, file), 'utf8'))![1])
-  .join('') + CHAT_STACK_CSS + EMOTE_PILE_CSS
+  .join('')
 const tokens = { tone: new Set<string>(), ink: new Set<string>() }
 for (const file of sourceFiles()) collectLightTokens(readFileSync(file, 'utf8'), tokens)
 const lightCssRaw = twitchLightCss({ css: minify(overlayBaseStyles) + minify(shadowStyles) + minify(injected), tokens })
@@ -182,6 +181,11 @@ describe('light Pulse panel', () => {
     expect(hostTokens['--pulse-chart-bg']).toBe('#f7f7f8')
   })
 
+  it('keeps Emote rain faces’ eyes and mouths dark, though the canvas they borrow turns white', () => {
+    expect(twin('.pulse-banner-art .pulse-face-feature').fill).toBe('#0b0b0f')
+    expect(twin('.pulse-banner-art .pulse-face-line').stroke).toBe('#0b0b0f')
+  })
+
   it('keeps every ink token at 4.5:1 on the darkest light ground', () => {
     expect(tokens.ink.size).toBeGreaterThan(10)
     for (const colour of tokens.ink) {
@@ -191,8 +195,9 @@ describe('light Pulse panel', () => {
     }
   })
 
-  it('gives every accent light inks at 4.5:1 on the darkest light ground', () => {
-    expect(Object.keys(LIGHT_ACCENT_INKS).sort()).toEqual(Object.keys(ACCENT_PALETTES).sort())
+  it('gives the violet accent light inks at 4.5:1 on the darkest light ground', () => {
+    // The panel's accent is always violet (the reader's own paints only the tab and Hub), so violet alone needs inks.
+    expect(Object.keys(LIGHT_ACCENT_INKS)).toEqual(['aurora'])
     for (const [accent, inks] of Object.entries(LIGHT_ACCENT_INKS)) {
       for (const value of Object.values(inks)) expect(lightContrast(rgbOf(value), LIGHT_INK_GROUND), `${accent} ${value}`).toBeGreaterThanOrEqual(4.5)
       const selector = accent === 'aurora' ? PANEL_HOST : `:host(${LIGHT_HOST}[data-pulse-accent=${accent}])`
@@ -201,8 +206,15 @@ describe('light Pulse panel', () => {
     }
   })
 
-  it('keeps white on brand fills and dark scrims on pictures', () => {
-    expect(twin('.pulse-hub-discord').color).toBe('#fff')
+  it('keeps white on picture chips and dark scrims on pictures', () => {
+    // The bar's Discord icon is quiet like the gear: both are the set's Icon kind (light ground and edge),
+    // and Discord's only own colour is its mark, a deeper Blurple.
+    const icon = twin('.pulse-icon-btn')
+    expect(icon.background).toBeDefined()
+    expect(icon['border-color']).toBeDefined()
+    const discord = twin('.pulse-hub-discord')
+    expect(Object.keys(discord)).toEqual(['color'])
+    expect(lightContrast(rgbOf(discord.color!), LIGHT_INK_GROUND)).toBeGreaterThanOrEqual(3)
     const badge = twin('.pulse-clip-duration')
     expect(badge.color).toBe('#fafafc')
     expect(parseColour(badge.background)).toEqual({ rgb: [0, 0, 0], a: 0.8 })

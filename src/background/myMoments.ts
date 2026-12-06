@@ -1,11 +1,11 @@
 import { createPulseBookmark, deletePulseBookmark, fetchPulseBookmarks } from './api.ts'
 import { isDeviceCredentialInvalidatedError } from './deviceAuth.ts'
-import { DEFAULT_BACKEND_URL, getBackendUrl } from '../shared/storage.ts'
+import { DEFAULT_BACKEND_URL, getBackendUrl, getMomentPicturesEnabled } from '../shared/storage.ts'
 import { bindAccountDataForget, supporterAccount } from './supporterAccountRuntime.ts'
-import { MY_MOMENTS_CHANGED, type BookmarksState, type DeviceBookmark, type MyMomentsFirstSignIn, type MyMomentsRecent, type MyMomentsRequest, type MyMomentsSnapshot } from '../shared/myMoments.ts'
-import type { BackgroundResponse, ListBookmarksMessage, PulseBookmark, RemoveBookmarkMessage, SaveBookmarkMessage } from '../shared/messages.ts'
+import { MY_MOMENTS_CHANGED, type BookmarksState, type ChannelHistoryItem, type DeviceBookmark, type MyMomentsFirstSignIn, type MyMomentsRecent, type MyMomentsRequest, type MyMomentsSnapshot } from '../shared/myMoments.ts'
+import type { BackgroundResponse, KeptPictureAsk, ListBookmarksMessage, PulseBookmark, RemoveBookmarkMessage, SaveBookmarkMessage } from '../shared/messages.ts'
 import { replayAvailability, type LibraryMoment, type MomentReference } from '../ui/library/model.ts'
-import { addDeviceBookmark, bookmarkIdentity, deletePersonal, importHistory, importSaves, keepReplayDelta, linkAccountReplays, linkDeviceReplays, momentIdentity as identity, noteFirstSignIn, personalTransaction, recordWatched, savedVodOriginDelta, type PersonalData } from './myMomentsStore.ts'
+import { addDeviceBookmark, bookmarkIdentity, deletePersonal, importHistory, importSaves, keepReplayDelta, keepSaveGame, linkAccountReplays, linkDeviceReplays, momentIdentity as identity, noteFirstSignIn, personalTransaction, recordWatched, savedVodOriginDelta, type PersonalData } from './myMomentsStore.ts'
 import { findStreamReplays, streamKey, type ReplayLookups } from './bookmarkReplay.ts'
 import { clearAccountHistory, historySyncCheckDue, historySyncView, refreshHistorySync, setAccountRetention, setHistorySync, syncableKeys, syncHistoryNow } from './historySync.ts'
 import type { BackupMoment } from '../shared/myMomentsBackup.ts'
@@ -14,6 +14,7 @@ import { momentPictures } from '../shared/momentPictureStore.ts'
 import type { MomentPictureRequest } from '../shared/momentPictureMessages.ts'
 import { recordNewDeviceBookmark } from './reviewRequest.ts'
 import { bindAccountHooks } from './accountHooks.ts'
+import { WINDOW_FRAME_REFUSED, windowFrameMayRun } from './windowFrameRules.ts'
 
 export { replayAvailability }
 /** `kept`: an account scope's delta for this hosted save (`PersonalData.replayDeltas`). */
@@ -160,7 +161,7 @@ export async function handleDeviceBookmarks(message: ListBookmarksMessage | Save
     const b = message.bookmark
     let created = false
     const data = await personalTransaction(scope, d => {
-      const next = addDeviceBookmark(d, { ...b, vodOriginDeltaSeconds: message.vodOriginDeltaSeconds }, Date.now())
+      const next = addDeviceBookmark(d, { ...b, vodOriginDeltaSeconds: message.vodOriginDeltaSeconds, game: message.game }, Date.now())
       created = next !== d
       return next
     })
@@ -203,6 +204,7 @@ export async function removePanelBookmark(message: RemoveBookmarkMessage, sender
     })
     if (!removed) throw new Error('bookmark_not_found')
     await dropPictureUnlessWatched(scope, bookmarkIdentity(removed))
+    announceMyMomentsChanged()
     return { type: 'REMOVE_BOOKMARK', ok: true, device: true }
   }
   let cursor: string | undefined
@@ -220,13 +222,16 @@ export async function removePanelBookmark(message: RemoveBookmarkMessage, sender
   await deletePulseBookmark(message.id, undefined, account)
   if (account && !privateBrowsing(sender)) {
     await personalTransaction(scope, data => {
-      if (!(message.id in data.notes) && !data.replayDeltas?.[message.id]) return data
+      if (!(message.id in data.notes) && !data.replayDeltas?.[message.id] && !data.saveGames?.[message.id]) return data
       const replayDeltas = { ...data.replayDeltas }
+      const saveGames = { ...data.saveGames }
       delete replayDeltas[message.id]
-      return { ...dropNote(data), ...(data.replayDeltas ? { replayDeltas } : {}) }
+      delete saveGames[message.id]
+      return { ...dropNote(data), ...(data.replayDeltas ? { replayDeltas } : {}), ...(data.saveGames ? { saveGames } : {}) }
     })
     await dropPictureUnlessWatched(scope, bookmarkIdentity(removed))
   }
+  announceMyMomentsChanged()
   return { type: 'REMOVE_BOOKMARK', ok: true }
 }
 /** A removed save's picture goes too, unless History still lists that moment. */
@@ -250,6 +255,28 @@ async function pictureListed(scope: string, key: string, moment: PictureMoment):
  * it. `vodId`: the VOD the delta was sent for; a saved bookmark naming another
  * keeps none. Never fails the save.
  */
+/** As keepSaveDelta, for the game the panel showed at the saved second. Never fails the save. */
+async function keepGameBesideSave(item: PulseBookmark, raw: unknown, sender: chrome.runtime.MessageSender): Promise<void> {
+  if (raw === undefined || privateBrowsing(sender)) return
+  try {
+    const { scope, held } = await resolveScope()
+    if (held || !scopeAccount(scope)) return
+    await personalTransaction(scope, data => keepSaveGame(data, item.id, raw))
+  } catch { /* the save stands without its game */ }
+}
+/**
+ * The account's hosted saves get back the game this device kept beside them,
+ * for the panel's cards. Saves made elsewhere have none. Never fails the list.
+ */
+export async function withKeptGames<T extends { items: PulseBookmark[] }>(page: T, sender: chrome.runtime.MessageSender): Promise<T> {
+  if (privateBrowsing(sender) || !page.items.length) return page
+  try {
+    const { scope, held } = await resolveScope()
+    if (held || !scopeAccount(scope)) return page
+    const games = (await personalTransaction(scope)).saveGames
+    return games ? { ...page, items: page.items.map(b => games[b.id] ? { ...b, game: games[b.id] } : b) } : page
+  } catch { return page }
+}
 export async function keepSaveDelta(item: PulseBookmark, vodId: string | undefined, raw: unknown, sender: chrome.runtime.MessageSender): Promise<void> {
   if (raw === undefined || !vodId || item.vodId !== vodId || privateBrowsing(sender)) return
   try {
@@ -257,6 +284,28 @@ export async function keepSaveDelta(item: PulseBookmark, vodId: string | undefin
     if (held || !scopeAccount(scope)) return
     await personalTransaction(scope, data => keepReplayDelta(data, item.id, item.vodId, raw))
   } catch { /* the save stands; its link keeps the stream's second */ }
+}
+/**
+ * Tells an open My Moments page its list changed (a save, a remove, a History
+ * entry), so it shows the change without a reload. With no page open nobody
+ * listens; a failed send never fails the change.
+ */
+export function announceMyMomentsChanged(): void {
+  void Promise.resolve().then(() => chrome.runtime.sendMessage({ type: MY_MOMENTS_CHANGED })).catch(() => undefined)
+}
+/**
+ * The Twitch panel's save: on this device, or to the linked account. An open
+ * My Moments page hears about it. The picture is asked for after the reply.
+ */
+export async function savePanelBookmark(message: SaveBookmarkMessage, sender: chrome.runtime.MessageSender): Promise<BackgroundResponse> {
+  const device = await handleDeviceBookmarks(message, sender)
+  const saved = device ?? { type: 'BOOKMARK', item: await createPulseBookmark(message.bookmark) } satisfies BackgroundResponse
+  if (message.restoreOf && 'item' in saved) await restoreRemovedNote(message.restoreOf, saved.item, sender)
+  // A device save keeps the delta on its row; an account's keeps it beside its id.
+  if (!device && 'item' in saved) void keepSaveDelta(saved.item, message.bookmark.vodId, message.vodOriginDeltaSeconds, sender)
+  if (!device && 'item' in saved) void keepGameBesideSave(saved.item, message.game, sender)
+  announceMyMomentsChanged()
+  return saved
 }
 const pictureMoment = (m: MomentReference): PictureMoment => ({ channel: m.channel, vodId: m.vodId, streamId: m.streamId, offsetSeconds: m.offsetSeconds ?? -1 })
 /**
@@ -269,7 +318,8 @@ export async function wantSavedPicture(saved: SaveBookmarkMessage['bookmark'], s
     const { scope, held } = await resolveScope()
     if (held) return
     const moment = { channel: saved.login, vodId: saved.vodId ?? null, streamId: saved.streamId, offsetSeconds: saved.offsetSeconds }
-    await wantPicture(sender, moment, scope, identity(moment), { owned: true, waitMs: 20_000 })
+    // As long as History waits: a VOD frame read can queue behind another for up to 15 s each.
+    await wantPicture(sender, moment, scope, identity(moment), { owned: true, waitMs: 60_000 })
   } catch { /* the save stands without a picture */ }
 }
 export async function handlePicture(message: Exclude<MomentPictureRequest, { action: 'vod' | 'vodFrame' }>, sender: chrome.runtime.MessageSender) {
@@ -320,6 +370,52 @@ async function recent(scope: string): Promise<MyMomentsRecent> {
   const latest = [...device.bookmarks].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
   return { watched, deviceSaves: device.bookmarks.length, latestSave: latest ? reference(bookmarkMoment(latest, ''), Date.parse(latest.createdAt)) : null }
 }
+/** The panel lists at most this many of its channel's History. */
+const CHANNEL_HISTORY_LIMIT = 50
+/**
+ * The panel's History of the channel it shows (CHANNEL_HISTORY): this
+ * device's History of that login only, newest first. None in private
+ * browsing or while the account is held, where My Moments keeps nothing.
+ */
+export async function channelHistory(login: string, sender: chrome.runtime.MessageSender): Promise<BackgroundResponse> {
+  if (privateBrowsing(sender)) return { type: 'CHANNEL_HISTORY', items: [] }
+  const { scope, held } = await resolveScope()
+  if (held) return { type: 'CHANNEL_HISTORY', items: [] }
+  const now = Date.now()
+  const items: ChannelHistoryItem[] = (await personalTransaction(scope)).history
+    .filter(m => m.channel === login && m.jumpedAt !== undefined && (m.historyExpiresAt ?? 0) > now)
+    .sort((a, b) => b.jumpedAt! - a.jumpedAt!)
+    .slice(0, CHANNEL_HISTORY_LIMIT)
+    .map(m => ({ ...reference(m, m.jumpedAt), jumpedAt: m.jumpedAt!, ...(m.game ? { game: m.game } : {}) }))
+  return { type: 'CHANNEL_HISTORY', items }
+}
+/**
+ * The panel's My Moments pictures (KEPT_PICTURES): for each moment of `login`
+ * asked, the frame this scope kept with it on this device, in the order asked,
+ * or null. Nothing while Moment pictures is off, in private browsing or while
+ * the account is held, as History. A tab only ever gets its own channel's.
+ */
+export async function keptPictures(login: string, moments: readonly KeptPictureAsk[], sender: chrome.runtime.MessageSender): Promise<BackgroundResponse> {
+  const none: BackgroundResponse = { type: 'KEPT_PICTURES', pictures: moments.map(() => null) }
+  if (privateBrowsing(sender) || !(await getMomentPicturesEnabled().catch(() => false))) return none
+  const { scope, held } = await resolveScope()
+  if (held) return none
+  const keys = moments.map(m => identity({ channel: login, vodId: m.vodId ?? null, offsetSeconds: m.offsetSeconds, ...(m.streamId ? { streamId: m.streamId } : {}) }))
+  // Signed in, a save made on this device before linking keeps its picture in the device scope, as snapshot() lists it.
+  const kept = await momentPictures.ofScope(scope, keys)
+  if (scopeAccount(scope)) for (const [key, picture] of await momentPictures.ofScope(deviceScope(scope), keys)) if (!kept.has(key)) kept.set(key, picture)
+  return { type: 'KEPT_PICTURES', pictures: await Promise.all(keys.map(async key => {
+    const picture = kept.get(key)
+    return picture ? { image: await jpegDataUrl(picture.image), offset: picture.offset } : null
+  })) }
+}
+/** A kept JPEG as a data URL: a message carries text, not a Blob. */
+async function jpegDataUrl(image: Blob): Promise<string> {
+  const bytes = new Uint8Array(await image.arrayBuffer())
+  let text = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return `data:image/jpeg;base64,${btoa(text)}`
+}
 /** One click adds at most this many; any rest stay listed for another click. */
 const IMPORT_LIMIT = 100
 /**
@@ -366,6 +462,7 @@ async function importDeviceSaves(scope: string, held: boolean, id?: string): Pro
     if (note && hostedId) await personalTransaction(scope, data => data.notes[hostedId!] ? data : { ...data, notes: { ...data.notes, [hostedId!]: note } })
     // Its delta moves with it, kept beside the hosted id.
     if (b.vodOriginDeltaSeconds !== undefined && hostedId) await personalTransaction(scope, data => keepReplayDelta(data, hostedId!, b.vodId, b.vodOriginDeltaSeconds))
+    if (b.game && hostedId) await personalTransaction(scope, data => keepSaveGame(data, hostedId!, b.game))
     await personalTransaction(deviceScope(scope), data => {
       const notes = { ...data.notes }
       delete notes[b.id]
@@ -464,10 +561,13 @@ bindAccountHooks({
   }),
   seen: accountId => queued(async () => { await personalTransaction(`${DEFAULT_BACKEND_URL}|local`, data => noteFirstSignIn(data, accountId)) }),
 })
-export function handleMyMoments(message: MyMomentsRequest, sender: chrome.runtime.MessageSender): Promise<unknown> {
+/** `framed`: the Settings window's framed page asked (isWindowFrameSender); it may do only what windowFrameMayRun allows. */
+export function handleMyMoments(message: MyMomentsRequest, sender: chrome.runtime.MessageSender, framed = false): Promise<unknown> {
   const run = queue.then(async () => {
     if (privateBrowsing(sender)) throw new Error('My Moments is unavailable in private browsing.')
     const { scope, held } = await resolveScope()
+    // Checked inside the queue, against what this browser keeps now, so nothing changes between the check and the change.
+    if (framed && !windowFrameMayRun(message, (await personalTransaction(scope)).preferences)) throw new Error(WINDOW_FRAME_REFUSED)
     if (message.type === 'MOMENT_CAPTURE') {
       if (message.action === 'status') {
         // A browser that joined or was reinstalled into an account that syncs
@@ -489,14 +589,14 @@ export function handleMyMoments(message: MyMomentsRequest, sender: chrome.runtim
       if (path !== `/videos/${ref.vodId}` && path !== `/${ref.channel.toLowerCase()}`) throw new Error('Source changed')
       await assertScope(scope)
       const at = Date.now()
-      const saved = await personalTransaction(scope, data => recordWatched(data, { ...ref, id: identity(ref), note: '' }, message.epoch, at))
+      const saved = await personalTransaction(scope, data => recordWatched(data, { ...ref, id: identity(ref), note: '', ...(message.game ? { game: message.game } : {}) }, message.epoch, at))
       // History turned off, or cleared since the jump: nothing joined it, so the
       // panel must not say "Added to History".
       if (!saved.history.some(m => m.id === identity(ref) && m.jumpedAt === at)) return { ok: false }
       // History keeps a picture of what was watched, as a save does.
       if (!held) void wantPicture(sender, pictureMoment(ref), scope, identity(ref), { owned: false, waitMs: 60_000 }).catch(() => undefined)
-      // An open My Moments page shows it without a reload; with none open, nobody listens.
-      void Promise.resolve().then(() => chrome.runtime.sendMessage({ type: MY_MOMENTS_CHANGED })).catch(() => undefined)
+      // An open My Moments page shows it without a reload.
+      announceMyMomentsChanged()
       const account = scopeAccount(scope)
       if (account && saved.accountSync?.enabled && saved.accountSync.pending.length) syncSoon(scope, account)
       return { ok: true }
@@ -530,8 +630,11 @@ export function handleMyMoments(message: MyMomentsRequest, sender: chrome.runtim
       } else if (command.kind === 'save' && !scopeAccount(scope)) {
         // No account: the save stays in this database and is never uploaded.
         const r = command.reference
+        // Undo of a remove passes the original save time, as History's Undo keeps `jumpedAt`; anything not a plausible past time is stamped now.
+        const at = Date.now()
+        const savedAt = Number.isSafeInteger(command.savedAt) && command.savedAt! > 0 && command.savedAt! <= at ? command.savedAt! : at
         await personalTransaction(scope, data => addDeviceBookmark(data, { login: r.channel, streamId: r.streamId, vodId: r.vodId ?? undefined, offsetSeconds: r.offsetSeconds!, label: r.title,
-          vodOriginDeltaSeconds: r.vodOriginDeltaSeconds }, Date.now()))
+          vodOriginDeltaSeconds: r.vodOriginDeltaSeconds }, savedAt))
       } else if (command.kind === 'save') {
         const r = command.reference
         const all = await snapshot(scope)
@@ -566,9 +669,10 @@ export function handleMyMoments(message: MyMomentsRequest, sender: chrome.runtim
           const notes = { ...data.notes }
           const replayLinks = { ...data.replayLinks }
           const replayDeltas = { ...data.replayDeltas }
+          const saveGames = { ...data.saveGames }
           if (command.kind === 'edit') notes[command.id] = command.note
-          else { delete notes[command.id]; delete replayLinks[command.id]; delete replayDeltas[command.id] }
-          return { ...data, notes, ...(data.replayLinks ? { replayLinks } : {}), ...(data.replayDeltas ? { replayDeltas } : {}), bookmarks: command.kind === 'unsave' ? data.bookmarks.filter(b => b.id !== command.id) : data.bookmarks }
+          else { delete notes[command.id]; delete replayLinks[command.id]; delete replayDeltas[command.id]; delete saveGames[command.id] }
+          return { ...data, notes, ...(data.replayLinks ? { replayLinks } : {}), ...(data.replayDeltas ? { replayDeltas } : {}), ...(data.saveGames ? { saveGames } : {}), bookmarks: command.kind === 'unsave' ? data.bookmarks.filter(b => b.id !== command.id) : data.bookmarks }
         })
       } else if (command.kind === 'import-backup') {
         await importBackup(scope, held, command)

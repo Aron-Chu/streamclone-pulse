@@ -5,7 +5,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { usePulsePreferences } from '../src/ui/usePulsePreferences.ts'
 import { applyAccentTheme } from '../src/ui/overlayTheme.ts'
-import { SettingsWorkspace } from '../src/ui/SettingsWorkspace.tsx'
+import { PageRows, switchNamed } from './helpers/pageRows.tsx'
 import { mergePastVodRows } from '../src/shared/pastVods.ts'
 import { resolveRecapMomentMetrics } from '../src/ui/recapMomentMetrics.ts'
 
@@ -73,7 +73,9 @@ describe('extensionAuditFixes (2026-09-04 audit resolution verification)', () =>
       root.render(<Probe />)
       await Promise.resolve()
     })
-    expect(document.documentElement.style.getPropertyValue('--pulse-accent')).toBe('#f97316')
+    // The panel stays violet; the reader's accent paints only the active tab and the Hub button.
+    expect(document.documentElement.style.getPropertyValue('--pulse-accent')).toBe('#8b5cf6')
+    expect(document.documentElement.style.getPropertyValue('--pulse-user-accent')).toBe('#ea580c')
 
     sync.themePreference = 'azure'
     await act(async () => {
@@ -84,15 +86,16 @@ describe('extensionAuditFixes (2026-09-04 audit resolution verification)', () =>
     })
     expect(host.querySelector('span')?.getAttribute('data-accent')).toBe('azure')
     // Repainted on document root:
-    expect(document.documentElement.style.getPropertyValue('--pulse-accent')).toBe('#22d3ee')
+    expect(document.documentElement.style.getPropertyValue('--pulse-accent')).toBe('#8b5cf6')
+    expect(document.documentElement.style.getPropertyValue('--pulse-user-accent')).not.toBe('#ea580c')
   })
 
   it('Fix 2: failed cache preference save rolls back UI state and preserves cached count', async () => {
     await act(async () => {
-      root.render(<SettingsWorkspace activeSection="privacy" />)
+      root.render(<PageRows sections={['privacy']} />)
       await Promise.resolve()
     })
-    const input = host.querySelector('input[type="checkbox"]') as HTMLInputElement
+    const input = switchNamed(host, 'Cache recently viewed channel data')
     expect(input.checked).toBe(true)
     expect(host.textContent).toContain('2 cached channels')
 
@@ -106,8 +109,8 @@ describe('extensionAuditFixes (2026-09-04 audit resolution verification)', () =>
     expect(input.checked).toBe(true)
     // Actual count preserved
     expect(host.textContent).toContain('2 cached channels')
-    // Actionable error
-    expect(host.textContent).toContain('Could not update cache preference. Changes were reverted.')
+    // The failure shows on its own line in the row of the switch that changed
+    expect(input.closest('.pulse-sw-row')?.querySelector('.pulse-save-failure')?.textContent).toBe('Could not save; changes were reverted.')
   })
 
   it('Fix 3: does not label ended broadcast as Current live when isLive is false', () => {

@@ -52,7 +52,7 @@ describe('Finite Firefox acceptance grading', () => {
   it('does not count loaded game art/emotes or a captured-live chip as an exact VOD scene', () => {
     const image = { src: 'blob:https://www.twitch.tv/frame', complete: true, width: 640, height: 360, sourceLabel: 'Twitch VOD frame' }
     expect(isActualScenePicture(image, 'card')).toBe(true)
-    for (const sourceLabel of ['VOD still recording · game art', 'No VOD · chat’s top emote', 'Captured while you watched']) {
+    for (const sourceLabel of ['VOD still recording · game art', 'No picture yet · chat’s top emote', 'Captured while you watched']) {
       expect(isActualScenePicture({ ...image, sourceLabel }, 'card')).toBe(false)
     }
     expect(isActualScenePicture({ ...image, complete: false }, 'card')).toBe(false)

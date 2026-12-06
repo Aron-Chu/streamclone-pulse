@@ -58,6 +58,9 @@ test('packaged shadow surface switches every range and opens hub and Supporter',
   const host = await findNode(cdp, node => attr(node, 'id') === 'streamclone-pulse-root' && Boolean(node.shadowRoots?.length))
   const target = JSON.parse(readFileSync(join(EXTENSION_DIST_DIR, 'extension-target.json'), 'utf8')).target
   expect(host.shadowRoots?.[0].shadowRootType).toBe(target === 'development' ? 'open' : 'closed')
+  // The panel stays hidden until content/shadow.css loads (mount.tsx). Its controls exist before that, laid out
+  // unstyled where no one can click them, so measure only once it is shown (data-pulse-ready).
+  await findNode(cdp, node => attr(node, 'id') === 'streamclone-pulse-root' && attr(node, 'data-pulse-ready') !== undefined)
 
   for (const label of [
     '15 min', '30 min', '1 hour', '2 hours', '4 hours', 'Full stream',
@@ -82,12 +85,17 @@ test('packaged shadow surface switches every range and opens hub and Supporter',
   await page.bringToFront()
 
   await clickNode(page, cdp, await findNode(cdp, node => attr(node, 'aria-label') === 'Open settings'))
-  const supporter = await findNode(cdp, node => attr(node, 'data-settings-host-cta') === 'supporter')
-  await page.screenshot({ path: info.outputPath(`quick-settings-${target}.png`), animations: 'disabled' })
+  // The Settings window opens on Panel, not on Supporter; My Moments is a tab in
+  // it, and its Account row opens the extension's own page.
+  const account = (node: DomNode) => node.nodeName === 'BUTTON' && attr(node, 'data-settings-host-cta') === 'supporter'
+  await findNode(cdp, account)
+  expect((await cdp.send('DOM.getDocument', { depth: -1, pierce: true }).then(({ root }) => flatten(root as DomNode))).some(node => attr(node, 'class')?.includes('pulse-supporter-stage'))).toBe(false)
+  await page.screenshot({ path: info.outputPath(`settings-window-${target}.png`), animations: 'disabled' })
   const openedSettings = extension.context.waitForEvent('page')
-  await clickNode(page, cdp, supporter)
+  // Found again just before the click, once the window has finished opening.
+  await page.waitForTimeout(300)
+  await clickNode(page, cdp, await findNode(cdp, account))
   const settings = await openedSettings
   await expect(settings).toHaveURL(`chrome-extension://${extension.extensionId}/options/index.html#supporter`)
-  await expect(settings.getByRole('heading', { name: 'Account & Supporter', exact: true })).toBeVisible()
   await cdp.detach()
 })

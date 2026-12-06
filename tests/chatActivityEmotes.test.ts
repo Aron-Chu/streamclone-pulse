@@ -13,6 +13,7 @@ import {
   chartEmptyMessage,
   chartRollupSeries,
   chatSeriesFromRollups,
+  emoteAveragesFromRollups,
   emoteCountAtRollup,
   emoteSelectionKey,
   isSevenTvProvider,
@@ -853,6 +854,44 @@ describe('chatActivityEmotes', () => {
     expect(overlaySeriesAxisMax([10, 100, 50], false, 500)).toBe(500)
     expect(overlaySeriesAxisMax([10, 100, 50], true, 500)).toBe(100)
     expect(overlaySeriesAxisMax([0, null, 0], true, 500)).toBe(1)
+  })
+})
+
+describe('emoteAveragesFromRollups', () => {
+  const minute = (offsetSeconds: number, chatCount: number, totalEmoteCount: number) =>
+    ({ offsetSeconds, chatCount, sevenTvEmoteCount: 0, totalEmoteCount })
+
+  it('counts a quiet minute as 0, over the same finished minutes the chat average uses', () => {
+    const rollups = [minute(0, 40, 9), minute(60, 40, 0), minute(120, 40, 0), minute(180, 40, 5), minute(240, 40, 0), minute(300, 40, 1)]
+    // The last five finished minutes: 0, 0, 5, 0, 1. Skipping the quiet ones would read 3.
+    expect(emoteAveragesFromRollups(rollups, 5)).toMatchObject({ totalPerMin: 1.2, minutes: 5 })
+  })
+
+  it('shows one decimal like the chat average and never goes below 0', () => {
+    const rollups = [minute(0, 40, 3), minute(60, 40, 4), minute(120, 40, -9)]
+    // (3 + 4 + 0) / 3 = 2.33…, shown as 2.3; the bad -9 counts as 0.
+    expect(emoteAveragesFromRollups(rollups, 5)).toMatchObject({ totalPerMin: 2.3, minutes: 3 })
+  })
+
+  it('averages five real minutes, not five merged chart buckets', () => {
+    // 600 finished minutes, 10 emotes each, then the last five at 2.
+    const raw = Array.from({ length: 600 }, (_, i) => minute(i * 60, 40, i >= 595 ? 2 : 10))
+    expect(emoteAveragesFromRollups(raw, 5)).toMatchObject({ totalPerMin: 2, minutes: 5 })
+    // The Full chart merges the same stream into fewer buckets; each one holds more than a minute.
+    const buckets = densifyRollupsForTimeline(raw, { fromOffset: 0, toOffset: 599 * 60, maxPoints: 120 })
+    expect(buckets.length).toBe(120)
+    expect(emoteAveragesFromRollups(buckets, 5).totalPerMin).not.toBe(2)
+  })
+
+  it('leaves out gap minutes, unrecorded fill-ins and a minute the backend says is still open', () => {
+    const rollups = [
+      minute(0, 40, 4),
+      { ...minute(60, 0, 0), missing: true },
+      { ...minute(120, 0, 0), unrecorded: true },
+      minute(180, 40, 6),
+      { ...minute(240, 12, 1), finalized: false },
+    ]
+    expect(emoteAveragesFromRollups(rollups, 5)).toMatchObject({ totalPerMin: 5, minutes: 2 })
   })
 })
 

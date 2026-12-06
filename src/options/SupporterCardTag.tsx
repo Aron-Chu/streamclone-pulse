@@ -18,3 +18,16 @@ export function SupporterCardTag({ audience, tone, children }: {
     </span>
   )
 }
+
+/**
+ * The lock on a Supporter look's tile (S1, 29 Nov): a mark, not a wall. The
+ * look still tries on click; the library's note says so once, so the mark is
+ * hidden from screen readers. The same lock as the "Only you" tag.
+ */
+export function SupporterLock() {
+  return (
+    <span className="pulse-supporter-lock" aria-hidden="true">
+      <svg viewBox="0 0 16 16"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor" /><path d="M5.5 7V5a2.5 2.5 0 015 0v2" fill="none" stroke="currentColor" strokeWidth="1.5" /></svg>
+    </span>
+  )
+}

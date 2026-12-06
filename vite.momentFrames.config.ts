@@ -10,7 +10,7 @@ const root = fileURLToPath(new URL('.', import.meta.url))
  * cards a picture, built on its own so it never counts against the Twitch
  * content script's size budget. The worker injects it into a Twitch tab with
  * chrome.scripting when Pulse shows there and Moment pictures is on
- * (src/background/momentFramesScript.ts). Framework-free and self-contained:
+ * (src/background/injectChunk.ts). Framework-free and self-contained:
  * one IIFE, no shared chunks.
  */
 export default defineConfig({

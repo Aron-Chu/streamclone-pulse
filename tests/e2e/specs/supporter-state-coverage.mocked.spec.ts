@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { backToSupporter, startTesterLink } from '../helpers/testerLink.ts'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -13,7 +14,6 @@ const API = 'https://api.streampulse.stream'
 const ACCOUNT = '11111111-1111-4111-8111-1111111a1b2c'
 const DEVICE = '22222222-2222-4222-8222-222222222222'
 const ATTEMPT = '33333333-3333-4333-8333-333333333333'
-const RESTORE = '44444444-4444-4444-8444-444444444444'
 const SOURCE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 const CAPTURE_PHASE = process.env.SUPPORTER_STATE_CAPTURE_PHASE ?? 'after'
 if (CAPTURE_PHASE !== 'before' && CAPTURE_PHASE !== 'after') throw new Error('SUPPORTER_STATE_CAPTURE_PHASE must be before or after')
@@ -21,33 +21,34 @@ type Status = 'none' | 'pending' | 'active' | 'grace' | 'expired' | 'review'
 type StateCase = {
   name: string
   journey: string
+  /** The one filled action the view offers; empty where there is none (nothing on sale, or a member's quiet card). */
   principal: string
+  /** The text link that stands in for a filled button: a member's or a past member's billing. */
+  link?: string
   status?: Status
   billing?: 'waiting' | 'confirming' | 'still_confirming'
-  restore?: 'pending' | 'expired' | 'conflict'
-  setup?: 'unlinked' | 'preparing' | 'fallback' | 'revoked' | 'outage' | 'sandbox'
+  setup?: 'unlinked' | 'fallback' | 'revoked' | 'outage' | 'sandbox'
   checkoutEnabled?: boolean
   /** The snapshot's optional renewal field; absent means an older server. */
   renewal?: 'auto' | 'ends'
   alias?: string
 }
 const CASES: StateCase[] = [
-  { name: 'not-a-supporter', journey: 'signed-out', principal: 'Become a Supporter', setup: 'unlinked', alias: 'The signed-out page offers one Become a Supporter button; nothing is sent until it is clicked.' },
-  { name: 'checkout-closed', journey: 'checkout-closed', principal: 'Try the looks', status: 'none', checkoutEnabled: false },
-  { name: 'preparing-checkout', journey: 'offer', principal: 'Preparing checkout…', status: 'none', setup: 'preparing', alias: 'Transient busy offer. The worker is awaiting the mocked checkout response; the disabled action prevents another request.' },
+  { name: 'not-a-supporter', journey: 'signed-out', principal: '', setup: 'unlinked', alias: "Signed out in a build without Twitch sign-in nothing is on sale: no card and no buy button, as with closed sales; nothing is sent." },
+  { name: 'checkout-closed', journey: 'checkout-closed', principal: '', status: 'none', checkoutEnabled: false },
   { name: 'stripe-open', journey: 'stripe-open', principal: 'Return to Stripe checkout', status: 'none', billing: 'waiting' },
   { name: 'payment-confirming', journey: 'payment-pending', principal: 'Check payment status', status: 'pending', billing: 'confirming' },
   { name: 'still-confirming', journey: 'still-confirming', principal: 'Check payment status', status: 'none', billing: 'still_confirming' },
-  { name: 'active', journey: 'active', principal: 'Manage on Stripe', status: 'active', renewal: 'auto', alias: 'Active and renewing: renewal auto with renewsOn puts the renewal date in the one title line.' },
-  { name: 'scheduled-cancellation', journey: 'active', principal: 'Keep Supporter', status: 'active', renewal: 'ends', alias: 'Active after a cancel at period end: renewal ends with endsOn gives one Cancels on line; Access through stays the authoritative accessUntil.' },
+  { name: 'active', journey: 'active', principal: '', link: 'Billing and receipts on Stripe', status: 'active', renewal: 'auto', alias: 'Active and renewing: a member has no filled button; renewal auto with renewsOn puts Renews on beside the billing link.' },
+  { name: 'scheduled-cancellation', journey: 'active', principal: '', link: 'Billing and receipts on Stripe', status: 'active', renewal: 'ends', alias: 'Active after a cancel at period end: renewal ends with endsOn gives one Cancels on line beside the billing link.' },
   { name: 'grace', journey: 'grace', principal: 'Fix payment', status: 'grace' },
-  { name: 'ended', journey: 'expired', principal: 'Become a Supporter', status: 'expired' },
+  { name: 'ended', journey: 'expired', principal: '', link: 'Billing and receipts on Stripe', status: 'expired', alias: 'An installation account is never on sale (Supporter needs Twitch sign-in): no Rejoin; billing and the withdraw link stay.' },
   { name: 'review-dispute', journey: 'review', principal: 'Manage on Stripe', status: 'review', alias: 'Authoritative review status. The snapshot exposes no dispute-reason field, so this does not prove a dispute.' },
-  { name: 'refunded', journey: 'expired', principal: 'Become a Supporter', status: 'expired', alias: 'Expired is the only supported inactive projection. No refund-reason field exists; this image does not prove a refund and must not be labelled a distinct refunded UI.' },
+  { name: 'refunded', journey: 'expired', principal: '', link: 'Billing and receipts on Stripe', status: 'expired', alias: 'Expired is the only supported inactive projection. No refund-reason field exists; this image does not prove a refund and must not be labelled a distinct refunded UI.' },
   { name: 'tester-connect', journey: 'link-pending', principal: 'Reopen streampulse.stream', setup: 'fallback', alias: 'Invited-tester device link from the closed disclosure. No installation account is created.' },
-  { name: 'service-outage', journey: 'membership-unknown', principal: 'Check again', status: 'none', setup: 'outage' },
+  { name: 'service-outage', journey: 'membership-unknown', principal: '', status: 'none', setup: 'outage', alias: 'No membership known and nothing on sale here: the not-on-sale page (no card), with every look paused.' },
   { name: 'sandbox-live-mismatch', journey: 'membership-unknown', principal: 'Check again', status: 'active', setup: 'sandbox' },
-  { name: 'revoked-installation', journey: 'signed-out', principal: 'Supporter details', status: 'active', setup: 'revoked', alias: 'A connection that ended without the user choosing it is explained; no email restore or new payment is offered.' },
+  { name: 'revoked-installation', journey: 'signed-out', principal: '', status: 'active', setup: 'revoked', alias: 'A connection that ended without the user choosing it is explained on the card; no email restore or new payment is offered.' },
 ]
 const VIEWS = [
   { width: 320, height: 900, label: '320', basis: 'extension narrow viewport' },
@@ -78,7 +79,6 @@ async function seedPrivate(worker: Worker, state: StateCase) {
   const account = state.setup === 'unlinked' || state.setup === 'fallback' ? null : credential()
   const journey: Record<string, unknown> = {}
   if (state.billing) journey.billing = { accountId: ACCOUNT, attemptId: ATTEMPT, phase: state.billing === 'waiting' ? 'waiting' : 'confirming', until: Date.now() + 24 * 60 * 60_000, watchUntil: Date.now() + (state.billing === 'still_confirming' ? -1000 : 30 * 60_000), nextPoll: 0, url: 'https://checkout.stripe.com/c/pay/cs_test_state_fixture' }
-  if (state.restore) journey.restore = { accountId: ACCOUNT, restoreId: RESTORE, secret: 'c'.repeat(64), expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(), comparisonCode: 'A3B4C5', nextPoll: 0, interval: 60_000 }
   await worker.evaluate(async ({ account, journey, api }) => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open('pulse-account-private-v1', 1)
@@ -95,24 +95,6 @@ async function seedPrivate(worker: Worker, state: StateCase) {
       })
     } finally { db.close() }
   }, { account, journey, api: API })
-}
-async function privateRestoreAuthority(worker: Worker) {
-  return worker.evaluate(async api => {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => { const request = indexedDB.open('pulse-account-private-v1', 1); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error) })
-    try {
-      const tx = db.transaction('account'), store = tx.objectStore('account')
-      const read = (key: string) => new Promise<Record<string, unknown>>((resolve, reject) => { const request = store.get(key); request.onsuccess = () => resolve(request.result ?? {}); request.onerror = () => reject(request.error) })
-      const [account, journey] = await Promise.all([read(api), read('supporter-pay-first')])
-      const restore = (journey.restore ?? {}) as Record<string, unknown>
-      const hash = async (value: unknown) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(value))))].map(byte => byte.toString(16).padStart(2, '0')).join('')
-      return {
-        accountId: account.accountId, deviceId: account.deviceId,
-        accountCredentialHash: await hash({ token: account.token, refreshToken: account.refreshToken, expiresAt: account.expiresAt, refreshExpiresAt: account.refreshExpiresAt }),
-        restoreAccountId: restore.accountId, restoreId: restore.restoreId, comparisonCode: restore.comparisonCode, expiresAt: restore.expiresAt, nextPoll: restore.nextPoll,
-        restoreAuthorityHash: await hash({ accountId: restore.accountId, restoreId: restore.restoreId, secret: restore.secret, expiresAt: restore.expiresAt, comparisonCode: restore.comparisonCode }),
-      }
-    } finally { db.close() }
-  }, API)
 }
 function digest(file: string) { return createHash('sha256').update(fs.readFileSync(file)).digest('hex') }
 function packageIdentity() {
@@ -171,16 +153,16 @@ for (const state of CASES) {
     const identity = packageIdentity(), storeTarget = ['cws', 'edge', 'firefox'].includes(identity.target)
     const mismatchRepresentable = state.setup !== 'sandbox' || storeTarget
     const expectedJourney = mismatchRepresentable ? state.journey : 'active'
-    const expectedPrincipal = mismatchRepresentable ? state.principal : 'Manage on Stripe'
+    const expectedPrincipal = mismatchRepresentable ? state.principal : ''
+    const expectedLink = mismatchRepresentable ? state.link : 'Billing and receipts on Stripe'
+    // The card shows where it has something to say: a member, a past member, or why this browser was signed out.
+    const expectCard = Boolean(expectedPrincipal || expectedLink) || state.setup === 'revoked'
     const membership = snapshot(state)
     const requests: Array<{ path: string; method: string; status: number }> = []
-    let releaseCheckout: (() => void) | undefined
-    const checkoutResponseGate = new Promise<void>(resolve => { releaseCheckout = resolve })
-    let checkoutReached = false
     await extension.context.route(`${API}/v1/**`, async route => {
       const request = route.request(), url = new URL(request.url()), pathname = url.pathname
       if (!pathname.startsWith('/v1/account/') && !pathname.startsWith('/v1/billing/')) { await route.fallback(); return }
-      if (pathname.startsWith('/v1/billing/') || pathname === '/v1/account/restores/poll') expect(request.headers().authorization).toBe(`Bearer ${credential().token}`)
+      if (pathname.startsWith('/v1/billing/')) expect(request.headers().authorization).toBe(`Bearer ${credential().token}`)
       let status = 200, body: unknown = {}
       if (pathname === '/v1/billing/supporter') {
         status = state.setup === 'outage' ? 503 : state.setup === 'revoked' ? 401 : 200
@@ -188,8 +170,6 @@ for (const state of CASES) {
       } else if (pathname === '/v1/account/installations') {
         status = state.setup === 'fallback' ? 404 : 201; body = status === 201 ? credential() : { error: 'not_found' }
       } else if (pathname === '/v1/billing/checkout') {
-        checkoutReached = true
-        if (state.setup === 'preparing') await checkoutResponseGate
         body = { attemptId: ATTEMPT, url: 'https://checkout.stripe.com/c/pay/cs_test_state_fixture', expiresAt: new Date(Date.now() + 30 * 60_000).toISOString() }
       } else if (pathname === `/v1/billing/checkout/${ATTEMPT}`) {
         body = { attemptId: ATTEMPT, state: state.billing === 'confirming' ? 'pending' : 'open' }
@@ -197,8 +177,6 @@ for (const state of CASES) {
         status = 201; body = { pollingSecret: 'd'.repeat(64), code: 'ABCDE-12345', expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(), intervalSeconds: 60 }
       } else if (pathname === '/v1/account/device-links/poll') {
         body = { state: 'pending' }
-      } else if (pathname === '/v1/account/restores/poll') {
-        body = { state: state.restore === 'conflict' ? 'restore_conflict' : state.restore === 'expired' ? 'expired' : 'pending' }
       } else if (pathname === '/v1/account/devices') {
         body = { devices: [], currentDeviceId: DEVICE }
       } else { status = 404; body = { error: 'not_found' } }
@@ -214,165 +192,154 @@ for (const state of CASES) {
     await page.goto(`chrome-extension://${extension.extensionId}/options/index.html#supporter`)
     const journey = page.locator('.pulse-journey')
     if (state.setup === 'fallback') {
-      await page.getByText('Invited tester? Connect a tester account', { exact: true }).click()
-      await page.getByRole('button', { name: 'Connect tester account', exact: true }).click()
+      await startTesterLink(page)
+      await backToSupporter(page)
     }
-    if (state.setup === 'preparing') {
-      await page.getByRole('button', { name: 'Become a Supporter', exact: true }).click()
-      await expect.poll(() => checkoutReached).toBe(true)
-    }
-    try {
-      await expect(journey).toHaveAttribute('data-journey-state', expectedJourney)
-      const principal = journey.getByRole(/^(Reopen|Contact|Supporter details)/.test(expectedPrincipal) ? 'link' : 'button', { name: expectedPrincipal, exact: true })
-      if (CAPTURE_PHASE === 'after') {
+    await expect(journey).toHaveAttribute('data-journey-state', expectedJourney)
+    const principal = journey.getByRole(/^(Reopen|Contact|Supporter details)/.test(expectedPrincipal) ? 'link' : 'button', { name: expectedPrincipal, exact: true })
+    if (CAPTURE_PHASE === 'after') {
+      // A (1 Dec): the banner is always there. With nothing else to say it carries the not-on-sale line.
+      await expect(page.locator('.pulse-supporter-card')).toHaveCount(1)
+      await expect(page.locator('.pulse-supporter-stage-status')).toHaveCount(expectCard ? 0 : 1)
+      // While membership can't be read the looks are paused: the banner promises no try, and has no button.
+      if (state.setup === 'outage') await expect(page.locator('.pulse-supporter-stage-status')).toHaveText("Supporter isn't on sale yet.")
+      if (expectedPrincipal === '') {
+        // Nothing is on sale: the only filled button is the banner's Try the looks, and only when it says
+        // nothing else. A member's billing is a text link.
+        await expect(page.locator('.pulse-supporter-settings :is(.pulse-primary-btn, .pulse-journey-primary)')).toHaveText(expectCard || state.setup === 'outage' ? [] : ['Try the looks'])
+        if (expectedLink) {
+          const door = journey.getByRole('button', { name: expectedLink, exact: true }).or(journey.getByRole('link', { name: expectedLink, exact: true }))
+          await expect(door).toHaveCount(1)
+          await expect(door).toBeVisible()
+        }
+      } else {
         await expect(principal).toHaveCount(1)
         await expect(principal).toBeVisible()
         await expect(journey.locator('.pulse-journey-primary')).toHaveCount(1)
         await expect(principal).toHaveClass(/pulse-journey-primary/)
-        if (state.setup === 'preparing') await expect(principal).toBeDisabled()
-        else await expect(principal).toBeEnabled()
+        await expect(principal).toBeEnabled()
       }
-      // Sample only after the current phase's awaited assertions. Read all
-      // fields in one browser evaluation so an asynchronous worker projection
-      // cannot mix a former count with a later primary-class observation.
-      const principalObservations = await principal.evaluateAll((controls, name) => {
-        const root = document.querySelector('.pulse-journey')
-        return {
-          expectedName: name, matchingControls: controls.length,
-          visualPrimaryCount: root?.querySelectorAll('.pulse-journey-primary').length ?? 0,
-          matchingPrimaryClass: controls.length === 1 && controls[0].classList.contains('pulse-journey-primary'),
-        }
-      }, expectedPrincipal)
-      const baselineGaps: string[] = []
-      if (CAPTURE_PHASE === 'before') {
-        // Baseline captures document old defects. Their successful execution
-        // is evidence collection only, not a passing current acceptance check.
-        if (principalObservations.matchingControls !== 1) baselineGaps.push(`Missing expected principal action: ${expectedPrincipal}`)
-        if (principalObservations.visualPrimaryCount !== 1 || !principalObservations.matchingPrimaryClass) baselineGaps.push('No single visually primary expected action')
-      } else {
-        expect(principalObservations).toEqual({ expectedName: expectedPrincipal, matchingControls: 1, visualPrimaryCount: 1, matchingPrimaryClass: true })
+    }
+    // Sample only after the current phase's awaited assertions. Read all
+    // fields in one browser evaluation so an asynchronous worker projection
+    // cannot mix a former count with a later primary-class observation.
+    const principalObservations = await principal.evaluateAll((controls, name) => {
+      const root = document.querySelector('.pulse-journey')
+      const primaryClass = 'pulse-journey-primary'
+      return {
+        expectedName: name, matchingControls: controls.length,
+        visualPrimaryCount: root?.querySelectorAll(`.${primaryClass}`).length ?? 0,
+        matchingPrimaryClass: controls.length === 1 && controls[0].classList.contains(primaryClass),
       }
-      if (state.billing === 'confirming' || state.billing === 'still_confirming') {
-        await expect(journey).toContainText('Do not pay again')
-        await expect(journey.getByRole('button', { name: /Become a Supporter|Rejoin|Start checkout again/ })).toHaveCount(0)
+    }, expectedPrincipal)
+    const baselineGaps: string[] = []
+    if (CAPTURE_PHASE === 'before') {
+      // Baseline captures document old defects. Their successful execution
+      // is evidence collection only, not a passing current acceptance check.
+      if (principalObservations.matchingControls !== 1) baselineGaps.push(`Missing expected principal action: ${expectedPrincipal}`)
+      if (principalObservations.visualPrimaryCount !== 1 || !principalObservations.matchingPrimaryClass) baselineGaps.push('No single visually primary expected action')
+    } else if (expectedPrincipal !== '') {
+      expect(principalObservations).toEqual({ expectedName: expectedPrincipal, matchingControls: 1, visualPrimaryCount: 1, matchingPrimaryClass: true })
+    }
+    if (state.billing === 'confirming' || state.billing === 'still_confirming') {
+      await expect(journey).toContainText('Do not pay again')
+      await expect(journey.getByRole('button', { name: /Become a Supporter|Rejoin|Start checkout again/ })).toHaveCount(0)
+    }
+    if (CAPTURE_PHASE === 'after' && state.renewal) {
+      // One line beside the billing link carries the date, in the page's own locale (short month, no year).
+      const day = await page.evaluate(value => new Date(value).toLocaleDateString([], { month: 'short', day: 'numeric' }), membership.accessUntil)
+      await expect(journey.locator('[data-journey-renewal]')).toHaveText(state.renewal === 'ends' ? `Cancels on ${day}` : `Renews on ${day}`)
+    }
+    // Rendering and status reads never enroll an installation or restore.
+    expect(requests.some(request => request.path === '/v1/account/installations' || request.path === '/v1/account/restores')).toBe(false)
+    if (state.setup === 'fallback') {
+      expect(requests.some(request => request.path === '/v1/account/device-links' && request.status === 201)).toBe(true)
+      expect(requests.some(request => request.path === '/v1/billing/checkout')).toBe(false)
+    }
+    if (state.setup === 'revoked') {
+      expect(requests.some(request => request.path === '/v1/billing/supporter' && request.status === 401)).toBe(true)
+      await expect(journey).toContainText('disconnected from your StreamPulse account')
+      await expect(journey.getByRole('button', { name: /Become a Supporter|Restore my Supporter/ })).toHaveCount(0)
+    }
+    if (state.setup === 'sandbox' && storeTarget) await expect(journey).toContainText("Supporter isn't available in this version.")
+    if (CAPTURE_PHASE === 'after') {
+      const studio = page.locator('.pulse-supporter-studio')
+      if (state.name === 'checkout-closed' || state.setup === 'unlinked' || state.setup === 'revoked') {
+        // Revoked keeps its reason line in the banner (checked above); otherwise the banner says not on sale.
+        await expect(page.locator('.pulse-supporter-card')).toHaveCount(1)
+        await expect(page.locator('.pulse-supporter-stage-status')).toHaveCount(state.setup === 'revoked' ? 0 : 1)
+        if (state.setup === 'unlinked') await expect(journey.getByRole('button', { name: 'Become a Supporter', exact: true })).toHaveCount(0)
+        await expect(studio.locator('.pulse-supporter-lock-note')).toHaveText('Supporter looks. Click any to try it here.')
+        await expect(studio.locator('.pulse-account-link-actions')).toHaveCount(0)
+        await expect(studio.locator('[data-supporter-finish-intent]')).toHaveCount(0)
+        await expect(studio.locator('[data-chip]')).toHaveCount(0)
+        await expect(studio.locator('.pulse-supporter-look-row > legend', { hasText: /^Motion$/ })).toHaveCount(1)
+        await expect(studio.getByText(/^(Trying|Sample look)$/)).toHaveCount(0)
       }
-      if (CAPTURE_PHASE === 'after' && state.renewal) {
-        // One title line carries the date, in the page's own locale (short month, no year).
-        const day = await page.evaluate(value => new Date(value).toLocaleDateString([], { month: 'short', day: 'numeric' }), membership.accessUntil)
-        await expect(journey).toContainText(state.renewal === 'ends' ? `Supporter until ${day} · won't renew` : `Supporter · renews ${day}`)
-        await expect(journey.locator('[data-journey-renewal]')).toHaveCount(0)
-      }
-      // Rendering and status reads never enroll an installation or restore.
-      expect(requests.some(request => request.path === '/v1/account/installations' || request.path === '/v1/account/restores')).toBe(false)
-      if (state.setup === 'fallback') {
-        expect(requests.some(request => request.path === '/v1/account/device-links' && request.status === 201)).toBe(true)
-        expect(requests.some(request => request.path === '/v1/billing/checkout')).toBe(false)
-      }
-      if (state.setup === 'revoked') {
-        expect(requests.some(request => request.path === '/v1/billing/supporter' && request.status === 401)).toBe(true)
-        await expect(journey).toContainText('disconnected from your StreamPulse account')
-        await expect(journey.getByRole('button', { name: /Become a Supporter|Restore my Supporter/ })).toHaveCount(0)
-      }
-      if (state.setup === 'sandbox' && storeTarget) await expect(journey).toContainText("Supporter isn't available in this version.")
-      if (CAPTURE_PHASE === 'after') {
-        const studio = page.locator('.pulse-supporter-studio')
-        if (state.name === 'checkout-closed' || state.setup === 'unlinked' || state.setup === 'revoked') {
-          await expect(journey).toContainText(state.setup === 'unlinked' ? 'Opens Stripe checkout.' : state.setup === 'revoked' ? 'Your connection ended' : "Supporter isn't on sale yet")
-          await expect(studio).toContainText("Try a look. Changes here aren't saved.")
-          await expect(studio.locator('.pulse-account-link-actions')).toHaveCount(0)
-          await expect(studio.locator('[data-supporter-finish-intent]')).toHaveCount(0)
-          await expect(studio.locator('[data-chip]')).toHaveCount(0)
-          await expect(studio.locator('.pulse-supporter-look-row > legend', { hasText: /^Motion$/ })).toHaveCount(1)
-          await expect(studio.getByText(/^(Trying|Sample look)$/)).toHaveCount(0)
-        }
-        if (expectedJourney === 'membership-unknown') {
-          await page.getByText('Preview Supporter looks', { exact: true }).click()
-          for (const name of ['Looks', 'Paint', 'Motion', 'Backdrop']) {
+      if (expectedJourney === 'membership-unknown') {
+        // Every choice in each of Looks' three tabs (S1) pauses while membership is unknown.
+        for (const [tab, names] of [['Wallpaper', ['Wallpaper']], ['Look & paint', ['Looks', 'Paint', 'Motion']], ['Header style', ['Style']]] as const) {
+          await studio.getByRole('tab', { name: tab, exact: true }).click()
+          for (const name of names) {
             const group = studio.getByRole('group', { name, exact: true })
             await expect(group).toHaveJSProperty('disabled', true)
             for (const control of await group.locator('input, button').all()) await expect(control).toBeDisabled()
           }
-          await expect(studio.locator('[data-supporter-perk="backdrop"]')).toHaveCount(0)
-          await expect(studio.locator('[data-chip]')).toHaveCount(0)
-          await expect(studio.getByRole('button', { name: /Equip look|Save for when|Use .*when Supporter starts|Clear choice/ })).toHaveCount(0)
         }
+        await expect(studio.locator('[data-supporter-perk="backdrop"]')).toHaveCount(0)
+        await expect(studio.locator('[data-chip]')).toHaveCount(0)
+        await expect(studio.getByRole('button', { name: /Equip look|Save for when|Use .*when Supporter starts|Clear choice/ })).toHaveCount(0)
       }
-      const views: Array<Record<string, unknown>> = []
-      for (const view of VIEWS) {
-        await page.setViewportSize({ width: view.width, height: view.height })
-        await expect(journey).toHaveAttribute('data-journey-state', expectedJourney)
-        const layout = await layoutRequirements(page, journey)
-        expect(layout.horizontalOverflow, `${state.name} horizontal overflow at ${view.label}`).toBe(false)
-        expect(layout.targets.filter(target => target.width < 44 || target.height < 44), `${state.name} controls below 44px at ${view.label}`).toEqual([])
-        expect(layout.targets.filter(target => !target.name), `${state.name} unnamed controls at ${view.label}`).toEqual([])
-        expect(layout.reducedMotion).toBe(true)
-        expect(layout.runningMotion, `${state.name} motion continues with reduced motion`).toEqual([])
-        const keyboard = view.width === 320 || view.label === 'desktop-100' ? await keyboardReachable(page, journey) : null
-        const screenshot = info.outputPath(`state-${state.name}-${view.label}.png`)
-        await journey.locator('..').screenshot({ path: screenshot, animations: 'disabled' })
-        await info.attach(path.basename(screenshot), { path: screenshot, contentType: 'image/png' })
-        views.push({ ...view, screenshot, sha256: digest(screenshot), layout, keyboard })
-      }
-      // Explicit checks reuse the pending requests and must never start another
-      // checkout or another restore email. The existing journey specs cover
-      // the real user activation paths for purchase and membership management.
-      let pendingAction: Record<string, unknown> | null = null
-      if (CAPTURE_PHASE === 'after' && (state.billing === 'confirming' || state.billing === 'still_confirming' || state.restore === 'pending')) {
-        const checkoutPosts = requests.filter(request => request.path === '/v1/billing/checkout' && request.method === 'POST').length
-        const ownedReads = () => requests.filter(request => request.path === `/v1/billing/checkout/${ATTEMPT}` && request.method === 'GET').length
-        const ownedReadsBefore = ownedReads()
-        const restorePolls = requests.filter(request => request.path === '/v1/account/restores/poll').length
-        const otherPosts = requests.filter(request => request.method === 'POST' && request.path !== '/v1/account/restores/poll').length
-        const authorityBefore = state.restore === 'pending' ? await privateRestoreAuthority(extension.serviceWorker) : null
-        const navigationBefore = extension.context.pages().map(current => current.url()).sort()
-        if (authorityBefore) {
-          expect(authorityBefore.accountId).toBe(ACCOUNT)
-          expect(authorityBefore.restoreAccountId).toBe(ACCOUNT)
-          expect(authorityBefore.restoreId).toBe(RESTORE)
-          expect(Number(authorityBefore.nextPoll)).toBeGreaterThan(Date.now())
-        }
-        await principal.click()
-        if (state.restore === 'pending') {
-          // A manual check also honors the server polling interval. It may
-          // safely return the known pending projection without another HTTP
-          // poll; it must never create another restore/email request.
-          await expect(principal).toBeEnabled()
-          await expect(journey).toHaveAttribute('data-journey-state', 'restore-pending')
-          const projection = await page.evaluate(() => chrome.runtime.sendMessage({ type: 'SUPPORTER_RESTORE', action: 'status' }))
-          expect(projection).toMatchObject({ type: 'SUPPORTER_RESTORE', restore: { state: 'pending', comparisonCode: authorityBefore!.comparisonCode, expiresAt: authorityBefore!.expiresAt } })
-          const authorityAfter = await privateRestoreAuthority(extension.serviceWorker)
-          expect(authorityAfter).toEqual(authorityBefore)
-          const pollsAfter = requests.filter(request => request.path === '/v1/account/restores/poll').length
-          expect(pollsAfter, 'manual status check must honor the 60-second owned-request cooldown').toBe(restorePolls)
-          expect(extension.context.pages().map(current => current.url()).sort()).toEqual(navigationBefore)
-          expect(requests.filter(request => request.method === 'POST' && request.path !== '/v1/account/restores/poll').length).toBe(otherPosts)
-          pendingAction = { action: expectedPrincipal, state: 'restore-pending', pollsBefore: restorePolls, pollsAfter, pollingIntervalHonored: true, sameOwnedProjection: projection.restore, authorityBefore, authorityAfter, noNewNavigation: true, noAdditionalStartEmailOrBillingPost: true }
-        } else {
-          // A stopped automatic watch may have made no initial owned read.
-          // The manual action must read this attempt, rather than relying on
-          // an earlier poll or creating another checkout.
-          await expect.poll(ownedReads).toBeGreaterThan(ownedReadsBefore)
-          pendingAction = { action: expectedPrincipal, state: expectedJourney, ownedReadsBefore, ownedReadsAfter: ownedReads(), noAdditionalCheckoutPosts: true }
-        }
-        expect(requests.filter(request => request.path === '/v1/billing/checkout' && request.method === 'POST').length).toBe(checkoutPosts)
-        expect(requests.filter(request => request.path === '/v1/account/restores').length).toBe(0)
-      }
-      const metadata = {
-        schema: 'supporter-packaged-state-evidence/v1', phase: CAPTURE_PHASE, name: state.name, capturedAt: new Date().toISOString(),
-        proof: 'Local packaged extension; mocked HTTP + explicitly seeded worker-private continuity. No owner browser, preview, Stripe session, email delivery, or production proof.',
-        package: identity, sourceHashes: { ...(CAPTURE_PHASE === 'after' ? { 'src/options/SupporterJourney.tsx': digest(path.join(SOURCE_ROOT, 'src/options/SupporterJourney.tsx')) } : {}), 'tests/e2e/specs/supporter-state-coverage.mocked.spec.ts': digest(fileURLToPath(import.meta.url)) },
-        baselineGaps, principalObservations, acceptance: CAPTURE_PHASE === 'before' ? 'baseline observations, not a current acceptance result' : 'current requirements asserted',
-        expectedJourney, principal: expectedPrincipal, alias: state.alias ?? null,
-        coverage: mismatchRepresentable ? 'captured' : 'unproven-store-target-mismatch',
-        limitation: mismatchRepresentable ? null : 'This development package accepts sandbox projections. The shown active state proves development acceptance, not a sandbox/live mismatch UI. Store packaging is release-gated; tests/supporterAccountCoordinator.test.ts covers the live-only projection policy.',
-        fixtureSnapshot: requests.some(request => request.path === '/v1/billing/supporter' && request.status === 200) ? membership : null,
-        continuity: { linkedCredentialsSeeded: state.setup !== 'unlinked' && state.setup !== 'fallback', billing: state.billing ?? null, restore: state.restore ?? null },
-        pendingAction, requests, views,
-      }
-      const result = info.outputPath('state-metadata.json')
-      fs.writeFileSync(result, `${JSON.stringify(metadata, null, 2)}\n`)
-      await info.attach('state-metadata', { path: result, contentType: 'application/json' })
-      if (!mismatchRepresentable) info.annotations.push({ type: 'unproven', description: metadata.limitation! })
-    } finally { releaseCheckout?.() }
+    }
+    const views: Array<Record<string, unknown>> = []
+    for (const view of VIEWS) {
+      await page.setViewportSize({ width: view.width, height: view.height })
+      await expect(journey).toHaveAttribute('data-journey-state', expectedJourney)
+      const layout = await layoutRequirements(page, journey)
+      expect(layout.horizontalOverflow, `${state.name} horizontal overflow at ${view.label}`).toBe(false)
+      expect(layout.targets.filter(target => target.width < 44 || target.height < 44), `${state.name} controls below 44px at ${view.label}`).toEqual([])
+      expect(layout.targets.filter(target => !target.name), `${state.name} unnamed controls at ${view.label}`).toEqual([])
+      expect(layout.reducedMotion).toBe(true)
+      expect(layout.runningMotion, `${state.name} motion continues with reduced motion`).toEqual([])
+      const keyboard = view.width === 320 || view.label === 'desktop-100' ? await keyboardReachable(page, journey) : null
+      const screenshot = info.outputPath(`state-${state.name}-${view.label}.png`)
+      // With no card the journey stays in the page hidden, so the shot is the page's Supporter column instead.
+      await (expectCard ? journey.locator('..') : page.locator('.pulse-supporter-settings')).screenshot({ path: screenshot, animations: 'disabled' })
+      await info.attach(path.basename(screenshot), { path: screenshot, contentType: 'image/png' })
+      views.push({ ...view, screenshot, sha256: digest(screenshot), layout, keyboard })
+    }
+    // An explicit check reads the pending attempt again and must never start
+    // another checkout. The existing journey specs cover the real user
+    // activation paths for purchase and membership management.
+    let pendingAction: Record<string, unknown> | null = null
+    if (CAPTURE_PHASE === 'after' && (state.billing === 'confirming' || state.billing === 'still_confirming')) {
+      const checkoutPosts = requests.filter(request => request.path === '/v1/billing/checkout' && request.method === 'POST').length
+      const ownedReads = () => requests.filter(request => request.path === `/v1/billing/checkout/${ATTEMPT}` && request.method === 'GET').length
+      const ownedReadsBefore = ownedReads()
+      await principal.click()
+      // A stopped automatic watch may have made no initial owned read.
+      // The manual action must read this attempt, rather than relying on
+      // an earlier poll or creating another checkout.
+      await expect.poll(ownedReads).toBeGreaterThan(ownedReadsBefore)
+      pendingAction = { action: expectedPrincipal, state: expectedJourney, ownedReadsBefore, ownedReadsAfter: ownedReads(), noAdditionalCheckoutPosts: true }
+      expect(requests.filter(request => request.path === '/v1/billing/checkout' && request.method === 'POST').length).toBe(checkoutPosts)
+      expect(requests.filter(request => request.path === '/v1/account/restores').length).toBe(0)
+    }
+    const metadata = {
+      schema: 'supporter-packaged-state-evidence/v1', phase: CAPTURE_PHASE, name: state.name, capturedAt: new Date().toISOString(),
+      proof: 'Local packaged extension; mocked HTTP + explicitly seeded worker-private continuity. No owner browser, preview, Stripe session, email delivery, or production proof.',
+      package: identity, sourceHashes: { ...(CAPTURE_PHASE === 'after' ? { 'src/options/SupporterJourney.tsx': digest(path.join(SOURCE_ROOT, 'src/options/SupporterJourney.tsx')) } : {}), 'tests/e2e/specs/supporter-state-coverage.mocked.spec.ts': digest(fileURLToPath(import.meta.url)) },
+      baselineGaps, principalObservations, acceptance: CAPTURE_PHASE === 'before' ? 'baseline observations, not a current acceptance result' : 'current requirements asserted',
+      expectedJourney, principal: expectedPrincipal, alias: state.alias ?? null,
+      coverage: mismatchRepresentable ? 'captured' : 'unproven-store-target-mismatch',
+      limitation: mismatchRepresentable ? null : 'This development package accepts sandbox projections. The shown active state proves development acceptance, not a sandbox/live mismatch UI. Store packaging is release-gated; tests/supporterAccountCoordinator.test.ts covers the live-only projection policy.',
+      fixtureSnapshot: requests.some(request => request.path === '/v1/billing/supporter' && request.status === 200) ? membership : null,
+      continuity: { linkedCredentialsSeeded: state.setup !== 'unlinked' && state.setup !== 'fallback', billing: state.billing ?? null },
+      pendingAction, requests, views,
+    }
+    const result = info.outputPath('state-metadata.json')
+    fs.writeFileSync(result, `${JSON.stringify(metadata, null, 2)}\n`)
+    await info.attach('state-metadata', { path: result, contentType: 'application/json' })
+    if (!mismatchRepresentable) info.annotations.push({ type: 'unproven', description: metadata.limitation! })
   })
 }

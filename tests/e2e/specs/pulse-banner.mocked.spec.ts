@@ -5,6 +5,8 @@ import { linkDevice, serveMembership, supporterBody, type MembershipStatus } fro
 
 test('a Supporter banner: preferences persist, the backdrop pauses, and narrow layout stays contained', async ({ extension, prepare }, info) => {
   await prepare({ storage: { overlayPlacement: 'sidebar', sidebarTab: 'pulse', overlayMode: 'expanded' } })
+  // Start with the backdrop off, so turning it on below is what this proves.
+  await extension.serviceWorker.evaluate(() => chrome.storage.sync.set({ pulseBanner: { mode: 'off', intensity: 35, title: '' } }))
   // The backdrop is a Supporter perk.
   await linkDevice(extension.serviceWorker)
   await serveMembership(extension.context, () => supporterBody('active', 2))
@@ -16,30 +18,35 @@ test('a Supporter banner: preferences persist, the backdrop pauses, and narrow l
   await waitForPulseRoot(extension.page)
   const page = extension.page
   const root = page.locator('#streamclone-pulse-root')
-  // A Supporter's quick settings strip wears their saved backdrop, with no "try free" chip.
+  // The Settings window carries no look strip: the backdrop is chosen on the StreamPulse page.
   await root.getByRole('button', { name: 'Open settings', exact: true }).click()
-  await expect(root.locator('.pulse-quick-look .pulse-banner-art')).toHaveAttribute('data-mode', 'off')
-  await expect(root.locator('.pulse-quick-chip')).toHaveCount(0)
+  await expect(root.getByRole('dialog', { name: 'StreamPulse settings' })).toBeVisible()
+  await expect(root.locator('.pulse-quick-look, .pulse-quick-chip')).toHaveCount(0)
   // The panel title (free) lives under Pulse in all settings; the backdrop is part of Your look.
   const settings = await extension.context.newPage()
   await settings.goto(`chrome-extension://${extension.extensionId}/options/index.html#pulse-background`)
-  // It lands on Pulse with Panel title already open and in view.
+  // It lands on On Twitch with the Panel title field in view and focused (F1: a row in Look, no disclosure).
   expect(settings.url()).toContain('#pulse-background')
-  await expect(settings.locator('.pulse-banner-customize')).toHaveJSProperty('open', true)
-  await expect(settings.locator('.pulse-banner-customize summary')).toBeInViewport()
-  await expect(settings.locator('.pulse-banner-customize').getByRole('button', { name: /^(Still|Rain)$/ })).toHaveCount(0)
+  await expect(settings.getByLabel('Panel title')).toBeInViewport()
+  await expect(settings.getByLabel('Panel title')).toBeFocused()
+  await expect(settings.locator('[data-panel-title-row]').getByRole('button', { name: /^(Still|Rain)$/ })).toHaveCount(0)
   await settings.getByLabel('Panel title').fill('Aron\'s Pulse')
-  await settings.getByRole('button', { name: 'Save title', exact: true }).click()
+  // The title saves on Enter (or when the field loses focus); there is no Save button.
+  await settings.getByLabel('Panel title').press('Enter')
   await expect(settings.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible()
   // The backdrop is turned on in Your look and saved with Equip look.
   await settings.goto(`chrome-extension://${extension.extensionId}/options/index.html#supporter`)
+  // Header style is a tab of Looks (S1).
+  await settings.locator('.pulse-supporter-studio').getByRole('tab', { name: 'Header style', exact: true }).click()
   const backdropRow = settings.locator('[data-supporter-perks="on"]')
-  await backdropRow.getByRole('button', { name: 'On', exact: true }).click()
+  await backdropRow.getByRole('radio', { name: 'Afterglow style', exact: true }).check()
   await settings.getByRole('button', { name: 'Equip look', exact: true }).click()
   await expect(settings.locator('.pulse-supporter-save-status')).toContainText('Equipped:')
-  expect((await extension.serviceWorker.evaluate(() => chrome.storage.sync.get('pulseBanner'))).pulseBanner).toMatchObject({ mode: 'rain', title: 'Aron\'s Pulse' })
+  expect((await extension.serviceWorker.evaluate(() => chrome.storage.sync.get('pulseBanner'))).pulseBanner).toMatchObject({ mode: 'afterglow', title: 'Aron\'s Pulse' })
   await settings.close()
-  await root.getByRole('button', { name: 'Back to Pulse' }).click()
+  // The window closes from its own Close button.
+  await root.getByRole('button', { name: 'Close settings', exact: true }).click()
+  await expect(root.locator('dialog#pulse-sw[open]')).toHaveCount(0)
   await expect(root.getByRole('heading', { name: 'Aron\'s Pulse', exact: true })).toBeVisible()
   const carousel = root.getByLabel('Stream clips carousel', { exact: true })
   await expect(carousel.getByRole('link')).toHaveCount(3)
@@ -47,15 +54,27 @@ test('a Supporter banner: preferences persist, the backdrop pauses, and narrow l
   await root.getByRole('button', { name: 'Next clips', exact: true }).click()
   await expect.poll(() => carousel.evaluate(element => element.scrollLeft)).toBeGreaterThan(0)
   await expect(root.getByRole('button', { name: /Pause rain|Resume rain/ })).toHaveCount(0)
-  await expect(root.locator('.pulse-personal-panel > .pulse-banner-art')).toHaveAttribute('data-running', 'true')
-  // Original inline marks: six drawn in place, and no image of any kind requested.
-  await expect(root.locator('.pulse-personal-panel > .pulse-banner-art svg')).toHaveCount(6)
-  await expect(root.locator('.pulse-personal-panel > .pulse-banner-art img')).toHaveCount(0)
-  const backdrop = await root.locator('.pulse-personal-panel > .pulse-banner-art').boundingBox()
-  expect(backdrop!.height).toBeGreaterThan(500)
-  await expect(root.locator('header.pulse-personal-banner')).toHaveCSS('border-top-width', '0px')
+  // Turning it on wears Afterglow, the default look, behind the header.
+  const backdrop = root.locator('header.pulse-personal-banner > .pulse-banner-art')
+  await expect(backdrop).toHaveAttribute('data-mode', 'afterglow')
+  // It runs only while the header is on screen; the clips step above scrolled the panel past it.
+  await root.locator('header.pulse-personal-banner').scrollIntoViewIfNeeded()
+  await expect(backdrop).toHaveAttribute('data-running', 'true')
+  // One original line drawn on a canvas, and no image of any kind requested.
+  await expect(backdrop.locator('canvas.pulse-afterglow')).toHaveCount(1)
+  await expect(backdrop.locator('img')).toHaveCount(0)
+  // It stays inside the header's box.
+  const art = (await backdrop.boundingBox())!
+  const header = (await root.locator('header.pulse-personal-banner').boundingBox())!
+  expect(art.height).toBeGreaterThan(0)
+  expect(art.y).toBeGreaterThanOrEqual(header.y - 1)
+  expect(art.y + art.height).toBeLessThanOrEqual(header.y + header.height + 1)
+  // The glass islands pick made the title card an island with its own hairline border (theme.ts), not a borderless band.
+  await expect(root.locator('header.pulse-personal-banner')).toHaveCSS('border-top-style', 'solid')
+  await expect(root.locator('header.pulse-personal-banner')).toHaveCSS('border-top-left-radius', '16px')
+  // With reduced motion the line holds still; it does not disappear.
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await expect(root.locator('.pulse-personal-panel > .pulse-banner-art svg').first()).toHaveCSS('animation-name', 'none')
+  await expect(backdrop.locator('canvas.pulse-afterglow')).toHaveCount(1)
   await page.reload()
   await expect(root.getByRole('heading', { name: 'Aron\'s Pulse', exact: true })).toBeVisible()
   for (const width of [1440, 1000]) {
@@ -83,54 +102,47 @@ test('the backdrop is a Supporter perk: a saved backdrop draws nothing without o
   await waitForPulseRoot(extension.page)
   const page = extension.page
   const root = page.locator('#streamclone-pulse-root')
-  const backdrop = root.locator('.pulse-personal-panel > .pulse-banner-art')
+  const backdrop = root.locator('header.pulse-personal-banner > .pulse-banner-art')
   await expect(root.getByRole('heading', { name: 'Lapsed Pulse', exact: true })).toBeVisible()
   await expect(backdrop).toHaveAttribute('data-mode', 'off')
   await expect(backdrop.locator('img, svg')).toHaveCount(0)
   await page.screenshot({ path: info.outputPath('rain-locked-overlay.png'), animations: 'disabled' })
 
-  // Quick settings' Your look strip starts on what the overlay draws, not the stored choice.
+  // The Settings window shows Supporter up front (its page button is by design) but carries no ad stage.
   await root.getByRole('button', { name: 'Open settings', exact: true }).click()
-  const preview = root.locator('.pulse-quick-look')
-  await expect(preview.locator('.pulse-banner-art')).toHaveAttribute('data-mode', 'off')
-  await expect(preview.locator('img, svg')).toHaveCount(0)
-  // Trying the backdrop there draws it in the strip only: the overlay and the saved choice stay as they were.
-  await root.getByRole('group', { name: 'Backdrop' }).getByRole('button', { name: 'On', exact: true }).click()
-  await expect(preview.locator('.pulse-banner-art')).toHaveAttribute('data-mode', 'rain')
-  await expect(preview.locator('.pulse-banner-art img')).toHaveCount(0)
-  expect(await extension.serviceWorker.evaluate(() => chrome.storage.sync.get('pulseBanner'))).toEqual({ pulseBanner: saved })
-  // A lapsed member is pitched the lab's Your Line · Anatomy card, not a Supporter's Tenure Climb.
-  await expect(root.locator('[data-settings-host-cta="supporter"] .pulse-supporter-stage')).toHaveAttribute('data-mode', 'anatomy')
+  await expect(root.getByRole('dialog', { name: 'StreamPulse settings' })).toBeVisible()
+  await expect(root.locator('.pulse-supporter-stage, .pulse-quick-look')).toHaveCount(0)
 
-  // Full settings: the strip's link opens the Your look studio, where the backdrop is tried but not saved.
-  const opened = extension.context.waitForEvent('page')
-  await root.getByRole('button', { name: 'Motion and saved looks in all settings ↗' }).click()
-  const settings = await opened
-  await settings.waitForLoadState('domcontentloaded')
+  // Full settings: the Your look studio, where the backdrop is tried but not saved.
+  const settings = await extension.context.newPage()
+  await settings.goto(`chrome-extension://${extension.extensionId}/options/index.html#supporter`)
   await expect(settings).toHaveURL(/#supporter$/)
-  const perk = settings.locator('[data-supporter-perk="backdrop"]')
-  await expect(perk).toContainText('Supporter perk')
-  await expect(perk).toHaveText("The backdrop is a Supporter perk. Only you see it. Supporter isn't on sale yet. See Supporter →")
-  await expect(perk).not.toContainText('moved from free')
-  // A non-member's studio sits in the preview disclosure, closed until chosen.
-  await settings.getByText('Preview Supporter looks', { exact: true }).click()
+  // A (1 Dec): an ended Supporter's banner tells their own state, so nothing on the page talks of a sale,
+  // and nothing calls a look a Supporter perk or says it moved from free.
+  await expect(settings.locator('[data-supporter-perk="backdrop"]')).toHaveCount(0)
+  const studio = settings.locator('.pulse-supporter-studio')
+  await expect(settings.locator('[data-supporter-card="offer"]')).toContainText('Supporter ended')
+  expect(await settings.locator('.pulse-supporter-settings').innerText()).not.toContain('on sale')
+  await expect(studio).not.toContainText(/Supporter perk|moved from free/)
+  // A non-member's studio is open on the page: the looks are tried, never saved.
+  // Header style is a tab of Looks (S1).
+  await settings.locator('.pulse-supporter-studio').getByRole('tab', { name: 'Header style', exact: true }).click()
   const studioBackdrop = settings.locator('[data-supporter-perks="locked"]')
-  await expect(studioBackdrop.getByRole('button', { name: 'On', exact: true })).toBeEnabled()
-  await studioBackdrop.getByRole('button', { name: 'Off', exact: true }).click()
-  await studioBackdrop.getByRole('button', { name: 'On', exact: true }).click()
+  await expect(studioBackdrop.getByRole('radio', { name: 'Afterglow style', exact: true })).toBeEnabled()
+  await studioBackdrop.getByRole('radio', { name: 'Style off', exact: true }).check()
+  await studioBackdrop.getByRole('radio', { name: 'Emote rain style', exact: true }).check()
   // Trying it saves nothing: the stored choice is exactly as it was.
   expect(await extension.serviceWorker.evaluate(() => chrome.storage.sync.get('pulseBanner'))).toEqual({ pulseBanner: saved })
   // The title stays free under Pulse, and saving it leaves the Supporter choice as it was.
   await settings.goto(settings.url().replace(/#supporter$/, '#pulse-background'))
-  // Panel title opens by itself (#pulse-background); a click on its summary would close it.
-  await expect(settings.locator('.pulse-banner-customize')).toHaveJSProperty('open', true)
+  // #pulse-background brings the Panel title field into view.
+  await expect(settings.getByLabel('Panel title')).toBeInViewport()
   await settings.getByLabel('Panel title').fill('Renamed Pulse')
-  await settings.getByRole('button', { name: 'Save title', exact: true }).click()
+  // The title saves on Enter (or when the field loses focus); there is no Save button.
+  await settings.getByLabel('Panel title').press('Enter')
   await expect(settings.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible()
   expect(await extension.serviceWorker.evaluate(() => chrome.storage.sync.get('pulseBanner'))).toEqual({ pulseBanner: { ...saved, title: 'Renamed Pulse' } })
   await settings.screenshot({ path: info.outputPath('rain-locked-settings.png'), fullPage: true, animations: 'disabled' })
-  await settings.getByRole('link', { name: 'Your look', exact: true }).click()
-  await expect(settings).toHaveURL(/#supporter$/)
   await settings.close()
 
   // A payment retry window still counts: grace brings the saved rain back.
@@ -169,15 +181,14 @@ for (const state of ['checking', 'failed'] as const) {
       await settings.goto(`chrome-extension://${extension.extensionId}/options/index.html#pulse-background`)
       await expect.poll(() => reads).toBeGreaterThan(0)
       // The free title stays editable whatever the membership read says.
-      const background = settings.locator('.pulse-banner-customize')
-      await expect(background).toHaveJSProperty('open', true)
-      await expect(background.getByLabel('Panel title')).toBeEnabled()
+      await expect(settings.locator('[data-panel-title-row]').getByLabel('Panel title')).toBeEnabled()
       // The backdrop lives in Your look, which pauses until the membership is known.
       await settings.goto(`chrome-extension://${extension.extensionId}/options/index.html#supporter`)
-      await settings.getByText('Preview Supporter looks', { exact: true }).click()
+      // Header style is a tab of Looks (S1); the tabs still open while membership is unknown.
+      await settings.locator('.pulse-supporter-studio').getByRole('tab', { name: 'Header style', exact: true }).click()
       const studioBackdrop = settings.locator('[data-supporter-perks="pending"]')
       await expect(studioBackdrop).toHaveJSProperty('disabled', true)
-      await expect(studioBackdrop.getByRole('button', { name: 'On', exact: true })).toBeDisabled()
+      await expect(studioBackdrop.getByRole('radio', { name: 'Afterglow style', exact: true })).toBeDisabled()
       if (state === 'failed') {
         const response = await settings.evaluate(() => chrome.runtime.sendMessage({ type: 'SUPPORTER_ENTITLEMENT' }))
         expect(response).toMatchObject({ type: 'SUPPORTER_ENTITLEMENT', entitlement: { state: 'unavailable' } })

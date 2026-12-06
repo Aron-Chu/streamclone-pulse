@@ -8,6 +8,8 @@
  *   store/cws/icons/icon128.png       — store listing icon (exact 128×128 RGBA)
  *   store/cws/icons/small-promo-440x280.png — small promo tile (opaque)
  *   store/cws/icons/marquee-1400x560.png — marquee promo tile (opaque)
+ *   store/edge/icons/logo-300x300.png — Edge Add-ons store logo (300×300 RGBA; 128 is
+ *     accepted, 300 keeps Edge's cards from upscaling it)
  *
  * CWS rejects or mis-renders 128×128 icons that are opaque RGB with a fake
  * “rounded” look baked into a solid square. Store + toolbar icons must keep a
@@ -22,6 +24,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const sourcePng = join(root, 'store/cws/source/mark-peak-spike.png')
 const publicIcons = join(root, 'public/icons')
 const storeIcons = join(root, 'store/cws/icons')
+const edgeIcons = join(root, 'store/edge/icons')
 
 if (!existsSync(sourcePng)) {
   console.error(`Missing source: ${sourcePng}`)
@@ -30,6 +33,7 @@ if (!existsSync(sourcePng)) {
 
 mkdirSync(publicIcons, { recursive: true })
 mkdirSync(storeIcons, { recursive: true })
+mkdirSync(edgeIcons, { recursive: true })
 
 const sourceDataUrl = `data:image/png;base64,${readFileSync(sourcePng).toString('base64')}`
 
@@ -171,6 +175,7 @@ await rasterize({ width: 16, height: 16, outPath: join(publicIcons, 'icon16.png'
 await rasterize({ width: 48, height: 48, outPath: join(publicIcons, 'icon48.png'), insetRatio: 0.07 })
 await rasterize({ width: 128, height: 128, outPath: join(publicIcons, 'icon128.png'), insetRatio: 0.08 })
 copyFileSync(join(publicIcons, 'icon128.png'), join(storeIcons, 'icon128.png'))
+await rasterize({ width: 300, height: 300, outPath: join(edgeIcons, 'logo-300x300.png'), insetRatio: 0.08 })
 // The small tile shows in search results at its own size, so it carries the summary's lead only.
 await promoTile({
   width: 440,

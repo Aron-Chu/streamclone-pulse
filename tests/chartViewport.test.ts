@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { ExtensionRollup } from '../src/shared/messages.ts'
 import {
   advanceFollowingLiveViewport,
+  bucketLanePeaks,
+  bucketRollups,
   clampViewportToCoverage,
   clampViewportToMaxSpan,
   FOLLOW_LIVE_EPSILON_SECONDS,
@@ -332,6 +334,48 @@ describe('viewportBuckets', () => {
   it('returns empty array when viewport has no matching rollups', () => {
     const rollups = buildMinuteRollups(0, 3)
     expect(viewportBuckets(rollups, { startSeconds: 1_000, endSeconds: 2_000 }, 24)).toEqual([])
+  })
+})
+
+describe('bucketLanePeaks', () => {
+  // Bucket 0: a chatty minute, then a quieter minute holding an emote wall.
+  // Bucket 1: one quiet recorded minute and one missing minute with bigger counts.
+  // Bucket 2: every minute missing.
+  const minutes: ExtensionRollup[] = [
+    { offsetSeconds: 0, chatCount: 50, totalEmoteCount: 4, viewerCount: 900 },
+    { offsetSeconds: 60, chatCount: 6, totalEmoteCount: 300, viewerCount: 40_000 },
+    { offsetSeconds: 120, chatCount: 0, totalEmoteCount: 0 },
+    { offsetSeconds: 180, chatCount: 99, totalEmoteCount: 99, missing: true },
+    { offsetSeconds: 240, chatCount: 7, totalEmoteCount: 7, missing: true },
+  ]
+  const ranges: Array<[number, number]> = [[0, 2], [2, 4], [4, 5]]
+  const emotes = (point: ExtensionRollup) => point.totalEmoteCount ?? 0
+
+  it('gives each lane its own busiest minute while the representative stays one real minute', () => {
+    expect(bucketLanePeaks(minutes, ranges, point => point.chatCount ?? 0)).toEqual([50, 0, null])
+    expect(bucketLanePeaks(minutes, ranges, emotes)).toEqual([300, 0, null])
+    // The representative is the chatty minute, unmodified: its own emotes and viewers.
+    const [representative] = bucketRollups(minutes, ranges)
+    expect(representative).toBe(minutes[0])
+    expect(representative).toMatchObject({ chatCount: 50, totalEmoteCount: 4, viewerCount: 900 })
+  })
+
+  it('reports a quiet bucket as a measured 0 and a bucket with no recorded minute as null', () => {
+    // Guardrail policy: a quiet minute is a real 0; missing or filled-in minutes are gaps.
+    expect(bucketLanePeaks(minutes, [[2, 4]], emotes)).toEqual([0])
+    expect(bucketLanePeaks(minutes, [[3, 5]], emotes)).toEqual([null])
+    const filledIn: ExtensionRollup[] = [
+      { offsetSeconds: 0, chatCount: 0, totalEmoteCount: 0, unrecorded: true },
+      { offsetSeconds: 60, chatCount: 0, totalEmoteCount: 0, missing: true },
+    ]
+    expect(bucketLanePeaks(filledIn, [[0, 2]], emotes)).toEqual([null])
+    expect(bucketLanePeaks(filledIn, [[0, 1], [1, 2]], emotes)).toEqual([null, null])
+    expect(bucketLanePeaks([], [], emotes)).toEqual([])
+  })
+
+  it('matches the minute values one-for-one when every range is a single minute', () => {
+    const single = minutes.map((_, index): [number, number] => [index, index + 1])
+    expect(bucketLanePeaks(minutes, single, emotes)).toEqual([4, 300, 0, null, null])
   })
 })
 

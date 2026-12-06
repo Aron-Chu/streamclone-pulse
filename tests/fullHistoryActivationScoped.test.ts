@@ -14,16 +14,25 @@ vi.mock('../src/shared/storage.ts', async importOriginal => {
 })
 
 vi.mock('../src/ui/PulseOverviewChart.tsx', () => ({
-  PulseOverviewChart: ({ rollups, loading, viewport }: {
+  PulseOverviewChart: ({ rollups, loading, viewport, onViewportChange }: {
     rollups: unknown[]
     loading?: boolean
     viewport?: { startSeconds: number; endSeconds: number }
+    onViewportChange?: (next: { startSeconds: number; endSeconds: number }) => void
   }) =>
     createElement('div', {
       'data-chart-point-count': rollups.length,
       'data-chart-loading': loading ? 'true' : 'false',
       'data-viewport-start': viewport?.startSeconds,
       'data-viewport-end': viewport?.endSeconds,
+      // Like the real chart's + key, a keyboard zoom in; here one minute off
+      // the start, as the rail's [ key did, so the zoom buttons' steps stay exact.
+      'data-chart-scrubber': 'true',
+      onKeyDown: (event: { key: string }) => {
+        if (event.key !== '+' || !viewport || !onViewportChange) return
+        const span = viewport.endSeconds - viewport.startSeconds - 60
+        onViewportChange({ startSeconds: viewport.endSeconds - span, endSeconds: viewport.endSeconds })
+      },
     }),
 }))
 
@@ -268,11 +277,20 @@ describe('LiveStatsBand activation-scoped Full (B1)', () => {
     }
   }
 
+  // The zoom rail folds shut over 200 ms and keeps its last look on screen
+  // while it closes (inert). Only the controls outside that fold are live.
+  function live<T extends Element = Element>(selector: string): T | null {
+    return [...container.querySelectorAll<T>(selector)].find(el => !el.closest('[inert]')) ?? null
+  }
+
   async function revealZoomControls() {
-    if (!container.querySelector('[aria-label="Zoom in chart"]')) {
-      const rail = container.querySelector<HTMLElement>('[role="slider"]')!
-      expect(rail).not.toBeNull()
-      await act(async () => { rail.dispatchEvent(new KeyboardEvent('keydown', { key: '[', bubbles: true })) })
+    if (!live('[aria-label="Zoom in chart"]')) {
+      // At the whole available range there is no resting rail (O1); the
+      // chart's own + key zooms in, and the rail and its buttons come back.
+      const rail = live<HTMLElement>('[role="slider"]')
+      const target = rail ?? container.querySelector<HTMLElement>('[data-chart-scrubber]')
+      expect(target).not.toBeNull()
+      await act(async () => { target!.dispatchEvent(new KeyboardEvent('keydown', { key: rail ? '[' : '+', bubbles: true })) })
     }
   }
 
@@ -290,7 +308,7 @@ describe('LiveStatsBand activation-scoped Full (B1)', () => {
       expect(selected.end - selected.start).toBe(seconds)
       expect(selected.end).toBe(18000)
       await revealZoomControls()
-      const zoom = container.querySelector<HTMLButtonElement>('[aria-label="Zoom in chart"]')!
+      const zoom = live<HTMLButtonElement>('[aria-label="Zoom in chart"]')!
       await act(async () => zoom.click())
       expect(viewport().end - viewport().start).toBeLessThan(seconds)
       await selectRange(label)
@@ -310,15 +328,16 @@ describe('LiveStatsBand activation-scoped Full (B1)', () => {
       const span = Math.min(seconds, duration)
       expect(viewport()).toEqual({ start: duration - span, end: duration })
       if (duration <= 300) {
-        expect(container.querySelector('[aria-label="Zoom in chart"]')).toBeNull()
-        expect(container.querySelector('[role="slider"]')).not.toBeNull()
+        expect(live('[aria-label="Zoom in chart"]')).toBeNull()
+        // Every preset shows the whole short stream, and O1 has no resting rail there.
+        expect(container.querySelector('[role="slider"]')).toBeNull()
         continue
       }
       await revealZoomControls()
       const beforeZoom = viewport()
-      const zoomIn = container.querySelector<HTMLButtonElement>('[aria-label="Zoom in chart"]')!
-      const zoomOut = container.querySelector<HTMLButtonElement>('[aria-label="Zoom out chart"]')!
-      const reset = container.querySelector<HTMLButtonElement>('[aria-label="Reset chart view"]')!
+      const zoomIn = live<HTMLButtonElement>('[aria-label="Zoom in chart"]')!
+      const zoomOut = live<HTMLButtonElement>('[aria-label="Zoom out chart"]')!
+      const reset = live<HTMLButtonElement>('[aria-label="Reset chart view"]')!
       expect(zoomIn.disabled).toBe(duration <= 300)
       expect(zoomOut.disabled).toBe(beforeZoom.end - beforeZoom.start >= span)
       if (!zoomIn.disabled) {
@@ -348,7 +367,7 @@ describe('LiveStatsBand activation-scoped Full (B1)', () => {
       await selectRange(label)
     }
     await revealZoomControls()
-    const zoom = container.querySelector<HTMLButtonElement>('[aria-label="Zoom in chart"]')!
+    const zoom = live<HTMLButtonElement>('[aria-label="Zoom in chart"]')!
     expect(zoom.disabled).toBe(false)
     await act(async () => zoom.click())
     const chosenViewport = viewport()
@@ -387,7 +406,7 @@ describe('LiveStatsBand activation-scoped Full (B1)', () => {
     })
     await flushMicrotasks()
     await revealZoomControls()
-    const zoom = container.querySelector<HTMLButtonElement>('[aria-label="Zoom in chart"]')!
+    const zoom = live<HTMLButtonElement>('[aria-label="Zoom in chart"]')!
     expect(zoom.disabled).toBe(false)
     await act(async () => zoom.click())
     const chosenViewport = viewport()
@@ -494,6 +513,9 @@ describe('LiveStatsBand activation-scoped Full (B1)', () => {
     expect(onRequestFullTimeline).toHaveBeenCalledTimes(1)
     const retryButton = container.querySelector('[data-testid="load-full-history"]') as HTMLButtonElement
     expect(retryButton?.textContent).toMatch(/Retry full history/i)
+    // G1: it sits on the status line under the chart, never in the chart's top row.
+    expect(retryButton.closest('.pulse-cov')).not.toBeNull()
+    expect(retryButton.closest('[data-chart-toolbar]')).toBeNull()
 
     await act(async () => {
       retryButton.click()

@@ -1,7 +1,7 @@
 /**
  * Canonical option lists for the preference pickers.
  *
- * These were previously duplicated in `PulseSettingsPanel` (overlay) and
+ * These were previously duplicated in the old Quick settings (overlay) and
  * `SettingsWorkspace` (full page), which let the two surfaces drift: the same
  * placement value was labelled "Right" in one and "Right dock" in the other,
  * and accent/placement descriptions were nested ternaries that silently fell
@@ -14,9 +14,9 @@ import type { DefaultChartWindow, DensityPreference, OverlayPlacement } from '..
 import type { ChoiceOption } from './ChoicePicker.tsx'
 
 export const PLACEMENT_OPTIONS: ReadonlyArray<ChoiceOption<OverlayPlacement>> = [
-  { value: 'sidebar', label: 'Sidebar' },
-  { value: 'right', label: 'Right dock' },
-  { value: 'bottom', label: 'Bottom dock' },
+  { value: 'sidebar', label: 'Inside chat' },
+  { value: 'right', label: 'Floating right' },
+  { value: 'bottom', label: 'Floating below' },
 ]
 
 export const DENSITY_OPTIONS: ReadonlyArray<ChoiceOption<DensityPreference>> = [

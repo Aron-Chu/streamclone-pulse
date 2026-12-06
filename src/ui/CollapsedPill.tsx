@@ -1,15 +1,18 @@
 import type { CSSProperties } from 'react'
 import { theme } from './theme.ts'
+import { NewCount, newMomentsLabel } from './MiniDock.tsx'
 
 export interface CollapsedPillProps {
   tracking: boolean
-  isLive?: boolean
   sidebarFill?: boolean
   onOpen: () => void
+  /** Moments new since Pulse was last open; none shown when absent or 0. */
+  newCount?: number | null
 }
 
 /** Tucked pill shown when Pulse is hidden — tap to reopen (Figma state-collapsed). */
-export function CollapsedPill({ tracking, isLive = false, sidebarFill = false, onOpen }: CollapsedPillProps) {
+export function CollapsedPill({ tracking, sidebarFill = false, onOpen, newCount }: CollapsedPillProps) {
+  const name = `Open Pulse panel${newMomentsLabel(newCount)}`
   return (
     <div style={sidebarFill ? styles.wrapSidebar : styles.wrapFloating}>
       <button
@@ -17,18 +20,14 @@ export function CollapsedPill({ tracking, isLive = false, sidebarFill = false, o
         className="pulse-collapsed-pill"
         style={styles.pill}
         onClick={onOpen}
-        title="Open Pulse panel"
-        aria-label="Open Pulse panel"
+        title={name}
+        aria-label={name}
       >
         <span style={styles.brandMark}>
           <span style={styles.brandDot} />
         </span>
-        <strong style={styles.label}>Pulse</strong>
-        <span
-          className={tracking && isLive ? 'pulse-live-dot' : undefined}
-          style={tracking ? styles.dotLive : styles.dotIdle}
-          aria-hidden
-        />
+        <strong style={styles.label}>Pulse<NewCount count={newCount} /></strong>
+        <span style={tracking ? styles.dotLive : styles.dotIdle} aria-hidden />
       </button>
     </div>
   )
@@ -60,7 +59,6 @@ const styles: Record<string, CSSProperties> = {
     font: theme.font,
     gap: 10,
     padding: '10px 16px 10px 12px',
-    transition: 'border-color 0.15s ease, background 0.15s ease, transform 0.15s ease',
   },
   brandMark: {
     alignItems: 'center',

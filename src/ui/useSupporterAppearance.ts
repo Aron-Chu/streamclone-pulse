@@ -21,7 +21,21 @@ export const APPEARANCE_MIN_RENEW_MS = 15_000
 /** Focus and visibility changes refresh only when the last check is at least this old. */
 export const APPEARANCE_WAKE_DEBOUNCE_MS = 10_000
 
-const requestAppearance = () => sendBackgroundMessage({ type: 'SUPPORTER_APPEARANCE' })
+/** `held`: answering the worker's change signal, from the read the worker holds rather than a new one. */
+type AppearanceRequest = (held?: boolean) => Promise<AppearanceReply>
+// The panel and its wallpaper both ask on mount. Asks made at the same moment
+// share one answer, since two at once would both miss the worker's cache and
+// read the server twice.
+const asking = new Map<boolean, Promise<AppearanceReply>>()
+const requestAppearance: AppearanceRequest = held => {
+  const kind = held === true
+  const open = asking.get(kind)
+  if (open) return open
+  const ask: Promise<AppearanceReply> = sendBackgroundMessage(kind ? { type: 'SUPPORTER_APPEARANCE', held: true } : { type: 'SUPPORTER_APPEARANCE' })
+    .finally(() => { if (asking.get(kind) === ask) asking.delete(kind) })
+  asking.set(kind, ask)
+  return ask
+}
 
 /**
  * The last finish the worker verified, shared by every mount until it lapses.
@@ -38,10 +52,11 @@ function verifiedNow(): { appearance: SupporterAppearance; remaining: number } |
 /** Tests only: forget the shared verified finish. */
 export function resetSupporterAppearanceForTests(): void {
   lastVerified = null
+  asking.clear()
 }
 
 /** The equipped Supporter finish alone, for callers that only colour by it. */
-export function useSupporterAppearance(request: () => Promise<AppearanceReply> = requestAppearance): Finish | null {
+export function useSupporterAppearance(request: AppearanceRequest = requestAppearance): Finish | null {
   return useSupporterAppearanceDetails(request)?.finish ?? null
 }
 
@@ -56,14 +71,16 @@ export function useSupporterAppearance(request: () => Promise<AppearanceReply> =
  * not poll; they check again when shown. The worker's non-secret change
  * signals (a verified purchase, a saved finish, a revoked or switched account)
  * trigger an immediate check, so an open Twitch tab never needs a reload. So
- * does a new wave or sheen saved in settings.
+ * does a new wave or sheen saved in settings. A signal is answered from the
+ * read the worker holds, never a new network read: that read wrote it.
  */
-export function useSupporterAppearanceDetails(request: () => Promise<AppearanceReply> = requestAppearance): SupporterAppearance | null {
+export function useSupporterAppearanceDetails(request: AppearanceRequest = requestAppearance): SupporterAppearance | null {
   const [appearance, setAppearance] = useState<SupporterAppearance | null>(() => verifiedNow()?.appearance ?? null)
   useEffect(() => {
     let alive = true
     let running = false
-    let again = false
+    // A check asked for while one runs: answering a signal only, or a real one.
+    let again: false | 'held' | 'read' = false
     let signalledWhileHidden = false
     let lastStart = Number.NEGATIVE_INFINITY
     let expiry: number | undefined
@@ -72,9 +89,9 @@ export function useSupporterAppearanceDetails(request: () => Promise<AppearanceR
       window.clearTimeout(next)
       next = window.setTimeout(() => { next = undefined; void refresh() }, delay)
     }
-    const refresh = async (initial = false) => {
+    const refresh = async (initial = false, held = false) => {
       if (!alive) return
-      if (running) { again = true; return }
+      if (running) { again = held && again !== 'read' ? 'held' : 'read'; return }
       window.clearTimeout(next)
       next = undefined
       // A hidden tab stops polling here and waits for `wake`. The first check
@@ -85,7 +102,7 @@ export function useSupporterAppearanceDetails(request: () => Promise<AppearanceR
       lastStart = started
       let delay = APPEARANCE_RECHECK_MS
       try {
-        const result = await request()
+        const result = await request(held)
         // An unverified read is handled like a failed one: the last verified state keeps its own expiry.
         if (alive && result && 'type' in result && result.type === 'SUPPORTER_APPEARANCE' && !result.unverified) {
           const remaining = Math.min(60_000, result.validForMs) - (performance.now() - started)
@@ -105,7 +122,7 @@ export function useSupporterAppearanceDetails(request: () => Promise<AppearanceR
       } catch { /* Keep a verified accent only until its own expiry. */ }
       finally {
         running = false
-        if (alive && again) { again = false; void refresh() }
+        if (alive && again) { const heldAgain = again === 'held'; again = false; void refresh(false, heldAgain) }
         else if (alive) schedule(delay)
       }
     }
@@ -115,9 +132,11 @@ export function useSupporterAppearanceDetails(request: () => Promise<AppearanceR
         ? SUPPORTER_PAINT_KEY in changes
         : (!area || area === 'local') && (ACCOUNT_REVISION_KEY in changes || SUPPORTER_REVISION_KEY in changes)
       if (!changed) return
+      // Asks already under way predate the change; a hook mounting now must not share them.
+      asking.delete(false)
       // A hidden tab catches up as soon as it is shown, without the wake debounce.
       if (document.hidden) signalledWhileHidden = true
-      else void refresh()
+      else void refresh(false, true)
     }
     const storage = typeof chrome === 'undefined' ? undefined : chrome.storage?.onChanged
     const wake = () => {
