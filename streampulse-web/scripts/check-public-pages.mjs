@@ -39,6 +39,19 @@ const expected = [
   ['discord.html', 'Discord — StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/discord'],
   ['changelog.html', 'Release Notes — StreamPulse', 'index,follow', 'https://streampulse.stream/changelog'],
   ['brainchat.html', 'BrainChat — StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/brainchat'],
+  // The home page and the two guides in each other language (src/lib/localizedPageMetadata.ts).
+  ['es.html', 'StreamPulse: estadísticas del chat de Twitch y mejores momentos', 'index,follow', 'https://streampulse.stream/es'],
+  ['es/guides/twitch-vod-timestamps.html', 'Enlaces de VOD de Twitch con marca de tiempo: generador y guía — StreamPulse', 'index,follow', 'https://streampulse.stream/es/guides/twitch-vod-timestamps'],
+  ['es/guides/find-twitch-moments.html', 'Encuentra y guarda los momentos de Twitch en que reaccionó el chat — StreamPulse', 'index,follow', 'https://streampulse.stream/es/guides/find-twitch-moments'],
+  ['pt-br.html', 'StreamPulse: estatísticas do chat da Twitch e melhores momentos', 'index,follow', 'https://streampulse.stream/pt-br'],
+  ['pt-br/guides/twitch-vod-timestamps.html', 'Link de VOD da Twitch com tempo marcado: gerador e guia — StreamPulse', 'index,follow', 'https://streampulse.stream/pt-br/guides/twitch-vod-timestamps'],
+  ['pt-br/guides/find-twitch-moments.html', 'Encontre e salve os momentos da Twitch em que o chat reagiu — StreamPulse', 'index,follow', 'https://streampulse.stream/pt-br/guides/find-twitch-moments'],
+  ['ja.html', 'StreamPulse：Twitchチャット統計と盛り上がりシーン', 'index,follow', 'https://streampulse.stream/ja'],
+  ['ja/guides/twitch-vod-timestamps.html', 'Twitchアーカイブの時間指定リンク作成ツールとガイド — StreamPulse', 'index,follow', 'https://streampulse.stream/ja/guides/twitch-vod-timestamps'],
+  ['ja/guides/find-twitch-moments.html', 'Twitchでチャットが盛り上がったシーンを見つけて保存する — StreamPulse', 'index,follow', 'https://streampulse.stream/ja/guides/find-twitch-moments'],
+  ['zh-tw.html', 'StreamPulse：Twitch 聊天室統計與精彩時刻', 'index,follow', 'https://streampulse.stream/zh-tw'],
+  ['zh-tw/guides/twitch-vod-timestamps.html', 'Twitch VOD 時間戳連結產生器與教學 — StreamPulse', 'index,follow', 'https://streampulse.stream/zh-tw/guides/twitch-vod-timestamps'],
+  ['zh-tw/guides/find-twitch-moments.html', '找出並收藏 Twitch 聊天室反應熱烈的時刻 — StreamPulse', 'index,follow', 'https://streampulse.stream/zh-tw/guides/find-twitch-moments'],
   // The 404 is not a page of its own, so it names no canonical URL.
   ['404.html', 'Page not found — StreamPulse', 'noindex,nofollow', null],
 ]
@@ -133,6 +146,32 @@ for (const [relativePath, title, robots, canonical] of expected) {
   if (!textContainsHostedApiOrigin(html)) failures.push(`${relativePath}: hosted API CSP missing`)
   if (!relativePath.startsWith('account-fallback/') && !/<div id="root"[^>]*>[\s\S]*?<h1\b/.test(html)) failures.push(`${relativePath}: missing meaningful prerendered heading`)
   if (/https?:\/\/(?:localhost|127\.0\.0\.1)/i.test(html)) failures.push(`${relativePath}: local URL leaked into artifact`)
+}
+
+// Each version of a translated page names its language and lists every version, its own included,
+// with x-default on English. Every other page is English and lists none.
+const PAGE_LANGUAGES = [['en', ''], ['es', 'es'], ['pt-BR', 'pt-br'], ['ja', 'ja'], ['zh-TW', 'zh-tw']]
+const TRANSLATED_PAGES = ['', 'guides/twitch-vod-timestamps', 'guides/find-twitch-moments']
+const translatedFiles = new Set()
+for (const page of TRANSLATED_PAGES) {
+  const address = (prefix) => [prefix, page].filter(Boolean).join('/')
+  const url = (prefix) => `https://streampulse.stream/${address(prefix)}`
+  const wanted = [...PAGE_LANGUAGES.map(([lang, prefix]) => `${lang} ${url(prefix)}`), `x-default ${url('')}`].sort().join('\n')
+  for (const [lang, prefix] of PAGE_LANGUAGES) {
+    const file = `${address(prefix) || 'index'}.html`
+    translatedFiles.add(file)
+    if (!existsSync(join(dist, file))) continue
+    const html = readFileSync(join(dist, file), 'utf8')
+    if (!html.includes(`<html lang="${lang}">`)) failures.push(`${file}: <html lang> is not ${lang}`)
+    const listed = [...html.matchAll(/<link rel="alternate" hreflang="([^"]+)" href="([^"]+)" \/>/g)].map(([, hreflang, href]) => `${hreflang} ${href}`)
+    if (listed.sort().join('\n') !== wanted) failures.push(`${file}: hreflang alternates do not list every version once`)
+  }
+}
+for (const [relativePath] of expected) {
+  if (translatedFiles.has(relativePath) || !existsSync(join(dist, relativePath))) continue
+  const html = readFileSync(join(dist, relativePath), 'utf8')
+  if (!html.includes('<html lang="en">')) failures.push(`${relativePath}: <html lang> is not en`)
+  if (/hreflang=/.test(html)) failures.push(`${relativePath}: hreflang on a page with no other language`)
 }
 
 for (const relativePath of ['robots.txt', 'sitemap.xml', '_headers', '_redirects']) {

@@ -43,7 +43,7 @@ Get it from the store for your browser (buttons above). Brave uses the Chrome We
 
 ## Privacy
 
-No account needed. You see per-minute totals, never raw chat messages or who said what. No ad or tracking cookies. Bookmarks stay in your browser. Details: [privacy policy](https://streampulse.stream/privacy).
+No account needed. You see per-minute totals, never raw chat messages or who said what. No ad or tracking cookies. Notes and saved pictures stay in your browser. With a previously linked account, bookmarks are stored with that account, and moments you watched sync to StreamPulse if you turn on history sync (Chrome, Brave and Edge). Details: [privacy policy](https://streampulse.stream/privacy).
 
 ## Build from source
 

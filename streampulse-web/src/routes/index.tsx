@@ -94,6 +94,24 @@ const Discord = onDemandPage(() => import('./public/Discord'))
 const Changelog = onDemandPage(() => import('./public/Changelog'))
 const BrainChat = onDemandPage(() => import('./public/BrainChat'))
 
+type LocalizedModule = typeof import('./public/localized/es')
+
+/** One language's home page and two guides, at /es, /es/guides/… and so on. Each language is one chunk. */
+function localizedRoutes(prefix: string, load: () => Promise<LocalizedModule>): [string, ReturnType<typeof onDemandPage>][] {
+  return [
+    [prefix, onDemandPage(() => load().then((module) => ({ default: module.Landing })))],
+    [`${prefix}/guides/twitch-vod-timestamps`, onDemandPage(() => load().then((module) => ({ default: module.TimestampsGuide })))],
+    [`${prefix}/guides/find-twitch-moments`, onDemandPage(() => load().then((module) => ({ default: module.MomentsGuide })))],
+  ]
+}
+
+const LOCALIZED_ROUTES = [
+  ...localizedRoutes('/es', () => import('./public/localized/es')),
+  ...localizedRoutes('/pt-br', () => import('./public/localized/pt-br')),
+  ...localizedRoutes('/ja', () => import('./public/localized/ja')),
+  ...localizedRoutes('/zh-tw', () => import('./public/localized/zh-tw')),
+]
+
 const OPENING_PAGES: Record<string, { preload: () => Promise<void> }> = {
   '/': Landing,
   '/analytics': AnalyticsHubV5Page,
@@ -124,6 +142,7 @@ const OPENING_PAGES: Record<string, { preload: () => Promise<void> }> = {
   '/account/restore': AccountRestore,
   '/account/billing': BillingPage,
   '/account/billing/return': BillingPage,
+  ...Object.fromEntries(LOCALIZED_ROUTES),
 }
 
 /** An account page loads under its own card, not the analytics skeleton. */
@@ -261,6 +280,7 @@ function PortalRoutes() {
         <Route path="/guides/find-twitch-moments" element={<FindTwitchMomentsGuide />} />
         <Route path="/guides/twitch-vod-timestamps" element={<TwitchVodTimestampsGuide />} />
         <Route path="/recaps" element={<Recaps />} />
+        {LOCALIZED_ROUTES.map(([path, Page]) => <Route key={path} path={path} element={<Page />} />)}
         <Route path="/help" element={<HelpEntry />} />
         {/* Install, the docs, Support and Feedback are sections of Help. */}
         <Route path="/docs" element={<HelpRedirect section="install" anchors={DOCS_ANCHORS} />} />

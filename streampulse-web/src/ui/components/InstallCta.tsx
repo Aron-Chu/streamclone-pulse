@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { DEFAULT_INSTALL_STORE, INSTALL_STORE_NAMES, detectInstallStore, installStoreUrl, type InstallStore } from '../../lib/installBrowser'
 import { storeLinkPageForPath } from '../../lib/publicSiteConfig'
 import { capturePublicCta } from '../../lib/productAnalytics'
+import { useSiteChrome } from '../../lib/siteChrome'
 
 export type InstallCtaProps = {
   className?: string
@@ -28,6 +29,7 @@ export function InstallCta({
   store: fixedStore,
   'data-cta': dataCta = 'chrome-install',
 }: InstallCtaProps) {
+  const chrome = useSiteChrome()
   const [detected, setDetected] = useState<InstallStore>(DEFAULT_INSTALL_STORE)
   useEffect(() => {
     if (!fixedStore) setDetected(detectInstallStore())
@@ -49,7 +51,7 @@ export function InstallCta({
       onClick={() => capturePublicCta('install_extension')}
     >
       {icon === 'mark' ? <span className={`${store}-mark`} aria-hidden="true" /> : icon}
-      <span className="install-cta__label">{label === 'short' ? `Add to ${name}` : `Add StreamPulse to ${name}`}</span>
+      <span className="install-cta__label">{label === 'short' ? chrome.installShort(name) : chrome.installLong(name)}</span>
     </a>
   )
 }

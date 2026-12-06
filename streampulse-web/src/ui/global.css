@@ -500,6 +500,14 @@ p.recap-archived {
   gap: 1.5rem;
 }
 
+/* The brand row, with the language button under it (board 6 Dec ★A). */
+.app-footer__start {
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+  min-width: 0;
+}
+
 .app-footer__lead {
   display: flex;
   align-items: center;

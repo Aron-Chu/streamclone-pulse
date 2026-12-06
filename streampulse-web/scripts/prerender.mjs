@@ -133,11 +133,14 @@ const server = await createServer({
   server: { middlewareMode: true, watch: null }, appType: 'custom',
 })
 let prerenderPublicPage, GROWTH_PAGES, GITHUB_REPO_URL, renderAccountShell, resolvePageMetadata
+let LOCALIZED_PAGES, pageAlternates, pageLocale
 try {
   ;({ prerenderPublicPage, GROWTH_PAGES } = await server.ssrLoadModule('/src/prerender.tsx'))
   ;({ GITHUB_REPO_URL } = await server.ssrLoadModule('/src/lib/externalLinks.ts'))
   ;({ renderAccountShell } = await server.ssrLoadModule(accountShellId))
   ;({ resolvePageMetadata } = await server.ssrLoadModule('/src/lib/pageMetadata.ts'))
+  ;({ LOCALIZED_PAGES } = await server.ssrLoadModule('/src/lib/localizedPageMetadata.ts'))
+  ;({ pageAlternates, pageLocale } = await server.ssrLoadModule('/src/lib/siteLocales.ts'))
 } catch (error) {
   await server.close()
   throw error
@@ -153,8 +156,12 @@ const helpPage = {
   canonicalPath: '/help',
 }
 const timestampGuide = GROWTH_PAGES.find((page) => page.path === 'guides/twitch-vod-timestamps')
+// The home page and guides in each other language (src/lib/localizedPageMetadata.ts): es.html,
+// es/guides/twitch-vod-timestamps.html and so on. Each language's pages come from one module.
+for (const page of LOCALIZED_PAGES) publicPageSources[page.path] = `localized/${page.path.split('/')[0]}`
 const routes = [
   ...GROWTH_PAGES,
+  ...LOCALIZED_PAGES.map(({ path, title, description, canonicalPath }) => ({ path, title, description, canonicalPath, robots: 'index,follow' })),
   { ...timestampGuide, path: 'tools/twitch-vod-timestamp-link', robots: 'noindex,nofollow' },
   {
     path: 'supporter/thanks',
@@ -350,6 +357,16 @@ function renderShell(metadata) {
   else html = /<link\s+rel="canonical"[^>]*>/i.test(html)
     ? html.replace(/<link\s+rel="canonical"[^>]*>/i, canonicalTag)
     : html.replace('</head>', `    ${canonicalTag}\n  </head>`)
+  // A translated page names its language, and every version of it lists the others for search
+  // (hreflang, with x-default on English). No one is redirected by country or browser language.
+  if (metadata.canonicalPath != null) {
+    html = html.replace(/<html lang="en">/, `<html lang="${pageLocale(metadata.canonicalPath)}">`)
+    if (metadata.robots === 'index,follow') {
+      const alternates = pageAlternates(metadata.canonicalPath)
+        .map(({ hreflang, path }) => `<link rel="alternate" hreflang="${hreflang}" href="${new URL(path, origin).toString()}" />`)
+      if (alternates.length) html = html.replace('</head>', `    ${alternates.join('\n    ')}\n  </head>`)
+    }
+  }
   if (metadata.path === '') {
     const software = {
       '@context': 'https://schema.org',

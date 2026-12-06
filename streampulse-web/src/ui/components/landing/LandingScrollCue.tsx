@@ -10,7 +10,7 @@ const RISEN_TO = 0.6
  * Under the hero (board extension-brainchat 11-22, ★ A1): a label over a round arrow that takes the visitor to the
  * demo beside Twitch chat and starts it from the top. A plain link to #demo without JavaScript.
  */
-export function LandingScrollCue({ target = 'demo' }: { target?: string }) {
+export function LandingScrollCue({ target = 'demo', label = 'See the extension beside Twitch chat' }: { target?: string; label?: string }) {
   const [gone, setGone] = useState(false)
   const link = useRef<HTMLAnchorElement>(null)
 
@@ -49,7 +49,7 @@ export function LandingScrollCue({ target = 'demo' }: { target?: string }) {
 
   return (
     <a ref={link} className="sl-cue" href={`#${target}`} data-gone={gone ? '' : undefined} onClick={onClick}>
-      <span className="sl-cue__label">See the extension beside Twitch chat</span>
+      <span className="sl-cue__label">{label}</span>
       <span className="sl-cue__btn" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M12 4v15" />

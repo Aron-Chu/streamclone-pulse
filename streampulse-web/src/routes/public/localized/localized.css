@@ -1,0 +1,18 @@
+/* Only the translated pages load this file (LocalizedPages.tsx). English pages are unchanged. */
+
+/* Japanese headings break between phrases, never inside a word (Chrome and Edge; other browsers break as before). */
+:lang(ja) :is(h1, h2, h3) {
+  word-break: auto-phrase;
+}
+
+/* The home page headline marks its own phrase breaks (​ in the Japanese and Chinese copy), so it never splits a word in any browser. */
+:lang(ja) #hero-headline,
+:lang(zh-TW) #hero-headline {
+  word-break: keep-all;
+}
+
+/* The label before the channels to try ("試す", "Experimente") stays on one line on a phone. */
+html:not([lang="en"]) .sl-try__label {
+  flex-shrink: 0;
+  white-space: nowrap;
+}

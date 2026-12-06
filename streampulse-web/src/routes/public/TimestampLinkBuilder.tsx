@@ -4,12 +4,51 @@ import { captureTimestampLinkBuilt } from '../../lib/productAnalytics'
 import { TimestampToolFeedback } from '../../ui/components/TimestampToolFeedback'
 import './growth-guides.css'
 
+/** The builder's words. English by default; a translated guide passes its own. */
+export interface TimestampBuilderCopy {
+  sectionLabel: string
+  videoLabel: string
+  videoHelp: string
+  timeLabel: string
+  timeHelp: string
+  /** For a translated guide: the two input errors, by field. English shows the builder's own messages. */
+  videoError?: string
+  timeError?: string
+  submit: string
+  resultLabel: string
+  resultTitle: (time: string) => string
+  outputLabel: string
+  copy: string
+  open: string
+  copied: string
+  copyFailed: string
+  resultNote: string
+}
+
+export const ENGLISH_TIMESTAMP_BUILDER_COPY: TimestampBuilderCopy = {
+  sectionLabel: 'Timestamp link builder',
+  videoLabel: 'Twitch VOD link or video ID',
+  videoHelp: 'Use the replay’s /videos/ link, not a channel or clip URL.',
+  timeLabel: 'Start time',
+  timeHelp: 'Use h:mm:ss, m:ss, whole seconds, or 1h23m45s. Leave blank to use the link’s existing timestamp. Enter 0 to start at the beginning.',
+  submit: 'Build timestamp link',
+  resultLabel: 'Your timestamp link',
+  resultTitle: time => `Your link starts at ${time}`,
+  outputLabel: 'Timestamped Twitch link',
+  copy: 'Copy link',
+  open: 'Open on Twitch',
+  copied: 'Link copied.',
+  copyFailed: 'Copy is unavailable here. The link is selected; copy it with your browser or keyboard.',
+  resultNote: 'A correctly formatted link can still point to a deleted, unpublished, subscriber-only, or shorter video. Open it on Twitch to verify it before sharing.',
+}
+
 /**
  * The Twitch VOD timestamp link builder: a replay link and a player time in, a
  * clean link out. The replay link and time stay in the browser. The builder
- * does not check that the replay exists.
+ * does not check that the replay exists. A translated guide passes its words
+ * and leaves out the English feedback question.
  */
-export function TimestampLinkBuilder() {
+export function TimestampLinkBuilder({ copy: words = ENGLISH_TIMESTAMP_BUILDER_COPY, feedback = true }: { copy?: TimestampBuilderCopy; feedback?: boolean } = {}) {
   const [video, setVideo] = useState('')
   const [timestamp, setTimestamp] = useState('')
   const [result, setResult] = useState<TimestampLinkResult | null>(null)
@@ -35,37 +74,37 @@ export function TimestampLinkBuilder() {
     try {
       if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable')
       await navigator.clipboard.writeText(result.url)
-      if (generation === copyGeneration.current) { setCopyStatus('Link copied.'); setHasCopied(true) }
+      if (generation === copyGeneration.current) { setCopyStatus(words.copied); setHasCopied(true) }
     } catch {
       if (generation !== copyGeneration.current) return
       output.current?.focus(); output.current?.select()
-      setCopyStatus('Copy is unavailable here. The link is selected; copy it with your browser or keyboard.')
+      setCopyStatus(words.copyFailed)
     }
   }
-  return <section id="builder" className="timestamp-builder" aria-label="Timestamp link builder">
+  return <section id="builder" className="timestamp-builder" aria-label={words.sectionLabel}>
     <form className="timestamp-form" onSubmit={submit} noValidate>
-      <div><label htmlFor="vod-link">Twitch VOD link or video ID</label>
+      <div><label htmlFor="vod-link">{words.videoLabel}</label>
         <input ref={videoInput} id="vod-link" type="text" autoComplete="off" spellCheck={false} maxLength={2048} value={video}
           onChange={event => change(setVideo, event.target.value)} placeholder="https://www.twitch.tv/videos/…"
           aria-invalid={result?.ok === false && result.field === 'video'} aria-describedby={`vod-link-help${result?.ok === false && result.field === 'video' ? ' timestamp-error' : ''}`} />
-        <p id="vod-link-help">Use the replay’s /videos/ link, not a channel or clip URL.</p></div>
-      <div><label htmlFor="vod-time">Start time</label>
+        <p id="vod-link-help">{words.videoHelp}</p></div>
+      <div><label htmlFor="vod-time">{words.timeLabel}</label>
         <input ref={timeInput} id="vod-time" type="text" inputMode="text" autoComplete="off" spellCheck={false} maxLength={64} value={timestamp}
           onChange={event => change(setTimestamp, event.target.value)} placeholder="1:23:45"
           aria-invalid={result?.ok === false && result.field === 'time'} aria-describedby={`vod-time-help${result?.ok === false && result.field === 'time' ? ' timestamp-error' : ''}`} />
-        <p id="vod-time-help">Use h:mm:ss, m:ss, whole seconds, or 1h23m45s. Leave blank to use the link’s existing timestamp. Enter 0 to start at the beginning.</p></div>
-      {result?.ok === false ? <p id="timestamp-error" role="alert" className="timestamp-form__error">{result.message}</p> : null}
-      <button type="submit" className="btn btn-primary">Build timestamp link</button>
+        <p id="vod-time-help">{words.timeHelp}</p></div>
+      {result?.ok === false ? <p id="timestamp-error" role="alert" className="timestamp-form__error">{(result.field === 'video' ? words.videoError : words.timeError) ?? result.message}</p> : null}
+      <button type="submit" className="btn btn-primary">{words.submit}</button>
     </form>
-    {result?.ok ? <section className="timestamp-result" aria-label="Your timestamp link" aria-live="polite">
-      <h2>Your link starts at {result.displayTime}</h2>
-      <label htmlFor="timestamp-result">Timestamped Twitch link</label>
+    {result?.ok ? <section className="timestamp-result" aria-label={words.resultLabel} aria-live="polite">
+      <h2>{words.resultTitle(result.displayTime)}</h2>
+      <label htmlFor="timestamp-result">{words.outputLabel}</label>
       <input ref={output} id="timestamp-result" readOnly value={result.url} onFocus={event => event.currentTarget.select()} />
-      <div className="public-document__actions"><button ref={copyButton} type="button" className="btn btn-secondary" onClick={copy}>Copy link</button>
-        <a className="btn btn-secondary" href={result.url} target="_blank" rel="noopener noreferrer">Open on Twitch</a></div>
+      <div className="public-document__actions"><button ref={copyButton} type="button" className="btn btn-secondary" onClick={copy}>{words.copy}</button>
+        <a className="btn btn-secondary" href={result.url} target="_blank" rel="noopener noreferrer">{words.open}</a></div>
       <p role="status">{copyStatus}</p>
-      <p>A correctly formatted link can still point to a deleted, unpublished, subscriber-only, or shorter video. Open it on Twitch to verify it before sharing.</p>
+      <p>{words.resultNote}</p>
     </section> : null}
-    {hasCopied ? <TimestampToolFeedback returnFocus={() => (copyButton.current ?? videoInput.current)?.focus()} /> : null}
+    {feedback && hasCopied ? <TimestampToolFeedback returnFocus={() => (copyButton.current ?? videoInput.current)?.focus()} /> : null}
   </section>
 }

@@ -1,6 +1,6 @@
 ﻿import { useEffect, useMemo, useRef } from 'react'
 import { Link } from 'react-router-dom'
-import { lazy, Suspense, useState, type ReactNode, type RefObject } from 'react'
+import { lazy, useState, type RefObject } from 'react'
 import { ArrowRight, LineChart } from 'lucide-react'
 import '../../ui/tokens.css'
 import '../../ui/components/landing/landing.css'
@@ -24,53 +24,13 @@ import { createHubV5SearchStore, HubV5SearchContext, useHubV5SearchStore } from 
 
 import { LandingScrollCue } from '../../ui/components/landing/LandingScrollCue'
 import { LandingInTheWorks } from './LandingInTheWorks'
+import { DeferredDemo, useHeroButtonsInView } from '../../ui/components/landing/landingShared'
 
 // The demo beside Twitch chat (board extension-brainchat 11-22, ★ E1): its code, and the stream's three.js after it,
 // load only when the section comes into view.
 const LandingBesideChat = lazy(() => import('../../ui/components/landing/besideChat/LandingBesideChat').then(module => ({ default: module.LandingBesideChat })))
 
-/** Heavy illustrative UI loads near its section, not on every public route. */
-function DeferredDemo({ children }: { children: ReactNode }) {
-  const host = useRef<HTMLDivElement>(null)
-  const [visible, setVisible] = useState(false)
-  useEffect(() => {
-    if (!host.current || typeof IntersectionObserver === 'undefined') { setVisible(true); return }
-    const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) { setVisible(true); observer.disconnect() }
-    }, { rootMargin: '0px' })
-    observer.observe(host.current)
-    return () => observer.disconnect()
-  }, [])
-  const fallback = <p className="sl-demo-placeholder">A short demo of the extension beside Twitch chat: chat floods, Pulse marks the spike and jumps the video to just before it. It plays when this section is in view and JavaScript is available.</p>
-  return <div ref={host}><Suspense fallback={fallback}>{visible ? children : fallback}</Suspense></div>
-}
-
 const NO_LIVE: readonly HubLiveChannel[] = []
-
-/**
- * Whether the hero's own buttons are on screen below the header. While they
- * are, the header's step back, so the page shows one of each at a time
- * (11-01). On at first paint, which is the top of the page.
- */
-function useHeroButtonsInView(mainRef: RefObject<HTMLElement | null>): boolean {
-  const [inView, setInView] = useState(true)
-  useEffect(() => {
-    const targets = Array.from(mainRef.current?.querySelectorAll<HTMLElement>('.sl-hero__actions') ?? [])
-    if (!targets.length || typeof IntersectionObserver === 'undefined') { setInView(false); return }
-    const header = document.querySelector('.site-header')?.getBoundingClientRect().height ?? 0
-    const showing = new Set<Element>()
-    const io = new IntersectionObserver((entries) => {
-      for (const entry of entries) {
-        if (entry.isIntersecting) showing.add(entry.target)
-        else showing.delete(entry.target)
-      }
-      setInView(showing.size > 0)
-    }, { rootMargin: `${-Math.round(header)}px 0px 0px 0px` })
-    targets.forEach((el) => io.observe(el))
-    return () => io.disconnect()
-  }, [mainRef])
-  return inView
-}
 
 /**
  * Docks the hero's search in the header once the field has gone up under it, as the hub's

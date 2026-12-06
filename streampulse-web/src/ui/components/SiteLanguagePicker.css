@@ -1,0 +1,137 @@
+/* The footer's language button and its menu (board 6 Dec ★A). Its own classes,
+   like Analytics preferences: the home and analytics pages have no .app-shell
+   utilities. The doubled class outranks .app-shell's link rules. */
+.language-picker {
+  position: relative;
+  font-size: 0.82rem;
+}
+
+.language-picker > .language-picker__button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  box-sizing: border-box;
+  width: fit-content;
+  height: 36px;
+  padding: 0 0.7rem;
+  border-radius: var(--radius-button);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  color: #d4d4d8;
+  cursor: pointer;
+  font-weight: 600;
+  list-style: none;
+}
+
+.language-picker > .language-picker__button::-webkit-details-marker {
+  display: none;
+}
+
+.language-picker > .language-picker__button:hover {
+  color: #fff;
+}
+
+.language-picker svg {
+  flex: none;
+}
+
+.language-picker .language-picker__chevron,
+.language-picker__row svg {
+  color: #a1a1aa;
+}
+
+.language-picker[open] .language-picker__chevron {
+  rotate: 180deg;
+}
+
+.language-picker .language-picker__button:focus-visible,
+.language-picker .language-picker__row:focus-visible {
+  outline: 2px solid #c4b5fd;
+  outline-offset: 3px;
+}
+
+.language-picker__menu {
+  position: absolute;
+  z-index: 60;
+  bottom: calc(100% + 8px);
+  left: 0;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: 236px;
+  max-width: min(320px, calc(100vw - 2rem));
+  padding: 6px;
+  border: 1px solid #33333e;
+  border-radius: 12px;
+  background: #101016;
+  box-shadow: 0 18px 40px -16px rgba(0, 0, 0, 0.85);
+  line-height: 1.25;
+  text-align: left;
+}
+
+.language-picker .language-picker__head {
+  margin: 0;
+  padding: 8px 10px 7px;
+  color: #8e8e96;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.language-picker__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.language-picker .language-picker__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: #e4e4e7;
+  font-size: 14px;
+  font-weight: 550;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.language-picker a.language-picker__row:hover {
+  background: var(--bg-card-hover);
+  color: #fff;
+}
+
+.language-picker .language-picker__row[aria-current="page"] {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+.language-picker__name {
+  flex: 1;
+}
+
+.language-picker__hint {
+  color: #8e8e96;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+@media (max-width: 560px) {
+  .language-picker > .language-picker__button {
+    height: 44px;
+  }
+
+  .language-picker .language-picker__row {
+    min-height: 44px;
+  }
+
+  .language-picker__menu {
+    min-width: 250px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .language-picker > .language-picker__button,
+  .language-picker a.language-picker__row {
+    transition: color 140ms ease, background-color 140ms ease;
+  }
+}
