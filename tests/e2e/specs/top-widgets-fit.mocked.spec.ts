@@ -4,12 +4,14 @@ import type { Locator, Page, Worker } from '@playwright/test'
 import { test, expect } from '../helpers/testFixtures.ts'
 import { PULSE_ROOT_ID, waitForPulseRoot } from '../helpers/assertions.ts'
 import { openTwitchChannel } from '../helpers/mockTwitch.ts'
+import { loadTwitchInter } from '../helpers/twitchInter.ts'
 import { TOP_SMALL, TOP_WIDE, type TopWidget } from '../../../src/shared/topSlotContract.ts'
 
 /**
  * ★G1 guard: at 340 px, every widget on the top, and each small one in the
  * left half and the right half, shows all of its words, with long but real
  * data. So do the gallery's tiles. Only the Chat line may shorten its words.
+ * Words are measured in Inter, the font Twitch gives the panel.
  */
 
 /** Where to keep a shot of each top (top-fit-*.png); unset, none are kept. */
@@ -91,6 +93,7 @@ for (const variant of VARIANTS) {
     const page = extension.page
     await page.setViewportSize({ width: 1440, height: 1200 })
     await openTwitchChannel(page)
+    await loadTwitchInter(page)
     await waitForPulseRoot(page)
     const root = page.locator(`#${PULSE_ROOT_ID}`)
     await expect(root.locator('.pulse-chart-island')).toBeVisible()

@@ -1,3 +1,4 @@
+import { JSDOM } from 'jsdom'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { ExtensionPeak, ExtensionRollup, PulsePayload } from '../src/shared/messages.ts'
@@ -268,7 +269,7 @@ describe('LiveStatsBand chart layout', () => {
       />,
     )
     // Each digit of a number is its own element (it rolls when it changes).
-    expect(markup.replace(/<[^>]+>/g, '')).toContain('1,200')
+    expect(new JSDOM(markup).window.document.body.textContent).toContain('1,200')
     expect(markup).toContain('unknown · 5m')
     expect(markup).not.toContain('5m · unavailable')
   })

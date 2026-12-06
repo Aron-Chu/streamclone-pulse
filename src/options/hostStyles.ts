@@ -55,7 +55,7 @@ const hostStyles = `
   .pulse-supporter-settings .pulse-section-card { grid-template-columns: minmax(0, 1fr); }
   .pulse-supporter-settings p { margin: 0; line-height: 1.6; }
   /* One Supporter journey card: progress, status, facts, one primary action. */
-  .pulse-journey { display: grid; gap: 12px; min-width: 0; min-height: 72px; }
+  .pulse-journey { display: grid; gap: 12px; min-width: 0; min-height: 72px; overflow-wrap: anywhere; }
   .pulse-journey-status { display: grid; gap: 6px; min-width: 0; }
   .pulse-journey-title { font-size: 15px; }
   .pulse-journey-notice { padding: 8px 10px; border: 1px solid ${theme.border}; border-radius: 8px; background: ${theme.bgCanvas}; color: ${theme.textSecondary}; font-size: 12px; }

@@ -122,6 +122,40 @@ describe('My Moments on the StreamPulse page (★M1)', () => {
     expect(cards()).toHaveLength(3)
   })
 
+  it('opens a ··· menu above its ··· when, under it, the menu would run past the bottom', async () => {
+    await render(recording(createDemoSnapshot('ready')).repository)
+    // jsdom has no layout: the page is 800 tall, the ··· 600 down, and a menu under it 220 tall.
+    const height = vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(800)
+    const opener = more('Halloween')!
+    vi.spyOn(opener, 'getBoundingClientRect').mockReturnValue(DOMRect.fromRect({ x: 300, y: 600, width: 28, height: 24 }))
+    const box = vi.spyOn(HTMLDivElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLDivElement) {
+      const top = Number.parseFloat(this.style.top)
+      return DOMRect.fromRect({ x: 200, y: Number.isFinite(top) ? top : 380, width: 132, height: 220 })
+    })
+    try {
+      await press(opener)
+      expect(menu()!.style.top).toBe('')
+      expect(menu()!.style.bottom).toBe('204px')
+      expect(document.activeElement).toBe(item('Edit note'))
+    } finally { box.mockRestore(); height.mockRestore() }
+  })
+
+  it('keeps a ··· menu open through a scroll that leaves its ··· in place, and closes it once the ··· moves', async () => {
+    await render(recording(createDemoSnapshot('ready')).repository)
+    const opener = more('Halloween')!
+    let top = 600
+    const rect = vi.spyOn(opener, 'getBoundingClientRect').mockImplementation(() => DOMRect.fromRect({ x: 300, y: top, width: 28, height: 24 }))
+    try {
+      await press(opener)
+      expect(menu()).not.toBeNull()
+      await act(async () => { window.dispatchEvent(new Event('scroll')) })
+      expect(menu()).not.toBeNull()
+      top = 560
+      await act(async () => { window.dispatchEvent(new Event('scroll')) })
+      expect(menu()).toBeNull()
+    } finally { rect.mockRestore() }
+  })
+
   it('hands focus back to the ··· on a Tab that would leave its menu', async () => {
     // The menu sits at the end of the page: leaving it would land on the footer, or out of the page.
     const tab = (shiftKey: boolean) => act(async () => {

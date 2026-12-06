@@ -211,12 +211,15 @@ export type Faces = {
 /** A widget's face in the top, and the two lines of its gallery tile. */
 type Face = { top: ReactNode; l1: ReactNode; l2: ReactNode }
 
-/** Up to this many letters the lead emote's name keeps "led" (measured at 340 px: "led" fits beside six letters). */
-const LED_MAX = 6
-/** Past this many letters the name is left out (the picture on the left still shows it), so the age always fits at 340 px. */
-const NAME_MAX = 10
+/** Up to this many letters the lead emote's name keeps "led" (measured in Inter, Twitch's font, at 340 px: with a two-digit hour "led" fits beside most two-letter names). */
+const LED_MAX = 2
 /**
- * "Pog led · 23m ago", "peepoHappy · 23m ago", or just "23m ago" for a longer
+ * Past this many letters the name is left out (the picture on the left still shows it). Measured in Inter at
+ * 340 px: most four-letter names, such as KEKW, fit beside "· 59m ago"; a wide one such as WWWW shrinks with "…".
+ */
+const NAME_MAX = 4
+/**
+ * "EZ led · 23m ago", "KEKW · 23m ago", or just "23m ago" for a longer
  * name (its full name in the picture's title and label). The age is never cut.
  */
 const spikeNote = (lead: TubeEmote | undefined, age: string | false): ReactNode => {
@@ -258,7 +261,7 @@ export function face(id: TopWidget, x: Faces): Face {
   const minute = lastFinished(payload)
   const minuteEnd = (offset: number): number => Date.parse(payload.startedAt ?? '') + (offset + 60) * 1000
   const emotes = emoteRows(minute?.topEmotes, backendUrl).filter(row => row.src)
-  const at = minute ? `Last minute · ${streamClock(minute.offsetSeconds)}` : WAIT
+  const at = minute ? `Last min · ${streamClock(minute.offsetSeconds)}` : WAIT
   /** How old Right now's count is: the live snapshot's age, or the end of the last minute with viewers. */
   const viewerAge = (v: TopViewers): string => {
     if (v.ageSeconds != null) return ago(v.ageSeconds)

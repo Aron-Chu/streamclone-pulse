@@ -1498,7 +1498,7 @@ export const shadowStyles = `
   .pulse-top-name { font-size: 13px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .pulse-top-mut, .pulse-top-link { color: ${theme.textMuted}; font-size: 11.5px; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pulse-top-end { margin-left: auto; }
-  /* Latest spike: the time, the emote's name and Jump stay whole; only "led · 23m ago" shortens. */
+  /* Latest spike: the time, the age and Jump stay whole; only an emote name too wide for its room shortens, with "…". */
   .pulse-top-fix { flex: none; }
   .pulse-top-note { align-items: center; display: flex; min-width: 0; overflow: hidden; white-space: nowrap; }
   .pulse-top-face .pulse-top-note { color: ${theme.textMuted}; font-size: 11.5px; font-weight: 600; }

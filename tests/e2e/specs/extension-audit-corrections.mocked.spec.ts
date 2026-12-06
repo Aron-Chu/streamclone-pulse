@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { test, expect } from '../helpers/testFixtures.ts'
 import { openTwitchChannel, openTwitchVod } from '../helpers/mockTwitch.ts'
+import { loadTwitchInter } from '../helpers/twitchInter.ts'
 import { waitForPulseRoot } from '../helpers/assertions.ts'
 
 // Real built extension on the existing intercepted Twitch/API fixtures only.
@@ -226,6 +227,7 @@ for (const width of [260, 218]) for (const images of ['loaded', 'refused'] as co
 
 // A locked minute's Now header is its time and "Back to now", inside the island
 // in every layout; a minute with no record says "Not recorded" once, on the figures' line.
+// Its words are measured in Inter, the font Twitch gives the panel.
 for (const layout of [
   { name: 'sidebar 340', size: { width: 1100, height: 851 }, storage: { overlayPlacement: 'sidebar', overlayMode: 'expanded', sidebarTab: 'pulse' } },
   { name: 'floating below 1024x768', size: { width: 1024, height: 768 }, storage: { overlayPlacement: 'bottom', overlayMode: 'expanded' } },
@@ -255,6 +257,7 @@ for (const layout of [
     const page = extension.page
     await page.setViewportSize(layout.size)
     await openTwitchChannel(page)
+    await loadTwitchInter(page)
     await waitForPulseRoot(page)
     const root = page.locator('#streamclone-pulse-root'), chart = root.locator('svg[data-testid="pulse-overview-chart"]').first()
     const island = root.locator('.pulse-now-island'), back = root.locator('.pulse-now-back'), plot = chart.locator('[data-chart-scrubber="true"]').first()
@@ -359,6 +362,7 @@ for (const size of [{ width: 1024, height: 768 }, { width: 1440, height: 900 }])
     const page = extension.page
     await page.setViewportSize(size)
     await openTwitchChannel(page)
+    await loadTwitchInter(page)
     await waitForPulseRoot(page)
     const root = page.locator('#streamclone-pulse-root'), chart = root.locator('svg[data-testid="pulse-overview-chart"]').first()
     await expect(chart).toBeVisible()

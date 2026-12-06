@@ -55,7 +55,7 @@ describe('popup emote row (MO8)', () => {
     ])
     // No animated source anywhere in the row.
     const srcs = Array.from(container!.querySelectorAll('img'), img => img.getAttribute('src') ?? '')
-    expect(srcs.some(src => /betterttv|\/animated\/|evil\.example|\/default\/|\/2x\.webp$/.test(src))).toBe(false)
+    expect(srcs.some(src => /betterttv|\/animated\/|evil\.example|\/default\//.test(src) || src.endsWith('/2x.webp'))).toBe(false)
     expect(ticks.map(tick => tick.textContent)).toEqual(['KEKW×900', 'catJAM×800', 'ffzDance×700', 'ffzPlain×600', 'Mystery×500', 'Kappa×400'])
   })
 

@@ -39,7 +39,9 @@ test('the gear opens the Settings window beside the panel, on Panel with the pan
       expect(Math.abs(box.x + box.width + 12 - shell.x), `beside the panel at ${width}`).toBeLessThanOrEqual(2)
       expect(box.width).toBeLessThanOrEqual(820)
     } else {
-      expect(Math.abs(box.x + box.width / 2 - width / 2), `centred at ${width}`).toBeLessThanOrEqual(2)
+      // Centred in the visible width: Linux keeps a classic scrollbar beside the page.
+      const visibleWidth = await page.evaluate(() => document.documentElement.clientWidth)
+      expect(Math.abs(box.x + box.width / 2 - visibleWidth / 2), `centred at ${width}`).toBeLessThanOrEqual(2)
     }
     expect(box.x).toBeGreaterThanOrEqual(0)
     expect(box.y).toBeGreaterThanOrEqual(0)

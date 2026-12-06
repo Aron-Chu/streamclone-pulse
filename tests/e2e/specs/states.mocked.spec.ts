@@ -717,6 +717,9 @@ test.describe('extension mocked states', () => {
     // Soft, like the emote-picker set: the test still fails on any mismatch, but one
     // run records the actual PNG of all three settings-page captures, so a baseline
     // refresh never has to stop at the first stale one.
+    // Pin the scroll to the end first. Closing the older release's reveal shrinks
+    // the page, and two CI tries of one head stopped about 290 px apart.
+    await workspace.locator('.pulse-sw-page').evaluate(element => { element.scrollTop = element.scrollHeight })
     await expect.soft(host.locator('.pulse-host')).toHaveScreenshot('full-settings-changelog-v028.png', {
       animations: 'disabled',
       caret: 'hide',

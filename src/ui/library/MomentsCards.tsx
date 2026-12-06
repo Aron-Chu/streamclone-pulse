@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { PulseThemedSelect } from '../PulseThemedSelect.tsx'
 import { Card, minuteKey, PastRow, type Minute } from '../myMomentsCards.tsx'
@@ -135,17 +135,39 @@ export function MomentsCards({ snapshot, clock, busy, contexts, presentations, l
       if (!(event.target as Element).closest?.('.pulse-mm-menu') && event.target !== menu.opener) setMenu(null)
     }
     const close = () => setMenu(null)
+    // A scroll closes the menu only once it has moved its ···, so the menu would float away from it.
+    // A scroll event that lands just after opening (the scroll that brought the ··· into view,
+    // or the page keeping its place) leaves the ··· where it was, and the menu stays.
+    const at = menu.opener.getBoundingClientRect()
+    const onScroll = () => {
+      const now = menu.opener.getBoundingClientRect()
+      if (Math.abs(now.top - at.top) > 1 || Math.abs(now.left - at.left) > 1) setMenu(null)
+    }
     document.addEventListener('keydown', onKey)
     document.addEventListener('pointerdown', onDown, true)
-    window.addEventListener('scroll', close, { capture: true, passive: true })
+    window.addEventListener('scroll', onScroll, { capture: true, passive: true })
     window.addEventListener('resize', close)
     return () => {
       document.removeEventListener('keydown', onKey)
       document.removeEventListener('pointerdown', onDown, true)
-      window.removeEventListener('scroll', close, { capture: true })
+      window.removeEventListener('scroll', onScroll, { capture: true })
       window.removeEventListener('resize', close)
     }
   }, [menu])
+  // Opened under its ··· but running past the bottom, the menu goes above it when there is more
+  // room there: its last item can't be reached by scrolling. Its real height decides, not the guess in toggleMenu.
+  useLayoutEffect(() => {
+    const box = menuBox.current
+    if (!menu || !box || menu.style.top == null) return
+    const view = document.documentElement
+    const placed = box.getBoundingClientRect()
+    if (placed.bottom <= view.clientHeight) return
+    const opener = menu.opener.getBoundingClientRect()
+    const above = opener.top - 4
+    if (above < placed.height && above <= view.clientHeight - opener.bottom - 4) return
+    const bottom = view.clientHeight - opener.top + 4
+    setMenu(current => current?.key === menu.key ? { ...current, style: { bottom, right: current.style.right } } : current)
+  }, [menu?.key])
   // Focus goes into a ··· menu as it opens.
   useEffect(() => { if (menu) menuBox.current?.querySelector<HTMLElement>('button, a')?.focus({ preventScroll: true }) }, [menu?.key])
 

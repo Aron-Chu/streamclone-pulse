@@ -720,25 +720,26 @@ describe('the seventeen widgets', () => {
   it('picks the latest spike by offset, and counts spikes over the whole stream', () => {
     expect(latestSpike(spikes)?.offsetSeconds).toBe(480)
     expect(latestSpike([])).toBeUndefined()
-    expect(text('spike')).toEqual({ top: 'Spike at 0:08Pog led · 3m agoJump ›', l1: 'Spike at 0:08', l2: 'Pog led · 3m ago' })
+    expect(text('spike')).toEqual({ top: 'Spike at 0:08Pog · 3m agoJump ›', l1: 'Spike at 0:08', l2: 'Pog · 3m ago' })
+    expect(text('spike', faces({ spikes: [point(480, 'EZ')] }))).toMatchObject({ l2: 'EZ led · 3m ago' })
     expect(text('spikes')).toMatchObject({ top: '3spikes', l2: 'Whole stream' })
     expect(text('spikes', faces({ spikes: [] }))).toMatchObject({ top: '0none yet', l2: 'None yet' })
     expect(text('spike', faces({ spikes: [] }))).toMatchObject({ top: 'No spikes yet this stream', l1: '—' })
   })
 
-  it('keeps the spike time, the age and Jump whole: "led" goes past six letters, the name past ten', () => {
-    // Up to ten letters the name stays, without "led".
-    const ten = faces({ spikes: [point(480, 'peepoHappy')] })
-    expect(text('spike', ten)).toEqual({ top: 'Spike at 0:08peepoHappy · 3m agoJump ›', l1: 'Spike at 0:08', l2: 'peepoHappy · 3m ago' })
+  it('keeps the spike time, the age and Jump whole: "led" goes past two letters, the name past four', () => {
+    // Up to four letters the name stays, without "led".
+    const four = faces({ spikes: [point(480, 'KEKW')] })
+    expect(text('spike', four)).toEqual({ top: 'Spike at 0:08KEKW · 3m agoJump ›', l1: 'Spike at 0:08', l2: 'KEKW · 3m ago' })
     const top = host.querySelector('.t')!
     expect(top.querySelector('.pulse-top-name')!.classList.contains('pulse-top-fix')).toBe(true)
-    expect(top.querySelector('.pulse-top-note > .pulse-top-fix')!.textContent).toBe('peepoHappy')
+    expect(top.querySelector('.pulse-top-note > .pulse-top-fix')!.textContent).toBe('KEKW')
     expect(top.querySelector('.pulse-top-note > .pulse-top-rest')!.textContent).toBe(' · 3m ago')
-    expect(top.querySelector('.pulse-top-emote')!.getAttribute('title')).toBe('peepoHappy')
+    expect(top.querySelector('.pulse-top-emote')!.getAttribute('title')).toBe('KEKW')
   })
 
-  for (const name of ['catJAMparty', 'HyperMegaLongEmoteName']) {
-    it(`past ten letters (${name.length}) only the name text goes: the picture on the left stays, on the face and in the tile`, () => {
+  for (const name of ['Kappa', 'peepoHappy', 'HyperMegaLongEmoteName']) {
+    it(`past four letters (${name.length}) only the name text goes: the picture on the left stays, on the face and in the tile`, () => {
       const long = faces({ spikes: [point(480, name)] })
       // "[picture] Spike at 0:08 · 3m ago · Jump": no name text anywhere, the age whole.
       expect(text('spike', long)).toEqual({ top: 'Spike at 0:083m agoJump ›', l1: 'Spike at 0:08', l2: '3m ago' })
@@ -835,7 +836,7 @@ describe('the seventeen widgets', () => {
   })
 
   it('shows the top emotes of the last minute and of the stream so far', () => {
-    expect(text('top')).toMatchObject({ top: '92Last minute · 0:09', l2: 'Last minute · 0:09' })
+    expect(text('top')).toMatchObject({ top: '92Last min · 0:09', l2: 'Last min · 0:09' })
     expect(text('sofar')).toMatchObject({ top: '4.1K1.9KThis stream', l2: 'This stream so far' })
     expect(text('top', faces({ payload: early }))).toMatchObject({ top: 'Waiting for the first minute', l1: '—' })
     expect(text('sofar', faces({ payload: early }))).toMatchObject({ top: 'No emotes counted yet', l1: '—' })
