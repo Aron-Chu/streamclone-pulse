@@ -55,7 +55,7 @@ export default function Privacy() {
         <header>
           <h1>Privacy Policy</h1>
           <p className="doc__meta">
-            Last updated: December 2, 2026 · Applies to <code>streampulse.stream</code> and the StreamPulse browser extension (Chrome, Brave, Edge and Firefox).
+            Last updated: December 6, 2026 · Applies to <code>streampulse.stream</code> and the StreamPulse browser extension (Chrome, Brave, Edge and Firefox).
           </p>
         </header>
 
@@ -499,13 +499,15 @@ export default function Privacy() {
           </li>
           <li>
             <strong>Extension IndexedDB</strong> (<code>pulse-my-moments-v1</code>) — My Moments data
-            kept only in this browser profile: the moments you watch when you turn on history (off by
+            kept in this browser profile: the moments you watch when you turn on history (off by
             default, kept for the retention period you choose), the notes you add to saved moments, and
             bookmarks you save while no account is linked (channel, stream or VOD, time offset and label).
-            None of it is uploaded to StreamPulse or synced through your browser profile, and incognito
-            windows neither read it nor add to it. Removing a save, clearing history in My Moments or
-            uninstalling the extension deletes it. Bookmarks saved while an account is linked are
-            stored by StreamPulse with that account.
+            These records do not sync through your browser profile. If you previously linked a StreamPulse
+            account in Chrome or Edge and turn on account history sync, eligible watched jumps are also
+            sent to StreamPulse when the service supports sync. Notes and saved pictures stay in this browser.
+            Incognito windows neither read these records nor add to them. Removing a save, clearing
+            history in My Moments or uninstalling the extension deletes the local copy. Bookmarks saved while
+            an account is linked are stored by StreamPulse with that account.
           </li>
           <li>
             <strong>Portal localStorage</strong> — stores public hub/analytics cache entries keyed by
