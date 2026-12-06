@@ -171,7 +171,7 @@ describe('0.3.0 release notes', () => {
   it('is the current version, released on the tag day, and passes the store packaging gate', () => {
     expect(releaseNotes.currentVersion).toBe('0.3.0')
     // releasedAt is the UTC day the v0.3.0 tag is signed; the signing script refuses any other day.
-    expect(entry('0.3.0')).toMatchObject({ status: 'released', releasedAt: '2026-12-07' })
+    expect(entry('0.3.0')).toMatchObject({ status: 'released', releasedAt: '2026-12-06' })
     const store = evaluateReleaseNotesGate({ notes: releaseNotes, version: '0.3.0', storeTarget: true })
     expect(store.uploadable).toBe(true)
     expect(store.publishable).toBe(true)
