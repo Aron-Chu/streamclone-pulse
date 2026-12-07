@@ -338,6 +338,12 @@ export interface HubActivityPoint {
   bucketComplete?: boolean
   /** Highest-count emotes for the bucket (top 10 for inspector; chart tooltip slices to 3). */
   topEmotes?: HubBucketEmote[]
+  /**
+   * The bucket's top emotes include chat refilled from VODs after an outage, so
+   * those counts are lower bounds (only channels that left a VOD count). The
+   * chat and provider totals stay live-only.
+   */
+  refilled?: boolean
 }
 
 export interface HubActivity {
@@ -1315,6 +1321,7 @@ function normalizeActivityPoints(points: HubActivityPoint[] | undefined): HubAct
           ? point.gapKind.trim()
           : undefined,
       bucketComplete: point.bucketComplete,
+      refilled: point.refilled === true ? true : undefined,
       topEmotes: Array.isArray(point.topEmotes)
         ? point.topEmotes
             .filter((e) => e && typeof e.name === 'string' && e.name.length > 0)

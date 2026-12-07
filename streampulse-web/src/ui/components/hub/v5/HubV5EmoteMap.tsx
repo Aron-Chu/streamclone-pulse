@@ -18,40 +18,41 @@
  * and glides what moved on a spring; another window, or a poll that would move
  * most tiles far, fades to the new layout instead.
  * Under the map, the ten most used emotes with the last hour against their own
- * pace as a change chip. A click on a tile or a row selects the emote (C1,
- * 10-30 board): the list turns into its uses per interval with the busiest one
- * marked, the streams in that interval that had it in their top 3 (one
- * hub/moments read, cached), then the hub's live moments it led; each row
- * opens its minute in Moments. Hover (or focus) shows an emote's numbers;
+ * pace as a change chip. A click on a tile or a row selects the emote (1C + G1,
+ * emote lock board, 7 Dec): the list turns into the window as thin rows of real
+ * time, a cell per interval tinted by the emote, with its honesty marks, beside
+ * its top games and chat languages (one public read per window, cached); the
+ * chats behind it are one link away in Moments. Hover (or focus) shows an emote's numbers;
  * arrow keys move to the nearest tile, Home and End to the ends, with one tab
  * stop. The window chips (W1, 10-30 board) re-cut the tiles from the same
  * answer; Taller map gives 1.8 times the height.
  */
-import { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent as ReactFocusEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { memo, useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent as ReactFocusEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { listenClickOff } from '../../../../lib/clickOff'
 import { sanitizeEmoteImageUrl } from '../../../../lib/emoteAssetUrl'
-import { useMomentProfiles } from '../../../../hooks/useMomentProfiles'
-import { loadHubIntervalMoments, readHubIntervalMoments, type HubIntervalMomentsState, type HubIntervalRequest } from '../../../../lib/hubIntervalMoments'
+import { findHubEmoteWhere, loadHubEmoteWhere, readHubEmoteWhere, type PublicHubEmoteWhere } from '../../../../lib/hubEmoteWhere'
 import type { HubApiWindow } from '../../../../lib/hubWindows'
 import { measureTextWidth } from '../../../../lib/textWidth'
 import type { HubActivityPoint, HubEmote, HubLivePulseMoment } from '../../../../lib/publicHub'
 import { useMatchMedia } from '../../../hooks/useMatchMedia'
 import { HubToggletip } from '../d3/HubToggletip'
-import { HubV5Avatar } from './HubV5Avatar'
 import { HubV5Icon } from './HubV5Icon'
+import { GameArt } from './HubV5Rack'
 import {
   EMOTE_ZOOM_MAX,
   MAP_VIEW_1X,
   NO_TILE_FITS,
   clampMapView,
-  emoteAxisTicks,
-  emoteBurst,
-  burstPinLabels,
-  emoteBarWords,
+  dayCellLevel,
+  dayGridAt,
+  dayGridCellAt,
+  dayGridDuration,
+  dayGridGapRun,
+  dayRowSpan,
   emoteChange,
-  emoteDrivers,
+  emoteDayGrid,
   animatedFlagsFromKey,
   animatedFlagsKey,
   emoteFlagKey,
@@ -64,12 +65,10 @@ import {
   emoteMapNext,
   emoteMapTip,
   emoteMapValue,
-  emoteMomentRows,
-  emoteNiceTop,
   emoteSharePct,
+  emoteTintFromPixels,
+  emoteTintRamp,
   emotePerMinute,
-  emoteSpanWords,
-  emoteSpike,
   emoteWindowWords,
   fieldMapView,
   findMapEmote,
@@ -85,10 +84,9 @@ import {
   tileMapView,
   tilePicUrl,
   zoomMapAt,
-  type EmoteBurst,
+  type DayCell,
+  type DayGrid,
   type EmoteChange,
-  type EmoteDriver,
-  type EmoteSpike,
   type HubEmoteAgg,
   type HubEmoteMapData,
   type HubEmoteWindow,
@@ -101,8 +99,7 @@ import {
   type Rect,
   type TileFit,
 } from './hubV5EmoteMapModel'
-import { feedAgo } from './hubV5FeedModel'
-import { formatHubInt, formatHubMultiplier, hubClock, momentHref, momentRowAria, momentRowKey, momentRowsV5 } from './hubV5Model'
+import { formatHubInt, hubClock, momentRowsV5 } from './hubV5Model'
 import { isFocusVisible, placeHubV5Card } from './hubV5HoverCard'
 
 const H_ID = 'hv5-te-h'
@@ -440,378 +437,392 @@ function EmoteCard({ a, data, win, total }: { a: HubEmoteAgg; data: HubEmoteMapD
   )
 }
 
-const CHART_H = 100
+/** 1C's rows: 8 px tall on a 17 px pitch, as on the board ("bars don't need to be so fat"). */
+const ROW_H = 8
+const ROW_PITCH = 17
+/** The colour steps a count falls in, low to high (k^0.75 of the busiest). */
+const STEPS = 8
+
+const rectPath = (x: number, y: number, w: number, h: number) => `M${x.toFixed(2)} ${y.toFixed(2)}h${w.toFixed(2)}v${h}h${(-w).toFixed(2)}z`
 
 /**
- * C1's timeline as a chart (4A, 11-22; Aron: "4a looks fine"): a bar per
- * interval of the window in uses a minute, on a scale whose top is a round rate,
- * round times under it, a faint tick where it made no top 10 and nothing where
- * the hub sent no list. L1 (1 Dec): one line above it says what the bars are and
- * the busiest rate and time, and the busiest bar is the accent. A pointer or the
- * arrow keys (Home, End) read one bar out in the line under it; the keys also say
- * it to screen readers.
+ * The rows' ramp from the emote's own picture (1C, "tinted by the emote"): one
+ * 16-pixel read of the small picture, kept for the tab. A picture its host
+ * serves without CORS, a grey one, or no canvas keeps the amber ramp the CSS
+ * sets; the picture itself is never drawn here.
  */
-function SpikeChart({ spike, data, view, name, windowWords, busiest, fresh }: {
-  spike: EmoteSpike
+const tintCache = new Map<string, { lo: string; hi: string } | null>()
+function useEmoteTint(url: string | undefined): { lo: string; hi: string } | null {
+  const src = url ? sanitizeEmoteImageUrl(emoteImageAt(url, 28)) : ''
+  const [got, setGot] = useState<{ src: string; ramp: { lo: string; hi: string } | null } | null>(null)
+  useEffect(() => {
+    if (!src || tintCache.has(src) || typeof Image === 'undefined') return undefined
+    let live = true
+    const done = (ramp: { lo: string; hi: string } | null) => {
+      tintCache.set(src, ramp)
+      if (live) setGot({ src, ramp })
+    }
+    const img = new Image()
+    img.crossOrigin = 'anonymous'
+    img.referrerPolicy = 'no-referrer'
+    img.onload = () => {
+      try {
+        const c = document.createElement('canvas')
+        c.width = 16
+        c.height = 16
+        const ctx = c.getContext('2d', { willReadFrequently: true })
+        if (!ctx) return done(null)
+        ctx.drawImage(img, 0, 0, 16, 16)
+        const tint = emoteTintFromPixels(ctx.getImageData(0, 0, 16, 16).data)
+        done(tint ? emoteTintRamp(tint) : null)
+      } catch {
+        done(null)
+      }
+    }
+    img.onerror = () => done(null)
+    img.src = src
+    return () => { live = false }
+  }, [src])
+  if (!src) return null
+  if (tintCache.has(src)) return tintCache.get(src) ?? null
+  return got?.src === src ? got.ramp : null
+}
+
+/** A run's ends in the rows' own terms: a clock on hour rows, a weekday and clock on longer ones, a date on week and month rows. */
+function dayRunWhen(unit: DayGrid['unit'], t: number): string {
+  if (unit === 'half' || unit === 'hour') return hubClock(t)
+  const d = new Date(t)
+  if (unit === 'week' || unit === 'month') return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  return `${d.toLocaleDateString('en-US', { weekday: 'short' })} ${hubClock(t)}`
+}
+
+/** What one cell reads out: its time, and its count or why there is none. */
+function dayCellRead(grid: DayGrid, data: HubEmoteMapData, view: HubEmoteWindow, i: number): { label: string; value: string | null; tail: string } {
+  const c = grid.cells[i]!
+  const label = emoteIntervalLabel(data, view, c.t)
+  const rate = emotePerMinute(c.count, data.bucketMinutes)
+  if (c.kind === 'used') return { label, value: `${rate}/min`, tail: `${formatHubInt(c.count)} uses` }
+  if (c.kind === 'refill') return { label, value: `at least ${rate}/min`, tail: 'refilled from VODs' }
+  if (c.kind === 'quiet') return { label, value: '0', tail: 'quiet, no emotes in chat' }
+  if (c.kind === 'tick') return { label, value: null, tail: c.noList ? 'no emote list, count unknown' : 'under its top 10, count unknown' }
+  return { label, value: null, tail: 'not recorded' }
+}
+
+/**
+ * 1C (emote lock board, 7 Dec; Aron: "c day rows looks a bit better but bars
+ * don't need to be so fat"): the window as thin rows of real time, one row per
+ * 30 min, hour, 6 hours, day, week or month as the window allows, a cell per
+ * interval tinted by the emote, brighter for more. The honesty marks: a count is
+ * a filled cell, a refilled one is hollow (a lower bound), "—" is chat it missed
+ * the top 10 of (count unknown), an empty track is a real quiet 0, hatching is
+ * time nothing was recorded. The busiest cell is outlined; a tick marks the end.
+ * The family's chart read-out stays: one tab stop, arrow keys (up and down move a
+ * row), Home and End, or a pointer, read one cell out under the rows.
+ */
+function EmoteDayRows({ grid, data, view, name, windowWords, fresh }: {
+  grid: DayGrid
   data: HubEmoteMapData
   view: HubEmoteWindow
   name: string
   windowWords: string
-  busiest: string | null
   fresh: boolean
 }) {
-  const n = spike.bars.length
+  const n = grid.cells.length
   const bm = data.bucketMinutes
-  const slot = bm * 60_000
-  const start = data.t1 - n * slot
-  const top = emoteNiceTop(spike.peakCount / Math.max(1, bm))
-  const pad = n > 120 ? 0.08 : 0.14
-  const barH = (c: number) => Math.max(1.2, (c / Math.max(1, bm) / top) * CHART_H)
-  // the bars as two shapes, not one element each: a tap adds a handful of elements, not ~280 (11-22 perf check)
-  const shapes = useMemo(() => {
-    const w = (1 - 2 * pad).toFixed(3)
-    let bars = ''
-    let gaps = ''
-    spike.bars.forEach((c, i) => {
-      if (c === undefined || i === spike.peak) return
-      const x = (i + pad).toFixed(3)
-      if (c === null) {
-        gaps += `M${x} ${CHART_H - 1.6}h${w}v1.6h-${w}z`
-        return
-      }
-      const h = Math.max(1.2, (c / Math.max(1, bm) / top) * CHART_H)
-      bars += `M${x} ${(CHART_H - h).toFixed(2)}h${w}v${h.toFixed(2)}h-${w}z`
-    })
-    return { bars, gaps }
-  }, [spike, pad, bm, top])
-  const svgRef = useRef<SVGSVGElement>(null)
-  const [cur, setCur] = useState(-1)
-  const [said, setSaid] = useState('')
-  const ticks = useMemo(() => emoteAxisTicks(start, data.t1), [start, data.t1])
-  const words = emoteBarWords(bm)
-  const rate = (c: number) => emotePerMinute(c, bm)
-  const read = (i: number) => {
-    const c = spike.bars[i]
-    return {
-      label: emoteIntervalLabel(data, view, start + i * slot),
-      value: c != null ? `${rate(c)}/min` : null,
-      tail: c === null ? 'not in that interval’s top 10' : 'no list for that interval',
-    }
-  }
-  const show = (i: number, keys: boolean) => {
-    setCur(i)
-    if (!keys) return
-    const r = read(i)
-    setSaid(`${r.label} · ${r.value ?? r.tail}`)
-  }
-  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    const to = e.key === 'ArrowRight' ? cur + 1 : e.key === 'ArrowLeft' ? (cur < 0 ? n - 1 : cur - 1) : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : null
-    if (to === null) return
-    e.preventDefault()
-    show(Math.max(0, Math.min(n - 1, to)), true)
-  }
-  const onMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    const box = svgRef.current?.getBoundingClientRect()
-    if (!box || box.width <= 0) return
-    show(Math.max(0, Math.min(n - 1, Math.floor(((e.clientX - box.left) / box.width) * n))), false)
-  }
-  const on = cur >= 0 ? read(cur) : null
-  return (
-    <div className="hv5-es">
-      <p className="hv5-es-cap" aria-hidden="true">
-        <b>{name} a minute</b> · {windowWords}{busiest ? <> · busiest at <b>{rate(spike.peakCount)}/min, {busiest}</b></> : null}
-      </p>
-      <div
-        className="hv5-es-c"
-        tabIndex={0}
-        role="group"
-        aria-label={`${name}: uses a minute, ${words}, ${windowWords}${busiest ? `, busiest ${busiest} at ${rate(spike.peakCount)} a minute` : ''}. Arrow keys step through the bars.`}
-        onKeyDown={onKey}
-        onPointerMove={onMove}
-        onPointerLeave={(e) => { if (document.activeElement !== e.currentTarget) setCur(-1) }}
-        onBlur={() => setCur(-1)}
-      >
-        <svg ref={svgRef} className="hv5-es-bars" viewBox={`0 0 ${n} ${CHART_H}`} preserveAspectRatio="none" aria-hidden="true">
-          <g className="hv5-es-grid">
-            <line x1={0} x2={n} y1={0.5} y2={0.5} />
-            <line x1={0} x2={n} y1={CHART_H / 2} y2={CHART_H / 2} />
-            <line x1={0} x2={n} y1={CHART_H - 0.5} y2={CHART_H - 0.5} />
-          </g>
-          <path className="hv5-es-b" d={shapes.bars} />
-          <path className="hv5-es-gap" d={shapes.gaps} />
-          {spike.peak >= 0 ? <rect className="hv5-es-hi" x={spike.peak + pad} y={CHART_H - barH(spike.peakCount)} width={1 - 2 * pad} height={barH(spike.peakCount)} /> : null}
-          {cur >= 0 && spike.bars[cur] != null ? (
-            <rect className="hv5-es-on" x={cur + pad} y={CHART_H - barH(spike.bars[cur]!)} width={1 - 2 * pad} height={barH(spike.bars[cur]!)} />
-          ) : null}
-        </svg>
-      </div>
-      <div className="hv5-es-ax" aria-hidden="true">
-        {ticks.map((t) => (
-          <span key={t.x} className={t.x < 0.06 ? 'hv5-es-ax-l' : undefined} style={{ left: `${t.x * 100}%` }}>{t.label}</span>
-        ))}
-        <span className="hv5-es-ax-end">{fresh ? 'now' : hubClock(data.t1)}</span>
-      </div>
-      <p className="hv5-es-read" aria-hidden="true">
-        {on ? <>{on.label} · {on.value ? <b>{on.value}</b> : on.tail}</> : `${words}, ${emoteSpanWords(start, data.t1, bm)}`}
-      </p>
-      <p className="hv5-vh" aria-live="polite">{said}</p>
-      {spike.bars.includes(null) ? <p className="hv5-es-key"><i aria-hidden="true" />not in that interval’s top 10, so not counted</p> : null}
-    </div>
-  )
-}
-
-function driverAria(d: EmoteDriver, emote: string): string {
-  const name = d.m.displayName || d.m.login
-  const when = d.m.at != null ? ` at ${hubClock(d.m.at)}` : ''
-  return `${name}, ${d.m.category || 'game not sent'}, ${formatHubInt(d.uses)} ${emote} uses in its busiest minute${when}. Opens that minute in Moments.`
-}
-
-/**
- * C1's "Who drove it": one hub/moments read for the busiest interval, through
- * the tab cache the chart's interval list shares (30 min). The lock reads it
- * once, for its rows and (1A) the burst card's pins.
- */
-function useIntervalMoments(peakT: number, intervalWindow: HubApiWindow | undefined, bucketMinutes: number): HubIntervalMomentsState | null {
-  const request = useMemo<HubIntervalRequest | null>(
-    () => (intervalWindow ? { t: peakT, activityWindow: intervalWindow, bucketMinutes } : null),
-    [peakT, intervalWindow, bucketMinutes],
-  )
-  const key = `${intervalWindow}|${bucketMinutes}|${peakT}`
-  // the cache first, so a read from the last 30 minutes shows on the first frame
-  const cached = useMemo(() => (request ? readHubIntervalMoments(request) : null), [request])
-  const [got, setGot] = useState<{ key: string; s: HubIntervalMomentsState } | null>(null)
-  useEffect(() => {
-    if (!request || readHubIntervalMoments(request)) return undefined
-    const ctrl = new AbortController()
-    const put = (s: HubIntervalMomentsState) => { if (!ctrl.signal.aborted) setGot({ key, s }) }
-    loadHubIntervalMoments(request, { signal: ctrl.signal, onProgress: put })
-      .then(put, (error: unknown) => put({ status: 'error', error, retryAfterMs: null, bucketsRead: 0, bucketsTotal: 1 }))
-    return () => ctrl.abort()
-  }, [request, key])
-  return got?.key === key ? got.s : cached ?? null
-}
-
-/**
- * The streams that had the emote in their top 3, from the interval read. With a
- * game picked (2A), only that game's streams.
- */
-function intervalDrivers(state: HubIntervalMomentsState | null, a: HubEmoteAgg, game: string | null): EmoteDriver[] {
-  if (state?.status !== 'ready') return []
-  if (!game) return emoteDrivers(state.rows, a)
-  return emoteDrivers(state.rows, a, Number.MAX_SAFE_INTEGER).filter((d) => d.m.category === game).slice(0, 5)
-}
-
-/**
- * Who drove it's rows ("Chats using it most at its peak", L1). Rows carry no ×:
- * they come with no comparison. One status line says each state, so a screen
- * reader hears the rows land or the read fail. When the rows add up to under
- * half the busiest rate, a line says most of it came from chats not listed:
- * each row is a chat's busiest minute, so their sum is never less than what they
- * made a minute across the interval.
- */
-function EmoteDrivers({ a, state, drivers, iv, behind, avatars, game, peakRate }: {
-  a: HubEmoteAgg
-  state: HubIntervalMomentsState | null
-  drivers: readonly EmoteDriver[]
-  /** The interval's clock span, named in the empty line (4A). */
-  iv: string
-  /** The backend serves its live-pool fallback: an empty read means the interval isn't in yet. */
-  behind?: boolean
-  avatars?: ReadonlyMap<string, string>
-  game: string | null
-  /** The busiest interval's uses a minute, all of chat. */
-  peakRate: number
-}) {
-  const loading = !state || state.status === 'loading'
-  // the page's own window decides the read: a chip can't make it shorter
-  const note = !state || state.status === 'loading' ? null
-    : state.status === 'zoom-in' ? 'Set the time window to 7 days or less to see streams.'
-      : state.status === 'error' || state.status === 'unavailable' ? 'Couldn’t load the streams for that interval.'
-        : state.status === 'empty' ? (behind ? 'The streams for that interval aren’t in yet.' : 'No streams were listed for that interval.')
-          : drivers.length ? null : `None of the busiest chats in ${iv} had ${a.e.name} in their top 3${game ? ` in ${game}` : ''}.`
-  const say = loading
-    ? 'Loading the streams for that interval.'
-    : note ?? `${drivers.length} ${drivers.length === 1 ? 'stream' : 'streams'} in that interval had ${a.e.name} in their top 3${game ? ` in ${game}` : ''}.`
-  return (
-    <div aria-busy={loading || undefined}>
-      <p className={note ? 'hv5-el-none' : 'hv5-vh'} role="status">{say}</p>
-      {/* up to 3 rows fill the width in one column; 4 or 5 take the second column */}
-      {loading ? (
-        <ol className="hv5-el-cols hv5-es-rows hv5-el-one" aria-hidden="true">
-          {[0, 1, 2].map((i) => <li key={i} className="hv5-es-ph" />)}
-        </ol>
-      ) : drivers.length ? (
-        <ol className={`hv5-el-cols hv5-es-rows${drivers.length <= 3 ? ' hv5-el-one' : ''}`} key={`${iv}|${game ?? ''}`}>
-          {drivers.map((d, i) => (
-            <li key={momentRowKey(d.m)} style={{ animationDelay: `${i * 18}ms` }}>
-              <Link to={momentHref(d.m)} state={{ from: 'hub' }} className="hv5-el-r">
-                <span className="hv5-el-i" aria-hidden="true">{i + 1}</span>
-                <HubV5Avatar login={d.m.login!} name={d.m.displayName || d.m.login!} src={d.m.profileImageUrl || avatars?.get(d.m.login!)} size={24} />
-                <span className="hv5-el-n" aria-hidden="true">{d.m.displayName || d.m.login}<small>{d.m.category || 'No category'}</small></span>
-                {/* one unit with the chart above (4A): uses in its busiest minute, and that minute under it, once (L1) */}
-                <span className="hv5-el-v hv5-es-uses" aria-hidden="true"><b>{formatHubInt(d.uses)}</b>/min{d.m.at != null ? <small className="hv5-es-at">▶ {hubClock(d.m.at)}</small> : null}</span>
-                {/* What screen readers hear: the visible parts are hidden from them, so the name never disagrees with them (WCAG 2.5.3). */}
-                <span className="hv5-vh">{driverAria(d, a.e.name)}</span>
-              </Link>
-            </li>
-          ))}
-        </ol>
-      ) : null}
-      {!loading && drivers.length && drivers.reduce((s, d) => s + d.uses, 0) < peakRate / 2 ? (
-        <p className="hv5-el-sub hv5-es-rest">Most of the {emotePerMinute(peakRate, 1)} a minute came from chats not listed here.</p>
-      ) : null}
-    </div>
-  )
-}
-
-/** The burst card's ruler: minute ticks, and three clock labels. */
-function burstTicks(t0: number, bm: number): { m: number; label: string | null }[] {
-  const step = bm <= 12 ? 1 : bm <= 30 ? 5 : 10
-  const marks = new Set([0, Math.round(bm / 2), bm])
-  const out: { m: number; label: string | null }[] = []
-  for (let m = 0; m <= bm; m += step) out.push({ m, label: marks.has(m) ? hubClock(t0 + m * 60_000) : null })
-  if (out[out.length - 1]!.m !== bm) out.push({ m: bm, label: hubClock(t0 + bm * 60_000) })
-  return out
-}
-
-/**
- * 1A: a lock whose top-10 intervals all sit within an hour. Its busiest
- * interval's rate and time, where that interval sits in the window, and the
- * interval zoomed to its minutes with each driving stream's busiest minute
- * pinned at its rate. Every number is one the lock already reads.
- */
-function BurstCard({ burst, spike, data, name, busiest, windowWords, fresh, drivers, avatars }: {
-  burst: EmoteBurst
-  spike: EmoteSpike
-  data: HubEmoteMapData
-  name: string
-  busiest: string
-  windowWords: string
-  fresh: boolean
-  drivers: readonly EmoteDriver[]
-  avatars?: ReadonlyMap<string, string>
-}) {
-  const n = spike.bars.length
-  const bm = Math.max(1, data.bucketMinutes)
-  const slot = bm * 60_000
-  const start = data.t1 - n * slot
-  const t0 = spike.peakT
-  const rate = (c: number) => emotePerMinute(c, bm)
-  const markX = (spike.peak / n) * 100
-  const markW = 100 / n
-  const pins = drivers.filter((d) => d.m.at != null && d.m.at >= t0 && d.m.at < t0 + slot)
-  const maxU = Math.max(1, ...pins.map((d) => d.uses))
-  const ticks = useMemo(() => burstTicks(t0, bm), [t0, bm])
-  // the pins' row width, so labels can make room for each other and stay on the card
-  const pinsRef = useRef<HTMLDivElement | null>(null)
-  const [pinsW, setPinsW] = useState(0)
+  const plotRef = useRef<HTMLDivElement>(null)
+  const [W, setW] = useState(600)
   useLayoutEffect(() => {
-    const el = pinsRef.current
+    const el = plotRef.current
     if (!el) return undefined
-    const read = () => setPinsW(Math.round(el.clientWidth))
+    const read = () => {
+      const w = Math.round(el.clientWidth)
+      if (w > 0) setW(w)
+    }
     read()
     if (typeof ResizeObserver === 'undefined') return undefined
     const ro = new ResizeObserver(read)
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
-  const pinX = (at: number) => Math.min(1, Math.max(0, (at - t0) / slot + 0.5 / bm))
-  const labels = burstPinLabels(
-    pins.map((d) => ({ x: pinX(d.m.at!), rate: `${formatHubInt(d.uses)}/min`, name: d.m.displayName || d.m.login || '', uses: d.uses })),
-    pinsW,
-  )
-  const what = burst.only ? `Its only top-10 interval in the ${windowWords}` : `All ${burst.counted} of its top-10 intervals in the ${windowWords} sit within an hour; this is the busiest`
+  const hatchId = `hv5-dr-h${useId().replace(/[^a-zA-Z0-9]/g, '')}`
+  const H = grid.rows.length * ROW_PITCH
+  const y0 = (r: number) => r * ROW_PITCH + (ROW_PITCH - ROW_H) / 2
+  // every mark as one path per kind (and colour step), not an element per cell
+  const shapes = useMemo(() => {
+    const steps = Array.from({ length: STEPS }, () => '')
+    let track = ''
+    let refill = ''
+    let ticks = ''
+    let gaps = ''
+    grid.rows.forEach((_, r) => {
+      const [a, b] = dayRowSpan(grid, r)
+      if (b > a) track += rectPath(a * W, y0(r), (b - a) * W, ROW_H)
+    })
+    for (const c of grid.cells) {
+      for (const p of c.pieces) {
+        const x = p.x0 * W
+        const w = (p.x1 - p.x0) * W
+        const y = y0(p.r)
+        const seam = w >= 6 ? 1 : w >= 3 ? 0.5 : 0
+        if (c.kind === 'used') steps[dayCellLevel(c.count, grid.top) - 1] += rectPath(x + seam / 2, y, Math.max(0.6, w - seam), ROW_H)
+        else if (c.kind === 'refill') refill += rectPath(x + 0.5 + seam / 2, y + 0.5, Math.max(0.6, w - 1 - seam), ROW_H - 1)
+        else if (c.kind === 'tick') {
+          const tw = Math.min(3, Math.max(1, w * 0.5))
+          ticks += rectPath(x + (w - tw) / 2, y + ROW_H / 2 - 1, tw, 2)
+        } else if (c.kind === 'gap') gaps += rectPath(x, y, w, ROW_H)
+      }
+    }
+    return { steps, track, refill, ticks, gaps }
+  }, [grid, W])
+  const run = useMemo(() => dayGridGapRun(grid), [grid])
+  const [cur, setCur] = useState(-1)
+  const [said, setSaid] = useState('')
+  const show = (i: number, keys: boolean) => {
+    setCur(i)
+    if (!keys) return
+    const r = dayCellRead(grid, data, view, i)
+    setSaid(`${r.label} · ${r.value ? `${r.value} · ` : ''}${r.tail}`)
+  }
+  const rowStep = (i: number, dr: number) => {
+    const p = grid.cells[i]?.pieces[0]
+    if (!p) return i
+    const to = dayGridCellAt(grid, p.r + dr, (p.x0 + p.x1) / 2)
+    return to >= 0 ? to : i
+  }
+  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const k = e.key
+    const to = k === 'ArrowRight' ? cur + 1
+      : k === 'ArrowLeft' ? (cur < 0 ? n - 1 : cur - 1)
+        : k === 'ArrowDown' ? (cur < 0 ? 0 : rowStep(cur, 1))
+          : k === 'ArrowUp' ? (cur < 0 ? n - 1 : rowStep(cur, -1))
+            : k === 'Home' ? 0 : k === 'End' ? n - 1 : null
+    if (to === null) return
+    e.preventDefault()
+    show(Math.max(0, Math.min(n - 1, to)), true)
+  }
+  const onMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const box = plotRef.current?.getBoundingClientRect()
+    if (!box || box.width <= 0) return
+    const i = dayGridCellAt(grid, Math.floor((e.clientY - box.top) / ROW_PITCH), (e.clientX - box.left) / box.width)
+    if (i >= 0) show(i, false)
+  }
+  const on = cur >= 0 ? dayCellRead(grid, data, view, cur) : null
+  const end = dayGridAt(grid, grid.end)
+  const peak = grid.peak >= 0 ? grid.cells[grid.peak]! : null
+  const peakRate = peak ? emotePerMinute(peak.count, bm) : ''
+  const peakWhen = peak ? emoteIntervalLabel(data, view, peak.t) : ''
+  const runLabel = run ? `Not recorded · ${dayRunWhen(grid.unit, run.from)} – ${dayRunWhen(grid.unit, run.to)}` : ''
+  // the pill's text at 12 px (the family's small size): about 6.6 px a character
+  const runW = Math.round(runLabel.length * 6.6 + 18)
+  const runAt = run ? grid.cells[run.i]!.pieces[0] : undefined
+  const ring = (c: DayCell | null | undefined, cls: string) => c ? c.pieces.map((p) => (
+    <rect key={`${cls}${p.r}`} className={cls} x={p.x0 * W - 1} y={y0(p.r) - 2} width={(p.x1 - p.x0) * W + 2} height={ROW_H + 4} rx={2.5} />
+  )) : null
   return (
-    <div className="hv5-bu">
-      <p className="hv5-bu-h">
-        <span className="hv5-bu-fig">{rate(spike.peakCount)}<small>/min</small></span>
-        <span className="hv5-bu-when">{busiest}</span>
-        <span className="hv5-bu-what">{what} · {formatHubInt(spike.peakCount)} uses</span>
+    <div className="hv5-es hv5-dr">
+      <p className="hv5-es-cap" aria-hidden="true">
+        <b>When it’s used</b> · {windowWords} · one row per {grid.unitWords} · <span className="hv5-dr-scale">fewer <i /> more</span>
       </p>
-      <div
-        className="hv5-bu-pic"
-        role="img"
-        aria-label={`${name}: ${burst.only ? 'its only' : 'its busiest'} top-10 interval, ${busiest}, at ${rate(spike.peakCount)} a minute, drawn across its ${bm} minutes with each driving stream's busiest minute`}
-      >
-        <div className="hv5-bu-strip" aria-hidden="true">
-          <i style={{ left: `${markX}%`, width: `max(3px, ${markW}%)` }} />
-        </div>
-        <div className="hv5-bu-ends" aria-hidden="true"><span>{hubClock(start)}</span><span>{fresh ? 'now' : hubClock(data.t1)}</span></div>
-        <svg className="hv5-bu-win" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true">
-          <path d={`M${markX.toFixed(2)} 0L0 24H100L${(markX + markW).toFixed(2)} 0z`} vectorEffect="non-scaling-stroke" />
-        </svg>
-        <div className="hv5-bu-pins" ref={pinsRef} aria-hidden="true">
-          {pins.map((d, i) => {
-            const h = 14 + (d.uses / maxU) * 50
-            const lab = labels[i]!
-            return (
-              <span key={momentRowKey(d.m)} className={`hv5-bu-pin hv5-bu-pin-${lab.side}`} style={{ left: `${pinX(d.m.at!) * 100}%`, height: h }}>
-                {lab.show !== 'none' ? (
-                  <span className="hv5-bu-pv"><b>{formatHubInt(d.uses)}/min</b>{lab.show === 'full' ? <span>{d.m.displayName || d.m.login}</span> : null}</span>
-                ) : null}
-                <HubV5Avatar login={d.m.login!} name={d.m.displayName || d.m.login!} src={d.m.profileImageUrl || avatars?.get(d.m.login!)} size={20} />
-              </span>
-            )
-          })}
-        </div>
-        <div className="hv5-bu-ax" aria-hidden="true">
-          {ticks.map((t) => (
-            <span key={t.m} className={t.label ? 'hv5-bu-tk hv5-bu-tl' : 'hv5-bu-tk'} data-end={t.m === 0 ? 'l' : t.m === bm ? 'r' : undefined} style={{ left: `${(t.m / bm) * 100}%` }}>{t.label}</span>
+      <div className="hv5-dr-g">
+        <span aria-hidden="true" />
+        <div className="hv5-dr-ax" aria-hidden="true">
+          {grid.ticks.map((t) => (
+            <span key={t.x} data-end={t.x <= 0.001 ? 'l' : t.x >= 0.999 ? 'r' : undefined} style={{ left: `${t.x * 100}%` }}>{t.label}</span>
           ))}
         </div>
+        <div className="hv5-dr-l" aria-hidden="true">
+          {grid.rows.map((row) => <div key={row.start}>{row.label}</div>)}
+        </div>
+        <div
+          ref={plotRef}
+          className="hv5-es-c hv5-dr-c"
+          tabIndex={0}
+          role="group"
+          aria-label={`${name}: when it’s used, ${windowWords}, one row per ${grid.unitWords}${peak ? `, busiest ${peakWhen} at ${peakRate} a minute` : ''}. Arrow keys step through the intervals; up and down move a row.`}
+          onKeyDown={onKey}
+          onPointerMove={onMove}
+          onPointerDown={onMove}
+          onPointerLeave={(e) => { if (document.activeElement !== e.currentTarget) setCur(-1) }}
+          onBlur={() => setCur(-1)}
+        >
+          <svg className="hv5-dr-svg" viewBox={`0 0 ${W} ${H}`} width={W} height={H} aria-hidden="true">
+            <defs>
+              <pattern id={hatchId} width={4} height={4} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                <line className="hv5-dr-hl" x1={0} y1={0} x2={0} y2={4} />
+              </pattern>
+            </defs>
+            <path className="hv5-dr-track" d={shapes.track} />
+            <path d={shapes.gaps} fill={`url(#${hatchId})`} />
+            {shapes.steps.map((d, i) => (d ? <path key={i} d={d} style={{ fill: `color-mix(in oklab, var(--dr-lo), var(--dr-hi) ${Math.round((i / (STEPS - 1)) * 100)}%)` }} /> : null))}
+            <path className="hv5-dr-refill" d={shapes.refill} />
+            <path className="hv5-dr-tick" d={shapes.ticks} />
+            {ring(peak, 'hv5-dr-peak')}
+            {cur >= 0 && cur !== grid.peak ? ring(grid.cells[cur], 'hv5-dr-on') : null}
+            {end ? <line className="hv5-dr-now" x1={end.x * W} x2={end.x * W} y1={y0(end.r) - 3} y2={y0(end.r) + ROW_H + 3} /> : null}
+            {run && runAt && W >= runW + 4 ? (
+              <g className="hv5-dr-run">
+                <rect x={Math.max(0, Math.min(runAt.x0 * W + 8, W - runW - 2))} y={y0(runAt.r) + ROW_H / 2 - 9} width={runW} height={18} rx={5} />
+                <text x={Math.max(0, Math.min(runAt.x0 * W + 8, W - runW - 2)) + 9} y={y0(runAt.r) + ROW_H / 2 + 4}>{runLabel}</text>
+              </g>
+            ) : null}
+          </svg>
+        </div>
       </div>
+      <p className="hv5-es-read" aria-hidden="true">
+        {on ? <>{on.label} · {on.value ? <><b>{on.value}</b> · </> : null}{on.tail}</> : `Each cell is ${dayGridDuration(bm)} of chat${fresh ? ', up to now' : `, up to ${hubClock(data.t1)}`}`}
+      </p>
+      <p className="hv5-vh" aria-live="polite" aria-atomic="true">{said}</p>
+      <p className="hv5-es-key hv5-dr-key">
+        {grid.marks.used ? <span><i className="hv5-dr-k-cell" aria-hidden="true" />used · brighter is more</span> : null}
+        {grid.marks.refill ? <span><i className="hv5-dr-k-refill" aria-hidden="true" />refilled from VODs, at least</span> : null}
+        {grid.marks.tick ? <span><i className="hv5-dr-k-tick" aria-hidden="true" />{grid.cells.some((c) => c.noList) ? '— count unknown: under its top 10, or no list' : '— under its top 10, count unknown'}</span> : null}
+        {grid.marks.quiet ? <span><i className="hv5-dr-k-quiet" aria-hidden="true" />empty · 0, quiet chat</span> : null}
+        {grid.marks.gap ? <span><i className="hv5-dr-k-gap" aria-hidden="true" />not recorded</span> : null}
+      </p>
+    </div>
+  )
+}
+
+type WhereState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; data: PublicHubEmoteWhere }
+
+/** G1's read: one public read per page window, kept for the tab (hubEmoteWhere). No window, no read. */
+function useEmoteWhere(apiWindow: HubApiWindow | undefined): WhereState | null {
+  const cached = useMemo(() => (apiWindow ? readHubEmoteWhere(apiWindow) : null), [apiWindow])
+  const [got, setGot] = useState<{ apiWindow: HubApiWindow; s: WhereState } | null>(null)
+  useEffect(() => {
+    if (!apiWindow || readHubEmoteWhere(apiWindow)) return undefined
+    let live = true
+    loadHubEmoteWhere(apiWindow).then(
+      (data) => { if (live) setGot({ apiWindow, s: { status: 'ready', data } }) },
+      () => { if (live) setGot({ apiWindow, s: { status: 'error' } }) },
+    )
+    return () => { live = false }
+  }, [apiWindow])
+  if (!apiWindow) return null
+  if (got?.apiWindow === apiWindow) return got.s
+  return cached ? { status: 'ready', data: cached } : { status: 'loading' }
+}
+
+const languageNames = typeof Intl !== 'undefined' && 'DisplayNames' in Intl ? new Intl.DisplayNames(['en'], { type: 'language' }) : null
+/** "Japanese", "Brazilian Portuguese"; the tag itself where the browser has no name for it. */
+function languageName(code: string): string {
+  try {
+    const name = languageNames?.of(code)
+    return name && name.toLowerCase() !== code ? name : code.toUpperCase()
+  } catch {
+    return code.toUpperCase()
+  }
+}
+
+/** The span the lists counted: "Nov 30 – Dec 7", or with clocks when it is 3 days or less. */
+function whereSpan(since?: string, through?: string): string | null {
+  const a = since ? Date.parse(since) : NaN
+  const b = through ? Date.parse(through) : NaN
+  if (!Number.isFinite(a) || !Number.isFinite(b) || b <= a) return null
+  const day = (t: number) => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  return b - a <= 3 * 86_400_000 ? `${day(a)}, ${hubClock(a)} – ${day(b)}, ${hubClock(b)}` : `${day(a)} – ${day(b)}`
+}
+
+/** "4.5×", "12×": how many times its share a language's chat uses it. */
+const lovedTimes = (ratio: number) => `${ratio >= 10 ? Math.round(ratio) : (Math.round(ratio * 10) / 10).toFixed(1)}×`
+
+/**
+ * G1 (emote lock board, 7 Dec; Aron: "games played/region specific since
+ * different regions prefer their own emotes"): its top 3 games and top 3 chat
+ * languages, each with its share of the emote's uses, the rest in one line, and
+ * the one chat language that uses it most for its size. A language is the
+ * stream's language tag, never where viewers are. The rest reads as a share, not
+ * a count of games: each 3-hour rollup keeps only its busiest games, so a count
+ * would understate it.
+ */
+function EmoteWhereLists({ a, state }: { a: HubEmoteAgg; state: WhereState }) {
+  const row = state.status === 'ready' ? findHubEmoteWhere(state.data, { name: a.e.name, provider: a.prov }) : null
+  const span = state.status === 'ready' ? whereSpan(state.data.coveredSince, state.data.coveredThrough) : null
+  const pct = (count: number) => (row && row.total > 0 ? (count / row.total) * 100 : 0)
+  const rest = (items: readonly { count: number }[]) => Math.max(0, 100 - items.reduce((s, x) => s + pct(x.count), 0))
+  const note = state.status === 'loading' ? null
+    : state.status === 'error' ? 'Couldn’t load where it’s used.'
+      : !row || (!row.games.length && !row.languages.length) ? `No game or language split for ${a.e.name} in this window yet.`
+        : null
+  const say = state.status === 'loading' ? 'Loading where it’s used.'
+    : note ?? `${a.e.name}: played most in ${row!.games.map((g) => g.name).join(', ') || 'no listed game'}; chat languages ${row!.languages.map((l) => languageName(l.code)).join(', ') || 'none listed'}.`
+  const list = <T extends { count: number }>(items: readonly T[], key: (x: T) => string, tile: (x: T) => ReactNode, label: (x: T) => string, more: string) => (
+    <>
+      <ol className="hv5-wl">
+        {items.map((x) => (
+          <li key={key(x)}>
+            {tile(x)}
+            <span className="hv5-wl-n">{label(x)}<i aria-hidden="true"><b style={{ width: `${Math.max(2, Math.min(100, pct(x.count)))}%` }} /></i></span>
+            <span className="hv5-wl-v">{emoteSharePct(pct(x.count))}</span>
+          </li>
+        ))}
+      </ol>
+      {rest(items) >= 0.5 ? <p className="hv5-el-sub hv5-wl-more">+ {emoteSharePct(rest(items))} {more}</p> : null}
+    </>
+  )
+  return (
+    <div className="hv5-wu" aria-busy={state.status === 'loading' || undefined}>
+      <p className={note ? 'hv5-el-none' : 'hv5-vh'} role="status">{say}</p>
+      {state.status === 'loading' ? (
+        <ol className="hv5-wl" aria-hidden="true">{[0, 1, 2].map((i) => <li key={i} className="hv5-es-ph" />)}</ol>
+      ) : row && !note ? (
+        <>
+          <div className="hv5-wu-cols">
+            <div>
+              <p className="hv5-el-lh">Played in</p>
+              {row.games.length ? list(row.games, (g) => g.categoryId || g.name, (g) => <span className="hv5-gr-art hv5-wl-art" aria-hidden="true"><GameArt url={undefined} name={g.name} w={22} h={29} /></span>, (g) => g.name, 'in other games')
+                : <p className="hv5-el-sub">No game listed</p>}
+            </div>
+            <div>
+              <p className="hv5-el-lh">Chat language</p>
+              {row.languages.length ? list(row.languages, (l) => l.code, (l) => <span className="hv5-wl-code" aria-hidden="true">{l.code.split('-')[0]!.toUpperCase()}</span>, (l) => languageName(l.code), 'in other languages')
+                : <p className="hv5-el-sub">No language listed</p>}
+            </div>
+          </div>
+          {span ? <p className="hv5-el-sub hv5-wl-span">{span} · a language is the stream’s language tag</p> : null}
+          {row.lovedMostBy ? (
+            <p className="hv5-wl-loved">Loved most by <b>{languageName(row.lovedMostBy.code)} chat</b>: they use it {lovedTimes(row.lovedMostBy.ratio)} as much as chat overall.</p>
+          ) : null}
+        </>
+      ) : null}
     </div>
   )
 }
 
 /**
- * The lock under its head: the 24-hour bars (or, 1A, the burst card), Who
- * drove it, then what follows. In the lock row (wide) the picture and the
- * streams sit side by side.
+ * The lock under its head (1C + G1, emote lock board, 7 Dec): the day rows, and
+ * where it's used, side by side in the lock row (wide), one under the other
+ * under the map. Both take the emote's tint. The chats that drove it now sit
+ * behind Open in Moments.
  */
-function LockBody({ a, spike, data, view, windowWords, busiest, fresh, intervalWindow, behind, avatars, game, wide, after }: {
+function LockBody({ a, grid, data, view, windowWords, fresh, intervalWindow, wide, after }: {
   a: HubEmoteAgg
-  spike: EmoteSpike
+  grid: DayGrid
   data: HubEmoteMapData
   view: HubEmoteWindow
   windowWords: string
-  busiest: string | null
   fresh: boolean
   intervalWindow?: HubApiWindow
-  behind: boolean
-  avatars?: ReadonlyMap<string, string>
-  game: string | null
   wide: boolean
   after: ReactNode
 }) {
-  const state = useIntervalMoments(spike.peakT, busiest ? intervalWindow : undefined, data.bucketMinutes)
-  const drivers = useMemo(() => intervalDrivers(state, a, game), [state, a, game])
-  // Who drove it reads the interval's busiest chats, many no longer live, so the live channels' pictures miss them
-  // (Aron, 1 Dec: "who drove it doesn't have proper pfp"); the rest come from the channel lookup the Moments page uses.
-  const driverMoments = useMemo(() => drivers.map((d) => {
-    const known = d.m.profileImageUrl || (d.m.login ? avatars?.get(d.m.login) ?? avatars?.get(d.m.login.toLowerCase()) : undefined)
-    return known === d.m.profileImageUrl ? d.m : { ...d.m, profileImageUrl: known }
-  }), [drivers, avatars])
-  const profiled = useMomentProfiles(driverMoments)
-  const shown = useMemo(() => drivers.map((d, i) => (profiled[i] === d.m ? d : { ...d, m: profiled[i]! })), [drivers, profiled])
-  const burst = busiest ? emoteBurst(spike, data.bucketMinutes) : null
-  const picture = burst && busiest ? (
-    <BurstCard burst={burst} spike={spike} data={data} name={a.e.name} busiest={busiest} windowWords={windowWords} fresh={fresh} drivers={shown} avatars={avatars} />
-  ) : (
-    <SpikeChart spike={spike} data={data} view={view} name={a.e.name} windowWords={windowWords} busiest={busiest} fresh={fresh} />
-  )
-  const who = busiest && intervalWindow ? (
+  const ramp = useEmoteTint(a.e.imageUrl)
+  const where = useEmoteWhere(intervalWindow)
+  const peak = grid.peak >= 0 ? grid.cells[grid.peak]! : null
+  const tint = ramp ? ({ '--dr-lo': ramp.lo, '--dr-hi': ramp.hi } as CSSProperties) : undefined
+  const picture = <EmoteDayRows grid={grid} data={data} view={view} name={a.e.name} windowWords={windowWords} fresh={fresh} />
+  const side = (
     <>
-      <p className="hv5-el-lh">Chats using it most at its peak</p>
-      <p className="hv5-el-sub">{busiest} · chats with {a.e.name} in their top 3{game ? ` · ${game} only` : ''}</p>
-      <EmoteDrivers a={a} state={state} drivers={shown} iv={busiest} behind={behind} avatars={avatars} game={game} peakRate={spike.peakCount / Math.max(1, data.bucketMinutes)} />
+      {where ? <EmoteWhereLists a={a} state={where} /> : null}
+      {peak ? (
+        <p className="hv5-el-busy">Busiest <b>{emoteIntervalLabel(data, view, peak.t)}</b> · {peak.kind === 'refill' ? 'at least ' : ''}{emotePerMinute(peak.count, data.bucketMinutes)}/min, outlined in the rows</p>
+      ) : null}
+      {after}
     </>
-  ) : null
-  if (!wide) return <>{picture}{who}{after}</>
+  )
   return (
-    <div className="hv5-lk-body">
-      <div className="hv5-lk-l">{picture}</div>
-      <div className="hv5-lk-r">{who}{after}</div>
+    <div className={wide ? 'hv5-lk-body hv5-lk-tint' : 'hv5-lk-tint'} style={tint}>
+      {wide ? <><div className="hv5-lk-l">{picture}</div><div className="hv5-lk-r">{side}</div></> : <>{picture}{side}</>}
     </div>
   )
 }
@@ -840,7 +851,7 @@ export function HubV5EmoteMap({
   moments?: readonly HubLivePulseMoment[]
   avatars?: ReadonlyMap<string, string>
   nowMs: number
-  /** The window whose bucket grid the answer uses (30m on the live-pool fallback): C1 reads its busiest interval on it. No read without one. */
+  /** The window whose bucket grid the answer uses (30m on the live-pool fallback): G1 reads where it's used on it. No read without one. */
   intervalWindow?: HubApiWindow
   /** "24-hour history is behind right now" while the backend serves its live-pool fallback (the chart's IRC-2 pick A words). */
   historyBehind?: string | null
@@ -848,7 +859,7 @@ export function HubV5EmoteMap({
   topEmotes?: readonly HubEmote[]
   /** The hub search's emote pick (3A): find it on the map once per n. */
   findRequest?: { name: string; n: number } | null
-  /** 2A: the game Where chat is filters by: the map rings the emotes that led a live moment in it, and Who drove it keeps its streams. */
+  /** 2A: the game Where chat is filters by: the map rings the emotes that led a live moment in it. */
   game?: string | null
   /** 1A: the page's lock row. A locked emote opens there, across both columns, instead of under the map. */
   lockSlot?: HTMLElement | null
@@ -1016,8 +1027,8 @@ export function HubV5EmoteMap({
   const momentRows = useMemo(() => momentRowsV5(moments), [moments])
   const selAgg = sel ? data?.byId.get(sel) : undefined
   const selected = selAgg && data && emoteMapValue(selAgg, view, data) > 0 ? selAgg : null
-  const spammed = useMemo(() => (selected ? emoteMomentRows(momentRows, selected) : []), [selected, momentRows])
-  const spike = useMemo(() => (selected && data ? emoteSpike(data, selected, view) : null), [data, selected, view])
+  // 1C: its intervals as rows of real time, from the same points (gaps and refills included)
+  const grid = useMemo(() => (selected && data ? emoteDayGrid(points, data, selected, view) : null), [points, data, selected, view])
   // 2A: a picked game rings the emotes that led a live moment in it, from the moments the page already has; tile sizes
   // stay all of chat
   const gameRings = useMemo(() => {
@@ -1491,74 +1502,47 @@ export function HubV5EmoteMap({
   const windowWords = data ? emoteWindowWords(data, view) : 'last 24 h'
   const shareOf = (v: number) => emoteSharePct(layout && layout.total > 0 ? (v / layout.total) * 100 : 0)
   const slot = (data?.bucketMinutes ?? 0) * 60_000
-  const busiest = data && spike && spike.peak >= 0 ? emoteIntervalLabel(data, view, spike.peakT) : null
-  // the timeline ends at the last closed interval: "now" only while that is recent, as on a saved copy it is not
+  // the rows end at the last closed interval: "now" only while that is recent, as on a saved copy it is not
   const fresh = data ? nowMs - data.t1 <= 2 * slot + 60_000 : false
-  // 2A: with a game picked, the live moments the lock lists are that game's
-  const spammedShown = game ? spammed.filter((r) => r.moment.category === game) : spammed
   // the locked emote's view: under the map, or (1A) in the page's lock row across both columns
-  const lockView = selected && data && spike ? (
-    <>
-      {/* 4A (11-22): its picture, name and provider, its uses and share, and a clear that never wraps */}
-      <div className="hv5-el-h hv5-el-lk">
-        <span className="hv5-el-pic"><EmotePic a={selected} size={32} /></span>
-        <span className="hv5-el-ti"><b>{selected.e.name}</b><span>{providerName(selected.prov)} emote</span></span>
-        <span className="hv5-el-facts">
-          Used {formatHubInt(emoteMapValue(selected, view, data))} times in the {windowWords}. That’s {shareOf(emoteMapValue(selected, view, data))} of all emote uses on the map.
-        </span>
-        <button type="button" className="hv5-el-clear" title="Clear" onClick={() => setSel(null)}><span className="hv5-vh">Clear</span><HubV5Icon name="x" /></button>
-      </div>
-      {hourOk ? (() => {
-        const c = emoteChange(selected, data.windowLabel)
-        // L1: the chip in words ("↘ 45% below its usual pace this hour"); the map's rows keep "↘ −45%"
-        const pct = Math.abs(Math.round((selected.pace - 1) * 100))
-        const said = !selected.c1h || selected.isNew ? c.text : c.dir === 'up' ? `↗ ${pct}% above` : c.dir === 'dn' ? `↘ ${pct}% below` : '→ about'
-        const tail = !selected.c1h ? 'no top 10 in the last hour' : selected.isNew ? 'this hour: no top 10 before it' : 'its usual pace this hour'
-        return <p className="hv5-el-pc"><Chg c={{ ...c, text: said }} hidden /><span aria-hidden="true">{tail}</span><span className="hv5-vh">{`Last hour: ${c.words}.`}</span></p>
-      })() : null}
-      <LockBody
-        key={`${selected.id}|${view}|${spike.peakT}`}
-        a={selected}
-        spike={spike}
-        data={data}
-        view={view}
-        windowWords={windowWords}
-        busiest={busiest}
-        fresh={fresh}
-        intervalWindow={intervalWindow}
-        behind={Boolean(historyBehind)}
-        avatars={avatars}
-        game={game}
-        wide={Boolean(lockSlot)}
-        after={(
-          <>
-            {/* the live moments it led stay, under the streams, when there are any (C1) */}
-            {spammedShown.length ? (
-              <>
-                <p className="hv5-el-sub hv5-es-live">Where {selected.e.name} led chat on streams live now{game ? ` in ${game}` : ''} · × is emotes against the 15 minutes before</p>
-                <ol className={`hv5-el-cols${spammedShown.length <= 5 ? ' hv5-el-one' : ''}`} key={`m|${selected.id}`}>
-                  {spammedShown.map((r, i) => (
-                    <li key={r.key} style={{ animationDelay: `${i * 18}ms` }}>
-                      <Link to={r.href} state={{ from: 'hub' }} className="hv5-el-r">
-                        <span className="hv5-el-i" aria-hidden="true">{i + 1}</span>
-                        <HubV5Avatar login={r.login} name={r.displayName} src={r.moment.profileImageUrl || avatars?.get(r.login)} size={24} />
-                        <span className="hv5-el-n" aria-hidden="true">{r.displayName}<small>{r.moment.category || 'No category'}</small></span>
-                        {'x' in r.cmp ? <span className="hv5-el-v hv5-el-x" aria-hidden="true">{formatHubMultiplier(r.cmp.x)}</span> : <span className="hv5-el-v" title={r.cmp.long} aria-hidden="true">{r.cmp.why}</span>}
-                        <span className="hv5-el-v" aria-hidden="true">{r.at != null ? feedAgo(r.at, nowMs) : ''}</span>
-                        {/* What screen readers hear: the visible parts are hidden from them, so the name never disagrees with them (WCAG 2.5.3). */}
-                        <span className="hv5-vh">{momentRowAria(r)}</span>
-                      </Link>
-                    </li>
-                  ))}
-                </ol>
-              </>
-            ) : null}
-            <div className="hv5-el-foot"><Link to="/analytics/moments">Open in Moments →</Link></div>
-          </>
-        )}
-      />
-    </>
-  ) : null
+  const lockView = selected && data && grid ? (() => {
+    const uses = emoteMapValue(selected, view, data)
+    const span = (grid.end - grid.start) / 60_000
+    // R2: refilled minutes count, as lower bounds; times floor, so they never read more than was there
+    const got = dayGridDuration(grid.recordedMinutes)
+    const of = dayGridDuration(span)
+    // where both floor to the same words ("23 h of 23 h"), say what is missing instead
+    const time = grid.refilledMinutes > 0
+      ? ` · ${got} live, ${dayGridDuration(grid.refilledMinutes)} refilled`
+      : grid.recordedMinutes < span ? (got === of ? ` · ${dayGridDuration(span - grid.recordedMinutes)} not recorded` : ` · ${got} of ${of} recorded`) : ''
+    return (
+      <>
+        {/* 4A (11-22): its picture, name and provider, its uses and share, and a clear that never wraps */}
+        <div className="hv5-el-h hv5-el-lk">
+          <span className="hv5-el-pic"><EmotePic a={selected} size={32} /></span>
+          <span className="hv5-el-ti"><b>{selected.e.name}</b><span>{providerName(selected.prov)} emote</span></span>
+          <span className="hv5-el-facts">
+            Used {grid.marks.refill ? 'at least ' : ''}{formatHubInt(uses)} times in the {windowWords} · {shareOf(uses)} of emote uses on the map{time}
+          </span>
+          <button type="button" className="hv5-el-clear" title="Clear" onClick={() => setSel(null)}><span className="hv5-vh">Clear</span><HubV5Icon name="x" /></button>
+        </div>
+        {/* the board's stand-in strip: the page window's history is behind, so the lock shows the live pool's window */}
+        {historyBehind ? <p className="hv5-el-standin"><i aria-hidden="true" />{historyBehind}. Showing the {windowWords}, live.</p> : null}
+        <LockBody
+          key={`${selected.id}|${view}`}
+          a={selected}
+          grid={grid}
+          data={data}
+          view={view}
+          windowWords={windowWords}
+          fresh={fresh}
+          intervalWindow={intervalWindow}
+          wide={Boolean(lockSlot)}
+          after={<div className="hv5-el-foot"><Link to="/analytics/moments">Open in Moments →</Link></div>}
+        />
+      </>
+    )
+  })() : null
 
   return (
     <section ref={secRef} id="emotes" className="hv5-sec hv5-emotes" aria-labelledby={H_ID} aria-busy={loading || undefined}>
@@ -1719,7 +1703,7 @@ export function HubV5EmoteMap({
               </div>
             ) : null}
           </div>
-          <p className="hv5-vh" id={HELP_ID}>Arrow keys move between emotes. Enter selects one and shows its busiest interval and the streams behind it.</p>
+          <p className="hv5-vh" id={HELP_ID}>Arrow keys move between emotes. Enter selects one and shows when and where it’s used.</p>
           <div className="hv5-em-foot">
             {heat ? (
               <span className="hv5-em-heat">
@@ -1775,7 +1759,7 @@ export function HubV5EmoteMap({
                         <span className="hv5-el-v" aria-hidden="true">{shareOf(x.v)}</span>
                         {hourOk ? <Chg c={emoteChange(x.a, data.windowLabel)} hidden /> : <span />}
                         {/* What screen readers hear: the visible parts are hidden from them, so the name never disagrees with them (WCAG 2.5.3). */}
-                        <span className="hv5-vh">{`#${i + 1} ${x.a.e.name}, ${providerName(x.a.prov)}, ${shareOf(x.v)} of uses${hourOk ? `, ${emoteChange(x.a, data.windowLabel).words}` : ''}. Shows its busiest interval and the streams behind it.`}</span>
+                        <span className="hv5-vh">{`#${i + 1} ${x.a.e.name}, ${providerName(x.a.prov)}, ${shareOf(x.v)} of uses${hourOk ? `, ${emoteChange(x.a, data.windowLabel).words}` : ''}. Shows when and where it’s used.`}</span>
                       </button>
                     </li>
                   ))}
