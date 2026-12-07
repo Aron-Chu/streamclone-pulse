@@ -11,13 +11,13 @@ import { HeroBackdrop } from '../../../ui/components/landing/HeroBackdrop'
 import { EmoteTicker } from '../../../ui/components/landing/EmoteTicker'
 import { buildEmoteTicker, buildMoverTicker } from '../../../ui/components/landing/landingData'
 import { LandingScrollCue } from '../../../ui/components/landing/LandingScrollCue'
-import { DeferredDemo, useHeroButtonsInView } from '../../../ui/components/landing/landingShared'
+import { DeferredDemo, useHeroButtonsInView, useLiveNowShown } from '../../../ui/components/landing/landingShared'
 import { InstallCta } from '../../../ui/components/InstallCta'
 import { PublicLayout } from '../../../ui/components/PublicLayout'
 import { SiteHeader, SiteHeaderStepBack } from '../../../ui/components/SiteHeader'
 import { SiteFooter } from '../../../ui/components/SiteFooter'
 import { HubV5Avatar } from '../../../ui/components/hub/v5/HubV5Avatar'
-import { channelHref, channelsByViewers, formatHubInt } from '../../../ui/components/hub/v5/hubV5Model'
+import { channelHref, channelsByViewers } from '../../../ui/components/hub/v5/hubV5Model'
 import { capturePublicCta } from '../../../lib/productAnalytics'
 import { HELP_PATH } from '../../../lib/externalLinks'
 import { SiteChromeContext } from '../../../lib/siteChrome'
@@ -44,6 +44,11 @@ export function HubLink(props: Omit<LinkProps, 'to' | 'state'>) {
   return <Link {...props} to="/analytics" state={hubLinkState(pathname)} />
 }
 
+/** A viewer count grouped the language's way (12.000 in Spanish and Portuguese), or a dash for a missing one. */
+function formatViewers(value: number, locale: string): string {
+  return Number.isFinite(value) ? new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(value) : '—'
+}
+
 /** Five live channels to try, busiest first, as on the English home page. */
 function TryChannels({ live, content }: { live: readonly HubLiveChannel[]; content: LocalizedSiteContent }) {
   const channels = useMemo(() => channelsByViewers(live).slice(0, 5), [live])
@@ -55,7 +60,7 @@ function TryChannels({ live, content }: { live: readonly HubLiveChannel[]; conte
           key={c.login}
           className="sl-try__chip"
           to={channelHref(c)}
-          aria-label={content.landing.liveChannelLabel(c.displayName || c.login, formatHubInt(c.viewers || 0))}
+          aria-label={content.landing.liveChannelLabel(c.displayName || c.login, formatViewers(c.viewers || 0, content.locale))}
         >
           <HubV5Avatar login={c.login} name={c.displayName} src={c.profileImageUrl} size={22} />
           <span>{c.displayName || c.login}</span>
@@ -68,11 +73,12 @@ function TryChannels({ live, content }: { live: readonly HubLiveChannel[]; conte
 export function LocalizedLanding({ content }: { content: LocalizedSiteContent }) {
   const { landing, locale } = content
   // One bounded snapshot for the backdrop, tickers and channels to try, as on the English home page.
-  const { data, loadSource, hubEndpointOk, error } = usePublicHubData({ pollMs: 0, activityWindow: '30m', projection: 'tickers' })
+  const { data, loadSource, hubEndpointOk, error, dataAsOf } = usePublicHubData({ pollMs: 0, activityWindow: '30m', projection: 'tickers' })
   const emoteItems = useMemo(() => buildEmoteTicker(data), [data])
   const moverItems = useMemo(() => buildMoverTicker(data), [data])
-  // Only a Hub answer read just now names who is live (the English page also times it out after ten minutes).
-  const live = data && loadSource === 'full' && hubEndpointOk && !error ? data.liveChannels ?? NO_LIVE : NO_LIVE
+  // Only a Hub answer read just now names who is live, and only for ten minutes, as on the English page.
+  const hubFresh = Boolean(data) && loadSource === 'full' && hubEndpointOk && !error
+  const live = useLiveNowShown(hubFresh, data, dataAsOf) ? data?.liveChannels ?? NO_LIVE : NO_LIVE
   const mainRef = useRef<HTMLElement | null>(null)
   const heroButtons = useHeroButtonsInView(mainRef)
   return (
@@ -100,8 +106,10 @@ export function LocalizedLanding({ content }: { content: LocalizedSiteContent })
               <p>{landing.lead}</p>
               <TryChannels live={live} content={content} />
               <div className="sl-tickwrap" aria-label={landing.tickerLabel}>
-                <EmoteTicker variant="a" label={landing.trendingEmotes} items={emoteItems} />
-                <EmoteTicker variant="b" label={landing.trendingChannels} items={moverItems} />
+                <EmoteTicker variant="a" label={landing.trendingEmotes} items={emoteItems}
+                  pauseLabel={landing.tickerPause(landing.trendingEmotes)} playLabel={landing.tickerPlay(landing.trendingEmotes)} />
+                <EmoteTicker variant="b" label={landing.trendingChannels} items={moverItems}
+                  pauseLabel={landing.tickerPause(landing.trendingChannels)} playLabel={landing.tickerPlay(landing.trendingChannels)} />
               </div>
               <div className="sl-hero__actions">
                 <InstallCta className={buttonClass('default', 'lg')} data-cta="chrome-install-hero" icon="mark" />

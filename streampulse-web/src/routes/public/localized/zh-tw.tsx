@@ -43,6 +43,8 @@ const content: LocalizedSiteContent = {
     tickerLabel: '最新的表情符號與頻道快照',
     trendingEmotes: '熱門表情符號',
     trendingChannels: '熱門頻道',
+    tickerPause: ticker => `暫停${ticker}`,
+    tickerPlay: ticker => `播放${ticker}`,
     tryLabel: '試試看',
     liveChannelLabel: (name, viewers) => `${name}，實況中，${viewers} 位觀眾`,
     openHub: '開啟 Hub',

@@ -21,6 +21,37 @@ export function DeferredDemo({ children, fallbackText = ENGLISH_DEMO_FALLBACK }:
   return <div ref={host}><Suspense fallback={fallback}>{visible ? children : fallback}</Suspense></div>
 }
 
+/** How long the home page's one Hub read may say who is live. */
+const LIVE_NOW_MAX_AGE_MS = 10 * 60_000
+
+/**
+ * Whether the home page may still say who is live (S1). Pass whether the Hub
+ * answer was read just now: a saved copy or the stats fallback never confirms
+ * who is live. The page reads it once, so this turns off LIVE_NOW_MAX_AGE_MS
+ * after that answer's data (or, when its age can't be seen, after it arrived),
+ * and a page left open never shows a stale live list (the review, 29 Nov). The
+ * English home page and its translations share it.
+ */
+export function useLiveNowShown(hubFresh: boolean, data: unknown, dataAsOf: number | null): boolean {
+  const [shown, setShown] = useState(false)
+  useEffect(() => {
+    if (!hubFresh) { setShown(false); return }
+    // Read when an answer arrives: the effect runs again only for a new answer, so a re-render does not restart it.
+    const until = (dataAsOf ?? Date.now()) + LIVE_NOW_MAX_AGE_MS
+    const check = () => { const left = until - Date.now(); setShown(left > 0); return left }
+    const left = check()
+    if (left <= 0) return
+    // One long timer can fire late after a laptop sleeps or a phone tab is put away, so the clock is read again every
+    // 30 s and whenever the page is shown again (the review, 29 Nov).
+    const t = setInterval(() => { if (check() <= 0) clearInterval(t) }, Math.min(30_000, left))
+    const back = () => { if (document.visibilityState !== 'hidden') check() }
+    document.addEventListener('visibilitychange', back)
+    window.addEventListener('pageshow', back)
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', back); window.removeEventListener('pageshow', back) }
+  }, [hubFresh, data, dataAsOf])
+  return hubFresh && shown
+}
+
 /**
  * Whether the hero's own buttons are on screen below the header. While they
  * are, the header's step back, so the page shows one of each at a time

@@ -23,6 +23,10 @@ export interface LocalizedSiteContent {
     tickerLabel: string
     trendingEmotes: string
     trendingChannels: string
+    /** A ticker's Pause button, named with the ticker (trendingEmotes or trendingChannels). */
+    tickerPause: (ticker: string) => string
+    /** The same ticker's Play button once it is paused. */
+    tickerPlay: (ticker: string) => string
     tryLabel: string
     liveChannelLabel: (name: string, viewers: string) => string
     openHub: string

@@ -36,12 +36,14 @@ export function localizedPath(locale: SiteLocale, path: TranslatedPath): string 
 /**
  * The language a path is written under and the English path it stands for:
  * /es/guides/x is Spanish /guides/x, /es is Spanish /, anything else English.
+ * The router matches addresses in any case, so a language's path comes back
+ * lowercase, as every translated path is written.
  */
 export function splitLocalePath(pathname: string): { locale: SiteLocale; path: string } {
   const lower = pathname.toLowerCase()
   for (const { code, prefix } of SITE_LOCALES) {
     if (lower === prefix || lower === `${prefix}/`) return { locale: code, path: '/' }
-    if (lower.startsWith(`${prefix}/`)) return { locale: code, path: pathname.slice(prefix.length) }
+    if (lower.startsWith(`${prefix}/`)) return { locale: code, path: lower.slice(prefix.length) }
   }
   return { locale: 'en', path: pathname }
 }

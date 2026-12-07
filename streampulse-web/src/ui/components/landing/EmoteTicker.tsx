@@ -9,6 +9,10 @@ interface EmoteTickerProps {
   label: string
   icon?: ReactNode
   items: TickerItem[]
+  /** The Pause button's name, with the ticker's in it; English by default. A translated page passes its own. */
+  pauseLabel?: string
+  /** The Play button's name, as pauseLabel. */
+  playLabel?: string
 }
 
 function TickerLead({ item, round }: { item: TickerItem; round: boolean }) {
@@ -48,7 +52,14 @@ function TickerItems({ items, round }: { items: TickerItem[]; round: boolean }) 
  * It holds still under a pointer, and its Pause button stops it for touch and keyboard too
  * (WCAG 2.2.2); under reduced motion it never moves and the button is hidden (landing.css).
  */
-export function EmoteTicker({ variant, label, icon, items }: EmoteTickerProps) {
+export function EmoteTicker({
+  variant,
+  label,
+  icon,
+  items,
+  pauseLabel = `Pause ${label.toLowerCase()}`,
+  playLabel = `Play ${label.toLowerCase()}`,
+}: EmoteTickerProps) {
   const [paused, setPaused] = useState(false)
   if (items.length === 0) return null
   const round = variant === 'b'
@@ -73,7 +84,7 @@ export function EmoteTicker({ variant, label, icon, items }: EmoteTickerProps) {
         type="button"
         className="sl-ticker__pause"
         aria-pressed={paused}
-        aria-label={`${paused ? 'Play' : 'Pause'} ${label.toLowerCase()}`}
+        aria-label={paused ? playLabel : pauseLabel}
         onClick={() => setPaused(value => !value)}
       >
         {paused ? <Play size={12} aria-hidden="true" /> : <Pause size={12} aria-hidden="true" />}

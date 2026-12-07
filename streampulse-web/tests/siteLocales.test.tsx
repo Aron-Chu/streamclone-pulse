@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { hubLinkState, pageAlternates, pageLocale, localizedPath, readHubCameFrom, splitLocalePath, SITE_LOCALES, TRANSLATED_PATHS } from '../src/lib/siteLocales'
@@ -38,6 +38,15 @@ vi.mock('../src/lib/publicHub', async (importOriginal) => {
 afterEach(cleanup)
 
 const MODULES = { es: Es, 'pt-BR': PtBr, ja: Ja, 'zh-TW': ZhTw } as const
+/** xQc's 12,000 viewers in each language's grouping. */
+const VIEWERS = { es: '12.000', 'pt-BR': '12.000', ja: '12,000', 'zh-TW': '12,000' } as const
+/** The emote ticker's Pause button, then its Play button. */
+const TICKER_BUTTONS = {
+  es: ['Pausar emotes en tendencia', 'Reanudar emotes en tendencia'],
+  'pt-BR': ['Pausar emotes em alta', 'Retomar emotes em alta'],
+  ja: ['話題のエモートを一時停止', '話題のエモートを再生'],
+  'zh-TW': ['暫停熱門表情符號', '播放熱門表情符號'],
+} as const
 
 describe('site languages', () => {
   it('gives each translated page one address per language, with English as x-default', () => {
@@ -60,6 +69,15 @@ describe('site languages', () => {
     for (const page of TRANSLATED_PATHS) {
       for (const { code } of SITE_LOCALES) expect(pageAlternates(localizedPath(code, page))).toEqual(pageAlternates(page))
     }
+  })
+
+  it('keeps the language of a translated page reached at an address in another case', () => {
+    // The router matches /es/Guides/Find-Twitch-Moments to the Spanish guide, so the button and the Hub note must too.
+    expect(splitLocalePath('/es/Guides/Find-Twitch-Moments')).toEqual({ locale: 'es', path: '/guides/find-twitch-moments' })
+    expect(hubLinkState('/ES/Guides/Find-Twitch-Moments')).toEqual({ cameFrom: { locale: 'es', path: '/es/guides/find-twitch-moments' } })
+    expect(pageLocale('/Ja/Guides/Twitch-VOD-Timestamps')).toBe('ja')
+    // An English address keeps its own case.
+    expect(splitLocalePath('/Help')).toEqual({ locale: 'en', path: '/Help' })
   })
 
   it('names English for every page that is not translated, under a language prefix too', () => {
@@ -128,7 +146,27 @@ describe.each(Object.entries(MODULES))('the %s pages', (locale, pages) => {
     expect(document.querySelector('a.site-header__brand')!.getAttribute('href')).toBe(prefix)
     expect(screen.queryByText('Skip to main content')).toBeNull()
     await waitFor(() => expect(document.querySelector('.sl-try__chip')).not.toBeNull())
-    expect(document.querySelector('.sl-try__chip')!.getAttribute('aria-label')).toMatch(/12,000|12.000/)
+    // The viewer count is grouped the language's way: 12.000 in Spanish and Portuguese.
+    expect(document.querySelector('.sl-try__chip')!.getAttribute('aria-label')).toContain(VIEWERS[locale as keyof typeof MODULES])
+    // The ticker's Pause and Play buttons are named in the language too.
+    const [pauseName, playName] = TICKER_BUTTONS[locale as keyof typeof MODULES]
+    fireEvent.click(screen.getByRole('button', { name: pauseName }))
+    expect(screen.getByRole('button', { name: playName }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.queryByRole('button', { name: /^(Pause|Play) / })).toBeNull()
+  })
+
+  it('stops offering live channels 10 minutes after its one Hub read, as the English home page does', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      render(<MemoryRouter initialEntries={[prefix]}><pages.Landing /></MemoryRouter>)
+      await waitFor(() => expect(document.querySelector('.sl-try__chip')).not.toBeNull())
+      await act(async () => { vi.advanceTimersByTime(9 * 60_000) })
+      expect(document.querySelector('.sl-try__chip')).not.toBeNull()
+      await act(async () => { vi.advanceTimersByTime(60_000 + 1000) })
+      expect(document.querySelector('.sl-try__chip')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('render the timestamps guide with a working builder in the language', () => {

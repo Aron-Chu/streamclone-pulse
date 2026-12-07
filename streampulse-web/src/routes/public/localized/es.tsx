@@ -43,6 +43,8 @@ const content: LocalizedSiteContent = {
     tickerLabel: 'Última instantánea disponible de emotes y canales',
     trendingEmotes: 'Emotes en tendencia',
     trendingChannels: 'Canales en tendencia',
+    tickerPause: ticker => `Pausar ${ticker.toLowerCase()}`,
+    tickerPlay: ticker => `Reanudar ${ticker.toLowerCase()}`,
     tryLabel: 'Prueba',
     liveChannelLabel: (name, viewers) => `${name}, en vivo, ${viewers} espectadores`,
     openHub: 'Abrir el Hub',

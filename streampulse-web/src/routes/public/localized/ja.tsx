@@ -43,6 +43,8 @@ const content: LocalizedSiteContent = {
     tickerLabel: '最新のエモートとチャンネルのスナップショット',
     trendingEmotes: '話題のエモート',
     trendingChannels: '話題のチャンネル',
+    tickerPause: ticker => `${ticker}を一時停止`,
+    tickerPlay: ticker => `${ticker}を再生`,
     tryLabel: '試す',
     liveChannelLabel: (name, viewers) => `${name}、配信中、視聴者${viewers}人`,
     openHub: 'Hubを開く',
