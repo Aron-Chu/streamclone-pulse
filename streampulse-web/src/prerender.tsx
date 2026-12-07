@@ -21,11 +21,29 @@ import { PublicLayout } from './ui/components/PublicLayout'
 import { AnalyticsRouteFallback } from './routes/AnalyticsRouteFallback'
 import AnalyticsHubV5Page from './routes/analytics/AnalyticsHubV5Page'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import * as Es from './routes/public/localized/es'
+import * as PtBr from './routes/public/localized/pt-br'
+import * as Ja from './routes/public/localized/ja'
+import * as ZhTw from './routes/public/localized/zh-tw'
+import { splitLocalePath, type TranslatedLocale } from './lib/siteLocales'
+
+const LOCALIZED_MODULES: Record<TranslatedLocale, typeof Es> = { es: Es, 'pt-BR': PtBr, ja: Ja, 'zh-TW': ZhTw }
+
+/** The home page or a guide in another language, for /es, /ja/guides/… and so on. */
+function localizedPage(path: string) {
+  const { locale, path: englishPath } = splitLocalePath(path)
+  if (locale === 'en') return null
+  const pages = LOCALIZED_MODULES[locale]
+  return englishPath === '/' ? <pages.Landing />
+    : englishPath === '/guides/twitch-vod-timestamps' ? <pages.TimestampsGuide />
+    : englishPath === '/guides/find-twitch-moments' ? <pages.MomentsGuide />
+    : null
+}
 
 /** Render the actual public components, without a network request or private state. */
 export function prerenderPublicPage(path: string): string {
   // The builder's old address shows the guide it moved into; the old help pages show Help. Both point search to the new page.
-  const page = path === '/guides/twitch-vod-timestamps' || path === '/tools/twitch-vod-timestamp-link' ? <TwitchVodTimestampsGuide />
+  const page = localizedPage(path) ?? (path === '/guides/twitch-vod-timestamps' || path === '/tools/twitch-vod-timestamp-link' ? <TwitchVodTimestampsGuide />
     : path === '/guides/find-twitch-moments' ? <FindTwitchMomentsGuide />
     : path === '/recaps' ? <Recaps />
     : path === '/' ? <Landing />
@@ -48,7 +66,7 @@ export function prerenderPublicPage(path: string): string {
         <p>Explore aggregate Twitch activity, timestamped moments, emotes, and tracked channels.</p>
         <p>Live measurements load when JavaScript is available. Coverage and freshness are shown with the data.</p>
         <a href="/help#hub">Read how the Hub works</a></article></PublicLayout></noscript></>
-      : <NotFound />
+      : <NotFound />)
   if (path !== '/analytics') return renderToString(<StaticRouter location={path}>{page}</StaticRouter>)
   // The hub measures itself in layout effects, which run once it mounts in the browser. On the server
   // React warns, once per component, that they do nothing; that is expected here, so it is not printed.

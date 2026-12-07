@@ -1,5 +1,6 @@
 import { isChannelRouteLogin } from './channelRoute'
 import { GROWTH_PAGES, TIMESTAMP_TOOL_PATH } from './growthPages'
+import { findLocalizedPage } from './localizedPageMetadata'
 import reviewedRecapMetadata from '../generated/recap-page-metadata.json'
 
 export interface PageMetadata {
@@ -52,6 +53,10 @@ function resolveBasePageMetadata(pathname: string): PageMetadata {
     return { title: accountTitle ? `${accountTitle} — StreamPulse` : 'Your account — StreamPulse', description: 'Manage your StreamPulse account and connected extension.', canonicalPath: accountPath, robots: 'noindex,nofollow' }
   }
   const normalizedPath = pathname !== '/' ? pathname.replace(/\/+$/, '') : pathname
+
+  // The home page and guides in another language: /es, /ja/guides/….
+  const localized = findLocalizedPage(normalizedPath)
+  if (localized) return { title: localized.title, description: localized.description, canonicalPath: localized.canonicalPath, robots: 'index,follow' }
 
   const growthPage = GROWTH_PAGES.find(page => page.canonicalPath === normalizedPath)
   if (growthPage) {

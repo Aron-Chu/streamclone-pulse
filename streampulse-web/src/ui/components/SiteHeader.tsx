@@ -10,9 +10,10 @@ import { accountHeaderEnabled } from '../../lib/accountHeaderFlag'
 import { discordInviteUrl } from '../../lib/discord'
 import { capturePublicCta } from '../../lib/productAnalytics'
 import { SITE_FOOTER_ITEMS, SITE_NAV_ITEMS, type SiteNavItem } from '../../lib/siteNav'
+import { navLabel, useSiteChrome } from '../../lib/siteChrome'
+import { hubLinkState } from '../../lib/siteLocales'
 import './site-header.css'
 
-const DISCORD_LABEL = 'Join the StreamPulse Discord (opens in a new tab)'
 const PHONE = '(max-width: 719px)'
 
 export interface SiteHeaderProps {
@@ -40,6 +41,11 @@ export function siteNavCurrent(item: SiteNavItem, pathname: string): 'page' | 't
   return path.startsWith(`${item.to}/`) ? 'true' : undefined
 }
 
+/** The Hub link from a translated page tells the Hub which language page the visitor came from (board 6 Dec ★H1). */
+function navLinkState(item: SiteNavItem, pathname: string) {
+  return item.to === '/analytics' ? hubLinkState(pathname) : undefined
+}
+
 function onNavClick(item: SiteNavItem, pathname: string) {
   if (item.to === '/analytics' && !pathname.startsWith('/analytics')) capturePublicCta('open_analytics')
 }
@@ -51,6 +57,7 @@ function onNavClick(item: SiteNavItem, pathname: string) {
  */
 export function SiteHeader({ mainId, variant, dock, install }: SiteHeaderProps) {
   const { pathname } = useLocation()
+  const chrome = useSiteChrome()
   const discord = discordInviteUrl()
   const account = accountHeaderEnabled()
   return (
@@ -58,21 +65,22 @@ export function SiteHeader({ mainId, variant, dock, install }: SiteHeaderProps) 
       className={account ? 'site-header site-header--account' : 'site-header'}
       data-analytics-build={variant === 'analytics' ? 'command-center-cws-2026-07-22' : undefined}
     >
-      <a href={`#${mainId}`} className="sc-skip">Skip to main content</a>
-      <Link to="/" className="site-header__brand">
+      <a href={`#${mainId}`} className="sc-skip">{chrome.skipLink}</a>
+      <Link to={chrome.homePath} className="site-header__brand">
         <BrandMark className="site-header__mark" size={28} />
         <span>StreamPulse</span>
       </Link>
-      <nav className="site-header__links" aria-label="Main">
+      <nav className="site-header__links" aria-label={chrome.mainNavLabel}>
         {SITE_NAV_ITEMS.map((item) => (
           <Link
             key={item.to}
             to={item.to}
+            state={navLinkState(item, pathname)}
             className="site-header__link"
             aria-current={siteNavCurrent(item, pathname)}
             onClick={() => onNavClick(item, pathname)}
           >
-            {item.label}
+            {navLabel(chrome, item)}
           </Link>
         ))}
       </nav>
@@ -87,7 +95,7 @@ export function SiteHeader({ mainId, variant, dock, install }: SiteHeaderProps) 
           />
         )}
         {discord ? (
-          <a href={discord} target="_blank" rel="noopener noreferrer" className="site-header__discord" aria-label={DISCORD_LABEL}>
+          <a href={discord} target="_blank" rel="noopener noreferrer" className="site-header__discord" aria-label={chrome.discordLabel}>
             <DiscordMark size={18} />
             <span>Discord</span>
           </a>
@@ -117,6 +125,7 @@ export function SiteHeaderStepBack({ hidden, children }: { hidden: boolean; chil
 
 /** The phone Menu: a drawer from the right with the site's pages, its information pages and Discord. */
 function SiteMenu({ discord, pathname }: { discord: string | null; pathname: string }) {
+  const chrome = useSiteChrome()
   const [open, setOpen] = useState(false)
   const titleId = useId()
   const panelId = useId()
@@ -197,47 +206,48 @@ function SiteMenu({ discord, pathname }: { discord: string | null; pathname: str
         onClick={() => setOpen((value) => !value)}
       >
         <Menu size={18} aria-hidden="true" />
-        <span className="site-header__menu-label">Menu</span>
+        <span className="site-header__menu-label">{chrome.menu}</span>
       </button>
       {open
         ? createPortal(
             <div className="site-menu">
-              <button type="button" className="site-menu__backdrop" aria-label="Close menu" tabIndex={-1} onClick={closeBack} />
+              <button type="button" className="site-menu__backdrop" aria-label={chrome.closeMenu} tabIndex={-1} onClick={closeBack} />
               <div ref={panelRef} id={panelId} className="site-menu__panel" role="dialog" aria-modal="true" aria-labelledby={titleId}>
                 <div className="site-menu__head">
                   <p id={titleId} className="site-menu__title">StreamPulse</p>
-                  <button type="button" className="site-menu__close" aria-label="Close menu" onClick={closeBack}>
+                  <button type="button" className="site-menu__close" aria-label={chrome.closeMenu} onClick={closeBack}>
                     <X size={18} aria-hidden="true" />
-                    <span>Close</span>
+                    <span>{chrome.close}</span>
                   </button>
                 </div>
-                <nav className="site-menu__main" aria-label="Pages">
+                <nav className="site-menu__main" aria-label={chrome.menuPagesLabel}>
                   {SITE_NAV_ITEMS.map((item) => (
                     <Link
                       key={item.to}
                       to={item.to}
+                      state={navLinkState(item, pathname)}
                       aria-current={siteNavCurrent(item, pathname)}
                       onClick={() => {
                         onNavClick(item, pathname)
                         closeLink(item)
                       }}
                     >
-                      {item.label}
+                      {navLabel(chrome, item)}
                     </Link>
                   ))}
                 </nav>
-                <nav className="site-menu__more" aria-label="Site information">
+                <nav className="site-menu__more" aria-label={chrome.menuInfoLabel}>
                   {/* No account entries until Continue with Twitch is public; the header account entry
                       switch (VITE_ACCOUNT_HEADER=1) adds the one link. */}
                   <MenuAccountSlot onNavigate={close} />
                   {SITE_FOOTER_ITEMS.map((item) => (
                     <Link key={item.to} to={item.to} aria-current={siteNavCurrent(item, pathname)} onClick={() => closeLink(item)}>
-                      {item.label}
+                      {navLabel(chrome, item)}
                     </Link>
                   ))}
                 </nav>
                 {discord ? (
-                  <a href={discord} target="_blank" rel="noopener noreferrer" className="site-header__discord site-menu__discord" aria-label={DISCORD_LABEL}>
+                  <a href={discord} target="_blank" rel="noopener noreferrer" className="site-header__discord site-menu__discord" aria-label={chrome.discordLabel}>
                     <DiscordMark size={18} />
                     <span>Discord</span>
                   </a>

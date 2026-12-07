@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { useLocation } from 'react-router-dom'
 import { resolvePageMetadata } from '../lib/pageMetadata'
+import { pageAlternates, pageLocale } from '../lib/siteLocales'
 
 const SITE_ORIGIN = 'https://streampulse.stream'
 
@@ -41,6 +42,19 @@ export function PageMetadata() {
       document.head.appendChild(canonical)
     }
     canonical.href = canonicalUrl
+
+    // A translated page names its language and lists its other versions; any other page is English with none.
+    document.documentElement.lang = pageLocale(metadata.canonicalPath)
+    for (const link of document.head.querySelectorAll('link[rel="alternate"][hreflang]')) link.remove()
+    if (metadata.robots === 'index,follow') {
+      for (const alternate of pageAlternates(metadata.canonicalPath)) {
+        const link = document.createElement('link')
+        link.rel = 'alternate'
+        link.hreflang = alternate.hreflang
+        link.href = new URL(alternate.path, SITE_ORIGIN).toString()
+        document.head.appendChild(link)
+      }
+    }
   }, [pathname, search])
 
   return null

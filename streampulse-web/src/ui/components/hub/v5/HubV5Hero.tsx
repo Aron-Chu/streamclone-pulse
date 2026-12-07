@@ -14,6 +14,7 @@ import { Link } from 'react-router-dom'
 import type { HubActivityPoint, HubLiveChannel } from '../../../../lib/publicHub'
 import type { HubSearchEmote, HubSearchGame } from './hubV5Model'
 import { HubV5Avatar } from './HubV5Avatar'
+import { HubV5CameFrom } from './HubV5CameFrom'
 import { HubV5Conveyor, type HubV5ConveyorRefs } from './HubV5Conveyor'
 import type { ConveyorShares, ConveyorSpike } from './hubV5EmoteMapModel'
 import { HubV5Promo } from './HubV5Promo'
@@ -106,7 +107,9 @@ export function HubV5Hero({ live, poolSize, points = NO_POINTS, animated, foot, 
   return (
     <header className="hv5-mast" ref={mastRef}>
       <HubV5Conveyor points={points} refs={conveyorRefs} animated={animated} spikes={spikes} shares={shares} onOpen={openEmote} />
-      <h1 className="hv5-hero-h" ref={titleRef}>Find your streamer</h1>
+      <HubV5CameFrom onDismiss={() => titleRef.current?.focus()} />
+      {/* tabIndex -1: where focus lands when the came-from note above is closed */}
+      <h1 className="hv5-hero-h" ref={titleRef} tabIndex={-1}>Find your streamer</h1>
       <p className="hv5-hero-sub">Chat, emotes and top moments for the Twitch channels we track, minute by minute.</p>
       <div className="hv5-hero-field" ref={fieldRef}>
         <HubV5SearchBox live={live} variant="hero" games={games} emotes={emotes} />

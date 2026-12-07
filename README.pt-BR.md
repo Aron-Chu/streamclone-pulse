@@ -43,7 +43,7 @@ Instale pela loja do seu navegador (botões acima). O Brave usa a Chrome Web Sto
 
 ## Privacidade
 
-Não precisa de conta. Você vê totais por minuto, nunca as mensagens do chat nem quem disse o quê. Nada de cookies de anúncio ou de rastreamento. Seus marcadores ficam no seu navegador. Detalhes: [política de privacidade](https://streampulse.stream/privacy) (em inglês).
+Não precisa de conta. Você vê totais por minuto, nunca as mensagens do chat nem quem disse o quê. Nada de cookies de anúncio ou de rastreamento. As notas e as imagens salvas ficam no seu navegador. Com uma conta vinculada antes, os favoritos ficam salvos nessa conta, e os momentos que você assistiu são sincronizados com o StreamPulse se você ativar a sincronização do histórico (Chrome, Brave e Edge). Detalhes: [política de privacidade](https://streampulse.stream/privacy) (em inglês).
 
 ## Compilar a partir do código
 

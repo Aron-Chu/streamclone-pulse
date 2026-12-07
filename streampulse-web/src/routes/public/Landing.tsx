@@ -1,6 +1,6 @@
 ﻿import { useEffect, useMemo, useRef } from 'react'
 import { Link } from 'react-router-dom'
-import { lazy, Suspense, useState, type ReactNode, type RefObject } from 'react'
+import { lazy, useState, type RefObject } from 'react'
 import { ArrowRight, LineChart } from 'lucide-react'
 import '../../ui/tokens.css'
 import '../../ui/components/landing/landing.css'
@@ -24,53 +24,13 @@ import { createHubV5SearchStore, HubV5SearchContext, useHubV5SearchStore } from 
 
 import { LandingScrollCue } from '../../ui/components/landing/LandingScrollCue'
 import { LandingInTheWorks } from './LandingInTheWorks'
+import { DeferredDemo, useHeroButtonsInView, useLiveNowShown } from '../../ui/components/landing/landingShared'
 
 // The demo beside Twitch chat (board extension-brainchat 11-22, ★ E1): its code, and the stream's three.js after it,
 // load only when the section comes into view.
 const LandingBesideChat = lazy(() => import('../../ui/components/landing/besideChat/LandingBesideChat').then(module => ({ default: module.LandingBesideChat })))
 
-/** Heavy illustrative UI loads near its section, not on every public route. */
-function DeferredDemo({ children }: { children: ReactNode }) {
-  const host = useRef<HTMLDivElement>(null)
-  const [visible, setVisible] = useState(false)
-  useEffect(() => {
-    if (!host.current || typeof IntersectionObserver === 'undefined') { setVisible(true); return }
-    const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) { setVisible(true); observer.disconnect() }
-    }, { rootMargin: '0px' })
-    observer.observe(host.current)
-    return () => observer.disconnect()
-  }, [])
-  const fallback = <p className="sl-demo-placeholder">A short demo of the extension beside Twitch chat: chat floods, Pulse marks the spike and jumps the video to just before it. It plays when this section is in view and JavaScript is available.</p>
-  return <div ref={host}><Suspense fallback={fallback}>{visible ? children : fallback}</Suspense></div>
-}
-
 const NO_LIVE: readonly HubLiveChannel[] = []
-
-/**
- * Whether the hero's own buttons are on screen below the header. While they
- * are, the header's step back, so the page shows one of each at a time
- * (11-01). On at first paint, which is the top of the page.
- */
-function useHeroButtonsInView(mainRef: RefObject<HTMLElement | null>): boolean {
-  const [inView, setInView] = useState(true)
-  useEffect(() => {
-    const targets = Array.from(mainRef.current?.querySelectorAll<HTMLElement>('.sl-hero__actions') ?? [])
-    if (!targets.length || typeof IntersectionObserver === 'undefined') { setInView(false); return }
-    const header = document.querySelector('.site-header')?.getBoundingClientRect().height ?? 0
-    const showing = new Set<Element>()
-    const io = new IntersectionObserver((entries) => {
-      for (const entry of entries) {
-        if (entry.isIntersecting) showing.add(entry.target)
-        else showing.delete(entry.target)
-      }
-      setInView(showing.size > 0)
-    }, { rootMargin: `${-Math.round(header)}px 0px 0px 0px` })
-    targets.forEach((el) => io.observe(el))
-    return () => io.disconnect()
-  }, [mainRef])
-  return inView
-}
 
 /**
  * Docks the hero's search in the header once the field has gone up under it, as the hub's
@@ -219,35 +179,15 @@ function Hero({
   )
 }
 
-/** How long the front page's one Hub read may say who is live. */
-const LIVE_NOW_MAX_AGE_MS = 10 * 60_000
-
 export default function Landing() {
   // Marketing needs one bounded snapshot, not a full analytics poll loop.
   const { data, loadSource, hubEndpointOk, error, dataAsOf } = usePublicHubData({ pollMs: 0, activityWindow: '30m', projection: 'tickers' })
   const emoteItems = useMemo(() => buildEmoteTicker(data), [data])
   const moverItems = useMemo(() => buildMoverTicker(data), [data])
   const live = data?.liveChannels ?? NO_LIVE
-  // S1: only a Hub answer read just now confirms who is live; a saved copy or the stats fallback does not. The page
-  // reads it once, so "Live now" goes away LIVE_NOW_MAX_AGE_MS after that answer's data (or, when its age can't be
-  // seen, after it arrived), and a page left open never shows a stale live list (the review, 29 Nov).
+  // S1: only a Hub answer read just now confirms who is live, and only for ten minutes (useLiveNowShown).
   const hubFresh = Boolean(data) && loadSource === 'full' && hubEndpointOk && !error
-  const [liveShown, setLiveShown] = useState(false)
-  useEffect(() => {
-    if (!hubFresh) { setLiveShown(false); return }
-    const until = (dataAsOf ?? Date.now()) + LIVE_NOW_MAX_AGE_MS
-    const check = () => { const left = until - Date.now(); setLiveShown(left > 0); return left }
-    const left = check()
-    if (left <= 0) return
-    // One long timer can fire late after a laptop sleeps or a phone tab is put away, so the clock is read again every
-    // 30 s and whenever the page is shown again (the review, 29 Nov).
-    const t = setInterval(() => { if (check() <= 0) clearInterval(t) }, Math.min(30_000, left))
-    const back = () => { if (document.visibilityState !== 'hidden') check() }
-    document.addEventListener('visibilitychange', back)
-    window.addEventListener('pageshow', back)
-    return () => { clearInterval(t); document.removeEventListener('visibilitychange', back); window.removeEventListener('pageshow', back) }
-  }, [hubFresh, data, dataAsOf])
-  const confirmedLive = hubFresh && liveShown ? live : undefined
+  const confirmedLive = useLiveNowShown(hubFresh, data, dataAsOf) ? live : undefined
   const searchGames = useMemo(() => hubSearchGames(whereChatIs(live, undefined, '30m'), hubCategoryArt(data?.livePulseMoments ?? [])), [live, data?.livePulseMoments])
   const searchEmotes = useMemo(() => hubSearchEmotes([{ topEmotes: data?.topEmotes }]), [data?.topEmotes])
   // One store for the box and the / shortcut.

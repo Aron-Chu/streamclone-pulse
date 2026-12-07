@@ -52,7 +52,8 @@ describe('shared site navigation', () => {
     // PublicLayout has that wrapper; the footer also sits on the home page and
     // the analytics pages, so the row must not lean on them.
     render(<MemoryRouter><SiteFooter /></MemoryRouter>)
-    const lead = document.querySelector<HTMLElement>('.app-footer__inner > :first-child')!
+    // The brand row comes first, with the language button under it.
+    const lead = document.querySelector<HTMLElement>('.app-footer__start > :first-child')!
     expect(lead.className).toBe('app-footer__lead')
     const classes = [lead, ...lead.querySelectorAll('*')].flatMap((el) => (el.getAttribute('class') ?? '').split(/\s+/).filter(Boolean))
     expect(classes.filter((name) => !name.startsWith('app-footer__'))).toEqual([])

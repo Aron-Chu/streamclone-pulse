@@ -347,6 +347,66 @@
   letter-spacing: -0.03em;
   color: var(--sp-text-1);
 }
+/* focus lands here when the came-from note closes; a heading draws no ring */
+.hub-v5 .hv5-mast .hv5-hero-h:focus { outline: none; }
+/* came from a translated page (board 6 Dec ★H1): the Hub is English for now, and the way back.
+   Panel and ring as .hv5-hero-chip; the back link's fill is the board's, no token has it. */
+.hub-v5 .hv5-mast .hv5-came {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  margin: 0 0 18px;
+  padding: 5px 5px 5px 12px;
+  border-radius: 999px;
+  background: var(--sp-panel);
+  box-shadow: inset 0 0 0 1px var(--sp-line-strong);
+  color: var(--sp-text-1);
+  font: 400 13.5px/1.3 var(--sp-font);
+  text-align: left;
+}
+.hub-v5 .hv5-mast .hv5-came__icon { flex: none; color: var(--sp-text-3); }
+.hub-v5 .hv5-mast .hv5-came__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.08);
+  color: var(--sp-text-1);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.hub-v5 .hv5-mast .hv5-came__back:hover { text-decoration: none; background: rgb(255 255 255 / 0.13); }
+.hub-v5 .hv5-mast .hv5-came__close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  color: var(--sp-text-3);
+}
+.hub-v5 .hv5-mast .hv5-came__close:hover { background: rgb(255 255 255 / 0.08); color: var(--sp-text-1); }
+@media (max-width: 719px) {
+  .hub-v5 .hv5-mast .hv5-came {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr) 44px;
+    gap: 6px 8px;
+    width: 100%;
+    padding: 8px 4px 8px 12px;
+    border-radius: 14px;
+  }
+  .hub-v5 .hv5-mast .hv5-came__note { grid-column: 2; }
+  .hub-v5 .hv5-mast .hv5-came__back { grid-column: 1 / 3; justify-self: start; height: 44px; }
+  .hub-v5 .hv5-mast .hv5-came__close { grid-row: 1; grid-column: 3; width: 44px; height: 44px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hub-v5 .hv5-mast :is(.hv5-came__back, .hv5-came__close) { transition: background-color 0.15s, color 0.15s; }
+}
 .hub-v5 .hv5-mast .hv5-hero-sub {
   margin-top: 8px;
   font-size: 15px;

@@ -43,7 +43,7 @@ https://github.com/user-attachments/assets/5f5d6bfb-9f8f-489c-bc3d-135613cf1e52
 
 ## 隱私
 
-不需要帳號。你看到的是每分鐘的統計數字，不會看到聊天原文，也不會看到誰說了什麼。不使用廣告或追蹤 Cookie。書籤只存在你的瀏覽器裡。詳情請見[隱私權政策](https://streampulse.stream/privacy)（英文）。
+不需要帳號。你看到的是每分鐘的統計數字，不會看到聊天原文，也不會看到誰說了什麼。不使用廣告或追蹤 Cookie。筆記和儲存的圖片會留在你的瀏覽器裡。如果你之前連結過帳號，書籤會存在該帳號中；開啟歷史紀錄同步後，看過的時刻也會同步到 StreamPulse（Chrome、Brave 和 Edge）。詳情請見[隱私權政策](https://streampulse.stream/privacy)（英文）。
 
 ## 從原始碼建置
 
