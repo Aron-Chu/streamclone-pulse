@@ -70,6 +70,31 @@ test('a prepared device request opens straight to its review, and approval stays
   expect(approvals).toBe(1)
 })
 
+test('a Twitch account refused on Approve is told to link with Twitch, and can still decline', async ({ page }, info) => {
+  const decisions: unknown[] = []
+  await page.route('**/v1/account/me', route => route.fulfill({ json: { accountId: 'test-account' } }))
+  await page.route('**/v1/account/device-links/inspect', route => route.fulfill({ json: { label: 'BrainChat · fixture', expiresAt: new Date(Date.now() + 600000).toISOString() } }))
+  await page.route('**/v1/account/device-links/approve', route => {
+    const body = route.request().postDataJSON()
+    decisions.push(body)
+    return body.approve ? route.fulfill({ status: 403, json: { error: 'twitch_sign_in_required' } }) : route.fulfill({ status: 204 })
+  })
+  await page.goto('/account/link-device#code=ABCDE12345')
+  await page.getByRole('button', { name: 'Approve extension' }).click()
+  await expect(page.getByRole('heading', { name: 'Link with Twitch instead' })).toBeFocused()
+  await expect(page.getByTestId('link-twitch-only')).toContainText('in the extension, choose Continue with Twitch')
+  await expect(page.getByText(/Reload the page/)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /Approve/ })).toHaveCount(0)
+  await page.screenshot({ path: info.outputPath('device-twitch-only.png'), fullPage: true })
+  for (const width of [320, 390, 768]) {
+    await page.setViewportSize({ width, height: 900 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
+  }
+  await page.getByRole('button', { name: 'Decline', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Request declined' })).toBeVisible()
+  expect(decisions).toEqual([{ code: 'ABCDE12345', approve: true }, { code: 'ABCDE12345', approve: false }])
+})
+
 test('delivery failure does not pretend an email was sent', async ({ page }, info) => {
   await page.route('**/v1/account/auth/start', route => route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"delivery_unavailable"}' }))
   await page.goto('/account/sign-in')

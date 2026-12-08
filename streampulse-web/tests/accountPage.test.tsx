@@ -338,3 +338,115 @@ describe('approval names its account and recognises old requests', () => {
     }
   })
 })
+
+describe('accounts that sign in only with Twitch', () => {
+  const twitchNote = 'This account signs in with Twitch, so it can’t approve a code. Devices link to it through Twitch: in BrainChat, choose Link with Twitch; in the extension, choose Continue with Twitch.'
+  const prepare = () => { window.history.replaceState(null, '', '/account/link-device#code=ABCDE12345'); captureAccountDeviceCode() }
+
+  it('shows the Twitch note in place of Approve when /me says Twitch is the only sign-in, and still declines', async () => {
+    prepare()
+    vi.mocked(accountRequest).mockImplementation(async path => path === '/me' ? { accountId: 'account-a', signInMethods: ['twitch'] } : path === '/device-links/inspect' ? deviceReply() : {})
+    render(<MemoryRouter initialEntries={['/account/link-device']}><AccountPage /></MemoryRouter>)
+    const heading = await screen.findByRole('heading', { name: 'Link with Twitch instead' })
+    expect(document.activeElement).toBe(heading)
+    expect(screen.getByTestId('link-twitch-only').textContent).toBe(twitchNote)
+    expect(screen.getByText('Decline ends this request, so the app stops waiting.')).toBeTruthy()
+    // The request stays recognisable, but nothing offers or implies approval.
+    expect(screen.getByText('My extension')).toBeTruthy()
+    expect(screen.getByText('ABCDE-12345')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Approve/ })).toBeNull()
+    expect(screen.queryByTestId('device-access')).toBeNull()
+    expect(screen.queryByTestId('link-account')).toBeNull()
+    expect(screen.queryByRole('list', { name: 'Progress' })).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Decline' }))
+    expect(await screen.findByRole('heading', { name: 'Request declined' })).toBeTruthy()
+    expect(accountRequest).toHaveBeenCalledWith('/device-links/approve', { code: 'ABCDE12345', approve: false })
+    expect(accountRequest).not.toHaveBeenCalledWith('/device-links/approve', { code: 'ABCDE12345', approve: true })
+    window.history.replaceState(null, '', '/')
+  })
+
+  it('never shows the Approve step while the request opens, and drops the Decline hint once the code expires', async () => {
+    prepare()
+    let open: (value: Record<string, unknown>) => void = () => {}
+    vi.mocked(accountRequest).mockImplementation(async path => {
+      if (path === '/me') return { accountId: 'account-a', signInMethods: ['twitch'] }
+      if (path === '/device-links/inspect') return new Promise(resolve => { open = resolve })
+      return {}
+    })
+    render(<MemoryRouter initialEntries={['/account/link-device']}><AccountPage /></MemoryRouter>)
+    expect(await screen.findByText('Opening your extension’s request…')).toBeTruthy()
+    expect(screen.queryByRole('list', { name: 'Progress' })).toBeNull()
+    await act(async () => { open({ label: 'My extension', expiresAt: new Date(Date.now() - 1000).toISOString() }) })
+    expect(await screen.findByRole('heading', { name: 'Link with Twitch instead' })).toBeTruthy()
+    expect(screen.getByTestId('link-twitch-only')).toBeTruthy()
+    expect(screen.getByText('This code has expired. Start a new connection in the extension.')).toBeTruthy()
+    expect(screen.queryByText('Decline ends this request, so the app stops waiting.')).toBeNull()
+    expect((screen.getByRole('button', { name: 'Decline' }) as HTMLButtonElement).disabled).toBe(true)
+    window.history.replaceState(null, '', '/')
+  })
+
+  it('shows the steps again once the Twitch session ends and the page asks for a sign-in', async () => {
+    prepare()
+    vi.mocked(accountRequest).mockImplementation(async path => {
+      if (path === '/me') return { accountId: 'account-a', signInMethods: ['twitch'] }
+      if (path === '/device-links/inspect') throw new AccountError(401, 'sign_in_required')
+      return {}
+    })
+    render(<MemoryRouter initialEntries={['/account/link-device']}><AccountPage /></MemoryRouter>)
+    expect(await screen.findByRole('heading', { name: 'Sign in to connect your extension' })).toBeTruthy()
+    expect(screen.getByRole('list', { name: 'Progress' })).toBeTruthy()
+    window.history.replaceState(null, '', '/')
+  })
+
+  it('keeps Approve for an email account that also has Twitch linked', async () => {
+    prepare()
+    vi.mocked(accountRequest).mockImplementation(async path => path === '/me' ? { accountId: 'account-a', signInMethods: ['email', 'twitch'] } : path === '/device-links/inspect' ? deviceReply() : {})
+    render(<MemoryRouter initialEntries={['/account/link-device']}><AccountPage /></MemoryRouter>)
+    expect(await screen.findByRole('heading', { name: 'Allow this extension?' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Approve extension' })).toBeTruthy()
+    expect(screen.queryByTestId('link-twitch-only')).toBeNull()
+    window.history.replaceState(null, '', '/')
+  })
+
+  it('turns a 403 twitch_sign_in_required into the Twitch note with Decline only, never the reload text', async () => {
+    prepare()
+    vi.mocked(accountRequest).mockImplementation(async (path, body) => {
+      if (path === '/me') return { accountId: 'account-a' }
+      if (path === '/device-links/inspect') return deviceReply()
+      if (path === '/device-links/approve' && body?.approve) throw new AccountError(403, 'twitch_sign_in_required')
+      return {}
+    })
+    render(<MemoryRouter initialEntries={['/account/link-device']}><AccountPage /></MemoryRouter>)
+    fireEvent.click(await screen.findByRole('button', { name: 'Approve extension' }))
+    const heading = await screen.findByRole('heading', { name: 'Link with Twitch instead' })
+    // Focus leaves the Approve button that just went away.
+    expect(document.activeElement).toBe(heading)
+    expect(screen.getByTestId('link-twitch-only').textContent).toBe(twitchNote)
+    expect(screen.queryByText(/Reload the page/)).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Approve/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Use another code' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Decline' }))
+    expect(await screen.findByRole('heading', { name: 'Request declined' })).toBeTruthy()
+    expect(accountRequest).toHaveBeenCalledWith('/device-links/approve', { code: 'ABCDE12345', approve: false })
+    window.history.replaceState(null, '', '/')
+  })
+
+  it('leaves any other 403 with its existing wording and Approve in place', async () => {
+    prepare()
+    vi.mocked(accountRequest).mockImplementation(async (path, body) => {
+      if (path === '/me') return { accountId: 'account-a' }
+      if (path === '/device-links/inspect') return deviceReply()
+      if (path === '/device-links/approve' && body?.approve) throw new AccountError(403, 'csrf_invalid')
+      return {}
+    })
+    render(<MemoryRouter initialEntries={['/account/link-device']}><AccountPage /></MemoryRouter>)
+    fireEvent.click(await screen.findByRole('button', { name: 'Approve extension' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('This request could not be verified. Reload the page and try again.')
+    expect(screen.getByRole('heading', { name: 'Allow this extension?' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Approve extension' })).toBeTruthy()
+    expect(screen.queryByTestId('link-twitch-only')).toBeNull()
+    window.history.replaceState(null, '', '/')
+  })
+})
