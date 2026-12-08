@@ -575,8 +575,13 @@ function EmoteDayRows({ grid, data, view, name, windowWords, fresh }: {
     return { steps, track, refill, ticks, gaps }
   }, [grid, W])
   const run = useMemo(() => dayGridGapRun(grid), [grid])
-  const [cur, setCur] = useState(-1)
+  // the cell being read, kept by its time: a new answer keeps it while that
+  // interval is still in the rows, and lets go once it is not (a stale index
+  // would read a cell the rows no longer have)
+  const [curT, setCurT] = useState<number | null>(null)
   const [said, setSaid] = useState('')
+  const cur = curT == null ? -1 : grid.cells.findIndex((c) => c.t === curT)
+  const setCur = (i: number) => setCurT(i >= 0 ? grid.cells[i]?.t ?? null : null)
   const show = (i: number, keys: boolean) => {
     setCur(i)
     if (!keys) return
@@ -669,9 +674,9 @@ function EmoteDayRows({ grid, data, view, name, windowWords, fresh }: {
         </div>
       </div>
       <p className="hv5-es-read" aria-hidden="true">
-        {on ? <>{on.label} · {on.value ? <><b>{on.value}</b> · </> : null}{on.tail}</> : `Each cell is ${dayGridDuration(bm)} of chat${fresh ? ', up to now' : `, up to ${hubClock(data.t1)}`}`}
+        {on ? <>{on.label} · {on.value ? <><b>{on.value}</b> · </> : null}{on.tail}</> : `Each cell is ${dayGridDuration(bm)} of chat${fresh ? ', up to now' : `, up to ${hubClock(grid.end)}`}`}
       </p>
-      <p className="hv5-vh" aria-live="polite" aria-atomic="true">{said}</p>
+      <p className="hv5-vh" aria-live="polite" aria-atomic="true">{cur >= 0 ? said : ''}</p>
       <p className="hv5-es-key hv5-dr-key">
         {grid.marks.used ? <span><i className="hv5-dr-k-cell" aria-hidden="true" />used · brighter is more</span> : null}
         {grid.marks.refill ? <span><i className="hv5-dr-k-refill" aria-hidden="true" />refilled from VODs, at least</span> : null}
@@ -736,7 +741,8 @@ const lovedTimes = (ratio: number) => `${ratio >= 10 ? Math.round(ratio) : (Math
  * would understate it.
  */
 function EmoteWhereLists({ a, state }: { a: HubEmoteAgg; state: WhereState }) {
-  const row = state.status === 'ready' ? findHubEmoteWhere(state.data, { name: a.e.name, provider: a.prov }) : null
+  // the emote's own provider, as the where answer carries it (a.prov reads "other" where it has none)
+  const row = state.status === 'ready' ? findHubEmoteWhere(state.data, { name: a.e.name, provider: a.e.provider }) : null
   const span = state.status === 'ready' ? whereSpan(state.data.coveredSince, state.data.coveredThrough) : null
   const pct = (count: number) => (row && row.total > 0 ? (count / row.total) * 100 : 0)
   const rest = (items: readonly { count: number }[]) => Math.max(0, 100 - items.reduce((s, x) => s + pct(x.count), 0))
@@ -1503,7 +1509,7 @@ export function HubV5EmoteMap({
   const shareOf = (v: number) => emoteSharePct(layout && layout.total > 0 ? (v / layout.total) * 100 : 0)
   const slot = (data?.bucketMinutes ?? 0) * 60_000
   // the rows end at the last closed interval: "now" only while that is recent, as on a saved copy it is not
-  const fresh = data ? nowMs - data.t1 <= 2 * slot + 60_000 : false
+  const fresh = data ? nowMs - (grid?.end ?? data.t1) <= 2 * slot + 60_000 : false
   // the locked emote's view: under the map, or (1A) in the page's lock row across both columns
   const lockView = selected && data && grid ? (() => {
     const uses = emoteMapValue(selected, view, data)
@@ -1512,8 +1518,9 @@ export function HubV5EmoteMap({
     const got = dayGridDuration(grid.recordedMinutes)
     const of = dayGridDuration(span)
     // where both floor to the same words ("23 h of 23 h"), say what is missing instead
+    const missing = span - grid.recordedMinutes - grid.refilledMinutes
     const time = grid.refilledMinutes > 0
-      ? ` · ${got} live, ${dayGridDuration(grid.refilledMinutes)} refilled`
+      ? ` · ${got} live, ${dayGridDuration(grid.refilledMinutes)} refilled${missing > 0 ? `, ${dayGridDuration(missing)} not recorded` : ''}`
       : grid.recordedMinutes < span ? (got === of ? ` · ${dayGridDuration(span - grid.recordedMinutes)} not recorded` : ` · ${got} of ${of} recorded`) : ''
     return (
       <>

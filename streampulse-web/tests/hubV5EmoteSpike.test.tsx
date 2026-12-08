@@ -10,6 +10,7 @@ import type { HubApiWindow } from '../src/lib/hubWindows'
 import { normalizePublicHub, type HubActivityPoint } from '../src/lib/publicHub'
 import AnalyticsHubV5Page from '../src/routes/analytics/AnalyticsHubV5Page'
 import { HubV5EmoteMap } from '../src/ui/components/hub/v5/HubV5EmoteMap'
+import { emoteDayGrid, emoteMapData, emoteMapId, type DayCellKind } from '../src/ui/components/hub/v5/hubV5EmoteMapModel'
 import { hubClock, hubClockRange } from '../src/ui/components/hub/v5/hubV5Model'
 
 // the emote lock reads no interval's streams now (1C): kept mocked so a call would show, and so nothing goes out
@@ -98,6 +99,16 @@ const scrollFrom = (el: Element) => { press(el, 'pointerdown'); press(el, 'point
 
 /** One subpath a cell: every mark of a kind is one path (1C). */
 const subpaths = (el: Element | null | undefined) => (el?.getAttribute('d')?.match(/M/g) ?? []).length
+/**
+ * Pog's cells of a kind, and the pieces they draw as: rows follow the local
+ * clock, so where a row starts inside a cell (a part-hour offset such as
+ * UTC+05:45) that cell is drawn in two pieces.
+ */
+function pogCells(pts: HubActivityPoint[], kind: DayCellKind) {
+  const g = emoteDayGrid(pts, emoteMapData(pts, BM)!, { id: emoteMapId({ name: 'Pog', provider: 'twitch' }) }, 'all')
+  const cells = g.cells.filter((c) => c.kind === kind)
+  return { cells: cells.length, pieces: cells.reduce((s, c) => s + c.pieces.length, 0) }
+}
 const keyWords = (root: ParentNode) => [...root.querySelectorAll('.hv5-dr-key > span')].map((s) => s.textContent)
 const texts = (root: ParentNode, sel: string) => [...root.querySelectorAll(sel)].map((el) => el.textContent)
 const chips = () => [...screen.getByRole('group', { name: 'Emote map window' }).querySelectorAll('button')]
@@ -134,7 +145,9 @@ describe('a clicked emote: when it’s used (1C, emote lock board, 7 Dec)', () =
     const steps = [...svg.querySelectorAll('path[style]')]
     expect(steps.map(subpaths)).toEqual([1, 1])
     expect(steps.map((p) => p.getAttribute('style'))).toEqual([expect.stringContaining('var(--dr-hi) 57%'), expect.stringContaining('var(--dr-hi) 100%')])
-    expect(subpaths(svg.querySelector('path.hv5-dr-tick'))).toBe(237)
+    const ticks = pogCells(points(), 'tick')
+    expect(ticks.cells).toBe(237)
+    expect(subpaths(svg.querySelector('path.hv5-dr-tick'))).toBe(ticks.pieces)
     expect(subpaths(svg.querySelector('path.hv5-dr-refill'))).toBe(0)
     expect(subpaths(svg.querySelector('path[fill^="url("]'))).toBe(0)
     expect(svg.querySelectorAll('rect.hv5-dr-peak')).toHaveLength(1)
@@ -182,18 +195,50 @@ describe('a clicked emote: when it’s used (1C, emote lock board, 7 Dec)', () =
     expect(read()).toBe('Each cell is 6 min of chat, up to now')
   })
 
+  it('lets go of the cell it reads when a new answer no longer has it, and keeps it while it does', () => {
+    const view = render(<MemoryRouter><HubV5EmoteMap points={points()} bucketMinutes={BM} moments={[]} avatars={new Map()} nowMs={T1 + MIN} intervalWindow="24h" /></MemoryRouter>)
+    pickPog()
+    const chart = view.container.querySelector<HTMLElement>('.hv5-dr-c')!
+    const read = () => view.container.querySelector('.hv5-es-read')!.textContent
+    const live = () => view.container.querySelector('.hv5-dr [aria-live="polite"]')!.textContent
+    fireEvent.keyDown(chart, { key: 'Home' })
+    for (let i = 0; i < 100; i += 1) fireEvent.keyDown(chart, { key: 'ArrowRight' })
+    expect(read()).toBe(`${at(100)} · 10/min · 60 uses`)
+    // a new answer one interval on (its first interval gone, a new open one): the same interval is still read out, one cell earlier
+    const next = [...points().slice(1).map((p) => ({ ...p, bucketComplete: true })), { ...points()[239]!, t: T1 + BM * MIN }]
+    const later = T1 + BM * MIN + MIN
+    view.rerender(<MemoryRouter><HubV5EmoteMap points={next} bucketMinutes={BM} moments={[]} avatars={new Map()} nowMs={later} intervalWindow="24h" /></MemoryRouter>)
+    expect(read()).toBe(`${at(100)} · 10/min · 60 uses`)
+    fireEvent.keyDown(chart, { key: 'ArrowLeft' })
+    expect(read()).toBe(`${at(99)} · under its top 10, count unknown`)
+    // the last cell, then a shorter answer without it: no stale cell, the caption again
+    fireEvent.keyDown(chart, { key: 'End' })
+    expect(live()).toBe(read())
+    const short = points().slice(0, 121).map((p, i) => ({ ...p, bucketComplete: i < 120 }))
+    view.rerender(<MemoryRouter><HubV5EmoteMap points={short} bucketMinutes={BM} moments={[]} avatars={new Map()} nowMs={later} intervalWindow="24h" /></MemoryRouter>)
+    expect(view.container.querySelectorAll('.hv5-dr-c')).toHaveLength(1)
+    expect(read()).toMatch(/^Each cell is 6 min of chat, up to /)
+    expect(live()).toBe('')
+    expect(view.container.querySelectorAll('rect.hv5-dr-on')).toHaveLength(0)
+    // and the keys pick up from the start of the new rows
+    fireEvent.keyDown(chart, { key: 'ArrowRight' })
+    expect(read()).toBe(`${at(0)} · under its top 10, count unknown`)
+  })
+
   it('marks what it does not know: hollow refilled cells, a quiet 0, hatched time not recorded (R2)', () => {
     const pts = points()
     pts[100] = { ...pts[100]!, refilled: true }
     // a measured interval with no emotes in chat: a real 0
-    pts[50] = { ...pts[50]!, topEmotes: [], chat: 40, emotes: 0 } as HubActivityPoint
+    pts[50] = { ...pts[50]!, topEmotes: [], chat: 40, emotes: 0, hasChatRollup: true } as HubActivityPoint
     // three intervals with nothing measured
     for (const i of [60, 61, 62]) pts[i] = { ...pts[i]!, topEmotes: [] }
     const { container } = renderMap({ intervalWindow: '24h' }, pts)
     pickPog()
     const svg = container.querySelector('svg.hv5-dr-svg')!
     expect(subpaths(svg.querySelector('path.hv5-dr-refill'))).toBe(1)
-    expect(subpaths(svg.querySelector('path[fill^="url("]'))).toBe(3)
+    const gaps = pogCells(pts, 'gap')
+    expect(gaps.cells).toBe(3)
+    expect(subpaths(svg.querySelector('path[fill^="url("]'))).toBe(gaps.pieces)
     expect([...svg.querySelectorAll('path[style]')].map(subpaths)).toEqual([1])
     expect(svg.querySelector('.hv5-dr-run text')!.textContent).toMatch(/^Not recorded · \w{3} .+ – \w{3} .+$/)
     expect(keyWords(container)).toEqual([
@@ -203,8 +248,8 @@ describe('a clicked emote: when it’s used (1C, emote lock board, 7 Dec)', () =
       'empty · 0, quiet chat',
       'not recorded',
     ])
-    // refilled counts are lower bounds; the time says how much was live and how much refilled
-    expect(container.querySelector('.hv5-el-facts')!.textContent).toMatch(/^Used at least 84 times in the last 24 h · 0\.3\d% of emote uses on the map · 23 h live, 6 min refilled$/)
+    // refilled counts are lower bounds; the time says how much was live, how much refilled, and how much is missing
+    expect(container.querySelector('.hv5-el-facts')!.textContent).toMatch(/^Used at least 84 times in the last 24 h · 0\.3\d% of emote uses on the map · 23 h live, 6 min refilled, 18 min not recorded$/)
     expect(container.querySelector('.hv5-el-busy')!.textContent).toBe(`Busiest ${at(100)} · at least 10/min, outlined in the rows`)
     const chart = container.querySelector<HTMLElement>('.hv5-dr-c')!
     const read = () => container.querySelector('.hv5-es-read')!.textContent
@@ -221,7 +266,7 @@ describe('a clicked emote: when it’s used (1C, emote lock board, 7 Dec)', () =
     const pts = points()
     pts[50] = { ...pts[50]!, topEmotes: [] }
     // measured chat with emotes but no top 10 sent: its count is unknown, not 0
-    pts[51] = { ...pts[51]!, topEmotes: [], chat: 40, emotes: 12 } as HubActivityPoint
+    pts[51] = { ...pts[51]!, topEmotes: [], chat: 40, emotes: 12, hasChatRollup: true } as HubActivityPoint
     const { container } = renderMap({ intervalWindow: '24h' }, pts)
     pickPog()
     // 23 h 48 min of 23 h 54 min both floor to "23 h": the 6 minutes missing are named instead
@@ -329,6 +374,16 @@ describe('a clicked emote: where it’s used (G1, emote lock board, 7 Dec)', () 
     pickPog()
     await waitFor(() => expect(none.container.querySelector('.hv5-wu .hv5-el-none')!.textContent).toBe('No game or language split for Pog in this window yet.'))
     expect(none.container.querySelector('.hv5-wu-cols')).toBeNull()
+  })
+
+  it('finds the row for an emote that names no provider, as the answer names none either', async () => {
+    const pts = points().map((p) => ({ ...p, topEmotes: p.topEmotes!.map((e) => (e.name === 'Pog' ? { name: 'Pog', count: e.count } : e)) }))
+    const pog = WHERE.emotes.find((e) => e.name === 'Pog')!
+    where.load.mockResolvedValue({ ...WHERE, emotes: [WHERE.emotes[0]!, { ...pog, provider: undefined }] })
+    const { container } = renderMap({ intervalWindow: '24h' }, pts)
+    pickPog()
+    await waitFor(() => expect(container.querySelector('.hv5-wu-cols')).not.toBeNull())
+    expect(texts(container.querySelector('.hv5-wu-cols > div')!, '.hv5-wl-n')).toEqual(['Just Chatting', 'VALORANT', 'Minecraft'])
   })
 
   it('shows a cached read on the first frame without asking again, and reads nothing without a window', () => {

@@ -1420,9 +1420,13 @@ type CalendarUnit = Exclude<DayRowUnit, 'half'>
 /**
  * How long a row is for placing time across it: its real length, so a daylight
  * saving day of 23 or 25 hours still spans the row; a month on a 31-day scale,
- * so shorter months end short and the day ticks line up.
+ * so shorter months end short and the day ticks line up, or its real length
+ * where that is longer (a 31-day month with the extra hour of a clock change is
+ * 745 hours, and its last hour still gets its width).
  */
-const rowMs = (unit: DayRowUnit, row: Pick<DayRow, 'start' | 'end'>) => (unit === 'month' || unit === 'half' ? UNIT_MS[unit] : row.end - row.start)
+const rowMs = (unit: DayRowUnit, row: Pick<DayRow, 'start' | 'end'>) => (
+  unit === 'half' ? UNIT_MS.half : unit === 'month' ? Math.max(UNIT_MS.month, row.end - row.start) : row.end - row.start
+)
 
 /** The local start of the row `t` falls in, and the next row's (calendar rows follow the viewer's clock, daylight saving included). */
 function rowStartAt(t: number, unit: CalendarUnit, next = 0): number {
@@ -1461,21 +1465,30 @@ function rowTicks(unit: DayRowUnit, start: number): Array<{ x: number; label: st
 }
 
 const finitePoint = (p: HubActivityPoint | null | undefined): p is HubActivityPoint => Boolean(p) && Number.isFinite(p!.t)
-const measuredChat = (p: HubActivityPoint) => p.hasChatRollup !== false && !p.gapKind && Number.isFinite(p.chat) && p.bucketComplete !== false
+// As the bar card reads it: chat counts as measured only where the backend says
+// so. It sets the flag only when chat or emotes are above 0, and before 27 Nov
+// left it out when false, so a point without it is unmeasured, never a quiet 0.
+const measuredChat = (p: HubActivityPoint) => p.hasChatRollup === true && !p.gapKind && Number.isFinite(p.chat) && p.bucketComplete !== false
 
 /**
  * 1C: the window's intervals for one emote, laid out as rows of real time. The
  * whole window runs from the first point the hub sent (the chart's grid, its
- * unrecorded stretches included) to the end of the last closed interval; a chip
- * cuts that to its last whole intervals. A cell crossing a row's end is split
- * across both rows.
+ * unrecorded stretches included) to the end of the last closed interval, listed
+ * or not: quiet or unrecorded intervals after the last list still show. Only a
+ * point the backend marks closed counts there (it leaves the flag off the open
+ * one). A chip cuts the map's own window, so it ends where the map's lists end
+ * and its count matches the map's.
  */
 export function emoteDayGrid(points: readonly HubActivityPoint[], data: HubEmoteMapData, a: Pick<HubEmoteAgg, 'id'>, win: HubEmoteWindow): DayGrid {
   const bm = data.bucketMinutes
   const slot = bm * 60_000
-  const end = data.t1
+  let end = data.t1
   let first = data.t0
-  for (const p of points) if (finitePoint(p) && p.t < first) first = p.t
+  for (const p of points) {
+    if (!finitePoint(p)) continue
+    if (p.t < first) first = p.t
+    if (win === 'all' && p.bucketComplete === true && p.t + slot > end) end = p.t + slot
+  }
   const all = Math.max(1, Math.round((end - first) / slot))
   const n = win === 'all' ? all : Math.max(1, Math.min(all, Math.floor(win / bm)))
   const start = end - n * slot

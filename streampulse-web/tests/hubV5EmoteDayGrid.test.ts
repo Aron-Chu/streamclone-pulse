@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import type { HubActivityPoint } from '../src/lib/publicHub'
 import {
   dayCellLevel,
@@ -40,7 +40,7 @@ function piecesCoverTime(g: DayGrid) {
   for (const c of g.cells) {
     const covered = c.pieces.reduce((s, p) => {
       const row = g.rows[p.r]!
-      const len = g.unit === 'month' || g.unit === 'half' ? { half: 30 * MIN, month: 31 * 1440 * MIN }[g.unit] : row.end - row.start
+      const len = g.unit === 'half' ? 30 * MIN : g.unit === 'month' ? Math.max(31 * 1440 * MIN, row.end - row.start) : row.end - row.start
       return s + (p.x1 - p.x0) * len
     }, 0)
     expect(Math.round(covered / MIN)).toBe(g.slot / MIN)
@@ -79,8 +79,8 @@ describe('emoteDayGrid (1C)', () => {
   it('tells a refill, a quiet 0, chat with no list and time not recorded apart', () => {
     const pts = points(239, 6, { 100: 60 })
     pts[100] = { ...pts[100]!, refilled: true }
-    pts[50] = { ...pts[50]!, topEmotes: [], chat: 40, emotes: 0 } as HubActivityPoint
-    pts[51] = { ...pts[51]!, topEmotes: [], chat: 40, emotes: 12 } as HubActivityPoint
+    pts[50] = { ...pts[50]!, topEmotes: [], chat: 40, emotes: 0, hasChatRollup: true } as HubActivityPoint
+    pts[51] = { ...pts[51]!, topEmotes: [], chat: 40, emotes: 12, hasChatRollup: true } as HubActivityPoint
     pts[52] = { ...pts[52]!, topEmotes: [], chat: 40, hasChatRollup: false } as HubActivityPoint
     pts[53] = { ...pts[53]!, topEmotes: [], chat: 40, gapKind: 'outage' } as HubActivityPoint
     pts[54] = { ...pts[54]!, topEmotes: [] }
@@ -93,6 +93,39 @@ describe('emoteDayGrid (1C)', () => {
     expect(g.marks).toEqual({ used: false, refill: true, tick: true, quiet: true, gap: true })
     expect(dayGridGapRun(g)).toEqual({ from: T0 + 52 * 6 * MIN, to: T0 + 55 * 6 * MIN, i: 52 })
     expect(dayGridGapRun(g, 4)).toBeNull()
+  })
+
+  it('counts chat as measured only where the backend says so, as the bar card does', () => {
+    const pts = points(239, 6, { 100: 60 })
+    // no flag and no chat: a payload from before the backend always sent it, so unmeasured
+    pts[50] = { ...pts[50]!, topEmotes: [], chat: 0, emotes: 0 } as HubActivityPoint
+    // a legacy point with no all-provider total: normalizing sets the total from the
+    // provider columns (0 here), and no flag says the chat was measured
+    pts[51] = { ...pts[51]!, topEmotes: [], chat: 40, emotes: 0, seventv: 0 } as HubActivityPoint
+    // the backend's flag on chat with no emotes: a real quiet 0
+    pts[52] = { ...pts[52]!, topEmotes: [], chat: 40, emotes: 0, hasChatRollup: true } as HubActivityPoint
+    const g = grid(pts, 6)
+    expect(g.cells.slice(50, 53).map((c) => c.kind)).toEqual(['gap', 'gap', 'quiet'])
+    expect(g.recordedMinutes).toBe((239 - 2) * 6)
+  })
+
+  it('runs to the end of the last closed interval, listed or not, never into the open one; a chip keeps the map’s window', () => {
+    const pts = points(239, 6, { 100: 60, 230: 24 })
+    // after the last list: a quiet interval, one not recorded, chat with no list
+    pts[236] = { ...pts[236]!, topEmotes: [], chat: 40, emotes: 0, hasChatRollup: true } as HubActivityPoint
+    pts[237] = { ...pts[237]!, topEmotes: [] }
+    pts[238] = { ...pts[238]!, topEmotes: [], chat: 40, emotes: 12, hasChatRollup: true } as HubActivityPoint
+    // the open edge as the backend sends it: no completeness flag at all
+    pts[239] = { t: T0 + 239 * 6 * MIN, topEmotes: [], chat: 40, emotes: 12, hasChatRollup: true } as unknown as HubActivityPoint
+    const data = emoteMapData(pts, 6)!
+    expect(data.t1).toBe(T0 + 236 * 6 * MIN)
+    const g = emoteDayGrid(pts, data, ID, 'all')
+    expect([g.end, g.cells.length]).toEqual([T0 + 239 * 6 * MIN, 239])
+    expect(g.cells.slice(236).map((c) => [c.kind, c.noList ?? false])).toEqual([['quiet', false], ['gap', false], ['tick', true]])
+    expect(g.recordedMinutes).toBe(238 * 6)
+    // a chip cuts the map's window: the same last hour the map counts, ending at its last list
+    const hour = emoteDayGrid(pts, data, ID, 60)
+    expect([hour.end, hour.cells.length, hour.total]).toEqual([data.t1, 10, 24])
   })
 
   it('cuts a chip to its last whole intervals; an hour is two 30-minute rows from its own start', () => {
@@ -124,6 +157,73 @@ describe('emoteDayGrid (1C)', () => {
     expect(dayRowSpan(g, 99)).toEqual([0, 0])
     expect(dayGridAt(g, g.end)).toMatchObject({ r: g.rows.length - 1 })
     expect(dayGridAt(g, g.rows[0]!.start - 1)).toBeNull()
+  })
+})
+
+describe('on the viewer’s clock: daylight saving and part-hour offsets', () => {
+  const tz = process.env.TZ
+  afterEach(() => {
+    if (tz === undefined) delete process.env.TZ
+    else process.env.TZ = tz
+  })
+
+  /** n closed intervals of bm minutes from `from`; Pog in the last. */
+  function from(t0: number, n: number, bm: number): HubActivityPoint[] {
+    return Array.from({ length: n + 1 }, (_, i) => ({
+      t: t0 + i * bm * MIN,
+      bucketComplete: i < n,
+      emotes: 1000,
+      topEmotes: [{ name: 'KEKW', provider: 'seventv', count: 100 }, ...(i === n - 1 ? [{ ...POG, count: 9 }] : [])],
+    })) as unknown as HubActivityPoint[]
+  }
+
+  /** Every cell's pieces add up to its time, and the cell under each piece's middle is that cell. */
+  function agrees(g: DayGrid) {
+    piecesCoverTime(g)
+    g.cells.forEach((c, i) => {
+      for (const p of c.pieces) {
+        expect(p.x1).toBeGreaterThan(p.x0)
+        expect(dayGridCellAt(g, p.r, (p.x0 + p.x1) / 2)).toBe(i)
+      }
+    })
+  }
+
+  it('gives a 745-hour month its last hour (a clock change in a 31-day month)', () => {
+    process.env.TZ = 'Europe/London'
+    // two months of 3-hour intervals: October 2026 runs 745 hours in London
+    const g = grid(from(Date.UTC(2026, 8, 20), 8 * 61, 180), 180)
+    expect(g.unit).toBe('month')
+    const oct = g.rows.findIndex((r) => new Date(r.start).getMonth() === 9)
+    expect((g.rows[oct]!.end - g.rows[oct]!.start) / 3_600_000).toBe(745)
+    agrees(g)
+    // the row's last cell ends at its end, with its whole width
+    const last = g.cells.find((c) => c.t + g.slot === g.rows[oct]!.end)!
+    expect(last.pieces).toHaveLength(1)
+    expect(last.pieces[0]!.x1).toBe(1)
+    expect(dayGridCellAt(g, oct, 0.9999)).toBe(g.cells.indexOf(last))
+  })
+
+  it('lays 25- and 23-hour days out by elapsed time, the pointer finding the cell drawn', () => {
+    process.env.TZ = 'America/New_York'
+    for (const t0 of [Date.UTC(2026, 9, 29, 4), Date.UTC(2026, 2, 5, 5)]) {
+      const g = grid(from(t0, 56, 180), 180)
+      expect(g.unit).toBe('day')
+      const lengths = g.rows.map((r) => (r.end - r.start) / 3_600_000)
+      expect(lengths.some((h) => h === 25 || h === 23)).toBe(true)
+      agrees(g)
+    }
+  })
+
+  it('splits six-minute cells where a quarter-past-the-hour row starts (UTC+05:45)', () => {
+    process.env.TZ = 'Asia/Kathmandu'
+    const g = grid(points(239, 6, { 100: 60 }), 6)
+    expect(g.unit).toBe('six')
+    expect(g.cells).toHaveLength(239)
+    agrees(g)
+    // a cell split in two at each row start inside the window
+    const inside = g.rows.filter((r) => r.start > g.start && r.start < g.end).length
+    expect(g.cells.filter((c) => c.pieces.length === 2)).toHaveLength(inside)
+    expect(inside).toBeGreaterThan(0)
   })
 })
 
