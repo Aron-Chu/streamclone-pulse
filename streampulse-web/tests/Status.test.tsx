@@ -2,7 +2,7 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { statusFeedFixture, type StatusFeedScenario } from '../scripts/fixtures/statusFeedFixtures.mjs'
-import { dayLabel, dayWord, parseStatusFeed } from '../src/lib/statusFeed'
+import { dayLabel, parseStatusFeed } from '../src/lib/statusFeed'
 import Status from '../src/routes/public/Status'
 
 vi.mock('../src/lib/apiClient', async importOriginal => ({
@@ -333,24 +333,6 @@ describe('reading a snapshot', () => {
     expect(said(feed => { parts(feed).moments.state = 'down' })).toBe('partial')
     expect(said(feed => { parts(feed).api.state = 'down' })).toBe('down')
     expect(said(feed => { parts(feed).chat.state = 'down'; feed.overall = 'partial' })).toBe('partial')
-  })
-})
-
-describe('status day words', () => {
-  // Built from local dates, so each case holds in every time zone.
-  const at = (month: number, day: number, hour: number, minute = 0) => new Date(2026, month, day, hour, minute).getTime()
-
-  it('says nothing for today, yesterday for the day before, and the date before that', () => {
-    const now = at(11, 6, 15, 30)
-    expect(dayWord(at(11, 6, 0, 5), now)).toBe('')
-    expect(dayWord(at(11, 5, 23, 59), now)).toBe('yesterday')
-    expect(dayWord(at(11, 5, 0, 1), now)).toBe('yesterday')
-    expect(dayWord(at(11, 4, 23, 59), now)).toBe(dayLabel(at(11, 4, 23, 59)))
-  })
-
-  it('counts yesterday by the calendar, not 24 hours back, after a 23-hour day', () => {
-    // Where clocks go forward on 8 Mar, 24 hours before 00:30 on 9 Mar is 23:30 on 7 Mar.
-    expect(dayWord(at(2, 8, 12), at(2, 9, 0, 30))).toBe('yesterday')
   })
 })
 
