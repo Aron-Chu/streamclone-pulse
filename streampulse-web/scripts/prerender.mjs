@@ -198,7 +198,7 @@ const routes = [
   {
     path: 'status',
     title: 'Service Status — StreamPulse',
-    description: 'Is StreamPulse working right now? Live status of the website, live Twitch chat tracking and the Twitch panel data, with when it was last checked.',
+    description: 'Is StreamPulse working right now? The website, API, live chat, Moments and sign-in, checked every minute from outside our servers.',
     canonicalPath: '/status',
     robots: 'index,follow',
   },
