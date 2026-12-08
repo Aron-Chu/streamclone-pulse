@@ -13,6 +13,8 @@ import { apiClient } from './apiClient'
 
 export const STATUS_POLL_MS = 60_000
 export const STATUS_STALE_MS = 3 * 60_000
+/** How far ahead of this browser's clock a snapshot may be stamped: a clock off by less either way still reads it. */
+export const STATUS_SKEW_MS = STATUS_STALE_MS
 const MINUTE = 60_000
 const MAX_FEED_BYTES = 256 * 1024
 
@@ -132,12 +134,14 @@ export function parseStatusFeed(raw: unknown): StatusFeed | null {
   }
 }
 
-/** The latest snapshot, or null when there is none (missing, not JSON, or not status-feed v1). */
+/** The latest snapshot, or null when there is none (missing, not JSON, not status-feed v1, or stamped too far ahead). */
 export async function readStatusFeed(signal?: AbortSignal): Promise<StatusFeed | null> {
   try {
     const url = new URL(statusFeedUrl(), window.location.origin).toString()
     const { data } = await apiClient<unknown>(url, { signal, timeoutMs: 8_000, maxResponseBytes: MAX_FEED_BYTES })
-    return parseStatusFeed(data)
+    const feed = parseStatusFeed(data)
+    // A snapshot stamped far ahead would never age into Unknown, so failed re-reads would keep it Working.
+    return feed && feed.generatedAt - Date.now() <= STATUS_SKEW_MS ? feed : null
   } catch {
     return null
   }

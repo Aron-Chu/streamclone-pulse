@@ -22,6 +22,8 @@ from the visitor's browser (`/v1/extension/health`), shown as its own line.
 - A snapshot more than three minutes old means the checks stopped: every part reads Unknown,
   and the page adds the missed checks to the top of the log itself.
 - No snapshot, an unreadable one or another version: every part reads Unknown.
+- A snapshot stamped more than three minutes ahead of the visitor's clock is not read, so it
+  cannot stay Working while re-reads fail. A clock off by less still reads it.
 - Unknown is never shown as Working (guardrail policy). Any state the page does not know is Unknown.
 - A failed re-read keeps the last snapshot, which then ages into Unknown.
 

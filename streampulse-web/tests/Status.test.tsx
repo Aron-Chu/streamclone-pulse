@@ -2,7 +2,7 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { statusFeedFixture, type StatusFeedScenario } from '../scripts/fixtures/statusFeedFixtures.mjs'
-import { dayLabel, parseStatusFeed } from '../src/lib/statusFeed'
+import { dayLabel, parseStatusFeed, readStatusFeed, STATUS_SKEW_MS } from '../src/lib/statusFeed'
 import Status from '../src/routes/public/Status'
 
 vi.mock('../src/lib/apiClient', async importOriginal => ({
@@ -266,6 +266,36 @@ describe('public Status', () => {
     await wait(3 * 60_000)
     await waitFor(() => expect(headline()).toMatch(/^Unknown\./))
     expect(states()).toEqual({ site: 'Unknown', api: 'Unknown', chat: 'Unknown', moments: 'Unknown', signin: 'Unknown' })
+  })
+
+  it('does not read a snapshot stamped far ahead of this browser, so failed re-reads cannot keep it Working', async () => {
+    await open(() => json(statusFeedFixture('healthy', Date.now() + 60 * 60_000)))
+    expect(headline()).toBe("Unknown.We can't read our checks right now.")
+    feedAnswer = () => { throw new TypeError('Failed to fetch') }
+    await wait(4 * 60_000)
+    expect(headline()).toBe("Unknown.We can't read our checks right now.")
+    expect(Object.values(states())).not.toContain('Working')
+  })
+
+  it('keeps the last good snapshot when a re-read is stamped far ahead, and it still turns Unknown on time', async () => {
+    await open(scenario('healthy'))
+    feedAnswer = () => json(statusFeedFixture('healthy', Date.now() + 60 * 60_000))
+    await wait(60_000)
+    expect(headline()).toBe('All working.')
+    await wait(3 * 60_000)
+    await waitFor(() => expect(headline()).toMatch(/^Unknown\./))
+    expect(sub()).toBe(`Our checks stopped at ${clock(NOW - (NOW % 60_000))}. Nothing is known to be wrong.`)
+    expect(states()).toEqual({ site: 'Unknown', api: 'Unknown', chat: 'Unknown', moments: 'Unknown', signin: 'Unknown' })
+  })
+
+  it('reads a snapshot stamped up to three minutes ahead, for a browser clock that is a little off, and none further', async () => {
+    const stamped = (ahead: number) => () => statusFeedJson('healthy', feed => { feed.generatedAt = new Date(Date.now() + ahead).toISOString() })
+    feedAnswer = stamped(2 * 60_000)
+    expect(await readStatusFeed()).not.toBeNull()
+    feedAnswer = stamped(STATUS_SKEW_MS)
+    expect(await readStatusFeed()).not.toBeNull()
+    feedAnswer = stamped(STATUS_SKEW_MS + 1_000)
+    expect(await readStatusFeed()).toBeNull()
   })
 
   it('keeps keyboard focus on Check again through a re-read, and ignores presses while it runs', async () => {
