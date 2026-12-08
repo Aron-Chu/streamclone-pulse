@@ -340,14 +340,15 @@ describe('approval names its account and recognises old requests', () => {
 })
 
 describe('accounts that sign in only with Twitch', () => {
-  const twitchNote = 'This account signs in with Twitch, so it can’t approve a code. Devices link to it through Twitch: in BrainChat, choose Link with Twitch; in the extension, choose Continue with Twitch.'
+  // Never names BrainChat's "Link with Twitch": that button hasn't shipped.
+  const twitchNote = 'That means it can’t approve a code. In the extension, choose Continue with Twitch instead. BrainChat can’t link to this account yet.'
   const prepare = () => { window.history.replaceState(null, '', '/account/link-device#code=ABCDE12345'); captureAccountDeviceCode() }
 
   it('shows the Twitch note in place of Approve when /me says Twitch is the only sign-in, and still declines', async () => {
     prepare()
     vi.mocked(accountRequest).mockImplementation(async path => path === '/me' ? { accountId: 'account-a', signInMethods: ['twitch'] } : path === '/device-links/inspect' ? deviceReply() : {})
     render(<MemoryRouter initialEntries={['/account/link-device']}><AccountPage /></MemoryRouter>)
-    const heading = await screen.findByRole('heading', { name: 'Link with Twitch instead' })
+    const heading = await screen.findByRole('heading', { name: 'This account signs in with Twitch' })
     expect(document.activeElement).toBe(heading)
     expect(screen.getByTestId('link-twitch-only').textContent).toBe(twitchNote)
     expect(screen.getByText('Decline ends this request, so the app stops waiting.')).toBeTruthy()
@@ -378,7 +379,7 @@ describe('accounts that sign in only with Twitch', () => {
     expect(await screen.findByText('Opening your extension’s request…')).toBeTruthy()
     expect(screen.queryByRole('list', { name: 'Progress' })).toBeNull()
     await act(async () => { open({ label: 'My extension', expiresAt: new Date(Date.now() - 1000).toISOString() }) })
-    expect(await screen.findByRole('heading', { name: 'Link with Twitch instead' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'This account signs in with Twitch' })).toBeTruthy()
     expect(screen.getByTestId('link-twitch-only')).toBeTruthy()
     expect(screen.getByText('This code has expired. Start a new connection in the extension.')).toBeTruthy()
     expect(screen.queryByText('Decline ends this request, so the app stops waiting.')).toBeNull()
@@ -396,6 +397,54 @@ describe('accounts that sign in only with Twitch', () => {
     render(<MemoryRouter initialEntries={['/account/link-device']}><AccountPage /></MemoryRouter>)
     expect(await screen.findByRole('heading', { name: 'Sign in to connect your extension' })).toBeTruthy()
     expect(screen.getByRole('list', { name: 'Progress' })).toBeTruthy()
+    window.history.replaceState(null, '', '/')
+  })
+
+  it('shows the steps on Confirm it’s you while still signed in, and the next sign-in decides what the review offers', async () => {
+    prepare()
+    // Signed in with Twitch, but longer ago than the server's ten minutes for
+    // linking: inspect refuses, and the session itself stays ready.
+    let me: Record<string, unknown> = { accountId: '11111111-1111-4111-8111-1111111a1a1a', signInMethods: ['twitch'] }
+    let fresh = false
+    vi.mocked(accountRequest).mockImplementation(async path => {
+      if (path === '/me') return me
+      if (path === '/device-links/inspect') { if (!fresh) throw new AccountError(401, 'link_invalid_or_expired'); return deviceReply() }
+      return {}
+    })
+    render(<MemoryRouter initialEntries={['/account/link-device']}><AccountPage /></MemoryRouter>)
+    expect(await screen.findByRole('heading', { name: 'Confirm it’s you' })).toBeTruthy()
+    expect(screen.getByRole('list', { name: 'Progress' })).toBeTruthy()
+    expect(screen.queryByTestId('link-twitch-only')).toBeNull()
+    // The fresh sign-in was by email, so it is another account: it may approve,
+    // and the review names the account the extension would join.
+    me = { accountId: '22222222-2222-4222-8222-2222222b2b2b', signInMethods: ['email'] }
+    fresh = true
+    await signedInElsewhere()
+    expect(await screen.findByRole('heading', { name: 'Allow this extension?' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Approve extension' })).toBeTruthy()
+    expect(screen.getByTestId('link-account').textContent).toContain('··2b2b2b')
+    expect(screen.queryByTestId('link-twitch-only')).toBeNull()
+    window.history.replaceState(null, '', '/')
+  })
+
+  it('keeps the Twitch note after a fresh sign-in that is still Twitch only', async () => {
+    prepare()
+    let fresh = false
+    vi.mocked(accountRequest).mockImplementation(async path => {
+      if (path === '/me') return { accountId: 'account-a', signInMethods: ['twitch'] }
+      if (path === '/device-links/inspect') { if (!fresh) throw new AccountError(401, 'link_invalid_or_expired'); return deviceReply() }
+      return {}
+    })
+    render(<MemoryRouter initialEntries={['/account/link-device']}><AccountPage /></MemoryRouter>)
+    expect(await screen.findByRole('heading', { name: 'Confirm it’s you' })).toBeTruthy()
+    expect(screen.getByRole('list', { name: 'Progress' })).toBeTruthy()
+    fresh = true
+    await signedInElsewhere()
+    expect(await screen.findByRole('heading', { name: 'This account signs in with Twitch' })).toBeTruthy()
+    expect(screen.queryByText(/Link with Twitch/)).toBeNull()
+    expect(screen.queryByRole('list', { name: 'Progress' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Approve/ })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Decline' })).toBeTruthy()
     window.history.replaceState(null, '', '/')
   })
 
@@ -419,7 +468,7 @@ describe('accounts that sign in only with Twitch', () => {
     })
     render(<MemoryRouter initialEntries={['/account/link-device']}><AccountPage /></MemoryRouter>)
     fireEvent.click(await screen.findByRole('button', { name: 'Approve extension' }))
-    const heading = await screen.findByRole('heading', { name: 'Link with Twitch instead' })
+    const heading = await screen.findByRole('heading', { name: 'This account signs in with Twitch' })
     // Focus leaves the Approve button that just went away.
     expect(document.activeElement).toBe(heading)
     expect(screen.getByTestId('link-twitch-only').textContent).toBe(twitchNote)

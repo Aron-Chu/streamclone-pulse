@@ -198,13 +198,15 @@ function DeviceAccess() {
  * devices link by signing in with Twitch, which names the account on Twitch's
  * own page. Only Twitch accounts lack an email, so `/me` tells the page before
  * Approve; otherwise the approval's 403 does. Declining still works, so the
- * requesting app stops waiting.
+ * requesting app stops waiting. BrainChat has no Twitch link yet, so the card
+ * names only the extension's button, and never BrainChat's unbuilt "Link with
+ * Twitch", until BrainChat ships it.
  */
 const signsInOnlyWithTwitch = (me: Record<string, unknown>) =>
   Array.isArray(me.signInMethods) && me.signInMethods.includes('twitch') && !me.signInMethods.includes('email')
 
 function TwitchOnlyNote({ expired }: { expired: boolean }) {
-  return <><p className="pulse-account-note" data-testid="link-twitch-only">This account signs in with Twitch, so it can’t approve a code. Devices link to it through Twitch: in BrainChat, choose Link with Twitch; in the extension, choose Continue with Twitch.</p>
+  return <><p className="pulse-account-note" data-testid="link-twitch-only">That means it can’t approve a code. In the extension, choose Continue with Twitch instead. BrainChat can’t link to this account yet.</p>
     {/* An expired request has already ended, and Decline is disabled. */}
     {expired ? null : <p>Decline ends this request, so the app stops waiting.</p>}</>
 }
@@ -379,9 +381,10 @@ function LinkDevice() {
     ? purchase ? ['done', 'current', 'todo'] as const : ['done', 'current'] as const
     : purchase ? ['current', 'todo', 'todo'] as const : ['current', 'todo'] as const
   // "Approve extension" is never the next step for a signed-in Twitch account,
-  // so its steps stay hidden, while the request opens too. Signed out, "Sign in"
-  // is the step, whoever was signed in before.
-  const showProgress = waitingForCode && phase !== 'invalid' && !(session === 'ready' && twitchOnly)
+  // so its steps stay hidden, while the request opens too. Signed out, or asked
+  // for a fresh sign-in ("Confirm it’s you"), the steps show as they do for
+  // every account, whoever was signed in before.
+  const showProgress = waitingForCode && phase !== 'invalid' && !(session === 'ready' && twitchOnly && phase !== 'needs_sign_in')
   const signInWaiting = 'Keep this tab open. When you confirm in the email’s tab, this page continues by itself.'
 
   return <>{showProgress ? <AccountSteps labels={steps} steps={progress} /> : null}
@@ -393,7 +396,7 @@ function LinkDevice() {
       : phase === 'approved' ? <div role="status"><h1>Extension connected</h1><p className="pulse-account-intro">Return to your extension. It finishes connecting by itself, and you can close this tab.</p><p className="pulse-account-standalone"><Link to="/account/billing">Membership &amp; billing</Link></p></div>
       : phase === 'denied' ? <div role="status"><h1>Request declined</h1><p className="pulse-account-intro">This request cannot connect to your account.</p></div>
       : phase === 'invalid' ? <><h1>This request is no longer valid</h1><p className="pulse-account-intro">Extension requests last ten minutes and work once. Start again from your extension’s settings and this page opens with a fresh request.</p><ManualCode code={code} setCode={setCode} busy={busy} onSubmit={() => void inspect(code)} help="Or check the code and enter it again, exactly as your extension shows it." /></>
-      : device ? <div className="pulse-account-review"><h1 tabIndex={-1} ref={confirmationHeading}>{twitchOnly ? 'Link with Twitch instead' : 'Allow this extension?'}</h1><p className="pulse-account-device">{device.label}</p><p className="pulse-account-code-check"><span>Extension code</span><samp>{formatCode(device.code)}</samp></p>{accountRef && !twitchOnly ? <p className="pulse-account-code-check" data-testid="link-account"><span>Connects to Pulse account</span><samp>{accountRef}</samp></p> : null}<p className="pulse-account-meta" data-testid="device-requested">Requested at {clockTime(Date.parse(device.expiresAt) - DEVICE_REQUEST_LIFETIME_MS)} ({requestAge(Date.parse(device.expiresAt) - DEVICE_REQUEST_LIFETIME_MS, now)})</p>
+      : device ? <div className="pulse-account-review"><h1 tabIndex={-1} ref={confirmationHeading}>{twitchOnly ? 'This account signs in with Twitch' : 'Allow this extension?'}</h1><p className="pulse-account-device">{device.label}</p><p className="pulse-account-code-check"><span>Extension code</span><samp>{formatCode(device.code)}</samp></p>{accountRef && !twitchOnly ? <p className="pulse-account-code-check" data-testid="link-account"><span>Connects to Pulse account</span><samp>{accountRef}</samp></p> : null}<p className="pulse-account-meta" data-testid="device-requested">Requested at {clockTime(Date.parse(device.expiresAt) - DEVICE_REQUEST_LIFETIME_MS)} ({requestAge(Date.parse(device.expiresAt) - DEVICE_REQUEST_LIFETIME_MS, now)})</p>
         {twitchOnly ? <TwitchOnlyNote expired={deviceExpired} /> : <><p>Check that this code matches the code currently shown in your extension. Only approve a request you started yourself, just now, in your own browser. If someone sent you this link or code, decline.</p><DeviceAccess /></>}
         {deviceExpired ? <p role="status">This code has expired. Start a new connection in the extension.</p> : <p className="pulse-account-meta">Code expires at {clockTime(Date.parse(device.expiresAt))}.</p>}
         <div className="pulse-account-actions">{twitchOnly ? null : <button className="pulse-account-primary" disabled={busy || deviceExpired} onClick={() => void decide(true)}>{busy ? 'Approving…' : purchase ? 'Approve and continue' : 'Approve extension'}</button>}<button disabled={busy || deviceExpired} onClick={() => void decide(false)}>Decline</button></div>
