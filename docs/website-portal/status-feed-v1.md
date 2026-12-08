@@ -9,7 +9,9 @@ into words (`streampulse-web/src/lib/statusFeed.ts`).
 
 `VITE_STATUS_FEED_URL`, default `/status/feed.json` on the site itself. Whether a second address
 should serve it while the site is down is an open question; the page takes any address that
-answers with this JSON and allows the site's origin.
+answers with this JSON and allows the site's origin. An address on another origin must also be
+added to `connect-src` in the site's CSP (`index.html` and `public/_headers`), or the browser
+blocks the read and the page shows Unknown everywhere.
 
 The page reads it on open, then every 60 seconds while the tab is visible, and at once when the
 tab comes back. It pauses while hidden. Check again reads at once. Each read also asks the API
