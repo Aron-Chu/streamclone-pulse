@@ -1336,3 +1336,330 @@ export function conveyorRng(seed: number): () => number {
     return s / 4294967296
   }
 }
+
+/* ---------- 1C (emote lock board, 7 Dec): a locked emote's day rows ---------- */
+
+/**
+ * What one interval of the window holds for the locked emote. used: in that
+ * interval's top 10, so a real count. refill: the same, but the list includes
+ * chat refilled from VODs after an outage, so the count is a lower bound. tick:
+ * chat was recorded but its count is unknown (under the top 10, or no list at
+ * all). quiet: chat was recorded and had no emotes, a real zero. gap: nothing
+ * recorded.
+ */
+export type DayCellKind = 'used' | 'refill' | 'tick' | 'quiet' | 'gap'
+
+export interface DayCellPiece {
+  /** Its row, and where it starts and ends across that row, 0 to 1. */
+  r: number
+  x0: number
+  x1: number
+}
+
+export interface DayCell {
+  t: number
+  kind: DayCellKind
+  /** Uses in the interval (used and refill only, else 0). */
+  count: number
+  /** A tick for an interval that sent no emote list at all, rather than one it missed. */
+  noList?: boolean
+  /** Split where the interval crosses a row's end. */
+  pieces: DayCellPiece[]
+}
+
+/** One row per: 30 min (an hour or less, from the window's start), hour, 6 hours, day, week or month. */
+export type DayRowUnit = 'half' | 'hour' | 'six' | 'day' | 'week' | 'month'
+
+export interface DayRow {
+  start: number
+  end: number
+  label: string
+}
+
+export interface DayGrid {
+  unit: DayRowUnit
+  /** "30 min", "hour", "6 hours", "day", "week", "month". */
+  unitWords: string
+  rows: DayRow[]
+  /** Ticks over the rows: where across a row, and its words. */
+  ticks: Array<{ x: number; label: string }>
+  start: number
+  end: number
+  slot: number
+  cells: DayCell[]
+  /** The busiest counted interval (-1: none; the first if tied). */
+  peak: number
+  /** The highest count, the top of the colour scale. */
+  top: number
+  /** Uses counted in the window's intervals. */
+  total: number
+  /** Minutes of live chat recorded, and of refilled intervals, in whole intervals. */
+  recordedMinutes: number
+  refilledMinutes: number
+  marks: Record<DayCellKind, boolean>
+}
+
+const DAY_MS = 86_400_000
+const WEEKDAY: Intl.DateTimeFormatOptions = { weekday: 'short' }
+const MONTH: Intl.DateTimeFormatOptions = { month: 'short' }
+const UNIT_MS: Record<DayRowUnit, number> = { half: 30 * 60_000, hour: HOUR, six: 6 * HOUR, day: DAY_MS, week: 7 * DAY_MS, month: 31 * DAY_MS }
+const UNIT_WORDS: Record<DayRowUnit, string> = { half: '30 min', hour: 'hour', six: '6 hours', day: 'day', week: 'week', month: 'month' }
+
+/** The row size for a window of `minutes`: a handful of rows, never hundreds. */
+export function dayRowUnit(minutes: number): DayRowUnit {
+  if (minutes <= 60) return 'half'
+  if (minutes <= 7 * 60) return 'hour'
+  if (minutes <= 26 * 60) return 'six'
+  if (minutes <= 8.5 * 1440) return 'day'
+  if (minutes <= 45 * 1440) return 'week'
+  return 'month'
+}
+
+type CalendarUnit = Exclude<DayRowUnit, 'half'>
+
+/**
+ * How long a row is for placing time across it: its real length, so a daylight
+ * saving day of 23 or 25 hours still spans the row; a month on a 31-day scale,
+ * so shorter months end short and the day ticks line up, or its real length
+ * where that is longer (a 31-day month with the extra hour of a clock change is
+ * 745 hours, and its last hour still gets its width).
+ */
+const rowMs = (unit: DayRowUnit, row: Pick<DayRow, 'start' | 'end'>) => (
+  unit === 'half' ? UNIT_MS.half : unit === 'month' ? Math.max(UNIT_MS.month, row.end - row.start) : row.end - row.start
+)
+
+/** The local start of the row `t` falls in, and the next row's (calendar rows follow the viewer's clock, daylight saving included). */
+function rowStartAt(t: number, unit: CalendarUnit, next = 0): number {
+  const d = new Date(t)
+  const [y, mo, day, h] = [d.getFullYear(), d.getMonth(), d.getDate(), d.getHours()]
+  if (unit === 'month') return new Date(y, mo + next, 1).getTime()
+  if (unit === 'week') return new Date(y, mo, day - ((d.getDay() + 6) % 7) + 7 * next).getTime()
+  if (unit === 'day') return new Date(y, mo, day + next).getTime()
+  if (unit === 'six') return new Date(y, mo, day, h - (h % 6) + 6 * next).getTime()
+  return new Date(y, mo, day, h + next).getTime()
+}
+
+/** "3 PM" for a round hour, else hubClock's "3:30 PM". */
+const roundClock = (t: number) => hubClock(t).replace(':00', '')
+
+function rowLabel(unit: DayRowUnit, s: number, prev: number | null, end: number): string {
+  const d = new Date(s)
+  if (unit === 'half' || unit === 'hour') return hubClock(s)
+  if (unit === 'six') {
+    const newDay = prev == null || new Date(prev).toDateString() !== d.toDateString()
+    return newDay ? `${d.toLocaleDateString('en-US', WEEKDAY)} ${roundClock(s)}` : roundClock(s)
+  }
+  if (unit === 'day') return `${d.toLocaleDateString('en-US', WEEKDAY)} ${d.getDate()}`
+  if (unit === 'week') return d.toLocaleDateString('en-US', DAY)
+  const sameYear = d.getFullYear() === new Date(end).getFullYear()
+  return sameYear ? d.toLocaleDateString('en-US', MONTH) : `${d.toLocaleDateString('en-US', MONTH)} ${d.getFullYear()}`
+}
+
+function rowTicks(unit: DayRowUnit, start: number): Array<{ x: number; label: string }> {
+  if (unit === 'half') return [0, 10, 20, 30].map((m) => ({ x: m / 30, label: hubClock(start + m * 60_000) }))
+  if (unit === 'hour') return [':00', ':15', ':30', ':45'].map((label, i) => ({ x: i / 4, label }))
+  if (unit === 'six') return [0, 2, 4, 6].map((h) => ({ x: h / 6, label: `+${h} h` }))
+  if (unit === 'day') return ['12 AM', '6 AM', '12 PM', '6 PM', '12 AM'].map((label, i) => ({ x: i / 4, label }))
+  if (unit === 'week') return ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((label, i) => ({ x: (i + 0.5) / 7, label }))
+  return [1, 8, 15, 22, 29].map((day) => ({ x: (day - 1) / 31, label: String(day) }))
+}
+
+const finitePoint = (p: HubActivityPoint | null | undefined): p is HubActivityPoint => Boolean(p) && Number.isFinite(p!.t)
+// As the bar card reads it: chat counts as measured only where the backend says
+// so. It sets the flag only when chat or emotes are above 0, and before 27 Nov
+// left it out when false, so a point without it is unmeasured, never a quiet 0.
+const measuredChat = (p: HubActivityPoint) => p.hasChatRollup === true && !p.gapKind && Number.isFinite(p.chat) && p.bucketComplete !== false
+
+/**
+ * 1C: the window's intervals for one emote, laid out as rows of real time. The
+ * whole window runs from the first point the hub sent (the chart's grid, its
+ * unrecorded stretches included) to the end of the last closed interval, listed
+ * or not: quiet or unrecorded intervals after the last list still show. Only a
+ * point the backend marks closed counts there (it leaves the flag off the open
+ * one). A chip cuts the map's own window, so it ends where the map's lists end
+ * and its count matches the map's.
+ */
+export function emoteDayGrid(points: readonly HubActivityPoint[], data: HubEmoteMapData, a: Pick<HubEmoteAgg, 'id'>, win: HubEmoteWindow): DayGrid {
+  const bm = data.bucketMinutes
+  const slot = bm * 60_000
+  let end = data.t1
+  let first = data.t0
+  for (const p of points) {
+    if (!finitePoint(p)) continue
+    if (p.t < first) first = p.t
+    if (win === 'all' && p.bucketComplete === true && p.t + slot > end) end = p.t + slot
+  }
+  const all = Math.max(1, Math.round((end - first) / slot))
+  const n = win === 'all' ? all : Math.max(1, Math.min(all, Math.floor(win / bm)))
+  const start = end - n * slot
+  const bySlot: HubActivityPoint[][] = Array.from({ length: n }, () => [])
+  for (const p of points) {
+    if (!finitePoint(p) || p.t < start || p.t >= end) continue
+    bySlot[Math.floor((p.t - start) / slot)]!.push(p)
+  }
+  const marks: Record<DayCellKind, boolean> = { used: false, refill: false, tick: false, quiet: false, gap: false }
+  let recordedMinutes = 0
+  let refilledMinutes = 0
+  let total = 0
+  const cells = bySlot.map((group, i): Omit<DayCell, 'pieces'> => {
+    const t = start + i * slot
+    const listed = group.filter((p) => p.bucketComplete !== false && Array.isArray(p.topEmotes) && p.topEmotes.length > 0)
+    const refilled = group.some((p) => p.refilled === true)
+    let cell: Omit<DayCell, 'pieces'>
+    if (listed.length) {
+      let count = 0
+      for (const p of listed) for (const e of p.topEmotes!) if (e && Number.isFinite(e.count) && e.count > 0 && emoteMapId(e) === a.id) count += e.count
+      cell = count > 0 ? { t, kind: refilled ? 'refill' : 'used', count } : { t, kind: 'tick', count: 0 }
+    } else {
+      const measured = group.filter(measuredChat)
+      if (!measured.length) cell = { t, kind: 'gap', count: 0 }
+      else if (measured.every((p) => (Number.isFinite(p.emotes) ? p.emotes === 0 : p.chat === 0))) cell = { t, kind: 'quiet', count: 0 }
+      else cell = { t, kind: 'tick', count: 0, noList: true }
+    }
+    if (cell.kind !== 'gap') {
+      if (refilled) refilledMinutes += bm
+      else recordedMinutes += bm
+    }
+    total += cell.count
+    marks[cell.kind] = true
+    return cell
+  })
+  let peak = -1
+  cells.forEach((c, i) => {
+    if (c.count > 0 && (peak < 0 || c.count > cells[peak]!.count)) peak = i
+  })
+  const unit = dayRowUnit(n * bm)
+  const rows: DayRow[] = []
+  if (unit === 'half') for (let s = start; s < end; s += UNIT_MS.half) rows.push({ start: s, end: s + UNIT_MS.half, label: '' })
+  else for (let s = rowStartAt(start, unit); s < end; s = rowStartAt(s, unit, 1)) rows.push({ start: s, end: rowStartAt(s, unit, 1), label: '' })
+  rows.forEach((r, i) => { r.label = rowLabel(unit, r.start, i ? rows[i - 1]!.start : null, end) })
+  const frac = (t: number, r: DayRow) => Math.min(1, Math.max(0, (t - r.start) / rowMs(unit, r)))
+  let ri = 0
+  const placed: DayCell[] = cells.map((c) => {
+    const pieces: DayCellPiece[] = []
+    const t1 = c.t + slot
+    while (ri < rows.length - 1 && rows[ri]!.end <= c.t) ri += 1
+    for (let r = ri; r < rows.length && rows[r]!.start < t1; r += 1) {
+      const a0 = Math.max(c.t, rows[r]!.start)
+      const a1 = Math.min(t1, rows[r]!.end)
+      if (a1 > a0) pieces.push({ r, x0: frac(a0, rows[r]!), x1: frac(a1, rows[r]!) })
+    }
+    return { ...c, pieces }
+  })
+  return {
+    unit,
+    unitWords: UNIT_WORDS[unit],
+    rows,
+    ticks: rowTicks(unit, start),
+    start,
+    end,
+    slot,
+    cells: placed,
+    peak,
+    top: peak >= 0 ? cells[peak]!.count : 0,
+    total,
+    recordedMinutes,
+    refilledMinutes,
+    marks,
+  }
+}
+
+/** Where `t` sits: its row and how far across, or null outside the rows. */
+export function dayGridAt(grid: Pick<DayGrid, 'rows' | 'unit'>, t: number): { r: number; x: number } | null {
+  const r = grid.rows.findIndex((row) => t >= row.start && t <= row.end)
+  if (r < 0) return null
+  return { r, x: Math.min(1, Math.max(0, (t - grid.rows[r]!.start) / rowMs(grid.unit, grid.rows[r]!))) }
+}
+
+/** The part of row r inside the window, 0 to 1 across it: the track runs only there. */
+export function dayRowSpan(grid: Pick<DayGrid, 'rows' | 'unit' | 'start' | 'end'>, r: number): [number, number] {
+  const row = grid.rows[r]
+  if (!row) return [0, 0]
+  const L = rowMs(grid.unit, row)
+  const a = Math.max(row.start, grid.start)
+  const b = Math.min(row.end, grid.end)
+  return b > a ? [(a - row.start) / L, (b - row.start) / L] : [0, 0]
+}
+
+/** The first run of 3 or more unrecorded intervals, labelled once where it starts (the board's "not recorded · with its span"). */
+export function dayGridGapRun(grid: Pick<DayGrid, 'cells' | 'slot'>, min = 3): { from: number; to: number; i: number } | null {
+  for (let i = 0; i < grid.cells.length; i += 1) {
+    if (grid.cells[i]!.kind !== 'gap') continue
+    let j = i
+    while (j + 1 < grid.cells.length && grid.cells[j + 1]!.kind === 'gap') j += 1
+    if (j - i + 1 >= min) return { from: grid.cells[i]!.t, to: grid.cells[j]!.t + grid.slot, i }
+    i = j
+  }
+  return null
+}
+
+/** The interval under a point on a row (x across it, 0 to 1); -1 where none sits. */
+export function dayGridCellAt(grid: Pick<DayGrid, 'rows' | 'unit' | 'start' | 'slot' | 'cells'>, r: number, x: number): number {
+  const row = grid.rows[r]
+  if (!row) return -1
+  const t = row.start + Math.min(1, Math.max(0, x)) * rowMs(grid.unit, row)
+  if (t >= row.end || t < grid.start) return -1
+  const i = Math.floor((t - grid.start) / grid.slot)
+  return i < grid.cells.length ? i : -1
+}
+
+/** A time the lock's facts name, floored so it never reads more than was there: "6 d 21 h", "21 h", "40 min". */
+export function dayGridDuration(minutes: number): string {
+  const m = Math.max(0, Math.floor(minutes))
+  if (m < 60) return `${m} min`
+  const h = Math.floor(m / 60)
+  if (h < 48) return `${h} h`
+  const d = Math.floor(h / 24)
+  return h % 24 ? `${d} d ${h % 24} h` : `${d} d`
+}
+
+/** A cell's colour step, 1 to 8, from its count against the busiest (k^0.75, as the board drew it); 0 for no count. */
+export function dayCellLevel(count: number, top: number): number {
+  if (!(top > 0) || !(count > 0)) return 0
+  return Math.min(8, 1 + Math.floor(Math.pow(Math.min(1, count / top), 0.75) * 8))
+}
+
+/**
+ * The emote's own hue from its picture's pixels (RGBA), for the rows' ramp: the
+ * opaque pixels, the more colourful ones weighing more, as an OKLCH hue and
+ * chroma. null for a grey picture or one with too few opaque pixels; the rows
+ * then keep the amber ramp.
+ */
+export function emoteTintFromPixels(px: ArrayLike<number>): { hue: number; chroma: number } | null {
+  let r = 0
+  let g = 0
+  let b = 0
+  let w = 0
+  let opaque = 0
+  for (let i = 0; i + 3 < px.length; i += 4) {
+    if (px[i + 3]! < 128) continue
+    opaque += 1
+    const [R, G, B] = [px[i]!, px[i + 1]!, px[i + 2]!]
+    const sat = (Math.max(R, G, B) - Math.min(R, G, B)) / 255
+    const weight = 0.05 + sat * sat
+    r += R * weight
+    g += G * weight
+    b += B * weight
+    w += weight
+  }
+  if (opaque < 8 || w <= 0) return null
+  const lin = (c: number) => {
+    const v = c / w / 255
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+  }
+  const [lr, lg, lb] = [lin(r), lin(g), lin(b)]
+  const l = Math.cbrt(0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb)
+  const m = Math.cbrt(0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb)
+  const s = Math.cbrt(0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb)
+  const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s
+  const B2 = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s
+  const chroma = Math.hypot(A, B2)
+  if (chroma < 0.035) return null
+  return { hue: Math.round(((Math.atan2(B2, A) * 180) / Math.PI + 360) % 360), chroma: Math.round(chroma * 1000) / 1000 }
+}
+
+/** The rows' ramp in that hue: a dark low end and a light high end, lightness held in a band so the cells read on the panel whatever the picture. */
+export function emoteTintRamp(tint: { hue: number; chroma: number }): { lo: string; hi: string } {
+  const c = Math.min(0.14, Math.max(0.09, tint.chroma))
+  return { lo: `oklch(0.36 ${Math.min(0.07, c * 0.5).toFixed(3)} ${tint.hue})`, hi: `oklch(0.82 ${c.toFixed(3)} ${tint.hue})` }
+}

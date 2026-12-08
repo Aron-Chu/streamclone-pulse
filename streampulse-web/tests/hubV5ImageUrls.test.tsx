@@ -174,13 +174,15 @@ describe('Emote map pictures', () => {
     <MemoryRouter><HubV5EmoteMap points={points(imageUrl)} bucketMinutes={6} moments={[pulse(imageUrl)]} avatars={new Map()} nowMs={W1} /></MemoryRouter>,
   )
 
-  it('Most used and a selected emote bind an allowlisted https URL at their size; its moments ask for the 70 px avatar', () => {
+  it('Most used and a selected emote bind an allowlisted https URL at their size; the lock lists no stream avatars', () => {
     const { container } = renderMap(SAFE)
     // A 24 px list picture asks for the smallest file (1x); the 32 px header picture (4A) asks for 2x.
     expect(imgSrcs(container.querySelector('.hv5-el-cols')!)).toEqual([SAFE])
     fireEvent.click(container.querySelector('.hv5-el-cols button')!)
     expect(imgSrcs(container.querySelector('.hv5-el-pic')!)).toEqual([SAFE.replace('/1x.', '/2x.')])
-    expect(imgSrcs(container.querySelector('.hv5-el-cols')!)).toEqual([PROFILE_70])
+    // 1C (7 Dec): the chats behind it sit behind Open in Moments, so the lock asks for no avatar
+    expect(container.querySelector('.hv5-el-cols')).toBeNull()
+    expect(imgSrcs(container)).not.toContain(PROFILE_70)
   })
 
   it.each(REJECTED)('Most used and a selected emote draw no picture for %s, as for a missing URL', (_label, url) => {
