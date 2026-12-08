@@ -52,7 +52,13 @@ const record = (value: unknown): value is Record<string, unknown> => typeof valu
 const time = (value: unknown): number | null => {
   if (typeof value !== 'string') return null
   const ms = Date.parse(value)
-  return Number.isFinite(ms) ? ms : null
+  if (!Number.isFinite(ms)) return null
+  // Date.parse rolls an impossible date forward (30 Feb reads as 2 Mar), so the date written must be the date read.
+  const written = /^(\d{4})-(\d{2})-(\d{2})T/.exec(value)
+  if (!written) return null
+  const [year, month, day] = [Number(written[1]), Number(written[2]) - 1, Number(written[3])]
+  const date = new Date(Date.UTC(year, month, day))
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month && date.getUTCDate() === day ? ms : null
 }
 const count = (value: unknown): number | undefined => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined)
 const oneOf = <T extends string>(value: unknown, allowed: readonly T[], fallback: T): T => (allowed.includes(value as T) ? value as T : fallback)
@@ -60,6 +66,16 @@ const partsOf = (value: unknown): PartId[] | undefined => {
   if (!Array.isArray(value)) return undefined
   const parts = value.filter((part): part is PartId => PARTS.includes(part as PartId))
   return parts.length ? parts : undefined
+}
+
+/**
+ * The snapshot's overall state, unless it says up while a part it shows does not read up:
+ * then the parts decide, by the probe's own rule (API down is down, another part down is partial, else unknown).
+ */
+function honestOverall(said: Overall, parts: StatusFeed['components']): Overall {
+  const shown = PARTS.filter(part => parts[part].state !== 'off').map(part => parts[part].state)
+  if (said !== 'up' || shown.every(state => state === 'up')) return said
+  return parts.api.state === 'down' ? 'down' : shown.includes('down') ? 'partial' : 'unknown'
 }
 
 /** A snapshot this page can show, or null. Anything unexpected inside it reads as unknown. */
@@ -99,18 +115,19 @@ export function parseStatusFeed(raw: unknown): StatusFeed | null {
     })
     return [{ id: incident.id, parts, state: incident.state === 'resolved' ? 'resolved' : 'ongoing', start, end: time(incident.end), events }]
   })
+  const parts = Object.fromEntries(PARTS.map(part => {
+    const entry = record(components[part]) ? components[part] as Record<string, unknown> : {}
+    return [part, { state: oneOf(entry.state, ['up', 'down', 'unknown', 'off'] as const, 'unknown'), since: time(entry.since) }]
+  })) as StatusFeed['components']
   return {
     generatedAt,
-    overall: oneOf(raw.overall, ['up', 'partial', 'down', 'unknown'] as const, 'unknown'),
+    overall: honestOverall(oneOf(raw.overall, ['up', 'partial', 'down', 'unknown'] as const, 'unknown'), parts),
     since: time(raw.since),
     passingSince: time(raw.passingSince),
     cause: oneOf(raw.cause, ['unreachable', 'api_errors', 'chat_behind', 'checks_stopped', ''] as const, '') || null,
     stoppedAt: time(raw.stoppedAt),
     chat: { newestMinute: time(chat.newestMinute), behindMinutes: count(chat.behindMinutes) ?? null },
-    components: Object.fromEntries(PARTS.map(part => {
-      const entry = record(components[part]) ? components[part] as Record<string, unknown> : {}
-      return [part, { state: oneOf(entry.state, ['up', 'down', 'unknown', 'off'] as const, 'unknown'), since: time(entry.since) }]
-    })) as StatusFeed['components'],
+    components: parts,
     log, days, incidents,
   }
 }
@@ -150,7 +167,10 @@ const sameDay = (a: number, b: number) => new Date(a).toDateString() === new Dat
 /** The day of a time, said the way `when` says it: '' for today, then 'yesterday', then the date. */
 export function dayWord(ms: number, now: number): string {
   if (sameDay(ms, now)) return ''
-  return sameDay(ms, now - 1440 * MINUTE) ? 'yesterday' : dayLabel(ms)
+  // The calendar day before, not 24 hours back: a day with a clock change is 23 or 25 hours long.
+  const yesterday = new Date(now)
+  yesterday.setDate(yesterday.getDate() - 1)
+  return sameDay(ms, yesterday.getTime()) ? 'yesterday' : dayLabel(ms)
 }
 /** A time, with its day when it is not today. */
 export function when(ms: number, now: number): string {

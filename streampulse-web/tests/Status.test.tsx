@@ -2,6 +2,7 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { statusFeedFixture, type StatusFeedScenario } from '../scripts/fixtures/statusFeedFixtures.mjs'
+import { dayLabel, dayWord, parseStatusFeed } from '../src/lib/statusFeed'
 import Status from '../src/routes/public/Status'
 
 vi.mock('../src/lib/apiClient', async importOriginal => ({
@@ -108,10 +109,18 @@ describe('public Status', () => {
       'Everything answered. Newest chat minute 1 min old.', expect.stringMatching(/^[\d,]+ more checks · same result$/),
     ])
     expect(logLines()).toContain('3 checks missed · every part showed Unknown, never Working')
-    // A day in the time column is said the way the rest of the page says it.
-    const days = [...document.querySelectorAll('.status-log time small')].map(node => node.textContent)
-    expect(days).toContain('yesterday')
-    expect(days).not.toContain(new Date(NOW - 86_400_000).toLocaleDateString([], { day: 'numeric', month: 'short' }))
+    // A day in the time column is said the way the rest of the page says it, in the reader's own time zone:
+    // nothing for today, 'yesterday' for the day before, never yesterday's date.
+    const yesterday = new Date(NOW)
+    yesterday.setDate(yesterday.getDate() - 1)
+    const own = [...document.querySelectorAll('.status-log time')].filter(node => !node.querySelector('small')?.textContent?.startsWith('from '))
+    expect(own.length).toBeGreaterThan(0)
+    for (const node of own) {
+      const at = new Date(node.getAttribute('dateTime')!)
+      const word = at.toDateString() === new Date(NOW).toDateString() ? '' : at.toDateString() === yesterday.toDateString() ? 'yesterday' : dayLabel(at.getTime())
+      expect(node.querySelector('small')?.textContent ?? '').toBe(word)
+    }
+    expect([...document.querySelectorAll('.status-log time small')].map(node => node.textContent)).not.toContain(dayLabel(yesterday.getTime()))
     expect(document.querySelectorAll('.status-days__bars > span')).toHaveLength(90)
     expect(screen.getByTestId('status-incidents').textContent).toContain('Resolved · 25 min')
     expect(screen.getByTestId('status-incidents').textContent).toContain('Back · 3 min')
@@ -211,9 +220,11 @@ describe('public Status', () => {
     expect(screen.queryByTestId('status-days')).toBeNull()
   })
 
-  it('reads an unexpected state inside a snapshot as Unknown', async () => {
+  it('reads an unexpected state inside a snapshot as Unknown, and never says All working past it', async () => {
     await open(() => statusFeedJson('healthy', feed => { (feed.components as Record<Part, { state: string }>).api.state = 'operational' }))
     expect(rows().api.state).toBe('Unknown')
+    expect(headline()).toMatch(/^Unknown\./)
+    expect(screen.getByTestId('status-banner').className).not.toContain('status-banner--up')
   })
 
   it('reads again every minute while open, and shows a change without a reload', async () => {
@@ -299,6 +310,50 @@ describe('public Status', () => {
 })
 
 /** A scenario's snapshot as a response, optionally changed first. */
+describe('reading a snapshot', () => {
+  const healthy = () => statusFeedFixture('healthy', NOW) as Record<string, unknown>
+  const parts = (feed: Record<string, unknown>) => feed.components as Record<Part, { state: string }>
+
+  it('refuses a time on a day the calendar does not have, and keeps one it does', () => {
+    expect(parseStatusFeed({ ...healthy(), generatedAt: '2026-11-31T12:00:00.000Z' })).toBeNull()
+    expect(parseStatusFeed({ ...healthy(), generatedAt: '2026-02-29T12:00:00.000Z' })).toBeNull()
+    expect(parseStatusFeed({ ...healthy(), generatedAt: '2028-02-29T12:00:00.000Z' })?.generatedAt).toBe(Date.UTC(2028, 1, 29, 12))
+    expect(parseStatusFeed({ ...healthy(), passingSince: '2026-04-31T08:00:00.000Z' })?.passingSince).toBeNull()
+  })
+
+  it('lets the parts decide when the snapshot says up but a part it shows does not', () => {
+    const said = (change: (feed: Record<string, unknown>) => void) => {
+      const feed = healthy()
+      change(feed)
+      return parseStatusFeed(feed)?.overall
+    }
+    expect(said(() => {})).toBe('up')
+    expect(said(feed => { parts(feed).signin.state = 'off' })).toBe('up')
+    expect(said(feed => { parts(feed).chat.state = 'operational' })).toBe('unknown')
+    expect(said(feed => { parts(feed).moments.state = 'down' })).toBe('partial')
+    expect(said(feed => { parts(feed).api.state = 'down' })).toBe('down')
+    expect(said(feed => { parts(feed).chat.state = 'down'; feed.overall = 'partial' })).toBe('partial')
+  })
+})
+
+describe('status day words', () => {
+  // Built from local dates, so each case holds in every time zone.
+  const at = (month: number, day: number, hour: number, minute = 0) => new Date(2026, month, day, hour, minute).getTime()
+
+  it('says nothing for today, yesterday for the day before, and the date before that', () => {
+    const now = at(11, 6, 15, 30)
+    expect(dayWord(at(11, 6, 0, 5), now)).toBe('')
+    expect(dayWord(at(11, 5, 23, 59), now)).toBe('yesterday')
+    expect(dayWord(at(11, 5, 0, 1), now)).toBe('yesterday')
+    expect(dayWord(at(11, 4, 23, 59), now)).toBe(dayLabel(at(11, 4, 23, 59)))
+  })
+
+  it('counts yesterday by the calendar, not 24 hours back, after a 23-hour day', () => {
+    // Where clocks go forward on 8 Mar, 24 hours before 00:30 on 9 Mar is 23:30 on 7 Mar.
+    expect(dayWord(at(2, 8, 12), at(2, 9, 0, 30))).toBe('yesterday')
+  })
+})
+
 function statusFeedJson(name: StatusFeedScenario, change?: (feed: Record<string, unknown>) => void): Response {
   const feed = statusFeedFixture(name, Date.now())!
   change?.(feed)
