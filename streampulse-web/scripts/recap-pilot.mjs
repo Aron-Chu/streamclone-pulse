@@ -277,7 +277,9 @@ export function renderRecapDocument(shell, page, pages = []) {
   const boundary = /<!--public-root:start-->[\s\S]*?<!--public-root:end-->/
   if (!boundary.test(html)) fail('missing public root markers in the built document')
   const summary = renderRecapSummary(page, pages)
-  html = html.replace(boundary, () => `<!--public-root:start--><div id="root" data-prerendered>${summary}</div><!--public-root:end--><template id="reviewed-recap-summary" data-canonical-path="${page.path}">${summary}</template>`)
+  // The summary is written once, so the document has one h1. The app copies it from #root into the
+  // empty template before it starts (src/ui/reviewedRecapTemplate.ts).
+  html = html.replace(boundary, () => `<!--public-root:start--><div id="root" data-prerendered>${summary}</div><!--public-root:end--><template id="reviewed-recap-summary" data-canonical-path="${page.path}"></template>`)
   return html.replace('</head>', () => `<script type="application/ld+json">${recapStructuredData(page)}</script></head>`)
 }
 
