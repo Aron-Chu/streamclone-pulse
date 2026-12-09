@@ -136,7 +136,7 @@ function resolveBasePageMetadata(pathname: string): PageMetadata {
     case '/discord':
       return { title: 'Discord — StreamPulse', description: 'Join the public StreamPulse community on Discord.', canonicalPath: normalizedPath, robots: 'noindex,nofollow' }
     case '/changelog':
-      return { title: 'Release Notes — StreamPulse', description: 'What changed in each version of the StreamPulse extension.', canonicalPath: normalizedPath, robots: 'index,follow' }
+      return { title: 'Release Notes — StreamPulse', description: 'What changed in each released version of the StreamPulse browser extension, newest first, with new features, fixes and known limitations.', canonicalPath: normalizedPath, robots: 'index,follow' }
     case '/brainchat':
       return { title: 'BrainChat — StreamPulse', description: 'BrainChat reads Twitch chat around a moment and says what it was about. Coming later.', canonicalPath: normalizedPath, robots: 'noindex,nofollow' }
     default: {
