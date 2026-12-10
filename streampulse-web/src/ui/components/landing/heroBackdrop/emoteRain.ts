@@ -35,6 +35,8 @@ const SWAY_MS = 2600 * Math.PI * 2
 const SINE_EASE = 'cubic-bezier(0.37, 0, 0.63, 1)'
 /** Focus and speed this close to where they settle count as settled, and the drop is left to the compositor. */
 const SETTLED = 0.004
+/** The drops hold still while the page scrolls, and go on once it has not scrolled for this long. */
+const SCROLL_QUIET_MS = 250
 
 interface Drop {
   /** Holds the sway, the opacity and the blur. */
@@ -186,27 +188,53 @@ export function mountEmoteRain(host: HTMLElement): Part {
       ], { duration: d.swayMs / 2, easing: SINE_EASE, direction: 'alternate', iterations: Infinity })
       d.sway.currentTime = R() * d.swayMs
     }
-    if (hidden) pauseAll()
+    if (hidden || scrolling) {
+      d.rise.pause()
+      d.sway?.pause()
+    }
   }
 
   let hidden = document.hidden
+  let scrolling = false
+  let quiet = 0
   const pauseAll = () => {
     for (const d of drops) {
       d.rise?.pause()
       d.sway?.pause()
     }
   }
-  // While the tab is hidden the drops wait where they are, as the frame loop's drops did; otherwise they would all
-  // finish together and come back up from the bottom in one wave.
-  const onVisibility = () => {
-    hidden = document.hidden
-    if (hidden) return pauseAll()
+  const playAll = () => {
+    if (hidden || scrolling) return
     for (const d of drops) {
       d.rise?.play()
       d.sway?.play()
     }
   }
+  // While the tab is hidden the drops wait where they are, as the frame loop's drops did; otherwise they would all
+  // finish together and come back up from the bottom in one wave.
+  const onVisibility = () => {
+    hidden = document.hidden
+    if (hidden) pauseAll()
+    else playAll()
+  }
   document.addEventListener('visibilitychange', onVisibility)
+  // While the page scrolls the drops hold still and go on once it has been still for a moment (12-09): running, they
+  // made the browser repaint the whole rain on every scrolled frame, and a fast desktop scrolled at about 50 frames a
+  // second, not 120. Not on scrollend: a mouse wheel ends a scroll at every notch, so the rain would start between them.
+  const settle = () => {
+    quiet = 0
+    scrolling = false
+    playAll()
+  }
+  const onScroll = () => {
+    if (!scrolling) {
+      scrolling = true
+      pauseAll()
+    }
+    window.clearTimeout(quiet)
+    quiet = window.setTimeout(settle, SCROLL_QUIET_MS)
+  }
+  window.addEventListener('scroll', onScroll, { passive: true })
 
   const N = Math.max(MIN_DROPS, Math.round(26 * Math.min(1, gw / 400)))
   for (let i = 0; i < N; i++) {
@@ -351,6 +379,8 @@ export function mountEmoteRain(host: HTMLElement): Part {
     },
     dispose() {
       document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('scroll', onScroll)
+      window.clearTimeout(quiet)
       for (const d of drops) {
         if (d.rise) d.rise.onfinish = null
         d.rise?.cancel()
