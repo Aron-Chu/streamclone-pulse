@@ -95,11 +95,13 @@ export default function Privacy() {
           profile. StreamPulse stores an internal account identifier, a one-way hash of the
           installation key, device labels, hashed credentials and their expiry, and creation and
           activity times. The installation account has no account email address or Twitch identity.
-          Looking at your status does not create a connection; one is saved only when you choose Become a Supporter.
+          Looking at your status does not create a connection. One is saved only when you choose
+          Restore with Stripe email, or Become a Supporter in an extension version without
+          Continue with Twitch. Continue with Twitch does not create one.
           This connection does not sync My Moments: bookmarks, notes and watched history stay in this browser.
         </p>
         <p data-testid="privacy-continue-with-twitch">
-          <strong>If Continue with Twitch is offered.</strong> StreamPulse asks Twitch only to confirm who you are.
+          <strong>Continue with Twitch.</strong> StreamPulse asks Twitch only to confirm who you are.
           Twitch returns a signed, one-time sign-in proof that StreamPulse checks against Twitch's
           public keys. StreamPulse stores a keyed hash of your Twitch user ID, an internal account
           identifier, and creation, sign-in and activity times. Your Twitch display name and picture
@@ -400,7 +402,7 @@ export default function Privacy() {
         <p>
            The extension does not request or transmit Twitch cookies, passwords, Twitch OAuth credentials
            (except the one-time sign-in proof described under Your account, sent{' '}
-           {supporterChatBadgesEnabled() ? 'during the first-install check or when you choose Continue with Twitch' : 'only when you choose Continue with Twitch, not available in this release'}), raw chat exports, or chatter identities.
+           {supporterChatBadgesEnabled() ? 'during the first-install check or when you choose Continue with Twitch' : 'only when you choose Continue with Twitch'}), raw chat exports, or chatter identities.
            In earlier beta builds, a beta access key is sent only to the hosted enrollment
            endpoint when you explicitly connect Protect; it is discarded after that request and is not stored
            or sent with later requests. Protect enrollment is not offered in this release. Page-context Twitch requests may
@@ -706,7 +708,7 @@ export default function Privacy() {
         <p>
           {supporterChatBadgesEnabled()
             ? 'The extension uses Twitch sign-in to confirm your Twitch user ID; a fresh installation may try one silent check as described above.'
-            : 'Extension Twitch sign-in is not available in this release. When available, the extension uses Twitch sign-in only to confirm your Twitch user ID, when you choose Continue with Twitch.'}{' '}
+            : 'The extension uses Twitch sign-in only to confirm your Twitch user ID, when you choose Continue with Twitch.'}{' '}
           Protect enrollment is not offered in this release. Earlier beta enrollment
           used a beta access key once to create a local device credential.
         </p>
