@@ -134,6 +134,7 @@ export function createHeroBackdrop({ isSearchInput }: { isSearchInput: (target: 
         if (stageVisible !== was) rain?.setVisible?.(stageVisible)
         // Back on screen: time passed without frames, so each layer draws afresh once.
         if (stageVisible && !was) {
+          pointerDirty = true
           for (const p of stageParts) p.resume?.()
           start()
         }

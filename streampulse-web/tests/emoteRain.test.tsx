@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, render } from '@testing-library/react'
 import { findHeroEmote } from '../src/ui/components/landing/heroEmotes'
 import { mountEmoteRain } from '../src/ui/components/landing/heroBackdrop/emoteRain'
+import { createHeroBackdrop } from '../src/ui/components/landing/heroBackdrop/engine'
 import { emoteImg, failedEmotes, type Part } from '../src/ui/components/landing/heroBackdrop/shared'
 import { EmoteTicker } from '../src/ui/components/landing/EmoteTicker'
 
@@ -98,6 +99,123 @@ describe('emoteRain performance guards', () => {
     part.setVisible?.(false)
     part.setVisible?.(true)
     expect(animations.every((a) => a.playState === 'paused')).toBe(true)
+  })
+
+  it('bakes a loaded drop image into a static canvas sprite and preserves img when canvas is unavailable', () => {
+    const drawImage = vi.fn()
+    const stubCtx = { filter: 'none', drawImage } as unknown as CanvasRenderingContext2D
+    const getContextSpy = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(stubCtx)
+
+    part = mountEmoteRain(host)
+    const fall = host.querySelector<HTMLElement>('.sl-fx__fall')!
+    const img = fall.querySelector<HTMLImageElement>('img')!
+    const w = parseFloat(fall.style.width)
+    const h = parseFloat(fall.style.height)
+    Object.defineProperty(img, 'naturalWidth', { configurable: true, value: 32 })
+    Object.defineProperty(img, 'naturalHeight', { configurable: true, value: 32 })
+    img.dispatchEvent(new Event('load'))
+
+    const sprite = fall.querySelector<HTMLCanvasElement>('.sl-fx__sprite')
+    expect(sprite).not.toBeNull()
+    expect(fall.querySelector('img')).toBeNull()
+    expect(stubCtx.filter).toContain('saturate(0.75)')
+    expect(drawImage).toHaveBeenCalledTimes(1)
+    const [, dx, dy, dw, dh] = drawImage.mock.calls[0]!
+    const dpr = Math.min(window.devicePixelRatio || 1, 2)
+    expect(dx).toBe(dy)
+    expect(Math.abs(dw - w * dpr)).toBeLessThanOrEqual(0.1 * dpr)
+    expect(Math.abs(dh - h * dpr)).toBeLessThanOrEqual(0.1 * dpr)
+
+    // When 2D canvas context is unavailable, the static img stays in place with zero CSS filter.
+    part.dispose()
+    getContextSpy.mockReturnValue(null)
+    part = mountEmoteRain(host)
+    const fallNoCanvas = host.querySelector<HTMLElement>('.sl-fx__fall')!
+    const imgNoCanvas = fallNoCanvas.querySelector<HTMLImageElement>('img')!
+    Object.defineProperty(imgNoCanvas, 'naturalWidth', { configurable: true, value: 32 })
+    Object.defineProperty(imgNoCanvas, 'naturalHeight', { configurable: true, value: 32 })
+    imgNoCanvas.dispatchEvent(new Event('load'))
+
+    expect(fallNoCanvas.querySelector('.sl-fx__sprite')).toBeNull()
+    expect(fallNoCanvas.querySelector('img')).toBe(imgNoCanvas)
+    expect(fallNoCanvas.parentElement?.style.filter).toBe('')
+  })
+
+  it('resynchronizes a null pointer to rain when the hero re-enters the viewport', () => {
+    const ioCallbacks: IntersectionObserverCallback[] = []
+    const origIO = globalThis.IntersectionObserver
+    const origRaf = window.requestAnimationFrame
+    const origCancelRaf = window.cancelAnimationFrame
+    const rafQueue: FrameRequestCallback[] = []
+
+    globalThis.IntersectionObserver = class {
+      constructor(cb: IntersectionObserverCallback) { ioCallbacks.push(cb) }
+      observe = vi.fn()
+      disconnect = vi.fn()
+      unobserve = vi.fn()
+      takeRecords = vi.fn(() => [])
+      root = null
+      rootMargin = ''
+      thresholds = []
+    } as unknown as typeof IntersectionObserver
+
+    let rafId = 0
+    window.requestAnimationFrame = vi.fn((cb: FrameRequestCallback) => {
+      rafQueue.push(cb)
+      return ++rafId
+    })
+    window.cancelAnimationFrame = vi.fn()
+
+    const stage = document.createElement('div')
+    Object.defineProperty(stage, 'clientWidth', { configurable: true, value: 1920 })
+    Object.defineProperty(stage, 'clientHeight', { configurable: true, value: 1080 })
+    const ridge = document.createElement('canvas')
+    stage.appendChild(ridge)
+    document.body.appendChild(stage)
+
+    const ctl = createHeroBackdrop({ isSearchInput: () => false })
+    try {
+      vi.spyOn(Math, 'random').mockReturnValue(0.6)
+      ctl.setRain(host)
+      ctl.setStage({ stage, chat: null, ridge }, { live: [], points: [], moments: [] }, false)
+
+      const maxOpacity = () => Math.max(...[...host.querySelectorAll<HTMLElement>('.sl-fx__drop')].map((el) => Number(el.style.opacity)))
+      let now = 100
+      const flushFrames = (count: number) => {
+        for (let i = 0; i < count && rafQueue.length > 0; i++) {
+          now += 50
+          const cb = rafQueue.shift()!
+          cb(now)
+        }
+      }
+
+      // Move pointer into the left gutter while hero is visible so a layer-1/2 drop comes into focus.
+      const moveEvent = new Event('pointermove') as PointerEvent
+      Object.defineProperty(moveEvent, 'pointerType', { value: 'mouse' })
+      Object.defineProperty(moveEvent, 'clientX', { value: 220 })
+      Object.defineProperty(moveEvent, 'clientY', { value: 680 })
+      window.dispatchEvent(moveEvent)
+      flushFrames(12)
+      expect(maxOpacity()).toBeGreaterThan(0.18)
+
+      // Scroll past the hero, then leave the window so engine clears pointer to null while offscreen.
+      for (const cb of ioCallbacks) cb([{ isIntersecting: false } as IntersectionObserverEntry], {} as IntersectionObserver)
+      const outEvent = new Event('pointerout') as PointerEvent
+      Object.defineProperty(outEvent, 'relatedTarget', { value: null })
+      document.documentElement.dispatchEvent(outEvent)
+      flushFrames(2)
+
+      // Re-enter the hero without moving the mouse: rain must receive null and relax back to baseline opacity.
+      for (const cb of ioCallbacks) cb([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver)
+      flushFrames(40)
+      expect(maxOpacity()).toBeLessThanOrEqual(0.171)
+    } finally {
+      ctl.dispose()
+      stage.remove()
+      globalThis.IntersectionObserver = origIO
+      window.requestAnimationFrame = origRaf
+      window.cancelAnimationFrame = origCancelRaf
+    }
   })
 })
 
