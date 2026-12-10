@@ -11,7 +11,7 @@ export interface HeroEmote {
   name: string
   id: string
   provider: '7tv' | 'twitch'
-  /** Animated emotes load the animated file; stills load the smaller still. */
+  /** Animated 7TV emotes request their static still (`1x_static.webp`), falling back to `1x.webp` on miss. */
   animated: boolean
   /** Width over height, so a wide emote keeps its shape. */
   aspect: number
@@ -69,10 +69,16 @@ export function findHeroEmote(name: string | null | undefined): HeroEmote | unde
   return name ? BY_NAME.get(name) : undefined
 }
 
-/** The smallest file: 7TV 1x (animated AVIF, else the still WebP), Twitch 1.0. */
+/** The smallest still file: 7TV 1x WebP (`1x_static.webp` for animated emotes, else `1x.webp`), Twitch 1.0. */
 export function heroEmoteUrl(emote: HeroEmote): string {
   if (emote.provider === 'twitch') return twitchEmoteImageUrl(emote.id, '1.0')
-  return `https://cdn.7tv.app/emote/${emote.id}/1x.${emote.animated ? 'avif' : 'webp'}`
+  return `https://cdn.7tv.app/emote/${emote.id}/1x${emote.animated ? '_static' : ''}.webp`
+}
+
+/** Fallback URL when a 7TV animated emote has no `_static` still file on the CDN. */
+export function heroEmoteFallbackUrl(emote: HeroEmote): string | null {
+  if (emote.provider !== '7tv' || !emote.animated) return null
+  return `https://cdn.7tv.app/emote/${emote.id}/1x.webp`
 }
 
 /** Wide emotes are mostly photos of faces and catch the eye most, so the rain limits how many fall at once. */

@@ -101,6 +101,7 @@ export function createHeroBackdrop({ isSearchInput }: { isSearchInput: (target: 
   function buildRain() {
     rain?.dispose()
     rain = rainHost ? mountEmoteRain(rainHost) : null
+    if (!stageVisible) rain?.setVisible?.(false)
   }
 
   function buildStage() {
@@ -130,6 +131,7 @@ export function createHeroBackdrop({ isSearchInput }: { isSearchInput: (target: 
       io = new IntersectionObserver((entries) => {
         const was = stageVisible
         stageVisible = entries.some((e) => e.isIntersecting)
+        if (stageVisible !== was) rain?.setVisible?.(stageVisible)
         // Back on screen: time passed without frames, so each layer draws afresh once.
         if (stageVisible && !was) {
           for (const p of stageParts) p.resume?.()
@@ -200,10 +202,13 @@ export function createHeroBackdrop({ isSearchInput }: { isSearchInput: (target: 
       pointerDirty = false
       // Chat first, then the ridge, then the rain: one label at a time, from the layer nearest the reader.
       let claimed = false
-      for (const p of [...stageParts, ...(rain ? [rain] : [])]) claimed = p.pointer(pointer, claimed) || claimed
+      const targets = stageVisible ? [...stageParts, ...(rain ? [rain] : [])] : stageParts
+      for (const p of targets) claimed = p.pointer(pointer, claimed) || claimed
     }
-    rain?.tick(now, dt)
-    if (stageVisible) for (const p of stageParts) p.tick(now, dt)
+    if (stageVisible) {
+      rain?.tick(now, dt)
+      for (const p of stageParts) p.tick(now, dt)
+    }
     if (reduced && !rain) {
       // Nothing moves under reduced motion, so no frame loop: a frame a second keeps the labels current, and
       // the pointer or a scroll asks for one at once.
@@ -217,8 +222,9 @@ export function createHeroBackdrop({ isSearchInput }: { isSearchInput: (target: 
 
   /** A layer on screen still moving from script, or one that cannot say. */
   function needsFrames(now: number) {
+    if (!stageVisible) return false
     if (rain && !(rain.idle?.(now) ?? false)) return true
-    return stageVisible && stageParts.some((p) => !(p.idle?.(now) ?? false))
+    return stageParts.some((p) => !(p.idle?.(now) ?? false))
   }
 
   let disposed = false
@@ -280,8 +286,7 @@ export function createHeroBackdrop({ isSearchInput }: { isSearchInput: (target: 
     plan()
   }
   const onScroll = () => {
-    if (!pointer) return
-    if (!sceneBusy(performance.now())) quick(QUICK_POINTER_MS)
+    if (!stageVisible || !pointer) return
     pointerDirty = true
     plan()
   }
