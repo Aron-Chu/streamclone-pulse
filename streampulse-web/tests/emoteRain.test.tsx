@@ -144,9 +144,6 @@ describe('emoteRain performance guards', () => {
   it('resynchronizes a null pointer to rain when the hero re-enters the viewport', () => {
     const ioCallbacks: IntersectionObserverCallback[] = []
     const origIO = globalThis.IntersectionObserver
-    const origRaf = window.requestAnimationFrame
-    const origCancelRaf = window.cancelAnimationFrame
-    const rafQueue: FrameRequestCallback[] = []
 
     globalThis.IntersectionObserver = class {
       constructor(cb: IntersectionObserverCallback) { ioCallbacks.push(cb) }
@@ -159,12 +156,8 @@ describe('emoteRain performance guards', () => {
       thresholds = []
     } as unknown as typeof IntersectionObserver
 
-    let rafId = 0
-    window.requestAnimationFrame = vi.fn((cb: FrameRequestCallback) => {
-      rafQueue.push(cb)
-      return ++rafId
-    })
-    window.cancelAnimationFrame = vi.fn()
+    vi.useFakeTimers({ now: 0 })
+    vi.advanceTimersByTime(100)
 
     const stage = document.createElement('div')
     Object.defineProperty(stage, 'clientWidth', { configurable: true, value: 1920 })
@@ -180,14 +173,6 @@ describe('emoteRain performance guards', () => {
       ctl.setStage({ stage, chat: null, ridge }, { live: [], points: [], moments: [] }, false)
 
       const maxOpacity = () => Math.max(...[...host.querySelectorAll<HTMLElement>('.sl-fx__drop')].map((el) => Number(el.style.opacity)))
-      let now = 100
-      const flushFrames = (count: number) => {
-        for (let i = 0; i < count && rafQueue.length > 0; i++) {
-          now += 50
-          const cb = rafQueue.shift()!
-          cb(now)
-        }
-      }
 
       // Move pointer into the left gutter while hero is visible so a layer-1/2 drop comes into focus.
       const moveEvent = new Event('pointermove') as PointerEvent
@@ -195,7 +180,7 @@ describe('emoteRain performance guards', () => {
       Object.defineProperty(moveEvent, 'clientX', { value: 220 })
       Object.defineProperty(moveEvent, 'clientY', { value: 680 })
       window.dispatchEvent(moveEvent)
-      flushFrames(12)
+      vi.advanceTimersByTime(600)
       expect(maxOpacity()).toBeGreaterThan(0.18)
 
       // Scroll past the hero, then leave the window so engine clears pointer to null while offscreen.
@@ -203,18 +188,17 @@ describe('emoteRain performance guards', () => {
       const outEvent = new Event('pointerout') as PointerEvent
       Object.defineProperty(outEvent, 'relatedTarget', { value: null })
       document.documentElement.dispatchEvent(outEvent)
-      flushFrames(2)
+      vi.advanceTimersByTime(100)
 
       // Re-enter the hero without moving the mouse: rain must receive null and relax back to baseline opacity.
       for (const cb of ioCallbacks) cb([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver)
-      flushFrames(40)
+      vi.advanceTimersByTime(2500)
       expect(maxOpacity()).toBeLessThanOrEqual(0.171)
     } finally {
       ctl.dispose()
       stage.remove()
       globalThis.IntersectionObserver = origIO
-      window.requestAnimationFrame = origRaf
-      window.cancelAnimationFrame = origCancelRaf
+      vi.useRealTimers()
     }
   })
 })
