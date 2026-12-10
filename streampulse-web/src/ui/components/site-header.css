@@ -18,9 +18,7 @@
   padding: 6px var(--site-header-gutter);
   /* The bottom line is drawn inside the padding, so the bar is 56 px: its 44 px row and 6 px above and below. */
   box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.08);
-  background: hsl(var(--sc-background) / 0.94);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: hsl(var(--sc-background) / 0.97);
   color: hsl(var(--sc-foreground));
   font-family: var(--sc-font, var(--font));
   line-height: 1.25;
@@ -251,8 +249,6 @@ header.site-header :is(a, button):focus-visible,
   .site-header {
     --site-header-gutter: 16px;
     position: relative;
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
     background: var(--site-header-bg);
   }
   /* The name gives way first, so the row never wraps whatever the font: it starts from nothing, grows to its

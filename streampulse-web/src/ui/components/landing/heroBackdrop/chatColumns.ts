@@ -153,9 +153,8 @@ export function mountChatColumns(host: HTMLElement, stage: HTMLElement, sources:
       el.appendChild(msg)
     }
     if (!e) return
-    const img = emoteImg(e, 19)
     // A line that is only an emote whose picture fails would be a bare name, so it takes a line with words.
-    if (!line.text) img.addEventListener('error', () => fill(el, nextLine(true), undefined), { once: true })
+    const img = emoteImg(e, 19, !line.text ? () => fill(el, nextLine(true), undefined) : undefined)
     el.appendChild(img)
   }
 

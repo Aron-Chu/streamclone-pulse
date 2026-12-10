@@ -1,4 +1,4 @@
-import { heroEmoteUrl, type HeroEmote } from '../heroEmotes'
+import { heroEmoteFallbackUrl, heroEmoteUrl, type HeroEmote } from '../heroEmotes'
 import type { HeroMoment } from '../heroBackdropModel'
 
 /** A pointer position in viewport (client) coordinates. */
@@ -21,6 +21,8 @@ export interface Part {
   moment(m: HeroMoment, nowMs: number): void
   /** The layer is back on screen, or the tab is shown again, after time passed without frames. */
   resume?(): void
+  /** Whether the hero stage is currently intersecting the viewport. */
+  setVisible?(visible: boolean): void
   /**
    * True when nothing on the layer needs a frame from script: what moves is left to the browser. A layer without
    * it needs every frame while it is on screen.
@@ -36,8 +38,8 @@ export const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.mi
 /** Emotes whose picture failed to load this visit; the decks pass over them. */
 export const failedEmotes = new Set<string>()
 
-/** An emote picture: the smallest file, no referrer, and a failed load simply drops out. */
-export function emoteImg(emote: HeroEmote, height: number): HTMLImageElement {
+/** An emote picture: the smallest still file, no referrer, one fallback on miss, then drops out. */
+export function emoteImg(emote: HeroEmote, height: number, onFail?: () => void): HTMLImageElement {
   const img = document.createElement('img')
   img.alt = ''
   img.decoding = 'async'
@@ -45,10 +47,18 @@ export function emoteImg(emote: HeroEmote, height: number): HTMLImageElement {
   img.draggable = false
   img.height = height
   img.width = Math.round(height * emote.aspect)
+  let triedFallback = false
   img.addEventListener('error', () => {
+    const fallback = !triedFallback ? heroEmoteFallbackUrl(emote) : null
+    if (fallback) {
+      triedFallback = true
+      img.src = fallback
+      return
+    }
     failedEmotes.add(emote.name)
     img.remove()
-  }, { once: true })
+    onFail?.()
+  })
   img.src = heroEmoteUrl(emote)
   return img
 }
