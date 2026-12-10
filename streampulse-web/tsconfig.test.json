@@ -11,6 +11,7 @@
     "tests",
     "src/vite-env.d.ts",
     "scripts/fixtures/analytics-overlap-contract.d.mts",
+    "scripts/fixtures/statusFeedFixtures.d.mts",
     "scripts/check-backend-url.d.mts"
   ]
 }

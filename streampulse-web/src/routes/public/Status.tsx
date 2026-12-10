@@ -1,170 +1,178 @@
-import { useEffect, useState } from 'react'
-import { measurementTimeMs } from '@streampulse/pulse-core'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { apiClient, getBackendUrl } from '../../lib/apiClient'
-import { backendSourceHost, resolveBackendSource } from '../../lib/backendSource'
+import { resolveBackendSource } from '../../lib/backendSource'
 import { portalReleaseShort } from '../../lib/portalRelease'
+import { clock, dayWord, OVERALL_WORD, readStatusFeed, STATE_WORD, STATUS_POLL_MS, statusView, when, type DayBar, type StatusFeed } from '../../lib/statusFeed'
 import { PublicLayout } from '../../ui/components/PublicLayout'
 import './status.css'
 
-interface PublicStatusPayload {
-  status?: string; api?: string; degraded?: boolean; incident?: string | null; updatedAt?: string
-  components?: { api?: string; coverage?: string; corpus?: string }
-}
-interface ExtensionHealthPayload { ok?: boolean; version?: string }
-type ProbeResult<T> = { data: T | null; error: string | null; unchecked?: boolean }
-/** The verdict when the service runs and only coverage or chat tracking is behind: a word, then a line under it. */
-export const QUIET_ONLY_WORD = 'Running'
-export const QUIET_ONLY_LINE = 'A few channels are quiet.'
-/** What a row's state means for the reader (board site-pages-30nov, Status ★A, 30 Nov); only these were approved.
- *  Website says only what its check measures: the API answers. The board's "Pages and the Hub load." claimed the Hub
- *  without checking it (review, 30 Nov; Aron approved this line the same day). */
-const ROW_MEANING: Readonly<Record<string, Partial<Record<State, string>>>> = {
-  Website: { operational: 'The StreamPulse API is answering.' },
-  'Live chat tracking': { degraded: 'Live charts may run a little behind.' },
-  'Twitch panel data': { degraded: 'The panel on Twitch may fill in slowly.' },
-}
+/* /status (board status-page-20261207, ★1E, 8 Dec): a headline, one banner, the five parts, then a
+   check log, 90 days and the incidents. Everything comes from the status probe's snapshot, which
+   checks once a minute from outside our servers; this browser's own check of the API is one line. */
 
-// 'unchecked' is this browser failing to ask (timeout, no network), not the service being down.
-type State = 'operational' | 'degraded' | 'unavailable' | 'unchecked' | 'unknown'
-
+type BrowserCheck = 'checking' | 'ok' | 'errors' | 'unreachable'
+const BROWSER_LINE: Record<BrowserCheck, string> = {
+  checking: 'checking the API…',
+  ok: 'the API answered just now.',
+  errors: 'the API answered with an error.',
+  unreachable: "the API can't be reached.",
+}
 const PORTAL_VERSION_DISPLAY = portalReleaseShort()
+/** Times on the page move on while it stays open. */
+const TICK_MS = 15_000
+/** A tab that comes back reads again at once, unless it read moments ago. */
+const RETURN_GAP_MS = 15_000
 
-function normalizedState(value: unknown): State {
-  if (typeof value !== 'string') return 'unknown'
-  const state = value.trim().toLowerCase()
-  if (['up', 'ok', 'healthy', 'active', 'operational'].includes(state)) return 'operational'
-  if (['down', 'offline', 'failed', 'unavailable'].includes(state)) return 'unavailable'
-  if (['degraded', 'partial', 'stale'].includes(state)) return 'degraded'
-  return 'unknown'
-}
-function stateLabel(state: State) {
-  return state === 'operational' ? 'Working' : state === 'degraded' ? 'Slow' : state === 'unavailable' ? 'Down' : state === 'unchecked' ? "Couldn't check" : 'Unknown'
-}
-/** The worst of several states; an unknown one is never read as working. */
-function worstState(states: State[]): State {
-  for (const state of ['unavailable', 'unchecked', 'degraded', 'unknown'] as const) if (states.includes(state)) return state
-  return 'operational'
-}
-function safeDataTime(value?: string): string {
-  const timestamp = measurementTimeMs(value)
-  return timestamp != null ? new Date(timestamp).toLocaleString() : 'Unknown'
-}
-function versionLabel(value?: unknown): string {
-  const clean = typeof value === 'string' ? value.trim().replace(/^v+/i, '') : ''
-  return clean ? `v${clean}` : 'Unknown'
-}
-async function probeJson<T>(url: string, signal: AbortSignal): Promise<ProbeResult<T>> {
+async function checkFromBrowser(backendUrl: string, signal: AbortSignal): Promise<BrowserCheck | null> {
   try {
-    const response = await apiClient<T>(url, { signal, timeoutMs: 8_000, maxResponseBytes: 64 * 1024 })
-    return { data: response.data, error: null }
+    const { data } = await apiClient<{ ok?: boolean }>(`${backendUrl}/v1/extension/health`, { signal, timeoutMs: 8_000, maxResponseBytes: 64 * 1024 })
+    return data?.ok === false ? 'errors' : 'ok'
   } catch (error) {
+    if (signal.aborted) return null
     const kind = (error as { kind?: unknown } | null)?.kind
-    const unchecked = signal.aborted || kind === 'timeout' || kind === 'unreachable' || kind === 'aborted'
-    return { data: null, error: signal.aborted ? 'Status probe timed out' : error instanceof Error ? error.message : 'Status probe failed', unchecked }
+    return kind === 'timeout' || kind === 'unreachable' ? 'unreachable' : 'errors'
   }
+}
+
+const iso = (ms: number) => new Date(ms).toISOString()
+
+function daysSummary(days: DayBar[]): string {
+  const down = days.filter(day => day.down).length
+  const unknown = days.filter(day => !day.down && day.unknown).length
+  const counted = days.filter(day => !day.none).length
+  if (!counted) return 'Last 90 days: no checks yet.'
+  const parts = [down ? `${down} with Down time` : '', unknown ? `${unknown} with Unknown time` : ''].filter(Boolean)
+  return `Last 90 days: ${counted} days checked${parts.length ? `, ${parts.join(', ')}` : ', no problems'}.`
 }
 
 export default function Status() {
   const backendUrl = getBackendUrl().replace(/\/+$/, '')
-  const backendSource = resolveBackendSource(backendUrl)
-  const [statusProbe, setStatusProbe] = useState<ProbeResult<PublicStatusPayload>>({ data: null, error: null })
-  const [healthProbe, setHealthProbe] = useState<ProbeResult<ExtensionHealthPayload>>({ data: null, error: null })
-  const [checkedAt, setCheckedAt] = useState<Date | null>(null)
-  const [loading, setLoading] = useState(true)
+  const customApi = resolveBackendSource(backendUrl) !== 'hosted'
+  const [feed, setFeed] = useState<StatusFeed | null>(null)
+  const [loaded, setLoaded] = useState(false)
+  const [reading, setReading] = useState(true)
+  const [pressed, setPressed] = useState(false)
+  const [browser, setBrowser] = useState<BrowserCheck>('checking')
+  const [now, setNow] = useState(() => Date.now())
   const [attempt, setAttempt] = useState(0)
+  const lastRead = useRef(0)
 
+  // One read: the latest snapshot, and this browser's own check of the API.
   useEffect(() => {
     const controller = new AbortController()
-    const timeout = window.setTimeout(() => controller.abort(), 8_000)
     let cancelled = false
-    void Promise.all([
-      probeJson<PublicStatusPayload>(`${backendUrl}/v1/public/status`, controller.signal),
-      probeJson<ExtensionHealthPayload>(`${backendUrl}/v1/extension/health`, controller.signal),
-    ]).then(([status, health]) => {
+    lastRead.current = Date.now()
+    void Promise.all([readStatusFeed(controller.signal), checkFromBrowser(backendUrl, controller.signal)]).then(([next, mine]) => {
       if (cancelled) return
-      setStatusProbe(status); setHealthProbe(health); setCheckedAt(new Date()); setLoading(false)
-    }).finally(() => window.clearTimeout(timeout))
-    return () => { cancelled = true; window.clearTimeout(timeout); controller.abort() }
+      // A failed re-read keeps the last snapshot; once it is three minutes old every part reads Unknown.
+      setFeed(previous => next ?? previous)
+      if (mine) setBrowser(mine)
+      setNow(Date.now()); setLoaded(true); setReading(false); setPressed(false)
+    })
+    return () => { cancelled = true; controller.abort() }
   }, [backendUrl, attempt])
 
-  const probeState = (probe: ProbeResult<unknown>): State => probe.unchecked ? 'unchecked' : 'unavailable'
-  const statusState: State = statusProbe.error ? probeState(statusProbe) : normalizedState(statusProbe.data?.status)
-  const componentStates = Object.values(statusProbe.data?.components ?? {}).map(normalizedState)
-  const probeFailures = [statusProbe, healthProbe].filter(probe => probe.error)
-  // A check that could not run never hides a "down" the status answer already gave.
-  const overall: State = loading ? 'unknown'
-    : probeFailures.some(probe => !probe.unchecked) || componentStates.includes('unavailable') ||
-      (probeFailures.length > 0 && statusState === 'unavailable') ? 'unavailable'
-    : probeFailures.length ? 'unchecked'
-    : statusProbe.data?.degraded || healthProbe.data?.ok === false || componentStates.includes('degraded') ? 'degraded'
-    : statusState === 'operational' && healthProbe.data?.ok === true ? 'operational' : statusState === 'operational' ? 'unknown' : statusState
-  const errors = [statusProbe.error, healthProbe.error].filter(Boolean)
-  // Only coverage or chat tracking is behind while the API and the panel answer: the service is
-  // running and some channels are quiet. That reads neutral, not as an outage; amber stays for Down.
-  const components = statusProbe.data?.components ?? {}
-  // A top-level "down" still reads as Down, never as a quiet line.
-  const quietOnly = overall === 'degraded' && statusState !== 'unavailable' && healthProbe.data?.ok === true &&
-    normalizedState(components.api ?? statusProbe.data?.api ?? 'operational') === 'operational' &&
-    (['coverage', 'corpus'] as const).some((key) => normalizedState(components[key]) === 'degraded') &&
-    Object.entries(components).every(([key, value]) => key === 'coverage' || key === 'corpus' || normalizedState(value) === 'operational')
-  const fromStatus = (value: unknown): State => loading ? 'unknown' : statusProbe.error ? probeState(statusProbe) : normalizedState(value)
-  const websiteState = fromStatus(statusProbe.data?.components?.api ?? statusProbe.data?.api)
-  const chatTrackingState = fromStatus(statusProbe.data?.components?.corpus)
-  // What the Twitch panel shows comes from the extension API and the coverage engine behind it.
-  const panelState = worstState([
-    loading ? 'unknown' : healthProbe.error ? probeState(healthProbe) : healthProbe.data?.ok === true ? 'operational' : healthProbe.data?.ok === false ? 'degraded' : 'unknown',
-    fromStatus(statusProbe.data?.components?.coverage),
-  ])
-  const tone = (state: State) => state === 'operational' ? 'ok' : state === 'degraded' ? 'slow' : state === 'unavailable' ? 'down' : 'unknown'
-  const row = (label: string, state: State) => {
-    const meaning = loading ? undefined : ROW_MEANING[label]?.[state]
-    return <div className="status-row">
-      <span className="status-row__label">{label}</span>
-      {meaning ? <p className="status-row__meaning">{meaning}</p> : null}
-      <span className={`status-row__state status-row__state--${loading ? 'unknown' : tone(state)}`}><i aria-hidden="true" />{loading ? 'Checking…' : stateLabel(state)}</span>
-    </div>
-  }
-  // Only coverage behind reads neutral, not amber: the service is running.
-  const verdictTone = loading || quietOnly ? 'unknown' : tone(overall)
-  const word = loading ? 'Checking systems…' : quietOnly ? QUIET_ONLY_WORD : stateLabel(overall)
-  const line = loading ? null : quietOnly ? QUIET_ONLY_LINE : 'Public service health.'
-  const version = versionLabel(healthProbe.data?.version)
+  // Read again every minute while the page is in view, and at once when the tab comes back.
+  useEffect(() => {
+    const reread = () => { setReading(true); setAttempt(value => value + 1) }
+    const visible = () => document.visibilityState === 'visible'
+    const poll = window.setInterval(() => { if (visible()) reread() }, STATUS_POLL_MS)
+    const tick = window.setInterval(() => { if (visible()) setNow(Date.now()) }, TICK_MS)
+    const onVisible = () => {
+      if (!visible()) return
+      setNow(Date.now())
+      if (Date.now() - lastRead.current >= RETURN_GAP_MS) reread()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => { window.clearInterval(poll); window.clearInterval(tick); document.removeEventListener('visibilitychange', onVisible) }
+  }, [])
+
+  const view = loaded ? statusView(feed, now) : null
+  const rows = view?.parts ?? statusView(null, now).parts
+  const tone = view?.banner.tone ?? 'unknown'
+  const headline = view ? `${OVERALL_WORD[view.overall]}.` : 'Checking systems…'
 
   return <PublicLayout><section className="status-page" data-testid="status-page">
-    <header className={`status-verdict status-verdict--${verdictTone}`} data-testid="status-overall" data-tone={verdictTone}>
-      <span className="status-verdict__dot" aria-hidden="true"><i /></span>
-      <div className="status-verdict__text">
-        <h1><span className="sr-only">System Status: </span><span className="status-verdict__word">{word}</span></h1>
-        {line ? <p>{line}</p> : null}
+    <h1 className="status-head" data-testid="status-overall" data-overall={view?.overall ?? 'checking'}>
+      <span className="sr-only">System Status: </span>{headline}{view?.sub ? <span className="status-head__sub">{view.sub}</span> : null}
+    </h1>
+    {/* Says the state out loud only when it changes, not on every minute's read. */}
+    <p className="sr-only" aria-live="polite">{view ? `${headline} ${view.sub}` : ''}</p>
+
+    <div className={`status-banner status-banner--${tone}`} data-testid="status-banner">
+      <span className="status-banner__dot" aria-hidden="true"><i /></span>
+      <div className="status-banner__text">
+        {view ? <>
+          <p><b>{view.banner.head}</b>{view.banner.duration}</p>
+          {view.banner.data ? <p>{view.banner.data.label ? <span className="status-banner__key">{view.banner.data.label}</span> : null}{view.banner.data.text}</p> : null}
+        </> : <p className="status-banner__probing" data-testid="status-probing"><span className="analytics-route-fallback__spinner" aria-hidden="true" /><span>Reading our checks…</span></p>}
       </div>
-      <div className="status-verdict__check">
-        {/* The probe line holds the Checked line's place, so nothing moves when the checks answer. */}
-        {loading ? <p className="status-verdict__when" data-testid="status-probing"><span className="analytics-route-fallback__spinner" aria-hidden="true" /><span>Probing StreamPulse services…</span></p>
-          : checkedAt ? <p className="status-verdict__when" data-testid="status-checked">Checked {checkedAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</p> : null}
-        {/* One button for the whole visit, so keyboard focus stays on it while a check runs; aria-disabled, not
-            disabled, because a disabled button drops focus. It ignores presses until the check answers. */}
-        <button type="button" className="btn btn-secondary status-verdict__again" aria-disabled={loading || undefined}
-          onClick={() => { if (loading) return; setLoading(true); setAttempt(value => value + 1) }}>{loading ? 'Checking…' : 'Check again'}</button>
+      <div className="status-banner__check">
+        {view ? <p data-testid="status-checked">{view.checked}</p> : null}
+        {/* aria-disabled, not disabled, so keyboard focus stays on the button while a read runs. */}
+        <button type="button" className="btn btn-secondary status-banner__again" aria-disabled={reading || undefined}
+          onClick={() => { if (reading) return; setReading(true); setPressed(true); setAttempt(value => value + 1) }}>{pressed ? 'Checking…' : 'Check again'}</button>
       </div>
-    </header>
-    {errors.length ? <div className="alert alert-error status-page__alert" role="alert">Some checks could not be completed: {errors.join('; ')}</div> : null}
-    {typeof statusProbe.data?.incident === 'string' && statusProbe.data.incident ? <div className="alert alert-warning status-page__alert"><span><strong>Active incident:</strong> {statusProbe.data.incident}</span></div> : null}
-    <div className="status-rows">
-      {row('Website', websiteState)}
-      {row('Live chat tracking', chatTrackingState)}
-      {row('Twitch panel data', panelState)}
     </div>
+
+    <div className="status-parts" data-testid="status-parts">
+      {rows.map(row => <div className="status-row" key={row.id} data-part={row.id} data-state={view ? row.state : 'checking'}>
+        <span className="status-row__label">{row.label}</span>
+        {view ? <p className="status-row__meaning">{row.note}</p> : null}
+        <span className={`status-row__state status-row__state--${view ? row.state : 'unknown'}`}><i aria-hidden="true" />{view ? STATE_WORD[row.state] : 'Checking…'}</span>
+      </div>)}
+    </div>
+
+    {view && view.log.length ? <section className="status-log" aria-labelledby="status-log-h" data-testid="status-log">
+      <div className="status-sec-h"><h2 id="status-log-h">Check log</h2><span>One check a minute, from outside our servers. Newest first.</span></div>
+      <ol>{view.log.map((line, index) => <li key={`${line.at}-${index}`} className={line.fold ? 'status-log__fold' : undefined}>
+        <time dateTime={iso(line.at)}>{clock(line.at)}{line.from != null ? <small>from {when(line.from, now)}</small>
+          : dayWord(line.at, now) ? <small>{dayWord(line.at, now)}</small> : null}</time>
+        <i className={`status-log__dot status-log__dot--${line.state}`} aria-hidden="true" />
+        <span>{line.text}</span>
+      </li>)}</ol>
+    </section> : null}
+
+    {view && view.days.length ? <section className="status-days" aria-labelledby="status-days-h" data-testid="status-days">
+      <div className="status-sec-h"><h2 id="status-days-h">Last 90 days</h2></div>
+      <div className="status-days__bars" role="img" aria-label={daysSummary(view.days)}>
+        {view.days.map(day => <span key={day.day} title={day.label} className={day.none ? 'status-days__none' : undefined}>
+          {day.down ? <b className="status-days__down" style={{ flexGrow: day.down }} /> : null}
+          {day.unknown ? <b className="status-days__unknown" style={{ flexGrow: day.unknown }} /> : null}
+          {day.up ? <b className="status-days__up" style={{ flexGrow: day.up }} /> : null}
+        </span>)}
+      </div>
+      <p className="status-days__legend" aria-hidden="true">
+        <span><i className="status-days__up" />Working</span><span><i className="status-days__down" />Down</span>
+        <span><i className="status-days__unknown" />Unknown</span><span><i className="status-days__none" />No check</span>
+        <span className="status-days__axis">90 days ago · today</span>
+      </p>
+    </section> : null}
+
+    {view && feed ? <section className="status-incidents" aria-labelledby="status-incidents-h" data-testid="status-incidents">
+      <div className="status-sec-h"><h2 id="status-incidents-h">Incidents</h2><span>Newest first · written by the check, not by hand</span></div>
+      {view.incidents.length ? <div className="status-incidents__list">
+        {view.incidents.map(card => <article key={card.id} className={`status-incident${card.ongoing ? ` status-incident--${card.tone}` : ''}`}>
+          <header><h3>{card.title}</h3><span className={`status-incident__tag status-incident__tag--${card.tone}`}>{card.tag}</span><time>{card.date}</time></header>
+          <ol>{card.events.map((event, index) => <li key={`${event.at}-${index}`} className={`status-incident__event status-incident__event--${event.tone}`}>
+            <p><b>{event.label}</b><time dateTime={iso(event.at)}>{when(event.at, now)}</time></p><p>{event.text}</p>
+          </li>)}</ol>
+        </article>)}
+      </div> : <p className="status-incidents__none">No incidents in this history.</p>}
+    </section> : null}
+
+    {view ? <p className="status-you" data-testid="status-browser"><i className={`status-you__dot status-you__dot--${browser}`} aria-hidden="true" />
+      <span><b>From your browser:</b> {BROWSER_LINE[browser]}</span></p> : null}
+
     <section className="status-details" aria-label="Details" data-testid="status-details">
       <dl>
-        <div><dt>Data as of</dt><dd>{safeDataTime(statusProbe.data?.updatedAt)}</dd></div>
-        <div><dt>API</dt><dd>{`${backendSourceHost(backendUrl)} · ${version}`}</dd></div>
+        <div><dt>How we check</dt><dd>Every minute, from outside our servers</dd></div>
+        <div><dt>History</dt><dd>Check log · incidents · 90 days</dd></div>
         <div><dt>Website build</dt><dd>{PORTAL_VERSION_DISPLAY}</dd></div>
-        <div><dt>Checked at</dt><dd>{checkedAt ? checkedAt.toLocaleString() : 'Not checked yet'}</dd></div>
       </dl>
-      {backendSource !== 'hosted' ? <p className="status-details__note">Local or custom API — status reflects that backend, not necessarily production.</p> : null}
+      {customApi ? <p className="status-details__note">Local or custom API — the line from your browser checks that backend, not necessarily production.</p> : null}
     </section>
     <p className="status-page__foot">Only broken for you? Try <Link to="/help#fix">Help → Fix problems</Link>. For coverage of a channel, open the <Link to="/analytics">Hub</Link>.</p>
-    <p className="status-page__fine">Public status does not expose fleet counts or packet loss</p>
   </section></PublicLayout>
 }
