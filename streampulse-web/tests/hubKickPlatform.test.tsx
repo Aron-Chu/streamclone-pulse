@@ -129,8 +129,11 @@ describe('Busiest now with Kick rows', () => {
     expect(within(kick).getByRole('heading', { level: 3 }).textContent).toBe('Kick')
     expect(twitch.querySelector('.hv5-bzp-n')?.textContent).toBe('1,000 channels tracked')
     expect(kick.querySelector('.hv5-bzp-n')?.textContent).toBe('25 channels tracked')
-    expect(within(kick).getByRole('link', { name: 'All Kick channels' }).getAttribute('href')).toBe('/kick')
+    // no /kick pages yet: no "All Kick channels" link to a Not found page (CodeRabbit, 11 Dec)
+    expect(within(kick).queryByRole('link', { name: 'All Kick channels' })).toBeNull()
     expect(within(twitch).getByRole('link', { name: 'All Twitch channels' }).getAttribute('href')).toBe('#channels')
+    // both strips are as fresh as the header, so neither line repeats its cue
+    expect(container.querySelector('.hv5-bzp-sh .hv5-bzv-cue')).toBeNull()
     // each strip pages on its own line; the section's header has no pager
     expect(container.querySelector('.hv5-bzv-rh .hv5-bzc-pg')).toBeNull()
     expect(within(kick).getByRole('button', { name: 'Next Kick channels' }).getAttribute('aria-controls')).toBe('hv5-busy-kk-track')
@@ -138,15 +141,59 @@ describe('Busiest now with Kick rows', () => {
     expect([...kick.querySelectorAll('.hv5-bzv-face .hv5-pchip')].map((c) => c.textContent)).toEqual(['K', 'K'])
   })
 
-  it('gives a Kick tile its Kick page, no Twitch picture, and tags a partly counted window', () => {
+  it('keeps a Kick tile unlinked until the Kick pages exist, with no Twitch picture, and tags a partly counted window', () => {
     const { container } = busiest({ kick: KICK, kickPoolSize: 25 })
     const kick = container.querySelector<HTMLElement>('[data-platform="kick"]')!
-    const tiles = [...kick.querySelectorAll<HTMLAnchorElement>('a.hv5-bzt-t')]
-    expect(tiles.map((a) => a.getAttribute('href'))).toEqual(['/kick/kaizenkid', '/kick/rookroost'])
+    const tiles = [...kick.querySelectorAll<HTMLElement>('.hv5-bzt-t')]
+    expect(tiles.map((t) => [t.tagName, t.hasAttribute('data-nolink')])).toEqual([['DIV', true], ['DIV', true]])
+    expect(kick.querySelector('a')).toBeNull()
+    // Twitch tiles stay links to their pages
+    const twitch = container.querySelector<HTMLElement>('[data-platform="twitch"]')!
+    expect([...twitch.querySelectorAll('.hv5-bzt-t')].every((t) => t.tagName === 'A' && t.getAttribute('href')?.startsWith('/analytics/'))).toBe(true)
     expect(kick.querySelector('img.hv5-bzv-prev')).toBeNull()
     expect(tiles[0].querySelector('.hv5-bzt-tag')).toBeNull()
     expect(tiles[1].querySelector('.hv5-bzt-tag')?.textContent).toBe('Partly counted')
     expect(tiles[1].querySelector('.hv5-vh')?.textContent).toContain('chat messages per minute, partly counted,')
+  })
+
+  it('gives a strip its own cue when it is not as fresh as the header says', () => {
+    const late = (r: HubLiveChannel): HubLiveChannel => ({
+      ...r,
+      screenerV1: { ...r.screenerV1!, currentWindow: { ...r.screenerV1!.currentWindow!, start: END - 15 * MIN, end: END - 10 * MIN } },
+    })
+    const { container } = busiest({ kick: KICK.map(late), kickPoolSize: 25 })
+    expect(container.querySelector('.hv5-bzv-rh .hv5-bzv-cue')?.textContent).toBe('Live')
+    expect(container.querySelector('[data-platform="twitch"] .hv5-bzv-cue')).toBeNull()
+    const own = container.querySelector('[data-platform="kick"] .hv5-bzp-sh .hv5-bzv-cue')
+    expect(own?.getAttribute('data-cue')).toBe('stale')
+    expect(own?.textContent).toMatch(/^Not updated since /)
+    cleanup()
+    // Kick alone: the header is Kick's, so the line does not repeat it
+    const kickOnly = busiest({ kick: KICK.map(late), platform: 'kick' }).container
+    expect(kickOnly.querySelector('.hv5-bzv-rh .hv5-bzv-cue')?.getAttribute('data-cue')).toBe('stale')
+    expect(kickOnly.querySelector('.hv5-bzp-sh .hv5-bzv-cue')).toBeNull()
+  })
+
+  it('binds the one strip again when Kick rows leave, with the same Twitch count', () => {
+    const added: EventTarget[] = []
+    const add = HTMLOListElement.prototype.addEventListener
+    const spy = vi.spyOn(HTMLOListElement.prototype, 'addEventListener').mockImplementation(function (this: HTMLOListElement, type: string, ...rest: unknown[]) {
+      if (type === 'wheel') added.push(this)
+      return (add as (...a: unknown[]) => void).call(this, type, ...rest)
+    })
+    try {
+      const view = (kick?: HubLiveChannel[]) => <MemoryRouter><HubV5Busiest live={TWITCH} kick={kick} nowMs={END + MIN} poolSize={1000} /></MemoryRouter>
+      const { container, rerender } = render(view())
+      rerender(view(KICK))
+      expect(container.querySelector('#hv5-busy-track')).toBeNull()
+      rerender(view())
+      const track = container.querySelector('#hv5-busy-track')
+      expect(track).not.toBeNull()
+      // the restored strip's own <ol> has the wheel listener, not only the one that was removed
+      expect(added).toContain(track)
+    } finally {
+      spy.mockRestore()
+    }
   })
 
   it('shows one platform alone when the switch says so', () => {

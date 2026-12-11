@@ -35,7 +35,9 @@ test.describe('Busiest now with Kick rows (board 2C)', () => {
       await expect(section.locator('#hv5-busy-tw-track .hv5-pchip-t').first()).toBeVisible()
       await expect(section.locator('#hv5-busy-kk-track .hv5-pchip-k').first()).toBeVisible()
       await expect(section.locator('#hv5-busy-kk-track .hv5-bzt-tag')).toHaveText('Partly counted')
-      await expect(section.locator('#hv5-busy-kk-track a[href^="/kick/"]').first()).toBeVisible()
+      // no /kick pages yet: Kick tiles show but link nowhere, and the Kick line has no "All Kick channels"
+      await expect(section.locator('#hv5-busy-kk-track .hv5-bzt-t[data-nolink]').first()).toBeVisible()
+      await expect(section.locator('.hv5-bzp-row[data-platform="kick"] a')).toHaveCount(0)
       const platform = page.locator('.hv5-pf')
       await expect(platform.getByRole('button', { name: 'All', exact: true })).toHaveAttribute('aria-pressed', 'true')
       if (SHOTS) {

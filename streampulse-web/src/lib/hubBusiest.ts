@@ -31,6 +31,12 @@ export function formatHubInt(value: number | null | undefined): string {
 /** A Kick channel's page: never under /analytics, where "kick" is a valid Twitch login (SEO plan, 8 Dec). */
 export const kickChannelHref = (slug: string) => `/kick/${encodeURIComponent(slug)}`
 
+/**
+ * The /kick pages are not built yet, so the hub links nowhere for Kick: a Kick tile is not a link and the Kick strip
+ * has no "All Kick channels" link (a link to a page that isn't there opens Not found). Turn on with the pages.
+ */
+export const KICK_PAGES_LIVE = false
+
 export function channelHref(channel: Pick<HubLiveChannel, 'login' | 'streamId' | 'platform'>): string {
   if (channel.platform === 'kick') return kickChannelHref(channel.login)
   return buildAnalyticsHref({ login: channel.login, streamId: channel.streamId })
@@ -79,7 +85,7 @@ export interface HubBusiestRow {
   basis?: HubChatBasis
   /** No chat rate Busiest now would count (Your follows): the tile shows viewers and perMin is NaN. */
   viewersOnly?: boolean
-  /** A Kick row (its href is the Kick page); absent is Twitch. */
+  /** A Kick row (its href is the Kick page, linked only once KICK_PAGES_LIVE); absent is Twitch. */
   platform?: 'kick'
   /** Kick only: the window may be missing messages (board pick 3A). */
   partlyCounted?: boolean

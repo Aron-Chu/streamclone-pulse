@@ -11,6 +11,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { Link } from 'react-router-dom'
 import { liveNowPreviewUrl } from '../../../../../../packages/analytics-console/src/components/analytics/LiveNowTile.tsx'
 import { isTwitchOfflinePreview } from '../../../../../../packages/analytics-console/src/utils/twitchBoxArt.ts'
+import { KICK_PAGES_LIVE } from '../../../../lib/hubBusiest'
 import type { HubLiveChannel } from '../../../../lib/publicHub'
 import { twitchProfileImageRendition } from '../../../../lib/twitchProfileImage'
 import { ResilientImage } from '../../ResilientImage'
@@ -80,8 +81,8 @@ export function BusiestTile({ row, total, tab, nowMs, mark }: { row: HubBusiestR
   const smallFace = visible != null && !!row.avatar && failedSmallFace !== row.avatar
   // while the first picture is checked, the caption keeps the small face's room (only a phone's narrow tile grows for it)
   const faceDue = !smallFace && checking != null && visible == null && !!row.avatar && failedSmallFace !== row.avatar
-  return (
-    <Link className="hv5-bzt-t hv5-bzc-c" to={row.href} tabIndex={tab ? 0 : -1}>
+  const body = (
+    <>
       <span className="hv5-bzv-face" style={{ background: `radial-gradient(120% 90% at 50% 40%, ${hubAvatarTone(row.login)} 0%, #101012 100%)` }}>
         <ResilientImage
           className="hv5-bzv-fa"
@@ -144,19 +145,35 @@ export function BusiestTile({ row, total, tab, nowMs, mark }: { row: HubBusiestR
       </span>
       {/* Its words for screen readers, in place of an aria-label the tile's own text would not match (WCAG 2.5.3). */}
       <span className="hv5-vh">{busiestAria(row, total, !!visible)}</span>
-    </Link>
+    </>
   )
+  // a Kick tile links nowhere until the /kick pages exist (KICK_PAGES_LIVE)
+  return row.platform === 'kick' && !KICK_PAGES_LIVE
+    ? <div className="hv5-bzt-t hv5-bzc-c" data-nolink="">{body}</div>
+    : <Link className="hv5-bzt-t hv5-bzc-c" to={row.href} tabIndex={tab ? 0 : -1}>{body}</Link>
+}
+
+/** A strip's cue as the section's header draws it: the recent average, else Live or Not updated since; none without a window. */
+function busiestCueOf(set: HubBusiestSet, nowMs: number): { key: string; cue: 'live' | 'stale'; text: string } | null {
+  if (set.basis === 'avg_35') return { key: 'avg', cue: 'stale', text: '5-min counts unavailable' }
+  if (!Number.isFinite(set.windowEnd)) return null
+  return busiestCue(set, nowMs) === 'live'
+    ? { key: 'live', cue: 'live', text: 'Live' }
+    : { key: `stale ${set.windowEnd}`, cue: 'stale', text: `Not updated since ${hubClock(set.windowEnd)}` }
 }
 
 /**
  * One platform's strip in the two-strip view (board pick 2C): a line with the platform, the channels tracked, a link
  * to all of them and its own ‹ ›, then today's strip with its own ids. Each tile carries its platform's chip.
  */
-function BusiestPlatformRow({ which, set, pool, nowMs, none }: { which: keyof typeof PLATFORM_ROWS; set: HubBusiestSet; pool: number; nowMs: number; none: string }) {
+function BusiestPlatformRow({ which, set, head, pool, nowMs, none }: { which: keyof typeof PLATFORM_ROWS; set: HubBusiestSet; head: string; pool: number; nowMs: number; none: string }) {
   const ids = PLATFORM_ROWS[which]
   const rows = set.rows
   const N = rows.length
   const { trackRef, pos, prevOff, nextOff, more, rove, page, onTrackKeyDown } = useHubStrip(N, rows.map((row) => row.login).join(' '))
+  // The section's cue speaks for the strip it was read from; a strip whose freshness or basis differs says its own.
+  const own = busiestCueOf(set, nowMs)
+  const showOwn = own != null && own.key !== head
   const all = (
     <>
       <span className="hv5-bzp-lg">All {ids.name} channels</span>
@@ -168,9 +185,10 @@ function BusiestPlatformRow({ which, set, pool, nowMs, none }: { which: keyof ty
       <div className="hv5-bzp-sh">
         <h3 id={ids.h} className="hv5-bzp-pl"><i className={`hv5-pdot hv5-pdot-${ids.mark}`} aria-hidden="true" />{ids.name}</h3>
         {pool > 0 ? <small className="hv5-bzp-n"><b>{formatHubInt(pool)}</b> <span className="hv5-bzp-xl">channels </span>tracked</small> : null}
-        {/* Twitch's channels are the Channels list below; Kick's are its own page (SEO plan, 8 Dec) */}
+        {showOwn ? <span className="hv5-bzv-cue" data-cue={own.cue}><i aria-hidden="true" />{own.text}</span> : null}
+        {/* Twitch's channels are the Channels list below; Kick's are its own page (SEO plan, 8 Dec), linked once it exists */}
         {which === 'kick'
-          ? <Link className="hv5-bzp-all" to="/kick" aria-label="All Kick channels">{all}</Link>
+          ? KICK_PAGES_LIVE ? <Link className="hv5-bzp-all" to="/kick" aria-label="All Kick channels">{all}</Link> : null
           : <a className="hv5-bzp-all" href="#channels" aria-label="All Twitch channels">{all}</a>}
         {N ? (
           <div className="hv5-bzc-pg">
@@ -219,9 +237,12 @@ export function HubV5Busiest({ live, kick, poolSize = 0, kickPoolSize = 0, platf
   // the recent average is never "Live" (candidate, 10-30)
   const avg = set.basis === 'avg_35'
   const cue = busiestCue(set, nowMs)
+  const head = busiestCueOf(set, nowMs)?.key ?? ''
   const rows = twitchSet.rows
   const N = rows.length
-  const { trackRef, pos, prevOff, nextOff, more, rove, page, onTrackKeyDown } = useHubStrip(N, rows.map((row) => row.login).join(' '))
+  // The one-strip track exists only without Kick rows. While the two strips show, the hook counts none, so when
+  // Kick rows leave the count changes and it binds to the new track, even if Twitch's count is the same (CodeRabbit).
+  const { trackRef, pos, prevOff, nextOff, more, rove, page, onTrackKeyDown } = useHubStrip(split ? 0 : N, split ? '' : rows.map((row) => row.login).join(' '))
 
   const hasWindow = Number.isFinite(set.windowEnd)
   // first load: the (i) and a "Live" cue keep their room, hidden, so the line beside them does not move when they arrive
@@ -277,8 +298,8 @@ export function HubV5Busiest({ live, kick, poolSize = 0, kickPoolSize = 0, platf
         </header>
         {split ? (
           <>
-            {showTwitch ? <BusiestPlatformRow which="twitch" set={twitchSet} pool={poolSize} nowMs={nowMs} none={twitchNone} /> : null}
-            {showKick && kickSet ? <BusiestPlatformRow which="kick" set={kickSet} pool={kickPoolSize} nowMs={nowMs} none="No Kick channel has a full 5-minute window right now." /> : null}
+            {showTwitch ? <BusiestPlatformRow which="twitch" set={twitchSet} head={head} pool={poolSize} nowMs={nowMs} none={twitchNone} /> : null}
+            {showKick && kickSet ? <BusiestPlatformRow which="kick" set={kickSet} head={head} pool={kickPoolSize} nowMs={nowMs} none="No Kick channel has a full 5-minute window right now." /> : null}
           </>
         ) : N ? (
           // keyed, so the tiles' frame is a new element and not the placeholder moved up 4 px (a layout shift)

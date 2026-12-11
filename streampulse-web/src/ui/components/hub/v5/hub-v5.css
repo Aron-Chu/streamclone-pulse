@@ -1318,6 +1318,9 @@
   transition: box-shadow var(--sp-dur-quick);
 }
 .hv5-bzt-t:hover::after { box-shadow: inset 0 0 0 2px rgb(237 237 239 / 0.6); }
+/* a tile that links nowhere (Kick until its pages exist) neither lights up nor presses */
+.hv5-bzt-t[data-nolink]:hover::after { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08); }
+.hub-v5 .hv5-bzt-t[data-nolink]:active { scale: none; }
 .hub-v5 .hv5-bzt-t:focus-visible { outline: 2px solid var(--sp-focus); outline-offset: 2px; border-radius: 8px; }
 .hv5-bzt-t .hv5-bzv-fa { top: 12%; --fa: 40cqh; left: auto; right: 10cqh; margin: 0; }
 .hv5-bzt-fig {
@@ -1464,7 +1467,8 @@
   white-space: nowrap;
 }
 .hv5-bzp-sm { display: none; }
-.hv5-bzp-sh .hv5-bzc-pg { margin-left: 4px; }
+.hv5-bzp-sh .hv5-bzc-pg { margin-left: auto; }
+.hv5-bzp-sh .hv5-bzp-all + .hv5-bzc-pg { margin-left: 4px; }
 @container hv5bzv (max-width: 479px) {
   .hv5-bzp-sh { gap: 8px; }
   .hv5-bzp-lg, .hv5-bzp-xl { display: none; }
