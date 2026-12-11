@@ -73,10 +73,10 @@ describe('the hub answer with Kick rows', () => {
 
   it('moves Kick rows to kickLiveChannels, keeps Twitch rows Twitch, and drops a platform it does not know', () => {
     const hub = normalizePublicHub(hubInput([
-      row('xqc', 300, { platform: 'twitch' }),
+      row('xqc', 300, { platform: 'twitch' as unknown as 'kick' }),
       row('kaizenkid', 200, { platform: 'kick', partlyCounted: true }),
       row('mikasu', 90, { platform: 'kick', partlyCounted: 'yes' as unknown as boolean }),
-      row('elsewhere', 500, { platform: 'youtube' }),
+      row('elsewhere', 500, { platform: 'youtube' as unknown as 'kick' }),
       row('pokimane', 120, { partlyCounted: true }),
     ], { kickPoolSize: 25 }))
     expect(hub.liveChannels.map((c) => c.login)).toEqual(['xqc', 'pokimane'])
