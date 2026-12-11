@@ -21,6 +21,11 @@
   --hv5-rise: #d9733a;
   --hv5-cool: #5a8be8;
   --hv5-gutter: var(--fa-gutter, 24px);
+  /* platform marks (STR-107, board 1B): Twitch purple and Kick green, only on chips and dots, never on chart marks */
+  --hv5-twitch: #9146ff;
+  --hv5-kick: #53fc18;
+  --hv5-kick-ink: #06210a;
+  --hv5-twitch-ink: #fff;
 }
 
 /* the frame is as wide as the mockup's (2200 px, 24 px gutters; 16 px on phones) */
@@ -1313,6 +1318,9 @@
   transition: box-shadow var(--sp-dur-quick);
 }
 .hv5-bzt-t:hover::after { box-shadow: inset 0 0 0 2px rgb(237 237 239 / 0.6); }
+/* a tile that links nowhere (Kick until its pages exist) neither lights up nor presses */
+.hv5-bzt-t[data-nolink]:hover::after { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08); }
+.hub-v5 .hv5-bzt-t[data-nolink]:active { scale: none; }
 .hub-v5 .hv5-bzt-t:focus-visible { outline: 2px solid var(--sp-focus); outline-offset: 2px; border-radius: 8px; }
 .hv5-bzt-t .hv5-bzv-fa { top: 12%; --fa: 40cqh; left: auto; right: 10cqh; margin: 0; }
 .hv5-bzt-fig {
@@ -1406,6 +1414,87 @@
   .hv5-bzt-cap.hf-wait { min-height: calc(var(--hv5-face, 20px) + 24px); align-content: end; }
   .hv5-bzt-nm { font-size: 12px; line-height: 15px; }
 }
+/* Twitch and Kick (STR-107 board picks 1B 2C 3A, 8 Dec): drawn only while the hub has Kick rows */
+/* the platform chip rides on the face, bottom right of its ring (board .chip) */
+.hv5-pchip {
+  position: absolute;
+  top: calc(52cqh - 13px);
+  right: calc(10cqh - 3px);
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  font: 800 9.5px/16px var(--sp-font);
+  font-style: normal;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--sp-panel);
+}
+.hv5-pchip.sm { top: auto; right: -5px; bottom: -5px; width: 13px; height: 13px; border-radius: 4px; font: 800 8px/13px var(--sp-font); }
+.hv5-pchip-t { background: var(--hv5-twitch); color: var(--hv5-twitch-ink); }
+.hv5-pchip-k { background: var(--hv5-kick); color: var(--hv5-kick-ink); }
+.hv5-bzv-avw { position: relative; grid-row: 1 / 3; display: inline-flex; }
+.hv5-pdot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 2px; }
+.hv5-pdot-t { background: var(--hv5-twitch); }
+.hv5-pdot-k { background: var(--hv5-kick); }
+/* a Kick window with a webhook gap (board pick 3A): under the figure */
+.hv5-bzt-tag {
+  position: absolute;
+  top: 30px;
+  left: 6px;
+  padding: 1px 6px;
+  border: 1px solid color-mix(in srgb, var(--sp-degraded) 35%, transparent);
+  border-radius: 5px;
+  background: rgb(9 9 11 / 0.82);
+  font: 500 12px/16px var(--sp-font);
+  color: var(--sp-degraded);
+  white-space: nowrap;
+}
+/* two strips: each platform's line, then today's strip (board .bz-sh) */
+.hv5-bzp-row + .hv5-bzp-row { margin-top: 10px; }
+.hv5-bzp-sh { display: flex; align-items: center; gap: 10px; min-height: 32px; margin: 0 0 4px; }
+.hub-v5 .hv5-bzp-pl {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font: 600 13px/16px var(--sp-font);
+  color: var(--sp-text-1);
+}
+.hv5-bzp-n { font: 500 12px/16px var(--sp-font); color: var(--sp-text-3); white-space: nowrap; }
+.hv5-bzp-n b { font-weight: 600; color: var(--sp-text-2); }
+.hub-v5 .hv5-bzp-all {
+  margin-left: auto;
+  font: 600 12px/16px var(--sp-font);
+  white-space: nowrap;
+}
+.hv5-bzp-sm { display: none; }
+.hv5-bzp-sh .hv5-bzc-pg { margin-left: auto; }
+.hv5-bzp-sh .hv5-bzp-all + .hv5-bzc-pg { margin-left: 4px; }
+@container hv5bzv (max-width: 479px) {
+  .hv5-bzp-sh { gap: 8px; }
+  .hv5-bzp-lg, .hv5-bzp-xl { display: none; }
+  .hv5-bzp-sm { display: inline; }
+}
+@container hv5bzt (max-width: 179.98px) {
+  .hv5-bzv-avw { display: none; }
+  .hv5-bzt-tag { top: 26px; left: 4px; padding: 0 5px; }
+}
+/* the hero's scope line with the All / Twitch / Kick switch at its end (board .tracked + .pf) */
+.hv5-scope-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.hv5-pf { display: inline-flex; padding: 3px; border: 1px solid var(--sp-line); border-radius: 10px; background: rgb(255 255 255 / 0.04); }
+.hub-v5 .hv5-pf button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  font: 600 13px/16px var(--sp-font);
+  color: var(--sp-text-2);
+  cursor: pointer;
+}
+.hub-v5 .hv5-pf button[aria-pressed="true"] { background: var(--sp-raised); color: var(--sp-text-1); box-shadow: inset 0 0 0 1px var(--sp-line-strong); }
+.hub-v5 .hv5-pf button:hover { color: var(--sp-text-1); }
 /* the pager: position and ‹ › in the header */
 .hv5-bzc-pg { display: inline-flex; align-items: center; gap: 2px; margin-left: 12px; }
 .hv5-bzc-pos {

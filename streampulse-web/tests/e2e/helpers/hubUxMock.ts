@@ -89,6 +89,22 @@ function buildLiveChannels(count: number) {
   })
 }
 
+/** Four live Kick rows, the second partly counted (a webhook gap): `login` is the Kick slug. */
+function buildKickChannels() {
+  return ['rookroost', 'tidewell', 'emberlane', 'quartzfox'].map((login, index) => ({
+    login,
+    displayName: login,
+    category: 'Just Chatting',
+    viewers: 0,
+    chatPerMin: 150 - index * 20,
+    emotesPerMin: 40 - index,
+    seventvPerMin: 0,
+    coverageState: 'synced',
+    platform: 'kick',
+    ...(index === 1 ? { partlyCounted: true } : {}),
+  }))
+}
+
 export type HubUxMockMode = 'ready' | 'empty' | 'error' | 'zero-live'
 
 export type HubUxMockOptions = {
@@ -115,6 +131,8 @@ export type HubUxMockOptions = {
   keepActivityBucket?: (index: number) => boolean
   /** Each 24h bucket names its top three emotes and certifies its provider counts (default: counts only, no names). */
   bucketEmoteDetail?: boolean
+  /** Adds four live Kick rows (one partly counted) and a Kick pool of 25, so the hub splits Busiest into a Twitch and a Kick strip. */
+  kickLive?: boolean
 }
 
 /**
@@ -151,6 +169,7 @@ export async function installHubUxMock(page: Page, options: HubUxMockOptions = {
   const noLiveData = mode === 'empty' || mode === 'zero-live'
   const now = options.diurnal7d ? Date.parse('2026-09-13T12:00:00Z') : Date.now()
   const liveChannels = noLiveData || mode === 'error' ? [] : buildLiveChannels(14)
+  const kickChannels = options.kickLive && liveChannels.length ? buildKickChannels() : []
   const activityPoints = noLiveData || mode === 'error' ? [] : options.diurnal7d ? build7dDiurnalActivityPoints(now) : build24hActivityPoints(now)
   const unmeasured = new Set<number>()
   /** The 24h reply's points as they stand: emote detail when asked for, unmeasured buckets as gaps. */
@@ -320,6 +339,7 @@ export async function installHubUxMock(page: Page, options: HubUxMockOptions = {
       body: JSON.stringify({
         generatedAt: new Date(now).toISOString(),
         poolSize: mode === 'empty' ? 0 : 96,
+        ...(kickChannels.length ? { kickPoolSize: 25 } : {}),
         corpus: {
           streamsTracked: mode === 'empty' ? 0 : 1200,
           momentsDetected: mode === 'empty' ? 0 : 45000,
@@ -405,7 +425,7 @@ export async function installHubUxMock(page: Page, options: HubUxMockOptions = {
           { login: 'sodapoppin', displayName: 'sodapoppin', emotesPerMin: 35, seventvPerMin: 28 },
           { login: 'channel2', displayName: 'channel2', emotesPerMin: 30, seventvPerMin: 22 },
         ],
-        liveChannels,
+        liveChannels: [...liveChannels, ...kickChannels],
         moments: [],
         livePulseMoments: noLiveData ? [] : [
           {

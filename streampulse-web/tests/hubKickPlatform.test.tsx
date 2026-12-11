@@ -1,0 +1,238 @@
+/**
+ * Twitch and Kick on the hub (STR-107 board picks 1B 2C 3A, 8 Dec). The wire's Kick rows leave `liveChannels` for
+ * `kickLiveChannels`, so every other list stays Twitch only. With no Kick row nothing changes: one Busiest strip, no
+ * chips, no switch. With Kick rows Busiest now is a Twitch strip and a Kick strip with their own ids, each tile has
+ * its platform's chip, a partly counted Kick window is tagged, and the All / Twitch / Kick choice is kept on the device.
+ */
+import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { channelHref } from '../src/lib/hubBusiest'
+import { normalizePublicHub, type HubLiveChannel, type PublicHubInput } from '../src/lib/publicHub'
+import { HubV5Busiest } from '../src/ui/components/hub/v5/HubV5Busiest'
+import { HubV5PlatformSwitch } from '../src/ui/components/hub/v5/HubV5PlatformSwitch'
+import { HUB_PLATFORM_KEY, useHubPlatform } from '../src/ui/components/hub/v5/useHubPlatform'
+
+vi.mock('../../packages/analytics-console/src/utils/twitchBoxArt.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../packages/analytics-console/src/utils/twitchBoxArt.ts')>()),
+  isTwitchOfflinePreview: vi.fn(async () => false),
+}))
+
+afterEach(() => {
+  cleanup()
+  window.localStorage.clear()
+})
+
+const MIN = 60_000
+const END = Date.UTC(2026, 11, 8, 18, 0)
+
+/** A synced row with a full 5-minute window ending at END. */
+function row(login: string, perMin: number, extra: Partial<HubLiveChannel> & { platform?: unknown } = {}): HubLiveChannel {
+  return {
+    login,
+    displayName: login,
+    category: 'Just Chatting',
+    viewers: 100,
+    chatPerMin: perMin,
+    seventvPerMin: 0,
+    coverageState: 'synced',
+    trendPct: 0,
+    screenerV1: {
+      version: 1,
+      measuredAt: END,
+      baselineKind: 'current_stream_measured_average',
+      state: 'ready',
+      currentWindow: { start: END - 5 * MIN, end: END, expectedMinutes: 5, measuredMinutes: 5, coveragePct: 100 },
+      baselineWindow: null,
+      baselineMeasuredMinutes: 40,
+      evidence: null,
+      chat: { state: 'ready', currentPerMin: perMin, baselinePerMin: perMin, multiplier: 1, baselineMeasuredMinutes: 40 },
+      emotes: null,
+    },
+    ...extra,
+  } as HubLiveChannel
+}
+
+const hubInput = (liveChannels: unknown[], extra: Partial<PublicHubInput> = {}): PublicHubInput => ({
+  generatedAt: new Date(END).toISOString(),
+  poolSize: 1000,
+  liveChannels: liveChannels as HubLiveChannel[],
+  moments: [],
+  livePulseMoments: [],
+  ...extra,
+})
+
+describe('the hub answer with Kick rows', () => {
+  it('leaves a hub with no Kick row exactly as before', () => {
+    const hub = normalizePublicHub(hubInput([row('xqc', 300), row('pokimane', 120)], { kickPoolSize: 25 }))
+    expect(hub.liveChannels.map((c) => c.login)).toEqual(['xqc', 'pokimane'])
+    expect('kickLiveChannels' in hub).toBe(false)
+    expect('kickPoolSize' in hub).toBe(false)
+    expect(hub.liveChannels.every((c) => !('platform' in c) && !('partlyCounted' in c))).toBe(true)
+  })
+
+  it('moves Kick rows to kickLiveChannels, keeps Twitch rows Twitch, and drops a platform it does not know', () => {
+    const hub = normalizePublicHub(hubInput([
+      row('xqc', 300, { platform: 'twitch' as unknown as 'kick' }),
+      row('kaizenkid', 200, { platform: 'kick', partlyCounted: true }),
+      row('mikasu', 90, { platform: 'kick', partlyCounted: 'yes' as unknown as boolean }),
+      row('elsewhere', 500, { platform: 'youtube' as unknown as 'kick' }),
+      row('pokimane', 120, { partlyCounted: true }),
+    ], { kickPoolSize: 25 }))
+    expect(hub.liveChannels.map((c) => c.login)).toEqual(['xqc', 'pokimane'])
+    // a Twitch row never carries a platform or the Kick-only flag
+    expect(hub.liveChannels.every((c) => !('platform' in c) && !('partlyCounted' in c))).toBe(true)
+    expect(hub.kickLiveChannels?.map((c) => [c.login, c.platform, c.partlyCounted ?? false])).toEqual([
+      ['kaizenkid', 'kick', true],
+      ['mikasu', 'kick', false],
+    ])
+    expect(hub.kickPoolSize).toBe(25)
+  })
+
+  it('keeps Kick rows through a saved copy read back', () => {
+    const once = normalizePublicHub(hubInput([row('xqc', 300), row('kaizenkid', 200, { platform: 'kick' })], { kickPoolSize: 25 }))
+    const again = normalizePublicHub(once)
+    expect(again.liveChannels.map((c) => c.login)).toEqual(['xqc'])
+    expect(again.kickLiveChannels?.map((c) => c.login)).toEqual(['kaizenkid'])
+    expect(again.kickPoolSize).toBe(25)
+  })
+
+  it('links a Kick channel under /kick, never /analytics', () => {
+    expect(channelHref({ login: 'kick', platform: 'kick' })).toBe('/kick/kick')
+    expect(channelHref({ login: 'xqc' })).toMatch(/^\/analytics\//)
+  })
+})
+
+const TWITCH = [row('xqc', 300), row('pokimane', 120)]
+const KICK = [row('kaizenkid', 200, { platform: 'kick' } as Partial<HubLiveChannel>), row('rookroost', 90, { platform: 'kick', partlyCounted: true } as Partial<HubLiveChannel>)]
+
+const busiest = (props: Partial<Parameters<typeof HubV5Busiest>[0]> = {}) =>
+  render(<MemoryRouter><HubV5Busiest live={TWITCH} nowMs={END + MIN} poolSize={1000} {...props} /></MemoryRouter>)
+
+describe('Busiest now with Kick rows', () => {
+  it('is today\'s one strip with no Kick row: its ids, no chips, no tag', () => {
+    const { container } = busiest()
+    expect(container.querySelector('#hv5-busy-track')).not.toBeNull()
+    expect(container.querySelectorAll('.hv5-bzc-track')).toHaveLength(1)
+    expect(container.querySelector('.hv5-pchip, .hv5-bzt-tag, .hv5-bzp-row')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Next channels' })).toBeTruthy()
+  })
+
+  it('draws a Twitch strip and a Kick strip with their own ids, chips and lines', () => {
+    const { container } = busiest({ kick: KICK, kickPoolSize: 25 })
+    expect(container.querySelector('#hv5-busy-track')).toBeNull()
+    const ids = [...container.querySelectorAll('[id]')].map((el) => el.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    const twitch = container.querySelector<HTMLElement>('[data-platform="twitch"]')!
+    const kick = container.querySelector<HTMLElement>('[data-platform="kick"]')!
+    expect(within(twitch).getByRole('heading', { level: 3 }).textContent).toBe('Twitch')
+    expect(within(kick).getByRole('heading', { level: 3 }).textContent).toBe('Kick')
+    expect(twitch.querySelector('.hv5-bzp-n')?.textContent).toBe('1,000 channels tracked')
+    expect(kick.querySelector('.hv5-bzp-n')?.textContent).toBe('25 channels tracked')
+    // no /kick pages yet: no "All Kick channels" link to a Not found page (CodeRabbit, 11 Dec)
+    expect(within(kick).queryByRole('link', { name: 'All Kick channels' })).toBeNull()
+    expect(within(twitch).getByRole('link', { name: 'All Twitch channels' }).getAttribute('href')).toBe('#channels')
+    // both strips are as fresh as the header, so neither line repeats its cue
+    expect(container.querySelector('.hv5-bzp-sh .hv5-bzv-cue')).toBeNull()
+    // each strip pages on its own line; the section's header has no pager
+    expect(container.querySelector('.hv5-bzv-rh .hv5-bzc-pg')).toBeNull()
+    expect(within(kick).getByRole('button', { name: 'Next Kick channels' }).getAttribute('aria-controls')).toBe('hv5-busy-kk-track')
+    expect([...twitch.querySelectorAll('.hv5-bzv-face .hv5-pchip')].map((c) => c.textContent)).toEqual(['T', 'T'])
+    expect([...kick.querySelectorAll('.hv5-bzv-face .hv5-pchip')].map((c) => c.textContent)).toEqual(['K', 'K'])
+  })
+
+  it('keeps a Kick tile unlinked until the Kick pages exist, with no Twitch picture, and tags a partly counted window', () => {
+    const { container } = busiest({ kick: KICK, kickPoolSize: 25 })
+    const kick = container.querySelector<HTMLElement>('[data-platform="kick"]')!
+    const tiles = [...kick.querySelectorAll<HTMLElement>('.hv5-bzt-t')]
+    expect(tiles.map((t) => [t.tagName, t.hasAttribute('data-nolink')])).toEqual([['DIV', true], ['DIV', true]])
+    expect(kick.querySelector('a')).toBeNull()
+    // Twitch tiles stay links to their pages
+    const twitch = container.querySelector<HTMLElement>('[data-platform="twitch"]')!
+    expect([...twitch.querySelectorAll('.hv5-bzt-t')].every((t) => t.tagName === 'A' && t.getAttribute('href')?.startsWith('/analytics/'))).toBe(true)
+    expect(kick.querySelector('img.hv5-bzv-prev')).toBeNull()
+    expect(tiles[0].querySelector('.hv5-bzt-tag')).toBeNull()
+    expect(tiles[1].querySelector('.hv5-bzt-tag')?.textContent).toBe('Partly counted')
+    expect(tiles[1].querySelector('.hv5-vh')?.textContent).toContain('chat messages per minute, partly counted,')
+  })
+
+  it('gives a strip its own cue when it is not as fresh as the header says', () => {
+    const late = (r: HubLiveChannel): HubLiveChannel => ({
+      ...r,
+      screenerV1: { ...r.screenerV1!, currentWindow: { ...r.screenerV1!.currentWindow!, start: END - 15 * MIN, end: END - 10 * MIN } },
+    })
+    const { container } = busiest({ kick: KICK.map(late), kickPoolSize: 25 })
+    expect(container.querySelector('.hv5-bzv-rh .hv5-bzv-cue')?.textContent).toBe('Live')
+    expect(container.querySelector('[data-platform="twitch"] .hv5-bzv-cue')).toBeNull()
+    const own = container.querySelector('[data-platform="kick"] .hv5-bzp-sh .hv5-bzv-cue')
+    expect(own?.getAttribute('data-cue')).toBe('stale')
+    expect(own?.textContent).toMatch(/^Not updated since /)
+    cleanup()
+    // Kick alone: the header is Kick's, so the line does not repeat it
+    const kickOnly = busiest({ kick: KICK.map(late), platform: 'kick' }).container
+    expect(kickOnly.querySelector('.hv5-bzv-rh .hv5-bzv-cue')?.getAttribute('data-cue')).toBe('stale')
+    expect(kickOnly.querySelector('.hv5-bzp-sh .hv5-bzv-cue')).toBeNull()
+  })
+
+  it('binds the one strip again when Kick rows leave, with the same Twitch count', () => {
+    const added: EventTarget[] = []
+    const add = HTMLOListElement.prototype.addEventListener
+    const spy = vi.spyOn(HTMLOListElement.prototype, 'addEventListener').mockImplementation(function (this: HTMLOListElement, type: string, ...rest: unknown[]) {
+      if (type === 'wheel') added.push(this)
+      return (add as (...a: unknown[]) => void).call(this, type, ...rest)
+    })
+    try {
+      const view = (kick?: HubLiveChannel[]) => <MemoryRouter><HubV5Busiest live={TWITCH} kick={kick} nowMs={END + MIN} poolSize={1000} /></MemoryRouter>
+      const { container, rerender } = render(view())
+      rerender(view(KICK))
+      expect(container.querySelector('#hv5-busy-track')).toBeNull()
+      rerender(view())
+      const track = container.querySelector('#hv5-busy-track')
+      expect(track).not.toBeNull()
+      // the restored strip's own <ol> has the wheel listener, not only the one that was removed
+      expect(added).toContain(track)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('shows one platform alone when the switch says so', () => {
+    const kickOnly = busiest({ kick: KICK, platform: 'kick' }).container
+    expect(kickOnly.querySelector('[data-platform="twitch"]')).toBeNull()
+    expect(kickOnly.querySelector('[data-platform="kick"]')).not.toBeNull()
+    cleanup()
+    const twitchOnly = busiest({ kick: KICK, platform: 'twitch' }).container
+    expect(twitchOnly.querySelector('[data-platform="kick"]')).toBeNull()
+    expect(twitchOnly.querySelector('[data-platform="twitch"]')).not.toBeNull()
+  })
+})
+
+describe('the All / Twitch / Kick switch', () => {
+  it('is All while the hub has no Kick rows, whatever was saved', () => {
+    window.localStorage.setItem(HUB_PLATFORM_KEY, 'kick')
+    expect(renderHook(() => useHubPlatform(false)).result.current[0]).toBe('all')
+    expect(renderHook(() => useHubPlatform(true)).result.current[0]).toBe('kick')
+  })
+
+  it('keeps the choice on this device and ignores a value it does not know', () => {
+    window.localStorage.setItem(HUB_PLATFORM_KEY, 'youtube')
+    const hook = renderHook(() => useHubPlatform(true))
+    expect(hook.result.current[0]).toBe('all')
+    act(() => hook.result.current[1]('twitch'))
+    expect(hook.result.current[0]).toBe('twitch')
+    expect(window.localStorage.getItem(HUB_PLATFORM_KEY)).toBe('twitch')
+  })
+
+  it('marks the pressed button', () => {
+    const onChange = vi.fn()
+    render(<HubV5PlatformSwitch value="twitch" onChange={onChange} />)
+    const group = screen.getByRole('group', { name: 'Platform' })
+    expect(within(group).getAllByRole('button').map((b) => [b.textContent, b.getAttribute('aria-pressed')])).toEqual([
+      ['All', 'false'],
+      ['Twitch', 'true'],
+      ['Kick', 'false'],
+    ])
+    fireEvent.click(within(group).getByRole('button', { name: 'Kick' }))
+    expect(onChange).toHaveBeenCalledWith('kick')
+  })
+})
