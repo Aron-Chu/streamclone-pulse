@@ -124,6 +124,8 @@ export interface HubActivityChartProps {
   onBarsChange?: (bars: HubActivityBars) => void
   /** A saved copy is on screen: the readout's rest time reads "Saved" (S1, 10-28). */
   saved?: boolean
+  /** More plot layers, drawn after the faces and markers (the live wire's bar ring and arrival, VITE_PUBLIC_HUB_WIRE). Keep the array stable. */
+  extraLayers?: readonly SpLayer[]
 }
 
 export interface HubActivityBars {
@@ -417,9 +419,10 @@ interface ReadyProps {
   onOpenMeasured?: () => void
   onBarsChange?: (bars: HubActivityBars) => void
   saved?: boolean
+  extraLayers?: readonly SpLayer[]
 }
 
-function HubActivityReady({ model, windowMinutes, rangeControl, annotationLane, externalBucketT, onBucketHover, momentMarkers, emoteImages, onOpenMeasured, onBarsChange, saved = false }: ReadyProps) {
+function HubActivityReady({ model, windowMinutes, rangeControl, annotationLane, externalBucketT, onBucketHover, momentMarkers, emoteImages, onOpenMeasured, onBarsChange, saved = false, extraLayers }: ReadyProps) {
   const compact = useHubChartCompact()
   const plotHeight = compact ? PLOT_HEIGHT.compact : PLOT_HEIGHT.wide
   const tickColumn = compact ? TICK_COLUMN.compact : TICK_COLUMN.wide
@@ -695,8 +698,8 @@ function HubActivityReady({ model, windowMinutes, rangeControl, annotationLane, 
     [momentMarkers],
   )
   const layers = useMemo(
-    () => [series.emotes ? hubFacesLayer(model, levels, emoteImages) : null, hubMarkersLayer(markerInputs)].filter((layer): layer is SpLayer => layer != null),
-    [model, levels, emoteImages, markerInputs, series.emotes],
+    () => [series.emotes ? hubFacesLayer(model, levels, emoteImages) : null, hubMarkersLayer(markerInputs), ...(extraLayers ?? [])].filter((layer): layer is SpLayer => layer != null),
+    [model, levels, emoteImages, markerInputs, series.emotes, extraLayers],
   )
   const chartSeries = useMemo(() => ({ chat: series.chat, emotes: series.emotes, viewers: series.viewers }), [series])
   const frame = useCallback(() => chartRef.current?.frame() ?? null, [])
@@ -796,6 +799,7 @@ export function HubActivityChart({
   onOpenMeasured,
   onBarsChange,
   saved,
+  extraLayers,
 }: HubActivityChartProps) {
   // A new window drops the selection (it belongs to the old grid); so does leaving the page.
   const windowRef = useRef(windowMinutes)
@@ -900,6 +904,7 @@ export function HubActivityChart({
       onOpenMeasured={onOpenMeasured}
       onBarsChange={onBarsChange}
       saved={saved}
+      extraLayers={extraLayers}
     />
   )
 }

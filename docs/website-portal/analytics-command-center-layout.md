@@ -3,6 +3,54 @@
 > Retired: the Command Center was removed. `/analytics` is the d3-v5 hub
 > (`AnalyticsHubV5Page`); this page is its history.
 
+## Hub live wire, behind `VITE_PUBLIC_HUB_WIRE` (2026-12-10, local build)
+
+With the switch off (`on` or `1` turns it on), the Hub renders as shipped.
+
+With it on:
+
+- **Live wire.** From 1200 px the activity graph takes the full width and the
+  wire hangs on its right edge as a tab, showing the newest channels' pictures
+  and what came in while it was hidden. The tab opens the wire beside the
+  graph, Hide folds it back, and the browser keeps the choice
+  (`sp.hub.wireOpen`). Below 1200 px the wire sits under the graph with no
+  tab. The plot keeps its 420 px. The list merges Top moments today with
+  Picking up now, newest first, and replaces both lists.
+  - A row needs 1.5× its channel's own usual or more.
+  - One ruler runs from 0 to 8× that usual.
+  - The filter is All / Moments / Picking up, and there is a Pause button.
+  - All lists only the 3 strongest channels picking up. Each one is judged in
+    the latest answer, so it is always the newest row, and a busy hour has
+    60 or more of them, which would hide every moment. Picking up lists them
+    all, and the foot counts the rest.
+  - The "as of" line is the older of the two sources' times. Times are real
+    relative times.
+  - Hovering a row marks its bar. Pressing a row opens that bar's card. On the
+    30-minute window, a moment older than the window first widens the graph to
+    24 h.
+- **Arrivals.** A row is new when the previous reply did not list it. Only
+  rows from the last 15 minutes count.
+  - At 3× or more, the row opens, its emote drops onto the newest bar, and one
+    ring opens.
+  - At 6× or more, a moment also counts up, and an 8-second line shows over the
+    plot.
+  - Pause holds arrivals and counts them.
+  - Motion uses transform and opacity only. Nothing runs between replies, and
+    there is no motion with reduced motion.
+- **Emotes right now.** When `VITE_PUBLIC_EMOTES_PAGE` is also on, a strip of
+  the hour's top 8 emotes takes the emote map's place.
+  - The strip uses the map's own data, counted uses as minimums, with the
+    Emotes page's provider marks.
+  - It links to `/analytics/emotes`, and so do the emote row's chips.
+  - `?emote=` on the Hub moves to the Emotes page.
+- **Unchanged:** the emote row, the bar card, the emote lock, Games, Channels
+  and the measurement notes.
+- **Not behind the switch:** once Busiest now has shown tiles, a poll that
+  finds none keeps the strip's height, with its line in the middle, until
+  tiles come back.
+- **Rebase:** the Kick Busiest block (built elsewhere) is not in this tree. The
+  wire was built on master's Busiest block.
+
 ## Compact desktop density (2026-10-08)
 
 The owner preferred the hub at 75% browser zoom ("at 100% it's too fat"). His

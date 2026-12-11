@@ -1439,21 +1439,22 @@
    snapping to tile starts, no scrollbar. Tiles stay about 170–240 px wide. */
 .hv5-bzc-vp { margin: -4px; }
 .hv5-bzc-track,
-.hv5-bzs-wait {
+.hv5-bzs-wait,
+.hv5-bzs-held {
   --per: 6;
   --gap: 12px;
 }
 @container hv5bzv (max-width: 1099px) {
-  .hv5-bzc-track, .hv5-bzs-wait { --per: 5; }
+  .hv5-bzc-track, .hv5-bzs-wait, .hv5-bzs-held { --per: 5; }
 }
 @container hv5bzv (max-width: 899px) {
-  .hv5-bzc-track, .hv5-bzs-wait { --per: 4; --gap: 10px; }
+  .hv5-bzc-track, .hv5-bzs-wait, .hv5-bzs-held { --per: 4; --gap: 10px; }
 }
 @container hv5bzv (max-width: 699px) {
-  .hv5-bzc-track, .hv5-bzs-wait { --per: 3; --gap: 8px; }
+  .hv5-bzc-track, .hv5-bzs-wait, .hv5-bzs-held { --per: 3; --gap: 8px; }
 }
 @container hv5bzv (max-width: 499px) {
-  .hv5-bzc-track, .hv5-bzs-wait { --per: 2; --gap: 8px; }
+  .hv5-bzc-track, .hv5-bzs-wait, .hv5-bzs-held { --per: 2; --gap: 8px; }
 }
 .hub-v5 .hv5-bzc-track {
   list-style: none;
@@ -1477,6 +1478,15 @@
   height: calc((100cqw - (var(--per) - 1) * var(--gap)) / var(--per) * 9 / 16);
   border-radius: 8px;
   background: linear-gradient(90deg, var(--sp-raised), var(--sp-panel));
+}
+/* once tiles have shown, a poll that finds none keeps the strip's height, its line in the middle of that box, until the
+   tiles come back (board call 44) */
+.hv5-bzs-held {
+  display: grid;
+  place-items: center;
+  height: calc((100cqw - (var(--per) - 1) * var(--gap)) / var(--per) * 9 / 16);
+  padding: 0 16px;
+  text-align: center;
 }
 @media (prefers-reduced-motion: reduce) {
   .hv5-bzt-t::after, .hv5-bzv-prev { transition: none; }
