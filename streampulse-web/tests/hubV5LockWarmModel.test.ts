@@ -23,17 +23,13 @@ describe('lockWarmTargets', () => {
     expect(lockWarmTargets(points, 5)).toEqual([T0 + 2 * B])
   })
 
-  it('adds each top emote’s spike bar once, up to 8 in all', () => {
+  it('warms no emote spike bars: the emote lock reads no interval streams now (1C)', () => {
     const points = Array.from({ length: 12 }, (_, i) => point(i, i === 0 ? 1000 : 10, [
       em(`a${i}`, 100 - i),
       em('Kappa', i === 6 ? 900 : 5),
     ]))
-    const out = lockWarmTargets(points, 5)
-    // busiest: bar 0, then the first 10-chat bars; Kappa's spike is bar 6; a0…a4 spike on their own bars
-    expect(out.length).toBeLessThanOrEqual(8)
-    expect(out).toContain(T0 + 6 * B)
-    expect(new Set(out).size).toBe(out.length)
-    expect(out[0]).toBe(T0)
+    // the 3 busiest closed bars only: bar 0, then the first of the 10-chat bars; Kappa's spike (bar 6) is not added
+    expect(lockWarmTargets(points, 5)).toEqual([T0, T0 + B, T0 + 2 * B])
   })
 
   it('reads nothing without a bucket size', () => {

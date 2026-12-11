@@ -259,6 +259,44 @@ export async function installHubUxMock(page: Page, options: HubUxMockOptions = {
     })
   })
 
+  // G1 (emote lock board, 7 Dec): where the map's emotes are used, from the hub's 3-hour where rollups
+  await page.route(/\/v1\/public\/hub\/emote-where(\?.*)?$/, async (route) => {
+    if (mode === 'error') {
+      await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'unavailable' }) })
+      return
+    }
+    const requestedWindow = new URL(route.request().url()).searchParams.get('activityWindow') ?? '24h'
+    const windowMinutes = ({ '30m': 30, '24h': 1440, '7d': 10080, '1m': 43200, '3m': 129600, '1y': 525600 } as Record<string, number>)[requestedWindow] ?? 1440
+    const through = Math.floor(now / (3 * 3_600_000)) * 3 * 3_600_000
+    const since = through - Math.max(3, Math.ceil(windowMinutes / 180) * 3) * 3_600_000
+    const row = (name: string, provider: string, total: number, loved: string) => ({
+      name, provider, total,
+      games: [
+        { name: 'Just Chatting', categoryId: '509658', count: Math.round(total * 0.48) },
+        { name: 'Minecraft', categoryId: '27471', count: Math.round(total * 0.22) },
+        { name: 'Valorant', categoryId: '516575', count: Math.round(total * 0.14) },
+      ],
+      languages: [
+        { code: 'en', count: Math.round(total * 0.61) },
+        { code: loved, count: Math.round(total * 0.24) },
+        { code: 'es', count: Math.round(total * 0.09) },
+      ],
+      lovedMostBy: { code: loved, ratio: 3.8 },
+    })
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        generatedAt: new Date(now).toISOString(),
+        windowMinutes,
+        bucketMinutes: 180,
+        coveredSince: new Date(since).toISOString(),
+        coveredThrough: new Date(through).toISOString(),
+        emotes: noLiveData ? [] : [row('KEKW', '7tv', 9000, 'pt-br'), row('OMEGALUL', 'bttv', 5400, 'ja'), row('DinoDance', 'twitch', 3600, 'ko')],
+      }),
+    })
+  })
+
   await page.route(/\/v1\/public\/hub(\?.*)?$/, async (route) => {
     const requestedWindow = new URL(route.request().url()).searchParams.get('activityWindow') ?? '24h'
     const servingRecent = requestedWindow === '30m'

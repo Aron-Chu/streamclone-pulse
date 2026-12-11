@@ -1,7 +1,7 @@
 /**
- * The locks' warm-up (L1, hub rail board 2026-11-02): a bar's busiest chats and
- * an emote's "Who drove it" both read `hub/moments` for one server bucket, and
- * a cold read takes 3–4 s. Reading the likely ones before the click lets the
+ * The lock's warm-up (L1, hub rail board 2026-11-02): a bar's busiest chats
+ * read `hub/moments` for one server bucket (the emote lock reads none since 1C,
+ * 7 Dec), and a cold read takes 3–4 s. Reading the likely ones before the click lets the
  * click answer from the session cache, and the edge keeps a closed bucket for
  * an hour for every viewer.
  *

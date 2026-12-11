@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { HubActivityPoint, HubLiveChannel, HubLivePulseMoment } from '../src/lib/publicHub'
-import { emoteDeck, findHeroEmote, HERO_EMOTES, heroEmoteUrl, isWideEmote } from '../src/ui/components/landing/heroEmotes'
+import { emoteDeck, findHeroEmote, HERO_EMOTES, heroEmoteFallbackUrl, heroEmoteUrl, isWideEmote } from '../src/ui/components/landing/heroEmotes'
 import { chatSources, heroMoments, MADE_UP_CHAT, perLine, ridgeRows, RIDGE_MIN_MINUTES } from '../src/ui/components/landing/heroBackdropModel'
 import { meshPerGap } from '../src/ui/components/landing/heroBackdrop/ridge'
 
@@ -26,11 +26,16 @@ describe('hero emotes', () => {
     expect(findHeroEmote('Kappa')?.id).toBe('25')
   })
 
-  it('loads the smallest files: 7TV 1x (animated AVIF, still WebP) and Twitch 1.0', () => {
+  it('loads the smallest still files: 7TV 1x WebP (1x_static for animated) and Twitch 1.0', () => {
     for (const e of HERO_EMOTES) {
       const url = heroEmoteUrl(e)
-      if (e.provider === 'twitch') expect(url).toMatch(/^https:\/\/static-cdn\.jtvnw\.net\/emoticons\/v2\/\d+\/default\/dark\/1\.0$/)
-      else expect(url).toBe(`https://cdn.7tv.app/emote/${e.id}/1x.${e.animated ? 'avif' : 'webp'}`)
+      if (e.provider === 'twitch') {
+        expect(url).toMatch(/^https:\/\/static-cdn\.jtvnw\.net\/emoticons\/v2\/\d+\/default\/dark\/1\.0$/)
+        expect(heroEmoteFallbackUrl(e)).toBeNull()
+      } else {
+        expect(url).toBe(`https://cdn.7tv.app/emote/${e.id}/1x${e.animated ? '_static' : ''}.webp`)
+        expect(heroEmoteFallbackUrl(e)).toBe(e.animated ? `https://cdn.7tv.app/emote/${e.id}/1x.webp` : null)
+      }
     }
   })
 

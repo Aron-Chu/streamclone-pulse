@@ -108,7 +108,7 @@ describe('extension "Release details" destination (OP1-FUN-003)', () => {
   it('is a prerendered, indexed page, so a cold load is served without edge rewrites', () => {
     expect(resolvePageMetadata('/changelog')).toEqual({
       title: 'Release Notes — StreamPulse',
-      description: 'What changed in each version of the StreamPulse extension.',
+      description: 'What changed in each released version of the StreamPulse browser extension, newest first, with new features, fixes and known limitations.',
       canonicalPath: '/changelog',
       robots: 'index,follow',
     })
