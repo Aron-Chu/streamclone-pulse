@@ -34,6 +34,8 @@ interface ImportMetaEnv {
   readonly VITE_PUBLIC_MOMENT_FEEDBACK?: string
   /** Launch switch: `on` opens the Emotes page at /analytics/emotes and its header link (lib/emotesPageFlag.ts). */
   readonly VITE_PUBLIC_EMOTES_PAGE?: string
+  /** Launch switch: `on` adds the live wire beside the Hub's graph and its arrivals (lib/hubWireFlag.ts). */
+  readonly VITE_PUBLIC_HUB_WIRE?: string
   /** Dev only: scripts/dev-fake-twitch.mjs's origin stands in for Twitch behind "Show my Twitch follows" (lib/twitchFollows.ts). */
   readonly VITE_DEV_FAKE_TWITCH?: string
   readonly DEV: boolean

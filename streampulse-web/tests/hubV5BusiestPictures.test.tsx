@@ -279,4 +279,23 @@ describe('Busiest now’s first load keeps the room of what lands (F2, 11-19)', 
     expect(wait.isConnected).toBe(false)
     expect(view.container.querySelector('.hv5-bzs-wait')).toBeNull()
   })
+
+  it('once tiles have shown, keeps their box when a poll finds none, its line in it, until they come back (call 44)', () => {
+    const at = (channels: HubLiveChannel[], nowMs: number) => <MemoryRouter><HubV5Busiest live={channels} nowMs={nowMs} /></MemoryRouter>
+    // before any tiles: the line alone, as shipped
+    const view = render(at([], W1))
+    expect(view.container.querySelector('[data-busiest-held]')).toBeNull()
+    expect(view.container.querySelector('.hv5-bzv-in > .hv5-bzv-none')).toBeTruthy()
+    view.rerender(at(live(W1), W1))
+    expect(view.container.querySelector('.hv5-bzc-vp')).toBeTruthy()
+    view.rerender(at([], W1 + MIN))
+    const held = view.container.querySelector('[data-busiest-held]')!
+    expect(held.classList.contains('hv5-bzs-held')).toBe(true)
+    expect(held.querySelector('.hv5-bzv-none')!.textContent).toBe('No synced channel has a full 5-minute window right now.')
+    // the pager keeps its room too, hidden (on a phone it has a row of its own)
+    expect(view.container.querySelector('.hv5-bzc-pg-wait')).toBeTruthy()
+    view.rerender(at(live(W1 + 5 * MIN), W1 + 5 * MIN))
+    expect(view.container.querySelector('[data-busiest-held]')).toBeNull()
+    expect(view.container.querySelector('.hv5-bzc-vp')).toBeTruthy()
+  })
 })

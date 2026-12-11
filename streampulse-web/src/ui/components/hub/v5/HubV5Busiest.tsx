@@ -142,6 +142,15 @@ export function HubV5Busiest({ live, nowMs, loading = false, unavailable = false
   const hasWindow = Number.isFinite(set.windowEnd)
   // first load: the (i) and a "Live" cue keep their room, hidden, so the line beside them does not move when they arrive
   const headWait = loading && !N && !hasWindow && !avg
+  // Once tiles have shown, a poll that finds none keeps their box (and the pager's room), with its line in it, until
+  // they come back: on live data it flipped between 173 and 64 px twice in two minutes, moving the graph and wire under
+  // it 109 px each time (board call 44).
+  const [held, setHeld] = useState(false)
+  if (N && !held) setHeld(true)
+  // our 5-minute read failed, not the channels: say so rather than blame their windows (fix, 10-30)
+  const none = (
+    <p className="hv5-bzv-none">{unavailable ? 'Unavailable right now.' : screenerDown(live) ? (countsDown ? `${HUB_CHAT_COUNTS_DOWN} ${HUB_COUNTS_DOWN_REST}` : HUB_CHAT_COUNTS_DOWN) : 'No synced channel has a full 5-minute window right now.'}</p>
+  )
 
   return (
     <section id="busiest" className="hv5-sec hv5-busiest" aria-labelledby={H_ID} data-cue={hasWindow ? cue : avg ? 'stale' : undefined}>
@@ -179,8 +188,8 @@ export function HubV5Busiest({ live, nowMs, loading = false, unavailable = false
                 <HubV5Icon name="right" />
               </button>
             </div>
-          ) : loading ? (
-            // the pager's room while the tiles load: on a phone it takes its own row
+          ) : loading || held ? (
+            // the pager's room while the tiles load, or are away: on a phone it takes its own row
             <div className="hv5-bzc-pg hv5-bzc-pg-wait" aria-hidden="true">
               <span className="hv5-bzc-pos" />
               <span className="hv5-ib" />
@@ -199,12 +208,11 @@ export function HubV5Busiest({ live, nowMs, loading = false, unavailable = false
               ))}
             </ol>
           </div>
+        ) : held ? (
+          <div key="held" className="hv5-bzs-held" data-busiest-held="">{loading ? null : none}</div>
         ) : loading ? (
           <div key="wait" className="hv5-bzs-wait" aria-hidden="true" />
-        ) : (
-          // our 5-minute read failed, not the channels: say so rather than blame their windows (fix, 10-30)
-          <p className="hv5-bzv-none">{unavailable ? 'Unavailable right now.' : screenerDown(live) ? (countsDown ? `${HUB_CHAT_COUNTS_DOWN} ${HUB_COUNTS_DOWN_REST}` : HUB_CHAT_COUNTS_DOWN) : 'No synced channel has a full 5-minute window right now.'}</p>
-        )}
+        ) : none}
         {/* tiles on the 5-minute basis mean some counts loaded: say how many did not, never "unavailable" above counts (4 Dec) */}
         {N && countsDown ? <p className="hv5-bzv-down" data-counts-down="">{avg ? HUB_COUNTS_DOWN_AVG : hubCountsPartial(screenerFailedCount(live), live.length)}</p> : null}
       </div>

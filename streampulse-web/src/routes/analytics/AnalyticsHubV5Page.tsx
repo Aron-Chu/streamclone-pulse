@@ -12,7 +12,9 @@
  * a row, and from 1536 px Picking up now runs down the side of the page).
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useLocation, useNavigationType, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom'
+import { emotesPageEnabled, EMOTES_PATH } from '../../lib/emotesPageFlag'
+import { hubWireEnabled } from '../../lib/hubWireFlag'
 import { optionsForBoundedActivityFallback } from '../../lib/activityRangeCapabilities'
 import { usePublicHubData } from '../../hooks/usePublicHubData'
 import { getBackendUrl } from '../../lib/apiClient'
@@ -34,6 +36,9 @@ import { HubV5Channels } from '../../ui/components/hub/v5/HubV5Channels'
 import { HubV5EmoteMap } from '../../ui/components/hub/v5/HubV5EmoteMap'
 import { animatedFlagsFromKey, animatedFlagsKey } from '../../ui/components/hub/v5/hubV5EmoteMapModel'
 import { HubV5EmoteRow } from '../../ui/components/hub/v5/HubV5EmoteRow'
+import { HubV5EmoteStrip } from '../../ui/components/hub/v5/HubV5EmoteStrip'
+import { HubV5WireStage } from '../../ui/components/hub/v5/HubV5Wire'
+import { useHubWireMarks } from '../../ui/components/hub/v5/HubV5WireMarks'
 import { HubV5Follows, HubV5FollowsButton } from '../../ui/components/hub/v5/HubV5Follows'
 import { HubV5Hero } from '../../ui/components/hub/v5/HubV5Hero'
 import { HubV5Icon } from '../../ui/components/hub/v5/HubV5Icon'
@@ -72,6 +77,7 @@ const ACTIVITY_WINDOW_MINUTES: Record<string, number> = {
 }
 
 const EMPTY_PUBLIC_HUB = normalizePublicHub(null)
+const NO_CLIMB_MARKS: ReturnType<typeof climbOnScreen> = []
 
 function compactWindowLabel(minutes: number): string {
   if (minutes < 60) return `${minutes}m`
@@ -282,8 +288,15 @@ export default function AnalyticsHubV5Page() {
     nowMs,
     busiest,
   })
-  // Channels marks a climbing channel only while the rail lists it, never beside Picking up's own picks
-  const climbMarks = climbOnScreen(top, climbing, nowMs)
+  // The live wire (VITE_PUBLIC_HUB_WIRE): the day's moments and Picking up on one ruler beside the chart, in place of
+  // Top moments today and Picking up now; with the Emotes page on too, "Emotes right now" takes the emote map's place.
+  // Off, the Hub is as shipped.
+  const wireOn = hubWireEnabled()
+  const stripOn = wireOn && emotesPageEnabled()
+  const wireMarks = useHubWireMarks()
+  // Channels marks a climbing channel only while the rail lists it, never beside Picking up's own picks (the wire
+  // has no Climbing list, so none with it on)
+  const climbMarks = wireOn ? NO_CLIMB_MARKS : climbOnScreen(top, climbing, nowMs)
   const avatars = useMemo(() => {
     const map = new Map<string, string>()
     for (const c of data.liveChannels) if (c.profileImageUrl) map.set(c.login, c.profileImageUrl)
@@ -345,15 +358,26 @@ export default function AnalyticsHubV5Page() {
     const name = searchParams.get('emote')
     return name ? { name, n: 1 } : null
   })
+  // With the strip in the map's place (wire and Emotes page on), a picked emote, and ?emote= on open, go to the
+  // Emotes page, whose map finds it.
+  const navigate = useNavigate()
+  const emoteOnOpen = useRef(stripOn ? searchParams.get('emote') : null)
+  useEffect(() => {
+    const name = emoteOnOpen.current
+    emoteOnOpen.current = null
+    if (name) navigate(`${EMOTES_PATH}?emote=${encodeURIComponent(name)}`, { replace: true })
+  }, [navigate])
   useEffect(() => {
     const actions = searchStore.actions
     actions.game = setGame
-    actions.emote = (name: string) => setEmoteFind((prev) => ({ name, n: (prev?.n ?? 0) + 1 }))
+    actions.emote = stripOn
+      ? (name: string) => navigate(`${EMOTES_PATH}?emote=${encodeURIComponent(name)}`)
+      : (name: string) => setEmoteFind((prev) => ({ name, n: (prev?.n ?? 0) + 1 }))
     return () => {
       actions.game = null
       actions.emote = null
     }
-  }, [searchStore, setGame])
+  }, [searchStore, setGame, stripOn, navigate])
 
   const [measuredBody, setMeasuredBody] = useState<HTMLDivElement | null>(null)
   const measuredRef = useRef<HTMLDetailsElement>(null)
@@ -365,6 +389,49 @@ export default function AnalyticsHubV5Page() {
     details.scrollIntoView?.({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' })
     details.querySelector<HTMLElement>('summary')?.focus({ preventScroll: true })
   }, [])
+
+  const setWindow = useCallback((key: string) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      next.set('window', key)
+      return next
+    }, { replace: true })
+  }, [setSearchParams])
+  const widenWindow = useCallback(() => setWindow('24h'), [setWindow])
+
+  const activityBlock = (
+    <div id="activity" className="hv5-sec hv5-activity">
+      {hub.error && measurementAvailable && ACTIVITY_WINDOW_MINUTES[activityWindow] !== (data.activity.requestedWindowMinutes ?? data.activity.windowMinutes) ? (
+        <p className="figma-hub-fallback-banner" role="status">
+          Could not load {activityWindow} activity. Retaining the last {formatActivityWindowLabel(servedActivityWindowMinutes)} snapshot.
+        </p>
+      ) : null}
+      <HubActivityPanelV5
+        unavailable={measurementsUnavailable}
+        hub={data}
+        activitySummary={activitySummary}
+        suggestions={[]}
+        topEmotes={data.topEmotes}
+        loading={measurementsWaiting || hub.activityRefreshing}
+        awaitingData={measurementsWaiting}
+        activityRefreshing={hub.activityRefreshing}
+        updatedAgo={formatUpdatedAgo(hub.dataAsOf, nowMs)}
+        lastAppliedAgo={formatUpdatedAgo(hub.displayedSnapshotAt, nowMs)}
+        lastAppliedFromCache={hub.loadSource === 'cache'}
+        rangeControl={{
+          active: activityWindow,
+          options: activityRangeOptions,
+          onSelect: setWindow,
+        }}
+        activityWindowKey={activityWindow}
+        measuredTarget={measuredBody}
+        onOpenMeasured={openMeasured}
+        saved={savedAt != null}
+        minutesMissingNote={minutesMissingNote}
+        extraLayers={wireOn ? wireMarks.layers : undefined}
+      />
+    </div>
+  )
 
   return (
     <HubV5SearchContext.Provider value={searchStore}>
@@ -395,7 +462,7 @@ export default function AnalyticsHubV5Page() {
           />
           <HubBackendSourceBanner />
 
-          <div className="hub-v5 hub-d3" data-hub-v5-page="" data-counts-down={countsDown ? '' : undefined}>
+          <div className="hub-v5 hub-d3" data-hub-v5-page="" data-counts-down={countsDown ? '' : undefined} data-hub-wire={wireOn ? '' : undefined}>
             <HubV5Hero live={data.liveChannels} poolSize={data.poolSize} points={data.activity.points} animated={animatedEmotes} foot={<HubV5FollowsButton />} games={searchGames} emotes={searchEmotes} waiting={measurementsWaiting} spikes={conveyorSpikeMap} shares={conveyorShareMap} />
             {/* Without scripts the cards never fill, so the prerendered page names the tracked channels for readers and
                 crawlers that do not run them. React renders a noscript's children only on the server. */}
@@ -425,45 +492,15 @@ export default function AnalyticsHubV5Page() {
 
             {/* Which emotes, before the chart (H1, 11-19): a chip finds its emote on the emote map below. The row is the
                 answer's recent emote pool, not the chart's range: it names the window the backend stamps on that
-                pool, else "Recent window" (11-19). */}
-            <HubV5EmoteRow emotes={data.topEmotes} windowMinutes={data.emoteIntel.windowMinutes} loading={measurementsWaiting} unavailable={measurementsUnavailable} />
+                pool, else "Recent window" (11-19). While the strip has the map's place it says the same with pictures,
+                so the row steps out and the Hub ranks emotes once (board call 29). */}
+            {stripOn ? null : <HubV5EmoteRow emotes={data.topEmotes} windowMinutes={data.emoteIntel.windowMinutes} loading={measurementsWaiting} unavailable={measurementsUnavailable} />}
 
-            <div id="activity" className="hv5-sec hv5-activity">
-              {hub.error && measurementAvailable && ACTIVITY_WINDOW_MINUTES[activityWindow] !== (data.activity.requestedWindowMinutes ?? data.activity.windowMinutes) ? (
-                <p className="figma-hub-fallback-banner" role="status">
-                  Could not load {activityWindow} activity. Retaining the last {formatActivityWindowLabel(servedActivityWindowMinutes)} snapshot.
-                </p>
-              ) : null}
-              <HubActivityPanelV5
-                unavailable={measurementsUnavailable}
-                hub={data}
-                activitySummary={activitySummary}
-                suggestions={[]}
-                topEmotes={data.topEmotes}
-                loading={measurementsWaiting || hub.activityRefreshing}
-                awaitingData={measurementsWaiting}
-                activityRefreshing={hub.activityRefreshing}
-                updatedAgo={formatUpdatedAgo(hub.dataAsOf, nowMs)}
-                lastAppliedAgo={formatUpdatedAgo(hub.displayedSnapshotAt, nowMs)}
-                lastAppliedFromCache={hub.loadSource === 'cache'}
-                rangeControl={{
-                  active: activityWindow,
-                  options: activityRangeOptions,
-                  onSelect: (key) => {
-                    setSearchParams((prev) => {
-                      const next = new URLSearchParams(prev)
-                      next.set('window', key)
-                      return next
-                    }, { replace: true })
-                  },
-                }}
-                activityWindowKey={activityWindow}
-                measuredTarget={measuredBody}
-                onOpenMeasured={openMeasured}
-                saved={savedAt != null}
-                minutesMissingNote={minutesMissingNote}
-              />
-            </div>
+            {wireOn ? (
+              <HubV5WireStage top={top} nowMs={nowMs} marks={wireMarks.store} points={chartActivity.points} windowKey={activityWindow} onWider={widenWindow}>
+                {activityBlock}
+              </HubV5WireStage>
+            ) : activityBlock}
 
             {/* Mounted while the hub read runs, so its place is kept for the answer. */}
             {measurementsUnavailable ? null : (
@@ -479,13 +516,15 @@ export default function AnalyticsHubV5Page() {
             )}
 
             {/* The day's best, as a still list of 5, in place of the carousel (11-25). */}
-            <HubV5TopList top={top} nowMs={nowMs} />
+            {wireOn ? null : <HubV5TopList top={top} nowMs={nowMs} />}
 
             {/* M1 (11-02): the rail is what is heating up now. While the 5-minute counts are down it shows the backend's
                 Climbing picks instead (11-21). */}
-            <HubV5PickingUp top={top} nowMs={nowMs} climbing={climbing} />
+            {wireOn ? null : <HubV5PickingUp top={top} nowMs={nowMs} climbing={climbing} />}
 
-            <HubV5EmoteMap
+            {stripOn ? (
+              <HubV5EmoteStrip points={chartActivity.points} bucketMinutes={emoteBucketMinutes} loading={measurementsWaiting} unavailable={measurementsUnavailable} />
+            ) : <HubV5EmoteMap
               points={chartActivity.points}
               bucketMinutes={emoteBucketMinutes}
               loading={measurementsWaiting}
@@ -499,7 +538,7 @@ export default function AnalyticsHubV5Page() {
               findRequest={emoteFind}
               game={game}
               lockSlot={lockSlot}
-            />
+            />}
 
             {/* 1A (hub keepers board, 27 Nov): a locked emote opens here, across both columns, so no gap is left under
                 Where chat is; on a phone it sits under the map. Right after the map in the reading order, as the lock

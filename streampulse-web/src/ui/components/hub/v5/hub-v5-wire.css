@@ -1,0 +1,414 @@
+/* The Hub's live wire and "Emotes right now" (VITE_PUBLIC_HUB_WIRE; BUILD-PLAN slices 3 and 4, mock f-hub.html).
+   Everything here is scoped to [data-hub-wire] on the page or to the wire's own classes, so with the flag off
+   nothing in this file applies. Hub tokens only; no text under 12 px; motion is transform and opacity, and none
+   under reduced motion. */
+
+/* ---------- the page grid with the flag on: the wire takes Top moments today's and Picking up now's places ---------- */
+.hub-v5.hub-d3[data-hub-wire] {
+  grid-template-areas: "mast" "fol" "busy" "emr" "act" "intv" "emo" "lock" "games" "chan" "meas";
+}
+@media (min-width: 720px) {
+  .hub-v5.hub-d3[data-hub-wire] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "mast mast" "fol fol" "busy busy" "emr emr" "act act" "intv intv" "emo games" "lock lock" "chan chan" "meas meas";
+  }
+}
+
+/* ---------- the stage: the graph, and the wire beside it from 1200 px (under it below that) ---------- */
+.hub-v5 .hw-stage {
+  grid-area: act;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  --hw-rh: 56px;
+}
+.hub-v5 .hw-graph { position: relative; min-width: 0; }
+.hub-v5 .hw-wire {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin-top: 24px;
+  border-top: 1px solid var(--sp-line-strong);
+}
+/* the tab and Hide exist only beside the graph */
+.hub-v5 .hw-stage .hw-tab,
+.hub-v5 .hw-wire .hw-hide { display: none; }
+@media (min-width: 1200px) {
+  /* folded (call 49): the graph takes the full width, the wire hangs on its right edge as a tab */
+  .hub-v5 .hw-stage { grid-template-columns: minmax(0, 1fr) 44px; column-gap: 12px; align-items: start; }
+  .hub-v5 .hw-stage:not([data-wire-open]) > .hw-wire { display: none; }
+  .hub-v5 .hw-stage:not([data-wire-open]) > .hw-tab { display: flex; }
+  /* open: beside the graph, as before */
+  .hub-v5 .hw-stage[data-wire-open] { grid-template-columns: minmax(0, 1fr) 372px; column-gap: 0; }
+  .hub-v5 .hw-wire { margin-top: 16px; border-top: 0; border-left: 1px solid var(--sp-line); }
+  .hub-v5 .hw-wire .hw-hide { display: inline-flex; }
+}
+
+/* ---------- the tab ---------- */
+.hub-v5 .hw-tab {
+  position: sticky;
+  top: 96px;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 44px;
+  margin: 16px 0 0;
+  padding: 14px 0 12px;
+  border: 1px solid var(--sp-line-strong);
+  border-radius: 10px;
+  background: var(--sp-surface-2);
+  color: var(--sp-text-2);
+  font: inherit;
+  cursor: pointer;
+}
+.hub-v5 .hw-tab:hover { background: var(--sp-surface-3-hover); color: var(--sp-text-1); }
+.hub-v5 .hw-tab:focus-visible { outline: 2px solid var(--hv5-accent); outline-offset: 2px; }
+.hub-v5 .hw-tab.hw-stale .hv5-fd-dot { background: var(--sp-text-3); }
+.hub-v5 .hw-tab-l {
+  writing-mode: vertical-rl;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+.hub-v5 .hw-tab-faces { display: flex; flex-direction: column; align-items: center; }
+.hub-v5 .hw-tab-face { display: block; border-radius: 50%; box-shadow: 0 0 0 2px var(--sp-bg); }
+.hub-v5 .hw-tab-face + .hw-tab-face { margin-top: -6px; }
+.hub-v5 .hw-tab-face img, .hub-v5 .hw-tab-face > * { border-radius: 50%; }
+.hub-v5 .hw-tab-n {
+  max-width: 40px;
+  padding: 2px 4px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--hv5-accent) 45%, transparent);
+  color: var(--hv5-accent);
+  font: 600 12px/16px var(--sp-font);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 1200px) and (prefers-reduced-motion: no-preference) {
+  .hub-v5 .hw-tab { transition: background-color 140ms var(--sp-ease), color 140ms var(--sp-ease); }
+  .hub-v5 .hw-tab-n { animation: hw-tab-n 240ms var(--sp-ease); }
+  .hub-v5 .hw-stage[data-wire-open] > .hw-wire { animation: hw-open 220ms cubic-bezier(0.16, 1, 0.3, 1); }
+}
+@keyframes hw-tab-n { from { opacity: 0; transform: scale(0.85); } }
+@keyframes hw-open { from { opacity: 0; transform: translateX(16px); } }
+/* Beside the wire the graph's card is about 1,000 px at 1440, and the readout's fixed columns take 944 of it, so
+   the top emote ran off the card. By the card's own width it drops the top emote, as the tablet readout does
+   (hub-activity-d3.css), and keeps desktop's columns ("≥14,207 emotes/min" needs 183 px). */
+@container hubact (min-width: 870px) and (max-width: 1099px) {
+  .hub-v5[data-hub-wire] .hub-act .lr { grid-template-columns: 128px 190px 190px minmax(0, 1fr); }
+  .hub-v5[data-hub-wire] .hub-act .lr .te { display: none; }
+}
+
+/* the wire's own resets (the hub's resets list its sections by name) */
+.hub-v5 :is(.hw-wire, .hw-big, .hw-strip) :is(*, *::before, *::after) { box-sizing: border-box; }
+.hub-v5 :is(.hw-wire, .hw-strip) :is(h2, p, ol, ul) { margin: 0; }
+.hub-v5 :is(.hw-wire, .hw-big, .hw-strip) img { display: block; }
+.hub-v5 :is(.hw-wire, .hw-big) button { margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; letter-spacing: inherit; cursor: pointer; }
+.hub-v5 :is(.hw-wire, .hw-strip) a { color: var(--hv5-accent); text-decoration: none; }
+.hub-v5 :is(.hw-wire, .hw-strip) a:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---------- the head ---------- */
+.hub-v5 .hw-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 52px; padding: 10px 16px 6px; }
+.hub-v5 .hw-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--sp-fs-title, 16px);
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  color: var(--sp-text-1);
+  white-space: nowrap;
+}
+.hub-v5 .hw-stale .hw-head .hv5-fd-dot { background: var(--sp-text-3); }
+.hub-v5 .hw-head .hw-seg { margin-left: auto; }
+.hub-v5 .hw-head .hw-seg button { height: 26px; padding: 0 8px; }
+/* the "as of" line, Pause at its end */
+.hub-v5 .hw-sub { display: flex; align-items: center; gap: 8px; padding: 0 10px 2px 16px; }
+.hub-v5 .hw-wire :is(.hw-pause, .hw-hide) { flex: none; height: 26px; padding: 0 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.hub-v5 .hw-wire .hw-pause { margin-left: auto; }
+.hub-v5 .hw-wire .hw-pause[aria-pressed="true"] { color: var(--sp-text-1); box-shadow: inset 0 0 0 1px var(--sp-line-strong); }
+.hub-v5 .hw-asof { min-width: 0; min-height: 16px; font-size: 12px; line-height: 16px; color: var(--sp-text-3); }
+.hub-v5 .hw-rule { padding: 0 16px 6px; font-size: 12px; line-height: 1.4; color: var(--sp-text-3); }
+.hub-v5 .hw-scale {
+  position: relative;
+  height: 16px;
+  margin: 0 16px 0 56px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--sp-text-3);
+  font-variant-numeric: tabular-nums;
+}
+.hub-v5 .hw-scale span { position: absolute; top: 0; }
+.hub-v5 .hw-scale span:nth-child(2) { left: 37.5%; transform: translateX(-50%); }
+.hub-v5 .hw-scale span:nth-child(3) { right: 0; }
+
+/* ---------- the rows ---------- */
+.hub-v5 .hw-list { flex: none; padding: 0 16px; list-style: none; overflow: hidden; }
+.hub-v5 .hw-row { position: relative; height: var(--hw-rh); }
+.hub-v5 .hw-row + .hw-row { border-top: 1px solid var(--sp-line); }
+.hub-v5 .hw-wire .hw-rowb {
+  position: relative;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  column-gap: 12px;
+  align-content: center;
+  width: 100%;
+  height: 100%;
+  text-align: left;
+}
+.hub-v5 .hw-wire .hw-rowb::before {
+  content: "";
+  position: absolute;
+  inset: 3px -8px;
+  border-radius: 6px;
+  background: var(--sp-raised);
+  opacity: 0;
+}
+.hub-v5 .hw-wire .hw-rowb:is(:hover, :focus-visible)::before { opacity: 1; }
+.hub-v5 .hw-wire .hw-rowb:focus-visible { outline-offset: -2px; }
+.hub-v5 .hw-rowb > * { position: relative; }
+.hub-v5 .hw-av { grid-row: 1 / span 3; align-self: center; }
+.hub-v5 .hw-l1 { display: flex; align-items: baseline; gap: 8px; min-width: 0; line-height: 19px; }
+.hub-v5 .hw-l1 b { flex: 1; min-width: 0; overflow: hidden; color: var(--sp-text-1); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.hub-v5 .hw-when { flex: none; font-size: 12px; color: var(--sp-text-3); font-variant-numeric: tabular-nums; }
+.hub-v5 .hw-l2 { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 13px; line-height: 18px; color: var(--sp-text-2); white-space: nowrap; }
+.hub-v5 .hw-l2 .hw-emo, .hub-v5 .hw-big .hw-emo { flex: none; width: 18px; height: 18px; object-fit: contain; }
+.hub-v5 .hw-l2 .hv5-fd-sep { margin: 0; }
+.hub-v5 .hw-what { flex: none; }
+.hub-v5 .hw-x { color: var(--sp-text-1); font-weight: 600; font-variant-numeric: tabular-nums; }
+.hub-v5 .hw-row[data-type="pick"] .hw-x { color: var(--hv5-chat); }
+.hub-v5 .hw-add { flex: none; font-variant-numeric: tabular-nums; }
+.hub-v5 .hw-game { min-width: 0; overflow: hidden; color: var(--sp-text-3); text-overflow: ellipsis; }
+/* a moment with no × after the wire's rows (call 27): its reason, then its rate as Top moments writes it; no ruler */
+.hub-v5 .hw-why { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.hub-v5 .hw-rt { color: var(--sp-text-1); font-weight: 600; font-variant-numeric: tabular-nums; }
+.hub-v5 .hw-ruler { grid-column: 2; position: relative; height: 4px; margin-top: 5px; border-radius: 2px; background: var(--sp-raised); }
+.hub-v5 .hw-ruler::after { content: ""; position: absolute; left: 37.5%; top: -2px; width: 1px; height: 8px; background: var(--sp-line-strong); }
+.hub-v5 .hw-ruler i { display: block; height: 100%; border-radius: 2px; background: var(--hv5-accent); }
+.hub-v5 .hw-row[data-type="pick"] .hw-ruler i { background: var(--hv5-chat); }
+
+/* a row that just arrived: a tint and a full hairline for 8 s, then it settles (static under reduced motion,
+   where the page takes it off after the same 8 s) */
+.hub-v5 .hw-row.hw-fresh .hw-rowb::after {
+  content: "";
+  position: absolute;
+  inset: 3px -8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--hv5-accent) 7%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hv5-accent) 32%, transparent);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hub-v5 .hw-wire .hw-rowb::before { transition: opacity 140ms var(--sp-ease); }
+  .hub-v5 .hw-row.hw-fresh .hw-rowb::after { animation: hw-fresh 8s linear both; }
+}
+@keyframes hw-fresh { 0% { opacity: 0; } 4% { opacity: 1; } 86% { opacity: 1; } 100% { opacity: 0; } }
+
+/* waiting, empty, the foot */
+.hub-v5 .hw-list.hw-wait li { height: var(--hw-rh); border-top: 1px solid var(--sp-line); }
+.hub-v5 .hw-list.hw-wait li:first-child { border-top: 0; }
+.hub-v5 .hw-list.hw-wait li::before {
+  content: "";
+  display: block;
+  width: 70%;
+  height: 12px;
+  margin-top: 16px;
+  margin-left: 40px;
+  border-radius: 4px;
+  background: var(--sp-raised);
+}
+.hub-v5 .hw-empty { padding: 18px 16px; font-size: 13px; color: var(--sp-text-3); }
+.hub-v5 .hw-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: auto;
+  padding: 9px 16px 12px;
+  border-top: 1px solid var(--sp-line);
+  font-size: 12px;
+  color: var(--sp-text-3);
+}
+.hub-v5 .hw-foot .hv5-mo-all { font-size: 13px; }
+
+/* ---------- a big moment: one slim line over the top of the plot for 8 s ---------- */
+.hub-v5 .hw-big {
+  position: absolute;
+  left: 20px;
+  top: 0;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  max-width: calc(100% - 96px);
+  padding: 0 12px 0 8px;
+  overflow: hidden;
+  border: 1px solid var(--sp-line-strong);
+  border-radius: 6px;
+  background: var(--sp-popover);
+  color: var(--sp-text-2);
+  font: 400 13px var(--sp-font);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.hub-v5 .hw-big:hover { background: var(--sp-raised); }
+.hub-v5 .hw-big-tx { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; }
+.hub-v5 .hw-big b { color: var(--sp-text-1); font-weight: 600; }
+.hub-v5 .hw-big .hv5-fd-sep { margin: 0; }
+@media (max-width: 719px) {
+  .hub-v5 .hw-big .hw-opt { display: none; }
+  .hub-v5 .hw-head, .hub-v5 .hw-rule { padding-left: 14px; padding-right: 14px; }
+  .hub-v5 .hw-sub { padding-left: 14px; padding-right: 8px; }
+  .hub-v5 .hw-list { padding: 0 14px; }
+  .hub-v5 .hw-scale { margin: 0 14px 0 54px; }
+  .hub-v5 .hw-foot { padding: 9px 14px 12px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hub-v5 .hw-big { animation: hw-big-in 260ms var(--sp-ease) both; }
+  .hub-v5 .hw-big.hw-out { animation: hw-big-out 200ms ease-in both; }
+}
+@keyframes hw-big-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+@keyframes hw-big-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-6px); } }
+
+/* ---------- on the graph (the wire's chart layer): the hovered row's bar, and the arrival ---------- */
+.hub-v5 .hw-mark-bar {
+  position: absolute;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1.5px var(--hv5-accent);
+  pointer-events: none;
+}
+.hub-v5 .hw-mark-ring {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+  border: 1.5px solid var(--hv5-accent);
+  border-radius: 50%;
+  pointer-events: none;
+}
+.hub-v5 .hw-mark-ring::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  margin: -3.5px 0 0 -3.5px;
+  border: 1.5px solid var(--sp-panel);
+  border-radius: 50%;
+  background: var(--hv5-accent);
+}
+/* an anchor with no size at the newest bar's top; the picture and the ring sit around it */
+.hub-v5 .hw-ev { position: absolute; width: 0; height: 0; pointer-events: none; z-index: 1; }
+.hub-v5 .hw-ev-pic, .hub-v5 .hw-ev-dot {
+  position: absolute;
+  left: -11px;
+  top: -11px;
+  width: 22px;
+  height: 22px;
+  padding: 2px;
+  border-radius: 4px;
+  background: rgb(9 9 11 / 0.86);
+  box-shadow: inset 0 0 0 1px var(--hv5-accent);
+  object-fit: contain;
+}
+.hub-v5 .hw-ev-dot { padding: 0; background: var(--hv5-accent); border-radius: 50%; width: 10px; height: 10px; left: -5px; top: -5px; box-shadow: 0 0 0 2px var(--sp-panel); }
+.hub-v5 .hw-ev-ring {
+  position: absolute;
+  left: -13px;
+  top: -13px;
+  width: 26px;
+  height: 26px;
+  border: 1.5px solid var(--hv5-accent);
+  border-radius: 50%;
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hub-v5 .hw-ev.hw-go :is(.hw-ev-pic, .hw-ev-dot) { animation: hw-drop 350ms var(--sp-ease) both; }
+  .hub-v5 .hw-ev.hw-go .hw-ev-ring { animation: hw-ring 700ms ease-out 120ms both; }
+}
+@keyframes hw-drop { from { transform: translateY(-14px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes hw-ring { from { transform: scale(0.6); opacity: 0.9; } to { transform: scale(2.4); opacity: 0; } }
+
+/* ---------- Emotes right now: the emote map's place once the map has its own page ---------- */
+.hub-v5 .hw-strip {
+  grid-area: emo;
+  margin-top: 32px;
+  min-width: 0;
+  scroll-margin-top: 72px;
+  container: hwst / inline-size;
+}
+.hub-v5 .hw-strip .hv5-rh { flex-wrap: wrap; row-gap: 0; }
+.hub-v5 .hw-st-meta { color: var(--sp-text-3); font-size: 12px; font-weight: 500; white-space: nowrap; }
+/* ★A (board g-emotes): ranked like Where chat is beside it. The provider colours are the Emotes page's
+   (hub-v5-emotes-map.css), which the Hub does not load, on the bar, its key and the rows' swatches. */
+.hub-v5 .hw-strip [data-field="twitch"] { --fc: #3987e5; }
+.hub-v5 .hw-strip [data-field="seventv"] { --fc: #d95926; }
+.hub-v5 .hw-strip [data-field="bttv"] { --fc: #199e70; }
+.hub-v5 .hw-strip [data-field="ffz"] { --fc: #e3c75a; }
+.hub-v5 .hw-strip [data-field="other"] { --fc: #8b8b96; }
+/* the share bar is Where chat is's (.hv5-gs) */
+.hub-v5 .hw-st-bar { margin-top: 12px; }
+.hub-v5 .hw-st-bar i { background: var(--fc); }
+.hub-v5 .hw-strip .hw-st-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0 0; padding: 0; list-style: none; color: var(--sp-text-3); font: 500 12px/16px var(--sp-font); font-variant-numeric: tabular-nums; }
+.hub-v5 .hw-st-key li { display: inline-flex; align-items: center; gap: 6px; }
+.hub-v5 .hw-st-key li::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 2px; background: var(--fc); }
+.hub-v5 .hw-st-key b { color: var(--sp-text-2); font-weight: 500; }
+.hub-v5 .hw-strip .hw-st-seg { margin: 16px 0 4px; }
+/* the switch is the hub's (.hv5-seg); its buttons get the hub's button reset here, which lists its sections by name */
+.hub-v5 .hw-strip .hw-st-seg button { margin: 0; padding: 0 10px; border: 0; background: none; font: inherit; font-weight: 500; letter-spacing: inherit; cursor: pointer; }
+.hub-v5 .hw-strip .hw-st-seg button[aria-pressed="true"] { background: var(--sp-raised); }
+/* eight rows; the list keeps eight rows' height (8 × 44 + 7 lines), so the switch never moves the foot */
+.hub-v5 .hw-strip .hw-st-rows { min-height: 359px; margin: 0; padding: 0; list-style: none; }
+/* Rising is a box holding its lists: the measured rises, then the emotes new to the top 10 under a thin label (call 38) */
+.hub-v5 .hw-strip .hw-st-rows ol { margin: 0; padding: 0; list-style: none; }
+.hub-v5 .hw-strip .hw-st-sub { margin: 0; padding: 10px 0 4px; color: var(--sp-text-3); font: 500 12px/16px var(--sp-font); }
+.hub-v5 .hw-strip .hw-st-rows ol + .hw-st-sub { border-top: 1px solid var(--sp-line); }
+/* Where chat is beside the strip ends at its last line when it has one line to say (no games, unavailable, counts
+   down), not stretched to the strip's height (board call 28). With games it still fills its row, so the two footers
+   share a line (hub-v5.css section 5). */
+.hub-v5 .hw-strip ~ .hv5-games:has(> .hv5-none) { align-self: start; }
+.hub-v5 .hw-st-rows li + li { border-top: 1px solid var(--sp-line); }
+.hub-v5 .hw-strip .hw-st-r {
+  display: grid;
+  grid-template-columns: 18px 44px minmax(0, 1fr) auto 96px;
+  align-items: center;
+  column-gap: 12px;
+  height: 44px;
+  padding: 0 8px;
+  margin: 0 -8px;
+  border-radius: 4px;
+  color: var(--sp-text-1);
+  text-decoration: none;
+}
+.hub-v5 .hw-strip .hw-st-r:hover { background: var(--sp-panel); text-decoration: none; }
+.hub-v5 .hw-strip .hw-st-r:hover .hw-st-nm { text-decoration: underline; }
+.hub-v5 .hw-strip .hw-st-r:focus-visible { outline: 2px solid var(--sp-focus); outline-offset: -2px; }
+.hub-v5 .hw-st-rk { color: var(--sp-text-3); font: 500 12px/16px var(--sp-font); text-align: right; font-variant-numeric: tabular-nums; }
+/* a fixed box, so a picture loading never moves the row; a wide emote takes up to the box's width */
+.hub-v5 .hw-st-pw { display: flex; align-items: center; justify-content: center; width: 44px; height: 32px; }
+.hub-v5 .hw-st-pic { display: block; width: auto; height: 32px; max-width: 44px; object-fit: contain; }
+.hub-v5 .hw-st-ph { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 6px; background: var(--sp-raised); color: var(--sp-text-3); font: 600 12px/1 var(--sp-font); }
+.hub-v5 .hw-st-nm { min-width: 0; overflow: hidden; font: 600 15px/20px var(--sp-font); text-overflow: ellipsis; white-space: nowrap; }
+.hub-v5 .hw-st-nm small { margin-left: 8px; color: var(--sp-text-3); font: 400 12px/16px var(--sp-font); }
+.hub-v5 .hw-st-v { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; font: 600 15px/20px var(--sp-font); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hub-v5 .hw-st-v .hv5-gr-sw { background: var(--fc); }
+.hub-v5 .hw-st-c { color: var(--sp-text-3); font: 500 13px/18px var(--sp-font); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hub-v5 .hw-st-c.hw-st-up { color: var(--hv5-rise); font: 600 14px/18px var(--sp-font); }
+.hub-v5 .hw-strip .hw-st-foot { margin: 10px 0 0; color: var(--sp-text-3); font: 500 12px/16px var(--sp-font); }
+.hub-v5 .hw-st-wait { height: 480px; margin-top: 12px; border-radius: var(--sp-r); background: var(--sp-raised); }
+.hub-v5 .hw-strip .hw-st-q { margin-top: 8px; color: var(--sp-text-3); font-size: 12px; line-height: 16px; }
+.hub-v5 .hw-strip .hw-st-q.hw-st-none { min-height: 351px; }
+/* a phone: rank, picture, name and one figure (the share, or Rising's extra uses); the provider steps out */
+@container hwst (max-width: 420px) {
+  .hub-v5 .hw-strip .hw-st-r { grid-template-columns: 16px 36px minmax(0, 1fr) auto; column-gap: 10px; }
+  .hub-v5 .hw-st-pw { width: 36px; }
+  .hub-v5 .hw-st-pic { max-width: 36px; }
+  .hub-v5 .hw-st-nm small,
+  .hub-v5 .hw-st-rows[data-mode="top"] .hw-st-c,
+  .hub-v5 .hw-st-rows[data-mode="rise"] .hw-st-v { display: none; }
+}
