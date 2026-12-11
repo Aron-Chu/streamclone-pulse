@@ -23,7 +23,7 @@ import type { AnalyticsMinuteRollup, AnalyticsTopEmote, PulseRecapMoment } from 
 import { minuteEmoteTotal } from '../components/analytics/chartRollupUtils.ts'
 import { resolveGameArtUrl } from '../components/analytics/GamesPlayedStrip.tsx'
 import { getEmoteImageUrl, rollupOffsetSeconds } from './consoleFormat.ts'
-import { momentRowEdgeLabel, resolveMomentRowRollup } from './momentRowDisplay.ts'
+import { minuteFormClock, momentRowEdgeLabel, resolveMomentRowRollup } from './momentRowDisplay.ts'
 import { stripMomentEmotes } from './sessionStripMoments.ts'
 import { sessionVodLine } from './sessionState.ts'
 import { alignedVodOffset, buildTwitchVodUrl, type VodLinkState } from './twitchVodUrl.ts'
@@ -258,6 +258,8 @@ export interface StripMomentItem {
   /** 'Stream start' / 'Stream end' for the first 5 and last 10 minutes (E1, 11-13). */
   edgeLabel: 'Stream start' | 'Stream end' | null
   label: string
+  /** The label without its score ("Emote spike"): what the session layout v2 shows, the score kept in the row's name. */
+  reason?: string
   topEmote: { code: string; count: number; imageUrl: string | null } | null
   locked: boolean
   moment: PulseRecapMoment
@@ -344,6 +346,8 @@ export function buildSessionBarStrip(args: {
    * didn't flag still reads "Stream end", as the Moments list writes it (E1, round 2). Absent = opening edge only.
    */
   streamEdges?: StreamEdges
+  /** The session layout v2: a minute-only moment prints h:mm with no "about" (minuteFormClock, ★A). */
+  minuteTimes?: boolean
 }): SessionBarStripModel {
   const { span, startedAt, topEmotesCatalog } = args
   const timeZone = currentTimeZone(args.timeZone)
@@ -459,7 +463,7 @@ export function buildSessionBarStrip(args: {
     const top = fewNames ? null : stripMomentEmotes({
       moment, rollups: args.rollups as AnalyticsMinuteRollup[], streamStartedAt: startedAt, topEmotesCatalog,
     }).emotes[0] ?? null
-    const clock = momentClockDisplay(moment)
+    const clock = args.minuteTimes ? minuteFormClock(momentClockDisplay(moment)) : momentClockDisplay(moment)
     return {
       key: `m${offsetSec}`,
       rank,
@@ -468,6 +472,7 @@ export function buildSessionBarStrip(args: {
       approximate: clock.approximate,
       edgeLabel: momentRowEdgeLabel(moment, args.streamEdges),
       label: barMomentLabel(moment),
+      reason: recapMomentReasonLabel(moment) || 'Moment',
       topEmote: top ? { code: top.name, count: top.count, imageUrl: getEmoteImageUrl(top) || null } : null,
       locked: lockedOff != null && Number.isFinite(lockedOff) && Math.abs(lockedOff - offsetSec) < 1,
       moment,

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AnalyticsConsole, type AnalyticsConsoleProps } from './AnalyticsConsole.tsx'
 import type { ReactNode } from 'react'
 import type { AnalyticsMinuteRollup } from '../api.ts'
+import { sessionTimeRange } from '../utils/sessionLayout.ts'
 
 const api = vi.hoisted(() => ({
   getAnalyticsStream: vi.fn(),
@@ -30,7 +31,9 @@ vi.mock('../hooks/useAnalyticsLive.ts', () => ({
 vi.mock('./analytics/AnalyticsChart.tsx', () => ({
   default: ({ selectedDetail, onSelectRollup, onExpandedChange }: { selectedDetail?: ReactNode | ((bar: null) => ReactNode); onSelectRollup: (row: AnalyticsMinuteRollup | null) => void; onExpandedChange?: (expanded: boolean) => void }) => <div data-testid="analytics-chart">Chart<button onClick={() => onSelectRollup(detail().rollups[0])}>Choose measured minute</button><button onClick={() => onExpandedChange?.(true)}>Expand chart</button><button onClick={() => onExpandedChange?.(false)}>Collapse chart</button>{typeof selectedDetail === 'function' ? selectedDetail(null) : selectedDetail}</div>,
 }))
-vi.mock('./analytics/ConsoleBits.tsx', () => ({
+vi.mock('./analytics/ConsoleBits.tsx', async (importOriginal) => ({
+  // the real helpers (session layout v2's header reads resolveCoverageLeadSeconds); the pieces below stay stubs
+  ...(await importOriginal<object>()),
   DataQualityButton: () => <span>Data quality</span>,
   ChatCoverageBadge: () => <span>Coverage</span>,
   StatCard: () => null,
@@ -152,6 +155,8 @@ describe('AnalyticsConsole opt-in layout controls', () => {
     expect(document.querySelector('[data-analytics-console-grid]')).not.toBeNull()
     expect(document.querySelector('[data-analytics-right-column]')).not.toBeNull()
     expect(document.querySelector('[data-session-details-tabs]')).not.toBeNull()
+    // the shipped layout carries no v2 scope, so the v2 sheet's rules on shared parts match nothing (call 42)
+    expect(document.querySelector('[data-analytics-console-shell]')?.hasAttribute('data-session-layout')).toBe(false)
   })
 
   it('hides the stream rail without hiding session details', async () => {
@@ -230,6 +235,28 @@ describe('AnalyticsConsole opt-in layout controls', () => {
     expect(screen.getByRole('tabpanel').getAttribute('aria-labelledby')).toBe('session-tab-emotes')
     fireEvent.keyDown(screen.getByRole('tab', { name: 'Emotes' }), { key: 'End' })
     expect(screen.getByRole('tab', { name: 'Status' }).getAttribute('aria-selected')).toBe('true')
+  })
+})
+
+describe('AnalyticsConsole session layout v2 header', () => {
+  it('ends an ended stream at the stream list\'s endedAt when the detail blanks it, not at the newest minute (data audit C2)', async () => {
+    const listEnd = '2026-07-16T19:00:00.000Z'
+    api.getAnalyticsStream.mockResolvedValue({
+      ...detail(),
+      stream: { ...detail().stream, endedAt: '', lifecycleState: 'confirmed_ended' },
+    })
+    api.getAnalyticsStreams.mockResolvedValue({
+      items: [{ streamId, login: 'xqc', startedAt, endedAt: listEnd, viewerSamples: 1, chatMessages: 10 }],
+    })
+    renderConsole({ sessionLayout: 'v2' })
+    const expected = sessionTimeRange({ startedAt, endMs: Date.parse(listEnd), ended: true })
+    const newestMinuteEnd = sessionTimeRange({ startedAt, endMs: Date.parse(minuteTs) + 60_000, ended: true })
+    expect(expected).not.toBe(newestMinuteEnd)
+    await waitFor(() => {
+      expect(document.querySelector('[data-session-time-range]')?.textContent).toBe(expected)
+    })
+    // the scope its rules on parts shared with the shipped page hang off (call 42)
+    expect(document.querySelector('[data-analytics-console-shell]')?.getAttribute('data-session-layout')).toBe('v2')
   })
 })
 

@@ -1,10 +1,12 @@
-import { lazy, Suspense, useEffect, useRef, type ReactElement } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { analyticsReturnPath, broadcastTimelineHref } from '../../lib/momentsNavigation'
 import { fromHubMoment } from '../../lib/discoveryMoments'
 import { handOverMoment, momentPageHref, momentPageWarmth } from '../../lib/momentPageFlag'
 import { isMomentStreamId, loadMomentStream } from '../../lib/momentReads'
 import { suggestChannelLink } from '../../lib/suggestChannel'
+import { sessionLayoutEnabled } from '../../lib/sessionLayoutFlag'
+import { sessionPageTitle } from '../../lib/pageMetadata'
 import { SaveMomentButton } from '../../ui/components/moments/SaveMomentButton'
 import type { AnalyticsConsole } from '@streampulse/analytics-console'
 // Same cascade position as when the console module imported it: before portal styles.
@@ -31,6 +33,8 @@ import '../../ui/components/moments/moment-stream-cards.css'
 import '../../ui/charts/sp-session-page.css'
 import '../../ui/charts/sp-session-rows.css'
 import '../../ui/charts/sp-session-strip.css'
+// Session layout v2 (VITE_PUBLIC_SESSION_LAYOUT): its rules all hang off classes only that layout renders.
+import '../../ui/charts/sp-session-layout.css'
 
 type ConsoleProps = Omit<NonNullable<Parameters<typeof AnalyticsConsole>[0]>, 'enableSyncActions'>
 let consoleLoad: Promise<{ default: (props: ConsoleProps) => ReactElement }> | null = null
@@ -134,6 +138,23 @@ export default function ConsoleChannelView() {
     settleThemeFade(consoleRef.current, motionEnabled)
   }, [motionEnabled, login])
 
+  // Session layout v2: the tab names the stream's date once the console has read it ("zackrawrr, Dec 9 stream —
+  // StreamPulse"). PageMetadata titles the page first in the same commit; this route's effect runs after it. A
+  // reviewed recap keeps its own title; robots and canonical are untouched.
+  const sessionLayout = sessionLayoutEnabled()
+  const { pathname, search } = useLocation()
+  // the stream the console has read, with its id: after a click to another stream the console still holds the last
+  // one until the new one loads, and its date must not title the new address
+  const [sessionStream, setSessionStream] = useState<{ streamId: string | null; startedAt: string } | null>(null)
+  const onSessionStream = useCallback((stream: { streamId?: string; startedAt?: string } | null) =>
+    setSessionStream(stream?.startedAt ? { streamId: stream.streamId ?? null, startedAt: stream.startedAt } : null), [])
+  const sessionStartedAt = sessionStream && (sessionStream.streamId == null || sessionStream.streamId === streamId) ? sessionStream.startedAt : null
+  useEffect(() => {
+    if (!sessionLayout || !streamId || !sessionStartedAt) return
+    const title = sessionPageTitle(pathname, sessionStartedAt)
+    if (title) document.title = title
+  }, [sessionLayout, streamId, sessionStartedAt, pathname, search])
+
   if (reviewedRecapShown && !streamId) {
     return (
       <ChannelHubStatusShell displayChannel={displayChannel} hideSidebar mainClassName="figma-analytics__main hub-sec--console">
@@ -167,6 +188,8 @@ export default function ConsoleChannelView() {
           layer2LoadMode="staged"
           buildSessionPath={(channel, id) => broadcastTimelineHref(channel, id, returnTo || undefined)}
           suggestChannel={suggestChannelLink()}
+          sessionLayout={sessionLayout ? 'v2' : undefined}
+          onSessionStream={sessionLayout ? onSessionStream : undefined}
           renderSelectedMomentActions={selection => {
             const moment = fromHubMoment({ ...selection, label: selection.label || 'Saved stream minute' })
             // The Moment's page for the selected bar's own minute (its minuteTs), when the build has the page.

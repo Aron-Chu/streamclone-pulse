@@ -27,8 +27,8 @@ import type { AnalyticsViewMode } from './AnalyticsChart.tsx'
 import {
   fullInt,
   hms,
-  presetPressed,
-  presetRange,
+  presetPressedAround,
+  presetRangeAround,
   sessionRangePresets,
   type SessionChartModel,
 } from './sessionSpChartModel.ts'
@@ -262,10 +262,16 @@ export function SessionRangeSeg({
   store,
   model,
   phone,
+  centerIndex = null,
 }: {
   store: SpViewportStore
   model: SessionChartModel
   phone: boolean
+  /**
+   * The session layout v2: the picked sample, so a preset centres on it (presetRangeAround). Null (shipped, or
+   * nothing picked): presets end at the stream's end.
+   */
+  centerIndex?: number | null
 }) {
   const target = useSyncExternalStore(store.subscribeTarget, store.getTarget, store.getTarget)
   const streamSeconds = ((model.n - 1) * model.data.stepMs) / 1000
@@ -276,8 +282,8 @@ export function SessionRangeSeg({
         <button
           key={p.label}
           type="button"
-          aria-pressed={presetPressed(p, target, model.n, model.data.stepMs)}
-          onClick={() => store.setTarget(presetRange(model.n, model.data.stepMs, p.seconds), { animate: true })}
+          aria-pressed={presetPressedAround(p, target, model.n, model.data.stepMs, centerIndex)}
+          onClick={() => store.setTarget(presetRangeAround(model.n, model.data.stepMs, p.seconds, centerIndex), { animate: true })}
         >
           {p.label}
         </button>

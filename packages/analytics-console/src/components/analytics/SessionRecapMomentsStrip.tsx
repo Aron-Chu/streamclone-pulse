@@ -78,10 +78,12 @@ import {
   useCollapsedList,
 } from '../../utils/momentListDisplay.tsx'
 import {
+  SESSION_PIN_COUNT,
   sessionStripMoments,
   stripHasReactionCoverage,
   stripMomentEmotes,
   useStripPinHover,
+  type StripMomentOrder,
 } from '../../utils/sessionStripMoments.ts'
 import { alignedVodOffset } from '../../utils/twitchVodUrl.ts'
 import { getEmoteImageUrl } from '../../utils/consoleFormat.ts'
@@ -160,6 +162,8 @@ export function SessionRecapMomentsStrip({
   streamEdges,
   liveNowLogin,
   liveNowMinuteMs,
+  order,
+  layoutV2 = false,
 }: {
   recap: PulseStreamRecap
   streamStartedAt?: string
@@ -198,13 +202,20 @@ export function SessionRecapMomentsStrip({
   liveNowLogin?: string | null
   /** The newest measured minute (ms): the tile hides once it is over 10 minutes old (LiveNowTile.tsx). */
   liveNowMinuteMs?: number | null
+  /** The strip's order (sessionStripMoments); pass the chart pins the same. 'rank' (shipped) when omitted. */
+  order?: StripMomentOrder
+  /**
+   * The session layout v2: a minute-only moment prints h:mm with no "about" (session review ★A) on the cards and
+   * the time-order list; a second-precise one keeps h:mm:ss. Off: "about h:mm:ss" as shipped.
+   */
+  layoutV2?: boolean
 }) {
   // Shared with the session chart pins (utils/sessionStripMoments.ts): pin N
   // is row N.
   const hasReactionCoverage = useMemo(() => stripHasReactionCoverage(recap), [recap])
   const moments = useMemo(
-    () => sessionStripMoments({ recap, hasReactionCoverage, heatmapPoints, streamStartedAt, topEmotesCatalog, streamEdges }),
-    [recap, hasReactionCoverage, heatmapPoints, streamStartedAt, topEmotesCatalog, streamEdges],
+    () => sessionStripMoments({ recap, hasReactionCoverage, heatmapPoints, streamStartedAt, topEmotesCatalog, streamEdges, order }),
+    [recap, hasReactionCoverage, heatmapPoints, streamStartedAt, topEmotesCatalog, streamEdges, order],
   )
   const offsets = useMemo(() => moments.map(recapMomentAnalyticalOffset), [moments])
   const pinHover = useStripPinHover()
@@ -295,7 +306,7 @@ export function SessionRecapMomentsStrip({
       const { exact, fromRecap, emotes } = stripMomentEmotes({ moment, rollups, streamStartedAt, topEmotesCatalog })
       const rawScore = moment.reactionScore ?? moment.score
       const game = momentRowGameAt(games, offsetSeconds)
-      const clock = momentRowMomentClock(moment)
+      const clock = momentRowMomentClock(moment, layoutV2)
       return {
         key: `${offsetSeconds}:${moment.score}:${index}`,
         rank: index + 1,
@@ -328,7 +339,7 @@ export function SessionRecapMomentsStrip({
         snapshotOnly: !exact,
       }
     }),
-  [rowMoments, offsets, rollups, streamStartedAt, topEmotesCatalog, games, streamEdges])
+  [rowMoments, offsets, rollups, streamStartedAt, topEmotesCatalog, games, streamEdges, layoutV2])
 
   // ---- the reel: the top three as pictures (strip mode only) ----
   const align = typeof vodAlignSeconds === 'number' && Number.isFinite(vodAlignSeconds) ? vodAlignSeconds : null
@@ -515,6 +526,12 @@ export function SessionRecapMomentsStrip({
       cards: reelRows.length,
     })
     : null
+  // The session layout v2 (order 'chat'): the cards say what ranks them, and that the pins follow (page.html ★).
+  // Busiest among the recap's moments, not of every minute: the recap picks its moments by reaction, so a busier
+  // minute it left out can exist (data audit C1, 11 Dec).
+  const orderLine = order === 'chat' && reelRows.length > 0
+    ? `${reelRows.length === 1 ? 'The busiest' : `The ${reelRows.length} busiest`} of ${rows.length === 1 ? 'this moment' : `these ${rows.length} moments`} by chat a minute. Chart pins ${Math.min(rows.length, SESSION_PIN_COUNT) > 1 ? `1–${Math.min(rows.length, SESSION_PIN_COUNT)}` : '1'} follow this order.`
+    : null
   const footerLabel = listExpanded
     ? 'Show fewer moments'
     : `Show ${hiddenCount} more moment${hiddenCount === 1 ? '' : 's'}`
@@ -531,7 +548,9 @@ export function SessionRecapMomentsStrip({
       <div className={isRightRail ? 'ssr-vh' : 'ssr-h'}>
         <h2>Pulse Moments</h2>
       </div>
-      <p className="ssr-vh">Ranked by how strongly chat reacted, not by clip quality. Select one to watch it.</p>
+      <p className="ssr-vh">{order === 'chat'
+        ? 'Ranked by chat messages a minute, busiest first. Select one to watch it.'
+        : 'Ranked by how strongly chat reacted, not by clip quality. Select one to watch it.'}</p>
 
       {lockMode === 'strip' && selectedDetail ? (
         <div className="ssr-pinned" data-moment-review-pinned>
@@ -549,6 +568,7 @@ export function SessionRecapMomentsStrip({
                 {reelRows.slice(1).map((model) => reelCard(model, 'small'))}
               </div>
             ) : null}
+            {orderLine ? <p className="ssr-reel-note ssl-order-note" data-moment-order-note>{orderLine}</p> : null}
             {reelNoteText ? <p className="ssr-reel-note" data-moment-reel-note>{reelNoteText}</p> : null}
           </div>
         ) : null}

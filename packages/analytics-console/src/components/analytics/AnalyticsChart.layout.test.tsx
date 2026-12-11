@@ -58,6 +58,35 @@ async function withWindowHeight(height: number, run: () => void | Promise<void>)
   }
 }
 
+describe('AnalyticsChart in the session layout v2', () => {
+  it('has no Expand: Focus chart does the same job (session review board, pick 5)', () => {
+    const { container } = render(
+      <AnalyticsChart detail={detail} selectedEmotes={new Set(['Kappa'])} onSelectEmote={vi.fn()} selectedRollup={null}
+        onSelectRollup={vi.fn()} viewMode="overview" onViewModeChange={vi.fn()} sessionLayout="v2" />,
+    )
+    expect(container.querySelector('[data-session-range-seg]')).toBeTruthy()
+    expect(container.querySelector('[data-session-expand]')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Expand' })).toBeNull()
+  })
+
+  it('names the chart with a hidden h2 (call 36) and marks the minute pager for the 4.5:1 spent button (call 35)', () => {
+    const { container } = render(
+      <AnalyticsChart detail={detail} selectedEmotes={new Set(['Kappa'])} onSelectEmote={vi.fn()} selectedRollup={null}
+        onSelectRollup={vi.fn()} viewMode="overview" onViewModeChange={vi.fn()} sessionLayout="v2" />,
+    )
+    const heading = screen.getByRole('heading', { level: 2, name: 'Viewers, chat and emotes' })
+    expect(heading.className).toBe('sr-only')
+    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(1)
+    expect(container.querySelector('[data-chart-data-pager]')!.className).toBe('ssc-md-pg ssl-pg')
+  })
+
+  it('off, as shipped: no chart heading and the shipped pager class', () => {
+    const { container } = renderChart()
+    expect(screen.queryByRole('heading', { name: 'Viewers, chat and emotes' })).toBeNull()
+    expect(container.querySelector('[data-chart-data-pager]')!.className).toBe('ssc-md-pg')
+  })
+})
+
 describe('AnalyticsChart stable regions', () => {
   it('keeps one 40 px toolbar row: series seg, one range seg, Expand and Show on chart; the readout sits above Games played', () => {
     const { container } = renderChart()

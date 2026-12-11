@@ -170,6 +170,20 @@ describe('buildSessionBarStrip', () => {
     expect(buildSessionBarStrip({ ...one, streamEdges: streamEdgesFor(3300, false) }).moments[0]!.edgeLabel).toBeNull()
   })
 
+  it('the session layout v2 drops the fake seconds from a minute-only moment (session review ★A)', () => {
+    const span = { startSec: 3054, endSec: 3200, levelMinutes: 1 }
+    const exact = { ...moment(3120, 40), precisionSeconds: 1, reactionOnsetOffsetSeconds: 3127 } as PulseRecapMoment
+    const one = { ...base, span, rollups: [minute(2994), minute(3054), minute(3114)], moments: [{ rank: 1, moment: moment(3054, 56) }, { rank: 2, moment: exact }] }
+    const clocks = (m: ReturnType<typeof buildSessionBarStrip>) => m.moments.map((x) => [x.offsetLabel, x.approximate])
+    // shipped: the minute's start with "about"
+    expect(clocks(buildSessionBarStrip(one))).toEqual([['0:50:00', true], ['0:52:07', false]])
+    // v2: h:mm, no "about"; a second-precise moment keeps its seconds
+    expect(clocks(buildSessionBarStrip({ ...one, minuteTimes: true }))).toEqual([['0:50', false], ['0:52:07', false]])
+    // the nearest moment to an empty bar reads the same
+    const empty = { ...base, span: { startSec: 4000, endSec: 4060, levelMinutes: 1 }, rollups: [minute(4000)], moments: [] }
+    expect(buildSessionBarStrip({ ...empty, nearestMoment: { rank: 1, moment: moment(3054, 56), gapSec: 946, side: 'before' as const }, minuteTimes: true }).nearest?.offsetLabel).toBe('0:50')
+  })
+
   it('a bar without a moment plays from its own start, without lead-in', () => {
     const m = buildSessionBarStrip({ ...base, span: { startSec: 2994, endSec: 3054, levelMinutes: 1 }, rollups: [minute(2994)] })
     expect(m.lockedMoment).toBeNull()
