@@ -9,6 +9,7 @@ import { AccountEntrySlot, MenuAccountSlot } from './AccountEntrySlot'
 import { accountHeaderEnabled } from '../../lib/accountHeaderFlag'
 import { discordInviteUrl } from '../../lib/discord'
 import { capturePublicCta } from '../../lib/productAnalytics'
+import { EMOTES_PATH } from '../../lib/emotesPageFlag'
 import { SITE_FOOTER_ITEMS, SITE_NAV_ITEMS, type SiteNavItem } from '../../lib/siteNav'
 import { navLabel, useSiteChrome } from '../../lib/siteChrome'
 import { hubLinkState } from '../../lib/siteLocales'
@@ -28,15 +29,17 @@ export interface SiteHeaderProps {
 }
 
 /**
- * Lit for the page you are on: Hub on the Hub and on every channel page under it, Moments on
+ * Lit for the page you are on: Hub on the Hub and on every channel page under it, Emotes on its page, Moments on
  * Moments and a moment's page, Help on the help pages. "page" for the page itself, "true" for a
  * page inside that section.
  */
-export function siteNavCurrent(item: SiteNavItem, pathname: string): 'page' | 'true' | undefined {
+export function siteNavCurrent(item: SiteNavItem, pathname: string, items: readonly SiteNavItem[] = SITE_NAV_ITEMS): 'page' | 'true' | undefined {
   const path = pathname.replace(/\/+$/, '') || '/'
   if (path === item.to) return 'page'
   if (item.to === '/analytics') {
-    return path.startsWith('/analytics/') && !path.startsWith('/analytics/moments') ? 'true' : undefined
+    // The Emotes page is under /analytics too: where the bar lists it, it is lit there, not Hub.
+    const emotes = items.some((other) => other.to === EMOTES_PATH) && (path === EMOTES_PATH || path.startsWith(`${EMOTES_PATH}/`))
+    return path.startsWith('/analytics/') && !path.startsWith('/analytics/moments') && !emotes ? 'true' : undefined
   }
   return path.startsWith(`${item.to}/`) ? 'true' : undefined
 }

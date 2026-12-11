@@ -405,8 +405,22 @@ export function stickyRows<T extends { area: number; key: string }>(
 
 /* ---------- W1 window chips (10-30 board): the standard stops that fit the loaded answer ---------- */
 
-/** 'all' is the whole answer; a number is its last that many minutes, cut on interval edges. */
-export type HubEmoteWindow = 'all' | number
+/** An hour (or any span) of the answer: the Emotes page's day strip cuts the map to the intervals with from <= t < to. */
+export interface EmoteMapRange { from: number; to: number; label: string }
+
+/** 'all' is the whole answer; a number is its last that many minutes, cut on interval edges; a range is that span. */
+export type HubEmoteWindow = 'all' | number | EmoteMapRange
+
+export const isEmoteRange = (win: HubEmoteWindow | null | undefined): win is EmoteMapRange => typeof win === 'object' && win != null
+
+/** One window: a range is the same span whatever its label. */
+export function sameEmoteWindow(a: HubEmoteWindow | undefined, b: HubEmoteWindow | undefined): boolean {
+  if (isEmoteRange(a) || isEmoteRange(b)) return isEmoteRange(a) && isEmoteRange(b) && a.from === b.from && a.to === b.to
+  return a === b
+}
+
+/** A window as a key: "all", "60", "r:<from>-<to>". */
+export const emoteWindowKey = (win: HubEmoteWindow): string => (isEmoteRange(win) ? `r:${win.from}-${win.to}` : String(win))
 
 export interface EmoteChip { win: HubEmoteWindow; label: string }
 
@@ -443,25 +457,42 @@ export function emoteMapChips(data: Pick<HubEmoteMapData, 't0' | 't1' | 'bucketM
 
 /** Where a window starts: the intervals that start at or after it are in it. */
 export function emoteWindowFrom(data: Pick<HubEmoteMapData, 't0' | 't1'>, win: HubEmoteWindow): number {
+  if (isEmoteRange(win)) return Math.max(data.t0, win.from)
   return win === 'all' ? data.t0 : Math.max(data.t0, data.t1 - win * 60_000)
 }
+
+/** Where a window ends: the intervals that start before it are in it (a range's `to`, else the answer's end). */
+export function emoteWindowTo(data: Pick<HubEmoteMapData, 't1'>, win: HubEmoteWindow): number {
+  return isEmoteRange(win) ? Math.min(data.t1, win.to) : data.t1
+}
+
+/** In a window: an interval that starts at t. */
+const inWindow = (t: number, from: number, to: number) => t >= from && t < to
 
 /** The minutes a window covers: whole intervals, so 6h on 42-minute intervals is 5.6 h. */
 export function emoteWindowMinutes(data: Pick<HubEmoteMapData, 't0' | 't1' | 'bucketMinutes'>, win: HubEmoteWindow): number {
   const span = (data.t1 - data.t0) / 60_000
+  if (isEmoteRange(win)) return Math.max(0, (emoteWindowTo(data, win) - emoteWindowFrom(data, win)) / 60_000)
   return win === 'all' ? span : Math.min(span, Math.floor(win / data.bucketMinutes) * data.bucketMinutes)
 }
 
-/** "24 h", "1 h", "30 min", "6 days": the span a window covers. */
+/** "24 h", "1 h", "30 min", "6 days": the span a window covers; a range's own label ("3:00–4:00 PM"). */
 export function emoteWindowLabel(data: HubEmoteMapData, win: HubEmoteWindow): string {
+  if (isEmoteRange(win)) return win.label
   if (win === 'all') return data.windowLabel
   const m = emoteWindowMinutes(data, win)
   return m === 60 ? '1 h' : windowLabel(m, data.bucketMinutes)
 }
 
-/** "last 24 h", "last hour", "last 30 min": for the list, the tiles and the cards. */
+/** "last 24 h", "last hour", "last 30 min": for the list, the tiles and the cards; a range's label. */
 export function emoteWindowWords(data: HubEmoteMapData, win: HubEmoteWindow): string {
+  if (isEmoteRange(win)) return win.label
   return win !== 'all' && emoteWindowMinutes(data, win) === 60 ? 'last hour' : `last ${emoteWindowLabel(data, win)}`
+}
+
+/** "the last 24 h", "the last hour"; a range's label alone: for "in …", "Not in …", "Showing …". */
+export function emoteWindowThe(data: HubEmoteMapData, win: HubEmoteWindow): string {
+  return isEmoteRange(win) ? win.label : `the ${emoteWindowWords(data, win)}`
 }
 
 /* ---------- the layout (r4 A2; mockup emotemap-moments-r4) ---------- */
@@ -470,10 +501,41 @@ export function emoteWindowWords(data: HubEmoteMapData, win: HubEmoteWindow): st
  * Three fields: Twitch, 7TV, and BTTV with FFZ. Four provider hues fail the
  * colour-blind check once every field can touch every other; three pass.
  */
-export type EmoteField = 'twitch' | 'seventv' | 'other'
+export type EmoteField = 'twitch' | 'seventv' | 'other' | 'bttv' | 'ffz'
 export const EMOTE_FIELDS: readonly EmoteField[] = ['twitch', 'seventv', 'other']
-export const FIELD_NAMES: Record<EmoteField, string> = { twitch: 'Twitch', seventv: '7TV', other: 'BTTV & FFZ' }
+export const FIELD_NAMES: Record<EmoteField, string> = { twitch: 'Twitch', seventv: '7TV', other: 'BTTV & FFZ', bttv: 'BTTV', ffz: 'FFZ' }
 export const fieldOf = (prov: string): EmoteField => (prov === 'twitch' ? 'twitch' : prov === 'seventv' ? 'seventv' : 'other')
+
+/**
+ * The Emotes page's provider split: four fields, Twitch, 7TV, BTTV and FFZ, always in that order (each framed
+ * with its name and a second cue besides colour), then Other for an emote with no known provider.
+ */
+export const EMOTE_PROVIDERS: readonly EmoteField[] = ['twitch', 'seventv', 'bttv', 'ffz']
+const SPLIT_FIELDS: readonly EmoteField[] = [...EMOTE_PROVIDERS, 'other']
+export const splitFieldOf = (prov: string): EmoteField => (
+  prov === 'twitch' || prov === 'seventv' || prov === 'bttv' || prov === 'ffz' ? prov : 'other'
+)
+/** A field's name: "BTTV & FFZ" on the Hub's three fields, "Other" in the split. */
+export const emoteFieldName = (field: EmoteField, split = false) => (split && field === 'other' ? 'Other' : FIELD_NAMES[field])
+
+/** How the Emotes page cuts the map: four provider fields, and optionally one provider alone. */
+export interface EmoteMapCut { split?: boolean; only?: EmoteField | null }
+export const emoteCutKey = (cut: EmoteMapCut | null | undefined): string => (cut?.split || cut?.only ? `${cut.split ? 's' : ''}|${cut.only ?? ''}` : '')
+
+/** Each provider's emotes and uses in a window (the split's fields), and every use in it. */
+export function emoteProviderTotals(data: HubEmoteMapData, win: HubEmoteWindow): { by: Record<EmoteField, { n: number; v: number }>; total: number } {
+  const by = Object.fromEntries(SPLIT_FIELDS.map((f) => [f, { n: 0, v: 0 }])) as Record<EmoteField, { n: number; v: number }>
+  let total = 0
+  for (const a of data.emotes) {
+    const v = emoteMapValue(a, win, data)
+    if (!(v > 0)) continue
+    const g = by[splitFieldOf(a.prov)]!
+    g.n += 1
+    g.v += v
+    total += v
+  }
+  return { by, total }
+}
 
 /**
  * What a tile can hold (r5 C1, kept in r6): xl and l the picture over the name and the
@@ -542,6 +604,8 @@ export interface MapLayout {
   /** Emotes in this view. */
   count: number
   total: number
+  /** What the shares are of when it differs from total: every use in the window, when one provider is shown alone. */
+  shareTotal?: number
   /** Its rows of keys, for the next poll's sticky layout (M1). */
   memo: MapMemo
 }
@@ -569,6 +633,10 @@ export function emoteMapValue(a: HubEmoteAgg, win: HubEmoteWindow, data: Pick<Hu
   if (win === 'all') return a.c24
   const from = emoteWindowFrom(data, win)
   let v = 0
+  if (isEmoteRange(win)) {
+    for (const x of a.series) if (inWindow(x.t, from, win.to)) v += x.c
+    return v
+  }
   for (const x of a.series) if (x.t >= from) v += x.c
   return v
 }
@@ -577,9 +645,10 @@ export function emoteMapValue(a: HubEmoteAgg, win: HubEmoteWindow, data: Pick<Hu
 export function emoteInWindow(data: HubEmoteMapData, a: HubEmoteAgg, win: HubEmoteWindow): { v: number; peak: number; peakT: number; n: number; intervals: number } {
   if (win === 'all') return { v: a.c24, peak: a.peak, peakT: a.peakT, n: a.n, intervals: data.intervals }
   const from = emoteWindowFrom(data, win)
-  const out = { v: 0, peak: 0, peakT: 0, n: 0, intervals: data.times.filter((t) => t >= from).length }
+  const to = isEmoteRange(win) ? win.to : Infinity
+  const out = { v: 0, peak: 0, peakT: 0, n: 0, intervals: data.times.filter((t) => inWindow(t, from, to)).length }
   for (const x of a.series) {
-    if (x.t < from) continue
+    if (!inWindow(x.t, from, to)) continue
     out.v += x.c
     out.n += 1
     if (x.c > out.peak) {
@@ -594,22 +663,35 @@ export function emoteInWindow(data: HubEmoteMapData, a: HubEmoteAgg, win: HubEmo
  * The map's layout. Pass the last layout's memo to keep its rows (M1 sticky
  * rows, for a poll); without one it is a fresh squarify. Fields come out most
  * used first and tiles by field, then rank, however the rows fell.
+ * The Emotes page's cut: split lays out four provider fields in their fixed
+ * order (Twitch, 7TV, BTTV, FFZ, then Other); only keeps one provider's emotes,
+ * sized among themselves, while every share stays a share of all emote uses
+ * in the window (shareTotal).
  */
 export function emoteMapLayout(
   data: HubEmoteMapData, win: HubEmoteWindow, W: number, H: number, memo?: MapMemo | null, slack = EMOTE_STICKY_SLACK,
+  cut?: EmoteMapCut | null,
 ): MapLayout {
-  const ranked = data.emotes
+  const split = Boolean(cut?.split || cut?.only)
+  const fieldFor = split ? splitFieldOf : fieldOf
+  const every = data.emotes
     .map((a) => ({ a, v: emoteMapValue(a, win, data) }))
     .filter((x) => x.v > 0)
     .sort((x, y) => y.v - x.v || x.a.id.localeCompare(y.a.id))
+  const only = cut?.only ?? null
+  const ranked = only ? every.filter((x) => fieldFor(x.a.prov) === only) : every
   const total = ranked.reduce((s, x) => s + x.v, 0)
+  const of = only ? every.reduce((s, x) => s + x.v, 0) : total
   const out: MapLayout = { fields: [], tiles: [], ranked, count: ranked.length, total, memo: { fields: null, tiles: {} } }
+  if (only) out.shareTotal = of
   if (!ranked.length || W <= 0 || H <= 0 || total <= 0) return out
   const rank = new Map(ranked.map((x, i) => [x.a.id, i + 1]))
-  const groups = EMOTE_FIELDS.map((field) => {
-    const xs = ranked.filter((x) => fieldOf(x.a.prov) === field)
+  const groups = (split ? SPLIT_FIELDS : EMOTE_FIELDS).map((field) => {
+    const xs = ranked.filter((x) => fieldFor(x.a.prov) === field)
     return { field, xs, v: xs.reduce((s, x) => s + x.v, 0) }
-  }).filter((g) => g.v > 0).sort((p, q) => q.v - p.v)
+  }).filter((g) => g.v > 0)
+  // the split keeps its fixed order, so a provider stays where it was from one window to the next
+  if (!split) groups.sort((p, q) => q.v - p.v)
   const order = new Map(groups.map((g, i) => [g.field, i]))
   const scale = (W * H) / total
   const rect = { x: 0, y: 0, w: W, h: H }
@@ -617,7 +699,7 @@ export function emoteMapLayout(
   out.memo.fields = fieldRows.rows.map((row) => row.map((it) => it.key))
   for (const p of layRows(fieldRows.rows, rect)) {
     const { field, xs, v } = p.it.g
-    out.fields.push({ field, name: FIELD_NAMES[field], v, share: emoteSharePct((v / total) * 100), x: p.x, y: p.y, w: p.w, h: p.h })
+    out.fields.push({ field, name: emoteFieldName(field, split), v, share: emoteSharePct((v / of) * 100), x: p.x, y: p.y, w: p.w, h: p.h })
     // the field's frame takes its outer 4 px (none on a sliver); its tiles share what is inside
     const inset = p.w > 12 && p.h > 12 ? EMOTE_FIELD_INSET : 0
     const inner = { x: p.x + inset, y: p.y + inset, w: p.w - 2 * inset, h: p.h - 2 * inset }
@@ -629,7 +711,7 @@ export function emoteMapLayout(
     for (const t of layRows(tileRows.rows, inner)) {
       const x2 = t.it.x2
       out.tiles.push({
-        field, a: x2.a, v: x2.v, rank: rank.get(x2.a.id) ?? 0, share: emoteSharePct((x2.v / total) * 100),
+        field, a: x2.a, v: x2.v, rank: rank.get(x2.a.id) ?? 0, share: emoteSharePct((x2.v / of) * 100),
         // 2 px seams: each tile gives up 1 px on every side
         ...tileFace(t.w - 2, t.h - 2),
         x: t.x, y: t.y, w: t.w, h: t.h,
@@ -667,17 +749,21 @@ export const EMOTE_FADE_JUMP = 0.45
 
 /* ---------- M1 motion (10-31 board): how the map gets from one layout to the next ---------- */
 
-export type MapMove = 'first' | 'glide' | 'fade' | 'still'
+export type MapMove = 'first' | 'glide' | 'fade' | 'still' | 'reflow'
 export interface MapLayer { gen: number; layout: MapLayout; out?: boolean }
 export interface MapShown {
   data: HubEmoteMapData
   win: HubEmoteWindow
+  /** The Emotes page's cut (emoteCutKey); none on the Hub. */
+  cut?: string
   W: number
   H: number
   /** The live layer last; a fade keeps the layer it replaces before it until that has faded out. */
   layers: MapLayer[]
   /** Tiles a glide drops: they fade out where they were. */
   gone: MapTile[]
+  /** Frames a re-flow drops: they fade out where they were. */
+  goneFields?: MapField[]
   move: MapMove
   /** The layout a glide starts from. */
   from: MapLayout | null
@@ -694,49 +780,69 @@ export interface MapShown {
  * before its height settles). That is still (dragging a window lays the map out
  * every frame), unless asked to glide (Taller map). Reduced motion is always
  * still; the first layout with tiles fades in.
+ * The Emotes page (reflow): another window, range or provider re-flows the
+ * same layer instead of fading, so the tiles both layouts have can glide to
+ * their new place; the named tiles that leave (at most EMOTE_REFLOW_GONE) and
+ * the frames that leave fade where they were, smaller ones just go. Under
+ * reduced motion that is a fade instead of a glide, which the site's
+ * reduced-motion rule (theme.ts) plays instantly.
  */
 export function emoteMapNext(
   prev: MapShown | null, data: HubEmoteMapData, win: HubEmoteWindow, W: number, H: number,
-  opts: { reduce?: boolean; glideResize?: boolean } = {},
+  opts: { reduce?: boolean; glideResize?: boolean; reflow?: boolean; cut?: EmoteMapCut | null } = {},
 ): MapShown {
   const tid = (prev?.tid ?? 0) + 1
+  const cut = opts.cut ?? null
+  const ck = emoteCutKey(cut)
+  const shown = (s: MapShown): MapShown => (ck ? { ...s, cut: ck } : s)
   const live = prev?.layers[prev.layers.length - 1]
   if (!prev || !live?.layout.tiles.length) {
     const gen = (prev?.gen ?? 0) + 1
-    return { data, win, W, H, layers: [{ gen, layout: emoteMapLayout(data, win, W, H) }], gone: [], move: 'first', from: null, gen, tid }
+    return shown({ data, win, W, H, layers: [{ gen, layout: emoteMapLayout(data, win, W, H, null, undefined, cut) }], gone: [], move: 'first', from: null, gen, tid })
   }
   let layout: MapLayout
   let move: MapMove
-  if (prev.win !== win) {
-    layout = emoteMapLayout(data, win, W, H)
-    move = 'fade'
+  if (!sameEmoteWindow(prev.win, win) || (prev.cut ?? '') !== ck) {
+    layout = emoteMapLayout(data, win, W, H, null, undefined, cut)
+    move = opts.reflow ? 'reflow' : 'fade'
   } else if (prev.W !== W || prev.H !== H) {
-    layout = emoteMapLayout(data, win, W, H)
+    layout = emoteMapLayout(data, win, W, H, null, undefined, cut)
     move = opts.glideResize ? 'glide' : 'still'
   } else {
-    layout = emoteMapLayout(data, win, W, H, live.layout.memo)
+    layout = emoteMapLayout(data, win, W, H, live.layout.memo, undefined, cut)
     if (emoteMapDrift(live.layout.tiles, layout.tiles).jump > EMOTE_FADE_JUMP) {
-      layout = emoteMapLayout(data, win, W, H)
-      move = 'fade'
+      layout = emoteMapLayout(data, win, W, H, null, undefined, cut)
+      move = opts.reflow ? 'reflow' : 'fade'
     } else move = 'glide'
   }
-  if (opts.reduce || !layout.tiles.length) move = 'still'
+  if (!layout.tiles.length) move = 'still'
+  else if (opts.reduce) move = move === 'reflow' ? 'fade' : 'still'
   const fading = prev.layers.filter((l) => l.out)
   if (move === 'fade') {
     const gen = prev.gen + 1
-    return { data, win, W, H, layers: [...fading, { ...live, out: true }, { gen, layout }], gone: [], move, from: null, gen, tid }
+    return shown({ data, win, W, H, layers: [...fading, { ...live, out: true }, { gen, layout }], gone: [], move, from: null, gen, tid })
   }
   const ids = new Set(layout.tiles.map((t) => t.a.id))
-  return {
+  const left = move === 'glide' || move === 'reflow' ? live.layout.tiles.filter((t) => !ids.has(t.a.id)) : []
+  const next: MapShown = {
     data, win, W, H,
     layers: [...fading, { gen: live.gen, layout }],
-    gone: move === 'glide' ? live.layout.tiles.filter((t) => !ids.has(t.a.id)) : [],
+    // a re-flow lets only the named tiles fade out: hundreds of dots fading would cost more than they say
+    gone: move === 'reflow' ? left.filter((t) => t.name).sort((p, q) => q.w * q.h - p.w * p.h).slice(0, EMOTE_REFLOW_GONE) : left,
     move,
-    from: move === 'glide' ? live.layout : null,
+    from: move === 'glide' || move === 'reflow' ? live.layout : null,
     gen: prev.gen,
     tid,
   }
+  if (move === 'reflow') {
+    const fields = new Set(layout.fields.map((f) => f.field))
+    next.goneFields = live.layout.fields.filter((f) => !fields.has(f.field))
+  }
+  return shown(next)
 }
+
+/** A re-flow fades out at most this many leaving named tiles. */
+export const EMOTE_REFLOW_GONE = 60
 
 /**
  * M1's glide: a damped spring's progress (ω 13/s, ζ 0.8, about 1.5% over)
@@ -914,27 +1020,38 @@ export function paceHeat(a: Pick<HubEmoteAgg, 'c24' | 'c1h' | 'pace'>): PaceHeat
 }
 
 /**
- * "120 emotes · sized by uses · last 24 h". A chip under a day gives its clock
+ * "120 emotes · sized by uses · last 24 h"; one provider alone says its shares
+ * are still of every emote use ("12 BTTV emotes · shares of all emote uses ·
+ * last 24 h"), on the same line so nothing above the map moves when it is
+ * picked. A chip under a day gives its clock
  * span, since its cut lands on interval edges (the 24h chip of a 7-day answer,
  * 23.8 h on 42-minute intervals, still reads "last 24 h"). While the backend
  * serves its live-pool fallback the line says the longer history is behind
  * instead (IRC-2 pick A's words), then the span.
  */
-export function emoteMapMeta(data: HubEmoteMapData, layout: MapLayout, win: HubEmoteWindow, behind?: string | null): string {
-  const span = win !== 'all' && win < 1440
-    ? hubClockRange(data.t1 - emoteWindowMinutes(data, win) * 60_000, data.t1)
-    : emoteWindowWords(data, win)
-  return behind ? `${behind} · ${span}` : `${formatHubInt(layout.count)} ${layout.count === 1 ? 'emote' : 'emotes'} · sized by uses · ${span}`
+export function emoteMapMeta(data: HubEmoteMapData, layout: MapLayout, win: HubEmoteWindow, behind?: string | null, provider?: string | null): string {
+  const span = isEmoteRange(win)
+    ? win.label
+    : win !== 'all' && win < 1440
+      ? hubClockRange(data.t1 - emoteWindowMinutes(data, win) * 60_000, data.t1)
+      : emoteWindowWords(data, win)
+  const what = `${provider ? `${provider} ` : ''}${layout.count === 1 ? 'emote' : 'emotes'}`
+  return behind ? `${behind} · ${span}` : `${formatHubInt(layout.count)} ${what} · ${provider ? 'shares of all emote uses' : 'sized by uses'} · ${span}`
 }
 
-export function emoteMapTip(data: HubEmoteMapData): string {
+export function emoteMapTip(data: HubEmoteMapData, split = false): string {
   return `The hub sends each ${data.bucketMinutes}-minute interval’s top 10 emotes with their counts (${data.intervals} intervals here). The map adds them up: ${formatHubInt(data.emotes.length)} different emotes made a top 10 in the last ${data.windowLabel}. `
     + 'Uses outside an emote’s top-10 intervals are not sent, so smaller emotes count low'
     + (data.cover != null ? `; the lists hold about ${Math.round(data.cover)}% of all emote uses` : '') + '. '
-    + (data.paceOk
-      ? `A tile’s colour is its last hour (the last ${data.lastHourIntervals} intervals) against its own ${data.windowLabel} pace, counted the same way: orange is taking off, blue is cooling, plain is about its pace or under ${PACE_HEAT_MIN_USES} uses. In the list, ↗ and ↘ give the same. The frames are the providers (BTTV and FFZ share one). `
-      : 'The three colours are the providers (BTTV and FFZ share one). ')
-    + 'Size is uses; the share is of everything on the map. Every emote is on it: scroll or pinch over the map to zoom in, drag to move, double-click to zoom in or out. '
+    + (split
+      ? 'The frames are the providers, each named: Twitch, 7TV, BTTV (a double line) and FFZ (dashed). '
+        + (data.paceOk ? `Colour Pace tints a tile by its last hour (the last ${data.lastHourIntervals} intervals) against its own ${data.windowLabel} pace: orange is taking off, blue is cooling, plain is about its pace or under ${PACE_HEAT_MIN_USES} uses. ` : '')
+        + 'Size is uses; a share is of all emote uses in the window, also when one provider is shown alone. '
+      : (data.paceOk
+        ? `A tile’s colour is its last hour (the last ${data.lastHourIntervals} intervals) against its own ${data.windowLabel} pace, counted the same way: orange is taking off, blue is cooling, plain is about its pace or under ${PACE_HEAT_MIN_USES} uses. In the list, ↗ and ↘ give the same. The frames are the providers (BTTV and FFZ share one). `
+        : 'The three colours are the providers (BTTV and FFZ share one). ')
+        + 'Size is uses; the share is of everything on the map. ')
+    + 'Every emote is on it: scroll or pinch over the map to zoom in, drag to move, double-click to zoom in or out. '
     + 'The window chips add up only the last intervals of the same lists. '
     + 'Click an emote to see its uses per interval, the busiest one marked, and the streams in that interval that had it in their top 3.'
 }
@@ -956,15 +1073,17 @@ export interface EmoteSpike {
 
 export function emoteSpike(data: HubEmoteMapData, a: HubEmoteAgg, win: HubEmoteWindow): EmoteSpike {
   const slot = data.bucketMinutes * 60_000
-  const n = Math.max(1, Math.round(emoteWindowMinutes(data, win) / data.bucketMinutes))
-  const start = data.t1 - n * slot
+  const range = isEmoteRange(win)
+  const n = Math.max(1, (range ? Math.ceil : Math.round)(emoteWindowMinutes(data, win) / data.bucketMinutes))
   const from = emoteWindowFrom(data, win)
+  const to = range ? win.to : Infinity
+  const start = range ? from : data.t1 - n * slot
   const at = (t: number) => Math.min(n - 1, Math.max(0, Math.floor((t - start) / slot)))
   const bars: Array<number | null | undefined> = Array.from({ length: n }, () => undefined)
-  for (const t of data.times) if (t >= from) bars[at(t)] = null
+  for (const t of data.times) if (inWindow(t, from, to)) bars[at(t)] = null
   const starts: number[] = []
   for (const x of a.series) {
-    if (x.t < from) continue
+    if (!inWindow(x.t, from, to)) continue
     const i = at(x.t)
     bars[i] = (bars[i] ?? 0) + x.c
     starts[i] = x.t
@@ -1489,8 +1608,16 @@ export function emoteDayGrid(points: readonly HubActivityPoint[], data: HubEmote
     if (p.t < first) first = p.t
     if (win === 'all' && p.bucketComplete === true && p.t + slot > end) end = p.t + slot
   }
-  const all = Math.max(1, Math.round((end - first) / slot))
-  const n = win === 'all' ? all : Math.max(1, Math.min(all, Math.floor(win / bm)))
+  let n: number
+  if (isEmoteRange(win)) {
+    // a range: its own intervals, from its start (or the first point) to its end (or the answer's)
+    const from = Math.max(first, win.from)
+    end = Math.max(from + slot, Math.min(end, win.to))
+    n = Math.max(1, Math.ceil((end - from) / slot))
+  } else {
+    const all = Math.max(1, Math.round((end - first) / slot))
+    n = win === 'all' ? all : Math.max(1, Math.min(all, Math.floor(win / bm)))
+  }
   const start = end - n * slot
   const bySlot: HubActivityPoint[][] = Array.from({ length: n }, () => [])
   for (const p of points) {

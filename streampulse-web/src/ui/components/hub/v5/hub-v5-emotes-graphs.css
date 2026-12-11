@@ -1,0 +1,233 @@
+/*
+ * The Emotes page's two graphs (mock e-emotes .x-two / .g): "Big or rising" and "Rank through the day".
+ * On the hub's tokens (hub-d3-tokens.css). Provider colours are the map's (--emp-prov-*,
+ * hub-v5-emotes-map.css, on .hv5-emp); the fallbacks are the same values for a page without it. Pace colours
+ * are the hub's (--hv5-rise, --hv5-cool), as on Trending. No text under 12 px. The page places the section
+ * (.hv5-emp-graphs, hub-v5-emotes-page.css).
+ * Motion: the bars grow from the left and the lines draw in once, on first view; new data glides the bars,
+ * marks and line ends to their new places. Nothing loops. Reduced motion: none of it; highlights still change.
+ */
+.hv5-eg { container: hv5eg / inline-size; min-width: 0; }
+.hub-v5 .hv5-eg :is(*, *::before, *::after) { box-sizing: border-box; }
+.hub-v5 .hv5-eg :is(h2, p, ol) { margin: 0; }
+.hub-v5 .hv5-eg img { display: block; }
+.hub-v5 .hv5-eg button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+
+/* one column; two side by side once each card has room for its plot (about a 900 px window) */
+.hv5-eg-two { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+@container hv5eg (min-width: 760px) {
+  .hv5-eg-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.hub-v5 .hv5-eg-card {
+  min-width: 0;
+  padding: 16px 18px 14px;
+  border: 1px solid var(--sp-line);
+  border-radius: var(--sp-r);
+  background: var(--sp-panel);
+}
+@media (max-width: 719px) {
+  .hub-v5 .hv5-eg-card { padding: 14px 12px 10px; }
+}
+.hub-v5 .hv5-eg-card h2 {
+  font: 600 16px/22px var(--sp-font);
+  letter-spacing: -0.01em;
+  color: var(--sp-text-1);
+}
+.hub-v5 .hv5-eg .hv5-eg-sub { margin-top: 2px; font: 400 13px/18px var(--sp-font); color: var(--sp-text-3); }
+.hv5-eg-body { position: relative; min-width: 0; margin-top: 8px; }
+
+/* the readout: the mark pointed at, or what pointing does. Both sit in one cell, so a hint that wraps (a phone)
+   sets the height for both and the plot never moves under the pointer. */
+.hv5-eg-ro {
+  display: grid;
+  align-items: center;
+  min-width: 0;
+  min-height: 28px;
+  font: 500 13px/18px var(--sp-font);
+  font-variant-numeric: tabular-nums;
+  color: var(--sp-text-1);
+}
+.hv5-eg-ro > * { grid-area: 1 / 1; min-width: 0; }
+.hv5-eg-ro-on { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.hv5-eg-ro[data-on] .hv5-eg-ro-hint { visibility: hidden; }
+.hv5-eg-im { display: block; flex: none; }
+.hv5-eg-im img { width: 100%; height: 100%; object-fit: contain; }
+.hv5-eg-ro-n { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.hv5-eg-ro-n small { margin-left: 6px; font: 500 12px/16px var(--sp-font); color: var(--sp-text-3); }
+.hv5-eg-ro-v { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--sp-text-2); }
+.hv5-eg-ro .hv5-eg-pc { flex: none; }
+.hv5-eg-ro-hint { padding: 2px 0; font: 400 12px/16px var(--sp-font); color: var(--sp-text-3); text-wrap: pretty; }
+
+/* the rank plot: the svg draws, the buttons over it are what the keyboard and a screen reader reach */
+.hv5-eg-plot { position: relative; height: 320px; touch-action: pan-y; -webkit-tap-highlight-color: transparent; }
+.hv5-eg-plot[data-hover] { cursor: pointer; }
+.hv5-eg-svg { position: absolute; inset: 0; display: block; overflow: visible; }
+.hv5-eg-skel { height: 320px; border-radius: var(--sp-r); background: var(--sp-raised); }
+.hub-v5 .hv5-eg .hv5-eg-none { padding: 12px 0 8px; font: 400 13px/18px var(--sp-font); color: var(--sp-text-2); }
+
+/* a mark wears its provider's colour */
+.hv5-eg [data-prov] { --pc: var(--sp-step-1); }
+.hv5-eg [data-prov="twitch"] { --pc: var(--emp-prov-twitch, #3987e5); }
+.hv5-eg [data-prov="seventv"] { --pc: var(--emp-prov-seventv, #d95926); }
+.hv5-eg [data-prov="bttv"] { --pc: var(--emp-prov-bttv, #199e70); }
+.hv5-eg [data-prov="ffz"] { --pc: var(--emp-prov-ffz, #e3c75a); }
+
+/* axes: recessive */
+.hv5-eg-tx { fill: var(--sp-text-3); font: 500 12px/16px var(--sp-font); font-variant-numeric: tabular-nums; }
+.hv5-eg-grid { stroke: var(--sp-line); stroke-width: 1; }
+
+/* ---------- Big or rising: one bar per emote, a long bar is big, a warm end is rising ---------- */
+/* the key: what the bar, the mark and the two colours mean */
+.hub-v5 .hv5-eg .hv5-eg-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0 0 6px;
+  font: 400 12px/16px var(--sp-font);
+  color: var(--sp-text-3);
+}
+.hv5-eg-key span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.hv5-eg-key i { display: block; flex: none; width: 14px; height: 8px; border-radius: 1px; }
+.hv5-eg-key .hv5-eg-k-bar { background: var(--sp-step-2); }
+.hv5-eg-key .hv5-eg-k-mk { width: 2px; height: 14px; background: var(--sp-text-1); }
+.hv5-eg-key .hv5-eg-k-up { background: var(--hv5-rise, #d9733a); }
+.hv5-eg-key .hv5-eg-k-dn { background: color-mix(in oklab, var(--hv5-cool, #5a8be8) 42%, transparent); }
+.hub-v5 .hv5-eg-bars ol { padding: 0; list-style: none; }
+/* a row is the button: its picture, its name, the track, its uses this hour and its change; the hover fill
+   reaches into the card's padding, so the row's content stays on the card's edges */
+.hub-v5 .hv5-eg .hv5-eg-row {
+  --row-bg: var(--sp-panel);
+  display: grid;
+  grid-template-columns: 20px minmax(0, 104px) minmax(0, 1fr) minmax(56px, auto) 64px;
+  align-items: center;
+  gap: 10px;
+  width: calc(100% + 12px);
+  height: 28px;
+  margin: 0 -6px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--row-bg);
+  font: 500 13px/18px var(--sp-font);
+  color: var(--sp-text-2);
+  text-align: left;
+  transition: color var(--sp-dur-quick, 140ms) var(--sp-ease), background-color var(--sp-dur-quick, 140ms) var(--sp-ease);
+}
+.hub-v5 .hv5-eg .hv5-eg-row:is(:hover, [data-lit]) { --row-bg: var(--sp-raised); color: var(--sp-text-1); }
+.hub-v5 .hv5-eg .hv5-eg-row:focus-visible { outline: 2px solid var(--sp-focus); outline-offset: 0; }
+.hv5-eg-rn { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.hv5-eg-rv { justify-self: end; font-variant-numeric: tabular-nums; color: var(--sp-text-1); }
+/* the change in the map's pace colours, as on Trending: warm rising, cool cooling */
+.hv5-eg-pc { justify-self: end; font: 600 12px/16px var(--sp-font); font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--sp-text-3); }
+.hv5-eg-pc[data-dir="up"] { color: var(--hv5-rise, #d9733a); }
+.hv5-eg-pc[data-dir="dn"] { color: var(--hv5-cool, #5a8be8); }
+/* the track: every part spans it and is scaled or moved along it, so a change glides */
+.hv5-eg-track { position: relative; height: 16px; }
+.hv5-eg-fill { position: absolute; inset: 0; transform-origin: left center; transition: opacity var(--sp-dur-quick, 140ms) var(--sp-ease); }
+.hv5-eg-fill i { position: absolute; top: 3px; left: 0; width: 100%; height: 10px; transform-origin: left center; }
+.hv5-eg-fill .hv5-eg-base { background: var(--sp-step-2); }
+.hv5-eg-fill .hv5-eg-up { background: var(--hv5-rise, #d9733a); }
+.hv5-eg-fill .hv5-eg-dn { background: color-mix(in oklab, var(--hv5-cool, #5a8be8) 42%, transparent); }
+/* its own pace: a 2 px mark, drawn by the part's ::before so the part can move along the track */
+.hv5-eg-fill .hv5-eg-mk { top: 0; height: 16px; }
+.hv5-eg-fill .hv5-eg-mk::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -1px;
+  width: 2px;
+  height: 16px;
+  border-radius: 1px;
+  background: var(--sp-text-1);
+  box-shadow: 0 0 0 1px var(--row-bg);
+}
+/* a bar past the scale: a slanted break near its end, its figure says how many */
+.hv5-eg-fill .hv5-eg-cut { top: 1px; left: auto; right: 10px; width: 5px; height: 14px; background: var(--row-bg); transform: skewX(-20deg); }
+.hv5-eg-bars[data-lit] .hv5-eg-row:not([data-lit]) :is(.hv5-eg-fill, .hv5-eg-im) { opacity: 0.4; }
+/* a narrow card: the name and the bar keep the room, the change steps aside (the readout still says it) */
+@container hv5eg (max-width: 479px) {
+  .hub-v5 .hv5-eg .hv5-eg-row { grid-template-columns: 20px minmax(0, 88px) minmax(0, 1fr) minmax(52px, auto); gap: 8px; }
+  .hv5-eg-row .hv5-eg-pc { display: none; }
+}
+
+
+/* Rank through the day: thin grey lines, straight from hour to hour (mock .bl), only while a line ranks; it
+   enters and leaves the ranks faint and dashed, and nothing runs along the "lower" row. The one pointed at is
+   in its provider's colour on top; the names and the end dots carry each line's identity at rest */
+.hv5-eg-line {
+  fill: none;
+  stroke: var(--sp-step-3);
+  stroke-width: 1.5px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.hv5-eg-line.hv5-eg-line-top { stroke: var(--pc); stroke-width: 3px; }
+.hv5-eg-edge {
+  fill: none;
+  stroke: var(--sp-step-3);
+  stroke-width: 1.25px;
+  stroke-dasharray: 3 4;
+  opacity: 0.55;
+}
+.hv5-eg-edge.hv5-eg-line-top { stroke: var(--pc); stroke-width: 2px; opacity: 0.9; }
+.hv5-eg-end { rx: 4px; fill: var(--pc); stroke: var(--sp-panel); stroke-width: 2px; transition: opacity var(--sp-dur-quick, 140ms) var(--sp-ease); }
+/* the map's provider marks (hub-v5-emotes-map.css): Twitch and 7TV a dot, BTTV a ring, FFZ a square */
+.hv5-eg-end[data-prov="bttv"] { fill: var(--sp-panel); stroke: var(--pc); stroke-width: 2.5px; }
+.hv5-eg-end[data-prov="ffz"] { rx: 1.5px; }
+.hv5-eg-plot[data-lit] .hv5-eg-end:not([data-lit]) { opacity: 0.35; }
+.hv5-eg-at { fill: var(--pc); stroke: var(--sp-text-1); stroke-width: 2px; }
+.hv5-eg-cross { stroke: var(--sp-text-3); stroke-width: 1; stroke-dasharray: 2 3; opacity: 0.6; }
+/* the names at the lines' right ends: each a button that opens its emote on the map */
+.hv5-eg-bl {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 4px;
+  border-radius: 4px;
+  font: 500 12px/16px var(--sp-font);
+  color: var(--sp-text-2);
+  text-align: left;
+  transition: color var(--sp-dur-quick, 140ms) var(--sp-ease), background-color var(--sp-dur-quick, 140ms) var(--sp-ease);
+}
+/* a 24 px tall hit area, drawn by nothing (call 34): the names end on rows about 25 px apart, so no two meet */
+.hv5-eg-bl::after { content: ''; position: absolute; inset: -1px 0; }
+.hv5-eg-bl span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hub-v5 .hv5-eg .hv5-eg-bl:is(:hover, [data-lit]) { color: var(--sp-text-1); background: var(--sp-raised); }
+.hub-v5 .hv5-eg .hv5-eg-bl:focus-visible { outline: 2px solid var(--sp-focus); outline-offset: 0; }
+
+
+/* ---------- motion ---------- */
+@keyframes hv5-eg-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes hv5-eg-grow { from { transform: scaleX(0); } }
+@keyframes hv5-eg-fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  /* waiting for the first view: nothing drawn yet */
+  .hv5-eg-bars[data-enter="wait"] .hv5-eg-fill { transform: scaleX(0); }
+  .hv5-eg-plot[data-enter="wait"] :is(.hv5-eg-edge, .hv5-eg-end, .hv5-eg-bl) { opacity: 0; }
+  .hv5-eg-plot[data-enter="wait"] .hv5-eg-line { stroke-dasharray: 1; stroke-dashoffset: 1; }
+  /* the first view: the bars grow from the left, top to bottom; the lines draw in, then the names and the ways in and out */
+  .hv5-eg-bars[data-enter="run"] .hv5-eg-fill { animation: hv5-eg-grow 560ms var(--sp-ease) var(--d, 0ms) backwards; }
+  .hv5-eg-plot[data-enter="run"] .hv5-eg-line { stroke-dasharray: 1; animation: hv5-eg-draw 600ms var(--sp-ease) both; }
+  .hv5-eg-plot[data-enter="run"] :is(.hv5-eg-edge, .hv5-eg-end, .hv5-eg-bl) { animation: hv5-eg-fade 240ms var(--sp-ease) 420ms backwards; }
+  /* new data: the bars and marks glide to their new lengths and places (a resize lays out still) */
+  .hv5-eg-bars[data-move="glide"] .hv5-eg-fill i { transition: transform 280ms var(--sp-ease); }
+  .hv5-eg-plot[data-move="glide"] :is(.hv5-eg-end, .hv5-eg-bl) {
+    transition-property: transform, opacity, color, background-color, fill;
+    transition-duration: 280ms, var(--sp-dur-quick, 140ms), var(--sp-dur-quick, 140ms), var(--sp-dur-quick, 140ms), var(--sp-dur-quick, 140ms);
+    transition-timing-function: var(--sp-ease);
+  }
+  .hv5-eg-plot[data-move="glide"] :is(.hv5-eg-line, .hv5-eg-edge) { transition: d 280ms var(--sp-ease); }
+}

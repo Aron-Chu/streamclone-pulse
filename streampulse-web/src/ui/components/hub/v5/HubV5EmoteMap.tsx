@@ -41,6 +41,7 @@ import { HubToggletip } from '../d3/HubToggletip'
 import { HubV5Icon } from './HubV5Icon'
 import { GameArt } from './HubV5Rack'
 import {
+  EMOTE_PROVIDERS,
   EMOTE_ZOOM_MAX,
   MAP_VIEW_1X,
   NO_TILE_FITS,
@@ -69,10 +70,17 @@ import {
   emoteTintFromPixels,
   emoteTintRamp,
   emotePerMinute,
+  emoteCutKey,
+  emoteFieldName,
+  emoteProviderTotals,
+  emoteWindowKey,
+  emoteWindowThe,
   emoteWindowWords,
   fieldMapView,
   findMapEmote,
+  isEmoteRange,
   isSameEmote,
+  sameEmoteWindow,
   keepEmoteMapData,
   mapViewShowing,
   nearestTile,
@@ -87,6 +95,9 @@ import {
   type DayCell,
   type DayGrid,
   type EmoteChange,
+  type EmoteField,
+  type EmoteMapCut,
+  type EmoteMapRange,
   type HubEmoteAgg,
   type HubEmoteMapData,
   type HubEmoteWindow,
@@ -305,9 +316,14 @@ interface TileLayerProps {
   ringIds: ReadonlySet<string> | null
   heat: boolean
   animatedSet: ReadonlySet<string>
-  words: string
+  /** "in the last 24 h"; "in 3:00–4:00 PM" for a range. */
+  inWords: string
+  /** "of the map"; "of all emote uses" while one provider is shown alone. */
+  shareWords: string
   hourOk: boolean
   windowLabel: string
+  /** Frames a re-flow dropped: they fade where they were. */
+  goneFields?: readonly MapField[]
 }
 
 /**
@@ -317,16 +333,16 @@ interface TileLayerProps {
 const TileLayer = memo(function TileLayer(props: TileLayerProps) {
   const kept = useRef(props)
   if (!props.out) kept.current = props
-  const { gen, layout, gone, fits, playing, hoverId, tabId, selId, foundId, ringIds, heat, animatedSet, words, hourOk, windowLabel } = props.out ? kept.current : props
+  const { gen, layout, gone, fits, playing, hoverId, tabId, selId, foundId, ringIds, heat, animatedSet, inWords, shareWords, hourOk, windowLabel, goneFields } = props.out ? kept.current : props
   const out = props.out
   const labels = useMemo(() => {
     const m = new Map<string, string>()
     for (const t of [...layout.tiles, ...gone]) {
       const a = t.a
-      m.set(a.id, `#${t.rank} ${a.e.name}, ${providerName(a.prov)}, ${formatHubInt(t.v)} uses in the ${words}, ${t.share} of the map${hourOk ? `, ${emoteChange(a, windowLabel).words}` : ''}.`)
+      m.set(a.id, `#${t.rank} ${a.e.name}, ${providerName(a.prov)}, ${formatHubInt(t.v)} uses ${inWords}, ${t.share} ${shareWords}${hourOk ? `, ${emoteChange(a, windowLabel).words}` : ''}.`)
     }
     return m
-  }, [layout, gone, words, hourOk, windowLabel])
+  }, [layout, gone, inWords, shareWords, hourOk, windowLabel])
   const tile = (t: MapTile, isGone: boolean) => (
     <Tile
       key={t.a.id}
@@ -345,6 +361,9 @@ const TileLayer = memo(function TileLayer(props: TileLayerProps) {
   )
   return (
     <div className="hv5-em-ly" data-gen={gen} data-out={out || undefined} aria-hidden={out || undefined}>
+      {goneFields?.map((f) => (
+        <div key={`out:${f.field}`} className="hv5-em-ff" data-field={f.field} data-out="" style={cellStyle(f)} aria-hidden="true" />
+      ))}
       {layout.fields.map((f) => (
         <div key={f.field} className="hv5-em-ff" data-field={f.field} style={cellStyle(f)} aria-hidden="true" />
       ))}
@@ -410,7 +429,165 @@ function glideLayer(cam: HTMLElement, from: MapLayout, to: MapLayer, v: MapView,
   return out
 }
 
-function EmoteCard({ a, data, win, total }: { a: HubEmoteAgg; data: HubEmoteMapData; win: HubEmoteWindow; total: number }) {
+/** The Emotes page's re-flow: the named tiles glide this long, on the page's arrival curve, inside Play the day's 1.2 s step. */
+const REFLOW_MS = 450
+const REFLOW_EASE = 'cubic-bezier(0.16, 1, 0.3, 1)'
+/** At most this many named tiles (the biggest) glide; every other tile snaps. */
+const REFLOW_NAMED = 60
+/** A named tile or a frame that arrives fades in while the leavers fade out (140 ms in the page CSS), so the map is never blank. */
+const REFLOW_IN_MS = 200
+/** A field frame that moves more than this many px, or grows or shrinks by more than REFLOW_REFRAME, takes its smaller tiles' settle fade; otherwise they snap. */
+const REFLOW_REFRAME_PX = 24
+const REFLOW_REFRAME = 1.25
+/** A named tile's content scales from the old picture's size to the new one's, never by more than this either way. */
+const REFLOW_CONTENT_MAX = 2
+
+/** One glide: the rect it left, the rect it is going to, and its animation, so a new layout can start from where it is. */
+interface Flight { a: Rect; b: Rect; anim: Animation }
+
+/** The re-flow that last touched an element: a cancelled glide's late cleanup must not undo the next one's. */
+const reflowOwner = new WeakMap<Element, Animation>()
+/** Alternates each re-flow, so a tile that snaps twice in a row starts its settle fade again (see hub-v5-emotes-map.css). */
+let settleTurn: 'a' | 'b' = 'a'
+
+/** Where a glide is now: its eased progress between the two rects. */
+function flightAt(f: Flight): Rect {
+  if (f.anim.playState === 'finished') return f.b
+  const p = f.anim.effect?.getComputedTiming().progress
+  if (p == null) return f.a
+  const at = (x: number, y: number) => x + (y - x) * p
+  return { x: at(f.a.x, f.b.x), y: at(f.a.y, f.b.y), w: at(f.a.w, f.b.w), h: at(f.a.h, f.b.h) }
+}
+
+/**
+ * The Emotes page's re-flow (FLIP, like M1's glide): the layer is the same, so
+ * each tile already sits in its new place. The named tiles (the biggest
+ * REFLOW_NAMED that show a name) and the frames glide from where they were,
+ * or from where an interrupted glide has them now; the plate morphs, the
+ * content slides and scales evenly with it from the old picture's size to the
+ * new one's (a name never stretches, never blinks out and never shrinks past
+ * reading), and a gliding tile rides above the rest, a shrinking one highest.
+ * What arrives fades in while the leavers fade out. A smaller tile in a frame
+ * that moves or resizes a lot snaps to its place hidden and fades in on that
+ * beat, so it never sits outside a frame that is still on its way; in a frame
+ * that barely moves it just snaps. Transform and opacity only; will-change
+ * only while a glide runs. The field labels slide with their frames.
+ */
+function reflowLayer(
+  cam: HTMLElement, labels: ParentNode | null, from: MapLayout, to: MapLayer, iz: number,
+  mid: ReadonlyMap<string, Rect>, flights: Map<string, Flight>,
+  fitsWas: ReadonlyMap<string, TileFit>, fitsNow: ReadonlyMap<string, TileFit>,
+): Animation[] {
+  flights.clear()
+  const layer = cam.querySelector<HTMLElement>(`.hv5-em-ly[data-gen="${to.gen}"]`)
+  if (!layer || typeof layer.animate !== 'function') return []
+  const out: Animation[] = []
+  const glide: KeyframeAnimationOptions = { duration: REFLOW_MS, easing: REFLOW_EASE }
+  const arrive: KeyframeAnimationOptions = { duration: REFLOW_IN_MS, easing: 'ease-out', fill: 'backwards' }
+  const moved = (a: Rect, b: Rect) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y), Math.abs(a.w - b.w), Math.abs(a.h - b.h)) >= 0.5
+  const morph = (a: Rect, b: Rect) => `translate(${a.x - b.x}px, ${a.y - b.y}px) scale(${Math.max(0.01, (a.w - 2 * iz) / Math.max(iz, b.w - 2 * iz))}, ${Math.max(0.01, (a.h - 2 * iz) / Math.max(iz, b.h - 2 * iz))})`
+  const clampScale = (s: number) => Math.min(REFLOW_CONTENT_MAX, Math.max(1 / REFLOW_CONTENT_MAX, s))
+  const run = (el: HTMLElement, frames: Keyframe[], opts: KeyframeAnimationOptions, key?: string, a?: Rect, b?: Rect, lift?: HTMLElement, over?: boolean) => {
+    el.style.willChange = 'transform, opacity'
+    const anim = el.animate(frames, opts)
+    reflowOwner.set(el, anim)
+    if (lift) {
+      lift.dataset.glide = over ? 'over' : ''
+      reflowOwner.set(lift, anim)
+    }
+    const done = () => {
+      if (reflowOwner.get(el) === anim) el.style.willChange = ''
+      if (lift && reflowOwner.get(lift) === anim) delete lift.dataset.glide
+    }
+    anim.finished.then(done, done)
+    if (key && a && b) flights.set(key, { a, b, anim })
+    out.push(anim)
+  }
+  const tiles = new Map<string, HTMLElement>()
+  const frames = new Map<string, HTMLElement>()
+  for (const el of layer.children) {
+    if (!(el instanceof HTMLElement) || el.dataset.out != null) continue
+    if (el.dataset.eid) tiles.set(el.dataset.eid, el)
+    else if (el.dataset.field) frames.set(el.dataset.field, el)
+  }
+  const was = new Map<string, MapTile>(from.tiles.map((t) => [t.a.id, t]))
+  // the picture side each tile shows: its fit near the view, else the face of its size in the layout
+  const picWas = (id: string) => fitsWas.get(id)?.face.pic ?? was.get(id)?.pic ?? 0
+  const picNow = (b: MapTile) => fitsNow.get(b.a.id)?.face.pic ?? b.pic
+  const named = to.layout.tiles.filter((t) => t.name).sort((p, q) => q.w * q.h - p.w * p.h).slice(0, REFLOW_NAMED)
+  const namedIds = new Set<string>()
+  for (const b of named) {
+    namedIds.add(b.a.id)
+    const el = tiles.get(b.a.id)
+    const plate = el?.firstElementChild
+    const content = el?.children[1]
+    if (!el || !(plate instanceof HTMLElement)) continue
+    const a = mid.get(b.a.id) ?? was.get(b.a.id)
+    if (!a) {
+      run(plate, [{ opacity: 0, transform: `translate(${b.w * 0.02}px, ${b.h * 0.02}px) scale(0.96)` }, { opacity: 1, transform: 'none' }], arrive, undefined, undefined, undefined, el)
+      if (content instanceof HTMLElement) run(content, [{ opacity: 0 }, { opacity: 1 }], arrive)
+      continue
+    }
+    if (!moved(a, b)) continue
+    // the content keeps the new tile's layout and scales evenly from the old picture's size to the new one's,
+    // centred on the old tile; a tile without a picture scales with its box. Both stay within 0.5 to 2
+    const p0 = picWas(b.a.id)
+    const p1 = picNow(b)
+    const s = clampScale(p0 > 0 && p1 > 0 ? p0 / p1 : Math.min(a.w / Math.max(1, b.w), a.h / Math.max(1, b.h)))
+    // a shrinking tile's content starts larger than its plate, so it rides above the other gliders
+    run(plate, [{ transform: morph(a, b) }, { transform: 'none' }], glide, b.a.id, a, b, el, s > 1)
+    if (content instanceof HTMLElement) {
+      const start = `${a.x - b.x + (a.w - s * b.w) / 2}px ${a.y - b.y + (a.h - s * b.h) / 2}px`
+      run(content, [{ translate: start, scale: String(s) }, { translate: '0px 0px', scale: '1' }], glide)
+    }
+  }
+  // a frame that moves or resizes a lot: its smaller tiles fade in on the arrivals' beat instead of sitting outside it
+  const wasField = new Map<string, Rect>(from.fields.map((f) => [f.field, f]))
+  const ratio = (p: number, q: number) => Math.max(p, q) / Math.max(1, Math.min(p, q))
+  const reframed = new Set<string>()
+  for (const f of to.layout.fields) {
+    const a = mid.get(`f:${f.field}`) ?? wasField.get(f.field)
+    if (!a || Math.abs(a.x - f.x) > REFLOW_REFRAME_PX || Math.abs(a.y - f.y) > REFLOW_REFRAME_PX || ratio(a.w, f.w) > REFLOW_REFRAME || ratio(a.h, f.h) > REFLOW_REFRAME) reframed.add(f.field)
+  }
+  // every other tile that arrived, or moved inside a reframed field, snaps to its place and fades in; the rest just snap
+  settleTurn = settleTurn === 'a' ? 'b' : 'a'
+  const now = new Map<string, MapTile>(to.layout.tiles.map((t) => [t.a.id, t]))
+  for (const [id, el] of tiles) {
+    const b = now.get(id)
+    const a = was.get(id)
+    if (!namedIds.has(id) && b && (!a || (moved(a, b) && reframed.has(b.field)))) el.dataset.settle = settleTurn
+    else if (el.dataset.settle) delete el.dataset.settle
+  }
+  for (const f of to.layout.fields) {
+    const el = frames.get(f.field)
+    if (!el) continue
+    const a = mid.get(`f:${f.field}`) ?? wasField.get(f.field)
+    if (!a) run(el, [{ opacity: 0 }, { opacity: 1 }], arrive)
+    else if (moved(a, f)) run(el, [{ transform: morph(a, f) }, { transform: 'none' }], glide, `f:${f.field}`, a, f)
+  }
+  if (labels) {
+    for (const el of labels.querySelectorAll<HTMLElement>(':scope > .hv5-em-fl[data-field]')) {
+      const field = el.dataset.field!
+      const b = to.layout.fields.find((f) => f.field === field)
+      if (!b) continue
+      const a = mid.get(`l:${field}`) ?? wasField.get(field)
+      const at = (r: Rect): Rect => ({ x: r.x, y: r.y, w: 0, h: 0 })
+      if (!a) run(el, [{ opacity: 0 }, { opacity: 1 }], arrive)
+      else if (moved(at(a), at(b))) run(el, [{ translate: `${a.x - b.x}px ${a.y - b.y}px` }, { translate: '0px 0px' }], glide, `l:${field}`, at(a), at(b))
+    }
+  }
+  return out
+}
+
+function EmoteCard({ a, data, win, total, shareWords = 'of the map', pace = data.paceOk }: {
+  a: HubEmoteAgg
+  data: HubEmoteMapData
+  win: HubEmoteWindow
+  total: number
+  shareWords?: string
+  /** The last hour against its pace: not for a picked hour, which it says nothing about. */
+  pace?: boolean
+}) {
   const w = emoteInWindow(data, a, win)
   const src = sanitizeEmoteImageUrl(emoteImageAt(a.e.imageUrl, 48))
   return (
@@ -421,8 +598,8 @@ function EmoteCard({ a, data, win, total }: { a: HubEmoteAgg; data: HubEmoteMapD
       </div>
       <dl className="hv5-ec-dl">
         <dt>Uses, {emoteWindowWords(data, win)}</dt>
-        <dd>{formatHubInt(w.v)} <span>· {emoteSharePct(total > 0 ? (w.v / total) * 100 : 0)} of the map</span></dd>
-        {data.paceOk ? (
+        <dd>{formatHubInt(w.v)} <span>· {emoteSharePct(total > 0 ? (w.v / total) * 100 : 0)} {shareWords}</span></dd>
+        {pace ? (
           <>
             <dt>Last hour</dt>
             <dd>{formatHubInt(a.c1h)} <Chg c={emoteChange(a, data.windowLabel)} /> <span>vs its pace</span></dd>
@@ -833,6 +1010,14 @@ function LockBody({ a, grid, data, view, windowWords, fresh, intervalWindow, wid
   )
 }
 
+/** An hour (or any span) of the window: the Emotes page's day strip cuts the map to it. */
+export type { EmoteMapRange }
+
+/** The Emotes page's provider switch: every provider, or one alone. */
+type ProviderPick = 'all' | EmoteField
+type MapColour = 'provider' | 'pace'
+const PACE_WHY_ID = 'hv5-emp-pace-why'
+
 export function HubV5EmoteMap({
   points,
   bucketMinutes,
@@ -847,6 +1032,14 @@ export function HubV5EmoteMap({
   findRequest,
   game = null,
   lockSlot = null,
+  hintId = null,
+  providerSplit = false,
+  range = null,
+  reflow = false,
+  onWindowPick,
+  providerRequest = null,
+  onProviderChange,
+  hourSlot,
 }: {
   points: readonly HubActivityPoint[]
   bucketMinutes: number
@@ -863,12 +1056,34 @@ export function HubV5EmoteMap({
   historyBehind?: string | null
   /** The hub's top emotes: which are animated, so a 7TV still is asked for only those (A). */
   topEmotes?: readonly HubEmote[]
-  /** The hub search's emote pick (3A): find it on the map once per n. */
-  findRequest?: { name: string; n: number } | null
+  /**
+   * The hub search's emote pick (3A): find it on the map once per n. With an `id` (the Emotes page's Trending rows) that
+   * emote is the one found and selected, whatever else shares its name; the box still fills with its name.
+   */
+  findRequest?: { name: string; n: number; id?: string } | null
   /** 2A: the game Where chat is filters by: the map rings the emotes that led a live moment in it. */
   game?: string | null
   /** 1A: the page's lock row. A locked emote opens there, across both columns, instead of under the map. */
   lockSlot?: HTMLElement | null
+  /** The Emotes page's Trending rows: while a row is pointed at and nothing is locked, its tile is ringed and the rest dim, as a game's ringed tiles are. */
+  hintId?: string | null
+  /** The Emotes page: four provider fields (Twitch, 7TV, BTTV, FFZ), a provider switch and a Provider / Pace colour switch. The Hub passes none. */
+  providerSplit?: boolean
+  /** The Emotes page's day strip: the map cut to the closed intervals with from <= t < to; null is the chosen window. */
+  range?: EmoteMapRange | null
+  /** The Emotes page: tiles glide to their new place when the layout changes (window, provider, range). Off is today's swap. */
+  reflow?: boolean
+  /** A window chip was picked while a range is set: the map lets go of the range, and the page can clear its pick. */
+  onWindowPick?: () => void
+  /** The Emotes page's Providers card: set the provider switch to this once per n (with providerSplit only). The Hub passes none. */
+  providerRequest?: { provider: 'all' | EmoteField; n: number } | null
+  /** The Emotes page's Providers card: the provider switch's value, whenever it changes (and once at first). */
+  onProviderChange?: (provider: 'all' | EmoteField) => void
+  /**
+   * The Emotes page (call 24): a place on the map, over its foot, where The day in emotes pins its small hour bar while
+   * Play runs (hub-v5-emotes-page.css). The Hub passes none.
+   */
+  hourSlot?: (el: HTMLDivElement | null) => void
 }) {
   // one pass over the points per poll: while what the map reads is unchanged, its data (so its layout and tiles) stays the same object
   const keptRef = useRef<{ sig: string; data: HubEmoteMapData | null } | null>(null)
@@ -936,15 +1151,39 @@ export function HubV5EmoteMap({
   const selBefore = useRef<{ id: string | null; at: number } | null>(null)
   const anims = useRef<Animation[]>([])
   const fitsRef = useRef<ReadonlyMap<string, TileFit>>(NO_TILE_FITS)
+  const fitsWasRef = useRef<ReadonlyMap<string, TileFit>>(NO_TILE_FITS)
   const [shown, setShown] = useState<MapShown | null>(null)
 
-  const hourOk = Boolean(data?.paceOk)
-  const heat = hourOk
   // a chip this answer no longer has (another page window) falls back to the whole answer
   const pressed: HubEmoteWindow = chips.some((c) => c.win === win) ? win : 'all'
   // the chip shows pressed in the click's own frame; the map's new layer (over a thousand fresh elements to style) follows in the next
   const mapWin = useDeferredValue(win)
-  const view: HubEmoteWindow = chips.some((c) => c.win === mapWin) ? mapWin : 'all'
+  // The Emotes page's day strip: a range cuts the map to its span. A chip picked while one is set lets go of it
+  // (and tells the page); the next range the page sets takes over again.
+  const rangeKey = range && Number.isFinite(range.from) && Number.isFinite(range.to) && range.to > range.from ? emoteWindowKey(range) : ''
+  const rangeLabel = range?.label ?? ''
+  const [rangeOff, setRangeOff] = useState<string | null>(null)
+  useEffect(() => {
+    if (rangeOff != null && rangeOff !== rangeKey) setRangeOff(null)
+  }, [rangeKey, rangeOff])
+  const rangeView = useMemo<EmoteMapRange | null>(
+    () => (range && rangeKey && rangeKey !== rangeOff ? { from: range.from, to: range.to, label: rangeLabel } : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the span's key and label stand for the range object
+    [rangeKey, rangeLabel, rangeOff],
+  )
+  const view: HubEmoteWindow = rangeView ?? (chips.some((c) => c.win === mapWin) ? mapWin : 'all')
+  const viewKey = emoteWindowKey(view)
+  // The Emotes page's provider switch and colour switch. The Hub keeps its three fields and pace heat.
+  const [provider, setProvider] = useState<ProviderPick>('all')
+  const mapProv = useDeferredValue(provider)
+  const only: EmoteField | null = providerSplit && mapProv !== 'all' ? mapProv : null
+  const cut = useMemo<EmoteMapCut | null>(() => (providerSplit ? { split: true, only } : null), [providerSplit, only])
+  const cutKey = emoteCutKey(cut)
+  const [colour, setColour] = useState<MapColour>('provider')
+  const hourOk = Boolean(data?.paceOk)
+  // the last hour against its pace says nothing about a picked hour, so a range shows neither the heat nor the chips
+  const paceShown = hourOk && !rangeView
+  const heat = providerSplit ? colour === 'pace' && paceShown : hourOk
   // min-height: the map grows to fill a taller grid row
   const prefH = size.w ? emoteMapHeight(size.w, phone, tall.on, tall.from) : (phone ? 320 : 340)
   const W = size.w
@@ -964,9 +1203,9 @@ export function HubV5EmoteMap({
       cur = null
       setShown(null)
     }
-  } else if (!cur || cur.data !== data || cur.win !== view || cur.W !== W || cur.H !== VH) {
+  } else if (!cur || cur.data !== data || !sameEmoteWindow(cur.win, view) || (cur.cut ?? '') !== cutKey || cur.W !== W || cur.H !== VH) {
     const glideResize = cur != null && (cur.W !== W || cur.H !== VH) && tall.n !== tallGlided
-    cur = emoteMapNext(cur, data, view, W, VH, { reduce, glideResize })
+    cur = emoteMapNext(cur, data, view, W, VH, { reduce, glideResize, reflow, cut })
     setShown(cur)
     if (glideResize) setTallGlided(tall.n)
   }
@@ -1032,7 +1271,8 @@ export function HubV5EmoteMap({
   }, [layout, heat])
   const momentRows = useMemo(() => momentRowsV5(moments), [moments])
   const selAgg = sel ? data?.byId.get(sel) : undefined
-  const selected = selAgg && data && emoteMapValue(selAgg, view, data) > 0 ? selAgg : null
+  // a picked hour keeps the lock on its emote while Play the day steps, even through an hour it was not used in
+  const selected = selAgg && data && (rangeView || emoteMapValue(selAgg, view, data) > 0) ? selAgg : null
   // 1C: its intervals as rows of real time, from the same points (gaps and refills included)
   const grid = useMemo(() => (selected && data ? emoteDayGrid(points, data, selected, view) : null), [points, data, selected, view])
   // 2A: a picked game rings the emotes that led a live moment in it, from the moments the page already has; tile sizes
@@ -1048,13 +1288,22 @@ export function HubV5EmoteMap({
   }, [game, data, momentRows])
   // no ring anywhere: nothing dims, and the key says so
   const ringIds = gameRings && gameRings.size ? gameRings : null
+  // a pointed-at Trending row rings its own tile the same way; a game's rings and a lock come first
+  const hintRing = useMemo(() => (hintId && sel == null && data?.byId.has(hintId) ? new Set([hintId]) : null), [hintId, sel, data])
   // 1A: a click that locks an emote brings the lock row into view when it sits off screen
-  const lockScroll = useRef(false)
+  // ('start': call 30's pick from under the map, below, which scrolls to the lock's top once it has opened)
+  const lockScroll = useRef<false | 'nearest' | 'start'>(false)
   useEffect(() => {
-    if (!lockScroll.current || !selected || !lockSlot) return
+    const how = lockScroll.current
+    if (!how || !selected || !lockSlot) return
     lockScroll.current = false
+    const behavior = reduce ? 'auto' : 'smooth'
+    if (how === 'start') {
+      lockSlot.scrollIntoView?.({ block: 'start', behavior })
+      return
+    }
     const box = lockSlot.getBoundingClientRect()
-    if (box.top > window.innerHeight - 120 || box.bottom < 72) lockSlot.scrollIntoView?.({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' })
+    if (box.top > window.innerHeight - 120 || box.bottom < 72) lockSlot.scrollIntoView?.({ block: 'nearest', behavior })
   }, [selected, lockSlot, reduce])
 
   // A: once the camera rests, the tiles near the view take the face their size on screen allows, and 8 pictures move
@@ -1063,6 +1312,8 @@ export function HubV5EmoteMap({
     [layout, settled, W, VH],
   )
   useLayoutEffect(() => {
+    // the re-flow scales a named tile's content from the picture the old layout showed (fitsWas)
+    fitsWasRef.current = fitsRef.current
     fitsRef.current = fits
   }, [fits])
   const playing = useMemo(() => (layout ? playingTiles(layout.tiles, settled, W, VH, fits) : NO_IDS), [layout, settled, W, VH, fits])
@@ -1179,14 +1430,19 @@ export function HubV5EmoteMap({
   const hasMap = data != null
   useLayoutEffect(() => {
     jumpCam()
-  }, [W, VH, view, hasMap, jumpCam])
+  }, [W, VH, viewKey, cutKey, hasMap, jumpCam])
 
   // M1: glide what moved, fade what went, and hand focus from a layer that fades out to the new one
   const tid = cur?.tid ?? 0
+  const flights = useRef(new Map<string, Flight>())
   useLayoutEffect(() => {
+    const s = shown
+    // a re-flow that interrupts one starts each tile from where it is now, not from where it was going
+    const mid = new Map<string, Rect>()
+    if (s?.move === 'reflow') for (const [k, f] of flights.current) mid.set(k, flightAt(f))
     for (const a of anims.current) a.cancel()
     anims.current = []
-    const s = shown
+    flights.current.clear()
     const cam = camRef.current
     if (!s || !cam || s.tid !== tid) return undefined
     const timers: number[] = []
@@ -1195,7 +1451,15 @@ export function HubV5EmoteMap({
       const { W: w, VH: h } = dims.current
       anims.current = glideLayer(cam, s.from, liveLayer, goalRef.current, 1 / settledRef.current.k, w, h)
     }
-    if (s.gone.length) timers.push(window.setTimeout(() => setShown((p) => (p && p.tid === s.tid ? { ...p, gone: [] } : p)), GONE_MS))
+    if (s.move === 'reflow' && s.from) {
+      anims.current = reflowLayer(cam, mapRef.current, s.from, liveLayer, 1 / settledRef.current.k, mid, flights.current, fitsWasRef.current, fitsRef.current)
+      // a tile that left had focus: hand it to the map's tab stop
+      const active = document.activeElement
+      if (active instanceof HTMLElement && active.dataset.out != null && cam.contains(active)) {
+        cam.querySelector<HTMLElement>('.hv5-em-ly:not([data-out]) > .hv5-em-t[tabindex="0"]')?.focus({ preventScroll: true })
+      }
+    }
+    if (s.gone.length || s.goneFields?.length) timers.push(window.setTimeout(() => setShown((p) => (p && p.tid === s.tid ? { ...p, gone: [], goneFields: undefined } : p)), GONE_MS))
     if (s.layers.length > 1) {
       // the layer fading out is already aria-hidden, out of the tab order and lets pointers through; inert would restyle all of it inside the click
       const active = document.activeElement
@@ -1333,7 +1597,7 @@ export function HubV5EmoteMap({
     event.preventDefault()
   }
   const select = (id: string) => {
-    lockScroll.current = true
+    lockScroll.current = 'nearest'
     setSel((prev) => (prev === id ? null : id))
   }
   // one click handler for every tile
@@ -1413,28 +1677,40 @@ export function HubV5EmoteMap({
   const [findText, setFindText] = useState('')
   // `from`: the window the search key widened from (E1); `win`: the window the match was found in
   const [found, setFound] = useState<{ id: string; n: number; from?: HubEmoteWindow; win: HubEmoteWindow } | null>(null)
-  // 'wider': not in this window, but in the whole answer
-  const [findMiss, setFindMiss] = useState<'nowhere' | 'wider' | null>(null)
+  // 'wider': not in this window, but in the whole answer; 'provider': not in the provider shown alone, but in another
+  const [findMiss, setFindMiss] = useState<'nowhere' | 'wider' | 'provider' | null>(null)
   const findRef = useRef<HTMLInputElement>(null)
   const flyFound = useRef<string | null>(null)
   /**
    * The best match in this window; `pick` (Enter, the search key, the hub search) also selects it. A window that misses
    * widens to the whole answer only on a pick (E1, 11-02: its chip then switches); typing just says the whole answer has it.
    */
-  const runFind = (text: string, pick: boolean): boolean => {
+  const runFind = (text: string, pick: boolean, exactId?: string): boolean => {
     if (!data) return false
-    let hit = findMapEmote(layout?.ranked ?? [], text)?.a ?? null
+    // an exact id names one emote, whatever its name matches; without one, the best match by name as before
+    const match = (rows: readonly { a: HubEmoteAgg; v: number }[]) => (exactId ? rows.find((x) => x.a.id === exactId) : findMapEmote(rows, text))?.a ?? null
+    let hit = match(layout?.ranked ?? [])
     let from: HubEmoteWindow | undefined
     let wider = false
-    if (!hit && view !== 'all') {
-      const wide = findMapEmote(data.emotes.map((a) => ({ a, v: emoteMapValue(a, 'all', data) })).filter((x) => x.v > 0), text)?.a ?? null
+    let other = false
+    if (!hit && only) {
+      // another provider has it in this window: a pick shows every provider again
+      const every = match(data.emotes.map((a) => ({ a, v: emoteMapValue(a, view, data) })).filter((x) => x.v > 0))
+      if (every && pick) {
+        hit = every
+        setProvider('all')
+      } else other = Boolean(every)
+    }
+    // a picked hour is the page's to change, so the search never widens past it
+    if (!hit && !other && view !== 'all' && !isEmoteRange(view)) {
+      const wide = match(data.emotes.map((a) => ({ a, v: emoteMapValue(a, 'all', data) })).filter((x) => x.v > 0))
       if (wide && pick) {
         hit = wide
         from = view
         setWin('all')
       } else wider = Boolean(wide)
     }
-    setFindMiss(hit ? null : wider ? 'wider' : 'nowhere')
+    setFindMiss(hit ? null : other ? 'provider' : wider ? 'wider' : 'nowhere')
     if (!hit) {
       if (found) {
         setFound(null)
@@ -1468,33 +1744,53 @@ export function HubV5EmoteMap({
   }, [found, layout, W, VH, moveCam])
   // a chip that changes the window asks again, so neither a 'not in this window' line nor a match outlives the window
   // it names (E1; a 24h match kept its line after a tap back to 30m on real phones, 11-03)
-  const missView = useRef(view)
+  // (the Emotes page: so does a range step or another provider)
+  const missView = useRef({ view, cut: cutKey })
   useEffect(() => {
-    if (missView.current === view) return
-    missView.current = view
-    if (findMiss !== 'wider' && (!found || found.win === view)) return
+    const was = missView.current
+    if (sameEmoteWindow(was.view, view) && was.cut === cutKey) return
+    missView.current = { view, cut: cutKey }
+    if (was.cut === cutKey && findMiss !== 'wider' && findMiss !== 'provider' && (!found || sameEmoteWindow(found.win, view))) return
     if (findText.trim().length >= 2) runFind(findText, false)
     else if (found) {
       setFound(null)
       moveCam(MAP_VIEW_1X, FLY_MS)
     }
-  }, [view, layout])
+  }, [view, cutKey, layout])
   // the hub search's pick: fill the box, select the emote and bring the map into view, once per request
   const askedFind = useRef(0)
   useEffect(() => {
     if (!findRequest || findRequest.n === askedFind.current || !data || !layout) return
     askedFind.current = findRequest.n
     setFindText(findRequest.name)
-    runFind(findRequest.name, true)
-    mapRef.current?.closest('section')?.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' })
+    const hit = runFind(findRequest.name, true, findRequest.id)
+    const behavior = reduce ? 'auto' : 'smooth'
+    const sec = mapRef.current?.closest('section')
+    // call 30: on the Emotes page with the lock under the map (a phone, with Trending stacked under it), a pick that
+    // finds its emote scrolls to the opened emote, not the map: its tile is ringed (selected, found) on the map above,
+    // and the lock's Clear, which the page gives focus, is on screen. An empty lock takes no room (.hv5-lock:empty), so
+    // where it opens is read off its column, and the scroll waits until it has opened (the lockScroll effect); a lock
+    // already showing this emote is scrolled to at once. Beside the map, on the Hub, on a miss (the map's search line
+    // says why) or with nothing laid out, the map comes into view as before.
+    const column = lockSlot?.parentElement
+    const secBox = providerSplit && column ? sec?.getBoundingClientRect() : undefined
+    if (hit && lockSlot && column && secBox && secBox.height > 0 && column.getBoundingClientRect().top >= secBox.bottom - 1) {
+      if (lockSlot.childElementCount > 0 && findRequest.id != null && findRequest.id === sel) lockSlot.scrollIntoView?.({ block: 'start', behavior })
+      else lockScroll.current = 'start'
+      return
+    }
+    sec?.scrollIntoView({ block: 'start', behavior })
   }, [findRequest, data, layout])
   const foundAgg = found ? data?.byId.get(found.id) : undefined
   const wideLabel = chips.find((c) => c.win === 'all')?.label ?? data?.windowLabel ?? ''
+  const onlyName = only ? emoteFieldName(only, true) : ''
   const findLine = !data
     ? ''
     : findMiss === 'wider'
-      ? `Not in the ${emoteWindowWords(data, view)}. ${touch ? 'Search' : 'Press Enter'} to look in ${wideLabel}.`
-      : findMiss
+      ? `Not in ${emoteWindowThe(data, view)}. ${touch ? 'Search' : 'Press Enter'} to look in ${wideLabel}.`
+      : findMiss === 'provider'
+        ? `Not a ${onlyName} emote. ${touch ? 'Search' : 'Press Enter'} to show all providers.`
+        : findMiss
         ? `No emote matches “${findText.trim()}” here.${touch ? '' : ' Esc clears.'}`
         : foundAgg
           ? found?.from !== undefined
@@ -1504,9 +1800,39 @@ export function HubV5EmoteMap({
 
   const tabId = layout && tiles.some((t) => t.a.id === focusId) ? focusId : tiles[0]?.a.id ?? null
   const onAgg = on ? data?.byId.get(on.id) : undefined
-  const meta = data && layout ? emoteMapMeta(data, layout, view, historyBehind) : ''
+  const meta = data && layout ? emoteMapMeta(data, layout, view, historyBehind, only ? onlyName : null) : ''
   const windowWords = data ? emoteWindowWords(data, view) : 'last 24 h'
-  const shareOf = (v: number) => emoteSharePct(layout && layout.total > 0 ? (v / layout.total) * 100 : 0)
+  // "the last 24 h"; a picked hour's own label ("3:00–4:00 PM")
+  const theWords = data ? emoteWindowThe(data, view) : 'the last 24 h'
+  // one provider alone: its tiles' shares stay shares of every emote use in the window, and say so
+  const shareTotal = layout ? layout.shareTotal ?? layout.total : 0
+  const shareOf = (v: number) => emoteSharePct(shareTotal > 0 ? (v / shareTotal) * 100 : 0)
+  // the Emotes page's switch counts and legend: every provider's emotes and share in this window
+  const totals = useMemo(() => (providerSplit && data ? emoteProviderTotals(data, view) : null), [providerSplit, data, view])
+  const pickProvider = (p: ProviderPick) => {
+    hide()
+    setProvider(p)
+  }
+  // the Emotes page's Providers card: its pick sets the switch, once per request; the map comes into view when it is off screen
+  const askedProvider = useRef(0)
+  useEffect(() => {
+    if (!providerSplit || !providerRequest || providerRequest.n === askedProvider.current) return
+    askedProvider.current = providerRequest.n
+    const want = providerRequest.provider
+    // as the switch's own button: a provider with no emotes in this view stays off
+    if (want !== 'all' && want !== provider && totals && totals.by[want].n === 0) return
+    pickProvider(want)
+    const box = mapRef.current?.getBoundingClientRect()
+    if (box && (box.bottom < 60 || box.top > window.innerHeight - 60)) {
+      mapRef.current?.closest('section')?.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' })
+    }
+  }, [providerRequest, providerSplit])
+  const providerChanged = useRef(onProviderChange)
+  providerChanged.current = onProviderChange
+  useEffect(() => {
+    providerChanged.current?.(provider)
+  }, [provider])
+  const paceWhy = rangeView ? 'Pace is off while an hour is picked' : 'Pace needs a longer window'
   const slot = (data?.bucketMinutes ?? 0) * 60_000
   // the rows end at the last closed interval: "now" only while that is recent, as on a saved copy it is not
   const fresh = data ? nowMs - (grid?.end ?? data.t1) <= 2 * slot + 60_000 : false
@@ -1529,14 +1855,14 @@ export function HubV5EmoteMap({
           <span className="hv5-el-pic"><EmotePic a={selected} size={32} /></span>
           <span className="hv5-el-ti"><b>{selected.e.name}</b><span>{providerName(selected.prov)} emote</span></span>
           <span className="hv5-el-facts">
-            Used {grid.marks.refill ? 'at least ' : ''}{formatHubInt(uses)} times in the {windowWords} · {shareOf(uses)} of emote uses on the map{time}
+            Used {grid.marks.refill ? 'at least ' : ''}{formatHubInt(uses)} times in {theWords} · {shareOf(uses)} {only ? 'of all emote uses' : 'of emote uses on the map'}{time}
           </span>
           <button type="button" className="hv5-el-clear" title="Clear" onClick={() => setSel(null)}><span className="hv5-vh">Clear</span><HubV5Icon name="x" /></button>
         </div>
         {/* the board's stand-in strip: the page window's history is behind, so the lock shows the live pool's window */}
-        {historyBehind ? <p className="hv5-el-standin"><i aria-hidden="true" />{historyBehind}. Showing the {windowWords}, live.</p> : null}
+        {historyBehind ? <p className="hv5-el-standin"><i aria-hidden="true" />{historyBehind}. Showing {theWords}, live.</p> : null}
         <LockBody
-          key={`${selected.id}|${view}`}
+          key={`${selected.id}|${viewKey}`}
           a={selected}
           grid={grid}
           data={data}
@@ -1552,10 +1878,10 @@ export function HubV5EmoteMap({
   })() : null
 
   return (
-    <section ref={secRef} id="emotes" className="hv5-sec hv5-emotes" aria-labelledby={H_ID} aria-busy={loading || undefined}>
+    <section ref={secRef} id="emotes" className="hv5-sec hv5-emotes" aria-labelledby={H_ID} aria-busy={loading || undefined} data-split={providerSplit || undefined}>
       <div className="hv5-rh hv5-em-rh">
         <h2 id={H_ID}>Emote map</h2>
-        {data ? <HubToggletip tip={emoteMapTip(data)} label="About the emote map" /> : null}
+        {data ? <HubToggletip tip={emoteMapTip(data, providerSplit)} label="About the emote map" /> : null}
         {data ? (
           <span className="hv5-end">
             <label className="hv5-field hv5-em-find">
@@ -1617,7 +1943,22 @@ export function HubV5EmoteMap({
             {chips.length ? (
               <span className="hv5-seg" role="group" aria-label="Emote map window">
                 {chips.map((c) => (
-                  <button key={String(c.win)} type="button" aria-pressed={pressed === c.win} onClick={() => { hide(); setWin(c.win) }}>{c.label}</button>
+                  // a picked hour (the Emotes page's range) presses none; a chip lets go of it
+                  <button
+                    key={String(c.win)}
+                    type="button"
+                    aria-pressed={!rangeView && pressed === c.win}
+                    onClick={() => {
+                      hide()
+                      setWin(c.win)
+                      if (rangeView) {
+                        setRangeOff(rangeKey)
+                        onWindowPick?.()
+                      }
+                    }}
+                  >
+                    {c.label}
+                  </button>
                 ))}
               </span>
             ) : null}
@@ -1630,6 +1971,52 @@ export function HubV5EmoteMap({
           </span>
         ) : null}
       </div>
+      {providerSplit && data && totals ? (
+        <div className="hv5-emp-bar">
+          {/* the provider switch: every provider, or one alone; one with no emotes in this window says so and stays off */}
+          <span className="hv5-seg hv5-emp-prov" role="group" aria-label="Providers on the map">
+            <button type="button" aria-pressed={provider === 'all'} onClick={() => pickProvider('all')}>
+              All<span className="hv5-emp-n" aria-hidden="true">{formatHubInt(EMOTE_PROVIDERS.reduce((s, p) => s + totals.by[p].n, totals.by.other.n))}</span>
+            </button>
+            {EMOTE_PROVIDERS.map((p) => {
+              const n = totals.by[p].n
+              const name = emoteFieldName(p, true)
+              const off = n === 0 && provider !== p
+              return (
+                <button
+                  key={p}
+                  type="button"
+                  data-field={p}
+                  aria-pressed={provider === p}
+                  aria-disabled={off || undefined}
+                  title={n === 0 ? `No ${name} emotes in ${theWords}` : undefined}
+                  onClick={() => { if (!off) pickProvider(p) }}
+                >
+                  <i aria-hidden="true" />{name}<span className="hv5-emp-n" aria-hidden="true">{formatHubInt(n)}</span>
+                  <span className="hv5-vh">{n ? `, ${formatHubInt(n)} ${n === 1 ? 'emote' : 'emotes'}` : `, no emotes in ${theWords}`}</span>
+                </button>
+              )
+            })}
+          </span>
+          {/* the colour switch: provider frames on neutral tiles, or today's pace heat; a picked hour has no pace */}
+          <span className="hv5-emp-col">
+            <span className="hv5-emp-cl" id="hv5-emp-col-l">Colour</span>
+            <span className="hv5-seg" role="group" aria-labelledby="hv5-emp-col-l">
+              <button type="button" aria-pressed={!heat} onClick={() => setColour('provider')}>Provider</button>
+              <button
+                type="button"
+                aria-pressed={heat}
+                aria-disabled={!paceShown || undefined}
+                aria-describedby={paceShown ? undefined : PACE_WHY_ID}
+                onClick={() => { if (paceShown) setColour('pace') }}
+              >
+                Pace
+              </button>
+            </span>
+            {paceShown ? null : <span className="hv5-emp-why" id={PACE_WHY_ID}>{paceWhy}</span>}
+          </span>
+        </div>
+      ) : null}
       {data ? (
         <>
           <div
@@ -1689,17 +2076,23 @@ export function HubV5EmoteMap({
                       tabId={live ? tabId : null}
                       selId={live ? selected?.id ?? null : null}
                       foundId={live ? found?.id ?? null : null}
-                      ringIds={live ? ringIds : null}
+                      ringIds={live ? ringIds ?? hintRing : null}
                       heat={heat}
                       animatedSet={animatedSet}
-                      words={windowWords}
-                      hourOk={hourOk}
+                      inWords={`in ${theWords}`}
+                      shareWords={only ? 'of all emote uses' : 'of the map'}
+                      hourOk={paceShown}
                       windowLabel={data.windowLabel}
+                      goneFields={live ? cur?.goneFields : undefined}
                     />
                   )
                 })}
               </div>
             </div>
+            {/* the Emotes page: a provider shown alone, or a picked hour, with nothing to lay out */}
+            {providerSplit && layout && !layout.count ? (
+              <p className="hv5-emp-empty">{only ? `No ${onlyName} emotes in ${theWords}.` : `No emotes in ${theWords}.`}</p>
+            ) : null}
             {layout && W > 0 && VH > 0 ? (
               <div className="hv5-em-mini" aria-hidden="true" data-on={edge.zoomed || undefined} style={{ height: px((MINI_W * VH) / W) }}>
                 {layout.fields.map((f) => (
@@ -1709,6 +2102,8 @@ export function HubV5EmoteMap({
                 <b ref={miniBoxRef} />
               </div>
             ) : null}
+            {/* the Emotes page: The day in emotes pins its hour bar here while Play runs; it says nothing the strip's own line does not */}
+            {hourSlot ? <div ref={hourSlot} className="hv5-em-hourslot" aria-hidden="true" /> : null}
           </div>
           <p className="hv5-vh" id={HELP_ID}>Arrow keys move between emotes. Enter selects one and shows when and where it’s used.</p>
           <div className="hv5-em-foot">
@@ -1718,7 +2113,22 @@ export function HubV5EmoteMap({
               </span>
             ) : null}
             <span className="hv5-em-lg">
-              {layout?.fields.map((f) => (
+              {providerSplit && totals ? (
+                // the Emotes page: all four providers in their order, each with its share of all uses in the window;
+                // a provider on the map flies into its field, one that is not is a plain label
+                [...EMOTE_PROVIDERS, ...(totals.by.other.n ? ['other' as const] : [])].map((p) => {
+                  const f = layout?.fields.find((x) => x.field === p)
+                  const v = totals.by[p].v
+                  const share = v > 0 && totals.total > 0 ? emoteSharePct((v / totals.total) * 100) : '0%'
+                  const name = emoteFieldName(p, true)
+                  const body = <>{heat ? null : <i aria-hidden="true" />}{name}{' '}<b>{share}</b></>
+                  return f ? (
+                    <button key={p} type="button" data-field={p} aria-label={`Zoom into ${name}, ${share} of uses`} onClick={() => flyTo(f)}>{body}</button>
+                  ) : (
+                    <span key={p} className="hv5-emp-lgx" data-field={p}>{body}</span>
+                  )
+                })
+              ) : layout?.fields.map((f) => (
                 <button key={f.field} type="button" data-field={f.field} aria-label={`Zoom into ${f.name}, ${f.share} of uses`} onClick={() => flyTo(f)}>
                   {heat ? null : <i aria-hidden="true" />}{f.name}{' '}<b>{f.share}</b>
                 </button>
@@ -1748,15 +2158,17 @@ export function HubV5EmoteMap({
             ) : (
               <>
                 <div className="hv5-el-h">
-                  <b>Most used</b>
-                  <span>share of uses, {windowWords}{hourOk ? ` · ↗↘ last hour vs its ${data.windowLabel} pace` : ''}</span>
+                  <b>{only ? `Most used ${onlyName} emotes` : 'Most used'}</b>
+                  <span>{only ? 'share of all emote uses' : 'share of uses'}, {windowWords}{paceShown ? ` · ↗↘ last hour vs its ${data.windowLabel} pace` : ''}</span>
                 </div>
-                <ol className="hv5-el-cols" key={`t|${view}`}>
+                {/* a new window or provider lists afresh (every row rises); stepping hour to hour (Play the day) keeps
+                    the list, so only an emote that enters it rises */}
+                <ol className="hv5-el-cols" key={`t|${isEmoteRange(view) ? 'hour' : viewKey}${cutKey ? `|${cutKey}` : ''}`}>
                   {(layout?.ranked ?? []).slice(0, 10).map((x, i) => (
                     <li key={x.a.id} style={{ animationDelay: `${i * 18}ms` }}>
                       <button
                         type="button"
-                        className={hourOk ? 'hv5-el-r hv5-el-pace' : 'hv5-el-r'}
+                        className={paceShown ? 'hv5-el-r hv5-el-pace' : 'hv5-el-r'}
                         aria-pressed={lockSlot ? selected?.id === x.a.id : undefined}
                         onClick={() => select(x.a.id)}
                       >
@@ -1764,9 +2176,9 @@ export function HubV5EmoteMap({
                         <span className="hv5-el-im" aria-hidden="true"><EmotePic a={x.a} size={24} /></span>
                         <span className="hv5-el-n" aria-hidden="true">{x.a.e.name}<small>{providerName(x.a.prov)}</small></span>
                         <span className="hv5-el-v" aria-hidden="true">{shareOf(x.v)}</span>
-                        {hourOk ? <Chg c={emoteChange(x.a, data.windowLabel)} hidden /> : <span />}
+                        {paceShown ? <Chg c={emoteChange(x.a, data.windowLabel)} hidden /> : <span />}
                         {/* What screen readers hear: the visible parts are hidden from them, so the name never disagrees with them (WCAG 2.5.3). */}
-                        <span className="hv5-vh">{`#${i + 1} ${x.a.e.name}, ${providerName(x.a.prov)}, ${shareOf(x.v)} of uses${hourOk ? `, ${emoteChange(x.a, data.windowLabel).words}` : ''}. Shows when and where it’s used.`}</span>
+                        <span className="hv5-vh">{`#${i + 1} ${x.a.e.name}, ${providerName(x.a.prov)}, ${shareOf(x.v)} ${only ? 'of all emote uses' : 'of uses'}${paceShown ? `, ${emoteChange(x.a, data.windowLabel).words}` : ''}. Shows when and where it’s used.`}</span>
                       </button>
                     </li>
                   ))}
@@ -1782,15 +2194,21 @@ export function HubV5EmoteMap({
           ) : null}
           {onAgg && layout && typeof document !== 'undefined'
             ? createPortal(
-              <div ref={cardRef} className="hub-d3-layer hv5-layer hv5-em-card hv5-emc" aria-hidden="true" style={{ left: 0, top: 0, visibility: 'hidden' }}>
-                <EmoteCard a={onAgg} data={data} win={view} total={layout.total} />
+              // data-emp: on the Emotes page its change chip takes the page's pace colours (call 25, hub-v5-emotes-page.css)
+              <div ref={cardRef} className="hub-d3-layer hv5-layer hv5-em-card hv5-emc" data-emp={providerSplit || undefined} aria-hidden="true" style={{ left: 0, top: 0, visibility: 'hidden' }}>
+                <EmoteCard a={onAgg} data={data} win={view} total={shareTotal} shareWords={only ? 'of all uses' : 'of the map'} pace={paceShown} />
               </div>,
               document.body,
             )
             : null}
         </>
       ) : loading ? (
-        <div className="hv5-em-map hv5-em-skel" aria-hidden="true" />
+        <>
+          {/* keyed, so the answer's map is a new element rather than this one moved down under the controls */}
+          <div key="skel" className="hv5-em-map hv5-em-skel" aria-hidden="true" />
+          {/* the Emotes page: the room its controls, key and Most used list fill once the answer lands (hub-v5-emotes-page.css) */}
+          {providerSplit ? <div key="wait" className="hv5-emp-wait" aria-hidden="true" /> : null}
+        </>
       ) : (
         <p className="hv5-none">{unavailable ? 'Unavailable right now.' : 'No emote counts in this window yet.'}</p>
       )}

@@ -32,6 +32,8 @@ interface ImportMetaEnv {
   readonly VITE_PUBLIC_MOMENT_PAGE?: string
   /** Launch switch: `on` adds ratings and comments to the Moment page (/v1/account/streams/...) and the sign-in return to it (lib/momentPageFlag.ts). */
   readonly VITE_PUBLIC_MOMENT_FEEDBACK?: string
+  /** Launch switch: `on` opens the Emotes page at /analytics/emotes and its header link (lib/emotesPageFlag.ts). */
+  readonly VITE_PUBLIC_EMOTES_PAGE?: string
   /** Dev only: scripts/dev-fake-twitch.mjs's origin stands in for Twitch behind "Show my Twitch follows" (lib/twitchFollows.ts). */
   readonly VITE_DEV_FAKE_TWITCH?: string
   readonly DEV: boolean

@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadEnv } from 'vite'
 import { ACCOUNT_HOME_RULES, ACCOUNT_SETTINGS_ALIASES, accountMomentsOn } from './account-redirects.mjs'
+import { EMOTES_ALIAS_RULES, EMOTES_PAGE_LISTED, EMOTES_PAGE_RULES, emotesPageOn } from './emotes-page-build.mjs'
 import { policyResults } from './audit-ai-crawl.mjs'
 import { readBuildPilot, metadataForPage } from './recap-pilot.mjs'
 import { textContainsHostedApiOrigin } from '../../scripts/lib/hosted-api-origin.mjs'
@@ -55,6 +56,11 @@ const expected = [
   // The 404 is not a page of its own, so it names no canonical URL.
   ['404.html', 'Page not found — StreamPulse', 'noindex,nofollow', null],
 ]
+
+// The Emotes page, only in a build with its switch on (the env the build read).
+const emotesPage = emotesPageOn(loadEnv('production', join(root, '..'), ['VITE_']))
+// Unlisted at first (EMOTES_PAGE_LISTED in scripts/emotes-page-build.mjs).
+if (emotesPage) expected.push(['analytics/emotes.html', 'Top Twitch and 7TV Emotes Today — StreamPulse', EMOTES_PAGE_LISTED ? 'index,follow' : 'noindex,nofollow', 'https://streampulse.stream/analytics/emotes'])
 
 for (const page of pilotPages) {
   const metadata = metadataForPage(page)
@@ -174,6 +180,24 @@ for (const [relativePath] of expected) {
   const html = readFileSync(join(dist, relativePath), 'utf8')
   if (!html.includes('<html lang="en">')) failures.push(`${relativePath}: <html lang> is not en`)
   if (/hreflang=/.test(html)) failures.push(`${relativePath}: hreflang on a page with no other language`)
+}
+
+// /analytics/emotes: the page's own document and rewrite with its switch on; the alias to the Hub, and no page, with it off.
+{
+  const rules = existsSync(join(dist, '_redirects')) ? readFileSync(join(dist, '_redirects'), 'utf8').split(/\r?\n/) : []
+  const wanted = emotesPage ? EMOTES_PAGE_RULES : EMOTES_ALIAS_RULES
+  const unwanted = emotesPage ? EMOTES_ALIAS_RULES : EMOTES_PAGE_RULES
+  for (const rule of wanted) if (!rules.includes(rule)) failures.push(`_redirects: missing ${rule}`)
+  for (const rule of unwanted) if (rules.includes(rule)) failures.push(`_redirects: ${rule} does not belong in this build`)
+  const served = join(dist, 'analytics-emotes', 'index.html')
+  const preview = join(dist, 'analytics', 'emotes.html')
+  if (emotesPage) {
+    if (!existsSync(served)) failures.push('analytics-emotes/index.html: missing')
+    else if (existsSync(preview) && readFileSync(served, 'utf8') !== readFileSync(preview, 'utf8')) failures.push('analytics-emotes/index.html: differs from analytics/emotes.html')
+  } else {
+    for (const file of [served, preview]) if (existsSync(file)) failures.push(`${file.slice(dist.length + 1)}: the Emotes page was written with its switch off`)
+    if (existsSync(join(dist, 'sitemap.xml')) && readFileSync(join(dist, 'sitemap.xml'), 'utf8').includes('/analytics/emotes')) failures.push('sitemap.xml: lists the Emotes page with its switch off')
+  }
 }
 
 for (const relativePath of ['robots.txt', 'sitemap.xml', '_headers', '_redirects']) {

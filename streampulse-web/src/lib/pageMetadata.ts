@@ -13,6 +13,21 @@ export interface PageMetadata {
 const DEFAULT_DESCRIPTION =
   'StreamPulse adds free chat and emote stats beside Twitch chat, with Top Moments, pictures, and Stream Recap.'
 
+/**
+ * The Emotes page's own title and description. "and", not "&": the prerender splices the title into
+ * attributes as it is. It names the tracked channels, never all of Twitch.
+ */
+export const EMOTES_PAGE_METADATA: PageMetadata = {
+  title: 'Top Twitch and 7TV Emotes Today — StreamPulse',
+  // 155 characters: search results cut a description at about 160
+  description: 'The most used Twitch, 7TV, BTTV and FFZ emotes of the last 24 hours across the live channels StreamPulse tracks, and which rose or cooled in the last hour.',
+  canonicalPath: '/analytics/emotes',
+  // Unlisted at first (hub reformat board, call 37): its HTML has no emote names or counts until the
+  // script runs. List it, here and in the sitemap (EMOTES_PAGE_LISTED, scripts/emotes-page-build.mjs),
+  // once the prerender carries a dated snapshot of the top emotes.
+  robots: 'noindex,nofollow',
+}
+
 function channelTitle(pathname: string): string | null {
   const match = pathname.match(/^\/analytics\/([^/]+)(?:\/(?:s\/)?[^/]+)?$/)
   if (!match) return null
@@ -75,6 +90,11 @@ function resolveBasePageMetadata(pathname: string): PageMetadata {
   const reviewed = Object.prototype.hasOwnProperty.call(reviewedRecapMetadata, reviewedPath)
     ? (reviewedRecapMetadata as Record<string, PageMetadata>)[reviewedPath] : undefined
   if (reviewed) return reviewed
+
+  // The Emotes page, only in a build that has it (VITE_PUBLIC_EMOTES_PAGE, read inline as index.tsx reads it).
+  // Without it the address is the Hub's old alias, below.
+  const emotesFlag = import.meta.env.VITE_PUBLIC_EMOTES_PAGE
+  if ((emotesFlag === 'on' || emotesFlag === '1') && normalizedPath === '/analytics/emotes') return EMOTES_PAGE_METADATA
 
   switch (normalizedPath) {
     case '/':
