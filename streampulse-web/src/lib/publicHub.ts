@@ -464,6 +464,10 @@ export interface HubLiveChannel {
    * fields. Read "× usual" only through the gates in channelScreenerContract.ts.
    */
   screenerV1?: HubChannelScreenerV1
+  /** Set on Kick rows only (the wire's "kick"); absent is Twitch. `login` is then the Kick channel's slug. */
+  platform?: 'kick'
+  /** Kick only: some of the window's messages may be missing (a webhook gap), so its counts may be low (board pick 3A). */
+  partlyCounted?: boolean
 }
 
 export type HubMomentKind =
@@ -594,7 +598,12 @@ export interface PublicHub {
   emoteIntel: HubEmoteIntel
   topEmotes: HubEmote[]
   topMovers: HubMover[]
+  /** Twitch rows only: Kick rows are moved to `kickLiveChannels` (splitLivePlatforms). */
   liveChannels: HubLiveChannel[]
+  /** Kick's live rows, set only when there is at least one; only Busiest now draws them for now. */
+  kickLiveChannels?: HubLiveChannel[]
+  /** Kick channels tracked, set only beside Kick rows. */
+  kickPoolSize?: number
   moments: HubMoment[]
   liveActivity?: HubLiveActivity
   livePulseMoments: HubLivePulseMoment[]
@@ -1001,22 +1010,56 @@ function absolutizeMovers(movers: HubMover[] | undefined): HubMover[] {
   }))
 }
 
+/**
+ * A live row's platform on the wire: absent or "twitch" is Twitch, "kick" is
+ * Kick (STR-107 board, picks 8 Dec), and any other value is a platform this
+ * portal does not show, so the row is dropped rather than drawn as Twitch.
+ */
+function livePlatform(channel: unknown): 'twitch' | 'kick' | null {
+  const platform = (channel as { platform?: unknown }).platform
+  if (platform == null || platform === 'twitch') return 'twitch'
+  return platform === 'kick' ? 'kick' : null
+}
+
 function absolutizeLiveChannels(channels: HubLiveChannel[] | undefined): HubLiveChannel[] {
-  if (!channels) return []
-  return channels.filter(hasTextLogin).map((channel) => {
+  if (!Array.isArray(channels)) return []
+  return channels.filter(hasTextLogin).flatMap((input) => {
+    const platform = livePlatform(input)
+    if (!platform) return []
+    // Only a Kick row keeps a platform; a Twitch row comes out as it always has.
+    const { platform: _platform, partlyCounted, ...channel } = input as HubLiveChannel & { platform?: unknown; partlyCounted?: unknown }
     const screener = normalizeHubChannelScreenerFields(channel.screener)
     // The wire carries v1 under `screener`; an already-normalized row (cache
     // hydrate) carries it under `screenerV1`. Both go through the same checks.
     const screenerV1 = normalizeHubChannelScreenerV1(channel.screener) ??
       normalizeHubChannelScreenerV1((channel as { screenerV1?: unknown }).screenerV1)
-    return {
+    return [{
       ...clearWrongTypedText(channel, ['displayName', 'title', 'category', 'streamId', 'hostLogin']),
       startedAt: measurementTimeIso(channel.startedAt),
       profileImageUrl: sanitizeHubProfileImageUrl(channel.profileImageUrl),
       screener: screener ?? undefined,
       ...(screenerV1 ? { screenerV1 } : {}),
-    }
+      ...(platform === 'kick' ? { platform } : {}),
+      ...(platform === 'kick' && partlyCounted === true ? { partlyCounted: true } : {}),
+    }]
   })
+}
+
+/**
+ * The wire sends one `liveChannels` list; Kick rows leave it for
+ * `kickLiveChannels`, so every list that reads `liveChannels` stays Twitch only
+ * and only Busiest now draws Kick. A saved copy carries `kickLiveChannels`
+ * already. With no Kick row neither Kick key is set.
+ */
+function splitLivePlatforms(raw: PublicHubInput | null | undefined): Pick<PublicHub, 'liveChannels' | 'kickLiveChannels' | 'kickPoolSize'> {
+  const rows = absolutizeLiveChannels(raw?.liveChannels)
+  const kick = [...rows, ...absolutizeLiveChannels(raw?.kickLiveChannels)].filter((c) => c.platform === 'kick')
+  const pool = raw?.kickPoolSize
+  return {
+    liveChannels: kick.length ? rows.filter((c) => c.platform !== 'kick') : rows,
+    ...(kick.length ? { kickLiveChannels: kick } : {}),
+    ...(kick.length && isNonNegativeNumber(pool) && pool > 0 ? { kickPoolSize: pool } : {}),
+  }
 }
 
 function absolutizeMoments(moments: HubMoment[] | undefined): HubMoment[] {
@@ -1116,7 +1159,7 @@ export function normalizePublicHub(raw: PublicHubInput | null | undefined): Publ
     },
     topEmotes: absolutizeEmotes(raw?.topEmotes),
     topMovers: absolutizeMovers(raw?.topMovers),
-    liveChannels: absolutizeLiveChannels(raw?.liveChannels),
+    ...splitLivePlatforms(raw),
     moments: absolutizeMoments(raw?.moments),
     liveActivity: normalizeHubLiveActivity(raw?.liveActivity),
     livePulseMoments: normalizeLivePulseMoments(raw?.livePulseMoments),
