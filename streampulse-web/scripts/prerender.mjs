@@ -10,6 +10,7 @@ import { readBuildPilot, renderRecapDocument, recapRedirects, sitemapWithRecaps 
 import { sitemapWithStatedDates, statedUpdateDate } from './sitemap-lastmod.mjs'
 import { accountMomentsOn, accountRedirects } from './account-redirects.mjs'
 import { momentPageRedirects } from './moment-page-redirects.mjs'
+import { EMOTES_PAGE_LISTED, emotesPageOn, emotesPageRedirects, sitemapWithEmotes } from './emotes-page-build.mjs'
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..')
 const dist = join(root, 'dist')
@@ -17,6 +18,8 @@ const indexPath = join(dist, 'index.html')
 const indexHtml = readFileSync(indexPath, 'utf8')
 const origin = 'https://streampulse.stream'
 const pilotPages = readBuildPilot(root)
+// The Emotes page is prerendered only in a build with its switch on (the env vite build read).
+const emotesPage = emotesPageOn(loadEnv('production', root, ['VITE_']))
 const analyticsCriticalStyles = readdirSync(join(dist, 'assets'))
   .filter(name => /^figma-analytics-.+\.css$/.test(name))
   .map(name => `<link rel="stylesheet" href="/assets/${name}">`)
@@ -53,6 +56,7 @@ function chunkStyles(key, styles = new Set(), seen = new Set()) {
 const entryStyles = chunkStyles('index.html')
 function pageSource(path) {
   return path === 'analytics' ? 'src/routes/analytics/AnalyticsHubV5Page.tsx'
+    : path === 'analytics/emotes' ? 'src/routes/analytics/AnalyticsEmotesPage.tsx'
     : publicPageSources[path] != null ? `src/routes/public/${publicPageSources[path]}.tsx` : null
 }
 /**
@@ -184,6 +188,9 @@ const routes = [
     canonicalPath: '/analytics',
     robots: 'index,follow',
   },
+  // The Emotes page: the hub's emote map on its own address, in a build with VITE_PUBLIC_EMOTES_PAGE on.
+  // Its title and description are the ones the page shows at runtime (src/lib/pageMetadata.ts).
+  ...(emotesPage ? [{ path: 'analytics/emotes', ...resolvePageMetadata('/analytics/emotes') }] : []),
   // One key per line: the extension's link checks read `path: '…',` at the start of a line.
   {
     path: 'help',
@@ -321,13 +328,15 @@ function renderShell(metadata) {
   // null for the 404, which is not a page of its own.
   const canonical = metadata.canonicalPath == null ? null : new URL(metadata.canonicalPath, origin).toString()
   let html = indexHtml.replace(/<title>[\s\S]*?<\/title>/i, `<title>${metadata.title}</title>`)
-  if (metadata.path === 'analytics') {
+  // The Hub and the Emotes page show Twitch and 7TV pictures and paint with the analytics styles.
+  const hubDocument = metadata.path === 'analytics' || metadata.path === 'analytics/emotes'
+  if (hubDocument) {
     const apiPreconnect = /<link rel="preconnect" href="https:\/\/api\.streampulse\.stream" crossorigin \/>/
     html = apiPreconnect.test(html)
       ? html.replace(apiPreconnect, (tag) => `${tag}\n    ${imagePreconnects}`)
       : html.replace('</head>', `    ${imagePreconnects}\n  </head>`)
   }
-  if (metadata.path === 'analytics' && analyticsCriticalStyles) {
+  if (hubDocument && analyticsCriticalStyles) {
     html = html.replace('</head>', `    ${analyticsCriticalStyles}\n  </head>`)
   }
   // Stream, channel, recap and account documents render a loading shell, not
@@ -426,6 +435,11 @@ for (const route of routes) {
   const file = join(dist, `${route.path}.html`)
   mkdirSync(dirname(file), { recursive: true })
   writeFileSync(file, html)
+  // Pages serves /analytics/emotes from this folder (scripts/emotes-page-build.mjs); Vite preview serves the file above.
+  if (route.path === 'analytics/emotes') {
+    mkdirSync(join(dist, 'analytics-emotes'), { recursive: true })
+    writeFileSync(join(dist, 'analytics-emotes', 'index.html'), html)
+  }
 }
 
 writeFileSync(
@@ -504,9 +518,10 @@ for (const page of pilotPages) {
 // A Moment's own page keeps its rewrite lines only in a build with its switch on (the env vite build read).
 const buildEnv = { ...process.env, ...loadEnv('production', root, ['VITE_']) }
 // Bare /account then follows the My Moments switch this build read (scripts/account-redirects.mjs).
-const redirects = accountRedirects(momentPageRedirects(readFileSync(join(root, 'public', '_redirects'), 'utf8'), buildEnv), accountMomentsOn(loadEnv('production', root, ['VITE_'])))
+// /analytics/emotes is the Hub's old alias, or the Emotes page's own rewrite in a build that has the page.
+const redirects = emotesPageRedirects(accountRedirects(momentPageRedirects(readFileSync(join(root, 'public', '_redirects'), 'utf8'), buildEnv), accountMomentsOn(loadEnv('production', root, ['VITE_']))), emotesPage)
 writeFileSync(join(dist, '_redirects'), slashRedirects(recapRedirects(redirects, pilotPages), routes.map((route) => route.path).filter(Boolean)))
-writeFileSync(join(dist, 'sitemap.xml'), sitemapWithStatedDates(sitemapWithRecaps(readFileSync(join(root, 'public', 'sitemap.xml'), 'utf8'), pilotPages), statedDates))
+writeFileSync(join(dist, 'sitemap.xml'), sitemapWithStatedDates(sitemapWithRecaps(sitemapWithEmotes(readFileSync(join(root, 'public', 'sitemap.xml'), 'utf8'), emotesPage && EMOTES_PAGE_LISTED), pilotPages), statedDates))
 
 await server.close()
 console.log('prerender: wrote rendered public pages, analytics loading content, and 404 fallback')
