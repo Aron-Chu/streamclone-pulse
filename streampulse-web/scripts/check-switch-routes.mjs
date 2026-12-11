@@ -42,8 +42,9 @@ export const SWITCHES = Object.freeze([
   { name: 'VITE_PUBLIC_MOMENT_PAGE', on: ON_OR_ONE, source: 'src/lib/momentPageFlag.ts, src/lib/momentReads.ts', routes: [], note: 'no route to check: reads the public stream and recap routes the stream page uses today; a live Moment\'s Up next also reads /v1/public/moments only when VITE_PUBLIC_MOMENTS_FEED is on' },
   // The Emotes page reads the hub's own public routes, which the Hub already needs live.
   { name: 'VITE_PUBLIC_EMOTES_PAGE', on: ON_OR_ONE, source: 'src/lib/emotesPageFlag.ts, src/routes/analytics/AnalyticsEmotesPage.tsx', routes: [], note: 'no route to check: reads /v1/public/hub and /v1/public/hub/emote-where, which the Hub uses today' },
-  // The Hub's live wire only rearranges data its page already reads.
+  // The Hub's live wire and the session layout only rearrange data their pages already read.
   { name: 'VITE_PUBLIC_HUB_WIRE', on: ON_OR_ONE, source: 'src/lib/hubWireFlag.ts, src/routes/analytics/AnalyticsHubV5Page.tsx', routes: [], note: 'no route to check: the wire lists the Top moments and Picking up rows the Hub reads today' },
+  { name: 'VITE_PUBLIC_SESSION_LAYOUT', on: ON_OR_ONE, source: 'src/lib/sessionLayoutFlag.ts, src/routes/analytics/ConsoleChannelView.tsx', routes: [], note: 'no route to check: the session page reads the same stream routes it reads today' },
   // Ratings and comments go through the edge relay, which needs a pattern route (edge amendment v3) the exact-key check here cannot see.
   { name: 'VITE_PUBLIC_MOMENT_FEEDBACK', on: ON_OR_ONE, source: 'src/lib/momentPageFlag.ts, src/lib/momentFeedback.ts', routes: [], note: 'no route to check: keep off until the backend PULSE_MOMENT_FEEDBACK_ENABLED, its migrations and the edge relay for /v1/account/streams/<id>/... are live, and confirm those by hand' },
   {

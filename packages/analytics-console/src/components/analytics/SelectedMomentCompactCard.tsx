@@ -94,6 +94,21 @@ export interface SelectedMomentCompactCardProps {
   streamEdges?: StreamEdges
   /** The host's actions for the selected minute (the portal's Save and View saved moments): in the header row. */
   actions?: ReactNode
+  /**
+   * The session layout v2 (session review 10 Dec, fact 6): a pick from a card, row or pin scrolls just enough to show
+   * the player when under 60 % of it is on the screen, and not at all while it shows. Off: J1 and round 2 as shipped.
+   */
+  revealPlayer?: boolean
+  /**
+   * The session layout v2 (open call 21): a moment row shows its reason alone ("Emote spike"); the reaction score
+   * stays in the row's accessible name and its tooltip. Off: "Emote spike · score 41" as shipped.
+   */
+  quietScore?: boolean
+  /**
+   * The session layout v2: the card is named "Selected minute" (call 33), and a minute-only moment's time prints
+   * h:mm with no "about" (session review ★A). Off: "Bucket selected" and "about h:mm:ss" as shipped.
+   */
+  layoutV2?: boolean
 }
 
 const ICON = {
@@ -187,17 +202,21 @@ function MomentRow({
   item,
   nearest,
   onLockMoment,
+  quietScore = false,
 }: {
   item: StripMomentItem
   nearest?: string | null
   onLockMoment?: (offsetSeconds: number) => void
+  quietScore?: boolean
 }) {
-  const label = nearest ? `Nearest · ${nearest}` : item.label
+  // quietScore: the row reads its reason alone; its name and tooltip keep "· score N" (item.label)
+  const quiet = quietScore && item.reason != null && item.reason !== item.label
+  const label = nearest ? `Nearest · ${nearest}` : quiet ? item.reason! : item.label
   const content = (
     <>
       <span className="rk">{item.rank ?? ''}</span>
       <span className="tm">{item.approximate ? <><span className="ab">about</span>{' '}</> : null}{item.offsetLabel}</span>
-      <span className="lb">{label}</span>
+      <span className="lb" title={quiet && !nearest ? item.label : undefined}>{label}</span>
       {item.edgeLabel ? <span className="eg" data-strip-moment-edge>{item.edgeLabel}</span> : null}
       {item.topEmote ? (
         <span className="em" title={`${item.topEmote.code}: ${stripInt(item.topEmote.count)} uses in that minute`}>
@@ -211,7 +230,7 @@ function MomentRow({
   )
   const at = `${item.approximate ? 'about ' : ''}${item.offsetLabel}`
   const rank = item.rank != null ? ` ${item.rank}` : ''
-  const aria = `Moment${rank} at ${at}, ${nearest ? `${label}, ${item.label}` : label}${item.edgeLabel ? `, ${item.edgeLabel}` : ''}`
+  const aria = `Moment${rank} at ${at}, ${nearest ? `${label}, ${item.label}` : item.label}${item.edgeLabel ? `, ${item.edgeLabel}` : ''}`
   return onLockMoment ? (
     <button type="button" className={`bkc-mr${item.locked ? ' lk' : ''}`} aria-label={aria}
       aria-current={item.locked ? 'true' : undefined} data-strip-moment={item.offsetSec}
@@ -232,10 +251,12 @@ function Moments({
   model,
   onLockMoment,
   onShowMoreMoments,
+  quietScore = false,
 }: {
   model: SessionBarStripModel
   onLockMoment?: (offsetSeconds: number) => void
   onShowMoreMoments?: () => void
+  quietScore?: boolean
 }) {
   const items = model.moments
   if (!items.length) {
@@ -248,7 +269,7 @@ function Moments({
         </p>
         {near ? (
           <ul className="bkc-ml">
-            <li key={near.key}><MomentRow item={near} nearest={near.gapLabel} onLockMoment={onLockMoment} /></li>
+            <li key={near.key}><MomentRow item={near} nearest={near.gapLabel} onLockMoment={onLockMoment} quietScore={quietScore} /></li>
           </ul>
         ) : null}
       </div>
@@ -261,7 +282,7 @@ function Moments({
       <p className="bkc-sl"><span>Moments</span><span className="r">{items.length}</span></p>
       <ul className="bkc-ml">
         {shown.map((item) => (
-          <li key={item.key}><MomentRow item={item} onLockMoment={onLockMoment} /></li>
+          <li key={item.key}><MomentRow item={item} onLockMoment={onLockMoment} quietScore={quietScore} /></li>
         ))}
       </ul>
       {rest > 0 ? (
@@ -286,11 +307,29 @@ function Providers({ model }: { model: SessionBarStripModel }) {
   )
 }
 
+/**
+ * The selection's name in the session layout v2 (call 33): "Selected minute", or "Selected 5 minutes" for a wider
+ * bar. Flag off keeps "Bucket selected".
+ */
+export function selectedUnitWords(levelMinutes: number): string {
+  return levelMinutes === 1 ? 'Selected minute' : `Selected ${levelMinutes} minutes`
+}
+
+/**
+ * The zoom button in the session layout v2 (call 41), in the selection's own words: "Zoom to this minute", or
+ * "Zoom to these 5 minutes" for a wider bar. Flag off keeps "Zoom to bucket".
+ */
+export function zoomWords(levelMinutes: number, layoutV2: boolean): string {
+  if (!layoutV2) return 'Zoom to bucket'
+  return levelMinutes === 1 ? 'Zoom to this minute' : `Zoom to these ${levelMinutes} minutes`
+}
+
 /** What a screen reader hears when the strip opens or swaps (bucket-card.js `summary`). */
-export function stripSummary(model: SessionBarStripModel): string {
+export function stripSummary(model: SessionBarStripModel, layoutV2 = false): string {
   const t = model.title.replace('–', ' to ')
-  if (model.gap) return `Bucket selected, ${t}. Not measured.`
-  const parts = [`Bucket selected, ${t}`]
+  const name = layoutV2 ? selectedUnitWords(model.span.levelMinutes) : 'Bucket selected'
+  if (model.gap) return `${name}, ${t}. Not measured.`
+  const parts = [`${name}, ${t}`]
   for (const fig of model.figures) {
     if (fig.value == null) continue
     parts.push(fig.key === 'viewers' ? `Viewers ${stripInt(fig.value)}` : `${fig.key === 'chat' ? 'Chat' : 'Emotes'} ${stripInt(fig.value)} per minute`)
@@ -438,6 +477,9 @@ export function SelectedMomentCompactCard({
   playRequest,
   streamEdges,
   actions,
+  revealPlayer = false,
+  quietScore = false,
+  layoutV2 = false,
 }: SelectedMomentCompactCardProps) {
   const titleId = useId()
   const hostRef = useRef<HTMLDivElement>(null)
@@ -473,8 +515,9 @@ export function SelectedMomentCompactCard({
       vodAlignSeconds,
       vodDurationSeconds,
       streamEdges,
+      minuteTimes: layoutV2,
     })
-  }, [barMoments, barSpan, clockStart, gameName, games, lockedMomentOffsetSeconds, nearestMoment, recapMoment, rollup, rollups,
+  }, [layoutV2, barMoments, barSpan, clockStart, gameName, games, lockedMomentOffsetSeconds, nearestMoment, recapMoment, rollup, rollups,
     streamEdges, topEmotesCatalog, vodAlignSeconds, vodDurationSeconds, vodId, vodLinkState])
 
   const { vod } = model
@@ -549,6 +592,14 @@ export function SelectedMomentCompactCard({
     }
     // a #t= link or a pick inside the details has no outside opener: the page stays still
     if (!openerNow.current || autoPlayToken != null) return // Play brings its player in view itself
+    if (revealPlayer) {
+      // v2: the player is what a pick is for. Under 60 % of it showing, scroll the least that shows it; the opener
+      // keeps focus while it stays on the screen, else the details take it (they say their name)
+      const player = el.querySelector<HTMLElement>('[data-moment-vod-panel]') ?? el
+      const openerShown = openerNow.current.el.isConnected && !mostlyOffScreen(openerNow.current.el, 0.5)
+      if (revealMostly(player, motionEnabled) && !openerShown) el.focus({ preventScroll: true })
+      return
+    }
     if (bringIntoView(el, motionEnabled)) {
       el.focus({ preventScroll: true })
       return
@@ -593,13 +644,17 @@ export function SelectedMomentCompactCard({
   }, [autoPlayToken, motionEnabled])
 
   // The screen-reader line fills after the strip mounts, so a live region that arrives with the strip still speaks.
-  const summary = stripSummary(model)
+  const summary = stripSummary(model, layoutV2)
   const [said, setSaid] = useState('')
   useEffect(() => setSaid(summary), [summary])
 
-  const unitEyebrow = model.gap ? 'Bucket selected' : `Bucket selected · ${model.span.levelMinutes} min`
+  // v2 (call 33): "Selected minute" carries the width itself, so no "· 1 min" follows it
+  const v2Name = layoutV2 ? selectedUnitWords(model.span.levelMinutes) : null
+  const unitEyebrow = v2Name ?? (model.gap ? 'Bucket selected' : `Bucket selected · ${model.span.levelMinutes} min`)
   // what the heading says to screen readers, in one hidden line (two spans would read "0:04:00 , 1 min")
-  const heard = model.gap ? `Bucket selected: ${model.title}` : `Bucket selected: ${model.title}, ${model.span.levelMinutes} min`
+  const heard = v2Name
+    ? `${v2Name}: ${model.title}`
+    : model.gap ? `Bucket selected: ${model.title}` : `Bucket selected: ${model.title}, ${model.span.levelMinutes} min`
   const when = [model.clockLabel, model.zone].filter(Boolean).join(' ')
   const sw = model.category ? model.categorySwitch : null
   const unit = model.span.levelMinutes === 1 ? 'minute' : 'bar'
@@ -627,7 +682,7 @@ export function SelectedMomentCompactCard({
               {zoom || actions ? (
                 <div className="bkc-hact">
                   {zoom ? (
-                    <button type="button" className="bkc-qb bkc-zoom" onClick={zoom}>{ICON.zoom}Zoom to bucket</button>
+                    <button type="button" className="bkc-qb bkc-zoom" onClick={zoom}>{ICON.zoom}{zoomWords(model.span.levelMinutes, layoutV2)}</button>
                   ) : null}
                   {actions}
                 </div>
@@ -693,7 +748,7 @@ export function SelectedMomentCompactCard({
               chips and the moments take the card's width (sp-session-strip.css) */}
           {model.gap ? null : <TopEmotes model={model} />}
           {model.gap ? null : (
-            <Moments model={model} onLockMoment={onLockMoment} onShowMoreMoments={onShowMoreMoments} />
+            <Moments model={model} onLockMoment={onLockMoment} onShowMoreMoments={onShowMoreMoments} quietScore={quietScore} />
           )}
         </div>
       </section>

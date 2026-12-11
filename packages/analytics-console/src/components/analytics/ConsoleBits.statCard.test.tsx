@@ -29,4 +29,19 @@ describe('StatCard', () => {
     expect(label.className).not.toMatch(/\buppercase\b/)
     expect(label.className).toMatch(/\bfont-semibold\b/)
   })
+
+  it('holds an empty second line while its figures load, and only where the layout asks for one', () => {
+    const { container, rerender } = render(<StatCard label="Peak viewers" value="-" subSlot />)
+    const held = container.querySelector<HTMLElement>('.sc-stat-card__sub')!
+    expect(held.textContent).toBe('')
+    expect(held.getAttribute('aria-hidden')).toBe('true')
+    expect(held.hasAttribute('data-stat-sub')).toBe(false)
+    rerender(<StatCard label="Peak viewers" value="40.1K" sub="average 37.8K" subSlot />)
+    const sub = container.querySelector<HTMLElement>('.sc-stat-card__sub')!
+    expect(sub.textContent).toBe('average 37.8K')
+    expect(sub.hasAttribute('aria-hidden')).toBe(false)
+    expect(container.querySelectorAll('.sc-stat-card__sub')).toHaveLength(1)
+    rerender(<StatCard label="Peak viewers" value="40.1K" />)
+    expect(container.querySelector('.sc-stat-card__sub')).toBeNull()
+  })
 })

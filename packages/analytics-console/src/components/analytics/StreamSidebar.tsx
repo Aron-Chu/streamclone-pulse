@@ -21,11 +21,15 @@ import {
 } from '../../utils/streamSidebarGames.ts'
 import { gameArtCandidates, initialsForGame, isKnownGenericTwitchArtwork } from './GamesPlayedStrip.tsx'
 import { isTwitchPlaceholderBoxArt } from '../../utils/twitchBoxArt.ts'
+import { streamListTitleTrims, type StreamTitleTrim } from '../../utils/sessionLayout.ts'
 
 const EDGE_FADE_PX = 24
 /** A list row's game cover, portrait like Twitch box art (GP-4, candidate, 10-30). */
 const GAME_COVER_W_PX = 20
 const GAME_COVER_H_PX = 27
+/** The compact row's covers (session layout v2, page.html ★: 12 × 16). */
+const SMALL_COVER_W_PX = 12
+const SMALL_COVER_H_PX = 16
 
 /**
  * One game cover in a list row (GP-4, candidate, 10-30). Id-based Twitch box
@@ -38,7 +42,7 @@ const GAME_COVER_H_PX = 27
  * no onError); only its _IGDB cover is real. Each cover loads with CORS, stays
  * hidden until checked, and a proven placeholder moves to the next candidate.
  */
-function StreamGameCover({ name, categoryId }: SidebarGame) {
+function StreamGameCover({ name, categoryId, small = false }: SidebarGame & { small?: boolean }) {
   const candidates = useMemo(
     () => (categoryId ? gameArtCandidates(undefined, categoryId).filter((url) => !isKnownGenericTwitchArtwork(url, categoryId)) : []),
     [categoryId],
@@ -46,7 +50,7 @@ function StreamGameCover({ name, categoryId }: SidebarGame) {
   const [failed, setFailed] = useState(0)
   const [checked, setChecked] = useState<string | null>(null)
   const src = candidates[failed]
-  const size = { width: GAME_COVER_W_PX, height: GAME_COVER_H_PX }
+  const size = small ? { width: SMALL_COVER_W_PX, height: SMALL_COVER_H_PX } : { width: GAME_COVER_W_PX, height: GAME_COVER_H_PX }
   if (!src) {
     return (
       <span
@@ -63,8 +67,8 @@ function StreamGameCover({ name, categoryId }: SidebarGame) {
       key={src}
       src={src}
       alt=""
-      width={GAME_COVER_W_PX}
-      height={GAME_COVER_H_PX}
+      width={size.width}
+      height={size.height}
       loading="lazy"
       decoding="async"
       referrerPolicy="no-referrer"
@@ -90,7 +94,7 @@ function StreamGameCover({ name, categoryId }: SidebarGame) {
  * uppercase "Games played: …" chip; the words stay for screen readers and the
  * hover title. Covers are decorative; the names carry the meaning.
  */
-function StreamRowGames({ games }: { games: SidebarGame[] }) {
+function StreamRowGames({ games, small = false }: { games: SidebarGame[]; small?: boolean }) {
   const shown = games.slice(0, SIDEBAR_GAME_COVER_LIMIT)
   const more = games.length - shown.length
   return (
@@ -101,10 +105,12 @@ function StreamRowGames({ games }: { games: SidebarGame[] }) {
     >
       <span className="sr-only">{`Games played: ${games.map((game) => game.name).join(', ')}`}</span>
       <span className="flex shrink-0 items-center gap-0.5" aria-hidden="true">
-        {shown.map((game) => <StreamGameCover key={`${game.name}:${game.categoryId ?? ''}`} {...game} />)}
+        {shown.map((game) => <StreamGameCover key={`${game.name}:${game.categoryId ?? ''}`} {...game} small={small} />)}
       </span>
       <span
-        className="line-clamp-2 min-w-0 break-words text-xs font-semibold leading-[14px] text-zinc-300"
+        className={small
+          ? 'min-w-0 truncate text-xs leading-4 text-zinc-400'
+          : 'line-clamp-2 min-w-0 break-words text-xs font-semibold leading-[14px] text-zinc-300'}
         aria-hidden="true"
         data-stream-games-names
       >
@@ -143,6 +149,7 @@ export function StreamSidebar({
   onRetry,
   showLiveRow = true,
   streamsPartial = false,
+  compactRows = false,
 }: {
   login: string
   streams: AnalyticsStream[]
@@ -186,12 +193,31 @@ export function StreamSidebar({
   activeMinutesUnavailable?: boolean
   buildSessionPath: (login: string, streamId: string) => string
   buildChannelPath: (login: string) => string
+  /**
+   * The session layout v2 (page.html ★, about 77 px a row): the date and the peak, one line of the words that differ
+   * from the other titles (the full title stays the row's name and its hover), the games, and a peak bar.
+   */
+  compactRows?: boolean
 }) {
   const visibleStreams = useMemo(() => {
     return streams.filter((s) => streamIsSidebarVisible(s, Boolean(syncedOnly)))
   }, [streams, syncedOnly])
   // Name → category id from the list's own rows, no extra requests (GP-4, candidate, 10-30).
   const categoryIdsByName = useMemo(() => sidebarCategoryIdsByName(streams), [streams])
+  // v2: each row's title as the list shows it, then its short line (the words that differ)
+  const rowTitles = useMemo(() => visibleStreams.map((stream) => {
+    const fallback = `${login} / ${getLocalDateString(stream.startedAt) || 'session'}`
+    const title = displayStreamTitle(stream, login, [fallback])
+    return { title, real: title !== fallback ? title : null }
+  }), [login, visibleStreams])
+  const titleTrims = useMemo<StreamTitleTrim[] | null>(
+    () => (compactRows ? streamListTitleTrims(rowTitles.map((row) => row.real)) : null),
+    [compactRows, rowTitles],
+  )
+  const peakMax = useMemo(
+    () => (compactRows ? Math.max(0, ...visibleStreams.map((stream) => stream.peakViewers ?? 0)) : 0),
+    [compactRows, visibleStreams],
+  )
 
   // An empty first page has nothing after it, so only a non-empty one gets the "+" (fix, 10-30).
   const countIsPartial = streamsPartial && streams.length > 0
@@ -237,7 +263,10 @@ export function StreamSidebar({
   return (
     <div className="ssp-sl flex min-h-0 w-full flex-col overflow-hidden rounded border border-white/10 bg-white/[0.035]" data-stream-list>
       <div className="flex items-center justify-between border-b border-white/10 px-3 py-2.5">
-        <span className="text-xs font-black uppercase tracking-wide text-zinc-400">Streams</span>
+        {/* the session layout v2 (call 36): the list's section heading for screen readers, as the board's mock has;
+            the visible label stays a span so nothing moves, and is not read twice */}
+        {compactRows ? <h2 className="sr-only" data-stream-list-heading="">Streams</h2> : null}
+        <span className="text-xs font-black uppercase tracking-wide text-zinc-400" aria-hidden={compactRows ? true : undefined}>Streams</span>
         {/* Hidden, not removed, while the first list request is in flight or after it
             failed: "0" would read as an empty channel, and the header keeps its height. */}
         <span
@@ -310,7 +339,7 @@ export function StreamSidebar({
         ) : (
           <div className="divide-y divide-white/5">
             {visibleStreams.map((stream, rowIndex) => {
-              const streamTitle = displayStreamTitle(stream, login, [`${login} / ${getLocalDateString(stream.startedAt) || 'session'}`])
+              const streamTitle = rowTitles[rowIndex]?.title ?? displayStreamTitle(stream, login, [`${login} / ${getLocalDateString(stream.startedAt) || 'session'}`])
               const targetSlug = analyticsStreamPathSlug(stream, streams)
               const dateSlug = targetSlug !== stream.streamId ? targetSlug : ''
               const isActive = !isLiveView && (activeID === stream.streamId || activeID === dateSlug || activeID === targetSlug)
@@ -342,6 +371,51 @@ export function StreamSidebar({
                   {streamSyncBadgeLabel(syncBadge)}
                 </span>
               )
+
+              if (titleTrims) {
+                const trim = titleTrims[rowIndex] ?? { prefix: '', shown: streamTitle, suffix: '' }
+                const peak = rollupStats?.peak ?? stream.peakViewers
+                const peakText = count(peak)
+                const peakShare = peakMax > 0 && typeof peak === 'number' && peak > 0 ? Math.min(1, peak / peakMax) : 0
+                return (
+                  <Link
+                    key={stream.streamId}
+                    to={buildSessionPath(login, targetSlug)}
+                    aria-current={isActive ? 'page' : undefined}
+                    // the row is a grid: 'hidden xl:block' would undo it, so its own class folds it on narrow screens
+                    className={`sc-stream-row ssl-row ${mobileHiddenClass ? 'ssl-row-more' : ''} ${isActive ? 'ssl-row-on' : ''}`}
+                    data-stream-row-compact
+                  >
+                    <span className="ssl-row-d">{formatDateDotTime(stream.startedAt)}</span>
+                    {peakText !== '-' ? (
+                      <span className="ssl-row-pk" title="Peak viewers"><span className="sr-only">, peak </span>{peakText}</span>
+                    ) : <span aria-hidden="true" />}
+                    {/* the full title is the row's name: the shared words are hidden spans inside the clipped
+                        line, which is position: relative so they never widen a phone's page */}
+                    <span className="ssl-row-t" title={streamTitle} data-stream-row-title>
+                      <span className="sr-only">, </span>
+                      {trim.prefix ? <span className="sr-only">{trim.prefix}</span> : null}
+                      {trim.shown || streamTitle}
+                      {trim.suffix ? <span className="sr-only">{trim.suffix}</span> : null}
+                    </span>
+                    {games.length || rowBadge ? (
+                      <span className="ssl-row-g">
+                        {games.length ? <StreamRowGames games={games} small /> : null}
+                        {rowBadge}
+                      </span>
+                    ) : null}
+                    {peakShare > 0 ? (
+                      <span className="ssl-row-pkb" aria-hidden="true"><i style={{ width: `${(peakShare * 100).toFixed(1)}%` }} /></span>
+                    ) : null}
+                    {isActive && activeMinutesUnavailable ? (
+                      <span className="ssl-row-note">Session metadata synced; minute chart unavailable — try refresh or pick another session.</span>
+                    ) : null}
+                    {syncBadge === 'stats_only' && isActive && coreMinuteChartsBlocked ? (
+                      <span className="ssl-row-note"><CoreMinuteChartsNotice /></span>
+                    ) : null}
+                  </Link>
+                )
+              }
 
               return (
                 <Link

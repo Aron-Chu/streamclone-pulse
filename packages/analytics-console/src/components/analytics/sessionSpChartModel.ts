@@ -236,6 +236,41 @@ export function presetRange(n: number, stepMs: number, seconds: number): { start
   return { startIndex: Math.max(0, n - 1 - span), endIndex: n - 1 }
 }
 
+/**
+ * The session layout v2: a preset's samples centred on the picked sample (clamped to the stream, keeping the
+ * span), so a zoom keeps the pick in view; Full and a missing pick are the end-anchored presetRange.
+ */
+export function presetRangeAround(
+  n: number,
+  stepMs: number,
+  seconds: number,
+  centerIndex: number | null | undefined,
+): { startIndex: number; endIndex: number } {
+  if (!seconds || centerIndex == null || !Number.isFinite(centerIndex)) return presetRange(n, stepMs, seconds)
+  const span = Math.max(1, Math.round((seconds * 1000) / stepMs))
+  if (span >= n - 1) return { startIndex: 0, endIndex: n - 1 }
+  const center = Math.min(n - 1, Math.max(0, Math.round(centerIndex)))
+  const startIndex = Math.min(n - 1 - span, Math.max(0, center - Math.floor(span / 2)))
+  return { startIndex, endIndex: startIndex + span }
+}
+
+/** presetPressed for presetRangeAround: the span within 2% and the view where the preset put it (±1 sample). */
+export function presetPressedAround(
+  preset: SessionRangePreset,
+  view: { startIndex: number; endIndex: number },
+  n: number,
+  stepMs: number,
+  centerIndex: number | null | undefined,
+): boolean {
+  if (!preset.seconds || centerIndex == null || !Number.isFinite(centerIndex)) return presetPressed(preset, view, n, stepMs)
+  const full = view.startIndex <= 0 && view.endIndex >= n - 1
+  if (full) return false
+  const spanS = ((view.endIndex - view.startIndex) * stepMs) / 1000
+  if (Math.abs(spanS - preset.seconds) >= preset.seconds * 0.02) return false
+  const want = presetRangeAround(n, stepMs, preset.seconds, centerIndex)
+  return Math.abs(view.startIndex - want.startIndex) <= 1 || presetPressed(preset, view, n, stepMs)
+}
+
 /** Whether a preset is the view (session.js syncPreset: within 2% and ending at the end). */
 export function presetPressed(
   preset: SessionRangePreset,

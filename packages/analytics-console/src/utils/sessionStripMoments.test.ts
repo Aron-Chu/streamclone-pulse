@@ -3,6 +3,7 @@ import { OPENING_STREAM_EDGE, recapMomentAnalyticalOffset, streamEdgesFor } from
 import type { PulseStreamRecap } from '../apiTypes.ts'
 import {
   getStripPinHover,
+  orderStripMomentsByChat,
   SESSION_PIN_COUNT,
   sessionStreamEdges,
   sessionStripMoments,
@@ -120,5 +121,24 @@ describe('stream edges on the strip', () => {
     expect(offsets(true)).toEqual([1_800, 60, 3_540])
     // Live, only the opening edge applies.
     expect(offsets(false)).toEqual([3_540, 1_800, 60])
+  })
+})
+
+describe("the session layout v2's chat order (top 3 by chat a minute)", () => {
+  const m = (offsetSeconds: number, score: number, chatCount?: number, streamEdge?: 'opening' | 'closing') =>
+    ({ offsetSeconds, score, chatCount, streamEdge }) as never
+  it('ranks by measured chat a minute, puts uncounted moments after counted ones and stream edges last', () => {
+    const ordered = orderStripMomentsByChat([m(10, 99, 300), m(20, 90), m(30, 80, 719), m(40, 70, 900, 'opening'), m(50, 60, 500)])
+    expect(ordered.map((x: { offsetSeconds: number }) => x.offsetSeconds)).toEqual([30, 50, 10, 20, 40])
+  })
+  it('keeps the strip order for ties', () => {
+    const ordered = orderStripMomentsByChat([m(10, 99, 300), m(20, 90, 300), m(30, 80)])
+    expect(ordered.map((x: { offsetSeconds: number }) => x.offsetSeconds)).toEqual([10, 20, 30])
+  })
+  it("leaves the shipped order alone unless asked, so pin N stays card N in both", () => {
+    const args = { recap: STRIP_RECAP, hasReactionCoverage: stripHasReactionCoverage(STRIP_RECAP), heatmapPoints: STRIP_HEATMAP, streamStartedAt: STRIP_STARTED_AT, topEmotesCatalog: STRIP_TOP_EMOTES }
+    const shipped = sessionStripMoments(args)
+    expect(sessionStripMoments({ ...args, order: 'rank' })).toEqual(shipped)
+    expect(sessionStripMoments({ ...args, order: 'chat' })).toEqual(orderStripMomentsByChat(shipped))
   })
 })

@@ -41,6 +41,36 @@ function channelTitle(pathname: string): string | null {
   }
 }
 
+/** A path as the reviewed recaps' metadata keys it: /s/… and /analytics/:login/s/… are the same page. */
+function reviewedRecapKey(normalizedPath: string): string {
+  return normalizedPath
+    .replace(/^\/s\/([^/]+)(\/[^/]+)?$/, '/analytics/$1$2')
+    .replace(/^\/analytics\/([^/]+)\/s\/([^/]+)$/, '/analytics/$1/$2')
+}
+
+/**
+ * Session layout v2 (VITE_PUBLIC_SESSION_LAYOUT): a session page's tab names its stream's date,
+ * "zackrawrr, Dec 9 stream — StreamPulse", once the page has read the stream. Null for a reviewed recap
+ * (its reviewed title stays), for a channel's own page and for any other address. Only the title: the
+ * description, robots and canonical stay as resolvePageMetadata gives them.
+ */
+export function sessionPageTitle(pathname: string, startedAt: string | null | undefined, timeZone?: string): string | null {
+  const normalizedPath = pathname !== '/' ? pathname.replace(/\/+$/, '') : pathname
+  const match = normalizedPath.match(/^\/analytics\/([^/]+)\/(?:s\/)?[^/]+$/)
+  if (!match || Object.prototype.hasOwnProperty.call(reviewedRecapMetadata, reviewedRecapKey(normalizedPath))) return null
+  const startMs = startedAt ? Date.parse(startedAt) : Number.NaN
+  if (!Number.isFinite(startMs)) return null
+  try {
+    const rawLogin = decodeURIComponent(match[1])
+    if (!isChannelRouteLogin(rawLogin)) return null
+    const login = rawLogin.replace(/_/g, ' ').trim()
+    const day = new Date(startMs).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone })
+    return login ? `${login}, ${day} stream — StreamPulse` : null
+  } catch {
+    return null
+  }
+}
+
 function resolveBasePageMetadata(pathname: string): PageMetadata {
   // The router matches /Account/Settings as /account/settings, so the account checks ignore case too.
   const lowerPath = pathname.toLowerCase()
@@ -84,9 +114,7 @@ function resolveBasePageMetadata(pathname: string): PageMetadata {
     return { ...metadata, robots: 'noindex,nofollow' }
   }
 
-  const reviewedPath = normalizedPath
-    .replace(/^\/s\/([^/]+)(\/[^/]+)?$/, '/analytics/$1$2')
-    .replace(/^\/analytics\/([^/]+)\/s\/([^/]+)$/, '/analytics/$1/$2')
+  const reviewedPath = reviewedRecapKey(normalizedPath)
   const reviewed = Object.prototype.hasOwnProperty.call(reviewedRecapMetadata, reviewedPath)
     ? (reviewedRecapMetadata as Record<string, PageMetadata>)[reviewedPath] : undefined
   if (reviewed) return reviewed

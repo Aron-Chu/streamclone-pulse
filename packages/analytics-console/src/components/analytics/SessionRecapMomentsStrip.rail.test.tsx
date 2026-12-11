@@ -217,3 +217,40 @@ describe('every moment in order, always under the cards', () => {
     expect(screen.queryByText(/Show all/)).toBeNull()
   })
 })
+
+describe('session layout v2: minute times (session review ★A)', () => {
+  it('a minute-only moment reads h:mm with no "about", on the cards and the time-order list; the list keeps its order and chapters', () => {
+    render(strip({ layoutV2: true, order: 'chat' }))
+    expect(card(1).querySelector('[data-moment-card-time]')!.textContent).toBe('0:50')
+    expect(card(1).querySelector('.msc-about')).toBeNull()
+    expect(card(1).getAttribute('aria-label')).toContain('Moment 1, 0:50,')
+    const list = document.querySelector('[data-moment-order]')!
+    const items = Array.from(list.querySelectorAll<HTMLElement>('[data-moment-order-chapter], [data-moment-order-row]'))
+    expect(items.map((item) => item.dataset.momentOffset ?? item.textContent)).toEqual([
+      'Just Chattingfrom 0:00', '600', '1200',
+      'Grand Theft Auto Vfrom 0:25', '1800', '2400', '3000', '4200',
+    ])
+    expect(Array.from(list.querySelectorAll('.ssr-ord-t')).map((el) => el.textContent)).toEqual(['0:10', '0:20', '0:30', '0:40', '0:50', '1:10'])
+    expect(list.querySelectorAll('.ssr-ord-dot')).toHaveLength(6)
+  })
+
+  it('the order note ranks within the recap\'s moments, not every minute of the stream (data audit C1)', () => {
+    render(strip({ layoutV2: true, order: 'chat' }))
+    expect(document.querySelector('[data-moment-order-note]')!.textContent)
+      .toBe('The 3 busiest of these 6 moments by chat a minute. Chart pins 1–5 follow this order.')
+  })
+
+  it('a second-precise moment keeps its seconds', () => {
+    render(strip({
+      layoutV2: true,
+      recap: recap({ topMoments: [{ offsetSeconds: 3007, score: 90, reasons: ['chat_spike'], chatCount: 300, precisionSeconds: 1, reactionOnsetOffsetSeconds: 3007 }] }),
+    }))
+    expect(card(1).querySelector('[data-moment-card-time]')!.textContent).toBe('0:50:07')
+  })
+
+  it('off, as shipped: "about" and the minute\'s :00', () => {
+    render(strip())
+    expect(card(1).querySelector('[data-moment-card-time]')!.textContent).toBe('about 0:50:00')
+    expect(Array.from(document.querySelectorAll('[data-moment-order] .ssr-ord-t')).map((el) => el.textContent)[0]).toBe('0:10:00')
+  })
+})

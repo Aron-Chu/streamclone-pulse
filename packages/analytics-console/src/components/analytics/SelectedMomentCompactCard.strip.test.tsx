@@ -218,6 +218,21 @@ describe('SelectedMomentCompactCard (bar strip)', () => {
     expect(screen.queryByRole('button', { name: /^Moment 2/ })).toBeNull()
   })
 
+  it('with quietScore (session layout v2) a moment row shows its reason alone and keeps the score in its name and tooltip', async () => {
+    const onLockMoment = vi.fn()
+    const many = [moment(3054, 56), moment(3060, 50)].map((m, i) => ({ rank: i + 1, moment: m }))
+    const { rerender } = renderStrip({ barMoments: many, onLockMoment, quietScore: true })
+    await act(async () => {})
+    const row = screen.getByRole('button', { name: 'Moment 2 at about 0:51:00, Emote spike · score 50' })
+    expect(row.querySelector('.lb')!.textContent).toBe('Emote spike')
+    expect(row.querySelector('.lb')!.getAttribute('title')).toBe('Emote spike · score 50')
+    expect(row.textContent).not.toMatch(/score/)
+    // off, as shipped: the score shows
+    rerender(stripEl({ barMoments: many, onLockMoment }))
+    expect(screen.getByRole('button', { name: 'Moment 2 at about 0:51:00, Emote spike · score 50' }).querySelector('.lb')!.textContent)
+      .toBe('Emote spike · score 50')
+  })
+
   it("falls back to today's matched recap moment when no bar moments are passed", async () => {
     const { container } = renderStrip({ barMoments: undefined, lockedMomentOffsetSeconds: undefined, recapMoment: moment(3054, 56) })
     await act(async () => {})
@@ -429,5 +444,68 @@ describe('SelectedMomentCompactCard (bar strip)', () => {
       moments: [{ rank: 1, moment: moment(3054, 56) }],
     })
     expect(stripSummary(m)).toBe('Bucket selected, 0:50:54. Viewers 19,455. Chat 299 per minute. Emotes 250 per minute. 1 moment.')
+  })
+})
+
+describe('SelectedMomentCompactCard (session layout v2)', () => {
+  it('is named "Selected minute" (call 33): the state line, the heading, the region and the summary', async () => {
+    const { container } = renderStrip({ layoutV2: true })
+    await act(async () => {})
+    expect(container.querySelector('.bkc-s')?.textContent).toBe('Selected minute')
+    expect(container.querySelector('.bkc-s')?.getAttribute('aria-hidden')).toBe('true')
+    expect(screen.getByRole('heading', { level: 2, name: 'Selected minute: 0:50:54' })).toBeTruthy()
+    expect(screen.getByRole('region', { name: 'Selected minute: 0:50:54' })).toBeTruthy()
+    expect(container.textContent).not.toMatch(/Bucket selected/)
+    const m = buildSessionBarStrip({
+      span: { startSec: 3054, endSec: 3114, levelMinutes: 1 }, rollups: ROWS, startedAt: STARTED, vodLinkState: LINKED,
+      moments: [{ rank: 1, moment: moment(3054, 56) }],
+    })
+    expect(stripSummary(m, true)).toBe('Selected minute, 0:50:54. Viewers 19,455. Chat 299 per minute. Emotes 250 per minute. 1 moment.')
+  })
+
+  it('names its zoom in the selection’s words (call 41): "Zoom to this minute", "Zoom to these 5 minutes"', async () => {
+    const onZoomToBar = vi.fn()
+    renderStrip({ layoutV2: true, onZoomToBar })
+    await act(async () => {})
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom to this minute' }))
+    expect(onZoomToBar).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('button', { name: 'Zoom to bucket' })).toBeNull()
+    cleanup()
+    renderStrip({ layoutV2: true, onZoomToBar, barSpan: { startMs: START_MS + 3000_000, endMs: START_MS + 3300_000, levelMinutes: 5 } })
+    await act(async () => {})
+    expect(screen.getByRole('button', { name: 'Zoom to these 5 minutes' })).toBeTruthy()
+  })
+
+  it('a wider bar is "Selected 5 minutes", and a bar with no measured minute keeps the name', async () => {
+    const { container } = renderStrip({
+      layoutV2: true,
+      barSpan: { startMs: START_MS + 3000_000, endMs: START_MS + 3300_000, levelMinutes: 5 },
+    })
+    await act(async () => {})
+    expect(container.querySelector('.bkc-s')?.textContent).toBe('Selected 5 minutes')
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toMatch(/^Selected 5 minutes: /)
+    cleanup()
+    const gap = renderStrip({
+      layoutV2: true,
+      rollups: [minute(3054, { missing: true })],
+      rollup: minute(3054, { missing: true }),
+      barMoments: [],
+      lockedMomentOffsetSeconds: null,
+    })
+    await act(async () => {})
+    expect(gap.container.querySelector('.bkc-s')?.textContent).toBe('Selected minute')
+    expect(screen.getByRole('region', { name: 'Selected minute: 0:50:54–0:51:54' })).toBeTruthy()
+  })
+
+  it('prints a minute-only moment at h:mm with no "about" (session review ★A); off keeps "about h:mm:ss"', async () => {
+    const many = [moment(3054, 56), moment(3060, 50)].map((m, i) => ({ rank: i + 1, moment: m }))
+    const { rerender } = renderStrip({ barMoments: many, layoutV2: true, onLockMoment: vi.fn() })
+    await act(async () => {})
+    const row = screen.getByRole('button', { name: 'Moment 2 at 0:51, Emote spike · score 50' })
+    expect(row.textContent).not.toMatch(/about/)
+    expect(row.textContent).toContain('0:51')
+    expect(row.textContent).not.toContain('0:51:00')
+    rerender(stripEl({ barMoments: many, onLockMoment: vi.fn() }))
+    expect(screen.getByRole('button', { name: 'Moment 2 at about 0:51:00, Emote spike · score 50' }).textContent).toMatch(/about/)
   })
 })

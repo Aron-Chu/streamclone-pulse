@@ -36,6 +36,8 @@ interface ImportMetaEnv {
   readonly VITE_PUBLIC_EMOTES_PAGE?: string
   /** Launch switch: `on` adds the live wire beside the Hub's graph and its arrivals (lib/hubWireFlag.ts). */
   readonly VITE_PUBLIC_HUB_WIRE?: string
+  /** Launch switch: `on` shows the session page's new layout (lib/sessionLayoutFlag.ts). */
+  readonly VITE_PUBLIC_SESSION_LAYOUT?: string
   /** Dev only: scripts/dev-fake-twitch.mjs's origin stands in for Twitch behind "Show my Twitch follows" (lib/twitchFollows.ts). */
   readonly VITE_DEV_FAKE_TWITCH?: string
   readonly DEV: boolean
