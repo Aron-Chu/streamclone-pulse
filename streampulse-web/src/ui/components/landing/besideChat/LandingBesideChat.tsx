@@ -132,14 +132,56 @@ function hasWebGL(): boolean {
   }
 }
 
-/** Runs `fn` when the browser is idle (within about a second), or on the next task without requestIdleCallback. */
-function whenIdle(fn: () => void): () => void {
-  if (typeof window.requestIdleCallback === 'function') {
-    const id = window.requestIdleCallback(fn, { timeout: 1200 })
-    return () => window.cancelIdleCallback(id)
+/** How long the page must go without scrolling or typing before the stream takes a step of its build. */
+const QUIET_MS = 500
+const QUIET_EVENTS = ['scroll', 'wheel', 'touchmove', 'keydown'] as const
+
+/**
+ * Quiet moments: QUIET_MS since the visitor last scrolled or typed, with the browser idle. Building the stream compiles
+ * shaders, which hold up the GPU as well as the page, so no step of it runs mid-scroll. The clock starts as if they had
+ * just scrolled, since the stage comes near because they do.
+ */
+function quietMoments(): { next: () => Promise<void>; stop: () => void } {
+  let last = performance.now()
+  let timer = 0
+  let idle = 0
+  let stopped = false
+  let wake: (() => void) | null = null
+  const onInput = () => { last = performance.now() }
+  const fire = () => {
+    const resolve = wake
+    wake = null
+    resolve?.()
   }
-  const id = window.setTimeout(fn, 0)
-  return () => clearTimeout(id)
+  const check = () => {
+    const wait = last + QUIET_MS - performance.now()
+    if (wait > 0) {
+      timer = window.setTimeout(check, wait)
+    } else if (typeof window.requestIdleCallback === 'function') {
+      idle = window.requestIdleCallback(() => {
+        idle = 0
+        if (performance.now() - last < QUIET_MS) check()
+        else fire()
+      }, { timeout: 1200 })
+    } else {
+      timer = window.setTimeout(fire, 0)
+    }
+  }
+  for (const type of QUIET_EVENTS) window.addEventListener(type, onInput, { capture: true, passive: true })
+  return {
+    next: () => new Promise<void>((resolve) => {
+      if (stopped) return
+      wake = resolve
+      check()
+    }),
+    stop: () => {
+      stopped = true
+      wake = null
+      clearTimeout(timer)
+      if (idle) window.cancelIdleCallback(idle)
+      for (const type of QUIET_EVENTS) window.removeEventListener(type, onInput, true)
+    },
+  }
 }
 
 function chatLine(line: DemoChatLine): HTMLDivElement {
@@ -491,7 +533,7 @@ export function LandingBesideChat() {
     if (reduced || phone || !stageEl || !canvasEl || lostCanvases.has(canvasEl) || typeof IntersectionObserver === 'undefined') return undefined
     const state = rt.current
     let cancelled = false
-    let cancelIdle = () => {}
+    let quiet: { next: () => Promise<void>; stop: () => void } | null = null
     let scene: CatStreamScene | null = null
     const drop = () => {
       delete stageEl.dataset.scene
@@ -508,34 +550,34 @@ export function LandingBesideChat() {
     const near = new IntersectionObserver((entries) => {
       if (!entries.some((entry) => entry.isIntersecting)) return
       near.disconnect()
-      if (!hasWebGL()) return
-      import('./catStreamScene')
-        .then(({ createCatStreamScene }) => {
-          if (cancelled) return
-          // Building the scene is a long task: it waits for an idle moment, and the pictures stay until its shaders
-          // are ready, so scrolling never stalls on it.
-          cancelIdle = whenIdle(() => {
-            if (cancelled || lostCanvases.has(canvasEl)) return
-            const made = createCatStreamScene(canvasEl)
-            if (!made) return
-            scene = made
-            made.setSize(PLAYER_W, WORLD_H, sceneRatio(latest.current, window.devicePixelRatio))
-            made.warm()
-              .catch(() => { /* the first frame compiles what is left */ })
-              .then(() => {
-                if (cancelled || scene !== made) return
-                state.scene = made
-                run.current?.refresh()
-                stageEl.dataset.scene = ''
-              })
-          })
-        })
+      // Building the scene takes a few long steps, the WebGL check among them: each waits for a quiet moment, and the
+      // pictures stay until the last is done, so scrolling never stalls on it.
+      const moments = quietMoments()
+      quiet = moments
+      const build = async () => {
+        await moments.next()
+        if (cancelled || !hasWebGL()) return
+        const { createCatStreamScene } = await import('./catStreamScene')
+        await moments.next()
+        if (cancelled || lostCanvases.has(canvasEl)) return
+        const made = createCatStreamScene(canvasEl)
+        if (!made) return
+        scene = made
+        made.setSize(PLAYER_W, WORLD_H, sceneRatio(latest.current, window.devicePixelRatio))
+        await made.warm(moments.next).catch(() => { /* the first frame compiles what is left */ })
+        if (cancelled || scene !== made) return
+        state.scene = made
+        run.current?.refresh()
+        stageEl.dataset.scene = ''
+      }
+      build()
         .catch(() => { /* the pictures stay */ })
+        .finally(() => moments.stop())
     }, { rootMargin: '600px 0px' })
     near.observe(stageEl)
     return () => {
       cancelled = true
-      cancelIdle()
+      quiet?.stop()
       near.disconnect()
       canvasEl.removeEventListener('webglcontextlost', onLost)
       drop()
