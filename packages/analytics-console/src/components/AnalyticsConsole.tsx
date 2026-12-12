@@ -108,6 +108,7 @@ import { bestMomentInSpan, momentsInBar, nearestMomentToBar } from '../utils/ses
 import { SESSION_OWNER_SWITCHES } from '../sessionOwnerSwitches.ts'
 import {
   busiestChatMinute,
+  momentLinkHref,
   mostUsedEmote,
   newestMinuteMs,
   sessionHeadingDate,
@@ -295,21 +296,6 @@ export function AnalyticsConsole({
   const [lastRefreshedAt, setLastRefreshedAt] = useState<number | null>(null)
   const appliedDeepLinkKey = useRef<string | null>(null)
   const momentsPanelRef = useRef<HTMLDivElement | null>(null)
-
-  const handleSelectRollup = useCallback((rollup: AnalyticsMinuteRollup | null) => {
-    setPlayRequest(null)
-    if (rollup && selectedRollup?.minuteTs === rollup.minuteTs) {
-      setSelectedRollup(null)
-      setSelectedAnchorOffsetSeconds(null)
-      setPreviewRollup(null)
-      setPreviewOffsetSeconds(null)
-      return
-    }
-    setSelectedRollup(rollup)
-    setSelectedAnchorOffsetSeconds(null)
-    setPreviewRollup(null)
-    setPreviewOffsetSeconds(null)
-  }, [selectedRollup])
 
   useEffect(() => {
     setSelectedRollup(null)
@@ -747,6 +733,24 @@ export function AnalyticsConsole({
   // Same muted placeholder as the other five cards when there is no span yet.
   const measuredSpanValue = statCardsPending ? '-' : durationFromDetail(detail)
 
+  // Mirror Copy link for deliberate picks and dismissals only. Loading a deep link, navigating
+  // between streams, hovering or refreshing data must never overwrite the address being opened.
+  const publishSelection = useCallback((seconds: number | null) => {
+    if (!layoutV2 || !isHistoricalRoute || window.location.pathname !== location.pathname) return
+    const href = momentLinkHref(window.location.href, seconds)
+    if (href !== window.location.href) window.history.replaceState(window.history.state, '', href)
+  }, [isHistoricalRoute, layoutV2, location.pathname])
+
+  const handleSelectRollup = useCallback((rollup: AnalyticsMinuteRollup | null) => {
+    const next = selectedRollup?.minuteTs === rollup?.minuteTs ? null : rollup
+    publishSelection(next && detail?.stream?.startedAt ? rollupOffsetSeconds(next, detail.stream.startedAt) : null)
+    setPlayRequest(null)
+    setSelectedRollup(next)
+    setSelectedAnchorOffsetSeconds(null)
+    setPreviewRollup(null)
+    setPreviewOffsetSeconds(null)
+  }, [detail?.stream?.startedAt, publishSelection, selectedRollup])
+
   const handleSelectOffset = useCallback((offsetSeconds: number) => {
     if (!Number.isFinite(offsetSeconds)) return
     const rollups = detail?.momentRollups?.length ? detail.momentRollups : detail?.rollups ?? []
@@ -757,6 +761,7 @@ export function AnalyticsConsole({
         ? rollupOffsetSeconds(selectedRollup, detail.stream.startedAt)
         : null
     if (currentOffset != null && Math.abs(currentOffset - offsetSeconds) < 1) {
+      publishSelection(null)
       setSelectedRollup(null)
       setSelectedAnchorOffsetSeconds(null)
       setPreviewRollup(null)
@@ -765,11 +770,12 @@ export function AnalyticsConsole({
     }
     const nearest = findNearestRollupByOffset(rollups, detail?.stream?.startedAt, offsetSeconds)
     if (!nearest) return
+    publishSelection(offsetSeconds)
     setSelectedRollup(nearest)
     setSelectedAnchorOffsetSeconds(Math.max(0, offsetSeconds))
     setPreviewRollup(null)
     setPreviewOffsetSeconds(null)
-  }, [detail?.momentRollups, detail?.rollups, detail?.stream?.startedAt, selectedAnchorOffsetSeconds, selectedRollup])
+  }, [detail?.momentRollups, detail?.rollups, detail?.stream?.startedAt, selectedAnchorOffsetSeconds, selectedRollup, publishSelection])
 
   const chartDetailReady = Boolean(
     detail?.rollups?.some(rollupHasMinuteData) || detail?.stream?.streamId,
@@ -994,11 +1000,12 @@ export function AnalyticsConsole({
       if (!rollups.length) return
       const nearest = findNearestRollupByOffset(rollups, detail?.stream?.startedAt, offsetSeconds)
       if (nearest) {
+        publishSelection(offsetSeconds)
         setSelectedRollup(nearest)
         setSelectedAnchorOffsetSeconds(offsetSeconds)
       }
     },
-    [detail?.momentRollups, detail?.rollups, detail?.stream?.startedAt],
+    [detail?.momentRollups, detail?.rollups, detail?.stream?.startedAt, publishSelection],
   )
 
   const handlePlayRecapOffset = useCallback((offsetSeconds: number) => {
@@ -1448,11 +1455,12 @@ export function AnalyticsConsole({
   const handleSignalMinuteSelect = useCallback((minuteTs: string) => {
     const rollup = minuteTsToRollup.get(minuteTs)
     if (!rollup) return
+    if (detail?.stream?.startedAt) publishSelection(rollupOffsetSeconds(rollup, detail.stream.startedAt))
     setSelectedRollup(rollup)
     setSelectedAnchorOffsetSeconds(null)
     setPreviewRollup(null)
     setPreviewOffsetSeconds(null)
-  }, [minuteTsToRollup])
+  }, [detail?.stream?.startedAt, minuteTsToRollup, publishSelection])
   const showSessionSignalTape = Boolean(
     layer2Enabled
     && shownDetail

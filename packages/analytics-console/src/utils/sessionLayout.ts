@@ -176,9 +176,20 @@ export function mostUsedEmote(emotes: readonly AnalyticsTopEmote[] | null | unde
 // ---- the picked minute's link ----
 
 /** The page's address with `#t=<seconds>` (parseDeepLinkOffset reads it first); the rest of the address is kept. */
-export function momentLinkHref(href: string, seconds: number): string {
+export function momentLinkHref(href: string, seconds: number | null): string {
   const url = new URL(href)
-  url.hash = `t=${Math.max(0, Math.floor(seconds))}`
+  const hash = new URLSearchParams(url.hash.slice(1))
+  if (seconds == null) {
+    if (hash.has('t')) {
+      hash.delete('t')
+      url.hash = hash.toString()
+    }
+    // Legacy links are also read on reload.
+    url.searchParams.delete('offset')
+    url.searchParams.delete('t')
+  } else {
+    url.hash = `t=${Math.max(0, Math.floor(seconds))}`
+  }
   return url.toString()
 }
 

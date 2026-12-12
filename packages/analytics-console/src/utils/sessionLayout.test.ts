@@ -84,6 +84,13 @@ describe('the picked minute and the tables', () => {
       .toBe('https://streampulse.stream/analytics/zackrawrr/123?returnTo=%2Fanalytics#t=4971')
   })
 
+  it('clears the owned timestamp, including legacy links, and keeps the return path and section', () => {
+    const session = 'https://example.com/analytics/chan/123?returnTo=%2Fanalytics'
+    expect(momentLinkHref(session + '&offset=90&t=80#t=50', null)).toBe(session)
+    expect(momentLinkHref(session + '#section', null)).toBe(session + '#section')
+    expect(momentLinkHref(session, 0)).toBe(session + '#t=0')
+  })
+
   it('opens the minute table on the page that holds the pick (page 0 is the newest)', () => {
     const rows = Array.from({ length: 300 }, (_, i) => ({ minuteTs: `m${i}` }))
     expect(minuteTablePageFor(rows, 'm299')).toBe(0)

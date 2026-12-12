@@ -1,6 +1,7 @@
 import { expect, test, type Page } from './helpers/portalMockedTest'
 import {
   assertNoUnexpected,
+  buildRecap,
   buildStreamRecord,
   installPortalAcceptanceHarness,
   openAnalyticsSession,
@@ -65,4 +66,35 @@ test('keyboard focus avoids the covered chart, survives Escape and follows a sta
   await expect(current).toBeInViewport()
   await expect(chart).toHaveJSProperty('inert', false)
   await assertNoUnexpected(harness)
+})
+
+test.describe('phone moment picks', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+  test('each pick replaces the timestamp and unpinning removes it, including on reload', async ({ page }) => {
+    const harness = await installPortalAcceptanceHarness(page)
+    harness.setRecapPayload(buildRecap({
+      topMoments: [240, 600].map((offsetSeconds, i) => ({
+        offsetSeconds, chatCount: 120 - i * 10, score: 90 - i * 10, emoteCount: 60, viewerCount: 500,
+      })),
+    }))
+    await openAnalyticsSession(page)
+    const before = await page.evaluate(() => history.length)
+    const first = page.locator('[data-moment-row][data-moment-offset="240"]').first()
+    const second = page.locator('[data-moment-row][data-moment-offset="600"]').first()
+    await first.tap()
+    await expect(page).toHaveURL(/#t=240$/)
+    await expect(page.locator('[data-selected-bar]')).toHaveAttribute('data-selected-bar', '240-300')
+    await second.tap()
+    await expect(page).toHaveURL(/#t=600$/)
+    await expect(page.locator('[data-selected-bar]')).toHaveAttribute('data-selected-bar', '600-660')
+    await page.getByRole('button', { name: 'Unpin minute' }).tap()
+    await expect(second).toBeFocused()
+    await expect(page).not.toHaveURL(/#t=/)
+    expect(await page.evaluate(() => history.length)).toBe(before)
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await expect(first).toBeVisible()
+    await expect(page.locator('[data-selected-bar]')).toHaveCount(0)
+    await assertNoUnexpected(harness)
+  })
 })
