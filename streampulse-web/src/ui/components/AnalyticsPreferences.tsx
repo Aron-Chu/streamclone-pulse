@@ -53,11 +53,11 @@ export function AnalyticsPreferences() {
         </p>
         <p className="analytics-preferences__status" role="status">{status}</p>
         <div className="analytics-preferences__actions">
-          <button type="button" disabled={unavailable || allowed}
-            onClick={() => setAnalyticsPreference('allowed')}>
+          <button type="button" disabled={unavailable} aria-pressed={allowed}
+            onClick={() => { if (!allowed) setAnalyticsPreference('allowed') }}>
             Allow anonymous analytics
           </button>
-          <button type="button" onClick={() => setAnalyticsPreference('declined')}>
+          <button type="button" aria-pressed={preference === 'declined'} onClick={() => setAnalyticsPreference('declined')}>
             {allowed ? 'Turn analytics off' : 'Keep analytics off'}
           </button>
         </div>
