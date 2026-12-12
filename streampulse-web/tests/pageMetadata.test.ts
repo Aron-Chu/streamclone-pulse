@@ -54,6 +54,7 @@ describe('public page metadata', () => {
     })
   })
   it('reserves moment-update routes and does not index nonexistent docs', () => {
+    expect(resolvePageMetadata('/analytics/newsroom').robots).toBe('noindex,nofollow')
     expect(resolvePageMetadata('/analytics/newsroom').title).toBe('Moment updates — StreamPulse')
     expect(resolvePageMetadata('/analytics/newsroom/story-1').title).toBe('Moment update — StreamPulse')
     expect(resolvePageMetadata('/docs/nonexistent').robots).toBe('noindex,nofollow')

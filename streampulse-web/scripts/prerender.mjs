@@ -219,10 +219,7 @@ const routes = [
   },
   {
     path: 'terms',
-    title: 'Terms of Use — StreamPulse',
-    description: 'Terms for the StreamPulse website, browser extension, and the Pulse Supporter subscription.',
-    canonicalPath: '/terms',
-    robots: 'index,follow',
+    ...resolvePageMetadata('/terms'),
   },
   {
     path: 'refunds',
@@ -242,10 +239,7 @@ const routes = [
   },
   {
     path: 'supporter',
-    title: 'Pulse Supporter — StreamPulse',
-    description: 'The optional Pulse Supporter membership: price, renewal, cancellation, and what it includes.',
-    canonicalPath: '/supporter',
-    robots: 'index,follow',
+    ...resolvePageMetadata('/supporter'),
   },
   // The extension's "Send feedback" opens /feedback, and its billing help opens /support.
   {

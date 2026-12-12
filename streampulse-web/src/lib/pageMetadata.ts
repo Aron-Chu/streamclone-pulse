@@ -207,7 +207,7 @@ function resolveBasePageMetadata(pathname: string): PageMetadata {
           title: normalizedPath === '/analytics/newsroom' ? 'Moment updates — StreamPulse' : 'Moment update — StreamPulse',
           description: 'Explore grouped Twitch moment updates with source-relative evidence and timestamped stream context.',
           canonicalPath: normalizedPath,
-          robots: normalizedPath === '/analytics/newsroom' ? 'index,follow' : 'noindex,nofollow',
+          robots: 'noindex,nofollow',
         }
       }
       const channel = channelTitle(normalizedPath)
