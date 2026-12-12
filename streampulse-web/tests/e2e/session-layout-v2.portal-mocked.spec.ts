@@ -112,3 +112,24 @@ test('shortcuts before the chart lead to Streams and Moments without traversing 
   await expect(page.getByRole('tab', { name: 'Moments' })).toBeFocused()
   await assertNoUnexpected(harness)
 })
+
+test('the game sequence keeps one row of space before live status arrives', async ({ page }) => {
+  const harness = await installPortalAcceptanceHarness(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openAnalyticsSession(page)
+  const games = page.locator('[data-session-games]')
+  await expect(games).toBeVisible()
+  const sizes = await games.evaluate(node => {
+    const header = node.closest('[data-session-header]')!
+    const state = header.querySelector('[data-session-state]')
+    const height = () => header.getBoundingClientRect().height
+    const before = height()
+    const value = state?.getAttribute('data-session-state')
+    state?.removeAttribute('data-session-state')
+    const pending = height()
+    if (state && value) state.setAttribute('data-session-state', value)
+    return { before, pending }
+  })
+  expect(sizes.pending).toBe(sizes.before)
+  await assertNoUnexpected(harness)
+})
