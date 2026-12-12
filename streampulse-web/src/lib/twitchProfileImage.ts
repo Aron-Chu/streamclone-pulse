@@ -4,7 +4,7 @@
  * (often 30–105 KB) costs 5–10× the bytes of the 70×70 rendition. Callers keep
  * the original URL as a fallback in case a rendition is missing.
  */
-const PROFILE_RENDITION = /^(https:\/\/static-cdn\.jtvnw\.net\/[^?#]*-profile_image-)(\d{2,4})x\2(\.(?:png|jpe?g|webp))$/i
+const PROFILE_RENDITION = /^(https:\/\/static-cdn\.jtvnw\.net\/[^?#]*-profile_image-(?:[0-9a-f]+-)?)(\d{2,4})x\2(\.(?:png|jpe?g|webp))$/i
 
 export function twitchProfileImageRendition(url: string | null | undefined, size: 70 | 150 | 300): string | undefined {
   if (!url) return undefined
