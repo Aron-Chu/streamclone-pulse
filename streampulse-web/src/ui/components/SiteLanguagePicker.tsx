@@ -57,6 +57,7 @@ export function SiteLanguagePicker() {
     >
       <summary ref={summary} className="language-picker__button" aria-label={`${words.language}: ${currentName}`}>
         <Globe size={16} aria-hidden="true" />
+        <span>{words.language}</span>
         <span lang={current}>{currentName}</span>
         <ChevronDown className="language-picker__chevron" size={14} aria-hidden="true" />
       </summary>
