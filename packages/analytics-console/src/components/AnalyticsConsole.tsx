@@ -2047,7 +2047,7 @@ export function AnalyticsConsole({
                   ) : null}
                   {layoutV2 && headerV2?.range ? <>
                     <span className="mi" data-session-time-range>{headerV2.range}</span>
-                    {headerV2.games ? <span className="mi" data-session-games>{headerV2.games}</span> : null}
+                    {headerV2.games ? <span className="mi" data-session-games title={headerV2.games}>{headerV2.games}</span> : null}
                   </> : <>
                   {stream?.category ? <span className="mi">{stream.category}</span> : null}
                   <SessionLifecycleMeta
@@ -2260,7 +2260,11 @@ export function AnalyticsConsole({
               </div>
             ) : null}
             {sessionContentReady ? (
-            <div className="min-w-0 space-y-4">
+            <div
+              className="min-w-0 space-y-4"
+              data-awaiting-games={isLive && gamesQuery.isLoading && !chartGames.length || undefined}
+              data-awaiting-signals={isLive && showSessionSignalTape && !sessionSignals.length && recapQuery.isLoading || undefined}
+            >
               <StreamQualityBanner
                 diagnosis={qualityDiagnosis}
                 syncing={syncing}

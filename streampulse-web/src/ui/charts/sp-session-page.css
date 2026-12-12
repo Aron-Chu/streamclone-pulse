@@ -396,6 +396,25 @@
   }
 }
 
+/* Live detail can render ahead of the game strip (110 + 8 gap) and signals (60 + 16 gap).
+   Reserve their space only for the first read. Empty or failed reads release it. */
+@media (min-width: 1280px) {
+  .analytics-console [data-awaiting-games] [data-chart-header-block] {
+    min-height: 142px;
+    align-content: start;
+  }
+  .analytics-console [data-awaiting-signals] {
+    padding-top: 76px;
+  }
+  /* A long sequence can otherwise push the title, stats, chart and reel down two rows.
+     Leave room for the live controls. The complete list stays scrollable and in the title. */
+  .analytics-console .ssp-meta:has([data-session-state="live"]) > .mi[data-session-games] {
+    max-width: max(8rem, calc(100% - 45rem));
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+}
+
 /* ---------- column fill: the centre gives up to 12 px inside the chart card (useSessionColumnFill) ---------- */
 @media (min-width: 1280px) {
   .analytics-console [data-analytics-center-column] .sc-chart-root {
