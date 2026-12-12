@@ -113,6 +113,8 @@ describe('Busiest now with Kick rows', () => {
   it('is today\'s one strip with no Kick row: its ids, no chips, no tag', () => {
     const { container } = busiest()
     expect(container.querySelector('#hv5-busy-track')).not.toBeNull()
+    expect(container.querySelector('.hv5-bzt-nm')?.getAttribute('title')).toBe('xqc')
+    expect(container.querySelector('.hv5-bzt-cat')?.getAttribute('title')).toBe('Just Chatting')
     expect(container.querySelectorAll('.hv5-bzc-track')).toHaveLength(1)
     expect(container.querySelector('.hv5-pchip, .hv5-bzt-tag, .hv5-bzp-row')).toBeNull()
     expect(screen.getByRole('button', { name: 'Next channels' })).toBeTruthy()

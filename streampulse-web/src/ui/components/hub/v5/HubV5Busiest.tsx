@@ -140,8 +140,8 @@ export function BusiestTile({ row, total, tab, nowMs, mark }: { row: HubBusiestR
             />
           </SmallFaceMark>
         ) : null}
-        <span className="hv5-bzt-nm">{row.displayName}</span>
-        <span className="hv5-bzt-cat">{row.category || 'No category'}</span>
+        <span className="hv5-bzt-nm" title={row.displayName}>{row.displayName}</span>
+        <span className="hv5-bzt-cat" title={row.category || undefined}>{row.category || 'No category'}</span>
       </span>
       {/* Its words for screen readers, in place of an aria-label the tile's own text would not match (WCAG 2.5.3). */}
       <span className="hv5-vh">{busiestAria(row, total, !!visible)}</span>
