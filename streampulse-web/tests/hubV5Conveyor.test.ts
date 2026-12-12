@@ -76,9 +76,9 @@ describe('the conveyor pictures', () => {
       return draw.mock.calls.map(([source]) => source as HTMLCanvasElement)
     }
     const initial = new Set(nextFrame(0))
-    expect(nextFrame(10)).toHaveLength(0)
     expect(initial.size).toBe(15)
     expect(draw.mock.calls.length).toBeLessThanOrEqual(30)
+    expect(nextFrame(10)).toHaveLength(0)
     expect(nextFrame().every(image => initial.has(image))).toBe(true)
     const spikes = new Map([[conveyorPicKey(MOVING), { name: 'catJAM', channel: 'sample', uses: 20, at: 0 }]])
     rerender(createElement(HubV5Conveyor, { points, refs, spikes }))
