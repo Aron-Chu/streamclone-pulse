@@ -653,6 +653,14 @@ p.recap-archived {
 }
 
 .app-footer__calm { font: inherit; min-height: 44px; padding: 0 4px; color: inherit; background: transparent; border: 0; cursor: pointer; }
+/* Match the preferences summary on single-line desktop rows. On touch, centre all 44px targets. */
+@media (min-width: 561px) and (pointer: fine) {
+  .app-footer__calm { margin-block: calc((1lh - 44px) / 2); }
+}
+@media (max-width: 560px), (pointer: coarse) {
+  .app-footer__links a { display: inline-flex; align-items: center; }
+  .app-footer__links .analytics-preferences > summary { margin-block: 0; }
+}
 .app-footer__calm[aria-pressed="true"] { color: #5eead4; }
 [data-calm] .sl-ticker__marquee { animation: none; }
 [data-calm] .sl-ticker__pause { display: none; }
