@@ -305,7 +305,8 @@
 .sl-itw-bc .sl-itw-chip { font-size: 11px; }
 .sl-itw-bc__askbtn { margin-left: auto; padding: 5px 12px; border-radius: 9px; background: #e8ff5a; color: #15141c; font-size: 12px; font-weight: 700; }
 .sl-itw-bc__ans { padding: 8px 10px; border: 1px solid hsl(0 0% 100% / 0.1); border-radius: 9px; background: hsl(240 8% 14% / 0.85); }
-[data-mode='play'] .sl-itw-bc__ans { animation: sl-itw-in 380ms ease both; }
+.sl-itw-bc__ans:not([data-on]) { visibility: hidden; }
+[data-mode='play'] .sl-itw-bc__ans[data-on] { animation: sl-itw-in 380ms ease both; }
 @keyframes sl-itw-in { from { opacity: 0; transform: translateY(6px); } }
 .sl-itw-bc__ans p { margin-top: 3px; font-size: 12px; }
 .sl-itw-bc__src { margin-top: 4px; color: hsl(0 0% 100% / 0.6); font-size: 11px; }

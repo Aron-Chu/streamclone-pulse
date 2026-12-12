@@ -14,7 +14,7 @@ function renderSection() {
 const section = () => screen.getByRole('region', { name: 'Also in the works' })
 const picks = () => within(section()).getAllByRole('button', { name: /^(BrainChat|ReplayForge|ClipFind)/ })
 const stage = () => document.getElementById('in-the-works-demo')!
-const answer = () => stage().querySelector('.sl-itw-bc__ans')
+const answer = () => stage().querySelector('.sl-itw-bc__ans[data-on]')
 
 /** An observer the test can fire, to bring the demo into view. */
 function observable() {
