@@ -44,6 +44,20 @@ function readout(data: AnalyticsStreamDetail) {
 }
 
 describe('AnalyticsChart resting readout', () => {
+  it('never calls a still-filling live minute the latest complete sample', () => {
+    const data = detail([{ viewerAvg: 500, chatCount: 0, emote: 0 }])
+    data.state = 'live'
+    data.updatedAt = START + 15_000
+    expect(readout(data) ?? '').not.toContain('Latest')
+  })
+
+  it('keeps a measured zero once the live minute is complete', () => {
+    const data = detail(Array.from({ length: 20 }, () => ({ viewerAvg: 500, chatCount: 0, emote: 0 })))
+    data.state = 'live'
+    data.updatedAt = START + 19 * 60_000 + 15_000
+    expect(readout(data)).toContain('Latest · 0:18:00 · viewers 500 · chat 0/min')
+  })
+
   it('falls back to the latest recent minute with a viewer sample', () => {
     const rows = Array.from({ length: 30 }, (_, index) => ({ viewerAvg: 24_900 + index, chatCount: 400, emote: 50 }))
     // The newest two minutes have chat but no viewer sample yet.

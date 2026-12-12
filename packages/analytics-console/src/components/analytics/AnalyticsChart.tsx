@@ -1482,7 +1482,7 @@ function AnalyticsChart({
                   hover={hover}
                   model={model}
                   isLive={isLive}
-                  resting={restingRollup ?? rollups[rollups.length - 1] ?? null}
+                  resting={liveEdgeMode ? restingRollup : restingRollup ?? rollups[rollups.length - 1] ?? null}
                   selection={readoutSelection}
                   topEmotesCatalog={detail?.topEmotes}
                 />
