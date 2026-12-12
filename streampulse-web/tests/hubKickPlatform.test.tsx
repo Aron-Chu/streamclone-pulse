@@ -120,6 +120,24 @@ describe('Busiest now with Kick rows', () => {
     expect(screen.getByRole('button', { name: 'Next channels' })).toBeTruthy()
   })
 
+  it('discloses a narrow ranking only when most synced rows miss the shared five minutes', () => {
+    const partial = (login: string) => {
+      const entry = row(login, 900)
+      const screener = entry.screenerV1!
+      return { ...entry, screenerV1: { ...screener, currentWindow: { ...screener.currentWindow!, measuredMinutes: 4 } } }
+    }
+    const live = [TWITCH[0]!, partial('alpha'), partial('beta')]
+    const { container } = busiest({ live, kick: KICK })
+    expect(container.querySelector('[data-ranking-coverage]')?.textContent).toContain('Only 1 of 3 synced Twitch channels')
+    expect(container.querySelector('[data-platform="twitch"] [data-login]')?.getAttribute('data-login')).toBe('xqc')
+    cleanup()
+    expect(busiest({ live, kick: KICK, platform: 'kick' }).container.querySelector('[data-ranking-coverage]')).toBeNull()
+    cleanup()
+    expect(busiest({ live: live.slice(0, 2) }).container.querySelector('[data-ranking-coverage]')).toBeNull()
+    cleanup()
+    expect(busiest({ live: live.slice(1) }).container.querySelector('[data-ranking-coverage]')).toBeNull()
+  })
+
   it('draws a Twitch strip and a Kick strip with their own ids, chips and lines', () => {
     const { container } = busiest({ kick: KICK, kickPoolSize: 25 })
     expect(container.querySelector('#hv5-busy-track')).toBeNull()

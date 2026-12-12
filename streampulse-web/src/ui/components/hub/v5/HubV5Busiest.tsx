@@ -238,6 +238,9 @@ export function HubV5Busiest({ live, kick, poolSize = 0, kickPoolSize = 0, platf
   const avg = set.basis === 'avg_35'
   const cue = busiestCue(set, nowMs)
   const head = busiestCueOf(set, nowMs)?.key ?? ''
+  // Count the full shared window before the tile limit. A 4-of-5 row is not a read failure.
+  const ranked = twitchSet.eligible - twitchSet.otherWindow
+  const limited = showTwitch && !avg && !countsDown && ranked > 0 && 2 * ranked < twitchSet.synced
   const rows = twitchSet.rows
   const N = rows.length
   // The one-strip track exists only without Kick rows. While the two strips show, the hook counts none, so when
@@ -323,6 +326,9 @@ export function HubV5Busiest({ live, kick, poolSize = 0, kickPoolSize = 0, platf
         ) : loading ? (
           <div key="wait" className="hv5-bzs-wait" aria-hidden="true" />
         ) : none}
+        {limited ? <p className="hv5-bzv-down" data-ranking-coverage="">
+          Only {formatHubInt(ranked)} of {formatHubInt(twitchSet.synced)} synced Twitch channels had chat counts for the same full 5 minutes.
+        </p> : null}
         {/* tiles on the 5-minute basis mean some counts loaded: say how many did not, never "unavailable" above counts (4 Dec) */}
         {N && countsDown && showTwitch ? <p className="hv5-bzv-down" data-counts-down="">{avg ? HUB_COUNTS_DOWN_AVG : hubCountsPartial(screenerFailedCount(live), live.length)}</p> : null}
       </div>
