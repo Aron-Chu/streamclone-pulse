@@ -23,6 +23,12 @@ const content: LocalizedSiteContent = {
     menuPagesLabel: '頁面',
     menuInfoLabel: '網站資訊',
     footerNavLabel: '頁尾',
+    demo: {
+      beats: ['聊天室沸騰', 'Pulse 標出高峰', '精彩時刻', '選一段，按下 Jump', '從稍早處播放'],
+      caps: ['實況中發生了精彩的一幕，聊天室湧入大量訊息。', '1:37:00 時，每分鐘訊息數暴增，圖表上出現高峰。', '查看反應最熱烈的片段，以及當時使用的表情符號。', '點開精彩時刻，卡片會顯示時間和聊天室的反應。', '影片會跳到精彩時刻的前幾秒。'],
+      steps: '示範步驟',
+      replay: '重新播放',
+    },
     navLabels: {
       '/analytics': 'Hub',
       '/analytics/emotes': '表情符號',

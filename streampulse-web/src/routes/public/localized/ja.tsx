@@ -23,6 +23,12 @@ const content: LocalizedSiteContent = {
     menuPagesLabel: 'ページ',
     menuInfoLabel: 'サイト情報',
     footerNavLabel: 'フッター',
+    demo: {
+      beats: ['チャットが盛り上がる', 'Pulseがピークを記録', '注目のシーン', '選んで「Jump」を押す', '少し前から再生'],
+      caps: ['配信で何かが起きて、コメントが一気に増えます。', '1:37:00に1分あたりのコメント数が急増し、グラフに山ができます。', '反応が特に大きかったシーンと、そのとき使われたエモートを確認できます。', 'シーンを開くと、時刻とチャットの反応がカードに表示されます。', '動画がそのシーンの数秒前に移動します。'],
+      steps: 'デモの手順',
+      replay: 'もう一度再生',
+    },
     navLabels: {
       '/analytics': 'Hub',
       '/analytics/emotes': 'エモート',

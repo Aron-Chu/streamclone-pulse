@@ -22,6 +22,13 @@ export interface SiteChrome {
   menuPagesLabel: string
   menuInfoLabel: string
   footerNavLabel: string
+  /** Only localized pages override the demo's five English steps. */
+  demo?: {
+    beats: readonly [string, string, string, string, string]
+    caps: readonly [string, string, string, string, string]
+    steps: string
+    replay: string
+  }
   /** Link names by destination (siteNav.ts); a destination not here keeps its English name. */
   navLabels: Readonly<Record<string, string>>
   /** "Add StreamPulse to Chrome" and "Add to Chrome", for the visitor's browser's store. */

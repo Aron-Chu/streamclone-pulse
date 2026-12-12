@@ -23,6 +23,12 @@ const content: LocalizedSiteContent = {
     menuPagesLabel: 'Páginas',
     menuInfoLabel: 'Informações do site',
     footerNavLabel: 'Rodapé',
+    demo: {
+      beats: ['O chat dispara', 'Pulse marca o pico', 'Melhores momentos', 'Abra um e toque em Jump', 'Um pouco antes'],
+      caps: ['Algo acontece na transmissão e o chat se enche de mensagens.', 'Em 1:37:00, o gráfico mostra um salto nas mensagens por minuto.', 'As maiores reações da transmissão e os emotes usados no chat.', 'O cartão de cada momento mostra o horário e a reação do chat.', 'O vídeo vai para alguns segundos antes do momento.'],
+      steps: 'Etapas da demonstração',
+      replay: 'Ver novamente',
+    },
     navLabels: {
       '/analytics': 'Hub',
       '/analytics/emotes': 'Emotes',

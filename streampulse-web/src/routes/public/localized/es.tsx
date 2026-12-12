@@ -23,6 +23,12 @@ const content: LocalizedSiteContent = {
     menuPagesLabel: 'Páginas',
     menuInfoLabel: 'Información del sitio',
     footerNavLabel: 'Pie de página',
+    demo: {
+      beats: ['El chat se dispara', 'Pulse marca el pico', 'Mejores momentos', 'Abre uno y pulsa Jump', 'Unos segundos antes'],
+      caps: ['Algo pasa en el directo y el chat se llena de mensajes.', 'En 1:37:00 suben los mensajes por minuto. El gráfico muestra el pico.', 'Las mayores reacciones del directo y los emotes que usó el chat.', 'La tarjeta de cada momento muestra la hora y cómo reaccionó el chat.', 'El video salta a unos segundos antes del momento.'],
+      steps: 'Pasos de la demostración',
+      replay: 'Repetir',
+    },
     navLabels: {
       '/analytics': 'Hub',
       '/analytics/emotes': 'Emotes',
