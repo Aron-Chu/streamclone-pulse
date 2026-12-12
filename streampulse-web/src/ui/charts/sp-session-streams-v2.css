@@ -66,6 +66,10 @@
   }
 }
 
+/* Keep absolutely positioned screen-reader text inside each scroller. When the outer box lets the
+   panel overhang, a long list would otherwise extend the document well past the footer. */
+[data-session-layout="v2"] .ssp-sl[data-xp] :is(.ssp-sl-sc, .ssl-xp-sc) { position: relative; }
+
 /* ---------- the panel: a layer over the chart's left edge ---------- */
 /* the list box lets the panel out while it is there (the panel covers the whole list, corners included) */
 [data-session-layout="v2"] .ssp-sl[data-xp] { overflow: visible; }
