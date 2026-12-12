@@ -83,7 +83,7 @@ test.describe('public surface audit', () => {
       ['/', 'Find the Twitch moments people'],
       ['/help', '>Help</h1>'],
       ['/docs', '>Help</h1>'],
-      ['/analytics', 'StreamPulse Analytics'],
+      ['/analytics', '>Find your streamer</h1>'],
       ['/feedback', '>Help</h1>'],
       ['/feedback/', '>Help</h1>'],
       ['/guides/twitch-vod-timestamps', '>Twitch VOD timestamp links</h1>'],
