@@ -1187,7 +1187,9 @@ export function HubV5EmoteMap({
   // min-height: the map grows to fill a taller grid row
   const prefH = size.w ? emoteMapHeight(size.w, phone, tall.on, tall.from) : (phone ? 320 : 340)
   const W = size.w
-  const VH = Math.max(0, size.h - LABEL_TOP)
+  // The same render sets this minimum on the map. Lay out its tiles at that height
+  // immediately, rather than drawing hundreds of them twice on first measurement.
+  const VH = Math.max(0, (W ? Math.max(size.h, prefH) : 0) - LABEL_TOP)
   const dims = useRef({ W, VH })
   const reduceRef = useRef(reduce)
   useLayoutEffect(() => {
@@ -1216,40 +1218,40 @@ export function HubV5EmoteMap({
   useLayoutEffect(() => {
     const map = mapRef.current
     if (!map) return undefined
-    const read = () => setSize((prev) => {
-      const w = Math.round(map.clientWidth)
-      const h = Math.round(map.clientHeight)
-      return prev.w === w && prev.h === h ? prev : { w, h }
-    })
-    read()
-    if (typeof ResizeObserver === 'undefined') return undefined
-    let raf = 0
-    const ro = new ResizeObserver(() => {
-      cancelAnimationFrame(raf)
-      raf = requestAnimationFrame(read)
+    const resize = (width: number, height: number) => {
+      const w = Math.round(width)
+      const h = Math.round(height)
+      setSize((prev) => prev.w === w && prev.h === h ? prev : { w, h })
+    }
+    if (typeof ResizeObserver === 'undefined') {
+      resize(map.clientWidth, map.clientHeight)
+      return undefined
+    }
+    // This box has no border or padding. Use the browser's completed layout, including
+    // its first observation, instead of forcing a synchronous pass over the page.
+    const ro = new ResizeObserver(([entry]) => {
+      if (entry) resize(entry.contentRect.width, entry.contentRect.height)
     })
     ro.observe(map)
-    return () => {
-      cancelAnimationFrame(raf)
-      ro.disconnect()
-    }
+    return () => ro.disconnect()
   }, [data != null])
 
   // a field label sits on its frame's top line only as far as the field goes: a narrow field drops the share, then the label
   const [labelFit, setLabelFit] = useState<Record<string, 'name' | 'none'>>({})
-  const labelFamily = useRef<string | null>(null)
   useLayoutEffect(() => {
     const map = mapRef.current
     if (!map || !layout) return undefined
     const measure = () => {
       // The labels' text is measured on a canvas in their own fonts (600 and 500 12px), so the fit never forces a layout
       // of the freshly styled map (S1, 11-19). Without a canvas it reads the DOM as before.
-      labelFamily.current ??= getComputedStyle(map).getPropertyValue('--sp-font').trim() || '"Inter", system-ui, sans-serif'
+      // The canvas uses the same stack as --sp-font in hub-d3-tokens.css. Reading
+      // computed style from the newly mounted tile layer can flush its styles.
+      const labelFamily = '"Inter", system-ui, sans-serif'
       const next: Record<string, 'name' | 'none'> = {}
       for (const f of layout.fields) {
         if (f.h < 40) continue
-        let name = measureTextWidth(String(f.name), `600 12px ${labelFamily.current}`)
-        let share = measureTextWidth(String(f.share), `500 12px ${labelFamily.current}`)
+        let name = measureTextWidth(String(f.name), `600 12px ${labelFamily}`)
+        let share = measureTextWidth(String(f.share), `500 12px ${labelFamily}`)
         if (name == null || share == null) {
           const el = map.querySelector<HTMLElement>(`.hv5-em-fl[data-field="${cssEscape(String(f.field))}"]`)
           if (!el) continue

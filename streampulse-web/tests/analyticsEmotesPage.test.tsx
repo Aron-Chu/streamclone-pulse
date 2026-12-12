@@ -83,12 +83,16 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})))
   // jsdom has no scrolling: the map brings itself into view on a pick
   Element.prototype.scrollIntoView = vi.fn()
-  // jsdom lays nothing out: the map reads its own box to place its tiles, so it is given one
-  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
-    return this.classList.contains('hv5-em-map') ? 900 : 0
-  })
-  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
-    return this.classList.contains('hv5-em-map') ? 450 : 0
+  // jsdom never lays out the map. Send the browser's initial observation instead.
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(private readonly callback: ResizeObserverCallback) {}
+    observe(target: Element) {
+      if (!target.classList.contains('hv5-em-map')) return
+      const contentRect = new DOMRect(0, 0, 900, 450)
+      this.callback([{ target, contentRect } as ResizeObserverEntry], this as unknown as ResizeObserver)
+    }
+    disconnect() {}
+    unobserve() {}
   })
 })
 
@@ -99,6 +103,19 @@ afterEach(() => {
 })
 
 describe('the Emotes page', () => {
+  it('sizes tiles from the observer without reading the map’s dimensions or computed style', () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+    const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get')
+    const style = vi.spyOn(window, 'getComputedStyle')
+    renderPage(answered())
+    const el = map().querySelector('.hv5-em-map')!
+    expect(tiles()).toHaveLength(5)
+    expect(width.mock.contexts).not.toContain(el)
+    expect(height.mock.contexts).not.toContain(el)
+    expect(style.mock.calls.some(([node]) => node === el)).toBe(false)
+    expect(map().querySelector<HTMLElement>('.hv5-em-cam')!.style.width).toBe('900px')
+  })
+
   it('holds its heading, its scope line and both panels’ places while the hub read runs', () => {
     renderPage(waiting)
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
