@@ -62,7 +62,7 @@ export function SiteFooter() {
 /** Only this document. A reload resets the override and the OS setting always wins. */
 function CalmBackgrounds() {
   const [calm, setCalm] = useState(() => typeof document !== 'undefined' && document.documentElement.hasAttribute('data-calm'))
-  return <button type="button" className="site-calm" aria-pressed={calm} onClick={() => {
+  return <button type="button" className="app-footer__calm" aria-pressed={calm} onClick={() => {
     document.documentElement.toggleAttribute('data-calm', !calm)
     setCalm(!calm)
     window.dispatchEvent(new Event('sp:motion'))

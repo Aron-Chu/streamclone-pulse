@@ -569,11 +569,11 @@
   --sp-leave: cubic-bezier(.4,0,1,1);
 }
 @media (prefers-reduced-motion: no-preference) {
-  :is(.sp-landing .sc-btn, .site-header__link, .sl-try__chip, .site-calm, .app-footer__links a) {
+  :is(.sp-landing .sc-btn, .site-header__link, .sl-try__chip, .app-footer__calm, .app-footer__links a) {
     transition: color var(--sp-feedback) ease, background-color var(--sp-feedback) ease,
                 border-color var(--sp-feedback) ease, transform var(--sp-press) var(--sp-soft);
   }
-  :is(.sp-landing .sc-btn, .site-header__link, .sl-try__chip, .site-calm):active:not(:disabled,[aria-disabled=true]) {
+  :is(.sp-landing .sc-btn, .site-header__link, .sl-try__chip, .app-footer__calm):active:not(:disabled,[aria-disabled=true]) {
     transform: scale(.98);
   }
 }
