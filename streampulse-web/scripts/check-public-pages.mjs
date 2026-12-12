@@ -263,8 +263,8 @@ if (existsSync(join(dist, '_redirects'))) {
   for (const rule of [
     '/install /help#install 302',
     '/install/ /help#install 302',
-    '/extension /install 302',
-    '/extension/ /install 302',
+    '/extension /help#install 302',
+    '/extension/ /help#install 302',
     '/analytics/streams /analytics 301',
     '/analytics/hub /analytics 301',
     '/atlas /analytics 301',
