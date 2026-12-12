@@ -31,16 +31,18 @@ vi.mock('./analytics/ConsoleBits.tsx', () => ({
   DataQualityButton: () => null,
   StatCard: () => null,
   CoverageStartMetaItem: () => null,
+  resolveCoverageLeadSeconds: () => null,
 }))
 vi.mock('./analytics/MomentReviewPanel.tsx', () => ({ MomentReviewPanel: () => null }))
 vi.mock('./analytics/PastBroadcastBanner.tsx', () => ({ SessionLifecycleMeta: () => null }))
 vi.mock('./analytics/StreamQualityBanner.tsx', () => ({ StreamQualityBanner: () => null }))
 vi.mock('./analytics/TopEmoteTable.tsx', () => ({ TopEmoteTable: () => null }))
 vi.mock('./analytics/StreamSidebar.tsx', () => ({
-  StreamSidebar: (props: { streams: AnalyticsStream[]; loading?: boolean; streamsPartial?: boolean }) => (
+  StreamSidebar: (props: { streams: AnalyticsStream[]; loading?: boolean; streamsPartial?: boolean; liveState?: string; liveStreamId?: string }) => (
     <div
       data-testid="sidebar"
       data-rows={props.streams.length}
+      data-live={props.liveState === 'live' ? props.liveStreamId : undefined}
       data-loading={String(Boolean(props.loading))}
       data-partial={String(Boolean(props.streamsPartial))}
     />
@@ -85,12 +87,12 @@ function sidebar() {
 
 function renderConsole(route: string, client = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
-})) {
+}), v2 = false) {
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[route]}>
         <Routes>
-          <Route path="/analytics/:login/:streamId?" element={<AnalyticsConsole />} />
+          <Route path="/analytics/:login/:streamId?" element={<AnalyticsConsole sessionLayout={v2 ? 'v2' : undefined} />} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -126,6 +128,23 @@ afterEach(() => {
 })
 
 describe('AnalyticsConsole stream list in two reads (VOD-4)', () => {
+  it.each([
+    ['fresh', 'xqc', 0, '500'],
+    ['expired', 'xqc', 60_000, undefined],
+    ['another channel', 'other', 0, undefined],
+  ] as const)('v2 uses only matching channel evidence for a different live stream (%s)', async (_, login, age, expected) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const items = rows(2)
+    streamsByLimit({ 12: list(items), 100: list(items) })
+    client.setQueryData(['analytics-live', 'xqc'], {
+      channel: login, state: 'live', stream: { ...items[0], login, lifecycleState: 'confirmed_live' }, rollups: [],
+    }, { updatedAt: Date.now() - age })
+    renderConsole('/analytics/xqc/499', client, true)
+    await waitFor(() => expect(sidebar().dataset.rows).toBe('2'))
+    expect(sidebar().dataset.live).toBe(expected)
+    expect(api.getAnalyticsLive).not.toHaveBeenCalled()
+  })
+
   it('shows the first 12 rows while the 100-row read is out, marked as a partial list', async () => {
     streamsByLimit({ 12: list(rows(12)) })
     renderConsole('/analytics/xqc/500')

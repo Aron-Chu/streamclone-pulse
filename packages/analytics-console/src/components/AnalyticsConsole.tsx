@@ -517,6 +517,13 @@ export function AnalyticsConsole({
   // owns. Reuse that payload instead of starting a second historical detail /
   // minutes waterfall for the same stream id, but only while it is confirmed live.
   const currentLiveTarget = liveFrameMatchesTarget && resolveChannelActuallyLive(liveQuery.data)
+  // A historical page can still have a fresh live answer after leaving the channel page. Its own
+  // "Ended" or "Unknown" verdict describes the open stream only. Never infer live from list order.
+  const otherLiveStream = layoutV2 && isHistoricalRoute && !liveFrameMatchesTarget && liveQuery.data
+    && liveQuery.dataUpdatedAt > Date.now() - 30_000
+    && streamBelongsToChannel(liveQuery.data, channelLogin)
+    && resolveChannelActuallyLive(liveQuery.data, sidebarStreams)
+    && !sidebarStreams.some(row => row.streamId === liveActiveStreamId && row.lifecycleState === 'confirmed_ended')
   // (fix, 10-30) CX-3: the live tail starts from the session's newest minute, so
   // a live session read before its first minute (it just went live, or its
   // minutes read failed) is read again every 30 s until one exists. Judged on
@@ -2390,8 +2397,8 @@ export function AnalyticsConsole({
                   onRetry={() => void streamsQuery.refetch()}
                   activeID={isHistoricalRoute ? streamId : undefined}
                   isLiveView={isLiveRoute}
-                  liveState={detail?.stream?.lifecycleState === 'unknown' ? 'unknown' : channelIsLive || isActiveLiveCollector ? 'live' : isLiveRoute ? detail?.state : undefined}
-                  liveStreamId={liveActiveStreamId}
+                  liveState={otherLiveStream ? 'live' : detail?.stream?.lifecycleState === 'unknown' ? 'unknown' : channelIsLive || isActiveLiveCollector ? 'live' : isLiveRoute ? detail?.state : undefined}
+                  liveStreamId={layoutV2 && isHistoricalRoute && !liveFrameMatchesTarget && !otherLiveStream ? undefined : liveActiveStreamId}
                   activeLive={sessionEnded ? false : sessionIsLive ? true : undefined}
                   liveSessionPath={
                     canonicalLiveSessionSlug
