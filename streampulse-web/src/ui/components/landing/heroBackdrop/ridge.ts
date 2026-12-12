@@ -504,8 +504,11 @@ export function mountRidge(canvas: HTMLCanvasElement, stage: HTMLElement, data: 
       if (!phone) {
         markChip.show({ text: `▲ ${m.short} ${m.label} · ${m.name}`, small: feedAgo(m.at, nowMs), emote: reduced ? null : findHeroEmote(m.emote) ?? null })
         // Measure once per label, never in the drawing loop.
-        const cue = stage.closest('main')?.querySelector<HTMLElement>('.sl-cue')
-        cueClearance = cue ? (cue.offsetWidth + markChip.el.offsetWidth) / 2 + 12 : 0
+        const cue = stage.closest('.sp-landing')?.querySelector<HTMLElement>('.sl-cue')
+        const chipWidth = markChip.el.offsetWidth
+        cueClearance = cue ? (cue.offsetWidth + chipWidth) / 2 + 12 : 0
+        // On a narrow tablet leave the swell visible, as on phones, when neither side has room.
+        if (cueClearance + chipWidth / 2 + 12 > W / 2) markChip.hide()
       }
       dirty = true
     },
