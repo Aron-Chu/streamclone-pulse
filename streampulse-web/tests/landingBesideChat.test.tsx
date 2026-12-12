@@ -130,6 +130,17 @@ describe('the demo beside Twitch chat: the stage', () => {
     expect(scene.loads).toBe(0)
   })
 
+  it('travels between adjacent steps and cuts across unrelated ones', () => {
+    stubReducedMotion(false)
+    render(<LandingBesideChat />)
+    fireEvent.click(steps()[1]!)
+    expect(stage().classList.contains('es-manual')).toBe(true)
+    expect(stage().classList.contains('es-snap')).toBe(false)
+    fireEvent.click(steps()[4]!)
+    expect(stage().classList.contains('es-manual')).toBe(false)
+    expect(stage().classList.contains('es-snap')).toBe(true)
+  })
+
   it('holds the step picked, with its words under the stage', () => {
     stubReducedMotion(false)
     render(<LandingBesideChat />)

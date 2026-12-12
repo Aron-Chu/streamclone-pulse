@@ -272,6 +272,9 @@ function createRun(els: Elements, rt: Runtime, layout: () => StageLayout, reduce
   const setCam = (next: Cam) => {
     cam = next
     const [x, y, s] = layout().cam[next]
+    const manual = stage.classList.contains('es-manual')
+    world.style.transitionDuration = manual ? '420ms' : ''
+    panel.style.transitionDuration = manual ? '180ms, 340ms' : ''
     stage.dataset.cam = next
     world.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${s.toFixed(4)})`
     place()
@@ -314,17 +317,27 @@ function createRun(els: Elements, rt: Runtime, layout: () => StageLayout, reduce
     cursor.classList.add('click')
   }
 
-  const still = (beat: Beat) => {
+  const still = (beat: Beat, manual = false) => {
     halt()
     lines.replaceChildren(...(beat === 0 ? stillChat() : []).map(chatLine))
     cursor.style.opacity = '0'
     hold(STILL_VT[beat])
-    snapTo(beat)
+    // Adjacent picks travel one step. Crossing several states would flash unrelated panels.
+    if (manual && !reduced && Math.abs(Number(stage.dataset.beat) - beat) === 1) {
+      stage.classList.remove('es-snap')
+      stage.classList.add('es-manual')
+      setBeat(beat)
+      setCam(camFor(beat, layout().phone))
+    } else {
+      stage.classList.remove('es-manual')
+      snapTo(beat)
+    }
   }
 
   const play = () => {
     halt()
     if (reduced) { still(3); return }
+    stage.classList.remove('es-manual')
     chatIndex = 0
     lines.replaceChildren(...CALM.map(chatLine))
     cursor.style.opacity = '0'
@@ -426,7 +439,7 @@ function createRun(els: Elements, rt: Runtime, layout: () => StageLayout, reduce
     still(beat) {
       takeOver()
       rt.held = beat
-      still(beat)
+      still(beat, true)
     },
     restart() {
       takeOver()
