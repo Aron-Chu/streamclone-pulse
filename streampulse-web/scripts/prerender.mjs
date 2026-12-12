@@ -101,6 +101,10 @@ const imagePreconnects = ['https://static-cdn.jtvnw.net', 'https://cdn.7tv.app']
 function builtAssetPaths(markup) {
   return markup.replace(/(?<=["'(\s,])\/src\/[^"'\s)?#,]+/g, (path) => {
     const file = manifest[path.slice(1)]?.file
+    // The 0.3.0 Jump confirmation is small enough for Vite to inline. SSR still returns its source path.
+    if (!file && path === '/src/demo/pictures/beside-vod-jumped.webp') {
+      return 'data:image/webp;base64,' + readFileSync(join(root, path.slice(1))).toString('base64')
+    }
     if (!file) throw new Error(`prerender: no built asset for ${path}`)
     return `/${file}`
   })
