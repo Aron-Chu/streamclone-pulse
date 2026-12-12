@@ -25,6 +25,23 @@ export async function renderCard(dist, path, title) {
     } else line = next
   }
   lines.push(line)
+  // Keep short Japanese and Chinese titles balanced, including the final word.
+  if (/^\/(ja|zh-tw)(\/|$)/.test(path) && lines.length > 1) {
+    const units = (value) => value.replace(/[^\x00-\xff]/gu, 'xx').length
+    const language = path.startsWith('/ja') ? 'ja' : 'zh-TW'
+    const words = [...new Intl.Segmenter(language, { granularity: 'word' }).segment(text)]
+    const target = Math.ceil(units(text) / lines.length)
+    let row = ''
+    lines.length = 0
+    for (const { segment } of words) {
+      if (row.trim() && units(row + segment) > target + 1 && !/^[、。！？]/.test(segment)) {
+        lines.push(row.trim())
+        row = ''
+      }
+      row += segment
+    }
+    if (row.trim()) lines.push(row.trim())
+  }
   const size = Math.min(72, Math.floor(312 / lines.length))
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630">
     <rect width="1200" height="630" fill="#0b0b0f"/>
