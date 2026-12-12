@@ -230,7 +230,7 @@ export function HubV5Conveyor({ points, refs, animated = NO_FLAGS, spikes = NO_S
     const x = canvas.getContext?.('2d')
     if (!x) return undefined
     const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)')
-    let reduce = !!motion?.matches
+    let reduce = !!motion?.matches || document.documentElement.hasAttribute('data-calm')
     const dpr = Math.min(2, window.devicePixelRatio || 1)
     const cv = { w: 0, h: 0 }
     const fit = () => {
@@ -600,11 +600,12 @@ export function HubV5Conveyor({ points, refs, animated = NO_FLAGS, spikes = NO_S
       }
     }
     const onMotion = () => {
-      reduce = !!motion?.matches
+      reduce = !!motion?.matches || document.documentElement.hasAttribute('data-calm')
       run()
       still()
     }
     motion?.addEventListener('change', onMotion)
+    window.addEventListener('sp:motion', onMotion)
     const io = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(([entry]) => {
       seen = Boolean(entry?.isIntersecting)
       show()
@@ -726,6 +727,7 @@ export function HubV5Conveyor({ points, refs, animated = NO_FLAGS, spikes = NO_S
       io?.disconnect()
       document.removeEventListener('visibilitychange', onVis)
       motion?.removeEventListener('change', onMotion)
+      window.removeEventListener('sp:motion', onMotion)
       mast.removeEventListener('pointerdown', onDown)
       mast.removeEventListener('pointerenter', onEnter)
       mast.removeEventListener('pointermove', onMove)

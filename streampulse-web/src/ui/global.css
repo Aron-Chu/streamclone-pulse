@@ -651,3 +651,12 @@ p.recap-archived {
   .app-footer .app-footer__links :is(a,button,summary), .app-footer .app-footer__brand,
   .sp-landing .sl-try__chip, .site-menu :is(a,button) { min-block-size: 44px; }
 }
+
+.site-calm { font: inherit; min-height: 44px; padding: 0 4px; color: inherit; background: transparent; border: 0; cursor: pointer; }
+.site-calm[aria-pressed="true"] { color: #5eead4; }
+[data-calm] .sl-ticker__marquee { animation: none; }
+[data-calm] .sl-ticker__pause { display: none; }
+[data-calm] .sl-ticker { display: flex; }
+[data-calm] .sl-ticker .sl-ticker__lbl { position: static; flex: none; min-width: 0; max-width: 50%; }
+[data-calm] .sl-ticker .sl-ticker__marquee { padding-inline-start: 10px; overflow-x: auto; }
+@media (prefers-reduced-motion: reduce) { .site-calm { display: none; } }
