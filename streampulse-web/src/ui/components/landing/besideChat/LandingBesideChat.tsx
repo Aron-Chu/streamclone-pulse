@@ -626,8 +626,8 @@ export function LandingBesideChat() {
           </div>
           <div className="es-col">
             <div className="es-tabs">
-              <img className="es-tab-chat" src={tabsChat} alt="" width={340} height={59} decoding="async" />
-              <img className="es-tab-pulse" src={tabsPulse} alt="" width={340} height={59} decoding="async" />
+              <img className="es-tab-chat" src={tabsChat} alt="" width={340} height={60} decoding="async" />
+              <img className="es-tab-pulse" src={tabsPulse} alt="" width={340} height={60} decoding="async" />
             </div>
             <div className="es-vp">
               <div className="es-chat">
@@ -635,8 +635,8 @@ export function LandingBesideChat() {
                 <div className="es-lines" ref={lines} />
               </div>
               <div className="es-panel" ref={panel}>
-                <img className="es-p-base" src={vodBase} alt="" width={340} height={1111} decoding="async" />
-                <img className="es-p-card" src={vodCard} alt="" width={340} height={690} decoding="async" />
+                <img className="es-p-base" src={vodBase} alt="" width={340} height={990} decoding="async" />
+                <img className="es-p-card" src={vodCard} alt="" width={340} height={517} decoding="async" />
                 <img className="es-p-jump" src={vodJumped} alt="" width={340} height={24} decoding="async" />
                 <span className="es-ring" />
               </div>

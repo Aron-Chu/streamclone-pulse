@@ -752,11 +752,20 @@
 .hv5-pr-chart, .hv5-pr-mom, .hv5-pr-card { opacity: 0; }
 .hv5-pr-mom { transform: translateY(60px); }
 .hv5-pr-card { transform: translateY(var(--hv5-pr-shift)); }
-/* Around 0.2.8's spike on the chart picture (P1, 1 Dec). */
+/* The result strip sits 372px into the 517px card crop, with 1px cropped from each edge. */
+.hub-v5 .hv5-mast .hv5-pr-card img.hv5-pr-result {
+  position: absolute;
+  top: calc(372 / 517 * 100%);
+  left: calc(-100% / 338);
+  width: calc(340 / 338 * 100%);
+  opacity: 0;
+}
+.hub-v5 .hv5-mast .hv5-pr-stage[data-beat="4"] img.hv5-pr-result { opacity: 1; }
+/* Around the chat spike in the 0.3.0 chart. */
 .hv5-pr-hl {
   position: absolute;
   left: 48.4%;
-  top: 55.2%;
+  top: 58.25%;
   width: 7.1%;
   height: 18.5%;
   border-radius: 4px;
@@ -809,7 +818,7 @@
 .hv5-pr-stage:is([data-beat="3"], [data-beat="4"]) .hv5-pr-card { opacity: 1; }
 .hv5-pr-stage:is([data-beat="3"], [data-beat="4"]) .hv5-pr-mom { transform: translateY(40px); }
 .hub-v5 .hv5-mast .hv5-pr-stage[data-beat="4"] .hv5-pr-cave { opacity: 1; }
-.hv5-pr-stage[data-beat="4"] .hv5-pr-fill { transform: scaleX(0.772); }
+.hv5-pr-stage[data-beat="4"] .hv5-pr-fill { transform: scaleX(0.539); }
 .hv5-pr-stage[data-beat="4"] .hv5-pr-toast { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 .hv5-pr-snap :is(.hv5-pr-ly, .hv5-pr-scene, .hv5-pr-fill, .hv5-pr-toast, .hv5-pr-pills span),
 .hub-v5 .hv5-mast .hv5-pr-snap .hv5-pr-scene { transition: none; }
@@ -876,8 +885,7 @@
 .hub-v5 .hv5-mast .hv5-pr-frames img.on { opacity: 1; }
 .hv5-pr-frame-dots {
   position: absolute;
-  left: 0;
-  right: 0;
+  right: 18px;
   bottom: 7px;
   display: flex;
   justify-content: center;
@@ -981,7 +989,7 @@
   .hv5-pr-stage { grid-area: stage; grid-template-columns: minmax(0, 1fr); height: 330px; margin-top: 12px; }
   .hub-v5 .hv5-mast .hv5-promo:not([data-open]) :is(.hv5-pr-stage, .hv5-pr-p) { display: none; }
   .hv5-pr-player, .hv5-pr-cap { display: none; }
-  .hv5-pr-side { border-left: 0; }
+  .hv5-pr-side { border-left: 0; width: min(100%, 338px); margin-inline: auto; }
   .hub-v5 .hv5-mast .hv5-pr-h { grid-area: h; font: 700 16px/22px var(--sp-font); color: #ededef; }
   .hub-v5 .hv5-mast .hv5-pr-sub { display: block; grid-area: sub; font: 500 12px/16px var(--sp-font); color: #8e8e96; }
   .hub-v5 .hv5-mast .hv5-pr-more {

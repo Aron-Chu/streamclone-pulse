@@ -88,27 +88,20 @@ export function camFor(beat: Beat, phone = false): Cam {
   return beat >= 1 && beat <= 3 ? 'in' : 'out'
 }
 
-/**
- * How far the panel picture (0.2.8 on the made-up replay, front accuracy board C1, 1 Dec) is scrolled at each step,
- * in its own CSS px. With the camera in, only the column's top SEEN_H world px show (up to 532 on a phone), so each
- * step puts its target in that window:
- * - the spike at 0.2.8's own scroll there, 336;
- * - Top moments at 639, about the furthest the panel without a card (1111 tall) goes and still fills a phone's window;
- * - Jump and the "Jumped" line at 830, inside the card's view (the panel with the card is 1457 tall).
- */
-export const SCROLL: readonly [number, number, number, number, number] = [0, 336, 639, 830, 830]
-/** With the camera out, step 5 shows the whole column, so the panel sits at the end of its view with the card, as 0.2.8 does. */
-const SCROLL_OUT_END = 1457 - 690
+// CSS pixels in the 2× 0.3.0 fixture. The 990px base and 1336px open view stop above Top clips.
+// Keep the selected row and Jump action clear of the bottom edge on the narrowest camera.
+export const SCROLL: readonly [number, number, number, number, number] = [0, 385, 594, 819, 819]
+const SCROLL_OUT_END = 1336 - 690
 
 /** The panel's scroll for a step under a camera pose. */
 export function scrollFor(beat: Beat, cam: Cam): number {
   return beat === 4 && cam === 'out' ? SCROLL_OUT_END : SCROLL[beat]
 }
-/** Where the pointer goes, in world px (the column's content starts at y 60), measured on the 0.2.8 pictures. */
+/** Where the pointer goes, in world px (the column's content starts at y 60), measured on the 0.3.0 pictures. */
 export const AT = {
   tab: [1173.5, 30],
-  spike: [1116.5, 60 + 631.2 - SCROLL[1]],
-  row: [1090, 60 + 900.8 - SCROLL[2]],
+  spike: [1116.5, 60 + 601 - SCROLL[1]],
+  row: [1090, 60 + 901 - SCROLL[2]],
   jump: [1032.9, 60 + 1175.1 - SCROLL[3]],
   chat: [1100, 560],
 } as const

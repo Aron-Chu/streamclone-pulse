@@ -4,7 +4,7 @@
  * spike, Top moments, open one and press Jump, the player lands just before it), at most twice
  * while half of it is on screen, then rests on the last. Hover plays it once more; reduced motion
  * and a hidden tab show the last beat still. The panel pictures are 2× captures of the real panel
- * (0.2.8 on a made-up replay); the stream is drawn sample art. One install button, for the
+ * (0.3.0 on a made-up replay); the stream is drawn sample art. One install button, for the
  * visitor's own browser.
  *
  * Phones (A, 11-02, a named change from 11-01's "panel alone" there only) get no install button but a compact card:
@@ -14,13 +14,13 @@
  * Desktop and tablet show the original card again (O1, 11-16; it was C1 10-21 + P2 10-22): the panel's three pictures
  * crossfading beside the title, the line and the button. The stage is the phone card's only.
  *
- * The panel pictures are 0.2.8 on the made-up cat replay (front accuracy board P1, 1 Dec), and the phone chat uses
- * made-up emotes (T1); no real person's face is pictured. The player still tells the earlier Minecraft story.
+ * The same synthetic replay and panel as the home page. Never load a real chat or recorded viewer data.
  */
 import { forwardRef, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { formatMomentOffset } from '@streampulse/pulse-core'
-import blocksCave from '../../../../demo/pictures/blocks-cave.svg'
-import blocksDay from '../../../../demo/pictures/blocks-day.svg'
+import catSetup from '../../../../demo/pictures/cat-setup.webp'
+import catOpener from '../../../../demo/pictures/cat-opener.webp'
+import jumpResult from '../../../../demo/pictures/beside-vod-jumped.webp'
 import sceneCard from '../../../../demo/pictures/panel-scene-card-2x.webp'
 import sceneChart from '../../../../demo/pictures/panel-scene-chart-2x.webp'
 import sceneMoments from '../../../../demo/pictures/panel-scene-moments-2x.webp'
@@ -34,9 +34,7 @@ import { useMatchMedia } from '../../../hooks/useMatchMedia'
 import { InstallCta } from '../../InstallCta'
 import { HubV5Icon } from './HubV5Icon'
 
-/** PogChamp is Twitch's global emote (a lizard); the others are made-up emotes drawn for the demos (T1, 1 Dec). */
 const EMOTES = {
-  PogChamp: 'https://static-cdn.jtvnw.net/emoticons/v2/305954156/default/dark/2.0',
   lolWave,
   pulseHype,
   wowPop,
@@ -45,32 +43,32 @@ type Emote = keyof typeof EMOTES
 const emoteUrl = (name: Emote) => EMOTES[name]
 
 const CHAT: ReadonlyArray<readonly [color: string, name: string, says: string | readonly Emote[]]> = [
-  ['#f472b6', 'pixelmoth', ['lolWave']], ['#60a5fa', 'kayto', 'no way'], ['#34d399', 'gr4vy', ['PogChamp', 'PogChamp']], ['#fbbf24', 'nub_irl', 'CAVE FIGHT'],
-  ['#a78bfa', 'zeph', ['PogChamp']], ['#f87171', 'motoko', ['pulseHype']], ['#60a5fa', 'kayto', ['PogChamp', 'lolWave']], ['#34d399', 'wisp', 'clip it'],
-  ['#f472b6', 'pixelmoth', ['PogChamp', 'PogChamp', 'PogChamp']], ['#fbbf24', 'lumen', ['wowPop']], ['#a78bfa', 'zeph', ['lolWave', 'lolWave']], ['#f87171', 'arro', ['PogChamp']],
+  ['#f472b6', 'pixelmoth', ['lolWave']], ['#60a5fa', 'kayto', 'no way'], ['#34d399', 'gr4vy', ['pulseHype', 'pulseHype']], ['#fbbf24', 'nub_irl', 'NOT THE CANS'],
+  ['#a78bfa', 'zeph', ['pulseHype']], ['#f87171', 'motoko', ['pulseHype']], ['#60a5fa', 'kayto', ['pulseHype', 'lolWave']], ['#34d399', 'wisp', 'clip it'],
+  ['#f472b6', 'pixelmoth', ['pulseHype', 'pulseHype', 'pulseHype']], ['#fbbf24', 'lumen', ['wowPop']], ['#a78bfa', 'zeph', ['lolWave', 'lolWave']], ['#f87171', 'arro', ['pulseHype']],
 ]
 const CALM: ReadonlyArray<readonly [string, string, string]> = [
-  ['#94a3b8', 'quietfox', 'gg that run'], ['#60a5fa', 'kayto', 'what seed is this'], ['#34d399', 'wisp', 'cave next?'],
+  ['#94a3b8', 'quietfox', 'he sees the cans'], ['#60a5fa', 'kayto', 'which aisle is this'], ['#34d399', 'wisp', 'watch the pyramid'],
 ]
 
 const BEATS = ['Chat goes wild', 'Pulse marks the spike', 'Top moments, ranked', 'Open it, press Jump', 'Lands just before it'] as const
 const LAST = BEATS.length - 1
-/** The marks on the replay's timeline, as % of 3:00:00; the hot one is 2:18:20. */
-const TICKS = [16.9, 28.5, 52.9, 77.2, 89.4] as const
-const HOT = 77.2
-const FROM_S = 3080
-// Jump starts 5 s before the spike (reactionLeadInOffset), so the player clock ends at 2:18:15.
-const TO_S = 8295
+/** The marks on the replay's timeline, as % of 3:00:00; the hot one is 1:37:00. */
+const TICKS = [21.1, 53.9] as const
+const HOT = 53.9
+const FROM_S = 120
+// Jump starts 5 s before the spike (reactionLeadInOffset), so the player clock ends at 1:36:55.
+const TO_S = 5815
 const LOOP_MS = 12200
 const MAX_LOOPS = 2
-/** The panel pictures are 338 px wide at 1×; the card's Jump button sits at (92, 357) on 0.2.8's (P1, 1 Dec). */
+/** The panel pictures are 338 px wide at 1×; the card's Jump button sits at (92, 357) on the 0.3.0 panel. */
 const PANEL_W = 338
 const JUMP = { x: 92, y: 357 }
 
 /** The pictured player's clock, h:mm:ss through pulse-core (K1, 11-13). */
 const clock = (s: number) => formatMomentOffset(s)
 
-/** The original card's pictures (P2, 10-22), retaken from 0.2.8 (P1, 1 Dec): Top moments first, as reduced motion keeps it. */
+/** The original card's pictures (P2, 10-22), retaken from 0.3.0: Top moments first, as reduced motion keeps it. */
 const PANEL_FRAMES = [panelMoments, panelChart, panelCard] as const
 const PANEL_FRAME_MS = 4000
 
@@ -259,9 +257,9 @@ export const HubV5Promo = forwardRef<HTMLDivElement>(function HubV5Promo(_props,
       at(2600, () => {
         window.clearInterval(chatTimer)
         setBeat(1)
-        to(176 * k, 251 * k)
+        to(176 * k, 216 * k)
       })
-      at(5200, () => { setBeat(2); to(150 * k, 83 * k) })
+      at(5200, () => { setBeat(2); to(150 * k, 196 * k) })
       at(6900, click)
       at(7200, () => { setBeat(3); to(JUMP.x * k, JUMP.y * k - shift) })
       at(8900, click)
@@ -347,10 +345,10 @@ export const HubV5Promo = forwardRef<HTMLDivElement>(function HubV5Promo(_props,
       <PanelFrames />
       <div className="hv5-pr-stage" id={stageId} ref={stageRef} data-beat={LAST} aria-hidden="true">
         <div className="hv5-pr-player">
-          <img className="hv5-pr-scene" src={blocksDay} alt="" width={320} height={180} loading="lazy" decoding="async" />
-          <img className="hv5-pr-scene hv5-pr-cave" src={blocksCave} alt="" width={320} height={180} loading="lazy" decoding="async" />
+          <img className="hv5-pr-scene" src={catOpener} alt="" width={320} height={180} loading="lazy" decoding="async" />
+          <img className="hv5-pr-scene hv5-pr-cave" src={catSetup} alt="" width={320} height={180} loading="lazy" decoding="async" />
           <div className="hv5-pr-ptop"><span className="hv5-pr-ch">sample_streamer</span><span className="hv5-pr-rp">REPLAY</span></div>
-          <div className="hv5-pr-toast">▶ Jumped to 2:18:15</div>
+          <div className="hv5-pr-toast">▶ Jumped to 1:36:55</div>
           <div className="hv5-pr-pbot">
             <div className="hv5-pr-tl">
               <i className="hv5-pr-fill" />
@@ -367,9 +365,12 @@ export const HubV5Promo = forwardRef<HTMLDivElement>(function HubV5Promo(_props,
           </div>
           <div className="hv5-pr-vp">
             <div className="hv5-pr-ly hv5-pr-chat"><div className="hv5-pr-lines" /></div>
-            <div className="hv5-pr-ly hv5-pr-chart"><img src={sceneChart} alt="" width={338} height={390} loading="lazy" decoding="async" /><span className="hv5-pr-hl" /></div>
-            <div className="hv5-pr-ly hv5-pr-mom"><img src={sceneMoments} alt="" width={338} height={415} loading="lazy" decoding="async" /></div>
-            <div className="hv5-pr-ly hv5-pr-card"><img src={sceneCard} alt="" width={338} height={500} loading="lazy" decoding="async" /></div>
+            <div className="hv5-pr-ly hv5-pr-chart"><img src={sceneChart} alt="" width={338} height={320} loading="lazy" decoding="async" /><span className="hv5-pr-hl" /></div>
+            <div className="hv5-pr-ly hv5-pr-mom"><img src={sceneMoments} alt="" width={338} height={285} loading="lazy" decoding="async" /></div>
+            <div className="hv5-pr-ly hv5-pr-card">
+              <img src={sceneCard} alt="" width={338} height={517} loading="lazy" decoding="async" />
+              <img className="hv5-pr-result" src={jumpResult} alt="" width={340} height={24} loading="lazy" decoding="async" />
+            </div>
           </div>
         </div>
         <div className="hv5-pr-cap">
@@ -392,7 +393,7 @@ export const HubV5Promo = forwardRef<HTMLDivElement>(function HubV5Promo(_props,
           See how it works
           <HubV5Icon name="down" />
         </button>
-        <p className="hv5-pr-p" id={bodyId}>The Pulse tab sits beside Twitch chat. It marks every spike and jumps you to just before it happened.</p>
+        <p className="hv5-pr-p" id={bodyId}>The Pulse tab sits beside Twitch chat. Pick a spike and it jumps you to just before it happened.</p>
         <InstallCta className="hv5-hero-install" label="short" icon="mark" data-cta="chrome-install-hub-hero" />
         <p className="hv5-pr-desk">Desktop extension for Chrome, Edge and Firefox</p>
         <p className="hv5-pr-free">Free · no account</p>
