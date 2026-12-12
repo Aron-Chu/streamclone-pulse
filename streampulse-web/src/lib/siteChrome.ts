@@ -29,6 +29,19 @@ export interface SiteChrome {
     steps: string
     replay: string
   }
+  preferences?: {
+    title: string
+    description: string
+    blocked: string
+    unavailable: string
+    on: string
+    off: string
+    allow: string
+    disable: string
+    decline: string
+    note: string
+    policy: string
+  }
   /** Link names by destination (siteNav.ts); a destination not here keeps its English name. */
   navLabels: Readonly<Record<string, string>>
   /** "Add StreamPulse to Chrome" and "Add to Chrome", for the visitor's browser's store. */

@@ -142,6 +142,10 @@ describe.each(Object.entries(MODULES))('the %s pages', (locale, pages) => {
       `${prefix}/guides/twitch-vod-timestamps`,
       `${prefix}/guides/find-twitch-moments`,
     ])
+    const preferences = document.querySelector('.analytics-preferences')!
+    expect(preferences.textContent).toContain('PostHog')
+    expect(preferences.textContent).not.toMatch(/Analytics preferences|Allow anonymous analytics|Keep analytics off|Read the privacy policy/)
+    expect(preferences.querySelector('a')?.getAttribute('href')).toBe('/privacy')
     // The brand goes to the language's home page; the nav keeps its English addresses.
     expect(document.querySelector('a.site-header__brand')!.getAttribute('href')).toBe(prefix)
     expect(screen.queryByText('Skip to main content')).toBeNull()
