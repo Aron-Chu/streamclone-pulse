@@ -531,7 +531,7 @@ for (const [slug, page] of Object.entries(accountShells)) {
 }
 
 for (const page of pilotPages) {
-  const html = renderRecapDocument(renderShell({ ...routes.find(route => route.path === 'analytics'), rootPath: '/analytics-fallback' }), page, pilotPages)
+  const html = renderRecapDocument(renderShell({ ...routes.find(route => route.path === 'analytics'), rootPath: '/analytics-fallback', preloads: consolePreloads }), page, pilotPages)
   const asset = join(dist, '_recap-pages', page.login, ...(page.kind === 'stream' ? [page.streamId] : []))
   mkdirSync(asset, { recursive: true })
   writeFileSync(join(asset, 'index.html'), html)
