@@ -12,6 +12,8 @@ import { accountMomentsOn, accountRedirects } from './account-redirects.mjs'
 import { momentPageRedirects } from './moment-page-redirects.mjs'
 import { EMOTES_PAGE_LISTED, emotesPageOn, emotesPageRedirects, sitemapWithEmotes } from './emotes-page-build.mjs'
 
+import { cardName, renderCard } from './og/route-card.mjs'
+
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..')
 const dist = join(root, 'dist')
 const indexPath = join(dist, 'index.html')
@@ -282,8 +284,7 @@ const routes = [
   },
 ]
 
-// One shared 1200x630 card (public/og-default.png, source in scripts/og/) gives
-// every page a large link preview; title and description stay per page.
+// Fallback for pages without an editorial share card.
 const shareImage = {
   url: `${origin}/og-default.png`,
   type: 'image/png',
@@ -346,16 +347,18 @@ function renderShell(metadata) {
   html = canonical ? upsertMeta(html, 'property', 'og:url', canonical) : html.replace(/\s*<meta\s+property="og:url"[^>]*>/i, '')
   html = upsertMeta(html, 'property', 'og:type', 'website')
   html = upsertMeta(html, 'property', 'og:site_name', 'StreamPulse')
-  html = upsertMeta(html, 'property', 'og:image', shareImage.url)
+  const name = cardName(metadata.canonicalPath ?? '')
+  const image = name ? { ...shareImage, url: origin + '/' + name, alt: metadata.title } : shareImage
+  html = upsertMeta(html, 'property', 'og:image', image.url)
   html = upsertMeta(html, 'property', 'og:image:type', shareImage.type)
   html = upsertMeta(html, 'property', 'og:image:width', shareImage.width)
   html = upsertMeta(html, 'property', 'og:image:height', shareImage.height)
-  html = upsertMeta(html, 'property', 'og:image:alt', shareImage.alt)
+  html = upsertMeta(html, 'property', 'og:image:alt', image.alt)
   html = upsertMeta(html, 'name', 'twitter:card', 'summary_large_image')
   html = upsertMeta(html, 'name', 'twitter:title', metadata.title)
   html = upsertMeta(html, 'name', 'twitter:description', metadata.description)
-  html = upsertMeta(html, 'name', 'twitter:image', shareImage.url)
-  html = upsertMeta(html, 'name', 'twitter:image:alt', shareImage.alt)
+  html = upsertMeta(html, 'name', 'twitter:image', image.url)
+  html = upsertMeta(html, 'name', 'twitter:image:alt', image.alt)
   const canonicalTag = `<link rel="canonical" href="${canonical}" />`
   if (!canonical) html = html.replace(/\s*<link\s+rel="canonical"[^>]*>/i, '')
   else html = /<link\s+rel="canonical"[^>]*>/i.test(html)
@@ -449,6 +452,7 @@ function slashRedirects(source, paths) {
 // The date each page states it was last updated (privacy, terms, refunds), for the sitemap's <lastmod>.
 const statedDates = new Map()
 for (const route of routes) {
+  if (route.robots === 'index,follow') await renderCard(dist, route.canonicalPath, route.title)
   const html = renderShell(route)
   const stated = route.robots === 'index,follow' ? statedUpdateDate(html) : null
   if (route.path === 'changelog') {
@@ -541,7 +545,9 @@ for (const [slug, page] of Object.entries(accountShells)) {
 }
 
 for (const page of pilotPages) {
-  const html = renderRecapDocument(renderShell({ ...routes.find(route => route.path === 'analytics'), rootPath: '/analytics-fallback', preloads: consolePreloads }), page, pilotPages)
+  await renderCard(dist, page.path, page.title)
+  const html = renderRecapDocument(renderShell({ ...routes.find(route => route.path === 'analytics'),
+    canonicalPath: page.path, title: page.title, rootPath: '/analytics-fallback', preloads: consolePreloads }), page, pilotPages)
   const asset = join(dist, '_recap-pages', page.login, ...(page.kind === 'stream' ? [page.streamId] : []))
   mkdirSync(asset, { recursive: true })
   writeFileSync(join(asset, 'index.html'), html)

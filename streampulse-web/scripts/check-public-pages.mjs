@@ -67,7 +67,7 @@ for (const page of pilotPages) {
   expected.push([`_recap-pages/${page.login}${page.kind === 'stream' ? `/${page.streamId}` : ''}/index.html`, metadata.title, metadata.robots, `https://streampulse.stream${page.path}`])
 }
 
-const SHARE_IMAGE = 'https://streampulse.stream/og-default.png'
+import { cardName } from './og/route-card.mjs'
 
 function decodeHtml(value) {
   return value?.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replaceAll('&#39;', "'").replaceAll('&amp;', '&')
@@ -83,6 +83,12 @@ function metaContent(html, attribute, key) {
 /** Link previews: every page names the shared 1200x630 card and its own title/description. */
 function linkPreviewFailures(relativePath, html, title, canonical) {
   const out = []
+  const asset = canonical ? cardName(new URL(canonical).pathname) : null
+  const SHARE_IMAGE = 'https://streampulse.stream/' + (asset || 'og-default.png')
+  if (asset) {
+    const png = readFileSync(join(dist, asset))
+    if (png.toString('ascii', 1, 4) !== 'PNG' || png.readUInt32BE(16) !== 1200 || png.readUInt32BE(20) !== 630) out.push(asset + ': invalid preview image')
+  }
   const description = metaContent(html, 'name', 'description')
   if (!description) out.push(`${relativePath}: missing description`)
   const expectTag = (attribute, key, value) => {
