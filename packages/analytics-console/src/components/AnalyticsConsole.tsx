@@ -2130,6 +2130,18 @@ export function AnalyticsConsole({
           {channelNotRecorded || missingSession || !enableLayoutControls ? null : (
             // Three-column layout tools: from 1280 px only (d3-v2 session-original).
             <div data-session-header-actions className="ssp-acts hidden shrink-0 flex-wrap items-center gap-2 xl:flex">
+              {layoutV2 && !focusLayout && streamsVisible && sidebarStreams.length > 0 ? (
+                <button type="button" className="ssp-act ssl-skip" onClick={event => {
+                  const shell = event.currentTarget.closest('[data-analytics-console-shell]')
+                  shell?.querySelector<HTMLElement>('[data-stream-list-expand]')?.focus()
+                }}>Skip to streams</button>
+              ) : null}
+              {layoutV2 && !focusLayout ? (
+                <button type="button" className="ssp-act ssl-skip" onClick={() => {
+                  handleRightPanelTab('moments')
+                  rightColumnRef.current?.querySelector<HTMLElement>('#session-tab-moments')?.focus()
+                }}>Skip to moments</button>
+              ) : null}
               <button
                 type="button"
                 aria-expanded={streamsVisible}

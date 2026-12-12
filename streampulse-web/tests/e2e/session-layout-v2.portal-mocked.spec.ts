@@ -98,3 +98,17 @@ test.describe('phone moment picks', () => {
     await assertNoUnexpected(harness)
   })
 })
+
+test('shortcuts before the chart lead to Streams and Moments without traversing every row', async ({ page }) => {
+  const harness = await openWithHistory(page)
+  const streams = page.getByRole('button', { name: 'Skip to streams' })
+  await streams.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('[data-stream-list-expand]')).toBeFocused()
+  await streams.focus()
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: 'Skip to moments' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('tab', { name: 'Moments' })).toBeFocused()
+  await assertNoUnexpected(harness)
+})

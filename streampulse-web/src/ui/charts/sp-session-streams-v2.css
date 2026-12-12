@@ -164,3 +164,13 @@
     min-height: min(680px, calc(100vh - 88px));
   }
 }
+
+/* Offer shortcuts before the chart and its controls without moving the header on focus. */
+[data-session-layout="v2"] .ssp-acts .ssl-skip {
+  position: fixed;
+  top: var(--ssp-stick-top, 72px);
+  left: 16px;
+  z-index: 10;
+  background: #121319;
+}
+[data-session-layout="v2"] .ssp-acts .ssl-skip:not(:focus) { clip-path: inset(50%); pointer-events: none; }
