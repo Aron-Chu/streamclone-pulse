@@ -94,7 +94,7 @@ export interface HubV5ConveyorRefs {
 
 interface Sprite { w: number; ar: number; img: HTMLCanvasElement; e: ConveyorEmote; pic: string }
 interface Item { s: Sprite; o: number; ww: number }
-interface Row { seq: Item[]; len: number; y: number; dir: number; v: number; off: number; f: number }
+interface Row { strip?: HTMLCanvasElement | null; seq: Item[]; len: number; y: number; dir: number; v: number; off: number; f: number }
 interface Box { l: number; t: number; r: number; b: number }
 
 function loadPicture(url: string, onload: (im: HTMLImageElement) => void, onerror?: (im: HTMLImageElement) => void, low = false): HTMLImageElement {
@@ -229,7 +229,8 @@ export function HubV5Conveyor({ points, refs, animated = NO_FLAGS, spikes = NO_S
     if (!mast || !fx || !host || !canvas || !card || !list.length) return undefined
     const x = canvas.getContext?.('2d')
     if (!x) return undefined
-    const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)')
+    let reduce = !!motion?.matches
     const dpr = Math.min(2, window.devicePixelRatio || 1)
     const cv = { w: 0, h: 0 }
     const fit = () => {
@@ -326,6 +327,27 @@ export function HubV5Conveyor({ points, refs, animated = NO_FLAGS, spikes = NO_S
       const o = d <= 0.5 ? 0.06 : d >= 1 ? 1 : 0.06 + (d - 0.5) * 1.88
       const cl = (v: number) => Math.min(1, Math.max(0, v))
       return o * cl(Math.min(px, w - px) / (w * 0.07)) * cl(Math.min(py / 28, (h - py) / 64))
+    }
+    let stripSpikes = NO_SPIKES
+    // A repeating row, including its gap, needs at most two draws. Keep a margin for larger
+    // spike pictures at the seam. Cap extra bitmap storage at 24 MiB of RGBA across all rows.
+    const stripHeight = Math.ceil(SZ * BIG) + 2
+    const rowStrip = (r: Row) => {
+      const width = Math.ceil((r.len + GAP) * dpr), height = Math.ceil(stripHeight * dpr)
+      if (width > 8192 || width * height * rows.length > 6 * 1024 * 1024) return null
+      const strip = document.createElement('canvas')
+      strip.width = width
+      strip.height = height
+      const g = strip.getContext('2d')
+      if (!g) return null
+      g.setTransform(width / (r.len + GAP), 0, 0, height / stripHeight, 0, 0)
+      for (const it of r.seq) {
+        const spike = stripSpikes.has(it.s.pic)
+        const scale = spike ? BIG : 1
+        g.globalAlpha = spike ? 1 : BASE
+        g.drawImage(it.s.img, GAP / 2 + it.o - it.ww * scale / 2, (stripHeight - SZ * scale) / 2, it.ww * scale, SZ * scale)
+      }
+      return strip
     }
     const lay = () => {
       rows = []
@@ -468,6 +490,12 @@ export function HubV5Conveyor({ points, refs, animated = NO_FLAGS, spikes = NO_S
       lift = reduce ? (H.it ? 1 : 0) : lift + ((H.it ? 1 : 0) - lift) * Math.min(1, dt * 9)
       const { spikes } = live.current
       const same = H.it?.s
+      if (spikes !== stripSpikes) {
+        for (const r of rows) {
+          if (r.strip && r.seq.some(({ s }) => spikes.has(s.pic) !== stripSpikes.has(s.pic))) r.strip = undefined
+        }
+        stripSpikes = spikes
+      }
       x.save()
       x.translate(w / 2 + ox, h / 2 + oy)
       x.rotate(TILT)
@@ -477,6 +505,19 @@ export function HubV5Conveyor({ points, refs, animated = NO_FLAGS, spikes = NO_S
         const target = r === H.r ? 0 : r === P.over ? SLOW : 1
         r.f += (target - r.f) * Math.min(1, dt * 6)
         r.off = (((r.off + r.v * r.dir * r.f * dt) % r.len) + r.len) % r.len
+        // A lift changes the opacity of every copy and draws over the row. Use the original
+        // sprite path for that interaction, a single still, or if a row exceeds the cache budget.
+        if (!same && !reduce && w > 0) {
+          if (r.strip === undefined) r.strip = rowStrip(r)
+          if (r.strip) {
+            x.globalAlpha = 1
+            const left = r.off - w * 0.35 - GAP / 2
+            const top = r.y - stripHeight / 2
+            x.drawImage(r.strip, left, top, r.len + GAP, stripHeight)
+            x.drawImage(r.strip, left - r.len, top, r.len + GAP, stripHeight)
+            continue
+          }
+        }
         for (const it of r.seq) {
           const cx = ix(r, it)
           if (cx < -it.ww * BIG || cx > w + it.ww * BIG || it === H.it) continue
@@ -511,7 +552,7 @@ export function HubV5Conveyor({ points, refs, animated = NO_FLAGS, spikes = NO_S
     }
     // a frame now when the loop is not running (reduced motion), so the card and the colour still answer
     const still = () => {
-      if (!running && !dead && rows.length) draw(0)
+      if (!running && visible && !dead && rows.length) draw(0)
     }
     // the frame loop runs only while the hero is on screen in a shown tab; it stops, not idles, otherwise
     let ready = false
@@ -519,7 +560,7 @@ export function HubV5Conveyor({ points, refs, animated = NO_FLAGS, spikes = NO_S
       cancelAnimationFrame(raf)
       raf = 0
       running = false
-      if (dead || reduce || !ready || !visible) return
+      if (dead || reduce || !ready || !visible || !rows.length) return
       running = true
       let t0 = performance.now()
       const step = (t: number) => {
@@ -548,8 +589,17 @@ export function HubV5Conveyor({ points, refs, animated = NO_FLAGS, spikes = NO_S
     const show = () => {
       const was = visible
       visible = seen && !document.hidden
-      if (visible && !was) run()
+      if (visible !== was) {
+        run()
+        still()
+      }
     }
+    const onMotion = () => {
+      reduce = !!motion?.matches
+      run()
+      still()
+    }
+    motion?.addEventListener('change', onMotion)
     const io = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(([entry]) => {
       seen = Boolean(entry?.isIntersecting)
       show()
@@ -670,6 +720,7 @@ export function HubV5Conveyor({ points, refs, animated = NO_FLAGS, spikes = NO_S
       ro?.disconnect()
       io?.disconnect()
       document.removeEventListener('visibilitychange', onVis)
+      motion?.removeEventListener('change', onMotion)
       mast.removeEventListener('pointerdown', onDown)
       mast.removeEventListener('pointerenter', onEnter)
       mast.removeEventListener('pointermove', onMove)
