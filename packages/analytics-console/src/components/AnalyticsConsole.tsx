@@ -1762,6 +1762,7 @@ export function AnalyticsConsole({
     || liveQuery.data?.stream?.displayName?.trim()
     || channelLogin
   const headerTitle = statusHeading ?? channelName
+  const missingSession = layoutV2 && sessionNotFound && !channelNotRecorded
   // The stream's own title: one grey line under the header, in full on hover and to screen
   // readers. When the detail title is a "Syncing..." placeholder it falls back to the real
   // broadcast title from the live frame / matched sidebar record. A session route takes the
@@ -1776,7 +1777,7 @@ export function AnalyticsConsole({
     : null
   const streamStatePill = sessionIsLive ? 'live' : sessionEnded ? 'ended' : null
   // Expand folds the existing side columns exactly as Focus chart, without changing the channel headline.
-  const focusLayout = chartFocused || chartExpanded
+  const focusLayout = !missingSession && (chartFocused || chartExpanded)
   // Z01 (11-13, SESSION-MOMENTS-11): one column (under 1280 px) puts the Moments tabs right after the chart
   const momentsUnderChart = oneColumnLayout && !focusLayout
   // In one column the streams list sits under the chart's reserved height. Rendered while the first read is
@@ -2006,6 +2007,7 @@ export function AnalyticsConsole({
       data-analytics-console-shell
       // the session layout v2 scopes its rules on parts it shares with the shipped page here (call 42)
       data-session-layout={layoutV2 ? 'v2' : undefined}
+      data-session-missing={missingSession || undefined}
       data-chart-focused={chartFocused ? 'true' : 'false'}
       data-streams-visible={streamsVisible ? 'true' : 'false'}
       data-shell-nested={shellNested ? 'true' : 'false'}
@@ -2030,7 +2032,7 @@ export function AnalyticsConsole({
                 <span className="ssl-h1-date" data-session-heading-date><span className="sr-only">, </span>{headerV2.date}</span>
               ) : null}
             </SessionHeading>
-            {channelNotRecorded ? null : (
+            {channelNotRecorded || missingSession ? null : (
               <div
                 className="ssp-meta-w"
                 data-session-meta
@@ -2125,7 +2127,7 @@ export function AnalyticsConsole({
               </div>
             )}
           </div>
-          {channelNotRecorded || !enableLayoutControls ? null : (
+          {channelNotRecorded || missingSession || !enableLayoutControls ? null : (
             // Three-column layout tools: from 1280 px only (d3-v2 session-original).
             <div data-session-header-actions className="ssp-acts hidden shrink-0 flex-wrap items-center gap-2 xl:flex">
               <button
@@ -2156,7 +2158,7 @@ export function AnalyticsConsole({
         </header>
         {channelNotRecorded ? <ChannelNotRecordedPanel login={channelLogin} suggest={suggestChannel} /> : <>
 
-        {layoutV2 ? (
+        {missingSession ? null : layoutV2 ? (
         <section className="ssp-stats ssl-stats grid grid-cols-2 gap-3 lg:grid-cols-4" data-session-stat-row data-session-stats-v2 aria-label="Stream figures">
           <StatCard
             label="Peak viewers"
@@ -2358,7 +2360,7 @@ export function AnalyticsConsole({
             ) : null}
           </section>
 
-          {(focusLayout || streamsVisible) && !holdStreamColumn ? (
+          {(missingSession || focusLayout || streamsVisible) && !holdStreamColumn ? (
             <StreamColumn
               id="analytics-console-streams"
               className={streamColumnClassName}
@@ -2420,7 +2422,7 @@ export function AnalyticsConsole({
 
           {/* One column puts the Moments tabs under the chart, which leaves this column empty: no empty
               grid row (and its gap). The Stream Recap card left it (Aron 2026-11-27, board session-rail-round3). */}
-          {momentsUnderChart ? null : (
+          {missingSession || momentsUnderChart ? null : (
           <RightColumn
             ref={rightColumnRef as never}
             className={rightColumnClassName}

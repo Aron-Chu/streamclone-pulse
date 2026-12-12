@@ -155,3 +155,12 @@
 @media (min-width: 1280px) and (prefers-reduced-motion: no-preference) {
   [data-session-layout="v2"] [data-analytics-console-grid] > [data-analytics-center-column] { transition: opacity 200ms ease; }
 }
+
+/* The missing-session notice is a single short line. Keep the other broadcasts reachable
+   even when there is no chart or Moments rail to give the contained sidebar its height. */
+@media (min-width: 1280px) {
+  [data-session-layout="v2"][data-session-missing] [data-analytics-console-grid] {
+    grid-template-columns: 296px minmax(0, 1fr);
+    min-height: min(680px, calc(100vh - 88px));
+  }
+}
