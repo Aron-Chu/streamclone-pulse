@@ -68,12 +68,15 @@ describe('the conveyor pictures', () => {
     await act(async () => {
       for (const url of urls()) imageFor(url).onload?.(new Event('load'))
     })
-    const nextFrame = () => {
+    let clock = performance.now()
+    const nextFrame = (delta = 34) => {
       draw.mockClear()
-      frames.mock.calls.at(-1)![0](performance.now())
+      clock += delta
+      frames.mock.calls.at(-1)![0](clock)
       return draw.mock.calls.map(([source]) => source as HTMLCanvasElement)
     }
-    const initial = new Set(nextFrame())
+    const initial = new Set(nextFrame(0))
+    expect(nextFrame(10)).toHaveLength(0)
     expect(initial.size).toBe(15)
     expect(draw.mock.calls.length).toBeLessThanOrEqual(30)
     expect(nextFrame().every(image => initial.has(image))).toBe(true)
