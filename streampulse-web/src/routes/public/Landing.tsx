@@ -247,7 +247,7 @@ export default function Landing() {
           <Hero live={live} games={searchGames} emotes={searchEmotes} emoteItems={emoteItems} moverItems={moverItems} />
 
           {/* tabIndex: the hero's cue moves focus here, so a keyboard carries on from the demo */}
-          <section id="demo" className="sl-section" aria-labelledby="demo-title" tabIndex={-1}>
+          <section data-nosnippet="" id="demo" className="sl-section" aria-labelledby="demo-title" tabIndex={-1}>
             <div className="sl-container">
               <div className="sl-section-head" data-reveal>
                 <h2 id="demo-title">See it beside Twitch chat</h2>
