@@ -1126,6 +1126,18 @@ export function HubV5EmoteMap({
   // sit in the side slot), or Esc outside a text field. One Esc unlocks one thing: a lock that already took it
   // (defaultPrevented) leaves this one.
   const locked = sel != null
+  const mapOpener = useRef<HTMLElement | null>(null)
+  const releaseLock = useCallback(() => {
+    // The panel is about to disappear. Only restore focus when it was inside.
+    // Trending and graph picks have their own return path in AnalyticsEmotesPage.
+    const active = document.activeElement
+    const opener = mapOpener.current
+    if (active instanceof HTMLElement && lockSlot?.contains(active) && opener?.isConnected) {
+      opener.focus({ preventScroll: !isFocusVisible(active) })
+    }
+    mapOpener.current = null
+    setSel(null)
+  }, [lockSlot])
   useEffect(() => {
     if (!locked) return undefined
     const stopClickOff = listenClickOff(
@@ -1136,14 +1148,14 @@ export function HubV5EmoteMap({
       if (event.key !== 'Escape' || event.defaultPrevented) return
       if ((event.target as Element | null)?.closest?.('input, textarea, select, [contenteditable="true"]')) return
       event.preventDefault()
-      setSel(null)
+      releaseLock()
     }
     document.addEventListener('keydown', onKey)
     return () => {
       stopClickOff()
       document.removeEventListener('keydown', onKey)
     }
-  }, [locked, lockSlot])
+  }, [locked, lockSlot, releaseLock])
   const [on, setOn] = useState<{ id: string; el: HTMLElement } | null>(null)
   const timer = useRef<number | undefined>(undefined)
   // A: the camera. The goal is where it is going (the handlers start from it); settled is where it last rested (the tiles' faces follow that)
@@ -1619,7 +1631,8 @@ export function HubV5EmoteMap({
     event.stopPropagation()
     event.preventDefault()
   }
-  const select = (id: string) => {
+  const select = (id: string, opener: HTMLElement) => {
+    mapOpener.current = opener
     lockScroll.current = 'nearest'
     setSel((prev) => (prev === id ? null : id))
   }
@@ -1629,7 +1642,7 @@ export function HubV5EmoteMap({
     const id = el?.dataset.eid
     if (!el || !id || el.closest('[data-out]') || event.detail > 1) return
     selBefore.current = { id: sel, at: event.timeStamp }
-    select(id)
+    select(id, el)
   }
   // a double-click zooms 3× at the point, or back out; its two clicks leave the selection as it was
   const onDoubleClick = (event: ReactMouseEvent<HTMLDivElement>) => {
@@ -1752,7 +1765,10 @@ export function HubV5EmoteMap({
     hide()
     flyFound.current = id
     setFound((prev) => ({ id, n: (prev?.n ?? 0) + 1, from, win: from !== undefined ? 'all' : view }))
-    if (pick) setSel(id)
+    if (pick) {
+      mapOpener.current = document.activeElement === findRef.current ? findRef.current : null
+      setSel(id)
+    }
     return true
   }
   const clearFind = () => {
@@ -1893,7 +1909,7 @@ export function HubV5EmoteMap({
           <span className="hv5-el-facts">
             Used {grid.marks.refill ? 'at least ' : ''}{formatHubInt(uses)} times in {theWords} · {shareOf(uses)} {only ? 'of all emote uses' : 'of emote uses on the map'}{time}
           </span>
-          <button type="button" className="hv5-el-clear" title="Clear" onClick={() => setSel(null)}><span className="hv5-vh">Clear</span><HubV5Icon name="x" /></button>
+          <button type="button" className="hv5-el-clear" title="Clear" onClick={releaseLock}><span className="hv5-vh">Clear</span><HubV5Icon name="x" /></button>
         </div>
         {/* the board's stand-in strip: the page window's history is behind, so the lock shows the live pool's window */}
         {historyBehind ? <p className="hv5-el-standin"><i aria-hidden="true" />{historyBehind}. Showing {theWords}, live.</p> : null}
@@ -2206,7 +2222,7 @@ export function HubV5EmoteMap({
                         type="button"
                         className={paceShown ? 'hv5-el-r hv5-el-pace' : 'hv5-el-r'}
                         aria-pressed={lockSlot ? selected?.id === x.a.id : undefined}
-                        onClick={() => select(x.a.id)}
+                        onClick={(event) => select(x.a.id, event.currentTarget)}
                       >
                         <span className="hv5-el-i" aria-hidden="true">{i + 1}</span>
                         <span className="hv5-el-im" aria-hidden="true"><EmotePic a={x.a} size={24} /></span>

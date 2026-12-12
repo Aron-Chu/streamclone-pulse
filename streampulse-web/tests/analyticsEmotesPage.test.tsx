@@ -241,6 +241,20 @@ describe('sharing a lock', () => {
   })
 })
 
+describe('closing an emote opened from the map', () => {
+  it.each(['tile', 'row'])('returns focus to the %s after Clear or Escape inside the lock', async (kind) => {
+    renderPage(answered())
+    const opener = kind === 'tile' ? tiles()[0]! : map().querySelector<HTMLElement>('.hv5-el-r')!
+    fireEvent.click(opener)
+    const clear = lock().querySelector<HTMLElement>('.hv5-el-clear')!
+    act(() => clear.focus())
+    if (kind === 'tile') fireEvent.click(clear)
+    else fireEvent.keyDown(clear, { key: 'Escape' })
+    await waitFor(() => expect(lock().childElementCount).toBe(0))
+    expect(document.activeElement).toBe(opener)
+  })
+})
+
 describe('a Trending row and the map', () => {
   it('picks exactly its emote when another shares its name', async () => {
     renderPage(answered())
