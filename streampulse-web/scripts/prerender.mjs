@@ -371,6 +371,24 @@ function renderShell(metadata) {
       if (alternates.length) html = html.replace('</head>', `    ${alternates.join('\n    ')}\n  </head>`)
     }
   }
+  if (metadata.robots === 'index,follow' && canonical &&
+      (/^(?:(?:es|pt-br|ja|zh-tw)\/)?guides\//.test(metadata.path) || ['recaps', 'help', 'changelog'].includes(metadata.path))) {
+    const language = pageLocale(metadata.canonicalPath)
+    const isGuide = metadata.path.includes('guides/')
+    const homePath = language === 'en' ? '/' : '/' + metadata.path.split('/')[0]
+    const page = {
+      '@context': 'https://schema.org',
+      '@type': isGuide ? 'TechArticle' : metadata.path === 'help' ? 'WebPage' : 'CollectionPage',
+      name: metadata.title, url: canonical, inLanguage: language, description: metadata.description,
+      ...(isGuide ? { headline: metadata.title, author: { '@type': 'Organization', name: 'StreamPulse', url: origin } } : {}),
+      breadcrumb: { '@type': 'BreadcrumbList', name: metadata.title, itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'StreamPulse', item: origin + homePath },
+        { '@type': 'ListItem', position: 2, name: metadata.title, item: canonical },
+      ] },
+    }
+    const json = JSON.stringify(page).replaceAll('<', '\\u003c')
+    html = html.replace('</head>', () => `    <script type="application/ld+json">${json}</script>\n  </head>`)
+  }
   if (metadata.path === '') {
     const software = {
       '@context': 'https://schema.org',
@@ -423,6 +441,10 @@ const statedDates = new Map()
 for (const route of routes) {
   const html = renderShell(route)
   const stated = route.robots === 'index,follow' ? statedUpdateDate(html) : null
+  if (route.path === 'changelog') {
+    const latest = releaseNotes.releases.find(release => release.status === 'released')
+    if (latest?.releasedAt) statedDates.set(origin + '/changelog', latest.releasedAt)
+  }
   if (stated) statedDates.set(new URL(route.canonicalPath, origin).toString(), stated)
   if (!route.path) {
     writeFileSync(indexPath, html)
