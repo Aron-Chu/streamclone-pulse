@@ -8,6 +8,7 @@ import vodJumped from '../../../../demo/pictures/beside-vod-jumped.webp'
 import settingsBar from '../../../../demo/pictures/beside-settings.webp'
 import catOpener from '../../../../demo/pictures/cat-opener.webp'
 import catSetup from '../../../../demo/pictures/cat-setup.webp'
+import { useSiteChrome, type SiteChrome } from '../../../../lib/siteChrome'
 import { useMatchMedia } from '../../../hooks/useMatchMedia'
 import { markSceneFrame } from '../backdropPace'
 import { DEMO_PLAY_EVENT, takeDemoPlayRequest } from '../demoPlayEvent'
@@ -198,7 +199,9 @@ function chatLine(line: DemoChatLine): HTMLDivElement {
  * stage's data-beat and data-cam for the CSS. Nothing here re-renders React. The stream second (`rt.video`) drives
  * the three.js frame and the player's clock.
  */
-function createRun(els: Elements, rt: Runtime, layout: () => StageLayout, reduced: boolean): Run {
+function createRun(els: Elements, rt: Runtime, layout: () => StageLayout, reduced: boolean, demo: SiteChrome['demo']): Run {
+  const beats = demo?.beats ?? BEATS
+  const captions = demo?.caps ?? CAPS
   const { stage, world, panel, lines, cursor, time, capN, capH, capP, stepsCapB, stepsCapText, steps } = els
   let timers: number[] = []
   let chatTimer = 0
@@ -280,11 +283,11 @@ function createRun(els: Elements, rt: Runtime, layout: () => StageLayout, reduce
       if (i === beat) step.setAttribute('aria-current', 'step')
       else step.removeAttribute('aria-current')
     })
-    capN.textContent = `${beat + 1} of ${BEATS.length}`
-    capH.textContent = BEATS[beat]
-    capP.textContent = CAPS[beat]
-    stepsCapB.textContent = `${BEATS[beat]}. `
-    stepsCapText.textContent = CAPS[beat]
+    capN.textContent = demo ? `${beat + 1} / ${beats.length}` : `${beat + 1} of ${beats.length}`
+    capH.textContent = beats[beat]
+    capP.textContent = captions[beat]
+    stepsCapB.textContent = `${beats[beat]}${demo ? ' ' : '. '}`
+    stepsCapText.textContent = captions[beat]
   }
   /** Changes without the transitions, then lets them run again two frames on. */
   const snap = (change: () => void) => {
@@ -464,6 +467,7 @@ function createRun(els: Elements, rt: Runtime, layout: () => StageLayout, reduce
  * stage holds one step and the stream is a still picture; the three.js stream loads only with motion and WebGL.
  */
 export function LandingBesideChat() {
+  const { demo } = useSiteChrome()
   const reduced = useMatchMedia(REDUCED_MOTION)
   const [layout, setLayout] = useState<StageLayout>(() => stageLayout(STAGE_MAX_W))
   const latest = useRef(layout)
@@ -512,13 +516,13 @@ export function LandingBesideChat() {
     }
     if (Object.values(els).some((el) => !el)) return undefined
     const stepButtons = Array.from(steps.current?.querySelectorAll<HTMLButtonElement>('.es-step') ?? [])
-    const current = createRun({ ...(els as Omit<Elements, 'steps'>), steps: stepButtons }, rt.current, () => latest.current, reduced)
+    const current = createRun({ ...(els as Omit<Elements, 'steps'>), steps: stepButtons }, rt.current, () => latest.current, reduced, demo)
     run.current = current
     return () => {
       current.destroy()
       if (run.current === current) run.current = null
     }
-  }, [reduced])
+  }, [reduced, demo])
 
   useLayoutEffect(() => {
     run.current?.applyLayout()
@@ -652,8 +656,8 @@ export function LandingBesideChat() {
         </div>
       </div>
       <div className="es-controls">
-        <div className="es-steps" role="group" aria-label="Demo steps" ref={steps}>
-          {BEATS.map((label, i) => (
+        <div className="es-steps" role="group" aria-label={demo?.steps ?? 'Demo steps'} ref={steps}>
+          {(demo?.beats ?? BEATS).map((label, i) => (
             <button key={label} type="button" className="es-step" aria-label={`${i + 1}. ${label}`} onClick={() => run.current?.still(i as Beat)}>
               <b>{i + 1}</b>
               <span>{label}</span>
@@ -662,7 +666,7 @@ export function LandingBesideChat() {
         </div>
         <button type="button" className="es-replay" onClick={() => run.current?.restart()}>
           <RotateCcw aria-hidden="true" />
-          Play again
+          {demo?.replay ?? 'Play again'}
         </button>
       </div>
       <p className="es-steps-cap">
