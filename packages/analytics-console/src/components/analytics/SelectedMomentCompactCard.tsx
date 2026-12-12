@@ -15,8 +15,12 @@
  * Still the single owner of the selected-moment detail
  * (check-analytics-overlap.mjs), still `[data-selected-moment-card]`.
  * Styles: WEB/src/ui/charts/sp-session-strip.css.
+ *
+ * The session layout v2 renders ★C2 instead (session motion board 11 Dec,
+ * #lock: one column, the picture first; see the C2 block below), styled by
+ * WEB/src/ui/charts/sp-session-card-v2.css. Off: the strip above, as shipped.
  */
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { recapMomentAnalyticalOffset, type StreamEdges } from '@streampulse/pulse-core'
 import { useConsoleMotion } from '../../hooks/useConsoleMotion.ts'
 import type { AnalyticsMinuteRollup, AnalyticsTopEmote, PulseRecapMoment } from '../../apiTypes.ts'
@@ -38,7 +42,7 @@ import { boxArtAtSize } from '../../utils/boxArtSize.ts'
 import type { VodLinkState } from '../../utils/twitchVodUrl.ts'
 import { useVodFrame } from '../../utils/vodFrames.ts'
 import { ConsoleEmoteImg } from './ConsoleEmoteImg.tsx'
-import { MomentVodPanel, useVodAutoPreview } from './MomentVodPanel.tsx'
+import { MomentVodPanel, useVodAutoPreview, vodClockNote } from './MomentVodPanel.tsx'
 
 export interface SelectedMomentCompactCardProps {
   /** The selected minute (the bar's first measured minute, or the pinned one). */
@@ -115,6 +119,8 @@ const ICON = {
   x: <svg className="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18" /></svg>,
   ext: <svg className="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 16 16 8M10 8h6v6" /></svg>,
   zoom: <svg className="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6" /><path d="m20 20-4.6-4.6M11 8.5v5M8.5 11h5" /></svg>,
+  earlier: <svg className="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 6l-6 6 6 6" /></svg>,
+  later: <svg className="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6" /></svg>,
 }
 // "not in the data": the chart's 45° hatch for unmeasured spans
 const HATCH = (
@@ -324,17 +330,27 @@ export function zoomWords(levelMinutes: number, layoutV2: boolean): string {
   return levelMinutes === 1 ? 'Zoom to this minute' : `Zoom to these ${levelMinutes} minutes`
 }
 
-/** What a screen reader hears when the strip opens or swaps (bucket-card.js `summary`). */
+/**
+ * What a screen reader hears when the strip opens or swaps (bucket-card.js `summary`). The session layout v2 (★C2,
+ * 11 Dec) adds the game after the time, as the board's line does, and says a wider bar's figures are averages
+ * ("Average viewers 19,455"), as its labels do.
+ */
 export function stripSummary(model: SessionBarStripModel, layoutV2 = false): string {
   const t = model.title.replace('–', ' to ')
   const name = layoutV2 ? selectedUnitWords(model.span.levelMinutes) : 'Bucket selected'
-  if (model.gap) return `${name}, ${t}. Not measured.`
-  const parts = [`${name}, ${t}`]
+  const game = layoutV2 && model.category ? `, ${model.category.name}` : ''
+  if (model.gap) return `${name}, ${t}${game}. Not measured.`
+  const parts = [`${name}, ${t}${game}`]
   for (const fig of model.figures) {
     if (fig.value == null) continue
-    parts.push(fig.key === 'viewers' ? `Viewers ${stripInt(fig.value)}` : `${fig.key === 'chat' ? 'Chat' : 'Emotes'} ${stripInt(fig.value)} per minute`)
+    const avg = layoutV2 && /^avg /.test(fig.label)
+    const what = fig.key === 'viewers' ? 'viewers' : fig.key === 'chat' ? 'chat' : 'emotes'
+    const said = avg ? `Average ${what}` : `${what.charAt(0).toUpperCase()}${what.slice(1)}`
+    parts.push(fig.key === 'viewers' ? `${said} ${stripInt(fig.value)}` : `${said} ${stripInt(fig.value)} per minute`)
   }
-  if (model.moments.length) parts.push(`${model.moments.length} moment${model.moments.length === 1 ? '' : 's'}`)
+  const momentSaid = layoutV2 ? c2MomentSaid(model) : null
+  if (momentSaid) parts.push(momentSaid)
+  else if (model.moments.length) parts.push(`${model.moments.length} moment${model.moments.length === 1 ? '' : 's'}`)
   else if (model.nearest) parts.push(`No moment in this ${model.span.levelMinutes === 1 ? 'minute' : 'bar'}. Nearest · ${model.nearest.gapLabel}`)
   return `${parts.join('. ')}.`
 }
@@ -344,12 +360,17 @@ export function stripSummary(model: SessionBarStripModel, layoutV2 = false): str
 const PLOT_SELECTOR = '.spc-svg, [data-chart-plot]'
 let lastPlotGesture = Number.NEGATIVE_INFINITY
 let lastPointerDown = Number.NEGATIVE_INFINITY
+// ★C2: the arrow keys step the lock a bar at a time, so no mark travels for them
+let lastPlotKey = Number.NEGATIVE_INFINITY
 const nowMs = () => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now())
 if (typeof document !== 'undefined') {
   const note = (event: Event) => {
     if (event.type === 'pointerdown') lastPointerDown = nowMs()
     const target = event.target as Element | null
-    if (target && typeof target.closest === 'function' && target.closest(PLOT_SELECTOR)) lastPlotGesture = nowMs()
+    if (target && typeof target.closest === 'function' && target.closest(PLOT_SELECTOR)) {
+      lastPlotGesture = nowMs()
+      if (event.type === 'keydown') lastPlotKey = lastPlotGesture
+    }
   }
   document.addEventListener('pointerdown', note, true)
   document.addEventListener('keydown', note, true)
@@ -452,6 +473,322 @@ function focusedOpener(host: HTMLElement | null): Opener | null {
   return { el: active, offset: active.getAttribute('data-moment-offset') }
 }
 
+// ======================================================================================
+// ★C2, the locked-minute card (session motion board 11 Dec, #lock), the session layout v2 only. One column: the time's
+// row carries the state (the chart's teal lock square) with the actions and Unpin; on the glass stage the three
+// figures and the top three emotes share one row, one line says whether a moment is in this minute (or moves the lock
+// to the nearest), then the picture at full width and where playback starts. Styles: WEB/src/ui/charts/
+// sp-session-card-v2.css. A wider bar keeps its moments list.
+// ======================================================================================
+
+const C2_EASE = 'cubic-bezier(.16, 1, .3, 1)'
+
+/** "avg chat/min" → "Chat/min": the card says once that a wider bar's figures are averages ("5-min avg"). */
+function c2Label(label: string): string {
+  const plain = label.replace(/^avg /, '')
+  return `${plain.charAt(0).toUpperCase()}${plain.slice(1)}`
+}
+
+/** "this minute" or "these 5 minutes". */
+function c2Unit(levelMinutes: number): string {
+  return levelMinutes === 1 ? 'this minute' : `these ${levelMinutes} minutes`
+}
+
+/** The three figures, label over value; the peak and sampling stay in the tooltip. */
+function C2Figures({ model }: { model: SessionBarStripModel }) {
+  return (
+    <div className="c2-figs">
+      {model.figures.map((fig) => (
+        <div key={fig.key} className="c2-fig" title={fig.tip ?? fig.third ?? undefined} data-strip-figure={fig.key}>
+          <span className="c2-fl"><i className={`sw ${fig.key}`} aria-hidden="true" />{c2Label(fig.label)}</span>
+          <b className={`c2-fn${fig.value == null ? ' na' : ''}`} data-c2-slide>{stripInt(fig.value)}</b>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/**
+ * The top three emotes of the minute itself. A minute whose rollup names none gets one plain line, never the nearest
+ * moment's emotes.
+ */
+function C2Emotes({ model }: { model: SessionBarStripModel }) {
+  const one = model.span.levelMinutes === 1
+  const list = model.topEmotes.slice(0, 3)
+  if (!list.length) {
+    const why = model.topEmotesNote === 'names not in this update'
+      ? `Emote names for ${c2Unit(model.span.levelMinutes)} aren't in this update`
+      : `No emotes named in ${c2Unit(model.span.levelMinutes)}`
+    return <p className="c2-noemo" data-c2-slide data-c2-no-emotes>{why}</p>
+  }
+  const exact = model.topEmotesExact
+  const mk = exact ? '' : '≥'
+  return (
+    <ul className="c2-emo" aria-label={one ? 'Top emotes, uses in this minute' : 'Top emotes, uses a minute in this bar'}
+      title={model.namedNote ?? undefined}>
+      {list.map((emote) => (
+        <li key={emote.key} className="c2-e"
+          title={one && exact
+            ? `${emote.code}: ${stripInt(emote.count)} use${emote.count === 1 ? '' : 's'} in this minute`
+            : `${emote.code}: ${exact ? '' : 'at least '}${stripInt(emote.count)} uses in this bar, ${mk}${stripRate(emote.perMin)}/min`}>
+          <ConsoleEmoteImg src={emote.imageUrl ?? undefined} name={emote.code} width={24} height={24} fallbackClassName="bkc-noimg c2-noimg" />
+          <span className="c2-en">{emote.code}</span>
+          <b className="c2-ec" data-c2-slide>{mk}{stripRate(emote.perMin ?? emote.count)}<small>/min</small></b>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** "#3", "#3 and #7", "#3, #5 and #7". */
+function rankList(ranks: number[]): string {
+  const names = ranks.map((rank) => `#${rank}`)
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] ?? ''
+}
+
+/** "Moment #14", "Moments #3 and #7"; "A moment" or "2 moments" when the list's ranks aren't known. */
+function c2Who(items: SessionBarStripModel['moments']): string {
+  const ranks = items.map((item) => item.rank)
+  const many = items.length > 1
+  return ranks.every((rank): rank is number => rank != null)
+    ? `${many ? 'Moments' : 'Moment'} ${rankList(ranks as number[])}`
+    : many ? `${items.length} moments` : 'A moment'
+}
+
+/** The moment line in words, for the live summary (v2). */
+function c2MomentSaid(model: SessionBarStripModel): string | null {
+  const unit = model.span.levelMinutes === 1 ? 'minute' : 'bar'
+  const items = model.moments
+  if (items.length) return `${c2Who(items)} ${items.length > 1 ? 'are' : 'is'} in this ${unit}`
+  const near = model.nearest
+  if (!near) return null
+  const gap = near.gapLabel.replace(/ (before|after)$/, '')
+  const side = /before$/.test(near.gapLabel) ? 'earlier' : 'later'
+  return `No moment in this ${unit}. Nearest: ${near.rank != null ? `moment #${near.rank}` : 'a moment'}, ${gap} ${side}`
+}
+
+/** One line: the moments in this minute, or a button that moves the lock to the nearest one. */
+function C2MomentLine({ model, onLockMoment }: { model: SessionBarStripModel; onLockMoment?: (offsetSeconds: number) => void }) {
+  const items = model.moments
+  if (items.length) {
+    const many = items.length > 1
+    const who = c2Who(items)
+    return (
+      <p className="c2-mo" data-c2-slide data-c2-moment-line>
+        <b>{who}</b> {many ? 'are' : 'is'} in this minute
+      </p>
+    )
+  }
+  const near = model.nearest
+  if (!near) return <p className="c2-mo" data-c2-slide data-c2-moment-line>No moment in this minute</p>
+  const earlier = /before$/.test(near.gapLabel)
+  const gap = near.gapLabel.replace(/ (before|after)$/, '')
+  const content = (
+    <>
+      {earlier ? ICON.earlier : null}
+      <span>
+        <span className="q">No moment in this minute ·</span>{' '}
+        <b>{near.rank != null ? `Nearest: #${near.rank}` : 'Nearest moment'}</b>, <span className="c2-nw">{gap} {earlier ? 'earlier' : 'later'}</span>
+      </span>
+      {earlier ? null : ICON.later}
+    </>
+  )
+  const tip = `Moment${near.rank != null ? ` #${near.rank}` : ''} at ${near.approximate ? 'about ' : ''}${near.offsetLabel} · ${near.label}`
+  return onLockMoment ? (
+    <button type="button" className="c2-near" data-c2-slide data-strip-moment={near.offsetSec} data-strip-moment-nearest=""
+      title={tip} onClick={() => onLockMoment(near.offsetSec)}>
+      {content}
+    </button>
+  ) : (
+    <p className="c2-near" data-c2-slide data-strip-moment={near.offsetSec} data-strip-moment-nearest="" title={tip}>{content}</p>
+  )
+}
+
+/** Where `el` sits inside `host`, from the offsets (transforms, such as the card's enter, don't count). */
+function offsetWithin(el: HTMLElement, host: HTMLElement): { x: number; y: number } | null {
+  let x = 0
+  let y = 0
+  for (let node: HTMLElement | null = el; node && node !== host; node = node.offsetParent as HTMLElement | null) {
+    if (!host.contains(node)) return null
+    x += node.offsetLeft
+    y += node.offsetTop
+  }
+  return { x, y }
+}
+
+/** The chart's locked band (the one for this lock, not the copy of a released one). */
+function lockedBandOf(host: HTMLElement): DOMRect | null {
+  for (let node = host.parentElement; node; node = node.parentElement) {
+    const plot = node.querySelector(PLOT_SELECTOR)
+    if (!plot || host.contains(plot)) continue
+    const band = [...plot.querySelectorAll<SVGElement>('[data-chart-selband]')].find((el) => !el.closest('[data-chart-selband-out]'))
+    return band ? band.getBoundingClientRect() : null
+  }
+  return null
+}
+
+/**
+ * ★C2 travel: an 8 px teal mark travels from the chart's locked band into the card's lock square (340 ms), then the
+ * square settles from a little larger, and everything stays still. WAAPI, transform and opacity only. It leaves at
+ * once from where the band is, as the board does (audit, 11 Dec: waiting for the band's slide launched it at about
+ * 570 ms, after the words had moved), and stops at once when the card is released or unmounted. The mark lives in the
+ * card's host, so a scroll during the travel moves both ends with it. Returns the stop.
+ */
+function travelToSquare(host: HTMLElement, square: HTMLElement): () => void {
+  if (typeof square.animate !== 'function' || typeof requestAnimationFrame !== 'function') return () => {}
+  let raf = 0
+  let stopped = false
+  let mark: HTMLElement | null = null
+  let flight: Animation | null = null
+  let pop: Animation | null = null
+  const stop = () => {
+    stopped = true
+    cancelAnimationFrame(raf)
+    flight?.cancel()
+    pop?.cancel()
+    mark?.remove()
+    mark = null
+  }
+  // released: the chart keeps the card for its 120 ms fade, inert, in its leaving slot
+  const released = () => !host.isConnected || host.closest('[inert], [data-chart-selected-detail-leaving]') != null
+  const launch = (band: DOMRect): boolean => {
+    const hr = host.getBoundingClientRect()
+    const to = offsetWithin(square, host)
+    const top = stickyTopInset(host)
+    if (!to || band.right < 0 || band.left > window.innerWidth || band.bottom < top || band.top > window.innerHeight) return false
+    const fx = band.left + band.width / 2 - hr.left
+    const fy = Math.min(band.bottom, window.innerHeight - 8) - hr.top
+    const tx = to.x + square.offsetWidth / 2
+    const ty = to.y + square.offsetHeight / 2
+    mark = document.createElement('i')
+    mark.className = 'c2-trv'
+    mark.setAttribute('aria-hidden', 'true')
+    mark.setAttribute('data-c2-travel', '')
+    host.appendChild(mark)
+    const at = (x: number, y: number, s: number) => `translate(${Math.round(x)}px, ${Math.round(y)}px) scale(${s})`
+    flight = mark.animate([
+      { transform: at(fx, fy, 0.5), opacity: 0 },
+      { transform: at(fx, fy, 1), opacity: 1, offset: 0.14 },
+      { transform: at(tx, ty, 1), opacity: 1, offset: 0.9 },
+      { transform: at(tx, ty, 1), opacity: 0 },
+    ], { duration: 340, easing: C2_EASE })
+    flight.onfinish = () => {
+      mark?.remove()
+      mark = null
+      if (stopped || released()) return
+      pop = square.animate([{ transform: 'scale(1.9)' }, { transform: 'none' }], { duration: 260, easing: C2_EASE })
+      pop.onfinish = () => stop()
+    }
+    return true
+  }
+  const step = () => {
+    if (stopped) return
+    if (released()) {
+      stop()
+      return
+    }
+    if (!flight) {
+      const band = lockedBandOf(host)
+      if (!band) {
+        stop()
+        return
+      }
+      if (!launch(band)) {
+        stop()
+        return
+      }
+    }
+    raf = requestAnimationFrame(step) // keep watching for a release while the mark is in the air
+  }
+  raf = requestAnimationFrame(step)
+  return stop
+}
+
+/**
+ * ★C2 phone reveal: how far to scroll so the card's heading and its player both show, 0 when they already do (the
+ * heading whole, 60 % of the player). When both fit the window, the least scroll that shows them together; else the
+ * heading just under the site's sticky header. 0 without layout (jsdom).
+ */
+function headAndPlayerScroll(head: HTMLElement, player: HTMLElement): number {
+  const h = head.getBoundingClientRect()
+  const p = player.getBoundingClientRect()
+  if ((h.width === 0 && h.height === 0) || (p.width === 0 && p.height === 0)) return 0
+  const top = stickyTopInset(head) + 8
+  const foot = window.innerHeight - 8
+  const headShown = h.top >= top - 1 && h.bottom <= foot + 1
+  if (headShown && (visibleShare(player) ?? 1) >= 0.6) return 0
+  if (p.bottom - h.top <= foot - top) return h.top < top ? h.top - top : Math.min(p.bottom - foot, h.top - top)
+  return h.top - top
+}
+
+/**
+ * Scrolls until the heading and the player show. A smooth scroll is checked once when it ends (or after 900 ms) and
+ * finished at once if the page moved under it (a list closing, the player arriving); the reader's own scroll, wheel,
+ * touch or key (Esc included) stops the smooth scroll where it is (audit, 11 Dec: it used to run on). Returns how far it
+ * scrolled (0: it didn't), and the cancel.
+ */
+function revealHeadAndPlayer(head: HTMLElement, player: HTMLElement, smooth: boolean): { by: number; cancel: () => void } {
+  const none = { by: 0, cancel: () => {} }
+  if (typeof window.scrollBy !== 'function') return none
+  // no further than the page can go, so the distance also says where the opener will be
+  const room = Math.max(0, document.documentElement.scrollHeight - window.innerHeight - window.scrollY)
+  const by = Math.round(Math.max(-window.scrollY, Math.min(room, headAndPlayerScroll(head, player))))
+  if (Math.abs(by) <= 1) return none
+  window.scrollBy({ top: by, behavior: smooth ? 'smooth' : 'auto' })
+  if (!smooth) return { by, cancel: () => {} }
+  let done = false
+  const unhook = () => {
+    done = true
+    window.clearTimeout(timer)
+    window.removeEventListener('scrollend', settle)
+    for (const type of ['wheel', 'touchstart', 'keydown'] as const) window.removeEventListener(type, off, true)
+  }
+  const off = () => {
+    if (done) return
+    unhook()
+    window.scrollTo({ top: window.scrollY, behavior: 'instant' })
+  }
+  const settle = () => {
+    if (done) return
+    unhook()
+    if (!head.isConnected || !player.isConnected) return
+    const again = headAndPlayerScroll(head, player)
+    if (Math.abs(again) > 1) window.scrollBy({ top: Math.round(again), behavior: 'auto' })
+  }
+  const timer = window.setTimeout(settle, 900)
+  window.addEventListener('scrollend', settle)
+  for (const type of ['wheel', 'touchstart', 'keydown'] as const) window.addEventListener(type, off, { capture: true, passive: true })
+  return { by, cancel: off }
+}
+
+/** Whether at least `min` of `el` will show once the page has scrolled `by` px (a box can't be measured mid-scroll). */
+function shownAfterScroll(el: Element, by: number, min: number): boolean {
+  const r = el.getBoundingClientRect()
+  if (r.width === 0 && r.height === 0) return false
+  if (r.height <= 0) return false
+  const shown = Math.min(r.bottom - by, window.innerHeight) - Math.max(r.top - by, stickyTopInset(el))
+  return Math.max(0, shown) / r.height >= min
+}
+
+/**
+ * ★B pick + ★C2 reveal (audit, 11 Dec): how long a rail moment card that was just picked still replays its minute,
+ * read from its running pick animations (sp-session-pick-v2.css `sspk-*`: the line, the bars, the dot, the emote
+ * drop). The dot's ping is an after-glow and isn't waited for. 0 for anything else, or with no replay running
+ * (reduced motion, a lock from the chart).
+ */
+function railReplayLeftMs(opener: Element): number {
+  if (!opener.classList.contains('ssr-rc') || typeof opener.getAnimations !== 'function') return 0
+  let left = 0
+  for (const animation of opener.getAnimations({ subtree: true })) {
+    const name = (animation as Animation & { animationName?: string }).animationName
+    if (!name || !name.startsWith('sspk-') || name === 'sspk-ping' || animation.playState !== 'running') continue
+    const end = Number(animation.effect?.getComputedTiming().endTime)
+    const now = Number(animation.currentTime ?? 0)
+    if (Number.isFinite(end) && Number.isFinite(now)) left = Math.max(left, end - now)
+  }
+  return Math.min(Math.ceil(left), 1200)
+}
+
 /** Selected bar's strip, attached beneath the session chart. */
 export function SelectedMomentCompactCard({
   rollup,
@@ -499,6 +836,12 @@ export function SelectedMomentCompactCard({
         moments = [{ rank: null, moment: recapMoment }]
         if (locked == null) locked = off
       }
+    } else if (layoutV2 && !barSpan && locked == null && moments?.length) {
+      // v2 also passes the exact minute's ranked moments ("Moment #4 is in this minute"); the matched moment
+      // still plays, as the stand-in above has it
+      const off = recapMoment ? recapMomentAnalyticalOffset(recapMoment) : Number.NaN
+      locked = moments.some((item) => recapMomentAnalyticalOffset(item.moment) === off)
+        ? off : recapMomentAnalyticalOffset(moments[0]!.moment)
     }
     return buildSessionBarStrip({
       span,
@@ -516,6 +859,7 @@ export function SelectedMomentCompactCard({
       vodDurationSeconds,
       streamEdges,
       minuteTimes: layoutV2,
+      averageLabels: layoutV2,
     })
   }, [layoutV2, barMoments, barSpan, clockStart, gameName, games, lockedMomentOffsetSeconds, nearestMoment, recapMoment, rollup, rollups,
     streamEdges, topEmotesCatalog, vodAlignSeconds, vodDurationSeconds, vodId, vodLinkState])
@@ -528,6 +872,38 @@ export function SelectedMomentCompactCard({
   const [failedArt, setFailedArt] = useState<string | null>(null)
   const artSrc = model.category?.artUrl ?? null
   const shownArt = artSrc && failedArt !== artSrc ? artSrc : null
+
+  // ★C2 motion. The lock's previous start, read once per move (a memo, so React's development double effects
+  // don't lose it): the words slide the way the lock moved, and a fresh lock or a jump of more than a minute sends
+  // the travel mark. None under reduced motion.
+  const c2 = layoutV2
+  const [c2Enter] = useState(motionEnabled)
+  const startSec = model.span.startSec
+  const committedStart = useRef<number | null>(null)
+  const prevStart = useMemo(() => committedStart.current, [startSec])
+  useLayoutEffect(() => {
+    committedStart.current = startSec
+  }, [startSec])
+  const squareRef = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    if (!c2 || !motionEnabled || prevStart == null || prevStart === startSec) return
+    const dx = startSec < prevStart ? -14 : 14
+    const words = sectionRef.current?.querySelectorAll<HTMLElement>('[data-c2-slide]') ?? []
+    const slides = [...words].flatMap((el) => (typeof el.animate === 'function'
+      ? [el.animate([{ opacity: 0, transform: `translateX(${dx}px)` }, { opacity: 1, transform: 'none' }], { duration: 200, easing: C2_EASE })]
+      : []))
+    return () => slides.forEach((slide) => slide.cancel())
+  }, [c2, motionEnabled, prevStart, startSec])
+  useEffect(() => {
+    if (!c2 || !motionEnabled || model.gap) return
+    if (prevStart != null && Math.abs(startSec - prevStart) <= 60) return
+    if (nowMs() - lastPlotKey < 1000) return // the arrow keys on the chart
+    const host = hostRef.current
+    const square = squareRef.current
+    return host && square ? travelToSquare(host, square) : undefined
+    // a move is a new start
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [c2, startSec])
 
   // 120 ms enter on the first open only (a swap keeps the strip in place); none under reduced motion
   useLayoutEffect(() => {
@@ -596,7 +972,41 @@ export function SelectedMomentCompactCard({
       // v2: the player is what a pick is for. Under 60 % of it showing, scroll the least that shows it; the opener
       // keeps focus while it stays on the screen, else the details take it (they say their name)
       const player = el.querySelector<HTMLElement>('[data-moment-vod-panel]') ?? el
-      const openerShown = openerNow.current.el.isConnected && !mostlyOffScreen(openerNow.current.el, 0.5)
+      const opener = openerNow.current.el
+      const head = c2 ? el.querySelector<HTMLElement>('h2') : null
+      if (head) {
+        // ★C2 (phone reveal fix): the player sits under the time, so the scroll shows the heading and the player
+        // together, and checks once that it landed. The opener keeps focus only if half of it still shows once the
+        // page has moved by that much (or, with no scroll, now: on a phone the card opens above the rail and pushes
+        // the card that was tapped down); else the card takes it (WCAG 2.4.11, audit 11 Dec).
+        let cancelReveal = () => {}
+        const reveal = () => {
+          const done = revealHeadAndPlayer(head, player, motionEnabled)
+          cancelReveal = done.cancel
+          if (!(opener.isConnected && shownAfterScroll(opener, done.by, 0.5))) el.focus({ preventScroll: true })
+        }
+        // a rail card's pick replays its minute first (★B): the page moves once it has played; Esc, the reader's own
+        // scroll or a new pick in the wait cancels the move. No wait for a card already pushed off the screen.
+        const wait = motionEnabled && !mostlyOffScreen(opener, 0.5) ? railReplayLeftMs(opener) : 0
+        if (wait <= 0) {
+          reveal()
+          return () => cancelReveal()
+        }
+        const unwait = () => {
+          window.clearTimeout(timer)
+          for (const type of ['wheel', 'touchstart', 'keydown'] as const) window.removeEventListener(type, unwait, true)
+        }
+        const timer = window.setTimeout(() => {
+          unwait()
+          if (el.isConnected) reveal()
+        }, wait)
+        for (const type of ['wheel', 'touchstart', 'keydown'] as const) window.addEventListener(type, unwait, { capture: true, passive: true })
+        return () => {
+          unwait()
+          cancelReveal()
+        }
+      }
+      const openerShown = opener.isConnected && !mostlyOffScreen(opener, 0.5)
       if (revealMostly(player, motionEnabled) && !openerShown) el.focus({ preventScroll: true })
       return
     }
@@ -668,6 +1078,113 @@ export function SelectedMomentCompactCard({
       {ICON.ext}
     </a>
   ) : null
+
+  if (c2) {
+    const n = model.span.levelMinutes
+    const game = model.category ? (sw ?? model.category.name) : null
+    const avg = !model.gap && n > 1 ? `${n}-min avg` : null
+    const lead = vod.playAt != null ? vod.leadCaption : null
+    return (
+      <div ref={hostRef} className="bkc-below-host" data-selected-moment-card data-card="c2"
+        data-selected-bar={`${model.span.startSec}-${model.span.endSec}`}>
+        <section ref={sectionRef} tabIndex={-1} className={`bkc bkc--c2${c2Enter ? ' c2-in' : ''}`} role="region"
+          aria-labelledby={titleId} data-scope="session">
+          <div className="c2-h c2-p" style={{ '--i': 0 } as CSSProperties}>
+            {model.category ? <BoxArt src={shownArt} onFail={setFailedArt} /> : null}
+            <div className="c2-hl" data-c2-slide>
+              <h2 className="c2-t" id={titleId}>
+                {/* the state is the chart's teal lock square; screen readers hear its name in the heading */}
+                <span ref={squareRef} className="c2-sq" aria-hidden="true" data-c2-square />
+                <span className="sr-only"><span className="bkc-s c2-name">{v2Name}</span>: {model.title}</span>
+                <span aria-hidden="true" data-selected-moment-time>{model.title}</span>
+              </h2>
+              <p className="c2-m">
+                {when ? <span>{when}</span> : null}
+                {avg ? <>{when ? ' · ' : ''}<span data-c2-avg>{avg}</span></> : null}
+                {game ? <>{when || avg ? ' · ' : ''}<b title={sw && model.category ? `Most of this ${unit}: ${model.category.name}` : game}>{game}</b></> : null}
+              </p>
+              {!model.gap && model.coverage.partial ? (
+                <p className="c2-m c2-prog">{HATCH}<span>{model.coverage.label}</span></p>
+              ) : null}
+            </div>
+          </div>
+          {zoom || actions ? (
+            <div className="bkc-hact c2-act c2-p" style={{ '--i': 0 } as CSSProperties}>
+              {zoom ? (
+                <button type="button" className="bkc-qb bkc-zoom" onClick={zoom} title={zoomWords(n, true)} aria-label={`Zoom in to ${c2Unit(n)}`}>
+                  {ICON.zoom}Zoom in
+                </button>
+              ) : null}
+              {actions}
+            </div>
+          ) : null}
+          {onClear ? (
+            <div className="c2-x c2-p" style={{ '--i': 0 } as CSSProperties}>
+              <button type="button" className="bkc-ib bkc-x" onClick={onClear}
+                aria-label={n === 1 ? 'Unpin minute' : `Unpin ${n} minutes`} title="Unpin (Esc)">
+                {ICON.x}
+              </button>
+            </div>
+          ) : null}
+          <div className="c2-st">
+            {model.gap ? (
+              <div className="c2-gap c2-p" style={{ '--i': 1 } as CSSProperties}>
+                <span className="bkc-gapm" aria-hidden="true">{HATCH}</span>
+                <p className="bkc-gt">Not measured</p>
+              </div>
+            ) : (
+              <>
+                <div className="c2-band c2-p" style={{ '--i': 1 } as CSSProperties}>
+                  <C2Figures model={model} />
+                  <span className="c2-dv" aria-hidden="true" />
+                  <C2Emotes model={model} />
+                </div>
+                <div className="c2-mw c2-p" style={{ '--i': 2 } as CSSProperties}>
+                  {n === 1 ? (
+                    <C2MomentLine model={model} onLockMoment={onLockMoment} />
+                  ) : (
+                    <Moments model={model} onLockMoment={onLockMoment} onShowMoreMoments={onShowMoreMoments} quietScore={quietScore} />
+                  )}
+                </div>
+                <div className="c2-pvw c2-p" style={{ '--i': 3 } as CSSProperties} aria-busy={frameState.loading ? true : undefined}>
+                  <MomentVodPanel
+                    link={null}
+                    vodId={vod.vodId}
+                    playAt={vod.playAt}
+                    playVerb={vod.playVerb}
+                    leadCaption={null}
+                    message={vod.message}
+                    frame={frame}
+                    loading={frameState.loading}
+                    subject={vod.subject}
+                    subjectVodStart={vod.subjectVodStart}
+                    hasArt={Boolean(shownArt)}
+                    recording={recording}
+                    autoPlayToken={autoPlayToken}
+                    preview={autoPreview}
+                    pictureFirst={layoutV2}
+                  />
+                  {vod.playAt != null || vodLink ? (
+                    <div className="c2-pvf">
+                      {vod.playAt != null ? (
+                        <span className="c2-at" data-c2-slide data-c2-starts
+                          title={lead ? vodClockNote(lead.alignSeconds, lead.leadSeconds) : undefined}>
+                          Starts {formatStripClock(vod.playAt)}
+                          {lead ? <span className="c2-ld"> · {lead.leadSeconds} s lead-in</span> : null}
+                        </span>
+                      ) : <span />}
+                      {vodLink}
+                    </div>
+                  ) : null}
+                </div>
+              </>
+            )}
+          </div>
+        </section>
+        <p className="sr-only" aria-live="polite" aria-atomic="true">{said}</p>
+      </div>
+    )
+  }
 
   return (
     <div ref={hostRef} className="bkc-below-host" data-selected-moment-card

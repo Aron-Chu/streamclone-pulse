@@ -348,6 +348,11 @@ export function buildSessionBarStrip(args: {
   streamEdges?: StreamEdges
   /** The session layout v2: a minute-only moment prints h:mm with no "about" (minuteFormClock, ★A). */
   minuteTimes?: boolean
+  /**
+   * The session layout v2 (exact-minute call, 11 Dec): a span wider than one minute labels its figures as the
+   * averages they are ("avg chat/min"). One minute keeps the plain labels. Absent = the shipped labels.
+   */
+  averageLabels?: boolean
 }): SessionBarStripModel {
   const { span, startedAt, topEmotesCatalog } = args
   const timeZone = currentTimeZone(args.timeZone)
@@ -387,13 +392,15 @@ export function buildSessionBarStrip(args: {
   const emotePeak = peakOf((row) => minuteEmoteTotal(row))
   const tipOf = (peak: { value: number; at: string } | null, extra?: string | null) =>
     [peak ? `Peak ${stripInt(peak.value)} at ${peak.at}` : null, extra ?? null].filter(Boolean).join(' · ') || null
+  // a span wider than one minute shows its minutes' means
+  const avg = args.averageLabels && bm > 1 ? 'avg ' : ''
   const figures: StripFigure[] = [
     {
-      key: 'viewers', label: 'viewers', value: viewers == null ? null : Math.round(viewers),
+      key: 'viewers', label: `${avg}viewers`, value: viewers == null ? null : Math.round(viewers),
       third: vSub ?? (vPeak ? `peak ${stripInt(vPeak.value)}` : null), tip: tipOf(vPeak, vSub),
     },
-    { key: 'chat', label: 'chat/min', value: chat == null ? null : Math.round(chat), third: null, tip: tipOf(chatPeak) },
-    { key: 'emotes', label: 'emotes/min', value: emotes == null ? null : Math.round(emotes), third: null, tip: tipOf(emotePeak) },
+    { key: 'chat', label: `${avg}chat/min`, value: chat == null ? null : Math.round(chat), third: null, tip: tipOf(chatPeak) },
+    { key: 'emotes', label: `${avg}emotes/min`, value: emotes == null ? null : Math.round(emotes), third: null, tip: tipOf(emotePeak) },
   ]
 
   // top emotes: the bar's per-minute named lists merged, per minute; exact only for one minute

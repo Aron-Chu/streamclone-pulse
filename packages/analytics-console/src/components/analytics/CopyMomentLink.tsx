@@ -52,11 +52,17 @@ export function CopyMomentLink({ seconds }: { seconds: number }) {
       data-moment-copy-link
       data-copy-state={state === 'idle' ? undefined : state}
     >
-      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-        <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+      {/* session motion ★C2 (11 Dec): a check while the link is copied, the link icon otherwise */}
+      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
+        data-copy-icon={state === 'copied' ? 'check' : 'link'}>
+        {state === 'copied' ? <path d="M5 12.5l4.5 4.5L19 7.5" /> : (
+          <>
+            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+          </>
+        )}
       </svg>
-      <span aria-live="polite">{state === 'copied' ? 'Copied' : state === 'address' ? 'Link in address bar' : 'Copy link'}</span>
+      <span className="ssl-copy-t" aria-live="polite">{state === 'copied' ? 'Copied' : state === 'address' ? 'Link in address bar' : 'Copy link'}</span>
     </button>
   )
 }

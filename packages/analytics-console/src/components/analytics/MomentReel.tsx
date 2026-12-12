@@ -29,9 +29,10 @@
  * minutes); no client scoring, no client "× usual".
  * A card is the row's toggle (`aria-pressed`, `data-moment-row`): a click locks the moment on the chart, the
  * same card again releases it, and the round play button locks it and asks the page to play.
- * Styles: WEB/src/ui/charts/sp-session-rows.css (`.ssr-reel`, `.ssr-rc*`).
+ * Styles: WEB/src/ui/charts/sp-session-rows.css (`.ssr-reel`, `.ssr-rc*`); the session layout v2's pick motion
+ * (board session-motion ★B, 11 Dec: the ring settles, the rank pops, the minute replays) in sp-session-pick-v2.css.
  */
-import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useConsoleMotion } from '../../hooks/useConsoleMotion.ts'
 import { boxArtAtSize } from '../../utils/boxArtSize.ts'
 import { getEmoteImageUrl } from '../../utils/consoleFormat.ts'
@@ -106,6 +107,24 @@ export function reelScrubOffsets(baseVodOffset: number, intervalSec: number): nu
 /** The tile step under a pointer position (0 = left edge, 1 = right edge): −3 … +3. */
 export function reelScrubStep(position: number): number {
   return Math.round((clamp(position, 0, 1) - 0.5) * 2 * REEL_SCRUB_TILES)
+}
+
+/**
+ * The session layout v2's pick (session motion board ★B, Aron 11 Dec): the CSS in sp-session-pick-v2.css keys its
+ * one-shot motion on these attributes. `data-pick-fx`: a new lock (the ring settles, the rank pops). `data-pick-replay`:
+ * a pick in the rail (the card replays its minute, a row's emote bumps).
+ */
+export type PickMotionAttr = 'data-pick-fx' | 'data-pick-replay'
+
+/**
+ * Plays the pick's CSS motion again on `el`: drops the attributes, reads layout once so the browser sees them gone,
+ * and sets them again. The attributes stay afterwards, so a later render never falls back to the card's first-load
+ * motion.
+ */
+export function restartPickMotion(el: HTMLElement, attrs: readonly PickMotionAttr[]): void {
+  for (const attr of attrs) el.removeAttribute(attr)
+  void el.offsetWidth
+  for (const attr of attrs) el.setAttribute(attr, '')
 }
 
 /** The biggest emote burst (recap `funniestEmoteBurst`), tagged on the card of the moment it falls in. */
@@ -251,8 +270,15 @@ export interface MomentReelCardProps {
   /** This moment is under the pointer elsewhere: a chart pin, its in-order row. */
   ghost?: boolean
   showPlay: boolean
-  /** Changes each time this card becomes the locked one: plays the lock glow once. */
+  /** Changes each time this card becomes the locked one: plays the lock glow once (not with `pickMotion`). */
   pop?: number
+  /**
+   * The session layout v2's pick (board ★B, 11 Dec): the ring is a layer of its own that settles (opacity and scale)
+   * and the rank pops on each new lock, with no glow flash; `pick` replays the card's minute. Off: as shipped.
+   */
+  pickMotion?: boolean
+  /** With `pickMotion`: changes each time a pick in the rail (this card or its row) locks this moment. 0 = none. */
+  pick?: number
   vodId: string | null
   /** The VOD second whose tile is the picture (the middle of the moment's minute); null = no frame to ask for. */
   frameVodOffset: number | null
@@ -288,6 +314,8 @@ export function MomentReelCard({
   ghost = false,
   showPlay,
   pop = 0,
+  pickMotion = false,
+  pick = 0,
   vodId,
   frameVodOffset,
   clip = null,
@@ -346,7 +374,22 @@ export function MomentReelCard({
     : clipShown && alignSeconds != null
       ? `A clip viewers made at ${momentRowHms(Math.max(0, clipShown.vodOffsetSeconds - alignSeconds))}${clipWhen ? `, ${clipWhen}` : ''}`
       : undefined
-  const showPop = pop > 0 && pop !== popDone && locked && motionEnabled
+  const showPop = !pickMotion && pop > 0 && pop !== popDone && locked && motionEnabled
+
+  // v2 pick (board ★B): the ring settles and the rank pops when this card becomes the locked one (from anywhere: a
+  // card, a row, the chart), before that frame paints; a pick in the rail also replays the card's minute. Not on the
+  // first render (a lock the page opened with), and not with reduced motion, which keeps only the selected state.
+  const wasLocked = useRef(locked)
+  const lastPick = useRef(pick)
+  useLayoutEffect(() => {
+    const became = locked && !wasLocked.current
+    const fresh = pick !== 0 && pick !== lastPick.current
+    wasLocked.current = locked
+    lastPick.current = pick
+    const el = ref.current
+    if (!pickMotion || !motionEnabled || !locked || !el || !(became || fresh)) return
+    restartPickMotion(el, fresh ? ['data-pick-fx', 'data-pick-replay'] : ['data-pick-fx'])
+  }, [locked, pick, pickMotion, motionEnabled])
 
   function scrubAt(clientX: number) {
     const box = (picRef.current ?? ref.current)?.getBoundingClientRect()
@@ -483,6 +526,9 @@ export function MomentReelCard({
           />
         ) : null}
       </span>
+      {/* v2: the selection ring as its own layer over the picture's edge (sp-session-pick-v2.css), so it can settle
+          without repainting the picture */}
+      {pickMotion ? <span className="sspk-ring" aria-hidden="true" data-moment-pick-ring /> : null}
       {showPlay ? (
         <span className="ssr-go" aria-hidden="true" data-moment-row-play>
           <MomentPlayIcon />

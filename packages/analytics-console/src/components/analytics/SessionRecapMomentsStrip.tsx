@@ -206,7 +206,9 @@ export function SessionRecapMomentsStrip({
   order?: StripMomentOrder
   /**
    * The session layout v2: a minute-only moment prints h:mm with no "about" (session review ★A) on the cards and
-   * the time-order list; a second-precise one keeps h:mm:ss. Off: "about h:mm:ss" as shipped.
+   * the time-order list; a second-precise one keeps h:mm:ss. Off: "about h:mm:ss" as shipped. The pick (session
+   * motion board ★B, 11 Dec): the ring settles as a layer and the rank pops on a new lock, with no glow flash, and a
+   * pick in this rail replays the card's minute (MomentReel.tsx, MomentOrderList.tsx, sp-session-pick-v2.css).
    */
   layoutV2?: boolean
 }) {
@@ -256,11 +258,16 @@ export function SessionRecapMomentsStrip({
   }, [selectedOffsetSeconds])
   // The moment under the pointer in this rail (a card, a row, a pin): every copy of it lights.
   const [hoverOffset, setHoverOffset] = useState<number | null>(null)
+  // v2 pick (session motion board ★B, 11 Dec): the latest pick made in this rail (a card or a row), set in the same
+  // render as its lock, so the picked moment's card replays its minute before the frame paints. A lock from the chart
+  // never sets it: the ring settles there, and the minute does not replay.
+  const [railPick, setRailPick] = useState<{ offset: number; token: number } | null>(null)
   useEffect(() => {
     setLocalLock(null)
     setOpen(null)
     setClosing(null)
     setHoverOffset(null)
+    setRailPick(null)
   }, [recap.streamId])
 
   const parentLockIndex = useMemo(
@@ -434,6 +441,7 @@ export function SessionRecapMomentsStrip({
 
   function lockMoment(offset: number) {
     setLocalLock({ offset })
+    if (layoutV2) setRailPick((current) => ({ offset, token: (current?.token ?? 0) + 1 }))
     onSelectOffset(offset)
   }
 
@@ -501,6 +509,8 @@ export function SessionRecapMomentsStrip({
       ghost={pinHover === model.offsetSeconds || hoverOffset === model.offsetSeconds}
       showPlay={canPlay}
       pop={pop?.offset === model.offsetSeconds ? pop.token : 0}
+      pickMotion={layoutV2}
+      pick={railPick?.offset === model.offsetSeconds ? railPick.token : 0}
       vodId={validVodId}
       frameVodOffset={vodAt(model.offsetSeconds + 30)}
       clip={clipFor(model)}
@@ -586,6 +596,8 @@ export function SessionRecapMomentsStrip({
             onActivate={(offset) => activateRow(offset, false)}
             onHover={hoverMoment}
             onArtError={handleArtError}
+            pickMotion={layoutV2}
+            pick={railPick}
           />
         ) : null}
         {listRows.map((model) => {

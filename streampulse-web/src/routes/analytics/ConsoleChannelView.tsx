@@ -35,6 +35,10 @@ import '../../ui/charts/sp-session-rows.css'
 import '../../ui/charts/sp-session-strip.css'
 // Session layout v2 (VITE_PUBLIC_SESSION_LAYOUT): its rules all hang off classes only that layout renders.
 import '../../ui/charts/sp-session-layout.css'
+import '../../ui/charts/sp-session-streams-v2.css'
+import '../../ui/charts/sp-session-pick-v2.css'
+import '../../ui/charts/sp-session-card-v2.css'
+import '../../ui/charts/sp-session-player-v2.css'
 
 type ConsoleProps = Omit<NonNullable<Parameters<typeof AnalyticsConsole>[0]>, 'enableSyncActions'>
 let consoleLoad: Promise<{ default: (props: ConsoleProps) => ReactElement }> | null = null

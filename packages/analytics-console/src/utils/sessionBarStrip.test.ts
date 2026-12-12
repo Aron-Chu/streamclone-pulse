@@ -205,6 +205,22 @@ describe('buildSessionBarStrip', () => {
     expect(m.vod.subject).toBe('bar')
   })
 
+  it('the session layout v2 labels a range\'s figures as averages; one minute keeps the plain labels (exact-minute call)', () => {
+    const rows = [minute(3000, { viewerAvg: 19000, chatCount: 100 }), minute(3060, { viewerAvg: 19500, chatCount: 300 })]
+    const labels = (m: ReturnType<typeof buildSessionBarStrip>) => m.figures.map((fig) => fig.label)
+    const range = { ...base, span: { startSec: 3000, endSec: 3120, levelMinutes: 2 }, rollups: rows }
+    // shipped: the same words for one minute and a range
+    expect(labels(buildSessionBarStrip(range))).toEqual(['viewers', 'chat/min', 'emotes/min'])
+    // v2: the range says its figures are its minutes' means, and the values are those means
+    const v2 = buildSessionBarStrip({ ...range, averageLabels: true })
+    expect(labels(v2)).toEqual(['avg viewers', 'avg chat/min', 'avg emotes/min'])
+    expect(v2.figures.map((fig) => fig.value).slice(0, 2)).toEqual([19250, 200])
+    // v2, one minute: a single minute's own figures, so no "avg"
+    const one = buildSessionBarStrip({ ...base, span: { startSec: 3000, endSec: 3060, levelMinutes: 1 }, rollups: rows, averageLabels: true })
+    expect(labels(one)).toEqual(['viewers', 'chat/min', 'emotes/min'])
+    expect(one.figures.map((fig) => fig.value).slice(0, 2)).toEqual([19000, 100])
+  })
+
   it('says how much of the emote total the names cover when that is under 25%', () => {
     const m = buildSessionBarStrip({
       ...base, span: { startSec: 3054, endSec: 3114, levelMinutes: 1 },

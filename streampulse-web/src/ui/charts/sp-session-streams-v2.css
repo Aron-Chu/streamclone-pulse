@@ -1,0 +1,153 @@
+/* Session layout v2: streams (session motion picks, 11 Dec). Scope every rule under [data-session-layout="v2"].
+   Board: artifacts/session-motion-20261211/index.html #streams, ★ A "Expand" (render1, anchor, .xp, .xbtn).
+   #346's 296 px list stays; beside the chart (1280 px and up) its header gets Expand, which opens a 560 px panel of
+   full titles over the chart's left edge. The chart keeps its width: the panel is a layer, nothing reflows. The panel
+   unclips from the list's width in 300 ms and clips back in 180 ms (clip-path only); with reduced motion it swaps at
+   once. Under 1280 px, and in Focus chart, the list is #346's as it was. StreamSidebar.tsx holds the behaviour. */
+
+/* ---------- the stream you're on: a 2 px teal left edge (the chart's lock colour) ---------- */
+[data-session-layout="v2"] .ssl-row.ssl-row-on { box-shadow: inset 2px 0 0 #5eead4; }
+
+/* ---------- Expand: only beside the chart ---------- */
+[data-session-layout="v2"] .ssl-xbtn.ssl-xbtn-open { display: none; }
+
+[data-session-layout="v2"] .ssl-xbtn.ssl-xbtn {
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  height: 26px;
+  /* 26 px tall in a 20 px line: the header keeps #346's height */
+  margin: -3px 0;
+  padding: 0 8px;
+  border: 1px solid rgb(255 255 255 / 0.1);
+  border-radius: 6px;
+  background: none;
+  color: #b4b4bb;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+[data-session-layout="v2"] .ssl-xbtn.ssl-xbtn:hover { background: rgb(255 255 255 / 0.055); color: #fff; }
+[data-session-layout="v2"] .ssl-xbtn svg {
+  display: block;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* the panel's header, and the list's header beside the chart: "Streams" in sentence case, the count, then the button */
+[data-session-layout="v2"] .ssl-xp-h .ssl-sh-t {
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 16px;
+  color: #e4e4e7;
+}
+@media (min-width: 1280px) {
+  [data-session-layout="v2"] [data-analytics-console-grid] > aside[data-analytics-stream-column] .ssl-sh {
+    justify-content: flex-start;
+    gap: 8px;
+  }
+  [data-session-layout="v2"] [data-analytics-console-grid] > aside[data-analytics-stream-column] .ssl-sh .ssl-sh-t {
+    font-weight: 800;
+    letter-spacing: 0;
+    text-transform: none;
+    color: #e4e4e7;
+  }
+  [data-session-layout="v2"] [data-analytics-console-grid] > aside[data-analytics-stream-column] .ssl-sh .ssl-xbtn-open {
+    display: inline-flex;
+    margin-left: auto;
+  }
+}
+
+/* ---------- the panel: a layer over the chart's left edge ---------- */
+/* the list box lets the panel out while it is there (the panel covers the whole list, corners included) */
+[data-session-layout="v2"] .ssp-sl[data-xp] { overflow: visible; }
+
+[data-session-layout="v2"] .ssl-xp {
+  position: absolute;
+  z-index: 2;
+  /* over the list's own border, so the clipped start is exactly the list */
+  top: -1px;
+  bottom: -1px;
+  left: -1px;
+  display: flex;
+  flex-direction: column;
+  width: 560px;
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: 4px;
+  /* the list's own colour (white 3.5 % on the page's #050507), made solid */
+  background: linear-gradient(rgb(255 255 255 / 0.035), rgb(255 255 255 / 0.035)), #050507;
+  clip-path: inset(0 calc(100% - var(--ssl-xp-from, 296px)) 0 0 round 4px);
+}
+[data-session-layout="v2"] .ssl-xp[data-xp="open"] { clip-path: inset(0 0 0 0 round 4px); }
+
+[data-session-layout="v2"] .ssl-xp-h { flex: none; gap: 8px; }
+[data-session-layout="v2"] .ssl-xp-hint {
+  margin-left: auto;
+  color: #8e8e96;
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+  opacity: 0;
+}
+[data-session-layout="v2"] .ssl-xp[data-xp="open"] .ssl-xp-hint { opacity: 1; }
+[data-session-layout="v2"] .ssl-xp-h .ssl-xbtn { display: inline-flex; }
+
+[data-session-layout="v2"] .ssl-xp-sc {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  scroll-padding-block: 24px;
+  /* the list's edge fades (useEdgeFade's --ft / --fb), as the list beside it has */
+  -webkit-mask-image: linear-gradient(#0000, #000 var(--ft, 0px), #000 calc(100% - var(--fb, 0px)), #0000);
+  mask-image: linear-gradient(#0000, #000 var(--ft, 0px), #000 calc(100% - var(--fb, 0px)), #0000);
+}
+[data-session-layout="v2"] .ssl-xp-sc::-webkit-scrollbar { display: none; }
+
+/* the panel's rows: the whole title on up to two lines, the words that change in white, the shared words dimmed */
+[data-session-layout="v2"] .ssl-xp .ssl-row { padding: 9px 14px 8px; }
+[data-session-layout="v2"] .ssl-xp .ssl-row-t {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 12.5px;
+  line-height: 17px;
+  color: #b4b4bb;
+  white-space: normal;
+}
+[data-session-layout="v2"] .ssl-xp .ssl-xp-m { color: #fff; font-weight: 600; }
+[data-session-layout="v2"] .ssl-xp .ssl-xp-sh { color: #8e8e96; }
+[data-session-layout="v2"] .ssl-xp [data-stream-games-names] { white-space: normal; }
+
+/* ---------- the chart under the open panel: dimmed, and a press on it only closes the panel ---------- */
+@media (min-width: 1280px) {
+  [data-session-layout="v2"] [data-analytics-console-grid]:has(> aside .ssl-xp[data-xp="open"]) > [data-analytics-center-column] {
+    opacity: 0.55;
+  }
+  /* pointer-events is inherited, so the column alone covers the chart; only the parts that set their own (chart
+     bands and pins, the navigator's handles) are named, rather than restyling every element under it */
+  [data-session-layout="v2"] [data-analytics-console-grid]:has(> aside .ssl-xp[data-xp="open"]) > [data-analytics-center-column],
+  [data-session-layout="v2"] [data-analytics-console-grid]:has(> aside .ssl-xp[data-xp="open"]) > [data-analytics-center-column] .spc-pe,
+  [data-session-layout="v2"] [data-analytics-console-grid]:has(> aside .ssl-xp[data-xp="open"]) > [data-analytics-center-column] .hx-chart-navigator__handle {
+    pointer-events: none;
+  }
+}
+
+/* ---------- motion ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  [data-session-layout="v2"] .ssl-xp { transition: clip-path 180ms cubic-bezier(0.4, 0, 1, 1); }
+  [data-session-layout="v2"] .ssl-xp[data-xp="open"] { transition: clip-path 300ms cubic-bezier(0.16, 1, 0.3, 1); }
+  /* "Full titles · Esc to close" comes in after the panel has started to open */
+  [data-session-layout="v2"] .ssl-xp[data-xp="open"] .ssl-xp-hint { transition: opacity 180ms ease-out 90ms; }
+}
+@media (min-width: 1280px) and (prefers-reduced-motion: no-preference) {
+  [data-session-layout="v2"] [data-analytics-console-grid] > [data-analytics-center-column] { transition: opacity 200ms ease; }
+}

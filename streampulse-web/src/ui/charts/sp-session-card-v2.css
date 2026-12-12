@@ -1,0 +1,236 @@
+/* Session layout v2: card (session motion picks, 11 Dec). Scope every rule under [data-session-layout="v2"]. */
+
+/* ★C2, the locked-minute card (board #lock, `.bkc.c2`; SelectedMomentCompactCard's C2 block). One column, nothing to
+   the right of the card: the time's row (the chart's teal lock square, the time, its clock and game) with the actions
+   and Unpin; then the glass stage: the three figures and the top three emotes on one row, one moment line, the picture
+   at full width and where playback starts with Open on Twitch. The picture's own box is the player's
+   (sp-session-player-v2.css). Tokens are the strip's (sp-session-strip.css, on .bkc-below-host). */
+
+/* the travel mark's frame */
+[data-session-layout="v2"] .bkc-below-host[data-card="c2"] { position: relative; }
+
+[data-session-layout="v2"] .bkc.bkc--c2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas: "h a x" "s s s";
+  column-gap: 6px;
+  align-items: center;
+  padding: 12px 16px 14px;
+  background: var(--sp-panel);
+  border: 1px solid var(--sp-line-strong);
+  border-radius: 8px;
+}
+
+/* ---------- the time's row ---------- */
+[data-session-layout="v2"] .bkc--c2 .c2-h {
+  grid-area: h; display: grid; grid-template-columns: 36px minmax(0, 1fr); column-gap: 12px; align-items: center; min-width: 0;
+}
+[data-session-layout="v2"] .bkc--c2 .c2-h:not(:has(> .bkc-art)) { grid-template-columns: minmax(0, 1fr); }
+[data-session-layout="v2"] .bkc--c2 .c2-hl { min-width: 0; }
+[data-session-layout="v2"] .bkc--c2 .c2-t {
+  display: flex; align-items: center; gap: 8px; margin: 0;
+  font-size: 20px; line-height: 24px; font-weight: 700; letter-spacing: -.015em; color: var(--sp-text-1);
+  font-variant-numeric: tabular-nums;
+}
+/* the state: the chart's locked-bar teal */
+[data-session-layout="v2"] .bkc--c2 .c2-sq { width: 8px; height: 8px; border-radius: 2px; background: var(--sp-accent); flex: none; }
+/* the state's words, inside the heading's hidden line ("Selected minute: 3:54:51"), read inline */
+[data-session-layout="v2"] .bkc--c2 .c2-name { display: inline; }
+[data-session-layout="v2"] .bkc--c2 .c2-name::before { content: none; }
+[data-session-layout="v2"] .bkc--c2 .c2-m {
+  margin: 4px 0 0; font-size: 12px; line-height: 16px; color: var(--sp-text-3);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+[data-session-layout="v2"] .bkc--c2 .c2-m b { font-weight: 500; color: var(--sp-text-2); }
+[data-session-layout="v2"] .bkc--c2 .c2-m.c2-prog { display: flex; align-items: center; gap: 6px; margin-top: 2px; color: var(--sp-text-2); }
+
+/* ---------- actions: Zoom in, Copy link, Save; 44 px targets with the hub's 26 px pill (the strip's rule) ---------- */
+[data-session-layout="v2"] .bkc--c2 .c2-act { grid-area: a; display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; }
+[data-session-layout="v2"] .bkc--c2 .c2-act :is(.bkc-qb, .broadcast-save button, .broadcast-save a):hover::before {
+  background: rgb(255 255 255 / .07);
+}
+/* Copy link, copied: the check in teal (the lock's colour), the words in the bright text */
+[data-session-layout="v2"] .bkc--c2 .c2-act .ssl-copy[data-copy-state] { color: var(--sp-text-1); }
+[data-session-layout="v2"] .bkc--c2 .c2-act .ssl-copy[data-copy-state="copied"] svg { color: var(--sp-accent); }
+/* Save: "View saved moments" waits until this minute is saved, then reads "· View" beside Saved ("Saved · View");
+   its name stays "View saved moments" (the drawn word has empty alt text) */
+[data-session-layout="v2"] .bkc--c2 .c2-act .broadcast-save > a[href*="view=saved"] { display: none; }
+[data-session-layout="v2"] .bkc--c2 .c2-act .broadcast-save:has(button[aria-pressed="true"]) > a[href*="view=saved"] {
+  display: inline-flex; margin-left: -6px; padding-left: 4px; font-size: 0;
+}
+[data-session-layout="v2"] .bkc--c2 .c2-act .broadcast-save:has(button[aria-pressed="true"]) > a[href*="view=saved"]::after {
+  content: "·\00a0 View" / ""; font-size: 12px; line-height: 16px;
+}
+[data-session-layout="v2"] .bkc--c2 .c2-act .broadcast-save button[aria-pressed="true"] { padding-right: 4px; }
+
+/* Unpin */
+[data-session-layout="v2"] .bkc--c2 .c2-x { grid-area: x; display: flex; }
+[data-session-layout="v2"] .bkc--c2 .bkc-x:hover::before { background: rgb(255 255 255 / .07); }
+
+/* one focus ring: 2 px teal 2 px out; the header's controls draw it round their pill, not their 44 px target */
+[data-session-layout="v2"] .bkc--c2 :is(a, button):focus-visible { outline: 2px solid var(--sp-focus); outline-offset: 2px; }
+[data-session-layout="v2"] .bkc--c2 :is(.c2-act a, .c2-act button, .bkc-x, .c2-near):focus-visible { outline: none; }
+[data-session-layout="v2"] .bkc--c2 :is(.c2-act a, .c2-act button, .bkc-x, .c2-near):focus-visible::before {
+  outline: 2px solid var(--sp-focus); outline-offset: 2px;
+}
+[data-session-layout="v2"] .bkc--c2 .bkc-mr:focus-visible { outline-offset: -2px; }
+
+/* ---------- the glass stage ---------- */
+[data-session-layout="v2"] .bkc--c2 .c2-st {
+  grid-area: s; min-width: 0; margin-top: 12px; padding: 16px 16px 2px; border-radius: var(--sp-r);
+  background: linear-gradient(var(--sp-glass-top), var(--sp-glass));
+  box-shadow: inset 0 1px 0 var(--sp-glass-hi), inset 0 0 0 1px var(--sp-glass-line);
+}
+[data-session-layout="v2"] .bkc--c2 .c2-gap { display: flex; align-items: center; gap: 12px; padding-bottom: 14px; }
+
+/* the band: three figures | a hairline | the top three emotes, label over value, on one row */
+[data-session-layout="v2"] .bkc--c2 .c2-band {
+  display: grid; grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr); column-gap: 20px; align-items: end;
+}
+[data-session-layout="v2"] .bkc--c2 .c2-dv { align-self: stretch; background: rgb(255 255 255 / .08); }
+[data-session-layout="v2"] .bkc--c2 .c2-figs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 16px; min-width: 0; }
+[data-session-layout="v2"] .bkc--c2 .c2-fig { min-width: 0; }
+[data-session-layout="v2"] .bkc--c2 .c2-fl {
+  display: flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; color: var(--sp-text-3);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+[data-session-layout="v2"] .bkc--c2 :is(.c2-fn, .c2-ec) {
+  display: block; margin-top: 2px; font-size: 18px; line-height: 24px; font-weight: 600; letter-spacing: -.01em;
+  color: var(--sp-text-1); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+[data-session-layout="v2"] .bkc--c2 .c2-fn.na { color: var(--sp-text-3); }
+[data-session-layout="v2"] .bkc--c2 .c2-emo { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 12px; min-width: 0; }
+[data-session-layout="v2"] .bkc--c2 .c2-e {
+  display: grid; grid-template-columns: 24px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 6px; align-items: center; min-width: 0;
+}
+[data-session-layout="v2"] .bkc--c2 .c2-e > :is(img, .c2-noimg) {
+  grid-row: 1 / span 2; width: 24px; height: 24px; object-fit: contain; font-size: 11px; line-height: 14px;
+}
+[data-session-layout="v2"] .bkc--c2 .c2-en {
+  display: block; min-width: 0; font-size: 12px; line-height: 16px; color: var(--sp-text-2);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+[data-session-layout="v2"] .bkc--c2 .c2-ec { overflow: hidden; text-overflow: ellipsis; }
+[data-session-layout="v2"] .bkc--c2 .c2-ec small { margin-left: 1px; font-size: 12px; font-weight: 500; color: var(--sp-text-3); }
+/* no names for this minute: one plain line in their place (never another minute's emotes) */
+[data-session-layout="v2"] .bkc--c2 .c2-noemo {
+  display: flex; align-items: center; min-height: 42px; margin: 0; padding: 0 10px;
+  border: 1px dashed rgb(255 255 255 / .14); border-radius: 6px; font-size: 12px; line-height: 16px; color: var(--sp-text-3);
+}
+
+/* the moment line: in this minute, or Nearest, which moves the lock */
+[data-session-layout="v2"] .bkc--c2 .c2-mw { display: flex; align-items: center; min-height: 44px; margin: 8px 0 4px; min-width: 0; }
+[data-session-layout="v2"] .bkc--c2 .c2-mw:has(> .bkc-mom) { display: block; margin: 12px 0 8px; }
+[data-session-layout="v2"] .bkc--c2 .c2-mo { margin: 0; font-size: 13px; line-height: 18px; color: var(--sp-text-2); }
+[data-session-layout="v2"] .bkc--c2 .c2-mo b { font-weight: 600; color: var(--sp-text-1); }
+[data-session-layout="v2"] .bkc--c2 .c2-near {
+  position: relative; isolation: isolate; display: inline-flex; align-items: center; gap: 6px;
+  min-height: 44px; margin: 0 -10px; padding: 0 10px; border: 0; border-radius: 6px; background: none;
+  font-size: 13px; line-height: 18px; font-weight: 400; color: var(--sp-text-2); text-align: left;
+  transition: color var(--sp-dur-quick) var(--sp-ease);
+}
+[data-session-layout="v2"] .bkc--c2 .c2-near::before {
+  content: ""; position: absolute; z-index: -1; left: 0; right: 0; top: 50%; height: 30px; margin-top: -15px; border-radius: 6px;
+  transition: background-color var(--sp-dur-quick) var(--sp-ease);
+}
+[data-session-layout="v2"] .bkc--c2 button.c2-near { cursor: pointer; }
+[data-session-layout="v2"] .bkc--c2 button.c2-near:hover { color: var(--sp-text-1); }
+[data-session-layout="v2"] .bkc--c2 button.c2-near:hover::before { background: rgb(255 255 255 / .07); }
+[data-session-layout="v2"] .bkc--c2 .c2-near b { font-weight: 600; color: var(--sp-text-1); }
+[data-session-layout="v2"] .bkc--c2 .c2-near .q { color: var(--sp-text-3); }
+[data-session-layout="v2"] .bkc--c2 .c2-near .c2-nw { white-space: nowrap; }
+[data-session-layout="v2"] .bkc--c2 .c2-near .ico { width: 16px; height: 16px; color: var(--sp-text-3); }
+
+/* ---------- the picture (the player's box), then where playback starts and Open on Twitch ---------- */
+[data-session-layout="v2"] .bkc--c2 .c2-pvw { min-width: 0; }
+/* no VOD to play: the reason on a plain dark box, never a blurred cover */
+[data-session-layout="v2"] .bkc--c2 .mpl-box.nofr {
+  min-height: 44px; padding: 10px 12px; border-radius: 6px; background: #141417; box-shadow: none;
+}
+[data-session-layout="v2"] .bkc--c2 .c2-pvf {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; margin-top: 2px;
+  font-size: 12px; line-height: 16px; color: var(--sp-text-3);
+}
+[data-session-layout="v2"] .bkc--c2 .c2-at { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+/* Open on Twitch: a neutral pill, 44 px tall (a phone target) */
+[data-session-layout="v2"] .bkc--c2 .c2-pvf .bkc-vod {
+  flex: none; min-height: 44px; margin-right: -12px; padding: 0 12px; border-radius: 999px;
+  font-size: 13px; line-height: 16px; font-weight: 500; color: var(--sp-text-2);
+  transition: background-color var(--sp-dur-quick) var(--sp-ease), color var(--sp-dur-quick) var(--sp-ease);
+}
+[data-session-layout="v2"] .bkc--c2 .c2-pvf .bkc-vod:hover { background: rgb(255 255 255 / .07); color: var(--sp-text-1); }
+
+/* ---------- motion ---------- */
+/* the travel mark: from the chart's locked band into the lock square (SelectedMomentCompactCard travelToSquare) */
+[data-session-layout="v2"] .c2-trv {
+  position: absolute; left: 0; top: 0; z-index: 5; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 2px;
+  background: var(--sp-accent); box-shadow: 0 0 0 3px rgb(94 234 212 / .16), 0 0 10px rgb(94 234 212 / .45);
+  opacity: 0; pointer-events: none;
+}
+/* the first open: the card drops in 8 px, its parts follow 30 ms apart (the swap's slide is WAAPI, in the card) */
+[data-session-layout="v2"] .bkc.bkc--c2.c2-in { animation: sp-c2-in 220ms var(--sp-ease); }
+[data-session-layout="v2"] .bkc--c2.c2-in .c2-p {
+  animation: sp-c2-part 260ms var(--sp-ease) both; animation-delay: calc(40ms + var(--i, 0) * 30ms);
+}
+@keyframes sp-c2-in { from { opacity: 0; transform: translateY(-8px); } }
+@keyframes sp-c2-part { from { opacity: 0; transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) {
+  [data-session-layout="v2"] .bkc.bkc--c2.c2-in,
+  [data-session-layout="v2"] .bkc--c2.c2-in .c2-p { animation: none; }
+  [data-session-layout="v2"] .c2-trv { display: none; }
+}
+
+/* ---------- phone: the card under 600 px ---------- */
+@container bkc-below (max-width: 599px) {
+  [data-session-layout="v2"] .bkc.bkc--c2 {
+    padding: 12px; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "h x" "s s" "a a"; column-gap: 4px;
+  }
+  [data-session-layout="v2"] .bkc--c2 .c2-h { grid-template-columns: 27px minmax(0, 1fr); column-gap: 10px; }
+  [data-session-layout="v2"] .bkc--c2 .c2-h .bkc-art { width: 27px; height: 36px; }
+  [data-session-layout="v2"] .bkc--c2 .c2-t { font-size: 18px; line-height: 22px; }
+  [data-session-layout="v2"] .bkc--c2 .c2-m { margin-top: 2px; }
+  [data-session-layout="v2"] .bkc--c2 .c2-st { padding: 12px 12px 2px; }
+  [data-session-layout="v2"] .bkc--c2 .c2-band { grid-template-columns: minmax(0, 1fr); row-gap: 12px; }
+  [data-session-layout="v2"] .bkc--c2 .c2-dv { display: none; }
+  /* a third of a phone card is narrow: the picture sits by the name and the count takes the cell's full width,
+     so "≥21.5/min" isn't cut */
+  [data-session-layout="v2"] .bkc--c2 .c2-emo { column-gap: 8px; }
+  [data-session-layout="v2"] .bkc--c2 .c2-e { grid-template-columns: 20px minmax(0, 1fr); }
+  [data-session-layout="v2"] .bkc--c2 .c2-e > :is(img, .c2-noimg) { grid-row: 1; width: 20px; height: 20px; }
+  [data-session-layout="v2"] .bkc--c2 .c2-ec { grid-column: 1 / -1; }
+  /* Copy link, Save and Zoom in: three filled 44 px buttons across the card's foot */
+  [data-session-layout="v2"] .bkc--c2 .c2-act {
+    display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); column-gap: 8px; margin-top: 10px;
+  }
+  [data-session-layout="v2"] .bkc--c2 .c2-act .broadcast-save {
+    display: flex; flex-wrap: nowrap; gap: 0; min-width: 0; padding: 0; order: 2;
+  }
+  [data-session-layout="v2"] .bkc--c2 .c2-act .broadcast-save button { flex: 1 1 auto; min-width: 0; }
+  [data-session-layout="v2"] .bkc--c2 .c2-act .ssl-copy { order: 1; }
+  [data-session-layout="v2"] .bkc--c2 .c2-act .bkc-zoom { order: 3; }
+  [data-session-layout="v2"] .bkc--c2 .c2-act :is(.bkc-qb, .broadcast-save button, .broadcast-save a) {
+    justify-content: center; min-width: 0; padding: 0 6px; white-space: normal; text-align: center; line-height: 14px;
+  }
+  [data-session-layout="v2"] .bkc--c2 .c2-act :is(.bkc-qb, .broadcast-save button)::before {
+    top: 0; height: 44px; margin-top: 0; border-radius: 8px; background: rgb(255 255 255 / .05);
+  }
+  [data-session-layout="v2"] .bkc--c2 .c2-act :is(.bkc-qb, .broadcast-save button):hover::before { background: rgb(255 255 255 / .07); }
+  /* Saved · View share Save's cell: one fill behind both */
+  [data-session-layout="v2"] .bkc--c2 .c2-act .broadcast-save:has(button[aria-pressed="true"]) {
+    position: relative; isolation: isolate; border-radius: 8px; background: rgb(255 255 255 / .05);
+  }
+  [data-session-layout="v2"] .bkc--c2 .c2-act .broadcast-save:has(button[aria-pressed="true"]) button::before { background: none; }
+  [data-session-layout="v2"] .bkc--c2 .c2-act .broadcast-save:has(button[aria-pressed="true"]) > a[href*="view=saved"] { flex: none; padding-right: 10px; }
+  [data-session-layout="v2"] .bkc--c2 .c2-mw { margin: 6px 0 2px; }
+  [data-session-layout="v2"] .bkc--c2 .c2-near {
+    column-gap: 4px; padding-top: 6px; padding-bottom: 6px; line-height: 18px;
+  }
+  /* the icon keeps its place; the words wrap beside it, and "11 min earlier" stays whole */
+  [data-session-layout="v2"] .bkc--c2 .c2-near > span { flex: 1 1 auto; min-width: 0; }
+  [data-session-layout="v2"] .bkc--c2 .c2-near .ico { flex: none; }
+  [data-session-layout="v2"] .bkc--c2 .c2-near::before { top: 0; bottom: 0; height: auto; margin-top: 0; }
+}
+/* the narrowest phones: the lead-in words go, the start stays */
+@container bkc-below (max-width: 360px) {
+  [data-session-layout="v2"] .bkc--c2 .c2-ld { display: none; }
+}

@@ -32,6 +32,8 @@ import { HubDataHealthBanner } from '../../ui/components/hub/HubDataHealthBanner
 import { hubBucketMinutes, pointSpacingMinutes } from '../../ui/components/hub/hubActivitySpModel'
 import { HubV5BarCard } from '../../ui/components/hub/v5/HubV5BarCard'
 import { HubV5Busiest } from '../../ui/components/hub/v5/HubV5Busiest'
+import { HubV5PlatformSwitch } from '../../ui/components/hub/v5/HubV5PlatformSwitch'
+import { useHubPlatform } from '../../ui/components/hub/v5/useHubPlatform'
 import { HubV5Channels } from '../../ui/components/hub/v5/HubV5Channels'
 import { HubV5EmoteMap } from '../../ui/components/hub/v5/HubV5EmoteMap'
 import { animatedFlagsFromKey, animatedFlagsKey } from '../../ui/components/hub/v5/hubV5EmoteMapModel'
@@ -308,6 +310,10 @@ export default function AnalyticsHubV5Page() {
   // A counts outage on a fresh answer (H1, 11-19): Busiest now says so once, and Where chat is, which ranks by the same
   // counts, steps aside until they are back. Picking up now stays: its Climbing list is for that state (11-21).
   const countsDown = hubAnswered && savedAt == null && screenerDown(data.liveChannels)
+  // Kick's live rows (STR-107 board picks 1B 2C 3A, 8 Dec), from a fresh answer only, as Busiest now's own rows are.
+  // With none, nothing on the hub changes: no switch, one strip, no chips.
+  const kickLive = savedAt == null ? data.kickLiveChannels : undefined
+  const [platform, choosePlatform] = useHubPlatform(!!kickLive?.length)
 
   // The game filter lives in the link (?game=, 3A), so the front page's search can open the hub on a game; any game a
   // live channel is counted in can be picked from the search, not only the rack's top 16.
@@ -463,7 +469,7 @@ export default function AnalyticsHubV5Page() {
           <HubBackendSourceBanner />
 
           <div className="hub-v5 hub-d3" data-hub-v5-page="" data-counts-down={countsDown ? '' : undefined} data-hub-wire={wireOn ? '' : undefined}>
-            <HubV5Hero live={data.liveChannels} poolSize={data.poolSize} points={data.activity.points} animated={animatedEmotes} foot={<HubV5FollowsButton />} games={searchGames} emotes={searchEmotes} waiting={measurementsWaiting} spikes={conveyorSpikeMap} shares={conveyorShareMap} />
+            <HubV5Hero live={data.liveChannels} poolSize={data.poolSize} kickPoolSize={data.kickPoolSize} platformSwitch={kickLive?.length ? <HubV5PlatformSwitch value={platform} onChange={choosePlatform} /> : undefined} points={data.activity.points} animated={animatedEmotes} foot={<HubV5FollowsButton />} games={searchGames} emotes={searchEmotes} waiting={measurementsWaiting} spikes={conveyorSpikeMap} shares={conveyorShareMap} />
             {/* Without scripts the cards never fill, so the prerendered page names the tracked channels for readers and
                 crawlers that do not run them. React renders a noscript's children only on the server. */}
             <noscript>
@@ -483,6 +489,10 @@ export default function AnalyticsHubV5Page() {
 
             <HubV5Busiest
               live={savedAt != null ? EMPTY_PUBLIC_HUB.liveChannels : data.liveChannels}
+              kick={kickLive}
+              poolSize={data.poolSize}
+              kickPoolSize={data.kickPoolSize}
+              platform={platform}
               nowMs={nowMs}
               loading={busiestWaiting}
               unavailable={measurementsUnavailable || (savedAt != null && hubGaveUp)}

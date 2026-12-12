@@ -1,0 +1,109 @@
+/* Session layout v2: pick (session motion picks, 11 Dec). Scope every rule under [data-session-layout="v2"].
+
+   Board session-motion-20261211 #pick, ★ B "The minute replays" (Aron 11 Dec). Only the pick moves; the cards, their
+   order, their content and the list stay as they are.
+   - The selection ring is a layer of its own (.sspk-ring, MomentReel.tsx / MomentOrderList.tsx), drawn where today's
+     ring is, so at rest it looks the same. On a new lock it settles with opacity and scale; the glow flash is gone
+     (the card no longer renders .ssr-mpop in v2).
+   - [data-pick-fx] (any new lock, from a card, a row or the chart): the ring settles, the rank pops; a row's dot swells.
+   - [data-pick-replay] (a pick in the rail): the card replays its own minute at about 60 % of its first load (the
+     line redraws by a clip, the bars rise, the peak pings, the emote drops); a row's emote bumps.
+   The components drop and set the attributes again on each lock (restartPickMotion), and leave them on afterwards so
+   a card never falls back to its first-load motion. Reduced motion: no attribute is set and nothing here runs; the
+   ring shows at once. Transform, opacity and the line's clip only. */
+
+/* ---------- the card's ring: around the picture, as today's 2 px ring (box-shadow on .msc-picture) was ---------- */
+[data-session-layout="v2"] .ssr-rc.lk .msc-picture { box-shadow: none; }
+[data-session-layout="v2"] .ssr-rc .sspk-ring {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  width: 100%;
+  aspect-ratio: 16 / 9; /* the picture's box (.moments-stream-card .msc-picture) */
+  border-radius: 12px;
+  box-shadow: 0 0 0 2px var(--ssr-accent);
+  opacity: 0;
+  pointer-events: none;
+  /* letting go fades it out, as today's ring did; a lock takes no opacity transition, so the settle runs alone */
+  transition: opacity 140ms cubic-bezier(.16, 1, .3, 1), border-radius 200ms cubic-bezier(.16, 1, .3, 1);
+}
+[data-session-layout="v2"] .ssr-rc.lk .sspk-ring { opacity: 1; transition: border-radius 200ms cubic-bezier(.16, 1, .3, 1); }
+/* the picture's corners tighten under the pointer and under a pin's hover; the ring follows them */
+[data-session-layout="v2"] .ssr-rc:hover .sspk-ring,
+[data-session-layout="v2"] .ssr-rc.ghost .sspk-ring { border-radius: 4px; }
+@media (prefers-reduced-motion: reduce) {
+  [data-session-layout="v2"] .ssr-rc:hover .sspk-ring,
+  [data-session-layout="v2"] .ssr-rc.ghost .sspk-ring { border-radius: 12px; }
+}
+
+/* ---------- the row's ring: on the row's item, the same 2 px as today's border and outline ---------- */
+[data-session-layout="v2"] .ssr-ord-r.lk { border-color: transparent; box-shadow: none; }
+[data-session-layout="v2"] .ssr-ord-r .sspk-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px var(--ssr-accent), inset 0 0 0 1px var(--ssr-accent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 140ms cubic-bezier(.16, 1, .3, 1);
+}
+[data-session-layout="v2"] .ssr-ord-r.lk .sspk-ring { opacity: 1; transition: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* any new lock: the ring settles onto the picture (260 ms) or the row (240 ms), the rank pops, the row's dot swells */
+  [data-session-layout="v2"] .ssr-rc[data-pick-fx] .sspk-ring { animation: sspk-ring 260ms cubic-bezier(.16, 1, .3, 1); }
+  [data-session-layout="v2"] .ssr-rc[data-pick-fx] .ssr-rk { animation: sspk-rank 300ms cubic-bezier(.16, 1, .3, 1); }
+  [data-session-layout="v2"] .ssr-ord-r[data-pick-fx] .sspk-ring { animation: sspk-ring-row 240ms cubic-bezier(.16, 1, .3, 1); }
+  [data-session-layout="v2"] .ssr-ord-r[data-pick-fx] .ssr-ord-rk { animation: sspk-rank 300ms cubic-bezier(.16, 1, .3, 1); }
+  [data-session-layout="v2"] .ssr-ord-r[data-pick-fx] .ssr-ord-dot { animation: sspk-dot 420ms cubic-bezier(.16, 1, .3, 1); }
+  [data-session-layout="v2"] .ssr-ord-r[data-pick-replay] .ssr-tok-img { animation: sspk-bump 360ms cubic-bezier(.16, 1, .3, 1) 120ms; }
+
+  /* a pick in the rail: the card's minute replays (its first load is 900 ms of line; this is 560 ms) */
+  [data-session-layout="v2"] .ssr-rc[data-pick-replay] .msc-picture[data-animate] .msc-draw {
+    animation: sspk-draw 560ms cubic-bezier(.33, 0, .2, 1) both;
+  }
+  [data-session-layout="v2"] .ssr-rc[data-pick-replay] .msc-picture[data-animate] .msc-area {
+    animation: sspk-fade 420ms ease-out 160ms both;
+  }
+  /* the bars rise outward from the moment, as on the first load, at 60 % of its stagger */
+  [data-session-layout="v2"] .ssr-rc[data-pick-replay] .msc-picture[data-animate] .msc-bars rect {
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
+    animation: sspk-grow 300ms cubic-bezier(.16, 1, .3, 1) both;
+    animation-delay: calc(120ms + var(--msc-delay, 0ms) * .6);
+  }
+  [data-session-layout="v2"] .ssr-rc[data-pick-replay] .msc-picture[data-animate] .msc-dot {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: sspk-pop 320ms cubic-bezier(.16, 1, .3, 1) 380ms both;
+  }
+  [data-session-layout="v2"] .ssr-rc[data-pick-replay] .msc-picture[data-animate] .msc-ping {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: sspk-ping 760ms ease-out 380ms both;
+  }
+  [data-session-layout="v2"] .ssr-rc[data-pick-replay] .msc-picture[data-animate] .msc-emote {
+    animation: sspk-drop 380ms cubic-bezier(.16, 1, .3, 1) 440ms both;
+  }
+  /* #2 and #3 hold their emote beside the dot, and their first load fades it in there: so does the replay */
+  [data-session-layout="v2"] .ssr-rc--sm[data-pick-replay] .msc-picture[data-animate] .msc-emote { animation-name: sspk-fade; }
+  /* a card with no minutes to draw shows its emotes: they rise again */
+  [data-session-layout="v2"] .ssr-rc[data-pick-replay] .msc-picture[data-animate][data-picture='emotes'] .msc-emotes > span {
+    animation: sspk-rise 260ms cubic-bezier(.16, 1, .3, 1) both;
+    animation-delay: calc(var(--msc-i, 0) * 36ms);
+  }
+}
+
+@keyframes sspk-ring { from { opacity: 0; transform: scale(1.045); } }
+@keyframes sspk-ring-row { from { opacity: 0; transform: scale(1.02, 1.12); } }
+@keyframes sspk-rank { 0% { transform: scale(.7); } 55% { transform: scale(1.14); } 100% { transform: none; } }
+@keyframes sspk-dot { 0% { transform: scale(.5); } 50% { transform: scale(1.5); } 100% { transform: none; } }
+@keyframes sspk-bump { 50% { transform: scale(1.25); } }
+@keyframes sspk-draw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes sspk-fade { from { opacity: 0; } }
+@keyframes sspk-grow { from { scale: 1 0; } }
+@keyframes sspk-pop { from { opacity: 0; scale: .4; } }
+@keyframes sspk-ping { 0% { opacity: .75; scale: 1; } 100% { opacity: 0; scale: 3.4; } }
+@keyframes sspk-drop { from { opacity: 0; translate: -50% calc(-100% - 22px); } }
+@keyframes sspk-rise { from { opacity: 0; translate: 0 8px; } }

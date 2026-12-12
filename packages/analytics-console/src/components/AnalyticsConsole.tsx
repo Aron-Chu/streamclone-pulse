@@ -1674,6 +1674,10 @@ export function AnalyticsConsole({
   // A Moments row or pin selects at the moment's own offset; a table or chart minute doesn't.
   const selectionIsMoment = selectedAnchorOffsetSeconds != null
     && stripMoments.some(moment => recapMomentAnalyticalOffset(moment) === selectedAnchorOffsetSeconds)
+  // The chart locks the bar that holds a selected moment. v2 (exact-minute call, 11 Dec): a moment opens its own
+  // minute on every width, as on desktop's 1-minute bars, so the card shows that minute; a bar tapped on purpose
+  // still locks (AnalyticsChart onBarClick).
+  const momentLocksBar = selectionIsMoment && !layoutV2
   // The strip's "N more": the Moments tab with the list open past the collapsed rows.
   const handleShowMoreMoments = useCallback(() => {
     handleRightPanelTab('moments')
@@ -2295,7 +2299,7 @@ export function AnalyticsConsole({
                 minuteTableOutside={momentsUnderChart}
                 afterRegion={momentsUnderChart ? <>{noVodNote}<div data-session-moments-under-chart>{sessionDetailsTabs}</div></> : null}
                 momentOffsetInBar={momentOffsetInBar}
-                selectionIsMoment={selectionIsMoment}
+                selectionIsMoment={momentLocksBar}
                 onExpandedChange={setChartExpanded}
                 selectedDetail={selectedRollup ? (bar: SessionChartBarLock | null) => <SelectedMomentCompactCard
                   // the host's actions for the selected minute (Save, View saved moments) sit in the card's header row
@@ -2308,7 +2312,8 @@ export function AnalyticsConsole({
                   quietScore={layoutV2}
                   layoutV2={layoutV2}
                   barSpan={bar}
-                  barMoments={bar && Number.isFinite(streamStartMs) ? momentsInBar(stripMoments, barSecondsSpan(bar)) : null}
+                  barMoments={(bar ?? (layoutV2 ? selectedMinuteSpan : null)) && Number.isFinite(streamStartMs)
+                    ? momentsInBar(stripMoments, barSecondsSpan((bar ?? selectedMinuteSpan)!)) : null}
                   nearestMoment={(bar ?? selectedMinuteSpan) && Number.isFinite(streamStartMs)
                     ? nearestMomentToBar(stripMoments, barSecondsSpan(bar ?? selectedMinuteSpan!)) : null}
                   lockedMomentOffsetSeconds={bar ? selectedOffsetSeconds : null}

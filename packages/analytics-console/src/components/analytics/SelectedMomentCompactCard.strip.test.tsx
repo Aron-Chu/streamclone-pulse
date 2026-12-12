@@ -5,6 +5,7 @@ import { configureAnalyticsApi, type AnalyticsApi } from '../../configureApi.ts'
 import type { VodLinkState } from '../../utils/twitchVodUrl.ts'
 import { resetVodFrameCache } from '../../utils/vodFrames.ts'
 import { SelectedMomentCompactCard, stripSummary } from './SelectedMomentCompactCard.tsx'
+import { CopyMomentLink } from './CopyMomentLink.tsx'
 import { buildSessionBarStrip } from '../../utils/sessionBarStrip.ts'
 
 const motion = vi.hoisted(() => ({ enabled: false }))
@@ -448,11 +449,11 @@ describe('SelectedMomentCompactCard (bar strip)', () => {
 })
 
 describe('SelectedMomentCompactCard (session layout v2)', () => {
-  it('is named "Selected minute" (call 33): the state line, the heading, the region and the summary', async () => {
+  it('is named "Selected minute" (call 33): the heading, the region and the summary', async () => {
     const { container } = renderStrip({ layoutV2: true })
     await act(async () => {})
-    expect(container.querySelector('.bkc-s')?.textContent).toBe('Selected minute')
-    expect(container.querySelector('.bkc-s')?.getAttribute('aria-hidden')).toBe('true')
+    // the name is said once, inside the heading; the time shows on its own
+    expect(container.querySelector('h2 .bkc-s')?.textContent).toBe('Selected minute')
     expect(screen.getByRole('heading', { level: 2, name: 'Selected minute: 0:50:54' })).toBeTruthy()
     expect(screen.getByRole('region', { name: 'Selected minute: 0:50:54' })).toBeTruthy()
     expect(container.textContent).not.toMatch(/Bucket selected/)
@@ -460,20 +461,27 @@ describe('SelectedMomentCompactCard (session layout v2)', () => {
       span: { startSec: 3054, endSec: 3114, levelMinutes: 1 }, rollups: ROWS, startedAt: STARTED, vodLinkState: LINKED,
       moments: [{ rank: 1, moment: moment(3054, 56) }],
     })
-    expect(stripSummary(m, true)).toBe('Selected minute, 0:50:54. Viewers 19,455. Chat 299 per minute. Emotes 250 per minute. 1 moment.')
+    expect(stripSummary(m, true)).toBe('Selected minute, 0:50:54. Viewers 19,455. Chat 299 per minute. Emotes 250 per minute. Moment #1 is in this minute.')
+    const near = buildSessionBarStrip({
+      span: { startSec: 2994, endSec: 3054, levelMinutes: 1 }, rollups: ROWS, startedAt: STARTED, vodLinkState: LINKED,
+      moments: [], nearestMoment: { rank: 8, moment: moment(2274, 48), gapSec: 720, side: 'before' },
+    })
+    expect(stripSummary(near, true)).toBe('Selected minute, 0:49:54. Viewers 19,455. Chat 299 per minute. Emotes 250 per minute. No moment in this minute. Nearest: moment #8, 12 min earlier.')
   })
 
-  it('names its zoom in the selection’s words (call 41): "Zoom to this minute", "Zoom to these 5 minutes"', async () => {
+  it('names its zoom in the selection’s words (call 41): "Zoom in to this minute", "Zoom in to these 5 minutes"', async () => {
     const onZoomToBar = vi.fn()
     renderStrip({ layoutV2: true, onZoomToBar })
     await act(async () => {})
-    fireEvent.click(screen.getByRole('button', { name: 'Zoom to this minute' }))
+    const zoom = screen.getByRole('button', { name: 'Zoom in to this minute' })
+    expect(zoom.getAttribute('title')).toBe('Zoom to this minute')
+    fireEvent.click(zoom)
     expect(onZoomToBar).toHaveBeenCalledTimes(1)
     expect(screen.queryByRole('button', { name: 'Zoom to bucket' })).toBeNull()
     cleanup()
     renderStrip({ layoutV2: true, onZoomToBar, barSpan: { startMs: START_MS + 3000_000, endMs: START_MS + 3300_000, levelMinutes: 5 } })
     await act(async () => {})
-    expect(screen.getByRole('button', { name: 'Zoom to these 5 minutes' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Zoom in to these 5 minutes' })).toBeTruthy()
   })
 
   it('a wider bar is "Selected 5 minutes", and a bar with no measured minute keeps the name', async () => {
@@ -499,13 +507,239 @@ describe('SelectedMomentCompactCard (session layout v2)', () => {
 
   it('prints a minute-only moment at h:mm with no "about" (session review ★A); off keeps "about h:mm:ss"', async () => {
     const many = [moment(3054, 56), moment(3060, 50)].map((m, i) => ({ rank: i + 1, moment: m }))
-    const { rerender } = renderStrip({ barMoments: many, layoutV2: true, onLockMoment: vi.fn() })
+    const wide = { startMs: START_MS + 3000_000, endMs: START_MS + 3300_000, levelMinutes: 5 }
+    const { rerender } = renderStrip({ barMoments: many, barSpan: wide, layoutV2: true, onLockMoment: vi.fn() })
     await act(async () => {})
     const row = screen.getByRole('button', { name: 'Moment 2 at 0:51, Emote spike · score 50' })
     expect(row.textContent).not.toMatch(/about/)
     expect(row.textContent).toContain('0:51')
     expect(row.textContent).not.toContain('0:51:00')
-    rerender(stripEl({ barMoments: many, onLockMoment: vi.fn() }))
+    rerender(stripEl({ barMoments: many, barSpan: wide, onLockMoment: vi.fn() }))
     expect(screen.getByRole('button', { name: 'Moment 2 at about 0:51:00, Emote spike · score 50' }).textContent).toMatch(/about/)
+  })
+})
+
+describe('SelectedMomentCompactCard ★C2 (session motion, 11 Dec)', () => {
+  it('lays the locked minute out in one column: the time row, the band, the moment line, the picture, then its foot', async () => {
+    const onClear = vi.fn()
+    const { container } = renderStrip({ layoutV2: true, onClear })
+    await act(async () => {})
+    const card = container.querySelector('[data-selected-moment-card]')!
+    expect(card.getAttribute('data-card')).toBe('c2')
+    expect(container.querySelector('.bkc--below')).toBeNull()
+    expect(container.querySelector('[data-c2-square]')).not.toBeNull()
+    expect([...container.querySelectorAll('.c2-fig')].map((el) => [
+      el.querySelector('.c2-fl')?.textContent, el.querySelector('.c2-fn')?.textContent,
+    ])).toEqual([['Viewers', '19,455'], ['Chat/min', '299'], ['Emotes/min', '250']])
+    // the top three of this minute's own emotes
+    expect([...container.querySelectorAll('.c2-e')].map((li) => [li.querySelector('.c2-en')?.textContent, li.querySelector('.c2-ec')?.textContent]))
+      .toEqual([['HUH', '56/min'], ['LOL', '44/min'], ['LO', '29/min']])
+    expect(container.querySelector('[data-c2-moment-line]')?.textContent).toBe('Moment #1 is in this minute')
+    // the locked moment plays from its 10 s lead-in: the foot says when, and how much lead-in
+    expect(container.querySelector('[data-c2-starts]')?.textContent).toBe('Starts 0:50:39 · 10 s lead-in')
+    expect(container.querySelector('.c2-ld')?.textContent).toBe(' · 10 s lead-in')
+    expect(screen.getByRole('link', { name: 'Open on Twitch at 0:50:39' })).toBeTruthy()
+    // the parts come in order
+    const order = ['.c2-h', '.c2-band', '[data-c2-moment-line]', '.c2-pvw', '.c2-pvf']
+      .map((sel) => container.querySelector(sel)!)
+    for (let i = 1; i < order.length; i += 1) {
+      expect(order[i - 1]!.compareDocumentPosition(order[i]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Unpin minute' }))
+    expect(onClear).toHaveBeenCalledTimes(1)
+  })
+
+  it('says no moment is in the minute and offers the nearest as a button that moves the lock; no lead-in words', async () => {
+    const onLockMoment = vi.fn()
+    const { container } = renderStrip({
+      layoutV2: true,
+      rollup: ROWS[0]!,
+      barSpan: { startMs: START_MS + 2994_000, endMs: START_MS + 3054_000, levelMinutes: 1 },
+      barMoments: [],
+      nearestMoment: { rank: 8, moment: moment(2274, 48), gapSec: 720, side: 'before' },
+      lockedMomentOffsetSeconds: null,
+      onLockMoment,
+    })
+    await act(async () => {})
+    const near = container.querySelector<HTMLButtonElement>('button.c2-near')!
+    expect(near.textContent).toBe('No moment in this minute · Nearest: #8, 12 min earlier')
+    fireEvent.click(near)
+    expect(onLockMoment).toHaveBeenCalledWith(2274)
+    // a minute plays from its start, VOD clock, with no lead-in
+    expect(container.querySelector('[data-c2-starts]')?.textContent).toBe('Starts 0:49:49')
+    expect(container.querySelector('.c2-ld')).toBeNull()
+  })
+
+  it('shows one plain line when the minute names no emotes, and never borrows the nearest moment’s', async () => {
+    const counted = minute(2994, { emotes: {} })
+    const borrowed = { ...moment(2274, 48), topEmotes: [{ code: 'OMEGALUL', count: 90 }] } as PulseRecapMoment
+    const { container } = renderStrip({
+      layoutV2: true, rollups: [counted], rollup: counted,
+      barSpan: { startMs: START_MS + 2994_000, endMs: START_MS + 3054_000, levelMinutes: 1 },
+      barMoments: [], lockedMomentOffsetSeconds: null,
+      nearestMoment: { rank: 8, moment: borrowed, gapSec: 720, side: 'before' },
+    })
+    await act(async () => {})
+    expect(container.querySelector('[data-c2-no-emotes]')?.textContent).toBe("Emote names for this minute aren't in this update")
+    expect(container.querySelector('.c2-e')).toBeNull()
+    expect(container.textContent).not.toMatch(/OMEGALUL/)
+    cleanup()
+    const none = minute(3054, { totalEmoteCount: 0, seventvEmoteCount: 0, emotes: {} })
+    const second = renderStrip({ layoutV2: true, rollups: [none], rollup: none })
+    await act(async () => {})
+    expect(second.container.querySelector('[data-c2-no-emotes]')?.textContent).toBe('No emotes named in this minute')
+  })
+
+  it('a wider bar says its average once, by the time ("5-min avg"); the labels stay short and the summary says "Average"', async () => {
+    const { container } = renderStrip({ layoutV2: true, barSpan: { startMs: START_MS + 3000_000, endMs: START_MS + 3300_000, levelMinutes: 5 } })
+    await act(async () => {})
+    expect(container.querySelector('[data-c2-avg]')?.textContent).toBe('5-min avg')
+    expect([...container.querySelectorAll('.c2-fl')].map((el) => el.textContent)).toEqual(['Viewers', 'Chat/min', 'Emotes/min'])
+    const m = buildSessionBarStrip({
+      span: { startSec: 3000, endSec: 3300, levelMinutes: 5 }, rollups: ROWS, startedAt: STARTED, vodLinkState: LINKED,
+      moments: [], averageLabels: true,
+    })
+    expect(stripSummary(m, true)).toMatch(/Average viewers [\d,]+\. Average chat [\d,]+ per minute\. Average emotes [\d,]+ per minute\./)
+    expect(stripSummary(m)).not.toMatch(/Average/)
+  })
+
+  it('in the exact minute (no bar) names the ranked moment and still plays it from its lead-in', async () => {
+    const { container } = renderStrip({
+      layoutV2: true, barSpan: undefined, lockedMomentOffsetSeconds: null,
+      barMoments: [{ rank: 4, moment: moment(3054, 56) }], recapMoment: moment(3054, 56),
+    })
+    await act(async () => {})
+    expect(container.querySelector('[data-c2-moment-line]')?.textContent).toBe('Moment #4 is in this minute')
+    expect(container.querySelector('[data-c2-starts]')?.textContent).toBe('Starts 0:50:39 · 10 s lead-in')
+  })
+
+  it('marks the picture busy while its frame loads', async () => {
+    let answer: (value: null) => void = () => {}
+    getVodStoryboardThumb.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve }))
+    const { container } = renderStrip({ layoutV2: true })
+    await act(async () => {})
+    expect(container.querySelector('.c2-pvw')?.getAttribute('aria-busy')).toBe('true')
+    await act(async () => { answer(null) })
+    expect(container.querySelector('.c2-pvw')?.hasAttribute('aria-busy')).toBe(false)
+  })
+
+  it('keeps the shipped card with the switch off', async () => {
+    const { container } = renderStrip()
+    await act(async () => {})
+    expect(container.querySelector('[data-card="c2"]')).toBeNull()
+    expect(container.querySelector('.bkc--below')).not.toBeNull()
+  })
+
+  describe('reveal after a pick (audit, 11 Dec)', () => {
+    const rect = (top: number, height: number) =>
+      ({ top, height, bottom: top + height, left: 0, right: 300, width: 300, x: 0, y: top, toJSON: () => ({}) }) as DOMRect
+    let scrollBy: ReturnType<typeof vi.fn>
+    let scrollTo: ReturnType<typeof vi.fn>
+    // the card's heading at 1200 and its player under it; the page can scroll 5,000 px
+    let openerTop = 1000
+    const layout = (top: number) => { openerTop = top }
+    function railCard(replay?: { name: string; end: number }[]) {
+      const button = document.createElement('button')
+      button.setAttribute('data-test-opener', '')
+      if (replay) {
+        button.className = 'ssr-rc'
+        ;(button as unknown as { getAnimations: () => unknown[] }).getAnimations = () => replay.map(({ name, end }) => ({
+          animationName: name, playState: 'running', currentTime: 0, effect: { getComputedTiming: () => ({ endTime: end }) },
+        }))
+      }
+      document.body.appendChild(button)
+      button.focus()
+      return button
+    }
+    beforeEach(() => {
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        if (this.tagName === 'H2' && this.closest('.bkc--c2')) return rect(1200, 30)
+        if (this.hasAttribute('data-moment-vod-panel')) return rect(1240, 300)
+        if (this.hasAttribute('data-test-opener')) return rect(openerTop, 100)
+        return rect(0, 0)
+      })
+      // well past the other tests' plot presses (a press on the plot in the last second scrolls another way)
+      const now = performance.now.bind(performance)
+      vi.spyOn(performance, 'now').mockImplementation(() => now() + 60_000)
+      scrollBy = vi.fn()
+      scrollTo = vi.fn()
+      window.scrollBy = scrollBy as unknown as typeof window.scrollBy
+      window.scrollTo = scrollTo as unknown as typeof window.scrollTo
+      Object.defineProperty(document.documentElement, 'scrollHeight', { value: 5000, configurable: true })
+    })
+    afterEach(() => {
+      Reflect.deleteProperty(document.documentElement, 'scrollHeight')
+      document.querySelectorAll('[data-test-opener]').forEach((el) => el.remove())
+      vi.useRealTimers()
+    })
+
+    it('moves focus to the card when the scroll takes the opener off the screen, and keeps it on an opener that stays', async () => {
+      layout(600)
+      const gone = railCard()
+      const first = renderStrip({ layoutV2: true, revealPlayer: true })
+      await act(async () => {})
+      // the least scroll that shows the heading and the player: the player's foot to 8 px above the window's foot
+      expect(scrollBy).toHaveBeenCalledWith({ top: 1540 - (window.innerHeight - 8), behavior: 'auto' })
+      expect(document.activeElement).toBe(first.container.querySelector('.bkc--c2'))
+      first.unmount()
+      gone.remove()
+      layout(1000)
+      const stays = railCard()
+      renderStrip({ layoutV2: true, revealPlayer: true })
+      await act(async () => {})
+      expect(document.activeElement).toBe(stays)
+    })
+
+    it("waits for a rail card's replay (not its ping) before the page moves, and Esc in the wait cancels the move", async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }) // only the timers: a faked clock would start at 0, before an earlier test's plot press
+      motion.enabled = true
+      layout(300) // on the screen: a card pushed off it has nothing to watch, so it doesn't wait
+      railCard([{ name: 'sspk-draw', end: 560 }, { name: 'sspk-fade', end: 820 }, { name: 'sspk-ping', end: 1140 }])
+      const first = renderStrip({ layoutV2: true, revealPlayer: true })
+      await act(async () => {})
+      await act(async () => { vi.advanceTimersByTime(810) })
+      expect(scrollBy).not.toHaveBeenCalled()
+      await act(async () => { vi.advanceTimersByTime(20) })
+      expect(scrollBy).toHaveBeenCalledWith(expect.objectContaining({ behavior: 'smooth' }))
+      first.unmount()
+      scrollBy.mockClear()
+      document.querySelectorAll('[data-test-opener]').forEach((el) => el.remove())
+      railCard([{ name: 'sspk-draw', end: 560 }])
+      renderStrip({ layoutV2: true, revealPlayer: true })
+      await act(async () => {})
+      fireEvent.keyDown(window, { key: 'Escape' })
+      await act(async () => { vi.advanceTimersByTime(1000) })
+      expect(scrollBy).not.toHaveBeenCalled()
+    })
+
+    it('reveals at once with reduced motion, and a key during the smooth scroll stops it where it is', async () => {
+      layout(1000)
+      railCard([{ name: 'sspk-draw', end: 560 }])
+      const first = renderStrip({ layoutV2: true, revealPlayer: true })
+      await act(async () => {})
+      expect(scrollBy).toHaveBeenCalledWith(expect.objectContaining({ behavior: 'auto' }))
+      first.unmount()
+      scrollBy.mockClear()
+      motion.enabled = true
+      document.querySelectorAll('[data-test-opener]').forEach((el) => el.remove())
+      railCard() // not a rail card: no wait
+      renderStrip({ layoutV2: true, revealPlayer: true })
+      await act(async () => {})
+      expect(scrollBy).toHaveBeenCalledWith(expect.objectContaining({ behavior: 'smooth' }))
+      fireEvent.keyDown(window, { key: 'Escape' })
+      expect(scrollTo).toHaveBeenCalledWith({ top: window.scrollY, behavior: 'instant' })
+    })
+  })
+
+  it('Copy link shows a check while the link is copied', async () => {
+    const writeText = vi.fn(async () => {})
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    render(<CopyMomentLink seconds={3054} />)
+    const button = screen.getByRole('button', { name: 'Copy link' })
+    expect(button.querySelector('[data-copy-icon]')?.getAttribute('data-copy-icon')).toBe('link')
+    await act(async () => { fireEvent.click(button) })
+    expect(button.textContent).toBe('Copied')
+    expect(button.querySelector('[data-copy-icon]')?.getAttribute('data-copy-icon')).toBe('check')
+    expect(window.location.hash).toBe('#t=3054')
   })
 })
