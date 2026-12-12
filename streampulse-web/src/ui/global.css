@@ -661,6 +661,19 @@ p.recap-archived {
   .app-footer__links a { display: inline-flex; align-items: center; }
   .app-footer__links .analytics-preferences > summary { margin-block: 0; }
 }
+@media (pointer: coarse) {
+  /* The columns have a 20px gap. Use at most 10px of it on either side. */
+  .app-footer__links a { position: relative; min-inline-size: 24px; }
+  .app-footer__links a::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    translate: -50% -50%;
+    width: 44px;
+    height: 44px;
+  }
+}
 .app-footer__calm[aria-pressed="true"] { color: #5eead4; }
 [data-calm] .sl-ticker__marquee { animation: none; }
 [data-calm] .sl-ticker__pause { display: none; }
