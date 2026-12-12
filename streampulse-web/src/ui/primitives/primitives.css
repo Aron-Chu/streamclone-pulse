@@ -83,23 +83,6 @@
   color: hsl(var(--sc-accent-foreground));
 }
 
-.sc-btn--destructive {
-  background: hsl(var(--sc-destructive));
-  color: hsl(var(--sc-destructive-foreground));
-}
-.sc-btn--destructive:hover:not(:disabled) {
-  background: hsl(var(--sc-destructive) / 0.88);
-}
-
-.sc-btn--brand {
-  background: linear-gradient(135deg, hsl(var(--sc-chart-2)), hsl(var(--sc-chart-1)));
-  color: #0a0a0f;
-  font-weight: 600;
-}
-.sc-btn--brand:hover:not(:disabled) {
-  box-shadow: 0 8px 24px hsl(var(--sc-chart-2) / 0.35);
-}
-
 .sc-btn--sm {
   height: 2.05rem;
   padding: 0 0.7rem;
