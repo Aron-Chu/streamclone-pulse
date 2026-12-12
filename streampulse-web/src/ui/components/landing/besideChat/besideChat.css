@@ -233,10 +233,16 @@
   transition: opacity 180ms ease;
 }
 .es-demo[data-phone] .es[data-beat='0'][data-cam='low']::after { opacity: 1; }
-.es-demo[data-phone] .es[data-beat='4']::after {
-  background-image: url('../../../../demo/pictures/cat-setup.webp');
+/* At landing, put the actual player over the entire card thumbnail. Its clock and
+   progress bar remain tied to the same replay time as the full-width demo. */
+.es-demo[data-phone] .es[data-beat='4'] .es-player {
+  left: 940px;
+  width: 340px;
+  height: 278px;
+  z-index: 2;
   opacity: 1;
 }
+.es-demo[data-phone] .es[data-beat='4'] .es-poster--jump { transition: none; }
 @media (prefers-reduced-motion: reduce) {
   .es-demo[data-phone] .es::after { transition: none; }
 }
