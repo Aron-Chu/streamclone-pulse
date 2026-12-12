@@ -16,7 +16,7 @@ import { hubLinkState } from '../../lib/siteLocales'
  */
 export function SiteFooter() {
   const chrome = useSiteChrome()
-  const { pathname } = useLocation()
+  const { pathname, state } = useLocation()
   return (
     <footer className="app-footer">
       <div className="app-footer__inner">
@@ -40,14 +40,14 @@ export function SiteFooter() {
           <div className="app-footer__links">
             {SITE_NAV_ITEMS.map((item) => (
               <Link key={item.to} to={item.to}
-                state={item.to === '/analytics' ? hubLinkState(pathname) : undefined}
+                state={hubLinkState(pathname, state)}
                 onClick={item.to === '/analytics' ? () => capturePublicCta('open_analytics') : undefined}>
                 {navLabel(chrome, item)}
               </Link>
             ))}
           </div>
           <div className="app-footer__links">
-            {SITE_FOOTER_ITEMS.map((item) => <Link key={item.to} to={item.to}>{navLabel(chrome, item)}</Link>)}
+            {SITE_FOOTER_ITEMS.map((item) => <Link key={item.to} to={item.to} state={hubLinkState(pathname, state)}>{navLabel(chrome, item)}</Link>)}
             {supporterWithdrawalEnabled() ? <Link to={SUPPORTER_WITHDRAWAL_PATH}>Withdraw from contract here</Link> : null}
             <AnalyticsPreferences />
           </div>

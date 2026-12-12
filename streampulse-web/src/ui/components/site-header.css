@@ -1,3 +1,35 @@
+.language-return {
+  display: flex;
+  align-items: center;
+  align-self: center;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  width: fit-content;
+  max-width: calc(100% - 32px);
+  margin: 12px auto 0;
+  padding: 4px 6px 4px 14px;
+  background: #18181b;
+  border: 1px solid #3f3f46;
+  border-radius: 14px;
+  font-size: 0.875rem;
+  color: #e4e4e7;
+}
+.language-return :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  color: #fafafa;
+}
+.language-return button { width: 44px; background: none; border: 0; cursor: pointer; }
+.language-return :focus-visible { outline: 2px solid #c4b5fd; outline-offset: -2px; }
+@media (max-width: 719px) {
+  .language-return { display: grid; grid-template-columns: auto 1fr 44px; }
+  .language-return button { grid-row: 1; grid-column: 3; }
+  .language-return a { grid-column: 1 / 4; justify-self: start; }
+}
+
 /* The one site header (SiteHeader.tsx; board one-header ★ A, 11-24): one 56 px bar on every page, the front
    page's, the Hub's and the help pages'. Its page colour, text and muted text are the site tokens on :root
    (tokens.css), so they are the same on every page; the values with no token are written here. The skip link

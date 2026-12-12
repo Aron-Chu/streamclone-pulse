@@ -72,9 +72,9 @@ export interface HubCameFrom {
   path: string
 }
 
-/** The history state a Hub link carries from a translated page; none from an English page. */
-export function hubLinkState(pathname: string): { cameFrom: HubCameFrom } | undefined {
-  const cameFrom = translatedPage(pathname)
+/** Carry only a validated language origin through navigation. Never inherit other route state. */
+export function hubLinkState(pathname: string, state?: unknown): { cameFrom: HubCameFrom } | undefined {
+  const cameFrom = translatedPage(pathname) ?? readHubCameFrom(state)
   return cameFrom ? { cameFrom } : undefined
 }
 

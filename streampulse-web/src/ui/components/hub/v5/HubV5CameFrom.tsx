@@ -9,7 +9,7 @@ import { readHubCameFrom } from '../../../../lib/siteLocales'
  * It comes from the link's history state, so a reload keeps it, a shared Hub
  * link never shows it, and × clears it from this visit.
  */
-export function HubV5CameFrom({ onDismiss }: { onDismiss: () => void }) {
+export function HubV5CameFrom({ onDismiss, page = false }: { onDismiss: () => void; page?: boolean }) {
   const location = useLocation()
   const navigate = useNavigate()
   const cameFrom = readHubCameFrom(location.state)
@@ -27,9 +27,9 @@ export function HubV5CameFrom({ onDismiss }: { onDismiss: () => void }) {
   }
 
   return (
-    <div className="hv5-came" role="note" lang={cameFrom.locale}>
+    <div className={page ? 'language-return' : 'hv5-came'} role="note" lang={cameFrom.locale}>
       <Globe className="hv5-came__icon" size={15} aria-hidden="true" />
-      <span className="hv5-came__note">{words.note}</span>
+      <span className="hv5-came__note">{page ? words.page : words.note}</span>
       <Link className="hv5-came__back" to={cameFrom.path} hrefLang={cameFrom.locale}>
         <ArrowLeft size={14} aria-hidden="true" />
         {words.back}

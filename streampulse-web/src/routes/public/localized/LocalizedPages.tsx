@@ -60,6 +60,7 @@ function TryChannels({ live, content }: { live: readonly HubLiveChannel[]; conte
           key={c.login}
           className="sl-try__chip"
           to={channelHref(c)}
+          state={hubLinkState(localizedPath(content.locale, '/'))}
           aria-label={content.landing.liveChannelLabel(c.displayName || c.login, formatViewers(c.viewers || 0, content.locale))}
         >
           <HubV5Avatar login={c.login} name={c.displayName} src={c.profileImageUrl} size={22} />
@@ -189,7 +190,7 @@ export function LocalizedTimestampsGuide({ content }: { content: LocalizedSiteCo
         </div>
         <nav className="growth-guide__related" aria-label={t.relatedLabel}>
           <Link to={localizedPath(locale, '/guides/find-twitch-moments')}>{t.relatedMoments}</Link>
-          <Link to={HELP_PATH}>{t.relatedHelp}{inEnglish}</Link>
+          <Link to={HELP_PATH} state={hubLinkState(localizedPath(locale, '/guides/twitch-vod-timestamps'))}>{t.relatedHelp}{inEnglish}</Link>
         </nav>
         <p className="growth-guide__source">{t.sourceNote}<a href={TWITCH_SHARE_GUIDE} target="_blank" rel="noopener noreferrer">{t.twitchShareGuide}</a></p>
       </article></PublicLayout>
@@ -227,11 +228,11 @@ export function LocalizedMomentsGuide({ content }: { content: LocalizedSiteConte
           {m.questions.items.map(item => <Fragment key={item.question}><h3>{item.question}</h3><p>{item.answer}</p></Fragment>)}</section>
         <div className="public-document__actions">
           <InstallCta className="btn btn-primary" />
-          <Link className="btn btn-secondary" to="/help#install">{m.installGuide}{inEnglish}</Link>
+          <Link className="btn btn-secondary" to="/help#install" state={hubLinkState(localizedPath(locale, '/guides/find-twitch-moments'))}>{m.installGuide}{inEnglish}</Link>
         </div>
         <nav className="growth-guide__related" aria-label={m.relatedLabel}>
           <Link to={localizedPath(locale, '/guides/twitch-vod-timestamps')}>{m.relatedTimestamps}</Link>
-          <Link to={HELP_PATH}>{m.relatedHelp}{inEnglish}</Link>
+          <Link to={HELP_PATH} state={hubLinkState(localizedPath(locale, '/guides/find-twitch-moments'))}>{m.relatedHelp}{inEnglish}</Link>
         </nav>
       </article></PublicLayout>
     </SiteChromeContext.Provider>
