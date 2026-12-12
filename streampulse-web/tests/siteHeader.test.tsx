@@ -118,6 +118,23 @@ describe('SiteHeader (one bar on every page, 11-24)', () => {
     expect(document.activeElement).toBe(menu)
   })
 
+  it('offers translated guides in the drawer and closes the picker before closing the drawer', () => {
+    renderAt('/guides/find-twitch-moments')
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }))
+    const drawer = screen.getByRole('dialog')
+    const picker = drawer.querySelector('summary')!
+    fireEvent.click(picker)
+    const link = within(drawer).getByRole('link', { name: '日本語' })
+    expect(link.getAttribute('href')).toBe('/ja/guides/find-twitch-moments')
+    link.focus()
+    fireEvent.keyDown(link, { key: 'Escape' })
+    expect(document.activeElement).toBe(picker)
+    expect(picker.closest('details')!.open).toBe(false)
+    expect(drawer.isConnected).toBe(true)
+    fireEvent.keyDown(picker, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
   it('keeps Tab inside the open drawer', () => {
     renderAt('/analytics')
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }))

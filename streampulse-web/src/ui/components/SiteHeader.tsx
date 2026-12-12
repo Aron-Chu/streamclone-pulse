@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useLocation } from 'react-router-dom'
 import { Menu, X } from 'lucide-react'
+import { SiteLanguagePicker } from './SiteLanguagePicker'
 import { BrandMark } from './BrandMark'
 import { DiscordMark } from './DiscordMark'
 import { InstallCta } from './InstallCta'
@@ -157,14 +158,15 @@ function SiteMenu({ discord, pathname }: { discord: string | null; pathname: str
     const opener = openerRef.current
     panel?.querySelector<HTMLElement>('a[href], button:not([disabled])')?.focus()
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !event.defaultPrevented) {
         event.preventDefault()
         restoreRef.current = true
         setOpen(false)
         return
       }
       if (event.key !== 'Tab' || !panel) return
-      const nodes = [...panel.querySelectorAll<HTMLElement>('a[href], button:not([disabled])')]
+      const nodes = [...panel.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), summary')]
+        .filter(node => node.tagName === 'SUMMARY' || !node.closest('details:not([open])'))
       if (nodes.length === 0) return
       const first = nodes[0]!
       const last = nodes[nodes.length - 1]!
@@ -239,6 +241,7 @@ function SiteMenu({ discord, pathname }: { discord: string | null; pathname: str
                     </Link>
                   ))}
                 </nav>
+                <SiteLanguagePicker />
                 <nav className="site-menu__more" aria-label={chrome.menuInfoLabel}>
                   {/* No account entries until Continue with Twitch is public; the header account entry
                       switch (VITE_ACCOUNT_HEADER=1) adds the one link. */}
