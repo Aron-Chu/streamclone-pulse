@@ -219,6 +219,28 @@
 .es-cl b { font-weight: 700; }
 @keyframes es-in { from { opacity: 0; transform: translateY(10px); } }
 
+/* The narrow camera looks only at the chat column. Reuse the two player stills above
+   the opening chat and the Jump result, keeping the same stage size and no WebGL. */
+.es-demo[data-phone] .es::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  aspect-ratio: 16 / 9;
+  max-height: 36%;
+  pointer-events: none;
+  background: #0b0b0f url('../../../../demo/pictures/cat-opener.webp') center 44% / cover;
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+.es-demo[data-phone] .es[data-beat='0'][data-cam='low']::after { opacity: 1; }
+.es-demo[data-phone] .es[data-beat='4']::after {
+  background-image: url('../../../../demo/pictures/cat-setup.webp');
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .es-demo[data-phone] .es::after { transition: none; }
+}
+
 /* ---- the pointer: an arrow, or a touch on a phone ---- */
 .es-cursor {
   position: absolute;
