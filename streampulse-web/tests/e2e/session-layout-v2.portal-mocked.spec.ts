@@ -10,7 +10,7 @@ import {
 } from './helpers/portalAcceptanceHarness'
 
 test.skip(!['on', '1'].includes(process.env.VITE_PUBLIC_SESSION_LAYOUT ?? ''), 'Session layout v2 only')
-test.use({ reducedMotion: 'reduce' })
+test.use({ contextOptions: { reducedMotion: 'reduce' } })
 
 async function openWithHistory(page: Page) {
   const harness = await installPortalAcceptanceHarness(page)
