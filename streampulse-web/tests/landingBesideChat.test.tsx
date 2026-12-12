@@ -116,16 +116,16 @@ describe('the demo beside Twitch chat: layout (board extension-brainchat 11-22, 
 })
 
 describe('the demo beside Twitch chat: the stage', () => {
-  it('shows step 4 still with the stream poster before it plays, and fetches no three.js', () => {
+  it('holds the opening shot with the stream poster before it plays, and fetches no three.js', () => {
     stubReducedMotion(false)
     render(<LandingBesideChat />)
     expect(stage().getAttribute('aria-hidden')).toBe('true')
-    expect(stage().dataset.beat).toBe('3')
-    expect(stage().dataset.cam).toBe('in')
+    expect(stage().dataset.beat).toBe('0')
+    expect(stage().dataset.cam).toBe('out')
     expect(stage().hasAttribute('data-scene')).toBe(false)
     expect(document.querySelectorAll('.es-poster')).toHaveLength(2)
-    expect(current()).toBe(3)
-    expect(document.querySelector('.es-time span')?.textContent).toBe(clock(STILL_VT[3]))
+    expect(current()).toBe(0)
+    expect(document.querySelector('.es-time span')?.textContent).toBe(clock(STILL_VT[0]))
     expect(document.querySelector('.es-ch')?.textContent).toBe('streampulse_demo')
     expect(scene.loads).toBe(0)
   })

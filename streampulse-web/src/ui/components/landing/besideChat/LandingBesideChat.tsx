@@ -22,7 +22,6 @@ import {
   camFor,
   FLOOD,
   FROM_S,
-  MAX_LINES,
   MAX_LOOPS,
   PLAYER_W,
   SCROLL,
@@ -301,7 +300,8 @@ function createRun(els: Elements, rt: Runtime, layout: () => StageLayout, reduce
     chatTimer = window.setInterval(() => {
       lines.append(chatLine(FLOOD[chatIndex % FLOOD.length]!))
       chatIndex += 1
-      while (lines.childElementCount > MAX_LINES) lines.firstElementChild?.remove()
+      // Each 3.75 s burst is bounded and cleared at restart. Removing the first row
+      // mid-burst would shift the others even though the stack moves by transform.
     }, every)
   }
   const pointTo = ([x, y]: readonly [number, number]) => { cursor.style.transform = `translate(${x}px, ${y}px)` }
@@ -380,7 +380,7 @@ function createRun(els: Elements, rt: Runtime, layout: () => StageLayout, reduce
 
   // Starts once, when most of the stage is on screen; draws only while any of it is.
   const autoplay = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver((entries) => {
-    if (!entries.some((entry) => entry.isIntersecting)) return
+    if (!entries.some((entry) => entry.isIntersecting && entry.intersectionRatio >= 0.45)) return
     autoplay?.disconnect()
     if (rt.started) return
     rt.started = true
@@ -414,7 +414,7 @@ function createRun(els: Elements, rt: Runtime, layout: () => StageLayout, reduce
   // A run made again over one that had started keeps the visitor's step, or plays on from the top.
   if (rt.held !== null) still(rt.held)
   else if (rt.started) restart()
-  else still(3)
+  else still(reduced ? 3 : 0)
   // The cue was pressed while this demo's code was still loading (a request left from another visit is too old).
   const pending = takeDemoPlayRequest()
   if (pending !== null && performance.now() - pending < STALE_CUE_MS) cue(pending)
