@@ -37,6 +37,7 @@ import {
   formatActivityWindowLabel,
   hasViewerSample,
   isViewerCoverageQualified,
+  isMeasuredActivityPoint,
   maxConnectedGapMs,
   resolveHubActivityChartState,
 } from '../../../lib/hubActivitySummary'
@@ -375,6 +376,8 @@ function HubActivityNavigator({ model, store, windowMinutes, levelMinutes, minVi
   const { startMs } = model.data
   const startLabel = navigatorTimeLabel(startMs + target.startIndex * model.bucketMs, windowMinutes)
   const endLabel = navigatorTimeLabel(startMs + (target.endIndex + 1) * model.bucketMs, windowMinutes)
+  // The navigator counts time slots even across gaps. Measured intervals are counted below the chart.
+  const gaps = useMemo(() => model.points.some(point => !point || !isMeasuredActivityPoint(point)), [model])
   const visibleMinutes = (target.endIndex - target.startIndex + 1) * model.bucketMinutes
   const presets = useMemo(() => presetsForBucket(windowMinutes, model.count, model.bucketMinutes), [windowMinutes, model.count, model.bucketMinutes])
   const onReset = useCallback(() => store.setTarget({ startIndex: 0, endIndex: store.getCount() - 1 }, { animate: true }), [store])
@@ -397,7 +400,7 @@ function HubActivityNavigator({ model, store, windowMinutes, levelMinutes, minVi
       onReset={onReset}
       fullRangeLabel={`Full ${hubActivityWindowShort(windowMinutes)}`}
       zoomedRangeLabel={hubSpanLabel(visibleMinutes)}
-      unitLabel={`${model.bucketMinutes}-min buckets`}
+      unitLabel={`${model.bucketMinutes}-min ${gaps ? 'slots in view' : 'buckets'}`}
       readoutNote={`bars ${levelMinutes}-min`}
     />
   )

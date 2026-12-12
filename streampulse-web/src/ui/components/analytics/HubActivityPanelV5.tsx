@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { createPortal } from "react-dom";
 import type { SpLayer } from "@streampulse/pulse-charts/spchart";
 import {
-  MINUTES_MISSING_NOTE,
+  activityCoverageNote,
   bucketMinutes,
   formatActivityWindowLabel,
 } from "../../../lib/hubActivitySummary";
@@ -295,7 +295,7 @@ export function HubActivityPanelV5({
         />
       </div>
       {minutesMissingNote && !awaitingData && !unavailable ? (
-        <p className="figma-global-activity__served-window" data-testid="hub-minutes-missing-note">{MINUTES_MISSING_NOTE}</p>
+        <p className="figma-global-activity__served-window" data-testid="hub-minutes-missing-note">{activityCoverageNote(activitySummary)}</p>
       ) : null}
       {!awaitingData && !unavailable ? (
         <p className="figma-global-activity__served-window" data-testid="hub-data-age">

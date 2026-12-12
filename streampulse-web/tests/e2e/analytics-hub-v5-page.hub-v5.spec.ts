@@ -484,7 +484,7 @@ async function openHubKeepingBuckets(page: Page, keep: (index: number) => boolea
 test("below 95% of the chart's buckets, one grey line sits directly under the chart and nothing amber says buckets", async ({ page }) => {
   await openHubKeepingBuckets(page, index => index % 10 !== 5)
   const note = page.getByTestId('hub-minutes-missing-note')
-  await expect(note).toHaveText('A few minutes are missing from this chart.')
+  await expect(note).toHaveText('Measured 216 of 240 intervals across the full window (6 min each).')
   const chart = (await box(page, '.figma-global-activity__hub-chart'))
   const noteBox = (await note.boundingBox())!
   // Directly under the chart card (the caption style tucks its top 3 px up under the card's edge),

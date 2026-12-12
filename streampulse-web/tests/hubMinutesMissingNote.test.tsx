@@ -1,6 +1,6 @@
 /**
  * The approved buckets rule (board pick 5, SITE.md #1): below 95% of the chart's buckets,
- * one grey line directly under the hub chart, "A few minutes are missing from this chart.";
+ * one grey line directly under the hub chart, with the measured interval count.
  * at 95% or more, nothing; never an amber "Activity coverage ... buckets" row. It waits for the
  * read to settle, and stays out when the banner's gap row already says minutes are missing.
  */
@@ -8,7 +8,7 @@ import { act, cleanup, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resetHubBucketSelectionForTests } from '../src/lib/hubBucketSelection'
-import { MINUTES_MISSING_NOTE, summarizeActivity } from '../src/lib/hubActivitySummary'
+import { summarizeActivity } from '../src/lib/hubActivitySummary'
 import { normalizePublicHub, type PublicHub } from '../src/lib/publicHub'
 import AnalyticsHubV5Page from '../src/routes/analytics/AnalyticsHubV5Page'
 import { HubActivityPanelV5 } from '../src/ui/components/analytics/HubActivityPanelV5'
@@ -97,7 +97,8 @@ describe('the hub page: the grey note under the chart', () => {
     const { container } = render(page())
     expect(await screen.findByRole('heading', { name: 'Find your streamer' })).toBeTruthy()
     const note = screen.getByTestId('hub-minutes-missing-note')
-    expect(note.textContent).toBe(MINUTES_MISSING_NOTE)
+    expect(note.textContent).toBe('Measured 216 of 240 intervals across the full window (6 min each).')
+    expect(container.querySelector('.hx-chart-navigator__bucket-count')?.textContent).toContain('6-min slots in view')
     expect(note.previousElementSibling?.classList.contains('figma-global-activity__hub-chart')).toBe(true)
     expect(container.querySelector('.figma-global-activity')?.contains(note)).toBe(true)
     // Not in the health banner, which carries no buckets row at any coverage.
@@ -141,7 +142,7 @@ describe('the hub page: the grey note under the chart', () => {
     hubState.hubReadPending = false
     hubState.hubReadLate = false
     await act(async () => { view.rerender(page()) })
-    expect(screen.getByTestId('hub-minutes-missing-note').textContent).toBe(MINUTES_MISSING_NOTE)
+    expect(screen.getByTestId('hub-minutes-missing-note').textContent).toBe('Measured 216 of 240 intervals across the full window (6 min each).')
   })
 })
 
@@ -164,7 +165,7 @@ describe('HubActivityPanelV5: the grey note', () => {
   it('is the line right under the chart card, above the data age, in the existing grey caption style', () => {
     panel({ minutesMissingNote: true })
     const note = screen.getByTestId('hub-minutes-missing-note')
-    expect(note.textContent).toBe('A few minutes are missing from this chart.')
+    expect(note.textContent).toBe('Measured 0 of 29 intervals across the full window (1 min each).')
     expect(note.previousElementSibling?.classList.contains('figma-global-activity__hub-chart')).toBe(true)
     expect(note.nextElementSibling).toBe(screen.getByTestId('hub-data-age'))
     expect(note.className).toBe('figma-global-activity__served-window')
