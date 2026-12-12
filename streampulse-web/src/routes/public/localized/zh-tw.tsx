@@ -25,6 +25,7 @@ const content: LocalizedSiteContent = {
     footerNavLabel: '頁尾',
     navLabels: {
       '/analytics': 'Hub',
+      '/analytics/emotes': '表情符號',
       '/analytics/moments': '精彩時刻',
       [HELP_PATH]: '說明',
       '/recaps': '實況回顧',

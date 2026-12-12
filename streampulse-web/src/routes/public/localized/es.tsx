@@ -25,6 +25,7 @@ const content: LocalizedSiteContent = {
     footerNavLabel: 'Pie de página',
     navLabels: {
       '/analytics': 'Hub',
+      '/analytics/emotes': 'Emotes',
       '/analytics/moments': 'Momentos',
       [HELP_PATH]: 'Ayuda',
       '/recaps': 'Resúmenes',

@@ -25,6 +25,7 @@ const content: LocalizedSiteContent = {
     footerNavLabel: 'Rodapé',
     navLabels: {
       '/analytics': 'Hub',
+      '/analytics/emotes': 'Emotes',
       '/analytics/moments': 'Momentos',
       [HELP_PATH]: 'Ajuda',
       '/recaps': 'Resumos',

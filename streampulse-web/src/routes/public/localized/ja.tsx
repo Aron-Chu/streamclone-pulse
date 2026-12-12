@@ -25,6 +25,7 @@ const content: LocalizedSiteContent = {
     footerNavLabel: 'フッター',
     navLabels: {
       '/analytics': 'Hub',
+      '/analytics/emotes': 'エモート',
       '/analytics/moments': 'モーメント',
       [HELP_PATH]: 'ヘルプ',
       '/recaps': '配信まとめ',
