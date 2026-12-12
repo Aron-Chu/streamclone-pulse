@@ -443,7 +443,8 @@
   height: 100%;
   border-radius: inherit;
   background: hsl(var(--sc-chart-2));
-  transition: width 0.3s ease;
+  transform-origin: left;
+  transition: transform 0.3s ease;
 }
 .sc-progress__fill--success {
   background: hsl(var(--sc-chart-3));

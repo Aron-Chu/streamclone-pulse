@@ -657,9 +657,11 @@
 .hv5-pr-tl i { position: absolute; top: 0; bottom: 0; border-radius: 4px; }
 .hv5-pr-tl .hv5-pr-fill {
   left: 0;
-  width: 28.5%;
+  width: 100%;
+  transform-origin: left;
+  transform: scaleX(0.285);
   background: #a78bfa;
-  transition: width 0.9s cubic-bezier(0.3, 0.7, 0.2, 1);
+  transition: transform 0.9s cubic-bezier(0.3, 0.7, 0.2, 1);
 }
 .hv5-pr-tl .hv5-pr-tick { top: -3px; bottom: auto; width: 4px; height: 10px; margin-left: -2px; border-radius: 2px; background: #fde68a; opacity: 0.8; }
 .hv5-pr-tl .hv5-pr-hot { background: #fb7185; opacity: 1; box-shadow: 0 0 0 3px rgb(251 113 133 / 0.25); }
@@ -807,7 +809,7 @@
 .hv5-pr-stage:is([data-beat="3"], [data-beat="4"]) .hv5-pr-card { opacity: 1; }
 .hv5-pr-stage:is([data-beat="3"], [data-beat="4"]) .hv5-pr-mom { transform: translateY(40px); }
 .hub-v5 .hv5-mast .hv5-pr-stage[data-beat="4"] .hv5-pr-cave { opacity: 1; }
-.hv5-pr-stage[data-beat="4"] .hv5-pr-fill { width: 77.2%; }
+.hv5-pr-stage[data-beat="4"] .hv5-pr-fill { transform: scaleX(0.772); }
 .hv5-pr-stage[data-beat="4"] .hv5-pr-toast { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 .hv5-pr-snap :is(.hv5-pr-ly, .hv5-pr-scene, .hv5-pr-fill, .hv5-pr-toast, .hv5-pr-pills span),
 .hub-v5 .hv5-mast .hv5-pr-snap .hv5-pr-scene { transition: none; }

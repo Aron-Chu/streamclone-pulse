@@ -660,12 +660,12 @@
   background: hsl(var(--chart-2) / 0.78);
   opacity: 0;
   transform: translateX(-50%);
-  transition: opacity 120ms ease-out, width 120ms ease-out, filter 120ms ease-out;
+  transition: opacity 120ms ease-out, transform 120ms ease-out, filter 120ms ease-out;
 }
 .hubx .hx-chart-navigator__handle:hover::after,
 .hubx .hx-chart-navigator__handle:focus-visible::after { opacity: 1; }
 .hubx .hx-chart-navigator__handle:focus-visible::after {
-  width: 4px;
+  transform: translateX(-50%) scaleX(1.333333);
   background: hsl(var(--ring));
   filter: drop-shadow(0 0 4px hsl(var(--ring) / 0.78));
 }
@@ -752,7 +752,8 @@
   display: block;
   height: 100%;
   border-radius: 99px;
-  transition: width 0.4s ease;
+  transform-origin: left;
+  transition: transform 0.4s ease;
 }
 
 /* corpus pipeline card (scoped under hubx) */
