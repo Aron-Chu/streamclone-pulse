@@ -39,6 +39,18 @@
 .legal-head:hover .legal-hash, .legal-hash:hover, .legal-hash:focus-visible { opacity: 1; }
 .legal-hash:hover { color: #c4b5fd; }
 @media (hover: none) { .legal-hash { opacity: 0.6; } }
+@media (pointer: coarse) {
+  .legal-hash { position: relative; }
+  .legal-hash::after {
+    content: '';
+    position: absolute;
+    width: 44px;
+    height: 44px;
+    left: 50%;
+    top: 50%;
+    translate: -50% -50%;
+  }
+}
 @media (prefers-reduced-motion: reduce) { .legal-hash { transition: none; } }
 @media (max-width: 760px) { .legal-head { margin-top: 2.75rem; } }
 
