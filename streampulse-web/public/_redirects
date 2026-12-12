@@ -51,9 +51,9 @@
 # Static Checkout return remains a no-login surface with no payment claims.
 /supporter/thanks/ /supporter/thanks 301
 
-# /extension is the address people guess for the install page. It follows /install, wherever that points.
-/extension /install 302
-/extension/ /install 302
+# Keep the legacy extension alias one hop from the install instructions.
+/extension /help#install 302
+/extension/ /help#install 302
 
 # Known documentation aliases resolve at the edge even without JavaScript,
 # straight to their section of Help (each id is on src/routes/public/Help.tsx).
