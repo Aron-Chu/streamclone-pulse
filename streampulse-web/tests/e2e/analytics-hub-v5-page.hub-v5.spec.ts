@@ -283,7 +283,7 @@ test('a locked emote shows when it’s used in thin rows and where: its games an
   await expect(lock.locator('.hv5-lk-r .hv5-wu-cols')).toContainText('Played in')
   await expect(lock.locator('.hv5-wu-cols')).toContainText('Japanese')
   await expect(lock.locator('.hv5-wl-loved')).toHaveText('Loved most by Japanese chat: they use it 3.8× as much as chat overall.')
-  await expect(lock.getByRole('link', { name: 'Open in Moments →' })).toHaveAttribute('href', '/analytics/moments')
+  await expect(lock.getByRole('link', { name: 'Open in Moments →' })).toHaveAttribute('href', '/analytics/moments?emote=OMEGALUL')
   // the rows and lists fit their columns: nothing scrolls sideways
   expect(await lock.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
   // the keys read one cell out under the rows

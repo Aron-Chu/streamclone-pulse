@@ -92,6 +92,20 @@ test.describe('Emotes page', () => {
     await noSideScroll(page)
   })
 
+  test('a tile keeps its emote in the page address and the Moments link until cleared', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await openEmotes(page)
+    const tile = page.locator('#emotes .hv5-em-t[aria-label*="OMEGALUL"]')
+    await tile.press('Enter')
+    const panel = page.locator('.hv5-lock')
+    await expect(page).toHaveURL(/\/analytics\/emotes\?emote=OMEGALUL$/)
+    await expect(panel.getByRole('link', { name: 'Open in Moments →' })).toHaveAttribute('href', '/analytics/moments?emote=OMEGALUL')
+    await panel.getByRole('button', { name: 'Clear' }).press('Enter')
+    await expect(page).toHaveURL(/\/analytics\/emotes$/)
+    await expect(tile).toBeFocused()
+  })
+
   test('a Trending row selects its emote: the lock opens in the side column, and Trending is back when it is cleared', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.setViewportSize({ width: 1440, height: 900 })
