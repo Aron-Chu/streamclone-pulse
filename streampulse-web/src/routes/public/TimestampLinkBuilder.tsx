@@ -51,7 +51,10 @@ export const ENGLISH_TIMESTAMP_BUILDER_COPY: TimestampBuilderCopy = {
 export function TimestampLinkBuilder({ copy: words = ENGLISH_TIMESTAMP_BUILDER_COPY, feedback = true }: { copy?: TimestampBuilderCopy; feedback?: boolean } = {}) {
   const [video, setVideo] = useState('')
   const [timestamp, setTimestamp] = useState('')
-  const [result, setResult] = useState<TimestampLinkResult | null>(null)
+  const [exact, setResult] = useState<TimestampLinkResult | null>(null)
+  const [context, setContext] = useState(false)
+  const result = context && exact?.ok
+    ? buildTwitchTimestampLink(exact.videoId, String(Math.max(0, exact.seconds - 10))) : exact
   const [copyStatus, setCopyStatus] = useState('')
   const [hasCopied, setHasCopied] = useState(false)
   const copyButton = useRef<HTMLButtonElement>(null)
@@ -61,17 +64,17 @@ export function TimestampLinkBuilder({ copy: words = ENGLISH_TIMESTAMP_BUILDER_C
   const copyGeneration = useRef(0)
   // Wait for React to mount the output or its error description before moving focus.
   useEffect(() => {
-    if (!result) return
-    const field = result.ok ? output.current : result.field === 'video' ? videoInput.current : timeInput.current
+    if (!exact) return
+    const field = exact.ok ? output.current : exact.field === 'video' ? videoInput.current : timeInput.current
     field?.focus({ preventScroll: true })
     field?.scrollIntoView?.({ block: 'center', behavior: 'instant' })
-  }, [result])
+  }, [exact])
 
   function submit(event: FormEvent) {
     event.preventDefault()
     copyGeneration.current += 1
     const next = buildTwitchTimestampLink(video, timestamp)
-    setResult(next); setCopyStatus('')
+    setContext(false); setResult(next); setCopyStatus('')
     if (next.ok) captureTimestampLinkBuilt()
   }
   function change(set: (value: string) => void, value: string) { copyGeneration.current += 1; set(value); setResult(null); setCopyStatus('') }
@@ -105,6 +108,12 @@ export function TimestampLinkBuilder({ copy: words = ENGLISH_TIMESTAMP_BUILDER_C
     </form>
     {result?.ok ? <section className="timestamp-result" aria-label={words.resultLabel} aria-live="polite">
       <h2>{words.resultTitle(result.displayTime)}</h2>
+      {words === ENGLISH_TIMESTAMP_BUILDER_COPY && exact?.ok && exact.seconds > 0 &&
+        <button type="button" className="btn btn-secondary" onClick={() => {
+          copyGeneration.current += 1
+          setCopyStatus('')
+          setContext(!context)
+        }}>{context ? 'Use original time (' + exact.displayTime + ')' : exact.seconds < 10 ? 'Include the start of the video' : 'Start 10 seconds earlier'}</button>}
       <label htmlFor="timestamp-result">{words.outputLabel}</label>
       <input ref={output} id="timestamp-result" readOnly value={result.url} onFocus={event => event.currentTarget.select()} />
       <div className="public-document__actions"><button ref={copyButton} type="button" className="btn btn-secondary" onClick={copy}>{words.copy}</button>

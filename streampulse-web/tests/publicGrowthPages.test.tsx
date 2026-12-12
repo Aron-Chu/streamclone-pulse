@@ -22,6 +22,20 @@ function build() {
   fireEvent.click(screen.getByRole('button', { name: 'Build timestamp link' }))
 }
 describe('public timestamp tool', () => {
+  it('offers a reversible lead-in, clamped to the beginning, without another build event', () => {
+    tool(); build()
+    const url = () => screen.getByLabelText<HTMLInputElement>('Timestamped Twitch link').value
+    fireEvent.click(screen.getByText('Start 10 seconds earlier'))
+    expect(url()).toContain('t=1h23m35s')
+    expect(screen.getByText('Open on Twitch').getAttribute('href')).toBe(url())
+    fireEvent.click(screen.getByText('Use original time (1:23:45)'))
+    expect(url()).toContain('t=1h23m45s')
+    expect(captureTimestampLinkBuilt).toHaveBeenCalledTimes(1)
+    fireEvent.change(screen.getByLabelText('Start time'), { target: { value: '5' } })
+    fireEvent.click(screen.getByText('Build timestamp link'))
+    fireEvent.click(screen.getByText('Include the start of the video'))
+    expect(url()).toContain('t=0h0m0s')
+  })
   it('announces an error and focuses the invalid source without producing an outbound link', () => {
     tool(); fireEvent.click(screen.getByRole('button', { name: 'Build timestamp link' }))
     expect(screen.getByRole('alert').textContent).toContain('past-broadcast')
