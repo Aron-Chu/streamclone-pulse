@@ -211,6 +211,8 @@ describe('the All / Twitch / Kick switch', () => {
   it('is All while the hub has no Kick rows, whatever was saved', () => {
     window.localStorage.setItem(HUB_PLATFORM_KEY, 'kick')
     expect(renderHook(() => useHubPlatform(false)).result.current[0]).toBe('all')
+    expect(renderHook(() => useHubPlatform(false, 'kick')).result.current[0]).toBe('all')
+    expect(renderHook(() => useHubPlatform(true, 'unknown')).result.current[0]).toBe('kick')
     expect(renderHook(() => useHubPlatform(true)).result.current[0]).toBe('kick')
   })
 

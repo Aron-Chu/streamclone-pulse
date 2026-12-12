@@ -313,7 +313,14 @@ export default function AnalyticsHubV5Page() {
   // Kick's live rows (STR-107 board picks 1B 2C 3A, 8 Dec), from a fresh answer only, as Busiest now's own rows are.
   // With none, nothing on the hub changes: no switch, one strip, no chips.
   const kickLive = savedAt == null ? data.kickLiveChannels : undefined
-  const [platform, choosePlatform] = useHubPlatform(!!kickLive?.length)
+  const [platform, savePlatform] = useHubPlatform(!!kickLive?.length, searchParams.get('platform'))
+  const choosePlatform = (next: typeof platform) => {
+    savePlatform(next)
+    const params = new URLSearchParams(searchParams)
+    // Even All must override the recipient's saved preference when sharing this link.
+    params.set('platform', next)
+    setSearchParams(params, { replace: true, preventScrollReset: true })
+  }
 
   // The game filter lives in the link (?game=, 3A), so the front page's search can open the hub on a game; any game a
   // live channel is counted in can be picked from the search, not only the rack's top 16.

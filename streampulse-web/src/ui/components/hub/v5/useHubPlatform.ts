@@ -21,7 +21,7 @@ function readSaved(): HubPlatform {
 }
 
 /** `[shown, choose]`: the platform on screen (All while there are no Kick rows) and the switch's setter. */
-export function useHubPlatform(hasKick: boolean): readonly [HubPlatform, (next: HubPlatform) => void] {
+export function useHubPlatform(hasKick: boolean, requested?: string | null): readonly [HubPlatform, (next: HubPlatform) => void] {
   const [saved, setSaved] = useState<HubPlatform>(readSaved)
   const choose = useCallback((next: HubPlatform) => {
     setSaved(next)
@@ -31,5 +31,6 @@ export function useHubPlatform(hasKick: boolean): readonly [HubPlatform, (next: 
       // private mode or a full store: the choice lasts until the page closes
     }
   }, [])
-  return [hasKick ? saved : 'all', choose] as const
+  const choice = isPlatform(requested) ? requested : saved
+  return [hasKick ? choice : 'all', choose] as const
 }

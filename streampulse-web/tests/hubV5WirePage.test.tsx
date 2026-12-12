@@ -4,7 +4,7 @@
  * the Emotes page on too (VITE_PUBLIC_EMOTES_PAGE), "Emotes right now" takes the emote map's place and a picked
  * emote, or ?emote= on open, goes to the Emotes page. The hub hook is mocked: no live API.
  */
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { hubWireEnabled } from '../src/lib/hubWireFlag'
@@ -78,6 +78,25 @@ describe('hubWireEnabled', () => {
 })
 
 describe('the Hub and its live wire', () => {
+  it('shares an explicit platform without losing the time window or changing the saved choice on open', () => {
+    const key = 'sp:hubPlatform:v1'
+    window.localStorage.setItem(key, 'twitch')
+    try {
+      hubState.value.data = { ...answered(), kickLiveChannels: [{ ...channel('bravo'), platform: 'kick' }] }
+      render(page('/analytics?window=24h&platform=kick'))
+      const group = within(screen.getByRole('group', { name: 'Platform' }))
+      expect(group.getByRole('button', { name: 'Kick' }).getAttribute('aria-pressed')).toBe('true')
+      expect(root().querySelector('[data-platform="twitch"]')).toBeNull()
+      expect(window.localStorage.getItem(key)).toBe('twitch')
+      fireEvent.click(group.getByRole('button', { name: 'All' }))
+      expect(screen.getByTestId('where').textContent).toBe('/analytics?window=24h&platform=all')
+      expect(root().querySelector('[data-platform="twitch"]')).not.toBeNull()
+      expect(window.localStorage.getItem(key)).toBe('all')
+    } finally {
+      window.localStorage.removeItem(key)
+    }
+  })
+
   it('is as shipped with the switch off', () => {
     vi.stubEnv('VITE_PUBLIC_HUB_WIRE', '')
     vi.stubEnv('VITE_PUBLIC_EMOTES_PAGE', 'on')
