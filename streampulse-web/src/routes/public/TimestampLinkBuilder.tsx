@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { buildTwitchTimestampLink, type TimestampLinkResult } from '../../lib/twitchTimestampLink'
 import { captureTimestampLinkBuilt } from '../../lib/productAnalytics'
 import { TimestampToolFeedback } from '../../ui/components/TimestampToolFeedback'
@@ -59,13 +59,20 @@ export function TimestampLinkBuilder({ copy: words = ENGLISH_TIMESTAMP_BUILDER_C
   const timeInput = useRef<HTMLInputElement>(null)
   const output = useRef<HTMLInputElement>(null)
   const copyGeneration = useRef(0)
+  // Wait for React to mount the output or its error description before moving focus.
+  useEffect(() => {
+    if (!result) return
+    const field = result.ok ? output.current : result.field === 'video' ? videoInput.current : timeInput.current
+    field?.focus({ preventScroll: true })
+    field?.scrollIntoView?.({ block: 'center', behavior: 'instant' })
+  }, [result])
+
   function submit(event: FormEvent) {
     event.preventDefault()
     copyGeneration.current += 1
     const next = buildTwitchTimestampLink(video, timestamp)
     setResult(next); setCopyStatus('')
     if (next.ok) captureTimestampLinkBuilt()
-    if (!next.ok) (next.field === 'video' ? videoInput : timeInput).current?.focus()
   }
   function change(set: (value: string) => void, value: string) { copyGeneration.current += 1; set(value); setResult(null); setCopyStatus('') }
   async function copy() {
