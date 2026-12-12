@@ -865,7 +865,7 @@ export function SelectedMomentCompactCard({
     streamEdges, topEmotesCatalog, vodAlignSeconds, vodDurationSeconds, vodId, vodLinkState])
 
   const { vod } = model
-  const frameState = useVodFrame(vod.vodId, vod.frameVodOffset)
+  const frameState = useVodFrame(vod.vodId, layoutV2 && vodRecording ? null : vod.frameVodOffset)
   const frame = frameState.result?.frame ?? null
   const recording = vodRecording
     ?? (frameState.result?.reason === 'recording' || /live archive/i.test(vodLinkState.label))

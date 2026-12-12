@@ -359,7 +359,9 @@ export function SessionRecapMomentsStrip({
     : null)
   const reelRows = reelOn ? rows.slice(0, REEL_SIZE) : []
   const listRows = reelOn ? [] : rows
-  const heroFrame = useVodFrame(validVodId, reelRows[0] ? vodAt(reelRows[0].offsetSeconds + 30) : null)
+  // The live archive has no storyboard yet. Keep the verified playback offset and clip fallback.
+  const loadFrames = !layoutV2 || !pageRecording
+  const heroFrame = useVodFrame(validVodId, loadFrames && reelRows[0] ? vodAt(reelRows[0].offsetSeconds + 30) : null)
   // Without frames, a clip viewers made near each moment is its picture, as on the Moments section (Aron 2026-12-01):
   // the channel's clips, read once per page view (moment-previews.ts), matched on the VOD's clock, so a clip needs the
   // VOD and its verified alignment like a frame does. Asked once the frame answer is in and only when it has none.
@@ -512,7 +514,7 @@ export function SessionRecapMomentsStrip({
       pickMotion={layoutV2}
       pick={railPick?.offset === model.offsetSeconds ? railPick.token : 0}
       vodId={validVodId}
-      frameVodOffset={vodAt(model.offsetSeconds + 30)}
+      frameVodOffset={loadFrames ? vodAt(model.offsetSeconds + 30) : null}
       clip={clipFor(model)}
       momentVodStart={vodAt(model.offsetSeconds)}
       alignSeconds={align}
