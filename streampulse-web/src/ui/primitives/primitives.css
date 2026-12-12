@@ -52,6 +52,7 @@
   color: hsl(var(--sc-primary-foreground));
 }
 .sc-btn--default:hover:not(:disabled) {
+  color: hsl(var(--sc-primary-foreground));
   background: hsl(var(--sc-primary) / 0.9);
 }
 
