@@ -64,8 +64,8 @@ test('the build reads My Moments the way the app does: only "1" turns it on', ()
   assert.match(app, /import\.meta\.env\.VITE_ACCOUNT_MOMENTS === '1'/)
 })
 
-test('both forms of /extension follow /install', () => {
-  assert.equal(resolve(source, '/extension'), '/install 302')
-  assert.equal(resolve(source, '/extension/'), '/install 302')
-  assert.ok(resolve(source, '/install'), '/install itself has a destination')
+test('both forms of /extension share the install destination in one redirect', () => {
+  for (const path of ['/extension', '/extension/', '/install', '/install/']) {
+    assert.equal(resolve(source, path), '/help#install 302')
+  }
 })
