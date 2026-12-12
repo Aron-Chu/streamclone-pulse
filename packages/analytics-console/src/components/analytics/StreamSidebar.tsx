@@ -83,7 +83,11 @@ function focusSoon(get: () => HTMLElement | null | undefined): () => void {
     const el = get()
     if (el) {
       el.focus({ preventScroll: true })
-      if (document.activeElement === el) return
+      if (document.activeElement === el) {
+        const rect = el.getBoundingClientRect()
+        if (rect.top < 56 || rect.bottom > window.innerHeight) el.scrollIntoView?.({ block: 'center' })
+        return
+      }
     }
     tries += 1
     if (tries < 6 && typeof requestAnimationFrame === 'function') frame = requestAnimationFrame(attempt)
@@ -366,6 +370,16 @@ export function StreamSidebar({
   }
   const closeExpandedRef = useRef(closeExpanded)
   closeExpandedRef.current = closeExpanded
+  // The dimmed chart is covered for keyboard input as well as pointer input. Moments stays available.
+  useLayoutEffect(() => {
+    if (!panelCovers) return
+    const center = rootRef.current?.closest('[data-analytics-console-grid]')
+      ?.querySelector<HTMLElement>('[data-analytics-center-column]')
+    if (!center || center.inert) return
+    center.inert = true
+    return () => { center.inert = false }
+  }, [panelCovers])
+
   // Opening a stream from the panel closes it; focus goes to that stream's row in the list.
   const onPanelRowClick = (event: MouseEvent<HTMLAnchorElement>, streamId: string) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
@@ -441,7 +455,13 @@ export function StreamSidebar({
     }
     const wide = typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 1280px)') : null
     const onWidth = () => {
-      if (wide && !wide.matches) setExpand('closed')
+      if (!wide || wide.matches) return
+      // Expand is unavailable in the stacked layout. Return to a row that stays visible when folded.
+      const list = scrollerRef.current
+      const row = list?.querySelector<HTMLElement>('[aria-current="page"]') ?? list?.querySelector<HTMLElement>('[data-stream-row-id]')
+      const id = row?.dataset.streamRowId
+      expandPending.current.focus = id && panelRef.current?.contains(document.activeElement) ? { row: id } : null
+      setExpand('closed')
     }
     document.addEventListener('keydown', onKey, true)
     document.addEventListener('pointerdown', onDown, true)
