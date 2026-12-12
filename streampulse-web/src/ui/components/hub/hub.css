@@ -210,11 +210,7 @@
     transform: rotate(360deg);
   }
 }
-@keyframes hx-shimmer {
-  100% {
-    background-position: -200% 0;
-  }
-}
+
 
 /* card */
 .hubx .hx-card {
@@ -260,14 +256,12 @@
 /* skeletons */
 .hubx .hx-skel {
   border-radius: var(--radius);
-  background: linear-gradient(
+  --sc-loading-fill: linear-gradient(
     90deg,
     hsl(var(--muted) / 0.55) 0%,
     hsl(var(--muted) / 0.9) 50%,
     hsl(var(--muted) / 0.55) 100%
   );
-  background-size: 200% 100%;
-  animation: hx-shimmer 1.4s ease-in-out infinite;
 }
 
 /* empty state */

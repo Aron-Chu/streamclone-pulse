@@ -423,9 +423,7 @@ p.recap-archived {
 
 .analytics-route-fallback__skeleton-line,
 .analytics-route-fallback__skeleton-chart {
-  background: linear-gradient(90deg, rgb(255 255 255 / 5%), rgb(255 255 255 / 10%), rgb(255 255 255 / 5%));
-  background-size: 200% 100%;
-  animation: analytics-route-fallback-shimmer 1.4s ease-in-out infinite;
+  --sc-loading-fill: linear-gradient(90deg, rgb(255 255 255 / 5%), rgb(255 255 255 / 10%), rgb(255 255 255 / 5%));
 }
 
 .analytics-route-fallback__skeleton-line {
@@ -462,9 +460,34 @@ p.recap-archived {
 .analytics-route-fallback__skeleton-chart span:nth-child(5) { height: 60%; }
 .analytics-route-fallback__skeleton-chart span:nth-child(6) { height: 88%; }
 
-@keyframes analytics-route-fallback-shimmer {
-  from { background-position: 100% 0; }
-  to { background-position: -100% 0; }
+/* Move one clipped gradient over a static box. Stop after three sweeps even on a stalled read. */
+:is(.analytics-route-fallback__skeleton-line, .analytics-route-fallback__skeleton-chart, .sc-skeleton,
+    .hx-skel, .sc-loading-skeleton, .nc-library .nc-skel span, .nc-library .nc-skel-player) {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+:is(.analytics-route-fallback__skeleton-line, .analytics-route-fallback__skeleton-chart, .sc-skeleton,
+    .hx-skel, .sc-loading-skeleton, .nc-library .nc-skel span, .nc-library .nc-skel-player)::before {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  z-index: -1;
+  inset: 0 auto 0 0;
+  width: 300%;
+  background: var(--sc-loading-fill);
+  background-size: 66.66667% 100%;
+  animation: sc-loading-sweep var(--sc-loading-timing, 1.4s ease-in-out) 3;
+}
+@keyframes sc-loading-sweep {
+  from { transform: translateX(-66.66667%); }
+  to { transform: translateX(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.analytics-route-fallback__skeleton-line, .analytics-route-fallback__skeleton-chart, .sc-skeleton,
+      .hx-skel, .sc-loading-skeleton, .nc-library .nc-skel span, .nc-library .nc-skel-player)::before {
+    animation: none;
+  }
 }
 
 @keyframes analytics-route-fallback-spin {

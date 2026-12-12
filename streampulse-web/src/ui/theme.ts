@@ -34,10 +34,6 @@ export const shadowStyles = `
     from { opacity: 0; transform: translateY(8px) scale(0.98); }
     to { opacity: 1; transform: translateY(0) scale(1); }
   }
-  @keyframes shimmer {
-    0% { background-position: -200% 0; }
-    100% { background-position: 200% 0; }
-  }
   @keyframes live-ping {
     0%, 100% { transform: scale(1); opacity: 1; }
     50% { transform: scale(1.35); opacity: 0.55; }
@@ -50,10 +46,5 @@ export const shadowStyles = `
     }
   }
   .pulse-animate-in { animation: pulse-in 0.35s cubic-bezier(0.22, 1, 0.36, 1) both; }
-  .pulse-shimmer {
-    background: linear-gradient(90deg, ${theme.panel} 0%, rgba(139, 92, 246, 0.18) 50%, ${theme.panel} 100%);
-    background-size: 200% 100%;
-    animation: shimmer 2.2s ease-in-out infinite;
-  }
   .pulse-live-dot { animation: live-ping 1.8s ease-in-out infinite; }
 `

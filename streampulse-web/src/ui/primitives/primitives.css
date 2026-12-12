@@ -369,23 +369,15 @@
 .sc-skeleton {
   display: block;
   border-radius: var(--sc-radius);
-  background: linear-gradient(
+  --sc-loading-fill: linear-gradient(
     90deg,
     hsl(var(--sc-secondary) / 0.45) 25%,
     hsl(var(--sc-muted) / 0.75) 37%,
     hsl(var(--sc-secondary) / 0.45) 63%
   );
-  background-size: 400% 100%;
-  animation: sc-shimmer 1.4s ease infinite;
+  --sc-loading-timing: 1.4s ease;
 }
-@keyframes sc-shimmer {
-  0% {
-    background-position: 100% 50%;
-  }
-  100% {
-    background-position: 0 50%;
-  }
-}
+
 @media (prefers-reduced-motion: reduce) {
   .sc-skeleton {
     animation: none;
