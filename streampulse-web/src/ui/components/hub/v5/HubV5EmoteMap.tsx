@@ -1873,7 +1873,7 @@ export function HubV5EmoteMap({
           fresh={fresh}
           intervalWindow={intervalWindow}
           wide={Boolean(lockSlot)}
-          after={<div className="hv5-el-foot"><Link to="/analytics/moments">Open in Moments →</Link></div>}
+          after={<div className="hv5-el-foot"><Link to={`/analytics/moments?emote=${encodeURIComponent(selected.e.name)}`}>Open in Moments →</Link></div>}
         />
       </>
     )

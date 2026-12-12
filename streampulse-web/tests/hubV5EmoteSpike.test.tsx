@@ -163,7 +163,7 @@ describe('a clicked emote: when it’s used (1C, emote lock board, 7 Dec)', () =
     expect(container.querySelector('.hv5-el-busy')!.textContent).toBe(`Busiest ${busiest} · 10/min, outlined in the rows`)
     expect(screen.getByRole('button', { name: 'Clear' }).querySelector('svg.hv5-ico')!.getAttribute('aria-hidden')).toBe('true')
     // the chats that drove it sit behind one link now, and nothing reads an interval's streams
-    expect(screen.getByRole('link', { name: 'Open in Moments →' }).getAttribute('href')).toBe('/analytics/moments')
+    expect(screen.getByRole('link', { name: 'Open in Moments →' }).getAttribute('href')).toBe('/analytics/moments?emote=Pog')
     expect(container.querySelector('svg.hv5-es-bars, .hv5-es-rows')).toBeNull()
     expect(requestHubBucketMoments).not.toHaveBeenCalled()
   })
