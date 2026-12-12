@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <a href="https://streampulse.stream">網站</a> ·
+  <a href="https://streampulse.stream/zh-tw">網站</a> ·
   <a href="https://streampulse.stream/analytics">Hub</a> ·
   <a href="https://streampulse.stream/help">說明</a> ·
   <a href="https://streampulse.stream/discord">Discord</a>

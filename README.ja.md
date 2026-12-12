@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <a href="https://streampulse.stream">ウェブサイト</a> ·
+  <a href="https://streampulse.stream/ja">ウェブサイト</a> ·
   <a href="https://streampulse.stream/analytics">Hub</a> ·
   <a href="https://streampulse.stream/help">ヘルプ</a> ·
   <a href="https://streampulse.stream/discord">Discord</a>
