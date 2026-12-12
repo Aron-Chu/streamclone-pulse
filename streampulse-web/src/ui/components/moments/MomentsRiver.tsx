@@ -816,7 +816,9 @@ export function MomentsRiver({ avatar, liveSheet }: { avatar: Avatar; liveSheet:
   const categoryId = gameValue(params.get('categoryId'))
   const legacyGame = categoryId ? '' : params.get('archiveGame') || params.get('category') || ''
   const order: Order = params.get('order') === 'newest' ? 'newest' : 'biggest'
-  const [search, setSearch] = useState('')
+  // Use the emote link as a loaded-results search. Keep typed searches out of URLs.
+  const [typedSearch, setSearch] = useState('')
+  const search = params.get('emote') ?? typedSearch
   const query = search.trim().toLowerCase()
 
   const retention = useRankedRetention(true, creator)
@@ -1182,7 +1184,10 @@ export function MomentsRiver({ avatar, liveSheet }: { avatar: Avatar; liveSheet:
   const chips = <GameChips facets={facets} slots={slots} categoryId={categoryId} total={chipRead?.data?.eligibility.totalDetections ?? null} month={chipMonth} asked={Boolean(legacyGame)}
     onGame={value => update({ categoryId: value || null, archiveGame: null, pick: null })} />
   const searchBox = <label className="mr-search"><Search size={16} aria-hidden="true" />
-    <input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder={phone ? 'Search moments' : 'Search channel, game or emote'}
+    <input type="search" value={search} onChange={event => {
+      setSearch(event.target.value)
+      if (params.has('emote')) update({ emote: null })
+    }} placeholder={phone ? 'Search moments' : 'Search channel, game or emote'}
       aria-label="Search the loaded moments by channel, game or emote" /></label>
   const creatorPill = creator ? <button type="button" className="mr-creator" aria-label={`Show every channel, not only ${creator}`} onClick={() => update({ scope: null, creator: null, pick: null })}>
     Only {creator}<X size={14} aria-hidden="true" /></button> : null
