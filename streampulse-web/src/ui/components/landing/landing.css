@@ -1040,6 +1040,11 @@
   .sl-fx { display: none; }
   /* Nothing moves, so there is nothing to pause. */
   .sl-ticker__pause { display: none; }
+  /* The label can be wider than the English estimate. Static values start after it. */
+  .sl-ticker { display: flex; align-items: stretch; }
+  .sl-ticker__lbl { position: static; flex: none; min-width: 0; max-width: 50%; overflow-wrap: anywhere; }
+  .sl-ticker__marquee { min-width: 0; padding-inline: 0.75rem; overflow-x: auto; scrollbar-width: none; }
+  .sl-ticker__track + .sl-ticker__track { display: none; }
   [data-reveal] { opacity: 1; transform: none; }
 }
 
