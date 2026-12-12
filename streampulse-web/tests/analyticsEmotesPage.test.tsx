@@ -223,7 +223,7 @@ describe('sharing a lock', () => {
     fireEvent.click(tiles().find((t) => t.getAttribute('aria-label')?.includes('DinoDance'))!)
     await waitFor(() => expect(url()).toBe('?window=24h&emote=DinoDance#emotes'))
     expect(within(map()).getByRole('searchbox')).toHaveProperty('value', '')
-    fireEvent.click(screen.getByRole('button', { name: 'Back', exact: true }))
+    fireEvent.click(screen.getByRole('button', { name: /^Back$/ }))
     await waitFor(() => expect(lock().querySelector('.hv5-el-ti')?.textContent).toMatch(/^KEKW/))
     expect(url()).toBe('?emote=KEKW')
   })
