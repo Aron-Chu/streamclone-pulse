@@ -33,6 +33,12 @@ const LandingBesideChat = lazy(() => import('../../ui/components/landing/besideC
 
 const NO_LIVE: readonly HubLiveChannel[] = []
 
+// Leave cold marketing visits alone. Start the route chunk on deliberate navigation intent.
+function prepareHub() {
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
+  if (!connection?.saveData) void import('../analytics/AnalyticsHubV5Page').catch(() => undefined)
+}
+
 /**
  * Docks the hero's search in the header once the field has gone up under it, as the hub's
  * hero does with its bar (HubV5Hero): the header then shows the same box (HubV5DockSearch).
@@ -166,7 +172,8 @@ function Hero({
         <div className="sl-hero__actions">
           <InstallCta className={buttonClass('default', 'lg')} data-cta="chrome-install-hero" icon="mark" />
           {/* a phone leads with this one, filled, and no install button (P1, 11-02; landing.css) */}
-          <Link to="/analytics" className={buttonClass('outline', 'lg', { className: 'sl-hero__hub' })} onClick={() => capturePublicCta('open_analytics')}>
+          <Link to="/analytics" className={buttonClass('outline', 'lg', { className: 'sl-hero__hub' })}
+            onPointerEnter={prepareHub} onFocus={prepareHub} onClick={() => capturePublicCta('open_analytics')}>
             <LineChart size={17} aria-hidden="true" />
             Open the Hub
             <ArrowRight size={16} aria-hidden="true" />
