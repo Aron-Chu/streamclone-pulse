@@ -137,9 +137,10 @@ const server = await createServer({
   server: { middlewareMode: true, watch: null }, appType: 'custom',
 })
 let prerenderPublicPage, GROWTH_PAGES, GITHUB_REPO_URL, renderAccountShell, resolvePageMetadata
-let LOCALIZED_PAGES, pageAlternates, pageLocale
+let LOCALIZED_PAGES, pageAlternates, pageLocale, siteConfig
 try {
   ;({ prerenderPublicPage, GROWTH_PAGES } = await server.ssrLoadModule('/src/prerender.tsx'))
+  siteConfig = await server.ssrLoadModule('/src/lib/publicSiteConfig.ts')
   ;({ GITHUB_REPO_URL } = await server.ssrLoadModule('/src/lib/externalLinks.ts'))
   ;({ renderAccountShell } = await server.ssrLoadModule(accountShellId))
   ;({ resolvePageMetadata } = await server.ssrLoadModule('/src/lib/pageMetadata.ts'))
@@ -305,9 +306,9 @@ if (!releasedVersion) throw new Error('src/shared/release-notes.json names no re
 
 // The extension's store listings, which the home page's structured data names as the same product.
 const storeListings = [
-  'https://chromewebstore.google.com/detail/streampulse/nifgoonpcgmdhiffcpmhndjgkgahnelg',
-  'https://addons.mozilla.org/en-US/firefox/addon/streampulse/',
-  'https://microsoftedge.microsoft.com/addons/detail/streampulse-twitch-chat-/cnakgkalmjbhelabgjkbinlgjeflebjd',
+  siteConfig.CHROME_WEB_STORE_LISTING_URL,
+  siteConfig.FIREFOX_ADDONS_LISTING_URL,
+  siteConfig.EDGE_ADDONS_LISTING_URL,
 ]
 
 function escapeAttribute(value) {
@@ -405,7 +406,11 @@ function renderShell(metadata) {
     }
   }
   const path = metadata.rootPath ?? (metadata.path == null ? '/404' : `/${metadata.path}`)
-  const markup = `<div id="root" data-prerendered>${builtAssetPaths(metadata.markup ?? prerenderPublicPage(path))}</div>`
+  // Static rendering has no window. Use the same closed set of page categories as the browser.
+  const category = siteConfig.storeLinkPageForPath(path)
+  const body = builtAssetPaths(metadata.markup ?? prerenderPublicPage(path))
+    .replaceAll(escapeAttribute(siteConfig.chromeWebStoreUrlForPage('home')), escapeAttribute(siteConfig.chromeWebStoreUrlForPage(category)))
+  const markup = `<div id="root" data-prerendered>${body}</div>`
   const boundary = /<!--public-root:start-->[\s\S]*?<!--public-root:end-->/
   if (!boundary.test(html)) throw new Error('Missing public root markers: run Vite build before prerender')
   return html.replace(boundary, () => `<!--public-root:start-->${markup}<!--public-root:end-->`)
