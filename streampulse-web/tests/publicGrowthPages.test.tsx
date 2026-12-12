@@ -22,6 +22,20 @@ function build() {
   fireEvent.click(screen.getByRole('button', { name: 'Build timestamp link' }))
 }
 describe('public timestamp tool', () => {
+  it('keeps a temporary list of distinct clean links in selection order', () => {
+    tool(); build()
+    fireEvent.click(screen.getByText('Add to replay list'))
+    expect(screen.getByText('Added to list').closest('button')?.disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText('Start time'), { target: { value: '45' } })
+    fireEvent.click(screen.getByText('Build timestamp link'))
+    fireEvent.click(screen.getByText('Add to replay list'))
+    const sheet = screen.getByLabelText<HTMLTextAreaElement>('Links for your editor')
+    expect(sheet.value.split('\n')).toEqual(['https://www.twitch.tv/videos/2916038039?t=1h23m45s', 'https://www.twitch.tv/videos/2916038039?t=0h0m45s'])
+    fireEvent.click(screen.getByText('Remove last link'))
+    expect(sheet.value).toContain('1h23m45s')
+    fireEvent.click(screen.getByText('Remove last link'))
+    expect(sheet.isConnected).toBe(false)
+  })
   it('offers a reversible lead-in, clamped to the beginning, without another build event', () => {
     tool(); build()
     const url = () => screen.getByLabelText<HTMLInputElement>('Timestamped Twitch link').value

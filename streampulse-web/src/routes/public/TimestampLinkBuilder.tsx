@@ -57,6 +57,7 @@ export function TimestampLinkBuilder({ copy: words = ENGLISH_TIMESTAMP_BUILDER_C
     ? buildTwitchTimestampLink(exact.videoId, String(Math.max(0, exact.seconds - 10))) : exact
   const [copyStatus, setCopyStatus] = useState('')
   const [hasCopied, setHasCopied] = useState(false)
+  const [reel, setReel] = useState<string[]>([])
   const copyButton = useRef<HTMLButtonElement>(null)
   const videoInput = useRef<HTMLInputElement>(null)
   const timeInput = useRef<HTMLInputElement>(null)
@@ -118,9 +119,26 @@ export function TimestampLinkBuilder({ copy: words = ENGLISH_TIMESTAMP_BUILDER_C
       <input ref={output} id="timestamp-result" readOnly value={result.url} onFocus={event => event.currentTarget.select()} />
       <div className="public-document__actions"><button ref={copyButton} type="button" className="btn btn-secondary" onClick={copy}>{words.copy}</button>
         <a className="btn btn-secondary" href={result.url} target="_blank" rel="noopener noreferrer">{words.open}</a></div>
+      {words === ENGLISH_TIMESTAMP_BUILDER_COPY &&
+        <button type="button" className="btn btn-secondary" disabled={reel.includes(result.url) || reel.length >= 12}
+          onClick={() => setReel([...reel, result.url])}>
+          {reel.includes(result.url) ? 'Added to list' : reel.length >= 12 ? 'List full' : 'Add to replay list'}
+        </button>}
       <p role="status">{copyStatus}</p>
       <p>{words.resultNote}</p>
     </section> : null}
+    {words === ENGLISH_TIMESTAMP_BUILDER_COPY && reel.length > 0 &&
+      <section className="timestamp-result" aria-label="Replay list">
+        <h2>Replay list ({reel.length}/12)</h2>
+        <p>Build another link to add it here. Copy the list before leaving this page.</p>
+        <label htmlFor="replay-list">Links for your editor</label>
+        <textarea id="replay-list" rows={Math.min(reel.length * 2, 8)} readOnly
+          value={reel.join('\n')} onFocus={event => event.currentTarget.select()} />
+        <button type="button" className="btn btn-secondary" onClick={() => {
+          setReel(reel.slice(0, -1))
+          if (reel.length === 1) (output.current ?? timeInput.current)?.focus()
+        }}>Remove last link</button>
+      </section>}
     {feedback && hasCopied ? <TimestampToolFeedback returnFocus={() => (copyButton.current ?? videoInput.current)?.focus()} /> : null}
   </section>
 }
