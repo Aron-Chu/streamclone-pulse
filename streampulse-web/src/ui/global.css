@@ -636,3 +636,18 @@ p.recap-archived {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* The public footer also appears outside .app-shell. Keep an outline in forced colors. */
+.app-footer :is(a,button,summary):focus-visible,
+.site-header__brand:focus-visible, .site-header__link:focus-visible,
+.hv5-field:focus-within, .sp-landing .sl-try__chip:focus-visible {
+  outline: 2px solid #5eead4;
+  outline-offset: 2px;
+}
+@media (forced-colors: active) {
+  .sc-btn:focus-visible, .app-shell .sc-btn:focus-visible { outline: 2px solid ButtonText; }
+}
+@media (pointer: coarse) {
+  .app-footer .app-footer__links :is(a,button,summary), .app-footer .app-footer__brand,
+  .sp-landing .sl-try__chip, .site-menu :is(a,button) { min-block-size: 44px; }
+}
