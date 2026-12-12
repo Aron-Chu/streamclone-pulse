@@ -422,7 +422,17 @@ function renderShell(metadata) {
   const category = siteConfig.storeLinkPageForPath(path)
   const body = builtAssetPaths(metadata.markup ?? prerenderPublicPage(path))
     .replaceAll(escapeAttribute(siteConfig.chromeWebStoreUrlForPage('home')), escapeAttribute(siteConfig.chromeWebStoreUrlForPage(category)))
-  const markup = `<div id="root" data-prerendered>${body}</div>`
+  // Only approved, unexpired recap records. Preserve the source date and link even without JavaScript.
+  const includeSample = /^(?:1|on)$/.test(process.env.VITE_PUBLIC_RECAP_EXAMPLE ?? '')
+  const sample = includeSample && !metadata.rootPath && hubDocument
+    ? pilotPages.filter(p => p.topEmotes.length).sort((a,b) => b.startedAt.localeCompare(a.startedAt))[0] : null
+  let content = body
+  if (sample) {
+    const emote = sample.topEmotes[0]
+    const source = `<aside class="public-document" aria-label="Reviewed example"><p>From the archive · ${escapeAttribute(sample.startedAt.slice(0,10))} UTC</p><p>${escapeAttribute(sample.displayName)} · ${escapeAttribute(emote.code)} appeared ${emote.count.toLocaleString('en-US')} times in the measured data. <a href="${escapeAttribute(sample.path)}">Read the chat recap</a></p></aside>`
+    content = body.replace('</main>', () => source + '</main>')
+  }
+  const markup = `<div id="root" data-prerendered>${content}</div>`
   const boundary = /<!--public-root:start-->[\s\S]*?<!--public-root:end-->/
   if (!boundary.test(html)) throw new Error('Missing public root markers: run Vite build before prerender')
   return html.replace(boundary, () => `<!--public-root:start-->${markup}<!--public-root:end-->`)

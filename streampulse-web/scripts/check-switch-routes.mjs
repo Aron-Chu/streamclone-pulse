@@ -41,6 +41,7 @@ export const SWITCHES = Object.freeze([
   // The read-only Moment page reads the public stream and recap routes the stream page already uses; both need a stream id to probe.
   { name: 'VITE_PUBLIC_MOMENT_PAGE', on: ON_OR_ONE, source: 'src/lib/momentPageFlag.ts, src/lib/momentReads.ts', routes: [], note: 'no route to check: reads the public stream and recap routes the stream page uses today; a live Moment\'s Up next also reads /v1/public/moments only when VITE_PUBLIC_MOMENTS_FEED is on' },
   // The Emotes page reads the hub's own public routes, which the Hub already needs live.
+  { name: 'VITE_PUBLIC_RECAP_EXAMPLE', on: ON_OR_ONE, source: 'scripts/prerender.mjs', routes: [], note: 'no route to check: approved local recap records only' },
   { name: 'VITE_PUBLIC_EMOTES_PAGE', on: ON_OR_ONE, source: 'src/lib/emotesPageFlag.ts, src/routes/analytics/AnalyticsEmotesPage.tsx', routes: [], note: 'no route to check: reads /v1/public/hub and /v1/public/hub/emote-where, which the Hub uses today' },
   // The Hub's live wire and the session layout only rearrange data their pages already read.
   { name: 'VITE_PUBLIC_HUB_WIRE', on: ON_OR_ONE, source: 'src/lib/hubWireFlag.ts, src/routes/analytics/AnalyticsHubV5Page.tsx', routes: [], note: 'no route to check: the wire lists the Top moments and Picking up rows the Hub reads today' },
