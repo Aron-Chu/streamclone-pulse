@@ -87,6 +87,13 @@
      them (review, 30 Nov). The second selector outranks the site-wide 6rem on headings and sections. */
   .doc__main [id], .app-shell .doc__main :is(section, h2, h3)[id] { scroll-margin-top: calc(56px + 4.5rem); }
 }
+/* At the same breakpoint the site header scrolls away. Only the chip row stays pinned. */
+@media (max-width: 719px) {
+  .doc__rail { top: 0; }
+  .doc__main [id], .app-shell .doc__main :is(section, h2, h3)[id] { scroll-margin-top: 4.5rem; }
+  .doc__rail > ol > li > a:focus-visible { outline: 2px solid #c4b5fd; outline-offset: -2px; }
+}
+
 /* .app-main's side padding drops to .75rem here (global.css), so the chip row bleeds by that much. */
 @media (max-width: 560px) {
   .doc__rail { margin-inline: -0.75rem; padding-inline: 0.75rem; }

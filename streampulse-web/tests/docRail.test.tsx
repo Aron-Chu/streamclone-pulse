@@ -32,6 +32,19 @@ afterEach(() => {
 })
 
 describe('DocRail marked section', () => {
+  it('reveals the complete chip on keyboard focus without moving the document', () => {
+    render(<DocRail title="On this page" items={ITEMS} />)
+    const link = screen.getByRole('link', { name: 'Changes' })
+    const strip = link.closest('ol')!
+    Object.defineProperties(strip, { clientWidth: { value: 366 }, scrollWidth: { value: 413 } })
+    vi.spyOn(strip, 'getBoundingClientRect').mockReturnValue({ left: 12, right: 378 } as DOMRect)
+    vi.spyOn(link, 'getBoundingClientRect').mockReturnValue({ left: 361, right: 425 } as DOMRect)
+    const before = window.scrollY
+    link.focus()
+    expect(strip.scrollLeft).toBe(47)
+    expect(window.scrollY).toBe(before)
+  })
+
   it('marks the last section at the bottom of the page even when its heading stays below the read line', () => {
     layout({ intro: -900, data: 40, changes: 300 }, { scrollY: 1400, scrollHeight: 2000 })
     render(<DocRail title="On this page" items={ITEMS} />)
