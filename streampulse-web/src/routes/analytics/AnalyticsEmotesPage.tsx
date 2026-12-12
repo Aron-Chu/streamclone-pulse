@@ -19,7 +19,7 @@
  * tile reads the same on both pages.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { usePublicHubData } from '../../hooks/usePublicHubData'
 import { getBackendUrl } from '../../lib/apiClient'
 import { hubActivityBehindWords } from '../../lib/hubActivityFallbackLine'
@@ -127,12 +127,31 @@ export default function AnalyticsEmotesPage() {
   // A saved copy can be hours old: Trending says so, with the time its hour ends.
   const savedAt = hub.data && hub.loadSource === 'cache' ? hub.cachedAt : null
 
-  // A Trending row picks exactly its emote on the map (by id: two emotes can share a name); ?emote= (a link to
-  // one emote, by name) asks once, on open.
-  const [emoteFind, setEmoteFind] = useState<{ name: string; n: number; id?: string } | null>(() => {
-    const name = searchParams.get('emote')
-    return name ? { name, n: 1 } : null
-  })
+  // A shared URL or history navigation opens the matching lock. Updating that URL
+  // locally must not run Find again (a tile pick should not zoom the map).
+  const navigate = useNavigate()
+  const location = useLocation()
+  const name = searchParams.get('emote') ?? ''
+  const variant = searchParams.get('emoteVariant') ?? ''
+  const lastLink = useRef({ name, variant })
+  const [emoteFind, setEmoteFind] = useState<{ name: string; n: number; id?: string; variant?: string } | null>(
+    () => name ? { name, variant, n: 1 } : null,
+  )
+  useEffect(() => {
+    if (name === lastLink.current.name && variant === lastLink.current.variant) return
+    lastLink.current = { name, variant }
+    setEmoteFind((prev) => ({ name, variant, n: (prev?.n ?? 0) + 1 }))
+  }, [name, variant])
+  const syncLock = useCallback((picked: string, key: string) => {
+    if (name === picked && variant === key) return
+    const params = new URLSearchParams(searchParams)
+    if (picked) params.set('emote', picked)
+    else params.delete('emote')
+    if (key) params.set('emoteVariant', key)
+    else params.delete('emoteVariant')
+    lastLink.current = { name: picked, variant: key }
+    navigate({ search: params.toString(), hash: location.hash }, { replace: true, state: location.state })
+  }, [name, variant, searchParams, location.hash, location.state, navigate])
   // A row pointed at or focused rings its tile on the map once it has stayed there a moment. A ring re-draws every
   // tile and fades all the others, so rows sliding under a still mouse in a scroll must not ring each in turn.
   const [hintId, setHintId] = useState<string | null>(null)
@@ -277,6 +296,7 @@ export default function AnalyticsEmotesPage() {
             historyBehind={historyBehind}
             topEmotes={data.topEmotes}
             findRequest={emoteFind}
+            onLockChange={syncLock}
             lockSlot={lockSlot}
             hintId={hintId}
             providerSplit

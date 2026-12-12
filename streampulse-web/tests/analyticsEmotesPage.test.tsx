@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PublicHubState } from '../src/hooks/usePublicHubData'
 import { normalizePublicHub } from '../src/lib/publicHub'
@@ -201,6 +201,43 @@ describe('the Emotes page', () => {
     expect(within(map()).getByRole('searchbox', { name: 'Find emote on the map' })).toHaveProperty('value', 'LOL')
     // by name alone the map takes the most used "LOL": 7TV's
     expect(lock().querySelector('.hv5-el-ti')!.textContent).toMatch(/^LOL\s*7TV/)
+  })
+})
+
+describe('sharing a lock', () => {
+  function History() {
+    const location = useLocation()
+    const navigate = useNavigate()
+    return <><output data-testid="url">{location.search}{location.hash}</output><button onClick={() => navigate(-1)}>Back</button></>
+  }
+  function show(path: string) {
+    hubState.current = answered()
+    return render(<MemoryRouter initialEntries={['/analytics/emotes?emote=KEKW', path]} initialIndex={1}>
+      <AnalyticsEmotesPage /><History />
+    </MemoryRouter>)
+  }
+  const url = () => screen.getByTestId('url').textContent!
+
+  it('replaces a tile pick, preserves other parameters and the hash, and follows Back', async () => {
+    show('/analytics/emotes?window=24h#emotes')
+    fireEvent.click(tiles().find((t) => t.getAttribute('aria-label')?.includes('DinoDance'))!)
+    await waitFor(() => expect(url()).toBe('?window=24h&emote=DinoDance#emotes'))
+    expect(within(map()).getByRole('searchbox')).toHaveProperty('value', '')
+    fireEvent.click(screen.getByRole('button', { name: 'Back', exact: true }))
+    await waitFor(() => expect(lock().querySelector('.hv5-el-ti')?.textContent).toMatch(/^KEKW/))
+    expect(url()).toBe('?emote=KEKW')
+  })
+
+  it.each(['LOL', 'W'])('reopens the same Twitch %s on reload and removes only its keys on Clear', async (name) => {
+    const current = show('/analytics/emotes?other=kept')
+    fireEvent.click(row(new RegExp(`^${name}, Twitch, `)))
+    await waitFor(() => expect(url()).toContain(`&emote=${name}&emoteVariant=`))
+    const query = url()
+    current.unmount()
+    show('/analytics/emotes' + query)
+    await waitFor(() => expect(lock().querySelector('.hv5-el-ti')?.textContent).toBe(name + 'Twitch emote'))
+    fireEvent.click(lock().querySelector<HTMLElement>('.hv5-el-clear')!)
+    await waitFor(() => expect(url()).toBe('?other=kept'))
   })
 })
 

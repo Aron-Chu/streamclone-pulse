@@ -1018,6 +1018,14 @@ type ProviderPick = 'all' | EmoteField
 type MapColour = 'provider' | 'pace'
 const PACE_WHY_ID = 'hv5-emp-pace-why'
 
+// Distinguish same-name emotes (even from one provider) without putting an
+// image URL in the address. Only compare keys among exact matches by name.
+function emoteVariant(id: string): string {
+  let key = 0
+  for (let i = 0; i < id.length; i++) key = Math.imul(key, 31) + id.charCodeAt(i)
+  return (key >>> 0).toString(36)
+}
+
 export function HubV5EmoteMap({
   points,
   bucketMinutes,
@@ -1030,6 +1038,7 @@ export function HubV5EmoteMap({
   historyBehind,
   topEmotes,
   findRequest,
+  onLockChange,
   game = null,
   lockSlot = null,
   hintId = null,
@@ -1060,7 +1069,9 @@ export function HubV5EmoteMap({
    * The hub search's emote pick (3A): find it on the map once per n. With an `id` (the Emotes page's Trending rows) that
    * emote is the one found and selected, whatever else shares its name; the box still fills with its name.
    */
-  findRequest?: { name: string; n: number; id?: string } | null
+  findRequest?: { name: string; n: number; id?: string; variant?: string } | null
+  /** The Emotes page keeps the current lock in the address bar. */
+  onLockChange?: (name: string, variant: string) => void
   /** 2A: the game Where chat is filters by: the map rings the emotes that led a live moment in it. */
   game?: string | null
   /** 1A: the page's lock row. A locked emote opens there, across both columns, instead of under the map. */
@@ -1275,6 +1286,16 @@ export function HubV5EmoteMap({
   const selAgg = sel ? data?.byId.get(sel) : undefined
   // a picked hour keeps the lock on its emote while Play the day steps, even through an hour it was not used in
   const selected = selAgg && data && (rangeView || emoteMapValue(selAgg, view, data) > 0) ? selAgg : null
+  const lastLock = useRef<string | null>(null)
+  useEffect(() => {
+    const id = selected?.id ?? null
+    if (!onLockChange || lastLock.current === id) return
+    lastLock.current = id
+    const name = selected?.e.name ?? ''
+    // One-letter names cannot be reopened through the ordinary fuzzy finder.
+    const needsKey = name.length < 2 || data?.emotes.some((a) => a.id !== id && a.e.name === name)
+    onLockChange(name, id && needsKey ? emoteVariant(id) : '')
+  }, [selected, data, onLockChange])
   // 1C: its intervals as rows of real time, from the same points (gaps and refills included)
   const grid = useMemo(() => (selected && data ? emoteDayGrid(points, data, selected, view) : null), [points, data, selected, view])
   // 2A: a picked game rings the emotes that led a live moment in it, from the moments the page already has; tile sizes
@@ -1687,10 +1708,17 @@ export function HubV5EmoteMap({
    * The best match in this window; `pick` (Enter, the search key, the hub search) also selects it. A window that misses
    * widens to the whole answer only on a pick (E1, 11-02: its chip then switches); typing just says the whole answer has it.
    */
-  const runFind = (text: string, pick: boolean, exactId?: string): boolean => {
+  const runFind = (text: string, pick: boolean, exactId?: string, variant?: string): boolean => {
     if (!data) return false
     // an exact id names one emote, whatever its name matches; without one, the best match by name as before
-    const match = (rows: readonly { a: HubEmoteAgg; v: number }[]) => (exactId ? rows.find((x) => x.a.id === exactId) : findMapEmote(rows, text))?.a ?? null
+    const match = (rows: readonly { a: HubEmoteAgg; v: number }[]) => {
+      if (exactId) return rows.find((x) => x.a.id === exactId)?.a ?? null
+      if (variant) {
+        const hits = rows.filter(({ a }) => a.e.name === text && emoteVariant(a.id) === variant)
+        return hits.length === 1 ? hits[0]!.a : null
+      }
+      return findMapEmote(rows, text)?.a ?? null
+    }
     let hit = match(layout?.ranked ?? [])
     let from: HubEmoteWindow | undefined
     let wider = false
@@ -1764,8 +1792,14 @@ export function HubV5EmoteMap({
   useEffect(() => {
     if (!findRequest || findRequest.n === askedFind.current || !data || !layout) return
     askedFind.current = findRequest.n
+    if (!findRequest.name) {
+      clearFind()
+      setSel(null)
+      return
+    }
     setFindText(findRequest.name)
-    const hit = runFind(findRequest.name, true, findRequest.id)
+    const hit = runFind(findRequest.name, true, findRequest.id, findRequest.variant)
+    if (!hit && onLockChange) setSel(null)
     const behavior = reduce ? 'auto' : 'smooth'
     const sec = mapRef.current?.closest('section')
     // call 30: on the Emotes page with the lock under the map (a phone, with Trending stacked under it), a pick that
