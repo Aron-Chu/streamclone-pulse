@@ -132,6 +132,7 @@ export function createHeroBackdrop({ isSearchInput }: { isSearchInput: (target: 
         const was = stageVisible
         stageVisible = entries.some((e) => e.isIntersecting)
         if (stageVisible !== was) rain?.setVisible?.(stageVisible)
+        if (!stageVisible) stop()
         // Back on screen: time passed without frames, so each layer draws afresh once.
         if (stageVisible && !was) {
           pointerDirty = true
@@ -210,15 +211,15 @@ export function createHeroBackdrop({ isSearchInput }: { isSearchInput: (target: 
       rain?.tick(now, dt)
       for (const p of stageParts) p.tick(now, dt)
     }
-    if (reduced && !rain) {
-      // Nothing moves under reduced motion, so no frame loop: a frame a second keeps the labels current, and
-      // the pointer or a scroll asks for one at once.
-      last = 0
-      slow = window.setTimeout(start, 1000)
-    } else if (needsFrames(now)) plan()
-    // Otherwise nothing on screen needs script: the loop sleeps until the pointer, the search, a moment, a resize or
-    // the hero coming back on screen wakes it.
-    else last = 0
+    if (!reduced && needsFrames(now)) {
+      plan()
+      return
+    }
+    // The same timer serves the next chat line or sweep. Input, a moment or a rebuild can wake us earlier.
+    last = 0
+    if (!stageVisible || reduced) return
+    const wait = Math.min(...stageParts.map((part) => part.wakeIn?.(now) ?? Infinity))
+    if (Number.isFinite(wait)) slow = window.setTimeout(start, Math.max(0, now + wait - performance.now()))
   }
 
   /** A layer on screen still moving from script, or one that cannot say. */
@@ -230,7 +231,7 @@ export function createHeroBackdrop({ isSearchInput }: { isSearchInput: (target: 
 
   let disposed = false
 
-  const running = () => !disposed && !document.hidden && !!(rain || stageParts.length)
+  const running = () => !disposed && stageVisible && !document.hidden && !!(rain || stageParts.length)
 
   /** A display frame now, whatever the pace: the pointer moved, the tab came back, the loop starts. */
   function start() {
