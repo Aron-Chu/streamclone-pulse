@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useLocation } from 'react-router-dom'
-import { Menu, X } from 'lucide-react'
+import { ChromeGlyph } from './ChromeGlyph'
 import { SiteLanguagePicker } from './SiteLanguagePicker'
 import { BrandMark } from './BrandMark'
 import { DiscordMark } from './DiscordMark'
@@ -213,7 +213,7 @@ function SiteMenu({ discord, pathname }: { discord: string | null; pathname: str
         aria-controls={open ? panelId : undefined}
         onClick={() => setOpen((value) => !value)}
       >
-        <Menu size={18} aria-hidden="true" />
+        <ChromeGlyph name="Menu" size={18} />
         <span className="site-header__menu-label">{chrome.menu}</span>
       </button>
       {open
@@ -224,7 +224,7 @@ function SiteMenu({ discord, pathname }: { discord: string | null; pathname: str
                 <div className="site-menu__head">
                   <p id={titleId} className="site-menu__title">StreamPulse</p>
                   <button type="button" className="site-menu__close" aria-label={chrome.closeMenu} onClick={closeBack}>
-                    <X size={18} aria-hidden="true" />
+                    <ChromeGlyph name="X" size={18} />
                     <span>{chrome.close}</span>
                   </button>
                 </div>

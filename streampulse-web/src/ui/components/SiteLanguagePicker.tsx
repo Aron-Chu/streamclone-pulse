@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { ArrowRight, Check, ChevronDown, Globe } from 'lucide-react'
+import { ChromeGlyph } from './ChromeGlyph'
 import { LANGUAGE_WORDS } from '../../lib/siteLanguageWords'
 import { isTranslatedPath, localizedPath, SITE_LOCALES, splitLocalePath, type SiteLocale } from '../../lib/siteLocales'
 import './SiteLanguagePicker.css'
@@ -56,10 +56,10 @@ export function SiteLanguagePicker() {
       }}
     >
       <summary ref={summary} className="language-picker__button" aria-label={`${words.language}: ${currentName}`}>
-        <Globe size={16} aria-hidden="true" />
+        <ChromeGlyph name="Globe" size={16} />
         <span>{words.language}</span>
         <span lang={current}>{currentName}</span>
-        <ChevronDown className="language-picker__chevron" size={14} aria-hidden="true" />
+        <ChromeGlyph name="ChevronDown" className="language-picker__chevron" size={14} />
       </summary>
       <div className="language-picker__menu">
         <p className="language-picker__head" lang={translated ? current : 'en'}>
@@ -73,7 +73,7 @@ export function SiteLanguagePicker() {
                   <span className="language-picker__row" aria-current="page" lang={code}>
                     <span className="language-picker__name">{name}</span>
                     {translated ? null : <span className="language-picker__hint" lang="en">this page</span>}
-                    <Check size={15} aria-hidden="true" />
+                    <ChromeGlyph name="Check" size={15} />
                   </span>
                 </li>
               )
@@ -91,7 +91,7 @@ export function SiteLanguagePicker() {
                   {english ? null : (
                     <>
                       <span className="language-picker__hint">{LANGUAGE_WORDS[code].home}</span>
-                      <ArrowRight size={15} aria-hidden="true" />
+                      <ChromeGlyph name="ArrowRight" size={15} />
                     </>
                   )}
                 </Link>
