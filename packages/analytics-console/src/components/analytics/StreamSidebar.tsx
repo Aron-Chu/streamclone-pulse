@@ -411,7 +411,15 @@ export function StreamSidebar({
     if ((expand === 'closing' || expand === 'closed') && want && want !== 'collapse') {
       expandPending.current.focus = null
       if (want === 'expand') return focusSoon(() => expandButtonRef.current)
-      return focusSoon(() => (scrollerRef.current ? streamRowById(scrollerRef.current, want.row) : null))
+      // A width change also reflows the chart above the list. Reveal the focused row
+      // after that first layout pass, including inside a clipped list.
+      const getRow = () => scrollerRef.current ? streamRowById(scrollerRef.current, want.row) : null
+      const stop = focusSoon(getRow)
+      const frame = requestAnimationFrame(() => {
+        const row = getRow()
+        if (row && row === document.activeElement) row.scrollIntoView?.({ block: 'center', behavior: 'instant' })
+      })
+      return () => { stop(); cancelAnimationFrame(frame) }
     }
     return undefined
   }, [expand, panelCovers])
