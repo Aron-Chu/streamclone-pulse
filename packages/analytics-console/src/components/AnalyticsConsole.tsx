@@ -2263,7 +2263,8 @@ export function AnalyticsConsole({
             <div
               className="min-w-0 space-y-4"
               data-awaiting-games={isLive && gamesQuery.isLoading && !chartGames.length || undefined}
-              data-awaiting-signals={isLive && showSessionSignalTape && !sessionSignals.length && recapQuery.isLoading || undefined}
+              data-awaiting-signals={(isLive || (layoutV2 && !sessionEnded)) && showSessionSignalTape
+                && !sessionSignals.length && recapQuery.isLoading || undefined}
             >
               <StreamQualityBanner
                 diagnosis={qualityDiagnosis}
