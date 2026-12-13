@@ -76,7 +76,11 @@ The backend that collects chat is a separate private repo. This one talks to it 
 
 </details>
 
-## Contributing
+## Ways to help
+
+- [Suggest a wallpaper](../../issues/new?template=wallpaper.yml) with a sketch or screenshot and a sentence about the design.
+- Review a README translation and suggest a more natural phrase.
+- [Report a bug](../../issues/new?template=bug_report.yml) with steps to reproduce it and a screenshot with personal details hidden.
 
 Issues and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md). Report security issues privately, as described in [SECURITY.md](SECURITY.md).
 

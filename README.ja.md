@@ -76,7 +76,11 @@ npm run build
 
 </details>
 
-## コントリビュート
+## 協力できること
+
+- スケッチかスクリーンショットに短い説明を添えて、[壁紙を提案する](../../issues/new?template=wallpaper.yml)。
+- README の翻訳を読み、より自然な表現を提案する。
+- 再現手順と個人情報を隠したスクリーンショットを添えて、[不具合を報告する](../../issues/new?template=bug_report.yml)。
 
 IssueやPull Requestを歓迎します。まずは [CONTRIBUTING.md](CONTRIBUTING.md)（英語）をお読みください。セキュリティ上の問題は、[SECURITY.md](SECURITY.md) に書かれた方法で非公開でご報告ください。
 
