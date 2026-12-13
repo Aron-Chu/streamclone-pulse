@@ -17,13 +17,12 @@ This is a ranked catalogue experience, not a second live feed and not client-sid
 - Make Today / All / Top the first useful view.
 - Support bounded exploration by exact category and period: Today, yesterday, this week, and a selectable custom range.
 - Restore category browsing with a visible gallery/facet row, including zero-result categories and an always-available reset.
-- Rank only measured public IRC detections using the existing backend scorer and a documented ranking version.
+- Rank only measured public chat peaks using the existing backend scorer and a documented ranking version.
 - Preserve exact detection identity, source verification, playback fallback, local Saved behavior, and stream timeline handoff.
 - Make coverage, freshness, partial measurement, unavailable service, empty results, and replay availability distinguishable.
 
 ### Non-goals
 
-- No new collector, autonomous ingest, VOD backfill, or browse-triggered materialization.
 - No client scoring, “top of loaded page” ranking, or score fabrication for records without a score.
 - No semantic merging of nearby detections, cross-stream deduplication, or editorial “best of” claims.
 - No clip creation, ReplayForge job creation, account-synced Saved state, or Twitch OAuth.
@@ -56,7 +55,7 @@ All query boundaries are UTC calendar boundaries, serialized as ISO dates. The d
 
 The initial release supports only the four periods above. A cross-month request is one server query and one snapshot, not two client month requests. Calendar day facts remain month+creator facts and must not be relabeled as category-filtered counts. If a known indexed-retention boundary exists and the request starts before it, the backend returns typed `discovery_out_of_retention`; if no boundary is available, an old-looking request remains healthy and may return an honest empty result.
 
-The public population is indexed public IRC streams with measured segment coverage, not all Twitch broadcasts. Missing minutes are gaps; measured zero is zero. Partial coverage is disclosed. A successful empty response means the indexed scope was read successfully and contains zero ranked records. HTTP 503 or an equivalent typed unavailable state means the catalogue cannot currently be trusted and must not render the empty state.
+The public population is indexed public streams with measured segment coverage, not all Twitch broadcasts. Missing minutes are gaps; measured zero is zero. Partial coverage is disclosed. A successful empty response means the indexed scope was read successfully and contains zero ranked records. HTTP 503 or an equivalent typed unavailable state means the catalogue cannot currently be trusted and must not render the empty state.
 
 ## 6. Ranking contract
 
@@ -106,14 +105,14 @@ The feature is disabled until migrations, projection, representative query-plan 
 3. The backend returns facets and the first ranked page from one read snapshot.
 4. Additional pages append only after explicit user action; polling or filter changes never reorder an actively reviewed selection silently.
 5. Selecting a row navigates using the existing exact identity fields. The detail view performs the existing source check and exact recap load, then offers the current Watch on Twitch, stream analytics, and ReplayForge handoff actions where independently authorized.
-6. Save writes only existing device-local Saved metadata. Browsing never creates a bookmark, backfill, collector request, or ReplayForge job.
+6. Save writes only existing device-local Saved metadata. Browsing never creates a bookmark, backfill, or ReplayForge job.
 
 ## 9. Error and loading states
 
 - **Loading:** reserve result and facet geometry; do not announce empty.
 - **Unavailable (503):** show catalogue unavailable, retry, and last-known freshness if present; do not show zero results.
 - **Empty (200 ready):** show scope-specific zero state with Reset and a way to broaden period/category.
-- **Partial coverage:** show indexed public IRC scope and measured-minute facts near the collection, not as an obscuring modal.
+- **Partial coverage:** show indexed coverage and measured-minute facts near the collection, not as an obscuring modal.
 - **Expired/changed cursor:** discard continuation only, retain loaded rows, and offer refresh.
 - **Malformed response:** fail closed as unavailable and report a bounded client error; do not salvage an untrusted rank.
 - **Replay pending/failed/unavailable:** use the existing selected-detail states and exact-source language.
@@ -123,7 +122,7 @@ The feature is disabled until migrations, projection, representative query-plan 
 1. **Contract reconciliation:** compare this design with current backend discovery WIP and release state; settle route/version, schema, score fields, range validation, generation behavior, and feature-flag wiring. Add no activation or deploy change.
 2. **Backend read path:** persist/serve ranking fields and eligibility from the existing projector/scorer, implement facets-before-pagination, bounded cross-month query, signed snapshot cursor, typed 503/empty states, and query-plan/scale tests.
 3. **Portal integration:** extend the existing discovery hook/types and `AnalyticsMomentsPage`; restore `MomentCategoryBrowser`; add URL state, reset, facets, ranked rows, continuation, and responsive/a11y states without another analytics mount.
-4. **Exact review regression:** retain source checks, selected detail, saved local behavior, stream timeline, and ReplayForge handoff tests; verify no row action triggers ingest/backfill/job creation.
+4. **Exact review regression:** retain source checks, selected detail, saved local behavior, stream timeline, and ReplayForge handoff tests; verify no row action triggers tracking or backfill/job creation.
 5. **Local evidence:** run focused Go and portal tests, `typecheck`, `build:ci`, overlap check, and the existing mocked discovery browser suite at 390/768/1440px. Database acceptance requires an isolated `TEST_DATABASE_URL` and is not replaced by unit tests.
 6. **Activation gate:** keep the read flag off until representative data/query plans, freshness, rate limits, payload size, cursor invalidation, and hosted 503/empty/ranked smoke evidence are recorded. Deployment and flag activation require separate authorization.
 
@@ -138,7 +137,7 @@ The feature is disabled until migrations, projection, representative query-plan 
 - Healthy empty, 503 unavailable, stale/partial coverage, malformed response, and retry states render distinct accessible UI.
 - Exact category is taken only from the event segment; unknown is never inferred from current stream metadata.
 - Existing selected detail verifies the exact source and never claims playback from rank or artwork; unavailable playback remains actionable but honest.
-- Saved remains device-local; browsing does not invoke ingest, backfill, Helix, or ReplayForge job creation.
+- Saved stays on the device. Browsing is read-only.
 - Portal overlap check passes with one analytics stack; responsive browser coverage passes at 390, 768, and 1440px without horizontal overflow.
 
 ## 12. Rollout gates and risks

@@ -1,7 +1,5 @@
 # Ranked Moments Explorer Implementation Plan
 
-Remaining readiness work is tracked in the [Ranked Moments Readiness continuation plan](2026-09-13-ranked-moments-readiness.md). It separates catalogue recovery, scoring calibration, release isolation, and explicitly authorized production verification; all future stages remain pending.
-
 ## Availability Correction: 2026-09-13
 
 This correction supersedes Task 5's bare-route Explore default until hosted
@@ -110,7 +108,7 @@ changed by this correction. Existing unrelated WIP was preserved.
 3. Select only eligible finite canonical scores for Top; return the persisted ranking version and score explanation. Refuse ranked mode when cross-stream comparability is not validated.
 4. Apply exact category predicates, including the mutually exclusive nullable missing-category predicate, then keyset paginate using the complete stable ordering key.
 5. Sign cursors with the existing shared generation/signing-key mechanism and bind all scope, snapshot, ranking-version, and ordering state. Return typed unavailable, out-of-retention, invalid cursor, and healthy empty responses.
-6. Enforce response byte/concurrency/rate guardrails using existing discovery limits. Ensure reads never materialize, call Helix, enqueue backfill, or start collectors.
+6. Keep discovery requests read-only and respect existing limits.
 7. Run focused Go unit tests and isolated PostgreSQL discovery acceptance when `TEST_DATABASE_URL` is available.
 
 ## Task 4: Add portal transport and state
@@ -131,7 +129,7 @@ changed by this correction. Existing unrelated WIP was preserved.
 2. Default Explore to Today / All categories / Top. Add accessible period/date controls, exact category controls, reset, facets, coverage/freshness disclosure, results, empty/unavailable/error states, and explicit Load more.
 3. Restore the visual category browser using backend facets. Keep selected zero categories, expose Unknown only through the mutually exclusive missing-category contract, and never derive facets from loaded rows.
 4. Preserve exact moment selection, source verification, replay fallback, stream timeline, Watch on Twitch, ReplayForge handoff, and device-local Saved behavior.
-5. Verify no browsing action triggers ingest, backfill, Helix, or ReplayForge job creation. Maintain one analytics mount and existing responsive list/card contract.
+5. Verify browsing is read-only. Maintain one analytics mount and the existing responsive list and card layout.
 6. Add mocked browser coverage at 390/768/1440px for defaults, period/category changes, facets, empty/unavailable, pagination, cursor refresh, exact detail, and Saved.
 
 ## Task 6: Verification and release gates

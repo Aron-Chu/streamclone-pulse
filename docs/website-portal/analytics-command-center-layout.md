@@ -113,7 +113,7 @@ cannot be reconstructed from the available responses.
 
 Source trace found a distinct mismatch path: Recent used retained detector peak
 counts while Sessions used the comparison's current minute counts. Recent now
-uses those same comparison counts when event minute, IRC binding, and rollup
+uses those same comparison counts when the event minute, stream and chart
 evidence match and both rates are finite/nonnegative. Zero remains measured data;
 missing or mismatched evidence retains the detector snapshot. Measured evidence
 identifies this verified-minute scope. This fixes a reproduced adapter mismatch;
@@ -270,7 +270,7 @@ ends disclose confirmation precision rather than claiming an exact end instant.
 Pool Wire continues to describe collection membership, never broadcast ends.
 Missing or disabled lifecycle serving leaves reactions available and labels
 stream events unavailable. Lifecycle cards link to exact stream analytics and
-have no reaction Save/Open moment actions. No new endpoint or collector is added.
+have no reaction Save/Open moment actions.
 
 Implementation is local; hosted lifecycle serving requires a backend release.
 Local regression coverage includes cancellation sharing, retry/backoff, cached
@@ -395,7 +395,7 @@ display order in Recent, stored-day results, Sessions and Saved; it is not a
 watchability rank or a global ordering. Navigation retains creator/day/month,
 filters and sort in the URL. Each selection performs the existing exact-source
 check and cancels obsolete detail work. No automatic preview, save, load-more,
-collection admission or clip publication is introduced.
+tracking request or clip publication is introduced.
 
 Controls stop at loaded boundaries without wrapping. An exact selected identity
 outside loaded matches stays readable, with both controls disabled; there is no
@@ -472,7 +472,7 @@ Year overview loads one bounded daily-summary response from
 `/v1/public/discovery/activity?year=YYYY[&login=...]`; it does not download a year
 of events. The existing global/creator scope remains separate from personal
 Saved. Day selection opens the matching month/day collection with unchanged exact
-moment identity and pagination. No billing, source lookup, collector or clip job
+moment identity and pagination. No billing, source lookup or clip job
 is triggered by reading a year.
 
 The heatmap uses24px cells, weekday/month axes, a discrete muted legend and the
@@ -617,7 +617,6 @@ This section supersedes the earlier Live Desk/Newsroom-first sidecar behavior be
 - Rows expose creator identity, measured event/time, activity bars, state-aware comparison/evidence, emotes and direct canonical/VOD actions. Older detections use a separate disclosure. Previously seen identities remain remembered within a bounded30-minute history; NEW badges are limited to healthy network updates. Missing profile images use the existing bounded identity cache, not per-row analytics requests.
 - Cards use flat site tokens with measured imagery and profile pictures. The shared rail must not clip content or introduce an independent scroll container. Newsroom retains Copy link, Analytics and Watch actions on detail.
 - A recoverable historical hub read failure may make one recent-window recovery read. It preserves live health and labels the requested versus served range explicitly; no 30-minute response is represented as complete 24-hour history. Auth failures and rate limiting cannot trigger recovery fan-out. Both reads failing retain a measured snapshot, or fall back to labeled aggregate stats on cold load.
-- No change to IRC capacity, deployed collectors, production data or ReplayForge activation is part of this UI repair.
 
 ## Previous Pulse Newsroom sidecar contract (2026-08; superseded where noted above)
 
@@ -790,7 +789,7 @@ Show on chart remain independent, and Show on chart requires a loaded bucket.
 Reviews opened from Live Wire or shared links retain an exact result-row focus
 target for Back when that detection exists in the loaded collection.
 
-Owner-approved follow-up replaces the older-detection expanding stack with at most five visible, date-labeled detections and a Moments workspace link. A quiet30-minute window must not hide all older results or imply collector failure. Preserve exact chart selection and review/focus holds.
+Owner-approved follow-up replaces the older-detection expanding stack with at most five visible, date-labeled detections and a Moments workspace link. A quiet30-minute window must not hide all older results or suggest a service outage. Preserve exact chart selection and review/focus holds.
 
 Moments uses the available width for results until selection; selected desktop detail can load the official Twitch VOD iframe only after a verified source mapping and an explicit click. No autoplay, source substitution, clip creation or ReplayForge job admission. Below Twitch's400px minimum player width retain the external VOD action. The iframe origin is allowlisted narrowly in the existing CSP; no script/connect wildcard is added. Actual media playback remains a separate acceptance check from mock iframe-URL tests.
 

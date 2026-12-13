@@ -35,7 +35,7 @@ controlled selection.
 **Step 1: Add a minimal real hub fixture and render helper**
 
 Use `MemoryRouter`, `AnalyticsThemeProvider`, a two-row `network` feed, and
-`hubCorpusPipelineFixture`. Mock GSAP in the same shape as existing analytics
+a small test fixture. Mock GSAP in the same shape as existing analytics
 component tests.
 
 ```tsx

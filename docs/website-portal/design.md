@@ -15,10 +15,9 @@
 | Term | Meaning |
 |------|---------|
 | **Streamclone** | Public desktop Twitch replica (watch / HLS / chat / emotes) — **not** StreamPulse BFF after boundary split. |
-| **streampulse-backend** | Private StreamPulse Go API (extension BFF, portal BFF, ingest, hub). |
+| **StreamPulse API** | Supplies chart data to the extension and portal. |
 | **Streamclone Pulse** | Chrome MV3 extension — the live Twitch overlay. |
 | **StreamPulse** | This product: public website + user portal at `streampulse.stream`. |
-| **Hosted API** | `https://api.streampulse.stream` (Cloudflare Tunnel → **hosted-production-vps**; operator config in private **streampulse-ops**). |
 
 ### Decisions resolved in this design (the ambiguities)
 
@@ -96,112 +95,6 @@ StreamPulse is the **management, review, and setup layer** for the Streamclone P
 | Replacing / embedding Grafana publicly | Operator-private only. |
 | Client-side Pulse scoring | Backend peaks are source of truth. |
 | D1 for rollups/chat/corpus | Wrong store; Postgres owns it. |
-
----
-
-## 3. System architecture
-
-### 3.1 Request topology
-
-```text
-   ┌──────────────────────────────────────────────────────────────────────┐
-   │ Clients                                                                │
-   │  • Browser → streampulse.stream (static site + dashboard SPA)          │
-   │  • Streamclone Pulse extension → api.streampulse.stream                 │
-   └───────────────┬───────────────────────────────────────┬───────────────┘
-                   │ HTTPS                                   │ HTTPS
-                   ▼                                         ▼
-   ┌──────────────────────────────────────────────────────────────────────┐
-   │ Cloudflare edge                                                        │
-   │  DNS · TLS termination · WAF · per-IP rate limit · cache · Access      │
-   │   streampulse.stream      → Cloudflare Pages (static site + SPA)       │
-   │   api.streampulse.stream  → Cloudflare Tunnel (cloudflared)            │
-   │   grafana.streampulse.stream → Cloudflare Access (operator only)       │
-   │  [V2 optional] /v1/pulse/watchlist, /v1/pulse/clips → Worker + D1      │
-   └───────────────┬──────────────────────────────────────────────────────┘
-                   │ cloudflared tunnel (outbound from VPS; NO open ports)
-                   ▼
-   ┌──────────────────────────────────────────────────────────────────────┐
-   │ hosted-production-vps (docker compose)                                 │
-   │  Caddy :8090 (internal reverse proxy)                                  │
-   │    └─ analytics API (chi)    → BFF, bookmarks, recap, backfill, watch  │
-   │    └─ analytics-workers      → IRC collector, rollups, scoring,        │
-   │                                emote sync, backfill workers            │
-   │  Postgres  → streams, rollups, peaks, pulse_bookmarks, recap,          │
-   │              backfill jobs, pulse_watchlist (NEW, MVP)                  │
-   │  Redis     → BFF cache (12s), tracking pool + refcounts, rate buckets, │
-   │              backfill job progress                                     │
-   │  emote service · metadata · (video as needed)                          │
-   │  pulse profile: Prometheus + Grafana (PRIVATE)                         │
-   └──────────────────────────────────────────────────────────────────────┘
-```
-
-**Hub fanout (launch hardening):** portal poll cadence defaults to 45s; origin sends short `Cache-Control` on `/v1/public/hub`. Edge cache + WAF limits: [`hub-fanout-edge-cache.md`](hub-fanout-edge-cache.md).
-
-### 3.2 V2 optional Cloudflare Worker / D1 path
-
-```text
-Browser ─▶ Cloudflare Worker (edge) ─▶ D1 (users, devices, watchlist, clip_candidate_state)
-                  │
-                  └─▶ proxies/augments api.streampulse.stream for user-state reads
-   D1 holds ONLY tiny relational user state. Pulse data still comes from hosted-production-vps Postgres.
-```
-
-### 3.3 Why D1 is not used for rollups
-
-| Property | Rollups/chat (Postgres) | User state (D1, V2) |
-|----------|-------------------------|---------------------|
-| Write rate | High (per-minute per tracked channel) | Tiny (user actions) |
-| Volume | Large, growing corpus | Kilobytes per user |
-| Query shape | Time-series, joins, scoring | Key lookups |
-| Locality | Co-located with workers/IRC | Edge-friendly |
-| Verdict | **Postgres on hosted-production-vps** | **D1 fine in V2** |
-
-D1 is a small, edge-replicated SQLite — excellent for user/device/watchlist rows, wrong for high-write time-series. Rollups, raw/transient chat, peaks, recaps, and backfill state **never** go to D1.
-
----
-
-## 4. Deployment topology
-
-### 4.1 Hostnames
-
-| Hostname | Target | Auth | Notes |
-|----------|--------|------|-------|
-| `streampulse.stream` | Cloudflare Pages (static + SPA) | public | landing + dashboard bundle |
-| `api.streampulse.stream` | Cloudflare Tunnel → Caddy `:8090` | beta key (gated routes) | no open ports on VPS |
-| `grafana.streampulse.stream` | Cloudflare Access → Grafana | operator | never public, never indexed |
-| `app.streampulse.stream` | (deferred) | — | optional V2 split, see §21 |
-
-### 4.2 Environment (hosted mode, hosted-production-vps)
-
-Production values live in private **streampulse-ops** (never commit paths or values). Public repo examples below are illustrative only — not authoritative production config.
-
-| Var | Example | Purpose |
-|-----|---------|---------|
-| `PULSE_HOSTED_MODE` | `true` | Enables beta-key middleware on `/v1/extension/*` gated group. |
-| `PULSE_BETA_KEYS` | `KEY1,KEY2` | Comma-separated valid beta keys (`pulse_hosted.go`). |
-| `PULSE_MAX_ACTIVE_CHANNELS` | `500` | Global tracked-channel cap (tracking pool). |
-| `PULSE_MAX_BACKFILLS` | `10` | Global concurrent backfill cap. |
-| `PULSE_MAX_CHANNELS_PER_PRINCIPAL` | `10` | Per-beta-key watchlist/track cap. |
-| `PULSE_WATCH_RATE_PER_MIN` | `6` | Token-bucket limit for `/watch` per principal. |
-| `PULSE_BACKFILL_RATE_PER_HOUR` | `5` | Backfill enqueues per principal/hour. |
-| `SEVENTV_EVENTAPI_ENABLED` | `true` | Live 7TV EventAPI for emote freshness (server-side). |
-| `STREAMCLONE_VERSION` | `v0.2.9` | Surfaced in `/v1/extension/health`. |
-
-Cloudflare side (not in repo): tunnel credentials in `deploy/cloudflared/config.yml` (gitignored), `streampulse.stream` Pages project, Access policy for grafana/admin.
-
-### 4.3 Run modes
-
-| Mode | Backend URL | `PULSE_HOSTED_MODE` | Identity | Use |
-|------|-------------|---------------------|----------|-----|
-| **Portal dev (default)** | `https://api.streampulse.stream` | n/a (read-only public hub) | none | `npm run dev` in `streampulse-web` — no local stack required |
-| **Local backend (opt-in)** | `http://localhost:8081` | unset/false | none | `npm run dev:local` + `VITE_ALLOW_LOCAL_BACKEND=1`; **streampulse-backend** compose — not Streamclone `:8090` |
-| **Hosted beta** | `https://api.streampulse.stream` | `true` + beta keys | `betaKeyHash` | public beta on hosted-production-vps via Cloudflare |
-| **Corpus / analytics** | internal | n/a | operator | full Streamclone app + sync tooling, not StreamPulse-gated |
-
-Site build targets are switched via `VITE_BACKEND_URL` (default differs per mode); the dashboard also lets the user override at runtime for local dev.
-
-**Portal local dev runbook:** [local-dev-runbook.md](./local-dev-runbook.md) — hosted-first checklist, stale-Vite troubleshooting, hub poll defaults (45s).
 
 ---
 
@@ -349,7 +242,7 @@ For each page: purpose · components · API calls · states (loading/empty/error
 - **Purpose:** manage tracked channels.
 - **Components:** AddChannelInput, WatchlistTable(rows + status badge + always-track toggle + remove).
 - **API:** `GET/POST/DELETE /v1/pulse/watchlist`; `POST /v1/analytics/channels/{login}/watch` (gated, on add/always-track).
-- **States:** Loading → skeleton rows. Empty → "No channels yet". Error → inline retry per action. Unauthorized → prompt. **Cap reached** → disable add + "Channel limit reached (10)".
+- **States:** Show when sign-in is required or the watchlist is full.
 
 ### 6.6 Channel page — `/dashboard/c/:login`
 
@@ -389,7 +282,6 @@ For each page: purpose · components · API calls · states (loading/empty/error
 ### 6.11 Admin — `/admin`
 
 - **Purpose:** operator monitoring + controls.
-- **Components:** HealthCards, TrackedChannelTable(evict), BackfillJobsTable(cancel), AbuseTable(revoke).
 - **API:** `GET /v1/admin/*` (behind Cloudflare Access).
 - **States:** Loading → skeleton. Error → operator-facing detail. Unauthorized → 403 (Access blocks before app).
 
@@ -475,7 +367,7 @@ apiClient(path, opts)
 
 | Data | Interval | Window | Rule |
 |------|----------|--------|------|
-| Live channel pulse | ≥ 30s (jittered) | recent | Never faster than Redis BFF TTL (12s). |
+| Live channel pulse | ≥ 30s (jittered) | recent | Respect cache headers. |
 | Dashboard live band | 30s, staggered across channels | recent | Stagger to avoid burst; cap concurrent in-flight. |
 | Full timeline | on demand only | `window=full` | Explicit user action; never on poll. |
 | Backfill status | 2–3s while running | — | Stop at terminal status. |
@@ -509,122 +401,7 @@ apiClient(path, opts)
 
 ---
 
-## 9. Data model
-
-### 9.1 Existing Postgres (source of truth — read, do not duplicate)
-
-| Table | Holds |
-|-------|-------|
-| `streams` | stream/VOD records, live/ended, `vod_id`, `started_at`/`ended_at` |
-| minute rollups | per-minute chat/7TV/viewer counts, top emotes |
-| heatmap peaks | scored moments, reasons, dominant signal |
-| `pulse_bookmarks` | saved moments (see design.md §5.1) |
-| `pulse_stream_recap` | cached recap payload per stream (optional) |
-| backfill jobs | in `pulse_backfill.go` (Redis-backed job state + Postgres rollup writes) |
-
-### 9.2 New MVP website table (Postgres) — `pulse_watchlist`
-
-```sql
-CREATE TABLE pulse_watchlist (
-  id            TEXT        PRIMARY KEY,            -- ULID
-  principal_id  TEXT        NOT NULL,               -- sha256(betaKey) in MVP
-  principal_kind TEXT       NOT NULL DEFAULT 'beta' CHECK (principal_kind IN ('beta','device','user')),
-  login         TEXT        NOT NULL,
-  always_track  BOOLEAN     NOT NULL DEFAULT false,
-  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
-  UNIQUE (principal_id, login)
-);
-CREATE INDEX idx_pulse_watchlist_principal ON pulse_watchlist (principal_id, created_at DESC);
-CREATE INDEX idx_pulse_watchlist_always    ON pulse_watchlist (always_track) WHERE always_track;
-```
-
-- Forward-only migration (e.g. `000040_pulse_watchlist.up.sql`); never edit applied migrations (AGENTS rule).
-- `pulse_bookmarks` gains the same `principal_id`/`principal_kind` (nullable in local, set when hosted) so ownership is consistent across both website-owned tables.
-
-### 9.3 Optional MVP session table
-
-Not required: MVP is stateless (key in header → principal derived per request). A `principal_last_seen` lightweight table MAY be added for admin "active principals" metrics, but Redis (`sp:seen:{principalId}` TTL) is preferred to avoid write churn.
-
-### 9.4 V2 D1 tables (edge, tiny user state)
-
-```sql
-CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT UNIQUE, tier TEXT DEFAULT 'beta', created_at TEXT);
-CREATE TABLE devices (id TEXT PRIMARY KEY, user_id TEXT, beta_key TEXT, label TEXT, created_at TEXT, last_seen TEXT, revoked_at TEXT);
-CREATE TABLE watchlist (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, login TEXT NOT NULL, always_track INTEGER DEFAULT 0, created_at TEXT, UNIQUE(user_id, login));
-CREATE TABLE clip_candidate_state (id TEXT PRIMARY KEY, user_id TEXT, stream_id TEXT, offset_seconds INTEGER, status TEXT DEFAULT 'new', title TEXT, start_seconds INTEGER, end_seconds INTEGER, updated_at TEXT);
-```
-
-> `pulse_bookmarks` stays in Postgres even in V2 (D-5): it is the single source shared with the extension. D1 holds users/devices/watchlist/clip-state only.
-
-### 9.5 Redis keys
-
-| Key | Purpose | TTL |
-|-----|---------|-----|
-| `ext:pulse:v2:{login}` | BFF payload cache | 12s (existing) |
-| `sp:track:pool` (+ per-channel refcount) | shared tracking pool | until idle eviction |
-| `sp:rl:watch:{principalId}` | `/watch` token bucket | rolling |
-| `sp:rl:backfill:{principalId}` | backfill token bucket | rolling |
-| `sp:backfill:{jobId}` | job progress | job lifetime |
-| `sp:seen:{principalId}` | active-principal metric | 1h |
-
-### 9.6 Identity migration path (MVP → V2)
-
-```text
-MVP rows:  pulse_watchlist.principal_id = sha256(betaKey), principal_kind='beta'
-V2 step 1: user mints device token bound to same betaKey
-V2 step 2: backend maps betaKeyHash → deviceId; UPDATE pulse_watchlist
-           SET principal_id = :deviceId, principal_kind = 'device'
-           WHERE principal_id = :betaKeyHash
-V2 step 3: D1 watchlist seeded from Postgres for that device (mirror or move)
-Bookmarks: same re-stamp; Postgres stays source of truth.
-```
-
----
-
-## 10. Watchlist and shared tracking pool design
-
-### 10.1 MVP watchlist storage decision (D-1)
-
-**Watchlists are server-side in Postgres (`pulse_watchlist`), scoped by `principal_id = betaKeyHash`.** Not browser-only.
-
-| Considered | Verdict |
-|------------|---------|
-| Browser-only (localStorage) | ❌ Dashboard needs server-visible lists; lost on device change; can't drive always-track on the server. |
-| Redis-config | ⚠️ Works but watchlist is durable user intent, not transient — Postgres is the right home. |
-| **Postgres `pulse_watchlist` (chosen)** | ✅ Durable, principal-scoped, same DB as bookmarks, simple `UNIQUE(principal_id, login)`. |
-| D1 | ⏭ V2 — edge user store; mirror/migrate from Postgres (§9.6). |
-
-The watchlist is **preferences**; actual tracking is the **shared pool** below. Adding a row optionally enqueues a `watch` (always-track), but never creates per-user IRC.
-
-### 10.2 Shared tracking pool
-
-```text
-principal A adds xqc ─┐
-principal B adds xqc ─┼─▶ tracking pool entry "xqc":
-principal C adds xqc ─┘     { refcount: 3, lastViewedAt, irc: ONE join, workers: ONE pipeline }
-
-  → exactly ONE IRC session + ONE rollup pipeline per channel, regardless of N principals.
-```
-
-| Field | Meaning |
-|-------|---------|
-| `refcount` | number of principals watching / actively viewing |
-| `lastViewedAt` | last pulse poll for the channel (any principal) |
-| `alwaysTrack` | sticky flag (kept even at refcount 0, subject to cap) |
-
-### 10.3 Eviction + caps
-
-```text
-on add/poll:        refcount++ (or set lastViewedAt); ensure single watch
-on remove/idle:     refcount-- ; if refcount==0 && !alwaysTrack && idle>IDLE_TTL → evict (leave IRC)
-global cap:         active channels ≤ PULSE_MAX_ACTIVE_CHANNELS
-per-principal cap:  watchlist size ≤ PULSE_MAX_CHANNELS_PER_PRINCIPAL
-backpressure order: protect (1) always-track, (2) currently-live + viewed, (3) recently viewed;
-                    evict idle/offline/no-refcount first
-```
-
-### 10.4 Status badge derivation
+## 10. Watchlist status badges
 
 Computed from the pulse payload (`tracking`, `isLive`, completed rollups, `coverage.state`) — never assumed client-side.
 
@@ -734,7 +511,7 @@ Channel page / dashboard:
 
 ## 13A. Analytics integration design (Analytics-Lite)
 
-StreamPulse incorporates Streamclone Analytics as a **curated layer**, not by embedding the internal console. Same Postgres/Redis source of truth; two presentation levels; layered endpoints; a hidden operator surface.
+The public portal shows analytics for viewers and creators.
 
 ### 13A.1 Pulse vs Analytics levels
 
@@ -872,7 +649,6 @@ type MomentRef = {
 ```
 
 - Aggregate-only, **no PII**, no per-channel/per-principal data.
-- Precomputed by a periodic job → cached in Redis (`sp:public:stats`, ≥ 60s); endpoint serves cache.
 - Client hides the StatsBand entirely on error (never zeros).
 - Numbers presented as approximate ("4.2K+", "982M+").
 
@@ -887,37 +663,13 @@ type MomentRef = {
 
 ---
 
-## 15. Admin / operator design
-
-- **Auth:** Cloudflare Access in front of `/admin` and `grafana.streampulse.stream`; app also checks an operator role. Distinct from beta keys.
-- **Cards:**
-
-| Card | Shows | Source |
-|------|-------|--------|
-| Health | API up, version, p95 latency, BFF cache hit ratio | metrics |
-| Tracking | active channels / cap, live count, evictable idle | tracking pool |
-| Backfill | running / cap, queued, recent failures | job registry |
-| Abuse | top principals/IPs by RPS, throttled keys | rate buckets |
-
-- **Controls:** evict idle channel, cancel backfill job, revoke beta key (takes effect next request).
-- **Grafana:** link out behind Access only; **never embed public Grafana** (workspace rule).
-
-```text
-HEALTH    ● up · v0.2.9 · p95 138ms · cache 94%
-TRACKING  312/500 · 28 live · 4 evictable     [evict idle]
-BACKFILL  3/10 running · 1 queued · 0 failed(1h) [cancel]
-ABUSE     2 keys throttled                      [revoke]
-```
-
----
-
 ## 16. Security and privacy design
 
 | Area | Design |
 |------|--------|
 | `/watch` exposure | Never unauthenticated public; gated by beta key in hosted mode; strict per-principal + per-IP rate limit. |
 | Backfill | Gated; per-principal hourly bucket; dedupe per stream; global concurrent cap. |
-| Rate limiting | Cloudflare per-IP (edge) + Redis token buckets per principal (`/watch`, `/backfill` strictest). |
+| Rate limiting | Respect retry instructions from the server. |
 | CORS | `Access-Control-Allow-Origin: *` is fine — auth is a header, not cookies (design.md §3). If ever cookie-based, echo specific origin + credentials. |
 | CSP | `default-src 'self'; script-src 'self'; connect-src 'self' https://api.streampulse.stream; img-src 'self' https: data:; no third-party scripts.` |
 | Transport | TLS at Cloudflare; HSTS; extension/site refuse non-https non-localhost backend (mixed-content guard). |
@@ -930,11 +682,9 @@ ABUSE     2 keys throttled                      [revoke]
 
 | Abuse | Mitigation |
 |-------|------------|
-| Repeated `watch` spam | Per-principal token bucket + dedupe (shared pool refcount, single IRC). |
 | Repeated backfill spam | Per-principal hourly bucket + one-job-per-stream dedupe + global cap. |
 | Polling too fast | Server BFF cache (12s) absorbs; client honors ≥30s; edge rate limit backstop. |
 | Beta key leak | Revoke key in `/admin`; rotate `PULSE_BETA_KEYS`; per-key rate caps limit blast radius. |
-| Channel-tracking flood | Per-principal channel cap + global active-channel cap + idle eviction. |
 
 ---
 
@@ -987,12 +737,10 @@ Reuse `pulse-core` existing tests where logic is shared (coverage/backfill/forma
 
 | Phase | Deliverables | Backend work |
 |-------|--------------|--------------|
-| **P0 — Infra** | Cloudflare DNS/Tunnel → hosted-production-vps; `api.streampulse.stream` TLS; turn on beta-key gating; `/v1/public/stats` + `/v1/public/status`; edge + Redis rate limits; tracking-pool caps + idle eviction. | new public endpoints; rate buckets; pool caps; env (§4.2) |
 | **P1 — Marketing** | Vite+React app skeleton; prerendered `/`, `/setup`, `/docs`, `/status`, `/login`; hero/stats/feature cards; install detection + health check; `apiClient` + auth/`principalId`. | none (reads health/public) |
 | **P2 — Dashboard core** | `/dashboard`, `/dashboard/watchlist`, `/dashboard/c/:login`, `/dashboard/c/:login/s/:streamId`, `/dashboard/moments`, `/dashboard/streams`, `/dashboard/connection`; load-missed-moments reuse; status badges; coverage cards. | `pulse_watchlist` table + `GET/POST/DELETE /v1/pulse/watchlist`; bookmark principal scoping |
 | **P3 — Admin** | `/admin` health/registry/jobs/abuse; evict/cancel/revoke; Cloudflare Access. | `/v1/admin/*`; metrics surface |
 | **V2** | device auth (`/auth/device`, `/me`), D1 watchlists/settings, clip queue (`/v1/pulse/clips`), share pages (`/m/:id`). | device tokens; D1; clip candidate compute |
-| **V3** | accounts + Twitch OAuth (if needed), billing/tiers, streamer dashboards, official Twitch Extension, multi-worker ingest scaling. | accounts, billing, scale-out |
 
 ---
 
@@ -1007,25 +755,9 @@ Reuse `pulse-core` existing tests where logic is shared (coverage/backfill/forma
 | 5 | Saved moments storage | **Postgres-only**, shared with extension (D-5); no D1 mirror. |
 | 6 | `/dashboard` path vs `app.` subdomain | **Path-based** `/dashboard` for MVP (D-4); subdomain optional later. |
 | 7 | Public `/m/:id` share pages | V2, opt-in per moment; may force SSR reconsideration (decision 1). |
-| 8 | Aggregate stats source | Precomputed periodic job → Redis cache. |
+| 8 | Aggregate stats source | Public stats endpoint. |
 
 ---
-
-## Appendix A — Page → API → store map
-
-| Page | Calls | Store |
-|------|-------|-------|
-| `/` | `/v1/public/stats` | Redis cache |
-| `/setup`,`/dashboard/connection` | `/v1/extension/health` | — |
-| `/status` | `/v1/public/status` | Redis cache |
-| `/login` | (validate on first gated call) | localStorage `sp.betaKey` |
-| `/dashboard` | watchlist + per-channel pulse + bookmarks | Postgres + Redis BFF |
-| `/dashboard/watchlist` | watchlist CRUD + `watch` | Postgres + tracking pool |
-| `/dashboard/c/:login` | channel pulse + backfill | Postgres + Redis + jobs |
-| `/dashboard/c/:login/s/:id` | pulse `window=full` + recap | Postgres |
-| `/dashboard/moments` | bookmarks CRUD | Postgres |
-| `/dashboard/streams` | per-channel pulse (MVP) | Postgres |
-| `/admin` | `/v1/admin/*` | metrics/Redis |
 
 ## Appendix B — Honesty rules (must not regress)
 
@@ -1034,4 +766,3 @@ Same set as the extension and PRD Appendix B: warming-not-estimated, live-vs-rec
 ---
 
 *End of document.*
-

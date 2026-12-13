@@ -22,7 +22,7 @@ An HTTP 200 from the general health endpoint only establishes service health.
 ## Earlier certified History (schema version 1)
 
 History shows only verified retained UTC dates from indexed, completed public
-IRC broadcasts. It opens on the most recent certified range, at most 30 days.
+broadcasts. It opens on the most recent certified range, at most 30 days.
 Selecting a day narrows the ranking; creator and category filters are optional.
 Legacy `creator` parameters alone do not scope History; an explicit creator
 filter adds `scope=creator`. Older year and month links explain the available
@@ -31,7 +31,7 @@ range instead of implying a durable year archive.
 ## Ranking and calendar contract
 
 - Explore and History request `sort=volume` from
-  `/v1/public/discovery/ranked`. The score is observed IRC chat messages in a
+  `/v1/public/discovery/ranked`. The score is observed chat messages in a
   detected moment's minute. It ranks detector-selected moments among indexed
   completed broadcasts; it does not enumerate every busy minute or stream.
 - Relative `sort=top` remains hidden and server-gated until cross-stream score

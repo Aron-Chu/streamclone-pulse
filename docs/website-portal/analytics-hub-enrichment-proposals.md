@@ -29,7 +29,7 @@ BTTV exposes a **public** REST API at `https://api.betterttv.net/3/` (no auth fo
 
 ### Recommended rollout order
 
-1. **BTTV global trending** — broad value, no per-channel auth, complements live IRC emote counts.
+1. **BTTV global trending** — broad value, no per-channel auth, complements live emote counts.
 2. **SE Now playing** — fun per-channel enrichment; validate only on channels known to use SE song requests.
 3. Defer owner-auth SE features unless StreamPulse adds streamer-linked OAuth.
 

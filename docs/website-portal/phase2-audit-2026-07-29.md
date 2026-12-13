@@ -61,7 +61,7 @@
 **Filed:** 2026-07-29 (live session, after B-04..B-11 fixes applied)
 
 **Repro:**
-1. Open `127.0.0.1:5173`, hover "Tracked IRC chat /min" or "Notes /min" series.
+1. Open `127.0.0.1:5173`, hover "Tracked chat /min" or "Notes /min" series.
 2. The tooltip's "Top [X] this bucket" list shows `pfp` text placeholders (or `<img>` with broken src) instead of the streamer avatar.
 
 **Comparison:** the "Top emotes this bucket" list (LUL, WeDidItChat, guanwei1Bangbang) renders correctly with name only — emotes don't have profile pictures, so this is consistent. The bug is specifically the channels/notes buckets where entries `<channel login>` should resolve to the streamer's avatar from the channels payload.
