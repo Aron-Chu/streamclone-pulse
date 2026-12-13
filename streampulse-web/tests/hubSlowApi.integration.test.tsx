@@ -85,12 +85,11 @@ function hubBody(asOf: number, who: string, windowMinutes = 1440): PublicHub {
   } as PublicHub
 }
 
-/** A hub answer as the page saves it: only one that names its corpus pipeline is kept. */
+/** A hub answer in the older saved format. */
 function savedBody(asOf: number, who: string): PublicHub {
   return normalizePublicHub({
     ...hubBody(asOf, who),
     corpusPipeline: {
-      topN: 500,
       state: 'healthy',
       generatedAt: iso(asOf),
       collectorActive: 10,

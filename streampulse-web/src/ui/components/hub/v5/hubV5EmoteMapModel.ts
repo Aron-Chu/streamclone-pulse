@@ -918,7 +918,7 @@ export function paceHeat(a: Pick<HubEmoteAgg, 'c24' | 'c1h' | 'pace'>): PaceHeat
  * span, since its cut lands on interval edges (the 24h chip of a 7-day answer,
  * 23.8 h on 42-minute intervals, still reads "last 24 h"). While the backend
  * serves its live-pool fallback the line says the longer history is behind
- * instead (IRC-2 pick A's words), then the span.
+ * instead, then the span.
  */
 export function emoteMapMeta(data: HubEmoteMapData, layout: MapLayout, win: HubEmoteWindow, behind?: string | null): string {
   const span = win !== 'all' && win < 1440

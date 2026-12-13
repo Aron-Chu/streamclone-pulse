@@ -24,20 +24,14 @@ describe('formatLeadingEmoteShare', () => {
 })
 
 describe('formatTopMoversHonestyNote', () => {
-  it('explains IRC pool vs roster live when movers are sparse', () => {
-    const note = formatTopMoversHonestyNote(
-      { rosterLive: 68, collectorTracking: 55, poolSize: 40, windowMinutes: 30 },
-      2,
-    )
-    expect(note).toContain('55')
-    expect(note).toContain('68')
-    expect(note).toContain('30m')
-    expect(note).toContain('bounded IRC rollup pool')
+  it('explains why few channels appear', () => {
+    const note = formatTopMoversHonestyNote({ rosterLive: 4, windowMinutes: 30 }, 2)
+    expect(note).toBe('Only channels with emote activity data from the last 30m can appear here.')
   })
 
   it('returns null when enough movers are present', () => {
     expect(
-      formatTopMoversHonestyNote({ rosterLive: 68, collectorTracking: 55 }, 8),
+      formatTopMoversHonestyNote({ rosterLive: 68 }, 8),
     ).toBeNull()
   })
 })
@@ -55,7 +49,7 @@ describe('hubChatPerMinDisplay', () => {
     const cell = hubChatPerMinDisplay({ chatPerMin: 0, coverageState: 'stats_only' })
     expect(cell.text).toBe('—')
     expect(cell.muted).toBe(true)
-    expect(cell.title).toContain('Metadata only — no chat coverage')
+    expect(cell.title).toContain('Chat data unavailable')
   })
 
   it('shows compact chat when rollups exist', () => {
@@ -66,12 +60,12 @@ describe('hubChatPerMinDisplay', () => {
 
 describe('coverageMeta', () => {
   it.each([
-    ['synced', 'Chat tracked (IRC)'],
-    ['collecting', 'Chat tracked (IRC)'],
-    ['chat_only', 'Chat tracked (IRC)'],
+    ['synced', 'Chat tracked'],
+    ['collecting', 'Chat tracked'],
+    ['chat_only', 'Chat tracked'],
     ['warming', 'Warming'],
-    ['viewer_only', 'Metadata only — no chat coverage'],
-    ['stats_only', 'Metadata only — no chat coverage'],
+    ['viewer_only', 'Chat data unavailable'],
+    ['stats_only', 'Chat data unavailable'],
   ] as const)('maps %s to the canonical coverage label', (state, label) => {
     expect(coverageMeta(state).label).toBe(label)
   })

@@ -103,14 +103,14 @@ export function HubDataHealthBanner({
     })
   }
 
-  // Coverage / IRC details — only after load settles (avoid false 0/240 on first paint).
+  // Wait for the first snapshot before reporting gaps.
   if (!loading && !slowPending) {
     if (activitySummary.gapCount > 0) {
       messages.push({
         tone: 'info',
         text: `${activitySummary.gapCount} gap${activitySummary.gapCount === 1 ? '' : 's'} in this window (minutes with no stored activity).`,
         detail:
-          'Gaps usually mean collector downtime or a sparse tracking pool — not that Twitch itself was quiet.',
+          'Chat may still have been active during those gaps.',
       })
     }
 
@@ -124,18 +124,10 @@ export function HubDataHealthBanner({
     const pipelineCritical = Boolean(knownPipeline &&
       (pipeline.state === 'critical' || (pipeline.roster?.collectorTracking != null && pipeline.roster.collectorTracking <= 0)))
     if (pipelineCritical) {
-      const tracking = pipeline?.roster.collectorTracking ?? 0
-      const expected = Math.max(
-        pipeline?.roster.expectedCollectorRows ?? 0,
-        pipeline?.collectorMax ?? 0,
-      )
       messages.push({
         tone: 'warn',
-        text:
-          tracking <= 0
-            ? 'Live tracking is limited — charts and moments reflect the tracked pool only.'
-            : `Live tracking covers ${tracking}${expected > 0 ? ` of ${expected}` : ''} channels in the pool.`,
-        detail: 'Not all of Twitch is monitored; historical backfill may still fill gaps.',
+        text: 'Live tracking is limited right now.',
+        detail: 'Charts and moments may be missing some channels.',
       })
     }
   }
@@ -144,7 +136,8 @@ export function HubDataHealthBanner({
   // The normalized state combines coverage with pipeline health and belongs to the
   // displayed copy, not necessarily the current origin.
   const pipelineUnknown = !loading && coverageState != null &&
-    (pipeline?.available === false || !['healthy', 'operational', 'degraded', 'critical'].includes(pipeline?.state ?? ''))
+    pipeline != null && pipeline.available !== false &&
+    !['healthy', 'operational', 'degraded', 'critical'].includes(pipeline.state)
 
   // Operational coverage needs no row: the chart's own grey line already says when
   // minutes are missing (below 95%). A degraded snapshot with under 1% of the

@@ -329,7 +329,7 @@ export async function installHubUxMock(page: Page, options: HubUxMockOptions = {
         },
         coverage: {
           liveChannels: liveChannels.length,
-          trackingMax: 300,
+          trackingMax: 96,
           backfillActive: 0,
           backfillMax: 4,
           syncActive: 0,
@@ -340,7 +340,6 @@ export async function installHubUxMock(page: Page, options: HubUxMockOptions = {
         corpusPipeline: {
           generatedAt: new Date(now).toISOString(),
           state: 'healthy',
-          topN: 500,
           collectorActive: 40,
           collectorMax: 96,
           roster: {

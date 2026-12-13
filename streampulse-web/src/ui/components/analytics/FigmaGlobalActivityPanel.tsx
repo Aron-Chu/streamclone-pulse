@@ -8,7 +8,6 @@ import type { FigmaMomentRow } from "../../../lib/figmaSessionAnalytics";
 import type { HubEmote, HubLiveChannel, PublicHub } from "../../../lib/publicHub";
 import type { HubActivityRangeControl } from "../hub/HubActivityChartV5";
 import { SystemStatusBadge } from "./primitives/SystemStatusBadge";
-import { compact } from "./hubFormat";
 // Keep this before hub.css: its readability floor overrides hub.css rules of the
 // same weight (it used to arrive first through the HubActivityChart import).
 import "../hub/hub-public-audit.css";
@@ -41,28 +40,12 @@ export function CollectorHealthChip({ hub }: { hub: PublicHub }) {
     admissionStalled || deficit > 0 || (expected > 0 && active < expected);
   if (!hasIssue) return null;
 
-  const shortLabel = admissionStalled
-    ? `Coverage degraded · ${compact(active)}/${compact(expected)} IRC collecting`
-    : `Live chat limited · ${compact(active)}/${compact(expected)} IRC collecting`;
-
-  const detail = [
-    admissionStalled
-      ? "IRC admission disabled or roster metadata stale."
-      : "Live chat coverage limited.",
-    `${compact(active)} live rows with active IRC collectors`,
-    expected > 0 ? `${compact(expected)} expected from live roster` : null,
-    deficit > 0 ? `${compact(deficit)} live channels without IRC yet` : null,
-    "Chat and emote chart lines require an active IRC collector; viewer counts may still show from Helix.",
-  ]
-    .filter(Boolean)
-    .join(" ");
-
   return (
     <SystemStatusBadge
       state="degraded"
-      label={shortLabel}
+      label="Live chat coverage is limited"
       className="figma-global-activity__status-chip"
-      title={detail}
+      title="Some channels may show viewers while chat and emote counts are missing."
     />
   );
 }

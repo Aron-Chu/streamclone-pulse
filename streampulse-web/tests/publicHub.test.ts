@@ -322,7 +322,6 @@ describe('normalizePublicHub', () => {
       corpusPipeline: {
         generatedAt: new Date().toISOString(),
         state: 'critical',
-        topN: 500,
         collectorActive: 3,
         collectorMax: 50,
         roster: {
@@ -352,7 +351,7 @@ describe('normalizePublicHub', () => {
       poolSize: 300,
       coverage: {
         liveChannels: 300,
-        trackingMax: 300,
+        trackingMax: 96,
         backfillActive: 0,
         backfillMax: 0,
         syncActive: 0,
@@ -361,8 +360,8 @@ describe('normalizePublicHub', () => {
         state: 'operational',
       },
       corpusPipeline: {
-        collectorActive: 300,
-        collectorMax: 300,
+        collectorActive: 96,
+        collectorMax: 96,
         roster: { live: 84 },
       },
     })
@@ -376,7 +375,7 @@ describe('normalizePublicHub', () => {
       poolSize: 300,
       coverage: {
         liveChannels: 84,
-        trackingMax: 300,
+        trackingMax: 96,
         backfillActive: 0,
         backfillMax: 0,
         syncActive: 0,
@@ -386,7 +385,7 @@ describe('normalizePublicHub', () => {
       },
       corpusPipeline: {
         collectorActive: 80,
-        collectorMax: 250,
+        collectorMax: 96,
       },
     })
 
@@ -470,7 +469,6 @@ describe('fetchPublicHub performance', () => {
         poolSize: 12,
         liveChannels: [{ login: 'rubius', viewers: 1000, chatPerMin: 10, seventvPerMin: 2, coverageState: 'synced', trendPct: 0 }],
         corpusPipeline: {
-          topN: 100,
           state: 'healthy',
           generatedAt: new Date().toISOString(),
           collectorActive: 1,

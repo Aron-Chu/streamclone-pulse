@@ -15,7 +15,7 @@ function stubHub(overrides: Partial<PublicHub> = {}): PublicHub {
     },
     coverage: {
       liveChannels: 0,
-      trackingMax: 300,
+      trackingMax: 96,
       backfillActive: 0,
       backfillMax: 4,
       syncActive: 0,
@@ -26,7 +26,6 @@ function stubHub(overrides: Partial<PublicHub> = {}): PublicHub {
     corpusPipeline: {
       generatedAt: new Date().toISOString(),
       state: 'idle',
-      topN: 0,
       collectorActive: 0,
       collectorMax: 96,
     },

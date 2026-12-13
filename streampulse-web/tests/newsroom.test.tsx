@@ -36,7 +36,7 @@ function comparison() {
       streamIdentityMatched: true,
       rollupChatSource: 'irc',
       rollupSourceConfidence: 'verified',
-      rollupSourceDetail: 'closed minute IRC rollup',
+      rollupSourceDetail: 'complete minute of chat',
       metadataStreamMatched: true,
       metadataSampledAt: eventAt - 30_000,
       baselineMeasuredMinutes: 20,

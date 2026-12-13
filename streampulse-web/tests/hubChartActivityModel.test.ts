@@ -15,7 +15,7 @@ function fixtureHub(points: HubActivityPoint[]) {
       { login: 'a', viewers: 1000, chatPerMin: 10, seventvPerMin: 1, coverageState: 'synced', trendPct: 0 },
       { login: 'b', viewers: 2000, chatPerMin: 20, seventvPerMin: 2, coverageState: 'synced', trendPct: 0 },
     ],
-    corpusPipeline: { collectorActive: 10, collectorMax: 300, roster: { live: 12 } },
+    corpusPipeline: { collectorActive: 10, collectorMax: 96, roster: { live: 12 } },
     activity: {
       windowMinutes: 30,
       channelCount: 2,

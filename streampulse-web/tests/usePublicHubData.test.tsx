@@ -49,7 +49,6 @@ function sampleHub(poolSize: number): PublicHub {
       channelCount: 3,
     },
     corpusPipeline: {
-      topN: 500,
       state: 'healthy',
       generatedAt: '2026-06-30T12:00:00.000Z',
       collectorActive: 10,
@@ -1640,9 +1639,9 @@ describe('usePublicHubData', () => {
   })
 })
 
-// IRC-10 (fix, 10-30): the portal's own 30m read standing in for a longer window is tagged as such. It never
+// The portal's own 30m read standing in for a longer window is tagged as such. It never
 // carries the backend's historical_projection_unavailable, which only a backend fallback may state.
-describe('usePublicHubData stand-in reason (IRC-10 fix, 10-30)', () => {
+describe('usePublicHubData stand-in reason', () => {
   beforeEach(() => {
     installIdleCallback((callback) => {
       callback(IDLE_DEADLINE)

@@ -9,7 +9,7 @@ const activity: ActivitySummary = {
   nonZeroCount: 8, gapCount: 0, bucketMinutes: 1, windowLabel: '30 minutes', footnote: '',
 }
 const healthyPipeline = {
-  state: 'operational', collectorMax: 500, roster: { collectorTracking: 500, expectedCollectorRows: 500 },
+  state: 'operational', collectorMax: 96, roster: { collectorTracking: 96, expectedCollectorRows: 96 },
 } as HubCorpusPipeline
 
 function banner(state?: string, extra: { error?: string; loading?: boolean; pending?: boolean; late?: boolean; loadSource?: 'cache' } = {}) {
@@ -51,9 +51,7 @@ describe('hub coverage state disclosure', () => {
     const pipeline = { ...healthyPipeline, available: false, state: 'unknown', roster: { collectorTracking: 0, expectedCollectorRows: 0 } } as HubCorpusPipeline
     render(<HubDataHealthBanner hubEndpointOk activitySummary={activity} pipeline={pipeline}
       liveRosterCount={0} coverageState="operational" />)
-    expect(screen.getByText(/Tracking status is unknown/)).toBeTruthy()
-    expect(screen.queryByText(/Coverage was operational/)).toBeNull()
-    expect(screen.queryByText(/Live tracking is limited/)).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
   })
 
   it('retains snapshot coverage but suppresses an earlier error and retry while a late read is pending', () => {

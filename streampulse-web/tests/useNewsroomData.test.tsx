@@ -49,7 +49,7 @@ function envelope(overrides: {
     streamIdentityMatched: true,
     rollupChatSource: 'irc' as const,
     rollupSourceConfidence: 'verified' as const,
-    rollupSourceDetail: 'closed minute IRC rollup',
+    rollupSourceDetail: 'complete minute of chat',
     metadataStreamMatched: true,
     metadataSampledAt: at,
     baselineMeasuredMinutes: 24,

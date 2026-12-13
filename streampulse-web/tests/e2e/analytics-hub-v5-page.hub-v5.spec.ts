@@ -352,7 +352,7 @@ test('Where chat is filters Channels to one game and the chip clears it', async 
   await channels.getByRole('button', { name: 'Remove the Minecraft filter' }).click()
   await expect(channels.locator('[data-chip="game"]')).toHaveCount(0)
   await expect(minecraft).toHaveAttribute('aria-pressed', 'false')
-  await expect(channels.locator('[data-hv5-channel-count]')).toHaveText('Showing 14 of 96 live')
+  await expect(channels.locator('[data-hv5-channel-count]')).toHaveText('Showing 14 live')
   await expect(channels.getByRole('textbox', { name: 'Filter channels or games' })).toBeFocused()
 })
 

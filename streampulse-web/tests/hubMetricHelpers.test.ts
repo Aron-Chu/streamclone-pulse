@@ -12,13 +12,11 @@ function baseHub(overrides: Partial<PublicHub> = {}): PublicHub {
     generatedAt: new Date().toISOString(),
     poolSize: 100,
     corpus: { streamsTracked: 14000, momentsDetected: 0, chatMessagesProcessed: 0, emotesIndexed: 0, vodsAnalyzed: 0 },
-    coverage: { liveChannels: 120, trackingMax: 250, backfillActive: 0, backfillMax: 0, syncActive: 0, emotesIndexed: 0, databaseOk: true, state: 'operational' },
+    coverage: { liveChannels: 120, trackingMax: 96, backfillActive: 0, backfillMax: 0, syncActive: 0, emotesIndexed: 0, databaseOk: true, state: 'operational' },
     corpusPipeline: hubCorpusPipelineFixture({
       state: 'healthy',
       collectorActive: 80,
-      collectorMax: 250,
-      liveAdmissionTopN: 250,
-      maxActiveIrcChannels: 250,
+      collectorMax: 96,
       roster: { live: 120 },
     }),
     activity: {
@@ -59,10 +57,7 @@ describe('hubMetricHelpers', () => {
 
   it('builds honest metric legend', () => {
     const legend = hubMetricLegend(baseHub())
-    expect(legend).toContain('100 tracked in pool')
-    expect(legend).toContain('80/250 IRC collectors')
-    expect(legend).toContain('120 roster live')
-    expect(legend).not.toMatch(/corpus/i)
+    expect(legend).toBe('120 live channels')
   })
 
   it('uses legacy coverage.liveChannels when roster.live is absent from the payload', () => {
@@ -70,7 +65,7 @@ describe('hubMetricHelpers', () => {
       poolSize: 300,
       coverage: {
         liveChannels: 84,
-        trackingMax: 300,
+        trackingMax: 96,
         backfillActive: 0,
         backfillMax: 0,
         syncActive: 0,
@@ -81,14 +76,13 @@ describe('hubMetricHelpers', () => {
       corpusPipeline: {
         state: 'healthy',
         collectorActive: 80,
-        collectorMax: 250,
+        collectorMax: 96,
       },
     })
     expect(hub.corpusPipeline.roster.live).toBe(0)
     expect(hub.coverage.liveChannels).toBe(84)
     const legend = hubMetricLegend(hub)
-    expect(legend).toContain('300 tracked in pool')
-    expect(legend).toContain('84 roster live')
+    expect(legend).toBe('84 live channels')
   })
 
   it('flags activity viewers below live pool sum', () => {

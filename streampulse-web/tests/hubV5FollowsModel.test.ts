@@ -122,7 +122,7 @@ describe('followsTip', () => {
     const set = rankFollows(live, live.map((c) => c.login), 'five_min')
     const mine = follows(live.map((c) => c.login), { total: 3_200, at: END + 2 * MIN })
     expect(followsTip(set, mine, 480, 1_000).split('\n')).toEqual([
-      'Channels you follow on Twitch that are in the live pool (480 of the ~1,000 we track). Your other follows can be live on Twitch too.',
+      'These are channels you follow that appear on the Hub. Other channels you follow may also be live.',
       `Ranked like Busiest now: chat messages per minute in the last full 5-minute window (${hubClockRange(END - 5 * MIN, END)}). Channels without that count show viewers and come after.`,
       'The busiest 60 are shown.',
       // its tiles are Busiest now's, live picture and all (11-22)
@@ -135,7 +135,7 @@ describe('followsTip', () => {
   it('says when the counts are the recent average, or missing', () => {
     const avg = rankFollows([chan('a', { avg: 5 })], ['a'], 'avg_35')
     expect(followsTip(avg, follows(['a']), 3, 0).split('\n').slice(0, 2)).toEqual([
-      'Channels you follow on Twitch that are in the live pool (3 channels). Your other follows can be live on Twitch too.',
+      'These are channels you follow that appear on the Hub. Other channels you follow may also be live.',
       'Ranked like Busiest now: the 5-minute counts did not load, so by recent average chat per minute (up to the last 35 minutes). Channels without one show viewers and come after.',
     ])
     const none = rankFollows([chan('a')], ['a'], 'five_min')

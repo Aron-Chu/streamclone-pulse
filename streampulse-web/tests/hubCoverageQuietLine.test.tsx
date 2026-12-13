@@ -26,7 +26,7 @@ function summary(pointCount: number, expectedBuckets: number, extra: Partial<Act
 }
 
 const healthyPipeline = {
-  state: 'operational', collectorMax: 500, roster: { collectorTracking: 500, expectedCollectorRows: 500 },
+  state: 'operational', collectorMax: 96, roster: { collectorTracking: 96, expectedCollectorRows: 96 },
 } as HubCorpusPipeline
 
 function banner(activity: ActivitySummary, props: Partial<Parameters<typeof HubDataHealthBanner>[0]> = {}) {
@@ -67,7 +67,7 @@ describe('hub banner: no buckets row at any coverage', () => {
   })
 
   it('keeps the critical coverage line and the limited-tracking warning', () => {
-    const critical = { ...healthyPipeline, state: 'critical', roster: { collectorTracking: 0, expectedCollectorRows: 500 } } as HubCorpusPipeline
+    const critical = { ...healthyPipeline, state: 'critical', roster: { collectorTracking: 0, expectedCollectorRows: 96 } } as HubCorpusPipeline
     banner(summary(239, 240), { coverageState: 'critical', pipeline: critical })
     expect(screen.getByText(/Tracking or coverage is critical in this snapshot/)).toBeTruthy()
     expect(screen.getByText(/Live tracking is limited/)).toBeTruthy()

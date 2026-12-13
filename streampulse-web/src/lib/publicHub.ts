@@ -52,7 +52,6 @@ export interface HubCoverage {
   state: 'operational' | 'degraded' | 'critical' | string
 }
 
-/** Aggregate Top-500 roster metadata-tracker state counts (no per-channel rows). */
 export interface HubRosterSummary {
   live: number
   collectorTracking: number
@@ -64,14 +63,12 @@ export interface HubRosterSummary {
   admissionDisabled: number
   capacityBlocked: number
   warming: number
-  /** IRC-connected configured-roster rows aged past warming without chat. */
   connectedQuiet?: number
   collecting: number
   viewerOnly: number
   zeroChatAfterAge: number
   /** Configured-roster rows with confirmed chat/emote rollup signal. */
   configuredRosterConfirmed?: number
-  /** IRC-active configured-roster rows still unresolved after canonical lookup. */
   configuredRosterUnresolved?: number
 }
 
@@ -195,46 +192,11 @@ export interface HubTierCounts {
   oldestQueuedSeconds?: number
 }
 
-/**
- * Ingest-core observability block from streampulse-backend hub_ingest.go.
- * activeCollectors alone is not proof chat rollups are writing — pair with
- * chatActive5m / roster.configuredRosterConfirmed.
- */
-export interface HubIngest {
-  tieringEnabled: boolean
-  coreEnabled: boolean
-  dualReadMode: boolean
-  shadowMode: boolean
-  desiredCollectors: number
-  activeCollectors: number
-  boundCollectors?: number
-  /** Bound-stream proxy until ROOMSTATE join-ack is exposed. */
-  joinAcknowledged?: number
-  awaitingJoin?: number
-  connectedQuiet?: number
-  chatActive5m?: number
-  chatActive15m?: number
-  reconnecting?: number
-  unexpectedParts?: number
-  admitLagSeconds: number
-  joinRate1m: number
-  partRate1m: number
-  state: 'operational' | 'admit_lag' | 'saturated' | 'legacy' | string
-}
-
-/**
- * Hosted-safe corpus pipeline: Top-N roster tracker + Silver/Gold tier counts.
- * Aggregate counts — never per-channel rows, logins, stream IDs, or job errors.
- */
 export interface HubCorpusPipeline {
   /** False when this is only the defensive empty shape, not a backend projection. */
   available?: boolean
   generatedAt: string
   state: 'healthy' | 'degraded' | 'critical' | string
-  topN: number
-  liveAdmissionEnabled: boolean
-  liveAdmissionTopN: number
-  maxActiveIrcChannels: number
   collectorActive: number
   collectorMax: number
   metadataSampledAgoSeconds?: number
@@ -508,7 +470,7 @@ export interface HubFeaturedMoment {
   vodState?: string
 }
 
-/** Network-wide live IRC peak row for Pulse Moments Live (multi-channel). */
+/** Network-wide live chat peak row for Pulse Moments Live (multi-channel). */
 export interface HubLivePulseMoment extends HubFeaturedMoment {
   /** Stable public detector-event identity used by Newsroom story references. */
   publicMomentId?: string
@@ -587,6 +549,8 @@ export type PublicHubInput = Omit<Partial<PublicHub>, 'corpusPipeline'> & {
 }
 
 export interface PublicHub {
+  /** Distinguishes a measured snapshot from a stats-only fallback after normalization. */
+  hasHubData?: boolean
   generatedAt: string
   /** Additive backend build/version provenance when the hub endpoint supplies it. */
   backendVersion?: string
@@ -594,8 +558,6 @@ export interface PublicHub {
   corpus: HubCorpus
   coverage: HubCoverage
   corpusPipeline: HubCorpusPipeline
-  /** Present when analytics runs ingest-core; omit/legacy when unset. */
-  ingest?: HubIngest
   activity: HubActivity
   emoteIntel: HubEmoteIntel
   topEmotes: HubEmote[]
@@ -794,7 +756,7 @@ export function hasPublicHubResponseShape(raw: unknown): raw is PublicHubInput {
     Array.isArray(raw.topEmotes) && Array.isArray(raw.topMovers)
 }
 
-/** Primary hub fetch only — no Top-500 readiness fan-out. */
+/** Fetch only the requested Hub view. */
 export async function fetchPublicHubBase(
   signal?: AbortSignal,
   activityWindow?: PublicHubActivityWindow,
@@ -1040,7 +1002,7 @@ function absolutizeMoments(moments: HubMoment[] | undefined): HubMoment[] {
  */
 export function normalizePublicHub(raw: PublicHubInput | null | undefined): PublicHub {
   const corpusPipeline = normalizeCorpusPipeline(raw?.corpusPipeline, raw?.generatedAt)
-  const hasAuthoritativeRosterLive = raw?.corpusPipeline?.roster?.live != null
+  const hasAuthoritativeRosterLive = corpusPipeline.available && raw?.corpusPipeline?.roster?.live != null
   const activityPoints = normalizeHistoricalViewerPopulation(raw?.activity)
   const rejectedPeak = activityPoints.some(p => p.viewerSourceMismatch && p.t === measurementTimeMs(raw?.activity?.peakViewersAt))
   const compatiblePeak = rejectedPeak
@@ -1048,6 +1010,7 @@ export function normalizePublicHub(raw: PublicHubInput | null | undefined): Publ
       .reduce<HubActivityPoint | undefined>((peak, p) => !peak || p.viewers > peak.viewers ? p : peak, undefined)
     : undefined
   return {
+    hasHubData: corpusPipeline.available === true || (raw?.hasHubData ?? hasPublicHubResponseShape(raw)),
     generatedAt: measurementTimeIso(raw?.generatedAt) ?? '',
     backendVersion:
       typeof raw?.backendVersion === 'string'
@@ -1079,7 +1042,6 @@ export function normalizePublicHub(raw: PublicHubInput | null | undefined): Publ
       state: coverageStateWithPipeline(raw?.coverage?.state ?? 'unknown', corpusPipeline.state),
     },
     corpusPipeline,
-    ingest: normalizeIngest(raw?.ingest),
     activity: {
       points: activityPoints,
       windowMinutes: raw?.activity?.windowMinutes ?? 7 * 24 * 60,
@@ -1132,32 +1094,6 @@ export function normalizePublicHub(raw: PublicHubInput | null | undefined): Publ
     featuredSession: normalizeFeaturedSession(raw?.featuredSession),
     emoteMarket: normalizeHubEmoteMarket(raw?.emoteMarket),
     publicClips: normalizeHubPublicClips(raw?.publicClips),
-  }
-}
-
-function normalizeIngest(raw: Partial<HubIngest> | undefined): HubIngest | undefined {
-  if (!raw) return undefined
-  const active = raw.activeCollectors ?? 0
-  const chat5m = raw.chatActive5m ?? 0
-  return {
-    tieringEnabled: Boolean(raw.tieringEnabled),
-    coreEnabled: Boolean(raw.coreEnabled),
-    dualReadMode: Boolean(raw.dualReadMode),
-    shadowMode: Boolean(raw.shadowMode),
-    desiredCollectors: raw.desiredCollectors ?? 0,
-    activeCollectors: active,
-    boundCollectors: raw.boundCollectors ?? 0,
-    joinAcknowledged: raw.joinAcknowledged ?? raw.boundCollectors ?? active,
-    awaitingJoin: raw.awaitingJoin ?? Math.max(0, (raw.desiredCollectors ?? 0) - active),
-    connectedQuiet: raw.connectedQuiet ?? Math.max(0, active - chat5m),
-    chatActive5m: chat5m,
-    chatActive15m: raw.chatActive15m ?? 0,
-    reconnecting: raw.reconnecting ?? 0,
-    unexpectedParts: raw.unexpectedParts ?? 0,
-    admitLagSeconds: raw.admitLagSeconds ?? 0,
-    joinRate1m: raw.joinRate1m ?? 0,
-    partRate1m: raw.partRate1m ?? 0,
-    state: raw.state ?? 'legacy',
   }
 }
 
@@ -1435,13 +1371,9 @@ function normalizeCorpusPipeline(
   generatedAt: string | undefined,
 ): HubCorpusPipeline {
   return {
-    available: raw != null,
+    available: raw?.available ?? (raw != null),
     generatedAt: measurementTimeIso(raw?.generatedAt) ?? measurementTimeIso(generatedAt) ?? '',
     state: raw?.state ?? 'unknown',
-    topN: raw?.topN ?? 500,
-    liveAdmissionEnabled: raw?.liveAdmissionEnabled ?? false,
-    liveAdmissionTopN: raw?.liveAdmissionTopN ?? raw?.topN ?? 500,
-    maxActiveIrcChannels: raw?.maxActiveIrcChannels ?? raw?.collectorMax ?? 0,
     collectorActive: raw?.collectorActive ?? 0,
     collectorMax: raw?.collectorMax ?? 0,
     metadataSampledAgoSeconds: raw?.metadataSampledAgoSeconds,
@@ -1484,7 +1416,7 @@ export function validatePublicHubInvariants(hub: PublicHub): HubValidationIssue[
     issues.push({
       code: 'live_roster_vs_hub_rows',
       severity: 'warn',
-      message: `Top-N roster reports ${hub.corpusPipeline.roster.live} live but hub returns ${hub.liveChannels.length} channel rows (bounded payload).`,
+      message: 'The live count exceeds the number of channels shown.',
     })
   }
 
@@ -1558,28 +1490,9 @@ export function validatePublicHubInvariants(hub: PublicHub): HubValidationIssue[
       issues.push({
         code: 'activity_viewers_below_live_pool',
         severity: 'warn',
-        message: `Long-window activity peak viewers (${peakActivityViewers}) is below the live pool sum (${livePoolViewers}); chart may be single-channel not global.`,
+        message: `Long-window activity peak viewers (${peakActivityViewers}) is below the live viewer total (${livePoolViewers}); chart may be single-channel not global.`,
       })
     }
-  }
-
-  const activeCollectors = hub.ingest?.activeCollectors ?? 0
-  const collecting = hub.corpusPipeline.roster.collecting
-  if (activeCollectors > 0 && collecting === 0) {
-    issues.push({
-      code: 'irc_collectors_without_chat_rollups',
-      severity: 'error',
-      message: `ingest.activeCollectors=${activeCollectors} but roster.collecting=0 — IRC joined without live chat rollups (check BindStream / ingest flush).`,
-    })
-  }
-
-  const chatNz = hub.activity.points.filter((p) => (p.chat ?? 0) > 0).length
-  if (activeCollectors > 0 && hub.activity.points.length >= 2 && chatNz === 0) {
-    issues.push({
-      code: 'irc_active_but_activity_chat_empty',
-      severity: 'warn',
-      message: 'IRC collectors are active but activity.points have no chat>0 buckets (viewer-only / drought).',
-    })
   }
 
   const rosterDisplay = resolveConfiguredRosterDisplay(hub.corpusPipeline.roster)

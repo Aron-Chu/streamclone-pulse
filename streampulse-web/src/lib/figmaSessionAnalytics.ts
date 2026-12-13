@@ -224,7 +224,7 @@ export function mapHubPulseMoment(moment: PublicHub['livePulseMoments'][number])
   }
 }
 
-/** Network-wide live IRC peaks for Pulse Moments Live (multi-channel). */
+/** Network-wide live chat peaks for Pulse Moments Live (multi-channel). */
 export type LivePulseMomentsSource = 'network' | 'featured_fallback' | 'legacy_fallback' | 'empty'
 
 export interface LivePulseMomentsResult {
@@ -239,9 +239,9 @@ export interface LivePulseMomentsResult {
 function featuredFallbackBanner(hub: PublicHub): string {
   switch (hub.livePulseMomentsStatus) {
     case 'no_peaks':
-      return 'No network IRC peaks in the tracking pool yet. Showing featured session fallback.'
+      return 'No chat peaks yet. Showing the featured stream.'
     case 'fallback':
-      return 'No IRC-eligible live channels for network peaks. Showing featured session fallback.'
+      return 'No live channels with chat data yet. Showing the featured stream.'
     default:
       return 'Hosted API has not deployed network live moments yet. Showing featured session fallback.'
   }

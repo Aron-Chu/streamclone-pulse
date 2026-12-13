@@ -55,7 +55,6 @@ function cachedHub() {
       channelCount: 4,
     },
     corpusPipeline: {
-      topN: 500,
       state: 'healthy',
       generatedAt: '2026-10-05T12:00:00.000Z',
       collectorActive: 10,

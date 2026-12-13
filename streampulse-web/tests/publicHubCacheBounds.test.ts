@@ -185,6 +185,21 @@ describe('bounded public hub persistence', () => {
     expect(cached.livePulseMoments).toEqual([])
   })
 
+  it('keeps live counts when only public coverage is available', () => {
+    const generatedAt = new Date().toISOString()
+    const { corpusPipeline, ...snapshot } = normalizePublicHub({ generatedAt })
+    const hub = normalizePublicHub({
+      ...snapshot,
+      hasHubData: undefined,
+      coverage: { ...snapshot.coverage, state: 'operational', databaseOk: true, liveChannels: 7 },
+    })
+    writePublicHubCache(origin, '30m', hub)
+    const cached = readPublicHubCache(origin, '30m')?.data
+    expect(cached?.coverage.liveChannels).toBe(7)
+    expect(cached?.coverage.state).toBe('operational')
+    expect(cached?.corpusPipeline.available).toBe(false)
+  })
+
   it('does not resurrect a normalized stats fallback as a healthy hub read', () => {
     const generatedAt = new Date().toISOString()
     const statsFallback = normalizePublicHub({ generatedAt, corpus: {

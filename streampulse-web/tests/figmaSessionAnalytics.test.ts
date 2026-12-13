@@ -36,7 +36,6 @@ function samplePublicHub(): PublicHub {
     corpusPipeline: hubCorpusPipelineFixture({
       generatedAt: new Date().toISOString(),
       state: 'healthy',
-      topN: 500,
       collectorActive: 10,
       collectorMax: 100,
       roster: {
@@ -218,6 +217,6 @@ describe('resolveLivePulseMoments featured fallback banner', () => {
       topMoments: [{ offsetSeconds: 60, score: 80, label: 'Chat spike' }],
     }
     const result = resolveLivePulseMoments(hub)
-    expect(result.banner).toContain('No network IRC peaks in the tracking pool yet')
+    expect(result.banner).toContain('No chat peaks yet')
   })
 })

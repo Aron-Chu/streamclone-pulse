@@ -40,10 +40,6 @@ export function hubAuditEdgeCaseHub(): PublicHub {
     corpusPipeline: {
       generatedAt: new Date().toISOString(),
       state: 'healthy',
-      topN: 500,
-      liveAdmissionEnabled: true,
-      liveAdmissionTopN: 500,
-      maxActiveIrcChannels: 69,
       collectorActive: 10,
       collectorMax: 69,
       roster: {
