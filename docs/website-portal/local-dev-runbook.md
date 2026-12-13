@@ -236,7 +236,7 @@ flowchart TD
 | Looks like “old” Command Center | Stale cache or a different checkout | Verify process cwd and loaded source before changing branches; see **Which checkout** above. |
 | Module / `@streampulse/*` errors | Missing `npm install` or package `dist/` | `npm install` in `streampulse-web`; `npm run build:packages` from repo root (`packages/*/dist`) |
 | `tsc` reports missing `getStreamStatus` (or any new API) in `streamcloneAnalytics.ts` even though source defines it | `streampulse-web/node_modules/@streampulse/*` symlinks point to a sibling checkout (e.g. `../streampulse-backend/packages/*`) that was patched for local testing and never restored | `readlink streampulse-web/node_modules/@streampulse/analytics-console` — if it points outside this repo, `rm` it and re-run `npm install`; CI does `npm ci` so it is unaffected |
-| Hub empty but page renders | Limited live activity or wrong data source | Confirm hosted hub: `curl -sI https://api.streampulse.stream/v1/public/hub` |
+| Hub empty but page renders | Limited live activity or wrong data source | Check the selected data source and try a local fixture. |
 | Unexpected local backend | Session override or env | DevTools → Application → `sessionStorage.sp.backendUrlOverride`; check `.env.development.local*` |
 | `dev:local` still hits hosted | Missing `VITE_ALLOW_LOCAL_BACKEND=1` | Update `.env.development.localhost` from example |
 | Local hub 404 | Old analytics image or wrong stack | Use **streampulse-backend** compose; curl `http://localhost:8081/v1/public/hub` |

@@ -32,7 +32,7 @@
 **Fixed:** 2026-07-29 (this commit)
 
 **Original repro:**
-1. Open `127.0.0.1:5173`, hover the chart to summon the tooltip box.
+1. Open the local preview, hover the chart to summon the tooltip box.
 2. Press and drag the pointer to scrub a different time.
 3. The drag feels rough because the only feedback is the cursor's existing hover mousemove, with no gesture commitment — and the tooltip stacks over the chart under the pointer, making the visible feedback feel laggy.
 
