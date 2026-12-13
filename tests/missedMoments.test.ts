@@ -191,14 +191,14 @@ describe('missedMoments helpers', () => {
         hasGaps: true,
         canBackfill: false,
         copyKey: 'waiting_for_vod',
-        message: 'VOD chat not published yet — IRC tracking continues live.',
+        message: 'VOD chat not published yet — Live chat coverage continues.',
         vodStatus: 'pending',
         trackedFromStart: false,
         manualRetryAllowed: true,
         chatSource: 'irc',
       },
     })
-    expect(resolved?.message).toBe('VOD chat not published yet — IRC tracking continues live.')
+    expect(resolved?.message).toBe('VOD chat not published yet — Live chat coverage continues.')
     expect(resolved?.vodStatus).toBe('pending')
   })
 

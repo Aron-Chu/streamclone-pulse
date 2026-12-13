@@ -99,7 +99,7 @@ function normalizedIntervalMs(value: number): number {
 
 /**
  * Keeps pulse payload fresh while a live channel tab is open.
- * Hosted backends use read-only GET_PULSE (no extension-initiated IRC watch).
+ * Hosted backends use read-only GET_PULSE.
  */
 export function createLivePollController(
   readContext: () => TwitchPageContext,

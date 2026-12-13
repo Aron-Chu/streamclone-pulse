@@ -8,7 +8,7 @@ import type { PulseCoverage } from '../src/shared/messages.ts'
 
 /**
  * Cards a viewer sees when Pulse can't chart a stream, or joined it late. They
- * say what is missing in plain words: no pipeline terms (IRC pool, rollups,
+ * say what is missing in plain words: no pipeline terms (rollups,
  * roster, DVR) and, on the own-stack card, nothing about the hosted pool.
  */
 const JARGON = /\bIRC\b|rollup|roster|sampler|\bDVR\b|VOD archive/i

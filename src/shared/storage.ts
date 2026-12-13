@@ -79,7 +79,7 @@ const LOCAL_BACKEND_PORT = DEV_BUILD ? '8081' : ''
 const LEGACY_BACKEND_PORT = DEV_BUILD ? '8090' : ''
 const LOCAL_WORKER_HOST = DEV_BUILD ? 'laptopworker' : ''
 
-/** True when the URL targets the local StreamPulse backend compose (not hosted IRC/API). */
+/** True when the URL targets the local StreamPulse backend compose. */
 export function isLocalStackBackendUrl(url: string): boolean {
   if (typeof __EXTENSION_STORE_BUILD__ !== 'undefined' && __EXTENSION_STORE_BUILD__) {
     return false
@@ -104,7 +104,7 @@ export function isLegacyStreamcloneBackendUrl(url: string): boolean {
     || normalized.includes(`${LOOPBACK_IPV4}:${LEGACY_BACKEND_PORT}`)
 }
 
-/** True when the extension should use hosted Pulse Live gating (no extension-initiated IRC watch). */
+/** True when the extension should use hosted Pulse Live gating. */
 export function isHostedBackendUrl(url: string): boolean {
   if (typeof __EXTENSION_STORE_BUILD__ !== 'undefined' && __EXTENSION_STORE_BUILD__) {
     return true

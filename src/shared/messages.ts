@@ -720,7 +720,7 @@ export interface PulseCoverage {
   coverageStartOffsetSeconds: number
   coverageEndOffsetSeconds: number
   hasFullStreamCoverage: boolean
-  /** True when IRC rollups begin within backend stream-start tolerance. */
+  /** True when chat counts begin within backend stream-start tolerance. */
   trackedFromStart?: boolean
   hasGaps: boolean
   missingRanges?: PulseCoverageRange[]

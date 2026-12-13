@@ -652,7 +652,7 @@ Mobile order is chart, lead Live Desk story, bucket inspector only after explici
 - Story actions are three distinct, aligned destinations: Analytics, Watch live/VOD (or disabled Replay unavailable), and Copy link. Numeric breakout scores are absent from Newsroom.
 
 **Section roles (avoid duplication):**
-- **Hottest live** — activity-ranked live pool cards (shared `rankLiveChannelsByActivity` with chart inspector “Top live by activity”); viewers are secondary context
+- **Hottest live** — activity-ranked live channel cards (shared `rankLiveChannelsByActivity` with chart inspector “Top live by activity”); viewers are secondary context
 - **Live Desk / Pulse Newsroom** — clustered broadcast stories with a canonical timeline; Live Wire remains the compatibility fallback while Newsroom reads are unavailable
 - **Pool Wire** — compact lifecycle heartbeat in the command header (`POOL Stable` when quiet)
 - **Emote Market** — leaders / concentration / provider; breadth & rotation gated on backend market fields
@@ -698,7 +698,7 @@ Shared sidecar of network activity chart (300–360px only when its query contai
 - **Idle state is Live Desk**; hover or a locked bucket replaces it with the preview-only Activity Bucket Inspector. Never becomes a second Moment Inspector.
 - **Selected / preview bucket:** thin **1px full-panel outline** (not thick left bar).
 - Emote rank list may use `fill` to distribute rows; provider mix removed from rail.
-- Footer (default range): **Top live by activity** — live pool channels ranked by chat/emote rate.
+- Footer (default range): **Top live by activity** — live channels ranked by chat/emote rate.
 
 ### When a Pulse Moment is selected
 

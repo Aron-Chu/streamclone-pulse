@@ -828,7 +828,7 @@ test.describe('extension mocked states', () => {
     await assertPulseShadowContains(extension.page, /Warming.*3 \/ 5 minutes collected/)
     const shadowText = await pulseShadowText(extension.page)
     expect(shadowText).not.toMatch(/Not charted|Not tracked live/)
-    expect(shadowText).not.toMatch(/IRC pool|IRC chat|rollups are/)
+    expect(shadowText).not.toMatch(/\bIRC\b|rollups are/)
     assertNoUncaughtErrors(evidence)
   })
 
