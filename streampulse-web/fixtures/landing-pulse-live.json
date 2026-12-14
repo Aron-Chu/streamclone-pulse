@@ -18,7 +18,7 @@
     "trackedFromStart": false,
     "hasGaps": false,
     "canBackfill": false,
-    "chatSource": "irc",
+    "chatSource": "live",
     "chatSourceDetail": "live rollups",
     "copyKey": "live_window",
     "message": "Live chat and emote rollups update each minute with honest coverage windows."
@@ -38,7 +38,6 @@
   ],
   "emoteSync": { "state": "ready", "provider": "7TV" },
   "rosterEligible": true,
-  "top500Eligible": true,
   "pastVods": [
     {
       "streamId": "319253683932",

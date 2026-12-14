@@ -17,7 +17,7 @@ async function installRankedCollections(page: Page, options: { creatorAvailabili
     if (url.pathname === '/v1/public/discovery/ranked/availability') {
       availability.push(login)
       if (login && options.creatorAvailabilityDelayMs) await new Promise((resolve) => setTimeout(resolve, options.creatorAvailabilityDelayMs))
-      return route.fulfill({ json: { schemaVersion: 1, state: 'ready', scope: 'indexed_completed_public_irc_streams',
+      return route.fulfill({ json: { schemaVersion: 1, state: 'ready', scope: 'indexed_completed_public_streams',
         login, asOf, serverToday: today, certifiedFrom: firstDay, certifiedThroughExclusive: today, verifiedAt: asOf, certificateGeneration: 1,
         days: Array.from({ length: 30 }, (_, i) => options.withRows && i === 29
           ? { day: utcDay(todayMs - DAY), state: 'measured', coverage: 'partial', streams: 1, measuredStreamMinutes: 60, chatMessages: 300, emoteUses: 45, detections: 2 }
@@ -30,11 +30,11 @@ async function installRankedCollections(page: Page, options: { creatorAvailabili
       const items = options.withRows ? ['alpha', 'beta'].map((name, index) => ({ id: `dm_${(index + 1).toString(16).padStart(32, '0')}`,
         login: login || 'globalfixture', displayName: `${login || 'Global'} ${name}`, streamId: '910001', offsetSeconds: 60 + index * 60, at: at + index * 60_000,
         label: 'Measured chat spike', category: 'Games', categorySource: 'measured_segment', chatPerMin: 200 - index * 100, emotesPerMin: 45,
-        source: 'stored_irc', revision: 1, rank: index + 1, score: 200 - index * 100, rankingVersion: 'volume-observed-irc-v1',
-        scoreExplanation: 'Observed IRC chat/min', categoryMissing: false })) : []
-      return route.fulfill({ json: { schemaVersion: 1, state: 'ready', scope: 'indexed_completed_public_irc_streams',
+        source: 'recorded', revision: 1, rank: index + 1, score: 200 - index * 100, rankingVersion: 'volume-observed-v1',
+        scoreExplanation: 'Observed chat/min', categoryMissing: false })) : []
+      return route.fulfill({ json: { schemaVersion: 1, state: 'ready', scope: 'indexed_completed_public_streams',
         from: url.searchParams.get('from'), to: url.searchParams.get('to'), login, category: null, categoryMissing: false, sort: 'volume', asOf,
-        rankingVersion: 'volume-observed-irc-v1', items, nextCursor: null,
+        rankingVersion: 'volume-observed-v1', items, nextCursor: null,
         facets: items.length ? [{ category: 'Games', categoryMissing: false, count: items.length, artwork: null }] : [],
         coverage: { state: items.length ? 'partial' : 'none', scope: 'time_and_creator_completed_broadcasts_only', indexedStreams: items.length ? 1 : 0, measuredMinutes: items.length ? 60 : 0 },
         eligibility: { scope: 'time_creator_category_before_pagination', totalDetections: items.length, rankedDetections: items.length, excludedDetections: 0 },

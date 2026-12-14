@@ -74,7 +74,7 @@ export interface LiveWireMomentComparison {
   chat: LiveWireMetricComparison
   emotes: LiveWireMetricComparison
   evidence: {
-    ircBound: boolean
+    chatAvailable: boolean
     eventRollupAvailable: boolean
     baselineMeasuredMinutes: number
     baselineExpectedMinutes: number
@@ -170,7 +170,7 @@ export function normalizeLiveWireMomentComparison(raw: unknown): LiveWireMomentC
   if (
     eventAt == null || start == null || end == null || expectedMinutes == null || measuredMinutes == null ||
     coveragePct == null || baselineMeasuredMinutes == null || baselineExpectedMinutes == null ||
-    baselineCoveragePct == null || !chat || !emotes || typeof evidence.ircBound !== 'boolean' ||
+    baselineCoveragePct == null || !chat || !emotes || typeof evidence.chatAvailable !== 'boolean' ||
     typeof evidence.eventRollupAvailable !== 'boolean' || end < start || measuredMinutes > expectedMinutes ||
     coveragePct > 100 || baselineCoveragePct > 100 || baselineMeasuredMinutes > baselineExpectedMinutes ||
     end - start !== expectedMinutes * 60_000 || end !== Math.floor(eventAt / 60_000) * 60_000 ||
@@ -185,7 +185,7 @@ export function normalizeLiveWireMomentComparison(raw: unknown): LiveWireMomentC
   for (const metric of [chat, emotes]) {
     if (metric.state !== 'ready' && metric.state !== 'new_activity') continue
     if (
-      !evidence.ircBound || !evidence.eventRollupAvailable || baselineMeasuredMinutes < 20 ||
+      !evidence.chatAvailable || !evidence.eventRollupAvailable || baselineMeasuredMinutes < 20 ||
       baselineExpectedMinutes < 20 || baselineCoveragePct < 80 || metric.currentPerMin == null ||
       metric.baselinePerMin == null || metric.absoluteDeltaPerMin == null
     ) return null
@@ -197,7 +197,7 @@ export function normalizeLiveWireMomentComparison(raw: unknown): LiveWireMomentC
     chat,
     emotes,
     evidence: {
-      ircBound: evidence.ircBound,
+      chatAvailable: evidence.chatAvailable,
       eventRollupAvailable: evidence.eventRollupAvailable,
       baselineMeasuredMinutes,
       baselineExpectedMinutes,

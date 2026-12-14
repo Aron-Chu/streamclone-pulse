@@ -154,12 +154,7 @@
      "measuredMinutes": 0,
      "start": 0
     },
-    "evidence": {
-     "ircBound": true,
-     "chatObservedLast5m": false,
-     "rollupAvailable": false,
-     "metadataAgeSeconds": 159
-    },
+    "evidence": {},
     "chat": {
      "absoluteDeltaPerMin": 0,
      "baselineCoveragePct": 0,
@@ -219,12 +214,7 @@
      "measuredMinutes": 0,
      "start": 0
     },
-    "evidence": {
-     "ircBound": true,
-     "chatObservedLast5m": false,
-     "rollupAvailable": false,
-     "metadataAgeSeconds": 159
-    },
+    "evidence": {},
     "chat": {
      "absoluteDeltaPerMin": 0,
      "baselineCoveragePct": 0,
@@ -284,12 +274,7 @@
      "measuredMinutes": 0,
      "start": 0
     },
-    "evidence": {
-     "ircBound": true,
-     "chatObservedLast5m": false,
-     "rollupAvailable": false,
-     "metadataAgeSeconds": 159
-    },
+    "evidence": {},
     "chat": {
      "absoluteDeltaPerMin": 0,
      "baselineCoveragePct": 0,
@@ -349,12 +334,7 @@
      "measuredMinutes": 0,
      "start": 0
     },
-    "evidence": {
-     "ircBound": true,
-     "chatObservedLast5m": false,
-     "rollupAvailable": false,
-     "metadataAgeSeconds": 159
-    },
+    "evidence": {},
     "chat": {
      "absoluteDeltaPerMin": 0,
      "baselineCoveragePct": 0,
@@ -414,12 +394,7 @@
      "measuredMinutes": 0,
      "start": 0
     },
-    "evidence": {
-     "ircBound": true,
-     "chatObservedLast5m": false,
-     "rollupAvailable": false,
-     "metadataAgeSeconds": 159
-    },
+    "evidence": {},
     "chat": {
      "absoluteDeltaPerMin": 0,
      "baselineCoveragePct": 0,
@@ -479,12 +454,7 @@
      "measuredMinutes": 0,
      "start": 0
     },
-    "evidence": {
-     "ircBound": true,
-     "chatObservedLast5m": false,
-     "rollupAvailable": false,
-     "metadataAgeSeconds": 159
-    },
+    "evidence": {},
     "chat": {
      "absoluteDeltaPerMin": 0,
      "baselineCoveragePct": 0,
@@ -544,12 +514,7 @@
      "measuredMinutes": 0,
      "start": 0
     },
-    "evidence": {
-     "ircBound": true,
-     "chatObservedLast5m": false,
-     "rollupAvailable": false,
-     "metadataAgeSeconds": 159
-    },
+    "evidence": {},
     "chat": {
      "absoluteDeltaPerMin": 0,
      "baselineCoveragePct": 0,
@@ -610,11 +575,7 @@
      "measuredMinutes": 0,
      "start": 0
     },
-    "evidence": {
-     "ircBound": true,
-     "chatObservedLast5m": false,
-     "rollupAvailable": false
-    },
+    "evidence": {},
     "chat": {
      "absoluteDeltaPerMin": 0,
      "baselineCoveragePct": 0,

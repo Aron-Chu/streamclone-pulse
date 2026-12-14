@@ -44,12 +44,11 @@ function envelope(overrides: {
     baselineCoveragePct: 100,
   }
   const evidence = {
-    ircBound: true,
+    chatAvailable: true,
     eventRollupAvailable: true,
     streamIdentityMatched: true,
-    rollupChatSource: 'irc' as const,
+    rollupChatSource: 'live' as const,
     rollupSourceConfidence: 'verified' as const,
-    rollupSourceDetail: 'complete minute of chat',
     metadataStreamMatched: true,
     metadataSampledAt: at,
     baselineMeasuredMinutes: 24,

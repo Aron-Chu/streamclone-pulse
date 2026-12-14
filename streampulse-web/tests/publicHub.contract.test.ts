@@ -10,17 +10,10 @@ const publicHubPath = resolve(__dirname, '../src/lib/publicHub.ts')
 const GOLDEN_HUB_KPI_INTERFACE_KEYS = [
   'activity',
   'corpus',
-  'corpusPipeline',
   'coverage',
   'emoteIntel',
   'liveChannels',
   'poolSize',
-] as const
-
-const GOLDEN_CORPUS_PIPELINE_KEYS = [
-  'collectorActive',
-  'collectorMax',
-  'roster',
 ] as const
 
 function interfaceFieldNames(source: string, interfaceName: string): string[] {
@@ -66,19 +59,10 @@ describe('PublicHub portal contract', () => {
     }
   })
 
-  it('HubCorpusPipeline exposes collector and roster fields', () => {
-    const got = interfaceFieldNames(source, 'HubCorpusPipeline')
-    for (const key of GOLDEN_CORPUS_PIPELINE_KEYS) {
-      expect(got, `HubCorpusPipeline missing ${key}`).toContain(key)
-    }
-  })
-
-  it('HubRosterSummary exposes live channel counts', () => {
-    const got = interfaceFieldNames(source, 'HubRosterSummary')
-    expect(got).toContain('live')
-    expect(got).toContain('collectorTracking')
-    expect(got).toContain('configuredRosterConfirmed')
-    expect(got).toContain('connectedQuiet')
+  it('keeps coverage limited to viewer data', () => {
+    expect(interfaceFieldNames(source, 'HubCoverage')).toEqual([
+      'databaseOk', 'emotesIndexed', 'liveChannels', 'state',
+    ])
   })
 
   it('PublicHubMomentsResponse exposes fields required by bucket click flow', () => {

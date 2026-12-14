@@ -35,7 +35,6 @@ function renderBanner(hub: PublicHub, loadSource: 'full' | 'cache' = 'full') {
       loadSource={loadSource}
       hubEndpointOk
       activitySummary={summary}
-      pipeline={hub.corpusPipeline}
       coverageState={hub.coverage.state}
       coverageDatabaseOk={hub.coverage.databaseOk}
       liveRosterCount={hub.coverage.liveChannels}

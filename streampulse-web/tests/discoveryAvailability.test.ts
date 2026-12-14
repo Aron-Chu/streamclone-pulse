@@ -9,7 +9,7 @@ function fixture(from = '2026-09-10', through = '2026-09-14', login = '') {
     day: date(Date.parse(from) + index * DAY), state: 'no_measurement', coverage: 'none',
     streams: 0, measuredStreamMinutes: 0, chatMessages: null, emoteUses: null, detections: null,
   }))
-  return { schemaVersion: 1, state: 'ready', scope: 'indexed_completed_public_irc_streams', login,
+  return { schemaVersion: 1, state: 'ready', scope: 'indexed_completed_public_streams', login,
     asOf: '2026-09-14T12:00:00Z', serverToday: '2026-09-14', certifiedFrom: from,
     certifiedThroughExclusive: through, verifiedAt: '2026-09-14T11:59:00Z', certificateGeneration: 7, days }
 }
@@ -27,7 +27,7 @@ describe('ranked availability', () => {
     for (const change of [
       { certifiedThroughExclusive: '2026-09-15' }, { serverToday: '2026-09-15' },
       { verifiedAt: '2026-09-14T09:59:00Z' }, { certificateGeneration: 0 },
-      { scope: 'indexed_public_irc_streams' }, { days: base.days.slice(1) },
+      { scope: 'indexed_public_streams' }, { days: base.days.slice(1) },
       { days: [{ ...base.days[0], day: '2026-09-12' }, ...base.days.slice(1)] },
       { days: [{ ...base.days[0], state: 'measured' }, ...base.days.slice(1)] },
     ]) expect(() => normalizeRankedAvailability({ ...base, ...change })).toThrow(/could not be verified/)

@@ -31,12 +31,11 @@ function comparison() {
     chat: metric,
     emotes: { ...metric, currentPerMin: 80, baselinePerMin: 20, multiplier: 4 },
     evidence: {
-      ircBound: true,
+      chatAvailable: true,
       eventRollupAvailable: true,
       streamIdentityMatched: true,
-      rollupChatSource: 'irc',
+      rollupChatSource: 'live',
       rollupSourceConfidence: 'verified',
-      rollupSourceDetail: 'complete minute of chat',
       metadataStreamMatched: true,
       metadataSampledAt: eventAt - 30_000,
       baselineMeasuredMinutes: 20,
@@ -217,7 +216,7 @@ describe('Pulse Newsroom contract', () => {
   it('accepts a stream-ended lifecycle update with an explicit unavailable comparison', () => {
     const terminal: any = rawStory()
     const unavailableEvidence: any = {
-      ircBound: false,
+      chatAvailable: false,
       eventRollupAvailable: false,
       streamIdentityMatched: true,
       metadataStreamMatched: false,

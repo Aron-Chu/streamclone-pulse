@@ -64,7 +64,7 @@ function comparison(at: number) {
     baselineWindow: { start: end - 40 * MIN, end, expectedMinutes: 40, measuredMinutes: 40, coveragePct: 100 },
     chat: { state: 'ready', currentPerMin: 300, baselinePerMin: 100, absoluteDeltaPerMin: 200, changePct: 200, multiplier: 3, ...sample },
     emotes: { state: 'ready', currentPerMin: 40, baselinePerMin: 40, absoluteDeltaPerMin: 0, changePct: 0, multiplier: 1, ...sample },
-    evidence: { ircBound: true, eventRollupAvailable: true, baselineMeasuredMinutes: 40, baselineExpectedMinutes: 40, baselineCoveragePct: 100 },
+    evidence: { chatAvailable: true, eventRollupAvailable: true, baselineMeasuredMinutes: 40, baselineExpectedMinutes: 40, baselineCoveragePct: 100 },
   }
 }
 
@@ -89,17 +89,7 @@ function hubBody(asOf: number, who: string, windowMinutes = 1440): PublicHub {
 function savedBody(asOf: number, who: string): PublicHub {
   return normalizePublicHub({
     ...hubBody(asOf, who),
-    corpusPipeline: {
-      state: 'healthy',
-      generatedAt: iso(asOf),
-      collectorActive: 10,
-      collectorMax: 50,
-      roster: {
-        live: 1, collectorTracking: 1, expectedCollectorRows: 1, liveCollectorDeficitRows: 0,
-        metadataOnly: 0, metadataStale: 0, admissionDisabled: 0, capacityBlocked: 0,
-        warming: 0, collecting: 1, viewerOnly: 0, zeroChatAfterAge: 0,
-      },
-    },
+    hasHubData: true,
   })
 }
 

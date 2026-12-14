@@ -79,26 +79,7 @@ describe('validatePublicHubInvariants', () => {
     const hub = normalizePublicHub({
       poolSize: 50,
       liveChannels: [{ login: 'xqc', viewers: 1000, chatPerMin: 10, seventvPerMin: 2, coverageState: 'synced', trendPct: 0 }],
-      corpusPipeline: {
-        state: 'degraded',
-        generatedAt: new Date().toISOString(),
-        collectorActive: 40,
-        collectorMax: 63,
-        roster: {
-          live: 82,
-          collectorTracking: 42,
-          expectedCollectorRows: 63,
-          liveCollectorDeficitRows: 21,
-          metadataOnly: 14,
-          metadataStale: 0,
-          admissionDisabled: 0,
-          capacityBlocked: 0,
-          warming: 2,
-          collecting: 49,
-          viewerOnly: 17,
-          zeroChatAfterAge: 0,
-        },
-      },
+      coverage: { liveChannels: 82, databaseOk: true, state: 'degraded', emotesIndexed: 0 },
       activity: {
         windowMinutes: 60 * 24 * 7,
         channelCount: 39,

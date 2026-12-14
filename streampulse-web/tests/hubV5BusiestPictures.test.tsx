@@ -54,7 +54,6 @@ const live = (end: number, profileImageUrl: string | undefined = PROFILE): HubLi
     currentWindow: { start: end - 5 * MIN, end, expectedMinutes: 5, measuredMinutes: 5, coveragePct: 100 },
     baselineWindow: null,
     baselineMeasuredMinutes: 40,
-    evidence: null,
     chat: { state: 'ready', currentPerMin: 120, baselinePerMin: 60, multiplier: 2, baselineMeasuredMinutes: 40 },
     emotes: null,
   },

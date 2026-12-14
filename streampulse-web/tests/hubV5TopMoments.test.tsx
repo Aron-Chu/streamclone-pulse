@@ -587,7 +587,7 @@ function screener(over: Record<string, number> = {}): HubChannelScreenerV1 {
   return {
     version: 1, measuredAt: at, baselineKind: 'current_stream_measured_average', state: 'ready',
     currentWindow: { start: at - 5 * MIN, end: at, expectedMinutes: 5, measuredMinutes: 5, coveragePct: 100 },
-    baselineWindow: null, baselineMeasuredMinutes: 40, evidence: null, emotes: null,
+    baselineWindow: null, baselineMeasuredMinutes: 40, emotes: null,
     chat: {
       state: 'ready', currentPerMin: 120, baselinePerMin: 60, absoluteDeltaPerMin: 60, changePct: 100, multiplier: 2,
       currentMeasuredMinutes: 5, currentExpectedMinutes: 5, baselineMeasuredMinutes: 40, baselineExpectedMinutes: 40, baselineCoveragePct: 100,

@@ -792,7 +792,7 @@ describe('the open moment’s × line (Z06)', () => {
     const base = row('forsen', 's3', 1800, 'Emote spike', 'Just Chatting', 0)
     const lifted = { ...base, kind: 'emote_spike', comparison: { baselineKind: 'current_stream_measured_average_before_event', eventAt: base.at,
       baselineWindow: { start: 0, end: 0, expectedMinutes: 30, measuredMinutes: 30, coveragePct: 100 }, chat: ready(2), emotes: ready(3.74),
-      evidence: { ircBound: true, eventRollupAvailable: true, baselineMeasuredMinutes: 30, baselineExpectedMinutes: 30, baselineCoveragePct: 100 } } }
+      evidence: { chatAvailable: true, eventRollupAvailable: true, baselineMeasuredMinutes: 30, baselineExpectedMinutes: 30, baselineCoveragePct: 100 } } }
     try {
       Object.assign(hub, { data: { generatedAt: new Date().toISOString(), livePulseMoments: [lifted] } })
       renderMoments()

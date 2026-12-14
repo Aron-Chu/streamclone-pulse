@@ -248,7 +248,7 @@ export function normalizeRankedDiscovery(value: unknown, scope: RankedScope, fir
   if (object(value).schemaVersion === 2) return normalizeArchiveRanked(value, scope, firstRank)
   if (scope.version === 2) return bad()
   const b = object(value), c = object(b.coverage), e = object(b.eligibility)
-  if (b.schemaVersion !== 1 || b.state !== 'ready' || b.scope !== 'indexed_completed_public_irc_streams' || b.sort !== (scope.sort || 'top')
+  if (b.schemaVersion !== 1 || b.state !== 'ready' || b.scope !== 'indexed_completed_public_streams' || b.sort !== (scope.sort || 'top')
     || b.from !== scope.from || b.to !== scope.to || (b.login ?? '') !== scope.creator || b.categoryMissing !== scope.categoryMissing
     || b.category !== (scope.categoryMissing ? 'Unknown' : scope.category || null) || !timestamp(b.asOf) || !text(b.rankingVersion, 200)
     || !['ready', 'stale'].includes(String(b.freshness)) || !Array.isArray(b.items) || b.items.length > 50
@@ -291,7 +291,7 @@ export function normalizeRankedDiscovery(value: unknown, scope: RankedScope, fir
   const items: RankedMoment[] = b.items.map((v, index) => {
     const m = object(v)
     if (typeof m.id !== 'string' || !/^dm_[a-f0-9]{32}$/.test(m.id) || !count(m.rank) || m.rank !== firstRank + index
-      || !finite(m.score) || m.rankingVersion !== b.rankingVersion || !text(m.scoreExplanation, 1000) || m.source !== 'stored_irc'
+      || !finite(m.score) || m.rankingVersion !== b.rankingVersion || !text(m.scoreExplanation, 1000) || m.source !== 'recorded'
       || !count(m.revision) || m.revision < 1 || !count(m.at) || m.at < Date.parse(scope.from) || m.at >= upperBound
       || !count(m.chatPerMin) || !count(m.emotesPerMin) || !count(m.offsetSeconds)
       || (scope.sort === 'volume' && m.score !== m.chatPerMin)

@@ -10,7 +10,7 @@ const comparison = {
     currentMeasuredMinutes: 1, currentExpectedMinutes: 1, baselineMeasuredMinutes: 9, baselineExpectedMinutes: 10, baselineCoveragePct: 90 },
   emotes: { state: 'ready' as const, currentPerMin: 80, baselinePerMin: 20, multiplier: 4,
     currentMeasuredMinutes: 1, currentExpectedMinutes: 1, baselineMeasuredMinutes: 9, baselineExpectedMinutes: 10, baselineCoveragePct: 90 },
-  evidence: { ircBound: true, eventRollupAvailable: true, baselineMeasuredMinutes: 9, baselineExpectedMinutes: 10, baselineCoveragePct: 90 },
+  evidence: { chatAvailable: true, eventRollupAvailable: true, baselineMeasuredMinutes: 9, baselineExpectedMinutes: 10, baselineCoveragePct: 90 },
 }
 describe('device shortlist', () => {
   beforeEach(() => { localStorage.clear(); vi.restoreAllMocks() })

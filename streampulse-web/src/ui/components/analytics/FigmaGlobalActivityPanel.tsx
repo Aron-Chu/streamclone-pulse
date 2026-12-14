@@ -28,17 +28,8 @@ export interface HubSuggestion {
  * activity panel (HubActivityPanelV5).
  */
 
-export function CollectorHealthChip({ hub }: { hub: PublicHub }) {
-  const roster = hub.corpusPipeline.roster;
-  const active = roster.collectorTracking || hub.corpusPipeline.collectorActive;
-  const expected =
-    roster.expectedCollectorRows || hub.corpusPipeline.collectorMax;
-  const deficit = roster.liveCollectorDeficitRows;
-  const admissionStalled =
-    roster.admissionDisabled > 0 || roster.metadataStale > 0;
-  const hasIssue =
-    admissionStalled || deficit > 0 || (expected > 0 && active < expected);
-  if (!hasIssue) return null;
+export function ChatCoverageChip({ hub }: { hub: PublicHub }) {
+  if (hub.coverage.state !== 'critical') return null;
 
   return (
     <SystemStatusBadge

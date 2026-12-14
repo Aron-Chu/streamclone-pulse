@@ -230,19 +230,9 @@ capture through the corrected Go merge yields a129.5K-896.1K axis with unchanged
 geometry. This is local captured-response verification, not a hosted release:
 the running Vite still consumes the deployed backend until an authorized release.
 
-Portal compatibility follow-up (2026-09-13): the shared public-hub normalizer now
-recognizes only `source=historical_projection` plus
-`projectionGeneration=hub_activity_scalar` with explicit roster snapshot coverage
-and contributor metadata. In that mixed timeline, viewer rows lacking all roster
-provenance become unavailable viewer samples, retaining chat/emotes and bucket
-identity. All-unknown legacy timelines, other generations, partial snapshots,
-measured zero and verified high peaks remain unchanged. A rejected peak timestamp
-is reconciled with retained observations before summaries/cards/chart consume them.
-The portal can therefore display the current hosted response correctly without
-deploying the backend fix or replacing its transport. Actual non-intercepted local
-browser verification at1440/390px returned240 six-minute buckets,235 roster samples,
-five incompatible viewer intervals and the129.5K-896.1K axis; both the card and
-chart summary reported807.6K. The backend correction remains pending release.
+When a viewer chart combines measurements from different audiences, leave gaps
+where counts would be misleading. Keep the chat and emote counts for those minutes.
+Use the remaining viewer samples to find the peak.
 
 Hover now uses a permanently reserved header readout with absolute interval time
 and unsmoothed measurements. It has no floating plot tooltip, does not resize the

@@ -42,11 +42,9 @@ describe('viewer copy on the not-charting cards', () => {
 
   it('own stack: says your stack is not reading the channel, and nothing about the hosted pool', () => {
     const card = text(createElement(PulseLiveUnavailablePanel, {
-      variant: 'not_irc_tracked',
+      variant: 'chat_unavailable',
       login: 'xqc',
       coverageStartOffsetSeconds: 0,
-      hostedActiveCount: 412,
-      hostedActiveLimit: 500,
       onOpenSettings: () => {},
     }))
     expect(card).toMatch(/^Not tracked live/i)

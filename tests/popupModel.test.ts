@@ -73,7 +73,7 @@ describe('popup channel summary', () => {
   it('reports live viewers, the latest chat minute, uptime and the top emote', () => {
     const summary = summarizeChannel('fixturechan', livePayload({
       topEmotes: [{ name: 'KEKW', count: 312, imageUrl: 'https://cdn.7tv.app/emote/abc/1x.webp' }],
-    }), { login: 'fixturechan', displayName: 'FixtureChan', coverageTier: 'active', hostedCap: { activeLimit: 1, activeCount: 0, activeAvailable: true } }, NOW)
+    }), { login: 'fixturechan', displayName: 'FixtureChan', coverageTier: 'active' }, NOW)
     expect(summary).toMatchObject({
       displayName: 'FixtureChan',
       isLive: true,
@@ -169,7 +169,7 @@ describe('popup channel summary', () => {
   })
 
   it('falls back to fresh Helix viewers when no recent minute has a sample', () => {
-    const coverage = { login: 'fixturechan', coverageTier: 'active', hostedCap: { activeLimit: 1, activeCount: 0, activeAvailable: true } }
+    const coverage = { login: 'fixturechan', coverageTier: 'active' }
     const payload = livePayload({ rollups: [rollup(120, 50)] })
     expect(summarizeChannel('fixturechan', payload, { ...coverage, liveMetadata: { isLive: true, viewerCount: 1_200 } }, NOW).viewers).toBe(1_200)
     expect(summarizeChannel('fixturechan', payload, { ...coverage, liveMetadata: { isLive: true, viewerCount: 1_200, freshnessSeconds: 900 } }, NOW).viewers).toBeNull()

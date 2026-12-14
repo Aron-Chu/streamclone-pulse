@@ -32,7 +32,7 @@ This is a ranked catalogue experience, not a second live feed and not client-sid
 
 The portal remains a thin client over `streampulse-backend`. `AnalyticsMomentsPage` owns route state and presentation; `useDiscoveryCatalogue` owns transport/normalization; `MomentCategoryBrowser` is the visual category browsing component to restore; existing exact source checks own replay truth. The backend owns SQL, scorer reuse, ranking, facets, coverage semantics, signed cursors, and the feature flag. No portal package may calculate or reorder ranking.
 
-The current `/v1/public/discovery` month endpoint and its `indexed_public_irc_streams` scope remain valid for History. The ranked explorer is a versioned extension or sibling read contract in `internal/analytics`; implementation must reconcile with the current WIP before activation rather than assume that the local WIP is deployed. The portal must continue using the hosted API by default and never use Streamclone watch port `:8090` as a BFF.
+The current `/v1/public/discovery` month endpoint and its `indexed_public_streams` scope remain valid for History. The ranked explorer is a versioned extension or sibling read contract in `internal/analytics`; implementation must reconcile with the current WIP before activation rather than assume that the local WIP is deployed. The portal must continue using the hosted API by default and never use Streamclone watch port `:8090` as a BFF.
 
 ## 4. User experience
 
@@ -77,7 +77,7 @@ Response fields:
 {
   "schemaVersion": 1,
   "state": "ready",
-  "scope": "indexed_public_irc_streams",
+  "scope": "indexed_public_streams",
   "from": "2026-09-13",
   "to": "2026-09-14",
   "asOf": "2026-09-13T12:00:00Z",

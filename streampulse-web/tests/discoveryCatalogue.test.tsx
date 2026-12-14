@@ -6,12 +6,12 @@ import { apiClient } from '../src/lib/apiClient'
 vi.mock('../src/lib/apiClient', async importOriginal => ({ ...await importOriginal<typeof import('../src/lib/apiClient')>(), apiClient: vi.fn() }))
 const scope = { month: '2026-09', creator: '', day: '' }
 export function catalogueFixture(creator = 'creator', offset = 60) {
-  return { schemaVersion: 1, state: 'ready', scope: 'indexed_public_irc_streams', calendarScope: 'month_and_creator_only', month: '2026-09',
+  return { schemaVersion: 1, state: 'ready', scope: 'indexed_public_streams', calendarScope: 'month_and_creator_only', month: '2026-09',
     asOf: '2026-09-05T12:00:00Z', projectionUpdatedAt: '2026-09-05T11:59:00Z', dataThrough: '2026-09-05T11:58:00Z',
     days: Array.from({ length: 30 }, (_, i) => ({ day: `2026-09-${String(i + 1).padStart(2, '0')}`, state: i === 0 ? 'measured' : 'no_measurement', coverage: i === 0 ? 'partial' : 'none',
       streams: i === 0 ? 1 : 0, measuredStreamMinutes: i === 0 ? 4 : 0, chatMessages: i === 0 ? 0 : null, emoteUses: i === 0 ? 0 : null, detections: i === 0 ? 0 : null })),
     items: [{ id: `dm_${offset.toString(16).padStart(32, '0')}`, login: creator, streamId: '123', offsetSeconds: offset, at: Date.parse('2026-09-01T00:00:00Z') + offset * 1000,
-      label: 'Chat spike', chatPerMin: 5, emotesPerMin: 3, source: 'stored_irc', revision: 1, categorySource: 'measured_segment', category: 'Minecraft', topEmotes: [{ name: 'LOL', provider: '7tv', count: 2 }] }], nextCursor: '' }
+      label: 'Chat spike', chatPerMin: 5, emotesPerMin: 3, source: 'recorded', revision: 1, categorySource: 'measured_segment', category: 'Minecraft', topEmotes: [{ name: 'LOL', provider: '7tv', count: 2 }] }], nextCursor: '' }
 }
 function setFixtureArchiveArtwork(raw: ReturnType<typeof catalogueFixture>, archiveArtwork: unknown) {
   ;(raw.items[0] as typeof raw.items[number] & { archiveArtwork?: unknown }).archiveArtwork = archiveArtwork

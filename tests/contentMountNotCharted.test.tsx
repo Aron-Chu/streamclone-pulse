@@ -208,7 +208,7 @@ describe('content mount on a channel with nothing to chart', () => {
     watch.observe(panel, { childList: true, subtree: true, characterData: true, characterDataOldValue: true })
 
     // The worker's answer, as entry.ts hands it on: the chart and its coverage together.
-    const coverage = { login: 'readlive', coverageTier: 'active_live_coverage', hostedCap: { activeLimit: 250, activeCount: 120, activeAvailable: true } }
+    const coverage = { login: 'readlive', coverageTier: 'active_live_coverage' }
     await settle(() => updateOverlayPayload(
       payload('readlive', { isLive: true, tracking: true, streamId: '320000000003' }),
       undefined,

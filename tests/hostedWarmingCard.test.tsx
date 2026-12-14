@@ -35,7 +35,6 @@ function justStarted(tracking: boolean): PulsePayload {
     startedAt: new Date(Date.now() - 60_000).toISOString(),
     currentOffsetSeconds: 60,
     coverageStartOffsetSeconds: 0,
-    top500Eligible: true,
     rosterEligible: true,
     rollups: [],
     peaks: [],
@@ -48,7 +47,6 @@ function tier(coverageTier: string): ExtensionCoverageTierResponse {
   return {
     login: 'fixturechan',
     coverageTier,
-    hostedCap: { activeCount: 412, activeLimit: 500, activeAvailable: true },
   } as ExtensionCoverageTierResponse
 }
 

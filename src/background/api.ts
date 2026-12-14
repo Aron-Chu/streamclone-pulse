@@ -288,38 +288,15 @@ export function parseExtensionMeResponse(raw: unknown): ExtensionMeResponse {
   if (!isNonNegativeInteger(record.watchlistCount)) {
     throw new Error('extension_me_invalid_watchlist_count')
   }
-  if (!record.caps || typeof record.caps !== 'object' || Array.isArray(record.caps)) {
-    throw new Error('extension_me_invalid_caps')
-  }
-  const caps = record.caps as Record<string, unknown>
   const deviceId = typeof record.deviceId === 'string' ? record.deviceId.trim() : undefined
   if (principalKind === 'device' && (!deviceId || !/^dev_[a-f0-9]{32}$/.test(deviceId))) {
     throw new Error('extension_me_invalid_device_id')
-  }
-  const capKeys = [
-    'maxActiveChannels',
-    'maxChannelsPerPrincipal',
-    'maxDevicesPerPrincipal',
-    'deviceEnrollmentRatePerHour',
-    'watchRatePerMin',
-    'backfillRatePerHour',
-  ] as const
-  for (const key of capKeys) {
-    if (!isNonNegativeInteger(caps[key])) throw new Error(`extension_me_invalid_cap_${key}`)
   }
   return {
     principalId,
     principalKind,
     ...(deviceId ? { deviceId } : {}),
     watchlistCount: record.watchlistCount as number,
-    caps: {
-      maxActiveChannels: caps.maxActiveChannels as number,
-      maxChannelsPerPrincipal: caps.maxChannelsPerPrincipal as number,
-      maxDevicesPerPrincipal: caps.maxDevicesPerPrincipal as number,
-      deviceEnrollmentRatePerHour: caps.deviceEnrollmentRatePerHour as number,
-      watchRatePerMin: caps.watchRatePerMin as number,
-      backfillRatePerHour: caps.backfillRatePerHour as number,
-    },
   }
 }
 

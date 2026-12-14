@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 
 export type Reconciliation = {
-  dataClass: 'approved_real_stored_irc'
+  dataClass: 'approved_real_recorded'
   approvalReference: string
   databaseSnapshotReference: string
   rankingVersion: string
@@ -82,7 +82,7 @@ export function loadReconciliation(): Reconciliation {
   } catch {
     throw new Error('BLOCKED: reconciliation manifest is not valid JSON')
   }
-  if (input?.dataClass !== 'approved_real_stored_irc'
+  if (input?.dataClass !== 'approved_real_recorded'
     || typeof input.approvalReference !== 'string' || !input.approvalReference.trim()
     || typeof input.databaseSnapshotReference !== 'string' || !input.databaseSnapshotReference.trim()
     || typeof input.rankingVersion !== 'string' || !input.rankingVersion.trim()

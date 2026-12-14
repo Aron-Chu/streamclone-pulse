@@ -15,20 +15,15 @@ function stubHub(overrides: Partial<PublicHub> = {}): PublicHub {
     },
     coverage: {
       liveChannels: 0,
-      trackingMax: 96,
-      backfillActive: 0,
-      backfillMax: 4,
-      syncActive: 0,
+
+
+
+
       emotesIndexed: 0,
       databaseOk: true,
       state: 'operational',
     },
-    corpusPipeline: {
-      generatedAt: new Date().toISOString(),
-      state: 'idle',
-      collectorActive: 0,
-      collectorMax: 96,
-    },
+    hasHubData: true,
     activity: {
       points: [],
       windowMinutes: 1440,

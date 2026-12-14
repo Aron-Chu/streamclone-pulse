@@ -25,10 +25,10 @@ export async function installMockApi(page: Page, options: MockApiOptions = {}): 
       corpus: { streamsTracked: 0, momentsDetected: 0, chatMessagesProcessed: 0, emotesIndexed: 0, vodsAnalyzed: 0 },
       coverage: {
         liveChannels: 0,
-        trackingMax: 100,
-        backfillActive: 0,
-        backfillMax: 4,
-        syncActive: 0,
+
+
+
+
         emotesIndexed: 0,
         databaseOk: true,
         state: 'operational',

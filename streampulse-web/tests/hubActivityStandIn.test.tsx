@@ -13,7 +13,7 @@ import {
   isHubActivityStandIn,
 } from '../src/lib/hubActivityHonesty'
 import { hubActivityBehindWords, hubActivityFallbackLine } from '../src/lib/hubActivityFallbackLine'
-import { normalizePublicHub, type HubActivity, type HubCorpusPipeline, type PublicHub } from '../src/lib/publicHub'
+import { normalizePublicHub, type HubActivity, type PublicHub } from '../src/lib/publicHub'
 import { resetHubBucketSelectionForTests } from '../src/lib/hubBucketSelection'
 import { HubActivityPanelV5 } from '../src/ui/components/analytics/HubActivityPanelV5'
 import { HubDataHealthBanner } from '../src/ui/components/hub/HubDataHealthBanner'
@@ -98,10 +98,9 @@ const summary: ActivitySummary = {
   pointCount: 11, expectedBuckets: 12, missingBuckets: 1, coveragePct: 92,
   nonZeroCount: 8, gapCount: 0, bucketMinutes: 1, windowLabel: '30 minutes', footnote: '',
 }
-const pipeline = { state: 'degraded', collectorMax: 96, roster: { collectorTracking: 96, expectedCollectorRows: 96 } } as HubCorpusPipeline
 
 function banner(coverageState = 'degraded') {
-  return render(<HubDataHealthBanner hubEndpointOk activitySummary={summary} pipeline={pipeline} liveRosterCount={500}
+  return render(<HubDataHealthBanner hubEndpointOk activitySummary={summary} liveRosterCount={500}
     coverageState={coverageState} />)
 }
 

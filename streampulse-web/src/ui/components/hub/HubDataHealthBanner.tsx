@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { AlertTriangle, ChevronDown, ChevronRight, Info, RefreshCw } from 'lucide-react'
-import type { HubCorpusPipeline } from '../../../lib/publicHub'
 import type { PublicHubLoadSource } from '../../../lib/publicHub'
 import { backendSourceCaption, resolveBackendSource } from '../../../lib/backendSource'
 import type { ActivitySummary } from '../../../lib/hubActivitySummary'
@@ -10,7 +9,6 @@ export interface HubDataHealthBannerProps {
   loadSource?: PublicHubLoadSource | null
   hubEndpointOk: boolean
   activitySummary: ActivitySummary
-  pipeline?: HubCorpusPipeline
   /** Coverage from the displayed hub copy; omitted when no hub data is available. */
   coverageState?: string
   /** Database check from the same displayed copy, not a current health probe. */
@@ -47,7 +45,6 @@ export function HubDataHealthBanner({
   loadSource,
   hubEndpointOk,
   activitySummary,
-  pipeline,
   coverageState,
   coverageDatabaseOk,
   liveRosterCount: _liveRosterCount,
@@ -117,13 +114,7 @@ export function HubDataHealthBanner({
     // Missing buckets have no row here. The chart says so itself, in one grey line under it
     // (showsMinutesMissingNote), and only below 95%.
 
-    // The normalizer uses a zero-filled defensive shape when the pipeline is
-    // absent; that is not evidence that live tracking is limited.
-    const knownPipeline = pipeline && pipeline.available !== false &&
-      ['healthy', 'operational', 'degraded', 'critical'].includes(pipeline.state)
-    const pipelineCritical = Boolean(knownPipeline &&
-      (pipeline.state === 'critical' || (pipeline.roster?.collectorTracking != null && pipeline.roster.collectorTracking <= 0)))
-    if (pipelineCritical) {
+    if (coverageState === 'critical') {
       messages.push({
         tone: 'warn',
         text: 'Live tracking is limited right now.',
@@ -133,12 +124,6 @@ export function HubDataHealthBanner({
   }
 
   // Keep coverage visible even when another warning occupies the primary row.
-  // The normalized state combines coverage with pipeline health and belongs to the
-  // displayed copy, not necessarily the current origin.
-  const pipelineUnknown = !loading && coverageState != null &&
-    pipeline != null && pipeline.available !== false &&
-    !['healthy', 'operational', 'degraded', 'critical'].includes(pipeline.state)
-
   // Operational coverage needs no row: the chart's own grey line already says when
   // minutes are missing (below 95%). A degraded snapshot with under 1% of the
   // window's minutes missing stays quiet too; critical always shows.
@@ -158,7 +143,7 @@ export function HubDataHealthBanner({
 
   const databaseWarning = !loading && coverageState != null && coverageDatabaseOk === false
 
-  if (messages.length === 0 && !coverageText && !pipelineUnknown && !databaseWarning) return null
+  if (messages.length === 0 && !coverageText && !databaseWarning) return null
 
   const showBackendCaption = backendUrl && resolveBackendSource(backendUrl) !== 'hosted'
   const caption = showBackendCaption ? backendSourceCaption(backendUrl) : null
@@ -179,12 +164,6 @@ export function HubDataHealthBanner({
         <div className={`hx-health-banner__row hx-health-banner__row--${coverageState === 'operational' ? 'info' : 'warn'}`}>
           {coverageState === 'operational' ? <Info aria-hidden="true" size={16} /> : <AlertTriangle aria-hidden="true" size={16} />}
           <div className="hx-health-banner__body"><span>{coverageText}</span></div>
-        </div>
-      ) : null}
-      {pipelineUnknown ? (
-        <div className="hx-health-banner__row hx-health-banner__row--warn">
-          <AlertTriangle aria-hidden="true" size={16} />
-          <div className="hx-health-banner__body"><span>Tracking status is unknown in this snapshot — analytics may be incomplete.</span></div>
         </div>
       ) : null}
       {primary ? <div className={`hx-health-banner__row hx-health-banner__row--${primary.tone}`}>

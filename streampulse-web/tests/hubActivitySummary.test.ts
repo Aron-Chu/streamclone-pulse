@@ -34,7 +34,7 @@ describe('isOpenActivityBucket / dropTrailingOpenBucket', () => {
   })
 
   it('treats omitted bucketComplete as open even when the period ended by clock', () => {
-    // End-of-bucket / clock-skew race: Helix tip with partial IRC must not stay on chart.
+    // End-of-bucket / clock-skew race: Helix tip with partial chat must not stay on chart.
     expect(
       isOpenActivityBucket(
         { t: completeStart, chat: 17_000, seventv: 0, emotes: 0, viewers: 600_000 },
@@ -54,7 +54,7 @@ describe('isOpenActivityBucket / dropTrailingOpenBucket', () => {
     expect(trimmed[0]?.t).toBe(completeStart)
   })
 
-  it('drops omitted-complete tip after period end (Helix / partial IRC dip)', () => {
+  it('drops omitted-complete tip after period end (Helix / partial chat dip)', () => {
     const tipStart = Date.parse('2026-07-04T10:00:00Z')
     const priorStart = tipStart - bucketMs
     const afterPeriodEnd = tipStart + bucketMs + 60_000
@@ -297,14 +297,14 @@ describe('chartActivityPoints', () => {
   it('keeps peak viewers consistent when recent Top-500 totals match across windows', () => {
     const nowMs = Date.parse('2026-07-04T10:31:00Z')
     const recentT = Date.parse('2026-07-04T10:29:00Z')
-    const top500Viewers = 454_195
-    const points30: HubActivityPoint[] = [{ t: recentT, chat: 4000, seventv: 400, viewers: top500Viewers, bucketComplete: true }]
+    const liveViewers = 454_195
+    const points30: HubActivityPoint[] = [{ t: recentT, chat: 4000, seventv: 400, viewers: liveViewers, bucketComplete: true }]
     const points60: HubActivityPoint[] = [
-      { t: recentT - 60_000, chat: 3800, seventv: 380, viewers: top500Viewers, bucketComplete: true },
-      { t: recentT, chat: 4000, seventv: 400, viewers: top500Viewers, bucketComplete: true },
+      { t: recentT - 60_000, chat: 3800, seventv: 380, viewers: liveViewers, bucketComplete: true },
+      { t: recentT, chat: 4000, seventv: 400, viewers: liveViewers, bucketComplete: true },
     ]
-    expect(peakActivityViewers(points30, 30)).toBe(top500Viewers)
-    expect(peakActivityViewers(points60, 60)).toBe(top500Viewers)
+    expect(peakActivityViewers(points30, 30)).toBe(liveViewers)
+    expect(peakActivityViewers(points60, 60)).toBe(liveViewers)
   })
 
   it('never replaces a historical viewer observation with the live-pool KPI', () => {

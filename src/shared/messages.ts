@@ -510,14 +510,6 @@ export interface ExtensionMeResponse {
   principalKind: string
   deviceId?: string
   watchlistCount: number
-  caps: {
-    maxActiveChannels: number
-    maxChannelsPerPrincipal: number
-    maxDevicesPerPrincipal: number
-    deviceEnrollmentRatePerHour: number
-    watchRatePerMin: number
-    backfillRatePerHour: number
-  }
 }
 
 export type DeviceAuthState = 'connected' | 'not_connected' | 'unauthorized' | 'cap' | 'retry' | 'failure'
@@ -730,7 +722,7 @@ export interface PulseCoverage {
   vodStatus?: string
   /** Whether the user may trigger a manual VOD retry from the extension. */
   manualRetryAllowed?: boolean
-  /** Primary chat rollup source (irc, vod, etc.). */
+  /** Chat source for this minute. */
   chatSource?: string
   chatSourceDetail?: string
   /** Stable copy id for UI — prefer with message over client derivation. */
@@ -789,18 +781,8 @@ export interface PulsePayload {
   games?: ExtensionGameSegment[]
   emoteSync?: EmoteSyncSnapshot
   helixEnabled?: boolean
-  /** Hosted extension gate — false when login is outside the Pulse roster / cap tier. */
+  /** Whether live charts are available for this channel. */
   rosterEligible?: boolean
-  /** @deprecated Read rosterEligible; kept for one release of dual-emit from hosted BFF. */
-  top500Eligible?: boolean
-}
-
-export interface ExtensionHostedCapStatus {
-  activeLimit: number
-  activeCount: number | null
-  activeAvailable: boolean
-  backfillLimit?: number | null
-  backfillActive?: number | null
 }
 
 export interface ExtensionCoverageTierResponse {
@@ -808,7 +790,6 @@ export interface ExtensionCoverageTierResponse {
   channelId?: string | null
   displayName?: string | null
   coverageTier: string
-  hostedCap: ExtensionHostedCapStatus
   liveMetadata?: {
     available?: boolean
     source?: string

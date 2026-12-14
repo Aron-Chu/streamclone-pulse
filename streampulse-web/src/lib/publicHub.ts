@@ -43,166 +43,9 @@ export interface HubCorpus {
 
 export interface HubCoverage {
   liveChannels: number
-  trackingMax: number
-  backfillActive: number
-  backfillMax: number
-  syncActive: number
   emotesIndexed: number
   databaseOk: boolean
   state: 'operational' | 'degraded' | 'critical' | string
-}
-
-export interface HubRosterSummary {
-  live: number
-  collectorTracking: number
-  expectedCollectorRows: number
-  liveCollectorDeficitRows: number
-  metadataOnly: number
-  metadataStale: number
-  admissionFeatureDisabled: number
-  admissionDisabled: number
-  capacityBlocked: number
-  warming: number
-  connectedQuiet?: number
-  collecting: number
-  viewerOnly: number
-  zeroChatAfterAge: number
-  /** Configured-roster rows with confirmed chat/emote rollup signal. */
-  configuredRosterConfirmed?: number
-  configuredRosterUnresolved?: number
-}
-
-/**
- * Single semantic owner for configured-roster display totals.
- * Conservation: confirmed + unresolved == live (when live > 0 and payload is consistent).
- * Warming / connected-quiet are diagnostic subcategories — never folded into unresolved.
- */
-export interface ConfiguredRosterDisplay {
-  live: number
-  confirmed: number
-  unresolved: number
-  warming: number
-  connectedQuiet: number
-  /** True when counts are finite, non-negative, and conserve against live. */
-  consistent: boolean
-  /** Present when the payload is impossible or overflows; UI should degrade visibly. */
-  inconsistencyReason?: string
-}
-
-function sanitizeRosterCount(value: unknown): { count: number; invalid: boolean } {
-  if (value == null || value === '') return { count: 0, invalid: false }
-  const n = Number(value)
-  if (!Number.isFinite(n)) return { count: 0, invalid: true }
-  if (n < 0) return { count: 0, invalid: true }
-  return { count: Math.floor(n), invalid: false }
-}
-
-/**
- * Resolve display totals for configured-roster confirmed/unresolved.
- * Does not invent healthy totals when the backend is inconsistent — keeps
- * server-owned unresolved (never warming+quiet) and marks `consistent=false`.
- * Legacy payloads without configuredRoster* fields skip conservation errors.
- */
-export function resolveConfiguredRosterDisplay(
-  roster: Pick<
-    HubRosterSummary,
-    | 'live'
-    | 'collecting'
-    | 'warming'
-    | 'connectedQuiet'
-    | 'configuredRosterConfirmed'
-    | 'configuredRosterUnresolved'
-  >,
-): ConfiguredRosterDisplay {
-  const liveParsed = sanitizeRosterCount(roster.live)
-  const warmingParsed = sanitizeRosterCount(roster.warming)
-  const quietParsed = sanitizeRosterCount(roster.connectedQuiet ?? 0)
-  const hasExplicitConfirmed = roster.configuredRosterConfirmed != null
-  const hasExplicitUnresolved = roster.configuredRosterUnresolved != null
-  const confirmedSource = hasExplicitConfirmed
-    ? roster.configuredRosterConfirmed
-    : roster.collecting
-  const confirmedParsed = sanitizeRosterCount(confirmedSource)
-
-  let unresolvedParsed: { count: number; invalid: boolean }
-  if (hasExplicitUnresolved) {
-    unresolvedParsed = sanitizeRosterCount(roster.configuredRosterUnresolved)
-  } else if (hasExplicitConfirmed && liveParsed.count > 0 && !confirmedParsed.invalid) {
-    unresolvedParsed = {
-      count: Math.max(0, liveParsed.count - confirmedParsed.count),
-      invalid: false,
-    }
-  } else {
-    unresolvedParsed = { count: 0, invalid: false }
-  }
-
-  const live = liveParsed.count
-  const confirmed = confirmedParsed.count
-  const unresolved = unresolvedParsed.count
-  const warming = warmingParsed.count
-  const connectedQuiet = quietParsed.count
-
-  const invalidBits = [
-    liveParsed.invalid ? 'live' : '',
-    confirmedParsed.invalid ? 'confirmed' : '',
-    unresolvedParsed.invalid ? 'unresolved' : '',
-    warmingParsed.invalid ? 'warming' : '',
-    quietParsed.invalid ? 'connectedQuiet' : '',
-  ].filter(Boolean)
-
-  let consistent = invalidBits.length === 0
-  let inconsistencyReason: string | undefined
-  const conservationApplicable = hasExplicitConfirmed || hasExplicitUnresolved
-
-  if (invalidBits.length > 0) {
-    inconsistencyReason = `Invalid roster counts: ${invalidBits.join(', ')}`
-  } else if (conservationApplicable && live > 0 && confirmed + unresolved !== live) {
-    consistent = false
-    inconsistencyReason = `confirmed (${confirmed}) + unresolved (${unresolved}) != live (${live})`
-  } else if (
-    conservationApplicable &&
-    live > 0 &&
-    (warming > unresolved || connectedQuiet > unresolved)
-  ) {
-    // Subcategories may overlap each other but must not exceed the unresolved bucket.
-    consistent = false
-    inconsistencyReason = `warming/connectedQuiet overflow unresolved (${unresolved})`
-  }
-
-  return {
-    live,
-    confirmed,
-    unresolved,
-    warming,
-    connectedQuiet,
-    consistent,
-    inconsistencyReason,
-  }
-}
-
-/** Aggregate backfill job counts for a corpus tier (hosted-safe). */
-export interface HubTierCounts {
-  queued: number
-  running: number
-  done: number
-  skipped: number
-  failed: number
-  total: number
-  eligible: number
-  oldestQueuedSeconds?: number
-}
-
-export interface HubCorpusPipeline {
-  /** False when this is only the defensive empty shape, not a backend projection. */
-  available?: boolean
-  generatedAt: string
-  state: 'healthy' | 'degraded' | 'critical' | string
-  collectorActive: number
-  collectorMax: number
-  metadataSampledAgoSeconds?: number
-  roster: HubRosterSummary
-  silver: HubTierCounts
-  gold: HubTierCounts
 }
 
 export interface HubBucketEmote {
@@ -336,7 +179,7 @@ export interface HubActivity {
    */
   state?: 'healthy' | 'ok' | 'degraded' | 'empty' | string
   source?: 'historical_projection' | 'live_pool_fallback' | string
-  projectionGeneration?: string
+  viewerSnapshots?: boolean
   reason?: 'historical_projection_unavailable' | string
   availableWindowMinutes?: number
   measuredWindowMinutes?: number
@@ -544,9 +387,7 @@ export interface HubFeaturedSession {
   coverageTruth?: HubFeaturedCoverageRow[]
 }
 
-export type PublicHubInput = Omit<Partial<PublicHub>, 'corpusPipeline'> & {
-  corpusPipeline?: HubCorpusPipelineInput
-}
+export type PublicHubInput = Partial<PublicHub>
 
 export interface PublicHub {
   /** Distinguishes a measured snapshot from a stats-only fallback after normalization. */
@@ -557,7 +398,6 @@ export interface PublicHub {
   poolSize: number
   corpus: HubCorpus
   coverage: HubCoverage
-  corpusPipeline: HubCorpusPipeline
   activity: HubActivity
   emoteIntel: HubEmoteIntel
   topEmotes: HubEmote[]
@@ -823,10 +663,6 @@ export async function fetchPublicHubStatsFallback(
           : undefined,
         coverage: {
           liveChannels: 0,
-          trackingMax: 0,
-          backfillActive: 0,
-          backfillMax: 0,
-          syncActive: 0,
           emotesIndexed: stats?.emotesIndexed ?? 0,
           // Overall public status may be degraded for coverage/corpus while the
           // API/DB host is still up — never map that to databaseOk=false.
@@ -887,16 +723,6 @@ async function fetchOptionalFromBackendCandidates<T>(path: string, signal?: Abor
     }
   }
   return null
-}
-
-function coverageStateWithPipeline(
-  current: HubCoverage['state'] | undefined,
-  pipelineState: HubCorpusPipeline['state'] | undefined,
-): HubCoverage['state'] {
-  const base = current ?? 'operational'
-  if (pipelineState === 'critical') return 'critical'
-  if (pipelineState === 'degraded' && base === 'operational') return 'degraded'
-  return base
 }
 
 /**
@@ -1001,8 +827,6 @@ function absolutizeMoments(moments: HubMoment[] | undefined): HubMoment[] {
  * arrays/objects to safe defaults before the UI consumes them.
  */
 export function normalizePublicHub(raw: PublicHubInput | null | undefined): PublicHub {
-  const corpusPipeline = normalizeCorpusPipeline(raw?.corpusPipeline, raw?.generatedAt)
-  const hasAuthoritativeRosterLive = corpusPipeline.available && raw?.corpusPipeline?.roster?.live != null
   const activityPoints = normalizeHistoricalViewerPopulation(raw?.activity)
   const rejectedPeak = activityPoints.some(p => p.viewerSourceMismatch && p.t === measurementTimeMs(raw?.activity?.peakViewersAt))
   const compatiblePeak = rejectedPeak
@@ -1010,7 +834,7 @@ export function normalizePublicHub(raw: PublicHubInput | null | undefined): Publ
       .reduce<HubActivityPoint | undefined>((peak, p) => !peak || p.viewers > peak.viewers ? p : peak, undefined)
     : undefined
   return {
-    hasHubData: corpusPipeline.available === true || (raw?.hasHubData ?? hasPublicHubResponseShape(raw)),
+    hasHubData: raw?.hasHubData ?? hasPublicHubResponseShape(raw),
     generatedAt: measurementTimeIso(raw?.generatedAt) ?? '',
     backendVersion:
       typeof raw?.backendVersion === 'string'
@@ -1027,21 +851,11 @@ export function normalizePublicHub(raw: PublicHubInput | null | undefined): Publ
       vodsAnalyzed: raw?.corpus?.vodsAnalyzed ?? 0,
     },
     coverage: {
-      // Older hub payloads used coverage.liveChannels for pool capacity. Once
-      // roster.live is present it is the authoritative count of channels that
-      // are actually live; do not present the tracked pool size as liveness.
-      liveChannels: hasAuthoritativeRosterLive
-        ? corpusPipeline.roster.live
-        : (raw?.coverage?.liveChannels ?? 0),
-      trackingMax: raw?.coverage?.trackingMax ?? 0,
-      backfillActive: raw?.coverage?.backfillActive ?? 0,
-      backfillMax: raw?.coverage?.backfillMax ?? 0,
-      syncActive: raw?.coverage?.syncActive ?? 0,
+      liveChannels: raw?.coverage?.liveChannels ?? 0,
       emotesIndexed: raw?.coverage?.emotesIndexed ?? 0,
       databaseOk: raw?.coverage?.databaseOk ?? false,
-      state: coverageStateWithPipeline(raw?.coverage?.state ?? 'unknown', corpusPipeline.state),
+      state: raw?.coverage?.state ?? 'unknown',
     },
-    corpusPipeline,
     activity: {
       points: activityPoints,
       windowMinutes: raw?.activity?.windowMinutes ?? 7 * 24 * 60,
@@ -1057,7 +871,7 @@ export function normalizePublicHub(raw: PublicHubInput | null | undefined): Publ
       livePoolViewerSum: raw?.activity?.livePoolViewerSum,
       state: raw?.activity?.state,
       source: raw?.activity?.source,
-      projectionGeneration: raw?.activity?.projectionGeneration,
+      viewerSnapshots: raw?.activity?.viewerSnapshots,
       reason: raw?.activity?.reason,
       availableWindowMinutes: normalizePositiveInt(raw?.activity?.availableWindowMinutes),
       measuredWindowMinutes: normalizePositiveInt(raw?.activity?.measuredWindowMinutes),
@@ -1192,11 +1006,9 @@ function normalizeNonNegativeInt(value: unknown): number | undefined {
 
 function normalizeHistoricalViewerPopulation(activity: Partial<HubActivity> | undefined): HubActivityPoint[] {
   const points = normalizeActivityPoints(activity?.points)
-  // This generation overlays deduplicated roster snapshots on corpus scalars.
-  // Older servers retain corpus viewers in missing snapshot buckets. Only this
-  // explicit mixed-source signature is rejected; size alone proves nothing.
+  // Compare viewer samples only when the timeline reports a consistent audience.
   const snapshotTimeline = activity?.source === 'historical_projection'
-    && activity.projectionGeneration === 'hub_activity_scalar'
+    && activity.viewerSnapshots === true
     && points.some(p => p.hasViewerRollup === true
       && (p.viewerCoverage === 'complete' || p.viewerCoverage === 'partial')
       && p.viewerExpectedContributors != null && p.viewerExpectedContributors > 0
@@ -1331,75 +1143,6 @@ function normalizeProviderCoverageMap(value: unknown): HubProviderCoverageMap | 
   return Object.keys(out).length > 0 ? out : undefined
 }
 
-function emptyTierCounts(): HubTierCounts {
-  return { queued: 0, running: 0, skipped: 0, done: 0, failed: 0, total: 0, eligible: 0 }
-}
-
-/** Test/fixture default for Silver/Gold tier counts on hub pipeline mocks. */
-export const EMPTY_HUB_TIER_COUNTS: HubTierCounts = emptyTierCounts()
-
-function normalizeTierCounts(raw: Partial<HubTierCounts> | undefined): HubTierCounts {
-  return {
-    queued: raw?.queued ?? 0,
-    running: raw?.running ?? 0,
-    done: raw?.done ?? 0,
-    skipped: raw?.skipped ?? 0,
-    failed: raw?.failed ?? 0,
-    total: raw?.total ?? 0,
-    eligible: raw?.eligible ?? 0,
-    oldestQueuedSeconds: raw?.oldestQueuedSeconds,
-  }
-}
-
-export type HubCorpusPipelineInput = Partial<
-  Omit<HubCorpusPipeline, 'roster' | 'silver' | 'gold'>
-> & {
-  roster?: Partial<HubRosterSummary>
-  silver?: Partial<HubTierCounts>
-  gold?: Partial<HubTierCounts>
-}
-
-/** Build a normalized corpus pipeline block for tests and story fixtures. */
-export function hubCorpusPipelineFixture(
-  partial: HubCorpusPipelineInput = {},
-): HubCorpusPipeline {
-  return normalizeCorpusPipeline(partial, partial.generatedAt)
-}
-
-function normalizeCorpusPipeline(
-  raw: HubCorpusPipelineInput | Partial<HubCorpusPipeline> | null | undefined,
-  generatedAt: string | undefined,
-): HubCorpusPipeline {
-  return {
-    available: raw?.available ?? (raw != null),
-    generatedAt: measurementTimeIso(raw?.generatedAt) ?? measurementTimeIso(generatedAt) ?? '',
-    state: raw?.state ?? 'unknown',
-    collectorActive: raw?.collectorActive ?? 0,
-    collectorMax: raw?.collectorMax ?? 0,
-    metadataSampledAgoSeconds: raw?.metadataSampledAgoSeconds,
-    roster: {
-      live: raw?.roster?.live ?? 0,
-      collectorTracking: raw?.roster?.collectorTracking ?? 0,
-      expectedCollectorRows: raw?.roster?.expectedCollectorRows ?? 0,
-      liveCollectorDeficitRows: raw?.roster?.liveCollectorDeficitRows ?? 0,
-      metadataOnly: raw?.roster?.metadataOnly ?? 0,
-      metadataStale: raw?.roster?.metadataStale ?? 0,
-      admissionFeatureDisabled: raw?.roster?.admissionFeatureDisabled ?? raw?.roster?.admissionDisabled ?? 0,
-      admissionDisabled: raw?.roster?.admissionDisabled ?? 0,
-      capacityBlocked: raw?.roster?.capacityBlocked ?? 0,
-      warming: raw?.roster?.warming ?? 0,
-      connectedQuiet: raw?.roster?.connectedQuiet ?? 0,
-      collecting: raw?.roster?.collecting ?? 0,
-      viewerOnly: raw?.roster?.viewerOnly ?? 0,
-      zeroChatAfterAge: raw?.roster?.zeroChatAfterAge ?? 0,
-      configuredRosterConfirmed: raw?.roster?.configuredRosterConfirmed,
-      configuredRosterUnresolved: raw?.roster?.configuredRosterUnresolved,
-    },
-    silver: normalizeTierCounts(raw?.silver ?? emptyTierCounts()),
-    gold: normalizeTierCounts(raw?.gold ?? emptyTierCounts()),
-  }
-}
-
 export type HubValidationSeverity = 'warn' | 'error'
 
 export interface HubValidationIssue {
@@ -1412,27 +1155,11 @@ export interface HubValidationIssue {
 export function validatePublicHubInvariants(hub: PublicHub): HubValidationIssue[] {
   const issues: HubValidationIssue[] = []
 
-  if (hub.corpusPipeline.roster.live > hub.liveChannels.length + 2) {
+  if (hub.coverage.liveChannels > hub.liveChannels.length + 2) {
     issues.push({
       code: 'live_roster_vs_hub_rows',
       severity: 'warn',
       message: 'The live count exceeds the number of channels shown.',
-    })
-  }
-
-  if (hub.corpusPipeline.roster.collectorTracking > hub.corpusPipeline.roster.live) {
-    issues.push({
-      code: 'collector_tracking_gt_live',
-      severity: 'error',
-      message: 'collectorTracking exceeds roster live count.',
-    })
-  }
-
-  if (hub.corpusPipeline.roster.liveCollectorDeficitRows > hub.corpusPipeline.roster.expectedCollectorRows) {
-    issues.push({
-      code: 'deficit_gt_expected',
-      severity: 'error',
-      message: 'liveCollectorDeficitRows exceeds expectedCollectorRows.',
     })
   }
 
@@ -1495,16 +1222,6 @@ export function validatePublicHubInvariants(hub: PublicHub): HubValidationIssue[
     }
   }
 
-  const rosterDisplay = resolveConfiguredRosterDisplay(hub.corpusPipeline.roster)
-  if (!rosterDisplay.consistent) {
-    issues.push({
-      code: 'configured_roster_conservation',
-      severity: 'error',
-      message:
-        rosterDisplay.inconsistencyReason ??
-        'configuredRosterConfirmed + configuredRosterUnresolved must equal roster.live',
-    })
-  }
 
   return issues
 }

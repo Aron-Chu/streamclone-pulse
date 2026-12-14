@@ -82,8 +82,7 @@ interface PortalStreamRecord {
  * lifecycle contract (hosted API v0.2.69 and backend master emit no
  * lifecycleState / lifecycleObservedAt / lifecycleDetectedAt).
  *
- * The hub lists a channel as live from the same collector that writes this
- * stream's minute rows. A minute row that carries viewer samples or chat and
+ * A minute row that carries viewer samples or chat and
  * ended within the contract's 120 s freshness bound, on a session the backend
  * still reports open (`state: live`, `availability.liveDvrState: live`, no end),
  * is direct evidence that the broadcast is live now. Anything older or weaker

@@ -15,7 +15,7 @@ function hubBody(windowMinutes = 30, poolSize = 10) {
     coverage: { databaseOk: true, state: 'operational' },
     activity: { points: [], windowMinutes, channelCount: 0 },
     liveChannels: [], moments: [], topEmotes: [], topMovers: [],
-    corpusPipeline: { state: 'healthy', generatedAt: new Date(T0).toISOString(), roster: { live: 0, collectorTracking: 0 } },
+    hasHubData: true,
   }
 }
 

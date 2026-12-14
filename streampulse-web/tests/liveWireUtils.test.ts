@@ -48,7 +48,7 @@ describe('normalizeLiveWireMomentComparison', () => {
     baselineKind: 'current_stream_measured_average_before_event', eventAt,
     baselineWindow: { start: eventMinute - 30 * 60_000, end: eventMinute, expectedMinutes: 30, measuredMinutes: 24, coveragePct: 80 },
     chat: metric, emotes: metric,
-    evidence: { ircBound: true, eventRollupAvailable: true, baselineMeasuredMinutes: 24, baselineExpectedMinutes: 30, baselineCoveragePct: 80 },
+    evidence: { chatAvailable: true, eventRollupAvailable: true, baselineMeasuredMinutes: 24, baselineExpectedMinutes: 30, baselineCoveragePct: 80 },
   }
 
   it('accepts a coherent event-minute comparison with qualified prior-stream evidence', () => {

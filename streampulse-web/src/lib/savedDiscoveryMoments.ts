@@ -77,13 +77,13 @@ function cleanComparison(value: unknown): LiveWireMomentComparison | undefined {
   const emotes = cleanComparisonMetric(row.emotes)
   if (row.baselineKind !== 'current_stream_measured_average_before_event' || !eventAt || !start || !end
     || expectedMinutes == null || measuredMinutes == null || coveragePct == null || !chat || !emotes || !evidence
-    || typeof evidence.ircBound !== 'boolean' || typeof evidence.eventRollupAvailable !== 'boolean') return undefined
+    || typeof evidence.chatAvailable !== 'boolean' || typeof evidence.eventRollupAvailable !== 'boolean') return undefined
   const evidenceMeasured = integer(evidence.baselineMeasuredMinutes, 0, 100_000)
   const evidenceExpected = integer(evidence.baselineExpectedMinutes, 0, 100_000)
   const evidenceCoverage = finite(evidence.baselineCoveragePct, 0, 100)
   if (evidenceMeasured == null || evidenceExpected == null || evidenceCoverage == null) return undefined
   return { baselineKind: row.baselineKind, eventAt, baselineWindow: { start, end, expectedMinutes, measuredMinutes, coveragePct }, chat, emotes,
-    evidence: { ircBound: evidence.ircBound, eventRollupAvailable: evidence.eventRollupAvailable,
+    evidence: { chatAvailable: evidence.chatAvailable, eventRollupAvailable: evidence.eventRollupAvailable,
       baselineMeasuredMinutes: evidenceMeasured, baselineExpectedMinutes: evidenceExpected, baselineCoveragePct: evidenceCoverage } }
 }
 function cleanTopEmotes(value: unknown): NonNullable<DiscoveryMoment['topEmotes']> | undefined {

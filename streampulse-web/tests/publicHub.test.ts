@@ -165,18 +165,14 @@ describe('normalizePublicHub', () => {
     expect(hub.activity.points.map(point => point.t)).toEqual([Date.UTC(2026, 7, 1)])
   })
   it.each(['0001-01-01T00:00:00Z', '2099-01-01T00:00:00Z'])('rejects invalid upstream generation times: %s', generatedAt => {
-    const normalized = normalizePublicHub({ generatedAt, corpusPipeline: { generatedAt } })
+    const normalized = normalizePublicHub({ generatedAt, hasHubData: false })
     expect(normalized.generatedAt).toBe('')
-    expect(normalized.corpusPipeline.generatedAt).toBe('')
   })
   it('keeps a missing hub projection unknown without fabricating receipt time or health', () => {
     const normalized = normalizePublicHub(null)
     expect(normalized.generatedAt).toBe('')
     expect(normalized.coverage.databaseOk).toBe(false)
     expect(normalized.coverage.state).not.toBe('operational')
-    expect(normalized.corpusPipeline.available).toBe(false)
-    expect(normalized.corpusPipeline.state).toBe('unknown')
-    expect(normalized.corpusPipeline.generatedAt).toBe('')
   })
   it('preserves true, false, and absent chat rollup states', () => {
     const hub = normalizePublicHub({
@@ -307,92 +303,12 @@ describe('normalizePublicHub', () => {
     expect(hub.activity.points[1]?.viewerCoverage).toBe('unknown')
   })
 
-  it('promotes critical collector state into coverage', () => {
-    const hub = normalizePublicHub({
-      coverage: {
-        liveChannels: 95,
-        trackingMax: 50,
-        backfillActive: 0,
-        backfillMax: 0,
-        syncActive: 0,
-        emotesIndexed: 0,
-        databaseOk: true,
-        state: 'operational',
-      },
-      corpusPipeline: {
-        generatedAt: new Date().toISOString(),
-        state: 'critical',
-        collectorActive: 3,
-        collectorMax: 50,
-        roster: {
-          live: 95,
-          collectorTracking: 2,
-          expectedCollectorRows: 50,
-          liveCollectorDeficitRows: 48,
-          metadataOnly: 13,
-          metadataStale: 95,
-          admissionDisabled: 95,
-          capacityBlocked: 0,
-          warming: 0,
-          collecting: 2,
-          viewerOnly: 80,
-          zeroChatAfterAge: 0,
-        },
-      },
-    })
-
-    expect(hub.coverage.state).toBe('critical')
-    expect(hub.corpusPipeline.roster.metadataStale).toBe(95)
-    expect(hub.corpusPipeline.roster.liveCollectorDeficitRows).toBe(48)
+  it('keeps the measured live count and coverage state', () => {
+    const coverage = { liveChannels: 2, emotesIndexed: 0, databaseOk: true, state: 'critical' }
+    const hub = normalizePublicHub({ poolSize: 5, coverage })
+    expect(hub.coverage).toEqual(coverage)
   })
 
-  it('uses authoritative roster liveness instead of tracked pool capacity', () => {
-    const hub = normalizePublicHub({
-      poolSize: 300,
-      coverage: {
-        liveChannels: 300,
-        trackingMax: 96,
-        backfillActive: 0,
-        backfillMax: 0,
-        syncActive: 0,
-        emotesIndexed: 0,
-        databaseOk: true,
-        state: 'operational',
-      },
-      corpusPipeline: {
-        collectorActive: 96,
-        collectorMax: 96,
-        roster: { live: 84 },
-      },
-    })
-
-    expect(hub.poolSize).toBe(300)
-    expect(hub.coverage.liveChannels).toBe(84)
-  })
-
-  it('keeps legacy coverage.liveChannels when roster.live is absent', () => {
-    const hub = normalizePublicHub({
-      poolSize: 300,
-      coverage: {
-        liveChannels: 84,
-        trackingMax: 96,
-        backfillActive: 0,
-        backfillMax: 0,
-        syncActive: 0,
-        emotesIndexed: 0,
-        databaseOk: true,
-        state: 'operational',
-      },
-      corpusPipeline: {
-        collectorActive: 80,
-        collectorMax: 96,
-      },
-    })
-
-    expect(hub.poolSize).toBe(300)
-    expect(hub.corpusPipeline.roster.live).toBe(0)
-    expect(hub.coverage.liveChannels).toBe(84)
-  })
 })
 
 describe('coverageMeta', () => {
@@ -468,13 +384,7 @@ describe('fetchPublicHub performance', () => {
         generatedAt: new Date().toISOString(),
         poolSize: 12,
         liveChannels: [{ login: 'rubius', viewers: 1000, chatPerMin: 10, seventvPerMin: 2, coverageState: 'synced', trendPct: 0 }],
-        corpusPipeline: {
-          state: 'healthy',
-          generatedAt: new Date().toISOString(),
-          collectorActive: 1,
-          collectorMax: 50,
-          roster: { live: 12, collectorTracking: 1, expectedCollectorRows: 12, liveCollectorDeficitRows: 0, metadataOnly: 0, metadataStale: 0, admissionDisabled: 0, capacityBlocked: 0, warming: 0, collecting: 1, viewerOnly: 0, zeroChatAfterAge: 0 },
-        },
+        hasHubData: true,
       }),
       status: 200,
     })
@@ -644,7 +554,7 @@ describe('screener v1 on hub channel rows (plan §1.5)', () => {
     state: 'ready',
     currentWindow: { start: 1_791_753_780_000, end: 1_791_754_080_000, expectedMinutes: 5, measuredMinutes: 5, coveragePct: 100 },
     baselineWindow: { start: 1_791_736_620_000, end: 1_791_753_780_000, expectedMinutes: 286, measuredMinutes: 285, coveragePct: 99.65 },
-    evidence: { ircBound: true, chatObservedLast5m: true, rollupAvailable: true, metadataAgeSeconds: 124 },
+
     chat: { state: 'ready', currentPerMin: 120, baselinePerMin: 40, absoluteDeltaPerMin: 80, changePct: 200, multiplier: 3, currentMeasuredMinutes: 5, currentExpectedMinutes: 5, baselineMeasuredMinutes: 285, baselineExpectedMinutes: 286, baselineCoveragePct: 99.65 },
     emotes: { state: 'ready', currentPerMin: 9, baselinePerMin: 9.35, absoluteDeltaPerMin: -0.35, changePct: -3.74, multiplier: 0.96, currentMeasuredMinutes: 5, currentExpectedMinutes: 5, baselineMeasuredMinutes: 285, baselineExpectedMinutes: 286, baselineCoveragePct: 99.65 },
   }

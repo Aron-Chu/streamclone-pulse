@@ -369,7 +369,6 @@ const WHY: Record<string, string> = {
   baseline_warming: 'avg warming up',
   baseline_partial: 'avg has gaps',
   rollup_unavailable: 'no minute data',
-  irc_unbound: 'chat data unavailable',
   mismatch: 'numbers disagree',
   not_synced: 'viewers only',
   // the backend's own history read failed, or the row has no stream to read (fix, 10-30)
@@ -380,7 +379,7 @@ const WHY: Record<string, string> = {
 }
 
 /** Reasons that say why a synced row has no 5-minute count at all (the rest are about its average). */
-const NO_COUNT_REASONS = new Set(['history_query_unavailable', 'history_store_unavailable', 'missing_stream_identity', 'stream_identity_unavailable', 'rollup_unavailable', 'irc_unbound'])
+const NO_COUNT_REASONS = new Set(['history_query_unavailable', 'history_store_unavailable', 'missing_stream_identity', 'stream_identity_unavailable', 'rollup_unavailable'])
 
 /** Why Chat/min shows a dash: the row's own screener reason when it explains a missing count (fix, 10-30). */
 export function channelChatWhy(c: HubLiveChannel): string {

@@ -195,7 +195,7 @@ describe('missedMoments helpers', () => {
         vodStatus: 'pending',
         trackedFromStart: false,
         manualRetryAllowed: true,
-        chatSource: 'irc',
+        chatSource: 'live',
       },
     })
     expect(resolved?.message).toBe('VOD chat not published yet — Live chat coverage continues.')

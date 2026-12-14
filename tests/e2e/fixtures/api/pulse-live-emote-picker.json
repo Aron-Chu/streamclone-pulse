@@ -10,7 +10,6 @@
   "currentOffsetSeconds": 3600,
   "coverageStartOffsetSeconds": 30,
   "helixEnabled": true,
-  "top500Eligible": true,
   "rosterEligible": true,
   "coverage": {
     "state": "full_stream_tracked",

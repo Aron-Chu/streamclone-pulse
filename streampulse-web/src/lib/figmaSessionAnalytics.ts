@@ -465,33 +465,15 @@ export interface FigmaSessionStripItem {
 
 const SOURCE_LABELS: Record<string, string> = {
   live: 'Live',
-  gql: 'Imported VOD',
-  ivr: 'Legacy',
+  imported: 'Imported VOD',
+  legacy: 'Legacy',
   mixed: 'Mixed',
-  analytics_db: 'Tracked',
+  tracked: 'Tracked',
 }
 
-/** Human label for a source row, honest about live vs imported vs tracked history. */
-export function sourceLabelFromDetail(
-  sources?: Array<{ source: string; state: string; label?: string }>,
-  dataSourceBadges?: Array<{ source: string; state: string; label?: string }>,
-): string {
-  for (const badge of dataSourceBadges ?? []) {
-    const label = badge.label?.trim() ?? ''
-    if (label.startsWith('Live IRC')) return SOURCE_LABELS.live
-    if (label.startsWith('GQL Gold')) return SOURCE_LABELS.gql
-    if (label.startsWith('IVR')) return SOURCE_LABELS.ivr
-    if (label.startsWith('Mixed')) return SOURCE_LABELS.mixed
-  }
-  if (!sources?.length) return 'Tracked'
-  const live = sources.find((s) => s.source === 'live' && s.state !== 'missing')
-  if (live) return SOURCE_LABELS.live
-  const gql = sources.find((s) => s.source === 'gql')
-  if (gql) return SOURCE_LABELS.gql
-  const ivr = sources.find((s) => s.source === 'ivr')
-  if (ivr) return SOURCE_LABELS.ivr
-  const first = sources[0]
-  return SOURCE_LABELS[first?.source ?? ''] ?? first?.label ?? 'Tracked'
+export function sourceLabelFromDetail(sources?: Array<{ source: string; state: string }>): string {
+  const available = sources?.find(row => row.state !== 'missing' && Object.prototype.hasOwnProperty.call(SOURCE_LABELS, row.source))
+  return available ? SOURCE_LABELS[available.source] : 'Tracked'
 }
 
 export async function fetchPortalStreamPeaks(streamId: string): Promise<PortalPeaksResponse | null> {
@@ -550,7 +532,6 @@ export async function fetchPortalSessionViewModel(streamId: string, login?: stri
         vodId?: string
       }
       sources?: Array<{ source: string; state: string; label?: string }>
-      dataSourceBadges?: Array<{ source: string; state: string; label?: string }>
     }>(portalPath(`/streams/${encodeURIComponent(streamId)}`)).catch(() => null),
   ])
   if (!peaksRes && !coverageRes && !detailRes) {
@@ -563,7 +544,7 @@ export async function fetchPortalSessionViewModel(streamId: string, login?: stri
   const peaks = peaksRes?.peaks ?? []
   const chartFromMinutes = minutesRes?.minutes?.length ? chartPointsFromMinutes(minutesRes.minutes) : []
   const chatRange = minutesRes?.minutes?.length ? chatPerMinuteRange(minutesRes.minutes) : null
-  const sourceLabel = sourceLabelFromDetail(detail?.sources, detail?.dataSourceBadges)
+  const sourceLabel = sourceLabelFromDetail(detail?.sources)
   return {
     state: peaks.length > 0 || chartFromMinutes.length > 0 || detail?.stream ? 'ready' : 'empty',
     reason: peaks.length === 0 && chartFromMinutes.length === 0 ? 'insufficient_data' : undefined,

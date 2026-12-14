@@ -83,8 +83,7 @@ function hasUsableHubShape(raw: unknown): raw is Partial<PublicHub> {
   // A stats/status fallback is normalized for the same UI model, but it never
   // had a successful hub read and must not hydrate as one on the next visit.
   if (!hasPublicHubResponseShape(raw)) return false
-  // Older saved copies predate the explicit snapshot flag.
-  return raw.hasHubData === true || (isRecord(raw.corpusPipeline) && raw.corpusPipeline.available === true)
+  return raw.hasHubData === true
 }
 
 /* ---------------------------------------------------------------------------

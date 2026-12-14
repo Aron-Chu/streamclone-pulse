@@ -66,7 +66,6 @@ function screener(at: number): HubChannelScreenerV1 {
     currentWindow: { start: at - 5 * MIN, end: at, expectedMinutes: 5, measuredMinutes: 5, coveragePct: 100 },
     baselineWindow: null,
     baselineMeasuredMinutes: 40,
-    evidence: null,
     chat: metric,
     emotes: null,
   } as unknown as HubChannelScreenerV1

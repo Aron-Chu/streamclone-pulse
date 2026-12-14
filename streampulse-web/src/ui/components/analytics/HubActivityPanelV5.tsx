@@ -41,7 +41,7 @@ import { hubMetricLegend } from "../../../lib/hubMetricHelpers";
 import { useCommandCenterLabels } from "../../providers/AnalyticsThemeProvider";
 import {
   ActivityHonestyChip,
-  CollectorHealthChip,
+  ChatCoverageChip,
   type FigmaGlobalActivityPanelProps,
 } from "./FigmaGlobalActivityPanel";
 import "../hub/hub.css";
@@ -217,7 +217,6 @@ export function HubActivityPanelV5({
         ? `Showing the measured ${servedLabel} historical projection for tracked channels; sparse buckets remain visible as gaps.`
         : `Showing the served ${servedLabel} tracked-network measurement. Historical projection provenance is not confirmed.`;
 
-  // The honesty lines both layouts keep: the served window, any sanity flag and the collector chips.
   const statuses: ReactNode = (
     <>
       <ActivityViewerSanityBanner
@@ -227,7 +226,7 @@ export function HubActivityPanelV5({
       />
       <div className="figma-global-activity__measurement-statuses">
         <ActivityHonestyChip hub={hub} />
-        <CollectorHealthChip hub={hub} />
+        <ChatCoverageChip hub={hub} />
       </div>
       <p className="figma-global-activity__served-window" data-testid="hub-activity-served-window" role="status">
         {/* the stand-in names no cause (fix, 10-30) */}

@@ -48,26 +48,7 @@ function sampleHub(poolSize: number): PublicHub {
       windowMinutes: 7 * 24 * 60,
       channelCount: 3,
     },
-    corpusPipeline: {
-      state: 'healthy',
-      generatedAt: '2026-06-30T12:00:00.000Z',
-      collectorActive: 10,
-      collectorMax: 50,
-      roster: {
-        live: 0,
-        collectorTracking: 0,
-        expectedCollectorRows: 0,
-        liveCollectorDeficitRows: 0,
-        metadataOnly: 0,
-        metadataStale: 0,
-        admissionDisabled: 0,
-        capacityBlocked: 0,
-        warming: 0,
-        collecting: 0,
-        viewerOnly: 0,
-        zeroChatAfterAge: 0,
-      },
-    },
+    hasHubData: true,
   })
 }
 
@@ -143,7 +124,6 @@ function fullSizeHub(): PublicHub {
         state: i % 25 === 0 ? 'warming' : 'ready',
         currentWindow: { start: end - 300_000, end, expectedMinutes: 5, measuredMinutes: 5, coveragePct: 100 },
         baselineWindow: { start: end - 17_460_000, end: end - 300_000, expectedMinutes: 286, measuredMinutes: 285, coveragePct: 99.65 },
-        evidence: { ircBound: true, chatObservedLast5m: true, rollupAvailable: true, metadataAgeSeconds: 124 },
         chat: screenerMetricRow(chatNow, 0.5 + (i % 9) * 0.4),
         emotes: screenerMetricRow(Math.round(chatNow * 0.3), 0.96),
       },

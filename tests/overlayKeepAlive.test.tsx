@@ -47,7 +47,6 @@ const CHANNEL: TwitchPageContext = { kind: 'channel', login: 'jerma985', vodId: 
 const ACTIVE: ExtensionCoverageTierResponse = {
   login: 'jerma985',
   coverageTier: 'active_live_coverage',
-  hostedCap: { activeLimit: 1000, activeCount: 10, activeAvailable: true },
 }
 
 /** A live stream tracked from its start, `minutes` minutes in. */

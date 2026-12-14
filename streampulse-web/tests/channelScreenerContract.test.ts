@@ -67,7 +67,6 @@ function v1(overrides: Record<string, unknown> = {}, chat: Record<string, unknow
     state: 'ready',
     currentWindow: { start: 1_791_753_780_000, end: 1_791_754_080_000, expectedMinutes: 5, measuredMinutes: 5, coveragePct: 100 },
     baselineWindow: { start: 1_791_736_620_000, end: 1_791_753_780_000, expectedMinutes: 286, measuredMinutes: 285, coveragePct: 99.65 },
-    evidence: { ircBound: true, chatObservedLast5m: true, rollupAvailable: true, metadataAgeSeconds: 124 },
     chat: {
       state: 'ready', currentPerMin: 37.2, baselinePerMin: 21.69, absoluteDeltaPerMin: 15.51, changePct: 71.51, multiplier: 1.72,
       currentMeasuredMinutes: 5, currentExpectedMinutes: 5, baselineMeasuredMinutes: 285, baselineExpectedMinutes: 286, baselineCoveragePct: 99.65,
@@ -94,7 +93,6 @@ describe('screener v1 (plan §1.5)', () => {
       baselineWindow: { measuredMinutes: 285, expectedMinutes: 286, coveragePct: 99.65 },
       chat: { state: 'ready', currentPerMin: 37.2, multiplier: 1.72, baselinePerMin: 21.69 },
       emotes: { state: 'ready', currentPerMin: 9, multiplier: 0.96 },
-      evidence: { ircBound: true, metadataAgeSeconds: 124 },
     })
     // A missing multiplier stays missing: never computed from now / baseline.
     const noMultiplier = normalizeHubChannelScreenerV1(v1({}, { multiplier: undefined }))
@@ -134,7 +132,7 @@ describe('screener v1 (plan §1.5)', () => {
 
     expect(screenerUsual(normalizeHubChannelScreenerV1(v1({ state: 'warming' })))).toBeNull()
     expect(screenerUsual(normalizeHubChannelScreenerV1(v1({ state: 'partial' })))).toBeNull()
-    expect(screenerUsual(normalizeHubChannelScreenerV1(v1({ state: 'unavailable', reason: 'irc_unbound' })))).toBeNull()
+    expect(screenerUsual(normalizeHubChannelScreenerV1(v1({ state: 'unavailable', reason: 'rollup_unavailable' })))).toBeNull()
     const chatWarming = normalizeHubChannelScreenerV1(v1({}, { state: 'warming' }))
     expect(screenerMetricMultiplier(chatWarming, 'chat')).toBeNull()
     expect(screenerUsual(chatWarming)).toEqual({ metric: 'emotes', multiplier: 0.96, currentPerMin: 9 })

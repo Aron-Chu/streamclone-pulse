@@ -48,11 +48,7 @@ function hubWithActivity(activity: PublicHub['activity']): PublicHub {
     generatedAt: new Date().toISOString(),
     poolSize: 12,
     activity,
-    corpusPipeline: {
-      collectorActive: 10,
-      collectorMax: 12,
-      roster: { live: 12, collectorTracking: 10, expectedCollectorRows: 12, liveCollectorDeficitRows: 0 },
-    },
+    hasHubData: true,
   })
 }
 

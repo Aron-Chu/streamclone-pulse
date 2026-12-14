@@ -163,7 +163,7 @@ function dayDetections(day, creator) {
         label: index % 5 === 0 ? 'Chat spike' : 'Emote spike',
         chatPerMin: 120 + ((index * 37) % 500),
         emotesPerMin: 40 + ((index * 23) % 300),
-        source: 'stored_irc',
+        source: 'recorded',
         revision: 1,
         categorySource: 'measured_segment',
         category: broadcast.category,
@@ -181,7 +181,7 @@ function catalogueEnvelope(month, creator) {
   return {
     schemaVersion: 1,
     state: 'ready',
-    scope: 'indexed_public_irc_streams',
+    scope: 'indexed_public_streams',
     calendarScope: 'month_and_creator_only',
     month,
     login: creator,
@@ -220,7 +220,7 @@ export function discoveryYearResponse(year, creator) {
   return {
     schemaVersion: 1,
     state: 'ready',
-    scope: 'indexed_public_irc_streams',
+    scope: 'indexed_public_streams',
     calendarScope: 'year_and_creator_only',
     year,
     login: creator,
