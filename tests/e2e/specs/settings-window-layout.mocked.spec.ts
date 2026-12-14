@@ -37,8 +37,12 @@ test('the gear opens the Settings window beside the panel, on Panel with the pan
       .filter(animation => (animation.pending || animation.playState === 'running')
         && animation.effect?.getComputedTiming().iterations !== Infinity).length)).toBe(0)
     // The page moves the panel onto the chat column up to ~650 ms after a resize;
-    // the window follows it. Measured once the panel has settled there.
-    await expect.poll(() => panel.boundingBox().then(shell => shell && shell.x + shell.width), { intervals: [100, 100, 200, 400] }).toBeCloseTo(width, 0)
+    // the window follows it. Measured once the panel has settled there, against the visible
+    // width: Linux keeps a classic scrollbar beside the page.
+    await expect.poll(async () => {
+      const shell = await panel.boundingBox()
+      return shell && shell.x + shell.width - await page.evaluate(() => document.documentElement.clientWidth)
+    }, { intervals: [100, 100, 200, 400] }).toBeCloseTo(0, 0)
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
     const box = (await box0.boundingBox())!
     const shell = (await panel.boundingBox())!

@@ -1503,6 +1503,9 @@ export const shadowStyles = `
   .pulse-ar-bar svg { flex: none; height: 14px; width: 14px; }
   .pulse-ar-reset { border-color: transparent; }
   .pulse-ar-done { margin-left: auto; }
+  /* A wider font than planned must not push Done out of the bar: "Add to panel" gives way first, with an ellipsis. */
+  .pulse-ar-bar > .pulse-ar-add-widget { flex: 0 1 auto; min-width: 0; }
+  .pulse-ar-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* "Add to panel", Reset and Done fit from a 316 px sidebar (the bar is the container, inside its padding); narrower,
      down to the narrowest (218 px), the edit bar keeps one row: "Add", Reset without its icon, Done. */
   @container (max-width: 290px) {

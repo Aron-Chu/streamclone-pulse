@@ -33,7 +33,7 @@ describe('supporter paint style', () => {
       const url = supporterCrestCssUrl(id)
       expect(url.startsWith('url("data:image/svg+xml,%3Csvg ')).toBe(true)
       expect(url).not.toMatch(/[#<>]/)
-      expect(url).toContain(`fill='${SUPPORTER_CREST_LINES[step].replace('#', '%23')}' d='M6 29l14-6v19h-7l-7 8zM44 22l14-6v23h-7l-7 8z'`)
+      expect(url).toContain(`fill='${SUPPORTER_CREST_LINES[step].replace(/#/g, '%23')}' d='M6 29l14-6v19h-7l-7 8zM44 22l14-6v23h-7l-7 8z'`)
       expect(url).toContain("fill='%23d0ff54' d='M25 13l14-6v40h-7l-7 9z'")
     })
     // The rim: grey before three months, the line's colour after, and gold at two years.

@@ -622,7 +622,7 @@ export function PanelArrange({ shell, layout, retry, defaults, onLayout, onDone,
     <>
       {bar && createPortal(
         <div className="pulse-ar-bar">
-          <button type="button" className="pulse-quiet-btn pulse-ar-add-widget" aria-label={t('Add to panel')} aria-haspopup="dialog" aria-expanded={open} onClick={() => openSheet('cards')}>{PLUS}Add<span className="pulse-ar-more"> to panel</span></button>
+          <button type="button" className="pulse-quiet-btn pulse-ar-add-widget" aria-label={t('Add to panel')} aria-haspopup="dialog" aria-expanded={open} onClick={() => openSheet('cards')}>{PLUS}<span className="pulse-ar-label">Add<span className="pulse-ar-more"> to panel</span></span></button>
           <button type="button" className="pulse-quiet-btn pulse-ar-reset" onClick={reset}>{RESET}Reset</button>
           <button type="button" className="pulse-primary-btn pulse-ar-done" onClick={done}>{t('Done')}</button>
         </div>,

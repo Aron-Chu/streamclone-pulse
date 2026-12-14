@@ -528,7 +528,8 @@ export function panelComponentCss(): string {
   .pulse-mr-accent { border-radius: 999px; flex-shrink: 0; width: 2px; }
   .pulse-mr-thumb { display: none; }
   .pulse-mr-inner { align-items: center; container-type: inline-size; display: flex; flex: 1; gap: 6px; justify-content: space-between; min-width: 0; }
-  .pulse-mr-main { display: grid; flex: 1; gap: 2px; min-width: 0; }
+  /* Two 15 px lines, so a row is 44 px in any font, as Warming's three-row space expects (it was 40-42 px outside Segoe UI). */
+  .pulse-mr-main { display: grid; flex: 1; gap: 2px; line-height: 15px; min-width: 0; }
   /* One line, so a row stays two lines in a narrow chat: the reason gives way (ellipsis) before the time or an edge tag; the row's name keeps it whole. */
   .pulse-mr-title-row { align-items: center; display: flex; gap: 6px; min-width: 0; white-space: nowrap; }
   .pulse-mr-title-row > * { flex-shrink: 0; }

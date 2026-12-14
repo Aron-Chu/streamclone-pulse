@@ -449,6 +449,8 @@ const hostStyles = `
   .pulse-wallpaper-controls > .pulse-supporter-detail { margin: 0; }
   @container pulse-wallpaper (max-width: 600px) {
     .pulse-wallpaper-families { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    /* Three a row: a long family name takes a second line rather than an ellipsis. */
+    .pulse-wallpaper-cover b { white-space: normal; }
   }
   /* Too narrow to read beside its buttons: the line takes the full width and the buttons go under it. */
   @container pulse-wallpaper (max-width: 520px) {

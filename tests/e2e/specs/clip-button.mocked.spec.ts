@@ -209,8 +209,10 @@ test("Pulse centers its editor through viewport resizes and leaves Alt+X and the
     document.addEventListener('keydown', event => { if (event.altKey && event.code === 'KeyX') open() })
   })
   const editor = page.locator('.react-draggable')
-  // The fixed overlay follows the resized chat column after layout settles.
-  await expect.poll(async () => (await root.boundingBox())?.x).toBe(660)
+  // The fixed overlay follows the resized chat column after layout settles. Linux keeps a
+  // classic scrollbar beside the page, so the column ends at the visible width, not at 1000.
+  const columnLeft = await page.evaluate(() => document.documentElement.clientWidth - 340)
+  await expect.poll(async () => (await root.boundingBox())?.x).toBe(columnLeft)
   const panelBefore = await root.boundingBox()
   const finish = () => editor.evaluate(el => {
     const s = getComputedStyle(el)
