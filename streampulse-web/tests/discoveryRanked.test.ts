@@ -120,6 +120,13 @@ describe('ranked contract', () => {
     }
     expect(normalizeRankedDiscovery(raw, { ...scope, sort: 'volume' }).indexedRetentionStart).toBe('2026-08-16')
   })
+  // Older scope and source names are read as the current ones until backend PR 295 deploys.
+  it('reads the older and current scope and source names the same way', () => {
+    const legacy = rankedFixture(); legacy.scope = 'indexed_completed_public_irc_streams'; legacy.items[0].source = 'stored_irc'
+    expect(normalizeRankedDiscovery(legacy, scope)).toEqual(normalizeRankedDiscovery(rankedFixture(), scope))
+    const wrongScope = rankedFixture(); wrongScope.scope = 'indexed_public_irc_streams'
+    expect(() => normalizeRankedDiscovery(wrongScope, scope)).toThrow()
+  })
   it('keeps server scores, ranks and full-scope zero facets without sorting', () => {
     const raw = rankedFixture(); raw.items[0].score = 0
     const data = normalizeRankedDiscovery(raw, scope)

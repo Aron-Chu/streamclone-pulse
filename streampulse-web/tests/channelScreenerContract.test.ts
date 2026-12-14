@@ -116,6 +116,25 @@ describe('screener v1 (plan §1.5)', () => {
     expect(normalizeHubChannelScreenerV1(v1({ currentWindow: 'now' }))).toBeNull()
   })
 
+  // Backend master sends irc_unbound and an evidence block until backend PR 295
+  // deploys; PR 295 sends rollup_unavailable and no evidence.
+  it('reads the backend master and PR 295 unavailable reasons the same way', () => {
+    const unavailable = { state: 'unavailable', baselinePerMin: null, absoluteDeltaPerMin: null, changePct: null, multiplier: null }
+    const master = v1(
+      { state: 'unavailable', reason: 'irc_unbound', evidence: { ircBound: false, chatObservedLast5m: false, rollupAvailable: false } },
+      { ...unavailable, reason: 'irc_unbound' },
+      { ...unavailable, reason: 'irc_unbound' },
+    )
+    const pr295 = v1(
+      { state: 'unavailable', reason: 'rollup_unavailable' },
+      { ...unavailable, reason: 'rollup_unavailable' },
+      { ...unavailable, reason: 'rollup_unavailable' },
+    )
+    const parsed = normalizeHubChannelScreenerV1(pr295)
+    expect(parsed).toMatchObject({ reason: 'rollup_unavailable', chat: { reason: 'rollup_unavailable' }, emotes: { reason: 'rollup_unavailable' } })
+    expect(normalizeHubChannelScreenerV1(master)).toEqual(parsed)
+  })
+
   it('keeps the legacy screener fields separate and unchanged', () => {
     // A v1 payload has no legacy field, so the legacy normalizer still returns null for it.
     expect(normalizeHubChannelScreenerFields(v1())).toBeNull()

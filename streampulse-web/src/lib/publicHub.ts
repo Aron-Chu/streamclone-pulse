@@ -823,10 +823,42 @@ function absolutizeMoments(moments: HubMoment[] | undefined): HubMoment[] {
 }
 
 /**
+ * Backend master still sends the older hub fields until backend PR 295 deploys:
+ * corpusPipeline, beside a coverage.liveChannels that may count chat
+ * connections rather than live channels, and activity.projectionGeneration.
+ * PR 295 folds the roster's live count and the pipeline's worse state into
+ * coverage (as the portal did before) and sends activity.viewerSnapshots.
+ * Rewrite an older payload into the newer shape; a newer field wins when both
+ * are present. Remove after backend PR 295 deploys.
+ */
+function fromLegacyHub(raw: PublicHubInput | null | undefined): PublicHubInput | null | undefined {
+  if (!isRecord(raw)) return raw
+  const { corpusPipeline, ...hub } = raw as PublicHubInput & { corpusPipeline?: unknown }
+  if (isRecord(corpusPipeline)) {
+    const coverage: Partial<HubCoverage> = { ...hub.coverage }
+    const live = isRecord(corpusPipeline.roster) ? corpusPipeline.roster.live : undefined
+    if (typeof live === 'number' && Number.isFinite(live)) coverage.liveChannels = live
+    if (corpusPipeline.state === 'critical') coverage.state = 'critical'
+    else if (corpusPipeline.state === 'degraded' && coverage.state === 'operational') coverage.state = 'degraded'
+    hub.coverage = coverage as HubCoverage
+  }
+  const activity = hub.activity as (HubActivity & { projectionGeneration?: unknown }) | undefined
+  if (isRecord(activity) && 'projectionGeneration' in activity) {
+    const { projectionGeneration, ...current } = activity
+    hub.activity = {
+      ...current,
+      viewerSnapshots: current.viewerSnapshots ?? (projectionGeneration === 'hub_activity_scalar' ? true : undefined),
+    }
+  }
+  return hub
+}
+
+/**
  * Defensive normaliser: the endpoint is additive and may evolve, so coerce
  * arrays/objects to safe defaults before the UI consumes them.
  */
-export function normalizePublicHub(raw: PublicHubInput | null | undefined): PublicHub {
+export function normalizePublicHub(input: PublicHubInput | null | undefined): PublicHub {
+  const raw = fromLegacyHub(input)
   const activityPoints = normalizeHistoricalViewerPopulation(raw?.activity)
   const rejectedPeak = activityPoints.some(p => p.viewerSourceMismatch && p.t === measurementTimeMs(raw?.activity?.peakViewersAt))
   const compatiblePeak = rejectedPeak

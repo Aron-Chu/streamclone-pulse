@@ -3,6 +3,7 @@
  * Acceleration / divergence / anomaly reason require backend-owned fields.
  * Never invent these from client poll history or local scoring.
  */
+import { currentComparisonReason } from './liveWire'
 
 export interface HubChannelScreenerFields {
   chatAcceleration?: number
@@ -238,7 +239,7 @@ function normalizeScreenerMetric(raw: unknown): HubScreenerMetric | null | undef
     baselineExpectedMinutes: values.baselineExpectedMinutes ?? null,
     baselineCoveragePct: values.baselineCoveragePct ?? null,
   }
-  const reason = trimmedText(row.reason)
+  const reason = currentComparisonReason(trimmedText(row.reason))
   if (reason) metric.reason = reason
   return metric
 }
@@ -279,7 +280,7 @@ export function normalizeHubChannelScreenerV1(raw: unknown): HubChannelScreenerV
   }
   const streamId = trimmedText(row.streamId)
   if (streamId) out.streamId = streamId
-  const reason = trimmedText(row.reason)
+  const reason = currentComparisonReason(trimmedText(row.reason))
   if (reason) out.reason = reason
   return out
 }

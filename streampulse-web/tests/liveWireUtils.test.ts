@@ -68,6 +68,24 @@ describe('normalizeLiveWireMomentComparison', () => {
       evidence: { ...valid.evidence, baselineCoveragePct: 50 },
     })).toBeNull()
   })
+
+  // Backend master sends ircBound / irc_unbound until backend PR 295 deploys.
+  it('reads the backend master and PR 295 evidence and reason names the same way', () => {
+    const { chatAvailable: _chatAvailable, ...evidenceRest } = valid.evidence
+    const unavailable = {
+      state: 'unavailable', currentMeasuredMinutes: 1, currentExpectedMinutes: 1,
+      baselineMeasuredMinutes: 24, baselineExpectedMinutes: 30, baselineCoveragePct: 80,
+    }
+    const master = { ...valid, emotes: { ...unavailable, reason: 'irc_unbound' }, evidence: { ...evidenceRest, ircBound: true } }
+    const pr295 = { ...valid, emotes: { ...unavailable, reason: 'rollup_unavailable' }, evidence: { ...evidenceRest, chatAvailable: true } }
+    const parsed = normalizeLiveWireMomentComparison(pr295)
+    expect(parsed).toMatchObject({ evidence: { chatAvailable: true }, emotes: { state: 'unavailable', reason: 'rollup_unavailable' } })
+    expect(normalizeLiveWireMomentComparison(master)).toEqual(parsed)
+    expect(normalizeLiveWireMomentComparison({ ...master, evidence: { ...master.evidence, ircBound: false } }))
+      .toBeNull()
+    expect(normalizeLiveWireMomentComparison({ ...master, evidence: { ...master.evidence, ircBound: false, chatAvailable: true } }))
+      .toEqual(parsed)
+  })
 })
 
 describe('buildDirectionalX', () => {

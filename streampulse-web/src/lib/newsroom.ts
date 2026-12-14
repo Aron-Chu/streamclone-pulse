@@ -3,6 +3,7 @@ import { SLOW_READ_TIMEOUT_MS } from './portalTimeouts'
 import { measurementTimeMs } from '@streampulse/pulse-core'
 import { absolutizeEmoteAssetUrl } from './emoteAssetUrl'
 import {
+  evidenceChatAvailable,
   normalizeLiveWireMomentComparison,
   type LiveWireMomentComparison,
 } from './liveWire'
@@ -253,9 +254,12 @@ function normalizeNewsroomEvidence(value: unknown): NewsroomEvidence | null {
   const row = record(value)
   if (!row) return null
   const streamIdentityMatched = row.streamIdentityMatched == null ? false : row.streamIdentityMatched
+  // Backend master still sends ircBound and rollupChatSource 'irc' until backend
+  // PR 295 deploys (chatAvailable, 'live'). Remove after.
+  const chatAvailable = evidenceChatAvailable(row)
   const rollupChatSource = row.rollupChatSource == null
     ? undefined
-    : enumValue(row.rollupChatSource, ['live'] as const)
+    : enumValue(row.rollupChatSource === 'irc' ? 'live' : row.rollupChatSource, ['live'] as const)
   const rollupSourceConfidence = row.rollupSourceConfidence == null
     ? undefined
     : enumValue(row.rollupSourceConfidence, ['verified', 'live'] as const)
@@ -264,7 +268,7 @@ function normalizeNewsroomEvidence(value: unknown): NewsroomEvidence | null {
   const baselineExpectedMinutes = integer(row.baselineExpectedMinutes)
   const baselineCoveragePct = nonNegative(row.baselineCoveragePct)
   if (
-    typeof row.chatAvailable !== 'boolean' || typeof row.eventRollupAvailable !== 'boolean' ||
+    typeof chatAvailable !== 'boolean' || typeof row.eventRollupAvailable !== 'boolean' ||
     typeof streamIdentityMatched !== 'boolean' || typeof row.metadataStreamMatched !== 'boolean' ||
     rollupChatSource === null || rollupSourceConfidence === null ||
     metadataSampledAt === null || (metadataSampledAt !== undefined && metadataSampledAt < 1_000_000_000_000) ||
@@ -273,7 +277,7 @@ function normalizeNewsroomEvidence(value: unknown): NewsroomEvidence | null {
     (row.eventRollupAvailable && (!rollupChatSource || !rollupSourceConfidence))
   ) return null
   return {
-    chatAvailable: row.chatAvailable,
+    chatAvailable,
     eventRollupAvailable: row.eventRollupAvailable,
     streamIdentityMatched,
     rollupChatSource,

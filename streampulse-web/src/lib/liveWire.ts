@@ -88,6 +88,20 @@ function objectRecord(value: unknown): Record<string, unknown> | null {
     : null
 }
 
+/**
+ * Backend master still sends evidence.ircBound and the irc_unbound reason until
+ * backend PR 295 deploys; it renames them to chatAvailable and
+ * rollup_unavailable. Read either, the newer name winning when both are present.
+ * Remove after backend PR 295 deploys.
+ */
+export function evidenceChatAvailable(evidence: Record<string, unknown>): unknown {
+  return evidence.chatAvailable !== undefined ? evidence.chatAvailable : evidence.ircBound
+}
+
+export function currentComparisonReason(reason: string | undefined): string | undefined {
+  return reason === 'irc_unbound' ? 'rollup_unavailable' : reason
+}
+
 function finite(value: unknown): number | null {
   const number = typeof value === 'number' || typeof value === 'string' ? Number(value) : Number.NaN
   return Number.isFinite(number) ? number : null
@@ -128,7 +142,7 @@ function normalizeMetric(raw: unknown): LiveWireMetricComparison | null {
     baselineCoveragePct > 100 || currentPerMin === null || baselinePerMin === null ||
     absoluteDeltaPerMin === null || changePct === null || multiplier === null
   ) return null
-  const reason = typeof row.reason === 'string' && row.reason.trim() ? row.reason.trim() : undefined
+  const reason = currentComparisonReason(typeof row.reason === 'string' && row.reason.trim() ? row.reason.trim() : undefined)
   return {
     state,
     reason,
@@ -167,10 +181,11 @@ export function normalizeLiveWireMomentComparison(raw: unknown): LiveWireMomentC
   const baselineCoveragePct = nonNegative(evidence.baselineCoveragePct)
   const chat = normalizeMetric(row.chat)
   const emotes = normalizeMetric(row.emotes)
+  const chatAvailable = evidenceChatAvailable(evidence)
   if (
     eventAt == null || start == null || end == null || expectedMinutes == null || measuredMinutes == null ||
     coveragePct == null || baselineMeasuredMinutes == null || baselineExpectedMinutes == null ||
-    baselineCoveragePct == null || !chat || !emotes || typeof evidence.chatAvailable !== 'boolean' ||
+    baselineCoveragePct == null || !chat || !emotes || typeof chatAvailable !== 'boolean' ||
     typeof evidence.eventRollupAvailable !== 'boolean' || end < start || measuredMinutes > expectedMinutes ||
     coveragePct > 100 || baselineCoveragePct > 100 || baselineMeasuredMinutes > baselineExpectedMinutes ||
     end - start !== expectedMinutes * 60_000 || end !== Math.floor(eventAt / 60_000) * 60_000 ||
@@ -185,7 +200,7 @@ export function normalizeLiveWireMomentComparison(raw: unknown): LiveWireMomentC
   for (const metric of [chat, emotes]) {
     if (metric.state !== 'ready' && metric.state !== 'new_activity') continue
     if (
-      !evidence.chatAvailable || !evidence.eventRollupAvailable || baselineMeasuredMinutes < 20 ||
+      !chatAvailable || !evidence.eventRollupAvailable || baselineMeasuredMinutes < 20 ||
       baselineExpectedMinutes < 20 || baselineCoveragePct < 80 || metric.currentPerMin == null ||
       metric.baselinePerMin == null || metric.absoluteDeltaPerMin == null
     ) return null
@@ -197,7 +212,7 @@ export function normalizeLiveWireMomentComparison(raw: unknown): LiveWireMomentC
     chat,
     emotes,
     evidence: {
-      chatAvailable: evidence.chatAvailable,
+      chatAvailable,
       eventRollupAvailable: evidence.eventRollupAvailable,
       baselineMeasuredMinutes,
       baselineExpectedMinutes,

@@ -1,6 +1,7 @@
 import { apiClient } from './apiClient'
 import { fromHubMoment, type DiscoveryMoment } from './discoveryMoments'
 import { verifiedArchiveArtwork } from './archiveArtwork'
+import { currentDiscoveryName } from './discoveryRanked'
 export * from './discoveryRanked'
 
 export interface DiscoveryScope { month: string; creator: string; day: string; category?: string }
@@ -40,7 +41,7 @@ export function validDiscoveryScope(scope: DiscoveryScope): boolean {
 export function normalizeDiscoveryCatalogue(value: unknown, scope: DiscoveryScope): DiscoveryCatalogue {
   const body = object(value)
   const bad = () => { throw new Error('The catalogue response could not be verified.') }
-  if (body.schemaVersion !== 1 || !['ready', 'stale', 'unavailable'].includes(String(body.state)) || body.scope !== 'indexed_public_streams'
+  if (body.schemaVersion !== 1 || !['ready', 'stale', 'unavailable'].includes(String(body.state)) || currentDiscoveryName(body.scope) !== 'indexed_public_streams'
     || body.calendarScope !== 'month_and_creator_only' || body.month !== scope.month || (body.login || '') !== scope.creator || !timestamp(body.asOf)
     || !Array.isArray(body.days) || !Array.isArray(body.items) || body.items.length > 100) return bad()
   const expectedDays = new Date(Date.UTC(Number(scope.month.slice(0, 4)), Number(scope.month.slice(5)), 0)).getUTCDate()
@@ -57,7 +58,7 @@ export function normalizeDiscoveryCatalogue(value: unknown, scope: DiscoveryScop
   const keys = new Set<string>()
   const items = body.items.map(value => {
     const m = object(value)
-    if (typeof m.id !== 'string' || !/^dm_[a-f0-9]{32}$/.test(m.id) || m.source !== 'recorded' || !count(m.revision) || m.revision < 1
+    if (typeof m.id !== 'string' || !/^dm_[a-f0-9]{32}$/.test(m.id) || currentDiscoveryName(m.source) !== 'recorded' || !count(m.revision) || m.revision < 1
       || typeof m.label !== 'string' || m.label.length > 300 || !count(m.at) || !count(m.chatPerMin) || !count(m.emotesPerMin)
       || !['measured_segment', 'unavailable'].includes(String(m.categorySource))) return bad()
     const hasArchiveArtwork = Object.prototype.hasOwnProperty.call(m, 'archiveArtwork')

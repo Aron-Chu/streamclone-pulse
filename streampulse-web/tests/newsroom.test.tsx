@@ -272,4 +272,20 @@ describe('Pulse Newsroom contract', () => {
     expect(normalized?.stories[0].resolvedReason).toBe('stream_ended')
     expect(normalized?.stories[0].leadUpdate.comparison.chat.state).toBe('unavailable')
   })
+
+  // Backend master sends ircBound and rollupChatSource 'irc' (plus rollupSourceDetail)
+  // until backend PR 295 deploys; PR 295 sends chatAvailable and 'live' only.
+  it('reads the backend master and PR 295 evidence names the same way', () => {
+    const toMaster = (evidence: Record<string, unknown>) => {
+      const { chatAvailable, ...rest } = evidence
+      return { ...rest, ircBound: chatAvailable, rollupChatSource: 'irc', rollupSourceDetail: 'live_partial' }
+    }
+    const master = rawEnvelope() as any
+    const lead = master.stories[0].leadUpdate
+    lead.evidence = toMaster(lead.evidence)
+    lead.comparison.evidence = toMaster(lead.comparison.evidence)
+    const parsed = normalizeNewsroomEnvelope(rawEnvelope())
+    expect(parsed?.stories[0].leadUpdate.evidence).toMatchObject({ chatAvailable: true, rollupChatSource: 'live' })
+    expect(normalizeNewsroomEnvelope(master)).toEqual(parsed)
+  })
 })

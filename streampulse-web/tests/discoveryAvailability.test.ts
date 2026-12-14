@@ -22,6 +22,12 @@ describe('ranked availability', () => {
     expect(normalizeRankedAvailability(value, 'dona')).toMatchObject({ certifiedFrom: '2026-09-10',
       certifiedThroughExclusive: '2026-09-14', certificateGeneration: 7, days: value.days })
   })
+  // The older scope name is read as the current one until backend PR 295 deploys.
+  it('reads the older and current scope names the same way', () => {
+    const current = fixture('2026-09-10', '2026-09-14', 'dona')
+    expect(normalizeRankedAvailability({ ...current, scope: 'indexed_completed_public_irc_streams' }, 'dona'))
+      .toEqual(normalizeRankedAvailability(current, 'dona'))
+  })
   it('rejects open today, expired proof, mismatched scope and missing days', () => {
     const base = fixture()
     for (const change of [

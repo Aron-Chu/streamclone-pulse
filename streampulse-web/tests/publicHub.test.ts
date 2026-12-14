@@ -303,6 +303,60 @@ describe('normalizePublicHub', () => {
     expect(hub.activity.points[1]?.viewerCoverage).toBe('unknown')
   })
 
+  // Backend master sends corpusPipeline, activity.projectionGeneration and
+  // evidence.ircBound until backend PR 295 deploys; PR 295 folds them.
+  it('reads the backend master and PR 295 hub shapes the same way', () => {
+    const eventAt = 1_700_000_100_000
+    const eventMinute = Math.floor(eventAt / 60_000) * 60_000
+    const metric = {
+      state: 'ready', currentPerMin: 120, baselinePerMin: 40, absoluteDeltaPerMin: 80, changePct: 200, multiplier: 3,
+      currentMeasuredMinutes: 1, currentExpectedMinutes: 1, baselineMeasuredMinutes: 24, baselineExpectedMinutes: 30, baselineCoveragePct: 80,
+    }
+    const comparison = (evidence: Record<string, unknown>) => ({
+      baselineKind: 'current_stream_measured_average_before_event', eventAt,
+      baselineWindow: { start: eventMinute - 30 * 60_000, end: eventMinute, expectedMinutes: 30, measuredMinutes: 24, coveragePct: 80 },
+      chat: metric, emotes: metric,
+      evidence: { ...evidence, eventRollupAvailable: true, baselineMeasuredMinutes: 24, baselineExpectedMinutes: 30, baselineCoveragePct: 80 },
+    })
+    const base = {
+      generatedAt: '2026-12-14T12:00:00Z',
+      poolSize: 500,
+      corpus: { streamsTracked: 1, momentsDetected: 1, chatMessagesProcessed: 1, emotesIndexed: 1, vodsAnalyzed: 0 },
+      liveChannels: [], moments: [], topEmotes: [], topMovers: [],
+    }
+    const activity = { points: [], windowMinutes: 30, channelCount: 34 }
+    const moment = { login: 'xqc', streamId: 'stream', offsetSeconds: 30, score: 80, label: 'Peak' }
+    const master = {
+      ...base,
+      coverage: { liveChannels: 1000, databaseOk: true, state: 'operational' },
+      corpusPipeline: { state: 'degraded', roster: { live: 34, collectorTracking: 1000 } },
+      activity: { ...activity, projectionGeneration: 'hub_activity_scalar' },
+      livePulseMoments: [{ ...moment, comparison: comparison({ ircBound: true }) }],
+    }
+    const pr295 = {
+      ...base,
+      coverage: { liveChannels: 34, databaseOk: true, state: 'degraded' },
+      activity: { ...activity, viewerSnapshots: true },
+      livePulseMoments: [{ ...moment, comparison: comparison({ chatAvailable: true }) }],
+    }
+    const parsed = normalizePublicHub(pr295 as unknown as Parameters<typeof normalizePublicHub>[0])
+    expect(parsed).toMatchObject({
+      hasHubData: true,
+      coverage: { liveChannels: 34, state: 'degraded' },
+      activity: { viewerSnapshots: true },
+      livePulseMoments: [{ comparison: { evidence: { chatAvailable: true } } }],
+    })
+    expect(normalizePublicHub(master as unknown as Parameters<typeof normalizePublicHub>[0])).toEqual(parsed)
+    // A critical pipeline wins over the coverage state; an older activity generation keeps snapshots off.
+    const critical = normalizePublicHub({
+      ...master,
+      corpusPipeline: { state: 'critical', roster: { live: 34 } },
+      activity: { ...activity, projectionGeneration: 'hub_activity_v1' },
+    } as unknown as Parameters<typeof normalizePublicHub>[0])
+    expect(critical.coverage.state).toBe('critical')
+    expect(critical.activity.viewerSnapshots).toBeUndefined()
+  })
+
   it('keeps the measured live count and coverage state', () => {
     const coverage = { liveChannels: 2, emotesIndexed: 0, databaseOk: true, state: 'critical' }
     const hub = normalizePublicHub({ poolSize: 5, coverage })

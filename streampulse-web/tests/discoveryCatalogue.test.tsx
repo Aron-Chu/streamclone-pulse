@@ -29,6 +29,13 @@ describe('stored discovery contract', () => {
     expect(data.items[0].topEmotes?.[0].name).toBe('LOL')
     expect(data.items[0].publicMomentId).toBeUndefined(); expect(data.items[0].handoffRef).toBeUndefined()
   })
+  // Backend master sends the older scope and source names until backend PR 295 deploys.
+  it('reads the backend master and PR 295 scope and source names the same way', () => {
+    const pr295 = catalogueFixture()
+    const master = { ...catalogueFixture(), scope: 'indexed_public_irc_streams', items: [{ ...catalogueFixture().items[0], source: 'stored_irc' }] }
+    expect(normalizeDiscoveryCatalogue(master, scope)).toEqual(normalizeDiscoveryCatalogue(pr295, scope))
+    expect(() => normalizeDiscoveryCatalogue({ ...pr295, scope: 'indexed_completed_public_streams' }, scope)).toThrow()
+  })
   it('accepts only allowlisted archive artwork as display metadata', () => {
     const raw = catalogueFixture()
     const archiveArtwork = {

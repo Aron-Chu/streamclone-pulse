@@ -1,5 +1,6 @@
 import { apiClient } from './apiClient'
 import type { DiscoveryDay } from './discoveryCatalogue'
+import { currentDiscoveryName } from './discoveryRanked'
 import { readArchiveBlock, readArchiveMonths, readArchiveStreamers, type ArchiveBlock, type ArchiveMonthSummary, type MomentArchiveStreamersResponse } from './discoveryArchive'
 
 const DAY_MS = 86_400_000
@@ -46,7 +47,7 @@ export function normalizeRankedAvailability(value: unknown, requestedLogin = '')
   const body = record(value)
   const invalid = (): never => { throw new Error('The archive’s days could not be verified.') }
   if (body.schemaVersion === 2) return normalizeArchiveAvailability(body, requestedLogin, invalid)
-  if (body.schemaVersion !== 1 || body.state !== 'ready' || body.scope !== 'indexed_completed_public_streams' || body.login !== requestedLogin
+  if (body.schemaVersion !== 1 || body.state !== 'ready' || currentDiscoveryName(body.scope) !== 'indexed_completed_public_streams' || body.login !== requestedLogin
     || !count(body.certificateGeneration) || body.certificateGeneration < 1
     || !instant(body.asOf) || !instant(body.verifiedAt) || !day(body.serverToday)
     || !day(body.certifiedFrom) || !day(body.certifiedThroughExclusive)
