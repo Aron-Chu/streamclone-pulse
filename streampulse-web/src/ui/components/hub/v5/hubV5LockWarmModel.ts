@@ -1,15 +1,14 @@
 /**
  * Which buckets the locks' warm-up reads (L1, hub rail board 2026-11-02): the
- * 3 busiest closed bars by chat, then the spike bar of each of the 5 most-used
- * emotes (the bar the emote lock's "Who drove it" reads), one server bucket
- * each, no repeats, at most 8. The newest bar is left out: it is still filling.
+ * 3 busiest closed bars by chat, one server bucket each, no repeats. The newest
+ * bar is left out: it is still filling. The emote lock no longer reads an
+ * interval's streams (1C, emote lock board 7 Dec: its chats sit behind Open in
+ * Moments), so its spike bars are no longer warmed.
  */
 import { HUB_WARM_MAX } from '../../../../lib/hubLockWarmup'
 import type { HubActivityPoint } from '../../../../lib/publicHub'
-import { emoteMapData, emoteSpike } from './hubV5EmoteMapModel'
 
 export const WARM_BUSIEST = 3
-export const WARM_EMOTES = 5
 
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
 const measured = (p: HubActivityPoint) => p.hasChatRollup !== false && !p.gapKind && finite(p.chat)
@@ -25,15 +24,6 @@ export function lockWarmTargets(points: readonly HubActivityPoint[], bucketMinut
     if (out.length < HUB_WARM_MAX && !out.includes(b)) out.push(b)
   }
   for (const p of closed.filter((q) => measured(q) && q.bucketComplete !== false).sort((a, b) => b.chat! - a.chat!).slice(0, WARM_BUSIEST)) add(p.t)
-  const newest = ordered[ordered.length - 1]?.t
-  const data = emoteMapData(points, bucketMinutes)
-  if (data) {
-    const top = data.emotes.slice().sort((a, b) => b.c24 - a.c24).slice(0, WARM_EMOTES)
-    for (const a of top) {
-      const spike = emoteSpike(data, a, 'all')
-      if (spike.peak >= 0 && spike.peakT !== newest) add(spike.peakT)
-    }
-  }
   return out
 }
 

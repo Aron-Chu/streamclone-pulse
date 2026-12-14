@@ -19,6 +19,7 @@ import { PageMetadata } from './ui/PageMetadata'
 import { ReviewedRecapBoot } from './ui/ReviewedRecapSummary'
 import { RouteScrollManager } from './ui/RouteScrollManager'
 import { shadowStyles } from './ui/theme'
+import { keepPrerenderedRecapSummary } from './ui/reviewedRecapTemplate'
 import './ui/portal-fonts.css'
 import './ui/public-utilities.css'
 import './ui/global.css'
@@ -89,6 +90,7 @@ async function bootstrap() {
 
   const root = document.getElementById('root')
   if (!root) throw new Error('Missing #root')
+  keepPrerenderedRecapSummary(root)
   root.removeAttribute('data-prerendered')
 
   createRoot(root).render(

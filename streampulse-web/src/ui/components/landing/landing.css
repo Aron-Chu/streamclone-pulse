@@ -73,6 +73,11 @@
   object-fit: contain;
 }
 
+.sl-fx__sprite {
+  display: block;
+  pointer-events: none;
+}
+
 .sl-herobg {
   position: absolute;
   top: 0;

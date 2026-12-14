@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Pause, Play } from 'lucide-react'
 import { cn } from '../../primitives/cn'
 import { ResilientImage } from '../ResilientImage'
@@ -61,11 +61,29 @@ export function EmoteTicker({
   playLabel = `Play ${label.toLowerCase()}`,
 }: EmoteTickerProps) {
   const [paused, setPaused] = useState(false)
+  const [inView, setInView] = useState(true)
+  const rootRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const el = rootRef.current
+    if (!el || typeof IntersectionObserver === 'undefined') return
+    const io = new IntersectionObserver((entries) => {
+      const entry = entries[entries.length - 1]
+      if (entry) setInView(entry.isIntersecting)
+    })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [items.length])
+
   if (items.length === 0) return null
   const round = variant === 'b'
 
   return (
-    <div className={cn('sl-ticker', variant === 'a' ? 'sl-ticker--a' : 'sl-ticker--b')} data-paused={paused ? '' : undefined}>
+    <div
+      ref={rootRef}
+      className={cn('sl-ticker', variant === 'a' ? 'sl-ticker--a' : 'sl-ticker--b')}
+      data-paused={paused || !inView ? '' : undefined}
+    >
       <span className="sl-ticker__lbl">
         <span className="sl-dot" aria-hidden="true" />
         {icon}

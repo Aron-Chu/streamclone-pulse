@@ -14,9 +14,9 @@ const dist = join(root, '..', 'dist')
 const pilotPages = readBuildPilot(join(root, '..'))
 const expected = [
   // The builder's old address shows the guide it moved into and points search there.
-  ['tools/twitch-vod-timestamp-link.html', 'Twitch VOD Timestamp Link Builder and Guide — StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/guides/twitch-vod-timestamps'],
+  ['tools/twitch-vod-timestamp-link.html', 'Twitch VOD Timestamp Link: Start at a Set Time — StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/guides/twitch-vod-timestamps'],
   ['guides/find-twitch-moments.html', 'Find and Bookmark Twitch Reaction Moments — StreamPulse', 'index,follow', 'https://streampulse.stream/guides/find-twitch-moments'],
-  ['guides/twitch-vod-timestamps.html', 'Twitch VOD Timestamp Link Builder and Guide — StreamPulse', 'index,follow', 'https://streampulse.stream/guides/twitch-vod-timestamps'],
+  ['guides/twitch-vod-timestamps.html', 'Twitch VOD Timestamp Link: Start at a Set Time — StreamPulse', 'index,follow', 'https://streampulse.stream/guides/twitch-vod-timestamps'],
   ['recaps.html', 'Twitch Chat Recaps — StreamPulse', 'index,follow', 'https://streampulse.stream/recaps'],
   ['index.html', 'StreamPulse: Twitch Chat Stats & Top Moments', 'index,follow', 'https://streampulse.stream/'],
   ['analytics-fallback/index.html', 'StreamPulse Analytics', 'noindex,nofollow', 'https://streampulse.stream/analytics-fallback'],
@@ -145,6 +145,8 @@ for (const [relativePath, title, robots, canonical] of expected) {
   failures.push(...linkPreviewFailures(relativePath, html, title, canonical))
   if (!textContainsHostedApiOrigin(html)) failures.push(`${relativePath}: hosted API CSP missing`)
   if (!relativePath.startsWith('account-fallback/') && !/<div id="root"[^>]*>[\s\S]*?<h1\b/.test(html)) failures.push(`${relativePath}: missing meaningful prerendered heading`)
+  // Crawlers that read the raw HTML count every h1, a template's included.
+  if ((html.match(/<h1\b/gi) ?? []).length > 1) failures.push(`${relativePath}: more than one h1 in the HTML`)
   if (/https?:\/\/(?:localhost|127\.0\.0\.1)/i.test(html)) failures.push(`${relativePath}: local URL leaked into artifact`)
 }
 

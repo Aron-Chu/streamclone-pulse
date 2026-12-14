@@ -253,6 +253,34 @@ test('an emote from the hero search is found on the Top emotes map, and Find emo
   await expect(emotes.locator('.hv5-em-zr')).toHaveText('1.0×')
 })
 
+test('a locked emote shows when it’s used in thin rows and where: its games and chat languages (1C + G1, 7 Dec)', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await fenceLookups(page)
+  await openV5Hub(page, { bucketEmoteDetail: true })
+  const emotes = page.locator('#emotes')
+  // its row in Most used (the map's tile carries the same name)
+  await emotes.locator('button.hv5-el-r', { hasText: 'OMEGALUL' }).click()
+  // 1A: in the lock row under both columns, the rows beside the lists
+  const lock = page.locator('.hv5-lock')
+  await expect(lock.locator('.hv5-el-ti')).toContainText('OMEGALUL')
+  await expect(lock.getByRole('group', { name: /^OMEGALUL: when it’s used, last 24 h, one row per 6 hours, busiest / })).toBeVisible()
+  await expect(lock.locator('.hv5-lk-l svg.hv5-dr-svg')).toBeVisible()
+  await expect(lock.locator('.hv5-lk-r .hv5-wu-cols')).toContainText('Played in')
+  await expect(lock.locator('.hv5-wu-cols')).toContainText('Japanese')
+  await expect(lock.locator('.hv5-wl-loved')).toHaveText('Loved most by Japanese chat: they use it 3.8× as much as chat overall.')
+  await expect(lock.getByRole('link', { name: 'Open in Moments →' })).toHaveAttribute('href', '/analytics/moments')
+  // the rows and lists fit their columns: nothing scrolls sideways
+  expect(await lock.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  // the keys read one cell out under the rows
+  await lock.locator('.hv5-dr-c').focus()
+  await page.keyboard.press('End')
+  await expect(lock.locator('.hv5-es-read')).toHaveText(/ · (\d[\d.,]*\/min · [\d,]+ uses|under its top 10, count unknown|not recorded)$/)
+  // on a phone the lock sits under the map, one column, and the page never scrolls sideways
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(page.locator('svg.hv5-dr-svg')).toBeVisible()
+  await noSideScroll(page)
+})
+
 test('Busiest now ranks by chat, pages with the buttons and moves focus with the arrow keys', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await openV5Hub(page)

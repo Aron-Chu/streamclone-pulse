@@ -265,7 +265,7 @@ const routes = [
     // released versions, so it is indexed and listed in public/sitemap.xml.
     path: 'changelog',
     title: 'Release Notes — StreamPulse',
-    description: 'What changed in each version of the StreamPulse extension.',
+    description: 'What changed in each released version of the StreamPulse browser extension, newest first, with new features, fixes and known limitations.',
     canonicalPath: '/changelog',
     robots: 'index,follow',
   },
@@ -388,7 +388,7 @@ function renderShell(metadata) {
       '@context': 'https://schema.org',
       '@graph': [
         { '@type': 'Organization', '@id': `${origin}/#organization`, name: 'StreamPulse', url: origin, sameAs: [...storeListings, GITHUB_REPO_URL] },
-        { '@type': 'WebSite', '@id': `${origin}/#website`, name: 'StreamPulse', url: origin, inLanguage: 'en', publisher: { '@id': `${origin}/#organization` } },
+        { '@type': 'WebSite', '@id': `${origin}/#website`, name: 'StreamPulse', alternateName: 'Stream Pulse', url: origin, inLanguage: 'en', publisher: { '@id': `${origin}/#organization` } },
       ],
     }
     for (const data of [software, site]) {

@@ -232,6 +232,9 @@ test('initial reviewed HTML has its own metadata/content and keeps real asset re
   assert.doesNotMatch(html, /noindex/)
   assert.match(html, /href="https:\/\/streampulse.stream\/analytics\/fixturechan\/123"/)
   assert.match(html, /data-recap-summary/)
+  // The summary is written once: one h1, and the app fills the empty template from #root.
+  assert.equal(html.match(/<h1\b/g)?.length, 1)
+  assert.match(html, /<template id="reviewed-recap-summary" data-canonical-path="\/analytics\/fixturechan\/123"><\/template>/)
   assert.match(html, /\/assets\/real-build.js/)
   assert.match(html, /application\/ld\+json/)
 })

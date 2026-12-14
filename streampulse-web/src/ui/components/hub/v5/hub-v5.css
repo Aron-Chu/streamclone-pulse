@@ -2073,84 +2073,101 @@
 .hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-el-lk .hv5-el-clear .hv5-ico { width: 16px; height: 16px; stroke-width: 1.75; }
 .hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-el-lk .hv5-el-clear:focus-visible { outline: 2px solid var(--sp-focus); outline-offset: 2px; }
 /* paragraph margins sit past the base reset's (0,2,1), as .hv5-el-sub's do */
-.hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-el-pc { margin-top: 12px; }
-.hv5-el-pc { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font: 500 13px/18px var(--sp-font); color: var(--sp-text-2); }
-/* C1 (10-30 board) as a chart (4A, 11-22): uses a minute per interval on a scale with a top line, the busiest bar
-   labelled where it stands, round times under it, then who drove it */
+/* the board's stand-in strip: the page window's history is behind, so the lock shows the live pool's window */
+.hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-el-standin {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in oklab, var(--sp-amber, #fbbf24) 28%, transparent);
+  background: color-mix(in oklab, var(--sp-amber, #fbbf24) 6%, transparent);
+  font: 500 13px/18px var(--sp-font);
+  color: var(--sp-text-2);
+}
+.hv5-el-standin i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--sp-amber, #fbbf24); }
+/* 1C (emote lock board, 7 Dec): when it's used, as thin rows of real time tinted by the emote. The ramp's ends come
+   from its picture (LockBody sets them); amber, the board's ramp, where the picture has no colour to give. */
+.hv5-lk-tint { --dr-lo: #4a361f; --dr-hi: #f7c47f; }
 .hv5-es { margin: 12px 0 16px; }
-/* L1: one line above the bars says what they are and when they peaked */
 .hv5-es-cap { font: 500 12px/16px var(--sp-font); color: var(--sp-text-3); font-variant-numeric: tabular-nums; }
 .hv5-es-cap b { font-weight: 600; color: var(--sp-text-1); }
-.hv5-es-c { position: relative; margin-top: 8px; border-radius: 4px; }
+.hv5-dr-scale { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.hv5-dr-scale i { width: 56px; height: 6px; border-radius: 2px; background: linear-gradient(90deg, var(--dr-lo), var(--dr-hi)); }
+.hv5-dr-g { display: grid; grid-template-columns: minmax(40px, max-content) minmax(0, 1fr); gap: 0 10px; margin-top: 10px; }
+.hv5-dr-ax { position: relative; height: 16px; margin-bottom: 4px; font: 500 12px/16px var(--sp-font); color: var(--sp-text-3); font-variant-numeric: tabular-nums; }
+.hv5-dr-ax span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+.hv5-dr-ax span[data-end="l"] { transform: none; }
+.hv5-dr-ax span[data-end="r"] { transform: translateX(-100%); }
+.hv5-dr-l { font: 500 12px/17px var(--sp-font); color: var(--sp-text-3); text-align: right; font-variant-numeric: tabular-nums; }
+.hv5-dr-l div { height: 17px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.hv5-es-c { position: relative; min-width: 0; border-radius: 4px; }
 .hv5-es-c:focus-visible { outline: 2px solid var(--sp-focus); outline-offset: 4px; }
-.hv5-es-bars { display: block; width: 100%; height: 120px; overflow: visible; }
-.hv5-es-grid line { stroke: var(--sp-line-strong); stroke-width: 1; vector-effect: non-scaling-stroke; }
-/* plain bars 3:1 against the panel; the busiest bar is the full accent, the one being read is the text colour */
-.hv5-es-bars .hv5-es-b { fill: color-mix(in oklab, var(--hv5-accent) 46%, var(--sp-raised)); }
-.hv5-es-bars .hv5-es-hi { fill: var(--hv5-accent); }
-.hv5-es-bars .hv5-es-on { fill: var(--sp-text-1); }
-.hv5-es-bars .hv5-es-gap { fill: var(--sp-line-strong); }
-.hv5-es-ax { position: relative; height: 16px; margin-top: 6px; font: 500 12px/16px var(--sp-font); color: var(--sp-text-3); font-variant-numeric: tabular-nums; }
-.hv5-es-ax span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
-.hv5-es-ax .hv5-es-ax-l { transform: none; }
-.hv5-es-ax .hv5-es-ax-end { right: 0; transform: none; }
+.hv5-dr-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.hv5-dr-track { fill: var(--sp-raised); }
+.hv5-dr-hl { stroke: var(--sp-line-strong); stroke-width: 1.4; }
+/* R2: a refilled count is a lower bound, so its cell is hollow */
+.hv5-dr-refill { fill: color-mix(in oklab, var(--dr-hi) 14%, transparent); stroke: var(--dr-hi); stroke-width: 0.9; stroke-dasharray: 2 1.4; }
+.hv5-dr-tick { fill: var(--sp-text-3); }
+.hv5-dr-peak { fill: none; stroke: var(--sp-text-1); stroke-width: 1.5; }
+.hv5-dr-on { fill: none; stroke: var(--sp-text-2); stroke-width: 1; }
+.hv5-dr-now { stroke: var(--sp-text-1); stroke-width: 1.5; }
+.hv5-dr-run rect { fill: var(--sp-panel); stroke: var(--sp-line-strong); }
+.hv5-dr-run text { font: 600 12px var(--sp-font); fill: var(--sp-text-2); }
 .hv5-es-read { min-height: 16px; font: 500 12px/16px var(--sp-font); color: var(--sp-text-3); font-variant-numeric: tabular-nums; }
 .hv5-es-read b { font-weight: 600; color: var(--sp-text-1); }
-.hv5-es-key { font: 500 12px/16px var(--sp-font); color: var(--sp-text-3); }
-.hv5-es-key i { display: inline-block; width: 10px; height: 3px; margin-right: 6px; border-radius: 1px; background: var(--sp-line-strong); vertical-align: middle; }
-.hv5-es-uses b { font-weight: 600; color: var(--sp-text-1); }
+.hv5-es-key { display: flex; flex-wrap: wrap; gap: 4px 16px; font: 500 12px/16px var(--sp-font); color: var(--sp-text-3); }
+.hv5-es-key span { display: inline-flex; align-items: center; gap: 6px; }
+.hv5-es-key i { flex: none; border-radius: 1px; }
+.hv5-dr-k-cell { width: 12px; height: 6px; background: color-mix(in oklab, var(--dr-lo), var(--dr-hi) 70%); }
+.hv5-dr-k-refill { box-sizing: border-box; width: 12px; height: 7px; border: 1px dashed var(--dr-hi); background: color-mix(in oklab, var(--dr-hi) 14%, transparent); }
+.hv5-dr-k-tick { width: 4px; height: 3px; background: var(--sp-text-3); }
+.hv5-dr-k-quiet { width: 14px; height: 6px; background: var(--sp-raised); box-shadow: inset 0 0 0 1px var(--sp-line-strong); }
+.hv5-dr-k-gap { box-sizing: border-box; width: 14px; height: 10px; border: 1px solid var(--sp-line-strong); background: repeating-linear-gradient(135deg, var(--sp-line-strong) 0 1.5px, transparent 1.5px 5px); }
 .hv5-el-sub b { font-weight: 600; color: var(--sp-text-1); }
-.hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-es-live { margin-top: 12px; }
 .hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-es-read { margin-top: 8px; }
-.hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-es-key { margin-top: 4px; }
-.hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-es-rows { grid-template-rows: repeat(3, auto); }
-/* L1: the minute sits under its number, once; a name keeps 8 characters before it truncates */
-.hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-es-rows .hv5-el-r { grid-template-columns: 16px 24px minmax(8ch, 1fr) auto; }
-.hv5-es-at { display: block; font-size: 12px; line-height: 16px; color: var(--hv5-accent); }
+.hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-es-key { margin-top: 6px; }
 .hv5-el-lh { font: 600 13px/18px var(--sp-font); color: var(--sp-text-1); }
-.hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-es-rest { margin: 8px 0 0; }
 .hv5-es-ph { display: flex; align-items: center; height: 36px; border-bottom: 1px solid var(--sp-line); }
 .hv5-es-ph::before { content: ""; width: 60%; height: 10px; border-radius: 4px; background: var(--sp-line-strong); animation: hv5-es-wait 1.2s ease-in-out infinite alternate; }
 @keyframes hv5-es-wait { from { opacity: 0.5; } to { opacity: 1; } }
-/* 1A (hub keepers board, 27 Nov): the lock row. Its head runs across; from 720 px the picture and Who drove it sit side
-   by side. Each side is a size container, so the drivers' narrow rules below read its own width. */
+/* G1: where it's used, two short lists (top 3 games, top 3 chat languages) with a share bar in the emote's tint, the
+   rest in one line, then the chat language that uses it most for its size */
+.hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-wu { margin-top: 12px; }
+.hv5-wu-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 28px; }
+.hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-wl { margin: 6px 0 0; padding: 0; list-style: none; }
+.hv5-wl > li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 10px; align-items: center; height: 36px; }
+.hv5-wl > li.hv5-es-ph { display: flex; }
+.hub-v5 .hv5-wl-art { justify-self: center; width: 22px; height: 29px; }
+.hv5-wl-code { display: grid; place-items: center; width: 24px; height: 18px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--sp-line-strong); font: 600 12px/1 var(--sp-font); color: var(--sp-text-2); }
+.hv5-wl-n { min-width: 0; overflow: hidden; font: 500 13px/16px var(--sp-font); color: var(--sp-text-1); white-space: nowrap; text-overflow: ellipsis; }
+.hv5-wl-n i { display: block; height: 4px; margin-top: 5px; overflow: hidden; border-radius: 2px; background: var(--sp-line); }
+.hv5-wl-n i b { display: block; height: 100%; border-radius: 2px; background: color-mix(in oklab, var(--dr-lo), var(--dr-hi) 70%); }
+.hv5-wl-v { font: 600 13px/16px var(--sp-font); color: var(--sp-text-1); text-align: right; font-variant-numeric: tabular-nums; }
+.hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-wl-more { margin: 2px 0 0; }
+.hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-wl-span { margin: 10px 0 0; }
+.hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-wl-loved {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--dr-lo) 30%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--dr-lo) 75%, transparent);
+  font: 500 13px/18px var(--sp-font);
+  color: var(--sp-text-2);
+  text-wrap: pretty;
+}
+.hv5-wl-loved b { font-weight: 600; color: var(--dr-hi); }
+.hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-el-busy { margin-top: 12px; font: 500 13px/18px var(--sp-font); color: var(--sp-text-2); }
+.hv5-el-busy b { font-weight: 600; color: var(--sp-text-1); }
+/* 1A (hub keepers board, 27 Nov): the lock row. Its head runs across; from 720 px the rows and where it's used sit
+   side by side. Each side is a size container, so the lists' narrow rule below reads its own width. */
 .hub-v5 .hv5-lock .hv5-lk-wide { margin-top: 0; }
 .hv5-lk-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 32px; }
 .hv5-lk-l, .hv5-lk-r { min-width: 0; container-type: inline-size; }
 @media (min-width: 720px) {
   .hv5-lk-body { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
-  .hub-v5 .hv5-lock .hv5-lk-r > .hv5-el-lh:first-child { margin-top: 14px; }
 }
-/* 1A: the burst card, for a lock whose top-10 intervals all sit within an hour: its busiest interval's rate and time,
-   where that interval sits in the window (the strip), and its minutes on a ruler with each driving stream's busiest
-   minute pinned at its rate */
-.hv5-bu { margin: 12px 0 4px; padding: 14px 16px 12px; border-radius: 8px; background: var(--sp-raised); box-shadow: inset 0 0 0 1px var(--sp-line-strong); }
-.hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-bu-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 0; }
-.hv5-bu-fig { font: 700 26px/30px var(--sp-font); letter-spacing: -0.02em; color: var(--sp-text-1); }
-.hv5-bu-fig small { margin-left: 2px; font: 600 14px/1 var(--sp-font); letter-spacing: 0; color: var(--sp-text-2); }
-.hv5-bu-when { font: 600 14px/20px var(--sp-font); color: var(--sp-text-1); }
-.hv5-bu-what { flex-basis: 100%; font: 400 12px/16px var(--sp-font); color: var(--sp-text-3); text-wrap: pretty; }
-.hv5-bu-pic { position: relative; margin-top: 14px; }
-.hv5-bu-strip { position: relative; height: 6px; border-radius: 3px; background: var(--sp-line-strong); }
-.hv5-bu-strip > i { position: absolute; top: -2px; height: 10px; border-radius: 1.5px; background: var(--hv5-accent); }
-.hv5-bu-ends { position: absolute; top: 12px; left: 0; right: 0; display: flex; justify-content: space-between; font: 500 12px/16px var(--sp-font); color: var(--sp-text-3); pointer-events: none; }
-.hv5-bu-win { display: block; width: 100%; height: 32px; margin-top: 3px; overflow: visible; }
-.hv5-bu-win path { fill: color-mix(in oklab, var(--hv5-accent) 8%, transparent); stroke: color-mix(in oklab, var(--hv5-accent) 45%, transparent); stroke-width: 1; }
-.hv5-bu-pins { position: relative; height: 112px; border-bottom: 1px solid var(--sp-line-strong); }
-.hv5-bu-pin { position: absolute; bottom: 0; width: 1.5px; margin-left: -0.75px; background: var(--hv5-accent); }
-.hv5-bu-pin > .hv5-av { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); }
-.hv5-bu-pv { position: absolute; bottom: calc(100% + 24px); left: 50%; transform: translateX(-50%); font: 500 12px/16px var(--sp-font); color: var(--sp-text-3); white-space: nowrap; }
-.hv5-bu-pv b { font-weight: 600; color: var(--sp-text-1); }
-.hv5-bu-pv > span { display: inline-block; max-width: 14ch; margin-left: 4px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
-.hv5-bu-pin-l .hv5-bu-pv { transform: translateX(-10px); }
-.hv5-bu-pin-r .hv5-bu-pv { transform: translateX(calc(-100% + 10px)); }
-.hv5-bu-ax { position: relative; height: 24px; }
-.hv5-bu-tk { position: absolute; top: 0; padding-top: 8px; transform: translateX(-50%); font: 500 12px/14px var(--sp-font); color: var(--sp-text-3); white-space: nowrap; }
-.hv5-bu-tk::before { content: ""; position: absolute; top: 0; left: 50%; width: 1px; height: 5px; background: var(--sp-text-3); }
-.hv5-bu-tk[data-end="l"] { transform: none; }
-.hv5-bu-tk[data-end="l"]::before { left: 0; }
-.hv5-bu-tk[data-end="r"] { transform: translateX(-100%); }
-.hv5-bu-tk[data-end="r"]::before { left: auto; right: 0; }
 /* 2A: a game picked in Where chat is rings the emotes that led a live moment in it and dims the rest; sizes stay all of
    chat, as the key under the map says */
 .hub-v5 .hv5-emotes .hv5-em-t[data-ring] { z-index: 2; }
@@ -2159,9 +2176,9 @@
 .hub-v5 .hv5-emotes .hv5-em-ring { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 8px; font: 500 12px/16px var(--sp-font); color: var(--sp-text-3); }
 .hv5-em-ring > span:first-child { color: var(--sp-text-2); }
 .hv5-em-ring i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 2px; box-shadow: inset 0 0 0 2px var(--sp-text-1); vertical-align: -1px; }
-/* a narrow card: a shorter chart */
-@container (max-width: 419px) {
-  .hv5-es-bars { height: 96px; }
+/* a narrow side: the two lists stack */
+@container (max-width: 339px) {
+  .hv5-wu-cols { grid-template-columns: minmax(0, 1fr); }
 }
 /* two columns only where a name still fits beside its numbers */
 @container (max-width: 559px) {
