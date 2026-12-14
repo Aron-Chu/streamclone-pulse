@@ -12,7 +12,7 @@ for (const scenario of ['live-ready', 'api-500'] as const) {
     const popupUrl = `chrome-extension://${extension.extensionId}/popup/index.html`
     await popup.goto(popupUrl)
     // D2: the Hub tile is a real new-tab link to the website.
-    const hub = popup.getByRole('link', { name: /Open analytics hub/ })
+    const hub = popup.getByRole('link', { name: /Open the Hub/ })
     await expect(hub).toBeInViewport()
     const openedHub = extension.context.waitForEvent('page')
     await hub.click()
@@ -106,13 +106,24 @@ test('section navigation remains consistent at every width, with no Supporter ad
   await expect(page.locator('.pulse-host')).toHaveAttribute('data-host-active-section', 'updates')
   await expect(page.locator('[data-settings-section="help"]')).toHaveCount(0)
 
-  // Help, Discord and Send feedback are rows in Updates & help, and open the website in a new tab without an opener.
+  // Keep navigation in the fixture, including the one external destination.
+  await extension.context.route('https://github.com/Aron-Chu/streamclone-pulse', route => route.fulfill({
+    contentType: 'text/html',
+    body: '<title>Mock repository</title>',
+  }))
   await tabs.getByRole('tab', { name: 'Updates & help', exact: true }).click()
-  for (const [name, url] of [['Help (opens in a new tab)', 'https://streampulse.stream/help'], ['Discord (opens in a new tab)', 'https://streampulse.stream/discord'], ['Send feedback (opens in a new tab)', 'https://streampulse.stream/feedback']]) {
+  await page.locator('[data-sw-row="github"]').locator('..').screenshot({ path: info.outputPath('community-links.png'), animations: 'disabled' })
+  for (const [name, url] of [
+    ['Help (opens in a new tab)', 'https://streampulse.stream/help'],
+    ['Discord (opens in a new tab)', 'https://streampulse.stream/discord'],
+    ['GitHub (opens in a new tab)', 'https://github.com/Aron-Chu/streamclone-pulse'],
+    ['Service status (opens in a new tab)', 'https://streampulse.stream/status'],
+  ]) {
     const opened = extension.context.waitForEvent('page')
     await page.locator('.pulse-host').getByRole('link', { name, exact: true }).click()
     const destination = await opened
     await expect(destination).toHaveURL(url)
+    if (name.startsWith('GitHub')) expect(await destination.evaluate(() => document.referrer)).toBe('')
     expect(await destination.evaluate(() => window.opener === null)).toBe(true)
     await destination.close()
   }

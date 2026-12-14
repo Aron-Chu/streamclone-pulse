@@ -97,6 +97,27 @@ describe('createLivePollController', () => {
     expect(send).toHaveBeenCalledWith({ type: 'GET_PULSE', login: 'xqc', watch: false, window: 'recent' })
   })
 
+  it('recovers from a silent worker once and ignores the late reply', async () => {
+    const send = await successfulBridge()
+    let reply!: () => void
+    send.mockImplementationOnce(() => new Promise(resolve => {
+      reply = () => resolve({ type: 'PULSE_UPDATE', login: 'xqc', payload: null, error: 'late' })
+    }))
+    controller = createLivePollController(() => liveChannel)
+    controller.configure({ enabled: true, intervalMs: 30_000 })
+    controller.sync('xqc', liveChannel)
+    await vi.advanceTimersByTimeAsync(90_000)
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(controller.getSnapshot().phase).toBe('retrying')
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(send).toHaveBeenCalledTimes(2)
+    reply()
+    await flush()
+    expect(controller.getSnapshot()).toMatchObject({ phase: 'scheduled', consecutiveFailures: 0, lastError: null })
+    await vi.advanceTimersByTimeAsync(6 * 60 * 60_000)
+    expect(send).toHaveBeenCalledTimes(722)
+  })
+
   it('adds exactly one immediate request per eligible false-to-true transition', async () => {
     const send = await successfulBridge()
     controller = createLivePollController(() => liveChannel)

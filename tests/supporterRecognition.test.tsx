@@ -173,6 +173,12 @@ describe('supporter recognition', () => {
     // Before the worker reports a support count, the crest starts at the first stage.
     const fresh = render(<StreamPulseTitleBlock finish="halo" statusLabel="Live chart" />)
     expect(fresh.querySelector('.pulse-crest')!.getAttribute('data-tenure')).toBe('new')
+
+    // Early access lends the paint, never the crest: the Peak logo stays.
+    const early = render(<StreamPulseTitleBlock finish="halo" early statusLabel="Live chart" />)
+    expect(early.querySelector('.pulse-crest')).toBeNull()
+    expect(early.querySelector('.pulse-mark')).not.toBeNull()
+    expect(early.querySelector('h2')!.dataset.finish).toBe('halo')
   })
 
   it('draws the header mark on the same grid as the badge', () => {

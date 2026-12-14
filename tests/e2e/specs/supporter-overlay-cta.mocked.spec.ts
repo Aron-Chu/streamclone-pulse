@@ -1,4 +1,5 @@
 import { test, expect } from '../helpers/testFixtures.ts'
+import { EARLY_ACCESS, OFFER_LINE } from '../helpers/earlyAccess.ts'
 import { openTwitchChannel } from '../helpers/mockTwitch.ts'
 import { waitForPulseRoot } from '../helpers/assertions.ts'
 import { mkdirSync } from 'node:fs'
@@ -14,6 +15,44 @@ import { join } from 'node:path'
  * what it looks like in the real rail.
  */
 const CAPTURE_DIR = join('test-results', 'supporter-overlay')
+
+test('an open Supporter preview survives the first chart response', async ({ extension, prepare }) => {
+  const { page, context } = extension
+  await prepare({ scenario: 'live-ready', twitchKind: 'live', storage: { overlayPlacement: 'sidebar', sidebarTab: 'pulse', overlayMode: 'expanded' } })
+  let release!: () => void
+  const pending = new Promise<void>(resolve => { release = resolve })
+  let reads = 0
+  await context.route(/\/v1\/extension\/pulse\/channels\/fixturechan(?:\?|$)/, async route => {
+    reads++
+    await pending
+    await route.fallback()
+  })
+  try {
+    await openTwitchChannel(page)
+    await waitForPulseRoot(page)
+    await expect.poll(() => reads).toBeGreaterThan(0)
+    await expect(page.locator('.pulse-chart-hub')).toHaveCount(0)
+    await page.locator('[data-supporter-door="header"]').click({ timeout: 5000 })
+    const dialog = page.getByRole('dialog', { name: 'StreamPulse settings' })
+    await expect(dialog).toBeVisible()
+    const studio = dialog.frameLocator('iframe.pulse-sw-frame').locator('.pulse-supporter-studio')
+    await expect(studio).toBeVisible({ timeout: 5000 })
+    const frame = page.frames().find(f => f.url().includes('/window-frame/supporter.html'))!
+    expect(frame).toBeDefined()
+    release()
+    await expect(page.locator('.pulse-chart-hub')).toBeAttached({ timeout: 8000 })
+    // Let React flush effects scheduled by the chart commit before checking the dialog.
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+    await expect(dialog).toBeVisible({ timeout: 2000 })
+    await expect(studio).toBeVisible()
+    expect(frame.isDetached()).toBe(false)
+    await dialog.getByRole('button', { name: 'Close settings' }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect.poll(() => frame.isDetached()).toBe(true)
+  } finally {
+    release()
+  }
+})
 
 test('the overlay shows Supporter without a price or purchase link, and its page button opens the extension’s own page', async ({ extension, prepare }) => {
   mkdirSync(CAPTURE_DIR, { recursive: true })
@@ -58,7 +97,7 @@ test('the overlay shows Supporter without a price or purchase link, and its page
   await expect(journey).toHaveAttribute('data-offer-state', 'not-on-sale')
   // The journey stays hidden for its state.
   // A (1 Dec): the banner is always there; with nothing on sale it says so once, and no member card.
-  await expect(settings.locator('[data-supporter-card="offer"] .pulse-supporter-stage-status')).toHaveText('Supporter isn\'t on sale yet. You can try every look now.')
+  await expect(settings.locator('[data-supporter-card="offer"] .pulse-supporter-stage-status')).toHaveText(OFFER_LINE)
   await expect(settings.locator('[data-supporter-card="member"]')).toHaveCount(0)
   await expect(journey.getByRole('button', { name: 'Try the looks', exact: true })).toHaveCount(0)
   await expect(journey.getByRole('button', { name: 'Become a Supporter', exact: true })).toHaveCount(0)
@@ -66,12 +105,13 @@ test('the overlay shows Supporter without a price or purchase link, and its page
   await expect(journey).not.toContainText('US$4.99')
   const studio = settings.locator('.pulse-supporter-studio')
   // A (1 Dec): the banner said Supporter isn't on sale; the lock note only says a look is tried here.
-  await expect(studio.locator('.pulse-supporter-lock-note')).toHaveText('Supporter looks. Click any to try it here.')
-  await expect(studio.locator('.pulse-account-link-actions')).toHaveCount(0)
-  // One look draft: Looks, Paint, Motion and Style groups, with no separate wave or sheen disclosure.
-  await expect(studio.locator('.pulse-supporter-look-set > legend, .pulse-supporter-look-row > legend')).toHaveText(['Looks', 'Paint', 'Motion', 'Style'])
-  // S1: the wallpaper is the first tab of Looks, open on arrival.
-  await expect(studio.getByRole('tab', { name: 'Wallpaper', exact: true })).toHaveAttribute('aria-selected', 'true')
+  // During early access nothing is locked, and Equip look saves in this profile.
+  if (EARLY_ACCESS) await expect(studio.locator('.pulse-supporter-lock-note')).toHaveCount(0)
+  else await expect(studio.locator('.pulse-supporter-lock-note')).toHaveText('Supporter looks. Click any to try it here.')
+  await expect(studio.locator('.pulse-account-link-actions')).toHaveCount(EARLY_ACCESS ? 1 : 0)
+  await expect(studio.locator('.pulse-supporter-look-set > legend, .pulse-supporter-look-row > legend')).toHaveText(['Your looks', 'Motion', 'Islands'])
+  // Looks is one page (wallpaper rehaul, 11 Dec): no tabs, and the Wallpaper part is open on arrival.
+  await expect(studio.getByRole('tab')).toHaveCount(0)
   await expect(studio.getByRole('group', { name: 'Wallpaper', exact: true })).toBeVisible()
   await settings.screenshot({
     animations: 'disabled',

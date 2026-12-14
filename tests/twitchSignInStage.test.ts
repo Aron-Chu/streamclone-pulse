@@ -37,9 +37,12 @@ describe('Sign in with Twitch build stage (PULSE_EXTENSION_TWITCH_SIGNIN)', () =
   })
 
   it('refuses public in a store build until that store manifest requests identity (spec E3)', () => {
+    // The checked-in store manifests now request identity for Your Twitch
+    // follows, so the guard is checked against a manifest without it.
+    const before = { permissions: ['storage', 'scripting'] }
     for (const target of ['cws', 'edge', 'firefox']) {
-      expect(manifest(target).permissions).not.toContain('identity')
-      expect(() => resolveTwitchSignInStage(target, 'public')).toThrow(/needs the .* manifest to request identity first/)
+      expect(manifest(target).permissions).toContain('identity')
+      expect(() => resolveTwitchSignInStage(target, 'public', before)).toThrow(/needs the .* manifest to request identity first/)
       expect(resolveTwitchSignInStage(target, 'public', { permissions: ['storage', 'scripting', 'identity'] })).toBe('public')
     }
   })
@@ -54,15 +57,20 @@ describe('Sign in with Twitch build stage (PULSE_EXTENSION_TWITCH_SIGNIN)', () =
   })
 
   it('adds identity to the generated development manifest only when Twitch is on, never identity.email', () => {
-    const development = manifest('development')
+    // A development manifest without identity (the checked-in one now has it for Your Twitch follows).
+    const development = { ...manifest('development'), permissions: ['storage', 'scripting'] }
     expect(manifestForTwitchSignInStage(development, 'development', 'off')).toBe(development)
     for (const stage of ['tester', 'public']) {
       const generated = manifestForTwitchSignInStage(development, 'development', stage)
       expect(generated.permissions).toEqual([...development.permissions, 'identity'])
       expect(generated.permissions).not.toContain('identity.email')
-      // The checked-in manifest is untouched.
+      // The manifest passed in is untouched.
       expect(development.permissions).not.toContain('identity')
     }
+    // Already requested: the checked-in development manifest is returned as is.
+    const checkedIn = manifest('development')
+    expect(checkedIn.permissions).toContain('identity')
+    expect(manifestForTwitchSignInStage(checkedIn, 'development', 'tester')).toBe(checkedIn)
     // Store manifests are never rewritten at build time.
     const cws = manifest('cws')
     expect(manifestForTwitchSignInStage(cws, 'cws', 'public')).toBe(cws)

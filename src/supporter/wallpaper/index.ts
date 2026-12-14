@@ -3,6 +3,7 @@ import { install as installArt } from './art.ts'
 import { install as installChat } from './chat.ts'
 import { WP as engine } from './engine.ts'
 import { standInFaces } from './faces.ts'
+import { frostGrid } from './frostGrid.ts'
 import { install as installMoving } from './motion.ts'
 import { install as installNight } from './night.ts'
 import { install as installRetro } from './retro.ts'
@@ -12,16 +13,20 @@ import { install as installRetro } from './retro.ts'
  * The recipes themselves are ported from the reviewed looks board and stay
  * untyped in ./engine.ts and the shelf files.
  */
-type Recipe = { n: string; d: string; sh: string; p?: string; e?: number; mv?: number; pixelArt?: boolean }
+type Recipe = { n: string; d: string; sh: string; p?: string; e?: number; mv?: number; chat?: number; wi?: number; pixelArt?: boolean }
 type Engine = {
   RECIPES: Record<string, Recipe>
   SHELVES: Array<{ k: string; n: string; d: string }>
   shelf: (key: string) => string[]
-  paintInto: (el: HTMLCanvasElement, key: string, paint: WallpaperPaint, seed: number, bare?: boolean) => HTMLCanvasElement | null
+  paintInto: (el: HTMLCanvasElement, key: string, paint: WallpaperPaint, seed: number, bare?: boolean, winter?: boolean) => HTMLCanvasElement | null
+  setChat: NonNullable<WallpaperApi['setChat']>
   sprites: (() => HTMLCanvasElement[]) | null
   counts: number[]
   epoch: number
   motion: (base: HTMLCanvasElement, key: string) => WallpaperMotion | null
+  /* Emote City's drawing (./retro.ts): handed over by city(), asked for by ask() where that is set. */
+  city: NonNullable<WallpaperApi['city']>
+  ask?: () => Promise<unknown>
 }
 const WP = engine as unknown as Engine
 
@@ -35,7 +40,7 @@ const SHELF_ORDER = ['moving', 'night', 'chat', 'retro', 'art']
 const PAINTS: readonly WallpaperPaint[] = ['none', 'glass', 'etched', 'halo']
 /* The board drew some recipes for Paints the extension does not have; each maps to its nearest. */
 const NEAREST: Record<string, WallpaperPaint> = { frost: 'glass', ember: 'etched', holo: 'halo' }
-const PIXEL_ART = ['pcity', 'ppeaks', 'arcade', 'dither']
+const PIXEL_ART = ['pcity', 'ecity', 'ppeaks', 'arcade', 'dither']
 for (const key of PIXEL_ART) if (WP.RECIPES[key]) WP.RECIPES[key].pixelArt = true
 
 function paintOf(p: string | undefined): WallpaperPaint {
@@ -54,7 +59,7 @@ const LEAD = 'sunrise'
 function recipes(): WallpaperRecipe[] {
   const list = SHELF_ORDER.flatMap(shelf => WP.shelf(shelf).map(key => {
     const r = WP.RECIPES[key]
-    return { key, name: r.n, description: r.d, shelf, paint: paintOf(r.p), emotes: Boolean(r.e), moving: Boolean(r.mv), pixelArt: Boolean(r.pixelArt) }
+    return { key, name: r.n, description: r.d, shelf, paint: paintOf(r.p), emotes: Boolean(r.e), moving: Boolean(r.mv), pixelArt: Boolean(r.pixelArt), ...(r.chat ? { chat: true } : {}), ...(r.wi ? { winter: true } : {}) }
   }))
   const lead = list.findIndex(recipe => recipe.key === LEAD)
   return lead > 0 ? [list[lead]!, ...list.slice(0, lead), ...list.slice(lead + 1)] : list
@@ -75,11 +80,11 @@ function canonical(key: string | null | undefined): string | null {
   return next && Object.prototype.hasOwnProperty.call(WP.RECIPES, next) ? next : null
 }
 
-function paint(canvas: HTMLCanvasElement, key: string, paint: WallpaperPaint, seed: number, bare = false): boolean {
+function paint(canvas: HTMLCanvasElement, key: string, paint: WallpaperPaint, seed: number, bare = false, winter = false): boolean {
   const known = canonical(key)
   if (!known || !PAINTS.includes(paint)) return false
   try {
-    return WP.paintInto(canvas, known, paint, Math.max(1, Math.round(seed) || 1), bare) !== null
+    return WP.paintInto(canvas, known, paint, Math.max(1, Math.round(seed) || 1), bare, winter) !== null
   } catch {
     return false
   }
@@ -158,9 +163,21 @@ export const wallpaperApi: WallpaperApi = {
   setSprites,
   loadSprites,
   standInSprites: standInFaces,
+  setChat: minutes => WP.setChat(minutes),
+  city: make => WP.city(make),
+  grid: frostGrid,
   canonical,
   motion: (canvas, key) => {
     const known = canonical(key)
     return known && WP.RECIPES[known]?.mv ? WP.motion(canvas, known) : null
   },
+}
+
+/**
+ * On Twitch only (src/content/wallpaper.ts): how the engine asks the worker for
+ * Emote City's drawing, content/wallpaper-city.js, the first time it draws
+ * Emote City. Extension pages hand it over at once instead (./withCity.ts).
+ */
+export function askForCityWith(ask: () => Promise<unknown>): void {
+  WP.ask = ask
 }

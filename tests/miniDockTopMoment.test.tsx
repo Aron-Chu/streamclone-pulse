@@ -88,7 +88,7 @@ describe('Mini dock top moment', () => {
       .toBe('Jump in VOD to the top moment at about 0:05:00')
   })
 
-  it('says what Jump did across its whole second line for a few seconds, with a real Open Analytics, read out as a status (U1)', async () => {
+  it('says what Jump did across its whole second line for a few seconds, with a real Open in the Hub, read out as a status (U1)', async () => {
     vi.useFakeTimers()
     try {
       const text = 'Past Twitch’s rewind window'
@@ -102,10 +102,10 @@ describe('Mini dock top moment', () => {
       expect(host.querySelector('.pulse-mini-note')?.classList.contains('pulse-note-warn')).toBe(true)
       expect(host.querySelector('.pulse-mini-moment-detail')?.textContent).toBe('about 0:05:00 · Chat spike')
       expect(host.querySelector('[role="status"]')?.textContent).toBe(text)
-      // Jump stays Jump (icon only since the Mini strip got Open Pulse, its name unchanged); Open Analytics is a button that opens Analytics at the moment.
+      // Jump stays Jump (icon only since the Mini strip got Open Pulse, its name unchanged); Open in the Hub is a button that opens the Hub at the moment.
       expect(host.querySelector('[data-mini-top-moment-jump="true"]')?.getAttribute('aria-label')).toMatch(/^Jump in player to the top moment/)
       const open = host.querySelector<HTMLButtonElement>('button.pulse-mini-note-link')!
-      expect(open.textContent).toBe('Open Analytics')
+      expect(open.textContent).toBe('Open in the Hub')
       act(() => open.click())
       expect(analytics).toHaveBeenCalledWith(point)
       act(() => { vi.advanceTimersByTime(5000) })
@@ -117,7 +117,7 @@ describe('Mini dock top moment', () => {
     }
   })
 
-  it('moves focus on Open Analytics to Jump, the control that stays, when the note clears', async () => {
+  it('moves focus on Open in the Hub to Jump, the control that stays, when the note clears', async () => {
     vi.useFakeTimers()
     try {
       renderDock({ topMoment: point, onJumpTopMoment: () => Promise.resolve({ ok: false, text: 'Past Twitch’s rewind window' }), onAnalyticsTopMoment: vi.fn() })
@@ -146,7 +146,7 @@ describe('Mini dock top moment', () => {
     }
   })
 
-  it('offers no Open Analytics after a Jump that worked', async () => {
+  it('offers no Open in the Hub after a Jump that worked', async () => {
     renderDock({ topMoment: point, onJumpTopMoment: () => Promise.resolve({ ok: true, text: 'Jumped to 0:05:00' }), onAnalyticsTopMoment: vi.fn() })
     await act(async () => { host.querySelector<HTMLButtonElement>('[data-mini-top-moment-jump="true"]')!.click() })
     expect(host.querySelector('.pulse-mini-note')?.textContent).toBe('Jumped to 0:05:00')
@@ -241,7 +241,7 @@ describe('Mini dock top moment', () => {
     await act(async () => { host.querySelector<HTMLButtonElement>('[data-mini-top-moment-jump="true"]')!.click() })
     const row = host.querySelector('.pulse-mini-note-row')!
     expect(row.parentElement?.matches('section.pulse-mini-dock')).toBe(true)
-    expect(row.textContent).toBe('Past Twitch’s rewind windowOpen Analytics')
+    expect(row.textContent).toBe('Past Twitch’s rewind windowOpen in the Hub')
   })
 
   it('shows a small count beside the title and says it in the open button name', () => {

@@ -378,6 +378,36 @@ describe('interactive chart controls', () => {
     return button
   }
 
+  it('keeps the short sidebar at the reference height and preserves taller layouts and Expand', async () => {
+    container.className = 'pulse-personal-panel'
+    let height = 397
+    Object.defineProperty(container, 'clientHeight', { get: () => height })
+    let resizePanel: () => void = () => { throw new Error('sidebar height observer missing') }
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(private readonly callback: () => void) {}
+      observe(target: Element) { if (target === container) resizePanel = this.callback }
+      unobserve() {}
+      disconnect() {}
+    })
+    const live = <LiveStatsBand payload={makePayload()} backendUrl="https://api.example.test" sidebarFill />
+    const button = renderChart(live)
+    const svgHeight = () => container.querySelector<SVGSVGElement>('.pulse-overview-chart')?.style.height
+    expect(svgHeight()).toBe('188px')
+    act(() => button.click())
+    expect(svgHeight()).toBe('264px')
+    act(() => button.click())
+    expect(svgHeight()).toBe('188px')
+    for (const [panel, expected] of [[741, 188], [870, 191], [950, 216], [1200, 216], [0, 216]]) {
+      height = panel
+      act(() => resizePanel())
+      expect(svgHeight()).toBe(`${expected}px`)
+    }
+    renderChart(<LiveStatsBand payload={makePayload()} backendUrl="https://api.example.test" sidebarFill wideDock />)
+    expect(svgHeight()).toBe('160px')
+    await act(async () => root.render(<LiveStatsBand payload={makePayload()} backendUrl="https://api.example.test" />))
+    expect(svgHeight()).toBe('150px')
+  })
+
   it('keeps live and recap Expand/Reset active styling, focus, and ARIA in sync', () => {
     // Both charts style their Spikes and Expand buttons from the same shadow CSS.
     const css = panelComponentCss()

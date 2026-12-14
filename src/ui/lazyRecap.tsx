@@ -12,6 +12,7 @@ import { PanelLeavesContext } from './panelLeaves.ts'
 import { RECAP_TITLE, RecapStateCard } from './recapStateCards.tsx'
 import { PulseSectionCard } from './PulseSectionCard.tsx'
 import { OutLink, PastVodsCard, PastVodsEmpty, PastVodsLoading } from './pastVodsCard.tsx'
+import { ChartLineSwitches } from './StreamActivityChartHeader.tsx'
 import { LiveMetricIcon } from './liveMetricIcons.tsx'
 import { PulseMomentRow, momentRowKey } from './PulseMomentRow.tsx'
 import { SelectedMomentCard } from './SelectedMomentCard.tsx'
@@ -19,7 +20,7 @@ import { MomentCardSlot } from './MomentCardSlot.tsx'
 import { TopMomentCard } from './TopMomentCard.tsx'
 import { TopMomentsControls } from './TopMomentsControls.tsx'
 import { usePinnedCardHold } from './pinnedCardExit.ts'
-import { MOST_REACTED_VISIBLE_COUNT, TOP_MOMENTS_TITLE, sortLiveHeatPoints } from './mostReacted.ts'
+import { MOST_REACTED_VISIBLE_COUNT, TOP_MOMENTS_TITLE, momentReactions, sortLiveHeatPoints } from './mostReacted.ts'
 import {
   aggregateChartEmotes,
   buildEmoteOverlaySeries,
@@ -41,7 +42,6 @@ import { markGameArtLoaded, resolveGameArtCandidates, resolveGamesPlayedKeyboard
 import { onOutsidePointerDown, usePulsePortalRoot } from './pulsePortalContext.ts'
 import { PulseEmoteImg } from './PulseEmoteImg.tsx'
 import { PulseOverviewChart } from './PulseOverviewChart.tsx'
-import { ChartReadoutBand } from './ChartReadoutBand.tsx'
 import { SevenTvEmotePanel } from './SevenTvEmotePanel.tsx'
 import { shouldShowChartRail } from './ChartPositionRail.tsx'
 import { ChartToolbar, ChartViewportControls, ChartZoomPreview } from './ChartViewportControls.tsx'
@@ -63,6 +63,7 @@ export function recapHost(): RecapHost {
     PastVodsEmpty,
     PastVodsLoading,
     LiveMetricIcon,
+    ChartLineSwitches,
     PulseMomentRow,
     momentRowKey,
     SelectedMomentCard,
@@ -72,6 +73,7 @@ export function recapHost(): RecapHost {
     usePinnedCardHold,
     MOST_REACTED_VISIBLE_COUNT,
     TOP_MOMENTS_TITLE,
+    momentReactions,
     sortLiveHeatPoints,
     aggregateChartEmotes,
     buildEmoteOverlaySeries,
@@ -95,7 +97,6 @@ export function recapHost(): RecapHost {
     usePulsePortalRoot,
     PulseEmoteImg,
     PulseOverviewChart,
-    ChartReadoutBand,
     SevenTvEmotePanel,
     shouldShowChartRail,
     ChartToolbar,

@@ -26,6 +26,32 @@ it('observes advancing media before recording and stops after a source change', 
   await vi.advanceTimersByTimeAsync(15000)
   expect(sendMessage.mock.calls.filter(([m])=>m.action==='record')).toHaveLength(recorded)
 })
+it.each([1, 2])('counts a four-second refined Jump after ten seconds at %sx playback', async playbackRate => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] })
+  const sendMessage = vi.fn(async (message: { action: string }) =>
+    message.action === 'status' ? { enabled: true, epoch: 7 } : { ok: true })
+  vi.stubGlobal('chrome', { runtime: { sendMessage } })
+  Object.defineProperty(document, 'hidden', { configurable: true, value: false })
+  const video = document.createElement('video')
+  document.body.append(video)
+  let time = 105
+  Object.defineProperties(video, {
+    currentSrc: { value: 'blob:fixture' }, currentTime: { get: () => time },
+    paused: { value: false }, seeking: { value: false }, readyState: { value: 4 },
+  })
+  const reference = { id: 'moment', channel: 'fixturechan', vodId: '2806037629', offsetSeconds: 106,
+    title: 'Moment', availability: 'unresolved' as const }
+  await observeMomentPlayback(video, reference, 105, 109)
+  for (let sample = 0; sample < 20; sample++) {
+    time += playbackRate / 2
+    await vi.advanceTimersByTimeAsync(500)
+  }
+  expect(sendMessage.mock.calls.filter(([message]) => message.action === 'record')).toHaveLength(0)
+  time += playbackRate / 2
+  await vi.advanceTimersByTimeAsync(500)
+  expect(sendMessage).toHaveBeenLastCalledWith({ type: 'MOMENT_CAPTURE', action: 'record', epoch: 7, reference, watchedSeconds: 10 })
+})
+
 it('does not sample media when capture is disabled', async () => {
   const sendMessage=vi.fn(async()=>({enabled:false,epoch:0}))
   vi.stubGlobal('chrome',{runtime:{sendMessage}})

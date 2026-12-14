@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sendBackgroundMessage } from '../src/content/bridge.ts'
 import type { PulseBookmark } from '../src/shared/messages.ts'
 import type { ChannelHistoryItem } from '../src/shared/myMoments.ts'
+import { MOMENT_ARRIVAL_STORAGE_KEY } from '../src/shared/momentArrival.ts'
 import { MyMomentsPanel } from '../src/ui/MyMomentsPanel.tsx'
 import { PulseActionBar } from '../src/ui/PulseActionBar.tsx'
 import { EXIT_MS } from '../src/ui/useExitPresence.ts'
@@ -127,6 +128,30 @@ describe('My Moments in the panel', () => {
     expect(document.activeElement).toBe(stops[1])
     // No History heading without entries.
     expect(view.querySelector('.pulse-mm-h-past')).toBeNull()
+  })
+
+  it('hands off Saved and History replay clicks to the VOD tab', async () => {
+    const set = vi.fn()
+    vi.stubGlobal('chrome', { storage: { local: { set } } })
+    try {
+      answer({
+        LIST_BOOKMARKS: () => ({ type: 'BOOKMARKS', items: [
+          save('saved', { label: 'Chat spike', vodId: '2806037629', offsetSeconds: 754 }),
+        ] }),
+        CHANNEL_HISTORY: () => ({ type: 'CHANNEL_HISTORY', items: [watched('past', { offsetSeconds: 3884 })] }),
+      })
+      const view = await open()
+      view.addEventListener('click', event => event.preventDefault())
+      for (const second of [754, 3884]) {
+        const link = view.querySelector<HTMLAnchorElement>('a[href$="?t=' + second + 's"]')!
+        expect(link.target).toBe('_blank')
+        await act(async () => { link.click() })
+        expect(set).toHaveBeenLastCalledWith({
+          [MOMENT_ARRIVAL_STORAGE_KEY]: expect.objectContaining({ source: 'panel', vodId: '2806037629',
+            login: 'xqc', offsetSeconds: second, vodSecond: second }),
+        })
+      }
+    } finally { vi.unstubAllGlobals() }
   })
 
   it('names the VOD a VOD page plays, so the worker can check it against the tab', async () => {

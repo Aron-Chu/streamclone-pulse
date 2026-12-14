@@ -1,3 +1,4 @@
+import { t } from './uiText.ts'
 import type { CSSProperties } from 'react'
 import { formatMomentOffset } from '@streampulse/pulse-core'
 import type { ExtensionEmote } from '../shared/messages.ts'
@@ -45,7 +46,7 @@ export function ChartReadoutBand({
   if (mode === 'idle') {
     return (
       <div className="pulse-chart-readout-band pulse-rb pulse-rb-idle" data-chart-readout="true" data-chart-readout-state="idle" aria-live="off">
-        <span className="pulse-rb-hint">Hover the chart to inspect a minute.</span>
+        <span className="pulse-rb-hint">{t('Hover the chart to inspect a minute.')}</span>
       </div>
     )
   }
@@ -81,7 +82,7 @@ export function ChartReadoutBand({
     >
       <div className="pulse-chart-readout-content pulse-rb-content">
         <div className="pulse-rb-header">
-          <span className="pulse-rb-kicker">{title}</span>
+          <span className="pulse-rb-kicker">{t(title)}</span>
           <span className="pulse-rb-time">{time}</span>
           {visibleEmotes.length > 0 ? (
             <span
@@ -116,15 +117,15 @@ export function ChartReadoutBand({
         </div>
         <div className="pulse-rb-metrics" data-chart-readout-metrics="true">
           <span className="pulse-rb-metric">
-            <span className="pulse-rb-label">Viewers</span>
+            <span className="pulse-rb-label">{t('Viewers')}</span>
             <strong className="pulse-rb-value">{viewer}</strong>
           </span>
           <span className="pulse-rb-metric">
-            <span className="pulse-rb-label">Chat/min</span>
+            <span className="pulse-rb-label">{t('Chat/min')}</span>
             <strong className="pulse-rb-value">{formatReadoutNumber(chatValue)}</strong>
           </span>
           <span className="pulse-rb-metric">
-            <span className="pulse-rb-label">Emotes/min</span>
+            <span className="pulse-rb-label">{t('Emotes/min')}</span>
             <strong className="pulse-rb-value">{formatReadoutNumber(emoteValue)}</strong>
           </span>
         </div>

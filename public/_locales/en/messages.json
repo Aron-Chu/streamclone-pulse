@@ -1,0 +1,10 @@
+{
+  "extName": {
+    "message": "StreamPulse: Twitch Chat Stats & Top Moments",
+    "description": "Extension name in browser menus, the Chrome Web Store and the add-on sites. At most 45 characters. Keep \"StreamPulse\" as is."
+  },
+  "extDescription": {
+    "message": "Track Twitch chat stats and 7TV emotes on the live Pulse chart. Find Top Moments and jump to a replay when a VOD is available.",
+    "description": "Store summary under the name, and the description in the browser extensions page. At most 132 characters. Keep \"Pulse\" and \"7TV\" as is."
+  }
+}

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import * as jsx from 'react/jsx-runtime'
 import { createPortal } from 'react-dom'
 import type { PanelArrangeGrab, PanelArrangeView } from '../shared/panelArrangeContract.ts'
-import { getPanelLayout, normalizePanelLayout, PANEL_ISLANDS, PANEL_LAYOUT_KEY, setPanelLayout, type PanelLayout } from '../shared/storage.ts'
+import { getPanelLayout, normalizePanelLayout, OPTIONAL_ISLANDS, PANEL_ISLANDS, PANEL_LAYOUT_KEY, setPanelLayout, type PanelLayout } from '../shared/storage.ts'
 import { hostedChunkLoader } from './hostedChunk.ts'
 import { ISLAND_CLASS } from './panelArrangeModel.ts'
 
@@ -15,6 +15,8 @@ const HOLD_MS = 450
 const SLOP_PX = 6
 
 const DEFAULT_LAYOUT = normalizePanelLayout(null)
+/** The same islands in the same order, and the same ones removed. */
+const sameLayout = (a: PanelLayout, b: PanelLayout): boolean => a.order.join() === b.order.join() && [...a.removed].sort().join() === [...b.removed].sort().join()
 
 /**
  * Edit mode, from content/panel-arrange.js (src/shared/panelArrangeContract.ts):
@@ -36,7 +38,7 @@ export const loadPanelArrange = hostedChunkLoader(
  */
 export function arrangeCss(layout: PanelLayout): string {
   const ws = '.pulse-workspace[data-arranged]'
-  return `${ws}{reading-flow:flex-visual}${ws}>.pulse-live-islands{display:contents}${ws}>.pulse-live-islands~*{order:9}`
+  return `${ws}{reading-flow:flex-visual}${ws}>.pulse-live-islands{display:contents}${ws}>.pulse-live-islands~*{order:99}`
     + layout.order.map((id, i) => `${ws} .${ISLAND_CLASS[id]}{order:${i + 1}${layout.removed.includes(id) ? ';display:none!important' : ''}}`).join('')
 }
 
@@ -57,6 +59,9 @@ export function nowBeforeChart(layout: PanelLayout): boolean {
 export function usePanelArrange(shell: HTMLElement | null, enabled: boolean) {
   const [layout, setLayout] = useState(DEFAULT_LAYOUT)
   const [editing, setEditing] = useState(false)
+  const [retry, setRetry] = useState<PanelLayout>()
+  const confirmed = useRef(DEFAULT_LAYOUT)
+  const revision = useRef(0)
   // A view is a function, so it goes in through a function both times: React calls the outer one.
   const [View, setView] = useState<PanelArrangeView | undefined>(registeredArrange)
   const grab = useRef<PanelArrangeGrab | null>(null)
@@ -67,8 +72,8 @@ export function usePanelArrange(shell: HTMLElement | null, enabled: boolean) {
   useEffect(() => {
     let live = true
     getPanelLayout().then(next => {
-      if (!live) return
-      stored.current ??= JSON.stringify(normalizePanelLayout(next))
+      if (!live || stored.current !== null) return
+      stored.current = JSON.stringify(confirmed.current = normalizePanelLayout(next))
       setLayout(next)
     }, () => undefined)
     // Another tab's change (or Settings' reset) reaches this panel, so its next edit never overwrites it.
@@ -78,12 +83,15 @@ export function usePanelArrange(shell: HTMLElement | null, enabled: boolean) {
       const change = changes[PANEL_LAYOUT_KEY]
       if (area !== 'local' || !change) return
       const next = normalizePanelLayout(change.newValue)
-      stored.current = JSON.stringify(next)
-      const mine = ownWrites.current.indexOf(stored.current)
+      const value = JSON.stringify(confirmed.current = next)
+      const mine = ownWrites.current.indexOf(value)
       if (mine >= 0) {
         ownWrites.current.splice(0, mine + 1)
         return
       }
+      revision.current++
+      stored.current = value
+      setRetry(undefined)
       setLayout(next)
     }
     changed.addListener(listener)
@@ -151,12 +159,14 @@ export function usePanelArrange(shell: HTMLElement | null, enabled: boolean) {
     }
   }, [shell, enabled, editing])
   const on = enabled && editing && !!View
-  const arranged = enabled && (editing || layout.removed.length > 0 || layout.order.join() !== DEFAULT_LAYOUT.order.join())
+  const arranged = enabled && (editing || !sameLayout(layout, DEFAULT_LAYOUT))
   return {
     /** Right now sits straight before Stream activity in the saved order: floating below keeps them in one row (theme.ts). */
     pair: arranged && !on && nowBeforeChart(layout),
     /** Removed islands, while the layout applies. */
     removed: arranged ? layout.removed : [],
+    /** The Add sheet's extras on the panel (★I2-I6), drawn from content/islands.js. */
+    extras: arranged ? OPTIONAL_ISLANDS.filter(id => !layout.removed.includes(id)) : [],
     arranging: on,
     /** Edit mode was opened by holding an island, not by a button or the top. */
     held: on && grab.current != null,
@@ -166,8 +176,12 @@ export function usePanelArrange(shell: HTMLElement | null, enabled: boolean) {
     open: enabled ? openTop : undefined,
     view: on && shell ? (
       <View
+        // Remount on rejection to cancel an in-progress exit or Done animation.
+        key={retry ? revision.current : 0}
+        retry={retry}
         shell={shell}
         layout={layout}
+        defaults={DEFAULT_LAYOUT}
         grab={grab.current}
         onLayout={(next, only) => {
           if (only !== 'save') setLayout(next)
@@ -176,14 +190,24 @@ export function usePanelArrange(shell: HTMLElement | null, enabled: boolean) {
           // The same layout as stored: Chrome sends no change for it, so its own-write record would
           // linger and could swallow another tab's identical change later. Neither is made.
           if (written === stored.current) return
+          const at = ++revision.current
+          setRetry(undefined)
           stored.current = written
           ownWrites.current = [...ownWrites.current.slice(-7), written]
-          void setPanelLayout(next).catch(() => {
+          void setPanelLayout(next).then(() => {
+            if (at === revision.current) confirmed.current = next
+          }, () => {
             ownWrites.current = ownWrites.current.filter(entry => entry !== written)
-            if (stored.current === written) stored.current = null
+            if (at !== revision.current) return
+            stored.current = JSON.stringify(confirmed.current)
+            grab.current = null
+            setLayout(confirmed.current)
+            setRetry(next)
+            setEditing(true)
           })
         }}
         onDone={refocus => {
+          setRetry(undefined)
           setEditing(false)
           if (refocus) requestAnimationFrame(() => shell.querySelector<HTMLElement>('.pulse-bar-arrange')?.focus())
         }}

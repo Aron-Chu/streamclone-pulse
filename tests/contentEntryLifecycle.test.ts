@@ -133,6 +133,72 @@ describe('content entry lifecycle', () => {
     expect(lastMountOptions('secondchan')?.error).toBe('request_failed')
   })
 
+  it('retries a missing worker on the normal cadence while the extension context is alive', async () => {
+    const liveCard = document.createElement('div')
+    liveCard.setAttribute('data-a-target', 'stream-info-card-component')
+    liveCard.textContent = 'LIVE'
+    document.body.append(liveCard)
+    const payload = livePayload('wakechan', 'stream-wake')
+    let attempts = 0
+    runtime.reply = async message => {
+      if (message.type !== 'GET_PULSE') return { ok: true }
+      if (++attempts === 1) throw new Error('Could not establish connection. Receiving end does not exist.')
+      if (attempts === 2) throw new Error('The message port closed before a response was received.')
+      const update = { type: 'PULSE_UPDATE', login: 'wakechan', streamId: payload.streamId, payload }
+      broadcast(update)
+      return update
+    }
+    try {
+      await navigate('/wakechan')
+      const options = lastMountOptions('wakechan')
+      expect(options?.error).toBe('request_failed')
+      await options?.onPulseRefresh?.()
+      expect(mount.updateOverlayPayload).toHaveBeenLastCalledWith(null, 'request_failed', null, { authoritative: true })
+      expect(attempts).toBe(2)
+      await vi.advanceTimersByTimeAsync(40_000)
+      expect(attempts).toBe(3)
+      expect(mount.updateOverlayPayload).toHaveBeenLastCalledWith(payload, undefined, null)
+      expect(options?.livePollStore?.getSnapshot().phase).toBe('scheduled')
+    } finally {
+      liveCard.remove()
+    }
+  })
+
+  it('resumes if a brief offline marker lands on the poll but falls between live checks', async () => {
+    const live = document.createElement('div')
+    const offline = document.createElement('div')
+    live.setAttribute('data-a-target', 'stream-info-card-component')
+    live.textContent = 'LIVE'
+    offline.setAttribute('data-a-target', 'channel-offline-header')
+    document.body.append(live)
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.5)
+    let attempts = 0
+    runtime.reply = async message => {
+      if (message.type !== 'GET_PULSE') return { ok: true }
+      attempts++
+      return { type: 'PULSE_UPDATE', login: 'flickerchan', payload: livePayload('flickerchan', 'one') }
+    }
+    try {
+      await navigate('/flickerchan')
+      const store = lastMountOptions('flickerchan')!.livePollStore!
+      const due = store.getSnapshot().nextScheduledAt!
+      await vi.advanceTimersByTimeAsync(due - Date.now() - 1)
+      document.body.append(offline)
+      await vi.advanceTimersByTimeAsync(1)
+      offline.remove()
+      expect(store.getSnapshot().phase).toBe('idle')
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(store.getSnapshot().phase).toBe('scheduled')
+      expect(attempts).toBe(1)
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(attempts).toBe(2)
+    } finally {
+      random.mockRestore()
+      offline.remove()
+      live.remove()
+    }
+  })
+
   it('LIFE-3: login-only soft-stale and error broadcasts reach the panel without replacing the chart', async () => {
     runtime.reply = async message => message.type === 'GET_PULSE'
       ? { type: 'PULSE_UPDATE', login: message.login, payload: livePayload('thirdchan', 'stream-3') }

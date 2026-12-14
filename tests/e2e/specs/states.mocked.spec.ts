@@ -14,21 +14,21 @@ import {
 import { readExtensionStorage } from '../helpers/extensionContext.ts'
 import { openTwitchChannel, openTwitchVod } from '../helpers/mockTwitch.ts'
 
-/** UX-1 / LIFE-1: a failed load ends in the outage card with Retry, never an endless loader. */
+/** UX-1 / LIFE-1: a failed load ends in the outage card with Try now, never an endless loader. */
 async function assertOutageCardWithRetry(page: Page): Promise<void> {
-  await expect.poll(() => pulseShadowText(page)).toContain("Can't reach StreamPulse")
+  await expect.poll(() => pulseShadowText(page)).toContain('StreamPulse isn’t answering')
   const text = await pulseShadowText(page)
   expect(text).not.toContain('Loading Pulse')
   // Hosted viewers get viewer copy: no stack question, no API URL, no raw code.
   expect(text).not.toMatch(/stack running|api\.streampulse\.stream|internal_fixture_error|extension_api_/)
-  await expect(page.getByRole('button', { name: 'Retry', exact: true }).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Try now', exact: true }).first()).toBeVisible()
 }
 
 /** UX-2: a VOD the backend answered is a replay status, not an outage. */
 async function assertReplayStatusWithoutOutage(page: Page, statusCopy: string): Promise<void> {
   await assertPulseShadowContains(page, new RegExp(statusCopy))
   const text = await pulseShadowText(page)
-  expect(text).not.toContain("Can't reach StreamPulse")
+  expect(text).not.toContain('StreamPulse isn’t answering')
   expect(text).not.toContain('stack running')
   expect(text).not.toContain('Loading Pulse')
   const headerPill = page.locator('#streamclone-pulse-root header.pulse-personal-banner h2 + span')
@@ -385,8 +385,8 @@ test.describe('extension mocked states', () => {
     await expect(hostPage.getByRole('navigation', { name: 'Settings sections' })).toBeVisible()
     await expect(hostTabs.locator('[aria-selected="true"]')).toHaveCount(1)
     await expect(hostTabs.getByRole('tab', { name: 'Updates & help', exact: true })).toHaveAttribute('aria-selected', 'true')
-    await expect(hostPage.locator('.pulse-changelog-release')).toHaveCount(7)
-    await expect(hostPage.locator('.pulse-changelog-release .pulse-changelog-version')).toHaveText(['v0.3.0', 'v0.2.8', 'v0.2.7', 'v0.2.6', 'v0.2.1', 'v0.1.1', 'v0.1.0'])
+    await expect(hostPage.locator('.pulse-changelog-release')).toHaveCount(8)
+    await expect(hostPage.locator('.pulse-changelog-release .pulse-changelog-version')).toHaveText(['v0.3.1', 'v0.3.0', 'v0.2.8', 'v0.2.7', 'v0.2.6', 'v0.2.1', 'v0.1.1', 'v0.1.0'])
     // The installed version shows once, on the version card: none in the bar, none in What's new.
     await expect(hostPage.locator('[data-sw-row="version"]')).toHaveCount(1)
     await expect(hostPage.locator('[data-sw-row="version"] strong')).toHaveText(/^StreamPulse \d/)
@@ -663,21 +663,23 @@ test.describe('extension mocked states', () => {
     await skipLink.focus()
     await skipLink.press('Enter')
     await expect(host.locator('main#settings-content')).toBeFocused()
+    await host.keyboard.press('Tab')
+    await expect(section('Panel').getByRole('combobox', { name: 'Language', exact: true })).toBeFocused()
 
     await tabs.getByRole('tab', { name: 'Updates & help', exact: true }).click()
     await expect(host).toHaveURL(new RegExp(`/options/index\\.html#updates$`))
     await expect(section('Updates & help')).toBeVisible()
     await expect(workspace.getByRole('tabpanel')).toHaveCount(1)
     const releases = workspace.locator('.pulse-changelog-release')
-    await expect(releases).toHaveCount(7)
-    await expect(releases.locator('.pulse-changelog-version')).toHaveText(['v0.3.0', 'v0.2.8', 'v0.2.7', 'v0.2.6', 'v0.2.1', 'v0.1.1', 'v0.1.0'])
+    await expect(releases).toHaveCount(8)
+    await expect(releases.locator('.pulse-changelog-version')).toHaveText(['v0.3.1', 'v0.3.0', 'v0.2.8', 'v0.2.7', 'v0.2.6', 'v0.2.1', 'v0.1.1', 'v0.1.0'])
     const latestRelease = releases.nth(0)
-    const olderRelease = releases.nth(1)
+    const olderRelease = releases.filter({ hasText: 'v0.2.8' })
     // What's new leads with this version's three highlights, above every release note.
     const whatsNew = workspace.locator('[data-sw-row="whatsNew"]')
     await expect(whatsNew).toBeVisible()
     await expect(whatsNew.locator('li')).toHaveCount(3)
-    for (let index = 0; index < 7; index += 1) await expect(releases.nth(index)).toHaveAttribute('data-changelog-open', 'false')
+    for (let index = 0; index < 8; index += 1) await expect(releases.nth(index)).toHaveAttribute('data-changelog-open', 'false')
     expect((await whatsNew.boundingBox())!.y).toBeLessThan((await latestRelease.boundingBox())!.y)
     // A release's notes unfold from its own row.
     // New, Improved and Fixed fold; Changed and Known limitations stay open.
@@ -821,11 +823,11 @@ test.describe('extension mocked states', () => {
     await openTwitchChannel(extension.page)
     await waitForPulseRoot(extension.page)
     // Hosted + warming tier: chat is being read, so the channel gets the live
-    // view and its warm-up card. This fixture's refresh fails once; the
-    // overlay keeps the last coverage tier across that failure (mount.tsx), so
-    // the card stays the warm-up card and never drops to a not-charted card.
-    // No pipeline words either way.
-    await assertPulseShadowContains(extension.page, /Warming.*3 \/ 5 minutes collected/)
+    // view, with Warming in Top moments' spot (board :16411, 2C). This
+    // fixture's refresh fails once; the overlay keeps the last coverage tier
+    // across that failure (mount.tsx), so Warming stays and never drops to a
+    // not-charted card. No pipeline words either way.
+    await assertPulseShadowContains(extension.page, /Top moments2 min to go.*Opens after 5 minutes of chat\./)
     const shadowText = await pulseShadowText(extension.page)
     expect(shadowText).not.toMatch(/Not charted|Not tracked live/)
     expect(shadowText).not.toMatch(/\bIRC\b|rollups are/)
@@ -850,7 +852,7 @@ test.describe('extension mocked states', () => {
     // Refresh failures read as viewer copy, never as raw worker codes. Wait
     // for the banner: a one-shot read right after mount sees only the loader.
     await expect(extension.page.locator('#streamclone-pulse-root .pulse-refresh-error'))
-      .toContainText('The latest Pulse refresh failed; showing the last good data.')
+      .toContainText('Live updates paused')
     expect(await pulseShadowText(extension.page)).not.toMatch(/extension_api_|pulse_stream_|pulse_login_/)
     assertNoUncaughtErrors(evidence)
   })
@@ -929,7 +931,7 @@ test.describe('extension mocked states', () => {
     expect(evidence.pageErrors).toEqual([])
   })
 
-  test('a hosted outage in the floating panel shows Retry alone, across the whole row', async ({
+  test('a hosted outage in the floating panel shows Try now alone, at its own width', async ({
     extension,
     prepare,
     evidence,
@@ -941,12 +943,13 @@ test.describe('extension mocked states', () => {
     await assertOutageCardWithRetry(extension.page)
 
     // No Chat tab to go back to, and Settings can't fix a hosted outage, so
-    // Retry stands alone and spans the footer row instead of half of it.
+    // Try now stands alone, at its natural width like the board's (:16411, 1B).
     const footer = extension.page.locator('#streamclone-pulse-root .pulse-error-block .pulse-footer-actions')
     await expect(footer.getByRole('button')).toHaveCount(1)
+    await expect(footer.getByRole('button')).toHaveText('Try now')
     // Both rectangles must come from the same entrance-animation frame.
     const widths = await footer.evaluate(el => ({ row: el.getBoundingClientRect().width, retry: el.querySelector('button')!.getBoundingClientRect().width }))
-    expect(Math.abs(widths.retry - widths.row)).toBeLessThanOrEqual(1)
+    expect(widths.retry).toBeLessThan(widths.row / 2)
     expect(evidence.pageErrors).toEqual([])
   })
 

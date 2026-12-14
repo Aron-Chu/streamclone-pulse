@@ -38,7 +38,7 @@ async function mountPage(backendUrl: string) {
   await act(async () => root.render(createElement(MyMomentsPage)))
   await settle()
   return {
-    analyticsHref: () => host.querySelector<HTMLAnchorElement>('a[aria-label^="Open analytics for"]')?.getAttribute('href'),
+    analyticsHref: () => host.querySelector<HTMLAnchorElement>('a[aria-label^="Open in the Hub:"]')?.getAttribute('href'),
     switchBackend: async (next: string) => {
       stored.backendUrl = next
       await act(async () => { for (const listener of listeners) listener({ backendUrl: { newValue: next } }) })

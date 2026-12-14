@@ -84,7 +84,7 @@ export function coverageDiagnostics(
   } else if (backfillFailed) {
     fixHint = job?.error?.includes('capacity')
       ? 'Another backfill may be running — wait a minute and tap Retry.'
-      : 'Try Retry, or open full analytics to sync from StreamPulse.'
+      : 'Try Retry, or open the Hub to sync from StreamPulse.'
   } else if (job?.status === 'waiting_for_vod') {
     fixHint = 'Backfill queued but VOD chat is not published yet. Pulse will retry when the VOD link appears.'
   }

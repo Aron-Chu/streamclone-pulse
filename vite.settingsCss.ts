@@ -45,7 +45,7 @@ const STYLESHEETS: InlineStylesheet[] = [
  * reads again, so `npm run dev`, one long process, ships what was just saved
  * rather than what the stylesheets said when the watcher started.
  */
-async function importFresh<T>(root: string, file: string): Promise<T> {
+export async function importFresh<T>(root: string, file: string): Promise<T> {
   return (await runnerImport<T>(resolve(root, file), { root, logLevel: 'silent' })).module
 }
 
@@ -75,7 +75,7 @@ function readInjectedCss(inject: () => void): string {
 }
 
 /** Swaps the template literal that opens with `opens` for a string literal. */
-function replaceTemplate(code: string, opens: string, replacement: string, file: string): string {
+export function replaceTemplate(code: string, opens: string, replacement: string, file: string): string {
   const start = code.indexOf(opens)
   if (start < 0 || code.indexOf(opens, start + 1) >= 0) {
     throw new Error(`settings CSS: expected one \`${opens}\` in ${file}`)

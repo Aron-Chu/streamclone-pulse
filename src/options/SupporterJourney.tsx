@@ -1,3 +1,4 @@
+import { t } from '../ui/uiText.ts'
 import { SupporterActionButton } from './SupporterActionButton.tsx'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { SeenInChatLink } from './SupporterChatBadgeControls.tsx'
@@ -29,6 +30,7 @@ import { PulseSectionCard } from '../ui/PulseSectionCard.tsx'
 import { ButtonIcon } from '../ui/ButtonIcon.tsx'
 import { usePulseBanner } from '../ui/PulseBanner.tsx'
 import { SUPPORTER_FINISH_OPTIONS } from '../ui/supporterFinish.ts'
+import { EARLY_ACCESS_LINE } from '../ui/supporterOffer.ts'
 import { SupporterCard, type CardIdentity, type CardLook, type CardStage, type CardStatus } from './SupporterCard.tsx'
 import { TwitchGlitch, twitchOutcomeMessage } from './TwitchAccountConnection.tsx'
 import { usePortalOrigin } from './usePortalOrigin.ts'
@@ -611,7 +613,7 @@ export function SupporterJourney({ onEntitlement, onShown, onSaleChange, look, t
     if (status === 'active' || status === 'grace') storeIntent(null)
   }, [status])
 
-  async function signIn(mode: TwitchSignInMode, forceVerify = false) {
+  async function signIn(mode: TwitchSignInMode, forceVerify = false, at: NoticeAt = 'card') {
     if (!twitchOn || signInFlight.current || accountInFlight.current) return
     signInFlight.current = true
     setSigningIn(mode)
@@ -635,7 +637,7 @@ export function SupporterJourney({ onEntitlement, onShown, onSaleChange, look, t
       // A silent attempt that cannot finish just leaves the button; it never explains itself.
       if (mode === 'interactive') {
         const message = twitchOutcomeMessage(response.outcome, response.retryAfterSeconds)
-        if (message) setNotice(message)
+        if (message) setNotice(message, at)
       }
       // Every reset is followed by a read: a sign-in that did not finish must
       // not leave membership unknown (the worker answers not_linked), or the
@@ -643,7 +645,7 @@ export function SupporterJourney({ onEntitlement, onShown, onSaleChange, look, t
       if (replaced || next.state === 'linked') void readEntitlement(false)
       if (next.state === 'linked') void readBilling()
     } catch {
-      if (mode === 'interactive') setNotice('Could not reach StreamPulse. Check your connection and try again.')
+      if (mode === 'interactive') setNotice('Could not reach StreamPulse. Check your connection and try again.', at)
     } finally {
       signInFlight.current = false
       setSigningIn(null)
@@ -981,8 +983,8 @@ export function SupporterJourney({ onEntitlement, onShown, onSaleChange, look, t
   const followsHistory = historyState === 'on' || historyState === 'off' ? historyState : 'unavailable'
   const notYouName = profile?.displayName ?? 'this account'
 
-  const continueWithTwitch = (key?: string) => (
-    <SupporterActionButton key={key} className="pulse-twitch-signin" data-twitch-signin="true" type="button" disabled={accountBusy || payBusy || signingIn !== null || (twitchOn && twitch === null)} aria-busy={signingIn === 'interactive' ? true : undefined} onClick={() => void signIn('interactive')}>
+  const continueWithTwitch = (key?: string, at: NoticeAt = 'card') => (
+    <SupporterActionButton key={key} className="pulse-twitch-signin" data-twitch-signin="true" type="button" disabled={accountBusy || payBusy || signingIn !== null || (twitchOn && twitch === null)} aria-busy={signingIn === 'interactive' ? true : undefined} onClick={() => void signIn('interactive', false, at)}>
       <TwitchGlitch />{signingIn === 'interactive' ? ACCOUNT_COPY.openingTwitch : ACCOUNT_COPY.continueWithTwitch}
     </SupporterActionButton>
   )
@@ -1016,7 +1018,7 @@ export function SupporterJourney({ onEntitlement, onShown, onSaleChange, look, t
   // The fine line names the account a purchase goes to.
   const signedInTerms = ACCOUNT_COPY.signedInTerms(profile ? `Signed in as ${profile.displayName}.` : signedInWithTwitch ? 'Signed in with Twitch.' : 'Signed in.')
   // A member reads what they have on, then billing; never a filled button.
-  const styleOn = banner.value.mode === 'off' ? null : LOOK_STYLES.find(option => option.value === (banner.value.mode === 'still' ? 'drift' : banner.value.mode))?.label ?? null
+  const styleOn = banner.value.mode === 'off' ? null : LOOK_STYLES.find(option => option.value === banner.value.mode)?.label ?? null
   const onNowText = styleOn && lookLabel ? `${styleOn} with ${lookLabel} paint` : styleOn ?? (lookLabel ? `${lookLabel} paint` : 'No look on yet')
   const memberRows = <>
     {banner.ready ? <div className="pulse-supporter-rowline" data-journey-have>
@@ -1082,7 +1084,7 @@ export function SupporterJourney({ onEntitlement, onShown, onSaleChange, look, t
     // The website link started on the StreamPulse page, so the framed card cancels it there too.
     links = [framed
       ? <SupporterActionButton key="cancel" className={link} type="button" onClick={framed.openPage}>Cancel on the StreamPulse page<ButtonIcon to="away" /></SupporterActionButton>
-      : <SupporterActionButton aria-busy={accountBusy || undefined} key="cancel" className={link} type="button" disabled={accountBusy} onClick={() => { setIntent(null); void run('cancel') }}>Cancel</SupporterActionButton>]
+      : <SupporterActionButton aria-busy={accountBusy || undefined} key="cancel" className={link} type="button" disabled={accountBusy} onClick={() => { setIntent(null); void run('cancel') }}>{t('Cancel')}</SupporterActionButton>]
   } else if (unlinked) {
     state = 'signed-out'
     const why = signedOutNotice(account.state, twitchOn)
@@ -1094,7 +1096,7 @@ export function SupporterJourney({ onEntitlement, onShown, onSaleChange, look, t
       body = <>{whyLine}{twitchWindow ? null : <p className="pulse-supporter-detail">This browser cannot open the Twitch sign-in window.</p>}</>
       primary = twitchWindow ? offerSignIn : null
     } else {
-      // Sign-in stays in the Account card below; the card stays only to say why this browser was signed out.
+      // Sign-in stays above the appearance controls; the card stays only to say why this browser was signed out.
       offerState = 'not-on-sale'
       body = whyLine
     }
@@ -1201,7 +1203,7 @@ export function SupporterJourney({ onEntitlement, onShown, onSaleChange, look, t
       state = 'checkout-not-opened'
       title = 'Checkout didn\'t open. Nothing was charged.'
       body = null
-      primary = <SupporterActionButton className="pulse-journey-primary" type="button" disabled={payBusy || accountBusy || checking} aria-busy={payAction === 'checkout' || checking || undefined} onClick={() => void (linked && onSale && workerCheckout ? purchase() : checkAgain().then(readBilling))}>Try again</SupporterActionButton>
+      primary = <SupporterActionButton className="pulse-journey-primary" type="button" disabled={payBusy || accountBusy || checking} aria-busy={payAction === 'checkout' || checking || undefined} onClick={() => void (linked && onSale && workerCheckout ? purchase() : checkAgain().then(readBilling))}>{t('Try again')}</SupporterActionButton>
     }
     else if (billing.state === 'confirming' || billing.state === 'still_confirming') {
       state = billing.state === 'confirming' ? 'payment-pending' : 'still-confirming'
@@ -1227,7 +1229,7 @@ export function SupporterJourney({ onEntitlement, onShown, onSaleChange, look, t
       state = 'try-later'; title = 'Checkout is paused for a moment'
       body = <p>{tryLaterCopy('checkout', billing.retryAt)} Your free tools still work.</p>
       primary = <SupporterActionButton aria-busy={payAction === 'checkout' || undefined} className="pulse-journey-primary" type="button" disabled={payBusy || waiting || !onSale || !workerCheckout} onClick={() => { setBilling({ state: 'idle' }); void purchase() }}>{waiting ? `Try again after ${retryWaitCopy(billing.retryAt).at}` : 'Try again'}</SupporterActionButton>
-    } else { state = 'billing-unavailable'; title = 'Checkout is unavailable'; body = <p>The service could not prepare checkout. Your free tools still work.</p>; primary = <SupporterActionButton aria-busy={checking || undefined} className="pulse-journey-primary" type="button" disabled={payBusy} onClick={() => { setBilling({ state: 'idle' }); void checkAgain() }}>Try again</SupporterActionButton> }
+    } else { state = 'billing-unavailable'; title = 'Checkout is unavailable'; body = <p>The service could not prepare checkout. Your free tools still work.</p>; primary = <SupporterActionButton aria-busy={checking || undefined} className="pulse-journey-primary" type="button" disabled={payBusy} onClick={() => { setBilling({ state: 'idle' }); void checkAgain() }}>{t('Try again')}</SupporterActionButton> }
   }
   // The portal asked for a Twitch check from the last 10 minutes: a click
   // opens the Twitch window, then the portal is tried once more.
@@ -1235,7 +1237,7 @@ export function SupporterJourney({ onEntitlement, onShown, onSaleChange, look, t
     state = 'confirm-identity'; title = ACCOUNT_COPY.confirmHeading; price = false; fine = null; rows = null
     body = <p>{ACCOUNT_COPY.confirmBody}</p>
     primary = <SupporterActionButton className="pulse-journey-primary" type="button" disabled={payBusy} aria-busy={payAction === 'portal' || undefined} onClick={() => void manage(confirmIdentity, true)}>{payBusy ? ACCOUNT_COPY.openingTwitch : ACCOUNT_COPY.continueWithTwitch}</SupporterActionButton>
-    links = [<SupporterActionButton key="back" className={link} type="button" disabled={payBusy} onClick={() => setConfirmIdentity(null)}>Not now</SupporterActionButton>]
+    links = [<SupporterActionButton key="back" className={link} type="button" disabled={payBusy} onClick={() => setConfirmIdentity(null)}>{t('Not now')}</SupporterActionButton>]
   }
   // Withdraw is for people who paid; never for a new visitor. The EU
   // withdrawal button's own words.
@@ -1271,6 +1273,21 @@ export function SupporterJourney({ onEntitlement, onShown, onSaleChange, look, t
   // Signed out with Twitch sign-in in the build: the sign-in lives here, unless
   // the card's offer already leads with it.
   const signInRow = twitchOn && unlinked && !(offerState === 'on-sale-signed-out' && twitchWindow)
+  const signInHint = signingIn === 'interactive'
+    ? 'Check the Twitch window to finish signing in. After three minutes, close that window and try again.'
+    : signingIn === 'silent' ? 'Checking for an earlier Twitch sign-in…'
+    : twitchWindow ? ACCOUNT_COPY.signInHint : 'This browser cannot open the Twitch sign-in window.'
+  const signInPrompt = signInRow ? <div data-row="sign-in">
+    <dt className="pulse-visually-hidden">StreamPulse</dt>
+    <dd>
+      <strong>Not signed in</strong>
+      <small role="status">{signInHint}{twitchStage === 'tester' ? ` ${ACCOUNT_COPY.testersOnly}` : ''}</small>
+    </dd>
+    <dd className="pulse-account-link-actions">{twitchWindow ? continueWithTwitch('signin', 'account') : null}</dd>
+  </div> : null
+  const accountNotice = <div role="status" aria-live="polite" className="pulse-supporter-account-status" data-account-notice>
+    {notice.text && notice.at === 'account' ? <p className="pulse-journey-notice">{notice.text}</p> : null}
+  </div>
   const seenInChatLink: SeenInChatLink = { open: null, checkAgain }
   const devicesOffered = linked !== null && entitlement?.state === 'ready' && entitlement.accountKind === 'installation' && entitlement.installationAccountsEnabled === true
   // The Account box shows only with something in it: a sign-in, a connection,
@@ -1312,9 +1329,11 @@ export function SupporterJourney({ onEntitlement, onShown, onSaleChange, look, t
     title={banner.value.title || 'StreamPulse'}
     stage={stage}
   >{noCard ? <>
-    {/* The try is promised only beside its button: with the looks paused there is neither. */}
-    <p className="pulse-supporter-stage-status" data-offer-state="not-on-sale">{stage?.cta ? NOT_ON_SALE_LINE : NOT_ON_SALE_SHORT}</p>
-    {stage?.cta ? <div className="pulse-account-link-actions pulse-supporter-stage-acts">{stage.cta}</div> : null}
+    {stage?.trial ?? <>
+      {/* The try is promised only beside its button: with the looks paused there is neither. */}
+      <p className="pulse-supporter-stage-status" data-offer-state="not-on-sale" data-early-access={stage?.early ? '' : undefined}>{stage?.early ? EARLY_ACCESS_LINE : stage?.cta ? NOT_ON_SALE_LINE : NOT_ON_SALE_SHORT}</p>
+      {stage?.cta ? <div className="pulse-account-link-actions pulse-supporter-stage-acts">{stage.cta}</div> : null}
+    </>}
     <div hidden>{foot}</div>
   </> : foot}</SupporterCard>
 
@@ -1333,6 +1352,10 @@ export function SupporterJourney({ onEntitlement, onShown, onSaleChange, look, t
         />
       </div> : null}
       <div className="pulse-supporter-column">
+        {signInPrompt ? <div className="pulse-supporter-account-rows">
+          <dl className="pulse-supporter-rows">{signInPrompt}</dl>
+          {accountNotice}
+        </div> : signedInWithTwitch && accountRow ? <div className="pulse-supporter-identity">{accountRow[0]}</div> : null}
         {typeof children === 'function' ? children(card) : <>{card()}{children}</>}
       </div>
       {publicCard?.(seenInChatLink)}
@@ -1340,14 +1363,6 @@ export function SupporterJourney({ onEntitlement, onShown, onSaleChange, look, t
       {framed ? null : accountBox ? <PulseSectionCard title="Account" headingLevel={3}>
         <div className="pulse-supporter-account-rows">
           <dl className="pulse-supporter-rows">
-            {signInRow ? <div data-row="sign-in">
-              <dt className="pulse-visually-hidden">StreamPulse</dt>
-              <dd>
-                <strong>Not signed in</strong>
-                <small>{twitchWindow ? ACCOUNT_COPY.signInHint :'This browser cannot open the Twitch sign-in window.'}{twitchStage === 'tester' ? ` ${ACCOUNT_COPY.testersOnly}` : ''}</small>
-              </dd>
-              <dd className="pulse-account-link-actions">{twitchWindow ? continueWithTwitch() : null}</dd>
-            </div> : null}
             {accountRow ? <div data-row="account">
               <dt>StreamPulse</dt>
               <dd>
@@ -1418,9 +1433,7 @@ export function SupporterJourney({ onEntitlement, onShown, onSaleChange, look, t
           {/* Sign out, Manage subscription and revoke report here, beside their
               rows, not in the card footer a screen above. Always present, so
               the outcome is announced when it arrives. */}
-          <div role="status" aria-live="polite" className="pulse-supporter-account-status" data-account-notice>
-            {notice.text && notice.at === 'account' ? <p className="pulse-journey-notice">{notice.text}</p> : null}
-          </div>
+          {signInPrompt ? null : accountNotice}
         </div>
         {notYou && everywhereOffered ? <div className="pulse-journey-confirm" role="group" aria-label={ACCOUNT_COPY.notYouHeading(notYouName)} data-not-you-confirm>
           <p tabIndex={-1} ref={notYouHeading}><strong>{ACCOUNT_COPY.notYouHeading(notYouName)}</strong></p>
@@ -1432,8 +1445,8 @@ export function SupporterJourney({ onEntitlement, onShown, onSaleChange, look, t
           </div>
         </div> : null}
         {everywhereOffered && everywhere === 'ask' ? <div className="pulse-journey-confirm" role="group" aria-label="Confirm sign out everywhere" data-sign-out-everywhere="ask"><p>Sign out everywhere? This ends every StreamPulse website session and signs out every extension connected to this account, including this one. Nothing is deleted from your account, and it does not cancel your subscription. This extension removes its signed-in watched history and notes. Other browsers keep theirs hidden until this account signs in there again. Continue with Twitch with the same Twitch account to sign in again.</p><div className="pulse-account-link-actions pulse-journey-actions"><SupporterActionButton type="button" disabled={everywhereBusy || accountBusy || payBusy} aria-busy={everywhereBusy || undefined} onClick={() => void signOutEverywhere()}>{everywhereBusy ? 'Signing out everywhere…' : 'Confirm sign out everywhere'}</SupporterActionButton><SupporterActionButton type="button" disabled={everywhereBusy} onClick={() => setEverywhere(null)}>Stay signed in</SupporterActionButton></div></div> : null}
-        {everywhereOffered && everywhere === 'confirm_identity' ? <div className="pulse-journey-confirm" role="group" aria-label={ACCOUNT_COPY.confirmHeading} data-sign-out-everywhere="confirm-identity"><p><strong>{ACCOUNT_COPY.confirmHeading}</strong></p><p>{ACCOUNT_COPY.confirmEverywhereBody}</p><div className="pulse-account-link-actions pulse-journey-actions"><SupporterActionButton className="pulse-twitch-signin" type="button" disabled={everywhereBusy} aria-busy={everywhereBusy || undefined} onClick={() => void signOutEverywhere(true)}><TwitchGlitch />{everywhereBusy ? ACCOUNT_COPY.openingTwitch : ACCOUNT_COPY.continueWithTwitch}</SupporterActionButton><SupporterActionButton type="button" disabled={everywhereBusy} onClick={() => setEverywhere(null)}>Not now</SupporterActionButton></div></div> : null}
-        {dataOffered && dataPanel === 'export_confirm' ? <div className="pulse-journey-confirm" role="group" aria-label={ACCOUNT_COPY.confirmHeading} data-your-data="confirm-identity"><p><strong>{ACCOUNT_COPY.confirmHeading}</strong></p><p>{ACCOUNT_COPY.confirmDownloadBody}</p><div className="pulse-account-link-actions pulse-journey-actions"><SupporterActionButton className="pulse-twitch-signin" type="button" disabled={dataBusy !== null} aria-busy={dataBusy === 'export' || undefined} onClick={() => void downloadData(true)}><TwitchGlitch />{dataBusy === 'export' ? ACCOUNT_COPY.openingTwitch : ACCOUNT_COPY.continueWithTwitch}</SupporterActionButton><SupporterActionButton type="button" disabled={dataBusy !== null} onClick={() => setDataPanel(null)}>Not now</SupporterActionButton></div></div> : null}
+        {everywhereOffered && everywhere === 'confirm_identity' ? <div className="pulse-journey-confirm" role="group" aria-label={ACCOUNT_COPY.confirmHeading} data-sign-out-everywhere="confirm-identity"><p><strong>{ACCOUNT_COPY.confirmHeading}</strong></p><p>{ACCOUNT_COPY.confirmEverywhereBody}</p><div className="pulse-account-link-actions pulse-journey-actions"><SupporterActionButton className="pulse-twitch-signin" type="button" disabled={everywhereBusy} aria-busy={everywhereBusy || undefined} onClick={() => void signOutEverywhere(true)}><TwitchGlitch />{everywhereBusy ? ACCOUNT_COPY.openingTwitch : ACCOUNT_COPY.continueWithTwitch}</SupporterActionButton><SupporterActionButton type="button" disabled={everywhereBusy} onClick={() => setEverywhere(null)}>{t('Not now')}</SupporterActionButton></div></div> : null}
+        {dataOffered && dataPanel === 'export_confirm' ? <div className="pulse-journey-confirm" role="group" aria-label={ACCOUNT_COPY.confirmHeading} data-your-data="confirm-identity"><p><strong>{ACCOUNT_COPY.confirmHeading}</strong></p><p>{ACCOUNT_COPY.confirmDownloadBody}</p><div className="pulse-account-link-actions pulse-journey-actions"><SupporterActionButton className="pulse-twitch-signin" type="button" disabled={dataBusy !== null} aria-busy={dataBusy === 'export' || undefined} onClick={() => void downloadData(true)}><TwitchGlitch />{dataBusy === 'export' ? ACCOUNT_COPY.openingTwitch : ACCOUNT_COPY.continueWithTwitch}</SupporterActionButton><SupporterActionButton type="button" disabled={dataBusy !== null} onClick={() => setDataPanel(null)}>{t('Not now')}</SupporterActionButton></div></div> : null}
         {dataOffered && dataPanel === 'delete' ? <div className="pulse-journey-confirm" role="group" aria-label={ACCOUNT_COPY.deleteHeading} data-your-data="delete">
           <p><strong>{ACCOUNT_COPY.deleteHeading}</strong></p>
           <p>{ACCOUNT_COPY.deleteBody}</p>
@@ -1453,7 +1466,7 @@ export function SupporterJourney({ onEntitlement, onShown, onSaleChange, look, t
           <summary>Connected extensions</summary>
           <p className="pulse-supporter-detail">Revoke an extension you no longer recognize. Use Sign out above to leave this browser.</p>
           {devices?.state === 'ready' ? <ul>{devices.devices.map(device => <li key={device.id}>
-            <span>{device.label} {accountReference(device.id)}{device.id === devices.currentDeviceId ? ' · This extension' : ''}{device.revokedAt ? ' · Revoked' : ''}</span><span className="pulse-supporter-detail">Connected {shortDate(device.createdAt)}</span>
+            <span>{device.label} {accountReference(device.id)}{device.id === devices.currentDeviceId ? ' · This extension' : ''}{device.revokedAt ? ' · Revoked' : ''}</span><span className="pulse-supporter-detail">{t('Connected')} {shortDate(device.createdAt)}</span>
             {!device.revokedAt && device.id !== devices.currentDeviceId ? <div className="pulse-account-link-actions pulse-journey-actions">{revokeDevice === device.id ? <><span>Revoke this extension’s access?</span><SupporterActionButton aria-busy={devicesBusy || undefined} type="button" disabled={devicesBusy} onClick={() => void confirmRevokeDevice(device.id)}>Confirm revoke</SupporterActionButton><SupporterActionButton type="button" disabled={devicesBusy} onClick={() => setRevokeDevice(null)}>Keep connection</SupporterActionButton></> : <SupporterActionButton type="button" disabled={devicesBusy} onClick={() => setRevokeDevice(device.id)}>Revoke connection</SupporterActionButton>}</div> : null}
           </li>)}</ul> : <p role="status">{devicesBusy ? 'Loading connections…' : devices === null ? 'Refresh to see current connections.' : 'Connections could not be loaded.'}</p>}
           <div className="pulse-account-link-actions pulse-journey-actions"><SupporterActionButton aria-busy={devicesBusy || undefined} type="button" disabled={devicesBusy} onClick={() => void listDevices()}>Refresh connections</SupporterActionButton>{devices?.state === 'ready' && devices.nextCursor ? <SupporterActionButton aria-busy={devicesBusy || undefined} type="button" disabled={devicesBusy} onClick={() => void listDevices(devices.nextCursor)}>Next connections</SupporterActionButton> : null}</div>

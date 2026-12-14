@@ -1,3 +1,4 @@
+import { brandLogoCssUrl } from '../../shared/brandPeak.ts'
 import { theme } from '../theme.ts'
 
 /**
@@ -6,7 +7,7 @@ import { theme } from '../theme.ts'
  * content/shadow.css and twitch.js carry none of them. The shared controls
  * (switches, choice cards, buttons) keep their styles from shadow.css.
  *
- * The StreamPulse page is the same window (Phase 2) and this is its only sheet
+ * The StreamPulse page is the same window (Phase 2) and this is its shared sheet
  * for it: the panel title field, save tick, Undo pill and chat effects lesson
  * live here alone. The page's own sheet (src/options/hostStyles.ts) keeps what
  * the window lacks. On the page this sheet reaches the whole document, so rules
@@ -61,26 +62,11 @@ dialog.pulse-sw-layer[open] { display: block; }
 .pulse-sw-spot { background: ${DIM}; box-shadow: 0 0 0 100vmax ${DIM}; outline: 2px solid rgba(var(--pulse-accent-rgb, 139, 92, 246), 0); outline-offset: -2px; pointer-events: none; position: absolute; }
 /* Lit, the panel is a preview: a press on it does nothing (on the dim around it, it closes). */
 .pulse-sw-spot[data-lit] { background: rgb(0 0 0 / 0); box-shadow: 0 0 0 100vmax ${DIM_LIT}; outline-color: rgba(var(--pulse-accent-rgb, 139, 92, 246), 0.75); pointer-events: auto; }
-/* The StreamPulse page: the same window, centred and taller, wide enough for Account & sign-in's five shelves. */
-.pulse-sw[data-sw-surface="page"] { display: grid; grid-template-rows: 52px minmax(0, 1fr); height: min(900px, calc(100dvh - 48px)); margin: 0; width: min(1140px, 100%); }
-.pulse-sw[data-sw-surface="page"] .pulse-sw-bar { padding: 0 14px 0 18px; }
-.pulse-sw[data-sw-surface="page"] .pulse-sw-title { font-size: 14px; }
-/* Section headings at the page's size, like Account & sign-in's and My Moments'. */
-.pulse-sw[data-sw-surface="page"] .pulse-sw-h { font-size: 22px; letter-spacing: -0.025em; line-height: 1.15; margin-bottom: 4px; }
-.pulse-sw[data-sw-surface="page"] .pulse-sw-intro { font-size: 13px; margin-bottom: 14px; }
-@media (min-width: 641px) {
-  .pulse-sw[data-sw-surface="page"] .pulse-sw-body { grid-template-columns: 208px minmax(0, 1fr); }
-  .pulse-sw[data-sw-surface="page"] .pulse-sw-side { padding: 12px 10px; }
-  .pulse-sw[data-sw-surface="page"] .pulse-sw-page { padding: 20px 28px 28px; }
-}
 .pulse-sw-sr { clip: rect(0 0 0 0); height: 1px; overflow: hidden; position: absolute; white-space: nowrap; width: 1px; }
 .pulse-sw :is(button, input, a) { font-family: inherit; }
 .pulse-sw svg.pulse-sw-i { fill: none; flex: none; height: 14px; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 2; width: 14px; }
 .pulse-sw-bar { align-items: center; background: ${theme.bg}; border-bottom: 1px solid ${HAIR}; display: flex; gap: 10px; min-width: 0; padding: 0 10px 0 14px; }
-.pulse-sw-mark { display: inline-flex; flex: none; height: 22px; width: 22px; }
-.pulse-sw-mark svg { display: block; height: 22px; width: 22px; }
-.pulse-sw-mark rect { fill: #050608; }
-.pulse-sw-mark path { fill: none; stroke: #2dd4bf; stroke-linecap: butt; stroke-linejoin: miter; stroke-miterlimit: 12; stroke-width: 5; }
+.pulse-sw-mark { background: ${brandLogoCssUrl()} center / contain no-repeat; display: inline-flex; flex: none; height: 22px; width: 22px; }
 .pulse-sw-title { flex: none; font-size: 13.5px; font-weight: 600; margin: 0; }
 .pulse-sw-status { align-items: center; color: ${theme.textSecondary}; display: flex; flex: 1 1 auto; font-size: 12px; gap: 7px; justify-content: flex-end; min-width: 0; }
 .pulse-sw-status > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -167,10 +153,6 @@ div.pulse-sw-row { cursor: default; }
 .pulse-sw-color:focus-visible { ${FOCUS} }
 [data-sw-row] { border-radius: 6px; transition: background-color var(--pulse-motion-draw) var(--pulse-ease-out); }
 [data-sw-row][data-found] { background: ${TINT}; }
-/* A row that holds whole cards (on the page, as is or in My Moments' wrapper) lights its first card (a status line may come first), not the gaps between cards. */
-[data-sw-row][data-found]:has(> .pulse-sw-card, > * > .pulse-sw-card) { background: none; }
-:is([data-sw-row], [data-sw-row] > *) > .pulse-sw-card:not(.pulse-sw-card ~ *) { transition: box-shadow var(--pulse-motion-draw) var(--pulse-ease-out); }
-:is([data-sw-row][data-found], [data-sw-row][data-found] > *) > .pulse-sw-card:not(.pulse-sw-card ~ *) { box-shadow: inset 0 0 0 100vmax ${TINT}; }
 .pulse-sw-foot { align-items: center; display: flex; flex-wrap: wrap; gap: 10px; margin: 4px 0 2px; }
 .pulse-sw-foot .pulse-quiet-btn { --pulse-btn-h: 30px; font-size: 12.5px; }
 .pulse-sw-note { border-top: 1px solid ${HAIR}; color: ${theme.textSecondary}; flex: none; font-size: 12px; margin: 0; padding: 7px 18px; }
@@ -262,11 +244,6 @@ ${roomyPageRules(ROOMY)}
   .pulse-sw-grp { display: none; }
   .pulse-sw-nav-gap { margin: 0 0 0 9px; }
   .pulse-sw-nav-gap::before { height: 18px; left: -5px; right: auto; top: 50%; translate: 0 -50%; width: 1px; }
-  /* The page fills a phone: no frame, and its h1 stays. */
-  .pulse-sw[data-sw-surface="page"] { border: 0; border-radius: 0; height: 100dvh; width: 100%; }
-  .pulse-sw[data-sw-surface="page"] .pulse-sw-title { display: block; }
-  .pulse-sw[data-sw-surface="page"] .pulse-sw-page { padding: 14px 14px 24px; }
-  .pulse-sw[data-sw-surface="page"] .pulse-sw-h { font-size: 19px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   dialog.pulse-sw-layer { opacity: 0; transition: opacity var(--pulse-motion-exit) var(--pulse-ease-in), overlay var(--pulse-motion-exit) var(--pulse-ease-in) allow-discrete, display var(--pulse-motion-exit) var(--pulse-ease-in) allow-discrete; }

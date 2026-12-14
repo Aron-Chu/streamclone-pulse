@@ -1,4 +1,7 @@
-import { memo, useEffect, useMemo, useRef, useState, useCallback } from 'react'
+import { subscribeToLanguage, useUiLanguage } from './useUiLanguage.ts'
+import { t, uiLanguage } from './uiText.ts'
+import { FeedbackButton } from './FeedbackButton.tsx'
+import { memo, useEffect, useMemo, useRef, useState, useCallback, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import type { CSSProperties, ReactNode } from 'react'
 import { PanelLeavesContext } from './panelLeaves.ts'
@@ -11,7 +14,8 @@ import {
   type LiveHeatPoint,
 } from '@streampulse/pulse-core'
 import { CollapsedPill } from './CollapsedPill.tsx'
-import { AwayNoteDock, MiniDock } from './MiniDock.tsx'
+import { AwayCardSlot } from './AwayCardSlot.tsx'
+import { MiniDock } from './MiniDock.tsx'
 import { useNewMoments } from './newMoments.ts'
 import { useAwayNote } from './awayNote.ts'
 import { LiveStatsBand } from './LiveStatsBand.tsx'
@@ -22,7 +26,6 @@ import { usePulsePortalRoot } from './pulsePortalContext.ts'
 import type { SettingsWindowView } from '../shared/settingsWindowContract.ts'
 import { loadMyMoments } from './myMomentsLoader.ts'
 import { WINDOW_FRAME_SUPPORTER_DOCUMENT, windowFrameAvailable } from '../windowFrame/frameProtocol.ts'
-import { CrestIcon } from './CrestIcon.tsx'
 import type { MyMomentsPanelView } from '../shared/myMomentsContract.ts'
 import { useSupporterAppearanceDetails } from './useSupporterAppearance.ts'
 import { StreamPulseTitleBlock, streamPulseHeaderChrome, streamPulseHeaderChromeSidebar } from './StreamPulseTitleBlock.tsx'
@@ -33,12 +36,18 @@ import { useIslandsRise, useWallpaperDepth } from './motion/panelMotion.ts'
 import { revealCardBelow, useKeepPressedInPlace } from './keepPressedInPlace.ts'
 import { PulseActionBar } from './PulseActionBar.tsx'
 import { usePanelArrange } from './usePanelArrange.tsx'
+import { useClipPress } from './useClipPress.ts'
+import { PanelIslands } from './PanelIslands.tsx'
+import { useUsualViewers } from './usualViewers.ts'
 import { EXITING, EXIT_MS, useExitPresence } from './useExitPresence.ts'
 import { prefersReducedMotion } from './motion/useReducedMotion.ts'
 import { recapStreamDurationSeconds, rollupToRecapHeatPoint } from './recapChartPeaks.ts'
 import { buildRecapEmoteCatalog } from './recapEmotes.ts'
 import { PulseSectionCard } from './PulseSectionCard.tsx'
-import { PanelErrorBoundary } from './PanelErrorBoundary.tsx'
+import { PanelErrorBoundary, ReloadButton, reloadPage, StateCard } from './PanelErrorBoundary.tsx'
+import { ButtonIcon } from './ButtonIcon.tsx'
+import { STATUS_URL } from '../shared/siteUrls.ts'
+import { TOP_MOMENTS_TITLE } from './mostReacted.ts'
 import type { ExtensionClip, ExtensionCoverageTierResponse, ExtensionPeak, ExtensionRollup, PulseBackfillJob, PulsePayload, PulseUpdateMessage } from '../shared/messages.ts'
 import { buildHubAnalyticsUrl, defaultWebAnalyticsBaseUrlForApi, openStreamAnalytics, resolveStreamAnalyticsHref } from '../shared/analyticsLinks.ts'
 import {
@@ -48,6 +57,7 @@ import {
   getBackendUrl,
   getFirstRunLineDismissed,
   getVodJumpChartPinEnabled,
+  getPanelGlass,
   getOverlayDisplayPreferences,
   getSidebarTab,
   isHostedBackendUrl,
@@ -74,7 +84,7 @@ import {
 } from './pulsePanelLayout.ts'
 import { theme } from './theme.ts'
 import { sendBackgroundMessage } from '../content/bridge.ts'
-import { EXTENSION_RECONNECT_MESSAGE } from '../shared/backgroundResponse.ts'
+import { buildChange, EXTENSION_RECONNECT_MESSAGE } from '../shared/backgroundResponse.ts'
 import { NOT_CHARTED_TITLE } from '../shared/notCharted.ts'
 import {
   activationFromOverlay,
@@ -124,7 +134,6 @@ import { LazyPastVods, LazyStreamRecap } from './lazyRecap.tsx'
 import { useChatSpike, useSpikeNote, useSpikeTally } from './useChatSpeed.ts'
 import { TopSlotHost } from './topSlot/TopSlotHost.tsx'
 import type { TopSlotProps } from '../shared/topSlotContract.ts'
-import { topViewersFor } from './viewerAvailability.ts'
 import { seedChatSpeed } from '../content/chatSpeed.ts'
 import type { SpikeEmotePick } from '../shared/storage.ts'
 import { recapTopPoint } from './recapChartPeaks.ts'
@@ -187,7 +196,8 @@ interface OverlayProps {
   onLivePollWindowChange?: (window: PulseCacheWindow) => void
   livePollStore?: Pick<LivePollController, 'getSnapshot' | 'subscribe'>
   /** The Chat tab shows the While you were away note: the mount docks the body host above the chat box. */
-  onChatNoteChange?: (shown: boolean, closedByReader?: boolean) => void
+  /** height: the note's own, once its list opens (away card ★E1); left out, the last one stays. */
+  onChatNoteChange?: (shown: boolean, closedByReader?: boolean, height?: number) => void
   vodPulse?: ExtensionVodPulseResponse | null
   vodPulseLoading?: boolean
   /** Cached chart still shown; refresh failed softly. */
@@ -201,7 +211,14 @@ export function shouldApplyTopClipResponse(requestId: number, currentRequestId: 
   return requestId === currentRequestId
 }
 
+const languageChanges = subscribeToLanguage(async language => {
+  const result = await sendBackgroundMessage({ type: 'UI_COPY', language })
+  if (!result || !('type' in result) || result.type !== 'UI_COPY') throw new Error('Language unavailable')
+  return result.strings
+})
+
 export function Overlay(props: OverlayProps) {
+  useUiLanguage(languageChanges)
   if (props.sidebarPart === 'tabs') {
     return <OverlayTabsShell {...props} />
   }
@@ -314,7 +331,7 @@ function OverlayTabsShell({
   const tabsShellClass = ['pulse-shell', `placement-${resolvedPlacement}`, 'pulse-sidebar-header-tabs'].join(' ')
   return (
     <section
-      className={tabsShellClass}
+      lang={uiLanguage()} className={tabsShellClass}
       style={styles.headerTabsShell}
       aria-label="Chat or Pulse"
     >
@@ -352,8 +369,10 @@ function OverlayMain({
   onChatNoteChange,
 }: OverlayProps) {
   // A worker or network that never answers must not leave "Loading Pulse" up
-  // forever: offer Retry after 10 s, and treat 30 s of silence as an outage.
-  const loadKey = `${login}:${context.vodId ?? ''}:${sessionOpenedAtMs ?? ''}`
+  // forever: offer Try now after 10 s, and treat 30 s of silence as an outage.
+  // Try now starts both clocks again (the epoch is part of the key).
+  const [stallEpoch, setStallEpoch] = useState(0)
+  const loadKey = `${login}:${context.vodId ?? ''}:${sessionOpenedAtMs ?? ''}:${stallEpoch}`
   const awaitingData = !reportedError && !payload && !vodPulse
   const [loadStall, setLoadStall] = useState<[string, number]>(['', 0])
   useEffect(() => {
@@ -368,6 +387,11 @@ function OverlayMain({
   }, [awaitingData, loadKey, context.kind])
   const loadStallStage = awaitingData && loadStall[0] === loadKey ? loadStall[1] : 0
   const error = reportedError || (loadStallStage > 1 ? 'request_failed' : undefined)
+  // When the chart on screen last came back clean, for the paused strip's "showing <time>".
+  const [shownAt, setShownAt] = useState(0)
+  useEffect(() => {
+    if (payload && !reportedError) setShownAt(Date.now())
+  }, [payload, reportedError])
   const [mode, setModeState] = useState<OverlayMode>('expanded')
   const [placement, setPlacementState] = useState<OverlayPlacement>('right')
   const banner = usePulseBanner()
@@ -387,6 +411,10 @@ function OverlayMain({
   const wallpaper = usePanelWallpaper(login, payload, backendUrl, twitchLight, context.kind === 'channel')
   const [notice, setNotice] = useState<{ kind: NoticeKind; text: string } | null>(null)
   const [trackBusy, setTrackBusy] = useState(false)
+  // Only Try now's own request: Track and the other refresh buttons never show "Trying…" here.
+  const [retryBusy, setRetryBusy] = useState(false)
+  // Still loading after 10 s, or a Try now out: the slow row stands in for "Loading Pulse".
+  const slow = Boolean(loadStallStage) || retryBusy
   const [awaitingTrack, setAwaitingTrack] = useState(pendingTrackPrompt)
   const [autoUpdate, setAutoUpdate] = useState(true)
   const [streamClips, setStreamClips] = useState<ExtensionClip[]>([])
@@ -432,8 +460,11 @@ function OverlayMain({
   const momentsRequest = useRef(0)
   const [chartPinOffset, setChartPinOffset] = useState<number | null>(null)
   const [vodJumpChartPinEnabled, setVodJumpChartPinEnabled] = useState(true)
+  const [panelGlass, setPanelGlass] = useState(false)
   // Hidden until storage says the reader hasn't dismissed it.
   const [firstRunLine, setFirstRunLine] = useState(false)
+  // Dismissed, it fades out (EXIT_MS) instead of vanishing on the click.
+  const [firstRunShown, firstRunLeaving] = useExitPresence(firstRunLine)
   const [mostReactedPinOffset, setMostReactedPinOffset] = useState<number | null>(null)
   const [mostReactedPreviewOffset, setMostReactedPreviewOffset] = useState<number | null>(null)
   const [chartMinuteSelection, setChartMinuteSelection] = useState<ExtensionRollup | null>(null)
@@ -757,6 +788,9 @@ function OverlayMain({
       void getVodJumpChartPinEnabled().then(value => {
         if (mounted) setVodJumpChartPinEnabled(value)
       })
+      void getPanelGlass().then(value => {
+        if (mounted) setPanelGlass(value)
+      })
       void getFirstRunLineDismissed().then(dismissed => {
         if (mounted) setFirstRunLine(!dismissed)
       })
@@ -800,6 +834,7 @@ function OverlayMain({
           if (mounted) setVodJumpChartPinEnabled(value)
         })
       }
+      if (changes.panelGlass) setPanelGlass(changes.panelGlass.newValue === true)
       // Dismissed in another tab: gone here too.
       if (changes[FIRST_RUN_LINE_DISMISSED_KEY]?.newValue === true) setFirstRunLine(false)
     }
@@ -833,13 +868,18 @@ function OverlayMain({
     setMissedRefreshed(false)
     setMissedJob(null)
     setCoverageCheckError(null)
-    settingsRequest.current += 1
-    setMenuOpen(false)
     setChartPinOffset(null)
     setMostReactedPinOffset(null)
     setMostReactedPreviewOffset(null)
     setChartMinuteSelection(null)
   }, [surfaceIdentity])
+
+  // Chart data can arrive or change while the viewer is using Settings.
+  // Only leaving the channel or replay should dismiss it and cancel a pending open.
+  useEffect(() => {
+    settingsRequest.current += 1
+    setMenuOpen(false)
+  }, [login, context.kind, context.vodId])
 
   useEffect(() => {
     function clearOnEscape(event: KeyboardEvent): void {
@@ -896,12 +936,6 @@ function OverlayMain({
     hosted: hostedBackend,
   })
   const mostReactedHeat = displayPayload ? resolveMostReactedHeat(displayPayload) : null
-  // Right now's viewer figures, once, for the top's Viewers and Viewer change.
-  const liveViewerMetadata = coverageTier?.liveMetadata ?? null
-  const topViewerFigures = useMemo(
-    () => (displayPayload ? topViewersFor(displayPayload, liveViewerMetadata, uiIsLive, payload?.currentOffsetSeconds ?? 0) : undefined),
-    [displayPayload, liveViewerMetadata, uiIsLive, payload?.currentOffsetSeconds],
-  )
   const warming = Boolean(uiIsLive && mostReactedHeat && !mostReactedHeat.visible)
   // An ended stream's payload names no VOD; its pictures and cover need it.
   const archiveVodId = useArchiveVodId(context.login, payload?.streamId, context.kind === 'channel' && !uiIsLive && !payload?.vodId)
@@ -1039,6 +1073,11 @@ function OverlayMain({
   }, [awayNoteShown, onChatNoteChange])
   // A replay of a stream that is still live shows the live chart: its minute card opens under it.
   const liveChartShown = canRenderPayload && pulseSupported && pulseLiveAccess.state === 'full_live' && Boolean(panelSections?.showLiveStatsBand)
+  // Clip button board (10 Dec): the bar presses Twitch's own Clip control. Off only when a read
+  // already says this channel is offline (2D); with the live chart up, its foot carries the Hub (1c-E).
+  const clip = useClipPress()
+  const clipOff = context.kind === 'channel' && payload != null && !uiIsLive
+  const hubInChart = liveChartShown && Boolean(displayPayload)
 
   // Board E: a Watch link that opened this VOD locks its moment's minute, with
   // its card open, and says where the viewer came from until they unlock it.
@@ -1046,15 +1085,27 @@ function OverlayMain({
   const [arrival, setArrival] = useState<{ source: MomentArrival['source']; at: number; vodSecond: number } | null>(null)
   const [arrivalNotice, setArrivalNotice] = useState<{ key: number; text: string } | null>(null)
   const arrivalWatchRef = useRef<(() => void) | null>(null)
+  // The early watch starts before the chart loads, so it reads the latest payload when capture begins.
+  const arrivalPayloadRef = useRef(payload)
+  arrivalPayloadRef.current = payload
   useEffect(() => {
     setPendingArrival(null)
     setArrival(null)
     if (context.kind !== 'vod' || !context.vodId) return
     let active = true
-    void takeMomentArrival(context.vodId).then(found => { if (active && found) setPendingArrival(found) })
-    return () => { active = false }
+    void takeMomentArrival(context.vodId).then(found => {
+      if (!active || !found) return
+      setPendingArrival(found)
+      // Watch links know the VOD playback target before the chart responds.
+      if (canWatchArrivalWithoutChart(found)) {
+        watchArrival(found, found.offsetSeconds, found.vodSecond, keptVodOriginDelta(found.vodOriginDeltaSeconds))
+      }
+    })
+    return () => {
+      active = false
+      arrivalWatchRef.current?.()
+    }
   }, [context.kind, context.vodId])
-  useEffect(() => () => arrivalWatchRef.current?.(), [])
 
   useEffect(() => {
     const found = pendingArrival
@@ -1073,10 +1124,15 @@ function OverlayMain({
       setArrival({ source: found.source, at, vodSecond: Math.max(0, at - delta) })
       // Only a Pulse link counts toward History; any other timestamped link
       // is just where the player started.
-      if (found.source !== 'link') watchArrival(found, at, Math.max(0, at - delta), source.vodId === found.vodId ? keptVodOriginDelta(source.vodOriginDeltaSeconds) : undefined)
+      if (found.source !== 'link' && !canWatchArrivalWithoutChart(found)) watchArrival(found, at, Math.max(0, at - delta), source.vodId === found.vodId ? keptVodOriginDelta(source.vodOriginDeltaSeconds) : undefined)
     }).catch(() => undefined)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- lockMinuteAt reads this render's state
   }, [pendingArrival, chartSourcePayload, canRenderPayload, isVodPage, liveChartShown, surfaceIdentity])
+
+  function canWatchArrivalWithoutChart(found: MomentArrival): found is MomentArrival & { vodSecond: number } {
+    return found.source !== 'link' && Boolean(found.login)
+      && typeof found.vodSecond === 'number' && Number.isFinite(found.vodSecond) && found.vodSecond >= 0
+  }
 
   /**
    * History counts an arrival once 10 s of it plays, as after a jump in this
@@ -1087,17 +1143,20 @@ function OverlayMain({
     const start = Math.max(0, vodSecond - 5)
     const end = start + 60
     const deadline = Date.now() + 30_000
+    const arrivalPath = location.pathname
     // Twitch applies ?t= once its player loads; capture starts when it has.
     const timer = setInterval(() => {
       const video = getPrimaryVideo()
-      if (!mountedRef.current || Date.now() > deadline) { clearInterval(timer); return }
-      if (!video || video.currentTime < start - 10 || video.currentTime > end) return
+      if (!mountedRef.current || location.pathname !== arrivalPath || Date.now() > deadline) { clearInterval(timer); return }
+      if (!video || !(video.currentSrc || video.srcObject) || video.currentTime < start - 10 || video.currentTime > end) return
       clearInterval(timer)
-      void observeMomentPlayback(video, { id: 'moment', channel: found.login ?? payload?.login ?? login, title: found.title ?? 'Moment',
-        vodId: found.vodId, streamId: found.streamId ?? payload?.streamId, offsetSeconds: at,
+      const shown = arrivalPayloadRef.current
+      const known = shown && (!shown.vodId || shown.vodId === found.vodId) ? shown : null
+      void observeMomentPlayback(video, { id: 'moment', channel: found.login ?? known?.login ?? login, title: found.title ?? 'Moment',
+        vodId: found.vodId, streamId: found.streamId ?? known?.streamId, offsetSeconds: at,
         ...(vodOriginDeltaSeconds === undefined ? {} : { vodOriginDeltaSeconds }), availability: 'unresolved' }, start, end, () => {
         if (mountedRef.current) setArrivalNotice({ key: Date.now(), text: `Added to History · ${formatMomentOffset(at)}` })
-      }, keptGameAt(payload?.games, at))
+      }, keptGameAt(known?.games, at))
     }, 500)
     arrivalWatchRef.current = () => clearInterval(timer)
   }
@@ -1199,6 +1258,8 @@ function OverlayMain({
   useEffect(() => {
     if (arrange.arranging) { setMenuOpen(false); setMomentsOpen(false) }
   }, [arrange.arranging])
+  // I1: Right now's "x usual" chip, unless Versus usual is on the panel to say it once.
+  const usualViewers = useUsualViewers(login, displayPayload?.streamId, Boolean(displayPayload?.isLive) && !isVodPage && !arrange.extras.includes('usual'))
   const [panelLeaves, setPanelLeaves] = useState(0)
   const [bodyWasShown, setBodyWasShown] = useState(bodyShown)
   if (bodyWasShown !== bodyShown) {
@@ -1284,6 +1345,13 @@ function OverlayMain({
     } finally {
       setTrackBusy(false)
     }
+  }
+
+  /** Try now: ask again. On a wait or outage it also starts the 10 s and 30 s clocks over; the paused strip keeps them. */
+  function retryLoad(restartClocks: unknown = true): void {
+    if (restartClocks) setStallEpoch(epoch => epoch + 1)
+    setRetryBusy(true)
+    void refreshPulse().finally(() => { if (mountedRef.current) setRetryBusy(false) })
   }
 
   async function refreshPulse(full = false, token?: BackfillOperationToken | null): Promise<PulsePayload | null> {
@@ -1794,7 +1862,9 @@ function OverlayMain({
       return
     }
     void loadSettingsWindow().then(panel => {
-      if (panel && request === settingsRequest.current) show(panel)
+      if (request !== settingsRequest.current) return
+      if (panel) show(panel)
+      else openSettingsPage(supporter ? 'supporter' : allMoments ? 'moments' : 'pulse')
     })
   }
 
@@ -1812,7 +1882,12 @@ function OverlayMain({
   /** Supporter's door: the window at Supporter, or the StreamPulse page there where it can't be framed. */
   function openSupporter(): void {
     if (supporterFramed) return showSettings(false, false, true)
-    void sendBackgroundMessage({ type: 'OPEN_SETTINGS_HOST', section: 'supporter' }).catch(() => null)
+    openSettingsPage('supporter')
+  }
+
+  // Only an explicit click can open a page. A failed hover preload stays quiet.
+  function openSettingsPage(section: 'supporter' | 'moments' | 'pulse'): void {
+    void sendBackgroundMessage({ type: 'OPEN_SETTINGS_HOST', section }).catch(() => null)
   }
 
   /** Hover or focus on the bookmark: My Moments' file starts loading. */
@@ -2069,7 +2144,8 @@ function OverlayMain({
       if (action.kind === 'open-vod-tab') {
         // The new tab's panel locks this moment (board E).
         void rememberMomentArrival({ vodId: action.vodId, offsetSeconds: keptMomentSecond(point), source: 'panel',
-          login, streamId: payload?.streamId, title: point.reasonLabel })
+          login, streamId: payload?.streamId, title: point.reasonLabel, vodSecond: action.offsetSeconds,
+          vodOriginDeltaSeconds: payload?.vodId === action.vodId ? keptVodOriginDelta(payload.vodOriginDeltaSeconds) : undefined })
         if (payload?.streamId) {
           void rememberVodAnalyticsBridge({
             vodId: action.vodId,
@@ -2119,14 +2195,22 @@ function OverlayMain({
     // The mount docks the host where the mini dock sits only while the note
     // shows, so the note takes the kept panel's place there.
     return (
-      <section className={shellClass} style={styles.miniHost} aria-label="StreamPulse note">
-        <AwayNoteDock
+      <section lang={uiLanguage()} className={shellClass} style={styles.miniHost} aria-label="StreamPulse note">
+        <AwayCardSlot
           note={away.note}
+          nowOffset={payload?.currentOffsetSeconds}
+          backendUrl={backendUrl}
+          jumpLabel={payload?.vodId ?? context.vodId ? 'Jump in VOD' : undefined}
+          onJump={point => jumpToOffset(reactionAnalyticalOffset(point))}
+          onAnalytics={openAnalyticsForMoment}
           onOpen={() => void openPulseFromAwayNote()}
           onDismiss={() => {
             awayClosedByReader.current = true
             away.dismiss()
           }}
+          onHeight={height => onChatNoteChange?.(true, false, height)}
+          // Its script would not load: no empty strip over chat.
+          onFail={away.dismiss}
         />
       </section>
     )
@@ -2143,7 +2227,7 @@ function OverlayMain({
   // the whole viewport, so the placement CSS must size the pill and mini bar.
   if (resolvedMode === 'collapsed') {
     return (
-      <section className={shellClass} style={sidebarBodyOnly ? styles.collapsedHost : undefined} aria-label="StreamPulse collapsed" {...(shellExiting ? EXITING : null)}>
+      <section lang={uiLanguage()} className={shellClass} style={sidebarBodyOnly ? styles.collapsedHost : undefined} aria-label="StreamPulse collapsed" {...(shellExiting ? EXITING : null)}>
         <CollapsedPill
           tracking={payload?.tracking ?? false}
           sidebarFill={sidebarBodyOnly}
@@ -2164,7 +2248,7 @@ function OverlayMain({
           ? sortLiveHeatPoints(mostReactedHeat.points, 'reaction')[0] ?? null
           : null
     return (
-      <section className={shellClass} style={sidebarBodyOnly ? styles.miniHost : undefined} aria-label="StreamPulse mini overlay" {...(shellExiting ? EXITING : null)}>
+      <section lang={uiLanguage()} className={shellClass} style={sidebarBodyOnly ? styles.miniHost : undefined} aria-label="StreamPulse mini overlay" {...(shellExiting ? EXITING : null)}>
         <MiniDock
           login={login}
           payload={payload}
@@ -2190,9 +2274,12 @@ function OverlayMain({
     <FrozenWhileHidden hidden={!bodyShown}>
     <section
       ref={setShell}
+      lang={uiLanguage()}
       className={`${shellClass} pulse-personal-panel`}
       data-wallpaper={wallpaper.key ? (wallpaper.shown ? 'shown' : 'pending') : undefined}
       data-frost={wallpaper.shown ? wallpaper.frost : undefined}
+      // Glass islands (theme.ts): over a Supporter's drawn backdrop, as before, or on Dusk when chosen (★G1).
+      data-glass={wallpaper.shown ? 'wallpaper' : panelGlass ? 'dusk' : undefined}
       style={{ ...styles.panel, overflow: 'hidden', boxSizing: 'border-box', height: sidebarBodyOnly ? '100%' : undefined, padding: showSidebarTabs || sidebarBodyOnly ? 0 : 12 }}
       aria-label="StreamPulse overlay"
       {...(shellExiting ? EXITING : null)}
@@ -2284,15 +2371,15 @@ function OverlayMain({
         onMember={setMember}
         liveLead={skyLive && displayPayload?.startedAt ? startedLead(displayPayload.startedAt) : undefined}
         // The top of the panel: the emote tube (or the widgets picked in its place) live, the playhead's minute on a replay.
-        top={skyLive && displayPayload ? { mode: 'live', payload: displayPayload, backendUrl, editing: arrange.arranging, onEdit: arrange.open, held: arrange.held, spikes: mostReactedHeat?.points, onJump: jumpMoment, viewers: topViewerFigures }
+        top={skyLive && displayPayload ? { mode: 'live', payload: displayPayload, backendUrl, editing: arrange.arranging, onEdit: arrange.open, held: arrange.held, spikes: mostReactedHeat?.points, onJump: jumpMoment }
           : isVodPage && canRenderPayload && payload && payload.vodId === context.vodId && (payload.fullRollups ?? payload.rollups).length
-            ? { mode: 'replay', payload, backendUrl, editing: false } : undefined}
+            ? { mode: 'replay', payload, backendUrl, editing: false, spikes: mostReactedHeat?.points, onJump: jumpMoment } : undefined}
       />
       </div>
 
       {/* Once, in the sidebar where the Chat tab is: what Pulse is, and the way back to chat. */}
-      {firstRunLine && (sidebarBodyOnly || showSidebarTabs) && !sidebarChatOnly && !nothingToChart ? (
-        <p className="pulse-state-text" data-pulse-first-run="true">
+      {firstRunShown && (sidebarBodyOnly || showSidebarTabs) && !sidebarChatOnly && !nothingToChart ? (
+        <p className={`pulse-state-text${firstRunLeaving ? ' pulse-exit' : ''}`} data-pulse-first-run="true" {...(firstRunLeaving ? EXITING : null)}>
           Pulse charts this stream’s chat. Click Chat for Twitch chat.{' '}
           <button type="button" className="pulse-link-btn" onClick={() => {
             setFirstRunLine(false)
@@ -2304,7 +2391,7 @@ function OverlayMain({
       {showHostedOfflineFallback ? (
         <PulseSectionCard title="Channel offline" titleTone="muted" className="pulse-offline-state">
           <p className="pulse-state-text">
-            No live Pulse session or recap is available for <strong>{login}</strong> right now. Check back when they go live, or use Analytics Hub below to browse tracked channels.
+            No live Pulse session or recap is available for <strong>{login}</strong> right now. Check back when they go live, or use the Hub below to browse tracked channels.
           </p>
           <div className="pulse-footer-actions">
             <button type="button" className="pulse-secondary-button" onClick={() => void refreshPulse()}>
@@ -2329,14 +2416,16 @@ function OverlayMain({
         <BackendError
           backendUrl={backendUrl}
           error={error}
-          onRetry={() => void refreshPulse()}
+          busy={retryBusy}
+          poll={livePollStore}
+          onRetry={retryLoad}
           onSettings={openInlineSettings}
           onBackToChat={sidebarBodyOnly ? () => onSidebarTabChange?.('chat', 'auto') : undefined}
         />
       ) : null}
 
       {error && payload && panelSurfaceState !== 'identity_mismatch' ? (
-        <PulseRefreshError error={error} onRetry={() => void refreshPulse()} />
+        <PulseRefreshError error={error} at={shownAt} busy={retryBusy} poll={livePollStore} onRetry={() => retryLoad(false)} />
       ) : null}
 
       {panelSurfaceState === 'identity_mismatch' ? (
@@ -2345,7 +2434,7 @@ function OverlayMain({
 
       {softStaleRefreshWarning && payload ? (
         <div role="status" className="pulse-soft-stale-banner">
-          Live refresh paused briefly — showing last good chart.
+          {t('Live refresh paused briefly — showing last good chart.')}
         </div>
       ) : null}
 
@@ -2373,12 +2462,13 @@ function OverlayMain({
 
       {!isVodPage && canRenderPayload && pulseSupported && pulseLiveAccess.state === 'full_live' ? (
         <>
-          {displayPayload && (panelSections?.showLiveStatsBand || panelSections?.showMostReacted) ? (
+          {displayPayload && (panelSections?.showLiveStatsBand || panelSections?.showMostReacted || panelSections?.showWarming) ? (
             <div className="pulse-live-islands">
               {panelSections?.showLiveStatsBand ? (
                 <LiveStatsBand
                   payload={displayPayload}
                   backendUrl={backendUrl}
+                  hubRow={hubInChart}
                   sidebarFill={sidebarSnapped}
                   compact={metricsCompact && !sidebarSnapped}
                   wideDock={resolvedPlacement === 'bottom'}
@@ -2408,6 +2498,7 @@ function OverlayMain({
                   hasVodContext={Boolean(payload?.vodId ?? context.vodId)}
                   coverageTier={coverageTier?.coverageTier ?? null}
                   liveMetadata={coverageTier?.liveMetadata ?? null}
+                  usualViewers={usualViewers}
                   arrivalNote={arrivalNote}
                 />
               ) : null}
@@ -2427,7 +2518,24 @@ function OverlayMain({
                   onPinOffset={handleMostReactedPin}
                   hasVodContext={Boolean(payload?.vodId ?? context.vodId)}
                 />
+              ) : panelSections?.showWarming ? (
+                // Warming waits in Top moments' own spot, at its size (board :16411, 2C).
+                <WarmingState
+                  count={mostReactedHeat?.completedRollupCount ?? 0}
+                  offset={payload?.currentOffsetSeconds ?? 0}
+                  coverageStart={coverageStart}
+                  tracking={payload?.tracking ?? false}
+                  coverageTier={coverageTier?.coverageTier}
+                />
               ) : null}
+
+              <PanelIslands
+                shown={arrange.extras}
+                payload={displayPayload}
+                liveMetadata={coverageTier?.liveMetadata ?? null}
+                backendUrl={backendUrl}
+                onJump={!arrange.arranging && payload?.vodId && payload.streamId === displayPayload.streamId ? jumpToOffset : undefined}
+              />
             </div>
           ) : null}
 
@@ -2443,15 +2551,6 @@ function OverlayMain({
               onCheckVod={() => void refreshVodStatus()}
               onOpenSettings={openInlineSettings}
               onOpenAnalytics={() => openAnalytics()}
-            />
-          ) : null}
-
-          {panelSections?.showWarming ? (
-            <WarmingState
-              count={mostReactedHeat?.completedRollupCount ?? 0}
-              coverageStart={coverageStart}
-              tracking={payload?.tracking ?? false}
-              coverageTier={coverageTier?.coverageTier}
             />
           ) : null}
         </>
@@ -2470,7 +2569,8 @@ function OverlayMain({
             streamId: vodPulse?.streamId,
           }) ?? buildHubAnalyticsUrl(defaultWebAnalyticsBaseUrlForApi(backendUrl))}
           // An orphaned tab can only reload, which the error card above offers.
-          onRetry={error === EXTENSION_RECONNECT_MESSAGE ? undefined : () => void refreshPulse()}
+          busy={retryBusy}
+          onRetry={error === EXTENSION_RECONNECT_MESSAGE ? undefined : () => retryLoad(false)}
         />
       ) : null}
 
@@ -2517,9 +2617,18 @@ function OverlayMain({
 
       {awaitingData && !error && !isVodPage ? (
         <>
+          {slow ? (
+            // Slow at 10 s (board :16411, 1B): a status row on top, Try now on it.
+            <div role="status" className="pulse-slow">
+              <p><b>{t('Still loading')}</b><span>{t('Taking longer than usual.')}</span></p>
+              <button type="button" className="pulse-secondary-btn" aria-busy={retryBusy || undefined} onClick={retryLoad}>
+                {t(retryBusy ? 'Trying…' : 'Try now')}
+              </button>
+            </div>
+          ) : null}
           {sidebarBodyOnly && resolvedPlacement === 'sidebar' ? (
             <PulseSidebarSkeleton hostedBackend={hostedBackend} />
-          ) : (
+          ) : slow ? null : (
             <section className="pulse-state-block">
               <h2 className="pulse-state-title">Loading Pulse</h2>
               <p className="pulse-state-text">
@@ -2529,11 +2638,6 @@ function OverlayMain({
               </p>
             </section>
           )}
-          {loadStallStage ? (
-            <div className="pulse-footer-actions">
-              <button type="button" className="pulse-secondary-button" onClick={() => void refreshPulse()}>Retry</button>
-            </div>
-          ) : null}
         </>
       ) : null}
       <MomentBookmarkToast />
@@ -2543,6 +2647,7 @@ function OverlayMain({
       </div>
       {!sidebarChatOnly ? (
         <PulseActionBar backendUrl={backendUrl} onOpenSettings={toggleSettings} onSettingsIntent={preloadSettingsWindow} menuOpen={menuOpen && !!SettingsView} onArrange={arrange.open} arranging={arrange.arranging}
+          clip={clip} clipOff={clipOff} hubInChart={hubInChart}
           // An unresolved VOD page has only the internal placeholder, which is not a channel: no bookmark.
           onMoments={momentsChannel ? toggleMoments : undefined} onMomentsIntent={preloadMyMoments} momentsOpen={momentsShown}>
           {MyMoments && momentsChannel ? (
@@ -2677,7 +2782,9 @@ function StreamPulseHeader({
   const appearance = useSupporterAppearanceDetails()
   const finish = appearance?.finish ?? null
   const perks = appearance?.perks === true
-  useEffect(() => { onMember?.(perks) }, [perks, onMember])
+  // Early access lends the perks, not the membership: Settings keeps calling it Supporter.
+  const member = perks && appearance?.early !== true
+  useEffect(() => { onMember?.(member) }, [member, onMember])
   const spike = useChatSpike(chat)
   useSpikeTally(chat, stream, spike)
   // Chat's usual speed starts from the panel's last finished minute.
@@ -2693,14 +2800,16 @@ function StreamPulseHeader({
       className="pulse-personal-banner"
       style={headerStyle}
       data-supporter-finish={finish ?? undefined}
-      title={finish ? 'Pulse Supporter' : undefined}
+      title={finish && member ? 'Pulse Supporter' : undefined}
     >
-      <PulseBannerBackdrop value={banner} perks={perks} finish={finish} perMinute={afterglow.perMinute} spikeAt={afterglow.spikeAt} chat={chat} celebrate={celebrate} />
+      {/* Early access keeps the celebration but draws no header light (Aron, 9 Dec). */}
+      <PulseBannerBackdrop value={banner} perks={perks} line={member} finish={finish} perMinute={afterglow.perMinute} spikeAt={afterglow.spikeAt} chat={chat} celebrate={celebrate} />
       <div className={sidebarFill ? 'pulse-banner-copy pulse-header-main-sidebar' : 'pulse-banner-copy pulse-header-main'}>
         <StreamPulseTitleBlock
           title={personalTitle || undefined}
           finish={finish}
           tenure={appearance?.tenure}
+          early={appearance?.early === true}
           paint={appearance?.paint}
           statusLabel={hostedBackend ? (replayLead != null ? 'Replay' : statusLabel) : 'Local dev API'}
           statusTone={hostedBackend ? (replayLead != null || surfaceState === 'offline_recap' ? 'replay' : isLive && surfaceState !== 'error' && surfaceState !== 'loading' ? 'live' : 'idle') : 'local'}
@@ -2747,10 +2856,10 @@ function StreamPulseHeader({
           )}
         </div>
       </div>
-      {/* Change top holds this spot while the top is edited. */}
-      {onSupporter && !perks && !top?.editing ? (
-        <button type="button" className="pulse-quiet-btn pulse-sup-chip" data-supporter-door="header" onClick={onSupporter}>
-          <CrestIcon className="pulse-crest" />Supporter
+      {/* Change top holds this spot while the top is edited. Early access keeps the chip: it lends looks, not the membership. */}
+      {onSupporter && !member && !top?.editing ? (
+        <button type="button" className="pulse-quiet-btn pulse-sup-chip" data-supporter-door="header" aria-label={t('Supporter')} title={t('Supporter')} onClick={onSupporter}>
+          <i className="pulse-mark" aria-hidden="true" />{t('Supporter')}
         </button>
       ) : null}
       {top ? <TopSlotHost {...top} chat={chat} spike={spike} /> : null}
@@ -2765,7 +2874,7 @@ export function startedLead(startedAt: string, now = Date.now()): string | undef
   const seconds = Math.max(0, Math.floor((now - start) / 1000))
   const hours = Math.floor(seconds / 3600)
   const minutes = Math.floor((seconds % 3600) / 60)
-  return `${hours ? `${hours}h ${String(minutes).padStart(2, '0')}m` : `${minutes}m`} · started ${new Date(start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
+  return `${hours ? `${hours}h ${String(minutes).padStart(2, '0')}m` : `${minutes}m`} · ${t('started')} ${clockTime(start)}`
 }
 
 /** Answers that retrying cannot change. */
@@ -2800,7 +2909,9 @@ export function streamLead(startedAt: string | null | undefined, seconds: number
 
 /**
  * Every replay state that is not a chart: loading for at most 20 s, then a
- * plain-language reason, Retry and Open in Analytics. Never a dead end.
+ * plain-language reason, Try now and Open in the Hub. Never a dead end. It
+ * wears the panel's wait and error card (StateCard, board :16411) but stays a
+ * status: a replay still preparing is not an alert.
  */
 function VodPulseStatusCard({
   vodPulse,
@@ -2808,6 +2919,7 @@ function VodPulseStatusCard({
   error,
   vodId,
   analyticsHref,
+  busy,
   onRetry,
 }: {
   vodPulse: ExtensionVodPulseResponse | null
@@ -2815,12 +2927,17 @@ function VodPulseStatusCard({
   error?: string
   vodId?: string | null
   analyticsHref?: string | null
+  busy?: boolean
   onRetry?: () => void
 }) {
   const state = resolveVodPulseState(vodPulse, error, loading)
-  const channel = vodPulse?.channelDisplayName || vodPulse?.channelLogin || 'this channel'
-  // A permanent answer gets no Retry: retrying cannot change it.
+  const channel = vodPulse?.channelDisplayName || vodPulse?.channelLogin || t('this channel')
+  // A permanent answer gets no Try now: retrying cannot change it.
   const permanent = PERMANENT_VOD_STATES.has(vodPulse?.resolutionState ?? '')
+  // Still syncing, or no data yet: a retry this second can't help, so the card
+  // says when to look again (the timeout card's way) and Try now stays quiet.
+  // Nothing re-checks a replay on its own, so the line never promises that.
+  const waiting = state.status === 'syncing' || (state.status === 'missing' && !permanent && vodPulse?.resolutionState !== 'vod_not_found')
   const [title, body] =
     state.status === 'loading'
       ? ['Loading this replay', 'Matching this VOD to the chat we recorded. This usually takes a few seconds; after 20 seconds we stop and tell you why.']
@@ -2833,24 +2950,38 @@ function VodPulseStatusCard({
             ? ['No replay data for this VOD', 'Pulse wasn’t recording this channel’s chat during this stream.']
             : [permanent ? 'No replay data for this VOD' : 'No replay data for this VOD yet', state.reason]
           : state.status === 'error' && state.archiveConflict
-            ? ['We couldn’t match this VOD to a recorded stream', `StreamPulse may not have been following ${channel}’s chat when this was streamed, or Twitch hasn’t finished the archive yet.`]
+            ? ['We couldn’t match this VOD to a recorded stream', t('StreamPulse may not have been following {channel}’s chat when this was streamed, or Twitch hasn’t finished the archive yet.').replace('{channel}', channel)]
             : state.status === 'error'
               ? ['We couldn’t load this replay', state.message]
-              : ['Part of this replay has data', 'Open it in Analytics for the whole stream.']
+              : ['Part of this replay has data', 'Open it in the Hub for the whole stream.']
+  const text = [body && t(body), waiting && t('Try again in a minute.')].filter(Boolean).join(' ')
   const support = [vodId && `vod ${vodId}`, vodPulse?.streamId && `stream ${vodPulse.streamId}`, vodPulse?.resolutionState].filter(Boolean).join(' · ')
-  const [copied, setCopied] = useState(false)
+  // null: not tried; false: the clipboard refused, so the details are shown to select instead.
+  const [copied, setCopied] = useState<boolean | null>(null)
 
   return (
-    <section className={state.status === 'loading' ? 'pulse-vod-state' : 'pulse-vod-state pulse-vod-state-warn'} data-vod-state={state.status} role="status">
-      <h3 className="pulse-vod-state-title" style={{ color: state.status === 'loading' ? '#fafafc' : '#fde68a' }}>{title}</h3>
-      <p className="pulse-state-text" style={{ margin: 0 }}>{body}</p>
+    <section className="pulse-error-block pulse-vod-state" data-vod-state={state.status} role="status">
+      <h3 className="pulse-error-title" data-i={state.status === 'loading' || state.status === 'syncing' ? 'i' : undefined}>{t(title)}</h3>
+      <p className="pulse-state-text">{text}</p>
       {state.status === 'loading' ? null : (
         <>
           <div className="pulse-footer-actions">
-            {onRetry && !permanent ? <button type="button" className="pulse-primary-button" onClick={onRetry}>↻ Retry</button> : null}
-            {analyticsHref ? <a href={analyticsHref} target="_blank" rel="noopener noreferrer" className="pulse-secondary-button pulse-vod-state-link">Open in Analytics ↗</a> : null}
+            {onRetry && !permanent ? <button type="button" className={waiting ? 'pulse-quiet-btn' : 'pulse-secondary-btn'} aria-busy={busy || undefined} onClick={onRetry}>{t(busy ? 'Trying…' : 'Try now')}</button> : null}
+            {analyticsHref ? (
+              <a href={analyticsHref} target="_blank" rel="noopener noreferrer" className="pulse-quiet-btn">
+                {t('Open in the Hub')}<span className="pulse-sr-only"> {t('(opens in a new tab)')}</span><ButtonIcon to="away" />
+              </a>
+            ) : null}
           </div>
-          {support ? <button type="button" className="pulse-vod-state-support" onClick={() => void navigator.clipboard?.writeText(support).then(() => setCopied(true), () => {})}>{copied ? 'Support details copied' : 'Copy support details'}</button> : null}
+          {state.status === 'error' ? <FeedbackButton area="replay" /> : null}
+          {support ? (
+            <>
+              <button type="button" className="pulse-vod-state-support" onClick={() => void (navigator.clipboard ? navigator.clipboard.writeText(support) : Promise.reject(new Error('no clipboard'))).then(() => setCopied(true), () => setCopied(false))}>
+                {t(copied ? 'Support details copied' : copied === false ? 'Couldn’t copy' : 'Copy support details')}
+              </button>
+              {copied === false ? <code className="pulse-vod-state-code">{support}</code> : null}
+            </>
+          ) : null}
         </>
       )}
     </section>
@@ -2904,7 +3035,7 @@ function StreamClipCarousel({ clips, backendUrl, state, onRetry, onSelect }: { c
   }
   return <section className="pulse-clips-section" aria-label="Top clips from this stream" aria-busy={state === 'loading'}>
     <div className="pulse-clips-header">
-      <h3 className="pulse-clips-heading">Top clips <span className="pulse-clips-count">{validClips.length || ''}</span></h3>
+      <h3 className="pulse-clips-heading">{t('Top clips')} <span className="pulse-clips-count">{validClips.length || ''}</span></h3>
       <div className="pulse-clips-controls">
         <button type="button" className="pulse-clip-control" aria-label="Refresh stream clips" title="Refresh stream clips" disabled={state === 'loading'} onClick={onRetry}>↻</button>
         {validClips.length > 1 && <>
@@ -2913,7 +3044,8 @@ function StreamClipCarousel({ clips, backendUrl, state, onRetry, onSelect }: { c
         </>}
       </div>
     </div>
-    {!validClips.length && <p role="status" className="pulse-state-text">{state === 'loading' ? 'Loading stream clips...' : state === 'error' ? 'Clips could not be loaded. Try refreshing.' : 'No clips available for this stream yet.'}</p>}
+    {!validClips.length && <p role="status" className="pulse-state-text">{t(state === 'loading' ? 'Loading stream clips...' : state === 'error' ? 'Clips could not be loaded. Try refreshing.' : 'No clips available for this stream yet.')}</p>}
+    {state === 'error' ? <FeedbackButton area="clips" /> : null}
     <div ref={rail} className="pulse-clips-rail" tabIndex={validClips.length ? 0 : -1} aria-label="Stream clips carousel" onScroll={updatePosition}
       onKeyDown={event => { if (event.target === event.currentTarget && ['ArrowLeft', 'ArrowRight'].includes(event.key)) { event.preventDefault(); move(event.key === 'ArrowLeft' ? -1 : 1) } }}>
       {validClips.map(clip => <div key={clip.id}><ClipSpikeCard clip={clip} backendUrl={backendUrl} onSelect={onSelect} /></div>)}
@@ -2998,7 +3130,7 @@ function SidebarHeaderBar({
           window.setTimeout(() => setCollapseLabel(readTwitchCollapseLabel()), 120)
         }}
       >
-        <PanelCollapseIcon />
+        <span className="pulse-collapse-icon" aria-hidden="true" />
       </button>
       <PulseSidebarTabs active={active} onChange={onChange} compact />
       <button
@@ -3019,139 +3151,181 @@ function SidebarHeaderBar({
           window.setTimeout(() => setChattersOpen(isTwitchChattersOpen()), 120)
         }}
       >
-        <ChattersIcon />
+        <span className="pulse-chatters-icon" aria-hidden="true" />
       </button>
     </div>
   )
 }
 
-function PanelCollapseIcon() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-      <rect x="2.5" y="4" width="7.5" height="10" rx="1.5" stroke="currentColor" strokeWidth="1.5" />
-      <path d="M12.5 9H15.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-      <path
-        d="M14.5 7 16.5 9 14.5 11"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  )
-}
-
-function ChattersIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-      <path d="M5.5 7a2.25 2.25 0 1 0 0-4.5A2.25 2.25 0 0 0 5.5 7Zm5 0a2.25 2.25 0 1 0 0-4.5A2.25 2.25 0 0 0 10.5 7ZM2 12.25c0-1.933 1.567-3.5 3.5-3.5s3.5 1.567 3.5 3.5H2Zm5 0c0-1.567 1.015-2.896 2.422-3.364A3.49 3.49 0 0 0 10.5 8c.96 0 1.83.388 2.458 1.014A3.49 3.49 0 0 0 10.5 12.25H7Z" />
-    </svg>
-  )
-}
-
 function WarmingState({
   count,
+  offset,
   coverageStart = 0,
   tracking = true,
   coverageTier,
 }: {
   count: number
+  /** The stream's offset now, so the minute being counted fills on its real clock. */
+  offset: number
   coverageStart?: number
   tracking?: boolean
   coverageTier?: string
 }) {
-  const statusLabel = coverageTierStatusLabel(coverageTier, tracking)
-  if (statusLabel === 'Viewer counts only') {
-    return (
-      <section className="pulse-state-block">
-        <h2 className="pulse-state-title">{statusLabel}</h2>
-        <p className="pulse-state-text">
-          Viewer counts may still update, but Pulse isn’t reading this channel’s chat, so there are no moments.
-        </p>
-      </section>
-    )
-  }
-
-  const progress = Math.min(1, count / LIVE_HEAT_MIN_COMPLETED_ROLLUPS)
-  const lateTracking = coverageStart > PULSE_STREAM_START_TOLERANCE_SEC
-  const firstMinutePending = count === 0
+  const viewerOnly = coverageTierStatusLabel(coverageTier, tracking) === 'Viewer counts only'
+  // The minute being counted fills with the stream's real minute, then holds
+  // full until the minute lands; its start is fixed for that minute.
+  const fillDelay = useMemo(() => `-${offset % 60}s`, [count])
   return (
-    <section className="pulse-state-block">
-      <h2 className="pulse-state-title">{statusLabel}</h2>
-      <p className="pulse-state-text">
-        {firstMinutePending
-          ? 'Chat is counted once a minute. The chart and Top Moments fill in on their own.'
-          : lateTracking
-            ? `StreamPulse is tracking this broadcast (${formatMomentOffset(coverageStart)} in). Top Moments unlock after ${LIVE_HEAT_MIN_COMPLETED_ROLLUPS} full minutes of chat.`
-            : `Collecting chat and emote activity. Top Moments unlock after ${LIVE_HEAT_MIN_COMPLETED_ROLLUPS} completed minutes.`}
-      </p>
-      <div className="pulse-shimmer pulse-progress-track"><span className="pulse-progress-fill" style={{ width: `${progress * 100}%` }} /></div>
-      <p className="pulse-warming-count">{count} / {LIVE_HEAT_MIN_COMPLETED_ROLLUPS} minutes collected · updates automatically</p>
-    </section>
+    <PulseSectionCard
+      className="pulse-moments-island"
+      title={TOP_MOMENTS_TITLE}
+      titleAction={(
+        <span className="pulse-wm-n" role="status">
+          {viewerOnly ? t('Viewer counts only') : t('{minutes} min to go').replace('{minutes}', String(LIVE_HEAT_MIN_COMPLETED_ROLLUPS - count))}
+        </span>
+      )}
+    >
+      {viewerOnly ? (
+        <p className="pulse-wm-tx">Viewer counts may still update, but Pulse isn’t reading this channel’s chat, so there are no moments.</p>
+      ) : (
+        <div className="pulse-wm">
+          <div className="pulse-wm-ticks" style={{ '--d': fillDelay } as CSSProperties} aria-hidden="true">
+            {[0, 1, 2, 3, 4].map(i => <i key={i} className={i < count ? 'f' : i === count ? 'c' : undefined} />)}
+          </div>
+          <p className="pulse-wm-tx">
+            {coverageStart > PULSE_STREAM_START_TOLERANCE_SEC ? `Tracking from ${formatMomentOffset(coverageStart)} in. ` : ''}
+            Opens after {LIVE_HEAT_MIN_COMPLETED_ROLLUPS} minutes of chat.
+          </p>
+          <div className="pulse-wm-rows" aria-hidden="true"><i /><i /></div>
+        </div>
+      )}
+    </PulseSectionCard>
   )
 }
+
+type PollStore = Pick<LivePollController, 'getSnapshot' | 'subscribe'>
+const noPoll = () => () => {}
+
+/**
+ * The live poll's own next try, never a second timer: [seconds left, share of
+ * the wait left], [0, 0] while it tries, or null when nothing will retry.
+ */
+function useRetryIn(store?: PollStore): [number, number] | null {
+  const snap = useSyncExternalStore(store?.subscribe ?? noPoll, () => store?.getSnapshot())
+  const at = snap?.phase === 'retrying' || snap?.phase === 'scheduled' ? snap.nextScheduledAt : null
+  const [, tick] = useState(0)
+  useEffect(() => {
+    if (!at) return
+    const id = setInterval(() => tick(n => n + 1), 1000)
+    return () => clearInterval(id)
+  }, [at])
+  if (snap?.phase === 'refreshing') return [0, 0]
+  if (!at) return null
+  const left = Math.max(0, at - Date.now())
+  return [Math.ceil(left / 1000), left / (at - (snap!.lastAttemptAt ?? at - left) || 1)]
+}
+
+const retryText = ([seconds]: [number, number]) => {
+  // The number stays bold wherever a language puts it.
+  const [before, after] = t('Trying again in {seconds} s').split('{seconds}')
+  return seconds ? <>{before}<b>{seconds}</b>{after}</> : t('Trying now…')
+}
+const clockTime = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 
 /** The header's channel link, only when the channel has a page to open. */
 function channelLink(name: string, href: string | null): { name: string; href: string } | undefined {
   return href ? { name, href } : undefined
 }
 
-function BackendError({ backendUrl, error, onRetry, onSettings, onBackToChat }: {
+function BackendError({ backendUrl, error, busy, poll, onRetry, onSettings, onBackToChat }: {
   backendUrl: string
   error?: string
+  busy: boolean
+  poll?: PollStore
   onRetry: () => void
   onSettings: () => void
   /** Shows Chat again for this visit. Absent where there is no Chat tab. */
   onBackToChat?: () => void
 }) {
+  const retry = useRetryIn(poll)
   // A disconnected tab is not an unreachable backend. Retrying and opening
   // settings both go through the same dead port, so a reload is the only thing
   // worth offering.
   if (error === EXTENSION_RECONNECT_MESSAGE) {
     return (
-      <section className="pulse-error-block">
-        <h2 className="pulse-error-title">Extension disconnected</h2>
-        <p className="pulse-state-text">This tab lost its connection to StreamPulse, which happens whenever the extension updates or reloads. Refreshing the page reconnects it.</p>
-        <div className="pulse-footer-actions">
-          <button type="button" className="pulse-secondary-button" onClick={() => window.location.reload()}>Reload page</button>
-        </div>
-      </section>
+      <StateCard
+        tone="i"
+        title={t('StreamPulse updated')}
+        text={`${buildChange.note ?? t('Reload this tab to reconnect.')} ${t('Chat keeps working.')}`}
+      >
+        <ReloadButton />
+      </StateCard>
     )
   }
   // A hosted viewer can't fix an outage in Settings, so the second way out is
   // back to chat, as on the Not charted card; the floating panel has no Chat
-  // tab, so it keeps Retry alone. An own stack keeps Open settings, since its
-  // fix may be the backend URL.
+  // tab, so it keeps Try now alone. An own stack keeps Open settings, since its
+  // fix may be the backend URL. The countdown is the live poll's own retry.
   const hosted = isHostedBackendUrl(backendUrl)
   return (
-    <section className="pulse-error-block">
-      <h2 className="pulse-error-title">Can&apos;t reach StreamPulse</h2>
-      <p className="pulse-state-text">
-        {hosted
-          ? 'StreamPulse isn’t responding right now. Try again in a minute.'
-          : `No response from ${backendUrl}.`}
-      </p>
-      <div className="pulse-footer-actions">
-        <button type="button" className="pulse-secondary-button" onClick={onRetry}>Retry</button>
-        {!hosted ? (
-          <button type="button" className="pulse-text-button-large" onClick={onSettings}>Open settings</button>
-        ) : onBackToChat ? (
-          <button type="button" className="pulse-text-button-large" onClick={onBackToChat}>Back to chat</button>
-        ) : null}
-      </div>
-    </section>
+    <StateCard
+      title={t('StreamPulse isn’t answering')}
+      text={hosted
+        ? `${t('Chat and the stream aren’t affected.')} ${t(retry ? 'Pulse comes back on its own.' : 'Try again in a minute.')}`
+        : t('No response from {url}.').replace('{url}', backendUrl)}
+      after={retry || hosted ? (
+        <div className="pulse-retry-in">
+          <p>
+            <span>{retry ? retryText(retry) : null}</span>
+            <FeedbackButton area="panel" />
+            {hosted ? (
+              <a className="pulse-link-btn" href={STATUS_URL} target="_blank" rel="noopener noreferrer">
+                {t('Status')}<span className="pulse-sr-only"> {t('(opens in a new tab)')}</span><ButtonIcon to="away" />
+              </a>
+            ) : null}
+          </p>
+          {retry ? <i className="pulse-retry-bar"><i style={{ transform: `scaleX(${retry[1]})` }} /></i> : null}
+        </div>
+      ) : null}
+    >
+      <button type="button" className="pulse-secondary-btn" aria-busy={busy || undefined} onClick={onRetry}>{t(busy ? 'Trying…' : 'Try now')}</button>
+      {!hosted ? (
+        <button type="button" className="pulse-quiet-btn" onClick={onSettings}>{t('Open settings')}<ButtonIcon to="stay" /></button>
+      ) : onBackToChat ? (
+        <button type="button" className="pulse-quiet-btn" onClick={onBackToChat}>{t('Back to chat')}<ButtonIcon to="stay" /></button>
+      ) : null}
+    </StateCard>
   )
 }
 
-function PulseRefreshError({ error, onRetry }: { error: string; onRetry: () => void }) {
-  // An orphaned tab keeps its last chart, but Retry goes through a dead port.
+function PulseRefreshError({ error, at, busy, poll, onRetry }: {
+  error: string
+  /** When the chart on screen last came back clean; 0 when unknown. */
+  at: number
+  busy: boolean
+  poll?: PollStore
+  onRetry: () => void
+}) {
+  const retry = useRetryIn(poll)
+  // An orphaned tab keeps its last chart, but Try now goes through a dead port.
   const reconnect = error === EXTENSION_RECONNECT_MESSAGE
+  const known = reconnect ? null : formatPulseApiError(error)
+  // The site's outage words. A failed refresh doesn't say whether the backend
+  // recorded, so the chart is left as it is (Unknown, not "Not recorded").
   return (
-    <div role="status" className="pulse-refresh-error">
-      <span>{formatPulseApiError(error) ?? 'The latest Pulse refresh failed; showing the last good data.'}</span>
-      <button type="button" className="pulse-text-button-large" onClick={reconnect ? () => window.location.reload() : onRetry}>
-        {reconnect ? 'Reload page' : 'Retry'}
-      </button>
+    <div className="pulse-refresh-error">
+      <p role="status" data-i={known ? undefined : 'p'}>
+        {known ?? (at ? t('Live updates paused · showing {time}').replace('{time}', clockTime(at)) : t('Live updates paused'))}
+      </p>
+      {!reconnect ? <FeedbackButton area="chart" /> : null}
+      <div>
+        <span>{reconnect ? (buildChange.note ?? t('Reload this tab to reconnect.')) : retry ? retryText(retry) : null}</span>
+        {reconnect ? (
+          <button type="button" className="pulse-quiet-btn" onClick={reloadPage}>{t('Reload page')}</button>
+        ) : (
+          <button type="button" className="pulse-quiet-btn" aria-busy={busy || undefined} onClick={onRetry}>{t(busy ? 'Trying…' : 'Try now')}</button>
+        )}
+      </div>
     </div>
   )
 }

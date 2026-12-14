@@ -57,6 +57,9 @@ export const COMMUNITY_LINKS = {
   discord: SITE_URLS.discord,
 } as const
 
+/** Public source repository, separate from the portal routes. */
+export { GITHUB_REPO_URL } from './siteUrls.ts'
+
 /**
  * Help and status pages, written once in `siteUrls.ts` (the panel reads them
  * there). Fixed production pages: the "?" links beside settings open a section

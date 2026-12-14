@@ -1,40 +1,61 @@
 // @ts-nocheck -- ported unchanged in substance from the reviewed looks board
 // (artifacts/extension-polish-audit-20261126/looks). Its typed boundary is
 // src/shared/wallpaperContract.ts, reached only through ./index.ts.
-/* ---------- Shelf: Pixel & retro. A pixel city, synthwave, pixel peaks, an arcade starfield, a dithered sunset, a lava lamp. Ported from the reviewed looks board. ---------- */
+/* ---------- Shelf: Pixel & retro. A pixel city (and Emote City, built from chat), synthwave, pixel peaks, an arcade starfield, a dithered sunset, a lava lamp. Ported from the reviewed looks board. ---------- */
+import { WALLPAPER_REPAINT_EVENT } from '../../shared/wallpaperContract.ts';
+
 export function install(WP) {
   const { mixc, css, sstep, lut, stars, darkFoot, pix, bayer, dith } = WP.H;
   const WHITE = [255, 255, 255], BLACK = [0, 0, 0], WIN = [255, 212, 140];
-  /* A pixel buffer: set (with optional alpha), rect, get, then put into the small canvas. */
+  /* A pixel buffer: set (with optional alpha), rect, get, then put into the small canvas. d is its pixels. */
   function buf(pw, ph) {
     const d = new Uint8ClampedArray(pw * ph * 4);
-    const set = (x, y, c, a = 1) => { x |= 0; y |= 0; if (x < 0 || y < 0 || x >= pw || y >= ph) return; const i = (y * pw + x) * 4; for (let q = 0; q < 3; q++) d[i + q] = a >= 1 ? c[q] : d[i + q] + (c[q] - d[i + q]) * a; d[i + 3] = 255; };
+    const set = (x, y, c, a = 1) => { x |= 0; y |= 0; if (x < 0 || y < 0 || x >= pw || y >= ph || a <= 0) return; const i = (y * pw + x) * 4; for (let q = 0; q < 3; q++) d[i + q] = a >= 1 ? c[q] : d[i + q] + (c[q] - d[i + q]) * a; d[i + 3] = 255; };
     const rect = (x, y, w, h, c) => { for (let j = y | 0; j < y + h; j++) for (let i = x | 0; i < x + w; i++) set(i, j, c); };
     const get = (x, y) => { x = Math.max(0, Math.min(pw - 1, x | 0)); y = Math.max(0, Math.min(ph - 1, y | 0)); const i = (y * pw + x) * 4; return [d[i], d[i + 1], d[i + 2]]; };
     const disc = (cx, cy, r, c, test) => { for (let y = Math.floor(cy - r); y <= cy + r; y++) for (let x = Math.floor(cx - r); x <= cx + r; x++) { const dx = x + .5 - cx, dy = y + .5 - cy; if (dx * dx + dy * dy <= r * r && (!test || test(x, y, dx, dy))) set(x, y, typeof c === 'function' ? c(x, y, dx, dy) : c); } };
-    return { set, rect, get, disc, put: pg => pg.putImageData(new ImageData(d, pw, ph), 0, 0) };
+    return { d, set, rect, get, disc, put: pg => pg.putImageData(new ImageData(d, pw, ph), 0, 0) };
   }
+  /* Pixel city's sky, stars, moon and its first n rows of buildings (3: all of them). on(row, x, w, top, box, colour) sees each building. */
+  function back(B, P, rnd, pw, H, base, n, on) {
+    const sky = [P.sky, mixc(P.sky, P.a, .5), P.a, mixc(P.a, P.b, .5)];
+    for (let y = 0; y < base; y++) for (let x = 0; x < pw; x++) B.set(x, y, dith(sky, (y / base) ** 1.5, x, y));
+    for (let i = 0; i < pw * base / 45; i++) { const x = rnd() * pw, y = rnd() * base * .7, c = mixc(WHITE, P.c, .4), a = .35 + .65 * rnd(); B.set(x, y, c, a); if (a > .93) { B.set(x - 1, y, c, .45); B.set(x + 1, y, c, .45); B.set(x, y - 1, c, .45); B.set(x, y + 1, c, .45); } }
+    const mr = Math.max(3, pw * .055), mx = pw * (.7 + .15 * rnd()), my = H * .15; B.disc(mx, my, mr + 2, mixc(P.a, P.c, .15), (x, y) => bayer(x, y) < .4); B.disc(mx, my, mr, mixc(P.c, WHITE, .55), (x, y, dx, dy) => (dx + mr * .5) ** 2 + (dy - mr * .2) ** 2 > (mr * .9) ** 2);
+    const layers = [[mixc(mixc(P.a, P.b, .3), P.sky, .15), .2, .46, 0], [mixc(P.sky, P.a, .55), .14, .36, .2], [mixc(P.sky, BLACK, .35), .08, .27, .34]].slice(0, n);
+    layers.forEach(([col, h0, h1, lit], li) => {
+      let x = -((rnd() * 6) | 0);
+      while (x < pw) {
+        const bw = 5 + ((rnd() * 11) | 0), bh = Math.round(H * (h0 + (h1 - h0) * rnd() ** 1.3)), top = base - bh; B.rect(x, top, bw, bh, col);
+        const box = rnd() < .3; if (box) { B.rect(x + 2, top - 3, bw - 4, 3, col); }
+        if (rnd() < .28) { const ax = x + (bw >> 1), al = 3 + ((rnd() * 5) | 0); B.rect(ax, top - al, 1, al, col); if (lit > .3) B.set(ax, top - al - 1, [255, 80, 90]); }
+        if (lit) for (let wy = top + 2; wy < base - 2; wy += 3) for (let wx = x + 1; wx < x + bw - 1; wx += 2) { const r = rnd(); if (r < lit) B.set(wx, wy, mixc(WIN, P.c, .25 + .3 * rnd()), .55 + .45 * rnd()); else if (r < lit + .2) B.set(wx, wy, mixc(col, P.a, .5)); }
+        on?.(li, x, bw, top, box, col);
+        x += bw + (rnd() < .25 ? 1 : 0);
+      }
+    });
+  }
+
+  /* Emote City's drawing is its own script on Twitch (./city.ts, content/wallpaper-city.js), asked for (WP.ask) the first time
+     it draws; extension pages hand it over at once. Till then: its sky, stars and moon alone, the same as it will draw them,
+     and each canvas that drew that paints again when it arrives, and says so, so the panel reads its frost again. */
+  const WINTER = { sky: [4, 7, 15], a: [16, 35, 71], b: [59, 109, 176], c: [219, 234, 254] };
+  let city = null, asked = 0;
+  WP.city = make => {
+    if (city) return;
+    city = make(WP, buf, back, WINTER); WP.epoch++;
+    for (const el of WP.wait) if (el.isConnected) try { if (WP.paintInto(el, ...el.__p)) el.dispatchEvent(new Event(WALLPAPER_REPAINT_EVENT)); } catch { /* drawn again on its next paint */ }
+    WP.wait.clear();
+  };
+  const ask = () => { if (asked || !WP.ask) return; asked = 1; Promise.resolve().then(WP.ask).catch(() => {}).then(() => { if (!city) asked = 0; }); };
 
   WP.add('retro', {
     pcity: { n: 'Pixel city', d: 'A skyline at night, every window a pixel', p: 'none', grain: 0,
       draw(g, C) {
         const { P, rnd, N } = C;
         pix(g, C, 3, (pg, pw, ph) => {
-          const B = buf(pw, ph), H = Math.min(ph, pw * 1.35), base = Math.round(H * .64), sky = [P.sky, mixc(P.sky, P.a, .5), P.a, mixc(P.a, P.b, .5)];
-          for (let y = 0; y < base; y++) for (let x = 0; x < pw; x++) B.set(x, y, dith(sky, (y / base) ** 1.5, x, y));
-          for (let i = 0; i < pw * base / 45; i++) { const x = rnd() * pw, y = rnd() * base * .7, c = mixc(WHITE, P.c, .4), a = .35 + .65 * rnd(); B.set(x, y, c, a); if (a > .93) { B.set(x - 1, y, c, .45); B.set(x + 1, y, c, .45); B.set(x, y - 1, c, .45); B.set(x, y + 1, c, .45); } }
-          const mr = Math.max(3, pw * .055), mx = pw * (.7 + .15 * rnd()), my = H * .15; B.disc(mx, my, mr + 2, mixc(P.a, P.c, .15), (x, y) => bayer(x, y) < .4); B.disc(mx, my, mr, mixc(P.c, WHITE, .55), (x, y, dx, dy) => (dx + mr * .5) ** 2 + (dy - mr * .2) ** 2 > (mr * .9) ** 2);
-          const layers = [[mixc(mixc(P.a, P.b, .3), P.sky, .15), .2, .46, 0], [mixc(P.sky, P.a, .55), .14, .36, .2], [mixc(P.sky, BLACK, .35), .08, .27, .34]];
-          for (const [col, h0, h1, lit] of layers) {
-            let x = -((rnd() * 6) | 0);
-            while (x < pw) {
-              const bw = 5 + ((rnd() * 11) | 0), bh = Math.round(H * (h0 + (h1 - h0) * rnd() ** 1.3)), top = base - bh; B.rect(x, top, bw, bh, col);
-              if (rnd() < .3) { B.rect(x + 2, top - 3, bw - 4, 3, col); }
-              if (rnd() < .28) { const ax = x + (bw >> 1), al = 3 + ((rnd() * 5) | 0); B.rect(ax, top - al, 1, al, col); if (lit > .3) B.set(ax, top - al - 1, [255, 80, 90]); }
-              if (lit) for (let wy = top + 2; wy < base - 2; wy += 3) for (let wx = x + 1; wx < x + bw - 1; wx += 2) { const r = rnd(); if (r < lit) B.set(wx, wy, mixc(WIN, P.c, .25 + .3 * rnd()), .55 + .45 * rnd()); else if (r < lit + .2) B.set(wx, wy, mixc(col, P.a, .5)); }
-              x += bw + (rnd() < .25 ? 1 : 0);
-            }
-          }
+          const B = buf(pw, ph), H = Math.min(ph, pw * 1.35), base = Math.round(H * .64);
+          back(B, P, rnd, pw, H, base, 3);
           /* The river: the city upside down, broken by ripples, fading into the dark. */
           for (let y = base; y < ph; y++) {
             const k = y - base, src = base - 1 - Math.round(k * 1.15), fade = Math.max(0, 1 - k / (base * .9));
@@ -45,6 +66,18 @@ export function install(WP) {
           }
           B.put(pg);
         });
+      } },
+
+    ecity: { n: 'Emote City', d: "Pixel city built from this stream's chat, its emotes lit up as signs on the roofs", p: 'none', grain: 0, flat: 1, e: 1, mv: 1, chat: 1, wi: 1,
+      draw(g, C) {
+        if (city) return city.draw(g, C);
+        C.hint.wait = 1; ask();
+        pix(g, C, 3, (pg, pw, ph) => { const B = buf(pw, ph), H = Math.min(ph, pw * 1.35); back(B, C.winter ? WINTER : C.P, C.rnd, pw, H, Math.round(H * .64), 0); B.put(pg); });
+      },
+      /* Its moving layer starts the city's own once it has arrived (the repaint kicks it). */
+      fx(env) {
+        let f = null; const F = () => f || (city && (f = city.fx(env)));
+        return { step(...a) { F()?.step(...a); }, draw(g) { F()?.draw(g); }, settled: () => !F() || F().settled(), still() {} };
       } },
 
     synth: { n: 'Synthwave', d: 'A grid running out to a striped sun', p: 'halo', grain: .8,

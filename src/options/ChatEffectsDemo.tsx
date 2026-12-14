@@ -3,10 +3,11 @@ import {
   CHAT_EFFECTS_KEY,
   CHAT_EFFECT_COLOURS,
   CHAT_EFFECT_MOTIONS,
-  DEFAULT_CHAT_EFFECTS,
-  getChatEffectsEnabled,
+  chatEffectsMode,
+  getChatEffectsMode,
   type ChatEffectColour,
   type ChatEffectMotion,
+  type ChatEffectsMode,
 } from '../shared/chatEffects.ts'
 import { CHAT_EFFECTS_STYLE_ID, chatEffectsCss, decorateLine, type ChatEffectPlay } from '../content/chatEffectsDom.ts'
 import { BUTTON_RESULT_MS } from '../ui/buttonSet.ts'
@@ -26,6 +27,7 @@ const COLOURS = Object.keys(CHAT_EFFECT_COLOURS) as ChatEffectColour[]
 /** Shown where "Copied" goes when the clipboard refuses and the text is selected instead. */
 export const COPY_BY_HAND = 'Press Ctrl+C (⌘C on Mac) to copy'
 const OFF_NOTE = 'Effects are off in your chat, so you see messages as typed.'
+const COLOURS_NOTE = 'Colours only is on, so your chat shows the colour without the motion.'
 
 /** What to type: the colour, then the motion, each with a colon, then the message. */
 export function chatEffectText(colour: ChatEffectColour | null, motion: ChatEffectMotion | null, message = SAMPLE_MESSAGE): string {
@@ -51,13 +53,13 @@ export function renderSampleLine(doc: Document, text: string, play: ChatEffectPl
   return line
 }
 
-function useChatEffectsOn(): boolean {
-  const [on, setOn] = useState(DEFAULT_CHAT_EFFECTS)
+function useChatEffectsMode(): ChatEffectsMode {
+  const [mode, setMode] = useState<ChatEffectsMode>('all')
   useEffect(() => {
     let mounted = true
-    void getChatEffectsEnabled().then(value => { if (mounted) setOn(value) })
+    void getChatEffectsMode().then(value => { if (mounted) setMode(value) })
     const changed = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
-      if (area === 'sync' && CHAT_EFFECTS_KEY in changes) setOn(changes[CHAT_EFFECTS_KEY].newValue !== false)
+      if (area === 'sync' && CHAT_EFFECTS_KEY in changes) setMode(chatEffectsMode(changes[CHAT_EFFECTS_KEY].newValue))
     }
     chrome.storage?.onChanged?.addListener(changed)
     return () => {
@@ -65,7 +67,7 @@ function useChatEffectsOn(): boolean {
       chrome.storage?.onChanged?.removeListener(changed)
     }
   }, [])
-  return on
+  return mode
 }
 
 function useReducedMotion(): boolean {
@@ -105,7 +107,7 @@ export function ChatEffectsDemo() {
   const [motion, setMotion] = useState<ChatEffectMotion | null>('wave')
   const [picks, setPicks] = useState(0)
   const [result, setResult] = useState<'idle' | 'copied' | 'manual'>('idle')
-  const on = useChatEffectsOn()
+  const mode = useChatEffectsMode()
   const reduced = useReducedMotion()
   const lineHost = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLInputElement>(null)
@@ -154,18 +156,18 @@ export function ChatEffectsDemo() {
     }
   }
 
-  const note = !on
+  const note = mode === 'off'
     ? OFF_NOTE
     : reduced
       ? 'Reduced motion is on, so you see the colour only.'
-      : null
+      : mode === 'colours' ? COLOURS_NOTE : null
 
   return (
     <div className="pulse-fx-demo" data-chat-effects-demo>
       <p className="pulse-fx-how">Start your message with a colour, a motion or both, like <code>gold:wave: GG</code>.</p>
-      {/* Never a plain "GG": clearing the last pick lands on the first effect. */}
-      <Chips label="Colour" options={COLOURS} value={colour} onPick={next => pick(() => setColour(next ?? (motion ? null : COLOURS[0])))} dot={colourDot} />
-      <Chips label="Motion" options={CHAT_EFFECT_MOTIONS} value={motion} onPick={next => pick(() => { setMotion(next); if (!next && !colour) setColour(COLOURS[0]) })} />
+      {/* Never a plain "GG": clearing the last pick lands on the first effect. whisper's grey replaces a colour, so picking one clears the other. */}
+      <Chips label="Colour" options={COLOURS} value={colour} onPick={next => pick(() => { setColour(next ?? (motion ? null : COLOURS[0])); if (next && motion === 'whisper') setMotion(null) })} dot={colourDot} />
+      <Chips label="Motion" options={CHAT_EFFECT_MOTIONS} value={motion} onPick={next => pick(() => { setMotion(next); if (next === 'whisper' || (!next && !colour)) setColour(next ? null : COLOURS[0]) })} />
       <div className="pulse-fx-sample">
         <span className="pulse-fx-sample-label">Sample</span>
         <div ref={lineHost} className="pulse-fx-sample-line" data-chat-effects-sample />

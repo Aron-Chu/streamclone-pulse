@@ -9,7 +9,7 @@ import { sendBackgroundMessage } from '../src/content/bridge.ts'
 import type { TwitchPageContext } from '../src/content/twitch.ts'
 import type { ExtensionVodPulseResponse } from '../src/types/vodPulseTypes.ts'
 import { vodPulseToChannelPayload } from '../src/vod/vodPulseToChannelPayload.ts'
-import { MOMENT_ARRIVAL_STORAGE_KEY, resetMomentArrivalPage } from '../src/shared/momentArrival.ts'
+import { MOMENT_ARRIVAL_STORAGE_KEY, rememberMomentArrival, resetMomentArrivalPage } from '../src/shared/momentArrival.ts'
 import liveReady from './e2e/fixtures/api/pulse-live-ready.json'
 
 vi.mock('../src/content/bridge.ts', () => ({
@@ -118,6 +118,42 @@ describe('board E: a Watch link lands on its moment', () => {
     expect(card()?.getAttribute('aria-label')).toMatch(/^Selected moment at (about )?1:06:/)
     // Read once: a reload of this tab does not land here again.
     expect(local.has(MOMENT_ARRIVAL_STORAGE_KEY)).toBe(false)
+  })
+
+  it('records a trusted Watch arrival even when its analytics chart has no minutes', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] })
+    const send = vi.fn(async (m: { action: string }) => m.action === 'status' ? { enabled: true, epoch: 7 } : { ok: true })
+    chrome.runtime.sendMessage = send as unknown as typeof chrome.runtime.sendMessage
+    Object.defineProperty(document, 'hidden', { configurable: true, value: false })
+    const video = document.createElement('video')
+    let time = 120
+    let source = ''
+    Object.defineProperties(video, {
+      currentSrc: { get: () => source }, currentTime: { get: () => time },
+      paused: { value: false }, readyState: { value: 4 },
+    })
+    document.body.append(video)
+    try {
+      await rememberMomentArrival({ vodId: VOD_ID, offsetSeconds: 125, vodSecond: 120, vodOriginDeltaSeconds: 5,
+        source: 'library', login: 'fixturechan', title: 'Synthetic moment' })
+      const vod = finishedVod()
+      await open({ ...vod, timeline: { ...vod.timeline!, points: [] } })
+      await act(async () => { await vi.advanceTimersByTimeAsync(1_000) })
+      expect(send).not.toHaveBeenCalled()
+      source = 'blob:synthetic-vod'
+      for (let i = 0; i < 25; i++) {
+        time += .5
+        await act(async () => { await vi.advanceTimersByTimeAsync(500) })
+      }
+      expect(chip()).toBeNull()
+      expect(send.mock.calls.filter(([m]) => m.action === 'record')).toHaveLength(1)
+      expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ reference: expect.objectContaining({
+        channel: 'fixturechan', vodId: VOD_ID, offsetSeconds: 125, vodOriginDeltaSeconds: 5,
+      }) }))
+    } finally {
+      video.remove()
+      vi.useRealTimers()
+    }
   })
 
   it('unlocks with ×', async () => {

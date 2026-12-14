@@ -1,3 +1,4 @@
+import { t } from './uiText.ts'
 import type { SidebarTab } from '../shared/storage.ts'
 
 export interface PulseSidebarTabsProps {
@@ -28,7 +29,7 @@ export function PulseSidebarTabs({
         onClick={demoMode ? undefined : () => onChange?.('chat')}
         tabIndex={demoMode ? -1 : 0}
       >
-        Chat
+        {t('Chat')}
       </button>
       <button
         type="button"

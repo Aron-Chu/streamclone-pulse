@@ -91,6 +91,15 @@ describe('the arrival note', () => {
     expect(items.has(MOMENT_ARRIVAL_STORAGE_KEY)).toBe(true)
   })
 
+  it('goes once old, even when another VOD opens, so no title stays behind', async () => {
+    const { items } = stubStorage()
+    await rememberMomentArrival({ vodId: VOD_ID, offsetSeconds: 60, source: 'panel', title: 'Big laugh' })
+    const stored = items.get(MOMENT_ARRIVAL_STORAGE_KEY) as { savedAtMs: number }
+
+    expect(await takeMomentArrival('111', stored.savedAtMs + MOMENT_ARRIVAL_TTL_MS + 1)).toBeNull()
+    expect(items.has(MOMENT_ARRIVAL_STORAGE_KEY)).toBe(false)
+  })
+
   it('writes nothing without a VOD or a second', async () => {
     const { local } = stubStorage()
     await rememberMomentArrival({ vodId: null, offsetSeconds: 60, source: 'library' })
@@ -121,6 +130,19 @@ describe('the arrival note', () => {
     await rememberMomentArrival({ vodId: VOD_ID, offsetSeconds: 600, source: 'library' })
 
     expect((await takeMomentArrival(VOD_ID))?.source).toBe('library')
+  })
+
+  it('keeps private links outside the shared arrival storage', async () => {
+    const { items, local } = stubStorage()
+    await rememberMomentArrival({ vodId: VOD_ID, offsetSeconds: 600, source: 'library' })
+    vi.stubGlobal('chrome', { extension: { inIncognitoContext: true }, storage: { local } })
+    resetMomentArrivalPage('https://www.twitch.tv/videos/' + VOD_ID + '?t=120s')
+
+    await rememberMomentArrival({ vodId: VOD_ID, offsetSeconds: 120, source: 'panel' })
+    expect(local.set).toHaveBeenCalledTimes(1)
+    expect((await takeMomentArrival(VOD_ID))?.source).toBe('link')
+    expect(local.get).not.toHaveBeenCalled()
+    expect(items.has(MOMENT_ARRIVAL_STORAGE_KEY)).toBe(true)
   })
 
   it('still uses the link when storage throws', async () => {

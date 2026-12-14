@@ -59,6 +59,6 @@ describe('useReducedTransparency', () => {
   })
 
   it('says why in one plain line', () => {
-    expect(SOLID_CARDS_NOTE).toBe('Your computer’s transparency effects are off, so cards stay solid.')
+    expect(SOLID_CARDS_NOTE).toBe('Your computer’s transparency effects are off, so islands stay solid.')
   })
 })

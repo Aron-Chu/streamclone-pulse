@@ -3,18 +3,22 @@ import { test, expect } from '../helpers/testFixtures.ts'
 import { openTwitchChannel } from '../helpers/mockTwitch.ts'
 import { waitForPulseRoot } from '../helpers/assertions.ts'
 import { linkDevice, serveMembership, supporterBody } from '../helpers/supporterMembership.ts'
+import { EARLY_ACCESS } from '../helpers/earlyAccess.ts'
 
-/** Every tile's name shows whole: nothing spills or is cut, and none runs past two lines. */
+/** Every family's name and count, and every style's name, shows whole: nothing spills or is cut, and none runs past two lines. */
 async function expectWholeNames(library: Locator) {
-  const names = library.locator('.pulse-supporter-wallpaper-thumb span:not(.pulse-wallpaper-empty)')
+  const names = library.locator(':is(.pulse-wallpaper-cover, .pulse-wallpaper-styles .pulse-supporter-tile) :is(b, small)')
   expect(await names.count()).toBeGreaterThan(0)
   const cut = await names.evaluateAll(spans => spans.filter(span => {
     const style = getComputedStyle(span)
     const lines = Math.round((span.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)) / parseFloat(style.lineHeight))
-    return span.scrollWidth > span.clientWidth + 1 || style.textOverflow === 'ellipsis' || lines > 2
+    return span.scrollWidth > span.clientWidth + 1 || lines > 2
   }).map(span => span.textContent))
   expect(cut).toEqual([])
 }
+
+/** The Wallpaper part of Looks (one page since the wallpaper rehaul, 11 Dec). */
+const WALLPAPER_PART = '.pulse-supporter-studio .pulse-supporter-look-group:has(.pulse-wallpaper-library)'
 
 test('a Supporter wallpaper: drawn behind the panel, chosen in Settings, and still shown on light Twitch', async ({ extension, prepare }, info) => {
   await prepare({ storage: { overlayPlacement: 'sidebar', sidebarTab: 'pulse', overlayMode: 'expanded' } })
@@ -31,32 +35,37 @@ test('a Supporter wallpaper: drawn behind the panel, chosen in Settings, and sti
   await expect(panel).toHaveAttribute('data-wallpaper', 'shown')
   await expect(panel.locator('canvas.pulse-wallpaper')).toBeVisible()
   await expect.poll(() => panel.locator('canvas.pulse-wallpaper').evaluate(c => (c as HTMLCanvasElement).width)).toBeGreaterThan(0)
+  // The islands frost over it (the same glass free readers can choose on Dusk).
+  await expect(panel).toHaveAttribute('data-glass', 'wallpaper')
+  // The open sky over the cards is a fixed 32 px strip (★G1, 10 Dec), whatever the panel's height.
+  await expect(panel.locator('.pulse-sky[data-sky="open"]')).toHaveCSS('padding-top', '32px')
+  // Chromium follows the OS (Windows "Transparency effects" off reads as reduce, and the islands stay solid), so ask for none here.
+  const cdp = await extension.context.newCDPSession(page)
+  await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-transparency', value: 'no-preference' }] })
+  await expect.poll(() => panel.locator('.pulse-section-card').first().evaluate(card => getComputedStyle(card).backdropFilter)).toContain('blur(18px)')
   await panel.screenshot({ path: info.outputPath('panel-aurora.png') })
 
-  // Settings: the Wallpaper tab of Looks draws its library, and the sample panel on the right wears the one being tried (A1).
+  // Settings: the Wallpaper part of Looks draws its families, and the sample panel on the right wears the one being tried (A1).
   const settings = await extension.context.newPage()
   await settings.setViewportSize({ width: 1280, height: 1000 })
   await settings.goto(`chrome-extension://${extension.extensionId}/options/index.html#supporter`)
-  const card = settings.locator('.pulse-supporter-studio [role="tabpanel"]:has(.pulse-wallpaper-library)')
+  const card = settings.locator(WALLPAPER_PART)
   const row = card.locator('[data-supporter-wallpaper]')
   await expect(row).toHaveAttribute('data-supporter-wallpaper', 'aurora')
   await expect(row.locator('input[value="wallpaper-aurora"]')).toBeChecked()
+  // The worn wallpaper's family is open.
+  await expect(row.locator('input[value="family-night"]')).toBeChecked()
   await card.scrollIntoViewIfNeeded()
-  await expect(row.locator('.pulse-supporter-wallpaper-thumb canvas[data-drawn="true"]').first()).toBeVisible()
-  // The library: shelf covers in one row, the open shelf's wallpapers four a row with whole names, the pick named under them.
+  // Six families with styles inside (call 2 ★B): all 31 wallpapers stay reachable.
   const covers = row.locator('.pulse-wallpaper-cover')
-  // Backgrounds board (30 Nov): Moving first, then Night sky (6), Emotes (3) and the two shelves as they were.
-  await expect(covers.locator('b')).toHaveText(['Moving', 'Night sky', 'Emotes', 'Pixel & retro', 'Art & patterns'])
-  // Art & patterns holds 11: Impression, sunrise (src/supporter/wallpaper/art.ts) joined its 10.
-  await expect(covers.locator('small')).toHaveText(['4 wallpapers', '6 wallpapers', '3 wallpapers', '6 wallpapers', '11 wallpapers'])
-  await expect(row.locator('.pulse-wallpaper-cover canvas[data-drawn="true"]')).toHaveCount(5)
-  // All five in one row at this width (Aron, 2 Dec: none left hanging under the others), so no arrows.
+  await expect(covers.locator('b')).toHaveText(['Night sky', 'Weather', 'Emotes', 'Pixel & retro', 'Paintings', 'Patterns'])
+  await expect(covers.locator('small')).toHaveText(['7 wallpapers', '2 wallpapers', '5 wallpapers', '6 wallpapers', '3 wallpapers', '8 wallpapers'])
+  await expect(row.locator('.pulse-wallpaper-cover canvas[data-drawn="true"]')).toHaveCount(6)
+  // All six in one row at this width, so none is left hanging under the others.
   const coverTops = await covers.evaluateAll(els => els.map(el => Math.round(el.getBoundingClientRect().top)))
   expect(new Set(coverTops).size).toBe(1)
-  await expect(row.getByRole('button', { name: 'More shelves', exact: true })).toBeHidden()
-  const tileTops = await row.locator('.pulse-supporter-wallpaper-thumb').evaluateAll(tiles => tiles.slice(0, 5).map(tile => Math.round(tile.getBoundingClientRect().top)))
-  expect(new Set(tileTops.slice(0, 4)).size).toBe(1)
-  expect(tileTops[4]).toBeGreaterThan(tileTops[0])
+  // The open family's styles, by name, the pick named under them.
+  await expect(row.locator('.pulse-wallpaper-styles .pulse-supporter-tile')).toHaveCount(7)
   await expectWholeNames(row)
   const caption = row.locator('[data-wallpaper-caption]')
   await expect(caption.locator('p')).toHaveText('Aurora Green and violet curtains hanging in the open sky')
@@ -70,21 +79,31 @@ test('a Supporter wallpaper: drawn behind the panel, chosen in Settings, and sti
   await row.locator('label', { has: settings.locator('input[value="wallpaper-planet"]') }).click()
   await expect(row).toHaveAttribute('data-supporter-wallpaper', 'planet')
   await expect(caption.locator('p')).toHaveText('Ringed planet A Saturn-coloured giant rising from the corner, its rings across the open sky')
-  await expect(settings.locator('input[name="supporter-finish"][value="finish-etched"]')).toBeChecked()
+  await expect(settings.locator('[data-preview-finish]')).toHaveAttribute('data-preview-finish', 'etched')
   const preview = settings.locator('.pulse-supporter-card[data-supporter-wallpaper="planet"]')
   await expect(preview.locator('canvas.pulse-supporter-stage-wallpaper')).toHaveAttribute('data-drawn', 'true')
   await card.screenshot({ path: info.outputPath('settings-card-planet.png') })
-  // Back to the saved Paint (in the Look & paint tab), so Equip look changes only the wallpaper.
-  const studio = settings.locator('.pulse-supporter-studio')
-  await studio.getByRole('tab', { name: 'Look & paint', exact: true }).click()
-  await settings.locator('label', { has: settings.locator('input[value="finish-default"]') }).click()
-  await studio.getByRole('tab', { name: 'Wallpaper', exact: true }).click()
-  // The Emotes shelf draws the last live stream's emotes saved on this device, or says how to get them; never stand-in faces.
-  await row.locator('label', { has: settings.locator('input[value="shelf-chat"]') }).click()
-  await expect(row.locator('.pulse-wallpaper-source')).toBeVisible()
+  // Back to the saved Paint, so Equip look changes only the wallpaper (the Paint row went on 10 Dec, ★P1): Back undoes
+  // the pick and its paint, then Ringed planet again with Paint follows the wallpaper off (on the same page).
+  await caption.getByRole('button', { name: 'Back', exact: true }).click()
+  await expect(row).toHaveAttribute('data-supporter-wallpaper', 'aurora')
+  await expect(settings.locator('[data-preview-finish]')).toHaveAttribute('data-preview-finish', 'default')
+  await settings.getByLabel('Paint follows the wallpaper', { exact: true }).uncheck()
+  await row.locator('label', { has: settings.locator('input[value="wallpaper-planet"]') }).click()
+  await expect(row).toHaveAttribute('data-supporter-wallpaper', 'planet')
+  await expect(settings.locator('[data-preview-finish]')).toHaveAttribute('data-preview-finish', 'default')
+  // The Emotes family draws the last live stream's emotes saved on this device, or says how to get them; never stand-in faces.
+  // Opening it tries its cover, Emote night; Back returns to Ringed planet and its family.
+  await row.locator('label', { has: settings.locator('input[value="family-emotes"]') }).click()
+  await expect(row).toHaveAttribute('data-supporter-wallpaper', 'enight')
+  // With none saved and an Emotes wallpaper worn, the sample says how to get them, once: not the library too.
+  await expect(settings.locator('[data-supporter-sample] .pulse-wallpaper-sample-empty')).toHaveText('Open a live stream with Pulse and its emotes show here.')
+  await expect(row.locator('.pulse-wallpaper-source')).toHaveCount(0)
   await expect(row).not.toContainText('stand-in')
-  await expect(row.locator('.pulse-supporter-wallpaper-thumb canvas[data-drawn="true"]').first()).toBeVisible()
   await card.screenshot({ path: info.outputPath('settings-card-chat.png') })
+  await caption.getByRole('button', { name: 'Back', exact: true }).click()
+  await expect(row).toHaveAttribute('data-supporter-wallpaper', 'planet')
+  await expect(row.locator('input[value="family-night"]')).toBeChecked()
   // Equip look keeps it; the open panel follows the synced setting.
   await settings.getByRole('button', { name: 'Equip look', exact: true }).click()
   await expect(settings.locator('.pulse-supporter-save-status')).toContainText('· Ringed planet wallpaper.')
@@ -166,16 +185,20 @@ test('anyone can try a wallpaper in Settings, and only there: the Twitch panel d
   const settings = await extension.context.newPage()
   await settings.setViewportSize({ width: 1280, height: 1000 })
   await settings.goto(`chrome-extension://${extension.extensionId}/options/index.html#supporter`)
-  const card = settings.locator('.pulse-supporter-studio [role="tabpanel"]:has(.pulse-wallpaper-library)')
+  const card = settings.locator(WALLPAPER_PART)
   await card.scrollIntoViewIfNeeded()
-  // The library opens on Moving (30 Nov remake); Aurora sits on the Night sky shelf.
-  await card.locator('label', { has: settings.locator('input[value="shelf-night"]') }).click()
-  await card.locator('label', { has: settings.locator('input[value="wallpaper-aurora"]') }).click()
+  // Opening a family tries its cover (call 2 ★B): Night sky's is Aurora.
+  await card.locator('label', { has: settings.locator('input[value="family-night"]') }).click()
+  await expect(card.locator('input[value="wallpaper-aurora"]')).toBeChecked()
   // A (1 Dec): the banner wears it, and one line under the banner says it is only here.
   await expect(settings.locator('.pulse-supporter-card[data-supporter-wallpaper="aurora"]')).toHaveCount(1)
   const line = settings.locator('.pulse-supporter-trying')
-  await expect(line).toContainText('Trying Aurora')
-  await expect(line).toContainText("Only here. Your Twitch panel doesn't change.")
+  // During early access nothing is locked, so there's no Trying line: the pick waits for Equip look.
+  if (EARLY_ACCESS) await expect(line).toHaveCount(0)
+  else {
+    await expect(line).toContainText('Trying Aurora')
+    await expect(line).toContainText("Only here. Your Twitch panel doesn't change.")
+  }
   await expect(settings.getByRole('button', { name: /^(Try on my panel|Stop trying)$/ })).toHaveCount(0)
   await settings.locator('.pulse-supporter-card').screenshot({ path: info.outputPath('settings-sample-aurora.png') })
   // The panel never wears it, and nothing was written for it to read.
@@ -211,66 +234,60 @@ test('a floating panel that starts as the mini dock draws its wallpaper on expan
   await expect(panel).toHaveAttribute('data-wallpaper', 'shown')
 })
 
-test('the wallpaper library at phone width: the covers sit two by two, names stay whole, and the line under the grid holds Shuffle, Back and Off', async ({ extension, prepare }, info) => {
+test('the wallpaper library at phone width: the family covers sit three a row, names stay whole, and the line under the styles holds Shuffle, Back and Off', async ({ extension, prepare }, info) => {
   await prepare()
   const settings = extension.page
   await settings.setViewportSize({ width: 390, height: 844 })
   await settings.goto(`chrome-extension://${extension.extensionId}/options/index.html#supporter`)
-  const card = settings.locator('.pulse-supporter-studio [role="tabpanel"]:has(.pulse-wallpaper-library)')
+  const card = settings.locator(WALLPAPER_PART)
   await card.scrollIntoViewIfNeeded()
   const row = card.locator('[data-supporter-wallpaper]')
   // A (1 Dec): the banner starts on Swirling stars, so the library does too.
   await expect(row).toHaveAttribute('data-supporter-wallpaper', 'swirl')
   expect(await settings.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
-  // S1 (29 Nov): at phone width the covers sit two by two (five since 30 Nov: three rows), all in view, so neither arrow shows.
-  const earlier = card.getByRole('button', { name: 'Earlier shelves' })
-  const more = card.getByRole('button', { name: 'More shelves' })
-  await row.locator('.pulse-wallpaper-covers-wrap').scrollIntoViewIfNeeded()
+  // Its family, Paintings, is open.
+  await expect(row.locator('input[value="family-paintings"]')).toBeChecked()
+  // At phone width the six family covers sit three a row, two rows, all in view (call 2 ★B).
+  await row.locator('.pulse-wallpaper-families').scrollIntoViewIfNeeded()
   const coverBoxes = await row.locator('.pulse-wallpaper-cover').evaluateAll(covers => covers.map(cover => { const box = cover.getBoundingClientRect(); return [Math.round(box.left), Math.round(box.top)] }))
-  expect(coverBoxes).toHaveLength(5)
-  expect(new Set(coverBoxes.map(([left]) => left)).size).toBe(2)
-  expect(new Set(coverBoxes.map(([, top]) => top)).size).toBe(3)
-  await expect(earlier).toBeHidden()
-  await expect(more).toBeHidden()
-  await expect(row.locator('.pulse-wallpaper-cover', { hasText: 'Art & patterns' })).toBeInViewport({ ratio: 1 })
+  expect(coverBoxes).toHaveLength(6)
+  expect(new Set(coverBoxes.map(([left]) => left)).size).toBe(3)
+  expect(new Set(coverBoxes.map(([, top]) => top)).size).toBe(2)
+  await expect(row.locator('.pulse-wallpaper-cover', { hasText: 'Patterns' })).toBeInViewport({ ratio: 1 })
   await expectWholeNames(row)
 
-  // A shelf by keyboard: arrow keys move through the covers' radios.
-  await row.locator('input[value="shelf-night"]').focus()
+  // A family by keyboard: arrow keys move through the covers' radios, and the family opened tries its cover.
+  await row.locator('input[value="family-weather"]').focus()
   await settings.keyboard.press('ArrowRight')
-  await expect(row.locator('input[value="shelf-chat"]')).toBeChecked()
-  await expect(row.locator('.pulse-wallpaper-source')).toBeVisible()
+  await expect(row.locator('input[value="family-emotes"]')).toBeChecked()
+  await expect(row).toHaveAttribute('data-supporter-wallpaper', 'enight')
+  // With none saved, the sample says how to get emotes, once.
+  await expect(settings.locator('[data-supporter-sample] .pulse-wallpaper-sample-empty')).toBeVisible()
+  await expect(row.locator('.pulse-wallpaper-source')).toHaveCount(0)
   await row.locator('label', { has: settings.locator('input[value="wallpaper-emoon"]') }).click()
   const caption = row.locator('[data-wallpaper-caption]')
   const back = caption.getByRole('button', { name: 'Back', exact: true })
   const shuffle = caption.getByRole('button', { name: 'Shuffle' })
   await expect(caption.locator('p')).toHaveText('Emote moon The top emote hangs large over the open sky, the next few in a row beside it')
-  // Only the stars around the emote move with the seed: Shuffle says so. Back returns to the banner's
-  // Swirling stars, where the page started (A, 1 Dec).
+  // Only the stars around the emote move with the seed: Shuffle says so. Back returns to the family's cover, Emote night.
   await expect(shuffle).toHaveAttribute('title', 'Same wallpaper, new layout (only small details change on this one)')
-  await expect(back).toHaveAttribute('title', 'Back to Swirling stars')
+  await expect(back).toHaveAttribute('title', 'Back to Emote night')
   await expectWholeNames(row)
   await card.screenshot({ path: info.outputPath('settings-library-390-emoon.png') })
-  // Back from another shelf to Emote moon: its own shelf opens, and focus stays on Back, which still has
-  // a step left (the banner's Swirling stars, A, 1 Dec).
-  await row.locator('label', { has: settings.locator('input[value="shelf-art"]') }).click()
-  await row.locator('label', { has: settings.locator('input[value="wallpaper-swirl"]') }).click()
+  // Back from another family to Emote moon: its own family opens, and focus stays on Back, which still has
+  // a step left (Emote night, then the banner's Swirling stars, A, 1 Dec).
+  await row.locator('label', { has: settings.locator('input[value="family-paintings"]') }).click()
+  await expect(row).toHaveAttribute('data-supporter-wallpaper', 'sunrise')
   await expect(back).toHaveAttribute('title', 'Back to Emote moon')
   await back.focus()
   await settings.keyboard.press('Enter')
   await expect(row).toHaveAttribute('data-supporter-wallpaper', 'emoon')
-  await expect(row.locator('input[value="shelf-chat"]')).toBeChecked()
+  await expect(row.locator('input[value="family-emotes"]')).toBeChecked()
   await expect(back).toBeFocused()
-  await expect(back).toHaveAttribute('title', 'Back to Swirling stars')
-  // Its shelf's cover sits clear of both arrows, its name whole.
-  await expect.poll(() => row.locator('.pulse-wallpaper-covers-wrap').evaluate(wrap => {
-    const cover = wrap.querySelector('[data-shelf="chat"]')!.getBoundingClientRect()
-    return [...wrap.querySelectorAll<HTMLElement>('.pulse-wallpaper-covers-arrow')].filter(arrow => !arrow.hidden)
-      .every(arrow => { const box = arrow.getBoundingClientRect(); return cover.left >= box.right || cover.right <= box.left })
-  })).toBe(true)
-  // Arrow keys move through the tiles and wrap round; they never reach Off.
+  await expect(back).toHaveAttribute('title', 'Back to Emote night')
+  // Arrow keys move through the styles and wrap round; they never reach Off.
   await row.locator('input[value="wallpaper-emoon"]').focus()
-  for (let i = 0; i < 2; i++) await settings.keyboard.press('ArrowRight')
+  for (let i = 0; i < 4; i++) await settings.keyboard.press('ArrowRight')
   await expect(row).toHaveAttribute('data-supporter-wallpaper', 'enight')
   await row.locator('label', { has: settings.locator('input[value="wallpaper-econst"]') }).click()
   await expect(shuffle).toBeVisible()

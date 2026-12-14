@@ -59,7 +59,7 @@ export async function verifyFirefoxArtifact(artifactPath) {
     && manifest.browser_specific_settings?.gecko?.id === FIREFOX_ADDON_ID, 'Firefox manifest identity mismatch')
   ensure(manifest.background?.type === 'module' && sameSet(manifest.background.scripts, ['background/service-worker.js'])
     && !('service_worker' in manifest.background), 'Firefox artifact must use its module background.scripts target')
-  ensure(sameSet(manifest.permissions, ['storage', 'scripting'])
+  ensure(sameSet(manifest.permissions, ['storage', 'scripting', 'identity'])
     && sameSet(manifest.host_permissions, ['https://api.streampulse.stream/*', 'https://*.twitch.tv/*']), 'Unexpected Firefox declared permissions or hosts')
   ensure(manifest.content_scripts?.length === 1 && sameSet(manifest.content_scripts[0].matches, ['https://*.twitch.tv/*'])
     && sameSet(manifest.content_scripts[0].js, ['content/twitch.js']), 'Unexpected Firefox content-script target')

@@ -11,7 +11,7 @@ import type { SupporterEntitlement } from '../src/shared/supporterAccount.ts'
 type StorageListener = (changes: Record<string, chrome.storage.StorageChange>, area: string) => void
 
 /** A profile that saved a backdrop earlier, for instance while it was a Supporter. */
-function stubSavedBanner(saved: Record<string, unknown> = { mode: 'rain', intensity: 40, title: 'My Pulse' }) {
+function stubSavedBanner(saved: Record<string, unknown> = { mode: 'afterglow', intensity: 40, title: 'My Pulse' }) {
   const set = vi.fn().mockResolvedValue(undefined)
   // Reads of the backdrop setting can be replaced one at a time; everything else reads as unset.
   const bannerReads: Array<() => Promise<unknown>> = []
@@ -62,12 +62,10 @@ async function mount(node: React.ReactNode) {
 /** `onSale`: the card's rule (checkout open to a Twitch account), which Your look follows. */
 const studio = (entitlementValue: SupporterEntitlement | null, extra: { unavailable?: boolean; onSale?: boolean } = {}) =>
   <SupporterCosmeticControls entitlement={entitlementValue} tenure="new" {...extra} />
-/** The Style row's radios: Afterglow, Emote rain, Drift, or Off. */
-const styleRadio = (host: HTMLElement, value: 'afterglow' | 'rain' | 'drift' | 'off') => host.querySelector<HTMLInputElement>(`input[name="supporter-style"][value="style-${value}"]`)!
+const light = (host: HTMLElement) => host.querySelector<HTMLInputElement>('.pulse-supporter-backdrop input[type="checkbox"]')
 /** The old lock line, which the studio no longer draws: the card says once whether Supporter is on sale. */
 const perkLine = (host: HTMLElement) => host.querySelector('[data-supporter-perk="backdrop"]')
-const STYLES = ['afterglow', 'rain', 'drift', 'off'] as const
-const backdropRow = (host: HTMLElement) => host.querySelector('[data-supporter-perks]')!
+const looksRow = (host: HTMLElement) => host.querySelector('[data-supporter-perks]')!
 const typeTitle = async (host: HTMLElement, value: string) => {
   const title = host.querySelector<HTMLInputElement>('input[maxlength="40"]')!
   await act(async () => {
@@ -88,27 +86,14 @@ function TitleControls() {
 afterEach(() => { vi.unstubAllGlobals() })
 
 describe('the backdrop is a Supporter perk in settings', () => {
-  it('lets a non-Supporter try every style, starting on the banner’s Emote rain, and writes nothing', async () => {
+  it('hides the header controls for non-members and writes nothing', async () => {
     const { set, sendMessage } = stubSavedBanner()
     const view = await mount(studio(entitlement(false)))
-    expect(backdropRow(view.host).getAttribute('data-supporter-perks')).toBe('locked')
-    expect(backdropRow(view.host).querySelector('legend')?.textContent).toBe('Style')
-    // Anyone may try the look; nothing draws outside this preview and nothing is saved.
-    for (const value of STYLES) expect(styleRadio(view.host, value).matches(':disabled'), value).toBe(false)
-    // The preview starts on the banner's look (A, 1 Dec): Emote rain, as on the board.
-    expect(styleRadio(view.host, 'rain').checked).toBe(true)
-    const preview = () => view.host.querySelector('.pulse-supporter-mini-head .pulse-banner-art')!
-    expect(preview().getAttribute('data-mode')).toBe('rain')
-    expect(preview().querySelectorAll('svg')).toHaveLength(6)
+    expect(looksRow(view.host).getAttribute('data-supporter-perks')).toBe('locked')
+    expect(view.host.querySelector('input[name="supporter-style"], .pulse-supporter-backdrop')).toBeNull()
+    const sampleLight = () => view.host.querySelectorAll('.pulse-supporter-preview :is(.pulse-banner-art, [data-afterglow-replay])')
+    expect(sampleLight()).toHaveLength(0)
     expect(view.host.querySelectorAll('.pulse-supporter-mini-head img')).toHaveLength(0)
-    // Rain replays only with a face to rain, and this DOM draws none: Replay waits for Afterglow here.
-    expect(view.host.querySelector('.pulse-supporter-preview [data-afterglow-replay]')).toBeNull()
-    await act(async () => styleRadio(view.host, 'afterglow').click())
-    expect(preview().getAttribute('data-mode')).toBe('afterglow')
-    expect(view.host.querySelector('.pulse-supporter-preview [data-afterglow-replay]')?.textContent).toBe('Replay a spike')
-    await act(async () => styleRadio(view.host, 'off').click())
-    expect(preview().getAttribute('data-mode')).toBe('off')
-    // One live slider: the banner's Intensity goes with Off, and the start's wallpaper (Swirling stars) keeps its Shade.
     const live = [...view.host.querySelectorAll<HTMLInputElement>('input[type="range"]')].filter(range => !range.disabled)
     expect(live).toHaveLength(1)
     expect(live[0]!.closest('.pulse-wallpaper-shade')).not.toBeNull()
@@ -126,12 +111,12 @@ describe('the backdrop is a Supporter perk in settings', () => {
     const { set } = stubSavedBanner()
     const view = await mount(<TitleControls />)
     expect(view.host.querySelector('label')?.textContent).toBe('Panel title')
-    // The Still/Rain/Off lock moved to Your look and Quick settings; the sample panel beside the row shows the title.
+    // The Style lock moved to Your look and Quick settings; the sample panel beside the row shows the title.
     expect(view.host.querySelector('.pulse-banner-modes')).toBeNull()
     expect(view.host.querySelector('input[type="range"]')).toBeNull()
     await typeTitle(view.host, 'Renamed')
     await act(async () => { view.host.querySelector('form')!.requestSubmit() })
-    expect(set).toHaveBeenCalledWith({ pulseBanner: { mode: 'rain', intensity: 40, title: 'Renamed' } })
+    expect(set).toHaveBeenCalledWith({ pulseBanner: { mode: 'afterglow', intensity: 40, title: 'Renamed' } })
     view.unmount()
   })
 
@@ -142,7 +127,7 @@ describe('the backdrop is a Supporter perk in settings', () => {
     await act(async () => { findButton(view.host, 'Reset').click() })
     expect(view.host.querySelector<HTMLInputElement>('input[maxlength="40"]')!.value).toBe('')
     expect(set).toHaveBeenCalledTimes(1)
-    expect(set).toHaveBeenCalledWith({ pulseBanner: { mode: 'rain', intensity: 40, title: '' } })
+    expect(set).toHaveBeenCalledWith({ pulseBanner: { mode: 'afterglow', intensity: 40, title: '' } })
     view.unmount()
   })
 
@@ -160,13 +145,13 @@ describe('the backdrop is a Supporter perk in settings', () => {
     expect(set).not.toHaveBeenCalled()
     await act(async () => { input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
     expect(set).toHaveBeenCalledTimes(1)
-    expect(set).toHaveBeenLastCalledWith({ pulseBanner: { mode: 'rain', intensity: 40, title: 'Typed' } })
+    expect(set).toHaveBeenLastCalledWith({ pulseBanner: { mode: 'afterglow', intensity: 40, title: 'Typed' } })
     expect(status()?.textContent).toBe('Saved')
 
     await typeTitle(view.host, 'Blurred')
     await act(async () => { input.focus(); input.blur() })
     expect(set).toHaveBeenCalledTimes(2)
-    expect(set).toHaveBeenLastCalledWith({ pulseBanner: { mode: 'rain', intensity: 40, title: 'Blurred' } })
+    expect(set).toHaveBeenLastCalledWith({ pulseBanner: { mode: 'afterglow', intensity: 40, title: 'Blurred' } })
 
     // Leaving the field without a change writes nothing.
     await act(async () => { input.focus(); input.blur() })
@@ -177,10 +162,10 @@ describe('the backdrop is a Supporter perk in settings', () => {
   it('waits, neutral, until the membership check answers instead of flashing the lock', async () => {
     const { sendMessage } = stubSavedBanner()
     const view = await mount(studio(null))
-    expect(backdropRow(view.host).getAttribute('data-supporter-perks')).toBe('pending')
+    expect(looksRow(view.host).getAttribute('data-supporter-perks')).toBe('pending')
     expect(perkLine(view.host)).toBeNull()
-    expect(backdropRow(view.host).closest('fieldset')?.disabled).toBe(true)
-    expect(styleRadio(view.host, 'afterglow').matches(':disabled')).toBe(true)
+    expect(looksRow(view.host).closest('fieldset')?.disabled).toBe(true)
+    expect(light(view.host)).toBeNull()
     expect(view.host.querySelector('.pulse-supporter-save-status')?.textContent).toBe('')
     expect(view.host.textContent).toContain('Checking Supporter status…')
     expect(view.host.querySelectorAll('.pulse-supporter-mini-head img')).toHaveLength(0)
@@ -196,17 +181,16 @@ describe('the backdrop is a Supporter perk in settings', () => {
   it('gives an active or grace Supporter today’s controls and preview', async () => {
     const { sendMessage } = stubSavedBanner()
     const view = await mount(studio(ACTIVE))
-    expect(backdropRow(view.host).getAttribute('data-supporter-perks')).toBe('on')
-    for (const value of STYLES) expect(styleRadio(view.host, value).matches(':disabled'), value).toBe(false)
+    expect(looksRow(view.host).getAttribute('data-supporter-perks')).toBe('on')
+    expect(view.host.querySelector('input[name="supporter-style"]')).toBeNull()
     expect(perkLine(view.host)).toBeNull()
     // A Supporter's studio starts on what they saved.
-    expect(styleRadio(view.host, 'rain').checked).toBe(true)
+    expect(light(view.host)?.checked).toBe(true)
     const range = view.host.querySelector<HTMLInputElement>('input[type="range"]')!
     expect(range.disabled).toBe(false)
     expect(range.value).toBe('40')
-    const preview = view.host.querySelector('.pulse-supporter-mini-head .pulse-banner-art')!
-    expect(preview.getAttribute('data-mode')).toBe('rain')
-    expect(preview.querySelectorAll('svg')).toHaveLength(6)
+    // The sample panel draws no line of light (9 Dec).
+    expect(view.host.querySelector('.pulse-supporter-preview .pulse-banner-art')).toBeNull()
     expect(view.host.querySelectorAll('.pulse-supporter-mini-head img')).toHaveLength(0)
     expect(sendMessage).not.toHaveBeenCalled()
     view.unmount()
@@ -225,7 +209,7 @@ describe('the backdrop is a Supporter perk in settings', () => {
     expect(view.host.querySelector('a[href="#supporter"]')).toBeNull()
     expect(view.host.textContent).not.toMatch(/Supporter perk/)
     expect(view.host.textContent).not.toContain("isn't on sale")
-    expect(backdropRow(view.host).getAttribute('data-supporter-perks')).toBe('locked')
+    expect(looksRow(view.host).getAttribute('data-supporter-perks')).toBe('locked')
     view.unmount()
   })
 
@@ -249,13 +233,13 @@ describe('the backdrop is a Supporter perk in settings', () => {
     view.unmount()
   })
 
-  it('unlocks the Style row when the fresh entitlement confirms membership before the parent refreshes', async () => {
+  it('unlocks the looks when the fresh entitlement confirms membership before the parent refreshes', async () => {
     stubSavedBanner()
     const view = await mount(studio(entitlement(false)))
-    expect(backdropRow(view.host).getAttribute('data-supporter-perks')).toBe('locked')
+    expect(looksRow(view.host).getAttribute('data-supporter-perks')).toBe('locked')
     await view.rerender(studio(ACTIVE))
     expect(perkLine(view.host)).toBeNull()
-    expect(backdropRow(view.host).getAttribute('data-supporter-perks')).toBe('on')
+    expect(looksRow(view.host).getAttribute('data-supporter-perks')).toBe('on')
     view.unmount()
   })
 
@@ -266,9 +250,9 @@ describe('the backdrop is a Supporter perk in settings', () => {
     const view = await mount(studio(entitlement(false)))
     expect(view.host.textContent).toContain('Supporter looks. Click any to try it here.')
     await view.rerender(studio(null))
-    expect(backdropRow(view.host).getAttribute('data-supporter-perks')).toBe('pending')
+    expect(looksRow(view.host).getAttribute('data-supporter-perks')).toBe('pending')
     await view.rerender(studio(entitlement(true), { onSale: true }))
-    expect(backdropRow(view.host).getAttribute('data-supporter-perks')).toBe('locked')
+    expect(looksRow(view.host).getAttribute('data-supporter-perks')).toBe('locked')
     expect(view.host.textContent).toContain('Try any look. Choose one now and it applies when you support.')
     expect(view.host.textContent).not.toContain('Click any to try it here.')
     expect(perkLine(view.host)).toBeNull()
@@ -285,7 +269,7 @@ describe('the backdrop is a Supporter perk in settings', () => {
     expect(retry.closest('fieldset')).toBeNull()
     expect(retry.disabled).toBe(false)
     // A change can be tried, but it cannot be equipped until the setting is read.
-    await act(async () => styleRadio(view.host, 'off').click())
+    await act(async () => light(view.host)!.click())
     expect(findButton(view.host, 'Equip look').getAttribute('aria-disabled')).toBe('true')
     expect(bannerReadCount()).toBe(1)
     await act(async () => retry.click())
@@ -303,8 +287,7 @@ describe('the backdrop is a Supporter perk in settings', () => {
     await act(async () => changed({ pulseBanner: { newValue: { mode: 'still', intensity: 45, title: 'Newer' } } }, 'sync'))
     expect(view.host.querySelector('[data-emote-rain-load-error]')).toBeNull()
     await act(async () => initial.resolve({ pulseBanner: { mode: 'off', intensity: 35, title: 'Older' } }))
-    // Still is Drift held still.
-    expect(styleRadio(view.host, 'drift').checked).toBe(true)
+    expect(light(view.host)?.checked).toBe(true)
     expect(view.host.querySelector<HTMLInputElement>('input[type="range"]')!.value).toBe('45')
     view.unmount()
 
@@ -340,7 +323,7 @@ describe('the backdrop is a Supporter perk in settings', () => {
 
     await act(async () => { firstWrite.resolve(undefined) })
     expect(set).toHaveBeenCalledTimes(2)
-    expect(set).toHaveBeenLastCalledWith({ pulseBanner: { mode: 'rain', intensity: 40, title: '' } })
+    expect(set).toHaveBeenLastCalledWith({ pulseBanner: { mode: 'afterglow', intensity: 40, title: '' } })
     expect(input.value).toBe('')
     expect(view.host.querySelector('[data-save-state]')?.textContent).toBe('Saved')
     view.unmount()

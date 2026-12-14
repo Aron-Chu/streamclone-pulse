@@ -1,13 +1,15 @@
 import fs from 'node:fs'
+import path from 'node:path'
 import { expect, type Page } from '@playwright/test'
 import { EXTENSION_MANIFEST_PATH } from './extensionContext.ts'
 import type { EvidenceCollectors } from './evidence.ts'
+import { manifestEnglishText } from '../../../scripts/lib/manifest-messages.mjs'
 
 export const PULSE_ROOT_ID = 'streamclone-pulse-root'
 export const PULSE_TABS_ID = 'streamclone-pulse-tabs'
 
 /** Permissions intentionally allowed in the production manifest. */
-export const EXPECTED_MANIFEST_PERMISSIONS = ['storage', 'scripting'] as const
+export const EXPECTED_MANIFEST_PERMISSIONS = ['storage', 'scripting', 'identity'] as const
 
 /**
  * Required host permissions for the production / CWS package.
@@ -280,9 +282,13 @@ export function assertProductionManifestPermissions(): void {
     host_permissions?: string[]
     optional_host_permissions?: string[]
     name?: string
+    description?: string
+    default_locale?: string
   }
 
-  expect(manifest.name).toBe('StreamPulse: Twitch Chat Stats & Top Moments')
+  // The name is __MSG_extName__, read through the built _locales beside the manifest.
+  const localesDir = path.join(path.dirname(EXTENSION_MANIFEST_PATH), '_locales')
+  expect(manifestEnglishText(manifest, localesDir).name).toBe('StreamPulse: Twitch Chat Stats & Top Moments')
   expect(manifest.permissions ?? []).toEqual([...EXPECTED_MANIFEST_PERMISSIONS])
   expect(manifest.host_permissions ?? []).toEqual([...EXPECTED_HOST_PERMISSIONS])
   expect(manifest.optional_host_permissions ?? []).toEqual([...EXPECTED_OPTIONAL_HOST_PERMISSIONS])

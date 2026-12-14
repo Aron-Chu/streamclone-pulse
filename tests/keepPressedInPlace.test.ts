@@ -67,6 +67,27 @@ describe('keepPressedInPlace', () => {
     }
   })
 
+  it.each([false, true])('holds the row when locking removes the Now trend (bottom clamp %s)', clamped => {
+    const { scroller, row, layout } = setup()
+    const nowIsland = document.createElement('div')
+    nowIsland.className = 'pulse-now-island'
+    nowIsland.getBoundingClientRect = () => new DOMRect(0, 0, 300, 100 + layout.other)
+    scroller.prepend(nowIsland)
+    scroller.scrollTop = 80
+    press(row)
+    layout.other = -16
+    if (clamped) {
+      Object.defineProperty(scroller, 'scrollHeight', { get: () => 80 + layout.other + layout.grown })
+      scroller.scrollTop = 64
+    }
+    for (const grown of [0, 7, 52, 158]) {
+      layout.grown = grown
+      frame()
+      expect(scroller.scrollTop).toBe(80 - 16 + grown)
+      expect(row.getBoundingClientRect().top).toBe(320)
+    }
+  })
+
   it('stops for good when the user scrolls with the wheel', () => {
     const { scroller, row, layout } = setup()
     press(row)

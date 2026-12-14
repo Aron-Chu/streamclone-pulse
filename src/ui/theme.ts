@@ -1,3 +1,4 @@
+import { discordPath } from './discordMark.tsx'
 import { panelComponentCss } from './panelComponentStyles.ts'
 import { supporterPaintCss } from './supporterPaintStyles.ts'
 import { buttonSetCss, choiceCss } from './buttonSet.ts'
@@ -55,16 +56,6 @@ export const theme = {
   accentInk: accentTokens.accentInk,
 } as const
 
-// The Style chips each show their backdrop in miniature: Afterglow's
-// light at the foot, Emote rain's faces, Drift's marks (PulseBanner.tsx). They
-// play once as the chips first show, loop while a chip is hovered and loop twice
-// when one is focused, so nothing moves at rest. The loop runs after the intro
-// rather than in its place, so leaving a chip does not replay the intro. The
-// pictures are masks, so they take the paint or accent colour, and all of it is CSS in shadow.css: neither capped
-// script grows.
-// One 36 x 40 tile of three faces, and one of the three Pulse marks, placed so
-// that at rest none sits on the chip's label.
-
 // The Supporter sign lights up on hover or focus; reduced motion shows it lit
 // without movement. Keep explanatory comments out of the shipped CSS.
 /** Density is the two-part Choice (B1/B2). */
@@ -92,6 +83,65 @@ const BUTTON_SET_CSS = buttonSetCss({
 })
 
 export const shadowStyles = `
+  /* Base panel geometry must precede the bottom, mini, and collapsed overrides. */
+  .pulse-no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+  .pulse-no-scrollbar::-webkit-scrollbar { display: none; }
+  .pulse-root {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    pointer-events: none;
+    font-family: ${theme.font};
+    color: ${theme.textPrimary};
+  }
+  .pulse-shell {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    pointer-events: auto;
+    width: 100%;
+    min-height: 0;
+    overflow: auto;
+    background: ${theme.panelShell};
+    border: 1px solid ${theme.borderAccent};
+    border-radius: ${theme.radiusPanel}px;
+    box-shadow: 0 22px 60px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.04) inset;
+    color: ${theme.textPrimary};
+    font-family: ${theme.font};
+    animation: pulse-in var(--pulse-motion-data) var(--pulse-ease-out) both;
+  }
+  .placement-right {
+    /* Centred, but never over Twitch's Expand chat button: --pulse-right-clear (mount.tsx)
+       is the line under it, and the panel's tallest half stays below that line. */
+    --pulse-right-max: min(82vh, 760px, calc(100vh - var(--pulse-right-clear, 0px) - 12px));
+    position: fixed;
+    top: max(50%, calc(var(--pulse-right-clear, 0px) + var(--pulse-right-max) / 2));
+    right: 12px;
+    transform: translateY(-50%);
+    width: min(392px, calc(100vw - 24px));
+    max-height: var(--pulse-right-max);
+    height: auto;
+    flex: 0 0 auto;
+  }
+  .placement-sidebar.pulse-shell {
+    height: 100%;
+    min-height: 100%;
+  }
+  .pulse-sidebar-panel.pulse-shell {
+    background: ${theme.bgCanvas};
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+  .pulse-sw .pulse-sw-row.pulse-sw-language { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+  .pulse-sw-language small { color: ${theme.textMuted}; font-size: .92em; }
+  .pulse-sw-language select { color-scheme: dark; color: inherit; background: #1c1c23; font: inherit; min-height: 34px; border: 1px solid #494952; border-radius: 8px; max-width: 100%; padding: 4px 10px; cursor: pointer; }
+  .pulse-sw-language select:focus-visible { outline: 2px solid #b193ff; outline-offset: 3px; }
+  @media (max-width: 540px) { .pulse-sw-language select { width: 100%; } }
   :is(:host, .pulse-host, .pl-library) :is(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
     outline: 2px solid rgba(var(--pulse-accent-light-rgb, 196, 181, 253), 0.95);
     outline-offset: 2px;
@@ -139,7 +189,7 @@ export const shadowStyles = `
     overflow: hidden;
   }
   .mode-mini.placement-right {
-    top: clamp(8px, var(--pulse-fold-top, calc(50vh - min(41vh, 380px))), calc(100vh - 80px));
+    top: clamp(max(8px, var(--pulse-right-clear, 0px)), var(--pulse-fold-top, calc(50vh - min(41vh, 380px))), calc(100vh - 80px));
     bottom: auto;
     right: 8px;
     transform: none;
@@ -183,8 +233,9 @@ export const shadowStyles = `
     from { opacity: 0; transform: translateY(-3px) scale(0.98); }
     to { opacity: 1; transform: translateY(0) scale(1); }
   }
+  /* Keep chart hit targets stationary, even for a click during entry. */
   @keyframes pulse-view-enter-pulse {
-    from{opacity:0;transform:translateX(-5px)}to{opacity:1;transform:translateX(0)}
+    from { opacity: 0; } to { opacity: 1; }
   }
   @keyframes pulse-selection-band {
     from{opacity:0}to{opacity:1}
@@ -208,7 +259,15 @@ export const shadowStyles = `
      left out: a moved node would replay it. Reduced motion: the block above. */
   :where(.pulse-workspace) :where(.pulse-section-card,.pulse-clips-section,.pulse-state-block,.pulse-error-block,.pulse-track-prompt,.pulse-notice,.pulse-soft-stale-banner,.pulse-refresh-error,.pulse-vod-state),
   :where(.pulse-mr-collecting,.pulse-tm-status,.pulse-past-vod-shell,.pulse-pv-empty,.pulse-pv-row,.pulse-clips-rail>div,.pulse-ar-bar,.pulse-arrival,.pulse-mini-note-row,.pulse-cov){animation:pulse-in var(--pulse-motion-data) var(--pulse-ease-out) backwards}
-  :where(.pulse-top-face,.pulse-top-motion){animation:pulse-tube-in var(--pulse-motion-data) var(--pulse-ease-out)}
+  /* Reduced motion: no fade at all, so no blank first frame (the block above only shortens it). */
+  @media (prefers-reduced-motion: no-preference) {
+    :where(.pulse-top-face,.pulse-top-motion){animation:pulse-tube-in var(--pulse-motion-data) var(--pulse-ease-out)}
+    .pulse-top-leaving { animation: pulse-top-out var(--pulse-motion-exit) var(--pulse-ease-in) forwards; }
+  }
+  @keyframes pulse-top-out { to { opacity: 0; } }
+  /* The current top adds no box; the old one is pinned over it while it fades (TopSlot's SWAP_OUT_MS), under Change top. */
+  .pulse-top-now { display: contents; }
+  .pulse-top-leaving { pointer-events: none; position: absolute; z-index: 1; }
   .pulse-bar-grow { transform-origin: bottom center; animation: bar-grow 220ms cubic-bezier(0.22, 1, 0.36, 1) both; }
   /* Loading blocks breathe in opacity, which the compositor runs without repainting. */
   .pulse-shimmer {
@@ -379,6 +438,7 @@ export const shadowStyles = `
     opacity: 0.58;
     transform: none !important;
   }
+  .pulse-sel-clip,
   .pulse-card-bookmark {
     align-items: center;
     background: rgba(255, 255, 255, 0.04);
@@ -415,10 +475,10 @@ export const shadowStyles = `
     justify-content: space-between;
     min-width: 0;
   }
-  /* Top moments: title, Sort and My Moments on one line. */
-  .pulse-section-title-row:has(> .pulse-tm-controls) { align-items: center; }
+  /* Keep the actions together. Move the group below the title if the panel is narrow. */
+  .pulse-section-title-row:has(> .pulse-tm-controls) { align-items: center; flex-wrap: wrap; row-gap: 4px; }
   .pulse-section-title-row:has(> .pulse-tm-controls) > :first-child { flex-shrink: 0; white-space: nowrap; }
-  .pulse-tm-controls { align-items: center; display: inline-flex; gap: 8px; min-width: 0; }
+  .pulse-tm-controls { align-items: center; display: inline-flex; flex-wrap: wrap; gap: 4px 8px; }
   .pulse-my-moments-link {
     align-items: center;
     background: transparent;
@@ -513,21 +573,42 @@ export const shadowStyles = `
     padding: 0;
     white-space: nowrap;
   }
-  /* The Pulse view's pinned bar: a 36px gear and Discord icon, then the Hub, its one filled button. */
+  /* The Pulse view's pinned bar: a gear and community icons, then the Hub, its one filled button. */
   .pulse-action-bar { align-items: center; box-sizing: border-box; display: flex; gap: 8px; height: 50px; padding: 0 12px !important; }
   .pulse-action-bar { --pulse-btn-h: 36px; container-type: inline-size; }
-  /* At the narrowest sidebar (218 px) the Hub tightens so the bar keeps one row. */
-  @container (max-width: 226px) { .pulse-action-bar .pulse-primary-btn { font-size: 12px; gap: 5px; padding: 0 8px; } }
-  /* With the Arrange icon (W1) the three icons tighten there too, so the Hub keeps its room. */
-  @container (max-width: 226px) {
-    .pulse-action-bar:has(> .pulse-bar-arrange) > .pulse-icon-btn { --pulse-btn-h: 32px; }
-    .pulse-action-bar:has(> .pulse-bar-arrange) > .pulse-icon-btn + .pulse-icon-btn { margin-left: -2px; }
-    /* "Analytics Hub" reads "Hub" there; its name stays "Open analytics hub". */
-    .pulse-action-bar:has(> .pulse-bar-arrange) .pulse-hub-cta-lead { display: none; }
+  @container (max-width: 342px) {
+    .pulse-action-bar:has(> .pulse-analytics-hub-cta) > .pulse-icon-btn { --pulse-btn-h: 32px; }
+    .pulse-action-bar > .pulse-analytics-hub-cta { font-size: 12px; gap: 4px; padding: 0 8px; }
+  }
+  @container (max-width: 304px) {
+    .pulse-action-bar > .pulse-icon-btn { --pulse-btn-h: 32px; }
+    .pulse-action-bar > .pulse-icon-btn + .pulse-icon-btn { margin-left: -4px; }
+  }
+  @container (max-width: 286px) {
+    .pulse-action-bar:has(> .pulse-analytics-hub-cta) > .pulse-icon-btn { --pulse-btn-h: 28px; }
+    .pulse-action-bar > .pulse-analytics-hub-cta { margin-left: -4px; padding: 0 6px; }
+  }
+  @container (max-width: 252px) {
+    .pulse-action-bar > .pulse-analytics-hub-cta svg { display: none; }
+  }
+  @container (max-width: 238px) {
+    .pulse-action-bar:has(> .pulse-analytics-hub-cta) > .pulse-icon-btn { --pulse-btn-h: 24px; }
+    .pulse-action-bar > .pulse-icon-btn + .pulse-icon-btn { margin-left: -6px; }
+    .pulse-action-bar > .pulse-analytics-hub-cta { margin-left: -6px; padding: 0 3px; }
+  }
+  @container (max-width: 208px) {
+    .pulse-action-bar > .pulse-icon-btn { --pulse-btn-h: 28px; }
+  }
+  .pulse-bar-github::before {
+    background: currentColor; content: ""; flex: none; height: 17px; width: 17px;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82A7.65 7.65 0 0 1 8 3.86c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z'/%3E%3C/svg%3E") center / contain no-repeat;
   }
   .pulse-hub-discord { color: #5865f2; margin-right: auto; }
   .pulse-primary-btn.pulse-analytics-hub-cta { background: var(--pulse-user-accent, #7c3aed); color: var(--pulse-user-on-accent, #ffffff); }
-  .pulse-hub-discord svg { height: 16px; width: 16px; }
+  .pulse-hub-discord::before {
+    background: currentColor; content: ""; flex: none; height: 16px; width: 16px;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='${discordPath}'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
   /* My Moments opens over the panel from the bar, just above it. */
   .pulse-action-bar { position: relative; }
   /* ★ N1 My Moments: this channel's saves (a sideways strip) and its History (a list) slide in over the panel from the bar's bookmark (MyMomentsPanel.tsx); ← Back slides the panel back. */
@@ -741,6 +822,7 @@ export const shadowStyles = `
     transform: translateX(-50%);
     visibility: visible;
   }
+  .pulse-mr-emote .pulse-emote-hover-wrap .pulse-emote-hover-preview { left: auto; right: 0; transform: none; }
   @starting-style { .pulse-emote-hover-wrap[data-tooltip-open="true"] .pulse-emote-hover-preview { opacity: 0; visibility: hidden; } }
   .pulse-inspector-emote-row {
     border-radius: 8px;
@@ -983,6 +1065,18 @@ export const shadowStyles = `
     .pulse-placement-tick path { transition: none !important; }
   }
   .pulse-tab-fade { animation: tab-fade var(--pulse-motion-data) var(--pulse-ease-out) both; }
+  .pulse-themed-select { align-items: center; display: inline-flex; flex-shrink: 0; gap: 6px; position: relative; z-index: 12; }
+  .pulse-themed-select[data-full] { align-items: stretch; display: grid; gap: 6px; width: 100%; }
+  .pulse-themed-select-label { color: ${theme.textMuted}; font-size: 11px; font-weight: 800; }
+  .pulse-themed-select-trigger { font-family: ${theme.font}; align-items: center; background: ${theme.panel}; border-width: 1px; border-style: solid; border-color: ${theme.border}; border-radius: 8px; color: ${theme.textSecondary}; cursor: pointer; display: inline-flex; font-size: 11px; font-weight: 700; gap: 6px; line-height: 1.2; min-width: 92px; min-height: 30px; padding: 5px 9px; text-align: left; }
+  .pulse-themed-select-trigger[aria-expanded="true"] { background: rgba(var(--pulse-accent-rgb, 139, 92, 246), 0.12); border-color: rgba(var(--pulse-accent-light-rgb, 167, 139, 250), 0.45); color: var(--pulse-accent-ink, #ddd6fe); }
+  .pulse-themed-select[data-full] .pulse-themed-select-trigger { justify-content: space-between; width: 100%; }
+  .pulse-themed-select-trigger:disabled, .pulse-themed-select-option:disabled { cursor: default; opacity: 0.55; }
+  .pulse-themed-select-value { flex: 1; font-variant-numeric: tabular-nums; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pulse-themed-select-chevron { color: ${theme.textMuted}; flex-shrink: 0; font-size: 11px; line-height: 1; }
+  .pulse-themed-select-menu { font-family: ${theme.font}; background: ${tone('#111117')}; border: 1px solid ${theme.border}; border-radius: 8px; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45); display: grid; gap: 2px; list-style: none; margin: 0; max-height: 220px; min-width: 100%; overflow-y: auto; padding: 4px; pointer-events: auto; position: absolute; right: 0; top: calc(100% + 4px); z-index: 40; }
+  .pulse-themed-select-option { font-family: ${theme.font}; display: flex; align-items: center; justify-content: space-between; gap: 12px; background: transparent; border: 0; border-radius: 6px; color: ${theme.textSecondary}; cursor: pointer; font-size: 11px; font-weight: 700; min-height: 30px; padding: 6px 9px; text-align: left; width: 100%; }
+  .pulse-themed-select-option[aria-selected="true"] { background: rgba(var(--pulse-accent-rgb, 139, 92, 246), 0.18); color: var(--pulse-accent-ink, #ddd6fe); }
   .pulse-themed-select-menu {
     animation: pulse-select-menu-enter var(--pulse-motion-data) var(--pulse-ease-out) both;
     transform-origin: top right;
@@ -1106,6 +1200,8 @@ export const shadowStyles = `
     pointer-events: none;
     width: 100%;
   }
+  .pulse-collapse-icon { width: 18px; height: 18px; background: currentColor; mask: url('data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 18 18"%3E%3Cg fill="none" stroke="black" stroke-width="1.5"%3E%3Crect x="2.5" y="4" width="7.5" height="10" rx="1.5"/%3E%3Cpath d="M12.5 9H15.5M14.5 7 16.5 9 14.5 11" stroke-linecap="round" stroke-linejoin="round"/%3E%3C/g%3E%3C/svg%3E') center / contain no-repeat; }
+  .pulse-chatters-icon { width: 16px; height: 16px; background: currentColor; mask: url('data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"%3E%3Cpath d="M5.5 7a2.25 2.25 0 1 0 0-4.5A2.25 2.25 0 0 0 5.5 7Zm5 0a2.25 2.25 0 1 0 0-4.5A2.25 2.25 0 0 0 10.5 7ZM2 12.25c0-1.933 1.567-3.5 3.5-3.5s3.5 1.567 3.5 3.5H2Zm5 0c0-1.567 1.015-2.896 2.422-3.364A3.49 3.49 0 0 0 10.5 8c.96 0 1.83.388 2.458 1.014A3.49 3.49 0 0 0 10.5 12.25H7Z"/%3E%3C/svg%3E') center / contain no-repeat; }
   .pulse-sidebar-header-edge {
     align-items: center;
     background: transparent;
@@ -1327,7 +1423,8 @@ export const shadowStyles = `
   :is(.placement-right, .placement-bottom) > .pulse-wallpaper { height: calc(min(82vh, 760px) + 120px); }
   /* G1: every card in the panel is an island, 10 px apart. Without a wallpaper, solid surfaces
      in 0.2.7's dark, on light Twitch too (L1, 1 Dec). */
-  .pulse-personal-panel .pulse-workspace :is(.pulse-section-card, .pulse-clips-section) {
+  /* The first-run tip is an island too, so it reads over a wallpaper (wallpaper rehaul, 11 Dec). */
+  .pulse-personal-panel .pulse-workspace :is(.pulse-section-card, .pulse-clips-section, [data-pulse-first-run]) {
     background: #0d0d12 !important; border: 1px solid #25252f !important; border-radius: 16px !important;
     box-shadow: 0 10px 22px -18px rgb(0 0 0 / .9); gap: 10px !important; margin-bottom: 10px !important; margin-top: 0 !important; padding: 12px !important;
   }
@@ -1338,23 +1435,44 @@ export const shadowStyles = `
     gap: 3px !important; margin-bottom: 10px !important; padding: 10px 12px 9px !important;
   }
   .pulse-banner-art { border-radius: inherit; }
-  :host(:not([data-twitch-theme="light"])) .pulse-personal-panel[data-wallpaper="shown"] .pulse-workspace :is(.pulse-section-card, .pulse-clips-section, .pulse-personal-banner) {
-    -webkit-backdrop-filter: blur(18px) saturate(1.45); backdrop-filter: blur(18px) saturate(1.45);
+  :host(:not([data-twitch-theme="light"])) .pulse-personal-panel[data-glass="wallpaper"] .pulse-workspace :is(.pulse-section-card, .pulse-clips-section, .pulse-personal-banner, [data-pulse-first-run]) {
     background: rgb(16 14 24 / var(--pulse-frost, .74)) !important; border: 1px solid rgb(255 255 255 / .1) !important;
     box-shadow: inset 0 1px 0 rgb(255 255 255 / .09), 0 12px 26px -16px rgb(0 0 0 / .75);
   }
+  /* Only a wallpaper needs a blur behind the cards. */
+  :host(:not([data-twitch-theme="light"])) .pulse-personal-panel[data-glass="wallpaper"] .pulse-workspace :is(.pulse-section-card, .pulse-clips-section, .pulse-personal-banner, [data-pulse-first-run]) { -webkit-backdrop-filter: blur(18px) saturate(1.45); backdrop-filter: blur(18px) saturate(1.45); }
+  /* Only the viewer's Glass choice uses this neutral light. Solid and custom wallpapers
+     keep their own surfaces. No per-card blur on the plain panel. */
+  @media (prefers-reduced-transparency: no-preference) {
+    :host(:not([data-twitch-theme="light"])) .pulse-personal-panel[data-glass="dusk"] {
+      background: radial-gradient(ellipse 100% 46% at 10% 0%, #38383c, transparent 86%), #101012 !important;
+    }
+    :host(:not([data-twitch-theme="light"])) .pulse-personal-panel[data-glass="dusk"] .pulse-workspace :is(.pulse-section-card, .pulse-clips-section, .pulse-personal-banner, [data-pulse-first-run]) {
+      background: linear-gradient(135deg, rgb(255 255 255 / .055), transparent 58%), rgb(24 24 27 / .84) !important;
+      border-color: rgb(255 255 255 / .15) !important;
+      box-shadow: inset 0 1px 0 rgb(255 255 255 / .12), 0 6px 18px -12px rgb(0 0 0 / .75);
+    }
+  }
+  /* Keep the Glass choice visible when the OS requests opaque surfaces. */
+  @media (prefers-reduced-transparency: reduce) {
+    :host(:not([data-twitch-theme="light"])) .pulse-personal-panel[data-glass="dusk"] .pulse-workspace :is(.pulse-section-card, .pulse-clips-section, .pulse-personal-banner, [data-pulse-first-run]) {
+      background: #18181b !important;
+      border-color: #404044 !important;
+      box-shadow: inset 0 1px 0 #343438;
+    }
+  }
   /* Over the wallpaper the small grey text lifts to the board's #b9b9c8, the grey the frost is worked out for (panelFrost.ts). */
-  :host(:not([data-twitch-theme="light"])) .pulse-personal-panel[data-wallpaper="shown"] { --pulse-ink-9090a5: #b9b9c8; }
+  :host(:not([data-twitch-theme="light"])) .pulse-personal-panel[data-glass="wallpaper"] { --pulse-ink-9090a5: #b9b9c8; }
   /* Steady: one shade per wallpaper, the chart island darker. Adapts sets each island's own value inline. */
   :host(:not([data-twitch-theme="light"])) .pulse-personal-panel[data-frost="steady"] .pulse-workspace .pulse-chart-island { --pulse-frost: var(--pulse-frost-chart, .74); }
-  :host(:not([data-twitch-theme="light"])) .pulse-personal-panel[data-wallpaper="shown"] :is(.pulse-sidebar-tabs-wrap, .pulse-action-bar) {
+  :host(:not([data-twitch-theme="light"])) .pulse-personal-panel[data-glass="wallpaper"] :is(.pulse-sidebar-tabs-wrap, .pulse-action-bar) {
     -webkit-backdrop-filter: blur(14px) saturate(1.3); backdrop-filter: blur(14px) saturate(1.3); background: rgb(12 11 18 / .62);
   }
   /* My Moments sits inside the bar, whose blur is its backdrop root: a deeper frost, no blur of its own. */
-  :host(:not([data-twitch-theme="light"])) .pulse-personal-panel[data-wallpaper="shown"] .pulse-mm { background: rgb(16 14 24 / .9); }
+  :host(:not([data-twitch-theme="light"])) .pulse-personal-panel[data-glass="wallpaper"] .pulse-mm { background: rgb(16 14 24 / .9); }
   @media (prefers-reduced-transparency: reduce) {
-    :host(:not([data-twitch-theme="light"])) .pulse-personal-panel[data-wallpaper="shown"] .pulse-workspace :is(.pulse-section-card, .pulse-clips-section, .pulse-personal-banner) { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgb(16 14 24 / .96) !important; }
-    :host(:not([data-twitch-theme="light"])) .pulse-personal-panel[data-wallpaper="shown"] :is(.pulse-sidebar-tabs-wrap, .pulse-action-bar) { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgb(11, 11, 15); }
+    :host(:not([data-twitch-theme="light"])) .pulse-personal-panel[data-glass="wallpaper"] .pulse-workspace :is(.pulse-section-card, .pulse-clips-section, .pulse-personal-banner, [data-pulse-first-run]) { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgb(16 14 24 / .96) !important; }
+    :host(:not([data-twitch-theme="light"])) .pulse-personal-panel[data-glass="wallpaper"] :is(.pulse-sidebar-tabs-wrap, .pulse-action-bar) { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgb(11, 11, 15); }
   }
   /* W1 hold to move (usePanelArrange.tsx, PanelArrange.tsx). The bar: Arrange after Discord, the Hub still last and still the one filled button. */
   .pulse-hub-discord:has(+ .pulse-bar-arrange) { margin-right: 0; }
@@ -1364,19 +1482,33 @@ export const shadowStyles = `
   .pulse-bar-moments { margin-right: auto; }
   .pulse-bar-moments[aria-pressed="true"] { background: rgba(139, 92, 246, 0.16); border-color: rgba(139, 92, 246, 0.45); color: ${theme.accentSoft}; }
   .pulse-bar-moments svg { height: 17px; width: 17px; }
-  @container (max-width: 256px) {
-    .pulse-action-bar:has(> .pulse-bar-moments) > .pulse-icon-btn { --pulse-btn-h: 30px; }
-    .pulse-action-bar:has(> .pulse-bar-moments) > .pulse-icon-btn + .pulse-icon-btn { margin-left: -4px; }
+  /* Clip button board (10 Dec): Twitch's own Clip, pressed from the bar. With the Hub at the chart's foot (1c-E) it carries its word. */
+  .pulse-bar-clip::before { background: currentColor; content: ""; flex: none; height: 17px; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2.2' y='6.6' width='11.6' height='7.2' rx='1.5'/%3E%3Cpath d='M2.2 6.6 13.3 3.7l-.6-2.1L1.6 4.5zM5.2 3.6l1.1 1.9M8.6 2.7l1.1 1.9'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2.2' y='6.6' width='11.6' height='7.2' rx='1.5'/%3E%3Cpath d='M2.2 6.6 13.3 3.7l-.6-2.1L1.6 4.5zM5.2 3.6l1.1 1.9M8.6 2.7l1.1 1.9'/%3E%3C/svg%3E") center / contain no-repeat; width: 17px; }
+  .pulse-action-bar > .pulse-bar-clip { font-size: 13px; font-weight: 600; gap: 7px; padding: 0 12px; width: auto; }
+  /* Beside the Hub button, and at the narrowest sidebars, it is the icon alone; its name stays "Clip the last moment on Twitch". */
+  .pulse-action-bar > .pulse-bar-clip:has(+ .pulse-analytics-hub-cta) { padding: 0; width: var(--pulse-btn-h); }
+  .pulse-bar-clip:has(+ .pulse-analytics-hub-cta) > span { display: none; }
+  @container (max-width: 282px) {
+    .pulse-action-bar > .pulse-bar-clip { padding: 0; width: var(--pulse-btn-h); }
+    .pulse-bar-clip > span { display: none; }
   }
-  /* Five items fit "Analytics Hub" from a 331 px sidebar (the bar is the container, inside its padding); narrower, it reads "Hub" (its name stays "Open analytics hub"). */
-  @container (max-width: 306px) { .pulse-action-bar:has(> .pulse-bar-moments) .pulse-hub-cta-lead { display: none; } }
+  /* Its one line, just above the bar, in the minute card's note style (3A). */
+  .pulse-clip-note { animation: pulse-clip-note-in 160ms ease-out; background: #0b0b0f; bottom: 100%; box-sizing: border-box; color: #a1a1b2; font-size: 11px; font-weight: 600; height: 24px; left: 0; line-height: 24px; margin: 0; overflow: hidden; padding: 0 12px; position: absolute; right: 0; text-overflow: ellipsis; white-space: nowrap; }
+  .pulse-clip-note.pulse-note-warn { color: #fdba74; }
+  .pulse-clip-note:empty { display: none; }
+  @keyframes pulse-clip-note-in { from { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .pulse-clip-note { animation: none; } }
   .pulse-action-bar.pulse-arranging > :not(.pulse-ar-bar) { display: none !important; }
   .pulse-ar-bar { align-items: center; display: flex; flex: 1; gap: 8px; min-width: 0; }
   .pulse-ar-bar svg { flex: none; height: 14px; width: 14px; }
   .pulse-ar-reset { border-color: transparent; }
   .pulse-ar-done { margin-left: auto; }
-  /* At the narrowest sidebar (218 px) the edit bar keeps one row: "Add", Reset without its icon, Done. */
-  @container (max-width: 226px) {
+  /* A wider font than planned must not push Done out of the bar: "Add to panel" gives way first, with an ellipsis. */
+  .pulse-ar-bar > .pulse-ar-add-widget { flex: 0 1 auto; min-width: 0; }
+  .pulse-ar-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* "Add to panel", Reset and Done fit from a 316 px sidebar (the bar is the container, inside its padding); narrower,
+     down to the narrowest (218 px), the edit bar keeps one row: "Add", Reset without its icon, Done. */
+  @container (max-width: 290px) {
     .pulse-ar-bar { gap: 6px; }
     .pulse-ar-bar > button { font-size: 12px; gap: 4px; padding: 0 8px; }
     .pulse-ar-more, .pulse-ar-reset svg { display: none; }
@@ -1384,77 +1516,95 @@ export const shadowStyles = `
   /* A hold presses the island in slightly. */
   .pulse-workspace .pulse-ar-press { scale: .985; transition: scale 450ms var(--pulse-ease-out); }
   /* Edit mode: the islands shrink a little, can be picked up anywhere, and show their controls. */
-  .pulse-workspace[data-arranged="edit"] { position: relative; -webkit-user-select: none; user-select: none; }
-  .pulse-workspace[data-arranged="edit"] :is(.pulse-now-island, .pulse-chart-island, .pulse-moments-island, .pulse-clips-section, .pulse-past-island) { cursor: grab; position: relative; scale: .965; touch-action: none; transition: scale 220ms var(--pulse-ease-expo); }
-  .pulse-workspace[data-arranged="edit"] :is(.pulse-now-island, .pulse-chart-island, .pulse-moments-island, .pulse-clips-section, .pulse-past-island) [data-pulse-section-heading] { padding-right: 58px; }
+  .pulse-workspace[data-arranged="edit"] { padding-bottom: 44px; position: relative; -webkit-user-select: none; user-select: none; }
+  .pulse-workspace[data-arranged="edit"] :is(.pulse-now-island, .pulse-chart-island, .pulse-moments-island, .pulse-clips-section, .pulse-past-island, .pulse-x-island) { cursor: grab; position: relative; scale: .965; touch-action: none; transition: scale 220ms var(--pulse-ease-expo); }
+  .pulse-workspace[data-arranged="edit"] :is(.pulse-now-island, .pulse-chart-island, .pulse-moments-island, .pulse-clips-section, .pulse-past-island, .pulse-x-island) [data-pulse-section-heading] { padding-right: 58px; }
   /* As on the board: the arrows take the top right, so the chart's Spikes and Expand and the My Moments link step aside while islands are inert. */
   .pulse-workspace[data-arranged="edit"] .pulse-chart-island [data-chart-toolbar] { padding-right: 60px; }
-  .pulse-workspace[data-arranged="edit"] :is(.pulse-chart-island .pulse-chart-actions, .pulse-moments-island .pulse-my-moments-link) { display: none; }
+  .pulse-workspace[data-arranged="edit"] :is(.pulse-chart-island .pulse-chart-actions, .pulse-moments-island .pulse-my-moments-link, .pulse-clips-section .pulse-clips-controls) { display: none; }
   .pulse-ar-ctl { display: contents; }
   .pulse-ar-rm { align-items: center; animation: pulse-ar-badge 240ms var(--pulse-ease-land) both; animation-delay: calc(var(--pulse-ar-i, 0) * 30ms); background: #2a2833; border: 1px solid rgb(255 255 255 / .25); border-radius: 50%; box-shadow: 0 2px 6px -2px rgb(0 0 0 / .6); color: #fff; cursor: pointer; display: flex; height: 24px; justify-content: center; left: -8px; padding: 0; position: absolute; top: -8px; width: 24px; z-index: 3; }
   .pulse-ar-rm:hover { background: #3a3745; }
+  /* Each control takes presses a little past its edge, so it stays at least 24 px after edit mode's .965 shrink. */
+  .pulse-ar-rm::before, .pulse-ar-mv button::before { content: ""; inset: -3px; position: absolute; }
+  .pulse-ar-mv button::before { inset: -3px 0; }
   .pulse-ar-mv { display: flex; gap: 2px; position: absolute; right: 6px; top: 6px; z-index: 3; }
-  .pulse-ar-mv button { background: rgb(20 18 28 / .85); border: 1px solid rgb(255 255 255 / .16); border-radius: 7px; color: #b9b9c8; cursor: pointer; display: grid; height: 24px; padding: 0; place-items: center; width: 26px; }
+  .pulse-ar-mv button { background: rgb(20 18 28 / .85); border: 1px solid rgb(255 255 255 / .16); border-radius: 7px; color: #b9b9c8; cursor: pointer; display: grid; height: 24px; padding: 0; place-items: center; position: relative; width: 26px; }
   .pulse-ar-mv button:hover:not(:disabled) { color: #fff; }
   .pulse-ar-mv button:disabled { cursor: default; opacity: .35; }
   @keyframes pulse-ar-badge { from { opacity: 0; scale: .2; } to { opacity: 1; scale: 1; } }
   /* The island being dragged follows the pointer, lifted; its place in the column waits as a dashed outline. */
   .pulse-workspace .pulse-ar-ghost.pulse-ar-ghost.pulse-ar-ghost.pulse-ar-ghost.pulse-ar-ghost.pulse-ar-ghost { --pulse-frost: .9; box-shadow: inset 0 1px 0 rgb(255 255 255 / .12), 0 28px 44px -18px rgb(0 0 0 / .85), 0 6px 14px -8px rgb(0 0 0 / .6) !important; cursor: grabbing; margin: 0 !important; pointer-events: none; position: absolute !important; scale: 1.04; transition: none; z-index: 30; }
-  .pulse-ar-ghost :is(.pulse-ar-rm, .pulse-ar-mv) { display: none !important; }
+  :is(.pulse-ar-ghost, .pulse-ar-copy) :is(.pulse-ar-rm, .pulse-ar-mv) { display: none !important; }
   .pulse-workspace .pulse-ar-slot.pulse-ar-slot.pulse-ar-slot.pulse-ar-slot.pulse-ar-slot.pulse-ar-slot { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background: transparent !important; border: 1.5px dashed rgb(196 181 253 / .45) !important; box-shadow: none !important; }
   .pulse-workspace .pulse-ar-slot > * { visibility: hidden; }
   /* The hint, then Undo, just above the bar. */
   .pulse-ar-pill { align-items: center; background: rgb(20 18 28 / .86); border: 1px solid rgb(255 255 255 / .14); border-radius: 999px; bottom: 62px; box-shadow: 0 6px 16px -8px rgb(0 0 0 / .7); color: ${theme.textPrimary}; display: flex; font-size: 12px; left: 50%; opacity: 0; padding: 6px 11px; pointer-events: none; position: absolute; transition: opacity 200ms var(--pulse-ease-out); translate: -50% 0; white-space: nowrap; z-index: 28; }
-  .pulse-ar-pill[data-on] { opacity: 1; pointer-events: auto; }
+  .pulse-ar-pill[data-on] { opacity: 1; }
+  .pulse-ar-pill[data-on]:has(.pulse-ar-undo) { pointer-events: auto; }
   .pulse-ar-undo { background: none; border: 1px solid rgb(196 181 253 / .45); border-radius: 999px; color: ${theme.accentSoft}; cursor: pointer; font: inherit; font-weight: 600; height: 24px; margin-left: 8px; padding: 0 9px; }
   .pulse-ar-undo:hover { background: rgb(139 92 246 / .14); }
   .pulse-ar-live { clip: rect(0 0 0 0); height: 1px; overflow: hidden; position: absolute; white-space: nowrap; width: 1px; }
-  /* Add a widget: a sheet from the bottom of the panel. */
+  /* Add to panel (★1B): a sheet from the bottom of the panel, the top's widgets (Top strip) above the cards. */
   .pulse-ar-scrim { animation: pulse-ar-fade 220ms var(--pulse-ease-out) both; background: rgb(4 4 8 / .42); inset: 0; position: absolute; z-index: 40; }
   .pulse-ar-sheet { -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4); background: rgb(18 16 27 / .86); border: 1px solid rgb(255 255 255 / .12); border-bottom: 0; border-radius: 18px 18px 0 0; bottom: 0; box-shadow: 0 -18px 40px -20px rgb(0 0 0 / .8); color: ${theme.textPrimary}; display: grid; grid-template-rows: auto minmax(0, 1fr); left: 0; max-height: 78%; position: absolute; right: 0; z-index: 41; }
   .pulse-ar-sheet-h { align-items: center; display: flex; gap: 8px; padding: 16px 12px 8px; position: relative; }
   .pulse-ar-sheet-h::before { background: rgb(255 255 255 / .2); border-radius: 2px; content: ""; height: 4px; left: 50%; margin-left: -18px; position: absolute; top: 6px; width: 36px; }
-  .pulse-ar-sheet-h b { font-size: 14px; font-weight: 700; }
+  .pulse-ar-sheet-h h2 { font: inherit; font-size: 14px; font-weight: 700; margin: 0; }
   .pulse-ar-close { --pulse-btn-h: 30px; border-color: transparent; margin-left: auto; }
   .pulse-ar-sheet-g { align-content: start; display: grid; gap: 8px; grid-template-columns: 1fr 1fr; overflow-y: auto; padding: 2px 10px 14px; scrollbar-width: none; }
   .pulse-ar-sheet-g::-webkit-scrollbar { display: none; }
+  .pulse-ar-shelf { align-items: baseline; display: flex; font-size: 12px; font-weight: 700; gap: 6px; grid-column: 1 / -1; margin: 6px 2px 0; }
+  .pulse-ar-shelf span { color: ${theme.textMuted}; font-size: 11.5px; font-weight: 600; }
+  .pulse-ar-strip { grid-column: 1 / -1; min-width: 0; }
+  .pulse-ar-strip .pulse-top-gal { margin: 0; }
+  /* Without the top's widgets (not live), the shelf goes. */
+  .pulse-ar-shelf:has(+ .pulse-ar-strip:empty), .pulse-ar-strip:empty { display: none; }
   .pulse-ar-card { align-content: start; background: rgb(255 255 255 / .04); border: 1px solid rgb(255 255 255 / .1); border-radius: 12px; display: grid; font-size: 12px; gap: 4px; min-width: 0; padding: 10px; }
   .pulse-ar-card:hover { border-color: rgb(196 181 253 / .32); }
-  .pulse-ar-card[data-on-panel] { opacity: .55; }
+  .pulse-ar-card[data-on-panel] > .pulse-ar-prev { opacity: .55; }
   .pulse-ar-card b { font-size: 12.5px; font-weight: 700; }
   .pulse-ar-card > span { color: ${theme.textMuted}; font-size: 11.5px; }
   .pulse-ar-prev { background: rgb(0 0 0 / .28); border-radius: 8px; height: 74px; margin-bottom: 4px; overflow: hidden; pointer-events: none; }
-  .pulse-ar-copy { margin: 0 !important; scale: .44; transform-origin: 0 0; }
+  .pulse-ar-copy { margin: 0 !important; scale: .41; transform-origin: 0 0; }
   .pulse-ar-foot { align-items: center; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
-  .pulse-ar-size { color: ${theme.textMuted}; font-size: 11px; }
+  /* ★P1: a card whose island isn't drawn shows a sketch of it, in its own shapes and colours, with no figures. */
+  .pulse-ar-sk { align-content: center; display: grid; gap: 6px; padding: 8px 12px; }
+  .pulse-ar-sk i { display: block; }
+  /* Round 2 (11 Dec): Versus usual's two bars with the usual's tick, Chat range's histogram with this minute's line,
+     Rising emotes' rows with a spark and a green gain. */
+  .pulse-ar-sk[data-k="usual"] { gap: 16px; padding: 8px 20px; }
+  .pulse-ar-sk[data-k="usual"] i { --c: #22d3ee; --p: 69%; background: linear-gradient(var(--c) 0 0) 0 / var(--p) 100% no-repeat, #1b1b24; border-radius: 4px; height: 8px; position: relative; }
+  .pulse-ar-sk[data-k="usual"] i + i { --c: #a78bfa; --p: 35%; }
+  .pulse-ar-sk[data-k="usual"] i::after { background: #fafafc; border-radius: 1px; bottom: -3px; content: ""; left: calc(50% - 1px); position: absolute; top: -3px; width: 2px; }
+  .pulse-ar-sk[data-k="range"] { place-content: center; }
+  .pulse-ar-sk[data-k="range"] i { align-self: end; background: repeating-linear-gradient(90deg, rgb(167 139 250 / .38) 0 7px, #0000 0 10px); clip-path: polygon(0 100%, 0 70%, 12% 30%, 24% 0, 36% 28%, 52% 62%, 70% 86%, 100% 96%, 100% 100%); grid-area: 1 / 1; height: 46px; width: 150px; }
+  .pulse-ar-sk[data-k="range"] i + i { background: #fafafc; clip-path: none; height: 54px; justify-self: start; margin-left: 24px; width: 2px; }
+  .pulse-ar-sk[data-k="last"] i { background: rgb(255 255 255 / .32); border-radius: 3px; height: 8px; width: 70%; }
+  .pulse-ar-sk[data-k="last"] i + i { background: #34d399; width: 88%; }
+  .pulse-ar-sk[data-k="rising"] i { align-items: center; background: linear-gradient(rgb(255 255 255 / .16) 0 0) 20px 50% / 32% 5px no-repeat, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 12'%3E%3Cpath d='M1 10C12 10 18 9 24 7S31 3 33 3' fill='none' stroke='%238a8a9c' stroke-width='1.5'/%3E%3Ccircle cx='33' cy='3' r='1.8' fill='%2334d399'/%3E%3C/svg%3E") right 28px top 50% / 36px 12px no-repeat; display: flex; height: 14px; }
+  .pulse-ar-sk[data-k="rising"] i::before { background: rgb(255 255 255 / .2); border-radius: 3px; content: ""; height: 12px; width: 12px; }
+  .pulse-ar-sk[data-k="rising"] i::after { background: #34d399; border-radius: 3px; content: ""; height: 8px; margin-left: auto; width: 18px; }
+  .pulse-ar-sk[data-k="calendar"] { gap: 3px; grid-template-columns: repeat(7, 1fr); }
+  .pulse-ar-sk[data-k="calendar"] i { background: rgb(255 255 255 / .05); border-radius: 2px; height: 9px; }
+  .pulse-ar-sk[data-k="calendar"] i:nth-child(3n + 2) { background: rgba(var(--pulse-accent-rgb, 139, 92, 246), .6); }
   .pulse-ar-add { --pulse-btn-h: 28px; font-size: 12px; gap: 5px; margin-left: auto; padding: 0 10px; }
   .pulse-ar-add svg { height: 12px; width: 12px; }
   .pulse-ar-tag { border: 1px solid rgb(255 255 255 / .16); border-radius: 999px; color: ${theme.textMuted}; font-size: 10.5px; font-weight: 600; justify-self: start; padding: 1px 7px; }
   @keyframes pulse-ar-fade { from { opacity: 0; } }
   @media (prefers-reduced-motion: reduce) {
-    .pulse-workspace .pulse-ar-press, .pulse-workspace[data-arranged="edit"] :is(.pulse-now-island, .pulse-chart-island, .pulse-moments-island, .pulse-clips-section, .pulse-past-island), .pulse-ar-pill { transition: none !important; }
+    .pulse-workspace .pulse-ar-press, .pulse-workspace[data-arranged="edit"] :is(.pulse-now-island, .pulse-chart-island, .pulse-moments-island, .pulse-clips-section, .pulse-past-island, .pulse-x-island), .pulse-ar-pill { transition: none !important; }
+    .pulse-workspace .pulse-ar-press, .pulse-workspace .pulse-ar-ghost { scale: none !important; }
     .pulse-ar-rm, .pulse-ar-scrim { animation: none !important; }
   }
   /* The backdrop draws behind the header only, never the rest of the panel. */
-  .pulse-personal-banner { background: transparent; isolation: isolate; position: relative; }
+  .pulse-personal-banner { background: transparent; container-type: inline-size; isolation: isolate; position: relative; }
   .pulse-banner-art { position: absolute; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; container-type: size; }
-  .pulse-banner-art svg { position: absolute; width: 34px; height: 34px; fill: none; stroke: var(--pulse-paint-base, ${theme.accentSoft}); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; transform: rotate(calc(var(--i) * 9deg - 20deg)); opacity: .8; }
-  .pulse-banner-art svg:nth-child(odd) { stroke: var(--pulse-paint-lift, ${theme.accent}); }
-  .pulse-banner-art:is([data-mode="rain"], [data-mode="drift"]) svg { top: 0 !important; animation: pulse-banner-rain linear infinite; animation-play-state: paused; }
-  .pulse-banner-art:is([data-mode="rain"], [data-mode="drift"])[data-running="true"] svg { animation-play-state: running; }
-  /* Emote rain: original Pulse faces in the paint, with dark features. */
-  .pulse-banner-art[data-mode="rain"] svg { height: 28px; opacity: .9; stroke: none; width: 28px; }
-  .pulse-banner-art .pulse-face { fill: var(--pulse-paint-base, ${theme.accentSoft}); }
-  .pulse-banner-art .pulse-face-feature { fill: ${theme.bgCanvas}; }
-  .pulse-banner-art .pulse-face-line { fill: none; stroke: ${theme.bgCanvas}; stroke-width: 3.6; }
-  .pulse-banner-art .pulse-face-chin { opacity: .35; stroke-width: 2.2; }
-  .pulse-banner-art .pulse-face-shine { fill: var(--pulse-paint-core, ${theme.accentInk}); }
-  .pulse-banner-art .pulse-face-glow { fill: var(--pulse-paint-core, ${theme.accentInk}); opacity: .5; }
   /* Afterglow: a line of light along the header's foot; without WebGL2, a plain line. */
   .pulse-afterglow { display: block; height: 100%; width: 100%; }
   .pulse-afterglow[data-plain] { background: linear-gradient(90deg, transparent, var(--pulse-paint-base, ${theme.accentSoft}) 18% 82%, transparent) left bottom 6px / 100% 1px no-repeat; opacity: .6; }
   /* A spike's light rises behind the header text; a halo keeps the small lines readable. */
-  .pulse-personal-banner:has(> .pulse-banner-art[data-mode="afterglow"]) p { text-shadow: 0 0 2px ${theme.bgCanvas}, 0 0 7px ${theme.bgCanvas}; }
+  .pulse-personal-banner:has(> .pulse-banner-art:not([data-mode="off"])) p { text-shadow: 0 0 2px ${theme.bgCanvas}, 0 0 7px ${theme.bgCanvas}; }
   .pulse-banner-copy { min-width: 0; overflow-wrap: anywhere; }
   /* A Supporter's spike emote celebrating, once per spike, with the spike demo's motion (2026-11-23). */
   .pulse-spike-fx { container-type: size; inset: 0; overflow: hidden; pointer-events: none; position: absolute; z-index: -1; }
@@ -1467,10 +1617,9 @@ export const shadowStyles = `
   @keyframes pulse-spike-burst { from { opacity: 0; transform: translate(0, 0) scale(.4); } 15%, 70% { opacity: 1; } to { opacity: 0; transform: translate(var(--bx), var(--by)) scale(1); } }
   @keyframes pulse-spike-glow { from { opacity: 0; scale: .82; } 18% { opacity: 1; scale: 1; } 70% { opacity: 1; } to { opacity: 0; } }
   @keyframes pulse-spike-still { from, to { opacity: 0; } 10%, 85% { opacity: 1; } }
-  @keyframes pulse-banner-rain { from { translate: 0 -50px; rotate: -12deg; } to { translate: -12px calc(100cqh + 50px); rotate: 18deg; } }
-  @media (prefers-reduced-motion: reduce) { .pulse-banner-art:is([data-mode="rain"], [data-mode="drift"]) svg { animation: none; top: calc(8% + var(--i) * 15%) !important; } }
   /* ---- The top of the live panel (content/top-slot.js, src/ui/topSlot/): the emote tube, or the widgets picked in its place ---- */
-  .pulse-top-slot { flex: 1 0 100%; margin-top: 6px; min-height: 36px; min-width: 0; }
+  .pulse-top-slot { container-type: inline-size; flex: 1 0 100%; margin-top: 6px; min-height: 36px; min-width: 0; }
+  .pulse-top-slot:has(.pulse-tube[style*="display: none"]):not(:has(.pulse-next)) { display: none; }
   .pulse-top-box { border-radius: 10px; position: relative; }
   .pulse-tube { background: ${tone('#0d0d12')}; border: 1px solid ${tone('#23232c')}; border-radius: 10px; box-sizing: border-box; height: 36px; overflow: hidden; position: relative; transition: border-color 200ms var(--pulse-ease-out); }
   .pulse-tube::before { background: rgba(var(--pulse-accent-rgb, 139, 92, 246), .17); content: ""; inset: 0; opacity: 0; pointer-events: none; position: absolute; transition: opacity 200ms var(--pulse-ease-out); }
@@ -1522,27 +1671,52 @@ export const shadowStyles = `
   .pulse-top-add { align-items: center; border: 1px dashed ${theme.border}; border-radius: 8px; color: ${theme.textMuted}; display: inline-flex; font-size: 12px; font-weight: 600; height: 26px; padding: 0 8px; white-space: nowrap; }
   .pulse-top-glyph[data-kind="peak"] { color: ${ink('#22d3ee')}; }
   .pulse-top-glyph[data-kind="spike"] { color: ${theme.accentSoft}; }
-  .pulse-top-face svg.pulse-top-spark { flex: 1 1 120px; height: 22px; min-width: 0; width: 120px; }
-  .pulse-top-spark path { fill: none; stroke: ${theme.accentSoft}; stroke-linejoin: round; stroke-width: 1.4; vector-effect: non-scaling-stroke; }
-  .pulse-top-spark .pulse-top-dot { stroke: ${theme.accentInk}; stroke-linecap: round; stroke-width: 4; }
   .pulse-top-gm { align-items: center; display: inline-flex; flex: none; font-variant-numeric: tabular-nums; font-weight: 700; gap: 5px; }
   .pulse-top-gm .pulse-top-art { height: 19px; width: 14px; }
+  /* Games (★T1): the game on now, then up to two earlier ones at the right end, newest first. */
+  .pulse-top-was { align-items: center; display: flex; flex: none; gap: 8px; }
+  /* Top emotes' Now | So far switch (★T1). */
+  .pulse-top-seg { background: rgba(255, 255, 255, .06); border-radius: 8px; display: inline-flex; flex: none; padding: 2px; }
+  .pulse-top-seg > * { background: none; border: 0; border-radius: 6px; color: ${theme.textMuted}; font: inherit; font-size: 11px; font-weight: 600; line-height: 16px; padding: 2px 8px; }
+  .pulse-top-seg button { cursor: pointer; }
+  .pulse-top-seg button:hover { color: ${theme.textPrimary}; }
+  .pulse-top-seg > :is([aria-pressed="true"], [data-on]) { background: rgba(255, 255, 255, .1); color: ${theme.textPrimary}; }
+  .pulse-top-seg button:focus-visible { outline: 2px solid ${theme.accentSoft}; outline-offset: -1px; }
   /* Edit mode (★G1): the nameplate is ringed, Change top sits on its title line, and the top opens a gallery of one size of widgets under it. */
   .pulse-workspace[data-arranged="edit"] .pulse-personal-banner:has(.pulse-top[data-editing]) { box-shadow: inset 0 0 0 1px rgba(var(--pulse-accent-rgb, 139, 92, 246), .5), 0 10px 22px -18px rgb(0 0 0 / .9); }
   .pulse-personal-banner:has(.pulse-top-chg) .pulse-banner-copy > :first-child { padding-right: 112px; }
   .pulse-top-chg { --pulse-btn-h: 24px; border-radius: 8px; font-size: 12px; gap: 5px; padding: 0 8px 0 9px; position: absolute; right: 12px; top: 9px; z-index: 2; }
   .pulse-top-chg svg { transition: rotate 160ms var(--pulse-ease-out); }
   .pulse-top-chg[aria-expanded="true"] svg { rotate: 180deg; }
-  /* Supporter's chip (board supporter-door ★1A): the title line's right end, quiet, where Change top sits while editing. */
-  .pulse-crest { fill: rgba(var(--pulse-accent-rgb, 139, 92, 246), .18); flex: none; stroke: ${theme.accentSoft}; }
-  .pulse-sup-chip { --pulse-btn-h: 26px; font-size: 12.5px; font-weight: 500; gap: 5px; padding: 0 10px 0 8px; position: absolute; right: 12px; top: 9px; z-index: 2; }
-  .pulse-personal-banner:has(> .pulse-sup-chip) .pulse-banner-copy > :first-child { padding-right: 112px; }
+  /* Keep the status beside the title at the normal sidebar width. */
+  .pulse-sup-chip { --pulse-btn-h: 26px; font-size: 12px; font-weight: 600; gap: 4px; padding: 0 3px; position: absolute; right: 9px; top: 9px; z-index: 2; }
+  .pulse-quiet-btn.pulse-sup-chip { border-color: transparent; color: ${theme.textSecondary}; }
+  .pulse-sup-chip .pulse-mark { width: 16px; height: 16px; }
+  /* At the smallest widths put Supporter alongside the wrapped status.
+     A second unlabeled copy of the logo looked like a decoration. */
+  @container (max-width: 245px) {
+    .pulse-quiet-btn.pulse-sup-chip { top: 34px; }
+    .pulse-personal-banner:has(> .pulse-sup-chip) .pulse-banner-copy.pulse-header-main-sidebar > :first-child { padding-right: 0; }
+    .pulse-banner-copy.pulse-header-main-sidebar h2 { flex-basis: 100%; }
+    .pulse-banner-copy.pulse-header-main-sidebar h2 + span { margin-left: -24px; }
+  }
+  @container (max-width: 220px) {
+    .pulse-top-two .pulse-top-half { gap: 3px; padding: 0 5px; }
+    .pulse-top-half .pulse-top-mut { font-size: 11px; }
+    .pulse-top-two .pulse-top-half > .pulse-top-mut { line-height: 1.1; white-space: normal; }
+    .pulse-top-two .pulse-top-half:has(> .pulse-top-mut:not(.pulse-top-rate)) > svg { display: none; }
+    .pulse-top-two .pulse-top-half .pulse-top-big { font-size: 13px; }
+    .pulse-top-two .pulse-top-half > .pulse-top-fit { height: auto; max-height: 30px; }
+    .pulse-top-two .pulse-top-half > .pulse-top-fit .pulse-top-name { display: none; }
+    .pulse-top-two .pulse-top-half > .pulse-top-fit .pulse-top-fix { white-space: normal; line-height: 1.1; flex-shrink: 1; }
+  }
+  .pulse-personal-banner:has(> .pulse-sup-chip) .pulse-banner-copy > :first-child { padding-right: 86px; }
   /* Where Mini and Hide hold the title line's right end, Change top sits above the top instead. */
   .pulse-personal-banner:has(> .pulse-header-actions:not([style*="none"])) .pulse-banner-copy > :first-child { padding-right: 0; }
   .pulse-personal-banner:has(> .pulse-header-actions:not([style*="none"])) :is(.pulse-top-chg, .pulse-sup-chip) { display: flex; margin: 0 0 6px auto; position: static; width: fit-content; }
   .pulse-top-box[role="button"] { cursor: pointer; }
-  .pulse-top-box[role="button"] .pulse-tube { border-color: rgba(var(--pulse-accent-rgb, 139, 92, 246), .55); }
-  .pulse-top-box[role="button"]:hover .pulse-tube { border-color: ${theme.accentSoft}; }
+  .pulse-top-box[role="button"] :is(.pulse-tube, .pulse-ac) { border-color: rgba(var(--pulse-accent-rgb, 139, 92, 246), .55); }
+  .pulse-top-box[role="button"]:hover :is(.pulse-tube, .pulse-ac) { border-color: ${theme.accentSoft}; }
   .pulse-top-half[role="button"] { cursor: pointer; position: relative; }
   .pulse-top-half[data-at]::after { border: 1.5px dashed rgba(var(--pulse-accent-rgb, 139, 92, 246), .75); border-radius: 7px; content: ""; inset: 3px; pointer-events: none; position: absolute; }
   :is(.pulse-top-box, .pulse-top-tile):focus-visible { outline: 2px solid ${theme.accentSoft}; outline-offset: 2px; }
@@ -1563,7 +1737,6 @@ export const shadowStyles = `
   .pulse-top-mf { align-content: center; background: ${tone('#0d0d12')}; border: 1px solid ${tone('#23232c')}; border-radius: 7px; display: grid; gap: 1px; line-height: 1.35; min-height: 42px; min-width: 0; overflow: hidden; padding: 4px 6px; }
   .pulse-top-l1 { align-items: center; display: flex; font-size: 13px; font-variant-numeric: tabular-nums; font-weight: 700; gap: 5px; min-width: 0; overflow: hidden; white-space: nowrap; }
   .pulse-top-l1 svg { flex: none; height: 12px; width: 12px; }
-  .pulse-top-l1 svg.pulse-top-spark { flex: 1 1 100%; height: 15px; min-width: 0; width: 100%; }
   .pulse-top-l1 .pulse-top-art { border-radius: 2px; height: 15px; width: 11px; }
   .pulse-top-l2 { color: ${theme.textMuted}; font-size: 11px; font-variant-numeric: tabular-nums; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pulse-top-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -1571,20 +1744,51 @@ export const shadowStyles = `
   /* The spike's age is never cut: past ten letters the name is left out, and a wide one shortens before the age. */
   .pulse-top-note .pulse-top-fix { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .pulse-top-note .pulse-top-rest { flex: none; }
+  /* ★3B: words that don't fit leave whole, never with "…": each wraps to a line out of sight.
+     Top emote now keeps its count and lets the name go. */
+  .pulse-top-fit { align-items: center; display: flex; flex: 0 1 auto; flex-wrap: wrap; height: 20px; min-width: 0; overflow: hidden; }
+  .pulse-top-fit > * { flex: none; line-height: 20px; }
+  .pulse-top-fit:has(> .pulse-top-name) { align-content: flex-end; column-gap: 8px; flex-wrap: wrap-reverse; }
+  /* Chat right now keeps the number and "/min", then the trace of its last 30 s (3 s a bar, at the row's end);
+     on a short row "· 30 s" leaves first, then the trace's oldest bars. Hidden text keeps "last 30 s" for screen readers. */
+  .pulse-top-rate { align-items: center; display: flex; flex: 1 1 auto; }
+  .pulse-top-rate > :first-child { flex: none; }
+  .pulse-top-rate .pulse-top-fit { flex-shrink: 10000; margin-right: 6px; }
+  .pulse-top-rate .pulse-top-fit::before { content: ""; height: 20px; }
+  .pulse-top-trace { align-items: flex-end; display: flex; flex: 0 1 29px; gap: 1px; height: 14px; justify-content: flex-end; margin-left: auto; min-width: 0; overflow: hidden; }
+  .pulse-top-trace i { background: ${theme.accentSoft}; border-radius: 1px; flex: none; opacity: .75; width: 2px; }
+  .pulse-top-trace i[style] { min-height: 1px; }
   .pulse-top-motion { align-items: center; color: ${theme.textSecondary}; display: flex; font-size: 12px; font-weight: 600; gap: 8px; justify-content: space-between; margin-top: 8px; }
-  /* Your streamers (★S2 with ★L1, content/streamers.js): the face, and the card it opens under the top. */
-  .pulse-st-face[role="button"] { cursor: pointer; }
-  .pulse-st-face[role="button"]:focus-visible { border-radius: 9px; outline: 2px solid ${theme.accentSoft}; outline-offset: -2px; }
-  .pulse-st-face b { color: ${theme.textPrimary}; font-weight: 600; }
-  .pulse-st-fs { display: flex; flex: none; }
-  .pulse-st-f { background: ${tone('#2a2a35')}; border: 2px solid ${tone('#0d0d12')}; border-radius: 50%; box-sizing: border-box; color: ${theme.textPrimary}; display: grid; flex: none; font-size: 9.5px; font-weight: 700; height: 20px; place-items: center; width: 20px; }
-  .pulse-st-f + .pulse-st-f { margin-left: -6px; }
+  /* Across Twitch (★T1, content/streamers.js): Following | This game | Busiest, a figure on the right, up to three channels. Following's card opens under it. */
+  .pulse-ac { background: ${tone('#0d0d12')}; border: 1px solid ${tone('#23232c')}; border-radius: 10px; box-sizing: border-box; padding: 6px 10px 4px; transition: border-color 200ms var(--pulse-ease-out); }
+  .pulse-ac-h { align-items: center; display: flex; gap: 6px; margin: 0 0 2px -4px; }
+  .pulse-ac-tabs { display: flex; gap: 2px; }
+  .pulse-ac-tab { background: none; border: 0; border-radius: 7px; color: ${theme.textMuted}; font: inherit; font-size: 11.5px; font-weight: 600; line-height: 1; padding: 6px 8px; white-space: nowrap; }
+  button.pulse-ac-tab { cursor: pointer; }
+  button.pulse-ac-tab:hover { color: ${theme.textPrimary}; }
+  .pulse-ac-tab:is([aria-selected="true"], [data-on]) { background: rgba(255, 255, 255, .08); color: ${theme.textPrimary}; }
+  .pulse-ac-r { color: ${theme.textMuted}; font-size: 11px; font-weight: 500; margin-left: auto; white-space: nowrap; }
+  .pulse-ac-r-btn, .pulse-ac-add { background: none; border: 0; border-radius: 4px; color: inherit; cursor: pointer; font: inherit; padding: 0; }
+  .pulse-ac-r-btn:hover { color: ${theme.textPrimary}; }
+  .pulse-ac-add b { color: ${theme.accentSoft}; font-weight: 600; }
+  .pulse-ac-add:hover b { color: ${theme.accentInk}; }
+  :is(.pulse-ac-tab, .pulse-ac-r-btn, .pulse-ac-add, .pulse-ac-nm):focus-visible { outline: 2px solid ${theme.accentSoft}; outline-offset: 1px; }
+  .pulse-ac-row { align-items: center; display: grid; gap: 9px; grid-template-columns: 26px minmax(0, 1fr) auto; padding: 5px 0; }
+  .pulse-ac-w { display: grid; min-width: 0; }
+  .pulse-ac-nm { color: ${theme.textPrimary}; font-size: 12px; font-weight: 600; justify-self: start; max-width: 100%; overflow: hidden; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
+  a.pulse-ac-nm:hover { text-decoration: underline; }
+  .pulse-ac-s { color: ${theme.textMuted}; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pulse-ac-v { color: ${theme.textPrimary}; font-size: 11.5px; font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; white-space: nowrap; }
+  .pulse-ac-v small { color: ${theme.textMuted}; display: block; font-size: 11px; font-weight: 500; }
+  .pulse-ac-e { color: ${theme.textMuted}; font-size: 11.5px; font-weight: 600; padding: 6px 0 5px; }
+  /* Following's card, under Across Twitch (Your streamers, ★S2 with ★L1). */
+  .pulse-st-f { background: ${tone('#2a2a35')}; border-radius: 50%; box-sizing: border-box; color: ${theme.textPrimary}; display: grid; flex: none; font-size: 11px; font-weight: 700; height: 26px; place-items: center; width: 26px; }
   .pulse-st-card { animation: pulse-top-in 160ms var(--pulse-ease-out); background: ${theme.bg}; border: 1px solid ${tone('#2c2c36')}; border-radius: 12px; box-shadow: 0 14px 36px rgb(0 0 0 / .5); margin-top: 8px; overflow: hidden; }
   .pulse-st-card:focus { outline: none; }
   .pulse-st-h { align-items: baseline; display: flex; font-size: 13px; font-weight: 700; gap: 6px; padding: 10px 12px 8px; }
   .pulse-st-h span { color: ${theme.textMuted}; font-size: 11.5px; font-weight: 600; }
   .pulse-st-row { align-items: center; border-top: 1px solid rgba(255, 255, 255, .06); display: grid; gap: 10px; grid-template-columns: 28px minmax(0, 1fr) auto; padding: 7px 12px; position: relative; }
-  .pulse-st-row .pulse-st-f { border: 0; font-size: 11px; height: 28px; width: 28px; }
+  .pulse-st-row .pulse-st-f { height: 28px; width: 28px; }
   .pulse-st-who { display: grid; min-width: 0; }
   .pulse-st-nm { color: ${theme.textPrimary}; font-size: 13px; font-weight: 600; overflow: hidden; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
   .pulse-st-nm::after { content: ""; inset: 0; position: absolute; }
@@ -1605,9 +1809,46 @@ export const shadowStyles = `
   .pulse-st-foot { border-top: 1px solid rgba(255, 255, 255, .06); color: ${theme.textMuted}; font-size: 11.5px; padding: 8px 12px; }
   .pulse-st-empty { border-top: 1px solid rgba(255, 255, 255, .06); color: ${theme.textSecondary}; font-size: 12.5px; padding: 12px; }
   .pulse-st-empty small { color: ${theme.textMuted}; display: block; font-size: 11.5px; margin-top: 2px; }
+  /* Twitch follows in Your streamers (widget-ideas ★T1 with ★U1): the quiet "added" tag, hidden rows, the connect line; past 8 rows the list scrolls. */
+  .pulse-st-nl { align-items: center; display: flex; gap: 6px; min-width: 0; }
+  .pulse-st-q { background: rgba(255, 255, 255, .07); border-radius: 99px; color: ${theme.textSecondary}; flex: none; font-size: 11px; font-weight: 600; line-height: 16px; padding: 1px 7px; }
+  .pulse-st-row[data-hidden] > :not(.pulse-st-r) { opacity: .5; }
+  .pulse-st-list { max-height: 408px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+  .pulse-st-list::-webkit-scrollbar { display: none; }
+  .pulse-st-fl { align-items: center; display: flex; flex-wrap: wrap; gap: 4px 10px; }
+  .pulse-st-con { align-items: center; border-top: 1px solid rgba(255, 255, 255, .06); display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr) auto; padding: 10px 12px; }
+  .pulse-st-con > span { color: ${theme.textMuted}; font-size: 11.5px; font-weight: 500; }
+  .pulse-st-con b { color: ${theme.textPrimary}; display: block; font-size: 12.5px; font-weight: 600; }
+  .pulse-st-con .pulse-quiet-btn { --pulse-btn-h: 28px; font-size: 12px; }
+  .pulse-st-note { background: rgba(255, 255, 255, .04); border-radius: 9px; color: ${theme.textSecondary}; font-size: 11.5px; line-height: 1.45; margin: 0 12px 10px; padding: 8px 10px; }
+  /* The lines above the widgets (★T1): While you were away (★N1), Chat's chanting (★N3) and Next moment in replay (★N4).
+     One at a time: Away hides the chant. A long chant shortens with "…". */
+  .pulse-away, .pulse-next { align-items: center; animation: pulse-top-in 200ms var(--pulse-ease-out); background: rgba(var(--pulse-accent-rgb, 139, 92, 246), .12); border-radius: 9px; box-shadow: inset 0 0 0 1px rgba(var(--pulse-accent-rgb, 139, 92, 246), .32); color: ${theme.accentInk}; display: flex; font-size: 12px; font-weight: 600; gap: 8px; margin: 0 0 6px; min-height: 32px; padding: 0 6px 0 10px; }
+  :is(.pulse-chant, .pulse-next) { padding-right: 10px; }
+  .pulse-away ~ .pulse-chant { display: none; }
+  :is(.pulse-away, .pulse-next) b { color: ${theme.textPrimary}; font-weight: 700; white-space: nowrap; }
+  :is(.pulse-away, .pulse-next) > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pulse-away-t { opacity: .82; }
+  .pulse-away-x { background: none; border: 0; border-radius: 6px; color: ${theme.textMuted}; cursor: pointer; flex: none; font-size: 14px; height: 24px; line-height: 1; margin-left: auto; width: 24px; }
+  .pulse-away-x:hover { background: rgba(255, 255, 255, .06); color: ${theme.textPrimary}; }
+  .pulse-away-x:focus-visible { outline: 2px solid ${theme.accentSoft}; outline-offset: -2px; }
+  .pulse-next { gap: 5px; margin-bottom: 0; }
+  /* A replay target must stay readable even with wide fonts or a long translation. */
+  .pulse-next > .pulse-next-t { padding-block: 3px; line-height: 1.2; white-space: normal; }
+  .pulse-next b { font-variant-numeric: tabular-nums; display: inline-block; }
+  .pulse-next:has(+ .pulse-top-now .pulse-tube:not([style*="display: none"])) { margin-bottom: 6px; }
+  .pulse-next .pulse-top-emote { max-width: 21px; overflow: clip; }
+  @container (max-width: 273px) {
+    .pulse-next .pulse-top-emote:nth-of-type(n+3), .pulse-tube-row canvas:nth-child(n+4) { display: none; }
+  }
+  @container (max-width: 223px) {
+    .pulse-next .pulse-top-emote, .pulse-tube-row canvas:nth-child(n+3) { display: none; }
+    .pulse-next { padding-left: 6px; padding-right: 6px; font-size: 11px; }
+  }
   @media (prefers-reduced-motion: reduce) {
     .pulse-tube, .pulse-tube::before, .pulse-tube-lab { transition: none; }
-    .pulse-tube-in, .pulse-top-gal, .pulse-st-card { animation: none; }
+    .pulse-tube-in, .pulse-top-gal, .pulse-st-card, .pulse-away, .pulse-next { animation: none; }
+    .pulse-ac { transition: none; }
     .pulse-top-chg svg { transition: none; }
   }
   /* ---- end of the top of the live panel ---- */

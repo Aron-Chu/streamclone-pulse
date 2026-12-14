@@ -2,6 +2,7 @@
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { frostGrid } from '../src/supporter/wallpaper/frostGrid.ts'
 import { usePanelFrost } from '../src/ui/panelFrost.ts'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -32,6 +33,8 @@ describe('G1 frost on scroll', () => {
         return { data }
       },
     }) as unknown as RenderingContext)
+    // The engine that painted it reads it (content/wallpaper.js on Twitch).
+    vi.stubGlobal('__pulseWallpaper', { paint: () => true, grid: frostGrid })
     let frames: FrameRequestCallback[] = []
     vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback))
     vi.stubGlobal('cancelAnimationFrame', () => {})

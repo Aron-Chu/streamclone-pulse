@@ -191,7 +191,160 @@ test.describe('Seen in chat: viewer setting, kill switch and motion', () => {
     // Paints only move where crests show, so the switch sits indented under crests, like Dock.
     await expect(page.locator('[data-settings-chat-crests] .pulse-settings-dependent').getByRole('checkbox', { name: 'Animate paints in chat' })).toHaveCount(1)
     await expect(page.locator('[data-settings-chat-crests] .pulse-settings-dependent').getByRole('checkbox', { name: 'Show Supporter crests in chat' })).toHaveCount(0)
+    // Nobody on this list has a name effect, so that control never shows.
+    await expect(page.getByRole('radiogroup', { name: 'Supporter name effects' })).toHaveCount(0)
   })
+})
+
+test.describe('Seen in chat: Supporter name effects', () => {
+  // Flare, Orrery, Gold dust and Neon trail, one per listed Supporter.
+  const EFFECTS = (FIXTURE_LIST as Entry[]).map((entry, index): Entry => [...entry.slice(0, 5) as [string, string, number, number, number], index + 1])
+  const say = (page: import('@playwright/test').Page, person: (typeof FIXTURE_PEOPLE)[number], text: string) => page.evaluate(html => {
+    const container = document.querySelector('[data-test-selector="chat-scrollable-area__message-container"]')!
+    const holder = document.createElement('div')
+    holder.innerHTML = html
+    for (const node of [...holder.children]) container.append(node)
+  }, chatLine('native', { ...person, text }))
+  const newest = '[data-test-selector="chat-scrollable-area__message-container"] > :last-child [data-sp-ne]'
+  const playing = (page: import('@playwright/test').Page) => page.evaluate(() => document.getAnimations().map(animation => (animation as CSSAnimation).animationName ?? '').filter(name => name.startsWith('sp-ne')))
+
+  test('a line arriving live plays once, behind the letters; history, Off and reduced motion play nothing; pointing replays', async ({ extension, list }, testInfo) => {
+    list.set({ status: 200, entries: EFFECTS })
+    const page = await openChat(extension)
+    await expectDecorated(page, FIXTURE_LIST.length)
+    await expect(page.locator('[data-sp-ne]')).toHaveCount(4)
+    // Lines already on screen are history: nothing plays, no stylesheet is added.
+    expect(await page.locator('.sp-ne').count()).toBe(0)
+    expect(await page.locator('#streampulse-chat-name-effects').count()).toBe(0)
+
+    const trail = FIXTURE_PEOPLE.find(person => person.login === 'crest_new')!
+    await say(page, trail, 'live line')
+    await expect(page.locator(`${newest} svg.sp-ne-tr`)).toHaveCount(1)
+    const stack = await page.locator(newest).evaluate(name => {
+      const layer = name.querySelector('.sp-ne')!
+      return {
+        name: getComputedStyle(name).position,
+        host: getComputedStyle(name.parentElement!).isolation,
+        layer: getComputedStyle(layer).zIndex,
+        clicks: getComputedStyle(layer).pointerEvents,
+        text: name.textContent,
+      }
+    })
+    expect(stack).toEqual({ name: 'relative', host: 'isolate', layer: '-1', clicks: 'none', text: 'Crest_New' })
+    await page.locator('.chat-column').screenshot({ path: evidencePath(testInfo, 'name-effects-trail-340.png') })
+    // N3: once the browser hands over the boxes, Full's trail goes all the way round its line.
+    await expect(page.locator(`${newest} svg.sp-ne-rt`)).toHaveCount(1)
+    const round = await page.locator(newest).evaluate(name => {
+      const layer = name.querySelector('.sp-ne')!.getBoundingClientRect()
+      const line = name.closest('.chat-line__message')!.getBoundingClientRect()
+      const path = name.querySelector('.sp-ne-rt path')!
+      return {
+        off: [layer.left - line.left, layer.top - line.top, layer.width - line.width, layer.height - line.height].map(v => Math.round(Math.abs(v))),
+        animation: getComputedStyle(path).animationName,
+        corners: (path.getAttribute('d')!.match(/ q/g) ?? []).length,
+      }
+    })
+    expect(round).toEqual({ off: [0, 0, 0, 0], animation: 'sp-ne-round', corners: 4 })
+    await page.waitForTimeout(700)
+    await page.locator('.chat-column').screenshot({ path: evidencePath(testInfo, 'name-effects-trail-round-340.png') })
+    // Gone after its 2 s, with nothing left behind.
+    await expect(page.locator('.sp-ne, [data-sp-ne-go], [data-sp-ne-h]')).toHaveCount(0, { timeout: 3_000 })
+
+    const flare = FIXTURE_PEOPLE.find(person => person.login === 'crest_glass')!
+    await say(page, flare, 'flare line')
+    await expect.poll(() => playing(page)).toContain('sp-ne-flame')
+    await page.waitForTimeout(400)
+    await page.locator('.chat-column').screenshot({ path: evidencePath(testInfo, 'name-effects-flare-340.png') })
+    await expect(page.locator('.sp-ne')).toHaveCount(0, { timeout: 3_000 })
+
+    // Pointing at the name plays it again once it has rested.
+    await page.waitForTimeout(900)
+    await page.locator(newest).hover()
+    await expect(page.locator(`${newest} .sp-ne-fl`).first()).toBeAttached()
+    await expect(page.locator('.sp-ne')).toHaveCount(0, { timeout: 3_000 })
+
+    await setViewerSetting(extension.serviceWorker, { chatSupporterNameEffects: 'off' })
+    await page.waitForTimeout(300)
+    await say(page, trail, 'off line')
+    await page.waitForTimeout(300)
+    expect(await page.locator('.sp-ne').count()).toBe(0)
+
+    await setViewerSetting(extension.serviceWorker, { chatSupporterNameEffects: 'full' })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.waitForTimeout(300)
+    await say(page, trail, 'reduced line')
+    await page.waitForTimeout(300)
+    expect(await page.locator('.sp-ne').count()).toBe(0)
+  })
+
+  test('Calm plays the line or the sheen only; the setting shows once someone has an effect', async ({ extension, list }) => {
+    list.set({ status: 200, entries: EFFECTS })
+    const page = await openChat(extension)
+    await expectDecorated(page, FIXTURE_LIST.length)
+    await setViewerSetting(extension.serviceWorker, { chatSupporterNameEffects: 'calm' })
+    await page.waitForTimeout(300)
+    const gold = FIXTURE_PEOPLE.find(person => person.login === 'crest_halo')!
+    await say(page, gold, 'gold line')
+    await expect.poll(() => playing(page)).toEqual(['sp-ne-sheen'])
+    expect(await page.locator('.sp-ne').count()).toBe(0)
+    await expect(page.locator('[data-sp-ne-s]')).toHaveCount(0, { timeout: 3_000 })
+    const orrery = FIXTURE_PEOPLE.find(person => person.login === 'crest_etched')!
+    await say(page, orrery, 'orrery line')
+    await page.waitForTimeout(300)
+    expect(await playing(page)).toEqual([])
+
+    await page.goto(`chrome-extension://${extension.extensionId}/options/index.html#chat`)
+    const group = page.getByRole('radiogroup', { name: 'Supporter name effects' })
+    await expect(group.getByRole('radio', { name: 'Calm' })).toHaveAttribute('aria-checked', 'true')
+    await group.getByRole('radio', { name: 'Off' }).click()
+    await expect.poll(() => extension.serviceWorker.evaluate(async () => (await chrome.storage.sync.get('chatSupporterNameEffects')).chatSupporterNameEffects)).toBe('off')
+    // Effects only play where crests show: crests off locks the picker.
+    await page.getByRole('checkbox', { name: 'Show Supporter crests in chat' }).click()
+    await expect(group.getByRole('radio', { name: 'Full' })).toBeDisabled()
+  })
+
+  // Press on a paint, Tide on a drifting paint and on a name's own colour, Marquee.
+  const MORE: Record<string, number> = { crest_glass: 5, crest_halo: 6, crest_new: 6, crest_etched: 7 }
+  const MORE_EFFECTS = (FIXTURE_LIST as Entry[]).map((entry): Entry => [...entry.slice(0, 5) as [string, string, number, number, number], MORE[entry[1]]])
+  for (const theme of ['dark', 'light'] as const) {
+    test(`${theme}: Press, Tide and Marquee play once without changing the name's text`, async ({ extension, list, style }, testInfo) => {
+      style.theme = theme
+      list.set({ status: 200, entries: MORE_EFFECTS })
+      const page = await openChat(extension)
+      await expectDecorated(page, FIXTURE_LIST.length)
+      const person = (login: string) => FIXTURE_PEOPLE.find(candidate => candidate.login === login)!
+      const shot = (name: string) => page.locator('.chat-column').screenshot({ path: evidencePath(testInfo, `name-effects-${name}-${theme}-340.png`) })
+      const settled = () => expect(page.locator('.sp-ne, [data-sp-ne-go], [data-sp-ne-h], [data-sp-ne-s]')).toHaveCount(0, { timeout: 3_000 })
+
+      await say(page, person('crest_glass'), 'press line')
+      await expect.poll(() => playing(page)).toContain('sp-ne-press')
+      expect(await page.locator(`${newest} .sp-ne-pr`).evaluateAll(inks => inks.map(ink => ink.getAttribute('data-t')))).toEqual(['Crest_Glass', 'Crest_Glass', 'Crest_Glass'])
+      expect(await page.locator(newest).textContent()).toBe('Crest_Glass')
+      await page.waitForTimeout(150)
+      await shot('press')
+      await settled()
+
+      for (const [login, name] of [['crest_new', 'tide'], ['crest_halo', 'tide-paint']] as const) {
+        await say(page, person(login), `${name} line`)
+        await expect.poll(() => playing(page)).toContain('sp-ne-tide')
+        await expect(page.locator(`${newest}[data-sp-ne-s="w"]`)).toHaveCount(1)
+        expect(await page.locator('.sp-ne').count()).toBe(0)
+        await page.waitForTimeout(450)
+        await shot(name)
+        await settled()
+      }
+
+      await say(page, person('crest_etched'), 'marquee line')
+      await expect.poll(() => playing(page)).toContain('sp-ne-mqr')
+      expect(await page.locator(`${newest} .sp-ne-mq`).count()).toBe(4)
+      expect(await page.locator(newest).textContent()).toBe('crest_etched')
+      await page.waitForTimeout(250)
+      await shot('marquee-top')
+      await page.waitForTimeout(500)
+      await shot('marquee-bottom')
+      await settled()
+    })
+  }
 })
 
 test.describe('Seen in chat: list changes in long chats', () => {

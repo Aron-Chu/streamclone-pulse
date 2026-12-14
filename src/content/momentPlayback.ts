@@ -28,13 +28,15 @@ export async function observeMomentPlayback(video: HTMLVideoElement | null, refe
   cancel?.()
   let cancelled = false
   cancel = () => { cancelled = true }
-  if (!video || !Number.isFinite(start) || !Number.isFinite(end) || end - start < 10 || end - start > 120 || !sourceOf(video)) return
+  if (!video || !Number.isFinite(start) || !Number.isFinite(end) || end <= start || end - start > 120 || !sourceOf(video)) return
   // The reference lets the worker keep this moment's picture for a save that has none.
   const status = await chrome.runtime.sendMessage({ type: 'MOMENT_CAPTURE', action: 'status', reference }).catch(() => null)
   if (cancelled || !status?.enabled) return
   const source = sourceOf(video)
   const url = location.href
-  const sample = watchedProgress(start, end, source)
+  // Refined moments can be shorter than the visit threshold. Allow ten seconds
+  // at up to 2x playback, with room for the first and last half-second samples.
+  const sample = watchedProgress(start, Math.max(end, start + 24), source)
   let entered = false
   const deadline = performance.now() + 180000
   const timer = setInterval(() => {

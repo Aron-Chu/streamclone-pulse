@@ -107,12 +107,15 @@ describe('Stream recap, laid out as live', () => {
   it('draws one form on the VOD page, the channel page and with no recap', () => {
     for (const [vodPage, shown] of [[true, payload], [false, payload], [false, offline]] as const) {
       const element = render({ vodPage, shown: { ...shown, games } as PulsePayload })
-      const [recap, top, ...rest] = cards(element)
+      const [recap, chart, top, ...rest] = cards(element)
       expect([recap!.querySelector('h3')!.textContent, top!.querySelector('h3')!.textContent, rest]).toEqual(['Stream recap', 'Top moments', []])
-      // In the recap card, live's order: the figures, the games, the Range and
-      // Spikes toolbar, then the chart.
-      const blocks = ['.pulse-metrics', '[data-games-played]', '[data-chart-moment-toggle]', '[data-chart-surface]']
-        .map(selector => recap!.querySelector(selector))
+      // Both surfaces have a stats card followed by the same chart controls.
+      expect(chart!.classList.contains('pulse-chart-island')).toBe(true)
+      expect(recap!.querySelector('[data-chart-surface]')).toBeNull()
+      expect(recap!.querySelector('[data-chart-legend]')).toBeNull()
+      expect(element.textContent).not.toContain('Stream activity')
+      const blocks = ['.pulse-metrics', '[data-chart-moment-toggle]', '[data-games-played]', '[data-chart-legend]', '[data-chart-surface]']
+        .map(selector => element.querySelector(selector))
       expect(blocks.every(Boolean)).toBe(true)
       for (let index = 1; index < blocks.length; index += 1) {
         expect(blocks[index - 1]!.compareDocumentPosition(blocks[index]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -129,9 +132,9 @@ describe('Stream recap, laid out as live', () => {
   it("shows the stream's messages, its busiest minute and its peak viewers, each peak at its minute", () => {
     // The recap's own peak, which no minute here holds, names no minute.
     expect(figures(render())).toEqual([
-      ['Messages', '4,000', '67 avg/min'],
-      ['Peak chat/min', '90', ''],
       ['Peak viewers', '—', 'No viewer data'],
+      ['Peak chat/min', '90', ''],
+      ['Messages', '4,000', '67 avg/min'],
     ])
     unmount()
     const busy = {
@@ -143,9 +146,9 @@ describe('Stream recap, laid out as live', () => {
       })),
     } as PulsePayload
     expect(figures(render({ shown: busy }))).toEqual([
-      ['Messages', '1,480', '25 avg/min'],
-      ['Peak chat/min', '300', 'about 0:07'],
       ['Peak viewers', '500', 'at 0:42'],
+      ['Peak chat/min', '300', 'about 0:07'],
+      ['Messages', '1,480', '25 avg/min'],
     ])
   })
 
@@ -216,19 +219,19 @@ describe('Stream recap, laid out as live', () => {
   const withCoverage = (shown: PulsePayload, over: Record<string, unknown>) => ({ ...shown, ...over }) as unknown as PulsePayload
 
   it('averages messages over the whole stream only when Pulse read all of it', () => {
-    expect(figures(render({ shown: withCoverage(payload, { coverage: coverage({ hasFullStreamCoverage: true }) }) }))[0])
+    expect(figures(render({ shown: withCoverage(payload, { coverage: coverage({ hasFullStreamCoverage: true }) }) }))[2])
       .toEqual(['Messages', '4,000', '67 avg/min'])
     unmount()
     // Read from 0:30: 4,000 messages over the 30 minutes read.
-    expect(figures(render({ shown: withCoverage(payload, { coverage: lateStart }) }))[0])
+    expect(figures(render({ shown: withCoverage(payload, { coverage: lateStart }) }))[2])
       .toEqual(['Messages', '4,000', '133 avg/min from 0:30'])
     unmount()
     // A 10-minute gap: 4,000 messages over the 50 minutes read.
-    expect(figures(render({ shown: withCoverage(payload, { coverage: midGap }) }))[0])
+    expect(figures(render({ shown: withCoverage(payload, { coverage: midGap }) }))[2])
       .toEqual(['Messages', '4,000', '80 avg/min, gaps left out'])
     unmount()
     // An older reply with only a start offset.
-    expect(figures(render({ shown: withCoverage(payload, { coverageStartOffsetSeconds: 1800 }) }))[0])
+    expect(figures(render({ shown: withCoverage(payload, { coverageStartOffsetSeconds: 1800 }) }))[2])
       .toEqual(['Messages', '4,000', '133 avg/min from 0:30'])
   })
 
@@ -254,7 +257,7 @@ describe('Stream recap, laid out as live', () => {
   it('lists five moments strongest first, with Sort on the title line, and Show more lists the rest', () => {
     const element = render()
     // My Moments joins Sort in the same controls where the panel provides bookmarks.
-    const controls = cards(element)[1]!.querySelector('.pulse-section-title-row > .pulse-tm-controls')!
+    const controls = cards(element)[2]!.querySelector('.pulse-section-title-row > .pulse-tm-controls')!
     expect(controls.querySelector('[role="combobox"][aria-label="Sort top moments"]')!.textContent).toContain('Strongest')
     expect(times(element)).toEqual(['0:05:00', '0:12:00', '0:19:00', '0:26:00', '0:33:00'])
     const more = element.querySelector<HTMLButtonElement>('.pulse-tm-more')!
@@ -337,10 +340,10 @@ describe('Stream recap, laid out as live', () => {
     unmount()
     expect(gameNames(render({ shown: { ...payload, category: 'Minecraft' } as PulsePayload }))).toEqual(['Minecraft'])
     unmount()
-    const empty = render().querySelector('[data-games-played-empty]')!
-    expect(empty.textContent).toContain('Unavailable')
-    // A replay's games are known, so the empty strip keeps no room for cards.
-    expect(empty.getAttribute('data-games-settled')).toBe('true')
+    const empty = render()
+    expect(empty.querySelector('[data-games-played-empty]')).toBeNull()
+    expect(empty.querySelector('[data-games-played]')).toBeNull()
+    expect(empty.querySelector('[data-chart-legend]')).not.toBeNull()
   })
 
   it('titles every state Stream recap', () => {

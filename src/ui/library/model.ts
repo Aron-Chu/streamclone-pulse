@@ -103,12 +103,16 @@ export function timestamp(seconds: number | null): string {
 export function replayUrl(reference: MomentReference): string | null {
   return reference.availability === 'available' ? videoUrl(reference) : null
 }
+export function vodReplaySecond(reference: MomentReference): number | undefined {
+  if (reference.offsetSeconds === null || !Number.isFinite(reference.offsetSeconds) || reference.offsetSeconds < 0) return
+  return Math.max(0, Math.floor(reference.offsetSeconds) - (keptVodOriginDelta(reference.vodOriginDeltaSeconds) ?? 0))
+}
+
 /** The VOD link whether or not it still plays: "Try the replay" on one that may be gone. */
 export function videoUrl(reference: MomentReference): string | null {
   if (reference.availability === 'unresolved' || !reference.vodId || !/^\d+$/.test(reference.vodId)
     || reference.offsetSeconds === null || !Number.isFinite(reference.offsetSeconds) || reference.offsetSeconds < 0) return null
-  const delta = keptVodOriginDelta(reference.vodOriginDeltaSeconds) ?? 0
-  return `https://www.twitch.tv/videos/${reference.vodId}?t=${Math.max(0, Math.floor(reference.offsetSeconds) - delta)}s`
+  return `https://www.twitch.tv/videos/${reference.vodId}?t=${vodReplaySecond(reference)}s`
 }
 /**
  * Twitch deletes most replays 7 days after the stream (partners' and Prime

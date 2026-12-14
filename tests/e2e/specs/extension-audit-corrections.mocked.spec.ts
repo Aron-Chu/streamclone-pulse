@@ -111,7 +111,7 @@ test('narrow selected actions retain full names and keep the moment list steady'
   // no chart coordinates or application placement attributes are rewritten.
   await page.locator('.channel-root__right-column').evaluate(el => { (el as HTMLElement).style.cssText = 'width:260px;min-width:260px;position:fixed;right:0;top:0;height:100vh' })
   await page.locator('[data-test-selector="chat-room-component-layout"]').evaluate(el => { (el as HTMLElement).style.minWidth = '0' })
-  const link = card.getByRole('button', { name: 'Analytics', exact: true })
+  const link = card.getByRole('button', { name: 'Open in the Hub', exact: true })
   await expect.poll(() => link.evaluate(el => {
     const text = el.querySelector<HTMLElement>('.pulse-sel-link-text')!
     const range = document.createRange()
@@ -132,13 +132,13 @@ test('narrow selected actions retain full names and keep the moment list steady'
 
 // Read both widths in one animation frame: comparing rectangles obtained on
 // different frames can mistake the unchanged entrance scale for partial width.
-test('floating outage Retry spans its footer during and after the entrance animation', async ({ extension, prepare }, info) => {
+test('floating outage Try now keeps its own width during and after the entrance animation', async ({ extension, prepare }, info) => {
   await prepare({ scenario: 'api-500', storage: { overlayPlacement: 'right' } })
   const page = extension.page
   await openTwitchChannel(page)
   await waitForPulseRoot(page)
   const footer = page.locator('#streamclone-pulse-root .pulse-error-block .pulse-footer-actions')
-  await expect(footer.getByRole('button', { name: 'Retry', exact: true })).toBeVisible()
+  await expect(footer.getByRole('button', { name: 'Try now', exact: true })).toBeVisible()
   const frames = await footer.evaluate(async el => {
     const shell = el.closest('.pulse-shell')!
     const button = el.querySelector('button')!
@@ -152,10 +152,12 @@ test('floating outage Retry spans its footer during and after the entrance anima
   const framePath = info.outputPath('same-frame-widths.json')
   writeFileSync(framePath, JSON.stringify(frames, null, 2))
   await info.attach('same-frame-widths', { path: framePath, contentType: 'application/json' })
-  for (const sample of frames) expect(Math.abs(sample.row - sample.button)).toBeLessThanOrEqual(1)
   await expect.poll(() => footer.evaluate(el => el.closest('.pulse-shell')!.getAnimations().every(animation => animation.playState !== 'running'))).toBe(true)
-  const row = await footer.boundingBox(), button = await footer.getByRole('button', { name: 'Retry', exact: true }).boundingBox()
-  expect(Math.abs(row!.width - button!.width)).toBeLessThanOrEqual(1)
+  const row = await footer.boundingBox(), button = await footer.getByRole('button', { name: 'Try now', exact: true }).boundingBox()
+  // Natural width, as on the board (:16411, 1B): the same share of the row in every frame, never a jump.
+  const share = button!.width / row!.width
+  expect(share).toBeLessThan(0.5)
+  for (const sample of frames) expect(Math.abs(sample.button / sample.row - share)).toBeLessThanOrEqual(0.01)
 })
 
 for (const width of [260, 218]) for (const images of ['loaded', 'refused'] as const) {
@@ -186,7 +188,7 @@ for (const width of [260, 218]) for (const images of ['loaded', 'refused'] as co
     await expect.poll(() => card.evaluate(el => el.getAnimations({ subtree: true }).every(animation => animation.playState !== 'running'))).toBe(true)
     const layouts: unknown[] = []
     const recordLayout = async (count: number) => {
-      for (const label of ['Jump in player', 'Save', 'Analytics']) {
+      for (const label of ['Jump in player', 'Save', 'Open in the Hub']) {
         const action = card.getByRole('button', { name: label, exact: label !== 'Save' })
         await expect(action).toBeVisible()
         expect(await action.evaluate(button => {

@@ -1,7 +1,9 @@
+import { usePageLanguage } from '../ui/usePageLanguage.ts'
 import type { ReactNode } from 'react'
 import { usePageParts } from '../ui/SettingsWorkspace.tsx'
 import type { PageParts } from '../ui/settingsWindow/sections.tsx'
 import { MyMomentsPage } from './MyMomentsPage.tsx'
+import { IslandShadeSetting } from './SupporterIslandsField.tsx'
 import { SettingsHostShell, type PageKey } from './SettingsHostShell.tsx'
 import { LazySupporterAccountSection, loadSection } from './settingsSections.tsx'
 
@@ -10,9 +12,9 @@ import { LazySupporterAccountSection, loadSection } from './settingsSections.tsx
  * Phase 2), for the store and development entries alike.
  */
 
-/** The page's own rows, with My Moments' storage controls as Privacy & data's history. */
+/** The page's own rows, with My Moments' storage controls as Privacy & data's history and Card darkness under Panel's Islands. */
 export function useStreamPulseParts(): PageParts {
-  return usePageParts({ history: <MyMomentsPage part="storage" /> })
+  return usePageParts({ history: <MyMomentsPage part="storage" />, islandShade: <IslandShadeSetting /> })
 }
 
 /** Only Account & sign-in loads its code on demand. */
@@ -22,6 +24,7 @@ export function loadPageSection(key: PageKey): Promise<void> | undefined {
 
 /** The StreamPulse page, as both entries mount it; `developerTools` adds the Developer section. */
 export function StreamPulsePage({ developerTools }: { developerTools?: ReactNode }) {
+  usePageLanguage()
   return (
     <SettingsHostShell developer={developerTools !== undefined} loadSection={loadPageSection} useParts={useStreamPulseParts}>
       {activeSection => pageSection(activeSection, developerTools)}

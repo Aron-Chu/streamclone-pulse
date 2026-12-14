@@ -1,3 +1,4 @@
+import { t } from './uiText.ts'
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 import type { AfterglowApi, AfterglowCreate } from '../shared/afterglowContract.ts'
 import type { PulsePayload } from '../shared/messages.ts'
@@ -6,28 +7,6 @@ import { hostedChunkLoader } from './hostedChunk.ts'
 import { SaveFailure, SaveStatus, useSaveStatus } from './SaveStatus.tsx'
 import { useChatRate, useChatSeen, useChatSpike } from './useChatSpeed.ts'
 import { useSampleView } from './sampleView.ts'
-
-// Original StreamPulse marks (the pulse line, a spark and a diamond), drawn in
-// the paint's colours. Nothing is fetched, so the backdrop draws even when
-// other sites' images are blocked, and CSS alone moves it.
-const ART = ['M1 10h4l2-6 3 10 2-6h5', 'M9 2l2 5 5 2-5 2-2 5-2-5-5-2 5-2z', 'M9 4l5 5-5 5-5-5z']
-
-// Emote rain's original Pulse faces: grin, wow, laugh, the pulse as a mouth,
-// heart eyes and a heart. The face takes the paint; features stay dark.
-const r2 = (n: number) => Math.round(n * 100) / 100
-const heart = (x: number, y: number, s: number) => `M${x} ${r2(y + 10 * s)}C${r2(x - 13 * s)} ${r2(y + 2 * s)} ${r2(x - 12 * s)} ${r2(y - 9 * s)} ${r2(x - 5 * s)} ${r2(y - 9 * s)}C${r2(x - 2 * s)} ${r2(y - 9 * s)} ${x} ${r2(y - 6 * s)} ${x} ${r2(y - 4 * s)}C${x} ${r2(y - 6 * s)} ${r2(x + 2 * s)} ${r2(y - 9 * s)} ${r2(x + 5 * s)} ${r2(y - 9 * s)}C${r2(x + 12 * s)} ${r2(y - 9 * s)} ${r2(x + 13 * s)} ${r2(y + 2 * s)} ${x} ${r2(y + 10 * s)}Z`
-const eyes = (y: number, rx: number, ry: number, left = 24, right = 40) => <><ellipse className="pulse-face-feature" cx={left} cy={y} rx={rx} ry={ry} /><ellipse className="pulse-face-feature" cx={right} cy={y} rx={rx} ry={ry} /></>
-const FACES = [
-  <>{eyes(27, 3.2, 4.4)}<path className="pulse-face-feature" d="M19 35H45A13 13 0 0 1 19 35Z" /></>,
-  <>{eyes(27, 4.4, 5.2, 23, 41)}<ellipse className="pulse-face-feature" cx={32} cy={43} rx={5} ry={6.4} /><circle className="pulse-face-shine" cx={24.5} cy={25.2} r={1.6} /><circle className="pulse-face-shine" cx={42.5} cy={25.2} r={1.6} /></>,
-  <><path className="pulse-face-line" d="M19 30l5-6 5 6M35 30l5-6 5 6" /><path className="pulse-face-feature" d="M18 35H46A14 14 0 0 1 18 35Z" /></>,
-  <>{eyes(26, 3.2, 4.2)}<path className="pulse-face-line" d="M15 40h6l3-8 4 15 4-11 3 4h10" /></>,
-  <><path className="pulse-face-shine" d={heart(24, 27, 0.55) + heart(40, 27, 0.55)} /><path className="pulse-face-line" d="M40.9 39.5A10 10 0 0 1 23.1 39.5" /></>,
-]
-function Face({ n }: { n: number }) {
-  if (n === 5) return <><path className="pulse-face" d={heart(32, 33, 1.75)} /><ellipse className="pulse-face-glow" cx={23} cy={22} rx={5} ry={3.2} /></>
-  return <><circle className="pulse-face" cx={32} cy={32} r={24} /><path className="pulse-face-line pulse-face-chin" d="M52.5 42.4A23 23 0 0 1 11.5 42.4" /><ellipse className="pulse-face-glow" cx={23} cy={19} rx={7} ry={4.5} />{FACES[n]}</>
-}
 
 /** Afterglow's rate and spikes, from the panel's own live numbers: chat in the latest finished minute, and the newest peak while it is still fresh. */
 export function afterglowSignal(payload: Pick<PulsePayload, 'isLive' | 'currentOffsetSeconds' | 'rollups' | 'peaks'> | null | undefined): { perMinute: number; spikeAt?: number } {
@@ -201,7 +180,7 @@ export function usePulseBanner() {
 /** Keep retry reachable when the setting's controls are paused after a failed read. */
 export function PulseBannerLoadError({ onRetry }: { onRetry: () => void }) {
   return <p className="pulse-supporter-detail" role="status" data-emote-rain-load-error>
-    Couldn't load your backdrop setting. <button className="pulse-link-btn" type="button" onClick={onRetry}>Try again</button>
+    Couldn't load your backdrop setting. <button className="pulse-link-btn" type="button" onClick={onRetry}>{t('Try again')}</button>
   </p>
 }
 
@@ -230,17 +209,20 @@ function SpikeCelebration({ at, kind, src }: { at: number; kind: SpikeEmotePick[
 }
 
 /**
- * The header backdrop (Afterglow, Emote rain, Drift or Still) is a Supporter
- * perk. Without verified perks it draws nothing, whatever an older preference
+ * The header backdrop (Afterglow, or Still: its line held still) is a
+ * Supporter perk. Without verified perks it draws nothing, whatever an older preference
  * saved, and leaves that choice stored so it returns if the person supports
  * again. `finish` colours it; without one it takes the accent. Afterglow
  * follows `perMinute` and plays a spike for each new `spikeAt` or `replay`.
  * With `chat` (the live channel's login) it follows that chat as read on this
  * computer instead, and `celebrate` plays when the picked emote leads a
  * spike; without `chat`, `replay` plays the celebration with `celebrate.src`.
+ * `line={false}` leaves the line out and keeps the celebration: early access
+ * draws no header light (Aron, 9 Dec: "just remove it, it looks bad").
  */
-export function PulseBannerBackdrop({ value, perks, finish, paused = false, perMinute, spikeAt, replay, chat, celebrate }: { value: PulseBannerPreference; perks: boolean; finish?: string | null; paused?: boolean; perMinute?: number; spikeAt?: number; replay?: number; chat?: string; celebrate?: SpikeEmotePick & { src?: string } }) {
+export function PulseBannerBackdrop({ value, perks, line = true, finish, paused = false, perMinute, spikeAt, replay, chat, celebrate }: { value: PulseBannerPreference; perks: boolean; line?: boolean; finish?: string | null; paused?: boolean; perMinute?: number; spikeAt?: number; replay?: number; chat?: string; celebrate?: SpikeEmotePick & { src?: string } }) {
   const mode = perks ? value.mode : 'off'
+  const drawn = line ? mode : 'off'
   const spike = useChatSpike(chat)
   const seen = useChatSeen(chat)
   const leader = spike?.leader
@@ -260,11 +242,10 @@ export function PulseBannerBackdrop({ value, perks, finish, paused = false, perM
     return () => { observer.disconnect(); document.removeEventListener('visibilitychange', visibility) }
   }, [])
   // The celebration is its own layer after the backdrop, so it plays at full strength whatever the backdrop's intensity.
-  return <><div ref={ref} className="pulse-banner-art" data-mode={mode} data-finish={finish ?? undefined} data-running={visible && !paused} aria-hidden="true" style={{ opacity: mode === 'afterglow' ? undefined : value.intensity / 100 }}>
-    {mode === 'afterglow'
-      ? <AfterglowLine finish={finish} intensity={value.intensity} perMinute={perMinute} spikeAt={seen ? spike?.at : spikeAt} replay={replay} still={paused} chat={chat} />
-      : mode !== 'off' && [...ART, ...ART].map((d, index) => <svg key={index} viewBox={mode === 'rain' ? '0 0 64 64' : '0 0 18 18'}
-        style={{ '--i': index, left: `${5 + index * 16}%`, top: `${8 + (index * 17) % 78}%`, animationDelay: `${-index * 5.7}s`, animationDuration: `${(mode === 'rain' ? 14 : 24) + index % 3 * 6}s` } as CSSProperties}>{mode === 'rain' ? <Face n={index} /> : <path d={d} />}</svg>)}
+  const moving = mode === 'afterglow'
+  return <><div ref={ref} className="pulse-banner-art" data-mode={drawn} data-finish={finish ?? undefined} data-running={visible && !paused} aria-hidden="true">
+    {drawn === 'off' ? null
+      : <AfterglowLine key={mode} finish={finish} intensity={value.intensity} perMinute={perMinute} spikeAt={moving ? seen ? spike?.at : spikeAt : undefined} replay={moving ? replay : undefined} still={paused || !moving} chat={moving ? chat : undefined} />}
   </div>
   {fx && celebrate ? <SpikeCelebration key={fx.at} at={fx.at} kind={celebrate.kind} src={fx.src} /> : null}</>
 }
@@ -335,8 +316,8 @@ export function PanelTitleRow({ panelTitle }: { panelTitle: PanelTitle }) {
   return <form className="pulse-settings-title-form" data-panel-title-row onSubmit={event => { event.preventDefault(); void commit(title) }}>
     <div className="pulse-settings-toggle-row">
       <div>
-        <label className="pulse-settings-label" htmlFor={`${id}-title`}>Panel title</label>
-        <span className="pulse-settings-hint" id={`${id}-hint`}>Only you see it.</span>
+        <label className="pulse-settings-label" htmlFor={`${id}-title`}>{t('Panel title')}</label>
+        <span className="pulse-settings-hint" id={`${id}-hint`}>{t('Only you see it.')}</span>
       </div>
       <SaveStatus state={saveState} failure={false} />
       {/* Not disabled while saving: Enter must leave focus in the field. */}

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Rasterize Peak mark into Chrome extension + CWS icon sizes.
- * Source of truth: store/cws/source/mark-peak-spike.png (operator-chosen Peak).
+ * Rasterize Chorus mark into Chrome extension + CWS icon sizes.
+ * Source of truth: docs/readme/chorus.svg.
  *
  * Outputs:
  *   public/icons/icon{16,48,128}.png  — MV3 manifest (RGBA, transparent outside mark plate)
@@ -17,25 +17,22 @@
  */
 import { mkdirSync, copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { chromium } from '@playwright/test'
+import { manifestEnglishText } from './lib/manifest-messages.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-const sourcePng = join(root, 'store/cws/source/mark-peak-spike.png')
+const sourceSvg = join(root, 'docs/readme/chorus.svg')
 const publicIcons = join(root, 'public/icons')
 const storeIcons = join(root, 'store/cws/icons')
 const edgeIcons = join(root, 'store/edge/icons')
 
-if (!existsSync(sourcePng)) {
-  console.error(`Missing source: ${sourcePng}`)
+if (!existsSync(sourceSvg)) {
+  console.error(`Missing source: ${sourceSvg}`)
   process.exit(1)
 }
 
-mkdirSync(publicIcons, { recursive: true })
-mkdirSync(storeIcons, { recursive: true })
-mkdirSync(edgeIcons, { recursive: true })
-
-const sourceDataUrl = `data:image/png;base64,${readFileSync(sourcePng).toString('base64')}`
+const sourceDataUrl = `data:image/svg+xml;base64,${readFileSync(sourceSvg).toString('base64')}`
 
 function assertPngIhdr(buf, width, height) {
   if (buf[0] !== 0x89 || buf[1] !== 0x50 || buf[2] !== 0x4e || buf[3] !== 0x47) {
@@ -55,7 +52,7 @@ function assertPngIhdr(buf, width, height) {
 }
 
 /**
- * Draw Peak onto a canvas. Square icons use a dark rounded plate on a
+ * Draw Chorus onto a canvas. Square icons use a dark rounded plate on a
  * transparent page so omitBackground keeps real alpha.
  */
 async function rasterize({ width, height, outPath, insetRatio = 0.08 }) {
@@ -124,11 +121,7 @@ async function rasterize({ width, height, outPath, insetRatio = 0.08 }) {
   console.log(`Wrote ${outPath} (${width}x${height}, RGBA)`)
 }
 
-// The store summary (manifest.json "description"), whose words both promo tiles carry.
-const summary = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8')).description
-const summaryLead = summary.split(':')[0]
-
-/** A promo tile: the Peak mark beside the name and one line, opaque on the mark's own background. */
+/** A promo tile: the Chorus mark beside the name and one line, opaque on the mark's own background. */
 async function promoTile({ width, height, outPath, line, markSize, titleSize, lineSize, gap, padding }) {
   const browser = await chromium.launch({ headless: true })
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 })
@@ -171,33 +164,45 @@ async function promoTile({ width, height, outPath, line, markSize, titleSize, li
   console.log(`Wrote ${outPath} (${width}x${height})`)
 }
 
-await rasterize({ width: 16, height: 16, outPath: join(publicIcons, 'icon16.png'), insetRatio: 0.06 })
-await rasterize({ width: 48, height: 48, outPath: join(publicIcons, 'icon48.png'), insetRatio: 0.07 })
-await rasterize({ width: 128, height: 128, outPath: join(publicIcons, 'icon128.png'), insetRatio: 0.08 })
-copyFileSync(join(publicIcons, 'icon128.png'), join(storeIcons, 'icon128.png'))
-await rasterize({ width: 300, height: 300, outPath: join(edgeIcons, 'logo-300x300.png'), insetRatio: 0.08 })
-// The small tile shows in search results at its own size, so it carries the summary's lead only.
-await promoTile({
-  width: 440,
-  height: 280,
-  outPath: join(storeIcons, 'small-promo-440x280.png'),
-  line: summaryLead,
-  markSize: 152,
-  titleSize: 30,
-  lineSize: 18,
-  gap: 24,
-  padding: '28px 28px 28px 32px',
-})
-await promoTile({
-  width: 1400,
-  height: 560,
-  outPath: join(storeIcons, 'marquee-1400x560.png'),
-  line: summary,
-  markSize: 300,
-  titleSize: 76,
-  lineSize: 32,
-  gap: 64,
-  padding: '0 120px',
-})
+export async function generateToolbarIcons() {
+  mkdirSync(publicIcons, { recursive: true })
+  await rasterize({ width: 16, height: 16, outPath: join(publicIcons, 'icon16.png'), insetRatio: 0.06 })
+  await rasterize({ width: 48, height: 48, outPath: join(publicIcons, 'icon48.png'), insetRatio: 0.07 })
+  await rasterize({ width: 128, height: 128, outPath: join(publicIcons, 'icon128.png'), insetRatio: 0.08 })
+}
 
-console.log('Peak CWS icons ready (store icon128 is RGBA 128×128)')
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  await generateToolbarIcons()
+  mkdirSync(storeIcons, { recursive: true })
+  mkdirSync(edgeIcons, { recursive: true })
+  // The store summary (manifest.json "description", in English from public/_locales/en), whose words both promo tiles carry.
+  const summary = manifestEnglishText(JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8')), join(root, 'public/_locales')).description
+  const summaryLead = summary.split(':')[0]
+  copyFileSync(join(publicIcons, 'icon128.png'), join(storeIcons, 'icon128.png'))
+  await rasterize({ width: 300, height: 300, outPath: join(edgeIcons, 'logo-300x300.png'), insetRatio: 0.08 })
+  // The small tile shows in search results at its own size, so it carries the summary's lead only.
+  await promoTile({
+    width: 440,
+    height: 280,
+    outPath: join(storeIcons, 'small-promo-440x280.png'),
+    line: summaryLead,
+    markSize: 152,
+    titleSize: 30,
+    lineSize: 18,
+    gap: 24,
+    padding: '28px 28px 28px 32px',
+  })
+  await promoTile({
+    width: 1400,
+    height: 560,
+    outPath: join(storeIcons, 'marquee-1400x560.png'),
+    line: summary,
+    markSize: 300,
+    titleSize: 76,
+    lineSize: 32,
+    gap: 64,
+    padding: '0 120px',
+  })
+
+  console.log('Chorus CWS icons ready (store icon128 is RGBA 128×128)')
+}

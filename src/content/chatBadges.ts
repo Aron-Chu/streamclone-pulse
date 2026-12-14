@@ -1,4 +1,4 @@
-import { CHAT_CRESTS_KEY, CHAT_PAINT_MOTION_KEY, DEFAULT_CHAT_CRESTS, DEFAULT_CHAT_PAINT_MOTION, type ChatBadgeEntry, type ChatBadgesReply } from '../shared/chatBadges.ts'
+import { CHAT_CRESTS_KEY, CHAT_NAME_EFFECTS_KEY, CHAT_PAINT_MOTION_KEY, DEFAULT_CHAT_CRESTS, DEFAULT_CHAT_PAINT_MOTION, chatNameEffectsMode, type ChatBadgeEntry, type ChatBadgesReply } from '../shared/chatBadges.ts'
 import { CHAT_BADGES_STYLE_ID, ChatBadgeDecorator } from './chatBadgeDom.ts'
 
 /**
@@ -104,6 +104,7 @@ function start(): ChatBadgesInstance {
   const onStorage = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
     if (area !== 'sync') return
     if (CHAT_PAINT_MOTION_KEY in changes) decorator.setMotion(changes[CHAT_PAINT_MOTION_KEY].newValue === true)
+    if (CHAT_NAME_EFFECTS_KEY in changes) decorator.setNameEffects(chatNameEffectsMode(changes[CHAT_NAME_EFFECTS_KEY].newValue))
     if (CHAT_CRESTS_KEY in changes) {
       settingRevision += 1
       viewerEnabled = changes[CHAT_CRESTS_KEY].newValue !== false
@@ -129,9 +130,10 @@ function start(): ChatBadgesInstance {
   const instance: ChatBadgesInstance = { alive: () => !dead && runtimeAlive(), refresh: () => { void ask() }, teardown }
 
   const revisionAtRead = settingRevision
-  void chrome.storage.sync.get([CHAT_CRESTS_KEY, CHAT_PAINT_MOTION_KEY]).then(settings => {
+  void chrome.storage.sync.get([CHAT_CRESTS_KEY, CHAT_PAINT_MOTION_KEY, CHAT_NAME_EFFECTS_KEY]).then(settings => {
     if (dead) return
     decorator.setMotion((settings[CHAT_PAINT_MOTION_KEY] ?? DEFAULT_CHAT_PAINT_MOTION) === true)
+    decorator.setNameEffects(chatNameEffectsMode(settings[CHAT_NAME_EFFECTS_KEY]))
     if (settingRevision === revisionAtRead) viewerEnabled = (settings[CHAT_CRESTS_KEY] ?? DEFAULT_CHAT_CRESTS) !== false
     if (viewerEnabled) void ask()
   }).catch(() => {

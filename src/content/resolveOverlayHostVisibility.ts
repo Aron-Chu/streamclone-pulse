@@ -1,6 +1,12 @@
-import type { OverlayPlacement, SidebarTab } from '../shared/storage.ts'
+import type { OverlayPlacement } from '../shared/storage.ts'
 
 export const SIDEBAR_FLOAT_FALLBACK_MS = 800
+/**
+ * Chat closed with Twitch's own button: the dock comes in at once, not after a
+ * page change's wait. An Expand button means chat really is closed, so there is
+ * nothing to wait out: any wait is a blank gap between chat leaving and the dock.
+ */
+export const SIDEBAR_FLOAT_QUICK_MS = 0
 
 /** Sidebar panels narrower than this use the compact metrics row (Overlay). */
 export const SIDEBAR_COMPACT_WIDTH = 360
@@ -25,7 +31,12 @@ export interface OverlayHostVisibilityInput {
   sidebarFallbackToFloat: boolean
   placementResolved: boolean
   chatClosedPulseDockEnabled: boolean
-  sidebarTab?: SidebarTab
+  /**
+   * This visit fell back to Chat on its own (nothing to chart, or an error):
+   * no dock then. The saved tab doesn't matter: closing chat leaves no Chat
+   * tab to look at, and the setting says Pulse stays.
+   */
+  autoChat?: boolean
 }
 
 export type OverlayHostVisibilityMode = 'hidden' | 'sidebar' | 'floating'
@@ -43,7 +54,7 @@ export function resolveOverlayHostVisibility(input: OverlayHostVisibilityInput):
     sidebarFallbackToFloat,
     placementResolved,
     chatClosedPulseDockEnabled,
-    sidebarTab = 'pulse',
+    autoChat = false,
   } = input
 
   if (!placementResolved) {
@@ -62,7 +73,7 @@ export function resolveOverlayHostVisibility(input: OverlayHostVisibilityInput):
     return { effectivePlacement: 'sidebar', sidebarSnapped: true, mode: 'sidebar' }
   }
 
-  if (chatClosedPulseDockEnabled && sidebarFallbackToFloat && sidebarTab === 'pulse') {
+  if (chatClosedPulseDockEnabled && sidebarFallbackToFloat && !autoChat) {
     return { effectivePlacement: 'right', sidebarSnapped: false, mode: 'floating' }
   }
 

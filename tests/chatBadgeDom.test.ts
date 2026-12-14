@@ -283,14 +283,31 @@ describe('Seen in chat stylesheet', () => {
 describe('Seen in chat decorator: static guarantees', () => {
   it('never reads layout or writes HTML strings (no forced reflow, no injected markup)', () => {
     // Chat effects (and the line locator both share) keep the same guarantees.
-    const files = readdirSync(resolve(root, 'src/content')).filter(file => /^(chatBadge|chatEffects|chatLines)/.test(file))
+    // The FX button by the chat box is not per-line code: it has its own, narrower guarantee below.
+    const files = readdirSync(resolve(root, 'src/content')).filter(file => /^(chatBadge|chatEffects|chatLines)/.test(file) && file !== 'chatEffectsPicker.ts')
     expect(files).toContain('chatBadgeDom.ts')
-    expect(files).toEqual(expect.arrayContaining(['chatEffects.ts', 'chatEffectsDom.ts', 'chatLines.ts']))
+    expect(files).toEqual(expect.arrayContaining(['chatBadgeEffects.ts', 'chatEffects.ts', 'chatEffectsDom.ts', 'chatLines.ts']))
     for (const file of files) {
       const source = readFileSync(resolve(root, 'src/content', file), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')
       expect(source, file).not.toMatch(/getBoundingClientRect|offset[A-Z]|client[A-Z]|scroll[A-Z]|getComputedStyle|innerHTML|outerHTML|insertAdjacentHTML|document\.write/)
+      // One box read, never forced: Neon trail's way round its line takes the boxes the browser hands an IntersectionObserver after its own layout.
+      expect(source.match(/new IntersectionObserver|boundingClientRect/g) ?? [], file).toEqual(file === 'chatBadgeEffects.ts' ? ['new IntersectionObserver', 'boundingClientRect'] : [])
       // Nothing to Twitch: no fetch, no GQL, no cookies or page storage.
       expect(source, file).not.toMatch(/\bfetch\(|gql|document\.cookie|localStorage|sessionStorage|postMessage/)
     }
+  })
+})
+
+describe('the FX button by the chat box (★P2): static guarantees', () => {
+  it('writes only its own fixed markup, measures only when placed, and sends nothing to Twitch', () => {
+    const source = readFileSync(resolve(root, 'src/content/chatEffectsPicker.ts'), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')
+    // Every HTML string is fixed text or the file's own constants, never chat or anything typed.
+    const html = [...source.matchAll(/innerHTML = ([^\n]*)/g)].map(match => match[1])
+    expect(html).toHaveLength(3)
+    for (const value of html) expect(value.replace(/\$\{(LABEL|ICON)\}/g, '')).not.toMatch(/\$\{/)
+    // One measure when the button is placed, so typed text keeps clear of it; nothing per chat line.
+    expect(source.match(/getBoundingClientRect/g)).toHaveLength(2)
+    expect(source).not.toMatch(/offset[A-Z]|client[A-Z]|scroll[A-Z]|getComputedStyle|outerHTML|insertAdjacentHTML|document\.write/)
+    expect(source).not.toMatch(/\bfetch\(|gql|document\.cookie|localStorage|sessionStorage|postMessage/)
   })
 })

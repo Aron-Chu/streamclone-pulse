@@ -70,7 +70,7 @@ ${ALL}:is(:disabled,[aria-disabled="true"]){cursor:not-allowed;filter:none;opaci
 .pulse-settings-toggle::after{background:#fff;border-radius:50%;box-shadow:0 1px 2px rgba(0,0,0,.4);content:"";height:14px;left:3px;position:absolute;top:3px;transition:transform var(--pulse-motion-data) var(--pulse-ease-settle);width:14px}
 .pulse-settings-toggle:checked::after{background:var(--pulse-on-accent,#fff);transform:translateX(14px)}
 .pulse-settings-toggle:disabled{cursor:not-allowed;opacity:.45}
-@media (prefers-reduced-motion:reduce){${ALL},.pulse-btn-i,.pulse-settings-toggle,.pulse-settings-toggle::after{transition:none}${ALL}:active{transform:none}:is(${KINDS})[aria-busy="true"]::after{animation:none}}
+@media (prefers-reduced-motion:reduce){${ALL},.pulse-btn-i,.pulse-settings-toggle,.pulse-settings-toggle::after{transition:none}${ALL}:active${LIVE}{transform:none}:is(${KINDS})[aria-busy="true"]::after{animation:none}}
 `
 
 /**

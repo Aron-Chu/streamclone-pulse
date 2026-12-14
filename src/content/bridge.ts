@@ -4,6 +4,7 @@ import type {
   PulseUpdateMessage,
   VodPulseUpdateMessage,
 } from '../shared/messages.ts'
+import { buildChange } from '../shared/backgroundResponse.ts'
 
 let contextInvalidatedListener: (() => void) | null = null
 
@@ -30,6 +31,18 @@ export function contextInvalidated(): boolean {
   return gone
 }
 
+/**
+ * A reply with a buildNote: the worker refused an on-request script because the
+ * extension folder now holds another build (an unpacked build copied in without
+ * a Reload). The worker still serves data. Keep polling and show the note only
+ * where the blocked script was needed.
+ */
+function noticeBuildChange<R>(reply: R): R {
+  const note = (reply as { buildNote?: unknown } | undefined)?.buildNote
+  if (typeof note === 'string' && note) buildChange.note = note
+  return reply
+}
+
 function invalidated(): { ok: boolean; error: string } {
   contextInvalidated()
   return { ok: false, error: 'extension_context_invalidated' }
@@ -42,7 +55,7 @@ export function sendBackgroundMessage<T extends BackgroundRequest>(
     if (!chrome.runtime?.id) {
       return Promise.resolve(invalidated())
     }
-    return chrome.runtime.sendMessage(message).catch((err: unknown) => {
+    return chrome.runtime.sendMessage(message).then(noticeBuildChange).catch((err: unknown) => {
       const text = err instanceof Error ? err.message : String(err ?? '')
       if (/Extension context invalidated|Receiving end does not exist/i.test(text)) {
         return invalidated()

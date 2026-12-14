@@ -9,9 +9,21 @@
  * message, to look at its first words; nothing is stored or sent.
  */
 
-/** Viewer setting (storage.sync, readable by content/chat-effects.js). */
+/**
+ * Viewer setting (storage.sync, readable by content/chat-effects.js): true is
+ * All, 'colours' is Colours only, false is Off. 0.3.0 stored only true or
+ * false, so nothing needs migrating, and a copy that knows only on and off
+ * reads 'colours' as on.
+ */
 export const CHAT_EFFECTS_KEY = 'chatEffectsEnabled'
 export const DEFAULT_CHAT_EFFECTS = true
+
+/** Colours only shows each colour and whisper's grey, with no motion, scramble or chant rail; reduced motion gets the same. */
+export type ChatEffectsMode = 'all' | 'colours' | 'off'
+
+export function chatEffectsMode(stored: unknown): ChatEffectsMode {
+  return stored === false ? 'off' : stored === 'colours' ? 'colours' : 'all'
+}
 
 /** [on dark chat, on light chat]; each at least 4.5:1 on Twitch's chat (tests pin it). */
 export const CHAT_EFFECT_COLOURS = {
@@ -22,12 +34,18 @@ export const CHAT_EFFECT_COLOURS = {
   violet: ['#c4b5fd', '#6d28d9'],
   white: ['#fafafa', '#18181b'],
   glow: ['#fde68a', '#92400e'],
+  // A tube behind the message (neon board ★N2, 11 Dec); chatEffectsCss draws it.
+  neon: ['#ffe6f7', '#be185d'],
 } as const
 
 export type ChatEffectColour = keyof typeof CHAT_EFFECT_COLOURS
 
-/** Rolls through the words · each letter hops once · a small tremble · slides in from the left. */
-export const CHAT_EFFECT_MOTIONS = ['wave', 'bounce', 'shake', 'slide'] as const
+/**
+ * Rolls through the words · each letter hops once · a small tremble · slides
+ * in from the left · symbols lock into letters · an italic aside that settles
+ * to grey · two heartbeats. The words stay English in every language.
+ */
+export const CHAT_EFFECT_MOTIONS = ['wave', 'bounce', 'shake', 'slide', 'decode', 'whisper', 'pulse'] as const
 
 export type ChatEffectMotion = typeof CHAT_EFFECT_MOTIONS[number]
 
@@ -80,15 +98,20 @@ export function parseChatEffect(text: string): { colour: ChatEffectColour | null
   return body.trim() ? { colour: prefix.colour, motion: prefix.motion, body } : null
 }
 
-export async function getChatEffectsEnabled(): Promise<boolean> {
+export async function getChatEffectsMode(): Promise<ChatEffectsMode> {
   try {
     const stored = await chrome.storage.sync.get(CHAT_EFFECTS_KEY)
-    return (stored[CHAT_EFFECTS_KEY] ?? DEFAULT_CHAT_EFFECTS) !== false
+    return chatEffectsMode(stored[CHAT_EFFECTS_KEY])
   } catch {
-    return DEFAULT_CHAT_EFFECTS
+    return 'all'
   }
 }
 
-export async function setChatEffectsEnabled(enabled: boolean): Promise<void> {
-  await chrome.storage.sync.set({ [CHAT_EFFECTS_KEY]: enabled })
+/** On for All and Colours only: the worker registers content/chat-effects.js for both. */
+export async function getChatEffectsEnabled(): Promise<boolean> {
+  return (await getChatEffectsMode()) !== 'off'
+}
+
+export async function setChatEffectsMode(mode: ChatEffectsMode): Promise<void> {
+  await chrome.storage.sync.set({ [CHAT_EFFECTS_KEY]: mode === 'all' ? true : mode === 'off' ? false : 'colours' })
 }

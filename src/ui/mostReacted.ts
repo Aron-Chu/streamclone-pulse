@@ -6,7 +6,6 @@ import {
   extensionSupportsPeaks,
   isEmoteSpikeReason,
   isViewerSpikeReason,
-  LIVE_HEAT_MAX_EMOTES,
   LIVE_HEAT_MIN_COMPLETED_ROLLUPS,
   peaksToLiveHeatPoints,
   reactionAnalyticalOffset,
@@ -20,7 +19,7 @@ import {
 import type { ExtensionEmote, ExtensionPeak, ExtensionRollup, PulsePayload } from '../shared/messages.ts'
 
 export function peakReasonLabel(peak: ExtensionPeak): string {
-  return displayMomentReasonLabel(peak.reasons[0] ?? '', peak.reasonLabel)
+  return displayMomentReasonLabel(peak.reasons?.[0] ?? '', peak.reasonLabel)
 }
 
 export function peakChatCount(peak: ExtensionPeak): number {
@@ -166,17 +165,21 @@ function findRollupNearOffset(
   return bestDistance <= toleranceSeconds ? best : undefined
 }
 
-function rollupTopEmotesToHeatEmotes(topEmotes: ExtensionEmote[] | undefined): LiveHeatEmote[] {
-  return (topEmotes ?? [])
-    .filter(emote => emote.name)
-    .slice(0, LIVE_HEAT_MAX_EMOTES)
-    .map((emote, index) => ({
-      key: peakEmoteKey(emote, index),
-      name: emote.name,
-      provider: emote.provider,
-      imageUrl: emote.imageUrl,
-      count: Math.max(0, emote.count ?? 0),
-    }))
+/**
+ * Keep the peak's ranked faces first, then fill its empty places from the
+ * same minute. Counts from overlapping reports are never added together.
+ */
+export function momentReactions<T extends { name: string; count: number }>(...sources: (readonly T[] | undefined)[]): T[] {
+  const faces: T[] = []
+  for (const list of sources) {
+    for (const emote of list ?? []) {
+      const name = emote.name?.trim()
+      if (!name || !(emote.count > 0) || faces.some(face => face.name.trim() === name)) continue
+      faces.push(emote)
+      if (faces.length === 6) return faces
+    }
+  }
+  return faces
 }
 
 function enrichHeatPointFromRollups(
@@ -190,10 +193,14 @@ function enrichHeatPointFromRollups(
     point.chatCount > 0 ? point.chatCount : Math.max(0, rollup.chatCount ?? 0)
   const emoteCount =
     point.emoteCount > 0 ? point.emoteCount : rollupEmoteTotal(rollup)
-  const topEmotes =
-    point.topEmotes.length > 0
-      ? point.topEmotes
-      : rollupTopEmotesToHeatEmotes(rollup.topEmotes)
+  // A nearby viewer sample is useful, but an adjacent minute's emotes aren't this reaction.
+  const bucket = Math.floor(point.offsetSeconds / 60)
+  const sameMinute = (row: ExtensionRollup) => !row.missing && Math.floor(row.offsetSeconds / 60) === bucket
+  const minute = sameMinute(rollup) && rollup.topEmotes?.length
+    ? rollup
+    : rollups.find(row => sameMinute(row) && row.topEmotes?.length)
+  const topEmotes = momentReactions<LiveHeatEmote>(point.topEmotes,
+    minute?.topEmotes?.map((emote, index) => ({ ...emote, key: peakEmoteKey(emote, index) })))
   const viewerSampled = point.viewerSampled === true || (rollup.viewerSamples ?? 0) > 0
   const viewerCount =
     (point.viewerCount ?? 0) > 0
@@ -297,7 +304,7 @@ function computeMostReactedHeat(payload: PulsePayload): LiveHeatResult {
     }
     const finalizedPoints = withStreamEdges(
       finalizeMostReactedPoints(
-        peaksToLiveHeatPoints(payload.peaks ?? [], payload.startedAt, payload.topEmotes),
+        peaksToLiveHeatPoints(payload.peaks ?? [], payload.startedAt, payload.topEmotes, 6),
         rollups,
       ),
       extensionPayloadStreamEdges(payload),

@@ -46,8 +46,8 @@ describe('a member’s look for one channel', () => {
 
   it('wins on its channel only', async () => {
     const { channelBanner } = await banner()
-    const channels = { xqc: 'rain' as const }
-    expect(channelBanner(everywhere, channels, 'xqc')).toEqual({ mode: 'rain', intensity: 35, title: '' })
+    const channels = { xqc: 'still' as const }
+    expect(channelBanner(everywhere, channels, 'xqc')).toEqual({ mode: 'still', intensity: 35, title: '' })
     expect(channelBanner(everywhere, channels, 'shroud')).toBe(everywhere)
     expect(channelBanner(everywhere, channels)).toBe(everywhere)
     expect(channelBanner(everywhere, {}, 'xqc')).toBe(everywhere)

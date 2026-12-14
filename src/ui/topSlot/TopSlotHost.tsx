@@ -1,3 +1,5 @@
+import { t, uiLanguage } from '../uiText.ts'
+import { computeTrend, trendArrowGlyph } from '@streampulse/pulse-core'
 import * as react from 'react'
 import { useEffect, useState } from 'react'
 import * as jsx from 'react/jsx-runtime'
@@ -21,7 +23,7 @@ export const loadTopSlot = hostedChunkLoader(
   'TOP_SLOT_SCRIPT',
   registeredTopSlot,
   () => { globalThis.__pulseTopSlotHost ??= {
-    react, jsx, seconds: subscribeChatSeconds, getPrimaryVideo, emoteUrls: extensionEmoteImageUrls, gameArt: resolveGameArtCandidates,
+    t, uiLanguage, computeTrend, trendArrowGlyph, react, jsx, seconds: subscribeChatSeconds, getPrimaryVideo, emoteUrls: extensionEmoteImageUrls, gameArt: resolveGameArtCandidates,
     LiveMetricIcon, useReducedMotion, BookmarkGlyph, useMomentBookmarks, spikeLead, send: sendBackgroundMessage, chunk: hostedChunkLoader,
   } },
 )

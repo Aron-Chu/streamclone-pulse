@@ -12,6 +12,8 @@ export interface AwayNote {
   count: number
   /** The biggest of them, ranked as the panel's Top moments list ranks. */
   top: LiveHeatPoint
+  /** All of them in that order, the biggest first: the card's list (★E1). */
+  moments: LiveHeatPoint[]
 }
 
 /**
@@ -33,7 +35,8 @@ export function momentsWhileAway(
     && !seen.some(offset => heatPointMatchesOffset(point, offset))
   ))
   if (inside.length === 0) return null
-  return { count: inside.length, top: sortLiveHeatPoints(inside, 'reaction')[0] }
+  const moments = sortLiveHeatPoints(inside, 'reaction')
+  return { count: moments.length, top: moments[0], moments }
 }
 
 /** "18 min", "1 h", "1 h 5 min". */

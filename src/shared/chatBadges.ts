@@ -35,10 +35,23 @@ export const CHAT_CRESTS_KEY = 'chatSupporterCrestsEnabled'
 export const CHAT_PAINT_MOTION_KEY = 'chatSupporterPaintMotion'
 export const DEFAULT_CHAT_CRESTS = true
 export const DEFAULT_CHAT_PAINT_MOTION = false
+/** Supporter name effects in chat: every effect, the line or sheen only, or none. */
+export const CHAT_NAME_EFFECTS_KEY = 'chatSupporterNameEffects'
+export type ChatNameEffectsMode = 'full' | 'calm' | 'off'
+export const CHAT_NAME_EFFECTS_MODES: readonly ChatNameEffectsMode[] = ['full', 'calm', 'off']
+export const DEFAULT_CHAT_NAME_EFFECTS: ChatNameEffectsMode = 'full'
+export function chatNameEffectsMode(value: unknown): ChatNameEffectsMode {
+  return CHAT_NAME_EFFECTS_MODES.includes(value as ChatNameEffectsMode) ? value as ChatNameEffectsMode : DEFAULT_CHAT_NAME_EFFECTS
+}
 
 export type ChatBadgeEnvironment = 'live' | 'sandbox'
-/** `[twitchUserId, login, tier 0–4, paint 0–3, wave 0–3]`: nothing else is published. */
-export type ChatBadgeEntry = [string, string, number, number, number]
+/**
+ * `[twitchUserId, login, tier 0–4, paint 0–3, wave 0–3, nameEffect 0–7?]`:
+ * nothing else is published. The name effect (1 Flare, 2 Orrery, 3 Gold dust,
+ * 4 Neon trail, 5 Press, 6 Tide, 7 Marquee) is optional, so lists without it
+ * still verify.
+ */
+export type ChatBadgeEntry = [string, string, number, number, number, number?]
 export interface ChatBadgeDoc {
   v: 1
   env: ChatBadgeEnvironment
@@ -96,7 +109,7 @@ export function base64UrlDecode(value: string): Uint8Array<ArrayBuffer> | null {
 const smallInt = (value: unknown, max: number): value is number => Number.isInteger(value) && (value as number) >= 0 && (value as number) <= max
 
 export function isChatBadgeEntry(value: unknown): value is ChatBadgeEntry {
-  return Array.isArray(value) && value.length === 5
+  return Array.isArray(value) && (value.length === 5 || (value.length === 6 && smallInt(value[5], 7)))
     && typeof value[0] === 'string' && TWITCH_USER_ID.test(value[0])
     && typeof value[1] === 'string' && TWITCH_LOGIN.test(value[1])
     && smallInt(value[2], 4) && smallInt(value[3], 3) && smallInt(value[4], 3)
@@ -237,4 +250,6 @@ export interface ChatBadgeStatus {
   listReceived: boolean
   /** This build pins a list key; without one, publishing your own entry is never offered. */
   keysPinned: boolean
+  /** The list gives at least one Supporter a name effect: the effects setting is shown. */
+  nameEffects: boolean
 }

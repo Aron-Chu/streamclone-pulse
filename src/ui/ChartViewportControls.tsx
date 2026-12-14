@@ -1,3 +1,4 @@
+import { t } from './uiText.ts'
 import { useRef, type ReactNode } from 'react'
 import { viewportContainsOffset, viewportDurationSeconds, type ChartViewport } from './chartViewport.ts'
 import { ChartPositionRail, shouldShowChartRail } from './ChartPositionRail.tsx'
@@ -33,8 +34,9 @@ export function ChartToolbar<T extends string>({
         <PulseThemedSelect
           value={rangeValue}
           options={rangeOptions}
+          translateOptions
           disabled={rangeDisabled}
-          ariaLabel="Chart time range"
+          ariaLabel={t('Chart time range')}
           onChange={onRangeChange}
         />
       </div>
@@ -170,7 +172,7 @@ export function ChartViewportControls({
       <div className="pulse-vp-meta">
         <div className="pulse-vp-range-row">
           <span className="pulse-vp-range-label" data-chart-visible-range="true" aria-live="polite">
-            {rangeLabel}
+            {t(rangeLabel)}
           </span>
           <ChartReturnToSelection
             visible={selectedOutsideViewport}

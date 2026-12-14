@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { handleDeviceBookmarks, handleMyMoments, removePanelBookmark, restoreRemovedNote } from '../src/background/myMoments.ts'
+import { handleDeviceBookmarks, handleMyMoments, listPanelBookmarks, removePanelBookmark, restoreRemovedNote, savePanelBookmark } from '../src/background/myMoments.ts'
 import { emptyPersonalData, type PersonalData } from '../src/background/myMomentsStore.ts'
 import type { PulseBookmark } from '../src/shared/messages.ts'
 import { MomentListItem } from '../src/ui/library/LibraryPrimitives.tsx'
@@ -154,11 +154,32 @@ it('edits and removes device saves from the library without the network', async 
   expect(f.data.get(scope)).toMatchObject({ bookmarks: [], notes: {} })
   expect([f.pages, f.save, f.remove].every(mock => mock.mock.calls.length === 0)).toBe(true)
 })
-it('keeps the hosted path for linked accounts and private windows', async () => {
+it('keeps the hosted path for linked accounts and nothing on this device from private windows', async () => {
   expect(await deviceSave(120)).toBeNull()
   f.accountId = null
   expect(await handleDeviceBookmarks({ type: 'SAVE_BOOKMARK', bookmark: { login: 'xqc', streamId: '123456', offsetSeconds: 1, source: 'extension' } }, { tab: { incognito: true } as chrome.tabs.Tab })).toBeNull()
   expect(f.data.size).toBe(0)
+})
+it('keeps no bookmark from a private window, linked or not: lists none, and a save or remove sends nothing', async () => {
+  f.pages.mockResolvedValue({ items: [item] })
+  const privateTab = { tab: { incognito: true } as chrome.tabs.Tab }
+  for (const linked of ['one', null]) {
+    f.accountId = linked
+    expect(await listPanelBookmarks({ type: 'LIST_BOOKMARKS', login: 'xqc', vodId: '123', limit: 100 }, privateTab)).toEqual({ type: 'BOOKMARKS', items: [] })
+    await expect(savePanelBookmark({ type: 'SAVE_BOOKMARK', bookmark: { login: 'xqc', vodId: '123', offsetSeconds: 1, source: 'extension' } }, privateTab)).rejects.toThrow('private_window_no_bookmarks')
+    await expect(panelRemove({ vodId: '123', streamId: undefined }, privateTab)).rejects.toThrow('private_window_no_bookmarks')
+  }
+  // The panel's own context says so too, whatever the tab reports.
+  vi.stubGlobal('chrome', { extension: { inIncognitoContext: true } })
+  expect(await listPanelBookmarks({ type: 'LIST_BOOKMARKS', login: 'xqc', limit: 100 }, {})).toEqual({ type: 'BOOKMARKS', items: [] })
+  await expect(panelRemove()).rejects.toThrow('private_window_no_bookmarks')
+  expect([f.pages, f.save, f.remove].every(mock => mock.mock.calls.length === 0)).toBe(true)
+  expect(f.data.size).toBe(0)
+})
+it('lists the linked account\'s saves in a normal window', async () => {
+  f.pages.mockResolvedValue({ items: [item] })
+  expect(await listPanelBookmarks({ type: 'LIST_BOOKMARKS', login: 'xqc', vodId: '123', limit: 100 }, {})).toMatchObject({ type: 'BOOKMARKS', items: [{ id: 'bk' }] })
+  expect(f.pages).toHaveBeenCalledWith({ login: 'xqc', streamId: undefined, vodId: '123', limit: 100, cursor: undefined })
 })
 it('keeps device saves out of the linked list but reports them for a later import', async () => {
   f.accountId = null

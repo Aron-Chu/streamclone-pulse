@@ -1,3 +1,4 @@
+import { t } from './uiText.ts'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import type { ExtensionEmote } from '../shared/messages.ts'
@@ -207,7 +208,7 @@ export function PulseEmoteImg({
         )}
         <span style={styles.previewName}>{emote.name}</span>
         <span style={styles.previewProvider}>{providerLabel}</span>
-        <span style={styles.previewCount}>{formatCount(emote.count)} uses</span>
+        <span style={styles.previewCount}>{formatCount(emote.count) + ' ' + t('uses')}</span>
       </span>
     </span>
   )

@@ -1,7 +1,43 @@
 {
   "schemaVersion": 1,
-  "currentVersion": "0.3.0",
+  "currentVersion": "0.3.1",
   "releases": [
+    {
+      "version": "0.3.1",
+      "status": "unreleased",
+      "releasedAt": null,
+      "title": "A taller chart and easier access to clips",
+      "summary": "The live chart gives chat, emotes and viewers more room in a short sidebar. Start a clip from the panel or open the source code on GitHub.",
+      "preview": [
+        "See a taller chart in short Twitch sidebars.",
+        "Use Clip in the bottom bar to open the Twitch editor when available.",
+        "Open GitHub next to Settings in the bottom bar."
+      ],
+      "new": [
+        "Choose English, Spanish, Brazilian Portuguese, Japanese or Traditional Chinese in Settings under Panel, then Language.",
+        "Try Supporter looks for seven days in this browser. The trial starts only when you choose it and never renews.",
+        "Choose Solid or Glass for the panel cards in Settings under Panel, then Islands.",
+        "Open GitHub next to Settings in the bottom bar or under Updates & help. You can also check service status there."
+      ],
+      "changed": [
+        "The Clip button is in the bottom bar. The Hub link now sits below the live chart."
+      ],
+      "improved": [
+        "The chart keeps its three lanes taller in short sidebars. Use Expand for an even larger view."
+      ],
+      "fixed": [
+        "Opening Supporter while the first chart loads no longer closes the window when data arrives."
+      ],
+      "knownIssues": [
+        "Refresh open Twitch tabs after updating.",
+        "Supporter purchases are unavailable.",
+        "Some advanced controls and notices remain in English."
+      ],
+      "links": {
+        "details": "/changelog",
+        "support": "/support"
+      }
+    },
     {
       "version": "0.3.0",
       "status": "released",

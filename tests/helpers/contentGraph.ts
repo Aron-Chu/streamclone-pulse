@@ -4,18 +4,18 @@ import { fileURLToPath } from 'node:url'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 
-/** Runtime (non-type) relative imports of a source file. */
+/** Runtime relative imports plus the Pulse core source alias used by vite.shared.ts. */
 function runtimeImports(file: string): string[] {
   const source = readFileSync(file, 'utf8')
   const found: string[] = []
-  const statement = /(?:^|\n)\s*(import|export)\s+(type\s+)?([^'";]*?)\s*from\s*['"](\.{1,2}\/[^'"]+)['"]/g
+  const statement = /(?:^|\n)\s*(import|export)\s+(type\s+)?([^'";]*?)\s*from\s*['"](\.{1,2}\/[^'"]+|@streampulse\/pulse-core)['"]/g
   for (const match of source.matchAll(statement)) {
     const [, , typeOnly, clause, path] = match
     if (typeOnly) continue
     // `import { type A, type B }` is erased too.
     const names = /^\{([^}]*)\}$/.exec(clause.trim())?.[1].split(',').map(part => part.trim()).filter(Boolean)
     if (names && names.length && names.every(name => name.startsWith('type '))) continue
-    found.push(path)
+    found.push(path === '@streampulse/pulse-core' ? resolve(root, 'packages/pulse-core/src/index.ts') : path)
   }
   for (const match of source.matchAll(/import\(\s*['"](\.{1,2}\/[^'"]+)['"]\s*\)/g)) found.push(match[1])
   for (const match of source.matchAll(/(?:^|\n)\s*import\s+['"](\.{1,2}\/[^'"]+)['"]/g)) found.push(match[1])

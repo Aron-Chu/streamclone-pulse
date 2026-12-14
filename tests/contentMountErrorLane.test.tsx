@@ -63,28 +63,28 @@ describe('content mount error lane', () => {
 
   it('UX-1: a failed first load mounts the outage card, not an endless "Loading Pulse"', async () => {
     await settle(() => mountOverlay('fixturechan', null, CHANNEL, { sessionOpenedAtMs: 1, error: 'pulse 500' }))
-    expect(panelText()).toContain("Can't reach StreamPulse")
+    expect(panelText()).toContain('StreamPulse isn’t answering')
     expect(panelText()).not.toContain('Loading Pulse')
     expect(panelText()).not.toContain('pulse 500')
-    expect(panelButtons('Retry')).toHaveLength(1)
+    expect(panelButtons('Try now')).toHaveLength(1)
     // Hosted, floating panel: no Chat tab to go back to, and Settings can't fix
-    // an outage, so Retry stands alone.
+    // an outage, so Try now stands alone.
     expect(panelButtons('Back to chat')).toHaveLength(0)
     expect(panelButtons('Open settings')).toHaveLength(0)
   })
 
   it('LIFE-1: a first load from an orphaned tab mounts the reconnect card with Reload page', async () => {
     await settle(() => mountOverlay('fixturechan', null, CHANNEL, { sessionOpenedAtMs: 1, error: EXTENSION_RECONNECT_MESSAGE }))
-    expect(panelText()).toContain('Extension disconnected')
+    expect(panelText()).toContain('StreamPulse updated')
     expect(panelText()).not.toContain('Loading Pulse')
     expect(panelButtons('Reload page')).toHaveLength(1)
-    expect(panelButtons('Retry')).toHaveLength(0)
+    expect(panelButtons('Try now')).toHaveLength(0)
   })
 
   it('LIFE-3: a soft-stale broadcast with no chart on screen keeps the error card', async () => {
     await settle(() => mountOverlay('fixturechan', null, CHANNEL, { sessionOpenedAtMs: 1, error: 'pulse 500' }))
     await settle(() => updateOverlayPayload(null, undefined, undefined, { softStaleRefresh: true }))
-    expect(panelText()).toContain("Can't reach StreamPulse")
+    expect(panelText()).toContain('StreamPulse isn’t answering')
     expect(panelText()).not.toContain('Loading Pulse')
   })
 
@@ -160,9 +160,9 @@ describe('content mount error lane', () => {
       updateOverlayVodState({ vodPulse: null, loading: false })
       updateOverlayPayload(null, 'request_failed')
     })
-    // A replay has one error state: the VOD card with Retry and Open in Analytics.
+    // A replay has one error state: the VOD card with Try now and Open in the Hub.
     expect(panelText()).toContain('We couldn’t load this replay')
-    expect(panelText()).not.toContain("Can't reach StreamPulse")
+    expect(panelText()).not.toContain('StreamPulse isn’t answering')
 
     // Retry answers 200 "missing": the entry passes '' so the kept failure is cleared.
     await settle(() => {
