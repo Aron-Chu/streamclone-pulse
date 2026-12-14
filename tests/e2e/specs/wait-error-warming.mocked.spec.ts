@@ -67,12 +67,12 @@ async function dropPulseCache(worker: { evaluate: (fn: () => Promise<void>) => P
   await worker.evaluate(() => chrome.storage.session.clear())
 }
 
-/** The Top moments island's box, and where the next block starts. */
+/** The Top moments island's box, and its header row's height. */
 async function momentsBox(page: Page): Promise<{ height: number; title: number }> {
   const island = root(page).locator('.pulse-moments-island')
   await expect(island).toBeVisible()
   return island.evaluate(el => {
-    const head = el.querySelector('h2, h3, [class*="title"]')
+    const head = el.querySelector('.pulse-section-title-row')
     return {
       height: Math.round(el.getBoundingClientRect().height * 10) / 10,
       title: Math.round((head?.getBoundingClientRect().height ?? 0) * 10) / 10,
@@ -221,7 +221,12 @@ test.describe('wait, error and Warming states', () => {
     await shot(island, 'warming-5')
 
     test.info().annotations.push({ type: 'boxes', description: JSON.stringify(boxes) })
+    expect(boxes[0].title).toBeGreaterThan(0)
     expect(Math.abs(boxes[3].height - boxes[0].height)).toBeLessThanOrEqual(1)
-    expect(Math.abs(boxes[5].height - boxes[3].height)).toBeLessThanOrEqual(1)
+    // Minute 5 adds the sort menu and My Moments to the header. Where they don't fit beside the
+    // title (a narrow panel, or CI's wider font without Inter) they move below it by design, so
+    // the space Warming holds is compared under the header.
+    const below = (box: { height: number; title: number }) => box.height - box.title
+    expect(Math.abs(below(boxes[5]) - below(boxes[3]))).toBeLessThanOrEqual(1)
   })
 })
