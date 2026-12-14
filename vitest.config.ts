@@ -11,6 +11,8 @@ export default defineConfig({
     __EXTENSION_STORE_BUILD__: 'false',
     __EXTENSION_TARGET__: JSON.stringify('development'),
     __EXTENSION_RELEASE_PREVIEW__: JSON.stringify(releasePreview),
+    // Unit tests keep the paid paths; early-access tests turn it on themselves.
+    __SUPPORTER_EARLY_ACCESS__: 'false',
   },
   resolve: {
     alias: {

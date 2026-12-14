@@ -91,3 +91,15 @@ export async function loadHubLive(deps: HubSnapshotDeps = defaultDeps): Promise<
   if (hub.asOf !== undefined || !hub.live) throw new Error('hub_stale')
   return hub.live
 }
+
+/**
+ * Also live in this game (board widget-ideas ★N2): the hub's top 250 in one
+ * game, busiest first, without the channel the tab shows. Sorted by viewers
+ * only; nothing here ranks by taste.
+ */
+export function gameLive(live: readonly HubLive[], category: string, login?: string): HubLive[] {
+  const game = category.trim().toLowerCase()
+  return live
+    .filter(channel => channel.category?.trim().toLowerCase() === game && channel.login !== login)
+    .sort((a, b) => b.viewers - a.viewers)
+}

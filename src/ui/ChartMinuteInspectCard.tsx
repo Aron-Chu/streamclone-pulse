@@ -1,3 +1,4 @@
+import { t } from './uiText.ts'
 import { formatMomentOffset } from '@streampulse/pulse-core'
 import type { JumpResult } from './jumpMomentAction.ts'
 import type { ExtensionGameSegment, ExtensionRollup } from '../shared/messages.ts'
@@ -41,9 +42,9 @@ export function ChartMinuteInspectCard({
   return (
     <MomentSelectionCard
       kind="minute"
-      label="Selected minute"
+      label={t('Selected minute')}
       timeLabel={timeLabel}
-      detail={unrecorded ? 'Not recorded' : 'Minute activity'}
+      detail={t(unrecorded ? 'Not recorded' : 'Minute activity')}
       detailStyle={DETAIL_STYLE}
       activityLine={activityLine(rollup, sampled ? viewers : null, unrecorded)}
       activityTitle={sampled ? undefined : viewerUnavailableDetail}
@@ -70,12 +71,12 @@ export function ChartMinuteInspectCard({
  * it has no number for; the card's label says "Not recorded".
  */
 function activityLine(rollup: ExtensionRollup, sampledViewers: number | null, unrecorded: boolean): string {
-  const viewerText = sampledViewers != null ? `${formatCount(Math.max(0, sampledViewers))} viewers` : null
+  const viewerText = sampledViewers != null ? `${formatCount(Math.max(0, sampledViewers))} ${t('viewers')}` : null
   if (unrecorded) return [viewerText ?? '— viewers', '— chat/min', '— emotes/min'].join(' · ')
   return [
     viewerText ?? 'Viewers not sampled',
-    `${rateText(rollup.chatCount)} chat/min`,
-    `${rateText(rollup.totalEmoteCount ?? rollup.sevenTvEmoteCount)} emotes/min`,
+    `${rateText(rollup.chatCount)} ${t('chat/min')}`,
+    `${rateText(rollup.totalEmoteCount ?? rollup.sevenTvEmoteCount)} ${t('emotes/min')}`,
   ].join(' · ')
 }
 

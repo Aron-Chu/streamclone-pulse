@@ -1,6 +1,7 @@
 import { useState, type ReactElement } from 'react'
 import type { KeptGame } from '../shared/keptGame.ts'
-import { rowReplay, timestamp, videoUrl, type MomentReference } from './library/model.ts'
+import { rememberMomentArrival } from '../shared/momentArrival.ts'
+import { rowReplay, timestamp, videoUrl, vodReplaySecond, type MomentReference } from './library/model.ts'
 import type { MomentContext } from './library/MomentPreview.tsx'
 import { safeEmoteArtUrl } from './library/MomentMedia.tsx'
 import { resolveGameArtCandidates } from './gameArt.ts'
@@ -8,11 +9,16 @@ import { resolveGameArtCandidates } from './gameArt.ts'
 /**
  * My Moments' ★E cards and History rows, shared by the panel's My Moments
  * (MyMomentsPanel) and the Settings window's framed page (src/windowFrame/).
- * No bridge here: the panel's file maps it to the host, the frame has none.
  */
 
 /** A save or a History entry (`at` = saved or watched), with the game kept beside it. */
 export type MomentRow = MomentReference & { at?: number; game?: KeptGame }
+
+/** The panel and framed Settings both let the new VOD tab identify this moment. */
+export function openPanelMomentReplay(row: MomentRow): void {
+  void rememberMomentArrival({ vodId: row.vodId, offsetSeconds: row.offsetSeconds, source: 'panel', login: row.channel,
+    streamId: row.streamId, title: row.title, vodSecond: vodReplaySecond(row), vodOriginDeltaSeconds: row.vodOriginDeltaSeconds })
+}
 /** A row's minute: read, none on the server (null), or the read failed (false). */
 export type Minute = MomentContext | null | false
 type Emote = MomentContext['topEmotes'][number]

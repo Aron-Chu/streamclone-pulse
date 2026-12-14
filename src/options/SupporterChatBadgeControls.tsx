@@ -5,6 +5,7 @@ import type { SupporterEntitlement } from '../shared/supporterAccount.ts'
 import { SUPPORTER_TENURES, type SupporterPaintStyle, type SupporterTenure } from '../shared/supporterPaint.ts'
 import { finishVars } from '../supporter/kit.ts'
 import type { SupporterFinishId } from '../ui/supporterFinish.ts'
+import { ButtonIcon } from '../ui/ButtonIcon.tsx'
 import { PulseSectionCard } from '../ui/PulseSectionCard.tsx'
 import { SupporterCardTag } from './SupporterCardTag.tsx'
 import { TwitchGlitch } from './TwitchAccountConnection.tsx'
@@ -58,6 +59,17 @@ export const CHAT_BADGE_COPY = {
   nothingChanged: 'Nothing changed.',
 } as const
 
+/**
+ * The card in the Settings window's In chat tab (board widgets-clip round 2,
+ * ★7A): open, under its own name, and turning on checks once more first.
+ */
+export const IN_CHAT_COPY = {
+  title: 'Show my crest in chat',
+  check: 'After the consent step, your browser checks that this window is fully in view and nothing covers it.',
+  refused: 'Your browser couldn’t confirm this window is fully in view and uncovered, so nothing changed. Turn it on from the StreamPulse page.',
+  openPage: 'Open the StreamPulse page',
+} as const
+
 /** The card's tag after "Public · ": never On before the server says so. */
 export const CHAT_BADGE_TAGS = { off: 'Off', pending: 'Pending', on: 'On', paused: 'Paused', renew: 'Needs your OK', unknown: 'Unknown' } as const
 
@@ -105,6 +117,19 @@ export interface SeenInChatLink {
   checkAgain?: () => Promise<void> | void
 }
 
+/**
+ * The card framed in the Settings window's In chat tab over Twitch (board
+ * widgets-clip round 2, ★7A). Twitch's page could lay a decoy over the frame,
+ * so the consent's accept first asks the browser whether this page is fully
+ * in view and uncovered; if it can't say so, nothing is sent and the
+ * StreamPulse page is offered instead. Turning off needs no check.
+ */
+export interface FramedSeenInChat {
+  /** Whether the browser reports this page fully in view and uncovered right now (visibilityGuard.ts). */
+  inView: () => Promise<boolean>
+  openPage: () => void
+}
+
 type Local = { own: 'on' | 'off'; login?: string } | null
 type Phase = 'link' | 'needs-twitch' | 'off' | 'turned-off' | 'renew' | 'pending' | 'paused' | 'on'
 
@@ -124,11 +149,13 @@ const FOLD_STATE: Record<keyof typeof CHAT_BADGE_TAGS, string> = {
 /**
  * Seen in chat folded into one row (S1, 29 Nov): its name, what it is about and
  * its state, and a chevron that opens the card as it was. Folding hides
- * nothing that changes: every control stays inside, unchanged.
+ * nothing that changes: every control stays inside, unchanged. In the In
+ * chat tab (★7A) the card is the tab's own row, so it shows open, by its name.
  */
-function SeenInChatFold({ state, children }: { state: keyof typeof CHAT_BADGE_TAGS; children: ReactNode }) {
+function SeenInChatFold({ state, children, framed }: { state: keyof typeof CHAT_BADGE_TAGS; children: ReactNode; framed?: boolean }) {
   const [open, setOpen] = useState(false)
   const id = useId()
+  if (framed) return <PulseSectionCard className="pulse-chat-badge-card" title={IN_CHAT_COPY.title} meta={<PublicTag state={state} />}>{children}</PulseSectionCard>
   return (
     <PulseSectionCard className={`pulse-chat-badge-card pulse-chat-badge-fold${open ? ' is-open' : ''}`}>
       <h3 className="pulse-chat-badge-fold-title">
@@ -179,19 +206,24 @@ function ChatPreview({ look, login, live }: { look: SeenInChatLook; login: strin
  * A button per state, never a switch: turning on opens the consent with the
  * preview kept above it and needs a fresh Twitch check; turning off is one
  * click. The tag says On only once the server does. Nothing here grants
- * anything: the server decides what is published.
+ * anything: the server decides what is published. Framed in the In chat tab
+ * (`framed`), Your line above it is the preview, and turning on checks the
+ * frame is in view first.
  */
-export function SupporterChatBadgeControls({ entitlement, unavailable = false, look, link }: {
+export function SupporterChatBadgeControls({ entitlement, unavailable = false, look, link, framed }: {
   entitlement: SupporterEntitlement | null
   /** With `entitlement` null: the status could not be read, rather than still loading. */
   unavailable?: boolean
   look: SeenInChatLook
   link?: SeenInChatLink
+  framed?: FramedSeenInChat
 }) {
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
   const [checking, setChecking] = useState(false)
   const [notice, setNotice] = useState('')
+  // The frame couldn't be confirmed in view: the StreamPulse page is offered.
+  const [refused, setRefused] = useState(false)
   const [local, setLocal] = useState<Local>(null)
   const [focusTo, setFocusTo] = useState<'consent' | 'review' | 'status' | null>(null)
   const [lastKnown] = useState(readLastKnown)
@@ -224,7 +256,7 @@ export function SupporterChatBadgeControls({ entitlement, unavailable = false, l
     // A failed read is not Off: say so, with the last state this browser saw.
     if (!unavailable || !lastKnown) return null
     return (
-      <SeenInChatFold state="unknown">
+      <SeenInChatFold state="unknown" framed={!!framed}>
         <div className="pulse-chat-badge" data-chat-badge-state="unknown">
           <p className="pulse-settings-hint" role="status">{CHAT_BADGE_COPY.unknown}{lastKnown === 'on' ? ` ${CHAT_BADGE_COPY.lastKnownOn}` : ''}</p>
           {link?.checkAgain ? <div className="pulse-account-link-actions pulse-journey-actions">
@@ -257,6 +289,7 @@ export function SupporterChatBadgeControls({ entitlement, unavailable = false, l
   async function act(action: 'on' | 'off') {
     setBusy(true)
     setNotice('')
+    setRefused(false)
     try {
       const reply = await sendBackgroundMessage({ type: 'SUPPORTER_CHAT_BADGE', action }) as ChatBadgeReply | undefined
       if (reply?.type === 'SUPPORTER_CHAT_BADGE' && reply.ok) {
@@ -275,6 +308,23 @@ export function SupporterChatBadgeControls({ entitlement, unavailable = false, l
     }
   }
 
+  // Framed over Twitch, the accept first asks the browser whether this page is
+  // fully in view and uncovered at this moment; anything else sends nothing.
+  async function turnOn() {
+    if (framed) {
+      setBusy(true)
+      setNotice('')
+      setRefused(false)
+      if (!await framed.inView().catch(() => false)) {
+        setBusy(false)
+        setNotice(IN_CHAT_COPY.refused)
+        setRefused(true)
+        return
+      }
+    }
+    await act('on')
+  }
+
   const status = {
     'link': CHAT_BADGE_COPY.linkFirst,
     'needs-twitch': CHAT_BADGE_COPY.needsTwitch,
@@ -290,10 +340,12 @@ export function SupporterChatBadgeControls({ entitlement, unavailable = false, l
   const reviewShown = canReview && !confirming
 
   return (
-    <SeenInChatFold state={PHASE_TAG[phase]}>
+    <SeenInChatFold state={PHASE_TAG[phase]} framed={!!framed}>
       <div className="pulse-chat-badge" data-chat-badge-state={phase}>
-        <p className="pulse-supporter-detail">{CHAT_BADGE_COPY.lead}</p>
-        <ChatPreview look={look} login={login} live={phase === 'on'} />
+        {framed ? null : <>
+          <p className="pulse-supporter-detail">{CHAT_BADGE_COPY.lead}</p>
+          <ChatPreview look={look} login={login} live={phase === 'on'} />
+        </>}
         <div>
           <p className="pulse-settings-hint" role="status" tabIndex={-1} ref={statusLine}>{status}</p>
           {phase === 'on' ? <p className="pulse-settings-hint">{CHAT_BADGE_COPY.onLatency}</p> : null}
@@ -303,8 +355,8 @@ export function SupporterChatBadgeControls({ entitlement, unavailable = false, l
           <ul className="pulse-chat-badge-consent">{CHAT_BADGE_CONSENT_COPY.points.map(point => <li key={point}>{point}</li>)}</ul>
           <p>{CHAT_BADGE_CONSENT_COPY.confirmTwitch}</p>
           <div className="pulse-account-link-actions pulse-journey-actions">
-            <button className="pulse-twitch-signin" type="button" disabled={busy} aria-busy={busy || undefined} onClick={() => void act('on')}><TwitchGlitch />{CHAT_BADGE_CONSENT_COPY.accept}</button>
-            <button type="button" disabled={busy} onClick={() => { setConfirming(false); setNotice(CHAT_BADGE_COPY.nothingChanged); setFocusTo('review') }}>{CHAT_BADGE_CONSENT_COPY.decline}</button>
+            <button className="pulse-twitch-signin" type="button" disabled={busy} aria-busy={busy || undefined} onClick={() => void turnOn()}><TwitchGlitch />{CHAT_BADGE_CONSENT_COPY.accept}</button>
+            <button type="button" disabled={busy} onClick={() => { setConfirming(false); setRefused(false); setNotice(CHAT_BADGE_COPY.nothingChanged); setFocusTo('review') }}>{CHAT_BADGE_CONSENT_COPY.decline}</button>
           </div>
         </div> : null}
         {phase === 'link' || reviewShown || canTurnOff ? <div className="pulse-account-link-actions pulse-journey-actions">
@@ -312,7 +364,11 @@ export function SupporterChatBadgeControls({ entitlement, unavailable = false, l
           {reviewShown ? <button ref={reviewButton} className="pulse-journey-primary" type="button" disabled={busy || !keysPinned} onClick={() => { setNotice(''); setConfirming(true); setFocusTo('consent') }}>{CHAT_BADGE_COPY.review}</button> : null}
           {canTurnOff ? <button type="button" disabled={busy} aria-busy={busy && !confirming || undefined} onClick={() => void act('off')}>{CHAT_BADGE_COPY.turnOff}</button> : null}
         </div> : null}
+        {framed && canReview ? <p className="pulse-settings-hint">{IN_CHAT_COPY.check}</p> : null}
         {notice ? <p className="pulse-settings-hint" role="alert">{notice}</p> : null}
+        {framed && refused ? <div className="pulse-account-link-actions pulse-journey-actions">
+          <button type="button" onClick={framed.openPage}>{IN_CHAT_COPY.openPage}<ButtonIcon to="away" /></button>
+        </div> : null}
       </div>
     </SeenInChatFold>
   )

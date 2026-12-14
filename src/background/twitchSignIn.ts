@@ -664,8 +664,11 @@ export class TwitchSignIn {
    * an active Supporter, and only then stores and publishes the Twitch user ID
    * and login, so a tampered client cannot publish anyone else's. Always
    * interactive: consent comes from a click, never a silent check.
+   * `forceVerify`: Twitch shows its own approve page even when it would skip
+   * it, for a turn-on from the In chat frame inside Twitch's page, where the
+   * click in the frame must not be the last step.
    */
-  async confirmForBadge(badge: { consentVersion: number; wave: SupporterWave }): Promise<TwitchBadgeResult> {
+  async confirmForBadge(badge: { consentVersion: number; wave: SupporterWave }, forceVerify = false): Promise<TwitchBadgeResult> {
     if (!this.ports.enabled || !this.available) return { ok: false, error: 'unavailable' }
     if (this.active) return { ok: false, error: 'busy' }
     this.active = true
@@ -674,7 +677,7 @@ export class TwitchSignIn {
       if (account.state === 'unavailable' && account.linked) return { ok: false, error: 'unavailable' }
       if (account.state !== 'linked') return { ok: false, error: 'sign_in_required' }
       const started = await this.ports.account.withCredential(async token => {
-        const result = await this.post('/v1/account/auth/twitch/start-device', { surface: this.ports.surface, purpose: 'badge', mode: 'interactive', forceVerify: false }, token)
+        const result = await this.post('/v1/account/auth/twitch/start-device', { surface: this.ports.surface, purpose: 'badge', mode: 'interactive', forceVerify }, token)
         return { status: bearerStatus(result), result }
       }, account.accountId)
       const flow = this.parseStart(started.result)

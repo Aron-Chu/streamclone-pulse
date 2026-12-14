@@ -60,7 +60,7 @@ describe('My Moments frontend', () => {
     expect(dialog.querySelectorAll('[role="tab"]')).toHaveLength(0)
     expect(dialog.textContent).not.toContain('ReplayForge')
     expect([...dialog.querySelectorAll('button')].some(b => b.textContent?.includes('Clip'))).toBe(false)
-    expect(dialog.querySelector<HTMLAnchorElement>('a[href^="http://127.0.0.1:5173/analytics/"]')?.textContent).toContain('Analysis')
+    expect(dialog.querySelector<HTMLAnchorElement>('a[href^="http://127.0.0.1:5173/analytics/"]')?.textContent).toContain('Hub')
     expect((await repo.load(new AbortController().signal)).moments).toEqual(before.moments)
   })
   it('keeps partial measurements unknown and allows bookmarking directly from history preview', async () => {
@@ -290,7 +290,7 @@ describe('My Moments frontend', () => {
     expect(rows[0].textContent).toContain('Saved moment')
     expect(rows[0].textContent).not.toContain('Replay link unavailable')
     expect(rows[0].querySelector('a[href*="/videos/"]')).toBeNull()
-    const analyticsHref = (row: HTMLElement) => row.querySelector<HTMLAnchorElement>('a[aria-label^="Open analytics for"]')?.getAttribute('href')
+    const analyticsHref = (row: HTMLElement) => row.querySelector<HTMLAnchorElement>('a[aria-label^="Open in the Hub:"]')?.getAttribute('href')
     expect(analyticsHref(rows[0])).toBe('http://localhost:5173/analytics/xqc/123456#t=754')
     expect(analyticsHref(rows[1])).toBe('http://localhost:5173/analytics/xqc/123456#t=754')
     expect(rows[1].textContent).toContain('Chat spike')

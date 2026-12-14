@@ -32,6 +32,9 @@ export const EASE_EXPO = 'cubic-bezier(0.16, 1, 0.3, 1)'
 /** `--pulse-ease-land`: a small overshoot, then rest. */
 export const EASE_LAND = 'cubic-bezier(0.34, 1.32, 0.64, 1)'
 
+/** The id of the panel's glide between spots, so the Settings window can travel with it. */
+export const GLIDE_ID = 'pulse-glide'
+
 /** `--pulse-ease-out`: starts quickly, settles. */
 export const easeOut = bezier(0.2, 0, 0, 1)
 /** The board's expo-out, for the chart's top. */

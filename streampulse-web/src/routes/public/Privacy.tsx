@@ -28,6 +28,7 @@ function rail(): ReadonlyArray<DocRailItem> {
     { id: 'cookies', label: 'Cookies' },
     { id: 'website-analytics', label: 'Website analytics' },
     { id: 'feedback-form', label: 'Feedback form' },
+    { id: 'extension-feedback', label: 'Extension feedback' },
     { id: 'extension-observes', label: 'What the extension sees' },
     { id: 'sent', label: 'What is sent' },
     { id: 'stored', label: 'What is stored' },
@@ -55,7 +56,7 @@ export default function Privacy() {
         <header>
           <h1>Privacy Policy</h1>
           <p className="doc__meta">
-            Last updated: December 6, 2026 · Applies to <code>streampulse.stream</code> and the StreamPulse browser extension (Chrome, Brave, Edge and Firefox).
+            Last updated: December 11, 2026 · Applies to <code>streampulse.stream</code> and the StreamPulse browser extension (Chrome, Brave, Edge and Firefox).
           </p>
         </header>
 
@@ -365,6 +366,34 @@ export default function Privacy() {
           </p>
         </section>
 
+        <section data-testid="privacy-extension-feedback">
+          <h2 id="extension-feedback">Extension feedback</h2>
+          <p>
+            If your extension offers Send feedback or Report issue, opening the form sends no
+            report. When you send it, the extension gives the StreamPulse API your message,
+            category, area and a random request ID to prevent duplicate emails on retry. You can
+            choose to include your reply email or technical details (extension version, browser
+            family and operating system family), or both. The form attaches no chat, browsing
+            history, page address, screenshots or account credentials. Leave sensitive details
+            out of your message.
+          </p>
+          <p>
+            The API uses your IP address to limit repeated submissions. The per-address counter
+            expires after ten minutes. The server can also keep the address in memory.
+            The API sends the report through Resend to the StreamPulse team inbox. Resend uses
+            the request ID to recognize retries. The category and area form the subject, and any
+            reply email goes in the Reply-To field. The team can read the report and reply if
+            you asked. This route creates no website support case or Discord post.
+          </p>
+          <p>
+            The mail services and team inbox may retain copies. We do not promise a fixed
+            deletion date. To ask for deletion, email{' '}
+            <a href="mailto:privacy@streampulse.stream">privacy@streampulse.stream</a> with the
+            approximate time and subject of your report. If you included a reply address, write
+            from that address if possible.
+          </p>
+        </section>
+
         <h2 id="extension-observes">What the browser extension observes on Twitch</h2>
         <ul>
           <li>The active Twitch page URL, channel login, and stream or VOD identifiers for the tab you are viewing.</li>
@@ -571,10 +600,11 @@ export default function Privacy() {
           </li>
           <li>
             <strong>Resend (transactional email)</strong> — receives a tester's email address and the
-            sign-in message in order to deliver it. Used only for tester sign-in links and account
-            notices, never for marketing. Open and click tracking are switched off, so links in
-            StreamPulse email are not rewritten through a tracking domain and opening an email is not
-            recorded.
+            sign-in message to deliver tester sign-in links. We also use Resend for account
+            notices and <a href="#extension-feedback">extension feedback</a>. The mail forwarding
+            and inbox providers receive the report to deliver it to the team. We do not use
+            these messages for marketing. Open and click tracking are switched off for tester
+            sign-in links and account notices.
           </li>
           <li data-testid="privacy-third-party-turnstile">
             <strong>Cloudflare Turnstile (feedback form bot check)</strong> —{' '}
@@ -687,8 +717,9 @@ export default function Privacy() {
         </p>
 
         <p>
-          <strong>Feedback reports.</strong> How long reports sent through the feedback form are
-          kept, and how to ask for one to be deleted, is described under Feedback form above.
+          <strong>Feedback reports.</strong> For retention and deletion requests, see the{' '}
+          <a href="#feedback-form">website feedback form</a> or{' '}
+          <a href="#extension-feedback">extension feedback</a>, depending on where you sent your report.
         </p>
 
         <h2 id="chrome-web-store">Chrome Web Store limited use</h2>

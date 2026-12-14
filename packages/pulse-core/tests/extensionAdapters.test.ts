@@ -213,6 +213,15 @@ describe('peaksToLiveHeatPoints', () => {
     assert.equal(Object.hasOwn(known!, 'emoteCountUnknown'), false)
   })
 
+  it('reads a peak sent without its reasons as an unnamed one instead of throwing', () => {
+    const [point] = peaksToLiveHeatPoints([
+      { offsetSeconds: 60, score: 10, chatCount: 4, emoteCount: 1 } as unknown as Parameters<typeof peaksToLiveHeatPoints>[0][number],
+    ], STARTED_AT)
+    const [unnamed] = peaksToLiveHeatPoints([{ offsetSeconds: 60, score: 10, chatCount: 4, emoteCount: 1, reasons: [] }], STARTED_AT)
+    assert.equal(point?.chatCount, 4)
+    assert.deepEqual(point, unnamed)
+  })
+
   it('extensionSupportsPeaks is true only when peaks field is present', () => {
     assert.equal(extensionSupportsPeaks(makeExtensionPayload(1, { peaks: [] })), true)
     assert.equal(extensionSupportsPeaks(makeExtensionPayload(1)), false)

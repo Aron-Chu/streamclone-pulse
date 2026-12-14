@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { SETTINGS_WINDOW_CSS } from '../src/ui/settingsWindow/settingsWindowCss.ts'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { act } from 'react'
@@ -52,7 +53,7 @@ describe('the Settings window (board settings-window ★B)', () => {
 
   it('is one dialog with a title bar, a sidebar of six sections and two ways to the StreamPulse page', () => {
     const html = drawn(LIVE)
-    expect(html).toMatch(/^<dialog id="pulse-sw" class="pulse-sw-layer" aria-labelledby="[^"]+" tabindex="-1"><div class="pulse-sw" data-sw-surface="twitch" data-overlay-settings-panel="true">/)
+    expect(html).toMatch(/^<dialog id="pulse-sw" class="pulse-sw-layer" aria-labelledby="[^"]+" tabindex="-1"><div class="pulse-sw" lang="en" data-sw-surface="twitch" data-overlay-settings-panel="true">/)
     expect(html).toContain('>StreamPulse settings</h2>')
     expect(html).toContain('data-settings-connection="true"')
     expect(html).toContain('Test</button>')
@@ -68,13 +69,18 @@ describe('the Settings window (board settings-window ★B)', () => {
     expect(html).toContain('>My Moments<svg')
   })
 
-  it('wears the StreamPulse Peak in its title bar, drawn as the toolbar icon and brand-peak.svg draw it', () => {
-    const brand = readFileSync(resolve(process.cwd(), 'store/cws/source/brand-peak.svg'), 'utf8')
-    const peak = brand.match(/\sd="([^"]+)"/)![1].replace(/\s+(?=[A-Za-z])/g, '')
-    const mark = drawn(LIVE).match(/<span class="pulse-sw-mark" aria-hidden="true">(.*?)<\/span>/)![1]
-    expect(mark).toContain('viewBox="0 0 64 64"')
-    expect(mark).toContain('<rect width="64" height="64" rx="14"></rect>')
-    expect(mark.match(/<path d="([^"]+)"/)![1]).toBe(peak)
+  it('uses the same Chorus paths and colors as the README and toolbar', () => {
+    const brand = readFileSync(resolve(process.cwd(), 'docs/readme/chorus.svg'), 'utf8')
+    const html = drawn(LIVE)
+    expect(html).toContain('class="pulse-sw-mark" aria-hidden="true"')
+    const css = SETTINGS_WINDOW_CSS.match(/\.pulse-sw-mark \{[^}]+/)![0]
+    const paths = [...brand.matchAll(/\sd="([^"]+)"/g)]
+    expect(paths).toHaveLength(2)
+    for (const [, path] of paths) expect(css).toContain(path)
+    for (const color of ['050608', '2dd4bf', 'd0ff54']) {
+      expect(brand).toContain('#' + color)
+      expect(css).toContain('%23' + color)
+    }
   })
 
   it('opens on Panel: placement, the dock switch, accent, the panel title and Reset', () => {
@@ -83,11 +89,12 @@ describe('the Settings window (board settings-window ★B)', () => {
     expect(page).toContain('>Panel</h3>')
     expect(page).toContain('Where Pulse sits and how it looks.')
     for (const kind of ['data-kind="placement"', 'data-kind="accent"']) expect(page, kind).toContain(kind)
-    for (const row of ['placement', 'dock', 'accent', 'title', 'reset']) expect(page, row).toContain(`data-sw-row="${row}"`)
+    for (const row of ['placement', 'dock', 'accent', 'glass', 'title', 'reset']) expect(page, row).toContain(`data-sw-row="${row}"`)
     expect(page).toContain(ROWS.dock.label)
     expect(page).toContain('>Reset look and layout</button>')
-    // C1: Density is gone; everyone gets the Comfortable panel.
-    expect(page).not.toContain('data-kind="density"')
+    // C1: Density is gone; everyone gets the Comfortable panel. (Islands, ★G1, borrows the same two-part picker.)
+    expect(page).not.toContain('aria-label="Density"')
+    expect(page).not.toMatch(/>(Compact|Comfortable)</)
   })
 
   it('shows no Supporter ad and never states a price or a membership claim', () => {
@@ -154,15 +161,84 @@ describe('the Settings window’s sections', () => {
     expect(html).not.toContain('Back to today’s look')
   })
 
-  it('While you watch: live updates and the replay jump flag', () => {
+  it('While you watch: live updates, the replay jump flag, While you were away and the chanting line', () => {
     const html = section('watch')
-    for (const id of ['autoUpdate', 'vodPin'] as const) {
+    for (const id of ['autoUpdate', 'vodPin', 'away', 'chant'] as const) {
       expect(html).toContain(ROWS[id].label)
       expect(html).toContain(ROWS[id].hint)
     }
+    expect(html).toContain('data-sw-row="away"')
+    expect(html).toContain('data-sw-row="chant"')
   })
 
-  it('Chat: the effects switch with its lesson folded under Show me how', async () => {
+  it('While you were away: on unless switched off, kept in sync storage', async () => {
+    const store: Record<string, unknown> = {}
+    const storage = { get: vi.fn(async (key: string) => ({ [key]: store[key] })), set: vi.fn(async (items: Record<string, unknown>) => { Object.assign(store, items) }) }
+    vi.stubGlobal('chrome', { storage: { sync: storage, local: storage, onChanged: { addListener: vi.fn(), removeListener: vi.fn() } } })
+    const node = document.body.appendChild(document.createElement('div'))
+    const root = createRoot(node)
+    try {
+      await act(async () => { root.render(<Section id="watch" />) })
+      const toggle = node.querySelector<HTMLInputElement>('[data-sw-row="away"] input')!
+      expect(toggle.checked).toBe(true)
+      await act(async () => { toggle.click() })
+      expect(store).toEqual({ awayLineEnabled: false })
+    } finally {
+      act(() => root.unmount())
+      node.remove()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('Chat’s chanting line (★H1): off stays off, and turning it on is kept in sync storage', async () => {
+    const store: Record<string, unknown> = { chantLineEnabled: false }
+    const storage = { get: vi.fn(async (key: string) => ({ [key]: store[key] })), set: vi.fn(async (items: Record<string, unknown>) => { Object.assign(store, items) }) }
+    vi.stubGlobal('chrome', { storage: { sync: storage, local: storage, onChanged: { addListener: vi.fn(), removeListener: vi.fn() } } })
+    const node = document.body.appendChild(document.createElement('div'))
+    const root = createRoot(node)
+    try {
+      await act(async () => { root.render(<Section id="watch" />) })
+      const toggle = node.querySelector<HTMLInputElement>('[data-sw-row="chant"] input')!
+      expect(toggle.checked).toBe(false)
+      await act(async () => { toggle.click() })
+      expect(store).toEqual({ chantLineEnabled: true })
+    } finally {
+      act(() => root.unmount())
+      node.remove()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('Privacy & data: Twitch follows shows only once connected, and Disconnect asks the worker', async () => {
+    const local: Record<string, unknown> = {}
+    const storage = { get: vi.fn(async (key: string) => ({ [key]: local[key] })), set: vi.fn(async () => {}) }
+    vi.stubGlobal('chrome', { storage: { sync: storage, local: storage, onChanged: { addListener: vi.fn(), removeListener: vi.fn() } } })
+    const node = document.body.appendChild(document.createElement('div'))
+    const root = createRoot(node)
+    try {
+      await act(async () => { root.render(<Section id="privacy" />) })
+      expect(node.querySelector('[data-sw-row="follows"]')).toBeNull()
+      act(() => root.unmount())
+      local.twitchFollowsState = 'on'
+      const again = createRoot(node)
+      await act(async () => { again.render(<Section id="privacy" />) })
+      const row = node.querySelector('[data-sw-row="follows"]')!
+      expect(row.textContent).toBe('Twitch followsYour streamers shows your live follows. The token stays in this browser.Disconnect')
+      await act(async () => { row.querySelector('button')!.click() })
+      expect(sendBackgroundMessage).toHaveBeenCalledWith({ type: 'TWITCH_FOLLOWS', action: 'disconnect' })
+      act(() => again.unmount())
+      local.twitchFollowsState = 'ended'
+      const ended = createRoot(node)
+      await act(async () => { ended.render(<Section id="privacy" />) })
+      expect(node.querySelector('[data-sw-row="follows"]')!.textContent).toContain('Twitch ended the connection. Reconnect from Your streamers.')
+      act(() => ended.unmount())
+    } finally {
+      node.remove()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('Chat: All, Colours only or Off, with the lesson folded under Show me how', async () => {
     // Drawn in the page, not on a server: the lesson's sample line is laid out in an effect.
     const storage = { get: vi.fn(async () => ({})), set: vi.fn(async () => {}) }
     vi.stubGlobal('chrome', { storage: { sync: storage, local: storage, onChanged: { addListener: vi.fn(), removeListener: vi.fn() } } })
@@ -171,6 +247,12 @@ describe('the Settings window’s sections', () => {
     try {
       await act(async () => { root.render(<Section id="chat" />) })
       expect(node.textContent).toContain(ROWS.chatEffects.label)
+      const group = node.querySelector(`[role="radiogroup"][aria-label="${ROWS.chatEffects.label}"]`)!
+      const options = () => [...group.querySelectorAll<HTMLButtonElement>('[role="radio"]')]
+      expect(options().map(option => `${option.textContent}${option.getAttribute('aria-checked') === 'true' ? ' ✓' : ''}`)).toEqual(['All ✓', 'Colours only', 'Off'])
+      await act(async () => { options()[1]!.click() })
+      expect(storage.set).toHaveBeenLastCalledWith({ chatEffectsEnabled: 'colours' })
+      expect(options()[1]!.getAttribute('aria-checked')).toBe('true')
       const lesson = node.querySelector('details.pulse-settings-fx-disclosure[data-chat-effects-tutorial-slot]')!
       expect(lesson.hasAttribute('open')).toBe(false)
       expect(lesson.querySelector('summary')!.textContent).toContain('Show me how')
@@ -190,10 +272,12 @@ describe('the Settings window’s sections', () => {
     expect(html).toContain('data-sw-row="history" data-settings-host-cta="moments-storage"')
   })
 
-  it('Updates & help: the version, three web links in a new tab and two page rows', () => {
+  it('Updates & help: the version, four web links in a new tab and two page rows', () => {
     const html = section('updates')
     expect(html).toContain('data-sw-row="version"')
-    for (const [id, href] of [['help', HELP_LINKS.help], ['discord', COMMUNITY_LINKS.discord], ['feedback', COMMUNITY_LINKS.feedback]] as const) {
+    expect(html).toContain('data-sw-row="feedback"')
+    expect(searchRows('status')).toContain('serviceStatus')
+    for (const [id, href] of [['help', HELP_LINKS.help], ['discord', COMMUNITY_LINKS.discord], ['serviceStatus', HELP_LINKS.status], ['github', 'https://github.com/Aron-Chu/streamclone-pulse']] as const) {
       expect(html, id).toContain(`<a class="pulse-sw-row" data-sw-row="${id}" href="${href}" target="_blank" rel="noopener noreferrer" aria-labelledby=`)
     }
     expect(html).toContain('data-sw-row="inTheWorks" data-settings-host-cta="updates"')
@@ -205,12 +289,20 @@ describe('Settings search', () => {
   it('matches every word against labels, hints and hidden terms, in the window’s order', () => {
     expect(searchRows('')).toEqual([])
     expect(searchRows('   ')).toEqual([])
+    expect(searchRows('GitHub')).toEqual(['github'])
+    expect(searchRows('source code', true)).toEqual(['github'])
+    expect(searchRows('repo')).toContain('github')
     expect(searchRows('guide')).toEqual(['grid'])
     expect(searchRows('Colour')).toContain('colours')
     expect(searchRows('vod')).toEqual(['vodPin'])
     // No Twitch sign-in in this build, so nothing answers to it.
     expect(searchRows('twitch login')).toEqual([])
-    expect(searchRows('chart look')).toEqual(['reset'])
+    expect(searchRows('chart look')).toEqual(['colours'])
+    expect(searchRows('chart')[0]).toBe('colours')
+    expect(searchRows('chart')).not.toContain('reset')
+    expect(searchRows('chart weight')).toEqual(['weight'])
+    expect(searchRows('reset')).toEqual(['reset'])
+    expect(searchRows('chat')[0]).toBe('chatEffects')
     expect(searchRows('zzz')).toEqual([])
   })
 
@@ -314,12 +406,14 @@ describe('the Settings window at work', () => {
     expect(document.activeElement).toBe(node.querySelector('[role="tabpanel"]'))
   })
 
-  it('a found switch still loading its saved value takes focus once it loads', async () => {
+  it('a found setting still loading its saved value takes focus once it loads', async () => {
     await type('chat effects')
     expect([...node.querySelectorAll('.pulse-sw-hit span')].map(hit => hit.textContent)).toEqual([ROWS.chatEffects.label])
     await key(search(), 'Enter')
     expect(selected()).toBe('chat')
-    const control = node.querySelector<HTMLInputElement>('[data-sw-row="chatEffects"] input')!
+    // The saved choice (All when nothing is saved) takes it, not whichever option comes first.
+    const control = node.querySelector<HTMLButtonElement>('[data-sw-row="chatEffects"] [role="radio"][aria-checked="true"]')!
+    expect(control.textContent).toBe('All')
     expect(control.disabled).toBe(false)
     expect(document.activeElement).toBe(control)
   })
@@ -451,6 +545,19 @@ describe('My Moments as a tab of the window (board settings-roomy, A-lite)', () 
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
+  it('on Firefox, closes on the frame’s Escape from this install’s own moz-extension origin only', async () => {
+    await mount()
+    const runtime = (globalThis as unknown as { chrome: { runtime: { getURL: (path: string) => string } } }).chrome.runtime
+    runtime.getURL = (path: string) => `moz-extension://0d3b9c1e-5a7f-4c2e-9b1d-6e8f2a4c7b10/${path}`
+    await click(node.querySelector('[data-sw-section="moments"]')!)
+    const from = frame()!.contentWindow!
+    const post = (init: MessageEventInit) => act(async () => { window.dispatchEvent(new MessageEvent('message', init)) })
+    await post({ data: 'streampulse-window-frame-close', origin: 'moz-extension://11111111-2222-4333-8444-555555555555', source: from })
+    expect(onClose).not.toHaveBeenCalled()
+    await post({ data: 'streampulse-window-frame-close', origin: 'moz-extension://0d3b9c1e-5a7f-4c2e-9b1d-6e8f2a4c7b10', source: from })
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
   it('search finds it as a tab, and Privacy’s History row opens it', async () => {
     await mount()
     const search = node.querySelector<HTMLInputElement>('input[aria-label="Search settings"]')!
@@ -475,12 +582,13 @@ describe('Supporter as the window’s first tab (board supporter-door 2A, 3A)', 
   let node: HTMLDivElement
   let root: Root
   let onClose: ReturnType<typeof vi.fn>
-  const BOTH = { version: '0.2.2', web_accessible_resources: [{ resources: ['window-frame/index.html', 'window-frame/supporter.html'], matches: ['https://www.twitch.tv/*'], use_dynamic_url: true }] }
+  const FRAMES = ['window-frame/index.html', 'window-frame/supporter.html', 'window-frame/in-chat.html']
+  const manifest = (resources = FRAMES) => ({ version: '0.2.2', web_accessible_resources: [{ resources, matches: ['https://www.twitch.tv/*'], use_dynamic_url: true }] })
 
-  async function mount(props: { supporter?: boolean; member?: boolean } = {}) {
+  async function mount(props: { supporter?: boolean; member?: boolean } = {}, resources = FRAMES) {
     const storage = { get: vi.fn(async () => ({})), set: vi.fn(async () => {}), remove: vi.fn(async () => {}) }
     vi.stubGlobal('chrome', {
-      runtime: { id: 'test', getManifest: () => BOTH, getURL: (path: string) => `chrome-extension://dynamic/${path}` },
+      runtime: { id: 'test', getManifest: () => manifest(resources), getURL: (path: string) => `chrome-extension://dynamic/${path}` },
       storage: { sync: storage, local: storage, session: storage, onChanged: { addListener: vi.fn(), removeListener: vi.fn() } },
     })
     vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
@@ -502,12 +610,15 @@ describe('Supporter as the window’s first tab (board supporter-door 2A, 3A)', 
   it('comes first, before a gap, with the crest; the gear still opens on Panel', async () => {
     await mount()
     const tabs = [...node.querySelectorAll('[role="tab"]')]
-    expect(tabs.map(tab => tab.getAttribute('data-sw-section'))).toEqual(['supporter', 'panel', 'chart', 'watch', 'chat', 'privacy', 'updates', 'moments'])
+    expect(tabs.map(tab => tab.getAttribute('data-sw-section'))).toEqual(['supporter', 'in-chat', 'panel', 'chart', 'watch', 'chat', 'privacy', 'updates', 'moments'])
     expect(tabs[0]!.textContent).toBe('Supporter')
-    expect(tabs[0]!.querySelector('svg.pulse-crest')).not.toBeNull()
-    expect(tabs[1]!.className).toContain('pulse-sw-nav-gap')
-    expect(tabs[7]!.className).toContain('pulse-sw-nav-gap')
+    const mark = tabs[0]!.querySelector('svg.pulse-crest')!
+    expect(mark.getAttribute('viewBox')).toBe('0 0 64 64')
+    expect([...mark.querySelectorAll('path')].map(p => p.getAttribute('fill'))).toEqual(['#2dd4bf', '#d0ff54'])
+    expect(tabs[2]!.className).toContain('pulse-sw-nav-gap')
+    expect(tabs[8]!.className).toContain('pulse-sw-nav-gap')
     expect(tabs[0]!.className).not.toContain('pulse-sw-nav-gap')
+    expect(tabs[1]!.className).not.toContain('pulse-sw-nav-gap')
     expect(selected()).toBe('panel')
     expect(frame()).toBeNull()
   })
@@ -538,6 +649,71 @@ describe('Supporter as the window’s first tab (board supporter-door 2A, 3A)', 
     expect(onClose).not.toHaveBeenCalled()
     await post({ data: 'streampulse-window-frame-close', origin: 'chrome-extension://test', source: from })
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('In chat beside Supporter (board widgets-clip round 2, 7A)', () => {
+  let node: HTMLDivElement
+  let root: Root
+  let onClose: ReturnType<typeof vi.fn>
+
+  async function mount(resources = ['window-frame/index.html', 'window-frame/supporter.html', 'window-frame/in-chat.html']) {
+    const storage = { get: vi.fn(async () => ({})), set: vi.fn(async () => {}), remove: vi.fn(async () => {}) }
+    vi.stubGlobal('chrome', {
+      runtime: { id: 'test', getManifest: () => ({ version: '0.2.2', web_accessible_resources: [{ resources, matches: ['https://www.twitch.tv/*'], use_dynamic_url: true }] }), getURL: (path: string) => `chrome-extension://dynamic/${path}` },
+      storage: { sync: storage, local: storage, session: storage, onChanged: { addListener: vi.fn(), removeListener: vi.fn() } },
+    })
+    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+    onClose = vi.fn()
+    node = document.createElement('div')
+    document.body.append(node)
+    root = createRoot(node)
+    await act(async () => { root.render(<SettingsWindow open onClose={onClose} channel={LIVE} member />) })
+  }
+  afterEach(() => {
+    act(() => root.unmount())
+    node.remove()
+    vi.unstubAllGlobals()
+  })
+
+  const tab = () => node.querySelector<HTMLButtonElement>('[role="tab"][data-sw-section="in-chat"]')
+  const frame = () => node.querySelector<HTMLIFrameElement>('[role="tabpanel"] iframe.pulse-sw-frame')
+
+  it('follows Your look in the same group, tagged New, and opens our framed In chat page', async () => {
+    await mount()
+    expect(tab()!.querySelector('small')!.textContent!.trim()).toBe('New')
+    expect(tab()!.textContent).toBe('In chat New')
+    await act(async () => tab()!.click())
+    expect(tab()!.getAttribute('aria-selected')).toBe('true')
+    expect(frame()!.getAttribute('src')).toBe('chrome-extension://dynamic/window-frame/in-chat.html')
+    expect(frame()!.title).toBe('In chat')
+    expect(frame()!.hasAttribute('allow')).toBe(false)
+    expect(node.querySelector('[role="tabpanel"]')!.getAttribute('aria-label')).toBe('In chat')
+    expect(node.querySelector('[role="tabpanel"]')!.hasAttribute('data-sw-framed')).toBe(true)
+    // Your look and In chat are separate frames, never one frame sent to another address.
+    const inChat = frame()
+    await act(async () => node.querySelector<HTMLButtonElement>('[role="tab"][data-sw-section="supporter"]')!.click())
+    expect(frame()!.getAttribute('src')).toBe('chrome-extension://dynamic/window-frame/supporter.html')
+    expect(frame()!.title).toBe('Your look')
+    expect(frame()).not.toBe(inChat)
+  })
+
+  it('closes on the In chat frame’s Escape, and only from that frame', async () => {
+    await mount()
+    await act(async () => tab()!.click())
+    const from = frame()!.contentWindow!
+    const post = (init: MessageEventInit) => act(async () => { window.dispatchEvent(new MessageEvent('message', init)) })
+    await post({ data: 'streampulse-window-frame-close', origin: 'https://www.twitch.tv', source: from })
+    await post({ data: 'streampulse-window-frame-close', origin: 'chrome-extension://test', source: window })
+    expect(onClose).not.toHaveBeenCalled()
+    await post({ data: 'streampulse-window-frame-close', origin: 'chrome-extension://test', source: from })
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('is absent from a build that does not list its page', async () => {
+    await mount(['window-frame/index.html', 'window-frame/supporter.html'])
+    expect(tab()).toBeNull()
+    expect([...node.querySelectorAll('[role="tab"]')][1]!.getAttribute('data-sw-section')).toBe('panel')
   })
 })
 
@@ -607,6 +783,16 @@ describe('beside the panel (board settings-roomy ★1B, ★2A)', () => {
       await new Promise(resolve => requestAnimationFrame(() => resolve(null)))
     })
     expect(node.querySelector<HTMLElement>('.pulse-sw-spot')!.style.top).toBe('20px')
+  })
+
+  it('follows the panel when the page moves it at the same size, with no resize to hear', async () => {
+    // Twitch's chat column moves the panel by its inline style, often a frame after a resize.
+    panel.getBoundingClientRect = () => ({ left: 300, top: 50, width: 340, height: 700, right: 640, bottom: 750, x: 300, y: 50, toJSON: () => ({}) })
+    await act(async () => { panel.style.left = '300px' })
+    expect(node.querySelector<HTMLElement>('.pulse-sw-spot')).toBeNull()
+    expect(node.querySelector('#pulse-sw')!.hasAttribute('data-sw-side')).toBe(false)
+    // No room for 600 px on either side of it in jsdom's 1024 px: centred, 820 wide.
+    expect(node.querySelector<HTMLElement>('#pulse-sw > .pulse-sw')!.style.left).toBe('102px')
   })
 
   it('sits centred, with no hole, when the panel is not drawn', async () => {

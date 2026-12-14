@@ -1,3 +1,6 @@
+import { t } from '../ui/uiText.ts'
+import { usePageLanguage } from '../ui/usePageLanguage.ts'
+import { copyFrameText } from './copyFrameText.ts'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react'
 import { ButtonIcon } from '../ui/ButtonIcon.tsx'
 import { ChoicePicker, type ChoiceOption } from '../ui/ChoicePicker.tsx'
@@ -5,7 +8,7 @@ import { dayHeaders } from '../ui/library/momentDays.ts'
 import { NOTE_LIMIT, validateNote, videoUrl, type LibraryCommand, type LibraryMoment } from '../ui/library/model.ts'
 import { resolveGamesPlayedKeyboardTarget } from '../ui/gameArt.ts'
 import { prefersReducedMotion } from '../ui/motion/useReducedMotion.ts'
-import { Card, minuteKey, PastRow, spots, type Minute } from '../ui/myMomentsCards.tsx'
+import { Card, minuteKey, openPanelMomentReplay, PastRow, spots, type Minute } from '../ui/myMomentsCards.tsx'
 import type { MyMomentsSnapshot } from '../shared/myMoments.ts'
 import type { SettingsHostTarget } from '../shared/messages.ts'
 import { WINDOW_FRAME_REFUSED } from '../background/windowFrameRules.ts'
@@ -28,32 +31,6 @@ const newest = (a: Row, b: Row) => (b.at ?? 0) - (a.at ?? 0) || a.id.localeCompa
 const moments = (n: number) => `${n.toLocaleString()} ${n === 1 ? 'moment' : 'moments'}`
 
 /**
- * Twitch's page keeps the async clipboard from frames inside it, whatever the iframe's `allow` says, so
- * here a link is copied from a selected field in the frame itself (the click is the user's gesture).
- * The link never goes to Twitch's page. Where the clipboard is allowed (outside Twitch), it is used.
- */
-async function copyLink(text: string): Promise<void> {
-  const policy = (document as Document & { featurePolicy?: { allowsFeature(name: string): boolean } }).featurePolicy
-  if (policy?.allowsFeature('clipboard-write') !== false) {
-    try { await navigator.clipboard.writeText(text); return } catch { /* copy a selection instead */ }
-  }
-  const back = document.activeElement as HTMLElement | null
-  const field = document.createElement('textarea')
-  field.value = text
-  field.readOnly = true
-  field.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none'
-  document.body.append(field)
-  try {
-    field.focus({ preventScroll: true })
-    field.select()
-    if (!document.execCommand('copy')) throw new Error('copy refused')
-  } finally {
-    field.remove()
-    back?.focus({ preventScroll: true })
-  }
-}
-
-/**
  * My Moments in the Settings window over Twitch (board settings-roomy, A-lite):
  * our own page, framed in the window's My Moments tab, so it reads every
  * channel's saves and History from the worker as the StreamPulse page does.
@@ -63,6 +40,7 @@ async function copyLink(text: string): Promise<void> {
  * open the StreamPulse page. Twitch's page never sees what is typed here.
  */
 export function FramedMoments({ view }: { view: FrameView }) {
+  usePageLanguage()
   const repository = useMemo(createMyMomentsRepository, [])
   const [snapshot, setSnapshot] = useState<MyMomentsSnapshot | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
@@ -255,7 +233,7 @@ export function FramedMoments({ view }: { view: FrameView }) {
   const focusUndo = () => requestAnimationFrame(() => document.querySelector<HTMLElement>('.pulse-mm-status button')?.focus({ preventScroll: true }))
 
   async function copy(row: Row) {
-    try { await copyLink(videoUrl(row)!); setNote({ text: 'Link copied.' }) } catch { setNote({ text: 'Couldn’t copy the link.' }) }
+    try { await copyFrameText(videoUrl(row)!); setNote({ text: 'Link copied.' }) } catch { setNote({ text: 'Couldn’t copy the link.' }) }
   }
 
   async function removeSave(row: Row) {
@@ -327,20 +305,20 @@ export function FramedMoments({ view }: { view: FrameView }) {
     <div className="pulse-wf">
       <main ref={page} className="pulse-sw-page" aria-busy={loading || undefined}>
         <div className="pulse-sw-head">
-          <div><h3 className="pulse-sw-h">My Moments</h3><p className="pulse-sw-intro">What you saved and what you watched.</p></div>
+          <div><h3 className="pulse-sw-h">{t('My Moments')}</h3><p className="pulse-sw-intro">What you saved and what you watched.</p></div>
           {login ? <ChoicePicker kind="density" groupLabel="Channels" options={VIEWS} value={all ? 'all' : 'this'}
             onChange={next => { setAll(next === 'all'); setMenu(null) }} /> : null}
         </div>
         {!snapshot && problem ? <div className="pulse-mm-note" role="alert"><p>{problem}</p>
-          <button type="button" className="pulse-quiet-btn" onClick={refresh}>Retry</button></div> : <>
-          <div className="pulse-mm-h"><h4>Saved</h4>{saved.length ? <>
+          <button type="button" className="pulse-quiet-btn" onClick={refresh}>{t('Retry')}</button></div> : <>
+          <div className="pulse-mm-h"><h4>{t('Saved')}</h4>{saved.length ? <>
             <span>{moments(saved.length)}</span>
             <button type="button" className="pulse-games-arrow" aria-label="Previous saves" title="Previous saves" disabled={!ends[0]} onClick={() => slide(-1)}>‹</button>
             <button type="button" className="pulse-games-arrow" aria-label="Next saves" title="Next saves" disabled={!ends[1]} onClick={() => slide(1)}>›</button>
           </> : null}</div>
           {loading ? <ul className="pulse-mm-strip" aria-hidden="true">{[0, 1, 2].map(n => <li key={n} className="pulse-mm-card pulse-mm-wait"><i /><span /></li>)}</ul>
             : saved.length ? <ul ref={strip} className="pulse-mm-strip" data-more={ends[1] || undefined} onKeyDown={onStripKey}>
-              {saved.map(row => <Card key={row.id} row={row} minute={minuteFor(row)} shot={shotFor(row)} more={more} channel={all} />)}</ul>
+              {saved.map(row => <Card key={row.id} row={row} minute={minuteFor(row)} shot={shotFor(row)} more={more} channel={all} onOpen={openPanelMomentReplay} />)}</ul>
               : <div className="pulse-mm-note"><p>{all ? 'Nothing saved yet.' : 'Nothing saved on this channel yet.'}</p>
                 <p className="pulse-mm-hint">Press the bookmark on a moment and it shows here.</p></div>}
           {deviceOnly ? <p className="pulse-mm-hint">{moments(deviceOnly)} saved on this browser only {deviceOnly === 1 ? 'is' : 'are'} on the StreamPulse page.</p> : null}
@@ -352,19 +330,23 @@ export function FramedMoments({ view }: { view: FrameView }) {
             {editing.error ? <p id="pulse-wf-note-error" role="alert">{editing.error}</p> : null}
             <div className="pulse-sw-buttons">
               <button type="button" className="pulse-secondary-btn" disabled={editing.text === editing.row.note} onClick={() => void saveNote()}>Save note</button>
-              <button type="button" className="pulse-quiet-btn" onClick={closeEditor}>Cancel</button>
+              <button type="button" className="pulse-quiet-btn" onClick={closeEditor}>{t('Cancel')}</button>
             </div>
           </div> : null}
           {loading ? null : <>
-            <div className="pulse-mm-h pulse-mm-h-past"><h4>History</h4><span>{all ? 'every channel' : 'on this channel'}, played 10 s or more</span></div>
+            <div className="pulse-mm-h pulse-mm-h-past"><h4>{t('History')}</h4><span>{all ? 'every channel' : 'on this channel'}, played 10 s or more</span></div>
             {watched.length ? <ul className="pulse-mm-past">{watched.flatMap((row, index) => [
               days[index] ? <li key={`day-${days[index]!.key}`} className="pulse-mm-day"><h5>{days[index]!.label}</h5></li> : null,
-              <PastRow key={row.id} row={row} minute={minuteFor(row)} shot={shotFor(row)} more={more} channel={all} />,
+              <PastRow key={row.id} row={row} minute={minuteFor(row)} shot={shotFor(row)} more={more} channel={all} onOpen={openPanelMomentReplay} />,
             ])}</ul> : <div className="pulse-mm-note"><p>{prefs?.captureHistory === false ? 'History is paused.' : all ? 'Nothing watched yet.' : 'Nothing watched on this channel yet.'}</p></div>}
           </>}
           {prefs ? <div className="pulse-mm-keep"><div className="pulse-sw-card">
+            {prefs.captureHistory ? null : <div className="pulse-sw-row">
+              <span>Watched history<span className="pulse-sw-hint">History is paused; the StreamPulse page turns it back on.</span></span>
+              <button type="button" className="pulse-secondary-btn" data-history-on="" onClick={() => void openPage('moments-history')}>Open page<ButtonIcon to="away" /></button>
+            </div>}
             <div className="pulse-sw-row">
-              <span>Keep history for<span className="pulse-sw-hint">{prefs.captureHistory ? 'Bookmarks don’t expire with history.' : 'History is paused; the StreamPulse page turns it back on.'}</span></span>
+              <span>Keep history for<span className="pulse-sw-hint">Bookmarks don’t expire with history.</span></span>
               <fieldset className="pulse-sw-three" disabled={!prefs.captureHistory}><ChoicePicker kind="density" groupLabel="Keep history for" options={KEEP} value={String(prefs.retentionDays) as Keep} onChange={keep} /></fieldset>
             </div>
             <div className="pulse-sw-row">
@@ -380,7 +362,7 @@ export function FramedMoments({ view }: { view: FrameView }) {
         {videoUrl(menu.row) ? <button type="button" onClick={() => pick(() => copy(menu.row))}>Copy link</button> : null}
         {menu.saved ? <>
           <button type="button" onClick={() => pick(() => setEditing({ row: menu.row, text: menu.row.note, error: null }))}>{menu.row.note ? 'Edit note' : 'Note'}</button>
-          <button type="button" onClick={() => pick(() => removeSave(menu.row))}>Remove</button>
+          <button type="button" onClick={() => pick(() => removeSave(menu.row))}>{t('Remove')}</button>
         </> : syncing ? null : <button type="button" onClick={() => pick(() => removeVisit(menu.row))}>Remove from History</button>}
       </div> : null}
     </div>
@@ -391,7 +373,7 @@ export function FramedMoments({ view }: { view: FrameView }) {
 export function FramedAlone() {
   return (
     <main className="pulse-wf-alone">
-      <h3 className="pulse-sw-h">My Moments</h3>
+      <h3 className="pulse-sw-h">{t('My Moments')}</h3>
       <p>This page opens inside StreamPulse’s settings on Twitch. The StreamPulse page has all of My Moments.</p>
       <a className="pulse-secondary-btn" href={chrome.runtime.getURL('options/index.html#moments')}>Open the StreamPulse page<ButtonIcon to="stay" /></a>
     </main>

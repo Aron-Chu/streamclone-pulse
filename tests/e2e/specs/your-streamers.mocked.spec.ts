@@ -3,10 +3,11 @@ import { PULSE_ROOT_ID, waitForPulseRoot } from '../helpers/assertions.ts'
 import { openTwitchChannel } from '../helpers/mockTwitch.ts'
 
 /**
- * ★S2 with ★L1: Your streamers on the top of the live panel, at 340 px. The
- * card adds the channel being watched and removes a row; the worker asks for
- * each live one's public chart alone, with no credential, and never for the
- * list or for anyone who is not live.
+ * ★T1: Across Twitch on the top of the live panel, at 340 px, on its Following
+ * tab (Your streamers before ★T1; a saved 'streamers' pick folds into it). The
+ * "N live" button opens the card, which adds the channel being watched and
+ * removes a row; the worker asks for each live one's public chart alone, with
+ * no credential, and never for the list or for anyone who is not live.
  */
 
 /** Where to keep shots of the top and its card; unset, none are kept. */
@@ -21,7 +22,7 @@ const HUB = {
   ],
 }
 
-test('Your streamers: who is live, add the channel being watched, remove one', async ({ extension, prepare, api }) => {
+test('Across Twitch, Following: who is live, add the channel being watched, remove one', async ({ extension, prepare, api }) => {
   test.setTimeout(120_000)
   await prepare({ scenario: 'live-ready', twitchKind: 'live' })
   await extension.context.route('https://api.streampulse.stream/v1/public/hub', route =>
@@ -29,6 +30,7 @@ test('Your streamers: who is live, add the channel being watched, remove one', a
   const worker = extension.serviceWorker
   await worker.evaluate(() => Promise.all([
     chrome.storage.sync.set({ yourStreamers: ['tarik', 'awaychan'] }),
+    // The pre-★T1 pick: it folds into Across Twitch on its Following tab.
     chrome.storage.local.set({ panelTop: { pick: ['streamers'], still: false } }),
   ]))
   const list = () => worker.evaluate(async () => (await chrome.storage.sync.get('yourStreamers')).yourStreamers as string[])
@@ -43,13 +45,17 @@ test('Your streamers: who is live, add the channel being watched, remove one', a
     col.style.width = '340px'; col.style.minWidth = '340px'; col.style.flex = 'none'
   })
 
-  const face = root.locator('.pulse-st-face')
-  await expect(face).toHaveAttribute('role', 'button', { timeout: 15_000 })
-  await expect(face.locator('.pulse-top-big')).toHaveText('1')
-  await expect(face).toContainText('live')
+  const face = root.locator('.pulse-ac')
+  await expect(face.getByRole('tablist', { name: 'Across Twitch' })).toBeVisible({ timeout: 15_000 })
+  await expect(face.getByRole('tab', { name: 'Following' })).toHaveAttribute('aria-selected', 'true')
+  await expect(face.locator('.pulse-ac-row .pulse-ac-nm')).toHaveText(['tarik'], { timeout: 15_000 })
+  await expect(face.locator('.pulse-ac-row .pulse-ac-v')).toHaveText('18Kviewers')
+  const opener = face.getByRole('button', { name: 'Your streamers: 1 live. Open the list' })
+  await expect(opener).toHaveText('1 live')
   if (SHOTS) await root.locator('.pulse-top').screenshot({ path: `${SHOTS}/streamers-face.png` })
 
-  await face.click()
+  await opener.click()
+  await expect(opener).toHaveAttribute('aria-expanded', 'true')
   const card = root.getByRole('group', { name: 'Your streamers' })
   await expect(card).toBeVisible()
   await expect(card.locator('.pulse-st-h')).toHaveText('Your streamers· 1 of 2 live')
@@ -75,9 +81,19 @@ test('Your streamers: who is live, add the channel being watched, remove one', a
   await remove.click()
   await expect.poll(list).toEqual(['awaychan', 'fixturechan'])
   await expect(card.locator('.pulse-st-row')).toHaveCount(1)
+  await expect(face.locator('.pulse-ac-row .pulse-ac-nm')).toHaveText(['FixtureChan'])
 
   await page.keyboard.press('Escape')
   await expect(card).toHaveCount(0)
+  // Focus goes back to the button that opened the card.
+  await expect(face.getByRole('button', { name: 'Your streamers: 1 live. Open the list' })).toBeFocused()
+
+  // Arrow keys move between the tabs, and the tab picked is kept.
+  await face.getByRole('tab', { name: 'Following' }).focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(face.getByRole('tab', { name: 'This game' })).toHaveAttribute('aria-selected', 'true')
+  await expect(face.getByRole('tab', { name: 'This game' })).toBeFocused()
+  await expect.poll(() => worker.evaluate(async () => ((await chrome.storage.local.get('panelTop')).panelTop as { across?: string }).across)).toBe('game')
 
   // Each live one's public chart alone, with no credential; never the list, never anyone not live.
   // (fixturechan's chart is also the panel's own read, so only tarik's is Your streamers' alone.)

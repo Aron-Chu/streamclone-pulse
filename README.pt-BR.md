@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="store/cws/icons/icon128.png" width="64" height="64" alt="">
+  <img src="docs/readme/chorus.svg" width="64" height="64" alt="">
 </p>
 
 <h1 align="center">StreamPulse</h1>
@@ -9,31 +9,38 @@
 </p>
 
 <p align="center">
-  Uma extensão de navegador grátis e de código aberto que transforma o chat da Twitch em gráfico, em tempo real.<br>
-  Veja quando o chat explode e pule direto para esse momento.
+  <strong>Acompanhe o chat da Twitch ao vivo e pule para os picos no VOD.</strong><br>
+  Uma extensão de código aberto para Chrome, Edge e Firefox.
 </p>
 
 <p align="center">
-  <a href="https://chromewebstore.google.com/detail/streampulse/nifgoonpcgmdhiffcpmhndjgkgahnelg"><img alt="Usar no Chrome" src="https://img.shields.io/badge/Chrome-Usar%20no%20Chrome-8b5cf6?style=flat-square&logo=googlechrome&logoColor=white&labelColor=18181b"></a>
-  <a href="https://microsoftedge.microsoft.com/addons/detail/streampulse-twitch-chat-/cnakgkalmjbhelabgjkbinlgjeflebjd"><img alt="Obter para o Edge" src="https://img.shields.io/badge/Edge-Obter-8b5cf6?style=flat-square&logo=microsoftedge&logoColor=white&labelColor=18181b"></a>
-  <a href="https://addons.mozilla.org/firefox/addon/streampulse/"><img alt="Obter para o Firefox" src="https://img.shields.io/badge/Firefox-Obter-8b5cf6?style=flat-square&logo=firefoxbrowser&logoColor=white&labelColor=18181b"></a>
+  <a href="https://chromewebstore.google.com/detail/streampulse/nifgoonpcgmdhiffcpmhndjgkgahnelg"><img alt="Usar no Chrome" src="docs/readme/chrome.svg" width="124" height="40"></a>
+  <a href="https://microsoftedge.microsoft.com/addons/detail/streampulse-twitch-chat-/cnakgkalmjbhelabgjkbinlgjeflebjd"><img alt="Obter para o Edge" src="docs/readme/edge.svg" width="124" height="40"></a>
+  <a href="https://addons.mozilla.org/firefox/addon/streampulse/"><img alt="Obter para o Firefox" src="docs/readme/firefox.svg" width="124" height="40"></a>
 </p>
 
 <p align="center">
   <a href="https://streampulse.stream/pt-br">Site</a> ·
-  <a href="https://streampulse.stream/analytics">Hub</a> ·
+  <a href="https://streampulse.stream/analytics">Analytics Hub</a> ·
   <a href="https://streampulse.stream/help">Ajuda</a> ·
-  <a href="https://streampulse.stream/discord">Discord</a>
+  <a href="https://streampulse.stream/discord">Discord</a> ·
+  <a href="CONTRIBUTING.md">Como contribuir</a>
 </p>
 
-https://github.com/user-attachments/assets/5f5d6bfb-9f8f-489c-bc3d-135613cf1e52
+**Nas lojas:** [0.3.0](https://github.com/Aron-Chu/streamclone-pulse/releases/tag/v0.3.0). A versão 0.3.1 está em testes locais.
+
+![O gráfico ao vivo e um momento da gravação com seis emotes](docs/readme/live-and-replay.png)
+
+Prévia da versão 0.3.1 com dados de exemplo.
+
+[Encontre destaques na Twitch](https://streampulse.stream/pt-br/guides/find-twitch-moments) · [Crie um link com o tempo do vídeo](https://streampulse.stream/pt-br/guides/twitch-vod-timestamps)
 
 ## O que faz
 
 - **Gráfico Pulse:** espectadores, chat e uso de emotes por minuto, ao vivo e em VODs. Inclui emotes do 7TV.
-- **Melhores momentos:** os maiores picos do chat numa live, com uma imagem do que estava na tela.
-- **Pular no VOD:** clique num momento de uma transmissão passada e o player vai direto para lá.
-- **O Hub:** estatísticas de chat dos canais que o StreamPulse acompanha, em [streampulse.stream/analytics](https://streampulse.stream/analytics). Sem instalar nada.
+- **Melhores momentos** mostra os picos de atividade do chat e, quando disponível, uma imagem do que estava na tela.
+- **Replay:** escolha um momento de uma transmissão acompanhada pelo StreamPulse para ir até aquele trecho se o VOD estiver disponível.
+- **O Analytics Hub:** estatísticas de chat dos canais que o StreamPulse acompanha, em [streampulse.stream/analytics](https://streampulse.stream/analytics). Sem instalar nada.
 
 A cobertura varia de canal para canal. Quando falta um trecho, o StreamPulse mostra a lacuna em vez de chutar.
 
@@ -41,25 +48,35 @@ A cobertura varia de canal para canal. Quando falta um trecho, o StreamPulse mos
 
 Instale pela loja do seu navegador (botões acima). O Brave usa a Chrome Web Store. Depois abra um canal da Twitch e use a chave **Chat / Pulse** no topo do chat.
 
+Na versão 0.3.1, **Ir** leva ao momento escolhido. **Clipe** tenta abrir o editor da Twitch. É preciso entrar na Twitch e o canal deve permitir clipes. Você decide se quer publicar.
+
+## Mudar o idioma na versão 0.3.1
+
+Abra a engrenagem do Pulse e escolha **Painel → Idioma / Language**. Também dá para buscar “português” nas configurações. Siga o idioma do navegador ou escolha English, Español, Português (Brasil), 日本語 ou 繁體中文. O painel ao vivo, o resumo, as configurações principais e o teste mudam na hora. Algumas opções avançadas e mensagens continuam em inglês.
+
+## Testar os estilos de Supporter
+
+Em **Supporter**, escolha **Ver estilos** para ver a prévia sem iniciar o teste. Clique em **Testar grátis por 7 dias**, escolha um estilo e clique em **Usar estilo**. O cartão mostra quando o teste termina. A data inicial fica neste perfil do navegador. Depois dos sete dias o painel volta à aparência normal e a prévia continua disponível. Sem cartão, cobrança, renovação automática ou emblema público. As compras estão indisponíveis.
+
 ## Privacidade
 
-Não precisa de conta. Você vê totais por minuto, nunca as mensagens do chat nem quem disse o quê. Nada de cookies de anúncio ou de rastreamento. As notas e as imagens salvas ficam no seu navegador. Com uma conta vinculada antes, os favoritos ficam salvos nessa conta, e os momentos que você assistiu são sincronizados com o StreamPulse se você ativar a sincronização do histórico (Chrome, Brave e Edge). Detalhes: [política de privacidade](https://streampulse.stream/privacy) (em inglês).
+O gráfico funciona sem conta e mostra totais por minuto. As notas e as imagens salvas ficam no navegador. Se você já vinculou uma conta, os favoritos ficam salvos nela. No Chrome, Brave e Edge, os momentos assistidos são sincronizados com o StreamPulse se você ativar a sincronização do histórico. Consulte a [política de privacidade](https://streampulse.stream/privacy) (em inglês).
 
 ## Compilar a partir do código
 
-Requer Node 20.19 ou mais recente, ou 22.12 ou mais recente.
+Use Node.js 22.12 ou uma versão posterior da série 22.x, como no ambiente de integração contínua.
 
 ```bash
 git clone https://github.com/Aron-Chu/streamclone-pulse.git
 cd streamclone-pulse
-npm install
+npm ci --ignore-scripts
 npm run build:packages
 npm run build
 ```
 
 Abra `chrome://extensions`, ative o **Modo do desenvolvedor**, clique em **Carregar sem compactação** e escolha `dist/`. Por padrão ela usa a API pública do StreamPulse, então você não precisa de um backend.
 
-Rode os testes com `npm test`. O site fica em [`streampulse-web/`](streampulse-web/) (`npm run dev` dentro da pasta).
+Rode os testes da extensão com `npm test`. Para iniciar o [site](streampulse-web/), entre em `streampulse-web/` e rode `npm ci --ignore-scripts` e depois `npm run dev`.
 
 <details>
 <summary>O que tem neste repositório</summary>
@@ -67,7 +84,7 @@ Rode os testes com `npm test`. O site fica em [`streampulse-web/`](streampulse-w
 | Caminho | O quê |
 |---------|-------|
 | [`src/`](src/) | A extensão: painel Pulse, content script e service worker |
-| [`streampulse-web/`](streampulse-web/) | O site: Hub, Moments, Ajuda e páginas legais |
+| [`streampulse-web/`](streampulse-web/) | O site: Analytics Hub, Moments, Ajuda e páginas legais |
 | [`packages/`](packages/) | Pacotes TypeScript compartilhados `@streampulse/*` |
 | [`docs/`](docs/) | Especificações da extensão e do site (em inglês) |
 | [`store/`](store/) | Páginas das lojas, ícones e capturas de tela |

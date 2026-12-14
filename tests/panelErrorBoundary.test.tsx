@@ -42,7 +42,7 @@ describe('PanelErrorBoundary', () => {
     await act(async () => {
       root.render(<PanelErrorBoundary><Crash /></PanelErrorBoundary>)
     })
-    expect(node.textContent).toContain('Something went wrong rendering this panel.')
+    expect(node.textContent).toContain('Pulse couldn’t draw this panel')
     expect(emit).not.toHaveBeenCalled()
     // The coarse error-shown event still goes to the worker, which applies consent.
     expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'EMIT_EXTENSION_ANALYTICS' }))

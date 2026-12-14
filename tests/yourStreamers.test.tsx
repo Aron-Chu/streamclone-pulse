@@ -2,17 +2,18 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { act } from 'react'
+import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { loadHubLive, type HubSnapshotDeps } from '../src/background/hubSnapshot.ts'
 import { HOSTED_CHUNK_FILES, injectHostedChunk } from '../src/background/injectChunk.ts'
 import { isSenderAuthorizedForMessage, MESSAGE_SENDER_SCOPE } from '../src/background/pulseBroadcastTargets.ts'
 import { clearStreamerFeeds, fetchPublicFeed, latestMoment, loadYourStreamers, STREAMER_FEED_MS, STREAMER_FEEDS, type YourStreamersDeps } from '../src/background/yourStreamers.ts'
-import { hubLiveChannels, type HubLive } from '../src/shared/hubSnapshot.ts'
+import { hubLiveChannels, type HubChannel, type HubLive } from '../src/shared/hubSnapshot.ts'
+import type { PulsePayload } from '../src/shared/messages.ts'
 import { parseBackgroundRequest } from '../src/shared/parseBackgroundRequest.ts'
 import { STREAMERS_SHARED_MODULES } from '../src/shared/streamersContract.ts'
-import { TOP_SLOT_SHARED_MODULES } from '../src/shared/topSlotContract.ts'
+import { TOP_SLOT_SHARED_MODULES, type AcrossTab } from '../src/shared/topSlotContract.ts'
 import { normalizeYourStreamers, YOUR_STREAMERS_KEY, YOUR_STREAMERS_MAX, type StreamerRow } from '../src/shared/yourStreamers.ts'
 import { Streamers } from '../src/ui/topSlot/Streamers.tsx'
 import { contentScriptModules } from './helpers/contentGraph.ts'
@@ -23,6 +24,7 @@ vi.mock('../src/content/bridge.ts', () => ({ sendBackgroundMessage: bridge.send 
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const MIN = 60_000
+const onTab = vi.fn()
 
 const live = (login: string, viewers: number, name = login): HubLive => ({ login, displayName: name, category: 'Just Chatting', viewers })
 
@@ -232,17 +234,21 @@ describe('Your streamers on the top', () => {
     for (let i = 0; i < 4; i++) await act(async () => { await Promise.resolve() })
   }
 
-  const draw = async (props: { chat?: string; editing?: boolean } = {}): Promise<void> => {
+  const draw = async (props: { chat?: string; editing?: boolean; tab?: AcrossTab; payload?: PulsePayload } = {}): Promise<void> => {
     host = document.createElement('div')
     document.body.append(host)
     view = createRoot(host)
     await act(async () => {
-      view.render(<div className="pulse-top"><Streamers chat={props.chat} editing={!!props.editing} box={face => <div className="pulse-top-box">{face}</div>} /></div>)
+      view.render(<div className="pulse-top"><Streamers chat={props.chat} tab={props.tab ?? 'following'} onTab={onTab} payload={props.payload} editing={!!props.editing} box={face => <div className="pulse-top-box">{face}</div>} /></div>)
     })
     await flush()
   }
 
-  const face = () => host.querySelector<HTMLElement>('.pulse-st-face')!
+  /** The tab's rows, and the figure on its right: for Following a button that opens the card, once who is live is known. */
+  const panel = () => host.querySelector<HTMLElement>('.pulse-ac-p')!
+  const right = () => host.querySelector<HTMLElement>('.pulse-ac-r')!
+  const rightButton = () => host.querySelector<HTMLButtonElement>('.pulse-ac-r button')!
+  const add = () => host.querySelector<HTMLButtonElement>('.pulse-ac-add')!
   const card = () => host.querySelector<HTMLElement>('.pulse-st-card')
   const click = async (el: Element): Promise<void> => {
     await act(async () => { (el as HTMLElement).click() })
@@ -260,16 +266,17 @@ describe('Your streamers on the top', () => {
     stubChrome([])
     bridge.send.mockResolvedValue({ type: 'YOUR_STREAMERS', live: [], here: 'Caedrel' })
     await draw({ chat: 'caedrel' })
-    expect(face().textContent).toBe('No streamers yet · Add ›')
+    expect(panel().textContent).toBe('No streamers yet · Add ›')
+    expect(add().getAttribute('aria-label')).toBe('No streamers yet. Add one')
     expect(bridge.send).not.toHaveBeenCalled()
-    await click(face())
+    await click(add())
     expect(card()!.querySelector('.pulse-st-empty')!.textContent).toContain('No streamers yet')
     expect(bridge.send).toHaveBeenCalledWith({ type: 'YOUR_STREAMERS', login: 'caedrel' })
-    const add = card()!.querySelector<HTMLButtonElement>('.pulse-st-add')!
-    expect(add.textContent).toBe('＋ Add Caedrel')
-    await click(add)
+    const addHere = card()!.querySelector<HTMLButtonElement>('.pulse-st-add')!
+    expect(addHere.textContent).toBe('＋ Add Caedrel')
+    await click(addHere)
     expect(store[YOUR_STREAMERS_KEY]).toEqual(['caedrel'])
-    expect(face().textContent).toBe('None of your streamers are live')
+    expect(panel().textContent).toBe('None of your streamers are live')
     // Only ever the watched channel, never the list.
     for (const [request] of bridge.send.mock.calls) expect(Object.keys(request).every(key => key === 'type' || key === 'login')).toBe(true)
   })
@@ -279,16 +286,16 @@ describe('Your streamers on the top', () => {
     const names: Record<string, string> = { caedrel: 'Caedrel', tarik: 'Tarik' }
     bridge.send.mockImplementation(async ({ login }: { login: string }) => ({ type: 'YOUR_STREAMERS', live: [], here: names[login] }))
     await draw({ chat: 'caedrel' })
-    await click(face())
+    await click(add())
     expect(card()!.querySelector('.pulse-st-add')!.textContent).toBe('＋ Add Caedrel')
     await act(async () => {
-      view.render(<div className="pulse-top"><Streamers chat="tarik" editing={false} box={inner => <div className="pulse-top-box">{inner}</div>} /></div>)
+      view.render(<div className="pulse-top"><Streamers chat="tarik" tab="following" onTab={onTab} editing={false} box={inner => <div className="pulse-top-box">{inner}</div>} /></div>)
     })
     await flush()
     expect(bridge.send).toHaveBeenLastCalledWith({ type: 'YOUR_STREAMERS', login: 'tarik' })
-    const add = card()!.querySelector<HTMLButtonElement>('.pulse-st-add')!
-    expect(add.textContent).toBe('＋ Add Tarik')
-    await click(add)
+    const addHere = card()!.querySelector<HTMLButtonElement>('.pulse-st-add')!
+    expect(addHere.textContent).toBe('＋ Add Tarik')
+    await click(addHere)
     expect(store[YOUR_STREAMERS_KEY]).toEqual(['tarik'])
   })
 
@@ -301,11 +308,13 @@ describe('Your streamers on the top', () => {
     ]
     bridge.send.mockResolvedValue({ type: 'YOUR_STREAMERS', live: rows, here: 'Caedrel' })
     await draw({ chat: 'caedrel' })
-    expect(face().getAttribute('aria-label')).toBe('Your streamers: 2 live, Caedrel chat spike 4m ago')
-    expect(face().querySelector('.pulse-top-big')!.textContent).toBe('2')
-    expect(face().querySelectorAll('.pulse-st-f')).toHaveLength(2)
-    await click(face())
-    expect(face().getAttribute('aria-expanded')).toBe('true')
+    expect(rightButton().getAttribute('aria-label')).toBe('Your streamers: 2 live. Open the list')
+    expect(right().textContent).toBe('2 live')
+    expect(panel().querySelectorAll('.pulse-st-f')).toHaveLength(2)
+    expect([...panel().querySelectorAll('.pulse-ac-row')].map(row => row.querySelector('.pulse-ac-s')!.textContent)).toEqual(['League of Legends · chat spike 4m ago', 'VALORANT'])
+    expect([...panel().querySelectorAll('.pulse-ac-v')].map(el => el.textContent)).toEqual(['41.2Kviewers', '18Kviewers'])
+    await click(rightButton())
+    expect(rightButton().getAttribute('aria-expanded')).toBe('true')
     expect(card()!.querySelector('.pulse-st-h')!.textContent).toBe('Your streamers· 2 of 3 live')
     const [first, second] = card()!.querySelectorAll('.pulse-st-row')
     expect(first.querySelector('a.pulse-st-nm')!.getAttribute('href')).toBe('https://www.twitch.tv/caedrel')
@@ -321,17 +330,17 @@ describe('Your streamers on the top', () => {
     expect(store[YOUR_STREAMERS_KEY]).toEqual(['caedrel', 'away'])
     expect(card()!.querySelectorAll('.pulse-st-row')).toHaveLength(1)
     expect(card()!.querySelector('.pulse-st-h')!.textContent).toBe('Your streamers· 1 of 2 live')
-    expect(face().querySelector('.pulse-top-big')!.textContent).toBe('1')
+    expect(right().textContent).toBe('1 live')
     await act(async () => { card()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
     expect(card()).toBeNull()
-    expect(document.activeElement).toBe(face())
+    expect(document.activeElement).toBe(rightButton())
   })
 
   it('says so when who is live cannot be checked', async () => {
     stubChrome(['caedrel'])
     bridge.send.mockRejectedValue(new Error('gone'))
     await draw()
-    expect(face().textContent).toBe('Can\'t check who\'s live right now')
+    expect(panel().textContent).toBe('Can\'t check who\'s live right now')
   })
 
   it('asks only while its face or its open card is on screen', async () => {
@@ -356,7 +365,7 @@ describe('Your streamers on the top', () => {
     expect(bridge.send).not.toHaveBeenCalled()
     await show({ face: true })
     expect(bridge.send).toHaveBeenCalledTimes(1)
-    await click(face())
+    await click(rightButton())
     expect(watches.at(-1)!.els).toHaveLength(2)
     // Scrolled so only the card shows: adding the channel still asks again.
     await show({ face: false, card: true })
@@ -400,10 +409,204 @@ describe('Your streamers on the top', () => {
     try {
       await draw({ editing: true })
       expect(bridge.send).not.toHaveBeenCalled()
-      expect(face().hasAttribute('role')).toBe(false)
+      expect(host.querySelector('.pulse-ac button, .pulse-ac a, [role="tab"]')).toBeNull()
       expect(card()).toBeNull()
     } finally {
       hidden.mockRestore()
     }
+  })
+
+  describe('Across Twitch (★T1)', () => {
+    const gta = { category: 'Grand Theft Auto V' } as PulsePayload
+    const hubLive = (login: string, viewers: number, category = 'Grand Theft Auto V'): HubLive => ({ login, displayName: login[0].toUpperCase() + login.slice(1), category, viewers })
+    const busy = (login: string, chatPerMin: number, category: string | null = 'Just Chatting'): HubChannel =>
+      ({ login, displayName: login[0].toUpperCase() + login.slice(1), category, avatarUrl: null, viewers: 1_000, chatPerMin })
+    const snapshot = (channels: HubChannel[], extra: Record<string, unknown> = {}) =>
+      ({ type: 'HUB_SNAPSHOT', snapshot: { generatedAt: '2026-12-08T10:00:00Z', liveChannels: channels.length, viewers: null, emotesPerMin: null, topEmotes: [], channels, ...extra } })
+    const tabs = () => [...host.querySelectorAll<HTMLElement>('[role="tab"]')]
+    const kinds = () => bridge.send.mock.calls.map(([request]) => (request as { type: string }).type)
+    const key = async (el: Element, name: string): Promise<void> => {
+      await act(async () => { el.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })) })
+      await flush()
+    }
+    const rows = () => [...panel().querySelectorAll('.pulse-ac-row')]
+
+    it('is a tablist of Following, This game and Busiest, with the tab on show selected and the others a key away', async () => {
+      stubChrome([])
+      bridge.send.mockResolvedValue({ type: 'GAME_LIVE', live: [] })
+      for (const [tab, i] of [['following', 0], ['game', 1], ['busiest', 2]] as const) {
+        await draw({ tab, payload: gta })
+        const list = host.querySelector('[role="tablist"]')!
+        expect(list.getAttribute('aria-label')).toBe('Across Twitch')
+        expect(tabs().map(el => el.textContent)).toEqual(['Following', 'This game', 'Busiest'])
+        expect(tabs().map(el => el.getAttribute('aria-selected'))).toEqual(['false', 'false', 'false'].map((_, n) => String(n === i)))
+        expect(tabs().map(el => el.tabIndex)).toEqual([0, 1, 2].map(n => (n === i ? 0 : -1)))
+        const shown = host.querySelector('[role="tabpanel"]')!
+        expect(shown.getAttribute('aria-labelledby')).toBe(tabs()[i].id)
+        expect(tabs()[i].getAttribute('aria-controls')).toBe(shown.id)
+        act(() => view.unmount())
+        host.remove()
+      }
+    })
+
+    it('switches tab by a click or by ArrowRight and ArrowLeft, wrapping round, and keeps focus on the tabs', async () => {
+      stubChrome([])
+      bridge.send.mockResolvedValue({ type: 'GAME_LIVE', live: [] })
+      const picked = vi.fn()
+      const Harness = () => {
+        const [tab, setTab] = useState<AcrossTab>('following')
+        return <Streamers tab={tab} onTab={next => { picked(next); setTab(next) }} editing={false} payload={gta} box={inner => <div className="pulse-top-box">{inner}</div>} />
+      }
+      host = document.createElement('div')
+      document.body.append(host)
+      view = createRoot(host)
+      await act(async () => { view.render(<div className="pulse-top"><Harness /></div>) })
+      await flush()
+      const selected = () => host.querySelector('[role="tab"][aria-selected="true"]')!.textContent
+      await key(tabs()[0], 'ArrowRight')
+      expect(picked).toHaveBeenLastCalledWith('game')
+      expect(selected()).toBe('This game')
+      expect(document.activeElement).toBe(tabs()[1])
+      await key(tabs()[1], 'ArrowRight')
+      expect(picked).toHaveBeenLastCalledWith('busiest')
+      await key(tabs()[2], 'ArrowRight')
+      expect(picked).toHaveBeenLastCalledWith('following')
+      await key(tabs()[0], 'ArrowLeft')
+      expect(picked).toHaveBeenLastCalledWith('busiest')
+      expect(document.activeElement).toBe(tabs()[2])
+      await key(tabs()[2], 'ArrowLeft')
+      expect(picked).toHaveBeenLastCalledWith('game')
+      // Other keys do nothing; a click picks that tab.
+      await key(tabs()[1], 'ArrowDown')
+      expect(picked).toHaveBeenCalledTimes(5)
+      await click(tabs()[2])
+      expect(picked).toHaveBeenLastCalledWith('busiest')
+      expect(selected()).toBe('Busiest')
+    })
+
+    it('asks the worker only for the tab on show: Following YOUR_STREAMERS, This game GAME_LIVE, Busiest HUB_SNAPSHOT', async () => {
+      vi.useFakeTimers()
+      const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+      try {
+        stubChrome(['tarik'])
+        bridge.send.mockImplementation(async ({ type }: { type: string }) => type === 'HUB_SNAPSHOT' ? snapshot([]) : { type, live: [] })
+        const show = async (tab: 'following' | 'game' | 'busiest'): Promise<void> => {
+          await act(async () => {
+            view.render(<div className="pulse-top"><Streamers chat="caedrel" tab={tab} onTab={onTab} editing={false} payload={gta} box={inner => <div className="pulse-top-box">{inner}</div>} /></div>)
+          })
+          await flush()
+        }
+        await draw({ chat: 'caedrel', payload: gta })
+        expect(kinds()).toEqual(['YOUR_STREAMERS'])
+        bridge.send.mockClear()
+        await show('game')
+        expect(bridge.send.mock.calls).toEqual([[{ type: 'GAME_LIVE', category: 'Grand Theft Auto V', login: 'caedrel' }]])
+        await act(async () => { vi.advanceTimersByTime(MIN) })
+        await flush()
+        expect(new Set(kinds())).toEqual(new Set(['GAME_LIVE']))
+        expect(kinds()).toHaveLength(2)
+        bridge.send.mockClear()
+        await show('busiest')
+        expect(bridge.send.mock.calls).toEqual([[{ type: 'HUB_SNAPSHOT' }]])
+        await act(async () => { vi.advanceTimersByTime(2 * MIN) })
+        await flush()
+        expect(new Set(kinds())).toEqual(new Set(['HUB_SNAPSHOT']))
+        // A tab that is not on show is not mounted, so it stops asking.
+        bridge.send.mockClear()
+        await show('following')
+        await act(async () => { vi.advanceTimersByTime(MIN) })
+        await flush()
+        expect(new Set(kinds())).toEqual(new Set(['YOUR_STREAMERS']))
+      } finally {
+        hidden.mockRestore()
+        vi.useRealTimers()
+      }
+    })
+
+    it('lists the top three others in the same game, busiest first, with the figure compact from 10,000', async () => {
+      stubChrome([])
+      bridge.send.mockResolvedValue({ type: 'GAME_LIVE', live: [hubLive('one', 18_400), hubLive('two', 10_000), hubLive('three', 9_999), hubLive('four', 600), hubLive('five', 500)] })
+      await draw({ tab: 'game', chat: 'Caedrel', payload: gta })
+      expect(bridge.send).toHaveBeenCalledWith({ type: 'GAME_LIVE', category: 'Grand Theft Auto V', login: 'caedrel' })
+      expect(right().textContent).toBe('5 live')
+      expect(rows()).toHaveLength(3)
+      expect(rows().map(row => row.textContent)).toEqual([
+        'OOneGrand Theft Auto V18.4Kviewers', 'TTwoGrand Theft Auto V10Kviewers', 'TThreeGrand Theft Auto V9,999viewers',
+      ])
+      const link = rows()[0].querySelector('a')!
+      expect([link.getAttribute('href'), link.getAttribute('target'), link.getAttribute('rel'), link.getAttribute('aria-label')])
+        .toEqual(['https://www.twitch.tv/one', '_blank', 'noopener noreferrer', 'One (new tab)'])
+      // The right label is only a figure here: no card to open.
+      expect(host.querySelector('.pulse-ac-r button')).toBeNull()
+      expect(host.querySelector('.pulse-st-card')).toBeNull()
+    })
+
+    it('says so when there is no game, no one else plays it, or it cannot be checked', async () => {
+      stubChrome([])
+      await draw({ tab: 'game', payload: {} as PulsePayload })
+      expect(panel().textContent).toBe('No game yet')
+      expect(bridge.send).not.toHaveBeenCalled()
+      act(() => view.unmount())
+      host.remove()
+      bridge.send.mockResolvedValue({ type: 'GAME_LIVE', live: [] })
+      await draw({ tab: 'game', payload: gta })
+      expect(panel().textContent).toBe('No other channel in the top 250 is playing it right now')
+      expect(right().textContent).toBe('0 live')
+      act(() => view.unmount())
+      host.remove()
+      bridge.send.mockRejectedValue(new Error('down'))
+      await draw({ tab: 'game', payload: gta })
+      expect(panel().textContent).toBe('Can\'t check right now')
+      expect(host.querySelector('.pulse-ac-r')).toBeNull()
+    })
+
+    it('lists the three busiest chats by chat a minute, and says how old a copy of the hub is only when it carries its age', async () => {
+      stubChrome([])
+      const channels = [busy('one', 18_400), busy('two', 900, null), busy('three', 40), busy('four', 30)]
+      bridge.send.mockResolvedValue(snapshot(channels, { asOf: Date.now() - 4 * MIN - 5_000 }))
+      await draw({ tab: 'busiest' })
+      expect(rows().map(row => row.textContent)).toEqual(['OOneJust Chatting18.4Kchat /min', 'TTwo900chat /min', 'TThreeJust Chatting40chat /min'])
+      expect(right().textContent).toBe('4m ago')
+      expect(host.querySelector('.pulse-ac-r button')).toBeNull()
+      act(() => view.unmount())
+      host.remove()
+      bridge.send.mockResolvedValue(snapshot(channels))
+      await draw({ tab: 'busiest' })
+      expect(rows()).toHaveLength(3)
+      expect(host.querySelector('.pulse-ac-r')).toBeNull()
+    })
+
+    it('says so when the hub has no chats to show or cannot be reached', async () => {
+      stubChrome([])
+      bridge.send.mockResolvedValue(snapshot([]))
+      await draw({ tab: 'busiest' })
+      expect(panel().textContent).toBe('No chats to show right now')
+      for (const answer of [{ type: 'HUB_SNAPSHOT', snapshot: null }, new Error('down')]) {
+        act(() => view.unmount())
+        host.remove()
+        if (answer instanceof Error) bridge.send.mockRejectedValue(answer)
+        else bridge.send.mockResolvedValue(answer)
+        await draw({ tab: 'busiest' })
+        expect(panel().textContent).toBe('Can\'t check right now')
+      }
+    })
+
+    it('in edit mode draws the tabs and names as plain text: no links, buttons or tab roles, so a tap reaches the top', async () => {
+      stubChrome(['tarik'])
+      bridge.send.mockImplementation(async ({ type }: { type: string }) => type === 'HUB_SNAPSHOT'
+        ? snapshot([busy('one', 900)])
+        : type === 'GAME_LIVE' ? { type, live: [hubLive('one', 900)] } : { type, live: [{ login: 'tarik', name: 'tarik', category: 'VALORANT', viewers: 18_000, moment: { label: 'Chat spike', at: Date.now(), href: 'https://www.twitch.tv/videos/1' } }] })
+      for (const tab of ['following', 'game', 'busiest'] as const) {
+        await draw({ tab, editing: true, payload: gta })
+        expect(rows()).toHaveLength(1)
+        expect(host.querySelector('.pulse-ac a, .pulse-ac button, [role="tab"], [role="tablist"], [role="tabpanel"]')).toBeNull()
+        expect([...host.querySelectorAll('.pulse-ac-tab')].map(el => [el.tagName, el.textContent])).toEqual([['SPAN', 'Following'], ['SPAN', 'This game'], ['SPAN', 'Busiest']])
+        expect(host.querySelector('.pulse-ac-tab[data-on]')!.textContent).toBe({ following: 'Following', game: 'This game', busiest: 'Busiest' }[tab])
+        expect(rows()[0].querySelector('.pulse-ac-nm')!.tagName).toBe('SPAN')
+        expect(host.querySelector('.pulse-st-card')).toBeNull()
+        act(() => view.unmount())
+        host.remove()
+      }
+    })
   })
 })

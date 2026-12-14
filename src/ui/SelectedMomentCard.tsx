@@ -1,3 +1,4 @@
+import { t } from './uiText.ts'
 import { displayMomentReasonLabel, formatMomentClock, momentClockDisplay, reactionAnalyticalOffset, type LiveHeatPoint } from '@streampulse/pulse-core'
 import type { ExtensionGameSegment } from '../shared/messages.ts'
 import { MomentSelectionCard } from './MomentSelectionCard.tsx'
@@ -45,7 +46,7 @@ export function SelectedMomentCard({
       label="Selected moment"
       timeLabel={clock.text}
       about={clock.approximate}
-      detail={edge ? <>{label} <span className="pulse-edge-tag">{edge}</span></> : label}
+      detail={edge ? <>{t(label)} <span className="pulse-edge-tag">{edge}</span></> : t(label)}
       detailStyle={momentReasonLabelStyle(point.reason, point.reasonLabel, 'md')}
       activityLine={formatMomentMetricsLine(point)}
       activityTitle={viewerUnavailableDetail}

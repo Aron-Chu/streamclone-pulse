@@ -1,14 +1,12 @@
-# Contributing
+# Contributing to StreamPulse
 
-Thanks for interest in **Streamclone Pulse** (Chrome MV3 extension + StreamPulse portal).
+[StreamPulse](https://github.com/Aron-Chu/streamclone-pulse) is a public project.
+Forks and pull requests are welcome. For help using the extension, see [Support](SUPPORT.md).
 
-[`Aron-Chu/streamclone-pulse`](https://github.com/Aron-Chu/streamclone-pulse) is
-**public**. Forks and pull requests are welcome. Historical private history lives
-in private `streamclone-pulse-private-archive` (not a contribution surface).
-
-RPR-3/4/5 ingest and support surfaces remain **implementation complete;
-activation pending** — feature flags stay off; do not claim active collection.
-Store upload remains **RPR-9 pending** (public-source cutover is complete).
+The browser stores offer [0.3.0](https://github.com/Aron-Chu/streamclone-pulse/releases/tag/v0.3.0).
+Version 0.3.1 is a local candidate. Include your browser, version, installation
+source and commit if known when reporting a problem. A feature in source can
+still depend on a disabled flag or a separate service rollout.
 
 ## Scope
 
@@ -16,16 +14,18 @@ Store upload remains **RPR-9 pending** (public-source cutover is complete).
 |--------------|-----------|
 | Extension (`src/`), portal (`streampulse-web/`), public docs/contracts | StreamPulse BFF / ingest → private **streampulse-backend** |
 | Packaging, CI, store listing drafts | Hosted deploy / secrets → private **streampulse-ops** |
-| In-repo `@streampulse/*` packages under `packages/*` (RPR-6) | Desktop Twitch replica → public **streamclone** |
+| In-repo `@streampulse/*` packages under `packages/*` (RPR-6) | Desktop Twitch replica → separate private project |
 
 Read [`AGENTS.md`](AGENTS.md) and [`docs/pulse-extension/contracts/README.md`](docs/pulse-extension/contracts/README.md) before changing diagnostics, support, or analytics surfaces.
 
 ## Setup
 
+Use Node.js 22.x (22.12 or later) and npm.
+
 ```bash
 git clone https://github.com/Aron-Chu/streamclone-pulse.git
 cd streamclone-pulse
-npm install
+npm ci --ignore-scripts
 npm run build:packages
 npm run typecheck
 npm test
@@ -37,11 +37,11 @@ npm run build
 (`file:packages/*` / portal `file:../packages/*`). No sibling private checkout
 or private package token is required for a clean clone build (RPR-6 complete).
 
-Portal local UI:
+To run the portal locally, start in the repository root.
 
 ```bash
 cd streampulse-web
-npm install
+npm ci --ignore-scripts
 npm run dev
 ```
 
@@ -58,8 +58,8 @@ npm run build
 When you touch packaging or store targets, also run the relevant
 `npm run validate:package*` / `package:*` scripts.
 
-Default-branch protection requires a PR, conversation resolution, required
-status context `CI`, and squash-only merge. See
+Open a pull request, resolve review conversations and wait for the required
+`CI` check on the latest commit. See
 [`docs/pulse-extension/ruleset-recovery.md`](docs/pulse-extension/ruleset-recovery.md)
 (owner recovery only).
 

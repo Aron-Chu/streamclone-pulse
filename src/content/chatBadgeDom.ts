@@ -1,5 +1,6 @@
 import { SUPPORTER_TENURES, supporterCrestCssUrl } from '../shared/supporterPaint.ts'
-import type { ChatBadgeEntry } from '../shared/chatBadges.ts'
+import type { ChatBadgeEntry, ChatNameEffectsMode } from '../shared/chatBadges.ts'
+import { NAME_EFFECTS, NameEffects, PAINT_IMAGES, chatName, sevenTvPainted } from './chatBadgeEffects.ts'
 import { CHAT_LINE, locateChat, newestFirst, type ChatStyle } from './chatLines.ts'
 
 export { CHAT_CONTAINERS, CHAT_LINE, locateChat, type ChatStyle } from './chatLines.ts'
@@ -9,8 +10,9 @@ export { CHAT_CONTAINERS, CHAT_LINE, locateChat, type ChatStyle } from './chatLi
  * against the Supporter list, and add a crest and paint.
  *
  * Scoped exception to "we never mutate Twitch's DOM" (owner decision D3): this
- * module only ADDS its own `<span class="sp-cb-crest">` and two `data-sp-*`
- * attributes inside chat lines. It never removes, moves or edits Twitch's
+ * module only ADDS its own `<span class="sp-cb-crest">`, `data-sp-*`
+ * attributes and, while a name effect plays, its own `.sp-ne` layer
+ * (chatBadgeEffects.ts) inside chat lines. It never removes, moves or edits Twitch's
  * nodes, text, classes or inline styles, and `undecorate` restores the DOM
  * exactly. It reads no layout (a static test bans layout reads and innerHTML
  * in these files), never inserts list strings into the page, and only reads
@@ -24,15 +26,15 @@ const DISPLAY_LOGIN = /^[A-Za-z0-9_]{1,25}$/
 const INTL_LOGIN = /\(([A-Za-z0-9_]{1,25})\)\s*$/
 const USER_ID = /^[1-9][0-9]{0,19}$/
 
-/** code = tier | paint << 3 | wave << 5. */
+/** code = tier | paint << 3 | wave << 5 | name effect << 7. */
 export interface ChatBadgeIndex { byId: Map<string, number>; byLogin: Map<string, number>; size: number }
 
 export function buildChatBadgeIndex(entries: readonly ChatBadgeEntry[]): ChatBadgeIndex {
   const byId = new Map<string, number>()
   const byLogin = new Map<string, number>()
   const duplicate = new Set<string>()
-  for (const [id, login, tier, paint, wave] of entries) {
-    const code = tier | paint << 3 | wave << 5
+  for (const [id, login, tier, paint, wave, effect = 0] of entries) {
+    const code = tier | paint << 3 | wave << 5 | effect << 7
     byId.set(id, code)
     // Two IDs with one login (a rename during the refresh lag): neither is matched by login.
     if (byLogin.has(login)) duplicate.add(login)
@@ -136,12 +138,13 @@ function applyCode(line: Element, style: ChatStyle, code: number): void {
   setIfChanged(crest, 'data-t', String(tier))
   setIfChanged(crest, 'aria-label', `StreamPulse Supporter, ${label}`)
   setIfChanged(crest, 'title', `StreamPulse Supporter · ${label}`)
-  const name = style === 'native'
-    ? line.querySelector('.chat-author__display-name')
-    : line.querySelector('.seventv-chat-user-username')
+  const name = chatName(line, style)
   if (!name) return
+  const effect = code >> 7 & 7
+  if (effect > 0 && effect <= NAME_EFFECTS.length) setIfChanged(name, 'data-sp-ne', String(effect))
+  else if (name.hasAttribute('data-sp-ne')) name.removeAttribute('data-sp-ne')
   // A name 7TV already paints keeps its 7TV paint; the crest still shows.
-  const painted = style === '7tv' && (name.querySelector('.seventv-painted-content') || /background-image/.test(name.getAttribute('style') ?? ''))
+  const painted = style === '7tv' && sevenTvPainted(name)
   if (paint > 0 && !painted) {
     setIfChanged(name, 'data-sp-paint', String(paint))
     setIfChanged(name, 'data-sp-wave', String(wave))
@@ -153,7 +156,10 @@ function applyCode(line: Element, style: ChatStyle, code: number): void {
 
 /** Removes everything this module added under `root` (or on `root` itself). */
 export function undecorate(root: ParentNode): void {
-  for (const crest of Array.from(root.querySelectorAll('.sp-cb-crest'))) crest.remove()
+  for (const crest of Array.from(root.querySelectorAll('.sp-cb-crest, .sp-ne'))) crest.remove()
+  const effects = Array.from(root.querySelectorAll('[data-sp-ne], [data-sp-ne-h]'))
+  if (root instanceof Element && root.matches('[data-sp-ne], [data-sp-ne-h]')) effects.push(root)
+  for (const element of effects) for (const name of NAME_EFFECT_ATTRIBUTES) element.removeAttribute(name)
   const names = Array.from(root.querySelectorAll('[data-sp-paint]'))
   if (root instanceof Element && root.hasAttribute('data-sp-paint')) names.push(root)
   for (const name of names) {
@@ -161,6 +167,8 @@ export function undecorate(root: ParentNode): void {
     name.removeAttribute('data-sp-wave')
   }
 }
+
+const NAME_EFFECT_ATTRIBUTES = ['data-sp-ne', 'data-sp-ne-go', 'data-sp-ne-s', 'data-sp-ne-h'] as const
 
 /**
  * Paint stops per finish. Dark chat uses the overlay's own paint; light chat
@@ -185,12 +193,12 @@ export function chatBadgeCss(motion: boolean): string {
     .join('')
   return '.sp-cb-crest{display:inline-block;width:18px;height:18px;vertical-align:middle;margin:0 3px 2px 0;background:center/contain no-repeat}'
     + crests
-    + `${N}{-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;background-image:linear-gradient(100deg,var(--sp-a),var(--sp-b) 40%,var(--sp-a) 68%,var(--sp-c))}`
+    + `${N}{-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;background-image:${PAINT_IMAGES[0]}}`
     + stops('dark', '')
     + stops('light', 'html.tw-root--theme-light ')
-    + `${N}[data-sp-wave="1"]{background-image:repeating-linear-gradient(100deg,var(--sp-a) 0,var(--sp-b) .16em,var(--sp-c) .34em,var(--sp-a) .5em)}`
-    + `${N}[data-sp-wave="2"]{background-image:linear-gradient(180deg,var(--sp-d) 0%,var(--sp-a) 47%,var(--sp-c) 53%,var(--sp-b) 100%)}`
-    + `${N}[data-sp-wave="3"]{background-image:linear-gradient(90deg,var(--sp-a),var(--sp-b),var(--sp-c),var(--sp-b),var(--sp-a));background-size:300% 100%;background-position:50% 0}`
+    + `${N}[data-sp-wave="1"]{background-image:${PAINT_IMAGES[1]}}`
+    + `${N}[data-sp-wave="2"]{background-image:${PAINT_IMAGES[2]}}`
+    + `${N}[data-sp-wave="3"]{background-image:${PAINT_IMAGES[3]};background-size:300% 100%;background-position:50% 0}`
     + (motion ? `${N}[data-sp-wave="3"]{animation:sp-cb-drift 12s ease-in-out infinite alternate}@keyframes sp-cb-drift{from{background-position:0 0}to{background-position:100% 0}}` : '')
     + `@media (prefers-reduced-motion:reduce){${N},.sp-cb-crest{animation:none!important}}`
 }
@@ -199,6 +207,8 @@ export const CHAT_BADGES_STYLE_ID = 'streampulse-chat-badges'
 /** Lines handled synchronously per observer callback; the rest wait for the next task. */
 export const MAX_LINES_PER_CALLBACK = 300
 const SAMPLE_RING = 1024
+/** More lines than this in one callback is history (a reload or backfill), not lines arriving. */
+const LIVE_BURST = 10
 
 export interface ChatBadgeStats {
   lines: number
@@ -228,11 +238,19 @@ export class ChatBadgeDecorator {
   private styleElement: HTMLStyleElement | null = null
   private motion = false
   private running = false
+  private effects: NameEffects
   private stats = { lines: 0, hits: 0, callbacks: 0, totalMs: 0, maxMs: 0, ring: new Float64Array(SAMPLE_RING), next: 0 }
 
-  constructor(private doc: Document) {}
+  constructor(private doc: Document) {
+    this.effects = new NameEffects(doc)
+  }
 
   get active(): boolean { return this.running }
+
+  /** Full, Calm or Off; reduced motion always plays nothing. */
+  setNameEffects(mode: ChatNameEffectsMode): void {
+    this.effects.mode = mode
+  }
 
   setMotion(motion: boolean): void {
     this.motion = motion
@@ -288,6 +306,7 @@ export class ChatBadgeDecorator {
     this.running = false
     this.observer?.disconnect()
     this.observer = null
+    this.container?.removeEventListener('mouseover', this.pointed)
     if (this.watchTimer !== null) clearInterval(this.watchTimer)
     if (this.backlogTimer !== null) clearTimeout(this.backlogTimer)
     this.watchTimer = null
@@ -298,6 +317,7 @@ export class ChatBadgeDecorator {
     this.processed = new WeakSet()
     this.styleElement?.remove()
     this.styleElement = null
+    this.effects.stop()
     undecorate(this.doc)
   }
 
@@ -318,11 +338,13 @@ export class ChatBadgeDecorator {
     if (found?.container === this.container) return
     this.observer?.disconnect()
     this.observer = null
+    this.container?.removeEventListener('mouseover', this.pointed)
     this.container = found?.container ?? null
     this.style = found?.style ?? null
     if (!found) return
     this.observer = new MutationObserver(records => this.onMutations(records))
     this.observer.observe(found.container, { childList: true })
+    found.container.addEventListener('mouseover', this.pointed)
     this.queue(newestFirst(found.container))
   }
 
@@ -332,7 +354,7 @@ export class ChatBadgeDecorator {
     for (const record of records) {
       for (const node of Array.from(record.addedNodes)) if (node.nodeType === 1) added.push(node as Element)
     }
-    this.queue(added)
+    this.queue(added, added.length <= LIVE_BURST)
     const spent = performance.now() - started
     const stats = this.stats
     stats.callbacks += 1
@@ -342,9 +364,16 @@ export class ChatBadgeDecorator {
     stats.next = (stats.next + 1) % SAMPLE_RING
   }
 
-  private queue(nodes: Element[]): void {
+  /** Pointing at a name with an effect plays it again once it has rested. */
+  private pointed = (event: Event): void => {
+    const target = event.target
+    const name = target instanceof Element ? target.closest('[data-sp-ne]') : null
+    if (name && this.container?.contains(name)) this.effects.replay(name)
+  }
+
+  private queue(nodes: Element[], live = false): void {
     const now = nodes.slice(0, MAX_LINES_PER_CALLBACK)
-    for (const node of now) this.process(node)
+    for (const node of now) this.process(node, live)
     if (nodes.length > now.length) {
       this.backlog.push(...nodes.slice(now.length))
       this.drainLater()
@@ -361,7 +390,7 @@ export class ChatBadgeDecorator {
     }, 0)
   }
 
-  private process(node: Element): void {
+  private process(node: Element, live = false): void {
     const style = this.style
     if (!style || this.index.size === 0) return
     const selector = CHAT_LINE[style]
@@ -369,6 +398,12 @@ export class ChatBadgeDecorator {
     if (!line || this.processed.has(line)) return
     this.processed.add(line)
     this.stats.lines += 1
-    if (decorateLine(line, style, this.index)) this.stats.hits += 1
+    if (!decorateLine(line, style, this.index)) return
+    this.stats.hits += 1
+    // A line arriving live plays its name effect once; history never does.
+    if (live) {
+      const name = line.querySelector('[data-sp-ne]')
+      if (name) this.effects.play(name)
+    }
   }
 }

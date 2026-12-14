@@ -36,6 +36,7 @@ export const RECAP_SHARED_MODULES = {
   'src/ui/recapStateCards.tsx': { RECAP_TITLE: 'RECAP_TITLE', RecapStateCard: 'RecapStateCard' },
   'src/ui/PulseSectionCard.tsx': { PulseSectionCard: 'PulseSectionCard' },
   'src/ui/pastVodsCard.tsx': { OutLink: 'OutLink', PastVodsCard: 'PastVodsCard', PastVodsEmpty: 'PastVodsEmpty', PastVodsLoading: 'PastVodsLoading' },
+  'src/ui/StreamActivityChartHeader.tsx': { ChartLineSwitches: 'ChartLineSwitches' },
   'src/ui/liveMetricIcons.tsx': { LiveMetricIcon: 'LiveMetricIcon' },
   'src/ui/PulseMomentRow.tsx': { PulseMomentRow: 'PulseMomentRow', momentRowKey: 'momentRowKey' },
   'src/ui/SelectedMomentCard.tsx': { SelectedMomentCard: 'SelectedMomentCard' },
@@ -47,6 +48,7 @@ export const RECAP_SHARED_MODULES = {
     MOST_REACTED_VISIBLE_COUNT: 'MOST_REACTED_VISIBLE_COUNT',
     TOP_MOMENTS_TITLE: 'TOP_MOMENTS_TITLE',
     sortLiveHeatPoints: 'sortLiveHeatPoints',
+    momentReactions: 'momentReactions',
   },
   'src/ui/chatActivityEmotes.ts': {
     aggregateChartEmotes: 'aggregateChartEmotes',
@@ -73,7 +75,6 @@ export const RECAP_SHARED_MODULES = {
   'src/ui/pulsePortalContext.ts': { onOutsidePointerDown: 'onOutsidePointerDown', usePulsePortalRoot: 'usePulsePortalRoot' },
   'src/ui/PulseEmoteImg.tsx': { PulseEmoteImg: 'PulseEmoteImg' },
   'src/ui/PulseOverviewChart.tsx': { PulseOverviewChart: 'PulseOverviewChart' },
-  'src/ui/ChartReadoutBand.tsx': { ChartReadoutBand: 'ChartReadoutBand' },
   'src/ui/SevenTvEmotePanel.tsx': { SevenTvEmotePanel: 'SevenTvEmotePanel' },
   'src/ui/ChartPositionRail.tsx': { shouldShowChartRail: 'shouldShowChartRail' },
   'src/ui/ChartViewportControls.tsx': { ChartToolbar: 'ChartToolbar', ChartViewportControls: 'ChartViewportControls', ChartZoomPreview: 'ChartZoomPreview' },
@@ -93,6 +94,7 @@ export type RecapHost =
   & Exports<'src/ui/recapStateCards.tsx', typeof import('../ui/recapStateCards.tsx')>
   & Exports<'src/ui/PulseSectionCard.tsx', typeof import('../ui/PulseSectionCard.tsx')>
   & Exports<'src/ui/pastVodsCard.tsx', typeof import('../ui/pastVodsCard.tsx')>
+  & Exports<'src/ui/StreamActivityChartHeader.tsx', typeof import('../ui/StreamActivityChartHeader.tsx')>
   & Exports<'src/ui/liveMetricIcons.tsx', typeof import('../ui/liveMetricIcons.tsx')>
   & Exports<'src/ui/PulseMomentRow.tsx', typeof import('../ui/PulseMomentRow.tsx')>
   & Exports<'src/ui/SelectedMomentCard.tsx', typeof import('../ui/SelectedMomentCard.tsx')>
@@ -106,7 +108,6 @@ export type RecapHost =
   & Exports<'src/ui/pulsePortalContext.ts', typeof import('../ui/pulsePortalContext.ts')>
   & Exports<'src/ui/PulseEmoteImg.tsx', typeof import('../ui/PulseEmoteImg.tsx')>
   & Exports<'src/ui/PulseOverviewChart.tsx', typeof import('../ui/PulseOverviewChart.tsx')>
-  & Exports<'src/ui/ChartReadoutBand.tsx', typeof import('../ui/ChartReadoutBand.tsx')>
   & Exports<'src/ui/SevenTvEmotePanel.tsx', typeof import('../ui/SevenTvEmotePanel.tsx')>
   & Exports<'src/ui/ChartPositionRail.tsx', typeof import('../ui/ChartPositionRail.tsx')>
   & Exports<'src/ui/ChartViewportControls.tsx', typeof import('../ui/ChartViewportControls.tsx')>

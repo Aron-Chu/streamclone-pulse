@@ -181,11 +181,6 @@ describe('light Pulse panel', () => {
     expect(hostTokens['--pulse-chart-bg']).toBe('#f7f7f8')
   })
 
-  it('keeps Emote rain faces’ eyes and mouths dark, though the canvas they borrow turns white', () => {
-    expect(twin('.pulse-banner-art .pulse-face-feature').fill).toBe('#0b0b0f')
-    expect(twin('.pulse-banner-art .pulse-face-line').stroke).toBe('#0b0b0f')
-  })
-
   it('keeps every ink token at 4.5:1 on the darkest light ground', () => {
     expect(tokens.ink.size).toBeGreaterThan(10)
     for (const colour of tokens.ink) {

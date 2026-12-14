@@ -125,9 +125,12 @@ describe('Overlay analytics links', () => {
     document.body.append(video)
   }
 
-  it('the live panel has one Analytics link, the Hub button, and no "Stream analytics"', async () => {
+  it('the live panel has one Analytics link, the Hub row at the chart foot (1c-E), and no "Stream analytics"', async () => {
     await render()
-    expect(link('Analytics Hub').getAttribute('href')).toBe('https://streampulse.stream/analytics')
+    expect(link('Hub').getAttribute('href')).toBe('https://streampulse.stream/analytics')
+    // The bar gave the Hub's place to Clip, which carries its word there.
+    expect(node.querySelector('.pulse-action-bar .pulse-analytics-hub-cta')).toBeNull()
+    expect(node.querySelector('.pulse-action-bar .pulse-bar-clip')?.textContent).toBe('Clip')
     expect(node.textContent).not.toContain('Stream analytics')
   })
 

@@ -15,12 +15,21 @@ import type { LiveHeatPoint } from '@streampulse/pulse-core'
 import type { ChatSpike } from '../content/chatSpeed.ts'
 import type { PulsePayload } from './messages.ts'
 
-/** What the top of the live panel can hold: one wide widget, or up to two small ones (★G1, in gallery order). */
-export const TOP_WIDE = ['tube', 'top', 'sofar', 'line', 'spike', 'game', 'games', 'streamers'] as const
-export const TOP_SMALL = ['viewers', 'vchange', 'peakv', 'pace', 'chatnow', 'emin', 'topnow', 'spikes', 'clock', 'saves'] as const
+/**
+ * What the top of the live panel can hold: one wide widget, or up to two small ones (★G1, in gallery order).
+ * Nine since ★T1 (8 Dec): the ones that repeated a figure already on the panel are cut, and two pairs fold into one.
+ */
+export const TOP_WIDE = ['tube', 'top', 'spike', 'games', 'across'] as const
+export const TOP_SMALL = ['chatnow', 'topnow', 'peakv', 'saves'] as const
 export type TopWidget = (typeof TOP_WIDE)[number] | (typeof TOP_SMALL)[number]
-/** `pick`: one wide widget, or one or two small ones as left half then right; `still`: the emote tube draws a still row. */
-export type PanelTop = { pick: TopWidget[]; still: boolean }
+/** Across Twitch's tabs (★T1): the viewer's streamers, the hub's top 250 in this game, the hub's busiest chats. */
+export const ACROSS_TABS = ['following', 'game', 'busiest'] as const
+export type AcrossTab = (typeof ACROSS_TABS)[number]
+/**
+ * `pick`: one wide widget, or one or two small ones as left half then right; `still`: the emote tube draws a still row;
+ * `sofar`: Top emotes shows the stream so far instead of the last minute; `across`: Across Twitch's open tab.
+ */
+export type PanelTop = { pick: TopWidget[]; still: boolean; sofar: boolean; across: AcrossTab }
 
 /** Packages the script takes whole from the host: package → host key. */
 export const TOP_SLOT_SHARED_PACKAGES = {
@@ -30,6 +39,8 @@ export const TOP_SLOT_SHARED_PACKAGES = {
 
 /** Modules the script takes from the host, by repo-relative path: each export → its host key. */
 export const TOP_SLOT_SHARED_MODULES = {
+  'src/ui/uiText.ts': { t: 't', uiLanguage: 'uiLanguage' },
+  'packages/pulse-core/src/index.ts': { computeTrend: 'computeTrend', trendArrowGlyph: 'trendArrowGlyph' },
   // Your streamers' own script (content/streamers.js) takes the bridge from this host; the top asks for it.
   'src/content/bridge.ts': { sendBackgroundMessage: 'send' },
   'src/content/chatSpeed.ts': { subscribeChatSeconds: 'seconds' },
@@ -44,6 +55,10 @@ export const TOP_SLOT_SHARED_MODULES = {
 } as const
 
 export interface TopSlotHost {
+  t: typeof import('../ui/uiText.ts').t
+  uiLanguage: typeof import('../ui/uiText.ts').uiLanguage
+  computeTrend: typeof import('@streampulse/pulse-core').computeTrend
+  trendArrowGlyph: typeof import('@streampulse/pulse-core').trendArrowGlyph
   react: typeof import('react')
   jsx: typeof import('react/jsx-runtime')
   seconds: typeof import('../content/chatSpeed.ts').subscribeChatSeconds
@@ -78,8 +93,6 @@ export interface TopSlotProps {
   onJump?: (point: LiveHeatPoint) => unknown
   /** Edit mode was opened by holding an island: the panel scrolls so the island stays under the pointer. */
   held?: boolean
-  /** Right now's viewer figures, so Viewers and Viewer change never disagree with it. */
-  viewers?: TopViewers
 }
 
 /**

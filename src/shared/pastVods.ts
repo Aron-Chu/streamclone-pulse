@@ -155,6 +155,7 @@ export function mergePastVodRows(
       durationMinutes: item.durationMinutes ?? durationMinutesFromAnalytics(analyticsItem ?? { streamId: item.id }),
       avgViewers: item.avgViewers ?? analyticsItem?.avgViewers,
       peakViewers: item.peakViewers ?? analyticsItem?.peakViewers,
+      chatMessages: analyticsItem?.chatMessages,
       analyticsStatus: resolvePastVodAnalyticsStatus(item.id, analytics, activeLiveStreamId, isLive),
     })
   }
@@ -171,6 +172,7 @@ export function mergePastVodRows(
       durationMinutes: durationMinutesFromAnalytics(item),
       avgViewers: item.avgViewers,
       peakViewers: item.peakViewers,
+      chatMessages: item.chatMessages,
       analyticsStatus: resolvePastVodAnalyticsStatus(item.streamId, analytics, activeLiveStreamId, isLive),
     })
   }

@@ -1,3 +1,4 @@
+import { t } from './uiText.ts'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { extensionPayloadStreamEdges, formatMomentOffset, type LiveHeatPoint } from '@streampulse/pulse-core'
@@ -41,6 +42,7 @@ import {
 } from './mostReacted.ts'
 import { usePinnedCardHold } from './pinnedCardExit.ts'
 import { prefersReducedMotion } from './motion/useReducedMotion.ts'
+import { useFoldHeight } from './motion/panelMotion.ts'
 
 export interface StreamRecapSectionProps {
   externalPoint?: LiveHeatPoint | null
@@ -88,7 +90,7 @@ function recapMomentKey(streamId: string | undefined, moment: PulseRecapMoment):
 function messagesAverageLine(totalMessages: number, read: RecapReadSpan): string | null {
   const minutes = read.readSeconds / 60
   if (minutes < 1) return null
-  const average = `${formatNumber(Math.round(totalMessages / minutes))} avg/min`
+  const average = `${formatNumber(Math.round(totalMessages / minutes))} ${t('avg/min')}`
   if (read.full) return average
   return read.lateStartSeconds != null
     ? `${average} from ${minuteClock(read.lateStartSeconds)}`
@@ -134,36 +136,38 @@ function RecapStats({ rollups, totalMessages, peakChatPerMin, peakViewers, read,
   const chatUnread = rollups.length > 0 && rollups.every(rollup => rollup.missing)
   const viewers = peakViewers || viewerPeak?.viewerCount
   return (
-    <div className={`pulse-metrics${sidebarFill ? ' pulse-metrics-sidebar' : ''}`}>
+    <div className={`pulse-metrics pulse-summary${sidebarFill ? ' pulse-metrics-sidebar' : ''}`}>
       <div className="pulse-metric">
-        <span className="pulse-metric-label">Messages</span>
-        <span className="pulse-metric-row">
-          <LiveMetricIcon kind="chat" />
-          <span className="pulse-metric-value">{formatNumber(totalMessages)}</span>
-        </span>
-        <span className="pulse-metric-meta">{messagesAverageLine(totalMessages, read)}</span>
-      </div>
-      <div className="pulse-metric">
-        <span className="pulse-metric-label">Peak chat/min</span>
-        <span className="pulse-metric-row">
-          <LiveMetricIcon kind="chat" />
-          <span className="pulse-metric-value">{chat == null ? '—' : formatNumber(chat)}</span>
-        </span>
-        <span className="pulse-metric-meta">
-          {chat == null
-            ? chatUnread ? 'No chat read' : 'No chat data'
-            : chatPeak && chat > 0 && chatPeak.chatCount === chat ? `about ${minuteClock(chatPeak.offsetSeconds)}` : null}
-        </span>
-      </div>
-      <div className="pulse-metric">
-        <span className="pulse-metric-label">Peak viewers</span>
+        <span className="pulse-metric-label">{t('Peak viewers')}</span>
         <span className="pulse-metric-row">
           <LiveMetricIcon kind="viewers" />
           <span className="pulse-metric-value">{viewers ? formatNumber(viewers) : '—'}</span>
         </span>
         <span className="pulse-metric-meta">
-          {!viewers ? 'No viewer data' : viewerPeak?.viewerCount === viewers ? `at ${minuteClock(viewerPeak.offsetSeconds)}` : null}
+          {!viewers ? t('No viewer data') : viewerPeak?.viewerCount === viewers ? `${t('at')} ${minuteClock(viewerPeak.offsetSeconds)}` : null}
         </span>
+      </div>
+      <div className="pulse-metric">
+        <span className="pulse-metric-label">{t('Peak chat/min')}</span>
+        <span className="pulse-metric-row">
+          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="#a78bfa" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M1 11 5.5 3 9 9 11 6 13 10" />
+          </svg>
+          <span className="pulse-metric-value">{chat == null ? '—' : formatNumber(chat)}</span>
+        </span>
+        <span className="pulse-metric-meta">
+          {chat == null
+            ? chatUnread ? t('No chat read') : t('No chat data')
+            : chatPeak && chat > 0 && chatPeak.chatCount === chat ? `${t('about')} ${minuteClock(chatPeak.offsetSeconds)}` : null}
+        </span>
+      </div>
+      <div className="pulse-metric">
+        <span className="pulse-metric-label">{t('Messages')}</span>
+        <span className="pulse-metric-row">
+          <LiveMetricIcon kind="chat" />
+          <span className="pulse-metric-value">{formatNumber(totalMessages)}</span>
+        </span>
+        <span className="pulse-metric-meta">{messagesAverageLine(totalMessages, read)}</span>
       </div>
     </div>
   )
@@ -221,6 +225,8 @@ function RecapTopMoments({
 }) {
   const [sortMode, setSortMode] = useState<MomentSortMode>('reaction')
   const [expanded, setExpanded] = useState(false)
+  // Show more / Show less eases the list's height (180 ms) instead of jumping.
+  const fold = useFoldHeight<HTMLDivElement>(expanded)
   const sorted = useMemo(() => {
     if (sortMode === 'reaction') return items
     const byPoint = new Map(items.map(item => [item.point, item]))
@@ -231,7 +237,7 @@ function RecapTopMoments({
   const hiddenCount = sorted.length - shown.length
   return (
     <PulseSectionCard
-      title={TOP_MOMENTS_TITLE}
+      title={t(TOP_MOMENTS_TITLE)}
       titleAction={
         <TopMomentsControls
           sortMode={sortMode}
@@ -256,7 +262,7 @@ function RecapTopMoments({
         <div>
           {arrivalNote}
           <TopMomentCard {...card} />
-          <div className="pulse-sr-list" data-pmf-list="true" onKeyDown={clearOnEscape(card)}>
+          <div ref={fold.ref} className="pulse-sr-list" data-pmf-list="true" onKeyDown={clearOnEscape(card)}>
             {shown.map(({ key, point }) => (
               <PulseMomentRow
                 key={momentRowKey(point, points)}
@@ -271,7 +277,7 @@ function RecapTopMoments({
             ))}
           </div>
           {expanded || hiddenCount > 0 ? (
-            <button type="button" className="pulse-tm-more" data-chart-action="true" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
+            <button type="button" className="pulse-tm-more" data-chart-action="true" aria-expanded={expanded} onClick={() => { fold.measure(); setExpanded(value => !value) }}>
               <span>
                 {expanded ? 'Show less' : `Show ${hiddenCount} more moment${hiddenCount === 1 ? '' : 's'}`}
               </span>
@@ -404,9 +410,11 @@ function RecapCards({
   const clear = (): void => select(null)
   return (
     <>
-      <PulseSectionCard title={RECAP_TITLE} titleTone="muted">
+      <PulseSectionCard title={t(RECAP_TITLE)}>
         {content.spikeNote ? <p className="pulse-sr-state" data-spike-note>{content.spikeNote}</p> : null}
         {content.stats}
+      </PulseSectionCard>
+      <PulseSectionCard className="pulse-chart-island">
         <RecapTimelineChart
           payload={payload}
           backendUrl={backendUrl}
@@ -484,7 +492,7 @@ function RecapReadyContent({ recap, ...content }: RecapContentProps & { recap: P
   const rollups = pickRecapRollups(payload)
   const mergedMoments = useMemo(
     () => mergeRecapMoments(recap, payload.peaks, RECAP_MOMENTS_MAX_COUNT, rollups, !payload.isLive),
-    [recap, payload.peaks, payload.isLive],
+    [recap, payload.peaks, payload.isLive, rollups],
   )
   const { selectedKey, overridePoint, pick } = useRecapPick(payload.streamId ?? '')
   const selectedMoment = mergedMoments.find(moment => recapMomentKey(payload.streamId, moment) === selectedKey) ?? null

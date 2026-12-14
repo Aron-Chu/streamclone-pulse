@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SupporterCosmeticControls, TRYING_HERE_ONLY } from '../src/options/SupporterCosmeticControls.tsx'
 import type { SupporterEntitlement } from '../src/shared/supporterAccount.ts'
-import { wallpaperApi } from '../src/supporter/wallpaper/index.ts'
+import { WALLPAPER_FAMILIES } from '../src/options/SupporterWallpaperField.tsx'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -15,6 +15,8 @@ const active: SupporterEntitlement = { state: 'ready', status: 'active', support
 const guest = (checkoutEnabled: boolean): SupporterEntitlement => ({ state: 'ready', status: 'none', features: [], supportPeriods: 0, checkoutEnabled })
 const initialBanner = { mode: 'off', intensity: 35, title: 'Original' } as const
 const initialPaint = { wave: 'smooth', sheen: 'sweep' } as const
+// The Paint row went on 10 Dec (★P1): the paint is read from the studio.
+const paintShown = (view: { host: HTMLElement }) => view.host.querySelector('[data-preview-finish]')?.getAttribute('data-preview-finish')
 const cleanups: Array<() => void> = []
 afterEach(() => { for (const cleanup of cleanups.splice(0)) cleanup(); vi.unstubAllGlobals() })
 
@@ -78,10 +80,11 @@ async function mount(entitlement: SupporterEntitlement, opts: Options = {}) {
   const button = (name: string) => [...host.querySelectorAll('button')].find(item => item.textContent === name)
   return { ...store, host, button,
     click: async (selector: string) => {
-      // A wallpaper's tile shows on its own shelf (Moving opens first): open that shelf first, as a person would.
+      // A wallpaper's style shows in its own family (call 2 ★B): open that family first, as a person would.
+      // Opening a family tries its cover, so a style that is not the cover is one pick more.
       const key = /wallpaper-([a-z0-9]+)"/.exec(selector)?.[1]
-      const shelf = key && !host.querySelector(selector) ? wallpaperApi.recipes().find(recipe => recipe.key === key)?.shelf : undefined
-      if (shelf) await act(async () => host.querySelector<HTMLElement>(`input[value="shelf-${shelf}"]`)!.click())
+      const family = key && !host.querySelector(selector) ? WALLPAPER_FAMILIES.find(option => option.styles.some(recipe => recipe.key === key))?.key : undefined
+      if (family) await act(async () => host.querySelector<HTMLElement>(`input[value="family-${family}"]`)!.click())
       await act(async () => host.querySelector<HTMLElement>(selector)!.click())
     },
     press: async (name: string) => { await act(async () => button(name)!.click()) },
@@ -144,23 +147,26 @@ describe('Wallpaper', () => {
 
   it('names the wallpaper and its card shade on the sample, and shades the panel to match', async () => {
     const view = await mount(active, { extra: { pulseWallpaper: { key: 'aurora', seed: 1, scrim: 78 } } })
-    expect(art(view)?.getAttribute('aria-label')).toBe('Preview of your Pulse panel over the Aurora wallpaper, its cards shaded at least 78%')
+    expect(art(view)?.getAttribute('aria-label')).toBe('Preview of your Pulse panel over the Aurora wallpaper, its islands shaded at least 78%')
     expect(stage(view)?.style.getPropertyValue('--pulse-scrim')).toBe('0.78')
     const range = view.host.querySelector<HTMLInputElement>('label.pulse-wallpaper-shade input[type="range"]')!
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(range, '90')
       range.dispatchEvent(new Event('input', { bubbles: true }))
     })
-    expect(art(view)?.getAttribute('aria-label')).toBe('Preview of your Pulse panel over the Aurora wallpaper, its cards shaded at least 90%')
+    expect(art(view)?.getAttribute('aria-label')).toBe('Preview of your Pulse panel over the Aurora wallpaper, its islands shaded at least 90%')
     expect(stage(view)?.style.getPropertyValue('--pulse-scrim')).toBe('0.9')
   })
 
-  it('marks every wallpaper with a lock for everyone else, and still tries one on click; a Supporter sees no locks', async () => {
+  it('marks every wallpaper style with a lock for everyone else, not the family covers, and still tries one on click; a Supporter sees no locks', async () => {
     const view = await mount(guest(false))
     expect(view.host.querySelector('.pulse-supporter-lock-note')?.textContent).toBe('Supporter looks. Click any to try it here.')
-    const tiles = [...view.host.querySelectorAll('.pulse-wallpaper-grid .pulse-supporter-wallpaper-thumb')].filter(tile => tile.querySelector('input'))
-    expect(tiles.length).toBeGreaterThan(0)
-    expect(tiles.every(tile => tile.querySelector('.pulse-supporter-lock[aria-hidden="true"]'))).toBe(true)
+    const covers = [...view.host.querySelectorAll('.pulse-wallpaper-families .pulse-wallpaper-cover')].filter(tile => tile.querySelector('input'))
+    expect(covers).toHaveLength(6)
+    expect(covers.some(cover => cover.querySelector('.pulse-supporter-lock'))).toBe(false)
+    const styles = [...view.host.querySelectorAll('.pulse-wallpaper-styles .pulse-supporter-tile')]
+    expect(styles.length).toBeGreaterThan(0)
+    expect(styles.every(tile => tile.querySelector('.pulse-supporter-lock[aria-hidden="true"]'))).toBe(true)
     await view.click('input[value="wallpaper-aurora"]')
     expect(stage(view)?.dataset.supporterWallpaper).toBe('aurora')
     const member = await mount(active)
@@ -171,18 +177,18 @@ describe('Wallpaper', () => {
     const view = await mount(active)
     expect(view.host.querySelector<HTMLInputElement>('.pulse-wallpaper-follows input')?.checked).toBe(true)
     await view.click('input[value="wallpaper-planet"]')
-    expect(view.host.querySelector<HTMLInputElement>('input[value="finish-etched"]')?.checked).toBe(true)
+    expect(paintShown(view)).toBe('etched')
     await view.press('Equip look')
     expect(view.cosmeticsSaves()).toEqual([[{ type: 'SUPPORTER_COSMETICS', enabled: true, finish: 'etched' }]])
     expect(view.state.pulseWallpaper).toMatchObject({ key: 'planet' })
     // A wallpaper that looks best with no Paint tries Default.
     await view.click('input[value="wallpaper-milky"]')
-    expect(view.host.querySelector<HTMLInputElement>('input[value="finish-default"]')?.checked).toBe(true)
+    expect(paintShown(view)).toBe('default')
 
     const kept = await mount(active, { local: { pulseWallpaperPaintFollows: false } })
     expect(kept.host.querySelector<HTMLInputElement>('.pulse-wallpaper-follows input')?.checked).toBe(false)
     await kept.click('input[value="wallpaper-planet"]')
-    expect(kept.host.querySelector<HTMLInputElement>('input[value="finish-glass"]')?.checked).toBe(true)
+    expect(paintShown(kept)).toBe('glass')
   })
 
   describe('the Trying line', () => {
@@ -213,23 +219,18 @@ describe('Wallpaper', () => {
       expect(view.local.pulseWallpaperTrial).toBeUndefined()
     })
 
-    it('shows for a look or header style too', async () => {
-      const view = await mount(guest(false))
-      await view.click('input[value="style-off"]')
-      expect(bar(view)?.querySelector('.pulse-supporter-trying-text b')?.textContent).toBe('Trying Header style off')
-      expect(bar(view)?.querySelector('.pulse-supporter-trying-text span')?.textContent).toBe(TRYING_HERE_ONLY)
-    })
-
     it('names only what is being tried, by its own label', async () => {
       const name = (view: Awaited<ReturnType<typeof mount>>) => bar(view)?.querySelector('.pulse-supporter-trying-text b')?.textContent
       const view = await mount(guest(false))
-      // The banner starts on Emote rain (A, 1 Dec), so Afterglow is the header style tried here.
-      await view.click('input[value="style-afterglow"]')
-      expect(name(view)).toBe('Trying Afterglow header')
-      await view.click('input[value="finish-etched"]')
-      expect(name(view)).toBe('Trying Etched · Afterglow header')
+      // Motion by its own word (call 5 ★B): the stored id stays drift.
       await view.click('input[value="motion-drift"]')
-      expect(name(view)).toBe('Trying Etched · Drift motion · Afterglow header')
+      expect(name(view)).toBe('Trying Lively motion')
+      // A look by its name, its wallpaper with it (call 7 ★B); changed after, by its parts (the Paint row went on 10 Dec, so a paint comes with a look).
+      await view.click('input[value="look-Gold leaf"]')
+      expect(name(view)).toBe('Trying Gold leaf')
+      expect(view.host.querySelector<HTMLElement>('.pulse-supporter-card')?.dataset.supporterWallpaper).toBe('sunrise')
+      await view.click('input[value="motion-shimmer"]')
+      expect(name(view)).toBe('Trying Impression, sunrise · Etched · Afterglow header 40%')
       await view.click('input[value="look-Quiet"]')
       expect(name(view)).toBe('Trying Quiet')
       await view.click('input[value="wallpaper-aurora"]')
@@ -237,68 +238,68 @@ describe('Wallpaper', () => {
       expect(name(view)).not.toContain('Signal')
     })
 
-    it('a wallpaper reads as just its name; a different paint picked after it is named too', async () => {
+    it('a wallpaper reads as just its name; a look picked after it brings its own wallpaper and is named alone', async () => {
       const name = (view: Awaited<ReturnType<typeof mount>>) => bar(view)?.querySelector('.pulse-supporter-trying-text b')?.textContent
       const view = await mount(guest(false))
       await view.click('input[value="wallpaper-aurora"]')
       expect(name(view)).toBe('Trying Aurora')
-      await view.click('input[value="finish-etched"]')
-      expect(name(view)).toBe('Trying Aurora · Etched')
+      await view.click('input[value="look-Gold leaf"]')
+      expect(name(view)).toBe('Trying Gold leaf')
+      expect(view.host.querySelector<HTMLInputElement>('input[value="wallpaper-sunrise"]')?.checked).toBe(true)
     })
 
-    it('names a paint picked by hand before the wallpaper, even when it is that wallpaper\'s own paint', async () => {
+    it('names a look picked by hand before the wallpaper, even when its paint is that wallpaper\'s own', async () => {
       const name = (view: Awaited<ReturnType<typeof mount>>) => bar(view)?.querySelector('.pulse-supporter-trying-text b')?.textContent
-      // Paint follows the wallpaper off: Etched picked by hand stays named after Ringed planet, whose own paint is Etched too.
+      // Paint follows the wallpaper off: Gold leaf (Etched) picked by hand stays named after Ringed planet, whose own paint is Etched too.
       const view = await mount(guest(false))
       await view.click('#supporter-wallpaper-paint-follows')
-      await view.click('input[value="finish-etched"]')
-      expect(name(view)).toBe('Trying Etched')
+      await view.click('input[value="look-Gold leaf"]')
+      expect(name(view)).toBe('Trying Gold leaf')
       await view.click('input[value="wallpaper-planet"]')
-      expect(name(view)).toBe('Trying Ringed planet · Etched')
+      expect(name(view)).toBe('Trying Ringed planet · Gold leaf')
     })
 
-    it('Back brings a paint picked by hand back named, and a wallpaper\'s own paint back as part of it', async () => {
+    it('Back brings a wallpaper\'s own paint back as part of it, and a look picked by hand back named', async () => {
       const name = (view: Awaited<ReturnType<typeof mount>>) => bar(view)?.querySelector('.pulse-supporter-trying-text b')?.textContent
-      // Ringed planet, then Etched picked by hand (Glass first, so the pick is a real change), then Aurora: Back returns Ringed planet with the Etched picked by hand.
       const view = await mount(guest(false))
-      await view.click('input[value="wallpaper-planet"]')
-      expect(name(view)).toBe('Trying Ringed planet')
-      await view.click('input[value="finish-glass"]')
-      await view.click('input[value="finish-etched"]')
-      expect(name(view)).toBe('Trying Ringed planet · Etched')
-      await view.click('input[value="wallpaper-aurora"]')
-      expect(name(view)).toBe('Trying Aurora')
-      await view.press('Back')
-      expect(name(view)).toBe('Trying Ringed planet · Etched')
-      // Aurora again, then Ringed planet: Back returns Aurora in its own paint, so the line names just Aurora.
+      // Aurora, then Ringed planet: Back returns Aurora in its own paint, so the line names just Aurora.
       await view.click('input[value="wallpaper-aurora"]')
       await view.click('input[value="wallpaper-planet"]')
       expect(name(view)).toBe('Trying Ringed planet')
       await view.press('Back')
       expect(name(view)).toBe('Trying Aurora')
+      // Gold leaf picked by hand (in its own Impression, sunrise), then Aurora: Back returns the look, named.
+      await view.click('input[value="look-Gold leaf"]')
+      expect(name(view)).toBe('Trying Gold leaf')
+      await view.click('input[value="wallpaper-aurora"]')
+      expect(name(view)).toMatch(/^Trying Aurora · /)
+      await view.press('Back')
+      expect(name(view)).toBe('Trying Gold leaf')
     })
 
-    it('names a paint picked by hand after the wallpaper when Paint follows the wallpaper is off', async () => {
+    it('names a look picked by hand after the wallpaper when Paint follows the wallpaper is off, in its own wallpaper', async () => {
       const name = (view: Awaited<ReturnType<typeof mount>>) => bar(view)?.querySelector('.pulse-supporter-trying-text b')?.textContent
-      // The wallpaper keeps the start paint (Glass); Etched (Ringed planet's own paint) picked by hand is a real change.
+      // The wallpaper keeps the start paint (Glass); Gold leaf picked by hand brings its own Impression, sunrise (call 7 ★B).
       const off = await mount(guest(false))
       await off.click('#supporter-wallpaper-paint-follows')
       await off.click('input[value="wallpaper-planet"]')
       expect(name(off)).toBe('Trying Ringed planet')
-      await off.click('input[value="finish-etched"]')
-      expect(name(off)).toBe('Trying Ringed planet · Etched')
+      await off.click('input[value="look-Gold leaf"]')
+      expect(name(off)).toBe('Trying Gold leaf')
+      expect(off.host.querySelector<HTMLInputElement>('input[value="wallpaper-sunrise"]')?.checked).toBe(true)
     })
 
-    it('Reset puts wallpaper, look and header style back to the banner\'s, and moves focus to Looks', async () => {
+    it('Reset puts wallpaper and look back to the banner\'s, and moves focus to Looks', async () => {
       const view = await mount(guest(false))
       await view.click('input[value="wallpaper-aurora"]')
-      await view.click('input[value="style-off"]')
       await view.press('Reset')
       expect(bar(view)).toBeNull()
       expect(stage(view)?.dataset.supporterWallpaper).toBe('swirl')
-      expect(view.host.querySelector<HTMLInputElement>('input[value="finish-glass"]')?.checked).toBe(true)
-      expect(view.host.querySelector<HTMLInputElement>('input[value="style-rain"]')?.checked).toBe(true)
-      expect(document.activeElement?.getAttribute('role')).toBe('tab')
+      // The banner's look is Signal's paint and motion over Swirling stars; Signal wears Aurora (call 7 ★B), so no look tile is checked.
+      expect(view.host.querySelector<HTMLInputElement>('input[name="supporter-look"]:checked')).toBeNull()
+      expect(view.host.querySelector<HTMLInputElement>('input[value="wallpaper-swirl"]')?.checked).toBe(true)
+      // Focus lands on the first look.
+      expect(document.activeElement).toBe(view.host.querySelector('input[value="look-Gold leaf"]'))
       expect(view.set).not.toHaveBeenCalled()
     })
 
@@ -323,8 +324,12 @@ describe('Equip look', () => {
     expect(view.state.supporterPaintStyle).toEqual(initialPaint)
     expect(view.state.pulseBanner).toEqual(initialBanner)
     expect(view.notice()).toBe('Your paint saved, but the rest of your look did not. Try Equip look again.')
-    // Halo is worn now; the draft keeps Still and the 30% Afterglow to retry.
-    expect(view.host.querySelector('[data-chip="equipped"]')?.parentElement?.querySelector('input')?.value).toBe('finish-halo')
+    // Halo is worn now, with the old Calm and no header style: no tile's look, so no tile says Equipped.
+    // The draft keeps Bloom's Still, 30% Afterglow and Memphis to retry.
+    expect(view.host.querySelector('[data-chip="equipped"]')).toBeNull()
+    expect(view.host.querySelector('[data-supporter-equipped-look]')?.textContent).toBe('Equipped: Halo · Calm · no backdrop.')
+    expect(view.state.pulseWallpaper).toBeUndefined()
+    expect(view.host.querySelector('[data-chip="previewing"]')?.closest('label')?.querySelector('input')?.value).toBe('look-Bloom')
     expect(view.host.querySelector<HTMLInputElement>('input[value="motion-still"]')?.checked).toBe(true)
     view.fail.key = undefined
     await view.press('Equip look')
@@ -332,7 +337,11 @@ describe('Equip look', () => {
     expect(view.state.supporterPaintStyle).toEqual({ wave: 'smooth', sheen: 'none' })
     // Bloom wears Afterglow, which Still motion never stills.
     expect(view.state.pulseBanner).toEqual({ mode: 'afterglow', intensity: 30, title: 'Original' })
+    // Bloom holds Memphis (call 7 ★B): a starter in its own wallpaper is named alone.
+    expect(view.state.pulseWallpaper).toEqual({ key: 'memphis', seed: 1, scrim: 40 })
     expect(view.notice()).toBe('Equipped: Bloom.')
+    // Bloom's tile says Equipped now, so the line under the tiles goes.
+    expect(view.host.querySelector('[data-supporter-equipped-look]')).toBeNull()
     expect(view.button('Equip look')).toBeUndefined()
   })
 
@@ -365,22 +374,56 @@ describe('Equip look', () => {
     expect(view.state.pulseBanner).toEqual({ mode: 'afterglow', intensity: 30, title: 'Renamed elsewhere' })
   })
 
-  it('keeps an older wave and sheen, and previews the backdrop as it moves now', async () => {
+  it('preserves a saved Still header when changing motion after toggling the light twice', async () => {
+    const pulseBanner = { mode: 'still', intensity: 45, title: 'Original' }
+    const view = await mount(active, { extra: { pulseBanner } })
+    const toggle = '.pulse-supporter-backdrop input[type="checkbox"]'
+    await view.click(toggle)
+    expect(view.host.querySelector('.pulse-supporter-intensity')).toBeNull()
+    await view.click(toggle)
+    await view.click('input[value="motion-drift"]')
+    await view.press('Equip look')
+    expect(view.state.pulseBanner).toEqual(pulseBanner)
+  })
+
+  it('keeps an older wave and sheen, and reads a retired style as Afterglow', async () => {
     const legacy = { wave: 'ripple', sheen: 'glint' }
     const view = await mount(active, { extra: { supporterPaintStyle: legacy } })
-    await view.click('input[value="style-afterglow"]')
-    expect(view.host.querySelector('.pulse-supporter-mini-head [data-mode]')?.getAttribute('data-mode')).toBe('afterglow')
+    await view.click('.pulse-supporter-backdrop input[type="checkbox"]')
     await view.press('Equip look')
     expect(view.state.supporterPaintStyle).toEqual(legacy)
     expect(view.state.pulseBanner).toEqual({ mode: 'afterglow', intensity: 35, title: 'Original' })
-    const still = await mount(active, { extra: { supporterPaintStyle: { wave: 'ripple', sheen: 'none' }, pulseBanner: { ...initialBanner, mode: 'rain' } } })
-    expect(still.host.querySelector('.pulse-supporter-mini-head [data-mode]')?.getAttribute('data-mode')).toBe('rain')
+    // Emote rain, saved by a build before 8 Dec, now draws as Afterglow.
+    const retired = await mount(active, { extra: { supporterPaintStyle: { wave: 'ripple', sheen: 'none' }, pulseBanner: { ...initialBanner, mode: 'rain' } } })
+    expect(retired.host.querySelector<HTMLInputElement>('.pulse-supporter-backdrop input[type="checkbox"]')?.checked).toBe(true)
+    expect(retired.host.querySelector('[data-supporter-equipped-look]')?.textContent).toContain('Afterglow')
   })
 
   it('gives every saved look its own name and identity', async () => {
     const view = await mount(active, { extra: { supporterLooks: [40, 45].map(intensity => ({ finish: 'glass', motion: 'shimmer', backdrop: true, intensity })) } })
     const inputs = [...view.host.querySelectorAll<HTMLInputElement>('.pulse-supporter-saved-look input')]
-    expect(inputs.map(input => input.value)).toEqual(['look-Glass · Shimmer · backdrop 40%', 'look-Glass · Shimmer · backdrop 45%'])
+    // Shimmer is Calm now (call 5 ★B); the stored looks do not change.
+    expect(inputs.map(input => input.value)).toEqual(['look-Glass · Calm · backdrop 40%', 'look-Glass · Calm · backdrop 45%'])
+  })
+
+  it('saves the wallpaper with a look, names it by that wallpaper, and an older look keeps the one worn', async () => {
+    const older = { finish: 'etched', motion: 'still', backdrop: false, intensity: 35 }
+    const view = await mount(active, { extra: { pulseWallpaper: { key: 'planet', seed: 4, scrim: 70 }, supporterLooks: [older] } })
+    // The older look has no wallpaper: its tile draws the one worn now.
+    const olderInput = view.host.querySelector<HTMLInputElement>('.pulse-supporter-saved-look input')!
+    expect(olderInput.value).toBe('look-Etched · Still · no backdrop')
+    expect(olderInput.closest('label')?.querySelector('.pulse-supporter-look-tile-art canvas')).not.toBeNull()
+    // Glass and Lively over Ringed planet at 70%: Save look keeps the wallpaper with it.
+    await view.click('input[value="motion-drift"]')
+    await view.press('Save look')
+    expect(view.state.supporterLooks).toEqual([older, { finish: 'glass', motion: 'drift', backdrop: false, intensity: 35, wallpaper: { key: 'planet', seed: 4, scrim: 70 } }])
+    expect(view.notice()).toBe('Saved Ringed planet · Glass · Lively · no backdrop to your looks.')
+    // Picking the older look keeps Ringed planet; picking the new one brings it back after Off.
+    await act(async () => olderInput.click())
+    expect(view.host.querySelector<HTMLInputElement>('input[value="wallpaper-planet"]')?.checked).toBe(true)
+    await view.click('button[value="wallpaper-off"]')
+    await act(async () => view.host.querySelectorAll<HTMLInputElement>('.pulse-supporter-saved-look input')[1]!.click())
+    expect(view.host.querySelector<HTMLInputElement>('input[value="wallpaper-planet"]')?.checked).toBe(true)
   })
 })
 
@@ -422,45 +465,45 @@ describe('choosing a look before Supporter starts', () => {
   })
 })
 
-describe('Your look library', () => {
+describe('Looks, one page', () => {
   // Scoped to Looks: the sample panel (A1) draws Pulse on Twitch's own Chat and Pulse tabs, inert and hidden.
-  const tabs = (view: Awaited<ReturnType<typeof mount>>) => [...view.host.querySelectorAll<HTMLButtonElement>('.pulse-supporter-studio [role="tab"]')]
-  const shown = (view: Awaited<ReturnType<typeof mount>>) => [...view.host.querySelectorAll<HTMLElement>('.pulse-supporter-studio [role="tabpanel"]')].filter(panel => !panel.hidden).map(panel => panel.getAttribute('aria-labelledby'))
-  const key = async (target: HTMLElement, name: string) => { await act(async () => target.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }))) }
+  const studio = (view: Awaited<ReturnType<typeof mount>>) => view.host.querySelector<HTMLElement>('.pulse-supporter-studio')!
 
-  it('opens on Wallpaper and moves between its three tabs with the arrow keys, Home and End', async () => {
+  it('has no tabs: Your looks, Wallpaper, Motion and Islands follow one another', async () => {
     const view = await mount(active)
-    const [wallpaper, look, style] = tabs(view)
-    expect(tabs(view).map(tab => [tab.textContent, tab.tabIndex])).toEqual([['Wallpaper', 0], ['Look & paint', -1], ['Header style', -1]])
-    expect(shown(view)).toEqual([wallpaper.id])
-    wallpaper.focus()
-    await key(wallpaper, 'ArrowRight')
-    expect(document.activeElement).toBe(look)
-    expect(look.getAttribute('aria-selected')).toBe('true')
-    expect(shown(view)).toEqual([look.id])
-    await key(look, 'End')
-    expect(document.activeElement).toBe(style)
-    await key(style, 'ArrowRight')
-    expect(document.activeElement).toBe(wallpaper)
-    await key(wallpaper, 'ArrowLeft')
-    expect(document.activeElement).toBe(style)
-    await key(style, 'Home')
-    expect(document.activeElement).toBe(wallpaper)
-    expect(shown(view)).toEqual([wallpaper.id])
+    expect(studio(view).querySelector('[role="tab"], [role="tabpanel"]')).toBeNull()
+    const parts = [...studio(view).querySelectorAll('.pulse-supporter-look > fieldset > legend')]
+      .map(part => part.firstChild?.textContent)
+    expect(parts).toEqual(['Your looks', 'Wallpaper', 'Motion', 'Islands'])
   })
 
-  it('puts looks, the Paint row and Motion in Look & paint, the looks as tiles locked where they need Supporter', async () => {
+  it('draws the looks as tiles over their own wallpapers, locked where they need Supporter', async () => {
     const view = await mount(guest(false))
-    await act(async () => tabs(view)[1].click())
-    const pane = view.host.querySelector<HTMLElement>('.pulse-supporter-studio [role="tabpanel"]:not([hidden])')!
-    const tiles = [...pane.querySelectorAll('[data-supporter-tiles="looks"] .pulse-supporter-look-tile')]
-    expect(tiles.length).toBeGreaterThan(0)
-    // Every tile names its look, and the ones that need Supporter wear a lock.
-    expect(tiles.every(tile => tile.querySelector('small')?.textContent)).toBe(true)
+    const tiles = [...studio(view).querySelectorAll('[data-supporter-tiles="looks"] .pulse-supporter-look-tile')]
+    expect(tiles.map(tile => tile.querySelector('small')?.textContent)).toEqual(['Gold leaf', 'Signal', 'Bloom', 'Quiet'])
     expect(tiles.some(tile => tile.querySelector('.pulse-supporter-lock'))).toBe(true)
-    // Paint is one row of swatches; its name and Motion's wear the lock.
-    expect(pane.querySelectorAll('[data-supporter-tiles="row"] input[name="supporter-finish"]').length).toBeGreaterThan(1)
-    expect([...pane.querySelectorAll('.pulse-supporter-look-row > legend')].map(legend => [legend.textContent, legend.querySelector('.pulse-supporter-lock') !== null])).toEqual([['Paint', true], ['Motion', true]])
-    expect(pane.querySelector('[data-supporter-tiles="pairs"]')).toBeNull()
+    // Call 7 ★B: each starter draws its own wallpaper, as a picture only; Quiet wears none.
+    expect(tiles.map(tile => tile.querySelector('.pulse-supporter-look-tile-art[aria-hidden="true"] > canvas') !== null)).toEqual([true, true, true, false])
+    // The Paint row is gone: the looks pick the paint. Motion keeps its row and its lock.
+    expect(studio(view).querySelector('input[name="supporter-finish"]')).toBeNull()
+    const motion = studio(view).querySelector<HTMLElement>('[data-supporter-motion]')!
+    expect(motion.querySelector('legend')?.textContent).toBe('Motion')
+    expect(motion.querySelector('legend .pulse-supporter-lock')).not.toBeNull()
+    expect(studio(view).querySelector('[data-supporter-tiles="pairs"]')).toBeNull()
+  })
+
+  it('Motion sets the title and a moving wallpaper together, and a stored split shows until one is picked', async () => {
+    // A look saved apart earlier: the title moves (Calm) while Rain shows its still frame.
+    const view = await mount(active, { extra: { pulseWallpaper: { key: 'rain', seed: 2, scrim: 60, still: true } } })
+    const motion = () => view.host.querySelector<HTMLElement>('[data-supporter-motion]')!
+    expect(motion().querySelector('input:checked')).toBeNull()
+    expect(motion().querySelector('.pulse-supporter-row-hint')?.textContent).toContain('Set apart earlier')
+    await view.click('input[value="motion-still"]')
+    expect(motion().querySelector<HTMLInputElement>('input[value="motion-still"]')?.checked).toBe(true)
+    await view.click('input[value="motion-drift"]')
+    await view.press('Equip look')
+    // Lively moves the title's colours (drift) and lets Rain follow chat: its still frame goes.
+    expect(view.state.supporterPaintStyle).toEqual({ wave: 'aurora', sheen: 'glint' })
+    expect(view.state.pulseWallpaper).toEqual({ key: 'rain', seed: 2, scrim: 60 })
   })
 })

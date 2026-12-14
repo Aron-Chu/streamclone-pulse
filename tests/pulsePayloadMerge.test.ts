@@ -92,6 +92,15 @@ describe('mergePulsePayload', () => {
     expect(merged.fullRollups).toEqual(incoming.fullRollups)
   })
 
+  it('retains a new minute alongside cached history with an equally long older tail', () => {
+    const history = Array.from({length: 9}, (_, i) => ({offsetSeconds: i * 60, chatCount: 10, sevenTvEmoteCount: 2}))
+    const previous = basePayload({streamId: 'stream-a', fullRollups: history, rollups: history.slice(-1)})
+    const tick = basePayload({streamId: 'stream-a', fullRollups: history, rollups: [{...history[0]!, offsetSeconds: 540}]})
+    const merged = mergePulsePayload(previous, tick)
+    expect(merged.rollups.at(-1)?.offsetSeconds).toBe(540)
+    expect(layFullHistoryUnderPoll(merged, previous).rollups.at(-1)?.offsetSeconds).toBe(540)
+  })
+
   it('keeps the newer recent tail when a Full enrichment resolves late', () => {
     const previous = basePayload({
       streamId: 'stream-a',

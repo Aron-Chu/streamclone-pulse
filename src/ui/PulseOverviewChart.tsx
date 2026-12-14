@@ -1,3 +1,4 @@
+import { t } from './uiText.ts'
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { MouseEvent, PointerEvent as ReactPointerEvent, RefObject } from 'react'
 import { formatMomentClock, formatMomentOffset, reactionAnalyticalOffset } from '@streampulse/pulse-core'
@@ -2173,7 +2174,7 @@ function PulseOverviewChartImpl({
               fontWeight="800"
               textAnchor="middle"
             >
-              Viewers
+              {t('Viewers')}
             </text>
           </g>
         ) : null}
@@ -2538,7 +2539,7 @@ function PulseOverviewChartImpl({
           const x = plotXForIndex(tickIndex, n, PAD_LEFT, plotWidth)
           const isLast = tickIndex === n - 1
           const endOffset = offset > 0 ? offset : durationSeconds
-          const label = isLast && isLive ? 'Now' : formatMomentOffset(isLast ? endOffset : offset)
+          const label = isLast && isLive ? t('Now') : formatMomentOffset(isLast ? endOffset : offset)
           const insetX = isLast ? Math.min(x, width - PAD_RIGHT - 2) : x
           return (
             <text

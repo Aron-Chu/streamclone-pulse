@@ -36,6 +36,13 @@ import {
   validateExtensionAttributionBytes,
 } from './stage-extension-attribution.mjs'
 import { textContainsHostedApiOrigin } from './lib/hosted-api-origin.mjs'
+import {
+  EXTENSION_LOCALES,
+  MANIFEST_TEXT_LIMITS,
+  listLocaleFolders,
+  manifestEnglishText,
+  readLocaleMessages,
+} from './lib/manifest-messages.mjs'
 import { checkDeviceLinkBundles } from './lib/device-link-package.mjs'
 import { findStoreDeveloperMarkers } from './store-artifact-policy.mjs'
 import { evaluateReleaseNotesGate, resolveCiPackageProbe } from './lib/release-notes-gate.mjs'
@@ -84,6 +91,54 @@ function listAllDistFiles(dir, base = dir) {
   return out.sort((a, b) => a.localeCompare(b))
 }
 
+/**
+ * The store name and summary are __MSG_ references into dist/_locales (see
+ * scripts/lib/manifest-messages.mjs): English must read as the store listing,
+ * and every shipped language must define both within the store limits.
+ */
+function validateManifestLocales(manifest) {
+  const expectedName = 'StreamPulse: Twitch Chat Stats & Top Moments'
+  const localesDir = join(dist, '_locales')
+  if (manifest.default_locale !== 'en') {
+    fail(`manifest default_locale must be "en", got ${JSON.stringify(manifest.default_locale)}`)
+    return
+  }
+  let english
+  try {
+    english = manifestEnglishText(manifest, localesDir)
+  } catch (error) {
+    fail(`manifest name and description must resolve through _locales/en: ${error.message}`)
+    return
+  }
+  if (english.name !== expectedName) {
+    fail(`manifest name must be ${expectedName}, got ${JSON.stringify(english.name)}`)
+  } else {
+    ok(`REQUIRED: manifest name is ${expectedName}`)
+  }
+  const shipped = listLocaleFolders(localesDir)
+  const missing = EXTENSION_LOCALES.filter((locale) => !shipped.includes(locale))
+  const extra = shipped.filter((locale) => !EXTENSION_LOCALES.includes(locale))
+  if (missing.length || extra.length) {
+    fail(`_locales must hold exactly ${EXTENSION_LOCALES.join(', ')} (missing: ${missing.join(', ') || 'none'}; extra: ${extra.join(', ') || 'none'})`)
+    return
+  }
+  for (const locale of shipped) {
+    let messages
+    try {
+      messages = readLocaleMessages(localesDir, locale)
+    } catch (error) {
+      fail(`_locales/${locale}/messages.json does not parse: ${error.message}`)
+      continue
+    }
+    for (const [key, limit] of Object.entries(MANIFEST_TEXT_LIMITS)) {
+      const text = messages[key]
+      if (typeof text !== 'string' || text.trim() === '') fail(`_locales/${locale} has no ${key}`)
+      else if ([...text].length > limit) fail(`_locales/${locale} ${key} is ${[...text].length} characters, over ${limit}`)
+    }
+  }
+  ok(`REQUIRED: store name and summary in ${shipped.join(', ')}, within the store limits`)
+}
+
 function validateManifest(manifest, target) {
   if (manifest.manifest_version !== 3) {
     fail(`manifest_version must be 3, got ${manifest.manifest_version}`)
@@ -91,12 +146,7 @@ function validateManifest(manifest, target) {
     ok('REQUIRED: manifest_version is 3')
   }
 
-  const expectedName = 'StreamPulse: Twitch Chat Stats & Top Moments'
-  if (manifest.name !== expectedName) {
-    fail(`manifest name must be ${expectedName}, got ${JSON.stringify(manifest.name)}`)
-  } else {
-    ok(`REQUIRED: manifest name is ${expectedName}`)
-  }
+  validateManifestLocales(manifest)
 
   const expected = loadManifestForTarget(target)
   if (manifest.version !== expected.version) {

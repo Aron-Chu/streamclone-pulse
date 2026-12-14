@@ -3,6 +3,10 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LiveHeatPoint } from '@streampulse/pulse-core'
+import { HOSTED_CHUNK_FILES } from '../src/background/injectChunk.ts'
+import type { AwayCardProps } from '../src/shared/awayCardContract.ts'
+import { parseBackgroundRequest } from '../src/shared/parseBackgroundRequest.ts'
+import { AwayCard } from '../src/ui/AwayCard.tsx'
 import { Overlay } from '../src/ui/Overlay.tsx'
 import { awayDurationText, momentsWhileAway } from '../src/ui/awayNote.ts'
 import liveReady from './e2e/fixtures/api/pulse-live-ready.json'
@@ -13,7 +17,9 @@ import type { TwitchPageContext } from '../src/content/twitch.ts'
 /**
  * While you were away: after the tab was hidden 5+ minutes on a live channel,
  * the Chat tab shows one note above the chat box with the moments missed,
- * read from the payload the live poll fetched on coming back.
+ * read from the payload the live poll fetched on coming back. The card is its
+ * own script (content/away-card.js); with more than one moment it opens into
+ * them (away card board ★E1, 11 Dec).
  */
 
 vi.mock('../src/content/bridge.ts', () => ({
@@ -41,6 +47,8 @@ describe('the moments missed', () => {
     const found = momentsWhileAway([at(3000, 90), at(3700, 40), at(4100, 80), at(4500, 99, true), at(4800, 99)], 3600, 4600)
     expect(found?.count).toBe(2)
     expect(found?.top.offsetSeconds).toBe(4100)
+    // All of them for the card's list, the biggest first.
+    expect(found?.moments.map(point => point.offsetSeconds)).toEqual([4100, 3700])
   })
 
   it('has nothing to say when no moment happened in that time', () => {
@@ -92,6 +100,8 @@ describe('Overlay While you were away', () => {
       storage: { sync, local: sync, session: sync, onChanged: { addListener: vi.fn(), removeListener: vi.fn() } },
     })
     vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+    // content/away-card.js, as if the worker had injected it.
+    globalThis.__pulseAwayCard = AwayCard
     visibility = 'visible'
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibility })
     nowMs = Date.UTC(2026, 10, 26, 2)
@@ -104,6 +114,8 @@ describe('Overlay While you were away', () => {
   afterEach(() => {
     act(() => root.unmount())
     node.remove()
+    delete globalThis.__pulseAwayCard
+    delete globalThis.__pulseAwayCardHost
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
@@ -143,6 +155,11 @@ describe('Overlay While you were away', () => {
   }
 
   const note = () => node.querySelector('[data-away-note="true"]')
+  /** Opens the card's list, then See them in Pulse. */
+  async function openPulse(): Promise<void> {
+    await act(async () => { (node.querySelector('.pulse-mini-dock-main') as HTMLButtonElement).click() })
+    await act(async () => { (node.querySelector('.pulse-awaycard-more') as HTMLButtonElement).click() })
+  }
   const status = () => node.querySelector('[role="status"]')?.textContent
 
   it('shows the moments missed above the chat box, once the poll on coming back lands', async () => {
@@ -154,10 +171,14 @@ describe('Overlay While you were away', () => {
     expect(note()).toBeNull()
     await render({ onChatNoteChange, payload: back })
     expect(note()?.textContent).toContain('While you were away · 18 min')
-    // Time first, as the mini dock's line: a narrow chat cuts the emote, not the time.
-    expect(note()?.querySelector('.pulse-mini-moment-detail > .pulse-mini-moment-time')).not.toBeNull()
-    expect(note()?.textContent).toMatch(/ · biggest of 2 · OMEGALUL$/)
-    expect(node.querySelector('.pulse-mini-dock-main')?.getAttribute('aria-label')).toMatch(/^Open in Pulse\. While you were away, 18 min: 2 moments, biggest at .+, led by OMEGALUL\.$/)
+    // How many, then how long ago the biggest was; the emote is its picture, never its name.
+    expect(note()?.querySelector('.pulse-mini-moment-detail')?.textContent).toMatch(/^2 moments · biggest (about )?\d+m ago$/)
+    expect(node.querySelector('.pulse-awaycard-face img')?.getAttribute('alt')).toBe('OMEGALUL')
+    expect(node.querySelector('.pulse-mini-dock-main')?.textContent).not.toMatch(/OMEGALUL|KEKW/)
+    // With two, the card opens into them rather than into Pulse.
+    const head = node.querySelector('.pulse-mini-dock-main')
+    expect(head?.getAttribute('aria-label')).toMatch(/^While you were away, 18 min: 2 moments, biggest at .+, led by OMEGALUL\.$/)
+    expect(head?.getAttribute('aria-expanded')).toBe('false')
     expect(onChatNoteChange).toHaveBeenLastCalledWith(true)
   })
 
@@ -181,13 +202,13 @@ describe('Overlay While you were away', () => {
     expect(onChatNoteChange).toHaveBeenLastCalledWith(false, true)
   })
 
-  it('opens Pulse from the note, which closes it', async () => {
+  it('opens Pulse from the list in the card, which closes it', async () => {
     const onSidebarTabChange = vi.fn()
     const onChatNoteChange = vi.fn()
     await render({ onSidebarTabChange, onChatNoteChange })
     await away(18)
     await render({ onSidebarTabChange, onChatNoteChange, payload: back })
-    await act(async () => { (node.querySelector('.pulse-mini-dock-main') as HTMLButtonElement).click() })
+    await openPulse()
     expect(onSidebarTabChange).toHaveBeenCalledWith('pulse', 'user')
     await render({ onSidebarTabChange, onChatNoteChange, payload: back, sidebarTab: 'pulse' })
     expect(note()).toBeNull()
@@ -204,7 +225,7 @@ describe('Overlay While you were away', () => {
     await render({ onSidebarTabChange, onOverlayModeChange, overlayMode: 'mini' })
     await away(18)
     await render({ onSidebarTabChange, onOverlayModeChange, overlayMode: 'mini', payload: back })
-    await act(async () => { (node.querySelector('.pulse-mini-dock-main') as HTMLButtonElement).click() })
+    await openPulse()
     expect(onSidebarTabChange).toHaveBeenCalledWith('pulse', 'user')
     expect(onOverlayModeChange).not.toHaveBeenCalledWith('mini')
     await render({ onSidebarTabChange, onOverlayModeChange, overlayMode: 'mini', payload: back, sidebarTab: 'pulse' })
@@ -231,7 +252,21 @@ describe('Overlay While you were away', () => {
     await render({ payload: before })
     await away(18)
     await render({ payload: moved })
-    expect(note()?.textContent).toMatch(/ · 1 moment · KEKW$/)
+    // One moment: when it was and its chat/min, its emote a picture.
+    expect(note()?.querySelector('.pulse-mini-moment-detail')?.textContent).toMatch(/^(about )?\d+m ago · 140 chat\/min$/)
+    expect(node.querySelector('.pulse-awaycard-face img')?.getAttribute('alt')).toBe('KEKW')
+    expect(node.querySelector('.pulse-mini-dock-main')?.getAttribute('aria-label')).toMatch(/^Open in Pulse\. While you were away, 18 min: 1 moment, at .+, led by KEKW\.$/)
+  })
+
+  it('closes, leaving chat clear, when its script will not load', async () => {
+    delete globalThis.__pulseAwayCard
+    const onChatNoteChange = vi.fn()
+    await render({ onChatNoteChange })
+    await away(18)
+    await render({ onChatNoteChange, payload: back })
+    expect(note()).toBeNull()
+    expect(onChatNoteChange).toHaveBeenCalledWith(true)
+    expect(onChatNoteChange).toHaveBeenLastCalledWith(false, false)
   })
 
   it('says nothing after a short glance away, or when nothing happened', async () => {
@@ -255,5 +290,163 @@ describe('Overlay While you were away', () => {
     await away(18)
     await render({ payload: back, sidebarTab: 'pulse' })
     expect(note()).toBeNull()
+  })
+})
+
+const emote = (name: string) => ({ ...peak.topEmotes![0], name })
+/** A moment with 312 chat/min, led by `name`, or with no emote. */
+function moment(offsetSeconds: number, name?: string, chatCount = 312): LiveHeatPoint {
+  return { ...at(offsetSeconds), chatCount, topEmotes: name ? [emote(name)] : [] }
+}
+
+describe('the away card', () => {
+  let node: HTMLDivElement
+  let root: Root
+  let sized: (() => void) | undefined
+
+  beforeEach(() => {
+    sized = undefined
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: () => void) { sized = callback }
+      observe() {}
+      disconnect() {}
+    })
+    node = document.createElement('div')
+    document.body.append(node)
+    root = createRoot(node)
+  })
+
+  afterEach(() => {
+    act(() => root.unmount())
+    node.remove()
+    vi.unstubAllGlobals()
+  })
+
+  async function card(moments: LiveHeatPoint[], props: Partial<AwayCardProps> = {}): Promise<void> {
+    await act(async () => {
+      root.render(
+        <AwayCard
+          note={{ awayMinutes: 18, count: moments.length, top: moments[0], moments }}
+          nowOffset={4700}
+          backendUrl="https://api.streampulse.stream"
+          onOpen={() => undefined}
+          onDismiss={() => undefined}
+          {...props}
+        />,
+      )
+    })
+  }
+  const head = () => node.querySelector('.pulse-mini-dock-main') as HTMLButtonElement
+  const rows = () => [...node.querySelectorAll<HTMLButtonElement>('.pulse-awaycard-row')]
+  const list = () => node.querySelector('.pulse-awaycard-list')
+
+  it('opens into its moments, biggest first: each row the emote picture, when, and chat/min', async () => {
+    const onOpen = vi.fn()
+    await card([moment(4380, 'OMEGALUL'), moment(3960, 'KEKW', 120)], { onOpen })
+    // Closed: the list is out of reach.
+    expect(list()?.hasAttribute('inert')).toBe(true)
+    await act(async () => { head().click() })
+    expect(head().getAttribute('aria-expanded')).toBe('true')
+    expect(head().getAttribute('aria-controls')).toBe(list()?.id)
+    expect(node.querySelector('.pulse-awaycard')?.classList.contains('pulse-awaycard-open')).toBe(true)
+    expect(list()?.hasAttribute('inert')).toBe(false)
+    expect(rows()).toHaveLength(2)
+    expect(rows().map(row => row.querySelector('img')?.getAttribute('alt'))).toEqual(['OMEGALUL', 'KEKW'])
+    expect(rows().map(row => row.textContent)).toEqual([
+      expect.stringMatching(/^(about )?\d+m ago · 312 chat\/min$/),
+      expect.stringMatching(/^(about )?\d+m ago · 120 chat\/min$/),
+    ])
+    expect(rows()[0].getAttribute('aria-label')).toMatch(/^Jump in player to the moment at .+, led by OMEGALUL, 312 chat\/min$/)
+    expect(node.querySelector('.pulse-awaycard-more')?.textContent).toBe('See them in Pulse ›')
+    await act(async () => { (node.querySelector('.pulse-awaycard-more') as HTMLButtonElement).click() })
+    expect(onOpen).toHaveBeenCalledTimes(1)
+  })
+
+  it('closes its list on Esc, with focus back on the card', async () => {
+    await card([moment(4380, 'OMEGALUL'), moment(3960, 'KEKW')])
+    await act(async () => { head().click() })
+    rows()[1].focus()
+    await act(async () => { rows()[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+    expect(head().getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(head())
+  })
+
+  it('plays a row with the panel\'s Jump, and a failed one offers Open in the Hub under it', async () => {
+    const onJump = vi.fn(async () => ({ ok: false, text: 'Couldn’t jump · Try again' }))
+    const onAnalytics = vi.fn()
+    const moments = [moment(4380, 'OMEGALUL'), moment(3960, 'KEKW')]
+    await card(moments, { onJump, onAnalytics, jumpLabel: 'Jump in VOD' })
+    await act(async () => { head().click() })
+    expect(rows()[1].getAttribute('aria-label')).toMatch(/^Jump in VOD to the moment at /)
+    await act(async () => { rows()[1].click() })
+    expect(onJump).toHaveBeenCalledWith(moments[1])
+    const second = node.querySelectorAll('.pulse-awaycard-rows > li')[1]
+    expect(second.querySelector('.pulse-mini-note.pulse-note-warn')?.textContent).toBe('Couldn’t jump · Try again')
+    expect([...node.querySelectorAll('[role="status"]')].map(el => el.textContent)).toContain('Couldn’t jump · Try again')
+    await act(async () => { (second.querySelector('.pulse-mini-note-link') as HTMLButtonElement).click() })
+    expect(onAnalytics).toHaveBeenCalledWith(moments[1])
+  })
+
+  it('moves focus from Open in the Hub to its row as the note goes; tooltips leave the emote name out', async () => {
+    vi.useFakeTimers()
+    try {
+      const onJump = vi.fn(async () => ({ ok: false, text: 'Couldn’t jump · Try again' }))
+      await card([moment(4380, 'OMEGALUL'), moment(3960, 'KEKW')], { onJump, onAnalytics: () => undefined })
+      await act(async () => { head().click() })
+      expect(rows()[0].getAttribute('aria-label')).toContain('led by OMEGALUL')
+      expect(rows()[0].title).not.toContain('OMEGALUL')
+      expect(head().title).not.toContain('OMEGALUL')
+      await act(async () => { rows()[1].click() })
+      node.querySelector<HTMLButtonElement>('.pulse-mini-note-link')!.focus()
+      await act(async () => { vi.advanceTimersByTime(5000) })
+      expect(node.querySelector('.pulse-mini-note-link')).toBeNull()
+      expect(document.activeElement).toBe(rows()[1])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('with one moment, opens Pulse and plays it from its own button; no emote shows the logo and the kind', async () => {
+    const onOpen = vi.fn()
+    const onJump = vi.fn(async () => ({ ok: true, text: 'Jumped to 1:13:00' }))
+    const only = moment(4380)
+    await card([only], { onOpen, onJump })
+    expect(list()).toBeNull()
+    expect(head().hasAttribute('aria-expanded')).toBe(false)
+    expect(head().getAttribute('aria-label')).toMatch(/^Open in Pulse\. While you were away, 18 min: 1 moment, at [^,]+\.$/)
+    expect(head().querySelector('.pulse-mini-brand-mark')).not.toBeNull()
+    expect(node.querySelector('.pulse-mini-moment-detail')?.textContent).toMatch(/^(about )?\d+m ago · Chat spike · 312 chat\/min$/)
+    expect(node.querySelector('.pulse-mini-moment-detail span[style]')?.textContent).toBe('Chat spike')
+    await act(async () => { head().click() })
+    expect(onOpen).toHaveBeenCalledTimes(1)
+    const play = node.querySelector('.pulse-mini-jump') as HTMLButtonElement
+    expect(play.getAttribute('aria-label')).toMatch(/^Jump in player to the moment at .+, 312 chat\/min$/)
+    await act(async () => { play.click() })
+    expect(onJump).toHaveBeenCalledWith(only)
+    expect(node.querySelector('.pulse-awaycard > .pulse-mini-note-row .pulse-mini-note')?.textContent).toBe('Jumped to 1:13:00')
+    expect(node.querySelector('.pulse-awaycard')!.classList.contains('pulse-mini-dock-noted')).toBe(true)
+  })
+
+  it('lists four and leaves the rest to Pulse', async () => {
+    await card(Array.from({ length: 6 }, (_, i) => moment(4400 - i * 100, `E${i}`)))
+    await act(async () => { head().click() })
+    expect(rows()).toHaveLength(4)
+    expect(node.querySelector('.pulse-awaycard-more')?.textContent).toBe('See all 6 in Pulse ›2 more')
+  })
+
+  it('says its height with its margins, so the strip over chat grows with the list', async () => {
+    const onHeight = vi.fn()
+    await card([moment(4380, 'OMEGALUL'), moment(3960, 'KEKW')], { onHeight })
+    Object.defineProperty(node.querySelector('.pulse-awaycard'), 'offsetHeight', { configurable: true, value: 180 })
+    sized?.()
+    expect(onHeight).toHaveBeenLastCalledWith(192)
+  })
+})
+
+describe('the away card script', () => {
+  it('is a fixed file the worker injects on an exact, empty message', () => {
+    expect(HOSTED_CHUNK_FILES.AWAY_CARD_SCRIPT).toBe('content/away-card.js')
+    expect(parseBackgroundRequest({ type: 'AWAY_CARD_SCRIPT' })).toEqual({ type: 'AWAY_CARD_SCRIPT' })
+    expect(parseBackgroundRequest({ type: 'AWAY_CARD_SCRIPT', file: 'content/other.js' })).toBeNull()
   })
 })

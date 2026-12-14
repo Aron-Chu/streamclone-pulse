@@ -76,14 +76,14 @@ test('a save keeps the frame its tab held; My Moments shows it, and Settings can
   await expect(withClock.locator('.pulse-mm-none')).toHaveText('No picture')
   await expect(withClock.locator('.pulse-mm-t')).toHaveText(/33:20$/)
   // One frame size either way, so titles line up, and the time chip in the same corner.
-  const frameBox = async (card: typeof withClock) => (await card.locator('.pulse-mm-ch').boundingBox())!
-  const corner = async (card: typeof withClock) => {
-    const frame = await frameBox(card)
-    const chip = (await card.locator('.pulse-mm-t').boundingBox())!
-    return [frame.x + frame.width - chip.x - chip.width, frame.y + frame.height - chip.y - chip.height]
-  }
-  const [picture, clock] = [await frameBox(withPicture), await frameBox(withClock)]
-  const [pictureCorner, clockCorner] = [await corner(withPicture), await corner(withClock)]
+  // Frame and chip move together during the entrance. Measure a pair in the same paint.
+  const geometry = (card: typeof withClock) => card.evaluate(el => {
+    const frame = el.querySelector('.pulse-mm-ch')!.getBoundingClientRect()
+    const chip = el.querySelector('.pulse-mm-t')!.getBoundingClientRect()
+    return { width: frame.width, height: frame.height, corner: [frame.right - chip.right, frame.bottom - chip.bottom] }
+  })
+  const [picture, clock] = await Promise.all([geometry(withPicture), geometry(withClock)])
+  const [pictureCorner, clockCorner] = [picture.corner, clock.corner]
   expect(Math.abs(pictureCorner[0]! - clockCorner[0]!)).toBeLessThanOrEqual(1)
   expect(Math.abs(pictureCorner[1]! - clockCorner[1]!)).toBeLessThanOrEqual(1)
   expect(Math.abs(picture.width - clock.width)).toBeLessThanOrEqual(1)

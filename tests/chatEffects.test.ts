@@ -3,10 +3,12 @@ import {
   CHAT_EFFECT_COLOURS,
   CHAT_EFFECTS_KEY,
   DEFAULT_CHAT_EFFECTS,
+  chatEffectsMode,
   getChatEffectsEnabled,
+  getChatEffectsMode,
   parseChatEffect,
   readChatEffectPrefix,
-  setChatEffectsEnabled,
+  setChatEffectsMode,
 } from '../src/shared/chatEffects.ts'
 
 describe('chat effects: the prefix', () => {
@@ -84,9 +86,27 @@ describe('chat effects: the setting', () => {
     expect(await getChatEffectsEnabled()).toBe(true)
   })
 
-  it('saves to its own key', async () => {
+  it('reads All, Colours only or Off from the one key, so 0.3.0 saves keep meaning what they did', async () => {
+    expect(chatEffectsMode(undefined)).toBe('all')
+    expect(chatEffectsMode(true)).toBe('all')
+    expect(chatEffectsMode('colours')).toBe('colours')
+    expect(chatEffectsMode(false)).toBe('off')
+    expect(chatEffectsMode('something else')).toBe('all')
+    stubSync({ [CHAT_EFFECTS_KEY]: 'colours' })
+    expect(await getChatEffectsMode()).toBe('colours')
+    // The worker registers the script for Colours only too.
+    expect(await getChatEffectsEnabled()).toBe(true)
+    stubSync({}, true)
+    expect(await getChatEffectsMode()).toBe('all')
+  })
+
+  it('saves to its own key: true for All, the word for Colours only, false for Off', async () => {
     const set = stubSync({})
-    await setChatEffectsEnabled(false)
-    expect(set).toHaveBeenCalledWith({ chatEffectsEnabled: false })
+    await setChatEffectsMode('off')
+    expect(set).toHaveBeenLastCalledWith({ chatEffectsEnabled: false })
+    await setChatEffectsMode('colours')
+    expect(set).toHaveBeenLastCalledWith({ chatEffectsEnabled: 'colours' })
+    await setChatEffectsMode('all')
+    expect(set).toHaveBeenLastCalledWith({ chatEffectsEnabled: true })
   })
 })

@@ -71,6 +71,50 @@ function runtime(extra: object = {}) {
   return { change: (changes: Record<string, unknown>) => act(async () => changed(changes)), local }
 }
 
+describe('historical clip handoff', () => {
+  const clip = () => host.querySelector<HTMLButtonElement>('.pulse-sel-clip')
+  beforeEach(() => { vi.mocked(sendBackgroundMessage).mockResolvedValue({ type: 'CLIP_REPLAY', ok: true }) })
+  it('opens a Top Moment at the corrected replay time with no save', async () => {
+    const open = vi.fn()
+    vi.stubGlobal('open', open)
+    await card({ vodId: '456', vodOriginDeltaSeconds: 15 })
+    await press(clip())
+    expect(open).not.toHaveBeenCalled()
+    expect(bookmarkCalls()).toEqual([{ type: 'CLIP_REPLAY', login: 'xqc', vodId: '456', seconds: 105 }])
+  })
+  it('uses the locked minute and resolves a live archive only on click', async () => {
+    const open = vi.fn()
+    vi.stubGlobal('open', open)
+    const resolveVodId = vi.fn(async () => '789')
+    await panel(<ChartMinuteInspectCard rollup={{ offsetSeconds: 300, chatCount: 12, totalEmoteCount: 3, topEmotes: [] }} backendUrl={API} jumpLabel="Jump in player" viewerUnavailableDetail="" onJump={() => undefined} />, { resolveVodId })
+    expect(resolveVodId).not.toHaveBeenCalled()
+    await press(clip())
+    expect(open).not.toHaveBeenCalled()
+    expect(sendBackgroundMessage).toHaveBeenCalledWith({ type: 'CLIP_REPLAY', login: 'xqc', vodId: '789', seconds: 300 })
+  })
+  it('does not substitute live playback when the archive or alignment is unusable', async () => {
+    const open = vi.fn()
+    vi.stubGlobal('open', open)
+    for (const context of [{}, {vodId: 'xxx'}, {vodId: '123', vodOriginDeltaSeconds: 150}, {vodId: '123', vodOriginDeltaSeconds: NaN}]) {
+      await card(context)
+      await press(clip())
+      expect(toast()?.textContent).toContain('No replay')
+    }
+    expect(open).not.toHaveBeenCalled()
+  })
+  it('discards late archive discovery after switching streams', async () => {
+    const open = vi.fn()
+    vi.stubGlobal('open', open)
+    let done!: (id: string) => void
+    await card({resolveVodId: () => new Promise<string>(resolve => { done = resolve })})
+    await press(clip())
+    await card({streamId: 'other'})
+    await act(async () => { done('123') })
+    expect(open).not.toHaveBeenCalled()
+    expect(sendBackgroundMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'CLIP_REPLAY' }))
+  })
+})
+
 describe('matchBookmark', () => {
   const at = (id: string, offsetSeconds: number) => ({ ...item, id, offsetSeconds }) as PulseBookmark
   it('keeps a moment its save within 90 s, nearest first', () => {
@@ -144,6 +188,9 @@ it('shows only the worker-issued review offer, dismisses it and does not restore
   expect(link.getAttribute('rel')).toBe('noopener noreferrer')
   expect(link.getAttribute('href')).toContain('chromewebstore.google.com/detail/streampulse/')
   await press(invitation.querySelector('button'))
+  // It fades out of the way (EXIT_MS), then goes.
+  expect(host.querySelector('.pulse-review-request.pulse-exit')).not.toBeNull()
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, EXIT_MS + 20)) })
   expect(host.querySelector('.pulse-review-request')).toBeNull()
   await act(async () => root.unmount())
   root = createRoot(host)
@@ -499,6 +546,22 @@ it('says once that a save on this device syncs after sign-in', async () => {
   expect(host.querySelector('[role="alert"]')).toBeNull()
 })
 
+it.each([true, false])('tells a private-window viewer that nothing is kept there, with no button (sign-in compiled on: %s)', async on => {
+  signIn.on = on
+  runtime({ extension: { inIncognitoContext: true } })
+  // The worker lists none from a private window and refuses its saves.
+  vi.mocked(sendBackgroundMessage).mockImplementation(async request =>
+    request.type === 'LIST_BOOKMARKS' ? { type: 'BOOKMARKS', items: [] } : { error: 'private_window_no_bookmarks' })
+  await card()
+  expect(bookmark()?.getAttribute('data-moment-save-state')).toBe('ready')
+  await press(bookmark())
+  expect(calls('SAVE_BOOKMARK')).toHaveLength(1)
+  expect(toast()?.getAttribute('role')).toBe('alert')
+  expect(host.querySelector('.pulse-bookmark-toast-text')?.textContent).toBe('Private windows keep no bookmarks.')
+  expect(host.querySelector('[data-moment-action="connect-account"]')).toBeNull()
+  expect(host.textContent).not.toMatch(/Sign in|Pulse account|Connect/)
+})
+
 describe('with Sign in with Twitch compiled off (every store build today)', () => {
   beforeEach(() => { signIn.on = false })
 
@@ -512,17 +575,6 @@ describe('with Sign in with Twitch compiled off (every store build today)', () =
     await press(bookmark())
     expect(toast()?.textContent).toContain('Saved at 0:02:00')
     expect(host.textContent).not.toMatch(/Sign in|Pulse account|Connect/)
-  })
-
-  it('tells a private-window viewer that nothing is kept there, with no button', async () => {
-    runtime({ extension: { inIncognitoContext: true } })
-    vi.mocked(sendBackgroundMessage).mockResolvedValue({ error: 'account_authorization_required' })
-    await card()
-    await press(bookmark())
-    expect(toast()?.getAttribute('role')).toBe('alert')
-    expect(host.querySelector('.pulse-bookmark-toast-text')?.textContent).toBe('Private windows keep no bookmarks.')
-    expect(host.querySelector('[data-moment-action="connect-account"]')).toBeNull()
-    expect(host.textContent).not.toMatch(/Pulse account|Connect/)
   })
 
   it('sends an invited tester whose link lapsed to settings to reconnect', async () => {

@@ -117,6 +117,20 @@ describe('isSenderAuthorizedForMessage', () => {
     expect(isSenderAuthorizedForMessage('GET_PULSE', undefined, directory, extensionId)).toBe(false)
   })
 
+  it('lets Across Twitch\'s Busiest tab read the hub from a Twitch top frame, and still from an extension page (8 Dec)', () => {
+    expect(MESSAGE_SENDER_SCOPE.HUB_SNAPSHOT).toBe('twitch-any')
+    expect(isSenderAuthorizedForMessage('HUB_SNAPSHOT', undefined, twitchTab, extensionId)).toBe(true)
+    expect(isSenderAuthorizedForMessage('HUB_SNAPSHOT', undefined, { id: extensionId, frameId: 0, tab: { url: 'https://www.twitch.tv/directory' } }, extensionId)).toBe(true)
+    expect(isSenderAuthorizedForMessage('HUB_SNAPSHOT', undefined, optionsPage, extensionId)).toBe(true)
+    // Not from a page that is not Twitch, a Twitch sub-frame, another extension, or a Twitch subdomain.
+    for (const sender of [
+      { id: extensionId, frameId: 0, tab: { url: 'https://example.com/xqc' } },
+      { ...twitchTab, frameId: 1 },
+      { ...twitchTab, id: 'other' },
+      { id: extensionId, frameId: 0, tab: { url: 'https://clips.twitch.tv/abc' } },
+    ]) expect(isSenderAuthorizedForMessage('HUB_SNAPSHOT', undefined, sender, extensionId)).toBe(false)
+  })
+
   it('binds VOD clip, bookmark and past-stream requests to the exact top-frame video', () => {
     const vod = { id: extensionId, frameId: 0, tab: { url: 'https://www.twitch.tv/videos/123?t=2m' } }
     for (const type of ['GET_CLIP', 'LIST_BOOKMARKS', 'SAVE_BOOKMARK', 'REMOVE_BOOKMARK', 'LIST_PAST_VODS', 'MOMENT_MINUTE', 'CHANNEL_HISTORY', 'KEPT_PICTURES']) {

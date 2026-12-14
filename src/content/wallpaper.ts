@@ -1,4 +1,5 @@
-import { wallpaperApi } from '../supporter/wallpaper/index.ts'
+import type { BackgroundRequest } from '../shared/messages.ts'
+import { askForCityWith, wallpaperApi } from '../supporter/wallpaper/index.ts'
 
 /**
  * Entry of `content/wallpaper.js` (src/shared/wallpaperContract.ts). The
@@ -6,4 +7,8 @@ import { wallpaperApi } from '../supporter/wallpaper/index.ts'
  * a wallpaper; it registers the engine and draws nothing by itself.
  */
 // Checked by shape: a page element named __pulseWallpaper can show through window's named access.
-if (typeof globalThis.__pulseWallpaper?.paint !== 'function') globalThis.__pulseWallpaper = wallpaperApi
+if (typeof globalThis.__pulseWallpaper?.paint !== 'function') {
+  globalThis.__pulseWallpaper = wallpaperApi
+  // Emote City's drawing is its own script (content/wallpaper-city.js), asked for the first time it draws.
+  askForCityWith(() => chrome.runtime.sendMessage({ type: 'WALLPAPER_CITY_SCRIPT' } satisfies BackgroundRequest))
+}

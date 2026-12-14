@@ -6,9 +6,7 @@ import { StreamPulsePage } from '../src/options/settingsPage.tsx'
 import { resetSupporterAppearanceForTests } from '../src/ui/useSupporterAppearance.ts'
 import { described } from './helpers/pageRows.tsx'
 
-// The private feedback form is off at launch (D19), so "Send feedback" makes no
-// privacy promise. This file flips FEEDBACK_FORM_LIVE on, as the release after
-// the form opens will, and checks the hint then says it is private.
+// The separate portal form flag must not change the native submission promise.
 vi.mock('../src/shared/feedbackPolicy.ts', async importOriginal => ({
   ...await importOriginal<typeof import('../src/shared/feedbackPolicy.ts')>(),
   FEEDBACK_FORM_LIVE: true,
@@ -56,8 +54,8 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-describe('with FEEDBACK_FORM_LIVE on, Updates & help says feedback is private', () => {
-  it('shows "Private to the team" under Send feedback, as its description', async () => {
+describe('with the separate portal form on', () => {
+  it('keeps the native form and its neutral wording', async () => {
     window.history.replaceState(null, '', '/options/index.html#updates')
     const host = document.createElement('div')
     document.body.append(host)
@@ -66,9 +64,9 @@ describe('with FEEDBACK_FORM_LIVE on, Updates & help says feedback is private', 
     for (let k = 0; k < 4; k++) await act(async () => { await Promise.resolve() })
     unmount = () => { act(() => root.unmount()); host.remove() }
 
-    const feedback = host.querySelector<HTMLAnchorElement>('.pulse-sw-page a[data-sw-row="feedback"]')!
-    expect(document.getElementById(feedback.getAttribute('aria-labelledby') ?? '')?.textContent).toBe('Send feedback (opens in a new tab)')
-    expect(described(feedback)).toBe('Private to the team')
+    const feedback = host.querySelector<HTMLButtonElement>('.pulse-sw-page button[data-sw-row="feedback"]')!
+    expect(feedback.getAttribute('aria-label')).toBe('Send feedback')
+    expect(feedback.textContent).toContain('Ideas or problems')
     // Discord stays a public link row either way.
     expect(described(host.querySelector<HTMLAnchorElement>('.pulse-sw-page a[data-sw-row="discord"]')!)).toBe('Public server')
   })

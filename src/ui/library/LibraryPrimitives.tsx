@@ -1,3 +1,4 @@
+import { t } from '../uiText.ts'
 import { formatSavedAt } from '@streampulse/pulse-core'
 import { PulseThemedSelect } from '../PulseThemedSelect.tsx'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
@@ -50,7 +51,7 @@ export function LibraryDialog({ title, children, onClose, canClose = true, bare 
   return <dialog ref={ref} className={`pl-dialog pl-library${className ? ` ${className}` : ''}${closing ? ' pl-closing' : ''}`} aria-labelledby={bare ? undefined : id} aria-label={bare ? title : undefined}
     onCancel={event => { event.preventDefault(); if (canClose) closeRef.current() }}>
     {bare ? null : <div className="pl-row pl-between"><h2 id={id}>{title}</h2>
-      <button className="pl-button" type="button" disabled={!canClose} onClick={onClose} aria-label={`Close ${title}`}>Close</button></div>}
+      <button className="pl-button" type="button" disabled={!canClose} onClick={onClose} aria-label={`Close ${title}`}>{t('Close')}</button></div>}
     {children}
   </dialog>
 }
@@ -84,7 +85,7 @@ export function MomentEditor({ moment, personalWorkspace = false, collections, s
       {!supporter ? <p className="pl-muted">Existing collections remain readable. Creating or changing collections requires Supporter.</p> : null}</> : null}
       {error ? <p role="alert" className="pl-error">{error}</p> : null}
       <div className="pl-row"><button className="pl-button pl-primary" disabled={busy || !!validation} type="submit">{busy ? 'Saving…' : 'Save changes'}</button>
-        <button className="pl-button" disabled={busy} type="button" onClick={close}>Cancel</button></div>
+        <button className="pl-button" disabled={busy} type="button" onClick={close}>{t('Cancel')}</button></div>
     </form>
   </LibraryDialog>
 }
@@ -130,10 +131,10 @@ export function MomentListItem({ moment, personalWorkspace = false, analyticsOri
   const framed = !!safePresentationUrl(presentation?.image?.url) && sampled !== undefined && Number.isFinite(sampled) && sampled >= 0
   const media = minute && presentation?.emote ? { ...presentation, emote: undefined } : presentation
   const more = [
-    replay.main !== 'preview' && onPreview ? <button key="preview" type="button" className="pl-button" onClick={() => onPreview(moment)} aria-label={`Preview: ${moment.title}`}><LibraryIcon name="preview" />Preview</button> : null,
+    replay.main !== 'preview' && onPreview ? <button key="preview" type="button" className="pl-button" onClick={() => onPreview(moment)} aria-label={`Preview: ${moment.title}`}><LibraryIcon name="preview" />{t('Preview')}</button> : null,
     tryUrl ? <a key="try" className="pl-button" href={tryUrl} target="_blank" rel="noopener noreferrer" onClick={() => onOpenLink?.(moment)} aria-label={`Try the replay: ${moment.title} (new tab)`}>Try the replay ↗</a> : null,
     saved ? <button key="note" type="button" className="pl-button" disabled={busy} onClick={() => onEdit(moment)} aria-label={`${moment.note ? 'Edit note' : 'Add note'}: ${moment.title}`}>{moment.note ? 'Edit note' : 'Add note'}</button> : null,
-    analytics ? <a key="analytics" className="pl-button" href={analytics} target="_blank" rel="noopener noreferrer" aria-label={`Open analytics for ${moment.title} (new tab)`}>Analytics</a> : null,
+    analytics ? <a key="analytics" className="pl-button" href={analytics} target="_blank" rel="noopener noreferrer" aria-label={`Open in the Hub: ${moment.title} (new tab)`}>Hub</a> : null,
   ].filter(Boolean)
   // The fold collapses a grid row around a clip with no padding of its own, so
   // the row's padding folds with it. A closing row is out of reach: no pointer,
@@ -155,7 +156,7 @@ export function MomentListItem({ moment, personalWorkspace = false, analyticsOri
       {/* The buttons are the row's own grid item: beside the picture under the text, or the row's whole width in a narrow window. */}
       <div className="pl-row pl-actions" role="group" aria-label={`Actions for ${moment.title}`}>
         {replay.main === 'watch' && url ? <a className="pl-button pl-watch" href={url} target="_blank" rel="noopener noreferrer" onClick={() => onOpenLink?.(moment)} aria-label={`Watch: ${moment.title} (new tab)`}><LibraryIcon name="play" />Watch</a>
-          : replay.main === 'preview' && onPreview ? <button className="pl-button" type="button" onClick={() => onPreview(moment)} aria-label={`Preview: ${moment.title}`}><LibraryIcon name="preview" />Preview</button>
+          : replay.main === 'preview' && onPreview ? <button className="pl-button" type="button" onClick={() => onPreview(moment)} aria-label={`Preview: ${moment.title}`}><LibraryIcon name="preview" />{t('Preview')}</button>
             : replay.main === 'channel' ? <a className="pl-button" href={`https://www.twitch.tv/${moment.channel}`} target="_blank" rel="noopener noreferrer" aria-label={`Open channel: ${moment.channel} (new tab)`}>Open channel</a> : null}
         {saved ? null : <MomentSaveButton moment={moment} busy={busy} onSave={onSave} />}
         {onRemove ? <button type="button" className="pl-button pl-quiet pl-icon-button" disabled={busy} onClick={() => onRemove(moment)}
@@ -191,15 +192,15 @@ export function DeviceSaveItem({ moment, analyticsOrigin = DEFAULT_WEB_ANALYTICS
   return <li className="pl-moment pl-moment-device" data-moment-id={moment.id} data-device-save="true" data-replay={replay.tone} data-arrive={arrived || undefined}>
     <div className="pl-moment-body"><div className="pl-row"><strong>{moment.title}</strong><span className="pl-tag">On this device</span></div>
       <p className="pl-moment-identity">{moment.channel} · {timestamp(moment.offsetSeconds)}</p>
-      <p className="pl-muted">Saved {moment.savedAt === undefined ? '—' : <time dateTime={new Date(moment.savedAt).toISOString()}>{rowDateText(moment.savedAt)}</time>}</p>
+      <p className="pl-muted">{t('Saved')} {moment.savedAt === undefined ? '—' : <time dateTime={new Date(moment.savedAt).toISOString()}>{rowDateText(moment.savedAt)}</time>}</p>
       {moment.note ? <p className="pl-note">{moment.note}</p> : null}
       {replay.chip ? <span className={`pl-chip pl-chip-${replay.tone}`}>{replay.chip}</span> : null}
       <div className="pl-row pl-actions" role="group" aria-label={`Actions for ${moment.title}`}>
         {url ? <a className="pl-button pl-watch" href={url} target="_blank" rel="noopener noreferrer" onClick={() => onOpenLink?.(moment)} aria-label={`Watch: ${moment.title} (new tab)`}><LibraryIcon name="play" />Watch</a>
           : tryUrl ? <a className="pl-button" href={tryUrl} target="_blank" rel="noopener noreferrer" onClick={() => onOpenLink?.(moment)} aria-label={`Try the replay: ${moment.title} (new tab)`}>Try the replay ↗</a> : null}
-        {analytics ? <a className="pl-button" href={analytics} target="_blank" rel="noopener noreferrer" aria-label={`Open analytics for ${moment.title} (new tab)`}>Analytics</a> : null}
+        {analytics ? <a className="pl-button" href={analytics} target="_blank" rel="noopener noreferrer" aria-label={`Open in the Hub: ${moment.title} (new tab)`}>Hub</a> : null}
         {onImport ? <button type="button" className="pl-button" disabled={busy} onClick={() => onImport(moment)} aria-label={`Add to your account: ${moment.title}`}>Add to account</button> : null}
-        <button type="button" className="pl-button pl-quiet" disabled={busy} onClick={() => onRemove(moment)} aria-label={`Remove from this device: ${moment.title}`}>Remove</button>
+        <button type="button" className="pl-button pl-quiet" disabled={busy} onClick={() => onRemove(moment)} aria-label={`Remove from this device: ${moment.title}`}>{t('Remove')}</button>
       </div>
     </div>
   </li>

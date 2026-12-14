@@ -1,3 +1,4 @@
+import { t } from './uiText.ts'
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { formatMomentOffset } from '@streampulse/pulse-core'
 import { sendBackgroundMessage } from '../content/bridge.ts'
@@ -67,6 +68,7 @@ interface MomentBookmarksValue {
   canSave: boolean
   /** How many saves this panel's stream or replay has (the top's Your saves widget). */
   saved: number
+  clipReplay: (offset: number) => void
   busy: boolean
   savedFor: (target: Pick<BookmarkTarget, 'kind' | 'offsetSeconds'>) => PulseBookmark | undefined
   /** Saves the target, or removes the save it shows. */
@@ -81,10 +83,7 @@ const MomentBookmarksContext = createContext<MomentBookmarksValue | null>(null)
 /** Null outside the panel (demo cards, tests): no bookmark is offered there. */
 export const useMomentBookmarks = () => useContext(MomentBookmarksContext)
 
-/** A private window keeps nothing on the device, so the worker sends its saves to an account. */
-const privateWindow = () => !!globalThis.chrome?.extension?.inIncognitoContext
-
-/** The worker could not save without a linked account (signed out in a private window, or a lapsed link). */
+/** The worker could not save without a linked account (a lapsed link). */
 const needsAccount = (code: string) => /account_authorization_required|account_identity_changed/.test(code)
 
 /** The bridge's answer once this tab has lost the extension (it updated or reloaded). */
@@ -92,13 +91,11 @@ const disconnected = (code: string) => code === 'extension_context_invalidated'
 
 function problem(error: unknown): Pick<BookmarkToast, 'text' | 'connect' | 'reload'> {
   const code = error instanceof Error ? error.message : String(error ?? '')
-  if (needsAccount(code)) {
-    // With sign-in compiled off nobody can make an account: a private window
-    // says so with no button, and only an invited tester whose link lapsed is
-    // sent to settings to reconnect.
-    if (!TWITCH_SIGNIN_ENABLED && privateWindow()) return { text: 'Private windows keep no bookmarks.' }
-    return { text: TWITCH_SIGNIN_ENABLED ? 'Connect your free Pulse account to bookmark.' : 'Reconnect your account in settings to bookmark.', connect: true }
-  }
+  // The worker keeps no bookmarks from a private window, signed in or not: no button can change that.
+  if (code === 'private_window_no_bookmarks') return { text: 'Private windows keep no bookmarks.' }
+  // With sign-in compiled off nobody can make an account: only an invited
+  // tester whose link lapsed is sent to settings to reconnect.
+  if (needsAccount(code)) return { text: TWITCH_SIGNIN_ENABLED ? 'Connect your free Pulse account to bookmark.' : 'Reconnect your account in settings to bookmark.', connect: true }
   if (code === 'account_hosted_only') return { text: 'Bookmarks need the hosted StreamPulse connection.' }
   if (disconnected(code)) return { text: 'Extension disconnected. Reload the page to bookmark.', reload: true }
   if (code === 'bookmark_not_found') return { text: 'That bookmark was already removed.' }
@@ -173,6 +170,7 @@ export function MomentBookmarksProvider({ login, streamId, vodId, vodOriginDelta
   const [busy, setBusy] = useState(false)
   const [toast, setToast] = useState<BookmarkToast | null>(null)
   const [reviewRequested, setReviewRequested] = useState(false)
+  const [reviewShown, reviewLeaving] = useExitPresence(reviewRequested)
   const generation = useRef(0)
   const pending = useRef(false)
   const toastKey = useRef(0)
@@ -348,6 +346,20 @@ export function MomentBookmarksProvider({ login, streamId, vodId, vodOriginDelta
   const value = useMemo<MomentBookmarksValue>(() => ({
     canSave,
     saved: scoped.length,
+    // The bar's Clip button acts on current playback. For a historical selection
+    // only open its own archive, never the live edge or a different stream.
+    clipReplay: async offset => {
+      const current = generation.current
+      const id = validVodId ?? (streamId && resolveRef.current ? await resolveRef.current().catch(() => null) : null)
+      if (current !== generation.current) return
+      const delta = validVodId ? deltaRef.current ?? 0 : 0
+      if (!id || !/^\d+$/.test(id) || !Number.isFinite(offset) || (delta !== 0 && !keptVodOriginDelta(delta)) || offset < delta) {
+        show({ text: 'No replay for this moment.', tone: 'error' })
+        return
+      }
+      const reply = await sendBackgroundMessage({ type: 'CLIP_REPLAY', login, vodId: id, seconds: Math.floor(offset - delta) }).catch(() => null)
+      if (current === generation.current && !(reply && 'ok' in reply && reply.ok)) show({ text: 'Could not open the clip editor.', tone: 'error' })
+    },
     busy,
     savedFor: target => matchBookmark(scoped, target, momentOffsets),
     toggle: target => {
@@ -368,7 +380,7 @@ export function MomentBookmarksProvider({ login, streamId, vodId, vodOriginDelta
 
   return <MomentBookmarksContext.Provider value={value}>
     {children}
-    {reviewRequested ? <ReviewRequest onDismiss={() => setReviewRequested(false)} /> : null}
+    {reviewShown ? <ReviewRequest leaving={reviewLeaving} onDismiss={() => setReviewRequested(false)} /> : null}
   </MomentBookmarksContext.Provider>
 }
 
@@ -394,7 +406,7 @@ export function MyMomentsLink() {
       title="Open your bookmarks and history"
       onClick={() => bookmarks.openSettings('moments')}
     >
-      My Moments
+      {t('My Moments')}
       <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" focusable="false"><path d="M3 1l4 4-4 4" stroke="currentColor" strokeWidth="1.6" fill="none" /></svg>
     </button>
   )
@@ -440,10 +452,10 @@ export function MomentBookmarkToast() {
         >
           <span className="pulse-bookmark-toast-text">{toast.text}</span>
           {toast.undo ? (
-            <button type="button" data-bookmark-toast-action="undo" onClick={() => { toast.undo!(); back() }}>Undo</button>
+            <button type="button" data-bookmark-toast-action="undo" onClick={() => { toast.undo!(); back() }}>{t('Undo')}</button>
           ) : null}
           {toast.reload ? (
-            <button type="button" data-bookmark-toast-action="reload" onClick={() => window.location.reload()}>Reload page</button>
+            <button type="button" data-bookmark-toast-action="reload" onClick={() => window.location.reload()}>{t('Reload page')}</button>
           ) : toast.connect ? (
             <button type="button" data-moment-action="connect-account" onClick={() => bookmarks.openSettings('supporter')}>
               {TWITCH_SIGNIN_ENABLED ? 'Connect' : 'Settings'}

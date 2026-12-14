@@ -18,7 +18,7 @@ describe('shared cosmetics disclosure', () => {
   // S1 (29 Nov): the look preview is a sample panel and says nothing about chat;
   // Seen in chat's own folded row says what it is and that it is off.
   it('keeps chat out of the look preview, and names Seen in chat on its own folded row', () => {
-    const preview = renderToStaticMarkup(<SupporterLookPreview finish="glass" paint={DEFAULT_SUPPORTER_PAINT} tenure="new" banner={{ mode: 'off', intensity: 35, title: '' }} name="Quiet" />)
+    const preview = renderToStaticMarkup(<SupporterLookPreview finish="glass" paint={DEFAULT_SUPPORTER_PAINT} tenure="new" name="Quiet" />)
     // A1 (30 Nov): the label above the sample says Sample; the header carries no chip of its own.
     expect(preview).toContain('data-supporter-preview="pending"')
     expect(preview).not.toContain('data-sample')

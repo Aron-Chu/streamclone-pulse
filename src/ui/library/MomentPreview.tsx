@@ -1,3 +1,4 @@
+import { t } from '../uiText.ts'
 import { useEffect, useId, useRef, useState, type MouseEvent } from 'react'
 import { LibraryDialog } from './LibraryPrimitives.tsx'
 import { replayUrl, timestamp, videoUrl, type LibraryMoment, type MomentReference } from './model.ts'
@@ -170,11 +171,11 @@ export function MomentPreview({ moment, context, presentation, busy, error, remo
         <button ref={mark} type="button" className={`pl-around-icon${saved ? ' pl-on' : ''}`} disabled={saved && !onRemove} aria-disabled={busy || undefined}
           onClick={() => { if (busy) return; focusNext.current = saved ? 'undo' : 'mark'; if (saved) onRemove?.(moment); else onSave(moment) }}
           aria-label={saved ? `Remove bookmark: ${moment.title}` : `Bookmark: ${moment.title}`} title={saved ? 'Remove bookmark' : 'Bookmark'}><BookmarkIcon filled={saved} /></button>
-        <button type="button" className="pl-around-icon" disabled={busy} onClick={onClose} aria-label="Close Moment preview" title="Close">×</button>
+        <button type="button" className="pl-around-icon" disabled={busy} onClick={onClose} aria-label="Close Moment preview" title={t('Close')}>×</button>
       </div>
     </header>
     {removed && !saved ? <div className="pl-around-undo"><span role="status">Bookmark removed.</span>
-      <button ref={undo} type="button" className="pl-button" disabled={busy || !onUndo} onClick={() => { focusNext.current = 'mark'; onUndo?.() }}>Undo</button></div> : null}
+      <button ref={undo} type="button" className="pl-button" disabled={busy || !onUndo} onClick={() => { focusNext.current = 'mark'; onUndo?.() }}>{t('Undo')}</button></div> : null}
     {framed ? <SavedFrame moment={moment} src={frame} sampled={sampled} context={data} onError={() => setFailedFrame(frame)} /> : null}
     <div className="pl-around-body">
       {data && seconds !== null ? <AroundChart context={data} seconds={seconds} clip={clip}
@@ -198,13 +199,13 @@ export function MomentPreview({ moment, context, presentation, busy, error, remo
       {clip && clipUrl ? <div className="pl-around-actions">
         <a ref={clipLink} className="pl-button pl-around-twitch" href={clipUrl} target="_blank" rel="noopener noreferrer">Clip on Twitch <span aria-hidden="true">↗</span></a>
         <button type="button" className="pl-button" onClick={() => void copy()}>Copy link</button>
-        <button type="button" className="pl-button pl-around-ghost" onClick={() => { focusNext.current = 'clip'; setClip(null) }}>Cancel</button>
+        <button type="button" className="pl-button pl-around-ghost" onClick={() => { focusNext.current = 'clip'; setClip(null) }}>{t('Cancel')}</button>
       </div> : <div className="pl-around-actions">
         {watch ? <a className="pl-button pl-primary" href={watch} target="_blank" rel="noopener noreferrer" onClick={onOpenLink}><span aria-hidden="true">{'▶︎'}</span> Watch</a>
           : tryUrl ? <a className="pl-button" href={tryUrl} target="_blank" rel="noopener noreferrer" onClick={onOpenLink} aria-describedby={`${id}-watch-reason`}>Try the replay <span aria-hidden="true">↗</span></a>
             : <button type="button" className="pl-button" disabled aria-describedby={`${id}-watch-reason`}>Watch</button>}
-        {canClip ? <button ref={clipButton} type="button" className="pl-button" onClick={() => { focusNext.current = 'link'; setClip(defaultClipWindow(seconds)) }}><span aria-hidden="true">{'✂︎'}</span> Clip</button> : null}
-        {analysisUrl ? <a className="pl-button pl-around-ghost" href={analysisUrl} target="_blank" rel="noopener noreferrer">Analysis <span aria-hidden="true">↗</span></a> : null}
+        {canClip ? <button ref={clipButton} type="button" className="pl-button" onClick={() => { focusNext.current = 'link'; setClip(defaultClipWindow(seconds)) }}><span aria-hidden="true">{'✂︎'}</span> {t('Clip')}</button> : null}
+        {analysisUrl ? <a className="pl-button pl-around-ghost" href={analysisUrl} target="_blank" rel="noopener noreferrer">Hub <span aria-hidden="true">↗</span></a> : null}
       </div>}
       {copied ? <p className="pl-muted" role="status">{copied}</p> : null}
       {!watch && !clip ? <p id={`${id}-watch-reason`} className="pl-muted">{moment.availability === 'unresolved' ? 'No verified archive link. This does not mean Twitch is still processing it.'

@@ -2,6 +2,7 @@ import {
   CHAT_BADGE_LIST_PATH,
   CHAT_BADGE_MAX_BODY_BYTES,
   chatBadgeKeyEnvironment,
+  isChatBadgeEntry,
   verifyChatBadgeList,
   type ChatBadgeDoc,
   type ChatBadgeEntry,
@@ -143,7 +144,7 @@ function parseOwn(value: unknown): ChatBadgeOwnOverlay | undefined {
   if (!value || typeof value !== 'object') return undefined
   const raw = value as Record<string, unknown>
   if (!Number.isFinite(raw.at)) return undefined
-  if (raw.kind === 'on' && Array.isArray(raw.entry) && raw.entry.length === 5) return { kind: 'on', entry: raw.entry as ChatBadgeEntry, at: raw.at as number }
+  if (raw.kind === 'on' && isChatBadgeEntry(raw.entry)) return { kind: 'on', entry: raw.entry as ChatBadgeEntry, at: raw.at as number }
   if (raw.kind === 'off') return { kind: 'off', at: raw.at as number, ...(typeof raw.id === 'string' ? { id: raw.id } : {}), ...(typeof raw.login === 'string' ? { login: raw.login } : {}) }
   return undefined
 }
@@ -185,15 +186,32 @@ export class ChatBadgeList {
   }
 
   /**
+   * Your own name effect on the list in force, 0 for none: the signed entry
+   * for the ID you last turned on with, else for your login. Turned off, or
+   * not on the list, is none. The list is public; this only finds your row.
+   */
+  async ownEffect(login: string | undefined): Promise<number> {
+    await this.load()
+    const own = this.stored?.own
+    const id = own?.kind === 'on' ? own.entry[0] : null
+    const yours = (entry: ChatBadgeEntry) => id ? entry[0] === id : entry[1] === login
+    // The view drops an expired list and applies your own on or off; only a signed entry carries an effect.
+    if (!this.view()?.u.some(yours)) return 0
+    return this.doc?.u.find(yours)?.[5] ?? 0
+  }
+
+  /**
    * `listReceived`: the feature is live here (a verified list arrived and no
    * kill switch since). `keysPinned`: this build can verify a list at all; a
    * build that pins no key must not offer publishing your Twitch ID.
+   * `nameEffects`: someone on the list has a name effect.
    */
-  async status(): Promise<{ listReceived: boolean; keysPinned: boolean }> {
+  async status(): Promise<{ listReceived: boolean; keysPinned: boolean; nameEffects: boolean }> {
     await this.load()
-    this.view()
+    const view = this.view()
     const keysPinned = this.keysPinned()
-    return { listReceived: keysPinned && this.stored?.received === true, keysPinned }
+    const listReceived = keysPinned && this.stored?.received === true
+    return { listReceived, keysPinned, nameEffects: listReceived && view?.u.some(entry => (entry[5] ?? 0) > 0) === true }
   }
 
   /** Whether this build pins a key for an environment it accepts lists from. */
@@ -290,7 +308,7 @@ export class ChatBadgeList {
       // Only a signed list issued after the local action can confirm it. An
       // older list may describe the state before a quick off/on transition.
       const caughtUp = ownBefore.kind === 'on'
-        ? this.doc.u.some(entry => entry.every((part, index) => part === ownBefore.entry[index]))
+        ? this.doc.u.some(entry => ownBefore.entry.every((part, index) => entry[index] === part))
         : Boolean(ownBefore.id || ownBefore.login) && !this.doc.u.some(entry =>
           (ownBefore.id && entry[0] === ownBefore.id) || (ownBefore.login && entry[1] === ownBefore.login))
       if (caughtUp) { delete stored.own; dirty = true }

@@ -1,4 +1,5 @@
 import { test, expect } from '../helpers/testFixtures.ts'
+import { EARLY_ACCESS, EARLY_ACCESS_LINE } from '../helpers/earlyAccess.ts'
 
 // Supporter is sold with Twitch sign-in only. Without it, the signed-out page
 // says it isn't on sale and has no buy button, and a checkout request to the
@@ -15,7 +16,9 @@ test('without Twitch sign-in the page is not on sale and sends no account or bil
   })
   const settings = await extension.context.newPage()
   await settings.goto(`chrome-extension://${extension.extensionId}/options/index.html#supporter`)
-  await expect(settings.locator('.pulse-supporter-lock-note')).toHaveText('Supporter looks. Click any to try it here.')
+  // During early access every look is lent, still with nothing to buy.
+  if (EARLY_ACCESS) await expect(settings.locator('.pulse-supporter-stage-status')).toHaveText(EARLY_ACCESS_LINE)
+  else await expect(settings.locator('.pulse-supporter-lock-note')).toHaveText('Supporter looks. Click any to try it here.')
   await expect(settings.getByRole('button', { name: 'Become a Supporter', exact: true })).toHaveCount(0)
   await expect(settings.getByRole('button', { name: 'Connect this extension', exact: true })).toHaveCount(0)
   expect(calls).toEqual([])

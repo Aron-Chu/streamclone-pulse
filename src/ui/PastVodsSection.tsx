@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from 'react'
+import { t } from './uiText.ts'
 import type { PastVodRow } from '../shared/messages.ts'
 import { buildHubAnalyticsUrl, defaultWebAnalyticsBaseUrlForApi, resolveStreamAnalyticsHref } from '../shared/analyticsLinks.ts'
 import { sendBackgroundMessage } from '../content/bridge.ts'
@@ -187,12 +188,12 @@ function PastVodRowCard({
   const id = useId()
   const live = row.analyticsStatus === 'current-live'
   const meta = [
-    live ? 'Live' : formatPastVodDate(row.startedAt),
+    live ? t('Live') : formatPastVodDate(row.startedAt),
     // Length second, so it survives the end-of-line cut at the narrowest sidebar.
     formatPastVodDuration(row.durationMinutes),
-    CHART_FLAG[row.analyticsStatus],
+    t(CHART_FLAG[row.analyticsStatus] ?? ''),
     // A live stream is not finished, so it has no VOD yet rather than none.
-    live || row.videoId ? '' : 'No VOD',
+    live || row.videoId ? '' : t('No VOD'),
     row.category,
   ].filter(Boolean).join(' · ')
 
@@ -214,17 +215,17 @@ function PastVodRowCard({
           <div className="pulse-past-vod-actions">
             {onFromStart ? (
               <button type="button" className="pulse-quiet-btn" onClick={onFromStart}>
-                From start
+                {t('From start')}
               </button>
             ) : null}
             {row.videoId ? (
               <OutLink href={vodHref} className="pulse-quiet-btn">
                 <span aria-hidden="true" className="pulse-past-vod-play">▶</span>
-                Watch
+                {t('Watch')}
               </OutLink>
             ) : null}
             <OutLink href={analyticsHref} className="pulse-quiet-btn">
-              Stats
+              {t('Stats')}
             </OutLink>
           </div>
         </div>

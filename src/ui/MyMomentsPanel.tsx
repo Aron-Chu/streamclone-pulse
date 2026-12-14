@@ -1,3 +1,5 @@
+import { t } from './uiText.ts'
+import { FeedbackButton } from './FeedbackButton.tsx'
 import { ButtonIcon } from './ButtonIcon.tsx'
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react'
 import { sendBackgroundMessage } from '../content/bridge.ts'
@@ -7,7 +9,7 @@ import { keptVodOriginDelta } from '../shared/vodOriginAlignment.ts'
 import { replayAvailability, videoUrl } from './library/model.ts'
 import { dayHeaders } from './library/momentDays.ts'
 import { resolveGamesPlayedKeyboardTarget } from './gameArt.ts'
-import { Card, minuteKey, minuteOf, objectUrl, PastRow, shotKey, shotOf, spots, type Minute, type MomentRow } from './myMomentsCards.tsx'
+import { Card, minuteKey, minuteOf, objectUrl, openPanelMomentReplay, PastRow, shotKey, shotOf, spots, type Minute, type MomentRow } from './myMomentsCards.tsx'
 import { prefersReducedMotion } from './motion/useReducedMotion.ts'
 import { EXIT_MS } from './useExitPresence.ts'
 
@@ -40,7 +42,7 @@ const CARD = 156
 /** The bridge's answer once this tab has lost the extension (it updated or reloaded): only a reload helps. */
 const cut = (result: unknown): boolean => (result as { error?: unknown } | null)?.error === 'extension_context_invalidated'
 /** ★D1: what the panel's own card says, with the one thing that works. */
-const Disconnected = () => <><span>Extension disconnected</span><button type="button" className="pulse-quiet-btn" onClick={() => window.location.reload()}>Reload page</button></>
+const Disconnected = () => <><span>{t('Extension disconnected')}</span><button type="button" className="pulse-quiet-btn" onClick={() => window.location.reload()}>{t('Reload page')}</button></>
 
 /**
  * ★ N1: this channel's saves as a sideways strip and its History as a list,
@@ -373,42 +375,42 @@ function MomentsView({ open, onClose, login, contextVodId, vodId, vodOriginDelta
   }
 
   return (
-    <div ref={root} className="pulse-mm" role="region" aria-label="My Moments" data-open={open || undefined} {...(open ? null : { inert: '' })}>
+    <div ref={root} className="pulse-mm" role="region" aria-label={t('My Moments')} data-open={open || undefined} {...(open ? null : { inert: '' })}>
       {seen ? <>
         <div className="pulse-mm-nav">
           <button type="button" className="pulse-mm-back" onClick={back}>← Back</button>
-          <h3>My Moments</h3>
+          <h3>{t('My Moments')}</h3>
         </div>
         <div ref={list} className="pulse-mm-list" aria-busy={state === 'loading' || undefined}>
           {state === 'failed' ? gone ? <div className="pulse-mm-note pulse-mm-gone" role="alert"><Disconnected /></div>
             : <div className="pulse-mm-note" role="alert"><p>Couldn’t load this channel’s saves.</p>
-              <button type="button" className="pulse-quiet-btn" onClick={() => setAsks(n => n + 1)}>Retry</button></div> : <>
-            <div className="pulse-mm-h"><h4>Saved</h4>{saved.length ? <>
+              <button type="button" className="pulse-quiet-btn" onClick={() => setAsks(n => n + 1)}>{t('Retry')}</button><FeedbackButton area="moments" /></div> : <>
+            <div className="pulse-mm-h"><h4>{t('Saved')}</h4>{saved.length ? <>
               <span>{saved.length}{ready?.more ? '+' : ''} on this channel</span>
               <button type="button" className="pulse-games-arrow" aria-label="Previous saves" title="Previous saves" disabled={!ends[0]} onClick={() => slide(-1)}>‹</button>
               <button type="button" className="pulse-games-arrow" aria-label="Next saves" title="Next saves" disabled={!ends[1]} onClick={() => slide(1)}>›</button>
             </> : null}</div>
             {state === 'loading' ? <ul className="pulse-mm-strip" aria-hidden="true">{[0, 1, 2].map(n => <li key={n} className="pulse-mm-card pulse-mm-wait"><i /><span /></li>)}</ul>
               : saved.length ? <ul ref={strip} className="pulse-mm-strip" data-more={ends[1] || undefined} onKeyDown={onStripKey}>
-                {saved.map(row => <Card key={row.id} row={row} minute={minuteOf(row, minutes)} shot={shotOf(row, pictures)} more={more} />)}</ul>
+                {saved.map(row => <Card key={row.id} row={row} minute={minuteOf(row, minutes)} shot={shotOf(row, pictures)} more={more} onOpen={openPanelMomentReplay} />)}</ul>
                 : <div className="pulse-mm-note"><p>Nothing saved on this channel yet.</p><p className="pulse-mm-hint">Press the bookmark on a moment and it shows here.</p></div>}
             {ready?.more ? <p className="pulse-mm-hint pulse-mm-more-hint">The newest {LIMIT} are here; the full page has the rest.</p> : null}
           </>}
           {watched.length ? <>
-            <div className="pulse-mm-h pulse-mm-h-past"><h4>History</h4><span>on this channel, played 10 s or more</span></div>
+            <div className="pulse-mm-h pulse-mm-h-past"><h4>{t('History')}</h4><span>on this channel, played 10 s or more</span></div>
             <ul className="pulse-mm-past">{watched.flatMap((row, index) => [
               days[index] ? <li key={`day-${days[index]!.key}`} className="pulse-mm-day"><h5>{days[index]!.label}</h5></li> : null,
-              <PastRow key={row.id} row={row} minute={minuteOf(row, minutes)} shot={shotOf(row, pictures)} more={more} />,
+              <PastRow key={row.id} row={row} minute={minuteOf(row, minutes)} shot={shotOf(row, pictures)} more={more} onOpen={openPanelMomentReplay} />,
             ])}</ul>
           </> : null}
         </div>
-        <p className="pulse-mm-status" role="status">{note ? <>{note.text}{note.undo ? <button type="button" className="pulse-quiet-btn" onClick={note.undo}>Undo</button> : null}</> : null}</p>
+        <p className="pulse-mm-status" role="status">{note ? <>{note.text}{note.undo ? <button type="button" className="pulse-quiet-btn" onClick={note.undo}>{t('Undo')}</button> : null}</> : null}</p>
         {/* Disconnected: the foot says so and offers Reload page, unless the list above already does. */}
         {gone && state === 'failed' ? null : <div className="pulse-mm-foot" role={gone ? 'alert' : undefined}>
           {gone ? <Disconnected /> : <>
             {onAllChannels
-              ? <button type="button" className="pulse-quiet-btn pulse-mm-page" onClick={onAllChannels}>All channels<ButtonIcon to="stay" /></button>
-              : <button type="button" className="pulse-quiet-btn pulse-mm-page" onClick={() => void openPage()}>All channels<ButtonIcon to="away" /></button>}
+              ? <button type="button" className="pulse-quiet-btn pulse-mm-page" onClick={onAllChannels}>{t('All channels')}<ButtonIcon to="stay" /></button>
+              : <button type="button" className="pulse-quiet-btn pulse-mm-page" onClick={() => void openPage()}>{t('All channels')}<ButtonIcon to="away" /></button>}
             {openError ? <span>Couldn’t open it. Try again.</span> : null}
           </>}
         </div>}
@@ -417,8 +419,8 @@ function MomentsView({ open, onClose, login, contextVodId, vodId, vodOriginDelta
           {videoUrl(menu.row) ? <button type="button" onClick={() => pick(() => copy(menu.row))}>Copy link</button> : null}
           {menu.saved ? <>
             <button type="button" onClick={() => pick(openPage)}>Note</button>
-            <button type="button" onClick={() => pick(() => remove(menu.row))}>Remove</button>
-          </> : savable(menu.row) ? <button type="button" onClick={() => pick(() => save(menu.row))}>Save</button> : null}
+            <button type="button" onClick={() => pick(() => remove(menu.row))}>{t('Remove')}</button>
+          </> : savable(menu.row) ? <button type="button" onClick={() => pick(() => save(menu.row))}>{t('Save')}</button> : null}
         </div> : null}
       </> : null}
     </div>

@@ -18,8 +18,11 @@ import { safeImageUrl } from '../shared/safeUrl.ts'
 export interface ChatEmote { name: string; src?: string }
 export interface ChatSpike { at: number; leader?: ChatEmote }
 export interface ChatSpeed { perMinute: number; spike?: ChatSpike }
-/** One closed second of chat: its emotes by name, most used first (at most six), for the panel's emote tube. */
-export interface ChatSecond extends ChatSpeed { emotes: (ChatEmote & { n: number })[]; started?: ChatSpike }
+/**
+ * One closed second of chat: its emotes by name, most used first (at most six), for the panel's emote tube.
+ * `added`: the nodes the second's lines came in, in order (Chant now reads them; a catch-up pile is left out).
+ */
+export interface ChatSecond extends ChatSpeed { emotes: (ChatEmote & { n: number })[]; started?: ChatSpike; added?: Element[] }
 
 const START = 2.5
 const END = 1.8
@@ -162,7 +165,8 @@ function watch(doc: Document): () => void {
   const detector = detectorFor.current
   let list: Element | null = null
   let observer: MutationObserver | null = null
-  const detach = () => { observer?.disconnect(); observer = null; list = null }
+  let fresh: Element[] = []
+  const detach = () => { observer?.disconnect(); observer = null; list = null; fresh = [] }
   /** True when it starts reading a list it was not reading a moment ago. */
   const attach = (): boolean => {
     const found = CHAT.map(selector => doc.querySelector(selector)).find(Boolean) ?? null
@@ -174,7 +178,7 @@ function watch(doc: Document): () => void {
       const added: Element[] = []
       for (const record of records) for (const node of Array.from(record.addedNodes)) if (node.nodeType === 1) added.push(node as Element)
       const read = readLines(added)
-      if (read.lines) detector.add(read.lines, read.emotes)
+      if (read.lines && detector.add(read.lines, read.emotes)) fresh.push(...added)
     })
     observer.observe(found, { childList: true })
     return true
@@ -183,9 +187,11 @@ function watch(doc: Document): () => void {
     // A hidden tab stops reading, so lines Twitch piles up meanwhile never count as a spike.
     if (doc.hidden) { detach(); return }
     // A list read again after a hidden tab, or a new one Twitch drew, starts a fresh second.
-    if (attach()) { detector.drop(); return }
+    if (attach()) { detector.drop(); fresh = []; return }
     if (!list) return
-    const next = detector.tick(Date.now())
+    const next: ChatSecond = detector.tick(Date.now())
+    next.added = fresh
+    fresh = []
     for (const listener of seconds) listener(next)
     if (next.perMinute !== state?.perMinute || next.spike !== state?.spike) {
       state = { perMinute: next.perMinute, ...(next.spike ? { spike: next.spike } : {}) }

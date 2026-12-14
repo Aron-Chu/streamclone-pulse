@@ -286,7 +286,9 @@ function mergeGamesBySegment(
 
 function mergeRollupsByOffset(previous: ExtensionRollup[], incoming: ExtensionRollup[]): ExtensionRollup[] {
   if (previous.length === 0) return incoming
-  if (incoming.length >= previous.length) return incoming
+  // Equal-sized tails may be shifted by a minute. An older set winning
+  // overlapping rows must never erase the latest, non-overlapping sample.
+  if (incoming.length >= previous.length && incoming[incoming.length - 1]!.offsetSeconds >= previous[previous.length - 1]!.offsetSeconds) return incoming
 
   const byOffset = new Map<number, ExtensionRollup>()
   for (const rollup of previous) byOffset.set(rollup.offsetSeconds, rollup)

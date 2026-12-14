@@ -1,10 +1,11 @@
+import { t } from './uiText.ts'
 import type { CSSProperties } from 'react'
 import type { SupporterPaintStyle, SupporterTenure } from '../shared/supporterPaint.ts'
 import type { SupporterFinishId } from './supporterFinish.ts'
 import { ink, theme } from './theme.ts'
 
 /**
- * The header's identity: recognition mark, title, status pill, lead line.
+ * The header's identity: the Chorus logo (a Supporter's crest), title, status pill, lead line.
  *
  * Shared with the Supporter finish preview in settings. A previous preview
  * re-implemented this markup and drifted — wrong width, no status pill — so it
@@ -43,6 +44,7 @@ export function StreamPulseTitleBlock({
   title = 'StreamPulse',
   finish = null,
   tenure,
+  early = false,
   paint,
   statusLabel,
   statusTone = 'idle',
@@ -53,6 +55,8 @@ export function StreamPulseTitleBlock({
   finish?: SupporterFinishId | null
   /** The crest earned from the server's support count, under any paint (Default too). Drawn by the stylesheet. */
   tenure?: SupporterTenure
+  /** Early access lends the paint, never the crest: that stays a membership's. */
+  early?: boolean
   /** How the paint moves; the finish is its colour. */
   paint?: SupporterPaintStyle
   statusLabel: string
@@ -65,11 +69,12 @@ export function StreamPulseTitleBlock({
   return (
     <>
       <div style={styles.titleRow}>
-        {tenure || finish ? <i className="pulse-crest" data-tenure={tenure ?? 'new'} aria-hidden="true" /> : null}
+        {/* Chorus by default. Keep the earned crest for Supporters. Drawn by the stylesheet. */}
+        {tenure || (finish && !early) ? <i className="pulse-mark pulse-crest" data-tenure={tenure ?? 'new'} aria-hidden="true" style={styles.mark} /> : <i className="pulse-mark" aria-hidden="true" style={styles.mark} />}
         {finish
           ? <h2 className="pulse-paint" data-finish={finish} data-wave={paint?.wave} data-sheen={paint?.sheen} data-text={title} style={styles.paintedTitle}>{title}</h2>
           : <h2 style={styles.plainTitle}>{title}</h2>}
-        <span style={styles[`${statusTone}Pill`]} aria-label={statusLabel}>{statusLabel}</span>
+        <span style={styles[`${statusTone}Pill`]} aria-label={t(statusLabel)}>{t(statusLabel)}</span>
       </div>
       {channel || lead ? (
         <p style={styles.lead}>
@@ -82,18 +87,26 @@ export function StreamPulseTitleBlock({
   )
 }
 
+/** A status change (Replay to Live, Stream changed) eases its colours over 160 ms; the pill's width snaps. */
+const PILL_EASE = 'var(--pulse-ease-out, cubic-bezier(.2,0,0,1))'
+
 const pillBase: CSSProperties = {
   borderRadius: 999,
   fontSize: 12,
   fontWeight: 600,
   padding: '1px 8px',
+  transition: `background-color 160ms ${PILL_EASE}, border-color 160ms ${PILL_EASE}, color 160ms ${PILL_EASE}`,
 }
 
 const styles: Record<string, CSSProperties> = {
-  titleRow: { alignItems: 'center', display: 'flex', flexWrap: 'wrap', gap: 8 },
+  // The mark hangs in the row's left gutter, so a pill that wraps on a narrow panel lines up under the title and the lead.
+  titleRow: { alignItems: 'center', display: 'flex', flexWrap: 'wrap', gap: 6, paddingLeft: 24, position: 'relative' },
+  // Centred on the title's first line: (17 px × 1.25 − 18 px) / 2.
+  mark: { left: 0, position: 'absolute', top: 1.625 },
   plainTitle: { color: ink('#fafafa'), fontSize: 17, fontWeight: 700, letterSpacing: 0, lineHeight: 1.25, margin: 0, overflowWrap: 'anywhere', minWidth: 0 },
   paintedTitle: { fontSize: 17, fontWeight: 700, letterSpacing: 0, lineHeight: 1.25, margin: 0, overflowWrap: 'anywhere', minWidth: 0 },
-  lead: { color: theme.textSecondary, fontSize: 12, fontWeight: 500, fontVariantNumeric: 'tabular-nums', lineHeight: 1.4, margin: '3px 0 0' },
+  // Under the title, past the logo and the row's gap.
+  lead: { color: theme.textSecondary, fontSize: 12, fontWeight: 500, fontVariantNumeric: 'tabular-nums', lineHeight: 1.4, margin: '3px 0 0', paddingLeft: 24 },
   livePill: {
     ...pillBase,
     background: 'rgba(34, 197, 94, 0.14)',

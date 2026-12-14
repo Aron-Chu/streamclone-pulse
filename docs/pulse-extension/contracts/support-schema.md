@@ -10,8 +10,9 @@ shows the form as unavailable. Activation inputs are listed in
 
 - Portal only: `POST /v1/portal/support/cases` (hosted BFF).
 - Turnstile challenge runs in the **portal**, never inside MV3.
-- The extension's "Send feedback" opens `https://streampulse.stream/feedback` (no remote challenge
-  script and no invite or form logic in the extension). "Join Discord" opens
+- The native extension form uses a separate `POST /v1/extension/feedback` endpoint.
+  It creates no portal case. See [activation](./activation.md#native-extension-feedback).
+  "Join Discord" opens
   `https://streampulse.stream/discord`; the extension never embeds a Discord invite.
 
 ## Request constraints

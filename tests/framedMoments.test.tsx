@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LibraryMoment } from '../src/ui/library/model.ts'
 import type { MyMomentsSnapshot } from '../src/shared/myMoments.ts'
+import { MOMENT_ARRIVAL_STORAGE_KEY } from '../src/shared/momentArrival.ts'
 import { frameView, WINDOW_FRAME_CLOSE, WINDOW_FRAME_PARENT_ORIGIN, windowFrameHash } from '../src/windowFrame/frameProtocol.ts'
 import { WINDOW_FRAME_REFUSED } from '../src/background/windowFrameRules.ts'
 
@@ -113,6 +114,23 @@ describe('the framed My Moments', () => {
       await page.click(page.host.querySelector<HTMLElement>('[role="radio"]:not([aria-checked="true"])')!)
       expect(page.host.querySelector('[aria-label="Channels"] [aria-checked="true"]')!.textContent).toContain('All channels')
       expect(page.has(`h${watchedThere.id}`)).toBe(true)
+    } finally { page.cleanup() }
+  })
+
+  it('hands off Saved and History replay clicks to the VOD tab', async () => {
+    const page = await open()
+    try {
+      page.host.addEventListener('click', event => event.preventDefault())
+      for (const moment of [saved, watchedHere]) {
+        const link = page.host.querySelector<HTMLAnchorElement>('a[aria-label^="Watch: ' + moment.title + '"]')!
+        expect(link.href).toBe('https://www.twitch.tv/videos/' + moment.vodId + '?t=' + moment.offsetSeconds + 's')
+        expect(link.target).toBe('_blank')
+        await page.click(link)
+        expect(chrome.storage.local.set).toHaveBeenLastCalledWith({
+          [MOMENT_ARRIVAL_STORAGE_KEY]: expect.objectContaining({ source: 'panel', vodId: moment.vodId,
+            login: moment.channel, offsetSeconds: moment.offsetSeconds, vodSecond: moment.offsetSeconds }),
+        })
+      }
     } finally { page.cleanup() }
   })
 
@@ -234,6 +252,22 @@ describe('the framed My Moments', () => {
       expect(keep.querySelector('[aria-checked="true"]')?.textContent).toBe('30 days')
       expect(page.host.textContent).toContain('History is paused; the StreamPulse page turns it back on.')
       await page.click('90 days')
+      expect(mutations()).toEqual([])
+    } finally { page.cleanup() }
+  })
+
+  it('with History paused, offers one Open page that opens My Moments on History; with it on, none', async () => {
+    const on = await open()
+    try { expect(on.host.querySelector('[data-history-on]')).toBeNull() } finally { on.cleanup() }
+    extra = { preferences: { captureHistory: false, retentionDays: 30 } }
+    moments = [saved]
+    const page = await open()
+    try {
+      expect(page.host.querySelectorAll('[data-history-on]')).toHaveLength(1)
+      expect(page.host.querySelector('[data-history-on]')!.textContent).toBe('Open page')
+      expect(page.host.textContent).toContain('History is paused.')
+      await page.click('[data-history-on]')
+      expect(sent.at(-1)).toEqual({ type: 'OPEN_SETTINGS_HOST', section: 'moments-history' })
       expect(mutations()).toEqual([])
     } finally { page.cleanup() }
   })
