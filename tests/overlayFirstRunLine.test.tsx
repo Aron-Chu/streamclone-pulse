@@ -3,6 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Overlay } from '../src/ui/Overlay.tsx'
+import { EXIT_MS } from '../src/ui/useExitPresence.ts'
 import liveReady from './e2e/fixtures/api/pulse-live-ready.json'
 import coverageActive from './e2e/fixtures/api/coverage-active.json'
 import type { ExtensionCoverageTierResponse, PulsePayload } from '../src/shared/messages.ts'
@@ -82,6 +83,10 @@ describe('Overlay first-run line', () => {
     await render()
     expect(line()?.textContent).toBe(`${LINE} Dismiss`)
     await act(async () => { line()!.querySelector('button')!.click() })
+    // It fades out of the way (EXIT_MS), then goes.
+    expect(line()?.classList.contains('pulse-exit')).toBe(true)
+    expect(line()?.getAttribute('aria-hidden')).toBe('true')
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, EXIT_MS + 20)) })
     expect(line()).toBeNull()
     expect(sync.firstRunLineDismissed).toBe(true)
 
@@ -93,7 +98,7 @@ describe('Overlay first-run line', () => {
 
   it('stays out of the floating panel, which has no Chat tab', async () => {
     await render({ effectivePlacement: 'right', sidebarPart: 'full' })
-    expect(node.textContent).toContain('Analytics Hub')
+    expect(node.querySelector('.pulse-chart-hub, .pulse-analytics-hub-cta')?.textContent).toBe('Hub')
     expect(line()).toBeNull()
   })
 

@@ -1,3 +1,5 @@
+import { t } from '../ui/uiText.ts'
+import { usePageLanguage } from '../ui/usePageLanguage.ts'
 import { useEffect, useState } from 'react'
 import { SupporterAccountSection } from '../options/SupporterAccountSection.tsx'
 import { ButtonIcon } from '../ui/ButtonIcon.tsx'
@@ -13,6 +15,7 @@ import { WINDOW_FRAME_CLOSE, WINDOW_FRAME_PARENT_ORIGIN } from './frameProtocol.
  * stay on the StreamPulse page. Twitch's page never sees what happens here.
  */
 export function SupporterFrame() {
+  usePageLanguage()
   const [note, setNote] = useState<string | null>(null)
 
   // Escape closes the window around the frame, unless something here used it.
@@ -48,7 +51,7 @@ export function SupporterFrame() {
 export function SupporterAlone() {
   return (
     <main className="pulse-wf-alone">
-      <h3 className="pulse-sw-h">Supporter</h3>
+      <h3 className="pulse-sw-h">{t('Supporter')}</h3>
       <p>This page opens inside StreamPulse’s settings on Twitch. The StreamPulse page has Supporter and your account.</p>
       <a className="pulse-secondary-btn" href={chrome.runtime.getURL('options/index.html#supporter')}>Open the StreamPulse page<ButtonIcon to="stay" /></a>
     </main>

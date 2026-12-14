@@ -1,11 +1,17 @@
+import { t } from '../uiText.ts'
+import { LANGUAGE_KEY, LANGUAGE_NAMES, languagePreference, type LanguagePreference } from '../../shared/uiLanguage.ts'
+import { FeedbackButton } from '../FeedbackButton.tsx'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { sendBackgroundMessage } from '../../content/bridge.ts'
 import { backgroundErrorMessage } from '../../shared/backgroundResponse.ts'
 import type { SettingsHostTarget } from '../../shared/messages.ts'
-import { COMMUNITY_LINKS, HELP_LINKS } from '../../shared/portalLinks.ts'
+import { COMMUNITY_LINKS, GITHUB_REPO_URL, HELP_LINKS } from '../../shared/portalLinks.ts'
 import { CURRENT_RELEASE, installedExtensionVersion } from '../../shared/releaseManifest.ts'
-import { DEFAULT_CHART_LOOK, getMomentPicturesEnabled, getPanelLayout, getVodJumpChartPinEnabled, setMomentPicturesEnabled, setPanelLayout, setVodJumpChartPinEnabled, type ChartColours, type ChartLook, type ChartStyle, type ChartWeight, type PanelLayout } from '../../shared/storage.ts'
-import { getChatEffectsEnabled, setChatEffectsEnabled } from '../../shared/chatEffects.ts'
+import { DEFAULT_CHART_LOOK, getMomentPicturesEnabled, getPanelGlass, setPanelGlass, getPanelLayout, getVodJumpChartPinEnabled, setMomentPicturesEnabled, setPanelLayout, setVodJumpChartPinEnabled, type ChartColours, type ChartLook, type ChartStyle, type ChartWeight, type PanelLayout } from '../../shared/storage.ts'
+import { getChatEffectsMode, setChatEffectsMode, type ChatEffectsMode } from '../../shared/chatEffects.ts'
+import { getAwayLineEnabled, setAwayLineEnabled } from '../../shared/awayLine.ts'
+import { getChantLineEnabled, setChantLineEnabled } from '../../shared/chantLine.ts'
+import { getFollowsFlag, TWITCH_FOLLOWS_STATE_KEY, type FollowsFlag } from '../../shared/twitchFollows.ts'
 import { ChatEffectsDemo } from '../../options/ChatEffectsDemo.tsx'
 import { releaseHighlights } from '../ChangelogCard.tsx'
 import { CHART_PALETTES, saveChartLook, useChartLook } from '../chartLook.ts'
@@ -30,6 +36,8 @@ export type OpenOnPage = (target: SettingsHostTarget) => void
 export interface PageParts {
   /** At the top of Panel: channels an earlier version saved but never synced, to confirm or remove. */
   legacyWatchlist?: ReactNode
+  /** Under Islands: Card darkness over a saved wallpaper, and the transparency note (wallpaper rehaul, 11 Dec). */
+  islandShade?: ReactNode
   /** Under Moment pictures: Remove kept pictures. */
   keptPictures?: ReactNode
   /** Cache recently viewed channel data, its count and Clear. */
@@ -54,7 +62,7 @@ export const ON = 'm9 6 6 6-6 6'
 export const Icon = ({ d }: { d: string }) => <svg className="pulse-sw-i" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d={d} /></svg>
 
 /** What Panel's Reset replaced, for the 20-second Undo beside it. */
-export type PanelUndo = Pick<Preferences, 'accent' | 'placement' | 'dock' | 'density'> & { title: string; layout: PanelLayout | null; look: ChartLook }
+export type PanelUndo = Pick<Preferences, 'accent' | 'placement' | 'dock' | 'density'> & { title: string; layout: PanelLayout | null; look: ChartLook; glass: boolean }
 export type PanelUndoState = [PanelUndo | null, (next: PanelUndo | null) => void]
 
 /**
@@ -85,22 +93,24 @@ export function SectionBody({ section, preferences, openOnPage, opening, parts, 
   panelUndo?: PanelUndoState
 }) {
   switch (section) {
-    case 'panel': return <>{parts?.legacyWatchlist}<PanelSection preferences={preferences} panelUndo={panelUndo} /></>
+    case 'panel': return <>{parts?.legacyWatchlist}<PanelSection preferences={preferences} panelUndo={panelUndo} islandShade={parts?.islandShade} /></>
     case 'chart': return <ChartSection />
     case 'watch': return (
       <div className="pulse-sw-card">
         <ToggleRow id="autoUpdate" checked={preferences.autoUpdate} onChange={preferences.setAutoUpdate} />
         <StoredToggleRow id="vodPin" read={getVodJumpChartPinEnabled} write={setVodJumpChartPinEnabled} />
+        <StoredToggleRow id="away" read={getAwayLineEnabled} write={setAwayLineEnabled} />
+        <StoredToggleRow id="chant" read={getChantLineEnabled} write={setChantLineEnabled} />
       </div>
     )
     case 'chat': return (
       <div className="pulse-sw-card">
-        <StoredToggleRow id="chatEffects" read={getChatEffectsEnabled} write={setChatEffectsEnabled} />
+        <ChatEffectsField />
         {/* The chat effects lesson, folded until Show me how. */}
         <details className="pulse-settings-fx-disclosure" data-chat-effects-tutorial-slot>
           <summary>
-            <span>Start a message with a colour or a motion, like <code>gold:wave: GG</code></span>
-            <span className="pulse-settings-fx-disclosure-open" aria-hidden="true">Show me how<span className="pulse-settings-fx-disclosure-chevron">›</span></span>
+            <span>{t('Start a message with a colour or a motion, like')} <code>gold:wave: GG</code></span>
+            <span className="pulse-settings-fx-disclosure-open" aria-hidden="true">{t('Show me how')}<span className="pulse-settings-fx-disclosure-chevron">›</span></span>
           </summary>
           <div className="pulse-settings-tutorial-slot"><ChatEffectsDemo /></div>
         </details>
@@ -111,6 +121,7 @@ export function SectionBody({ section, preferences, openOnPage, opening, parts, 
       <div className="pulse-sw-card">
         <StoredToggleRow id="momentPictures" read={getMomentPicturesEnabled} write={setMomentPicturesEnabled} />
         <div data-sw-row="keptData">{parts.keptPictures}{parts.cache}</div>
+        <FollowsRow />
       </div>
       <div data-sw-row="history">{parts.history}</div>
       {parts.sharing ? <div data-sw-row="sharing">{parts.sharing}</div> : null}
@@ -120,13 +131,14 @@ export function SectionBody({ section, preferences, openOnPage, opening, parts, 
         {openMoments ? (
           // My Moments' tab keeps History longer and leads on to Clear; sync and backup stay on the page.
           <button type="button" className="pulse-sw-row" data-sw-row="history" onClick={openMoments}>
-            <span>{ROWS.history.label}<span className="pulse-sw-hint">How long it’s kept and Clear history, in My Moments.</span></span>
+            <span>{t(ROWS.history.label)}<span className="pulse-sw-hint">{t('How long it’s kept and Clear history, in My Moments.')}</span></span>
             <Icon d={ON} />
           </button>
         ) : null}
+        <FollowsRow />
       </div>
       <div className="pulse-sw-card">
-        <p className="pulse-sw-ct">On the StreamPulse page</p>
+        <p className="pulse-sw-ct">{t('On the StreamPulse page')}</p>
         <PageRow id="keptData" openOnPage={openOnPage} opening={opening} />
         {openMoments ? null : <PageRow id="history" openOnPage={openOnPage} opening={opening} />}
       </div>
@@ -135,7 +147,25 @@ export function SectionBody({ section, preferences, openOnPage, opening, parts, 
   }
 }
 
-function PanelSection({ preferences, panelUndo }: { preferences: Preferences; panelUndo?: PanelUndoState }) {
+const readLanguage = async () => languagePreference((await chrome.storage.sync.get(LANGUAGE_KEY))[LANGUAGE_KEY])
+const writeLanguage = (language: LanguagePreference) => chrome.storage.sync.set({ [LANGUAGE_KEY]: language })
+
+function LanguageField() {
+  const [value, save, note] = useStoredSetting(readLanguage, writeLanguage)
+  const label = t(ROWS.language.label)
+  return <div className="pulse-sw-card" data-sw-row="language">
+    <label className="pulse-sw-row pulse-sw-language">
+      <span>{label}{label !== 'Language' ? <small lang="en"> / Language</small> : null}</span>
+      <select value={value ?? 'auto'} disabled={!value} onChange={event => save(languagePreference(event.target.value))}>
+        <option value="auto">{t('Browser default')}</option>
+        {Object.entries(LANGUAGE_NAMES).map(([code, name]) => <option key={code} value={code} lang={code}>{name}</option>)}
+      </select>
+    </label>
+    {note}
+  </div>
+}
+
+function PanelSection({ preferences, panelUndo, islandShade }: { preferences: Preferences; panelUndo?: PanelUndoState; islandShade?: ReactNode }) {
   const isSidebar = preferences.placement === 'sidebar'
   const accentName = ACCENT_THEME_OPTIONS.find(option => option.value === preferences.accent)?.label
   const panelTitle = usePanelTitle()
@@ -153,11 +183,13 @@ function PanelSection({ preferences, panelUndo }: { preferences: Preferences; pa
     const { accent, placement, dock, density } = preferences
     const title = panelTitle.banner.value.title
     const before = look
-    void getPanelLayout().catch(() => null).then(layout =>
-      Promise.all([preferences.resetAppearanceAndLayout(), panelTitle.reset()]).then(([done, titleDone]) => {
-        if (!done || !titleDone) return setFailed(true)
-        saveChartLook(DEFAULT_CHART_LOOK)
-        setUndo({ accent, placement, dock, density, title, layout, look: before })
+    void Promise.all([getPanelLayout().catch(() => null), getPanelGlass().catch(() => false)]).then(([layout, glass]) =>
+      Promise.all([preferences.resetAppearanceAndLayout(), panelTitle.reset(), setPanelGlass(false).then(() => true, () => false)]).then(([done, titleDone, solid]) => {
+        if (!done || !titleDone || !solid) return setFailed(true)
+        return saveChartLook(DEFAULT_CHART_LOOK).then(ok => {
+          setFailed(!ok)
+          setUndo({ accent, placement, dock, density, title, layout, look: before, glass })
+        })
       }))
       .finally(() => setResetting(false))
   }
@@ -167,17 +199,19 @@ function PanelSection({ preferences, panelUndo }: { preferences: Preferences; pa
     if (!before) return
     setUndo(null)
     setResetting(true)
-    saveChartLook(before.look)
     void Promise.all([
+      saveChartLook(before.look),
       preferences.setAccent(before.accent), preferences.setPlacement(before.placement), preferences.setDock(before.dock), preferences.setDensity(before.density),
       before.layout ? setPanelLayout(before.layout).then(() => true, () => false) : Promise.resolve(true),
+      setPanelGlass(before.glass).then(() => true, () => false),
       panelTitle.commit(before.title).then(ok => { panelTitle.setTitle(before.title); return ok }),
     ]).then(results => setFailed(!results.every(Boolean))).finally(() => setResetting(false))
   }
 
   return <>
+    <LanguageField />
     <div className="pulse-sw-card">
-      <p className="pulse-sw-ct">{ROWS.placement.label}</p>
+      <p className="pulse-sw-ct">{t(ROWS.placement.label)}</p>
       <div className="pulse-sw-field" data-sw-row="placement">
         <ChoicePicker kind="placement" groupLabel={PLACEMENT_LABEL} options={PLACEMENT_CHOICES} value={preferences.placement} onChange={next => void preferences.setPlacement(next)} />
       </div>
@@ -187,28 +221,66 @@ function PanelSection({ preferences, panelUndo }: { preferences: Preferences; pa
     <div className="pulse-sw-card">
       <div className="pulse-settings-toggle-row" data-sw-row="accent">
         <div>
-          <span className="pulse-settings-label">{ROWS.accent.label}<span aria-hidden="true"> · <span className="pulse-settings-choice-name">{accentName}</span></span></span>
-          <span className="pulse-settings-hint">{ROWS.accent.hint}</span>
+          <span className="pulse-settings-label">{t(ROWS.accent.label)}<span aria-hidden="true"> · <span className="pulse-settings-choice-name">{accentName}</span></span></span>
+          <span className="pulse-settings-hint">{t(ROWS.accent.hint)}</span>
         </div>
         <ChoicePicker kind="accent" groupLabel={ROWS.accent.label} options={ACCENT_THEME_OPTIONS} value={preferences.accent} onChange={next => void preferences.setAccent(next)} />
       </div>
+      <GlassField>{islandShade}</GlassField>
       <div data-sw-row="title"><PanelTitleRow panelTitle={panelTitle} /></div>
     </div>
     <div className="pulse-sw-foot" data-sw-row="reset">
-      <button type="button" className="pulse-quiet-btn" aria-busy={resetting || undefined} onClick={() => { if (!resetting) reset() }}>{ROWS.reset.label}</button>
-      {undo ? <span className="pulse-settings-undo-pill" role="status">Look and layout reset<button type="button" className="pulse-settings-undo" disabled={resetting} onClick={putBack}>Undo</button></span> : null}
-      {failed ? <span className="pulse-save-failure" role="alert">{SAVE_FAILED}</span> : null}
+      <button type="button" className="pulse-quiet-btn" aria-busy={resetting || undefined} onClick={() => { if (!resetting) reset() }}>{t(ROWS.reset.label)}</button>
+      {undo ? <span className="pulse-settings-undo-pill" role="status">{t('Look and layout reset')}<button type="button" className="pulse-settings-undo" disabled={resetting} onClick={putBack}>{t('Undo')}</button></span> : null}
+      {failed ? <span className="pulse-save-failure" role="alert">{t(SAVE_FAILED)}</span> : null}
     </div>
   </>
 }
 
-/** A stored on/off setting read on mount, read again when storage changes elsewhere, and saved on each change. */
-function StoredToggleRow({ id, read, write }: { id: RowId; read: () => Promise<boolean>; write: (on: boolean) => Promise<void> }) {
-  const [on, setOn] = useState<boolean>()
+/**
+ * Twitch follows (★T1): shown only while Twitch is connected, or after Twitch ended it. Disconnect asks the
+ * worker to cancel the token at Twitch and delete it here. The row reads only the flag beside the token.
+ */
+function FollowsRow() {
+  const [flag, setFlag] = useState<FollowsFlag>()
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    let live = true
+    const load = () => { getFollowsFlag().then(next => { if (live) setFlag(next) }, () => undefined) }
+    load()
+    const changed = (changes: Record<string, chrome.storage.StorageChange>, area: string) => { if (area === 'local' && changes[TWITCH_FOLLOWS_STATE_KEY]) load() }
+    const events = typeof chrome === 'undefined' ? undefined : chrome.storage?.onChanged
+    events?.addListener(changed)
+    return () => {
+      live = false
+      events?.removeListener(changed)
+    }
+  }, [])
+  if (!flag) return null
+  const disconnect = (): void => {
+    setBusy(true)
+    // A stand-in chrome without runtime can throw before the promise: started inside one.
+    void Promise.resolve().then(() => sendBackgroundMessage({ type: 'TWITCH_FOLLOWS', action: 'disconnect' })).catch(() => undefined).finally(() => setBusy(false))
+  }
+  return (
+    <div className="pulse-sw-row" data-sw-row="follows">
+      <span>Twitch follows<span className="pulse-sw-hint">{flag === 'on' ? 'Your streamers shows your live follows. The token stays in this browser.' : 'Twitch ended the connection. Reconnect from Your streamers.'}</span></span>
+      <button type="button" className="pulse-secondary-btn" aria-busy={busy || undefined} disabled={busy} onClick={disconnect}>Disconnect</button>
+    </div>
+  )
+}
+
+/**
+ * A stored setting read on mount, read again when storage changes elsewhere,
+ * and saved on each change; a failed save puts the old value back. The note is
+ * a load error (a status) or a save failure (an alert). Looks' Islands row uses it too.
+ */
+export function useStoredSetting<T>(read: () => Promise<T>, write: (value: T) => Promise<void>): [T | undefined, (next: T) => void, ReactNode] {
+  const [value, setValue] = useState<T>()
   const [problem, setProblem] = useState<'load' | 'save'>()
   useEffect(() => {
     let live = true
-    const load = () => { read().then(value => { if (live) setOn(value) }, () => { if (live) setProblem('load') }) }
+    const load = () => { read().then(next => { if (live) setValue(next) }, () => { if (live) setProblem('load') }) }
     load()
     // The StreamPulse page or another tab may change it while the window is open.
     const changed = (_changes: Record<string, chrome.storage.StorageChange>, area: string) => { if (area === 'sync' || area === 'local') load() }
@@ -219,12 +291,59 @@ function StoredToggleRow({ id, read, write }: { id: RowId; read: () => Promise<b
       events?.removeListener(changed)
     }
   }, [read])
-  // A load error is a status; a save failure is an alert.
-  const note = problem === 'save' ? <span className="pulse-sw-hint pulse-save-failure" role="alert">{SAVE_FAILED}</span>
-    : problem === 'load' && on === undefined ? <span className="pulse-sw-hint pulse-save-failure" role="status">Could not load this setting</span>
+  const save = (next: T) => {
+    if (next === value) return
+    const before = value
+    setValue(next)
+    setProblem(undefined)
+    // Shows what is stored, which a quicker second change may already have replaced.
+    write(next).catch(() => {
+      setProblem('save')
+      read().then(setValue, () => setValue(before))
+    })
+  }
+  const note = problem === 'save' ? <span className="pulse-sw-hint pulse-save-failure" role="alert">{t(SAVE_FAILED)}</span>
+    : problem === 'load' && value === undefined ? <span className="pulse-sw-hint pulse-save-failure" role="status">{t('Could not load this setting')}</span>
     : null
-  return <ToggleRow id={id} checked={on === true} disabled={on === undefined} note={note}
-    onChange={next => { setOn(next); setProblem(undefined); write(next).catch(() => { setOn(!next); setProblem('save') }) }} />
+  return [value, save, note]
+}
+
+/** A stored on/off setting. */
+function StoredToggleRow({ id, read, write }: { id: RowId; read: () => Promise<boolean>; write: (on: boolean) => Promise<void> }) {
+  const [on, save, note] = useStoredSetting(read, write)
+  return <ToggleRow id={id} checked={on === true} disabled={on === undefined} note={note} onChange={save} />
+}
+
+export type Islands = 'solid' | 'glass'
+export const ISLAND_OPTIONS: ReadonlyArray<ChoiceOption<Islands>> = [{ value: 'solid', label: 'Solid' }, { value: 'glass', label: 'Glass' }]
+export const readIslands = (): Promise<Islands> => getPanelGlass().then(on => on ? 'glass' : 'solid')
+export const writeIslands = (value: Islands): Promise<void> => setPanelGlass(value === 'glass')
+
+/**
+ * ★G1: Solid · Glass for everyone; glass sits on Dusk. A Supporter's own backdrop keeps its glass either way.
+ * On the StreamPulse page Card darkness sits in the same row (`children`), so a search for shade lands here.
+ */
+function GlassField({ children }: { children?: ReactNode }) {
+  const [islands, save, note] = useStoredSetting(readIslands, writeIslands)
+  return <Field id="glass"><ChoicePicker kind="density" groupLabel={ROWS.glass.label} options={ISLAND_OPTIONS} value={islands} onChange={save} /><span className="pulse-sw-hint">{t(ROWS.glass.hint)}</span>{note}{children}</Field>
+}
+
+const CHAT_EFFECTS_OPTIONS: ReadonlyArray<ChoiceOption<ChatEffectsMode>> = [
+  { value: 'all', label: 'All' },
+  { value: 'colours', label: 'Colours only' },
+  { value: 'off', label: 'Off' },
+]
+
+/** Chat effects: All · Colours only · Off, in the three-choice picker Line weight uses. */
+function ChatEffectsField() {
+  const [mode, save, note] = useStoredSetting(getChatEffectsMode, setChatEffectsMode)
+  return (
+    <Field id="chatEffects" className="pulse-sw-three">
+      {/* Nothing is picked, and nothing can be, until the stored value arrives. */}
+      <ChoicePicker kind="density" groupLabel={ROWS.chatEffects.label} options={CHAT_EFFECTS_OPTIONS} value={mode} onChange={save} />
+      {note}
+    </Field>
+  )
 }
 
 interface SwitchProps {
@@ -251,7 +370,7 @@ export function SwitchRow({ row, label, hint, note, indent = false, checked, dis
   const inputId = useId()
   return (
     <label className={indent ? 'pulse-sw-row pulse-sw-indent' : 'pulse-sw-row'} htmlFor={inputId} data-sw-row={row} data-disabled={disabled || undefined}>
-      <span><span id={`${inputId}-name`}>{label}</span>{hint ? <span className="pulse-sw-hint" id={`${inputId}-hint`}>{hint}</span> : null}{note}</span>
+      <span><span id={`${inputId}-name`}>{t(label)}</span>{hint ? <span className="pulse-sw-hint" id={`${inputId}-hint`}>{t(hint)}</span> : null}{note}</span>
       <input id={inputId} type="checkbox" className="pulse-settings-toggle" checked={checked} disabled={disabled}
         aria-labelledby={`${inputId}-name`} aria-describedby={hint ? `${inputId}-hint` : undefined}
         onChange={event => void onChange(event.target.checked)} />
@@ -265,7 +384,7 @@ function PageRow({ id, openOnPage, opening }: { id: RowId; openOnPage: OpenOnPag
   if (!('opens' in row)) return null
   return (
     <button type="button" className="pulse-sw-row" data-sw-row={id} data-settings-host-cta={row.opens} disabled={opening} onClick={() => openOnPage(row.opens)}>
-      <span>{row.label}{'hint' in row ? <span className="pulse-sw-hint">{row.hint}</span> : null}</span>
+      <span>{t(row.label)}{'hint' in row ? <span className="pulse-sw-hint">{t(row.hint)}</span> : null}</span>
       <Icon d={OUT} />
     </button>
   )
@@ -280,7 +399,7 @@ function WebRow({ id, href }: { id: RowId; href: string }) {
   return (
     <a className="pulse-sw-row" data-sw-row={id} href={href} target="_blank" rel="noopener noreferrer"
       aria-labelledby={`${ids}-name`} aria-describedby={hint ? `${ids}-hint` : undefined}>
-      <span><span id={`${ids}-name`}>{row.label}<span className="pulse-sw-sr"> (opens in a new tab)</span></span>{hint ? <span className="pulse-sw-hint" id={`${ids}-hint`}>{hint}</span> : null}</span>
+      <span><span id={`${ids}-name`}>{t(row.label)}<span className="pulse-sw-sr"> {t('(opens in a new tab)')}</span></span>{hint ? <span className="pulse-sw-hint" id={`${ids}-hint`}>{t(hint)}</span> : null}</span>
       <Icon d={OUT} />
     </a>
   )
@@ -327,13 +446,13 @@ function UpdatesSection({ openOnPage, opening, parts }: { openOnPage: OpenOnPage
     <div className="pulse-sw-card">
       <div className="pulse-sw-version" data-sw-row="version">
         <strong>StreamPulse {installedExtensionVersion()}</strong>
-        <span className="pulse-sw-hint">{CAPABILITY_COPY[capability]}</span>
-        {capability === 'supported' ? <button type="button" className="pulse-secondary-btn" aria-busy={status === 'Checking for updates…' || undefined} onClick={() => void check()}>Check now</button> : null}
+        <span className="pulse-sw-hint">{t(CAPABILITY_COPY[capability])}</span>
+        {capability === 'supported' ? <button type="button" className="pulse-secondary-btn" aria-busy={status === 'Checking for updates…' || undefined} onClick={() => void check()}>{t('Check now')}</button> : null}
       </div>
-      {status ? <p className="pulse-sw-hint" role="status">{status}</p> : null}
+      {status ? <p className="pulse-sw-hint" role="status">{t(status)}</p> : null}
       {release ? (
         <div className="pulse-sw-news" data-sw-row="whatsNew">
-          <p className="pulse-sw-ct">{ROWS.whatsNew.label}</p>
+          <p className="pulse-sw-ct">{t(ROWS.whatsNew.label)}</p>
           <h4>{release.title}</h4>
           <ul>{releaseHighlights(release, 3).map((item, index) => <li key={index}>{item}</li>)}</ul>
         </div>
@@ -341,8 +460,10 @@ function UpdatesSection({ openOnPage, opening, parts }: { openOnPage: OpenOnPage
     </div>
     <div className="pulse-sw-card">
       <WebRow id="help" href={HELP_LINKS.help} />
+      <WebRow id="serviceStatus" href={HELP_LINKS.status} />
       <WebRow id="discord" href={COMMUNITY_LINKS.discord} />
-      <WebRow id="feedback" href={COMMUNITY_LINKS.feedback} />
+      <WebRow id="github" href={GITHUB_REPO_URL} />
+      <FeedbackButton><span>{t(ROWS.feedback.label)}<span className="pulse-sw-hint">{t(ROWS.feedback.hint)}</span></span><Icon d={ON} /></FeedbackButton>
       {parts ? null : <>
         <PageRow id="inTheWorks" openOnPage={openOnPage} opening={opening} />
         <PageRow id="releaseNotes" openOnPage={openOnPage} opening={opening} />
@@ -432,7 +553,7 @@ function ColourRow({ name, value, onPick }: { name: string; value: string; onPic
 function Field({ id, name, children, className }: { id: RowId; name?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <div className={className ? `pulse-sw-field ${className}` : 'pulse-sw-field'} data-sw-row={id}>
-      <span>{ROWS[id].label}{name ? <> · <span className="pulse-settings-choice-name">{name}</span></> : null}</span>
+      <span>{t(ROWS[id].label)}{name ? <> · <span className="pulse-settings-choice-name">{name}</span></> : null}</span>
       {children}
     </div>
   )
@@ -440,7 +561,11 @@ function Field({ id, name, children, className }: { id: RowId; name?: ReactNode;
 
 function ChartSection() {
   const look = useChartLook()
-  const save = (change: Partial<ChartLook>) => saveChartLook({ ...look, ...change })
+  const [retry, setRetry] = useState<Partial<ChartLook>>()
+  const save = (change: Partial<ChartLook>) => {
+    setRetry(undefined)
+    void saveChartLook({ ...look, ...change }).then(ok => { if (!ok) setRetry(change) })
+  }
   const colourOptions: ReadonlyArray<ChoiceOption<ChartColours>> = (Object.keys(COLOUR_NAMES) as ChartColours[]).map(value => ({
     value,
     label: COLOUR_NAMES[value],
@@ -448,13 +573,14 @@ function ChartSection() {
   }))
   return <>
     <div className="pulse-sw-card">
-      <Field id="colours" name={COLOUR_NAMES[look.colours]}>
+      {retry ? <span role="alert" className="pulse-save-failure">{t('Chart change didn’t save.')} <button type="button" className="pulse-link-btn" onClick={() => save(retry)}>{t('Retry')}</button></span> : null}
+      <Field id="colours" name={t(COLOUR_NAMES[look.colours])}>
         <ChoicePicker kind="look" groupLabel="Chart colours" options={colourOptions} value={look.colours} onChange={colours => save({ colours })} />
       </Field>
       {look.colours === 'custom' ? LANES.map((name, lane) => (
         <ColourRow key={name} name={name} value={look.custom[lane]} onPick={hex => save({ custom: look.custom.map((colour, index) => index === lane ? hex : colour) as ChartLook['custom'] })} />
       )) : null}
-      <Field id="style" name={STYLE_NAMES[look.style]}>
+      <Field id="style" name={t(STYLE_NAMES[look.style])}>
         <ChoicePicker kind="look" groupLabel="Chart style" options={STYLE_OPTIONS} value={look.style} onChange={style => save({ style })} />
       </Field>
       <Field id="weight" className="pulse-sw-three">

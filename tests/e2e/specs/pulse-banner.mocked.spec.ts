@@ -1,4 +1,5 @@
 import { test, expect } from '../helpers/testFixtures.ts'
+import { EARLY_ACCESS, EARLY_ACCESS_LINE, EARLY_SKIP } from '../helpers/earlyAccess.ts'
 import { openTwitchChannel } from '../helpers/mockTwitch.ts'
 import { waitForPulseRoot } from '../helpers/assertions.ts'
 import { linkDevice, serveMembership, supporterBody, type MembershipStatus } from '../helpers/supporterMembership.ts'
@@ -36,10 +37,7 @@ test('a Supporter banner: preferences persist, the backdrop pauses, and narrow l
   await expect(settings.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible()
   // The backdrop is turned on in Your look and saved with Equip look.
   await settings.goto(`chrome-extension://${extension.extensionId}/options/index.html#supporter`)
-  // Header style is a tab of Looks (S1).
-  await settings.locator('.pulse-supporter-studio').getByRole('tab', { name: 'Header style', exact: true }).click()
-  const backdropRow = settings.locator('[data-supporter-perks="on"]')
-  await backdropRow.getByRole('radio', { name: 'Afterglow style', exact: true }).check()
+  await settings.getByRole('checkbox', { name: 'Header light', exact: true }).check()
   await settings.getByRole('button', { name: 'Equip look', exact: true }).click()
   await expect(settings.locator('.pulse-supporter-save-status')).toContainText('Equipped:')
   expect((await extension.serviceWorker.evaluate(() => chrome.storage.sync.get('pulseBanner'))).pulseBanner).toMatchObject({ mode: 'afterglow', title: 'Aron\'s Pulse' })
@@ -87,9 +85,11 @@ test('a Supporter banner: preferences persist, the backdrop pauses, and narrow l
 })
 
 test('the backdrop is a Supporter perk: a saved backdrop draws nothing without one, stays saved, and returns in grace', async ({ extension, prepare }, info) => {
+  // Checkout is closed here, so early access lends the backdrop to a lapsed Supporter too.
+  test.skip(EARLY_ACCESS, EARLY_SKIP)
   await prepare({ storage: { overlayPlacement: 'sidebar', sidebarTab: 'pulse', overlayMode: 'expanded' } })
   // Saved earlier, for instance while this profile was a Supporter.
-  const saved = { mode: 'rain', intensity: 45, title: 'Lapsed Pulse' }
+  const saved = { mode: 'afterglow', intensity: 45, title: 'Lapsed Pulse' }
   await extension.serviceWorker.evaluate(value => chrome.storage.sync.set({ pulseBanner: value }), saved)
   let status: MembershipStatus = 'expired'
   await linkDevice(extension.serviceWorker)
@@ -106,7 +106,7 @@ test('the backdrop is a Supporter perk: a saved backdrop draws nothing without o
   await expect(root.getByRole('heading', { name: 'Lapsed Pulse', exact: true })).toBeVisible()
   await expect(backdrop).toHaveAttribute('data-mode', 'off')
   await expect(backdrop.locator('img, svg')).toHaveCount(0)
-  await page.screenshot({ path: info.outputPath('rain-locked-overlay.png'), animations: 'disabled' })
+  await page.screenshot({ path: info.outputPath('backdrop-locked-overlay.png'), animations: 'disabled' })
 
   // The Settings window shows Supporter up front (its page button is by design) but carries no ad stage.
   await root.getByRole('button', { name: 'Open settings', exact: true }).click()
@@ -125,12 +125,8 @@ test('the backdrop is a Supporter perk: a saved backdrop draws nothing without o
   expect(await settings.locator('.pulse-supporter-settings').innerText()).not.toContain('on sale')
   await expect(studio).not.toContainText(/Supporter perk|moved from free/)
   // A non-member's studio is open on the page: the looks are tried, never saved.
-  // Header style is a tab of Looks (S1).
-  await settings.locator('.pulse-supporter-studio').getByRole('tab', { name: 'Header style', exact: true }).click()
-  const studioBackdrop = settings.locator('[data-supporter-perks="locked"]')
-  await expect(studioBackdrop.getByRole('radio', { name: 'Afterglow style', exact: true })).toBeEnabled()
-  await studioBackdrop.getByRole('radio', { name: 'Style off', exact: true }).check()
-  await studioBackdrop.getByRole('radio', { name: 'Emote rain style', exact: true }).check()
+  await expect(studio.getByRole('checkbox', { name: 'Header light', exact: true })).toHaveCount(0)
+  await studio.locator('label:has(input[value="look-Bloom"])').click()
   // Trying it saves nothing: the stored choice is exactly as it was.
   expect(await extension.serviceWorker.evaluate(() => chrome.storage.sync.get('pulseBanner'))).toEqual({ pulseBanner: saved })
   // The title stays free under Pulse, and saving it leaves the Supporter choice as it was.
@@ -142,10 +138,10 @@ test('the backdrop is a Supporter perk: a saved backdrop draws nothing without o
   await settings.getByLabel('Panel title').press('Enter')
   await expect(settings.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible()
   expect(await extension.serviceWorker.evaluate(() => chrome.storage.sync.get('pulseBanner'))).toEqual({ pulseBanner: { ...saved, title: 'Renamed Pulse' } })
-  await settings.screenshot({ path: info.outputPath('rain-locked-settings.png'), fullPage: true, animations: 'disabled' })
+  await settings.screenshot({ path: info.outputPath('backdrop-locked-settings.png'), fullPage: true, animations: 'disabled' })
   await settings.close()
 
-  // A payment retry window still counts: grace brings the saved rain back.
+  // A payment retry window still counts: grace brings the saved backdrop back.
   // Twitch tabs share the worker's read, and one without perks is re-checked at
   // the server's cacheUntil; a settings read is always fresh and refreshes it.
   status = 'grace'
@@ -156,11 +152,11 @@ test('the backdrop is a Supporter perk: a saved backdrop draws nothing without o
   await page.reload()
   await waitForPulseRoot(page)
   await expect(root.getByRole('heading', { name: 'Renamed Pulse', exact: true })).toBeVisible()
-  await expect(backdrop).toHaveAttribute('data-mode', 'rain')
+  await expect(backdrop).toHaveAttribute('data-mode', 'afterglow')
   await expect(backdrop).toHaveAttribute('data-running', 'true')
-  await expect(backdrop.locator('svg')).toHaveCount(6)
-  await expect(backdrop.locator('img')).toHaveCount(0)
-  await page.screenshot({ path: info.outputPath('rain-grace-overlay.png'), animations: 'disabled' })
+  await expect(backdrop.locator('canvas')).toHaveCount(1)
+  await expect(backdrop.locator('img, svg')).toHaveCount(0)
+  await page.screenshot({ path: info.outputPath('backdrop-grace-overlay.png'), animations: 'disabled' })
 })
 
 
@@ -184,11 +180,21 @@ for (const state of ['checking', 'failed'] as const) {
       await expect(settings.locator('[data-panel-title-row]').getByLabel('Panel title')).toBeEnabled()
       // The backdrop lives in Your look, which pauses until the membership is known.
       await settings.goto(`chrome-extension://${extension.extensionId}/options/index.html#supporter`)
-      // Header style is a tab of Looks (S1); the tabs still open while membership is unknown.
-      await settings.locator('.pulse-supporter-studio').getByRole('tab', { name: 'Header style', exact: true }).click()
-      const studioBackdrop = settings.locator('[data-supporter-perks="pending"]')
-      await expect(studioBackdrop).toHaveJSProperty('disabled', true)
-      await expect(studioBackdrop.getByRole('radio', { name: 'Afterglow style', exact: true })).toBeDisabled()
+      if (state === 'failed' && EARLY_ACCESS) {
+        // Aron, 9 Dec: a failed read paused every look. Early access now lends them through it, and there's
+        // no header light to style ("just remove it, it looks bad").
+        const studio = settings.locator('.pulse-supporter-studio')
+        await expect(settings.locator('.pulse-supporter-stage-status').first()).toHaveText(EARLY_ACCESS_LINE)
+        await expect(studio.locator('input[name="supporter-wallpaper"]').first()).toBeEnabled()
+        await expect(studio.locator(':is(.pulse-supporter-look-set, .pulse-supporter-look-row, .pulse-wallpaper-set):disabled')).toHaveCount(0)
+        await expect(studio.getByRole('group', { name: 'Header style', exact: true })).toHaveCount(0)
+        await expect(settings.getByText("Supporter isn't on sale yet", { exact: false })).toHaveCount(0)
+        return
+      }
+      const pending = settings.locator('fieldset[data-supporter-perks="pending"]')
+      await expect(pending).toHaveJSProperty('disabled', true)
+      await expect(pending.locator('input[value="look-Bloom"]')).toBeDisabled()
+      await expect(settings.getByRole('checkbox', { name: 'Header light', exact: true })).toHaveCount(0)
       if (state === 'failed') {
         const response = await settings.evaluate(() => chrome.runtime.sendMessage({ type: 'SUPPORTER_ENTITLEMENT' }))
         expect(response).toMatchObject({ type: 'SUPPORTER_ENTITLEMENT', entitlement: { state: 'unavailable' } })

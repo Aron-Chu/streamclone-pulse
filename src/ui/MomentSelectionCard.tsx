@@ -1,3 +1,4 @@
+import { t } from './uiText.ts'
 import { Fragment, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { extensionEmoteImageUrls } from '../shared/emoteUrl.ts'
 import type { ExtensionEmote } from '../shared/messages.ts'
@@ -115,14 +116,14 @@ export function MomentSelectionCard({
       <div ref={contentRef}>
         <div ref={pictureRef} className="pmf-stage" data-moment-picture="true" />
         <div className="pulse-sel-header">
-          <span className="pulse-sel-kicker">{label}</span>
+          <span className="pulse-sel-kicker">{typeof label === 'string' ? t(label) : label}</span>
           <span className="pulse-sel-offset" data-moment-inspector-clock="true"><MomentTime text={timeLabel} about={about} /></span>
           {onClose ? (
             <button
               type="button"
               className="pulse-sel-close"
               aria-label={`Clear ${kind === 'minute' ? 'selected minute' : 'selected moment'}`}
-              title="Clear selection"
+              title={t('Clear selection')}
               onClick={onClose}
             >
               ×
@@ -138,9 +139,10 @@ export function MomentSelectionCard({
               type="button"
               className="pulse-sel-link"
               data-moment-inspector-action="analytics"
+              aria-label={t('Open in the Hub')}
               onClick={onAnalytics}
             >
-              <span className="pulse-sel-link-text">Analytics</span>
+              <span className="pulse-sel-link-text">Hub</span>
               <span aria-hidden="true" className="pulse-sel-link-icon">↗</span>
             </button>
           ) : null}
@@ -180,9 +182,10 @@ export function MomentSelectionCard({
               <li
                 key={emote.key ?? emote.id ?? emote.name}
                 className="pulse-sel-item"
+                aria-label={emote.name + ', ' + formatCount(emote.count) + ' ' + t('uses')}
                 data-emote-name={emote.name}
                 data-moment-inspector-emote-row="true"
-                title={`${emote.name}: ${formatCount(emote.count)} uses`}
+                title={`${emote.name}: ${formatCount(emote.count)} ${t('uses')}`}
               >
                 <PulseEmoteImg
                   emote={emote}
@@ -195,11 +198,11 @@ export function MomentSelectionCard({
                   previewFocusable
                 />
                 <span className="pulse-sel-name">{emote.name}</span>
-                <span className="pulse-sel-uses">{formatCount(emote.count)} uses</span>
+                <span className="pulse-sel-uses">{formatCount(emote.count)} {t('uses')}</span>
               </li>
             ))}
           </ul>
-        ) : null}
+        ) : kind === 'moment' ? <p className="pulse-sel-no-emotes">{t('No emote breakdown for this minute.')}</p> : null}
 
         {onJump || canBookmark ? (
           <div className="pulse-sel-actions">
@@ -208,14 +211,27 @@ export function MomentSelectionCard({
                 type="button"
                 className="pulse-action-chip pulse-action-chip-primary pulse-sel-primary"
                 data-moment-inspector-action="jump"
-                aria-label={jumpLabel}
-                title={jumpLabel}
+                aria-label={t(jumpLabel)}
+                title={t(jumpLabel)}
                 onClick={() => void (onJump() as JumpPromise)?.then(next => next && setNote({ ...next, key: contentKey }))}
               >
                 <span aria-hidden="true" className="pulse-sel-play" data-selected-moment-play-icon="true">▶</span>
                 {/* Too narrow for Jump and Save on one line, Jump shows only its verb; its name keeps the whole label. */}
-                {jumpLabel.startsWith('Jump ') ? <span>Jump<span className="pulse-sel-jump-where">{jumpLabel.slice(4)}</span></span> : jumpLabel}
+                {t(jumpLabel) === jumpLabel && jumpLabel.startsWith('Jump ') ? <span>Jump<span className="pulse-sel-jump-where">{jumpLabel.slice(4)}</span></span> : t(jumpLabel)}
               </button>
+            ) : null}
+            {onJump && canBookmark ? (
+              <button
+                type="button"
+                className="pulse-action-chip pulse-sel-clip"
+                title={t('Open Twitch’s clip editor at this moment')}
+                aria-label={`${t('Clip')} ${kind} at ${about ? 'about ' : ''}${timeLabel}`}
+                data-moment-inspector-action="clip"
+                onClick={event => {
+                  event.stopPropagation()
+                  bookmarks!.clipReplay(bookmark!.offsetSeconds)
+                }}
+              >{t('Clip')}</button>
             ) : null}
             {canBookmark ? (
               <button
@@ -228,10 +244,10 @@ export function MomentSelectionCard({
                 // Not disabled while busy: a disabled button drops its focus to the
                 // page. The bookmark context runs one change at a time.
                 aria-busy={bookmarks!.busy}
-                aria-label={`${saved ? 'Saved' : 'Save'} ${kind} at ${about ? 'about ' : ''}${timeLabel}`}
+                aria-label={`${t(saved ? 'Saved' : 'Save')} ${kind} at ${about ? 'about ' : ''}${timeLabel}`}
                 onClick={() => bookmarks!.toggle(bookmark!)}
               >
-                {saved ? '✓ Saved' : 'Save'}
+                {saved ? '✓ ' : ''}{t(saved ? 'Saved' : 'Save')}
               </button>
             ) : null}
             {onJump ? (

@@ -1,3 +1,4 @@
+import { t } from './uiText.ts'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react'
@@ -8,7 +9,6 @@ import {
   isTriggerVisibleInScrollport,
   listScrollableAncestors,
 } from './pulseSelectPosition.ts'
-import { theme, tone } from './theme.ts'
 import { EXITING, useExitPresence } from './useExitPresence.ts'
 
 export interface PulseSelectOption<T extends string = string> {
@@ -26,6 +26,8 @@ export interface PulseThemedSelectProps<T extends string = string> {
   ariaLabel: string
   label?: string
   disabled?: boolean
+  /** Only for built-in choices. Channel and collection names are user data. */
+  translateOptions?: boolean
   fullWidth?: boolean
   id?: string
 }
@@ -62,6 +64,7 @@ export function PulseThemedSelect<T extends string>({
   ariaLabel,
   label,
   disabled = false,
+  translateOptions = false,
   fullWidth = false,
   id,
 }: PulseThemedSelectProps<T>) {
@@ -76,6 +79,7 @@ export function PulseThemedSelect<T extends string>({
   const [menuStyle, setMenuStyle] = useState<CSSProperties>({})
   const [activeIndex, setActiveIndex] = useState(() => indexForValue(options, value))
 
+  const optionText = (text: string) => translateOptions ? t(text) : text
   const selected = options.find(option => option.value === value) ?? options[0]
   const activeOption = options[activeIndex] ?? selected
   const activeDescendantId = activeOption
@@ -253,20 +257,14 @@ export function PulseThemedSelect<T extends string>({
   return (
     <div
       ref={rootRef}
-      style={{ ...styles.wrap, ...(fullWidth ? styles.wrapFull : null) }}
+      className="pulse-themed-select" data-full={fullWidth || undefined}
       data-chart-action="true"
     >
-      {label ? <span style={styles.label}>{label}</span> : null}
+      {label ? <span className="pulse-themed-select-label">{label}</span> : null}
       <button
         ref={triggerRef}
         id={id}
         type="button"
-        style={{
-          ...styles.trigger,
-          ...(fullWidth ? styles.triggerFull : null),
-          ...(disabled ? styles.triggerDisabled : null),
-          ...(open ? styles.triggerOpen : null),
-        }}
         disabled={disabled}
         className="pulse-themed-select-trigger"
         role="combobox"
@@ -282,11 +280,10 @@ export function PulseThemedSelect<T extends string>({
         }}
         onKeyDown={handleTriggerKeyDown}
       >
-        <span style={styles.triggerValue}>{selected?.short ?? selected?.label ?? value}</span>
+        <span className="pulse-themed-select-value">{optionText(selected?.short ?? selected?.label ?? value)}</span>
         <span
           className="pulse-themed-select-chevron"
           data-open={open ? 'true' : 'false'}
-          style={styles.chevron}
           aria-hidden
         >
           ▾
@@ -301,7 +298,7 @@ export function PulseThemedSelect<T extends string>({
               aria-label={ariaLabel}
               className={menuClosing ? 'pulse-themed-select-menu pulse-exit' : 'pulse-themed-select-menu'}
               data-chart-action="true"
-              style={{ ...styles.menu, ...menuStyle }}
+              style={menuStyle}
               {...(menuClosing ? EXITING : null)}
             >
               {options.map((option, index) => {
@@ -318,15 +315,10 @@ export function PulseThemedSelect<T extends string>({
                       data-active={focused ? 'true' : undefined}
                       tabIndex={-1}
                       className="pulse-themed-select-option"
-                      style={{
-                        ...styles.option,
-                        ...(active ? styles.optionActive : null),
-                        ...(option.disabled ? styles.triggerDisabled : null),
-                      }}
                       onPointerDown={handleOptionPointerDown}
                       onClick={() => choose(option.value)}
                     >
-                      <span>{option.label}</span><span aria-hidden="true">{active ? '✓' : ''}</span>
+                      <span>{optionText(option.label)}</span><span aria-hidden="true">{active ? '✓' : ''}</span>
                     </button>
                   </li>
                 )
@@ -337,117 +329,6 @@ export function PulseThemedSelect<T extends string>({
         : null}
     </div>
   )
-}
-
-const styles: Record<string, CSSProperties> = {
-  wrap: {
-    alignItems: 'center',
-    display: 'inline-flex',
-    flexShrink: 0,
-    gap: 6,
-    position: 'relative',
-    zIndex: 12,
-  },
-  wrapFull: {
-    alignItems: 'stretch',
-    display: 'grid',
-    gap: 6,
-    width: '100%',
-  },
-  label: {
-    color: theme.textMuted,
-    fontSize: 11,
-    fontWeight: 800,
-  },
-  trigger: {
-    fontFamily: theme.font,
-    alignItems: 'center',
-    background: theme.panel,
-    borderWidth: 1,
-    borderStyle: 'solid',
-    borderColor: theme.border,
-    borderRadius: 8,
-    color: theme.textSecondary,
-    cursor: 'pointer',
-    display: 'inline-flex',
-    fontSize: 11,
-    fontWeight: 700,
-    gap: 6,
-    lineHeight: 1.2,
-    minWidth: 92,
-    minHeight: 30,
-    padding: '5px 9px',
-    textAlign: 'left',
-  },
-  triggerOpen: {
-    background: 'rgba(var(--pulse-accent-rgb, 139, 92, 246), 0.12)',
-    borderColor: 'rgba(var(--pulse-accent-light-rgb, 167, 139, 250), 0.45)',
-    color: 'var(--pulse-accent-ink, #ddd6fe)',
-  },
-  triggerFull: {
-    justifyContent: 'space-between',
-    width: '100%',
-  },
-  triggerDisabled: {
-    cursor: 'default',
-    opacity: 0.55,
-  },
-  triggerValue: {
-    flex: 1,
-    fontVariantNumeric: 'tabular-nums',
-    minWidth: 0,
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-  },
-  chevron: {
-    color: theme.textMuted,
-    flexShrink: 0,
-    fontSize: 11,
-    lineHeight: 1,
-  },
-  menu: {
-    fontFamily: theme.font,
-    background: tone('#111117'),
-    border: `1px solid ${theme.border}`,
-    borderRadius: 8,
-    boxShadow: '0 12px 28px rgba(0, 0, 0, 0.45)',
-    display: 'grid',
-    gap: 2,
-    listStyle: 'none',
-    margin: 0,
-    maxHeight: 220,
-    minWidth: '100%',
-    overflowY: 'auto',
-    padding: 4,
-    pointerEvents: 'auto',
-    position: 'absolute',
-    right: 0,
-    top: 'calc(100% + 4px)',
-    zIndex: 40,
-  },
-  option: {
-    fontFamily: theme.font,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-    background: 'transparent',
-    border: 0,
-    borderRadius: 6,
-    color: theme.textSecondary,
-    cursor: 'pointer',
-    fontSize: 11,
-    fontWeight: 700,
-    minHeight: 30,
-    padding: '6px 9px',
-    textAlign: 'left',
-    width: '100%',
-  },
-  optionActive: {
-    background: 'rgba(var(--pulse-accent-rgb, 139, 92, 246), 0.18)',
-    color: 'var(--pulse-accent-ink, #ddd6fe)',
-  },
 }
 
 export const __test = { indexForValue, resolveMenuHost }

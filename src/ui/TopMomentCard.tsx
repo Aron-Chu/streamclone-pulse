@@ -64,7 +64,7 @@ export function TopMomentCard({ id, point, onClear, ...card }: TopMomentCardProp
       onKeyDown={event => { if (event.key === 'Escape') clear() }}
     >
       <MomentCardSlot exiting={shown.exiting} momentKey={shown.point.minuteTs}>
-        {/* Moments with no, one or three top emotes all open to one height. The
+        {/* Moments with zero to six top emotes all open to one height. The
             frames script adds a picture top's height to it (data-moment-reserve). */}
         <div data-moment-reserve={games ? 'games' : ''} style={{ minHeight: height }}>
           <SelectedMomentCard {...card} point={shown.point} onClear={clear} />

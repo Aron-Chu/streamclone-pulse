@@ -1,6 +1,8 @@
+import { t } from './uiText.ts'
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { useReducedMotion } from './motion/useReducedMotion.ts'
 import { EASE_OUT } from './motion/curves.ts'
+import { useFoldHeight } from './motion/panelMotion.ts'
 import type { ExtensionEmote, ExtensionRollup } from '../shared/messages.ts'
 import {
   emoteActivityInRollups,
@@ -55,6 +57,8 @@ export function SevenTvEmotePanel({
   rollupsLoading = false,
 }: SevenTvEmotePanelProps) {
   const [showAll, setShowAll] = useState(false)
+  // +N more / Show fewer eases the grid's height (180 ms) instead of jumping.
+  const fold = useFoldHeight<HTMLDivElement>(showAll)
   const reducedMotion = useReducedMotion()
   useEffect(() => {
     if (!expanded) setShowAll(false)
@@ -110,7 +114,7 @@ export function SevenTvEmotePanel({
           aria-controls="pulse-emote-picker-list"
         >
           <span className="pulse-seven-tv-label">
-            Plot on chart · {selectedCount}/{selectionLimit}
+            {t('Plot on chart')} · {selectedCount}/{selectionLimit}
           </span>
           {!expanded && previewEmotes.length > 0 ? (
             <span
@@ -158,7 +162,7 @@ export function SevenTvEmotePanel({
               onClearPlots?.()
             }}
           >
-            Clear
+            {t('Clear')}
           </button>
         ) : null}
       </div>
@@ -176,11 +180,12 @@ export function SevenTvEmotePanel({
       >
         <div style={styles.bodyInner}>
           <div
+            ref={fold.ref}
             id="pulse-emote-picker-list"
             className="pulse-emote-picker-grid"
             data-emote-picker-grid
             role="listbox"
-            aria-label={`Plot on chart · ${selectedCount} of ${selectionLimit} selected`}
+            aria-label={`${t('Plot on chart')} · ${selectedCount} of ${selectionLimit} selected`}
             aria-multiselectable="true"
           >
             {visibleEmotes.map(emote => {
@@ -237,7 +242,10 @@ export function SevenTvEmotePanel({
               className="pulse-seven-tv-more"
               aria-expanded={showAll}
               tabIndex={expanded ? 0 : -1}
-              onClick={() => setShowAll(current => !current)}
+              onClick={() => {
+                fold.measure()
+                setShowAll(current => !current)
+              }}
             >
               {showAll ? 'Show fewer' : `+${hiddenCount} more`}
             </button>

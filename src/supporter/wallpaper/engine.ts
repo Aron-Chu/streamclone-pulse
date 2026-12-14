@@ -6,7 +6,15 @@
 /* A small seeded random source, so a wallpaper and its seed always draw the same picture. */
 function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 export const WP = (() => {
-  const cv = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
+  // Static intermediate canvases are sampled for contrast or copied into another
+  // canvas. Set their readback hint on creation, before any recipe obtains a
+  // context. The visible panel canvas and its moving layer keep the default.
+  const cv = (w, h) => {
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h));
+    c.getContext('2d', { willReadFrequently: true });
+    return c;
+  };
   const rgb = h => { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
   const mixc = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
   const css = (c, a = 1) => `rgba(${c.map(Math.round).join(',')},${a})`;
@@ -150,20 +158,22 @@ export const WP = (() => {
     g.setTransform(1, 0, 0, 1, 0, 0); if (!grain) return; g.globalCompositeOperation = 'overlay'; g.globalAlpha = Math.min(1, .12 * grain);
     g.fillStyle = g.createPattern(grainTile(), 'repeat'); g.fillRect(0, 0, w * k, h * k); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
   }
-  /* The open sky above the header card on the reviewed board (40-96 px on Twitch, by the panel's height). */
+  /* The open sky above the header card on the reviewed board. On Twitch it is 32 px since 10 Dec (★G1, was 40-96 px);
+     subjects keep this placement, so their lower part sits behind the header card's frost. */
   const SKY = 72;
   const cache = new Map();
   /* The last full-size picture, one only: the panel paints again at the same size when it is first observed or remounted,
      and the slowest recipes take 40-60 ms in Chromium. Small pictures (Settings thumbnails) stay in the map above. */
   let last = null;
-  function render(key, paint, seed, w, h, k = Math.min(devicePixelRatio || 1, 2), bare = false) {
-    w = Math.max(8, Math.round(w)); h = Math.max(8, Math.round(h)); bare = !!(bare && RECIPES[key].mv);
-    const R = RECIPES[key], id = [key, paint, seed, w, h, k, R.e ? api.epoch : '', bare ? 'b' : ''].join('|'); if (cache.has(id)) return cache.get(id);
+  /* winter: a recipe that has a Winter mood (wi) draws it; chat recipes redraw when the chat minutes change (ce). */
+  function render(key, paint, seed, w, h, k = Math.min(devicePixelRatio || 1, 2), bare = false, winter = false) {
+    const R = RECIPES[key]; w = Math.max(8, Math.round(w)); h = Math.max(8, Math.round(h)); bare = !!(bare && R.mv); winter = !!(winter && R.wi);
+    const id = [key, paint, seed, w, h, k, R.e ? api.epoch : '', bare ? 'b' : '', R.chat ? api.ce : '', winter ? 'w' : ''].join('|'); if (cache.has(id)) return cache.get(id);
     if (last && last.id === id) return last.out;
     const pal = WPAL[paint], P = { sky: rgb(pal.sky), a: rgb(pal.a), b: rgb(pal.b), c: rgb(pal.c), h: pal.h.map(rgb) };
     /* E: the stream's emote pictures at their own size (up to 128 px), most used first, with their use counts.
        sky: the open sky above the header card, which subjects are placed against. bare: a moving one without its still frame. */
-    const base = { N: makeNoise(seed * 31 + key.length), P, paint, s: seed, E: R.e ? emotes() : [], sky: SKY, bare };
+    const base = { N: makeNoise(seed * 31 + key.length), P, paint, s: seed, E: R.e ? emotes() : [], sky: SKY, bare, winter };
     const out = cv(w * k, h * k), g = out.getContext('2d');
     g.fillStyle = pal.sky; g.fillRect(0, 0, out.width, out.height);
     if (R.px) {
@@ -181,11 +191,16 @@ export const WP = (() => {
     return out;
   }
   /* Draws a wallpaper into a canvas at its laid-out size. The canvas stops at 2× pixels, so on a sharper screen a pixel-art scene is
-     scaled with hard cells, never smoothed. */
-  function paintInto(el, key, paint, seed, bare) {
+     scaled with hard cells, never smoothed. The canvas keeps the picture's hint, and a moving layer over it draws once more. */
+  function paintInto(el, key, paint, seed, bare, winter) {
     const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return null;
-    const src = render(key, paint, seed, w, h, undefined, bare); el.width = src.width; el.height = src.height; el.style.imageRendering = RECIPES[key].pixelArt ? 'pixelated' : ''; el.getContext('2d').drawImage(src, 0, 0); return src;
+    const src = render(key, paint, seed, w, h, undefined, bare, winter); el.width = src.width; el.height = src.height; el.style.imageRendering = RECIPES[key].pixelArt ? 'pixelated' : ''; el.getContext('2d').drawImage(src, 0, 0);
+    /* Its arguments stay on it, and a picture still waiting for part of its recipe (Emote City's own script) keeps it in wait,
+       so it paints again when that arrives (./retro.ts). */
+    el.__hint = src.__hint; el.__p = [key, paint, seed, bare, winter]; if (src.__hint.wait) api.wait.add(el); api.repainted?.(el); return src;
   }
+  /* The stream's minutes, kept as chat per minute (null: a missing minute), for recipes built from it (Emote City's skyline). */
+  function setChat(list) { const a = list?.length ? list.map(r => r.missing ? null : r.chatCount) : null; if (String(a) === String(api.chat)) return; api.chat = a; api.ce++; }
   /* The brightest pixel inside a box: the worst place for text that sits over it. */
   function brightest(src, cssW, x, y, w, h) {
     const k = src.width / cssW, X = Math.max(0, Math.floor(x * k)), Y = Math.max(0, Math.floor(y * k)), W = Math.max(1, Math.min(src.width - X, Math.floor(w * k))), H = Math.max(1, Math.min(src.height - Y, Math.floor(h * k)));
@@ -242,7 +257,7 @@ export const WP = (() => {
   /* An emote picked at random, the more used ones more often. */
   function weighted(E, rnd) { const tot = E.reduce((s, e) => s + e.n, 0); let r = rnd() * tot; for (const e of E) { r -= e.n; if (r <= 0) return e; } return E[0]; }
   const api = {
-    RECIPES, WPAL, SHELVES, add, render, paintInto, brightest, epoch: 0, sprites: null, counts: [],
+    RECIPES, WPAL, SHELVES, add, render, paintInto, brightest, setChat, epoch: 0, sprites: null, counts: [], chat: null, ce: 0, wait: new Set(),
     H: { cv, rgb, mixc, css, sstep, makeNoise, lut, field, stars, darkFoot, pix, bayer, dith, TAU, clamp, WHITE, WARM, COOL, vgrad, glow, fieldIn, pinStars, skyBase, skyStars, putEmote, weighted, mulberry },
     get keys() { return Object.keys(RECIPES); },
     shelf: k => Object.keys(RECIPES).filter(r => RECIPES[r].sh === k),

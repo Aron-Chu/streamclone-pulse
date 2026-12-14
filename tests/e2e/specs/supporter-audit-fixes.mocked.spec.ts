@@ -61,25 +61,20 @@ test('the current crest, equipped name, selected control and header backdrop mar
   await page.goto(`chrome-extension://${extension.extensionId}/options/index.html#supporter`)
   await expect(page.locator('.pulse-supporter-card-who')).toContainText('Supporter for')
   await expect(page.getByText('Preview Supporter looks', { exact: true })).toHaveCount(0)
-  // Paint is in Look & paint, Style in Header style (S1).
+  // The look in use (Default paint, Calm,
+  // Afterglow 35%) is no starter, so no tile says Equipped; the Paint row that said it went on 10 Dec (★P1).
   const studio = page.locator('.pulse-supporter-studio')
-  await studio.getByRole('tab', { name: 'Look & paint', exact: true }).click()
-  await expect(page.getByRole('radio', { name: 'Default · Equipped', exact: true })).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Your looks', exact: true }).getByRole('radio')).toHaveCount(4)
+  await expect(studio.locator('[data-chip="equipped"]')).toHaveCount(0)
+  // The line under the tiles names it instead.
+  await expect(studio.locator('[data-supporter-equipped-look]')).toHaveText('Equipped: Default · Calm · Afterglow 35%.')
   await expect(page.getByRole('button', { name: 'Default active', exact: true })).toHaveCount(0)
-  // The card's header is always Afterglow (one canvas line). In the try-on, Emote rain's faces fall through
-  // the header as they do on the panel, and the header clips them, so none paints over the controls below.
-  await studio.getByRole('tab', { name: 'Header style', exact: true }).click()
-  const style = page.getByRole('group', { name: 'Style', exact: true })
-  await style.getByRole('radio', { name: 'Emote rain style', exact: true }).check()
+  // The try-on header draws no line of light (Aron, 9 Dec), so no style paints over the controls below.
+  await expect(page.getByRole('group', { name: 'Header style', exact: true })).toHaveCount(0)
   const header = page.locator('.pulse-supporter-preview .pulse-supporter-mini-head')
-  await expect(header.locator('.pulse-banner-art[data-mode="rain"] svg').first()).toBeAttached()
+  await expect(header.locator('.pulse-banner-art')).toHaveCount(0)
   await expect(header).toHaveCSS('overflow', 'hidden')
-
-  // The Style row is tiles (S1): the chosen style wears the violet ring, the others none.
-  const off = style.getByRole('radio', { name: 'Style off', exact: true })
-  await off.check()
-  await expect(off).toBeChecked()
-  const ring = (radio: import('@playwright/test').Locator) => radio.locator('xpath=ancestor::label[1]').evaluate(element => getComputedStyle(element).boxShadow)
-  await expect.poll(() => ring(off)).toMatch(/0px 0px 0px 2px/)
-  expect(await ring(style.getByRole('radio', { name: 'Emote rain style', exact: true }))).toBe('none')
+  // Nor a rule under the title row (9 Dec): the header card is the panel's own header island.
+  await expect(header.locator('.pulse-supporter-sample-head')).toHaveCSS('border-bottom-width', '0px')
+  await expect(header.locator('.pulse-supporter-sample-head')).toHaveCSS('background-image', 'none')
 })

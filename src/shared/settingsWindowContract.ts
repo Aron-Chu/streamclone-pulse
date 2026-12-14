@@ -30,15 +30,20 @@ export const SETTINGS_WINDOW_SHARED_PACKAGES = {
  * it may import → the host key that carries it.
  */
 export const SETTINGS_WINDOW_SHARED_MODULES = {
+  'src/ui/uiText.ts': { t: 't', uiLanguage: 'uiLanguage' },
   'src/content/bridge.ts': { sendBackgroundMessage: 'send' },
+  'src/ui/FeedbackButton.tsx': { FeedbackButton: 'feedback' },
   'src/shared/extensionAnalytics.ts': { EXTENSION_ANALYTICS_INGEST_ENABLED: 'analyticsIngest' },
   'src/shared/diagnosticsConsent.ts': { EXTENSION_DIAGNOSTICS_INGEST_ENABLED: 'diagnosticsIngest' },
 } as const
 
 export interface SettingsWindowHost {
+  t: typeof import('../ui/uiText.ts').t
+  uiLanguage: typeof import('../ui/uiText.ts').uiLanguage
   react: typeof import('react')
   jsx: typeof import('react/jsx-runtime')
   send: typeof import('../content/bridge.ts').sendBackgroundMessage
+  feedback: typeof import('../ui/FeedbackButton.tsx').FeedbackButton
   analyticsIngest: boolean
   diagnosticsIngest: boolean
 }

@@ -75,13 +75,14 @@ test('Twitch tabs share one Supporter read; settings still reads fresh', async (
   await expect(studio).toContainText('Try looks in the preview. Equip look saves them.')
   // The preview is the banner's mini panel (A, 1 Dec), wearing the member's own look.
   await expect(settings.locator('[data-supporter-sample] .pulse-supporter-preview')).toHaveAttribute('data-supporter-preview', 'own')
-  // Motion sits in Look & paint, Style in Header style.
-  await studio.getByRole('tab', { name: 'Look & paint', exact: true }).click()
   await expect(studio.getByRole('group', { name: 'Motion', exact: true })).toBeVisible()
-  // Nothing to equip once the draft matches what is worn; the equipped paint is named on its tile.
-  await expect(studio.getByRole('radio', { name: /Equipped/ })).toBeChecked()
-  await studio.getByRole('tab', { name: 'Header style', exact: true }).click()
-  await expect(studio.getByRole('group', { name: 'Style', exact: true })).toBeVisible()
+  // Nothing to equip once the draft matches what is worn. The member wears Halo with Calm, which is no starter
+  // look, so no tile says Equipped (the Paint row that named the paint went on 10 Dec, ★P1); the preview wears Halo.
+  await expect(studio.getByRole('radio', { name: /Equipped/ })).toHaveCount(0)
+  // The line under the tiles names the look in use instead.
+  await expect(studio.locator('[data-supporter-equipped-look]')).toHaveText(/^Equipped: Halo · Calm · /)
+  await expect(studio.locator('[data-preview-finish]')).toHaveAttribute('data-preview-finish', 'halo')
+  await expect(studio.getByRole('checkbox', { name: 'Header light', exact: true })).toBeVisible()
   await expect(studio.getByRole('group', { name: 'Wave', exact: true })).toHaveCount(0)
   await expect(studio.getByRole('group', { name: 'Sheen', exact: true })).toHaveCount(0)
   await expect(studio.getByRole('button', { name: 'Equip look', exact: true })).toHaveCount(0)

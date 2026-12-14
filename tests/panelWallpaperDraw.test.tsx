@@ -2,8 +2,8 @@
 
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { WallpaperApi } from '../src/shared/wallpaperContract.ts'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { WALLPAPER_REPAINT_EVENT, type WallpaperApi } from '../src/shared/wallpaperContract.ts'
 import { usePanelWallpaper } from '../src/ui/PulseWallpaper.tsx'
 
 vi.mock('../src/content/bridge.ts', () => ({ sendBackgroundMessage: vi.fn(async () => ({ ok: true })) }))
@@ -23,7 +23,7 @@ const MORE_ROLLUPS = [{ topEmotes: [
 function Probe({ off = false, login = 'streamer', rollups = ROLLUPS, live = false }: { off?: boolean; login?: string; rollups?: never; live?: boolean }) {
   // live: a live stream on its channel page, where a Moving wallpaper moves and the top emotes are saved.
   const wallpaper = usePanelWallpaper(login, { rollups, isLive: live, currentOffsetSeconds: 600, peaks: [] }, 'http://localhost:8081', off, live)
-  return wallpaper.key ? <canvas ref={wallpaper.ref} data-shown={String(wallpaper.shown)} /> : <i data-none="" />
+  return wallpaper.key ? <canvas ref={wallpaper.ref} data-shown={String(wallpaper.shown)} data-painted={wallpaper.painted} /> : <i data-none="" />
 }
 
 describe('the panel wallpaper draws without waiting for the chat’s faces', () => {
@@ -160,7 +160,7 @@ describe('the panel wallpaper draws without waiting for the chat’s faces', () 
     api.loadSprites.mockImplementation(() => Promise.resolve(faces))
     await mount()
     expect(api.paint).toHaveBeenCalledTimes(1)
-    expect(api.paint.mock.calls[0]!.slice(1)).toEqual(['chatfaces', 'none', 1, false])
+    expect(api.paint.mock.calls[0]!.slice(1)).toEqual(['chatfaces', 'none', 1, false, false])
   })
 
   it('without Supporter perks a stored try-on shows nothing at all', async () => {
@@ -212,7 +212,7 @@ describe('the panel wallpaper draws without waiting for the chat’s faces', () 
       wear({})
       await mount(false, { live: true, rollups: CHAT })
       expect(api.motion).toHaveBeenCalledTimes(1)
-      expect(api.paint.mock.calls.at(-1)!.slice(1)).toEqual(['rain', 'none', 1, true])
+      expect(api.paint.mock.calls.at(-1)!.slice(1)).toEqual(['rain', 'none', 1, true, false])
       // The stream's minutes go to the lazy chunk, which reads them as a level (chatLevel in pulseWallpaper.test.ts).
       expect(follow).toHaveBeenLastCalledWith(CHAT, undefined, undefined)
       act(() => root?.unmount())
@@ -224,13 +224,91 @@ describe('the panel wallpaper draws without waiting for the chat’s faces', () 
       wear({ still: true })
       await mount(false, { live: true, rollups: CHAT })
       expect(api.motion).not.toHaveBeenCalled()
-      expect(api.paint.mock.calls.at(-1)!.slice(1)).toEqual(['rain', 'none', 1, false])
+      expect(api.paint.mock.calls.at(-1)!.slice(1)).toEqual(['rain', 'none', 1, false, false])
       act(() => root?.unmount())
       root = null
       wear({})
       await mount(false, { rollups: CHAT })
       expect(api.motion).not.toHaveBeenCalled()
-      expect(api.paint.mock.calls.at(-1)!.slice(1)).toEqual(['rain', 'none', 1, false])
+      expect(api.paint.mock.calls.at(-1)!.slice(1)).toEqual(['rain', 'none', 1, false, false])
+    })
+
+    it('stops on its still frame when reduced motion is switched on with the panel open, and moves again when it is off', async () => {
+      const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(340)
+      const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(560)
+      const query = Object.assign(new EventTarget(), { matches: false })
+      const matchMedia = vi.fn(() => query)
+      Object.defineProperty(window, 'matchMedia', { configurable: true, value: matchMedia })
+      onTestFinished(() => { width.mockRestore(); height.mockRestore(); Reflect.deleteProperty(window, 'matchMedia') })
+      wear({})
+      await mount(false, { live: true, rollups: CHAT })
+      expect(matchMedia).toHaveBeenCalledWith('(prefers-reduced-motion: reduce)')
+      expect(api.paint.mock.calls.at(-1)!.slice(1)).toEqual(['rain', 'none', 1, true, false])
+      // Under reduced motion the engine makes no layer (motion.ts); the stand-in does the same.
+      api.motion = vi.fn(() => null)
+      query.matches = true
+      await act(async () => { query.dispatchEvent(new Event('change')) })
+      expect(stop).toHaveBeenCalledTimes(1)
+      expect(api.paint.mock.calls.at(-1)!.slice(1)).toEqual(['rain', 'none', 1, false, false])
+      const again = vi.fn(() => ({ pace: vi.fn(), follow, stop }))
+      api.motion = again
+      query.matches = false
+      await act(async () => { query.dispatchEvent(new Event('change')) })
+      expect(again).toHaveBeenCalledTimes(1)
+      expect(stop).toHaveBeenCalledTimes(1)
+      expect(api.paint.mock.calls.at(-1)!.slice(1)).toEqual(['rain', 'none', 1, true, false])
+    })
+  })
+
+  describe('Emote City', () => {
+    const minutes = (n: number) => Array.from({ length: n }, (_, i) => ({ chatCount: 10 + i, finalized: true, topEmotes: [] })) as never
+    let setChat: ReturnType<typeof vi.fn>
+    let stop: ReturnType<typeof vi.fn>
+    beforeEach(() => {
+      // Without emotes here, so the test watches the chat alone (the faces path is the chat-faces tests above).
+      api.recipes = () => [{ key: 'ecity', name: 'Emote City', description: '', shelf: 'retro', paint: 'none', emotes: false, moving: true, pixelArt: true, chat: true, winter: true }]
+      setChat = vi.fn()
+      stop = vi.fn()
+      api.setChat = setChat
+      api.motion = vi.fn(() => ({ pace: vi.fn(), follow: vi.fn(), stop }))
+      vi.mocked(chrome.storage.sync.get).mockImplementation((async () => ({ pulseWallpaper: { key: 'ecity', seed: 1, scrim: 78, winter: true } })) as never)
+    })
+
+    it("hands each paint the stream's minutes, draws Winter when picked, and paints again each new minute without restarting its motion", async () => {
+      // A shown panel has a size (jsdom lays nothing out).
+      const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(340)
+      const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(560)
+      onTestFinished(() => { width.mockRestore(); height.mockRestore() })
+      const first = minutes(3)
+      await mount(false, { live: true, rollups: first })
+      expect(setChat).toHaveBeenLastCalledWith(first)
+      expect(api.paint.mock.calls.at(-1)!.slice(1)).toEqual(['ecity', 'none', 1, true, true])
+      const painted = api.paint.mock.calls.length
+      const next = minutes(4)
+      await act(async () => { root?.render(<Probe live rollups={next} />); await vi.advanceTimersByTimeAsync(0) })
+      expect(setChat).toHaveBeenLastCalledWith(next)
+      expect(api.paint).toHaveBeenCalledTimes(painted + 1)
+      expect(api.motion).toHaveBeenCalledTimes(1)
+      expect(stop).not.toHaveBeenCalled()
+    })
+
+    it("keeps a hidden panel's picture on a new minute instead of painting it at no size", async () => {
+      await mount(false, { live: true, rollups: minutes(3) })
+      const painted = api.paint.mock.calls.length
+      await act(async () => { root?.render(<Probe live rollups={minutes(4)} />); await vi.advanceTimersByTimeAsync(0) })
+      expect(api.paint).toHaveBeenCalledTimes(painted)
+    })
+
+    it('reads the frost again when the engine paints the city in on its own, without painting again itself', async () => {
+      await mount(false, { live: true, rollups: minutes(3) })
+      const canvas = host!.querySelector('canvas')!
+      const painted = Number(canvas.dataset.painted)
+      const paints = api.paint.mock.calls.length
+      expect(painted).toBeGreaterThan(0)
+      // Emote City's drawing arrived (content/wallpaper-city.js) and the engine painted it over the sky.
+      await act(async () => { canvas.dispatchEvent(new Event(WALLPAPER_REPAINT_EVENT)) })
+      expect(Number(canvas.dataset.painted)).toBe(painted + 1)
+      expect(api.paint).toHaveBeenCalledTimes(paints)
     })
   })
 })

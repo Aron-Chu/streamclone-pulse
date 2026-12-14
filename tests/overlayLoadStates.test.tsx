@@ -13,7 +13,7 @@ import { SettingsWindow } from '../src/ui/settingsWindow/SettingsWindow.tsx'
 import { resetSupporterAppearanceForTests } from '../src/ui/useSupporterAppearance.ts'
 import { sendBackgroundMessage } from '../src/content/bridge.ts'
 import offlinePulse from './e2e/fixtures/api/pulse-offline.json'
-import { EXTENSION_RECONNECT_MESSAGE } from '../src/shared/backgroundResponse.ts'
+import { buildChange, EXTENSION_RECONNECT_MESSAGE } from '../src/shared/backgroundResponse.ts'
 import type { PulsePayload } from '../src/shared/messages.ts'
 import type { ExtensionVodPulseResponse } from '../src/types/vodPulseTypes.ts'
 import { vodPulseToChannelPayload } from '../src/vod/vodPulseToChannelPayload.ts'
@@ -169,21 +169,24 @@ describe('Overlay load, error and dock states', () => {
     })
   })
 
-  describe('UX-1 / LIFE-1: a load that never answers ends in an error card with Retry', () => {
-    it('offers Retry after ~10 s and switches to the error card after ~30 s', async () => {
+  describe('UX-1 / LIFE-1: a load that never answers ends in an error card with Try now', () => {
+    it('shows Still loading with Try now after ~10 s and switches to the error card after ~30 s', async () => {
       vi.useFakeTimers()
       await render({})
       expect(text()).toContain('Loading Pulse')
-      expect(buttons('Retry')).toHaveLength(0)
+      expect(buttons('Try now')).toHaveLength(0)
 
+      // Slow at 10 s (board :16411, 1B): a status row with Try now stands in for "Loading Pulse".
       await act(async () => { vi.advanceTimersByTime(10_000) })
-      expect(text()).toContain('Loading Pulse')
-      expect(buttons('Retry')).toHaveLength(1)
+      expect(text()).not.toContain('Loading Pulse')
+      expect(node.querySelector('.pulse-slow[role="status"]')?.textContent).toContain('Still loadingTaking longer than usual.')
+      expect(buttons('Try now')).toHaveLength(1)
+      expect(buttons('Try now')[0]?.className).toBe('pulse-secondary-btn')
 
       await act(async () => { vi.advanceTimersByTime(20_000) })
-      expect(text()).not.toContain('Loading Pulse')
-      expect(text()).toContain("Can't reach StreamPulse")
-      expect(buttons('Retry')).toHaveLength(1)
+      expect(text()).not.toContain('Still loading')
+      expect(text()).toContain('StreamPulse isn’t answering')
+      expect(buttons('Try now')).toHaveLength(1)
       expect(headerStatus()).toBe('Unavailable')
     })
 
@@ -192,12 +195,12 @@ describe('Overlay load, error and dock states', () => {
       vi.useFakeTimers()
       await render({ error: '' })
       expect(text()).toContain('Loading Pulse')
-      expect(text()).not.toContain("Can't reach StreamPulse")
+      expect(text()).not.toContain('StreamPulse isn’t answering')
 
       await act(async () => { vi.advanceTimersByTime(30_000) })
       expect(text()).not.toContain('Loading Pulse')
-      expect(text()).toContain("Can't reach StreamPulse")
-      expect(buttons('Retry')).toHaveLength(1)
+      expect(text()).toContain('StreamPulse isn’t answering')
+      expect(buttons('Try now')).toHaveLength(1)
       expect(headerStatus()).toBe('Unavailable')
     })
 
@@ -205,19 +208,19 @@ describe('Overlay load, error and dock states', () => {
       vi.useFakeTimers()
       await render({})
       await act(async () => { vi.advanceTimersByTime(30_000) })
-      expect(text()).toContain("Can't reach StreamPulse")
+      expect(text()).toContain('StreamPulse isn’t answering')
 
       await render({ login: 'otherchan', context: { kind: 'channel', login: 'otherchan', vodId: null }, sessionOpenedAtMs: 2 })
       expect(text()).toContain('Loading Pulse')
-      expect(text()).not.toContain("Can't reach StreamPulse")
+      expect(text()).not.toContain('StreamPulse isn’t answering')
     })
 
     it('renders a reported first-load error immediately, in viewer language on the hosted backend', async () => {
       await render({ error: 'pulse 500' })
-      expect(text()).toContain("Can't reach StreamPulse")
+      expect(text()).toContain('StreamPulse isn’t answering')
       expect(text()).not.toContain('Loading Pulse')
       expect(text()).not.toMatch(/stack running|api\.streampulse\.stream|pulse 500/)
-      expect(buttons('Retry')).toHaveLength(1)
+      expect(buttons('Try now')).toHaveLength(1)
     })
   })
 
@@ -231,8 +234,8 @@ describe('Overlay load, error and dock states', () => {
         await render({ context: VOD, login: '__vod__:2806037629', vodPulse: vodStatus(status, message), vodPulseLoading: false })
         await act(async () => { vi.advanceTimersByTime(30_000) })
         expect(text()).toContain(message)
-        expect(buttons('↻ Retry')).toHaveLength(1)
-        expect(node.querySelector('.pulse-vod-state a')?.textContent).toBe('Open in Analytics ↗')
+        expect(buttons('Try now')).toHaveLength(1)
+        expect(node.querySelector('.pulse-vod-state a')?.textContent).toBe('Open in the Hub (opens in a new tab)')
         expect(text()).not.toContain("Can't reach StreamPulse")
         expect(text()).not.toContain('stack running')
         expect(text()).not.toContain('Loading Pulse')
@@ -252,8 +255,8 @@ describe('Overlay load, error and dock states', () => {
       expect(text()).toContain('Twitch doesn’t list this VOD')
       expect(text()).toContain('It may be deleted, expired or private.')
       expect(text()).not.toContain('No replay data for this VOD yet')
-      expect(buttons('↻ Retry')).toHaveLength(1)
-      expect(node.querySelector('.pulse-vod-state a')?.textContent).toBe('Open in Analytics ↗')
+      expect(buttons('Try now')).toHaveLength(1)
+      expect(node.querySelector('.pulse-vod-state a')?.textContent).toBe('Open in the Hub (opens in a new tab)')
     })
 
     it('a stalled VOD load stops after 20 s with one error state, Retry and Open in Analytics', async () => {
@@ -267,7 +270,7 @@ describe('Overlay load, error and dock states', () => {
       expect(text()).toContain('We couldn’t load this replay')
       expect(text()).not.toContain('Loading this replay')
       expect(text()).not.toContain("Can't reach StreamPulse")
-      expect(buttons('↻ Retry')).toHaveLength(1)
+      expect(buttons('Try now')).toHaveLength(1)
       expect(node.querySelector<HTMLAnchorElement>('.pulse-vod-state a')?.href).toBe('https://streampulse.stream/analytics')
     })
 
@@ -347,8 +350,8 @@ describe('Overlay load, error and dock states', () => {
       })
       expect(text()).toContain(title)
       expect(text()).toContain(body)
-      expect(buttons('↻ Retry')).toHaveLength(retries)
-      expect(node.querySelector<HTMLAnchorElement>('.pulse-vod-state a')?.textContent).toBe('Open in Analytics ↗')
+      expect(buttons('Try now')).toHaveLength(retries)
+      expect(node.querySelector<HTMLAnchorElement>('.pulse-vod-state a')?.textContent).toBe('Open in the Hub (opens in a new tab)')
       // No raw codes on screen: support details are a copy button.
       expect(text()).not.toContain('For support')
       if (resolutionState) expect(text()).not.toContain(resolutionState)
@@ -375,9 +378,9 @@ describe('Overlay load, error and dock states', () => {
       expect(text()).toContain('We couldn’t match this VOD to a recorded stream')
       expect(text()).toContain('following ohnePixel’s chat')
       expect(text()).not.toContain('Archive verification failed')
-      expect(buttons('↻ Retry')).toHaveLength(1)
+      expect(buttons('Try now')).toHaveLength(1)
       const link = node.querySelector<HTMLAnchorElement>('.pulse-vod-state a')
-      expect(link?.textContent).toBe('Open in Analytics ↗')
+      expect(link?.textContent).toBe('Open in the Hub (opens in a new tab)')
       expect(link?.href).toBe('https://streampulse.stream/analytics/ohnepixel/317950783460')
       expect(link?.rel).toBe('noopener noreferrer')
       // The support details are copied, never printed as raw codes.
@@ -393,9 +396,22 @@ describe('Overlay load, error and dock states', () => {
 
     it('an orphaned VOD tab offers Reload page only, never a Retry through the dead port', async () => {
       await render({ context: VOD, login: '__vod__:2806037629', vodPulse: null, vodPulseLoading: false, error: EXTENSION_RECONNECT_MESSAGE })
-      expect(text()).toContain('Extension disconnected')
+      expect(text()).toContain('StreamPulse updatedReload this tab to reconnect. Chat keeps working.')
       expect(buttons('Reload page')).toHaveLength(1)
       expect(buttons('Retry')).toHaveLength(0)
+      expect(buttons('Try now')).toHaveLength(0)
+    })
+
+    it('after an unpacked build swap, the card says to reload StreamPulse itself first', async () => {
+      buildChange.note = 'Reload StreamPulse in your extensions page, then this tab.'
+      try {
+        await render({ context: VOD, login: '__vod__:2806037629', vodPulse: null, vodPulseLoading: false, error: EXTENSION_RECONNECT_MESSAGE })
+        expect(text()).toContain('StreamPulse updatedReload StreamPulse in your extensions page, then this tab. Chat keeps working.')
+        expect(buttons('Reload page')).toHaveLength(1)
+        expect(buttons('Retry')).toHaveLength(0)
+      } finally {
+        delete buildChange.note
+      }
     })
   })
 
@@ -403,7 +419,8 @@ describe('Overlay load, error and dock states', () => {
     it('never shows a raw error code in the refresh banner', async () => {
       await render({ payload: livePayload(), pageIsLive: true, error: 'extension_api_invalid_pulse_payload' })
       const banner = node.querySelector('.pulse-refresh-error')
-      expect(banner?.textContent).toContain('The latest Pulse refresh failed; showing the last good data.')
+      expect(banner?.querySelector('[role="status"]')?.textContent).toMatch(/^Live updates paused/)
+      expect(banner?.textContent).toContain('Report issue')
       expect(text()).not.toContain('extension_api_invalid_pulse_payload')
     })
 
@@ -415,11 +432,11 @@ describe('Overlay load, error and dock states', () => {
       await act(async () => {
         root.render(<PanelErrorBoundary><Crash /></PanelErrorBoundary>)
       })
-      expect(text()).toContain('Something went wrong rendering this panel.')
+      expect(text()).toContain('Pulse couldn’t draw this panel')
       expect(text()).not.toMatch(/type_error|unknown|\(/)
-      // The way out is text only: the content script carries no feedback button or URL.
-      expect(text()).toContain('If this persists, use Send feedback in settings.')
-      expect(node.querySelector('a, button')).toBeNull()
+      expect(text()).toContain('Reload this tab to try again.')
+      expect(node.querySelector('a')).toBeNull()
+      expect([...node.querySelectorAll('button')].map(button => button.textContent)).toEqual(['Reload page', 'Report issue'])
       consoleError.mockRestore()
     })
 
@@ -487,8 +504,20 @@ describe('Overlay load, error and dock states', () => {
     it('asks an orphaned tab to reload instead of offering a Retry that cannot work', async () => {
       await render({ payload: livePayload(), pageIsLive: true, error: EXTENSION_RECONNECT_MESSAGE })
       const banner = node.querySelector('.pulse-refresh-error')
-      expect(banner?.textContent).toContain(EXTENSION_RECONNECT_MESSAGE)
+      expect(banner?.textContent).toContain('Reload this tab to reconnect.')
       expect(banner?.querySelector('button')?.textContent).toBe('Reload page')
+    })
+
+    it('after an unpacked build swap, the paused banner says to reload StreamPulse itself first', async () => {
+      buildChange.note = 'Reload StreamPulse in your extensions page, then this tab.'
+      try {
+        await render({ payload: livePayload(), pageIsLive: true, error: EXTENSION_RECONNECT_MESSAGE })
+        const banner = node.querySelector('.pulse-refresh-error')
+        expect(banner?.querySelector('span')?.textContent).toBe('Reload StreamPulse in your extensions page, then this tab.')
+        expect(banner?.querySelector('button')?.textContent).toBe('Reload page')
+      } finally {
+        delete buildChange.note
+      }
     })
   })
 
@@ -607,13 +636,16 @@ describe('Overlay load, error and dock states', () => {
       expect(node.querySelector('.pulse-panel-view-settings')).toBeNull()
     })
 
-    it('stays closed when the script cannot load, and asks again on the next click', async () => {
+    it('falls back to the settings page on click only, then tries inline again', async () => {
       delete globalThis.__pulseSettingsWindow
       vi.mocked(sendBackgroundMessage).mockImplementation(async message => (
         message.type === 'SETTINGS_WINDOW_SCRIPT' ? { type: 'SETTINGS_WINDOW_SCRIPT', ok: false } : { ok: false }
       ) as never)
       await render(vodRender)
+      await act(async () => { settingsEntry().focus() })
+      expect(sendBackgroundMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'OPEN_SETTINGS_HOST' }))
       await act(async () => { settingsEntry().click() })
+      expect(sendBackgroundMessage).toHaveBeenCalledWith({ type: 'OPEN_SETTINGS_HOST', section: 'pulse' })
       expect(menuOpen()).toBeNull()
       vi.mocked(sendBackgroundMessage).mockImplementation(async message => {
         if (message.type !== 'SETTINGS_WINDOW_SCRIPT') return { ok: false } as never
@@ -644,6 +676,15 @@ describe('Overlay load, error and dock states', () => {
     beforeEach(() => { resetSupporterAppearanceForTests() })
     afterEach(() => { resetSupporterAppearanceForTests() })
 
+    it('opens the Supporter page if the framed window failed to load', async () => {
+      stubFramed()
+      delete globalThis.__pulseSettingsWindow
+      await render({})
+      await act(async () => { chip()!.click() })
+      expect(sendBackgroundMessage).toHaveBeenCalledWith({ type: 'OPEN_SETTINGS_HOST', section: 'supporter' })
+      expect(opened()).toBeNull()
+    })
+
     it('shows a quiet chip when not a Supporter; with no framed page it opens the StreamPulse page', async () => {
       await render({})
       expect(chip()?.textContent).toBe('Supporter')
@@ -669,6 +710,33 @@ describe('Overlay load, error and dock states', () => {
       expect(opened()).not.toBeNull()
       expect(selectedTab()).toBe('supporter')
       expect(document.querySelector<HTMLIFrameElement>('#pulse-sw iframe.pulse-sw-frame')!.getAttribute('src')).toBe('chrome-extension://dynamic/window-frame/supporter.html')
+    })
+
+    it('keeps Supporter mounted while the channel resolves, then releases it on navigation', async () => {
+      stubFramed()
+      await render({})
+      await act(async () => { chip()!.click() })
+      const frame = document.querySelector('#pulse-sw iframe.pulse-sw-frame')
+      expect(frame).not.toBeNull()
+      await render({ payload: livePayload() })
+      expect(opened()).not.toBeNull()
+      expect(document.querySelector('#pulse-sw iframe.pulse-sw-frame')).toBe(frame)
+      await render({ login: 'anotherchan', context: { ...CHANNEL, login: 'anotherchan' } })
+      expect(opened()).toBeNull()
+      expect(frame!.isConnected).toBe(false)
+    })
+
+    it('detaches the Supporter frame on close and reopens a fresh one', async () => {
+      stubFramed()
+      await render({})
+      await act(async () => { chip()!.click() })
+      const frame = document.querySelector('#pulse-sw iframe.pulse-sw-frame')!
+      await act(async () => { document.querySelector<HTMLButtonElement>('#pulse-sw [aria-label="Close settings"]')!.click() })
+      expect(opened()).toBeNull()
+      expect(frame.isConnected).toBe(false)
+      await act(async () => { chip()!.click() })
+      expect(selectedTab()).toBe('supporter')
+      expect(document.querySelectorAll('#pulse-sw iframe.pulse-sw-frame')).toHaveLength(1)
     })
 
     it('opens it once for a fresh ask from the toolbar popup, never for a stale one', async () => {

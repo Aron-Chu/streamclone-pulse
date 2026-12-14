@@ -1,3 +1,4 @@
+import { t } from '../uiText.ts'
 import { PulseThemedSelect } from '../PulseThemedSelect.tsx'
 import { useEffect, useId, useRef, useState } from 'react'
 import { SwitchRow } from '../settingsWindow/sections.tsx'
@@ -5,7 +6,7 @@ import { PulseSectionCard } from '../PulseSectionCard.tsx'
 import { PICTURE_LIMITS } from '../../shared/momentPictureStore.ts'
 import { BACKUP_MAX_BYTES, parseMomentsBackup } from '../../shared/myMomentsBackup.ts'
 import { DeviceSaveItem, LibraryDialog, MomentEditor, MomentListItem } from './LibraryPrimitives.tsx'
-import { DAY, hasRecent, replayAvailability, visibleMoments, type HistorySyncView, type LibraryMoment, type LibraryPreferences, type LibraryRepository, type LibrarySnapshot, type LibraryView, type MomentReference } from './model.ts'
+import { DAY, hasRecent, replayAvailability, visibleMoments, vodReplaySecond, type HistorySyncView, type LibraryMoment, type LibraryPreferences, type LibraryRepository, type LibrarySnapshot, type LibraryView, type MomentReference } from './model.ts'
 import { useLibrary } from './useLibrary.ts'
 import { MomentPreview, type MomentContextState } from './MomentPreview.tsx'
 import type { MomentPresentation } from './MomentMedia.tsx'
@@ -135,8 +136,8 @@ function BookmarksNotice({ state, onRetry, accountsOpen, deviceSection }: { stat
             : 'Your account bookmarks could not be loaded, so they are not listed here. Nothing was changed; watched history and notes on this device are unaffected.'}
       </p>
       <div className="pl-row">
-        {linkable ? <a className="pl-button pl-primary" href="#supporter">Connect account</a> : null}
-        <button type="button" className="pl-button" onClick={onRetry}>Retry</button>
+        {/* Retry only where a retry can change something: the unreachable state. */}
+        {linkable ? <a className="pl-button pl-primary" href="#supporter">Connect account</a> : <button type="button" className="pl-button" onClick={onRetry}>{t('Retry')}</button>}
       </div>
     </PulseSectionCard>
   )
@@ -253,7 +254,7 @@ export function LibraryWorkspace({ repository, initialView = 'saved', onExport, 
   // Data keyed by the id Preview opened with still describes the moment after it comes back.
   const previewPresentation = previewMoment && preview ? presentations?.[previewMoment.id] ?? presentations?.[preview.id] : undefined
   const previewContext = previewMoment && preview ? previewContexts?.[previewMoment.id] ?? contexts?.[previewMoment.id] ?? previewContexts?.[preview.id] ?? contexts?.[preview.id] : undefined
-  // Analysis opens the session page at this minute, the same link as the row's Analytics.
+  // The preview's Hub link opens the session page at this minute, the same link as the row's.
   const previewAnalysis = previewPresentation?.analysisUrl ?? (previewMoment?.streamId ? buildAnalyticsUrl({ webAnalyticsBaseUrl: analyticsOrigin ?? DEFAULT_WEB_ANALYTICS_BASE_URL,
     channelLogin: previewMoment.channel, streamId: previewMoment.streamId, offsetSeconds: previewMoment.offsetSeconds ?? undefined }) ?? undefined : undefined)
   const contentView = view === 'saved' || view === 'recent'
@@ -267,7 +268,8 @@ export function LibraryWorkspace({ repository, initialView = 'saved', onExport, 
   // 10 s of it playing there then joins History, as after a jump in the panel.
   const openedLink = (moment: MomentReference) => {
     void rememberMomentArrival({ vodId: moment.vodId, offsetSeconds: moment.offsetSeconds, source: 'library',
-      login: moment.channel, streamId: moment.streamId, title: moment.title })
+      login: moment.channel, streamId: moment.streamId, title: moment.title,
+      vodSecond: vodReplaySecond(moment), vodOriginDeltaSeconds: moment.vodOriginDeltaSeconds })
     setLocalNotice(snapshot?.preferences.captureHistory ? 'Opened on Twitch. 10 s of playback there adds it to History.' : 'Opened on Twitch.')
   }
   const modal = !!editing || !!confirmation || !!previewMoment
@@ -383,7 +385,7 @@ export function LibraryWorkspace({ repository, initialView = 'saved', onExport, 
   const rootProps = part ? { 'data-library-part': part } : { id: 'settings-content', tabIndex: -1, 'aria-label': 'My Moments settings' }
   return <Root className="pl-library" {...rootProps}>
     {part === 'storage' ? null : <>
-      <div className="pl-page-heading"><div><h2 ref={heading} tabIndex={-1}>My Moments</h2>
+      <div className="pl-page-heading"><div><h2 ref={heading} tabIndex={-1}>{t('My Moments')}</h2>
         <p className="pl-muted">{accountsOpen ? 'Find your way back to the stream. Bookmarks are free. Without an account they stay on this device; with a free Pulse account they follow you to any device. Notes stay on this device. Watched history does too, unless you sync it to your account.' : linked ? ACCOUNT_INTRO : DEVICE_ONLY_INTRO}</p></div></div>
 
       {/* ★M1: the StreamPulse page lists Saved and History on one page, with no tabs. */}
@@ -397,7 +399,7 @@ export function LibraryWorkspace({ repository, initialView = 'saved', onExport, 
     {/* Each new message arrives; the live region itself stays put so it is read out. */}
     <div className="pl-feedback-row"><div ref={feedback} className="pl-feedback" role="status" aria-live="polite" aria-atomic="true" tabIndex={-1}>{message ? <span key={message} className="pl-feedback-text">{message}</span> : null}</div>
       {undoShown ? <button ref={undoButton} type="button" className="pl-button pl-undo" data-leaving={undoLeaving || undefined} {...(undoLeaving ? EXITING : {})}
-        disabled={library.busy} onClick={undoLeaving ? undefined : () => { setFocusNext('feedback'); void (removedVisit ? undoRemoveVisit() : undoRemove()) }}>Undo</button> : null}</div>
+        disabled={library.busy} onClick={undoLeaving ? undefined : () => { setFocusNext('feedback'); void (removedVisit ? undoRemoveVisit() : undoRemove()) }}>{t('Undo')}</button> : null}</div>
     {library.error && !modal ? <div role="alert" className="pl-warning"><p>{library.error}</p>
       {!snapshot ? <button type="button" className="pl-button" onClick={library.retry}>Try loading again</button> : <p className="pl-muted">Your last loaded data is still available. Retry the action when ready.</p>}</div> : null}
     {library.loading ? <section aria-busy="true" aria-label="Loading My Moments" className="pl-stack"><p role="status">Loading your moments…</p>
@@ -417,7 +419,7 @@ export function LibraryWorkspace({ repository, initialView = 'saved', onExport, 
         {/* One panel for every view: useReplayEntrance fades each new list in (T2). */}
         <section ref={resultsPanel} className="pl-library-results" id={`${id}-panel-${view}`} role="tabpanel" aria-labelledby={`${id}-tab-${view}`} tabIndex={-1} aria-label={tabs.find(v => v.id === view)?.label}>
           {view === 'recent' ? <div className="pl-switch-row">
-            <div><strong id={`${id}-history`}>History</strong><span className="pl-muted pl-block" id={`${id}-history-help`}>{syncing ? 'Keeps the moments you watch, synced to your account.' : 'Keeps moments you play for 10 seconds, on this browser only.'}
+            <div><strong id={`${id}-history`}>{t('History')}</strong><span className="pl-muted pl-block" id={`${id}-history-help`}>{syncing ? 'Keeps the moments you watch, synced to your account.' : 'Keeps moments you play for 10 seconds, on this browser only.'}
               {!snapshot.preferences.captureHistory && population.length ? ' While off, what it kept stays until it expires.' : ''}</span></div>
             {/* History's only on/off switch (★H1): Storage & privacy keeps how long it is kept, and sync. */}
             <button type="button" role="switch" className="pl-switch" aria-checked={snapshot.preferences.captureHistory} aria-labelledby={`${id}-history`} aria-describedby={`${id}-history-help`}
@@ -429,7 +431,7 @@ export function LibraryWorkspace({ repository, initialView = 'saved', onExport, 
           {population.length ? <div className="pl-search-row">
             <label className="pl-field" htmlFor={`${id}-search`}>Search moments
               <input id={`${id}-search`} type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Channel, title or your note" /></label>
-            <label className="pl-field">Channel<PulseThemedSelect ariaLabel="Channel" fullWidth value={channel} onChange={setChannel} options={[{value:'',label:'All channels'}, ...[...new Set(population.map(m=>m.channel))].sort().map(value=>({value,label:value}))]} /></label>
+            <label className="pl-field">{t('Channel')}<PulseThemedSelect ariaLabel={t('Channel')} fullWidth value={channel} onChange={setChannel} options={[{value:'',label:'All channels'}, ...[...new Set(population.map(m=>m.channel))].sort().map(value=>({value,label:value}))]} /></label>
             {/* Watched means kept in History, so the box shows only while a save counts as watched. On the filter row (F4). */}
             {view === 'saved' && (watchLater || population.some(m => hasRecent(m, clock))) ? <label className="pl-check"><input type="checkbox" checked={watchLater} onChange={e=>setWatchLater(e.target.checked)} />Hide ones I’ve watched</label> : null}
           </div> : null}
@@ -440,7 +442,7 @@ export function LibraryWorkspace({ repository, initialView = 'saved', onExport, 
             <MomentListItem key={key} fold={fold} arrived={arrived} moment={moment} recent={view === 'recent'} busy={library.busy}
             personalWorkspace analyticsOrigin={analyticsOrigin}
             presentation={presentations?.[moment.id]} context={contexts?.[moment.id]}
-            onSave={save} onEdit={setEditing} onPreview={moment => { setPreview(moment); setRemoved(null); setRemovedVisit(null); onPreviewMoment?.(moment) }}
+            onSave={save} onEdit={setEditing} onPreview={moment => { setPreviewClosing(false); setPreview(moment); setRemoved(null); setRemovedVisit(null); onPreviewMoment?.(moment) }}
             // Synced History clears only as a whole: no one-visit remove.
             onRemove={view === 'saved' ? moment => removeRow(moment, moment => removeFromPreview(moment, 'Removed from Saved.')) : syncing ? undefined : moment => removeRow(moment, removeVisit)}
             onOpenLink={openedLink} />])}</ul>
@@ -534,7 +536,7 @@ export function StorageSettings({ snapshot, busy, onChange, onExport, onClear, o
   return <>
     {/* History's on/off switch is on My Moments' History tab only (★H1, 2 Dec); what it keeps is said here. */}
     <div className="pulse-sw-card">
-      <p className="pulse-sw-ct">My Moments history</p>
+      <p className="pulse-sw-ct">{t('My Moments history')}</p>
       {/* A select, as before: a shorter period asks to confirm, so it changes only on a pick or Enter, never on an arrow key. */}
       <div className="pulse-sw-field">
         {/* History off still trims what is kept to a shorter time, so the select stays; its label says History is off. */}

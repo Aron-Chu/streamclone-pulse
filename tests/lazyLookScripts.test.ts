@@ -8,6 +8,7 @@ const injectAfterglow = (scripting: ChunkScripting, sender: chrome.runtime.Messa
 const AFTERGLOW_SCRIPT_FILE = HOSTED_CHUNK_FILES.AFTERGLOW_SCRIPT
 const injectWallpaper = (scripting: ChunkScripting, sender: chrome.runtime.MessageSender) => injectHostedChunk(scripting, sender, 'WALLPAPER_SCRIPT')
 const WALLPAPER_SCRIPT_FILE = HOSTED_CHUNK_FILES.WALLPAPER_SCRIPT
+const injectWallpaperCity = (scripting: ChunkScripting, sender: chrome.runtime.MessageSender) => injectHostedChunk(scripting, sender, 'WALLPAPER_CITY_SCRIPT')
 
 /**
  * The lazy paths for the Afterglow header look, the panel wallpaper and the Moment Card drawer: the
@@ -19,6 +20,8 @@ const WALLPAPER_SCRIPT_FILE = HOSTED_CHUNK_FILES.WALLPAPER_SCRIPT
 describe.each([
   ['AFTERGLOW_SCRIPT', injectAfterglow, AFTERGLOW_SCRIPT_FILE, 'content/afterglow.js'],
   ['WALLPAPER_SCRIPT', injectWallpaper, WALLPAPER_SCRIPT_FILE, 'content/wallpaper.js'],
+  // Emote City's drawing, which the wallpaper engine asks for in its own frame the first time it draws Emote City.
+  ['WALLPAPER_CITY_SCRIPT', injectWallpaperCity, HOSTED_CHUNK_FILES.WALLPAPER_CITY_SCRIPT, 'content/wallpaper-city.js'],
 ] as const)('%s injection', (type, inject, file, expected) => {
   it('injects the fixed script into the sender’s own tab and frame, in the isolated world', async () => {
     const executeScript = vi.fn().mockResolvedValue([{ result: undefined }])

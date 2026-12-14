@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { CHAT_EFFECTS_STYLE_ID, ChatEffectsDecorator, MAX_MOVING, chatEffectsCss, decorateLine, undecorateEffects } from '../src/content/chatEffectsDom.ts'
+import { CHANT_MIN, CHAT_EFFECTS_STYLE_ID, ChatEffectsDecorator, MAX_MOVING, chatEffectsCss, chatRoomCss, decorateLine, undecorateEffects } from '../src/content/chatEffectsDom.ts'
 import type { ChatStyle } from '../src/content/chatLines.ts'
 import { chatContainer, chatLine, type ChatFixtureLine, type ChatFixtureStyle } from './fixtures/chat-badges/chatMarkup.ts'
 
@@ -94,6 +94,40 @@ describe('chat effects: one line', () => {
     expect(letters(line)).toEqual([])
   })
 
+  it('neon puts one tube round the whole message, emotes included, that strikes on as it arrives; Colours only keeps it lit and still', () => {
+    const [live, still, moving] = mount('native', [
+      { login: 'a', text: 'neon: GG ' },
+      { login: 'b', text: 'neon: GG' },
+      { login: 'c', text: 'neon:wave: GG' },
+    ])
+    const emote = document.createElement('img')
+    emote.className = 'chat-line__message--emote'
+    const after = document.createElement('span')
+    after.className = 'text-fragment'
+    after.textContent = ' clutch'
+    live.querySelector('.text-fragment')?.after(emote, after)
+    const before = document.body.innerHTML
+    expect(decorateLine(live, 'native', 'a')).toBe(true)
+    expect(live.getAttribute('data-sp-fx-c')).toBe('neon')
+    expect(live.hasAttribute('data-sp-fx-m')).toBe(false)
+    // The tube sits on Twitch's message body, so the emote is inside the one sign.
+    const tube = live.querySelector('[data-sp-fx-t]')!
+    expect(tube.matches('[data-a-target="chat-line-message-body"], .message')).toBe(true)
+    expect(tube.contains(emote)).toBe(true)
+    expect(live.querySelectorAll('[data-sp-fx-t]')).toHaveLength(1)
+    // It has a phase, so it strikes on now and again when pointed at.
+    expect(live.getAttribute('data-sp-fx-p')).toBe('a')
+    expect(decorateLine(still, 'native', 'a', false)).toBe(true)
+    expect(still.querySelector('[data-sp-fx-t]')).not.toBeNull()
+    expect(still.hasAttribute('data-sp-fx-p')).toBe(false)
+    expect(decorateLine(moving, 'native', 's')).toBe(true)
+    expect(moving.getAttribute('data-sp-fx-m')).toBe('wave')
+    expect(moving.getAttribute('data-sp-fx-p')).toBe('s')
+    expect(moving.querySelector('[data-sp-fx-t]')).not.toBeNull()
+    undecorateEffects(document)
+    expect(document.body.innerHTML).toBe(before)
+  })
+
   it('a motion alone moves the message in its usual colour', () => {
     const [line] = mount('native', [{ login: 'a', text: 'bounce: yes' }])
     expect(decorateLine(line, 'native', 's')).toBe(true)
@@ -147,6 +181,91 @@ describe('chat effects: one line', () => {
     expect(decorateLine(line, 'native', 'a')).toBe(false)
     expect(document.body.innerHTML).toBe(before)
   })
+
+  it('whisper is a look: grey italics at any length, in place of a colour, never split into letters', () => {
+    const lines = mount('native', [
+      { login: 'a', text: 'whisper: psst' },
+      { login: 'b', text: 'gold:whisper: psst' },
+      { login: 'c', text: `whisper: ${'a'.repeat(MAX_MOVING + 1)}` },
+    ])
+    const before = document.body.innerHTML
+    for (const line of lines) {
+      // Colours only (motions off) keeps it.
+      expect(decorateLine(line, 'native', 'a', false)).toBe(true)
+      expect(line.getAttribute('data-sp-fx-m')).toBe('whisper')
+      expect(line.hasAttribute('data-sp-fx-c')).toBe(false)
+      expect(letters(line)).toEqual([])
+    }
+    expect(lines[1].querySelector('.sp-fx')?.textContent).toBe('psst')
+    undecorateEffects(document)
+    expect(document.body.innerHTML).toBe(before)
+  })
+
+  it('pulse beats the whole message at once, emotes included', () => {
+    const [line] = mount('native', [{ login: 'a', text: 'pulse: hype' }])
+    expect(decorateLine(line, 'native', 'a')).toBe(true)
+    expect(line.getAttribute('data-sp-fx-m')).toBe('pulse')
+    expect(letters(line)).toEqual(['0', '1', '2', '3'])
+    // No per-letter delay, unlike wave.
+    expect(chatEffectsCss()).toContain('{animation:sp-fx-pulse-a .8s cubic-bezier(.3,.7,.4,1) 2 both}')
+  })
+
+  it('decode scrambles its letters once as it arrives, then settles to the message', () => {
+    vi.useFakeTimers()
+    try {
+      const [live, still] = mount('native', [{ login: 'a', text: 'decode: gg wp' }, { login: 'b', text: 'decode: gg wp' }])
+      const scrambled = (line: Element) => line.querySelectorAll('.sp-fx-l[data-sp-fx-g]').length
+      expect(decorateLine(live, 'native', 'a')).toBe(true)
+      expect(decorateLine(still, 'native', 's')).toBe(true)
+      expect(scrambled(live)).toBe(4)
+      expect(scrambled(still)).toBe(0)
+      // The symbols are drawn from an attribute: the text stays the message throughout.
+      expect(live.querySelector('.sp-fx')?.textContent).toBe('gg wp')
+      vi.advanceTimersByTime(200)
+      expect(scrambled(live)).toBeGreaterThan(0)
+      expect(scrambled(live)).toBeLessThan(4)
+      vi.advanceTimersByTime(400)
+      expect(scrambled(live)).toBe(0)
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('decode does not scramble under reduced motion', () => {
+    vi.useFakeTimers()
+    const view = document.defaultView!
+    Object.defineProperty(view, 'matchMedia', { configurable: true, value: (query: string) => ({ matches: query.includes('reduce') }) })
+    try {
+      const [line] = mount('native', [{ login: 'a', text: 'decode: gg' }])
+      expect(decorateLine(line, 'native', 'a')).toBe(true)
+      expect(line.querySelectorAll('[data-sp-fx-g]')).toHaveLength(0)
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      delete (view as { matchMedia?: unknown }).matchMedia
+      vi.useRealTimers()
+    }
+  })
+
+  it('Colours only keeps the colour, drops the motion and still hides a motion word', () => {
+    const [both, motion, plain] = mount('native', [
+      { login: 'a', text: 'gold:wave: hi' },
+      { login: 'b', text: 'wave: hi' },
+      { login: 'c', text: 'hello: there' },
+    ])
+    const before = document.body.innerHTML
+    expect(decorateLine(both, 'native', 'a', false)).toBe(true)
+    expect(both.getAttribute('data-sp-fx-c')).toBe('gold')
+    expect(both.hasAttribute('data-sp-fx-m')).toBe(false)
+    expect(letters(both)).toEqual([])
+    expect(decorateLine(motion, 'native', 'a', false)).toBe(true)
+    expect(motion.hasAttribute('data-sp-fx-c')).toBe(false)
+    expect(motion.hasAttribute('data-sp-fx-m')).toBe(false)
+    expect(motion.querySelector('.sp-fx')?.textContent).toBe('hi')
+    expect(decorateLine(plain, 'native', 'a', false)).toBe(false)
+    undecorateEffects(document)
+    expect(document.body.innerHTML).toBe(before)
+  })
 })
 
 describe('chat effects: the chat', () => {
@@ -183,6 +302,15 @@ describe('chat effects: the chat', () => {
     over(old.querySelector('.sp-fx-l')!)
     expect(old.getAttribute('data-sp-fx-p')).toBe('a')
 
+    // A neon line that doesn't move strikes on again when pointed at, as a moving line plays again.
+    container.insertAdjacentHTML('beforeend', chatLine('native', { login: 'd', text: 'neon: lit' }))
+    await settle()
+    const sign = container.lastElementChild!.matches(LINE.native) ? container.lastElementChild! : container.lastElementChild!.querySelector(LINE.native)!
+    expect(sign.getAttribute('data-sp-fx-p')).toBe('a')
+    over(sign.querySelector('.sp-fx')!)
+    expect(sign.getAttribute('data-sp-fx-p')).toBe('b')
+    container.lastElementChild!.remove()
+
     decorator.stop()
     decorator = null
     expect(document.getElementById(CHAT_EFFECTS_STYLE_ID)).toBeNull()
@@ -213,6 +341,128 @@ describe('chat effects: the chat', () => {
 
     decorator.stop()
     decorator = null
+  })
+
+  describe('chants', () => {
+    const BODY = '[data-a-target="chat-line-message-body"]'
+    function chat(motions = true) {
+      mount('native', [{ login: 'a', text: 'hello' }])
+      decorator = new ChatEffectsDecorator(document)
+      decorator.start(motions)
+      const container = document.querySelector('[role="log"]')!
+      const say = async (login: string, text: string) => {
+        container.insertAdjacentHTML('beforeend', chatLine('native', { login, text }))
+        await settle()
+        return Array.from(container.querySelectorAll(LINE.native)).at(-1)!
+      }
+      return { container, say }
+    }
+    const rail = (lines: Element[]) => lines.map(line => line.getAttribute('data-sp-fx-r'))
+    const count = (line: Element) => line.querySelector(BODY)!.getAttribute('data-sp-fx-n')
+
+    it('three of the same message in a row get a rail and a count, and the count moves to the newest', async () => {
+      const { say } = chat()
+      const one = await say('b', 'W')
+      const two = await say('c', 'w ')
+      expect(rail([one, two])).toEqual([null, null])
+      const three = await say('d', 'W')
+      expect(rail([one, two, three])).toEqual(['f', 'm', 'l'])
+      expect(count(three)).toBe(String(CHANT_MIN))
+      const four = await say('e', 'W')
+      expect(rail([one, two, three, four])).toEqual(['f', 'm', 'm', 'l'])
+      expect(count(three)).toBeNull()
+      expect(count(four)).toBe('4')
+
+      // A different message ends the run: it dims and keeps its count.
+      const other = await say('f', 'something else')
+      for (const line of [one, two, three, four]) expect(line.hasAttribute('data-sp-fx-o')).toBe(true)
+      expect(count(four)).toBe('4')
+      expect(other.hasAttribute('data-sp-fx-r')).toBe(false)
+      expect(other.hasAttribute('data-sp-fx-o')).toBe(false)
+
+      // Stopping takes every chant mark off.
+      decorator!.stop()
+      decorator = null
+      expect(document.querySelector('[data-sp-fx-r], [data-sp-fx-o], [data-sp-fx-n]')).toBeNull()
+    })
+
+    it('two in a row is not a chant, and an emote counts as its name', async () => {
+      const { say } = chat()
+      const a = await say('b', 'gg')
+      const b = await say('c', 'gg')
+      await say('d', 'nice')
+      expect(rail([a, b])).toEqual([null, null])
+      expect(a.hasAttribute('data-sp-fx-o')).toBe(false)
+
+      // Emote-only lines: the key is the emote's name.
+      const container = document.querySelector('[role="log"]')!
+      const lines: Element[] = []
+      for (const login of ['k1', 'k2', 'k3']) {
+        container.insertAdjacentHTML('beforeend', chatLine('native', { login, text: '' }))
+        const line = Array.from(container.querySelectorAll(LINE.native)).at(-1)!
+        const img = document.createElement('img')
+        img.className = 'chat-line__message--emote'
+        img.alt = 'Kappa'
+        line.querySelector(BODY)!.replaceChildren(img)
+        await settle()
+        lines.push(line)
+      }
+      expect(rail(lines)).toEqual(['f', 'm', 'l'])
+    })
+
+    it('a repeat with the invisible character chat tools add still counts', async () => {
+      const { say } = chat()
+      // Twitch refuses the same message twice in 30 s, so chat tools tag a repeat with an invisible character.
+      const tag = String.fromCodePoint(0xe0000)
+      const joiner = String.fromCharCode(0x34f)
+      const zeroWidth = String.fromCharCode(0x200b)
+      const lines = [await say('b', 'Pog'), await say('b', `Pog ${tag}`), await say('c', `Pog${joiner}`), await say('d', `${zeroWidth}Pog`)]
+      expect(rail(lines)).toEqual(['f', 'm', 'm', 'l'])
+      expect(count(lines[3])).toBe('4')
+    })
+
+    it('a fast chat adding many lines at once keeps counting, still', async () => {
+      const { container, say } = chat()
+      const run = [await say('b', 'LUL'), await say('c', 'LUL'), await say('d', 'LUL')]
+      container.insertAdjacentHTML('beforeend', Array.from({ length: 12 }, (_, i) => chatLine('native', { login: `f${i}`, text: 'LUL' })).join(''))
+      await settle()
+      const lines = Array.from(container.querySelectorAll(LINE.native)).slice(-15)
+      expect(lines.slice(0, 3)).toEqual(run)
+      expect(rail(lines)).toEqual(['f', ...Array<string>(13).fill('m'), 'l'])
+      expect(count(lines[14])).toBe('15')
+      expect(container.querySelectorAll('[data-sp-fx-n]')).toHaveLength(1)
+      expect(container.querySelector('[data-sp-fx-o]')).toBeNull()
+
+      // 30 at once is still a fast chat.
+      container.insertAdjacentHTML('beforeend', Array.from({ length: 30 }, (_, i) => chatLine('native', { login: `g${i}`, text: 'LUL' })).join(''))
+      await settle()
+      expect(count(Array.from(container.querySelectorAll(LINE.native)).at(-1)!)).toBe('45')
+    })
+
+    it('lines already on screen never start a chant', async () => {
+      mount('native', [{ login: 'a', text: 'W' }, { login: 'b', text: 'W' }, { login: 'c', text: 'W' }])
+      decorator = new ChatEffectsDecorator(document)
+      decorator.start()
+      const container = document.querySelector('[role="log"]')!
+      container.insertAdjacentHTML('beforeend', chatLine('native', { login: 'd', text: 'W' }))
+      await settle()
+      expect(container.querySelector('[data-sp-fx-r], [data-sp-fx-n]')).toBeNull()
+    })
+
+    it('history arriving ends a run, and Colours only has no chants', async () => {
+      const { container, say } = chat()
+      const run = [await say('b', 'LUL'), await say('c', 'LUL'), await say('d', 'LUL')]
+      // Over 30 at once is history (Twitch's recent messages are often about 50).
+      container.insertAdjacentHTML('beforeend', Array.from({ length: 31 }, (_, i) => chatLine('native', { login: `h${i}`, text: 'LUL' })).join(''))
+      await settle()
+      for (const line of run) expect(line.hasAttribute('data-sp-fx-o')).toBe(true)
+      expect(container.querySelectorAll('[data-sp-fx-r]')).toHaveLength(3)
+
+      decorator!.start(false)
+      expect(document.querySelector('[data-sp-fx-r], [data-sp-fx-o], [data-sp-fx-n]')).toBeNull()
+      const quiet = [await say('e', 'W'), await say('f', 'W'), await say('g', 'W')]
+      expect(rail(quiet)).toEqual([null, null, null])
+    })
   })
 
   it('a message Twitch changes afterwards goes back to exactly what Twitch shows', async () => {
@@ -296,11 +546,68 @@ describe('chat effects: stylesheet', () => {
     const css = chatEffectsCss()
     expect(css).not.toMatch(/infinite/)
     expect(css).toContain('@media (prefers-reduced-motion:reduce)')
-    for (const motion of ['wave', 'bounce', 'shake', 'slide']) {
+    for (const motion of ['wave', 'bounce', 'shake', 'slide', 'pulse']) {
       expect(css).toContain(`@keyframes sp-fx-${motion}-a`)
       expect(css).toContain(`@keyframes sp-fx-${motion}-b`)
     }
     // Shake moves letters only; emotes stay put.
     expect(css).not.toContain('[data-sp-fx-m="shake"] img[data-sp-fx-i]')
+  })
+
+  it('★A3: each letter shines once as its motion ends, in both phases; decode and whisper have no shine', () => {
+    const css = chatEffectsCss()
+    for (const motion of ['wave', 'bounce', 'shake', 'slide', 'pulse']) {
+      for (const phase of ['a', 'b']) {
+        const rule = css.match(new RegExp(`\\[data-sp-fx-p="${phase}"\\]\\[data-sp-fx-m="${motion}"\\] \\.sp-fx-l\\{animation:([^}]*)\\}`))
+        expect(rule?.[1]).toContain(`sp-fx-${motion}-${phase} `)
+        expect(rule?.[1]).toContain(`,sp-fx-sh-${phase} .55s ease calc(`)
+      }
+    }
+    expect(css).toContain('@keyframes sp-fx-sh-a{')
+    expect(css).toContain('@keyframes sp-fx-sh-b{')
+    // Emotes move but never shine.
+    expect(css).toContain('[data-sp-fx-p="a"][data-sp-fx-m="wave"] img[data-sp-fx-i]{animation:sp-fx-wave-a ')
+    expect(css).not.toMatch(/img\[data-sp-fx-i\]\{animation:[^}]*sp-fx-sh/)
+    expect(css).not.toMatch(/data-sp-fx-m="(decode|whisper)"[^{]*\{[^}]*sp-fx-sh/)
+  })
+
+  it('★N2: the neon tube strikes on, a light runs along it and it rests lit, in both phases; reduced motion keeps it still and lit', () => {
+    const css = chatEffectsCss()
+    expect(css).toContain('[data-sp-fx-t]{--sp-nt:')
+    expect(css).toContain('box-shadow:var(--sp-nr)}')
+    for (const phase of ['a', 'b']) {
+      expect(css).toContain(`[data-sp-fx-p="${phase}"] [data-sp-fx-t]{animation:sp-fx-ns-${phase} .9s linear both,sp-fx-nr-${phase} 1.1s`)
+      expect(css).toContain(`@keyframes sp-fx-nd-${phase}{from{box-shadow:var(--sp-nl)}to{box-shadow:var(--sp-nr)}}`)
+    }
+    // Light chat: a darker tube and run (white would not show on white), with no glow round the letters.
+    expect(css).toContain('html.tw-root--theme-light [data-sp-fx-t]{--sp-nt:none;--sp-ns:#db27773d;')
+    expect(css).toContain('var(--sp-ns,#ffffff52) 50%')
+    expect(css).toContain('@media (prefers-reduced-motion:reduce){.sp-fx-l,img[data-sp-fx-i],[data-sp-fx-t]{animation:none!important}}')
+  })
+
+  it('keeps Chants and the preview in the chat\'s own sheet, so the settings lesson doesn\'t carry them', () => {
+    const lesson = chatEffectsCss()
+    const room = chatRoomCss()
+    for (const rule of ['[data-sp-fx-r]', '[data-sp-fx-n]::after', '.sp-fx-pv']) {
+      expect(lesson).not.toContain(rule)
+      expect(room).toContain(rule)
+    }
+    expect(room).not.toMatch(/infinite/)
+  })
+
+  it('names none of the picker\'s colours as a motion\'s timing, so lines in the picker still move', () => {
+    // The picker's line sits inside .sp-fx-pk; a colour under a motion's name (--sp-k was one) made its timing invalid.
+    const read = new Set([...chatEffectsCss().matchAll(/var\((--sp-[a-z]+)/g)].map(match => match[1]))
+    const set = new Set([...chatRoomCss().matchAll(/[{;](--sp-[a-z]+):/g)].map(match => match[1]))
+    expect(read.has('--sp-k')).toBe(true)
+    expect(set.has('--sp-n')).toBe(true)
+    expect([...set].filter(name => read.has(name))).toEqual([])
+  })
+
+  it('the chat gets both sheets', () => {
+    const decorator = new ChatEffectsDecorator(document)
+    decorator.start()
+    expect(document.getElementById(CHAT_EFFECTS_STYLE_ID)?.textContent).toBe(chatEffectsCss() + chatRoomCss())
+    decorator.stop()
   })
 })

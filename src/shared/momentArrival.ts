@@ -18,6 +18,9 @@ export interface MomentArrival {
   login?: string
   streamId?: string
   title?: string
+  /** Playback target known when the Pulse Watch link was opened. */
+  vodSecond?: number
+  vodOriginDeltaSeconds?: number
 }
 
 interface StoredArrival extends MomentArrival {
@@ -34,7 +37,10 @@ export async function rememberMomentArrival(input: {
   login?: string
   streamId?: string
   title?: string
+  vodSecond?: number
+  vodOriginDeltaSeconds?: number
 }): Promise<void> {
+  if (globalThis.chrome?.extension?.inIncognitoContext) return
   const vodId = input.vodId?.trim() ?? ''
   const offset = input.offsetSeconds
   if (!VOD_ID.test(vodId) || typeof offset !== 'number' || !Number.isFinite(offset) || offset < 0) return
@@ -46,6 +52,9 @@ export async function rememberMomentArrival(input: {
     ...(input.login ? { login: input.login.toLowerCase() } : {}),
     ...(input.streamId ? { streamId: input.streamId } : {}),
     ...(input.title ? { title: input.title.slice(0, 120) } : {}),
+    ...(typeof input.vodSecond === 'number' && Number.isFinite(input.vodSecond)
+      ? { vodSecond: Math.max(0, Math.floor(input.vodSecond)) } : {}),
+    ...(input.vodOriginDeltaSeconds === undefined ? {} : { vodOriginDeltaSeconds: input.vodOriginDeltaSeconds }),
     savedAtMs: Date.now(),
   }
   try {
@@ -103,13 +112,15 @@ export function resetMomentArrivalPage(href: string | null): void {
 export async function takeMomentArrival(vodId: string, nowMs = Date.now()): Promise<MomentArrival | null> {
   const href = firstHref
   firstHref = null
-  const local = globalThis.chrome?.storage?.local
+  const local = globalThis.chrome?.extension?.inIncognitoContext ? undefined : globalThis.chrome?.storage?.local
   try {
     const stored = (await local?.get(MOMENT_ARRIVAL_STORAGE_KEY))?.[MOMENT_ARRIVAL_STORAGE_KEY]
-    if (validStored(stored) && stored.vodId === vodId) {
+    if (validStored(stored)) {
       const age = nowMs - stored.savedAtMs
-      await local?.remove(MOMENT_ARRIVAL_STORAGE_KEY)
-      if (age >= 0 && age <= MOMENT_ARRIVAL_TTL_MS) {
+      const fresh = age >= 0 && age <= MOMENT_ARRIVAL_TTL_MS
+      // Another VOD's fresh note waits for its own tab; an old one goes, so no title stays behind.
+      if (stored.vodId === vodId || !fresh) await local?.remove(MOMENT_ARRIVAL_STORAGE_KEY)
+      if (stored.vodId === vodId && fresh) {
         const { savedAtMs: _savedAtMs, ...arrival } = stored
         return arrival
       }

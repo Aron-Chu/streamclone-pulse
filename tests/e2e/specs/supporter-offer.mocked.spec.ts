@@ -1,15 +1,17 @@
 import { test, expect } from '../helpers/testFixtures.ts'
+import { EARLY_ACCESS, LOOKS_BUTTON, OFFER_LINE } from '../helpers/earlyAccess.ts'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { CDPSession } from '@playwright/test'
 import { openTwitchChannel } from '../helpers/mockTwitch.ts'
 import { backToSupporter, startTesterLink } from '../helpers/testerLink.ts'
 
+const twitchEnabled = ['tester', 'public'].includes(process.env.PULSE_EXTENSION_TWITCH_SIGNIN ?? '')
+
 /**
  * Packaged proof of the Supporter surface, plus captures of each state.
  *
- * These fixtures name no account kind and run in a build without Twitch
- * sign-in: a connected invited tester keeps website billing, and nothing is on
+ * These fixtures name no account kind: a connected invited tester keeps website billing, and nothing is on
  * sale (only a Twitch account ever is). The kept pay-first worker path has
  * separate packaged specs, with bearer billing and no ambient browser session.
  */
@@ -132,30 +134,30 @@ test.describe('packaged supporter offer', () => {
     })
     const settings = extension.page
     await settings.goto(`chrome-extension://${extension.extensionId}/options/index.html#supporter`)
-    // Paint is in the Look & paint tab of Looks (S1); a reload opens Wallpaper again.
-    await settings.locator('.pulse-supporter-studio').getByRole('tab', { name: 'Look & paint', exact: true }).click()
+    // Your looks is the first part of Looks (one page since 11 Dec). A paint is picked through its look
+    // (the Paint row went on 10 Dec, ★P1): Signal is Glass, Gold leaf Etched, Bloom Halo and Quiet Default.
     const twitch = await extension.context.newPage()
     const cdp = await extension.context.newCDPSession(twitch)
-    for (const finish of ['glass', 'etched', 'halo']) {
-      await settings.getByRole('group', { name: 'Paint' }).getByRole('radio', { name: new RegExp(finish, 'i') }).check()
+    const lookTile = (name: string) => settings.locator('label.pulse-supporter-look-tile', { has: settings.locator(`input[value="look-${name}"]`) })
+    const looks = settings.getByRole('group', { name: 'Your looks', exact: true })
+    for (const [finish, name] of [['glass', 'Signal'], ['etched', 'Gold leaf'], ['halo', 'Bloom']] as const) {
+      await lookTile(name).click()
       await settings.getByRole('button', { name: 'Equip look', exact: true }).click()
-      // Glass with the default style and strength is the starter look Signal, and is named so.
-      await expect(settings.getByText(finish === 'glass' ? /Equipped: Signal\./ : new RegExp(`Equipped: ${finish} · `, 'i'))).toBeVisible()
+      await expect(settings.getByText(new RegExp(`Equipped: ${name}\\.`))).toBeVisible()
       await openTwitchChannel(twitch)
       await expectBannerFinish(cdp, finish)
       await twitch.screenshot({ path: join(CAPTURE_DIR, `accent-${finish}.png`), animations: 'disabled' })
     }
     await settings.reload()
-    await settings.locator('.pulse-supporter-studio').getByRole('tab', { name: 'Look & paint', exact: true }).click()
-    await expect(settings.getByRole('group', { name: 'Paint' }).getByRole('radio', { name: 'Halo · Equipped', exact: true })).toBeChecked()
-    await settings.getByRole('group', { name: 'Paint' }).getByRole('radio', { name: 'Default', exact: true }).check()
+    await expect(looks.getByRole('radio', { name: 'Bloom · Equipped', exact: true })).toBeChecked()
+    await lookTile('Quiet').click()
     await settings.getByRole('button', { name: 'Equip look', exact: true }).click()
-    await expect(settings.getByText(/^Equipped: Default · /)).toBeVisible()
+    await expect(settings.getByText(/^Equipped: Quiet\./)).toBeVisible()
     await twitch.reload()
     await expectBannerFinish(cdp, null)
-    await settings.getByRole('group', { name: 'Paint' }).getByRole('radio', { name: 'Halo', exact: true }).check()
+    await lookTile('Bloom').click()
     await settings.getByRole('button', { name: 'Equip look', exact: true }).click()
-    await expect(settings.getByText(/^Equipped: Halo · /)).toBeVisible()
+    await expect(settings.getByText(/^Equipped: Bloom\./)).toBeVisible()
     status = 'expired'
     await settings.reload()
     // Expired access has nothing to equip: no Equip look, and the preview wears the sample look, not Default active.
@@ -198,6 +200,7 @@ test.describe('packaged supporter offer', () => {
       if (label === null) {
         await expect(journey).toHaveAttribute('data-offer-state', 'not-on-sale')
         // A (1 Dec): the banner is always there; with nothing on sale it says so once, and no member card.
+        // This account's server has checkout open, which ends early access, so the paid gate shows.
         await expect(page.locator('[data-supporter-card="offer"] .pulse-supporter-stage-status')).toHaveText('Supporter isn\'t on sale yet. You can try every look now.')
         await expect(page.locator('[data-supporter-card="member"]')).toHaveCount(0)
         await expect(action).toHaveCount(0)
@@ -252,10 +255,11 @@ test.describe('packaged supporter offer', () => {
     await expect(journey).toHaveAttribute('data-journey-state', 'membership-unknown')
     await expect(journey).toHaveAttribute('data-offer-state', 'not-on-sale')
     // A (1 Dec): the banner is always there. While membership can't be read the looks are paused, so it
-    // promises no try; no member card.
-    await expect(page.locator('[data-supporter-card="offer"] .pulse-supporter-stage-status')).toHaveText('Supporter isn\'t on sale yet.')
+    // promises no try; no member card. Early access lends the looks through it (Aron, 9 Dec: a failed read
+    // paused every look), unless the last answer was a membership.
+    await expect(page.locator('[data-supporter-card="offer"] .pulse-supporter-stage-status')).toHaveText(EARLY_ACCESS ? OFFER_LINE : 'Supporter isn\'t on sale yet.')
     await expect(page.locator('[data-supporter-card="member"]')).toHaveCount(0)
-    await expect(journey.getByRole('button', { name: 'Try the looks', exact: true })).toHaveCount(0)
+    await expect(page.locator('[data-supporter-card="offer"]').getByRole('button', { name: LOOKS_BUTTON, exact: true })).toHaveCount(EARLY_ACCESS ? 1 : 0)
     // Never claim membership when the server could not answer.
     await expect(page.locator('[data-supporter-card="member"]')).toHaveCount(0)
     // An unknown status is not an offer (UI-1): no purchase or billing link, and no re-read button.
@@ -281,7 +285,7 @@ test.describe('packaged supporter offer', () => {
     const journey = page.locator('.pulse-journey')
     await expect(journey).toHaveAttribute('data-offer-state', 'not-on-sale')
     // A (1 Dec): the banner is always there; with nothing on sale it says so once, and no member card.
-    await expect(page.locator('[data-supporter-card="offer"] .pulse-supporter-stage-status')).toHaveText('Supporter isn\'t on sale yet. You can try every look now.')
+    await expect(page.locator('[data-supporter-card="offer"] .pulse-supporter-stage-status')).toHaveText(OFFER_LINE)
     await expect(page.locator('[data-supporter-card="member"]')).toHaveCount(0)
     await expect(page.locator('a[data-supporter-action="billing"]')).toHaveCount(0)
     await expect(page.getByText('Become a Supporter')).toHaveCount(0)
@@ -289,11 +293,15 @@ test.describe('packaged supporter offer', () => {
     await expect(page.getByRole('button', { name: 'Check again', exact: true })).toHaveCount(0)
   })
 
-  test('a signed-out install reads not on sale and sends nothing', async ({ extension, prepare }) => {
+  test('a signed-out install shows no sale and never initiates billing', async ({ extension, prepare }) => {
     await prepare({ scenario: 'live-ready' })
     const requests: string[] = []
     for (const path of ['account/installations', 'account/restores', 'account/device-links', 'billing/checkout', 'billing/portal', 'account/auth/twitch/start-device']) {
-      await extension.context.route(`https://api.streampulse.stream/v1/${path}`, route => { requests.push(path); return route.fulfill({ status: 500, json: {} }) })
+      await extension.context.route(`https://api.streampulse.stream/v1/${path}`, route => {
+        const body = path === 'account/auth/twitch/start-device' ? route.request().postDataJSON() : null
+        requests.push(body ? [path, body.purpose, body.mode].join(':') : path)
+        return route.fulfill({ status: 500, json: {} })
+      })
     }
     const page = extension.page
     await page.goto(`chrome-extension://${extension.extensionId}/options/index.html#supporter`)
@@ -302,7 +310,7 @@ test.describe('packaged supporter offer', () => {
     const journey = page.locator('.pulse-journey')
     await expect(journey).toHaveAttribute('data-offer-state', 'not-on-sale')
     // A (1 Dec): the banner is always there; with nothing on sale it says so once, and no member card.
-    await expect(page.locator('[data-supporter-card="offer"] .pulse-supporter-stage-status')).toHaveText('Supporter isn\'t on sale yet. You can try every look now.')
+    await expect(page.locator('[data-supporter-card="offer"] .pulse-supporter-stage-status')).toHaveText(OFFER_LINE)
     await expect(page.locator('[data-supporter-card="member"]')).toHaveCount(0)
     await expect(journey.getByRole('button', { name: 'Try the looks', exact: true })).toHaveCount(0)
     await expect(journey.locator('.pulse-journey-primary')).toHaveCount(0)
@@ -310,16 +318,18 @@ test.describe('packaged supporter offer', () => {
     await expect(page.locator('a[data-supporter-action="billing"]')).toHaveCount(0)
     // Pay-first is gone: no purchase without an account, no restore by email.
     await expect(page.getByText('No account or sign-up', { exact: false })).toHaveCount(0)
-    for (const gone of ['Become a Supporter', 'Restore with Stripe email', 'Connect this extension', 'Restore my Supporter', 'Use a StreamPulse website account', 'Continue with Twitch']) {
+    for (const gone of ['Become a Supporter', 'Restore with Stripe email', 'Connect this extension', 'Restore my Supporter', 'Use a StreamPulse website account']) {
       await expect(page.getByRole('button', { name: gone, exact: true })).toHaveCount(0)
     }
+    await expect(page.getByRole('button', { name: 'Continue with Twitch', exact: true })).toHaveCount(twitchEnabled ? 1 : 0)
     // Invited testers start the device link under Developer; the offer never shows it.
     await expect(page.locator('details[data-tester-bridge]')).toHaveCount(0)
     await expect(page.getByText('Invited tester?', { exact: false })).toHaveCount(0)
-    expect(requests).toEqual([])
+    // A fresh Twitch-enabled install may try silent sign-in once. No checkout, portal or interactive login.
+    expect(requests).toEqual(twitchEnabled && requests.length ? ['account/auth/twitch/start-device:signin:silent'] : [])
   })
 
-  test('a remotely revoked device clears the connection and can link again', async ({ extension, prepare }) => {
+  test('a remotely revoked device clears the connection and offers reconnection', async ({ extension, prepare }) => {
     await prepare({ scenario: 'live-ready' })
     await linkDevice(extension)
     let revoked = false
@@ -348,7 +358,7 @@ test.describe('packaged supporter offer', () => {
     // Returning to settings re-reads by itself; no refresh button is needed.
     await page.waitForTimeout(5_200)
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-    await expect(page.getByText('was disconnected from your StreamPulse account', { exact: false })).toBeVisible()
+    await expect(page.getByText(twitchEnabled ? 'You were signed out on this browser' : 'was disconnected from your StreamPulse account', { exact: false })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toHaveCount(0)
     await expect(page.locator('[data-journey-state="active"]')).toHaveCount(0)
     await expect(page.locator('[data-supporter-card="member"]')).toHaveCount(0)
@@ -372,6 +382,11 @@ test.describe('packaged supporter offer', () => {
     const status = await page.evaluate(() => chrome.runtime.sendMessage({ type: 'SUPPORTER_ACCOUNT', action: 'status' }))
     expect(status).toEqual({ type: 'SUPPORTER_ACCOUNT', account: { state: 'relink_required' } })
 
+    if (twitchEnabled) {
+      await expect(page.getByRole('button', { name: 'Continue with Twitch', exact: true })).toBeEnabled()
+      await expect(page.getByRole('button', { name: 'Become a Supporter', exact: true })).toHaveCount(0)
+      return
+    }
     const tester = await startTesterLink(page)
     await expect(tester).toContainText('If it asks for a code, it is ABCDE-12345.')
     await backToSupporter(page)

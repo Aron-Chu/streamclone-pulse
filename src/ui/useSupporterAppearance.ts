@@ -1,6 +1,8 @@
+import { LOOKS_TRIAL_KEY } from '../shared/supporterLooksTrial.ts'
 import { useEffect, useState } from 'react'
 import { sendBackgroundMessage } from '../content/bridge.ts'
 import { ACCOUNT_REVISION_KEY, SUPPORTER_REVISION_KEY } from '../shared/supporterAccount.ts'
+import { SUPPORTER_EARLY_FINISH_KEY } from '../shared/supporterEarlyAccess.ts'
 import { SUPPORTER_PAINT_KEY, type SupporterPaintStyle, type SupporterTenure } from '../shared/supporterPaint.ts'
 import type { supporterFinish } from './supporterFinish.ts'
 
@@ -8,8 +10,9 @@ type Finish = keyof typeof supporterFinish
 /**
  * A verified membership: its equipped finish (if any), the crest it earns, how
  * this profile wants the paint to move, and whether perks such as the backdrop are on.
+ * `early`: the perks come from early access, not a membership.
  */
-export interface SupporterAppearance { finish: Finish | null; tenure?: SupporterTenure; paint?: SupporterPaintStyle; perks?: true }
+export interface SupporterAppearance { finish: Finish | null; tenure?: SupporterTenure; paint?: SupporterPaintStyle; perks?: true; early?: true }
 type AppearanceReply = Awaited<ReturnType<typeof sendBackgroundMessage>> | null | undefined
 
 /** With no verified accent, check again at most once a minute. */
@@ -108,10 +111,10 @@ export function useSupporterAppearanceDetails(request: AppearanceRequest = reque
           const remaining = Math.min(60_000, result.validForMs) - (performance.now() - started)
           window.clearTimeout(expiry)
           if ((result.finish || result.perks) && Number.isFinite(remaining) && remaining > 0) {
-            const { finish, tenure, paint, perks } = result
-            const next = { finish, tenure, paint, perks }
+            const { finish, tenure, paint, perks, early } = result
+            const next = { finish, tenure, paint, perks, early }
             lastVerified = { appearance: next, until: performance.now() + remaining }
-            setAppearance(current => current?.finish === finish && current.perks === perks && current.tenure === tenure && current.paint?.wave === paint?.wave && current.paint?.sheen === paint?.sheen ? current : next)
+            setAppearance(current => current?.finish === finish && current.perks === perks && current.early === early && current.tenure === tenure && current.paint?.wave === paint?.wave && current.paint?.sheen === paint?.sheen ? current : next)
             expiry = window.setTimeout(() => setAppearance(null), remaining)
             delay = Math.max(APPEARANCE_MIN_RENEW_MS, remaining - APPEARANCE_RENEW_LEAD_MS)
           } else {
@@ -127,10 +130,10 @@ export function useSupporterAppearanceDetails(request: AppearanceRequest = reque
       }
     }
     const signalled = (changes: Record<string, chrome.storage.StorageChange>, area?: string) => {
-      // Account signals live in local storage; a new wave or sheen is a synced setting.
+      // Account signals live in local storage; a new wave or sheen, or an early-access paint, is a synced setting.
       const changed = area === 'sync'
-        ? SUPPORTER_PAINT_KEY in changes
-        : (!area || area === 'local') && (ACCOUNT_REVISION_KEY in changes || SUPPORTER_REVISION_KEY in changes)
+        ? SUPPORTER_PAINT_KEY in changes || SUPPORTER_EARLY_FINISH_KEY in changes
+        : (!area || area === 'local') && (ACCOUNT_REVISION_KEY in changes || SUPPORTER_REVISION_KEY in changes || LOOKS_TRIAL_KEY in changes)
       if (!changed) return
       // Asks already under way predate the change; a hook mounting now must not share them.
       asking.delete(false)

@@ -1,3 +1,5 @@
+import { languagePreference } from './uiLanguage.ts'
+import { feedbackArea, feedbackBody } from './feedback.ts'
 import { normalizeLogin } from './login.ts'
 import { parseMyMoments } from './myMoments.ts'
 import { parseMomentPicture } from './momentPictureMessages.ts'
@@ -17,10 +19,12 @@ const KNOWN_MESSAGE_TYPES = new Set<string>([
   'TWITCH_SIGN_IN',
   'SUPPORTER_ENTITLEMENT',
   'SUPPORTER_COSMETICS',
+  'UI_COPY',
   'SUPPORTER_APPEARANCE',
   'SUPPORTER_FINISH_INTENT',
   'AFTERGLOW_SCRIPT',
   'WALLPAPER_SCRIPT',
+  'WALLPAPER_CITY_SCRIPT',
   'SUPPORTER_CHAT_BADGE',
   'SUPPORTER_TWITCH_LINK',
   'CHAT_BADGES',
@@ -32,7 +36,14 @@ const KNOWN_MESSAGE_TYPES = new Set<string>([
   'ARRANGE_SCRIPT',
   'TOP_SLOT_SCRIPT',
   'MY_MOMENTS_SCRIPT',
+  'ISLANDS_SCRIPT',
   'STREAMERS_SCRIPT',
+  'TOP_MORE_SCRIPT',
+  'CLIP_PRESS_SCRIPT',
+  'CLIP_REPLAY',
+  'AWAY_CARD_SCRIPT',
+  'TWITCH_FOLLOWS',
+  'GAME_LIVE',
   'SUPPORTER_BILLING',
   'SUPPORTER_RESTORE',
   'SUPPORTER_DEVICES',
@@ -48,6 +59,8 @@ const KNOWN_MESSAGE_TYPES = new Set<string>([
   'MOMENT_MINUTE',
   'GET_UPDATE_CHECK_CAPABILITY',
   'CHECK_FOR_UPDATE',
+  'SUBMIT_FEEDBACK',
+  'OPEN_FEEDBACK',
   'OPEN_SETTINGS_HOST',
   'LIST_BOOKMARKS',
   'SAVE_BOOKMARK',
@@ -340,10 +353,21 @@ export function parseBackgroundRequest(raw: unknown): BackgroundRequest | null {
         ...(raw.contextVodId !== undefined ? { contextVodId: raw.contextVodId as string } : {}),
       }
     }
+    case 'SUBMIT_FEEDBACK':
+      return feedbackBody(raw.body) ? { type, body: raw.body } : null
+    case 'OPEN_FEEDBACK':
+      return feedbackArea(raw.area) ? { type, area: raw.area } : null
     case 'HUB_SNAPSHOT':
     case 'GET_UPDATE_CHECK_CAPABILITY':
     case 'CHECK_FOR_UPDATE':
       return { type }
+    case 'CLIP_REPLAY': {
+      const { vodId, seconds } = raw
+      const login = requireLogin(raw.login)
+      if (!login || Object.keys(raw).length !== 4 || typeof vodId !== 'string' || !/^[1-9]\d{0,19}$/.test(vodId)
+          || typeof seconds !== 'number' || !Number.isSafeInteger(seconds) || seconds < 0) return null
+      return { type, login, vodId, seconds }
+    }
     case 'OPEN_SETTINGS_HOST': {
       // Navigation is always resolved by the worker. Reject attempts to smuggle
       // a caller-controlled destination into this content-script-reachable action.
@@ -424,6 +448,10 @@ export function parseBackgroundRequest(raw: unknown): BackgroundRequest | null {
       if (raw.have === undefined) return { type }
       return typeof raw.have === 'string' && /^[0-9]{1,16}\.[0-9]{1,16}$/.test(raw.have) ? { type, have: raw.have } : null
     }
+    case 'UI_COPY': {
+      const language = languagePreference(raw.language)
+      return language !== 'auto' && language !== 'en' && Object.keys(raw).length === 2 ? { type, language } : null
+    }
     // `held`: a page answering the worker's change signal; the worker answers from the read it holds.
     case 'SUPPORTER_ENTITLEMENT':
     case 'SUPPORTER_APPEARANCE': {
@@ -434,6 +462,7 @@ export function parseBackgroundRequest(raw: unknown): BackgroundRequest | null {
     // No file, tab or frame comes from the caller: the worker injects one fixed script into the sender's own frame.
     case 'AFTERGLOW_SCRIPT':
     case 'WALLPAPER_SCRIPT':
+    case 'WALLPAPER_CITY_SCRIPT':
     case 'MOMENT_FRAMES_SCRIPT':
     case 'CATCH_ME_UP_SCRIPT':
     case 'SETTINGS_WINDOW_SCRIPT':
@@ -441,8 +470,24 @@ export function parseBackgroundRequest(raw: unknown): BackgroundRequest | null {
     case 'ARRANGE_SCRIPT':
     case 'TOP_SLOT_SCRIPT':
     case 'MY_MOMENTS_SCRIPT':
+    case 'ISLANDS_SCRIPT':
     case 'STREAMERS_SCRIPT':
+    case 'TOP_MORE_SCRIPT':
+    case 'CLIP_PRESS_SCRIPT':
+    case 'AWAY_CARD_SCRIPT':
       return Object.keys(raw).length === 1 ? { type } : null
+    // Exact shapes only: no URL, redirect, scope or token ever comes from a tab.
+    case 'TWITCH_FOLLOWS':
+      return Object.keys(raw).length === 2 && (raw.action === 'status' || raw.action === 'connect' || raw.action === 'disconnect')
+        ? { type, action: raw.action } : null
+    // A game name as Twitch shows it, and at most the tab's own channel, which is left out.
+    case 'GAME_LIVE': {
+      const category = typeof raw.category === 'string' ? raw.category.trim() : ''
+      if (!category || category.length > 200) return null
+      if (raw.login === undefined) return Object.keys(raw).length === 2 ? { type, category } : null
+      const login = requireLogin(raw.login)
+      return login && Object.keys(raw).length === 3 ? { type, category, login } : null
+    }
     // Only the tab's own channel, for its display name; the list itself is never taken from the caller.
     case 'YOUR_STREAMERS': {
       if (raw.login === undefined) return Object.keys(raw).length === 1 ? { type } : null

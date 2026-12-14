@@ -19,12 +19,12 @@ afterEach(() => { vi.unstubAllGlobals() })
 describe('supporter paint settings', () => {
   it('shows the saved motion as chosen and reports a new choice', () => {
     const onChoose = vi.fn()
-    const view = mount(<SupporterMotionField motion="shimmer" finish="glass" onChoose={onChoose} />)
+    const view = mount(<SupporterMotionField motion="shimmer" finish="glass" moving={null} wallpaperStill={false} onChoose={onChoose} />)
     const checked = [...view.host.querySelectorAll<HTMLInputElement>('input:checked')].map(input => input.value)
     expect(checked).toEqual(['motion-shimmer'])
     // One pill per motion; the Your look preview above draws the whole look.
     expect(view.host.querySelectorAll('.pulse-supporter-tile')).toHaveLength(3)
-    act(() => (view.host.querySelector('input[aria-label="Drift motion"]') as HTMLInputElement).click())
+    act(() => (view.host.querySelector('input[aria-label="Lively motion"]') as HTMLInputElement).click())
     expect(onChoose).toHaveBeenCalledWith('drift')
     act(() => (view.host.querySelector('input[aria-label="Still motion"]') as HTMLInputElement).click())
     expect(onChoose).toHaveBeenLastCalledWith('still')

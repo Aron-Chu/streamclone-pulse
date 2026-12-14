@@ -1,5 +1,7 @@
-import { announceMyMomentsChanged, bindReplayLookups, channelHistory, handleDeviceBookmarks, handleMyMoments, handlePicture, keptPictures, removePanelBookmark, savePanelBookmark, wantSavedPicture, withKeptGames } from './myMoments.ts'
-import { loadHubSnapshot } from './hubSnapshot.ts'
+import { uiCatalog } from '../shared/uiCatalog.ts'
+import { announceMyMomentsChanged, bindReplayLookups, channelHistory, handleMyMoments, handlePicture, keptPictures, listPanelBookmarks, removePanelBookmark, savePanelBookmark, wantSavedPicture } from './myMoments.ts'
+import { gameLive, loadHubLive, loadHubSnapshot } from './hubSnapshot.ts'
+import { twitchFollows } from './twitchFollowsRuntime.ts'
 import { loadYourStreamers } from './yourStreamers.ts'
 import { loadMomentMinute } from './momentMinute.ts'
 import {
@@ -14,7 +16,6 @@ import {
   fetchExtensionMe,
   fetchPastVodRows,
   fetchPulseBackfillStatus,
-  fetchPulseBookmarks,
   fetchPulseChannel,
   fetchPulseWatchlist,
   fetchPulseVod,
@@ -23,6 +24,7 @@ import {
   postVodHint,
   postWatchChannel,
   postExtensionDiagnostic,
+  sendFeedback,
   revokeDevice,
   rotateDevice,
   setAlwaysTracked,
@@ -43,7 +45,8 @@ import { parseBackgroundRequest } from '../shared/parseBackgroundRequest.ts'
 import { openSettingsHost } from './settingsHost.ts'
 import { resumePendingLink, retireSupporterLeftovers, supporterAccount, supporterPayFirst, watchPendingLink } from './supporterAccountRuntime.ts'
 import { supporterAppearanceReply } from './supporterAppearance.ts'
-import { injectHostedChunk } from './injectChunk.ts'
+import { openReplayClip } from './vodClip.ts'
+import { BUILD_CHANGED_NOTE, injectHostedChunk } from './injectChunk.ts'
 import { chatBadgeList, chatBadgeOptIn, installChatBadges, reconcileChatBadges } from './chatBadgeRuntime.ts'
 import { installChatEffects, reconcileChatEffects } from './chatEffectsRuntime.ts'
 import { twitchSignIn } from './twitchSignInRuntime.ts'
@@ -61,7 +64,7 @@ import {
   trackDiagnosticsWork,
   trustedDiagnosticsBuildMeta,
 } from '../shared/extensionDiagnostics.ts'
-import { getBackendUrl, getSessionCoverage, getSessionPulse, getSupporterPaintStyle, isHostedBackendUrl, setAutoUpdateEnabled, cacheSessionPulseIfEnabled, setSessionCoverage, type ProtectSyncStorageState, type PulseCacheWindow } from '../shared/storage.ts'
+import { getBackendUrl, getSessionCoverage, getSessionPulse, getSupporterEarlyLook, getSupporterPaintStyle, isHostedBackendUrl, setAutoUpdateEnabled, cacheSessionPulseIfEnabled, setSessionCoverage, type ProtectSyncStorageState, type PulseCacheWindow } from '../shared/storage.ts'
 import { sanitizePulseErrorMessage } from '../shared/pulseError.ts'
 import { DEFAULT_SUPPORTER_PAINT } from '../shared/supporterPaint.ts'
 import {
@@ -81,7 +84,7 @@ import {
   pulseDebug,
 } from '../shared/pulseDebug.ts'
 import { isSenderAuthorizedForMessage, isWindowFrameSender, tabUrlMatchesPulseLogin, VOD_OWNER_BOUND, windowFrameSenderKind } from './pulseBroadcastTargets.ts'
-import { supporterFrameMayRun } from './windowFrameRules.ts'
+import { framedPageMayRun } from './windowFrameRules.ts'
 import { rememberVodOwner, vodOwnerOf } from './vodOwners.ts'
 import { discoverLiveVodIdFromGqlInTab, vodFrameInTab, vodPicturesInTab } from './twitchPageGql.ts'
 import {
@@ -118,6 +121,8 @@ const watchCoord = createWatchCoordinatorState()
 const extensionHealthCache = createExtensionHealthCache()
 /** Soft stale-refresh notice for content overlays (non-fatal). */
 const softStaleFailureByLogin = new Map<string, number>()
+/** Whether the last answered Supporter appearance was a membership; a failed read then keeps it instead of lending early access. */
+let appearanceMember = false
 
 type ProtectWriteOutcome = {
   login: string
@@ -513,6 +518,7 @@ function messageLogin(message: BackgroundRequest): string | undefined {
     case 'GET_COVERAGE':
     case 'GET_ALWAYS_TRACKED':
     case 'GET_CLIP':
+    case 'CLIP_REPLAY':
     case 'HINT_VOD':
     case 'DISCOVER_LIVE_VOD':
     case 'LOAD_MISSED_MOMENTS':
@@ -537,14 +543,17 @@ async function isAuthorizedRuntimeSender(message: BackgroundRequest, sender: chr
   const vodId = message.type === 'SAVE_BOOKMARK' ? message.bookmark.vodId
     : message.type === 'LIST_BOOKMARKS' ? message.contextVodId ?? message.vodId
       : message.type === 'REMOVE_BOOKMARK' ? message.contextVodId ?? message.vodId
-        : message.type === 'GET_CLIP' ? message.vodId
+        : message.type === 'GET_CLIP' || message.type === 'CLIP_REPLAY' ? message.vodId
           : message.type === 'LIST_PAST_VODS' || message.type === 'MOMENT_MINUTE' || message.type === 'CHANNEL_HISTORY' || message.type === 'KEPT_PICTURES' ? message.contextVodId : undefined
   // On a VOD page, saves and History pass only for the channel the server named for that VOD.
   const vodOwner = vodId && VOD_OWNER_BOUND.has(message.type) ? await vodOwnerOf(vodId).catch(() => null) : null
-  if (!isSenderAuthorizedForMessage(message.type, messageLogin(message), sender, chrome.runtime.id, vodId, vodOwner)) return false
-  // The framed Supporter page: only the actions its card and Your look need.
-  return windowFrameSenderKind(sender, chrome.runtime.id) !== 'supporter' || supporterFrameMayRun(message)
+  if (!isSenderAuthorizedForMessage(message.type, messageLogin(message), sender, chrome.runtime.id, vodId, vodOwner, ownOrigin())) return false
+  // The framed Supporter page: only the actions its card and Your look need. The framed In chat page: Seen in chat's read, on and off.
+  return framedPageMayRun(windowFrameSenderKind(sender, chrome.runtime.id, ownOrigin()), message)
 }
+
+/** This install's pages' origin: chrome-extension://<id>, or on Firefox moz-extension://<this install's own UUID>. */
+const ownOrigin = () => chrome.runtime.getURL('').replace(/\/$/, '')
 
 function broadcastPulse(
   login: string,
@@ -783,6 +792,9 @@ chrome.runtime.onMessage.addListener((rawMessage, sender, sendResponse) => {
     }
     try {
       switch (message.type) {
+        case 'UI_COPY':
+          sendResponse({ type: message.type, strings: uiCatalog(message.language) })
+          return
         case 'TRACK': {
           if (await hostedBackend()) {
             const cached = await getSessionPulse(message.login, 'recent')
@@ -1017,6 +1029,13 @@ chrome.runtime.onMessage.addListener((rawMessage, sender, sendResponse) => {
           sendResponse(getUpdateCheckCapability() satisfies BackgroundResponse)
           return
         }
+        case 'SUBMIT_FEEDBACK':
+          sendResponse(await sendFeedback(message.body))
+          return
+        case 'OPEN_FEEDBACK':
+          await chrome.tabs.create({ url: chrome.runtime.getURL('window-frame/index.html?feedback=' + message.area) })
+          sendResponse({ ok: true })
+          return
         case 'CHECK_FOR_UPDATE': {
           sendResponse(await requestBrowserUpdateCheck() satisfies BackgroundResponse)
           return
@@ -1035,7 +1054,9 @@ chrome.runtime.onMessage.addListener((rawMessage, sender, sendResponse) => {
           // Every visible Twitch tab asks about once a minute; they share the worker's read.
           // The change signal is answered from the read that wrote it.
           const entitlement = message.held ? await supporterAccount.heldEntitlement() : await supporterAccount.cachedEntitlement()
-          sendResponse(await supporterAppearanceReply(entitlement, () => getSupporterPaintStyle().catch(() => DEFAULT_SUPPORTER_PAINT)) satisfies BackgroundResponse)
+          const reply = await supporterAppearanceReply(entitlement, () => getSupporterPaintStyle().catch(() => DEFAULT_SUPPORTER_PAINT), () => getSupporterEarlyLook().then(look => look.finish, () => null), undefined, appearanceMember)
+          if (!reply.unverified) appearanceMember = reply.perks === true && reply.early !== true
+          sendResponse(reply satisfies BackgroundResponse)
           return
         }
         case 'SUPPORTER_ACCOUNT': {
@@ -1074,7 +1095,8 @@ chrome.runtime.onMessage.addListener((rawMessage, sender, sendResponse) => {
           return
         }
         case 'SUPPORTER_CHAT_BADGE': {
-          sendResponse((message.action === 'on' ? await chatBadgeOptIn.on()
+          // From the In chat frame inside Twitch's page, Twitch's own approve page is the last step, not the frame's click.
+          sendResponse((message.action === 'on' ? await chatBadgeOptIn.on(windowFrameSenderKind(sender, chrome.runtime.id, ownOrigin()) === 'in-chat')
             : message.action === 'off' ? await chatBadgeOptIn.off()
               : message.action === 'style' ? await chatBadgeOptIn.style(message.wave)
                 : await chatBadgeOptIn.status()) satisfies BackgroundResponse)
@@ -1086,6 +1108,7 @@ chrome.runtime.onMessage.addListener((rawMessage, sender, sendResponse) => {
         }
         case 'AFTERGLOW_SCRIPT':
         case 'WALLPAPER_SCRIPT':
+        case 'WALLPAPER_CITY_SCRIPT':
         case 'MOMENT_FRAMES_SCRIPT':
         case 'CATCH_ME_UP_SCRIPT':
         case 'SETTINGS_WINDOW_SCRIPT':
@@ -1093,8 +1116,17 @@ chrome.runtime.onMessage.addListener((rawMessage, sender, sendResponse) => {
         case 'ARRANGE_SCRIPT':
         case 'TOP_SLOT_SCRIPT':
         case 'MY_MOMENTS_SCRIPT':
-        case 'STREAMERS_SCRIPT': {
-          sendResponse({ type: message.type, ok: await injectHostedChunk(chrome.scripting, sender, message.type) } satisfies BackgroundResponse)
+        case 'ISLANDS_SCRIPT':
+        case 'STREAMERS_SCRIPT':
+        case 'TOP_MORE_SCRIPT':
+        case 'CLIP_PRESS_SCRIPT':
+        case 'AWAY_CARD_SCRIPT': {
+          const injected = await injectHostedChunk(chrome.scripting, sender, message.type)
+          sendResponse({
+            type: message.type,
+            ok: injected === true,
+            ...(injected === 'stale' ? { buildNote: BUILD_CHANGED_NOTE } : {}),
+          } satisfies BackgroundResponse)
           return
         }
         case 'TWITCH_SIGN_IN': {
@@ -1105,6 +1137,11 @@ chrome.runtime.onMessage.addListener((rawMessage, sender, sendResponse) => {
                   : message.action === 'delete_account_check' ? await twitchSignIn.checkDeleted()
                     : await twitchSignIn.signIn(message.mode, message.forceVerify === true)
           sendResponse(answer satisfies BackgroundResponse)
+          return
+        }
+        case 'CLIP_REPLAY': {
+          const ok = await openReplayClip(message.vodId, message.seconds).catch(() => false)
+          sendResponse({ type: message.type, ok } satisfies BackgroundResponse)
           return
         }
         case 'OPEN_SETTINGS_HOST': {
@@ -1353,6 +1390,21 @@ chrome.runtime.onMessage.addListener((rawMessage, sender, sendResponse) => {
           }
           return
         }
+        case 'TWITCH_FOLLOWS': {
+          const status = message.action === 'connect' ? await twitchFollows.connect()
+            : message.action === 'disconnect' ? await twitchFollows.disconnect()
+              : await twitchFollows.status()
+          sendResponse({ type: 'TWITCH_FOLLOWS', ...status } satisfies BackgroundResponse)
+          return
+        }
+        case 'GAME_LIVE': {
+          try {
+            sendResponse({ type: 'GAME_LIVE', live: gameLive(await loadHubLive(), message.category, message.login) } satisfies BackgroundResponse)
+          } catch (err) {
+            sendResponse({ type: 'GAME_LIVE', live: null, error: err instanceof Error ? err.message : 'hub_unavailable' } satisfies BackgroundResponse)
+          }
+          return
+        }
         case 'YOUR_STREAMERS': {
           try {
             sendResponse({ type: 'YOUR_STREAMERS', ...await loadYourStreamers(message.login) } satisfies BackgroundResponse)
@@ -1379,20 +1431,11 @@ chrome.runtime.onMessage.addListener((rawMessage, sender, sendResponse) => {
         }
         case 'MY_MOMENTS':
         case 'MOMENT_CAPTURE': {
-          sendResponse(await handleMyMoments(message, sender, isWindowFrameSender(sender, chrome.runtime.id)))
+          sendResponse(await handleMyMoments(message, sender, isWindowFrameSender(sender, chrome.runtime.id, ownOrigin())))
           return
         }
         case 'LIST_BOOKMARKS': {
-          const device = await handleDeviceBookmarks(message, sender)
-          if (device) { sendResponse(device); return }
-          const page = await fetchPulseBookmarks({
-            login: message.login,
-            streamId: message.streamId,
-            vodId: message.vodId,
-            limit: message.limit,
-            cursor: message.cursor,
-          })
-          sendResponse({ type: 'BOOKMARKS', ...await withKeptGames(page, sender) } satisfies BackgroundResponse)
+          sendResponse(await listPanelBookmarks(message, sender))
           return
         }
         case 'SAVE_BOOKMARK': {

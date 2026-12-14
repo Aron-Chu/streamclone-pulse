@@ -73,6 +73,14 @@ Hard guardrails:
 
 Cross-repo layout: [`docs/CONTEXT.md`](docs/CONTEXT.md).
 
+## UI mockups
+
+Use OpenUI to make local mockups for new extension and portal designs.
+Start with the current component and approved design references. Compare
+narrow and wide layouts, keyboard focus, reduced motion and failure states
+with synthetic data. Verify the real build and size limits separately.
+Keep design tools out of runtime dependencies.
+
 ## Rules
 
 - **Content scripts:** `chrome.runtime.sendMessage` only — no `fetch`.

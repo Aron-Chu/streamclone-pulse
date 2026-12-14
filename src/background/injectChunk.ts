@@ -6,6 +6,7 @@ import { getMomentPicturesEnabled } from '../shared/storage.ts'
  * keeps it out of the size-gated content script:
  * - AFTERGLOW_SCRIPT: the Afterglow header look, when a Supporter's header shows it;
  * - WALLPAPER_SCRIPT: the wallpaper engine, when a Supporter's panel shows a wallpaper;
+ * - WALLPAPER_CITY_SCRIPT: Emote City's drawing, when that engine first draws Emote City;
  * - MOMENT_FRAMES_SCRIPT: moment pictures, so Pulse can hand it empty picture slots
  *   (nothing is injected while Moment pictures is off in Settings);
  * - CATCH_ME_UP_SCRIPT: Catch me up, so a stream recap can hand it an empty slot;
@@ -13,11 +14,19 @@ import { getMomentPicturesEnabled } from '../shared/storage.ts'
  *   the recap views and Arrange, the first time the panel shows them;
  * - TOP_SLOT_SCRIPT: the top of the live panel (the emote tube and its widgets);
  * - MY_MOMENTS_SCRIPT: My Moments in the panel, the first time its bookmark is used;
- * - STREAMERS_SCRIPT: Your streamers, when that widget is on the top.
+ * - ISLANDS_SCRIPT: the Add sheet's extras (Versus usual, Chat range, Will it last?,
+ *   Rising emotes, Stream calendar), the first time one is on the panel;
+ * - STREAMERS_SCRIPT: Your streamers, when that widget is on the top;
+ * - TOP_MORE_SCRIPT: the top's smaller widgets (Also in this game, Chant now,
+ *   While you were away, Next moment), the first time one shows;
+ * - CLIP_PRESS_SCRIPT: the press of Twitch's own Clip control, when the pointer or
+ *   focus first reaches the bar's Clip button;
+ * - AWAY_CARD_SCRIPT: the Chat tab's While you were away card, the first time it shows.
  */
 export const HOSTED_CHUNK_FILES = {
   AFTERGLOW_SCRIPT: 'content/afterglow.js',
   WALLPAPER_SCRIPT: 'content/wallpaper.js',
+  WALLPAPER_CITY_SCRIPT: 'content/wallpaper-city.js',
   MOMENT_FRAMES_SCRIPT: 'content/moment-frames.js',
   CATCH_ME_UP_SCRIPT: 'content/catch-me-up.js',
   SETTINGS_WINDOW_SCRIPT: 'content/settings-window.js',
@@ -25,7 +34,11 @@ export const HOSTED_CHUNK_FILES = {
   ARRANGE_SCRIPT: 'content/panel-arrange.js',
   TOP_SLOT_SCRIPT: 'content/top-slot.js',
   MY_MOMENTS_SCRIPT: 'content/my-moments.js',
+  ISLANDS_SCRIPT: 'content/islands.js',
   STREAMERS_SCRIPT: 'content/streamers.js',
+  TOP_MORE_SCRIPT: 'content/top-more.js',
+  CLIP_PRESS_SCRIPT: 'content/clip-press.js',
+  AWAY_CARD_SCRIPT: 'content/away-card.js',
 } as const
 
 export type HostedChunkType = keyof typeof HOSTED_CHUNK_FILES
@@ -59,8 +72,9 @@ export async function readPackagedBuildId(): Promise<string | null> {
  * copied over the folder without a reload would put a new script next to the
  * old content/twitch.js, and a piece the new script takes from it can be missing
  * (3 Dec 2026: content/recap.js asked for ChartZoomPreview, and React error #130
- * replaced the whole panel). Refusing leaves that part on its own could-not-load
- * state. True whenever either build is unknown, so a store package never refuses.
+ * replaced the whole panel). On a refusal the worker's reply carries
+ * BUILD_CHANGED_NOTE for affected controls. Live data still works.
+ * True whenever either build is unknown, so a store package never refuses.
  */
 export async function packagedBuildMatches(
   running: string | null = RUNNING_BUILD_ID,
@@ -77,21 +91,32 @@ export async function packagedBuildMatches(
 }
 
 /**
+ * A refusal blocks only the requested script. The worker can still serve data.
+ * Only reloading StreamPulse itself loads the new build, since a
+ * tab refresh brings back the old content/twitch.js. It travels in the worker's
+ * reply, so its bytes stay out of the size-gated content/twitch.js.
+ */
+export const BUILD_CHANGED_NOTE = 'Reload StreamPulse in your extensions page, then this tab.'
+
+/** True when injected; 'stale' when refused because the folder holds another build. */
+export type ChunkResult = boolean | 'stale'
+
+/**
  * Injects one fixed file into the asking tab, in the frame that asked, in the
  * extension's isolated world (the one its content scripts share), so the panel
  * can call what it registers. The file comes from the table above; the message
- * carries nothing a page could steer. False without a sending tab, when the
- * folder now holds another build (packagedBuildMatches) or when the injection fails.
+ * carries nothing a page could steer. False without a sending tab or when the
+ * injection fails; 'stale' when the folder now holds another build (packagedBuildMatches).
  */
 export async function injectChunk(
   scripting: ChunkScripting,
   sender: chrome.runtime.MessageSender,
   file: string,
   buildMatches: () => Promise<boolean> = packagedBuildMatches,
-): Promise<boolean> {
+): Promise<ChunkResult> {
   const tabId = sender.tab?.id
   if (typeof tabId !== 'number' || tabId < 0) return false
-  if (!(await buildMatches())) return false
+  if (!(await buildMatches())) return 'stale'
   try {
     await scripting.executeScript({ target: { tabId, frameIds: [sender.frameId ?? 0] }, world: 'ISOLATED', files: [file] })
     return true
@@ -106,7 +131,7 @@ export async function injectHostedChunk(
   sender: chrome.runtime.MessageSender,
   type: HostedChunkType,
   momentPicturesEnabled: () => Promise<boolean> = getMomentPicturesEnabled,
-): Promise<boolean> {
+): Promise<ChunkResult> {
   if (typeof sender.tab?.id !== 'number' || sender.tab.id < 0) return false
   if (type === 'MOMENT_FRAMES_SCRIPT' && !(await momentPicturesEnabled().catch(() => false))) return false
   return injectChunk(scripting, sender, HOSTED_CHUNK_FILES[type])

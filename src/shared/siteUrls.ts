@@ -1,5 +1,5 @@
 /**
- * Plain streampulse.stream page addresses, and nothing else: string constants
+ * Plain public page addresses, and nothing else: string constants
  * with no imports, so any surface can use them without pulling in code.
  *
  * Each address is written once, here. `portalLinks.ts` re-exports these for the
@@ -23,6 +23,9 @@ export const STATUS_URL = `${SITE_ORIGIN}/status`
  * The page holds the current invite; no invite ships in the extension.
  */
 export const DISCORD_URL = `${SITE_ORIGIN}/discord`
+
+/** Public source, shared by the action bar and Settings. */
+export const GITHUB_REPO_URL = 'https://github.com/Aron-Chu/streamclone-pulse'
 
 export const SITE_URLS = {
   discord: DISCORD_URL,

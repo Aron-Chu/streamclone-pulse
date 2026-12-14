@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { act } from 'react'
+import { createPortal } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { HOSTED_CHUNK_FILES, injectHostedChunk } from '../src/background/injectChunk.ts'
@@ -16,12 +17,11 @@ import { startedLead } from '../src/ui/Overlay.tsx'
 import { createTube, depthOf, driftSpeed } from '../src/ui/topSlot/emoteTube.ts'
 import type { LiveHeatPoint } from '@streampulse/pulse-core'
 import {
-  chatLine, emoteRows, lastFinished, latestSpike, minuteAt, minuteRate, peakIn, pickTop, streamClock, streamLength, windowRows,
+  climbing, emoteRows, lastFinished, latestSpike, minuteAt, peakIn, pickTop, streamClock, streamLength, windowRate, windowRows,
 } from '../src/ui/topSlot/topSlotModel.ts'
 import { face, TopSlot, type Faces } from '../src/ui/topSlot/TopSlot.tsx'
 import { usePanelArrange } from '../src/ui/usePanelArrange.tsx'
-import type { TopViewers, TopWidget } from '../src/shared/topSlotContract.ts'
-import { topViewers, topViewersFor } from '../src/ui/viewerAvailability.ts'
+import type { TopWidget } from '../src/shared/topSlotContract.ts'
 import { contentScriptModules } from './helpers/contentGraph.ts'
 
 // The chat reader and the tube are watched, not replaced: each test feeds closed seconds and counts still-row draws.
@@ -68,39 +68,62 @@ const savedTube = (): void => {
 const flush = () => act(async () => { await Promise.resolve() })
 
 describe('the top of the panel, saved on this computer', () => {
+  const DEFAULT = { pick: ['chatnow', 'topnow'], still: false, sofar: false, across: 'following' }
+
   it('is Chat right now and Top emote now until a valid pick is saved; a saved tube stays', () => {
-    expect(normalizePanelTop(undefined)).toEqual({ pick: ['chatnow', 'topnow'], still: false })
-    expect(normalizePanelTop({ pick: ['weather'], still: 'yes' })).toEqual({ pick: ['chatnow', 'topnow'], still: false })
-    expect(normalizePanelTop({ pick: ['game'], still: true })).toEqual({ pick: ['game'], still: true })
-    expect(normalizePanelTop({ pick: ['tube'], still: true })).toEqual({ pick: ['tube'], still: true })
+    expect(normalizePanelTop(undefined)).toEqual(DEFAULT)
+    expect(normalizePanelTop({ pick: ['weather'], still: 'yes' })).toEqual(DEFAULT)
+    expect(normalizePanelTop({ pick: ['games'], still: true })).toEqual({ ...DEFAULT, pick: ['games'], still: true })
+    expect(normalizePanelTop({ pick: ['tube'], still: true })).toEqual({ ...DEFAULT, pick: ['tube'], still: true })
   })
 
   it('keeps one wide widget, or at most two different small ones', () => {
-    expect(normalizePanelTop({ pick: ['top', 'viewers'] }).pick).toEqual(['top'])
-    expect(normalizePanelTop({ pick: ['viewers', 'viewers', 'clock', 'pace'] }).pick).toEqual(['viewers', 'clock'])
+    expect(normalizePanelTop({ pick: ['top', 'peakv'] }).pick).toEqual(['top'])
+    expect(normalizePanelTop({ pick: ['peakv', 'peakv', 'saves', 'chatnow'] }).pick).toEqual(['peakv', 'saves'])
   })
 
-  it('takes the ten new ids, drops ids this build does not know, and keeps older saves', () => {
-    expect(normalizePanelTop({ pick: ['weather', 'spikes', 'vchange'] }).pick).toEqual(['spikes', 'vchange'])
-    expect(normalizePanelTop({ pick: ['weather', 'line'] }).pick).toEqual(['line'])
-    expect(normalizePanelTop({ pick: ['weather'] }).pick).toEqual(['chatnow', 'topnow'])
-    for (const id of ['sofar', 'line', 'spike', 'games']) expect(normalizePanelTop({ pick: [id] }).pick).toEqual([id])
-    expect(normalizePanelTop({ pick: ['viewers', 'clock'], still: true })).toEqual({ pick: ['viewers', 'clock'], still: true })
+  it('takes the nine ids, drops ids this build does not know, and keeps the saved flags', () => {
+    expect(normalizePanelTop({ pick: ['weather', 'saves', 'peakv'] }).pick).toEqual(['saves', 'peakv'])
+    expect(normalizePanelTop({ pick: ['weather', 'saves'] }).pick).toEqual(['saves'])
+    for (const id of ['tube', 'top', 'spike', 'games', 'across', 'chatnow', 'topnow', 'peakv', 'saves']) expect(normalizePanelTop({ pick: [id] }).pick).toEqual([id])
+    expect(normalizePanelTop({ pick: ['top'], sofar: true, across: 'busiest' })).toEqual({ ...DEFAULT, pick: ['top'], sofar: true, across: 'busiest' })
+    // A flag that is not valid falls back: Now, and Following.
+    expect(normalizePanelTop({ pick: ['top'], sofar: 'yes', across: 'nowhere' })).toMatchObject({ sofar: false, across: 'following' })
+  })
+
+  it('folds an older id into the widget that took it over, with that view open', () => {
+    expect(normalizePanelTop({ pick: ['sofar'] })).toEqual({ ...DEFAULT, pick: ['top'], sofar: true })
+    expect(normalizePanelTop({ pick: ['game'] })).toEqual({ ...DEFAULT, pick: ['games'] })
+    expect(normalizePanelTop({ pick: ['streamers'] })).toEqual({ ...DEFAULT, pick: ['across'], across: 'following' })
+    expect(normalizePanelTop({ pick: ['also'] })).toEqual({ ...DEFAULT, pick: ['across'], across: 'game' })
+    // A tab the viewer already chose is kept over the folded default.
+    expect(normalizePanelTop({ pick: ['also'], across: 'busiest' }).across).toBe('busiest')
+  })
+
+  it('drops the whole saved pick when it holds a cut widget, so the default shows', () => {
+    for (const id of ['line', 'viewers', 'vchange', 'pace', 'emin', 'spikes', 'clock', 'chant']) {
+      expect(normalizePanelTop({ pick: [id] }).pick).toEqual(['chatnow', 'topnow'])
+      expect(normalizePanelTop({ pick: ['peakv', id] }).pick).toEqual(['chatnow', 'topnow'])
+      expect(normalizePanelTop({ pick: [id, 'games'] }).pick).toEqual(['chatnow', 'topnow'])
+    }
+    // The other settings of that save are kept.
+    expect(normalizePanelTop({ pick: ['viewers', 'clock'], still: true })).toEqual({ ...DEFAULT, still: true })
   })
 
   it('picks from the gallery (★G1): a wide one takes the top, a small one fills the active half or leaves', () => {
-    expect(pickTop(['tube'], 'game', 1)).toEqual({ pick: ['game'], half: 1 })
+    expect(pickTop(['tube'], 'games', 1)).toEqual({ pick: ['games'], half: 1 })
     // A small one over a wide one takes the left half; the next goes right.
-    expect(pickTop(['game'], 'viewers', 0)).toEqual({ pick: ['viewers'], half: 1 })
-    expect(pickTop(['viewers'], 'clock', 1)).toEqual({ pick: ['viewers', 'clock'], half: 1 })
+    expect(pickTop(['games'], 'chatnow', 0)).toEqual({ pick: ['chatnow'], half: 1 })
+    expect(pickTop(['chatnow'], 'topnow', 1)).toEqual({ pick: ['chatnow', 'topnow'], half: 1 })
     // A third small one replaces the active half, never the oldest unseen.
-    expect(pickTop(['viewers', 'clock'], 'pace', 1)).toEqual({ pick: ['viewers', 'pace'], half: 1 })
-    expect(pickTop(['viewers', 'clock'], 'pace', 0)).toEqual({ pick: ['pace', 'clock'], half: 0 })
+    expect(pickTop(['chatnow', 'topnow'], 'peakv', 1)).toEqual({ pick: ['chatnow', 'peakv'], half: 1 })
+    expect(pickTop(['chatnow', 'topnow'], 'peakv', 0)).toEqual({ pick: ['peakv', 'topnow'], half: 0 })
     // Removing the left of two moves the right one over.
-    expect(pickTop(['viewers', 'clock'], 'viewers', 1)).toEqual({ pick: ['clock'], half: 1 })
+    expect(pickTop(['chatnow', 'topnow'], 'chatnow', 1)).toEqual({ pick: ['topnow'], half: 1 })
     // Removing the last small one brings the tube back.
-    expect(pickTop(['clock'], 'clock', 1)).toEqual({ pick: ['tube'], half: 1 })
-    expect(pickTop(['viewers', 'clock'], 'line', 1)).toEqual({ pick: ['line'], half: 1 })
+    expect(pickTop(['topnow'], 'topnow', 1)).toEqual({ pick: ['tube'], half: 1 })
+    expect(pickTop(['chatnow', 'topnow'], 'spike', 1)).toEqual({ pick: ['spike'], half: 1 })
+    expect(pickTop(['chatnow', 'topnow'], 'across', 1)).toEqual({ pick: ['across'], half: 1 })
   })
 })
 
@@ -108,7 +131,10 @@ describe('what the top reads', () => {
   it('writes the header line and widget times the way the board does', () => {
     expect(streamLength(2 * 3600 + 5 * 60 + 9)).toBe('2h 05m')
     expect(streamLength(45 * 60)).toBe('45m')
-    expect(streamClock(2 * 3600 + 4 * 60 + 30)).toBe('2:04')
+    expect(streamClock(2 * 3600 + 4 * 60 + 30)).toBe('2:04:30')
+    expect(streamClock(4 * 60 + 30)).toBe('4:30')
+    expect(streamClock(12 * 60)).toBe('12:00')
+    expect(streamClock(0)).toBe('0:00')
     const start = Date.parse('2026-11-30T14:42:00Z')
     expect(startedLead(new Date(start).toISOString(), start + (2 * 3600 + 5 * 60) * 1000)).toMatch(/^2h 05m · started /)
     expect(startedLead('not a date')).toBeUndefined()
@@ -142,6 +168,22 @@ describe('what the top reads', () => {
       { at: now - 1_000, emotes: [{ name: 'Pog', src: POG, n: 4 }] },
     ], now)
     expect(rows.map(row => [row.name, row.n])).toEqual([['Pog', 5], ['KEKW', 2]])
+  })
+
+  it('★3B: averages Chat right now over the last 30 s, with a 3-second trace that leaves quiet stretches empty', () => {
+    const now = 100_000
+    const rates = windowRate([
+      { at: now - 40_000, rate: 900 },
+      { at: now - 29_000, rate: 60 },
+      { at: now - 28_000, rate: 120 },
+      { at: now - 2_000, rate: 240 },
+      { at: now - 1_000, rate: 300 },
+      { at: now, rate: 180 },
+    ], now)
+    // The second 40 s ago is out; 3 s ago and older are in earlier bars.
+    expect(rates.perMinute).toBe(180)
+    expect(rates.trace).toEqual([90, null, null, null, null, null, null, null, null, 240])
+    expect(windowRate([], now)).toEqual({ perMinute: undefined, trace: Array(10).fill(null) })
   })
 
   it('closes each second of chat with its emotes, most used first', () => {
@@ -454,7 +496,7 @@ describe('top-slot.js', () => {
     const chunkPath = resolve(root, 'dist/content/top-slot.js')
     if (!existsSync(contentBundle) || !existsSync(chunkPath)) return
     const chunk = readFileSync(chunkPath, 'utf8')
-    expect(chunk).toContain('Widgets for the top')
+    expect(chunk).toContain('Takes the whole top')
     expect(chunk).toContain('__pulseTopSlotHost')
     expect(chunk.includes('react.transitional.element')).toBe(false)
     expect(readFileSync(contentBundle, 'utf8')).toContain('TOP_SLOT_SCRIPT')
@@ -500,6 +542,33 @@ describe('the still tube in a busy chat', () => {
   })
 })
 
+/**
+ * ★1B: a stand-in for the Add to panel sheet (content/panel-arrange.js) on a `.pulse-shell`: the top asks
+ * for it at Top strip, and it hands the top a shelf to draw its widgets on.
+ */
+function stubSheet(shell: HTMLElement) {
+  const strip = document.createElement('div')
+  strip.className = 'pulse-ar-strip'
+  const sheet = { asks: 0, strip, close: () => act(() => { shell.dispatchEvent(new CustomEvent('pulse-ar-strip', { detail: null })) }) }
+  shell.addEventListener('pulse-ar-open', () => {
+    if (!shell.hasAttribute('data-ar-open')) return
+    shell.removeAttribute('data-ar-open')
+    sheet.asks += 1
+    shell.append(strip)
+    shell.dispatchEvent(new CustomEvent('pulse-ar-strip', { detail: { el: strip, portal: createPortal } }))
+  })
+  return sheet
+}
+
+/** The panel, and in it `inner`, where a test draws the top. */
+function panelWith(inner: HTMLElement): HTMLElement {
+  const shell = document.createElement('div')
+  shell.className = 'pulse-shell'
+  shell.append(inner)
+  document.body.append(shell)
+  return shell
+}
+
 describe('edit mode at the top', () => {
   afterEach(() => {
     vi.useRealTimers()
@@ -519,15 +588,16 @@ describe('edit mode at the top', () => {
     body.className = 'pulse-panel-body'
     let scrollTop = 200
     Object.defineProperty(body, 'scrollTop', { get: () => scrollTop, set: (value: number) => { scrollTop = Math.max(0, value) } })
-    document.body.append(body)
+    const shell = panelWith(body)
+    const sheet = stubSheet(shell)
     const view = createRoot(body)
     const draw = (editing: boolean, onEdit?: () => void, held?: boolean) => act(() => view.render(
       <TopSlot mode="live" payload={payload([minute(0), minute(60)])} backendUrl="https://api.streampulse.stream" editing={editing} onEdit={onEdit} held={editing && held} />,
     ))
-    const gallery = () => body.querySelector('[role="group"][aria-label="Widgets for the top"]')
+    const gallery = () => shell.querySelector('[role="group"][aria-label="Top strip"]')
     await draw(false)
     await flush()
-    // Opened by holding an island: Change top shows, the gallery stays shut, and the island stays under the pointer.
+    // Opened by holding an island: Change top shows, the sheet stays shut, and the island stays under the pointer.
     await draw(true, undefined, true)
     expect(scrollTop).toBe(331)
     expect(body.querySelector('.pulse-top-chg')?.textContent).toBe('Change top')
@@ -542,7 +612,7 @@ describe('edit mode at the top', () => {
     await draw(false)
     expect(scrollTop).toBe(200)
 
-    // Opened by a hold on the top itself: the gallery opens and the top stays in view.
+    // Opened by a hold on the top itself: the sheet opens at Top strip with the gallery, and the top stays in view.
     vi.useFakeTimers()
     const onEdit = vi.fn()
     await draw(false, onEdit)
@@ -555,10 +625,18 @@ describe('edit mode at the top', () => {
     top.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, isPrimary: true, clientX: 10, clientY: 10 }))
     act(() => { vi.advanceTimersByTime(460) })
     expect(onEdit).toHaveBeenCalledTimes(1)
+    expect(sheet.asks).toBe(0)
     await draw(true, onEdit)
     expect(scrollTop).toBe(200)
+    expect(sheet.asks).toBe(1)
     expect(gallery()).not.toBeNull()
-    expect(body.querySelector('.pulse-top-chg')?.textContent).toBe('Hide widgets')
+    expect(gallery()!.parentElement).toBe(sheet.strip)
+    expect(body.querySelector('.pulse-top-chg')?.textContent).toBe('Change top')
+    // The sheet closes: the gallery goes with it, and the top asks nothing more.
+    sheet.close()
+    expect(gallery()).toBeNull()
+    await draw(true, onEdit)
+    expect(sheet.asks).toBe(1)
     act(() => view.unmount())
   })
 
@@ -590,55 +668,71 @@ describe('edit mode at the top', () => {
     act(() => view.unmount())
   })
 
-  it('opens the gallery from Change top, picks small ones into halves, and keeps a lone one on the left after Done', async () => {
+  it('opens the sheet at Top strip from Change top, picks small ones into halves, and keeps a lone one on the left after Done', async () => {
     savedTube()
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
     // The tube leaves and comes back here: its frames are stubbed, as the tube's own tests do.
     vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 0)
     vi.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation(() => undefined)
     const host = document.createElement('div')
-    document.body.append(host)
+    const shell = panelWith(host)
+    const sheet = stubSheet(shell)
     const view = createRoot(host)
     const draw = (editing: boolean) => act(() => view.render(
       <TopSlot mode="live" payload={payload([minute(0), minute(60)])} backendUrl="https://api.streampulse.stream" editing={editing} onEdit={() => undefined} />,
     ))
     const click = (el: Element | null | undefined) => act(() => { (el as HTMLElement).click() })
-    const tile = (name: string) => [...host.querySelectorAll('.pulse-top-tile')].find(el => el.querySelector('b')?.textContent === name)
+    const tile = (name: string) => [...shell.querySelectorAll('.pulse-top-tile')].find(el => el.querySelector('b')?.textContent === name)
     await draw(false)
     await flush()
     await draw(true)
-    await click(host.querySelector('.pulse-top-chg'))
-    const group =host.querySelector('[role="group"][aria-label="Widgets for the top"]')!
-    expect(group).not.toBeNull()
-    // It opens on the size on top now: the tube is wide.
-    expect(host.querySelectorAll('.pulse-top-tile')).toHaveLength(8)
+    expect(sheet.asks).toBe(0)
+    const change = host.querySelector('.pulse-top-chg')!
+    // Both openers say what they open, and whether it is open, as Arrange's Add to panel does.
+    const expanded = () => ['.pulse-top-chg', '.pulse-top-box[role="button"]']
+      .map(selector => host.querySelector(selector)!).map(el => [el.getAttribute('aria-haspopup'), el.getAttribute('aria-expanded')])
+    expect(change.textContent).toBe('Change top')
+    expect(expanded()).toEqual([['dialog', 'false'], ['dialog', 'false']])
+    await click(change)
+    expect(sheet.asks).toBe(1)
+    expect(expanded()).toEqual([['dialog', 'true'], ['dialog', 'true']])
+    const group = shell.querySelector('[role="group"][aria-label="Top strip"]')!
+    expect(group.parentElement).toBe(sheet.strip)
+    // It opens on the size on top now: the tube is wide. Five wide and four small since ★T1.
+    expect(shell.querySelectorAll('.pulse-top-tile')).toHaveLength(5)
     expect(tile('Emote tube')!.getAttribute('aria-pressed')).toBe('true')
     expect(host.querySelector('.pulse-top-motion')).not.toBeNull()
-    await click([...host.querySelectorAll('[role="radio"]')].find(el => el.textContent === 'Small'))
-    expect(host.querySelectorAll('.pulse-top-tile')).toHaveLength(10)
-    expect(host.querySelector('.pulse-top-gtop > span')!.textContent).toBe('Two side by side')
-    await click(tile('Viewers'))
+    await click([...shell.querySelectorAll('[role="radio"]')].find(el => el.textContent === 'Small'))
+    expect(shell.querySelectorAll('.pulse-top-tile')).toHaveLength(4)
+    expect(shell.querySelector('.pulse-top-gtop > span')!.textContent).toBe('Two side by side')
+    await click(tile('Peak viewers'))
     expect(host.querySelector('.pulse-top-motion')).toBeNull()
-    expect(tile('Viewers')!.querySelector('.pulse-top-tag')!.textContent).toBe('Left')
-    expect(host.querySelector('.pulse-top-gtop > span')!.textContent).toBe('Next: right half')
-    let halves = host.querySelectorAll('.pulse-top-half')
+    expect(tile('Peak viewers')!.querySelector('.pulse-top-tag')!.textContent).toBe('Left')
+    expect(shell.querySelector('.pulse-top-gtop > span')!.textContent).toBe('Next: right half')
+    const halves = host.querySelectorAll('.pulse-top-half')
     expect(halves[1].textContent).toBe('Add a small one')
     expect(halves[1].hasAttribute('data-at')).toBe(true)
-    // Done: the lone small one keeps the left half; the right is left empty.
+    // A half asks for the sheet too, at the small ones, aimed at that half.
+    sheet.close()
+    expect(expanded()).toEqual([['dialog', 'false'], ['dialog', 'false']])
+    await click(halves[0])
+    expect(sheet.asks).toBe(2)
+    expect(shell.querySelector('.pulse-top-gtop > span')!.textContent).toBe('Next: left half')
+    expect(shell.querySelectorAll('.pulse-top-tile')).toHaveLength(4)
+    sheet.close()
+    // ★W1: Done, the lone small one fills the row; no empty half is left beside it.
     await draw(false)
-    halves = host.querySelectorAll('.pulse-top-half')
-    expect(halves).toHaveLength(2)
-    expect(halves[0].textContent).toContain('no count yet')
-    expect(halves[1].textContent).toBe('')
+    expect(host.querySelectorAll('.pulse-top-half')).toHaveLength(0)
+    expect(host.querySelector('.pulse-top-face')!.textContent).toContain('no count yet')
     // Back in edit mode, removing the last small one brings the tube back and the gallery to the wide ones.
     await draw(true)
     await click(host.querySelector('.pulse-top-chg'))
-    expect(host.querySelectorAll('.pulse-top-tile')).toHaveLength(10)
-    await click(tile('Viewers'))
-    expect(host.querySelectorAll('.pulse-top-tile')).toHaveLength(8)
+    expect(shell.querySelectorAll('.pulse-top-tile')).toHaveLength(4)
+    await click(tile('Peak viewers'))
+    expect(shell.querySelectorAll('.pulse-top-tile')).toHaveLength(5)
     expect(host.querySelector('.pulse-tube[role="img"]')).not.toBeNull()
-    await click(host.querySelector('.pulse-top-chg'))
-    expect(host.querySelector('[aria-label="Widgets for the top"]')).toBeNull()
+    sheet.close()
+    expect(shell.querySelector('[aria-label="Top strip"]')).toBeNull()
     act(() => view.unmount())
   })
 
@@ -649,7 +743,8 @@ describe('edit mode at the top', () => {
     const prevArrange = globalThis.__pulseArrange
     globalThis.__pulseArrange = () => null
     const host = document.createElement('div')
-    document.body.append(host)
+    const shell = panelWith(host)
+    stubSheet(shell)
     const view = createRoot(host)
     const seenOpen: Array<(() => void) | undefined> = []
     let opened = false
@@ -680,15 +775,90 @@ describe('edit mode at the top', () => {
       act(() => { vi.advanceTimersByTime(260) })
       await flush()
       expect(opened).toBe(true)
-      expect(host.querySelector('[role="group"][aria-label="Widgets for the top"]')).not.toBeNull()
+      expect(shell.querySelector('[role="group"][aria-label="Top strip"]')).not.toBeNull()
     } finally {
       act(() => view.unmount())
       globalThis.__pulseArrange = prevArrange
     }
   })
+
+  it('fades a new pick’s face in once, and never again for new figures (Neon motion #3)', async () => {
+    // Motion on: an earlier test leaves reduced motion switched on.
+    globalThis.matchMedia = (() => ({ matches: false, addEventListener() {}, removeEventListener() {} })) as unknown as typeof matchMedia
+    let listeners: Array<(changes: Record<string, chrome.storage.StorageChange>, area: string) => void> = []
+    vi.stubGlobal('chrome', {
+      runtime: { id: 'test' },
+      storage: {
+        local: { get: async () => ({ panelTop: { pick: ['peakv', 'saves'], still: false } }), set: async () => undefined },
+        onChanged: { addListener: (l: (typeof listeners)[number]) => listeners.push(l), removeListener: (l: (typeof listeners)[number]) => { listeners = listeners.filter(x => x !== l) } },
+      },
+    })
+    const host = document.createElement('div')
+    document.body.append(host)
+    const view = createRoot(host)
+    const draw = (viewers: number) => act(() => view.render(
+      <TopSlot mode="live" payload={payload([minute(0, { viewerCount: viewers, viewerSamples: 2 })], { peakViewers: viewers })} backendUrl="https://api.streampulse.stream" editing={false} onEdit={() => undefined} />,
+    ))
+    await draw(1000)
+    await flush()
+    const first = host.querySelector('.pulse-top-face')!
+    expect(first.classList.contains('pulse-top-two')).toBe(true)
+    await draw(2400)
+    expect(host.querySelector('.pulse-top-face')).toBe(first)
+    await act(async () => { for (const l of listeners) l({ panelTop: { newValue: { pick: ['peakv', 'topnow'], still: false } } }, 'local') })
+    const next = host.querySelector('.pulse-top-now .pulse-top-face')!
+    expect(next).not.toBe(first)
+    // The old top stays (the same nodes), out of reach, and fades out over the new one, then goes.
+    const leaving = host.querySelectorAll('.pulse-top-leaving')
+    expect(leaving).toHaveLength(1)
+    expect(leaving[0].contains(first)).toBe(true)
+    expect(leaving[0].getAttribute('aria-hidden')).toBe('true')
+    expect(leaving[0].hasAttribute('inert')).toBe(true)
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 180)) })
+    expect(host.querySelector('.pulse-top-leaving')).toBeNull()
+    await draw(2500)
+    expect(host.querySelector('.pulse-top-face')).toBe(next)
+    // A top drawn by another part (here the emote tube) gets the same fade: no blank frame between them.
+    await act(async () => { for (const l of listeners) l({ panelTop: { newValue: { pick: ['tube'], still: false } } }, 'local') })
+    expect(host.querySelector('.pulse-top-now .pulse-tube-track')).not.toBeNull()
+    expect(host.querySelector('.pulse-top-leaving')?.contains(next)).toBe(true)
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 180)) })
+    expect(host.querySelector('.pulse-top-leaving')).toBeNull()
+    act(() => view.unmount())
+  })
+
+  it('swaps a face at once under reduced motion: no old face left over it', async () => {
+    const prevMatch = globalThis.matchMedia
+    globalThis.matchMedia = ((query: string) => ({ matches: query.includes('reduce'), addEventListener() {}, removeEventListener() {} })) as unknown as typeof matchMedia
+    let listeners: Array<(changes: Record<string, chrome.storage.StorageChange>, area: string) => void> = []
+    vi.stubGlobal('chrome', {
+      runtime: { id: 'test' },
+      storage: {
+        local: { get: async () => ({ panelTop: { pick: ['peakv', 'saves'], still: false } }), set: async () => undefined },
+        onChanged: { addListener: (l: (typeof listeners)[number]) => listeners.push(l), removeListener: (l: (typeof listeners)[number]) => { listeners = listeners.filter(x => x !== l) } },
+      },
+    })
+    const host = document.createElement('div')
+    document.body.append(host)
+    const view = createRoot(host)
+    try {
+      await act(() => view.render(
+        <TopSlot mode="live" payload={payload([minute(0, { viewerCount: 1000, viewerSamples: 2 })], { peakViewers: 1000 })} backendUrl="https://api.streampulse.stream" editing={false} onEdit={() => undefined} />,
+      ))
+      await flush()
+      const first = host.querySelector('.pulse-top-face')!
+      await act(async () => { for (const l of listeners) l({ panelTop: { newValue: { pick: ['peakv', 'topnow'], still: false } } }, 'local') })
+      expect(host.querySelectorAll('.pulse-top-face')).toHaveLength(1)
+      expect(host.querySelector('.pulse-top-face')).not.toBe(first)
+      expect(host.querySelector('.pulse-top-leaving')).toBeNull()
+    } finally {
+      act(() => view.unmount())
+      globalThis.matchMedia = prevMatch
+    }
+  })
 })
 
-describe('the seventeen widgets', () => {
+describe('the nine widgets', () => {
   const start = Date.parse('2026-11-30T14:42:00Z')
   // Ten finished minutes; the last (0:09) ended a minute ago.
   const now = start + 660_000
@@ -705,7 +875,7 @@ describe('the seventeen widgets', () => {
   const spikes = [point(120, 'KEKW'), point(480, 'Pog'), point(300, 'KEKW')]
   const faces = (extra: Partial<Faces> = {}): Faces => ({
     payload: full, backendUrl: 'https://api.streampulse.stream', now, saves: { count: 3, open: () => undefined }, spikes,
-    chat: { perMinute: 240, rows: [{ name: 'LUL', src: KEKW, n: 7 }], gone: false }, editing: false, still: false, ...extra,
+    chat: { perMinute: 240, rows: [{ name: 'LUL', src: KEKW, n: 7 }], gone: false }, editing: false, still: false, sofar: false, ...extra,
   })
   const host = document.createElement('div')
   const view = createRoot(host)
@@ -714,23 +884,19 @@ describe('the seventeen widgets', () => {
     act(() => view.render(<><div className="t">{f.top}</div><div className="l1">{f.l1}</div><div className="l2">{f.l2}</div></>))
     return { top: host.querySelector('.t')!.textContent, l1: host.querySelector('.l1')!.textContent, l2: host.querySelector('.l2')!.textContent }
   }
-  // Right now's figures for `full`: 1,900 now, up 500 on five minutes ago.
-  const fresh: TopViewers = { count: 1900, delta5m: 500, state: 'fresh' }
 
-  it('picks the latest spike by offset, and counts spikes over the whole stream', () => {
+  it('picks the latest spike by offset', () => {
     expect(latestSpike(spikes)?.offsetSeconds).toBe(480)
     expect(latestSpike([])).toBeUndefined()
-    expect(text('spike')).toEqual({ top: 'Spike at 0:08Pog · 3m agoJump ›', l1: 'Spike at 0:08', l2: 'Pog · 3m ago' })
+    expect(text('spike')).toEqual({ top: 'Spike at 8:00Pog · 3m agoJump ›', l1: 'at 8:00', l2: 'Pog · 3m ago' })
     expect(text('spike', faces({ spikes: [point(480, 'EZ')] }))).toMatchObject({ l2: 'EZ led · 3m ago' })
-    expect(text('spikes')).toMatchObject({ top: '3spikes', l2: 'Whole stream' })
-    expect(text('spikes', faces({ spikes: [] }))).toMatchObject({ top: '0none yet', l2: 'None yet' })
     expect(text('spike', faces({ spikes: [] }))).toMatchObject({ top: 'No spikes yet this stream', l1: '—' })
   })
 
   it('keeps the spike time, the age and Jump whole: "led" goes past two letters, the name past four', () => {
     // Up to four letters the name stays, without "led".
     const four = faces({ spikes: [point(480, 'KEKW')] })
-    expect(text('spike', four)).toEqual({ top: 'Spike at 0:08KEKW · 3m agoJump ›', l1: 'Spike at 0:08', l2: 'KEKW · 3m ago' })
+    expect(text('spike', four)).toEqual({ top: 'Spike at 8:00KEKW · 3m agoJump ›', l1: 'at 8:00', l2: 'KEKW · 3m ago' })
     const top = host.querySelector('.t')!
     expect(top.querySelector('.pulse-top-name')!.classList.contains('pulse-top-fix')).toBe(true)
     expect(top.querySelector('.pulse-top-note > .pulse-top-fix')!.textContent).toBe('KEKW')
@@ -741,8 +907,8 @@ describe('the seventeen widgets', () => {
   for (const name of ['Kappa', 'peepoHappy', 'HyperMegaLongEmoteName']) {
     it(`past four letters (${name.length}) only the name text goes: the picture on the left stays, on the face and in the tile`, () => {
       const long = faces({ spikes: [point(480, name)] })
-      // "[picture] Spike at 0:08 · 3m ago · Jump": no name text anywhere, the age whole.
-      expect(text('spike', long)).toEqual({ top: 'Spike at 0:083m agoJump ›', l1: 'Spike at 0:08', l2: '3m ago' })
+      // "[picture] Spike at 8:00 · 3m ago · Jump": no name text anywhere, the age whole.
+      expect(text('spike', long)).toEqual({ top: 'Spike at 8:003m agoJump ›', l1: 'at 8:00', l2: '3m ago' })
       for (const line of [host.querySelector('.t')!, host.querySelector('.l2')!]) {
         const note = line.querySelector('.pulse-top-note')!
         expect(note.querySelector('.pulse-top-fix, .pulse-top-emote')).toBeNull()
@@ -758,7 +924,7 @@ describe('the seventeen widgets', () => {
       }
       expect(host.querySelector('.t .pulse-top-glyph')).toBeNull()
       act(() => view.render(<>{face('spike', { ...long, onJump: () => undefined }).top}</>))
-      expect(host.querySelector('button')!.getAttribute('aria-label')).toBe(`Jump to the spike at 0:08, ${name} led`)
+      expect(host.querySelector('button')!.getAttribute('aria-label')).toBe(`Jump to the spike at 8:00, ${name} led`)
     })
   }
 
@@ -771,98 +937,160 @@ describe('the seventeen widgets', () => {
     expect(host.querySelector('button')).toBeNull()
   })
 
-  it('shows Right now’s viewers with their age, the change over 5 minutes and the peak, or says why not', () => {
-    expect(text('viewers', faces({ viewers: fresh }))).toMatchObject({ top: '1,9001m ago', l2: '1m ago' })
-    expect(text('vchange', faces({ viewers: fresh }))).toMatchObject({ top: '+5005m · 1m ago', l2: 'Over 5 min · 1m ago' })
-    // Right now writes the change in full; so does the top.
-    expect(text('vchange', faces({ viewers: { ...fresh, delta5m: -12_345 } })).top).toBe('-12,3455m · 1m ago')
-    // From the live viewer snapshot: its own age.
-    expect(text('viewers', faces({ viewers: { ...fresh, count: 2100, ageSeconds: 130 } }))).toMatchObject({ top: '2,1002m ago' })
-    // A count of unknown age says so in full on the face: at 340 px "age unknown" fits in a half only without the icon,
-    // which still marks the tile.
-    expect(text('viewers', faces({ viewers: { ...fresh, state: 'unknown', delta5m: null, ageSeconds: null } }))).toMatchObject({ top: '1,900age unknown', l1: '1,900', l2: 'Age unknown' })
-    expect(host.querySelector('.t svg')).toBeNull()
-    expect(host.querySelector('.l1 svg')).not.toBeNull()
-    // Right now shows "—" (a stale count, or its change while viewer data is delayed): so do they.
-    const stale: TopViewers = { count: null, delta5m: null, state: 'stale', lastKnown: 15_800, ageSeconds: 600 }
-    // Right now's "Last known 15.8K · 10m ago": the face keeps the last count big, "last" before it in place of
-    // the icon, so an old count never looks current, and its age after it.
-    expect(text('viewers', faces({ viewers: stale }))).toMatchObject({ top: 'last15.8K10m ago', l1: '15.8K', l2: 'Last 15.8K · 10m ago' })
-    expect(host.querySelector('.t .pulse-top-big')!.textContent).toBe('15.8K')
-    expect(host.querySelector('.t svg')).toBeNull()
-    expect(host.querySelector('.l1 svg')).not.toBeNull()
-    expect(text('vchange', faces({ viewers: stale }))).toMatchObject({ top: '—last 15.8K', l2: 'Count is old' })
-    expect(text('vchange', faces({ viewers: { ...stale, lastKnown: undefined } }))).toMatchObject({ top: '—count is old', l2: 'Count is old' })
-    expect(text('vchange', faces({ viewers: { ...fresh, delta5m: null } }))).toMatchObject({ top: '—5m', l2: 'Over 5 min' })
-    expect(text('viewers', faces({ payload: early }))).toMatchObject({ top: '—no count yet', l2: 'No count yet' })
-    expect(text('vchange', faces({ payload: early }))).toMatchObject({ top: '—no count yet' })
-    expect(text('vchange', faces({ payload: { ...full, rollups: minutes.slice(0, 4) }, viewers: { ...fresh, delta5m: null } }))).toMatchObject({ top: '—needs 5 min', l2: 'Needs 5 minutes' })
+  it('shows the peak viewers of the stream, the highest recorded minute without one, or says why not', () => {
     expect(text('peakv')).toMatchObject({ top: '1,800peak', l2: 'This stream' })
     // No peak from the server yet: the highest recorded minute. The tile says so; "peak, recorded" was cut in a half.
     expect(text('peakv', faces({ payload: { ...full, peakViewers: undefined } }))).toMatchObject({ top: '1,900peak', l2: 'Recorded minutes' })
-    expect(text('peakv', faces({ payload: early }))).toMatchObject({ top: '—no count yet' })
+    expect(text('peakv', faces({ payload: early }))).toMatchObject({ top: '—no count yet', l2: 'No count yet' })
+    // Compact from 10,000, as Right now writes it.
+    expect(text('peakv', faces({ payload: { ...full, peakViewers: 15_800 } })).top).toBe('15.8Kpeak')
   })
 
-  it('takes the top’s viewer figures from Right now’s own: the same count, change and "—"', () => {
-    expect(topViewersFor(full, null, true, 600)).toEqual({ count: 1900, delta5m: 500, state: 'fresh', lastKnown: undefined, ageSeconds: undefined })
-    // The viewer timeline is delayed (newest sample over 2 minutes old): Right now's change is "—".
-    expect(topViewersFor(full, null, true, 1200).delta5m).toBeNull()
-    // A live snapshot wins, with its age; a stale one is "—" and "Last known".
-    expect(topViewersFor(full, { viewerCount: 2100, freshnessSeconds: 40 }, true, 600)).toMatchObject({ count: 2100, ageSeconds: 40, state: 'fresh' })
-    expect(topViewers({ currentViewers: 2100, viewerDelta5m: null, viewerState: 'stale', viewerSource: 'liveMetadata' }, { viewerCount: 2100, freshnessSeconds: 900 }, false))
-      .toEqual({ count: null, delta5m: null, state: 'stale', lastKnown: 2100, ageSeconds: 900 })
-    // No viewer sample in any minute, or no minutes yet: no count and no change, never 0.
-    for (const none of [payload([minute(0), minute(60)], { startedAt: full.startedAt }), payload([], { startedAt: full.startedAt })]) {
-      const top = topViewersFor(none, null, true, 600)
-      expect(top.count).toBeNull()
-      expect(top.delta5m).toBeNull()
+  it('shows the top emotes of the last minute, or of the stream so far, with the Now | So far switch', () => {
+    expect(text('top')).toMatchObject({ top: '92NowSo far', l2: 'Last min · 9:00' })
+    expect(text('top', faces({ sofar: true }))).toMatchObject({ top: '4.1K1.9KNowSo far', l2: 'This stream so far' })
+    expect(text('top', faces({ payload: early }))).toMatchObject({ top: 'Waiting for the first minuteNowSo far', l1: '—' })
+    expect(text('top', faces({ payload: early, sofar: true }))).toMatchObject({ top: 'No emotes counted yetNowSo far', l1: '—' })
+  })
+
+  it('switches Top emotes with Now and So far, and in edit mode they only look like buttons', () => {
+    const onSofar = vi.fn()
+    text('top', faces({ onSofar }))
+    const [now, sofar] = [...host.querySelectorAll<HTMLButtonElement>('.t .pulse-top-seg button')]
+    expect([now.textContent, now.getAttribute('aria-pressed'), sofar.textContent, sofar.getAttribute('aria-pressed')]).toEqual(['Now', 'true', 'So far', 'false'])
+    expect(host.querySelector('.t .pulse-top-seg')!.getAttribute('aria-label')).toBe('Top emotes')
+    act(() => sofar.click())
+    expect(onSofar).toHaveBeenLastCalledWith(true)
+    text('top', faces({ onSofar, sofar: true }))
+    const on = [...host.querySelectorAll<HTMLButtonElement>('.t .pulse-top-seg button')]
+    expect(on.map(b => b.getAttribute('aria-pressed'))).toEqual(['false', 'true'])
+    act(() => on[0].click())
+    expect(onSofar).toHaveBeenLastCalledWith(false)
+    // Edit mode: spans, so a tap reaches the top.
+    text('top', faces({ onSofar, editing: true }))
+    expect(host.querySelector('.t .pulse-top-seg button')).toBeNull()
+    expect([...host.querySelectorAll('.t .pulse-top-seg > span')].map(el => el.textContent)).toEqual(['Now', 'So far'])
+    expect(host.querySelector('.t .pulse-top-seg')!.hasAttribute('role')).toBe(false)
+  })
+
+  it('changes the rows and the saved pick when the switch is clicked in the panel', async () => {
+    const set = vi.fn(async () => undefined)
+    vi.stubGlobal('chrome', {
+      runtime: { id: 'test' },
+      storage: { local: { get: async () => ({ panelTop: { pick: ['top'], still: false } }), set }, onChanged: { addListener() {}, removeListener() {} } },
+    })
+    const mount = document.createElement('div')
+    document.body.append(mount)
+    const panel = createRoot(mount)
+    try {
+      await act(() => panel.render(<TopSlot mode="live" payload={full} backendUrl="https://api.streampulse.stream" editing={false} />))
+      await flush()
+      const pairs = () => [...mount.querySelectorAll('.pulse-top-face .pulse-top-pair b')].map(el => el.textContent)
+      expect(pairs()).toEqual(['9', '2'])
+      await act(async () => { [...mount.querySelectorAll<HTMLButtonElement>('.pulse-top-seg button')][1].click() })
+      expect(pairs()).toEqual(['4.1K', '1.9K'])
+      expect(set).toHaveBeenCalledWith({ panelTop: expect.objectContaining({ pick: ['top'], sofar: true }) })
+      await act(async () => { [...mount.querySelectorAll<HTMLButtonElement>('.pulse-top-seg button')][0].click() })
+      expect(pairs()).toEqual(['9', '2'])
+      expect(set).toHaveBeenLastCalledWith({ panelTop: expect.objectContaining({ sofar: false }) })
+    } finally {
+      act(() => panel.unmount())
+      mount.remove()
+      vi.unstubAllGlobals()
     }
   })
 
-  it('reads chat and emotes a minute from the last finished minute, and a left-out count as unknown', () => {
-    expect(minuteRate(full, 'chatCount').n).toBe(19)
-    expect(text('pace').top).toMatch(/^19\/min/)
-    expect(text('emin').top).toMatch(/^5\/min/)
-    expect(minuteRate(payload([minute(0, { chatCount: undefined as unknown as number })]), 'chatCount')).toEqual({ n: null, trend: 'stable' })
-    expect(text('pace', faces({ payload: early }))).toMatchObject({ top: '—/min', l2: 'Last minute' })
+  it('marks the emotes climbing in the last minute with an up arrow, in Now and So far', () => {
+    // KEKW tripled in the last minute; Pog held.
+    const climb = payload([
+      minute(0, { topEmotes: [{ name: 'KEKW', count: 4, imageUrl: KEKW }, { name: 'Pog', count: 4, imageUrl: POG }] }),
+      minute(60, { topEmotes: [{ name: 'KEKW', count: 4, imageUrl: KEKW }, { name: 'Pog', count: 4, imageUrl: POG }] }),
+      minute(120, { topEmotes: [{ name: 'KEKW', count: 12, imageUrl: KEKW }, { name: 'Pog', count: 4, imageUrl: POG }] }),
+    ], { startedAt: full.startedAt, topEmotes: full.topEmotes })
+    for (const sofar of [false, true]) {
+      text('top', faces({ payload: climb, sofar }))
+      const pairs = [...host.querySelectorAll('.t .pulse-top-pair')]
+      expect(pairs.map(p => [p.getAttribute('title'), p.querySelector('.pulse-top-trend')?.getAttribute('aria-label') ?? null])).toEqual([['KEKW', 'rising'], ['Pog', null]])
+    }
+    // Nothing climbs in a steady stream.
+    text('top')
+    expect(host.querySelector('.t .pulse-top-trend')).toBeNull()
   })
 
-  it('draws the chat line with a gap for a minute not recorded, and waits for two minutes', () => {
-    expect(chatLine(payload([minute(0, { chatCount: 5 }), minute(60, { chatCount: 7 }), minute(180, { chatCount: 9 })]))).toEqual([5, 7, null, 9])
-    expect(chatLine(payload([minute(0)]))).toEqual([])
-    expect(text('line')).toMatchObject({ top: '19/min · 0:09', l2: '19/min at 0:09' })
-    expect(host.querySelector('.pulse-top-spark')).not.toBeNull()
-    expect(text('line', faces({ payload: early }))).toMatchObject({ top: 'Waiting for the first minutes', l1: '—' })
+  it('finds what is climbing against the minutes before, and never overstates an emote they did not list', () => {
+    const e = (name: string, count: number) => ({ name, count, imageUrl: KEKW })
+    // Needs two finished minutes.
+    expect([...climbing(payload([minute(0, { topEmotes: [e('A', 9)] })]))]).toEqual([])
+    expect([...climbing(payload([]))]).toEqual([])
+    // Up on its average of the minutes before it.
+    expect([...climbing(payload([minute(0, { topEmotes: [e('A', 4)] }), minute(60, { topEmotes: [e('A', 4)] }), minute(120, { topEmotes: [e('A', 10)] })]))]).toEqual(['A'])
+    expect([...climbing(payload([minute(0, { topEmotes: [e('A', 10)] }), minute(60, { topEmotes: [e('A', 10)] })]))]).toEqual([])
+    expect([...climbing(payload([minute(0, { topEmotes: [e('A', 10)] }), minute(60, { topEmotes: [e('A', 4)] })]))]).toEqual([])
+    // B was absent from the earlier minutes' top lists: it counts at their lowest listed count (5), the most it can have had.
+    // 5 against 5 is no climb (counted as 0 it would be one); 9 is.
+    const before = [minute(0, { topEmotes: [e('A', 20), e('C', 5)] }), minute(60, { topEmotes: [e('A', 20), e('C', 5)] })]
+    expect([...climbing(payload([...before, minute(120, { topEmotes: [e('A', 20), e('B', 5)] })]))]).toEqual([])
+    expect([...climbing(payload([...before, minute(120, { topEmotes: [e('A', 20), e('B', 9)] })]))]).toEqual(['B'])
+    // Unfinished minutes are skipped.
+    expect([...climbing(payload([minute(0, { topEmotes: [e('A', 4)] }), minute(60, { finalized: false, topEmotes: [e('A', 99)] }), minute(120, { topEmotes: [e('A', 10)] })]))]).toEqual(['A'])
   })
 
-  it('shows the top emotes of the last minute and of the stream so far', () => {
-    expect(text('top')).toMatchObject({ top: '92Last min · 0:09', l2: 'Last min · 0:09' })
-    expect(text('sofar')).toMatchObject({ top: '4.1K1.9KThis stream', l2: 'This stream so far' })
-    expect(text('top', faces({ payload: early }))).toMatchObject({ top: 'Waiting for the first minute', l1: '—' })
-    expect(text('sofar', faces({ payload: early }))).toMatchObject({ top: 'No emotes counted yet', l1: '—' })
+  it('shows the game on now, the two before it, and a count of the older ones', () => {
+    expect(text('games')).toMatchObject({ top: 'Game 43m2m2m+2', l1: 'Game 4', l2: '5 games · 11m' })
+    const was = [...host.querySelectorAll('.t .pulse-top-was [role="img"]')]
+    expect(was.map(el => el.getAttribute('aria-label'))).toEqual(['Earlier: Game 3, 2m', 'Earlier: Game 2, 2m'])
+    expect(host.querySelector('.t .pulse-top-was > .pulse-top-mut')!.textContent).toBe('+2')
+    // Three games: both before it, nothing older to count.
+    expect(text('games', faces({ payload: { ...full, games: full.games!.slice(0, 3) } }))).toMatchObject({ top: 'Game 27m2m2m' })
+    expect(host.querySelectorAll('.t .pulse-top-was [role="img"]')).toHaveLength(2)
+    expect(host.querySelector('.t .pulse-top-was > .pulse-top-mut')).toBeNull()
+    // Two games: one before; one game: none.
+    expect(text('games', faces({ payload: { ...full, games: full.games!.slice(0, 2) } })).top).toBe('Game 19m2m')
+    expect(text('games', faces({ payload: { ...full, games: full.games!.slice(0, 1) } })).top).toBe('Game 011m')
+    expect(host.querySelector('.t .pulse-top-was')).toBeNull()
+    // No game list: the category; neither: nothing yet.
+    expect(text('games', faces({ payload: { ...early, category: 'Just Chatting' } }))).toMatchObject({ top: 'Just Chatting', l2: 'Now' })
+    expect(text('games', faces({ payload: early }))).toMatchObject({ top: 'No category yet', l1: '—' })
   })
 
-  it('shows the game on now, the games so far with a fold past four, and the stream clock', () => {
-    expect(text('game')).toMatchObject({ top: 'Game 43m', l1: 'Game 4', l2: '3m on it' })
-    expect(text('games')).toMatchObject({ top: '+12m2m2m3m5 games', l2: '5 games · 11m' })
-    expect(text('games', faces({ payload: early }))).toMatchObject({ top: 'No games yet', l1: '—' })
-    expect(text('clock')).toMatchObject({ top: '11mon air' })
-    expect(text('clock').l2).toMatch(/^Started /)
-    expect(text('clock', faces({ payload: payload([]) }))).toMatchObject({ top: '—', l2: 'No start time' })
+  it('gives Across Twitch a gallery tile and no face of its own, since it draws its own top', () => {
+    expect(text('across')).toMatchObject({ top: '', l1: 'Who\'s live', l2: 'In 3 tabs' })
   })
 
   it('reads chat on screen for Chat right now and Top emote now, and says when chat is hidden', () => {
     const hidden = faces({ chat: { rows: [], gone: true } })
-    expect(text('chatnow')).toMatchObject({ top: '240/min now', l2: 'From chat on screen' })
-    expect(text('chatnow', hidden)).toMatchObject({ top: '—chat hidden', l2: 'Needs chat showing' })
+    expect(text('chatnow')).toMatchObject({ top: '240/min\u00a0· 30 s messages a minute, last 30 s', l2: 'From chat on screen' })
+    // ★3B: a trace of the last 30 s beside it, a bar each 3 s, newest on the right; seconds with no reading stay empty.
+    expect(host.querySelector('.t .pulse-top-trace')).toBeNull()
+    text('chatnow', faces({ chat: { perMinute: 240, trace: [null, 120, 240, 360], rows: [], gone: false } }))
+    const bars = [...host.querySelectorAll<HTMLElement>('.t .pulse-top-trace i')]
+    // Each a share of the trace's height, which theme.ts alone sets; a second with no reading has none.
+    expect(bars.map(bar => bar.style.height)).toEqual(['', '33%', '67%', '100%'])
+    expect(host.querySelector('.t .pulse-top-trace')!.getAttribute('aria-hidden')).toBe('true')
+    // What stays on a short row, first to last: "/min", the trace, "· 30 s" (theme.ts .pulse-top-rate). A screen reader
+    // hears hidden text instead, with the window, so the window stays when "· 30 s" leaves the row.
+    const rate = host.querySelector<HTMLElement>('.t .pulse-top-rate')!
+    expect([...rate.children].map(el => el.className || el.textContent)).toEqual(['/min', 'pulse-top-fit', 'pulse-top-trace'])
+    expect([rate.getAttribute('aria-hidden'), rate.title]).toEqual(['true', 'Last 30 seconds of visible chat'])
+    expect([rate.nextElementSibling!.className, rate.nextElementSibling!.textContent]).toEqual(['pulse-sr-only', ' messages a minute, last 30 s'])
+    // Chat hidden: the last finished minute stands in (19 messages); before one, it says chat is hidden.
+    expect(text('chatnow', hidden)).toMatchObject({ top: '19/min\u00a0· last minute messages a minute, last minute', l2: 'Last minute' })
+    expect(text('chatnow', faces({ payload: early, chat: { rows: [], gone: true } }))).toMatchObject({ top: '—chat hidden', l2: 'Needs chat showing' })
     // Its first seconds, before chat has been read for a while: neutral, as Right now's pill says it.
     expect(text('chatnow', faces({ chat: { rows: [], gone: false } }))).toMatchObject({ top: '—collecting', l2: 'Collecting' })
-    expect(text('topnow')).toMatchObject({ top: 'LUL7 in 30 s', l2: '7 in the last 30 s' })
-    // The spike's rule: the picture always shows and carries the full name, since the name text leaves
-    // when it would cut "N in 30 s" (measured on screen, so jsdom keeps it).
+    // Its count, the same way: what a screen reader hears says the window, 30 s or, when it falls back, the last minute.
+    expect(text('topnow')).toMatchObject({ top: 'LUL×7 7 uses in the last 30 s', l2: '7 in the last 30 s' })
+    expect(host.querySelector('.t .pulse-top-swap')!.getAttribute('aria-hidden')).toBe('true')
+    // The picture always shows and carries the full name, since the name text shows only whole
+    // (measured on screen, so jsdom keeps it).
     const picture = host.querySelector('.t .pulse-top-emote')!
     expect([picture.getAttribute('title'), picture.getAttribute('aria-label')]).toEqual(['LUL', 'LUL'])
-    expect(text('topnow', hidden)).toMatchObject({ top: 'KEKWlast minute', l2: 'Chat hidden' })
+    expect(text('topnow', hidden)).toMatchObject({ top: 'KEKW×9 last min 9 uses in the last minute', l2: 'Chat hidden' })
+    // ★3B: fewer than 3 uses in 30 s isn't a top emote yet: the last minute's top shows.
+    const once = faces({ chat: { perMinute: 240, rows: [{ name: 'LUL', src: KEKW, n: 2 }], gone: false } })
+    expect(text('topnow', once)).toMatchObject({ top: 'KEKW×9 last min 9 uses in the last minute', l2: 'Last minute' })
+    // With no finished minute yet, chat's leader shows whatever its count.
+    expect(text('topnow', faces({ payload: early, chat: once.chat }))).toMatchObject({ top: 'LUL×2 2 uses in the last 30 s', l2: '2 in the last 30 s' })
     expect(text('topnow', faces({ payload: early, chat: { rows: [], gone: true } }))).toMatchObject({ top: 'Waiting for the first minute' })
     // "Last minute · chat hidden" was cut in its 340 px tile.
     expect(text('tube', hidden).l2).toBe('Chat hidden')
@@ -878,14 +1106,8 @@ describe('the seventeen widgets', () => {
     const pic = () => host.querySelector<HTMLElement>('.t .pulse-top-emote')!
     act(() => view.render(null))
     motion(false)
-    // The name is checked again when the picture before it loads and widens, not only when the half resizes.
-    const watched: Element[] = []
-    const hadObserver = globalThis.ResizeObserver
-    globalThis.ResizeObserver = class { observe(target: Element) { watched.push(target) } disconnect() {} unobserve() {} } as unknown as typeof ResizeObserver
     text('topnow', rows('LUL', 7))
-    globalThis.ResizeObserver = hadObserver
     const first = pic()
-    expect(watched).toContain(first)
     // It plays as a background over its still frame, which keeps sizing the box (the CSS hides it), so a
     // picture that will not load leaves the box blank: there is no <img> to draw a broken-picture mark.
     expect(first.style.backgroundImage).toBe(`url("${KEKW}")`)
@@ -898,7 +1120,7 @@ describe('the seventeen widgets', () => {
     text('topnow', rows('LUL', 9))
     expect(pic()).toBe(first)
     expect(host.querySelector('.t .pulse-top-swap')).not.toBe(count)
-    expect(host.querySelector('.t .pulse-top-swap')!.textContent).toBe('9 in 30 s')
+    expect(host.querySelector('.t .pulse-top-swap')!.textContent).toBe('×9')
     // A new top emote: picture and name arrive anew.
     text('topnow', rows('Pog', 9))
     expect(pic()).not.toBe(first)
@@ -917,42 +1139,33 @@ describe('the seventeen widgets', () => {
     expect(host.querySelector('.l1 .pulse-top-emote canvas')).not.toBeNull()
   })
 
-  it('fits Top emote now’s name again when its name or its count changes, not on every draw', () => {
+  it('★C1 + ★3B: Top emote now never hides its count; its name shows only whole, and its picture names it', () => {
     act(() => view.render(null))
-    let reads = 0
-    let width = 0
-    const spy = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
-      if (this.classList.contains('pulse-top-name')) reads += 1
-      return width
-    })
-    try {
-      const rows = (name: string, n: number, perMinute = 240) => faces({ chat: { perMinute, rows: [{ name, src: KEKW, n }], gone: false } })
-      const shown = () => !host.querySelector<HTMLElement>('.t .pulse-top-name')!.hidden
-      text('topnow', rows('LUL', 7))
-      expect(reads).toBe(1)
-      // Drawn again for something else (chat's pace): the same name and count are not measured.
-      text('topnow', rows('LUL', 7, 260))
-      expect(reads).toBe(1)
-      // A wider count narrows the name: it is checked again, and leaves rather than cut the count.
-      width = 999
-      text('topnow', rows('LUL', 17))
-      expect(reads).toBe(2)
-      expect(shown()).toBe(false)
-      // A new name is measured, and shows when it fits.
-      width = 0
-      text('topnow', rows('Pog', 17))
-      expect(reads).toBe(3)
-      expect(shown()).toBe(true)
-    } finally {
-      spy.mockRestore()
-    }
+    const long = 'HyperMegaLongEmoteName'
+    text('topnow', faces({ chat: { perMinute: 240, rows: [{ name: long, src: KEKW, n: 17 }], gone: false } }))
+    const name = host.querySelector<HTMLElement>('.t .pulse-top-name')!
+    expect(name.hidden).toBe(false)
+    expect(name.textContent).toBe(long)
+    // A name that doesn't fit beside its count wraps out of sight in the box they share (theme.ts .pulse-top-fit);
+    // the count, last in the box, stays.
+    expect(name.parentElement!.className).toBe('pulse-top-fit')
+    expect(host.querySelector('.t .pulse-top-emote')!.getAttribute('title')).toBe(long)
+    const count = host.querySelector('.t .pulse-top-swap')!
+    expect(count.classList.contains('pulse-top-fix')).toBe(true)
+    expect(count.textContent).toBe('×17')
+    expect([...name.parentElement!.children]).toEqual([name, count])
   })
 
-  it('counts this stream’s saves and opens My Moments only when there are some', () => {
+  it('opens My Moments even at zero, except in edit mode or without a destination', () => {
     expect(text('saves')).toMatchObject({ top: '3saved ›', l2: 'Opens My Moments' })
     expect(host.querySelector('button')?.textContent).toBe('saved ›')
+    const open = vi.fn()
+    const saves = { count: 0, open }
+    expect(text('saves', faces({ saves }))).toMatchObject({ top: '0saved ›', l2: 'Opens My Moments' })
+    act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Open My Moments"]')!.click())
+    expect(open).toHaveBeenCalledOnce()
     // In edit mode the top is one target, so its link only looks like one.
-    text('saves', faces({ editing: true }))
+    text('saves', faces({ editing: true, saves }))
     expect(host.querySelector('button')).toBeNull()
     expect(text('saves', faces({ saves: { count: 0 } }))).toMatchObject({ top: '0saved', l2: 'Saved this stream' })
   })

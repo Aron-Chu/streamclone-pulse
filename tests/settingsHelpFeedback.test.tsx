@@ -25,10 +25,8 @@ vi.mock('../src/content/bridge.ts', () => ({
 /**
  * Help, feedback and Discord on the StreamPulse page: website links, never an
  * invite. The website's /discord page owns the invite, so it can rotate (or not
- * exist yet) without a store release. The page is the settings window, so all
- * three are link rows in Updates & help, as in the window; Send feedback has a
- * neutral hint until the private form opens (D19, FEEDBACK_FORM_LIVE;
- * settingsCommunityFormLive.test.tsx covers the live state).
+ * exist yet) without a store release. Native feedback keeps its neutral hint
+ * in both portal states (D19, settingsCommunityFormLive.test.tsx).
  */
 const roots: Array<() => void> = []
 
@@ -184,7 +182,7 @@ describe('the StreamPulse page: help and feedback', () => {
     expect(host.querySelector('.pl-tabs')).toBeNull()
   })
 
-  it('puts Help, Discord and Send feedback as link rows in Updates & help, with no rail of link-outs on other sections', async () => {
+  it('keeps feedback native beside Help, Service status, Discord and GitHub in Updates & help, with no rail of link-outs on other sections', async () => {
     for (const section of ['pulse', 'privacy']) {
       const host = await mountAt(section)
       for (const href of [HELP_LINKS.help, COMMUNITY_LINKS.discord, COMMUNITY_LINKS.feedback]) expect(host.querySelector(`a[href="${href}"]`), `${section}: ${href}`).toBeNull()
@@ -196,17 +194,20 @@ describe('the StreamPulse page: help and feedback', () => {
       roots.splice(0).forEach(unmount => unmount())
     }
     const host = await mountAt('updates')
-    const rows = ['help', 'discord', 'feedback'].map(id => host.querySelector(`.pulse-sw-page a[data-sw-row="${id}"]`)!)
+    const rows = ['help', 'discord', 'serviceStatus', 'github'].map(id => host.querySelector(`.pulse-sw-page a[data-sw-row="${id}"]`)!)
     expectNewTabLink(rows[0], HELP_LINKS.help)
     expectNewTabLink(rows[1], COMMUNITY_LINKS.discord)
-    expectNewTabLink(rows[2], COMMUNITY_LINKS.feedback)
+    expectNewTabLink(rows[2], HELP_LINKS.status)
+    expectNewTabLink(rows[3], 'https://github.com/Aron-Chu/streamclone-pulse')
     // One card of links. The label names each link; its hint describes it, not part of its name.
     expect(new Set(rows.map(row => row.parentElement)).size).toBe(1)
-    expect(rows.map(named)).toEqual(['Help (opens in a new tab)', 'Discord (opens in a new tab)', 'Send feedback (opens in a new tab)'])
-    expect(rows.map(row => described(row as HTMLElement))).toEqual([undefined, 'Public server', 'Ideas or problems'])
+    expect(rows.map(named)).toEqual(['Help (opens in a new tab)', 'Discord (opens in a new tab)', 'Service status (opens in a new tab)', 'GitHub (opens in a new tab)'])
+    expect(rows.map(row => described(row as HTMLElement))).toEqual([undefined, 'Public server', undefined, 'Extension source code'])
     expect(FEEDBACK_FORM_LIVE).toBe(false)
-    // /feedback lists only public places to ask until the form opens, so nothing here says private.
-    expect(rows[2].textContent).not.toMatch(/private|only the team/i)
+    const feedback = host.querySelector('button[data-sw-row="feedback"]')!
+    expect(feedback.textContent).toContain('Ideas or problems')
+    expect(feedback.getAttribute('aria-haspopup')).toBe('dialog')
+    expect(host.querySelector('a[data-sw-row="feedback"]')).toBeNull()
   })
 
   it('keeps each hint at 4.5:1 or better on its card, at rest and hovered', () => {

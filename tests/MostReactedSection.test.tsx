@@ -109,7 +109,8 @@ describe('MostReactedSection', () => {
     )
 
     expect(html).not.toContain('data-moment-inspector-emotes="true"')
-    expect(html).not.toContain('No emote breakdown')
+    expect(rowsMarkup(html)).not.toContain('No emote breakdown')
+    expect(html.match(/No emote breakdown for this minute\./g)).toHaveLength(1)
   })
 
   it('marks only the exact pinned row when two moments are within 90 seconds', () => {

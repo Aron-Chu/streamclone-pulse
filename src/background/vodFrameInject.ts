@@ -316,13 +316,16 @@ export async function vodFrameInPage(vodId: string, seconds: number, minHeight: 
               let offset = base
               for (const trun of children(d, traf.start, traf.end).filter(item => item.type === 'trun')) {
                 const runFlags = u32(d, trun.start) & 0xffffff
-                const count = u32(d, trun.start + 4)
                 let r = trun.start + 8
                 if (runFlags & 1) {
                   offset = base + (u32(d, r) | 0)
                   r += 4
                 }
                 if (runFlags & 4) r += 4
+                // The run's count is the file's word: it never runs past its own box, nor past a
+                // segment's worth of frames when its samples carry no fields to measure against.
+                const each = 4 * [0x100, 0x200, 0x400, 0x800].filter(bit => runFlags & bit).length
+                const count = Math.min(u32(d, trun.start + 4), each ? Math.floor((trun.end - r) / each) : 10_000)
                 for (let n = 0; n < count; n++) {
                   const duration = runFlags & 0x100 ? u32(d, r) : defaultDuration
                   if (runFlags & 0x100) r += 4

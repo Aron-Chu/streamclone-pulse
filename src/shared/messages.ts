@@ -6,10 +6,12 @@ export type MessageType =
   | 'TWITCH_SIGN_IN'
   | 'SUPPORTER_ENTITLEMENT'
   | 'SUPPORTER_COSMETICS'
+  | 'UI_COPY'
   | 'SUPPORTER_APPEARANCE'
   | 'SUPPORTER_FINISH_INTENT'
   | 'AFTERGLOW_SCRIPT'
   | 'WALLPAPER_SCRIPT'
+  | 'WALLPAPER_CITY_SCRIPT'
   | 'SUPPORTER_CHAT_BADGE'
   | 'SUPPORTER_TWITCH_LINK'
   | 'CHAT_BADGES'
@@ -21,7 +23,14 @@ export type MessageType =
   | 'ARRANGE_SCRIPT'
   | 'TOP_SLOT_SCRIPT'
   | 'MY_MOMENTS_SCRIPT'
+  | 'ISLANDS_SCRIPT'
   | 'STREAMERS_SCRIPT'
+  | 'TOP_MORE_SCRIPT'
+  | 'CLIP_PRESS_SCRIPT'
+  | 'CLIP_REPLAY'
+  | 'AWAY_CARD_SCRIPT'
+  | 'TWITCH_FOLLOWS'
+  | 'GAME_LIVE'
   | 'SUPPORTER_BILLING'
   | 'SUPPORTER_RESTORE'
   | 'SUPPORTER_DEVICES'
@@ -37,6 +46,8 @@ export type MessageType =
   | 'MOMENT_MINUTE'
   | 'GET_UPDATE_CHECK_CAPABILITY'
   | 'CHECK_FOR_UPDATE'
+  | 'OPEN_FEEDBACK'
+  | 'SUBMIT_FEEDBACK'
   | 'OPEN_SETTINGS_HOST'
   | 'LIST_BOOKMARKS'
   | 'MY_MOMENTS'
@@ -175,6 +186,8 @@ export interface PastVodRow {
   durationMinutes?: number
   avgViewers?: number
   peakViewers?: number
+  /** The stream's chat messages, when the hub's stream list has it (Versus usual's chat). */
+  chatMessages?: number
   analyticsStatus: PastVodAnalyticsStatus
 }
 
@@ -307,6 +320,8 @@ export interface KeptPictureAsk {
 }
 
 export type BackgroundRequest =
+  | { type: 'OPEN_FEEDBACK'; area: import('./feedback.ts').FeedbackArea }
+  | { type: 'SUBMIT_FEEDBACK'; body: import('./feedback.ts').FeedbackBody }
   | import('./myMoments.ts').MyMomentsRequest
   | { type: 'SUPPORTER_ACCOUNT'; action: SupporterAccountAction }
   | import('./twitchSignIn.ts').TwitchSignInRequest
@@ -318,12 +333,15 @@ export type BackgroundRequest =
   /** `held`: a page answering the worker's change signal, answered from the read the worker holds. */
   | { type: 'SUPPORTER_ENTITLEMENT'; held?: true }
   | { type: 'SUPPORTER_COSMETICS'; enabled: boolean; finish: 'glass' | 'etched' | 'halo' }
+  | { type: 'UI_COPY'; language: import('./uiLanguage.ts').Translation }
   | { type: 'SUPPORTER_APPEARANCE'; held?: true }
   /** Omit `finish` to read; null clears the pre-purchase choice. `look` rides with a finish only. */
   | { type: 'SUPPORTER_FINISH_INTENT'; finish?: 'glass' | 'etched' | 'halo' | null; look?: import('./supporterLook.ts').SupporterLookExtras }
   /** Injects the Afterglow header look into the sender's own Twitch tab. */
   | { type: 'AFTERGLOW_SCRIPT' }
   | { type: 'WALLPAPER_SCRIPT' }
+  /** content/wallpaper.js asks for Emote City's drawing in its own frame. */
+  | { type: 'WALLPAPER_CITY_SCRIPT' }
   /** Explicit opt-in/out controls are restricted to extension pages. */
   | { type: 'SUPPORTER_CHAT_BADGE'; action: 'status' | 'on' | 'off' }
   | { type: 'SUPPORTER_CHAT_BADGE'; action: 'style'; wave: SupporterPaintStyle['wave'] }
@@ -345,8 +363,20 @@ export type BackgroundRequest =
   /** Injects the script for the top of the live panel (the emote tube) into the sender's own Twitch tab. */
   | { type: 'TOP_SLOT_SCRIPT' }
   | { type: 'MY_MOMENTS_SCRIPT' }
+  | { type: 'ISLANDS_SCRIPT' }
   /** Injects Your streamers (the top widget's face and card) into the sender's own Twitch tab. */
   | { type: 'STREAMERS_SCRIPT' }
+  /** Injects the top's smaller widgets (Also in this game, Chant now, While you were away, Next moment) into the sender's own Twitch tab. */
+  | { type: 'TOP_MORE_SCRIPT' }
+  /** Injects the press of Twitch's own Clip control (the bar's Clip button) into the sender's own Twitch tab. */
+  | { type: 'CLIP_PRESS_SCRIPT' }
+  | { type: 'CLIP_REPLAY'; login: string; vodId: string; seconds: number }
+  /** Injects the Chat tab's While you were away card into the sender's own Twitch tab. */
+  | { type: 'AWAY_CARD_SCRIPT' }
+  /** Your Twitch follows (★T1): its state, Twitch's own sign-in window, or Disconnect. Exact shapes only; no URL or token ever comes from a tab. */
+  | { type: 'TWITCH_FOLLOWS'; action: 'status' | 'connect' | 'disconnect' }
+  /** Also live in this game (★N2): the hub's top 250 in `category`, busiest first, without `login` (the tab's own channel). */
+  | { type: 'GAME_LIVE'; category: string; login?: string }
   | TrackMessage
   | UntrackMessage
   | GetPulseMessage
@@ -846,6 +876,7 @@ export interface VodPulseUpdateMessage {
 }
 
 export type BackgroundResponse =
+  | { type: 'FEEDBACK'; result: 'accepted' | 'busy' | 'invalid' | 'unavailable' | 'unknown' }
   | PulseUpdateMessage
   | VodPulseUpdateMessage
     | { type: 'CLIP'; clip: ExtensionClip | null; clips?: ExtensionClip[]; error?: string }
@@ -875,7 +906,10 @@ export type BackgroundResponse =
   | { type: 'OPEN_SETTINGS_HOST'; ok: boolean; error?: 'settings_host_open_failed' }
   | { type: 'HUB_SNAPSHOT'; snapshot: import('./hubSnapshot.ts').HubSnapshot | null; error?: string }
   /** `live` is null when who is live could not be checked. */
-  | { type: 'YOUR_STREAMERS'; live: import('./yourStreamers.ts').StreamerRow[] | null; here?: string; error?: string }
+  | { type: 'YOUR_STREAMERS'; live: import('./yourStreamers.ts').StreamerRow[] | null; here?: string; follows?: import('./twitchFollows.ts').FollowsSummary; error?: string }
+  | ({ type: 'TWITCH_FOLLOWS' } & import('./twitchFollows.ts').FollowsStatus)
+  /** `live` is null when the hub could not be read. */
+  | { type: 'GAME_LIVE'; live: import('./hubSnapshot.ts').HubLive[] | null; error?: string }
   | { type: 'MOMENT_MINUTE'; context: import('../ui/library/MomentPreview.tsx').MomentContext | null; error?: string }
   | { type: 'MY_MOMENTS_RECENT'; recent: import('./myMoments.ts').MyMomentsRecent }
   | import('./myMoments.ts').MyMomentsFirstSignIn
@@ -886,26 +920,34 @@ export type BackgroundResponse =
   | { type: 'SUPPORTER_DEVICES'; devices: SupporterDevicesState }
   | { type: 'SUPPORTER_ENTITLEMENT'; entitlement: SupporterEntitlement }
   | { type: 'SUPPORTER_COSMETICS'; ok: boolean }
+  | { type: 'UI_COPY'; strings: import('./uiLanguage.ts').UiCopy }
   /**
    * `perks`: Supporter perks such as emote rain are on, with or without an equipped finish.
    * `unverified`: the account read failed or is waiting on renewal; keep the last verified state until it expires.
    */
-  | { type: 'SUPPORTER_APPEARANCE'; finish: 'glass' | 'etched' | 'halo' | null; validForMs: number; tenure?: SupporterTenure; paint?: SupporterPaintStyle; perks?: true; unverified?: true }
+  | { type: 'SUPPORTER_APPEARANCE'; finish: 'glass' | 'etched' | 'halo' | null; validForMs: number; tenure?: SupporterTenure; paint?: SupporterPaintStyle; perks?: true; unverified?: true; early?: true }
   | { type: 'SUPPORTER_FINISH_INTENT'; finish: 'glass' | 'etched' | 'halo' | null; setAt?: number; look?: import('./supporterLook.ts').SupporterLookExtras }
-  | { type: 'AFTERGLOW_SCRIPT'; ok: boolean }
-  | { type: 'WALLPAPER_SCRIPT'; ok: boolean }
+  /** On-request scripts. `buildNote`: refused because the folder holds another build (injectChunk BUILD_CHANGED_NOTE). */
+  | { type: 'AFTERGLOW_SCRIPT'; ok: boolean; buildNote?: string }
+  | { type: 'WALLPAPER_SCRIPT'; ok: boolean; buildNote?: string }
+  | { type: 'WALLPAPER_CITY_SCRIPT'; ok: boolean; buildNote?: string }
   | import('./chatBadges.ts').ChatBadgesReply
-  | { type: 'SUPPORTER_CHAT_BADGE'; ok: boolean; listReceived: boolean; keysPinned?: boolean; own?: 'on' | 'off'; login?: string; error?: import('./chatBadges.ts').ChatBadgeActionError }
+  | { type: 'SUPPORTER_CHAT_BADGE'; ok: boolean; listReceived: boolean; keysPinned?: boolean; nameEffects?: boolean; effect?: number; own?: 'on' | 'off'; login?: string; error?: import('./chatBadges.ts').ChatBadgeActionError }
   | { type: 'SUPPORTER_TWITCH_LINK'; ok: boolean; login?: string; error?: import('./chatBadges.ts').TwitchLinkError }
-  | { type: 'MOMENT_FRAMES_SCRIPT'; ok: boolean }
+  | { type: 'MOMENT_FRAMES_SCRIPT'; ok: boolean; buildNote?: string }
   | { type: 'MOMENT_PICTURE'; wants?: import('./momentFramesContract.ts').MomentPictureWant[]; ok?: boolean; vod?: import('./vodPictures.ts').VodPictures | null; frame?: import('../background/vodFrameInject.ts').VodFrame | { error: string } | null }
-  | { type: 'CATCH_ME_UP_SCRIPT'; ok: boolean }
-  | { type: 'SETTINGS_WINDOW_SCRIPT'; ok: boolean }
-  | { type: 'RECAP_SCRIPT'; ok: boolean }
-  | { type: 'ARRANGE_SCRIPT'; ok: boolean }
-  | { type: 'TOP_SLOT_SCRIPT'; ok: boolean }
-  | { type: 'MY_MOMENTS_SCRIPT'; ok: boolean }
-  | { type: 'STREAMERS_SCRIPT'; ok: boolean }
+  | { type: 'CATCH_ME_UP_SCRIPT'; ok: boolean; buildNote?: string }
+  | { type: 'SETTINGS_WINDOW_SCRIPT'; ok: boolean; buildNote?: string }
+  | { type: 'RECAP_SCRIPT'; ok: boolean; buildNote?: string }
+  | { type: 'ARRANGE_SCRIPT'; ok: boolean; buildNote?: string }
+  | { type: 'TOP_SLOT_SCRIPT'; ok: boolean; buildNote?: string }
+  | { type: 'MY_MOMENTS_SCRIPT'; ok: boolean; buildNote?: string }
+  | { type: 'ISLANDS_SCRIPT'; ok: boolean; buildNote?: string }
+  | { type: 'STREAMERS_SCRIPT'; ok: boolean; buildNote?: string }
+  | { type: 'TOP_MORE_SCRIPT'; ok: boolean; buildNote?: string }
+  | { type: 'CLIP_REPLAY'; ok: boolean }
+  | { type: 'CLIP_PRESS_SCRIPT'; ok: boolean; buildNote?: string }
+  | { type: 'AWAY_CARD_SCRIPT'; ok: boolean; buildNote?: string }
   | { type: 'DEVICE_AUTH'; status: DeviceAuthStatus }
   | { type: 'PULSE_DEBUG_LOG'; entries: import('./pulseDebug.ts').PulseDebugEntry[] }
   /** `device`: saved without an account; these rows never leave this browser. */

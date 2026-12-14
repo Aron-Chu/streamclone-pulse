@@ -257,9 +257,9 @@ describe('settings page stylesheet', () => {
   })
 
   it('reads the section intro at 13 px on the page, between the hints and the section heading', () => {
-    expect(rulesFor(SETTINGS_WINDOW_CSS, '.pulse-sw[data-sw-surface="page"] .pulse-sw-intro').join('')).toMatch(/font-size:\s*13px/)
+    expect(rulesFor(hostStyles, '.pulse-sw[data-sw-surface="page"] .pulse-sw-intro').join('')).toMatch(/font-size:\s*13px/)
     expect(rulesFor(SETTINGS_WINDOW_CSS, '.pulse-sw-hint').join('')).toMatch(/font-size:\s*11px/)
-    expect(rulesFor(SETTINGS_WINDOW_CSS, '.pulse-sw[data-sw-surface="page"] .pulse-sw-h').join('')).toMatch(/font-size:\s*22px/)
+    expect(rulesFor(hostStyles, '.pulse-sw[data-sw-surface="page"] .pulse-sw-h').join('')).toMatch(/font-size:\s*22px/)
   })
 
   it('puts the skip link on the strong accent, which white text reads on at 4.5:1', () => {

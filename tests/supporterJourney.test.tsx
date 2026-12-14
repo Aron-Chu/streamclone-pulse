@@ -87,8 +87,8 @@ async function mount(worker: Worker, onEntitlement?: (value: SupporterEntitlemen
     state: () => host.querySelector('[data-journey-state]')?.getAttribute('data-journey-state'),
     link: () => host.querySelector<HTMLAnchorElement>('a[data-supporter-action="billing"]'),
     hrefs: () => [...host.querySelectorAll('a')].map(anchor => anchor.getAttribute('href') ?? ''),
-    /** The journey's buttons; the header's Replay link is checked on its own. */
-    buttons: () => [...host.querySelectorAll('button')].filter(element => !element.closest('[data-afterglow-replay]')).map(element => element.textContent ?? ''),
+    /** The journey's buttons. */
+    buttons: () => [...host.querySelectorAll('button')].map(element => element.textContent ?? ''),
     /** B (30 Nov): no card is drawn; the journey stays, hidden, for its state. */
     noCard: () => host.querySelector('.pulse-supporter-card') === null && host.querySelector('[hidden][data-supporter-card="none"] [data-journey-state]') !== null,
     /** Which of offer A's four states the card is in. */
@@ -1001,17 +1001,13 @@ describe('the card makes no pitch', () => {
     } finally { view.cleanup() }
   })
 
-  it('replays one spike only when asked', async () => {
+  it('draws no line of light and no Replay in the card header', async () => {
+    // Aron, 9 Dec: the light on the card "looks tacky", so the header shows the title alone.
     const view = await mount({ account: () => linked, entitlement: () => ready('expired') })
     try {
-      const replay = card(view.host).root.querySelector<HTMLButtonElement>('[data-afterglow-replay]')!
-      expect(replay.textContent).toBe('Replay')
-      // Short on screen; named in full, as Quick settings names it.
-      expect(replay.getAttribute('aria-label')).toBe('Replay a spike')
-      // A text link, the card's second and last control style.
-      expect(replay.className).toContain('pulse-journey-inline-link')
-      await act(async () => replay.click())
-      expect(view.sendMessage.mock.calls.length).toBeGreaterThan(0)
+      const root = card(view.host).root
+      expect(root.querySelector('.pulse-supporter-card-banner .pulse-supporter-card-title')).not.toBeNull()
+      expect(root.querySelector('.pulse-banner-art, [data-afterglow-replay]')).toBeNull()
       expect(view.calls('SUPPORTER_BILLING', 'checkout')).toBe(0)
     } finally { view.cleanup() }
   })
@@ -1420,6 +1416,47 @@ describe('Continue with Twitch (tester and public stages)', () => {
   const twitchStatus = (overrides: Partial<TwitchSignInResponse['status']> = {}) => ({ enabled: true, available: true, silentEligible: false, profile: null, ...overrides })
   const twitchAccount = (status: string, extra: Partial<Extract<SupporterEntitlement, { state: 'ready' }>> = {}) => ready(status, { accountKind: 'twitch', ...extra })
 
+  it.each([true, false])('puts sign-in, failures and the linked identity before the offer (compact %s)', async compact => {
+    let attempts = 0
+    const view = await mount({
+      account: () => attempts >= 2 ? linked : { state: 'signed_out' },
+      entitlement: () => attempts >= 2 ? twitchAccount('none') : { state: 'not_linked' },
+      twitch: message => {
+        if (message.action === 'sign_in') attempts++
+        return attempts >= 2
+          ? { status: twitchStatus({ profile: PROFILE }), account: linked, outcome: 'signed_in' }
+          : { status: twitchStatus(), account: { state: 'signed_out' }, outcome: 'cancelled' }
+      },
+    }, undefined, 'public', compact ? { framed: { openPage: vi.fn() } } : {})
+    try {
+      const first = () => view.host.querySelector('.pulse-supporter-column > :first-child')!
+      expect(first().querySelector('[data-twitch-signin]')).toBeTruthy()
+      await view.click('Continue with Twitch')
+      expect(first().textContent).toContain('Sign-in was cancelled')
+      await view.click('Continue with Twitch')
+      expect(first().textContent).toContain('Signed in with Twitch as PulseViewer')
+      expect(view.host.querySelectorAll('[data-twitch-signin]')).toHaveLength(0)
+      expect(view.calls('SUPPORTER_BILLING', 'checkout')).toBe(0)
+    } finally { view.cleanup() }
+  })
+
+  it('offers a single Twitch sign-in in compact settings, with a retry after cancellation', async () => {
+    const view = await mount({
+      account: () => ({ state: 'signed_out' }),
+      entitlement: () => ({ state: 'not_linked' }),
+      twitch: message => ({ status: twitchStatus(), account: { state: 'signed_out' }, ...(message.action === 'sign_in' ? { outcome: 'cancelled' as const } : {}) }),
+    }, undefined, 'public', { framed: { openPage: vi.fn() } })
+    try {
+      expect(view.host.querySelectorAll('[data-twitch-signin]')).toHaveLength(1)
+      await view.click('Continue with Twitch')
+      expect(view.sendMessage).toHaveBeenCalledWith({ type: 'TWITCH_SIGN_IN', action: 'sign_in', mode: 'interactive' })
+      expect(view.text()).toContain('Sign-in was cancelled')
+      expect(view.buttons()).toContain('Continue with Twitch')
+      expect(view.buttons()).not.toContain('Become a Supporter')
+      expect(view.host.querySelector('[data-row="account"]')).toBeNull()
+    } finally { view.cleanup() }
+  })
+
   it.each(['tester', 'public'] as const)('signs out to Continue with Twitch, with no device link (%s)', async stage => {
     const view = await mount({ account: () => ({ state: 'signed_out' }), entitlement: () => ({ state: 'not_linked' }), twitch: () => ({ status: twitchStatus(), account: { state: 'signed_out' } }) }, undefined, stage)
     try {
@@ -1647,6 +1684,7 @@ describe('Continue with Twitch (tester and public stages)', () => {
       await view.click('Continue with Twitch')
       expect(view.state()).toBe('signed-out')
       // A failed sign-in that never reached the worker changed nothing to re-read.
+      expect(view.host.querySelector('[data-account-notice]')?.textContent).toBeTruthy()
       expect(view.calls('SUPPORTER_ENTITLEMENT')).toBe(outcome === 'unreachable' ? before : before + 1)
       expect(seen.at(-1)).toEqual({ state: 'not_linked' })
     } finally { view.cleanup() }

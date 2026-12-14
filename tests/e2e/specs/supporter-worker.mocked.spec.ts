@@ -1,4 +1,5 @@
 import { test, expect } from '../helpers/testFixtures.ts'
+import { EARLY_ACCESS, OFFER_LINE } from '../helpers/earlyAccess.ts'
 import { openTwitchChannel } from '../helpers/mockTwitch.ts'
 
 test('packaged worker stores a link privately and returns only the human code', async ({ extension, prepare }) => {
@@ -42,7 +43,12 @@ test('Twitch content scripts cannot invoke the account transport', async ({ exte
     }) })
     return results[0]?.result
   })
-  expect(response).toEqual({ account: { error: 'unauthorized_sender' }, entitlement: { error: 'unauthorized_sender' }, equip: { error: 'unauthorized_sender' }, checkout: { error: 'unauthorized_sender' }, restore: { error: 'unauthorized_sender' }, devices: { error: 'unauthorized_sender' }, appearance: { type: 'SUPPORTER_APPEARANCE', finish: null, validForMs: 0 } })
+  // A Twitch tab may read only the appearance. During early access it lends the looks in this profile's
+  // default paint, with no crest and nothing of the account.
+  const appearance = EARLY_ACCESS
+    ? { type: 'SUPPORTER_APPEARANCE', finish: null, validForMs: 60_000, paint: { wave: 'smooth', sheen: 'sweep' }, perks: true, early: true }
+    : { type: 'SUPPORTER_APPEARANCE', finish: null, validForMs: 0 }
+  expect(response).toEqual({ account: { error: 'unauthorized_sender' }, entitlement: { error: 'unauthorized_sender' }, equip: { error: 'unauthorized_sender' }, checkout: { error: 'unauthorized_sender' }, restore: { error: 'unauthorized_sender' }, devices: { error: 'unauthorized_sender' }, appearance })
 })
 
 test('packaged disconnect keeps private retry authority across settings reload', async ({ extension, prepare }) => {
@@ -76,7 +82,7 @@ test('packaged disconnect keeps private retry authority across settings reload',
   // kept hidden in the page, reads signed-out.
   await expect(extension.page.locator('[data-journey-state="signed-out"]')).toBeAttached()
   // A (1 Dec): the banner is always there; with nothing on sale it says so once, and no member card.
-  await expect(extension.page.locator('[data-supporter-card="offer"] .pulse-supporter-stage-status')).toHaveText('Supporter isn\'t on sale yet. You can try every look now.')
+  await expect(extension.page.locator('[data-supporter-card="offer"] .pulse-supporter-stage-status')).toHaveText(OFFER_LINE)
   await expect(extension.page.locator('[data-supporter-card="member"]')).toHaveCount(0)
 })
 

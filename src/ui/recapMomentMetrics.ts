@@ -4,6 +4,7 @@ import {
   type LiveHeatReason,
 } from '@streampulse/pulse-core'
 import type { ExtensionEmote, ExtensionPeak, ExtensionRollup, PulseRecapMoment } from '../shared/messages.ts'
+import { momentReactions } from './mostReacted.ts'
 import { resolveRecapEmotes } from './recapEmotes.ts'
 
 export function rollupEmoteCount(rollup: ExtensionRollup | null | undefined): number {
@@ -159,14 +160,17 @@ export function recapMomentToLiveHeatPoint(
   rollups: ExtensionRollup[] = [],
   peaks?: ExtensionPeak[],
 ): LiveHeatPoint {
-  const reasonCode = moment.reasons[0] ?? 'manual'
+  const reasonCode = moment.reasons?.[0] ?? 'manual'
   const peak = peakAtOffset(peaks, moment.offsetSeconds)
   const rollup = rollupAtOffset(rollups, moment.offsetSeconds)
-  let resolvedEmotes = resolveRecapEmotes(moment.topEmotes ?? [], catalog)
-  if (resolvedEmotes.length === 0) {
-    const fallbackEmotes = peak?.topEmotes ?? rollup?.topEmotes ?? []
-    resolvedEmotes = fallbackEmotes.filter(emote => emote.name).slice(0, 3)
-  }
+  // Some replays send only the leading face on the moment, but more on
+  // its peak and minute. Never borrow a neighbouring minute's reactions.
+  const sameMinute = (offset: number) => Math.floor(offset / 60) === Math.floor(moment.offsetSeconds / 60)
+  const resolvedEmotes = momentReactions(
+    resolveRecapEmotes(moment.topEmotes ?? [], catalog),
+    peak && sameMinute(peak.offsetSeconds) ? peak.topEmotes : undefined,
+    rollup && sameMinute(rollup.offsetSeconds) ? rollup.topEmotes : undefined,
+  )
   const metrics = resolveRecapMomentMetrics(moment, rollups, peaks)
   const viewerDelta = viewerDeltaAtOffset(rollups, moment.offsetSeconds)
   const minuteTs = startedAt

@@ -145,12 +145,14 @@ function syncSoon(scope: string, accountId: string, delayMs = 20_000) {
   syncTimer = setTimeout(() => { void syncHistoryNow(scope, accountId).catch(() => undefined) }, delayMs)
 }
 const privateBrowsing = (sender: chrome.runtime.MessageSender) => !!(sender.tab?.incognito || chrome.extension?.inIncognitoContext)
+/** A private window keeps no bookmarks: the panel lists none there, and a save or remove sends nothing. */
+const PRIVATE_NO_BOOKMARKS = 'private_window_no_bookmarks'
 /**
  * Twitch-page bookmark requests while no account is linked: kept in this
  * worker's database, never sent over the network. Resolves null when the
  * hosted path owns the request (a linked account, including one waiting on
- * renewal, or private browsing where nothing may persist), so the caller keeps
- * that path exactly as before.
+ * renewal), so the caller keeps that path exactly as before. Callers refuse a
+ * private window first; it resolves null there too, so nothing is kept.
  * Each read or write is one IndexedDB transaction, so it needs no queue slot.
  */
 export async function handleDeviceBookmarks(message: ListBookmarksMessage | SaveBookmarkMessage, sender: chrome.runtime.MessageSender): Promise<BackgroundResponse | null> {
@@ -183,9 +185,10 @@ export async function handleDeviceBookmarks(message: ListBookmarksMessage | Save
  * first: the list the page may already read and save to. A save kept on this
  * device leaves this database; an account's leaves the account, and its local
  * note goes with it, as an unsave in My Moments does. Undo can bring that note
- * back for a short while (restoreRemovedNote).
+ * back for a short while (restoreRemovedNote). A private window removes none.
  */
 export async function removePanelBookmark(message: RemoveBookmarkMessage, sender: chrome.runtime.MessageSender): Promise<BackgroundResponse> {
+  if (privateBrowsing(sender)) throw new Error(PRIVATE_NO_BOOKMARKS)
   const belongs = (b: PulseBookmark) => b.id === message.id && b.login === message.login
     && (message.streamId ? b.streamId === message.streamId : !!message.vodId && b.vodId === message.vodId)
   const { scope, held } = await resolveScope()
@@ -197,7 +200,7 @@ export async function removePanelBookmark(message: RemoveBookmarkMessage, sender
     delete notes[message.id]
     return { ...data, notes }
   }
-  if (!privateBrowsing(sender) && !held && !account) {
+  if (!held && !account) {
     await personalTransaction(scope, data => {
       removed = data.bookmarks.find(belongs)
       return removed ? { ...dropNote(data), bookmarks: data.bookmarks.filter(b => b.id !== message.id) } : data
@@ -220,7 +223,7 @@ export async function removePanelBookmark(message: RemoveBookmarkMessage, sender
   if (!removed) throw new Error('bookmark_not_found')
   // Pinned to the account the scope named, so a switch mid-way fails instead of reaching the next one.
   await deletePulseBookmark(message.id, undefined, account)
-  if (account && !privateBrowsing(sender)) {
+  if (account) {
     await personalTransaction(scope, data => {
       if (!(message.id in data.notes) && !data.replayDeltas?.[message.id] && !data.saveGames?.[message.id]) return data
       const replayDeltas = { ...data.replayDeltas }
@@ -294,10 +297,23 @@ export function announceMyMomentsChanged(): void {
   void Promise.resolve().then(() => chrome.runtime.sendMessage({ type: MY_MOMENTS_CHANGED })).catch(() => undefined)
 }
 /**
+ * The Twitch panel's list: this device's saves, or the linked account's. A
+ * private window keeps no bookmarks, so it lists none and asks no account.
+ */
+export async function listPanelBookmarks(message: ListBookmarksMessage, sender: chrome.runtime.MessageSender): Promise<BackgroundResponse> {
+  if (privateBrowsing(sender)) return { type: 'BOOKMARKS', items: [] }
+  const device = await handleDeviceBookmarks(message, sender)
+  if (device) return device
+  const page = await fetchPulseBookmarks({ login: message.login, streamId: message.streamId, vodId: message.vodId, limit: message.limit, cursor: message.cursor })
+  return { type: 'BOOKMARKS', ...await withKeptGames(page, sender) }
+}
+/**
  * The Twitch panel's save: on this device, or to the linked account. An open
  * My Moments page hears about it. The picture is asked for after the reply.
+ * A private window saves nothing, here or to an account.
  */
 export async function savePanelBookmark(message: SaveBookmarkMessage, sender: chrome.runtime.MessageSender): Promise<BackgroundResponse> {
+  if (privateBrowsing(sender)) throw new Error(PRIVATE_NO_BOOKMARKS)
   const device = await handleDeviceBookmarks(message, sender)
   const saved = device ?? { type: 'BOOKMARK', item: await createPulseBookmark(message.bookmark) } satisfies BackgroundResponse
   if (message.restoreOf && 'item' in saved) await restoreRemovedNote(message.restoreOf, saved.item, sender)
@@ -702,7 +718,11 @@ export function handleMyMoments(message: MyMomentsRequest, sender: chrome.runtim
         }
         await personalTransaction(scope, data => command.kind === 'clear-history'
           ? { ...data, epoch: Math.max(Date.now(), data.epoch + 1), history: [], ...(data.accountSync ? { accountSync: { ...data.accountSync, pending: [] } } : {}) }
-          : { ...data, epoch: Math.max(Date.now(), data.epoch + 1), preferences: command.value,
+          : { ...data, preferences: command.value,
+            // Only a consent change invalidates an in-flight visit. recordWatched
+            // applies the current retention window when playback qualifies.
+            epoch: data.preferences.captureHistory === command.value.captureHistory
+              ? data.epoch : Math.max(Date.now(), data.epoch + 1),
             history: data.history.map(m => ({ ...m, historyExpiresAt: Math.min(m.historyExpiresAt!, m.jumpedAt! + command.value.retentionDays * 86400000) })) })
         // History this browser kept before signing in goes too, or Sign out would bring it back.
         if (command.kind === 'clear-history' && account) {

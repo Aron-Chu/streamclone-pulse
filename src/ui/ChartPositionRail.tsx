@@ -1,3 +1,4 @@
+import { t } from './uiText.ts'
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react'
 import { formatMomentOffset } from '@streampulse/pulse-core'
@@ -557,7 +558,7 @@ export const ChartPositionRail = memo(function ChartPositionRail({
             data-chart-rail-selection-marker="true"
             data-chart-rail-selection-offscreen={selectedInViewport ? 'false' : 'true'}
             aria-hidden
-            title="Selected minute"
+            title={t('Selected minute')}
             style={{ ...styles.selectionMarker, left: `${selectedMarkerPercent}%` }}
           />
         ) : null}

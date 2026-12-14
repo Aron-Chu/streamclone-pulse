@@ -9,6 +9,8 @@
  * The crest follows the support-period count the server reports, so a client
  * cannot raise its own tenure.
  */
+import { chorusGlyph, BRAND_TILE, svgCssUrl } from './brandPeak.ts'
+
 export type SupporterWave = 'smooth' | 'ripple' | 'chrome' | 'aurora'
 export type SupporterSheen = 'sweep' | 'glint' | 'pulse' | 'none'
 export interface SupporterPaintStyle { wave: SupporterWave; sheen: SupporterSheen }
@@ -69,14 +71,13 @@ export const SUPPORTER_CREST_GEMS: Record<SupporterTenure, { edge: string; point
 
 export const SUPPORTER_CREST_PULSE_PATH = 'M4.5 10 H6.5 L8 6 L10 11.5 L11.5 8 L13.5 10'
 
-/** The crest as a CSS `url()` value, so the header can show it with no script. */
+/** Chorus side colour per tenure: new, 3, 6, 12 and 24 months. */
+export const SUPPORTER_CREST_LINES = ['#2dd4bf', '#59d9ff', '#cc9cff', '#ffe16b', '#ff85be'] as const
+
+/** Chat and the panel share Chorus with tenure-coloured sides and a gold rim at 24 months. */
 export function supporterCrestCssUrl(tenure: SupporterTenure): string {
-  const gem = SUPPORTER_CREST_GEMS[tenure]
-  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'>`
-    + `<polygon points='${gem.points}' fill='#08080a' stroke='${gem.edge}' stroke-width='1.5' stroke-linejoin='round'/>`
-    + (gem.crown ? `<path d='${gem.crown}' fill='none' stroke='#ffe8a6' stroke-width='1.1' stroke-linejoin='round' stroke-linecap='round'/>` : '')
-    + `<path d='${gem.rank}' fill='none' stroke='${gem.edge}' stroke-width='1.5' stroke-linecap='round'/>`
-    + `<path d='${SUPPORTER_CREST_PULSE_PATH}' fill='none' stroke='#fff' stroke-width='1.75' stroke-linejoin='round' stroke-linecap='round'/>`
-    + `</svg>`
-  return `url("data:image/svg+xml,${svg.replace(/#/g, '%23').replace(/</g, '%3C').replace(/>/g, '%3E')}")`
+  const t = Math.max(0, SUPPORTER_TENURES.findIndex(option => option.id === tenure))
+  const rim = t === 4 ? '#ffe16b' : t ? SUPPORTER_CREST_LINES[t] : '#3a4048'
+  return svgCssUrl(`${BRAND_TILE}<rect x='1.75' y='1.75' width='60.5' height='60.5' rx='12.5' fill='none' stroke='${rim}' stroke-width='3.5'/>`
+    + chorusGlyph(SUPPORTER_CREST_LINES[t]))
 }

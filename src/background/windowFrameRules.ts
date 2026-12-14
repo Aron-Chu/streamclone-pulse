@@ -1,4 +1,5 @@
 import type { BackgroundRequest } from '../shared/messages.ts'
+import type { WindowFrameKind } from './pulseBroadcastTargets.ts'
 import type { MyMomentsRequest } from '../shared/myMoments.ts'
 import { NOTE_LIMIT, type LibraryPreferences } from '../ui/library/model.ts'
 
@@ -69,6 +70,36 @@ export function supporterFrameMayRun(message: BackgroundRequest): boolean {
     default:
       return false
   }
+}
+
+/**
+ * What the Settings window's framed In chat page (src/windowFrame/
+ * InChatFramePage.tsx, board widgets-clip round 2 ★7A) may ask, past its
+ * message list (WINDOW_FRAME_IN_CHAT_MESSAGES): reading membership, and Seen
+ * in chat's read, on and off. Turning on still runs the consent step and
+ * Twitch's own window, and the page first checks that the browser reports it
+ * fully in view and uncovered (visibilityGuard.ts). The wave change and
+ * everything else stay with the StreamPulse page and Your look.
+ */
+export function inChatFrameMayRun(message: BackgroundRequest): boolean {
+  switch (message.type) {
+    case 'SUPPORTER_CHAT_BADGE':
+      return message.action === 'status' || message.action === 'on' || message.action === 'off'
+    case 'SUPPORTER_ENTITLEMENT':
+    case 'OPEN_SETTINGS_HOST':
+      return true
+    default:
+      return false
+  }
+}
+
+/**
+ * Past the message lists, what the sender may run: the framed Supporter and
+ * In chat pages only their actions above; everyone else as the lists say
+ * (My Moments' frame is narrowed where its handler reads what this browser keeps).
+ */
+export function framedPageMayRun(frame: WindowFrameKind | null, message: BackgroundRequest): boolean {
+  return frame === 'supporter' ? supporterFrameMayRun(message) : frame === 'in-chat' ? inChatFrameMayRun(message) : true
 }
 
 /** The worker's answer when the frame asks for something it may not do; the frame offers the StreamPulse page instead. */

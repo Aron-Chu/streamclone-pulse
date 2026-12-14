@@ -437,7 +437,7 @@ Canonical contracts: [`contracts/`](./contracts/README.md) (PostHog named as RPR
 
 ### R18 — Release and reproducibility (partial — store packaging landed; upload RPR-9)
 
-1. Store manifests contain **no** localhost permission; development manifests may include `localhost:8081`. Manifest splitting + store ZIP validation landed under RPR-2 (`e13a74e`); upload remains RPR-9 (public-source cutover complete; store release pending).
+1. Store manifests contain **no** localhost permission; development manifests may include `localhost:8081`. Manifest splitting + store ZIP validation landed under RPR-2 (`e13a74e`). RPR-9 still requires owner approval for each new store upload.
 2. Package validation rejects source maps, env/secrets, absolute/sibling paths, out-of-repo `file:` deps, remote executable code, and local origins in store artifacts.
 3. Portal production scanning rejects `localhost` / `127.0.0.1` on every port (including 8081) in shipped JS/HTML.
 4. Local and remote CI must pass on the **same** SHA before store upload or visibility conversion. Workflow runs that execute no jobs do not count as green.

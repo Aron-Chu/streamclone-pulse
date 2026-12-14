@@ -2,7 +2,7 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { chatSpeed, createSpikeDetector, readEmote, readLines, seedChatSpeed, subscribeChatSpeed } from '../src/content/chatSpeed.ts'
+import { chatSpeed, createSpikeDetector, readEmote, readLines, seedChatSpeed, subscribeChatSeconds, subscribeChatSpeed } from '../src/content/chatSpeed.ts'
 import { PulseBannerBackdrop } from '../src/ui/PulseBanner.tsx'
 import { spikeLead, useSpikeNote } from '../src/ui/useChatSpeed.ts'
 import { DEFAULT_PULSE_BANNER, addSpikeTally, getSpikeTally, normalizePulseSpikeEmotes, setPulseSpikeEmote } from '../src/shared/storage.ts'
@@ -153,6 +153,18 @@ describe('watching one channel at a time', () => {
     next()
   })
 
+  it('hands each second the lines it read, in order, for Chant now (widget-ideas ★N3)', async () => {
+    const got: Element[][] = []
+    const stop = subscribeChatSeconds('delta', second => got.push(second.added ?? []))
+    vi.advanceTimersByTime(1000)
+    list().append(line('first', 'seventv-message'), line('second', 'seventv-message'))
+    await Promise.resolve()
+    vi.advanceTimersByTime(1000)
+    vi.advanceTimersByTime(1000)
+    expect(got.map(nodes => nodes.map(node => node.textContent))).toEqual([[], ['first', 'second'], []])
+    stop()
+  })
+
   it('does not count lines Twitch piles up while the tab is hidden', async () => {
     const stop = subscribeChatSpeed('gamma', () => {}, document)
     seedChatSpeed(1)
@@ -199,7 +211,7 @@ describe('watching one channel at a time', () => {
     seedChatSpeed(1)
     await act(async () => root.render(<>
       <PulseBannerBackdrop value={{ ...DEFAULT_PULSE_BANNER, mode: 'off' }} perks chat="epsilon" celebrate={{ emote: 'KEKW', kind: 'rain' }} />
-      <PulseBannerBackdrop value={{ ...DEFAULT_PULSE_BANNER, mode: 'rain' }} perks={false} chat="epsilon" celebrate={{ emote: 'KEKW', kind: 'rain' }} />
+      <PulseBannerBackdrop value={{ ...DEFAULT_PULSE_BANNER, mode: 'afterglow' }} perks={false} chat="epsilon" celebrate={{ emote: 'KEKW', kind: 'rain' }} />
     </>))
     seedChatSpeed(1)
     const kekw = `<img class="seventv-chat-emote" alt="KEKW" src="${KEKW}">`

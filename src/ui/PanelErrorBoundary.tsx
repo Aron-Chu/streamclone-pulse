@@ -1,3 +1,5 @@
+import { t } from './uiText.ts'
+import { FeedbackButton } from './FeedbackButton.tsx'
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { requestExtensionErrorShownAnalytics } from '../shared/extensionAnalytics.ts'
 import { EXTENSION_DIAGNOSTICS_INGEST_ENABLED } from '../shared/diagnosticsConsent.ts'
@@ -6,7 +8,35 @@ import {
   emitExtensionDiagnostic,
   framesFromErrorStack,
 } from '../shared/extensionDiagnostics.ts'
-import { theme } from './theme.ts'
+
+export const reloadPage = (): void => window.location.reload()
+export const ReloadButton = () => <button type="button" className="pulse-primary-btn" onClick={reloadPage}>{t('Reload page')}</button>
+
+/**
+ * The panel's wait and error card (board :16411): a calm 15 px title with its
+ * icon and the text in one alert, then what sits under them (a countdown stays
+ * outside the alert, so it isn't read out every second), then the buttons.
+ * The icon is a CSS mask in shadow.css, by tone: amber warning by default, `i`
+ * violet reload, `e` red cross.
+ */
+export function StateCard({ tone, title, text, after, children }: {
+  tone?: 'i' | 'e'
+  title: string
+  text: string
+  after?: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <section className="pulse-error-block">
+      <div role="alert">
+        <h2 className="pulse-error-title" data-i={tone}>{title}</h2>
+        <p className="pulse-state-text">{text}</p>
+      </div>
+      {after}
+      <div className="pulse-footer-actions">{children}</div>
+    </section>
+  )
+}
 
 interface PanelErrorBoundaryProps {
   children: ReactNode
@@ -44,26 +74,18 @@ export class PanelErrorBoundary extends Component<PanelErrorBoundaryProps, Panel
     if (this.state.hasError) {
       // The error class goes to diagnostics above, never into viewer copy.
       return (
-        <section style={styles.block} data-testid="pulse-panel-error">
-          <h2 style={styles.title}>Pulse panel error</h2>
-          <p style={styles.text}>Something went wrong rendering this panel.</p>
-          <p style={styles.hint}>Reload the Twitch tab. If this persists, use Send feedback in settings.</p>
-        </section>
+        <div data-testid="pulse-panel-error">
+          <StateCard
+            tone="e"
+            title="Pulse couldn’t draw this panel"
+            text="Reload this tab to try again."
+          >
+            <ReloadButton />
+            <FeedbackButton area="panel" />
+          </StateCard>
+        </div>
       )
     }
     return this.props.children
   }
-}
-
-const styles = {
-  block: {
-    padding: 12,
-    background: theme.panelElevated,
-    border: `1px solid ${theme.border}`,
-    borderRadius: 10,
-    margin: 10,
-  },
-  title: { fontSize: 14, fontWeight: 800, margin: '0 0 6px' },
-  text: { fontSize: 12, color: theme.textSecondary, margin: '0 0 8px', wordBreak: 'break-word' as const },
-  hint: { fontSize: 11, color: theme.textMuted, margin: 0 },
 }

@@ -32,7 +32,23 @@ These are configuration, not code changes. None of them is committed to the repo
 
 Both `VITE_*` values are read at build time (Vite inlines them) and also by the prerender step, so set
 them in the environment of the whole `pages:deploy:prod` run. Changing either needs a site rebuild,
-never an extension release: the extension only links to `/feedback` (Send feedback) and `/discord`.
+independent of the native feedback form. The extension links to `/discord`.
+
+## Native extension feedback
+
+The extension worker posts a UUID, category, selected area and message to
+`/v1/extension/feedback`. A reply address and basic technical details (extension
+version, browser family, OS family) require separate opt-ins. No chat, account
+identifiers, channel, page URL or exception text are collected automatically.
+
+The backend requires `PULSE_EXTENSION_FEEDBACK_ENABLED`, a verified team recipient
+in `PULSE_EXTENSION_FEEDBACK_TO`, `RESEND_API_KEY_FILE` or `RESEND_API_KEY`, trusted
+client resolution and Redis. Missing configuration leaves sending unavailable.
+Defaults limit submissions to three per client per ten minutes and 80 total per day.
+Resend receives a plain-text email. Only a provider receipt returns success.
+Retrying an unchanged draft uses the same provider idempotency key. This route
+does not use the portal outbox. Confirm actual inbox delivery and review the
+disclosures before release.
 
 ## Fail-closed defaults
 
@@ -69,7 +85,7 @@ contract freeze (this docs set)
 | RPR-5 | Implementation complete; activation pending; flags off |
 | RPR-7 | Clean public export + truthful contacts/PVR |
 | RPR-8 | Active ruleset + owner recovery procedure |
-| RPR-9 | Public-source cutover complete; **store release pending** |
+| RPR-9 | Public source and 0.3.0 are live. The next upload needs owner approval. |
 
 ## Explicit non-goals of this freeze
 

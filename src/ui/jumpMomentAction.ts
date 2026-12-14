@@ -1,5 +1,5 @@
 /** What a Jump did, said where it was pressed: under the card's buttons, or on the dock's second line (U). */
-/** A note that is not ok (the Jump failed) offers Open Analytics after its text. */
+/** A note that is not ok (the Jump failed) offers Open in the Hub after its text. */
 export interface JumpNote { ok: boolean; text: string }
 /** A Jump handler's answer: the note to show, or nothing (it opened Analytics, or another Jump is running). */
 export type JumpResult = Promise<JumpNote | null> | void

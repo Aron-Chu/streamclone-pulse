@@ -38,6 +38,8 @@ export async function rememberVodAnalyticsBridge(input: {
   login: string
   streamId?: string
 }): Promise<void> {
+  // A private window shares storage.local with the normal one: what is watched there is never written.
+  if (globalThis.chrome?.extension?.inIncognitoContext) return
   const vodId = input.vodId.trim()
   const login = input.login.trim().toLowerCase()
   if (!vodId || !login || login.startsWith('__vod__:')) return

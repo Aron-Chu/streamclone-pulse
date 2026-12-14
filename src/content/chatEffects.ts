@@ -1,15 +1,21 @@
-import { CHAT_EFFECTS_KEY, DEFAULT_CHAT_EFFECTS } from '../shared/chatEffects.ts'
+import { CHAT_EFFECTS_KEY, chatEffectsMode, type ChatEffectsMode } from '../shared/chatEffects.ts'
 import { CHAT_EFFECTS_STYLE_ID, ChatEffectsDecorator } from './chatEffectsDom.ts'
+import { ChatEffectsPicker } from './chatEffectsPicker.ts'
+import { ChatEffectsPreview } from './chatEffectsPreview.ts'
 
 /**
  * content/chat-effects.js: chat effects (`gold:wave: hi`), built on its own by
  * vite.chatEffects.config.ts so it never counts against content/twitch.js's
  * size budget. The worker registers it for Twitch pages while the viewer's
- * "Show chat effects" setting is on (src/background/chatEffectsRuntime.ts).
+ * "Chat effects" setting is All or Colours only (src/background/chatEffectsRuntime.ts).
  *
  * It only reads Twitch's chat DOM on this computer and adds its own nodes: no
  * messages to the worker, no Twitch GQL, cookies or storage, and nothing is
- * ever sent anywhere.
+ * ever sent anywhere. That includes the chat box: while you type a message
+ * with an effect word, it reads the box to show a preview above it, and it
+ * never stops a key or keeps what you typed. It writes to the box only when
+ * you pick an effect from its FX button (the words go at the start); nothing
+ * is sent until you press Enter.
  */
 
 /** A decorator left behind by a reloaded extension notices within this and removes itself. */
@@ -32,25 +38,34 @@ function runtimeAlive(): boolean {
 
 function start(): ChatEffectsInstance {
   const decorator = new ChatEffectsDecorator(document)
+  const preview = new ChatEffectsPreview(document)
+  const picker = new ChatEffectsPicker(document, preview)
   // An orphaned decorator from before an extension reload may still be on the
   // page; once it has removed itself (and everything it added), look again.
   const orphan = document.getElementById(CHAT_EFFECTS_STYLE_ID) !== null
   let dead = false
   let revision = 0
 
-  const apply = (enabled: boolean) => {
+  const apply = (mode: ChatEffectsMode) => {
     if (dead) return
-    if (enabled) decorator.start()
-    else decorator.stop()
+    if (mode === 'off') {
+      decorator.stop()
+      picker.stop()
+      preview.stop()
+    } else {
+      decorator.start(mode === 'all')
+      preview.start(mode === 'all')
+      picker.start(mode === 'all')
+    }
   }
 
   const read = () => {
     const at = revision
     void chrome.storage.sync.get(CHAT_EFFECTS_KEY).then(settings => {
-      if (revision === at) apply((settings[CHAT_EFFECTS_KEY] ?? DEFAULT_CHAT_EFFECTS) !== false)
+      if (revision === at) apply(chatEffectsMode(settings[CHAT_EFFECTS_KEY]))
     }).catch(() => {
       if (!runtimeAlive()) teardown()
-      else if (revision === at) apply(DEFAULT_CHAT_EFFECTS)
+      else if (revision === at) apply('all')
     })
   }
 
@@ -60,12 +75,14 @@ function start(): ChatEffectsInstance {
   const onStorage = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
     if (area !== 'sync' || !(CHAT_EFFECTS_KEY in changes)) return
     revision += 1
-    apply(changes[CHAT_EFFECTS_KEY].newValue !== false)
+    apply(chatEffectsMode(changes[CHAT_EFFECTS_KEY].newValue))
   }
 
   function teardown() {
     dead = true
     decorator.stop()
+    picker.stop()
+    preview.stop()
     clearInterval(timer)
     try { chrome.storage.onChanged.removeListener(onStorage) } catch { /* context gone */ }
     if (globalThis.__pulseChatEffects === instance) globalThis.__pulseChatEffects = undefined

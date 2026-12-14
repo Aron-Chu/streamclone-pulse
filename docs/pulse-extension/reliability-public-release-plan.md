@@ -1,6 +1,6 @@
 # StreamPulse — Reliability, Public Release, and Repository Governance
 
-**Status:** Phase 0–2 **complete**. **RPR-3/4/5** are **implementation complete; activation pending** (flags stay off). **RPR-6** is **complete**. **RPR-7** clean public export is **complete**. **RPR-8** ruleset is **active** (recovery: [`ruleset-recovery.md`](./ruleset-recovery.md)). **RPR-9** public-source cutover is **complete**; **store release pending**. Do **not** claim activation or store upload. Verified public mailbox: **`privacy@streampulse.stream` only**. Security reports: GitHub **Private Vulnerability Reporting** (enabled).  
+**Status:** Phase 0–2 **complete**. **RPR-3/4/5** are **implementation complete; activation pending** (flags stay off). **RPR-6** is **complete**. **RPR-7** clean public export is **complete**. **RPR-8** ruleset is **active** (recovery: [`ruleset-recovery.md`](./ruleset-recovery.md)). **RPR-9** public-source cutover is **complete**. The stores list 0.3.0. Activation and the next upload each require separate approval. Verified public mailbox: **`privacy@streampulse.stream` only**. Security reports: GitHub **Private Vulnerability Reporting** (enabled).
 **Canonical execution plan** for the reliability / public-release / governance program.  
 Companion ledgers: [`tasks.md`](./tasks.md) (`RPR-*`), [`requirements.md`](./requirements.md) (R14–R18 for new gates; **R13 remains Emote metadata readiness**), [`design.md`](./design.md), [`release.md`](./release.md).
 
@@ -115,7 +115,7 @@ No public visibility or store submission until:
 | RPR-6 | Pulse-owned public packages | **complete** |
 | RPR-7 | Governance + clean public export | **complete** (see cutover evidence) |
 | RPR-8 | Ruleset + break-glass | **active** ([`ruleset-recovery.md`](./ruleset-recovery.md)) |
-| RPR-9 | Publication / store gates | **public-source cutover complete; store release pending** |
+| RPR-9 | Publication / store gates | Public source and 0.3.0 are live. The next upload requires owner approval. |
 
 ### CI fork / private-package limitation (removed by RPR-6 source ownership)
 
@@ -148,7 +148,7 @@ NOTICE/LICENSE distribution, `test:packages` CI, clean-checkout proof).
 - Dedicated product-support mailbox (or explicit owner decision to keep interim policy)
 - Dedicated `security@` mailbox (PVR is enabled; mailbox still unverified)
 - CWS publisher-console Support URL confirmation (`https://streampulse.stream/support`)
-- Store upload (RPR-9 remaining) — visibility conversion is **done**
+- Separate owner approval for each new store upload (RPR-9)
 
 ---
 

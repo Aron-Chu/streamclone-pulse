@@ -93,10 +93,11 @@ function peakTopEmotesToLiveHeatEmotes(
   peak: ExtensionPeakLike,
   catalog: Map<string, LiveHeatCatalogEmote>,
   byName: Map<string, LiveHeatCatalogEmote>,
+  limit: number,
 ): LiveHeatEmote[] {
   return (peak.topEmotes ?? [])
     .filter(emote => emote.name)
-    .slice(0, LIVE_HEAT_MAX_EMOTES)
+    .slice(0, limit)
     .map(emote => {
       const key = emoteCatalogKey(emote)
       const match = catalog.get(key) ?? byName.get(emote.name.toLowerCase())
@@ -128,6 +129,7 @@ export function peaksToLiveHeatPoints(
   peaks: ExtensionPeakLike[],
   startedAt?: string,
   catalogEmotes?: ExtensionEmoteLike[],
+  emoteLimit = LIVE_HEAT_MAX_EMOTES,
 ): LiveHeatPoint[] {
   const catalog = new Map<string, LiveHeatCatalogEmote>(
     (catalogEmotes ?? [])
@@ -141,7 +143,8 @@ export function peaksToLiveHeatPoints(
   )
 
   return peaks.map(peak => {
-    const reasonCode = peak.reasons[0]
+    // A peak sent without its reasons reads as an unnamed one, never a blank panel.
+    const reasonCode = peak.reasons?.[0]
     const reason = peakReasonToLiveHeatReason(reasonCode)
     const reasonLabel = displayMomentReasonLabel(reasonCode ?? '', peak.reasonLabel)
     return {
@@ -159,7 +162,7 @@ export function peaksToLiveHeatPoints(
       // A left-out count is unknown, not a quiet 0. A known one adds no key.
       ...(isCount(peak.chatCount) ? {} : { chatCountUnknown: true }),
       ...(isCount(peak.emoteCount) ? {} : { emoteCountUnknown: true }),
-      topEmotes: peakTopEmotesToLiveHeatEmotes(peak, catalog, byName),
+      topEmotes: peakTopEmotesToLiveHeatEmotes(peak, catalog, byName, emoteLimit),
       collecting: false,
       reactionOnsetOffsetSeconds: peak.reactionOnsetOffsetSeconds,
       reactionApexOffsetSeconds: peak.reactionApexOffsetSeconds,

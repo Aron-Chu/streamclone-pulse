@@ -128,7 +128,9 @@ describe('shared Pulse preferences', () => {
     let saved = false
     await act(async () => { saved = await reset!() })
     expect(saved).toBe(true)
-    expect(localSet).toHaveBeenCalledWith({ panelLayout: { order: ['now', 'chart', 'moments', 'clips', 'streams'], removed: [] } })
+    // The Add sheet's extras (★I2-I6) go back to off.
+    const extras = ['usual', 'range', 'last', 'rising', 'calendar']
+    expect(localSet).toHaveBeenCalledWith({ panelLayout: { order: ['now', 'chart', 'moments', 'clips', 'streams', ...extras], removed: extras } })
   })
 
   it('keeps a load failure on screen in full settings until a later load works, and lets it fade in quick settings', async () => {

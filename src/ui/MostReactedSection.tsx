@@ -1,3 +1,4 @@
+import { t } from './uiText.ts'
 import { useEffect, useId, useMemo, useState } from 'react'
 import type { CSSProperties } from 'react'
 import {
@@ -21,6 +22,7 @@ import { PulseSectionCard } from './PulseSectionCard.tsx'
 import { TopMomentsControls } from './TopMomentsControls.tsx'
 import { TopMomentCard } from './TopMomentCard.tsx'
 import type { JumpResult } from './jumpMomentAction.ts'
+import { useFoldHeight } from './motion/panelMotion.ts'
 
 export interface MostReactedSectionProps {
   payload: PulsePayload
@@ -57,6 +59,8 @@ export function MostReactedSection({
   const heat = resolveMostReactedHeat(payload)
   const [sortMode, setSortMode] = useState<MomentSortMode>('reaction')
   const [listExpanded, setListExpanded] = useState(false)
+  // Show more / Show less eases the list's height (180 ms) instead of jumping.
+  const fold = useFoldHeight<HTMLDivElement>(listExpanded)
   const cardId = useId()
 
   const sortedPoints = useMemo(
@@ -102,7 +106,7 @@ export function MostReactedSection({
   return (
     <PulseSectionCard
       className="pulse-moments-island"
-      title={TOP_MOMENTS_TITLE}
+      title={t(TOP_MOMENTS_TITLE)}
       titleAction={
         <TopMomentsControls
           sortMode={sortMode}
@@ -146,7 +150,7 @@ export function MostReactedSection({
           onClear={() => onPinOffset?.(null)}
           games={payload.games}
         />
-        <div style={styles.momentList} data-pmf-list="true">
+        <div ref={fold.ref} style={styles.momentList} data-pmf-list="true">
           {visiblePoints.map(point => {
             const selected =
               pinnedMomentKey != null && liveHeatPointKey(payload.streamId, point) === pinnedMomentKey
@@ -185,7 +189,10 @@ export function MostReactedSection({
             data-chart-action="true"
             data-most-reacted-expand="true"
             aria-expanded={listExpanded}
-            onClick={demoMode ? undefined : () => setListExpanded(expanded => !expanded)}
+            onClick={demoMode ? undefined : () => {
+              fold.measure()
+              setListExpanded(expanded => !expanded)
+            }}
           >
             <span>
               {listExpanded

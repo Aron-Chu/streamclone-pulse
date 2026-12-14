@@ -3,7 +3,8 @@ import { openTwitchChannel } from '../helpers/mockTwitch.ts'
 import { waitForPulseRoot } from '../helpers/assertions.ts'
 
 // After the gap, My Moments: our own page framed in the window (board settings-roomy, A-lite).
-const SECTIONS = ['Supporter', 'Panel', 'Chart', 'While you watch', 'Chat', 'Privacy & data', 'Updates & help', 'My Moments']
+// In chat sits beside Supporter, with its New tag (board widgets-clip round 2, 7A).
+const SECTIONS = ['Supporter', 'In chat New', 'Panel', 'Chart', 'While you watch', 'Chat', 'Privacy & data', 'Updates & help', 'My Moments']
 
 test('the gear opens the Settings window beside the panel, on Panel with the panel lit, and Esc closes it to the gear', async ({ extension, prepare }, info) => {
   await prepare({ scenario: 'live-ready', twitchKind: 'live', storage: { overlayPlacement: 'sidebar', sidebarTab: 'pulse', overlayMode: 'expanded' } })
@@ -30,8 +31,15 @@ test('the gear opens the Settings window beside the panel, on Panel with the pan
   const box0 = win.locator('.pulse-sw')
   for (const [width, height] of [[1280, 900], [720, 900], [1280, 560]]) {
     await page.setViewportSize({ width, height })
-    // Measured once the opening has finished.
-    await win.evaluate(el => Promise.all(el.getAnimations({ subtree: true }).map(animation => animation.finished)))
+    // A breakpoint can cancel and replace an in-flight transition. Re-read
+    // the current animations until all of the finite transitions have settled.
+    await expect.poll(() => win.evaluate(el => el.getAnimations({ subtree: true })
+      .filter(animation => (animation.pending || animation.playState === 'running')
+        && animation.effect?.getComputedTiming().iterations !== Infinity).length)).toBe(0)
+    // The page moves the panel onto the chat column up to ~650 ms after a resize;
+    // the window follows it. Measured once the panel has settled there.
+    await expect.poll(() => panel.boundingBox().then(shell => shell && shell.x + shell.width), { intervals: [100, 100, 200, 400] }).toBeCloseTo(width, 0)
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
     const box = (await box0.boundingBox())!
     const shell = (await panel.boundingBox())!
     if (shell.x - 12 - 16 >= 600) {
@@ -84,6 +92,21 @@ test('search finds a setting; the first Esc empties it, the next closes the wind
   await root.getByRole('button', { name: 'Open settings', exact: true }).click()
   const win = root.getByRole('dialog', { name: 'StreamPulse settings' })
   const search = win.getByRole('searchbox', { name: 'Search settings' })
+  for (const name of ['Chart', 'Chat', 'Privacy & data', 'Updates & help', 'In chat', 'Supporter']) {
+    const tab = win.getByRole('tab', { name: name === 'In chat' ? 'In chat New' : name, exact: true })
+    await expect(tab).toBeVisible()
+    await search.fill(name.toLowerCase())
+    await expect(win.locator('.pulse-sw-hit').first()).toContainText(name)
+    await search.press('Enter')
+    await expect(tab).toHaveAttribute('aria-selected', 'true')
+    await expect(win.getByRole('button', { name: 'Reset look and layout' })).toHaveCount(0)
+    if (name === 'Chart') {
+      await page.keyboard.press('Enter')
+      await expect(tab).toHaveAttribute('aria-selected', 'true')
+      await expect(win.getByText('Look and layout reset')).toHaveCount(0)
+    }
+    await expect(search).toHaveValue('')
+  }
   await search.fill('guide')
   await expect(win.locator('.pulse-sw-hit')).toHaveCount(1)
   await search.press('Enter')

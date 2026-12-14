@@ -18,31 +18,28 @@ export function displayBackendMode(hostedMode?: boolean): string {
   return 'Mode unknown'
 }
 
+type Sampler = ExtensionHealthResponse['viewerSampling']
+
+/** The settings window needs only the state, not the developer diagnostics. */
+export function viewerSamplingState(sampler?: Sampler): ViewerSamplingSummary['state'] {
+  if (!sampler) return 'unknown'
+  if (!sampler.enabled) return 'off'
+  if (sampler.lastResult === 'error' || sampler.consecutiveFailures > 0) return 'error'
+  return sampler.lastResult === 'empty' || !sampler.lastSampleAt ? 'warming' : 'ok'
+}
+
 /** Aggregate-only health copy; never infers per-channel samples from Helix metadata. */
-export function summarizeViewerSampling(
-  sampler?: ExtensionHealthResponse['viewerSampling'],
-): ViewerSamplingSummary {
-  if (!sampler) {
-    return {
-      state: 'unknown',
-      label: 'Viewer sampling unavailable in this backend build',
-    }
-  }
-  if (!sampler.enabled) {
-    return { state: 'off', label: 'Viewer sampling is off' }
-  }
-  if (sampler.lastResult === 'error' || sampler.consecutiveFailures > 0) {
+export function summarizeViewerSampling(sampler?: Sampler): ViewerSamplingSummary {
+  if (!sampler) return { state: 'unknown', label: 'Viewer sampling unavailable in this backend build' }
+  const state = viewerSamplingState(sampler)
+  if (state === 'off') return { state, label: 'Viewer sampling is off' }
+  if (state === 'error') {
     const suffix = sampler.consecutiveFailures > 0
       ? ` · ${sampler.consecutiveFailures} consecutive failure${sampler.consecutiveFailures === 1 ? '' : 's'}`
       : ''
-    return { state: 'error', label: `Viewer sampler error${suffix}` }
+    return { state, label: `Viewer sampler error${suffix}` }
   }
-  if (sampler.lastResult === 'empty') {
-    return { state: 'warming', label: 'Viewer sampler active · no tracked live streams' }
-  }
-  if (!sampler.lastSampleAt) {
-    return { state: 'warming', label: 'Viewer sampler starting' }
-  }
+  if (state === 'warming') return { state, label: sampler.lastResult === 'empty' ? 'Viewer sampler active · no tracked live streams' : 'Viewer sampler starting' }
   const written = Math.max(0, sampler.streamsWritten)
   const age = sampler.lastSampleAgeSeconds
   const ageLabel = typeof age === 'number' && Number.isFinite(age)

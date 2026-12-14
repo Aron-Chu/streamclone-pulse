@@ -18,6 +18,31 @@ export interface StreamerRow {
   viewers: number
   /** Its latest moment from StreamPulse: the label, when it happened (epoch ms), and its replay when Twitch has one. */
   moment?: { label: string; at: number; href?: string }
+  /** With Twitch connected (★U1): on the list of names added here (its tag reads "added"; Remove, not Hide). */
+  added?: true
+  /** With Twitch connected: a follow hidden from this widget (never unfollowed on Twitch). */
+  hidden?: true
+  /** With Twitch connected: when the stream went live (epoch ms), from Twitch. */
+  startedAt?: number
+}
+
+/** Follows hidden from Your streamers on this device (★U1): logins, newest last. */
+export const YOUR_STREAMERS_HIDDEN_KEY = 'yourStreamersHidden'
+/** Enough for a long follow list; past it, the oldest hide goes. */
+const HIDDEN_MAX = 500
+
+export async function getHiddenFollows(): Promise<string[]> {
+  const raw = (await chrome.storage.local.get(YOUR_STREAMERS_HIDDEN_KEY))[YOUR_STREAMERS_HIDDEN_KEY]
+  const logins = (Array.isArray(raw) ? raw : []).map(value => (typeof value === 'string' ? normalizeLogin(value) : null))
+  return [...new Set(logins.filter((login): login is string => !!login))].slice(-HIDDEN_MAX)
+}
+
+/** Hides a follow from this widget, or shows it again. Twitch is never told. */
+export async function changeHiddenFollows(login: string, hide: boolean): Promise<string[]> {
+  const list = (await getHiddenFollows()).filter(item => item !== login)
+  const next = (hide ? [...list, login] : list).slice(-HIDDEN_MAX)
+  await chrome.storage.local.set({ [YOUR_STREAMERS_HIDDEN_KEY]: next })
+  return next
 }
 
 /** Valid logins in the order they were added (newest last), each once, at most YOUR_STREAMERS_MAX. */
