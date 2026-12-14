@@ -1,11 +1,14 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { t, uiLanguage } from '../uiText.ts'
+import { cloneElement, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from 'react'
 import { trendArrowGlyph, type LiveHeatPoint } from '@streampulse/pulse-core'
 import { subscribeChatSeconds } from '../../content/chatSpeed.ts'
 import { useVodPlayhead, vodPlayheadOffset } from '../../hooks/useVodPlayhead.ts'
 import type { PulsePayload } from '../../shared/messages.ts'
+import type { TopShelf } from '../../shared/panelArrangeContract.ts'
 import type { StreamersProps, StreamersView } from '../../shared/streamersContract.ts'
+import type { TopMoreProps, TopMoreViews } from '../../shared/topMoreContract.ts'
 import { getPanelTop, normalizePanelTop, PANEL_TOP_KEY, setPanelTop } from '../../shared/storage.ts'
-import { TOP_SMALL, TOP_WIDE, type PanelTop, type TopSlotProps, type TopViewers, type TopWidget } from '../../shared/topSlotContract.ts'
+import { TOP_SMALL, TOP_WIDE, type PanelTop, type TopSlotProps, type TopWidget } from '../../shared/topSlotContract.ts'
 import { ChoicePicker } from '../ChoicePicker.tsx'
 import { resolveGameArtCandidates } from '../gameArt.ts'
 import { hostedChunkLoader } from '../hostedChunk.ts'
@@ -15,16 +18,15 @@ import { useReducedMotion } from '../motion/useReducedMotion.ts'
 import { spikeLead } from '../useChatSpeed.ts'
 import { createTube, stillFrame, type Tube, type TubeEmote, type TubeStill } from './emoteTube.ts'
 import {
-  ago, chatLine, emoteRows, isWide, lastFinished, latestSpike, minuteAt, minuteRate, minutesOf, finished, peakIn, pickTop,
-  streamClock, streamLength, streamSeconds, viewersOf, windowRows,
+  ago, climbing, emoteRows, isWide, lastFinished, latestSpike, minuteAt, minutesOf, finished, peakIn, pickTop,
+  streamClock, streamLength, streamSeconds, viewersOf, windowRate, windowRows,
 } from './topSlotModel.ts'
 
 const HOLD_MS = 450
 const SLOP_PX = 6
 const NAMES: Record<TopWidget, string> = {
-  tube: 'Emote tube', top: 'Top emotes', sofar: 'Emotes so far', line: 'Chat line', spike: 'Latest spike', game: 'Now playing', games: 'Games so far', streamers: 'Your streamers',
-  viewers: 'Viewers', vchange: 'Viewer change', peakv: 'Peak viewers', pace: 'Chat pace', chatnow: 'Chat right now', emin: 'Emotes a minute',
-  topnow: 'Top emote now', spikes: 'Spikes so far', clock: 'Stream clock', saves: 'Your saves',
+  tube: 'Emote tube', top: 'Top emotes', spike: 'Latest spike', games: 'Games', across: 'Across Twitch',
+  chatnow: 'Chat right now', topnow: 'Top emote now', peakv: 'Peak viewers', saves: 'Your saves',
 }
 /** The widgets that read this computer's chat a second at a time (the tube reads its own). */
 const CHAT_WIDGETS: readonly TopWidget[] = ['chatnow', 'topnow']
@@ -34,19 +36,27 @@ const WAIT = 'Waiting for the first minute'
 
 const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 })
 const count = (n: number): string => (n >= 10_000 ? compact.format(n) : n.toLocaleString('en-US'))
-const clockTime = (ms: number): string => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 
 let known: PanelTop | undefined
 
 /** The top's pick, kept on this computer; another tab's change reaches this panel too. */
-function usePanelTop(): [PanelTop, (next: PanelTop) => void] {
+function usePanelTop(): [PanelTop, (next: PanelTop) => void, PanelTop | undefined] {
+  const [retry, setRetry] = useState<PanelTop>()
+  const pending = useRef<PanelTop>()
   const [top, setTop] = useState(() => known ?? normalizePanelTop(null))
   useEffect(() => {
     let live = true
-    getPanelTop().then(next => { if (live) setTop(known = next) }, () => undefined)
+    const initial = known
+    getPanelTop().then(next => { if (live && !pending.current && known === initial) setTop(known = next) }, () => undefined)
     const changed = globalThis.chrome?.storage?.onChanged
     const listener = (changes: Record<string, chrome.storage.StorageChange>, area: string): void => {
-      if (area === 'local' && changes[PANEL_TOP_KEY]) setTop(known = normalizePanelTop(changes[PANEL_TOP_KEY].newValue))
+      if (area === 'local' && changes[PANEL_TOP_KEY]) {
+        known = normalizePanelTop(changes[PANEL_TOP_KEY].newValue)
+        if (!pending.current) {
+          setRetry(undefined)
+          setTop(known)
+        }
+      }
     }
     changed?.addListener?.(listener)
     return () => {
@@ -55,9 +65,20 @@ function usePanelTop(): [PanelTop, (next: PanelTop) => void] {
     }
   }, [])
   return [top, next => {
-    setTop(known = next)
-    void setPanelTop(next).catch(() => undefined)
-  }]
+    setTop(pending.current = next)
+    setRetry(undefined)
+    void setPanelTop(next).then(() => {
+      if (pending.current === next) {
+        pending.current = undefined
+        known = next
+      }
+    }, () => {
+      if (pending.current !== next) return
+      pending.current = undefined
+      setTop(known ?? normalizePanelTop(null))
+      setRetry(next)
+    })
+  }, retry]
 }
 
 /** The time now, a fresh value each minute while a widget that shows it is on screen. */
@@ -72,12 +93,13 @@ function useMinute(on: boolean): number {
   return now
 }
 
-export type ChatNow = { perMinute?: number; rows: TubeEmote[]; gone: boolean }
+/** `trace`: Chat right now's last 30 s in 3-second bars, oldest first (topSlotModel.ts windowRate). */
+export type ChatNow = { perMinute?: number; trace?: (number | null)[]; rows: TubeEmote[]; gone: boolean }
 
 /**
  * This computer's chat for Chat right now and Top emote now, while one is on
- * screen: redrawn at most every 5 s. `gone`: chat's list was not read for 3 s,
- * so chat is hidden or popped out.
+ * screen: redrawn at most every 5 s. ★3B: both count the last 30 s. `gone`:
+ * chat's list was not read for 3 s, so chat is hidden or popped out.
  */
 function useChatNow(chat: string | undefined, on: boolean): ChatNow {
   const [state, setState] = useState<ChatNow>({ rows: [], gone: false })
@@ -85,7 +107,7 @@ function useChatNow(chat: string | undefined, on: boolean): ChatNow {
     if (!on || !chat) return
     let drawn = 0
     let gone = 0
-    let recent: { at: number; emotes: TubeEmote[] }[] = []
+    let recent: { at: number; rate: number; emotes: TubeEmote[] }[] = []
     setState({ rows: [], gone: false })
     const arm = (): void => {
       clearTimeout(gone)
@@ -100,10 +122,10 @@ function useChatNow(chat: string | undefined, on: boolean): ChatNow {
     const off = subscribeChatSeconds(chat, second => {
       arm()
       const at = Date.now()
-      recent = [...recent.filter(s => at - s.at <= 30_000), { at, emotes: second.emotes.filter(emote => emote.src) }]
+      recent = [...recent.filter(s => at - s.at <= 30_000), { at, rate: second.perMinute, emotes: second.emotes.filter(emote => emote.src) }]
       if (at - drawn < 5000) return
       drawn = at
-      setState({ perMinute: second.perMinute, rows: windowRows(recent, at), gone: false })
+      setState({ ...windowRate(recent, at), rows: windowRows(recent, at), gone: false })
     })
     return () => {
       off()
@@ -131,65 +153,11 @@ function EmoteStill({ emote, size, title, play }: { emote: TubeEmote; size: numb
   return <span ref={ref} className={moving ? 'pulse-top-emote pulse-animate-in' : 'pulse-top-emote'} style={{ height: size, backgroundImage: moving ? `url(${moving})` : undefined }} title={title} role={title ? 'img' : undefined} aria-label={title} />
 }
 
-/**
- * Top emote now's name, left out on screen when it would cut the count beside it, as the spike's is
- * (the picture before it carries the full name). Checked when the name or that count changes, when
- * the half resizes and when the picture before it loads and widens.
- */
-function FitName({ name, tail }: { name: string; tail: string }) {
-  const ref = useRef<HTMLSpanElement>(null)
-  const fit = (): void => {
-    const el = ref.current
-    if (!el) return
-    el.hidden = false
-    el.hidden = el.scrollWidth > el.clientWidth + 1
-  }
-  // Not on every draw: showing it and reading its width forces a layout. A wider
-  // count narrows the name; other size changes come through the ResizeObserver below.
-  useLayoutEffect(fit, [name, tail])
-  useEffect(() => {
-    if (typeof ResizeObserver === 'undefined') return
-    const watch = new ResizeObserver(fit)
-    const el = ref.current!
-    watch.observe(el.parentElement!)
-    watch.observe(el.previousElementSibling!)
-    return () => watch.disconnect()
-  }, [])
-  return <span ref={ref} className="pulse-top-big pulse-top-name pulse-animate-in">{name}</span>
-}
-
-function ClockGlyph() {
-  return (
-    <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
-      <circle cx="8" cy="8" r="5.75" /><path d="M8 5v3.2l2 1.3" />
-    </svg>
-  )
-}
-
 /** A one-stroke glyph: `peak` (viewers' highest) or `spike` (the chart's spikes). */
 function Glyph({ kind }: { kind: 'peak' | 'spike' }) {
   return (
     <svg className="pulse-top-glyph" data-kind={kind} viewBox="0 0 14 14" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d={kind === 'peak' ? 'M1.5 11.5 5 6l2.5 3 5-6.5M9.5 2.5h3v3' : 'M1.5 10H4l2-6.5 2 8.5 1.6-4.5 1 2.5h1.9'} />
-    </svg>
-  )
-}
-
-/** The Chat line: a still line of chat a minute, with a gap for each minute not recorded. */
-function Spark({ line }: { line: (number | null)[] }) {
-  const counts = line.filter((n): n is number => n != null)
-  const low = Math.min(...counts)
-  const span = Math.max(...counts) - low || 1
-  const y = (n: number): string => (19 - ((n - low) / span) * 16).toFixed(1)
-  let path = ''
-  line.forEach((n, i) => {
-    if (n == null) return
-    const x = ((i / (line.length - 1)) * 100).toFixed(1)
-    path += line[i - 1] == null ? `M${x} ${y(n)}h0` : `L${x} ${y(n)}`
-  })
-  return (
-    <svg className="pulse-top-spark" viewBox="0 0 100 22" preserveAspectRatio="none" aria-hidden="true">
-      <path d={path} /><path className="pulse-top-dot" d={`M100 ${y(counts[counts.length - 1])}h0`} />
     </svg>
   )
 }
@@ -202,11 +170,14 @@ export type Faces = {
   spikes: readonly LiveHeatPoint[]
   onJump?: (point: LiveHeatPoint) => unknown
   chat: ChatNow
+  /** The live channel (Chant now reads its chat). */
+  login?: string
   /** In edit mode the top is one target: its links don't act. */
   editing: boolean
   still: boolean
-  /** Right now's viewer figures (unset: none yet). */
-  viewers?: TopViewers
+  /** Top emotes shows the stream so far, not the last minute (★T1's switch). */
+  sofar: boolean
+  onSofar?: (on: boolean) => void
 }
 /** A widget's face in the top, and the two lines of its gallery tile. */
 type Face = { top: ReactNode; l1: ReactNode; l2: ReactNode }
@@ -233,19 +204,38 @@ const spikeNote = (lead: TubeEmote | undefined, age: string | false): ReactNode 
     </span>
   )
 }
-/** Right now's 5-minute change as it writes it. */
-const signed = (n: number): string => (n ? `${n > 0 ? '+' : '-'}${Math.abs(n).toLocaleString('en-US')}` : '0')
-
 const mut = (text: ReactNode, end?: boolean) => <span className={end ? 'pulse-top-mut pulse-top-end' : 'pulse-top-mut'}>{text}</span>
 const big = (text: ReactNode) => <span className="pulse-top-big">{text}</span>
-const pairs = (rows: TubeEmote[], size: number, format = count) =>
-  rows.map(row => <span key={row.name} className="pulse-top-pair" title={row.name}><EmoteStill emote={row} size={size} /><b>{format(row.n)}</b></span>)
+/** Emote and count, and a small ↑ on one climbing in the last minute (`rise`). */
+const pairs = (rows: TubeEmote[], size: number, format = count, rise?: ReadonlySet<string>) =>
+  rows.map(row => <span key={row.name} className="pulse-top-pair" title={row.name}><EmoteStill emote={row} size={size} /><b>{format(row.n)}</b>{rise?.has(row.name) ? arrow('up') : null}</span>)
 /** A small widget: icon and figure, then what the figure is; its tile shows the icon and figure over `l2`. */
 const small = (icon: ReactNode, value: ReactNode, note: ReactNode, l2: string, trend?: ReactNode): Face =>
   ({ top: <>{icon}{big(value)}{note}{trend}</>, l1: <>{icon}{value}{trend}</>, l2 })
 const empty = (top: ReactNode, l2: string): Face => ({ top, l1: '—', l2 })
+// The chat rate after a figure: "/min" stays, the tail leaves a short row first; read out in words, never "/min".
+const rate = (tail: string, said: string, title?: string, bars?: ReactNode) => <><span className="pulse-top-mut pulse-top-rate" title={title} aria-hidden="true"><span>/min</span><span className="pulse-top-fit"><span>{`\u00a0· ${tail}`}</span></span>{bars}</span><span className="pulse-sr-only">{` messages a minute, ${said}`}</span></>
+/**
+ * ★3B: Chat right now's last 30 s, a bar each 3 s, newest on the right, each a share of the trace's height
+ * (theme.ts .pulse-top-trace sets it; a reading of 0 still draws 1 px, a second with none draws nothing).
+ * On a short row "· 30 s" leaves first, then the trace's oldest bars (theme.ts .pulse-top-rate); "/min" stays.
+ */
+const trace = (bars: readonly (number | null)[] = []) => {
+  const most = Math.max(1, ...bars.map(n => n ?? 0))
+  return bars.length
+    ? <span className="pulse-top-trace" aria-hidden="true">{bars.map((n, i) => <i key={i} style={n == null ? undefined : { height: `${Math.round((n / most) * 100)}%` }} />)}</span>
+    : null
+}
 const arrow = (trend: 'up' | 'down' | 'stable') =>
   trend !== 'stable' ? <span className="pulse-top-trend" data-trend={trend} aria-label={trend === 'up' ? 'rising' : 'falling'}>{trendArrowGlyph(trend)}</span> : null
+/** Top emotes' Now | So far. In edit mode it only looks like one, so a tap reaches the top. */
+const seg = (x: Faces) => (
+  <span className="pulse-top-seg pulse-top-end" role={x.editing ? undefined : 'group'} aria-label={x.editing ? undefined : 'Top emotes'}>
+    {['Now', 'So far'].map((label, i) => x.editing || !x.onSofar
+      ? <span key={label} data-on={x.sofar === !!i ? '' : undefined}>{label}</span>
+      : <button key={label} type="button" aria-pressed={x.sofar === !!i} onClick={() => x.onSofar!(!!i)}>{label}</button>)}
+  </span>
+)
 /** A link in the top; in edit mode it only looks like one, so a tap reaches the top. */
 const link = (text: string, act: (() => unknown) | undefined, editing: boolean, label?: string, end?: boolean) => {
   const className = end ? 'pulse-top-link pulse-top-end' : 'pulse-top-link'
@@ -259,37 +249,24 @@ export function face(id: TopWidget, x: Faces): Face {
   const { payload, backendUrl, now } = x
   const since = streamSeconds(payload.startedAt, now)
   const minute = lastFinished(payload)
-  const minuteEnd = (offset: number): number => Date.parse(payload.startedAt ?? '') + (offset + 60) * 1000
   const emotes = emoteRows(minute?.topEmotes, backendUrl).filter(row => row.src)
   const at = minute ? `Last min · ${streamClock(minute.offsetSeconds)}` : WAIT
-  /** How old Right now's count is: the live snapshot's age, or the end of the last minute with viewers. */
-  const viewerAge = (v: TopViewers): string => {
-    if (v.ageSeconds != null) return ago(v.ageSeconds)
-    if (v.state === 'unknown') return 'age unknown'
-    const seen = minutesOf(payload).filter(r => finished(r) && viewersOf(r) != null).pop()
-    return seen ? ago((now - minuteEnd(seen.offsetSeconds)) / 1000) : ''
-  }
-  /** A stale count's age, from the live snapshot's freshness, as Right now writes it after "Last known N". */
-  const staleAge = (v: TopViewers): string => (v.ageSeconds != null ? ago(v.ageSeconds) : '')
   switch (id) {
     case 'tube':
       return emotes.length
         ? { top: null, l1: emotes.slice(0, 4).map(row => <EmoteStill key={row.name} emote={row} size={16} />), l2: x.chat.gone ? 'Chat hidden' : x.still ? 'Still · last minute' : 'Moves with chat' }
         : empty(null, WAIT)
-    case 'top':
-      return { top: <>{pairs(emotes.slice(0, 3), 20)}{mut(at, true)}</>, l1: emotes.length ? pairs(emotes.slice(0, 2), 16) : '—', l2: at }
-    case 'sofar': {
-      const rows = emoteRows(payload.topEmotes, backendUrl).filter(row => row.src)
-      return rows.length
-        ? { top: <>{pairs(rows.slice(0, 3), 20, compact.format)}{mut('This stream', true)}</>, l1: pairs(rows.slice(0, 2), 16, compact.format), l2: 'This stream so far' }
-        : empty(mut('No emotes counted yet'), 'No emotes counted yet')
-    }
-    case 'line': {
-      const line = chatLine(payload)
-      if (!line.length) return empty(<><LiveMetricIcon kind="chat" />{mut('Waiting for the first minutes')}</>, 'Waiting for the first minutes')
-      const last = line[line.length - 1]!
-      const when = streamClock(minute!.offsetSeconds)
-      return { top: <><LiveMetricIcon kind="chat" /><Spark line={line} />{big(count(last))}{mut(`/min · ${when}`)}</>, l1: <Spark line={line} />, l2: `${count(last)}/min at ${when}` }
+    case 'top': {
+      // ★T1: the last minute, or the stream so far; either way an emote climbing in the last minute gets a small ↑.
+      const rows = x.sofar ? emoteRows(payload.topEmotes, backendUrl).filter(row => row.src) : emotes
+      const format = x.sofar ? compact.format : count
+      const rise = climbing(payload)
+      const wait = x.sofar ? 'No emotes counted yet' : WAIT
+      return {
+        top: <>{rows.length ? pairs(rows.slice(0, 3), 20, format, rise) : mut(t(wait))}{seg(x)}</>,
+        l1: rows.length ? pairs(rows.slice(0, 2), 16, format) : '—',
+        l2: rows.length ? (x.sofar ? 'This stream so far' : at) : wait,
+      }
     }
     case 'spike': {
       const point = latestSpike(x.spikes)
@@ -302,121 +279,80 @@ export function face(id: TopWidget, x: Faces): Face {
       const led = lead ? `, ${lead.name} led` : ''
       return {
         top: <>{lead?.src ? <EmoteStill emote={lead} size={24} title={lead.name} /> : <Glyph kind="spike" />}<span className="pulse-top-big pulse-top-name pulse-top-fix">{name}</span>{note}{link('Jump ›', x.onJump && (() => x.onJump!(point)), x.editing, `Jump to the ${name.toLowerCase()}${led}`, true)}</>,
-        l1: <>{lead?.src ? <EmoteStill emote={lead} size={16} title={lead.name} /> : null}<span className="pulse-top-nm">{name}</span></>,
+        // Under the tile's "Latest spike" title: "at 11:00:00" (in full it is 2 px too wide ten hours in).
+        l1: <>{lead?.src ? <EmoteStill emote={lead} size={16} title={lead.name} /> : null}<span className="pulse-top-nm">{t('at')} {streamClock(point.offsetSeconds)}</span></>,
         l2: note,
       }
     }
-    case 'game': {
+    case 'games': {
+      // ★T1: the game now, then the two before it, newest first; older ones are counted.
       const games = payload.games ?? []
       const game = games[games.length - 1]
-      const art = game ? resolveGameArtCandidates(game.boxArtUrl, game.categoryId)[0] : undefined
-      const on = game && since != null ? streamLength(since - game.offsetSeconds) : ''
-      const name = game?.gameName ?? payload.category ?? 'No category yet'
-      return {
-        top: <>{art ? <img className="pulse-top-art" src={art} alt="" /> : null}<span className="pulse-top-big pulse-top-name">{name}</span>{on ? mut(on, true) : null}</>,
-        l1: <span className="pulse-top-nm">{name}</span>,
-        l2: on ? `${on} on it` : game ? 'Now' : 'Category',
-      }
-    }
-    case 'games': {
-      const games = payload.games ?? []
-      if (!games.length) return empty(mut('No games yet'), 'No games yet')
-      const shown = games.slice(-4)
-      const label = `${games.length} ${games.length === 1 ? 'game' : 'games'}`
-      const art = (i: number) => {
-        const game = shown[i]
-        const src = resolveGameArtCandidates(game.boxArtUrl, game.categoryId)[0]
+      const name = game?.gameName ?? payload.category
+      if (!name) return empty(mut('No category yet'), 'No category yet')
+      const art = (g = game) => {
+        const src = g && resolveGameArtCandidates(g.boxArtUrl, g.categoryId)[0]
         return src ? <img className="pulse-top-art" src={src} alt="" /> : null
       }
-      const length = (i: number) => streamLength(i === shown.length - 1 && since != null ? since - shown[i].offsetSeconds : shown[i].durationSeconds)
+      const on = game && since != null ? streamLength(since - game.offsetSeconds) : ''
+      const before = games.slice(-3, -1).reverse()
+      const older = games.length - 1 - before.length
       return {
         top: <>
-          {games.length > 4 ? mut(`+${games.length - 4}`) : null}
-          {shown.map((game, i) => <span key={i} className="pulse-top-gm" title={`${game.gameName} · ${length(i)}`}>{art(i)}{length(i)}</span>)}
-          {mut(label, true)}
+          {art()}<span className="pulse-top-big pulse-top-name">{name}</span>{on ? mut(on) : null}
+          {before.length ? <span className="pulse-top-was pulse-top-end">
+            {before.map((g, i) => <span key={i} className="pulse-top-gm" role="img" aria-label={`Earlier: ${g.gameName}, ${streamLength(g.durationSeconds)}`}>{art(g)}{streamLength(g.durationSeconds)}</span>)}
+            {older > 0 ? mut(`+${older}`) : null}
+          </span> : null}
         </>,
-        l1: shown.map((_, i) => <span key={i}>{art(i)}</span>),
-        l2: since != null ? `${label} · ${streamLength(since)}` : label,
+        l1: <span className="pulse-top-nm">{name}</span>,
+        l2: games.length > 1 && since != null ? `${games.length} games · ${streamLength(since)}` : on ? `${on} on it` : 'Now',
       }
-    }
-    // Viewers and Viewer change: Right now's own figures (x.viewers), so the panel never shows two counts.
-    case 'viewers': {
-      const v = x.viewers
-      const icon = <LiveMetricIcon kind="viewers" />
-      if (v?.count == null) {
-        if (v?.lastKnown == null) return small(icon, '—', mut('no count yet'), 'No count yet')
-        // Right now's "Last known N · 10m ago". In a 340 px half "last" takes the icon's place (the tile keeps it).
-        const age = staleAge(v)
-        const last = count(v.lastKnown)
-        return { top: <>{mut('last')}{big(last)}{age ? mut(age) : null}</>, l1: <>{icon}{last}</>, l2: [`Last ${last}`, age].filter(Boolean).join(' · ') }
-      }
-      const age = viewerAge(v)
-      // "age unknown" fits beside the count only without the icon, which the tile keeps.
-      return v.ageSeconds == null && v.state === 'unknown'
-        ? { top: <>{big(count(v.count))}{mut(age)}</>, l1: <>{icon}{count(v.count)}</>, l2: 'Age unknown' }
-        : small(icon, count(v.count), mut(age), age || 'Right now')
-    }
-    case 'vchange': {
-      const v = x.viewers
-      // There was a count, but it is old: say so, as Right now's "Last known" does.
-      if (v?.state === 'stale') return small(<LiveMetricIcon kind="viewers" />, '—', mut(v.lastKnown != null ? `last ${count(v.lastKnown)}` : 'count is old'), 'Count is old')
-      if (v?.count == null || v.delta5m == null) {
-        const early = v?.count != null && v.state === 'fresh' && minutesOf(payload).filter(r => finished(r) && viewersOf(r) != null).length <= 5
-        const why = v?.count == null ? ['no count yet', 'No count yet'] : early ? ['needs 5 min', 'Needs 5 minutes'] : ['5m', 'Over 5 min']
-        return small(<LiveMetricIcon kind="viewers" />, '—', mut(why[0]), why[1])
-      }
-      const value = signed(v.delta5m)
-      const age = viewerAge(v)
-      return { top: <>{big(value)}{mut(age ? `5m · ${age}` : '5m')}</>, l1: <><LiveMetricIcon kind="viewers" />{value}</>, l2: age ? `Over 5 min · ${age}` : 'Over 5 min' }
     }
     case 'peakv': {
       const peak = payload.peakViewers ?? 0
-      if (peak > 0) return small(<Glyph kind="peak" />, count(peak), mut('peak'), 'This stream')
+      if (peak > 0) return small(<Glyph kind="peak" />, count(peak), mut(t('peak')), 'This stream')
       // No peak from the server yet: the highest count among the minutes recorded.
       const recorded = Math.max(0, ...minutesOf(payload).filter(finished).map(r => viewersOf(r) ?? 0))
       return recorded > 0
-        ? small(<Glyph kind="peak" />, count(recorded), mut('peak'), 'Recorded minutes')
+        ? small(<Glyph kind="peak" />, count(recorded), mut(t('peak')), 'Recorded minutes')
         : small(<Glyph kind="peak" />, '—', mut('no count yet'), 'No count yet')
     }
-    case 'pace':
-    case 'emin': {
-      const rate = minuteRate(payload, id === 'pace' ? 'chatCount' : 'totalEmoteCount')
-      return small(<LiveMetricIcon kind={id === 'pace' ? 'chat' : 'emotes'} />, rate.n == null ? '—' : count(rate.n), mut('/min'), 'Last minute', arrow(rate.trend))
-    }
     case 'chatnow':
+      // Chat hidden (the Pulse tab open, or chat popped out): the last finished minute stands in,
+      // in the live figure's own row, so "· last minute" leaves a short row first.
       return x.chat.gone
-        ? small(<LiveMetricIcon kind="chat" />, '—', mut('chat hidden'), 'Needs chat showing')
+        ? minute
+          ? small(<LiveMetricIcon kind="chat" />, count(minute.chatCount), rate(t('last minute'), 'last minute'), 'Last minute')
+          : small(<LiveMetricIcon kind="chat" />, '—', mut(t('chat hidden')), 'Needs chat showing')
         : x.chat.perMinute == null
-          ? small(<LiveMetricIcon kind="chat" />, '—', mut('collecting'), 'Collecting')
-          : small(<LiveMetricIcon kind="chat" />, count(x.chat.perMinute), mut('/min now'), 'From chat on screen')
+          ? small(<LiveMetricIcon kind="chat" />, '—', mut(t('collecting')), 'Collecting')
+          : small(<LiveMetricIcon kind="chat" />, count(x.chat.perMinute), rate('30 s', 'last 30 s', 'Last 30 seconds of visible chat', trace(x.chat.trace)), 'From chat on screen')
     case 'topnow': {
-      const now30 = x.chat.gone ? undefined : x.chat.rows[0]
+      // ★3B: chat's leader of the last 30 s needs 3 uses to beat the last minute's top.
+      const lead = x.chat.gone ? undefined : x.chat.rows[0]
+      const now30 = lead && (lead.n >= 3 || !emotes[0]) ? lead : undefined
       const row = now30 ?? emotes[0]
-      if (!row) return empty(mut(WAIT), 'Waiting')
-      const tail = now30 ? `${row.n} in 30 s` : 'last minute'
+      if (!row) return empty(mut(t(WAIT)), 'Waiting')
+      const tail = `×${count(row.n)}${now30 ? '' : ' ' + t('last min')}`
       return {
-        // A new top emote arrives (picture and name); a new count fades over the old one.
-        top: <><EmoteStill key={row.name} emote={row} size={20} title={row.name} play /><FitName key={`n${row.name}`} name={row.name} tail={tail} />
-          <span key={`c${row.n}`} className="pulse-top-mut pulse-top-swap">{tail}</span></>,
+        // A new top emote arrives (picture and name); a new count fades over the old one. The count always stays;
+        // ★3B: the name shows only when it fits whole beside it (theme.ts .pulse-top-fit), and the picture's title carries it.
+        // A screen reader hears the count with its window, as Chat right now's (hidden text).
+        top: <><EmoteStill key={row.name} emote={row} size={20} title={row.name} play /><span className="pulse-top-fit"><span key={`n${row.name}`} className="pulse-top-big pulse-top-name pulse-animate-in">{row.name}</span>
+          <span key={`c${row.n}`} className="pulse-top-mut pulse-top-swap pulse-top-fix" aria-hidden="true">{tail}</span></span>
+          <span className="pulse-sr-only">{` ${count(row.n)} uses in the last ${now30 ? '30 s' : 'minute'}`}</span></>,
         l1: <><EmoteStill emote={row} size={16} /><span className="pulse-top-nm">{row.name}</span></>,
         l2: now30 ? `${row.n} in the last 30 s` : x.chat.gone ? 'Chat hidden' : 'Last minute',
       }
     }
-    case 'spikes': {
-      const n = x.spikes.length
-      return small(<Glyph kind="spike" />, n, mut(n ? (n === 1 ? 'spike' : 'spikes') : 'none yet'), n ? 'Whole stream' : 'None yet')
-    }
-    // Its face is content/streamers.js (StreamersSpot); the tile says what it is.
-    case 'streamers':
-      return { top: null, l1: 'Who\'s live', l2: 'Channels you add' }
-    case 'clock':
-      return since != null
-        ? small(<ClockGlyph />, streamLength(since), mut('on air'), `Started ${clockTime(now - since * 1000)}`)
-        : small(<ClockGlyph />, '—', null, 'No start time')
+    // Its face is content/streamers.js (Across): Following, This game and Busiest.
+    case 'across':
+      return { top: null, l1: 'Who\'s live', l2: 'In 3 tabs' }
     default: {
-      const n = x.saves.count
+      const { count: n, open } = x.saves
       return small(<BookmarkGlyph filled={n > 0} size={14} />, n,
-        n ? link('saved ›', x.saves.open, x.editing, 'Open My Moments') : mut('saved'), n ? 'Opens My Moments' : 'Saved this stream')
+        open ? link('saved ›', open, x.editing, 'Open My Moments') : mut('saved'), open ? 'Opens My Moments' : 'Saved this stream')
     }
   }
 }
@@ -424,13 +360,30 @@ export function face(id: TopWidget, x: Faces): Face {
 const streamersView = (): StreamersView | undefined => typeof globalThis.__pulseStreamers === 'function' ? globalThis.__pulseStreamers : undefined
 const loadStreamers = hostedChunkLoader('STREAMERS_SCRIPT', streamersView)
 
-/** Your streamers: its face and card are content/streamers.js, asked for the first time the widget is on top. */
-function StreamersSpot(props: StreamersProps) {
-  const [View, setView] = useState(streamersView)
+/** What a lazily injected script registered; asks for the script the first time it is wanted. */
+function useChunk<T>(views: () => T | undefined, load: () => Promise<T | null>): T | undefined {
+  const [, loaded] = useState(0)
+  const ready = views()
   useEffect(() => {
-    if (!View) void loadStreamers().then(view => view && setView(() => view))
-  }, [View])
+    if (!ready) void load().then(() => loaded(1))
+  }, [ready, load])
+  return ready
+}
+
+/** Across Twitch: its tabs, rows and card are content/streamers.js, asked for the first time the widget is on top. */
+function AcrossSpot(props: StreamersProps) {
+  const View = useChunk(streamersView, loadStreamers)
   return View ? <View {...props} /> : props.box(<div className="pulse-tube" />)
+}
+
+// Checked by shape: a page element named __pulseTopMore can show through window's named access.
+const moreViews = (): TopMoreViews | undefined => typeof globalThis.__pulseTopMore?.Next === 'function' ? globalThis.__pulseTopMore : undefined
+const loadMore = hostedChunkLoader('TOP_MORE_SCRIPT', moreViews)
+
+/** The lines above the top (While you were away, Chat's chanting, Next moment): content/top-more.js, asked for the first time one can show. */
+function More({ v, ...props }: TopMoreProps & { v: keyof TopMoreViews }) {
+  const View = useChunk(moreViews, loadMore)?.[v]
+  return View ? <View {...props} /> : null
 }
 
 /** The emote tube: moving with chat, or a still row where it cannot or should not move. */
@@ -446,9 +399,11 @@ function EmoteTube({ mode, payload, backendUrl, chat, spike, still }: Pick<TopSl
   const recent = useRef<{ at: number; emotes: TubeEmote[] }[]>([])
   const drawn = useRef({ key: '', at: 0, label: 0 })
   const playhead = useVodPlayhead(mode === 'replay')
-  const [minute, setMinute] = useState<number | null>(null)
   const [tip, setTip] = useState<{ text: string; x: number } | null>(null)
 
+  // A paused seek still changes the minute. The playhead hook already deduplicates samples.
+  const at = playhead ? vodPlayheadOffset(playhead.seconds, payload.vodOriginDeltaSeconds) : null
+  const minute = at == null ? null : Math.floor(at / 60) * 60
   const live = mode === 'live'
   const moving = live && !chatGone && !reduced && !still && !!chat
   const tint = live ? !chatGone && !!spike : minute != null && peakIn(payload, minute)
@@ -457,14 +412,6 @@ function EmoteTube({ mode, payload, backendUrl, chat, spike, still }: Pick<TopSl
     tube.current = createTube(box.current!, track.current!, () => reducedRef.current)
     return () => tube.current?.destroy()
   }, [])
-
-  // The replay's minute follows the playhead when it crosses into the next one, never while paused.
-  const at = playhead ? vodPlayheadOffset(playhead.seconds, payload.vodOriginDeltaSeconds) : null
-  useEffect(() => {
-    if (at == null || (playhead?.paused && minute != null)) return
-    const start = Math.floor(at / 60) * 60
-    if (start !== minute) setMinute(start)
-  }, [at, playhead?.paused])
 
   /** The screen-reader label: one, at most every 10 s. */
   const label = (force: boolean, text?: string): void => {
@@ -477,41 +424,47 @@ function EmoteTube({ mode, payload, backendUrl, chat, spike, still }: Pick<TopSl
 
   /** A still row, redrawn only when it changes and, for the last 30 s, at most every 5 s. */
   const drawStill = (force: boolean): void => {
-    const t = tube.current
-    if (!t) return
+    const currentTube = tube.current
+    if (!currentTube) return
     const last = lastFinished(payload)
     let data: TubeStill
     if (!live) {
       const row = minute == null ? undefined : minuteAt(payload, minute)
       const peak = minute != null && peakIn(payload, minute)
-      data = { rows: emoteRows(row?.topEmotes, backendUrl), unit: 'this minute', key: `r${minute}`,
-        label: minute == null ? 'Waiting for the player' : peak ? 'Spike minute' : `Minute ${streamClock(minute)}` }
+      const rows = emoteRows(row?.topEmotes, backendUrl).filter(e => e.src)
+      box.current!.style.display = rows.length ? '' : 'none'
+      data = { rows, unit: 'this minute', key: 'r' + minute + rows.map(e => e.name + e.n).join(),
+        label: minute == null ? 'Waiting for the player' : peak ? 'Spike minute' : `${t('Minute')} ${streamClock(minute)}` }
     } else {
+      box.current!.style.display = ''
       const window = chatGone ? [] : windowRows(recent.current, Date.now())
       data = window.length
         ? { rows: window, label: 'Last 30 s', unit: 'in 30 s', key: `w${window.slice(0, 8).map(e => `${e.name}${e.n}`).join()}` }
         : { rows: emoteRows(last?.topEmotes, backendUrl), unit: 'that minute', key: `m${last?.offsetSeconds}`,
-          label: last ? `Last minute · ${streamClock(last.offsetSeconds)}` : 'Waiting for the first minute' }
+          label: last ? `Last minute · ${streamClock(last.offsetSeconds)}` : t(WAIT) }
     }
     if (!force && (data.key === drawn.current.key || (data.key[0] === 'w' && Date.now() - drawn.current.at < 5000))) return
     const crossing = data.key[0] === 'r' && drawn.current.key[0] === 'r'
     drawn.current.key = data.key
     drawn.current.at = Date.now()
-    t.still(data, crossing)
+    currentTube.still(data, crossing)
     label(true, `Top emotes, ${data.label}: ${data.rows.slice(0, 4).map(e => e.name).join(', ') || 'none'}`)
   }
   const drawStillRef = useRef(drawStill)
   drawStillRef.current = drawStill
 
+  // The still strip also writes its own text outside React.
+  const language = uiLanguage()
   // Moving or still: switching draws at once.
   useEffect(() => {
     const t = tube.current!
     if (moving) {
+      box.current!.style.display = ''
       drawn.current.key = ''
       if (!t.moving() || !t.names().length) t.seed(emoteRows(lastFinished(payload)?.topEmotes, backendUrl))
       label(true)
     } else drawStill(true)
-  }, [moving, chatGone, minute, live])
+  }, [moving, chatGone, minute, live, language])
 
   // A new poll (every 30 s) can bring a newer finished minute for the still rows.
   useEffect(() => { if (!moving) drawStill(false) }, [payload])
@@ -573,6 +526,9 @@ function EmoteTube({ mode, payload, backendUrl, chat, spike, still }: Pick<TopSl
   </>)
 }
 
+/** How long an old face takes to fade out: --pulse-motion-exit in theme.ts (EXIT_MS, kept out of this chunk). */
+const SWAP_OUT_MS = 140
+
 /** Enter or Space on a target that is not a button. */
 const press = (act: () => void) => (event: KeyboardEvent) => {
   if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return
@@ -582,41 +538,49 @@ const press = (act: () => void) => (event: KeyboardEvent) => {
 
 /**
  * The top of the live panel: the tube or the picked widgets. In edit mode (★G1)
- * the top and its Change top button open a gallery of one size of widgets under it.
+ * the top and its Change top button open the Add to panel sheet at Top strip
+ * (★1B, content/panel-arrange.js), and its gallery of one size of widgets draws there.
  */
 export function TopSlot(props: TopSlotProps) {
-  const { mode, payload, backendUrl, chat, spike, editing, onEdit, spikes = [], onJump, held: fromIsland, viewers } = props
-  const [top, setTop] = usePanelTop()
+  const { mode, payload, backendUrl, chat, spike, editing, onEdit, spikes = [], onJump, held: fromIsland } = props
+  const [top, setTop, retry] = usePanelTop()
+  const failure = retry && <div role="alert">{t('Top didn’t save.')} <button type="button" className="pulse-link-btn" onClick={() => setTop(retry)}>{t('Retry')}</button></div>
   const bookmarks = useMomentBookmarks()
   const root = useRef<HTMLDivElement>(null)
-  const galId = useId()
   const live = mode === 'live'
   const pick = mode === 'replay' ? ['tube' as const] : top.pick
   const widgets = pick[0] !== 'tube'
   const current = isWide(pick[0]) ? 'wide' : 'small'
-  // Edit mode adds the gallery only when it was opened from the top itself; from an island it stays shut.
+  // Edit mode opens the sheet at Top strip only when it was opened from the top itself; from an island it stays shut.
   const fromTop = useRef(false)
   const [was, setWas] = useState(editing)
-  const [open, setOpen] = useState(false)
+  // ★1B: where the sheet lets the gallery draw, while it is open.
+  const [shelf, setShelf] = useState<TopShelf | null>(null)
   const [size, setSize] = useState<'wide' | 'small'>(current)
   const [half, setHalf] = useState(1)
   if (was !== editing) {
     setWas(editing)
-    setOpen(editing && fromTop.current)
     setSize(current)
     setHalf(1)
   }
   const target = editing && live
-  const gallery = target && open
+  const gallery = target && !!shelf
   const chatNow = useChatNow(chat, live && (pick.some(id => CHAT_WIDGETS.includes(id)) || gallery))
   const now = useMinute(widgets || gallery)
   const x: Faces = {
-    payload, backendUrl, now, spikes, onJump, chat: chatNow, editing, still: top.still, viewers,
+    payload, backendUrl, now, spikes, onJump, chat: chatNow, login: chat, editing, still: top.still,
+    sofar: top.sofar, onSofar: sofar => setTop({ ...top, sofar }),
     saves: { count: bookmarks?.saved ?? 0, open: bookmarks ? () => bookmarks.openSettings('moments') : undefined },
   }
-  const toggle = (): void => {
-    if (!open) setSize(current)
-    setOpen(!open)
+  /** Asks for the sheet at Top strip; set on the panel too, for a sheet still loading. */
+  const ask = (): void => {
+    const shell = root.current?.closest('.pulse-shell')
+    shell?.setAttribute('data-ar-open', '')
+    shell?.dispatchEvent(new Event('pulse-ar-open'))
+  }
+  const change = (): void => {
+    setSize(current)
+    ask()
   }
   const choose = (id: TopWidget): void => {
     const next = pickTop(pick, id, half)
@@ -627,9 +591,26 @@ export function TopSlot(props: TopSlotProps) {
   }
   const aim = (i: number): void => {
     setHalf(i)
-    setOpen(true)
     setSize('small')
+    ask()
   }
+  useEffect(() => {
+    const shell = root.current?.closest('.pulse-shell')
+    if (!target || !shell) return
+    const take = (event: Event): void => setShelf((event as CustomEvent<TopShelf | null>).detail)
+    shell.addEventListener('pulse-ar-strip', take)
+    return () => {
+      shell.removeEventListener('pulse-ar-strip', take)
+      shell.removeAttribute('data-ar-open')
+      setShelf(null)
+    }
+  }, [target])
+  // A hold on the top, or Enter on it, opened edit mode: the sheet opens at Top strip.
+  useEffect(() => {
+    if (!target || !fromTop.current) return
+    fromTop.current = false
+    ask()
+  }, [target])
   // The release that ends a hold also clicks the top, now a target: that click opened nothing, so it does nothing.
   const held = useRef(false)
   const tap = (act: () => void) => (event: { stopPropagation(): void }): void => {
@@ -659,7 +640,7 @@ export function TopSlot(props: TopSlotProps) {
     if (shift && scroller) scroller.scrollTop += el.offsetHeight - was.height
   }, [editing])
 
-  // A 450 ms hold on the top opens edit mode with the gallery open; on an island, it opens shut.
+  // A 450 ms hold on the top opens edit mode with the sheet at Top strip; on an island, it opens shut.
   useEffect(() => {
     const el = root.current
     if (!el || !onEdit || editing) return
@@ -697,13 +678,14 @@ export function TopSlot(props: TopSlotProps) {
     }
   }, [onEdit, editing])
 
-  // A lone small one keeps the left half, in edit mode and after Done.
+  // ★W1: a lone small one fills the row; in edit mode it keeps the left half, so the right one can be aimed at.
+  // A new pick fades its face in (keyed on the pick, never on its figures).
   const halves = [pick[0], pick[1]]
-  const shown = !widgets
-    ? <EmoteTube mode={mode} payload={payload} backendUrl={backendUrl} chat={chat} spike={spike} still={top.still} />
-    : isWide(pick[0])
-      ? <div className="pulse-tube"><div className="pulse-top-face">{face(pick[0], x).top}</div></div>
-      : <div className="pulse-tube"><div className="pulse-top-face pulse-top-two">
+  const faceEl: ReactElement | null = !widgets
+    ? null
+    : isWide(pick[0]) || (!target && !pick[1])
+      ? <div key={pick.join()} className="pulse-top-face">{face(pick[0], x).top}</div>
+      : <div key={pick.join()} className="pulse-top-face pulse-top-two">
         {halves.map((id, i) => target
           ? <span
               key={i}
@@ -716,14 +698,49 @@ export function TopSlot(props: TopSlotProps) {
               onKeyDown={press(() => aim(i))}
             >{id ? face(id, x).top : <span className="pulse-top-add">Add a small one</span>}</span>
           : <span key={i} className="pulse-top-half">{id ? face(id, x).top : null}</span>)}
-      </div></div>
+      </div>
+
+  const shown = faceEl
+    ? <div className="pulse-tube">{faceEl}</div>
+    : <EmoteTube mode={mode} payload={payload} backendUrl={backendUrl} chat={chat} spike={spike} still={top.still} />
 
   // Your streamers' card goes under this box, never in it.
   const box = (inner: ReactNode) => target
-    ? <div className="pulse-top-box" role="button" tabIndex={0} aria-expanded={open} aria-label="The top of the panel. Opens the widget gallery" onPointerDown={reset} onClick={tap(toggle)} onKeyDown={press(toggle)}>{inner}</div>
+    ? <div className="pulse-top-box" role="button" tabIndex={0} aria-haspopup="dialog" aria-expanded={!!shelf} aria-label="The top of the panel. Opens Add to panel" onPointerDown={reset} onClick={tap(change)} onKeyDown={press(change)}>{inner}</div>
     : live && onEdit && !editing
       ? <div className="pulse-top-box" role="group" tabIndex={0} aria-label="The top of the panel. Hold to edit" onKeyDown={press(() => { fromTop.current = true; onEdit() })}>{inner}</div>
       : <div className="pulse-top-box">{inner}</div>
+
+  // A new pick: the old top stays over the new one, pinned where it was, and fades out (SWAP_OUT_MS) instead of
+  // vanishing; the new face fades in under it. Every widget, Across Twitch too, which draws
+  // its own top. The old one keeps its key, so it keeps its DOM. Reduced motion: the tops just swap.
+  const reducedSwap = useReducedMotion()
+  const topKey = pick.join()
+  const nowTop = (
+    <div key={topKey} className="pulse-top-now">
+      {pick[0] === 'across'
+        ? <AcrossSpot chat={chat} editing={editing} box={box} payload={payload} backendUrl={backendUrl} tab={top.across} onTab={across => setTop({ ...top, across })} />
+        : box(shown)}
+    </div>
+  )
+  const lastTop = useRef<ReactElement | null>(null)
+  const [topAt, setTopAt] = useState(topKey)
+  const [leaving, setLeaving] = useState<ReactElement | null>(null)
+  if (topAt !== topKey) {
+    setTopAt(topKey)
+    const old = lastTop.current
+    // Read before this pick draws: where the old top sits, from the same positioned parent it is pinned to.
+    const at = root.current?.querySelector<HTMLElement>('.pulse-top-now .pulse-top-box')
+    setLeaving(old && at && !reducedSwap
+      ? cloneElement(old, { className: 'pulse-top-leaving', style: { left: at.offsetLeft, top: at.offsetTop, width: at.offsetWidth }, 'aria-hidden': true, inert: '' } as never)
+      : null)
+  }
+  useLayoutEffect(() => { lastTop.current = nowTop })
+  useEffect(() => {
+    if (!leaving) return
+    const timer = setTimeout(() => setLeaving(null), SWAP_OUT_MS)
+    return () => clearTimeout(timer)
+  }, [leaving])
 
   const tile = (id: TopWidget) => {
     const f = face(id, x)
@@ -741,26 +758,37 @@ export function TopSlot(props: TopSlotProps) {
   return (
     <div ref={root} className="pulse-top" data-editing={editing ? '' : undefined}>
       {target ? (
-        <button type="button" className="pulse-quiet-btn pulse-top-chg" aria-expanded={open} aria-controls={galId} onClick={toggle}>
-          {open ? 'Hide widgets' : 'Change top'}
+        <button type="button" className="pulse-quiet-btn pulse-top-chg" aria-haspopup="dialog" aria-expanded={!!shelf} onClick={change}>
+          Change top
           <svg viewBox="0 0 10 10" width="9" height="9" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2 3.5 5 6.5l3-3" /></svg>
         </button>
       ) : null}
-      {pick[0] === 'streamers' ? <StreamersSpot chat={chat} editing={editing} box={box} /> : box(shown)}
+      {/* ★T1: one line at a time above the top, only while it has something to say: While you were away, then
+          Chat's chanting (theme.ts hides it under the first), live; Next moment in replay. */}
+      {live
+        ? editing ? null : <><More v="Away" payload={payload} spikes={spikes} onJump={onJump} /><More v="Chant" chat={chat} /></>
+        : spikes.length ? <More v="Next" payload={payload} spikes={spikes} onJump={onJump}
+          faces={point => emoteRows(point.topEmotes, backendUrl).filter(e => e.src).slice(0, 3).map(e =>
+            <EmoteStill key={e.name} emote={e} title={e.name} size={19} play={!top.still} />)}
+        /> : null}
+      {!gallery && failure}
+      {leaving}{nowTop}
       {target && pick[0] === 'tube' ? (
         <div className="pulse-top-motion">
           <span>Emote tube</span>
           <ChoicePicker kind="density" groupLabel="Emote tube" options={MOTION} value={top.still ? 'still' : 'moving'} onChange={value => setTop({ ...top, still: value === 'still' })} />
         </div>
       ) : null}
-      {gallery ? (
-        <div className="pulse-top-gal" id={galId} role="group" aria-label="Widgets for the top">
+      {gallery ? shelf.portal(
+        <div className="pulse-top-gal" role="group" aria-label="Top strip">
           <div className="pulse-top-gtop">
             <ChoicePicker kind="density" groupLabel="Widget size" options={SIZES} value={size} onChange={setSize} />
             <span>{size === 'wide' ? 'Takes the whole top' : current === 'wide' ? 'Two side by side' : `Next: ${half ? 'right' : 'left'} half`}</span>
           </div>
+          {failure}
           <div className="pulse-top-grid">{(size === 'wide' ? TOP_WIDE : TOP_SMALL).map(tile)}</div>
-        </div>
+        </div>,
+        shelf.el,
       ) : null}
     </div>
   )

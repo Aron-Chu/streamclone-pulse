@@ -277,7 +277,7 @@ describe('ChartMinuteInspectCard', () => {
 
     const buttons = Array.from(container.querySelectorAll<HTMLButtonElement>('button'))
     expect(buttons.some(button => button.textContent?.includes('Jump in player'))).toBe(true)
-    expect(buttons.some(button => button.textContent?.includes('Analytics'))).toBe(true)
+    expect(buttons.some(button => button.textContent?.includes('Hub'))).toBe(true)
     expect(buttons.some(button => button.textContent === 'Bookmark')).toBe(false)
   })
 })

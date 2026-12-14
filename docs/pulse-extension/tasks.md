@@ -30,7 +30,7 @@ See phase detail and irreversible checkpoints in the reliability plan.
 - [x] **RPR-6** Move `pulse-core` / `pulse-charts` / `analytics-console` into `streamclone-pulse/packages` (R17) after license/provenance audit. **Complete** — source ownership + package-distribution acceptance; clean-repo force-full [`30181022926`](https://github.com/Aron-Chu/streamclone-pulse/actions/runs/30181022926). Pre-cutover archive proof [`30178915753`](https://github.com/Aron-Chu/streamclone-pulse-private-archive/actions/runs/30178915753). No npm publish.
 - [x] **RPR-7** Governance files + clean public export. **Complete** — see [`../evidence/RPR-7-9-public-cutover-20260726.md`](../evidence/RPR-7-9-public-cutover-20260726.md). PVR enabled; historical archive private.
 - [x] **RPR-8** Branch protection ruleset **active** (`default-branch` id `19748279`). Owner recovery: [`ruleset-recovery.md`](./ruleset-recovery.md).
-- [~] **RPR-9** Public-source cutover **complete**; **store release pending** (owner Support URL + mocked screenshot approval + versioned ZIP RC — stop before CWS/Edge upload).
+- [~] **RPR-9** Public source and 0.3.0 are live. For 0.3.1, verify the support URL, approve screenshots and validate the final ZIPs before requesting separate upload approval.
 
 ### RPR-7 sub-gates
 

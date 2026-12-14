@@ -160,7 +160,7 @@ test('the Pulse panel stays dark on light Twitch on a VOD recap', async ({ exten
   await expect(root.getByText(/^Top moments$/i).first()).toBeAttached({ timeout: 30_000 })
   await captureStops(page, [
     ['vod-top', null],
-    ['vod-chart', root.locator('.pulse-ch-legend').first()],
+    ['vod-chart', root.locator('.pulse-rc .pulse-lg').first()],
     ['vod-moments', root.getByText(/^Top moments$/i).first()],
   ], name => info.outputPath(name)).then(failures => expect(failures).toEqual([]))
 })
@@ -174,7 +174,7 @@ test('the Pulse panel stays dark on light Twitch while live', async ({ extension
   await expect(root.getByText(/^Top moments$/i).first()).toBeAttached({ timeout: 30_000 })
   await captureStops(page, [
     ['live-top', null],
-    // The islands pick replaced the live legend with the line switches (.pulse-lg); the VOD recap keeps .pulse-ch-legend.
+    // Live and replay share the line switches.
     ['live-chart', root.locator('.pulse-lg').first()],
     ['live-moments', root.getByText(/^Top moments$/i).first()],
   ], name => info.outputPath(name)).then(failures => expect(failures).toEqual([]))

@@ -13,6 +13,37 @@ import { theme } from '../ui/theme.ts'
  */
 
 const hostStyles = `
+/* A row that holds whole cards (on the page, as is or in My Moments' wrapper) lights its first card (a status line may come first), not the gaps between cards. */
+[data-sw-row][data-found]:has(> .pulse-sw-card, > * > .pulse-sw-card) { background: none; }
+:is([data-sw-row], [data-sw-row] > *) > .pulse-sw-card:not(.pulse-sw-card ~ *) { transition: box-shadow var(--pulse-motion-draw) var(--pulse-ease-out); }
+:is([data-sw-row][data-found], [data-sw-row][data-found] > *) > .pulse-sw-card:not(.pulse-sw-card ~ *) { box-shadow: inset 0 0 0 100vmax rgba(var(--pulse-accent-rgb, 139, 92, 246), 0.14); }
+/* The StreamPulse page: the same window, centred and taller, wide enough for Account & sign-in's five shelves. */
+.pulse-sw[data-sw-surface="page"] { display: grid; grid-template-rows: 52px minmax(0, 1fr); height: min(900px, calc(100dvh - 48px)); margin: 0; width: min(1140px, 100%); }
+.pulse-sw[data-sw-surface="page"] .pulse-sw-bar { padding: 0 14px 0 18px; }
+.pulse-sw[data-sw-surface="page"] .pulse-sw-title { font-size: 14px; }
+/* Section headings at the page's size, like Account & sign-in's and My Moments'. */
+.pulse-sw[data-sw-surface="page"] .pulse-sw-h { font-size: 22px; letter-spacing: -0.025em; line-height: 1.15; margin-bottom: 4px; }
+.pulse-sw[data-sw-surface="page"] .pulse-sw-intro { font-size: 13px; margin-bottom: 14px; }
+@media (min-width: 641px) {
+  .pulse-sw[data-sw-surface="page"] .pulse-sw-body { grid-template-columns: 208px minmax(0, 1fr); }
+  .pulse-sw[data-sw-surface="page"] .pulse-sw-side { padding: 12px 10px; }
+  .pulse-sw[data-sw-surface="page"] .pulse-sw-page { padding: 20px 28px 28px; }
+}
+@media (max-width: 640px) {
+  /* The page fills a phone: no frame, and its h1 stays. */
+  .pulse-sw[data-sw-surface="page"] { border: 0; border-radius: 0; height: 100dvh; width: 100%; }
+  .pulse-sw[data-sw-surface="page"] .pulse-sw-title { display: block; }
+  .pulse-sw[data-sw-surface="page"] .pulse-sw-page { padding: 14px 14px 24px; }
+  .pulse-sw[data-sw-surface="page"] .pulse-sw-h { font-size: 19px; }
+  .pulse-sw[data-sw-surface="page"] .pulse-sw-status > span { white-space: normal; }
+}
+@media (max-width: 580px) {
+  /* On a phone the connection and sampling message needs its own line. */
+  .pulse-sw[data-sw-surface="page"] { grid-template-rows: auto minmax(0, 1fr); }
+  .pulse-sw[data-sw-surface="page"] .pulse-sw-bar { flex-wrap: wrap; gap: 6px 10px; padding: 9px 14px; }
+  .pulse-sw[data-sw-surface="page"] .pulse-sw-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .pulse-sw[data-sw-surface="page"] .pulse-sw-status { flex: 0 0 100%; justify-content: start; order: 1; }
+}
   /* Supporter while sales are open: one quiet row under the section's last
      card. Its rule replaces the footer's, so the page foot has one. Still,
      original art only. */
@@ -186,12 +217,10 @@ const hostStyles = `
     .pulse-supporter-stage-title { font-size: 26px; }
   }
   .pulse-supporter-card-banner { border-radius: 10px; height: 92px; isolation: isolate; overflow: hidden; position: relative; }
-  .pulse-supporter-card-banner :is(.pulse-banner-art, .pulse-spike-fx) { z-index: 0; }
   .pulse-supporter-card-title { display: grid; gap: 2px; left: 16px; max-width: calc(100% - 96px); position: absolute; top: 18px; z-index: 2; }
   .pulse-supporter-card-title strong { color: ${theme.textPrimary}; font-size: 15px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pulse-supporter-card-title span { color: ${theme.textSecondary}; font-size: 12px; }
   .pulse-supporter-card-sample { color: ${theme.textMuted}; font-size: 12px; pointer-events: none; position: absolute; right: 12px; top: 12px; z-index: 2; }
-  .pulse-supporter-card .pulse-supporter-card-replay { bottom: 0; font-size: 12.5px; position: absolute; right: 8px; z-index: 2; }
   /* One column: the banner, the library, Seen in chat, then the account. */
   .pulse-supporter-column { display: grid; gap: 14px; margin-bottom: 14px; min-width: 0; }
   .pulse-supporter-column > :is(.pulse-supporter-card, .pulse-section-card) { margin-bottom: 0; }
@@ -204,26 +233,21 @@ const hostStyles = `
   @container pulse-supporter-studio (max-width: 520px) {
     .pulse-supporter-studio .pulse-supporter-look-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
-  /* Looks (S1, 29 Nov): its name, the count and the lock note, then the tabs as one segmented control on the right. */
+  /* Looks (S1, 29 Nov): its name, the count and the lock note; one page under it since the wallpaper rehaul (11 Dec), no tabs. */
   .pulse-supporter-library-head { align-items: center; display: flex; flex-wrap: wrap; gap: 8px 12px; margin: 0 0 2px; }
   .pulse-supporter-library-title { color: ${theme.textPrimary}; font-size: 15px; font-weight: 700; line-height: 1.3; margin: 0; }
   .pulse-supporter-library-count { color: ${theme.textMuted}; font-size: 12.5px; }
-  .pulse-supporter-tabs { background: #0b0b10; border: 1px solid #262632; border-radius: 10px; display: inline-flex; margin-left: auto; padding: 3px; }
-  .pulse-supporter-tab { appearance: none; background: none; border: 0; border-radius: 8px; color: ${theme.textSecondary}; cursor: pointer; font: inherit; font-size: 12.5px; font-weight: 600; line-height: 1.3; min-height: 32px; padding: 6px 12px; transition: color var(--pulse-motion-interactive) var(--pulse-ease-standard), background-color var(--pulse-motion-interactive) var(--pulse-ease-standard); }
-  .pulse-supporter-tab:hover { color: ${theme.textPrimary}; }
-  .pulse-supporter-tab[aria-selected="true"] { background: #211c33; color: var(--pulse-accent-ink, #ddd6fe); }
-  .pulse-supporter-tab:focus-visible { outline: 2px solid ${theme.accentSoft}; outline-offset: 2px; }
   .pulse-supporter-lock-note, .pulse-supporter-library-note { align-items: center; color: ${theme.textSecondary}; display: inline-flex; font-size: 12.5px; gap: 6px; line-height: 1.4; }
-  @container pulse-supporter-studio (max-width: 520px) {
-    .pulse-supporter-tabs { margin-left: 0; width: 100%; }
-    .pulse-supporter-tab { flex: 1 1 0; padding: 6px 8px; }
-  }
+  /* Each part of Looks is named as the Motion and Islands rows are (13 px, 600). */
+  .pulse-supporter-look-label { color: ${theme.textPrimary}; font-size: 13px; font-weight: 600; line-height: 1.3; margin: 0; padding: 0; }
+  legend.pulse-supporter-look-label, .pulse-supporter-look-row > legend.pulse-supporter-look-label { color: ${theme.textPrimary}; float: none; font-size: 13px; font-weight: 600; padding: 0 0 8px; }
+  .pulse-supporter-look-group { border: 0; display: grid; gap: 8px; margin: 0; min-width: 0; padding: 0; }
   /* A lock marks a Supporter look; it never blocks trying it. */
   .pulse-supporter-lock { color: var(--pulse-accent-soft, #c4b5fd); display: inline-grid; flex: none; place-items: center; }
   .pulse-supporter-lock svg { height: 11px; width: 11px; }
   .pulse-supporter-look-row > legend .pulse-supporter-lock { margin-left: 6px; vertical-align: -1px; }
-  :is(.pulse-supporter-wallpaper-thumb, .pulse-supporter-look-tile, .pulse-supporter-style-tile) .pulse-supporter-lock { background: rgba(8, 8, 12, .7); border: 1px solid rgba(255, 255, 255, .14); border-radius: 7px; color: #e9e5ff; height: 22px; position: absolute; right: 6px; top: 6px; width: 22px; }
-  :is(.pulse-supporter-wallpaper-thumb, .pulse-supporter-look-tile, .pulse-supporter-style-tile) .pulse-supporter-lock svg { height: 12px; width: 12px; }
+  .pulse-supporter-look-tile .pulse-supporter-lock { background: rgba(8, 8, 12, .7); border: 1px solid rgba(255, 255, 255, .14); border-radius: 7px; color: #e9e5ff; height: 22px; position: absolute; right: 6px; top: 6px; width: 22px; }
+  .pulse-supporter-look-tile .pulse-supporter-lock svg { height: 12px; width: 12px; }
   /* Looks as tiles: the panel title in the look's paint over its edge, then the name. */
   .pulse-supporter-look-set { border: 0; display: grid; gap: 8px; margin: 0 0 6px; min-width: 0; padding: 0; }
   .pulse-supporter-look-tiles { display: grid; gap: 10px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -232,15 +256,14 @@ const hostStyles = `
   .pulse-supporter-look-tile:has(:checked) { border-color: transparent; box-shadow: 0 0 0 2px var(--pulse-accent, #8b5cf6); }
   .pulse-supporter-look-tile:has(:focus-visible) { outline: 2px solid ${theme.accentSoft}; outline-offset: 2px; }
   .pulse-supporter-look-tile input { height: 1px; opacity: 0; position: absolute; width: 1px; }
+  .pulse-supporter-look-tile-art { border-bottom: 1px solid #262632; border-radius: 9px 9px 0 0; display: block; margin: -12px -12px 0; overflow: hidden; }
+  .pulse-supporter-look-tile-art canvas { background: ${theme.bgCanvas}; display: block; height: 56px; width: 100%; }
   .pulse-supporter-look-tile-head { border-bottom: 1.5px solid var(--spk-fin, ${theme.border}); min-width: 0; padding: 0 26px 7px 0; }
   .pulse-supporter-look-tile-head b { display: block; font-size: 13px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .pulse-supporter-look-tile small { font-size: 12.5px; font-weight: 600; overflow-wrap: anywhere; }
-  .pulse-supporter-look-set:disabled .pulse-supporter-look-tile { cursor: wait; }
+  .pulse-supporter-look-tile small { align-items: center; display: flex; flex-wrap: wrap; font-size: 12.5px; font-weight: 600; gap: 4px 6px; overflow-wrap: anywhere; }  .pulse-supporter-look-set:disabled .pulse-supporter-look-tile { cursor: wait; }
   .pulse-supporter-look-tiles > .pulse-supporter-saved-look { align-items: stretch; display: flex; min-width: 0; }
   .pulse-supporter-look-tiles > .pulse-supporter-saved-look > .pulse-supporter-look-tile { flex: 1 1 auto; }
   .pulse-supporter-look-tiles > .pulse-supporter-save-look { min-height: 64px; }
-  .pulse-supporter-look-pane { display: grid; gap: 12px; }
-  .pulse-supporter-look-pane[hidden] { display: none; }
   /* Under both while there is no Account box: who handles payments, then the policies, as wide as the pair.
      Its links drop their side padding so a wrapped row starts in line with the sentence; each stays a 44 px target.
      It sits just above the settings footer, so it takes that footer's size and links. */
@@ -285,33 +308,23 @@ const hostStyles = `
 
   /* Your look's live preview: the small panel on the banner (S1, 29 Nov), frosted over the wallpaper as much as the card shade says. */
   .pulse-supporter-preview { display: grid; gap: 8px; margin: 0; min-width: 0; position: relative; }
-  .pulse-supporter-sample { background: ${theme.panel}; border: 1px solid ${theme.border}; border-radius: 12px; box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.7); display: grid; gap: 10px; min-width: 0; padding: 12px; position: relative; }
+  /* Since 9 Dec the sample is the panel's own two islands, the header card and then Right now, in the islands' own look (#0d0d12, radius 16). */
+  .pulse-supporter-sample-panel { display: grid; gap: 8px; min-width: 0; }
+  .pulse-supporter-sample { background: #0d0d12; border: 1px solid #25252f; border-radius: 16px; box-shadow: 0 10px 22px -18px rgb(0 0 0 / .9); min-width: 0; padding: 12px; position: relative; }
   /* The sample's header card takes its own --pulse-frost (Adapts or Steady) like the sample's other cards, as the panel's header island does; until the wallpaper is read, the card shade less 12%. */
   .pulse-supporter-card[data-supporter-wallpaper] .pulse-supporter-sample { -webkit-backdrop-filter: blur(4px) saturate(1.15); backdrop-filter: blur(4px) saturate(1.15); background: rgba(14, 13, 20, var(--pulse-frost, calc(var(--pulse-scrim, .78) - .12))); border-color: rgba(255, 255, 255, .12); }
-  /* The header and the spike line: the backdrop and a replayed spike play here only, never over the numbers. */
-  .pulse-supporter-mini-head { border-radius: 11px 11px 0 0; display: grid; gap: 10px; isolation: isolate; margin: -12px -12px 0; overflow: hidden; padding: 0 12px; position: relative; }
-  .pulse-supporter-mini-head :is(.pulse-banner-art, .pulse-spike-fx) { z-index: 0; }
-  /* The backdrop lights the header row only, above the spike line (its 20 px face and the 10 px gap); a replayed spike falls over the spike line too. */
-  .pulse-supporter-mini-head > .pulse-banner-art { bottom: 30px; }
-  .pulse-supporter-mini-head .pulse-banner-art svg { height: 24px; width: 24px; }
-  .pulse-supporter-mini-head > :not(.pulse-banner-art, .pulse-spike-fx) { position: relative; z-index: 1; }
-  .pulse-supporter-sample-head { align-items: center; background: linear-gradient(180deg, color-mix(in oklab, var(--spk-fin, #8b5cf6) 30%, transparent), transparent); border-bottom: 1.5px solid var(--spk-fin, rgba(196, 181, 253, .35)); display: flex; gap: 8px; margin: 0 -12px; min-width: 0; padding: 11px 12px 10px; }
-  .pulse-supporter-sample-head > div { flex-wrap: nowrap !important; min-width: 0; }
-  .pulse-supporter-sample-head h2 { font-size: 15px !important; letter-spacing: -.01em !important; }
-  .pulse-supporter-sample-head h2 + span { align-self: center; }
+  /* The header card is the panel's header island: title, Live, the time line and the Sample chip, with no line of light and no rule under it (9 Dec, "looks tacky"). */
+  .pulse-supporter-mini-head { isolation: isolate; overflow: hidden; padding: 10px 12px 9px; }
+  .pulse-supporter-sample-head { align-items: flex-start; display: flex; gap: 8px; min-width: 0; }
+  .pulse-supporter-sample-copy { flex: 1 1 auto; min-width: 0; }
+  .pulse-supporter-sample-copy > div:first-child { min-width: 0; }
+  .pulse-supporter-sample-head h2 { white-space: nowrap; font-size: 15px !important; letter-spacing: -.01em !important; }
+  .pulse-supporter-sample-head h2 + span { align-self: center; white-space: nowrap; }
   .pulse-supporter-sample-head .pulse-supporter-preview-state { border: 1px solid rgba(255, 255, 255, .14); border-radius: 999px; color: #b9b9c9; flex: none; font-size: 12px; font-weight: 600; line-height: 1.4; margin-left: auto; padding: 0 7px; }
-  .pulse-supporter-settings .pulse-supporter-sample-spike { align-items: center; color: #d9d9e4; display: flex; font-size: 12px; gap: 6px; line-height: 1.4; margin: 0; min-width: 0; }
-  .pulse-supporter-sample-spike b { color: #f4f1ff; font-weight: 600; }
-  .pulse-supporter-sample-spike span { color: #a9a9bb; }
-  .pulse-supporter-sample-face { background: center / contain no-repeat; flex: none; height: 20px; width: 20px; }
-  .pulse-supporter-sample-metrics { display: grid; gap: 6px; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; }
-  .pulse-supporter-sample-metrics > div { display: grid; gap: 1px; min-width: 0; }
-  .pulse-supporter-sample-metrics dt { color: #a9a9bb; font-size: 12px; }
-  .pulse-supporter-sample-metrics dd { color: ${theme.textPrimary}; font-size: 15px; font-variant-numeric: tabular-nums; font-weight: 700; margin: 0; }
+  /* Right now draws with the panel's own metric classes; only the list's default margins are reset here. */
+  .pulse-supporter-sample-metrics { margin: 0; }
+  .pulse-supporter-sample-metrics dd { margin: 0; }
   .pulse-supporter-preview-foot { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; }
-  .pulse-supporter-preview-replay { align-items: center; background: rgba(10, 10, 15, .62); border: 1px solid rgba(255, 255, 255, .1); border-radius: 9px; color: ${theme.textSecondary}; cursor: pointer; display: inline-flex; font: inherit; font-size: 13px; font-weight: 600; gap: 7px; min-height: 36px; padding: 0 8px; transition: color var(--pulse-motion-interactive) var(--pulse-ease-standard), background-color var(--pulse-motion-interactive) var(--pulse-ease-standard); }
-  .pulse-supporter-preview-replay:hover { background: rgba(26, 26, 34, .8); color: ${theme.textPrimary}; }
-  .pulse-supporter-preview-replay:focus-visible { outline: 2px solid ${theme.accentSoft}; outline-offset: 2px; }
   .pulse-supporter-stage-now { background: rgba(10, 10, 15, .62); border: 1px solid rgba(255, 255, 255, .1); border-radius: 999px; color: #d6d6e2; font-size: 12px; line-height: 1.5; padding: 3px 9px; }
   .pulse-supporter-stage-now b { font-weight: 600; }
   .pulse-supporter-settings .pulse-supporter-chat-line { background: #18181b; border: 1px solid #2f2f35; border-radius: 8px; color: #efeff1; font: 13px/20px Inter, ui-sans-serif, system-ui, sans-serif; overflow-wrap: anywhere; padding: 6px 10px; }
@@ -339,45 +352,32 @@ const hostStyles = `
   .pulse-supporter-look-remove:hover { background: rgba(255, 255, 255, 0.06); color: ${theme.textPrimary}; }
   .pulse-supporter-look-remove:disabled, .pulse-supporter-save-look:disabled { cursor: not-allowed; opacity: .6; }
   .pulse-supporter-look-remove:focus-visible, .pulse-supporter-save-look:focus-visible { outline: 2px solid ${theme.accentSoft}; outline-offset: 2px; }
-  .pulse-supporter-save-look { background: transparent; border: 1px dashed ${theme.border}; border-radius: 999px; color: ${theme.textSecondary}; cursor: pointer; font: inherit; font-size: 12px; font-weight: 700; min-height: 34px; padding: 4px 12px; }
+  /* The Save look tile takes the look tiles' 10 px corner (a 999 px pill drew it as an oval in the tile grid). */
+  .pulse-supporter-save-look { background: transparent; border: 1px dashed ${theme.border}; border-radius: 10px; color: ${theme.textSecondary}; cursor: pointer; font: inherit; font-size: 12px; font-weight: 700; min-height: 34px; padding: 4px 12px; }
   .pulse-supporter-save-look:hover { border-color: ${theme.accentSoft}; color: ${theme.textPrimary}; }
-  .pulse-supporter-backdrop { align-items: center; display: flex; flex-wrap: wrap; gap: 8px 14px; }
-  /* Intensity: a full row under the styles, laid out like Shade (the shared slider rules are under the wallpaper bar). */
+  .pulse-supporter-backdrop { border: 0; margin: 0; min-width: 0; padding: 0; }
+  /* Intensity: a full row under Header light, laid out like Shade (the shared slider rules are under the wallpaper bar). */
   /* Inset by the wallpaper bar's padding and border (12px + 1px), so the Intensity bar lines up with the Shade bar (S1 Pill). */
-  .pulse-supporter-intensity { flex: 1 1 100%; margin-inline: 13px; }
+  .pulse-supporter-intensity { margin: 8px 13px 0; }
   .pulse-supporter-tile small { font-size: 12px; font-weight: 700; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pulse-supporter-tile-chip { background: ${theme.panel}; border: 1px solid ${theme.border}; border-radius: 999px; box-sizing: border-box; color: ${theme.textPrimary}; font-size: 12px; font-weight: 700; line-height: 16px; max-width: 100%; overflow: hidden; padding: 0 6px; pointer-events: none; text-overflow: ellipsis; white-space: nowrap; }
   .pulse-supporter-tile-chip[data-chip="previewing"] { border-color: ${theme.accentSoft}; border-style: dashed; }
   .pulse-supporter-look-row:disabled .pulse-supporter-tile { cursor: wait; }
-  /* A wallpaper tile and a shelf cover: the picture edge to edge, its whole name under it (two lines when it needs them, never cut). */
-  .pulse-supporter-wallpaper-thumb, .pulse-wallpaper-cover { align-content: start; background: #111118; border: 1px solid #262632; border-radius: 10px; color: ${theme.textSecondary}; cursor: pointer; display: grid; min-width: 0; overflow: hidden; position: relative; transition: border-color var(--pulse-motion-interactive) var(--pulse-ease-standard), color var(--pulse-motion-interactive) var(--pulse-ease-standard); }
+  /* A family cover (call 2 ★B): the picture edge to edge, its name and count under it. */
+  .pulse-wallpaper-cover { align-content: start; background: #111118; border: 1px solid #262632; border-radius: 10px; color: ${theme.textSecondary}; cursor: pointer; display: grid; min-width: 0; overflow: hidden; position: relative; transition: border-color var(--pulse-motion-interactive) var(--pulse-ease-standard), color var(--pulse-motion-interactive) var(--pulse-ease-standard); }
   .pulse-wallpaper-cover:hover { border-color: #3d3d4c; color: ${theme.textPrimary}; }
   .pulse-wallpaper-cover:has(:checked) { border-color: rgba(167, 139, 250, .6); box-shadow: 0 0 0 1px rgba(167, 139, 250, .35); color: ${theme.textPrimary}; }
-  :is(.pulse-supporter-wallpaper-thumb, .pulse-wallpaper-cover):has(:focus-visible) { outline: 2px solid ${theme.accentSoft}; outline-offset: 2px; }
-  .pulse-supporter-wallpaper-thumb input, .pulse-wallpaper-cover input { height: 1px; opacity: 0; position: absolute; width: 1px; }
-  .pulse-supporter-wallpaper-thumb canvas, .pulse-wallpaper-cover canvas { background: ${theme.bgCanvas}; display: block; height: 72px; width: 100%; }
-  /* A tile: the picture framed on its own, its whole name under it. */
-  .pulse-supporter-wallpaper-thumb { background: none; border: 0; border-radius: 10px; color: ${theme.textPrimary}; gap: 6px; overflow: visible; }
-  .pulse-supporter-wallpaper-thumb canvas { aspect-ratio: 16 / 10; border: 1px solid #262632; border-radius: 10px; box-sizing: border-box; height: auto; transition: border-color var(--pulse-motion-interactive) var(--pulse-ease-standard), box-shadow var(--pulse-motion-interactive) var(--pulse-ease-standard); }
-  .pulse-supporter-wallpaper-thumb:hover canvas { border-color: #3d3d4c; }
-  .pulse-supporter-wallpaper-thumb:has(:checked) canvas { border-color: transparent; box-shadow: 0 0 0 2px var(--pulse-accent, #8b5cf6), 0 0 0 4px rgba(139, 92, 246, .25); }
-  .pulse-supporter-wallpaper-thumb span { font-size: 12.5px; font-weight: 600; hyphens: auto; line-height: 1.25; overflow-wrap: break-word; }
-  .pulse-wallpaper-set:disabled :is(.pulse-supporter-wallpaper-thumb, .pulse-wallpaper-cover) { cursor: wait; }
-  /* Shelf covers: one sideways row, scrolled by its arrows; no scrollbar. */
-  .pulse-wallpaper-covers-wrap { min-width: 0; position: relative; }
-  .pulse-wallpaper-covers { display: grid; gap: 8px; grid-auto-columns: calc((100% - 32px) / 5); grid-auto-flow: column; margin: -4px; overflow-x: auto; overscroll-behavior-x: contain; padding: 4px; scroll-padding: 0 40px; scroll-snap-type: x proximity; scrollbar-width: none; }
-  .pulse-wallpaper-covers::-webkit-scrollbar { display: none; }
-  .pulse-wallpaper-cover { scroll-snap-align: start; }
+  .pulse-wallpaper-cover:has(:focus-visible) { outline: 2px solid ${theme.accentSoft}; outline-offset: 2px; }
+  .pulse-wallpaper-cover input { height: 1px; opacity: 0; position: absolute; width: 1px; }
+  .pulse-wallpaper-cover canvas { background: ${theme.bgCanvas}; display: block; width: 100%; }
+  .pulse-wallpaper-set:disabled :is(.pulse-wallpaper-cover, .pulse-supporter-tile) { cursor: wait; }
+  /* The six families, all in view: six a row, three when narrow. */
+  .pulse-wallpaper-families { display: grid; gap: 8px; grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .pulse-wallpaper-cover canvas { height: 54px; margin-bottom: 6px; }
-  .pulse-wallpaper-cover b { color: ${theme.textPrimary}; font-size: 12.5px; font-weight: 600; line-height: 1.3; padding: 0 10px; }
+  .pulse-wallpaper-cover b { color: ${theme.textPrimary}; font-size: 12.5px; font-weight: 600; line-height: 1.3; overflow: hidden; padding: 0 10px; text-overflow: ellipsis; white-space: nowrap; }
   .pulse-wallpaper-cover small { color: ${theme.textMuted}; font-size: 12px; line-height: 1.3; padding: 2px 10px 8px; }
-  .pulse-wallpaper-covers-arrow { align-items: center; background: rgba(14, 14, 18, .92); border: 1px solid ${theme.border}; border-radius: 50%; color: ${theme.textSecondary}; cursor: pointer; display: grid; height: 28px; justify-items: center; padding: 0; position: absolute; top: calc(50% - 14px); transition: border-color var(--pulse-motion-interactive) var(--pulse-ease-standard), color var(--pulse-motion-interactive) var(--pulse-ease-standard); width: 28px; }
-  .pulse-wallpaper-covers-arrow:hover { border-color: ${theme.accentSoft}; color: ${theme.textPrimary}; }
-  .pulse-wallpaper-covers-arrow[hidden] { display: none; }
-  .pulse-wallpaper-covers-arrow[data-dir="-1"] { left: 6px; }
-  .pulse-wallpaper-covers-arrow[data-dir="1"] { right: 6px; }
   .pulse-wallpaper-icon { flex: none; }
-  /* The bar under the tiles (S1, 29 Nov): the pick and its line, ghost Shuffle (or One layout), Back and Off, then Shade over a wallpaper. */
+  /* The bar under the styles (S1, 29 Nov): the pick and its line, ghost Shuffle (or One layout), Back and Off. */
   .pulse-wallpaper-caption { align-items: center; background: #0b0b10; border: 1px solid #22222c; border-radius: 10px; color: ${theme.textSecondary}; display: grid; font-size: 12.5px; gap: 6px 16px; grid-template-columns: minmax(0, 1fr) auto; line-height: 1.45; margin-top: 6px; padding: 12px; }
   .pulse-wallpaper-caption p { margin: 0; min-width: 0; }
   .pulse-wallpaper-caption p b { color: ${theme.textPrimary}; display: block; font-size: 13px; font-weight: 600; }
@@ -387,7 +387,6 @@ const hostStyles = `
   .pulse-wallpaper-caption-acts .pulse-wallpaper-ghost:hover:not(:disabled, [aria-disabled="true"]) { background: rgba(255, 255, 255, .05); border-color: transparent; color: ${theme.textPrimary}; }
   .pulse-wallpaper-caption-acts .pulse-wallpaper-ghost:focus-visible { outline: 2px solid ${theme.accentSoft}; outline-offset: 2px; }
   .pulse-wallpaper-caption-acts .pulse-wallpaper-off[aria-pressed="true"] { color: ${theme.textPrimary}; }
-  .pulse-wallpaper-caption > .pulse-wallpaper-shade { grid-column: 1 / -1; }
   /* The two sliders, Shade and Intensity, as one Pill (slider board S1, Aron's pick 30 Nov; PillRange.tsx): a 32 px bar with the name and
      number inside, a soft violet fill and a slim light edge at the value, which fades where it would cross the name or the number. Hover
      adds fill, lightens the rim and thickens the edge; a drag keeps that, deepens the fill and turns the number bold; keyboard focus rings
@@ -418,11 +417,10 @@ const hostStyles = `
   }
   .pulse-wallpaper-one { align-items: center; border: 1px dashed ${theme.border}; border-radius: 8px; color: ${theme.textMuted}; display: inline-flex; font-size: 12px; font-weight: 600; min-height: 30px; padding: 0 9px; white-space: nowrap; }
 
-  /* Wallpaper: the library's first tab at full width; the banner above is its preview. */
+  /* Wallpaper: families, then the open family's styles as chips; the banner above is its preview. */
   .pulse-wallpaper-library { container: pulse-wallpaper / inline-size; display: grid; min-width: 0; }
   .pulse-wallpaper-controls { display: grid; gap: 12px; min-width: 0; }
   .pulse-wallpaper-set { border: 0; display: grid; gap: 8px; margin: 0; min-width: 0; padding: 0; }
-  .pulse-wallpaper-grid { display: grid; gap: 10px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .pulse-wallpaper-follows { border-top: 1px solid ${theme.border}; padding-top: 12px; }
   .pulse-wallpaper-shade { align-items: center; color: ${theme.textSecondary}; display: grid; font-size: 12px; font-weight: 700; gap: 4px 10px; grid-template-columns: minmax(0, 1fr) auto; }
   .pulse-wallpaper-frost > .pulse-settings-choice-grid, .pulse-wallpaper-frost > .pulse-settings-hint { grid-column: 1 / -1; }
@@ -435,12 +433,12 @@ const hostStyles = `
   .pulse-wallpaper-source-faces { display: inline-flex; gap: 3px; }
   .pulse-wallpaper-source-faces img { height: 20px; object-fit: contain; width: 20px; }
   .pulse-wallpaper-source > .pulse-link-btn { margin-left: auto; }
-  /* An Emotes wallpaper with none saved: a quiet word over its sky on covers and tiles, one line under the sample. */
-  :is(.pulse-supporter-wallpaper-thumb, .pulse-wallpaper-cover):has(> .pulse-wallpaper-empty) > canvas { grid-area: 1 / 1; }
-  :is(.pulse-supporter-wallpaper-thumb, .pulse-wallpaper-cover) > .pulse-wallpaper-empty { align-self: center; color: ${theme.textMuted}; font-size: 12px; font-weight: 500; grid-area: 1 / 1; justify-self: center; line-height: 1.3; padding: 0 8px; pointer-events: none; text-align: center; }
+  /* An Emotes wallpaper with none saved: a quiet word over its sky on family covers, one line under the sample. */
+  .pulse-wallpaper-cover:has(> .pulse-wallpaper-empty) > canvas { grid-area: 1 / 1; }
+  .pulse-wallpaper-cover > .pulse-wallpaper-empty { align-self: center; color: ${theme.textMuted}; font-size: 12px; font-weight: 500; grid-area: 1 / 1; justify-self: center; line-height: 1.3; padding: 0 8px; pointer-events: none; text-align: center; }
   .pulse-wallpaper-cover > .pulse-wallpaper-empty { margin-bottom: 6px; }
   .pulse-wallpaper-sample-empty { background: rgba(10, 10, 15, .62); border: 1px solid rgba(255, 255, 255, .1); border-radius: 10px; color: #b4b4c4; font-size: 12.5px; line-height: 1.4; margin: 0 0 8px; order: 3; padding: 8px 10px; }
-  /* The banner's small panel (A, 1 Dec): the look's mini panel, then Replay a spike and what it shows, as on the board. */
+  /* The banner's small panel (A, 1 Dec): the look's mini panel, then what it shows. */
   .pulse-supporter-sample-stage { display: grid; gap: 8px; min-width: 0; }
   /* The Trying line (A1): one line under the banner, what is being tried and Reset. */
   .pulse-supporter-trying { align-items: center; background: #0e0e13; border: 1px solid #26262e; border-radius: 12px; box-sizing: border-box; display: flex; gap: 10px; justify-self: stretch; min-width: 0; padding: 8px 8px 8px 12px; }
@@ -450,26 +448,20 @@ const hostStyles = `
   .pulse-supporter-trying .pulse-supporter-trying-reset { --pulse-btn-h: 32px; flex: none; }
   .pulse-wallpaper-controls > .pulse-supporter-detail { margin: 0; }
   @container pulse-wallpaper (max-width: 600px) {
-    .pulse-wallpaper-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .pulse-wallpaper-covers { grid-auto-columns: calc((100% - 24px) / 4); }
+    .pulse-wallpaper-families { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    /* Three a row: a long family name takes a second line rather than an ellipsis. */
+    .pulse-wallpaper-cover b { white-space: normal; }
   }
   /* Too narrow to read beside its buttons: the line takes the full width and the buttons go under it. */
   @container pulse-wallpaper (max-width: 520px) {
-    /* S1 (29 Nov): at phone width the covers sit two by two, all in view, so neither arrow shows. */
-    .pulse-wallpaper-covers { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .pulse-wallpaper-cover canvas { height: 40px; }
     .pulse-wallpaper-caption { grid-template-columns: minmax(0, 1fr); }
     .pulse-wallpaper-caption-acts { margin-left: -8px; }
   }
-  @container pulse-wallpaper (max-width: 440px) {
-    .pulse-wallpaper-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  }
-  /* Transparency effects off: solid cards, the same shade and edge the panel's islands take then (theme.ts), so the preview stays honest. */
+  /* Transparency effects off: solid cards, the same shade and edge the panel's islands take then (theme.ts), so the preview stays honest.
+     Hold to see glass (call 4 ★B) lets the sample show its glass while held. */
   @media (prefers-reduced-transparency: reduce) {
-    .pulse-supporter-card[data-supporter-wallpaper] .pulse-supporter-sample { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(16, 14, 24, .96); border-color: rgba(255, 255, 255, .1); }
-    /* The preview's Replay a spike button: solid too, the same colours without the see-through. */
-    .pulse-supporter-preview-replay { background: rgb(10, 10, 15); }
-    .pulse-supporter-preview-replay:hover { background: rgb(26, 26, 34); }
+    .pulse-supporter-card[data-supporter-wallpaper] .pulse-supporter-sample-stage:not([data-peek-glass]) .pulse-supporter-sample { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(16, 14, 24, .96); border-color: rgba(255, 255, 255, .1); }
   }
   @media (max-width: 620px) {
     .pulse-supporter-look-row { grid-template-columns: minmax(0, 1fr); }
@@ -480,8 +472,25 @@ const hostStyles = `
   .pulse-supporter-look-row.pulse-supporter-seg-row { align-items: center; gap: 0 14px; grid-template-areas: "name seg" "hint seg"; grid-template-columns: minmax(0, 1fr) auto; padding: 6px 0; }
   .pulse-supporter-look-row.pulse-supporter-seg-row > legend { color: ${theme.textPrimary}; float: left; font-size: 13px; font-weight: 600; grid-area: name; padding: 0; }
   .pulse-supporter-seg-row > .pulse-supporter-row-hint { color: ${theme.textSecondary}; font-size: 12.5px; grid-area: hint; line-height: 1.45; }
-  .pulse-supporter-seg-row > .pulse-supporter-seg { grid-area: seg; }
-  .pulse-supporter-seg-row > .pulse-supporter-row-note { grid-column: 1 / -1; margin-top: 6px; }
+  .pulse-supporter-seg-row > :is(.pulse-supporter-seg, .pulse-settings-choice-grid) { grid-area: seg; }
+  .pulse-supporter-seg-row > .pulse-settings-choice-grid { justify-self: end; }
+  .pulse-supporter-seg-row > :is(.pulse-supporter-row-note, .pulse-supporter-peek-hold, .pulse-save-failure) { grid-column: 1 / -1; margin-top: 6px; }
+  /* Card darkness under Islands (call 3 ★B), the full row, laid out like Intensity. */
+  .pulse-supporter-seg-row > :is(.pulse-supporter-island-shade, .pulse-card-dark-strip) { grid-column: 1 / -1; margin-top: 8px; }
+  .pulse-supporter-peek { --pulse-btn-h: 32px; touch-action: none; user-select: none; }
+  .pulse-supporter-peek[data-held] { border-color: ${theme.accentSoft}; color: ${theme.textPrimary}; }
+  /* Settings › Panel on the StreamPulse page: Card darkness in the Islands row while a wallpaper is saved, then the transparency note. */
+  .pulse-island-shade-field { display: grid; gap: 6px; }
+  /* Card darkness strip: two look-alike cards over the wallpaper, as dark as the slider says (aria-hidden decoration). Its green is the panel cards' (Islands.tsx); text keeps the 12px settings floor. */
+  .pulse-card-dark-strip { background: #1c1636; border-radius: 12px; height: 132px; isolation: isolate; overflow: hidden; position: relative; }
+  .pulse-card-dark-strip > canvas { height: 100%; inset: 0; position: absolute; width: 100%; }
+  .pulse-card-dark-cards { display: grid; gap: 10px; grid-template-columns: 1fr 1fr; inset: 12px; position: absolute; }
+  .pulse-card-dark-card { backdrop-filter: blur(8px) saturate(1.05); background: rgb(13 13 18 / var(--pulse-card-a, .7)); border: 1px solid rgba(255, 255, 255, .1); border-radius: 12px; color: ${theme.textPrimary}; display: grid; align-content: start; font-size: 12px; gap: 4px; padding: 9px 10px; transition: background-color 250ms ease; }
+  .pulse-card-dark-card small { color: ${theme.textSecondary}; font-size: 12px; }
+  .pulse-card-dark-card em { color: #34d399; font-style: normal; font-weight: 700; margin-left: 6px; }
+  .pulse-card-dark-num { font-size: 17px; font-variant-numeric: tabular-nums; font-weight: 700; }
+  @media (prefers-reduced-motion: reduce) { .pulse-card-dark-card { transition: none; } }
+  .pulse-sw-field > .pulse-supporter-detail { margin: 0; }
   .pulse-supporter-seg { background: #0d0d12; border: 1px solid #22222b; border-radius: 9px; display: inline-flex; flex-wrap: wrap; gap: 0; justify-self: end; padding: 2px; }
   .pulse-supporter-seg .pulse-supporter-tile { background: none; border: 0; border-radius: 7px; box-shadow: none; color: ${theme.textSecondary}; min-height: 30px; padding: 5px 10px; }
   .pulse-supporter-seg .pulse-supporter-tile:hover { color: ${theme.textPrimary}; }
@@ -489,23 +498,7 @@ const hostStyles = `
   .pulse-supporter-seg .pulse-supporter-tile:has(:checked) { background: #1f1b2e; box-shadow: inset 0 0 0 1px rgba(167, 139, 250, .3); color: ${theme.textPrimary}; }
   @container pulse-supporter-studio (max-width: 520px) {
     .pulse-supporter-look-row.pulse-supporter-seg-row { grid-template-areas: "name" "hint" "seg"; grid-template-columns: minmax(0, 1fr); }
-    .pulse-supporter-seg { justify-self: start; margin-top: 8px; }
-  }
-  /* Header style: a tile per style, a still picture of it drawn by the panel's own backdrop, its name and what it does. */
-  .pulse-supporter-look-row.pulse-supporter-style-set { grid-template-columns: minmax(0, 1fr); }
-  .pulse-supporter-style-tiles { display: grid; flex: 1 1 100%; gap: 10px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .pulse-supporter-style-tile { align-content: start; background: #111118; border: 1px solid #262632; border-radius: 10px; color: ${theme.textPrimary}; cursor: pointer; display: grid; gap: 8px; min-width: 0; padding: 12px; position: relative; transition: border-color var(--pulse-motion-interactive) var(--pulse-ease-standard), box-shadow var(--pulse-motion-interactive) var(--pulse-ease-standard); }
-  .pulse-supporter-style-tile:hover { border-color: #3d3d4c; }
-  .pulse-supporter-style-tile:has(:checked) { border-color: transparent; box-shadow: 0 0 0 2px var(--pulse-accent, #8b5cf6); }
-  .pulse-supporter-style-tile:has(:focus-visible) { outline: 2px solid ${theme.accentSoft}; outline-offset: 2px; }
-  .pulse-supporter-style-tile input { height: 1px; opacity: 0; position: absolute; width: 1px; }
-  .pulse-supporter-style-demo { background: #0b0b10; border-radius: 8px; display: block; height: 46px; isolation: isolate; overflow: hidden; position: relative; }
-  .pulse-supporter-style-demo :is(.pulse-banner-art, .pulse-spike-fx) { z-index: 0; }
-  .pulse-supporter-style-tile small { font-size: 12.5px; font-weight: 600; }
-  .pulse-supporter-style-hint { color: ${theme.textMuted}; font-size: 12px; line-height: 1.4; }
-  .pulse-supporter-look-row:disabled .pulse-supporter-style-tile { cursor: wait; }
-  @container pulse-supporter-studio (max-width: 600px) {
-    .pulse-supporter-style-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    :is(.pulse-supporter-seg, .pulse-supporter-seg-row > .pulse-settings-choice-grid) { justify-self: start; margin-top: 8px; }
   }
   /* Seen in chat folded into one row: its name, what it is about and its state, a chevron to open it. */
   .pulse-chat-badge-fold-title { margin: 0; }
@@ -519,12 +512,13 @@ const hostStyles = `
   .pulse-chat-badge-fold-body { display: grid; gap: 12px; }
   .pulse-chat-badge-fold-body[hidden] { display: none; }
   .pulse-chat-badge-fold-tag { display: flex; }
-  /* The Account card's sign-in: what signing in keeps, and Continue with Twitch as an outline button. */
+  /* Keep the Twitch action ahead of the banner and every appearance control. */
+  .pulse-supporter-identity { color: ${theme.textSecondary}; font-size: 13px; overflow-wrap: anywhere; }
+  .pulse-supporter-column > .pulse-supporter-account-rows { min-width: 0; }
+  .pulse-supporter-column .pulse-supporter-rows > div[data-row="sign-in"] { padding: 0; gap: 10px 16px; }
   .pulse-supporter-rows > div[data-row="sign-in"] { grid-template-columns: minmax(0, 1fr) auto; }
   .pulse-supporter-rows [data-row="sign-in"] dd strong { display: block; font-size: 13px; font-weight: 600; }
   .pulse-supporter-rows [data-row="sign-in"] dd small { font-size: 12.5px; }
-  .pulse-supporter-rows .pulse-account-link-actions .pulse-twitch-signin { background: #15151c; border-color: #3a3a48; color: ${theme.textPrimary}; min-height: 36px; }
-  .pulse-supporter-rows .pulse-account-link-actions .pulse-twitch-signin:hover:not(:disabled, [aria-disabled="true"]) { background: #1c1c25; border-color: #4a4a5a; color: ${theme.textPrimary}; }
 
   /* The Account card: plain label / value / action rows. */
   .pulse-supporter-rows { display: grid; gap: 0; margin: 0; }
@@ -542,7 +536,7 @@ const hostStyles = `
     .pulse-supporter-rows > div, .pulse-supporter-rows > div[data-row="sign-in"] { grid-template-columns: minmax(0, 1fr); }
   }
   @media (prefers-reduced-motion: reduce) {
-    .pulse-account-link-actions button, .pulse-account-link-actions a, .pulse-supporter-tile, .pulse-supporter-style-tile, .pulse-supporter-tab, .pulse-supporter-preview-replay, .pulse-supporter-wallpaper-thumb canvas { transition: none; transform: none !important; }
+    .pulse-account-link-actions button, .pulse-account-link-actions a, .pulse-supporter-tile, .pulse-wallpaper-cover { transition: none; transform: none !important; }
     .pulse-chat-badge-fold-chev { transition: none; }
   }
   :root {
@@ -636,12 +630,12 @@ const hostStyles = `
      The chart's working controls (status lane, games, range, readout, rail) stay on Twitch. The Right now
      island's numbers are a readout too (.pulse-now) and stay, or the island would show as an empty card. */
   .pulse-settings-preview-frame :is([data-chart-status-lane], [data-games-played], [data-chart-toolbar], [data-chart-readout]:not(.pulse-now), [data-chart-viewport-controls], [data-viewer-sample-marker]) { display: none !important; }
-  /* Arrivals (2 Dec): tab panels, the picked "in the works" tool and opened folds come in with the page's fade instead of popping. Entry only. */
-  .pulse-supporter-look > [role="tabpanel"]:not([hidden]), .pulse-itw-more, .pulse-itw-figure img, .pulse-chat-badge-fold-body:not([hidden]),
+  /* Arrivals (2 Dec): the picked "in the works" tool and opened folds come in with the page's fade instead of popping. Entry only. */
+  .pulse-itw-more, .pulse-itw-figure img, .pulse-chat-badge-fold-body:not([hidden]),
   :is(.pulse-settings-fx-disclosure, .pulse-account-other-ways, .pulse-journey-devices, .pulse-supporter-help)[open] > :not(summary) { animation: pulse-in var(--pulse-motion-data) var(--pulse-ease-out) backwards; }
   .pulse-itw-picks li { transition: background-color var(--pulse-motion-interactive) var(--pulse-ease-standard), box-shadow var(--pulse-motion-interactive) var(--pulse-ease-standard); }
   @media (prefers-reduced-motion: reduce) {
-    .pulse-supporter-look > [role="tabpanel"]:not([hidden]), .pulse-itw-more, .pulse-itw-figure img, .pulse-chat-badge-fold-body:not([hidden]),
+    .pulse-itw-more, .pulse-itw-figure img, .pulse-chat-badge-fold-body:not([hidden]),
     :is(.pulse-settings-fx-disclosure, .pulse-account-other-ways, .pulse-journey-devices, .pulse-supporter-help)[open] > :not(summary) { animation: none; }
     .pulse-itw-picks li { transition: none; }
   }

@@ -129,7 +129,7 @@ test.describe('toolbar popup', () => {
     // Supporter door's row, owner's pick 5 Dec, added a few pixels).
     expect(await page.evaluate(() => document.querySelector('main')!.getBoundingClientRect().height)).toBeLessThan(460)
     await expect(page.getByRole('button', { name: 'My Moments', exact: true })).toHaveAccessibleDescription('Saves & history')
-    const hub = page.getByRole('link', { name: 'Open analytics hub', exact: true })
+    const hub = page.getByRole('link', { name: 'Open the Hub', exact: true })
     await expect(hub).toHaveAccessibleDescription(/Stream history/)
     await expect(hub).toHaveAttribute('href', 'https://streampulse.stream/analytics')
     await expect(hub).toHaveAttribute('rel', 'noopener noreferrer')
@@ -376,7 +376,7 @@ test.describe('toolbar popup', () => {
     // No panel step first: the primary button is the channel's Analytics.
     await expect(page.getByRole('button', { name: 'Open Pulse panel' })).toHaveCount(0)
     await expect(page.getByRole('status').filter({ hasText: 'this page has none' })).toHaveCount(0)
-    const analytics = page.getByRole('link', { name: /^fixturechan on Analytics/ })
+    const analytics = page.getByRole('link', { name: /^fixturechan in the Hub/ })
     await expect(analytics).toContainText('(opens in a new tab)')
     await settle(page)
     await page.screenshot({ path: info.outputPath('popup-offline-analytics.png') })
@@ -385,7 +385,7 @@ test.describe('toolbar popup', () => {
     await expect(analytics).toHaveAttribute('target', '_blank')
   })
 
-  test('on a live channel page with no Pulse panel to show it stays open and offers the channel on Analytics', async ({ extension, prepare }) => {
+  test('on a live channel page with no Pulse panel to show it stays open and offers the channel in the Hub', async ({ extension, prepare }) => {
     await prepare()
     const page = extension.page
     await page.setViewportSize({ width: 320, height: 600 })
@@ -406,7 +406,7 @@ test.describe('toolbar popup', () => {
     await page.getByRole('button', { name: 'Open Pulse panel' }).click()
     await expect(page.getByRole('status').filter({ hasText: 'The Pulse panel opens beside Twitch chat, and this page has none.' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Open Pulse panel' })).toHaveCount(0)
-    await expect(page.getByRole('link', { name: /^fixturechan on Analytics/ })).toHaveAttribute('href', /\/analytics\/fixturechan$/)
+    await expect(page.getByRole('link', { name: /^fixturechan in the Hub/ })).toHaveAttribute('href', /\/analytics\/fixturechan$/)
   })
 
   test('says plainly when a channel is offline, uncharted or unreachable', async ({ extension, prepare }, info) => {
@@ -466,6 +466,26 @@ test.describe('toolbar popup', () => {
     // Already on Twitch: no "Open Twitch" and no Pulse-panel button.
     await expect(page.locator('[data-popup-action="open-pulse"]')).toHaveCount(0)
   })
+
+  for (const path of ['fixturechan', 'videos/2806037629']) {
+    test('keeps the popup open if the Twitch tab stops responding on ' + path, async ({ extension, prepare }) => {
+      await prepare()
+      const page = extension.page
+      await routeMedia(page)
+      const setPulse = await routePulse(page)
+      setPulse(richLivePayload())
+      await pretendActiveTab(page, { id: 4242, url: 'https://www.twitch.tv/' + path })
+      await page.addInitScript(() => {
+        chrome.tabs.sendMessage = (async () => { throw new Error('No receiving end') }) as unknown as typeof chrome.tabs.sendMessage
+        window.close = () => { document.body.dataset.closed = 'true' }
+      })
+      await page.goto(`chrome-extension://${extension.extensionId}/popup/index.html`)
+      await page.getByRole('button', { name: 'Open Pulse panel' }).click()
+      await expect(page.getByRole('status').filter({ hasText: 'Refresh the Twitch tab' })).toBeVisible({ timeout: 3000 })
+      await expect(page.locator('body')).not.toHaveAttribute('data-closed')
+      await expect(page.getByRole('button', { name: 'Open Pulse panel' })).toBeEnabled()
+    })
+  }
 
   test('on a replay it offers the Pulse panel for that VOD', async ({ extension, prepare }) => {
     await prepare()

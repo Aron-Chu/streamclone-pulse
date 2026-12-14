@@ -5,7 +5,7 @@ import { useChatRate, useChatSpike } from './useChatSpeed.ts'
 import { extensionEmoteImageUrls } from '../shared/emoteUrl.ts'
 import type { PulsePayload } from '../shared/messages.ts'
 import { DEFAULT_PULSE_WALLPAPER, PULSE_WALLPAPER_KEY, clearPulseWallpaperTrial, getPulseWallpaper, normalizePulseWallpaper, setPulseLastStreamEmotes, type PulseStreamEmote, type PulseWallpaperPreference } from '../shared/storage.ts'
-import type { WallpaperApi } from '../shared/wallpaperContract.ts'
+import { WALLPAPER_REPAINT_EVENT, type WallpaperApi } from '../shared/wallpaperContract.ts'
 import { useSupporterAppearanceDetails } from './useSupporterAppearance.ts'
 
 /* The engine only, never a page element of the same name (window named access). */
@@ -91,6 +91,11 @@ export function usePanelWallpaper(login: string, stream: Stream | null | undefin
   const live = channelPage && stream?.isLive === true && !login.startsWith('__vod__:')
   const moving = live && recipe?.moving === true && !pref.still
   const rollups = stream?.rollups
+  // Emote City is built from the stream's minutes: each paint hands it the latest, and each new minute paints it again.
+  const chatty = recipe?.chat === true
+  const chat = useRef(rollups)
+  chat.current = rollups
+  const redraw = useRef<(() => void) | undefined>(undefined)
   const top = useMemo(() => live ? topEmotes(rollups, backendUrl) : NO_EMOTES, [live, rollups, backendUrl])
   useEffect(() => { if (live) saveStreamEmotes(login, top) }, [live, login, top])
   // Taken again only while the stream has fewer than 8 emotes, and only when it has more than before, so the picture settles.
@@ -117,11 +122,19 @@ export function usePanelWallpaper(login: string, stream: Stream | null | undefin
       if (!live) return
       // Moving: the sky alone, the particles on a layer the engine runs over it (none under reduced motion: the still frame).
       if (moving && !running) setMotion(running = api.motion(canvas, key))
-      const drawn = api.paint(canvas, key, paint, pref.seed, running !== null)
+      if (chatty) api.setChat?.(chat.current)
+      const drawn = api.paint(canvas, key, paint, pref.seed, running !== null, pref.winter === true)
       setShown(drawn)
       // Each new picture is read once for the islands' frost (panelFrost.ts).
       if (drawn) setPainted(count => count + 1)
     }
+    // Emote City's drawing arrives after its first paint (only its sky) and the engine paints it in: read that picture for the frost too.
+    const repainted = () => { if (live) setPainted(count => count + 1) }
+    canvas.addEventListener(WALLPAPER_REPAINT_EVENT, repainted)
+    // Reduced motion switched while the panel is open: the layer stops and the still frame is drawn, or it moves again.
+    const reduce = moving ? window.matchMedia?.('(prefers-reduced-motion: reduce)') : null
+    const restart = () => { running?.stop(); setMotion(running = null); redraw.current?.() }
+    reduce?.addEventListener('change', restart)
     const observer = new ResizeObserver(() => {
       // A hidden panel has no size; it keeps its picture for when it shows again.
       if (!canvas.clientWidth || !canvas.clientHeight) return
@@ -153,10 +166,16 @@ export function usePanelWallpaper(login: string, stream: Stream | null | undefin
       }
       size = `${canvas.clientWidth}x${canvas.clientHeight}`
       draw()
+      // A new minute: a hidden panel keeps its picture and draws the minute when it shows again (the observer sees a new size).
+      redraw.current = () => { if (canvas.clientWidth && canvas.clientHeight) draw(); else size = '' }
       observer.observe(canvas)
     })()
-    return () => { live = false; clearTimeout(timer); observer.disconnect(); running?.stop(); setMotion(null) }
-  }, [api, canvas, key, paint, pref.seed, usesEmotes, faces, login, moving])
+    return () => { live = false; redraw.current = undefined; clearTimeout(timer); observer.disconnect(); canvas.removeEventListener(WALLPAPER_REPAINT_EVENT, repainted); reduce?.removeEventListener('change', restart); running?.stop(); setMotion(null) }
+  }, [api, canvas, key, paint, pref.seed, pref.winter, usesEmotes, faces, login, moving, chatty])
+  // A new minute repaints the picture only; its motion keeps running and draws the new skyline.
+  const minutes = chatty ? rollups?.length ?? 0 : 0
+  const lastMinute = minutes ? rollups?.[minutes - 1]?.offsetSeconds : undefined
+  useEffect(() => { redraw.current?.() }, [minutes, lastMinute])
   // Chat/min against the stream's average over its last ten finished minutes; a spike seen in chat, or the stream's latest peak.
   const rate = useChatRate(moving ? login : undefined)
   const spike = useChatSpike(moving ? login : undefined)?.at ?? (moving && rollups ? afterglowSignal(stream as PulsePayload).spikeAt : undefined)

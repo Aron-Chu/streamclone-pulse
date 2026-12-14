@@ -261,9 +261,9 @@ test.describe('VOD replay: the live bridge only for the stream that is live now'
     await expect.poll(() => pulseShadowText(extension.page)).toContain('We couldn’t match this VOD to a recorded stream')
     expect(await headerStatus(extension.page)).toBe('Replay')
     const card = extension.page.locator('#streamclone-pulse-root .pulse-vod-state')
-    await expect(card.getByRole('link', { name: 'Open in Analytics ↗' })).toHaveAttribute('href', 'https://streampulse.stream/analytics/fixturechan')
+    await expect(card.getByRole('link', { name: 'Open in the Hub (opens in a new tab)' })).toHaveAttribute('href', 'https://streampulse.stream/analytics/fixturechan')
     const before = model.vodRequests().length
-    await card.getByRole('button', { name: '↻ Retry' }).click()
+    await card.getByRole('button', { name: 'Try now' }).click()
     await expect.poll(() => model.vodRequests().length).toBeGreaterThan(before)
     for (const url of model.vodRequests()) expect(url.searchParams.get('allowLiveBridge')).toBeNull()
 
@@ -315,8 +315,8 @@ test.describe('VOD replay: the live bridge only for the stream that is live now'
     expect(text).toContain('It may be deleted, expired or private.')
     expect(text).not.toContain('No replay data for this VOD yet')
     const card = extension.page.locator('#streamclone-pulse-root .pulse-vod-state')
-    await expect(card.getByRole('link', { name: 'Open in Analytics ↗' })).toBeVisible()
-    await expect(card.getByRole('button', { name: '↻ Retry' })).toBeVisible()
+    await expect(card.getByRole('link', { name: 'Open in the Hub (opens in a new tab)' })).toBeVisible()
+    await expect(card.getByRole('button', { name: 'Try now' })).toBeVisible()
     for (const url of model.vodRequests()) expect(url.searchParams.get('allowLiveBridge')).toBeNull()
 
     await capturePanel(extension.page, info.outputPath('vod-not-found-dark.png'))

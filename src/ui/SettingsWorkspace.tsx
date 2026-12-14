@@ -1,3 +1,4 @@
+import { t } from './uiText.ts'
 import { ButtonIcon } from './ButtonIcon.tsx'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { ProtectChannelSyncStatus } from '../shared/messages.ts'
@@ -24,7 +25,8 @@ import { EXTENSION_ANALYTICS_INGEST_ENABLED } from '../shared/extensionAnalytics
 import { ChangelogCard } from './ChangelogCard.tsx'
 import { SAVE_FAILED, SaveStatus, useSaveStatus, type SaveState } from './SaveStatus.tsx'
 import { SwitchRow, type PageParts } from './settingsWindow/sections.tsx'
-import { CHAT_CRESTS_KEY, CHAT_PAINT_MOTION_KEY, DEFAULT_CHAT_CRESTS, DEFAULT_CHAT_PAINT_MOTION } from '../shared/chatBadges.ts'
+import { CHAT_CRESTS_KEY, CHAT_NAME_EFFECTS_KEY, CHAT_PAINT_MOTION_KEY, DEFAULT_CHAT_CRESTS, DEFAULT_CHAT_PAINT_MOTION, chatNameEffectsMode, type ChatNameEffectsMode } from '../shared/chatBadges.ts'
+import { ChoicePicker, type ChoiceOption } from './ChoicePicker.tsx'
 import { useChatBadgeListReceived } from '../options/useChatBadges.ts'
 
 /**
@@ -310,7 +312,7 @@ function SharingCard({ settings }: { settings: AdministrativeSettings }) {
         {settings.analyticsAvailability !== 'ready' ? (
           <div className="pulse-sw-foot"><button type="button" className="pulse-quiet-btn" disabled={settings.analyticsBusy} onClick={() => void changeAnalytics(false)}>Turn off sharing</button></div>
         ) : settings.analyticsGrantPreparation === 'unavailable' && !settings.analyticsConsent ? (
-          <div className="pulse-sw-foot"><button type="button" className="pulse-quiet-btn" disabled={settings.analyticsBusy} onClick={settings.retryAnalyticsGrant}>Try again</button></div>
+          <div className="pulse-sw-foot"><button type="button" className="pulse-quiet-btn" disabled={settings.analyticsBusy} onClick={settings.retryAnalyticsGrant}>{t('Try again')}</button></div>
         ) : null}
       </> : null}
       {EXTENSION_DIAGNOSTICS_INGEST_ENABLED ? (
@@ -325,7 +327,7 @@ function SharingCard({ settings }: { settings: AdministrativeSettings }) {
 function ReleaseNotes() {
   return (
     <div className="pulse-sw-notes">
-      <p className="pulse-sw-ct">All release notes</p>
+      <p className="pulse-sw-ct">{t('All release notes')}</p>
       <ChangelogCard variant="history" startCollapsed />
     </div>
   )
@@ -340,7 +342,14 @@ const HINTS = {
   momentPictures: 'Frames for Top moments, saves and History. Kept on this device.',
   crests: 'Crests and name paints for Supporters who chose to be seen.',
   paintMotion: 'Always still with reduced motion.',
+  nameEffects: 'Calm plays only the quiet part of each effect, with no particles. Off shows crest and paint only.',
 } as const
+
+const NAME_EFFECTS_OPTIONS: ReadonlyArray<ChoiceOption<ChatNameEffectsMode>> = [
+  { value: 'full', label: 'Full' },
+  { value: 'calm', label: 'Calm' },
+  { value: 'off', label: 'Off' },
+]
 
 /**
  * Channels an earlier version saved on this device but never synced: each
@@ -423,7 +432,7 @@ function LegacyWatchlistReviewCard() {
                   {busyLogin === login ? 'Syncing…' : isCap ? 'Try again' : 'Confirm & sync'}
                 </button>
                 <button type="button" className="pulse-quiet-btn" disabled={busyLogin !== null} onClick={() => void handleAction(login, 'remove')}>
-                  Remove
+                  {t('Remove')}
                 </button>
               </span>
             </div>
@@ -437,23 +446,27 @@ function LegacyWatchlistReviewCard() {
 
 /** Viewer controls only appear after this build receives a verified public list. */
 export function ChatCrestToggles() {
-  const [received] = useChatBadgeListReceived()
+  const [received, , , nameEffects] = useChatBadgeListReceived()
   const [crests, setCrests] = useState(DEFAULT_CHAT_CRESTS)
   const [motion, setMotion] = useState(DEFAULT_CHAT_PAINT_MOTION)
+  // Undefined until the stored value arrives: the picker waits, disabled.
+  const [effects, setEffects] = useState<ChatNameEffectsMode>()
   const [saving, setSaving] = useState(false)
   const [crestsSave, reportCrests] = useSaveStatus()
   const [motionSave, reportMotion] = useSaveStatus()
+  const [effectsSave, reportEffects] = useSaveStatus()
   useEffect(() => {
     let mounted = true
-    void chrome.storage.sync.get([CHAT_CRESTS_KEY, CHAT_PAINT_MOTION_KEY]).then(stored => {
+    void chrome.storage.sync.get([CHAT_CRESTS_KEY, CHAT_PAINT_MOTION_KEY, CHAT_NAME_EFFECTS_KEY]).then(stored => {
       if (!mounted) return
       setCrests((stored[CHAT_CRESTS_KEY] ?? DEFAULT_CHAT_CRESTS) !== false)
       setMotion((stored[CHAT_PAINT_MOTION_KEY] ?? DEFAULT_CHAT_PAINT_MOTION) === true)
+      setEffects(chatNameEffectsMode(stored[CHAT_NAME_EFFECTS_KEY]))
     }).catch(() => undefined)
     return () => { mounted = false }
   }, [])
   if (!received) return null
-  async function save(key: string, next: boolean, apply: (value: boolean) => void, previous: boolean, report: (ok: boolean) => void) {
+  async function save<T>(key: string, next: T, apply: (value: T) => void, previous: T, report: (ok: boolean) => void) {
     setSaving(true)
     apply(next)
     try {
@@ -478,6 +491,16 @@ export function ChatCrestToggles() {
           hint={HINTS.paintMotion}
           checked={motion} disabled={saving || !crests} status={<SaveStatus state={motionSave} />}
           onChange={next => save(CHAT_PAINT_MOTION_KEY, next, setMotion, motion, reportMotion)} />
+        {/* Only once someone on the list has a name effect: a control that does nothing never shows. */}
+        {nameEffects ? (
+          <fieldset className="pulse-sw-field pulse-sw-three" disabled={saving || !crests} data-settings-chat-name-effects="true">
+            <span>Supporter name effects</span>
+            <ChoicePicker kind="density" groupLabel="Supporter name effects" options={NAME_EFFECTS_OPTIONS} value={effects}
+              onChange={next => { if (effects !== undefined) void save(CHAT_NAME_EFFECTS_KEY, next, setEffects, effects, reportEffects) }} />
+            <span className="pulse-settings-hint">{HINTS.nameEffects}</span>
+            <SaveStatus state={effectsSave} />
+          </fieldset>
+        ) : null}
       </div>
     </div>
   )
@@ -532,7 +555,7 @@ function InTheWorksCard() {
   return (
     <article className="pulse-itw" data-in-the-works="true" aria-labelledby={titleId}>
       <header>
-        <h3 id={titleId} className="pulse-itw-title">Also in the works</h3>
+        <h3 id={titleId} className="pulse-itw-title">{t('Also in the works')}</h3>
         <span className="pulse-itw-chip">Coming later</span>
       </header>
       <p className="pulse-changelog-summary-copy">Two tools we’re building next to the extension. Neither is out yet.</p>

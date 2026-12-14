@@ -5,16 +5,19 @@ import { fileURLToPath } from 'node:url'
 import * as react from 'react'
 import { act } from 'react'
 import * as jsx from 'react/jsx-runtime'
+import { createPortal } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { HOSTED_CHUNK_FILES, injectHostedChunk, type ChunkScripting } from '../src/background/injectChunk.ts'
 import { MESSAGE_SENDER_SCOPE } from '../src/background/pulseBroadcastTargets.ts'
 import { sendBackgroundMessage } from '../src/content/bridge.ts'
+import type { TopShelf } from '../src/shared/panelArrangeContract.ts'
 import { parseBackgroundRequest } from '../src/shared/parseBackgroundRequest.ts'
-import { normalizePanelLayout, PANEL_ISLANDS, type PanelLayout } from '../src/shared/storage.ts'
+import { normalizePanelLayout, OPTIONAL_ISLANDS, PANEL_ISLANDS, type PanelLayout } from '../src/shared/storage.ts'
 import { addIsland, canRemove, moveIsland, removeIsland, restoreIsland, shownIslands } from '../src/ui/panelArrangeModel.ts'
 import { PanelArrange } from '../src/ui/PanelArrange.tsx'
 import { arrangeCss, nowBeforeChart, usePanelArrange } from '../src/ui/usePanelArrange.tsx'
+import { EXIT_MS } from '../src/ui/useExitPresence.ts'
 import { contentScriptModules } from './helpers/contentGraph.ts'
 
 // The worker injects every on-request script through one helper (src/background/injectChunk.ts).
@@ -28,7 +31,8 @@ vi.mock('../src/content/bridge.ts', () => ({
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const all = new Set(PANEL_ISLANDS)
-const DEFAULT: PanelLayout = { order: ['now', 'chart', 'moments', 'clips', 'streams'], removed: [] }
+const DEFAULT: PanelLayout = { order: [...PANEL_ISLANDS], removed: [...OPTIONAL_ISLANDS] }
+const EXTRAS = ['usual', 'range', 'last', 'rising', 'calendar'] as const
 
 describe('saved panel layout', () => {
   it('starts in the default order with nothing removed', () => {
@@ -39,11 +43,33 @@ describe('saved panel layout', () => {
 
   it('drops unknown and repeated islands, and adds the ones an older layout lacks at the end', () => {
     expect(normalizePanelLayout({ order: ['clips', 'weather', 'clips', 'now', 7], removed: ['weather', 'moments', 'moments'] }))
-      .toEqual({ order: ['clips', 'now', 'chart', 'moments', 'streams'], removed: ['moments'] })
+      .toEqual({ order: ['clips', 'now', 'chart', 'moments', 'streams', ...EXTRAS], removed: ['moments', ...EXTRAS] })
   })
 
   it('never keeps Stream activity removed', () => {
     expect(normalizePanelLayout({ order: DEFAULT.order, removed: ['chart', 'now'] }).removed).toEqual(['now'])
+  })
+})
+
+describe('the Add sheet extras (★I2-I6)', () => {
+  it('are the five islands after the panel\'s own, and start off the panel', () => {
+    expect(OPTIONAL_ISLANDS).toEqual(EXTRAS)
+    expect(PANEL_ISLANDS.slice(0, 5)).toEqual(['now', 'chart', 'moments', 'clips', 'streams'])
+    expect(normalizePanelLayout(undefined).removed).toEqual(EXTRAS)
+  })
+
+  it('stay where a saved layout put them, and an older layout without them gets them removed', () => {
+    const added = normalizePanelLayout({ order: ['now', 'usual', 'chart', 'moments', 'clips', 'streams', 'range', 'last', 'rising', 'calendar'], removed: ['range', 'last', 'rising', 'calendar'] })
+    expect(added.order.slice(0, 2)).toEqual(['now', 'usual'])
+    expect(added.removed).toEqual(['range', 'last', 'rising', 'calendar'])
+    const older = normalizePanelLayout({ order: ['chart', 'now', 'moments', 'clips', 'streams'], removed: ['clips'] })
+    expect(older.order).toEqual(['chart', 'now', 'moments', 'clips', 'streams', ...EXTRAS])
+    expect(older.removed).toEqual(['clips', ...EXTRAS])
+  })
+
+  it('adding one puts it just below Stream activity, like any island (★2B)', () => {
+    expect(addIsland(DEFAULT, 'rising').order.slice(0, 3)).toEqual(['now', 'chart', 'rising'])
+    expect(addIsland(DEFAULT, 'rising').removed).toEqual(['usual', 'range', 'last', 'calendar'])
   })
 })
 
@@ -62,14 +88,17 @@ describe('panel layout changes', () => {
     expect(canRemove('chart')).toBe(false)
     expect(removeIsland(DEFAULT, 'chart')).toBe(DEFAULT)
     const removed = removeIsland(DEFAULT, 'moments')
-    expect(removed).toEqual({ order: DEFAULT.order, removed: ['moments'] })
+    expect(removed).toEqual({ order: DEFAULT.order, removed: [...EXTRAS, 'moments'] })
     expect(restoreIsland(removed, 'moments')).toEqual(DEFAULT)
   })
 
-  it('adds an island just below Right now, or at the top when Right now is off too', () => {
-    const layout: PanelLayout = { order: ['chart', 'now', 'moments', 'clips', 'streams'], removed: ['streams'] }
-    expect(addIsland(layout, 'streams')).toEqual({ order: ['chart', 'now', 'streams', 'moments', 'clips'], removed: [] })
-    expect(addIsland({ ...layout, removed: ['now', 'streams'] }, 'streams')).toEqual({ order: ['streams', 'chart', 'now', 'moments', 'clips'], removed: ['now'] })
+  it('adds an island just below Stream activity, so the chart never moves down (★2B); Right now goes back on top', () => {
+    const layout: PanelLayout = { order: ['now', 'chart', 'moments', 'clips', 'streams'], removed: ['streams'] }
+    expect(addIsland(layout, 'streams')).toEqual({ order: ['now', 'chart', 'streams', 'moments', 'clips'], removed: [] })
+    // Wherever the chart is, and whether or not Right now is on.
+    const moved: PanelLayout = { order: ['moments', 'now', 'clips', 'chart', 'streams'], removed: ['now', 'streams'] }
+    expect(addIsland(moved, 'streams')).toEqual({ order: ['moments', 'now', 'clips', 'chart', 'streams'], removed: ['now'] })
+    expect(addIsland({ ...layout, removed: ['now', 'streams'] }, 'now')).toEqual({ order: ['now', 'chart', 'moments', 'clips', 'streams'], removed: ['streams'] })
   })
 
   it('keeps Right now beside Stream activity only while it comes straight before it among the kept islands', () => {
@@ -141,6 +170,7 @@ describe('hold to move', () => {
         </div>
         <button type="button" className="pulse-bar-arrange" onClick={arrange.open}>Arrange</button>
         <span data-testid="state">{String(arrange.attr)}</span>
+        <span data-testid="extras">{arrange.extras.join()}</span>
         {arrange.view}
       </section>
     )
@@ -250,17 +280,24 @@ describe('hold to move', () => {
       await act(async () => { for (const l of listeners) l({ panelLayout: { newValue: value } }, area) })
     }
     expect(listeners.size).toBe(1)
+    const extras = () => shell.querySelector('[data-testid="extras"]')?.textContent
+    expect(extras()).toBe('')
     // Another tab removes Top clips: this panel follows.
-    await emit({ order: DEFAULT.order, removed: ['clips'] })
+    await emit({ order: DEFAULT.order, removed: ['clips', ...EXTRAS] })
     expect(state()).toBe('')
+    expect(extras()).toBe('')
     // Other areas and keys are not the layout.
     await emit({ order: DEFAULT.order, removed: [] }, 'sync')
     expect(state()).toBe('')
+    expect(extras()).toBe('')
+    // Another tab adds Versus usual and Stream calendar: this panel draws them, in the saved order.
+    await emit({ order: DEFAULT.order, removed: ['range', 'last', 'rising'] })
+    expect(extras()).toBe('usual,calendar')
     // This tab's own two quick edits: the first one's echo arriving late never undoes the second.
     await act(async () => { (shell.querySelector('.pulse-bar-arrange') as HTMLButtonElement).click() })
     await act(async () => { await Promise.resolve() })
-    const first: PanelLayout = { order: ['chart', 'now', 'moments', 'clips', 'streams'], removed: ['clips'] }
-    const second: PanelLayout = { order: ['chart', 'moments', 'now', 'clips', 'streams'], removed: ['clips'] }
+    const first: PanelLayout = { order: ['chart', 'now', 'moments', 'clips', 'streams', ...EXTRAS], removed: ['clips', ...EXTRAS] }
+    const second: PanelLayout = { order: ['chart', 'moments', 'now', 'clips', 'streams', ...EXTRAS], removed: ['clips', ...EXTRAS] }
     await act(async () => { views.at(-1)!.onLayout(first) })
     await act(async () => { views.at(-1)!.onLayout(second) })
     await emit(first)
@@ -295,11 +332,11 @@ describe('hold to move', () => {
     await act(async () => { (shell.querySelector('.pulse-bar-arrange') as HTMLButtonElement).click() })
     await act(async () => { await Promise.resolve() })
     // Stored is the default: saving it again (or a draw) writes nothing.
-    await act(async () => { views.at(-1)!.onLayout({ order: [...DEFAULT.order], removed: [] }) })
+    await act(async () => { views.at(-1)!.onLayout({ order: [...DEFAULT.order], removed: [...EXTRAS] }) })
     await act(async () => { views.at(-1)!.onLayout(DEFAULT, 'save') })
     expect(set).not.toHaveBeenCalled()
     // Another tab removes Top clips, then puts it back: this panel follows both, nothing swallowed.
-    const removed: PanelLayout = { order: DEFAULT.order, removed: ['clips'] }
+    const removed: PanelLayout = { order: DEFAULT.order, removed: ['clips', ...EXTRAS] }
     await emit(removed)
     expect(views.at(-1)!.layout).toEqual(removed)
     await emit(DEFAULT)
@@ -372,17 +409,159 @@ describe('Escape in edit mode', () => {
     expect(event.defaultPrevented).toBe(false)
   })
 
-  it('still ends editing on an Escape from inside the panel', () => {
+  /** Done's fade (EXIT_MS) runs out. */
+  const fadeOut = () => act(async () => { await new Promise(done => setTimeout(done, EXIT_MS + 20)) })
+
+  it('still ends editing on an Escape from inside the panel', async () => {
     const doneButton = shell.querySelector<HTMLButtonElement>('.pulse-ar-done')!
     doneButton.focus()
     const event = escape(doneButton)
-    expect(onDone).toHaveBeenCalledTimes(1)
     expect(event.defaultPrevented).toBe(true)
+    await fadeOut()
+    expect(onDone).toHaveBeenCalledTimes(1)
   })
 
-  it('and on an Escape with nothing focused, as after a hold', () => {
+  it('and on an Escape with nothing focused, as after a hold', async () => {
     ;(document.activeElement as HTMLElement | null)?.blur()
     escape(document.body)
+    await fadeOut()
     expect(onDone).toHaveBeenCalledTimes(1)
+  })
+
+  it('fades the bar and controls out (EXIT_MS) before edit mode ends, and a second Escape meanwhile does nothing more', async () => {
+    shell.querySelector<HTMLButtonElement>('.pulse-ar-done')!.focus()
+    escape(shell.querySelector('.pulse-ar-done')!)
+    const bar = shell.querySelector('.pulse-ar-bar')!
+    expect(bar.classList.contains('pulse-exit')).toBe(true)
+    expect(bar.hasAttribute('inert')).toBe(true)
+    expect(onDone).not.toHaveBeenCalled()
+    escape(document.body)
+    await fadeOut()
+    expect(onDone).toHaveBeenCalledTimes(1)
+  })
+
+  it('ends edit mode at once under reduced motion', () => {
+    vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
+    try {
+      ;(document.activeElement as HTMLElement | null)?.blur()
+      escape(document.body)
+      expect(onDone).toHaveBeenCalledTimes(1)
+      expect(shell.querySelector('.pulse-ar-bar')?.classList.contains('pulse-exit')).toBe(false)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+})
+
+describe('the Add to panel sheet (★1B)', () => {
+  let page: HTMLDivElement
+  let shell: HTMLElement
+  let shadow: ShadowRoot
+  let view: Root
+  const onLayout = vi.fn()
+  const draw = (layout: PanelLayout) => act(async () => view.render(<PanelArrange shell={shell} layout={layout} defaults={DEFAULT} onLayout={onLayout} onDone={vi.fn()} grab={null} />))
+  const wait = (ms: number) => act(async () => { await new Promise(done => setTimeout(done, ms)) })
+  const sheet = () => shell.querySelector<HTMLElement>('[role="dialog"]')
+  const tab = (from: Element, shiftKey = false) => from.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true }))
+  /** What the top hands over and draws: content/top-slot.js puts its gallery on the shelf. */
+  let shelves: (TopShelf | null)[] = []
+
+  beforeEach(() => {
+    // Reduced motion: no slide to wait for, and jsdom has no Web Animations.
+    vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
+    onLayout.mockReset()
+    shelves = []
+    page = document.createElement('div')
+    const host = document.createElement('div')
+    page.append(host)
+    document.body.append(page)
+    shadow = host.attachShadow({ mode: 'open' })
+    shell = document.createElement('section')
+    shell.className = 'pulse-shell'
+    shell.innerHTML = '<button class="pulse-top-chg">Change top</button><div class="pulse-workspace"><section class="pulse-chart-island"><h3>Stream activity</h3></section><section class="pulse-moments-island"><h3>Top moments</h3></section></div><div class="pulse-action-bar"></div>'
+    shell.addEventListener('pulse-ar-strip', event => {
+      const shelf = (event as CustomEvent<TopShelf | null>).detail
+      shelves.push(shelf)
+      if (shelf) shelf.el.innerHTML = '<button>Wide</button><button tabindex="-1">Small</button><button>Emote tube</button>'
+    })
+    const mount = document.createElement('div')
+    shadow.append(shell, mount)
+    view = createRoot(mount)
+  })
+
+  afterEach(() => {
+    act(() => view.unmount())
+    page.remove()
+    vi.unstubAllGlobals()
+  })
+
+  it('opens at Top strip when the top asks, also before it had loaded, and gets the top its shelf until it closes', async () => {
+    // Asked while edit mode was still loading: only the mark on the panel is left.
+    shell.setAttribute('data-ar-open', '')
+    await draw({ order: DEFAULT.order, removed: [...EXTRAS] })
+    await wait(80)
+    expect(shell.hasAttribute('data-ar-open')).toBe(false)
+    expect(sheet()!.getAttribute('aria-label')).toBe('Add to panel')
+    // Its title is the first heading in it, an h2 over the two h3 shelves, as the panel's other titles are.
+    // The cards' pictures are hidden copies, so their headings are not read out.
+    expect([...sheet()!.querySelectorAll('h2, h3')].filter(head => !head.closest('[aria-hidden="true"]')).map(head => [head.tagName, head.textContent])).toEqual([['H2', 'Add to panel'], ['H3', 'Top strip 2 small or 1 wide'], ['H3', 'Cards land under the chart']])
+    expect([...sheet()!.querySelectorAll('.pulse-ar-shelf')].map(head => head.textContent)).toEqual(['Top strip 2 small or 1 wide', 'Cards land under the chart'])
+    expect(shelves).toHaveLength(1)
+    expect(shelves[0]!.el).toBe(sheet()!.querySelector('.pulse-ar-strip'))
+    expect(shelves[0]!.portal).toBe(createPortal)
+    // It opens on the top's widgets: focus is on the first one Tab reaches.
+    expect(shadow.activeElement?.textContent).toBe('Wide')
+    await act(async () => sheet()!.querySelector<HTMLElement>('.pulse-ar-close')!.click())
+    expect(sheet()).toBeNull()
+    expect(shelves.at(-1)).toBeNull()
+
+    // Asked again with edit mode open: the top's Change top gets focus back when it closes.
+    shell.querySelector<HTMLElement>('.pulse-top-chg')!.focus()
+    await act(async () => {
+      shell.setAttribute('data-ar-open', '')
+      shell.dispatchEvent(new Event('pulse-ar-open'))
+    })
+    await wait(80)
+    expect(sheet()).not.toBeNull()
+    expect(shadow.activeElement?.textContent).toBe('Wide')
+    await act(async () => sheet()!.querySelector<HTMLElement>('.pulse-ar-close')!.click())
+    expect(shadow.activeElement).toBe(shell.querySelector('.pulse-top-chg'))
+    // Without the mark, the event alone opens nothing.
+    await act(async () => shell.dispatchEvent(new Event('pulse-ar-open')))
+    expect(sheet()).toBeNull()
+  })
+
+  it('opens at Cards from the bar\'s Add to panel: a sketch for a card not drawn, a picture for a removed island, and Add puts it under the chart', async () => {
+    const layout: PanelLayout = { order: DEFAULT.order, removed: [...EXTRAS, 'moments'] }
+    await draw(layout)
+    await wait(30)
+    const addWidget = shell.querySelector<HTMLElement>('.pulse-ar-add-widget')!
+    addWidget.focus()
+    await act(async () => addWidget.click())
+    await wait(80)
+    expect([addWidget.textContent, addWidget.getAttribute('aria-label'), addWidget.getAttribute('aria-expanded')]).toEqual(['Add to panel', 'Add to panel', 'true'])
+    const cards = [...sheet()!.querySelectorAll<HTMLElement>('.pulse-ar-card')]
+    // Removed first; Will it last? only on battery power.
+    expect(cards.map(card => card.querySelector('b')!.textContent)).toEqual(['Top moments', 'Versus usual', 'Chat range', 'Rising emotes', 'Stream calendar', 'Right now', 'Stream activity', 'Top clips', 'Past streams'])
+    expect(cards[0].querySelector('.pulse-ar-prev:not(.pulse-ar-sk) .pulse-ar-copy')).not.toBeNull()
+    // A card already on the panel shows its picture too (★P1); this page draws only Stream activity of those.
+    expect(cards.filter(card => card.querySelector('.pulse-ar-copy')).map(card => [card.querySelector('b')!.textContent, card.dataset.onPanel ?? null])).toEqual([['Top moments', null], ['Stream activity', 'true']])
+    expect([...sheet()!.querySelectorAll<HTMLElement>('.pulse-ar-sk')].map(sketch => [sketch.dataset.k, sketch.children.length, sketch.getAttribute('aria-hidden')]))
+      .toEqual([['usual', 2, 'true'], ['range', 2, 'true'], ['rising', 3, 'true'], ['calendar', 28, 'true']])
+    // Every card is as wide as the panel, so none says so.
+    expect(sheet()!.querySelector('.pulse-ar-size')).toBeNull()
+    expect(shadow.activeElement).toBe(sheet()!.querySelector('[aria-label="Add Top moments"]'))
+    // Tab stays in the sheet, around the top's widgets too (they are another tree's portal); a radio left out of Tab is skipped.
+    const adds = [...sheet()!.querySelectorAll<HTMLElement>('.pulse-ar-add')]
+    adds.at(-1)!.focus()
+    tab(adds.at(-1)!)
+    expect(shadow.activeElement).toBe(sheet()!.querySelector('.pulse-ar-close'))
+    tab(shadow.activeElement!, true)
+    expect(shadow.activeElement).toBe(adds.at(-1))
+    await act(async () => cards[0].querySelector<HTMLElement>('.pulse-ar-add')!.click())
+    await wait(60)
+    expect(onLayout).toHaveBeenLastCalledWith(addIsland(layout, 'moments'), undefined)
+    expect(onLayout.mock.lastCall![0].order.slice(0, 3)).toEqual(['now', 'chart', 'moments'])
+    expect(shell.querySelector('.pulse-ar-live')!.textContent).toBe('Top moments added below Stream activity')
   })
 })

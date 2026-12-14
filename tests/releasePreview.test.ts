@@ -31,7 +31,7 @@ describe('extension release preview', () => {
   it('gives the Settings window only the current release, not the whole changelog', () => {
     // Its What's new shows the current release; the build reads release-notes.json as that one entry.
     const config = readFileSync(new URL('../vite.settingsWindow.config.ts', import.meta.url), 'utf8')
-    expect(config).toContain('plugins: [currentReleaseOnly()]')
+    expect(config).toContain('plugins: [currentReleaseOnly(), shippedCss()]')
     const built = new URL('../dist/content/settings-window.js', import.meta.url)
     if (!existsSync(built)) return
     const notes = JSON.parse(readFileSync(new URL('../src/shared/release-notes.json', import.meta.url), 'utf8')) as { currentVersion: string; releases: Array<{ version: string; title: string }> }

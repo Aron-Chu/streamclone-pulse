@@ -97,10 +97,10 @@ describe('Moment preview, around the moment', () => {
     expect((dialog.querySelector('.pl-emote-track i') as HTMLElement).style.width).toBe('30%')
     for (const text of ['Emote density', 'How these rates are measured', 'About emote usage']) expect(dialog.textContent).not.toContain(text)
   })
-  it('offers Watch, Clip and Analysis, and hides Clip without a VOD id and Analysis without its link', async () => {
+  it('offers Watch, Clip and Hub, and hides Clip without a VOD id and Hub without its link', async () => {
     let dialog = await render({ presentation: frame })
     expect(buttons(dialog.querySelector('.pl-around-actions')!)).toEqual(['Clip'])
-    expect([...dialog.querySelectorAll('.pl-around-actions a')].map(link => link.textContent?.replace(/[^\x20-\x7e]/g, '').trim())).toEqual(['Watch', 'Analysis'])
+    expect([...dialog.querySelectorAll('.pl-around-actions a')].map(link => link.textContent?.replace(/[^\x20-\x7e]/g, '').trim())).toEqual(['Watch', 'Hub'])
     await act(async () => root?.unmount()); document.body.replaceChildren()
     dialog = await render({ moment: { ...moment, vodId: null, availability: 'unresolved' }, presentation: frame })
     expect(buttons(dialog.querySelector('.pl-around-actions')!)).toEqual(['Watch'])
@@ -108,7 +108,7 @@ describe('Moment preview, around the moment', () => {
     await act(async () => root?.unmount()); document.body.replaceChildren()
     dialog = await render({ presentation: { image: frame.image } })
     expect(dialog.querySelector('.pl-around-actions a[href*="/analytics/"]')).toBeNull()
-    expect(dialog.textContent).not.toContain('Analysis')
+    expect(dialog.textContent).not.toContain('Hub')
   })
   it('clips on Twitch: a window 30 s before the moment, moved and sized here, opened at its start', async () => {
     const writeText = vi.fn(async () => undefined)

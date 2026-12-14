@@ -19,5 +19,9 @@ declare const __EXTENSION_RELEASE_PREVIEW__: {
 }
 /** Sign in with Twitch build stage (PULSE_EXTENSION_TWITCH_SIGNIN); the same in every bundle. */
 declare const __TWITCH_SIGNIN_STAGE__: 'off' | 'tester' | 'public'
+/** Supporter early access (development only, PULSE_EXTENSION_SUPPORTER_EARLY_ACCESS=on); off by default. Worker and pages only. */
+declare const __SUPPORTER_EARLY_ACCESS__: boolean
 /** Download and delete from the Account card (PULSE_EXTENSION_ACCOUNT_SELF_SERVICE=on); off by default. */
 declare const __ACCOUNT_SELF_SERVICE__: boolean
+/** Your Twitch follows: this build's Twitch app (PULSE_TWITCH_FOLLOWS_CLIENT_ID), empty by default; worker only. */
+declare const __TWITCH_FOLLOWS_CLIENT_ID__: string

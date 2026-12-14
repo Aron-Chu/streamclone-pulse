@@ -143,7 +143,7 @@ describe('SelectedMomentCard', () => {
     const note = () => container?.querySelector('.pulse-sel-note[role="status"]')
     const analytics = () => container?.querySelectorAll<HTMLButtonElement>('[data-moment-inspector-action="analytics"]')
     const before = analytics()![0]
-    expect(before.textContent).toBe('Analytics↗')
+    expect(before.textContent).toBe('Hub↗')
     await act(async () => { container?.querySelector<HTMLButtonElement>('[data-moment-inspector-action="jump"]')!.click() })
     expect(note()?.textContent).toBe(text)
     expect(note()?.getAttribute('title')).toBe(text)
@@ -152,7 +152,7 @@ describe('SelectedMomentCard', () => {
     expect(analytics()).toHaveLength(1)
     expect(analytics()![0]).toBe(before)
     expect(note()?.contains(before)).toBe(false)
-    expect(before.textContent).toBe('Analytics↗')
+    expect(before.textContent).toBe('Hub↗')
     act(() => analytics()![0].click())
     expect(onAnalytics).toHaveBeenCalledTimes(1)
     // Its own kept line under the last row of buttons, so a wrapped Share never sits under it.
@@ -166,7 +166,7 @@ describe('SelectedMomentCard', () => {
     render({ ...point, offsetSeconds: 150, minuteTs: '2026-08-29T12:02:00.000Z' })
     expect(note()?.textContent).toBe('')
     expect(analytics()).toHaveLength(1)
-    expect(analytics()![0].textContent).toBe('Analytics↗')
+    expect(analytics()![0].textContent).toBe('Hub↗')
   })
 
   it('tags a hello or goodbye spike Stream start or Stream end after its reason (E1)', () => {

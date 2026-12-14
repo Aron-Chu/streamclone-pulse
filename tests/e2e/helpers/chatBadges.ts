@@ -52,7 +52,7 @@ export async function serveChatPage(context: BrowserContext, style: () => ChatFi
   await context.route('https://assets.twitch.tv/**', route => route.abort())
 }
 
-export async function setViewerSetting(worker: Worker, values: Record<string, boolean>): Promise<void> {
+export async function setViewerSetting(worker: Worker, values: Record<string, boolean | string>): Promise<void> {
   await worker.evaluate(async items => { await chrome.storage.sync.set(items) }, values)
 }
 

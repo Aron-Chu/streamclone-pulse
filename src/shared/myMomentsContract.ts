@@ -23,12 +23,14 @@ export const MY_MOMENTS_SHARED_PACKAGES = {
 /** Modules the script takes from the host, by repo-relative path: each export it may import → the host key that carries it. */
 export const MY_MOMENTS_SHARED_MODULES = {
   'src/content/bridge.ts': { sendBackgroundMessage: 'send' },
+  'src/ui/FeedbackButton.tsx': { FeedbackButton: 'feedback' },
 } as const
 
 export interface MyMomentsHost {
   react: typeof import('react')
   jsx: typeof import('react/jsx-runtime')
   send: typeof import('../content/bridge.ts').sendBackgroundMessage
+  feedback: typeof import('../ui/FeedbackButton.tsx').FeedbackButton
 }
 
 export type MyMomentsPanelView = typeof MyMomentsPanel

@@ -1,3 +1,4 @@
+import { t } from '../uiText.ts'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { PulseThemedSelect } from '../PulseThemedSelect.tsx'
@@ -209,7 +210,7 @@ export function MomentsCards({ snapshot, clock, busy, contexts, presentations, l
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><circle cx="7" cy="7" r="5" /><path d="M11 11l3.5 3.5" /></svg>
         <input ref={search} type="search" aria-label="Search moments" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search channel, title or note" />
       </label>
-      {channels.length > 1 ? <PulseThemedSelect ariaLabel="Channel" value={shownChannel} onChange={setChannel}
+      {channels.length > 1 ? <PulseThemedSelect ariaLabel={t('Channel')} value={shownChannel} onChange={setChannel}
         options={[{ value: '', label: 'All channels' }, ...channels.map(value => ({ value, label: value }))]} /> : null}
     </div> : null}
 
@@ -217,18 +218,18 @@ export function MomentsCards({ snapshot, clock, busy, contexts, presentations, l
       <p>Try a channel name, a word from your note, or clear the filters.</p>
       <button type="button" className="pl-button" onClick={() => { setQuery(''); setChannel(''); search.current?.focus() }}>Clear filters</button></div> : <>
       <section className="pl-mm-section" aria-labelledby={`${id}-saved`}>
-        <div className="pulse-mm-h"><h3 id={`${id}-saved`}>Saved</h3>{saved.length ? <span role="status">{moments(saved.length)}{query.trim() ? ' matching your search' : ''}</span> : null}</div>
+        <div className="pulse-mm-h"><h3 id={`${id}-saved`}>{t('Saved')}</h3>{saved.length ? <span role="status">{moments(saved.length)}{query.trim() ? ' matching your search' : ''}</span> : null}</div>
         {saved.length ? <ul className="pl-mm-grid">{savedRows.map(row =>
           <Card key={row.id} row={row} minute={minuteFor(row)} shot={shotFor(row)} more={more} channel={!shownChannel} onOpen={onOpenLink} />)}</ul>
           : filtered ? <p className="pulse-mm-hint">No saves match.</p>
             : accountListUnknown ? null
               : <div className="pulse-mm-note"><p>{deviceSaves ? 'No account saves yet.' : 'No saves yet.'}</p><p className="pulse-mm-hint">Choose Save on a Pulse moment. No replay is needed.</p></div>}
-        {saved.length > savedShown ? <button type="button" className="pl-button pl-mm-show" onClick={() => setSavedShown(count => count + STEP)}>Show more</button> : null}
+        {saved.length > savedShown ? <button type="button" className="pl-button pl-mm-show" onClick={() => setSavedShown(count => count + STEP)}>{t('Show more')}</button> : null}
         {deviceSection}
       </section>
 
       <section className="pl-mm-section" aria-labelledby={`${id}-history`}>
-        <div ref={historyHead} className="pulse-mm-h pl-mm-history-head"><h3 id={`${id}-history`}>History</h3>
+        <div ref={historyHead} className="pulse-mm-h pl-mm-history-head"><h3 id={`${id}-history`}>{t('History')}</h3>
           <span id={`${id}-history-help`}>played 10 s or more, {syncing ? 'synced to your account' : 'on this browser only'}</span>
           {/* History's only on/off switch (★H1); Privacy & data keeps how long it is kept, and sync. */}
           <button type="button" role="switch" className="pl-switch" aria-checked={capture} aria-labelledby={`${id}-history`} aria-describedby={`${id}-history-help`}
@@ -241,7 +242,7 @@ export function MomentsCards({ snapshot, clock, busy, contexts, presentations, l
           : filtered ? <p className="pulse-mm-hint">Nothing in History matches.</p>
             : <div className="pulse-mm-note"><p>{capture ? 'Nothing yet.' : 'History is off.'}</p>
               <p className="pulse-mm-hint">{capture ? 'Jump to a moment and watch it for 10 seconds.' : 'Turn it on to find streams you watched again.'}</p></div>}
-        {past.length > pastShown ? <button type="button" className="pl-button pl-mm-show" onClick={() => setPastShown(count => count + STEP)}>Show more</button> : null}
+        {past.length > pastShown ? <button type="button" className="pl-button pl-mm-show" onClick={() => setPastShown(count => count + STEP)}>{t('Show more')}</button> : null}
       </section>
     </>}
 
@@ -250,9 +251,9 @@ export function MomentsCards({ snapshot, clock, busy, contexts, presentations, l
       onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node) && event.relatedTarget !== menu.opener) setMenu(null) }}>
       {open.copy ? <button type="button" onClick={() => choose(() => copy(menu.row))}>Copy link</button> : null}
       {open.note ? <button type="button" disabled={busy} onClick={() => choose(() => onEdit(menu.row))}>{menu.row.note ? 'Edit note' : 'Note'}</button> : null}
-      {open.save ? <button type="button" disabled={busy} onClick={() => choose(() => onSave(menu.row))}>Save</button> : null}
-      {open.analytics ? <a href={open.analytics} target="_blank" rel="noopener noreferrer" aria-label={`Open analytics for ${menu.row.title} (new tab)`}
-        onClick={() => choose(() => undefined)}>Analytics</a> : null}
+      {open.save ? <button type="button" disabled={busy} onClick={() => choose(() => onSave(menu.row))}>{t('Save')}</button> : null}
+      {open.analytics ? <a href={open.analytics} target="_blank" rel="noopener noreferrer" aria-label={`Open in the Hub: ${menu.row.title} (new tab)`}
+        onClick={() => choose(() => undefined)}>Hub</a> : null}
       {open.remove ? <button type="button" disabled={busy} onClick={() => choose(() => menu.saved ? onRemoveSave(menu.row) : onRemoveVisit?.(menu.row))}>
         {menu.saved ? 'Remove' : 'Remove from History'}</button> : null}
     </div>, document.body) : null}

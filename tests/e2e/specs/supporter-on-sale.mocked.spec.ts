@@ -7,11 +7,11 @@ import { linkDevice, serveMembership, supporterBody } from '../helpers/supporter
  * Sales need Twitch sign-in, and the build stage comes from
  * PULSE_EXTENSION_TWITCH_SIGNIN at build time, so each test runs only against
  * the build it describes:
- *   - Twitch sign-in off (the default and every store build): a Twitch
+ *   - Twitch sign-in off (the default): a Twitch
  *     account whose membership says sales are open still reads Not on sale,
  *     and Supporter shows no price and no buy button.
- *   - `tester`: signed out, the card reads Not on sale (a signed-out browser
- *     has no way to learn that sales are open yet) and the Account card offers
+ *   - `tester` or `public`: signed out, the card reads Not on sale (a signed-out browser
+ *     has no way to learn that sales are open yet) and the first row offers
  *     Continue with Twitch; signed in with Twitch, the card is on sale with the
  *     price, the one button and the terms, and Full settings shows the row.
  * Every read is a fixture; nothing reaches the hosted API or Stripe.
@@ -48,8 +48,8 @@ test.describe('Supporter on sale', () => {
     // Your look says Supporter isn't on sale: a try-on, with no choice kept for when Supporter starts.
     const studio = page.locator('.pulse-supporter-studio')
     await expect(studio.locator('.pulse-supporter-lock-note')).toHaveText('Supporter looks. Click any to try it here.')
-    await studio.getByRole('tab', { name: 'Look & paint', exact: true }).click()
-    await studio.getByRole('group', { name: 'Paint' }).getByRole('radio', { name: 'Halo', exact: true }).check()
+    // A paint is picked through its look (the Paint row went on 10 Dec, ★P1): Bloom is the Halo look.
+    await studio.locator('label.pulse-supporter-look-tile', { has: page.locator('input[value="look-Bloom"]') }).click()
     await expect(studio.getByRole('button', { name: 'Use this look when Supporter starts', exact: true })).toHaveCount(0)
     await page.screenshot({ path: info.outputPath('on-sale-off-build.png'), fullPage: true, animations: 'disabled' })
     await page.getByRole('tab', { name: 'Panel', exact: true }).click()
@@ -59,7 +59,7 @@ test.describe('Supporter on sale', () => {
     await expect(page.locator('.pulse-host')).not.toContainText(/US\$|4\.99/)
   })
 
-  test('signed out reads not on sale with the Twitch sign-in below; signed in with Twitch it is on sale', async ({ extension, prepare }, info) => {
+  test('signed out reads not on sale with Twitch sign-in above the banner; signed in with Twitch it is on sale', async ({ extension, prepare }, info) => {
     test.skip(STAGE === 'off', 'needs a PULSE_EXTENSION_TWITCH_SIGNIN=tester or public build')
     await prepare({ scenario: 'live-ready' })
     // Silent sign-in may try once while signed out; it gets nowhere here.
@@ -75,10 +75,15 @@ test.describe('Supporter on sale', () => {
     await expect(journey).toHaveAttribute('data-journey-state', 'signed-out')
     await expect(journey).toHaveAttribute('data-offer-state', 'not-on-sale')
     await expect(journey.getByRole('button', { name: 'Try the looks', exact: true })).toHaveCount(0)
-    await expect(page.locator('[data-offer-price], [data-offer-terms], .pulse-journey-primary')).toHaveCount(0)
+    await expect(page.locator('[data-offer-price], [data-offer-terms]')).toHaveCount(0)
+    await expect(journey.locator('.pulse-journey-primary')).toHaveCount(0)
+    await expect(page.locator('[data-supporter-card="offer"] .pulse-journey-primary')).toHaveText('Start 7-day trial')
+    await expect(page.getByRole('button', { name: 'Try the looks', exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Become a Supporter', exact: true })).toHaveCount(0)
     const signIn = page.locator('[data-row="sign-in"]')
     await expect(signIn).toBeVisible()
+    await expect(signIn).toBeInViewport({ ratio: 1 })
+    await expect(page.locator('.pulse-supporter-column > :first-child [data-twitch-signin]')).toHaveCount(1)
     await expect(signIn.getByRole('button', { name: 'Continue with Twitch', exact: true })).toBeVisible()
     await page.screenshot({ path: info.outputPath('on-sale-tester-signed-out.png'), fullPage: true, animations: 'disabled' })
 
@@ -86,6 +91,7 @@ test.describe('Supporter on sale', () => {
     await linkDevice(extension.serviceWorker)
     await page.reload()
     await expect(journey).toHaveAttribute('data-journey-state', 'offer')
+    await expect(page.locator('.pulse-supporter-identity')).toBeInViewport()
     await expect(journey).toHaveAttribute('data-offer-state', 'on-sale-signed-in')
     await expect(page.locator('[data-offer-price]')).toHaveText('US$4.99 a month')
     await expect(journey.locator('.pulse-journey-primary')).toHaveText(['Become a Supporter'])
@@ -97,7 +103,7 @@ test.describe('Supporter on sale', () => {
     // On sale, Your look offers its choice for when Supporter starts (not clicked: nothing is saved here).
     const studio = page.locator('.pulse-supporter-studio')
     await expect(studio).toContainText('Try any look. Choose one now and it applies when you support.')
-    await studio.getByRole('group', { name: 'Paint' }).getByRole('radio', { name: 'Halo', exact: true }).check()
+    await studio.locator('label.pulse-supporter-look-tile', { has: page.locator('input[value="look-Bloom"]') }).click()
     await expect(studio.getByRole('button', { name: 'Use this look when Supporter starts', exact: true })).toBeVisible()
     await page.screenshot({ path: info.outputPath('on-sale-tester-signed-in.png'), fullPage: true, animations: 'disabled' })
 

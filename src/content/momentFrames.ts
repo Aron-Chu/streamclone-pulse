@@ -1,3 +1,4 @@
+import { t } from '../ui/uiText.ts'
 import { formatMomentOffset } from '@streampulse/pulse-core'
 import {
   MOMENT_FRAMES_READY_EVENT,
@@ -185,7 +186,24 @@ const CSS = `
 .pulse-sel>div:has(>.pulse-sel-game)>.pmf-stage[data-top]{margin-bottom:-46px}
 .pmf-stage[data-top] .pmf-pic{border-radius:0;-webkit-mask-image:linear-gradient(#000 40%,transparent);mask-image:linear-gradient(#000 40%,transparent)}
 .pmf-stage[data-top]>.pmf-rail{position:absolute;top:4px;left:8px;right:38px;margin:0}
-.pmf-stage[data-top] .pmf-chip{top:10px;left:8px}
+.pmf-stage[data-top] .pmf-chip{top:10px;left:8px;box-sizing:border-box;max-width:calc(100% - 47px);border-radius:8px}
+.pmf-chip::before{flex:none}
+.pulse-sel{container-type:inline-size}
+@container (max-width:250px){
+ .pmf-stage[data-top] .pmf-chip{font-size:11px;top:6px}
+ .pulse-sel .pulse-sel-activity{white-space:normal;min-height:2lh;margin-bottom:6px}
+}
+@container (max-width:180px){
+ .pmf-stage[data-top] .pmf-chip{max-width:calc(100% - 40px);left:4px}
+ .pulse-sel>div:has(>.pulse-sel-game)>.pmf-stage[data-top],.pmf-stage[data-top]{margin-bottom:2px}
+ .pmf-stage[data-top] .pmf-pic .pmf-big{height:42px;top:auto;bottom:7%;width:42px}
+ .pmf-stage[data-top] .pmf-pic{mask-image:none}
+ .pmf-stage[data-top]~.pulse-sel-header .pulse-sel-kicker{display:none}
+}
+@container (max-width:215px){
+ .pmf-stage[data-top]~.pulse-sel-header .pulse-sel-offset .pulse-about{font-size:0}
+ .pmf-stage[data-top]~.pulse-sel-header .pulse-sel-offset .pulse-about::after{content:'≈ ';font-size:12px}
+}
 .pmf-stage[data-top] :is(.pmf-time,.pmf-peak){top:10px;bottom:auto;left:auto;right:38px}
 .pmf-stage[data-top] .pmf-time:has(~.pmf-peak:not([hidden])){display:none}
 .pulse-sel>div:has(>.pmf-stage[data-top]){position:relative;display:flex;flex-direction:column}
@@ -194,7 +212,7 @@ const CSS = `
 .pulse-sel>div:has(>.pmf-stage[data-top])>.pulse-sel-game{order:1;z-index:1;margin-top:1px;color:#d4d4de;text-shadow:0 1px 2px #000}
 .pmf-stage[data-top]~.pulse-sel-header{z-index:1}
 .pmf-stage[data-top]~.pulse-sel-header .pulse-sel-kicker{color:#c9c9d6;text-shadow:0 1px 2px #000}
-.pmf-stage[data-top]~.pulse-sel-header .pulse-sel-offset{font-size:17px;text-shadow:0 1px 3px #000}
+.pmf-stage[data-top]~.pulse-sel-header .pulse-sel-offset{font-size:clamp(13px,6.3cqi,17px);text-shadow:0 1px 3px #000}
 .pmf-stage[data-top]~.pulse-sel-header .pulse-sel-close{position:absolute;top:-3px;right:-4px;display:grid;place-items:center;width:22px;height:22px;margin:0;padding:0;border-radius:50%;background:rgba(0,0,0,.55);color:#fff}
 [data-moment-reserve]:has(>.pulse-sel>div>.pmf-stage[data-top]){box-sizing:content-box;padding-top:calc(56.25% - 39px)}
 [data-moment-reserve]>.pulse-sel:has(>div>.pmf-stage[data-top]){margin-top:calc(39px - 56.25%)}
@@ -423,7 +441,7 @@ function mount(host: HTMLElement, view: MomentPictureView, at?: MomentPictureAt)
   }
 
   /** A stand-in's chip: why there is no VOD tile, then what it shows instead. */
-  const standIn = (what: string): string => `${at?.vodId && recording.has(at.vodId) ? 'VOD still recording' : 'No picture yet'} · ${what}`
+  const standIn = (what: string): string => `${t(at?.vodId && recording.has(at.vodId) ? 'VOD still recording' : 'No picture yet')} · ${t(what)}`
 
   /** A card's stand-ins, each built once: the game's box art, and chat's top emote. */
   let art: HTMLElement | null | undefined

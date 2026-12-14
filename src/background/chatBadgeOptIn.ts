@@ -10,14 +10,14 @@ type ActionResult = { body: unknown } | { error: ChatBadgeActionError }
 
 export interface ChatBadgeOptInPorts {
   /** The Twitch check plus consent action (TwitchSignIn.confirmForBadge). */
-  confirm: (badge: { consentVersion: number; wave: SupporterWave }) => Promise<TwitchBadgeResult>
+  confirm: (badge: { consentVersion: number; wave: SupporterWave }, forceVerify?: boolean) => Promise<TwitchBadgeResult>
   /** Link Twitch to this membership (TwitchSignIn.linkToMembership). */
   link: () => Promise<TwitchLinkResult>
   /** Unlink it; the server withdraws the chat entry first (TwitchSignIn.unlinkTwitch). */
   unlink: () => Promise<TwitchLinkResult>
   /** POST /v1/billing/badge with this device's bearer. */
   request: (body: Record<string, unknown>) => Promise<{ status: number; body: unknown }>
-  list: Pick<ChatBadgeList, 'patchOwn' | 'ownOverlay' | 'status'>
+  list: Pick<ChatBadgeList, 'patchOwn' | 'ownOverlay' | 'status'> & Partial<Pick<ChatBadgeList, 'ownEffect'>>
   /** Drop the cached Supporter snapshot and tell settings to read it again. */
   invalidate: () => Promise<void>
   /** The wave chosen in "Your look". */
@@ -44,21 +44,25 @@ export class ChatBadgeOptIn {
 
   private now(): number { return this.ports.now?.() ?? Date.now() }
 
-  private async reply(extra: Omit<Reply, 'type' | 'listReceived' | 'keysPinned'>): Promise<Reply> {
-    const { listReceived, keysPinned } = await this.ports.list.status()
-    return { type: 'SUPPORTER_CHAT_BADGE', listReceived, keysPinned, ...extra }
+  private async reply(extra: Omit<Reply, 'type' | 'listReceived' | 'keysPinned' | 'nameEffects'>): Promise<Reply> {
+    const { listReceived, keysPinned, nameEffects } = await this.ports.list.status()
+    return { type: 'SUPPORTER_CHAT_BADGE', listReceived, keysPinned, ...(nameEffects ? { nameEffects } : {}), ...extra }
   }
 
-  status(): Promise<Reply> {
-    return this.reply({ ok: true })
+  /** `effect`: your own name effect on the list in force (In chat's Your line plays it), when you have one. */
+  async status(): Promise<Reply> {
+    const login = (await this.ports.snapshot().catch(() => undefined))?.login
+    const effect = await this.ports.list.ownEffect?.(login).catch(() => 0) ?? 0
+    return this.reply({ ok: true, ...(effect ? { effect } : {}) })
   }
 
-  async on(): Promise<Reply> {
+  /** `forceVerify` for a turn-on from the In chat frame: Twitch's approve page always shows (TwitchSignIn.confirmForBadge). */
+  async on(forceVerify = false): Promise<Reply> {
     // A build that can't verify any list would publish your Twitch ID for a
     // crest nobody using it could see: refuse before the Twitch check.
     if (!(await this.ports.list.status()).keysPinned) return this.reply({ ok: false, error: 'unavailable' })
     const wave = await this.ports.wave().catch((): SupporterWave => 'smooth')
-    const result = await this.ports.confirm({ consentVersion: CHAT_BADGE_CONSENT_VERSION, wave })
+    const result = await this.ports.confirm({ consentVersion: CHAT_BADGE_CONSENT_VERSION, wave }, forceVerify)
     if (!result.ok) return this.reply({ ok: false, error: result.error })
     if (result.own) await this.ports.list.patchOwn({ kind: 'on', entry: result.own, at: this.now() })
     await this.ports.invalidate()

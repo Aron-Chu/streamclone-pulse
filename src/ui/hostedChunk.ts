@@ -4,7 +4,8 @@ import { sendBackgroundMessage } from '../content/bridge.ts'
 export type HostedChunkMessage =
   | 'SETTINGS_WINDOW_SCRIPT' | 'RECAP_SCRIPT' | 'ARRANGE_SCRIPT'
   | 'MOMENT_FRAMES_SCRIPT' | 'AFTERGLOW_SCRIPT' | 'WALLPAPER_SCRIPT' | 'TOP_SLOT_SCRIPT'
-  | 'MY_MOMENTS_SCRIPT' | 'STREAMERS_SCRIPT'
+  | 'MY_MOMENTS_SCRIPT' | 'STREAMERS_SCRIPT' | 'TOP_MORE_SCRIPT' | 'ISLANDS_SCRIPT' | 'CLIP_PRESS_SCRIPT'
+  | 'AWAY_CARD_SCRIPT'
 
 /**
  * Asks the worker once to inject a script. Sent on the next microtask, so a
@@ -18,7 +19,7 @@ export function askForHostedChunk(type: HostedChunkMessage): Promise<unknown> {
  * Loads a script the worker injects on request (content/settings-window.js,
  * content/recap.js, content/panel-arrange.js,
  * content/afterglow.js, content/wallpaper.js, content/top-slot.js,
- * content/my-moments.js, content/streamers.js) and returns what it registers: at
+ * content/my-moments.js, content/streamers.js, content/top-more.js, content/islands.js, content/clip-press.js, content/away-card.js) and returns what it registers: at
  * once when it is already in, else after one ask. `prepare` hands the script its
  * host object before the ask. Resolves null when the script cannot load (no
  * extension runtime or a failed injection); a later call asks again. One ask is

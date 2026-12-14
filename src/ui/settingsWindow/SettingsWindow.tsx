@@ -1,18 +1,20 @@
+import { t, uiLanguage } from '../uiText.ts'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { EXTENSION_RECONNECT_MESSAGE } from '../../shared/backgroundResponse.ts'
 import { STATUS_URL } from '../../shared/siteUrls.ts'
-import { summarizeViewerSampling } from '../../shared/viewerSamplingStatus.ts'
+import { viewerSamplingState } from '../../shared/viewerSamplingStatus.ts'
 import { BUTTON_RESULT_MS } from '../buttonSet.ts'
 import { useSettingsHostOpener } from '../OpenAllSettingsButton.tsx'
 import type { PulsePanelSurfaceState } from '../pulsePanelLayout.ts'
 import { usePulseHealth } from '../usePulseHealth.ts'
 import { usePulsePreferences } from '../usePulsePreferences.ts'
 import { theme } from '../theme.ts'
+import { GLIDE_ID } from '../motion/curves.ts'
 import { placeWindow, type Box, type Placement } from './placement.ts'
 import { CLOSE, DONE, FIND, Icon, ON, OUT, REDO, SectionBody, usePanelUndo, type PageParts } from './sections.tsx'
 import { ROWS, SECTIONS, searchRows, type RowId, type SectionId, type SettingsRow } from './settingsIndex.ts'
 import { SETTINGS_WINDOW_CSS } from './settingsWindowCss.ts'
-import { WINDOW_FRAME_CLOSE, WINDOW_FRAME_DOCUMENT, WINDOW_FRAME_SUPPORTER_DOCUMENT, windowFrameAvailable, windowFrameHash } from '../../windowFrame/frameProtocol.ts'
+import { WINDOW_FRAME_CLOSE, WINDOW_FRAME_DOCUMENT, WINDOW_FRAME_IN_CHAT_DOCUMENT, WINDOW_FRAME_SUPPORTER_DOCUMENT, windowFrameAvailable, windowFrameHash } from '../../windowFrame/frameProtocol.ts'
 import { CrestIcon } from '../CrestIcon.tsx'
 
 /**
@@ -71,13 +73,15 @@ const SURFACE_STATUS: Record<PulsePanelSurfaceState, { tone: 'ok' | 'wait' | 'id
   error: { tone: 'bad', copy: () => 'Pulse data isn’t loading right now.' },
 }
 
-/** The brand mark: the StreamPulse Peak as the toolbar icon and the site draw it (brand-peak.svg), drawn here so nothing is fetched. */
-const MARK = 'M6 49H14L18.5 33L23 46L28.5 20L32 5L35.5 20L41 46L45.5 33L50 49H58'
-
 /** How long a row found by search stays lit. */
 const FOUND_MS = 1_200
 /** What search puts focus on in the row it found: the row itself when it is a link, else its control (a radio group's chosen card). */
-const CONTROL = 'a[href], input:not([disabled]), [tabindex="0"], button:not([disabled], [tabindex="-1"])'
+const CONTROL = 'a[href], input:not([disabled]), select:not([disabled]), [tabindex="0"], button:not([disabled], [tabindex="-1"])'
+/** How far an element is drawn off its spot by `translate` right now (a glide or an arrival), in px. */
+function shiftOf(el: Element | null | undefined): [number, number] {
+  const [x = 0, y = 0] = el ? getComputedStyle(el).translate.split(' ').map(part => parseFloat(part) || 0) : []
+  return [x, y]
+}
 
 /**
  * Mounts the window the first time it opens and keeps it, closed, after that,
@@ -101,8 +105,8 @@ export function SettingsWindow({ open, onClose, channel, anchor, allMoments, sup
   return seen ? <Window open={open} onClose={onClose} channel={channel} anchor={anchor} allMoments={allMoments} supporter={supporter} member={member} /> : null
 }
 
-/** A section only the StreamPulse page has. */
-export type PageSectionId = 'supporter' | 'moments' | 'developer'
+/** A section beyond the window's own: the StreamPulse page's, or In chat, a frame only over Twitch. */
+export type PageSectionId = 'supporter' | 'moments' | 'developer' | 'in-chat'
 export type PageSection = SectionId | PageSectionId
 
 /** What the StreamPulse page hands the window it shows. */
@@ -158,17 +162,17 @@ function Window({ open, onClose, channel, anchor, page, allMoments, supporter, m
   // The framed My Moments opens on the window's channel, or on every channel from the panel's All channels.
   const [frameAll, setFrameAll] = useState(false)
   const momentsRef = useRef<HTMLIFrameElement>(null)
-  // Supporter's tab, first over Twitch (board supporter-door ★2A): our own page, framed the same way.
-  const [supporterDocument] = useState(() => {
-    if (page || !windowFrameAvailable(WINDOW_FRAME_SUPPORTER_DOCUMENT)) return null
-    try { return chrome.runtime.getURL(WINDOW_FRAME_SUPPORTER_DOCUMENT) } catch { return null }
-  })
-  const supporterRef = useRef<HTMLIFrameElement>(null)
+  // Supporter's tab, first over Twitch (board supporter-door ★2A), then In chat (★7A): our own pages, framed the same way.
+  const [[supporterDocument, inChatDocument]] = useState(() => [WINDOW_FRAME_SUPPORTER_DOCUMENT, WINDOW_FRAME_IN_CHAT_DOCUMENT].map(path => {
+    if (page || !windowFrameAvailable(path)) return null
+    try { return chrome.runtime.getURL(path) } catch { return null }
+  }))
+  const ownRef = useRef<HTMLIFrameElement>(null)
   // On the page the address decides the section; over Twitch the window does.
   const section: PageSection = page ? page.section : ownSection
   const setSection = (id: PageSection) => page ? page.onSection(id) : setOwnSection(id)
   const showingFrame = framed && section === 'moments'
-  const showingSupporter = supporterDocument !== null && section === 'supporter'
+  const ownFrame = section === 'supporter' ? supporterDocument : section === 'in-chat' ? inChatDocument : null
   const [query, setQuery] = useState('')
   // Panel's Undo lives here, not in the section, so a section switch keeps it.
   const panelUndo = usePanelUndo()
@@ -279,25 +283,35 @@ function Window({ open, onClose, channel, anchor, page, allMoments, supporter, m
   // A framed tab's one message: Escape inside it closes the window (the dialog never hears a
   // key pressed in the frame). Only from the frame showing, at the extension's own origin.
   useEffect(() => {
-    if (!open || !(showingFrame || showingSupporter)) return
-    const ours = `chrome-extension://${chrome.runtime.id}`
+    if (!open || !(showingFrame || ownFrame)) return
+    // Chrome names the frame's origin by the extension's id; Firefox by this install's own
+    // moz-extension:// UUID. A tab left from before an update throws on getURL: the id still answers.
+    let firefox: string | null = null
+    try { firefox = chrome.runtime.getURL('').replace(/\/$/, '') } catch { /* the old tab's runtime is gone */ }
+    const ours = (origin: string) => origin === `chrome-extension://${chrome.runtime.id}` || (!!firefox?.startsWith('moz-extension://') && origin === firefox)
     const onMessage = (event: MessageEvent) => {
-      const from = (showingSupporter ? supporterRef : momentsRef).current?.contentWindow
-      if (from && event.source === from && event.origin === ours && event.data === WINDOW_FRAME_CLOSE) onCloseRef.current()
+      const from = (ownFrame ? ownRef : momentsRef).current?.contentWindow
+      if (from && event.source === from && ours(event.origin) && event.data === WINDOW_FRAME_CLOSE) onCloseRef.current()
     }
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
-  }, [open, showingFrame, showingSupporter])
+  }, [open, showingFrame, ownFrame])
 
   // ★1B: beside the panel, measured while open: on resize and when the panel changes size.
   const [placed, setPlaced] = useState<Placement & { panel?: Box; radius?: string } | null>(null)
   useLayoutEffect(() => {
     if (page || !open) return
+    const owner = anchor?.getRootNode()
+    const host = owner instanceof ShadowRoot ? owner.host : anchor
     const measure = () => {
-      const panel = anchor?.isConnected ? anchor.getBoundingClientRect() : null
+      const rect = anchor?.isConnected ? anchor.getBoundingClientRect() : null
+      // Gliding to a new spot, or arriving, the panel is drawn off it: measure where it lands.
+      const [ax, ay] = shiftOf(anchor)
+      const [hx, hy] = host === anchor ? [0, 0] : shiftOf(host)
+      const panel = rect ? { left: rect.left - ax - hx, top: rect.top - ay - hy, width: rect.width, height: rect.height } : null
       const view = document.documentElement
       const at = placeWindow(panel, { width: view.clientWidth || window.innerWidth, height: view.clientHeight || window.innerHeight })
-      const next = at.side && panel ? { ...at, panel: { left: panel.left, top: panel.top, width: panel.width, height: panel.height }, radius: getComputedStyle(anchor!).borderRadius } : at
+      const next = at.side && panel ? { ...at, panel, radius: getComputedStyle(anchor!).borderRadius } : at
       // Same place: no new render.
       setPlaced(prev => (prev && JSON.stringify(prev) === JSON.stringify(next) ? prev : next))
     }
@@ -305,8 +319,6 @@ function Window({ open, onClose, channel, anchor, page, allMoments, supporter, m
     window.addEventListener('resize', measure)
     // A scrolled page, or a scrolled box holding the panel, moves it without resizing it.
     // Other scrolls (Twitch's chat) don't hold the panel and are skipped.
-    const owner = anchor?.getRootNode()
-    const host = owner instanceof ShadowRoot ? owner.host : anchor
     let frame = 0
     const onScroll = (event: Event) => {
       const target = event.target
@@ -319,16 +331,49 @@ function Window({ open, onClose, channel, anchor, page, allMoments, supporter, m
     const watch = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null
     watch?.observe(document.documentElement)
     if (anchor) watch?.observe(anchor)
+    // The panel's host is moved by its inline style onto Twitch's chat column, often a frame
+    // or more after a resize: a move at the same size reaches neither the resize nor the watch.
+    const moves = host ? new MutationObserver(measure) : null
+    if (host) moves?.observe(host, { attributes: true, attributeFilter: ['style'] })
     return () => {
       window.removeEventListener('resize', measure)
       window.removeEventListener('scroll', onScroll, { capture: true })
       if (frame) cancelAnimationFrame(frame)
       watch?.disconnect()
+      moves?.disconnect()
     }
   }, [open, page, anchor])
   // ★2A: on Panel and Chart the panel is lit, and each change brightens its ring once.
   const lit = !!placed?.panel && (section === 'panel' || section === 'chart')
   const spotRef = useRef<HTMLDivElement>(null)
+  const windowRef = useRef<HTMLDivElement>(null)
+  // The panel gliding to a new spot (Panel > Where Pulse sits): its dim hole and this
+  // window travel with it, on its clock, instead of jumping ahead of it.
+  const lastPlaced = useRef(placed)
+  useLayoutEffect(() => {
+    const was = lastPlaced.current
+    lastPlaced.current = placed
+    if (!was || !placed) return
+    const owner = anchor?.getRootNode()
+    const host = owner instanceof ShadowRoot ? owner.host : null
+    const glide = [anchor, host].flatMap(el => el?.getAnimations?.() ?? []).find(run => run.id === GLIDE_ID && run.playState === 'running')
+    const effect = glide?.effect
+    if (!glide || !(effect instanceof KeyframeEffect)) return
+    // The same start time, not the same current time: a busy frame would hold a copied time
+    // still while the panel's glide runs on, and leave these behind it. A glide still waiting
+    // to start (the compositor starts it a frame or more later) is followed once it has.
+    const follow = (el: HTMLElement | null, frames: Keyframe[]) => {
+      const run = el?.animate(frames, effect.getTiming())
+      if (!run) return
+      const pin = () => { if (glide.startTime != null && run.playState !== 'finished') run.startTime = glide.startTime }
+      if (glide.startTime != null) pin()
+      else void glide.ready.then(pin, () => run.finish())
+    }
+    if (placed.panel) follow(spotRef.current, effect.getKeyframes())
+    const dx = Math.round(was.box.left - placed.box.left)
+    const dy = Math.round(was.box.top - placed.box.top)
+    if (dx || dy) follow(windowRef.current, [{ translate: `${dx}px ${dy}px` }, { translate: '0 0' }])
+  }, [placed, anchor])
   useEffect(() => {
     const body = pageRef.current
     if (!lit || !body) return
@@ -375,7 +420,7 @@ function Window({ open, onClose, channel, anchor, page, allMoments, supporter, m
     const control = () => row.matches(CONTROL) ? row : row.querySelector<HTMLElement>(CONTROL)
     const target = control()
     // A row whose control is still loading (or has none) gives focus to the page around it;
-    // a switch, disabled until its saved value loads, takes it then if it is still there.
+    // a switch or picker, disabled until its saved value loads, takes it then if it is still there.
     let loaded: MutationObserver | undefined
     if (!quietFind.current) {
       (target ?? pageRef.current)?.focus({ preventScroll: true })
@@ -406,17 +451,17 @@ function Window({ open, onClose, channel, anchor, page, allMoments, supporter, m
   const name = channel?.displayName?.trim() || channel?.login || ''
   const surface = channel ? SURFACE_STATUS[channel.surface] : null
   const live = channel?.isLive && (channel.surface === 'live_tracked' || channel.surface === 'live_late')
-  const sampling = reachable ? summarizeViewerSampling(health?.viewerSampling).state : 'ok'
+  const sampling = reachable ? viewerSamplingState(health?.viewerSampling) : 'ok'
   // A manual test keeps the line as it was; the Test button shows the wait.
   const status: { tone: string; copy: ReactNode } = checking && !health && !connectionError
     ? { tone: 'wait', copy: 'Checking StreamPulse…' }
     : connectionError
       ? { tone: 'bad', copy: 'Extension disconnected' }
       : !reachable
-        ? { tone: 'bad', copy: <b>Can’t reach StreamPulse</b> }
+        ? { tone: 'bad', copy: <b>{t('Can’t reach StreamPulse')}</b> }
         : live
           // Green only while updates run: paused is muted, as on the panel.
-          ? { tone: preferences.autoUpdate ? 'ok' : 'idle', copy: <><b>Stream live</b> · {preferences.autoUpdate ? 'updates on' : 'updates paused'}</> }
+          ? { tone: preferences.autoUpdate ? 'ok' : 'idle', copy: <><b>{t('Stream live')}</b> · {t(preferences.autoUpdate ? 'updates on' : 'updates paused')}</> }
           : surface
             ? { tone: surface.tone, copy: surface.copy(name) }
             : { tone: 'ok', copy: 'Connected to StreamPulse' }
@@ -465,9 +510,9 @@ function Window({ open, onClose, channel, anchor, page, allMoments, supporter, m
       // The first Esc empties the search; the next closes the window.
       event.preventDefault()
       setQuery('')
-    } else if (event.key === 'Enter' && results[0]) {
+    } else if (event.key === 'Enter' && searching) {
       event.preventDefault()
-      go(results[0])
+      frame()?.querySelector<HTMLButtonElement>('.pulse-sw-hit')?.click()
     } else if (event.key === 'ArrowDown' && searching) {
       event.preventDefault()
       frame()?.querySelector<HTMLElement>('.pulse-sw-hit')?.focus()
@@ -497,10 +542,16 @@ function Window({ open, onClose, channel, anchor, page, allMoments, supporter, m
     hits[Math.min(hits.length - 1, at + step)]?.focus()
   }
 
-  // Over Twitch, Supporter leads (★2A) and My Moments follows the window's own sections, a hairline before each group.
-  const supporterTab = supporterDocument ? [{ id: 'supporter', name: member ? 'Your look' : 'Supporter' } as const] : []
-  const tabs: ReadonlyArray<{ id: PageSection; name: string }> = page ? [...SECTIONS, ...page.tabs] : [...supporterTab, ...SECTIONS, ...(framed ? [MOMENTS_TAB] : [])]
-  const gaps = page ? [SECTIONS.length] : [supporterTab.length || -1, supporterTab.length + SECTIONS.length]
+  // Over Twitch, Supporter and In chat lead (★2A, ★7A) and My Moments follows the window's own sections, a hairline before each group.
+  const ownTabs = [
+    ...supporterDocument ? [{ id: 'supporter', name: member ? 'Your look' : 'Supporter' } as const] : [],
+    ...inChatDocument ? [{ id: 'in-chat', name: 'In chat' } as const] : [],
+  ]
+  const tabs: ReadonlyArray<{ id: PageSection; name: string }> = page ? [...SECTIONS, ...page.tabs] : [...ownTabs, ...SECTIONS, ...(framed ? [MOMENTS_TAB] : [])]
+  const gaps = page ? [SECTIONS.length] : [ownTabs.length || -1, ownTabs.length + SECTIONS.length]
+  const term = query.trim().toLowerCase()
+  const destination = searching && tabs.find(item => item.name.toLowerCase() === term || t(item.name).toLowerCase() === term || item.id === term)
+  const tabName = t(tabs.find(item => item.id === section)?.name ?? '')
   // A section of the window's own (the page's sections bring their own heading).
   const current = SECTIONS.find(item => item.id === section)
   const sectionName = (id: SectionId | null) => SECTIONS.find(item => item.id === id)?.name ?? (page ? '' : 'StreamPulse page')
@@ -514,25 +565,25 @@ function Window({ open, onClose, channel, anchor, page, allMoments, supporter, m
 
   const inside = <>
       <header className="pulse-sw-bar">
-        <span className="pulse-sw-mark" aria-hidden="true"><svg viewBox="0 0 64 64" focusable="false"><rect width="64" height="64" rx="14" /><path d={MARK} /></svg></span>
-        <Title className="pulse-sw-title" id={titleId}>StreamPulse settings</Title>
+        <span className="pulse-sw-mark" aria-hidden="true" />
+        <Title className="pulse-sw-title" id={titleId}>{t('StreamPulse settings')}</Title>
         <div className="pulse-sw-status" data-settings-connection="true">
           <i className="pulse-settings-status-dot" data-tone={status.tone} aria-hidden="true" />
-          <span id={statusId} role="status" data-api-status={checking ? 'checking' : reachable ? 'connected' : 'unreachable'} title={typeof status.copy === 'string' ? status.copy : undefined}>
-            {status.copy}{sampling !== 'ok' ? <> · {sampling === 'warming' ? 'viewer counts starting' : 'no viewer counts right now'}</> : null}
+          <span id={statusId} role="status" data-api-status={checking ? 'checking' : reachable ? 'connected' : 'unreachable'} title={typeof status.copy === 'string' ? t(status.copy) : undefined}>
+            {typeof status.copy === 'string' ? t(status.copy) : status.copy}{sampling !== 'ok' ? <> · {t(sampling === 'warming' ? 'viewer counts starting' : 'no viewer counts right now')}</> : null}
           </span>
           {!checking && !reachable && !connectionError ? (
-            <a className="pulse-link-btn" href={STATUS_URL} target="_blank" rel="noopener noreferrer">Status<span className="pulse-sw-sr"> (opens in a new tab)</span><Icon d={OUT} /></a>
+            <a className="pulse-link-btn" href={STATUS_URL} target="_blank" rel="noopener noreferrer">{t('Status')}<span className="pulse-sw-sr"> {t('(opens in a new tab)')}</span><Icon d={OUT} /></a>
           ) : null}
         </div>
         {/* The same slot on the page, so a focused Test stays focused as Reload page. */}
         {disconnected ? page ? (
-          <button type="button" className="pulse-quiet-btn" data-sw-reload="true" aria-describedby={statusId} onClick={() => window.location.reload()}>Reload page</button>
+          <button type="button" className="pulse-quiet-btn" data-sw-reload="true" aria-describedby={statusId} onClick={() => window.location.reload()}>{t('Reload page')}</button>
         ) : null : (
           <button
             type="button"
             className="pulse-quiet-btn"
-            aria-label={testPassed ? undefined : 'Test connection'}
+            aria-label={testPassed ? undefined : t('Test connection')}
             aria-busy={checking || undefined}
             onClick={() => {
               if (checking) return
@@ -541,74 +592,81 @@ function Window({ open, onClose, channel, anchor, page, allMoments, supporter, m
               void refresh(true)
             }}
           >
-            {testPassed ? <><Icon d={DONE} />Connected</> : <><Icon d={REDO} />Test</>}
+            {testPassed ? <><Icon d={DONE} />{t('Connected')}</> : <><Icon d={REDO} />{t('Test')}</>}
           </button>
         )}
-        {page ? null : <button type="button" className="pulse-icon-btn" aria-label="Close settings" title="Close" onClick={onClose}><Icon d={CLOSE} /></button>}
+        {page ? null : <button type="button" className="pulse-icon-btn" aria-label={t('Close settings')} title={t('Close')} onClick={onClose}><Icon d={CLOSE} /></button>}
       </header>
 
       {disconnected && !page ? (
         <div className="pulse-sw-gone">
-          <p>The extension was updated or reloaded. Reload this page to reconnect.</p>
-          <button type="button" className="pulse-quiet-btn" data-sw-reload="true" aria-describedby={statusId} onClick={() => window.location.reload()}>Reload page</button>
+          <p>{t('The extension was updated or reloaded. Reload this page to reconnect.')}</p>
+          <button type="button" className="pulse-quiet-btn" data-sw-reload="true" aria-describedby={statusId} onClick={() => window.location.reload()}>{t('Reload page')}</button>
         </div>
       ) : (
         <div className="pulse-sw-body">
-          <nav className="pulse-sw-side" aria-label="Settings sections">
+          <nav className="pulse-sw-side" aria-label={t('Settings sections')}>
             <div className="pulse-sw-find" role="search">
               <Icon d={FIND} />
-              <input type="search" aria-label="Search settings" placeholder="Search settings" value={query} autoComplete="off" spellCheck={false}
+              <input type="search" aria-label={t('Search settings')} placeholder={t('Search settings')} value={query} autoComplete="off" spellCheck={false}
                 onChange={event => setQuery(event.target.value)} onKeyDown={onSearchKey} />
             </div>
             {searching ? (
-              <div className="pulse-sw-tabs" role="group" aria-label="Search results" onKeyDown={onHitKey}>
-                {results.length ? results.map(id => (
-                  <button key={id} type="button" className="pulse-sw-nav pulse-sw-hit" onClick={() => go(id)}>
-                    <span>{ROWS[id].label}</span>{hitPlace(id) ? <small>{hitPlace(id)}</small> : null}
+              <div className="pulse-sw-tabs" role="group" aria-label={t('Search results')} onKeyDown={onHitKey}>
+                {destination ? (
+                  <button type="button" className="pulse-sw-nav pulse-sw-hit" onClick={() => { setQuery(''); choose(destination.id) }}>
+                    <span>{t(destination.name)}</span>
                   </button>
-                )) : <p className="pulse-sw-none" role="status">No setting matches.</p>}
+                ) : null}
+                {results.length || destination ? results.map(id => (
+                  <button key={id} type="button" className="pulse-sw-nav pulse-sw-hit" onClick={() => go(id)}>
+                    <span>{t(ROWS[id].label)}</span>{hitPlace(id) ? <small>{t(hitPlace(id))}</small> : null}
+                  </button>
+                )) : <p className="pulse-sw-none" role="status">{t('No setting matches.')}</p>}
               </div>
             ) : <>
-              <div className="pulse-sw-tabs" role="tablist" aria-orientation="vertical" aria-label="Settings sections" onKeyDown={onTabKey}>
+              <div className="pulse-sw-tabs" role="tablist" aria-orientation="vertical" aria-label={t('Settings sections')} onKeyDown={onTabKey}>
                 {tabs.map((item, index) => (
                   <button key={item.id} id={tabId(item.id)} type="button" role="tab" className={gaps.includes(index) ? 'pulse-sw-nav pulse-sw-nav-gap' : 'pulse-sw-nav'} data-sw-section={item.id}
                     aria-selected={item.id === section} aria-controls={panelId} tabIndex={item.id === section ? 0 : -1}
                     onClick={() => choose(item.id)}>
-                    {!page && item.id === 'supporter' ? <CrestIcon size={15} className="pulse-crest" /> : null}{item.name}
+                    {!page && item.id === 'supporter' ? <CrestIcon size={15} className="pulse-crest" /> : null}{t(item.name)}
+                    {item.id === 'in-chat' ? <small> {t('New')}</small> : null}
                   </button>
                 ))}
               </div>
               {page ? null : <>
                 <hr className="pulse-sw-sep" />
-                <p className="pulse-sw-grp">On the StreamPulse page</p>
+                <p className="pulse-sw-grp">{t('On the StreamPulse page')}</p>
                 {pageLinks.map(id => (
                   <button key={id} type="button" className="pulse-sw-nav" data-settings-host-cta={ROWS[id].opens} disabled={opening} onClick={() => void openOnPage(ROWS[id].opens)}>
-                    {ROWS[id].label}<Icon d={OUT} />
+                    {t(ROWS[id].label)}<Icon d={OUT} />
                   </button>
                 ))}
               </>}
             </>}
           </nav>
           <Main className="pulse-sw-main" id={page ? 'settings-content' : undefined} tabIndex={page ? -1 : undefined}>
-            <div ref={pageRef} className="pulse-sw-page" id={panelId} role="tabpanel" tabIndex={-1} data-sw-framed={showingFrame || showingSupporter || undefined}
-              aria-labelledby={current ? `${ids}-heading` : undefined} aria-label={current ? undefined : tabs.find(item => item.id === section)?.name}>
+            <div ref={pageRef} className="pulse-sw-page" id={panelId} role="tabpanel" tabIndex={-1} data-sw-framed={showingFrame || !!ownFrame || undefined}
+              aria-labelledby={current ? `${ids}-heading` : undefined} aria-label={current ? undefined : tabName}>
               {current ? <>
                 <div className="pulse-sw-head">
                   <div>
-                    <Heading className="pulse-sw-h" id={`${ids}-heading`}>{current.name}</Heading>
-                    <p className="pulse-sw-intro">{page ? current.pageIntro ?? current.intro : current.intro}</p>
+                    <Heading className="pulse-sw-h" id={`${ids}-heading`}>{t(current.name)}</Heading>
+                    <p className="pulse-sw-intro">{t(page ? current.pageIntro ?? current.intro : current.intro)}</p>
                   </div>
-                  {lit ? <span className="pulse-sw-onpanel">Changes show on your panel<Icon d={ON} /></span> : null}
+                  {lit ? <span className="pulse-sw-onpanel">{t('Changes show on your panel')}<Icon d={ON} /></span> : null}
                 </div>
                 <SectionBody section={current.id} preferences={preferences} openOnPage={target => void openOnPage(target)} opening={opening} parts={page?.parts} panelUndo={panelUndo}
                   openMoments={framed ? () => choose('moments') : undefined} />
               </> : null}
               {showingFrame ? (
-                <iframe ref={momentsRef} className="pulse-sw-frame" title="My Moments" allow="clipboard-write"
+                <iframe ref={momentsRef} className="pulse-sw-frame" title={t('My Moments')} allow="clipboard-write"
                   src={frameDocument + windowFrameHash({ login: channel?.login ?? null, all: frameAll || !channel?.login })} />
               ) : null}
-              {showingSupporter ? (
-                <iframe ref={supporterRef} className="pulse-sw-frame" title={member ? 'Your look' : 'Supporter'} src={supporterDocument ?? undefined} />
+              {/* Keyed, so Supporter to In chat is a new frame, not a navigation in Twitch's history. */}
+              {open && ownFrame ? (
+                <iframe key={section} ref={ownRef} className="pulse-sw-frame" title={tabName} src={ownFrame} />
               ) : null}
               {page?.children}
               {page?.after}
@@ -625,7 +683,7 @@ function Window({ open, onClose, channel, anchor, page, allMoments, supporter, m
   return <>
     <style>{SETTINGS_WINDOW_CSS}</style>
     {page ? (
-      <div ref={frameRef} className="pulse-sw" data-sw-surface="page" data-settings-workspace="true">{inside}</div>
+      <div ref={frameRef} className="pulse-sw" lang={uiLanguage()} data-sw-surface="page" data-settings-workspace="true">{inside}</div>
     ) : (
       <dialog
         ref={dialogRef}
@@ -638,7 +696,7 @@ function Window({ open, onClose, channel, anchor, page, allMoments, supporter, m
         {/* The dim, with a hole where the panel is; lit, the hole clears and rings the panel. */}
         {placed?.panel ? <div ref={spotRef} className="pulse-sw-spot" data-lit={lit || undefined}
           style={{ left: placed.panel.left, top: placed.panel.top, width: placed.panel.width, height: placed.panel.height, borderRadius: placed.radius }} /> : null}
-        <div className="pulse-sw" data-sw-surface="twitch" data-overlay-settings-panel="true" style={placed ? { inset: 'auto', margin: 0, ...placed.box } : undefined}>
+        <div ref={windowRef} className="pulse-sw" lang={uiLanguage()} data-sw-surface="twitch" data-overlay-settings-panel="true" style={placed ? { inset: 'auto', margin: 0, ...placed.box } : undefined}>
           {inside}
         </div>
       </dialog>

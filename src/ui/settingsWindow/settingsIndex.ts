@@ -1,4 +1,5 @@
-import { FEEDBACK_DETAIL_NEUTRAL, FEEDBACK_DETAIL_PRIVATE, FEEDBACK_FORM_LIVE } from '../../shared/feedbackPolicy.ts'
+import { t } from '../uiText.ts'
+import { FEEDBACK_DETAIL_NEUTRAL } from '../../shared/feedbackPolicy.ts'
 import type { SettingsHostTarget } from '../../shared/messages.ts'
 import { AUTO_UPDATE_LABEL, DOCK_HINT, DOCK_LABEL, LIVE_SETTINGS_TITLE, VOD_JUMP_PIN_LABEL } from '../settingLabels.ts'
 import { EXTENSION_ANALYTICS_INGEST_ENABLED } from '../../shared/extensionAnalytics.ts'
@@ -41,12 +42,14 @@ export const SWITCH_ROWS = ['dim', 'gameLine', 'grid'] as const
 const SHARING = EXTENSION_ANALYTICS_INGEST_ENABLED || EXTENSION_DIAGNOSTICS_INGEST_ENABLED
 
 export const ROWS = {
+  language: { section: 'panel', label: 'Language', terms: 'idioma español português brasil english japanese spanish portuguese traditional chinese 日本語 言語 繁體中文 語言 browser' },
   placement: { section: 'panel', label: 'Where Pulse sits', terms: 'placement inside chat floating right below sidebar' },
   dock: { section: 'panel', label: DOCK_LABEL, hint: DOCK_HINT, terms: 'dock' },
   accent: { section: 'panel', label: 'Accent', hint: 'The active tab and the Hub button.', terms: 'colour color theme' },
+  glass: { section: 'panel', label: 'Islands', hint: 'A wallpaper always uses glass. With reduced transparency on, the islands stay solid.', terms: 'glass frost solid backdrop dusk transparent shade island shade darkness cards' },
   title: { section: 'panel', label: 'Panel title', hint: 'Only you see it.', terms: 'name banner' },
-  reset: { section: 'panel', label: 'Reset look and layout', terms: 'default undo chart look' },
-  colours: { section: 'chart', label: 'Colours', terms: 'chart palette colorblind mono custom' },
+  reset: { section: 'panel', label: 'Reset look and layout', terms: 'default undo' },
+  colours: { section: 'chart', label: 'Colours', terms: 'chart look palette colorblind mono custom' },
   style: { section: 'chart', label: 'Style', terms: 'chart lines areas bars' },
   weight: { section: 'chart', label: 'Line weight', terms: 'thin regular bold' },
   dim: { section: 'chart', label: 'Dim after the pointer', hint: 'Fades the chart right of where you point.' },
@@ -54,7 +57,9 @@ export const ROWS = {
   grid: { section: 'chart', label: 'Guide lines', hint: 'Faint lines and lane shading behind the chart.' },
   autoUpdate: { section: 'watch', label: AUTO_UPDATE_LABEL, hint: 'Keeps the chart and viewer count current.', terms: 'live poll' },
   vodPin: { section: 'watch', label: VOD_JUMP_PIN_LABEL, hint: 'A flag where you jumped in a replay.', terms: 'vod replay' },
-  chatEffects: { section: 'chat', label: 'Show chat effects', hint: 'Messages that start with gold: or wave: show in colour or move once.', terms: 'show me how lesson motion' },
+  away: { section: 'watch', label: 'While you were away line', hint: 'Back after 5 minutes or more, a line under the top counts the spikes you missed.', terms: 'missed tab' },
+  chant: { section: 'watch', label: 'Chat’s chanting line', hint: 'Shows what chat repeats, and how many times in a row.', terms: 'chant repeat spam' },
+  chatEffects: { section: 'chat', label: 'Chat effects', hint: 'Messages that start with gold: or wave: show in colour or move once.', terms: 'show me how lesson motion all colours only off chants' },
   momentPictures: { section: 'privacy', label: 'Moment pictures', hint: 'Frames for Top moments, saves and History. Kept on this device.', terms: 'images thumbnails' },
   keptData: SHARING
     ? { section: 'privacy', label: 'Kept pictures, channel cache and sharing', hint: 'Remove kept pictures, the channel cache, usage and crash reports.', terms: 'share analytics diagnostics', opens: 'privacy' }
@@ -64,8 +69,10 @@ export const ROWS = {
   version: { section: 'updates', label: 'Version', terms: 'update check now' },
   whatsNew: { section: 'updates', label: 'What’s new', terms: 'release changelog' },
   help: { section: 'updates', label: 'Help', terms: 'support questions' },
+  serviceStatus: { section: 'updates', label: 'Service status', terms: 'outage down' },
   discord: { section: 'updates', label: 'Discord', hint: 'Public server', terms: 'community chat' },
-  feedback: { section: 'updates', label: 'Send feedback', hint: FEEDBACK_FORM_LIVE ? FEEDBACK_DETAIL_PRIVATE : FEEDBACK_DETAIL_NEUTRAL, terms: 'ideas problems bug' },
+  github: { section: 'updates', label: 'GitHub', hint: 'Extension source code', terms: 'repository' },
+  feedback: { section: 'updates', label: 'Send feedback', hint: FEEDBACK_DETAIL_NEUTRAL, terms: 'ideas problems bug' },
   inTheWorks: { section: 'updates', label: 'Also in the works', terms: 'coming soon preview', opens: 'updates' },
   releaseNotes: { section: 'updates', label: 'All release notes', terms: 'changelog history', opens: 'updates' },
   // Without Twitch sign-in in the build, the page it opens is Account & Supporter: the row says so.
@@ -75,15 +82,18 @@ export const ROWS = {
 
 export type RowId = keyof typeof ROWS
 
-/** Rows whose label, hint or terms hold every word of the query, in the window's order. */
+/** Match every word. Prefer the named section or label to incidental mentions in hints. */
 export function searchRows(query: string, page = false): RowId[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   if (!words.length) return []
+  const section = (id: RowId) => SECTIONS.find(item => item.id === ROWS[id].section)?.name ?? ''
+  const term = words.join(' ')
+  const exact = (id: RowId) => Number([section(id), ROWS[id].label].some(name => name.toLowerCase() === term || t(name).toLowerCase() === term))
   return (Object.keys(ROWS) as RowId[]).filter(id => {
     const row: SettingsRow = ROWS[id]
     if (row.page && !page) return false
     if (id === 'sharing' && !SHARING) return false
-    const text = `${row.label} ${row.hint ?? ''} ${row.terms ?? ''}`.toLowerCase()
+    const text = `${section(id)} ${t(section(id))} ${t(row.label)} ${t(row.hint ?? '')} ${row.label} ${row.hint ?? ''} ${row.terms ?? ''}`.toLowerCase()
     return words.every(word => text.includes(word))
-  })
+  }).sort((a, b) => exact(b) - exact(a))
 }

@@ -1,4 +1,7 @@
+import { t, uiLanguage } from './uiText.ts'
+import { ChartLineSwitches, formatNumber } from './StreamActivityChartHeader.tsx'
 import { useContext, useEffect, useId, useMemo, useRef, useState, useCallback } from 'react'
+import { pulseHubHref } from './PulseActionBar.tsx'
 import type { CSSProperties, ReactNode } from 'react'
 import { PanelLeavesContext } from './panelLeaves.ts'
 import {
@@ -82,6 +85,7 @@ import {
 } from './ChartPositionRail.tsx'
 import { ChartToolbar, ChartViewportControls, ChartZoomPreview } from './ChartViewportControls.tsx'
 import { classifyViewerAvailability, newestMinuteOffset, topViewers } from './viewerAvailability.ts'
+import { usualTone } from './islands/islandsModel.ts'
 import { selectVisibleChartMomentPeaks } from './chartMomentMarkers.ts'
 import {
   advanceFollowingLiveViewport,
@@ -137,8 +141,12 @@ export interface LiveStatsBandProps {
   hasVodContext?: boolean
   coverageTier?: string | null
   liveMetadata?: LiveViewerMetadata | null
+  /** This channel's usual viewers over its past streams (I1); null hides the "x usual" chip. */
+  usualViewers?: number | null
   /** Marketing landing — read-only panel with no navigation or chart pinning. */
   demoMode?: boolean
+  /** 1c-E (Clip button board, 10 Dec): the Hub link sits at the chart's foot, since the bar gave its place to Clip. */
+  hubRow?: boolean
   /** Over the minute card: where the viewer came from, on a replay of a stream still live. */
   arrivalNote?: ReactNode
 }
@@ -169,23 +177,10 @@ const CONFIDENCE_STYLES: Record<
   },
 }
 
-const COMPACT_NUMBER = new Intl.NumberFormat('en-US', {
-  notation: 'compact',
-  maximumFractionDigits: 1,
-})
-const STANDARD_NUMBER = new Intl.NumberFormat('en-US', {
-  notation: 'standard',
-  maximumFractionDigits: 1,
-})
-
 function formatSignedDelta(delta: number | null): string {
   if (delta === null) return '—'
   if (delta === 0) return '0'
   return delta > 0 ? `+${delta.toLocaleString()}` : `-${Math.abs(delta).toLocaleString()}`
-}
-
-function formatNumber(value: number): string {
-  return (value >= 10_000 ? COMPACT_NUMBER : STANDARD_NUMBER).format(value)
 }
 
 function formatFreshnessAge(seconds: number | null | undefined): string {
@@ -327,7 +322,7 @@ function NowReadout({
   const pointing = mode !== 'idle' && offset != null
   const label = !pointing
     ? isLive ? 'Right now' : 'Latest minute'
-    : `At ${streamClock(startedAt, offset) ?? formatMomentOffset(offset)}`
+    : `${t('At')} ${streamClock(startedAt, offset) ?? formatMomentOffset(offset)}`
   // A minute with no record (or one coverage calls missing) is not a quiet
   // minute: its chat and emotes read "—" and the line says "Not recorded".
   const unrecorded = pointing && readoutRollup != null && isUnrecordedMinute(readoutRollup)
@@ -354,7 +349,7 @@ function NowReadout({
       aria-atomic="true"
     >
       <div className="pulse-now-h">
-        <h3 className="pulse-now-l" title={pointing && offset != null ? formatMomentOffset(offset) : undefined}>{label}</h3>
+        <h3 className="pulse-now-l" title={pointing && offset != null ? formatMomentOffset(offset) : undefined}>{t(label)}</h3>
         {pointing && !locked && !unrecorded && readoutEmotes.length > 0 ? (
           <span
             className="pulse-rb-emotes"
@@ -391,17 +386,17 @@ function NowReadout({
         <button
           type="button"
           className="pulse-now-back"
-          aria-label="Back to now"
+          aria-label={t('Back to now')}
           data-on={mode === 'selected' && onClearSelection ? 'true' : undefined}
           onClick={() => onClearSelection?.()}
         >
-          <span className="pulse-now-back-lead">Back to </span><span className="pulse-now-back-tail">now</span>
+          {uiLanguage() === 'en' ? <><span className="pulse-now-back-lead">Back to </span><span className="pulse-now-back-tail">now</span></> : t('Back to now')}
         </button>
       </div>
       <div className={metricsClass} data-chart-readout-metrics={pointing ? 'true' : undefined}>
         {metrics.map(metric => (
           <div key={metric.kind} className="pulse-metric">
-            <span className="pulse-metric-label">{metric.label}</span>
+            <span className="pulse-metric-label">{t(metric.label)}</span>
             <span className="pulse-metric-row">
               <LiveMetricIcon kind={metric.kind} />
               <span className="pulse-metric-value"><RollingNumber value={pointing ? pointed(metric.kind) : metric.value} instant={chartHoverOffsetSeconds != null} /></span>
@@ -409,7 +404,7 @@ function NowReadout({
             </span>
             {unrecorded && metric.kind === 'chat' ? (
               // Said once, on the line the 5-minute figures leave free while pointing.
-              <span className="pulse-metric-meta pulse-now-nr" data-now-unrecorded="true">Not recorded</span>
+              <span className="pulse-metric-meta pulse-now-nr" data-now-unrecorded="true">{t('Not recorded')}</span>
             ) : (
               <span className="pulse-metric-meta" style={pointing ? { ...metric.metaStyle, visibility: 'hidden' } : metric.metaStyle}>
                 {metric.meta}
@@ -419,66 +414,6 @@ function NowReadout({
         ))}
       </div>
     </div>
-  )
-}
-
-/**
- * The chart's line switches (Chat / Emotes / Viewers), each key drawn like its
- * mark, the viewer range beside the Viewers key, and the chart's top at the
- * right. A key that is off hides its line; at least one stays on.
- */
-function ChartLineSwitches({
-  hidden,
-  onToggle,
-  showViewers,
-  viewerRange,
-  scaleTop,
-  overlayLegend,
-}: {
-  hidden: ReadonlySet<string>
-  onToggle: (key: string) => void
-  showViewers: boolean
-  viewerRange: string | null
-  scaleTop: number | null
-  overlayLegend?: ReactNode
-}) {
-  const keys = (showViewers ? ['chat', 'emotes', 'viewers'] : ['chat', 'emotes']) as Array<'chat' | 'emotes' | 'viewers'>
-  const names = { chat: 'Chat', emotes: 'Emotes', viewers: 'Viewers' }
-  return (
-    <>
-    <div className="pulse-lg" data-chart-legend="true">
-      <div className="pulse-lg-k" role="group" aria-label="Lines on the chart">
-        {keys.map(key => {
-          const on = !hidden.has(key)
-          const last = on && keys.filter(k => !hidden.has(k)).length === 1
-          return (
-            <span key={key} className="pulse-lg-item">
-              <button
-                type="button"
-                className="pulse-lgk"
-                data-lane={key}
-                data-chart-action="true"
-                aria-pressed={on}
-                aria-disabled={last ? true : undefined}
-                title={last ? 'One line stays on' : on ? `Hide ${names[key].toLowerCase()}` : `Show ${names[key].toLowerCase()}`}
-                onClick={() => { if (!last) onToggle(key) }}
-              >
-                <i aria-hidden="true" />
-                {names[key]}
-              </button>
-            </span>
-          )
-        })}
-        {/* Its own item, so a tight row drops the range and keeps the Viewers switch. */}
-        {showViewers && viewerRange && !hidden.has('viewers') ? <span className="pulse-lg-r">{viewerRange}</span> : null}
-      </div>
-      {scaleTop != null && !hidden.has('chat') ? (
-        <span className="pulse-lg-top" title="The top of the chat bars, in messages a minute">{formatNumber(scaleTop)} / min</span>
-      ) : null}
-    </div>
-    {/* Plotted emotes get their own row: the switches' row clips, and these must never drop out. */}
-    {overlayLegend ? <div className="pulse-ch-overlay-legend">{overlayLegend}</div> : null}
-    </>
   )
 }
 
@@ -511,7 +446,9 @@ export function LiveStatsBand({
   hasVodContext = false,
   coverageTier = null,
   liveMetadata = null,
+  usualViewers = null,
   demoMode = false,
+  hubRow = false,
   arrivalNote,
 }: LiveStatsBandProps) {
   const statsInput = useMemo(
@@ -1201,9 +1138,8 @@ export function LiveStatsBand({
     payload.mode ?? '',
   ].join(':')
   const chartRegionId = `pulse-live-chart-${useId().replace(/:/g, '')}`
-  // S2 on the 29 Nov fix board: in the sidebar the chart grows with the panel, from 150 px at a
-  // 741 px panel to 216 px at about 950 px. The panel's height is set by the Twitch column, not by
-  // what it holds, so a taller chart never feeds back into the measurement.
+  // The Twitch column sets the panel height independently of its contents. Keep the
+  // three lanes readable on short panels without changing the curve on tall ones.
   const fitsPanel = sidebarFill && !wideDock
   const [panelHeight, setPanelHeight] = useState(0)
   useEffect(() => {
@@ -1255,13 +1191,13 @@ export function LiveStatsBand({
   const emoteMetaLine = (() => {
     if (stats.hasProviderSplit) {
       return stats.emoteProviderRates
-        .map(rate => `${rate.provider === 'Other' ? 'Other' : rate.provider} ${formatNumber(rate.perMinute)}`)
+        .map(rate => `${rate.provider === 'Other' ? t('Other') : rate.provider} ${formatNumber(rate.perMinute)}`)
         .join(' · ')
     }
     // The same metric as the headline (all emotes), so no "7TV" next to a number ("17TV").
-    if (emoteAvg5m.minutes > 0) return `avg ${formatNumber(emoteAvg5m.totalPerMin)} · 5m`
+    if (emoteAvg5m.minutes > 0) return `${t('avg')} ${formatNumber(emoteAvg5m.totalPerMin)} · 5m`
     // "No emotes this minute" claims a measured zero; an unread count is unknown.
-    return stats.totalEmotePerMin == null ? 'No emote data' : 'No emotes this minute'
+    return stats.totalEmotePerMin == null ? t('No emote data') : t('No emotes this minute')
   })()
 
   const coverageHint = resolveCoverageStartHint({
@@ -1396,7 +1332,7 @@ export function LiveStatsBand({
   // A wheel zoom eases before the chart redraws once (C, 2 Dec); the row opens for where it is headed
   // at the first tick, not when the wheel stops (Aron, 2 Dec).
   const previewZoomed = useChartValuePick(zoomPreviewStore, view => (view == null ? null : !atAvailableRange(clampChartView(view))))
-  // The zoom row slides open and closed over 200 ms (A1) rather than pushing everything below in one frame.
+  // The thumb is usable immediately. Keep the previous view through the closing transition.
   // Closing, it keeps its last look until the slide ends; under reduced motion it goes at once.
   const railOpen = chartRailVisible && (previewZoomed ?? !chartAtAvailableRange)
   const railLook = useRef<ReactNode>(null)
@@ -1441,7 +1377,7 @@ export function LiveStatsBand({
   const coveragePrimary = showCoverageStartHint
     ? coverageHint.text
     : isLive
-      ? `Recorded ${coverageEveryMinute}since ${coverageClock(coverageFromSeconds)}`
+      ? `${t(coverageEveryMinute ? 'Recorded every minute since' : 'Recorded since')} ${coverageClock(coverageFromSeconds)}`
       : `Recorded ${coverageEveryMinute}${coverageClock(coverageFromSeconds)}–${coverageClock(Math.max(coverageFromSeconds, chartRailDurationSeconds))}`
   const viewerLatePiece = viewerSamplesAvailable && viewerEndOffsetSeconds != null
     ? isLive && (!autoUpdate || viewerPaused)
@@ -1464,31 +1400,24 @@ export function LiveStatsBand({
   const coverageTone = (showCoverageStartHint && coverageHint.tone === 'warn') || rollupGapNotice != null || viewerPaused
     ? 'warn'
     : isLive ? 'live' : 'done'
-  // The same figures the top's Viewers and Viewer change show (topViewers).
   const viewerHeadline = topViewers(stats, liveMetadata, viewerPaused)
   const viewerMetricValue = viewerHeadline.count
-  const viewerMetricMeta = viewerHeadline.lastKnown != null
+  // I1: against this channel's usual, once it has one, for a count that is current.
+  const usualRatio = isLive && usualViewers && viewerMetricValue != null && viewerHeadline.lastKnown == null
+    && stats.viewerState !== 'stale' && stats.viewerState !== 'unknown'
+    ? viewerMetricValue / usualViewers
+    : null
+  const viewerMetricMeta = usualRatio != null
+    ? <span className="pulse-usual" data-tone={usualTone(usualRatio)} title={`Usual: ${formatNumber(Math.round(usualViewers!))} viewers, from past streams`}>{usualRatio.toFixed(1)}× usual</span>
+    : viewerHeadline.lastKnown != null
     ? `Last known ${formatNumber(viewerHeadline.lastKnown)} · ${formatFreshnessAge(liveMetadata?.freshnessSeconds)}`
     // A count of unknown age has no 5m change; saying only "unavailable" under
     // the count read as if the count itself were missing.
     : stats.viewerState === 'unknown' && stats.currentViewers != null
-      ? 'unknown · 5m'
+      ? t('unknown') + ' · 5m'
       // While viewer data is delayed a 5m change of 0 means no data, not no change.
       : `${formatSignedDelta(viewerHeadline.delta5m)} · 5m${stats.viewerState === 'unknown' ? ' · unavailable' : ''}`
 
-  const viewerRange = (() => {
-    if (!showViewerStrip) return null
-    let lo = Infinity
-    let hi = -Infinity
-    for (const rollup of rollups) {
-      const count = extensionRollupViewerCount(rollup)
-      if (count == null || !Number.isFinite(count)) continue
-      if (count < lo) lo = count
-      if (count > hi) hi = count
-    }
-    if (!Number.isFinite(lo)) return null
-    return lo === hi ? formatNumber(hi) : `${formatNumber(lo)}–${formatNumber(hi)}`
-  })()
   const toggleLine = (key: string) => setHiddenLines(current => {
     const next = new Set(current)
     if (!next.delete(key)) next.add(key)
@@ -1506,7 +1435,7 @@ export function LiveStatsBand({
       label: 'Chat/min',
       kind: 'chat',
       value: stats.chatPerMin1m != null ? formatNumber(stats.chatPerMin1m) : '—',
-      meta: `${stats.chatPerMin5m != null ? formatNumber(stats.chatPerMin5m) : '—'} avg · 5m`,
+      meta: `${stats.chatPerMin5m != null ? formatNumber(stats.chatPerMin5m) : '—'} ${t('avg')} · 5m`,
       // An unknown rate has no trend: a flat arrow beside "—" would claim one.
       trend: stats.chatPerMin1m != null ? stats.chatTrend : null,
     },
@@ -1549,7 +1478,7 @@ export function LiveStatsBand({
             }}
             data-chart-confidence={stats.confidence}
           >
-            {stats.confidence}
+            {t(stats.confidence)}
           </span>
         ) : null}
         onClearSelection={demoMode ? undefined : handleClearChartSelection}
@@ -1606,14 +1535,14 @@ export function LiveStatsBand({
                 data-chart-moment-toggle="true"
                 disabled={chartPeakMarkers.length === 0}
                 aria-pressed={showPeakMarkers}
-                aria-label={showPeakMarkers ? 'Hide spike markers' : 'Show spike markers'}
+                aria-label={t(showPeakMarkers ? 'Hide spike markers' : 'Show spike markers')}
                 data-chart-moment-total={chartPeakMarkerTotal}
                 title={chartPeakMarkers.length > 0
                   ? `${chartPeakMarkerVisibleCount} of ${chartPeakMarkerTotal} ranked moments in this range`
                   : 'No backend spikes are available yet'}
                 onClick={() => setShowPeakMarkers(current => !current)}
               >
-                Spikes{chartPeakMarkers.length > 0
+                {t('Spikes')}{chartPeakMarkers.length > 0
                   ? ` · ${chartPeakMarkerVisibleCount}`
                   : ''}
               </button>
@@ -1627,11 +1556,11 @@ export function LiveStatsBand({
                 }}
                 aria-expanded={activityExpanded}
                 aria-controls={chartRegionId}
-                aria-label={activityExpanded ? 'Collapse stream activity chart' : 'Expand stream activity chart'}
+                aria-label={activityExpanded ? t('Collapse stream activity chart') : t('Expand stream activity chart')}
               >
                 {/* Both words share one cell, so the button is as wide either way and the row never shifts. */}
-                <span data-off={activityExpanded ? '' : undefined}>Expand</span>
-                <span data-off={activityExpanded ? undefined : ''}>Collapse</span>
+                <span data-off={activityExpanded ? '' : undefined}>{t('Expand')}</span>
+                <span data-off={activityExpanded ? undefined : ''}>{t('Collapse')}</span>
               </button>
             </span>
           }
@@ -1657,7 +1586,7 @@ export function LiveStatsBand({
           hidden={hiddenLines}
           onToggle={toggleLine}
           showViewers={showViewerStrip}
-          viewerRange={viewerRange}
+          rollups={rollups}
           scaleTop={chatScaleTop}
           overlayLegend={
               selectedEmotesForOverlay.length > 0 ? (
@@ -1866,6 +1795,9 @@ export function LiveStatsBand({
             ) : null}
           </div>
         ) : null}
+        {hubRow ? (
+          <a className="pulse-chart-hub" target="_blank" rel="noopener noreferrer" href={pulseHubHref(backendUrl)} aria-label={t('Open the Hub')}>Hub</a>
+        ) : null}
         {rollupGapNotice ? <p style={styles.gapNotice}>{rollupGapNotice}</p> : null}
         {topEmotesForChips.length > 0 ? (
           <div data-chart-action="true">
@@ -1893,17 +1825,18 @@ export function LiveStatsBand({
 }
 
 const NO_HIDDEN_LINES: ReadonlySet<string> = new Set()
-/** The live chart's resting height (29 Nov fix board, S2); in the sidebar it grows with the panel. */
+/** Preserve the 0.3.0 height curve, with a sidebar floor matching its ~158 px plot plus SVG padding. */
 const LIVE_CHART_HEIGHT = 150
+const SIDEBAR_CHART_MIN_HEIGHT = 188
 const LIVE_CHART_MAX_HEIGHT = 216
-/** Panel heights where the sidebar chart starts and stops growing. */
+/** Panel heights anchoring the original curve, before the sidebar floor. */
 const PANEL_H_AT_MIN_CHART = 741
 const PANEL_H_AT_MAX_CHART = 950
 
 function chartHeightForPanel(panelHeight: number): number {
-  if (!(panelHeight > PANEL_H_AT_MIN_CHART)) return LIVE_CHART_HEIGHT
+  if (!(panelHeight > PANEL_H_AT_MIN_CHART)) return SIDEBAR_CHART_MIN_HEIGHT
   const t = Math.min(1, (panelHeight - PANEL_H_AT_MIN_CHART) / (PANEL_H_AT_MAX_CHART - PANEL_H_AT_MIN_CHART))
-  return Math.round(LIVE_CHART_HEIGHT + t * (LIVE_CHART_MAX_HEIGHT - LIVE_CHART_HEIGHT))
+  return Math.max(SIDEBAR_CHART_MIN_HEIGHT, Math.round(LIVE_CHART_HEIGHT + t * (LIVE_CHART_MAX_HEIGHT - LIVE_CHART_HEIGHT)))
 }
 /** The plot's resting height floating below the video, where the Now island sits beside it. */
 const WIDE_DOCK_CHART_HEIGHT = 160
@@ -1931,10 +1864,6 @@ const styles: Record<string, CSSProperties> = {
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
   },
-  timelineHintWarn: {
-    color: ink('#fcd34d'),
-  },
-  timelineHintSep: { color: theme.textMuted },
   streamStartLink: {
     ...overlayTextLinkButton,
     fontSize: 11,
@@ -1948,10 +1877,6 @@ const styles: Record<string, CSSProperties> = {
     width: '100%',
   },
   chartInspectorGap: { paddingTop: 8 },
-  chartLeadIn: {
-    display: 'grid',
-    gap: 4,
-  },
   sparklineBlock: {
     display: 'grid',
     gap: 6,
@@ -1971,12 +1896,5 @@ const styles: Record<string, CSSProperties> = {
     minWidth: 0,
     position: 'relative',
     width: '100%',
-  },
-  headerMeta: {
-    alignItems: 'center',
-    display: 'inline-flex',
-    flexWrap: 'wrap',
-    gap: 8,
-    justifyContent: 'flex-end',
   },
 }

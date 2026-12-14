@@ -61,6 +61,18 @@ describe('analytics consent in open settings', () => {
     return button
   }
 
+  /** Holds the first consent read only: the Twitch follows row on the same page reads storage.local too. */
+  function holdConsentRead(hold: (resolve: (value: Record<string, unknown>) => void) => void): void {
+    const read = vi.mocked(chrome.storage.local.get)
+    const normal = read.getMockImplementation() as (name: string) => Promise<Record<string, unknown>>
+    let held = false
+    read.mockImplementation(((name: string) => {
+      if (name !== key || held) return normal(name)
+      held = true
+      return new Promise(hold)
+    }) as never)
+  }
+
   it('associates the sharing purpose, scope, processor and withdrawal limits with the control', async () => {
     await act(async () => { root.render(<PageRows sections={['privacy']} />) })
     const description = described(toggle())
@@ -126,7 +138,7 @@ describe('analytics consent in open settings', () => {
 
   it('allows an explicit withdrawal while a consent read is pending and ignores the stale result', async () => {
     let resumeRead!: (value: Record<string, unknown>) => void
-    vi.mocked(chrome.storage.local.get).mockImplementationOnce(() => new Promise(resolve => { resumeRead = resolve }))
+    holdConsentRead(resolve => { resumeRead = resolve })
     await act(async () => { root.render(<PageRows sections={['privacy']} />) })
     expect(toggle().disabled).toBe(true)
     expect(container.textContent).toContain('Checking your saved analytics choice')
@@ -167,7 +179,7 @@ describe('analytics consent in open settings', () => {
 
   it('does not remain stuck loading when withdrawal fails during an earlier read', async () => {
     let resumeRead!: (value: Record<string, unknown>) => void
-    vi.mocked(chrome.storage.local.get).mockImplementationOnce(() => new Promise(resolve => { resumeRead = resolve }))
+    holdConsentRead(resolve => { resumeRead = resolve })
     sendMessage.mockResolvedValueOnce({ ok: false })
     await act(async () => { root.render(<PageRows sections={['privacy']} />) })
     await act(async () => { turnOffButton().click() })
@@ -181,7 +193,7 @@ describe('analytics consent in open settings', () => {
 
   it('does not restore a stale initial grant after a withdrawal', async () => {
     let resumeRead!: (value: Record<string, unknown>) => void
-    vi.mocked(chrome.storage.local.get).mockImplementationOnce(() => new Promise(resolve => { resumeRead = resolve }))
+    holdConsentRead(resolve => { resumeRead = resolve })
     await act(async () => { root.render(<PageRows sections={['privacy']} />) })
     delete local[key]
     await act(async () => { for (const listener of listeners) listener({ [key]: { oldValue: grant } }, 'local') })

@@ -23,7 +23,8 @@ describe('chat effects tutorial: chip to prefix to line', () => {
         const text = chatEffectText(colour, motion)
         expect(parseChatEffect(text)).toEqual({ colour, motion, body: 'GG' })
         const line = renderSampleLine(document, text, 'a')
-        expect(line.getAttribute('data-sp-fx-c')).toBe(colour)
+        // whisper's grey replaces a colour.
+        expect(line.getAttribute('data-sp-fx-c')).toBe(motion === 'whisper' ? null : colour)
         expect(line.getAttribute('data-sp-fx-m')).toBe(motion)
         expect(line.getAttribute('data-sp-fx-p')).toBe('a')
         expect(line.querySelector('.sp-fx')?.textContent).toBe('GG')

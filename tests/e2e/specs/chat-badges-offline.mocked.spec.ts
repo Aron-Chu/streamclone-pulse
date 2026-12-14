@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { resolve } from 'node:path'
+import { EXTENSION_DIST_DIR } from '../helpers/extensionContext.ts'
 import { chatContainer, chatLine, FIXTURE_LIST, FIXTURE_PEOPLE, type ChatFixtureStyle } from '../../fixtures/chat-badges/chatMarkup.ts'
 
 // This exercises the built decorator in Chromium with mocked extension messages.
@@ -27,7 +28,7 @@ async function openFixture(page: Page, style: ChatFixtureStyle, sevenTvPaint = f
       configurable: true,
     })
   }, { entry: FIXTURE_LIST[0] })
-  await page.addScriptTag({ path: resolve(process.cwd(), 'dist/content/chat-badges.js') })
+  await page.addScriptTag({ path: resolve(EXTENSION_DIST_DIR, 'content/chat-badges.js') })
 }
 
 test('two mocked viewers see a supporter, and each can hide the decoration', async ({ page, context }) => {

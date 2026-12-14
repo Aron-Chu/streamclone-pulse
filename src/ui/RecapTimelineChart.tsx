@@ -1,3 +1,4 @@
+import { t } from './uiText.ts'
 import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { PanelLeavesContext } from './panelLeaves.ts'
@@ -30,7 +31,7 @@ import {
 import { minuteEmoteTotal } from './chartRollupUtils.ts'
 import { nearestRollupIndex } from './extensionChartPoints.ts'
 import { chartHighlightedGameKey, extensionGamesForOverviewChart, extensionRollupViewerCount } from './extensionChartAdapter.ts'
-import { GamesPlayedStrip } from './GamesPlayedStrip.tsx'
+import { GamesPlayedStrip, isRenderableGameName } from './GamesPlayedStrip.tsx'
 import { PulseEmoteImg } from './PulseEmoteImg.tsx'
 import { PulseOverviewChart } from './PulseOverviewChart.tsx'
 import { ChartReadoutBand, type ChartReadoutMode } from './ChartReadoutBand.tsx'
@@ -40,7 +41,7 @@ import { pickRecapRollups } from './recapMomentMetrics.ts'
 import { zeroFillRollupsForRecap } from './recapChartPrep.ts'
 import { mergeRecapMoments, recapStreamDurationSeconds, rollupToRecapHeatPoint } from './recapChartPeaks.ts'
 import { SevenTvEmotePanel } from './SevenTvEmotePanel.tsx'
-import { StreamActivityChartHeader } from './StreamActivityChartHeader.tsx'
+import { ChartLineSwitches } from './StreamActivityChartHeader.tsx'
 import { PULSE_STREAM_START_TOLERANCE_SEC, trackedFromLabel } from './coverageStartHint.ts'
 import { useChartExpansion } from './motion/useChartExpansion.ts'
 import { shouldShowChartRail } from './ChartPositionRail.tsx'
@@ -111,6 +112,8 @@ export function RecapTimelineChart({
   const [chartWindow, setChartWindow] = useState<ChartTimelineWindow>('full')
   const [hoveredGameKey, setHoveredGameKey] = useState<string | null>(null)
   const [emotePanelExpanded, setEmotePanelExpanded] = useState(false)
+  const [chatScaleTop, setChatScaleTop] = useState<number | null>(null)
+  const [hiddenLines, setHiddenLines] = useState<Set<string>>(() => new Set())
   const [focusedSeriesKey, setFocusedSeriesKey] = useState<string | null>(null)
   const fullTimelineRequestedRef = useRef(false)
   const fullTimelineInFlightRef = useRef(false)
@@ -209,6 +212,11 @@ export function RecapTimelineChart({
   // Always show the viewer lane on live streams so users see the placeholder
   // when data is warming up or the backend hasn't enabled Helix sampling yet.
   const showViewerStrip = payload.isLive || viewerSamplesAvailable || viewerCapabilityExpected
+  useEffect(() => {
+    if (!showViewerStrip) setHiddenLines(current =>
+      current.has('chat') && current.has('emotes') ? new Set() : current)
+  }, [showViewerStrip])
+
   const chartCoverageStartSeconds = 0
   const [chartViewport, setChartViewport] = useState<ChartViewport>(() => resolveViewport({
     durationSeconds: chartDurationSeconds,
@@ -352,6 +360,7 @@ export function RecapTimelineChart({
   useEffect(() => {
     chartHoverStore.set(null)
     setSelectedEmoteKeys([])
+    setHiddenLines(new Set())
     setFocusedSeriesKey(null)
     setShowPeakMarkers(false)
     setChartWindow('full')
@@ -526,11 +535,77 @@ export function RecapTimelineChart({
         : `Viewing ${formatMomentOffset(view.startSeconds)} – ${formatMomentOffset(view.endSeconds)}`
   }
   return (
-    <div ref={chartInteractionRef} className="pulse-rc">
-      <StreamActivityChartHeader
-        showViewerLegend={showViewerStrip}
-        focusedSeriesKey={focusedSeriesKey}
-        onToggleSeriesFocus={toggleSeriesFocus}
+    <div ref={chartInteractionRef} className="pulse-rc" data-lines-off={hiddenLines.size ? [...hiddenLines].join(' ') : undefined}>
+      <ChartToolbar
+        rangeValue={chartWindow}
+        rangeOptions={CHART_WINDOW_OPTIONS}
+        onRangeChange={changeChartWindow}
+        expandControl={
+          <span className="pulse-chart-actions">
+            <button
+              type="button"
+              className={`pulse-chart-toggle-btn${showPeakMarkers ? ' pulse-chart-toggle-btn-active' : ''}`}
+              data-chart-action="true"
+              data-chart-moment-toggle="true"
+              disabled={chartPeakMarkers.length === 0}
+              aria-pressed={showPeakMarkers}
+              aria-label={t(showPeakMarkers ? 'Hide spike markers' : 'Show spike markers')}
+              title={chartPeakMarkers.length > 0
+                ? `${chartPeakMarkerVisibleCount} of ${chartPeakMarkers.length} ranked recap moments in this range`
+                : 'No backend spikes are available yet'}
+              onClick={() => setShowPeakMarkers(on => !on)}
+            >
+              {t('Spikes')}{chartPeakMarkers.length > 0 ? ` · ${chartPeakMarkerVisibleCount}` : ''}
+            </button>
+            <button
+              type="button"
+              className={`pulse-chart-expand-btn${tracesExpanded ? ' pulse-chart-expand-btn-active' : ''}`}
+              data-chart-action="true"
+              onClick={() => {
+                if (tracesExpanded) {
+                  setFocusedSeriesKey(null)
+                  chartExpansion.reset()
+                } else {
+                  chartExpansion.expand()
+                }
+              }}
+              aria-expanded={tracesExpanded}
+              aria-controls={chartRegionId}
+              aria-label={tracesExpanded ? t('Collapse stream activity chart') : t('Expand stream activity chart')}
+            >
+              {/* Both words share one cell, so the button is as wide either way and the row never shifts. */}
+              <span data-off={tracesExpanded ? '' : undefined}>{t('Expand')}</span>
+              <span data-off={tracesExpanded ? undefined : ''}>{t('Collapse')}</span>
+            </button>
+          </span>
+        }
+      />
+      {chartGames.some(game => isRenderableGameName(game.gameName)) ? (
+        <GamesPlayedStrip
+          games={chartGames}
+          activationKey={chartIdentity}
+          durationSeconds={chartDurationSeconds}
+          highlightedKey={highlightedGameKey}
+          onHighlightKey={setHoveredGameKey}
+          visibleRange={gamesVisibleRange}
+          plotPadLeft={4}
+          plotPadRight={12}
+          settled
+        />
+      ) : null}
+      <ChartLineSwitches
+        hidden={hiddenLines}
+        showViewers={showViewerStrip}
+        rollups={minuteRollups}
+        scaleTop={chatScaleTop}
+        onToggle={key => {
+          setFocusedSeriesKey(null)
+          setHiddenLines(current => {
+            const next = new Set(current)
+            if (!next.delete(key)) next.add(key)
+            return next
+          })
+        }}
         overlayLegend={
           hasPlottedEmotes ? (
             <>
@@ -568,62 +643,6 @@ export function RecapTimelineChart({
           ) : undefined
         }
       />
-      <GamesPlayedStrip
-        games={chartGames}
-        activationKey={chartIdentity}
-        durationSeconds={chartDurationSeconds}
-        highlightedKey={highlightedGameKey}
-        onHighlightKey={setHoveredGameKey}
-        visibleRange={gamesVisibleRange}
-        plotPadLeft={4}
-        plotPadRight={12}
-        settled
-      />
-      <ChartToolbar
-        rangeValue={chartWindow}
-        rangeOptions={CHART_WINDOW_OPTIONS}
-        onRangeChange={changeChartWindow}
-        expandControl={
-          <span className="pulse-chart-actions">
-            <button
-              type="button"
-              className={`pulse-chart-toggle-btn${showPeakMarkers ? ' pulse-chart-toggle-btn-active' : ''}`}
-              data-chart-action="true"
-              data-chart-moment-toggle="true"
-              disabled={chartPeakMarkers.length === 0}
-              aria-pressed={showPeakMarkers}
-              aria-label={showPeakMarkers ? 'Hide spike markers' : 'Show spike markers'}
-              title={chartPeakMarkers.length > 0
-                ? `${chartPeakMarkerVisibleCount} of ${chartPeakMarkers.length} ranked recap moments in this range`
-                : 'No backend spikes are available yet'}
-              onClick={() => setShowPeakMarkers(on => !on)}
-            >
-              Spikes{chartPeakMarkers.length > 0 ? ` · ${chartPeakMarkerVisibleCount}` : ''}
-            </button>
-            <button
-              type="button"
-              className={`pulse-chart-expand-btn${tracesExpanded ? ' pulse-chart-expand-btn-active' : ''}`}
-              data-chart-action="true"
-              onClick={() => {
-                if (tracesExpanded) {
-                  setFocusedSeriesKey(null)
-                  chartExpansion.reset()
-                } else {
-                  chartExpansion.expand()
-                }
-              }}
-              aria-expanded={tracesExpanded}
-              aria-controls={chartRegionId}
-              aria-label={tracesExpanded ? 'Collapse stream activity chart' : 'Expand stream activity chart'}
-            >
-              {/* Both words share one cell, so the button is as wide either way and the row never shifts. */}
-              <span data-off={tracesExpanded ? '' : undefined}>Expand</span>
-              <span data-off={tracesExpanded ? undefined : ''}>Collapse</span>
-            </button>
-          </span>
-        }
-      />
-
       <div className="pulse-rc-surface" data-chart-surface="true">
         <RecapReadout
           hoverStore={chartHoverStore}
@@ -652,6 +671,7 @@ export function RecapTimelineChart({
             selectedIndex={pinChartIndex}
             previewIndex={previewChartIndex}
             showViewerStrip={showViewerStrip}
+            onChatScaleChange={setChatScaleTop}
             viewerLaneExpected={payload.isLive || viewerCapabilityExpected}
             viewerPeak={payload.peakViewers ?? null}
             activityExpanded={tracesExpanded}

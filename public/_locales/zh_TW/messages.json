@@ -1,0 +1,10 @@
+{
+  "extName": {
+    "message": "StreamPulse：Twitch 聊天室統計與精彩時刻",
+    "description": "Extension name in browser menus, the Chrome Web Store and the add-on sites. At most 45 characters. Keep \"StreamPulse\" as is."
+  },
+  "extDescription": {
+    "message": "透過 Pulse 即時查看 Twitch 聊天室訊息量與 7TV 表情符號趨勢。找出最熱烈的時刻，有實況存檔時就能直接跳到該片段。",
+    "description": "Store summary under the name, and the description in the browser extensions page. At most 132 characters. Keep \"Pulse\" and \"7TV\" as is."
+  }
+}

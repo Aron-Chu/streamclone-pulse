@@ -15,6 +15,11 @@ const supporterBackendOrigin = resolveSupporterBackendOrigin(extensionTarget)
 const twitchSignInStage = resolveTwitchSignInStage(extensionTarget)
 // Account card download and delete: off unless the build asks for it (src/shared/accountSelfService.ts).
 const accountSelfService = process.env.PULSE_EXTENSION_ACCOUNT_SELF_SERVICE === 'on'
+// Supporter early access (src/shared/supporterEarlyAccess.ts): opt-in for development only. Store builds always require membership.
+const supporterEarlyAccess = !isStoreBuild && process.env.PULSE_EXTENSION_SUPPORTER_EARLY_ACCESS === 'on'
+// Your Twitch follows (board widget-ideas ★T1): this build's own Twitch app, from the environment
+// only. Empty by default, and then the build offers no Connect; no client ID is ever checked in.
+const twitchFollowsClientId = (process.env.PULSE_TWITCH_FOLLOWS_CLIENT_ID ?? '').trim()
 
 function copyToDist(rootDir: string, relativePath: string): void {
   const src = resolve(rootDir, relativePath)
@@ -33,6 +38,8 @@ function chromeExtensionPlugin() {
       await viteBuild({ configFile: resolve(__dirname, 'vite.afterglow.config.ts') })
       // A Supporter's panel wallpaper, injected when the panel shows one; never part of content/twitch.js.
       await viteBuild({ configFile: resolve(__dirname, 'vite.wallpaper.config.ts') })
+      // Emote City's drawing, asked for by the wallpaper engine the first time it draws Emote City; part of neither twitch.js nor wallpaper.js.
+      await viteBuild({ configFile: resolve(__dirname, 'vite.wallpaperCity.config.ts') })
       // Isolated from the main Twitch bundle; the worker registers it only
       // when a trusted list has entries to show.
       await viteBuild({ configFile: resolve(__dirname, 'vite.chatBadges.config.ts') })
@@ -52,8 +59,15 @@ function chromeExtensionPlugin() {
       await viteBuild({ configFile: resolve(__dirname, 'vite.topSlot.config.ts') })
       // My Moments in the panel (this channel's saves), injected the first time its bookmark is used; never part of content/twitch.js.
       await viteBuild({ configFile: resolve(__dirname, 'vite.myMoments.config.ts') })
+      await viteBuild({ configFile: resolve(__dirname, 'vite.islands.config.ts') })
       // Your streamers (a widget for the top), injected the first time it is on top; part of neither twitch.js nor top-slot.js.
       await viteBuild({ configFile: resolve(__dirname, 'vite.streamers.config.ts') })
+      // The top's smaller widgets (Also in this game, Chant now, While you were away, Next moment), injected the first time one shows.
+      await viteBuild({ configFile: resolve(__dirname, 'vite.topMore.config.ts') })
+      // The press of Twitch's own Clip control, injected when the pointer or focus first reaches the bar's Clip button.
+      await viteBuild({ configFile: resolve(__dirname, 'vite.clipPress.config.ts') })
+      // The Chat tab's While you were away card, injected the first time it shows.
+      await viteBuild({ configFile: resolve(__dirname, 'vite.awayCard.config.ts') })
 
       const dist = resolve(__dirname, 'dist')
       mkdirSync(dist, { recursive: true })
@@ -61,11 +75,12 @@ function chromeExtensionPlugin() {
       writeFileSync(resolve(dist, 'manifest.json'), JSON.stringify(manifest, null, 2))
       writeFileSync(
         resolve(dist, 'extension-target.json'),
-        JSON.stringify({ buildId: extensionBuildId, target: extensionTarget, version: manifest.version, supporterBackendOrigin }, null, 2),
+        JSON.stringify({ buildId: extensionBuildId, target: extensionTarget, version: manifest.version, supporterBackendOrigin, twitchSignInStage }, null, 2),
       )
       // window-frame: My Moments framed in the panel's Settings window (src/windowFrame/).
       // window-frame/supporter: Supporter framed in the same window (board supporter-door ★2A).
-      const pages = ['popup/index.html', 'options/index.html', 'window-frame/index.html', 'window-frame/supporter.html'] as const
+      // window-frame/in-chat: In chat framed beside it (board widgets-clip round 2 ★7A).
+      const pages = ['popup/index.html', 'options/index.html', 'window-frame/index.html', 'window-frame/supporter.html', 'window-frame/in-chat.html'] as const
       for (const page of pages) {
         copyToDist(__dirname, page)
       }
@@ -93,6 +108,8 @@ export default defineConfig({
     __EXTENSION_RELEASE_PREVIEW__: JSON.stringify(extensionReleasePreview),
     __TWITCH_SIGNIN_STAGE__: JSON.stringify(twitchSignInStage),
     __ACCOUNT_SELF_SERVICE__: JSON.stringify(accountSelfService),
+    __SUPPORTER_EARLY_ACCESS__: JSON.stringify(supporterEarlyAccess),
+    __TWITCH_FOLLOWS_CLIENT_ID__: JSON.stringify(twitchFollowsClientId),
     __CHAT_BADGE_DEV_KEYS__: JSON.stringify(resolveChatBadgeDevKeys(extensionTarget)),
   },
   build: {
@@ -108,6 +125,7 @@ export default defineConfig({
         ),
         'window-frame/window-frame': resolve(__dirname, 'src/windowFrame/windowFrame.tsx'),
         'window-frame/supporter': resolve(__dirname, 'src/windowFrame/supporterFrame.tsx'),
+        'window-frame/in-chat': resolve(__dirname, 'src/windowFrame/inChatFrame.tsx'),
       },
       output: sharedOutput,
     },

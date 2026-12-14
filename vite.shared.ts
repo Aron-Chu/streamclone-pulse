@@ -72,7 +72,10 @@ export const extensionBuildId = (() => {
   const commit = gitOutput(['rev-parse', '--short=12', 'HEAD']) || 'nogit'
   const status = gitOutput(['status', '--porcelain=v1', '--untracked-files=all', '--'])
   const state = status ? `dirty-${worktreeDigest()}` : 'clean'
-  return `dev-${commit}-${state}`
+  // Identical sources can produce both a signed-out build and one that
+  // offers Twitch sign-in. Never report those as the same local runtime.
+  const stage = resolveTwitchSignInStage(extensionTarget)
+  return `dev-${commit}-${state}${stage === 'off' ? '' : `-twitch-${stage}`}`
 })()
 
 /** One React instance for overlay + @streampulse/pulse-charts (nested package react breaks hooks). */

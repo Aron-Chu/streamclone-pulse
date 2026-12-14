@@ -1,3 +1,5 @@
+import { t } from './uiText.ts'
+import { FeedbackButton } from './FeedbackButton.tsx'
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { PulseSectionCard } from './PulseSectionCard.tsx'
 
@@ -20,7 +22,7 @@ export function PastVodsCard({ channelOffline, meta, children }: {
       // The card's own heading (h3 and its styles) holds the button; PulseSectionCard types its title as text only.
       title={(
         <button type="button" className="pulse-pv-head" aria-expanded={open} onClick={toggle}>
-          Past streams<span className="pulse-pv-n">{meta}</span>
+          {t('Past streams')}<span className="pulse-pv-n">{meta}</span>
           <span className="pulse-tm-chevron" aria-hidden="true">›</span>
         </button>
       ) as unknown as string}
@@ -28,7 +30,7 @@ export function PastVodsCard({ channelOffline, meta, children }: {
     >
       <div className="pulse-pv-fold" data-open={open || undefined}>
         <div>
-          <p className="pulse-pv-sub">{channelOffline ? 'Recent broadcasts' : 'Stream history · Twitch VOD for playback'}</p>
+          <p className="pulse-pv-sub">{t(channelOffline ? 'Recent broadcasts' : 'Stream history · Twitch VOD for playback')}</p>
           {children}
         </div>
       </div>
@@ -74,20 +76,21 @@ export function PastVodsEmpty({ error, hubHref, demoMode = false, onRetry }: {
   return (
     <div className="pulse-pv-empty" data-past-vods-state={error ? 'error' : 'empty'}>
       <strong className="pulse-pv-empty-title">
-        {error ? "Couldn't load stream history" : 'No stream history yet'}
+        {t(error ? "Couldn't load stream history" : 'No stream history yet')}
       </strong>
       <p className="pulse-pv-empty-text">
-        {error
+        {t(error
           ? 'Could not load stream history from StreamPulse.'
-          : 'No past streams recorded for this channel.'}
+          : 'No past streams recorded for this channel.')}
       </p>
       {error ? (
         <button type="button" className="pulse-past-vod-footer pulse-pv-empty-action" onClick={onRetry}>
-          Retry stream history
+          {t('Retry stream history')}
         </button>
       ) : null}
+      {error && !demoMode ? <FeedbackButton area="streams" /> : null}
       <OutLink href={hubHref} className="pulse-past-vod-footer pulse-pv-empty-action" disabled={demoMode}>
-        Open full analytics →
+        {t('Open the Hub')} →
       </OutLink>
     </div>
   )

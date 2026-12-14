@@ -1,3 +1,4 @@
+import { brandLogoCssUrl } from '../shared/brandPeak.ts'
 import { SUPPORTER_TENURES, supporterCrestCssUrl } from '../shared/supporterPaint.ts'
 
 /**
@@ -15,7 +16,8 @@ import { SUPPORTER_TENURES, supporterCrestCssUrl } from '../shared/supporterPain
 export function supporterPaintCss(): string {
   const crests = SUPPORTER_TENURES.map(({ id }) => `.pulse-crest[data-tenure="${id}"]{background-image:${supporterCrestCssUrl(id)}}`).join('\n')
   return `
-  .pulse-crest { background: center / contain no-repeat; display: inline-block; flex: none; height: 20px; width: 20px; }
+  .pulse-mark, .pulse-crest { background: center / contain no-repeat; display: inline-block; flex: none; height: 18px; width: 18px; }
+  .pulse-mark { background-image: ${brandLogoCssUrl()}; }
   ${crests}
   .pulse-paint, [data-finish], .pulse-personal-panel:has([data-supporter-finish]) { --pulse-paint-base: #78dce8; --pulse-paint-lift: #a5b4fc; --pulse-paint-deep: #2fa4b8; --pulse-paint-core: #e3f8fb; }
   .pulse-paint {

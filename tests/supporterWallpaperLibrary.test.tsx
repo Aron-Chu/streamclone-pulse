@@ -2,16 +2,16 @@
 import { act, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { NoSavedEmotes, PaintFollowsRow, SupporterWallpaperLibrary, WallpaperCanvas, usePaintFollows } from '../src/options/SupporterWallpaperField.tsx'
+import { NoSavedEmotes, PaintFollowsRow, SupporterWallpaperLibrary, wallpaperCount, WALLPAPER_FAMILIES, WallpaperCanvas, usePaintFollows, wallpaperRecipe } from '../src/options/SupporterWallpaperField.tsx'
 import type { PulseWallpaperPreference } from '../src/shared/storage.ts'
 import { wallpaperApi } from '../src/supporter/wallpaper/index.ts'
 import type { SupporterFinishId } from '../src/ui/supporterFinish.ts'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-// The Wallpaper tab of Your look's library (S1): shelf covers in one sideways row, the shelf's
-// wallpapers four a row, and the line under them with Shuffle, Back and Off. The Supporter
-// banner is its preview, covered in supporterLookSaves.test.tsx.
+// Wallpaper in Looks (wallpaper rehaul call 2 ★B, 11 Dec): six family covers, the open family's
+// styles as chips, and the line under them with Shuffle, Back and Off. The Supporter banner is
+// its preview, covered in supporterLookSaves.test.tsx; Motion and Islands have their own rows.
 const cleanups: Array<() => void> = []
 afterEach(() => { for (const cleanup of cleanups.splice(0)) cleanup(); vi.unstubAllGlobals() })
 
@@ -32,7 +32,6 @@ function stubChrome(saved: Record<string, unknown> = {}) {
 async function mount(initial: PulseWallpaperPreference, initialFinish: SupporterFinishId | null = null, local: Record<string, unknown> = {}) {
   const store = stubChrome(local)
   const onPaint = vi.fn()
-  const onPlaySample = vi.fn()
   const seen: { value: PulseWallpaperPreference; finish: SupporterFinishId | null; set: (next: PulseWallpaperPreference) => void } = { value: initial, finish: initialFinish, set: () => undefined }
   function Harness() {
     const [value, setValue] = useState(initial)
@@ -43,7 +42,7 @@ async function mount(initial: PulseWallpaperPreference, initialFinish: Supporter
     seen.set = setValue
     return <>
       <SupporterWallpaperLibrary value={value} finish={finish} follows={follows} disabled={false} onChange={setValue}
-        onPaint={next => { onPaint(next); setFinish(next) }} onPlaySample={onPlaySample} />
+        onPaint={next => { onPaint(next); setFinish(next) }} />
       <PaintFollowsRow follows={follows} disabled={false} onChange={setFollows} />
     </>
   }
@@ -55,7 +54,7 @@ async function mount(initial: PulseWallpaperPreference, initialFinish: Supporter
   const button = (name: string) => [...host.querySelectorAll('button')].find(item => item.textContent === name)
   const input = (value: string) => host.querySelector<HTMLInputElement>(`input[value="${value}"]`)
   return {
-    host, onPaint, onPlaySample, store, button, input,
+    host, onPaint, store, button, input,
     value: () => seen.value,
     finish: () => seen.finish,
     /** A change from outside the library: Revert, Equip look, or another tab. */
@@ -65,46 +64,83 @@ async function mount(initial: PulseWallpaperPreference, initialFinish: Supporter
     caption: () => host.querySelector('[data-wallpaper-caption] p')?.textContent,
     said: () => host.querySelector('[data-wallpaper-caption] > .pulse-visually-hidden')?.textContent,
     note: () => host.querySelector('.pulse-wallpaper-controls > .pulse-supporter-detail')?.textContent ?? '',
-    tiles: () => [...host.querySelectorAll('.pulse-wallpaper-grid .pulse-supporter-wallpaper-thumb')].map(tile => tile.textContent),
+    tiles: () => [...host.querySelectorAll('.pulse-wallpaper-styles .pulse-supporter-tile')].map(tile => tile.textContent),
     source: () => host.querySelector('.pulse-wallpaper-source'),
   }
 }
 
 const RECIPES = wallpaperApi.recipes()
 const aurora = { key: 'aurora', seed: 1, scrim: 78 }
+const names = (keys: string[]) => keys.map(key => RECIPES.find(recipe => recipe.key === key)!.name)
 
 describe('Wallpaper library', () => {
-  it('shows each shelf as a cover with a picture, its name and how many it holds, in one radio group', async () => {
+  it('shows the six families as covers with a picture, a name and how many they hold, in one radio group', async () => {
     const view = await mount(aurora)
-    const covers = [...view.host.querySelectorAll('.pulse-wallpaper-covers .pulse-wallpaper-cover')]
-    // Moving first, then Night sky, Emotes, Pixel & retro and Art & patterns (backgrounds board, 30 Nov).
+    const covers = [...view.host.querySelectorAll('.pulse-wallpaper-families .pulse-wallpaper-cover')]
     expect(covers.map(cover => [cover.querySelector('b')?.textContent, cover.querySelector('small')?.textContent])).toEqual([
-      ['Moving', '4 wallpapers'], ['Night sky', '6 wallpapers'], ['Emotes', '3 wallpapers'], ['Pixel & retro', '6 wallpapers'], ['Art & patterns', '11 wallpapers'],
+      ['Night sky', '7 wallpapers'], ['Weather', '2 wallpapers'], ['Emotes', '5 wallpapers'], ['Pixel & retro', '6 wallpapers'], ['Paintings', '3 wallpapers'], ['Patterns', '8 wallpapers'],
     ])
     expect(covers.every(cover => cover.querySelector('canvas[aria-hidden="true"]'))).toBe(true)
-    expect(RECIPES).toHaveLength(30)
-    const radios = [...view.host.querySelectorAll<HTMLInputElement>('input[name="supporter-wallpaper-shelf"]')]
-    expect(radios.map(radio => radio.getAttribute('aria-label'))).toEqual(['Moving, 4 wallpapers', 'Night sky, 6 wallpapers', 'Emotes, 3 wallpapers', 'Pixel & retro, 6 wallpapers', 'Art & patterns, 11 wallpapers'])
-    expect(radios.filter(radio => radio.checked).map(radio => radio.value)).toEqual(['shelf-night'])
-    expect(radios[0].closest('fieldset')?.querySelector('legend')?.textContent).toBe('Shelf')
-    // Opening a shelf shows its wallpapers; it picks nothing.
-    await view.click(view.input('shelf-retro'))
-    expect(view.tiles()).toEqual(['Pixel city', 'Synthwave', 'Pixel peaks', 'Arcade stars', 'Dither sunset', 'Lava lamp'])
+    expect(RECIPES).toHaveLength(31)
+    expect(wallpaperCount()).toBe('31 wallpapers in 6 families')
+    const radios = [...view.host.querySelectorAll<HTMLInputElement>('input[name="supporter-wallpaper-family"]')]
+    expect(radios.map(radio => radio.getAttribute('aria-label'))).toEqual(['Night sky, 7 wallpapers', 'Weather, 2 wallpapers', 'Emotes, 5 wallpapers', 'Pixel & retro, 6 wallpapers', 'Paintings, 3 wallpapers', 'Patterns, 8 wallpapers'])
+    expect(radios.filter(radio => radio.checked).map(radio => radio.value)).toEqual(['family-night'])
+    expect(radios[0].closest('fieldset')?.querySelector('legend')?.textContent).toBe('Family')
+    // Opening the worn one's family changes nothing.
+    await view.click(view.input('family-night'))
     expect(view.value()).toEqual(aurora)
+    // Another family opens its styles and tries its cover, in its Paint.
+    await view.click(view.input('family-retro'))
+    expect(view.tiles()).toEqual(names(['pcity', 'synth', 'ppeaks', 'arcade', 'dither', 'lava']))
+    expect(view.value()).toEqual({ ...aurora, key: 'pcity' })
+    expect(view.input('wallpaper-pcity')?.checked).toBe(true)
+    // Its cover is the one the family shows, and Back takes it away again.
+    expect(view.button('Back')?.title).toBe('Back to Aurora')
   })
 
-  it('shows the shelf\'s wallpapers as tiles with their whole names, the pick checked, and opens the worn one\'s shelf', async () => {
+  it('keeps every one of the 31 wallpapers reachable, each in one family, saved keys unchanged', async () => {
+    const listed = WALLPAPER_FAMILIES.flatMap(family => family.styles.map(recipe => recipe.key))
+    expect([...listed].sort()).toEqual(RECIPES.map(recipe => recipe.key).sort())
+    expect(new Set(listed).size).toBe(listed.length)
+    // Every style is a chip in its family, with the engine's own key as its value.
+    const view = await mount(aurora)
+    const seen: string[] = []
+    for (const family of WALLPAPER_FAMILIES) {
+      await view.click(view.input(`family-${family.key}`))
+      seen.push(...[...view.host.querySelectorAll<HTMLInputElement>('.pulse-wallpaper-styles input[name="supporter-wallpaper"]')].map(input => input.value.replace('wallpaper-', '')))
+    }
+    expect(seen.sort()).toEqual(RECIPES.map(recipe => recipe.key).sort())
+    // The Moving shelf's four went to the families they look like.
+    const familyOf = (key: string) => WALLPAPER_FAMILIES.find(family => family.styles.some(recipe => recipe.key === key))?.key
+    expect(['rain', 'snow', 'meteorspike', 'emoterain'].map(familyOf)).toEqual(['weather', 'weather', 'night', 'emotes'])
+  })
+
+  it('shows the family\'s styles as chips by name, the pick checked, and opens the worn one\'s family', async () => {
     const view = await mount({ key: 'swirl', seed: 4, scrim: 80 })
-    expect(view.input('shelf-art')?.checked).toBe(true)
-    expect(view.tiles()).toEqual(RECIPES.filter(recipe => recipe.shelf === 'art').map(recipe => recipe.name))
-    expect(view.tiles()).toContain('Woodblock sea')
-    const tiles = [...view.host.querySelectorAll<HTMLInputElement>('.pulse-wallpaper-grid input[name="supporter-wallpaper"]')]
-    expect(tiles.filter(tile => tile.checked).map(tile => tile.value)).toEqual(['wallpaper-swirl'])
-    expect(tiles[0].closest('fieldset')?.querySelector('legend')?.textContent).toBe('Wallpaper')
-    // Each tile draws its own picture beside its name, which the label carries in full.
-    expect(view.host.querySelectorAll('.pulse-wallpaper-grid canvas[aria-hidden="true"]')).toHaveLength(11)
-    // Only tiles: no hidden filler slots leaving a blank row under the grid (A1 check, 30 Nov).
-    expect(view.host.querySelector('.pulse-wallpaper-grid')?.children).toHaveLength(11)
+    expect(view.input('family-paintings')?.checked).toBe(true)
+    expect(view.tiles()).toEqual(['Impression, sunrise', 'Woodblock sea', 'Swirling stars'])
+    const chips = [...view.host.querySelectorAll<HTMLInputElement>('.pulse-wallpaper-styles input[name="supporter-wallpaper"]')]
+    expect(chips.filter(chip => chip.checked).map(chip => chip.value)).toEqual(['wallpaper-swirl'])
+    expect(chips[0].closest('fieldset')?.querySelector('legend')?.textContent).toBe('Paintings styles')
+    // Chips are words only: the covers carry the pictures.
+    expect(view.host.querySelectorAll('.pulse-wallpaper-styles canvas')).toHaveLength(0)
+    // A style picked from elsewhere (a look, Revert) opens its own family.
+    await view.set({ key: 'snow', seed: 1, scrim: 80 })
+    expect(view.input('family-weather')?.checked).toBe(true)
+    expect(view.tiles()).toEqual(['Rain', 'Snow that settles'])
+  })
+
+  it('still reads a retired wallpaper id saved earlier, as the wallpaper it now draws', async () => {
+    for (const [old, now] of [['nebula', 'aurora'], ['night', 'milky'], ['trails', 'meteors'], ['sticker', 'enight'], ['popart', 'emoon']] as const) {
+      expect(wallpaperRecipe(old)?.key, old).toBe(now)
+      const view = await mount({ key: old, seed: 3, scrim: 60 })
+      expect(view.input(`wallpaper-${now}`)?.checked, old).toBe(true)
+      expect(view.caption()?.startsWith(wallpaperRecipe(now)!.name), old).toBe(true)
+      // Nothing is rewritten until a pick.
+      expect(view.value()).toEqual({ key: old, seed: 3, scrim: 60 })
+    }
+    expect(wallpaperRecipe('unknownkey')).toBeNull()
   })
 
   it('names the pick and what it shows on the line under the grid, the words before the buttons', async () => {
@@ -116,9 +152,10 @@ describe('Wallpaper library', () => {
     expect(view.host.querySelector('[data-wallpaper-caption] p')?.getAttribute('aria-live')).toBe('polite')
     // Picking one tries the Paint it looks best in.
     expect(view.onPaint).toHaveBeenLastCalledWith('etched')
-    // Reading order is the order on screen: the name and what it shows, then Shuffle, Back and Off, then Shade (S1).
+    // Reading order is the order on screen: the name and what it shows, then Shuffle, Back and Off (S1). Card darkness has its own row now.
     const line = view.host.querySelector('[data-wallpaper-caption]')!
-    expect([...line.children].map(child => child.tagName === 'P' ? 'words' : child.className)).toEqual(['words', 'pulse-wallpaper-caption-acts', 'pulse-visually-hidden', 'pulse-wallpaper-shade pulse-pill-range'])
+    expect([...line.children].map(child => child.tagName === 'P' ? 'words' : child.className)).toEqual(['words', 'pulse-wallpaper-caption-acts', 'pulse-visually-hidden'])
+    expect(view.host.querySelector('label.pulse-wallpaper-shade, .pulse-wallpaper-frost:not(.pulse-wallpaper-mood), .pulse-wallpaper-motion')).toBeNull()
     expect([...line.querySelectorAll('button')].map(button => button.textContent)).toEqual(['Shuffle', 'Back', 'Off'])
   })
 
@@ -246,7 +283,7 @@ describe('Wallpaper library', () => {
     expect(view.caption()).toBe('No wallpaper The panel sits on Twitch as it is. Off again brings back the last one.')
     expect(view.button('Shuffle')?.disabled).toBe(true)
     expect(view.host.querySelector('[data-supporter-wallpaper]')?.getAttribute('data-supporter-wallpaper')).toBe('off')
-    expect([...view.host.querySelectorAll<HTMLInputElement>('.pulse-wallpaper-grid input')].some(tile => tile.checked)).toBe(false)
+    expect([...view.host.querySelectorAll<HTMLInputElement>('.pulse-wallpaper-styles input')].some(tile => tile.checked)).toBe(false)
     // Pressed again, it brings back the wallpaper before, layout and all.
     await view.click(view.off())
     expect(view.value()).toEqual(aurora)
@@ -265,20 +302,21 @@ describe('Wallpaper library', () => {
     expect(fresh.value().key).toBeNull()
   })
 
-  it('says where the Emotes shelf gets its pictures: nothing saved yet, one line saying why, and no stand-in faces', async () => {
+  it('says where the Emotes family gets its pictures only where the sample does not, never with stand-in faces', async () => {
     const view = await mount(aurora)
     expect(view.source()).toBeNull()
-    await view.click(view.input('shelf-chat'))
-    expect(view.source()?.textContent).toBe('Open a live stream with Pulse and its emotes show here.')
+    await view.click(view.input('family-emotes'))
+    // Its cover is worn now, made of emotes: the sample says how to get them (NoSavedEmotes, line), not this line as well.
+    expect(view.value().key).toBe('enight')
+    expect(view.source()).toBeNull()
     expect(view.host.textContent).not.toContain('stand-in')
     await view.click(view.input('wallpaper-econst'))
     expect(view.caption()).toBe('Emote constellation The top emote, traced in sharp stars across the open sky')
-    // Wearing an Emotes wallpaper, the sample says it (NoSavedEmotes, line): not this line as well.
     expect(view.source()).toBeNull()
-    // Another shelf open, the worn wallpaper is still made of emotes: still said once, in the sample.
-    await view.click(view.input('shelf-night'))
-    expect(view.source()).toBeNull()
-    await view.click(view.input('wallpaper-aurora'))
+    // Off with the Emotes family open: no sample to say it, so the line does.
+    await view.click(view.off())
+    expect(view.source()?.textContent).toBe('Open a live stream with Pulse and its emotes show here.')
+    await view.click(view.input('family-night'))
     expect(view.source()).toBeNull()
   })
 
@@ -286,14 +324,11 @@ describe('Wallpaper library', () => {
     const view = await mount(aurora)
     const empty = (scope: ParentNode) => [...scope.querySelectorAll('.pulse-wallpaper-empty')]
     // The Emotes cover alone: the other covers draw their own skies.
-    expect(empty(view.host).map(word => [word.closest('.pulse-wallpaper-cover')?.getAttribute('data-shelf'), word.textContent, word.getAttribute('aria-hidden')]))
-      .toEqual([['chat', 'No emotes saved yet', 'true']])
-    await view.click(view.input('shelf-chat'))
-    // Said once, on the cover: the tiles under it don't repeat it (1 Dec).
-    expect(empty(view.host.querySelector('.pulse-wallpaper-grid')!)).toHaveLength(0)
-    // On the Moving shelf only Emote rain is made of emotes.
-    await view.click(view.input('shelf-moving'))
-    expect(empty(view.host.querySelector('.pulse-wallpaper-grid')!).map(word => word.closest('label')?.querySelector('input')?.value)).toEqual(['wallpaper-emoterain'])
+    expect(empty(view.host).map(word => [word.closest('.pulse-wallpaper-cover')?.getAttribute('data-family'), word.textContent, word.getAttribute('aria-hidden')]))
+      .toEqual([['emotes', 'No emotes saved yet', 'true']])
+    await view.click(view.input('family-emotes'))
+    // Said once, on the cover: the chips under it don't repeat it.
+    expect(empty(view.host.querySelector('.pulse-wallpaper-styles')!)).toHaveLength(0)
   })
 
   it("draws the last live stream's emotes, saved on this device, names their stream and forgets them on Forget", async () => {
@@ -317,41 +352,32 @@ describe('Wallpaper library', () => {
     await view.click([...line.querySelectorAll('button')].find(button => button.textContent === 'Forget'))
     expect(view.store.pulseLastStreamEmotes).toBeUndefined()
     expect(set).toHaveBeenLastCalledWith([], undefined)
-    expect(view.host.querySelector('.pulse-wallpaper-cover[data-shelf="chat"] .pulse-wallpaper-empty')).not.toBeNull()
+    expect(view.host.querySelector('.pulse-wallpaper-cover[data-family="emotes"] .pulse-wallpaper-empty')).not.toBeNull()
     // The worn wallpaper is made of emotes, so the sample (NoSavedEmotes, line) says how to get them: the source line stays quiet.
     expect(view.source()).toBeNull()
     load.mockRestore()
     set.mockRestore()
   })
 
-  it('shows Moving or Still only for a Moving wallpaper, saves Still only when picked, and plays the sample again on request', async () => {
+  it('shows Night or Winter only for Emote City, saves Winter only when picked, and keeps it through Shuffle', async () => {
     const view = await mount(aurora)
-    expect(view.host.querySelector('.pulse-wallpaper-motion')).toBeNull()
-    await view.click(view.input('shelf-moving'))
-    await view.click(view.input('wallpaper-rain'))
-    const motion = () => view.host.querySelector('.pulse-wallpaper-motion')
-    expect(motion()?.querySelector('[role="radiogroup"], [role="group"]')?.getAttribute('aria-label')).toBe('Motion')
-    expect(motion()?.textContent).toContain("Moves with chat and settles when it\u2019s quiet. The preview plays a sample pace.")
-    await view.click([...motion()!.querySelectorAll('button')].find(button => button.textContent === 'Play sample'))
-    expect(view.onPlaySample).toHaveBeenCalledTimes(1)
-    await view.click([...motion()!.querySelectorAll<HTMLElement>('[role="radio"], button')].find(item => item.textContent === 'Still'))
-    expect(view.value()).toEqual({ key: 'rain', seed: 1, scrim: 78, still: true })
-    expect(motion()?.textContent).toContain('Its still frame, whatever chat is doing.')
-    expect([...motion()!.querySelectorAll('button')].some(button => button.textContent === 'Play sample')).toBe(false)
-    // Frost keeps Still.
-    await view.click([...view.host.querySelectorAll<HTMLElement>('.pulse-wallpaper-frost:not(.pulse-wallpaper-motion) [role="radio"], .pulse-wallpaper-frost:not(.pulse-wallpaper-motion) button')].find(item => item.textContent === 'Steady'))
-    expect(view.value()).toEqual({ key: 'rain', seed: 1, scrim: 78, frost: 'steady', still: true })
-    await view.click([...motion()!.querySelectorAll<HTMLElement>('[role="radio"], button')].find(item => item.textContent === 'Moving'))
-    expect(view.value()).toEqual({ key: 'rain', seed: 1, scrim: 78, frost: 'steady' })
-  })
-
-  it('greys out Moving with the reason while the computer asks for less motion', async () => {
-    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduced-motion'), addEventListener: () => undefined, removeEventListener: () => undefined }))
-    const view = await mount({ key: 'snow', seed: 1, scrim: 78 })
-    const motion = view.host.querySelector<HTMLFieldSetElement>('.pulse-wallpaper-motion')!
-    expect(motion.disabled).toBe(true)
-    expect(motion.textContent).toContain('Your computer asks for less motion, so it shows its still frame.')
-    expect([...motion.querySelectorAll('button')].some(button => button.textContent === 'Play sample')).toBe(false)
+    const mood = () => view.host.querySelector('.pulse-wallpaper-mood')
+    const pickIn = async (box: Element | null, name: string) => view.click([...box!.querySelectorAll<HTMLElement>('[role="radio"], button')].find(item => item.textContent === name))
+    expect(mood()).toBeNull()
+    await view.click(view.input('family-retro'))
+    expect(view.value().key).toBe('pcity')
+    expect(mood()).toBeNull()
+    await view.click(view.input('family-emotes'))
+    await view.click(view.input('wallpaper-ecity'))
+    expect(mood()?.querySelector('[role="radiogroup"], [role="group"]')?.getAttribute('aria-label')).toBe('Mood')
+    expect(mood()?.textContent).toContain('The night sky, in the Paint you chose.')
+    await pickIn(mood(), 'Winter')
+    expect(view.value()).toEqual({ key: 'ecity', seed: 1, scrim: 78, winter: true })
+    expect(mood()?.textContent).toContain('Its own cold blues, with snow, string lights and your top emote on a tree.')
+    await view.click(view.button('Shuffle'))
+    expect(view.value()).toMatchObject({ key: 'ecity', winter: true })
+    await pickIn(mood(), 'Night')
+    expect(view.value().winter).toBeUndefined()
   })
 
   it('turns off every choice in the Wallpaper group, Shuffle, Back and Off with it, while the card is disabled', async () => {
@@ -361,60 +387,42 @@ describe('Wallpaper library', () => {
     const root = createRoot(host)
     cleanups.push(() => { act(() => root.unmount()); host.remove() })
     await act(async () => root.render(<SupporterWallpaperLibrary value={aurora} finish={null} disabled onChange={() => undefined} onPaint={() => undefined} />))
-    const group = [...host.querySelectorAll('fieldset')].find(set => set.querySelector('legend')?.textContent === 'Wallpaper')!
+    const group = [...host.querySelectorAll('fieldset')].find(set => set.querySelector('legend')?.textContent === 'Night sky styles')!
     const controls = [...group.querySelectorAll('input, button')]
     expect(controls.map(control => control.textContent || control.getAttribute('value'))).toEqual(expect.arrayContaining(['wallpaper-aurora', 'Shuffle', 'Back', 'Off']))
     expect(controls.filter(control => !control.matches(':disabled'))).toEqual([])
-    expect([...host.querySelectorAll('input[name="supporter-wallpaper-shelf"]')].every(input => input.matches(':disabled'))).toBe(true)
+    expect([...host.querySelectorAll('input[name="supporter-wallpaper-family"]')].every(input => input.matches(':disabled'))).toBe(true)
+  })
+
+  it('puts the lock on each style while locked, not on the family covers, and no lock at all when not', async () => {
+    stubChrome()
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = createRoot(host)
+    cleanups.push(() => { act(() => root.unmount()); host.remove() })
+    await act(async () => root.render(<SupporterWallpaperLibrary value={aurora} finish={null} locked disabled={false} onChange={() => undefined} onPaint={() => undefined} />))
+    const chips = [...host.querySelectorAll('.pulse-wallpaper-styles .pulse-supporter-tile')]
+    expect(chips.length).toBeGreaterThan(0)
+    expect(chips.every(chip => chip.querySelector('.pulse-supporter-lock[aria-hidden="true"]'))).toBe(true)
+    // A cover opens a family; the styles in it carry the lock.
+    expect(host.querySelectorAll('.pulse-wallpaper-cover .pulse-supporter-lock')).toHaveLength(0)
+    await act(async () => root.render(<SupporterWallpaperLibrary value={aurora} finish={null} disabled={false} onChange={() => undefined} onPaint={() => undefined} />))
+    expect(host.querySelectorAll('.pulse-supporter-lock')).toHaveLength(0)
   })
 
   describe('keyboard', () => {
-    it('labels the covers arrows, shows one only while covers are out of view that way, and scrolls smoothly unless motion is reduced', async () => {
+    it('Back to a wallpaper in another family opens that family, so its chip is there to land on', async () => {
       const view = await mount(aurora)
-      const row = view.host.querySelector<HTMLElement>('.pulse-wallpaper-covers')!
-      const earlier = view.host.querySelector<HTMLButtonElement>('[aria-label="Earlier shelves"]')!
-      const more = view.host.querySelector<HTMLButtonElement>('[aria-label="More shelves"]')!
-      // Every cover fits: no arrows.
-      expect([earlier.hidden, more.hidden]).toEqual([true, true])
-      Object.defineProperty(row, 'scrollWidth', { configurable: true, value: 434 })
-      Object.defineProperty(row, 'clientWidth', { configurable: true, value: 300 })
-      await act(async () => row.dispatchEvent(new Event('scroll')))
-      expect([earlier.hidden, more.hidden]).toEqual([true, false])
-      const scrollBy = vi.fn((options: ScrollToOptions) => { row.scrollLeft += options.left ?? 0; row.dispatchEvent(new Event('scroll')) })
-      row.scrollBy = scrollBy as unknown as typeof row.scrollBy
-      more.focus()
-      await view.click(more)
-      expect(scrollBy).toHaveBeenLastCalledWith({ left: 220, behavior: 'smooth' })
-      // At the end the arrow that hides hands keyboard focus to the other.
-      expect([earlier.hidden, more.hidden]).toEqual([false, true])
-      expect(document.activeElement).toBe(earlier)
-      vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce'), media: query }))
-      await view.click(earlier)
-      expect(scrollBy).toHaveBeenLastCalledWith({ left: -220, behavior: 'auto' })
-    })
-
-    it('hands focus on when a resize hides the focused arrow', async () => {
-      const observers: Array<{ target?: Element; callback: () => void }> = []
-      vi.stubGlobal('ResizeObserver', class {
-        entry: { target?: Element; callback: () => void }
-        constructor(callback: () => void) { this.entry = { callback }; observers.push(this.entry) }
-        observe(target: Element) { this.entry.target = target }
-        disconnect() { /* nothing to let go of */ }
-      })
-      const view = await mount(aurora)
-      const row = view.host.querySelector<HTMLElement>('.pulse-wallpaper-covers')!
-      const more = view.host.querySelector<HTMLButtonElement>('[aria-label="More shelves"]')!
-      const resize = async () => { await act(async () => { for (const entry of observers) if (entry.target === row) entry.callback() }) }
-      Object.defineProperty(row, 'scrollWidth', { configurable: true, value: 434 })
-      Object.defineProperty(row, 'clientWidth', { configurable: true, value: 300 })
-      await resize()
-      expect(more.hidden).toBe(false)
-      more.focus()
-      // The window grows until every cover fits: both arrows hide, and focus goes to the open shelf's cover.
-      Object.defineProperty(row, 'clientWidth', { configurable: true, value: 434 })
-      await resize()
-      expect(more.hidden).toBe(true)
-      expect(document.activeElement).toBe(view.input('shelf-night'))
+      await view.click(view.input('family-weather'))
+      expect(view.value().key).toBe('rain')
+      const back = view.button('Back')!
+      back.focus()
+      await view.click(back)
+      expect(view.value()).toEqual(aurora)
+      expect(view.input('family-night')?.checked).toBe(true)
+      expect(view.input('wallpaper-aurora')?.checked).toBe(true)
+      // Nothing more to go back to: focus moves on to Shuffle.
+      expect(document.activeElement).toBe(view.button('Shuffle'))
     })
 
     it('moves focus to Shuffle when Back runs out', async () => {
@@ -431,18 +439,17 @@ describe('Wallpaper library', () => {
 })
 
 describe('Impression, sunrise', () => {
-  it('leads every list and the Art & patterns row', async () => {
+  it('leads every list and the Paintings family, and is its cover', async () => {
     expect(RECIPES[0]).toMatchObject({ key: 'sunrise', name: 'Impression, sunrise', shelf: 'art', paint: 'etched' })
     expect(RECIPES[0].description).toContain('Its sun sits behind the top glass and glows through it; its orange reflection shows between the cards.')
     expect(RECIPES[0].description).not.toContain('reads')
     expect(RECIPES.filter(recipe => recipe.shelf === 'art')[0].key).toBe('sunrise')
     const view = await mount({ key: null, seed: 1, scrim: 78 })
-    // Nothing picked: Off is pressed, and it is first on its own shelf.
+    // Nothing picked: Off is pressed; opening Paintings tries its cover, first in the family.
     expect(view.off().getAttribute('aria-pressed')).toBe('true')
     expect(view.host.querySelector('.pulse-wallpaper-library')?.getAttribute('data-supporter-wallpaper')).toBe('off')
-    await view.click(view.input('shelf-art'))
+    await view.click(view.input('family-paintings'))
     expect(view.tiles()[0]).toBe('Impression, sunrise')
-    await view.click(view.input('wallpaper-sunrise'))
     expect(view.value()).toEqual({ key: 'sunrise', seed: 1, scrim: 78 })
     expect(view.caption()).toBe(`Impression, sunrise ${RECIPES[0].description}`)
     // Picking it tries the Paint it was drawn for.
@@ -450,80 +457,37 @@ describe('Impression, sunrise', () => {
   })
 })
 
-/** Moves a range input the way a person does, so React's onChange runs. */
-async function slide(input: HTMLInputElement, to: number) {
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, String(to))
-    input.dispatchEvent(new Event('input', { bubbles: true }))
-  })
-}
-
-describe('Frost switch and card shade', () => {
-  it('offers Adapts and Steady, saving Steady only when picked', async () => {
-    const view = await mount(aurora)
-    const group = view.host.querySelector('.pulse-wallpaper-frost [role="radiogroup"]')!
-    expect(group.getAttribute('aria-label')).toBe('Frost')
-    const radios = [...group.querySelectorAll<HTMLButtonElement>('[role="radio"]')]
-    expect(radios.map(radio => [radio.textContent, radio.getAttribute('aria-checked')])).toEqual([['Adapts', 'true'], ['Steady', 'false']])
-    expect(view.host.querySelector('.pulse-wallpaper-frost .pulse-settings-hint')?.textContent).toContain('never less than the card shade')
-    await view.click(radios[1])
-    expect(view.value()).toEqual({ ...aurora, frost: 'steady' })
-    expect(view.host.querySelector('.pulse-wallpaper-frost .pulse-settings-hint')?.textContent).toContain('Nothing changes as you scroll')
-    expect(view.host.querySelector('.pulse-wallpaper-frost .pulse-settings-hint')?.textContent).toContain('never less than the card shade')
-    await view.click(radios[0])
-    expect(view.value().frost ?? 'adapt').toBe('adapt')
-  })
-
-  // S1 (29 Nov): Shade sits at the end of the bar under the tiles; Frost stays below it.
-  it('keeps the card shade slider in the bar under the tiles, a floor kept in scrim from 40, Frost kept with it', async () => {
-    const view = await mount({ ...aurora, frost: 'steady' })
-    const shade = view.host.querySelector<HTMLLabelElement>('label.pulse-wallpaper-shade')!
-    expect(shade.parentElement?.hasAttribute('data-wallpaper-caption')).toBe(true)
-    expect(shade.nextElementSibling).toBeNull()
-    const range = shade.querySelector<HTMLInputElement>('input[type="range"]')!
-    // A value stored under the old 70-95 range still shows as it was.
-    expect([range.min, range.max, range.step, range.value]).toEqual(['40', '95', '5', '78'])
-    expect(shade.querySelector('span')?.textContent).toBe('Shade')
-    expect(range.getAttribute('aria-label')).toBe('Card shade, at least 78%')
-    expect(shade.querySelector('output')?.textContent).toBe('78%')
-    await slide(range, 90)
-    expect(view.value()).toEqual({ key: 'aurora', seed: 1, scrim: 90, frost: 'steady' })
-    expect(shade.querySelector('output')?.textContent).toBe('90%')
-    // Down to the new default floor, 40.
-    await slide(range, 40)
-    expect(view.value().scrim).toBe(40)
-    expect(shade.querySelector('output')?.textContent).toBe('40%')
-    await slide(range, 90)
-    // Switching Frost keeps the shade.
-    await view.click(view.host.querySelectorAll<HTMLButtonElement>('.pulse-wallpaper-frost [role="radio"]')[0])
-    expect(view.value()).toEqual({ key: 'aurora', seed: 1, scrim: 90 })
-    // With no wallpaper, Frost and Card shade are left out and take no room.
-    await view.click(view.off())
-    expect(view.host.querySelector('label.pulse-wallpaper-shade')).toBeNull()
-    expect(view.host.querySelector('.pulse-wallpaper-frost')).toBeNull()
-    // A wallpaper brings them back, with the shade as it was left.
-    await view.set({ ...view.value(), key: 'aurora' })
-    expect(view.host.querySelector('label.pulse-wallpaper-shade output')?.textContent).toBe('90%')
-    expect(view.host.querySelector('.pulse-wallpaper-frost [role="radiogroup"]')).not.toBeNull()
-  })
-
-  // 30 Nov: with Windows transparency effects off, every card is solid, so neither control changes anything.
-  it('greys out Frost and Card shade and says why while the computer keeps cards solid', async () => {
-    vi.stubGlobal('matchMedia', (query: string) => ({
-      matches: query === '(prefers-reduced-transparency: reduce)', media: query,
-      addEventListener: () => undefined, removeEventListener: () => undefined,
-    }))
-    const view = await mount(aurora)
-    expect(view.host.querySelector<HTMLInputElement>('label.pulse-wallpaper-shade input[type="range"]')!.disabled).toBe(true)
-    expect(view.host.querySelector<HTMLFieldSetElement>('fieldset.pulse-wallpaper-frost')!.disabled).toBe(true)
-    expect(view.host.querySelector('.pulse-wallpaper-frost .pulse-settings-hint')?.textContent)
-      .toBe('Your computer’s transparency effects are off, so cards stay solid.')
-    // The wallpaper itself can still be picked.
-    expect(view.off().disabled).toBe(false)
-  })
-})
-
 describe('the sample stage', () => {
+  it('defers the first cover, cancels stale drawing and keeps later choices immediate', async () => {
+    stubChrome()
+    const pending = new Map<number, () => void>()
+    let seq = 0
+    vi.stubGlobal('requestIdleCallback', (draw: () => void) => { pending.set(++seq, draw); return seq })
+    vi.stubGlobal('cancelIdleCallback', (id: number) => pending.delete(id))
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(130)
+    const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(55)
+    const paint = vi.spyOn(wallpaperApi, 'paint').mockReturnValue(true)
+    const recipe = RECIPES.find(r => r.key === 'rain')!
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = createRoot(host)
+    cleanups.push(() => { act(() => root.unmount()); host.remove(); width.mockRestore(); height.mockRestore(); paint.mockRestore() })
+    const choose = (seed: number) => act(async () => root.render(<WallpaperCanvas recipe={recipe} paint="none" seed={seed} />))
+    await choose(1)
+    expect(paint).not.toHaveBeenCalled()
+    await choose(2)
+    expect([...pending.keys()]).toEqual([2])
+    await act(async () => { pending.get(2)!(); pending.delete(2) })
+    expect(paint.mock.calls.map(args => args[3])).toEqual([2])
+    await choose(3)
+    expect(paint.mock.calls.map(args => args[3])).toEqual([2, 3])
+    await act(async () => root.render(null))
+    await choose(4)
+    expect(pending.size).toBe(1)
+    await act(async () => root.render(null))
+    expect(pending.size).toBe(0)
+  })
+
   it('plays a Moving wallpaper at a sample pace for a few seconds, then settles; Play sample plays it again; Still never moves', async () => {
     vi.useFakeTimers()
     stubChrome()
@@ -540,7 +504,7 @@ describe('the sample stage', () => {
     cleanups.push(() => { act(() => root.unmount()); host.remove(); size.mockRestore(); tall.mockRestore(); motion.mockRestore(); paint.mockRestore(); vi.useRealTimers() })
     await act(async () => root.render(<WallpaperCanvas recipe={rain} paint="none" seed={1} play={0} />))
     // The sky alone on the canvas; the drops run on the layer over it.
-    expect(paint).toHaveBeenLastCalledWith(expect.any(HTMLCanvasElement), 'rain', 'none', 1, true)
+    expect(paint).toHaveBeenLastCalledWith(expect.any(HTMLCanvasElement), 'rain', 'none', 1, true, false)
     expect(pace).toHaveBeenCalledTimes(1)
     expect(pace.mock.calls[0][0]).toBe(1.4)
     await act(async () => { vi.advanceTimersByTime(4000) })
@@ -552,7 +516,7 @@ describe('the sample stage', () => {
     // Still: no motion, the whole still frame.
     await act(async () => root.render(<WallpaperCanvas recipe={rain} paint="none" seed={1} />))
     expect(stop).toHaveBeenCalled()
-    expect(paint).toHaveBeenLastCalledWith(expect.any(HTMLCanvasElement), 'rain', 'none', 1, false)
+    expect(paint).toHaveBeenLastCalledWith(expect.any(HTMLCanvasElement), 'rain', 'none', 1, false, false)
     expect(motion).toHaveBeenCalledTimes(1)
   })
 

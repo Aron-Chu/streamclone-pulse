@@ -18,7 +18,8 @@ function loadManifest(name: string) {
   }
 }
 
-const EXPECTED_PERMISSIONS = ['storage', 'scripting']
+// identity: Your Twitch follows opens Twitch's own sign-in window (src/background/twitchFollows.ts).
+const EXPECTED_PERMISSIONS = ['storage', 'scripting', 'identity']
 const EXPECTED_DEVELOPMENT_HOST_PERMISSIONS = [
   'https://api.streampulse.stream/*',
   'https://cdn.7tv.app/*',
@@ -43,11 +44,11 @@ const EXPECTED_WEB_ACCESSIBLE_RESOURCES = [{
   resources: ['content/shadow.css'],
   matches: EXPECTED_CONTENT_SCRIPT_MATCHES,
 }]
-// Chromium builds also frame My Moments in the panel's Settings window: only on
-// www.twitch.tv, and only at the per-session address a content script knows.
+// Chromium builds also frame My Moments, Supporter and In chat in the panel's Settings window:
+// only on www.twitch.tv, and only at the per-session address a content script knows.
 // Firefox keeps the StreamPulse page button (not checked there yet).
 const EXPECTED_CHROMIUM_WEB_ACCESSIBLE_RESOURCES = [...EXPECTED_WEB_ACCESSIBLE_RESOURCES, {
-  resources: ['window-frame/index.html', 'window-frame/supporter.html'],
+  resources: ['window-frame/index.html', 'window-frame/supporter.html', 'window-frame/in-chat.html'],
   matches: ['https://www.twitch.tv/*'],
   use_dynamic_url: true,
 }]
@@ -92,21 +93,21 @@ describe('manifest targets', () => {
     expect(rootManifest).toEqual(development)
   })
 
-  it('requests identity only once Sign in with Twitch is compiled on, never identity.email, external messaging or a store key', () => {
-    // Store review rejects a permission the package never uses; the worker
-    // already treats a missing chrome.identity as sign-in unavailable.
+  it('requests identity for Your Twitch follows, never identity.email, external messaging or a store key', () => {
+    // Your Twitch follows uses identity.launchWebAuthFlow in every build; Sign in
+    // with Twitch stays compiled off and needs nothing more when it turns on.
     expect(TWITCH_SIGNIN_ENABLED).toBe(false)
-    expect(ALLOWED_PERMISSIONS).not.toContain('identity')
+    expect(ALLOWED_PERMISSIONS).toContain('identity')
     for (const name of ['development.json', 'cws.json', 'edge.json', 'firefox.json'] as const) {
       const manifest = JSON.parse(readFileSync(join(root, 'manifests', name), 'utf8')) as Record<string, unknown> & { permissions?: string[] }
-      expect(manifest.permissions?.includes('identity')).toBe(TWITCH_SIGNIN_ENABLED)
+      expect(manifest.permissions).toContain('identity')
       // identity.email is the variant Chrome warns about; the flow never needs it.
       expect(manifest.permissions).not.toContain('identity.email')
       expect(manifest).not.toHaveProperty('externally_connectable')
       if (name !== 'development.json') expect(manifest).not.toHaveProperty('key')
     }
     const rootManifest = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8')) as { permissions?: string[] }
-    expect(rootManifest.permissions?.includes('identity')).toBe(TWITCH_SIGNIN_ENABLED)
+    expect(rootManifest.permissions).toContain('identity')
   })
 
   it('matches content scripts on HTTPS Twitch only', () => {

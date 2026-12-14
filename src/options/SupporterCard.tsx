@@ -1,10 +1,9 @@
-import { useId, useState, type CSSProperties, type ReactNode } from 'react'
+import { t } from '../ui/uiText.ts'
+import { useId, type CSSProperties, type ReactNode } from 'react'
 import type { SupporterStatus } from '../shared/supporterAccount.ts'
 import type { SupporterPaintStyle, SupporterTenure } from '../shared/supporterPaint.ts'
-import { DEFAULT_PULSE_BANNER, type PulseBannerPreference } from '../shared/storage.ts'
 import { CrestIcon } from '../ui/CrestIcon.tsx'
 import { PeakMark } from '../ui/PeakMark.tsx'
-import { PulseBannerBackdrop } from '../ui/PulseBanner.tsx'
 import type { SupporterFinishId } from '../ui/supporterFinish.ts'
 
 /**
@@ -57,8 +56,11 @@ export interface CardStage {
   style?: CSSProperties
   /** A wallpaper is behind the banner. */
   wallpaper?: string
-  /** The banner's one button while Supporter isn't on sale: Try the looks. */
+  /** The banner's one button while Supporter isn't on sale: Try the looks, or Pick your look during early access. */
   cta?: ReactNode
+  /** Early access (supporterEarlyAccess.ts): every look is free here, so the pitch drops the Supporter-only line. */
+  early?: boolean
+  trial?: ReactNode
 }
 
 /** The banner's words for anyone who isn't a Supporter (A, 1 Dec), word for word from the board. */
@@ -66,10 +68,9 @@ export const STAGE_LEAD = {
   label: 'Supporter',
   title: 'Make Pulse yours',
   body: 'Wallpapers behind the panel, a painted header, and emote rain when chat spikes. Supporters keep them on Twitch.',
+  /** During early access (supporter-lightbar §4, 9 Dec): the same, without the Supporter-only line. */
+  earlyBody: 'Wallpapers behind the panel, a painted header, and emote rain when chat spikes.',
 } as const
-
-/** The header at the panel's own default strength, drawn with Afterglow. */
-const CARD_BANNER: PulseBannerPreference = { ...DEFAULT_PULSE_BANNER, mode: 'afterglow' }
 
 /** The sample header's second line, as the panel shows it during a stream. */
 const SAMPLE_LIVE_LINE = 'Live for 2 h 14 min'
@@ -83,9 +84,9 @@ const isSupporter = (status: CardStatus) => status === 'active' || status === 'g
  * and billing, or a state that needs words. With Your look (`stage`, A, 1 Dec)
  * the banner is the sample: the wallpaper being tried behind it, the small
  * panel in the look being tried at its right, and for anyone who isn't a
- * Supporter the words Make Pulse yours. Without it, the real Supporter
- * header at panel width, Afterglow with the panel title, held still until
- * Replay plays one spike.
+ * Supporter the words Make Pulse yours. Without it, the Supporter header at
+ * panel width with the panel title. Neither draws a line of light: Aron took
+ * it off the card on 9 Dec ("looks tacky").
  *
  * The card is a section headed by an h3 (Make Pulse yours, or a visually
  * hidden one), so heading navigation stops here between the page's h2 and Looks.
@@ -102,7 +103,6 @@ export function SupporterCard({ identity, membership, look, title, stage, childr
   const { status } = membership
   const member = isSupporter(status)
   const headingId = useId()
-  const [replay, setReplay] = useState(0)
   // A member's header wears their paint; the sample stays in the accent violet.
   const finish = member && look.perks ? look.finish : null
   // The pitch is for anyone who isn't a Supporter, once their status is known (A, 1 Dec).
@@ -113,9 +113,9 @@ export function SupporterCard({ identity, membership, look, title, stage, childr
       {stage?.art ? <div className="pulse-supporter-stage-art">{stage.art}</div> : null}
       <div className="pulse-supporter-card-body">
         {lead ? <>
-          <span className="pulse-supporter-stage-label">{STAGE_LEAD.label}</span>
-          <h3 id={headingId} className="pulse-supporter-stage-title">{STAGE_LEAD.title}</h3>
-          <p className="pulse-supporter-stage-lead">{STAGE_LEAD.body}</p>
+          <span className="pulse-supporter-stage-label">{t(STAGE_LEAD.label)}</span>
+          <h3 id={headingId} className="pulse-supporter-stage-title">{t(STAGE_LEAD.title)}</h3>
+          <p className="pulse-supporter-stage-lead">{t(stage?.early || stage?.trial ? STAGE_LEAD.earlyBody : STAGE_LEAD.body)}</p>
         </> : null}
         {member ? <div className="pulse-supporter-card-who">
           <CardAvatar identity={identity} />
@@ -128,7 +128,6 @@ export function SupporterCard({ identity, membership, look, title, stage, childr
       </div>
       <div className="pulse-supporter-stage-panel">
         {stage ? stage.panel : <div className="pulse-supporter-card-banner pulse-personal-panel">
-          <PulseBannerBackdrop value={CARD_BANNER} finish={finish} perks paused replay={replay} />
           <div className="pulse-supporter-card-title">
             {finish
               ? <strong className="pulse-paint" data-finish={finish} data-wave={look.paint.wave} data-sheen={look.paint.sheen} data-text={title}>{title}</strong>
@@ -136,9 +135,7 @@ export function SupporterCard({ identity, membership, look, title, stage, childr
             <span>{SAMPLE_LIVE_LINE}</span>
           </div>
           {/* A member's header is their own look, never a sample. */}
-          {member ? null : <span className="pulse-supporter-card-sample">Sample</span>}
-          {/* Light only: one spike plays and no number changes. */}
-          <button type="button" className="pulse-journey-inline-link pulse-supporter-card-replay" data-afterglow-replay aria-label="Replay a spike" onClick={() => setReplay(count => count + 1)}>Replay</button>
+          {member ? null : <span className="pulse-supporter-card-sample">{t('Sample')}</span>}
         </div>}
       </div>
     </section>

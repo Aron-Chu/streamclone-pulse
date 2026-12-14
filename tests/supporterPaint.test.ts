@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_SUPPORTER_PAINT,
-  SUPPORTER_CREST_GEMS,
+  SUPPORTER_CREST_LINES,
   SUPPORTER_SHEEN_OPTIONS,
   SUPPORTER_TENURES,
   SUPPORTER_WAVE_OPTIONS,
@@ -28,15 +28,18 @@ describe('supporter paint style', () => {
     expect(supporterBadgeTenureForMonths(13)).toBe(supporterTenureForMonths(13))
   })
 
-  it('draws each crest from the shared art as an encoded data URL', () => {
-    for (const { id } of SUPPORTER_TENURES) {
+  it('draws each crest as Chorus with tenure-coloured sides, encoded as a data URL', () => {
+    SUPPORTER_TENURES.forEach(({ id }, step) => {
       const url = supporterCrestCssUrl(id)
       expect(url.startsWith('url("data:image/svg+xml,%3Csvg ')).toBe(true)
       expect(url).not.toMatch(/[#<>]/)
-      expect(url).toContain(SUPPORTER_CREST_GEMS[id].edge.replace(/#/g, '%23'))
-    }
-    expect(supporterCrestCssUrl('24m')).toContain('%23ffe8a6')
-    expect(supporterCrestCssUrl('new')).not.toContain('%23ffe8a6')
+      expect(url).toContain(`fill='${SUPPORTER_CREST_LINES[step].replace(/#/g, '%23')}' d='M6 29l14-6v19h-7l-7 8zM44 22l14-6v23h-7l-7 8z'`)
+      expect(url).toContain("fill='%23d0ff54' d='M25 13l14-6v40h-7l-7 9z'")
+    })
+    // The rim: grey before three months, the line's colour after, and gold at two years.
+    expect(supporterCrestCssUrl('new')).toContain("stroke='%233a4048' stroke-width='3.5'")
+    expect(supporterCrestCssUrl('6m')).toContain("stroke='%23cc9cff' stroke-width='3.5'")
+    expect(supporterCrestCssUrl('24m')).toContain("stroke='%23ffe16b' stroke-width='3.5'")
   })
 
   it('styles every crest, wave and sheen, and stills all of it under reduced motion', () => {

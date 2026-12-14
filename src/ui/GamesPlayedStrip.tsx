@@ -1,3 +1,4 @@
+import { t } from './uiText.ts'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useReducedMotion } from './motion/useReducedMotion.ts'
 import { formatMomentOffset } from '@streampulse/pulse-core'
@@ -283,9 +284,9 @@ export function GamesPlayedStrip({
   const unknown = segments.length === 0 || !timelineRange || gameSlots.length === 0
   if (unknown) {
     return (
-      <div data-games-played data-games-played-empty data-games-settled={settled && segments.length === 0 && durationSeconds > 0 ? 'true' : undefined} aria-label="Games played" className="pulse-games">
+      <div data-games-played data-games-played-empty data-games-settled={settled && segments.length === 0 && durationSeconds > 0 ? 'true' : undefined} aria-label={t('Games played')} className="pulse-games">
         <div data-games-played-header className="pulse-games-header">
-          <span data-games-played-label className="pulse-games-label">Games played</span>
+          <span data-games-played-label className="pulse-games-label">{t('Games played')}</span>
           <span data-games-played-count className="pulse-games-count">Unavailable</span>
         </div>
         <p data-games-played-empty-copy className="pulse-games-empty-copy">
@@ -307,7 +308,7 @@ export function GamesPlayedStrip({
   const shown = displayedSlot?.segment
   const meta = !shown ? ''
     : timed && sayWhole && gameSlots.length === 1 && shown.offsetSeconds <= 60 && shown.offsetSeconds + shown.durationSeconds >= durationSeconds - 120
-      ? `${formatStreamDuration(shown.durationSeconds)} · the whole stream${settled ? '' : ' so far'}`
+      ? `${formatStreamDuration(shown.durationSeconds)} · ${t(settled ? 'the whole stream' : 'the whole stream so far')}`
       : windowText(displayedSlot!)
 
   function scrollBy(direction: -1 | 1): void {
@@ -333,7 +334,7 @@ export function GamesPlayedStrip({
     <div
       ref={rootRef}
       data-games-played
-      aria-label="Games played"
+      aria-label={t('Games played')}
       className="pulse-games"
       onPointerLeave={() => {
         setActiveKey(null)
@@ -358,10 +359,10 @@ export function GamesPlayedStrip({
                 {[meta, selectedKey != null && selectedKey === displayedKey && 'pinned'].filter(Boolean).join(' · ')}
               </span>
             </>
-          ) : <span className="pulse-games-label">Games played</span>}
+          ) : <span className="pulse-games-label">{t('Games played')}</span>}
         </span>
         <span data-games-played-trail className="pulse-games-trail">
-          <span data-games-played-count className="pulse-games-count">{gameSlots.length} {gameSlots.length === 1 ? 'game' : 'games'}</span>
+          <span data-games-played-count className="pulse-games-count">{gameSlots.length} {t(gameSlots.length === 1 ? 'game' : 'games')}</span>
           {scrollState.maxScroll > SCROLL_EDGE_EPSILON_PX ? (
             <span className="pulse-games-nav" aria-label="Games played navigation">
               <button type="button" data-chart-action="true" aria-label="Previous games" title="Previous games" disabled={!scrollState.canScrollLeft} className="pulse-games-arrow" onClick={() => scrollBy(-1)}>‹</button>

@@ -16,7 +16,7 @@
  * PULSE_EXTENSION_HEADLESS=1 PULSE_EXTENSION_BROWSER_CHANNEL=chromium npx playwright test tests/e2e/specs/cws-extension-screenshots.mocked.spec.ts --project=extension-mocked
  */
 import { test as base, expect, type ExtensionTestFixtures } from '../helpers/testFixtures.ts'
-import { waitForPulseRoot, assertPulseShadowContains, PULSE_ROOT_ID, PULSE_TABS_ID } from '../helpers/assertions.ts'
+import { waitForPulseRoot, assertPulseShadowContains, PULSE_ROOT_ID } from '../helpers/assertions.ts'
 import { closeExtensionContext, launchExtensionContext } from '../helpers/extensionContext.ts'
 import { installTwitchFixtures, openTwitchChannel, openTwitchVod, type TwitchFixtureKind } from '../helpers/mockTwitch.ts'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -476,11 +476,13 @@ test.describe('CWS extension-on-Twitch screenshots', () => {
     const page = extension.page
     const root = await openStoreVod(page, prepare)
     await expect(root.getByText(/^Stream recap$/i).first()).toBeVisible()
-    // The top of the panel: its tabs beside Twitch chat, the replay's header,
-    // the recap's summary and the games played. The chart below does not fit.
-    const tabs = page.locator(`#${PULSE_TABS_ID}`)
+    // The top of the panel: the replay's header, the recap's summary and the
+    // games played. The chart below does not fit, and since the top slot came
+    // in above the recap, neither do Twitch's Chat and Pulse tabs.
+    const header = root.locator('header.pulse-personal-banner')
     const games = root.locator('[data-games-played]').first()
-    await writeStoreFrame(page, FILES[3], { from: tabs, to: games, padTop: 0 }, {
+    // A short pad below, or the chart's buttons under the games peek in.
+    await writeStoreFrame(page, FILES[3], { from: header, to: games, padBottom: 4 }, {
       title: 'A recap of every stream',
       body: 'Length, messages, games played and the chat peak of a past stream.',
     })

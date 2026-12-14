@@ -2,6 +2,22 @@ import { sendBackgroundMessage } from './bridge.ts'
 import type { PulseCacheWindow } from '../shared/storage.ts'
 import { detectTwitchChannelLive, type TwitchPageContext } from './twitch.ts'
 
+// Chrome can leave a worker message pending even after the normal API timeout.
+// Bound only read-only channel checks. The caller retains its usual retry cadence.
+export async function readChannelPulse(login: string, window?: PulseCacheWindow) {
+  let deadline: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      sendBackgroundMessage({ type: 'GET_PULSE', login, watch: false, ...(window && { window }) }),
+      new Promise<never>((_, reject) => {
+        deadline = setTimeout(() => reject(new Error('pulse_check_timeout')), 60_000)
+      }),
+    ])
+  } finally {
+    clearTimeout(deadline)
+  }
+}
+
 /** True when the open Twitch watch tab should drive live pulse refresh. */
 export function shouldRunLivePoll(args: {
   activeLogin: string | null
@@ -79,6 +95,7 @@ export type LivePollController = {
   ) => void
   /** The only operation allowed to give false -> true immediate-fetch semantics. */
   setEnabled: (enabled: boolean) => void
+  resumeIfIdle: () => void
   getSnapshot: () => LivePollSnapshot
   subscribe: (listener: () => void) => () => void
   /** Kept for overlay wiring; recurring polls always use `recent`. */
@@ -206,12 +223,7 @@ export function createLivePollController(
       nextScheduledAt: null,
     })
     try {
-      const response = await sendBackgroundMessage({
-        type: 'GET_PULSE',
-        login,
-        watch: false,
-        window: pollWindow,
-      })
+      const response = await readChannelPulse(login, pollWindow)
       if (!('type' in response) || response.type !== 'PULSE_UPDATE') {
         throw new Error('unexpected_pulse_response')
       }
@@ -306,6 +318,9 @@ export function createLivePollController(
       // PULSE_UPDATE handlers and SPA route churn call sync frequently. It may
       // maintain one future timer, but it never performs an immediate request.
       if (!tickInFlight && !timer) scheduleNext()
+    },
+    resumeIfIdle() {
+      if (snapshot.phase === 'idle' && !tickInFlight && !timer && canRun()) scheduleNext()
     },
     setEnabled(enabled: boolean) {
       const wasEnabled = autoUpdate

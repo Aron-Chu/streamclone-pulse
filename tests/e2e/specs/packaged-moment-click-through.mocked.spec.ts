@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { EXTENSION_DIST_DIR } from '../helpers/extensionContext.ts'
 import { test, expect } from '../helpers/testFixtures.ts'
-import { openTwitchChannel } from '../helpers/mockTwitch.ts'
+import { openTwitchChannel, openTwitchVod } from '../helpers/mockTwitch.ts'
 
 /**
  * Store builds attach a closed shadow root, which hides the pressed control
@@ -12,7 +12,7 @@ import { openTwitchChannel } from '../helpers/mockTwitch.ts'
  * the card and the click never selected it. DevTools reads the closed tree
  * here only to observe; the mouse drives the real event path.
  */
-interface DomNode { nodeId: number; nodeName: string; nodeValue?: string; attributes?: string[]; children?: DomNode[]; shadowRoots?: DomNode[]; shadowRootType?: string }
+interface DomNode { nodeId: number; backendNodeId: number; nodeName: string; nodeValue?: string; attributes?: string[]; children?: DomNode[]; shadowRoots?: DomNode[]; shadowRootType?: string }
 const attr = (node: DomNode, name: string) => { const i = node.attributes?.indexOf(name) ?? -1; return i >= 0 ? node.attributes?.[i + 1] : undefined }
 const flatten = (node: DomNode): DomNode[] => [node, ...[...(node.children ?? []), ...(node.shadowRoots ?? [])].flatMap(flatten)]
 const hasClass = (node: DomNode, name: string) => (attr(node, 'class') ?? '').split(/\s+/).includes(name)
@@ -87,4 +87,232 @@ test('pressing the next Top Moments row keeps the card and selects that row', as
   await expect.poll(async () => attr((await rows())[1]!, 'aria-pressed')).toBe('true')
   await expect.poll(label).not.toBe(firstLabel)
   expect(await label()).toMatch(/^Selected moment at /)
+})
+
+for (const from of ['channel', 'replay', 'slow replay'] as const) {
+test('Clip via VOD from ' + from + ' waits for the selected time and opens one editor, never on a normal replay visit', async ({ extension, prepare }) => {
+  await prepare({ scenario: 'vod-ready', twitchKind: 'vod', storage: { overlayPlacement: 'sidebar', sidebarTab: 'pulse', overlayMode: 'expanded' } })
+  const { page, context } = extension
+  const offline = JSON.parse(readFileSync(new URL('../fixtures/api/pulse-offline.json', import.meta.url), 'utf8'))
+  offline.recap.topMoments = [{ ...offline.recap.topMoments[0], offsetSeconds: 1800 }]
+  await context.route('https://api.streampulse.stream/v1/extension/pulse/channels/fixturechan*', route =>
+    new URL(route.request().url()).pathname.endsWith('/fixturechan') ? route.fulfill({ json: offline }) : route.fallback())
+  await page.setViewportSize({ width: 1440, height: 1800 })
+  if (from !== 'channel') {
+    await context.route('https://api.streampulse.stream/v1/extension/pulse/vods/**', route => route.fulfill({ json: {
+      mode: 'vod', vodId: '2806037629', channelLogin: 'fixturechan', channelDisplayName: 'fixturechan', title: 'Sample replay',
+      streamId: 'stream-fixture-prev', startedAt: '2026-07-10T12:00:00.000Z', durationSeconds: 3600,
+      coverageStatus: 'ready', coverageMessage: 'Replay ready', fullAnalyticsUrl: 'https://streampulse.stream/analytics',
+      timeline: { bucketSeconds: 60, points: Array.from({ length: 60 }, (_, i) => ({
+        offsetSeconds: i * 60, chatPerMin: 15, emotesPerMin: i === 30 ? 120 : 5, viewers: 500,
+      })) },
+      topMoments: [{ offsetSeconds: 1800, label: 'Emote burst', reason: 'emote burst', score: 92, chatPerMin: 45, emotesPerMin: 120 }],
+    } }))
+    await openTwitchVod(page)
+  } else await openTwitchChannel(page)
+  const cdp = await context.newCDPSession(page)
+  const find = async (name: string) => (await tree(cdp)).find(n => hasClass(n, name))
+  const click = async (name: string) => {
+    await expect.poll(async () => !!await find(name)).toBe(true)
+    // Store CSS loads after mount. Wait for both styling and settled coordinates.
+    await expect.poll(async () => (await tree(cdp)).some(n => attr(n, 'id') === 'streamclone-pulse-root' && attr(n, 'data-pulse-ready') !== undefined)).toBe(true)
+    let pt = await centerOf(cdp, (await find(name))!)
+    await expect.poll(async () => {
+      const next = await centerOf(cdp, (await find(name))!, false)
+      const difference = Math.max(Math.abs(pt.x - next.x), Math.abs(pt.y - next.y))
+      pt = next
+      return difference
+    }, { intervals: [150] }).toBeLessThan(0.5)
+    await page.mouse.click(pt.x, pt.y)
+  }
+  await click('pulse-moment-row-button')
+  await expect.poll(async () => !!await find('pulse-sel-clip')).toBe(true)
+  await page.waitForTimeout(500)
+  // Give Playwright a target before first navigation. Otherwise tabs.create
+  // can reach the real host before the fixture route attaches.
+  await extension.serviceWorker.evaluate(() => {
+    const create = chrome.tabs.create.bind(chrome.tabs)
+    chrome.tabs.create = (async (properties: chrome.tabs.CreateProperties) => {
+      const tab = await create({ url: 'about:blank' })
+      await new Promise(resolve => setTimeout(resolve, 500))
+      return chrome.tabs.update(tab.id!, { url: properties.url })
+    }) as typeof chrome.tabs.create
+  })
+  // An unrelated script can keep the document loading while the player runs.
+  // If the handoff waits for idle, playback may already have passed the target.
+  const slow = from === 'slow replay'
+  let release = () => {}
+  const blocked = new Promise<void>(resolve => { release = resolve })
+  if (slow) await context.route('https://www.twitch.tv/fixture-late.js', async route => {
+    await blocked
+    await route.fulfill({ contentType: 'text/javascript', body: '' })
+  })
+  await context.route('https://www.twitch.tv/videos/**', route => route.fulfill({
+    contentType: 'text/html', body: '<div class="video-player"><video id="vod-video" width="640" height="360"></video></div>'
+      + (slow ? '<script src="/fixture-late.js"></script>' : ''),
+  }))
+  const opened = context.waitForEvent('page', { timeout: 9000 })
+  await click('pulse-sel-clip')
+  const replay = await opened
+  await expect(replay).toHaveURL('https://www.twitch.tv/videos/2806037629?t=30m0s')
+  // Use the extension's isolated world for media properties. Page-world
+  // getters on HTMLVideoElement are invisible to real content scripts.
+  const player = async () => {
+    await expect(replay.locator('#vod-video')).toHaveCount(1)
+    await extension.serviceWorker.evaluate(async () => {
+      const [tab] = await chrome.tabs.query({ url: 'https://www.twitch.tv/videos/2806037629?t=30m0s' })
+      if (!tab?.id) throw new Error('Fixture tab missing')
+      await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: 'ISOLATED', injectImmediately: true, func: () => {
+        const v = document.querySelector<HTMLVideoElement>('#vod-video')!
+        v.parentElement!.classList.add('video-player')
+        Object.defineProperties(v, {
+          duration: { get: () => 4500 }, readyState: { get: () => 4 }, currentTime: { get: () => Number(v.dataset.at || 0) },
+        })
+        const stale = document.createElement('button')
+        stale.hidden = true
+        stale.setAttribute('data-a-target', 'player-clip-button')
+        stale.onclick = () => { v.dataset.presses = 'stale' }
+        const unrelated = document.createElement('button')
+        unrelated.setAttribute('aria-label', 'Clip settings')
+        unrelated.onclick = () => { v.dataset.presses = 'wrong' }
+        const collapsed = stale.cloneNode() as HTMLButtonElement
+        collapsed.hidden = false
+        collapsed.style.cssText = 'width:30px;height:0;padding:0;min-height:0;border:0;overflow:hidden'
+        collapsed.onclick = () => { v.dataset.presses = 'collapsed' }
+        v.parentElement!.append(stale, unrelated, collapsed)
+        const button = document.createElement('button')
+        button.setAttribute('aria-label', 'Clip (alt+x)')
+        button.textContent = 'Clip'
+        button.disabled = true
+        button.onclick = () => {
+          v.dataset.presses = (v.dataset.presses || '') + v.currentTime + ','
+          const dialog = document.createElement('div')
+          dialog.className = 'react-draggable'
+          dialog.style.cssText = 'position:absolute;left:10px;top:20px;width:400px;height:250px'
+          const title = document.createElement('input')
+          title.placeholder = 'Add a title (required)'
+          dialog.append(title)
+          if (v.hasAttribute('data-late-editor')) setTimeout(() => document.body.append(dialog), 5500)
+          else document.body.append(dialog)
+        }
+        v.parentElement!.append(button)
+      } })
+    })
+  }
+  await player()
+  const clicks = () => replay.locator('#vod-video').getAttribute('data-presses')
+  await replay.waitForTimeout(800)
+  expect(await clicks()).toBeNull()
+  await replay.locator('#vod-video').evaluate(v => v.setAttribute('data-at', '1800'))
+  try {
+    await expect(replay.getByRole('status').filter({ hasText: '0:30:00' })).toBeAttached({ timeout: 5000 })
+    if (slow) expect(await replay.evaluate(() => document.readyState)).toBe('loading')
+  } finally {
+    release()
+  }
+  // Hold the real control disabled until the handoff has observed the correct time.
+  await replay.waitForTimeout(450)
+  if (slow) await replay.locator('#vod-video').evaluate(v => v.setAttribute('data-late-editor', ''))
+  expect(await clicks()).toBeNull()
+  await replay.getByRole('button', { name: 'Clip (alt+x)' }).evaluate(el => { (el as HTMLButtonElement).disabled = false })
+  await expect.poll(clicks).toBe('1800,')
+  const editor = replay.locator('.react-draggable')
+  await expect(editor).toHaveAttribute('popover', 'manual')
+  await expect.poll(() => editor.evaluate(el => {
+    const b = el.getBoundingClientRect()
+    return Math.max(Math.abs(b.x + b.width / 2 - innerWidth / 2), Math.abs(b.y + b.height / 2 - innerHeight / 2))
+  })).toBeLessThanOrEqual(1)
+  expect(await clicks()).toBe('1800,')
+  await replay.reload()
+  await player()
+  await replay.getByRole('button', { name: 'Clip (alt+x)' }).evaluate(el => { (el as HTMLButtonElement).disabled = false })
+  await replay.locator('#vod-video').evaluate(v => v.setAttribute('data-at', '1800'))
+  await replay.waitForTimeout(850)
+  expect(await clicks()).toBeNull()
+  await expect(editor).toHaveCount(0)
+})
+}
+
+test('replay keeps the target, legend, reaction counts, hover and actions usable in narrow sidebars', async ({ extension, prepare }) => {
+  const { context, page } = extension
+  await prepare({ scenario: 'vod-ready', twitchKind: 'vod', storage: { overlayPlacement: 'sidebar', sidebarTab: 'pulse', overlayMode: 'expanded' } })
+  const topEmotes = Array.from({ length: 7 }, (_, i) => ({
+    name: 'Wave' + i, count: 36 - i, id: String(101 + i), provider: 'twitch',
+    imageUrl: 'https://static-cdn.jtvnw.net/emoticons/v2/' + (101 + i) + '/default/dark/1.0',
+  }))
+  await context.route('https://static-cdn.jtvnw.net/emoticons/v2/**', route => route.fulfill({
+    contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="#00e1d2"/></svg>',
+  }))
+  await context.route('https://api.streampulse.stream/v1/extension/pulse/vods/**', route => route.fulfill({ json: {
+    mode: 'vod', vodId: '2806037629', channelLogin: 'fixturechan', channelDisplayName: 'fixturechan', title: 'Sample replay',
+    streamId: 'stream-fixture-prev', startedAt: '2026-07-10T12:00:00.000Z', durationSeconds: 10800,
+    coverageStatus: 'ready', coverageMessage: 'Replay ready', fullAnalyticsUrl: 'https://streampulse.stream/analytics',
+    timeline: { bucketSeconds: 60, points: Array.from({ length: 180 }, (_, i) => ({
+      offsetSeconds: i * 60, chatPerMin: 55, emotesPerMin: i === 90 ? 255 : 5, viewers: 500 + i,
+      topEmotes: i === 90 ? topEmotes.slice(0, 3) : [],
+    })) },
+    topMoments: [{ offsetSeconds: 5400, label: 'Emote spike', reason: 'seventv_spike', score: 92, chatPerMin: 55,
+      emotesPerMin: 255, topEmotes: topEmotes.slice(0, 6) }],
+    games: [{ gameName: 'Just Chatting', offsetSeconds: 0, durationSeconds: 10800 }], topEmotes,
+  } }))
+  await page.setViewportSize({ width: 1440, height: 1300 })
+  await openTwitchVod(page)
+  const cdp = await context.newCDPSession(page)
+  const find = async (name: string) => (await tree(cdp)).find(n => hasClass(n, name))
+  const rect = async (n: DomNode) => {
+    // Later DOM.getDocument snapshots renumber the front-end node ids.
+    const { model } = await cdp.send('DOM.getBoxModel', { backendNodeId: n.backendNodeId })
+    const [left, top, right, , , bottom] = model.border
+    return { left, top, right, bottom }
+  }
+  await expect.poll(async () => !!await find('pulse-next-t'), { timeout: 16000 }).toBe(true)
+  const setWidth = async (px: number) => {
+    await page.evaluate(px => {
+      const column = document.querySelector<HTMLElement>('.channel-root__right-column')!
+      column.style.width = column.style.minWidth = px + 'px'
+      column.querySelector<HTMLElement>('[data-test-selector="chat-room-component-layout"]')!.style.minWidth = '0'
+    }, px)
+    await page.waitForTimeout(400)
+  }
+  const inside = async (outer: DomNode, inner: DomNode) => {
+    const [a, b] = await Promise.all([rect(outer), rect(inner)])
+    expect(b.left).toBeGreaterThanOrEqual(a.left - 1)
+    expect(b.right).toBeLessThanOrEqual(a.right + 1)
+    expect(b.top).toBeGreaterThanOrEqual(a.top - 1)
+    expect(b.bottom).toBeLessThanOrEqual(a.bottom + 1)
+  }
+  const widths = [340, 272, 260, 218]
+  for (const w of widths) {
+    await setWidth(w)
+    const next = (await find('pulse-next-t'))!
+    expect(textOf(next)).toMatch(/Next moment 1:29:55/)
+    await inside(next, flatten(next).find(n => n.nodeName === 'B')!)
+    const keys = (await tree(cdp)).filter(n => hasClass(n, 'pulse-lgk'))
+    expect(keys).toHaveLength(3)
+    for (const key of keys) await inside((await find('pulse-lg-k'))!, key)
+    const section = (await tree(cdp)).find(n => hasClass(n, 'pulse-section-card') && flatten(n).some(c => hasClass(c, 'pulse-tm-controls')))!
+    await inside(section, (await find('pulse-my-moments-link'))!)
+  }
+  const row = (await find('pulse-moment-row-button'))!
+  const pt = await centerOf(cdp, row)
+  await page.mouse.click(pt.x, pt.y)
+  await expect.poll(async () => !!await find('pulse-sel-clip')).toBe(true)
+  for (const w of widths) {
+    await setWidth(w)
+    const card = (await find('pulse-sel'))!
+    const rows = flatten(card).filter(n => hasClass(n, 'pulse-sel-item'))
+    // The card lists the minute's top 3 (held pick, 14 Dec); the minute itself carries 6.
+    expect(rows.map(n => attr(n, 'data-emote-name'))).toEqual(topEmotes.slice(0, 3).map(e => e.name))
+    for (const row of rows) await inside(card, row)
+    for (const name of ['pulse-sel-clip', 'pulse-sel-primary', 'pulse-card-bookmark']) await inside(card, (await find(name))!)
+    const close = await find('pulse-sel-close'), caption = await find('pmf-chip')
+    if (close && caption) expect((await rect(caption)).right).toBeLessThanOrEqual((await rect(close)).left)
+  }
+  const wrap = flatten((await find('pulse-sel-item'))!).find(n => hasClass(n, 'pulse-emote-hover-wrap'))!
+  const p = await centerOf(cdp, wrap)
+  await page.mouse.move(p.x, p.y)
+  await expect.poll(async () => (await tree(cdp)).some(n => attr(n, 'data-tooltip-open') === 'true')).toBe(true)
+  const tip = (await tree(cdp)).find(n => attr(n, 'data-emote-tooltip') === 'true' && attr(n, 'aria-hidden') === 'false')!
+  expect(textOf(tip)).toContain('Wave0')
+  expect(textOf(tip)).toContain('36 uses')
 })

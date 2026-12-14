@@ -211,23 +211,47 @@ describe('Seen in chat list scheduling', () => {
     expect(h.fetch).toHaveBeenCalledTimes(2)
   })
 
+  it('says when someone on the list has a name effect, so the effects setting shows only then', async () => {
+    const h = harness({ respond: () => ({ status: 200, body: list([...ENTRIES, ['77777777', 'flare_fan', 1, 0, 0, 1]]) }) })
+    const store = h.make()
+    await store.ask()
+    expect(await store.status()).toEqual({ listReceived: true, keysPinned: true, nameEffects: true })
+    // A 6-field entry of your own still confirms against a list that carries it.
+    await store.patchOwn({ kind: 'on', entry: ['77777777', 'flare_fan', 1, 0, 0], at: (NOW_S - 120) * 1000 })
+    await store.status()
+    expect(h.stored.own).toBeUndefined()
+  })
+
+  it('names your own name effect from the signed list for the In chat tab, and none once you are off it', async () => {
+    const h = harness({ respond: () => ({ status: 200, body: list([...ENTRIES, ['77777777', 'flare_fan', 1, 0, 0, 3]]) }) })
+    const store = h.make()
+    await store.ask()
+    expect(await store.ownEffect('flare_fan')).toBe(3)
+    expect(await store.ownEffect('somelogin')).toBe(0)
+    expect(await store.ownEffect('nobody_here')).toBe(0)
+    expect(await store.ownEffect(undefined)).toBe(0)
+    // Your own opt-out hides your entry, and its effect with it.
+    await store.patchOwn({ kind: 'off', id: '77777777', login: 'flare_fan', at: NOW_S * 1000 })
+    expect(await store.ownEffect('flare_fan')).toBe(0)
+  })
+
   it('after the 404 kill switch the feature is no longer called live: the perk, offer and viewer settings go', async () => {
     const h = harness()
     const store = h.make()
     await store.ask()
-    expect(await store.status()).toEqual({ listReceived: true, keysPinned: true })
+    expect(await store.status()).toEqual({ listReceived: true, keysPinned: true, nameEffects: false })
     h.advance(2 * 3600_000)
     h.setRespond(() => ({ status: 404, body: '{"error":"not_found"}' }))
     await store.refresh()
-    expect(await store.status()).toEqual({ listReceived: false, keysPinned: true })
+    expect(await store.status()).toEqual({ listReceived: false, keysPinned: true, nameEffects: false })
     expect(h.stored.received).toBe(false)
     // A new worker reads the same from storage.
-    expect(await h.make().status()).toEqual({ listReceived: false, keysPinned: true })
+    expect(await h.make().status()).toEqual({ listReceived: false, keysPinned: true, nameEffects: false })
     // Switched back on: the next verified list makes it live again.
     h.advance(CHAT_BADGE_NOT_FOUND_MS + 1)
     h.setRespond(() => ({ status: 200, body: list(ENTRIES, { seq: NOW_S }) }))
     await store.refresh()
-    expect(await store.status()).toEqual({ listReceived: true, keysPinned: true })
+    expect(await store.status()).toEqual({ listReceived: true, keysPinned: true, nameEffects: false })
   })
 
   it('keeps a local opt-out through a kill switch and stale list after restart', async () => {
@@ -254,12 +278,12 @@ describe('Seen in chat list scheduling', () => {
     failing.advance(CHAT_BADGE_REFRESH_MS + 1)
     await store.refresh()
     failing.advance(37 * 3600_000)
-    expect(await store.status()).toEqual({ listReceived: false, keysPinned: true })
+    expect(await store.status()).toEqual({ listReceived: false, keysPinned: true, nameEffects: false })
     // No Twitch tab for two days: nothing was tried, so the settings stay.
     const idle = harness()
     await idle.make().ask()
     idle.advance(48 * 3600_000)
-    expect(await idle.make().status()).toEqual({ listReceived: true, keysPinned: true })
+    expect(await idle.make().status()).toEqual({ listReceived: true, keysPinned: true, nameEffects: false })
   })
 
   it('stores and echoes only the ETag computed from the verified body, never one a relay made up', async () => {
@@ -293,7 +317,7 @@ describe('Seen in chat list scheduling', () => {
         now: () => NOW_S * 1000, read: async () => stored, write: async value => { stored = value }, enabled: async () => true,
       })
       await store.ask()
-      expect(await store.status()).toEqual({ listReceived: false, keysPinned: false })
+      expect(await store.status()).toEqual({ listReceived: false, keysPinned: false, nameEffects: false })
     }
   })
 
@@ -465,7 +489,7 @@ describe('Seen in chat list scheduling', () => {
     const h = harness({ respond: () => ({ status: 200, body: list([]) }) })
     const store = h.make()
     expect(await store.ask()).toEqual({ type: 'CHAT_BADGES', off: true })
-    expect(await store.status()).toEqual({ listReceived: true, keysPinned: true })
+    expect(await store.status()).toEqual({ listReceived: true, keysPinned: true, nameEffects: false })
     await store.patchOwn({ kind: 'on', entry: ['55555555', 'me_myself', 1, 1, 2], at: NOW_S * 1000 })
     expect(await store.wanted()).toBe(true)
   })

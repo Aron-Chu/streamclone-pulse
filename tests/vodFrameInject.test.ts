@@ -126,8 +126,9 @@ let fetched: string[] = []
 let ranges: string[] = []
 let pulled = 0
 
-function twitch(options: { variants?: string; segments?: number; ended?: boolean; token?: boolean; mp4?: boolean; ignoreRange?: boolean } = {}) {
+function twitch(options: { variants?: string; segments?: number; ended?: boolean; token?: boolean; mp4?: boolean; ignoreRange?: boolean; tamper?: (data: Uint8Array) => void } = {}) {
   const data = options.mp4 ? mp4Segment(10 * FPS, FPS / 2, FPS) : segment(10 * FPS, FPS / 2)
+  options.tamper?.(data)
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     fetched.push(url)
     if (url === 'https://gql.twitch.tv/gql') {
@@ -238,6 +239,23 @@ describe('vodFrameInPage', () => {
 
     await vodFrameInPage('2906185988', 41, 160)
     expect(fetched.filter(url => url.endsWith('init-0.mp4'))).toHaveLength(1)
+  })
+
+  it('holds a trun sample count to what its box can hold, so a crafted count cannot freeze the tab', async () => {
+    let tampered = 0
+    twitch({ mp4: true, tamper: data => {
+      // The video runs: a trun with data offset + sample sizes (flags 0x201) and FPS samples. Each claims 4 billion.
+      for (let o = 0; o + 16 <= data.length; o++) {
+        if (String.fromCharCode(data[o]!, data[o + 1]!, data[o + 2]!, data[o + 3]!) !== 'trun') continue
+        if (data[o + 6] !== 2 || data[o + 7] !== 1 || data[o + 11] !== FPS) continue
+        data.set([0xff, 0xff, 0xff, 0xf0], o + 8)
+        tampered++
+      }
+    } })
+    expect(tampered).toBeGreaterThan(0)
+    const frame = await vodFrameInPage('2906185988', 20.6, 160)
+    expect(frame).toEqual({ image: 'data:image/jpeg;base64,/9j/2Q==', width: 284, height: 160, at: 20.6 })
+    expect(decoded).toHaveLength(15)
   })
 
   it('asks for 360p for a card, and never reads a rendition taller than 480p', async () => {

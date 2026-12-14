@@ -14,6 +14,20 @@ function section(testId: string): string {
 }
 
 describe('Privacy: feedback form', () => {
+  it('distinguishes optional extension reports from website support cases', () => {
+    render(<MemoryRouter><Privacy /></MemoryRouter>)
+    const report = section('privacy-extension-feedback').replace(/\s+/g, ' ')
+    expect(screen.getByRole('heading', { name: 'Extension feedback' }).id).toBe('extension-feedback')
+    expect(report).toContain('your message, category, area and a random request ID')
+    expect(report).toContain('choose to include your reply email or technical details')
+    expect(report).toContain('extension version, browser family and operating system family')
+    expect(report).toContain('IP address to limit repeated submissions')
+    expect(report).toContain('through Resend to the StreamPulse team inbox')
+    expect(report).toContain('no website support case or Discord post')
+    expect(report).toContain('may retain copies')
+    expect(report).toContain('privacy@streampulse.stream')
+  })
+
   it('has a Feedback form section that the form can link to', () => {
     render(<MemoryRouter><Privacy /></MemoryRouter>)
     const block = screen.getByTestId('privacy-feedback')

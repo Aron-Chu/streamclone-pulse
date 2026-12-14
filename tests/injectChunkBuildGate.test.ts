@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { injectChunk, packagedBuildMatches, readPackagedBuildId } from '../src/background/injectChunk.ts'
+import { BUILD_CHANGED_NOTE, injectChunk, packagedBuildMatches, readPackagedBuildId } from '../src/background/injectChunk.ts'
+import { onContextInvalidated, sendBackgroundMessage } from '../src/content/bridge.ts'
+import { buildChange } from '../src/shared/backgroundResponse.ts'
+import { askForHostedChunk } from '../src/ui/hostedChunk.ts'
 
 /**
  * Chrome keeps a loaded unpacked extension's worker and content/twitch.js until
@@ -77,9 +80,9 @@ describe('injectChunk across builds', () => {
     expect(executeScript).toHaveBeenCalledOnce()
   })
 
-  it('injects nothing and reports false when the folder holds another build', async () => {
+  it("injects nothing and reports 'stale' when the folder holds another build", async () => {
     const executeScript = vi.fn().mockResolvedValue([{ result: undefined }])
-    expect(await injectChunk({ executeScript }, sender, 'content/recap.js', async () => false)).toBe(false)
+    expect(await injectChunk({ executeScript }, sender, 'content/recap.js', async () => false)).toBe('stale')
     expect(executeScript).not.toHaveBeenCalled()
   })
 
@@ -88,5 +91,30 @@ describe('injectChunk across builds', () => {
     const executeScript = vi.fn()
     expect(await injectChunk({ executeScript }, { id: 'ext' }, 'content/recap.js', buildMatches)).toBe(false)
     expect(buildMatches).not.toHaveBeenCalled()
+  })
+})
+
+describe('the panel after a refusal across builds', () => {
+  const reply = (answer: object) => vi.stubGlobal('chrome', { runtime: { id: 'ext', sendMessage: vi.fn(async () => answer) } })
+  afterEach(() => { delete buildChange.note })
+
+  it("keeps the worker's refusal local to the chunk and continues live requests", async () => {
+    const listener = vi.fn()
+    onContextInvalidated(listener)
+    reply({ type: 'RECAP_SCRIPT', ok: false, buildNote: BUILD_CHANGED_NOTE })
+    await askForHostedChunk('RECAP_SCRIPT')
+    reply({ type: 'PULSE', ok: true })
+    expect(await sendBackgroundMessage({ type: 'GET_PULSE', login: 'fixturechan', watch: false })).toMatchObject({ ok: true })
+    expect(listener).not.toHaveBeenCalled()
+    expect(buildChange.note).toBe('Reload StreamPulse in your extensions page, then this tab.')
+  })
+
+  it('stays put after a plain failed injection', async () => {
+    const listener = vi.fn()
+    onContextInvalidated(listener)
+    reply({ type: 'RECAP_SCRIPT', ok: false })
+    await askForHostedChunk('RECAP_SCRIPT')
+    expect(listener).not.toHaveBeenCalled()
+    expect(buildChange.note).toBeUndefined()
   })
 })

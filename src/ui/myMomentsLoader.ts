@@ -1,3 +1,4 @@
+import { FeedbackButton } from './FeedbackButton.tsx'
 import * as react from 'react'
 import * as jsx from 'react/jsx-runtime'
 import { sendBackgroundMessage } from '../content/bridge.ts'
@@ -6,7 +7,7 @@ import { hostedChunkLoader } from './hostedChunk.ts'
 
 /** What content/my-moments.js takes from this content script (src/shared/myMomentsContract.ts). */
 export function myMomentsHost(): MyMomentsHost {
-  return { react, jsx, send: sendBackgroundMessage }
+  return { react, jsx, feedback: FeedbackButton, send: sendBackgroundMessage }
 }
 
 /**

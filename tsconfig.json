@@ -11,7 +11,8 @@
     "noEmit": true,
     "ignoreDeprecations": "6.0",
     "types": ["chrome", "vite/client"],
-    "baseUrl": "."
+    "baseUrl": ".",
+    "paths": { "@streampulse/pulse-core": ["packages/pulse-core/dist/index.d.ts"] }
   },
   "include": ["src"],
   "exclude": [

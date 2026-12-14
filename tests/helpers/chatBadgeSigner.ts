@@ -20,7 +20,7 @@ export function publicKeyFor(seed: Buffer = TEST_SEED): string {
   return Buffer.from(spki.subarray(spki.length - 32)).toString('base64url')
 }
 
-export type Entry = [string, string, number, number, number]
+export type Entry = [string, string, number, number, number, number?]
 
 export function makeDoc(entries: Entry[], options: { env?: string; seq?: number; iat?: number; exp?: number } = {}): string {
   const iat = options.iat ?? Math.floor(Date.now() / 1000)
