@@ -75,12 +75,26 @@ afterEach(() => {
 })
 
 describe('layout v2 off', () => {
-  it('keeps the shipped ring and glow, with no ring layer and no pick motion', () => {
+  it('keeps the shipped ring and glow with no ring layer; a pick replays only the card\'s minute (★4A, 14 Dec)', () => {
     render(strip({ layoutV2: false }))
     fireEvent.click(card(2))
     expect(card(2).classList.contains('lk')).toBe(true)
     expect(card(2).querySelectorAll('[data-moment-row-pop]')).toHaveLength(1)
     expect(document.querySelector('[data-moment-pick-ring]')).toBeNull()
+    // the card's minute replays; no ring settle, no rank pop and no row motion (those are v2's)
+    expect(moving()).toEqual([card(2)])
+    expect(card(2).hasAttribute('data-pick-replay')).toBe(true)
+    expect(card(2).hasAttribute('data-pick-fx')).toBe(false)
+  })
+
+  it('replays the card when its row is picked, and never under reduced motion (★4A)', () => {
+    render(strip({ layoutV2: false }))
+    fireEvent.click(orderRow(3))
+    expect(moving()).toEqual([card(3)])
+    cleanup()
+    motion.enabled = false
+    render(strip({ layoutV2: false }))
+    fireEvent.click(card(2))
     expect(moving()).toHaveLength(0)
   })
 })

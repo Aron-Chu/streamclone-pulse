@@ -36,8 +36,9 @@ function barBottom(): number {
  * `spikes` and `shares`: the conveyor's colour and its card (the Mix, 11-22); a click on an emote opens it in Top emotes, locked.
  * `platformSwitch`: the All / Twitch / Kick switch, only while the hub has Kick rows; the scope line then counts both
  * platforms' tracked channels (`kickPoolSize`) and the switch sits at its end (board pick 2C, 8 Dec).
+ * `staleAt`: the numbers are past the 3-minute live rule, so the scope line names their minute, not "live" (14 Dec, call 4A).
  */
-export function HubV5Hero({ live, poolSize, kickPoolSize = 0, platformSwitch, points = NO_POINTS, animated, foot, games, emotes, waiting = false, spikes, shares }: { live: readonly HubLiveChannel[]; poolSize: number; kickPoolSize?: number; platformSwitch?: ReactNode; points?: readonly HubActivityPoint[]; animated?: ReadonlySet<string>; foot?: ReactNode; games?: readonly HubSearchGame[]; emotes?: readonly HubSearchEmote[]; waiting?: boolean; spikes?: ReadonlyMap<string, ConveyorSpike>; shares?: ConveyorShares | null }) {
+export function HubV5Hero({ live, poolSize, kickPoolSize = 0, platformSwitch, points = NO_POINTS, animated, foot, games, emotes, waiting = false, staleAt, spikes, shares }: { live: readonly HubLiveChannel[]; poolSize: number; kickPoolSize?: number; platformSwitch?: ReactNode; points?: readonly HubActivityPoint[]; animated?: ReadonlySet<string>; foot?: ReactNode; games?: readonly HubSearchGame[]; emotes?: readonly HubSearchEmote[]; waiting?: boolean; staleAt?: string; spikes?: ReadonlyMap<string, ConveyorSpike>; shares?: ConveyorShares | null }) {
   const store = useHubV5SearchStore()
   const openEmote = useCallback((name: string) => store.actions.emote?.(name), [store])
   const mastRef = useRef<HTMLElement>(null)
@@ -46,6 +47,7 @@ export function HubV5Hero({ live, poolSize, kickPoolSize = 0, platformSwitch, po
   const tryRef = useRef<HTMLParagraphElement>(null)
   const getRef = useRef<HTMLDivElement>(null)
   const footRef = useRef<HTMLDivElement>(null)
+  const tracked = staleAt ? `channels tracked as of ${staleAt}` : 'live channels tracked'
   const conveyorRefs = useMemo<HubV5ConveyorRefs>(
     () => ({ mast: mastRef, title: titleRef, field: fieldRef, tryRow: tryRef, getRow: getRef, foot: footRef }),
     [],
@@ -112,9 +114,10 @@ export function HubV5Hero({ live, poolSize, kickPoolSize = 0, platformSwitch, po
       <HubV5CameFrom onDismiss={() => titleRef.current?.focus()} />
       {/* tabIndex -1: where focus lands when the came-from note above is closed */}
       <h1 className="hv5-hero-h" ref={titleRef} tabIndex={-1}>Find your streamer</h1>
-      <p className="hv5-hero-sub">{platformSwitch ? 'Search Twitch channels and games. The platform filter changes Busiest now.' : 'Chat, emotes and top moments for the Twitch channels we track, minute by minute.'}</p>
+      {/* F4 (12-12): the product line stays when the platform switch is on; the field names the one platform search covers. */}
+      <p className="hv5-hero-sub">Chat, emotes and top moments for the Twitch channels we track, minute by minute.</p>
       <div className="hv5-hero-field" ref={fieldRef}>
-        <HubV5SearchBox live={live} variant="hero" games={games} emotes={emotes} />
+        <HubV5SearchBox live={live} variant="hero" games={games} emotes={emotes} platform={platformSwitch ? 'Twitch' : undefined} />
       </div>
       {/* What you get, under the search, which stays first (Aron's C1 pick, 10-21; the scene is direction A of the 11-01 board). */}
       <HubV5Promo ref={getRef} />
@@ -142,10 +145,10 @@ export function HubV5Hero({ live, poolSize, kickPoolSize = 0, platformSwitch, po
         {/* The hub's one channel count (B1, 11-11): every list below says what it shows of it. */}
         {platformSwitch ? (
           <div className="hv5-scope-row">
-            <p className="hv5-scope">{formatHubInt(poolSize + kickPoolSize)} live channels tracked · not all of Twitch or Kick</p>
+            <p className="hv5-scope">{formatHubInt(poolSize + kickPoolSize)} {tracked} · not all of Twitch or Kick</p>
             {platformSwitch}
           </div>
-        ) : poolSize > 0 ? <p className="hv5-scope">{formatHubInt(poolSize)} live channels tracked · not all of Twitch</p>
+        ) : poolSize > 0 ? <p className="hv5-scope">{formatHubInt(poolSize)} {tracked} · not all of Twitch</p>
           // The same line without its number, unseen, so it wraps as the real one will.
           : waiting ? <p className="hv5-scope" data-wait="" aria-hidden="true">The live channels tracked · not all of Twitch</p>
             : null}

@@ -59,37 +59,38 @@
   [data-session-layout="v2"] .ssr-ord-r[data-pick-fx] .ssr-ord-dot { animation: sspk-dot 420ms cubic-bezier(.16, 1, .3, 1); }
   [data-session-layout="v2"] .ssr-ord-r[data-pick-replay] .ssr-tok-img { animation: sspk-bump 360ms cubic-bezier(.16, 1, .3, 1) 120ms; }
 
-  /* a pick in the rail: the card's minute replays (its first load is 900 ms of line; this is 560 ms) */
-  [data-session-layout="v2"] .ssr-rc[data-pick-replay] .msc-picture[data-animate] .msc-draw {
+  /* a pick in the rail: the card's minute replays (its first load is 900 ms of line; this is 560 ms). ★4A (session
+     motion board 14 Dec): these replay rules run on today's layout too (MomentReel `replayOnPick`), unscoped */
+  .ssr-rc[data-pick-replay] .msc-picture[data-animate] .msc-draw {
     animation: sspk-draw 560ms cubic-bezier(.33, 0, .2, 1) both;
   }
-  [data-session-layout="v2"] .ssr-rc[data-pick-replay] .msc-picture[data-animate] .msc-area {
+  .ssr-rc[data-pick-replay] .msc-picture[data-animate] .msc-area {
     animation: sspk-fade 420ms ease-out 160ms both;
   }
   /* the bars rise outward from the moment, as on the first load, at 60 % of its stagger */
-  [data-session-layout="v2"] .ssr-rc[data-pick-replay] .msc-picture[data-animate] .msc-bars rect {
+  .ssr-rc[data-pick-replay] .msc-picture[data-animate] .msc-bars rect {
     transform-box: fill-box;
     transform-origin: 50% 100%;
     animation: sspk-grow 300ms cubic-bezier(.16, 1, .3, 1) both;
     animation-delay: calc(120ms + var(--msc-delay, 0ms) * .6);
   }
-  [data-session-layout="v2"] .ssr-rc[data-pick-replay] .msc-picture[data-animate] .msc-dot {
+  .ssr-rc[data-pick-replay] .msc-picture[data-animate] .msc-dot {
     transform-box: fill-box;
     transform-origin: center;
     animation: sspk-pop 320ms cubic-bezier(.16, 1, .3, 1) 380ms both;
   }
-  [data-session-layout="v2"] .ssr-rc[data-pick-replay] .msc-picture[data-animate] .msc-ping {
+  .ssr-rc[data-pick-replay] .msc-picture[data-animate] .msc-ping {
     transform-box: fill-box;
     transform-origin: center;
     animation: sspk-ping 760ms ease-out 380ms both;
   }
-  [data-session-layout="v2"] .ssr-rc[data-pick-replay] .msc-picture[data-animate] .msc-emote {
+  .ssr-rc[data-pick-replay] .msc-picture[data-animate] .msc-emote {
     animation: sspk-drop 380ms cubic-bezier(.16, 1, .3, 1) 440ms both;
   }
   /* #2 and #3 hold their emote beside the dot, and their first load fades it in there: so does the replay */
-  [data-session-layout="v2"] .ssr-rc--sm[data-pick-replay] .msc-picture[data-animate] .msc-emote { animation-name: sspk-fade; }
+  .ssr-rc--sm[data-pick-replay] .msc-picture[data-animate] .msc-emote { animation-name: sspk-fade; }
   /* a card with no minutes to draw shows its emotes: they rise again */
-  [data-session-layout="v2"] .ssr-rc[data-pick-replay] .msc-picture[data-animate][data-picture='emotes'] .msc-emotes > span {
+  .ssr-rc[data-pick-replay] .msc-picture[data-animate][data-picture='emotes'] .msc-emotes > span {
     animation: sspk-rise 260ms cubic-bezier(.16, 1, .3, 1) both;
     animation-delay: calc(var(--msc-i, 0) * 36ms);
   }

@@ -30,85 +30,10 @@
   margin-top: 24px;
   border-top: 1px solid var(--sp-line-strong);
 }
-/* the tab and Hide exist only beside the graph */
-.hub-v5 .hw-stage .hw-tab,
-.hub-v5 .hw-wire .hw-hide { display: none; }
 @media (min-width: 1200px) {
-  /* folded (call 49): the graph takes the full width, the wire hangs on its right edge as a tab */
-  .hub-v5 .hw-stage { grid-template-columns: minmax(0, 1fr) 44px; column-gap: 12px; align-items: start; }
-  .hub-v5 .hw-stage:not([data-wire-open]) > .hw-wire { display: none; }
-  .hub-v5 .hw-stage:not([data-wire-open]) > .hw-tab { display: flex; }
-  /* open: beside the graph, as before */
-  .hub-v5 .hw-stage[data-wire-open] { grid-template-columns: minmax(0, 1fr) 372px; column-gap: 0; }
+  .hub-v5 .hw-stage { grid-template-columns: minmax(0, 1fr) 372px; column-gap: 0; align-items: start; }
   .hub-v5 .hw-wire { margin-top: 16px; border-top: 0; border-left: 1px solid var(--sp-line); }
-  .hub-v5 .hw-wire .hw-hide { display: inline-flex; }
 }
-
-/* ---------- the tab ---------- */
-.hub-v5 .hw-tab {
-  position: sticky;
-  top: 96px;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  width: 44px;
-  margin: 16px 0 0;
-  padding: 14px 0 12px;
-  border: 1px solid var(--sp-line-strong);
-  border-radius: 10px;
-  background: var(--sp-surface-2);
-  color: var(--sp-text-2);
-  font: inherit;
-  cursor: pointer;
-}
-.hub-v5 .hw-tab:hover { background: var(--sp-surface-3-hover); color: var(--sp-text-1); }
-.hub-v5 .hw-tab:focus-visible { outline: 2px solid var(--hv5-accent); outline-offset: 2px; }
-.hub-v5 .hw-tab.hw-stale .hv5-fd-dot { background: var(--sp-text-3); }
-.hub-v5 .hw-tab-l {
-  writing-mode: vertical-rl;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1;
-  letter-spacing: 0.01em;
-  white-space: nowrap;
-}
-.hub-v5 .hw-tab-faces { display: flex; flex-direction: column; align-items: center; }
-.hub-v5 .hw-tab-face { display: block; border-radius: 50%; box-shadow: 0 0 0 2px var(--sp-bg); }
-.hub-v5 .hw-tab-face + .hw-tab-face { margin-top: -6px; }
-.hub-v5 .hw-tab-face img, .hub-v5 .hw-tab-face > * { border-radius: 50%; }
-.hub-v5 .hw-tab-n {
-  max-width: 40px;
-  padding: 2px 4px;
-  border-radius: 4px;
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--hv5-accent) 45%, transparent);
-  color: var(--hv5-accent);
-  font: 600 12px/16px var(--sp-font);
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-  overflow-wrap: anywhere;
-}
-@media (min-width: 1200px) and (prefers-reduced-motion: no-preference) {
-  .hub-v5 .hw-tab { transition: background-color 140ms var(--sp-ease), color 140ms var(--sp-ease); }
-  .hub-v5 .hw-tab-n { animation: hw-tab-n 240ms var(--sp-ease); }
-  .hub-v5 .hw-stage[data-wire-open] > .hw-wire { animation: hw-open 220ms cubic-bezier(0.16, 1, 0.3, 1); }
-}
-@keyframes hw-tab-n { from { opacity: 0; transform: scale(0.85); } }
-@keyframes hw-open { from { opacity: 0; transform: translateX(16px); } }
-/* Beside the wire the graph's card is about 1,000 px at 1440, and the readout's fixed columns take 944 of it, so
-   the top emote ran off the card. By the card's own width it drops the top emote, as the tablet readout does
-   (hub-activity-d3.css), and keeps desktop's columns ("≥14,207 emotes/min" needs 183 px). */
-@container hubact (min-width: 870px) and (max-width: 1099px) {
-  .hub-v5[data-hub-wire] .hub-act .lr { grid-template-columns: 128px 190px 190px minmax(0, 1fr); }
-  .hub-v5[data-hub-wire] .hub-act .lr .te { display: none; }
-}
-
-/* the wire's own resets (the hub's resets list its sections by name) */
-.hub-v5 :is(.hw-wire, .hw-big, .hw-strip) :is(*, *::before, *::after) { box-sizing: border-box; }
-.hub-v5 :is(.hw-wire, .hw-strip) :is(h2, p, ol, ul) { margin: 0; }
-.hub-v5 :is(.hw-wire, .hw-big, .hw-strip) img { display: block; }
-.hub-v5 :is(.hw-wire, .hw-big) button { margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; letter-spacing: inherit; cursor: pointer; }
-.hub-v5 :is(.hw-wire, .hw-strip) a { color: var(--hv5-accent); text-decoration: none; }
-.hub-v5 :is(.hw-wire, .hw-strip) a:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 /* ---------- the head ---------- */
 .hub-v5 .hw-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 52px; padding: 10px 16px 6px; }
@@ -127,7 +52,7 @@
 .hub-v5 .hw-head .hw-seg button { height: 26px; padding: 0 8px; }
 /* the "as of" line, Pause at its end */
 .hub-v5 .hw-sub { display: flex; align-items: center; gap: 8px; padding: 0 10px 2px 16px; }
-.hub-v5 .hw-wire :is(.hw-pause, .hw-hide) { flex: none; height: 26px; padding: 0 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.hub-v5 .hw-wire .hw-pause { flex: none; height: 26px; padding: 0 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
 .hub-v5 .hw-wire .hw-pause { margin-left: auto; }
 .hub-v5 .hw-wire .hw-pause[aria-pressed="true"] { color: var(--sp-text-1); box-shadow: inset 0 0 0 1px var(--sp-line-strong); }
 .hub-v5 .hw-asof { min-width: 0; min-height: 16px; font-size: 12px; line-height: 16px; color: var(--sp-text-3); }

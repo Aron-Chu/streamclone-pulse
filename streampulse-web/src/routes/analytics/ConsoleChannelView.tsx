@@ -1,5 +1,6 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
-import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactElement } from 'react'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { jumpToStreamList } from './broadcastListJump'
 import { analyticsReturnPath, broadcastTimelineHref } from '../../lib/momentsNavigation'
 import { fromHubMoment } from '../../lib/discoveryMoments'
 import { handOverMoment, momentPageHref, momentPageWarmth } from '../../lib/momentPageFlag'
@@ -137,6 +138,16 @@ export default function ConsoleChannelView() {
     : { to: '/analytics', label: 'Analytics hub' }
   const returnLabel = !returnTo ? fallbackReturn.label
     : returnView === 'saved' ? 'Saved moments' : returnView === 'history' ? 'Broadcast history' : 'Latest moments'
+  // A session opened without a return path: "All <login> broadcasts" jumps to this page's own list and rings this
+  // stream (14 Dec, call 5A), since /analytics/<login> only opens the latest stream again. Its address stays for a new
+  // tab, and opens when the page has no list to show.
+  const navigate = useNavigate()
+  const jumpToList = !returnTo && fallbackReturn.to !== '/analytics'
+  const fallbackTo = fallbackReturn.to
+  const onAllBroadcasts = useCallback((event: ReactMouseEvent<HTMLAnchorElement>) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !consoleRef.current) return
+    if (jumpToStreamList(consoleRef.current, { motion: motionEnabled, onMiss: () => navigate(fallbackTo) })) event.preventDefault()
+  }, [motionEnabled, navigate, fallbackTo])
 
   useEffect(() => {
     settleThemeFade(consoleRef.current, motionEnabled)
@@ -176,7 +187,12 @@ export default function ConsoleChannelView() {
     >
       <HubBackendSourceBanner />
       <nav className="broadcast-return" aria-label="Broadcast navigation">
-        <Link to={returnTo || fallbackReturn.to} state={returnTo ? { momentsReturn: true } : undefined}>← {returnLabel}</Link>
+        {jumpToList ? (
+          // no "←": it stays on this page; below 1280 px the list is under the chart, so it points down
+          <Link to={fallbackReturn.to} onClick={onAllBroadcasts} data-broadcast-jump="">{returnLabel}<span className="broadcast-return-down" aria-hidden="true"> ↓</span></Link>
+        ) : (
+          <Link to={returnTo || fallbackReturn.to} state={returnTo ? { momentsReturn: true } : undefined}>← {returnLabel}</Link>
+        )}
         {/* d3-v2 session-original: the session page shows only the back link here. */}
         {streamId ? null : <span>{displayChannel} · Broadcasts</span>}
       </nav>

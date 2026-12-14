@@ -60,6 +60,26 @@ export function stageLayout(available: number): StageLayout {
   return { width, height, phone, cam, capLeft, capWidth }
 }
 
+/** The column's chat viewport in the world (besideChat.css .es-vp), and the gap kept under the opening still. */
+const VP_TOP = 60
+const VP_H = 740
+const LINES_FOOT = 10
+const UNDER_STILL_GAP = 8
+
+/**
+ * F10 (12-12): a phone opens on the chat's foot under a still of the stream (besideChat.css, `.es::after`: 16:9 of
+ * the stage's width, at most 36% of its height). The first lines start just under that still, as a fresh Twitch chat
+ * fills from the top, and the stack scrolls from the foot once it reaches it. This is the highest the lines' top may
+ * sit, as a lift from the foot in chat px: the CSS takes min(this, -own height). Null off phones: the foot as before.
+ */
+export function phoneChatLift(layout: StageLayout): number | null {
+  if (!layout.phone) return null
+  const stillH = Math.min((layout.width * 9) / 16, layout.height * 0.36)
+  const [, y, s] = layout.cam.low
+  const top = (stillH - y) / s - VP_TOP + UNDER_STILL_GAP
+  return Math.round(top - (VP_H - LINES_FOOT))
+}
+
 /**
  * The stream's drawing-buffer ratio: sharp at the size the player shows, never above 1.25. The player is at most
  * about 820 CSS px wide on screen, so 1.25 is about 1,175 px across, and the frame's grain hides the rest.

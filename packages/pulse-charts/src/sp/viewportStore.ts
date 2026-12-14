@@ -1,7 +1,8 @@
 /**
  * The viewport store: one rAF loop drives the visual range toward the target.
  * Continuous input (several targets in a row) uses the follower (tau 36 ms);
- * an isolated animated jump uses a 200 ms tween on cubic-bezier(.16,1,.3,1);
+ * an isolated animated jump uses a 200 ms tween on cubic-bezier(.16,1,.3,1)
+ * (or the jump's own tweenMs);
  * { animate: false } and reduced motion jump. Settle fires once, when the
  * visual range has reached the target and held it for one frame.
  * Frames mutate one visual object in place: no allocation per frame.
@@ -42,7 +43,7 @@ export function createSpViewportStore(o: SpViewportStoreOptions): SpViewportStor
   const visual = { ...target }
   const from = { ...target }
   // mode: 0 idle, 1 tween, 2 follow, 3 hold (settle on the next frame)
-  let mode = 0, id = 0, last = 0, t0 = 0, moving = false
+  let mode = 0, id = 0, last = 0, t0 = 0, moving = false, tweenMs = o.tweenMs ?? 200
   // subscribers: target, frame, settle, gesture
   const subs = [0, 1, 2, 3].map(() => new Set<Sub>())
   const sub = (k: number) => (cb: Sub) => (subs[k]!.add(cb), () => void subs[k]!.delete(cb))
@@ -69,7 +70,7 @@ export function createSpViewportStore(o: SpViewportStoreOptions): SpViewportStor
       return
     }
     if (mode === 1) {
-      const k = SP_EASE((t - t0) / (o.tweenMs ?? 200))
+      const k = SP_EASE((t - t0) / tweenMs)
       toward(from, k)
       if (k >= 1) mode = 3
     } else if (mode === 2) {
@@ -100,6 +101,7 @@ export function createSpViewportStore(o: SpViewportStoreOptions): SpViewportStor
       else {
         Object.assign(from, visual)
         t0 = now()
+        tweenMs = opts?.tweenMs ?? o.tweenMs ?? 200
         mode = 1
       }
       if (!id) {

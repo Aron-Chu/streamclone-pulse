@@ -138,7 +138,7 @@ function GameCard({ g, rank, of, pressed, art, avatars, basis }: { g: HubGameSha
   )
 }
 
-export function HubV5Rack({ games, game, onGame, art, avatars, loading, unavailable }: {
+export function HubV5Rack({ games, game, onGame, art, avatars, loading, unavailable, staleAt }: {
   games: HubWhereChatIs
   game: string | null
   onGame: (game: string | null) => void
@@ -148,6 +148,8 @@ export function HubV5Rack({ games, game, onGame, art, avatars, loading, unavaila
   loading?: boolean
   /** The hub request failed: the empty line says so (INT-02). */
   unavailable?: boolean
+  /** The numbers are past the 3-minute live rule: the line names their minute, not "live" (14 Dec, call 4A). */
+  staleAt?: string
 }) {
   // the list's height comes from the grid row (the emote map beside it), never from its rows, so filling it cannot grow it
   const [listEl, setListEl] = useState<HTMLOListElement | null>(null)
@@ -228,7 +230,7 @@ export function HubV5Rack({ games, game, onGame, art, avatars, loading, unavaila
         <h2 id={H_ID}>Where chat is</h2>
         <HubToggletip tip={whereChatIsTip(games, list.length)} label="About Where chat is" />
         {/* the recent average says so (candidate, 10-30) */}
-        <span className="hv5-meta hv5-gm-meta">{games.basis === 'avg_35' ? 'share of chat in the top 500 live channels · recent average' : 'share of chat in the top 500 live channels · last 5 min'}</span>
+        <span className="hv5-meta hv5-gm-meta">{games.basis === 'avg_35' ? 'share of chat in the top 500 live channels · recent average' : staleAt ? `share of chat in the top 500 channels · 5 min to ${staleAt}` : 'share of chat in the top 500 live channels · last 5 min'}</span>
       </div>
       {list.length ? (
         <>

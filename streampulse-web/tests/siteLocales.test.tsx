@@ -4,7 +4,6 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { hubLinkState, pageAlternates, pageLocale, localizedPath, readHubCameFrom, splitLocalePath, SITE_LOCALES, TRANSLATED_PATHS } from '../src/lib/siteLocales'
-import { SiteHeader } from '../src/ui/components/SiteHeader'
 import { SiteFooter } from '../src/ui/components/SiteFooter'
 import { HubV5CameFrom } from '../src/ui/components/hub/v5/HubV5CameFrom'
 import { findLocalizedPage, LOCALIZED_PAGES } from '../src/lib/localizedPageMetadata'
@@ -307,24 +306,6 @@ describe('the Hub note for a visitor from a translated page', () => {
     expect(screen.queryByRole('note')).toBeNull()
     expect(screen.getByTestId('state').textContent).toBe('null')
     expect(onDismiss).toHaveBeenCalledOnce()
-  })
-
-  it('keeps the original guide across footer and header clicks until dismissed', () => {
-    render(
-      <MemoryRouter initialEntries={['/ja/guides/find-twitch-moments']}>
-        <SiteHeader variant="public" mainId="main" />
-        <SiteFooter />
-        <StateProbe />
-      </MemoryRouter>,
-    )
-    fireEvent.click(within(document.querySelector<HTMLElement>('.app-footer__nav')!).getByRole('link', { name: 'Help' }))
-    expect(screen.getByRole('note').textContent).toContain('このページは現在英語のみです。')
-    fireEvent.click(within(document.querySelector<HTMLElement>('.site-header__links')!).getByRole('link', { name: 'Moments' }))
-    const note = screen.getByRole('note')
-    expect(within(note).getByRole('link').getAttribute('href')).toBe('/ja/guides/find-twitch-moments')
-    fireEvent.click(within(note).getByRole('button'))
-    expect(screen.queryByRole('note')).toBeNull()
-    expect(screen.getByTestId('state').textContent).toBe('null')
   })
 
   it('shows nothing on a Hub visit with no language page behind it', () => {

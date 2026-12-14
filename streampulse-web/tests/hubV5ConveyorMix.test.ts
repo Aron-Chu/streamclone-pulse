@@ -87,7 +87,7 @@ describe('conveyorCardWords', () => {
   const shares = { byId: new Map([['twitch|u|LUL', '21%']]), window: '24 h' }
 
   it('says its share, its window and its provider', () => {
-    expect(words(conveyorCardWords(e, undefined, shares))).toBe('LUL · 21% of emote uses, last 24 h · Twitch')
+    expect(words(conveyorCardWords(e, undefined, shares))).toBe('LUL · 21% of counted uses, last 24 h · Twitch')
   })
 
   it('says its live spike instead, in the moment’s own numbers', () => {

@@ -68,7 +68,8 @@ const JUMP = { x: 92, y: 357 }
 /** The pictured player's clock, h:mm:ss through pulse-core (K1, 11-13). */
 const clock = (s: number) => formatMomentOffset(s)
 
-/** The original card's pictures (P2, 10-22), retaken from 0.3.0: Top moments first, as reduced motion keeps it. */
+/** The original card's pictures (P2, 10-22): whole panel pieces (1A, 12-14) cut from the 0.3.0 scene captures, Top moments
+ * first, as reduced motion keeps it. */
 const PANEL_FRAMES = [panelMoments, panelChart, panelCard] as const
 const PANEL_FRAME_MS = 4000
 

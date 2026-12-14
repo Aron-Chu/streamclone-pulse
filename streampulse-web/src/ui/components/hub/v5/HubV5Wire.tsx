@@ -4,12 +4,8 @@
  * to 8× each channel's own usual, in place of Top moments today and Picking up now (hubV5WireModel says what is
  * listed and when a row lands).
  *
- * - From 1200 px the graph takes the full width and the wire hangs on its right edge as a tab: the newest
- *   channels' pictures and what came in since it was hidden (Aron, 11 Dec, board call 49). The tab opens it
- *   beside the graph (its rows fill the graph column's height) and Hide folds it back; the browser keeps the
- *   choice. Under 1200 px it sits under the graph (6 rows, 5 on a phone) and has no tab. The plot keeps its
- *   420 px. Beside the graph, when few rows have a ×, the day's moments with none follow them up to 8 rows
- *   (board call 27), each with its reason, rate and time, no ruler, never landed.
+ * - The wire stays expanded beside the graph from 1200 px and below it on smaller screens.
+ *   Pause holds incoming rows without hiding the wire. Older saved collapse choices are ignored.
  * - A row's hover or focus outlines its bar on the graph; a click locks that bar, so the bar card opens
  *   (toggleHubBucket, 'latest', which pans to it). On the 30 min window an older moment switches to 24 h first.
  * - A new row from 3× lands: the rows slide down a row's height and it fades in, its emote (or a dot) drops
@@ -67,10 +63,6 @@ export const WIRE_ROWS = 6
 export const WIRE_ROWS_PHONE = 5
 /** Beside the graph it never shows fewer than this. */
 const WIRE_ROWS_MIN = 3
-/** The tab's newest pictures. */
-const TAB_FACES = 3
-/** Whether the wire was left open beside the graph, on this browser ('1' or '0'; none = folded). */
-export const WIRE_OPEN_KEY = 'sp.hub.wireOpen'
 const SHIFT_MS = 300
 const COUNT_MS = 600
 const BIG_OUT_MS = 220
@@ -121,8 +113,7 @@ export interface HubV5WireStageProps {
 /** An emote picture that failed to load takes no room on its line. */
 const hideBroken = (event: SyntheticEvent<HTMLImageElement>) => { event.currentTarget.hidden = true }
 
-/** The activity block and the live wire, one stage: from 1200 px the graph full width with the wire as a tab on
- *  its side (or open beside it), the wire under it below that. */
+/** The activity graph and permanently expanded wire share one responsive stage. */
 export function HubV5WireStage({ top, nowMs, marks, points, windowKey, onWider, children }: HubV5WireStageProps) {
   const { shown, up, upAsOf, upSaved, avatars } = top
   const upOld = upAsOf != null && nowMs - upAsOf > TOP_KEEP_MS
@@ -137,43 +128,6 @@ export function HubV5WireStage({ top, nowMs, marks, points, windowKey, onWider, 
   const paused = frozen != null
   const rows = frozen?.rows ?? live
   const held = frozen ? wireNewCount(frozen.rows, live) : 0
-
-  /* ---------- open beside the graph, or folded into its tab (from 1200 px; CSS decides where each shows) ---------- */
-  // Folded until the browser says it was left open: the prerendered page and the first paint agree.
-  const [open, setOpen] = useState(false)
-  useEffect(() => {
-    try {
-      if (window.localStorage.getItem(WIRE_OPEN_KEY) === '1') setOpen(true)
-    } catch {
-      /* storage off: stays folded */
-    }
-  }, [])
-  // what landed (from 3×, as the graph marks it) while folded; opening the wire clears it
-  const [since, setSince] = useState(0)
-  const openRef = useRef(open)
-  useLayoutEffect(() => {
-    openRef.current = open
-    if (open) setSince(0)
-  }, [open])
-  const tabRef = useRef<HTMLButtonElement>(null)
-  const hideRef = useRef<HTMLButtonElement>(null)
-  const focusTo = useRef<'wire' | 'tab' | null>(null)
-  const setWireOpen = (next: boolean) => {
-    focusTo.current = next ? 'wire' : 'tab'
-    setOpen(next)
-    try {
-      window.localStorage.setItem(WIRE_OPEN_KEY, next ? '1' : '0')
-    } catch {
-      /* storage off: this visit only */
-    }
-  }
-  // the opened wire takes focus on its Hide; Hide gives it back to the tab
-  useLayoutEffect(() => {
-    const to = focusTo.current
-    if (!to) return
-    focusTo.current = null
-    ;(to === 'wire' ? hideRef : tabRef).current?.focus({ preventScroll: true })
-  }, [open])
 
   /* ---------- how many rows fit ---------- */
   const wide = useMatchMedia('(min-width: 1200px)')
@@ -198,7 +152,7 @@ export function HubV5WireStage({ top, nowMs, marks, points, windowKey, onWider, 
     observer.observe(wire)
     measure()
     return () => observer.disconnect()
-  }, [wide, open])
+  }, [wide])
   const fit = wide ? fitWide : phone ? WIRE_ROWS_PHONE : WIRE_ROWS
   const vis = wireFiltered(rows, filter)
   const listed = vis.slice(0, fit)
@@ -206,6 +160,8 @@ export function HubV5WireStage({ top, nowMs, marks, points, windowKey, onWider, 
   const room = wide && filter !== 'pick' ? Math.min(fit, WIRE_FILL_TO) - listed.length : 0
   const olderFrom = frozen ? frozen.shown : shown
   const older = useMemo(() => wireOlderRows(olderFrom, room, avatars), [olderFrom, room, avatars])
+  // Below 1200 px the day's rows with no × are not listed; the foot must not call that "Nothing yet".
+  const olderHidden = useMemo(() => !wide && filter !== 'pick' && wireOlderRows(olderFrom, 1, avatars).length > 0, [wide, filter, olderFrom, avatars])
 
   /* ---------- arrivals ---------- */
   const [fresh, setFresh] = useState<ReadonlySet<string>>(() => new Set())
@@ -235,7 +191,6 @@ export function HubV5WireStage({ top, nowMs, marks, points, windowKey, onWider, 
     b.momFrom = momFrom
     b.pick = picksOn ? new Set(live.filter((r) => r.type === 'pick').map((r) => r.id)) : null
     b.pickSaved = upSaved
-    if (arrivals.length && !openRef.current) setSince((n) => n + arrivals.length)
     const lead = wireLead(arrivals)
     if (!lead) return
     seq.current += 1
@@ -372,7 +327,7 @@ export function HubV5WireStage({ top, nowMs, marks, points, windowKey, onWider, 
   }
 
   return (
-    <div ref={stageRef} className="hv5-sec hw-stage" data-hub-wire-stage="" data-wire-open={open ? '' : undefined}>
+    <div ref={stageRef} className="hv5-sec hw-stage" data-hub-wire-stage="" data-wire-open="">
       <div ref={graphRef} className="hw-graph">
         {children}
         {big ? (
@@ -398,27 +353,14 @@ export function HubV5WireStage({ top, nowMs, marks, points, windowKey, onWider, 
         ) : null}
       </div>
 
-      {/* From 1200 px, folded: the wire hangs on the graph's right edge (CSS hides this below that, and while open) */}
-      <button
-        ref={tabRef}
-        type="button"
-        className={`hw-tab${stale ? ' hw-stale' : ''}`}
-        aria-expanded={open}
-        aria-controls="wire"
-        onClick={() => setWireOpen(true)}
-        data-hub-wire-tab=""
-      >
-        <span className="hv5-fd-dot" aria-hidden="true" />
-        <span className="hw-tab-l">Live wire</span>
-        <span className="hw-tab-faces" aria-hidden="true">
-          {live.slice(0, TAB_FACES).map((row) => (
-            <span key={row.id} className="hw-tab-face"><HubV5Avatar login={row.login} name={row.name} src={row.avatar} size={24} /></span>
-          ))}
-        </span>
-        {since ? <span key={since} className="hw-tab-n">{`${formatHubInt(since)} new`}</span> : null}
-      </button>
+      <aside
+        id="wire"
+        ref={wireRef}
+        className={`hw-wire${stale ? ' hw-stale' : ''}`}
+        aria-labelledby="hw-h"
+        data-hub-wire=""
 
-      <aside id="wire" ref={wireRef} className={`hw-wire${stale ? ' hw-stale' : ''}`} aria-labelledby="hw-h" data-hub-wire="">
+      >
         <div className="hw-head">
           <h2 id="hw-h"><span className="hv5-fd-dot" aria-hidden="true" />Live wire</h2>
           <div className="hv5-seg hw-seg" role="group" aria-label="What the live wire shows">
@@ -431,9 +373,6 @@ export function HubV5WireStage({ top, nowMs, marks, points, windowKey, onWider, 
           <p className="hw-asof">{freshLine}</p>
           <button className="hv5-qb hw-pause" type="button" aria-pressed={paused} onClick={onPause} data-hub-wire-pause="">
             {paused ? (held ? `Resume · ${held} new` : 'Resume') : 'Pause'}
-          </button>
-          <button ref={hideRef} className="hv5-qb hw-hide" type="button" aria-label="Hide the live wire" onClick={() => setWireOpen(false)} data-hub-wire-hide="">
-            Hide
           </button>
         </div>
         <p className="hw-rule">{WIRE_RULE}</p>
@@ -515,7 +454,12 @@ export function HubV5WireStage({ top, nowMs, marks, points, windowKey, onWider, 
           <p className="hw-empty">{none ? TOP_NONE : pickDown ? 'Can’t tell right now — chat counts didn’t load for many channels.' : wireEmpty(filter)}</p>
         )}
         <div className="hw-foot">
-          <span data-hub-wire-count="">{waiting ? '' : wireCount(vis.length, listed.length, filter, wirePicksLeft(rows, filter), older.length)}</span>
+          <span data-hub-wire-count="">
+            {/* No count while it loads, beside "Unavailable right now.", or where "Nothing yet" would hide unlisted rows */}
+            {waiting || (none && !vis.length) || (olderHidden && !vis.length && !wirePicksLeft(rows, filter))
+              ? ''
+              : wireCount(vis.length, listed.length, filter, wirePicksLeft(rows, filter), older.length)}
+          </span>
           <Link className="hv5-mo-all" to="/analytics/moments">All moments →</Link>
         </div>
       </aside>

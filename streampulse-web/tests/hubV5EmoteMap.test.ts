@@ -90,6 +90,16 @@ function fourHours(): HubActivityPoint[] {
 }
 
 describe('emoteMapData', () => {
+  it('ranks 7tv aliases together and keeps different providers distinct', () => {
+    const top = em('KEKW', 'seventv', 25)
+    const result = emoteMapData([
+      point(0, 5, [top, em('OMEGALUL', 'bttv', 30)]),
+      point(1, 5, [{ ...top, provider: '7tv' }, em('KEKW', 'twitch', 20)]),
+    ], 5)!
+    expect(result.emotes.map(e => e.c24).sort((a, b) => b - a)).toEqual([50, 30, 20])
+    expect(emoteFlagKey('7tv', 'KEKW')).toBe(emoteFlagKey('seventv', 'KEKW'))
+  })
+
   const d = emoteMapData(fourHours(), 30)!
 
   it('adds up the closed intervals per provider, picture and name', () => {
@@ -349,9 +359,9 @@ describe('emoteMapLayout', () => {
   })
 
   it('says what the map holds', () => {
-    expect(emoteMapMeta(d, lay, 'all')).toBe('80 emotes · sized by uses · last 36 min')
+    expect(emoteMapMeta(d, lay, 'all')).toBe('80 emotes · sized by counted uses · last 36 min')
     // a chip under a day shows its clock span, as the last-hour view did
-    expect(emoteMapMeta(d, lay, 30)).toBe(`80 emotes · sized by uses · ${hubClockRange(d.t1 - 30 * MIN, d.t1)}`)
+    expect(emoteMapMeta(d, lay, 30)).toBe(`80 emotes · sized by counted uses · ${hubClockRange(d.t1 - 30 * MIN, d.t1)}`)
   })
 
   describe('M1 sticky rows (10-31 board)', () => {
@@ -510,7 +520,7 @@ describe('the window chips (W1, 10-30)', () => {
 
   it('reads "last 24 h" for the 24h chip of a 7-day answer, and one emote as one', () => {
     const week = emoteMapData(answer(240, 42), 42)!
-    expect(emoteMapMeta(week, emoteMapLayout(week, 1440, 800, 400), 1440)).toBe('1 emote · sized by uses · last 24 h')
+    expect(emoteMapMeta(week, emoteMapLayout(week, 1440, 800, 400), 1440)).toBe('1 emote · sized by counted uses · last 24 h')
   })
 
   it('leads with the chart\'s behind words on the fallback', () => {

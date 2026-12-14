@@ -51,7 +51,7 @@ import { HubV5BarInstall, HubV5DockSearch } from '../../ui/components/hub/v5/Hub
 import { HubV5SearchContext, createHubV5SearchStore } from '../../ui/components/hub/v5/hubV5SearchStore'
 import { useHubV5BusiestMoments } from '../../ui/components/hub/v5/useHubV5BusiestMoments'
 import { useHubV5LockWarmup } from '../../ui/components/hub/v5/useHubV5LockWarmup'
-import { hubCategoryArt, hubSavedAt, hubSearchEmotes, hubSearchGames, screenerDown, whereChatIs } from '../../ui/components/hub/v5/hubV5Model'
+import { HUB_BUSIEST_COUNT, hubCategoryArt, hubChatBasis, hubSavedAt, hubSavedClock, hubSearchEmotes, hubSearchGames, hubStaleAt, rankBusiest, screenerDown, whereChatIs } from '../../ui/components/hub/v5/hubV5Model'
 import { feedClimbing } from '../../ui/components/hub/v5/hubV5FeedModel'
 import { conveyorShares, conveyorSpikes, emoteMapData } from '../../ui/components/hub/v5/hubV5EmoteMapModel'
 import { useHashScrollHold } from '../../ui/RouteScrollManager'
@@ -260,6 +260,14 @@ export default function AnalyticsHubV5Page() {
     ready: measurementAvailable && savedAt == null,
   })
   const games = useMemo(() => whereChatIs(data.liveChannels, undefined, answerWindow), [data.liveChannels, answerWindow])
+  // Past the 3-minute live rule every "live" line names its time instead (14 Dec, call 4A): the header, Busiest,
+  // Where chat is and Channels. A saved copy already gives its own time, so it keeps its words.
+  const liveWindowEnd = useMemo(
+    () => (hubAnswered && savedAt == null ? rankBusiest(data.liveChannels, HUB_BUSIEST_COUNT, hubChatBasis(data.liveChannels, answerWindow)).windowEnd : NaN),
+    [hubAnswered, savedAt, data.liveChannels, answerWindow],
+  )
+  const staleAtMs = hubStaleAt({ windowEnd: liveWindowEnd }, nowMs)
+  const staleAt = staleAtMs != null ? hubSavedClock(staleAtMs, nowMs) : undefined
   const gameArt = useMemo(() => hubCategoryArt(data.livePulseMoments), [data.livePulseMoments])
   // Climbing (11-21): the backend's surge picks from this answer, for the rail while Picking up can't tell and the
   // "+93%" beside each in Channels; none on a saved copy, whose picks are no longer now.
@@ -476,7 +484,7 @@ export default function AnalyticsHubV5Page() {
           <HubBackendSourceBanner />
 
           <div className="hub-v5 hub-d3" data-hub-v5-page="" data-counts-down={countsDown ? '' : undefined} data-hub-wire={wireOn ? '' : undefined}>
-            <HubV5Hero live={data.liveChannels} poolSize={data.poolSize} kickPoolSize={data.kickPoolSize} platformSwitch={kickLive?.length ? <HubV5PlatformSwitch value={platform} onChange={choosePlatform} /> : undefined} points={data.activity.points} animated={animatedEmotes} foot={<HubV5FollowsButton />} games={searchGames} emotes={searchEmotes} waiting={measurementsWaiting} spikes={conveyorSpikeMap} shares={conveyorShareMap} />
+            <HubV5Hero live={data.liveChannels} poolSize={data.poolSize} kickPoolSize={data.kickPoolSize} platformSwitch={kickLive?.length ? <HubV5PlatformSwitch value={platform} onChange={choosePlatform} /> : undefined} points={data.activity.points} animated={animatedEmotes} foot={<HubV5FollowsButton />} games={searchGames} emotes={searchEmotes} waiting={measurementsWaiting} staleAt={staleAt} spikes={conveyorSpikeMap} shares={conveyorShareMap} />
             {/* Without scripts the cards never fill, so the prerendered page names the tracked channels for readers and
                 crawlers that do not run them. React renders a noscript's children only on the server. */}
             <noscript>
@@ -563,7 +571,7 @@ export default function AnalyticsHubV5Page() {
             <div className="hv5-lock" ref={setLockSlot} />
 
             {/* stays through a counts outage, on the recent average when there is one (11-29; H1 had folded it) */}
-            <HubV5Rack games={games} game={game} onGame={setGame} art={gameArt} avatars={avatars} loading={measurementsWaiting} unavailable={measurementsUnavailable} />
+            <HubV5Rack games={games} game={game} onGame={setGame} art={gameArt} avatars={avatars} loading={measurementsWaiting} unavailable={measurementsUnavailable} staleAt={staleAt} />
 
             <HubV5Channels
               ref={channelsRef}
@@ -572,6 +580,7 @@ export default function AnalyticsHubV5Page() {
               unavailable={measurementsUnavailable}
               loading={measurementsWaiting}
               savedAt={savedAt}
+              staleAt={staleAt}
               nowMs={nowMs}
               game={game}
               onClearGame={() => writeGame(null)}

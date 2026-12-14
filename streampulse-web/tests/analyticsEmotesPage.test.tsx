@@ -119,9 +119,9 @@ describe('the Emotes page', () => {
   it('holds its heading, its scope line and both panels’ places while the hub read runs', () => {
     renderPage(waiting)
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
-    expect(screen.getByRole('heading', { level: 1, name: 'Twitch and 7TV emotes' })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 1, name: 'Emotes in the last 24 hours' })).toBeTruthy()
     // the scope line is there from the first render, without a number it does not have yet
-    expect(page().querySelector('.hv5-emp-scope')!.textContent).toBe('Live channels tracked · not all of Twitch')
+    expect(page().querySelector('.hv5-emp-scope')!.textContent).toBe('Twitch, 7TV, BTTV and FFZ · up to 1,000 live channels at a time')
     expect(map().getAttribute('aria-busy')).toBe('true')
     expect(map().querySelector('.hv5-em-skel')).toBeTruthy()
     expect(trending().getAttribute('aria-busy')).toBe('true')
@@ -138,13 +138,13 @@ describe('the Emotes page', () => {
     expect(within(trending()).getByText('Unavailable right now.')).toBeTruthy()
     expect(map().querySelector('.hv5-em-skel')).toBeNull()
     expect(trending().querySelector('.hv5-tr-skel')).toBeNull()
-    expect(page().querySelector('.hv5-emp-scope')!.textContent).toBe('Live channels tracked · not all of Twitch')
+    expect(page().querySelector('.hv5-emp-scope')!.textContent).toBe('Twitch, 7TV, BTTV and FFZ · up to 1,000 live channels at a time')
   })
 
-  it('shows the map and Trending from the hub’s answer, under one h1 and the tracked count', () => {
+  it('shows the map and Trending from the hub’s answer, under one h1 and what it covers', () => {
     renderPage(answered())
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
-    expect(page().querySelector('.hv5-emp-scope')!.textContent).toBe('96 live channels tracked · not all of Twitch')
+    expect(page().querySelector('.hv5-emp-scope')!.textContent).toBe('Twitch, 7TV, BTTV and FFZ · up to 1,000 live channels at a time')
     // the map got the answer's points: its five emotes, each on a tile
     expect(within(map()).getByRole('heading', { level: 2, name: 'Emote map' })).toBeTruthy()
     expect(within(map()).queryByText('No emote counts in this window yet.')).toBeNull()

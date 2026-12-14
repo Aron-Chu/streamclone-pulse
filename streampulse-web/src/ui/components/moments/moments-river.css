@@ -50,6 +50,8 @@
 /* No rail while the archive is closed: the row takes the width (A5). */
 .mr-grid:not([data-rail]) { grid-template-columns: minmax(0, 1fr); }
 .mr-main { min-width: 0; padding-bottom: 32px; }
+/* audit PF-03: until the archive answers, keep the river a screen tall (CLS 0.47 phone, 0.18 desktop). */
+.mr-main:has(> [data-mr-waiting]) { min-height: calc(100svh - 120px); }
 .mr-day { padding: 18px 0 6px; }
 .mr-day-live { padding-top: 14px; }
 .mr-head { display: flex; align-items: baseline; gap: 14px; min-height: 30px; margin-bottom: 10px; }

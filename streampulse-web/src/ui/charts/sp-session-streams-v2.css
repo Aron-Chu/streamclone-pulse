@@ -163,6 +163,11 @@
     grid-template-columns: 296px minmax(0, 1fr);
     min-height: min(680px, calc(100vh - 88px));
   }
+  /* A failed read keeps its columns but gets the same floor: the streams list's 44 px Try again sat in a 52 px
+     scroll box with about 12 px of it showing. */
+  [data-session-layout="v2"][data-session-failed] [data-analytics-console-grid] {
+    min-height: min(680px, calc(100vh - 88px));
+  }
 }
 
 /* Offer shortcuts before the chart and its controls without moving the header on focus. */

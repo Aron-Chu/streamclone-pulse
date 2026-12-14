@@ -10,7 +10,7 @@
  */
 import { formatHubInt, hubClock, hubClockRange } from './hubV5Model'
 import {
-  PACE_HEAT_MIN_USES, emoteChange, providerName,
+  EMOTE_CHANGE_UNKNOWN, PACE_HEAT_MIN_USES, emoteChange, providerName,
   type EmoteChange, type HubEmoteAgg, type HubEmoteMapData,
 } from './hubV5EmoteMapModel'
 import { dayHourLabel } from './hubV5EmoteDayModel'
@@ -102,15 +102,20 @@ export function bigLayout(data: HubEmoteMapData): BigLayout {
   const scale = next > 0 && top > BIG_CUT_RATIO * next ? next * 1.3 : top
   const rows = picked.map((a, i): BigRow => {
     const n = uses(a)
-    const pace = paceOk ? predicts(a) : null
-    const change = emoteChange(a, data.windowLabel)
+    // P5 (call 40's rule): a top 10 in half the window's intervals or fewer is too little history for a pace; its bar
+    // shows this hour's uses with no mark, and its chip reads "—"
+    const change = emoteChange(a, data.windowLabel, data.intervals)
+    const short = change.text === EMOTE_CHANGE_UNKNOWN
+    const pace = paceOk && !short ? predicts(a) : null
     const usesText = formatHubInt(n)
     const provider = providerName(a.prov)
     const said = !paceOk
       ? `${usesText} uses in the last ${data.windowLabel}; its pace needs more than an hour of history`
       : a.isNew
         ? `${usesText} uses in the last hour, new this hour: no top 10 before it`
-        : `${usesText} uses in the last hour; its own ${data.windowLabel} pace predicts ${formatHubInt(Math.round(pace ?? 0))}, ${change.words}`
+        : short
+          ? `${usesText} uses in the last hour; too little history to compare with its ${data.windowLabel} pace`
+          : `${usesText} uses in the last hour; its own ${data.windowLabel} pace predicts ${formatHubInt(Math.round(pace ?? 0))}, ${change.words}`
     return {
       a,
       uses: n,

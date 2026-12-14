@@ -23,7 +23,7 @@ import {
   type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode,
 } from 'react'
 import { sanitizeEmoteImageUrl } from '../../../../lib/emoteAssetUrl'
-import { PACE_HEAT_MIN_USES, emoteImageAt, providerName, type HubEmoteMapData } from './hubV5EmoteMapModel'
+import { EMOTE_CHANGE_UNKNOWN, PACE_HEAT_MIN_USES, emoteImageAt, providerName, type HubEmoteMapData } from './hubV5EmoteMapModel'
 import {
   bigLayout, bigStep, bumpBinStep, bumpLayout, bumpReadout, bumpStepWords, graphName, graphProvider, nearestBump,
   type BigRow, type BumpLayout,
@@ -47,6 +47,8 @@ export const GRAPHS_UNAVAILABLE = 'Unavailable right now.'
 export const GRAPHS_NO_COUNTS = 'No emote counts in this window yet.'
 export const BIG_NONE = `No emote has ${PACE_HEAT_MIN_USES} uses this hour yet.`
 export const BIG_NO_PACE = 'Pace needs more than an hour of history: the bars show uses only.'
+/** P5 (14 Dec): under the rows, once, when a chip reads "—". */
+export const BIG_SHORT_NOTE = '—: too little history to compare.'
 export const BUMP_SHORT = 'Ranks need more than an hour of history.'
 export const BIG_TITLE = 'Big or rising'
 /** Big or rising's line under its title; "24 h" never splits across lines. */
@@ -333,6 +335,7 @@ function BigCard({ data, loading, unavailable, hintId, enter, onPick, onHint }: 
                 )
               })}
             </ol>
+            {layout.paceOk && rows.some((r) => r.change.text === EMOTE_CHANGE_UNKNOWN) ? <p className="hv5-eg-fn">{BIG_SHORT_NOTE}</p> : null}
           </div>
         )}
       </div>

@@ -33,23 +33,6 @@
   font-weight: 400;
 }
 
-.site-menu .language-picker { margin: 4px 0 12px; }
-.site-menu .language-picker__button { width: 100%; }
-.site-menu .language-picker__chevron { margin-left: auto; }
-.site-menu .language-picker__menu {
-  position: static;
-  width: 100%;
-  max-width: none;
-  min-width: 0;
-  margin-top: 6px;
-  box-shadow: none;
-}
-.site-menu .language-picker__row {
-  min-height: 44px;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
 .language-picker > .language-picker__button:hover {
   color: #fff;
 }

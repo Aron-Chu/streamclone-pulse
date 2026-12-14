@@ -39,7 +39,7 @@ import { HubV5EmoteMap, type EmoteMapRange } from '../../ui/components/hub/v5/Hu
 import { HubV5EmoteProviders } from '../../ui/components/hub/v5/HubV5EmoteProviders'
 import { HubV5EmoteTrending, TREND_HEADING_ID } from '../../ui/components/hub/v5/HubV5EmoteTrending'
 import { emoteMapData, type EmoteField } from '../../ui/components/hub/v5/hubV5EmoteMapModel'
-import { formatHubInt, hubSavedAt } from '../../ui/components/hub/v5/hubV5Model'
+import { hubSavedAt } from '../../ui/components/hub/v5/hubV5Model'
 import '../../ui/components/analytics/figma-analytics.css'
 import '../../ui/components/hub/d3/hub-d3-tokens.css'
 import '../../ui/components/hub/v5/hub-v5.css'
@@ -273,10 +273,10 @@ export default function AnalyticsEmotesPage() {
         <div className="hub-v5 hub-d3 hv5-emp" data-emotes-page="">
           <header className="hv5-emp-head">
             <div>
-              <h1>Twitch and 7TV emotes</h1>
-              {/* The Hub's own scope line. It is there from the first render, without its number until the tracked
-                  count is known, so the map under it never moves and the page always says what it covers. */}
-              <p className="hv5-emp-scope">{data.poolSize > 0 ? `${formatHubInt(data.poolSize)} live channels tracked · not all of Twitch` : 'Live channels tracked · not all of Twitch'}</p>
+              <h1>Emotes in the last 24 hours</h1>
+              {/* P6 (14 Dec): what the page covers, fixed from the first render, so the map under it never moves. 1,000 is
+                  the current IRC capacity target (ops IRC-1000 policy); change it here if a staged raise is approved. */}
+              <p className="hv5-emp-scope">Twitch, 7TV, BTTV and FFZ · up to 1,000 live channels at a time</p>
               {/* Without scripts the map never fills. React renders a noscript's children only on the server. */}
               <noscript>
                 <p>The emote map loads when JavaScript is available. Coverage and freshness are shown with the data.</p>

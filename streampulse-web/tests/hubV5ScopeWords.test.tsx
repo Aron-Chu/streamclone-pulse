@@ -17,11 +17,11 @@ vi.mock('../src/generated/recap-page-list.json', () => ({ default: [
   { path: '/analytics/other/123', heading: 'Other stream recap' },
 ] }))
 
-function hero(poolSize: number, { waiting = false, live = [] as HubLiveChannel[] } = {}) {
+function hero(poolSize: number, { waiting = false, live = [] as HubLiveChannel[], staleAt = undefined as string | undefined } = {}) {
   return render(
     <HubV5SearchContext.Provider value={createHubV5SearchStore()}>
       <MemoryRouter>
-        <HubV5Hero live={live} poolSize={poolSize} points={[]} waiting={waiting} />
+        <HubV5Hero live={live} poolSize={poolSize} points={[]} waiting={waiting} staleAt={staleAt} />
       </MemoryRouter>
     </HubV5SearchContext.Provider>,
   )
@@ -52,6 +52,11 @@ describe('the hub’s coverage words (W1, 11-02)', () => {
     expect(container.querySelector('.hv5-hero-sub')!.textContent).toBe('Chat, emotes and top moments for the Twitch channels we track, minute by minute.')
     expect(container.querySelector('.hv5-scope')!.textContent).toBe('500 live channels tracked · not all of Twitch')
     expect(container.textContent).not.toMatch(/we follow/i)
+  })
+
+  it('the hero: past the live rule the scope line names the minute, not "live" (call 4A)', () => {
+    const { container } = hero(1000, { staleAt: '4:39 PM' })
+    expect(container.querySelector('.hv5-scope')!.textContent).toBe('1,000 channels tracked as of 4:39 PM · not all of Twitch')
   })
 
   it('shows no scope line until the hub has told how many channels it follows', () => {

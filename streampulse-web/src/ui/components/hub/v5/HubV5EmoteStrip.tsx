@@ -167,7 +167,8 @@ export function HubV5EmoteStrip({
     <section id="emotes" className="hv5-sec hw-strip" aria-labelledby={H_ID} aria-busy={loading || undefined} data-hub-emote-strip="">
       <div className="hv5-rh">
         <h2 id={H_ID}>Emotes right now</h2>
-        <span className="hw-st-meta">{items.length ? `${when} · ${formatHubInt(distinct)} ${distinct === 1 ? 'emote' : 'emotes'} counted` : when}</span>
+        {/* the shares below are of counted uses (each interval's top 10), not every use: the header says so once (call 3B) */}
+        <span className="hw-st-meta">{items.length ? `${when} · ${formatHubInt(distinct)} ${distinct === 1 ? 'emote' : 'emotes'} · % of counted uses` : when}</span>
         <span className="hv5-end"><Link className="hv5-mo-all" to={EMOTES_PATH}>Open the Emotes page →</Link></span>
       </div>
       {items.length && data ? (
@@ -203,7 +204,7 @@ export function HubV5EmoteStrip({
                       <span className="hw-st-v" aria-hidden="true"><i className="hv5-gr-sw" />{share}</span>
                       <span className="hw-st-c" aria-hidden="true">{`${formatHubInt(count)} uses`}</span>
                       <span className="hv5-vh">
-                        {`${i + 1}. ${a.e.name}, ${provider}, ${share} of emote uses, at least ${formatHubInt(count)} uses in ${span}. Opens it on the Emotes page.`}
+                        {`${i + 1}. ${a.e.name}, ${provider}, ${share} of counted uses, at least ${formatHubInt(count)} counted uses in ${span}. Opens it on the Emotes page.`}
                       </span>
                     </Link>
                   </li>

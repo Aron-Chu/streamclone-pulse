@@ -101,7 +101,7 @@ test.describe('public surface audit', () => {
       const meta = (attribute: string, key: string) =>
         new RegExp(`<meta ${attribute}="${key}" content="([^"]*)"`).exec(html)?.[1]
       expect(meta('name', 'twitter:card'), route).toBe('summary_large_image')
-      expect(meta('property', 'og:image'), route).toBe('https://streampulse.stream/og-default.png')
+      expect(meta('property', 'og:image'), route).toBe('https://streampulse.stream/og-default.png?v=chorus')
       expect(meta('property', 'og:title'), route).toBeTruthy()
       expect(meta('property', 'og:description'), route).toBeTruthy()
     }

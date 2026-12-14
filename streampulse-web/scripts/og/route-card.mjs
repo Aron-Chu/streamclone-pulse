@@ -45,7 +45,7 @@ export async function renderCard(dist, path, title) {
   const size = Math.min(72, Math.floor(312 / lines.length))
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630">
     <rect width="1200" height="630" fill="#0b0b0f"/>
-    <path transform="translate(66 52)" fill="none" stroke="#2dd4bf" stroke-width="5" stroke-linejoin="round" d="M6 49 H14 L18.5 33 L23 46 L28.5 20 L32 5 L35.5 20 L41 46 L45.5 33 L50 49 H58"/>
+    <g transform="translate(66 46)"><rect width="64" height="64" rx="14" fill="#050608" stroke="#27272a" stroke-width="1.5"/><path fill="#2dd4bf" d="M6 29l14-6v19h-7l-7 8zM44 22l14-6v23h-7l-7 8z"/><path fill="#d0ff54" d="M25 13l14-6v40h-7l-7 9z"/></g>
     <g font-family="Arial, sans-serif" font-weight="bold" fill="#f6f6fa">
     <text x="148" y="99" font-size="40">StreamPulse</text>
     ${lines.map((s,i) => `<text x="72" y="${222 + size * i * 1.09}" font-size="${size}">${xml(s)}</text>`).join('')}

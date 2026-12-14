@@ -277,7 +277,12 @@ export interface MomentReelCardProps {
    * and the rank pops on each new lock, with no glow flash; `pick` replays the card's minute. Off: as shipped.
    */
   pickMotion?: boolean
-  /** With `pickMotion`: changes each time a pick in the rail (this card or its row) locks this moment. 0 = none. */
+  /**
+   * ★4A (session motion board 14 Dec), today's layout: `pick` replays the card's minute (data-pick-replay only), on top
+   * of today's ring, lift and glow; `pickMotion` (v2) takes precedence. Off: as shipped.
+   */
+  replayOnPick?: boolean
+  /** With `pickMotion` or `replayOnPick`: changes each time a pick in the rail (this card or its row) locks this moment. 0 = none. */
   pick?: number
   vodId: string | null
   /** The VOD second whose tile is the picture (the middle of the moment's minute); null = no frame to ask for. */
@@ -315,6 +320,7 @@ export function MomentReelCard({
   showPlay,
   pop = 0,
   pickMotion = false,
+  replayOnPick = false,
   pick = 0,
   vodId,
   frameVodOffset,
@@ -387,9 +393,14 @@ export function MomentReelCard({
     wasLocked.current = locked
     lastPick.current = pick
     const el = ref.current
-    if (!pickMotion || !motionEnabled || !locked || !el || !(became || fresh)) return
-    restartPickMotion(el, fresh ? ['data-pick-fx', 'data-pick-replay'] : ['data-pick-fx'])
-  }, [locked, pick, pickMotion, motionEnabled])
+    if (!motionEnabled || !locked || !el) return
+    if (pickMotion) {
+      if (became || fresh) restartPickMotion(el, fresh ? ['data-pick-fx', 'data-pick-replay'] : ['data-pick-fx'])
+    } else if (replayOnPick && fresh) {
+      // ★4A: only the minute's replay; today's ring, lift and glow play as they always have
+      restartPickMotion(el, ['data-pick-replay'])
+    }
+  }, [locked, pick, pickMotion, replayOnPick, motionEnabled])
 
   function scrubAt(clientX: number) {
     const box = (picRef.current ?? ref.current)?.getBoundingClientRect()

@@ -1160,7 +1160,7 @@ export function MomentsRiver({ avatar, liveSheet }: { avatar: Avatar; liveSheet:
       : !ready && retention.empty ? <Notice title={swept == null ? 'The archive hasn’t been built yet.' : 'No settled days yet.'}
         body={`${swept == null ? 'Its first sweep hasn’t run. ' : ''}A day joins once it’s over and its streams have ended and settled. Live now shows what’s on.`}
         retry={retention.refresh} retryLabel="Check again" />
-        : !ready && (retention.loading || !from) ? <Notice title="Checking the archive…" body="Checking which days the archive holds." />
+        : !ready && (retention.loading || !from) ? <><span data-mr-waiting="" hidden /><Notice title="Checking the archive…" body="Checking which days the archive holds." /></>
           : !ready ? <Notice title="This server’s archive can’t list days yet." body="Live now and Latest still work." /> : null
   // Behind or stale: how far the archive has settled, with no promise of when the next day lands (audit 8).
   const behind = ready && through < today

@@ -249,7 +249,7 @@ describe('HubV5EmoteTrending', () => {
     const rising = within(panel()).getByRole('list', { name: 'Rising' })
     const cooling = within(panel()).getByRole('list', { name: 'Cooling' })
     // The accessible name is the hidden sentence: the visible parts are aria-hidden (WCAG 2.5.3).
-    const up = within(rising).getByRole('button', { name: /^Up2x, Twitch, \d+(\.\d+)?% of uses, 150 more uses this hour than its own 4 h pace predicts, 100% above its 4 h pace\. Shows it on the map\.$/ })
+    const up = within(rising).getByRole('button', { name: /^Up2x, Twitch, \d+(\.\d+)?% of counted uses, 150 more uses this hour than its own 4 h pace predicts, 100% above its 4 h pace\. Shows it on the map\.$/ })
     // the extra uses as a large figure, its colour from its direction, and under it the unit with the chip's change
     expect(up.querySelector('.hv5-tr-pc')!.getAttribute('data-dir')).toBe('up')
     expect(up.querySelector('.hv5-tr-pc')!.textContent).toBe('+150')
@@ -257,7 +257,7 @@ describe('HubV5EmoteTrending', () => {
     expect(up.querySelector('.hv5-chg')).toBeNull()
     // the name, and under it the provider's dot, the provider and the share
     expect(up.querySelector('.hv5-tr-nm')!.textContent).toBe('Up2x')
-    expect(up.querySelector('.hv5-tr-n small')!.textContent).toMatch(/^Twitch · \d+(\.\d+)?% of uses$/)
+    expect(up.querySelector('.hv5-tr-n small')!.textContent).toMatch(/^Twitch · \d+(\.\d+)?% of counted uses$/)
     expect(up.querySelector('.hv5-tr-dot')!.getAttribute('data-prov')).toBe('twitch')
     const img = up.querySelector('img')!
     expect([img.getAttribute('width'), img.getAttribute('height'), img.getAttribute('alt'), img.getAttribute('loading')]).toEqual(['28', '28', '', 'lazy'])

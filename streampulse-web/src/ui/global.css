@@ -653,6 +653,8 @@ p.recap-archived {
 }
 
 .app-footer__calm { font: inherit; min-height: 44px; padding: 0 4px; color: inherit; background: transparent; border: 0; cursor: pointer; }
+/* Stacked in the phone column, the button's text lines up with the links above and below it. */
+@media (max-width: 560px) { .app-footer__calm { padding-inline: 0; } }
 /* Match the preferences summary on single-line desktop rows. On touch, centre all 44px targets. */
 @media (min-width: 561px) and (pointer: fine) {
   .app-footer__calm { margin-block: calc((1lh - 44px) / 2); }
@@ -681,3 +683,50 @@ p.recap-archived {
 [data-calm] .sl-ticker .sl-ticker__lbl { position: static; flex: none; min-width: 0; max-width: 50%; }
 [data-calm] .sl-ticker .sl-ticker__marquee { padding-inline-start: 10px; overflow-x: auto; }
 @media (prefers-reduced-motion: reduce) { .app-footer__calm { display: none; } }
+
+/* Public controls share feedback timings. Hover never shifts a neighbour. Here, not in primitives.css (Help and Home
+   only), so a control presses the same on every visit (3A, 12-14). */
+:root {
+  --sp-press: 90ms;
+  --sp-feedback: 140ms;
+  --sp-enter: 200ms;
+  --sp-move: 280ms;
+  --sp-reveal: 420ms;
+  --sp-soft: cubic-bezier(.2,0,0,1);
+  --sp-enter-ease: cubic-bezier(.16,1,.3,1);
+  --sp-leave: cubic-bezier(.4,0,1,1);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(.sp-landing .sc-btn, .site-header__link, .sl-try__chip, .app-footer__calm, .app-footer__links a,
+      .help-store, .maa-seg > button, .mr-link, .sl-itw__pick, .sl-itw__replay, .sl-ticker__pause) {
+    transition: color var(--sp-feedback) ease, background-color var(--sp-feedback) ease,
+                border-color var(--sp-feedback) ease, transform var(--sp-press) var(--sp-soft);
+  }
+  :is(.sp-landing .sc-btn, .site-header__link, .sl-try__chip, .app-footer__calm,
+      .maa-seg > button, .mr-link, .sl-itw__pick, .sl-itw__replay, .sl-ticker__pause):active:not(:disabled,[aria-disabled=true]) {
+    transform: scale(.98);
+  }
+  /* Help's store cards are large, so they press less. */
+  .help-store:active { transform: scale(.99); }
+}
+
+/* Opening cards on Help, Changelog, Hub and Session grow to their height and fade in; closing is quicker (2A, 12-14).
+   Chrome and Edge 131+; other browsers open at once. interpolate-size stays on these cards, so no other height moves. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (interpolate-size: allow-keywords) {
+    :is(.help-issue, .changelog-known, .hv5-dis, .ssc-md) { interpolate-size: allow-keywords; }
+    :is(.help-issue, .changelog-known, .hv5-dis, .ssc-md)::details-content {
+      block-size: 0;
+      overflow-y: clip;
+      opacity: 0;
+      transition: block-size 180ms var(--sp-leave), opacity var(--sp-feedback) var(--sp-leave),
+        content-visibility 180ms allow-discrete;
+    }
+    :is(.help-issue, .changelog-known, .hv5-dis, .ssc-md)[open]::details-content {
+      block-size: auto;
+      opacity: 1;
+      transition: block-size var(--sp-move) var(--sp-enter-ease), opacity var(--sp-enter) var(--sp-enter-ease),
+        content-visibility var(--sp-move) allow-discrete;
+    }
+  }
+}

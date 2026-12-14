@@ -152,6 +152,13 @@
 .broadcast-return a { color: var(--fma-accent-text, #a7dfd2); text-decoration: none; min-height: 38px; display: inline-flex; align-items: center; }
 .broadcast-return a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 .broadcast-return span { color: var(--fma-muted, #a1a1aa); }
+/* "All broadcasts" with no return path jumps to this page's own list (14 Dec, call 5A): below 1280 px the list sits
+   under the chart, so the link points down, and the row it lands on is ringed for a moment. */
+.broadcast-return a .broadcast-return-down { display: none; color: inherit; }
+@media (max-width: 1279px) { .broadcast-return a .broadcast-return-down { display: inline; } }
+.sc-analytics-console [data-return-ring] { outline: 2px solid var(--fma-accent, #5eead4); outline-offset: -2px; animation: broadcast-return-ring 2400ms ease-out forwards; }
+@keyframes broadcast-return-ring { 0%, 70% { outline-color: var(--fma-accent, #5eead4); } 100% { outline-color: transparent; } }
+@media (prefers-reduced-motion: reduce) { .sc-analytics-console [data-return-ring] { animation: none; } }
 /* A reviewed recap's summary, placed under the back link, keeps the back link's base gap above the console.
    On a channel stats page, where it comes first, it keeps the same gap under the site header. */
 .hub-sec--console > [data-reviewed-recap-mounted] { margin: 0 0 16px; }

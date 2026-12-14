@@ -60,7 +60,7 @@ const expected = [
 // The Emotes page, only in a build with its switch on (the env the build read).
 const emotesPage = emotesPageOn(loadEnv('production', join(root, '..'), ['VITE_']))
 // Unlisted at first (EMOTES_PAGE_LISTED in scripts/emotes-page-build.mjs).
-if (emotesPage) expected.push(['analytics/emotes.html', 'Top Twitch and 7TV Emotes Today — StreamPulse', EMOTES_PAGE_LISTED ? 'index,follow' : 'noindex,nofollow', 'https://streampulse.stream/analytics/emotes'])
+if (emotesPage) expected.push(['analytics/emotes.html', 'Top Twitch and 7TV Emotes, Last 24 Hours — StreamPulse', EMOTES_PAGE_LISTED ? 'index,follow' : 'noindex,nofollow', 'https://streampulse.stream/analytics/emotes'])
 
 for (const page of pilotPages) {
   const metadata = metadataForPage(page)
@@ -84,7 +84,7 @@ function metaContent(html, attribute, key) {
 function linkPreviewFailures(relativePath, html, title, canonical) {
   const out = []
   const asset = canonical ? cardName(new URL(canonical).pathname) : null
-  const SHARE_IMAGE = 'https://streampulse.stream/' + (asset || 'og-default.png')
+  const SHARE_IMAGE = 'https://streampulse.stream/' + (asset || 'og-default.png?v=chorus')
   if (asset) {
     const png = readFileSync(join(dist, asset))
     if (png.toString('ascii', 1, 4) !== 'PNG' || png.readUInt32BE(16) !== 1200 || png.readUInt32BE(20) !== 630) out.push(asset + ': invalid preview image')

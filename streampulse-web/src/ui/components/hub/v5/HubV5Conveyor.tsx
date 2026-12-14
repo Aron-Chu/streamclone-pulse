@@ -33,6 +33,7 @@
  */
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { sanitizeEmoteImageUrl } from '../../../../lib/emoteAssetUrl'
+import { hubBeltFpsCap } from '../../../../lib/hubBeltFps'
 import type { HubActivityPoint } from '../../../../lib/publicHub'
 import {
   CONVEYOR_SEP, conveyorCardWords, conveyorEmotes, conveyorPicKey, conveyorRng, emoteFlagKey, tilePicUrl,
@@ -562,15 +563,17 @@ export function HubV5Conveyor({ points, refs, animated = NO_FLAGS, spikes = NO_S
       running = false
       if (dead || reduce || !ready || !visible || !rows.length) return
       running = true
-      const interval = 1000 / 30
+      // A build may cap the paints (VITE_HUB_BELT_FPS, a look switch kept apart from the row cache); unset, every frame.
+      const cap = hubBeltFpsCap()
+      const interval = cap ? 1000 / cap : 0
       let t0 = performance.now()
       let nextFrame = t0
       const step = (t: number) => {
         if (dead || !visible) { raf = 0; running = false; return }
-        // Pace paint independently from panel refresh rate. Keep physical speed in elapsed time.
-        if (t + 1 < nextFrame) { raf = requestAnimationFrame(step); return }
+        // Capped: pace paint independently from panel refresh rate. Speed follows elapsed time either way.
+        if (interval && t + 1 < nextFrame) { raf = requestAnimationFrame(step); return }
         nextFrame = Math.max(nextFrame + interval, t)
-        const dt = Math.min(0.05, Math.max(0, t - t0) / 1000)
+        const dt = Math.min(0.125, Math.max(0, t - t0) / 1000)
         t0 = t
         draw(dt)
         raf = requestAnimationFrame(step)

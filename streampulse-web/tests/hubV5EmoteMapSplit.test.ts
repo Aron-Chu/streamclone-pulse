@@ -23,6 +23,7 @@ import {
   fieldOf,
   isEmoteRange,
   sameEmoteWindow,
+  providerName,
   splitFieldOf,
 } from '../src/ui/components/hub/v5/hubV5EmoteMapModel'
 import type { EmoteMapRange } from '../src/ui/components/hub/v5/hubV5EmoteMapModel'
@@ -65,6 +66,10 @@ describe('the provider split', () => {
     expect(splitFieldOf('bttv')).toBe('bttv')
     expect(splitFieldOf('ffz')).toBe('ffz')
     expect(splitFieldOf('kick')).toBe('other')
+    // The indexer writes "7tv" as well as "seventv": both are 7TV, never Other or a raw key.
+    expect(splitFieldOf('7tv')).toBe('seventv')
+    expect(fieldOf('7tv')).toBe('seventv')
+    expect(providerName('7tv')).toBe('7TV')
     expect(emoteFieldName('other', true)).toBe('Other')
     // the Hub's three fields are unchanged
     expect(emoteFieldName('other')).toBe('BTTV & FFZ')
@@ -127,7 +132,7 @@ describe('one provider alone', () => {
   })
 
   it('says which provider the count is', () => {
-    expect(emoteMapMeta(d, bttv, 'all', null, 'BTTV')).toBe(`12 BTTV emotes · shares of all emote uses · last ${d.windowLabel}`)
+    expect(emoteMapMeta(d, bttv, 'all', null, 'BTTV')).toBe(`12 BTTV emotes · sized by counted uses · last ${d.windowLabel}`)
   })
 
   it('keys the cut, and no cut keys as nothing', () => {
@@ -135,6 +140,8 @@ describe('one provider alone', () => {
     expect(emoteCutKey({})).toBe('')
     expect(emoteCutKey(SPLIT)).toBe('s|')
     expect(emoteCutKey({ split: true, only: 'ffz' })).toBe('s|ffz')
+    expect(emoteCutKey({ split: true, only: null, fold: false })).toBe('s||all')
+    expect(emoteCutKey({ split: true, only: null, fold: true })).toBe('s|')
   })
 })
 
@@ -155,7 +162,7 @@ describe('a picked hour (range)', () => {
     expect(emoteWindowThe(d, r)).toBe(r.label)
     expect(emoteWindowThe(d, 'all')).toBe(`the last ${d.windowLabel}`)
     const lay = emoteMapLayout(d, r, W, H, null, undefined, SPLIT)
-    expect(emoteMapMeta(d, lay, r)).toBe(`${lay.count} emotes · sized by uses · ${r.label}`)
+    expect(emoteMapMeta(d, lay, r)).toBe(`${lay.count} emotes · sized by counted uses · ${r.label}`)
   })
 
   it('is the same window whatever its label, and never a chip\'s', () => {

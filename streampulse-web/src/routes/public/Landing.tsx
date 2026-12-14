@@ -1,6 +1,5 @@
-﻿import { useEffect, useMemo, useRef } from 'react'
+﻿import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { Link } from 'react-router-dom'
-import { lazy, useState, type RefObject } from 'react'
 import { ArrowRight, LineChart } from 'lucide-react'
 import '../../ui/tokens.css'
 import '../../ui/components/landing/landing.css'
@@ -27,6 +26,41 @@ import { LandingScrollCue } from '../../ui/components/landing/LandingScrollCue'
 import { LandingInTheWorks } from './LandingInTheWorks'
 import { DeferredDemo, useHeroButtonsInView, useLiveNowShown } from '../../ui/components/landing/landingShared'
 
+const replayHome = import.meta.env.VITE_PUBLIC_REPLAY_HOME === 'on'
+// Only a build with the replay home has its chunk, CSS and clips; the constant drops the import from the others.
+const Replay = replayHome ? lazy(() => import('../../ui/components/landing/replay/Replay').then(module => ({ default: module.Replay }))) : null
+const subscribeMedia = (notify: () => void) => {
+  const queries = ['(max-width: 719px)', '(prefers-reduced-motion: reduce)'].map(q => window.matchMedia(q))
+  queries.forEach(q => q.addEventListener('change', notify))
+  return () => queries.forEach(q => q.removeEventListener('change', notify))
+}
+
+function ReplayIntro() {
+  const phone = useSyncExternalStore(subscribeMedia, () => window.matchMedia('(max-width: 719px)').matches, () => false)
+  const reduced = useSyncExternalStore(subscribeMedia, () => window.matchMedia('(prefers-reduced-motion: reduce)').matches, () => false)
+  return <section className="b3" aria-labelledby="hero-headline" data-motion={reduced ? 'reduced' : 'full'}>
+    <div className="b3-wrap b3-hero">
+      <h1 id="hero-headline"><span>Jump to the moment</span> <span>chat lost it.</span></h1>
+      <div className="b3-dek">
+        <p>Find the biggest reactions in Twitch streams and replay exactly what happened.</p>
+        <div className="b3-act sl-hero__actions">
+          <InstallCta className="b3-cta" data-cta="chrome-install-hero" icon="mark" />
+          <Link to="/analytics" className="b3-link" onPointerEnter={prepareHub} onFocus={prepareHub}
+            onClick={() => capturePublicCta('open_analytics')}>Open the Hub</Link>
+        </div>
+        <p className="b3-desk">Desktop extension for Chrome, Edge and Firefox</p>
+      </div>
+    </div>
+    <div className="b3-wrap" id="demo" tabIndex={-1} data-nosnippet="">
+      {Replay && <Suspense fallback={null}><Replay state="ready" reduced={reduced} phone={phone} /></Suspense>}
+    </div>
+    <div className="b3-wrap b3-phone-act sl-hero__actions">
+      <Link to="/analytics" className="b3-cta" onClick={() => capturePublicCta('open_analytics')}>Open the Hub</Link>
+      <p className="b3-desk">Desktop extension for Chrome, Edge and Firefox</p>
+    </div>
+  </section>
+}
+
 // The demo beside Twitch chat (board extension-brainchat 11-22, ★ E1): its code, and the stream's three.js after it,
 // load only when the section comes into view.
 const LandingBesideChat = lazy(() => import('../../ui/components/landing/besideChat/LandingBesideChat').then(module => ({ default: module.LandingBesideChat })))
@@ -46,6 +80,7 @@ function prepareHub() {
 function useDockedSearch(fieldRef: RefObject<HTMLElement | null>) {
   const store = useHubV5SearchStore()
   useEffect(() => {
+    if (replayHome) { store.set({ docked: true }); return () => store.set({ docked: false }) }
     const field = fieldRef.current
     if (!field || typeof IntersectionObserver === 'undefined') return undefined
     const header = Math.round(document.querySelector('.site-header')?.getBoundingClientRect().bottom ?? 0)
@@ -154,6 +189,16 @@ function Hero({
   const searchRef = useRef<HTMLDivElement>(null)
   useSearchShortcut()
   useDockedSearch(searchRef)
+  if (replayHome) return <>
+    <ReplayIntro />
+    <section className="sl-container b3-search-real" aria-labelledby="home-search-title">
+      <h2 id="home-search-title">Explore the Twitch channels we track</h2>
+      <div className="sl-search" ref={searchRef}>
+        <HubV5SearchBox live={live} variant="hero" games={games} emotes={emotes} />
+      </div>
+      <TryChannels live={live} />
+    </section>
+  </>
   return (
     <section className="sl-hero sl-hero--stage" aria-labelledby="hero-headline">
       <div className="sl-stage">
@@ -248,13 +293,13 @@ export default function Landing() {
   return (
     <HubV5SearchContext.Provider value={searchStore}>
       <div className="sp-landing">
-        <HeroBackdrop data={data} />
+        {!replayHome && <HeroBackdrop data={data} />}
         <LandingHeader heroButtons={heroButtons} live={live} games={searchGames} emotes={searchEmotes} />
         <main id="landing-main" tabIndex={-1} className="sl-main" ref={mainRef}>
           <Hero live={live} games={searchGames} emotes={searchEmotes} emoteItems={emoteItems} moverItems={moverItems} />
 
           {/* tabIndex: the hero's cue moves focus here, so a keyboard carries on from the demo */}
-          <section data-nosnippet="" id="demo" className="sl-section" aria-labelledby="demo-title" tabIndex={-1}>
+          {!replayHome && <section data-nosnippet="" id="demo" className="sl-section" aria-labelledby="demo-title" tabIndex={-1}>
             <div className="sl-container">
               <div className="sl-section-head" data-reveal>
                 <h2 id="demo-title">See it beside Twitch chat</h2>
@@ -265,7 +310,7 @@ export default function Landing() {
               </div>
               <DeferredDemo><LandingBesideChat /></DeferredDemo>
             </div>
-          </section>
+          </section>}
           {/* ★ A (board demos-1dec): BrainChat, ReplayForge and ClipFind, coming later */}
           <LandingInTheWorks />
           <div className="sl-container sl-streamer-stats"><StreamerChatStats live={confirmedLive} /></div>

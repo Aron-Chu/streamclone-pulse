@@ -54,7 +54,7 @@ describe('the provider switch', () => {
   it('lists every provider in order with its count, All pressed', () => {
     renderMap({ providerSplit: true })
     const buttons = within(providers()).getAllByRole('button')
-    expect(buttons.map((b) => b.textContent)).toEqual(['All3', 'Twitch1, 1 emote', '7TV1, 1 emote', 'BTTV1, 1 emote', 'FFZ0, no emotes in the last 24 h'])
+    expect(buttons.map((b) => b.textContent)).toEqual(['All3', 'Twitch1, 1 emote', '7TV1, 1 emote', 'BTTV1, 1 emote', 'FFZ0, no FFZ emote made a top 10 in the last 24 h'])
     expect(pressed(buttons[0]!)).toBe('true')
     expect(buttons.slice(1).map(pressed)).toEqual(['false', 'false', 'false', 'false'])
   })
@@ -65,16 +65,16 @@ describe('the provider switch', () => {
     fireEvent.click(bttv)
     expect(pressed(bttv)).toBe('true')
     // one provider alone says its shares are of every emote use, on the meta line: no extra row above the map
-    expect(document.querySelector('.hv5-em-meta')!.textContent).toBe('1 BTTV emote · shares of all emote uses · last 24 h')
+    expect(document.querySelector('.hv5-em-meta')!.textContent).toBe('1 BTTV emote appeared in a top-10 interval · sized by counted uses · last 24 h')
     expect(document.querySelector('.hv5-emp-note')).toBeNull()
-    expect(document.querySelector('.hv5-el-h')!.textContent).toMatch(/^Most used BTTV emotesshare of all emote uses/)
+    expect(document.querySelector('.hv5-el-h')!.textContent).toMatch(/^Most used BTTV emotesuses counted · % of all counted uses · last 24 h/)
   })
 
   it('keeps an empty provider off, and says why', () => {
     renderMap({ providerSplit: true })
     const ffz = within(providers()).getByRole('button', { name: /^FFZ/ })
     expect(ffz.getAttribute('aria-disabled')).toBe('true')
-    expect(ffz.getAttribute('title')).toBe('No FFZ emotes in the last 24 h')
+    expect(ffz.getAttribute('title')).toBe('No FFZ emote made a top 10 in the last 24 h')
     fireEvent.click(ffz)
     expect(pressed(ffz)).toBe('false')
     expect(pressed(within(providers()).getByRole('button', { name: /^All/ }))).toBe('true')
@@ -84,7 +84,7 @@ describe('the provider switch', () => {
     renderMap({ providerSplit: true })
     const lg = document.querySelector('.hv5-em-lg')!
     expect([...lg.children].map((c) => c.getAttribute('data-field'))).toEqual(['twitch', 'seventv', 'bttv', 'ffz'])
-    expect(lg.querySelector('[data-field="ffz"]')!.textContent).toBe('FFZ 0%')
+    expect(lg.querySelector('[data-field="ffz"]')!.textContent).toBe('FFZ – not counted')
   })
 })
 
@@ -101,7 +101,7 @@ describe('the colour switch and a picked hour', () => {
 
   it('cuts the map to the hour: its label everywhere, no chip pressed, Pace off with its reason', () => {
     renderMap({ providerSplit: true, range: hour })
-    expect(document.querySelector('.hv5-em-meta')!.textContent).toBe('2 emotes · sized by uses · 3:00–4:00 PM')
+    expect(document.querySelector('.hv5-em-meta')!.textContent).toBe('2 emotes appeared in a top-10 interval · sized by counted uses · 3:00–4:00 PM')
     for (const chip of document.querySelectorAll('.hv5-em-rh .hv5-seg button')) expect(pressed(chip as HTMLElement)).toBe('false')
     const pace = within(colour()).getByRole('button', { name: 'Pace' })
     expect(pace.getAttribute('aria-disabled')).toBe('true')

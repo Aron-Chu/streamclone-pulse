@@ -227,9 +227,10 @@ describe('the demo beside Twitch chat: the stage', () => {
     act(() => { window.dispatchEvent(new Event(DEMO_PLAY_EVENT)) })
     act(() => { vi.advanceTimersByTime(TIMES.loop) })
     expect(stage().dataset.beat).toBe('3')
-    fireEvent.click(screen.getByRole('button', { name: 'Play again' }))
-    act(() => { vi.advanceTimersByTime(TIMES.loop) })
-    expect(stage().dataset.beat).toBe('3')
+    // F5 (12-12): there is no run to play again, so the button is not offered; every control left changes the step.
+    expect(screen.queryByRole('button', { name: 'Play again' })).toBeNull()
+    fireEvent.click(steps()[0]!)
+    expect(stage().dataset.beat).toBe('0')
     expect(scene.loads).toBe(0)
   })
 })

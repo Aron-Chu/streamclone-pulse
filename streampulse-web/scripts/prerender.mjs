@@ -288,9 +288,11 @@ const routes = [
   },
 ]
 
-// Fallback for pages without an editorial share card.
+// Fallback for pages without an editorial share card: one shared 1200x630 card
+// (public/og-default.png, source in scripts/og/). The ?v= changes the URL, so
+// link-preview caches fetch the card again after a logo change.
 const shareImage = {
-  url: `${origin}/og-default.png`,
+  url: `${origin}/og-default.png?v=chorus`,
   type: 'image/png',
   width: '1200',
   height: '630',
@@ -416,7 +418,7 @@ function renderShell(metadata) {
     const site = {
       '@context': 'https://schema.org',
       '@graph': [
-        { '@type': 'Organization', '@id': `${origin}/#organization`, name: 'StreamPulse', url: origin, sameAs: [...storeListings, GITHUB_REPO_URL] },
+        { '@type': 'Organization', '@id': `${origin}/#organization`, name: 'StreamPulse', url: origin, logo: `${origin}/apple-touch-icon.png?v=chorus`, sameAs: [...storeListings, GITHUB_REPO_URL] },
         { '@type': 'WebSite', '@id': `${origin}/#website`, name: 'StreamPulse', alternateName: 'Stream Pulse', url: origin, inLanguage: 'en', publisher: { '@id': `${origin}/#organization` } },
       ],
     }

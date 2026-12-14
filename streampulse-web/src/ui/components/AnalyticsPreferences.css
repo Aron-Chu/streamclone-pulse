@@ -84,6 +84,15 @@
   text-decoration: underline;
 }
 
+/* In the footer the body sits inside .app-footer__links, whose link rules (on phones and touch screens
+   inline-flex with a 44px height) would otherwise reach this inline link and break its line. Its colour stays
+   the footer's muted one. */
+.app-footer .analytics-preferences .analytics-preferences__body a {
+  display: inline;
+  min-height: 0;
+  min-block-size: 0;
+}
+
 /* The summary's colour and the buttons ease (2026-11-02); the buttons also get the approved press dip. */
 @media (prefers-reduced-motion: no-preference) {
   .analytics-preferences > summary { transition: color 140ms ease; }

@@ -41,7 +41,7 @@ afterEach(() => cleanup())
 describe('Emotes right now', () => {
   it('shows each provider’s share of the hour’s uses, then the most used emotes ranked, linking to the Emotes page', () => {
     strip(points(MIX))
-    expect(screen.getByText('Last hour · 3 emotes counted')).toBeTruthy()
+    expect(screen.getByText('Last hour · 3 emotes · % of counted uses')).toBeTruthy()
     const key = screen.getByRole('list', { name: 'Uses by provider, last hour' })
     // BTTV had no emote in a top 10: a dash on screen and words for a screen reader, never "0%" (data audit C7)
     expect(within(key).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Twitch 60%', '7TV 15%', 'BTTV –none in a top 10', 'FFZ 25%'])
@@ -49,7 +49,7 @@ describe('Emotes right now', () => {
     const rows = screen.getByRole('list', { name: 'Most used, last hour' })
     const links = within(rows).getAllByRole('link')
     expect(links.map((a) => a.getAttribute('href'))).toEqual(['/analytics/emotes?emote=Kappa', '/analytics/emotes?emote=monkaS', '/analytics/emotes?emote=KEKW'])
-    expect(links[0]!.textContent).toContain('1. Kappa, Twitch, 60% of emote uses, at least 600 uses in the last hour. Opens it on the Emotes page.')
+    expect(links[0]!.textContent).toContain('1. Kappa, Twitch, 60% of counted uses, at least 600 counted uses in the last hour. Opens it on the Emotes page.')
     expect(screen.getByText(`${EMOTE_STRIP_FOOT} ${EMOTE_STRIP_FOOT_RISE}`)).toBeTruthy()
   })
 

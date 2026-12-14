@@ -120,7 +120,7 @@ function TrendRow({ row, windowLabel, onPick, onHint }: { row: EmoteTrendRow; wi
         <span className="hv5-tr-im" aria-hidden="true"><TrendPic name={a.e.name} url={a.e.imageUrl} /></span>
         <span className="hv5-tr-n" aria-hidden="true">
           <span className="hv5-tr-nm">{a.e.name}</span>
-          <small><i className="hv5-tr-dot" data-prov={dayProvider(a.prov)} />{`${provider} · ${share} of uses`}</small>
+          <small><i className="hv5-tr-dot" data-prov={dayProvider(a.prov)} />{`${provider} · ${share} of counted uses`}</small>
         </span>
         <Spark values={spark} dir={dir} />
         <span className="hv5-tr-fig" aria-hidden="true">
@@ -128,7 +128,7 @@ function TrendRow({ row, windowLabel, onPick, onHint }: { row: EmoteTrendRow; wi
           <small>{fig.note}</small>
         </span>
         {/* What screen readers hear: the visible parts are hidden from them, so the name never disagrees with them (WCAG 2.5.3). */}
-        <span className="hv5-vh">{`${a.e.name}, ${provider}, ${share} of uses, ${trendRowWords(row, windowLabel)}. Shows it on the map.`}</span>
+        <span className="hv5-vh">{`${a.e.name}, ${provider}, ${share} of counted uses, ${trendRowWords(row, windowLabel)}. Shows it on the map.`}</span>
       </button>
     </li>
   )

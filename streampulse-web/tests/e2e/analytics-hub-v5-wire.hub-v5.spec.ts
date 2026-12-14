@@ -18,9 +18,8 @@ const CARD = '[data-hub-bar-card]'
 type Reply = { activity: { points: Array<{ t: number }> }; livePulseMoments: Array<Record<string, unknown>> }
 
 /** Opens the Hub on the mock, then serves its first reply again from here, so a test can add to it between polls. */
-/** `folded` leaves the wire folded into its tab, as a first visit does from 1200 px; otherwise it was left open. */
-async function openHub(page: Page, width: number, { folded = false } = {}) {
-  if (!folded) await page.addInitScript(() => window.localStorage.setItem('sp.hub.wireOpen', '1'))
+async function openHub(page: Page, width: number) {
+  await page.addInitScript(() => window.localStorage.setItem('sp.hub.wireOpen', '0'))
   await page.context().route(/^https:\/\/api\.streampulse\.stream\//, route => route.fulfill({ status: 404, json: {} }))
   // the mock's moments are 2 and 4 minutes in, which the list leaves out (TOP_START_MIN): serve them an hour in
   await installHubUxMock(page, { withComparisons: true, bucketEmoteDetail: true, momentOffsets: [3600, 3600] })
@@ -30,8 +29,7 @@ async function openHub(page: Page, width: number, { folded = false } = {}) {
   const reply = (await (await first).json()) as Reply
   await page.route(/\/v1\/public\/hub(\?.*)?$/, route => route.fulfill({ json: reply }))
   await page.reload()
-  if (folded) await expect(page.locator(ROWS).first()).toBeAttached()
-  else await expect(page.locator(ROWS).first()).toBeVisible()
+  await expect(page.locator(ROWS).first()).toBeVisible()
   return reply
 }
 
@@ -68,40 +66,28 @@ test.describe('Hub live wire', () => {
   // To run these, build and run with VITE_PUBLIC_HUB_WIRE=1 exported.
   test.skip(!wireOn, 'needs a build with VITE_PUBLIC_HUB_WIRE on')
 
-  test('from 1200 px the graph takes the full width and the wire hangs on its side as a tab (call 49); under it below', async ({ page }) => {
+  test('keeps the wire expanded beside the graph on desktop and below it on phones', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await openHub(page, 1440, { folded: true })
+    await openHub(page, 1440)
     await expect(page.locator('#top-moments, #latest')).toHaveCount(0)
-    const tab = page.locator('[data-hub-wire-tab]')
-    await expect(tab).toBeVisible()
-    await expect(tab).toHaveAttribute('aria-expanded', 'false')
-    await expect(page.locator(WIRE)).toBeHidden()
-    const full = (await page.locator('#activity').boundingBox())!
-    const side = (await tab.boundingBox())!
-    expect(side.x).toBeGreaterThanOrEqual(full.x + full.width - 1)
-    expect(full.width).toBeGreaterThan(1440 - 48 - 44 - 12 - 2)
-
-    // the tab opens it beside the graph, with focus on its Hide; Hide folds it back and the browser keeps that
-    await tab.click()
+    await expect(page.locator('[data-hub-wire-tab], [data-hub-wire-hide]')).toHaveCount(0)
     await expect(page.getByRole('heading', { level: 2, name: 'Live wire' })).toBeVisible()
-    await expect(page.locator('[data-hub-wire-hide]')).toBeFocused()
-    await expect(page.locator(`${WIRE} .hw-asof`)).toHaveText(/^as of /)
-    await expect(page.locator(`${WIRE} .hw-row`)).not.toHaveText([/just now/])
+    await expect(page.locator(WIRE)).toBeVisible()
     const graph = (await page.locator('#activity').boundingBox())!
     const wire = (await page.locator(WIRE).boundingBox())!
     expect(wire.x).toBeGreaterThanOrEqual(graph.x + graph.width - 1)
-    expect(await page.evaluate(() => window.localStorage.getItem('sp.hub.wireOpen'))).toBe('1')
-    await page.locator('[data-hub-wire-hide]').click()
-    await expect(page.locator(WIRE)).toBeHidden()
-    await expect(tab).toBeFocused()
+    await page.locator('[data-hub-wire-pause]').focus()
+    await page.keyboard.press('Escape')
+    await expect(page.locator(WIRE)).toBeVisible()
+    await expect(page.locator('[data-hub-wire-pause]')).toBeFocused()
+    await page.reload()
+    await expect(page.locator(WIRE)).toBeVisible()
     expect(await page.evaluate(() => window.localStorage.getItem('sp.hub.wireOpen'))).toBe('0')
-
     await page.setViewportSize({ width: 390, height: 844 })
-    await expect(tab).toBeHidden()
     await expect.poll(async () => {
-      const g = (await page.locator('#activity').boundingBox())!
-      const w = (await page.locator(WIRE).boundingBox())!
-      return w.y >= g.y + g.height - 1
+      const g = await page.locator('#activity').boundingBox()
+      const w = await page.locator(WIRE).boundingBox()
+      return !!g && !!w && w.y >= g.y + g.height - 1
     }).toBe(true)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
   })

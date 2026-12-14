@@ -18,7 +18,7 @@ const DEFAULT_DESCRIPTION =
  * attributes as it is. It names the tracked channels, never all of Twitch.
  */
 export const EMOTES_PAGE_METADATA: PageMetadata = {
-  title: 'Top Twitch and 7TV Emotes Today — StreamPulse',
+  title: 'Top Twitch and 7TV Emotes, Last 24 Hours — StreamPulse',
   // 155 characters: search results cut a description at about 160
   description: 'The most used Twitch, 7TV, BTTV and FFZ emotes of the last 24 hours across the live channels StreamPulse tracks, and which rose or cooled in the last hour.',
   canonicalPath: '/analytics/emotes',

@@ -17,7 +17,7 @@ import { twitchProfileImageRendition } from '../../../../lib/twitchProfileImage'
 import { ResilientImage } from '../../ResilientImage'
 import { HubToggletip } from '../d3/HubToggletip'
 import { HubV5Icon } from './HubV5Icon'
-import { HUB_BUSIEST_COUNT, HUB_CHAT_COUNTS_DOWN, HUB_COUNTS_DOWN_AVG, HUB_COUNTS_DOWN_REST, busiestAria, busiestCue, busiestTip, formatHubInt, hubAvatarTone, hubChatBasis, hubClock, hubCountsPartial, hubMonogram, rankBusiest, screenerDown, screenerFailedCount, type HubBusiestRow, type HubBusiestSet } from './hubV5Model'
+import { HUB_BUSIEST_COUNT, HUB_CHAT_COUNTS_DOWN, HUB_COUNTS_DOWN_AVG, HUB_COUNTS_DOWN_REST, busiestAria, busiestCue, busiestTip, formatHubInt, hubAvatarTone, hubChatBasis, hubClock, hubCountsPartial, hubSavedClock, hubMonogram, rankBusiest, screenerDown, screenerFailedCount, type HubBusiestRow, type HubBusiestSet } from './hubV5Model'
 import type { HubPlatform } from './useHubPlatform'
 import { useHubStrip } from './useHubStrip'
 
@@ -284,7 +284,8 @@ export function HubV5Busiest({ live, kick, poolSize = 0, kickPoolSize = 0, platf
               </span>
             </>
           ) : null}
-          <p className="hv5-bzv-meta">{avg ? 'Chat messages per minute · recent average' : 'Chat messages per minute · last 5 min'}</p>
+          {/* past the live rule the line names its window's end, never "last 5 min" (14 Dec, call 4A) */}
+          <p className="hv5-bzv-meta">{avg ? 'Chat messages per minute · recent average' : hasWindow && cue === 'stale' ? `Chat messages per minute · 5 min to ${hubSavedClock(set.windowEnd, nowMs)}` : 'Chat messages per minute · last 5 min'}</p>
           {/* two strips page on their own lines */}
           {split ? null : N ? (
             <div className="hv5-bzc-pg">

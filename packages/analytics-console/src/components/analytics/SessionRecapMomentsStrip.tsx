@@ -443,7 +443,8 @@ export function SessionRecapMomentsStrip({
 
   function lockMoment(offset: number) {
     setLocalLock({ offset })
-    if (layoutV2) setRailPick((current) => ({ offset, token: (current?.token ?? 0) + 1 }))
+    // v2 and ★4A (session motion board 14 Dec, today's layout): the picked card replays its minute
+    setRailPick((current) => ({ offset, token: (current?.token ?? 0) + 1 }))
     onSelectOffset(offset)
   }
 
@@ -512,6 +513,7 @@ export function SessionRecapMomentsStrip({
       showPlay={canPlay}
       pop={pop?.offset === model.offsetSeconds ? pop.token : 0}
       pickMotion={layoutV2}
+      replayOnPick
       pick={railPick?.offset === model.offsetSeconds ? railPick.token : 0}
       vodId={validVodId}
       frameVodOffset={loadFrames ? vodAt(model.offsetSeconds + 30) : null}

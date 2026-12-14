@@ -482,6 +482,8 @@ function focusedOpener(host: HTMLElement | null): Opener | null {
 // ======================================================================================
 
 const C2_EASE = 'cubic-bezier(.16, 1, .3, 1)'
+/** ★2A (session motion board 14 Dec): today's card's words that slide on a move (never the picture or the player). */
+const SHIPPED_SLIDE = '.bkc-s, .bkc-id, .bkc-fg, .bkc-emo, .bkc-mom'
 
 /** "avg chat/min" → "Chat/min": the card says once that a wider bar's figures are averages ("5-min avg"). */
 function c2Label(label: string): string {
@@ -886,9 +888,10 @@ export function SelectedMomentCompactCard({
   }, [startSec])
   const squareRef = useRef<HTMLSpanElement>(null)
   useLayoutEffect(() => {
-    if (!c2 || !motionEnabled || prevStart == null || prevStart === startSec) return
+    if (!motionEnabled || prevStart == null || prevStart === startSec) return
     const dx = startSec < prevStart ? -14 : 14
-    const words = sectionRef.current?.querySelectorAll<HTMLElement>('[data-c2-slide]') ?? []
+    // ★2A (session motion board 14 Dec): today's card slides its words the same way, 14 px over 200 ms
+    const words = sectionRef.current?.querySelectorAll<HTMLElement>(c2 ? '[data-c2-slide]' : SHIPPED_SLIDE) ?? []
     const slides = [...words].flatMap((el) => (typeof el.animate === 'function'
       ? [el.animate([{ opacity: 0, transform: `translateX(${dx}px)` }, { opacity: 1, transform: 'none' }], { duration: 200, easing: C2_EASE })]
       : []))

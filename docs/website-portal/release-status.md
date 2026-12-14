@@ -161,7 +161,7 @@ on the chosen release SHA before treating any item as release evidence:
 - Public clip `analyticsHref` / `vodHref` sanitization (omit invalid; never rewrite)
 - Extension runtime message parsing + emote-image HTTPS/host/MIME/size/timeout hardening
 - Privacy contact source updated to `privacy@streampulse.stream`; public Privacy and Support routes verified
-- Canonical Peak branding on landing, analytics, shared public navigation, and favicon; desktop + 390px browser captures verified
+- Canonical Chorus branding (it replaced Peak in December 2026) on landing, analytics, shared public navigation, favicon and link-preview card; desktop + 390px browser captures verified
 - Release-proof workflow now requires an exact tag dispatch context; no final 0.2.1 ZIP
   attestation or store upload is claimed by this source status.
 

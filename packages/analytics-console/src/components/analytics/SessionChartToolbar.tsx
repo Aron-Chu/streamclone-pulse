@@ -283,7 +283,8 @@ export function SessionRangeSeg({
           key={p.label}
           type="button"
           aria-pressed={presetPressedAround(p, target, model.n, model.data.stepMs, centerIndex)}
-          onClick={() => store.setTarget(presetRangeAround(model.n, model.data.stepMs, p.seconds, centerIndex), { animate: true })}
+          // ★5A (session motion board 14 Dec): the chart and the navigator window glide into the range over 240 ms
+          onClick={() => store.setTarget(presetRangeAround(model.n, model.data.stepMs, p.seconds, centerIndex), { animate: true, tweenMs: 240 })}
         >
           {p.label}
         </button>

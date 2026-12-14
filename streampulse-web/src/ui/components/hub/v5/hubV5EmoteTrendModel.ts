@@ -44,7 +44,7 @@ export interface EmoteTrendRow {
   a: HubEmoteAgg
   /** The same chip the map's Most used list shows for it. */
   change: EmoteChange
-  /** Its share of all uses over the window, "4.1%". */
+  /** Its share of all counted uses over the window, "4.1%". */
   share: string
   /** Its uses in 24 equal steps, oldest first: the row's spark. */
   spark: number[]

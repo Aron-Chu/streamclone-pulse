@@ -130,38 +130,17 @@ describe('the live wire', () => {
     expect(big()).toBeNull()
   })
 
-  it('folds into a tab beside the full-width graph (call 49): it counts what landed, opens the wire and keeps the choice', () => {
-    window.localStorage.removeItem('sp.hub.wireOpen')
-    const { rerender } = render(stage(topOf(FIRST, UP, NOW - MIN)))
-    const tab = screen.getByRole('button', { name: /^Live wire/ })
-    expect(tab.getAttribute('aria-expanded')).toBe('false')
-    expect(tab.getAttribute('aria-controls')).toBe('wire')
-    expect(document.querySelector('[data-hub-wire-stage]')!.hasAttribute('data-wire-open')).toBe(false)
-    expect(tab.querySelectorAll('.hw-tab-face')).toHaveLength(3)
-    expect(tab.querySelector('.hw-tab-n')).toBeNull()
-
-    // an arrival from 3× while folded: the tab counts it; one under 3× does not count
-    rerender(stage(topOf([mom('j', 'juliet', 4, NOW - MIN), mom('k', 'kilo', 2, NOW - MIN), ...FIRST], UP, NOW - MIN)))
-    expect(tab.querySelector('.hw-tab-n')!.textContent).toBe('1 new')
-    expect(tab.textContent).toContain('1 new')
-
-    fireEvent.click(tab)
-    expect(document.querySelector('[data-hub-wire-stage]')!.hasAttribute('data-wire-open')).toBe(true)
-    expect(tab.getAttribute('aria-expanded')).toBe('true')
-    expect(tab.querySelector('.hw-tab-n')).toBeNull()
-    expect(document.activeElement).toBe(wire().getByRole('button', { name: 'Hide the live wire' }))
-    expect(window.localStorage.getItem('sp.hub.wireOpen')).toBe('1')
-
-    fireEvent.click(wire().getByRole('button', { name: 'Hide the live wire' }))
-    expect(document.querySelector('[data-hub-wire-stage]')!.hasAttribute('data-wire-open')).toBe(false)
-    expect(document.activeElement).toBe(tab)
-    expect(window.localStorage.getItem('sp.hub.wireOpen')).toBe('0')
-  })
-
-  it('opens beside the graph on a visit after it was left open', () => {
-    window.localStorage.setItem('sp.hub.wireOpen', '1')
+  it.each([null, '0', '1'])('keeps the wire open regardless of the old saved choice %s', (saved) => {
+    if (saved == null) window.localStorage.removeItem('sp.hub.wireOpen')
+    else window.localStorage.setItem('sp.hub.wireOpen', saved)
     render(stage(topOf(FIRST, UP, NOW - MIN)))
     expect(document.querySelector('[data-hub-wire-stage]')!.hasAttribute('data-wire-open')).toBe(true)
+    expect(document.querySelector('[data-hub-wire-tab]')).toBeNull()
+    expect(wire().queryByRole('button', { name: 'Hide the live wire' })).toBeNull()
+    const pause = wire().getByRole('button', { name: 'Pause' })
+    fireEvent.keyDown(pause, { key: 'Escape' })
+    expect(document.querySelector('[data-hub-wire-stage]')!.hasAttribute('data-wire-open')).toBe(true)
+    expect(document.activeElement).not.toBe(document.querySelector('[data-hub-wire-tab]'))
     window.localStorage.removeItem('sp.hub.wireOpen')
   })
 

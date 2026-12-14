@@ -2,7 +2,6 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useLocation } from 'react-router-dom'
 import { ChromeGlyph } from './ChromeGlyph'
-import { SiteLanguagePicker } from './SiteLanguagePicker'
 import { BrandMark } from './BrandMark'
 import { DiscordMark } from './DiscordMark'
 import { InstallCta } from './InstallCta'
@@ -13,8 +12,7 @@ import { capturePublicCta } from '../../lib/productAnalytics'
 import { EMOTES_PATH } from '../../lib/emotesPageFlag'
 import { SITE_FOOTER_ITEMS, SITE_NAV_ITEMS, type SiteNavItem } from '../../lib/siteNav'
 import { navLabel, useSiteChrome } from '../../lib/siteChrome'
-import { HubV5CameFrom } from './hub/v5/HubV5CameFrom'
-import { hubLinkState, isTranslatedPath } from '../../lib/siteLocales'
+import { hubLinkState } from '../../lib/siteLocales'
 import './site-header.css'
 
 const PHONE = '(max-width: 719px)'
@@ -46,6 +44,11 @@ export function siteNavCurrent(item: SiteNavItem, pathname: string, items: reado
   return path.startsWith(`${item.to}/`) ? 'true' : undefined
 }
 
+/** The Hub link from a translated page tells the Hub which language page the visitor came from (board 6 Dec ★H1). */
+function navLinkState(item: SiteNavItem, pathname: string) {
+  return item.to === '/analytics' ? hubLinkState(pathname) : undefined
+}
+
 function onNavClick(item: SiteNavItem, pathname: string) {
   if (item.to === '/analytics' && !pathname.startsWith('/analytics')) capturePublicCta('open_analytics')
 }
@@ -56,13 +59,11 @@ function onNavClick(item: SiteNavItem, pathname: string) {
  * phones the links move into the Menu drawer and the bar scrolls away with the page.
  */
 export function SiteHeader({ mainId, variant, dock, install }: SiteHeaderProps) {
-  const { pathname, state } = useLocation()
-  const path = pathname.toLowerCase().replace(/\/+$/, '') || '/'
+  const { pathname } = useLocation()
   const chrome = useSiteChrome()
   const discord = discordInviteUrl()
   const account = accountHeaderEnabled()
   return (
-    <>
     <header
       className={account ? 'site-header site-header--account' : 'site-header'}
       data-analytics-build={variant === 'analytics' ? 'command-center-cws-2026-07-22' : undefined}
@@ -77,7 +78,7 @@ export function SiteHeader({ mainId, variant, dock, install }: SiteHeaderProps) 
           <Link
             key={item.to}
             to={item.to}
-            state={hubLinkState(pathname, state)}
+            state={navLinkState(item, pathname)}
             className="site-header__link"
             aria-current={siteNavCurrent(item, pathname)}
             onClick={() => onNavClick(item, pathname)}
@@ -106,10 +107,6 @@ export function SiteHeader({ mainId, variant, dock, install }: SiteHeaderProps) 
       </div>
       <AccountEntrySlot variant={variant} />
     </header>
-    {path !== '/analytics' && !isTranslatedPath(path) && !path.startsWith('/account') && !path.startsWith('/supporter') ? (
-      <HubV5CameFrom page onDismiss={() => document.getElementById(mainId)?.focus({ preventScroll: true })} />
-    ) : null}
-    </>
   )
 }
 
@@ -132,7 +129,6 @@ export function SiteHeaderStepBack({ hidden, children }: { hidden: boolean; chil
 /** The phone Menu: a drawer from the right with the site's pages, its information pages and Discord. */
 function SiteMenu({ discord, pathname }: { discord: string | null; pathname: string }) {
   const chrome = useSiteChrome()
-  const { state } = useLocation()
   const [open, setOpen] = useState(false)
   const titleId = useId()
   const panelId = useId()
@@ -161,15 +157,14 @@ function SiteMenu({ discord, pathname }: { discord: string | null; pathname: str
     const opener = openerRef.current
     panel?.querySelector<HTMLElement>('a[href], button:not([disabled])')?.focus()
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape' && !event.defaultPrevented) {
+      if (event.key === 'Escape') {
         event.preventDefault()
         restoreRef.current = true
         setOpen(false)
         return
       }
       if (event.key !== 'Tab' || !panel) return
-      const nodes = [...panel.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), summary')]
-        .filter(node => node.tagName === 'SUMMARY' || !node.closest('details:not([open])'))
+      const nodes = [...panel.querySelectorAll<HTMLElement>('a[href], button:not([disabled])')]
       if (nodes.length === 0) return
       const first = nodes[0]!
       const last = nodes[nodes.length - 1]!
@@ -233,7 +228,7 @@ function SiteMenu({ discord, pathname }: { discord: string | null; pathname: str
                     <Link
                       key={item.to}
                       to={item.to}
-                      state={hubLinkState(pathname, state)}
+                      state={navLinkState(item, pathname)}
                       aria-current={siteNavCurrent(item, pathname)}
                       onClick={() => {
                         onNavClick(item, pathname)
@@ -244,13 +239,12 @@ function SiteMenu({ discord, pathname }: { discord: string | null; pathname: str
                     </Link>
                   ))}
                 </nav>
-                <SiteLanguagePicker />
                 <nav className="site-menu__more" aria-label={chrome.menuInfoLabel}>
                   {/* No account entries until Continue with Twitch is public; the header account entry
                       switch (VITE_ACCOUNT_HEADER=1) adds the one link. */}
                   <MenuAccountSlot onNavigate={close} />
                   {SITE_FOOTER_ITEMS.map((item) => (
-                    <Link key={item.to} to={item.to} state={hubLinkState(pathname, state)} aria-current={siteNavCurrent(item, pathname)} onClick={() => closeLink(item)}>
+                    <Link key={item.to} to={item.to} aria-current={siteNavCurrent(item, pathname)} onClick={() => closeLink(item)}>
                       {navLabel(chrome, item)}
                     </Link>
                   ))}

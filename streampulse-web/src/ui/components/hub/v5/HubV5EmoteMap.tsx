@@ -41,6 +41,7 @@ import { HubToggletip } from '../d3/HubToggletip'
 import { HubV5Icon } from './HubV5Icon'
 import { GameArt } from './HubV5Rack'
 import {
+  EMOTE_CHANGE_UNKNOWN,
   EMOTE_PROVIDERS,
   EMOTE_ZOOM_MAX,
   MAP_VIEW_1X,
@@ -53,6 +54,7 @@ import {
   dayGridGapRun,
   dayRowSpan,
   emoteChange,
+  emoteCountedNote,
   emoteDayGrid,
   animatedFlagsFromKey,
   animatedFlagsKey,
@@ -78,6 +80,9 @@ import {
   emoteWindowWords,
   fieldMapView,
   findMapEmote,
+  foldFace,
+  foldWhat,
+  foldsOpen,
   isEmoteRange,
   isSameEmote,
   sameEmoteWindow,
@@ -98,10 +103,12 @@ import {
   type EmoteField,
   type EmoteMapCut,
   type EmoteMapRange,
+  type FoldFace,
   type HubEmoteAgg,
   type HubEmoteMapData,
   type HubEmoteWindow,
   type MapField,
+  type MapFold,
   type MapLayer,
   type MapLayout,
   type MapShown,
@@ -110,6 +117,7 @@ import {
   type Rect,
   type TileFit,
 } from './hubV5EmoteMapModel'
+import { PROVIDER_NOT_COUNTED } from './hubV5EmoteProvidersModel'
 import { formatHubInt, hubClock, momentRowsV5 } from './hubV5Model'
 import { isFocusVisible, placeHubV5Card } from './hubV5HoverCard'
 
@@ -172,7 +180,8 @@ function heatStyle(a: HubEmoteAgg): CSSProperties | null {
 }
 
 function Chg({ c, hidden }: { c: EmoteChange; hidden?: boolean }) {
-  return <span className="hv5-chg" data-dir={c.dir} title={c.words} aria-hidden={hidden || undefined}>{c.text}</span>
+  // data-unk: P5's "—" (too little history) is a plain mark, not a chip, as on the ★ board
+  return <span className="hv5-chg" data-dir={c.dir} data-unk={c.text === EMOTE_CHANGE_UNKNOWN || undefined} title={c.words} aria-hidden={hidden || undefined}>{c.text}</span>
 }
 
 /** The picture at its size; a sharper file is loaded before it replaces the one on show, so nothing blinks. */
@@ -318,31 +327,49 @@ interface TileLayerProps {
   animatedSet: ReadonlySet<string>
   /** "in the last 24 h"; "in 3:00–4:00 PM" for a range. */
   inWords: string
-  /** "of the map"; "of all emote uses" while one provider is shown alone. */
+  /** "of counted uses"; "of all counted uses" while one provider is shown alone. */
   shareWords: string
   hourOk: boolean
   windowLabel: string
+  /** The window's closed intervals: a change under call 40's rule says too little history (P5). */
+  intervals: number
   /** Frames a re-flow dropped: they fade where they were. */
   goneFields?: readonly MapField[]
+  /** P3: the folds whose emotes are drawn (foldsOpen); a shut fold is its "+N more" tile. */
+  open: ReadonlySet<string>
+  /** P3: what each shut fold shows at its size on screen. */
+  foldFaces: ReadonlyMap<string, FoldFace>
+  /** "tap to zoom" on a phone, else "click to zoom". */
+  foldHint: string
 }
+
+/** A tile's or a "+N more" tile's id in the map's tab order and arrow keys. */
+const foldNav = (key: string) => `fold:${key}`
+/** A stop for the map's arrow keys: a tile drawn, or a shut "+N more" tile. */
+type NavItem = MapTile | MapFold
+const navIdOf = (n: NavItem) => ('a' in n ? n.a.id : foldNav(n.key))
 
 /**
  * One layout's frames and tiles. A layer that fades out keeps what it showed,
  * since the live map's faces and pictures are for the new layout.
+ * P3: a shut fold is one "+N more" button and its emotes are not built; an
+ * open one is a dashed frame under its emotes' tiles.
  */
 const TileLayer = memo(function TileLayer(props: TileLayerProps) {
   const kept = useRef(props)
   if (!props.out) kept.current = props
-  const { gen, layout, gone, fits, playing, hoverId, tabId, selId, foundId, ringIds, heat, animatedSet, inWords, shareWords, hourOk, windowLabel, goneFields } = props.out ? kept.current : props
+  const { gen, layout, gone, fits, playing, hoverId, tabId, selId, foundId, ringIds, heat, animatedSet, inWords, shareWords, hourOk, windowLabel, intervals, goneFields, open, foldFaces, foldHint } = props.out ? kept.current : props
   const out = props.out
   const labels = useMemo(() => {
     const m = new Map<string, string>()
     for (const t of [...layout.tiles, ...gone]) {
       const a = t.a
-      m.set(a.id, `#${t.rank} ${a.e.name}, ${providerName(a.prov)}, ${formatHubInt(t.v)} uses ${inWords}, ${t.share} ${shareWords}${hourOk ? `, ${emoteChange(a, windowLabel).words}` : ''}.`)
+      m.set(a.id, `#${t.rank} ${a.e.name}, ${providerName(a.prov)}, ${formatHubInt(t.v)} counted uses ${inWords}, ${t.share} ${shareWords}${hourOk ? `, ${emoteChange(a, windowLabel, intervals).words}` : ''}.`)
     }
+    for (const f of layout.folds) m.set(foldNav(f.key), `${formatHubInt(f.n)} more ${foldWhat(f.field)}, ${formatHubInt(f.v)} counted uses ${inWords}, ${f.share} ${shareWords}. Zooms in to show them.`)
     return m
-  }, [layout, gone, inWords, shareWords, hourOk, windowLabel])
+  }, [layout, gone, inWords, shareWords, hourOk, windowLabel, intervals])
+  const drawn = (t: MapTile) => !t.in || open.has(t.in)
   const tile = (t: MapTile, isGone: boolean) => (
     <Tile
       key={t.a.id}
@@ -367,8 +394,34 @@ const TileLayer = memo(function TileLayer(props: TileLayerProps) {
       {layout.fields.map((f) => (
         <div key={f.field} className="hv5-em-ff" data-field={f.field} style={cellStyle(f)} aria-hidden="true" />
       ))}
-      {gone.map((t) => tile(t, true))}
-      {layout.tiles.map((t) => tile(t, false))}
+      {layout.folds.map((f) => {
+        if (f.parent && !open.has(f.parent)) return null
+        if (open.has(f.key)) return <div key={f.key} className="hv5-em-mf" data-more={f.key} style={cellStyle(f)} aria-hidden="true" />
+        const face = foldFaces.get(f.key) ?? 0
+        return (
+          <button
+            key={f.key}
+            type="button"
+            className="hv5-em-mo"
+            data-more={f.key}
+            style={cellStyle(f)}
+            tabIndex={!out && tabId === foldNav(f.key) ? 0 : -1}
+            aria-label={labels.get(foldNav(f.key)) ?? ''}
+          >
+            <span className="hv5-em-pl" />
+            {face ? (
+              <span className="hv5-em-c" aria-hidden="true">
+                <b>+{formatHubInt(f.n)}{face >= 2 ? ' more' : ''}</b>
+                {face === 2 ? <span>{f.share}</span> : null}
+                {/* a no-break space keeps the · at a line's end when it wraps ("counted uses ·" / "tap to zoom"), as on the board */}
+                {face === 3 ? <span className="hv5-em-mw">{`${f.share} ${shareWords} · ${foldHint}`}</span> : null}
+              </span>
+            ) : null}
+          </button>
+        )
+      })}
+      {gone.filter(drawn).map((t) => tile(t, true))}
+      {layout.tiles.filter(drawn).map((t) => tile(t, false))}
     </div>
   )
 })
@@ -396,10 +449,23 @@ function glideLayer(cam: HTMLElement, from: MapLayout, to: MapLayer, v: MapView,
   const morph = (a: Rect, b: Rect) => `translate(${a.x - b.x}px, ${a.y - b.y}px) scale(${Math.max(0.01, (a.w - 2 * iz) / Math.max(iz, b.w - 2 * iz))}, ${Math.max(0.01, (a.h - 2 * iz) / Math.max(iz, b.h - 2 * iz))})`
   const tiles = new Map<string, HTMLElement>()
   const frames = new Map<string, HTMLElement>()
+  const folds = new Map<string, HTMLElement>()
   for (const el of layer.children) {
     if (!(el instanceof HTMLElement) || el.dataset.out != null) continue
     if (el.dataset.eid) tiles.set(el.dataset.eid, el)
     else if (el.dataset.field) frames.set(el.dataset.field, el)
+    else if (el.dataset.more) folds.set(el.dataset.more, el)
+  }
+  // P3: a "+N more" tile glides like a tile (its plate morphs, its words slide); an open one like a frame
+  const wasFold = new Map(from.folds.map((f) => [f.key, f]))
+  for (const b of to.layout.folds) {
+    const el = folds.get(b.key)
+    const a = wasFold.get(b.key)
+    if (!el || !a || !moved(a, b) || (zoomed && !onView(a) && !onView(b))) continue
+    const plate = el.classList.contains('hv5-em-mf') ? el : el.firstElementChild
+    const content = el.children[1]
+    if (plate instanceof HTMLElement) out.push(plate.animate([{ transform: morph(a, b) }, { transform: 'none' }], { duration: GLIDE_MS, easing: ease }))
+    if (content instanceof HTMLElement) out.push(content.animate([{ translate: `${a.x - b.x + (a.w - b.w) / 2}px ${a.y - b.y + (a.h - b.h) / 2}px` }, { translate: '0px 0px' }], { duration: GLIDE_MS, easing: ease }))
   }
   const was = new Map(from.tiles.map((t) => [t.a.id, t]))
   to.layout.tiles.forEach((b, i) => {
@@ -505,10 +571,28 @@ function reflowLayer(
   }
   const tiles = new Map<string, HTMLElement>()
   const frames = new Map<string, HTMLElement>()
+  const folds = new Map<string, HTMLElement>()
   for (const el of layer.children) {
     if (!(el instanceof HTMLElement) || el.dataset.out != null) continue
     if (el.dataset.eid) tiles.set(el.dataset.eid, el)
     else if (el.dataset.field) frames.set(el.dataset.field, el)
+    else if (el.dataset.more) folds.set(el.dataset.more, el)
+  }
+  // P3: a "+N more" tile glides with the named tiles (its plate morphs, its words slide), or fades in where it arrives
+  const wasFold = new Map(from.folds.map((f) => [f.key, f]))
+  for (const b of to.layout.folds) {
+    const el = folds.get(b.key)
+    if (!el) continue
+    const a = mid.get(`m:${b.key}`) ?? wasFold.get(b.key)
+    const plate = el.classList.contains('hv5-em-mf') ? el : el.firstElementChild
+    const content = el.children[1]
+    if (!a) {
+      run(el, [{ opacity: 0 }, { opacity: 1 }], arrive)
+      continue
+    }
+    if (!moved(a, b) || !(plate instanceof HTMLElement)) continue
+    run(plate, [{ transform: morph(a, b) }, { transform: 'none' }], glide, `m:${b.key}`, a, b, el)
+    if (content instanceof HTMLElement) run(content, [{ translate: `${a.x - b.x + (a.w - b.w) / 2}px ${a.y - b.y + (a.h - b.h) / 2}px` }, { translate: '0px 0px' }], glide)
   }
   const was = new Map<string, MapTile>(from.tiles.map((t) => [t.a.id, t]))
   // the picture side each tile shows: its fit near the view, else the face of its size in the layout
@@ -579,7 +663,7 @@ function reflowLayer(
   return out
 }
 
-function EmoteCard({ a, data, win, total, shareWords = 'of the map', pace = data.paceOk }: {
+function EmoteCard({ a, data, win, total, shareWords = 'of counted uses', pace = data.paceOk }: {
   a: HubEmoteAgg
   data: HubEmoteMapData
   win: HubEmoteWindow
@@ -597,12 +681,12 @@ function EmoteCard({ a, data, win, total, shareWords = 'of the map', pace = data
         <span className="hv5-ec-tx"><b>{a.e.name}</b><span>{providerName(a.prov)}</span></span>
       </div>
       <dl className="hv5-ec-dl">
-        <dt>Uses, {emoteWindowWords(data, win)}</dt>
+        <dt>Counted uses, {emoteWindowWords(data, win)}</dt>
         <dd>{formatHubInt(w.v)} <span>· {emoteSharePct(total > 0 ? (w.v / total) * 100 : 0)} {shareWords}</span></dd>
         {pace ? (
           <>
             <dt>Last hour</dt>
-            <dd>{formatHubInt(a.c1h)} <Chg c={emoteChange(a, data.windowLabel)} /> <span>vs its pace</span></dd>
+            <dd>{formatHubInt(a.c1h)} <Chg c={emoteChange(a, data.windowLabel, data.intervals)} /> <span>vs its pace</span></dd>
           </>
         ) : null}
         <dt>Busiest</dt>
@@ -924,7 +1008,7 @@ function EmoteWhereLists({ a, state }: { a: HubEmoteAgg; state: WhereState }) {
   const pct = (count: number) => (row && row.total > 0 ? (count / row.total) * 100 : 0)
   const rest = (items: readonly { count: number }[]) => Math.max(0, 100 - items.reduce((s, x) => s + pct(x.count), 0))
   const note = state.status === 'loading' ? null
-    : state.status === 'error' ? 'Couldn’t load where it’s used.'
+    : state.status === 'error' ? 'Where it’s used isn’t available right now.'
       : !row || (!row.games.length && !row.languages.length) ? `No game or language split for ${a.e.name} in this window yet.`
         : null
   const say = state.status === 'loading' ? 'Loading where it’s used.'
@@ -978,7 +1062,7 @@ function EmoteWhereLists({ a, state }: { a: HubEmoteAgg; state: WhereState }) {
  * under the map. Both take the emote's tint. The chats that drove it now sit
  * behind Open in Moments.
  */
-function LockBody({ a, grid, data, view, windowWords, fresh, intervalWindow, wide, after }: {
+function LockBody({ a, grid, data, view, windowWords, fresh, intervalWindow, wide, after, onWhere }: {
   a: HubEmoteAgg
   grid: DayGrid
   data: HubEmoteMapData
@@ -988,9 +1072,15 @@ function LockBody({ a, grid, data, view, windowWords, fresh, intervalWindow, wid
   intervalWindow?: HubApiWindow
   wide: boolean
   after: ReactNode
+  /** Where it's used answered (true) or failed (false) for this window: the map's labels say "and where" only once it answers. */
+  onWhere?: (apiWindow: HubApiWindow, ok: boolean) => void
 }) {
   const ramp = useEmoteTint(a.e.imageUrl)
   const where = useEmoteWhere(intervalWindow)
+  const whereStatus = where?.status
+  useEffect(() => {
+    if (intervalWindow && (whereStatus === 'ready' || whereStatus === 'error')) onWhere?.(intervalWindow, whereStatus === 'ready')
+  }, [intervalWindow, whereStatus, onWhere])
   const peak = grid.peak >= 0 ? grid.cells[grid.peak]! : null
   const tint = ramp ? ({ '--dr-lo': ramp.lo, '--dr-hi': ramp.hi } as CSSProperties) : undefined
   const picture = <EmoteDayRows grid={grid} data={data} view={view} name={a.e.name} windowWords={windowWords} fresh={fresh} />
@@ -1017,6 +1107,7 @@ export type { EmoteMapRange }
 type ProviderPick = 'all' | EmoteField
 type MapColour = 'provider' | 'pace'
 const PACE_WHY_ID = 'hv5-emp-pace-why'
+const FILTERS_ID = 'hv5-emp-filters'
 
 // Distinguish same-name emotes (even from one provider) without putting an
 // image URL in the address. Only compare keys among exact matches by name.
@@ -1200,13 +1291,18 @@ export function HubV5EmoteMap({
   const [provider, setProvider] = useState<ProviderPick>('all')
   const mapProv = useDeferredValue(provider)
   const only: EmoteField | null = providerSplit && mapProv !== 'all' ? mapProv : null
-  const cut = useMemo<EmoteMapCut | null>(() => (providerSplit ? { split: true, only } : null), [providerSplit, only])
+  // P3's "+N more" folds are for a phone; desktop draws every emote (14 Dec, call 2C)
+  const cut = useMemo<EmoteMapCut | null>(() => (providerSplit ? { split: true, only, fold: phone } : null), [providerSplit, only, phone])
   const cutKey = emoteCutKey(cut)
   const [colour, setColour] = useState<MapColour>('provider')
   const hourOk = Boolean(data?.paceOk)
   // the last hour against its pace says nothing about a picked hour, so a range shows neither the heat nor the chips
   const paceShown = hourOk && !rangeView
   const heat = providerSplit ? colour === 'pace' && paceShown : hourOk
+  // P4 (14 Dec): the Emotes page on a phone. One control row (window, Find emote, Filters), the provider switch with
+  // shares, then the map with + and − on it. Colour and the map's height move into Filters; the legend goes.
+  const compact = providerSplit && phone
+  const [filtersOpen, setFiltersOpen] = useState(false)
   // min-height: the map grows to fill a taller grid row
   const prefH = size.w ? emoteMapHeight(size.w, phone, tall.on, tall.from) : (phone ? 320 : 340)
   const W = size.w
@@ -1283,6 +1379,7 @@ export function HubV5EmoteMap({
         }
         // 7 px pads, the dot and its 6 px gap, the name, a 6 px gap, the share; 10 px in from the field and 6 px short of its end
         const bare = 14 + (heat ? 0 : 13) + name
+        // + and − sit in their own row above the map (call 1A), so a label only has its field to fit in
         const room = f.w - 16
         if (bare > room) next[f.field] = 'none'
         else if (bare + 6 + share > room) next[f.field] = 'name'
@@ -1341,17 +1438,38 @@ export function HubV5EmoteMap({
     if (box.top > window.innerHeight - 120 || box.bottom < 72) lockSlot.scrollIntoView?.({ block: 'nearest', behavior })
   }, [selected, lockSlot, reduce])
 
+  // P3: the folds open at the resting view (tapped, found, or zoomed into) and the tiles drawn; the rest stay
+  // folded into their "+N more" tile and are not built
+  const [askedFold, setAskedFold] = useState<string | null>(null)
+  // the fold whose first emote takes focus once it opens
+  const foldFocus = useRef<string | null>(null)
+  const open = useMemo(() => (layout ? foldsOpen(layout.folds, settled, W, VH, askedFold) : NO_IDS), [layout, settled, W, VH, askedFold])
+  const shownTiles = useMemo(
+    () => (!layout ? NO_TILES : layout.folds.length ? layout.tiles.filter((t) => !t.in || open.has(t.in)) : layout.tiles),
+    [layout, open],
+  )
+  const foldFaces = useMemo(
+    () => new Map<string, FoldFace>((layout?.folds ?? []).map((f) => [f.key, foldFace(f.w * settled.k - 2, f.h * settled.k - 2)])),
+    [layout, settled.k],
+  )
+  // back at the whole map, a tapped fold is forgotten
+  const wasZoomed = useRef(false)
+  useEffect(() => {
+    const z = settled.k > 1 + 1e-3
+    if (wasZoomed.current && !z) setAskedFold(null)
+    wasZoomed.current = z
+  }, [settled])
   // A: once the camera rests, the tiles near the view take the face their size on screen allows, and 8 pictures move
   const fits = useMemo(
-    () => (layout ? tileFits(layout.tiles, settled, W, VH, fitsRef.current) : NO_TILE_FITS),
-    [layout, settled, W, VH],
+    () => (layout ? tileFits(shownTiles, settled, W, VH, fitsRef.current, providerSplit) : NO_TILE_FITS),
+    [layout, shownTiles, settled, W, VH, providerSplit],
   )
   useLayoutEffect(() => {
     // the re-flow scales a named tile's content from the picture the old layout showed (fitsWas)
     fitsWasRef.current = fitsRef.current
     fitsRef.current = fits
   }, [fits])
-  const playing = useMemo(() => (layout ? playingTiles(layout.tiles, settled, W, VH, fits) : NO_IDS), [layout, settled, W, VH, fits])
+  const playing = useMemo(() => (layout ? playingTiles(shownTiles, settled, W, VH, fits) : NO_IDS), [layout, shownTiles, settled, W, VH, fits])
   // 7TV has a still frame only for an animated emote: the hub's top list says which are
   const animatedKey = useMemo(() => animatedFlagsKey(topEmotes), [topEmotes])
   const animatedSet = useMemo(() => animatedFlagsFromKey(animatedKey), [animatedKey])
@@ -1491,7 +1609,7 @@ export function HubV5EmoteMap({
       // a tile that left had focus: hand it to the map's tab stop
       const active = document.activeElement
       if (active instanceof HTMLElement && active.dataset.out != null && cam.contains(active)) {
-        cam.querySelector<HTMLElement>('.hv5-em-ly:not([data-out]) > .hv5-em-t[tabindex="0"]')?.focus({ preventScroll: true })
+        cam.querySelector<HTMLElement>('.hv5-em-ly:not([data-out]) > :is(.hv5-em-t, .hv5-em-mo)[tabindex="0"]')?.focus({ preventScroll: true })
       }
     }
     if (s.gone.length || s.goneFields?.length) timers.push(window.setTimeout(() => setShown((p) => (p && p.tid === s.tid ? { ...p, gone: [], goneFields: undefined } : p)), GONE_MS))
@@ -1502,7 +1620,7 @@ export function HubV5EmoteMap({
         if (active instanceof HTMLElement && ly.contains(active)) {
           const id = active.dataset.eid
           const next = (id ? cam.querySelector<HTMLElement>(`.hv5-em-ly:not([data-out]) > .hv5-em-t[data-eid="${cssEscape(id)}"]:not([data-out])`) : null)
-            ?? cam.querySelector<HTMLElement>('.hv5-em-ly:not([data-out]) > .hv5-em-t[tabindex="0"]')
+            ?? cam.querySelector<HTMLElement>('.hv5-em-ly:not([data-out]) > :is(.hv5-em-t, .hv5-em-mo)[tabindex="0"]')
           next?.focus({ preventScroll: true })
         }
       }
@@ -1564,7 +1682,9 @@ export function HubV5EmoteMap({
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     dragged.current = false
     if (event.pointerType === 'mouse' && event.button !== 0) return
-    if (event.target instanceof Element && event.target.closest('.hv5-em-fl')) return
+    if (event.target instanceof Element && event.target.closest('.hv5-em-fl, .hv5-em-zo')) return
+    // the Emotes page (P4): a finger scrolls and a pinch zooms the page, never the map
+    if (providerSplit && event.pointerType === 'touch') return
     if (event.pointerType === 'touch') {
       fingers.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
       if (fingers.current.size === 2) {
@@ -1636,8 +1756,21 @@ export function HubV5EmoteMap({
     lockScroll.current = 'nearest'
     setSel((prev) => (prev === id ? null : id))
   }
+  // P3: a "+N more" tile flies the camera onto itself and opens; a keyboard (or a click that focused it) moves on to its first emote
+  const openFold = (f: MapFold, focusIn: boolean) => {
+    hide()
+    setAskedFold(f.key)
+    foldFocus.current = focusIn ? f.key : null
+    moveCam(fieldMapView(f, W, VH), FLY_MS)
+  }
   // one click handler for every tile
   const onClick = (event: ReactMouseEvent<HTMLDivElement>) => {
+    const foldEl = event.target instanceof Element ? event.target.closest<HTMLElement>('button.hv5-em-mo') : null
+    if (foldEl) {
+      const f = layout?.folds.find((x) => x.key === foldEl.dataset.more)
+      if (f && !foldEl.closest('[data-out]') && event.detail <= 1) openFold(f, event.detail === 0 || document.activeElement === foldEl)
+      return
+    }
     const el = event.target instanceof Element ? event.target.closest<HTMLElement>('button.hv5-em-t') : null
     const id = el?.dataset.eid
     if (!el || !id || el.closest('[data-out]') || event.detail > 1) return
@@ -1646,7 +1779,7 @@ export function HubV5EmoteMap({
   }
   // a double-click zooms 3× at the point, or back out; its two clicks leave the selection as it was
   const onDoubleClick = (event: ReactMouseEvent<HTMLDivElement>) => {
-    if (event.target instanceof Element && event.target.closest('.hv5-em-fl')) return
+    if (event.target instanceof Element && event.target.closest('.hv5-em-fl, .hv5-em-zo, .hv5-em-mo')) return
     const before = selBefore.current
     if (before && event.timeStamp - before.at < 800) setSel(before.id)
     selBefore.current = null
@@ -1672,16 +1805,38 @@ export function HubV5EmoteMap({
   }
   // touch fires a leave after every tap
   const onPointerLeave = (event: ReactPointerEvent<HTMLDivElement>) => { if (event.pointerType !== 'touch') hide() }
-  const tiles = layout?.tiles ?? NO_TILES
+  // the keyboard's stops: the tiles drawn, then each shut "+N more" tile (P3)
+  const navItems = useMemo<readonly NavItem[]>(() => {
+    if (!layout?.folds.length) return shownTiles
+    return [...shownTiles, ...layout.folds.filter((f) => (!f.parent || open.has(f.parent)) && !open.has(f.key))]
+  }, [layout, shownTiles, open])
+  // a fold opened from the keyboard hands focus to its first emote
+  useEffect(() => {
+    const key = foldFocus.current
+    if (!key || !open.has(key)) return
+    foldFocus.current = null
+    const first = shownTiles.find((t) => t.in === key)
+    const el = first && camRef.current?.querySelector<HTMLElement>(`.hv5-em-ly:not([data-out]) > button.hv5-em-t[data-eid="${cssEscape(first.a.id)}"]:not([data-out])`)
+    if (!first || !el) return
+    setFocusId(first.a.id)
+    el.focus({ preventScroll: true })
+  }, [open, shownTiles])
   /** Zoomed in, the keyboard brings its tile into view. */
-  const showTile = (t: MapTile) => {
+  const showTile = (t: Rect) => {
     const to = mapViewShowing(goalRef.current, t, W, VH)
     if (to !== goalRef.current) moveCam(to, 1)
   }
   const onFocus = (event: ReactFocusEvent<HTMLDivElement>) => {
+    const foldEl = event.target instanceof Element ? event.target.closest<HTMLElement>('button.hv5-em-mo') : null
+    if (foldEl) {
+      const f = isFocusVisible(foldEl) ? layout?.folds.find((x) => x.key === foldEl.dataset.more) : undefined
+      if (f) showTile(f)
+      hide()
+      return
+    }
     const el = event.target instanceof Element ? event.target.closest<HTMLElement>('button.hv5-em-t') : null
     if (!el || !isFocusVisible(el)) return
-    const t = tiles.find((x) => x.a.id === el.dataset.eid)
+    const t = shownTiles.find((x) => x.a.id === el.dataset.eid)
     if (t) showTile(t)
     setOn({ id: el.dataset.eid!, el })
   }
@@ -1689,21 +1844,23 @@ export function HubV5EmoteMap({
     if (!(event.relatedTarget instanceof Node) || !mapRef.current?.contains(event.relatedTarget)) hide()
   }
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const el = event.target instanceof Element ? event.target.closest<HTMLElement>('button.hv5-em-t') : null
+    const el = event.target instanceof Element ? event.target.closest<HTMLElement>('button.hv5-em-t, button.hv5-em-mo') : null
     if (!el) return
-    const from = tiles.find((t) => t.a.id === el.dataset.eid)
+    const fromId = el.dataset.eid ?? (el.dataset.more ? foldNav(el.dataset.more) : '')
+    const from = navItems.find((n) => navIdOf(n) === fromId)
     if (!from) return
     const dir = ({ ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] } as Record<string, [number, number]>)[event.key]
-    let next: MapTile | null = null
-    if (dir) next = nearestTile(tiles, from, dir[0], dir[1])
-    else if (event.key === 'Home') next = tiles[0] ?? null
-    else if (event.key === 'End') next = tiles[tiles.length - 1] ?? null
+    let next: NavItem | null = null
+    if (dir) next = nearestTile(navItems, from, dir[0], dir[1])
+    else if (event.key === 'Home') next = navItems[0] ?? null
+    else if (event.key === 'End') next = navItems[navItems.length - 1] ?? null
     else return
     event.preventDefault()
     if (!next) return
-    const target = camRef.current?.querySelector<HTMLElement>(`.hv5-em-ly:not([data-out]) > button.hv5-em-t[data-eid="${cssEscape(next.a.id)}"]:not([data-out])`)
+    const which = 'a' in next ? `button.hv5-em-t[data-eid="${cssEscape(next.a.id)}"]` : `button.hv5-em-mo[data-more="${cssEscape(next.key)}"]`
+    const target = camRef.current?.querySelector<HTMLElement>(`.hv5-em-ly:not([data-out]) > ${which}:not([data-out])`)
     if (!target) return
-    setFocusId(next.a.id)
+    setFocusId(navIdOf(next))
     showTile(next)
     // the view moves itself; the browser must not scroll the clipped map
     target.focus({ preventScroll: true })
@@ -1786,6 +1943,8 @@ export function HubV5EmoteMap({
     const t = layout.tiles.find((x) => x.a.id === id)
     if (!t) return
     flyFound.current = null
+    // P3: a folded emote opens the folds it sits in
+    if (t.in) setAskedFold(t.in)
     moveCam(tileMapView(t, W, VH), FLY_MS)
   }, [found, layout, W, VH, moveCam])
   // a chip that changes the window asks again, so neither a 'not in this window' line nor a match outlives the window
@@ -1850,12 +2009,17 @@ export function HubV5EmoteMap({
             : `${foundAgg.e.name} is marked on the map.`
           : ''
 
-  const tabId = layout && tiles.some((t) => t.a.id === focusId) ? focusId : tiles[0]?.a.id ?? null
+  const tabId = layout && navItems.some((n) => navIdOf(n) === focusId) ? focusId : navItems[0] ? navIdOf(navItems[0]) : null
   const onAgg = on ? data?.byId.get(on.id) : undefined
-  const meta = data && layout ? emoteMapMeta(data, layout, view, historyBehind, only ? onlyName : null) : ''
+  const meta = data && layout ? emoteMapMeta(data, layout, view, historyBehind, only ? onlyName : null, providerSplit) : ''
   const windowWords = data ? emoteWindowWords(data, view) : 'last 24 h'
   // "the last 24 h"; a picked hour's own label ("3:00–4:00 PM")
   const theWords = data ? emoteWindowThe(data, view) : 'the last 24 h'
+  // the labels promise where it's used only once its read has answered for this window (a lock makes the read)
+  const [whereOk, setWhereOk] = useState<HubApiWindow | null>(null)
+  const onWhere = useCallback((w: HubApiWindow, ok: boolean) => setWhereOk((was) => (ok ? w : was === w ? null : was)), [])
+  const whereShown = intervalWindow ? whereOk === intervalWindow || readHubEmoteWhere(intervalWindow) !== null : false
+  const showsWhat = whereShown ? 'when and where it’s used' : 'when it’s used'
   // one provider alone: its tiles' shares stay shares of every emote use in the window, and say so
   const shareTotal = layout ? layout.shareTotal ?? layout.total : 0
   const shareOf = (v: number) => emoteSharePct(shareTotal > 0 ? (v / shareTotal) * 100 : 0)
@@ -1907,7 +2071,7 @@ export function HubV5EmoteMap({
           <span className="hv5-el-pic"><EmotePic a={selected} size={32} /></span>
           <span className="hv5-el-ti"><b>{selected.e.name}</b><span>{providerName(selected.prov)} emote</span></span>
           <span className="hv5-el-facts">
-            Used {grid.marks.refill ? 'at least ' : ''}{formatHubInt(uses)} times in {theWords} · {shareOf(uses)} {only ? 'of all emote uses' : 'of emote uses on the map'}{time}
+            {grid.marks.refill ? 'At least ' : ''}{formatHubInt(uses)} counted uses in {theWords} · {shareOf(uses)} {only ? 'of all counted uses' : 'of counted uses'}{time}
           </span>
           <button type="button" className="hv5-el-clear" title="Clear" onClick={releaseLock}><span className="hv5-vh">Clear</span><HubV5Icon name="x" /></button>
         </div>
@@ -1922,6 +2086,7 @@ export function HubV5EmoteMap({
           windowWords={windowWords}
           fresh={fresh}
           intervalWindow={intervalWindow}
+          onWhere={onWhere}
           wide={Boolean(lockSlot)}
           after={<div className="hv5-el-foot"><Link to={`/analytics/moments?emote=${encodeURIComponent(selected.e.name)}`}>Open in Moments →</Link></div>}
         />
@@ -1929,91 +2094,148 @@ export function HubV5EmoteMap({
     )
   })() : null
 
+  const pickWin = (w: HubEmoteWindow) => {
+    hide()
+    setWin(w)
+    if (rangeView) {
+      setRangeOff(rangeKey)
+      onWindowPick?.()
+    }
+  }
+  const findField = (
+    <label className="hv5-field hv5-em-find">
+      <HubV5Icon name="search" />
+      <input
+        ref={findRef}
+        type="search"
+        value={findText}
+        placeholder="Find emote"
+        aria-label="Find emote on the map"
+        autoComplete="off"
+        spellCheck={false}
+        enterKeyHint="search"
+        onChange={(event) => {
+          const next = event.target.value
+          setFindText(next)
+          if (next.trim().length >= 2) runFind(next, false)
+          else if (found || findMiss) {
+            setFindMiss(null)
+            if (found) {
+              setFound(null)
+              moveCam(MAP_VIEW_1X, FLY_MS)
+            }
+          }
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault()
+            runFind(findText, true)
+          } else if (event.key === 'Escape' && (findText || found)) {
+            event.preventDefault()
+            event.stopPropagation()
+            clearFind()
+          }
+        }}
+      />
+      {findText || found ? (
+        <button
+          className="hv5-ib hv5-em-fx"
+          type="button"
+          aria-label="Clear emote search"
+          onClick={() => {
+            clearFind()
+            resetZoom()
+            findRef.current?.focus()
+          }}
+        >
+          <HubV5Icon name="x" />
+        </button>
+      ) : null}
+    </label>
+  )
+  const zoomGroup = (
+    <span className="hv5-em-zoom" role="group" aria-label="Map zoom">
+      {/* written as the camera moves, never by a render (A) */}
+      <span ref={readRef} className="hv5-em-zr">1.0×</span>
+      <button type="button" className="hv5-em-zb" aria-label="Zoom out" disabled={!edge.zoomed} onClick={() => zoomBy(1 / 1.6)}>−</button>
+      <button type="button" className="hv5-em-zb" aria-label="Zoom in" disabled={edge.max} onClick={() => zoomBy(1.6)}>+</button>
+      <button type="button" className="hv5-em-zb" disabled={!edge.zoomed} onClick={resetZoom}>Reset</button>
+    </span>
+  )
+  const windowChips = (
+    <span className="hv5-seg" role="group" aria-label="Emote map window">
+      {chips.map((c) => (
+        // a picked hour (the Emotes page's range) presses none; a chip lets go of it
+        <button key={String(c.win)} type="button" aria-pressed={!rangeView && pressed === c.win} onClick={() => pickWin(c.win)}>
+          {c.label}
+        </button>
+      ))}
+    </span>
+  )
+  // P4: on a phone the window is one menu; a picked hour shows as its own, unpickable entry
+  const windowMenu = (
+    <label className="hv5-emp-win">
+      <span className="hv5-vh">Emote map window</span>
+      <select
+        value={rangeView ? 'range' : String(pressed)}
+        onChange={(event) => {
+          const c = chips.find((x) => String(x.win) === event.target.value)
+          if (c) pickWin(c.win)
+        }}
+      >
+        {rangeView ? <option value="range" disabled>{rangeView.label}</option> : null}
+        {chips.map((c) => <option key={String(c.win)} value={String(c.win)}>{c.label}</option>)}
+      </select>
+    </label>
+  )
+  // the colour switch: provider frames on neutral tiles, or today's pace heat; a picked hour has no pace
+  const colourSwitch = (
+    <span className="hv5-emp-col">
+      <span className="hv5-emp-cl" id="hv5-emp-col-l">Colour</span>
+      <span className="hv5-seg" role="group" aria-labelledby="hv5-emp-col-l">
+        <button type="button" aria-pressed={!heat} onClick={() => setColour('provider')}>Provider</button>
+        <button
+          type="button"
+          aria-pressed={heat}
+          aria-disabled={!paceShown || undefined}
+          aria-describedby={paceShown ? undefined : PACE_WHY_ID}
+          onClick={() => { if (paceShown) setColour('pace') }}
+        >
+          Pace
+        </button>
+      </span>
+      {paceShown ? null : <span className="hv5-emp-why" id={PACE_WHY_ID}>{paceWhy}</span>}
+    </span>
+  )
+  const tallButton = (
+    <button
+      type="button"
+      className="hv5-qb hv5-em-tall"
+      aria-expanded={tall.on}
+      onClick={() => {
+        hide()
+        setTall((prev) => ({ on: !prev.on, from: prev.on ? 0 : Math.round(mapRef.current?.clientHeight ?? 0), n: prev.n + 1 }))
+      }}
+    >
+      {tall.on ? 'Shorter map' : 'Taller map'}
+    </button>
+  )
+
   return (
-    <section ref={secRef} id="emotes" className="hv5-sec hv5-emotes" aria-labelledby={H_ID} aria-busy={loading || undefined} data-split={providerSplit || undefined}>
+    <section ref={secRef} id="emotes" className="hv5-sec hv5-emotes" aria-labelledby={H_ID} aria-busy={loading || undefined} data-split={providerSplit || undefined} data-compact={compact || undefined}>
       <div className="hv5-rh hv5-em-rh">
         <h2 id={H_ID}>Emote map</h2>
         {data ? <HubToggletip tip={emoteMapTip(data, providerSplit)} label="About the emote map" /> : null}
         {data ? (
           <span className="hv5-end">
-            <label className="hv5-field hv5-em-find">
-              <HubV5Icon name="search" />
-              <input
-                ref={findRef}
-                type="search"
-                value={findText}
-                placeholder="Find emote"
-                aria-label="Find emote on the map"
-                autoComplete="off"
-                spellCheck={false}
-                enterKeyHint="search"
-                onChange={(event) => {
-                  const next = event.target.value
-                  setFindText(next)
-                  if (next.trim().length >= 2) runFind(next, false)
-                  else if (found || findMiss) {
-                    setFindMiss(null)
-                    if (found) {
-                      setFound(null)
-                      moveCam(MAP_VIEW_1X, FLY_MS)
-                    }
-                  }
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
-                    event.preventDefault()
-                    runFind(findText, true)
-                  } else if (event.key === 'Escape' && (findText || found)) {
-                    event.preventDefault()
-                    event.stopPropagation()
-                    clearFind()
-                  }
-                }}
-              />
-              {findText || found ? (
-                <button
-                  className="hv5-ib hv5-em-fx"
-                  type="button"
-                  aria-label="Clear emote search"
-                  onClick={() => {
-                    clearFind()
-                    resetZoom()
-                    findRef.current?.focus()
-                  }}
-                >
-                  <HubV5Icon name="x" />
-                </button>
-              ) : null}
-            </label>
-            <span className="hv5-em-zoom" role="group" aria-label="Map zoom">
-              {/* written as the camera moves, never by a render (A) */}
-              <span ref={readRef} className="hv5-em-zr">1.0×</span>
-              <button type="button" className="hv5-em-zb" aria-label="Zoom out" disabled={!edge.zoomed} onClick={() => zoomBy(1 / 1.6)}>−</button>
-              <button type="button" className="hv5-em-zb" aria-label="Zoom in" disabled={edge.max} onClick={() => zoomBy(1.6)}>+</button>
-              <button type="button" className="hv5-em-zb" disabled={!edge.zoomed} onClick={resetZoom}>Reset</button>
-            </span>
-            {chips.length ? (
-              <span className="hv5-seg" role="group" aria-label="Emote map window">
-                {chips.map((c) => (
-                  // a picked hour (the Emotes page's range) presses none; a chip lets go of it
-                  <button
-                    key={String(c.win)}
-                    type="button"
-                    aria-pressed={!rangeView && pressed === c.win}
-                    onClick={() => {
-                      hide()
-                      setWin(c.win)
-                      if (rangeView) {
-                        setRangeOff(rangeKey)
-                        onWindowPick?.()
-                      }
-                    }}
-                  >
-                    {c.label}
-                  </button>
-                ))}
-              </span>
-            ) : null}
+            {compact && chips.length ? windowMenu : null}
+            {findField}
+            {compact ? (
+              <button type="button" className="hv5-emp-fbtn" aria-expanded={filtersOpen} aria-controls={FILTERS_ID} onClick={() => setFiltersOpen((o) => !o)}>
+                Filters
+              </button>
+            ) : zoomGroup}
+            {!compact && chips.length ? windowChips : null}
           </span>
         ) : null}
         {data ? <span className="hv5-meta hv5-em-meta" id={META_ID}>{meta}</span> : null}
@@ -2023,17 +2245,27 @@ export function HubV5EmoteMap({
           </span>
         ) : null}
       </div>
+      {/* P4: a phone's display settings, under its control row */}
+      {compact && data ? (
+        <div className="hv5-emp-filters" id={FILTERS_ID} role="group" aria-label="Map display" hidden={!filtersOpen}>
+          {totals ? colourSwitch : null}
+          {tallButton}
+        </div>
+      ) : null}
       {providerSplit && data && totals ? (
         <div className="hv5-emp-bar">
-          {/* the provider switch: every provider, or one alone; one with no emotes in this window says so and stays off */}
+          {/* the provider switch: every provider, or one alone; one with no emotes in this window says so and stays off.
+              On a phone each carries its share of counted uses, in place of the legend (P4) */}
           <span className="hv5-seg hv5-emp-prov" role="group" aria-label="Providers on the map">
             <button type="button" aria-pressed={provider === 'all'} onClick={() => pickProvider('all')}>
-              All<span className="hv5-emp-n" aria-hidden="true">{formatHubInt(EMOTE_PROVIDERS.reduce((s, p) => s + totals.by[p].n, totals.by.other.n))}</span>
+              All{compact ? null : <span className="hv5-emp-n" aria-hidden="true">{formatHubInt(EMOTE_PROVIDERS.reduce((s, p) => s + totals.by[p].n, totals.by.other.n))}</span>}
             </button>
             {EMOTE_PROVIDERS.map((p) => {
               const n = totals.by[p].n
               const name = emoteFieldName(p, true)
               const off = n === 0 && provider !== p
+              const v = totals.by[p].v
+              const share = v > 0 && totals.total > 0 ? emoteSharePct((v / totals.total) * 100) : PROVIDER_NOT_COUNTED
               return (
                 <button
                   key={p}
@@ -2041,36 +2273,29 @@ export function HubV5EmoteMap({
                   data-field={p}
                   aria-pressed={provider === p}
                   aria-disabled={off || undefined}
-                  title={n === 0 ? `No ${name} emotes in ${theWords}` : undefined}
+                  title={n === 0 ? `No ${name} emote made a top 10 in ${theWords}` : undefined}
                   onClick={() => { if (!off) pickProvider(p) }}
                 >
-                  <i aria-hidden="true" />{name}<span className="hv5-emp-n" aria-hidden="true">{formatHubInt(n)}</span>
-                  <span className="hv5-vh">{n ? `, ${formatHubInt(n)} ${n === 1 ? 'emote' : 'emotes'}` : `, no emotes in ${theWords}`}</span>
+                  <i aria-hidden="true" />{name}<span className="hv5-emp-n" aria-hidden="true">{compact ? share : formatHubInt(n)}</span>
+                  <span className="hv5-vh">{!n ? `, no ${name} emote made a top 10 in ${theWords}` : compact ? `, ${share} of counted uses` : `, ${formatHubInt(n)} ${n === 1 ? 'emote' : 'emotes'}`}</span>
                 </button>
               )
             })}
           </span>
-          {/* the colour switch: provider frames on neutral tiles, or today's pace heat; a picked hour has no pace */}
-          <span className="hv5-emp-col">
-            <span className="hv5-emp-cl" id="hv5-emp-col-l">Colour</span>
-            <span className="hv5-seg" role="group" aria-labelledby="hv5-emp-col-l">
-              <button type="button" aria-pressed={!heat} onClick={() => setColour('provider')}>Provider</button>
-              <button
-                type="button"
-                aria-pressed={heat}
-                aria-disabled={!paceShown || undefined}
-                aria-describedby={paceShown ? undefined : PACE_WHY_ID}
-                onClick={() => { if (paceShown) setColour('pace') }}
-              >
-                Pace
-              </button>
-            </span>
-            {paceShown ? null : <span className="hv5-emp-why" id={PACE_WHY_ID}>{paceWhy}</span>}
-          </span>
+          {compact ? null : colourSwitch}
         </div>
       ) : null}
       {data ? (
         <>
+          {/* P4: a phone's zoom, on the map's top right, centred on the frames' top line as the board draws it. It sits
+              outside the map, which clips, so the buttons can reach above its edge. */}
+          {compact ? (
+            <span className="hv5-em-zo" role="group" aria-label="Map zoom">
+              <button type="button" className="hv5-em-zb" aria-label="Zoom in" disabled={edge.max} onClick={() => zoomBy(1.6)}>+</button>
+              <button type="button" className="hv5-em-zb" aria-label="Zoom out" disabled={!edge.zoomed} onClick={() => zoomBy(1 / 1.6)}>−</button>
+              {edge.zoomed ? <button type="button" className="hv5-em-zb" onClick={resetZoom}>Reset</button> : null}
+            </span>
+          ) : null}
           <div
             ref={mapRef}
             className={`hv5-em-map${panning ? ' hv5-em-pan' : ''}`}
@@ -2079,8 +2304,9 @@ export function HubV5EmoteMap({
             aria-describedby={HELP_ID}
             data-heat={heat || undefined}
             data-zoomed={zoomed || undefined}
-            // at 1× one finger scrolls the page and two pinch the map; zoomed in, one finger pans
-            style={{ '--em-h': `${prefH}px`, touchAction: edge.zoomed ? 'none' : 'pan-x pan-y' } as CSSProperties}
+            // the Hub: at 1× one finger scrolls the page and two pinch the map; zoomed in, one finger pans. The Emotes page
+            // (P4) leaves every touch to the browser: a pinch zooms the page, and + and − zoom the map
+            style={{ '--em-h': `${prefH}px`, touchAction: providerSplit ? undefined : edge.zoomed ? 'none' : 'pan-x pan-y' } as CSSProperties}
             onPointerOver={onPointerOver}
             onPointerLeave={onPointerLeave}
             onPointerDown={onPointerDown}
@@ -2105,7 +2331,7 @@ export function HubV5EmoteMap({
                 style={{ left: px(f.x + 10), top: px(LABEL_TOP + f.y - 9) }}
                 tabIndex={zoomed || labelFit[f.field] === 'none' ? -1 : 0}
                 aria-hidden={zoomed || labelFit[f.field] === 'none' || undefined}
-                aria-label={`Zoom into ${f.name}, ${f.share} of uses`}
+                aria-label={`Zoom into ${f.name}, ${f.share} of counted uses`}
                 onClick={() => flyTo(f)}
               >
                 {heat ? null : <i aria-hidden="true" />}<span>{f.name}</span>{' '}<b>{f.share}</b>
@@ -2132,10 +2358,14 @@ export function HubV5EmoteMap({
                       heat={heat}
                       animatedSet={animatedSet}
                       inWords={`in ${theWords}`}
-                      shareWords={only ? 'of all emote uses' : 'of the map'}
+                      shareWords={only ? 'of all counted uses' : 'of counted uses'}
                       hourOk={paceShown}
                       windowLabel={data.windowLabel}
+                      intervals={data.intervals}
                       goneFields={live ? cur?.goneFields : undefined}
+                      open={live ? open : NO_IDS}
+                      foldFaces={foldFaces}
+                      foldHint={compact ? 'tap to zoom' : 'click to zoom'}
                     />
                   )
                 })}
@@ -2143,7 +2373,7 @@ export function HubV5EmoteMap({
             </div>
             {/* the Emotes page: a provider shown alone, or a picked hour, with nothing to lay out */}
             {providerSplit && layout && !layout.count ? (
-              <p className="hv5-emp-empty">{only ? `No ${onlyName} emotes in ${theWords}.` : `No emotes in ${theWords}.`}</p>
+              <p className="hv5-emp-empty">{only ? `No ${onlyName} emote made a top 10 in ${theWords}.` : `No emote made a top 10 in ${theWords}.`}</p>
             ) : null}
             {layout && W > 0 && VH > 0 ? (
               <div className="hv5-em-mini" aria-hidden="true" data-on={edge.zoomed || undefined} style={{ height: px((MINI_W * VH) / W) }}>
@@ -2157,47 +2387,38 @@ export function HubV5EmoteMap({
             {/* the Emotes page: The day in emotes pins its hour bar here while Play runs; it says nothing the strip's own line does not */}
             {hourSlot ? <div ref={hourSlot} className="hv5-em-hourslot" aria-hidden="true" /> : null}
           </div>
-          <p className="hv5-vh" id={HELP_ID}>Arrow keys move between emotes. Enter selects one and shows when and where it’s used.</p>
-          <div className="hv5-em-foot">
+          <p className="hv5-vh" id={HELP_ID}>Arrow keys move between emotes. Enter selects one and shows {showsWhat}.</p>
+          {compact && !heat ? null : <div className="hv5-em-foot">
             {heat ? (
               <span className="hv5-em-heat">
                 Cooling<b aria-hidden="true" />Taking off<span>last hour vs its {data.windowLabel} pace</span>
               </span>
             ) : null}
-            <span className="hv5-em-lg">
+            {compact ? null : <span className="hv5-em-lg">
               {providerSplit && totals ? (
-                // the Emotes page: all four providers in their order, each with its share of all uses in the window;
+                // the Emotes page: all four providers in their order, each with its share of all counted uses in the window;
                 // a provider on the map flies into its field, one that is not is a plain label
                 [...EMOTE_PROVIDERS, ...(totals.by.other.n ? ['other' as const] : [])].map((p) => {
                   const f = layout?.fields.find((x) => x.field === p)
                   const v = totals.by[p].v
-                  const share = v > 0 && totals.total > 0 ? emoteSharePct((v / totals.total) * 100) : '0%'
+                  const counted = v > 0 && totals.total > 0
+                  const share = counted ? emoteSharePct((v / totals.total) * 100) : PROVIDER_NOT_COUNTED
                   const name = emoteFieldName(p, true)
-                  const body = <>{heat ? null : <i aria-hidden="true" />}{name}{' '}<b>{share}</b></>
+                  const body = <>{heat ? null : <i aria-hidden="true" />}{name}{' '}<b>{share}</b>{counted ? null : <span className="hv5-vh"> not counted</span>}</>
                   return f ? (
-                    <button key={p} type="button" data-field={p} aria-label={`Zoom into ${name}, ${share} of uses`} onClick={() => flyTo(f)}>{body}</button>
+                    <button key={p} type="button" data-field={p} aria-label={`Zoom into ${name}, ${share} of counted uses`} onClick={() => flyTo(f)}>{body}</button>
                   ) : (
                     <span key={p} className="hv5-emp-lgx" data-field={p}>{body}</span>
                   )
                 })
               ) : layout?.fields.map((f) => (
-                <button key={f.field} type="button" data-field={f.field} aria-label={`Zoom into ${f.name}, ${f.share} of uses`} onClick={() => flyTo(f)}>
+                <button key={f.field} type="button" data-field={f.field} aria-label={`Zoom into ${f.name}, ${f.share} of counted uses`} onClick={() => flyTo(f)}>
                   {heat ? null : <i aria-hidden="true" />}{f.name}{' '}<b>{f.share}</b>
                 </button>
               ))}
-            </span>
-            <button
-              type="button"
-              className="hv5-qb hv5-em-tall"
-              aria-expanded={tall.on}
-              onClick={() => {
-                hide()
-                setTall((prev) => ({ on: !prev.on, from: prev.on ? 0 : Math.round(mapRef.current?.clientHeight ?? 0), n: prev.n + 1 }))
-              }}
-            >
-              {tall.on ? 'Shorter map' : 'Taller map'}
-            </button>
-          </div>
+            </span>}
+            {compact ? null : tallButton}
+          </div>}
           {game ? (
             <p className="hv5-em-ring" role="status">
               {ringIds ? <span><i aria-hidden="true" />Ringed: led a live moment in {game} now</span> : <span>No emote leads a live moment in {game} now</span>}
@@ -2211,7 +2432,7 @@ export function HubV5EmoteMap({
               <>
                 <div className="hv5-el-h">
                   <b>{only ? `Most used ${onlyName} emotes` : 'Most used'}</b>
-                  <span>{only ? 'share of all emote uses' : 'share of uses'}, {windowWords}{paceShown ? ` · ↗↘ last hour vs its ${data.windowLabel} pace` : ''}</span>
+                  <span>uses counted · {only ? '% of all counted uses · ' : ''}{windowWords}{paceShown ? ` · ↗↘ last hour vs its ${data.windowLabel} pace` : ''}</span>
                 </div>
                 {/* a new window or provider lists afresh (every row rises); stepping hour to hour (Play the day) keeps
                     the list, so only an emote that enters it rises */}
@@ -2227,14 +2448,23 @@ export function HubV5EmoteMap({
                         <span className="hv5-el-i" aria-hidden="true">{i + 1}</span>
                         <span className="hv5-el-im" aria-hidden="true"><EmotePic a={x.a} size={24} /></span>
                         <span className="hv5-el-n" aria-hidden="true">{x.a.e.name}<small>{providerName(x.a.prov)}</small></span>
-                        <span className="hv5-el-v" aria-hidden="true">{shareOf(x.v)}</span>
-                        {paceShown ? <Chg c={emoteChange(x.a, data.windowLabel)} hidden /> : <span />}
+                        <span className="hv5-el-v hv5-el-cnt" aria-hidden="true">{formatHubInt(x.v)}<small>{shareOf(x.v)}</small></span>
+                        {paceShown ? <Chg c={emoteChange(x.a, data.windowLabel, data.intervals)} hidden /> : <span />}
                         {/* What screen readers hear: the visible parts are hidden from them, so the name never disagrees with them (WCAG 2.5.3). */}
-                        <span className="hv5-vh">{`#${i + 1} ${x.a.e.name}, ${providerName(x.a.prov)}, ${shareOf(x.v)} ${only ? 'of all emote uses' : 'of uses'}${paceShown ? `, ${emoteChange(x.a, data.windowLabel).words}` : ''}. Shows when and where it’s used.`}</span>
+                        <span className="hv5-vh">{`#${i + 1} ${x.a.e.name}, ${providerName(x.a.prov)}, ${formatHubInt(x.v)} counted uses, ${shareOf(x.v)} ${only ? 'of all counted uses' : 'of counted uses'}${paceShown ? `, ${emoteChange(x.a, data.windowLabel, data.intervals).words}` : ''}. Shows ${showsWhat}.`}</span>
                       </button>
                     </li>
                   ))}
                 </ol>
+                {layout?.ranked.length ? (
+                  <p className="hv5-el-note">
+                    {emoteCountedNote(data)}
+                    {/* P5: says what a "—" in the list means, only when one shows (Big or rising says it the same way) */}
+                    {paceShown && layout.ranked.slice(0, 10).some((x) => emoteChange(x.a, data.windowLabel, data.intervals).text === EMOTE_CHANGE_UNKNOWN)
+                      ? ` ${EMOTE_CHANGE_UNKNOWN}: too little history to compare.`
+                      : null}
+                  </p>
+                ) : null}
               </>
             )}
           </div>
@@ -2248,7 +2478,7 @@ export function HubV5EmoteMap({
             ? createPortal(
               // data-emp: on the Emotes page its change chip takes the page's pace colours (call 25, hub-v5-emotes-page.css)
               <div ref={cardRef} className="hub-d3-layer hv5-layer hv5-em-card hv5-emc" data-emp={providerSplit || undefined} aria-hidden="true" style={{ left: 0, top: 0, visibility: 'hidden' }}>
-                <EmoteCard a={onAgg} data={data} win={view} total={shareTotal} shareWords={only ? 'of all uses' : 'of the map'} pace={paceShown} />
+                <EmoteCard a={onAgg} data={data} win={view} total={shareTotal} shareWords={only ? 'of all counted uses' : 'of counted uses'} pace={paceShown} />
               </div>,
               document.body,
             )

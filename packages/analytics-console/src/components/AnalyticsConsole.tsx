@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type SyntheticEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type SyntheticEvent, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
+import { sessionGamesFold } from './sessionGamesFold'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -101,6 +103,7 @@ import { AnalyticsConsoleDataSkeleton } from './AnalyticsConsoleDataSkeleton.tsx
 import { SessionInfoToggletip } from './analytics/SessionInfoToggletip.tsx'
 import { useSessionColumnFill } from '../hooks/useSessionColumnFill.ts'
 import { useOneColumnLayout } from '../hooks/useOneColumnLayout.ts'
+import { useConsoleMotion } from '../hooks/useConsoleMotion.ts'
 import { minuteDataRecap } from '../utils/minuteDataMoments.ts'
 import { SessionMomentsFallbackNotice, SessionMomentsLoading } from './analytics/SessionMomentsStates.tsx'
 import { sessionStreamEdges, sessionStripMoments, stripHasReactionCoverage } from '../utils/sessionStripMoments.ts'
@@ -243,6 +246,73 @@ function defaultChannelPath(login: string): string {
   return `/analytics/${encodeURIComponent(login)}`
 }
 
+// ★6A (session motion board 14 Dec): Hide streams / Show streams and Focus chart glide. The streams list, the chart,
+// Moments and the buttons slide and resize to their new places over 260 ms with the browser's View Transitions
+// (sp-session-page.css). Desktop only, as the buttons are; reduced motion, a phone or a browser without View
+// Transitions: the columns jump, as before. Each part is named only for the transition, on its first match in this
+// console, so no name is ever doubled.
+const LAYOUT_GLIDE: ReadonlyArray<readonly [string, string]> = [
+  ['.ssp-sl', 'ssp-glide-streams'],
+  ['.sc-chart-root', 'ssp-glide-chart'],
+  ['.ssr', 'ssp-glide-moments'],
+  ['.ssp-acts', 'ssp-glide-actions'],
+]
+let layoutGlideSeq = 0
+
+function glideLayout(from: Element, change: () => void, motionEnabled: boolean): void {
+  const doc = document as Document & { startViewTransition?: (update: () => void) => { finished: Promise<void> } }
+  const shell = from.closest<HTMLElement>('[data-analytics-console-shell]')
+  const desktop = typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 1280px)').matches
+  if (!motionEnabled || !desktop || !shell || typeof doc.startViewTransition !== 'function') {
+    change()
+    return
+  }
+  const name = (on: boolean) => {
+    for (const [selector, glide] of LAYOUT_GLIDE) {
+      const el = shell.querySelector<HTMLElement>(selector)
+      if (!el) continue
+      if (on) el.style.setProperty('view-transition-name', glide)
+      else el.style.removeProperty('view-transition-name')
+    }
+  }
+  const seq = ++layoutGlideSeq
+  const root = document.documentElement
+  name(true)
+  root.setAttribute('data-ssp-glide', '')
+  const glide = doc.startViewTransition(() => {
+    flushSync(change)
+    name(true)
+  })
+  void glide.finished.catch(() => undefined).then(() => {
+    // a second click inside the glide starts its own: only the last one clears the names
+    if (seq !== layoutGlideSeq) return
+    name(false)
+    root.removeAttribute('data-ssp-glide')
+  })
+}
+
+// ★7A (session motion board 14 Dec): after a switch to another stream, the page comes in from its grey placeholders
+// in reading order: the stats, the chart 60 ms later, then Moments and the streams list at 120 ms, each a 200 ms fade
+// with a 4 px rise, and the viewers line draws in from the left over 500 ms with the chart.
+const REVEAL_EASE = 'cubic-bezier(.16, 1, .3, 1)'
+
+function revealSession(shell: HTMLElement): void {
+  const rise = (el: Element | null, delay: number) => {
+    if (!(el instanceof HTMLElement) || typeof el.animate !== 'function') return
+    el.animate([{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: 200, delay, easing: REVEAL_EASE, fill: 'backwards' })
+  }
+  rise(shell.querySelector('[data-session-stat-row]'), 0)
+  rise(shell.querySelector('.sc-chart-root'), 60)
+  rise(shell.querySelector('.ssr'), 120)
+  rise(shell.querySelector('.ssp-sl'), 120)
+  // the chart draws its lanes a frame after its box
+  requestAnimationFrame(() => {
+    const line = shell.querySelector('svg.spc-svg g.spc-lane-area[data-lane="viewers"], svg.spc-svg g.spc-line-viewers')
+    if (!(line instanceof SVGElement) || typeof line.animate !== 'function') return
+    line.animate([{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }], { duration: 500, delay: 44, easing: 'cubic-bezier(.4, 0, .2, 1)', fill: 'backwards' })
+  })
+}
+
 export function AnalyticsConsole({
   mode = 'public',
   showGameSegments = true,
@@ -284,6 +354,7 @@ export function AnalyticsConsole({
   const [rightPanelTab, setRightPanelTab] = useState<RightPanelTab>('moments')
   const [streamsVisible, setStreamsVisible] = useState(true)
   const [chartFocused, setChartFocused] = useState(false)
+  const { motionEnabled } = useConsoleMotion()
   const [heatmapEngagedStreamId, setHeatmapEngagedStreamId] = useState<string | null>(null)
   const [syncEngagedStreamId, setSyncEngagedStreamId] = useState<string | null>(null)
   const [stagedIdleStreamId, setStagedIdleStreamId] = useState<string | null>(null)
@@ -838,7 +909,9 @@ export function AnalyticsConsole({
       && stagedSyncEnabled,
     ),
     staleTime: 30_000,
-    refetchInterval: syncing ? 2000 : false,
+    // A collection still running is read again every 30 s (the live session's own pace) until it ends (audit HS-03).
+    refetchInterval: query => (syncing ? 2000
+      : query.state.data && !isTerminalSyncPhase(query.state.data.phase) && !query.state.data.stale ? 30_000 : false),
   })
 
   // (fix, 10-30) CX-2: the Top emotes table, the "Data:" label and the Status
@@ -1076,10 +1149,25 @@ export function AnalyticsConsole({
       await summaryQuery.refetch()
     }
   }, [detailQuery, refetchStreams, summaryQuery, layer2Enabled])
+  // The resume poll below reads the latest refetch through this ref: with the refetch in its deps, every query
+  // state change re-ran it and stacked another poll loop on the last (hundreds of status reads a second).
+  const refetchChartDuringSyncRef = useRef(refetchChartDuringSync)
+  useEffect(() => {
+    refetchChartDuringSyncRef.current = refetchChartDuringSync
+  }, [refetchChartDuringSync])
+
+  // A request that started on another session must never update this session.
+  const syncGeneration = useRef(0)
+  useEffect(() => {
+    setSyncing(false)
+    return () => { syncGeneration.current += 1 }
+  }, [targetQueryStreamId, channelLogin, enableSyncActions])
 
   const handleSync = useCallback(
     async (opts?: { viewersOnly?: boolean; forceChat?: boolean }) => {
       if (!enableSyncActions || !targetQueryStreamId || syncing) return
+      const generation = ++syncGeneration.current
+      const cancelled = () => generation !== syncGeneration.current
       setSyncing(true)
       setSyncError(null)
       setSyncNotice(null)
@@ -1091,15 +1179,18 @@ export function AnalyticsConsole({
           forceChat: opts?.forceChat,
           vodId: detail?.stream?.vodId,
         })) as { accepted?: boolean; status?: SyncStatus }
+        if (cancelled()) return
         if (start.status) setLiveSyncStatus(start.status)
         if (start.accepted === false && start.status && !isTerminalSyncPhase(start.status.phase)) {
           setSyncNotice('Sync already running — showing live progress.')
         }
         const finalStatus = await pollSyncUntilDone(targetQueryStreamId, setLiveSyncStatus, {
+          isCancelled: cancelled,
           onProgress: () => {
             void refetchChartDuringSync()
           },
         })
+        if (cancelled()) return
         if (!finalStatus) {
           setSyncError('Lost sync status — try again or use Refresh data.')
           return
@@ -1114,11 +1205,11 @@ export function AnalyticsConsole({
         }
         setSyncNotice('Sync finished — charts updated.')
         await refetchChartDuringSync()
-        await syncQuery.refetch()
+        if (!cancelled()) await syncQuery.refetch()
       } catch (err: unknown) {
-        setSyncError(err instanceof Error ? err.message : 'Sync failed.')
+        if (!cancelled()) setSyncError(err instanceof Error ? err.message : 'Sync failed.')
       } finally {
-        setSyncing(false)
+        if (!cancelled()) setSyncing(false)
       }
     },
     [
@@ -1135,33 +1226,39 @@ export function AnalyticsConsole({
 
   useEffect(() => {
     if (!enableSyncActions || !layer2Enabled || !targetQueryStreamId || !stagedSyncEnabled) return
-    let cancelled = false
+    const generation = syncGeneration.current
+    let disposed = false
+    const cancelled = () => disposed || generation !== syncGeneration.current
     void (async () => {
-      const status = await getSyncStatus(targetQueryStreamId).catch(() => null)
-      if (cancelled || !status || isTerminalSyncPhase(status.phase) || status.stale) return
+      let status = await getSyncStatus(targetQueryStreamId).catch(() => null)
+      if (!status && !cancelled()) {
+        // Retry once after a transient failure without restarting on every chart read.
+        status = await getSyncStatus(targetQueryStreamId).catch(() => null)
+      }
+      if (cancelled() || !status || isTerminalSyncPhase(status.phase) || status.stale) return
       setSyncing(true)
       setLiveSyncStatus(status)
       setSyncNotice('Sync in progress — resuming live progress.')
       setRightPanelTab('status')
       const finalStatus = await pollSyncUntilDone(targetQueryStreamId, setLiveSyncStatus, {
         onProgress: () => {
-          void refetchChartDuringSync()
+          void refetchChartDuringSyncRef.current()
         },
+        isCancelled: cancelled,
       })
-      if (cancelled) return
+      if (cancelled()) return
       if (finalStatus && !finalStatus.stale && finalStatus.phase !== 'failed') {
-        await refetchChartDuringSync()
+        await refetchChartDuringSyncRef.current()
       }
-      setSyncing(false)
+      if (!cancelled()) setSyncing(false)
     })()
     return () => {
-      cancelled = true
+      disposed = true
     }
   }, [
     enableSyncActions,
     layer2Enabled,
     targetQueryStreamId,
-    refetchChartDuringSync,
     stagedSyncEnabled,
   ])
 
@@ -1249,10 +1346,18 @@ export function AnalyticsConsole({
     const rollups = measuredRollups ?? []
     const viewerStats = computeRollupViewerStats(rollups)
     const chatStats = computeRollupChatStats(rollups)
+    // F13 (12-12): the tile's peak is the highest minute Pulse has rows for. The stream record's peak (the Streams row)
+    // is the highest of every live viewer poll, those rows' own maximum and TwitchTracker's whole-stream peak, so it
+    // can be higher (a stream tracked in part). When it shows higher, the tile names its scope and that figure.
+    const recordPeak = stream?.peakViewers ?? 0
+    const streamPeak = viewerStats && recordPeak > viewerStats.peak && count(recordPeak) !== count(viewerStats.peak)
+      ? recordPeak
+      : null
     return {
       current: viewerStats?.current ?? stream?.currentViewers,
       avg: viewerStats?.avg ?? stream?.avgViewers,
       peak: viewerStats?.peak ?? stream?.peakViewers,
+      streamPeak,
       chat: chatStats.chat > 0 ? chatStats.chat : stream?.chatMessages,
       emotes: chatStats.emotes > 0 ? chatStats.emotes : undefined,
     }
@@ -1268,6 +1373,7 @@ export function AnalyticsConsole({
       }),
     [detail?.state, measuredRollups, stream?.avgViewers, stream?.peakViewers],
   )
+  const peakLabel = headerStats.streamPeak != null && !statCardClasses.peak.placeholder ? 'Peak while tracked' : 'Peak viewers'
 
   const chartEmoteKeys = useMemo(
     () => resolveChartEmoteKeys(emotePlotSelection, detail?.topEmotes ?? [], emotePlotViewMode),
@@ -1295,12 +1401,12 @@ export function AnalyticsConsole({
     const listEndedAt = sessionEnded
       ? streamsData?.items?.find((item) => item.streamId === stream?.streamId)?.endedAt
       : null
-    const endedAt = stream?.endedAt || listEndedAt
+    const endedAt = sessionEnded ? stream?.endedAt || listEndedAt : null
     const endedMs = endedAt ? Date.parse(endedAt) : Number.NaN
     const newest = newestMinuteMs(measuredRollups)
     // No stored end anywhere: the newest measured minute's end.
     const endMs = Number.isFinite(endedMs) && endedMs > startMs ? endedMs : newest != null ? newest + 60_000 : null
-    const lengthMs = Number.isFinite(startMs) && endMs != null && endMs > startMs ? endMs - startMs : null
+    const lengthMs = (sessionEnded || sessionIsLive) && Number.isFinite(startMs) && endMs != null && endMs > startMs ? endMs - startMs : null
     const games: string[] = []
     for (const segment of [...chartGames].sort((a, b) => a.offsetSeconds - b.offsetSeconds)) {
       const name = segment.gameName?.trim()
@@ -1315,9 +1421,12 @@ export function AnalyticsConsole({
       date: sessionHeadingDate(startedAt),
       range: sessionTimeRange({ startedAt, endMs, ended: sessionEnded }),
       games: games.length > 1 ? games.join(' → ') : games[0] ?? null,
+      gameNames: games,
+      // With the stream's own peak first, the end figure gives way: one line holds two figures.
       peakSub: [
+        headerStats.streamPeak != null ? `stream peak ${count(headerStats.streamPeak)}` : null,
         avg !== '-' ? `average ${avg}` : null,
-        current !== '-' ? (sessionEnded ? `${current} at the end` : `${current} now`) : null,
+        current !== '-' && headerStats.streamPeak == null ? (sessionEnded ? `${current} at the end` : `${current} now`) : null,
       ].filter(Boolean).join(' · ') || null,
       chatSub: busiest ? `busiest minute ${count(busiest.count)} at ${sessionHm(busiest.offsetSeconds)}` : null,
       emoteSub: topEmote ? `most used ${topEmote.name} · ${count(topEmote.count)}` : null,
@@ -1327,7 +1436,8 @@ export function AnalyticsConsole({
       ].filter(Boolean).join(' · ') || null,
     }
   }, [layoutV2, stream?.startedAt, stream?.endedAt, stream?.streamId, streamsData?.items, measuredRollups, chartGames, detail?.topEmotes,
-    detail?.coverageStartOffsetSeconds, detail?.availability?.missingRanges, headerStats.avg, headerStats.current, sessionEnded])
+    detail?.coverageStartOffsetSeconds, detail?.availability?.missingRanges, headerStats.avg, headerStats.current, headerStats.streamPeak,
+    sessionEnded, sessionIsLive])
   // The host titles its page from the stream's date (session layout v2's SEO step).
   const sessionStreamId = stream?.streamId
   const sessionStreamLogin = stream?.login
@@ -1717,6 +1827,34 @@ export function AnalyticsConsole({
     })
   }, [handleRightPanelTab])
 
+  // Layout v2 (F1 ★B, 12-12): the stream's games are the meta line's own last row. While the games read is out
+  // that row is held empty, so the list lands without moving the stats under it. An answer already in the cache
+  // at the first draw (no games) never holds it. Once a draw has held it, it stays held for this stream even if
+  // the answer is empty: letting it go would move everything under it. (Hooks: above the early returns.)
+  const gamesRead = Boolean(layoutV2 && showGameSegments && targetQueryStreamId)
+  const gamesReadOut = gamesRead && gamesQuery.isPending
+  const [gamesRowHeldFor, setGamesRowHeldFor] = useState<string | null>(null)
+  useEffect(() => {
+    if (gamesReadOut) setGamesRowHeldFor(String(targetQueryStreamId))
+  }, [gamesReadOut, targetQueryStreamId])
+  const holdGamesRow = gamesRead && (gamesReadOut || gamesRowHeldFor === String(targetQueryStreamId))
+
+  // ★7A: the reveal runs when the grey placeholders of a stream switch give way to the stream's figures. The page's
+  // first draw (nothing shown yet) and reduced motion come in at once, as before. (Hooks: above the early returns.)
+  const shellRef = useRef<HTMLElement | null>(null)
+  const revealPending = sessionResolving || (detailQuery.isLoading && !detail)
+  const revealState = useRef<'idle' | 'shown' | 'switching'>('idle')
+  useLayoutEffect(() => {
+    if (revealPending) {
+      if (revealState.current === 'shown') revealState.current = 'switching'
+      return
+    }
+    const switched = revealState.current === 'switching'
+    revealState.current = 'shown'
+    const shell = shellRef.current
+    if (switched && motionEnabled && shell) revealSession(shell)
+  }, [revealPending, motionEnabled])
+
   if (!channelLogin) {
     return (
       <section className="analytics-console" aria-label="StreamPulse analytics">
@@ -2004,10 +2142,13 @@ export function AnalyticsConsole({
     <section
       className="analytics-console text-zinc-200"
       aria-label={`Analytics for ${channelLogin}`}
+      ref={shellRef}
       data-analytics-console-shell
       // the session layout v2 scopes its rules on parts it shares with the shipped page here (call 42)
       data-session-layout={layoutV2 ? 'v2' : undefined}
       data-session-missing={missingSession || undefined}
+      // a failed read: the same floor as a missing session, so the streams list's Try again is not cut off
+      data-session-failed={(sessionLoadFailed && !missingSession) || undefined}
       data-chart-focused={chartFocused ? 'true' : 'false'}
       data-streams-visible={streamsVisible ? 'true' : 'false'}
       data-shell-nested={shellNested ? 'true' : 'false'}
@@ -2045,17 +2186,15 @@ export function AnalyticsConsole({
                       <span className="ssp-pill">{streamStatePill === 'live' ? 'Live' : 'Ended'}</span>
                     </span>
                   ) : null}
-                  {layoutV2 && headerV2?.range ? <>
-                    <span className="mi" data-session-time-range>{headerV2.range}</span>
-                    {headerV2.games ? <span className="mi" data-session-games title={headerV2.games}>{headerV2.games}</span> : null}
-                  </> : <>
-                  {stream?.category ? <span className="mi">{stream.category}</span> : null}
+                  {/* v2: the time range is the item (the games have their own row); it keeps the lifecycle sentence */}
+                  {layoutV2 && headerV2?.range ? null : stream?.category ? <span className="mi">{stream.category}</span> : null}
                   <SessionLifecycleMeta
                     isLiveRoute={isLiveRoute}
                     isActiveLiveCollector={isActiveLiveCollector}
                     stream={stream}
                     syncing={syncing}
                     streamedLine={streamedLine}
+                    rangeLine={layoutV2 ? headerV2?.range ?? null : null}
                     ended={sessionEnded}
                     hasChartData={
                       (detail?.rollups ?? []).some(rollupHasMinuteData)
@@ -2066,7 +2205,6 @@ export function AnalyticsConsole({
                     channelLogin={channelLogin}
                     buildSessionPath={buildSessionPath}
                   />
-                  </>}
                   {/* v2: an ended stream has no Refresh (one stored read; Refreshed/Updated stay for live ones) */}
                   {layoutV2 && sessionEnded && !lastRefreshedAt ? null : (
                   <span className="mi" data-session-updated>
@@ -2123,6 +2261,23 @@ export function AnalyticsConsole({
                       />
                     </span>
                   ) : null}
+                  {/* F1 ★B: the games, in play order, on their own last row (read in the order they show). Each name
+                      keeps its words together; a long list wraps between names, and on a phone keeps to two rows. */}
+                  {layoutV2 && headerV2?.range && headerV2.gameNames.length ? (
+                    <SessionGamesRow
+                      key={String(targetQueryStreamId)}
+                      names={headerV2.gameNames}
+                      title={headerV2.games ?? undefined}
+                      held={holdGamesRow}
+                    />
+                  ) : holdGamesRow ? (
+                    <span
+                      className="mi"
+                      data-session-games-slot
+                      data-session-games-pending={holdGamesRow ? '' : undefined}
+                      aria-hidden="true"
+                    />
+                  ) : null}
                 </div>
               </div>
             )}
@@ -2146,15 +2301,17 @@ export function AnalyticsConsole({
                 type="button"
                 aria-expanded={streamsVisible}
                 aria-controls="analytics-console-streams"
-                onClick={() => setStreamsVisible(value => !value)}
+                onClick={event => glideLayout(event.currentTarget, () => setStreamsVisible(value => !value), motionEnabled)}
                 className="ssp-act"
               >
                 {streamsVisible ? 'Hide streams' : 'Show streams'}
               </button>
+              {/* The label says the state ("Exit chart focus"), so no aria-pressed: with both, a screen reader heard
+                  "Exit chart focus, toggle button, pressed". data-on carries the look. */}
               <button
                 type="button"
-                aria-pressed={chartFocused}
-                onClick={() => setChartFocused(value => !value)}
+                data-on={chartFocused || undefined}
+                onClick={event => glideLayout(event.currentTarget, () => setChartFocused(value => !value), motionEnabled)}
                 className="ssp-act ssp-act-focus"
               >
                 {chartFocused ? 'Exit chart focus' : 'Focus chart'}
@@ -2173,7 +2330,7 @@ export function AnalyticsConsole({
         {missingSession ? null : layoutV2 ? (
         <section className="ssp-stats ssl-stats grid grid-cols-2 gap-3 lg:grid-cols-4" data-session-stat-row data-session-stats-v2 aria-label="Stream figures">
           <StatCard
-            label="Peak viewers"
+            label={peakLabel}
             value={statCardsPending ? '-' : statCardClasses.peak.placeholder ?? count(headerStats.peak)}
             tone={statCardClasses.peak.muted ? STAT_PLACEHOLDER_MUTED_CLASS : 'text-cyan-300/90'}
             sub={statCardsPending ? null : headerV2?.peakSub}
@@ -2280,9 +2437,20 @@ export function AnalyticsConsole({
                 <p className="text-xs font-semibold text-violet-200">{syncNotice}</p>
               ) : null}
               {detailQuery.isError && !detail ? (
-                <p role="alert" className="text-xs font-semibold text-red-300">
-                  Unable to load session data. Refresh to try again.
-                </p>
+                <div role="alert" className="flex flex-wrap items-center gap-3 text-xs font-semibold text-red-300">
+                  <span>Couldn&apos;t load this session&apos;s data.</span>
+                  {/* audit HS-04: the read can recover without reloading the page */}
+                  <button
+                    type="button"
+                    onClick={() => { if (!detailQuery.isFetching) void detailQuery.refetch() }}
+                    aria-disabled={detailQuery.isFetching || undefined}
+                    aria-busy={detailQuery.isFetching || undefined}
+                    data-session-detail-retry
+                    className={`min-h-11 rounded border border-white/15 bg-white/[0.05] px-3 py-2 text-xs font-black uppercase text-zinc-200 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 ${detailQuery.isFetching ? 'opacity-50' : ''}`}
+                  >
+                    {detailQuery.isFetching ? 'Trying again…' : 'Try again'}
+                  </button>
+                </div>
               ) : null}
               {showSessionSignalTape ? (
                 <SessionSignalTape
@@ -2534,5 +2702,103 @@ function ChannelNotRecordedPanel({ login, suggest }: { login: string; suggest?: 
         )}
       </div>
     </section>
+  )
+}
+
+/** The session page's phone width (Tailwind sm), where the games row keeps to two rows. */
+const GAMES_PHONE = '(max-width: 767px)'
+/** Between two games: a no-break space and an arrow, so an arrow never starts a row. */
+const GAME_ARROW = `${String.fromCharCode(160)}→`
+
+/**
+ * The games row of the session header (F1 ★B, 12-12). On a phone it keeps to two rows: the games that fit, then
+ * "+N more" at the end of the second row, a button that shows the rest in place ("Show fewer" folds them back).
+ * Wider screens show every game. It measures before paint, so the folded row never draws long first. `held`: the
+ * row held its slot while the games read was out, and on a phone keeps the two rows' height so the list lands
+ * without moving what is under it.
+ */
+function SessionGamesRow({ names, title, held }: { names: readonly string[]; title?: string; held: boolean }) {
+  const rowRef = useRef<HTMLSpanElement>(null)
+  const moreRef = useRef<HTMLButtonElement>(null)
+  const [open, setOpen] = useState(false)
+  // A new width, a phone/wide switch or the fonts landing ask for a new measure.
+  const [epoch, setEpoch] = useState(0)
+  // How many games show while folded (null: all), for the list and the epoch it was measured at.
+  const [fit, setFit] = useState<{ key: string; shown: number | null } | null>(null)
+  const key = `${names.join('\n')}#${epoch}`
+  // A measure draws every game once, with the button at its widest, before paint.
+  const measuring = !open && fit?.key !== key
+  const count = open || measuring || fit?.shown == null ? names.length : fit.shown
+  const hidden = names.length - count
+
+  useLayoutEffect(() => {
+    const row = rowRef.current
+    if (!measuring || !row) return
+    let shown: number | null = null
+    if (typeof window.matchMedia === 'function' && window.matchMedia(GAMES_PHONE).matches) {
+      const style = getComputedStyle(row)
+      const box = row.getBoundingClientRect()
+      shown = sessionGamesFold(
+        Array.from(row.querySelectorAll<HTMLElement>('.ssp-game'), (game) => game.getBoundingClientRect()),
+        box.right - (parseFloat(style.paddingRight) || 0),
+        parseFloat(style.columnGap) || 0,
+        moreRef.current?.getBoundingClientRect().width ?? 0,
+      )
+    }
+    setFit({ key, shown })
+  }, [measuring, key])
+
+  useEffect(() => {
+    const row = rowRef.current
+    if (!row) return undefined
+    const again = () => setEpoch((value) => value + 1)
+    let width = row.getBoundingClientRect().width
+    const resize = typeof ResizeObserver === 'function'
+      ? new ResizeObserver(() => {
+        const next = row.getBoundingClientRect().width
+        if (Math.abs(next - width) > 0.5) {
+          width = next
+          again()
+        }
+      })
+      : null
+    resize?.observe(row)
+    const phone = typeof window.matchMedia === 'function' ? window.matchMedia(GAMES_PHONE) : null
+    // Leaving the phone width closes the list too: wider screens show every game and no button.
+    const switched = () => {
+      if (!phone?.matches) setOpen(false)
+      again()
+    }
+    phone?.addEventListener?.('change', switched)
+    // Any face that lands later (a weight first used after mount included) changes the names' widths.
+    document.fonts?.addEventListener?.('loadingdone', again)
+    return () => {
+      resize?.disconnect()
+      phone?.removeEventListener?.('change', switched)
+      document.fonts?.removeEventListener?.('loadingdone', again)
+    }
+  }, [])
+
+  return (
+    <span ref={rowRef} className="mi" data-session-games data-games-open={open || names.length === 1 ? '' : undefined} data-session-games-held={held ? '' : undefined} title={title}>
+      {names.slice(0, count).map((name, index) => (
+        <span key={index} className="ssp-game">
+          {name}{index < names.length - 1 ? GAME_ARROW : null}
+        </span>
+      ))}
+      {open || measuring || hidden > 0 ? (
+        <button
+          ref={moreRef}
+          type="button"
+          className="ssp-games-more"
+          aria-expanded={open}
+          onClick={() => setOpen((value) => !value)}
+          data-session-games-more
+        >
+          {open ? 'Show fewer' : `+${measuring ? names.length : hidden} more`}
+          <span className="sr-only"> games</span>
+        </button>
+      ) : null}
+    </span>
   )
 }

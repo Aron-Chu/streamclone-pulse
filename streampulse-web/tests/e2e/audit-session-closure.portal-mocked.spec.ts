@@ -11,7 +11,10 @@ import {
   PORTAL_STARTED_AT,
   PORTAL_STREAM_ID,
 } from './helpers/portalAcceptanceHarness'
+import { switchOn } from './helpers/momentWatchMock'
 
+// Session layout v2 (session review board, key 3): four totals; the viewer figures live in the chart's legend.
+const sessionV2 = switchOn('VITE_PUBLIC_SESSION_LAYOUT')
 const LATE_LEGACY_ENDED_AT = '2026-07-26T11:59:00.000Z'
 const LAST_MEASURED_AT = '2026-07-25T23:57:27.000Z'
 const OFFLINE_DETECTED_AT = '2026-07-26T00:02:27.000Z'
@@ -27,13 +30,15 @@ async function assertPopulatedSession(page: Page) {
   const expectedCards = [
     ['Latest viewers', '11.8K'],
     ['Average viewers', '10.9K'],
-    ['Peak viewers', '11.8K'],
+    // The stream record peaks at 55.0K, above these minutes: the v2 tile says which peak it shows; the default keeps its label.
+    [sessionV2 ? 'Peak while tracked' : 'Peak viewers', '11.8K'],
     ['Chat messages', '39.5K'],
     ['Emote uses', '25.4K'],
     ['Time tracked', '2h 30m'],
   ] as const
+  const shown = sessionV2 ? expectedCards.filter(([label]) => !/^(Latest|Average) viewers$/.test(label)) : expectedCards
 
-  for (const [label, value] of expectedCards) {
+  for (const [label, value] of shown) {
     const card = page.locator('.sc-stat-card').filter({ hasText: label })
     await expect(card, `${label} remains populated`).toHaveCount(1)
     await expect(card).toContainText(value)
@@ -314,10 +319,20 @@ test.describe('portal session closure acceptance (mocked)', () => {
       await restoredDataAlternative.locator('summary').click()
     }
     await expect(restoredDataAlternative.getByRole('button', { name: 'Earlier minutes' })).toBeVisible()
-    const restoredPinnedRow = restoredDataAlternative.locator('[data-chart-selected-data-row]')
-    await expect(restoredPinnedRow).toHaveCount(1)
-    await expect(restoredPinnedRow).toContainText('(pinned)')
-    await expect(restoredPinnedRow.locator('th, td')).toHaveCount(4)
+    if (sessionV2) {
+      // v2 opens the table on the pick's page (AnalyticsChart pickTablePage), so the pinned minute is its own
+      // row there, marked current, and no extra "(pinned)" row is added.
+      await expect(restoredDataAlternative.locator('[data-chart-selected-data-row]')).toHaveCount(0)
+      const currentRow = restoredDataAlternative.locator('tbody tr[aria-current="true"]')
+      await expect(currentRow).toHaveCount(1)
+      await expect(currentRow.locator('th')).toHaveText(/^0:02:00/)
+      await expect(currentRow.locator('th, td')).toHaveCount(4)
+    } else {
+      const restoredPinnedRow = restoredDataAlternative.locator('[data-chart-selected-data-row]')
+      await expect(restoredPinnedRow).toHaveCount(1)
+      await expect(restoredPinnedRow).toContainText('(pinned)')
+      await expect(restoredPinnedRow.locator('th, td')).toHaveCount(4)
+    }
 
     for (const viewport of VIEWPORTS) {
       await page.setViewportSize(viewport)

@@ -287,7 +287,8 @@
   color: var(--sp-text-3);
   min-width: 0;
 }
-.hv5-field:focus-within { border-color: var(--sp-text-3); }
+/* the field takes the same 2 px teal ring as every other control while its input has focus (the input draws none) */
+.hv5-field:focus-within { border-color: var(--sp-text-3); outline: 2px solid var(--sp-focus, #99f6e4); outline-offset: 2px; }
 :is(.hub-v5, .hv5-dock) .hv5-field input {
   flex: 1;
   min-width: 0;
@@ -2150,6 +2151,12 @@
 .hv5-el-n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hv5-el-n small { margin-left: 6px; font-size: 12px; color: var(--sp-text-3); }
 .hv5-el-v { font-size: 12px; color: var(--sp-text-2); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* P1 (14 Dec): Most used leads with the counted uses; the share of what was counted follows it, smaller, as on the ★ board */
+.hv5-el-v.hv5-el-cnt { font: 600 13px/16px var(--sp-font); color: var(--sp-text-1); }
+.hv5-el-cnt small { margin-left: 6px; font: 500 12px/14px var(--sp-font); color: var(--sp-text-3); }
+/* P5: "—", too little history to compare, is a plain mark rather than a chip */
+.hv5-chg[data-unk] { background: none; }
+.hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-el-note { margin: 8px 0 0; font: 400 12px/16px var(--sp-font); color: var(--sp-text-3); }
 .hv5-el-x { font-weight: 600; color: var(--hv5-accent); }
 .hv5-el-foot { display: flex; justify-content: flex-end; margin-top: 8px; font: 500 12px/16px var(--sp-font); }
 @keyframes hv5-el-rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }

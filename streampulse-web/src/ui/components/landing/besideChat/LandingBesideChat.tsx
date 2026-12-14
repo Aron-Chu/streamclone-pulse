@@ -24,6 +24,7 @@ import {
   FLOOD,
   FROM_S,
   MAX_LOOPS,
+  phoneChatLift,
   PLAYER_W,
   SCROLL,
   scrollFor,
@@ -605,6 +606,8 @@ export function LandingBesideChat() {
     '--es-from': (FROM_S / STREAM_SECONDS).toFixed(4),
     '--es-to': (TO_S / STREAM_SECONDS).toFixed(4),
   }
+  const lift = phoneChatLift(layout)
+  const stageStyle: Vars = { width: layout.width, height: layout.height, ...(lift === null ? null : { '--es-lines-lift': `${lift}px` }) }
   const tick = (seconds: number): CSSProperties => ({ left: `${((seconds / STREAM_SECONDS) * 100).toFixed(1)}%` })
 
   return (
@@ -614,7 +617,7 @@ export function LandingBesideChat() {
       data-phone={layout.phone ? '' : undefined}
       data-cap={layout.capLeft === null ? 'below' : 'beside'}
     >
-      <div className="es" ref={stage} style={{ width: layout.width, height: layout.height }} aria-hidden="true">
+      <div className="es" ref={stage} style={stageStyle} aria-hidden="true">
         <div className="es-world" ref={world}>
           <div className="es-player">
             <img className="es-poster" src={catOpener} alt="" width={1410} height={1200} decoding="async" />
@@ -677,10 +680,13 @@ export function LandingBesideChat() {
             </button>
           ))}
         </div>
-        <button type="button" className="es-replay" onClick={() => run.current?.restart()}>
-          <RotateCcw aria-hidden="true" />
-          {demo?.replay ?? 'Play again'}
-        </button>
+        {/* F5 (12-12): under reduced motion there is no run to play again, so the steps are the only controls. */}
+        {reduced ? null : (
+          <button type="button" className="es-replay" onClick={() => run.current?.restart()}>
+            <RotateCcw aria-hidden="true" />
+            {demo?.replay ?? 'Play again'}
+          </button>
+        )}
       </div>
       <p className="es-steps-cap">
         <b ref={stepsCapB} />

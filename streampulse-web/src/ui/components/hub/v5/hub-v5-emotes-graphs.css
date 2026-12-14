@@ -97,6 +97,8 @@
   color: var(--sp-text-3);
 }
 .hv5-eg-key span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+/* P5: what "—" means, under the rows once */
+.hub-v5 .hv5-eg .hv5-eg-fn { margin: 8px 0 0; font: 400 12px/16px var(--sp-font); color: var(--sp-text-3); }
 .hv5-eg-key i { display: block; flex: none; width: 14px; height: 8px; border-radius: 1px; }
 .hv5-eg-key .hv5-eg-k-bar { background: var(--sp-step-2); }
 .hv5-eg-key .hv5-eg-k-mk { width: 2px; height: 14px; background: var(--sp-text-1); }

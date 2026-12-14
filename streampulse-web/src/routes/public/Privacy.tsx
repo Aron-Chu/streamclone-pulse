@@ -81,7 +81,7 @@ export default function Privacy() {
             <li>Supporter payments, once sign-ups open: card details go to Stripe, never to StreamPulse.</li>
             <li>If you show your Twitch follows, the list is read in your browser and never reaches StreamPulse&rsquo;s servers.</li>
             <li>
-              Questions: <a href="mailto:privacy@streampulse.stream">privacy@streampulse.stream</a>
+              Questions: <a href="mailto:privacy@streampulse.stream">privacy@<wbr />streampulse.stream</a>
             </li>
           </ul>
         </section>
@@ -423,7 +423,7 @@ export default function Privacy() {
         </p>
         <p>
            Protect enrollment is not offered in this release. Earlier beta builds used a one-time enrollment flow:
-           the service worker sent the key only to
+           the service worker sent the key only to{' '}
            <code>https://api.streampulse.stream/v1/extension/auth/device</code>, then discarded it.
            For an earlier enrollment, protected watchlist requests use an opaque bearer device token stored locally
            in the extension. The token is never placed in browser sync storage and is not sent to local or custom
@@ -566,7 +566,7 @@ export default function Privacy() {
         <h2 id="services">External services that receive data</h2>
         <ul>
           <li>
-            <strong>StreamPulse API</strong> — the hosted analytics service at
+            <strong>StreamPulse API</strong> — the hosted analytics service at{' '}
             <code>https://api.streampulse.stream</code>.
           </li>
           <li>

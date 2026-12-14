@@ -51,10 +51,10 @@ test.describe('Emotes page', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.setViewportSize({ width: 1440, height: 900 })
     const payload = await openEmotes(page)
-    await expect(page).toHaveTitle('Top Twitch and 7TV Emotes Today — StreamPulse')
-    await expect(page.getByRole('heading', { level: 1, name: 'Twitch and 7TV emotes' })).toBeVisible()
+    await expect(page).toHaveTitle('Top Twitch and 7TV Emotes, Last 24 Hours — StreamPulse')
+    await expect(page.getByRole('heading', { level: 1, name: 'Emotes in the last 24 hours' })).toBeVisible()
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1)
-    await expect(page.locator('.hv5-emp-scope')).toHaveText(`${Number(payload.poolSize).toLocaleString('en-US')} live channels tracked · not all of Twitch`)
+    await expect(page.locator('.hv5-emp-scope')).toHaveText('Twitch, 7TV, BTTV and FFZ · up to 1,000 live channels at a time')
     // the hub's own blocks stay on the Hub
     await expect(page.locator('.hv5-mast, #busiest, #activity, #top-moments, #latest, #games, #channels')).toHaveCount(0)
 
@@ -70,12 +70,12 @@ test.describe('Emotes page', () => {
     const cooling = trending.getByRole('list', { name: 'Cooling' })
     await expect(rising.getByRole('button')).toHaveCount(1)
     // the provider reads as the map's own list reads it (the mock's reply spells it "7tv")
-    await expect(rising.getByRole('button', { name: /^KEKW, 7tv, .+ of uses, [\d,]+ more uses this hour than its own 24 h pace predicts, \d+% above its 24 h pace\. Shows it on the map\.$/ })).toBeVisible()
+    await expect(rising.getByRole('button', { name: /^KEKW, 7TV, .+ of counted uses, [\d,]+ more uses this hour than its own 24 h pace predicts, \d+% above its 24 h pace\. Shows it on the map\.$/ })).toBeVisible()
     // the row's figure is its extra uses, the percent under it
     await expect(rising.locator('.hv5-tr-fig .hv5-tr-pc')).toHaveAttribute('data-dir', 'up')
     await expect(rising.locator('.hv5-tr-fig .hv5-tr-pc')).toHaveText(/^\+[\d,]+$/)
     await expect(cooling.getByRole('button')).toHaveCount(1)
-    await expect(cooling.getByRole('button', { name: /^OMEGALUL, BTTV, .+ of uses, [\d,]+ fewer uses this hour than its own 24 h pace predicts, \d+% below its 24 h pace\. Shows it on the map\.$/ })).toBeVisible()
+    await expect(cooling.getByRole('button', { name: /^OMEGALUL, BTTV, .+ of counted uses, [\d,]+ fewer uses this hour than its own 24 h pace predicts, \d+% below its 24 h pace\. Shows it on the map\.$/ })).toBeVisible()
     await expect(cooling.locator('.hv5-tr-fig .hv5-tr-pc')).toHaveText(/^−[\d,]+$/)
     // DinoDance kept its pace: in neither list
     await expect(trending.getByRole('button', { name: /DinoDance/ })).toHaveCount(0)
@@ -194,7 +194,7 @@ test.describe('Emotes page', () => {
     const sw = page.locator('#emotes .hv5-emp-prov')
     await expect(sw.locator('button[data-field="bttv"]')).toHaveAttribute('aria-pressed', 'true')
     await expect(bttv).toHaveAttribute('aria-pressed', 'true')
-    await expect(page.locator('#emotes .hv5-em-meta')).toHaveText(/^1 BTTV emote · shares of all emote uses · /)
+    await expect(page.locator('#emotes .hv5-em-meta')).toHaveText(/^1 BTTV emote appeared in a top-10 interval · sized by counted uses · /)
     await bttv.click()
     await expect(sw.getByRole('button', { name: /^All/ })).toHaveAttribute('aria-pressed', 'true')
     await expect(bttv).toHaveAttribute('aria-pressed', 'false')
@@ -205,7 +205,7 @@ test.describe('Emotes page', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.setViewportSize({ width: 390, height: 844 })
     await openEmotes(page)
-    await expect(page.getByRole('heading', { level: 1, name: 'Twitch and 7TV emotes' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Emotes in the last 24 hours' })).toBeVisible()
     await expect(async () => {
       const [map, side] = await Promise.all(['#emotes', '.hv5-emp-side'].map((selector) => box(page, selector)))
       expect(side.y).toBeGreaterThanOrEqual(map.y + map.height - 1)

@@ -159,7 +159,7 @@ describe('a clicked emote: when it’s used (1C, emote lock board, 7 Dec)', () =
     expect(keyWords(container)).toEqual(['used · brighter is more', '— under its top 10, count unknown'])
     // the head: its uses and share; every interval was recorded, so no time clause
     expect(container.querySelector('.hv5-el-ti')!.textContent).toBe('PogTwitch emote')
-    expect(container.querySelector('.hv5-el-facts')!.textContent).toMatch(/^Used 84 times in the last 24 h · 0\.3\d% of emote uses on the map$/)
+    expect(container.querySelector('.hv5-el-facts')!.textContent).toMatch(/^84 counted uses in the last 24 h · 0\.3\d% of counted uses$/)
     expect(container.querySelector('.hv5-el-busy')!.textContent).toBe(`Busiest ${busiest} · 10/min, outlined in the rows`)
     expect(screen.getByRole('button', { name: 'Clear' }).querySelector('svg.hv5-ico')!.getAttribute('aria-hidden')).toBe('true')
     // the chats that drove it sit behind one link now, and nothing reads an interval's streams
@@ -249,7 +249,7 @@ describe('a clicked emote: when it’s used (1C, emote lock board, 7 Dec)', () =
       'not recorded',
     ])
     // refilled counts are lower bounds; the time says how much was live, how much refilled, and how much is missing
-    expect(container.querySelector('.hv5-el-facts')!.textContent).toMatch(/^Used at least 84 times in the last 24 h · 0\.3\d% of emote uses on the map · 23 h live, 6 min refilled, 18 min not recorded$/)
+    expect(container.querySelector('.hv5-el-facts')!.textContent).toMatch(/^At least 84 counted uses in the last 24 h · 0\.3\d% of counted uses · 23 h live, 6 min refilled, 18 min not recorded$/)
     expect(container.querySelector('.hv5-el-busy')!.textContent).toBe(`Busiest ${at(100)} · at least 10/min, outlined in the rows`)
     const chart = container.querySelector<HTMLElement>('.hv5-dr-c')!
     const read = () => container.querySelector('.hv5-es-read')!.textContent
@@ -365,7 +365,7 @@ describe('a clicked emote: where it’s used (G1, emote lock board, 7 Dec)', () 
     where.load.mockRejectedValueOnce(new Error('down'))
     const failed = renderMap()
     pickPog()
-    await waitFor(() => expect(failed.container.querySelector('.hv5-wu .hv5-el-none')!.textContent).toBe('Couldn’t load where it’s used.'))
+    await waitFor(() => expect(failed.container.querySelector('.hv5-wu .hv5-el-none')!.textContent).toBe('Where it’s used isn’t available right now.'))
     expect(failed.container.querySelector('svg.hv5-dr-svg')).not.toBeNull()
     failed.unmount()
 
@@ -413,7 +413,7 @@ describe('the window chips (W1, 10-30)', () => {
     // an hour is two 30-minute rows
     expect(container.querySelectorAll('.hv5-dr-l > div')).toHaveLength(2)
     expect(container.querySelector('.hv5-dr-c')!.getAttribute('aria-label')).toBe(`Pog: when it’s used, last hour, one row per 30 min, busiest ${hubClockRange(RECENT, RECENT + BM * MIN)} at 4 a minute. Arrow keys step through the intervals; up and down move a row.`)
-    expect(container.querySelector('.hv5-el-facts')!.textContent).toMatch(/^Used 24 times in the last hour · /)
+    expect(container.querySelector('.hv5-el-facts')!.textContent).toMatch(/^24 counted uses in the last hour · /)
     // Pog made no top 10 in the last 30 minutes: back to the list, without it
     fireEvent.click(screen.getByRole('button', { name: '30m' }))
     expect(container.querySelector('svg.hv5-dr-svg')).toBeNull()

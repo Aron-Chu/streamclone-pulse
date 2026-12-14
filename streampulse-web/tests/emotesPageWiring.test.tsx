@@ -102,7 +102,7 @@ describe('the page’s title and description', () => {
     expect(metadata).toEqual(EMOTES_PAGE_METADATA)
     // noindex until the prerender carries a dated snapshot (call 37; EMOTES_PAGE_LISTED keeps it out of the sitemap)
     expect(metadata).toMatchObject({ canonicalPath: '/analytics/emotes', robots: 'noindex,nofollow' })
-    expect(metadata.title).toBe('Top Twitch and 7TV Emotes Today — StreamPulse')
+    expect(metadata.title).toBe('Top Twitch and 7TV Emotes, Last 24 Hours — StreamPulse')
     expect(metadata.title).not.toContain('&')
     expect(metadata.description).toContain('channels StreamPulse tracks')
     expect(metadata.description).not.toMatch(/all of Twitch|every (channel|stream)/i)

@@ -28,6 +28,11 @@ describe('clean Twitch timestamp links', () => {
     'https://twitch.tv:8443/videos/123', 'javascript:alert(1)', 'https://twitch.tv/videos/123/another', 'https://twitch.tv/videos/123?t=1s&t=2s'])('rejects a non-VOD or ambiguous source %s', source => {
     expect(buildTwitchTimestampLink(source, '0')).toMatchObject({ ok: false, field: 'video' })
   })
+  it('accepts full-width digits and colons from CJK keyboards', () => {
+    expect(parseVodTimestamp('\uff11\uff1a\uff12\uff13\uff1a\uff14\uff15')).toBe(5025)
+    expect(buildTwitchTimestampLink('\uff12\uff19\uff11\uff16\uff10\uff13\uff18\uff10\uff13\uff19', '\uff15')).toMatchObject({ ok: true, url: 'https://www.twitch.tv/videos/2916038039?t=0h0m5s' })
+    expect(buildTwitchTimestampLink('https://twitch.tv\uff20evil.example/videos/123', '0')).toMatchObject({ ok: false, field: 'video' })
+  })
   it('reports time errors separately from video errors', () => {
     expect(buildTwitchTimestampLink('123', '-10')).toMatchObject({ ok: false, field: 'time' })
     expect(buildTwitchTimestampLink('123', '')).toMatchObject({ ok: false, field: 'time' })
