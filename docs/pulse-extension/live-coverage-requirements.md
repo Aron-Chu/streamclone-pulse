@@ -20,3 +20,9 @@ The Hub covers a selection of channels. Its totals describe those channels durin
 If Twitch has a replay with chat, **Load missed moments** may fill earlier gaps. If the replay is still being prepared, try again later. When chat replay is unavailable, earlier minutes may stay blank.
 
 Jumping to the start of a video changes playback. The chart still shows only the minutes StreamPulse measured.
+
+## Protect a channel (design requirements)
+
+Protect requests tracking from the start of future streams. It cannot fill a gap in the current stream. Offer it only when the signed-in viewer can manage a watchlist. Explain the scope before enrollment and let the viewer remove protection.
+
+Show a channel as protected only after the viewer's watchlist confirms `alwaysTrack=true`. A failed save must leave the previous state intact and offer a retry. On the next stream, check `trackedFromStart` separately before claiming coverage from the start. If tracking began late, show the measured interval and offer replay backfill only where available.

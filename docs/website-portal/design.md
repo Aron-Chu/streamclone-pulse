@@ -401,7 +401,13 @@ apiClient(path, opts)
 
 ---
 
-## 10. Watchlist status badges
+## 10. Watchlist storage and status badges
+
+### 10.1 MVP watchlist storage
+
+The server stores watchlist rows in Postgres (`pulse_watchlist`). It derives `principal_id` from the authenticated beta key hash and scopes each read, addition and removal to that principal. Refresh the list after a successful write. Verify that a second principal cannot read or remove the first principal's entries.
+
+### 10.2 Status badges
 
 Computed from the pulse payload (`tracking`, `isLive`, completed rollups, `coverage.state`) — never assumed client-side.
 
@@ -662,6 +668,10 @@ type MomentRef = {
 - **Must not** expose queue sizes, backfill counts, tracked-channel counts, error rates, or anything that reveals capacity/abuse surface (those live in `/admin`).
 
 ---
+
+## 15. Operator access
+
+The public status page and its advanced drawer expose only a sanitized, read-only summary. Operator views require Cloudflare Access and an application-level operator role. A beta key alone grants no operator access. Enforce both checks on the server and exclude private fields from public responses and caches.
 
 ## 16. Security and privacy design
 

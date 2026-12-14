@@ -66,7 +66,7 @@ portal GA, Cloudflare Access apply, soak completion, capacity raise, or marketin
 | Track | Decision | Notes |
 |-------|----------|-------|
 | Public site + analytics | **SOURCE GREEN / LIVE RECHECK OPEN** | Source tests cover the analytics hub, CWS CTA, Privacy, Support, robots, and sitemap. A current hosted route smoke must be recorded separately. |
-| `moments-readiness` | **BLOCKED** | Mocked checks alone cannot verify historical rankings. |
+| `moments-readiness` | **BLOCKED** | See [real-data and hosted checks](#moments-readiness-checks). |
 | Portal GA | **HOLD** | CSP/HSTS/CWV + Access + soak remain |
 | Extension / Chrome Web Store | **LIVE LISTING / v0.2.7 CANDIDATE HOLD** | The last recorded public Chrome version was 0.2.6 on October 29. Draft manifests read `0.2.7`; candidate acceptance and upload remain open. Owner must verify the publisher-dashboard version, Support URL and trader details. |
 
@@ -151,3 +151,9 @@ npm audit
 
 - CWS: [`../pulse-extension/chrome-web-store-review-checklist.md`](../pulse-extension/chrome-web-store-review-checklist.md)
 - Legacy IDs: [`../pulse-extension/legacy-identifiers.md`](../pulse-extension/legacy-identifiers.md)
+
+## Moments readiness checks
+
+1. Use an approved database snapshot and freeze the Explore query to completed UTC dates. Independently export the ordered ranking for that query and ranking version. Save a private JSON manifest with `dataClass` set to `approved_real_recorded`, `approvalReference`, `databaseSnapshotReference`, `rankingVersion`, `explorePath` and more than 100 distinct `rankedIDs` in order. Record the SHA-256 of the approved file separately.
+2. Set `MOMENTS_READINESS_MANIFEST` to the local file path and `MOMENTS_READINESS_MANIFEST_SHA256` to the recorded digest. Run the unmocked local readiness suite and reconcile results against the export. The [preflight](../../streampulse-web/tests/e2e/moments-readiness-preflight.ts) checks the digest, scope and evidence fields. Missing approval, a mismatch or a failed comparison keeps the gate blocked.
+3. Apply the [ranked Moments activation gates](../superpowers/specs/2026-09-13-ranked-moments-explorer-design.md) to the chosen release. Verify the migration and projector, representative database tests, indexed retention, catch-up under contention, rate controls and release flags. Hosted ranked volume must return a successful response with the expected data. Confirm that disabling the feature stops ranked reads. Record both results before clearing the hold.

@@ -153,3 +153,17 @@ describe('device shortlist', () => {
     expect(localStorage.getItem(store.SAVED_MOMENTS_KEY)).toBe('new corruption')
   })
 })
+
+it('restores legacy v2 evidence and gives the current field precedence', () => {
+  const saved = savedMomentRecord(fromHubMoment({ ...moment, at: comparison.eventAt, comparison })!)
+  const restore = (fields: Record<string, unknown>) => parseSavedMoments(JSON.stringify({ version: 2, items: [
+    { ...saved, comparison: { ...comparison, evidence: { ...comparison.evidence, chatAvailable: undefined, ...fields } } },
+  ] }))[0]
+  const restored = restore({ ircBound: true })
+  expect(restored).toMatchObject({ measurementScope: 'verified_minute', comparison })
+  expect(savedMomentRecord(restored!).comparison?.evidence).not.toHaveProperty('ircBound')
+  expect(restore({ ircBound: false })?.comparison?.evidence.chatAvailable).toBe(false)
+  expect(restore({ ircBound: true, chatAvailable: false })?.comparison?.evidence.chatAvailable).toBe(false)
+  expect(restore({ ircBound: true, chatAvailable: null })?.comparison).toBeUndefined()
+  expect(restore({ ircBound: 'true' })?.comparison).toBeUndefined()
+})

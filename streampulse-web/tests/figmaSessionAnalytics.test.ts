@@ -206,3 +206,15 @@ it('shows viewer labels for known sources and a neutral fallback for unknown one
   expect(sourceLabelFromDetail([{ source: 'imported', state: 'ready' }])).toBe('Imported VOD')
   expect(sourceLabelFromDetail([{ source: 'unknown', state: 'ready' }])).toBe('Tracked')
 })
+
+it('reads legacy session keys and badges without exposing provider labels', () => {
+  const row = (source: string, label?: string) => ({ source, label, state: 'ready' })
+  expect(sourceLabelFromDetail([row('gql')])).toBe('Imported VOD')
+  expect(sourceLabelFromDetail([row('ivr')])).toBe('Legacy')
+  expect(sourceLabelFromDetail(undefined, [row('live')])).toBe('Live')
+  expect(sourceLabelFromDetail([row('tracked')], [row('unknown', 'GQL Gold replay')])).toBe('Imported VOD')
+  expect(sourceLabelFromDetail(undefined, [row('unknown', 'Live IRC coverage')])).toBe('Live')
+  expect(sourceLabelFromDetail(undefined, [row('unknown', 'IVR archive')])).toBe('Legacy')
+  expect(sourceLabelFromDetail(undefined, [row('unknown', 'Mixed sources')])).toBe('Mixed')
+  expect(sourceLabelFromDetail([row('legacy')], [{ source: 'live', state: 'missing' }])).toBe('Legacy')
+})
