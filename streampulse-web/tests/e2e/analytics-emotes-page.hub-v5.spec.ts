@@ -54,7 +54,7 @@ test.describe('Emotes page', () => {
     await expect(page).toHaveTitle('Top Twitch and 7TV Emotes, Last 24 Hours — StreamPulse')
     await expect(page.getByRole('heading', { level: 1, name: 'Emotes in the last 24 hours' })).toBeVisible()
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1)
-    await expect(page.locator('.hv5-emp-scope')).toHaveText('Twitch, 7TV, BTTV and FFZ · up to 1,000 live channels at a time')
+    await expect(page.locator('.hv5-emp-scope')).toHaveText('Twitch, 7TV, BTTV and FFZ · coverage varies by channel')
     // the hub's own blocks stay on the Hub
     await expect(page.locator('.hv5-mast, #busiest, #activity, #top-moments, #latest, #games, #channels')).toHaveCount(0)
 

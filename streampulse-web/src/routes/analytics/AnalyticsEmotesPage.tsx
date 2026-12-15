@@ -273,9 +273,9 @@ export default function AnalyticsEmotesPage() {
           <header className="hv5-emp-head">
             <div>
               <h1>Emotes in the last 24 hours</h1>
-              {/* P6 (14 Dec): what the page covers, fixed from the first render, so the map under it never moves. 1,000 is
-                  the current channel capacity target (ops capacity policy); change it here if a staged raise is approved. */}
-              <p className="hv5-emp-scope">Twitch, 7TV, BTTV and FFZ · up to 1,000 live channels at a time</p>
+              {/* P6 (14 Dec): what the page covers, fixed from the first render, so the map under it never moves. No
+                  channel count: it reuses the Hub's scope line, "Coverage varies by channel" (HubV5Hero). */}
+              <p className="hv5-emp-scope">Twitch, 7TV, BTTV and FFZ · coverage varies by channel</p>
               {/* Without scripts the map never fills. React renders a noscript's children only on the server. */}
               <noscript>
                 <p>The emote map loads when JavaScript is available. Coverage and freshness are shown with the data.</p>
