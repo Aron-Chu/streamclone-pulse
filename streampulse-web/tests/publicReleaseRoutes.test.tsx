@@ -62,6 +62,7 @@ describe('public release routes', () => {
     expect(body).toMatch(/off by default/i)
     expect(body).toMatch(/Share anonymous product usage/i)
     expect(body).toMatch(/Share crash diagnostics/i)
+    expect(body).toContain('Sentry stores extension crash reports in the United States for 90 days from receipt.')
     expect(body).toMatch(/Firefox version doesn.t offer it yet/i)
     expect(body).toMatch(/Reports never include the error text, chat,\s+channel names/i)
     expect(body).not.toMatch(/Hosted diagnostics upload is not active/i)

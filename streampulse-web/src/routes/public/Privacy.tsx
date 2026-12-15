@@ -489,6 +489,7 @@ export default function Privacy() {
           channel names, stream or VOD IDs, page addresses, cookies or your debug log. The API uses
           your IP address only to limit repeated reports, then passes each report to Sentry from its
           own server, so Sentry doesn&apos;t receive your IP address or any account details.
+          Sentry stores extension crash reports in the United States for 90 days from receipt.
         </p>
         <p>
           Turning a switch off stops new events or reports from this browser at once and clears the

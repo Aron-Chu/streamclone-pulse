@@ -78,7 +78,7 @@ Build a **new** candidate only after RPR-2 validation gates. Every gate below st
 - [ ] Confirm `/status` opens. After approved backend rollout, send a synthetic report through the packaged extension and verify receipt in the intended team inbox via `POST /v1/extension/feedback` and Resend. Simulator results, direct mail and provider acceptance alone do not qualify. Check a failed send retains the draft.
 - [ ] Contact disclosures use only verified mailboxes.
 - [ ] Screenshots match the packaged `dist/` for that SHA
-- [ ] Owner authorizes upload; candidate `0.2.7` exceeds the confirmed dashboard version (last recorded public version 0.2.6 on October 29; recheck the dashboard and the owner-reviewed candidate scope)
+- [ ] Confirm the final 0.3.1 version exceeds the live dashboard version and obtain separate owner approval before uploading.
 - [ ] Published `0.2.1` source revision is **unverified** (no commit or tag sets 0.2.1; no attested 0.2.x artifact). Do not present any commit or local ZIP as that package
 - [ ] Support URL / dashboard state rechecked by owner (do not claim dashboard changes from this checklist)
 - [ ] Real unpacked-extension Twitch smoke recorded for the release SHA (mocked Playwright is not live evidence)
@@ -86,7 +86,9 @@ Build a **new** candidate only after RPR-2 validation gates. Every gate below st
 
 ### Permissions expected for the next **store** artifact
 
-Required `permissions`: `storage`, `scripting`
+Required `permissions` for 0.3.1 include `storage`, `scripting` and `identity`.
+Explain `identity` for the optional Twitch follows connection. Confirm the final
+account sign-in stage separately. The extension does not request `identity.email`.
 
 Required `host_permissions` (store):
 
@@ -112,7 +114,9 @@ elements, which need no host permission.
 - [ ] Data use disclosure matches Privacy page (current behavior)
 - [ ] Disclose optional one-time Protect enrollment: beta key is discarded, device token is local/trusted-only, and the token is revocable
 - [ ] Distinguish browser-sync saved watchlist entries from server-confirmed Protect rows, including pending DELETE tombstones and backend retention
-- [ ] Disclose separate default-off product analytics consent + PostHog server processing (no identity; six-calendar-month event window, expired events permanently deleted at the following monthly cleanup) **without claiming activation**; reverify the intended project setting
+- [ ] Disclose separate default-off product analytics consent + PostHog server processing (no identity; six calendar months of retention plus up to about two extra months for monthly cleanup and about two more weeks in backups) **without claiming activation**; reverify the intended project setting
+- [ ] Check the separate, default-off crash diagnostics choice for Chrome and Edge. Disclose the failure location, error category, extension code positions, browser target and version sent through the API to Sentry. Disclose 90 days of error retention from receipt. Recheck project privacy controls and plan before activation. Firefox must hide this choice.
+- [ ] Review User activity for optional usage counts even without a linked account. Recheck the final package against the live policy and dashboard. The historical 0.2.7 answers do not describe 0.3.1.
 - [ ] Limited Use affirmed
 - [ ] Listing name / screenshots say **StreamPulse**
 - [ ] Listing / submission / Google approval — owner action only

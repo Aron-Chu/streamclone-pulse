@@ -3,6 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { described, PageRows, switchNamed } from './helpers/pageRows.tsx'
+import { DIAGNOSTICS_CONSENT_STORAGE } from '../src/shared/diagnosticsConsent.ts'
 
 vi.mock('../src/shared/extensionAnalytics.ts', async importOriginal => ({
   ...(await importOriginal<typeof import('../src/shared/extensionAnalytics.ts')>()),
@@ -218,9 +219,18 @@ describe('analytics consent in open settings', () => {
   })
 
   describe('crash diagnostics consent in open settings', () => {
-    const diagKey = 'pulse-diagnostics-consent-v1'
+    const diagKey = DIAGNOSTICS_CONSENT_STORAGE
     const diagGrant = { schemaVersion: 2, enabled: true, updatedAt: 1 }
     const diagToggle = (): HTMLInputElement => switchNamed(container, 'Share crash diagnostics')
+
+    it('discloses crash retention and withdrawal before opt-in', async () => {
+      await act(async () => { root.render(<PageRows sections={['privacy']} />) })
+      expect(diagToggle().checked).toBe(false)
+      const description = described(diagToggle())
+      expect(description).toContain('Sentry, which stores them in the United States for 90 days')
+      expect(description).toContain('Turning this off stops new reports')
+      expect(described(toggle())).not.toContain('90 days')
+    })
 
     it('reflects diagnostics consent grants and withdrawals made in another settings page', async () => {
       await act(async () => { root.render(<PageRows sections={['privacy']} />) })

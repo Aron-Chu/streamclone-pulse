@@ -343,7 +343,7 @@ function SharingCard({ settings }: { settings: AdministrativeSettings }) {
       {diagnosticsOffered() ? (
         <SwitchRow
           label="Share crash diagnostics"
-          hint="When part of the extension fails, sends a short diagnostics report: which part, the kind of error, the code line numbers and the extension version. Never the error text, chat, channel names, page addresses or your debug log. StreamPulse forwards it to Sentry to find and fix bugs. Turning this off stops new diagnostics reports from this browser."
+          hint="Help fix bugs by sharing which part failed, the error type, code locations, extension version and browser. Reports exclude error text, chat, channel names, page addresses and debug logs. StreamPulse forwards reports to Sentry, which stores them in the United States for 90 days. Turning this off stops new reports."
           note={<Failed state={diagnosticsSave} />}
           checked={settings.diagnosticsConsent} onChange={next => settings.setDiagnostics(next).then(reportDiagnostics)} />
       ) : null}
