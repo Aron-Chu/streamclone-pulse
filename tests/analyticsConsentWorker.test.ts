@@ -14,7 +14,7 @@ import path from 'node:path';
 import { webcrypto } from 'node:crypto';
 const { chunks, target } = JSON.parse(fs.readFileSync(0, 'utf8'));
 const consentKey = 'pulse-analytics-consent-v1';
-const storage = { sync: {}, local: { [consentKey]: { schemaVersion: 1, granted: true, updatedAt: 1 } }, session: {} };
+const storage = { sync: {}, local: { [consentKey]: { schemaVersion: 2, granted: true, updatedAt: 1 } }, session: {} };
 const listeners = [];
 const permissionListeners = [];
 let platformGranted = true;
@@ -136,10 +136,10 @@ it.each(['cws', 'edge', 'firefox'])('built %s worker cancels stale and in-flight
     enforce: 'pre',
     transform(code, id) {
       if (!id.replaceAll('\\', '/').endsWith('/src/shared/extensionAnalytics.ts')) return
-      const original = 'export const EXTENSION_ANALYTICS_INGEST_ENABLED = false'
-      if (!code.includes(original)) throw new Error('Expected disabled analytics switch')
+      // The switch ships on from 0.3.1; this only proves the built worker reads it.
+      if (!code.includes('export const EXTENSION_ANALYTICS_INGEST_ENABLED = true')) throw new Error('Expected enabled analytics switch')
       switched = true
-      return code.replace(original, 'export const EXTENSION_ANALYTICS_INGEST_ENABLED = true')
+      return code
     },
   }
   const config = loaded.config

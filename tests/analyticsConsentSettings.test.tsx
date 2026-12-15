@@ -18,7 +18,7 @@ describe('analytics consent in open settings', () => {
   let listeners: Set<(changes: Record<string, chrome.storage.StorageChange>, area: string) => void>
   let sendMessage: ReturnType<typeof vi.fn>
   const key = 'pulse-analytics-consent-v1'
-  const grant = { schemaVersion: 1, granted: true, updatedAt: 1 }
+  const grant = { schemaVersion: 2, granted: true, updatedAt: 1 }
 
   beforeEach(() => {
     local = { [key]: grant }

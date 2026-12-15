@@ -60,7 +60,7 @@ describe('extension analytics consent gates', () => {
 
   it('reports a failed consent read as unavailable and never emits from it', async () => {
     stubLocalStorage({
-      'pulse-analytics-consent-v1': { schemaVersion: 1, granted: true, updatedAt: 1 },
+      'pulse-analytics-consent-v1': { schemaVersion: 2, granted: true, updatedAt: 1 },
     })
     vi.mocked(chrome.storage.local.get).mockRejectedValue(new Error('consent storage unavailable'))
     const consent = await import('../src/shared/analyticsConsent')
@@ -87,7 +87,7 @@ describe('extension analytics consent gates', () => {
     } = await import('../src/shared/extensionAnalytics')
     setAnalyticsTransportForTest(transport)
 
-    expect(EXTENSION_ANALYTICS_INGEST_ENABLED).toBe(false)
+    expect(EXTENSION_ANALYTICS_INGEST_ENABLED).toBe(true)
     await emitAnalyticsEvents([ANALYTICS_EVENT_EXTENSION_ERROR_SHOWN], { ingestEnabled: true })
     expect(transport).not.toHaveBeenCalled()
   })
@@ -107,8 +107,9 @@ describe('extension analytics consent gates', () => {
     } = await import('../src/shared/extensionAnalytics')
     setAnalyticsTransportForTest(transport)
 
-    expect(EXTENSION_ANALYTICS_INGEST_ENABLED).toBe(false)
-    expect(shouldEmitAnalytics({ consentOn: true })).toBe(false)
+    expect(EXTENSION_ANALYTICS_INGEST_ENABLED).toBe(true)
+    expect(shouldEmitAnalytics({ consentOn: true })).toBe(true)
+    expect(shouldEmitAnalytics({ consentOn: false })).toBe(false)
 
     await emitAnalyticsEvents([ANALYTICS_EVENT_PULSE_LOAD_COMPLETED], { ingestEnabled: true })
     expect(transport).toHaveBeenCalledTimes(1)
@@ -126,7 +127,7 @@ describe('extension analytics consent gates', () => {
     } = await import('../src/shared/analyticsConsent')
 
     await setAnalyticsConsentGranted(true)
-    expect(store[ANALYTICS_CONSENT_STORAGE]).toMatchObject({ granted: true, schemaVersion: 1 })
+    expect(store[ANALYTICS_CONSENT_STORAGE]).toMatchObject({ granted: true, schemaVersion: 2 })
     expect(await isAnalyticsConsentGranted()).toBe(true)
   })
 
@@ -341,7 +342,7 @@ describe('extension analytics consent gates', () => {
     const store = stubLocalStorage(
       {
         'pulse-analytics-consent-v1': {
-          schemaVersion: 1,
+          schemaVersion: 2,
           granted: true,
           updatedAt: Date.now(),
         },
@@ -352,7 +353,7 @@ describe('extension analytics consent gates', () => {
     const consent = await import('../src/shared/analyticsConsent')
     await consent.setAnalyticsConsentGranted(false)
     expect(await consent.isAnalyticsConsentGranted()).toBe(false)
-    expect(store['pulse-analytics-consent-v1']).toMatchObject({ granted: false, schemaVersion: 1 })
+    expect(store['pulse-analytics-consent-v1']).toMatchObject({ granted: false, schemaVersion: 2 })
     vi.resetModules()
     const restarted = await import('../src/shared/analyticsConsent')
     expect(await restarted.isAnalyticsConsentGranted()).toBe(false)
@@ -360,7 +361,7 @@ describe('extension analytics consent gates', () => {
 
   it('reports failure and denies in memory when both removal and the off-record write fail', async () => {
     stubLocalStorage({
-      'pulse-analytics-consent-v1': { schemaVersion: 1, granted: true, updatedAt: Date.now() },
+      'pulse-analytics-consent-v1': { schemaVersion: 2, granted: true, updatedAt: Date.now() },
     }, { removeThrows: true, setThrows: true })
     const consent = await import('../src/shared/analyticsConsent')
     await expect(consent.setAnalyticsConsentGranted(false)).rejects.toThrow(/storage_set_failed/)
@@ -422,12 +423,30 @@ describe('extension analytics consent gates', () => {
     expect(transport).toHaveBeenCalledTimes(1)
   })
 
-  it('keeps support_report_submitted and ingest kill switch disabled', async () => {
+  it('reads a version 1 grant from 0.1.2 or 0.1.3 as off and sends nothing until a new grant', async () => {
+    stubLocalStorage({ 'pulse-analytics-consent-v1': { schemaVersion: 1, granted: true, updatedAt: 1 } })
+    const { isAnalyticsConsentGranted, setAnalyticsConsentGranted } = await import('../src/shared/analyticsConsent')
+    const {
+      emitAnalyticsEvents,
+      setAnalyticsTransportForTest,
+      ANALYTICS_EVENT_PULSE_LOAD_COMPLETED,
+    } = await import('../src/shared/extensionAnalytics')
+    const transport = vi.fn(async () => undefined)
+    setAnalyticsTransportForTest(transport)
+    expect(await isAnalyticsConsentGranted()).toBe(false)
+    await emitAnalyticsEvents([ANALYTICS_EVENT_PULSE_LOAD_COMPLETED], { ingestEnabled: true })
+    expect(transport).not.toHaveBeenCalled()
+    await setAnalyticsConsentGranted(true)
+    await emitAnalyticsEvents([ANALYTICS_EVENT_PULSE_LOAD_COMPLETED], { ingestEnabled: true })
+    expect(transport).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps support_report_submitted reserved and the 0.3.1 switch on', async () => {
     const {
       EXTENSION_ANALYTICS_INGEST_ENABLED,
       ANALYTICS_EVENT_SUPPORT_REPORT_SUBMITTED,
     } = await import('../src/shared/extensionAnalytics')
-    expect(EXTENSION_ANALYTICS_INGEST_ENABLED).toBe(false)
+    expect(EXTENSION_ANALYTICS_INGEST_ENABLED).toBe(true)
     expect(ANALYTICS_EVENT_SUPPORT_REPORT_SUBMITTED).toBe('support_report_submitted')
   })
 })

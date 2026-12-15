@@ -111,7 +111,7 @@ describe('website analytics privacy disclosure', () => {
   it('discloses voluntary US processing, event limits, withdrawal limits and separate extension plans', () => {
     render(<MemoryRouter><Privacy /></MemoryRouter>)
     const policy = screen.getByTestId('privacy-policy').textContent ?? ''
-    expect(policy).toContain('Last updated: December 11, 2026')
+    expect(policy).toContain('Last updated: December 14, 2026')
     expect(policy).toContain('never your entered link, timestamp or generated URL')
     expect(policy).toContain('Only submitting includes the fixed Yes or Not yet answer')
     expect(policy).toContain('no person profile, persistent survey history or free-text answer is created')
@@ -126,7 +126,8 @@ describe('website analytics privacy disclosure', () => {
     expect(policy).toContain('not an exact 180-day deletion deadline')
     expect(policy).toContain('Selected public summaries count only as a channel summary or stream recap category, without identifying the channel or stream')
     expect(policy).toContain('Account pages, dashboard activity and other channel or stream pages are excluded')
-    expect(policy).toContain('Product-analytics ingest is not active. The extension does not embed a Sentry or PostHog SDK')
+    expect(policy).toContain('The extension does not embed a Sentry or PostHog SDK')
+    expect(policy).not.toContain('Product-analytics ingest is not active')
     expect(policy).not.toContain('nothing optional to consent to')
     expect(screen.getByText('Analytics preferences', { selector: 'summary' })).toBeTruthy()
   })

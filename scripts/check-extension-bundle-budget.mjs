@@ -235,8 +235,10 @@ export const CONTENT_BUNDLE_BASELINE = {
   // the Panel simplified picks (board :16449): cap 176,600.
   // Gzip raised on 10 Dec 2026 by the owner ("Raise the cap") from 160,545 (cap 176,600) for the
   // error states and Warming work on top of the Clip button (store twitch.js 177,223): cap 177,300.
+  // Gzip raised on 15 Dec 2026 by the owner ("Raise the cap") from 161,181 (cap 177,300) for the
+  // opt-in crash reports in 0.3.1 (store twitch.js 177,914): cap 178,000.
   raw: 560_000,
-  gzip: 161_181,
+  gzip: 161_818,
 }
 
 const HEADROOM = 1.1

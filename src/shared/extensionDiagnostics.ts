@@ -1,11 +1,13 @@
 /**
  * RPR-3 extension diagnostics emitters — sanitized enums + frames only.
- * Hosted ingest remains gated by EXTENSION_DIAGNOSTICS_INGEST_ENABLED (false).
+ * Gated by EXTENSION_DIAGNOSTICS_INGEST_ENABLED and, in the service worker, by
+ * the user's opt-in.
  */
 
 import {
   DIAGNOSTICS_BUNDLE_ALLOWLIST,
-  EXTENSION_DIAGNOSTICS_INGEST_ENABLED,
+  DIAGNOSTICS_REPORT_SCHEMA_VERSION,
+  diagnosticsOffered,
   type DiagnosticsErrorClass,
   type DiagnosticsEvent,
   type DiagnosticsFeature,
@@ -13,7 +15,6 @@ import {
   type DiagnosticsTarget,
   type ExtensionDiagnosticPayload,
   type SanitizedDiagnosticsFrame,
-  isDiagnosticsConsentEnabled,
   sanitizeDiagnosticsFrames,
 } from './diagnosticsConsent.ts'
 import { compiledExtensionTarget } from './extensionTarget.ts'
@@ -203,14 +204,11 @@ export interface EmitDiagnosticsInput {
 /**
  * One-shot fire-and-forget report via service worker.
  * Never includes error.message / raw stack. No retries / durable queue.
+ * The worker reads the opt-in before it sends, so this script doesn't carry
+ * the consent code (twitch.js has a size cap).
  */
 export async function emitExtensionDiagnostic(input: EmitDiagnosticsInput): Promise<void> {
-  if (!EXTENSION_DIAGNOSTICS_INGEST_ENABLED) return
-  try {
-    if (!(await isDiagnosticsConsentEnabled())) return
-  } catch {
-    return
-  }
+  if (!diagnosticsOffered()) return
 
   const error = input.error ?? classifyDiagnosticsError(input.err)
   const frames =
@@ -250,7 +248,7 @@ export function buildTrustedDiagnosticPayload(args: {
 }): ExtensionDiagnosticPayload {
   const build = args.build ?? trustedDiagnosticsBuildMeta()
   return {
-    schema_version: 1,
+    schema_version: DIAGNOSTICS_REPORT_SCHEMA_VERSION,
     release: build.release,
     manifest_version: build.manifest_version,
     target: build.target,

@@ -15,7 +15,7 @@ import {
   setKeepLocalCache,
 } from '../shared/storage.ts'
 import {
-  EXTENSION_DIAGNOSTICS_INGEST_ENABLED,
+  diagnosticsOffered,
   isDiagnosticsConsentEnabled,
   setDiagnosticsConsentEnabled,
 } from '../shared/diagnosticsConsent.ts'
@@ -42,7 +42,7 @@ export function usePageParts(extra?: Partial<PageParts>): PageParts {
     legacyWatchlist: <LegacyWatchlistReviewCard />,
     keptPictures: <KeptPicturesOffer />,
     cache: <CacheRows settings={settings} />,
-    sharing: EXTENSION_ANALYTICS_INGEST_ENABLED || EXTENSION_DIAGNOSTICS_INGEST_ENABLED ? <SharingCard settings={settings} /> : null,
+    sharing: EXTENSION_ANALYTICS_INGEST_ENABLED || diagnosticsOffered() ? <SharingCard settings={settings} /> : null,
     inTheWorks: <InTheWorksCard />,
     releaseNotes: <ReleaseNotes />,
     chat: <ChatCrestToggles />,
@@ -284,7 +284,7 @@ function CacheRows({ settings }: { settings: AdministrativeSettings }) {
   </>
 }
 
-/** Share usage and Share crash reports: they change what leaves this computer. */
+/** Share usage and Share crash diagnostics: they change what leaves this computer. */
 function SharingCard({ settings }: { settings: AdministrativeSettings }) {
   const [analyticsSave, reportAnalytics] = useSaveStatus()
   const [diagnosticsSave, reportDiagnostics] = useSaveStatus()
@@ -315,8 +315,11 @@ function SharingCard({ settings }: { settings: AdministrativeSettings }) {
           <div className="pulse-sw-foot"><button type="button" className="pulse-quiet-btn" disabled={settings.analyticsBusy} onClick={settings.retryAnalyticsGrant}>{t('Try again')}</button></div>
         ) : null}
       </> : null}
-      {EXTENSION_DIAGNOSTICS_INGEST_ENABLED ? (
-        <SwitchRow label="Share crash diagnostics" note={<Failed state={diagnosticsSave} />}
+      {diagnosticsOffered() ? (
+        <SwitchRow
+          label="Share crash diagnostics"
+          hint="When part of the extension fails, sends a short diagnostics report: which part, the kind of error, the code line numbers and the extension version. Never the error text, chat, channel names, page addresses or your debug log. StreamPulse forwards it to Sentry to find and fix bugs. Turning this off stops new diagnostics reports from this browser."
+          note={<Failed state={diagnosticsSave} />}
           checked={settings.diagnosticsConsent} onChange={next => settings.setDiagnostics(next).then(reportDiagnostics)} />
       ) : null}
     </div>

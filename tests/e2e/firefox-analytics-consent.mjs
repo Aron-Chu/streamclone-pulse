@@ -73,11 +73,12 @@ async function makeTestExtension(destination) {
         return code.replace(original, `export const DEFAULT_BACKEND_URL = ${JSON.stringify(backendUrl.origin)}`)
       }
       if (!file.endsWith('/src/shared/extensionAnalytics.ts')) return
-      const original = 'export const EXTENSION_ANALYTICS_INGEST_ENABLED = false'
-      if (!code.includes(original)) throw new Error('Expected disabled analytics switch')
+      const original = 'export const EXTENSION_ANALYTICS_INGEST_ENABLED = true'
+      if (!code.includes(original)) throw new Error('Expected enabled analytics switch')
       switched = true
-      if (disabled) return code
-      const enabled = code.replace(original, 'export const EXTENSION_ANALYTICS_INGEST_ENABLED = true')
+      // The switch ships on from 0.3.1; the disabled run turns it off in memory.
+      if (disabled) return code.replace(original, 'export const EXTENSION_ANALYTICS_INGEST_ENABLED = false')
+      const enabled = code
       if (localBackend) return enabled
       const start = enabled.indexOf('async function defaultTransport(')
       const end = enabled.indexOf('/**\n * Emit allowlisted', start)
@@ -120,7 +121,9 @@ async function defaultTransport(body: { events: Array<{ name: AnalyticsEmitEvent
   const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'))
   manifest.name = 'TEST ONLY - Firefox analytics consent'
   manifest.browser_specific_settings.gecko.id = addonId
-  if (!disabled) manifest.browser_specific_settings.gecko.data_collection_permissions.optional = ['technicalAndInteraction']
+  const dataCollection = manifest.browser_specific_settings.gecko.data_collection_permissions
+  if (disabled) delete dataCollection.optional
+  else dataCollection.optional = ['technicalAndInteraction']
   manifest.host_permissions = localBackend ? ['http://127.0.0.1/*'] : []
   manifest.optional_host_permissions = []
   await fs.writeFile(manifestPath, JSON.stringify(manifest, null, 2))

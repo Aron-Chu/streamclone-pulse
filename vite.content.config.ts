@@ -75,6 +75,11 @@ export default defineConfig({
   define: {
     __EXTENSION_STORE_BUILD__: JSON.stringify(isStoreBuild),
     __EXTENSION_TARGET__: JSON.stringify(extensionTarget),
+    // Crash reports read the target here too (diagnosticsOffered), and the
+    // package check needs this bundle's marker to match the manifest.
+    __EXTENSION_TARGET_MARKER__: JSON.stringify(
+      `streampulse-extension-runtime-target:${extensionTarget}`,
+    ),
     __EXTENSION_BUILD_ID__: JSON.stringify(extensionBuildId),
     __EXTENSION_RELEASE_PREVIEW__: JSON.stringify(extensionReleasePreview),
     // Panel copy (bookmarks) follows the build's sign-in stage, like the worker

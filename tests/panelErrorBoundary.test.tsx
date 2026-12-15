@@ -37,13 +37,15 @@ describe('PanelErrorBoundary', () => {
     vi.unstubAllGlobals()
   })
 
-  it('builds no diagnostics report while upload is compiled off, and still shows the error copy', async () => {
-    expect(EXTENSION_DIAGNOSTICS_INGEST_ENABLED).toBe(false)
+  it('reports a render error as enums and frames only, and still shows the error copy', async () => {
+    expect(EXTENSION_DIAGNOSTICS_INGEST_ENABLED).toBe(true)
     await act(async () => {
       root.render(<PanelErrorBoundary><Crash /></PanelErrorBoundary>)
     })
     expect(node.textContent).toContain('Pulse couldn’t draw this panel')
-    expect(emit).not.toHaveBeenCalled()
+    expect(emit).toHaveBeenCalledTimes(1)
+    expect(emit).toHaveBeenCalledWith({ feature: 'overlay', event: 'render_error', error: 'type_error', frames: expect.any(Array) })
+    expect(JSON.stringify(emit.mock.calls)).not.toContain('boom')
     // The coarse error-shown event still goes to the worker, which applies consent.
     expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'EMIT_EXTENSION_ANALYTICS' }))
   })

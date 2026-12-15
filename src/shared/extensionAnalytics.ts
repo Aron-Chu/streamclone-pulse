@@ -7,8 +7,8 @@
 import { isAnalyticsConsentGranted, onAnalyticsConsentWithdrawal } from './analyticsConsent.ts'
 import { getBackendUrl } from './storage.ts'
 
-/** Client kill switch — must stay false until hosted activation. */
-export const EXTENSION_ANALYTICS_INGEST_ENABLED = false
+/** Client switch, on from 0.3.1. Nothing is sent without the user's opt-in. */
+export const EXTENSION_ANALYTICS_INGEST_ENABLED = true
 
 export const ANALYTICS_EVENT_PULSE_LOAD_COMPLETED = 'pulse_load_completed' as const
 export const ANALYTICS_EVENT_EXTENSION_ERROR_SHOWN = 'extension_error_shown' as const
