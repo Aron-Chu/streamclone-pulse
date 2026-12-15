@@ -122,9 +122,10 @@ artifact attestations are the cryptographic provenance for final ZIPs.
 
 The dispatch also takes `twitch_signin`, typed as exactly `off` or `public`.
 It sets `PULSE_EXTENSION_TWITCH_SIGNIN` for all three store packages, and the
-verification report records it as `twitchSignInStage`. Without it, every store
-build has Sign in with Twitch off. Type `public` only after hosted Twitch
-sign-in has passed its check, so Continue with Twitch never ships broken.
+verification report records it as `twitchSignInStage`. The input is required:
+an empty or misspelled value stops the workflow before packaging. Type `off`
+to build without Sign in with Twitch, and type `public` only after hosted
+Twitch sign-in has passed its check, so Continue with Twitch never ships broken.
 
 ---
 
