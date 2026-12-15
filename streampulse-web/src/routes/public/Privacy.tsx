@@ -270,9 +270,11 @@ export default function Privacy() {
           events are configured not to retain the IP address or collect GeoIP location information.
         </p>
         <p>
-          The PostHog project used for these website events and tool-feedback responses has a
-          six-calendar-month event retention window. Events older than that window are permanently
-          deleted at the following monthly cleanup. This is not an exact 180-day deletion deadline.
+          For these website events and tool-feedback responses, PostHog’s event retention period is
+          six months. PostHog removes expired events in monthly batches once all events from that
+          calendar month have expired. Some events can remain for up to about two additional months.
+          Backup copies may remain for about two weeks after deletion. This is not an exact 180-day
+          deletion deadline.
         </p>
         <p>
           You can turn analytics off at any time in the footer. This stops future events and clears
@@ -471,9 +473,11 @@ export default function Privacy() {
           (<code>extension_error_shown</code>). The extension sends only the event name to{' '}
           <code>https://api.streampulse.stream</code>. The API uses your IP address only to limit
           repeated sends and doesn&apos;t keep it with the events. It adds the events up and sends
-          PostHog only the totals, with no person profile, device identifier or IP address. PostHog
-          keeps these events for six calendar months, then permanently deletes expired events at the
-          following monthly cleanup. This is not an exact 180-day deletion deadline.
+          PostHog only the totals, with no person profile, device identifier or IP address. PostHog’s
+          event retention period is six months. PostHog removes expired events in monthly batches
+          once all events from that calendar month have expired. Some events can remain for up to
+          about two additional months. Backup copies may remain for about two weeks after deletion.
+          This is not an exact 180-day deletion deadline.
         </p>
         <p>
           <strong>Share crash diagnostics</strong> is offered in the Chrome and Edge versions; the

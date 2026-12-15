@@ -15,8 +15,10 @@ import {
   setKeepLocalCache,
 } from '../shared/storage.ts'
 import {
+  DIAGNOSTICS_CONSENT_STORAGE,
   diagnosticsOffered,
   isDiagnosticsConsentEnabled,
+  parseDiagnosticsConsent,
   setDiagnosticsConsentEnabled,
 } from '../shared/diagnosticsConsent.ts'
 import { momentPictures } from '../shared/momentPictureStore.ts'
@@ -64,6 +66,7 @@ function useAdministrativeSettings() {
   const analyticsTicket = useRef<string | null>(null)
   const analyticsTicketRevision = useRef(0)
   const [diagnosticsConsent, setDiagnosticsConsentState] = useState(false)
+  const diagnosticsRevision = useRef(0)
   const [loadError, setLoadError] = useState(false)
 
   const clearAnalyticsGrantPreparation = useCallback(() => {
@@ -92,6 +95,7 @@ function useAdministrativeSettings() {
     let mounted = true
     analyticsMounted.current = true
     const loadRevision = analyticsRevision.current
+    const diagnosticsLoadRevision = diagnosticsRevision.current
     const readAnalytics = async (revision: number) => {
       const state = await readAnalyticsConsentState().catch(() => 'unavailable' as const)
       if (!mounted || analyticsRevision.current !== revision) return
@@ -106,7 +110,20 @@ function useAdministrativeSettings() {
       else clearAnalyticsGrantPreparation()
     }
     const onStorageChange = (changes: { [key: string]: chrome.storage.StorageChange }, area: string) => {
-      if (area !== 'local' || !changes[ANALYTICS_CONSENT_STORAGE]) return
+      if (area !== 'local') return
+      if (changes[DIAGNOSTICS_CONSENT_STORAGE]) {
+        const diagRev = ++diagnosticsRevision.current
+        if (!diagnosticsOffered() || parseDiagnosticsConsent(changes[DIAGNOSTICS_CONSENT_STORAGE].newValue)?.enabled !== true) {
+          setDiagnosticsConsentState(false)
+        } else {
+          void isDiagnosticsConsentEnabled().then(enabled => {
+            if (mounted && diagnosticsRevision.current === diagRev) setDiagnosticsConsentState(enabled)
+          }).catch(() => {
+            if (mounted && diagnosticsRevision.current === diagRev) setDiagnosticsConsentState(false)
+          })
+        }
+      }
+      if (!changes[ANALYTICS_CONSENT_STORAGE]) return
       const revision = ++analyticsRevision.current
       if (parseAnalyticsConsent(changes[ANALYTICS_CONSENT_STORAGE].newValue)?.granted !== true) {
         setAnalyticsConsentState(false)
@@ -130,7 +147,9 @@ function useAdministrativeSettings() {
       if (!mounted) return
       setKeepCacheState(storedCache)
       setCacheEntryCount(cacheCount)
-      setDiagnosticsConsentState(storedDiagnosticsConsent)
+      if (diagnosticsRevision.current === diagnosticsLoadRevision) {
+        setDiagnosticsConsentState(storedDiagnosticsConsent)
+      }
     }).catch(() => { if (mounted) setLoadError(true) })
     return () => {
       mounted = false
@@ -200,7 +219,13 @@ function useAdministrativeSettings() {
       prepareAnalyticsGrant()
     },
     setDiagnostics(enabled: boolean) {
-      return persistSetting(setDiagnosticsConsentState, diagnosticsConsent, enabled, setDiagnosticsConsentEnabled(enabled))
+      const revision = ++diagnosticsRevision.current
+      const previous = diagnosticsConsent
+      setDiagnosticsConsentState(enabled)
+      return setDiagnosticsConsentEnabled(enabled).then(() => true, () => {
+        if (diagnosticsRevision.current === revision) setDiagnosticsConsentState(previous)
+        return false
+      })
     },
     async clearCache(): Promise<boolean> {
       setCacheBusy(true)
@@ -300,7 +325,7 @@ function SharingCard({ settings }: { settings: AdministrativeSettings }) {
       {EXTENSION_ANALYTICS_INGEST_ENABLED ? <>
         <SwitchRow
           label="Share anonymous product usage"
-          hint="Shares when Pulse receives data without a reported error and when a panel rendering error is shown. StreamPulse sends aggregate counts to PostHog to improve the extension. Turning this off stops new events from this browser. Events already sent to StreamPulse may still be added to totals sent to PostHog. PostHog keeps these events for six calendar months, then permanently deletes expired events at the following monthly cleanup."
+          hint="Shares when Pulse receives data without a reported error and when a panel rendering error is shown. StreamPulse sends aggregate counts to PostHog to improve the extension. Turning this off stops new events from this browser. Events already sent to StreamPulse may still be added to totals sent to PostHog. PostHog’s event retention period is six months; it removes expired events in monthly batches once a calendar month has expired, so some events can remain for up to about two additional months and backup copies for about two weeks after deletion."
           note={<>
             {waiting ? <span className="pulse-sw-hint" role="status">{waiting}</span> : null}
             <Failed state={analyticsSave} copy="Could not save analytics sharing. Please try again." />

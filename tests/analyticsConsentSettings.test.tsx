@@ -80,8 +80,10 @@ describe('analytics consent in open settings', () => {
     expect(description).toMatch(/aggregate counts to PostHog/)
     expect(description).toMatch(/stops new events from this browser/)
     expect(description).toMatch(/Events already sent to StreamPulse may still be added to totals sent to PostHog/)
-    expect(description).toMatch(/six calendar months/)
-    expect(description).toMatch(/permanently deletes expired events at the following monthly cleanup/)
+    expect(description).toMatch(/event retention period is six months/)
+    expect(description).toMatch(/monthly batches/)
+    expect(description).toMatch(/up to about two additional months/)
+    expect(description).toMatch(/about two weeks after deletion/)
   })
 
   it('reflects a withdrawal made in another context', async () => {
@@ -213,5 +215,47 @@ describe('analytics consent in open settings', () => {
     await act(async () => { rejectSave(new Error('response lost')) })
     expect(toggle().checked).toBe(false)
     expect(container.textContent).toContain('Could not save analytics sharing')
+  })
+
+  describe('crash diagnostics consent in open settings', () => {
+    const diagKey = 'pulse-diagnostics-consent-v1'
+    const diagGrant = { schemaVersion: 2, enabled: true, updatedAt: 1 }
+    const diagToggle = (): HTMLInputElement => switchNamed(container, 'Share crash diagnostics')
+
+    it('reflects diagnostics consent grants and withdrawals made in another settings page', async () => {
+      await act(async () => { root.render(<PageRows sections={['privacy']} />) })
+      expect(diagToggle().checked).toBe(false)
+      local[diagKey] = diagGrant
+      await act(async () => { for (const listener of listeners) listener({ [diagKey]: { newValue: diagGrant } }, 'local') })
+      expect(diagToggle().checked).toBe(true)
+      delete local[diagKey]
+      await act(async () => { for (const listener of listeners) listener({ [diagKey]: { oldValue: diagGrant } }, 'local') })
+      expect(diagToggle().checked).toBe(false)
+    })
+
+    it('does not overwrite a newer diagnostics toggle when the initial load resolves with false', async () => {
+      let resumeSession!: (value: Record<string, unknown>) => void
+      vi.mocked(chrome.storage.session.get).mockImplementationOnce(() => new Promise(resolve => { resumeSession = resolve }))
+      await act(async () => { root.render(<PageRows sections={['privacy']} />) })
+      expect(diagToggle().checked).toBe(false)
+      await act(async () => { diagToggle().click() })
+      expect(diagToggle().checked).toBe(true)
+      await act(async () => { resumeSession({}) })
+      expect(diagToggle().checked).toBe(true)
+    })
+
+    it('does not undo a newer diagnostics withdrawal when an earlier save fails', async () => {
+      let rejectSet!: (error: Error) => void
+      vi.mocked(chrome.storage.local.set).mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectSet = reject }))
+      await act(async () => { root.render(<PageRows sections={['privacy']} />) })
+      expect(diagToggle().checked).toBe(false)
+      await act(async () => { diagToggle().click() })
+      expect(diagToggle().checked).toBe(true)
+      delete local[diagKey]
+      await act(async () => { for (const listener of listeners) listener({ [diagKey]: { oldValue: diagGrant } }, 'local') })
+      expect(diagToggle().checked).toBe(false)
+      await act(async () => { rejectSet(new Error('storage write failed')) })
+      expect(diagToggle().checked).toBe(false)
+    })
   })
 })
