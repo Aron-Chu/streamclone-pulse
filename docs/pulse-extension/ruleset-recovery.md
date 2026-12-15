@@ -52,5 +52,4 @@ an emergency hotfix must land outside normal PR flow.
 
 ## Related
 
-- Program status: [`reliability-public-release-plan.md`](./reliability-public-release-plan.md)
 - Cutover evidence: [`../evidence/RPR-7-9-public-cutover-20260726.md`](../evidence/RPR-7-9-public-cutover-20260726.md)

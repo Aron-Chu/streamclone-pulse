@@ -8,9 +8,7 @@
 | **Owner** | Aron-Chu |
 | **Decision** | `/analytics` SHALL target the Figma Make redesign mockup. |
 | **Primary source** | [Figma Make — StreamPulse Analytics Page Redesign](https://www.figma.com/make/C35yDLsXdkoRyDvnlxd5gr/StreamPulse-Analytics-Page-Redesign) (file key `C35yDLsXdkoRyDvnlxd5gr`) |
-| **Related PRD** | [`../pulse-extension/website-portal-requirements.md`](../pulse-extension/website-portal-requirements.md) |
 | **Technical design** | [`design.md`](design.md) |
-| **Task ledger** | [`tasks.md`](tasks.md) |
 | **Extension Figma (secondary)** | [`../pulse-extension/figma-handoff.md`](../pulse-extension/figma-handoff.md) |
 
 ## 1. Decision

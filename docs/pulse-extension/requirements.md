@@ -17,7 +17,7 @@ The extension displays [chat and emote counts](live-coverage-requirements.md) fr
 
 **Design target:** *Native-feeling Twitch overlay, shared Streamclone logic, Streamclone backend as the source of truth.* The integration is **deep visually, light technically**.
 
-**MVP = Level 2.5 (historical):** Twitch overlay + local backend (`http://localhost:8081` streampulse-backend) + shared `@streampulse/pulse-core`. **Current default (2026-07):** hosted API + public `/analytics`; local BFF remains explicit dev opt-in in extension Options.
+**MVP = Level 2.5 (historical):** Twitch overlay + local backend (`http://localhost:8081`) + shared `@streampulse/pulse-core`. **Current default (2026-07):** hosted API + public `/analytics`; local BFF remains explicit dev opt-in in extension Options.
 
 ### Core Pulse additions (shared — not extension-only)
 
@@ -393,7 +393,6 @@ Build **Level 2.5 first**: Twitch overlay + local backend + shared `pulse-core`.
 
 ## R14–R18 — Reliability, privacy, support, packages, release (RPR)
 
-Canonical program: [`reliability-public-release-plan.md`](./reliability-public-release-plan.md).
 These requirements **extend** R1–R13; they do not replace honesty/coverage rules.
 **R14** and store-facing **R18** gates are landed on master `cf2ef08` (force-full
 `30138875909`). **R15–R17** and upload/visibility remain later RPR phases. RPR-6
@@ -469,6 +468,5 @@ curl 'http://localhost:8081/v1/pulse/bookmarks?login=xqc'
 curl http://localhost:8081/v1/pulse/streams/319/recap
 
 # Shared logic parity (reuse existing tests after extraction)
-cd frontend && npm test -- liveHeat vodDeepLink
-go test ./internal/analytics/...
+npm test -- liveHeat vodDeepLink
 ```

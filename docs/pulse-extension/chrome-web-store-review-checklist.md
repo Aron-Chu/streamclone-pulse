@@ -27,7 +27,6 @@ Local BFF (development manifest only): `http://localhost:8081` — never Streamc
 
 Listing paste pack: [`chrome-web-store-listing.md`](./chrome-web-store-listing.md)
 Release policy: [`release.md`](./release.md)
-Reliability plan: [`reliability-public-release-plan.md`](./reliability-public-release-plan.md)
 
 ---
 

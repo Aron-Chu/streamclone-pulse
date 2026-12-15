@@ -75,7 +75,7 @@ Production adapter still required:
 - Enforce canonical account ownership, payload validation, membership and quotas at the worker/BFF. UI disabled controls are not security boundaries.
 - `load` must bound its projection. Current frontend filters a bounded local snapshot and renders 12 rows; this is **not** a server pagination implementation. Before large real libraries, extend the adapter with indexed query/cursor pages, global counts and complete export. Never load all records into a Twitch sidebar.
 - Resolve mutations only after local durable commit. Abort protects UI state, but a remote operation may have committed before cancellation: reconcile and use idempotency keys rather than assuming abort rolled it back.
-- Extend existing bookmark APIs/data through migration/adapter; fix continuation handling and composite cursor ties before sync/export. Preserve legacy saved data and rights.
+- Extend the existing bookmark APIs and data; fix continuation handling before sync/export. Preserve legacy saved data and rights.
 - Connect `onConfigureSync` only when a real linked-account consent flow exists. It is intentionally absent/disabled in the preview. No fake successful upload or payment actions.
 - Full export must include all authorized records and collections, regardless of the visible search/page. Native download helper is preview-only; integration needs filename/ownership/error review.
 
@@ -83,9 +83,9 @@ Production adapter still required:
 
 The settings page is an interface, **not another storage tier**. It shares extension-origin IndexedDB with the worker. More records do not increase the installation ZIP. Options-only lazy loading keeps the richer interface away from the Twitch content script.
 
-Use existing small preference storage for settings; IndexedDB for bounded growing local metadata; existing Go BFF/Postgres for optional private account sync. Do not use Chrome sync storage as a growing history database. No videos, transcripts, chat logs or downloaded thumbnails in Library. Large media belongs in a separately authorized ReplayForge/media workflow, not “inside settings.” Local uninstall/profile loss can remove records; persistence permission is not backup. The displayed 25 MiB cap is the proposed product allowance, not the browser's quota or a measured VPS capacity.
+Use existing small preference storage for settings; IndexedDB for bounded growing local metadata; the existing backend for optional private account sync. Do not use Chrome sync storage as a growing history database. No videos, transcripts, chat logs or downloaded thumbnails in Library. Large media belongs in a separately authorized media workflow, not “inside settings.” Local uninstall/profile loss can remove records; persistence permission is not backup. The displayed 25 MiB cap is the proposed product allowance, not the browser's quota or a measured VPS capacity.
 
-Before persistence/sync implementation, follow [Library design](../supporter-v1/LIBRARY_DESIGN.md) and the control-plane Supporter build plan. Neither two VPS nor a connected Stripe plugin supplies account recovery, database replication or a tested backup automatically.
+Before persistence/sync implementation, follow [Library design](../supporter-v1/LIBRARY_DESIGN.md) and the control-plane Supporter build plan. Hosting and payment providers do not supply account recovery, replication or a tested backup automatically.
 
 ## Accessibility and responsive behavior
 
