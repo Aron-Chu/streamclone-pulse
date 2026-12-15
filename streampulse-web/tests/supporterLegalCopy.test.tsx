@@ -189,6 +189,8 @@ describe('Supporter legal copy', () => {
     expect(billing).toMatch(/does not automatically combine accounts\s+or grant Supporter access/)
     expect(screen.getByTestId('privacy-policy').textContent).toMatch(/This section describes what happens once paid sign-ups open/)
     expect(screen.getByTestId('privacy-installation-account').textContent).toMatch(/Looking at your status does not create a connection/)
+    expect(screen.getByTestId('privacy-installation-account').textContent).toMatch(/One is saved only when you choose\s+Restore with Stripe email, or Become a Supporter in an extension version without\s+Continue with Twitch\. Continue with Twitch does not create one\./)
+    expect(screen.getByTestId('privacy-continue-with-twitch').textContent).not.toMatch(/If Continue with Twitch is offered/)
     expect(screen.getByTestId('privacy-installation-account').textContent).toMatch(/does not sync My Moments: bookmarks, notes and watched history stay in this browser/)
     const twitch = screen.getByTestId('privacy-continue-with-twitch').textContent ?? ''
     expect(twitch).toMatch(/keyed hash of your Twitch user ID/)
@@ -211,15 +213,17 @@ describe('Supporter legal copy', () => {
     expect(body).toMatch(/Extension session storage \(storage\.session\) — short-lived Pulse and coverage caches for the current\s+browser session and, after the extension signs in with Twitch, your Twitch display name\s+and picture/)
   })
 
-  // Sign-in is unavailable in this release, so this release never runs the silent first-install
-  // check and the policy doesn't describe it. Sign-in is still stated conditionally.
-  it('Privacy leaves out the first-install Twitch check that this release does not run', () => {
+  // Without chat badges the extension never runs the silent first-install check, so the policy
+  // doesn't describe it. Continue with Twitch is described as the user's choice, not as unavailable.
+  it('Privacy leaves out the first-install Twitch check and describes Continue with Twitch as a choice', () => {
     const body = textOf(Privacy, 'privacy-policy')
     expect(body).not.toMatch(/Twitch sign-in only if you choose/)
     expect(screen.queryByTestId('privacy-extension-first-install')).toBeNull()
     expect(body).not.toMatch(/fresh install/)
-    expect(body).toMatch(/Extension Twitch sign-in is not available in this release\. When available, the extension uses Twitch sign-in only to confirm your Twitch\s+user ID, when you choose Continue with Twitch\./)
-    expect(body).toMatch(/sent only when you choose\s+Continue with Twitch, not available in this release\)/)
+    expect(body).not.toMatch(/Twitch sign-in is not available in this release/)
+    expect(body).not.toMatch(/not available in this release\)/)
+    expect(body).toMatch(/The extension uses Twitch sign-in only to confirm your Twitch user ID, when you choose Continue with Twitch\./)
+    expect(body).toMatch(/sent only when you choose\s+Continue with Twitch\)/)
     const twitch = screen.getByTestId('privacy-third-party-twitch').textContent ?? ''
     expect(twitch).toMatch(/only when you choose Continue with Twitch, Twitch's sign-in service/)
   })
