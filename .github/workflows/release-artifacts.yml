@@ -20,6 +20,10 @@ on:
         description: 'Completed workflow-dispatch CI run for the exact SHA (force_full=true)'
         required: true
         type: string
+      twitch_signin:
+        description: 'Sign in with Twitch stage for every store package: type public (Continue with Twitch) or off. Type public only after hosted Twitch sign-in has passed its check.'
+        required: true
+        type: string
 
 permissions:
   actions: read
@@ -200,12 +204,20 @@ jobs:
           cache: npm
 
       - name: Install and build store packages
+        env:
+          PULSE_EXTENSION_TWITCH_SIGNIN: ${{ inputs.twitch_signin }}
         run: |
           set -euo pipefail
           # Release artifacts must pass the real release-notes gate; the CI
           # package probe is never allowed here.
           if [[ -n "${STREAMPULSE_CI_PACKAGE_PROBE:-}" ]]; then
             echo "::error::STREAMPULSE_CI_PACKAGE_PROBE must not be set when building release artifacts"
+            exit 1
+          fi
+          # The owner states the Sign in with Twitch stage; an empty or
+          # misspelled value would otherwise build every package with it off.
+          if [[ "${PULSE_EXTENSION_TWITCH_SIGNIN}" != "off" && "${PULSE_EXTENSION_TWITCH_SIGNIN}" != "public" ]]; then
+            echo "::error::twitch_signin must be exactly off or public"
             exit 1
           fi
           # Dependency install scripts stay off, as in CI.
@@ -226,6 +238,7 @@ jobs:
           TAG: ${{ steps.verify.outputs.tag }}
           RUN_ID: ${{ github.run_id }}
           CI_RUN_ID: ${{ inputs.ci_run_id }}
+          TWITCH_SIGNIN: ${{ inputs.twitch_signin }}
         run: |
           set -euo pipefail
           VERSION="$(node -p "require('./package.json').version")"
@@ -266,6 +279,7 @@ jobs:
                validatedCiForceFull: true,
                packageJsonVersion: process.env.VERSION,
                manifestVersion: process.env.MANIFEST_VERSION,
+               twitchSignInStage: process.env.TWITCH_SIGNIN,
               targets: {
                 cws: {
                   zip: `streampulse-extension-cws-${process.env.VERSION}.zip`,
@@ -315,6 +329,7 @@ jobs:
                  "validated_ci_force_full=true",
                  `package_json_version=${process.env.VERSION}`,
                 `manifest_version=${process.env.MANIFEST_VERSION}`,
+                `twitch_signin_stage=${process.env.TWITCH_SIGNIN}`,
                 `cws_zip_sha256=${process.env.CWS_DIGEST}`,
                 `edge_zip_sha256=${process.env.EDGE_DIGEST}`,
                 `firefox_zip_sha256=${process.env.FIREFOX_DIGEST}`,
