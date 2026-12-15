@@ -320,7 +320,7 @@ describe('normalizePublicHub', () => {
     })
     const base = {
       generatedAt: '2026-12-14T12:00:00Z',
-      poolSize: 500,
+      poolSize: 40,
       corpus: { streamsTracked: 1, momentsDetected: 1, chatMessagesProcessed: 1, emotesIndexed: 1, vodsAnalyzed: 0 },
       liveChannels: [], moments: [], topEmotes: [], topMovers: [],
     }
@@ -328,8 +328,8 @@ describe('normalizePublicHub', () => {
     const moment = { login: 'xqc', streamId: 'stream', offsetSeconds: 30, score: 80, label: 'Peak' }
     const master = {
       ...base,
-      coverage: { liveChannels: 1000, databaseOk: true, state: 'operational' },
-      corpusPipeline: { state: 'degraded', roster: { live: 34, collectorTracking: 1000 } },
+      coverage: { liveChannels: 80, databaseOk: true, state: 'operational' },
+      corpusPipeline: { state: 'degraded', roster: { live: 34, collectorTracking: 80 } },
       activity: { ...activity, projectionGeneration: 'hub_activity_scalar' },
       livePulseMoments: [{ ...moment, comparison: comparison({ ircBound: true }) }],
     }
