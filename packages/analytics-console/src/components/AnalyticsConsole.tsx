@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type SyntheticEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { sessionGamesFold } from './sessionGamesFold'
+import { sessionGamesFold } from './sessionGamesFold.ts'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
