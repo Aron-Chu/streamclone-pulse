@@ -1241,9 +1241,9 @@ function AnalyticsChart({
       return (
         <div className="grid min-h-80 place-items-center rounded border border-white/10 bg-[#0d0d12]/50 backdrop-blur-md px-4 text-center">
           <div>
-            <div className="text-base font-black text-zinc-100">Live collector has no minute rollups yet</div>
+            <div className="text-base font-black text-zinc-100">Waiting for the first chart update</div>
             <div className="mt-1 text-sm font-semibold text-zinc-400 max-w-md">
-              The IRC collector is running but has not written chart minutes for this session. Past synced streams are in the left rail — pick one for full charts, or wait and refresh.
+              Choose a past stream on the left to see its chart, or wait a moment and refresh.
             </div>
             {showRefreshControl ? <button
               type="button"

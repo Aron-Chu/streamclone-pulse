@@ -68,7 +68,7 @@ function screener(chat: Partial<HubScreenerMetric> | null, window: { start?: num
     currentWindow: { start: window.start ?? W0, end: window.end ?? W1, expectedMinutes: 5, measuredMinutes: window.measured ?? 5, coveragePct: 100 },
     baselineWindow: null,
     baselineMeasuredMinutes: 40,
-    evidence: null,
+
     chat: chat ? metric(chat) : null,
     emotes: null,
   }

@@ -469,7 +469,6 @@ export default function AnalyticsHubV5Page() {
             loadSource={hub.loadSource}
             hubEndpointOk={hub.hubEndpointOk}
             activitySummary={activitySummary}
-            pipeline={data.corpusPipeline}
             coverageState={measurementAvailable ? data.coverage.state : undefined}
             coverageDatabaseOk={measurementAvailable ? data.coverage.databaseOk : undefined}
             liveRosterCount={data.coverage.liveChannels}
@@ -484,7 +483,7 @@ export default function AnalyticsHubV5Page() {
           <HubBackendSourceBanner />
 
           <div className="hub-v5 hub-d3" data-hub-v5-page="" data-counts-down={countsDown ? '' : undefined} data-hub-wire={wireOn ? '' : undefined}>
-            <HubV5Hero live={data.liveChannels} poolSize={data.poolSize} kickPoolSize={data.kickPoolSize} platformSwitch={kickLive?.length ? <HubV5PlatformSwitch value={platform} onChange={choosePlatform} /> : undefined} points={data.activity.points} animated={animatedEmotes} foot={<HubV5FollowsButton />} games={searchGames} emotes={searchEmotes} waiting={measurementsWaiting} staleAt={staleAt} spikes={conveyorSpikeMap} shares={conveyorShareMap} />
+            <HubV5Hero live={data.liveChannels} poolSize={data.poolSize} platformSwitch={kickLive?.length ? <HubV5PlatformSwitch value={platform} onChange={choosePlatform} /> : undefined} points={data.activity.points} animated={animatedEmotes} foot={<HubV5FollowsButton />} games={searchGames} emotes={searchEmotes} waiting={measurementsWaiting} spikes={conveyorSpikeMap} shares={conveyorShareMap} />
             {/* Without scripts the cards never fill, so the prerendered page names the tracked channels for readers and
                 crawlers that do not run them. React renders a noscript's children only on the server. */}
             <noscript>

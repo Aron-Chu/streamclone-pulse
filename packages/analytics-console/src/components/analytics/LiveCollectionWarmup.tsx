@@ -132,7 +132,7 @@ export default function LiveCollectionWarmup({
         </li>
         <li className="flex items-start gap-2">
           <span className="mt-0.5 text-emerald-300">•</span>
-          <span>Reads chat over IRC and counts emotes (7TV + Twitch).</span>
+          <span>Counts messages and emotes in public Twitch chat.</span>
         </li>
         <li className="flex items-start gap-2">
           <span className="mt-0.5 text-zinc-400">•</span>

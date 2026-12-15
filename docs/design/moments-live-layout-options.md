@@ -22,4 +22,4 @@ Visual mockups only. Placeholder copy in mockups is **not** wired to `/analytics
 
 - Moment rows from `featuredSession.topMoments` only
 - Emote images when `imageUrl` exists (hub `topEmotes` lookup fallback)
-- VOD pills: Synced / Partial / Live IRC — no invented states
+- VOD pills: Synced / Partial / Live chat — no invented states

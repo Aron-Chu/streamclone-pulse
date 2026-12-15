@@ -67,7 +67,6 @@ function v1(overrides: Record<string, unknown> = {}, chat: Record<string, unknow
     state: 'ready',
     currentWindow: { start: 1_791_753_780_000, end: 1_791_754_080_000, expectedMinutes: 5, measuredMinutes: 5, coveragePct: 100 },
     baselineWindow: { start: 1_791_736_620_000, end: 1_791_753_780_000, expectedMinutes: 286, measuredMinutes: 285, coveragePct: 99.65 },
-    evidence: { ircBound: true, chatObservedLast5m: true, rollupAvailable: true, metadataAgeSeconds: 124 },
     chat: {
       state: 'ready', currentPerMin: 37.2, baselinePerMin: 21.69, absoluteDeltaPerMin: 15.51, changePct: 71.51, multiplier: 1.72,
       currentMeasuredMinutes: 5, currentExpectedMinutes: 5, baselineMeasuredMinutes: 285, baselineExpectedMinutes: 286, baselineCoveragePct: 99.65,
@@ -94,7 +93,6 @@ describe('screener v1 (plan §1.5)', () => {
       baselineWindow: { measuredMinutes: 285, expectedMinutes: 286, coveragePct: 99.65 },
       chat: { state: 'ready', currentPerMin: 37.2, multiplier: 1.72, baselinePerMin: 21.69 },
       emotes: { state: 'ready', currentPerMin: 9, multiplier: 0.96 },
-      evidence: { ircBound: true, metadataAgeSeconds: 124 },
     })
     // A missing multiplier stays missing: never computed from now / baseline.
     const noMultiplier = normalizeHubChannelScreenerV1(v1({}, { multiplier: undefined }))
@@ -118,6 +116,25 @@ describe('screener v1 (plan §1.5)', () => {
     expect(normalizeHubChannelScreenerV1(v1({ currentWindow: 'now' }))).toBeNull()
   })
 
+  // Backend master sends irc_unbound and an evidence block until backend PR 295
+  // deploys; PR 295 sends rollup_unavailable and no evidence.
+  it('reads the backend master and PR 295 unavailable reasons the same way', () => {
+    const unavailable = { state: 'unavailable', baselinePerMin: null, absoluteDeltaPerMin: null, changePct: null, multiplier: null }
+    const master = v1(
+      { state: 'unavailable', reason: 'irc_unbound', evidence: { ircBound: false, chatObservedLast5m: false, rollupAvailable: false } },
+      { ...unavailable, reason: 'irc_unbound' },
+      { ...unavailable, reason: 'irc_unbound' },
+    )
+    const pr295 = v1(
+      { state: 'unavailable', reason: 'rollup_unavailable' },
+      { ...unavailable, reason: 'rollup_unavailable' },
+      { ...unavailable, reason: 'rollup_unavailable' },
+    )
+    const parsed = normalizeHubChannelScreenerV1(pr295)
+    expect(parsed).toMatchObject({ reason: 'rollup_unavailable', chat: { reason: 'rollup_unavailable' }, emotes: { reason: 'rollup_unavailable' } })
+    expect(normalizeHubChannelScreenerV1(master)).toEqual(parsed)
+  })
+
   it('keeps the legacy screener fields separate and unchanged', () => {
     // A v1 payload has no legacy field, so the legacy normalizer still returns null for it.
     expect(normalizeHubChannelScreenerFields(v1())).toBeNull()
@@ -134,7 +151,7 @@ describe('screener v1 (plan §1.5)', () => {
 
     expect(screenerUsual(normalizeHubChannelScreenerV1(v1({ state: 'warming' })))).toBeNull()
     expect(screenerUsual(normalizeHubChannelScreenerV1(v1({ state: 'partial' })))).toBeNull()
-    expect(screenerUsual(normalizeHubChannelScreenerV1(v1({ state: 'unavailable', reason: 'irc_unbound' })))).toBeNull()
+    expect(screenerUsual(normalizeHubChannelScreenerV1(v1({ state: 'unavailable', reason: 'rollup_unavailable' })))).toBeNull()
     const chatWarming = normalizeHubChannelScreenerV1(v1({}, { state: 'warming' }))
     expect(screenerMetricMultiplier(chatWarming, 'chat')).toBeNull()
     expect(screenerUsual(chatWarming)).toEqual({ metric: 'emotes', multiplier: 0.96, currentPerMin: 9 })

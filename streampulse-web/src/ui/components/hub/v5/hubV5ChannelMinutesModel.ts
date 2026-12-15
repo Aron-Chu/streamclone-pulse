@@ -3,23 +3,16 @@
  * once when the row opens from the stream's own minutes (/v1/portal/analytics/streams/:streamId/minutes, the read the
  * stream page makes). Every figure is the server's count for that minute; a minute it did not measure stays a gap.
  *
- * Only closed minutes: the backend writes the open minute as it goes (collector flushOpenMinuteToStore, every poll),
- * so the newest row can be part of a minute. A minute counts once a whole poll ran after it ended: it ended at least
- * CHANNEL_MINUTE_SETTLE_MS before the reply's updatedAt, so its last seconds are written too (the review, 29 Nov).
+ * The newest minute may be incomplete. Allow time for late samples before displaying it.
  */
 import type { PortalStreamMinutesResponse } from '../../../../lib/figmaSessionAnalytics'
 import { hubClock } from './hubV5Model'
 
 /** Minutes the open row shows. */
 export const CHANNEL_MINUTES = 30
-/** One collector poll (15 s): a minute is whole once a poll has run after it ended. */
+/** Wait briefly for the last samples of a closed minute. */
 export const CHANNEL_MINUTE_SETTLE_MS = 15_000
-/**
- * Older than this, the open row names its latest minute's time instead of saying "now". From the backend code
- * (29 Nov): closed minutes are written on each 15 s collector poll and the route keeps a reply 45 s, and a minute
- * waits one poll to settle, so a live stream's newest whole minute is normally up to about 2¼ minutes behind; anything
- * older is said. The open row judges this against the clock while it stays open, not once.
- */
+/** Show a timestamp when the newest complete minute is older than this. */
 export const CHANNEL_MINUTES_FRESH_MS = 2 * 60_000 + 30_000
 
 /** The reply's minute rows, with the two fields the stream page's type leaves out (both sent by the backend). */

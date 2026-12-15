@@ -196,7 +196,7 @@ export function lastActiveRollupOffsetSeconds(rollups: readonly ExtensionRollup[
  * Best-known stream length for full-timeline chart scaling.
  *
  * A legacy backend could close an open stream at the time of the first offline
- * request, hours after the VOD and IRC data ended. When that same payload also
+ * request, hours after the VOD and chat data ended. When that same payload also
  * claims full coverage, cap the contradictory wall duration to the observed
  * coverage end instead of drawing fabricated zero-valued hours. Declared
  * missing-tail coverage keeps the real stream duration so the gap stays visible.
@@ -224,7 +224,7 @@ export function recapStreamDurationSeconds(payload: PulsePayload): number {
     return 0
   }
 
-  // If the backend declared a missing IRC tail, keep the declared duration so the gap stays visible.
+  // If the backend declared a gap at the end of chat, keep the declared duration so the gap stays visible.
   const hasMissingTail = Boolean(
     payload.coverage?.missingRanges?.some(range => range.toOffsetSeconds >= declaredDuration - 120)
     || (payload.coverage?.canBackfill === true && payload.coverage?.hasGaps === true),

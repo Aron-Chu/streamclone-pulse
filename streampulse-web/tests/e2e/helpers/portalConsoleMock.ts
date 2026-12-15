@@ -54,7 +54,7 @@ export async function installPortalConsoleMock(
         viewerSamples: 120,
         chatMessages: 120_000,
       },
-      sources: [{ source: 'irc', state: 'ok', label: 'Live IRC' }],
+      sources: [{ source: 'live', state: 'ok', label: 'Live chat' }],
       updatedAt: Date.now(),
     }),
   )
@@ -94,7 +94,7 @@ export async function installPortalConsoleMock(
         peakViewers: 42_000,
         chatMessages: 120_000,
       },
-      sources: [{ source: 'irc', state: 'ok', label: 'Live IRC' }],
+      sources: [{ source: 'live', state: 'ok', label: 'Live chat' }],
       updatedAt: Date.now(),
     }),
   )

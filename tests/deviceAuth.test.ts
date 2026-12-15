@@ -22,24 +22,19 @@ describe('device auth contract', () => {
     })).toBe(false)
   })
 
-  it('validates /me caps and principal fields before identity comparison', () => {
+  it('accepts current and older identity responses and returns only identity fields', () => {
     const valid = parseExtensionMeResponse({
       principalId: 'c'.repeat(64),
       principalKind: 'device',
       deviceId: `dev_${'b'.repeat(32)}`,
       watchlistCount: 1,
-      caps: {
-        maxActiveChannels: 10,
-        maxChannelsPerPrincipal: 5,
-        maxDevicesPerPrincipal: 2,
-        deviceEnrollmentRatePerHour: 1,
-        watchRatePerMin: 30,
-        backfillRatePerHour: 2,
-      },
     })
     expect(valid.principalKind).toBe('device')
     expect(valid.deviceId).toBe(`dev_${'b'.repeat(32)}`)
-    expect(() => parseExtensionMeResponse({ ...valid, caps: { ...valid.caps, watchRatePerMin: -1 } })).toThrow(/invalid_cap/)
+    expect(parseExtensionMeResponse({ ...valid, caps: { legacy: true } })).toEqual(valid)
+    expect(valid).not.toHaveProperty('caps')
+    expect(() => parseExtensionMeResponse({ ...valid, watchlistCount: -1 })).toThrow(/invalid_watchlist_count/)
+    expect(() => parseExtensionMeResponse({ ...valid, deviceId: '' })).toThrow(/invalid_device_id/)
     expect(() => parseExtensionMeResponse({ ...valid, principalKind: 'unexpected' })).toThrow(/invalid_principal/)
   })
 

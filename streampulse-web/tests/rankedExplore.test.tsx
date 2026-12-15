@@ -17,7 +17,7 @@ vi.mock('../src/ui/components/analytics/AnalyticsFigmaShell', () => ({ Analytics
 function emptyVolume(scope: transport.RankedScope, indexedRetentionStart: string | null, freshness: 'ready' | 'stale' = 'ready'): transport.RankedDiscovery {
   const asOf = new Date().toISOString()
   return { schemaVersion: 1, state: 'ready', sort: 'volume', from: scope.from, to: scope.to, creator: scope.creator, category: null, categoryMissing: false,
-    asOf, rankingVersion: 'volume-observed-irc-v1', items: [], facets: [], nextCursor: null,
+    asOf, rankingVersion: 'volume-observed-v1', items: [], facets: [], nextCursor: null,
     coverage: { state: 'none', scope: 'time_and_creator_completed_broadcasts_only', indexedStreams: 0, measuredMinutes: 0 },
     eligibility: { scope: 'time_creator_category_before_pagination', totalDetections: 0, rankedDetections: 0, excludedDetections: 0 },
     freshness, projectionUpdatedAt: null, dataThrough: null, indexedRetentionStart, indexedRetentionAttestedAt: asOf,

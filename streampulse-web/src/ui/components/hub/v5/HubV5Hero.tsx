@@ -34,11 +34,10 @@ function barBottom(): number {
  * `foot`: beside the scope line, under the hero's rule (Show my Twitch follows, 11-01). `games` and `emotes`: what the search offers besides channels (3A).
  * `waiting`: the hub's first answer is still on its way, so the Try row and the scope line keep their room and nothing below moves when they land.
  * `spikes` and `shares`: the conveyor's colour and its card (the Mix, 11-22); a click on an emote opens it in Top emotes, locked.
- * `platformSwitch`: the All / Twitch / Kick switch, only while the hub has Kick rows; the scope line then counts both
- * platforms' tracked channels (`kickPoolSize`) and the switch sits at its end (board pick 2C, 8 Dec).
- * `staleAt`: the numbers are past the 3-minute live rule, so the scope line names their minute, not "live" (14 Dec, call 4A).
+ * `platformSwitch`: the All / Twitch / Kick switch, only while the hub has Kick rows; it sits at the scope line's end
+ * (board pick 2C, 8 Dec). The scope line names no count and no "live" (master, 15 Dec), so it needs no stale time (call 4A).
  */
-export function HubV5Hero({ live, poolSize, kickPoolSize = 0, platformSwitch, points = NO_POINTS, animated, foot, games, emotes, waiting = false, staleAt, spikes, shares }: { live: readonly HubLiveChannel[]; poolSize: number; kickPoolSize?: number; platformSwitch?: ReactNode; points?: readonly HubActivityPoint[]; animated?: ReadonlySet<string>; foot?: ReactNode; games?: readonly HubSearchGame[]; emotes?: readonly HubSearchEmote[]; waiting?: boolean; staleAt?: string; spikes?: ReadonlyMap<string, ConveyorSpike>; shares?: ConveyorShares | null }) {
+export function HubV5Hero({ live, poolSize, platformSwitch, points = NO_POINTS, animated, foot, games, emotes, waiting = false, spikes, shares }: { live: readonly HubLiveChannel[]; poolSize: number; platformSwitch?: ReactNode; points?: readonly HubActivityPoint[]; animated?: ReadonlySet<string>; foot?: ReactNode; games?: readonly HubSearchGame[]; emotes?: readonly HubSearchEmote[]; waiting?: boolean; spikes?: ReadonlyMap<string, ConveyorSpike>; shares?: ConveyorShares | null }) {
   const store = useHubV5SearchStore()
   const openEmote = useCallback((name: string) => store.actions.emote?.(name), [store])
   const mastRef = useRef<HTMLElement>(null)
@@ -47,7 +46,6 @@ export function HubV5Hero({ live, poolSize, kickPoolSize = 0, platformSwitch, po
   const tryRef = useRef<HTMLParagraphElement>(null)
   const getRef = useRef<HTMLDivElement>(null)
   const footRef = useRef<HTMLDivElement>(null)
-  const tracked = staleAt ? `channels tracked as of ${staleAt}` : 'live channels tracked'
   const conveyorRefs = useMemo<HubV5ConveyorRefs>(
     () => ({ mast: mastRef, title: titleRef, field: fieldRef, tryRow: tryRef, getRow: getRef, foot: footRef }),
     [],
@@ -145,10 +143,10 @@ export function HubV5Hero({ live, poolSize, kickPoolSize = 0, platformSwitch, po
         {/* The hub's one channel count (B1, 11-11): every list below says what it shows of it. */}
         {platformSwitch ? (
           <div className="hv5-scope-row">
-            <p className="hv5-scope">{formatHubInt(poolSize + kickPoolSize)} {tracked} · not all of Twitch or Kick</p>
+            <p className="hv5-scope">Coverage varies by channel</p>
             {platformSwitch}
           </div>
-        ) : poolSize > 0 ? <p className="hv5-scope">{formatHubInt(poolSize)} {tracked} · not all of Twitch</p>
+        ) : poolSize > 0 ? <p className="hv5-scope">Coverage varies by channel</p>
           // The same line without its number, unseen, so it wraps as the real one will.
           : waiting ? <p className="hv5-scope" data-wait="" aria-hidden="true">The live channels tracked · not all of Twitch</p>
             : null}

@@ -6,15 +6,12 @@
 
 This plan builds **StreamPulse**, the public website and user portal for the Streamclone Pulse Chrome extension, at `streampulse.stream` (hosted API `https://api.streampulse.stream`).
 
-- **P0 — Infrastructure & backend readiness:** Cloudflare DNS/Tunnel/Pages, hosted-mode env, beta-key gating, public stats/status endpoints, rate limits, tracking-pool caps, `pulse_watchlist` migration, principal scoping.
 - **P1 — Web app skeleton & marketing site:** Vite + React app, routing, theme, landing/setup/docs/status/login, `apiClient`, beta-key storage, health check, copy-config.
 - **P2 — Dashboard core:** shell + guards, home, watchlist, channel, single stream, saved moments, past streams, connection, account, coverage + load-missed-moments + backfill stepper.
 - **P3 — Admin/operator console:** Cloudflare Access, health/registry/jobs/abuse cards, evict/cancel/revoke.
 - **V2 / V3 — Deferred:** device auth, D1 user state, clip queue, share pages, accounts, billing, Twitch Extension, scale.
 
 Tasks are **ordered** and can be checked off. Each has an ID, area, priority, dependencies, files, notes, acceptance criteria, and tests. Follow IDs in dependency order; the recommended starting batch is in the final section.
-
-Naming: **streampulse-backend** = backend engine (Go BFF, ingest) · **Streamclone** = public Twitch watch replica (watch-only after boundary split; NOT the BFF) · **Streamclone Pulse** = this extension repo (owns `@streampulse/*` packages) · **StreamPulse** = this website · Hosted API = `https://api.streampulse.stream`.
 
 ## 2. Status legend
 
@@ -26,217 +23,6 @@ Naming: **streampulse-backend** = backend engine (Go BFF, ingest) · **Streamclo
 | `done` | Complete and verified against acceptance criteria. |
 
 Checkbox `- [ ]` = pending/in progress/blocked · `- [x]` = done. Annotate `blocked` with the blocking TASK-ID.
-
----
-
-## 3. Phase P0 — Infrastructure and backend readiness
-
-- [x] INFRA-001: Cloudflare DNS + Tunnel for `api.streampulse.stream` — **done**
-  - Area: infra
-  - Priority: P0
-  - Depends on: none
-  - Files touched: operator config in private **streampulse-ops** (not this public repo).
-    - `deploy/cloudflared/config.yml`, Caddyfile, and runbooks live in **streampulse-ops** only.
-    - Legacy filenames (`deploy/Caddyfile.bearhost`, `docs/pulse-extension/bearhost-tunnel.md`) were rollback references — now archive.
-  - Implementation notes:
-    - Cloudflare tunnel on **hosted-production-vps** routes `api.streampulse.stream` → internal Caddy. No public open ports on the VPS; tunnel is outbound only. TLS terminates at Cloudflare.
-    - Operator runbook: private **streampulse-ops** — never committed here.
-  - Acceptance criteria:
-    - `curl https://api.streampulse.stream/v1/extension/health` returns `{ok:true,...}` over Cloudflare with no direct VPS port exposed.
-  - Tests:
-    - manual: health curl from outside the VPS; VPS firewall has no inbound API port open.
-
-- [ ] INFRA-002: Cloudflare Pages project for `streampulse.stream`
-  - Area: infra
-  - Priority: P0
-  - Depends on: WEB-001 (build output exists)
-  - Files likely touched:
-    - `streampulse-web/` (build output `dist/`)
-    - Pages project config (Cloudflare dashboard / `wrangler.toml` if used)
-  - Implementation notes:
-    - Connect repo/CI to Pages; build command `npm run build`, output `dist/`.
-    - SPA fallback: serve `index.html` for unknown dashboard routes (`/dashboard/*`), keep prerendered public routes static.
-    - Set `VITE_BACKEND_URL=https://api.streampulse.stream` for production build.
-  - Acceptance criteria:
-    - Pushing to main deploys `streampulse.stream`; landing renders; `/dashboard/x` deep link does not 404.
-  - Tests:
-    - manual: visit landing + a deep dashboard route after deploy.
-
-- [x] INFRA-003: Hosted-mode environment variables
-  - Area: infra
-  - Priority: P0
-  - Depends on: INFRA-001
-  - Files likely touched:
-    - `deploy/env/profile-bearhost-pulse.env` (legacy example — archive; real env in **streampulse-ops**)
-    - private streampulse-ops production env (authoritative — never commit paths or values here)
-    - `.env.example` in **streampulse-backend** (values redacted)
-  - Implementation notes:
-    - Define: `PULSE_HOSTED_MODE=true`, `PULSE_BETA_KEYS=...`, `PULSE_MAX_ACTIVE_CHANNELS`, `PULSE_MAX_BACKFILLS`, `PULSE_MAX_CHANNELS_PER_PRINCIPAL`, `PULSE_WATCH_RATE_PER_MIN`, `PULSE_BACKFILL_RATE_PER_HOUR`, `SEVENTV_EVENTAPI_ENABLED=true`, `STREAMCLONE_VERSION`.
-    - Document each in `.env.example` (values redacted); never commit real beta keys.
-  - Acceptance criteria:
-    - Backend boots in hosted mode reading all vars; missing keys log a clear warning.
-  - Tests:
-    - manual: `make validate-env`; boot with profile; confirm gating active.
-
-- [x] API-001: Validate beta-key gating on extension endpoints
-  - Area: backend
-  - Priority: P0
-  - Depends on: INFRA-003
-  - Files likely touched:
-    - `internal/analytics/pulse_hosted.go`
-    - `internal/analytics/extension_api.go`
-  - Implementation notes:
-    - Confirm beta-key gating for principal-scoped extension routes when keys are configured.
-    - `POST /v1/analytics/channels/{login}/watch` in hosted mode blocks **arbitrary** non-always-track admission (`403 extension_watch_disabled` / capacity gates). Guest/wrong-key callers may fall through to guest principal — do not require a blanket 401.
-    - Invalid keys used for principal-scoped mutation/list endpoints still return 401 + hint where those routes require a principal.
-  - Acceptance criteria:
-    - Non-always-track hosted `/watch` without admission eligibility → 403 (or honest rate-limit), not public collector open season.
-    - Valid beta-key principal → 200 for authorized routes.
-  - Tests:
-    - backend: assert real hosted status codes (403/rate-limit) rather than aspirational blanket 401; principal isolation for bookmarks.
-
-- [ ] API-002: `GET /v1/public/stats` aggregate endpoint
-  - Area: backend
-  - Priority: P0
-  - Depends on: none
-  - Files likely touched:
-    - `internal/analytics/api.go` (route registration)
-    - `internal/analytics/pulse_hosted.go` or new `public_api.go`
-  - Implementation notes:
-    - Return `{streamsTracked, momentsDetected, chatMessagesProcessed, emotesIndexed, vodsAnalyzed, updatedAt}`.
-    - Precompute via periodic job → cache in Redis `sp:public:stats` (TTL ≥ 60s); endpoint serves cache.
-    - Aggregate-only, NO PII, no per-channel/per-principal data. Unauthenticated (public).
-  - Acceptance criteria:
-    - Returns cached aggregates; second call within TTL hits cache; payload contains no logins/ids.
-  - Tests:
-    - backend: response shape; assert no PII fields; cache hit path.
-
-- [ ] API-003: `GET /v1/public/status` endpoint
-  - Area: backend
-  - Priority: P0
-  - Depends on: none
-  - Files likely touched:
-    - `internal/analytics/public_api.go`
-    - `internal/analytics/api.go`
-  - Implementation notes:
-    - Return `{status, api, degraded, incident, updatedAt}` — high-level only.
-    - Must NOT expose queue sizes, tracked-channel counts, error rates, or anything revealing capacity/abuse surface.
-  - Acceptance criteria:
-    - Returns operational/degraded summary; no internals present.
-  - Tests:
-    - backend: assert absence of internal fields; degraded toggle path.
-
-- [ ] API-004: Public route registration unauthenticated
-  - Area: backend
-  - Priority: P0
-  - Depends on: API-002, API-003
-  - Files likely touched:
-    - `internal/analytics/api.go`
-    - `internal/httpx/cors.go`
-  - Implementation notes:
-    - Register `/v1/public/*` OUTSIDE the beta-key middleware group.
-    - CORS allows the site origin (header-based auth elsewhere keeps `*` valid).
-  - Acceptance criteria:
-    - `/v1/public/*` reachable without a beta key; gated routes still require one.
-  - Tests:
-    - backend: public routes 200 without key; gated routes 401 without key.
-
-- [ ] SECURITY-001: Rate limits for `/watch` and `/backfill`
-  - Area: security
-  - Priority: P0
-  - Depends on: API-001
-  - Files likely touched:
-    - `internal/analytics/pulse_hosted.go` (or new `pulse_ratelimit.go`)
-    - `internal/analytics/extension_api.go`
-    - `internal/analytics/pulse_backfill.go`
-  - Implementation notes:
-    - Redis token buckets per principal: `sp:rl:watch:{principalId}` (`PULSE_WATCH_RATE_PER_MIN`), `sp:rl:backfill:{principalId}` (`PULSE_BACKFILL_RATE_PER_HOUR`).
-    - `principalId = sha256(betaKey)` server-side; fall back to IP when no key (but `/watch` requires key, see API-006).
-    - Exceed → HTTP 429 with retry hint. Cloudflare per-IP limit is the edge backstop.
-  - Acceptance criteria:
-    - Bursting `/watch`/`/backfill` beyond cap returns 429; normal use unaffected.
-  - Tests:
-    - backend: bucket exhaustion → 429; refill after window.
-
-- [ ] WATCH-001: Tracking pool caps and idle eviction
-  - Area: backend
-  - Priority: P0
-  - Depends on: none
-  - Files likely touched:
-    - `internal/analytics/collector.go`
-    - `internal/analytics/extension_api.go` (refcount on poll/watch)
-  - Implementation notes:
-    - One shared IRC session + one rollup pipeline per channel; refcount per principal; `lastViewedAt` on poll.
-    - Global cap `PULSE_MAX_ACTIVE_CHANNELS`; evict when `refcount==0 && !alwaysTrack && idle>IDLE_TTL`.
-    - Backpressure order: protect always-track, then live+viewed, then recently viewed; evict idle/offline first.
-  - Acceptance criteria:
-    - N principals tracking one channel → exactly one IRC join; idle untracked channels evicted; cap enforced.
-  - Tests:
-    - backend: refcount add/remove; eviction respects always-track; cap rejects beyond limit.
-
-- [ ] API-005: Postgres migration `pulse_watchlist`
-  - Area: backend
-  - Priority: P0
-  - Depends on: none
-  - Files likely touched:
-    - `migrations/000040_pulse_watchlist.up.sql`
-    - `migrations/000040_pulse_watchlist.down.sql`
-  - Implementation notes:
-    - Columns: `id` (ULID), `principal_id`, `principal_kind` (`beta|device|user` default `beta`), `login`, `always_track` bool, `created_at`, `updated_at`; `UNIQUE(principal_id, login)`.
-    - Indexes: `(principal_id, created_at DESC)`, partial `WHERE always_track`.
-    - Forward-only; never edit applied migrations.
-  - Acceptance criteria:
-    - Migration applies cleanly up/down on a fresh DB; constraints enforced.
-  - Tests:
-    - backend: migration up/down in CI; unique violation on duplicate `(principal_id, login)`.
-
-- [ ] WATCH-002: Watchlist CRUD API `/v1/pulse/watchlist`
-  - Area: backend
-  - Priority: P0
-  - Depends on: API-005, API-001
-  - Files likely touched:
-    - `internal/analytics/pulse_watchlist.go` (new)
-    - `internal/analytics/api.go`
-  - Implementation notes:
-    - `GET` (list for principal), `POST {login, alwaysTrack}` (validate login exists; enforce `PULSE_MAX_CHANNELS_PER_PRINCIPAL`), `DELETE /{login}`.
-    - Stamp `principal_id = sha256(betaKey)` server-side from the header; never trust a client-sent principal.
-    - `alwaysTrack=true` enqueues a shared `watch` (subject to SECURITY-001 + WATCH-001).
-  - Acceptance criteria:
-    - CRUD scoped to principal; cap enforced (cap reached → 409/422); add of unknown login rejected.
-  - Tests:
-    - backend: CRUD happy path; principal isolation (A cannot see B); cap rejection.
-
-- [ ] API-006: Gate and principal-scope `/watch` + bookmarks
-  - Area: backend / security
-  - Priority: P0
-  - Depends on: API-001, API-005
-  - Files likely touched:
-    - `internal/analytics/extension_api.go`
-    - `internal/analytics/bookmarks.go`
-  - Implementation notes:
-    - In hosted mode `POST /v1/analytics/channels/{login}/watch` must not open public collector admission for arbitrary channels. Prefer Protect / always-track; guest callers still hit always-track gates (`403 extension_watch_disabled` when ineligible).
-    - Add `principal_id`/`principal_kind` to `pulse_bookmarks` (nullable local, set hosted); scope bookmark queries by principal.
-    - Bookmarks remain Postgres-only (no D1).
-  - Acceptance criteria:
-    - Arbitrary non-eligible `/watch` → 403 (or honest capacity/rate-limit); bookmarks list returns only the principal's rows when keyed.
-  - Tests:
-    - backend: `/watch` non-always-track guest → 403; bookmark principal isolation.
-
-- [ ] INFRA-004: Admin/Grafana private access decision
-  - Area: infra / security
-  - Priority: P0
-  - Depends on: INFRA-001
-  - Files likely touched:
-    - `deploy/Caddyfile.bearhost` (legacy rollback filename)
-    - `deploy/cloudflared/config.yml`
-    - `docs/website-portal/design.md` (reference)
-  - Implementation notes:
-    - Put `/v1/admin/*` and `grafana.streampulse.stream` behind Cloudflare Access (operator identity); never public, never indexed.
-    - Do not embed public Grafana anywhere in the site.
-  - Acceptance criteria:
-    - Anonymous request to admin/grafana hostnames is blocked by Access before reaching the app.
-  - Tests:
-    - security: anonymous admin/grafana → 403/redirect to Access; no app response leaks.
 
 ---
 
@@ -504,7 +290,7 @@ Checkbox `- [ ]` = pending/in progress/blocked · `- [x]` = done. Annotate `bloc
     - `streampulse-web/src/routes/dashboard/Watchlist.tsx`
     - `streampulse-web/src/ui/components/WatchlistTable.tsx`
   - Implementation notes:
-    - Add channel (validates login), always-track toggle (enqueues shared watch), remove, status badges.
+    - Add and remove channels, change preferences and show status badges.
     - Cap reached → disable add + "Channel limit reached (N)".
   - Acceptance criteria:
     - CRUD against `/v1/pulse/watchlist`; status badges correct; cap enforced in UI.
@@ -710,7 +496,7 @@ Checkbox `- [ ]` = pending/in progress/blocked · `- [x]` = done. Annotate `bloc
     - `internal/analytics/pulse_ratelimit.go`
     - `internal/analytics/sync.go`
   - Implementation notes:
-    - Add short Redis/server-side caching for portal-safe analytics detail:
+    - Reuse recent public analytics results for:
       - stream summary: 30–60s
       - replay heatmap: keyed by stream `updated_at` + window
       - games/segments: longer cache, e.g. 5–15m
@@ -851,70 +637,6 @@ Checkbox `- [ ]` = pending/in progress/blocked · `- [x]` = done. Annotate `bloc
     - Displays principal info; forget clears local state.
   - Tests:
     - unit: forget clears storage.
-
----
-
-## 6. Phase P3 — Admin / operator console
-
-- [ ] ADMIN-001: Cloudflare Access requirement + admin route guard
-  - Area: infra / security
-  - Priority: P3
-  - Depends on: INFRA-004
-  - Files likely touched:
-    - `deploy/cloudflared/config.yml`
-    - `streampulse-web/src/routes/admin/guards.tsx`
-  - Implementation notes:
-    - `/admin/*` behind Cloudflare Access (operator identity); app also checks operator role on `/v1/admin/*` responses.
-    - Distinct from beta keys. Never indexed.
-  - Acceptance criteria:
-    - Anonymous → blocked by Access; only operator identities reach the console.
-  - Tests:
-    - security: anonymous admin blocked (TEST-013).
-
-- [ ] ADMIN-002: Admin metrics endpoints `/v1/admin/*`
-  - Area: backend
-  - Priority: P3
-  - Depends on: WATCH-001, SECURITY-001
-  - Files likely touched:
-    - `internal/analytics/admin_api.go` (new)
-    - `internal/analytics/api.go`
-  - Implementation notes:
-    - Expose health (version, p95, cache hit), tracking registry (refcounts, idle), backfill jobs, abuse counters. Operator-gated.
-  - Acceptance criteria:
-    - Endpoints return operator metrics; not reachable without Access/operator role.
-  - Tests:
-    - backend: operator gate; payload shape.
-
-- [ ] ADMIN-003: Health + tracking registry + backfill + abuse cards
-  - Area: frontend
-  - Priority: P3
-  - Depends on: ADMIN-001, ADMIN-002
-  - Files likely touched:
-    - `streampulse-web/src/routes/admin/Console.tsx`
-    - `streampulse-web/src/ui/components/admin/*`
-  - Implementation notes:
-    - Cards: Health (up/version/p95/cache), Tracking (active/cap/live/evictable), Backfill (running/cap/queued/failed), Abuse (top principals/IPs, throttled).
-    - Grafana link out behind Access only; never embed public Grafana.
-  - Acceptance criteria:
-    - Four cards render from `/v1/admin/*`; Grafana is a private link, not embedded.
-  - Tests:
-    - integration: cards render from mocked admin endpoints.
-
-- [ ] ADMIN-004: Evict idle channel / cancel backfill / revoke beta key actions
-  - Area: backend / frontend
-  - Priority: P3
-  - Depends on: ADMIN-002, ADMIN-003
-  - Files likely touched:
-    - `internal/analytics/admin_api.go`
-    - `internal/analytics/collector.go`
-    - `internal/analytics/pulse_backfill.go`
-    - `internal/analytics/pulse_hosted.go`
-  - Implementation notes:
-    - Evict idle channel (pool), cancel backfill job, revoke beta key (effective next request).
-  - Acceptance criteria:
-    - Each action takes effect; revoked key → 401 on next call; cancelled job → terminal.
-  - Tests:
-    - backend: revoke → 401; cancel → cancelled; evict decrements pool.
 
 ---
 
@@ -1103,19 +825,6 @@ Checkbox `- [ ]` = pending/in progress/blocked · `- [x]` = done. Annotate `bloc
   - Tests:
     - offline eval.
 
-- [ ] INFRA-200: Multi-worker ingest scaling
-  - Area: infra
-  - Priority: V3
-  - Depends on: WATCH-001
-  - Implementation notes:
-    - Horizontal analytics-workers; managed Postgres/Redis; LB. Read path (BFF) already stateless + cache-backed.
-  - Acceptance criteria:
-    - Sustained higher tracked-channel counts within SLOs.
-  - Tests:
-    - load test.
-
----
-
 ## 9. Testing tasks
 
 - [ ] TEST-001: Backend — watchlist CRUD + principal scoping
@@ -1302,7 +1011,6 @@ Checkbox `- [ ]` = pending/in progress/blocked · `- [x]` = done. Annotate `bloc
 | Website never computes Pulse scores | MOMENT-002, DASH-008 use backend `peaks`/`lanes` |
 | No full-timeline fetch on normal polling | WEB-004/TEST-012; `window=full`/Layer 2 only on stream-page nav (DASH-006) |
 | No unauthenticated public `/watch` | API-006, TEST-003/013 |
-| One shared tracking session per channel | WATCH-001 |
 | Layer 2 analytics fetched only on explicit nav | DASH-006, API7 (requirements), TEST-012 |
 | Internal analytics surfaces operator-only/hidden | ANALYTICS-003/005, **API-007 (server-side sanitized portal endpoints)**, TEST-016/017 (no raw GQL/scraper/corpus/archive/global-picker/raw VOD chat) |
 | Security never depends on client-only field stripping | API-007 (portal-safe shape server-side) |
@@ -1318,11 +1026,6 @@ Checkbox `- [ ]` = pending/in progress/blocked · `- [x]` = done. Annotate `bloc
 
 ## 11. Recommended first implementation batch
 
-Get the **hosted surface real first** (infra + skeleton + auth + health) before any dashboard pages. Exact order:
-
-1. **INFRA-001** — Cloudflare DNS/Tunnel for `api.streampulse.stream` (health reachable end-to-end).
-2. **INFRA-003** — Hosted-mode environment variables on hosted-production-vps (operator env in private streampulse-ops).
-3. **API-001** — Validate beta-key gating (401 + hint).
 4. **WEB-001** — Scaffold Vite + React + TS app.
 5. **WEB-002** — Routing + chunk split.
 6. **WEB-003** — Design tokens / theme.
@@ -1333,9 +1036,6 @@ Get the **hosted surface real first** (infra + skeleton + auth + health) before 
 11. **WEB-009** — `/login` beta-key page.
 12. **TEST-005** — Frontend unit tests for beta-key auth + apiClient errors.
 
-After this batch the hosted API is reachable, the app deploys to Pages, a beta user can connect the extension and sign in — then build P1 landing polish (WEB-005/006/010), the P0 data backend (API-002/003/005, WATCH-001/002, SECURITY-001, API-006), and finally P2 dashboard pages on top.
-
 ---
 
 *End of document.*
-

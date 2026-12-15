@@ -82,7 +82,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function hasUsableHubShape(raw: unknown): raw is Partial<PublicHub> {
   // A stats/status fallback is normalized for the same UI model, but it never
   // had a successful hub read and must not hydrate as one on the next visit.
-  return hasPublicHubResponseShape(raw) && isRecord(raw.corpusPipeline) && raw.corpusPipeline.available === true
+  if (!hasPublicHubResponseShape(raw)) return false
+  return raw.hasHubData === true
 }
 
 /* ---------------------------------------------------------------------------
@@ -485,7 +486,6 @@ export function projectPublicHubForCache(data: PublicHub, projection: PublicHubP
   const empty = normalizePublicHub(null)
   const projected: PublicHub = {
     ...data,
-    ingest: undefined,
     activity: { ...data.activity, points: [] },
     emoteIntel: empty.emoteIntel,
     topEmotes: [],

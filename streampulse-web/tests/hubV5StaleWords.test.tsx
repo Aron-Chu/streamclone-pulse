@@ -1,6 +1,7 @@
 /**
  * Past the Hub's 3-minute live rule, every "live" line names its time instead (14 Dec, call 4A):
- * Busiest's line, Where chat is and the Channels count. The header's scope line is in hubV5ScopeWords.
+ * Busiest's line, Where chat is and the Channels count. The header's scope line, "Coverage varies by channel" since master's
+ * 15 Dec wording, names no count and no "live", so it needs no time.
  */
 import { cleanup, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
@@ -39,7 +40,6 @@ function row(login: string, perMin: number): HubLiveChannel {
       currentWindow: { start: END - 5 * MIN, end: END, expectedMinutes: 5, measuredMinutes: 5, coveragePct: 100 },
       baselineWindow: null,
       baselineMeasuredMinutes: 40,
-      evidence: null,
       chat: { state: 'ready', currentPerMin: perMin, baselinePerMin: perMin, multiplier: 1, baselineMeasuredMinutes: 40 },
       emotes: null,
     },
@@ -62,20 +62,20 @@ describe('stale Hub words (call 4A)', () => {
   it('Where chat is names the minute and drops "live"', () => {
     const games = whereChatIs(LIVE, 10)
     render(<MemoryRouter><HubV5Rack games={games} game={null} onGame={() => {}} art={new Map()} avatars={new Map()} staleAt="4:40 PM" /></MemoryRouter>)
-    expect(screen.getByText('share of chat in the top 500 channels · 5 min to 4:40 PM')).toBeTruthy()
+    expect(screen.getByText('share of chat across the channels shown · 5 min to 4:40 PM')).toBeTruthy()
     cleanup()
     render(<MemoryRouter><HubV5Rack games={games} game={null} onGame={() => {}} art={new Map()} avatars={new Map()} /></MemoryRouter>)
-    expect(screen.getByText('share of chat in the top 500 live channels · last 5 min')).toBeTruthy()
+    expect(screen.getByText('share of chat across the live channels shown · last 5 min')).toBeTruthy()
   })
 
   it('the Channels count says "as of", and a saved copy keeps its own time', () => {
     const count = (props: { staleAt?: string; savedAt?: number | null }) => render(<MemoryRouter>
       <HubV5Channels live={LIVE} poolSize={500} nowMs={END + 7 * 60 * MIN} game={null} onClearGame={() => {}} {...props} />
     </MemoryRouter>).container.querySelector('[data-hv5-channel-count]')!.textContent
-    expect(count({ staleAt: '4:40 PM' })).toBe('Showing 3 of 500 as of 4:40 PM')
+    expect(count({ staleAt: '4:40 PM' })).toBe('Showing 3 as of 4:40 PM')
     cleanup()
-    expect(count({})).toBe('Showing 3 of 500 live')
+    expect(count({})).toBe('Showing 3 live')
     cleanup()
-    expect(count({ staleAt: '4:40 PM', savedAt: END })).toMatch(/^Showing 3 of 500 live at 4:40\sPM$/)
+    expect(count({ staleAt: '4:40 PM', savedAt: END })).toMatch(/^Showing 3 live at 4:40\sPM$/)
   })
 })

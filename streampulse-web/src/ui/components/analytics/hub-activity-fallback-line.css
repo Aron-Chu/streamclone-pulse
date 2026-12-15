@@ -1,7 +1,6 @@
 /*
  * The one plain line under the hub activity header (10-30): the portal's 30m
- * stand-in (IRC-10 fix) or the backend's live-pool fallback (IRC-2 pick A,
- * candidate). Same size and colour as the hub's other meta text.
+ * stand-in or the shorter history supplied by the backend. Same size and colour as the hub's other meta text.
  */
 .hub-act-fallback-line {
   margin: 2px 0 8px;

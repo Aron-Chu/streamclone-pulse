@@ -3,6 +3,7 @@ import { SLOW_READ_TIMEOUT_MS } from './portalTimeouts'
 import { measurementTimeMs } from '@streampulse/pulse-core'
 import { absolutizeEmoteAssetUrl } from './emoteAssetUrl'
 import {
+  evidenceChatAvailable,
   normalizeLiveWireMomentComparison,
   type LiveWireMomentComparison,
 } from './liveWire'
@@ -16,7 +17,7 @@ export type NewsroomLifecycle = 'developing' | 'confirmed' | 'cooling' | 'resolv
 export type NewsroomResolvedReason = 'quiet_30m' | 'stream_ended' | 'administrative'
 export type NewsroomSignal = 'chat' | 'emotes' | 'mixed'
 export type NewsroomUpdateKind = 'signal' | 'lifecycle' | 'correction'
-export type NewsroomRollupChatSource = 'live' | 'irc'
+export type NewsroomRollupChatSource = 'live'
 export type NewsroomRollupSourceConfidence = 'verified' | 'live'
 export type NewsroomExternalSourceName = 'twitch_clip' | 'reddit' | 'x' | 'youtube' | 'news'
 
@@ -34,13 +35,12 @@ export interface NewsroomExternalSource {
 }
 
 export interface NewsroomEvidence {
-  ircBound: boolean
+  chatAvailable: boolean
   eventRollupAvailable: boolean
   /** Omitted false values from the Go contract normalize to false. */
   streamIdentityMatched: boolean
   rollupChatSource?: NewsroomRollupChatSource
   rollupSourceConfidence?: NewsroomRollupSourceConfidence
-  rollupSourceDetail?: string
   metadataStreamMatched: boolean
   /** Unix milliseconds. */
   metadataSampledAt?: number
@@ -254,33 +254,34 @@ function normalizeNewsroomEvidence(value: unknown): NewsroomEvidence | null {
   const row = record(value)
   if (!row) return null
   const streamIdentityMatched = row.streamIdentityMatched == null ? false : row.streamIdentityMatched
+  // Backend master still sends ircBound and rollupChatSource 'irc' until backend
+  // PR 295 deploys (chatAvailable, 'live'). Remove after.
+  const chatAvailable = evidenceChatAvailable(row)
   const rollupChatSource = row.rollupChatSource == null
     ? undefined
-    : enumValue(row.rollupChatSource, ['live', 'irc'] as const)
+    : enumValue(row.rollupChatSource === 'irc' ? 'live' : row.rollupChatSource, ['live'] as const)
   const rollupSourceConfidence = row.rollupSourceConfidence == null
     ? undefined
     : enumValue(row.rollupSourceConfidence, ['verified', 'live'] as const)
-  const rollupSourceDetail = optionalText(row.rollupSourceDetail)
   const metadataSampledAt = row.metadataSampledAt == null ? undefined : nonNegative(row.metadataSampledAt)
   const baselineMeasuredMinutes = integer(row.baselineMeasuredMinutes)
   const baselineExpectedMinutes = integer(row.baselineExpectedMinutes)
   const baselineCoveragePct = nonNegative(row.baselineCoveragePct)
   if (
-    typeof row.ircBound !== 'boolean' || typeof row.eventRollupAvailable !== 'boolean' ||
+    typeof chatAvailable !== 'boolean' || typeof row.eventRollupAvailable !== 'boolean' ||
     typeof streamIdentityMatched !== 'boolean' || typeof row.metadataStreamMatched !== 'boolean' ||
-    rollupChatSource === null || rollupSourceConfidence === null || rollupSourceDetail === null ||
+    rollupChatSource === null || rollupSourceConfidence === null ||
     metadataSampledAt === null || (metadataSampledAt !== undefined && metadataSampledAt < 1_000_000_000_000) ||
     baselineMeasuredMinutes == null || baselineExpectedMinutes == null || baselineMeasuredMinutes > baselineExpectedMinutes ||
     baselineCoveragePct == null || baselineCoveragePct > 100 ||
     (row.eventRollupAvailable && (!rollupChatSource || !rollupSourceConfidence))
   ) return null
   return {
-    ircBound: row.ircBound,
+    chatAvailable,
     eventRollupAvailable: row.eventRollupAvailable,
     streamIdentityMatched,
     rollupChatSource,
     rollupSourceConfidence,
-    rollupSourceDetail,
     metadataStreamMatched: row.metadataStreamMatched,
     metadataSampledAt,
     baselineMeasuredMinutes,
@@ -291,9 +292,9 @@ function normalizeNewsroomEvidence(value: unknown): NewsroomEvidence | null {
 
 function sameNewsroomEvidence(left: NewsroomEvidence, right: NewsroomEvidence): boolean {
   return (
-    left.ircBound === right.ircBound && left.eventRollupAvailable === right.eventRollupAvailable &&
+    left.chatAvailable === right.chatAvailable && left.eventRollupAvailable === right.eventRollupAvailable &&
     left.streamIdentityMatched === right.streamIdentityMatched && left.rollupChatSource === right.rollupChatSource &&
-    left.rollupSourceConfidence === right.rollupSourceConfidence && left.rollupSourceDetail === right.rollupSourceDetail &&
+    left.rollupSourceConfidence === right.rollupSourceConfidence &&
     left.metadataStreamMatched === right.metadataStreamMatched && left.metadataSampledAt === right.metadataSampledAt &&
     left.baselineMeasuredMinutes === right.baselineMeasuredMinutes &&
     left.baselineExpectedMinutes === right.baselineExpectedMinutes &&
@@ -307,7 +308,7 @@ function normalizeNewsroomComparison(value: unknown): NewsroomMomentComparison |
   const evidence = normalizeNewsroomEvidence(row?.evidence)
   if (!comparison || !evidence) return null
   if (
-    comparison.evidence.ircBound !== evidence.ircBound ||
+    comparison.evidence.chatAvailable !== evidence.chatAvailable ||
     comparison.evidence.eventRollupAvailable !== evidence.eventRollupAvailable ||
     comparison.evidence.baselineMeasuredMinutes !== evidence.baselineMeasuredMinutes ||
     comparison.evidence.baselineExpectedMinutes !== evidence.baselineExpectedMinutes ||

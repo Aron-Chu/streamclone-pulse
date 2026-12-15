@@ -81,10 +81,9 @@ export function followsMeta(set: Pick<HubFollowsSet, 'live'>, follows: Pick<Twit
 }
 
 /** The (i): one paragraph per line. The follows are matched in the live pool, sized as Channels sizes it. */
-export function followsTip(set: HubFollowsSet, follows: TwitchFollows, liveCount: number, poolSize: number): string {
-  const pool = poolSize > 0 ? `${formatHubInt(liveCount)} of the ~${formatHubInt(poolSize)} we track` : `${formatHubInt(liveCount)} channels`
+export function followsTip(set: HubFollowsSet, follows: TwitchFollows, _liveCount: number, _poolSize: number): string {
   const lines = [
-    `Channels you follow on Twitch that are in the live pool (${pool}). Your other follows can be live on Twitch too.`,
+    `These are channels you follow that appear on the Hub. Other channels you follow may also be live.`,
   ]
   if (set.basis === 'avg_35') {
     lines.push('Ranked like Busiest now: the 5-minute counts did not load, so by recent average chat per minute (up to the last 35 minutes). Channels without one show viewers and come after.')

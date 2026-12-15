@@ -4,6 +4,12 @@ import { chromium, expect } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
 
+const portal = process.env.WITHDRAWAL_PORTAL_URL || 'http://127.0.0.1:5173'
+const api = process.env.WITHDRAWAL_API_URL || 'http://127.0.0.1:8099'
+for (const origin of [portal, api]) {
+  const url = new URL(origin)
+  if (url.origin !== origin || url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || !url.port) throw new Error('Expected a loopback test origin.')
+}
 const output = process.env.WITHDRAWAL_PROOF_DIR
 if (!output) throw new Error('Set WITHDRAWAL_PROOF_DIR to a local proof folder.')
 fs.mkdirSync(output, { recursive: true })
@@ -11,6 +17,7 @@ const browser = await chromium.launch({ headless: true })
 const context = await browser.newContext({ viewport: { width: 390, height: 900 } })
 let posts = 0
 try {
+  await context.grantPermissions(['local-network-access'], { origin: portal })
   await context.route('**/*', route => {
     const url = new URL(route.request().url())
     if (url.hostname === 'challenges.cloudflare.com') return route.fulfill({ status: 200, contentType: 'text/javascript', body: `
@@ -22,6 +29,13 @@ try {
     return route.abort()
   })
   const page = await context.newPage()
+  // The Go test allocates an isolated port. Allow it only in this dev page.
+  await page.route(`${portal}/withdraw`, async route => {
+    const response = await route.fetch()
+    const body = (await response.text()).replace("connect-src 'self'", `connect-src 'self' ${api}`)
+    await route.fulfill({ response, body })
+  })
+  await page.addInitScript(origin => sessionStorage.setItem('sp.backendUrlOverride', origin), api)
   page.on('requestfailed', request => {
     const url = new URL(request.url())
     if (url.pathname.includes('withdrawals')) console.log('Local request failed:', request.method(), url.pathname, request.failure()?.errorText)
@@ -32,6 +46,7 @@ try {
   page.on('pageerror', error => console.log('Page error:', error.message))
   page.on('console', message => { if (message.type() === 'error') console.log('Browser error:', message.text()) })
   await page.route('**/v1/portal/supporter/withdrawals', async route => {
+    if (new URL(route.request().url()).origin !== api) return route.abort()
     if (route.request().method() !== 'POST') return route.continue()
     posts += 1
     if (posts === 1) {
@@ -43,9 +58,9 @@ try {
     }
     return route.continue()
   })
-  await page.goto('http://127.0.0.1:5173/withdraw')
-  const backend = await page.evaluate(async () => (await import('/src/lib/auth.ts')).DEFAULT_BACKEND_URL)
-  if (backend !== 'http://127.0.0.1:8099') throw new Error('The proof backend override is not active.')
+  await page.goto(`${portal}/withdraw`)
+  const backend = await page.evaluate(async () => (await import('/src/lib/apiClient.ts')).getBackendUrl())
+  if (backend !== api) throw new Error('The proof backend override is not active.')
   const probe = await page.evaluate(async () => {
     try { await (await import('/src/lib/apiClient.ts')).apiClient('/v1/portal/supporter/withdrawals', { method: 'GET', sensitive: true }) }
     catch (error) { return { status: error?.status, kind: error?.kind, message: error?.message } }
@@ -86,7 +101,7 @@ try {
   await page.screenshot({ path: path.join(output, 'received.png'), fullPage: true })
   // Desktop keyboard navigation reaches review without submitting a second case.
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('http://127.0.0.1:5173/withdraw')
+  await page.goto(`${portal}/withdraw`)
   await page.getByLabel('Your name (optional)').focus()
   await page.keyboard.type('Keyboard Buyer')
   await page.keyboard.press('Tab')

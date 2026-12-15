@@ -54,18 +54,7 @@ function cachedHub() {
       windowMinutes: 1440,
       channelCount: 4,
     },
-    corpusPipeline: {
-      topN: 500,
-      state: 'healthy',
-      generatedAt: '2026-10-05T12:00:00.000Z',
-      collectorActive: 10,
-      collectorMax: 50,
-      roster: {
-        live: 0, collectorTracking: 0, expectedCollectorRows: 0, liveCollectorDeficitRows: 0,
-        metadataOnly: 0, metadataStale: 0, admissionDisabled: 0, capacityBlocked: 0,
-        warming: 0, collecting: 0, viewerOnly: 0, zeroChatAfterAge: 0,
-      },
-    },
+    hasHubData: true,
   })
 }
 

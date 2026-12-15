@@ -522,7 +522,7 @@ export function peakActivityViewers(points: HubActivityPoint[], windowMinutes: n
   )
 }
 
-/** Peak tracked IRC chat/min after coarse-bucket normalization — matches chart tooltip chat. */
+/** Peak tracked chat/min after coarse-bucket normalization — matches chart tooltip chat. */
 export function peakActivityChatPerMin(points: HubActivityPoint[], windowMinutes: number): number {
   return chartActivityPoints(points, windowMinutes).reduce((max, point) => {
     if (point.hasChatRollup === false || isGapMarker(point)) return max
@@ -701,8 +701,7 @@ export function summarizeActivity(
   const coveragePct = expectedBuckets > 0 ? (pointCount / expectedBuckets) * 100 : 0
   const windowLabel = formatActivityWindowLabel(windowMinutes)
   const updatedSuffix = updatedAgo ? ` · updated ${updatedAgo}` : ''
-  const poolLabel = poolSize > 0 ? `${poolSize} channels in tracked pool` : 'tracked pool'
-  const footnote = `${pointCount}/${expectedBuckets} buckets · ~${bucket} min each · network rollups · ${poolLabel}${updatedSuffix}`
+  const footnote = `${pointCount}/${expectedBuckets} intervals · ~${bucket} min each · tracked channels${updatedSuffix}`
 
   return {
     pointCount,

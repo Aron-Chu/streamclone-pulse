@@ -1179,7 +1179,7 @@ export function paceHeat(a: Pick<HubEmoteAgg, 'c24' | 'c1h' | 'pace'>): PaceHeat
  * span, since its cut lands on interval edges (the 24h chip of a 7-day answer,
  * 23.8 h on 42-minute intervals, still reads "last 24 h"). While the backend
  * serves its live-pool fallback the line says the longer history is behind
- * instead (IRC-2 pick A's words), then the span.
+ * instead, then the span.
  */
 /**
  * The map's meta line. P6 (14 Dec), the Emotes page: "610 emotes appeared in a top-10 interval · sized by counted

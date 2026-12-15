@@ -13,7 +13,7 @@ function basePayload(overrides: Partial<PulsePayload> = {}): PulsePayload {
     login: 'testchan',
     isLive: true,
     tracking: true,
-    top500Eligible: true,
+    rosterEligible: true,
     startedAt: new Date(Date.now() - 30 * 60_000).toISOString(),
     coverageStartOffsetSeconds: 60,
     currentOffsetSeconds: 1800,
@@ -25,17 +25,16 @@ function basePayload(overrides: Partial<PulsePayload> = {}): PulsePayload {
   }
 }
 
-const hostedCap: ExtensionCoverageTierResponse = {
+const activeCoverage: ExtensionCoverageTierResponse = {
   login: 'testchan',
   coverageTier: COVERAGE_TIER_ACTIVE_LIVE,
-  hostedCap: { activeLimit: 250, activeCount: 120, activeAvailable: true },
 }
 
 describe('coverageTierStatusLabel', () => {
   it.each([
     ['active_live_coverage', true, 'Chat tracked'],
     ['warming', true, 'Warming'],
-    ['top500_metadata_only', false, 'Viewer counts only'],
+    ['viewer_only', false, 'Viewer counts only'],
     [undefined, true, 'Warming'],
     [undefined, false, 'Viewer counts only'],
   ] as const)('maps backend tier %s to canonical status copy', (tier, tracking, label) => {
@@ -54,7 +53,7 @@ describe('secondsSinceStreamStartAt', () => {
 describe('resolvePulseLiveAccess', () => {
   it('blocks roster channels outside top 500', () => {
     const result = resolvePulseLiveAccess({
-      payload: basePayload({ top500Eligible: false }),
+      payload: basePayload({ rosterEligible: false }),
       pageIsLive: true,
       hosted: true,
     })
@@ -67,7 +66,7 @@ describe('resolvePulseLiveAccess', () => {
         payload: basePayload(),
         pageIsLive: true,
         hosted: true,
-        coverageTier: hostedCap,
+        coverageTier: activeCoverage,
       })
       expect(result.state).toBe('full_live')
     })
@@ -78,8 +77,8 @@ describe('resolvePulseLiveAccess', () => {
         pageIsLive: true,
         hosted: true,
         coverageTier: {
-          ...hostedCap,
-          coverageTier: 'top500_metadata_only',
+          ...activeCoverage,
+          coverageTier: 'viewer_only',
         },
       })
       expect(result.state).toBe('not_tracked')
@@ -92,7 +91,7 @@ describe('resolvePulseLiveAccess', () => {
         sessionOpenedAtMs: Date.now(),
         pageIsLive: true,
         hosted: true,
-        coverageTier: hostedCap,
+        coverageTier: activeCoverage,
       })
       expect(result.state).toBe('full_live')
     })
@@ -103,8 +102,8 @@ describe('resolvePulseLiveAccess', () => {
         pageIsLive: true,
         hosted: true,
         coverageTier: {
-          ...hostedCap,
-          coverageTier: 'top500_metadata_only',
+          ...activeCoverage,
+          coverageTier: 'viewer_only',
         },
       })
       expect(result.state).toBe('not_tracked')
@@ -118,7 +117,7 @@ describe('resolvePulseLiveAccess', () => {
         payload: basePayload({ tracking: true, rollups: [] }),
         pageIsLive: true,
         hosted: true,
-        coverageTier: { ...hostedCap, coverageTier: 'warming' },
+        coverageTier: { ...activeCoverage, coverageTier: 'warming' },
       })
       expect(result.state).toBe('full_live')
     })
@@ -128,7 +127,7 @@ describe('resolvePulseLiveAccess', () => {
         payload: basePayload({ tracking: false }),
         pageIsLive: true,
         hosted: true,
-        coverageTier: { ...hostedCap, coverageTier: 'warming' },
+        coverageTier: { ...activeCoverage, coverageTier: 'warming' },
       })
       expect(result.state).toBe('not_tracked')
     })
@@ -168,17 +167,17 @@ describe('resolvePulseLiveAccess', () => {
       expect(result.state).toBe('late_session')
     })
 
-    it('shows not_irc_tracked when live but collector inactive', () => {
+    it('shows chat_unavailable when live but collector inactive', () => {
       const result = resolvePulseLiveAccess({
         payload: basePayload({ tracking: false, coverageStartOffsetSeconds: 0 }),
         pageIsLive: true,
         hosted: false,
         coverageTier: {
-          ...hostedCap,
-          coverageTier: 'top500_metadata_only',
+          ...activeCoverage,
+          coverageTier: 'viewer_only',
         },
       })
-      expect(result.state).toBe('not_irc_tracked')
+      expect(result.state).toBe('chat_unavailable')
     })
   })
 
@@ -216,7 +215,7 @@ describe('resolvePulseLiveAccess', () => {
       }),
       pageIsLive: true,
       hosted: true,
-      coverageTier: hostedCap,
+      coverageTier: activeCoverage,
     })
     expect(result.coverageStartOffsetSeconds).toBe(45 * 60)
     expect(result.state).toBe('full_live')

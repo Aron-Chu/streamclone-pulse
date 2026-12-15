@@ -34,7 +34,7 @@ describe('isOpenActivityBucket / dropTrailingOpenBucket', () => {
   })
 
   it('treats omitted bucketComplete as open even when the period ended by clock', () => {
-    // End-of-bucket / clock-skew race: Helix tip with partial IRC must not stay on chart.
+    // End-of-bucket / clock-skew race: Helix tip with partial chat must not stay on chart.
     expect(
       isOpenActivityBucket(
         { t: completeStart, chat: 17_000, seventv: 0, emotes: 0, viewers: 600_000 },
@@ -54,7 +54,7 @@ describe('isOpenActivityBucket / dropTrailingOpenBucket', () => {
     expect(trimmed[0]?.t).toBe(completeStart)
   })
 
-  it('drops omitted-complete tip after period end (Helix / partial IRC dip)', () => {
+  it('drops omitted-complete tip after period end (Helix / partial chat dip)', () => {
     const tipStart = Date.parse('2026-07-04T10:00:00Z')
     const priorStart = tipStart - bucketMs
     const afterPeriodEnd = tipStart + bucketMs + 60_000
@@ -297,14 +297,14 @@ describe('chartActivityPoints', () => {
   it('keeps peak viewers consistent when recent Top-500 totals match across windows', () => {
     const nowMs = Date.parse('2026-07-04T10:31:00Z')
     const recentT = Date.parse('2026-07-04T10:29:00Z')
-    const top500Viewers = 454_195
-    const points30: HubActivityPoint[] = [{ t: recentT, chat: 4000, seventv: 400, viewers: top500Viewers, bucketComplete: true }]
+    const liveViewers = 454_195
+    const points30: HubActivityPoint[] = [{ t: recentT, chat: 4000, seventv: 400, viewers: liveViewers, bucketComplete: true }]
     const points60: HubActivityPoint[] = [
-      { t: recentT - 60_000, chat: 3800, seventv: 380, viewers: top500Viewers, bucketComplete: true },
-      { t: recentT, chat: 4000, seventv: 400, viewers: top500Viewers, bucketComplete: true },
+      { t: recentT - 60_000, chat: 3800, seventv: 380, viewers: liveViewers, bucketComplete: true },
+      { t: recentT, chat: 4000, seventv: 400, viewers: liveViewers, bucketComplete: true },
     ]
-    expect(peakActivityViewers(points30, 30)).toBe(top500Viewers)
-    expect(peakActivityViewers(points60, 60)).toBe(top500Viewers)
+    expect(peakActivityViewers(points30, 30)).toBe(liveViewers)
+    expect(peakActivityViewers(points60, 60)).toBe(liveViewers)
   })
 
   it('never replaces a historical viewer observation with the live-pool KPI', () => {
@@ -448,14 +448,14 @@ describe('resolveChartBucketSelection', () => {
 })
 
 describe('summarizeActivity', () => {
-  it('footnote distinguishes network rollups from live pool size', () => {
+  it('footnote describes the chart intervals and coverage', () => {
     const summary = summarizeActivity(
       [{ t: Date.now(), chat: 10, seventv: 1, viewers: 1000 }],
       360,
       76,
     )
-    expect(summary.footnote).toContain('network rollups')
-    expect(summary.footnote).toContain('76 channels in tracked pool')
+    expect(summary.footnote).toContain('intervals')
+    expect(summary.footnote).toContain('tracked channels')
   })
 
   it('summarizes normalized buckets instead of duplicated coarse fallback rows', () => {
@@ -475,7 +475,7 @@ describe('summarizeActivity', () => {
 
     expect(summary.expectedBuckets).toBe(240)
     expect(summary.pointCount).toBe(1)
-    expect(summary.footnote).toContain('1/240 buckets')
+    expect(summary.footnote).toContain('1/240 intervals')
   })
 
   // Live API shape: the 30m window ends at the open current minute, which is not
@@ -497,7 +497,7 @@ describe('summarizeActivity', () => {
     const summary = summarizeActivity(closedMinutes(29), 30, 500)
     expect(summary.missingBuckets).toBe(0)
     expect(summary.coveragePct).toBe(100)
-    expect(summary.footnote).toContain('29/29 buckets')
+    expect(summary.footnote).toContain('29/29 intervals')
   })
 
   it('does not count an incomplete current minute either', () => {
@@ -505,14 +505,14 @@ describe('summarizeActivity', () => {
     const open = { t: current, chat: 2, seventv: 0, viewers: 100, hasChatRollup: true, hasViewerRollup: true, bucketComplete: false }
     const summary = summarizeActivity([...closedMinutes(29), open], 30, 500)
     expect(summary.missingBuckets).toBe(0)
-    expect(summary.footnote).toContain('29/29 buckets')
+    expect(summary.footnote).toContain('29/29 intervals')
   })
 
   it('still reports a closed minute that is really missing', () => {
     const points = closedMinutes(29).filter((_, index) => index !== 10)
     const summary = summarizeActivity(points, 30, 500)
     expect(summary.missingBuckets).toBe(1)
-    expect(summary.footnote).toContain('28/29 buckets')
+    expect(summary.footnote).toContain('28/29 intervals')
   })
 })
 

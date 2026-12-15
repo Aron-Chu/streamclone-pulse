@@ -17,11 +17,11 @@ vi.mock('../src/generated/recap-page-list.json', () => ({ default: [
   { path: '/analytics/other/123', heading: 'Other stream recap' },
 ] }))
 
-function hero(poolSize: number, { waiting = false, live = [] as HubLiveChannel[], staleAt = undefined as string | undefined } = {}) {
+function hero(poolSize: number, { waiting = false, live = [] as HubLiveChannel[] } = {}) {
   return render(
     <HubV5SearchContext.Provider value={createHubV5SearchStore()}>
       <MemoryRouter>
-        <HubV5Hero live={live} poolSize={poolSize} points={[]} waiting={waiting} staleAt={staleAt} />
+        <HubV5Hero live={live} poolSize={poolSize} points={[]} waiting={waiting} />
       </MemoryRouter>
     </HubV5SearchContext.Provider>,
   )
@@ -47,16 +47,11 @@ describe('the hub’s coverage words (W1, 11-02)', () => {
     expect(field.getAttribute('placeholder')).toBe('Streamers or games')
   })
 
-  it('the hero: the Twitch channels we track, and the scope line with the real count', () => {
+  it('the hero: the Twitch channels we track, and the scope line', () => {
     const { container } = hero(500)
     expect(container.querySelector('.hv5-hero-sub')!.textContent).toBe('Chat, emotes and top moments for the Twitch channels we track, minute by minute.')
-    expect(container.querySelector('.hv5-scope')!.textContent).toBe('500 live channels tracked · not all of Twitch')
+    expect(container.querySelector('.hv5-scope')!.textContent).toBe('Coverage varies by channel')
     expect(container.textContent).not.toMatch(/we follow/i)
-  })
-
-  it('the hero: past the live rule the scope line names the minute, not "live" (call 4A)', () => {
-    const { container } = hero(1000, { staleAt: '4:39 PM' })
-    expect(container.querySelector('.hv5-scope')!.textContent).toBe('1,000 channels tracked as of 4:39 PM · not all of Twitch')
   })
 
   it('shows no scope line until the hub has told how many channels it follows', () => {
@@ -81,7 +76,7 @@ describe('the hub’s coverage words (W1, 11-02)', () => {
     const { container } = hero(500, { waiting: false, live })
     expect(container.querySelector('[data-wait]')).toBeNull()
     expect(container.querySelector('.hv5-hero-try')!.textContent).toContain('Caedrel')
-    expect(container.querySelector('.hv5-scope')!.textContent).toBe('500 live channels tracked · not all of Twitch')
+    expect(container.querySelector('.hv5-scope')!.textContent).toBe('Coverage varies by channel')
   })
 
   it('How this is measured: we track the pool', () => {
@@ -93,7 +88,7 @@ describe('the hub’s coverage words (W1, 11-02)', () => {
         <HubActivityPanelV5 hub={hub} activitySummary={summarizeActivity([], 30, 0)} suggestions={[]} loading={false} measuredTarget={target} />
       </MemoryRouter>,
     )
-    expect(target.querySelector('[data-testid="hub-v5-measured-notes"] li')!.textContent).toBe('We track 500 live Twitch channels, not all of Twitch.')
+    expect(target.querySelector('[data-testid="hub-v5-measured-notes"] li')!.textContent).toBe('The Hub covers a selection of live Twitch channels.')
     target.remove()
   })
 })

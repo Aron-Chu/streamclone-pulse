@@ -103,9 +103,9 @@ export interface HubV5ChannelsProps {
   unavailable?: boolean
   /** The first hub reply has not landed: no count and no empty line yet. */
   loading?: boolean
-  /** When the saved copy on screen was saved (S1, 10-28): the live count gives its time, "212 of 500 live at 10:50 AM". */
+  /** When the saved copy on screen was saved (S1, 10-28): the live count includes the time. */
   savedAt?: number | null
-  /** The live numbers are past the 3-minute rule (14 Dec, call 4A): the count names their minute, "212 of 500 as of 4:39 PM". */
+  /** The live numbers are past the 3-minute rule (14 Dec, call 4A): the count names their minute, "Showing 212 as of 4:39 PM". */
   staleAt?: string
   /** The page's clock, for the saved time's day. */
   nowMs?: number
@@ -297,7 +297,7 @@ export const HubV5Channels = forwardRef<HTMLElement, HubV5ChannelsProps>(functio
   const countLabel = (unavailable || loading) && !live.length ? ''
     : game || q
     ? `${formatHubInt(rows.length)} ${rows.length === 1 ? 'channel' : 'channels'}`
-    : `Showing ${formatHubInt(live.length)} of ${formatHubInt(poolSize)}${savedAt == null && staleAt ? ` as of ${staleAt}` : ` live${savedAt != null ? ` ${hubSavedAt(savedAt, nowMs ?? Date.now())}` : ''}`}`
+    : `Showing ${formatHubInt(live.length)}${savedAt == null && staleAt ? ` as of ${staleAt}` : ` live${savedAt != null ? ` ${hubSavedAt(savedAt, nowMs ?? Date.now())}` : ''}`}`
 
   return (
     <section

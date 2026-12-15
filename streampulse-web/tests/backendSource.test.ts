@@ -45,7 +45,7 @@ describe('backendSource', () => {
   })
 
   it('documents local dev divergence copy', () => {
-    expect(localBackendDevCaption()).toContain('api.streampulse.stream')
+    expect(localBackendDevCaption()).toContain('may differ from the public site')
   })
 
   it('detects local dev URLs consistently with auth helper', () => {

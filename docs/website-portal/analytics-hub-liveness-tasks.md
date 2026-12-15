@@ -29,7 +29,7 @@
 The StreamPulse trust audit in `../../../twitch-7tv-clone/issues.md` does not block this liveness plan, but it adds guardrails that must be handled before the plan is considered done:
 
 - **P1-005 stats fallback:** canonical `/analytics` must show unmistakable degraded copy when `hub.loadSource === "stats-fallback"` or `hub.hubEndpointOk === false`. Existing fallback banner behavior on the older dashboard home route is not enough.
-- **P1-004 live wording:** movers/live rail copy must distinguish live roster/pool rows from actively IRC-collected tracked channels. Do not use the new animation to make roster-live or metadata-only rows look more authoritative than they are.
+- **P1-004 live wording:** Distinguish channels that are live from those with recent chat data.
 - **Live Wire source gating:** only `resolveLivePulseMoments(hub).source === "network"` may use live cadence copy, `NEW` badges, or GSAP enter animation. `featured_fallback`, `legacy_fallback`, `empty`, cache-only, or stats-fallback data must render static/degraded copy.
 - **P2-015 hosted moments smoke:** final verification should include a hosted `/v1/public/hub/moments` response check so bucket/table/live moment rows do not silently fall back to stale or partially enriched data.
 - **P3-023 console warning:** fix the React `fetchPriority` warning before treating the honesty/parity e2e specs as clean signal.

@@ -23,7 +23,7 @@ async function installRecentHistory(page: Page, options: HistoryFixtureOptions =
     const url = new URL(route.request().url())
     if (url.pathname === '/v1/public/discovery/ranked/availability') {
       if (options.unavailable) return route.fulfill({ status: 503, json: { error: 'discovery_unavailable' } })
-      return route.fulfill({ json: { schemaVersion: 1, state: 'ready', scope: 'indexed_completed_public_irc_streams',
+      return route.fulfill({ json: { schemaVersion: 1, state: 'ready', scope: 'indexed_completed_public_streams',
         login: url.searchParams.get('login') || '', asOf, serverToday: today,
         certifiedFrom: firstDay, certifiedThroughExclusive: today, verifiedAt: asOf, certificateGeneration: 1,
         days: Array.from({ length: 30 }, (_, i) => {
@@ -51,14 +51,14 @@ async function installRecentHistory(page: Page, options: HistoryFixtureOptions =
         login: login || 'fixturealpha', displayName: login || 'Fixture Alpha', streamId: '910001',
         offsetSeconds: (i + 1) * 60, at: Date.parse(eventDay + 'T10:00:00Z') + i * DAY / 1440,
         label: 'Measured chat spike', category: 'Games', categorySource: 'measured_segment',
-        chatPerMin: 200 - i * 100, emotesPerMin: 45, source: 'stored_irc', revision: 1,
-        rank: i + 1, score: 200 - i * 100, rankingVersion: 'volume-observed-irc-v1',
-        scoreExplanation: 'Observed IRC chat/min', categoryMissing: false,
+        chatPerMin: 200 - i * 100, emotesPerMin: 45, source: 'recorded', revision: 1,
+        rank: i + 1, score: 200 - i * 100, rankingVersion: 'volume-observed-v1',
+        scoreExplanation: 'Observed chat/min', categoryMissing: false,
       }))
       return route.fulfill({ json: {
-        schemaVersion: 1, state: 'ready', scope: 'indexed_completed_public_irc_streams',
+        schemaVersion: 1, state: 'ready', scope: 'indexed_completed_public_streams',
         from, to, login, category, categoryMissing: false, sort: 'volume', asOf,
-        rankingVersion: 'volume-observed-irc-v1', items, nextCursor: null,
+        rankingVersion: 'volume-observed-v1', items, nextCursor: null,
         facets: [
           { category: 'Games', categoryMissing: false, count, artwork: null },
           ...(category === 'Other' ? [{ category: 'Other', categoryMissing: false, count: 0, artwork: null }] : []),

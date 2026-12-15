@@ -830,7 +830,7 @@ test.describe('extension mocked states', () => {
     await assertPulseShadowContains(extension.page, /Top moments2 min to go.*Opens after 5 minutes of chat\./)
     const shadowText = await pulseShadowText(extension.page)
     expect(shadowText).not.toMatch(/Not charted|Not tracked live/)
-    expect(shadowText).not.toMatch(/IRC pool|IRC chat|rollups are/)
+    expect(shadowText).not.toMatch(/\bIRC\b|rollups are/)
     assertNoUncaughtErrors(evidence)
   })
 

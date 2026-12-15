@@ -161,7 +161,7 @@ cannot be reconstructed from the available responses.
 
 Source trace found a distinct mismatch path: Recent used retained detector peak
 counts while Sessions used the comparison's current minute counts. Recent now
-uses those same comparison counts when event minute, IRC binding, and rollup
+uses those same comparison counts when the event minute, stream and chart
 evidence match and both rates are finite/nonnegative. Zero remains measured data;
 missing or mismatched evidence retains the detector snapshot. Measured evidence
 identifies this verified-minute scope. This fixes a reproduced adapter mismatch;
@@ -278,19 +278,9 @@ capture through the corrected Go merge yields a129.5K-896.1K axis with unchanged
 geometry. This is local captured-response verification, not a hosted release:
 the running Vite still consumes the deployed backend until an authorized release.
 
-Portal compatibility follow-up (2026-09-13): the shared public-hub normalizer now
-recognizes only `source=historical_projection` plus
-`projectionGeneration=hub_activity_scalar` with explicit roster snapshot coverage
-and contributor metadata. In that mixed timeline, viewer rows lacking all roster
-provenance become unavailable viewer samples, retaining chat/emotes and bucket
-identity. All-unknown legacy timelines, other generations, partial snapshots,
-measured zero and verified high peaks remain unchanged. A rejected peak timestamp
-is reconciled with retained observations before summaries/cards/chart consume them.
-The portal can therefore display the current hosted response correctly without
-deploying the backend fix or replacing its transport. Actual non-intercepted local
-browser verification at1440/390px returned240 six-minute buckets,235 roster samples,
-five incompatible viewer intervals and the129.5K-896.1K axis; both the card and
-chart summary reported807.6K. The backend correction remains pending release.
+When a viewer chart combines measurements from different audiences, leave gaps
+where counts would be misleading. Keep the chat and emote counts for those minutes.
+Use the remaining viewer samples to find the peak.
 
 Hover now uses a permanently reserved header readout with absolute interval time
 and unsmoothed measurements. It has no floating plot tooltip, does not resize the
@@ -318,7 +308,7 @@ ends disclose confirmation precision rather than claiming an exact end instant.
 Pool Wire continues to describe collection membership, never broadcast ends.
 Missing or disabled lifecycle serving leaves reactions available and labels
 stream events unavailable. Lifecycle cards link to exact stream analytics and
-have no reaction Save/Open moment actions. No new endpoint or collector is added.
+have no reaction Save/Open moment actions.
 
 Implementation is local; hosted lifecycle serving requires a backend release.
 Local regression coverage includes cancellation sharing, retry/backoff, cached
@@ -443,7 +433,7 @@ display order in Recent, stored-day results, Sessions and Saved; it is not a
 watchability rank or a global ordering. Navigation retains creator/day/month,
 filters and sort in the URL. Each selection performs the existing exact-source
 check and cancels obsolete detail work. No automatic preview, save, load-more,
-collection admission or clip publication is introduced.
+tracking request or clip publication is introduced.
 
 Controls stop at loaded boundaries without wrapping. An exact selected identity
 outside loaded matches stays readable, with both controls disabled; there is no
@@ -520,7 +510,7 @@ Year overview loads one bounded daily-summary response from
 `/v1/public/discovery/activity?year=YYYY[&login=...]`; it does not download a year
 of events. The existing global/creator scope remains separate from personal
 Saved. Day selection opens the matching month/day collection with unchanged exact
-moment identity and pagination. No billing, source lookup, collector or clip job
+moment identity and pagination. No billing, source lookup or clip job
 is triggered by reading a year.
 
 The heatmap uses24px cells, weekday/month axes, a discrete muted legend and the
@@ -665,7 +655,6 @@ This section supersedes the earlier Live Desk/Newsroom-first sidecar behavior be
 - Rows expose creator identity, measured event/time, activity bars, state-aware comparison/evidence, emotes and direct canonical/VOD actions. Older detections use a separate disclosure. Previously seen identities remain remembered within a bounded30-minute history; NEW badges are limited to healthy network updates. Missing profile images use the existing bounded identity cache, not per-row analytics requests.
 - Cards use flat site tokens with measured imagery and profile pictures. The shared rail must not clip content or introduce an independent scroll container. Newsroom retains Copy link, Analytics and Watch actions on detail.
 - A recoverable historical hub read failure may make one recent-window recovery read. It preserves live health and labels the requested versus served range explicitly; no 30-minute response is represented as complete 24-hour history. Auth failures and rate limiting cannot trigger recovery fan-out. Both reads failing retain a measured snapshot, or fall back to labeled aggregate stats on cold load.
-- No change to IRC capacity, deployed collectors, production data or ReplayForge activation is part of this UI repair.
 
 ## Previous Pulse Newsroom sidecar contract (2026-08; superseded where noted above)
 
@@ -701,7 +690,7 @@ Mobile order is chart, lead Live Desk story, bucket inspector only after explici
 - Story actions are three distinct, aligned destinations: Analytics, Watch live/VOD (or disabled Replay unavailable), and Copy link. Numeric breakout scores are absent from Newsroom.
 
 **Section roles (avoid duplication):**
-- **Hottest live** — activity-ranked live pool cards (shared `rankLiveChannelsByActivity` with chart inspector “Top live by activity”); viewers are secondary context
+- **Hottest live** — activity-ranked live channel cards (shared `rankLiveChannelsByActivity` with chart inspector “Top live by activity”); viewers are secondary context
 - **Live Desk / Pulse Newsroom** — clustered broadcast stories with a canonical timeline; Live Wire remains the compatibility fallback while Newsroom reads are unavailable
 - **Pool Wire** — compact lifecycle heartbeat in the command header (`POOL Stable` when quiet)
 - **Emote Market** — leaders / concentration / provider; breadth & rotation gated on backend market fields
@@ -747,7 +736,7 @@ Shared sidecar of network activity chart (300–360px only when its query contai
 - **Idle state is Live Desk**; hover or a locked bucket replaces it with the preview-only Activity Bucket Inspector. Never becomes a second Moment Inspector.
 - **Selected / preview bucket:** thin **1px full-panel outline** (not thick left bar).
 - Emote rank list may use `fill` to distribute rows; provider mix removed from rail.
-- Footer (default range): **Top live by activity** — live pool channels ranked by chat/emote rate.
+- Footer (default range): **Top live by activity** — live channels ranked by chat/emote rate.
 
 ### When a Pulse Moment is selected
 
@@ -838,7 +827,7 @@ Show on chart remain independent, and Show on chart requires a loaded bucket.
 Reviews opened from Live Wire or shared links retain an exact result-row focus
 target for Back when that detection exists in the loaded collection.
 
-Owner-approved follow-up replaces the older-detection expanding stack with at most five visible, date-labeled detections and a Moments workspace link. A quiet30-minute window must not hide all older results or imply collector failure. Preserve exact chart selection and review/focus holds.
+Owner-approved follow-up replaces the older-detection expanding stack with at most five visible, date-labeled detections and a Moments workspace link. A quiet30-minute window must not hide all older results or suggest a service outage. Preserve exact chart selection and review/focus holds.
 
 Moments uses the available width for results until selection; selected desktop detail can load the official Twitch VOD iframe only after a verified source mapping and an explicit click. No autoplay, source substitution, clip creation or ReplayForge job admission. Below Twitch's400px minimum player width retain the external VOD action. The iframe origin is allowlisted narrowly in the existing CSP; no script/connect wildcard is added. Actual media playback remains a separate acceptance check from mock iframe-URL tests.
 

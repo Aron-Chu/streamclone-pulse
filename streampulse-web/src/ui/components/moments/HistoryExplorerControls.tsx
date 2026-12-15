@@ -50,11 +50,11 @@ export function HistoryExplorerControls({ params, now, indexedRetentionStart, ce
         ? 'Certified calendar hidden for this unsupported selection. Open recent volume history to reset the filter.'
         : 'Certified calendar hidden until this ranking is verified again.'}</p>}
     <div className="moments-history__ranking">
-      <span className="moments-muted">Order: observed IRC chat/min</span>
+      <span className="moments-muted">Sorted by messages per minute</span>
       <span className="moments-muted">{day || (month ? `Month ${month} · date filter` : 'Recent date range')}{day ? <button type="button" aria-label="Clear day selection" title="Recent date range" onClick={() => onChange({ day: null, year: null, month: null })}><X size={16} /></button> : null}</span>
       <button type="button" data-keeps-selection disabled={loading} aria-label="Refresh rankings" title="Refresh rankings" onClick={onRefresh}><RefreshCw size={16} /></button>
     </div>
-    <p className="moments-muted">Observed IRC chat per detected moment’s minute · indexed completed broadcasts only</p>
+    <p className="moments-muted">Messages in the minute of each moment · completed streams with data only</p>
     <details className="moments-history__filters"><summary>Filters{creator || params.get('category') || params.get('categoryMissing') === 'true' ? ' · active' : ''}</summary>
       <div className="discovery-calendar__controls">
         <label>Creator<input aria-label="History creator" {...creatorDraft} maxLength={25} placeholder="All creators" /></label>

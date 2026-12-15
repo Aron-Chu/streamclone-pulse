@@ -67,7 +67,7 @@ describe('bounded public hub persistence', () => {
     try {
       vi.setSystemTime(1_800_000_000_000)
       const generatedAt = new Date().toISOString()
-      const hub = normalizePublicHub({ generatedAt, corpusPipeline: { generatedAt, state: 'healthy' } })
+      const hub = normalizePublicHub({ generatedAt, hasHubData: true })
       writePublicHubCache(origin, '24h', hub)
       writePublicHubCache(origin, '30m', hub, 'moments')
       expect(PUBLIC_HUB_CACHE_HUB_STALE_MS).toBe(6 * 60 * 60_000)
@@ -104,7 +104,7 @@ describe('bounded public hub persistence', () => {
     try {
       vi.setSystemTime(1_800_000_000_000)
       const generatedAt = new Date().toISOString()
-      writePublicHubCache(origin, window, normalizePublicHub({ generatedAt, corpusPipeline: { generatedAt, state: 'healthy' }, activity } as never))
+      writePublicHubCache(origin, window, normalizePublicHub({ generatedAt, hasHubData: true, activity } as never))
       vi.setSystemTime(1_800_000_000_000 + 9 * 60_000)
       expect(readPublicHubCache(origin, window)?.cachedAt).toBe(1_800_000_000_000)
       vi.setSystemTime(1_800_000_000_000 + 11 * 60_000)
@@ -133,7 +133,7 @@ describe('bounded public hub persistence', () => {
     }))
     const full = normalizePublicHub({
       generatedAt,
-      corpusPipeline: { generatedAt, state: 'healthy' },
+      hasHubData: true,
       activity: { windowMinutes: 30, channelCount: 1500, points: [{ t: Date.now() - 60_000, viewers: 1, chat: 1, emotes: 1 }] },
       liveChannels,
       topEmotes: [{ name: 'KEKW', count: 10, sharePct: 1 }],
@@ -157,7 +157,7 @@ describe('bounded public hub persistence', () => {
     const generatedAt = new Date().toISOString()
     const full = normalizePublicHub({
       generatedAt,
-      corpusPipeline: { generatedAt, state: 'healthy' },
+      hasHubData: true,
       liveChannels: [{ login: 'Featured', displayName: 'Featured', viewers: 5 }, { login: 'other', displayName: 'Other', viewers: 3 }],
       featuredSession: { login: 'featured', streamId: 's9' },
       moments: [{ login: 'featured', streamId: 's9', offsetSeconds: 120, label: 'Peak' }],
@@ -173,7 +173,7 @@ describe('bounded public hub persistence', () => {
     const generatedAt = new Date().toISOString()
     const full = normalizePublicHub({
       generatedAt,
-      corpusPipeline: { generatedAt, state: 'healthy' },
+      hasHubData: true,
       topEmotes: [{ name: 'KEKW', count: 10, sharePct: 1 }],
       topMovers: [{ login: 'riser', seventvPerMin: 5 }],
       livePulseMoments: [{ login: 'channel1', streamId: 's1', offsetSeconds: 60, at: Date.now(), score: 50, label: 'Chat spike' }],
@@ -185,6 +185,20 @@ describe('bounded public hub persistence', () => {
     expect(cached.livePulseMoments).toEqual([])
   })
 
+  it('keeps live counts when only public coverage is available', () => {
+    const generatedAt = new Date().toISOString()
+    const snapshot = normalizePublicHub({ generatedAt })
+    const hub = normalizePublicHub({
+      ...snapshot,
+      hasHubData: undefined,
+      coverage: { ...snapshot.coverage, state: 'operational', databaseOk: true, liveChannels: 7 },
+    })
+    writePublicHubCache(origin, '30m', hub)
+    const cached = readPublicHubCache(origin, '30m')?.data
+    expect(cached?.coverage.liveChannels).toBe(7)
+    expect(cached?.coverage.state).toBe('operational')
+  })
+
   it('does not resurrect a normalized stats fallback as a healthy hub read', () => {
     const generatedAt = new Date().toISOString()
     const statsFallback = normalizePublicHub({ generatedAt, corpus: {
@@ -193,9 +207,9 @@ describe('bounded public hub persistence', () => {
     writePublicHubCache(origin, '30m', statsFallback)
     expect(readPublicHubCache(origin, '30m')).toBeNull()
 
-    const fullHub = normalizePublicHub({ generatedAt, corpusPipeline: { generatedAt, state: 'healthy' } })
+    const fullHub = normalizePublicHub({ generatedAt, hasHubData: true })
     writePublicHubCache(origin, '30m', fullHub)
-    expect(readPublicHubCache(origin, '30m')?.data.corpusPipeline.available).toBe(true)
+    expect(readPublicHubCache(origin, '30m')?.data.hasHubData).toBe(true)
   })
 })
 
@@ -222,7 +236,7 @@ function fullSizeHub(rows = 500, end = Math.floor(Date.now() / (6 * 60_000)) * 6
   return normalizePublicHub({
     generatedAt,
     poolSize: 500,
-    corpusPipeline: { generatedAt, state: 'healthy' },
+    hasHubData: true,
     activity: {
       windowMinutes: 1440,
       bucketMinutes: 6,
@@ -271,7 +285,7 @@ function fullSizeHub(rows = 500, end = Math.floor(Date.now() / (6 * 60_000)) * 6
           reason: i % 20 === 0 ? 'baseline_coverage_low' : undefined,
           currentWindow: { start: end - 300_000, end, expectedMinutes: 5, measuredMinutes: 5, coveragePct: 100 },
           baselineWindow: { start: end - 7_560_000, end: end - 300_000, expectedMinutes: 121, measuredMinutes: 120, coveragePct: 99.2 },
-          evidence: { ircBound: true, chatObservedLast5m: true, rollupAvailable: true, metadataAgeSeconds: 90 },
+
           chat: metricRow(chat, i % 11 === 0 ? null : 0.6 + (i % 8) * 0.35),
           emotes: metricRow(Math.round(chat / 4), 1.1),
         },
@@ -481,9 +495,9 @@ describe('compact full-hub snapshot (plan §2.6)', () => {
     vi.useFakeTimers()
     try {
       vi.setSystemTime(1_800_000_000_000)
-      writePublicHubCache(origin, '30m', normalizePublicHub({ generatedAt: 'a', corpusPipeline: { generatedAt: 'a', state: 'healthy' } }))
+      writePublicHubCache(origin, '30m', normalizePublicHub({ generatedAt: 'a', hasHubData: true }))
       vi.setSystemTime(1_800_000_060_000)
-      writePublicHubCache(origin, '7d', normalizePublicHub({ generatedAt: 'b', corpusPipeline: { generatedAt: 'b', state: 'healthy' } }))
+      writePublicHubCache(origin, '7d', normalizePublicHub({ generatedAt: 'b', hasHubData: true }))
       vi.setSystemTime(1_800_000_120_000)
       const parse = vi.spyOn(JSON, 'parse')
       writePublicHubCache(origin, '24h', fullSizeHub())
@@ -501,7 +515,7 @@ describe('compact full-hub snapshot (plan §2.6)', () => {
     const generatedAt = new Date().toISOString()
     const hub = normalizePublicHub({
       generatedAt,
-      corpusPipeline: { generatedAt, state: 'healthy' },
+      hasHubData: true,
       liveChannels: [{ login: 'one', viewers: 5, chatPerMin: 3 }, { login: 'two', viewers: 4, chatPerMin: 2 }],
     } as never)
     writePublicHubCache(origin, '24h', hub)
@@ -562,7 +576,6 @@ describe.skipIf(!capture)('production hub capture', () => {
     const bytes = capture!.length
     const raw = JSON.parse(capture!.toString('utf8'))
     raw.generatedAt = new Date().toISOString()
-    if (raw.corpusPipeline) raw.corpusPipeline.generatedAt = raw.generatedAt
 
     let started = performance.now()
     const hub = normalizePublicHub(raw)

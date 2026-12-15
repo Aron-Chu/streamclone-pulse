@@ -178,7 +178,6 @@ export function vodPulseToChannelPayload(vod: ExtensionVodPulseResponse, fallbac
       emoteSync: vod.emoteSync,
       helixEnabled: vod.helixEnabled,
       rosterEligible: vod.rosterEligible,
-      top500Eligible: vod.top500Eligible,
     }
   }
 
@@ -226,7 +225,6 @@ export function vodPulseToChannelPayload(vod: ExtensionVodPulseResponse, fallbac
     topEmotes: vod.topEmotes,
     games: vod.games,
     rosterEligible: true,
-    top500Eligible: true,
   }
 }
 

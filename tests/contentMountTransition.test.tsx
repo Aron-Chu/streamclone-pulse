@@ -32,7 +32,6 @@ const CHANNEL: TwitchPageContext = { kind: 'channel', login: 'fixturechan', vodI
 const ACTIVE_TIER = {
   login: 'fixturechan',
   coverageTier: 'active_live_coverage',
-  hostedCap: { activeCount: 120, activeLimit: 250 },
 } as unknown as ExtensionCoverageTierResponse
 
 function shellText(): string {
@@ -56,7 +55,6 @@ function makeLivePayload(currentOffsetSeconds: number, lastChatCount: number): P
     startedAt,
     currentOffsetSeconds,
     coverageStartOffsetSeconds: 0,
-    top500Eligible: true,
     rosterEligible: true,
     rollups: Array.from({ length: 12 }, (_, index) => ({
       offsetSeconds: currentOffsetSeconds - (12 - index) * 60,

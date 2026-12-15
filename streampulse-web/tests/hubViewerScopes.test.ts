@@ -52,7 +52,7 @@ function hubFixture() {
       servedWindowMinutes: 1440,
       availableWindowMinutes: 1440,
       source: 'historical_projection',
-      projectionGeneration: 'hub_activity_scalar',
+      viewerSnapshots: true,
       channelCount: 999,
       points,
       livePoolViewerSum: 1_000_000 + 490 * 1_700,

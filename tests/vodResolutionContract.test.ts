@@ -34,10 +34,9 @@ const liveResponse = (): LiveDvrExtensionVodPulseResponse => ({
     hasGaps: true,
     canBackfill: false,
     missingRanges: [{ fromOffsetSeconds: 0, toOffsetSeconds: 120 }],
-    message: 'Live IRC is available from 03:00.',
+    message: 'Live chat is available from 03:00.',
   },
   rosterEligible: true,
-  top500Eligible: true,
 })
 
 function responseForHttp(overrides: Record<string, unknown> = {}): Record<string, unknown> {
