@@ -1,10 +1,10 @@
 /**
  * Round 2 shared sample data: the home demo's made-up stream (streampulse_demo, a ginger cat streaming itself from a
- * store shelf, 3:00:00 long, 9,381 messages, as in the 0.3.0 panel pictures). Every figure here is sample data.
+ * store shelf, 3:00:00 long, 9,381 messages, as in the 0.3.1 panel pictures). Every figure here is sample data.
  *
  * The four moments are Aron's (12 Dec): 0:02:00 the cat finds the cans (curiosity), 1:12:00 it nearly knocks them
  * over (suspense), 1:37:00 the whole pyramid comes down (chat explodes), 2:58:00 it stares into the camera (laughter).
- * The 1:37:00 moment carries the exact figures of the 0.3.0 panel picture (209 chat/min, 89 emotes/min, 1,679
+ * The 1:37:00 moment carries the exact figures of the 0.3.1 panel picture (209 chat/min, 89 emotes/min, 1,679
  * viewers, pulseHype 33, lolWave 22, ggClap 11). The others are authored to match it in scale.
  *
  * Every direction imports this file, so the clips, the chat, the counts and the timeline agree everywhere.

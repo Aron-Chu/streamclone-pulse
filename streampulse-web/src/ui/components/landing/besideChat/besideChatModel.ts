@@ -108,21 +108,22 @@ export function camFor(beat: Beat, phone = false): Cam {
   return beat >= 1 && beat <= 3 ? 'in' : 'out'
 }
 
-// CSS pixels in the 2× 0.3.0 fixture. The 990px base and 1336px open view stop above Top clips.
+// CSS pixels in the 2× 0.3.1 fixture. The 1000px base and 1348px open view stop above Top clips.
+// Step 2 starts at the chart's legend (0.3.1 puts the game row between the Spikes buttons and the chart).
 // Keep the selected row and Jump action clear of the bottom edge on the narrowest camera.
-export const SCROLL: readonly [number, number, number, number, number] = [0, 385, 594, 819, 819]
-const SCROLL_OUT_END = 1336 - 690
+export const SCROLL: readonly [number, number, number, number, number] = [0, 400, 604, 819, 819]
+const SCROLL_OUT_END = 1348 - 690
 
 /** The panel's scroll for a step under a camera pose. */
 export function scrollFor(beat: Beat, cam: Cam): number {
   return beat === 4 && cam === 'out' ? SCROLL_OUT_END : SCROLL[beat]
 }
-/** Where the pointer goes, in world px (the column's content starts at y 60), measured on the 0.3.0 pictures. */
+/** Where the pointer goes, in world px (the column's content starts at y 60), measured on the 0.3.1 pictures. */
 export const AT = {
   tab: [1173.5, 30],
-  spike: [1116.5, 60 + 601 - SCROLL[1]],
-  row: [1090, 60 + 901 - SCROLL[2]],
-  jump: [1032.9, 60 + 1175.1 - SCROLL[3]],
+  spike: [1116.5, 60 + 607 - SCROLL[1]],
+  row: [1090, 60 + 905 - SCROLL[2]],
+  jump: [1006.5, 60 + 1175.1 - SCROLL[3]],
   chat: [1100, 560],
 } as const
 

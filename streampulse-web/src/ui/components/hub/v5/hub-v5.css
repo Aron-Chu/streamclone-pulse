@@ -753,22 +753,22 @@
 .hv5-pr-chart, .hv5-pr-mom, .hv5-pr-card { opacity: 0; }
 .hv5-pr-mom { transform: translateY(60px); }
 .hv5-pr-card { transform: translateY(var(--hv5-pr-shift)); }
-/* The result strip sits 372px into the 517px card crop, with 1px cropped from each edge. */
+/* The result strip sits 372px into the 529px card crop, with 1px cropped from each edge. */
 .hub-v5 .hv5-mast .hv5-pr-card img.hv5-pr-result {
   position: absolute;
-  top: calc(372 / 517 * 100%);
+  top: calc(372 / 529 * 100%);
   left: calc(-100% / 338);
   width: calc(340 / 338 * 100%);
   opacity: 0;
 }
 .hub-v5 .hv5-mast .hv5-pr-stage[data-beat="4"] img.hv5-pr-result { opacity: 1; }
-/* Around the chat spike in the 0.3.0 chart. */
+/* Around the chat spike in the 0.3.1 chart (the picture starts at its legend). */
 .hv5-pr-hl {
   position: absolute;
   left: 48.4%;
-  top: 58.25%;
+  top: 56.9%;
   width: 7.1%;
-  height: 18.5%;
+  height: 19%;
   border-radius: 4px;
   transition: box-shadow 0.4s, background-color 0.4s;
 }

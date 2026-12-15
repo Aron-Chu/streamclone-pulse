@@ -651,8 +651,8 @@ export function LandingBesideChat() {
                 <div className="es-lines" ref={lines} />
               </div>
               <div className="es-panel" ref={panel}>
-                <img className="es-p-base" src={vodBase} alt="" width={340} height={990} decoding="async" />
-                <img className="es-p-card" src={vodCard} alt="" width={340} height={517} decoding="async" />
+                <img className="es-p-base" src={vodBase} alt="" width={340} height={1000} decoding="async" />
+                <img className="es-p-card" src={vodCard} alt="" width={340} height={529} decoding="async" />
                 <img className="es-p-jump" src={vodJumped} alt="" width={340} height={24} decoding="async" />
                 <span className="es-ring" />
               </div>

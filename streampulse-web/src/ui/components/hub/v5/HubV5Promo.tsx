@@ -4,7 +4,7 @@
  * spike, Top moments, open one and press Jump, the player lands just before it), at most twice
  * while half of it is on screen, then rests on the last. Hover plays it once more; reduced motion
  * and a hidden tab show the last beat still. The panel pictures are 2× captures of the real panel
- * (0.3.0 on a made-up replay); the stream is drawn sample art. One install button, for the
+ * (0.3.1 on a made-up replay); the stream is drawn sample art. One install button, for the
  * visitor's own browser.
  *
  * Phones (A, 11-02, a named change from 11-01's "panel alone" there only) get no install button but a compact card:
@@ -61,14 +61,14 @@ const FROM_S = 120
 const TO_S = 5815
 const LOOP_MS = 12200
 const MAX_LOOPS = 2
-/** The panel pictures are 338 px wide at 1×; the card's Jump button sits at (92, 357) on the 0.3.0 panel. */
+/** The panel pictures are 338 px wide at 1×; the card's Jump button sits at (65.5, 357) on the 0.3.1 panel. */
 const PANEL_W = 338
-const JUMP = { x: 92, y: 357 }
+const JUMP = { x: 65.5, y: 357 }
 
 /** The pictured player's clock, h:mm:ss through pulse-core (K1, 11-13). */
 const clock = (s: number) => formatMomentOffset(s)
 
-/** The original card's pictures (P2, 10-22): whole panel pieces (1A, 12-14) cut from the 0.3.0 scene captures, Top moments
+/** The original card's pictures (P2, 10-22): whole panel pieces (1A, 12-14) cut from the 0.3.1 scene captures, Top moments
  * first, as reduced motion keeps it. */
 const PANEL_FRAMES = [panelMoments, panelChart, panelCard] as const
 const PANEL_FRAME_MS = 4000
@@ -258,9 +258,9 @@ export const HubV5Promo = forwardRef<HTMLDivElement>(function HubV5Promo(_props,
       at(2600, () => {
         window.clearInterval(chatTimer)
         setBeat(1)
-        to(176 * k, 216 * k)
+        to(176 * k, 207 * k)
       })
-      at(5200, () => { setBeat(2); to(150 * k, 196 * k) })
+      at(5200, () => { setBeat(2); to(150 * k, 194 * k) })
       at(6900, click)
       at(7200, () => { setBeat(3); to(JUMP.x * k, JUMP.y * k - shift) })
       at(8900, click)
@@ -366,10 +366,10 @@ export const HubV5Promo = forwardRef<HTMLDivElement>(function HubV5Promo(_props,
           </div>
           <div className="hv5-pr-vp">
             <div className="hv5-pr-ly hv5-pr-chat"><div className="hv5-pr-lines" /></div>
-            <div className="hv5-pr-ly hv5-pr-chart"><img src={sceneChart} alt="" width={338} height={320} loading="lazy" decoding="async" /><span className="hv5-pr-hl" /></div>
-            <div className="hv5-pr-ly hv5-pr-mom"><img src={sceneMoments} alt="" width={338} height={285} loading="lazy" decoding="async" /></div>
+            <div className="hv5-pr-ly hv5-pr-chart"><img src={sceneChart} alt="" width={338} height={312} loading="lazy" decoding="async" /><span className="hv5-pr-hl" /></div>
+            <div className="hv5-pr-ly hv5-pr-mom"><img src={sceneMoments} alt="" width={338} height={289} loading="lazy" decoding="async" /></div>
             <div className="hv5-pr-ly hv5-pr-card">
-              <img src={sceneCard} alt="" width={338} height={517} loading="lazy" decoding="async" />
+              <img src={sceneCard} alt="" width={338} height={529} loading="lazy" decoding="async" />
               <img className="hv5-pr-result" src={jumpResult} alt="" width={340} height={24} loading="lazy" decoding="async" />
             </div>
           </div>

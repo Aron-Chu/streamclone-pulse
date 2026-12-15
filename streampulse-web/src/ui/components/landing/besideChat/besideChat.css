@@ -164,16 +164,16 @@
   left: 0;
   top: 0;
   width: 340px;
-  height: 1336px;
+  height: 1348px;
   opacity: 0;
   transition: opacity 0.35s ease, transform 0.85s cubic-bezier(0.3, 0.7, 0.2, 1);
   will-change: transform;
 }
 .es-panel img { position: absolute; left: 0; width: 340px; transition: opacity 0.35s ease; }
-/* 0.3.0 on the made-up replay: the whole panel with no card open, then step 4's view
+/* 0.3.1 on the made-up replay: the whole panel with no card open, then step 4's view
    of it with the card open, and the "Jumped" line from step 5, each at its place on the panel. */
-.es-p-base { top: 0; height: 990px; }
-.es-p-card { top: 819px; height: 517px; opacity: 0; }
+.es-p-base { top: 0; height: 1000px; }
+.es-p-card { top: 819px; height: 529px; opacity: 0; }
 .es-p-jump { top: 1191px; height: 24px; opacity: 0; }
 .es:not([data-beat='0']) .es-panel { opacity: 1; }
 .es:is([data-beat='3'], [data-beat='4']) .es-p-card { opacity: 1; }
@@ -181,7 +181,7 @@
 .es-ring {
   position: absolute;
   left: 158.5px;
-  top: 563px;
+  top: 569px;
   width: 36px;
   height: 76px;
   border-radius: 8px;
@@ -191,7 +191,7 @@
   transition: opacity 0.35s;
 }
 .es[data-beat='1'] .es-ring { opacity: 1; transition-delay: 0.5s; }
-/* 0.3.0's bottom bar: settings, Discord, saved moments and Analytics Hub. */
+/* 0.3.1's bottom bar: settings, GitHub, Discord, My Moments, Clip and Hub. */
 .es-settings { position: absolute; z-index: 2; left: 0; bottom: 0; width: 340px; height: 50px; opacity: 0; transition: opacity 0.35s; }
 .es:not([data-beat='0']) .es-settings { opacity: 1; }
 
