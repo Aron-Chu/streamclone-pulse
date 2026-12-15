@@ -51,12 +51,10 @@ function applyCors(request, response) {
  * UI mockups live in the control-plane artifacts directory, not in this repo, so
  * they never ship with the app. Served here purely so they can be clicked
  * through at a URL instead of over `file://`. Read-only, and path-escape is
- * rejected rather than normalised away.
+ * rejected rather than normalised away. Set SP_MOCKUP_DIR to the mockup
+ * folder; without it, /mockups/ answers 404.
  */
-const MOCKUP_ROOT = resolve(
-  process.env.SP_MOCKUP_DIR?.trim() ||
-    'C:/Users/Aron/streampulse-sdlc/artifacts/ui-audit-2026-09-11/mockups',
-)
+const MOCKUP_ROOT = process.env.SP_MOCKUP_DIR?.trim() ? resolve(process.env.SP_MOCKUP_DIR.trim()) : null
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -69,6 +67,10 @@ const MIME = {
 
 function serveMockup(response, pathname) {
   const relative = pathname.replace(/^\/mockups\/?/, '') || 'index.html'
+  if (!MOCKUP_ROOT) {
+    sendJson(response, 404, { error: 'fixture_mockups_not_configured', relative })
+    return
+  }
   const target = resolve(join(MOCKUP_ROOT, normalize(relative)))
   // Refuse anything that resolves outside the mockup directory.
   if (target !== MOCKUP_ROOT && !target.startsWith(MOCKUP_ROOT + sep)) {

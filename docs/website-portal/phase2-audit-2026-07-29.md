@@ -2,7 +2,7 @@
 
 **Date:** 2026-07-29
 **Scope:** Fable core review (B-01..B-10) + post-fix live findings (B-11, B-12) + B-13 closed
-**Working tree:** temp clone at `C:\Users\Aron\AppData\Local\Temp\streamclone-pulse-audit` (HEAD `72d2b81`)
+**Working tree:** a temporary clone (HEAD `72d2b81`)
 **Method:** static review of `HubActivityChart.tsx` + adjacent files, then live verification on `127.0.0.1:5173`
 
 ---

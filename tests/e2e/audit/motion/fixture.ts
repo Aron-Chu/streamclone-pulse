@@ -5,7 +5,7 @@ import { closeExtensionContext, launchExtensionContext, seedExtensionStorage, ty
 import { installMockApi, type ApiScenario, type MockApiController } from '../../helpers/mockApi.ts'
 import { installTwitchFixtures, type TwitchFixtureKind } from '../../helpers/mockTwitch.ts'
 
-export const OUT = 'C:/Users/Aron/streampulse-sdlc/artifacts/extension-polish-audit-20261126/motion'
+export const OUT = process.env.AUDIT_OUT?.trim() || path.resolve('test-results/audit/motion')
 export const BLOCKED: string[] = []
 
 export const test = base.extend<{

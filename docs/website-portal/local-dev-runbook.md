@@ -190,9 +190,9 @@ Notes:
 - Change the fixture in one place: `scripts/fixtures/discoveryFixture.mjs`, which the Playwright
   helper imports too, so what you browse is what CI asserts.
 - The shim also serves the UI mockups at **`http://127.0.0.1:8099/mockups/`** (read-only, path-escape
-  rejected). They live in `streampulse-sdlc/artifacts/ui-audit-2026-09-11/mockups/` — outside this
-  repo, so they never ship with the app — and are self-contained, so they also open over `file://`.
-  Override the directory with `SP_MOCKUP_DIR`.
+  rejected). The mockups are kept outside this repo, so they never ship with the app, and are
+  self-contained, so they also open over `file://`. Set `SP_MOCKUP_DIR` to their folder; without it,
+  `/mockups/` answers 404.
 
 ## What the code enforces
 
