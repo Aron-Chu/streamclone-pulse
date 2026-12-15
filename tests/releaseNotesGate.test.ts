@@ -158,6 +158,18 @@ describe('workflow wiring', () => {
     expect(release).toContain("compgen -G '*-ci-probe-not-for-upload*'")
   })
 
+  it('builds release artifacts with the Sign in with Twitch stage the owner typed', () => {
+    const release = read('.github/workflows/release-artifacts.yml')
+    expect(release).toMatch(/twitch_signin:\n\s+description: [^\n]+\n\s+required: true\n\s+type: string/)
+    const step = release.slice(release.indexOf('- name: Install and build store packages'))
+    expect(step.slice(0, 200)).toContain('PULSE_EXTENSION_TWITCH_SIGNIN: ${{ inputs.twitch_signin }}')
+    const check = step.indexOf('!= "off" && "${PULSE_EXTENSION_TWITCH_SIGNIN}" != "public"')
+    expect(check).toBeGreaterThan(-1)
+    expect(check).toBeLessThan(step.indexOf('npm run package:cws'))
+    expect(release).toContain('twitchSignInStage: process.env.TWITCH_SIGNIN')
+    expect(release).toContain('`twitch_signin_stage=${process.env.TWITCH_SIGNIN}`')
+  })
+
   it('checks release notes before building a store package', () => {
     const source = read('scripts/package-extension-target.mjs')
     expect(source.indexOf('preflightStoreReleaseNotes(target)')).toBeGreaterThan(-1)
