@@ -171,8 +171,8 @@ describe('Overlay While you were away', () => {
     expect(note()).toBeNull()
     await render({ onChatNoteChange, payload: back })
     expect(note()?.textContent).toContain('While you were away · 18 min')
-    // How many, then how long ago the biggest was; the emote is its picture, never its name.
-    expect(note()?.querySelector('.pulse-mini-moment-detail')?.textContent).toMatch(/^2 moments · biggest (about )?\d+m ago$/)
+    // Time of the biggest moment, then how many; the emote is its picture, never its name.
+    expect(note()?.querySelector('.pulse-mini-moment-detail')?.textContent).toMatch(/^(about )?\d+m ago · 2 moments$/)
     expect(node.querySelector('.pulse-awaycard-face img')?.getAttribute('alt')).toBe('OMEGALUL')
     expect(node.querySelector('.pulse-mini-dock-main')?.textContent).not.toMatch(/OMEGALUL|KEKW/)
     // With two, the card opens into them rather than into Pulse.
@@ -439,7 +439,7 @@ describe('the away card', () => {
     await card([moment(4380, 'OMEGALUL'), moment(3960, 'KEKW')], { onHeight })
     Object.defineProperty(node.querySelector('.pulse-awaycard'), 'offsetHeight', { configurable: true, value: 180 })
     sized?.()
-    expect(onHeight).toHaveBeenLastCalledWith(192)
+    expect(onHeight).toHaveBeenLastCalledWith(180 + 10 + 6)
   })
 })
 

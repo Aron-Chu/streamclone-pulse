@@ -2195,7 +2195,7 @@ function OverlayMain({
     // The mount docks the host where the mini dock sits only while the note
     // shows, so the note takes the kept panel's place there.
     return (
-      <section lang={uiLanguage()} className={shellClass} style={styles.miniHost} aria-label="StreamPulse note">
+      <section lang={uiLanguage()} className={shellClass} style={styles.miniHost} data-away-glass={panelGlass} aria-label="StreamPulse note">
         <AwayCardSlot
           note={away.note}
           nowOffset={payload?.currentOffsetSeconds}

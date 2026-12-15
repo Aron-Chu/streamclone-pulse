@@ -227,9 +227,18 @@ export function panelComponentCss(): string {
   .pulse-mini-note:has(+ .pulse-mini-note-link)::after { content: ' ·'; }
   /* While you were away (away card board ★E1): the card opens into its moments, biggest first, and each row plays its own. */
   /* As tall as its rows (flex: none), not the dock's share of the host's column: the mount sizes the host to it, at least the 72 px dock (60 + its 6 px margins). */
-  .pulse-awaycard { align-content: center; flex: none; flex-wrap: wrap; min-height: 60px; row-gap: 0; }
+  .pulse-shell[data-away-glass] { background: transparent !important; pointer-events: none; }
+  .pulse-awaycard { pointer-events: auto; align-content: center; flex: none; flex-wrap: wrap; min-height: 56px; margin: 10px 10px 6px; row-gap: 0; box-shadow: 0 4px 10px #0004; }
+  :host(:not([data-twitch-theme="light"])) .pulse-awaycard { background: #18181b; border-color: #ffffff26; }
+  @supports (backdrop-filter: blur(1px)) {
+    @media (prefers-reduced-transparency: no-preference) {
+      :host(:not([data-twitch-theme="light"])) [data-away-glass="true"] .pulse-awaycard { background: linear-gradient(125deg,#ffffff14,transparent 55%),#141419aa; backdrop-filter: blur(10px) saturate(1.75); box-shadow: inset 0 1px #ffffff40,0 4px 10px #0005; }
+    }
+  }
+  .pulse-awaycard .pulse-mini-moment :is(.pulse-mini-moment-label,.pulse-mini-moment-detail) { white-space: normal; overflow-wrap: anywhere; }
+  .pulse-awaycard .pulse-mini-moment .pulse-mini-moment-label { font-size: 11px; font-weight: 500; color: ${theme.textSecondary}; }
+  .pulse-awaycard .pulse-mini-moment .pulse-mini-moment-detail { font-size: 12px; font-weight: 700; color: ${theme.textPrimary}; }
   .pulse-awaycard .pulse-mini-moment { gap: 3px; }
-  .pulse-awaycard .pulse-mini-moment-detail { font-weight: 500; }
   .pulse-awaycard-open .pulse-mini-dock-main::after { display: none; }
   .pulse-awaycard .pulse-mini-moment-time { color: ${theme.textPrimary}; font-weight: 800; }
   .pulse-awaycard-face { align-items: center; background: ${theme.panelElevated}; border-radius: 8px; box-shadow: inset 0 0 0 1px ${theme.borderAccent}; display: inline-flex; flex-shrink: 0; height: 28px; justify-content: center; position: relative; width: 28px; }
