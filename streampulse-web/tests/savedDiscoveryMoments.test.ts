@@ -10,7 +10,7 @@ const comparison = {
     currentMeasuredMinutes: 1, currentExpectedMinutes: 1, baselineMeasuredMinutes: 9, baselineExpectedMinutes: 10, baselineCoveragePct: 90 },
   emotes: { state: 'ready' as const, currentPerMin: 80, baselinePerMin: 20, multiplier: 4,
     currentMeasuredMinutes: 1, currentExpectedMinutes: 1, baselineMeasuredMinutes: 9, baselineExpectedMinutes: 10, baselineCoveragePct: 90 },
-  evidence: { ircBound: true, eventRollupAvailable: true, baselineMeasuredMinutes: 9, baselineExpectedMinutes: 10, baselineCoveragePct: 90 },
+  evidence: { chatAvailable: true, eventRollupAvailable: true, baselineMeasuredMinutes: 9, baselineExpectedMinutes: 10, baselineCoveragePct: 90 },
 }
 describe('device shortlist', () => {
   beforeEach(() => { localStorage.clear(); vi.restoreAllMocks() })
@@ -152,4 +152,18 @@ describe('device shortlist', () => {
     expect(store.toggleSavedMoment(fromHubMoment({ ...moment, offsetSeconds: 40 })!)).toContain('session only')
     expect(localStorage.getItem(store.SAVED_MOMENTS_KEY)).toBe('new corruption')
   })
+})
+
+it('restores legacy v2 evidence and gives the current field precedence', () => {
+  const saved = savedMomentRecord(fromHubMoment({ ...moment, at: comparison.eventAt, comparison })!)
+  const restore = (fields: Record<string, unknown>) => parseSavedMoments(JSON.stringify({ version: 2, items: [
+    { ...saved, comparison: { ...comparison, evidence: { ...comparison.evidence, chatAvailable: undefined, ...fields } } },
+  ] }))[0]
+  const restored = restore({ ircBound: true })
+  expect(restored).toMatchObject({ measurementScope: 'verified_minute', comparison })
+  expect(savedMomentRecord(restored!).comparison?.evidence).not.toHaveProperty('ircBound')
+  expect(restore({ ircBound: false })?.comparison?.evidence.chatAvailable).toBe(false)
+  expect(restore({ ircBound: true, chatAvailable: false })?.comparison?.evidence.chatAvailable).toBe(false)
+  expect(restore({ ircBound: true, chatAvailable: null })?.comparison).toBeUndefined()
+  expect(restore({ ircBound: 'true' })?.comparison).toBeUndefined()
 })

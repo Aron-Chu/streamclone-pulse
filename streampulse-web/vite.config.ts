@@ -116,7 +116,8 @@ const plugins = [
 ]
 
 // Sentry Vite plugin must be last. Upload only when production DSN + auth + release are set.
-if (viteSentryDsn && sentryAuth && sentryRelease) {
+const uploadSourceMaps = Boolean(viteSentryDsn && sentryAuth && sentryRelease)
+if (uploadSourceMaps) {
   plugins.push(
     // Checks the in-memory bundle, before the Sentry plugin deletes the maps.
     sentrySourceMapGatePlugin(),
@@ -197,7 +198,7 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     manifest: true,
-    sourcemap: 'hidden',
+    sourcemap: uploadSourceMaps ? 'hidden' : false,
     rollupOptions: {
       output: {
         manualChunks(id) {

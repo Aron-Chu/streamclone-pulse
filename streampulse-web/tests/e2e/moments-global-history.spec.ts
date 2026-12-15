@@ -4,7 +4,7 @@ function availability(asOf: string, measured: (day: string) => boolean, login = 
   const serverToday = asOf.slice(0, 10)
   const start = Date.parse(serverToday) - 30 * 86400000
   const certifiedFrom = new Date(start).toISOString().slice(0, 10)
-  return { schemaVersion: 1, state: 'ready', scope: 'indexed_completed_public_irc_streams', login,
+  return { schemaVersion: 1, state: 'ready', scope: 'indexed_completed_public_streams', login,
     asOf, serverToday, certifiedFrom, certifiedThroughExclusive: serverToday, verifiedAt: asOf, certificateGeneration: 1,
     days: Array.from({ length: 30 }, (_, i) => { const day = new Date(start + i * 86400000).toISOString().slice(0, 10); const found = measured(day); return {
       day, state: found ? 'measured' : 'no_measurement', coverage: found ? 'partial' : 'none', streams: found ? 1 : 0,

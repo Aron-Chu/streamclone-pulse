@@ -8,9 +8,9 @@ import {
   mapHubPulseMoment,
   nearestMomentForOffset,
   resolveLivePulseMoments,
+  sourceLabelFromDetail,
 } from '../src/lib/figmaSessionAnalytics'
 import type { PublicHub } from '../src/lib/publicHub'
-import { hubCorpusPipelineFixture } from '../src/lib/publicHub'
 
 function samplePublicHub(): PublicHub {
   return {
@@ -25,35 +25,15 @@ function samplePublicHub(): PublicHub {
     },
     coverage: {
       liveChannels: 1,
-      trackingMax: 100,
-      backfillActive: 0,
-      backfillMax: 0,
-      syncActive: 0,
+
+
+
+
       emotesIndexed: 0,
       databaseOk: true,
       state: 'operational',
     },
-    corpusPipeline: hubCorpusPipelineFixture({
-      generatedAt: new Date().toISOString(),
-      state: 'healthy',
-      topN: 500,
-      collectorActive: 10,
-      collectorMax: 100,
-      roster: {
-        live: 1,
-        collectorTracking: 1,
-        expectedCollectorRows: 1,
-        liveCollectorDeficitRows: 0,
-        metadataOnly: 0,
-        metadataStale: 0,
-        admissionDisabled: 0,
-        capacityBlocked: 0,
-        warming: 0,
-        collecting: 1,
-        viewerOnly: 0,
-        zeroChatAfterAge: 0,
-      },
-    }),
+    hasHubData: true,
     activity: { points: [], windowMinutes: 60, channelCount: 0 },
     emoteIntel: {
       emotesPerMin: 0,
@@ -218,6 +198,23 @@ describe('resolveLivePulseMoments featured fallback banner', () => {
       topMoments: [{ offsetSeconds: 60, score: 80, label: 'Chat spike' }],
     }
     const result = resolveLivePulseMoments(hub)
-    expect(result.banner).toContain('No network IRC peaks in the tracking pool yet')
+    expect(result.banner).toContain('No chat peaks yet')
   })
+})
+
+it('shows viewer labels for known sources and a neutral fallback for unknown ones', () => {
+  expect(sourceLabelFromDetail([{ source: 'imported', state: 'ready' }])).toBe('Imported VOD')
+  expect(sourceLabelFromDetail([{ source: 'unknown', state: 'ready' }])).toBe('Tracked')
+})
+
+it('reads legacy session keys and badges without exposing provider labels', () => {
+  const row = (source: string, label?: string) => ({ source, label, state: 'ready' })
+  expect(sourceLabelFromDetail([row('gql')])).toBe('Imported VOD')
+  expect(sourceLabelFromDetail([row('ivr')])).toBe('Legacy')
+  expect(sourceLabelFromDetail(undefined, [row('live')])).toBe('Live')
+  expect(sourceLabelFromDetail([row('tracked')], [row('unknown', 'GQL Gold replay')])).toBe('Imported VOD')
+  expect(sourceLabelFromDetail(undefined, [row('unknown', 'Live IRC coverage')])).toBe('Live')
+  expect(sourceLabelFromDetail(undefined, [row('unknown', 'IVR archive')])).toBe('Legacy')
+  expect(sourceLabelFromDetail(undefined, [row('unknown', 'Mixed sources')])).toBe('Mixed')
+  expect(sourceLabelFromDetail([row('legacy')], [{ source: 'live', state: 'missing' }])).toBe('Legacy')
 })

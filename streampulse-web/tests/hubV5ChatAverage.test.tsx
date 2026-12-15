@@ -143,7 +143,7 @@ describe('the lists on the recent average (HUB-1 candidate, 10-30)', () => {
     const oneGame = channelRows(live, { q: '', game: 'Just Chatting', sort: 'viewers', dir: -1, basis: 'avg_35' })
     expect(oneGame.map((c) => c.login)).toEqual(['yuyuta0702', 'summit1g'])
     expect(channelsTip(live.length, 1000, 'avg_35')).toBe(
-      `Every channel in the live pool (${live.length} of the ~1,000 we track). The 5-minute counts did not load, so Chat/min and Emotes/min are each channel’s recent average: up to the last 35 minutes, counting only minutes with data and the current unfinished minute, so it can cover much less. vs avg has nothing to compare. `
+      `Live channels shown here (${live.length}). The 5-minute counts did not load, so Chat/min and Emotes/min are each channel’s recent average: up to the last 35 minutes, counting only minutes with data and the current unfinished minute, so it can cover much less. vs avg has nothing to compare. `
         + `${HUB_TREND_COVERS} `
         + 'A dash means not measured: viewers-only channels have no chat count. Click a channel to open its stream page, or the arrow beside it for its last 30 minutes.',
     )
@@ -178,7 +178,7 @@ describe('the sections on the recent average (HUB-1 candidate, 10-30)', () => {
 
   it('Where chat is says recent average', () => {
     const { container } = render(<MemoryRouter><HubV5Rack games={whereChatIs(live, 10, '24h')} game={null} onGame={() => {}} art={new Map()} avatars={new Map()} /></MemoryRouter>)
-    expect(screen.getByText('share of chat in the top 500 live channels · recent average')).toBeTruthy()
+    expect(screen.getByText('share of chat across the live channels shown · recent average')).toBeTruthy()
     expect(screen.queryByText(/last 5 min/)).toBeNull()
     expect(container.textContent).not.toMatch(FIXED_35)
   })

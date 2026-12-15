@@ -12,7 +12,7 @@ const row = { login: 'creator', streamId: 'stream1', offsetSeconds: 90, label: '
 
 describe('shared moment reaction presentation', () => {
   const at = Date.parse('2026-09-08T17:00:23Z')
-  const verified = { ...comparison, eventAt: at, evidence: { ircBound: true, eventRollupAvailable: true } } as LiveWireMomentComparison
+  const verified = { ...comparison, eventAt: at, evidence: { chatAvailable: true, eventRollupAvailable: true } } as LiveWireMomentComparison
   it('uses verified minute counts consistently when detector snapshots differ', () => {
     const recent = fromHubMoment({ ...row, at, chatPerMin: 355, emotesPerMin: 2570, comparison: verified })!
     const session = fromNewsroomUpdate({ id: 's', login: row.login, streamId: row.streamId } as NewsroomStory,

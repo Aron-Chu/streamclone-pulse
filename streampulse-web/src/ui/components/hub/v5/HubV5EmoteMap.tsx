@@ -859,7 +859,7 @@ export function HubV5EmoteMap({
   nowMs: number
   /** The window whose bucket grid the answer uses (30m on the live-pool fallback): G1 reads where it's used on it. No read without one. */
   intervalWindow?: HubApiWindow
-  /** "24-hour history is behind right now" while the backend serves its live-pool fallback (the chart's IRC-2 pick A words). */
+  /** "24-hour history is behind right now" while the backend serves its live-pool fallback. */
   historyBehind?: string | null
   /** The hub's top emotes: which are animated, so a 7TV still is asked for only those (A). */
   topEmotes?: readonly HubEmote[]

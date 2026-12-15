@@ -59,7 +59,7 @@ Hard guardrails:
 - Do not require Twitch OAuth for MVP.
 - Do not invent a second client scoring engine (pulse-core display fallbacks OK — see `../streampulse-sdlc/docs/guardrail-policy.md`).
 - Do not make the **default** live poll `?window=full` (user chart action only).
-- Do not open public unauthenticated collector admission for arbitrary channels.
+- Keep requests to start channel tracking restricted to authorized users.
 - Use backend peaks, coverage, sync, and backfill states as the source of truth.
 - Portal analytics must be sanitized **server-side** (`/v1/portal/analytics/*`), not by client-only stripping.
 - **One UI stack per surface** — delete or gate old analytics mounts before adding new ones. Run `cd streampulse-web && npm run check:analytics-overlap` before deploy (also in `build` / `pages:deploy:prod`). See [`.cursor/rules/analytics-no-duplicate-stack.mdc`](.cursor/rules/analytics-no-duplicate-stack.mdc).

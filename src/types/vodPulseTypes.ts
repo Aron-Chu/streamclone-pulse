@@ -119,7 +119,6 @@ export interface LiveDvrExtensionVodPulseResponse extends ExtensionVodPulseCommo
   emoteSync?: EmoteSyncSnapshot
   helixEnabled?: boolean
   rosterEligible?: boolean
-  top500Eligible?: boolean
   archiveValidation?: {
     source: string
     state: string

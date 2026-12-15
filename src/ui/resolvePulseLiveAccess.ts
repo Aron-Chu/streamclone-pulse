@@ -1,5 +1,5 @@
 import type { ExtensionCoverageTierResponse, PulsePayload } from '../shared/messages.ts'
-import { isPulseTop500Supported } from './pulseEligibility.ts'
+import { isPulseRosterEligible } from './pulseEligibility.ts'
 import { PULSE_STREAM_START_TOLERANCE_SEC } from './coverageStartHint.ts'
 
 export { PULSE_STREAM_START_TOLERANCE_SEC }
@@ -25,7 +25,7 @@ export type PulseLiveAccessState =
   | 'not_in_roster'
   | 'full_live'
   | 'not_tracked'
-  | 'not_irc_tracked'
+  | 'chat_unavailable'
   | 'late_session'
   | 'offline'
 
@@ -42,8 +42,6 @@ export interface PulseLiveAccessInput {
 export interface PulseLiveAccessResult {
   state: PulseLiveAccessState
   coverageStartOffsetSeconds: number
-  hostedActiveCount: number | null
-  hostedActiveLimit: number | null
 }
 
 function normalizeLogin(login: string): string {
@@ -90,7 +88,7 @@ function canShowFullLive(args: {
   sessionOpenedAtMs: number | null | undefined
 }): boolean {
   const { payload, alwaysTrackedLogins, sessionOpenedAtMs } = args
-  if (!payload.tracking || !isPulseTop500Supported(payload)) return false
+  if (!payload.tracking || !isPulseRosterEligible(payload)) return false
 
   // The backend has already validated the exact live stream and returned its
   // rollups. Missing pre-collection chat must not hide the live chart.
@@ -114,13 +112,10 @@ function canShowFullLive(args: {
 function baseResult(
   state: PulseLiveAccessState,
   coverageStartOffsetSeconds: number,
-  coverageTier: ExtensionCoverageTierResponse | null | undefined,
 ): PulseLiveAccessResult {
   return {
     state,
     coverageStartOffsetSeconds,
-    hostedActiveCount: coverageTier?.hostedCap?.activeCount ?? null,
-    hostedActiveLimit: coverageTier?.hostedCap?.activeLimit ?? null,
   }
 }
 
@@ -131,55 +126,55 @@ function resolveHostedPulseLiveAccess(input: PulseLiveAccessInput): PulseLiveAcc
     payload?.coverageStartOffsetSeconds ?? payload?.coverage?.coverageStartOffsetSeconds ?? 0,
   )
 
-  if (!payload || !isPulseTop500Supported(payload)) {
-    return baseResult('not_in_roster', coverageStartOffsetSeconds, coverageTier)
+  if (!payload || !isPulseRosterEligible(payload)) {
+    return baseResult('not_in_roster', coverageStartOffsetSeconds)
   }
 
   if (!isPulseLiveContext(payload, pageIsLive)) {
-    return baseResult('offline', coverageStartOffsetSeconds, coverageTier)
+    return baseResult('offline', coverageStartOffsetSeconds)
   }
 
   if (payload.mode === 'live_dvr' && payload.tracking) {
-    return baseResult('full_live', coverageStartOffsetSeconds, coverageTier)
+    return baseResult('full_live', coverageStartOffsetSeconds)
   }
 
   if (coverageTier?.coverageTier === COVERAGE_TIER_ACTIVE_LIVE && payload.tracking) {
-    return baseResult('full_live', coverageStartOffsetSeconds, coverageTier)
+    return baseResult('full_live', coverageStartOffsetSeconds)
   }
 
   // Warming: chat is being read but no minute is saved yet. Same live view as
   // an active channel (its warm-up card fills in), never the not-tracked card.
   if (coverageTier?.coverageTier === COVERAGE_TIER_WARMING && payload.tracking) {
-    return baseResult('full_live', coverageStartOffsetSeconds, coverageTier)
+    return baseResult('full_live', coverageStartOffsetSeconds)
   }
 
-  return baseResult('not_tracked', coverageStartOffsetSeconds, coverageTier)
+  return baseResult('not_tracked', coverageStartOffsetSeconds)
 }
 
 function resolveLocalPulseLiveAccess(input: PulseLiveAccessInput): PulseLiveAccessResult {
-  const { payload, coverageTier, alwaysTrackedLogins, sessionOpenedAtMs, pageIsLive = false } = input
+  const { payload, alwaysTrackedLogins, sessionOpenedAtMs, pageIsLive = false } = input
   const coverageStartOffsetSeconds = Math.max(
     0,
     payload?.coverageStartOffsetSeconds ?? payload?.coverage?.coverageStartOffsetSeconds ?? 0,
   )
 
-  if (!payload || !isPulseTop500Supported(payload)) {
-    return baseResult('not_in_roster', coverageStartOffsetSeconds, coverageTier)
+  if (!payload || !isPulseRosterEligible(payload)) {
+    return baseResult('not_in_roster', coverageStartOffsetSeconds)
   }
 
   if (!isPulseLiveContext(payload, pageIsLive)) {
-    return baseResult('offline', coverageStartOffsetSeconds, coverageTier)
+    return baseResult('offline', coverageStartOffsetSeconds)
   }
 
   if (canShowFullLive({ payload, alwaysTrackedLogins, sessionOpenedAtMs })) {
-    return baseResult('full_live', coverageStartOffsetSeconds, coverageTier)
+    return baseResult('full_live', coverageStartOffsetSeconds)
   }
 
   if (payload.tracking) {
-    return baseResult('late_session', coverageStartOffsetSeconds, coverageTier)
+    return baseResult('late_session', coverageStartOffsetSeconds)
   }
 
-  return baseResult('not_irc_tracked', coverageStartOffsetSeconds, coverageTier)
+  return baseResult('chat_unavailable', coverageStartOffsetSeconds)
 }
 
 export function resolvePulseLiveAccess(input: PulseLiveAccessInput): PulseLiveAccessResult {

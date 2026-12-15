@@ -111,7 +111,7 @@ import { keptGameAt } from './momentPicture.ts'
 import { discoverLiveVodIdFromDom } from '../content/twitchVodDiscovery.ts'
 import { SIDEBAR_COMPACT_WIDTH } from '../content/resolveOverlayHostVisibility.ts'
 import { effectivePulseIsLive, pulsePayloadForDisplay } from './effectivePulseLive.ts'
-import { isPulseTop500Supported } from './pulseEligibility.ts'
+import { isPulseRosterEligible } from './pulseEligibility.ts'
 import { PulseLiveUnavailablePanel } from './PulseLiveUnavailablePanel.tsx'
 import { PulseNotChartedPanel } from './PulseNotChartedPanel.tsx'
 import { PulseSidebarSkeleton } from './PulseSidebarSkeleton.tsx'
@@ -924,7 +924,7 @@ function OverlayMain({
   }, [fullHistoryPayload, payload])
   const displayPayload = chartSourcePayload ? pulsePayloadForDisplay(chartSourcePayload, pageIsLive, context) : null
   const uiIsLive = effectivePulseIsLive(payload, pageIsLive, context)
-  const pulseSupported = isPulseTop500Supported(payload)
+  const pulseSupported = isPulseRosterEligible(payload)
   const hostedBackend = isHostedBackendUrl(backendUrl)
   const localStackBackend = isLocalStackBackendUrl(backendUrl)
   const pulseLiveAccess = resolvePulseLiveAccess({
@@ -1322,7 +1322,7 @@ function OverlayMain({
   }
 
   async function startTracking(): Promise<void> {
-    if (!isPulseTop500Supported(payload)) {
+    if (!isPulseRosterEligible(payload)) {
       setNotice({
         kind: 'info',
         text: 'Pulse isn’t charting this channel’s chat.',
@@ -2444,11 +2444,9 @@ function OverlayMain({
 
       {!isVodPage && !hostedBackend && payload && pulseSupported && panelSurfaceState === 'live_untracked' ? (
         <PulseLiveUnavailablePanel
-          variant="not_irc_tracked"
+          variant="chat_unavailable"
           login={login}
           coverageStartOffsetSeconds={pulseLiveAccess.coverageStartOffsetSeconds}
-          hostedActiveCount={pulseLiveAccess.hostedActiveCount}
-          hostedActiveLimit={pulseLiveAccess.hostedActiveLimit}
           onOpenSettings={() => openInlineSettings()}
         />
       ) : null}
@@ -2458,8 +2456,6 @@ function OverlayMain({
           variant="late_session"
           login={login}
           coverageStartOffsetSeconds={pulseLiveAccess.coverageStartOffsetSeconds}
-          hostedActiveCount={pulseLiveAccess.hostedActiveCount}
-          hostedActiveLimit={pulseLiveAccess.hostedActiveLimit}
           onOpenSettings={() => openInlineSettings()}
         />
       ) : null}

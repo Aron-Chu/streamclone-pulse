@@ -66,7 +66,7 @@ describe('zeroFillRollupsForRecap', () => {
     expect(filled.find(rollup => rollup.offsetSeconds === 1800)?.missing).not.toBe(true)
   })
 
-  it('marks a declared IRC tail gap unavailable instead of drawing zero activity', () => {
+  it('marks a declared chat tail gap unavailable instead of drawing zero activity', () => {
     const filled = zeroFillRollupsForRecap(
       [minuteRollup(0, 20), minuteRollup(3600, 12)],
       0,

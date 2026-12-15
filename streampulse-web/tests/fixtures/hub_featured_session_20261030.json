@@ -36,12 +36,7 @@
       "measuredMinutes": 0,
       "start": 0
      },
-     "evidence": {
-      "ircBound": true,
-      "chatObservedLast5m": false,
-      "rollupAvailable": false,
-      "metadataAgeSeconds": 159
-     },
+     "evidence": {},
      "chat": {
       "absoluteDeltaPerMin": 0,
       "baselineCoveragePct": 0,
@@ -101,12 +96,7 @@
       "measuredMinutes": 0,
       "start": 0
      },
-     "evidence": {
-      "ircBound": true,
-      "chatObservedLast5m": false,
-      "rollupAvailable": false,
-      "metadataAgeSeconds": 159
-     },
+     "evidence": {},
      "chat": {
       "absoluteDeltaPerMin": 0,
       "baselineCoveragePct": 0,
@@ -166,12 +156,7 @@
       "measuredMinutes": 0,
       "start": 0
      },
-     "evidence": {
-      "ircBound": true,
-      "chatObservedLast5m": false,
-      "rollupAvailable": false,
-      "metadataAgeSeconds": 159
-     },
+     "evidence": {},
      "chat": {
       "absoluteDeltaPerMin": 0,
       "baselineCoveragePct": 0,
@@ -217,7 +202,7 @@
      "score": 39,
      "label": "Emote spike",
      "kind": "twitch",
-     "source": "live_irc",
+     "source": "live",
      "chatPerMin": 711,
      "emotesPerMin": 1320,
      "topEmoteCode": "YappingDuck",
@@ -244,7 +229,7 @@
      "score": 36,
      "label": "Emote spike",
      "kind": "twitch",
-     "source": "live_irc",
+     "source": "live",
      "chatPerMin": 729,
      "emotesPerMin": 1585,
      "topEmoteCode": "NotLikeThis",
@@ -271,7 +256,7 @@
      "score": 34,
      "label": "Emote spike",
      "kind": "twitch",
-     "source": "live_irc",
+     "source": "live",
      "chatPerMin": 639,
      "emotesPerMin": 373,
      "topEmoteCode": "YappingDuck",
@@ -298,7 +283,7 @@
      "score": 31,
      "label": "Chat spike",
      "kind": "chat",
-     "source": "live_irc",
+     "source": "live",
      "chatPerMin": 838,
      "emotesPerMin": 81,
      "topEmoteCode": "YappingDuck",
@@ -408,7 +393,7 @@
     "score": 37,
     "label": "Emote spike",
     "kind": "twitch",
-    "source": "live_irc",
+    "source": "live",
     "chatPerMin": 711,
     "emotesPerMin": 1320,
     "topEmoteCode": "YappingDuck",
@@ -435,7 +420,7 @@
     "score": 35,
     "label": "Emote spike",
     "kind": "twitch",
-    "source": "live_irc",
+    "source": "live",
     "chatPerMin": 729,
     "emotesPerMin": 1585,
     "topEmoteCode": "NotLikeThis",
@@ -462,7 +447,7 @@
     "score": 33,
     "label": "Emote spike",
     "kind": "twitch",
-    "source": "live_irc",
+    "source": "live",
     "chatPerMin": 639,
     "emotesPerMin": 373,
     "topEmoteCode": "YappingDuck",
@@ -489,7 +474,7 @@
     "score": 29,
     "label": "Chat spike",
     "kind": "chat",
-    "source": "live_irc",
+    "source": "live",
     "chatPerMin": 838,
     "emotesPerMin": 81,
     "topEmoteCode": "YappingDuck",

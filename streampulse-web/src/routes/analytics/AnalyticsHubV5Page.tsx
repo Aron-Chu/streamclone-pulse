@@ -381,7 +381,6 @@ export default function AnalyticsHubV5Page() {
             loadSource={hub.loadSource}
             hubEndpointOk={hub.hubEndpointOk}
             activitySummary={activitySummary}
-            pipeline={data.corpusPipeline}
             coverageState={measurementAvailable ? data.coverage.state : undefined}
             coverageDatabaseOk={measurementAvailable ? data.coverage.databaseOk : undefined}
             liveRosterCount={data.coverage.liveChannels}

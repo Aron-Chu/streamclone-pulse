@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { AlertTriangle, ChevronDown, ChevronRight, Info, RefreshCw } from 'lucide-react'
-import type { HubCorpusPipeline } from '../../../lib/publicHub'
 import type { PublicHubLoadSource } from '../../../lib/publicHub'
 import { backendSourceCaption, resolveBackendSource } from '../../../lib/backendSource'
 import type { ActivitySummary } from '../../../lib/hubActivitySummary'
@@ -10,7 +9,6 @@ export interface HubDataHealthBannerProps {
   loadSource?: PublicHubLoadSource | null
   hubEndpointOk: boolean
   activitySummary: ActivitySummary
-  pipeline?: HubCorpusPipeline
   /** Coverage from the displayed hub copy; omitted when no hub data is available. */
   coverageState?: string
   /** Database check from the same displayed copy, not a current health probe. */
@@ -47,7 +45,6 @@ export function HubDataHealthBanner({
   loadSource,
   hubEndpointOk,
   activitySummary,
-  pipeline,
   coverageState,
   coverageDatabaseOk,
   liveRosterCount: _liveRosterCount,
@@ -103,49 +100,30 @@ export function HubDataHealthBanner({
     })
   }
 
-  // Coverage / IRC details — only after load settles (avoid false 0/240 on first paint).
+  // Wait for the first snapshot before reporting gaps.
   if (!loading && !slowPending) {
     if (activitySummary.gapCount > 0) {
       messages.push({
         tone: 'info',
         text: `${activitySummary.gapCount} gap${activitySummary.gapCount === 1 ? '' : 's'} in this window (minutes with no stored activity).`,
         detail:
-          'Gaps usually mean collector downtime or a sparse tracking pool — not that Twitch itself was quiet.',
+          'Chat may still have been active during those gaps.',
       })
     }
 
     // Missing buckets have no row here. The chart says so itself, in one grey line under it
     // (showsMinutesMissingNote), and only below 95%.
 
-    // The normalizer uses a zero-filled defensive shape when the pipeline is
-    // absent; that is not evidence that live tracking is limited.
-    const knownPipeline = pipeline && pipeline.available !== false &&
-      ['healthy', 'operational', 'degraded', 'critical'].includes(pipeline.state)
-    const pipelineCritical = Boolean(knownPipeline &&
-      (pipeline.state === 'critical' || (pipeline.roster?.collectorTracking != null && pipeline.roster.collectorTracking <= 0)))
-    if (pipelineCritical) {
-      const tracking = pipeline?.roster.collectorTracking ?? 0
-      const expected = Math.max(
-        pipeline?.roster.expectedCollectorRows ?? 0,
-        pipeline?.collectorMax ?? 0,
-      )
+    if (coverageState === 'critical') {
       messages.push({
         tone: 'warn',
-        text:
-          tracking <= 0
-            ? 'Live tracking is limited — charts and moments reflect the tracked pool only.'
-            : `Live tracking covers ${tracking}${expected > 0 ? ` of ${expected}` : ''} channels in the pool.`,
-        detail: 'Not all of Twitch is monitored; historical backfill may still fill gaps.',
+        text: 'Live tracking is limited right now.',
+        detail: 'Charts and moments may be missing some channels.',
       })
     }
   }
 
   // Keep coverage visible even when another warning occupies the primary row.
-  // The normalized state combines coverage with pipeline health and belongs to the
-  // displayed copy, not necessarily the current origin.
-  const pipelineUnknown = !loading && coverageState != null &&
-    (pipeline?.available === false || !['healthy', 'operational', 'degraded', 'critical'].includes(pipeline?.state ?? ''))
-
   // Operational coverage needs no row: the chart's own grey line already says when
   // minutes are missing (below 95%). A degraded snapshot with under 1% of the
   // window's minutes missing stays quiet too; critical always shows.
@@ -165,7 +143,7 @@ export function HubDataHealthBanner({
 
   const databaseWarning = !loading && coverageState != null && coverageDatabaseOk === false
 
-  if (messages.length === 0 && !coverageText && !pipelineUnknown && !databaseWarning) return null
+  if (messages.length === 0 && !coverageText && !databaseWarning) return null
 
   const showBackendCaption = backendUrl && resolveBackendSource(backendUrl) !== 'hosted'
   const caption = showBackendCaption ? backendSourceCaption(backendUrl) : null
@@ -186,12 +164,6 @@ export function HubDataHealthBanner({
         <div className={`hx-health-banner__row hx-health-banner__row--${coverageState === 'operational' ? 'info' : 'warn'}`}>
           {coverageState === 'operational' ? <Info aria-hidden="true" size={16} /> : <AlertTriangle aria-hidden="true" size={16} />}
           <div className="hx-health-banner__body"><span>{coverageText}</span></div>
-        </div>
-      ) : null}
-      {pipelineUnknown ? (
-        <div className="hx-health-banner__row hx-health-banner__row--warn">
-          <AlertTriangle aria-hidden="true" size={16} />
-          <div className="hx-health-banner__body"><span>Tracking status is unknown in this snapshot — analytics may be incomplete.</span></div>
         </div>
       ) : null}
       {primary ? <div className={`hx-health-banner__row hx-health-banner__row--${primary.tone}`}>

@@ -19,14 +19,14 @@ function DiscoveryYearOverview({ initialYear, creator, onDay, years = 1 }: { ini
 function fixture(year = '2024', login = '', detections?: number) {
   const start = Date.UTC(Number(year), 0, 1)
   const count = (Date.UTC(Number(year) + 1, 0, 1) - start) / 86400000
-  return { schemaVersion: 1, scope: 'indexed_public_irc_streams', calendarScope: 'year_and_creator_only', year, login, state: 'ready',
+  return { schemaVersion: 1, scope: 'indexed_public_streams', calendarScope: 'year_and_creator_only', year, login, state: 'ready',
     asOf: '2026-09-05T12:00:00Z', dataThrough: null, projectionUpdatedAt: null, items: [] as unknown[],
     days: Array.from({ length: count }, (_, i) => ({ day: new Date(start + i * 86400000).toISOString().slice(0, 10), state: i === 0 && detections !== undefined ? 'measured' : 'no_measurement', coverage: i === 0 && detections !== undefined ? 'partial' : 'none', streams: i === 0 && detections !== undefined ? 1 : 0, measuredStreamMinutes: i === 0 && detections !== undefined ? 200 : 0, chatMessages: i === 0 && detections !== undefined ? 10000 : null, emoteUses: i === 0 && detections !== undefined ? 100 : null, detections: i === 0 && detections !== undefined ? detections : null })) }
 }
 function monthFixture(month: string, login = '', measuredDay = '', detections = 0, state: 'ready' | 'unavailable' = 'ready') {
   const [year, number] = month.split('-').map(Number)
   const count = new Date(Date.UTC(year, number, 0)).getUTCDate()
-  return { schemaVersion: 1, scope: 'indexed_public_irc_streams', calendarScope: 'month_and_creator_only', month, login, state,
+  return { schemaVersion: 1, scope: 'indexed_public_streams', calendarScope: 'month_and_creator_only', month, login, state,
     asOf: '2026-09-05T12:00:00Z', dataThrough: null, projectionUpdatedAt: null, items: [] as unknown[],
     days: Array.from({ length: count }, (_, i) => { const day = `${month}-${String(i + 1).padStart(2, '0')}`; const measured = day === measuredDay; return {
       day, state: measured ? 'measured' : 'no_measurement', coverage: measured ? 'partial' : 'none', streams: measured ? 1 : 0,

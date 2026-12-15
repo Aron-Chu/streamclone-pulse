@@ -57,5 +57,5 @@ export function isNonHostedBackend(url?: string): boolean {
 }
 
 export function localBackendDevCaption(): string {
-  return 'Local dev stack — charts and IRC pool differ from public hosted analytics at api.streampulse.stream.'
+  return 'Local preview. Charts and channel coverage may differ from the public site.'
 }

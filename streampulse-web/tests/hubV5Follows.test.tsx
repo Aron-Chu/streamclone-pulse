@@ -35,7 +35,6 @@ function chan(login: string, rate: number | null, viewers: number): HubLiveChann
         currentWindow: { start: END - 5 * MIN, end: END, expectedMinutes: 5, measuredMinutes: 5, coveragePct: 100 },
         baselineWindow: null,
         baselineMeasuredMinutes: 40,
-        evidence: null,
         chat: { state: 'ready', currentPerMin: rate, baselinePerMin: rate, multiplier: 1, baselineMeasuredMinutes: 40 },
         emotes: null,
       },

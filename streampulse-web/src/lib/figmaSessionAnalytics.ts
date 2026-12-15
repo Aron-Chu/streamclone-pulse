@@ -224,7 +224,7 @@ export function mapHubPulseMoment(moment: PublicHub['livePulseMoments'][number])
   }
 }
 
-/** Network-wide live IRC peaks for Pulse Moments Live (multi-channel). */
+/** Network-wide live chat peaks for Pulse Moments Live (multi-channel). */
 export type LivePulseMomentsSource = 'network' | 'featured_fallback' | 'legacy_fallback' | 'empty'
 
 export interface LivePulseMomentsResult {
@@ -239,9 +239,9 @@ export interface LivePulseMomentsResult {
 function featuredFallbackBanner(hub: PublicHub): string {
   switch (hub.livePulseMomentsStatus) {
     case 'no_peaks':
-      return 'No network IRC peaks in the tracking pool yet. Showing featured session fallback.'
+      return 'No chat peaks yet. Showing the featured stream.'
     case 'fallback':
-      return 'No IRC-eligible live channels for network peaks. Showing featured session fallback.'
+      return 'No live channels with chat data yet. Showing the featured stream.'
     default:
       return 'Hosted API has not deployed network live moments yet. Showing featured session fallback.'
   }
@@ -465,33 +465,31 @@ export interface FigmaSessionStripItem {
 
 const SOURCE_LABELS: Record<string, string> = {
   live: 'Live',
+  imported: 'Imported VOD',
   gql: 'Imported VOD',
   ivr: 'Legacy',
+  legacy: 'Legacy',
   mixed: 'Mixed',
-  analytics_db: 'Tracked',
+  tracked: 'Tracked',
 }
 
-/** Human label for a source row, honest about live vs imported vs tracked history. */
-export function sourceLabelFromDetail(
-  sources?: Array<{ source: string; state: string; label?: string }>,
-  dataSourceBadges?: Array<{ source: string; state: string; label?: string }>,
-): string {
+type SessionSource = { source: string; state: string; label?: string }
+
+export function sourceLabelFromDetail(sources?: SessionSource[], dataSourceBadges?: SessionSource[]): string {
   for (const badge of dataSourceBadges ?? []) {
+    if (badge.state === 'missing') continue
     const label = badge.label?.trim() ?? ''
     if (label.startsWith('Live IRC')) return SOURCE_LABELS.live
-    if (label.startsWith('GQL Gold')) return SOURCE_LABELS.gql
-    if (label.startsWith('IVR')) return SOURCE_LABELS.ivr
+    if (label.startsWith('GQL Gold')) return SOURCE_LABELS.imported
+    if (label.startsWith('IVR')) return SOURCE_LABELS.legacy
     if (label.startsWith('Mixed')) return SOURCE_LABELS.mixed
   }
-  if (!sources?.length) return 'Tracked'
-  const live = sources.find((s) => s.source === 'live' && s.state !== 'missing')
-  if (live) return SOURCE_LABELS.live
-  const gql = sources.find((s) => s.source === 'gql')
-  if (gql) return SOURCE_LABELS.gql
-  const ivr = sources.find((s) => s.source === 'ivr')
-  if (ivr) return SOURCE_LABELS.ivr
-  const first = sources[0]
-  return SOURCE_LABELS[first?.source ?? ''] ?? first?.label ?? 'Tracked'
+  for (const row of [...(sources ?? []), ...(dataSourceBadges ?? [])]) {
+    if (row.state !== 'missing' && row.source !== 'tracked' && Object.prototype.hasOwnProperty.call(SOURCE_LABELS, row.source)) {
+      return SOURCE_LABELS[row.source]
+    }
+  }
+  return SOURCE_LABELS.tracked
 }
 
 export async function fetchPortalStreamPeaks(streamId: string): Promise<PortalPeaksResponse | null> {
@@ -549,8 +547,8 @@ export async function fetchPortalSessionViewModel(streamId: string, login?: stri
         peakViewers?: number
         vodId?: string
       }
-      sources?: Array<{ source: string; state: string; label?: string }>
-      dataSourceBadges?: Array<{ source: string; state: string; label?: string }>
+      sources?: SessionSource[]
+      dataSourceBadges?: SessionSource[]
     }>(portalPath(`/streams/${encodeURIComponent(streamId)}`)).catch(() => null),
   ])
   if (!peaksRes && !coverageRes && !detailRes) {

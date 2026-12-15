@@ -93,7 +93,11 @@ npm run build
 
 </details>
 
-## 參與貢獻
+## 如何幫忙
+
+- 附上草圖或螢幕截圖，用一句話描述設計，[提出桌布構想](../../issues/new?template=wallpaper.yml)。
+- 校閱 README 的譯文，建議更自然的說法。
+- 附上重現步驟和已遮住個人資料的螢幕截圖，[回報問題](../../issues/new?template=bug_report.yml)。
 
 歡迎提出 Issue 和 Pull Request。請先閱讀 [CONTRIBUTING.md](CONTRIBUTING.md)（英文）。安全性問題請依照 [SECURITY.md](SECURITY.md) 的說明私下回報。
 

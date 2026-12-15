@@ -189,8 +189,7 @@ test('a cold worker migrates the legacy device, rotates it privately and revokes
   await context.route(`${API}/v1/extension/me`, async route => {
     call(route, trace, active.token)
     await route.fulfill({ json: { principalId: active.principalId, deviceId: active.deviceId, principalKind: 'device',
-      watchlistCount: 0, caps: { maxActiveChannels: 1, maxChannelsPerPrincipal: 1, maxDevicesPerPrincipal: 1,
-        deviceEnrollmentRatePerHour: 1, watchRatePerMin: 1, backfillRatePerHour: 1 } } })
+      watchlistCount: 0 } })
   })
   await context.route(`${API}/v1/extension/auth/device/rotate`, async route => {
     call(route, trace, legacy.token)

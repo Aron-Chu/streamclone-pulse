@@ -267,7 +267,6 @@ describe('Busiest now faces', () => {
       currentWindow: { start: W1 - 5 * 60_000, end: W1, expectedMinutes: 5, measuredMinutes: 5, coveragePct: 100 },
       baselineWindow: null,
       baselineMeasuredMinutes: 40,
-      evidence: null,
       chat: { state: 'ready', currentPerMin: 120, baselinePerMin: 60, multiplier: 2, baselineMeasuredMinutes: 40 },
       emotes: null,
     },

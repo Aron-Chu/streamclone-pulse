@@ -1,7 +1,6 @@
 # StreamPulse — Public Website &amp; User Portal Requirements
 
 > Product Requirements Document (PRD) for the public website and account portal of the **Streamclone Pulse** Chrome extension.
-> Domain: `streampulse.stream` · API: `https://api.streampulse.stream` · Backend: Streamclone analytics on **hosted-production-vps**, fronted by Cloudflare (operator deploy in private **streampulse-ops**).
 
 | | |
 |---|---|
@@ -34,8 +33,6 @@ StreamPulse is the public home and account portal for the Streamclone Pulse Chro
 
 The visual language is **dark, Twitch-native, data-platform**: near-black surfaces, violet/purple primaries, and orange→yellow heatmap accents reserved for live intensity and peak scores. Structurally the site borrows the confident simplicity of a clean data product (clear hero, top nav, product/dashboard/resources links, a credibility statistics band, minimal layout) but reads as **stream intelligence**, not a fan page.
 
-The backend is the existing Streamclone analytics engine running on **hosted-production-vps**, fronted by Cloudflare DNS/Tunnel at `api.streampulse.stream`. Production env and deploy live in private **streampulse-ops** — not public `profile-bearhost-pulse.env`. The site is **read-mostly and rollup-first**: it never stores raw chat for all streams, never exposes unauthenticated tracking endpoints, and enforces a single shared tracking session per channel.
-
 > **Historical:** **legacy-rollback-host** was pre-2026-07-02 production; it is **rollback/archive only**. See streamclone [`docs/hosted-production-ops.md`](https://github.com/Aron-Chu/streamclone/blob/master/docs/hosted-production-ops.md).
 
 **MVP** ships a marketing landing page, an extension setup page, a thin dashboard (watchlist, saved moments, past streams), beta-key/device auth, and a public backend status page — no billing, no heavy multi-tenant backfill. **V2** adds device auth, D1-backed user data, a clip-candidate queue, and shareable moment pages. **V3** adds paid hosted Pulse, tiers/billing, streamer-owned dashboards, and an official Twitch Extension.
@@ -64,7 +61,7 @@ The backend is the existing Streamclone analytics engine running on **hosted-pro
 | Is a… | live "stream intelligence" companion + hosted Pulse dashboard |
 | Tone | technical, confident, honest about data gaps (never fake moments) |
 | Visual | dark Twitch-native, purple/violet, near-black, orange/yellow heatmap accents |
-| Trust | rollup-first, privacy-conscious, "shared tracking session per channel" |
+| Trust | Explain [what the chart measures](live-coverage-requirements.md) and show gaps clearly. |
 
 **Differentiators to message:** real-time "Most Reacted So Far," per-signal lanes (chat vs 7TV vs viewers), honest coverage ("Showing moments from 00:15 → live"), and backfill that tells you the truth when a VOD isn't ready.
 
@@ -80,7 +77,6 @@ Five user groups, each with a primary job, the surface that serves it, and the h
 | 2 | **Streamer** | When my stream ends, I want a recap of my best moments and emote spikes, so I can understand what landed. | `/dashboard/c/{login}` recap + past streams | Recap derived from same rollups as live; no fabricated engagement. |
 | 3 | **Editor / clipper** | When I review a stream, I want a ranked queue of clip-worthy moments with start/end + reason, so I can cut clips fast. | `/dashboard/clips` (V2) | Confidence score + reason are explainable; "new/saved/dismissed/exported" states. |
 | 4 | **Beta user** | When I install the extension, I want to connect it to the hosted backend, so I get Pulse without running Streamclone locally. | `/setup` + extension options | Clear beta-key flow + health check + troubleshooting. |
-| 5 | **Admin / operator** | When the service is live, I want to monitor backend health and tracking limits, so I can keep it within capacity. | `/admin` (private) | Private-only; Grafana never public; show caps + active channels. |
 
 **JTBD acceptance signal:** each group can complete its primary job end-to-end from the website within the MVP (groups 1, 2, 4, 5) or V2 (group 3) without leaving for raw Streamclone analytics, except via an explicit "Open full analytics" deep link.
 
@@ -120,7 +116,6 @@ StreamPulse (logo)   Product   Dashboard   Docs   Status   [Install extension]  
 | `/dashboard/account` | Account / device / key management | Auth | MVP (basic) → V2 |
 | `/m/{momentId}` | Public shareable moment page | Public | V2 |
 | `/admin` | Operator console | Operator | MVP (basic) |
-| `/admin/channels` | Tracked-channel registry + caps | Operator | MVP |
 | `/admin/jobs` | Backfill job monitor | Operator | V2 |
 
 ### 4.3 IA principles
@@ -309,18 +304,17 @@ Step 4 — Track        Open any Twitch channel, click Pulse, Start tracking.
 
 ## 8. Watchlist management
 
-**Route:** `/dashboard/watchlist`. The watchlist is the user's set of channels they care about; "always-track" channels are kept in the shared tracking pool subject to caps (§18).
+**Route:** `/dashboard/watchlist`. Users can save channels they want to follow.
 
 ### 8.1 Requirements
 
 | ID | Requirement |
 |----|-------------|
 | W1 | SHALL let a user add a channel by Twitch login (validated against `/v1/analytics/channels/{login}` existence). |
-| W2 | SHALL let a user toggle **Always track** per channel (subject to per-user channel cap, §18). |
+| W2 | Let users change tracking preferences for each channel. |
 | W3 | SHALL show a **tracking status badge** per channel (table below), sourced from backend state, never assumed. |
-| W4 | SHALL let a user remove a channel (decrements the shared tracking-pool refcount; does not stop others' tracking). |
+| W4 | Let users remove a channel from their own watchlist. |
 | W5 | SHALL show "last stream" + quick links (Open channel, Open Twitch, Open analytics). |
-| W6 | Adding a channel SHALL NOT create a per-user IRC session — it joins the **one shared session** for that channel (§18). |
 
 ### 8.2 Tracking status badges
 
@@ -627,34 +621,9 @@ Don't have a key? StreamPulse is in private beta — request access on GitHub/Di
 
 ---
 
-## 13. Admin / operator requirements
-
-**Route:** `/admin` (separate auth, never in public nav, never indexed). Grafana/Prometheus stay **private** (design.md §7.7); the admin console surfaces only operator-safe aggregates.
-
-| ID | Requirement |
-|----|-------------|
-| OP1 | SHALL require operator auth distinct from beta keys (separate credential / IP allowlist / Cloudflare Access). |
-| OP2 | SHALL show backend health: BFF cache hit ratio, poll RPS, p95 latency, IRC join count, tracked-channel count. |
-| OP3 | SHALL show the **tracked-channel registry** with refcounts and allow eviction of idle channels. |
-| OP4 | SHALL show **active backfill jobs** + global cap utilization; allow cancel. |
-| OP5 | SHALL show **rate-limit / abuse** counters per key/IP and allow key revocation. |
-| OP6 | SHALL surface capacity caps (max active channels, max concurrent backfills) and alert when near limit. |
-| OP7 | SHALL NOT embed Grafana publicly; link to it behind operator auth only. |
-
-### 13.1 Operator console blocks
-
-```text
-HEALTH      ● API up · v0.2.9 · p95 138ms · cache hit 94%
-TRACKING    312 / 500 channels · 28 live · 4 evictable (idle > 30m)
-BACKFILL    3 / 10 jobs running · 1 queued · 0 failed (1h)
-ABUSE       top keys by RPS · 2 keys throttled · [revoke]
-```
-
----
-
 ## 14. API / backend integration
 
-All endpoints live on the Streamclone analytics service, fronted by Caddy and exposed at `https://api.streampulse.stream`. JSON, camelCase. Hosted endpoints are gated by the beta-key middleware when `PULSE_HOSTED_MODE=true` and `PULSE_BETA_KEYS` is set.
+The portal reads public analytics from the StreamPulse API.
 
 ### 14.0 Three-layer endpoint model
 
@@ -676,7 +645,7 @@ The portal reads analytics through **layers**, by view depth:
 | GET | `/v1/extension/pulse/channels/{login}` | BFF Pulse payload (rollups, lanes, peaks, coverage, recap, emoteSync) | Implemented |
 | POST | `/v1/extension/pulse/channels/{login}/backfill` | Enqueue "load missed moments" | Implemented |
 | GET | `/v1/extension/pulse/backfill/{jobId}` | Backfill job status | Implemented |
-| POST | `/v1/analytics/channels/{login}/watch` | Start shared tracking | Implemented (gate before public exposure, §18) |
+| POST | `/v1/analytics/channels/{login}/watch` | Request channel coverage | Restricted |
 | GET | `/v1/pulse/bookmarks` | List saved moments | Implemented (extension) |
 | POST | `/v1/pulse/bookmarks` | Create | Implemented |
 | PATCH | `/v1/pulse/bookmarks/{id}` | Edit label/notes | Implemented |
@@ -712,7 +681,7 @@ The portal reads analytics through **layers**, by view depth:
 | ID | Requirement |
 |----|-------------|
 | API1 | The website SHALL send `X-Streamclone-Beta-Key` on all gated calls when in hosted mode. |
-| API2 | SHALL respect the BFF `X-Cache` and the 12s Redis TTL — do not poll faster than the cache window for live data. |
+| API2 | Respect the cache window for live data. |
 | API3 | SHALL handle `tracking:false` + warming (&lt; 5 rollups) as a "collecting" state, not empty. |
 | API4 | `/v1/public/stats` SHALL be aggregate-only, cached ≥ 60s, and contain no PII. |
 | API5 | SHALL treat coverage + backfill vocabulary as the single contract (§11) — no client-side re-derivation of moments. |
@@ -720,128 +689,6 @@ The portal reads analytics through **layers**, by view depth:
 | API7 | Polling/cards SHALL use **Layer 1** (compact BFF); **Layer 2** analytics-detail endpoints SHALL be called only on explicit stream-page navigation. |
 | API8 | The portal SHALL surface a **sanitized** sync status (user-facing phases); raw GQL/scraper/concurrency diagnostics SHALL be operator-only or behind an Advanced drawer (§10.0.1). |
 | API9 | The portal SHALL NOT request or render archive/corpus/global-picker/admin-snapshot/raw-VOD-chat endpoints (operator-only). |
-
----
-
-## 15. Cloudflare / hosted-production-vps hosting architecture
-
-### 15.1 Topology
-
-```text
-                     ┌──────────────────────────────────────────────┐
-   Browser / Ext ───▶│  Cloudflare (DNS + proxy + Tunnel + WAF)      │
-                     │   streampulse.stream      → website (static)  │
-                     │   api.streampulse.stream  → cloudflared tunnel │
-                     │   (rate limiting, TLS, caching, Access)       │
-                     └───────────────┬──────────────────────────────┘
-                                     │ cloudflared tunnel (no open ports)
-                                     ▼
-                     ┌──────────────────────────────────────────────┐
-                     │  hosted-production-vps — docker compose     │
-                     │   Caddy :8090  (internal reverse proxy)       │
-                     │   analytics API (chi)  ← BFF, bookmarks, recap│
-                     │   analytics-workers (IRC, rollups, scoring,   │
-                     │      emote sync, backfill workers)            │
-                     │   Postgres (rollups, peaks, bookmarks, recap) │
-                     │   Redis (BFF cache, tracking pool, rate buckets)│
-                     │   emote service · metadata · video (as needed)│
-                     │   pulse profile: Prometheus + Grafana (PRIVATE)│
-                     └──────────────────────────────────────────────┘
-
-   Optional (V2+):  Cloudflare D1 + Workers → users / devices / watchlists / saved moments
-                    (NEVER rollups or raw chat)
-```
-
-### 15.2 Requirements
-
-| ID | Requirement |
-|----|-------------|
-| H1 | `streampulse.stream` SHALL serve the static website (Cloudflare Pages or similar); `api.streampulse.stream` SHALL route via Cloudflare Tunnel to **hosted-production-vps** Caddy `:8090`. |
-| H2 | TLS SHALL terminate at Cloudflare; no public open ports on hosted-production-vps (tunnel only). |
-| H3 | Cloudflare SHALL provide WAF + per-IP rate limiting in front of `/v1/*`; the BFF/backfill add per-key/Redis token-bucket limits (§18). |
-| H4 | D1/Workers are **optional, V2+**, for users/devices/watchlists/saved moments only — **never** rollups or raw chat. |
-| H5 | The architecture SHALL stay **rollup-first**: raw chat is not stored for all streams by default (only transient during backfill tokenization). |
-| H6 | Grafana/Prometheus SHALL be reachable only behind Cloudflare Access / operator auth, never public. |
-| H7 | A single VPS is the MVP target; the read path (BFF, stateless + Redis-cached) SHALL be horizontally scalable behind Caddy when needed. |
-
-### 15.3 Why this shape
-
-- Tunnel removes the pre-cutover "IP-only HTTP" blocker (design.md §7.1) — Chrome's secure-context fetch needs HTTPS + a domain; Cloudflare provides both without exposing the VPS. Legacy `Caddyfile.bearhost` is rollback reference only.
-- Redis BFF cache (12s TTL, already implemented) decouples viewer count from compute: 1,000 viewers of one channel = 1 compute per cache window.
-- D1 is a good fit for tiny relational user data but a poor fit for high-write rollups — keep rollups in Postgres.
-
----
-
-## 16. Data model suggestions
-
-Backend tables already exist for the Pulse-critical data; the website mostly **reads** them and adds light user/account tables (D1 in V2).
-
-### 16.1 Existing (Postgres — source of truth, do not duplicate)
-
-| Table | Holds | Source |
-|-------|-------|--------|
-| `streams` | stream/VOD records, live/ended, vodId | analytics |
-| minute rollups | per-minute chat/7TV/viewer counts, top emotes | analytics |
-| heatmap peaks | scored moments, reasons, dominant signal | analytics |
-| `pulse_bookmarks` | saved moments (id, userId?, login, streamId, vodId, offsetSeconds, label, notes, score, source) | design.md §5.1 |
-| `pulse_stream_recap` | cached recap payload per stream | design.md §5.2 (optional) |
-
-### 16.2 New (D1 / Workers — V2, user-scoped, tiny)
-
-```sql
--- users (V3 when accounts land; V2 may key on device only)
-CREATE TABLE users (
-  id          TEXT PRIMARY KEY,         -- ULID
-  email       TEXT UNIQUE,              -- nullable until accounts
-  created_at  TEXT NOT NULL,
-  tier        TEXT NOT NULL DEFAULT 'beta'  -- beta | free | pro (V3)
-);
-
--- devices / beta keys
-CREATE TABLE devices (
-  id          TEXT PRIMARY KEY,         -- opaque device token id
-  user_id     TEXT,                     -- nullable in beta
-  beta_key    TEXT,                     -- bound beta key
-  label       TEXT,
-  created_at  TEXT NOT NULL,
-  last_seen   TEXT,
-  revoked_at  TEXT
-);
-
--- watchlist (always-track preferences; tracking itself is shared in Redis pool)
-CREATE TABLE watchlist (
-  id          TEXT PRIMARY KEY,
-  user_id     TEXT NOT NULL,
-  login       TEXT NOT NULL,
-  always_track INTEGER NOT NULL DEFAULT 0,
-  created_at  TEXT NOT NULL,
-  UNIQUE(user_id, login)
-);
-
--- clip candidate user-state (queue is computed; this stores per-user status/title)
-CREATE TABLE clip_candidate_state (
-  id            TEXT PRIMARY KEY,
-  user_id       TEXT NOT NULL,
-  stream_id     TEXT NOT NULL,
-  offset_seconds INTEGER NOT NULL,
-  status        TEXT NOT NULL DEFAULT 'new',  -- new|saved|dismissed|exported
-  title         TEXT,
-  start_seconds INTEGER,
-  end_seconds   INTEGER,
-  updated_at    TEXT NOT NULL
-);
-```
-
-> Saved moments (`pulse_bookmarks`) MAY stay in Postgres (single source with the extension) and be mirrored/queried via the API rather than copied into D1. Decide during V2 (open question §22).
-
-### 16.3 Redis (transient, not durable)
-
-| Key | Purpose | TTL |
-|-----|---------|-----|
-| `ext:pulse:v2:{login}` | BFF payload cache | 12s |
-| tracking pool registry + refcounts | shared "one session per channel" | until idle eviction |
-| rate-limit token buckets per key/IP | abuse control | rolling window |
-| backfill job state | progress polling | job lifetime |
 
 ---
 
@@ -891,7 +738,6 @@ Every data surface SHALL define loading, empty, partial, error, and unauthorized
 | S1 | `/watch` (start tracking) SHALL NOT be exposed unauthenticated publicly — gate behind beta key / device auth before public exposure. |
 | S2 | Hosted gated endpoints SHALL require a valid `X-Streamclone-Beta-Key` (or Bearer device token in V2); 401 with `hint` otherwise. |
 | S3 | Rate limiting SHALL apply per **user/key and per IP**; `watch` and `backfill` SHALL have the strictest limits (they create load). |
-| S4 | There SHALL be **one shared tracking session per channel**, never one per user (refcounted pool + idle eviction). |
 | S5 | Active tracked channels and concurrent backfill jobs SHALL be capped globally and per user. |
 | S6 | Grafana / Prometheus / admin SHALL be private only (Cloudflare Access / operator auth), never public, never indexed. |
 | S7 | The product SHALL NOT collect Twitch cookies or user OAuth unless a feature explicitly requires it later (then opt-in + documented). |
@@ -921,7 +767,6 @@ We don't read your Twitch login or cookies. Saved moments are private to you.
 | PERF4 | Dashboard first meaningful paint | &lt; 2s on broadband; skeletons immediately |
 | PERF5 | Payload size (live window) | a few KB — last ~60 rollups, ≤ 10 peaks |
 | PERF6 | Full timeline fetch | only on explicit user action (`window=full`), never on poll |
-| PERF7 | Read path scalability | stateless BFF behind Caddy, N replicas; Redis cache absorbs viewer fan-out |
 | PERF8 | Lanes precomputed server-side (0–100) | client does zero scoring math |
 
 ---
@@ -954,7 +799,6 @@ We don't read your Twitch login or cookies. Saved moments are private to you.
 | Streamer-owned dashboards | | | ✅ |
 | Official Twitch Extension version | | | ✅ |
 | Advanced AI clip scoring | | | ✅ |
-| Multi-worker ingest scaling | | | ✅ |
 
 **Explicitly out of MVP:** billing, public multi-tenant heavy backfill (abuse surface), accounts, OAuth.
 
@@ -962,12 +806,10 @@ We don't read your Twitch login or cookies. Saved moments are private to you.
 
 | Phase | Theme | Deliverables |
 |-------|-------|--------------|
-| **P0 — Infra** | Make hosted real | Cloudflare DNS/Tunnel → hosted-production-vps, TLS at `api.streampulse.stream`, beta-key gating on, `/v1/public/stats` + `/v1/public/status`, rate limits, tracking-pool caps |
 | **P1 — Marketing** | Landing + setup | `/`, `/setup`, `/docs`, `/status`, `/login`; hero, stats band, feature cards; install detection + health check |
 | **P2 — Dashboard core** | Thin portal | `/dashboard`, `/dashboard/watchlist`, `/dashboard/c/{login}`, `/dashboard/streams`, `/dashboard/moments`; coverage + load-missed-moments reuse |
-| **P3 — Admin** | Operability | `/admin` health/registry/jobs; alerts on caps |
 | **P4 — V2** | Accounts + clips | device auth, D1 user data, clip queue, shareable moments, public API docs |
-| **P5 — V3** | Monetize + scale | billing/tiers, streamer dashboards, Twitch Extension, AI scoring, multi-worker ingest |
+| **P5 — V3** | Monetize + scale | Billing, streamer dashboards, Twitch Extension |
 
 ---
 
@@ -1008,14 +850,8 @@ We don't read your Twitch login or cookies. Saved moments are private to you.
 
 - [ ] No unauthenticated public `/watch`; gated endpoints reject without a valid beta key (401 + hint).
 - [ ] Rate limits enforced per key + IP; `watch`/`backfill` strictest.
-- [ ] One shared tracking session per channel (verified via refcount registry).
 - [ ] Grafana/admin unreachable publicly.
 - [ ] `/v1/public/*` contains no PII; no raw chat stored for non-backfilled streams.
-
-### 21.6 Admin (P3)
-
-- [ ] `/admin` requires operator auth; shows health, tracked-channel registry + caps, active backfills.
-- [ ] Operator can evict idle channels and revoke keys; alerts fire near caps.
 
 ---
 
@@ -1024,14 +860,12 @@ We don't read your Twitch login or cookies. Saved moments are private to you.
 | # | Question | Owner | Default if unresolved |
 |---|----------|-------|-----------------------|
 | Q1 | Final public brand: **StreamPulse** vs "Streamclone Pulse" vs "Pulse for Twitch"? | Product | StreamPulse (web), Streamclone Pulse (extension) |
-| Q2 | Website hosting: Cloudflare Pages vs same VPS behind Caddy? | Infra | Cloudflare Pages (static, cheap, fast) |
 | Q3 | Do saved moments live in Postgres (single source with extension) or mirror into D1 in V2? | Backend | Keep in Postgres; query via API |
 | Q4 | Beta key: pure shared keys (current) vs per-device minted tokens for MVP? | Backend | Shared beta keys for MVP (already built) |
 | Q5 | `/v1/public/stats` cost — precomputed aggregate job vs live count? | Backend | Precomputed, cached ≥ 60s |
 | Q6 | Should the website embed any live Twitch player, or only static mockups + deep links? | Product/Legal | Static mockups + deep links (avoid ToS/embed complexity) |
 | Q7 | Clip export target: ReplayForge / Clip Studio handoff format? | Editor tooling | Defer to V2; export ranges as JSON |
 | Q8 | Operator auth mechanism: Cloudflare Access vs separate admin credential? | Infra/Security | Cloudflare Access |
-| Q9 | Per-user channel cap + global tracked-channel cap values? | Infra | Start conservative (e.g. 10/user, 500 global); tune via §13 |
 | Q10 | Domain split: `app.streampulse.stream` for the dashboard vs path `/dashboard`? | Product | Path-based `/dashboard` for MVP |
 | Q11 | Do we need a cookie/consent banner given no PII + aggregate analytics only? | Legal | Minimal/no banner if no tracking cookies; revisit with accounts |
 | Q12 | Shareable moment pages (`/m/{id}`) — public by default or opt-in per moment? | Product/Privacy | Opt-in (saved moments are private by default) |
@@ -1046,7 +880,6 @@ We don't read your Twitch login or cookies. Saved moments are private to you.
 | `/setup`, `/dashboard/connection` | `/v1/extension/health` | health |
 | `/status` | `/v1/public/status` | status summary |
 | `/dashboard` | `/v1/extension/pulse/channels/{login}` (per tracked), `/v1/pulse/bookmarks` | BFF + bookmarks |
-| `/dashboard/watchlist` | `/v1/pulse/watchlist` (V2), `POST /watch` (gated) | D1 + tracking pool |
 | `/dashboard/c/{login}` | `/v1/extension/pulse/channels/{login}`, backfill endpoints | BFF + backfill |
 | `/dashboard/c/{login}/s/{id}` | `/v1/extension/pulse/channels/{login}?window=full`, `/v1/pulse/streams/{id}/recap` | BFF + recap |
 | `/dashboard/moments` | `/v1/pulse/bookmarks` CRUD | bookmarks |
@@ -1068,4 +901,3 @@ These cross-cut the whole product (do not regress them on the web):
 ---
 
 *End of document.*
-

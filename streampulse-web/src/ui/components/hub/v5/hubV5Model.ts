@@ -369,7 +369,6 @@ const WHY: Record<string, string> = {
   baseline_warming: 'avg warming up',
   baseline_partial: 'avg has gaps',
   rollup_unavailable: 'no minute data',
-  irc_unbound: 'IRC unbound',
   mismatch: 'numbers disagree',
   not_synced: 'viewers only',
   // the backend's own history read failed, or the row has no stream to read (fix, 10-30)
@@ -380,7 +379,7 @@ const WHY: Record<string, string> = {
 }
 
 /** Reasons that say why a synced row has no 5-minute count at all (the rest are about its average). */
-const NO_COUNT_REASONS = new Set(['history_query_unavailable', 'history_store_unavailable', 'missing_stream_identity', 'stream_identity_unavailable', 'rollup_unavailable', 'irc_unbound'])
+const NO_COUNT_REASONS = new Set(['history_query_unavailable', 'history_store_unavailable', 'missing_stream_identity', 'stream_identity_unavailable', 'rollup_unavailable'])
 
 /** Why Chat/min shows a dash: the row's own screener reason when it explains a missing count (fix, 10-30). */
 export function channelChatWhy(c: HubLiveChannel): string {
@@ -542,14 +541,14 @@ export function channelRows(live: readonly HubLiveChannel[], query: HubChannelQu
   return rows
 }
 
-export function channelsTip(liveCount: number, poolSize: number, basis: HubChatBasis = 'five_min'): string {
+export function channelsTip(liveCount: number, _poolSize: number, basis: HubChatBasis = 'five_min'): string {
   // the recent average says what it is and why (candidate, 10-30)
   if (basis === 'avg_35') {
-    return `Every channel in the live pool (${formatHubInt(liveCount)} of the ~${formatHubInt(poolSize)} we track). The 5-minute counts did not load, so Chat/min and Emotes/min are each channel’s recent average: up to the last 35 minutes, counting only minutes with data and the current unfinished minute, so it can cover much less. vs avg has nothing to compare. `
+    return `Live channels shown here (${formatHubInt(liveCount)}). The 5-minute counts did not load, so Chat/min and Emotes/min are each channel’s recent average: up to the last 35 minutes, counting only minutes with data and the current unfinished minute, so it can cover much less. vs avg has nothing to compare. `
       + `${HUB_TREND_COVERS} `
       + 'A dash means not measured: viewers-only channels have no chat count. Click a channel to open its stream page, or the arrow beside it for its last 30 minutes.'
   }
-  return `Every channel in the live pool (${formatHubInt(liveCount)} of the ~${formatHubInt(poolSize)} we track). Chat/min and Emotes/min are the last 5 closed minutes. `
+  return `Live channels shown here (${formatHubInt(liveCount)}). Chat/min and Emotes/min are the last 5 closed minutes. `
     + `${HUB_TREND_COVERS} `
     + 'vs avg compares the 5 minutes of chat with the stream’s own measured average so far, shown only when that average is ready and built from at least 10 measured minutes. '
     + 'A dash means not measured: viewers-only channels have no chat count, and young streams have no average yet. Click a channel to open its stream page, or the arrow beside it for its last 30 minutes.'

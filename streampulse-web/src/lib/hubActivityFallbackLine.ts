@@ -1,9 +1,3 @@
-/**
- * IRC-2 pick A (candidate, 10-30): the one plain line the hub shows under the
- * activity header when the backend served its 30-minute live-pool fallback. It
- * says only what the payload states: which history is behind and what is shown.
- * No chat or ingest health claim. Never for the portal's own stand-in (IRC-10).
- */
 import { hubActivityLastServedWords, isHubActivityBackendFallback } from './hubActivityHonesty'
 import type { HubActivity } from './publicHub'
 

@@ -10,7 +10,6 @@
   "currentOffsetSeconds": 600,
   "coverageStartOffsetSeconds": 240,
   "helixEnabled": true,
-  "top500Eligible": true,
   "rosterEligible": true,
   "coverage": {
     "state": "partial_tracking",

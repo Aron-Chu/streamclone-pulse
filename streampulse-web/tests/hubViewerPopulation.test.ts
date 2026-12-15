@@ -13,7 +13,7 @@ const snapshot = (i: number, viewers = 500000) => point(i, {
 })
 const normalize = (points: HubActivityPoint[], extra = {}) => normalizePublicHub({activity: {
   points, channelCount: 500, windowMinutes: 1440, requestedWindowMinutes: 1440, servedWindowMinutes: 1440,
-  source: 'historical_projection', projectionGeneration: 'hub_activity_scalar', peakViewersAt: start,
+  source: 'historical_projection', viewerSnapshots: true, peakViewersAt: start,
   ...extra,
 }}).activity
 
@@ -35,7 +35,7 @@ describe('historical viewer population compatibility', () => {
   it('preserves all-unknown legacy timelines and other source generations', () => {
     expect(normalize([point(0),point(1)]).points.map(p=>p.viewers)).toEqual([2438333,2438333])
     expect(normalize([point(0,{viewerCoverage:'unknown'}),point(1,{viewerCoverage:'unknown'})]).points.map(p=>p.viewers)).toEqual([2438333,2438333])
-    for (const extra of [{source:'live_pool_fallback'}, {projectionGeneration:undefined}, {projectionGeneration:'future_generation'}]) {
+    for (const extra of [{source:'live_pool_fallback'}, {viewerSnapshots:undefined}, {viewerSnapshots:false}]) {
       expect(normalize([point(0),snapshot(1)],extra).points[0].viewers).toBe(2438333)
     }
   })

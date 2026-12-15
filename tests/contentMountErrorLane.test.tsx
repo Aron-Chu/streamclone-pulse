@@ -98,7 +98,6 @@ describe('content mount error lane', () => {
       startedAt,
       currentOffsetSeconds: 7_200,
       coverageStartOffsetSeconds: 0,
-      top500Eligible: true,
       rosterEligible: true,
       rollups: Array.from({ length: 30 }, (_, index) => ({
         offsetSeconds: 5_400 + index * 60,
@@ -112,10 +111,9 @@ describe('content mount error lane', () => {
     const tier = {
       login: 'fixturechan',
       coverageTier: 'active_live_coverage',
-      hostedCap: { activeCount: 120, activeLimit: 250 },
     } as unknown as ExtensionCoverageTierResponse
     // Today's not-charting card titles: hosted (PulseNotChartedPanel) and own
-    // stack (PulseLiveUnavailablePanel). The old "live IRC pool right now"
+    // stack (PulseLiveUnavailablePanel). The old availability
     // copy is gone from the source, so checking for it could no longer fail.
     const notChartingTitles = /Not charted|Not tracked live/
     await settle(() => mountOverlay('fixturechan', live, CHANNEL, { sessionOpenedAtMs: Date.now(), coverageTier: tier }))

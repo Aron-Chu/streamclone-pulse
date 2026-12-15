@@ -16,13 +16,12 @@ Launch decision for StreamPulse public `/analytics` and related surfaces. This d
 
 ## Minute-level analytics for non-owner viewers
 
-**Chosen posture:** Public minute-level rollups and emote aggregates for channels in the hosted corpus, with backend sanitization and capacity limits — **not** delayed/coarsened by default for launch.
+**Public charts** show [per-minute activity](../pulse-extension/live-coverage-requirements.md) for covered channels.
 
 Rationale:
 
 - Product promise is honest live chat **intelligence** (velocity, emote spikes, peaks) — not raw chat replay.
 - Data is already aggregated at minute granularity; portal never exposes message text.
-- IRC collection is capacity-governed on the hosted pool (top-N live admission), not unbounded scraping of all Twitch.
 
 **Not claimed:**
 
@@ -34,13 +33,12 @@ Rationale:
 
 | Control | Launch stance |
 |---------|----------------|
-| **Rate limiting** | Hosted API capacity governor + CDN; no separate public portal throttle yet. |
 | **robots / noindex** | Public hub/channel pages indexable for discovery; `/dashboard/*` and `/admin/*` gated. Revisit if SEO abuse appears. |
 | **Owner/private views** | Deferred — no OAuth in this launch slice. |
 
 ## Data never public
 
-- Raw IRC / VOD chat messages
+- Chat messages from live streams or replays
 - Per-user chatter names or message content in portal/extension payloads
 - Private clip render paths before `playback_ready` verification
 - Operator sync/repair controls on public console

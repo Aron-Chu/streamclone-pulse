@@ -41,7 +41,7 @@ import { hubMetricLegend } from "../../../lib/hubMetricHelpers";
 import { useCommandCenterLabels } from "../../providers/AnalyticsThemeProvider";
 import {
   ActivityHonestyChip,
-  CollectorHealthChip,
+  ChatCoverageChip,
   type FigmaGlobalActivityPanelProps,
 } from "./FigmaGlobalActivityPanel";
 import "../hub/hub.css";
@@ -73,7 +73,7 @@ function HubMeasuredNotes({ hub, bars }: { hub: FigmaGlobalActivityPanelProps["h
   const bucket = bars?.bucketMinutes ?? hub.activity.bucketMinutes ?? bucketMinutes(resolveHubActivityChartWindowMinutes(hub.activity));
   return (
     <ul className="hv5-measured" data-testid="hub-v5-measured-notes">
-      <li>We track <b>{facts.poolSize.toLocaleString("en-US")}</b> live Twitch channels, not all of Twitch.</li>
+      <li>The Hub covers a selection of <b>live Twitch channels</b>.</li>
       <li>
         Chat and emotes are counted in each channel&apos;s chat. 7TV counts are complete; Twitch, BTTV and FFZ counts are minimums in{" "}
         <b>{facts.lowerBoundBuckets} of {facts.buckets}</b> intervals.
@@ -87,7 +87,7 @@ function HubMeasuredNotes({ hub, bars }: { hub: FigmaGlobalActivityPanelProps["h
         Gaps weren&apos;t measured; they&apos;re never zero.
       </li>
       <li>&quot;× usual&quot; compares a channel&apos;s latest minutes with its own earlier minutes in the same stream, so channels of any size compare fairly.</li>
-      <li>Collector details: <a href="/status">Service status →</a></li>
+      <li><a href="/status">Service status →</a></li>
     </ul>
   );
 }
@@ -142,7 +142,6 @@ export function HubActivityPanelV5({
   // The portal's own 30m stand-in: loading or did not load, never the backend's reason (fix, 10-30).
   const standIn = isHubActivityStandIn(hub.activity);
   const standInLine = hubActivityStandInLine(hub.activity, activityRefreshing);
-  // IRC-2 pick A: the backend's fallback says history is behind, under the header (candidate, 10-30).
   const fallbackLine = hubActivityFallbackLine(hub.activity);
   const activityLine = unavailable ? null : standInLine ?? fallbackLine;
   const historicalProjection = isHubActivityHistoricalProjection(hub.activity);
@@ -211,14 +210,13 @@ export function HubActivityPanelV5({
       ? "Chart clicks don't filter fallback moments — open a channel session for chart-to-moment. In-progress bucket omitted from chart."
       : "Hover for bucket totals. Tracked chat only (not all of Twitch). In-progress bucket omitted from chart.";
   const measurementSummary = unavailable
-    ? "Network measurements are unavailable. This is not evidence of an empty or inactive tracking pool."
+    ? "Activity data is unavailable right now."
     : livePoolFallback
-      ? `Showing ${servedLabel} of measured tracked-network activity. Viewer peaks use tracked channels; chat and emote rates use the live IRC collection pool.`
+      ? `Showing ${servedLabel} of activity. Viewer totals can include channels without chat or emote counts.`
       : historicalProjection
         ? `Showing the measured ${servedLabel} historical projection for tracked channels; sparse buckets remain visible as gaps.`
         : `Showing the served ${servedLabel} tracked-network measurement. Historical projection provenance is not confirmed.`;
 
-  // The honesty lines both layouts keep: the served window, any sanity flag and the collector chips.
   const statuses: ReactNode = (
     <>
       <ActivityViewerSanityBanner
@@ -228,7 +226,7 @@ export function HubActivityPanelV5({
       />
       <div className="figma-global-activity__measurement-statuses">
         <ActivityHonestyChip hub={hub} />
-        <CollectorHealthChip hub={hub} />
+        <ChatCoverageChip hub={hub} />
       </div>
       <p className="figma-global-activity__served-window" data-testid="hub-activity-served-window" role="status">
         {/* the stand-in names no cause (fix, 10-30) */}
@@ -276,7 +274,7 @@ export function HubActivityPanelV5({
           // one plain line under the header for a stand-in or the backend's fallback (fix + candidate, 10-30)
           annotationLane={activityLine ? <><p className="hub-act-fallback-line" data-hub-activity-line={standIn ? "stand-in" : "fallback"}>{activityLine}</p>{annotationLane}</> : annotationLane}
           emptyTitle={unavailable ? 'Measured activity unavailable' : honestyEmpty?.title}
-          emptyDescription={unavailable ? 'The hub could not supply a measured snapshot. This is not evidence of an empty or inactive pool.' : honestyEmpty?.description}
+          emptyDescription={unavailable ? 'The Hub could not load activity for this time range.' : honestyEmpty?.description}
           selectedBucketT={selectedBucketT}
           accentBucketT={selectedBucketT == null ? accentBucketT : null}
           providerTotalsComplete={hub.activity.providerTotalsComplete === true}

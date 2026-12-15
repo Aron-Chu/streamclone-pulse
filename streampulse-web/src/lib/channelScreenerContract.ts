@@ -3,6 +3,7 @@
  * Acceleration / divergence / anomaly reason require backend-owned fields.
  * Never invent these from client poll history or local scoring.
  */
+import { currentComparisonReason } from './liveWire'
 
 export interface HubChannelScreenerFields {
   chatAcceleration?: number
@@ -107,13 +108,6 @@ export interface HubScreenerWindow {
   coveragePct: number
 }
 
-export interface HubScreenerEvidence {
-  ircBound?: boolean
-  chatObservedLast5m?: boolean
-  rollupAvailable?: boolean
-  metadataAgeSeconds?: number
-}
-
 export interface HubScreenerMetric {
   /** Backend metric state; an unknown string is kept but never counts as ready. */
   state: HubScreenerState | string
@@ -146,7 +140,6 @@ export interface HubChannelScreenerV1 {
    * kept on its own so a slim cached copy can drop the window and keep N.
    */
   baselineMeasuredMinutes: number | null
-  evidence: HubScreenerEvidence | null
   chat: HubScreenerMetric | null
   emotes: HubScreenerMetric | null
 }
@@ -206,19 +199,6 @@ function normalizeScreenerWindow(raw: unknown): HubScreenerWindow | null | undef
   return { start, end, expectedMinutes, measuredMinutes, coveragePct }
 }
 
-function normalizeScreenerEvidence(raw: unknown): HubScreenerEvidence | null {
-  const row = plainRecord(raw)
-  if (!row) return null
-  const out: HubScreenerEvidence = {}
-  for (const key of ['ircBound', 'chatObservedLast5m', 'rollupAvailable'] as const) {
-    const value = row[key]
-    if (typeof value === 'boolean') out[key] = value
-  }
-  const age = strictFinite(row.metadataAgeSeconds)
-  if (age != null && age >= 0) out.metadataAgeSeconds = age
-  return out
-}
-
 const SCREENER_METRIC_NUMBERS = [
   'baselinePerMin',
   'absoluteDeltaPerMin',
@@ -259,7 +239,7 @@ function normalizeScreenerMetric(raw: unknown): HubScreenerMetric | null | undef
     baselineExpectedMinutes: values.baselineExpectedMinutes ?? null,
     baselineCoveragePct: values.baselineCoveragePct ?? null,
   }
-  const reason = trimmedText(row.reason)
+  const reason = currentComparisonReason(trimmedText(row.reason))
   if (reason) metric.reason = reason
   return metric
 }
@@ -295,13 +275,12 @@ export function normalizeHubChannelScreenerV1(raw: unknown): HubChannelScreenerV
     baselineMeasuredMinutes:
       baselineWindow?.measuredMinutes ??
       (flatBaselineMinutes != null && flatBaselineMinutes >= 0 ? flatBaselineMinutes : null),
-    evidence: normalizeScreenerEvidence(row.evidence),
     chat,
     emotes,
   }
   const streamId = trimmedText(row.streamId)
   if (streamId) out.streamId = streamId
-  const reason = trimmedText(row.reason)
+  const reason = currentComparisonReason(trimmedText(row.reason))
   if (reason) out.reason = reason
   return out
 }

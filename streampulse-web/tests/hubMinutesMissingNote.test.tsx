@@ -78,7 +78,7 @@ function hubWithBuckets(keep: (index: number) => boolean): PublicHub {
     generatedAt: new Date().toISOString(),
     poolSize: 4,
     corpus: { streamsTracked: 10, momentsDetected: 4, chatMessagesProcessed: 1000, emotesIndexed: 100, vodsAnalyzed: 2 },
-    coverage: { liveChannels: 4, trackingMax: 10, backfillActive: 0, backfillMax: 1, syncActive: 0, emotesIndexed: 100, databaseOk: true, state: 'operational' },
+    coverage: { liveChannels: 4, emotesIndexed: 100, databaseOk: true, state: 'operational' },
     // A healthy historical projection of the whole day, as the hub serves it; without these the chart window clamps to 30 min.
     activity: {
       points, windowMinutes: 1440, servedWindowMinutes: 1440, bucketMinutes: 6, channelCount: 4,

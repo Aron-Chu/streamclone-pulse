@@ -29,7 +29,6 @@ const RECENT_AUTHORITATIVE_FIELDS = [
   'viewerStartOffsetSeconds',
   'helixEnabled',
   'rosterEligible',
-  'top500Eligible',
 ] as const satisfies readonly (keyof PulsePayload)[]
 
 function preserveRecentAuthoritativeFields(
@@ -448,7 +447,6 @@ export function mergePulsePayload(
     && next.viewerStartOffsetSeconds === previous.viewerStartOffsetSeconds
     && next.helixEnabled === previous.helixEnabled
     && next.rosterEligible === previous.rosterEligible
-    && next.top500Eligible === previous.top500Eligible
     && samePayloadValue(next.lanes, previous.lanes)
     && samePayloadValue(next.recap, previous.recap)
     && samePayloadValue(next.emoteSync, previous.emoteSync)

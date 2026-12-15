@@ -7,7 +7,7 @@ const now = 1_800_000_000_000
 
 function hub() {
   const generatedAt = new Date(now).toISOString()
-  return normalizePublicHub({ generatedAt, corpusPipeline: { generatedAt, state: 'healthy' } })
+  return normalizePublicHub({ generatedAt, hasHubData: true })
 }
 
 describe('saved hub data age', () => {

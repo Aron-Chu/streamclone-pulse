@@ -26,7 +26,7 @@ const sampleMoment = (): FigmaMomentRow => ({
   offsetSeconds: 120,
   streamId: 's1',
   kind: 'chat',
-  source: 'live_irc',
+  source: 'live',
 })
 
 describe('bucketMomentsCache', () => {

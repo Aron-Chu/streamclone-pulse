@@ -23,7 +23,7 @@ Pulse and the **7TV browser extension** are designed to work together:
 | | 7TV extension | Streamclone Pulse |
 |--|---------------|-------------------|
 | DOM | Injects into Twitch chat for emote rendering | Shadow DOM overlay only — never mutates Twitch chat |
-| Data | Client-side emote sets in the browser | Streamclone backend IRC rollups (`sevenTvEmoteCount`, top emotes) |
+| Data | Client-side emote sets in the browser | [Per-minute counts](live-coverage-requirements.md) (`sevenTvEmoteCount`, top emotes) |
 | Chat use | Always when chat is visible | **Chat tab** (or **Hide** → pill): transparent overlay, Twitch + 7TV chat fully interactive |
 
 **Recommended workflow with both installed:**

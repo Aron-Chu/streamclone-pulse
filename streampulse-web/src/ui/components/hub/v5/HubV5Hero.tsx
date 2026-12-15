@@ -138,7 +138,7 @@ export function HubV5Hero({ live, poolSize, points = NO_POINTS, animated, foot, 
       ) : null}
       <div className="hv5-hero-foot" ref={footRef}>
         {/* The hub's one channel count (B1, 11-11): every list below says what it shows of it. */}
-        {poolSize > 0 ? <p className="hv5-scope">{formatHubInt(poolSize)} live channels tracked · not all of Twitch</p>
+        {poolSize > 0 ? <p className="hv5-scope">Coverage varies by channel</p>
           // The same line without its number, unseen, so it wraps as the real one will.
           : waiting ? <p className="hv5-scope" data-wait="" aria-hidden="true">The live channels tracked · not all of Twitch</p>
             : null}

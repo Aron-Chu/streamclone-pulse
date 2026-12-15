@@ -23,11 +23,11 @@ async function serveRows(page: Page) {
         const at = Math.floor((now - (i + 1) * 4 * 60_000) / 60_000) * 60_000 + 20_000
         const minute = Math.floor(at / 60_000) * 60_000
         return { publicMomentId: `pm-${login}`, login, displayName: login, streamId: `st-${login}`, offsetSeconds: offsetMin * 60, score: 90 - i, label: 'Emote spike',
-          kind: 'emote_spike', reactionSignal: 'emotes', source: 'live_irc', confidence: 90, vodState: 'live_only', chatPerMin: chat[0], emotesPerMin: emotes[0], viewers: 5000, ...g, at,
+          kind: 'emote_spike', reactionSignal: 'emotes', source: 'live', confidence: 90, vodState: 'live_only', chatPerMin: chat[0], emotesPerMin: emotes[0], viewers: 5000, ...g, at,
           comparison: { baselineKind: 'current_stream_measured_average_before_event', eventAt: at,
             baselineWindow: { start: minute - 30 * 60_000, end: minute, expectedMinutes: 30, measuredMinutes: 30, coveragePct: 100 },
             chat: metric(chat[0], chat[1]), emotes: metric(emotes[0], emotes[1]),
-            evidence: { ircBound: true, eventRollupAvailable: true, baselineMeasuredMinutes: 30, baselineExpectedMinutes: 30, baselineCoveragePct: 100 } } }
+            evidence: { chatAvailable: true, eventRollupAvailable: true, baselineMeasuredMinutes: 30, baselineExpectedMinutes: 30, baselineCoveragePct: 100 } } }
       }
       body.livePulseMoments = [
         row(0, 'caseoh_', 192, game('Just Chatting', '509658'), [900, 300], [222, 60]),

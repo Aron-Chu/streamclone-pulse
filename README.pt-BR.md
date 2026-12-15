@@ -93,7 +93,11 @@ O backend que coleta o chat é um repositório privado separado. Este só se com
 
 </details>
 
-## Como contribuir
+## Como ajudar
+
+- [Sugira um papel de parede](../../issues/new?template=wallpaper.yml) com um esboço ou uma captura de tela e uma frase sobre o desenho.
+- Revise uma tradução do README e sugira uma frase mais natural.
+- [Relate um erro](../../issues/new?template=bug_report.yml) com os passos para reproduzi-lo e uma captura de tela sem dados pessoais.
 
 Issues e pull requests são bem-vindos. Comece pelo [CONTRIBUTING.md](CONTRIBUTING.md) (em inglês). Relate problemas de segurança em particular, como explica o [SECURITY.md](SECURITY.md).
 
