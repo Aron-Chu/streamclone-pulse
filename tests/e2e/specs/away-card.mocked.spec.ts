@@ -39,6 +39,7 @@ async function contentWorld(page: Page): Promise<(expression: string) => Promise
 test('While you were away, on the Chat tab: opens into its moments as pictures, the strip grows with them, Esc and × close', async ({ extension, prepare }, info) => {
   test.setTimeout(120_000)
   await prepare({ scenario: 'live-ready', twitchKind: 'live', storage: { overlayPlacement: 'sidebar', sidebarTab: 'chat', overlayMode: 'expanded', pollIntervalMs: 15_000, autoUpdateEnabled: true } })
+  await extension.serviceWorker.evaluate(async () => chrome.storage.sync.set({ panelGlass: true }))
   const fixture = read('pulse-live-ready.json')
   const last = fixture.fullRollups.at(-1)
   const peak = fixture.peaks[0]
@@ -114,12 +115,17 @@ test('While you were away, on the Chat tab: opens into its moments as pictures, 
   await expect(card).toHaveCount(1, { timeout: 40_000 })
   expect(await world('typeof globalThis.__pulseAwayCard')).toBe('function')
   await expect(card.locator('.pulse-mini-moment-label')).toHaveText('While you were away · 7 min')
-  await expect(head.locator('.pulse-mini-moment-detail')).toHaveText(/^2 moments · biggest (about )?\d+m ago$/)
+  await expect(head.locator('.pulse-mini-moment-detail')).toHaveText(/^(about )?\d+m ago · 2 moments$/)
   await expect(head).toHaveAttribute('aria-expanded', 'false')
   // The biggest one's emote as a picture, loaded; no emote names on screen.
   await expect(card.locator('.pulse-awaycard-face img')).toHaveAttribute('alt', 'OMEGALUL')
   await expect.poll(() => card.locator('.pulse-awaycard-face img').evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true)
   expect(await head.textContent()).not.toMatch(/OMEGALUL|catJAM/)
+  await expect(card.locator('xpath=..')).toHaveAttribute('data-away-glass', 'true')
+  await expect(card.locator('xpath=..')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  const inset = await card.evaluate(el =>
+    el.getBoundingClientRect().top - (el.getRootNode() as ShadowRoot).host.getBoundingClientRect().top)
+  expect(inset).toBeCloseTo(10, 0)
   // Closed, the strip is the dock's 72 px.
   const strip = () => host.evaluate(el => Math.round(el.getBoundingClientRect().height))
   expect(await strip()).toBe(72)
