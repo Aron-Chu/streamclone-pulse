@@ -1,53 +1,56 @@
 /* /changelog (board site-pages-30nov, Changelog ★A, 30 Nov): a timeline with the version and date in
-   the margin and every change open. Plain CSS on the public tokens so a cold route renders first. */
+   the margin and every change open. Plain CSS on the public tokens so a cold route renders first.
+   Unslop pass (board site-unslop-20261204, Changelog pins 1–6, 4 Dec): weights 400–600, one teal
+   accent, Geist Mono for versions and dates, one quiet label for every group. */
 
 .changelog-page { padding-top: 0.75rem; color: #d4d4d8; line-height: 1.6; }
-.changelog-page h1 { margin: 0; color: #fafafa; font-size: 2.75rem; font-weight: 820; line-height: 1.05; letter-spacing: -0.035em; }
+.changelog-page h1 { margin: 0; color: #fafafa; font-size: 2.5rem; font-weight: 600; line-height: 1.1; letter-spacing: -0.02em; }
 .changelog-page__lede { margin: 0.75rem 0 0; color: #a1a1aa; font-size: 1.125rem; }
 .changelog-page__empty { margin: 2rem 0 0; color: #a1a1aa; }
-.changelog-page a { color: #c4b5fd; text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: rgba(196, 181, 253, 0.5); text-underline-offset: 0.2em; }
+/* Teal, with a faint underline kept so colour is not the only cue (WCAG 1.4.1). */
+.changelog-page a { color: #5eead4; text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: rgba(94, 234, 212, 0.4); text-underline-offset: 0.2em; }
 .changelog-page a:hover { text-decoration-color: currentColor; }
 
 /* What every recent release repeated, said once. */
-.changelog-still { margin: 28px 0 8px; padding: 16px 18px; border: 1px solid #27272a; border-radius: 12px; background: #0e0e14; }
-.changelog-still h2 { margin: 0 0 6px; color: #fafafa; font-size: 0.95rem; font-weight: 700; }
-.changelog-still ul { margin: 0; padding-left: 20px; color: #a1a1aa; font-size: 0.9rem; columns: 2; column-gap: 36px; }
-.changelog-still li { margin: 3px 0; break-inside: avoid; }
+.changelog-still { margin: 40px 0 16px; padding: 20px 24px; border: 1px solid #27272a; border-radius: 12px; background: #0e0e14; }
+.changelog-still h2 { margin: 0 0 12px; color: #fafafa; font-size: 1rem; font-weight: 600; }
+.changelog-still ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 32px; margin: 0; padding: 0; list-style: none; color: #a1a1aa; font-size: 0.875rem; line-height: 1.6; }
+.changelog-still li { position: relative; margin: 0; padding-left: 16px; }
+.changelog-still li::before { content: ''; position: absolute; top: calc(0.8em - 2px); left: 0; width: 4px; height: 4px; border-radius: 50%; background: #8b8b95; }
 
 /* One release: the version and date stick in the margin while its changes scroll by. */
-.changelog-release { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 40px; padding: 36px 0 8px; scroll-margin-top: 5rem; }
+.changelog-release { display: grid; grid-template-columns: 176px minmax(0, 1fr); gap: 24px; padding: 40px 0 16px; scroll-margin-top: 5rem; }
 .changelog-release + .changelog-release { border-top: 1px solid #1f1f24; }
-.changelog-release__when { position: sticky; top: calc(56px + 1.25rem); align-self: start; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin: 0; color: #8b8b95; font-size: 0.875rem; }
-.changelog-release__version { color: #fff; font: 650 1.25rem var(--font-mono); letter-spacing: -0.02em; }
-.changelog-release__latest { margin-top: 8px; padding: 2px 9px; border-radius: 999px; background: rgba(139, 92, 246, 0.16); color: #c4b5fd; font-size: 0.78rem; font-weight: 650; }
+.changelog-release__when { position: sticky; top: calc(56px + 1.25rem); align-self: start; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 0; color: #8b8b95; font: 400 0.8125rem/1.4 'Geist Mono Variable', 'Geist Mono', ui-monospace, monospace; }
+.changelog-release__version { color: #fafafa; font: 500 1rem/1.4 'Geist Mono Variable', 'Geist Mono', ui-monospace, monospace; }
+/* The newest release: a teal dot and quiet text, not a pill. */
+.changelog-release__latest { display: inline-flex; align-items: center; gap: 8px; margin-top: 8px; color: #a1a1aa; font: 400 0.8125rem/1.4 var(--font); }
+.changelog-release__latest::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: #5eead4; }
 .changelog-release__body { min-width: 0; max-width: 68ch; }
-.changelog-release h2 { margin: 0 0 8px; color: #fafafa; font-size: 1.5rem; font-weight: 780; line-height: 1.2; letter-spacing: -0.02em; text-wrap: balance; }
-.changelog-release__summary { margin: 0 0 18px; text-wrap: pretty; }
+.changelog-release h2 { margin: 0 0 12px; color: #fafafa; font-size: 1.75rem; font-weight: 600; line-height: 1.2; letter-spacing: -0.015em; text-wrap: balance; }
+.changelog-release__summary { margin: 0; color: #a1a1aa; text-wrap: pretty; }
 
 /* Each group of changes: its name in a narrow column beside the list. */
-.changelog-group { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 14px; padding: 10px 0; border-top: 1px solid #1f1f24; }
-.changelog-group h3 { margin: 0; padding-top: 2px; font-size: 0.8125rem; font-weight: 700; }
-.changelog-group ul { margin: 0; padding-left: 18px; font-size: 0.95rem; }
-.changelog-group li { margin: 3px 0; }
-.changelog-group--new h3 { color: #c4b5fd; }
-.changelog-group--changed h3 { color: #7dd3fc; }
-.changelog-group--improved h3 { color: #2dd4bf; }
-.changelog-group--fixed h3 { color: #fda4af; }
+.changelog-group { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 16px; margin-top: 16px; padding-top: 16px; border-top: 1px solid #1f1f24; }
+/* One quiet label for every group: the words say which group it is. */
+.changelog-group h3 { margin: 0; padding-top: 2px; color: #8b8b95; font-size: 0.8125rem; font-weight: 500; }
+.changelog-group ul { display: grid; gap: 8px; margin: 0; padding-left: 20px; color: #e4e4e7; font-size: 0.9375rem; }
+.changelog-group li { margin: 0; }
 
 /* What was not working yet when that version shipped: folded, since the box above holds what is still true. */
-.changelog-known { margin: 6px 0 0; padding-top: 10px; border-top: 1px solid #1f1f24; color: #8b8b95; font-size: 0.875rem; }
+.changelog-known { margin: 16px 0 0; padding-top: 12px; border-top: 1px solid #1f1f24; color: #8b8b95; font-size: 0.875rem; }
 .changelog-known summary { min-height: 32px; cursor: pointer; }
 .changelog-known summary:hover { color: #e4e4e7; }
 .changelog-known ul { margin: 4px 0 8px; padding-left: 18px; color: #a1a1aa; }
 
 .changelog-help { margin-top: 2.5rem; padding-top: 1.5rem; border-top: 1px solid #1f1f24; }
-.changelog-help h2 { margin: 0 0 0.5rem; color: #fafafa; font-size: 1.25rem; font-weight: 700; }
+.changelog-help h2 { margin: 0 0 0.5rem; color: #fafafa; font-size: 1.25rem; font-weight: 600; }
 .changelog-help p { margin: 0; color: #a1a1aa; }
 
 /* Phone: one column; the version and date sit under the title. */
 @media (max-width: 760px) {
   .changelog-page h1 { font-size: 2.125rem; }
-  .changelog-still ul { columns: 1; }
+  .changelog-still ul { grid-template-columns: minmax(0, 1fr); }
   .changelog-release { grid-template-columns: minmax(0, 1fr); gap: 10px; padding-top: 28px; }
   .changelog-release__when { position: static; order: 2; flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 10px; }
   .changelog-release__version { font-size: 0.95rem; }
@@ -55,6 +58,6 @@
   .changelog-release__body { display: contents; }
   .changelog-release h2 { order: 1; margin: 0; font-size: 1.3rem; }
   .changelog-release__summary, .changelog-group, .changelog-known { order: 3; }
-  .changelog-release__summary { margin: 0 0 6px; }
-  .changelog-group { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .changelog-release__summary { margin: 0 0 4px; }
+  .changelog-group { grid-template-columns: minmax(0, 1fr); gap: 4px; margin-top: 12px; padding-top: 12px; }
 }

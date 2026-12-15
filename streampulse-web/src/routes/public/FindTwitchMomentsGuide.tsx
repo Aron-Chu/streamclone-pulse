@@ -2,13 +2,29 @@ import { Link } from 'react-router-dom'
 import { PublicLayout } from '../../ui/components/PublicLayout'
 import { InstallCta } from '../../ui/components/InstallCta'
 import { StreamerChatStats } from '../../ui/components/StreamerChatStats'
+import { DocRail, type DocRailItem } from '../../ui/components/DocRail'
 import './growth-guides.css'
 
+/** The guide's contents, in page order (board site-unslop-20261204, Guide pin 2). */
+const CONTENTS: ReadonlyArray<DocRailItem> = [
+  { id: 'coverage-first', label: 'Check coverage' },
+  { id: 'data-details', label: 'What the numbers mean' },
+  { id: 'review-moment', label: 'Review a moment' },
+  { id: 'save-context', label: 'Save context' },
+  { id: 'editor-workflow', label: 'Editor workflow' },
+  { id: 'chat-stats-questions', label: 'Common questions' },
+  { id: 'streamer-chat-stats', label: 'Streamer chat stats' },
+]
+
 export default function FindTwitchMomentsGuide() {
-  return <PublicLayout><article className="panel public-document growth-guide">
+  return <PublicLayout><article className="panel public-document growth-guide guide-find">
+    <div className="guide-find__layout">
+    <div className="guide-find__head">
     <h1>Find and bookmark Twitch moments chat reacted to</h1>
-    <p>Chat reactions are useful clues when you are catching up or reviewing a long stream. Start with measured peaks, watch the surrounding context, and keep the moments worth returning to.</p>
-    <nav className="public-toc" aria-label="On this page"><a href="#coverage-first">Check coverage</a><a href="#data-details">What the numbers mean</a><a href="#review-moment">Review a moment</a><a href="#save-context">Save context</a><a href="#editor-workflow">Editor workflow</a><a href="#chat-stats-questions">Common questions</a><a href="#streamer-chat-stats">Streamer chat stats</a></nav>
+    <p className="guide-find__lede">Chat reactions are useful clues when you are catching up or reviewing a long stream. Start with measured peaks, watch the surrounding context, and keep the moments worth returning to.</p>
+    </div>
+    <DocRail title="In this guide" items={CONTENTS} />
+    <div className="guide-find__body">
     <section id="coverage-first"><h2>1. Start with a tracked stream</h2>
       <p>Install StreamPulse and open a Twitch channel or VOD. Use the Chat / Pulse switch beside chat to open the panel. You can also start in the <Link to="/analytics">public analytics portal</Link>.</p>
       <p>Check the coverage and freshness shown with the data. A quiet measured minute, a gap in collection, and a stream with no chat measurements mean different things. Viewer counts alone do not establish chat reactions.</p>
@@ -37,6 +53,8 @@ export default function FindTwitchMomentsGuide() {
       <h3>Is the full chat history available for every streamer?</h3>
       <p>History depends on which broadcasts and minutes StreamPulse measured. Coverage and gaps are shown with the data. A listed channel does not mean that every past stream was collected or that an accessible replay still exists.</p>
     </section>
+    </div>
+    </div>
     <StreamerChatStats />
     <div className="public-document__actions"><InstallCta className="btn btn-primary" /><Link className="btn btn-secondary" to="/help#install">Installation guide</Link></div>
     <nav className="growth-guide__related" aria-label="Related tools and guides"><Link to="/guides/twitch-vod-timestamps">Build a Twitch timestamp link</Link><Link to="/help">Get help with StreamPulse</Link></nav>
