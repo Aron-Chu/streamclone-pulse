@@ -274,7 +274,7 @@ export default function AnalyticsEmotesPage() {
             <div>
               <h1>Emotes in the last 24 hours</h1>
               {/* P6 (14 Dec): what the page covers, fixed from the first render, so the map under it never moves. 1,000 is
-                  the current IRC capacity target (ops IRC-1000 policy); change it here if a staged raise is approved. */}
+                  the current channel capacity target (ops capacity policy); change it here if a staged raise is approved. */}
               <p className="hv5-emp-scope">Twitch, 7TV, BTTV and FFZ · up to 1,000 live channels at a time</p>
               {/* Without scripts the map never fills. React renders a noscript's children only on the server. */}
               <noscript>
