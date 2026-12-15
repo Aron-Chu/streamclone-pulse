@@ -73,11 +73,12 @@ async function makeTestExtension(destination) {
         return code.replace(original, `export const DEFAULT_BACKEND_URL = ${JSON.stringify(backendUrl.origin)}`)
       }
       if (!file.endsWith('/src/shared/extensionAnalytics.ts')) return
-      const original = 'export const EXTENSION_ANALYTICS_INGEST_ENABLED = false'
-      if (!code.includes(original)) throw new Error('Expected disabled analytics switch')
+      const original = 'export const EXTENSION_ANALYTICS_INGEST_ENABLED = true'
+      if (!code.includes(original)) throw new Error('Expected enabled analytics switch')
       switched = true
-      if (disabled) return code
-      const enabled = code.replace(original, 'export const EXTENSION_ANALYTICS_INGEST_ENABLED = true')
+      // The switch ships on from 0.3.1; the disabled run turns it off in memory.
+      if (disabled) return code.replace(original, 'export const EXTENSION_ANALYTICS_INGEST_ENABLED = false')
+      const enabled = code
       if (localBackend) return enabled
       const start = enabled.indexOf('async function defaultTransport(')
       const end = enabled.indexOf('/**\n * Emit allowlisted', start)
@@ -120,7 +121,9 @@ async function defaultTransport(body: { events: Array<{ name: AnalyticsEmitEvent
   const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'))
   manifest.name = 'TEST ONLY - Firefox analytics consent'
   manifest.browser_specific_settings.gecko.id = addonId
-  if (!disabled) manifest.browser_specific_settings.gecko.data_collection_permissions.optional = ['technicalAndInteraction']
+  const dataCollection = manifest.browser_specific_settings.gecko.data_collection_permissions
+  if (disabled) delete dataCollection.optional
+  else dataCollection.optional = ['technicalAndInteraction']
   manifest.host_permissions = localBackend ? ['http://127.0.0.1/*'] : []
   manifest.optional_host_permissions = []
   await fs.writeFile(manifestPath, JSON.stringify(manifest, null, 2))
@@ -218,10 +221,10 @@ try {
   await driver.setContext(firefox.Context.CONTENT)
   await driver.get(`moz-extension://${host}/options/index.html#privacy`)
   console.log('Opening test-only settings')
-  await driver.wait(until.elementLocated(By.css('[data-settings-section="privacy"]')), 20000)
+  await driver.wait(until.elementLocated(By.css('.pulse-host[data-host-active-section="privacy"]')), 20000)
   assert.equal(await contentScript('return chrome.runtime.getManifest().name'), 'TEST ONLY - Firefox analytics consent')
   if (disabled) {
-    const controls = await driver.findElements(By.xpath('//label[normalize-space(.)="Share anonymous product usage"]'))
+    const controls = await driver.findElements(By.xpath('//span[normalize-space(.)="Share anonymous product usage"]'))
     assert.equal(controls.length, 0, 'Disabled build must hide analytics control')
     const result = await contentScript('return chrome.runtime.sendMessage({ type: "SET_ANALYTICS_CONSENT", granted: true })')
     assert.deepEqual(result, { ok: false, error: 'analytics_disabled' })
@@ -233,7 +236,7 @@ try {
     await contentScript('return chrome.permissions.remove({ data_collection: ["technicalAndInteraction"] })')
     const before = await contentScript('return chrome.permissions.getAll()')
     assert.ok(!before.data_collection?.includes('technicalAndInteraction'), 'Test requires permission initially absent')
-    const toggle = await driver.findElement(By.xpath('//label[normalize-space(.)="Share anonymous product usage"]/../../input'))
+    const toggle = await driver.findElement(By.xpath('//span[normalize-space(.)="Share anonymous product usage"]/ancestor::label[1]//input[@type="checkbox"]'))
     assert.equal(await toggle.isSelected(), false)
     await driver.wait(async () => toggle.isEnabled(), 10000, 'Grant preparation did not complete')
     const descriptionId = await toggle.getAttribute('aria-describedby')
@@ -243,7 +246,7 @@ try {
     assert.match(description, /aggregate counts to PostHog/)
     assert.match(description, /stops new events from this browser/)
     assert.match(description, /Events already sent to StreamPulse may still be added to totals sent to PostHog\./)
-    assert.match(description, /PostHog keeps these events for six calendar months, then permanently deletes expired events at the following monthly cleanup\./)
+    assert.match(description, /PostHog’s event retention period is six months; it removes expired events in monthly batches once a calendar month has expired, so some events can remain for up to about two additional months and backup copies for about two weeks after deletion\./)
     await contentScript('return chrome.runtime.sendMessage({ type: "EMIT_EXTENSION_ANALYTICS", name: "pulse_load_completed" })')
     await new Promise(resolve => setTimeout(resolve, 250))
     if (localBackend) assert.deepEqual(await backendCounts(), { accepted: 0, attempted: 0 }, 'A backend request occurred before consent')
@@ -253,7 +256,7 @@ try {
       firstPage = await driver.getWindowHandle()
       await driver.switchTo().newWindow('tab')
       await driver.get(`moz-extension://${host}/options/index.html#privacy`)
-      await driver.wait(until.elementLocated(By.css('[data-settings-section="privacy"]')), 20000)
+      await driver.wait(until.elementLocated(By.css('.pulse-host[data-host-active-section="privacy"]')), 20000)
       await contentScript(`
         void (async () => {
           for (let i = 0; i < 200; i++) {

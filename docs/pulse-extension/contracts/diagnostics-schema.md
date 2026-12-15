@@ -1,6 +1,6 @@
 # RPR-3 — Extension diagnostics schema
 
-**Status:** Contract frozen. Implementation and hosted activation pending.
+**Status:** Contract frozen. Chrome and Edge support opt-in reports in 0.3.1. Hosted activation is pending. Firefox hides this option.
 
 ## Transport
 

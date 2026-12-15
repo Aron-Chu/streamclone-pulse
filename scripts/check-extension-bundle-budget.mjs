@@ -62,7 +62,9 @@ export function checkChatBadgesChunk(chunkPath = chatBadgesChunk, contentPath = 
 // 22,730 gzip + 10%, rounded up to the next 100: the Settings window (board settings-window ★B), 5 Dec, which
 // replaced Quick settings (cap 9,600). It loads only when the pointer or focus first reaches the gear, or a panel Settings button is pressed.
 // 26,211 gzip + 10%, rounded up to the next 100: the roomy window beside the panel with the panel lit (board settings-roomy ★1B ★2A), 5 Dec.
-export const SETTINGS_WINDOW_CHUNK_MAX_GZIP = 28_900
+// Raised on 15 Dec 2026 by the owner ("Raise to 29,000") from 28,900 for the 0.3.1 release-notes line about the
+// opt-in usage counts and crash reports; the window carries the full release notes (store build 28,931).
+export const SETTINGS_WINDOW_CHUNK_MAX_GZIP = 29_000
 const SETTINGS_WINDOW_MARKER = 'No setting matches.'
 const REACT_COPY_MARKERS = ['react.transitional.element', '__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE']
 
@@ -235,8 +237,10 @@ export const CONTENT_BUNDLE_BASELINE = {
   // the Panel simplified picks (board :16449): cap 176,600.
   // Gzip raised on 10 Dec 2026 by the owner ("Raise the cap") from 160,545 (cap 176,600) for the
   // error states and Warming work on top of the Clip button (store twitch.js 177,223): cap 177,300.
+  // Gzip raised on 15 Dec 2026 by the owner ("Raise the cap") from 161,181 (cap 177,300) for the
+  // opt-in crash reports in 0.3.1 (store twitch.js 177,914): cap 178,000.
   raw: 560_000,
-  gzip: 161_181,
+  gzip: 161_818,
 }
 
 const HEADROOM = 1.1

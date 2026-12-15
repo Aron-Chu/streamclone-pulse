@@ -21,7 +21,7 @@ Nothing here authorizes an upload. The owner uploads and submits.
 | Firefox for Android | Not supported. Leave **Firefox for Android** unchecked on upload; AMO's linter warns that Android needs 142 for the data-collection key, which only matters for an Android listing |
 | Background | `background.scripts` + `type: "module"` (an event page). Chrome and Edge use `background.service_worker` with the same file |
 | Permissions | `storage`, `scripting`, `identity` (Your Twitch follows opens Twitch's own sign-in window; Sign in with Twitch stays off); the same host list as Chrome and Edge; no optional localhost hosts |
-| Data collection | `data_collection_permissions.required: ["browsingActivity", "authenticationInfo", "financialAndPaymentInfo"]`. `browsingActivity`: opening a Twitch channel or VOD sends its identifiers to `api.streampulse.stream`. `authenticationInfo` and `financialAndPaymentInfo`: **Become a Supporter** (from 0.2.6) saves a random key in the browser, registers it with `api.streampulse.stream` and receives a sign-in token, then reads the Supporter membership and payment state (active, renewal date, checkout attempt). Card details are entered on Stripe's page, never in the extension |
+| Data collection | `data_collection_permissions.required: ["browsingActivity", "authenticationInfo", "financialAndPaymentInfo"]`, and from 0.3.1 `optional: ["technicalAndInteraction"]` for the opt-in usage counts (see Firefox-specific behavior below). `browsingActivity`: opening a Twitch channel or VOD sends its identifiers to `api.streampulse.stream`. `authenticationInfo` and `financialAndPaymentInfo`: **Become a Supporter** (from 0.2.6) saves a random key in the browser, registers it with `api.streampulse.stream` and receives a sign-in token, then reads the Supporter membership and payment state (active, renewal date, checkout attempt). Card details are entered on Stripe's page, never in the extension |
 
 `package:firefox` refuses a version whose `src/shared/release-notes.json` entry is
 not `"released"` with a `releasedAt` date, the same as the other store targets.
@@ -43,12 +43,14 @@ writer, so its four former `UNSAFE_VAR_ASSIGNMENT` warnings should be absent.
   checks accept that scheme with the stable Gecko add-on ID.
 - Firefox has no manual update check, so Settings > Updates hides **Check now**;
   updates come from AMO.
-- Analytics and diagnostics would also need Firefox's own
-  `technicalAndInteraction` consent (`src/shared/firefoxDataConsent.ts`). Both
-  uploads are compiled off in this release (their toggles are hidden), so the
-  manifest does not declare it. Turning either on later needs
-  `"optional": ["technicalAndInteraction"]` in the manifest first, or Firefox
-  refuses the runtime request. The package gate in
+- From 0.3.1 the optional usage counts are compiled on, so the manifest declares
+  `"optional": ["technicalAndInteraction"]` and **Share anonymous product
+  usage** asks Firefox for that consent before it saves the choice
+  (`src/shared/firefoxDataConsent.ts`). Without the declaration Firefox
+  refuses the runtime request. **Share crash diagnostics** is hidden in the
+  Firefox build, because the StreamPulse API doesn't accept Firefox crash
+  reports yet; it needs no other category, since `technicalAndInteraction`
+  covers technical data too. The package gate in
   `scripts/validate-extension-package.mjs` checks the two
   literal upload switches and requires the optional declaration exactly when
   either upload is enabled. Changing only the manifest or only a switch fails

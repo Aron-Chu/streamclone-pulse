@@ -91,11 +91,12 @@ describe('Privacy: feedback form', () => {
   it('names Sentry, what it receives, that account pages have it off and that IP addresses are not stored', () => {
     render(<MemoryRouter><Privacy /></MemoryRouter>)
     const sentry = section('privacy-third-party-sentry')
-    expect(sentry).toMatch(/Sentry \(website error monitoring\)/)
+    expect(sentry).toMatch(/Sentry \(error monitoring\)/)
     expect(sentry).toMatch(/error\s+report: the kind of error, where in the site's code it happened, the site\s+version and the page route/)
     expect(sentry).toMatch(/Account pages have it off\./)
     expect(sentry).toMatch(/Your IP address is seen by Sentry\s+while a report is sent, as with any web request, and is not stored\./)
-    expect(sentry).toMatch(/extension does not use Sentry/)
+    expect(sentry).toMatch(/extension.s optional crash reports reach Sentry too, through the StreamPulse API/)
+    expect(sentry).not.toMatch(/extension does not use Sentry/)
     // The unnamed "error-monitoring processor" wording is gone.
     expect(screen.getByTestId('privacy-policy').textContent).not.toMatch(/error-monitoring DSN/)
   })

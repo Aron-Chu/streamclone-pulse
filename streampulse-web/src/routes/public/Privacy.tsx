@@ -56,7 +56,7 @@ export default function Privacy() {
         <header>
           <h1>Privacy Policy</h1>
           <p className="doc__meta">
-            Last updated: December 11, 2026 · Applies to <code>streampulse.stream</code> and the StreamPulse browser extension (Chrome, Brave, Edge and Firefox).
+            Last updated: December 14, 2026 · Applies to <code>streampulse.stream</code> and the StreamPulse browser extension (Chrome, Brave, Edge and Firefox).
           </p>
         </header>
 
@@ -270,9 +270,11 @@ export default function Privacy() {
           events are configured not to retain the IP address or collect GeoIP location information.
         </p>
         <p>
-          The PostHog project used for these website events and tool-feedback responses has a
-          six-calendar-month event retention window. Events older than that window are permanently
-          deleted at the following monthly cleanup. This is not an exact 180-day deletion deadline.
+          For these website events and tool-feedback responses, PostHog’s event retention period is
+          six months. PostHog removes expired events in monthly batches once all events from that
+          calendar month have expired. Some events can remain for up to about two additional months.
+          Backup copies may remain for about two weeks after deletion. This is not an exact 180-day
+          deletion deadline.
         </p>
         <p>
           You can turn analytics off at any time in the footer. This stops future events and clears
@@ -459,24 +461,42 @@ export default function Privacy() {
            backend origins. Without enrollment, a saved channel is only a browser-sync preference and is not
            represented as server-protected.
         </p>
-        <p>
-          Planned optional extension crash diagnostics are <strong>off by default</strong> and
-          require an explicit Options consent toggle (“Share crash diagnostics”) before any
-          sanitized report can be prepared. A separate Options toggle (“Share anonymous product
-          usage”) controls default-off product analytics consent. Hosted diagnostics upload is not
-          active. Product-analytics ingest is not active. The extension does not embed a Sentry or PostHog
-          SDK, does not request PostHog host permissions, and does not download or evaluate remotely
-          hosted challenge scripts.
+        <p id="extension-sharing">
+          From version 0.3.1 the extension offers two optional switches on the StreamPulse page,
+          under Privacy &amp; data. Both are <strong>off by default</strong>. A choice made in an
+          earlier version doesn&apos;t carry over, so each switch stays off until you turn it on in
+          0.3.1 or later.
         </p>
         <p>
-          When product analytics is later activated by StreamPulse, consented installs may send only
-          fixed aggregate event names (for example <code>pulse_load_completed</code> and{' '}
-          <code>extension_error_shown</code>) through the StreamPulse backend to PostHog for
-          processing. Events are non-identifying aggregates (no person profiles, no channel/stream/VOD
-          identifiers, no free text). The intended PostHog project has a six-calendar-month event
-          retention window; older events are permanently deleted at the following monthly cleanup.
-          This is not an exact 180-day deletion deadline, and this page does not claim that extension
-          analytics activation has occurred.
+          <strong>Share anonymous product usage</strong> counts two fixed events: Pulse loaded data
+          without a reported error (<code>pulse_load_completed</code>) and a panel showed an error
+          (<code>extension_error_shown</code>). The extension sends only the event name to{' '}
+          <code>https://api.streampulse.stream</code>. The API uses your IP address only to limit
+          repeated sends and doesn&apos;t keep it with the events. It adds the events up and sends
+          PostHog only the totals, with no person profile, device identifier or IP address. PostHog’s
+          event retention period is six months. PostHog removes expired events in monthly batches
+          once all events from that calendar month have expired. Some events can remain for up to
+          about two additional months. Backup copies may remain for about two weeks after deletion.
+          This is not an exact 180-day deletion deadline.
+        </p>
+        <p>
+          <strong>Share crash diagnostics</strong> is offered in the Chrome and Edge versions; the
+          Firefox version doesn&apos;t offer it yet. When part of the extension fails, it sends{' '}
+          <code>https://api.streampulse.stream</code> a short report: which part failed (for example
+          the overlay or the background worker), the kind of error (such as a timeout or a network
+          error), up to 20 code positions in the extension&apos;s own files, the extension version and
+          whether it is the Chrome or Edge version. Reports never include the error text, chat,
+          channel names, stream or VOD IDs, page addresses, cookies or your debug log. The API uses
+          your IP address only to limit repeated reports, then passes each report to Sentry from its
+          own server, so Sentry doesn&apos;t receive your IP address or any account details.
+          Sentry stores extension crash reports in the United States for 90 days from receipt.
+        </p>
+        <p>
+          Turning a switch off stops new events or reports from this browser at once and clears the
+          saved choice. What was already sent can&apos;t be recalled: usage events already sent to
+          StreamPulse may still be added to the totals it sends PostHog. The extension does not embed
+          a Sentry or PostHog SDK, does not request PostHog or Sentry host permissions, and does not
+          download or evaluate remotely hosted challenge scripts.
         </p>
 
         <h2 id="stored">What is stored in the browser</h2>
@@ -496,7 +516,7 @@ export default function Privacy() {
              removal tombstones; a random marker that changes when the device credential changes (the credential
              itself is kept in IndexedDB, below; earlier versions kept it here, and updating moves it and removes
              this copy); optional debug log entries only when debug logging is enabled; a versioned diagnostics-consent
-             record when you opt in via Options (default off); and a separate versioned analytics-consent
+             record when you turn on Share crash diagnostics (default off); and a separate versioned analytics-consent
              record when you opt in to anonymous product usage (default off). The one-time beta key is not
              stored.
           </li>
@@ -653,10 +673,10 @@ export default function Privacy() {
             session replay or person profiles are enabled.
           </li>
           <li>
-            <strong>PostHog (product analytics processor, planned)</strong> — only after StreamPulse
-            activates the server path and only with separate default-off Options consent. The extension
-            never talks to PostHog directly; the StreamPulse backend may forward fixed aggregate event
-            names only. Not active in the current extension package.
+            <strong>PostHog (extension usage counts)</strong> — from version 0.3.1, and only with the
+            default-off Share anonymous product usage switch. The extension never talks to PostHog
+            directly; the StreamPulse backend forwards totals of the two fixed event names only, as
+            described under What is sent.
           </li>
           <li data-testid="privacy-third-party-discord">
             <strong>Discord (feedback form only, when enabled)</strong> — when StreamPulse turns it
@@ -665,14 +685,16 @@ export default function Privacy() {
             channel, as described under Feedback form. Your reply email is never posted there.
           </li>
           <li data-testid="privacy-third-party-sentry">
-            <strong>Sentry (website error monitoring)</strong> — when a public page of
+            <strong>Sentry (error monitoring)</strong> — when a public page of
             streampulse.stream hits an error, the website sends Sentry, in the United States, an
             error report: the kind of error, where in the site's code it happened, the site
             version and the page route, with channel names and stream IDs replaced by
             placeholders. Free-form error text is dropped, and no account, cookie, form entry or
             request body is attached. Account pages have it off. Your IP address is seen by Sentry
-            while a report is sent, as with any web request, and is not stored. The browser
-            extension does not use Sentry.
+            while a report is sent, as with any web request, and is not stored. From version 0.3.1,
+            the extension&apos;s optional crash reports reach Sentry too, through the StreamPulse API
+            and only with the default-off Share crash diagnostics switch, as described under What is
+            sent.
           </li>
         </ul>
         <p>

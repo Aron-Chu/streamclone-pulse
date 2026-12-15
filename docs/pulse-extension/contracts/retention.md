@@ -2,8 +2,8 @@
 
 | Data class | Store | Target | Notes |
 |------------|-------|--------|-------|
-| Extension diagnostics (RPR-3) | Sentry (extension project) | **30 days** | Owner must verify project retention before activation |
-| Product analytics aggregates (RPR-5) | PostHog | **Six calendar months**, with expired events permanently deleted at the following monthly cleanup | Project 509107 override saved and read back November 2, 2026; reverify before extension activation. Not an exact 180-day deadline. |
+| Extension diagnostics (RPR-3) | Sentry (extension project) | **90 days from receipt** | US project on the Team plan. Recheck the plan before activation. A plan change affects new errors only. |
+| Product analytics aggregates (RPR-5) | PostHog | six calendar months of retention plus up to about two extra months for monthly cleanup and about two more weeks in backups | Project 509107 override saved and read back November 2, 2026; reverify before extension activation. Not an exact 180-day deadline. |
 | Support cases (RPR-4) | Postgres | Configurable; **activation-blocked** until owner approval of retention policy | Outbox + dead-letter included |
 | Correlation IDs | Logs only | Per existing log retention | Not product analytics identity |
 | Portal Sentry (website) | Existing portal project | Per current portal ops | Distinct from extension diagnostics |

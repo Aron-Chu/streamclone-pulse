@@ -55,8 +55,7 @@ export class PanelErrorBoundary extends Component<PanelErrorBoundaryProps, Panel
   }
 
   componentDidCatch(error: Error, _info: ErrorInfo): void {
-    // Diagnostics upload is compiled off, so a report would be dropped unsent.
-    // This check keeps the report code out of the content script.
+    // With the switch off the bundle drops the report code from the content script.
     if (EXTENSION_DIAGNOSTICS_INGEST_ENABLED) {
       // NEVER send error.message or raw stack — enums + sanitized frames only.
       void emitExtensionDiagnostic({
