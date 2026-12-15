@@ -10,6 +10,9 @@ import { readBuildPilot, renderRecapDocument, recapRedirects, sitemapWithRecaps 
 import { sitemapWithStatedDates, statedUpdateDate } from './sitemap-lastmod.mjs'
 import { accountMomentsOn, accountRedirects } from './account-redirects.mjs'
 import { momentPageRedirects } from './moment-page-redirects.mjs'
+import { EMOTES_PAGE_LISTED, emotesPageOn, emotesPageRedirects, sitemapWithEmotes } from './emotes-page-build.mjs'
+
+import { cardName, renderCard } from './og/route-card.mjs'
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..')
 const dist = join(root, 'dist')
@@ -17,6 +20,8 @@ const indexPath = join(dist, 'index.html')
 const indexHtml = readFileSync(indexPath, 'utf8')
 const origin = 'https://streampulse.stream'
 const pilotPages = readBuildPilot(root)
+// The Emotes page is prerendered only in a build with its switch on (the env vite build read).
+const emotesPage = emotesPageOn(loadEnv('production', root, ['VITE_']))
 const analyticsCriticalStyles = readdirSync(join(dist, 'assets'))
   .filter(name => /^figma-analytics-.+\.css$/.test(name))
   .map(name => `<link rel="stylesheet" href="/assets/${name}">`)
@@ -53,6 +58,7 @@ function chunkStyles(key, styles = new Set(), seen = new Set()) {
 const entryStyles = chunkStyles('index.html')
 function pageSource(path) {
   return path === 'analytics' ? 'src/routes/analytics/AnalyticsHubV5Page.tsx'
+    : path === 'analytics/emotes' ? 'src/routes/analytics/AnalyticsEmotesPage.tsx'
     : publicPageSources[path] != null ? `src/routes/public/${publicPageSources[path]}.tsx` : null
 }
 /**
@@ -95,6 +101,10 @@ const imagePreconnects = ['https://static-cdn.jtvnw.net', 'https://cdn.7tv.app']
 function builtAssetPaths(markup) {
   return markup.replace(/(?<=["'(\s,])\/src\/[^"'\s)?#,]+/g, (path) => {
     const file = manifest[path.slice(1)]?.file
+    // The 0.3.0 Jump confirmation is small enough for Vite to inline. SSR still returns its source path.
+    if (!file && path === '/src/demo/pictures/beside-vod-jumped.webp') {
+      return 'data:image/webp;base64,' + readFileSync(join(root, path.slice(1))).toString('base64')
+    }
     if (!file) throw new Error(`prerender: no built asset for ${path}`)
     return `/${file}`
   })
@@ -133,9 +143,10 @@ const server = await createServer({
   server: { middlewareMode: true, watch: null }, appType: 'custom',
 })
 let prerenderPublicPage, GROWTH_PAGES, GITHUB_REPO_URL, renderAccountShell, resolvePageMetadata
-let LOCALIZED_PAGES, pageAlternates, pageLocale
+let LOCALIZED_PAGES, pageAlternates, pageLocale, siteConfig
 try {
   ;({ prerenderPublicPage, GROWTH_PAGES } = await server.ssrLoadModule('/src/prerender.tsx'))
+  siteConfig = await server.ssrLoadModule('/src/lib/publicSiteConfig.ts')
   ;({ GITHUB_REPO_URL } = await server.ssrLoadModule('/src/lib/externalLinks.ts'))
   ;({ renderAccountShell } = await server.ssrLoadModule(accountShellId))
   ;({ resolvePageMetadata } = await server.ssrLoadModule('/src/lib/pageMetadata.ts'))
@@ -184,6 +195,9 @@ const routes = [
     canonicalPath: '/analytics',
     robots: 'index,follow',
   },
+  // The Emotes page: the hub's emote map on its own address, in a build with VITE_PUBLIC_EMOTES_PAGE on.
+  // Its title and description are the ones the page shows at runtime (src/lib/pageMetadata.ts).
+  ...(emotesPage ? [{ path: 'analytics/emotes', ...resolvePageMetadata('/analytics/emotes') }] : []),
   // One key per line: the extension's link checks read `path: '…',` at the start of a line.
   {
     path: 'help',
@@ -211,10 +225,7 @@ const routes = [
   },
   {
     path: 'terms',
-    title: 'Terms of Use — StreamPulse',
-    description: 'Terms for the StreamPulse website, browser extension, and the Pulse Supporter subscription.',
-    canonicalPath: '/terms',
-    robots: 'index,follow',
+    ...resolvePageMetadata('/terms'),
   },
   {
     path: 'refunds',
@@ -234,10 +245,7 @@ const routes = [
   },
   {
     path: 'supporter',
-    title: 'Pulse Supporter — StreamPulse',
-    description: 'The optional Pulse Supporter membership: price, renewal, cancellation, and what it includes.',
-    canonicalPath: '/supporter',
-    robots: 'index,follow',
+    ...resolvePageMetadata('/supporter'),
   },
   // The extension's "Send feedback" opens /feedback, and its billing help opens /support.
   {
@@ -280,10 +288,11 @@ const routes = [
   },
 ]
 
-// One shared 1200x630 card (public/og-default.png, source in scripts/og/) gives
-// every page a large link preview; title and description stay per page.
+// Fallback for pages without an editorial share card: one shared 1200x630 card
+// (public/og-default.png, source in scripts/og/). The ?v= changes the URL, so
+// link-preview caches fetch the card again after a logo change.
 const shareImage = {
-  url: `${origin}/og-default.png`,
+  url: `${origin}/og-default.png?v=chorus`,
   type: 'image/png',
   width: '1200',
   height: '630',
@@ -298,9 +307,9 @@ if (!releasedVersion) throw new Error('src/shared/release-notes.json names no re
 
 // The extension's store listings, which the home page's structured data names as the same product.
 const storeListings = [
-  'https://chromewebstore.google.com/detail/streampulse/nifgoonpcgmdhiffcpmhndjgkgahnelg',
-  'https://addons.mozilla.org/en-US/firefox/addon/streampulse/',
-  'https://microsoftedge.microsoft.com/addons/detail/streampulse-twitch-chat-/cnakgkalmjbhelabgjkbinlgjeflebjd',
+  siteConfig.CHROME_WEB_STORE_LISTING_URL,
+  siteConfig.FIREFOX_ADDONS_LISTING_URL,
+  siteConfig.EDGE_ADDONS_LISTING_URL,
 ]
 
 function escapeAttribute(value) {
@@ -321,13 +330,15 @@ function renderShell(metadata) {
   // null for the 404, which is not a page of its own.
   const canonical = metadata.canonicalPath == null ? null : new URL(metadata.canonicalPath, origin).toString()
   let html = indexHtml.replace(/<title>[\s\S]*?<\/title>/i, `<title>${metadata.title}</title>`)
-  if (metadata.path === 'analytics') {
+  // The Hub and the Emotes page show Twitch and 7TV pictures and paint with the analytics styles.
+  const hubDocument = metadata.path === 'analytics' || metadata.path === 'analytics/emotes'
+  if (hubDocument) {
     const apiPreconnect = /<link rel="preconnect" href="https:\/\/api\.streampulse\.stream" crossorigin \/>/
     html = apiPreconnect.test(html)
       ? html.replace(apiPreconnect, (tag) => `${tag}\n    ${imagePreconnects}`)
       : html.replace('</head>', `    ${imagePreconnects}\n  </head>`)
   }
-  if (metadata.path === 'analytics' && analyticsCriticalStyles) {
+  if (hubDocument && analyticsCriticalStyles) {
     html = html.replace('</head>', `    ${analyticsCriticalStyles}\n  </head>`)
   }
   // Stream, channel, recap and account documents render a loading shell, not
@@ -342,16 +353,18 @@ function renderShell(metadata) {
   html = canonical ? upsertMeta(html, 'property', 'og:url', canonical) : html.replace(/\s*<meta\s+property="og:url"[^>]*>/i, '')
   html = upsertMeta(html, 'property', 'og:type', 'website')
   html = upsertMeta(html, 'property', 'og:site_name', 'StreamPulse')
-  html = upsertMeta(html, 'property', 'og:image', shareImage.url)
+  const name = cardName(metadata.canonicalPath ?? '')
+  const image = name ? { ...shareImage, url: origin + '/' + name, alt: metadata.title } : shareImage
+  html = upsertMeta(html, 'property', 'og:image', image.url)
   html = upsertMeta(html, 'property', 'og:image:type', shareImage.type)
   html = upsertMeta(html, 'property', 'og:image:width', shareImage.width)
   html = upsertMeta(html, 'property', 'og:image:height', shareImage.height)
-  html = upsertMeta(html, 'property', 'og:image:alt', shareImage.alt)
+  html = upsertMeta(html, 'property', 'og:image:alt', image.alt)
   html = upsertMeta(html, 'name', 'twitter:card', 'summary_large_image')
   html = upsertMeta(html, 'name', 'twitter:title', metadata.title)
   html = upsertMeta(html, 'name', 'twitter:description', metadata.description)
-  html = upsertMeta(html, 'name', 'twitter:image', shareImage.url)
-  html = upsertMeta(html, 'name', 'twitter:image:alt', shareImage.alt)
+  html = upsertMeta(html, 'name', 'twitter:image', image.url)
+  html = upsertMeta(html, 'name', 'twitter:image:alt', image.alt)
   const canonicalTag = `<link rel="canonical" href="${canonical}" />`
   if (!canonical) html = html.replace(/\s*<link\s+rel="canonical"[^>]*>/i, '')
   else html = /<link\s+rel="canonical"[^>]*>/i.test(html)
@@ -366,6 +379,24 @@ function renderShell(metadata) {
         .map(({ hreflang, path }) => `<link rel="alternate" hreflang="${hreflang}" href="${new URL(path, origin).toString()}" />`)
       if (alternates.length) html = html.replace('</head>', `    ${alternates.join('\n    ')}\n  </head>`)
     }
+  }
+  if (metadata.robots === 'index,follow' && canonical &&
+      (/^(?:(?:es|pt-br|ja|zh-tw)\/)?guides\//.test(metadata.path) || ['recaps', 'help', 'changelog'].includes(metadata.path))) {
+    const language = pageLocale(metadata.canonicalPath)
+    const isGuide = metadata.path.includes('guides/')
+    const homePath = language === 'en' ? '/' : '/' + metadata.path.split('/')[0]
+    const page = {
+      '@context': 'https://schema.org',
+      '@type': isGuide ? 'TechArticle' : metadata.path === 'help' ? 'WebPage' : 'CollectionPage',
+      name: metadata.title, url: canonical, inLanguage: language, description: metadata.description,
+      ...(isGuide ? { headline: metadata.title, author: { '@type': 'Organization', name: 'StreamPulse', url: origin } } : {}),
+      breadcrumb: { '@type': 'BreadcrumbList', name: metadata.title, itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'StreamPulse', item: origin + homePath },
+        { '@type': 'ListItem', position: 2, name: metadata.title, item: canonical },
+      ] },
+    }
+    const json = JSON.stringify(page).replaceAll('<', '\\u003c')
+    html = html.replace('</head>', () => `    <script type="application/ld+json">${json}</script>\n  </head>`)
   }
   if (metadata.path === '') {
     const software = {
@@ -387,7 +418,7 @@ function renderShell(metadata) {
     const site = {
       '@context': 'https://schema.org',
       '@graph': [
-        { '@type': 'Organization', '@id': `${origin}/#organization`, name: 'StreamPulse', url: origin, sameAs: [...storeListings, GITHUB_REPO_URL] },
+        { '@type': 'Organization', '@id': `${origin}/#organization`, name: 'StreamPulse', url: origin, logo: `${origin}/apple-touch-icon.png?v=chorus`, sameAs: [...storeListings, GITHUB_REPO_URL] },
         { '@type': 'WebSite', '@id': `${origin}/#website`, name: 'StreamPulse', alternateName: 'Stream Pulse', url: origin, inLanguage: 'en', publisher: { '@id': `${origin}/#organization` } },
       ],
     }
@@ -396,7 +427,21 @@ function renderShell(metadata) {
     }
   }
   const path = metadata.rootPath ?? (metadata.path == null ? '/404' : `/${metadata.path}`)
-  const markup = `<div id="root" data-prerendered>${builtAssetPaths(metadata.markup ?? prerenderPublicPage(path))}</div>`
+  // Static rendering has no window. Use the same closed set of page categories as the browser.
+  const category = siteConfig.storeLinkPageForPath(path)
+  const body = builtAssetPaths(metadata.markup ?? prerenderPublicPage(path))
+    .replaceAll(escapeAttribute(siteConfig.chromeWebStoreUrlForPage('home')), escapeAttribute(siteConfig.chromeWebStoreUrlForPage(category)))
+  // Only approved, unexpired recap records. Preserve the source date and link even without JavaScript.
+  const includeSample = /^(?:1|on)$/.test(process.env.VITE_PUBLIC_RECAP_EXAMPLE ?? '')
+  const sample = includeSample && !metadata.rootPath && hubDocument
+    ? pilotPages.filter(p => p.topEmotes.length).sort((a,b) => b.startedAt.localeCompare(a.startedAt))[0] : null
+  let content = body
+  if (sample) {
+    const emote = sample.topEmotes[0]
+    const source = `<aside class="public-document" aria-label="Reviewed example"><p>From the archive · ${escapeAttribute(sample.startedAt.slice(0,10))} UTC</p><p>${escapeAttribute(sample.displayName)} · ${escapeAttribute(emote.code)} appeared ${emote.count.toLocaleString('en-US')} times in the measured data. <a href="${escapeAttribute(sample.path)}">Read the chat recap</a></p></aside>`
+    content = body.replace('</main>', () => source + '</main>')
+  }
+  const markup = `<div id="root" data-prerendered>${content}</div>`
   const boundary = /<!--public-root:start-->[\s\S]*?<!--public-root:end-->/
   if (!boundary.test(html)) throw new Error('Missing public root markers: run Vite build before prerender')
   return html.replace(boundary, () => `<!--public-root:start-->${markup}<!--public-root:end-->`)
@@ -413,8 +458,13 @@ function slashRedirects(source, paths) {
 // The date each page states it was last updated (privacy, terms, refunds), for the sitemap's <lastmod>.
 const statedDates = new Map()
 for (const route of routes) {
+  if (route.robots === 'index,follow') await renderCard(dist, route.canonicalPath, route.title)
   const html = renderShell(route)
   const stated = route.robots === 'index,follow' ? statedUpdateDate(html) : null
+  if (route.path === 'changelog') {
+    const latest = releaseNotes.releases.find(release => release.status === 'released')
+    if (latest?.releasedAt) statedDates.set(origin + '/changelog', latest.releasedAt)
+  }
   if (stated) statedDates.set(new URL(route.canonicalPath, origin).toString(), stated)
   if (!route.path) {
     writeFileSync(indexPath, html)
@@ -426,6 +476,11 @@ for (const route of routes) {
   const file = join(dist, `${route.path}.html`)
   mkdirSync(dirname(file), { recursive: true })
   writeFileSync(file, html)
+  // Pages serves /analytics/emotes from this folder (scripts/emotes-page-build.mjs); Vite preview serves the file above.
+  if (route.path === 'analytics/emotes') {
+    mkdirSync(join(dist, 'analytics-emotes'), { recursive: true })
+    writeFileSync(join(dist, 'analytics-emotes', 'index.html'), html)
+  }
 }
 
 writeFileSync(
@@ -496,7 +551,9 @@ for (const [slug, page] of Object.entries(accountShells)) {
 }
 
 for (const page of pilotPages) {
-  const html = renderRecapDocument(renderShell({ ...routes.find(route => route.path === 'analytics'), rootPath: '/analytics-fallback' }), page, pilotPages)
+  await renderCard(dist, page.path, page.title)
+  const html = renderRecapDocument(renderShell({ ...routes.find(route => route.path === 'analytics'),
+    canonicalPath: page.path, title: page.title, rootPath: '/analytics-fallback', preloads: consolePreloads }), page, pilotPages)
   const asset = join(dist, '_recap-pages', page.login, ...(page.kind === 'stream' ? [page.streamId] : []))
   mkdirSync(asset, { recursive: true })
   writeFileSync(join(asset, 'index.html'), html)
@@ -504,9 +561,10 @@ for (const page of pilotPages) {
 // A Moment's own page keeps its rewrite lines only in a build with its switch on (the env vite build read).
 const buildEnv = { ...process.env, ...loadEnv('production', root, ['VITE_']) }
 // Bare /account then follows the My Moments switch this build read (scripts/account-redirects.mjs).
-const redirects = accountRedirects(momentPageRedirects(readFileSync(join(root, 'public', '_redirects'), 'utf8'), buildEnv), accountMomentsOn(loadEnv('production', root, ['VITE_'])))
+// /analytics/emotes is the Hub's old alias, or the Emotes page's own rewrite in a build that has the page.
+const redirects = emotesPageRedirects(accountRedirects(momentPageRedirects(readFileSync(join(root, 'public', '_redirects'), 'utf8'), buildEnv), accountMomentsOn(loadEnv('production', root, ['VITE_']))), emotesPage)
 writeFileSync(join(dist, '_redirects'), slashRedirects(recapRedirects(redirects, pilotPages), routes.map((route) => route.path).filter(Boolean)))
-writeFileSync(join(dist, 'sitemap.xml'), sitemapWithStatedDates(sitemapWithRecaps(readFileSync(join(root, 'public', 'sitemap.xml'), 'utf8'), pilotPages), statedDates))
+writeFileSync(join(dist, 'sitemap.xml'), sitemapWithStatedDates(sitemapWithRecaps(sitemapWithEmotes(readFileSync(join(root, 'public', 'sitemap.xml'), 'utf8'), emotesPage && EMOTES_PAGE_LISTED), pilotPages), statedDates))
 
 await server.close()
 console.log('prerender: wrote rendered public pages, analytics loading content, and 404 fallback')

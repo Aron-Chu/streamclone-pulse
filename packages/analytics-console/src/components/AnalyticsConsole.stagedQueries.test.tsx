@@ -311,6 +311,17 @@ describe('AnalyticsConsole staged Layer 2 queries', () => {
     expect(api.getPulseStreamRecap).not.toHaveBeenCalled()
   })
 
+  it('holds the games space during the first live read and frees it for an empty answer', async () => {
+    mockedLive.data = confirmedLiveDetail
+    let finish!: (rows: never[]) => void
+    api.getStreamGameSegments.mockReturnValueOnce(new Promise<never[]>(resolve => { finish = resolve }))
+    const { container } = renderConsole('staged')
+    await waitFor(() => expect(container.querySelector('[data-awaiting-games]')).toBeTruthy())
+    finish([])
+    await waitFor(() => expect(container.querySelector('[data-awaiting-games]')).toBeNull())
+    expect(screen.getByTestId('analytics-chart')).toBeTruthy()
+  })
+
   it('reuses a confirmed-live frame on its session route without reading the session', async () => {
     mockedLive.data = confirmedLiveDetail
     renderConsole('staged')

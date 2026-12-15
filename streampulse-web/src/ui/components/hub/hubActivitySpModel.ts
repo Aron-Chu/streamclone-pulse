@@ -1,3 +1,4 @@
+import { providerKey } from '../../../lib/hubProviderKey'
 /**
  * Hub activity points -> SpChart data (plan §1.1 item 3, §1.5, D2).
  *
@@ -107,7 +108,7 @@ type EmoteIdentity = Pick<HubBucketEmote, 'name' | 'provider' | 'imageUrl'>
 
 /** An emote's identity: a 7TV and a BTTV emote can share a name, and they are different emotes. */
 export function hubEmoteKey(emote: Pick<HubBucketEmote, 'name' | 'provider'>): string {
-  return `${emote.provider ?? ''}\u0000${emote.name}`
+  return `${providerKey(emote.provider)}\u0000${emote.name}`
 }
 
 /** Picture fallbacks for bucket emotes that come without their own picture, from the hub's top emotes. */

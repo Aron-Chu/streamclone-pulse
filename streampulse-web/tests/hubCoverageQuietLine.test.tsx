@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import {
-  MINUTES_MISSING_NOTE,
+  activityCoverageNote,
   QUIET_COVERAGE_RATIO,
   isQuietCoverage,
   showsMinutesMissingNote,
@@ -106,7 +106,7 @@ describe('the grey note under the chart: when it shows', () => {
   })
 
   it('says it in plain words', () => {
-    expect(MINUTES_MISSING_NOTE).toBe('A few minutes are missing from this chart.')
+    expect(activityCoverageNote(summary(206, 240, { bucketMinutes: 42 }))).toBe('Measured 206 of 240 intervals across the full window (42 min each).')
   })
 
   it('shows below 95% once the read has settled', () => {

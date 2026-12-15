@@ -720,7 +720,9 @@ export function summarizeActivity(
 export const QUIET_COVERAGE_RATIO = 0.95
 
 /** The one grey line under the hub chart when its window is missing more than that. */
-export const MINUTES_MISSING_NOTE = 'A few minutes are missing from this chart.'
+export function activityCoverageNote({ pointCount, expectedBuckets, bucketMinutes }: ActivitySummary): string {
+  return `Measured ${pointCount} of ${expectedBuckets} intervals across the full window (${bucketMinutes} min each).`
+}
 
 /** True when 95% or more of the expected buckets are measured. */
 export function isQuietCoverage(pointCount: number, expectedBuckets: number): boolean {
@@ -730,7 +732,7 @@ export function isQuietCoverage(pointCount: number, expectedBuckets: number): bo
 }
 
 /**
- * Whether the grey "A few minutes are missing from this chart." line shows under the
+ * Whether the grey measured-interval count shows under the
  * hub chart: only once the read has settled (never on first paint), only for a chart
  * that has measured buckets, and only below 95% of them. The health banner's gap row
  * already says minutes are missing, so when it shows this line stays out.

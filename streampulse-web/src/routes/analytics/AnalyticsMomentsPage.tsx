@@ -545,7 +545,7 @@ function MomentsRiverPage() {
     <MomentDetail variant="sheet" moment={moment} picture={picture} saved={false} onSourceState={SHEET_QUIET} navigation={SHEET_NAVIGATION} onNavigate={SHEET_QUIET}
       onClose={onClose} pickedGame="" outside="" />, [])
   return <AnalyticsFigmaShell hideSidebar><main id="analytics-main" className="moments-workspace" tabIndex={-1}>
-    <header className="moments-heading"><div><h1>Moments</h1><p>Every big chat reaction, day by day, back to the start of the archive.</p></div><nav aria-label="More activity"><Link to="/analytics/moments?view=recent">Latest moments</Link></nav></header>
+    <header className="moments-heading"><div><h1>Moments</h1><p>Find chat reactions from the Twitch channels we track.</p></div><nav aria-label="More activity"><Link to="/analytics/moments?view=recent">Latest moments</Link></nav></header>
     <MomentsRiver avatar={moment => <MomentAvatar moment={moment} />} liveSheet={liveSheet} />
   </main></AnalyticsFigmaShell>
 }

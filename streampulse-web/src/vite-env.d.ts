@@ -32,6 +32,14 @@ interface ImportMetaEnv {
   readonly VITE_PUBLIC_MOMENT_PAGE?: string
   /** Launch switch: `on` adds ratings and comments to the Moment page (/v1/account/streams/...) and the sign-in return to it (lib/momentPageFlag.ts). */
   readonly VITE_PUBLIC_MOMENT_FEEDBACK?: string
+  /** Launch switch: `on` opens the Emotes page at /analytics/emotes and its header link (lib/emotesPageFlag.ts). */
+  readonly VITE_PUBLIC_EMOTES_PAGE?: string
+  /** Launch switch: `on` adds the live wire beside the Hub's graph and its arrivals (lib/hubWireFlag.ts). */
+  readonly VITE_PUBLIC_HUB_WIRE?: string
+  /** Look switch: the Hub belt's paint cap in frames a second, 10 to 120 (lib/hubBeltFps.ts). Unset: every frame. */
+  readonly VITE_HUB_BELT_FPS?: string
+  /** Launch switch: `on` shows the session page's new layout (lib/sessionLayoutFlag.ts). */
+  readonly VITE_PUBLIC_SESSION_LAYOUT?: string
   /** Dev only: scripts/dev-fake-twitch.mjs's origin stands in for Twitch behind "Show my Twitch follows" (lib/twitchFollows.ts). */
   readonly VITE_DEV_FAKE_TWITCH?: string
   readonly DEV: boolean

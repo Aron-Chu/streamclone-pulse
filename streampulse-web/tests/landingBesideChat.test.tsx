@@ -116,18 +116,29 @@ describe('the demo beside Twitch chat: layout (board extension-brainchat 11-22, 
 })
 
 describe('the demo beside Twitch chat: the stage', () => {
-  it('shows step 4 still with the stream poster before it plays, and fetches no three.js', () => {
+  it('holds the opening shot with the stream poster before it plays, and fetches no three.js', () => {
     stubReducedMotion(false)
     render(<LandingBesideChat />)
     expect(stage().getAttribute('aria-hidden')).toBe('true')
-    expect(stage().dataset.beat).toBe('3')
-    expect(stage().dataset.cam).toBe('in')
+    expect(stage().dataset.beat).toBe('0')
+    expect(stage().dataset.cam).toBe('out')
     expect(stage().hasAttribute('data-scene')).toBe(false)
     expect(document.querySelectorAll('.es-poster')).toHaveLength(2)
-    expect(current()).toBe(3)
-    expect(document.querySelector('.es-time span')?.textContent).toBe(clock(STILL_VT[3]))
+    expect(current()).toBe(0)
+    expect(document.querySelector('.es-time span')?.textContent).toBe(clock(STILL_VT[0]))
     expect(document.querySelector('.es-ch')?.textContent).toBe('streampulse_demo')
     expect(scene.loads).toBe(0)
+  })
+
+  it('travels between adjacent steps and cuts across unrelated ones', () => {
+    stubReducedMotion(false)
+    render(<LandingBesideChat />)
+    fireEvent.click(steps()[1]!)
+    expect(stage().classList.contains('es-manual')).toBe(true)
+    expect(stage().classList.contains('es-snap')).toBe(false)
+    fireEvent.click(steps()[4]!)
+    expect(stage().classList.contains('es-manual')).toBe(false)
+    expect(stage().classList.contains('es-snap')).toBe(true)
   })
 
   it('holds the step picked, with its words under the stage', () => {
@@ -216,9 +227,10 @@ describe('the demo beside Twitch chat: the stage', () => {
     act(() => { window.dispatchEvent(new Event(DEMO_PLAY_EVENT)) })
     act(() => { vi.advanceTimersByTime(TIMES.loop) })
     expect(stage().dataset.beat).toBe('3')
-    fireEvent.click(screen.getByRole('button', { name: 'Play again' }))
-    act(() => { vi.advanceTimersByTime(TIMES.loop) })
-    expect(stage().dataset.beat).toBe('3')
+    // F5 (12-12): there is no run to play again, so the button is not offered; every control left changes the step.
+    expect(screen.queryByRole('button', { name: 'Play again' })).toBeNull()
+    fireEvent.click(steps()[0]!)
+    expect(stage().dataset.beat).toBe('0')
     expect(scene.loads).toBe(0)
   })
 })

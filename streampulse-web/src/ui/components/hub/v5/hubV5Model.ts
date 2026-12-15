@@ -1,3 +1,4 @@
+import { providerKey } from '../../../../lib/hubProviderKey'
 /**
  * The d3-v5 hub page's lists (plan U4/U5, d3-v5 hub.html round 5): Busiest now,
  * Moments, Top emotes, Where chat is, Channels, the search and "How this is
@@ -178,6 +179,14 @@ export function busiestCue(set: Pick<HubBusiestSet, 'windowEnd'>, nowMs: number)
 }
 
 /**
+ * Past the 3-minute live rule, the minute every "live" line names instead (14 Dec, call 4A): the shared 5-minute
+ * window's end, or null while the numbers are live or have no window (the recent average says so on its own).
+ */
+export function hubStaleAt(set: Pick<HubBusiestSet, 'windowEnd'>, nowMs: number): number | null {
+  return finite(set.windowEnd) && busiestCue(set, nowMs) === 'stale' ? set.windowEnd : null
+}
+
+/**
  * Every tile tries Twitch's live picture, whatever the numbers' basis (11-22): the picture is Twitch's, checked against
  * Twitch's offline picture, and says nothing about our counts. Until 11-22 it showed only beside live 5-minute numbers
  * (mockup §5, 10-31), so the screener's outages left the strip on faces.
@@ -218,7 +227,9 @@ export function busiestAria(row: HubBusiestRow, total: number, livePicture = fal
   const basis = row.basis === 'avg_35' ? ', recent average' : ''
   const picture = livePicture ? 'Twitch’s live picture, can be a few minutes old.' : 'Profile picture.'
   const figure = row.viewersOnly ? `${row.fig} ${row.viewers === 1 ? 'viewer' : 'viewers'}, no chat count` : `${row.fig} chat messages per minute${basis}`
-  return `${row.displayName}, ${figure}, ${row.category || 'No category'}, rank ${row.rank} of ${total}. ${picture}`
+  // a Kick row with a webhook gap says its count may be low (board pick 3A)
+  const partly = row.partlyCounted ? ', partly counted' : ''
+  return `${row.displayName}, ${figure}${partly}, ${row.category || 'No category'}, rank ${row.rank} of ${total}. ${picture}`
 }
 
 /* ---------- Where chat is (R5-6, the round-5 list) ---------- */
@@ -763,7 +774,7 @@ export function hubSearchEmotes(points: readonly Pick<HubActivityPoint, 'topEmot
   for (const p of points) {
     for (const e of p.topEmotes ?? []) {
       if (!e?.name || !finite(e.count) || e.count <= 0) continue
-      const key = `${e.provider || ''}|${e.name}`
+      const key = `${providerKey(e.provider)}|${e.name}`
       const row = byKey.get(key)
       if (row) row.uses += e.count
       else byKey.set(key, { name: e.name, provider: e.provider, imageUrl: e.imageUrl, uses: e.count })

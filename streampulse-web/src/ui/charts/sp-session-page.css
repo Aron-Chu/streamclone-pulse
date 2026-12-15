@@ -243,7 +243,7 @@
 .sc-analytics-console .analytics-console header[data-session-header] .ssp-act:hover { background: rgb(255 255 255 / 0.1); color: #fff; }
 .sc-analytics-console .analytics-console header[data-session-header] .ssp-act:focus-visible { outline: 2px solid #99f6e4; outline-offset: 0; }
 /* Pressed Focus chart is neutral: violet is chat's colour. */
-.sc-analytics-console .analytics-console header[data-session-header] .ssp-act-focus[aria-pressed='true'] { background: rgb(255 255 255 / 0.12); color: #fff; }
+.sc-analytics-console .analytics-console header[data-session-header] .ssp-act-focus[data-on] { background: rgb(255 255 255 / 0.12); color: #fff; }
 
 /* ---------- stat cards: the mockup's 12 px boxes; phones: three across, no boxes ---------- */
 .sc-analytics-console .analytics-console[data-analytics-console-shell] [data-session-stat-row] .sc-stat-card { padding: 12px; }
@@ -396,9 +396,98 @@
   }
 }
 
+/* Live detail can render ahead of the game strip (110 + 8 gap) and signals (60 + 16 gap).
+   Reserve their space only for the first read. Empty or failed reads release it. */
+@media (min-width: 1280px) {
+  .analytics-console [data-awaiting-games] [data-chart-header-block] {
+    min-height: 142px;
+    align-content: start;
+  }
+  .analytics-console [data-awaiting-signals] {
+    padding-top: 76px;
+  }
+}
+
+/* F1 ★B (12-12): the games are the meta line's last row, at every width, in the order they were played. It is
+   last in the markup too, so it reads in the order it shows. A long list wraps between names, never inside one.
+   Its slot holds the row (24 px, as every item) while the games read is out, so the list lands without a jump.
+   The row starts flush with the line (no leading dot), like any wrapped row. */
+.analytics-console .ssp-meta > .mi:is([data-session-games], [data-session-games-slot]) {
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  column-gap: 0.35em;
+  row-gap: 2px;
+  min-width: 0;
+  padding-left: 20px;
+}
+.analytics-console .ssp-meta > .mi:is([data-session-games], [data-session-games-slot])::before { content: none; }
+.analytics-console .ssp-meta .ssp-game {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* On a phone the games keep to two rows (SessionGamesRow): the rest wait behind "+N more" at the end of the
+   second row, a text button like the line's Data button. While the games read is out the slot holds two rows
+   (20 px names, 2 px gap, 24 px button row), and a list that lands into it keeps that height, so a short list
+   lands without a jump; the rows sit at its top. An empty answer holds the same height so later content stays in place. The line's own reserve (.ssp-meta-w, above) grows by the same 22 px while the slot holds two rows. */
+.analytics-console[data-analytics-console-shell] header .ssp-meta .ssp-games-more {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  white-space: nowrap;
+  color: #a1a1aa;
+  text-decoration: underline dotted rgb(161 161 170 / 0.6);
+  text-underline-offset: 3px;
+}
+.analytics-console[data-analytics-console-shell] header .ssp-meta .ssp-games-more:hover { color: #fff; }
+@media (max-width: 767px) {
+  .analytics-console .ssp-meta > .mi:is([data-session-games-slot][data-session-games-pending], [data-session-games][data-session-games-held]) {
+    min-height: 46px;
+    align-content: flex-start;
+  }
+  .analytics-console .ssp-meta-w:is([data-session-meta-pending], [data-session-meta-settling]):has(.mi:is([data-session-games-slot][data-session-games-pending], [data-session-games][data-session-games-held])) {
+    min-height: 72px;
+  }
+}
+@media (max-width: 393px) {
+  .analytics-console .ssp-meta-w:is([data-session-meta-pending], [data-session-meta-settling]):has(.mi:is([data-session-games-slot][data-session-games-pending], [data-session-games][data-session-games-held])) {
+    min-height: 98px;
+  }
+}
+
 /* ---------- column fill: the centre gives up to 12 px inside the chart card (useSessionColumnFill) ---------- */
 @media (min-width: 1280px) {
   .analytics-console [data-analytics-center-column] .sc-chart-root {
     padding-bottom: calc(0.75rem + var(--ssp-cpad, 0px));
   }
+}
+
+.analytics-console .ssp-meta [data-games-open] .ssp-game {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  overflow: visible;
+}
+.analytics-console .ssp-unknown { margin-inline-start: .5em; white-space: normal; }
+@media (min-width: 768px) {
+  .analytics-console .ssp-meta .ssp-game { overflow-wrap: anywhere; white-space: normal; flex-shrink: 0; }
+}
+@media (min-width: 1280px) {
+  [data-session-failed] [data-analytics-console-grid] { min-height: min(680px, calc(100vh - 88px)); }
+}
+
+/* ★6A (session motion board 14 Dec): Hide streams / Focus chart, the columns glide to their new places
+   (AnalyticsConsole glideLayout names the streams list, chart, Moments and the buttons only while it runs) */
+:root[data-ssp-glide]::view-transition-group(*) {
+  animation-duration: 260ms;
+  animation-timing-function: cubic-bezier(.16, 1, .3, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-ssp-glide]::view-transition-group(*),
+  :root[data-ssp-glide]::view-transition-old(*),
+  :root[data-ssp-glide]::view-transition-new(*) { animation: none; }
 }

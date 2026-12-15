@@ -14,11 +14,19 @@ export function useMatchMedia(query: string, serverMatches = false): boolean {
       const mql = window.matchMedia(query)
       const handler = () => onStoreChange()
       mql.addEventListener('change', handler)
-      return () => mql.removeEventListener('change', handler)
+      if (query.includes('prefers-reduced-motion')) window.addEventListener('sp:motion', handler)
+      return () => {
+        mql.removeEventListener('change', handler)
+        window.removeEventListener('sp:motion', handler)
+      }
     },
     () => {
       if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
         return serverMatches
+      }
+      if (document.documentElement.hasAttribute('data-calm')) {
+        if (query === '(prefers-reduced-motion: reduce)') return true
+        if (query === '(prefers-reduced-motion: no-preference)') return false
       }
       return window.matchMedia(query).matches
     },

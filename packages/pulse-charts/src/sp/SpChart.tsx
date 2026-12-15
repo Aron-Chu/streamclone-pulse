@@ -306,9 +306,14 @@ export const SpChart = forwardRef<SpChartHandle, SpChartProps>(function SpChart(
   const selOutRef = useRef<SVGGElement>(null)
   const [hadSel, setHadSel] = useState(!!selS)
   const [selOut, setSelOut] = useState<{ a: number; b: number; step: number } | null>(null)
+  // ★3A (session motion board 14 Dec): a first pick's band draws down from the top of the chart over 160 ms; a pick
+  // that moves still slides, and a level change still places it at once (no new token). Reduced motion: at once.
+  const selBandRef = useRef<SVGRectElement>(null)
+  const [selIn, setSelIn] = useState(0)
   if (!!selS !== hadSel) {
     setHadSel(!!selS)
     setSelOut(!selS && slide && lastSel.current && lastSel.current.step === level?.step && canFade() ? lastSel.current : null)
+    if (selS && slide && !(slide.reducedMotion ? slide.reducedMotion() : prefersReducedMotion())) setSelIn(t => t + 1)
   }
   useEffect(() => {
     lastSel.current = selS && level ? { a: selS[0], b: selS[1], step: level.step } : null
@@ -323,6 +328,12 @@ export const SpChart = forwardRef<SpChartHandle, SpChartProps>(function SpChart(
       fade.cancel()
     }
   }, [selOut])
+  useLayoutEffect(() => {
+    const el = selBandRef.current
+    if (!selIn || !el || typeof el.animate !== 'function') return
+    const draw = el.animate([{ transform: 'scaleY(0)' }, { transform: 'scaleY(1)' }], { duration: 160, easing: 'cubic-bezier(.16, 1, .3, 1)' })
+    return () => draw.cancel()
+  }, [selIn])
 
   const bars = useMemo(() => {
     if (!level || !win || !R || !sChat || lanesIn) return null
@@ -1019,7 +1030,7 @@ export const SpChart = forwardRef<SpChartHandle, SpChartProps>(function SpChart(
                   {hl && !LB && line('spc-hl-edge', rule(hl[0]!, top, H) + rule(hl[1]!, top, H))}
                   {selS && R
                     ? slide
-                      ? <SpSelBand key={level!.step} a={selS[0]} b={selS[1]} y0={R.y} y1={R.y + R.height} sx={sxS} settleMs={slide.settleMs} reduced={slide.reducedMotion ? slide.reducedMotion() : prefersReducedMotion()} />
+                      ? <SpSelBand key={level!.step} rectRef={selBandRef} a={selS[0]} b={selS[1]} y0={R.y} y1={R.y + R.height} sx={sxS} settleMs={slide.settleMs} reduced={slide.reducedMotion ? slide.reducedMotion() : prefersReducedMotion()} />
                       : line('spc-sel', boxPath(selS[0], selS[1], R.y, R.y + R.height))
                     : selU && R && line('spc-sel', selBar ? boxPath(selU[0]!, selU[1]!, R.y, R.y + R.height) : rule((selU[0]! + selU[1]!) / 2, top, H))}
                   {!selS && selOut && R && selOut.step === level?.step ? (

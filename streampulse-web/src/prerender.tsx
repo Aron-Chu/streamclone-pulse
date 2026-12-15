@@ -20,6 +20,7 @@ import NotFound from './routes/public/NotFound'
 import { PublicLayout } from './ui/components/PublicLayout'
 import { AnalyticsRouteFallback } from './routes/AnalyticsRouteFallback'
 import AnalyticsHubV5Page from './routes/analytics/AnalyticsHubV5Page'
+import AnalyticsEmotesPage from './routes/analytics/AnalyticsEmotesPage'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import * as Es from './routes/public/localized/es'
 import * as PtBr from './routes/public/localized/pt-br'
@@ -60,6 +61,8 @@ export function prerenderPublicPage(path: string): string {
     : path === '/brainchat' ? <BrainChat />
     // The hub as it first renders, waiting on its data: main.tsx loads it before the first render, so it never flashes.
     : path === '/analytics' ? <QueryClientProvider client={new QueryClient()}><AnalyticsHubV5Page /></QueryClientProvider>
+    // The Emotes page the same way; scripts/prerender.mjs asks for it only in a build with the page (VITE_PUBLIC_EMOTES_PAGE).
+    : path === '/analytics/emotes' ? <QueryClientProvider client={new QueryClient()}><AnalyticsEmotesPage /></QueryClientProvider>
     // Stream, channel and recap documents keep the loading shell: their pages load after the first render.
     : path === '/analytics-fallback'
       ? <><AnalyticsRouteFallback /><noscript><style>{'[data-analytics-route-skeleton]{display:none}'}</style><PublicLayout><article className="panel public-document"><h1>StreamPulse Analytics</h1>
@@ -67,8 +70,8 @@ export function prerenderPublicPage(path: string): string {
         <p>Live measurements load when JavaScript is available. Coverage and freshness are shown with the data.</p>
         <a href="/help#hub">Read how the Hub works</a></article></PublicLayout></noscript></>
       : <NotFound />)
-  if (path !== '/analytics') return renderToString(<StaticRouter location={path}>{page}</StaticRouter>)
-  // The hub measures itself in layout effects, which run once it mounts in the browser. On the server
+  if (path !== '/analytics' && path !== '/analytics/emotes') return renderToString(<StaticRouter location={path}>{page}</StaticRouter>)
+  // The hub (and the emote map on its own page) measures itself in layout effects, which run once it mounts in the browser. On the server
   // React warns, once per component, that they do nothing; that is expected here, so it is not printed.
   const error = console.error
   console.error = (...args: unknown[]) => {

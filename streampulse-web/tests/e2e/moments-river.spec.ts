@@ -194,6 +194,20 @@ const sideways = (page: Page, selector = '') => page.evaluate(value => {
 }, selector)
 
 test.describe('the Day river', () => {
+  test('an Emotes link filters loaded moments until the visitor edits the search', async ({ page }) => {
+    await serveRiver(page, [])
+    await page.goto('/analytics/moments?emote=OMEGALUL&order=newest')
+    const search = page.getByRole('searchbox', { name: 'Search the loaded moments by channel, game or emote' })
+    await expect(search).toHaveValue('OMEGALUL')
+    await expect(cards(page, 'live')).toHaveCount(1)
+    await expect(cards(page, yesterday)).toHaveCount(0)
+    await search.fill('fixturebeta')
+    await expect(page).toHaveURL(/\/analytics\/moments\?order=newest$/)
+    await expect(cards(page, yesterday)).toHaveCount(1)
+    await search.clear()
+    await expect(cards(page, yesterday)).toHaveCount(3)
+  })
+
   test('desktop: Live now, the days biggest first, gaps, the calendar, a game and the detail card', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     const requests: URL[] = []

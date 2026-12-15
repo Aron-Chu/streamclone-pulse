@@ -68,7 +68,7 @@ export default function Help() {
           <h1>Help</h1>
           <p className="doc__lede">Install StreamPulse, fix a problem, or ask us.</p>
           <p className="help-page__status" data-testid="help-status">
-            <Link to="/status"><span aria-hidden="true" className="help-page__status-dot" />Something not loading? See the <b>service status</b>.</Link>
+            <Link to="/status"><span aria-hidden="true" className="help-page__status-dot" /><span>Something not loading? See the <b>service status</b>.</span></Link>
           </p>
         </header>
 
@@ -187,14 +187,14 @@ export default function Help() {
           ) : null}
           <div className="help-contact">
             <section id="contact" aria-labelledby="contact-title">
-              <h3 id="contact-title">Contact by email<span className="help-tag">private</span></h3>
+              <h3 id="contact-title">Contact by email<span className="help-tag"><span className="sr-only">, </span>private</span></h3>
               <p>
                 Email <a href="mailto:privacy@streampulse.stream">privacy@streampulse.stream</a> for privacy, legal,
                 billing and refund questions. Aron answers billing, cancellation and refund requests within 7 days.
               </p>
             </section>
             <section id="security" aria-labelledby="security-title">
-              <h3 id="security-title">Security reports<span className="help-tag">private</span></h3>
+              <h3 id="security-title">Security reports<span className="help-tag"><span className="sr-only">, </span>private</span></h3>
               <p data-testid="help-security-report">
                 Report a vulnerability privately through{' '}
                 <a href={SECURITY_REPORT_URL} target="_blank" rel="noopener noreferrer"

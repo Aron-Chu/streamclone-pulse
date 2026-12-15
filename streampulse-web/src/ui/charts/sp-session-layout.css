@@ -1,0 +1,208 @@
+/* Session layout v2 (VITE_PUBLIC_SESSION_LAYOUT; the console's sessionLayout="v2").
+   Boards: artifacts/session-review-20261210/page.html (the ★ picks) and hub-reformat-20261210/d-session.html.
+   Every rule hangs off an ssl- class or attribute that only that layout renders, so with the flag off this file
+   matches nothing. Type stays 12 px or more; movement only where the reader has not asked for less. */
+
+/* ---------- header: the stream's date beside the channel's name ---------- */
+.analytics-console header[data-session-header] .ssl-h1-date {
+  margin-left: 0.4em;
+  font-size: max(12px, 0.5em);
+  font-weight: 600;
+  letter-spacing: 0;
+  color: #8e8e96;
+}
+
+/* ---------- four totals, each with its second line ---------- */
+.analytics-console [data-session-stat-row] .ssl-sub {
+  margin-top: 4px;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 16px;
+  color: #a1a1aa;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+  /* held empty while the figures load (StatCard subSlot), so the cards and everything under them stay put */
+  min-height: 16px;
+}
+@media (max-width: 639px) {
+  /* four tiles two by two (the shipped six sit three across) */
+  .analytics-console[data-analytics-console-shell] [data-session-stat-row][data-session-stats-v2] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* a half-width tile has no room for one line: the second line wraps instead of cutting off */
+  .analytics-console [data-session-stat-row] .ssl-sub { white-space: normal; }
+  /* ... up to two lines, and both are held while it loads */
+  .analytics-console [data-session-stat-row] .ssl-sub {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    min-height: 32px;
+  }
+  /* so a tile beside one whose second line wraps keeps its figure under its label, not pushed down by the slack */
+  .analytics-console [data-session-stats-v2] .sc-stat-card__value { margin-top: 0; }
+}
+
+/* ---------- streams list: about 77 px a row (page.html ★) ---------- */
+.analytics-console .ssl-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 8px;
+  align-items: baseline;
+  min-height: 77px;
+  box-sizing: border-box;
+  padding: 8px 12px 7px;
+  border-bottom: 1px solid rgb(255 255 255 / 0.05);
+  color: inherit;
+  text-decoration: none;
+}
+.analytics-console .ssl-row:hover { background: rgb(255 255 255 / 0.04); }
+.analytics-console .ssl-row.ssl-row-on { background: rgb(94 234 212 / 0.07); }
+.analytics-console .ssl-row:focus-visible { outline: 2px solid #99f6e4; outline-offset: -2px; }
+@media (prefers-reduced-motion: no-preference) {
+  .analytics-console .ssl-row { transition: background-color 120ms ease; }
+}
+@media (max-width: 1279px) {
+  /* folded under "Show more" on narrow screens, as the shipped rows are */
+  .analytics-console .ssl-row.ssl-row-more { display: none; }
+}
+.analytics-console .ssl-row-d {
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 16px;
+  color: #fff;
+}
+.analytics-console .ssl-row-pk {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 16px;
+  color: rgb(103 232 249 / 0.9);
+  font-variant-numeric: tabular-nums;
+}
+/* One line of the words that differ. The hidden prefix and suffix are absolute (sr-only) inside this relative
+   box, so they never widen the page on a phone. */
+.analytics-console .ssl-row-t {
+  position: relative;
+  grid-column: 1 / -1;
+  margin-top: 2px;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 16px;
+  color: #a1a1aa;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.analytics-console .ssl-row-g {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: 16px;
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 16px;
+  color: rgb(142 142 152);
+}
+.analytics-console .ssl-row-g [data-stream-games] { gap: 5px; }
+/* the Live / Partial badge keeps one line at the row's end; the game names give way first */
+.analytics-console .ssl-row-g > span:not([data-stream-games]) {
+  flex: none;
+  margin-left: auto;
+  padding: 0 5px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.analytics-console .ssl-row-g [data-stream-games-names] { color: rgb(142 142 152); }
+.analytics-console .ssl-row-g img,
+.analytics-console .ssl-row-g [data-stream-games] [aria-hidden='true'] > span { border-radius: 2px; }
+.analytics-console .ssl-row-pkb {
+  display: block;
+  grid-column: 1 / -1;
+  height: 2px;
+  margin-top: 6px;
+  overflow: hidden;
+  border-radius: 1px;
+  background: rgb(255 255 255 / 0.06);
+}
+.analytics-console .ssl-row-pkb > i {
+  display: block;
+  height: 100%;
+  background: rgb(103 232 249 / 0.9);
+  opacity: 0.55;
+}
+.analytics-console .ssl-row-note {
+  grid-column: 1 / -1;
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  color: rgb(253 230 138 / 0.8);
+}
+
+/* ---------- Moments: what orders the cards ---------- */
+.analytics-console .ssr-reel-note.ssl-order-note {
+  font-size: 12px;
+  line-height: 16px;
+}
+
+/* ---------- call 35: the 12 px floor and 4.5:1 on the layout's own parts ---------- */
+/* the stat labels on a phone (sp-session-page.css sets 11px for the shipped row) */
+@media (max-width: 639px) {
+  .analytics-console[data-analytics-console-shell] [data-session-stat-row][data-session-stats-v2] .sc-stat-card__label {
+    font-size: 12px;
+    line-height: 16px;
+  }
+}
+/* call 42: parts this layout shares with the shipped page, 11 px there (sp-session-rows.css), 12 px here only: the
+   reel's rank badge and note, the Live now caption, and the letter that stands in for a missing emote picture */
+.analytics-console[data-session-layout='v2'] :is(.ssr-rc .ssr-rk, .ssr-reel-note, .ssr-live-cap, .ssr-tok-ini) { font-size: 12px; }
+.analytics-console[data-session-layout='v2'] :is(.ssr-reel-note, .ssr-live-cap) { line-height: 16px; }
+/* the minute table's spent pager button ("Later minutes" on the newest page): half opacity on #d4d4d8 read 3.9:1 on
+   the page's #050507; a solid grey reads 6.3:1 and still looks spent beside the live one */
+.analytics-console .ssc-md-pg.ssl-pg button:disabled {
+  opacity: 1;
+  color: #8e8e96;
+}
+
+/* ---------- the picked minute's Copy link ---------- */
+.ssl-copy[data-copy-state='copied'] { color: #99f6e4; }
+
+/* ---------- Emotes tab: the emote map's provider marks, and each row's share ---------- */
+.analytics-console .ssl-prov {
+  --fc: #8b8b96;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 16px;
+  color: #a1a1aa;
+  white-space: nowrap;
+}
+.analytics-console .ssl-prov > i {
+  display: block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--fc);
+}
+.analytics-console .ssl-prov[data-field='twitch'] { --fc: #3987e5; }
+.analytics-console .ssl-prov[data-field='seventv'] { --fc: #d95926; }
+.analytics-console .ssl-prov[data-field='bttv'] { --fc: #199e70; }
+.analytics-console .ssl-prov[data-field='ffz'] { --fc: #e3c75a; }
+.analytics-console .ssl-prov[data-field='bttv'] > i { background: radial-gradient(circle closest-side, var(--fc) 40%, transparent 46% 64%, var(--fc) 70%); }
+.analytics-console .ssl-prov[data-field='ffz'] > i { border-radius: 1.5px; }
+.analytics-console .ssl-share {
+  padding-bottom: 3px;
+  font-size: 12px;
+  line-height: 16px;
+  text-align: right;
+  color: #a1a1aa;
+  font-variant-numeric: tabular-nums;
+  background:
+    linear-gradient(rgb(52 211 153 / 0.55), rgb(52 211 153 / 0.55)) right bottom / var(--ssl-share, 0%) 2px no-repeat,
+    linear-gradient(rgb(255 255 255 / 0.06), rgb(255 255 255 / 0.06)) right bottom / 100% 2px no-repeat;
+}

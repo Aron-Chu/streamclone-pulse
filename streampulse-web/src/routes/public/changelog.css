@@ -4,6 +4,8 @@
 .changelog-page { padding-top: 0.75rem; color: #d4d4d8; line-height: 1.6; }
 .changelog-page h1 { margin: 0; color: #fafafa; font-size: 2.75rem; font-weight: 820; line-height: 1.05; letter-spacing: -0.035em; }
 .changelog-page__lede { margin: 0.75rem 0 0; color: #a1a1aa; font-size: 1.125rem; }
+.changelog-page__languages { max-width: 68ch; margin: 1rem 0; }
+.changelog-page__languages a { white-space: nowrap; }
 .changelog-page__empty { margin: 2rem 0 0; color: #a1a1aa; }
 .changelog-page a { color: #c4b5fd; text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: rgba(196, 181, 253, 0.5); text-underline-offset: 0.2em; }
 .changelog-page a:hover { text-decoration-color: currentColor; }

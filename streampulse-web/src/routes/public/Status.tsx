@@ -127,15 +127,16 @@ export default function Status() {
   }
   // Only coverage behind reads neutral, not amber: the service is running.
   const verdictTone = loading || quietOnly ? 'unknown' : tone(overall)
-  const word = loading ? 'Checking systems…' : quietOnly ? QUIET_ONLY_WORD : stateLabel(overall)
+  // The build has no service probes. Name the page without publishing a transient check.
+  const word = import.meta.env.SSR ? 'Service status' : loading ? 'Checking systems…' : quietOnly ? QUIET_ONLY_WORD : stateLabel(overall)
   const line = loading ? null : quietOnly ? QUIET_ONLY_LINE : 'Public service health.'
   const version = versionLabel(healthProbe.data?.version)
 
   return <PublicLayout><section className="status-page" data-testid="status-page">
-    <header className={`status-verdict status-verdict--${verdictTone}`} data-testid="status-overall" data-tone={verdictTone}>
+    <header data-nosnippet="" className={`status-verdict status-verdict--${verdictTone}`} data-testid="status-overall" data-tone={verdictTone}>
       <span className="status-verdict__dot" aria-hidden="true"><i /></span>
       <div className="status-verdict__text">
-        <h1><span className="sr-only">System Status: </span><span className="status-verdict__word">{word}</span></h1>
+        <h1>{!import.meta.env.SSR && <span className="sr-only">System Status: </span>}<span className="status-verdict__word">{word}</span></h1>
         {line ? <p>{line}</p> : null}
       </div>
       <div className="status-verdict__check">
@@ -159,7 +160,7 @@ export default function Status() {
       <dl>
         <div><dt>Data as of</dt><dd>{safeDataTime(statusProbe.data?.updatedAt)}</dd></div>
         <div><dt>API</dt><dd>{`${backendSourceHost(backendUrl)} · ${version}`}</dd></div>
-        <div><dt>Website build</dt><dd>{PORTAL_VERSION_DISPLAY}</dd></div>
+        {(!import.meta.env.SSR || PORTAL_VERSION_DISPLAY !== 'dev') && <div><dt>Website build</dt><dd>{PORTAL_VERSION_DISPLAY}</dd></div>}
         <div><dt>Checked at</dt><dd>{checkedAt ? checkedAt.toLocaleString() : 'Not checked yet'}</dd></div>
       </dl>
       {backendSource !== 'hosted' ? <p className="status-details__note">Local or custom API — status reflects that backend, not necessarily production.</p> : null}

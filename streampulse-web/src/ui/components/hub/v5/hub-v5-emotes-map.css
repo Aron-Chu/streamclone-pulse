@@ -1,0 +1,272 @@
+/* The emote map on the Emotes page only (providerSplit, reflow, range): the Hub never loads this file. */
+
+/* The four provider colours, for the map's fields and for anything on the page that names a provider.
+   Twitch and 7TV are the frames the Hub map ships (hub-v5.css); BTTV keeps the Hub's BTTV & FFZ green and FFZ
+   adds a soft gold. Simulated (Machado 2009) for protan, deutan and tritan vision, the gold lowers no pair below
+   the separation the three shipped hues already have. Colour is never the only cue: every field and legend item
+   carries its name, BTTV's frame is a double line and FFZ's is dashed. */
+.hv5-emp {
+  --emp-prov-twitch: #3987e5;
+  --emp-prov-seventv: #d95926;
+  --emp-prov-bttv: #199e70;
+  --emp-prov-ffz: #e3c75a;
+  /* an emote that is none of the four: grey, so no provider is mistaken for it */
+  --emp-prov-other: #8b8b96;
+}
+.hv5-emotes[data-split] :is(.hv5-em-map, .hv5-em-lg, .hv5-emp-prov) [data-field="twitch"] { --fc: var(--emp-prov-twitch); }
+.hv5-emotes[data-split] :is(.hv5-em-map, .hv5-em-lg, .hv5-emp-prov) [data-field="seventv"] { --fc: var(--emp-prov-seventv); }
+.hv5-emotes[data-split] :is(.hv5-em-map, .hv5-em-lg, .hv5-emp-prov) [data-field="bttv"] { --fc: var(--emp-prov-bttv); }
+.hv5-emotes[data-split] :is(.hv5-em-map, .hv5-em-lg, .hv5-emp-prov) [data-field="ffz"] { --fc: var(--emp-prov-ffz); }
+.hv5-emotes[data-split] :is(.hv5-em-map, .hv5-em-lg) [data-field="other"] { --fc: var(--emp-prov-other); }
+
+/* the second cue on the two small fields: BTTV's frame is a double line, FFZ's is dashed. With pace heat on they
+   keep the pattern and go grey like every frame, so a field still reads by its line when colour means pace */
+.hv5-emotes[data-split] .hv5-em-ff:is([data-field="bttv"], [data-field="ffz"]) {
+  --emp-ff: color-mix(in oklab, var(--fc) 80%, transparent);
+  box-sizing: border-box;
+  box-shadow: none;
+}
+.hv5-emotes[data-split] .hv5-em-ff[data-field="bttv"] { border: calc(3px * var(--iz, 1)) double var(--emp-ff); }
+.hv5-emotes[data-split] .hv5-em-ff[data-field="ffz"] { border: calc(1.5px * var(--iz, 1)) dashed var(--emp-ff); }
+.hv5-emotes[data-split] .hv5-em-map[data-heat] .hv5-em-ff:is([data-field="bttv"], [data-field="ffz"]) { --emp-ff: rgb(252 252 254 / 0.22); }
+/* and the same marks on their swatches (the field labels, the legend, the provider switch): BTTV a ring round
+   a dot, FFZ a square */
+.hv5-emotes[data-split] [data-field="bttv"] > i { background: radial-gradient(circle closest-side, var(--fc) 40%, transparent 46% 64%, var(--fc) 70%); }
+.hv5-emotes[data-split] [data-field="ffz"] > i { border-radius: 1.5px; }
+
+/* the provider switch and the colour switch, on one line under the header */
+.hv5-emp-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 0 0 10px;
+}
+/* a phone keeps all five in view: tighter buttons, and a second row before anything is cut off */
+.hv5-emp-prov { flex: 0 1 auto; flex-wrap: wrap; max-width: 100%; }
+@container hv5emo (max-width: 599px) {
+  .hub-v5 .hv5-emp-prov button { gap: 5px; padding: 0 7px; }
+}
+.hub-v5 .hv5-emp-prov button { display: inline-flex; align-items: center; gap: 6px; }
+/* a narrow phone: each count goes under its name, so all five stay on one row without a scroll */
+@container hv5emo (max-width: 439px) {
+  .hv5-emp-prov { flex-wrap: nowrap; }
+  .hub-v5 .hv5-emp-prov button {
+    display: inline-grid;
+    grid-template-columns: auto auto;
+    justify-content: center;
+    align-items: center;
+    column-gap: 5px;
+    height: auto;
+    min-height: 36px;
+    padding: 3px 7px;
+    line-height: 15px;
+  }
+  .hv5-emp-prov .hv5-emp-n { grid-column: 1 / -1; justify-self: center; font-size: 12px; line-height: 14px; }
+}
+.hv5-emp-prov i { display: block; width: 8px; height: 8px; border-radius: 50%; background: var(--fc); flex: none; }
+.hv5-emp-n { color: var(--sp-text-3); font-weight: 500; font-variant-numeric: tabular-nums; }
+/* a provider with no emotes in this window, or Pace for a picked hour: shown, says why, does nothing */
+.hub-v5 .hv5-emp-bar .hv5-seg button[aria-disabled="true"] { color: var(--sp-text-3); cursor: default; }
+.hub-v5 .hv5-emp-bar .hv5-seg button[aria-disabled="true"]:hover { color: var(--sp-text-3); }
+.hv5-emp-prov button[aria-disabled="true"] i { opacity: 0.45; }
+.hv5-emp-col { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-left: auto; }
+.hv5-emp-cl,
+.hv5-emp-why { color: var(--sp-text-3); font: 500 12px/16px var(--sp-font); }
+
+/* the legend: a provider that is not on the map is a plain label in the same place */
+.hv5-emp-lgx {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 6px;
+  color: var(--sp-text-3);
+  font: 500 12px/16px var(--sp-font);
+  white-space: nowrap;
+}
+.hv5-emp-lgx i { opacity: 0.45; }
+
+/* nothing to lay out: one provider with no emotes, or an hour with no chat */
+.hv5-emp-empty {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 0 16px;
+  color: var(--sp-text-2);
+  font: 500 13px/20px var(--sp-font);
+  text-align: center;
+  pointer-events: none;
+}
+
+/* the re-flow: what leaves fades out (140 ms) while what arrives fades in (200 ms), so the map is never blank */
+.hub-v5.hv5-emp .hv5-emotes .hv5-em-t[data-out] { animation-duration: 0.14s; }
+.hv5-emp .hv5-em-ff[data-out] { animation: hv5-em-out 0.14s ease-out forwards; pointer-events: none; }
+/* a smaller tile that arrived, or snapped inside a frame that moved a lot, fades in on the arrivals' beat;
+   the turn (a or b) changes each re-flow, so it starts again */
+.hub-v5.hv5-emp .hv5-emotes .hv5-em-t[data-settle="a"]:not([data-out]) { animation: hv5-emp-settle-a 200ms ease-out backwards; }
+.hub-v5.hv5-emp .hv5-emotes .hv5-em-t[data-settle="b"]:not([data-out]) { animation: hv5-emp-settle-b 200ms ease-out backwards; }
+@keyframes hv5-emp-settle-a { from { opacity: 0; } }
+@keyframes hv5-emp-settle-b { from { opacity: 0; } }
+/* a gliding tile rides over the ones it passes; a shrinking one, whose content starts larger than its plate, rides highest */
+.hub-v5.hv5-emp .hv5-emotes .hv5-em-t[data-glide] { z-index: 1; }
+.hub-v5.hv5-emp .hv5-emotes .hv5-em-t[data-glide="over"] { z-index: 2; }
+
+/* reduced motion: no tile moves. The re-flow is a fade (emoteMapNext), and the site's reduced-motion rule
+   (theme.ts: every animation 0.01 ms) makes it instant, the new layout in place of the old, as on the Hub */
+@media (prefers-reduced-motion: reduce) {
+  .hv5-emp .hv5-em-ff[data-out] { animation: none; opacity: 0; }
+  /* the old layout goes at once: with no fade it would show through the new one's gaps until it is removed */
+  .hv5-emp .hv5-em-ly[data-out] { opacity: 0; }
+  .hub-v5.hv5-emp .hv5-emotes .hv5-em-t[data-settle]:not([data-out]) { animation: none; }
+}
+
+/* ---------- touch: 40 px controls (fix 5, 14 Dec) ---------- */
+/* Zoom, the window chips, Colour, the provider switch, Find emote and the (i) are 40 px tall under a coarse pointer.
+   A field label keeps a 28 px plate on its frame's line, so it hides less of the first row, and takes taps in a
+   40 px band. */
+@media (pointer: coarse) {
+  .hub-v5 .hv5-emotes[data-split] :is(.hv5-em-zb, .hv5-seg button) { height: 40px; min-height: 40px; }
+  .hub-v5 .hv5-emotes[data-split] .hv5-em-zb { min-width: 40px; }
+  .hub-v5 .hv5-emotes[data-split] :is(.hv5-em-zb, .hv5-seg button)::after { content: none; }
+  .hub-v5 .hv5-emotes[data-split] .hv5-em-find { height: 40px; }
+  .hub-v5 .hv5-emotes[data-split] .hv5-em-rh .hub-tip { width: 40px; height: 40px; }
+  .hub-v5 .hv5-emotes[data-split] .hv5-em-rh .hub-tip::after { inset: 0; }
+  .hub-v5 .hv5-emotes[data-split] .hv5-em-fl { height: 28px; margin-top: -4px; padding: 0 9px; }
+  .hub-v5 .hv5-emotes[data-split] .hv5-em-fl::after { inset: -6px 0; }
+  .hub-v5 .hv5-emotes[data-split] .hv5-emp-prov button { height: auto; }
+}
+
+/* ---------- a phone (P4, 14 Dec): one control row, the provider switch, then the map ---------- */
+/* The window menu, Find emote and Filters share one row; Find takes what is left. 40 px tall, as on touch. */
+/* min-width 0: the row may be narrower than its controls' natural widths, so Find shrinks instead of pushing Filters out */
+.hub-v5 .hv5-emotes[data-compact] .hv5-em-rh .hv5-end { flex-wrap: nowrap; justify-content: flex-start; gap: 8px; min-width: 0; }
+.hub-v5 .hv5-emotes[data-compact] .hv5-em-find input { width: 0; }
+.hub-v5 .hv5-emotes[data-compact] .hv5-em-find { flex: 1 1 auto; width: auto; min-width: 0; height: 40px; }
+/* P6: on a phone the map's line ("610 emotes appeared in a top-10 interval · sized by counted uses") wraps, as on the ★ board */
+.hub-v5 .hv5-emotes[data-compact] .hv5-em-meta { white-space: normal; }
+.hv5-emp-win { position: relative; display: block; flex: none; }
+.hub-v5 .hv5-emp-win select {
+  appearance: none;
+  height: 40px;
+  margin: 0;
+  padding: 0 28px 0 12px;
+  border: 1px solid var(--sp-line-strong);
+  border-radius: var(--sp-r);
+  background: var(--sp-canvas);
+  color: var(--sp-text-1);
+  font: 500 13px/18px var(--sp-font);
+  cursor: pointer;
+}
+/* the menu's mark, drawn by nothing a press can land on */
+.hv5-emp-win::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  width: 6px;
+  height: 6px;
+  margin-top: -5px;
+  border: solid var(--sp-text-3);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+/* touch keeps 16 px text, so a phone does not zoom in when the menu opens */
+@media (pointer: coarse) {
+  .hub-v5 .hv5-emp-win select { font-size: 16px; }
+}
+.hub-v5 .hv5-emotes .hv5-emp-fbtn {
+  flex: none;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: var(--sp-r);
+  box-shadow: inset 0 0 0 1px var(--sp-line-strong);
+  color: var(--sp-text-2);
+  font: 500 13px/18px var(--sp-font);
+}
+.hub-v5 .hv5-emotes .hv5-emp-fbtn:hover,
+.hub-v5 .hv5-emotes .hv5-emp-fbtn[aria-expanded="true"] { color: var(--sp-text-1); background: var(--sp-raised); }
+/* Filters opens under the row: Colour and the map's height */
+.hv5-emp-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--sp-line);
+  border-radius: var(--sp-r);
+  background: var(--sp-panel);
+}
+.hv5-emp-filters[hidden] { display: none; }
+.hv5-emp-filters .hv5-emp-col { margin-left: 0; }
+.hub-v5 .hv5-emotes[data-compact] .hv5-emp-filters .hv5-seg button,
+.hub-v5 .hv5-emotes[data-compact] .hv5-emp-filters .hv5-em-tall { height: 40px; }
+/* the provider switch's buttons, 40 px tall on a phone */
+.hub-v5 .hv5-emotes[data-compact] .hv5-emp-prov button { min-height: 40px; }
+/* + and − on the map's top right, in a row of their own just before the map (14 Dec, call 1A): the row is 32 px and the
+   40 px buttons hang 8 px above it, so they end where the map starts and cover no frame or label. */
+.hv5-em-zo {
+  position: relative;
+  z-index: 6;
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-start;
+  gap: 6px;
+  height: 32px;
+  padding-right: 8px;
+  transform: translateY(-8px);
+}
+.hub-v5 .hv5-emotes .hv5-em-zo .hv5-em-zb {
+  min-width: 40px;
+  height: 40px;
+  background: var(--sp-canvas);
+  font-size: 16px;
+}
+.hub-v5 .hv5-emotes .hv5-em-zo .hv5-em-zb::after { content: none; }
+.hub-v5 .hv5-emotes .hv5-em-zo .hv5-em-zb:disabled { opacity: 1; color: var(--sp-text-3); }
+
+/* P3 (14 Dec, Aron's ★): a provider's smaller emotes fold into one "+N more" tile, as big as their uses together
+   (board P3 A: a dashed outline, no fill, the count over its share and "tap to zoom"). It stays its size on
+   screen like a tile: the camera scales the plate, and zoomed in its words are counter-scaled with .hv5-em-c */
+.hub-v5 .hv5-emotes .hv5-em-mo {
+  position: absolute;
+  display: block;
+  contain: layout size style;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--sp-text-2);
+  font: 500 12px/16px var(--sp-font);
+  text-align: center;
+  cursor: zoom-in;
+}
+.hub-v5 .hv5-emotes .hv5-em-mo > .hv5-em-pl {
+  background: transparent;
+  box-shadow: inset 0 0 0 calc(1px * var(--iz, 1)) transparent;
+  border: calc(1px * var(--iz, 1)) dashed rgb(252 252 254 / 0.3);
+  border-radius: calc(4px * var(--iz, 1));
+}
+.hub-v5 .hv5-emotes .hv5-em-mo:hover > .hv5-em-pl { background-color: rgb(252 252 254 / 0.04); border-color: rgb(252 252 254 / 0.5); }
+.hub-v5 .hv5-emotes .hv5-em-mo:focus-visible { outline: none; z-index: 3; }
+.hub-v5 .hv5-emotes .hv5-em-mo:focus-visible > .hv5-em-pl { box-shadow: inset 0 0 0 calc(2px * var(--iz, 1)) var(--sp-focus); }
+.hub-v5 .hv5-emotes .hv5-em-mo > .hv5-em-c { justify-content: center; align-items: center; gap: 0; padding: 4px; }
+.hub-v5 .hv5-emotes .hv5-em-mo > .hv5-em-c > * { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hub-v5 .hv5-emotes .hv5-em-mo b { font: 600 13px/18px var(--sp-font); color: var(--sp-text-1); }
+/* "11% of counted uses · tap to zoom" wraps in a narrow frame, as on the board (foldFace leaves it room) */
+.hub-v5 .hv5-emotes .hv5-em-mo > .hv5-em-c > .hv5-em-mw { white-space: normal; text-wrap: balance; text-align: center; }
+/* open, it is the dashed frame its emotes sit in */
+.hv5-em-mf {
+  position: absolute;
+  border: calc(1px * var(--iz, 1)) dashed rgb(252 252 254 / 0.22);
+  border-radius: calc(4px * var(--iz, 1));
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+/* P3: a big tile's picture grows with it (tilePic), centred in the room above its name and share */
+.hub-v5 .hv5-emotes[data-split] .hv5-em-xl > .hv5-em-c > img { align-self: center; margin: auto 0; }

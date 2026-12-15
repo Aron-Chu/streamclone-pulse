@@ -804,14 +804,16 @@
 }
 
 /* The marquee is clipped at the trailing edge, which otherwise slices an item
-   through the middle of a number. (The leading edge is covered by the label.) */
+   through the middle of a number. (The leading edge is covered by the label.)
+   F6 (12-12): the last 2.5rem is solid card, so no glyph shows under the Pause button (7px in, 24px wide, with
+   its 2px focus ring); the fade runs over the 2rem before it. */
 .sl-ticker::after {
   content: '';
   position: absolute;
   inset: 0 0 0 auto;
   z-index: 1;
-  width: 3rem;
-  background: linear-gradient(90deg, hsl(var(--sc-card) / 0), hsl(var(--sc-card)));
+  width: 4.5rem;
+  background: linear-gradient(90deg, hsl(var(--sc-card) / 0), hsl(var(--sc-card)) 2rem);
   pointer-events: none;
 }
 
@@ -1038,8 +1040,14 @@
   }
   /* The rain is not mounted under reduced motion; the chat columns and the ridge stay, still. */
   .sl-fx { display: none; }
-  /* Nothing moves, so there is nothing to pause. */
+  /* Nothing moves, so there is nothing to pause, and the trailing edge needs only its fade. */
   .sl-ticker__pause { display: none; }
+  .sl-ticker::after { width: 3rem; background: linear-gradient(90deg, hsl(var(--sc-card) / 0), hsl(var(--sc-card))); }
+  /* The label can be wider than the English estimate. Static values start after it. */
+  .sl-ticker { display: flex; align-items: stretch; }
+  .sl-ticker__lbl { position: static; flex: none; min-width: 0; max-width: 50%; overflow-wrap: anywhere; }
+  .sl-ticker__marquee { min-width: 0; padding-inline: 0.75rem; overflow-x: auto; scrollbar-width: none; }
+  .sl-ticker__track + .sl-ticker__track { display: none; }
   [data-reveal] { opacity: 1; transform: none; }
 }
 
@@ -1105,5 +1113,9 @@
 }
 
 @media (max-width: 647px) {
-  #demo .sl-demo-placeholder { aspect-ratio: 358 / 560; max-height: 640px; margin-bottom: 104px; }
+  #demo .sl-demo-placeholder { aspect-ratio: 358 / 560; max-height: 640px; margin-bottom: 112px; }
+}
+@media (max-width: 447px) {
+  /* At this width Replay wraps below the five touch targets. Reserve the caption too. */
+  #demo .sl-demo-placeholder { margin-bottom: 166px; }
 }

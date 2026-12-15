@@ -82,6 +82,26 @@ describe('emoteRain performance guards', () => {
     }
   })
 
+  it.each([true, false])('sleeps without data until user input (reduced %s)', (reduced) => {
+    vi.useFakeTimers()
+    const frames = vi.spyOn(window, 'requestAnimationFrame')
+    const stage = document.createElement('div')
+    const ridge = document.createElement('canvas')
+    const ctl = createHeroBackdrop({ isSearchInput: () => false })
+    try {
+      ctl.setStage({ stage, chat: null, ridge }, { live: [], points: [], moments: [] }, reduced)
+      vi.advanceTimersByTime(3500)
+      expect(frames).toHaveBeenCalledTimes(1)
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: 300 }))
+      vi.advanceTimersByTime(2000)
+      expect(frames).toHaveBeenCalledTimes(2)
+    } finally {
+      ctl.dispose()
+      frames.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+
   it('pauses all drop animations when hero leaves viewport and resumes when visible again', () => {
     part = mountEmoteRain(host)
     expect(animations.length).toBeGreaterThan(0)

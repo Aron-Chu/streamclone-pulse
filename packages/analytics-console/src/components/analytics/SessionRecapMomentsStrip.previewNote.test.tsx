@@ -60,7 +60,7 @@ beforeEach(() => {
 })
 afterEach(() => cleanup())
 
-function page(stream: Stream, recording: boolean, games: typeof GAMES | null = GAMES) {
+function page(stream: Stream, recording: boolean, games: typeof GAMES | null = GAMES, layoutV2 = false) {
   const start = Date.parse(stream.startedAt)
   const rows = [minute(stream, 1200), minute(stream, 1260)]
   return (
@@ -76,6 +76,7 @@ function page(stream: Stream, recording: boolean, games: typeof GAMES | null = G
         games={games}
         barSpan={{ startMs: start + 1_260_000, endMs: start + 1_320_000, levelMinutes: 1 }}
         barMoments={[]}
+        layoutV2={layoutV2}
         vodRecording={recording}
       />
       <SessionRecapMomentsStrip
@@ -87,6 +88,7 @@ function page(stream: Stream, recording: boolean, games: typeof GAMES | null = G
         vodAlignSeconds={stream.align}
         vodDurationSeconds={stream.duration}
         reel
+        layoutV2={layoutV2}
         recording={recording}
       />
     </>
@@ -97,6 +99,14 @@ const reelNoteText = () => document.querySelector('[data-moment-reel-note]')?.te
 const barNoteText = () => document.querySelector('.mpl-note span:first-child')?.textContent ?? null
 
 describe('one preview note on the session page (PIC-3)', () => {
+  it('v2 skips both storyboard reads while recording and requests frames once ended', async () => {
+    const { rerender } = render(page(LIVE, true, GAMES, true))
+    await act(async () => {})
+    expect(getVodStoryboardThumb).not.toHaveBeenCalled()
+    rerender(page(LIVE, false, GAMES, true))
+    await waitFor(() => expect(getVodStoryboardThumb).toHaveBeenCalled())
+  })
+
   it('while the stream records, the reel and the bar picture both say frames come after it ends', async () => {
     // The backend answers no_storyboard for the live VOD too (it never says recording), so the page's flag decides.
     render(page(LIVE, true))

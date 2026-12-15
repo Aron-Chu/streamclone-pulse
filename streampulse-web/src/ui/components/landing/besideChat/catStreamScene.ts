@@ -35,6 +35,7 @@ import {
   MeshPhysicalMaterial,
   MeshStandardMaterial,
   Object3D,
+  OrthographicCamera,
   PCFShadowMap,
   PerspectiveCamera,
   PlaneGeometry,
@@ -51,6 +52,7 @@ import {
   UnsignedByteType,
   Vector2,
   Vector3,
+  WebGLCubeRenderTarget,
   WebGLRenderer,
   WebGLRenderTarget,
   type Material,
@@ -66,8 +68,11 @@ export interface CatStreamScene {
   render(vt: number): void
   /** Drawing-buffer size in CSS px, and the device pixel ratio to use. */
   setSize(width: number, height: number, pixelRatio: number): void
-  /** Compiles the shaders off the main thread where the browser can, so the first frame does not stall. */
-  warm(): Promise<void>
+  /**
+   * Gets the first frame ready: the room light, the pictures, the shaders (off the main thread where the browser can)
+   * and one hidden frame for what is left. Each heavy step waits for `quiet()` first, so none lands mid-scroll.
+   */
+  warm(quiet?: () => Promise<void>): Promise<void>
   dispose(): void
 }
 
@@ -1100,15 +1105,19 @@ export function createCatStreamScene(canvas: HTMLCanvasElement): CatStreamScene 
     return mesh
   }
 
-  // Image-based light: a soft studio room, for the tins' reflections and gentle fill everywhere.
-  const pmrem = new PMREMGenerator(renderer)
-  const room = new RoomEnvironment()
-  const envRT = pmrem.fromScene(room, 0.04)
-  room.dispose()
-  pmrem.dispose()
-
   const scene = new Scene()
-  scene.environment = envRT.texture
+  // Image-based light: a soft studio room, for the tins' reflections and gentle fill everywhere, in the aisle behind
+  // too. Made in warm(), as a step of its own (its filters compile as it runs), or by the first frame if nothing
+  // warmed the scene.
+  let envRT: WebGLCubeRenderTarget | null = null
+  const lightRoom = (room: RoomEnvironment) => {
+    const pmrem = new PMREMGenerator(renderer)
+    envRT = pmrem.fromScene(room, 0.04)
+    room.dispose()
+    pmrem.dispose()
+    scene.environment = envRT.texture
+    far.environment = envRT.texture
+  }
   scene.environmentIntensity = 0.5
   /** The phone's front camera: a wide lens, held out a little above the cat's eyes. Placed every frame. */
   const camera = new PerspectiveCamera(SELFIE_FOV, 940 / 800, 0.04, 80)
@@ -1506,7 +1515,6 @@ export function createCatStreamScene(canvas: HTMLCanvasElement): CatStreamScene 
 
   // ------------------------------------------------ the aisle behind (its own scene, blurred)
   const far = new Scene()
-  far.environment = envRT.texture
   far.environmentIntensity = 0.45
   far.add(new HemisphereLight(0xf2f6ff, 0x6a6f76, 1.5))
   const farKey = new DirectionalLight(0xffffff, 1.3)
@@ -1833,8 +1841,10 @@ export function createCatStreamScene(canvas: HTMLCanvasElement): CatStreamScene 
 
   let width = 940
   let height = 800
+  let gone = false
   const api: CatStreamScene = {
     render(vt) {
+      if (!envRT) lightRoom(new RoomEnvironment())
       update(vt)
       renderer.setRenderTarget(farRT)
       renderer.render(far, camera)
@@ -1862,16 +1872,48 @@ export function createCatStreamScene(canvas: HTMLCanvasElement): CatStreamScene 
       camera.aspect = width / height
       camera.updateProjectionMatrix()
     },
-    warm() {
-      // Each scene compiles against the target it draws into, so the programs match the ones render() uses.
+    async warm(quiet = () => Promise.resolve()) {
+      if (!envRT) {
+        // The room's own programs compile first, off the main thread, so its step waits only on the light's filters.
+        // Any target gives the programs it gets in the light's cube target.
+        const room = new RoomEnvironment()
+        const stand = new WebGLRenderTarget(1, 1, { type: HalfFloatType })
+        renderer.setRenderTarget(stand)
+        const roomReady = renderer.compileAsync(room, new PerspectiveCamera(90, 1, 0.1, 100)).catch(() => undefined)
+        renderer.setRenderTarget(null)
+        await roomReady
+        stand.dispose()
+        await quiet()
+        if (gone) {
+          room.dispose()
+          return
+        }
+        lightRoom(room)
+      }
+      await quiet()
+      if (gone) return
+      // The pictures go up to the GPU now rather than on the first frame. Each scene compiles against the target it
+      // draws into, so the programs match the ones render() uses; the two post passes compile on stand-in quads.
+      textures.forEach((t) => renderer.initTexture(t))
+      const flat = new OrthographicCamera(-1, 1, 1, -1, 0, 1)
+      const quad = geo(new PlaneGeometry(2, 2))
       renderer.setRenderTarget(farRT)
-      const farReady = renderer.compileAsync(far, camera)
+      const ready = [renderer.compileAsync(far, camera)]
+      renderer.setRenderTarget(blurRT)
+      ready.push(renderer.compileAsync(new Mesh(quad, bokehMat), flat))
       renderer.setRenderTarget(mainRT)
-      const mainReady = renderer.compileAsync(scene, camera)
+      ready.push(renderer.compileAsync(scene, camera))
       renderer.setRenderTarget(null)
-      return Promise.all([farReady, mainReady]).then(() => undefined)
+      ready.push(renderer.compileAsync(new Mesh(quad, finishMat), flat))
+      await Promise.all(ready)
+      await quiet()
+      if (gone) return
+      // One frame on the still-hidden canvas compiles what is left, the shadow casters' depth programs. The caller
+      // shows the canvas and draws the real second after this.
+      api.render(0)
     },
     dispose() {
+      gone = true
       // The shelf goods are instanced: their matrix and colour buffers go with them.
       for (const root of [scene, far]) {
         root.traverse((o) => {
@@ -1886,7 +1928,7 @@ export function createCatStreamScene(canvas: HTMLCanvasElement): CatStreamScene 
       mainRT.dispose()
       farRT.dispose()
       blurRT.dispose()
-      envRT.dispose()
+      envRT?.dispose()
       renderer.dispose()
     },
   }

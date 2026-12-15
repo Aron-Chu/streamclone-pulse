@@ -126,6 +126,17 @@ describe('SessionSpChart pins', () => {
     expect(plain.hasAttribute('data-session-pin-edge')).toBe(false)
   })
 
+  it('in the session layout v2 a minute-only pin is named at h:mm with no "about"; a second-precise one keeps h:mm:ss (★A)', () => {
+    const { container } = renderPins(1400, {
+      stripPins: {
+        recap: STRIP_RECAP, streamStartedAt: STRIP_STARTED_AT, heatmapPoints: STRIP_HEATMAP,
+        topEmotesCatalog: STRIP_TOP_EMOTES, rollups: STRIP_ROLLUPS, onSelectOffset: vi.fn(), minuteTimes: true,
+      },
+    })
+    expect(container.querySelector('[data-session-pin="1"]')?.getAttribute('aria-label')).toBe('Moment 1 at 1:15:18, top emote OMEGALUL')
+    expect(container.querySelector('[data-session-pin="4"]')?.getAttribute('aria-label')).toBe('Moment 4 at 2:00')
+  })
+
   it('a pin click is the strip row click: same handler, same offset', () => {
     const { container, onSelectOffset } = renderPins(1400)
     const pin = container.querySelector<HTMLElement>('[data-session-pin]')!
@@ -175,12 +186,16 @@ describe('SessionSpChart pins', () => {
     expect(members).toEqual([1, 5])
     expect(cluster.getAttribute('aria-label')).toBe('Moments 1 and 5, zoom in to separate them')
     const full = viewportOf(container)
+    // a browser click focuses the button before its click runs
+    cluster.focus()
     fireEvent.click(cluster)
     frames!.flush()
     const zoomed = viewportOf(container)
     expect(zoomed[1] - zoomed[0]).toBeLessThan(full[1] - full[0])
     // The cluster's moments are now separate pins.
     for (const rank of members) expect(container.querySelector(`[data-session-pin="${rank}"]`)).not.toBeNull()
+    // and focus, which went with the cluster's button, is on the pin of its first moment (motion audit, 11 Dec)
+    expect(document.activeElement).toBe(container.querySelector('[data-session-pin="1"]'))
   })
 
   it('draws no pins, rail or leaders until Show on chart turns Moments on', () => {

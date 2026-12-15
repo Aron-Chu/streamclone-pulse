@@ -189,7 +189,7 @@
   box-shadow: none;
   filter: none;
   transform: translate(-50%, -50%);
-  transition: opacity 120ms ease-out, width 120ms ease-out, height 120ms ease-out;
+  transition: opacity 120ms ease-out, transform 120ms ease-out;
 }
 .hubx .hx-chart-navigator.is-full-range .hx-chart-navigator__handle::after {
   opacity: 0;
@@ -197,8 +197,7 @@
 .hubx .hx-chart-navigator .hx-chart-navigator__handle:hover::after,
 .hubx .hx-chart-navigator .hx-chart-navigator__handle:focus-visible::after {
   opacity: 1;
-  width: 9px;
-  height: 9px;
+  transform: translate(-50%, -50%) scale(1.285714);
 }
 .hubx .hx-chart-navigator .hx-chart-navigator__handle:focus-visible::after {
   outline: 2px solid hsl(var(--ring));

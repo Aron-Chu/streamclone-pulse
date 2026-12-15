@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { BrandMark } from './BrandMark'
 import { AnalyticsPreferences } from './AnalyticsPreferences'
@@ -49,10 +50,21 @@ export function SiteFooter() {
           <div className="app-footer__links">
             {SITE_FOOTER_ITEMS.map((item) => <Link key={item.to} to={item.to}>{navLabel(chrome, item)}</Link>)}
             {supporterWithdrawalEnabled() ? <Link to={SUPPORTER_WITHDRAWAL_PATH}>Withdraw from contract here</Link> : null}
+            {pathname === '/' || pathname === '/analytics' ? <CalmBackgrounds /> : null}
             <AnalyticsPreferences />
           </div>
         </nav>
       </div>
     </footer>
   )
+}
+
+/** Only this document. A reload resets the override and the OS setting always wins. */
+function CalmBackgrounds() {
+  const [calm, setCalm] = useState(() => typeof document !== 'undefined' && document.documentElement.hasAttribute('data-calm'))
+  return <button type="button" className="app-footer__calm" aria-pressed={calm} onClick={() => {
+    document.documentElement.toggleAttribute('data-calm', !calm)
+    setCalm(!calm)
+    window.dispatchEvent(new Event('sp:motion'))
+  }}>Calm backgrounds{calm ? ' ✓' : ''}</button>
 }

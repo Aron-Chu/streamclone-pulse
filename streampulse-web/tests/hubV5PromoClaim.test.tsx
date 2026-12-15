@@ -34,9 +34,9 @@ describe('the promo promises what Jump does', () => {
     expect(container.querySelector('.hv5-pr-tx')?.textContent).toBe('Lands just before it')
   })
 
-  it('lands the sample player 5 s before the 2:18:20 spike', () => {
+  it('lands the sample player 5 s before the 1:37:00 spike', () => {
     const container = renderPromo()
-    expect(container.querySelector('.hv5-pr-toast')?.textContent).toBe('▶ Jumped to 2:18:15')
-    expect(container.querySelector('.hv5-pr-t')?.textContent).toBe('2:18:15')
+    expect(container.querySelector('.hv5-pr-toast')?.textContent).toBe('▶ Jumped to 1:36:55')
+    expect(container.querySelector('.hv5-pr-t')?.textContent).toBe('1:36:55')
   })
 })

@@ -28,7 +28,17 @@ export function formatHubInt(value: number | null | undefined): string {
 
 /* ---------- a channel row ---------- */
 
-export function channelHref(channel: Pick<HubLiveChannel, 'login' | 'streamId'>): string {
+/** A Kick channel's page: never under /analytics, where "kick" is a valid Twitch login (SEO plan, 8 Dec). */
+export const kickChannelHref = (slug: string) => `/kick/${encodeURIComponent(slug)}`
+
+/**
+ * The /kick pages are not built yet, so the hub links nowhere for Kick: a Kick tile is not a link and the Kick strip
+ * has no "All Kick channels" link (a link to a page that isn't there opens Not found). Turn on with the pages.
+ */
+export const KICK_PAGES_LIVE = false
+
+export function channelHref(channel: Pick<HubLiveChannel, 'login' | 'streamId' | 'platform'>): string {
+  if (channel.platform === 'kick') return kickChannelHref(channel.login)
   return buildAnalyticsHref({ login: channel.login, streamId: channel.streamId })
 }
 
@@ -75,6 +85,10 @@ export interface HubBusiestRow {
   basis?: HubChatBasis
   /** No chat rate Busiest now would count (Your follows): the tile shows viewers and perMin is NaN. */
   viewersOnly?: boolean
+  /** A Kick row (its href is the Kick page, linked only once KICK_PAGES_LIVE); absent is Twitch. */
+  platform?: 'kick'
+  /** Kick only: the window may be missing messages (board pick 3A). */
+  partlyCounted?: boolean
 }
 
 export interface HubBusiestSet {
@@ -94,6 +108,10 @@ export interface HubBusiestSet {
 }
 
 export const HUB_BUSIEST_COUNT = 12
+
+/** A Kick row's marks; a Twitch row gets none, so its row is as before. */
+const rowPlatform = (c: HubLiveChannel): Pick<HubBusiestRow, 'platform' | 'partlyCounted'> =>
+  c.platform === 'kick' ? { platform: 'kick', ...(c.partlyCounted ? { partlyCounted: true } : {}) } : {}
 
 /** The 5-minute window most channels with a full one report (the later one on a tie), in unix ms; NaN with none. */
 export function sharedChatWindow(live: readonly HubLiveChannel[]): readonly [number, number] {
@@ -130,6 +148,7 @@ export function rankBusiest(live: readonly HubLiveChannel[], n = HUB_BUSIEST_COU
       fig: formatHubRate(hubChatNow(c)),
       href: channelHref(c),
       avatar: c.profileImageUrl || null,
+      ...rowPlatform(c),
     }))
   return { rows, windowStart, windowEnd, eligible: ok.length, synced, noWindow: synced - ok.length, otherWindow: ok.length - shared.length }
 }
@@ -153,6 +172,7 @@ function rankBusiestOnAverage(live: readonly HubLiveChannel[], n: number): HubBu
       fig: formatHubRate(c.chatPerMin),
       href: channelHref(c),
       avatar: c.profileImageUrl || null,
+      ...rowPlatform(c),
       basis: 'avg_35',
     }))
   return { rows, windowStart: NaN, windowEnd: NaN, eligible: ok.length, synced, noWindow: synced - ok.length, otherWindow: 0, basis: 'avg_35' }

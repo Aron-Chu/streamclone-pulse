@@ -52,6 +52,7 @@
   color: hsl(var(--sc-primary-foreground));
 }
 .sc-btn--default:hover:not(:disabled) {
+  color: hsl(var(--sc-primary-foreground));
   background: hsl(var(--sc-primary) / 0.9);
 }
 
@@ -80,23 +81,6 @@
 .sc-btn--ghost:hover:not(:disabled) {
   background: hsl(var(--sc-accent-surface));
   color: hsl(var(--sc-accent-foreground));
-}
-
-.sc-btn--destructive {
-  background: hsl(var(--sc-destructive));
-  color: hsl(var(--sc-destructive-foreground));
-}
-.sc-btn--destructive:hover:not(:disabled) {
-  background: hsl(var(--sc-destructive) / 0.88);
-}
-
-.sc-btn--brand {
-  background: linear-gradient(135deg, hsl(var(--sc-chart-2)), hsl(var(--sc-chart-1)));
-  color: #0a0a0f;
-  font-weight: 600;
-}
-.sc-btn--brand:hover:not(:disabled) {
-  box-shadow: 0 8px 24px hsl(var(--sc-chart-2) / 0.35);
 }
 
 .sc-btn--sm {
@@ -385,23 +369,15 @@
 .sc-skeleton {
   display: block;
   border-radius: var(--sc-radius);
-  background: linear-gradient(
+  --sc-loading-fill: linear-gradient(
     90deg,
     hsl(var(--sc-secondary) / 0.45) 25%,
     hsl(var(--sc-muted) / 0.75) 37%,
     hsl(var(--sc-secondary) / 0.45) 63%
   );
-  background-size: 400% 100%;
-  animation: sc-shimmer 1.4s ease infinite;
+  --sc-loading-timing: 1.4s ease;
 }
-@keyframes sc-shimmer {
-  0% {
-    background-position: 100% 50%;
-  }
-  100% {
-    background-position: 0 50%;
-  }
-}
+
 @media (prefers-reduced-motion: reduce) {
   .sc-skeleton {
     animation: none;
@@ -459,7 +435,8 @@
   height: 100%;
   border-radius: inherit;
   background: hsl(var(--sc-chart-2));
-  transition: width 0.3s ease;
+  transform-origin: left;
+  transition: transform 0.3s ease;
 }
 .sc-progress__fill--success {
   background: hsl(var(--sc-chart-3));
@@ -578,4 +555,11 @@
 }
 .sc-stat--accent-5 {
   border-color: hsl(var(--sc-chart-5) / 0.32);
+}
+
+/* The public feedback timings and press live in global.css, which every page loads. This stays here: it has to come
+   after .sc-btn's own transition. */
+@media (prefers-reduced-motion: reduce) {
+  .sc-btn:active:not(:disabled) { transform: none; }
+  .sc-btn, .site-header__link, .app-footer__links a { transition: none; }
 }

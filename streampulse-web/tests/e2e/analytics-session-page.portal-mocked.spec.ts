@@ -13,6 +13,7 @@ import {
   PORTAL_VOD_ID,
   type PortalHarness,
 } from './helpers/portalAcceptanceHarness'
+import { switchOn } from './helpers/momentWatchMock'
 
 // d3-v2 session-original page shell (U15, 2026-10-15): what the mockup
 // renders by default. Header without badges, one meta line, plain stat
@@ -23,6 +24,8 @@ const ENDED_AT = '2026-07-26T00:00:00.000Z'
 const MOMENTS = 12
 const STREAMS = 40
 const MOMENTS_TIP = 'Ranked by how strongly chat reacted, not by clip quality.'
+// Session layout v2 (session review ★3, 10 Dec): one time range, four totals, no refresh on an ended stream.
+const sessionV2 = switchOn('VITE_PUBLIC_SESSION_LAYOUT')
 
 function olderStreams(count: number) {
   return Array.from({ length: count }, (_, i) => {
@@ -102,6 +105,35 @@ async function openSessionPage(page: Page, width: number, height = 900) {
   return harness
 }
 
+// v2's header for the ended fixture: Ended, the one time range (it carries the lifecycle sentence), Watch VOD, Data,
+// then the games on their own last row. The game, "Streamed …", the refresh icon and "First 54s not tracked" leave
+// the line: the coverage start is the Time tracked tile's second line.
+async function assertV2Header(page: Page, items: ReturnType<Page['locator']>) {
+  await expect(items).toHaveCount(5)
+  const texts = (await items.allTextContents()).map(text => text.trim())
+  expect(texts[0]).toBe('Ended')
+  await expect(items.nth(0)).toHaveAttribute('data-session-state', 'ended')
+  await expect(items.nth(1).locator('[data-session-time-range]')).toHaveText(/^[A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2}\s?[AP]M – /)
+  await expect(items.nth(1)).toHaveAttribute('data-session-lifecycle-row', '')
+  await expect(items.nth(1).getByRole('status')).toHaveText(/Past broadcast/)
+  expect(texts[2]).toBe('Watch VOD')
+  expect(texts[3]).toMatch(/^Data: (Good|Limited|Partial|No data)$/)
+  await expect(items.nth(4)).toHaveAttribute('data-session-games')
+  expect(texts[4]).toContain('Just Chatting')
+  // The facts on one line at 1440 px; the games row under it.
+  const tops = await items.evaluateAll(nodes => nodes.map(node => Math.round(node.getBoundingClientRect().top)))
+  expect(Math.max(...tops.slice(0, 4)) - Math.min(...tops.slice(0, 4)), `meta item tops ${tops.join(',')}`).toBeLessThanOrEqual(2)
+  expect(tops[4]).toBeGreaterThan(tops[0])
+  const vod = page.locator('[data-session-meta] [data-session-watch-vod]')
+  await expect(vod).toHaveAttribute('href', `https://www.twitch.tv/videos/${PORTAL_VOD_ID}`)
+  await expect(page.getByRole('button', { name: 'Refresh data' })).toHaveCount(0)
+  await expect(page.locator('[data-session-header-actions]').getByRole('button')).toHaveText(['Skip to streams', 'Skip to moments', 'Hide streams', 'Focus chart'])
+  const labels = await page.locator('[data-session-stat-row] .sc-stat-card__label').allTextContents()
+  expect(labels).toEqual(['Peak while tracked', 'Chat messages', 'Emote uses', 'Time tracked'])
+  await expect(page.locator('[data-session-stat-row]')).toContainText(/first 54s not tracked/)
+  await expect(page.locator('[data-session-status-row]')).toHaveCount(0)
+}
+
 test.describe('analytics session page shell, d3-v2 session-original (mocked)', () => {
   test('header: the name, then Ended and the facts on one meta line, the two actions at the top right, plain stat labels', async ({ page }) => {
     const harness = await openSessionPage(page, 1440)
@@ -110,6 +142,11 @@ test.describe('analytics session page shell, d3-v2 session-original (mocked)', (
     await expect(header.getByText('xqc · Stream timeline & moments')).toHaveCount(0)
 
     const items = page.locator('[data-session-meta] .ssp-meta > .mi')
+    if (sessionV2) {
+      await assertV2Header(page, items)
+      await assertNoUnexpected(harness)
+      return
+    }
     await expect(items).toHaveCount(7)
     const texts = (await items.allTextContents()).map(text => text.trim())
     expect(texts[0]).toBe('Ended')
@@ -146,7 +183,8 @@ test.describe('analytics session page shell, d3-v2 session-original (mocked)', (
     expect(Math.abs(actionsBox!.y - titleBox!.y)).toBeLessThanOrEqual(12)
 
     const labels = await page.locator('[data-session-stat-row] .sc-stat-card__label').allTextContents()
-    // This fixture is an ended stream, so its first figure is the viewers at the end.
+    // This fixture is an ended stream, so its first figure is the viewers at the end. The default layout keeps the
+    // "Peak viewers" label (the scoped label is the v2 layout's).
     expect(labels).toEqual(['Viewers at end', 'Average viewers', 'Peak viewers', 'Chat messages', 'Emote uses', 'Time tracked'])
 
     await expect(page.getByText('Up to 100 recent stored streams')).toHaveCount(0)
@@ -241,14 +279,15 @@ test.describe('analytics session page shell, d3-v2 session-original (mocked)', (
     await expect(page.locator('#session-panel-moments [data-moment-order-row]')).toHaveCount(MOMENTS)
   })
 
-  test('390 px: one column, no horizontal scroll, no header actions, stat figures three across', async ({ page }) => {
+  test('390 px: one column, no horizontal scroll, no header actions, stat figures three across (two with v2\'s four)', async ({ page }) => {
     const harness = await openSessionPage(page, 390, 844)
     await expect(page.locator('[data-session-header-actions]')).toBeHidden()
     await expect(page.locator('[data-session-meta] [data-session-watch-vod]')).toBeVisible()
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
     expect(overflow).toBeLessThanOrEqual(1)
     const columns = await page.locator('[data-session-stat-row]').evaluate(node => getComputedStyle(node).gridTemplateColumns.split(' ').length)
-    expect(columns).toBe(3)
+    // v2 has four totals, two across on a phone (session review board, page.html: .tiles 1fr 1fr under 720 px)
+    expect(columns).toBe(sessionV2 ? 2 : 3)
     // The channel's name: one line beside its picture (C1).
     const h1Size = await page.getByRole('heading', { level: 1 }).evaluate(node => getComputedStyle(node).fontSize)
     expect(h1Size).toBe('26px')

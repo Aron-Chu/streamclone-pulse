@@ -244,7 +244,7 @@ export function recapStructuredData(page) {
     '@context': 'https://schema.org', '@type': 'WebPage',
     name: page.title, description: page.description, url: `${SITE_ORIGIN}${page.path}`,
     dateModified: page.review.reviewedAt,
-    breadcrumb: { '@type': 'BreadcrumbList', itemListElement: [
+    breadcrumb: { '@type': 'BreadcrumbList', name: recapHeading(page), itemListElement: [
       { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE_ORIGIN}/` },
       { '@type': 'ListItem', position: 2, name: 'Recaps', item: `${SITE_ORIGIN}/recaps` },
       { '@type': 'ListItem', position: 3, name: recapHeading(page), item: `${SITE_ORIGIN}${page.path}` },

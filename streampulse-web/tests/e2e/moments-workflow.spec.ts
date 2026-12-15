@@ -325,7 +325,7 @@ test('exact moment source, device save, reload and legacy session link', async (
 })
 
 // The Day river's line under the Moments title: the bare URL opens the river, not Latest.
-const riverIntro = 'Every big chat reaction, day by day, back to the start of the archive.'
+const riverIntro = 'Find chat reactions from the Twitch channels we track.'
 
 // The games row on top picks a category (it replaced the Category menu in #229).
 const gameCover = (page: Page, name: string) => page.getByRole('list', { name: 'Games, busiest first' }).getByRole('button', { name: new RegExp(`^${name}: `) })

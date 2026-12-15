@@ -35,6 +35,7 @@ vi.mock('./analytics/ConsoleBits.tsx', () => ({
     <div data-testid="stat-card" data-tone={tone}>{label}: {value}</div>
   ),
   CoverageStartMetaItem: () => null,
+  resolveCoverageLeadSeconds: () => null,
 }))
 vi.mock('./analytics/MomentReviewPanel.tsx', () => ({
   MomentReviewPanel: ({ loadFailed }: { loadFailed?: boolean }) => (
@@ -447,4 +448,16 @@ describe('AnalyticsConsole revisiting a failed session', () => {
     expect(document.querySelector('h1')?.textContent).not.toMatch(/not found|Unable to load/)
     expect(document.querySelector('[data-console-skeleton]')).not.toBeNull()
   })
+})
+
+it('v2 offers another broadcast without chart tools or a second Moments error on a missing stream', async () => {
+  api.getAnalyticsStream.mockRejectedValue({ kind: 'not_found', message: 'not found', status: 404 })
+  api.getAnalyticsStreams.mockResolvedValue({ channel: 'xqc', items: [
+    { streamId: '333', login: 'xqc', title: 'Another broadcast', startedAt },
+  ] })
+  renderConsole('/analytics/xqc/222', { sessionLayout: 'v2', enableLayoutControls: true })
+  await screen.findByText(/Pick another stream from the sidebar/)
+  expect(document.querySelector('[data-stream-row-id="333"]')).not.toBeNull()
+  expect(document.querySelector('[data-session-details-tabs], [data-session-header-actions], [data-session-stat-row]')).toBeNull()
+  expect(screen.getAllByRole('alert')).toHaveLength(1)
 })

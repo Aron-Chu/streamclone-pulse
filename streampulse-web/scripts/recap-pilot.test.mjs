@@ -219,7 +219,9 @@ test('one heading without the brand, a breadcrumb back to /recaps and links to t
   assert.deepEqual(otherRecaps(page, [page, otherChannel, sameChannel]).map(other => other.path), ['/analytics/fixturechan/124', '/analytics/otherchan/125'])
   assert.match(html, /<h2>More recaps<\/h2><ul><li><a href="\/analytics\/fixturechan\/124">Fixture Channel second recap<\/a><\/li><li><a href="\/analytics\/otherchan\/125">Other recap<\/a><\/li><\/ul>/)
   assert.doesNotMatch(renderRecapSummary(page, [page]), /More recaps/)
-  const crumbs = JSON.parse(recapStructuredData(page)).breadcrumb.itemListElement
+  const breadcrumb = JSON.parse(recapStructuredData(page)).breadcrumb
+  assert.equal(breadcrumb.name, 'Fixture Channel reaction recap')
+  const crumbs = breadcrumb.itemListElement
   assert.deepEqual(crumbs.map(crumb => [crumb.position, crumb.name, crumb.item]), [[1, 'Home', 'https://streampulse.stream/'], [2, 'Recaps', 'https://streampulse.stream/recaps'], [3, 'Fixture Channel reaction recap', 'https://streampulse.stream/analytics/fixturechan/123']])
 })
 

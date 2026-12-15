@@ -12,6 +12,7 @@
  */
 import { useSyncExternalStore } from 'react'
 import {
+  compareStreamEdgeLast,
   mergeRecapMoments,
   OPENING_STREAM_EDGE,
   streamEdgesFor,
@@ -73,6 +74,30 @@ export function sessionStreamEdges(args: {
   return streamEdgesFor(last, true)
 }
 
+/**
+ * How the strip ranks its moments. 'rank' is the shipped order. 'chat' (the session layout v2, session review
+ * 10 Dec: "top 3 by chat a minute") puts the busiest measured chat minute first: a count, never a score. Stream
+ * edge moments stay last in both, and a moment with no count follows every counted one in its old order.
+ */
+export type StripMomentOrder = 'rank' | 'chat'
+
+function measuredChat(moment: PulseRecapMoment): number | null {
+  const chat = moment.chatCount
+  return typeof chat === 'number' && Number.isFinite(chat) && chat > 0 ? chat : null
+}
+
+/** The 'chat' order: edges last, then chat a minute from the busiest, then the strip's own order. */
+export function orderStripMomentsByChat(moments: readonly PulseRecapMoment[]): PulseRecapMoment[] {
+  return moments
+    .map((moment, index) => ({ moment, index, chat: measuredChat(moment) }))
+    .sort((a, b) =>
+      compareStreamEdgeLast(a.moment, b.moment)
+      || (a.chat == null ? 1 : 0) - (b.chat == null ? 1 : 0)
+      || (b.chat ?? 0) - (a.chat ?? 0)
+      || a.index - b.index)
+    .map(item => item.moment)
+}
+
 /** The strip's merged and enriched moment list, in strip rank order. */
 export function sessionStripMoments(args: {
   recap: PulseStreamRecap
@@ -82,6 +107,8 @@ export function sessionStripMoments(args: {
   topEmotesCatalog?: AnalyticsTopEmote[]
   /** sessionStreamEdges; the opening edge alone when omitted. */
   streamEdges?: StreamEdges
+  /** 'rank' (shipped) when omitted. */
+  order?: StripMomentOrder
 }): PulseRecapMoment[] {
   const edges = args.streamEdges ?? OPENING_STREAM_EDGE
   const merged = mergeRecapMoments(
@@ -91,7 +118,7 @@ export function sessionStripMoments(args: {
     args.hasReactionCoverage,
     edges,
   )
-  return enrichRecapMomentsFromHeatmap(
+  const enriched = enrichRecapMomentsFromHeatmap(
     merged,
     args.heatmapPoints,
     args.streamStartedAt,
@@ -100,6 +127,7 @@ export function sessionStripMoments(args: {
     MOMENTS_INITIAL_VISIBLE,
     edges,
   )
+  return args.order === 'chat' ? orderStripMomentsByChat(enriched) : enriched
 }
 
 export interface StripMomentEmote {

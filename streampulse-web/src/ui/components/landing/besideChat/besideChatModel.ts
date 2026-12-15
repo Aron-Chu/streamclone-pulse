@@ -60,6 +60,26 @@ export function stageLayout(available: number): StageLayout {
   return { width, height, phone, cam, capLeft, capWidth }
 }
 
+/** The column's chat viewport in the world (besideChat.css .es-vp), and the gap kept under the opening still. */
+const VP_TOP = 60
+const VP_H = 740
+const LINES_FOOT = 10
+const UNDER_STILL_GAP = 8
+
+/**
+ * F10 (12-12): a phone opens on the chat's foot under a still of the stream (besideChat.css, `.es::after`: 16:9 of
+ * the stage's width, at most 36% of its height). The first lines start just under that still, as a fresh Twitch chat
+ * fills from the top, and the stack scrolls from the foot once it reaches it. This is the highest the lines' top may
+ * sit, as a lift from the foot in chat px: the CSS takes min(this, -own height). Null off phones: the foot as before.
+ */
+export function phoneChatLift(layout: StageLayout): number | null {
+  if (!layout.phone) return null
+  const stillH = Math.min((layout.width * 9) / 16, layout.height * 0.36)
+  const [, y, s] = layout.cam.low
+  const top = (stillH - y) / s - VP_TOP + UNDER_STILL_GAP
+  return Math.round(top - (VP_H - LINES_FOOT))
+}
+
 /**
  * The stream's drawing-buffer ratio: sharp at the size the player shows, never above 1.25. The player is at most
  * about 820 CSS px wide on screen, so 1.25 is about 1,175 px across, and the frame's grain hides the rest.
@@ -88,28 +108,22 @@ export function camFor(beat: Beat, phone = false): Cam {
   return beat >= 1 && beat <= 3 ? 'in' : 'out'
 }
 
-/**
- * How far the panel picture (0.2.8 on the made-up replay, front accuracy board C1, 1 Dec) is scrolled at each step,
- * in its own CSS px. With the camera in, only the column's top SEEN_H world px show (up to 532 on a phone), so each
- * step puts its target in that window:
- * - the spike at 0.2.8's own scroll there, 336;
- * - Top moments at 639, about the furthest the panel without a card (1111 tall) goes and still fills a phone's window;
- * - Jump and the "Jumped" line at 830, inside the card's view (the panel with the card is 1457 tall).
- */
-export const SCROLL: readonly [number, number, number, number, number] = [0, 336, 639, 830, 830]
-/** With the camera out, step 5 shows the whole column, so the panel sits at the end of its view with the card, as 0.2.8 does. */
-const SCROLL_OUT_END = 1457 - 690
+// CSS pixels in the 2× 0.3.1 fixture. The 1000px base and 1348px open view stop above Top clips.
+// Step 2 starts at the chart's legend (0.3.1 puts the game row between the Spikes buttons and the chart).
+// Keep the selected row and Jump action clear of the bottom edge on the narrowest camera.
+export const SCROLL: readonly [number, number, number, number, number] = [0, 400, 604, 819, 819]
+const SCROLL_OUT_END = 1348 - 690
 
 /** The panel's scroll for a step under a camera pose. */
 export function scrollFor(beat: Beat, cam: Cam): number {
   return beat === 4 && cam === 'out' ? SCROLL_OUT_END : SCROLL[beat]
 }
-/** Where the pointer goes, in world px (the column's content starts at y 60), measured on the 0.2.8 pictures. */
+/** Where the pointer goes, in world px (the column's content starts at y 60), measured on the 0.3.1 pictures. */
 export const AT = {
   tab: [1173.5, 30],
-  spike: [1116.5, 60 + 631.2 - SCROLL[1]],
-  row: [1090, 60 + 900.8 - SCROLL[2]],
-  jump: [1032.9, 60 + 1175.1 - SCROLL[3]],
+  spike: [1116.5, 60 + 607 - SCROLL[1]],
+  row: [1090, 60 + 905 - SCROLL[2]],
+  jump: [1006.5, 60 + 1175.1 - SCROLL[3]],
   chat: [1100, 560],
 } as const
 

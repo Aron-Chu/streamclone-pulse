@@ -206,6 +206,7 @@ export function mountChatColumns(host: HTMLElement, stage: HTMLElement, sources:
   const tip = makeChip(stage)
   let hot: HTMLElement | null = null
   let turn = 0
+  let lastTick: number | null = null
 
   function placeTip() {
     if (!hot) return
@@ -216,10 +217,24 @@ export function mountChatColumns(host: HTMLElement, stage: HTMLElement, sources:
   }
 
   return {
+    idle() {
+      // Animated columns slide on the compositor. Only a scripted fallback or a moving tip needs frames.
+      return !hot && !cols.some((col) => !col.slide && col.off > 0)
+    },
+    wakeIn() {
+      if (reduced || !sources.length) return Infinity
+      return Math.min(...cols.map((col) => col.paused ? Infinity : col.wait * 1000))
+    },
+    resume() {
+      lastTick = null
+    },
     tick(now, dt) {
+      // Count time asleep between lines, excluding time off screen. The engine caps dt for physics.
+      const elapsed = lastTick === null ? dt : Math.max(0, (now - lastTick) / 1000)
+      lastTick = now
       for (const col of cols) {
         if (!reduced && !col.paused && sources.length) {
-          col.wait -= dt
+          col.wait -= elapsed
           if (col.wait <= 0) {
             push(col, chatLine(), true)
             col.wait = (0.55 + R() * 0.9) / rate

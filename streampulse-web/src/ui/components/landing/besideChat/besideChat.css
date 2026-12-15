@@ -154,7 +154,7 @@
 }
 .es-col img { display: block; max-width: none; }
 .es-tabs { position: absolute; z-index: 3; left: 0; top: 0; width: 340px; height: 60px; background: var(--es-twitch-bg); }
-.es-tabs img { position: absolute; left: 0; top: 0; width: 340px; height: 59px; transition: opacity 0.25s ease; }
+.es-tabs img { position: absolute; left: 0; top: 0; width: 340px; height: 60px; transition: opacity 0.25s ease; }
 .es-tab-pulse { opacity: 0; }
 .es:not([data-beat='0']) .es-tab-pulse { opacity: 1; }
 .es-vp { position: absolute; left: 0; top: 60px; width: 340px; height: 740px; overflow: hidden; }
@@ -164,24 +164,24 @@
   left: 0;
   top: 0;
   width: 340px;
-  height: 1457px;
+  height: 1348px;
   opacity: 0;
   transition: opacity 0.35s ease, transform 0.85s cubic-bezier(0.3, 0.7, 0.2, 1);
   will-change: transform;
 }
 .es-panel img { position: absolute; left: 0; width: 340px; transition: opacity 0.35s ease; }
-/* 0.2.8 on the made-up replay (front accuracy board C1, 1 Dec): the whole panel with no card open, then step 4's view
+/* 0.3.1 on the made-up replay: the whole panel with no card open, then step 4's view
    of it with the card open, and the "Jumped" line from step 5, each at its place on the panel. */
-.es-p-base { top: 0; height: 1111px; }
-.es-p-card { top: 767px; height: 690px; opacity: 0; }
-.es-p-jump { top: 1189px; height: 24px; opacity: 0; }
+.es-p-base { top: 0; height: 1000px; }
+.es-p-card { top: 819px; height: 529px; opacity: 0; }
+.es-p-jump { top: 1191px; height: 24px; opacity: 0; }
 .es:not([data-beat='0']) .es-panel { opacity: 1; }
 .es:is([data-beat='3'], [data-beat='4']) .es-p-card { opacity: 1; }
 .es[data-beat='4'] .es-p-jump { opacity: 1; }
 .es-ring {
   position: absolute;
   left: 158.5px;
-  top: 593.2px;
+  top: 569px;
   width: 36px;
   height: 76px;
   border-radius: 8px;
@@ -191,7 +191,7 @@
   transition: opacity 0.35s;
 }
 .es[data-beat='1'] .es-ring { opacity: 1; transition-delay: 0.5s; }
-/* 0.2.8's bottom bar: settings, Discord, saved moments and Analytics Hub. */
+/* 0.3.1's bottom bar: settings, GitHub, Discord, My Moments, Clip and Hub. */
 .es-settings { position: absolute; z-index: 2; left: 0; bottom: 0; width: 340px; height: 50px; opacity: 0; transition: opacity 0.35s; }
 .es:not([data-beat='0']) .es-settings { opacity: 1; }
 
@@ -206,7 +206,8 @@
   color: var(--es-twitch-text);
   font: 600 14px/1 var(--sc-font);
 }
-.es-lines { position: absolute; left: 0; right: 0; bottom: 10px; display: flex; flex-direction: column; gap: 2px; padding: 0 12px 0 16px; }
+/* F10 (12-12): on a phone --es-lines-lift keeps the first lines under the opening still (phoneChatLift). */
+.es-lines { position: absolute; left: 0; right: 0; top: calc(100% - 10px); transform: translateY(min(var(--es-lines-lift, -100%), -100%)); display: flex; flex-direction: column; gap: 2px; padding: 0 12px 0 16px; }
 .es-cl {
   display: block;
   overflow: hidden;
@@ -218,6 +219,34 @@
 }
 .es-cl b { font-weight: 700; }
 @keyframes es-in { from { opacity: 0; transform: translateY(10px); } }
+
+/* The narrow camera looks only at the chat column. Reuse the two player stills above
+   the opening chat and the Jump result, keeping the same stage size and no WebGL. */
+.es-demo[data-phone] .es::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  aspect-ratio: 16 / 9;
+  max-height: 36%;
+  pointer-events: none;
+  background: #0b0b0f url('../../../../demo/pictures/cat-opener.webp') center 44% / cover;
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+.es-demo[data-phone] .es[data-beat='0'][data-cam='low']::after { opacity: 1; }
+/* At landing, put the actual player over the entire card thumbnail. Its clock and
+   progress bar remain tied to the same replay time as the full-width demo. */
+.es-demo[data-phone] .es[data-beat='4'] .es-player {
+  left: 940px;
+  width: 340px;
+  height: 278px;
+  z-index: 2;
+  opacity: 1;
+}
+.es-demo[data-phone] .es[data-beat='4'] .es-poster--jump { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .es-demo[data-phone] .es::after { transition: none; }
+}
 
 /* ---- the pointer: an arrow, or a touch on a phone ---- */
 .es-cursor {

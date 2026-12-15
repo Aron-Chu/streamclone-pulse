@@ -31,6 +31,12 @@ const NativeClipWatchPage = clipsRouteOn ? lazy(() => import('./analytics/Native
 const momentPageFlag = import.meta.env.VITE_PUBLIC_MOMENT_PAGE
 const momentPageRouteOn = momentPageFlag === 'on' || momentPageFlag === '1'
 const MomentWatchPage = momentPageRouteOn ? lazy(() => import('./analytics/MomentWatchPage')) : null
+// The Emotes page exists only in a build with VITE_PUBLIC_EMOTES_PAGE on; read inline, like the clip page, so a build
+// without it emits no chunk for it and /analytics/emotes stays the alias that opens the Hub. On demand like the Hub:
+// the page is prerendered as its first render (scripts/prerender.mjs), which main.tsx loads before its own.
+const emotesPageFlag = import.meta.env.VITE_PUBLIC_EMOTES_PAGE
+const emotesPageRouteOn = emotesPageFlag === 'on' || emotesPageFlag === '1'
+const AnalyticsEmotesPage = emotesPageRouteOn ? onDemandPage(() => import('./analytics/AnalyticsEmotesPage')) : null
 /** The Moment's page as it opens: its reads start beside its code, not after it, once per address. */
 function MomentWatchRoute() {
   const { streamId = '', momentAt = '' } = useParams()
@@ -115,6 +121,7 @@ const LOCALIZED_ROUTES = [
 const OPENING_PAGES: Record<string, { preload: () => Promise<void> }> = {
   '/': Landing,
   '/analytics': AnalyticsHubV5Page,
+  ...(AnalyticsEmotesPage ? { '/analytics/emotes': AnalyticsEmotesPage } : {}),
   // The builder's old address opens the guide it now sits in.
   '/tools/twitch-vod-timestamp-link': TwitchVodTimestampsGuide,
   '/guides/find-twitch-moments': FindTwitchMomentsGuide,
@@ -334,7 +341,8 @@ function PortalRoutes() {
             redirect so old links/bookmarks resolve to the one analytics page. */}
         <Route path="/analytics" element={<AnalyticsHubV5Page />} />
         <Route path="/analytics/hub" element={<AnalyticsAliasRedirect />} />
-        <Route path="/analytics/emotes" element={<AnalyticsAliasRedirect />} />
+        {/* The Emotes page in a build that has it; otherwise the old alias, which opens the Hub. */}
+        <Route path="/analytics/emotes" element={AnalyticsEmotesPage ? <AnalyticsEmotesPage /> : <AnalyticsAliasRedirect />} />
         <Route path="/atlas" element={<AnalyticsAliasRedirect />} />
         <Route path="/analytics/streams" element={<AnalyticsAliasRedirect />} />
 

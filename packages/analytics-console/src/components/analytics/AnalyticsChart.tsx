@@ -78,6 +78,7 @@ import { buildSessionPins, selectedPinIndex, type SessionPin, type SessionStripP
 import { SessionShowOnChart, SESSION_MARKERS_OFF, type SessionMarkers } from './SessionShowOnChart.tsx'
 import { PlotOnChartStrip } from './PlotOnChartStrip.tsx'
 import { openedFromPlot } from './SelectedMomentCompactCard.tsx'
+import { minuteTablePageFor, type SessionLayout } from '../../utils/sessionLayout.ts'
 import {
   SessionExpandButton,
   SessionRangeSeg,
@@ -396,6 +397,7 @@ function AnalyticsChart({
   momentOffsetInBar,
   selectionIsMoment = false,
   onExpandedChange,
+  sessionLayout = 'shipped',
 }: {
   detail?: AnalyticsStreamDetail
   selectedEmotes: Set<string>
@@ -461,6 +463,11 @@ function AnalyticsChart({
   selectionIsMoment?: boolean
   /** Expand toggled on a desktop: the console folds the side columns under the chart (B2). Phones keep their layout. */
   onExpandedChange?: (expanded: boolean) => void
+  /**
+   * The session layout v2 (the host's VITE_PUBLIC_SESSION_LAYOUT): range presets centre on the pick and the minute
+   * table opens on the pick's page. 'shipped' (default) is today's chart.
+   */
+  sessionLayout?: SessionLayout
 }) {
   const [expanded, setExpanded] = useState(false)
   const [hoveredGameKey, setHoveredGameKey] = useState<string | null>(null)
@@ -664,6 +671,35 @@ function AnalyticsChart({
   const dataPageEnd = tableRollups.length - boundedDataPage * 120
   const pagedDataRows = tableRollups.slice(Math.max(0, dataPageEnd - 120), dataPageEnd)
   const selectedOutsideDataPage = selectedRollup != null && !pagedDataRows.some(row => row.minuteTs === selectedRollup.minuteTs)
+  // v2: the table opens on the pick's page, and follows a new pick while open
+  const pickTablePage = sessionLayout === 'v2' ? minuteTablePageFor(tableRollups, selectedRollup?.minuteTs) : null
+  useEffect(() => {
+    if (minuteTableOpen && pickTablePage != null) setDataPage(pickTablePage)
+  }, [minuteTableOpen, pickTablePage])
+  // A pager button that its own press disables hands focus to the other one, so the keyboard keeps its place
+  // instead of falling back to the page.
+  const pagerEarlierRef = useRef<HTMLButtonElement>(null)
+  const pagerLaterRef = useRef<HTMLButtonElement>(null)
+  const pagerFocusRef = useRef<'earlier' | 'later' | null>(null)
+  // Only a pager press is announced: the visible label also moves with every poll of a live stream.
+  const pagerLabelRef = useRef<HTMLSpanElement>(null)
+  const pagerSayRef = useRef(false)
+  const [pagerSaid, setPagerSaid] = useState('')
+  useEffect(() => {
+    pagerSayRef.current = false
+    pagerFocusRef.current = null
+    setPagerSaid('')
+  }, [minuteTableOpen, pickTablePage])
+  useEffect(() => {
+    if (pagerSayRef.current) {
+      pagerSayRef.current = false
+      setPagerSaid(pagerLabelRef.current?.textContent ?? '')
+    }
+    const to = pagerFocusRef.current
+    if (!to) return
+    pagerFocusRef.current = null
+    ;(to === 'earlier' ? pagerEarlierRef : pagerLaterRef).current?.focus()
+  }, [boundedDataPage])
 
   // At rest the readout names the last complete minute: a live stream's newest
   // minute is still filling and reads like a collapse.
@@ -915,11 +951,13 @@ function AnalyticsChart({
   const stripCatalog = stripPins?.topEmotesCatalog
   const stripRollups = stripPins?.rollups
   const stripEdges = stripPins?.streamEdges
+  const stripOrder = stripPins?.order
+  const stripMinuteTimes = stripPins?.minuteTimes
   const pins = useMemo(
     () => (stripRecap
-      ? buildSessionPins({ recap: stripRecap, streamStartedAt: stripStart, heatmapPoints: stripHeat, topEmotesCatalog: stripCatalog, rollups: stripRollups, streamEdges: stripEdges, onSelectOffset: noop })
+      ? buildSessionPins({ recap: stripRecap, streamStartedAt: stripStart, heatmapPoints: stripHeat, topEmotesCatalog: stripCatalog, rollups: stripRollups, streamEdges: stripEdges, order: stripOrder, minuteTimes: stripMinuteTimes, onSelectOffset: noop })
       : []),
-    [stripCatalog, stripEdges, stripHeat, stripRecap, stripRollups, stripStart],
+    [stripCatalog, stripEdges, stripHeat, stripMinuteTimes, stripOrder, stripRecap, stripRollups, stripStart],
   )
   const pinIndex = selectedPinIndex(pins, selectedOffsetSeconds)
   // Focus goes back to what opened the selection when it closes (Esc, ×, a second click).
@@ -1287,8 +1325,9 @@ function AnalyticsChart({
 
   const rangeControls = model ? (
     <>
-      <SessionRangeSeg store={store} model={model} phone={phone} />
-      <SessionExpandButton expanded={expanded} onToggle={toggleExpanded} />
+      <SessionRangeSeg store={store} model={model} phone={phone} centerIndex={sessionLayout === 'v2' ? selectedIndex : null} />
+      {/* the session layout v2 has no Expand: Focus chart does the same job (session review board, pick 5) */}
+      {sessionLayout === 'v2' ? null : <SessionExpandButton expanded={expanded} onToggle={toggleExpanded} />}
       <SessionShowOnChart markers={markers} onChange={setMarkers} liveAvailable={liveEdgeMode != null && plotLastMinute != null} />
     </>
   ) : null
@@ -1328,16 +1367,21 @@ function AnalyticsChart({
           Minute-by-minute table
         </summary>
         {tableRollups.length > 120 ? (
-          <div className="ssc-md-pg" data-chart-data-pager>
+          <div className={sessionLayout === 'v2' ? 'ssc-md-pg ssl-pg' : 'ssc-md-pg'} data-chart-data-pager>
             <button
+              ref={pagerEarlierRef}
               type="button"
               disabled={boundedDataPage >= dataPageCount - 1}
-              onClick={() => setDataPage(page => Math.min(dataPageCount - 1, page + 1))}
+              onClick={() => {
+                pagerSayRef.current = true
+                if (boundedDataPage + 1 >= dataPageCount - 1) pagerFocusRef.current = 'later'
+                setDataPage(page => Math.min(dataPageCount - 1, page + 1))
+              }}
             >
               Earlier minutes
             </button>
             {/* Pages count from the stream start, so the newest page is "N of N". */}
-            <span data-chart-data-page-label>
+            <span data-chart-data-page-label ref={pagerLabelRef}>
               <span data-chart-data-page-range>
               {pagedDataRows.length > 0
                 ? `${vodClock(pagedDataRows[0]!.minuteTs, streamStartedAt)}–${vodClock(pagedDataRows[pagedDataRows.length - 1]!.minuteTs, streamStartedAt)} · `
@@ -1346,12 +1390,18 @@ function AnalyticsChart({
               <span data-chart-data-page-count>{dataPageCount - boundedDataPage} of {dataPageCount}</span>
             </span>
             <button
+              ref={pagerLaterRef}
               type="button"
               disabled={boundedDataPage === 0}
-              onClick={() => setDataPage(page => Math.max(0, page - 1))}
+              onClick={() => {
+                pagerSayRef.current = true
+                if (boundedDataPage - 1 <= 0) pagerFocusRef.current = 'earlier'
+                setDataPage(page => Math.max(0, page - 1))
+              }}
             >
               Later minutes
             </button>
+            <span className="sr-only" aria-live="polite" data-chart-data-page-said>{pagerSaid}</span>
           </div>
         ) : null}
         <div className="ssc-md-sc">
@@ -1454,6 +1504,8 @@ function AnalyticsChart({
       ) : null}
 
       <div ref={chartCardRef} data-session-chart-wheel-card="" data-bench-chart-card="" data-view-mode={viewMode}>
+        {/* the session layout v2 (call 36): the chart's section heading, heard and not seen, as the board's mock has */}
+        {sessionLayout === 'v2' ? <h2 className="sr-only" data-session-chart-heading="">Viewers, chat and emotes</h2> : null}
         <div className="ssc-head" data-chart-header-block="">
           {/* d3-v2 session-original (2026-10-14/15): one readout line above
               Games played: the hovered minute or bar, else what is pinned, else
@@ -1465,7 +1517,7 @@ function AnalyticsChart({
                   hover={hover}
                   model={model}
                   isLive={isLive}
-                  resting={restingRollup ?? rollups[rollups.length - 1] ?? null}
+                  resting={liveEdgeMode ? restingRollup : restingRollup ?? rollups[rollups.length - 1] ?? null}
                   selection={readoutSelection}
                   topEmotesCatalog={detail?.topEmotes}
                 />

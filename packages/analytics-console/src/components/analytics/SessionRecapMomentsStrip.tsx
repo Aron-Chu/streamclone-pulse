@@ -78,10 +78,12 @@ import {
   useCollapsedList,
 } from '../../utils/momentListDisplay.tsx'
 import {
+  SESSION_PIN_COUNT,
   sessionStripMoments,
   stripHasReactionCoverage,
   stripMomentEmotes,
   useStripPinHover,
+  type StripMomentOrder,
 } from '../../utils/sessionStripMoments.ts'
 import { alignedVodOffset } from '../../utils/twitchVodUrl.ts'
 import { getEmoteImageUrl } from '../../utils/consoleFormat.ts'
@@ -160,6 +162,8 @@ export function SessionRecapMomentsStrip({
   streamEdges,
   liveNowLogin,
   liveNowMinuteMs,
+  order,
+  layoutV2 = false,
 }: {
   recap: PulseStreamRecap
   streamStartedAt?: string
@@ -198,13 +202,22 @@ export function SessionRecapMomentsStrip({
   liveNowLogin?: string | null
   /** The newest measured minute (ms): the tile hides once it is over 10 minutes old (LiveNowTile.tsx). */
   liveNowMinuteMs?: number | null
+  /** The strip's order (sessionStripMoments); pass the chart pins the same. 'rank' (shipped) when omitted. */
+  order?: StripMomentOrder
+  /**
+   * The session layout v2: a minute-only moment prints h:mm with no "about" (session review ★A) on the cards and
+   * the time-order list; a second-precise one keeps h:mm:ss. Off: "about h:mm:ss" as shipped. The pick (session
+   * motion board ★B, 11 Dec): the ring settles as a layer and the rank pops on a new lock, with no glow flash, and a
+   * pick in this rail replays the card's minute (MomentReel.tsx, MomentOrderList.tsx, sp-session-pick-v2.css).
+   */
+  layoutV2?: boolean
 }) {
   // Shared with the session chart pins (utils/sessionStripMoments.ts): pin N
   // is row N.
   const hasReactionCoverage = useMemo(() => stripHasReactionCoverage(recap), [recap])
   const moments = useMemo(
-    () => sessionStripMoments({ recap, hasReactionCoverage, heatmapPoints, streamStartedAt, topEmotesCatalog, streamEdges }),
-    [recap, hasReactionCoverage, heatmapPoints, streamStartedAt, topEmotesCatalog, streamEdges],
+    () => sessionStripMoments({ recap, hasReactionCoverage, heatmapPoints, streamStartedAt, topEmotesCatalog, streamEdges, order }),
+    [recap, hasReactionCoverage, heatmapPoints, streamStartedAt, topEmotesCatalog, streamEdges, order],
   )
   const offsets = useMemo(() => moments.map(recapMomentAnalyticalOffset), [moments])
   const pinHover = useStripPinHover()
@@ -245,11 +258,16 @@ export function SessionRecapMomentsStrip({
   }, [selectedOffsetSeconds])
   // The moment under the pointer in this rail (a card, a row, a pin): every copy of it lights.
   const [hoverOffset, setHoverOffset] = useState<number | null>(null)
+  // v2 pick (session motion board ★B, 11 Dec): the latest pick made in this rail (a card or a row), set in the same
+  // render as its lock, so the picked moment's card replays its minute before the frame paints. A lock from the chart
+  // never sets it: the ring settles there, and the minute does not replay.
+  const [railPick, setRailPick] = useState<{ offset: number; token: number } | null>(null)
   useEffect(() => {
     setLocalLock(null)
     setOpen(null)
     setClosing(null)
     setHoverOffset(null)
+    setRailPick(null)
   }, [recap.streamId])
 
   const parentLockIndex = useMemo(
@@ -295,7 +313,7 @@ export function SessionRecapMomentsStrip({
       const { exact, fromRecap, emotes } = stripMomentEmotes({ moment, rollups, streamStartedAt, topEmotesCatalog })
       const rawScore = moment.reactionScore ?? moment.score
       const game = momentRowGameAt(games, offsetSeconds)
-      const clock = momentRowMomentClock(moment)
+      const clock = momentRowMomentClock(moment, layoutV2)
       return {
         key: `${offsetSeconds}:${moment.score}:${index}`,
         rank: index + 1,
@@ -328,7 +346,7 @@ export function SessionRecapMomentsStrip({
         snapshotOnly: !exact,
       }
     }),
-  [rowMoments, offsets, rollups, streamStartedAt, topEmotesCatalog, games, streamEdges])
+  [rowMoments, offsets, rollups, streamStartedAt, topEmotesCatalog, games, streamEdges, layoutV2])
 
   // ---- the reel: the top three as pictures (strip mode only) ----
   const align = typeof vodAlignSeconds === 'number' && Number.isFinite(vodAlignSeconds) ? vodAlignSeconds : null
@@ -341,7 +359,9 @@ export function SessionRecapMomentsStrip({
     : null)
   const reelRows = reelOn ? rows.slice(0, REEL_SIZE) : []
   const listRows = reelOn ? [] : rows
-  const heroFrame = useVodFrame(validVodId, reelRows[0] ? vodAt(reelRows[0].offsetSeconds + 30) : null)
+  // The live archive has no storyboard yet. Keep the verified playback offset and clip fallback.
+  const loadFrames = !layoutV2 || !pageRecording
+  const heroFrame = useVodFrame(validVodId, loadFrames && reelRows[0] ? vodAt(reelRows[0].offsetSeconds + 30) : null)
   // Without frames, a clip viewers made near each moment is its picture, as on the Moments section (Aron 2026-12-01):
   // the channel's clips, read once per page view (moment-previews.ts), matched on the VOD's clock, so a clip needs the
   // VOD and its verified alignment like a frame does. Asked once the frame answer is in and only when it has none.
@@ -423,6 +443,8 @@ export function SessionRecapMomentsStrip({
 
   function lockMoment(offset: number) {
     setLocalLock({ offset })
+    // v2 and ★4A (session motion board 14 Dec, today's layout): the picked card replays its minute
+    setRailPick((current) => ({ offset, token: (current?.token ?? 0) + 1 }))
     onSelectOffset(offset)
   }
 
@@ -490,8 +512,11 @@ export function SessionRecapMomentsStrip({
       ghost={pinHover === model.offsetSeconds || hoverOffset === model.offsetSeconds}
       showPlay={canPlay}
       pop={pop?.offset === model.offsetSeconds ? pop.token : 0}
+      pickMotion={layoutV2}
+      replayOnPick
+      pick={railPick?.offset === model.offsetSeconds ? railPick.token : 0}
       vodId={validVodId}
-      frameVodOffset={vodAt(model.offsetSeconds + 30)}
+      frameVodOffset={loadFrames ? vodAt(model.offsetSeconds + 30) : null}
       clip={clipFor(model)}
       momentVodStart={vodAt(model.offsetSeconds)}
       alignSeconds={align}
@@ -515,6 +540,12 @@ export function SessionRecapMomentsStrip({
       cards: reelRows.length,
     })
     : null
+  // The session layout v2 (order 'chat'): the cards say what ranks them, and that the pins follow (page.html ★).
+  // Busiest among the recap's moments, not of every minute: the recap picks its moments by reaction, so a busier
+  // minute it left out can exist (data audit C1, 11 Dec).
+  const orderLine = order === 'chat' && reelRows.length > 0
+    ? `${reelRows.length === 1 ? 'The busiest' : `The ${reelRows.length} busiest`} of ${rows.length === 1 ? 'this moment' : `these ${rows.length} moments`} by chat a minute. Chart pins ${Math.min(rows.length, SESSION_PIN_COUNT) > 1 ? `1–${Math.min(rows.length, SESSION_PIN_COUNT)}` : '1'} follow this order.`
+    : null
   const footerLabel = listExpanded
     ? 'Show fewer moments'
     : `Show ${hiddenCount} more moment${hiddenCount === 1 ? '' : 's'}`
@@ -531,7 +562,9 @@ export function SessionRecapMomentsStrip({
       <div className={isRightRail ? 'ssr-vh' : 'ssr-h'}>
         <h2>Pulse Moments</h2>
       </div>
-      <p className="ssr-vh">Ranked by how strongly chat reacted, not by clip quality. Select one to watch it.</p>
+      <p className="ssr-vh">{order === 'chat'
+        ? 'Ranked by chat messages a minute, busiest first. Select one to watch it.'
+        : 'Ranked by how strongly chat reacted, not by clip quality. Select one to watch it.'}</p>
 
       {lockMode === 'strip' && selectedDetail ? (
         <div className="ssr-pinned" data-moment-review-pinned>
@@ -549,6 +582,7 @@ export function SessionRecapMomentsStrip({
                 {reelRows.slice(1).map((model) => reelCard(model, 'small'))}
               </div>
             ) : null}
+            {orderLine ? <p className="ssr-reel-note ssl-order-note" data-moment-order-note>{orderLine}</p> : null}
             {reelNoteText ? <p className="ssr-reel-note" data-moment-reel-note>{reelNoteText}</p> : null}
           </div>
         ) : null}
@@ -566,6 +600,8 @@ export function SessionRecapMomentsStrip({
             onActivate={(offset) => activateRow(offset, false)}
             onHover={hoverMoment}
             onArtError={handleArtError}
+            pickMotion={layoutV2}
+            pick={railPick}
           />
         ) : null}
         {listRows.map((model) => {

@@ -1,3 +1,4 @@
+import { EMOTES_PATH, emotesPageEnabled } from './emotesPageFlag'
 import { HELP_PATH, PRIVACY_PATH, TERMS_PATH } from './externalLinks'
 
 export interface SiteNavItem {
@@ -6,14 +7,23 @@ export interface SiteNavItem {
 }
 
 /**
+ * The site's main destinations. Emotes sits between Hub and Moments only in a build that has the
+ * Emotes page (VITE_PUBLIC_EMOTES_PAGE); without it the list is Hub, Moments and Help.
+ */
+export function siteNavItems(emotesPage: boolean): readonly SiteNavItem[] {
+  return [
+    { label: 'Hub', to: '/analytics' },
+    ...(emotesPage ? [{ label: 'Emotes', to: EMOTES_PATH }] : []),
+    { label: 'Moments', to: '/analytics/moments' },
+    { label: 'Help', to: HELP_PATH },
+  ]
+}
+
+/**
  * The site's main destinations, in every header and footer: the home page,
  * the site pages and the analytics pages all list these, under these names.
  */
-export const SITE_NAV_ITEMS: readonly SiteNavItem[] = [
-  { label: 'Hub', to: '/analytics' },
-  { label: 'Moments', to: '/analytics/moments' },
-  { label: 'Help', to: HELP_PATH },
-]
+export const SITE_NAV_ITEMS: readonly SiteNavItem[] = siteNavItems(emotesPageEnabled())
 
 /**
  * Site information: the footer's second row, and the phone Menu's second group. Recaps leads it (Aron

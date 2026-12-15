@@ -1,3 +1,4 @@
+import { providerKey } from './hubProviderKey'
 /**
  * The hub bucket card's data model (plan §1.1 "Bucket card", §1.5, F4).
  *
@@ -476,7 +477,7 @@ export function buildHubBucketCardModel(input: HubBucketCardInput): HubBucketCar
     topEmotesAvailable = true
     for (const emote of point.topEmotes) {
       if (!emote || typeof emote.name !== 'string' || !finite(emote.count)) continue
-      const key = `${emote.name}|${emote.provider ?? ''}|${emote.imageUrl ?? ''}`
+      const key = `${emote.name}|${providerKey(emote.provider)}|${emote.imageUrl ?? ''}`
       const prev = merged.get(key)
       if (prev) prev.count += emote.count
       else merged.set(key, { name: emote.name, provider: emote.provider ?? null, imageUrl: emote.imageUrl ?? null, count: emote.count })
