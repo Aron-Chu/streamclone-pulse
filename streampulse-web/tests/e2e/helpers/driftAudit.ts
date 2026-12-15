@@ -7,10 +7,10 @@ import type { Page } from '@playwright/test'
  * patterns (see playwright.config.ts), so the audit needs two thin spec files
  * over one helper rather than a single spec that runs in both.
  *
- * Evidence is written outside this repo, into the control-plane workspace, so
- * an audit run never adds artifacts to the already very dirty product tree.
+ * Evidence goes to the ignored `test-results/` folder, so an audit run never
+ * adds files to the tree. Set DRIFT_AUDIT_OUT to write it somewhere else.
  */
-export const AUDIT_EVIDENCE_DIR = 'C:/Users/Aron/streampulse-sdlc/artifacts/ui-audit-2026-09-11'
+export const AUDIT_EVIDENCE_DIR = process.env.DRIFT_AUDIT_OUT?.trim() || 'test-results/ui-audit-2026-09-11'
 
 export const AUDIT_WIDTHS = [390, 768, 1440, 1920] as const
 
