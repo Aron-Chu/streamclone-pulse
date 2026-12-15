@@ -109,6 +109,10 @@ function useAdministrativeSettings() {
       if (state === 'denied') prepareAnalyticsGrant()
       else clearAnalyticsGrantPreparation()
     }
+    const readDiagnostics = async (revision: number) => {
+      const enabled = await isDiagnosticsConsentEnabled().catch(() => false)
+      if (mounted && diagnosticsRevision.current === revision) setDiagnosticsConsentState(enabled)
+    }
     const onStorageChange = (changes: { [key: string]: chrome.storage.StorageChange }, area: string) => {
       if (area !== 'local') return
       if (changes[DIAGNOSTICS_CONSENT_STORAGE]) {
@@ -116,11 +120,7 @@ function useAdministrativeSettings() {
         if (!diagnosticsOffered() || parseDiagnosticsConsent(changes[DIAGNOSTICS_CONSENT_STORAGE].newValue)?.enabled !== true) {
           setDiagnosticsConsentState(false)
         } else {
-          void isDiagnosticsConsentEnabled().then(enabled => {
-            if (mounted && diagnosticsRevision.current === diagRev) setDiagnosticsConsentState(enabled)
-          }).catch(() => {
-            if (mounted && diagnosticsRevision.current === diagRev) setDiagnosticsConsentState(false)
-          })
+          void readDiagnostics(diagRev)
         }
       }
       if (!changes[ANALYTICS_CONSENT_STORAGE]) return
@@ -136,20 +136,13 @@ function useAdministrativeSettings() {
       void readAnalytics(revision)
     }
     chrome.storage.onChanged?.addListener?.(onStorageChange)
-    // Consent must load independently: a failed or stalled cache/diagnostics
-    // lookup must never make an existing analytics grant appear switched off.
+    // A stalled or failed cache read must not hide either saved sharing choice.
     void readAnalytics(loadRevision)
-    void Promise.all([
-      getKeepLocalCache(),
-      countSessionPulseEntries(),
-      isDiagnosticsConsentEnabled(),
-    ]).then(([storedCache, cacheCount, storedDiagnosticsConsent]) => {
+    void readDiagnostics(diagnosticsLoadRevision)
+    void Promise.all([getKeepLocalCache(), countSessionPulseEntries()]).then(([storedCache, cacheCount]) => {
       if (!mounted) return
       setKeepCacheState(storedCache)
       setCacheEntryCount(cacheCount)
-      if (diagnosticsRevision.current === diagnosticsLoadRevision) {
-        setDiagnosticsConsentState(storedDiagnosticsConsent)
-      }
     }).catch(() => { if (mounted) setLoadError(true) })
     return () => {
       mounted = false

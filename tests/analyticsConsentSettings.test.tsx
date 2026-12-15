@@ -63,12 +63,12 @@ describe('analytics consent in open settings', () => {
   }
 
   /** Holds the first consent read only: the Twitch follows row on the same page reads storage.local too. */
-  function holdConsentRead(hold: (resolve: (value: Record<string, unknown>) => void) => void): void {
+  function holdConsentRead(hold: (resolve: (value: Record<string, unknown>) => void) => void, storageKey = key): void {
     const read = vi.mocked(chrome.storage.local.get)
     const normal = read.getMockImplementation() as (name: string) => Promise<Record<string, unknown>>
     let held = false
     read.mockImplementation(((name: string) => {
-      if (name !== key || held) return normal(name)
+      if (name !== storageKey || held) return normal(name)
       held = true
       return new Promise(hold)
     }) as never)
@@ -243,14 +243,37 @@ describe('analytics consent in open settings', () => {
       expect(diagToggle().checked).toBe(false)
     })
 
+    it('shows a saved diagnostics grant and allows withdrawal when the cache read fails', async () => {
+      local[diagKey] = diagGrant
+      vi.mocked(chrome.storage.session.get).mockRejectedValueOnce(new Error('cache unavailable'))
+      await act(async () => { root.render(<PageRows sections={['privacy']} />) })
+      expect(container.textContent).toContain('Could not load privacy settings')
+      expect(diagToggle().checked).toBe(true)
+      await act(async () => {
+        diagToggle().click()
+        await vi.waitFor(() => expect(chrome.storage.local.remove).toHaveBeenCalledWith(diagKey))
+      })
+      expect(diagToggle().checked).toBe(false)
+      expect(local[diagKey]).toBeUndefined()
+    })
+
+    it('shows a saved diagnostics grant before a stalled cache read finishes', async () => {
+      local[diagKey] = diagGrant
+      let resumeCache!: (value: Record<string, unknown>) => void
+      vi.mocked(chrome.storage.session.get).mockImplementationOnce(() => new Promise(resolve => { resumeCache = resolve }))
+      await act(async () => { root.render(<PageRows sections={['privacy']} />) })
+      expect(diagToggle().checked).toBe(true)
+      await act(async () => { resumeCache({}) })
+    })
+
     it('does not overwrite a newer diagnostics toggle when the initial load resolves with false', async () => {
-      let resumeSession!: (value: Record<string, unknown>) => void
-      vi.mocked(chrome.storage.session.get).mockImplementationOnce(() => new Promise(resolve => { resumeSession = resolve }))
+      let resumeDiagnostics!: (value: Record<string, unknown>) => void
+      holdConsentRead(resolve => { resumeDiagnostics = resolve }, diagKey)
       await act(async () => { root.render(<PageRows sections={['privacy']} />) })
       expect(diagToggle().checked).toBe(false)
       await act(async () => { diagToggle().click() })
       expect(diagToggle().checked).toBe(true)
-      await act(async () => { resumeSession({}) })
+      await act(async () => { resumeDiagnostics({}) })
       expect(diagToggle().checked).toBe(true)
     })
 
