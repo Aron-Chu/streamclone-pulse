@@ -1,3 +1,4 @@
+import { t } from './uiText.ts'
 import { useLayoutEffect, useRef, type CSSProperties } from 'react'
 import {
   LIVE_HEAT_COLLECTING_LABEL,
@@ -46,7 +47,7 @@ export function PulseMomentRow({
   controls,
 }: PulseMomentRowProps) {
   const clock = momentClockDisplay(point)
-  const reason = displayMomentReasonLabel(point.reason, point.reasonLabel)
+  const reason = t(displayMomentReasonLabel(point.reason, point.reasonLabel))
   const edge = momentEdgeLabel(point)
   const analyticalOffset = reactionAnalyticalOffset(point)
   const collecting = point.collecting

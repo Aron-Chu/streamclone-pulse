@@ -6,7 +6,8 @@ import { momentReasonLabelStyle } from './momentReasonStyles.ts'
 import { theme } from './theme.ts'
 import { MomentTime } from './MomentTime.tsx'
 import type { JumpNote, JumpPromise, JumpResult } from './jumpMomentAction.ts'
-import { awayDurationText, type AwayNote } from './awayNote.ts'
+import { BrandMark, HideIcon, PlayIcon } from './dockIcons.tsx'
+import { t } from './uiText.ts'
 
 const MINI_HEAT_BARS = 12
 
@@ -53,7 +54,7 @@ export function MiniDock({
   useEffect(() => {
     if (!note) return
     const timer = setTimeout(() => {
-      // Open Analytics goes with the note: focus on it moves to Jump, the control that stays.
+      // Open in the Hub goes with the note: focus on it moves to Jump, the control that stays.
       if (dockRef.current!.querySelector('.pulse-mini-note-link:focus')) dockRef.current!.querySelector<HTMLElement>('.pulse-mini-jump')?.focus()
       setNote(null)
     }, 5000)
@@ -159,11 +160,11 @@ export function MiniDock({
         </button>
       </div>
       {shownNote ? (
-        // What Jump did, across the dock's whole second line for a few seconds (U1); a '·' joins it to Open Analytics.
+        // What Jump did, across the dock's whole second line for a few seconds (U1); a '·' joins it to Open in the Hub.
         <div className="pulse-mini-note-row">
           <span className={`pulse-mini-note${shownNote.ok ? '' : ' pulse-note-warn'}`} aria-hidden="true">{shownNote.text}</span>
           {!shownNote.ok && onAnalyticsTopMoment ? (
-            <button type="button" className="pulse-mini-note-link" onClick={() => onAnalyticsTopMoment(topMoment)}>Open Analytics</button>
+            <button type="button" className="pulse-mini-note-link" onClick={() => onAnalyticsTopMoment(topMoment)}>{t('Open in the Hub')}</button>
           ) : null}
         </div>
       ) : null}
@@ -179,61 +180,6 @@ export function newMomentsLabel(count?: number | null): string {
 /** The small "2 new" beside the dock's title and the pill's name. Keyed by the count, so each new count fades in once. */
 export function NewCount({ count }: { count?: number | null }) {
   return count ? <span key={count} className="pulse-new-count">{count} new</span> : null
-}
-
-/**
- * While you were away: one still note where the mini dock sits, above Twitch's
- * chat box, after the tab was hidden for a while and moments happened. The
- * whole note opens Pulse, as the dock does; × only closes it.
- */
-export function AwayNoteDock({ note, onOpen, onDismiss }: {
-  note: AwayNote
-  onOpen: () => void
-  onDismiss: () => void
-}) {
-  const clock = momentClockDisplay(note.top)
-  const leader = note.top.topEmotes[0]?.name
-  const one = note.count === 1
-  const what = one ? '1 moment' : `biggest of ${note.count}`
-  const lead = leader ? `, led by ${leader}` : ''
-  const sentence = `While you were away, ${awayDurationText(note.awayMinutes)}: ${one ? '1 moment, at' : `${note.count} moments, biggest at`} ${formatMomentClock(note.top)}${lead}.`
-  // Filled once the note is on screen: its host is hidden from screen readers until then, and a
-  // status that arrives already filled is not read out. The dock's own status fills the same way.
-  const [said, setSaid] = useState('')
-  useEffect(() => {
-    const timer = setTimeout(() => setSaid(sentence), 250)
-    return () => clearTimeout(timer)
-  }, [sentence])
-  return (
-    <section className="pulse-mini-dock pulse-mini-dock-sidebar" aria-label="While you were away">
-      <button type="button" className="pulse-mini-dock-main" onClick={onOpen} title={`Open in Pulse. ${sentence}`} aria-label={`Open in Pulse. ${sentence}`}>
-        <BrandMark compact />
-        <span className="pulse-mini-moment" data-away-note="true">
-          <span className="pulse-mini-moment-label">While you were away · {awayDurationText(note.awayMinutes)}</span>
-          {/* "time · what", as the dock's own line, so a narrow chat cuts the emote, never the time; "led by" is in the name. */}
-          <span className="pulse-mini-moment-detail">
-            <span className="pulse-mini-moment-time"><MomentTime text={clock.text} about={clock.approximate} /></span>
-            {` · ${what}`}
-            {leader ? ` · ${leader}` : null}
-          </span>
-        </span>
-      </button>
-      <span className="pulse-sr-only" role="status">{said}</span>
-      <div className="pulse-mini-dock-actions" role="group" aria-label="While you were away controls">
-        <button type="button" className="pulse-mini-icon" onClick={onDismiss} title="Dismiss" aria-label="Dismiss">
-          <HideIcon />
-        </button>
-      </div>
-    </section>
-  )
-}
-
-function BrandMark({ compact = false }: { compact?: boolean }) {
-  return (
-    <span className={compact ? 'pulse-mini-brand-mark pulse-mini-brand-mark-compact' : 'pulse-mini-brand-mark'}>
-      <span className={compact ? 'pulse-mini-brand-dot pulse-mini-brand-dot-compact' : 'pulse-mini-brand-dot'} />
-    </span>
-  )
 }
 
 function MiniHeatStrip({ values }: { values: number[] }) {
@@ -269,21 +215,5 @@ function MiniHeatStrip({ values }: { values: number[] }) {
         )
       })}
     </div>
-  )
-}
-
-function PlayIcon() {
-  return (
-    <svg width="9" height="10" viewBox="0 0 9 10" fill="none" aria-hidden>
-      <path d="M1.5 1.6v6.8a.6.6 0 0 0 .9.5l5.5-3.4a.6.6 0 0 0 0-1L2.4 1.1a.6.6 0 0 0-.9.5Z" fill="currentColor" />
-    </svg>
-  )
-}
-
-function HideIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
-      <path d="M3 3l8 8M11 3 3 11" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-    </svg>
   )
 }

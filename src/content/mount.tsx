@@ -1,4 +1,5 @@
-import { startTransition } from 'react'
+import { startTransition, type ComponentProps } from 'react'
+import { flushSync } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
 import { Overlay, type SidebarTabChangeSource } from '../ui/Overlay.tsx'
 import { mergePulsePayload, samePayloadValue } from '../background/pulsePayloadMerge.ts'
@@ -26,6 +27,7 @@ import { PulsePortalContext } from '../ui/pulsePortalContext.ts'
 import { overlayStyles as BASE_STYLE } from '../ui/overlayStyles.ts'
 import { EXIT_MS } from '../ui/useExitPresence.ts'
 import { prefersReducedMotion } from '../ui/motion/useReducedMotion.ts'
+import { EASE_OUT, GLIDE_ID } from '../ui/motion/curves.ts'
 import {
   observeChatSnapLayout,
   buildSidebarBodyRect,
@@ -42,6 +44,7 @@ import {
 import {
   resolveOverlayHostVisibility,
   SIDEBAR_FLOAT_FALLBACK_MS,
+  SIDEBAR_FLOAT_QUICK_MS,
   snapLayoutNeedsRender,
   type OverlayHostVisibility,
 } from './resolveOverlayHostVisibility.ts'
@@ -136,6 +139,12 @@ let sidebarFallbackToFloat = false
 let sidebarFallbackTimer: number | null = null
 let dockTimer = 0
 let panelHideTimer = 0
+/** Set by a click from Chat to Pulse: the next sidebar layout fades the panel in. */
+let panelEnterPending = false
+/** The panel's fade in over Twitch's chat, while it runs. */
+let panelEnter: Animation | null = null
+/** How long the panel takes to fade in over Twitch's chat. */
+const ENTER_MS = 160
 let chatClosedPulseDockEnabled = false
 let mountStorageListenerInstalled = false
 let overlayDiagnosticsInstalled = false
@@ -219,6 +228,7 @@ function handleSidebarTabChange(
   source: SidebarTabChangeSource = 'sync',
 ): void {
   const shown = shownSidebarTab()
+  panelEnterPending = source === 'user' && tab === 'pulse' && shown === 'chat'
   // Twitch's chatters list keeps its Community header over the tabs and pushes
   // Pulse down out of view: close it on the way to Pulse, while chat still shows.
   // Only when the list is surely open: the toggle would open it on a guess.
@@ -232,6 +242,8 @@ function handleSidebarTabChange(
   }
   if (shownSidebarTab() !== shown || source === 'user') cancelPulseInteractions(source === 'auto')
   renderOverlay(currentPayload, currentError)
+  // The click's own layout has used it by now; no later layout may fade.
+  panelEnterPending = false
   if (tab === 'chat' && source === 'user') scheduleNativeChatFocus()
 }
 
@@ -242,10 +254,14 @@ function shownSidebarTab(): SidebarTab {
 
 /** The Chat tab shows the While you were away note, docked where the mini dock sits. */
 let chatNoteShown = false
+/** The note's height as it last said it: its list opens (away card ★E1). 0: the dock's own. */
+let chatNoteHeight = 0
 
-function handleChatNoteChange(shown: boolean, closedByReader = false): void {
-  if (shown === chatNoteShown) return
+function handleChatNoteChange(shown: boolean, closedByReader = false, height?: number): void {
+  const nextHeight = shown ? height ?? chatNoteHeight : 0
+  if (shown === chatNoteShown && nextHeight === chatNoteHeight) return
   chatNoteShown = shown
+  chatNoteHeight = nextHeight
   applyHostVisibility(currentHostVisibility())
   // × hands focus back to Twitch's chat box, as switching to Chat does.
   if (closedByReader && shownSidebarTab() === 'chat') scheduleNativeChatFocus()
@@ -416,6 +432,21 @@ function syncDockSpan(): void {
   panelHostEl.style.setProperty('--pulse-dock-w', `${w}px`)
 }
 
+/**
+ * With chat closed, Twitch's Expand chat button sits at the window's top right,
+ * where the floating panel would cover it and leave chat no way back. The panel
+ * starts under it instead (--pulse-right-clear, read by .placement-right).
+ */
+function syncRightClear(placement: OverlayPlacement): void {
+  if (!panelHostEl) return
+  const button = placement === 'right'
+    ? document.querySelector('[data-a-target="right-column__toggle-collapse-btn"]')?.getBoundingClientRect()
+    : undefined
+  if (button && button.width > 0 && button.bottom > 0 && button.right > window.innerWidth - 420) {
+    panelHostEl.style.setProperty('--pulse-right-clear', `${Math.round(button.bottom + 8)}px`)
+  } else panelHostEl.style.removeProperty('--pulse-right-clear')
+}
+
 function applyFloatingHost(host: HTMLElement | null): void {
   if (!host) return
   host.style.display = 'block'
@@ -448,7 +479,8 @@ function scheduleSidebarFallback(): void {
       sidebarFallbackToFloat = true
       renderOverlay(currentPayload, currentError)
     }
-  }, SIDEBAR_FLOAT_FALLBACK_MS)
+    // Twitch's Expand chat button means the reader closed chat: no page change to wait out.
+  }, document.querySelector('[data-a-target="right-column__toggle-collapse-btn"][aria-label*="Expand" i]') ? SIDEBAR_FLOAT_QUICK_MS : SIDEBAR_FLOAT_FALLBACK_MS)
 }
 
 function buildDockHostRect(
@@ -472,11 +504,19 @@ function applySidebarSnapLayout(): void {
   const pulseTabActive = shownSidebarTab() === 'pulse'
   // Inside chat ignores a saved Mini: Mini only applies when Pulse floats.
   const collapsed = currentOverlayMode === 'collapsed'
+  // A click from Chat to Pulse fades the panel in over Twitch's chat instead of
+  // cutting to it. Not while the panel is still leaving: that exit is cancelled
+  // where it stands, nor from the While you were away strip, already on
+  // screen. Reduced motion: it cuts.
+  const enter = panelEnterPending && pulseTabActive && !collapsed && !panelHideTimer && !chatNoteShown
+    && typeof panelHostEl?.animate === 'function' && !prefersReducedMotion()
+  panelEnterPending = false
   // Pulse owns the body, so hide Twitch's native message chrome while it is
   // active. Chat owns the body, so remove the style entirely and restore all
   // native banners/messages when the user switches back. The collapsed
   // dock covers only the bottom of the column, so chat messages stay readable.
-  applyTwitchSidebarChromeHides(pulseTabActive, pulseTabActive && !collapsed)
+  // While the panel fades in, Twitch's lines stay under it until it covers them.
+  applyTwitchSidebarChromeHides(pulseTabActive, pulseTabActive && !collapsed && !enter && !panelEnter)
   applyFixedRect(tabsHostEl, sidebarLayout.header, true)
 
   const showPanel = pulseTabActive
@@ -485,7 +525,9 @@ function applySidebarSnapLayout(): void {
     // Chat stays Twitch's; only the note's strip under the chat header is Pulse's,
     // floating over the oldest lines so new lines stay clear and chat never moves.
     const body = buildSidebarBodyRect(sidebarLayout)
-    applyFixedRect(panelHostEl, { ...body, height: SIDEBAR_MINI_PANEL_HEIGHT, bottom: body.top + SIDEBAR_MINI_PANEL_HEIGHT }, true)
+    // As tall as the note, never shorter than the dock nor past the chat's foot.
+    const height = Math.min(Math.max(chatNoteHeight, SIDEBAR_MINI_PANEL_HEIGHT), body.height)
+    applyFixedRect(panelHostEl, { ...body, height, bottom: body.top + height }, true)
     panelHostEl.style.overflow = 'hidden'
     panelHostEl.removeAttribute('aria-hidden')
     ;(panelHostEl as HTMLElement & { inert?: boolean }).inert = false
@@ -496,9 +538,12 @@ function applySidebarSnapLayout(): void {
       panelHostEl.setAttribute('aria-hidden', 'true')
       ;(panelHostEl as HTMLElement & { inert?: boolean }).inert = true
     }
-    // A shown panel plays its exit first (Overlay's useExitPresence); the
-    // timer is kept across the layout calls that follow, not restarted.
-    if (panelHostEl?.style.display === 'block' && !prefersReducedMotion()) {
+    // A panel shown in the chat column plays its exit first (Overlay's
+    // useExitPresence); the timer is kept across the layout calls that follow,
+    // not restarted. The floating host is unsized: a chat-column shell drawn in
+    // it fills the whole page, so a panel coming from the floating dock just
+    // goes, as Twitch's chat opens over its spot.
+    if (panelHostEl?.style.display === 'block' && panelHostEl.style.width && !prefersReducedMotion()) {
       panelHideTimer ||= window.setTimeout(hidePanelHost, EXIT_MS + 40)
     } else hidePanelHost()
     return
@@ -525,12 +570,94 @@ function applySidebarSnapLayout(): void {
 
   applyFixedRect(panelHostEl, bodyRect, true)
   if (panelHostEl) panelHostEl.style.overflow = 'hidden'
+  if (enter && panelHostEl) fadePanelIn(panelHostEl)
+}
+
+/**
+ * Chat to Pulse: the panel fades in over Twitch's chat (ENTER_MS), which stays
+ * drawn under it; then the layout runs again and hides Twitch's lines behind the
+ * opaque panel. Going back to Chat midway lets the fade run on under the
+ * panel's own exit, so nothing jumps.
+ */
+function fadePanelIn(host: HTMLElement): void {
+  panelEnter?.cancel()
+  const fade = host.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ENTER_MS, easing: EASE_OUT })
+  panelEnter = fade
+  const settle = (): void => {
+    if (panelEnter !== fade) return
+    panelEnter = null
+    if (lastHostMode === 'sidebar') applySidebarSnapLayout()
+  }
+  fade.addEventListener('finish', settle)
+  fade.addEventListener('cancel', settle)
+}
+
+/** How the panel last showed, where ('' when hidden), and where the full panel was as it left there. */
+let lastHostMode: OverlayHostVisibility['mode'] | null = null
+let lastSpot = ''
+let leftSpot: { x: number; y: number; at: number } | null = null
+/** How long the panel glides to a new spot (longer the farther, up to GLIDE_MAX_MS), and how soon after leaving the old one it still may. */
+const GLIDE_MS = 180
+const GLIDE_MAX_MS = 240
+const GLIDE_WINDOW_MS = 400
+
+/**
+ * Notes where the panel shows, and where the full panel was as it left its last
+ * spot (the mini dock and the pill just give way). True for a move between two
+ * spots it shows in.
+ */
+const fullPanel = (spot: string) => panelShadowRoot?.querySelector<HTMLElement>(`.pulse-shell.placement-${spot}.mode-expanded`)
+
+function noteSpot(visibility: OverlayHostVisibility): boolean {
+  const spot = visibility.mode === 'hidden' ? '' : visibility.effectivePlacement
+  if (spot === lastSpot) return false
+  const rect = fullPanel(lastSpot)?.getBoundingClientRect()
+  if (rect?.width) leftSpot = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, at: performance.now() }
+  const moved = lastSpot && spot
+  lastSpot = spot
+  return !!moved
+}
+
+/**
+ * The panel changes spot (Where Pulse sits, or chat reopening from the floating
+ * dock): it glides there from where it was, centre to centre, instead of jumping
+ * or fading in again. Its size snaps; only its place moves. Reduced motion: it
+ * just jumps.
+ *
+ * In the chat column the host moves (a sized box); floating, the panel itself
+ * does (fixed to the window, so a moved host would carry it). The panel is
+ * already drawn in its new spot (renderOverlay's flushSync), so the glide
+ * starts in the same frame; a spot that isn't showing yet just jumps.
+ */
+/** Ends what can end (a looping animation can't). */
+function settle(runs: Animation[]): void {
+  for (const run of runs) try { run.finish() } catch { /* a loop: it keeps playing */ }
+}
+function glideToSpot(host: HTMLElement | null): void {
+  const from = leftSpot
+  const spot = lastSpot
+  leftSpot = null
+  const shell = fullPanel(spot)
+  const to = shell?.getBoundingClientRect()
+  if (!host || !from || !shell || !to?.width || host.style.display !== 'block' || performance.now() - from.at > GLIDE_WINDOW_MS) return
+  // Reduced motion shortens every change to a 0.01ms transition or fade, which still waits a
+  // frame or more to start: the panel would show blank, or at its old size, first. It jumps.
+  if (prefersReducedMotion()) return void settle(shell.getAnimations({ subtree: true }))
+  const dx = Math.round(from.x - to.left - to.width / 2)
+  const dy = Math.round(from.y - to.top - to.height / 2)
+  const mover = spot === 'sidebar' ? host : shell
+  // Floating, it arrives by the glide: its fade in would blink it out first.
+  if (mover === shell) settle(shell.getAnimations())
+  if (dx || dy) mover.animate([{ translate: `${dx}px ${dy}px` }, { translate: '0 0' }], { duration: Math.min(GLIDE_MAX_MS, GLIDE_MS + Math.hypot(dx, dy) / 12), easing: EASE_OUT, id: GLIDE_ID })
 }
 
 function applyHostVisibility(visibility: OverlayHostVisibility): void {
+  noteSpot(visibility)
+  lastHostMode = visibility.mode
   if (visibility.mode === 'sidebar') {
     stopDockTimer()
     applySidebarSnapLayout()
+    if (leftSpot && currentSidebarTab === 'pulse') glideToSpot(panelHostEl)
     return
   }
 
@@ -544,7 +671,9 @@ function applyHostVisibility(visibility: OverlayHostVisibility): void {
       // Skipped in a hidden tab (G9): nothing there to line up with.
       dockTimer ||= window.setInterval(() => document.hidden || syncDockSpan(), 400)
     } else stopDockTimer()
+    syncRightClear(visibility.effectivePlacement)
     applyFloatingHost(panelHostEl)
+    if (leftSpot) glideToSpot(panelHostEl)
   } else {
     stopDockTimer()
     applyFixedRect(panelHostEl, null, false)
@@ -563,7 +692,7 @@ function currentHostVisibility(): OverlayHostVisibility {
     sidebarFallbackToFloat,
     placementResolved,
     chatClosedPulseDockEnabled,
-    sidebarTab: shownSidebarTab(),
+    autoChat,
   })
 }
 
@@ -616,7 +745,7 @@ function installMountStorageListener(): void {
         currentOverlayMode = 'expanded'
         syncSidebarObserver()
         renderOverlay(currentPayload, currentError)
-        if (supporter) reply(true)
+        reply(true)
       }
     })
   }
@@ -660,6 +789,20 @@ function renderOverlay(payload: PulsePayload | null, error?: string): void {
     vodPulseLoading: currentVodPulseLoading,
   }
 
+  // A move draws the panel in its new spot at once, with its host: a frame
+  // between them shows it nowhere.
+  if (noteSpot(visibility)) flushSync(() => paintOverlay(visibility, sharedProps))
+  else paintOverlay(visibility, sharedProps)
+  applyHostVisibility(visibility)
+
+  if (placementResolved && chatClosedPulseDockEnabled && storedPlacement === 'sidebar' && sidebarLayout == null) {
+    scheduleSidebarFallback()
+  } else if (sidebarLayout != null || !chatClosedPulseDockEnabled) {
+    resetSidebarFallback()
+  }
+}
+
+function paintOverlay({ effectivePlacement, sidebarSnapped }: OverlayHostVisibility, sharedProps: ComponentProps<typeof Overlay>): void {
   if (sidebarSnapped) {
     const tabsKey = [
       effectivePlacement,
@@ -699,14 +842,6 @@ function renderOverlay(payload: PulsePayload | null, error?: string): void {
         <Overlay {...sharedProps} sidebarPart="full" />
       </PulsePortalContext.Provider>,
     )
-  }
-
-  applyHostVisibility(visibility)
-
-  if (placementResolved && chatClosedPulseDockEnabled && storedPlacement === 'sidebar' && sidebarLayout == null) {
-    scheduleSidebarFallback()
-  } else if (sidebarLayout != null || !chatClosedPulseDockEnabled) {
-    resetSidebarFallback()
   }
 }
 

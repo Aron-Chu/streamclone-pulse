@@ -29,7 +29,6 @@ const RECENT_AUTHORITATIVE_FIELDS = [
   'viewerStartOffsetSeconds',
   'helixEnabled',
   'rosterEligible',
-  'top500Eligible',
 ] as const satisfies readonly (keyof PulsePayload)[]
 
 function preserveRecentAuthoritativeFields(
@@ -286,7 +285,9 @@ function mergeGamesBySegment(
 
 function mergeRollupsByOffset(previous: ExtensionRollup[], incoming: ExtensionRollup[]): ExtensionRollup[] {
   if (previous.length === 0) return incoming
-  if (incoming.length >= previous.length) return incoming
+  // Equal-sized tails may be shifted by a minute. An older set winning
+  // overlapping rows must never erase the latest, non-overlapping sample.
+  if (incoming.length >= previous.length && incoming[incoming.length - 1]!.offsetSeconds >= previous[previous.length - 1]!.offsetSeconds) return incoming
 
   const byOffset = new Map<number, ExtensionRollup>()
   for (const rollup of previous) byOffset.set(rollup.offsetSeconds, rollup)
@@ -446,7 +447,6 @@ export function mergePulsePayload(
     && next.viewerStartOffsetSeconds === previous.viewerStartOffsetSeconds
     && next.helixEnabled === previous.helixEnabled
     && next.rosterEligible === previous.rosterEligible
-    && next.top500Eligible === previous.top500Eligible
     && samePayloadValue(next.lanes, previous.lanes)
     && samePayloadValue(next.recap, previous.recap)
     && samePayloadValue(next.emoteSync, previous.emoteSync)

@@ -1,7 +1,7 @@
 import type { PulsePayload } from '../shared/messages.ts'
 import type { TwitchPageContext } from '../content/twitch.ts'
 
-/** Match Streamclone web: Twitch page live state gates Pulse UI badge; charts require collector. */
+/** Match Streamclone web: Twitch page live state gates Pulse UI badge; charts require chat data. */
 export function effectivePulseIsLive(
   payload: PulsePayload | null,
   pageIsLive: boolean,

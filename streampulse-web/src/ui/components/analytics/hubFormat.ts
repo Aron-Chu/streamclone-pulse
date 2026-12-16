@@ -44,35 +44,32 @@ export function deltaLabel(pct: number | null | undefined): DeltaLabel {
 export interface CoverageMeta {
   /** css modifier suffix: synced | collecting | warming | chat | viewer | partial | stats */
   tone: 'synced' | 'collecting' | 'warming' | 'chat' | 'viewer' | 'partial' | 'stats'
-  label: 'Chat tracked (IRC)' | 'Warming' | 'Metadata only — no chat coverage'
+  label: 'Chat tracked' | 'Warming' | 'Chat data unavailable'
 }
 
 export function coverageMeta(state: HubCoverageState): CoverageMeta {
   switch (state) {
     case 'synced':
-      return { tone: 'synced', label: 'Chat tracked (IRC)' }
+      return { tone: 'synced', label: 'Chat tracked' }
     case 'collecting':
-      return { tone: 'collecting', label: 'Chat tracked (IRC)' }
+      return { tone: 'collecting', label: 'Chat tracked' }
     case 'warming':
       return { tone: 'warming', label: 'Warming' }
     case 'chat_only':
-      return { tone: 'chat', label: 'Chat tracked (IRC)' }
+      return { tone: 'chat', label: 'Chat tracked' }
     case 'viewer_only':
-      return { tone: 'viewer', label: 'Metadata only — no chat coverage' }
+      return { tone: 'viewer', label: 'Chat data unavailable' }
     case 'partial':
-      return { tone: 'partial', label: 'Chat tracked (IRC)' }
+      return { tone: 'partial', label: 'Chat tracked' }
     case 'stats_only':
-      return { tone: 'stats', label: 'Metadata only — no chat coverage' }
+      return { tone: 'stats', label: 'Chat data unavailable' }
     default:
-      return { tone: 'stats', label: 'Metadata only — no chat coverage' }
+      return { tone: 'stats', label: 'Chat data unavailable' }
   }
 }
 
-/** Context for Top movers empty/sparse honesty copy (IRC pool vs roster live). */
 export interface TopMoversHonestyContext {
   rosterLive?: number
-  collectorTracking?: number
-  poolSize?: number
   windowMinutes?: number
 }
 
@@ -82,15 +79,10 @@ export function formatTopMoversHonestyNote(
 ): string | null {
   if (!ctx) return null
   const rosterLive = ctx.rosterLive ?? 0
-  const collectorTracking = ctx.collectorTracking ?? 0
   if (rosterLive <= 0) return null
   if (moversCount >= 3) return null
   const windowMinutes = ctx.windowMinutes ?? 30
-  const poolHint =
-    ctx.poolSize != null && ctx.poolSize > 0
-      ? ` Hub KPIs use a bounded IRC rollup pool (≤${compact(ctx.poolSize)} channels).`
-      : ''
-  return `Only ${compact(collectorTracking)} of ${compact(rosterLive)} live roster channels have IRC emote rollups in the last ${windowMinutes}m.${poolHint}`
+  return `Only channels with emote activity data from the last ${windowMinutes}m can appear here.`
 }
 
 export function formatMoverVelocity(mover: {
@@ -117,14 +109,14 @@ export function hubChatPerMinDisplay(channel: {
   if (state === 'stats_only' || state === 'viewer_only') {
     return {
       text: '—',
-      title: `${meta.label}: no IRC chat rollups yet — 0 chat/min does not mean the channel is quiet on Twitch`,
+      title: `${meta.label}. A dash means we have no count for this channel.`,
       muted: true,
       showCoverageBadge: true,
     }
   }
   return {
     text: compact(channel.chatPerMin),
-    title: channel.chatPerMin === 0 ? 'No chat rollups in the recent hub window' : undefined,
+    title: channel.chatPerMin === 0 ? 'No messages counted in this time range' : undefined,
   }
 }
 

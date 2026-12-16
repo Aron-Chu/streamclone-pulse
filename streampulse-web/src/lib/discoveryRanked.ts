@@ -235,6 +235,17 @@ const text = (v: unknown, max: number): v is string => typeof v === 'string' && 
 const timestamp = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,9})?(?:Z|\+00:00)$/.test(v) && validDate(v.slice(0, 10)) && Number.isFinite(Date.parse(v))
 const bad = (): never => { throw new Error('The moments answer could not be verified. Reload to try again.') }
 const facetKey = (f: { category: string; categoryMissing: boolean }) => JSON.stringify([f.categoryMissing, f.category])
+/**
+ * Backend master still sends the older discovery scope and source names until
+ * backend PR 295 deploys. Read them as the current names; remove after.
+ */
+const LEGACY_DISCOVERY_NAMES: Record<string, string> = {
+  indexed_public_irc_streams: 'indexed_public_streams',
+  indexed_completed_public_irc_streams: 'indexed_completed_public_streams',
+  stored_irc: 'recorded',
+}
+export const currentDiscoveryName = (v: unknown): unknown =>
+  typeof v === 'string' && Object.prototype.hasOwnProperty.call(LEGACY_DISCOVERY_NAMES, v) ? LEGACY_DISCOVERY_NAMES[v] : v
 function ordered(a: RankedMoment, b: RankedMoment) {
   return b.rank === a.rank + 1 && (a.score > b.score || (a.score === b.score && (a.at! > b.at! || (a.at === b.at && a.detectionId > b.detectionId))))
 }
@@ -248,7 +259,7 @@ export function normalizeRankedDiscovery(value: unknown, scope: RankedScope, fir
   if (object(value).schemaVersion === 2) return normalizeArchiveRanked(value, scope, firstRank)
   if (scope.version === 2) return bad()
   const b = object(value), c = object(b.coverage), e = object(b.eligibility)
-  if (b.schemaVersion !== 1 || b.state !== 'ready' || b.scope !== 'indexed_completed_public_irc_streams' || b.sort !== (scope.sort || 'top')
+  if (b.schemaVersion !== 1 || b.state !== 'ready' || currentDiscoveryName(b.scope) !== 'indexed_completed_public_streams' || b.sort !== (scope.sort || 'top')
     || b.from !== scope.from || b.to !== scope.to || (b.login ?? '') !== scope.creator || b.categoryMissing !== scope.categoryMissing
     || b.category !== (scope.categoryMissing ? 'Unknown' : scope.category || null) || !timestamp(b.asOf) || !text(b.rankingVersion, 200)
     || !['ready', 'stale'].includes(String(b.freshness)) || !Array.isArray(b.items) || b.items.length > 50
@@ -291,7 +302,7 @@ export function normalizeRankedDiscovery(value: unknown, scope: RankedScope, fir
   const items: RankedMoment[] = b.items.map((v, index) => {
     const m = object(v)
     if (typeof m.id !== 'string' || !/^dm_[a-f0-9]{32}$/.test(m.id) || !count(m.rank) || m.rank !== firstRank + index
-      || !finite(m.score) || m.rankingVersion !== b.rankingVersion || !text(m.scoreExplanation, 1000) || m.source !== 'stored_irc'
+      || !finite(m.score) || m.rankingVersion !== b.rankingVersion || !text(m.scoreExplanation, 1000) || currentDiscoveryName(m.source) !== 'recorded'
       || !count(m.revision) || m.revision < 1 || !count(m.at) || m.at < Date.parse(scope.from) || m.at >= upperBound
       || !count(m.chatPerMin) || !count(m.emotesPerMin) || !count(m.offsetSeconds)
       || (scope.sort === 'volume' && m.score !== m.chatPerMin)

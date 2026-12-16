@@ -1,11 +1,12 @@
 # Chrome Web Store review checklist (StreamPulse)
 
-December 2 source in development: **0.3.0** (pick the top of the live panel,
-Arrange, My Moments in the panel, chat effects, smoother charts). Manifests,
-root package/lock metadata and the current release-notes entry read `0.3.0`.
-Its notes are `unreleased` with no `releasedAt`, so store packaging fails
-closed. Nothing is packaged, uploaded or submitted, and no release date is
-set. The 0.2.8 checkpoint below is the last one sent to a store.
+**0.3.1 is an unpublished local candidate.** The manifests, package metadata
+and release notes agree on this version. The notes remain `unreleased` with
+no date. Store packaging requires a separately approved release. Never
+upload an unpacked build or CI probe.
+
+The latest public version is **0.3.0** on Chrome, Edge and Firefox.
+The following 0.2.x checkpoints are historical.
 
 November 16 source candidate: **0.2.8**, a Firefox desktop-only correction
 that retains Firefox 140 ESR support and includes the React build hardening.
@@ -72,10 +73,12 @@ Build a **new** candidate only after RPR-2 validation gates. Every gate below st
 - [ ] Privacy and Support URLs match live pages and **current** disclosures
 - [ ] Every route linked by the extension returns the intended live portal page, including supporter, account, policy, changelog, and community (`/feedback`, `/discord`) routes
 - [ ] `https://streampulse.stream/discord` returns 200 **and** forwards to the Discord invite, not the "isn't open yet" page: the portal `/discord` route (PR #71) is merged and deployed with a valid invite. Until then the extension's Discord entry points (popup row, Settings Community card) must not ship
-- [ ] `https://streampulse.stream/feedback` is deployed (portal before extension) and returns 200. The private feedback form may stay off (owner decision D19): the page then says the form is closed and offers public alternatives, each labelled public. While the form is off, the build keeps `FEEDBACK_FORM_LIVE` false (`src/shared/feedbackPolicy.ts`), so the Settings Community card's "Send feedback" link reads "Ideas or problems" and makes no privacy promise. Only a build made after the form is on may set it true, which changes that subline to "Private to the team"
-- [ ] Contact disclosures use only verified mailboxes (today: `privacy@streampulse.stream`)
+- [ ] Confirm `/feedback` returns 200. The website form may stay off (owner decision D19). The native form always says "Ideas or problems" and makes no privacy promise. The portal flag `FEEDBACK_FORM_LIVE` must never change it to "Private to the team".
+- [ ] Check the live `/privacy#extension-feedback` section against the packaged form, actual mail providers, retention and deletion process. Verify the [candidate disclosure changes](chrome-web-store-listing.md#privacy-changes-for-a-candidate-with-native-feedback) in the dashboard, including optional reply email and personal communications.
+- [ ] Confirm `/status` opens. After approved backend rollout, send a synthetic report through the packaged extension and verify receipt in the intended team inbox via `POST /v1/extension/feedback` and Resend. Simulator results, direct mail and provider acceptance alone do not qualify. Check a failed send retains the draft.
+- [ ] Contact disclosures use only verified mailboxes.
 - [ ] Screenshots match the packaged `dist/` for that SHA
-- [ ] Owner authorizes upload; candidate `0.2.7` exceeds the confirmed dashboard version (last recorded public version 0.2.6 on October 29; recheck the dashboard and the owner-reviewed candidate scope)
+- [ ] Confirm the final 0.3.1 version exceeds the live dashboard version and obtain separate owner approval before uploading.
 - [ ] Published `0.2.1` source revision is **unverified** (no commit or tag sets 0.2.1; no attested 0.2.x artifact). Do not present any commit or local ZIP as that package
 - [ ] Support URL / dashboard state rechecked by owner (do not claim dashboard changes from this checklist)
 - [ ] Real unpacked-extension Twitch smoke recorded for the release SHA (mocked Playwright is not live evidence)
@@ -83,7 +86,9 @@ Build a **new** candidate only after RPR-2 validation gates. Every gate below st
 
 ### Permissions expected for the next **store** artifact
 
-Required `permissions`: `storage`, `scripting`
+The free 0.3.1 store packages request `storage` and `scripting`. Confirm that
+`identity` is absent when both Twitch sign-in and the follows connection are off.
+Builds that enable either feature also request `identity`. No build requests `identity.email`.
 
 Required `host_permissions` (store):
 
@@ -109,7 +114,9 @@ elements, which need no host permission.
 - [ ] Data use disclosure matches Privacy page (current behavior)
 - [ ] Disclose optional one-time Protect enrollment: beta key is discarded, device token is local/trusted-only, and the token is revocable
 - [ ] Distinguish browser-sync saved watchlist entries from server-confirmed Protect rows, including pending DELETE tombstones and backend retention
-- [ ] Disclose separate default-off product analytics consent + PostHog server processing (no identity; six-calendar-month event window, expired events permanently deleted at the following monthly cleanup) **without claiming activation**; reverify the intended project setting
+- [ ] Disclose separate default-off product analytics consent + PostHog server processing (no identity; six calendar months of retention plus up to about two extra months for monthly cleanup and about two more weeks in backups) **without claiming activation**; reverify the intended project setting
+- [ ] Check the separate, default-off crash diagnostics choice for Chrome and Edge. Disclose the failure location, error category, extension code positions, browser target and version sent through the API to Sentry. Disclose 90 days of error retention from receipt. Recheck project privacy controls and plan before activation. Firefox must hide this choice.
+- [ ] Review User activity for optional usage counts even without a linked account. Recheck the final package against the live policy and dashboard. The historical 0.2.7 answers do not describe 0.3.1.
 - [ ] Limited Use affirmed
 - [ ] Listing name / screenshots say **StreamPulse**
 - [ ] Listing / submission / Google approval — owner action only

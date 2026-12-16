@@ -1,3 +1,4 @@
+import { t } from './uiText.ts'
 import type { LiveHeatPoint } from '@streampulse/pulse-core'
 import { formatCount } from './mostReacted.ts'
 
@@ -21,13 +22,13 @@ export function momentMetricsParts(point: MomentMetrics): string[] {
   const viewers = point.viewerCount ?? 0
   const chat = point.chatCount ?? 0
   const emotes = point.emoteCount ?? 0
-  if (viewers > 0) parts.push(`${formatCount(viewers)} viewers`)
-  if (point.missing) return [...parts, 'No chat read']
-  if (chat > 0) parts.push(`${formatCount(chat)} chat/min`)
-  if (emotes > 0) parts.push(`${formatCount(emotes)} emotes/min`)
+  if (viewers > 0) parts.push(`${formatCount(viewers)} ${t('viewers')}`)
+  if (point.missing) return [...parts, t('No chat read')]
+  if (chat > 0) parts.push(`${formatCount(chat)} ${t('chat/min')}`)
+  if (emotes > 0) parts.push(`${formatCount(emotes)} ${t('emotes/min')}`)
   if (parts.length) return parts
   return [
-    `${point.chatCountUnknown ? '—' : '0'} chat/min`,
-    `${point.emoteCountUnknown ? '—' : '0'} emotes/min`,
+    `${point.chatCountUnknown ? '—' : '0'} ${t('chat/min')}`,
+    `${point.emoteCountUnknown ? '—' : '0'} ${t('emotes/min')}`,
   ]
 }

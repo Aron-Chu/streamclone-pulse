@@ -297,7 +297,7 @@ for (const channel of ['chrome', 'msedge'] as const) {
     }
   })
 
-  test(`${channel}: the normal disabled build refuses a consent grant`, async () => {
+  test(`${channel}: the normal build starts with sharing off and refuses a grant without a ticket`, async () => {
     test.skip(process.env.PULSE_CONSENT_BROWSER_E2E !== '1', 'Opt in to isolated branded-browser consent checks')
     const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'sp64-consent-'))
     let context: BrowserContext | undefined
@@ -312,7 +312,9 @@ for (const channel of ['chrome', 'msedge'] as const) {
       context = launched.context
       const page = await context.newPage()
       await page.goto(`chrome-extension://${launched.id}/options/index.html#privacy`)
-      await expect(page.getByRole('checkbox', { name: 'Share anonymous product usage' })).toHaveCount(0)
+      await expect(page.locator('.pulse-host[data-host-active-section="privacy"]')).toBeVisible()
+      await expect(page.getByText('Share anonymous product usage')).toHaveCount(0)
+      await expect(page.getByText('Share crash diagnostics')).toHaveCount(0)
       const response = await page.evaluate(() => chrome.runtime.sendMessage({ type: 'SET_ANALYTICS_CONSENT', granted: true }))
       expect(response).toEqual({ ok: false, error: 'analytics_disabled' })
       expect(await page.evaluate(async key => (await chrome.storage.local.get(key))[key] ?? null, consentKey)).toBeNull()

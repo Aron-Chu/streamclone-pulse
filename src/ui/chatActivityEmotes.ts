@@ -815,7 +815,7 @@ export function chartEmptyMessage(options: {
 }
 
 /**
- * Largest real hole between covered minutes — surfaces when IRC tracking
+ * Largest real hole between covered minutes — surfaces when chat coverage
  * dropped mid-stream. A hole is a run of `missing` rollups (missingRanges and
  * empty Full buckets are flagged by densify) or, for raw minute rollups only,
  * minutes more than 120s apart. Pass `bucketed` for prepared chart rollups:

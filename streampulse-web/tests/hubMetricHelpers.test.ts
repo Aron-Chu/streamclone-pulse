@@ -5,22 +5,15 @@ import {
   livePoolViewerSum,
 } from '../src/lib/hubMetricHelpers'
 import type { PublicHub } from '../src/lib/publicHub'
-import { hubCorpusPipelineFixture, normalizePublicHub } from '../src/lib/publicHub'
+import { normalizePublicHub } from '../src/lib/publicHub'
 
 function baseHub(overrides: Partial<PublicHub> = {}): PublicHub {
   return normalizePublicHub({
     generatedAt: new Date().toISOString(),
     poolSize: 100,
     corpus: { streamsTracked: 14000, momentsDetected: 0, chatMessagesProcessed: 0, emotesIndexed: 0, vodsAnalyzed: 0 },
-    coverage: { liveChannels: 120, trackingMax: 250, backfillActive: 0, backfillMax: 0, syncActive: 0, emotesIndexed: 0, databaseOk: true, state: 'operational' },
-    corpusPipeline: hubCorpusPipelineFixture({
-      state: 'healthy',
-      collectorActive: 80,
-      collectorMax: 250,
-      liveAdmissionTopN: 250,
-      maxActiveIrcChannels: 250,
-      roster: { live: 120 },
-    }),
+    coverage: { liveChannels: 120, emotesIndexed: 0, databaseOk: true, state: 'operational' },
+    hasHubData: true,
     activity: {
       windowMinutes: 7 * 24 * 60,
       channelCount: 100,
@@ -59,36 +52,27 @@ describe('hubMetricHelpers', () => {
 
   it('builds honest metric legend', () => {
     const legend = hubMetricLegend(baseHub())
-    expect(legend).toContain('100 tracked in pool')
-    expect(legend).toContain('80/250 IRC collectors')
-    expect(legend).toContain('120 roster live')
-    expect(legend).not.toMatch(/corpus/i)
+    expect(legend).toBe('120 live channels')
   })
 
-  it('uses legacy coverage.liveChannels when roster.live is absent from the payload', () => {
+  it('uses the reported live channel count', () => {
     const hub = normalizePublicHub({
       poolSize: 300,
       coverage: {
         liveChannels: 84,
-        trackingMax: 300,
-        backfillActive: 0,
-        backfillMax: 0,
-        syncActive: 0,
+
+
+
+
         emotesIndexed: 0,
         databaseOk: true,
         state: 'operational',
       },
-      corpusPipeline: {
-        state: 'healthy',
-        collectorActive: 80,
-        collectorMax: 250,
-      },
+      hasHubData: true,
     })
-    expect(hub.corpusPipeline.roster.live).toBe(0)
     expect(hub.coverage.liveChannels).toBe(84)
     const legend = hubMetricLegend(hub)
-    expect(legend).toContain('300 tracked in pool')
-    expect(legend).toContain('84 roster live')
+    expect(legend).toBe('84 live channels')
   })
 
   it('flags activity viewers below live pool sum', () => {

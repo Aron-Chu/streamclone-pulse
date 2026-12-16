@@ -183,10 +183,10 @@ describe('extension content bundle budget', () => {
     try {
       const chunk = join(dir, 'top-slot.js')
       const content = join(dir, 'twitch.js')
-      const view = 'globalThis.__pulseTopSlot=()=>"Widgets for the top"'
+      const view = 'globalThis.__pulseTopSlot=()=>"Takes the whole top"'
       // ★G1's gallery and its 17 widgets: Aron raised the cap from 8,000 (30 Nov); the ★A floating tube took it to 11,300 (1 Dec);
-      // Your streamers' spot, the 18th, to 11,500 (2 Dec).
-      expect(TOP_SLOT_CHUNK_MAX_GZIP).toBe(11_500)
+      // Your streamers' spot, the 18th, to 11,500 (2 Dec); the chat effects picker to 11,600 (6 Dec).
+      expect(TOP_SLOT_CHUNK_MAX_GZIP).toBe(11_600)
       writeFileSync(content, 'globalThis.__pulseTopSlotHost={}')
       expect(checkTopSlotChunk(join(dir, 'missing.js'), content).ok).toBe(false)
       writeFileSync(chunk, view)
@@ -196,7 +196,7 @@ describe('extension content bundle budget', () => {
       writeFileSync(chunk, `${view};Symbol.for("react.transitional.element")`)
       expect(checkTopSlotChunk(chunk, content).errors).toEqual(['top-slot.js bundles its own React'])
       writeFileSync(chunk, view)
-      writeFileSync(content, 'x="Widgets for the top"')
+      writeFileSync(content, 'x="Takes the whole top"')
       expect(checkTopSlotChunk(chunk, content).errors).toEqual(['twitch.js contains the top of the panel'])
       writeFileSync(chunk, `${view}${Array.from({ length: TOP_SLOT_CHUNK_MAX_GZIP / 2 }, (_, i) => `/*${(i * 2654435761) % 1000003}*/`).join('')}`)
       expect(checkTopSlotChunk(chunk, join(dir, 'none.js')).errors.some(e => e.startsWith('top-slot.js gzip'))).toBe(true)
@@ -267,7 +267,7 @@ describe('extension content bundle budget', () => {
 
   it('caps the panel stylesheet and the lazily injected chunks', () => {
     expect(LAZY_FILE_CAPS['shadow.css']).toBe(30_000)
-    expect(Object.keys(LAZY_FILE_CAPS)).toEqual(['shadow.css', 'moment-frames.js', 'afterglow.js', 'catch-me-up.js', 'my-moments.js', 'streamers.js'])
+    expect(Object.keys(LAZY_FILE_CAPS)).toEqual(['shadow.css', 'moment-frames.js', 'afterglow.js', 'catch-me-up.js', 'my-moments.js', 'streamers.js', 'top-more.js', 'islands.js', 'wallpaper-city.js', 'clip-press.js', 'away-card.js'])
     const dir = mkdtempSync(join(tmpdir(), 'pulse-lazy-fixture-'))
     try {
       expect(checkCappedFile('a.js', 100, dir).ok).toBe(false)

@@ -47,6 +47,10 @@ export interface PanelArrangeProps {
   /** The panel (.pulse-shell): edit mode finds its islands and draws its sheet in it. */
   shell: HTMLElement
   layout: PanelLayout
+  /** Rejected change to retry. The panel has already returned to the saved layout. */
+  retry?: PanelLayout
+  /** Reset's layout: every island in the default order, the Add sheet's extras off. */
+  defaults: PanelLayout
   /**
    * Draws and saves a new layout (a save the same as the stored layout is skipped). `only` does one
    * half: a removal saves at the press while its island still shrinks, and draws when the shrink ends.
@@ -59,6 +63,18 @@ export interface PanelArrangeProps {
 }
 
 export type PanelArrangeView = (props: PanelArrangeProps) => import('react').ReactNode
+
+/**
+ * ★1B: one Add to panel sheet. The top (content/top-slot.js) asks for it at Top strip by setting
+ * `data-ar-open` on the panel and sending it `pulse-ar-open`; the attribute covers a sheet still
+ * loading. While the sheet is open it sends the panel `pulse-ar-strip` with this shelf, and null
+ * when it closes, and the top draws its widget gallery there. Type only: neither script imports the other.
+ */
+export interface TopShelf {
+  el: HTMLElement
+  /** React DOM's portal, which content/top-slot.js doesn't take from the host. */
+  portal: PanelArrangeHost['dom']['createPortal']
+}
 
 declare global {
   /** Set by the content script before it asks for the script; read once when the script runs. */

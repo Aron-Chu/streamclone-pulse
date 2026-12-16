@@ -1,3 +1,4 @@
+import { t } from './uiText.ts'
 import type { KeyboardEvent, ReactNode } from 'react'
 
 /**
@@ -30,9 +31,11 @@ export function ChoicePicker<T extends string>({
   kind: ChoicePickerKind
   groupLabel: string
   options: ReadonlyArray<ChoiceOption<T>>
-  value: T
+  /** Undefined while a stored value loads: the options wait, disabled, as a stored switch does. */
+  value: T | undefined
   onChange: (next: T) => void
 }) {
+  const loading = value === undefined
   const chosen = Math.max(0, options.findIndex(option => option.value === value))
 
   function move(event: KeyboardEvent<HTMLDivElement>) {
@@ -46,7 +49,7 @@ export function ChoicePicker<T extends string>({
   }
 
   return (
-    <div className="pulse-settings-choice-grid" data-kind={kind} role="radiogroup" aria-label={groupLabel} onKeyDown={move}>
+    <div className="pulse-settings-choice-grid" data-kind={kind} role="radiogroup" aria-label={t(groupLabel)} onKeyDown={move}>
       {options.map((option, index) => {
         const active = value === option.value
         return (
@@ -56,14 +59,15 @@ export function ChoicePicker<T extends string>({
             role="radio"
             className={active ? 'pulse-settings-choice-card pulse-settings-choice-card-active' : 'pulse-settings-choice-card'}
             aria-checked={active}
-            tabIndex={index === chosen ? 0 : -1}
+            disabled={loading}
+            tabIndex={!loading && index === chosen ? 0 : -1}
             onClick={() => onChange(option.value)}
           >
             {option.swatch
               ? <span className="pulse-settings-choice-swatch" style={{ background: option.swatch }} aria-hidden="true" />
               : null}
             {option.icon ?? null}
-            <strong>{option.label}</strong>
+            <strong>{t(option.label)}</strong>
           </button>
         )
       })}

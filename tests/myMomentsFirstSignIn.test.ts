@@ -43,6 +43,40 @@ beforeEach(() => {
 })
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
 
+describe('playback already in progress', () => {
+  const change = (captureHistory: boolean) => handleMyMoments({ type: 'MY_MOMENTS', action: 'mutate', scope: LOCAL,
+    command: { kind: 'preferences', value: { captureHistory, retentionDays: 7 } } }, page)
+  const record = (epoch: number) => handleMyMoments({ type: 'MOMENT_CAPTURE', action: 'record', epoch, watchedSeconds: 10,
+    reference: { id: 'new', channel: 'xqc', title: 'live', vodId: '1234567890', streamId: '123456', offsetSeconds: 123, availability: 'available' } }, sender)
+  async function start() {
+    f.account = ''
+    return await handleMyMoments({ type: 'MOMENT_CAPTURE', action: 'status' }, sender) as { epoch: number }
+  }
+
+  it('keeps the pending visit on a retention change and applies the new expiry', async () => {
+    const { epoch } = await start()
+    await change(true)
+    expect(await record(epoch)).toEqual({ ok: true })
+    const entry = f.data.get(LOCAL)!.history.find(row => row.offsetSeconds === 123)!
+    expect(entry.historyExpiresAt).toBe(entry.jumpedAt! + 7 * 86_400_000)
+  })
+
+  it('rejects the old visit after capture is disabled and enabled again', async () => {
+    const { epoch } = await start()
+    await change(false)
+    await change(true)
+    expect(await record(epoch)).toEqual({ ok: false })
+  })
+
+  it('rejects the old visit after Clear even when preferences are saved again', async () => {
+    const { epoch } = await start()
+    await handleMyMoments({ type: 'MY_MOMENTS', action: 'mutate', scope: LOCAL, command: { kind: 'clear-history' } }, page)
+    await change(true)
+    expect(await record(epoch)).toEqual({ ok: false })
+    expect(f.data.get(LOCAL)!.history).toEqual([])
+  })
+})
+
 describe('the one-time move ask', () => {
   it('asks the first account once, and never again after any answer', async () => {
     expect(await status()).toEqual({ type: 'MY_MOMENTS_FIRST_SIGN_IN', ask: true, otherAccountSeen: false })

@@ -149,15 +149,16 @@ for (const reason of ['install', 'update']) {
 }
 const send = (message, sender) => new Promise(resolve => messageListeners[0](message, sender, resolve));
 const consentKey = 'pulse-analytics-consent-v1';
-storage.local[consentKey] = { schemaVersion: 1, granted: true, updatedAt: 1 };
+storage.local[consentKey] = { schemaVersion: 2, granted: true, updatedAt: 1 };
 const twitch = { id: 'test-extension', frameId: 0, tab: { url: 'https://www.twitch.tv/testchannel' } };
 const options = { id: 'test-extension', url: 'chrome-extension://test-extension/options/index.html' };
 const twitchWithdrawal = await send({ type: 'SET_ANALYTICS_CONSENT', granted: false }, twitch);
 const afterTwitch = storage.local[consentKey];
 const optionsWithdrawal = await send({ type: 'SET_ANALYTICS_CONSENT', granted: false }, options);
 const afterOptions = storage.local[consentKey] ?? null;
-const disabledGrant = await send({ type: 'SET_ANALYTICS_CONSENT', granted: true }, options);
-console.log(JSON.stringify({ startupTrace, installTraces, errors, local: storage.local, twitchWithdrawal, afterTwitch, optionsWithdrawal, afterOptions, disabledGrant }));
+const untickedGrant = await send({ type: 'SET_ANALYTICS_CONSENT', granted: true }, options);
+const afterUntickedGrant = storage.local[consentKey] ?? null;
+console.log(JSON.stringify({ startupTrace, installTraces, errors, local: storage.local, twitchWithdrawal, afterTwitch, optionsWithdrawal, afterOptions, untickedGrant, afterUntickedGrant }));
 `
 
 it('the built worker starts without import(), syncs the watchlist on install and update, and leaves storage access levels alone', async () => {
@@ -179,7 +180,9 @@ it('the built worker starts without import(), syncs the watchlist on install and
   expect(observed.afterTwitch.granted).toBe(true)
   expect(observed.optionsWithdrawal).toEqual({ ok: true })
   expect(observed.afterOptions).toBeNull()
-  expect(observed.disabledGrant).toEqual({ ok: false, error: 'analytics_disabled' })
+  // A grant needs a ticket the Settings page prepared first.
+  expect(observed.untickedGrant).toEqual({ ok: false, error: 'analytics_disabled' })
+  expect(observed.afterUntickedGrant).toBeNull()
 }, 30_000)
 
 const executeWatchlistAuth = String.raw`

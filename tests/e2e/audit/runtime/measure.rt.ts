@@ -1,18 +1,19 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 import { launchExtensionContext, seedExtensionStorage, closeExtensionContext } from '../../helpers/extensionContext.ts'
 import { installMockApi } from '../../helpers/mockApi.ts'
 import { installTwitchFixtures, replaceTwitchBody } from '../../helpers/mockTwitch.ts'
 import { INIT_SCRIPT, cdpMetrics, installServer, livePayload, metricDelta, recapPayload, sleep } from './lib.ts'
 import type { Page } from '@playwright/test'
+import { historyRows, savedCards } from '../../helpers/myMomentsPage.ts'
 
-const FIX = (process.env.RT_FIX ?? 'short') as 'short' | 'long'
+const FIX = (process.env.RT_FIX ?? 'short') as 'short' | 'long' | 'day'
 const THROTTLE = Number(process.env.RT_THROTTLE ?? 1)
 const RUN = Number(process.env.RT_RUN ?? 1)
 const PROFILE = process.env.RT_PROFILE === '1'
 const OUT = process.env.RT_OUT ?? path.resolve('tests/e2e/audit/runtime/out')
-const MINUTES = FIX === 'long' ? 450 : 60 // 7.5h vs 1h
+const MINUTES = FIX === 'day' ? 1440 : FIX === 'long' ? 450 : 60
 const ROOT = '#streamclone-pulse-root'
 const CHART = `${ROOT} svg[data-testid="pulse-overview-chart"]`
 const TAG = `${FIX}-t${THROTTLE}-r${RUN}${PROFILE ? '-prof' : ''}`
@@ -112,9 +113,13 @@ test(`measure ${TAG}`, async () => {
       rows.push(row)
       console.log(TAG, row.name, row.worstMs, row.over33, row.over50)
     }
-    await page.locator(`${ROOT} .pulse-panel-body`).scrollIntoViewIfNeeded().catch(() => undefined)
+    await page.locator(`${ROOT} .pulse-panel-body`).scrollIntoViewIfNeeded()
     await sleep(1500)
     const chart = page.locator(CHART)
+    const drawn = Number(await chart.getAttribute('data-chart-point-count'))
+    expect(drawn).toBeGreaterThan(0)
+    expect(drawn).toBeLessThanOrEqual(120)
+    console.log(TAG, MINUTES, 'minutes', drawn, 'drawn points')
     await step('idle 3s (baseline)', async () => { await sleep(3000) })
 
     const box = async () => (await chart.boundingBox())!
@@ -149,7 +154,10 @@ test(`measure ${TAG}`, async () => {
     await step('wheel zoom out x8', async () => { await wheel(240, 8) }, { settle: 600 })
     await step('reset chart view (button)', async () => {
       const r = page.locator(ROOT).getByRole('button', { name: 'Reset chart view', exact: true })
-      if (await r.count()) await r.click({ timeout: 2000 })
+      // Zooming all the way out removes the rail. Exercise Reset for real.
+      if (!await r.count()) await wheel(-240, 2)
+      await r.click({ timeout: 2000 })
+      await expect(r).toHaveCount(0)
     })
     await page.mouse.move(5, 5)
 
@@ -162,32 +170,62 @@ test(`measure ${TAG}`, async () => {
     await step('spikes toggle on', async () => { await spikes.click() }, { settle: 500 })
     await step('spikes toggle off', async () => { await spikes.click() }, { settle: 500 })
     // ---- 5. emote line pick
+    const panel = page.locator(ROOT)
+    const picker = panel.getByRole('button', { name: /^Plot on chart/ })
+    const clear = panel.getByRole('button', { name: 'Clear plotted emotes' })
     await step('emote picker open + pick line', async () => {
-      await page.locator(ROOT).getByRole('button', { name: /Plot on chart/ }).click()
-      await sleep(300)
-      await page.locator(ROOT).getByRole('option').first().click()
+      await picker.click()
+      await panel.getByRole('listbox', { name: /Plot on chart/ }).getByRole('option').first().click()
+      await expect(clear).toBeVisible()
+      if (await picker.getAttribute('aria-expanded') === 'true') await picker.click()
+      await chart.scrollIntoViewIfNeeded()
     }, { settle: 600 })
     await step('hover sweep with emote line', async () => { await sweep(0.05, 0.95) })
     await step('emote line unpick', async () => {
-      const b = page.locator(ROOT).getByRole('button', { name: /Plot on chart|Plotted|emote/i }).first()
-      await b.click({ timeout: 2000 }).catch(() => undefined); await sleep(200)
-      await page.locator(ROOT).getByRole('option').first().click({ timeout: 2000 }).catch(() => undefined)
+      await clear.click()
+      await expect(clear).toHaveCount(0)
     }, { settle: 600 })
     // ---- 6. selected-minute card open / switch / close
-    await step('minute card open (click chart)', async () => { const b = await box(); await page.mouse.click(b.x + b.width * 0.3, b.y + b.height * 0.5) }, { settle: 800 })
-    await step('minute card switch (click elsewhere)', async () => { const b = await box(); await page.mouse.click(b.x + b.width * 0.7, b.y + b.height * 0.5) }, { settle: 800 })
-    await step('minute card close (Escape)', async () => { await page.keyboard.press('Escape') }, { settle: 800 })
-    // ---- 7. lane tabs + range select
-    for (const lane of ['Chat', 'Emotes', 'Viewers']) {
-      await step(`lane tab: ${lane}`, async () => { await page.locator(ROOT).getByRole('button', { name: lane, exact: true }).first().click() }, { settle: 500 })
+    const clock = panel.locator('[data-moment-inspector-clock]').first()
+    let minute = ''
+    const clickMinute = async (portion: number) => {
+      await chart.scrollIntoViewIfNeeded()
+      const b = await box()
+      await page.mouse.click(b.x + b.width * portion, b.y + b.height * 0.5)
     }
-    await step('chart time range: cycle options', async () => {
-      const sel = page.locator(ROOT).getByRole('combobox', { name: 'Chart time range' })
-      const tag = await sel.evaluate(e => e.tagName)
-      if (tag === 'SELECT') {
-        const vals = await sel.evaluate((e: HTMLSelectElement) => [...e.options].map(o => o.value))
-        for (const v of vals) { await sel.selectOption(v); await sleep(500) }
-      } else { await sel.click(); await sleep(300); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); await sleep(500) }
+    await step('minute card open (click chart)', async () => {
+      await clickMinute(0.3)
+      await expect(clock).toBeVisible({ timeout: 3000 })
+      minute = await clock.innerText()
+    }, { settle: 800 })
+    await step('minute card switch (click elsewhere)', async () => {
+      await clickMinute(0.7)
+      await expect(clock).toBeVisible({ timeout: 3000 })
+      await expect(clock).not.toHaveText(minute, { timeout: 3000 })
+    }, { settle: 800 })
+    await step('minute card close (Escape)', async () => {
+      await page.keyboard.press('Escape')
+      await expect(clock).not.toBeVisible({ timeout: 3000 })
+    }, { settle: 800 })
+    // ---- 7. Hide and restore each line. One series must always remain visible.
+    const lines = panel.getByRole('group', { name: 'Lines on the chart' })
+    for (const lane of ['Chat', 'Emotes', 'Viewers']) {
+      await step('chart line off / on: ' + lane, async () => {
+        const line = lines.getByRole('button', { name: lane, exact: true })
+        await expect(line).toHaveAttribute('aria-pressed', 'true')
+        await line.click()
+        await expect(line).toHaveAttribute('aria-pressed', 'false')
+        await line.click()
+        await expect(line).toHaveAttribute('aria-pressed', 'true')
+      }, { settle: 500 })
+    }
+    await step('chart time range: 15 minutes and full stream', async () => {
+      const sel = panel.getByRole('combobox', { name: 'Chart time range' })
+      for (const name of ['15 min', 'Full stream']) {
+        await sel.click()
+        await panel.getByRole('option', { name, exact: true }).click({ timeout: 3000 })
+        await expect(sel).toContainText(name)
+      }
     }, { settle: 600 })
     // ---- 8. scroll panel body (top moments etc.)
     await step('scroll panel body down/up', async () => {
@@ -219,11 +257,15 @@ test(`measure ${TAG}`, async () => {
         const w = await page.evaluate(([x, y]) => (window as any).__rt.analyze(x, y), [a - 100, a + 1500])
         rows.push({ name: `live tick #${i + 1} (-0.1s..+1.5s after response)`, ...w })
       }
+      expect(row.hitsSeen).toBeGreaterThanOrEqual(2)
       console.log(TAG, 'tick', row.worstMs, row.hitsSeen)
     }
     // ---- 10. stream end -> recap flip
     {
-      const text0 = await page.evaluate(sel => (document.querySelector(sel) as any)?.shadowRoot?.textContent?.slice(0, 4000) ?? '', ROOT)
+      // textContent starts with stylesheet text in an open shadow root.
+      // Measure the rendered recap control, never a CSS selector or a hidden node.
+      const recapTitle = page.locator(ROOT).getByText('Stream recap', { exact: true }).first()
+      await expect(recapTitle).not.toBeVisible()
       const origin = await page.evaluate(() => performance.timeOrigin)
       const startHits = server.hits.length
       server.set(() => recapPayload(MINUTES))
@@ -235,18 +277,19 @@ test(`measure ${TAG}`, async () => {
       await sleep(3500)
       const t1 = await nowOf(page)
       const hit = server.hits[startHits]
-      const text1 = await page.evaluate(sel => (document.querySelector(sel) as any)?.shadowRoot?.textContent?.slice(0, 4000) ?? '', ROOT)
-      const flipped = /recap|ended|Past stream|Channel offline/i.test(text1) && text0 !== text1
+      expect(server.hits.length).toBeGreaterThan(startHits)
+      const flipped = await recapTitle.isVisible()
       const row: Row = { name: 'stream end -> recap flip (payload swap)', flipped, gotHit: !!hit }
       if (PROFILE) { const { profile } = await cdp.send('Profiler.stop'); fs.writeFileSync(path.join(OUT, 'profiles', `${TAG}-recap_flip.cpuprofile`), JSON.stringify(profile)); row.profile = summarizeProfile(profile) }
       if (hit) Object.assign(row, await page.evaluate(([a, b]) => (window as any).__rt.analyze(a, b), [hit - origin - 100, hit - origin + 3500]), metricDelta(m0, await cdpMetrics(cdp)))
-      row.textAfter = text1.slice(0, 160)
+      row.textAfter = flipped ? await recapTitle.innerText() : undefined
       rows.push(row)
       console.log(TAG, 'flip', row.worstMs, flipped)
       if (!flipped) {
         // fall back: Twitch itself flips to the offline page while the backend answers with the recap
         await step('stream end -> recap (Twitch body swapped to offline)', async () => { await replaceTwitchBody(page, 'offline'); await sleep(3500) })
       }
+      await expect(recapTitle).toBeVisible({ timeout: 8000 })
     }
 
     // ---- 11. settings page: navigation + My Moments scroll (data seeded in IDB)
@@ -277,6 +320,7 @@ test(`measure ${TAG}`, async () => {
     for (const s of sections) {
       await step(`settings navigate #${s}`, async () => {
         await opt.evaluate(h => { location.hash = h }, s)
+        await expect(opt.getByRole('tab', { selected: true })).toHaveAttribute('data-sw-section', s === 'pulse' ? 'panel' : s)
         await sleep(600)
       }, { p: opt, c: ocdp, settle: 500 })
     }
@@ -284,19 +328,31 @@ test(`measure ${TAG}`, async () => {
     await sleep(1200)
     const counts = await opt.evaluate(() => ({ buttons: document.querySelectorAll('button').length, rows: document.querySelectorAll('li, [role=row], article').length, scrollH: document.documentElement.scrollHeight, text: document.body.innerText.slice(0, 200) }))
     rows.push({ name: 'my moments DOM size', ...counts })
-    for (const tab of ['Saved', 'History']) {
-      await step(`My Moments tab: ${tab}`, async () => { await opt.getByRole('tab', { name: tab, exact: true }).click({ timeout: 3000 }); await sleep(500) }, { p: opt, c: ocdp, settle: 400 })
-      await step(`My Moments scroll (${tab})`, async () => {
-        await opt.mouse.move(700, 500)
+    // Saved and History now share one page. Exercise each real section.
+    for (const [name, list] of [['Saved', savedCards(opt)], ['History', historyRows(opt)]] as const) {
+      const first = list.first()
+      await expect(first).toBeVisible()
+      await step('My Moments section: ' + name, async () => {
+        await first.scrollIntoViewIfNeeded()
+        await first.hover()
+      }, { p: opt, c: ocdp, settle: 400 })
+      await step('My Moments scroll (' + name + ')', async () => {
         for (let i = 0; i < 25; i++) { await opt.mouse.wheel(0, 240); await sleep(25) }
         for (let i = 0; i < 25; i++) { await opt.mouse.wheel(0, -240); await sleep(25) }
       }, { p: opt, c: ocdp })
     }
     await step('settings: tab click through (role=tab)', async () => {
       const n = await opt.getByRole('tab').count()
-      for (let i = 0; i < Math.min(n, 8); i++) { await opt.getByRole('tab').nth(i).click({ timeout: 2000 }).catch(() => undefined); await sleep(300) }
+      expect(n).toBeGreaterThanOrEqual(8)
+      for (let i = 0; i < 8; i++) {
+        const tab = opt.getByRole('tab').nth(i)
+        await tab.click({ timeout: 2000 })
+        await expect(tab).toHaveAttribute('aria-selected', 'true')
+        await sleep(300)
+      }
     }, { p: opt, c: ocdp })
     rows.push({ name: 'blocked urls', urls: [...new Set(blocked)] })
+    expect(rows.filter(row => String(row.note).startsWith('ERROR'))).toEqual([])
   } finally {
     fs.writeFileSync(path.join(OUT, `${TAG}.json`), JSON.stringify({ tag: TAG, fix: FIX, throttle: THROTTLE, run: RUN, rows, blocked: [...new Set(blocked)] }, null, 1))
     await closeExtensionContext(ext)

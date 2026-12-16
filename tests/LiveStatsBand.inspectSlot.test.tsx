@@ -483,7 +483,7 @@ describe('LiveStatsBand chart layout', () => {
     expect(markup).toContain('KEKW')
     expect(markup).toContain('18 uses')
     expect(markup).toContain('Jump in player')
-    expect(markup).toContain('>Analytics<')
+    expect(markup).toContain('pulse-sel-link-text">Hub<')
     const selectedCardStart = markup.indexOf('data-selected-moment-card="true"')
     const selectedCardEnd = markup.indexOf('</div>', selectedCardStart)
     expect(selectedCardStart).toBeGreaterThan(-1)

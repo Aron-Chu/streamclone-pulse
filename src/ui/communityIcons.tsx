@@ -2,8 +2,8 @@
  * Icons for the community links (settings page only).
  *
  * Page surfaces only: nothing in the Twitch content script imports this file.
- * The Discord mark lives in discordMark.tsx, which only the panel's bottom bar
- * draws (D1: Discord sits on the panel bar and in All settings' rail).
+ * The Discord mark's path lives in discordMark.tsx; only the panel's bottom bar
+ * draws it, as a mask in theme.ts (D1: Discord sits on the panel bar and in All settings' rail).
  */
 
 /** A speech bubble with two lines: private feedback to the team. */

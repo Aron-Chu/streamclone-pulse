@@ -103,7 +103,7 @@ export interface HubV5ChannelsProps {
   unavailable?: boolean
   /** The first hub reply has not landed: no count and no empty line yet. */
   loading?: boolean
-  /** When the saved copy on screen was saved (S1, 10-28): the live count gives its time, "212 of 500 live at 10:50 AM". */
+  /** When the saved copy on screen was saved (S1, 10-28): the live count includes the time. */
   savedAt?: number | null
   /** The page's clock, for the saved time's day. */
   nowMs?: number
@@ -295,7 +295,7 @@ export const HubV5Channels = forwardRef<HTMLElement, HubV5ChannelsProps>(functio
   const countLabel = (unavailable || loading) && !live.length ? ''
     : game || q
     ? `${formatHubInt(rows.length)} ${rows.length === 1 ? 'channel' : 'channels'}`
-    : `Showing ${formatHubInt(live.length)} of ${formatHubInt(poolSize)} live${savedAt != null ? ` ${hubSavedAt(savedAt, nowMs ?? Date.now())}` : ''}`
+    : `Showing ${formatHubInt(live.length)} live${savedAt != null ? ` ${hubSavedAt(savedAt, nowMs ?? Date.now())}` : ''}`
 
   return (
     <section

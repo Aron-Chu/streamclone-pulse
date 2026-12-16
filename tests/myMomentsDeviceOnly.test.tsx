@@ -86,7 +86,9 @@ describe('My Moments with sign-in on (tester and public builds)', () => {
     try {
       expect(view.text()).toContain('Connect a free Pulse account and new bookmarks follow you to any device.')
       expect(view.text()).not.toContain(DEVICE_ONLY_INTRO)
-      expect(view.buttons()).toEqual(expect.arrayContaining(['Connect account', 'Retry']))
+      expect(view.buttons()).toContain('Connect account')
+      // A missing link is not a failure: no Retry beside Connect account.
+      expect(view.buttons()).not.toContain('Retry')
     } finally { view.cleanup() }
   })
 })

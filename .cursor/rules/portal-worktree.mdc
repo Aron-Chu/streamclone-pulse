@@ -12,11 +12,11 @@ alwaysApply: false
 
 | Task | Checkout | Branch |
 |------|----------|--------|
-| `/analytics`, Command Center, portal QA | `C:\Users\Aron\streamclone-pulse` | `master` (or feature branch) |
+| `/analytics`, Command Center, portal QA | the main `streamclone-pulse` checkout | `master` (or feature branch) |
 | Extension `src/` overlay | same checkout | same |
 
 ```bash
-cd C:/Users/Aron/streamclone-pulse/streampulse-web
+cd streampulse-web
 npm run dev   # or npm run dev:hosted
 ```
 

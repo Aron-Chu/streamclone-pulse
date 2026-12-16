@@ -20,7 +20,7 @@ export const COMMAND_CENTER_LABELS: CommandCenterLabels = {
   hubTitle: 'Command center',
   hubEyebrow: 'Stream intelligence',
   hubLede:
-    'Live IRC pool status, current viewer totals, and network peaks from tracked channels — not all of Twitch.',
+    'Live chat coverage, current viewers and peaks for the channels we track.',
   overview: 'Overview',
   liveRail: 'Hottest live',
   liveActivity: 'Global activity',

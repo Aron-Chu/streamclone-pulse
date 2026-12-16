@@ -49,8 +49,17 @@ function setPageLive(live: boolean): void {
 }
 
 describe('same-channel stream restart', () => {
+  // The entry normally lives as long as the document. Disconnect its real observers
+  // before jsdom removes the window so no route change runs during teardown.
+  const observers = new Set<MutationObserver>()
   beforeAll(async () => {
     vi.useFakeTimers()
+    vi.stubGlobal('MutationObserver', class extends MutationObserver {
+      constructor(callback: MutationCallback) {
+        super(callback)
+        observers.add(this)
+      }
+    })
     const storage = { get: async () => ({ autoUpdateEnabled: true }), set: async () => {}, remove: async () => {} }
     vi.stubGlobal('chrome', {
       runtime: {
@@ -79,6 +88,8 @@ describe('same-channel stream restart', () => {
   })
 
   afterAll(() => {
+    observers.forEach(observer => observer.disconnect())
+    observers.clear()
     vi.useRealTimers()
     vi.unstubAllGlobals()
   })

@@ -64,7 +64,7 @@ export function fromHubMoment(moment: FigmaMomentRow & { archiveArtwork?: Archiv
   // Detector peaks can retain older counts while the minute rollup is revised.
   const verifiedMinute = at != null && comparisonAt != null
     && Math.floor(at / 60_000) === Math.floor(comparisonAt / 60_000)
-    && comparisonForMoment?.evidence?.ircBound === true && comparisonForMoment.evidence.eventRollupAvailable === true
+    && comparisonForMoment?.evidence?.chatAvailable === true && comparisonForMoment.evidence.eventRollupAvailable === true
     && [comparisonForMoment.chat.currentPerMin, comparisonForMoment.emotes.currentPerMin]
       .every(value => typeof value === 'number' && Number.isFinite(value) && value >= 0)
   const artworkVodId = moment.archiveArtwork?.vodId

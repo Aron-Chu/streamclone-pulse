@@ -3,7 +3,7 @@
 ## Supported versions
 
 Security fixes target the latest extension/portal release candidate on `master`.
-Store uploads are gated by RPR-9 (store release pending) and may lag `master`.
+Store versions may lag `master`. Include your browser and extension version in a private report. For an unpacked build, include the source revision if known.
 
 ## Reporting a vulnerability
 
@@ -40,5 +40,5 @@ operator paths here.
 
 ## License
 
-Source in this repository is intended to be Apache-2.0 (see [`LICENSE`](LICENSE)).
+Source in this repository is licensed under [Apache-2.0](LICENSE).
 Twitch and third-party trademarks belong to their owners.

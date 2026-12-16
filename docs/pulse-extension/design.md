@@ -44,55 +44,7 @@ streampulse-backend (private — BFF owner; packages dropped)
 
 ## 2. System architecture
 
-```text
-┌─ twitch.tv (https) ─────────────────────────────┐
-│  Content script (isolated world + Shadow DOM)    │
-│   - detect login / VOD / live-offline            │
-│   - mount overlay; tab-scoped live poll (current)│
-│   - control <video> for in-buffer seek           │
-│            │ chrome.runtime.sendMessage          │
-│            ▼                                      │
-│  MV3 Service worker (extension origin)           │
-│   - broker fetch + session cache (current)       │
-│   - multi-tab coalesce (R14 landed)              │
-│   - no chrome.alarms unless no-tab durable poll  │
-│   - server-generated correlation ID (planned R15)│
-└────────────│─────────────────────────────────────┘
-             │ fetch
-             │  hosted (default): https://api.streampulse.stream
-             │  local (dev manifest only): http://localhost:8081
-             ▼
-┌─ streampulse-backend (BFF owner) ───────────────┐
-│  analytics service (chi)                         │
-│   /v1/extension/pulse/channels/{login}  (BFF)    │
-│   /v1/extension/health                           │
-│   support / diagnostics ingress (planned RPR)    │
-│   /v1/pulse/bookmarks  (CRUD)                    │
-│   /v1/pulse/streams/{id}/recap                   │
-│   /v1/analytics/channels/{login}/watch           │
-│            │                  │                   │
-│   Redis (BFF cache,           Postgres            │
-│    tracking pool)              (rollups, peaks,   │
-│                                bookmarks, recap;  │
-│                                support outbox     │
-│                                planned R16)       │
-│  analytics-workers: IRC collector, 7TV tokenize, │
-│   minute rollups, heatmap scoring, recap builder │
-└──────────────────────────────────────────────────┘
-  Note: public Streamclone (twitch-7tv-clone) watch stack
-  uses http://localhost:8090 for HLS/chat/emotes only —
-  not extension/portal BFF after boundary split.
-```
-
-### Why the service worker, not the content script (R5.1)
-
-- MV3 replaces background pages with a service worker; network/secrets belong there.
-- Cross-origin fetch from a content script is subject to the **page's** CSP and is fragile on Twitch. The service worker runs in the extension origin with declared `host_permissions`, so it's the clean, stable path.
-- **Current:** content scripts already run a tab-scoped live poll controller; the worker brokers fetches and caches.
-- **Planned (R14):** harden request coalescing so N tabs do not multiply identical recent-window fetches. Do not add `chrome.alarms` unless no-tab durable polling is an explicit product requirement.
-- **Planned (R14):** explicit **Full** history only after user chart action; chart preference migration v2. Recurring polls must use recent windows.
-
----
+The extension requests [per-minute counts and coverage](live-coverage-requirements.md) through its service worker.
 
 ## 3. Backend ↔ extension interaction (the part to get right)
 
@@ -168,57 +120,12 @@ streampulse-backend/
 
 ---
 
-## 5. Database schema
-
-### 5.1 `pulse_bookmarks` (migration 000038) — R10
-
-```sql
-CREATE TABLE pulse_bookmarks (
-  id              TEXT        PRIMARY KEY,             -- ULID
-  user_id         TEXT        NULL,                    -- NULL in local MVP; set when hosted
-  login           TEXT        NOT NULL,
-  stream_id       TEXT        NULL,                    -- analytics stream id (text elsewhere)
-  vod_id          TEXT        NULL,
-  offset_seconds  INTEGER     NOT NULL CHECK (offset_seconds >= 0),  -- canonical anchor
-  label           TEXT        NOT NULL,
-  notes           TEXT        NOT NULL DEFAULT '',
-  score           INTEGER     NULL CHECK (score IS NULL OR (score BETWEEN 0 AND 100)),
-  source          TEXT        NOT NULL DEFAULT 'web' CHECK (source IN ('web','extension')),
-  created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-CREATE INDEX idx_pulse_bookmarks_user_created ON pulse_bookmarks (user_id, created_at DESC);
-CREATE INDEX idx_pulse_bookmarks_stream       ON pulse_bookmarks (stream_id);
-CREATE INDEX idx_pulse_bookmarks_login        ON pulse_bookmarks (login);
-```
-
-- `offset_seconds` is canonical so a bookmark resolves to a VOD deep link once the VOD exists (R10.5), independent of when it was saved live.
-- Forward-only migration (AGENTS rule: never edit applied migrations).
-
-### 5.2 `pulse_stream_recap` (migration 000039, optional cache) — R12
-
-Recap is **derivable** from existing rollups/peaks, but recomputing per request is wasteful. Cache the computed payload on stream end:
-
-```sql
-CREATE TABLE pulse_stream_recap (
-  stream_id   TEXT        PRIMARY KEY,
-  login       TEXT        NOT NULL,
-  payload     JSONB       NOT NULL,        -- top moments, emotes, totals, clip candidates
-  computed_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-```
-
-Built by a worker when a tracked stream transitions live→ended; the read endpoint serves the row, or computes-on-miss and backfills. No raw chat is stored beyond what rollups already keep — privacy stays as-is.
-
----
-
 ## 6. API design
 
-All under the analytics service, behind Caddy. JSON, `snake_case` omitted in favor of the existing camelCase analytics convention.
+The API returns JSON with camelCase fields.
 
 ### 6.1 BFF — `GET /v1/extension/pulse/channels/{login}`
 Single compact payload (see `requirements.md` for the full shape): `isLive`, `tracking`, `streamId`, `vodId`, `currentOffsetSeconds`, `rollups[]`, `lanes{composite,chat,seventv,viewers?,keywords?}`, `peaks[]` (each with `dominantSignal`), `recap` (null while live).
-- **Cached in Redis** 10–15s, keyed `ext:pulse:{login}` (§9). Collapses many pollers into one compute.
 - 404 if non-channel; `tracking:false` + warming state if `< 5` completed rollups (R8.2).
 
 ### 6.2 Health — `GET /v1/extension/health`
@@ -298,24 +205,6 @@ Returns cached payload (top 10 moments, top emotes, biggest chat spike, funniest
 
 ---
 
-## 7. Scaling on hosted production — what else is needed
-
-Today **hosted-production-vps** runs the hosted compose stack (streampulse-backend images): Caddy (internal port behind Cloudflare Tunnel at `api.streampulse.stream`), `analytics` (API) + `analytics-workers` (IRC/rollups/scoring), `postgres`, `redis`, `scraper`, `metadata`, `video`, `emote`. Operator deploy and env live in private **streampulse-ops**. The extension default is already hosted — `https://api.streampulse.stream`. Local dev uses `http://localhost:8081` (streampulse-backend compose). To go **fully public / multi-tenant**, in priority order:
-
-1. **TLS + domain — already done.** `api.streampulse.stream` terminates HTTPS at Cloudflare (Tunnel → internal Caddy). Chrome allows the extension's fetches. *(This requirement was the pre-cutover blocker; it is now resolved.)*
-2. **BFF read caching (cheap, high-leverage).** Redis-cache the BFF payload 10–15s per login so 1,000 viewers of one channel = 1 compute every 15s, not 1,000. Already designed into §6.1.
-3. **Shared tracking pool / fan-out caps.** "Who can track what" (R9.2): a channel tracked by many users must map to **one** IRC join + rollup pipeline, not one per user. Add a tracked-channel registry with refcounts + a global cap and an LRU eviction for idle channels. Protects `analytics-workers` and the scraper from a thundering herd.
-4. **Rate limiting / abuse.** Per-IP and per-device-token limits at Caddy (`rate_limit`) or a Redis token bucket in the BFF. Cap `watch` requests hardest (they create load).
-5. **Connection pooling.** pgbouncer in front of Postgres once concurrent pollers climb; tune `analytics` DB pool. Redis is already shared.
-6. **Horizontal headroom.** The read path (BFF) is stateless + cache-backed → can run N `analytics` API replicas behind Caddy. Keep `analytics-workers` (collector) singletonish per channel (the tracking pool enforces this). This is the natural split the prod overlay already started (`analytics` vs `analytics-workers`).
-7. **Observability.** Reuse the `pulse` profile (Prometheus/Grafana). Add: BFF cache hit ratio, poll RPS, tracked-channel count, `watch` rate, p95 BFF latency, IRC join count. Alert on tracked-channel cap and scraper saturation.
-8. **Data growth.** Bookmarks are tiny. Rollups already exist. Recap cache is one row/stream. Add a retention/janitor job only if bookmark volume ever warrants it.
-9. **Managed dependencies (when one VPS isn't enough).** Move Postgres to managed/replica, Redis to managed, put a real LB in front. Not MVP; note the path so the single-VPS design doesn't paint us into a corner.
-
-**Summary:** hosted default is live — extension points at `https://api.streampulse.stream`. Local dev opt-in is `http://localhost:8081` (streampulse-backend compose). Full public / multi-tenant needs, minimally, **BFF cache + shared tracking pool + rate limits + device auth**; everything else is incremental.
-
----
-
 ## 8. Edge cases & error handling
 
 | Case | Behavior |
@@ -328,7 +217,7 @@ Today **hosted-production-vps** runs the hosted compose stack (streampulse-backe
 | VOD not yet resolved | Bookmark/peak keeps `offsetSeconds`; jump resolves once `vodId` exists (R10.5). |
 | Optional lane unavailable (viewers/keywords) | Lane hidden, not zero-filled (R11.2). |
 | Service worker eviction (MV3) | Re-hydrate poll state + cache from `chrome.storage` on cold start (R5.3). |
-| Duplicate `watch` from many tabs/users | Worker de-dupes per login+TTL; backend tracking pool refcounts (R2.2, §7.3). |
+| Duplicate requests from multiple tabs | The service worker combines requests for the same channel. |
 | Mixed content (hosted http) | Worker validates backend URL is `https` (or localhost) and surfaces a config error instead of silent fetch failure. |
 | CORS preflight | Handled by `httpx.CORS` (204 on OPTIONS). |
 | Stream ends mid-session | Swap to recap header; fetch `/recap`; allow Save Moment on recap rows (R12). |
@@ -339,7 +228,6 @@ Today **hosted-production-vps** runs the hosted compose stack (streampulse-backe
 
 - **Tab-scoped recent polling (R14 landed).** Content scripts own the live poll controller; the service worker brokers fetches, caches, and coalesces via `pulseGetCoordinator`. Default interval remains ~30s with jitter; configurable 15/30/60s (R6.2). WebSockets are a later optimization.
 - **Activation-scoped Full (R14 landed).** After recent data establishes a stable stream/VOD identity, the client may make one full-history request for that activation and switch to Full only after validated data arrives. Failed requests expose an explicit retry. Recurring polling remains recent, and missing coverage stays visible rather than being synthesized. Chart preference migration v2 maps legacy values (including Full) once to `60m`; post-v2 user range selection persists.
-- **Read amplification control.** BFF Redis cache (10–15s TTL keyed by login) plus SW coalescing decouple viewer/tab count from backend compute.
 - **Payload size.** Cap `rollups`/`lanes` to a rolling window (e.g. last 60 completed minutes) so the payload stays a few KB; peaks ≤ 10 (existing gating).
 - **Lanes are precomputed server-side** (normalized 0–100) so the extension does zero scoring math (R11.3).
 - **Render cost.** Shadow DOM + compact lanes; avoid re-render on every poll — diff by `currentOffsetSeconds`.

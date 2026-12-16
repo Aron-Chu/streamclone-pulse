@@ -12,7 +12,7 @@ const metric = (current: number, baseline: number) => ({ state: 'ready' as const
 const comparison = { baselineKind: 'current_stream_measured_average_before_event', eventAt: 0,
   baselineWindow: { start: 0, end: 0, expectedMinutes: 30, measuredMinutes: 30, coveragePct: 100 },
   chat: metric(393, 160), emotes: metric(133, 40),
-  evidence: { ircBound: true, eventRollupAvailable: true, baselineMeasuredMinutes: 30, baselineExpectedMinutes: 30, baselineCoveragePct: 100 } } satisfies LiveWireMomentComparison
+  evidence: { chatAvailable: true, eventRollupAvailable: true, baselineMeasuredMinutes: 30, baselineExpectedMinutes: 30, baselineCoveragePct: 100 } } satisfies LiveWireMomentComparison
 const moment = { key: '["xqc","s1",5400]', login: 'xqc', streamId: 's1', offsetSeconds: 5400, comparison }
 /** 41 measured minutes except one gap, climbing to the moment's 393; `unrecorded` minutes carry no chat count. */
 function minuteData(unrecorded: number[] = []): minuteWindow.MomentMinuteWindow {

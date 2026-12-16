@@ -16,7 +16,7 @@
 | Schema version | Integer; bump invalidates prior grants |
 | Default | Off |
 | Control | Unchecked “Share crash diagnostics” |
-| Disclosure | Purpose, exact field classes, Sentry processor, ~30-day retention target, withdrawal behavior |
+| Disclosure | Purpose, exact field classes, Sentry processor, 90-day retention for extension errors, withdrawal behavior |
 | Scope | Extension crash/diagnostic events only — does **not** enable product analytics |
 
 ## Product-analytics consent (RPR-5)
@@ -27,7 +27,7 @@
 | Schema version | Integer; bump invalidates prior grants |
 | Default | Off |
 | Control | Unchecked “Share anonymous product usage” (wording may vary; must stay accurate) |
-| Disclosure | Purpose, fixed event names only, PostHog processor, six-calendar-month event window with irreversible deletion at the following monthly cleanup, withdrawal |
+| Disclosure | Purpose, fixed event names only, PostHog processor, six calendar months of retention plus up to about two extra months for monthly cleanup and about two more weeks in backups, withdrawal |
 | Scope | Fixed aggregate events only — does **not** enable diagnostics |
 
 ## Support consent (RPR-4)

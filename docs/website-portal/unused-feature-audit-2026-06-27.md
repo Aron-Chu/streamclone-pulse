@@ -309,8 +309,6 @@ Evidence:
 
 Why it matters:
 
-- Public search may have operational side effects if it starts tracking or reserves collector capacity.
-
 Recommendation:
 
 - Make the backend contract explicit: `open channel analytics` either only reads, or explicitly `starts/refreshes watch tracking`.
@@ -328,7 +326,6 @@ Evidence:
 
 Why it can surprise developers:
 
-- Local dev page reaches production data by default when the local hub needs Top-500 fallback.
 - This is useful for demos, but confusing for debugging.
 
 Recommendation:
@@ -497,7 +494,7 @@ Goal: verify the integration before placing it on the site.
 
 Important product rule:
 
-StreamElements should be optional creator-owned enrichment. It should not replace Streamclone chat/emote rollups, Twitch VOD backfill, coverage truth, public Top-500 awareness, or backend Pulse scoring.
+StreamElements should be optional creator-owned enrichment. It should not replace Streamclone chat/emote rollups, Twitch VOD backfill, coverage truth, or backend Pulse scoring.
 
 Research tasks:
 

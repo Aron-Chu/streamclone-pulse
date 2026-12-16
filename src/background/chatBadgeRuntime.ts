@@ -64,7 +64,7 @@ export const chatBadgeList: ChatBadgeList = new ChatBadgeList({
 })
 
 export const chatBadgeOptIn = new ChatBadgeOptIn({
-  confirm: badge => twitchSignIn.confirmForBadge(badge),
+  confirm: (badge, forceVerify) => twitchSignIn.confirmForBadge(badge, forceVerify),
   link: () => twitchSignIn.linkToMembership(),
   unlink: () => twitchSignIn.unlinkTwitch(),
   request: body => supporterAccount.withCredential(token => accountRequest('/v1/billing/badge', body, token)),

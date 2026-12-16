@@ -1,3 +1,5 @@
+import { t } from '../ui/uiText.ts'
+import { usePageLanguage } from '../ui/usePageLanguage.ts'
 import { createRoot } from 'react-dom/client'
 import { useCallback, useEffect, useId, useState, type MouseEvent, type ReactNode } from 'react'
 import { sendBackgroundMessage } from '../content/bridge.ts'
@@ -6,13 +8,13 @@ import { extensionBackendSourceCaption, extensionBackendSourceLabel, resolveExte
 import { installedExtensionVersion } from '../shared/releaseManifest.ts'
 import { DEFAULT_WEB_ANALYTICS_BASE_URL, buildAnalyticsUrl, buildHubAnalyticsUrl, defaultWebAnalyticsBaseUrlForApi } from '../shared/analyticsLinks.ts'
 import { applyAccentTheme } from '../ui/overlayTheme.ts'
-import { replayUrl, type MomentReference } from '../ui/library/model.ts'
+import { replayUrl, vodReplaySecond, type MomentReference } from '../ui/library/model.ts'
 import { rememberMomentArrival } from '../shared/momentArrival.ts'
 import type { PopupHubSnapshot as HubSnapshot } from '../background/hubSnapshot.ts'
 import type { MyMomentsRecent } from '../shared/myMoments.ts'
 import { popupStyles } from './popupStyles.ts'
 import { CrestIcon } from '../ui/CrestIcon.tsx'
-import { SUPPORTER_PRICE_LINE, useCheckoutAvailability } from '../ui/supporterOffer.ts'
+import { PICK_YOUR_LOOK, SUPPORTER_PRICE_LINE, useCheckoutAvailability } from '../ui/supporterOffer.ts'
 import { TWITCH_SIGNIN_STAGE } from '../shared/twitchSignIn.ts'
 import { EmoteTicker, StillEmote } from './EmoteTicker.tsx'
 import { formatAgo, formatMomentOffset } from '@streampulse/pulse-core'
@@ -57,6 +59,7 @@ function plainClick(event: MouseEvent<HTMLAnchorElement>, run: () => void): void
 }
 
 function PopupApp() {
+  usePageLanguage()
   const [backendUrl, setBackendUrl] = useState('')
   const [health, setHealth] = useState<Health>({ state: 'checking' })
   const [view, setView] = useState<PopupTabView | null>(null)
@@ -67,6 +70,7 @@ function PopupApp() {
   const [recent, setRecent] = useState<MyMomentsRecent | null>(null)
   // The tab answered that no Pulse panel can show there (an offline channel without chat).
   const [panelHidden, setPanelHidden] = useState(false)
+  const [tabUnavailable, setTabUnavailable] = useState(false)
 
   // The hub could not be reached and these are older numbers: the popup says so and drops the green.
   const hubAge = hubAgeMinutes(hub)
@@ -154,10 +158,14 @@ function PopupApp() {
     try {
       await chrome.tabs.sendMessage(tabId, { type: 'OPEN_PULSE_SIDEBAR' })
     } catch {
-      // The content script may still be loading; the stored mode opens Pulse when it mounts.
+      // After an extension update an old tab can keep its panel but lose
+      // its listener. Never reload a viewer's video or discard their draft.
+      setTabUnavailable(true)
+      return
     }
+    setTabUnavailable(false)
     // Nothing would open (an offline channel page has no chat to sit beside): keep the
-    // popup and offer the channel on Analytics instead of closing on nothing.
+    // popup and offer the channel in the Hub instead of closing on nothing.
     if (view?.kind === 'channel' && !(await pulsePanelShown(tabId))) {
       setPanelHidden(true)
       return
@@ -169,7 +177,8 @@ function PopupApp() {
   // The note is written before the tab opens: the popup closes with it.
   async function replay(url: string, moment: MomentReference): Promise<void> {
     await rememberMomentArrival({ vodId: moment.vodId, offsetSeconds: moment.offsetSeconds, source: 'popup',
-      login: moment.channel, streamId: moment.streamId, title: moment.title })
+      login: moment.channel, streamId: moment.streamId, title: moment.title,
+      vodSecond: vodReplaySecond(moment), vodOriginDeltaSeconds: moment.vodOriginDeltaSeconds })
     await openUrl(url)
   }
 
@@ -225,13 +234,14 @@ function PopupApp() {
           type="button"
           className="pp-icon pulse-icon-btn"
           data-popup-action="open-settings"
-          aria-label="Open settings"
-          title="Settings"
+          aria-label={t('Open settings')}
+          title={t('Settings')}
           onClick={() => void openSettings()}
         >
           <GearIcon />
         </button>
       </header>
+      {tabUnavailable && <p role="status" className="pp-note">{t('Pulse couldn’t reach this tab. Refresh the Twitch tab after saving any drafts, then try again.')}</p>}
 
       {view?.kind === 'channel' ? (
         <ChannelCard login={view.login} load={channel} avatar={avatar} onOpen={() => void openPulsePanel()} onRetry={() => void loadChannel(view.login)}
@@ -278,25 +288,25 @@ function PopupApp() {
 
       <nav className="pp-links" aria-label="StreamPulse">
         <LinkTile
-          label="My Moments"
-          description="Saves & history"
+          label={t('My Moments')}
+          description={t('Saves & history')}
           icon={<BookmarkIcon />}
           action="open-moments"
           onClick={() => void openSettings('moments')}
         />
         {/* Analytics hub is the shared hub address, like the panel's Hub button: a real link (D2). */}
         <LinkTile
-          label="Analytics Hub"
-          accessibleName="Open analytics hub"
-          description="Stream history"
+          label="Hub"
+          accessibleName={t('Open the Hub')}
+          description={t('Stream history')}
           icon={<ChartIcon />}
           action="open-hub"
           href={buildHubAnalyticsUrl(defaultWebAnalyticsBaseUrlForApi(backendUrl)) ?? `${DEFAULT_WEB_ANALYTICS_BASE_URL}/analytics`}
         />
         {/* Supporter (board supporter-door ★1C, ★3A): the same tile across both columns; its second line follows the state. */}
         <LinkTile
-          label="Supporter"
-          description={supporterLine}
+          label={t('Supporter')}
+          description={t(supporterLine)}
           icon={<CrestIcon size={16} className="pp-crest" />}
           action="open-supporter"
           wide
@@ -310,7 +320,7 @@ function PopupApp() {
           {health.state === 'ok' ? hubAge === null ? 'Connected' : `Numbers are from ${hubAge} min ago` : health.state === 'down' ? 'Can’t reach StreamPulse' : 'Checking connection…'}
         </span>
         {health.state === 'down' ? (
-          <button type="button" className="pp-inline" onClick={() => void checkHealth()}>Retry</button>
+          <button type="button" className="pp-inline" onClick={() => void checkHealth()}>{t('Retry')}</button>
         ) : null}
         {source !== 'hosted' ? <span className="pp-source">{extensionBackendSourceLabel(source)}</span> : null}
         <span className="pp-version">v{installedExtensionVersion()}</span>
@@ -325,7 +335,7 @@ function ChannelCard({ login, load, avatar, onOpen, onRetry, analyticsHref = nul
   avatar: string | null
   onOpen: () => void
   onRetry: () => void
-  /** The channel on Analytics: an offline channel's one-click button, and the way on when the tab said no panel can show. */
+  /** The channel in the Hub: an offline channel's one-click button, and the way on when the tab said no panel can show. */
   analyticsHref?: string | null
   /** The tab said no Pulse panel can show there. */
   noPanel?: boolean
@@ -361,7 +371,7 @@ function ChannelCard({ login, load, avatar, onOpen, onRetry, analyticsHref = nul
       {load.status === 'error' ? (
         <p className="pp-note">
           <strong>Couldn’t load chat activity</strong>
-          The Pulse panel may still have it. <button type="button" className="pp-inline" onClick={onRetry}>Try again</button>
+          The Pulse panel may still have it. <button type="button" className="pp-inline" onClick={onRetry}>{t('Try again')}</button>
         </p>
       ) : notCharted ? (
         <p className="pp-note">
@@ -375,8 +385,8 @@ function ChannelCard({ login, load, avatar, onOpen, onRetry, analyticsHref = nul
       {analyticsHref && (noPanel || (summary && !isLive && !notCharted)) ? <>
         {noPanel ? <p className="pp-note" role="status">The Pulse panel opens beside Twitch chat, and this page has none.</p> : null}
         <a className="pp-primary pulse-primary-btn" data-popup-action="open-analytics" href={analyticsHref} {...NEW_TAB}>
-          {login} on Analytics <ExternalIcon />
-          <span className="pp-sr"> (opens in a new tab)</span>
+          {t('{login} in the Hub').replace('{login}', login)} <ExternalIcon />
+          <span className="pp-sr"> {t('(opens in a new tab)')}</span>
         </a>
       </> : notCharted ? null : <button type="button" className="pp-primary pulse-primary-btn" data-popup-action="open-pulse" onClick={onOpen}>
         Open Pulse panel <ArrowIcon />
@@ -435,12 +445,12 @@ function ChannelPulse({ summary }: { summary: PopupChannelSummary }) {
               ) : null}
             </svg>
             <div className="pp-axis" aria-hidden="true">
-              <span>{summary.isLive ? `${span} min ago` : 'Start'}</span>
-              <span>{summary.isLive ? 'Now' : 'End'}</span>
+              <span>{summary.isLive ? t('{minutes} min ago').replace('{minutes}', String(span)) : t('Start')}</span>
+              <span>{t(summary.isLive ? 'Now' : 'End')}</span>
             </div>
           </>
         ) : (
-          <p className="pp-note">{summary.isLive ? 'Waiting for the first minute of chat.' : 'No chat activity recorded for the last stream.'}</p>
+          <p className="pp-note">{t(summary.isLive ? 'Waiting for the first minute of chat.' : 'No chat activity recorded for the last stream.')}</p>
         )}
       </div>
 
@@ -458,7 +468,7 @@ function ChannelPulse({ summary }: { summary: PopupChannelSummary }) {
               <dd>
                 <StillEmote imageUrl={summary.topEmote.imageUrl} className="pp-emote" />
                 <span>{summary.topEmote.name}</span>
-                <small>{formatCount(summary.topEmote.count)} uses</small>
+                <small>{formatCount(summary.topEmote.count)} {t('uses')}</small>
               </dd>
             </div>
           ) : null}
@@ -473,7 +483,7 @@ function ChannelPulse({ summary }: { summary: PopupChannelSummary }) {
             <span><b>Top moment</b> · {summary.topMoment.label}</span>
             {summary.topMoment.edge ? <>{' '}<span className="pp-edge">{summary.topMoment.edge}</span></> : null}
           </span>{' '}
-          <time>at {summary.topMoment.approximate ? 'about ' : ''}{summary.topMoment.clock}</time>
+          <time>{t('at')} {summary.topMoment.approximate ? 'about ' : ''}{summary.topMoment.clock}</time>
         </p>
       ) : null}
     </>
@@ -507,7 +517,7 @@ function LinkTile({ label, accessibleName, description, icon, action, href, onCl
   const body = <>
     <span className="pp-link-icon" aria-hidden="true">{icon}</span>
     <span className="pp-link-label" id={`${id}-label`}>{label}{external ? <ExternalIcon /> : null}</span>
-    <span className="pp-link-desc" id={`${id}-desc`}>{description}{external ? <span className="pp-sr"> (opens in a new tab)</span> : null}</span>
+    <span className="pp-link-desc" id={`${id}-desc`}>{description}{external ? <span className="pp-sr"> {t('(opens in a new tab)')}</span> : null}</span>
     {wide ? <span className="pp-link-go" aria-hidden="true"><ChevronIcon /></span> : null}
   </>
   return href
@@ -760,18 +770,25 @@ function ChevronIcon() {
 
 /**
  * Supporter's second line (board supporter-door ★1C): Your look for a Supporter, the price once
- * checkout is open to this Twitch account, else the looks to try (★3A). Empty until the worker says
+ * checkout is open to this Twitch account (that ends early access, as on the settings page), Pick
+ * your look during early access, else the looks to try (★3A). Empty until the worker says
  * whether this is a Supporter, and empty when it can't check, so a Supporter is never shown the offer.
  */
 function useSupporterLine(): string {
   const [member, setMember] = useState<boolean | null>(null)
+  // Early access (supporterEarlyAccess.ts): every look is free, so the row offers the looks, not the price.
+  const [early, setEarly] = useState(false)
   const sale = useCheckoutAvailability(TWITCH_SIGNIN_STAGE !== 'off') === 'open'
   useEffect(() => {
     void sendBackgroundMessage({ type: 'SUPPORTER_APPEARANCE' })
-      .then(reply => { if ('type' in reply && reply.type === 'SUPPORTER_APPEARANCE' && !reply.unverified) setMember(reply.perks === true) })
+      .then(reply => {
+        if (!('type' in reply) || reply.type !== 'SUPPORTER_APPEARANCE' || reply.unverified) return
+        setEarly(reply.early === true)
+        setMember(reply.perks === true && reply.early !== true)
+      })
       .catch(() => null)
   }, [])
-  return member === null ? '' : member ? 'Your look' : sale ? SUPPORTER_PRICE_LINE : 'Try the looks'
+  return member === null ? '' : member ? 'Your look' : sale ? SUPPORTER_PRICE_LINE : early ? PICK_YOUR_LOOK : 'Try the looks'
 }
 
 function ExternalIcon() {

@@ -1,7 +1,12 @@
+import { t, uiLanguage } from '../ui/uiText.ts'
+import { canTryLooks } from '../shared/supporterLooksTrial.ts'
+import { useLooksTrial } from './useLooksTrial.ts'
 import { SupporterActionButton } from './SupporterActionButton.tsx'
-import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { FINISH_INTENT_TTL_MS, supporterPerksAllowed, type SupporterEntitlement, type SupporterCosmetics } from '../shared/supporterAccount.ts'
-import { DEFAULT_PULSE_WALLPAPER, setPulseWallpaper, setSupporterLookExtras, type PulseWallpaperFrost, type PulseWallpaperPreference } from '../shared/storage.ts'
+import { DEFAULT_PULSE_WALLPAPER, getSupporterEarlyLook, setPulseWallpaper, setSupporterEarlyFinish, setSupporterLookExtras, type PulseWallpaperFrost, type PulseWallpaperPreference } from '../shared/storage.ts'
+import { SUPPORTER_EARLY_FINISH_KEY, earlyLookOf, supporterEarlyAccess, type EarlyLook } from '../shared/supporterEarlyAccess.ts'
+import { PICK_YOUR_LOOK } from '../ui/supporterOffer.ts'
 import { frostAlpha } from '../ui/panelFrost.ts'
 import {
   LOOK_STYLES,
@@ -15,22 +20,24 @@ import {
   lookStorage,
   sameExtras,
   sameLook,
+  sameWallpaper,
   SUPPORTER_MOTIONS,
   type SupporterLook,
-  type LookStyle,
   type SupporterLookExtras,
+  type SupporterMotion,
 } from '../shared/supporterLook.ts'
 import type { SupporterTenure } from '../shared/supporterPaint.ts'
 import { finishVars } from '../supporter/kit.ts'
 import { PulseSectionCard } from '../ui/PulseSectionCard.tsx'
 import { SUPPORTER_FINISH_OPTIONS } from '../ui/supporterFinish.ts'
-import { PulseBannerBackdrop, PulseBannerLoadError, usePulseBanner } from '../ui/PulseBanner.tsx'
+import { PulseBannerLoadError, usePulseBanner } from '../ui/PulseBanner.tsx'
 import { usePulseWallpaper } from '../ui/PulseWallpaper.tsx'
 import type { CardStage } from './SupporterCard.tsx'
 import { SupporterLock } from './SupporterCardTag.tsx'
 import { SupporterLookPreview } from './SupporterLookPreview.tsx'
 import { SupporterMotionField, useSavedLooks, useSupporterPaintStyle } from './SupporterPaintStyleFields.tsx'
-import { NoSavedEmotes, PaintFollowsRow, SupporterWallpaperLibrary, WALLPAPER_COUNT, WallpaperCanvas, usePaintFollows, wallpaperRecipe } from './SupporterWallpaperField.tsx'
+import { SupporterIslandsField, TransparencyNote } from './SupporterIslandsField.tsx'
+import { NoSavedEmotes, PaintFollowsRow, SupporterWallpaperLibrary, wallpaperCount, WallpaperCanvas, usePaintFollows, wallpaperRecipe } from './SupporterWallpaperField.tsx'
 import { PillRange } from './PillRange.tsx'
 
 /** The Trying line's second line (A1, 30 Nov), word for word from the board. */
@@ -40,53 +47,57 @@ type Finish = SupporterCosmetics['finish']
 /**
  * Where anyone who isn't a Supporter starts, and what Reset brings back (A,
  * 1 Dec): the board's banner, Swirling stars behind the sample in Glass, the
- * Paint it looks best in, with Emote rain, which stays a Supporter look.
+ * Paint it looks best in, with Afterglow (Emote rain's drawn faces went on 8 Dec).
  */
-const START_LOOK: SupporterLook = { ...SAMPLE_LOOK, finish: 'glass', style: 'rain' }
+const START_LOOK: SupporterLook = { ...SAMPLE_LOOK, finish: 'glass', style: 'afterglow' }
 const START_EXTRAS: SupporterLookExtras = { motion: START_LOOK.motion, backdrop: START_LOOK.backdrop, intensity: START_LOOK.intensity, style: START_LOOK.style }
 // The banner's wallpaper, its cards shaded 78% as on the board (A, 1 Dec).
 const START_WALLPAPER: PulseWallpaperPreference = { ...DEFAULT_PULSE_WALLPAPER, key: 'swirl', scrim: 78 }
 /** The banner's one button while Supporter isn't on sale (A, 1 Dec). */
 export const TRY_THE_LOOKS = 'Try the looks'
-/** The backdrop's styles as Quick settings lists them, then Off. */
-const STYLE_CHOICES = [...LOOK_STYLES, { value: 'off', label: 'Off' }] as const
-// What each style does, under its name on its tile (S1, 29 Nov).
-const STYLE_HINTS: Record<typeof STYLE_CHOICES[number]['value'], string> = {
-  afterglow: 'A line of light that answers chat',
-  rain: 'Pulse faces float down behind the title',
-  drift: 'Pulse marks behind the title',
-  off: 'No backdrop',
+/** A look that needs Supporter: any paint, backdrop or wallpaper. Quiet, the free theme with none, does not. */
+const supporterOnly = (look: SupporterLook) => look.finish !== null || look.backdrop || Boolean(look.wallpaper?.key)
+/** The early-access paint as saved in this profile, followed as it changes; undefined until read, or while `enabled` is false. */
+function useEarlyLook(enabled: boolean): EarlyLook | undefined {
+  const [value, setValue] = useState<EarlyLook>()
+  useEffect(() => {
+    if (!enabled) { setValue(undefined); return }
+    let live = true
+    let changed = false
+    // A read that fails is treated as nothing equipped yet, so the controls never stay paused.
+    void getSupporterEarlyLook().then(look => { if (live && !changed) setValue(look) }, () => { if (live && !changed) setValue({ finish: null, equipped: false }) })
+    const storage = globalThis.chrome?.storage?.onChanged
+    const listener = (items: Record<string, chrome.storage.StorageChange>, area: string) => {
+      if (area !== 'sync' || !(SUPPORTER_EARLY_FINISH_KEY in items)) return
+      changed = true
+      const next = items[SUPPORTER_EARLY_FINISH_KEY]
+      setValue(earlyLookOf({ [SUPPORTER_EARLY_FINISH_KEY]: next.newValue }))
+    }
+    storage?.addListener(listener)
+    return () => { live = false; storage?.removeListener(listener) }
+  }, [enabled])
+  return enabled ? value : undefined
 }
-/** The library's tabs (S1, 29 Nov): Wallpaper first, as on the board. */
-const LIBRARY_TABS = [
-  { id: 'wallpaper', label: 'Wallpaper' },
-  { id: 'look', label: 'Look & paint' },
-  { id: 'style', label: 'Header style' },
-] as const
-type LibraryTab = typeof LIBRARY_TABS[number]['id']
-/** A look that needs Supporter: any paint or backdrop. Quiet, the free theme with no backdrop, does not. */
-const supporterOnly = (look: SupporterLook) => look.finish !== null || look.backdrop
-/** Two wallpaper settings that look the same: with none worn, its pattern and shade do not matter. */
-const sameWallpaper = (a: PulseWallpaperPreference, b: PulseWallpaperPreference) => a.key === b.key && (a.key === null || (a.seed === b.seed && a.scrim === b.scrim && (a.frost ?? 'adapt') === (b.frost ?? 'adapt') && !a.still === !b.still))
 
 /**
  * The "Your look" studio, in one column (A, 1 Dec): the banner is the
  * sample. The wallpaper being tried fills the Supporter banner and the small
- * panel at its right wears the look being tried (paint, motion and header
- * style), so every click shows at once and nothing saves until the look is
+ * panel at its right wears the paint and motion being tried. Nothing saves until the look is
  * equipped. Anyone who isn't a Supporter starts on the board's look
- * (START_LOOK). Under it one library at full width in three tabs: Wallpaper, Look &
- * paint (looks as tiles, then Paint and Motion as rows, then Paint follows the
- * wallpaper) and Header style, which
- * offers what Quick settings offers: Afterglow, Emote rain, Drift or Off.
+ * (START_LOOK). Under it Looks is one page, no tabs (wallpaper rehaul, 11 Dec):
+ * Your looks (tiles, each drawing its own wallpaper in its paint, which also
+ * picks the Paint since the Paint row went on 10 Dec), Wallpaper (six
+ * families, then their styles), Motion (Still, Calm or Lively, for the title
+ * and a wallpaper that moves), Islands (Solid or Glass, saved at once as in
+ * Settings › Panel, with Card darkness over a wallpaper), Header light for members and Paint follows the wallpaper.
  * While Supporter is not yours, each Supporter look wears a lock; the lock is a
- * mark, not a wall, and any look still tries on click. The wallpaper is a still
- * picture behind the panel, drawn in the Paint being tried; it is not part of
- * saved looks or a choice made before Supporter starts, and Equip look keeps
- * it with the rest. Looks offers ready-made starters and, for Supporters,
- * up to four saved looks. The crest is earned, shown under every paint and
- * never chosen. The preview draws with the overlay's own paint, crest and
- * backdrop styles, so nothing promises a look the extension does not render.
+ * mark, not a wall, and any look still tries on click. A look holds its
+ * wallpaper (call 7 ★B): choosing one tries both, Save look keeps both, and a
+ * look saved before then keeps the wallpaper being tried. The wallpaper is not
+ * part of a choice made before Supporter starts, and Equip look keeps it with
+ * the rest. Looks offers ready-made starters and, for Supporters, up to four
+ * saved looks. The crest is earned, shown under every paint and
+ * never chosen. The preview draws with the overlay's own paint and crest.
  *
  * A Supporter's Equip look saves the paint to the server (when it changed),
  * then the motion and backdrop to this browser profile in one write; what is
@@ -97,12 +108,15 @@ const sameWallpaper = (a: PulseWallpaperPreference, b: PulseWallpaperPreference)
  * untouched until it is applied. Anywhere the card is not on sale nothing new
  * is saved.
  *
- * While a non-Supporter tries something here (a wallpaper, look, paint or header
- * style other than the one they started on), one Trying line sits under the
+ * While a non-Supporter tries a wallpaper, look or motion, one Trying line sits under the
  * banner (A1, 30 Nov): what is being tried, "Only here. Your Twitch panel
  * doesn't change.", and Reset, which puts all three back. Nothing here reaches
  * the Twitch panel: the hour-long try-on there is gone. Supporters never see
  * the line: Equip look keeps what they try.
+ *
+ * During early access (supporterEarlyAccess.ts) everyone equips as a Supporter
+ * does, except that the paint is saved in this profile instead of on the
+ * server. A first visit starts on the board's look, ready to equip.
  */
 export function SupporterCosmeticControls({ entitlement, unavailable = false, onSale = false, tenure, onSaved, card }: {
   entitlement: SupporterEntitlement | null
@@ -142,19 +156,32 @@ export function SupporterCosmeticControls({ entitlement, unavailable = false, on
   // The motion and backdrop saved with that choice (absent on a choice saved before they were).
   const [intentLook, setIntentLook] = useState<SupporterLookExtras | null>(null)
   const [intentBusy, setIntentBusy] = useState(false)
-  const allowed = supporterPerksAllowed(entitlement)
+  const member = supporterPerksAllowed(entitlement)
+  // Early access (supporterEarlyAccess.ts): anyone else equips too. The paint
+  // is kept in this profile, never sent to the server, and an open checkout ends it.
+  const earlyPreview = !onSale && supporterEarlyAccess(entitlement)
+  const trial = useLooksTrial(!earlyPreview && !onSale && canTryLooks(entitlement))
+  const trialActive = !!trial.until && trial.until > Date.now()
+  const earlyOn = earlyPreview || trialActive
+  const earlyLook = useEarlyLook(earlyOn)
+  const early = earlyOn && earlyLook !== undefined
+  const allowed = member || early
   const entitlementState = entitlement?.state
   const entitlementStatus = entitlement?.state === 'ready' ? entitlement.status : undefined
-  const cosmetics = entitlement?.state === 'ready' ? entitlement.cosmetics : undefined
+  const cosmetics: SupporterCosmetics | undefined = early
+    ? { enabled: earlyLook.finish !== null, finish: earlyLook.finish ?? 'glass' }
+    : entitlement?.state === 'ready' ? entitlement.cosmetics : undefined
+  // A first early-access visit starts on the board's look, ready to equip (supporter-lightbar §4, 9 Dec).
+  const earlyFresh = early && !earlyLook.equipped
   // Loading, or a background read that could not confirm the last status: the
   // controls pause rather than switching to the pre-purchase mode, and the
-  // user's selection is kept.
-  const unknown = entitlement === null
+  // user's selection is kept. Early access waits for its saved paint too.
+  const unknown = entitlement === null || (earlyOn && earlyLook === undefined)
   // Settings re-read membership by themselves now (after a purchase, a save or
   // a signal), so only a change to access or the applied finish may replace an
   // unsaved selection; a refreshed date, a support count or a brief unknown
   // read must not.
-  const appliedKey = unknown ? null : JSON.stringify([entitlementState, entitlementStatus, allowed, cosmetics?.enabled ?? null, cosmetics?.finish ?? null])
+  const appliedKey = unknown ? null : JSON.stringify([entitlementState, entitlementStatus, allowed, early, earlyFresh, cosmetics?.enabled ?? null, cosmetics?.finish ?? null])
   const lastAppliedKey = useRef<string | null>(null)
   // Access as last confirmed. A read that could not confirm it (the unknown
   // gap of a quiet re-check that failed and recovered) is not a change, so a
@@ -188,9 +215,9 @@ export function SupporterCosmeticControls({ entitlement, unavailable = false, on
     // The first answer keeps what the person chose while it was pending; after
     // that, a change to access or the applied finish replaces the draft.
     // Without perks the try-on starts on the board's look (START_LOOK).
-    if (!(firstAnswer && chosenWhileChecking.current)) setFinish(allowed ? activeFinish : START_LOOK.finish)
-    setExtrasDraft(null)
-    setWallpaperDraft(null)
+    if (!(firstAnswer && chosenWhileChecking.current)) setFinish(allowed && !earlyFresh ? activeFinish : START_LOOK.finish)
+    setExtrasDraft(earlyFresh ? START_EXTRAS : null)
+    setWallpaperDraft(earlyFresh ? START_WALLPAPER : null)
     setNotice('')
   }, [appliedKey])
   // A save in flight belongs to this view only.
@@ -252,12 +279,14 @@ export function SupporterCosmeticControls({ entitlement, unavailable = false, on
   const stored = lookExtras(paint.style, banner.value)
   const base = allowed ? stored : intent ? intentLook ?? stored : START_EXTRAS
   const extras = extrasDraft ?? base
-  const look: SupporterLook = { finish, ...extras }
   const extrasChanged = !sameExtras(extras, base)
   // Until membership is known no wallpaper is presumed: a Supporter's own comes from storage.
   const wallpaperBase = allowed ? storedWallpaper : unknown ? DEFAULT_PULSE_WALLPAPER : START_WALLPAPER
   const wallpaper = wallpaperDraft ?? wallpaperBase
   const wallpaperChanged = !sameWallpaper(wallpaper, wallpaperBase)
+  // The look being tried holds its wallpaper (call 7 ★B, 11 Dec).
+  const look: SupporterLook = { finish, ...extras, wallpaper }
+  const wornWallpaper = wallpaperRecipe(wallpaper.key)
   const dirty = finish !== appliedFinish || extrasChanged || wallpaperChanged
   // What a non-Supporter started on, and what Reset brings back: the saved choice, or the board's look.
   const startFinish = intent ?? START_LOOK.finish
@@ -268,12 +297,12 @@ export function SupporterCosmeticControls({ entitlement, unavailable = false, on
   useEffect(() => {
     if (allowed || intent) setExtrasDraft(draft => draft && sameExtras(draft, base) ? null : draft)
   }, [baseKey, allowed, intent])
-  const wallpaperBaseKey = `${wallpaperBase.key ?? ''}|${wallpaperBase.seed}|${wallpaperBase.scrim}|${wallpaperBase.frost ?? ''}|${wallpaperBase.still ? 'still' : ''}`
+  const wallpaperBaseKey = `${wallpaperBase.key ?? ''}|${wallpaperBase.seed}|${wallpaperBase.scrim}|${wallpaperBase.frost ?? ''}|${wallpaperBase.still ? 'still' : ''}|${wallpaperBase.winter ? 'winter' : ''}`
   useEffect(() => {
     setWallpaperDraft(draft => draft && sameWallpaper(draft, wallpaperBase) ? null : draft)
   }, [wallpaperBaseKey])
 
-  // The sample's cards frost over its wallpaper as the panel's do (panelFrost.ts): Shade is the floor, Frost picks Adapts or Steady.
+  // The sample's cards frost over its wallpaper as the panel's do (panelFrost.ts): Card darkness is the floor; a Steady saved earlier still holds.
   const [sampleStage, setSampleStage] = useState<HTMLDivElement | null>(null)
   const [samplePaint, setSamplePaint] = useState<{ canvas: HTMLCanvasElement | null; count: number }>({ canvas: null, count: 0 })
   const onSamplePaint = useCallback((canvas: HTMLCanvasElement) => setSamplePaint(last => ({ canvas, count: last.count + 1 })), [])
@@ -281,34 +310,24 @@ export function SupporterCosmeticControls({ entitlement, unavailable = false, on
   // Play sample: the stage's Moving wallpaper plays its sample pace again.
   const [samplePlays, setSamplePlays] = useState(0)
   const playSample = useCallback(() => setSamplePlays(count => count + 1), [])
+  // Hold to see glass (call 4 ★B): the sample's islands show glass while it is held.
+  const [peekGlass, setPeekGlass] = useState(false)
 
   const studio = useRef<HTMLDivElement>(null)
   const equipButton = useRef<HTMLButtonElement>(null)
   const revertButton = useRef<HTMLButtonElement>(null)
   const focusLookAfterSave = useRef(false)
+  /** The look tile to land on: the one being tried, else the first. */
+  const lookInput = () => studio.current?.querySelector<HTMLInputElement>('input[name="supporter-look"]:checked')
+    ?? studio.current?.querySelector<HTMLInputElement>('input[name="supporter-look"]')
   // The Equip and Revert buttons leave once the draft is saved or dropped:
-  // focus moves to the look now worn instead of the page. :scope keeps the
-  // match inside the studio: the Settings page around it is a tabpanel too.
+  // focus moves to the look now worn (or the first look) instead of the page.
   useEffect(() => {
     if (!busy && !dirty && focusLookAfterSave.current) {
       focusLookAfterSave.current = false
-      studio.current?.querySelector<HTMLInputElement>(':scope > [role="tabpanel"]:not([hidden]) input:checked')?.focus()
+      lookInput()?.focus()
     }
   }, [busy, dirty])
-  const [tab, setTab] = useState<LibraryTab>('wallpaper')
-  const tabIds = useId()
-  const tabButtons = useRef<Array<HTMLButtonElement | null>>([])
-  /** Arrow keys, Home and End move along the tabs and open the one they reach, as My Moments' tabs do. */
-  function tabKey(index: number, event: KeyboardEvent<HTMLButtonElement>) {
-    const last = LIBRARY_TABS.length - 1
-    const next = event.key === 'ArrowRight' ? (index === last ? 0 : index + 1)
-      : event.key === 'ArrowLeft' ? (index === 0 ? last : index - 1)
-        : event.key === 'Home' ? 0 : event.key === 'End' ? last : null
-    if (next === null) return
-    event.preventDefault()
-    setTab(LIBRARY_TABS[next].id)
-    tabButtons.current[next]?.focus()
-  }
 
   // The paint a wallpaper pick set (Paint follows the wallpaper). The Trying bar counts it as part of
   // that wallpaper until a paint or look is picked by hand.
@@ -335,34 +354,56 @@ export function SupporterCosmeticControls({ entitlement, unavailable = false, on
     setNotice('')
   }
   function chooseLook(next: SupporterLook) {
-    const { finish: nextFinish, ...nextExtras } = next
+    const { finish: nextFinish, wallpaper: nextWallpaper, ...nextExtras } = next
     selectFinish(nextFinish)
     // An older saved look names no style: it keeps the style the backdrop has now.
     const kept = nextExtras.backdrop && !nextExtras.style && extras.backdrop ? extras.style : undefined
     setExtras(kept ? { ...nextExtras, style: kept } : nextExtras)
+    // A look holds its wallpaper (call 7 ★B); one saved before then keeps the wallpaper being tried.
+    if (nextWallpaper) chooseWallpaper(nextWallpaper)
   }
-  /** Off turns the backdrop off; a style turns it on in that style. */
-  function chooseStyle(value: LookStyle | 'off') {
-    if (value === 'off') setExtras({ motion: extras.motion, backdrop: false, intensity: extras.intensity })
-    else setExtras({ ...extras, backdrop: true, style: value })
+  /**
+   * Motion (call 5 ★B): the title's motion, and for a wallpaper that moves its
+   * own still frame with Still, or following chat with Calm or Lively.
+   */
+  function chooseMotion(motion: SupporterMotion) {
+    setExtras({ ...extras, motion })
+    if (!wornWallpaper?.moving) return
+    const { still: _still, ...moving } = wallpaper
+    chooseWallpaper(motion === 'still' ? { ...moving, still: true } : moving)
   }
-  const styleValue: LookStyle | 'off' = extras.backdrop ? extras.style ?? 'afterglow' : 'off'
+  /** Card darkness (call 3 ★B): the wallpaper's card shade, tried with the rest. */
+  function chooseShade(scrim: number) {
+    chooseWallpaper({ ...wallpaper, scrim })
+  }
+  /** Let them adapt: drops a Steady saved before Islands was one row. */
+  function adaptIslands() {
+    const { frost: _frost, ...adapting } = wallpaper
+    chooseWallpaper(adapting)
+  }
   function chooseWallpaper(next: PulseWallpaperPreference) {
     if (unknown) return
     setWallpaperDraft(next)
     setNotice('')
   }
   async function equip() {
-    if (!allowed || pending.current || !dirty || !banner.ready) return
+    if (!allowed || pending.current || !dirty || !banner.ready || (early && !earlyPreview && (!trial.until || Date.now() >= trial.until))) return
     const current = generation.current
-    const finishChanged = finish !== appliedFinish
+    // Early access saves the paint in this profile only; its first equip records even Default paint.
+    const finishChanged = finish !== appliedFinish || earlyFresh
     const cosmetics: SupporterCosmetics = { enabled: finish !== null, finish: finish ?? 'glass' }
     let finishSaved = !finishChanged
     pending.current = true
     setBusy(true)
     setNotice('')
     try {
-      if (finishChanged) {
+      if (finishChanged && early) {
+        savedCosmetics.current = cosmetics
+        await setSupporterEarlyFinish(finish)
+        if (current !== generation.current) return
+        finishSaved = true
+        setAppliedFinish(finish)
+      } else if (finishChanged) {
         // Expect our own acknowledgment before asking, so a refresh it causes is recognised.
         savedCosmetics.current = cosmetics
         const response = await chrome.runtime.sendMessage({ type: 'SUPPORTER_COSMETICS', ...cosmetics })
@@ -383,7 +424,8 @@ export function SupporterCosmeticControls({ entitlement, unavailable = false, on
       if (current !== generation.current) return
       focusLookAfterSave.current = document.activeElement === equipButton.current
       const wornWallpaper = wallpaperRecipe(wallpaper.key)
-      setNotice(`Equipped: ${lookName(look)}${wornWallpaper ? ` · ${wornWallpaper.name} wallpaper` : ''}.`)
+      // A starter in its own wallpaper is named alone.
+      setNotice(`${t('Equipped')}: ${lookName(look)}${wornWallpaper && !starterName(look) ? ` · ${wornWallpaper.name} wallpaper` : ''}.`)
     } catch {
       if (current === generation.current) {
         if (!finishSaved) savedCosmetics.current = null
@@ -399,11 +441,11 @@ export function SupporterCosmeticControls({ entitlement, unavailable = false, on
       }
     }
   }
-  /** Try the looks (A, 1 Dec): the library comes to the top and its open tab takes focus. */
+  /** Try the looks (A, 1 Dec): Looks comes to the top and its look tiles take focus. */
   const libraryHead = useRef<HTMLDivElement>(null)
   function tryLooks() {
     libraryHead.current?.scrollIntoView({ block: 'start' })
-    tabButtons.current[LIBRARY_TABS.findIndex(item => item.id === tab)]?.focus({ preventScroll: true })
+    lookInput()?.focus({ preventScroll: true })
   }
   /** Reset (the Trying line): wallpaper, look and header style back to the start. */
   function reset() {
@@ -412,8 +454,8 @@ export function SupporterCosmeticControls({ entitlement, unavailable = false, on
     setExtrasDraft(null)
     setWallpaperDraft(null)
     setNotice('')
-    // The line leaves with its button: focus goes to the open tab of Looks.
-    tabButtons.current[LIBRARY_TABS.findIndex(item => item.id === tab)]?.focus()
+    // The line leaves with its button: focus goes to the look tiles.
+    lookInput()?.focus()
   }
   function revert() {
     if (busy) return
@@ -432,13 +474,13 @@ export function SupporterCosmeticControls({ entitlement, unavailable = false, on
     if (!canSave || shelfFull) return
     try {
       await saved.write([...saved.looks, look])
-      setNotice(`Saved ${lookName(look)} to your looks.`)
+      setNotice(`Saved ${lookLabel(look)} to your looks.`)
     } catch {
       setNotice("Could not save that look. Try again.")
     }
   }
   async function removeLook(item: SupporterLook) {
-    const name = lookName(item)
+    const name = lookLabel(item)
     try {
       await saved.write(saved.looks.filter(existing => !sameLook(existing, item)))
       setNotice(`Removed ${name} from your looks.`)
@@ -448,11 +490,14 @@ export function SupporterCosmeticControls({ entitlement, unavailable = false, on
     }
   }
 
-  /** A Supporter's paint chips: the one in use, and the one being tried. */
-  const chip = (id: Finish | null) => !allowed ? null : <>
-    {id === appliedFinish ? <small data-chip="equipped"> · Equipped</small> : null}
-    {id === finish && finish !== appliedFinish ? <span className="pulse-supporter-tile-chip" data-chip="previewing">Previewing</span> : null}
-  </>
+  /** A Supporter's look chips, on the Look tiles: the look in use, and the one being tried. */
+  const equippedLook: SupporterLook = { finish: appliedFinish, ...base, wallpaper: wallpaperBase }
+  const chip = (tile: SupporterLook) => !allowed ? null
+    : sameLook(tile, equippedLook) ? <span data-chip="equipped"> · {t('Equipped')}</span>
+    : sameLook(tile, look) ? <span className="pulse-supporter-tile-chip" data-chip="previewing">{t('Previewing')}</span>
+    : null
+  // A look in use that no tile shows is named under the tiles instead (Aron, 10 Dec).
+  const equippedOffTiles = allowed && !unknown && ![...STARTER_LOOKS.map(option => option.look), ...saved.looks].some(tile => sameLook(tile, equippedLook))
   // The preview draws exactly what equipping would store.
   const preview = lookStorage(extras, paint.style, banner.value)
   // The preview wears a Supporter's own look, the sample, or a look being tried; unlabelled while membership is unknown.
@@ -460,13 +505,13 @@ export function SupporterCosmeticControls({ entitlement, unavailable = false, on
 
   let action: ReactNode = null
   if (unknown) {
-    action = <span className="pulse-supporter-detail">{unavailable ? 'Supporter status unavailable' : 'Checking Supporter status…'}</span>
+    action = <span className="pulse-supporter-detail">{t(unavailable ? 'Supporter status unavailable' : 'Checking Supporter status…')}</span>
   } else if (allowed) {
     action = dirty || busy ? <>
       <SupporterActionButton ref={equipButton} type="button" disabled={busy || !banner.ready} aria-busy={busy} onClick={() => void equip()}>
-        {busy ? 'Saving...' : 'Equip look'}
+        {t(busy ? 'Saving...' : 'Equip look')}
       </SupporterActionButton>
-      <SupporterActionButton ref={revertButton} type="button" disabled={busy} onClick={revert}>Revert</SupporterActionButton>
+      <SupporterActionButton ref={revertButton} type="button" disabled={busy} onClick={revert}>{t('Revert')}</SupporterActionButton>
     </> : null
   } else if (!tryOnly) {
     const chosen = finish !== null && finish === intent && !extrasChanged
@@ -476,14 +521,18 @@ export function SupporterCosmeticControls({ entitlement, unavailable = false, on
       {offer ? <SupporterActionButton type="button" disabled={intentBusy} aria-busy={intentBusy} onClick={() => void chooseForLater(finish)}>
         {intentBusy ? 'Saving...' : 'Use this look when Supporter starts'}
       </SupporterActionButton> : null}
-      {intent ? <SupporterActionButton aria-busy={intentBusy || undefined} type="button" disabled={intentBusy} onClick={() => void chooseForLater(null)}>Clear choice</SupporterActionButton> : null}
+      {intent ? <SupporterActionButton aria-busy={intentBusy || undefined} type="button" disabled={intentBusy} onClick={() => void chooseForLater(null)}>{t('Clear choice')}</SupporterActionButton> : null}
     </> : null
   }
 
   const locked = !allowed && !unknown
-  const lock = locked ? <SupporterLock /> : null
   const title = banner.value.title || 'StreamPulse'
-  const wornWallpaper = wallpaperRecipe(wallpaper.key)
+  // Each look tile draws its own wallpaper in its own paint (call 7 ★B, 11 Dec); a look saved before then draws the one being tried.
+  const skyOf = (tile: SupporterLook): TileSky | null => {
+    const worn = tile.wallpaper ?? wallpaper
+    const recipe = wallpaperRecipe(worn.key)
+    return recipe ? { recipe, seed: worn.seed, winter: worn.winter === true, moving: recipe.moving && !worn.still } : null
+  }
   // The Trying line: only for someone who is not a Supporter, while they try something.
   const trying = locked && tryingHere
   // It names only what is being tried, by its own label: the wallpaper, the
@@ -497,84 +546,108 @@ export function SupporterCosmeticControls({ entitlement, unavailable = false, on
   const finishTried = finish !== startFinish && !paintFromWallpaper
   const motionTried = extras.motion !== base.motion
   const styleTried = extras.backdrop !== base.backdrop || (extras.backdrop && (extras.intensity !== base.intensity || (extras.style ?? 'afterglow') !== (base.style ?? 'afterglow')))
-  const starterTried = finishTried || motionTried ? starterName(look) : undefined
-  const styleLabel = STYLE_CHOICES.find(option => option.value === styleValue)?.label ?? 'Afterglow'
+  // The wallpaper as picked: its still frame alone is Motion's, named there.
+  const wallpaperPicked = wallpaperChanged && !sameWallpaper({ ...wallpaper, still: wallpaperBase.still }, wallpaperBase)
+  // A starter in its own wallpaper is named alone; over another wallpaper, after that wallpaper.
+  const starterWhole = finishTried || motionTried || wallpaperPicked ? starterName(look) : undefined
+  const starterTried = starterWhole ?? (finishTried || motionTried ? starterName({ finish, ...extras }) : undefined)
+  const styleLabel = LOOK_STYLES.find(option => option.value === extras.style)?.label ?? 'Afterglow'
   const tried = [
-    wallpaperChanged ? wornWallpaper?.name ?? 'Wallpaper off' : null,
+    !starterWhole && wallpaperPicked ? wornWallpaper?.name ?? 'Wallpaper off' : null,
     starterTried,
     !starterTried && finishTried ? SUPPORTER_FINISH_OPTIONS.find(option => option.id === finish)?.label ?? 'Default paint' : null,
-    !starterTried && motionTried ? `${SUPPORTER_MOTIONS.find(option => option.id === extras.motion)?.label ?? 'Shimmer'} motion` : null,
-    !starterTried && styleTried ? (extras.backdrop ? `${styleLabel} header${extras.intensity !== base.intensity ? ` ${extras.intensity}%` : ''}` : 'Header style off') : null,
+    !starterTried && motionTried ? `${SUPPORTER_MOTIONS.find(option => option.id === extras.motion)?.label ?? 'Calm'} motion` : null,
+    !starterTried && styleTried ? (extras.backdrop ? `${styleLabel} header${extras.intensity !== base.intensity ? ` ${extras.intensity}%` : ''}` : t('Header light off')) : null,
   ].filter(Boolean)
-  const tryingName = `Trying ${tried.length ? tried.join(' · ') : 'a look'}`
+  const tryingName = `${t('Trying')} ${tried.length ? tried.join(' · ') : t('a look')}`
 
   // The banner is the sample (A, 1 Dec): the wallpaper being tried behind it, and
-  // at its right the small panel in the look being tried, with Replay a spike
+  // at its right the small panel in the look being tried (no header light since 9 Dec),
   // and what it shows; the Trying line under the banner.
   const nowName = starterName(look) ?? SUPPORTER_FINISH_OPTIONS.find(option => option.id === finish)?.label ?? 'Default paint'
-  const stageArt = wornWallpaper ? <div role="img" aria-label={`Preview of your Pulse panel over the ${wornWallpaper.name} wallpaper, its cards shaded at least ${wallpaper.scrim}%`}>
-    <WallpaperCanvas className="pulse-supporter-stage-wallpaper" recipe={wornWallpaper} paint={finish ?? 'none'} seed={wallpaper.seed} onPaint={onSamplePaint} play={wornWallpaper.moving && !wallpaper.still ? samplePlays : undefined} />
+  const stageArt = wornWallpaper ? <div role="img" aria-label={`Preview of your Pulse panel over the ${wornWallpaper.name} wallpaper, its islands shaded at least ${wallpaper.scrim}%`}>
+    <WallpaperCanvas className="pulse-supporter-stage-wallpaper" recipe={wornWallpaper} paint={finish ?? 'none'} seed={wallpaper.seed} onPaint={onSamplePaint} play={wornWallpaper.moving && !wallpaper.still ? samplePlays : undefined} winter={wallpaper.winter === true} />
   </div> : null
-  const stagePanel = <div ref={setSampleStage} className="pulse-supporter-sample-stage" data-supporter-sample data-frost={wallpaper.frost ?? 'adapt'}>
+  const stagePanel = <div ref={setSampleStage} className="pulse-supporter-sample-stage" data-supporter-sample data-frost={wallpaper.frost ?? 'adapt'} data-peek-glass={peekGlass ? '' : undefined}>
     <SupporterLookPreview
       finish={finish}
       paint={preview.paint}
       tenure={tenure}
-      banner={preview.banner}
       name={starterName(look)}
       shown={shown}
-      now={<span className="pulse-supporter-stage-now">Showing {wornWallpaper ? <><b>{wornWallpaper.name}</b> · </> : null}{nowName}</span>}
+      now={<span className="pulse-supporter-stage-now">{t('Showing')} {wornWallpaper ? <><b>{wornWallpaper.name}</b> · </> : null}{nowName}</span>}
     />
     <NoSavedEmotes recipe={wornWallpaper} line />
   </div>
+  // Preserve the preview button's identity and position when storage resolves.
+  // Otherwise React can turn the focused Preview node into Start trial, so
+  // the next Enter would claim a trial without an explicit choice.
+  const previewButton = (primary: boolean, pick: boolean) =>
+    <button key="preview" type="button" className={primary ? 'pulse-journey-primary' : 'pulse-secondary-btn'} onClick={tryLooks}>{t(pick ? PICK_YOUR_LOOK : TRY_THE_LOOKS)}</button>
   const stage: CardStage = {
     art: stageArt,
     panel: stagePanel,
     wallpaper: wornWallpaper?.key,
     style: { '--pulse-scrim': wallpaper.scrim / 100 } as CSSProperties,
-    cta: locked && tryOnly ? <button type="button" className="pulse-journey-primary" onClick={tryLooks}>{TRY_THE_LOOKS}</button> : undefined,
+    cta: early || (locked && tryOnly) ? previewButton(true, early) : undefined,
+    // The card's words follow access, not the stored look's read, so the not-on-sale line never shows first.
+    early: earlyPreview,
+    trial: trial.until !== undefined || trial.failed ? <>
+      <p role="status" className="pulse-supporter-stage-status" data-looks-trial={trial.failed ? 'error' : trialActive ? 'active' : trial.until === 0 ? 'ended' : 'available'}>
+        {trial.failed ? t('Could not confirm your trial. Reopen Supporter and try again.')
+          : trialActive ? <>{t('Looks trial ends')} <time dateTime={new Date(trial.until!).toISOString()}>{new Date(trial.until!).toLocaleString(uiLanguage(), { dateStyle: 'medium', timeStyle: 'short' })}</time>. {t('No renewal.')}</>
+          : trial.until === 0 ? t('Your 14-day trial ended. You can still preview looks here.')
+          : t('Try these looks on Twitch for 14 days in this browser. No card or automatic renewal.')}
+      </p>
+      <div className="pulse-account-link-actions pulse-supporter-stage-acts">
+        {previewButton(trialActive || trial.until !== null, trialActive)}
+        {trial.until === null && !trial.failed ? <button key="start-trial" type="button" className="pulse-journey-primary" disabled={trial.pending} onClick={() => void trial.start()}>
+          {t(trial.pending ? 'Starting…' : 'Start 14-day trial')}
+        </button> : null}
+      </div>
+    </> : undefined,
   }
   const tryingLine = <>
     {trying ? <div className="pulse-supporter-trying" role="status">
       {/* Cut with an ellipsis; the full text stays in the DOM for the status and in the title. */}
-      <span className="pulse-supporter-trying-text"><b title={tryingName}>{tryingName}</b><span>{TRYING_HERE_ONLY}</span></span>
-      <button type="button" className="pulse-secondary-btn pulse-supporter-trying-reset" disabled={busy} onClick={reset}>Reset</button>
+      <span className="pulse-supporter-trying-text"><b title={tryingName}>{tryingName}</b><span>{t(TRYING_HERE_ONLY)}</span></span>
+      <button type="button" className="pulse-secondary-btn pulse-supporter-trying-reset" disabled={busy} onClick={reset}>{t('Reset')}</button>
     </div> : null}
   </>
 
   return <>
-    {card ? card(stage) : <section className="pulse-supporter-card" aria-label="Sample" data-supporter-card="offer" data-supporter-wallpaper={stage.wallpaper} style={stage.style}>
+    {card ? card(stage) : <section className="pulse-supporter-card" aria-label={t('Sample')} data-supporter-card="offer" data-supporter-wallpaper={stage.wallpaper} style={stage.style}>
       {stageArt ? <div className="pulse-supporter-stage-art">{stageArt}</div> : null}
       <div className="pulse-supporter-card-body" />
       <div className="pulse-supporter-stage-panel">{stagePanel}</div>
     </section>}
     {tryingLine}
-    {/* Looks (S1, 29 Nov): the library under the banner, its tabs a segmented control on the right. */}
+    {/* Looks: one page under the banner, no tabs (wallpaper rehaul, 11 Dec). */}
     <PulseSectionCard className="pulse-supporter-studio">
       <div className="pulse-supporter-library-head" ref={libraryHead}>
-        <h3 className="pulse-supporter-library-title">Looks</h3>
-        <span className="pulse-supporter-library-count">{WALLPAPER_COUNT}</span>
+        <h3 className="pulse-supporter-library-title">{t('Looks')}</h3>
+        <span className="pulse-supporter-library-count">{wallpaperCount()}</span>
         {locked
-          ? <p className="pulse-supporter-lock-note"><SupporterLock />{tryOnly ? 'Supporter looks. Click any to try it here.' : 'Try any look. Choose one now and it applies when you support.'}</p>
-          : allowed ? <p className="pulse-supporter-library-note">Try looks in the preview. Equip look saves them.</p> : null}
-        <div className="pulse-supporter-tabs" role="tablist" aria-label="Library">
-          {LIBRARY_TABS.map((item, index) => <button
-            key={item.id}
-            ref={element => { tabButtons.current[index] = element }}
-            type="button"
-            role="tab"
-            id={`${tabIds}-tab-${item.id}`}
-            aria-controls={`${tabIds}-panel-${item.id}`}
-            aria-selected={tab === item.id}
-            tabIndex={tab === item.id ? 0 : -1}
-            className="pulse-supporter-tab"
-            onClick={() => setTab(item.id)}
-            onKeyDown={event => tabKey(index, event)}
-          >{item.label}</button>)}
-        </div>
+          ? <p className="pulse-supporter-lock-note"><SupporterLock />{tryOnly ? t('Supporter looks. Click any to try it here.') : 'Try any look. Choose one now and it applies when you support.'}</p>
+          : allowed ? <p className="pulse-supporter-library-note">{t('Try looks in the preview. Equip look saves them.')}</p> : null}
       </div>
+      <TransparencyNote />
       <div ref={studio} className="pulse-supporter-look" data-preview-finish={finish ?? 'default'}>
-        <div role="tabpanel" id={`${tabIds}-panel-wallpaper`} aria-labelledby={`${tabIds}-tab-wallpaper`} hidden={tab !== 'wallpaper'}>
+        <fieldset className="pulse-supporter-look-set" disabled={busy || unknown} data-supporter-perks={unknown ? 'pending' : allowed ? 'on' : 'locked'}>
+          <legend className="pulse-supporter-look-label">{t('Your looks')}</legend>
+          <div className="pulse-supporter-look-tiles" data-supporter-tiles="looks">
+            {STARTER_LOOKS.map(option => <LookTile key={option.name} name={option.name} look={option.look} current={look} title={title} locked={locked} sky={skyOf(option.look)} chip={chip(option.look)} onChoose={chooseLook} />)}
+            {saved.looks.map((item, index) => <span key={`${index}-${lookLabel(item)}`} className="pulse-supporter-saved-look">
+              <LookTile name={lookLabel(item)} look={item} current={look} title={title} locked={locked} sky={skyOf(item)} chip={chip(item)} onChoose={chooseLook} />
+              <button type="button" className="pulse-supporter-look-remove" aria-label={`Remove ${lookLabel(item)} from your looks`} onClick={() => void removeLook(item)}>×</button>
+            </span>)}
+            {canSave && !shelfFull ? <SupporterActionButton type="button" className="pulse-supporter-save-look" onClick={() => void saveLook()}>{t('Save look')}</SupporterActionButton> : null}
+          </div>
+          {equippedOffTiles ? <p className="pulse-supporter-detail" data-supporter-equipped-look="">{t('Equipped')}: {lookLabel(equippedLook)}.</p> : null}
+          {canSave && shelfFull ? <p className="pulse-supporter-detail">{t('You can keep {count} looks. Remove one to save this one.').replace('{count}', String(MAX_SAVED_LOOKS))}</p> : null}
+        </fieldset>
+        <fieldset className="pulse-supporter-look-group">
+          <legend className="pulse-supporter-look-label">{t('Wallpaper')}</legend>
           <SupporterWallpaperLibrary
             value={wallpaper}
             finish={finish}
@@ -584,81 +657,26 @@ export function SupporterCosmeticControls({ entitlement, unavailable = false, on
             disabled={busy || unknown}
             onChange={chooseWallpaper}
             onPaint={selectWallpaperPaint}
-            onPlaySample={playSample}
           />
-        </div>
-        <div role="tabpanel" id={`${tabIds}-panel-look`} aria-labelledby={`${tabIds}-tab-look`} hidden={tab !== 'look'} className="pulse-supporter-look-pane">
-          <fieldset className="pulse-supporter-look-set" disabled={busy || unknown}>
-            <legend className="pulse-visually-hidden">Looks</legend>
-            <div className="pulse-supporter-look-tiles" data-supporter-tiles="looks">
-              {STARTER_LOOKS.map(option => <LookTile key={option.name} name={option.name} look={option.look} current={look} title={title} locked={locked} onChoose={chooseLook} />)}
-              {saved.looks.map(item => <span key={lookName(item)} className="pulse-supporter-saved-look">
-                <LookTile name={lookName(item)} look={item} current={look} title={title} locked={locked} onChoose={chooseLook} />
-                <button type="button" className="pulse-supporter-look-remove" aria-label={`Remove ${lookName(item)} from your looks`} onClick={() => void removeLook(item)}>×</button>
-              </span>)}
-              {canSave && !shelfFull ? <SupporterActionButton type="button" className="pulse-supporter-save-look" onClick={() => void saveLook()}>Save look</SupporterActionButton> : null}
-            </div>
-            {canSave && shelfFull ? <p className="pulse-supporter-detail">You can keep {MAX_SAVED_LOOKS} looks. Remove one to save this one.</p> : null}
-          </fieldset>
-          <fieldset className="pulse-supporter-look-row pulse-supporter-seg-row" disabled={busy || unknown} aria-describedby={`${tabIds}-paint-hint`}>
-            <legend>Paint{lock}</legend>
-            <span className="pulse-supporter-row-hint" id={`${tabIds}-paint-hint`}>The colour across the header</span>
-            <div className="pulse-supporter-tiles pulse-supporter-seg" data-supporter-tiles="row">
-              <label className="pulse-supporter-tile" title="Your free theme">
-                <input type="radio" name="supporter-finish" value="finish-default" checked={finish === null} onChange={() => selectFinish(null)} />
-                <small>Default</small>
-                {chip(null)}
-              </label>
-              {SUPPORTER_FINISH_OPTIONS.map(option => <label key={option.id} className="pulse-supporter-tile" title={option.description}>
-                <input
-                  type="radio"
-                  name="supporter-finish"
-                  value={`finish-${option.id}`}
-                  checked={finish === option.id}
-                  onChange={() => selectFinish(option.id)}
-                />
-                <small>{option.label}</small>
-                {chip(option.id)}
-              </label>)}
-            </div>
-          </fieldset>
-          <SupporterMotionField motion={extras.motion} finish={finish} disabled={busy || unknown} locked={locked} onChoose={motion => setExtras({ ...extras, motion })} />
-          <PaintFollowsRow follows={follows} disabled={busy || unknown} onChange={setFollows} />
-        </div>
-        <div role="tabpanel" id={`${tabIds}-panel-style`} aria-labelledby={`${tabIds}-tab-style`} hidden={tab !== 'style'}>
-          <fieldset className="pulse-supporter-look-row pulse-supporter-style-set" disabled={busy || unknown} data-supporter-perks={unknown ? 'pending' : allowed ? 'on' : 'locked'}>
-            <legend className="pulse-visually-hidden">Style</legend>
-            <div className="pulse-supporter-backdrop">
-              <div className="pulse-supporter-style-tiles">
-                {STYLE_CHOICES.map(option => <label key={option.value} className="pulse-supporter-style-tile" title={STYLE_HINTS[option.value]}>
-                  <input
-                    type="radio"
-                    name="supporter-style"
-                    value={`style-${option.value}`}
-                    aria-label={option.value === 'off' ? 'Style off' : `${option.label} style`}
-                    checked={styleValue === option.value}
-                    onChange={() => chooseStyle(option.value)}
-                  />
-                  {/* A still picture of the style, drawn by the panel's own backdrop. */}
-                  <span className="pulse-supporter-style-demo pulse-personal-panel" aria-hidden="true">
-                    {option.value === 'off' ? null : <PulseBannerBackdrop value={{ ...banner.value, mode: option.value, intensity: 70 }} finish={finish} perks paused />}
-                  </span>
-                  <small>{option.label}</small>
-                  <span className="pulse-supporter-style-hint">{STYLE_HINTS[option.value]}</span>
-                  {option.value === 'off' ? null : lock}
-                </label>)}
-              </div>
-              {/* Afterglow's strength follows Intensity too, so every style keeps it. */}
-              {extras.backdrop ? <PillRange className="pulse-supporter-intensity" label="Intensity" min={10} max={70} step={5} value={extras.intensity} onChange={intensity => setExtras({ ...extras, intensity })} /> : null}
-            </div>
-          </fieldset>
-        </div>
+        </fieldset>
+        <SupporterMotionField motion={extras.motion} finish={finish} moving={wornWallpaper?.moving ? wornWallpaper : null} wallpaperStill={wallpaper.still === true} disabled={busy || unknown} locked={locked} onChoose={chooseMotion} onPlaySample={playSample} />
+        <SupporterIslandsField wallpaper={wallpaper} worn={wornWallpaper !== null} disabled={busy || unknown} onShade={chooseShade} onAdapt={adaptIslands} onPeek={setPeekGlass} />
+        {member ? <fieldset className="pulse-supporter-backdrop" disabled={busy || unknown}>
+          <label className="pulse-settings-toggle-row">
+            <span className="pulse-settings-label">{t('Header light')}</span>
+            <input type="checkbox" className="pulse-settings-toggle" checked={extras.backdrop} onChange={event => setExtras(event.target.checked
+              ? { ...extras, backdrop: true, style: base.style ?? 'afterglow' }
+              : { motion: extras.motion, backdrop: false, intensity: extras.intensity })} />
+          </label>
+          {extras.backdrop ? <PillRange className="pulse-supporter-intensity" label="Intensity" min={10} max={70} step={5} value={extras.intensity} onChange={intensity => setExtras({ ...extras, intensity })} /> : null}
+        </fieldset> : null}
+        <PaintFollowsRow follows={follows} disabled={busy || unknown} onChange={setFollows} />
       </div>
       {banner.loadError ? <PulseBannerLoadError onRetry={() => void banner.reload()} /> : null}
       {action ? <div className="pulse-account-link-actions">{action}</div> : null}
       {tryOnly && savedEarlier ? <p className="pulse-supporter-detail" data-supporter-finish-intent={intent ?? 'none'}>
         Saved earlier: {savedEarlier.label}, until {savedEarlier.date}.{' '}
-        <SupporterActionButton aria-busy={intentBusy || undefined} className="pulse-supporter-remove-intent" type="button" disabled={intentBusy} onClick={() => void chooseForLater(null)}>Remove</SupporterActionButton>
+        <SupporterActionButton aria-busy={intentBusy || undefined} className="pulse-supporter-remove-intent" type="button" disabled={intentBusy} onClick={() => void chooseForLater(null)}>{t('Remove')}</SupporterActionButton>
       </p> : null}
       {!allowed && !unknown && !tryOnly ? <p className="pulse-supporter-detail" data-supporter-finish-intent={intent ?? 'none'}>
         {intentLabel
@@ -740,18 +758,35 @@ export function useSampleFrost(stage: HTMLElement | null, canvas: HTMLCanvasElem
   }, [stage, canvas, painted, mode, scrim])
 }
 
+type TileSky = { recipe: NonNullable<ReturnType<typeof wallpaperRecipe>>; seed: number; winter: boolean; moving: boolean }
+
+/** A look's name on its tile: a saved look of your own leads with its wallpaper (call 7 ★B); a starter keeps its own name. */
+function lookLabel(look: SupporterLook): string {
+  const recipe = look.wallpaper && !starterName(look) ? wallpaperRecipe(look.wallpaper.key) : null
+  return recipe ? `${recipe.name} · ${lookName(look)}` : lookName(look)
+}
+
 /**
- * One look on the shelf, as a tile: the panel title in the look's paint over
- * its edge, then its name, with a lock on a Supporter look while Supporter is
- * not yours. Choosing it loads it into the draft.
+ * One look on the shelf, as a tile: its own wallpaper in the look's paint
+ * (call 7 ★B, 11 Dec; none for a look without one), the panel title in that
+ * paint over its edge, then its name and, for a Supporter, whether it is the
+ * look in use or the one being tried, with a lock on a Supporter look while
+ * Supporter is not yours. A wallpaper that moves plays a few seconds when the
+ * tile arrives and again on hover or focus, then settles (its still frame
+ * under reduced motion). Choosing it loads it into the draft.
  */
-function LookTile({ name, look, current, title, locked, onChoose }: { name: string; look: SupporterLook; current: SupporterLook; title: string; locked: boolean; onChoose: (look: SupporterLook) => void }) {
-  return <label className="pulse-supporter-look-tile" style={look.finish ? finishVars(look.finish) as CSSProperties : undefined}>
+function LookTile({ name, look, current, title, locked, sky, chip, onChoose }: { name: string; look: SupporterLook; current: SupporterLook; title: string; locked: boolean; sky: TileSky | null; chip: ReactNode; onChoose: (look: SupporterLook) => void }) {
+  const [plays, setPlays] = useState(0)
+  const replay = sky?.moving ? () => setPlays(count => count + 1) : undefined
+  return <label className="pulse-supporter-look-tile" style={look.finish ? finishVars(look.finish) as CSSProperties : undefined} onPointerEnter={replay} onFocus={replay}>
     <input type="radio" name="supporter-look" value={`look-${name}`} checked={sameLook(look, current)} onChange={() => onChoose(look)} />
+    {sky ? <span className="pulse-supporter-look-tile-art" aria-hidden="true">
+      <WallpaperCanvas recipe={sky.recipe} paint={look.finish ?? 'none'} seed={sky.seed} winter={sky.winter} play={sky.moving ? plays : undefined} />
+    </span> : null}
     <span className="pulse-supporter-look-tile-head" aria-hidden="true">
       {look.finish ? <b className="pulse-paint" data-finish={look.finish} data-text={title}>{title}</b> : <b>{title}</b>}
     </span>
-    <small>{name}</small>
+    <small>{name}{chip}</small>
     {locked && supporterOnly(look) ? <SupporterLock /> : null}
   </label>
 }

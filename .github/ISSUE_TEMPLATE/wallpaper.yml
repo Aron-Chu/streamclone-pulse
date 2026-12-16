@@ -1,0 +1,28 @@
+name: Wallpaper idea
+description: Share a sketch and a short description for the StreamPulse panel.
+title: "Wallpaper idea — "
+body:
+  - type: textarea
+    id: preview
+    attributes:
+      label: Sketch or screenshot
+      description: Drag or paste one PNG or JPG of your design here. This issue is public. Crop out personal details.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What should it look like?
+      description: One sentence is enough. We review ideas and build selected designs ourselves.
+      placeholder: Soft green hills under a pale sky, with clouds drifting slowly across the top.
+    validations:
+      required: true
+  - type: checkboxes
+    id: rights
+    attributes:
+      label: Before you submit
+      options:
+        - label: This is my own work and I offer it under the repository’s Apache 2.0 license.
+          required: true
+        - label: My design contains no logos, brands, characters, real people or emote images.
+          required: true

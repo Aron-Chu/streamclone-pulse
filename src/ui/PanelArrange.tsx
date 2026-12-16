@@ -1,9 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import { t } from './uiText.ts'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import type { PanelArrangeProps } from '../shared/panelArrangeContract.ts'
+import type { PanelArrangeProps, TopShelf } from '../shared/panelArrangeContract.ts'
 import type { PanelIsland, PanelLayout } from '../shared/storage.ts'
 import { EASE_EXPO as EXPO, EASE_LAND as SETTLE, EASE_OUT as SOFT, easeExpo, tween } from './motion/curves.ts'
 import { prefersReducedMotion } from './motion/useReducedMotion.ts'
+import { EXIT_MS } from './useExitPresence.ts'
 import { addIsland, canRemove, ISLAND_ABOUT, ISLAND_CLASS, ISLAND_NAME, moveIsland, removeIsland, restoreIsland, shownIslands, withShownOrder } from './panelArrangeModel.ts'
 
 /**
@@ -11,7 +13,8 @@ import { addIsland, canRemove, ISLAND_ABOUT, ISLAND_CLASS, ISLAND_NAME, moveIsla
  * The islands stay where React draws them; their order is CSS `order`
  * (src/ui/usePanelArrange.tsx), so a move never remounts anything. Edit mode adds
  * a remove button and Move up / Move down to each island, the drag, the bar's
- * Add widget / Reset / Done, the Undo pill and the Add sheet.
+ * Add to panel / Reset / Done, the Undo pill and the Add to panel sheet (★1B: the
+ * top's widgets, drawn there by content/top-slot.js, then the cards).
  *
  * Motion is the board's: the others slide in 200 ms (expo), a drop settles in
  * 220 ms with a small overshoot, the rest finish within 240 ms, and reduced
@@ -19,7 +22,6 @@ import { addIsland, canRemove, ISLAND_ABOUT, ISLAND_CLASS, ISLAND_NAME, moveIsla
  */
 
 const IDS = Object.keys(ISLAND_CLASS) as PanelIsland[]
-const DEFAULT: PanelLayout = { order: [...IDS], removed: [] }
 const EDIT_ONLY = '.pulse-ar-bar, .pulse-ar-ctl, .pulse-ar-pill, .pulse-ar-sheet'
 const ISLAND_SELECTOR = IDS.map(id => `.${ISLAND_CLASS[id]}`).join()
 
@@ -31,6 +33,8 @@ const MINUS = icon(<path d="M4 8h8" />)
 const UP = icon(<path d="M4 10l4-4 4 4" />)
 const DOWN = icon(<path d="M4 6l4 4 4-4" />)
 const RESET = icon(<path d="M3 8a5 5 0 1 0 1.5-3.5M3 2.5v2.5h2.5" />)
+/** ★P1: a card whose island isn't drawn gets a sketch of it, with this many parts (theme.ts .pulse-ar-sk). */
+const SKETCH: Partial<Record<PanelIsland, number>> = { usual: 2, range: 2, last: 2, rising: 3, calendar: 28 }
 
 function findIslands(workspace: Element | null): Map<PanelIsland, HTMLElement> {
   const found = new Map<PanelIsland, HTMLElement>()
@@ -96,7 +100,7 @@ interface Drag {
   stop: () => void
 }
 
-export function PanelArrange({ shell, layout, onLayout, onDone, grab }: PanelArrangeProps) {
+export function PanelArrange({ shell, layout, retry, defaults, onLayout, onDone, grab }: PanelArrangeProps) {
   const workspace = shell.querySelector<HTMLElement>('.pulse-workspace')
   const bar = shell.querySelector<HTMLElement>('.pulse-action-bar')
   const body = shell.querySelector<HTMLElement>('.pulse-panel-body')
@@ -104,15 +108,27 @@ export function PanelArrange({ shell, layout, onLayout, onDone, grab }: PanelArr
   const [hint, setHint] = useState(true)
   // A removed island, or the layout Reset replaced (G3): the same Undo pill puts either back.
   const [undo, setUndo] = useState<PanelIsland | PanelLayout | null>(null)
-  const [sheet, setSheet] = useState(false)
+  // The sheet, and the shelf it opened at: Top strip from the top, Cards from the bar's Add to panel.
+  const [sheet, setSheet] = useState<'' | 'strip' | 'cards'>('')
+  const open = !!sheet
+  // Will it last? is offered only on battery power (src/ui/islands/Islands.tsx).
+  const [onBattery, setOnBattery] = useState(false)
   const live = useRef<HTMLSpanElement>(null)
   const sheetEl = useRef<HTMLDivElement>(null)
+  const stripEl = useRef<HTMLDivElement>(null)
+  /** What had focus when the sheet opened; it gets it back. */
+  const opener = useRef<HTMLElement | null>(null)
   const before = useRef<Map<HTMLElement, DOMRect> | null>(null)
   const grow = useRef<PanelIsland | null>(null)
   const exits = useRef(new Map<PanelIsland, Animation>())
   const after = useRef<(() => void) | null>(null)
+  /** An extra just added, drawn once content/islands.js has loaded: it grows when it shows up. */
+  const waiting = useRef<{ id: PanelIsland; then: (() => void) | null } | null>(null)
   const drag = useRef<Drag | null>(null)
   const sayTimer = useRef(0)
+  /** Set while Done's fade runs: the timer that ends edit mode. */
+  const quitting = useRef(0)
+  useEffect(() => () => clearTimeout(quitting.current), [])
   // Event handlers outlive the render that made them, so they read these.
   const now = useRef({ layout, islands })
   now.current = { layout, islands }
@@ -154,13 +170,25 @@ export function PanelArrange({ shell, layout, onLayout, onDone, grab }: PanelArr
       exits.current.delete(id)
     }
     if (was) slide(was)
-    const grown = grow.current && now.current.islands.get(grow.current)
+    const growing = grow.current
     grow.current = null
-    if (grown && !prefersReducedMotion()) grown.animate([{ opacity: 0, scale: '.86' }, { opacity: 1, scale: '.965' }], { duration: 240, easing: SETTLE })
     const then = after.current
     after.current = null
+    waiting.current = growing && !now.current.islands.has(growing) ? { id: growing, then } : null
+    if (waiting.current) return
+    const grown = growing && now.current.islands.get(growing)
+    if (grown && !prefersReducedMotion()) grown.animate([{ opacity: 0, scale: '.86' }, { opacity: 1, scale: '.965' }], { duration: 240, easing: SETTLE })
     then?.()
   }, [layout])
+
+  useLayoutEffect(() => {
+    const wait = waiting.current
+    const el = wait && islands.get(wait.id)
+    if (!wait || !el) return
+    waiting.current = null
+    if (!prefersReducedMotion()) el.animate([{ opacity: 0, scale: '.86' }, { opacity: 1, scale: '.965' }], { duration: 240, easing: SETTLE })
+    wait.then?.()
+  }, [islands])
 
   // The islands React draws, kept current; their content can't be pressed or
   // focused while editing, so a drag can start anywhere on an island.
@@ -255,6 +283,10 @@ export function PanelArrange({ shell, layout, onLayout, onDone, grab }: PanelArr
     ghost.classList.remove('pulse-ar-press', 'pulse-ar-slot')
     ghost.style.width = `${el.offsetWidth}px`
     ghost.style.height = `${el.offsetHeight}px`
+    // Freeze the decorative layer while the viewer is dragging. stop() also
+    // runs on pointer cancellation and unmount.
+    const wallpaper = shell.querySelector('canvas.pulse-wallpaper:not([data-motion])')
+    wallpaper?.setAttribute('data-dragging', '')
     workspace.append(ghost)
     el.classList.add('pulse-ar-slot')
     setHint(false)
@@ -279,6 +311,7 @@ export function PanelArrange({ shell, layout, onLayout, onDone, grab }: PanelArr
       x, y, lx: x, lt: performance.now(), tilt: 0, until: 0, frame: 0,
       seq: shownIslands(now.current.layout, new Set(now.current.islands.keys())),
       stop: () => {
+        wallpaper?.removeAttribute('data-dragging')
         removeEventListener('pointermove', move)
         removeEventListener('pointerup', drop)
         removeEventListener('pointercancel', drop)
@@ -311,6 +344,8 @@ export function PanelArrange({ shell, layout, onLayout, onDone, grab }: PanelArr
   }
 
   const done = (): void => {
+    // A second Done or Escape while the edit controls fade out does nothing more.
+    if (quitting.current) return
     // An island still shrinking out goes now: its removal was saved at the press, and is drawn here too.
     if (exits.current.size) {
       const kept = leaving(now.current.layout)
@@ -320,7 +355,15 @@ export function PanelArrange({ shell, layout, onLayout, onDone, grab }: PanelArr
     }
     const root = shell.getRootNode() as Document | ShadowRoot
     const active = root.activeElement
-    onDone(!active || !shell.contains(active) || !!active.closest(EDIT_ONLY))
+    const refocus = !active || !shell.contains(active) || !!active.closest(EDIT_ONLY)
+    // The bar, the island controls and the pill fade out (EXIT_MS) before edit mode ends; at once under reduced motion.
+    const pieces = prefersReducedMotion() ? [] : [...root.querySelectorAll(EDIT_ONLY)]
+    if (!pieces.length) return onDone(refocus)
+    quitting.current = window.setTimeout(() => onDone(refocus), EXIT_MS)
+    for (const el of pieces) {
+      el.classList.add('pulse-exit')
+      el.setAttribute('inert', '')
+    }
   }
 
   // While the sheet is open, the panel behind its scrim is inert: nothing there can be focused or read.
@@ -333,10 +376,11 @@ export function PanelArrange({ shell, layout, onLayout, onDone, grab }: PanelArr
   const closeSheet = (refocus: boolean): void => {
     const el = sheetEl.current
     const end = (): void => {
-      // Awake first, so the Add widget button can take focus back.
+      // Awake first, so what opened the sheet can take focus back.
       wake()
-      setSheet(false)
-      if (refocus) bar?.querySelector<HTMLElement>('.pulse-ar-add-widget')?.focus({ preventScroll: true })
+      setSheet('')
+      const back = opener.current?.isConnected && shell.contains(opener.current) ? opener.current : bar?.querySelector<HTMLElement>('.pulse-ar-add-widget')
+      if (refocus) back?.focus({ preventScroll: true })
     }
     if (!el || prefersReducedMotion()) return end()
     el.animate([{ translate: '0 0' }, { translate: '0 102%' }], { duration: 160, easing: SOFT, fill: 'forwards' }).finished.then(end, end)
@@ -348,7 +392,8 @@ export function PanelArrange({ shell, layout, onLayout, onDone, grab }: PanelArr
     if (opened.current) return
     opened.current = true
     const id = grab?.id
-    if (id && !grab.up) startDrag(id, grab.x, grab.y)
+    if (retry) requestAnimationFrame(() => shell.querySelector<HTMLElement>('.pulse-ar-undo')?.focus({ preventScroll: true }))
+    else if (id && !grab.up) startDrag(id, grab.x, grab.y)
     else {
       say('Editing the panel. Drag islands, or use Move up and Move down. Done to finish.')
       if (!grab) requestAnimationFrame(() => workspace?.querySelector<HTMLButtonElement>('.pulse-ar-down:not(:disabled)')?.focus({ preventScroll: true }))
@@ -389,7 +434,7 @@ export function PanelArrange({ shell, layout, onLayout, onDone, grab }: PanelArr
       const page = document.activeElement
       if (!(mine && shell.contains(mine)) && page && page !== document.body && page !== document.documentElement) return
       event.preventDefault()
-      if (sheet) closeSheet(true)
+      if (open) closeSheet(true)
       else done()
     }
     document.addEventListener('keydown', escape)
@@ -458,17 +503,16 @@ export function PanelArrange({ shell, layout, onLayout, onDone, grab }: PanelArr
 
   const reset = (): void => {
     const was = leaving(now.current.layout)
-    const changed = JSON.stringify(was) !== JSON.stringify(DEFAULT)
+    const changed = JSON.stringify(was) !== JSON.stringify(defaults)
     setUndo(changed ? was : null)
     for (const running of exits.current.values()) running.cancel()
     exits.current.clear()
     if (changed) after.current = () => shell.querySelector<HTMLElement>('.pulse-ar-undo')?.focus({ preventScroll: true })
-    change(DEFAULT)
+    change(defaults)
     say(changed ? 'Panel reset. Undo puts your layout back.' : 'Panel reset')
   }
 
   const add = (id: PanelIsland): void => {
-    const below = shown.includes('now')
     closeSheet(false)
     setUndo(null)
     setTimeout(() => {
@@ -486,49 +530,80 @@ export function PanelArrange({ shell, layout, onLayout, onDone, grab }: PanelArr
         if (to !== s0) tween(240, easeExpo, k => { body.scrollTop = s0 + (to - s0) * k })
       }
       change(addIsland(now.current.layout, id))
-      say(`${ISLAND_NAME[id]} added ${below ? 'below Right now' : 'at the top'}`)
+      say(`${ISLAND_NAME[id]} added ${id === 'now' ? 'at the top' : `below ${ISLAND_NAME.chart}`}`)
     }, prefersReducedMotion() ? 0 : 160)
   }
 
-  const openSheet = (): void => {
-    setSheet(true)
+  const openSheet = (at: 'strip' | 'cards'): void => {
+    opener.current = (shell.getRootNode() as Document | ShadowRoot).activeElement as HTMLElement | null
+    setSheet(at)
     setHint(false)
+    // Firefox can't read the battery, so there it is never offered.
+    const read = (navigator as Navigator & { getBattery?: () => Promise<{ charging: boolean }> }).getBattery
+    read?.call(navigator).then(battery => setOnBattery(!battery.charging), () => setOnBattery(false))
   }
 
+  // ★1B: the top asks for the sheet at Top strip (src/ui/topSlot/TopSlot.tsx), also before this script had loaded.
+  useEffect(() => {
+    const ask = (): void => {
+      if (!shell.hasAttribute('data-ar-open')) return
+      shell.removeAttribute('data-ar-open')
+      openSheet('strip')
+    }
+    ask()
+    shell.addEventListener('pulse-ar-open', ask)
+    return () => shell.removeEventListener('pulse-ar-open', ask)
+  }, [shell])
+
   useLayoutEffect(() => {
-    if (!sheet) return
+    if (!open) return
     for (const kid of shell.children) {
       if (kid === sheetEl.current || kid === live.current || kid.classList.contains('pulse-ar-scrim') || kid.hasAttribute('inert')) continue
       kid.setAttribute('inert', '')
       behind.current.push(kid)
     }
     return wake
-  }, [sheet])
+  }, [open])
 
   useLayoutEffect(() => {
     const el = sheetEl.current
-    if (!sheet || !el) return
+    const strip = stripEl.current
+    if (!open || !el || !strip) return
     if (!prefersReducedMotion()) el.animate([{ translate: '0 102%' }, { translate: '0 0' }], { duration: 240, easing: EXPO })
-    const focus = setTimeout(() => (el.querySelector<HTMLElement>('.pulse-ar-add') ?? el.querySelector<HTMLElement>('.pulse-ar-close'))?.focus({ preventScroll: true }), 60)
-    return () => clearTimeout(focus)
-  }, [sheet])
-
-  // The sheet keeps Tab inside it while it is open.
-  const trap = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
-    if (event.key !== 'Tab') return
-    const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]
-    const first = buttons[0]
-    const last = buttons[buttons.length - 1]
-    const active = (shell.getRootNode() as ShadowRoot).activeElement
-    if (!first || !last) return
-    if (event.shiftKey && active === first) {
-      event.preventDefault()
-      last.focus()
-    } else if (!event.shiftKey && active === last) {
-      event.preventDefault()
-      first.focus()
+    // ★1B: the top draws its widgets on the Top strip shelf while the sheet is open.
+    const hand = (shelf: TopShelf | null): boolean => shell.dispatchEvent(new CustomEvent('pulse-ar-strip', { detail: shelf }))
+    hand({ el: strip, portal: createPortal })
+    const focus = setTimeout(() => {
+      const widget = sheet === 'strip' ? strip.querySelector<HTMLElement>('button:not([tabindex="-1"])') : null
+      // From the bar's Add to panel the sheet starts at Cards, the top's widgets just above.
+      const grid = strip.parentElement
+      const cards = el.querySelector<HTMLElement>('.pulse-ar-cards')
+      if (!widget && grid && cards && strip.firstChild) grid.scrollTop = cards.offsetTop - grid.offsetTop - 2
+      ;(widget ?? el.querySelector<HTMLElement>('.pulse-ar-add') ?? el.querySelector<HTMLElement>('.pulse-ar-close'))?.focus({ preventScroll: true })
+    }, 60)
+    // The sheet keeps Tab inside it while it is open; listened for on the element, since the top's widgets are another tree's portal.
+    const trap = (event: KeyboardEvent): void => {
+      if (event.key !== 'Tab') return
+      const buttons = [...el.querySelectorAll<HTMLElement>('button:not(:disabled):not([tabindex="-1"])')]
+      const first = buttons[0]
+      const last = buttons[buttons.length - 1]
+      const active = (shell.getRootNode() as ShadowRoot).activeElement
+      if (!first || !last) return
+      if (event.shiftKey && active === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault()
+        first.focus()
+      }
     }
-  }
+    el.addEventListener('keydown', trap)
+    return () => {
+      clearTimeout(focus)
+      el.removeEventListener('keydown', trap)
+      hand(null)
+    }
+  }, [open])
 
   const preview = (id: PanelIsland) => (box: HTMLDivElement | null): void => {
     const source = now.current.islands.get(id)
@@ -539,22 +614,24 @@ export function PanelArrange({ shell, layout, onLayout, onDone, grab }: PanelArr
     box.append(copy)
   }
 
-  const cards = [...IDS].sort((a, b) => Number(!layout.removed.includes(a)) - Number(!layout.removed.includes(b)))
+  const cards = IDS
+    .filter(id => id !== 'last' || onBattery || !layout.removed.includes(id))
+    .sort((a, b) => Number(!layout.removed.includes(a)) - Number(!layout.removed.includes(b)))
 
   return (
     <>
       {bar && createPortal(
         <div className="pulse-ar-bar">
-          <button type="button" className="pulse-quiet-btn pulse-ar-add-widget" aria-label="Add widget" aria-haspopup="dialog" aria-expanded={sheet} onClick={openSheet}>{PLUS}Add<span className="pulse-ar-more"> widget</span></button>
+          <button type="button" className="pulse-quiet-btn pulse-ar-add-widget" aria-label={t('Add to panel')} aria-haspopup="dialog" aria-expanded={open} onClick={() => openSheet('cards')}>{PLUS}<span className="pulse-ar-label">Add<span className="pulse-ar-more"> to panel</span></span></button>
           <button type="button" className="pulse-quiet-btn pulse-ar-reset" onClick={reset}>{RESET}Reset</button>
-          <button type="button" className="pulse-primary-btn pulse-ar-done" onClick={done}>Done</button>
+          <button type="button" className="pulse-primary-btn pulse-ar-done" onClick={done}>{t('Done')}</button>
         </div>,
         bar,
       )}
       {shown.map((id, at) => {
         const el = islands.get(id)
         if (!el) return null
-        const name = ISLAND_NAME[id]
+        const name = t(ISLAND_NAME[id])
         return createPortal(
           <div className="pulse-ar-ctl" style={{ '--pulse-ar-i': at } as CSSProperties}>
             {canRemove(id) && (
@@ -571,36 +648,43 @@ export function PanelArrange({ shell, layout, onLayout, onDone, grab }: PanelArr
       })}
       {createPortal(
         <>
-          <div className="pulse-ar-pill" data-on={hint || undo ? 'true' : undefined} aria-hidden={hint && !undo ? 'true' : undefined}>
-            {undo
-              ? <>{typeof undo === 'string' ? `${ISLAND_NAME[undo]} removed` : 'Panel reset'}<button type="button" className="pulse-ar-undo" onClick={putBack}>Undo</button></>
+          <div className="pulse-ar-pill" role={retry ? 'alert' : undefined} data-on={hint || undo || retry ? 'true' : undefined} aria-hidden={hint && !undo && !retry ? 'true' : undefined}>
+            {retry
+              ? <>{t('Layout didn’t save')}<button type="button" className="pulse-ar-undo" onClick={() => onLayout(retry)}>{t('Retry')}</button></>
+              : undo
+              ? <>{typeof undo === 'string' ? `${ISLAND_NAME[undo]} removed` : 'Panel reset'}<button type="button" className="pulse-ar-undo" onClick={putBack}>{t('Undo')}</button></>
               : 'Drag to move. Done when finished.'}
           </div>
           <span ref={live} className="pulse-ar-live" aria-live="polite" />
-          {sheet && (
+          {open && (
             <>
               <div className="pulse-ar-scrim" onClick={() => closeSheet(true)} />
-              <div ref={sheetEl} className="pulse-ar-sheet" role="dialog" aria-modal="true" aria-label="Add a widget" onKeyDown={trap}>
+              <div ref={sheetEl} className="pulse-ar-sheet" role="dialog" aria-modal="true" aria-label={t('Add to panel')}>
                 <div className="pulse-ar-sheet-h">
-                  <b>Add a widget</b>
-                  <button type="button" className="pulse-quiet-btn pulse-ar-close" onClick={() => closeSheet(true)}>Close</button>
+                  <h2>{t('Add to panel')}</h2>
+                  <button type="button" className="pulse-quiet-btn pulse-ar-close" onClick={() => closeSheet(true)}>{t('Close')}</button>
                 </div>
                 <div className="pulse-ar-sheet-g">
+                  <h3 className="pulse-ar-shelf">Top strip <span>2 small or 1 wide</span></h3>
+                  <div ref={stripEl} className="pulse-ar-strip" />
+                  <h3 className="pulse-ar-shelf pulse-ar-cards">Cards <span>land under the chart</span></h3>
                   {cards.map(id => {
                     const off = layout.removed.includes(id)
+                    const parts = SKETCH[id]
                     return (
                       <div key={id} className="pulse-ar-card" data-on-panel={off ? undefined : 'true'}>
-                        {off && islands.has(id) && <div className="pulse-ar-prev" ref={preview(id)} />}
-                        <b>{ISLAND_NAME[id]}</b>
-                        <span>{ISLAND_ABOUT[id]}</span>
+                        {islands.has(id)
+                          ? <div className="pulse-ar-prev" ref={preview(id)} />
+                          : parts && <div className="pulse-ar-prev pulse-ar-sk" data-k={id} aria-hidden="true">{Array.from({ length: parts }, (_, i) => <i key={i} />)}</div>}
+                        <b>{t(ISLAND_NAME[id])}</b>
+                        <span>{t(ISLAND_ABOUT[id])}</span>
                         {off
                           ? (
                             <span className="pulse-ar-foot">
-                              <span className="pulse-ar-size">Wide</span>
-                              <button type="button" className="pulse-quiet-btn pulse-ar-add" aria-label={`Add ${ISLAND_NAME[id]}`} onClick={() => add(id)}>{PLUS}Add</button>
+                              <button type="button" className="pulse-quiet-btn pulse-ar-add" aria-label={`${t('Add')} ${t(ISLAND_NAME[id])}`} onClick={() => add(id)}>{PLUS}{t('Add')}</button>
                             </span>
                           )
-                          : <span className="pulse-ar-tag">On the panel</span>}
+                          : <span className="pulse-ar-tag">{t('On the panel')}</span>}
                       </div>
                     )
                   })}

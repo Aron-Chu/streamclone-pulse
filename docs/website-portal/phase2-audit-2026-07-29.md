@@ -2,7 +2,7 @@
 
 **Date:** 2026-07-29
 **Scope:** Fable core review (B-01..B-10) + post-fix live findings (B-11, B-12) + B-13 closed
-**Working tree:** temp clone at `C:\Users\Aron\AppData\Local\Temp\streamclone-pulse-audit` (HEAD `72d2b81`)
+**Working tree:** a temporary clone (HEAD `72d2b81`)
 **Method:** static review of `HubActivityChart.tsx` + adjacent files, then live verification on `127.0.0.1:5173`
 
 ---
@@ -32,7 +32,7 @@
 **Fixed:** 2026-07-29 (this commit)
 
 **Original repro:**
-1. Open `127.0.0.1:5173`, hover the chart to summon the tooltip box.
+1. Open the local preview, hover the chart to summon the tooltip box.
 2. Press and drag the pointer to scrub a different time.
 3. The drag feels rough because the only feedback is the cursor's existing hover mousemove, with no gesture commitment — and the tooltip stacks over the chart under the pointer, making the visible feedback feel laggy.
 
@@ -61,7 +61,7 @@
 **Filed:** 2026-07-29 (live session, after B-04..B-11 fixes applied)
 
 **Repro:**
-1. Open `127.0.0.1:5173`, hover "Tracked IRC chat /min" or "Notes /min" series.
+1. Open `127.0.0.1:5173`, hover "Tracked chat /min" or "Notes /min" series.
 2. The tooltip's "Top [X] this bucket" list shows `pfp` text placeholders (or `<img>` with broken src) instead of the streamer avatar.
 
 **Comparison:** the "Top emotes this bucket" list (LUL, WeDidItChat, guanwei1Bangbang) renders correctly with name only — emotes don't have profile pictures, so this is consistent. The bug is specifically the channels/notes buckets where entries `<channel login>` should resolve to the streamer's avatar from the channels payload.

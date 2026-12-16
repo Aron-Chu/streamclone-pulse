@@ -32,7 +32,7 @@ The public route `/analytics` is the StreamPulse analytics mockup entry point �
 | Resource | Role |
 |---|---|
 | [Figma Make URL](https://www.figma.com/make/C35yDLsXdkoRyDvnlxd5gr/StreamPulse-Analytics-Page-Redesign) | Layout, density, section order, interaction model |
-| Make source `src/app/App.tsx` | Screen blueprint — Nav → Hero → SessionHeader → SignalChart grid → EmoteSignal → CorpusPipeline |
+| Make source `src/app/App.tsx` | Screen blueprint — Nav → Hero → SessionHeader → SignalChart grid → EmoteSignal |
 | Make inline theme `T` object in `App.tsx` | Hardcoded slate palette used for pixel parity |
 | Make source `src/styles/theme.css` | shadcn token baseline (secondary reference) |
 
@@ -136,7 +136,6 @@ CSS variables live in [`../../streampulse-web/src/ui/components/analytics/figma-
 | Chart + inspector grid | [`FigmaSessionDashboard.tsx`](../../streampulse-web/src/ui/components/analytics/FigmaSessionDashboard.tsx) |
 | Live channel rail | [`FigmaLiveChannelRail.tsx`](../../streampulse-web/src/ui/components/analytics/FigmaLiveChannelRail.tsx) |
 | Emote signal | [`FigmaEmoteSignalBlock.tsx`](../../streampulse-web/src/ui/components/analytics/FigmaEmoteSignalBlock.tsx) |
-| Corpus pipeline | [`CorpusPipelineCard.tsx`](../../streampulse-web/src/ui/components/analytics/CorpusPipelineCard.tsx) |
 | Styles | [`figma-analytics.css`](../../streampulse-web/src/ui/components/analytics/figma-analytics.css) |
 
 **Do not use on the `/analytics` landing:**

@@ -1,8 +1,9 @@
 import type { WallpaperPaint } from './wallpaperContract.ts'
-import { TOP_SMALL, TOP_WIDE, type PanelTop, type TopWidget } from './topSlotContract.ts'
+import { ACROSS_TABS, TOP_SMALL, TOP_WIDE, type AcrossTab, type PanelTop, type TopWidget } from './topSlotContract.ts'
 import { normalizeLogin } from './login.ts'
 import { safeImageUrl } from './safeUrl.ts'
 import { SUPPORTER_PAINT_KEY, normalizeSupporterPaintStyle, type SupporterPaintStyle } from './supporterPaint.ts'
+import { SUPPORTER_EARLY_FINISH_KEY, earlyLookOf, storedEarlyFinish, type EarlyFinish, type EarlyLook } from './supporterEarlyAccess.ts'
 import { SUPPORTER_LOOKS_KEY, lookExtras, lookStorage, normalizeSupporterLooks, type SupporterLook, type SupporterLookExtras } from './supporterLook.ts'
 import type {
   ProtectChannelSyncStatus,
@@ -79,7 +80,7 @@ const LOCAL_BACKEND_PORT = DEV_BUILD ? '8081' : ''
 const LEGACY_BACKEND_PORT = DEV_BUILD ? '8090' : ''
 const LOCAL_WORKER_HOST = DEV_BUILD ? 'laptopworker' : ''
 
-/** True when the URL targets the local StreamPulse backend compose (not hosted IRC/API). */
+/** True when the URL targets the local StreamPulse backend compose. */
 export function isLocalStackBackendUrl(url: string): boolean {
   if (typeof __EXTENSION_STORE_BUILD__ !== 'undefined' && __EXTENSION_STORE_BUILD__) {
     return false
@@ -104,7 +105,7 @@ export function isLegacyStreamcloneBackendUrl(url: string): boolean {
     || normalized.includes(`${LOOPBACK_IPV4}:${LEGACY_BACKEND_PORT}`)
 }
 
-/** True when the extension should use hosted Pulse Live gating (no extension-initiated IRC watch). */
+/** True when the extension should use hosted Pulse Live gating. */
 export function isHostedBackendUrl(url: string): boolean {
   if (typeof __EXTENSION_STORE_BUILD__ !== 'undefined' && __EXTENSION_STORE_BUILD__) {
     return true
@@ -621,21 +622,24 @@ export async function setThemePreference(pref: ThemePreference): Promise<void> {
 export const PULSE_BANNER_KEY = 'pulseBanner'
 /**
  * The header backdrop's style. Afterglow (a line of light that answers chat)
- * is the default Supporter look; Emote rain drops original Pulse faces; Drift
- * floats the Pulse marks; Still holds the marks in place (a look whose motion
- * is Still). Builds before Afterglow read 'afterglow' and 'drift' as off.
+ * is the default Supporter look; Still holds that line still. Emote rain's
+ * drawn faces and Drift's marks are gone (H1, 8 Dec): a stored 'rain' or
+ * 'drift' reads as Afterglow, and spike celebrations still rain the chat's
+ * real emote.
  */
-export type PulseBannerMode = 'off' | 'still' | 'rain' | 'drift' | 'afterglow'
-export const PULSE_BANNER_MODES: readonly PulseBannerMode[] = ['off', 'still', 'rain', 'drift', 'afterglow']
+export type PulseBannerMode = 'off' | 'still' | 'afterglow'
+export const PULSE_BANNER_MODES: readonly PulseBannerMode[] = ['off', 'still', 'afterglow']
 export type PulseBannerPreference = { mode: PulseBannerMode; intensity: number; title: string }
 export const DEFAULT_PULSE_BANNER: PulseBannerPreference = { mode: 'afterglow', intensity: 35, title: '' }
 
 export const isPulseBannerMode = (value: unknown): value is PulseBannerMode => PULSE_BANNER_MODES.includes(value as PulseBannerMode)
+/** A stored style as this build draws it: the retired Emote rain and Drift read as Afterglow. */
+export const pulseBannerModeOf = (value: unknown): PulseBannerMode | undefined => value === 'rain' || value === 'drift' ? 'afterglow' : isPulseBannerMode(value) ? value : undefined
 
 export function normalizePulseBanner(value: unknown): PulseBannerPreference {
   const raw = value && typeof value === 'object' ? value as Record<string, unknown> : {}
   return {
-    mode: isPulseBannerMode(raw.mode) ? raw.mode : DEFAULT_PULSE_BANNER.mode,
+    mode: pulseBannerModeOf(raw.mode) ?? DEFAULT_PULSE_BANNER.mode,
     intensity: typeof raw.intensity === 'number' && Number.isFinite(raw.intensity)
       ? Math.min(70, Math.max(10, Math.round(raw.intensity))) : DEFAULT_PULSE_BANNER.intensity,
     title: typeof raw.title === 'string' ? raw.title.trim().slice(0, 40) : '',
@@ -651,14 +655,28 @@ export async function setSupporterPaintStyle(value: SupporterPaintStyle): Promis
   await syncStorageSet({ [SUPPORTER_PAINT_KEY]: normalizeSupporterPaintStyle(value) })
 }
 
-/** A Supporter's saved looks (at most four), synced with their other settings. */
+/**
+ * The paint equipped during early access: this profile's own, never sent to
+ * the server. `equipped` is false until a look is first equipped (Default
+ * paint is stored as 'none', so it counts).
+ */
+export async function getSupporterEarlyLook(): Promise<EarlyLook> {
+  const stored = await syncStorageGet(SUPPORTER_EARLY_FINISH_KEY)
+  return earlyLookOf(stored)
+}
+
+export async function setSupporterEarlyFinish(value: EarlyFinish): Promise<void> {
+  await syncStorageSet({ [SUPPORTER_EARLY_FINISH_KEY]: storedEarlyFinish(value) })
+}
+
+/** A Supporter's saved looks (at most four), synced with their other settings; each keeps its wallpaper (call 7 ★B, 11 Dec). */
 export async function getSupporterLooks(): Promise<SupporterLook[]> {
   const stored = await syncStorageGet(SUPPORTER_LOOKS_KEY)
-  return normalizeSupporterLooks(stored[SUPPORTER_LOOKS_KEY])
+  return normalizeSupporterLooks(stored[SUPPORTER_LOOKS_KEY], normalizePulseWallpaper)
 }
 
 export async function setSupporterLooks(looks: SupporterLook[]): Promise<void> {
-  await syncStorageSet({ [SUPPORTER_LOOKS_KEY]: normalizeSupporterLooks(looks) })
+  await syncStorageSet({ [SUPPORTER_LOOKS_KEY]: normalizeSupporterLooks(looks, normalizePulseWallpaper) })
 }
 
 export async function getPulseBanner(): Promise<PulseBannerPreference> {
@@ -686,8 +704,11 @@ export const PULSE_WALLPAPER_KEY = 'pulseWallpaper'
  * 64-74%); stored values from 70 to 95 stay valid.
  */
 export type PulseWallpaperFrost = 'adapt' | 'steady'
-/** `still`: a Moving wallpaper shown as its still frame (left out when it moves with chat). */
-export type PulseWallpaperPreference = { key: string | null; seed: number; scrim: number; frost?: PulseWallpaperFrost; still?: true }
+/**
+ * `still`: a Moving wallpaper shown as its still frame (left out when it moves with chat).
+ * `winter`: the Winter mood, for a wallpaper that has one (Emote City); left out for Night. Only ever picked, never set by the date.
+ */
+export type PulseWallpaperPreference = { key: string | null; seed: number; scrim: number; frost?: PulseWallpaperFrost; still?: true; winter?: true }
 export const DEFAULT_PULSE_WALLPAPER: PulseWallpaperPreference = { key: null, seed: 1, scrim: 40 }
 
 export function normalizePulseWallpaper(value: unknown): PulseWallpaperPreference {
@@ -700,6 +721,7 @@ export function normalizePulseWallpaper(value: unknown): PulseWallpaperPreferenc
     scrim: num(raw.scrim, 40, 95, DEFAULT_PULSE_WALLPAPER.scrim),
     ...(raw.frost === 'steady' ? { frost: 'steady' as const } : null),
     ...(raw.still === true ? { still: true as const } : null),
+    ...(raw.winter === true ? { winter: true as const } : null),
   }
 }
 
@@ -823,9 +845,10 @@ export type PulseBannerChannels = Record<string, PulseBannerMode>
 export function normalizePulseBannerChannels(value: unknown): PulseBannerChannels {
   const out: PulseBannerChannels = {}
   if (!value || typeof value !== 'object' || Array.isArray(value)) return out
-  for (const [login, mode] of Object.entries(value as Record<string, unknown>)) {
+  for (const [login, stored] of Object.entries(value as Record<string, unknown>)) {
     if (Object.keys(out).length === MAX_PULSE_BANNER_CHANNELS) break
-    if (/^[a-z0-9_]{1,25}$/.test(login) && isPulseBannerMode(mode)) out[login] = mode
+    const mode = pulseBannerModeOf(stored)
+    if (/^[a-z0-9_]{1,25}$/.test(login) && mode) out[login] = mode
   }
   return out
 }
@@ -920,9 +943,14 @@ export async function addSpikeTally(login: string, stream: string, at: number, l
   await localStorageSet({ [SPIKE_TALLY_KEY]: Object.fromEntries(newest) })
 }
 
-/** The live panel's movable islands, top first as the panel draws them by default. */
-export const PANEL_ISLANDS = ['now', 'chart', 'moments', 'clips', 'streams'] as const
+/**
+ * The live panel's movable islands, top first as the panel draws them by
+ * default. The last five are the Add sheet's extras (★I2-I6, from
+ * content/islands.js): they start off the panel until the viewer adds one.
+ */
+export const PANEL_ISLANDS = ['now', 'chart', 'moments', 'clips', 'streams', 'usual', 'range', 'last', 'rising', 'calendar'] as const
 export type PanelIsland = (typeof PANEL_ISLANDS)[number]
+export const OPTIONAL_ISLANDS: readonly PanelIsland[] = PANEL_ISLANDS.slice(5)
 /**
  * How the viewer arranged the live panel's islands (W1 hold to move): every
  * island in its order, and the ones they removed. Kept on this computer only.
@@ -931,12 +959,19 @@ export type PanelIsland = (typeof PANEL_ISLANDS)[number]
 export type PanelLayout = { order: PanelIsland[]; removed: PanelIsland[] }
 export const PANEL_LAYOUT_KEY = 'panelLayout'
 
-/** Unknown and repeated islands drop out; ones an older layout lacks join at the end, in the default order. */
+/**
+ * Unknown and repeated islands drop out; ones an older layout lacks join at the
+ * end, in the default order, and an extra it lacks starts off the panel.
+ */
 export function normalizePanelLayout(value: unknown): PanelLayout {
   const raw = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>
   const known = (list: unknown): PanelIsland[] => (Array.isArray(list) ? [...new Set<unknown>(list)] : [])
     .filter((id): id is PanelIsland => (PANEL_ISLANDS as readonly unknown[]).includes(id))
-  return { order: [...new Set([...known(raw.order), ...PANEL_ISLANDS])], removed: known(raw.removed).filter(id => id !== 'chart') }
+  const order = known(raw.order)
+  return {
+    order: [...new Set([...order, ...PANEL_ISLANDS])],
+    removed: [...new Set([...known(raw.removed), ...OPTIONAL_ISLANDS.filter(id => !order.includes(id))])].filter(id => id !== 'chart'),
+  }
 }
 
 export async function getPanelLayout(): Promise<PanelLayout> {
@@ -955,13 +990,37 @@ export const PANEL_TOP_KEY = 'panelTop'
 /** Chat right now on the left, Top emote now on the right, until a pick is saved (Aron, 2 Dec). */
 export const DEFAULT_TOP: readonly TopWidget[] = ['chatnow', 'topnow']
 
+/**
+ * ★T1 (8 Dec): a saved widget that was folded into another moves to it, with the
+ * folded one's view open. A Map, so a saved id can never match an object key.
+ */
+const FOLDED_TOP = new Map<unknown, [TopWidget, { sofar?: true; across?: AcrossTab }]>([
+  ['sofar', ['top', { sofar: true }]],
+  ['game', ['games', {}]],
+  ['streamers', ['across', { across: 'following' }]],
+  ['also', ['across', { across: 'game' }]],
+])
+/** Cut in ★T1: a saved pick holding one of these shows the default pair instead. Chant is now a line, not a widget. */
+const CUT_TOP = new Set<unknown>(['line', 'viewers', 'vchange', 'pace', 'emin', 'spikes', 'clock', 'chant'])
+
 /** The default top, moving, unless a valid pick was saved. Ids this build doesn't know are dropped. */
 export function normalizePanelTop(value: unknown): PanelTop {
   const raw = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>
-  const list = (Array.isArray(raw.pick) ? raw.pick : []).filter(id => [...TOP_WIDE, ...TOP_SMALL].includes(id))
+  const saved: unknown[] = Array.isArray(raw.pick) ? raw.pick : []
+  let sofar = raw.sofar === true
+  let across = (ACROSS_TABS as readonly unknown[]).includes(raw.across) ? (raw.across as AcrossTab) : undefined
+  const list = (saved.some(id => CUT_TOP.has(id)) ? [] : saved)
+    .map(id => {
+      const folded = FOLDED_TOP.get(id)
+      if (!folded) return id
+      sofar ||= folded[1].sofar === true
+      across ??= folded[1].across
+      return folded[0]
+    })
+    .filter(id => ([...TOP_WIDE, ...TOP_SMALL] as readonly unknown[]).includes(id))
   const wide = (TOP_WIDE as readonly unknown[]).includes(list[0]) ? [list[0] as TopWidget] : []
   const small = [...new Set(list)].filter((id): id is TopWidget => (TOP_SMALL as readonly unknown[]).includes(id)).slice(0, 2)
-  return { pick: wide.length ? wide : small.length ? small : [...DEFAULT_TOP], still: raw.still === true }
+  return { pick: wide.length ? wide : small.length ? small : [...DEFAULT_TOP], still: raw.still === true, sofar, across: across ?? 'following' }
 }
 
 export async function getPanelTop(): Promise<PanelTop> {
@@ -1008,6 +1067,17 @@ export async function getVodJumpChartPinEnabled(): Promise<boolean> {
 
 export async function setVodJumpChartPinEnabled(enabled: boolean): Promise<void> {
   await syncStorageSet({ [VOD_JUMP_CHART_PIN_KEY]: Boolean(enabled) })
+}
+
+/** Glass islands for everyone (★G1, 8 Dec): they sit on Dusk, a CSS backdrop, so the wallpaper engine never loads. Off: solid. */
+export const PANEL_GLASS_KEY = 'panelGlass'
+
+export async function getPanelGlass(): Promise<boolean> {
+  return (await syncStorageGet(PANEL_GLASS_KEY))[PANEL_GLASS_KEY] === true
+}
+
+export async function setPanelGlass(on: boolean): Promise<void> {
+  await syncStorageSet({ [PANEL_GLASS_KEY]: on === true })
 }
 
 /**

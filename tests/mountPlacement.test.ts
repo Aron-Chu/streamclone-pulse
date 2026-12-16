@@ -73,6 +73,37 @@ describe('resolveOverlayHostVisibility', () => {
     })
   })
 
+  it('keeps Pulse visible when chat closes on the Chat tab too', () => {
+    // 0.3.0 floated only from the Pulse tab, so closing chat while reading it left nothing.
+    expect(
+      resolveOverlayHostVisibility({
+        storedPlacement: 'sidebar',
+        sidebarLayoutPresent: false,
+        sidebarFallbackToFloat: true,
+        placementResolved: true,
+        autoChat: false,
+        ...dockOn,
+      }).mode,
+    ).toBe('floating')
+  })
+
+  it('does not float a visit that fell back to Chat on its own (nothing to chart)', () => {
+    expect(
+      resolveOverlayHostVisibility({
+        storedPlacement: 'sidebar',
+        sidebarLayoutPresent: false,
+        sidebarFallbackToFloat: true,
+        placementResolved: true,
+        autoChat: true,
+        ...dockOn,
+      }),
+    ).toEqual({
+      effectivePlacement: 'sidebar',
+      sidebarSnapped: false,
+      mode: 'hidden',
+    })
+  })
+
   it('does not float when dock setting is off even after fallback timer', () => {
     expect(
       resolveOverlayHostVisibility({

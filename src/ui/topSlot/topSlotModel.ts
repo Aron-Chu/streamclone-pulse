@@ -27,10 +27,12 @@ export function pickTop(pick: readonly TopWidget[], id: TopWidget, half: number)
 
 const pad = (n: number): string => String(n).padStart(2, '0')
 
-/** A stream offset as h:mm ("2:04"). */
+/** ★T3: a stream offset as Twitch's player writes it, "2:04:00" past an hour and "4:30" under one. */
 export const streamClock = (seconds: number): string => {
   const s = Math.max(0, Math.floor(seconds))
-  return `${Math.floor(s / 3600)}:${pad(Math.floor((s % 3600) / 60))}`
+  const h = Math.floor(s / 3600)
+  const ms = `${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`
+  return h ? `${h}:${ms}` : ms.replace(/^0/, '')
 }
 
 /** "2h 05m", or "45m" under an hour. */
@@ -92,33 +94,46 @@ export function windowRows(window: ReadonlyArray<{ at: number; emotes: readonly 
   return [...by.values()].sort((a, b) => b.n - a.n)
 }
 
-const known = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
+/**
+ * ★3B: Chat right now over the last 30 seconds: the average of each second's lines a minute, and a trace
+ * of ten 3-second bars, oldest first (null: no reading in those 3 s).
+ */
+export function windowRate(window: ReadonlyArray<{ at: number; rate: number }>, now: number): { perMinute?: number; trace: (number | null)[] } {
+  const bars: number[][] = Array.from({ length: 10 }, () => [])
+  for (const second of window) {
+    const age = now - second.at
+    if (age >= 0 && age <= 30_000) bars[9 - Math.min(9, Math.floor(age / 3000))].push(second.rate)
+  }
+  const mean = (rates: number[]): number => rates.reduce((sum, n) => sum + n, 0) / rates.length
+  const all = bars.flat()
+  return { perMinute: all.length ? Math.round(mean(all)) : undefined, trace: bars.map(rates => (rates.length ? mean(rates) : null)) }
+}
 
 /** A finished minute's viewers: a sampled minute without a count is a measured 0; a minute without samples is unknown. */
 export const viewersOf = (r: ExtensionRollup): number | null =>
   (r.viewerSamples ?? 0) > 0 ? r.viewerCount ?? 0 : r.viewerSamples == null && (r.viewerCount ?? 0) > 0 ? r.viewerCount! : null
 
-/** The last finished minute's count and its arrow against the 5-minute average, as Right now reads it; a left-out count is unknown, never 0. */
-export function minuteRate(payload: PulsePayload, key: 'chatCount' | 'totalEmoteCount'): { n: number | null; trend: ReturnType<typeof computeTrend> } {
-  const done = minutesOf(payload).filter(finished).slice(-5)
-  const value = done[done.length - 1]?.[key]
-  if (!known(value)) return { n: null, trend: 'stable' }
-  const counts = done.map(r => r[key]).filter(known)
-  return { n: Math.max(0, value), trend: computeTrend(value, counts.reduce((sum, n) => sum + n, 0) / counts.length) }
-}
-
 /**
- * Chat a minute over the last `span` finished minutes, oldest first, for the
- * Chat line. A minute that was not recorded is a gap (null), never a zero.
- * Empty until two minutes have finished.
+ * ★T1: the emotes climbing in the last finished minute, by Right now's arrow
+ * rule (computeTrend) against their average over the up to 5 finished minutes
+ * before it. A minute that does not list an emote counts it at that minute's
+ * lowest listed count, the most it can have had, so a climb is never overstated.
+ * None until two minutes have finished.
  */
-export function chatLine(payload: PulsePayload, span = 30): (number | null)[] {
-  const done = minutesOf(payload).filter(r => finished(r) && known(r.chatCount))
-  if (done.length < 2) return []
-  const end = done[done.length - 1].offsetSeconds
-  const start = Math.max(done[0].offsetSeconds, end - (span - 1) * 60)
-  const by = new Map(done.map(r => [r.offsetSeconds, r.chatCount]))
-  return Array.from({ length: Math.floor((end - start) / 60) + 1 }, (_, i) => by.get(start + i * 60) ?? null)
+export function climbing(payload: PulsePayload): Set<string> {
+  const done = minutesOf(payload).filter(finished).slice(-6)
+  const last = done.pop()
+  const up = new Set<string>()
+  if (!last || !done.length) return up
+  const before = done.map(r => {
+    const counts = new Map((r.topEmotes ?? []).map(e => [e.name, e.count]))
+    return { counts, floor: Math.min(...counts.values()) }
+  })
+  for (const emote of last.topEmotes ?? []) {
+    const average = before.reduce((sum, m) => sum + (m.counts.get(emote.name) ?? (Number.isFinite(m.floor) ? m.floor : 0)), 0) / before.length
+    if (emote.count > 0 && computeTrend(emote.count, average) === 'up') up.add(emote.name)
+  }
+  return up
 }
 
 /** The chart's latest spike. Its list is ranked by reaction, so the latest is the largest offset, not the first. */

@@ -590,8 +590,15 @@ test.describe('chart preview/lock interactions', () => {
     const thumb = extension.page.locator(`#${PULSE_ROOT_ID} [data-chart-rail-thumb]`)
     await expect(thumb).toBeVisible()
     await thumb.scrollIntoViewIfNeeded()
+    // A nonempty box can still be clipped during the first 200 ms. Confirm
+    // the intended target is under the pointer before testing the real drag.
     const thumbBox = await thumb.boundingBox()
     expect(thumbBox).not.toBeNull()
+    expect(await thumb.evaluate(el => {
+      const r = el.getBoundingClientRect()
+      const root = el.getRootNode() as ShadowRoot
+      return el.contains(root.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))
+    })).toBe(true)
 
     await extension.page.mouse.move(thumbBox!.x + thumbBox!.width / 2, thumbBox!.y + thumbBox!.height / 2)
     await extension.page.mouse.down()

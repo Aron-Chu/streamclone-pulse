@@ -14,6 +14,20 @@ function section(testId: string): string {
 }
 
 describe('Privacy: feedback form', () => {
+  it('distinguishes optional extension reports from website support cases', () => {
+    render(<MemoryRouter><Privacy /></MemoryRouter>)
+    const report = section('privacy-extension-feedback').replace(/\s+/g, ' ')
+    expect(screen.getByRole('heading', { name: 'Extension feedback' }).id).toBe('extension-feedback')
+    expect(report).toContain('your message, category, area and a random request ID')
+    expect(report).toContain('choose to include your reply email or technical details')
+    expect(report).toContain('extension version, browser family and operating system family')
+    expect(report).toContain('IP address to limit repeated submissions')
+    expect(report).toContain('through Resend to the StreamPulse team inbox')
+    expect(report).toContain('no website support case or Discord post')
+    expect(report).toContain('may retain copies')
+    expect(report).toContain('privacy@streampulse.stream')
+  })
+
   it('has a Feedback form section that the form can link to', () => {
     render(<MemoryRouter><Privacy /></MemoryRouter>)
     const block = screen.getByTestId('privacy-feedback')
@@ -77,11 +91,12 @@ describe('Privacy: feedback form', () => {
   it('names Sentry, what it receives, that account pages have it off and that IP addresses are not stored', () => {
     render(<MemoryRouter><Privacy /></MemoryRouter>)
     const sentry = section('privacy-third-party-sentry')
-    expect(sentry).toMatch(/Sentry \(website error monitoring\)/)
+    expect(sentry).toMatch(/Sentry \(error monitoring\)/)
     expect(sentry).toMatch(/error\s+report: the kind of error, where in the site's code it happened, the site\s+version and the page route/)
     expect(sentry).toMatch(/Account pages have it off\./)
     expect(sentry).toMatch(/Your IP address is seen by Sentry\s+while a report is sent, as with any web request, and is not stored\./)
-    expect(sentry).toMatch(/extension does not use Sentry/)
+    expect(sentry).toContain('The public 0.3.1 extension sends no crash reports to Sentry.')
+    expect(sentry).not.toMatch(/extension.s optional crash reports reach Sentry too/)
     // The unnamed "error-monitoring processor" wording is gone.
     expect(screen.getByTestId('privacy-policy').textContent).not.toMatch(/error-monitoring DSN/)
   })

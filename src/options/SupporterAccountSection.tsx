@@ -1,5 +1,7 @@
+import { t } from '../ui/uiText.ts'
 import { useCallback, useState } from 'react'
 import { supporterPerksAllowed, type SupporterCosmetics, type SupporterEntitlement } from '../shared/supporterAccount.ts'
+import { supporterEarlyAccess } from '../shared/supporterEarlyAccess.ts'
 import { supporterTenureForMonths } from '../shared/supporterPaint.ts'
 import { SAMPLE_KIT } from '../supporter/kit.ts'
 import { SupporterCosmeticControls } from './SupporterCosmeticControls.tsx'
@@ -49,14 +51,17 @@ export function SupporterAccountSection({ framed }: { framed?: FramedSupporter }
   // The server answered, but not with a membership the controls can use: the
   // read failed, is unavailable, or a refresh failed. Loading is the other pause.
   const unavailable = entitlement === null && shown !== null
+  // Early access doesn't wait on the server: a failed read still lets the looks
+  // be tried and equipped, unless the last answer was a membership (that pauses as before).
+  const looksEntitlement = entitlement ?? (unavailable && supporterEarlyAccess(shown) ? shown : null)
 
   return (
     <section className="pulse-settings-page-section">
     <div className="pulse-supporter-settings">
-      {framed ? <div className="pulse-sw-head"><div><h3 className="pulse-sw-h">{perks ? 'Your look' : 'Supporter'}</h3></div></div> : <div className="pulse-settings-workspace-heading">
-        <h2>Account &amp; Supporter</h2>
+      {framed ? <div className="pulse-sw-head"><div><h3 className="pulse-sw-h">{t(perks ? 'Your look' : 'Supporter')}</h3></div></div> : <div className="pulse-settings-workspace-heading">
+        <h2>{t('Account & Supporter')}</h2>
         {/* Billing is promised only where there is billing to show. */}
-        <p>{perks || onSale ? 'Your look on Twitch, your StreamPulse account, and billing.' : 'Supporter looks and your StreamPulse account.'}</p>
+        <p>{t(perks || onSale ? 'Your look on Twitch, your StreamPulse account, and billing.' : 'Supporter looks and your StreamPulse account.')}</p>
       </div>}
       <SupporterJourney
         onEntitlement={setEntitlement}
@@ -66,7 +71,7 @@ export function SupporterAccountSection({ framed }: { framed?: FramedSupporter }
         publicCard={framed ? undefined : link => <SupporterChatBadgeControls entitlement={entitlement} unavailable={unavailable} look={chatLook} link={link} />}
         framed={framed}
       >
-        {card => <SupporterCosmeticControls entitlement={entitlement} unavailable={unavailable} onSale={onSale} tenure={tenure} onSaved={savedCosmetics} seenInChat={seenInChat} card={card} />}
+        {card => <SupporterCosmeticControls entitlement={looksEntitlement} unavailable={unavailable} onSale={onSale} tenure={tenure} onSaved={savedCosmetics} seenInChat={seenInChat} card={card} />}
       </SupporterJourney>
     </div>
     </section>

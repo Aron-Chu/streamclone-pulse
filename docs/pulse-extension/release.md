@@ -1,11 +1,12 @@
 # StreamPulse extension — Release policy
 
-December 2 source in development: **0.3.0** (pick the top of the live panel,
-Arrange, My Moments in the panel, chat effects, smoother charts). Manifests,
-root package/lock metadata and the current release-notes entry read `0.3.0`.
-Its notes are `unreleased` with no `releasedAt`, so store packaging fails
-closed. Nothing is packaged, uploaded or submitted, and no release date is
-set. The 0.2.8 checkpoint below is the last one sent to a store.
+**0.3.1 is an unpublished local candidate.** The manifests, package metadata
+and release notes agree on this version. The notes remain `unreleased` with
+no date. Store packaging requires a separately approved release. Never
+upload an unpacked build or CI probe.
+
+The latest public version is **0.3.0** on Chrome, Edge and Firefox.
+The following 0.2.x checkpoints are historical.
 
 November 16 source candidate: **0.2.8**, a Firefox desktop-only correction
 that retains Firefox 140 ESR support and includes the React build hardening.
@@ -119,6 +120,13 @@ workflow ref selector set to that exact tag; a later checkout cannot repair an
 incorrect OIDC source ref. Checksums are operator convenience only; GitHub
 artifact attestations are the cryptographic provenance for final ZIPs.
 
+The dispatch also takes `twitch_signin`, typed as exactly `off` or `public`.
+It sets `PULSE_EXTENSION_TWITCH_SIGNIN` for all three store packages, and the
+verification report records it as `twitchSignInStage`. The input is required:
+an empty or misspelled value stops the workflow before packaging. Type `off`
+to build without Sign in with Twitch, and type `public` only after hosted
+Twitch sign-in has passed its check, so Continue with Twitch never ships broken.
+
 ---
 
 ## Package validation (required before next candidate)
@@ -172,7 +180,8 @@ not package evidence.
 - [ ] Privacy / Support URLs match live pages and **current** disclosures
 - [ ] Every portal route linked by the extension returns the intended live page (including `/supporter`, account, policy, changelog, `/support`, `/feedback`, and `/discord` routes)
 - [ ] `/discord` forwards to the Discord invite (not the "isn't open yet" page), because the extension's popup and Settings Community card link to it
-- [ ] `/feedback` returns 200. Its private form may stay off (owner decision D19) while `FEEDBACK_FORM_LIVE` in `src/shared/feedbackPolicy.ts` is false: "Send feedback" then reads "Ideas or problems" and makes no privacy promise. Set it true (subline "Private to the team") only in a build made after the form is on. Same rule as `chrome-web-store-review-checklist.md`
+- [ ] Confirm `/feedback` returns 200. The website form may stay off (owner decision D19). The native form always says "Ideas or problems" and makes no privacy promise. The portal flag `FEEDBACK_FORM_LIVE` must never change it to "Private to the team".
+- [ ] Before shipping native feedback, confirm `/status` opens, review the store and privacy disclosures, and verify `POST /v1/extension/feedback` from the packaged extension through Resend to the intended team inbox. Simulator delivery alone does not qualify. Check a failed send retains the draft.
 - [ ] Owner confirms the publisher-dashboard version and Support URL, selects a higher version than the published release, then authorizes upload
 - [ ] Real unpacked-extension smoke on Twitch recorded for the release SHA
 - [ ] Do **not** upload historical ZIP SHA `ae8d9b835d8459e4b886fad6948e903d6c0c9bae035119ad018cd42fbb253075`

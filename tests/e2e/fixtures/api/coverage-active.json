@@ -1,11 +1,6 @@
 {
   "login": "fixturechan",
   "coverageTier": "active_live_coverage",
-  "hostedCap": {
-    "activeLimit": 250,
-    "activeCount": 120,
-    "activeAvailable": true
-  },
   "liveMetadata": {
     "available": true,
     "isLive": true,

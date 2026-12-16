@@ -1,11 +1,17 @@
 # Chrome Web Store assets (StreamPulse)
 
-December 2 source in development: **0.3.0** (pick the top of the live panel,
-Arrange, My Moments in the panel, chat effects, smoother charts). Manifests,
-root package/lock metadata and the current release-notes entry read `0.3.0`.
-Its notes are `unreleased` with no `releasedAt`, so store packaging fails
-closed. Nothing is packaged, uploaded or submitted, and no release date is
-set. The 0.2.8 checkpoint below is the last one sent to a store.
+## Current design candidate
+
+Run `npm run icons:cws` to render the Chorus toolbar icons and local store
+artwork from [the shared vector](../../docs/readme/chorus.svg). The same mark appears on the Supporter button and in Settings. Check the new artwork and screenshots together
+before any separately approved store submission.
+
+The [English listing](listing-0.3.1.md) and [four translated drafts](listing-0.3.1-locales.md)
+need language review. See the [permission and disclosure notes](../../docs/pulse-extension/chrome-web-store-listing.md). The previous public release is 0.3.0. The checked-in gallery
+below is historical. Capture new screenshots from the reviewed target before
+any store submission. Keep 0.3.1 unreleased until the owner approves packaging.
+
+## Earlier release notes
 
 November 16 source candidate: **0.2.8**, a Firefox desktop-only correction
 that retains Firefox 140 ESR support and includes the React build hardening.
@@ -63,7 +69,7 @@ Canonical process docs:
   Store users never had the 7TV header backdrop as a free perk.
 - 0.2.7 stays `status: "unreleased"` with no `releasedAt` until the packaging
   commit, which sets `released` and the real submission date. `package:cws`
-  refuses the notes until then, by design. The private feedback form may stay
+  refuses the notes until then, by design. The website feedback form may stay
   off (owner decision D19); see the `FEEDBACK_FORM_LIVE` line in
   [`docs/pulse-extension/release.md`](../../docs/pulse-extension/release.md).
 - Do not upload a new package unless separately authorized.
@@ -95,8 +101,8 @@ Use `validate:package` only for the **development** (non-uploadable) target.
 
 | File | Size | Use |
 |------|------|-----|
-| `source/mark-peak-spike.png` | source | Operator-chosen Peak |
-| `../public/icons/icon{16,48,128}.png` | MV3 | Extension manifest + toolbar (`default_icon`) |
+| `../../docs/readme/chorus.svg` | source | Chorus toolbar and promo artwork |
+| `../../public/icons/icon{16,48,128}.png` | MV3 | Extension manifest + toolbar (`default_icon`) |
 | `icons/icon128.png` | **128×128 RGBA PNG** | Store listing icon (transparent outside rounded plate) |
 | `icons/small-promo-440x280.png` | 440×280 | Small promo tile (mark, name and the summary's lead) |
 | `icons/marquee-1400x560.png` | 1400×560 | Marquee promo tile (mark, name and the whole summary) |

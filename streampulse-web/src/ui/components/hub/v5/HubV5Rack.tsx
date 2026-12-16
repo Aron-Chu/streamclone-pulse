@@ -228,7 +228,7 @@ export function HubV5Rack({ games, game, onGame, art, avatars, loading, unavaila
         <h2 id={H_ID}>Where chat is</h2>
         <HubToggletip tip={whereChatIsTip(games, list.length)} label="About Where chat is" />
         {/* the recent average says so (candidate, 10-30) */}
-        <span className="hv5-meta hv5-gm-meta">{games.basis === 'avg_35' ? 'share of chat in the top 500 live channels · recent average' : 'share of chat in the top 500 live channels · last 5 min'}</span>
+        <span className="hv5-meta hv5-gm-meta">{games.basis === 'avg_35' ? 'share of chat across the live channels shown · recent average' : 'share of chat across the live channels shown · last 5 min'}</span>
       </div>
       {list.length ? (
         <>

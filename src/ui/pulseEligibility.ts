@@ -1,17 +1,6 @@
 import type { PulsePayload } from '../shared/messages.ts'
 
-function rosterEligibleFromPayload(payload: PulsePayload): boolean {
-  if (payload.rosterEligible !== undefined) {
-    return payload.rosterEligible !== false
-  }
-  return payload.top500Eligible !== false
-}
-
-/** Hosted Pulse is limited to the backend Pulse roster / cap tier. Missing field = legacy/local backend. */
+/** Older and local responses may omit availability. */
 export function isPulseRosterEligible(payload: PulsePayload | null | undefined): boolean {
-  if (!payload) return true
-  return rosterEligibleFromPayload(payload)
+  return payload?.rosterEligible !== false
 }
-
-/** @deprecated Use isPulseRosterEligible */
-export const isPulseTop500Supported = isPulseRosterEligible

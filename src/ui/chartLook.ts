@@ -27,6 +27,9 @@ export const CHART_PALETTES: Record<Exclude<ChartColours, 'custom'>, ChartLook['
 }
 
 let current = DEFAULT_CHART_LOOK
+let confirmed = current
+let revision = 0
+let saving = false
 let listening = false
 const listeners = new Set<() => void>()
 
@@ -39,10 +42,18 @@ function subscribe(listener: () => void): () => void {
   listeners.add(listener)
   if (!listening) {
     listening = true
-    getChartLook().then(publish, () => {})
+    const at = revision
+    getChartLook().then(next => {
+      if (at === revision && !saving) publish(confirmed = next)
+    }, () => {})
     // The Settings window saves from its own script; the chart hears it here, as does every other tab.
     globalThis.chrome?.storage?.onChanged?.addListener((changes, area) => {
-      if (area === 'sync' && CHART_LOOK_KEY in changes) publish(normalizeChartLook(changes[CHART_LOOK_KEY]!.newValue))
+      if (area !== 'sync' || !(CHART_LOOK_KEY in changes)) return
+      confirmed = normalizeChartLook(changes[CHART_LOOK_KEY]!.newValue)
+      if (!saving) {
+        revision++
+        publish(confirmed)
+      }
     })
   }
   return () => { listeners.delete(listener) }
@@ -52,11 +63,23 @@ export function useChartLook(): ChartLook {
   return useSyncExternalStore(subscribe, () => current, () => current)
 }
 
-/** Shows the look at once, then stores it; a failed save puts the last look back. */
-export function saveChartLook(next: ChartLook): void {
-  const previous = current
+/** Only the latest edit may roll back the preview or ask the viewer to retry.
+ * The last saved look can differ from the previous (also unsaved) preview. */
+export async function saveChartLook(next: ChartLook): Promise<boolean> {
+  const at = ++revision
+  saving = true
   publish(next)
-  setChartLook(next).catch(() => publish(previous))
+  try {
+    await setChartLook(next)
+    if (at === revision) confirmed = next
+    return true
+  } catch {
+    if (at !== revision) return true
+    publish(confirmed)
+    return false
+  } finally {
+    if (at === revision) saving = false
+  }
 }
 
 const CHART = '.pulse-overview-chart'

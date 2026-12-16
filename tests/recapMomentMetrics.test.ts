@@ -100,6 +100,16 @@ describe('recapMomentMetrics', () => {
     expect(rollupEmoteCount(rollup)).toBe(8)
   })
 
+  it('keeps a six-face recap local to this minute across partial and overlapping reports', () => {
+    const moment = { offsetSeconds: 300, score: 90, reasons: ['emote_spike'], topEmotes: [{ code: 'A', count: 7 }] }
+    const topEmotes = ['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((name, i) => ({ name, count: 12 - i }))
+    const point = (offsetSeconds: number) => recapMomentToLiveHeatPoint(moment, [], undefined,
+      [{ offsetSeconds, chatCount: 92, sevenTvEmoteCount: 63, topEmotes }])
+    expect(point(300).topEmotes.map(e => e.name)).toEqual(['A', 'B', 'C', 'D', 'E', 'F'])
+    expect(point(300).topEmotes[0]?.count).toBe(7)
+    expect(point(299).topEmotes.map(e => e.name)).toEqual(['A'])
+  })
+
   it('falls back to rollup topEmotes for viewer spike rows without moment emotes', () => {
     const point = recapMomentToLiveHeatPoint(
       { offsetSeconds: 300, score: 34, reasons: ['viewer_spike'] },
@@ -120,5 +130,10 @@ describe('recapMomentMetrics', () => {
     expect(point.topEmotes).toHaveLength(2)
     expect(point.topEmotes[0]?.name).toBe('KEKW')
     expect(point.topEmotes[0]?.count).toBe(42)
+  })
+
+  it('reads a recap moment sent without its reasons as a manual one, instead of throwing', () => {
+    const bare = { offsetSeconds: 300, score: 34 } as unknown as Parameters<typeof recapMomentToLiveHeatPoint>[0]
+    expect(recapMomentToLiveHeatPoint(bare, [])).toEqual(recapMomentToLiveHeatPoint({ offsetSeconds: 300, score: 34, reasons: [] }, []))
   })
 })

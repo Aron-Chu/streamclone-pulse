@@ -19,7 +19,7 @@ async function fixture(page: Page, rankedTotal = 52) {
     if (url.pathname === '/v1/public/discovery/ranked/availability') {
       if (state.unavailable) return route.fulfill({ status: 503, json: { error: 'discovery_unavailable' } })
       const first = Date.parse('2026-08-15')
-      return route.fulfill({ json: { schemaVersion: 1, state: 'ready', scope: 'indexed_completed_public_irc_streams',
+      return route.fulfill({ json: { schemaVersion: 1, state: 'ready', scope: 'indexed_completed_public_streams',
         login: url.searchParams.get('login') || '', asOf: '2026-09-14T12:00:00Z', serverToday: '2026-09-14',
         certifiedFrom: '2026-08-14', certifiedThroughExclusive: '2026-09-14', verifiedAt: '2026-09-14T11:59:00Z', certificateGeneration: 1,
         days: Array.from({ length: 30 }, (_, i) => ({ day: new Date(first + i * 86400000).toISOString().slice(0, 10),
@@ -41,7 +41,7 @@ async function fixture(page: Page, rankedTotal = 52) {
     const count = category || state.fresh ? 0 : Math.min(50, Math.max(0, rankedTotal - start + 1))
     const from = q.get('from')!, to = q.get('to')!
     const at = Math.min(Date.parse(from) + 3600000, Date.parse('2026-09-13T11:00:00Z'))
-    return route.fulfill({ json: { schemaVersion: 1, state: 'ready', scope: 'indexed_completed_public_irc_streams', from, to,
+    return route.fulfill({ json: { schemaVersion: 1, state: 'ready', scope: 'indexed_completed_public_streams', from, to,
       login: q.get('login') || undefined, category, categoryMissing, sort: 'volume', asOf: state.fresh ? '2026-09-14T12:01:00Z' : '2026-09-14T12:00:00Z',
       rankingVersion: 'synthetic-only-v1', facets: [
         { category: 'Just Chatting', categoryMissing: false, count: state.fresh ? 0 : rankedTotal, artwork: null },
@@ -50,8 +50,8 @@ async function fixture(page: Page, rankedTotal = 52) {
         { category: 'Unknown', categoryMissing: true, count: 0, artwork: null },
       ], items: Array.from({ length: count }, (_, i) => ({ id: `dm_${(start + i).toString(16).padStart(32, '0')}`, login: q.get('login') || 'creator', displayName: 'Creator', streamId: 'stream1',
         offsetSeconds: (start + i) * 60, at, label: `Measured reaction ${start + i}`, category: 'Just Chatting', categorySource: 'measured_segment', categoryMissing: false,
-        chatPerMin: 200 - start - i, emotesPerMin: 30, source: 'stored_irc', revision: 1, rank: start + i, score: state.malformed ? null : 200 - start - i,
-        rankingVersion: 'synthetic-only-v1', scoreExplanation: 'Observed IRC chat/min', topEmotes: [{ name: 'Kappa', count: 3, provider: 'twitch' }] })),
+        chatPerMin: 200 - start - i, emotesPerMin: 30, source: 'recorded', revision: 1, rank: start + i, score: state.malformed ? null : 200 - start - i,
+        rankingVersion: 'synthetic-only-v1', scoreExplanation: 'Observed chat/min', topEmotes: [{ name: 'Kappa', count: 3, provider: 'twitch' }] })),
       nextCursor: count === 50 && start + count - 1 < rankedTotal ? `signed-fixture-cursor-${Math.ceil(start / 50)}` : null,
       coverage: { state: 'partial', scope: 'time_and_creator_completed_broadcasts_only', indexedStreams: 4, measuredMinutes: 240 },
       eligibility: { scope: 'time_creator_category_before_pagination', totalDetections: category ? 2 : state.fresh ? 8 : rankedTotal + 8,

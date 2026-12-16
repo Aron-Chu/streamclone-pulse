@@ -2,7 +2,7 @@
 export const GROWTH_PAGES = [
   { path: 'guides/find-twitch-moments', canonicalPath: '/guides/find-twitch-moments',
     title: 'Find and Bookmark Twitch Reaction Moments — StreamPulse',
-    description: 'Use StreamPulse coverage, measured chat reactions, verified replay links and local bookmarks to review moments from tracked Twitch streams.', robots: 'index,follow' as const },
+    description: 'Find Twitch VOD highlights with minute-by-minute chat stats and emote spikes. See examples from xQc and IShowSpeed, then bookmark moments in StreamPulse.', robots: 'index,follow' as const },
   // The timestamp link builder sits at the top of this guide. Its old address,
   // TIMESTAMP_TOOL_PATH, opens here.
   { path: 'guides/twitch-vod-timestamps', canonicalPath: '/guides/twitch-vod-timestamps',

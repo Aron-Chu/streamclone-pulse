@@ -18,6 +18,9 @@ describe('panel wallpaper setting', () => {
     // Still (a Moving wallpaper's still frame) is kept only when set; Moving is left out.
     expect(normalizePulseWallpaper({ key: 'rain', still: true })).toEqual({ key: 'rain', seed: 1, scrim: 40, still: true })
     expect(normalizePulseWallpaper({ key: 'rain', still: 'yes' })).toEqual({ key: 'rain', seed: 1, scrim: 40 })
+    // Winter (Emote City's mood) likewise: kept only when picked, Night left out.
+    expect(normalizePulseWallpaper({ key: 'ecity', winter: true })).toEqual({ key: 'ecity', seed: 1, scrim: 40, winter: true })
+    expect(normalizePulseWallpaper({ key: 'ecity', winter: 'december' })).toEqual({ key: 'ecity', seed: 1, scrim: 40 })
   })
 
   it("keeps the last stream's emotes only with a channel, a date and pictures on trusted emote CDNs", () => {
@@ -61,10 +64,12 @@ describe('wallpaper engine', () => {
       // Storage keeps only keys of this shape.
       expect(recipe.key).toMatch(/^[a-z]{2,16}$/)
     }
-    expect(recipes.filter(recipe => recipe.emotes).map(recipe => recipe.key)).toEqual(['emoterain', 'enight', 'emoon', 'econst'])
+    expect(recipes.filter(recipe => recipe.emotes).map(recipe => recipe.key)).toEqual(['emoterain', 'enight', 'emoon', 'econst', 'ecity'])
     const keys = (shelf: string) => recipes.filter(recipe => recipe.shelf === shelf).map(recipe => recipe.key)
     expect(keys('moving')).toEqual(['emoterain', 'rain', 'snow', 'meteorspike'])
-    expect(recipes.filter(recipe => recipe.moving).map(recipe => recipe.key)).toEqual(keys('moving'))
+    // Emote City (Pixel & retro) moves with chat too, and alone has chat and Winter.
+    expect(recipes.filter(recipe => recipe.moving).map(recipe => recipe.key)).toEqual([...keys('moving'), 'ecity'])
+    expect(recipes.filter(recipe => recipe.chat || recipe.winter).map(recipe => [recipe.key, recipe.chat, recipe.winter])).toEqual([['ecity', true, true]])
     expect(keys('night')).toEqual(['aurora', 'moon', 'planet', 'eclipse', 'milky', 'meteors'])
     expect(keys('chat')).toEqual(['enight', 'emoon', 'econst'])
     // No spaced capitals or eyebrow names anywhere.

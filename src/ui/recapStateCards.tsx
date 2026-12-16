@@ -1,3 +1,4 @@
+import { t } from './uiText.ts'
 import { PulseSectionCard } from './PulseSectionCard.tsx'
 import { RecapSkeleton } from './RecapSkeleton.tsx'
 import { formatPulseApiError } from './pulseApiErrors.ts'
@@ -19,17 +20,17 @@ export function RecapStateCard({ uiState, showEmptyState = true, pollError, onRe
 }) {
   if (uiState === 'empty' && !showEmptyState) return null
   return (
-    <PulseSectionCard title={RECAP_TITLE} titleTone="muted">
+    <PulseSectionCard title={t(RECAP_TITLE)} titleTone="muted">
       {uiState === 'loading' ? (
         <RecapSkeleton />
       ) : uiState === 'error' ? (
         <div className="pulse-sr-stack">
           <p className="pulse-sr-state">
-            {formatPulseApiError(pollError) ?? 'Stream recap is unavailable right now.'}
+            {formatPulseApiError(pollError) ?? t('Stream recap is unavailable right now.')}
           </p>
           {onRetry ? (
             <button type="button" className="pulse-secondary-btn pulse-sr-retry" onClick={onRetry}>
-              Retry
+              {t('Retry')}
             </button>
           ) : null}
         </div>

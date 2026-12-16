@@ -4,6 +4,7 @@ import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import process from 'node:process'
+import { usesIdentity } from '../extension-target.mjs'
 
 export const FIREFOX_ADDON_ID = 'streampulse@streampulse.stream'
 export const HARNESS_USAGE = 'node scripts/run-extension-live-firefox.mjs --artifact <verified.json> --firefox <installed firefox.exe> --evidence <new directory> [--mode setup|live] [--url https://www.twitch.tv/<channel>]\nDefault: headed setup on a local ephemeral fixture; live mode is limited identity/shadow scaffolding.'
@@ -59,7 +60,7 @@ export async function verifyFirefoxArtifact(artifactPath) {
     && manifest.browser_specific_settings?.gecko?.id === FIREFOX_ADDON_ID, 'Firefox manifest identity mismatch')
   ensure(manifest.background?.type === 'module' && sameSet(manifest.background.scripts, ['background/service-worker.js'])
     && !('service_worker' in manifest.background), 'Firefox artifact must use its module background.scripts target')
-  ensure(sameSet(manifest.permissions, ['storage', 'scripting'])
+  ensure(sameSet(manifest.permissions, usesIdentity('firefox') ? ['storage', 'scripting', 'identity'] : ['storage', 'scripting'])
     && sameSet(manifest.host_permissions, ['https://api.streampulse.stream/*', 'https://*.twitch.tv/*']), 'Unexpected Firefox declared permissions or hosts')
   ensure(manifest.content_scripts?.length === 1 && sameSet(manifest.content_scripts[0].matches, ['https://*.twitch.tv/*'])
     && sameSet(manifest.content_scripts[0].js, ['content/twitch.js']), 'Unexpected Firefox content-script target')

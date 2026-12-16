@@ -7,6 +7,8 @@
    - Quiet chat (level 0): no new particles, the rest fade within 240 ms, then the frame loop ends.
    - A hidden tab or a panel off screen pauses the loop; it resumes where it was, with no catch-up.
    - At most 30 frames a second, the layer at most 2x pixels; reduced motion gets no loop (the caller draws the still frame).
+   A recipe on another shelf may move too, with its own fx (Emote City): its layer reads the picture's hint (env.base),
+   and a repaint of the picture draws the layer once more.
    ---------- */
 /* The panel's chat as a level, read here so the Twitch script stays small: chat/min now (else the last finished minute)
    against the average of the last ten finished minutes. */
@@ -135,8 +137,11 @@ export function install(WP) {
   const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   /* Runs one moving background over `base` (already painted bare). Returns null when it cannot move here. */
+  const KICK = new WeakMap();
+  WP.repainted = el => KICK.get(el)?.();
   WP.motion = (base, key) => {
-    if (!FX[key] || reduced() || !base.parentElement) return null;
+    const make = FX[key] || WP.RECIPES[key]?.fx;
+    if (!make || reduced() || !base.parentElement) return null;
     const layer = document.createElement('canvas');
     layer.className = base.className; layer.setAttribute('aria-hidden', 'true'); layer.dataset.motion = key;
     /* Always laid over its canvas: a canvas in the page's flow (the Settings sample stage) would otherwise put the
@@ -145,8 +150,8 @@ export function install(WP) {
     base.after(layer);
     /* The panel's depth scroll moves the picture; the layer moves with it. */
     const sync = () => { layer.style.transform = base.style.transform; };
-    const mo = new MutationObserver(sync); mo.observe(base, { attributes: true, attributeFilter: ['style'] }); sync();
-    const env = { W: 0, H: 0, sky: 72, cards: [], E: [] };
+    sync();
+    const env = { W: 0, H: 0, sky: 72, cards: [], E: [], base };
     let fx = null, g = null, level = 0, spikeKey = 0, spikeUntil = 0, fresh = false, raf = 0, last = 0, seen = 0, inView = true, gone = false;
     const setup = () => {
       const k = Math.min(devicePixelRatio || 1, 2);
@@ -154,7 +159,7 @@ export function install(WP) {
       layer.style.left = `${base.offsetLeft}px`; layer.style.top = `${base.offsetTop}px`; layer.style.width = `${env.W}px`; layer.style.height = `${env.H}px`;
       layer.width = Math.max(1, Math.round(env.W * k)); layer.height = Math.max(1, Math.round(env.H * k));
       g = layer.getContext('2d'); if (g) g.setTransform(k, 0, 0, k, 0, 0);
-      env.cards = []; fx = FX[key](env); cards();
+      env.cards = []; fx = make(env); cards();
     };
     const emotes = () => !WP.RECIPES[key].e ? [] : (WP.sprites ? WP.sprites() : []).filter(Boolean).map((img, i) => ({ img, w: img.width, h: img.height, n: WP.counts[i] || 1 }));
     /* Card edges in the layer's own pixels, matched by order so snow piles stay on their card. */
@@ -164,7 +169,8 @@ export function install(WP) {
       env.cards.length = Math.min(env.cards.length, found.length);
       found.forEach((r, i) => { const c = env.cards[i] ||= {}; c.x = r.left - box.left; c.y = r.top - box.top; c.w = r.width; });
     };
-    const canRun = () => !gone && inView && !document.hidden && g;
+    let dragging = base.hasAttribute('data-dragging');
+    const canRun = () => !gone && !dragging && inView && !document.hidden && g;
     const clear = () => { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, layer.width, layer.height); g.restore(); };
     function frame(t) {
       raf = 0;
@@ -179,25 +185,34 @@ export function install(WP) {
       raf = requestAnimationFrame(frame);
     }
     const kick = () => { if (!raf && canRun()) { last = performance.now() - 33; raf = requestAnimationFrame(frame); } };
+    // Observe the drag flag alongside depth changes. Leave the last frame
+    // visible while arranging, then resume without replaying elapsed time.
+    const mo = new MutationObserver(() => {
+      sync();
+      const wasDragging = dragging;
+      dragging = base.hasAttribute('data-dragging');
+      if (wasDragging && !dragging) kick();
+    });
+    mo.observe(base, { attributes: true, attributeFilter: ['style', 'data-dragging'] });
     /* Settled snow keeps its piles: a scroll redraws them once where their cards now are. */
     let redraw = 0;
-    const onScroll = () => { if (raf || redraw || gone || !g) return; redraw = requestAnimationFrame(() => { redraw = 0; cards(); clear(); fx.draw(g); }); };
+    const onScroll = () => { if (raf || redraw || !canRun()) return; redraw = requestAnimationFrame(() => { redraw = 0; if (!canRun()) return; cards(); clear(); fx.draw(g); }); };
     const io = typeof IntersectionObserver === 'function' ? new IntersectionObserver(es => { for (const e of es) inView = e.isIntersecting; kick(); }) : null;
     io?.observe(base);
     const vis = () => kick();
     document.addEventListener('visibilitychange', vis);
     document.addEventListener('scroll', onScroll, { capture: true, passive: true });
-    setup();
+    setup(); KICK.set(base, kick);
     return {
       /* level: chat/min against the stream's usual pace (0 is quiet). spike: a new value starts a 4 s burst (one meteor). */
       pace(next, spike) {
-        level = next > .25 ? Math.min(2.5, next) : 0;
+        level = next > .25 ? Math.min(FX[key] ? 2.5 : 4, next) : 0;
         if (spike && spike !== spikeKey) { spikeKey = spike; spikeUntil = performance.now() + 4000; fresh = true; }
         kick();
       },
       follow(minutes, rate, spike) { this.pace(chatLevel(minutes, rate), spike); },
       stop() {
-        gone = true; cancelAnimationFrame(raf); cancelAnimationFrame(redraw); raf = redraw = 0;
+        gone = true; cancelAnimationFrame(raf); cancelAnimationFrame(redraw); raf = redraw = 0; KICK.delete(base);
         mo.disconnect(); io?.disconnect();
         document.removeEventListener('visibilitychange', vis); document.removeEventListener('scroll', onScroll, { capture: true });
         layer.remove();

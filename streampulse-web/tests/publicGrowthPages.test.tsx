@@ -85,6 +85,18 @@ describe('public growth page content and metadata', () => {
     expect(builder.compareDocumentPosition(firstSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(document.getElementById('builder')).toBeTruthy()
   })
+  it('explains the measured examples and connects the VOD workflow to the sample replay', () => {
+    render(<MemoryRouter><FindTwitchMomentsGuide /></MemoryRouter>)
+    const stats = screen.getByRole('heading', { name: 'How do I see Twitch chat activity minute by minute?' }).closest('section')!
+    expect(stats.id).toBe('data-details')
+    expect(stats.textContent).toContain('A gap means the measurement is missing')
+    expect(stats.textContent).toMatch(/xQc.*FASTER 132 times/)
+    expect(stats.textContent).toMatch(/partial recap of IShowSpeed/)
+    const review = screen.getByRole('heading', { name: 'How do I find highlights in a long Twitch VOD?' }).closest('section')!
+    expect(review.id).toBe('review-moment')
+    expect(review.textContent).toMatch(/Past streams.*Top moments.*expired Twitch VOD/)
+    expect(screen.getByRole('link', { name: 'Try the interactive demo' }).getAttribute('href')).toBe('/#demo')
+  })
   it('keeps the tracked-stream and local-bookmark limitations visible in the workflow guide', () => {
     render(<MemoryRouter><FindTwitchMomentsGuide /></MemoryRouter>)
     expect(screen.getByText(/does not reconstruct missing history/)).toBeTruthy()

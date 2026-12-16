@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import releaseNotes from '../src/shared/release-notes.json'
 import { evaluateReleaseNotesGate } from '../scripts/lib/release-notes-gate.mjs'
@@ -113,7 +114,7 @@ describe('changelog labels', () => {
     expect(releaseLifecycleLabel({ status: 'released' }, false)).toBeNull()
     expect(releaseLifecycleLabel({ status: 'unreleased' }, false)).toBe('Not published')
     expect(releaseLifecycleLabel({ status: 'unreleased' }, true)).toBe('Installed')
-    // 0.1.0 never reached a store; every later entry is released.
+    // Only the original private preview remains unpublished.
     expect(releases.filter(release => release.status !== 'released').map(release => release.version)).toEqual(['0.1.0'])
   })
 
@@ -158,7 +159,7 @@ describe('0.2.8 Firefox release notes', () => {
     const rendered = renderToStaticMarkup(createElement(ChangelogCard, { variant: 'history', startCollapsed: true }))
     const document = new JSDOM(rendered).window.document
     expect([...document.querySelectorAll('.pulse-changelog-release .pulse-changelog-version')].map(node => node.textContent))
-      .toEqual(['v0.3.0', 'v0.2.8', 'v0.2.7', 'v0.2.6', 'v0.2.1', 'v0.1.1', 'v0.1.0'])
+      .toEqual(['v0.3.1', 'v0.3.0', 'v0.2.8', 'v0.2.7', 'v0.2.6', 'v0.2.1', 'v0.1.1', 'v0.1.0'])
     expect(document.querySelector('.pulse-changelog-lifecycle')?.textContent).toBe('Installed')
     const whatsNew = renderToStaticMarkup(createElement(WhatsNewCard, { onSeeAll: () => {} }))
     expect(new JSDOM(whatsNew).window.document.querySelector('[data-whatsnew] .pulse-changelog-version')).toBeNull()
@@ -167,19 +168,44 @@ describe('0.2.8 Firefox release notes', () => {
   })
 })
 
+describe('0.3.1 release notes', () => {
+  it('matches every browser target and root package, including the locked workspace root', () => {
+    const read = (path: string) => JSON.parse(readFileSync(path, 'utf8'))
+    expect(releaseNotes.currentVersion).toBe('0.3.1')
+    for (const path of ['manifest.json', 'manifests/cws.json', 'manifests/edge.json', 'manifests/firefox.json', 'manifests/development.json', 'package.json', 'package-lock.json']) {
+      expect(read(path).version, path).toBe(releaseNotes.currentVersion)
+    }
+    expect(read('package-lock.json').packages[''].version).toBe(releaseNotes.currentVersion)
+  })
+
+  it('uses the UTC packaging date and passes the store release-notes gate', () => {
+    const version = releaseNotes.currentVersion
+    expect(entry(version)).toMatchObject({ status: 'released', releasedAt: '2026-12-16' })
+    expect(entry(version).new.join(' ')).toContain('14 days')
+    expect(selectExtensionReleasePreview(releaseNotes).version).toBe(version)
+    expect(evaluateReleaseNotesGate({ notes: releaseNotes, version, storeTarget: false }).failures).toEqual([])
+    const store = evaluateReleaseNotesGate({ notes: releaseNotes, version, storeTarget: true })
+    expect(store.failures).toEqual([])
+    expect(store.uploadable).toBe(true)
+    expect(store.publishable).toBe(true)
+    expect(visibleReleases(releases, version, true).map(release => release.version)).toEqual([
+      '0.3.1', '0.3.0', '0.2.8', '0.2.7', '0.2.6', '0.2.1', '0.1.1',
+    ])
+  })
+})
+
 describe('0.3.0 release notes', () => {
-  it('is the current version, released on the tag day, and passes the store packaging gate', () => {
-    expect(releaseNotes.currentVersion).toBe('0.3.0')
+  it('was released on the tag day and passes its historical store packaging gate', () => {
     // releasedAt is the UTC day the v0.3.0 tag is signed; the signing script refuses any other day.
     expect(entry('0.3.0')).toMatchObject({ status: 'released', releasedAt: '2026-12-06' })
-    const store = evaluateReleaseNotesGate({ notes: releaseNotes, version: '0.3.0', storeTarget: true })
+    const store = evaluateReleaseNotesGate({ notes: { ...releaseNotes, currentVersion: '0.3.0' }, version: '0.3.0', storeTarget: true })
     expect(store.uploadable).toBe(true)
     expect(store.publishable).toBe(true)
     expect(store.failures).toEqual([])
   })
 
   it('keeps the shipped history as it was', () => {
-    expect(releases.map(release => release.version)).toEqual(['0.3.0', '0.2.8', '0.2.7', '0.2.6', '0.2.1', '0.1.1', '0.1.0'])
+    expect(releases.map(release => release.version)).toEqual(['0.3.1', '0.3.0', '0.2.8', '0.2.7', '0.2.6', '0.2.1', '0.1.1', '0.1.0'])
     expect(entry('0.2.8').title).toBe('Firefox desktop compatibility')
   })
 
@@ -192,9 +218,12 @@ describe('0.3.0 release notes', () => {
     expect(text(notes)).not.toMatch(/Edge|Firefox|Chrome Web Store/)
   })
 
-  it('counts the top widgets the way the code does', async () => {
-    const { TOP_WIDE, TOP_SMALL } = await import('../src/shared/topSlotContract.ts')
-    const choices = TOP_WIDE.length + TOP_SMALL.length
-    expect(text(entry('0.3.0'))).toContain(`one of ${choices - 1} widgets`)
+  it('keeps 0.3.0\'s count of the top widgets as it shipped', () => {
+    // 0.3.0 shipped the emote tube and 17 widgets (18 to choose from). Its notes are frozen as shipped. The later ★T1 cut
+    // (8 Dec: nine choices, with Chant now a line and Also in this game a tab) lowered the code's count, so the notes no
+    // longer match src/shared/topSlotContract.ts, on purpose: a released entry is not rewritten to follow the code.
+    const notes = text(entry('0.3.0'))
+    expect(notes).toContain('one of 17 widgets')
+    expect(notes).toContain('18 to choose from')
   })
 })

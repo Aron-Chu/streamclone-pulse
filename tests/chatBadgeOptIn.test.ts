@@ -43,6 +43,12 @@ function twitch(routes: Record<string, Route> = {}, launch?: (details: WebAuthFl
 }
 
 describe('Seen in chat opt-in: the Twitch check and the consent action', () => {
+  it('from the In chat frame: asks Twitch to show its approve page even for an app it already approved', async () => {
+    const f = twitch()
+    await f.signIn.confirmForBadge({ consentVersion: CHAT_BADGE_CONSENT_VERSION, wave: 'ripple' }, true)
+    expect(f.bodyOf('/v1/account/auth/twitch/start-device')).toEqual({ surface: 'chrome', purpose: 'badge', mode: 'interactive', forceVerify: true })
+  })
+
   it('runs a purpose-badge Twitch window bound to this device, then one consent action with the shown version', async () => {
     const f = twitch()
     const result = await f.signIn.confirmForBadge({ consentVersion: CHAT_BADGE_CONSENT_VERSION, wave: 'ripple' })
@@ -163,9 +169,29 @@ describe('Seen in chat opt-in coordinator', () => {
   it('on: consent at the current version with your wave, your own crest shows at once, settings re-read', async () => {
     const f = optIn()
     expect(await f.coordinator.on()).toEqual({ type: 'SUPPORTER_CHAT_BADGE', ok: true, listReceived: true, keysPinned: true, own: 'on', login: 'pulsefan' })
-    expect(f.ports.confirm).toHaveBeenCalledWith({ consentVersion: CHAT_BADGE_CONSENT_VERSION, wave: 'chrome' })
+    expect(f.ports.confirm).toHaveBeenCalledWith({ consentVersion: CHAT_BADGE_CONSENT_VERSION, wave: 'chrome' }, false)
     expect(f.own()).toEqual({ kind: 'on', entry: ['123', 'pulsefan', 2, 1, 1], at: 1_000 })
     expect(f.ports.invalidate).toHaveBeenCalled()
+  })
+
+  it('on from the In chat frame passes forceVerify to the Twitch check', async () => {
+    const f = optIn()
+    expect(await f.coordinator.on(true)).toMatchObject({ ok: true, own: 'on' })
+    expect(f.ports.confirm).toHaveBeenCalledWith({ consentVersion: CHAT_BADGE_CONSENT_VERSION, wave: 'chrome' }, true)
+  })
+
+  it('status names your own name effect for In chat\'s Your line, read by your snapshot\'s login', async () => {
+    const f = optIn({ snapshot: { available: true, state: 'on', login: 'pulsefan' } })
+    expect(await f.coordinator.status()).toEqual({ type: 'SUPPORTER_CHAT_BADGE', ok: true, listReceived: true, keysPinned: true })
+    const ownEffect = vi.fn(async (login: string | undefined) => login === 'pulsefan' ? 4 : 0)
+    Object.assign(f.ports.list, { ownEffect })
+    expect(await f.coordinator.status()).toEqual({ type: 'SUPPORTER_CHAT_BADGE', ok: true, listReceived: true, keysPinned: true, effect: 4 })
+    expect(ownEffect).toHaveBeenCalledWith('pulsefan')
+    // No effect, or a failed read: the reply carries none.
+    ownEffect.mockResolvedValueOnce(0)
+    expect(await f.coordinator.status()).not.toHaveProperty('effect')
+    ownEffect.mockRejectedValueOnce(new Error('storage'))
+    expect(await f.coordinator.status()).not.toHaveProperty('effect')
   })
 
   it('a build that pins no list key refuses to turn on before any Twitch check; turning off still works', async () => {

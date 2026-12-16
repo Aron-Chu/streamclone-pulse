@@ -1,3 +1,4 @@
+import { t } from './uiText.ts'
 import { useReducedMotion } from './motion/useReducedMotion.ts'
 import type { CSSProperties } from 'react'
 import type { PulseBackfillJob } from '../shared/messages.ts'
@@ -112,7 +113,7 @@ export function CoverageCard({
 
       {onOpenSettings && (helixBlocked || checkError) ? (
         <button type="button" style={styles.loadLink} onClick={onOpenSettings}>
-          Open settings
+          {t('Open settings')}
         </button>
       ) : null}
 

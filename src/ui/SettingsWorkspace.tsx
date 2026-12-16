@@ -1,3 +1,4 @@
+import { t } from './uiText.ts'
 import { ButtonIcon } from './ButtonIcon.tsx'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { ProtectChannelSyncStatus } from '../shared/messages.ts'
@@ -14,8 +15,10 @@ import {
   setKeepLocalCache,
 } from '../shared/storage.ts'
 import {
-  EXTENSION_DIAGNOSTICS_INGEST_ENABLED,
+  DIAGNOSTICS_CONSENT_STORAGE,
+  diagnosticsOffered,
   isDiagnosticsConsentEnabled,
+  parseDiagnosticsConsent,
   setDiagnosticsConsentEnabled,
 } from '../shared/diagnosticsConsent.ts'
 import { momentPictures } from '../shared/momentPictureStore.ts'
@@ -24,7 +27,8 @@ import { EXTENSION_ANALYTICS_INGEST_ENABLED } from '../shared/extensionAnalytics
 import { ChangelogCard } from './ChangelogCard.tsx'
 import { SAVE_FAILED, SaveStatus, useSaveStatus, type SaveState } from './SaveStatus.tsx'
 import { SwitchRow, type PageParts } from './settingsWindow/sections.tsx'
-import { CHAT_CRESTS_KEY, CHAT_PAINT_MOTION_KEY, DEFAULT_CHAT_CRESTS, DEFAULT_CHAT_PAINT_MOTION } from '../shared/chatBadges.ts'
+import { CHAT_CRESTS_KEY, CHAT_NAME_EFFECTS_KEY, CHAT_PAINT_MOTION_KEY, DEFAULT_CHAT_CRESTS, DEFAULT_CHAT_PAINT_MOTION, chatNameEffectsMode, type ChatNameEffectsMode } from '../shared/chatBadges.ts'
+import { ChoicePicker, type ChoiceOption } from './ChoicePicker.tsx'
 import { useChatBadgeListReceived } from '../options/useChatBadges.ts'
 
 /**
@@ -40,7 +44,7 @@ export function usePageParts(extra?: Partial<PageParts>): PageParts {
     legacyWatchlist: <LegacyWatchlistReviewCard />,
     keptPictures: <KeptPicturesOffer />,
     cache: <CacheRows settings={settings} />,
-    sharing: EXTENSION_ANALYTICS_INGEST_ENABLED || EXTENSION_DIAGNOSTICS_INGEST_ENABLED ? <SharingCard settings={settings} /> : null,
+    sharing: EXTENSION_ANALYTICS_INGEST_ENABLED || diagnosticsOffered() ? <SharingCard settings={settings} /> : null,
     inTheWorks: <InTheWorksCard />,
     releaseNotes: <ReleaseNotes />,
     chat: <ChatCrestToggles />,
@@ -62,6 +66,7 @@ function useAdministrativeSettings() {
   const analyticsTicket = useRef<string | null>(null)
   const analyticsTicketRevision = useRef(0)
   const [diagnosticsConsent, setDiagnosticsConsentState] = useState(false)
+  const diagnosticsRevision = useRef(0)
   const [loadError, setLoadError] = useState(false)
 
   const clearAnalyticsGrantPreparation = useCallback(() => {
@@ -90,6 +95,7 @@ function useAdministrativeSettings() {
     let mounted = true
     analyticsMounted.current = true
     const loadRevision = analyticsRevision.current
+    const diagnosticsLoadRevision = diagnosticsRevision.current
     const readAnalytics = async (revision: number) => {
       const state = await readAnalyticsConsentState().catch(() => 'unavailable' as const)
       if (!mounted || analyticsRevision.current !== revision) return
@@ -103,8 +109,21 @@ function useAdministrativeSettings() {
       if (state === 'denied') prepareAnalyticsGrant()
       else clearAnalyticsGrantPreparation()
     }
+    const readDiagnostics = async (revision: number) => {
+      const enabled = await isDiagnosticsConsentEnabled().catch(() => false)
+      if (mounted && diagnosticsRevision.current === revision) setDiagnosticsConsentState(enabled)
+    }
     const onStorageChange = (changes: { [key: string]: chrome.storage.StorageChange }, area: string) => {
-      if (area !== 'local' || !changes[ANALYTICS_CONSENT_STORAGE]) return
+      if (area !== 'local') return
+      if (changes[DIAGNOSTICS_CONSENT_STORAGE]) {
+        const diagRev = ++diagnosticsRevision.current
+        if (!diagnosticsOffered() || parseDiagnosticsConsent(changes[DIAGNOSTICS_CONSENT_STORAGE].newValue)?.enabled !== true) {
+          setDiagnosticsConsentState(false)
+        } else {
+          void readDiagnostics(diagRev)
+        }
+      }
+      if (!changes[ANALYTICS_CONSENT_STORAGE]) return
       const revision = ++analyticsRevision.current
       if (parseAnalyticsConsent(changes[ANALYTICS_CONSENT_STORAGE].newValue)?.granted !== true) {
         setAnalyticsConsentState(false)
@@ -117,18 +136,13 @@ function useAdministrativeSettings() {
       void readAnalytics(revision)
     }
     chrome.storage.onChanged?.addListener?.(onStorageChange)
-    // Consent must load independently: a failed or stalled cache/diagnostics
-    // lookup must never make an existing analytics grant appear switched off.
+    // A stalled or failed cache read must not hide either saved sharing choice.
     void readAnalytics(loadRevision)
-    void Promise.all([
-      getKeepLocalCache(),
-      countSessionPulseEntries(),
-      isDiagnosticsConsentEnabled(),
-    ]).then(([storedCache, cacheCount, storedDiagnosticsConsent]) => {
+    void readDiagnostics(diagnosticsLoadRevision)
+    void Promise.all([getKeepLocalCache(), countSessionPulseEntries()]).then(([storedCache, cacheCount]) => {
       if (!mounted) return
       setKeepCacheState(storedCache)
       setCacheEntryCount(cacheCount)
-      setDiagnosticsConsentState(storedDiagnosticsConsent)
     }).catch(() => { if (mounted) setLoadError(true) })
     return () => {
       mounted = false
@@ -198,7 +212,13 @@ function useAdministrativeSettings() {
       prepareAnalyticsGrant()
     },
     setDiagnostics(enabled: boolean) {
-      return persistSetting(setDiagnosticsConsentState, diagnosticsConsent, enabled, setDiagnosticsConsentEnabled(enabled))
+      const revision = ++diagnosticsRevision.current
+      const previous = diagnosticsConsent
+      setDiagnosticsConsentState(enabled)
+      return setDiagnosticsConsentEnabled(enabled).then(() => true, () => {
+        if (diagnosticsRevision.current === revision) setDiagnosticsConsentState(previous)
+        return false
+      })
     },
     async clearCache(): Promise<boolean> {
       setCacheBusy(true)
@@ -282,7 +302,7 @@ function CacheRows({ settings }: { settings: AdministrativeSettings }) {
   </>
 }
 
-/** Share usage and Share crash reports: they change what leaves this computer. */
+/** Share usage and Share crash diagnostics: they change what leaves this computer. */
 function SharingCard({ settings }: { settings: AdministrativeSettings }) {
   const [analyticsSave, reportAnalytics] = useSaveStatus()
   const [diagnosticsSave, reportDiagnostics] = useSaveStatus()
@@ -298,7 +318,7 @@ function SharingCard({ settings }: { settings: AdministrativeSettings }) {
       {EXTENSION_ANALYTICS_INGEST_ENABLED ? <>
         <SwitchRow
           label="Share anonymous product usage"
-          hint="Shares when Pulse receives data without a reported error and when a panel rendering error is shown. StreamPulse sends aggregate counts to PostHog to improve the extension. Turning this off stops new events from this browser. Events already sent to StreamPulse may still be added to totals sent to PostHog. PostHog keeps these events for six calendar months, then permanently deletes expired events at the following monthly cleanup."
+          hint="Shares when Pulse receives data without a reported error and when a panel rendering error is shown. StreamPulse sends aggregate counts to PostHog to improve the extension. Turning this off stops new events from this browser. Events already sent to StreamPulse may still be added to totals sent to PostHog. PostHog’s event retention period is six months; it removes expired events in monthly batches once a calendar month has expired, so some events can remain for up to about two additional months and backup copies for about two weeks after deletion."
           note={<>
             {waiting ? <span className="pulse-sw-hint" role="status">{waiting}</span> : null}
             <Failed state={analyticsSave} copy="Could not save analytics sharing. Please try again." />
@@ -310,11 +330,14 @@ function SharingCard({ settings }: { settings: AdministrativeSettings }) {
         {settings.analyticsAvailability !== 'ready' ? (
           <div className="pulse-sw-foot"><button type="button" className="pulse-quiet-btn" disabled={settings.analyticsBusy} onClick={() => void changeAnalytics(false)}>Turn off sharing</button></div>
         ) : settings.analyticsGrantPreparation === 'unavailable' && !settings.analyticsConsent ? (
-          <div className="pulse-sw-foot"><button type="button" className="pulse-quiet-btn" disabled={settings.analyticsBusy} onClick={settings.retryAnalyticsGrant}>Try again</button></div>
+          <div className="pulse-sw-foot"><button type="button" className="pulse-quiet-btn" disabled={settings.analyticsBusy} onClick={settings.retryAnalyticsGrant}>{t('Try again')}</button></div>
         ) : null}
       </> : null}
-      {EXTENSION_DIAGNOSTICS_INGEST_ENABLED ? (
-        <SwitchRow label="Share crash diagnostics" note={<Failed state={diagnosticsSave} />}
+      {diagnosticsOffered() ? (
+        <SwitchRow
+          label="Share crash diagnostics"
+          hint="Help fix bugs by sharing which part failed, the error type, code locations, extension version and browser. Reports exclude error text, chat, channel names, page addresses and debug logs. StreamPulse forwards reports to Sentry, which stores them in the United States for 90 days. Turning this off stops new reports."
+          note={<Failed state={diagnosticsSave} />}
           checked={settings.diagnosticsConsent} onChange={next => settings.setDiagnostics(next).then(reportDiagnostics)} />
       ) : null}
     </div>
@@ -325,7 +348,7 @@ function SharingCard({ settings }: { settings: AdministrativeSettings }) {
 function ReleaseNotes() {
   return (
     <div className="pulse-sw-notes">
-      <p className="pulse-sw-ct">All release notes</p>
+      <p className="pulse-sw-ct">{t('All release notes')}</p>
       <ChangelogCard variant="history" startCollapsed />
     </div>
   )
@@ -340,7 +363,14 @@ const HINTS = {
   momentPictures: 'Frames for Top moments, saves and History. Kept on this device.',
   crests: 'Crests and name paints for Supporters who chose to be seen.',
   paintMotion: 'Always still with reduced motion.',
+  nameEffects: 'Calm plays only the quiet part of each effect, with no particles. Off shows crest and paint only.',
 } as const
+
+const NAME_EFFECTS_OPTIONS: ReadonlyArray<ChoiceOption<ChatNameEffectsMode>> = [
+  { value: 'full', label: 'Full' },
+  { value: 'calm', label: 'Calm' },
+  { value: 'off', label: 'Off' },
+]
 
 /**
  * Channels an earlier version saved on this device but never synced: each
@@ -423,7 +453,7 @@ function LegacyWatchlistReviewCard() {
                   {busyLogin === login ? 'Syncing…' : isCap ? 'Try again' : 'Confirm & sync'}
                 </button>
                 <button type="button" className="pulse-quiet-btn" disabled={busyLogin !== null} onClick={() => void handleAction(login, 'remove')}>
-                  Remove
+                  {t('Remove')}
                 </button>
               </span>
             </div>
@@ -437,23 +467,27 @@ function LegacyWatchlistReviewCard() {
 
 /** Viewer controls only appear after this build receives a verified public list. */
 export function ChatCrestToggles() {
-  const [received] = useChatBadgeListReceived()
+  const [received, , , nameEffects] = useChatBadgeListReceived()
   const [crests, setCrests] = useState(DEFAULT_CHAT_CRESTS)
   const [motion, setMotion] = useState(DEFAULT_CHAT_PAINT_MOTION)
+  // Undefined until the stored value arrives: the picker waits, disabled.
+  const [effects, setEffects] = useState<ChatNameEffectsMode>()
   const [saving, setSaving] = useState(false)
   const [crestsSave, reportCrests] = useSaveStatus()
   const [motionSave, reportMotion] = useSaveStatus()
+  const [effectsSave, reportEffects] = useSaveStatus()
   useEffect(() => {
     let mounted = true
-    void chrome.storage.sync.get([CHAT_CRESTS_KEY, CHAT_PAINT_MOTION_KEY]).then(stored => {
+    void chrome.storage.sync.get([CHAT_CRESTS_KEY, CHAT_PAINT_MOTION_KEY, CHAT_NAME_EFFECTS_KEY]).then(stored => {
       if (!mounted) return
       setCrests((stored[CHAT_CRESTS_KEY] ?? DEFAULT_CHAT_CRESTS) !== false)
       setMotion((stored[CHAT_PAINT_MOTION_KEY] ?? DEFAULT_CHAT_PAINT_MOTION) === true)
+      setEffects(chatNameEffectsMode(stored[CHAT_NAME_EFFECTS_KEY]))
     }).catch(() => undefined)
     return () => { mounted = false }
   }, [])
   if (!received) return null
-  async function save(key: string, next: boolean, apply: (value: boolean) => void, previous: boolean, report: (ok: boolean) => void) {
+  async function save<T>(key: string, next: T, apply: (value: T) => void, previous: T, report: (ok: boolean) => void) {
     setSaving(true)
     apply(next)
     try {
@@ -478,6 +512,16 @@ export function ChatCrestToggles() {
           hint={HINTS.paintMotion}
           checked={motion} disabled={saving || !crests} status={<SaveStatus state={motionSave} />}
           onChange={next => save(CHAT_PAINT_MOTION_KEY, next, setMotion, motion, reportMotion)} />
+        {/* Only once someone on the list has a name effect: a control that does nothing never shows. */}
+        {nameEffects ? (
+          <fieldset className="pulse-sw-field pulse-sw-three" disabled={saving || !crests} data-settings-chat-name-effects="true">
+            <span>Supporter name effects</span>
+            <ChoicePicker kind="density" groupLabel="Supporter name effects" options={NAME_EFFECTS_OPTIONS} value={effects}
+              onChange={next => { if (effects !== undefined) void save(CHAT_NAME_EFFECTS_KEY, next, setEffects, effects, reportEffects) }} />
+            <span className="pulse-settings-hint">{HINTS.nameEffects}</span>
+            <SaveStatus state={effectsSave} />
+          </fieldset>
+        ) : null}
       </div>
     </div>
   )
@@ -532,7 +576,7 @@ function InTheWorksCard() {
   return (
     <article className="pulse-itw" data-in-the-works="true" aria-labelledby={titleId}>
       <header>
-        <h3 id={titleId} className="pulse-itw-title">Also in the works</h3>
+        <h3 id={titleId} className="pulse-itw-title">{t('Also in the works')}</h3>
         <span className="pulse-itw-chip">Coming later</span>
       </header>
       <p className="pulse-changelog-summary-copy">Two tools we’re building next to the extension. Neither is out yet.</p>

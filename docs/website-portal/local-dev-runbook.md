@@ -70,7 +70,7 @@ The tests load both real built applications, intercept service/media requests,
 and stop before publication. They cover second/third updates, signed archive
 alignment, Saved source revalidation and unavailable sources, plus the watch
 review dialog at390/768/1440px. This proves UI/HTTP-contract integration, not
-Twitch playback, OAuth rights, Redis durability or actual clip publication.
+Twitch playback, OAuth rights, data durability or actual clip publication.
 Never kill an occupying service or change account permissions to run this test.
 
 ## Default dev (hosted API)
@@ -112,7 +112,7 @@ Only when explicitly debugging Go BFF / local analytics:
 
 1. Copy `streampulse-web/.env.development.localhost.example` → `.env.development.localhost`.
 2. **Must include** `VITE_ALLOW_LOCAL_BACKEND=1` — without it, localhost `VITE_BACKEND_URL` is ignored.
-3. In **streampulse-backend** checkout: `make up` (TODO — compose Caddy `:8081` → analytics `:8080`).
+3. Use a local API only if you already have one running.
 4. Rebuild/restart local **analytics** if `/v1/public/hub` returns 404 (extension health may work while hub route does not).
 5. Run:
 
@@ -122,7 +122,7 @@ npm run dev:local
 
 Default local URL: `http://localhost:8081` (streampulse-backend). Do **not** point portal local dev at Streamclone `:8090`.
 
-Expect a tiny IRC pool and different hub data vs production. `HubBackendSourceBanner` warns when not on hosted.
+Local charts may differ from the public Hub. `HubBackendSourceBanner` identifies the data source.
 
 ## Viewing stored-day analytics while `/v1/public/discovery` is 503
 
@@ -190,9 +190,9 @@ Notes:
 - Change the fixture in one place: `scripts/fixtures/discoveryFixture.mjs`, which the Playwright
   helper imports too, so what you browse is what CI asserts.
 - The shim also serves the UI mockups at **`http://127.0.0.1:8099/mockups/`** (read-only, path-escape
-  rejected). They live in `streampulse-sdlc/artifacts/ui-audit-2026-09-11/mockups/` — outside this
-  repo, so they never ship with the app — and are self-contained, so they also open over `file://`.
-  Override the directory with `SP_MOCKUP_DIR`.
+  rejected). The mockups are kept outside this repo, so they never ship with the app, and are
+  self-contained, so they also open over `file://`. Set `SP_MOCKUP_DIR` to their folder; without it,
+  `/mockups/` answers 404.
 
 ## What the code enforces
 
@@ -224,7 +224,6 @@ flowchart TD
 ## Scalability guardrails
 
 - Portal QA and hub screenshots should use **hosted** API unless the task explicitly says local-backend debugging.
-- Hub poll cadence: see [hub-fanout-edge-cache.md](./hub-fanout-edge-cache.md) — browser default 45s, backend Redis TTL ~30s, origin `Cache-Control` on `/v1/public/hub`.
 - Do not point portal dev at Streamclone `:8090` for “representative” production hub/moment/emote checks.
 
 ## Troubleshooting
@@ -237,7 +236,7 @@ flowchart TD
 | Looks like “old” Command Center | Stale cache or a different checkout | Verify process cwd and loaded source before changing branches; see **Which checkout** above. |
 | Module / `@streampulse/*` errors | Missing `npm install` or package `dist/` | `npm install` in `streampulse-web`; `npm run build:packages` from repo root (`packages/*/dist`) |
 | `tsc` reports missing `getStreamStatus` (or any new API) in `streamcloneAnalytics.ts` even though source defines it | `streampulse-web/node_modules/@streampulse/*` symlinks point to a sibling checkout (e.g. `../streampulse-backend/packages/*`) that was patched for local testing and never restored | `readlink streampulse-web/node_modules/@streampulse/analytics-console` — if it points outside this repo, `rm` it and re-run `npm install`; CI does `npm ci` so it is unaffected |
-| Hub empty but page renders | Off-peak live pool or wrong backend | Confirm hosted hub: `curl -sI https://api.streampulse.stream/v1/public/hub` |
+| Hub empty but page renders | Limited live activity or wrong data source | Check the selected data source and try a local fixture. |
 | Unexpected local backend | Session override or env | DevTools → Application → `sessionStorage.sp.backendUrlOverride`; check `.env.development.local*` |
 | `dev:local` still hits hosted | Missing `VITE_ALLOW_LOCAL_BACKEND=1` | Update `.env.development.localhost` from example |
 | Local hub 404 | Old analytics image or wrong stack | Use **streampulse-backend** compose; curl `http://localhost:8081/v1/public/hub` |
@@ -293,12 +292,11 @@ curl -sI "https://api.streampulse.stream/v1/public/hub?activityWindow=24h" | fin
 curl -fsS http://localhost:8081/v1/extension/health
 ```
 
-When on hosted (default): no `HubBackendSourceBanner` warning; hub KPIs reflect production IRC pool.
+The default hosted configuration hides `HubBackendSourceBanner`.
 
 ## Related docs
 
 - [contributing-wip-split.md](../contributing-wip-split.md) — hub vs main checkout roles
 - [design.md](./design.md) — portal architecture
-- [hub-fanout-edge-cache.md](./hub-fanout-edge-cache.md) — Day 6 fanout / poll discipline
 - [streampulse-web/README.md](../../streampulse-web/README.md) — npm scripts and deploy
 - [streampulse-backend/AGENTS.md](../../../streampulse-backend/AGENTS.md) — backend router

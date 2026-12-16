@@ -1,5 +1,6 @@
 /** Local harness ZIP only. Does not alter or satisfy the store release gate. */
 import assert from 'node:assert/strict'
+import { loadManifestForTarget, usesIdentity } from './extension-target.mjs'
 import { createHash } from 'node:crypto'
 import { createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
@@ -23,7 +24,7 @@ if (args.length !== 2 || args[0] !== '--out') {
 const out = resolve(args[1])
 if (existsSync(out)) throw new Error(`Refusing to overwrite existing evidence: ${out}`)
 const digest = bytes => createHash('sha256').update(bytes).digest('hex')
-const expectedManifest = JSON.parse(readFileSync(join(root, 'manifests/firefox.json'), 'utf8'))
+const expectedManifest = loadManifestForTarget('firefox')
 const manifest = JSON.parse(readFileSync(join(dist, 'manifest.json'), 'utf8'))
 const metadata = JSON.parse(readFileSync(join(dist, 'extension-target.json'), 'utf8'))
 assert.deepEqual(manifest, expectedManifest, 'dist is not the exact Firefox manifest')
@@ -31,7 +32,7 @@ assert.equal(metadata.target, 'firefox')
 assert.equal(metadata.version, manifest.version)
 assert.match(metadata.buildId, /^dev-[a-f0-9]{12}-(clean|dirty-[a-f0-9]{8})$/)
 assert.equal(manifest.manifest_version, 3)
-assert.deepEqual(manifest.permissions.slice().sort(), ['scripting', 'storage'])
+assert.deepEqual(manifest.permissions.slice().sort(), usesIdentity('firefox') ? ['identity', 'scripting', 'storage'] : ['scripting', 'storage'])
 assert.deepEqual(manifest.host_permissions.slice().sort(), ['https://*.twitch.tv/*', 'https://api.streampulse.stream/*'])
 assert.deepEqual(manifest.background, { scripts: ['background/service-worker.js'], type: 'module' })
 assert.equal(manifest.browser_specific_settings.gecko.id, 'streampulse@streampulse.stream')

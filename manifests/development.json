@@ -1,9 +1,10 @@
 {
   "manifest_version": 3,
-  "name": "StreamPulse: Twitch Chat Stats & Top Moments",
+  "name": "__MSG_extName__",
   "short_name": "StreamPulse",
-  "description": "Twitch chat stats and 7TV emote trends: a live Pulse chart of chat activity, Top Moments you can jump to, and stream recaps.",
-  "version": "0.3.0",
+  "description": "__MSG_extDescription__",
+  "default_locale": "en",
+  "version": "0.3.1",
   "action": {
     "default_popup": "popup/index.html",
     "default_title": "StreamPulse"
@@ -26,12 +27,12 @@
       "matches": ["https://*.twitch.tv/*"]
     },
     {
-      "resources": ["window-frame/index.html", "window-frame/supporter.html"],
+      "resources": ["window-frame/index.html", "window-frame/supporter.html", "window-frame/in-chat.html"],
       "matches": ["https://www.twitch.tv/*"],
       "use_dynamic_url": true
     }
   ],
-  "permissions": ["storage", "scripting"],
+  "permissions": ["storage", "scripting", "identity"],
   "host_permissions": [
     "https://api.streampulse.stream/*",
     "https://cdn.7tv.app/*",

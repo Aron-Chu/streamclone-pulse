@@ -5,7 +5,8 @@ const BASE = process.env.CHECK_URL || 'http://localhost:5173/analytics/jynxzi'
 const OUT = process.env.CHECK_OUT || '/tmp/portal-check-v2'
 const browser = await chromium.launch({
   headless: true,
-  executablePath: '/home/aron/.cache/ms-playwright/chromium-1234/chrome-linux64/chrome',
+  // Playwright's own Chromium unless CHECK_CHROME names another browser.
+  executablePath: process.env.CHECK_CHROME || undefined,
 })
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
 const errors = []

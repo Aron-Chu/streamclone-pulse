@@ -113,7 +113,7 @@ describe('worker-owned analytics grant tickets', () => {
     resumeWrite()
     await rejected
     await withdrawal
-    expect(s.session['pulse-analytics-grant-tickets']).toBeUndefined()
+    expect(s.session['pulse-analytics-grant-tickets-v2']).toBeUndefined()
   })
 
   it('rejects a ticketed grant interrupted by withdrawal during the local write', async () => {

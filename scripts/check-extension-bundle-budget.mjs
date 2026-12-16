@@ -41,7 +41,8 @@ export function checkStoreBuild(path = targetFile) {
 }
 
 /** Keep the opt-in chat decorator separate from the existing Twitch bundle. */
-export const CHAT_BADGES_CHUNK_MAX_GZIP = 8_000
+// 8,444 on 11 Dec with Neon trail all the way round its line (neon board N3); the board named the raise and Aron said to build it, from 8,000.
+export const CHAT_BADGES_CHUNK_MAX_GZIP = 8_444
 
 export function checkChatBadgesChunk(chunkPath = chatBadgesChunk, contentPath = contentBundle) {
   if (!existsSync(chunkPath)) return { ok: false, errors: [`missing ${chunkPath} — run npm run build first`] }
@@ -61,7 +62,9 @@ export function checkChatBadgesChunk(chunkPath = chatBadgesChunk, contentPath = 
 // 22,730 gzip + 10%, rounded up to the next 100: the Settings window (board settings-window ★B), 5 Dec, which
 // replaced Quick settings (cap 9,600). It loads only when the pointer or focus first reaches the gear, or a panel Settings button is pressed.
 // 26,211 gzip + 10%, rounded up to the next 100: the roomy window beside the panel with the panel lit (board settings-roomy ★1B ★2A), 5 Dec.
-export const SETTINGS_WINDOW_CHUNK_MAX_GZIP = 28_900
+// Raised on 15 Dec 2026 by the owner ("Raise to 29,000") from 28,900 for the 0.3.1 release-notes line about the
+// opt-in usage counts and crash reports; the window carries the full release notes (store build 28,931).
+export const SETTINGS_WINDOW_CHUNK_MAX_GZIP = 29_000
 const SETTINGS_WINDOW_MARKER = 'No setting matches.'
 const REACT_COPY_MARKERS = ['react.transitional.element', '__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE']
 
@@ -132,7 +135,13 @@ export function checkWallpaperChunk(chunkPath = wallpaperChunk, contentPath = co
  * (src/background/chatEffectsRuntime.ts), registered while the viewer has them
  * on. They must stay out of twitch.js.
  */
-export const CHAT_EFFECTS_CHUNK_MAX_GZIP = 4_000
+// 6,172 on 6 Dec with decode:, whisper:, pulse:, chants and the preview while you type; Aron raised the cap from 4,000.
+// 9,054 on 9 Dec with the FX button (chat page board D); Aron raised the cap from 6,700.
+// 9,109 on 9 Dec with the chant counter fixes (invisible repeat characters, fast bursts); Aron OK'd a small raise from 9,100.
+// 9,222 on 10 Dec with the FX picker preview that plays while the picker is open (chat mode board); Aron raised the cap by 22 B from 9,200.
+// 9,626 on 11 Dec with the FX picker's Preview first layout (FX picker board ★B: dots, moving motion tiles); Aron raised the cap from 9,222.
+// 10,173 on 11 Dec with neon: (a tube round the message) and a shine after each motion (neon board ★N2, ★A3); the board named the raise and Aron said to build it, from 9,626.
+export const CHAT_EFFECTS_CHUNK_MAX_GZIP = 10_173
 const CHAT_EFFECTS_MARKER = 'sp-fx-'
 
 export function checkChatEffectsChunk(chunkPath = chatEffectsChunk, contentPath = contentBundle) {
@@ -174,8 +183,10 @@ export function checkPanelArrangeChunk(chunkPath = panelArrangeChunk, contentPat
  * bundle a second React.
  */
 // 11,473 on 2 Dec with Your streamers' spot (★S2 with ★L1); its face and card are content/streamers.js.
-export const TOP_SLOT_CHUNK_MAX_GZIP = 11_500
-const TOP_SLOT_MARKER = 'Widgets for the top'
+// 11,516 on 6 Dec with the chat effects picker, which waits for the stored choice; Aron raised the cap to 11,600.
+export const TOP_SLOT_CHUNK_MAX_GZIP = 11_600
+// The gallery's Wide hint: no other script writes it (its group was "Widgets for the top" until ★1B named it Top strip).
+const TOP_SLOT_MARKER = 'Takes the whole top'
 
 export function checkTopSlotChunk(chunkPath = topSlotChunk, contentPath = contentBundle) {
   if (!existsSync(chunkPath)) return { ok: false, errors: [`missing ${chunkPath} — run npm run build first`] }
@@ -201,7 +212,12 @@ export const LAZY_FILE_CAPS = {
   'afterglow.js': 3_500, // 3,161
   'catch-me-up.js': 2_100, // 1,875
   'my-moments.js': 8_100, // 7,940; the panel's My Moments view: ★ N1's Saved strip and History list, chat lines, games, ··· menus, 2 Dec, and ★E's kept frames, 4 Dec (was 4,600 for ★ P2)
-  'streamers.js': 2_600, // 2,371; Your streamers on the top (★S2 with ★L1): its face and card, 2 Dec
+  'streamers.js': 5_000, // 4,475 in store build 4f64b36d; Your streamers on the top (★S2 with ★L1): its face and card, 2 Dec, and Twitch follows, 7 Dec (passover-calls ★B1, 9 Dec; was 2,600)
+  'top-more.js': 4_300, // 3,948; the top's smaller widgets (widget-ideas ★N1-N4): Also in this game, Chant now, While you were away, Next moment, 7 Dec
+  'islands.js': 8_400, // 7,578; the Add sheet's extras (★I2-I6): Versus usual, Chat range, Will it last?, Rising emotes, Stream calendar, 8 Dec
+  'wallpaper-city.js': 5_400, // 4,878; Emote City's drawing, moved out of wallpaper.js, asked for the first time a panel draws Emote City, 10 Dec
+  'clip-press.js': 820, // 749; the press of Twitch's own Clip control for the bar's Clip button (Clip button board, 10 Dec): selectors, the click and its three lines, and the move of Twitch's clip editor to the player's middle after our press (round 2 ★4A, 11 Dec; was 600)
+  'away-card.js': 3_000, // 2,650 (dev build); the Chat tab's While you were away card, opening into its moments (away card board ★E1, 11 Dec)
 }
 
 export function checkCappedFile(name, cap, dir = resolve(root, 'dist/content')) {
@@ -217,8 +233,14 @@ export function checkCappedFile(name, cap, dir = resolve(root, 'dist/content')) 
 export const CONTENT_BUNDLE_BASELINE = {
   // Accommodates Quick settings panel, appearance preview, theme/density controls, and chart readout band.
   // Raised on 27 Nov 2026 by the owner from 535,000 / 153,000 (caps 588,500 / 168,300).
+  // Gzip raised on 8 Dec 2026 by the owner ("Raise to 176,600") from 160,000 (cap 176,000) for
+  // the Panel simplified picks (board :16449): cap 176,600.
+  // Gzip raised on 10 Dec 2026 by the owner ("Raise the cap") from 160,545 (cap 176,600) for the
+  // error states and Warming work on top of the Clip button (store twitch.js 177,223): cap 177,300.
+  // Gzip raised on 15 Dec 2026 by the owner ("Raise the cap") from 161,181 (cap 177,300) for the
+  // opt-in crash reports in 0.3.1 (store twitch.js 177,914): cap 178,000.
   raw: 560_000,
-  gzip: 160_000,
+  gzip: 161_818,
 }
 
 const HEADROOM = 1.1

@@ -35,7 +35,6 @@ function justStarted(tracking: boolean): PulsePayload {
     startedAt: new Date(Date.now() - 60_000).toISOString(),
     currentOffsetSeconds: 60,
     coverageStartOffsetSeconds: 0,
-    top500Eligible: true,
     rosterEligible: true,
     rollups: [],
     peaks: [],
@@ -48,7 +47,6 @@ function tier(coverageTier: string): ExtensionCoverageTierResponse {
   return {
     login: 'fixturechan',
     coverageTier,
-    hostedCap: { activeCount: 412, activeLimit: 500, activeAvailable: true },
   } as ExtensionCoverageTierResponse
 }
 
@@ -79,9 +77,10 @@ describe('hosted warming channel', () => {
       coverageTier: tier('warming'),
     }))
     const text = panelText()
-    expect(text).toContain('Warming')
-    expect(text).toContain('Chat is counted once a minute. The chart and Top Moments fill in on their own.')
-    expect(text).toContain('0 / 5 minutes collected')
+    // Warming sits in Top moments' own spot (board :16411, 2C).
+    expect(text).toContain('Top moments')
+    expect(text).toContain('5 min to go')
+    expect(text).toContain('Opens after 5 minutes of chat.')
     expect(text).not.toContain('Not charted')
     expect(text).not.toContain('isn’t reading')
   })

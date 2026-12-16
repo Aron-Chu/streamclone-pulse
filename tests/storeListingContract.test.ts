@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { manifestEnglishText } from '../scripts/lib/manifest-messages.mjs'
 
 /**
- * The Chrome Web Store listing copy matches the approved 0.2.7 text and store
+ * The Chrome Web Store listing copy tracks the current draft and store
  * package: every requested host is justified, the free features are described,
  * and the Support URL is the site's support page.
  */
@@ -17,45 +18,66 @@ const section = (heading: string) => {
   return listing.slice(start, next === -1 ? undefined : next)
 }
 
-describe('Chrome Web Store listing copy (0.2.7)', () => {
+describe('Chrome Web Store candidate listing', () => {
   it('justifies every permission and host the store manifest requests, and nothing more', () => {
-    const justifications = section('## Permission justifications (0.2.7 store package)')
+    const justifications = section('## Permission justifications (0.3.1 store candidate)')
     for (const permission of manifest.permissions) expect(justifications).toContain(`### ${permission}`)
     for (const host of manifest.host_permissions) expect(justifications).toContain(host)
     expect(justifications).not.toMatch(/localhost|127\.0\.0\.1/)
     const hostField = section('### Host permissions (one field)')
     const justifiedHosts = [...new Set(hostField.match(/https:\/\/[^\s:,`]+\/\*/g) ?? [])]
     expect(justifiedHosts.sort()).toEqual([...manifest.host_permissions].sort())
-    expect(manifest.permissions).toEqual(['storage', 'scripting'])
+    expect(manifest.permissions).toEqual(['storage', 'scripting', 'identity'])
   })
 
-  it('uses the approved summary and free-feature description without a pricing promise', () => {
-    const approved = readFileSync('store/cws/listing-0.2.7.md', 'utf8')
-    for (const heading of ['### Summary', '### Detailed description']) {
+  it('matches the current listing summary to both package manifests within the store limit', () => {
+    const summary = /```\n([\s\S]*?)\n```/.exec(section('### Summary'))![1]
+    // Both manifests name the summary as __MSG_extDescription__; English lives in public/_locales/en.
+    const shipped = JSON.parse(readFileSync('manifest.json', 'utf8')) as { description: string }
+    expect(summary).toBe(manifestEnglishText(shipped, 'public/_locales').description)
+    expect(summary).toBe(manifestEnglishText(manifest, 'public/_locales').description)
+    expect(summary.length).toBeLessThanOrEqual(132)
+    expect(summary).toMatch(/stats/i)
+    expect(summary).toContain('7TV')
+  })
+
+  it('matches the candidate summary and free-feature description without a pricing promise', () => {
+    expect(manifest.version).toBe('0.3.1')
+    const draft = readFileSync('store/cws/listing-0.3.1.md', 'utf8')
+    const english = manifestEnglishText(manifest, 'public/_locales')
+    for (const heading of ['### Item name', '### Summary', '### Detailed description']) {
       const extract = (doc: string) => /```\n([\s\S]*?)\n```/.exec(doc.slice(doc.indexOf(heading)))![1]
-      expect(extract(listing)).toBe(extract(approved))
+      expect(extract(listing)).toBe(extract(draft))
+      if (heading === '### Item name') expect(extract(listing)).toBe(english.name)
+      if (heading === '### Summary') expect(extract(listing)).toBe(english.description)
     }
     const description = /```\n([\s\S]*?)\n```/.exec(section('### Detailed description'))![1]
     expect(description).toContain('Free, with no account needed.')
+    expect(description).toContain('Settings → Panel → Language')
+    expect(description).toContain('Some advanced controls and notices remain in English.')
+    for (const language of ['English', 'Spanish', 'Brazilian Portuguese', 'Japanese', 'Traditional Chinese']) {
+      expect(description).toContain(language)
+    }
+    expect(description).toContain('GitHub')
     expect(description).not.toMatch(/Supporter|US\$|\/month|on sale/i)
   })
 
   it("says near the top that live charts cover only Twitch's busiest channels", () => {
     const description = section('### Detailed description')
-    const line = "Live charts cover Twitch's busiest channels; other channels show past data or nothing."
+    const line = "Live charts cover Twitch's busiest channels. Other channels may show past data or no data."
     expect(description).toContain(line)
     expect(description.indexOf(line)).toBeLessThan(description.indexOf('• '))
   })
 
   it('describes no account, Protect enrollment or sign-in this build does not offer', () => {
-    const fields = section('## Next store candidate: 0.2.7 listing fields') + section('## Permission justifications (0.2.7 store package)')
+    const fields = section('## Next store candidate: 0.3.1 listing fields') + section('## Permission justifications (0.3.1 store candidate)')
     expect(fields).not.toMatch(/Protect|beta access key|Twitch OAuth|Email address for optional sign-in|free Pulse account/i)
   })
 
   it('points Support at the site support page and keeps the live listing category', () => {
     expect(listing).toContain('| Support URL | `https://streampulse.stream/support` |')
     expect(readme).toContain('**Support URL:** https://streampulse.stream/support')
-    expect(section('### Category')).toContain('`Entertainment`')
+    expect(section('### Category')).toContain('`Social Networking`')
   })
 
   it('lists the regenerated 1280×800 screenshot set the README describes', () => {
@@ -95,9 +117,8 @@ describe('Chrome Web Store listing copy (0.2.7)', () => {
 })
 
 /**
- * The 0.2.7 draft (store/cws/listing-0.2.7.md): its summary is the manifest's,
- * and its description makes no Supporter or pricing claim and keeps the
- * coverage line above the list.
+ * The archived 0.2.7 draft keeps its own release copy. The candidate checks
+ * above follow the current manifests as the store summaries change.
  */
 describe('Chrome Web Store listing draft (0.2.7)', () => {
   const draft = readFileSync('store/cws/listing-0.2.7.md', 'utf8')
@@ -107,14 +128,10 @@ describe('Chrome Web Store listing draft (0.2.7)', () => {
     return /```\n([\s\S]*?)\n```/.exec(draft.slice(start))![1]
   }
 
-  it('uses the manifest summary, within the store limit', () => {
+  it('preserves the archived 0.2.7 summary within the store limit', () => {
     const summary = field('### Summary')
-    const shipped = JSON.parse(readFileSync('manifest.json', 'utf8')) as { description: string }
-    expect(summary).toBe(shipped.description)
-    expect(summary).toBe(manifest.description)
+    expect(summary).toBe('Twitch chat stats and 7TV emote trends: a live Pulse chart of chat activity, Top Moments you can jump to, and stream recaps.')
     expect(summary.length).toBeLessThanOrEqual(132)
-    expect(summary).toMatch(/stats/i)
-    expect(summary).toContain('7TV')
   })
 
   it('drops the Supporter and pricing paragraph and says the features are free', () => {

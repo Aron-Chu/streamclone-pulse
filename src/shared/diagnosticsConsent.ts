@@ -2,19 +2,33 @@
  * RPR-3 extension diagnostics consent — versioned extension-local storage record.
  * Missing / malformed / wrong schema version ⇒ off.
  *
- * Hosted ingest remains inactive until ops activation; this module only owns
- * local consent state.
+ * Reports leave this browser only with this opt-in and while the StreamPulse
+ * API has its own diagnostics switch on.
  */
+import { EXTENSION_DIAGNOSTICS_INGEST_ENABLED } from './diagnosticsBuild.ts'
+import { compiledExtensionTarget } from './extensionTarget.ts'
 import {
   hasFirefoxTechnicalDataConsent,
   requestFirefoxTechnicalDataConsent,
 } from './firefoxDataConsent.ts'
 
 export const DIAGNOSTICS_CONSENT_STORAGE = 'pulse-diagnostics-consent-v1'
-export const DIAGNOSTICS_CONSENT_SCHEMA_VERSION = 1
+/**
+ * 2 from 0.3.1. Versions 0.1.2 and 0.1.3 showed this switch while uploads were
+ * off, so a version 1 record reads as off and everyone chooses again under the
+ * 0.3.1 wording.
+ */
+export const DIAGNOSTICS_CONSENT_SCHEMA_VERSION = 2
 
-/** Client kill switch: hosted diagnostics upload is not active yet. */
-export const EXTENSION_DIAGNOSTICS_INGEST_ENABLED = false
+/** The report's own version, which the StreamPulse API checks. Separate from the consent record's. */
+export const DIAGNOSTICS_REPORT_SCHEMA_VERSION = 1
+
+export { EXTENSION_DIAGNOSTICS_INGEST_ENABLED }
+
+/** The StreamPulse API takes crash reports from Chrome and Edge builds only, not Firefox yet. */
+export function diagnosticsOffered(target: string = compiledExtensionTarget()): boolean {
+  return EXTENSION_DIAGNOSTICS_INGEST_ENABLED && target !== 'firefox'
+}
 
 export interface DiagnosticsConsentRecord {
   schemaVersion: number
@@ -39,6 +53,7 @@ export function parseDiagnosticsConsent(raw: unknown): DiagnosticsConsentRecord 
 export async function isDiagnosticsConsentEnabled(
   storage: Pick<typeof chrome.storage.local, 'get'> = chrome.storage.local,
 ): Promise<boolean> {
+  if (!diagnosticsOffered()) return false
   try {
     const bag = await storage.get(DIAGNOSTICS_CONSENT_STORAGE)
     const parsed = parseDiagnosticsConsent(bag[DIAGNOSTICS_CONSENT_STORAGE])
@@ -64,6 +79,7 @@ export async function setDiagnosticsConsentEnabled(
       updatedAt: Date.now(),
     }
   }
+  if (!diagnosticsOffered()) throw new Error('diagnostics_unavailable')
   if (!(await requestFirefoxTechnicalDataConsent())) {
     throw new Error('diagnostics_platform_permission_denied')
   }
@@ -194,7 +210,7 @@ export function sanitizeDiagnosticsFrames(raw: unknown): SanitizedDiagnosticsFra
 export function sanitizeExtensionDiagnosticReport(raw: unknown): ExtensionDiagnosticPayload | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
   const rec = raw as Record<string, unknown>
-  if (rec.schema_version !== DIAGNOSTICS_CONSENT_SCHEMA_VERSION) return null
+  if (rec.schema_version !== DIAGNOSTICS_REPORT_SCHEMA_VERSION) return null
   if (typeof rec.release !== 'string' || !rec.release.trim()) return null
   if (rec.manifest_version !== 3) return null
   if (typeof rec.target !== 'string' || !TARGETS.has(rec.target as DiagnosticsTarget)) return null
@@ -203,7 +219,7 @@ export function sanitizeExtensionDiagnosticReport(raw: unknown): ExtensionDiagno
   if (typeof rec.event !== 'string' || !EVENTS.has(rec.event as DiagnosticsEvent)) return null
   if (typeof rec.error !== 'string' || !ERRORS.has(rec.error as DiagnosticsErrorClass)) return null
   return {
-    schema_version: DIAGNOSTICS_CONSENT_SCHEMA_VERSION,
+    schema_version: DIAGNOSTICS_REPORT_SCHEMA_VERSION,
     release: rec.release.trim(),
     manifest_version: 3,
     target: rec.target as DiagnosticsTarget,

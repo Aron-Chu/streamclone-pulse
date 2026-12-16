@@ -10,6 +10,7 @@ import type {
   PulseBookmarkPage,
   PulsePayload,
 } from '../shared/messages.ts'
+import { NATIVE_FEEDBACK_ENABLED } from '../shared/feedbackPolicy.ts'
 import { parseBookmarkPage, validBookmarkCursor, validBookmarkPageLimit } from '../shared/bookmarkPage.ts'
 import { ACCOUNT_BACKEND_URL, supporterAccount } from './supporterAccountRuntime.ts'
 import type { ExtensionDiagnosticPayload } from '../shared/diagnosticsConsent.ts'
@@ -288,38 +289,15 @@ export function parseExtensionMeResponse(raw: unknown): ExtensionMeResponse {
   if (!isNonNegativeInteger(record.watchlistCount)) {
     throw new Error('extension_me_invalid_watchlist_count')
   }
-  if (!record.caps || typeof record.caps !== 'object' || Array.isArray(record.caps)) {
-    throw new Error('extension_me_invalid_caps')
-  }
-  const caps = record.caps as Record<string, unknown>
   const deviceId = typeof record.deviceId === 'string' ? record.deviceId.trim() : undefined
   if (principalKind === 'device' && (!deviceId || !/^dev_[a-f0-9]{32}$/.test(deviceId))) {
     throw new Error('extension_me_invalid_device_id')
-  }
-  const capKeys = [
-    'maxActiveChannels',
-    'maxChannelsPerPrincipal',
-    'maxDevicesPerPrincipal',
-    'deviceEnrollmentRatePerHour',
-    'watchRatePerMin',
-    'backfillRatePerHour',
-  ] as const
-  for (const key of capKeys) {
-    if (!isNonNegativeInteger(caps[key])) throw new Error(`extension_me_invalid_cap_${key}`)
   }
   return {
     principalId,
     principalKind,
     ...(deviceId ? { deviceId } : {}),
     watchlistCount: record.watchlistCount as number,
-    caps: {
-      maxActiveChannels: caps.maxActiveChannels as number,
-      maxChannelsPerPrincipal: caps.maxChannelsPerPrincipal as number,
-      maxDevicesPerPrincipal: caps.maxDevicesPerPrincipal as number,
-      deviceEnrollmentRatePerHour: caps.deviceEnrollmentRatePerHour as number,
-      watchRatePerMin: caps.watchRatePerMin as number,
-      backfillRatePerHour: caps.backfillRatePerHour as number,
-    },
   }
 }
 
@@ -965,4 +943,23 @@ export async function postExtensionDiagnostic(
   })
   // Failures are intentional no-ops for product UX (fail closed / lossy).
   await releaseResponse(res)
+}
+
+/** Feedback never follows a custom API preference or carries account/device credentials. */
+export async function sendFeedback(body: import('../shared/feedback.ts').FeedbackBody): Promise<Extract<import('../shared/messages.ts').BackgroundResponse, { type: 'FEEDBACK' }>> {
+  if (!NATIVE_FEEDBACK_ENABLED) return { type: 'FEEDBACK', result: 'unavailable' }
+  try {
+    const res = await fetchWithTimeout(DEFAULT_BACKEND_URL + '/v1/extension/feedback', {
+      method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' },
+      credentials: 'omit', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer',
+    }, { timeoutMs: 12_000 })
+    if (!res.ok) {
+      await releaseResponse(res)
+      return { type: 'FEEDBACK', result: res.status === 429 ? 'busy' : res.status === 400 ? 'invalid'
+        : res.status === 503 || res.status === 404 ? 'unavailable' : 'unknown' }
+    }
+    const receipt = await readJson<{ accepted?: boolean; id?: string }>(res, 1024)
+    if (receipt.accepted === true && receipt.id === body.id) return { type: 'FEEDBACK', result: 'accepted' }
+  } catch { /* Never log feedback or provider errors. Keep the draft for retry. */ }
+  return { type: 'FEEDBACK', result: 'unknown' }
 }

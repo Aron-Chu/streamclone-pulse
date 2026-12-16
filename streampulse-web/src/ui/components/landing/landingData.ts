@@ -215,7 +215,6 @@ export interface ExtModel {
   channel: string
   category: string
   connectionOk: boolean
-  syncLabel: string
   tiles: ExtTile[]
   wavePath: string
   reacted: PreviewMoment[]
@@ -225,7 +224,6 @@ const FALLBACK_EXT: ExtModel = {
   channel: 'caseoh_',
   category: 'Just Chatting · 1:42:18',
   connectionOk: true,
-  syncLabel: 'syncing',
   tiles: [
     { label: 'Viewers', value: '22.4K', sub: '+3.1%' },
     { label: 'Chat/min', value: '482', sub: 'live' },
@@ -280,7 +278,6 @@ export function buildExtModel(hub: PublicHub | null): ExtModel {
     channel: nameOf(top.login, top.displayName),
     category: top.category?.trim() || 'Live channel',
     connectionOk: coverage?.databaseOk ?? true,
-    syncLabel: (coverage?.syncActive ?? 0) > 0 ? 'syncing' : 'idle',
     tiles: [
       { label: 'Viewers', value: compact(top.viewers), sub: signedPct(top.trendPct) },
       { label: 'Chat/min', value: compact(top.chatPerMin), sub: 'live' },

@@ -1,6 +1,6 @@
 import { contextInvalidated, onContextInvalidated, onPulseUpdate, onVodPulseUpdate, sendBackgroundMessage } from './bridge.ts'
 
-import { createLivePollController } from './livePoll.ts'
+import { createLivePollController, readChannelPulse } from './livePoll.ts'
 
 import {
   ensureUniqueOverlayHosts,
@@ -23,7 +23,7 @@ import { createRoutePathTracker, createRouteSyncScheduler } from './routeSyncSch
 import { parseTwitchPage, detectTwitchChannelLive, type TwitchPageContext } from './twitch.ts'
 
 import type { PulseUpdateMessage, VodPulseUpdateMessage } from '../shared/messages.ts'
-import { backgroundErrorMessage, EXTENSION_RECONNECT_MESSAGE } from '../shared/backgroundResponse.ts'
+import { EXTENSION_RECONNECT_MESSAGE } from '../shared/backgroundResponse.ts'
 import {
   requestPulseLoadCompletedAnalytics,
   resetAnalyticsActivationLatches,
@@ -190,37 +190,25 @@ function installOverlayPrefsListener(): void {
 
 installOverlayPrefsListener()
 
-/**
- * A worker that never answers is not empty data.
- *
- * `sendBackgroundMessage` resolves — it does not throw — when the extension
- * context has been invalidated, which is what happens to an open Twitch tab
- * whenever the extension is reloaded. Treating that envelope as "no payload
- * yet" left the panel on "Loading Pulse" forever with nothing telling the
- * reader that a page refresh is all it needs.
- */
-function pulseTransportError(response: unknown): string {
-  return backgroundErrorMessage(response, EXTENSION_RECONNECT_MESSAGE) ?? EXTENSION_RECONNECT_MESSAGE
+// A sleeping worker can also report a missing receiver. Only a lost
+// extension context needs a tab reload. Otherwise keep Retry available.
+function pulseTransportError(): string {
+  return contextInvalidated() ? EXTENSION_RECONNECT_MESSAGE : 'request_failed'
 }
 
 async function refreshChannelPulse(login: string): Promise<void> {
-  const response = await sendBackgroundMessage({ type: 'GET_PULSE', login, watch: false })
+  const response = await fetchChannelPulse(login)
   if (!activeSession || activeSession.kind !== 'channel' || activeSession.login !== login) return
-  if (!('type' in response) || response.type !== 'PULSE_UPDATE') {
-    // Null payload keeps any chart already on screen; only the error lane moves.
-    updateOverlayPayload(null, pulseTransportError(response), null, { authoritative: true })
-    return
-  }
   if (response.payload?.streamId) activeStreamId = response.payload.streamId.trim()
   updateOverlayPayload(response.payload, response.error, response.coverageTier ?? null, { authoritative: true })
 }
 
 async function fetchChannelPulse(login: string): Promise<PulseUpdateMessage> {
-  const response = await sendBackgroundMessage({ type: 'GET_PULSE', login, watch: false })
-  if ('type' in response && response.type === 'PULSE_UPDATE') {
+  const response = await readChannelPulse(login).catch(() => null)
+  if (response && 'type' in response && response.type === 'PULSE_UPDATE') {
     return response
   }
-  return { type: 'PULSE_UPDATE', login, payload: null, error: pulseTransportError(response) }
+  return { type: 'PULSE_UPDATE', login, payload: null, error: pulseTransportError() }
 }
 
 async function loadInitialChannelPayload(
@@ -313,7 +301,7 @@ async function fetchVodPulseResult(
     type: 'VOD_PULSE_UPDATE',
     vodId,
     vodPulse: null,
-    error: response ? pulseTransportError(response) : 'request_failed',
+    error: pulseTransportError(),
   }
 }
 
@@ -665,6 +653,9 @@ setInterval(() => {
   const pageIsLive = detectTwitchChannelLive(context)
   const login = activeSession.login
 
+  // A short offline marker can cancel the scheduled poll between two live
+  // readings. Restore its timer without firing an extra request on every check.
+  if (pageIsLive && lastPageIsLive) livePoll.resumeIfIdle()
   if (pageIsLive !== lastPageIsLive) {
     void refreshChannelPulse(login)
     lastPageIsLive = pageIsLive

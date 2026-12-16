@@ -6,6 +6,14 @@
 /** Worded for any surface: the overlay panel shows this too, not only settings. */
 export const EXTENSION_RECONNECT_MESSAGE = 'Extension disconnected. Reload this page to reconnect.'
 
+/**
+ * Set once the worker refuses an on-request script because the extension folder
+ * holds another build (bridge.ts noticeBuildChange): the words the panel's StreamPulse
+ * updated card and Live updates paused banner show in place of "Reload this tab
+ * to reconnect." Unpacked builds only.
+ */
+export const buildChange: { note?: string } = {}
+
 export function backgroundErrorCode(response: unknown): string | null {
   if (!response || typeof response !== 'object' || Array.isArray(response)) return 'unexpected_response'
   const record = response as Record<string, unknown>

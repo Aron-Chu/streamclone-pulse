@@ -184,7 +184,7 @@ describe('hub bucket card model: moments', () => {
     baselineWindow: { start: NOON - minutes * MIN, end: NOON, expectedMinutes: minutes, measuredMinutes: minutes, coveragePct: 100 },
     chat: { state: 'ready' as const, multiplier: chat, currentMeasuredMinutes: 1, currentExpectedMinutes: 1, baselineMeasuredMinutes: minutes, baselineExpectedMinutes: minutes, baselineCoveragePct: 100 },
     emotes: { state: emotesState as 'ready', multiplier: emotes, currentMeasuredMinutes: 1, currentExpectedMinutes: 1, baselineMeasuredMinutes: minutes, baselineExpectedMinutes: minutes, baselineCoveragePct: 100 },
-    evidence: { ircBound: true, eventRollupAvailable: true, baselineMeasuredMinutes: minutes, baselineExpectedMinutes: minutes, baselineCoveragePct: 100 },
+    evidence: { chatAvailable: true, eventRollupAvailable: true, baselineMeasuredMinutes: minutes, baselineExpectedMinutes: minutes, baselineCoveragePct: 100 },
   })
   const moment = (login: string, chatPerMin: number, extra: Partial<HubLivePulseMoment> = {}): HubLivePulseMoment => ({
     offsetSeconds: 60, score: 1, label: 'Chat spike', login, displayName: login, at: NOON + MIN, chatPerMin, emotesPerMin: 4, ...extra,

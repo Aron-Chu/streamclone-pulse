@@ -13,6 +13,11 @@ export const ISLAND_CLASS: Record<PanelIsland, string> = {
   moments: 'pulse-moments-island',
   clips: 'pulse-clips-section',
   streams: 'pulse-past-island',
+  usual: 'pulse-usual-island',
+  range: 'pulse-range-island',
+  last: 'pulse-last-island',
+  rising: 'pulse-rising-island',
+  calendar: 'pulse-calendar-island',
 }
 
 export const ISLAND_NAME: Record<PanelIsland, string> = {
@@ -21,6 +26,11 @@ export const ISLAND_NAME: Record<PanelIsland, string> = {
   moments: 'Top moments',
   clips: 'Top clips',
   streams: 'Past streams',
+  usual: 'Versus usual',
+  range: 'Chat range',
+  last: 'Will it last?',
+  rising: 'Rising emotes',
+  calendar: 'Stream calendar',
 }
 
 /** What each island shows, for the Add sheet. */
@@ -30,6 +40,11 @@ export const ISLAND_ABOUT: Record<PanelIsland, string> = {
   moments: 'The biggest spikes so far. Click one to open it on the chart.',
   clips: 'Clips from this stream.',
   streams: 'Earlier streams on this channel.',
+  usual: "Viewers and chat against this channel's usual, from its past streams.",
+  range: 'Where this minute of chat ranks in the last hour, or the whole stream once the chart loads it.',
+  last: 'Your battery against how long this channel usually streams. Offered on battery power; the reading stays on this computer.',
+  rising: 'The emotes chat just started using, by change over 5 minutes.',
+  calendar: 'When this channel streamed in the last 30 days, and when it is likely back.',
 }
 
 /** Stream activity holds the panel together, so it stays. */
@@ -69,11 +84,13 @@ export function restoreIsland(layout: PanelLayout, id: PanelIsland): PanelLayout
   return { ...layout, removed: layout.removed.filter(other => other !== id) }
 }
 
-/** Add: back on the panel, just below Right now (or on top when Right now is off too). */
+/**
+ * Add (★2B): back on the panel just below Stream activity, so the chart never moves down and
+ * the islands already placed keep their places. Right now still goes back on top.
+ */
 export function addIsland(layout: PanelLayout, id: PanelIsland): PanelLayout {
   const removed = layout.removed.filter(other => other !== id)
   const order = layout.order.filter(other => other !== id)
-  const at = id !== 'now' && !removed.includes('now') ? order.indexOf('now') + 1 : 0
-  order.splice(at, 0, id)
+  order.splice(id === 'now' ? 0 : order.indexOf('chart') + 1, 0, id)
   return { order, removed }
 }

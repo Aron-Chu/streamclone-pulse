@@ -4,13 +4,11 @@ Status: **MVP shipped / in progress**. Canonical spec in this repo; implementati
 
 > **2026-07 hosted default:** Production extension and StreamPulse portal use `https://api.streampulse.stream`. Public [`/analytics`](https://streampulse.stream/analytics) needs **no beta key** and **no local stack**. Local BFF debugging uses `http://localhost:8081` (**streampulse-backend** compose) via explicit opt-in in extension Options — not Streamclone `:8090` (watch-only after boundary split).
 
-Related code: `@streampulse/pulse-core` (**this repo** `packages/pulse-core/`), **this repo** `src/` (content script, service worker, `ui/Overlay.tsx`), **streampulse-backend** `internal/analytics/extension_api.go` (BFF + Redis cache), `bookmarks.go`, `recap/`.
-
 ---
 
 ## TL;DR
 
-The Chrome extension is a **thin, Twitch-native Pulse viewer**, not a second analytics system. Streamclone already does the valuable work — IRC collection, 7TV tokenization, minute rollups, stream/VOD linking, heatmap scoring, and moment ranking. The extension only needs to:
+The extension displays [chat and emote counts](live-coverage-requirements.md) from the StreamPulse API alongside Twitch playback.
 
 1. Detect the current Twitch channel.
 2. Ask Streamclone to track it.
@@ -31,7 +29,7 @@ Three capabilities below are **features of Pulse itself** (backend + `apps/web` 
 
 ### Explicitly out of scope (MVP)
 
-- A second analytics engine, scraper, or chat collector running in the browser. The extension never scrapes Twitch chat from the page; it reads Streamclone's rollups.
+- Reading chat messages from the page. The extension uses aggregate counts from the API.
 - Embedding Grafana, duplicating the in-app `/analytics` dashboard, or re-implementing rollup/scoring math in the extension (it imports `pulse-core`).
 - Public/hosted multi-tenant Pulse (accounts, device auth, rate limits) — that is V2/V3.
 - Promising "jump anywhere" on a live stream — live seek is buffer-limited (see R7).
@@ -45,8 +43,7 @@ Twitch page
   -> Chrome extension content script (isolated world)
   -> Streamclone Pulse overlay (shared pulse-ui)
   -> Extension service worker (MV3 API bridge)
-  -> Streamclone analytics backend (Caddy :8090)
-  -> IRC collector + 7TV rollups + heatmap scoring
+  -> StreamPulse API
 ```
 
 MV3 constraints that shape this design:
@@ -358,7 +355,7 @@ When a tracked live stream ends, Pulse SHALL transition from "Most Reacted So Fa
 
 Pulse analytics SHALL use backend-synced 7TV metadata for top-emote chips and spike inspection. The extension SHALL NOT become a chat emote renderer.
 
-- R13.1 `POST /watch` SHALL trigger async emote ensure on the backend; IRC join and the watch response MUST NOT wait on 7TV API calls, image downloads, or Redis rebuilds.
+- R13.1 A slow emote update must allow the chart to load with the counts already available.
 - R13.2 The extension SHALL NOT call `emotes/ensure` directly in MVP; the backend owns correctness.
 - R13.3 The BFF pulse payload SHALL include `emoteSync` (`state`, `provider`, `lastSyncedAt`, `eventApiActive`, `source`, `message`).
 - R13.4 The overlay SHALL show honest status copy (`7TV synced`, `7TV syncing…`, `7TV stale — using cached set`, `7TV unavailable — showing aggregate emote spikes only`).
@@ -437,7 +434,7 @@ Canonical contracts: [`contracts/`](./contracts/README.md) (PostHog named as RPR
 
 ### R18 — Release and reproducibility (partial — store packaging landed; upload RPR-9)
 
-1. Store manifests contain **no** localhost permission; development manifests may include `localhost:8081`. Manifest splitting + store ZIP validation landed under RPR-2 (`e13a74e`); upload remains RPR-9 (public-source cutover complete; store release pending).
+1. Store manifests contain **no** localhost permission; development manifests may include `localhost:8081`. Manifest splitting + store ZIP validation landed under RPR-2 (`e13a74e`). RPR-9 still requires owner approval for each new store upload.
 2. Package validation rejects source maps, env/secrets, absolute/sibling paths, out-of-repo `file:` deps, remote executable code, and local origins in store artifacts.
 3. Portal production scanning rejects `localhost` / `127.0.0.1` on every port (including 8081) in shipped JS/HTML.
 4. Local and remote CI must pass on the **same** SHA before store upload or visibility conversion. Workflow runs that execute no jobs do not count as green.

@@ -107,7 +107,7 @@ describe('My Moments on the StreamPulse page (★M1)', () => {
     await render(repository)
     await press(more('Halloween'))
     expect(more('Halloween')?.getAttribute('aria-expanded')).toBe('true')
-    expect([...menu()!.querySelectorAll('button, a')].map(b => b.textContent)).toEqual(['Edit note', 'Analytics', 'Remove'])
+    expect([...menu()!.querySelectorAll('button, a')].map(b => b.textContent)).toEqual(['Edit note', 'Hub', 'Remove'])
     expect(document.activeElement).toBe(item('Edit note'))
     await press(item('Remove'))
     expect(menu()).toBeNull()

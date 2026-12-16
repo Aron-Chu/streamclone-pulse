@@ -1,4 +1,5 @@
 import { test, expect } from '../helpers/testFixtures.ts'
+import { EARLY_ACCESS } from '../helpers/earlyAccess.ts'
 import type { CDPSession } from '@playwright/test'
 import { openTwitchChannel } from '../helpers/mockTwitch.ts'
 import { backToSupporter, startTesterLink } from '../helpers/testerLink.ts'
@@ -102,8 +103,9 @@ test('tester journey: no purchase without Twitch, a granted membership needs no 
   await expect.poll(() => bannerFinish(cdp)).toBe(null)
   await settings.bringToFront()
 
-  // While signed out, the studio is try-on only and offers no saved choice.
-  await expect(settings.locator('.pulse-supporter-studio .pulse-account-link-actions')).toHaveCount(0)
+  // While signed out, the studio is try-on only and offers no saved choice; during early access
+  // Equip look saves in this profile.
+  await expect(settings.locator('.pulse-supporter-studio .pulse-account-link-actions')).toHaveCount(EARLY_ACCESS ? 1 : 0)
 
   // Signed out in this build, nothing is on sale: no card (B, 30 Nov), and an
   // invited tester connects under Developer instead.
@@ -146,14 +148,13 @@ test('tester journey: no purchase without Twitch, a granted membership needs no 
   await expect(journey).toHaveAttribute('data-offer-state', 'member')
   expect(cosmeticWrites).toEqual([])
 
-  // The member equips Halo in Your look (Paint is in the Look & paint tab, S1); the worker saves it once.
-  await settings.locator('.pulse-supporter-studio').getByRole('tab', { name: 'Look & paint', exact: true }).click()
-  await settings.getByRole('group', { name: 'Paint' }).getByRole('radio', { name: 'Halo', exact: true }).check()
+  // The member equips Bloom, the Halo look, on Looks (one page since 11 Dec; its Paint row went on 10 Dec, ★P1); the worker saves its paint once.
+  await settings.locator('label.pulse-supporter-look-tile', { has: settings.locator('input[value="look-Bloom"]') }).click()
   await settings.getByRole('button', { name: 'Equip look', exact: true }).click()
-  await expect(settings.locator('.pulse-supporter-save-status')).toContainText('Equipped:')
+  await expect(settings.locator('.pulse-supporter-save-status')).toContainText('Equipped: Bloom')
   await expect.poll(() => cosmeticWrites).toEqual([{ enabled: true, finish: 'halo' }])
-  // The Halo swatch carries the Equipped chip.
-  await expect(settings.locator('.pulse-supporter-tile').filter({ hasText: 'Halo' }).locator('[data-chip="equipped"]')).toHaveText('· Equipped')
+  // The Bloom tile carries the Equipped chip.
+  await expect(settings.locator('label.pulse-supporter-look-tile', { has: settings.locator('input[value="look-Bloom"]') }).locator('[data-chip="equipped"]')).toHaveText('· Equipped')
   await settings.screenshot({ path: info.outputPath('journey-3-active.png'), fullPage: true, animations: 'disabled' })
   // …and the open Twitch tab shows it without a reload.
   await twitch.bringToFront()

@@ -1,3 +1,4 @@
+import { t } from './uiText.ts'
 import type { CSSProperties, MouseEvent } from 'react'
 import { formatMomentOffset } from '@streampulse/pulse-core'
 import type { VodTimelinePoint } from '../types/vodPulseTypes.ts'
@@ -93,7 +94,7 @@ export function VodPulseTimeline({
       </svg>
       <div style={styles.footer}>
         <span>{formatMomentOffset(0)}</span>
-        <span style={styles.peakLabel}>peak {Math.round(maxY)}</span>
+        <span style={styles.peakLabel}>{t('peak')} {Math.round(maxY)}</span>
         <span>{formatMomentOffset(durationSeconds)}</span>
       </div>
     </div>

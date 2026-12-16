@@ -27,7 +27,6 @@ const CHANNEL: TwitchPageContext = { kind: 'channel', login: 'fixturechan', vodI
 const ACTIVE_TIER = {
   login: 'fixturechan',
   coverageTier: 'active_live_coverage',
-  hostedCap: { activeCount: 120, activeLimit: 250 },
 } as unknown as ExtensionCoverageTierResponse
 
 async function settle(run: () => void = () => {}): Promise<void> {
@@ -46,7 +45,6 @@ function livePayload(currentOffsetSeconds: number): PulsePayload {
     startedAt: new Date(Date.now() - currentOffsetSeconds * 1000).toISOString(),
     currentOffsetSeconds,
     coverageStartOffsetSeconds: 0,
-    top500Eligible: true,
     rosterEligible: true,
     rollups: Array.from({ length: 12 }, (_, index) => ({
       offsetSeconds: currentOffsetSeconds - (12 - index) * 60,

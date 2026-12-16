@@ -110,8 +110,9 @@ already transmitted.
 ## Event retention
 
 The production project's event retention is configured to six calendar months.
-Expired events are permanently deleted at the following monthly cleanup, so this
-is not an exact 180-day deletion deadline. The window applies to website events,
+PostHog deletes each calendar month after all its events expire. Monthly cleanup
+can take up to about two extra months. Copies may remain in backups for about
+two more weeks after deletion. The window applies to website events,
 tool-feedback events and future extension aggregate events in that project; it
 does not change publisher snapshot rows in Data Warehouse tables. Reverify the
 project setting before extension activation. A saved retention setting is not

@@ -1,3 +1,5 @@
+import { FeedbackForm } from './FeedbackForm.tsx'
+import { feedbackArea } from '../shared/feedback.ts'
 import { createRoot } from 'react-dom/client'
 import { getThemePreference } from '../shared/storage.ts'
 import { applyAccentTheme } from '../ui/overlayTheme.ts'
@@ -14,5 +16,8 @@ sheet.textContent = SETTINGS_WINDOW_CSS + WINDOW_FRAME_CSS
 document.head.append(sheet)
 void getThemePreference().then(applyAccentTheme).catch(() => null)
 
-// Framed in the Settings window over Twitch it is My Moments; opened as its own tab it points to the StreamPulse page.
-createRoot(document.getElementById('root')!).render(window.top === window ? <FramedAlone /> : <FramedMoments view={frameView(location.hash)} />)
+const area = new URLSearchParams(location.search).get('feedback')
+if (feedbackArea(area)) document.title = 'Send feedback · StreamPulse'
+createRoot(document.getElementById('root')!).render(feedbackArea(area)
+  ? <FeedbackForm initial={area} />
+  : window.top === window ? <FramedAlone /> : <FramedMoments view={frameView(location.hash)} />)

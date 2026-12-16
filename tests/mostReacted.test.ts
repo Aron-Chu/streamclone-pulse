@@ -40,6 +40,11 @@ describe('peakReasonLabel', () => {
     }
     expect(peakReasonLabel(peak)).toBe('Emote spike')
   })
+
+  it('names a peak sent without its reasons like one with none, instead of throwing', () => {
+    const peak = { offsetSeconds: 120, score: 88, dominantSignal: 'chat' } as unknown as ExtensionPeak
+    expect(peakReasonLabel(peak)).toBe(peakReasonLabel({ ...peak, reasons: [] }))
+  })
 })
 
 describe('peak counts', () => {
@@ -98,6 +103,18 @@ describe('resolveMostReactedHeat', () => {
       emoteCount: 3,
     },
   ]
+
+  it('fills six live reactions from the same minute, keeping the original peak counts', () => {
+    const topEmotes = ['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((name, i) => ({ name, count: 8 - i }))
+    const peaks = [{ ...backendPeaks[0]!, offsetSeconds: 157, topEmotes: [{ name: 'B', count: 12 }] }]
+    const rollups = [
+      { offsetSeconds: 120, chatCount: 65, sevenTvEmoteCount: 39, topEmotes },
+      { offsetSeconds: 180, chatCount: 66, sevenTvEmoteCount: 35, topEmotes: [{ name: 'next', count: 35 }] },
+    ]
+    const reactions = (rows: typeof rollups) => resolveMostReactedHeat(makePayload({ peaks, rollups: rows })).points[0]!.topEmotes
+    expect(reactions(rollups).map(e => [e.name, e.count])).toEqual([['B', 12], ['A', 8], ['C', 6], ['D', 5], ['E', 4], ['F', 3]])
+    expect(reactions(rollups.slice(1)).map(e => e.name)).toEqual(['B'])
+  })
 
   it('uses backend peaks when present', () => {
     const heat = resolveMostReactedHeat(makePayload({ peaks: backendPeaks }))

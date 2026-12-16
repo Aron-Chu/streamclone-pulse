@@ -10,13 +10,13 @@ import { NOV, V2_NOW, v2Archive, v2Availability, v2BareItem, v2Item, v2Page, v2S
 // A v1 page (the 30-day certified contract), as discoveryRanked.test.ts builds it.
 const v1Scope: RankedScope = { from: '2026-09-13', to: '2026-09-14', creator: '', category: '', categoryMissing: false, sort: 'volume' }
 function rankedFixture(rank = 1) {
-  return { schemaVersion: 1, state: 'ready', scope: 'indexed_completed_public_irc_streams', ...v1Scope, login: undefined,
+  return { schemaVersion: 1, state: 'ready', scope: 'indexed_completed_public_streams', ...v1Scope, login: undefined,
     category: null, sort: 'volume', asOf: '2026-09-13T12:00:00Z', rankingVersion: 'synthetic-v1', indexedRetentionStart: '2026-08-16',
     indexedRetentionAttestedAt: '2026-09-13T11:59:00Z', certifiedThroughExclusive: '2026-09-14', certificateGeneration: 1,
     facets: [{ category: 'Games', categoryMissing: false, count: 2, artwork: null }],
     items: [{ id: `dm_${rank.toString(16).padStart(32, '0')}`, login: 'creator', streamId: 'stream1', offsetSeconds: rank * 60,
       at: Date.parse('2026-09-13T10:00:00Z'), label: `Reaction ${rank}`, category: 'Games', categorySource: 'measured_segment',
-      chatPerMin: 5 - rank, emotesPerMin: 2, source: 'stored_irc', revision: 1, rank, score: 5 - rank, rankingVersion: 'synthetic-v1',
+      chatPerMin: 5 - rank, emotesPerMin: 2, source: 'recorded', revision: 1, rank, score: 5 - rank, rankingVersion: 'synthetic-v1',
       scoreExplanation: 'Synthetic measured reaction score', categoryMissing: false }], nextCursor: rank === 1 ? 'cursor-one' : null,
     coverage: { state: 'partial', scope: 'time_and_creator_completed_broadcasts_only', indexedStreams: 2, measuredMinutes: 80 },
     eligibility: { scope: 'time_creator_category_before_pagination', totalDetections: 5, rankedDetections: 2, excludedDetections: 3 },
@@ -128,7 +128,7 @@ describe('archive (v2) ranked page', () => {
     expect(() => read(rankedFixture(), NOV)).toThrow(/could not be verified/)
     expect(() => normalizeRankedDiscovery(good, v1Scope)).toThrow(/could not be verified/)
     for (const change of [
-      { sort: 'top' }, { categoryId: '509658' }, { login: 'someoneelse' }, { from: '2026-11-02' }, { scope: 'indexed_completed_public_irc_streams' },
+      { sort: 'top' }, { categoryId: '509658' }, { login: 'someoneelse' }, { from: '2026-11-02' }, { scope: 'indexed_completed_public_streams' },
       { archive: { ...v2Archive(), freshness: 'fresh' } }, { totals: { moments: 1, ranked: 3 } }, { coverage: { state: 'none', streams: 12, measuredMinutes: 4000 } },
       { items: [v2Item(2), v2Item(1)] }, { items: [v2Item(1, { score: 5 })] }, { items: [v2Item(1, { at: Date.parse('2026-11-27T00:00:00Z') })] },
       { items: [v2Item(1), v2Item(2, { id: v2Item(1).id })] }, { items: [v2Item(1, { login: 'Not A Login' })] },
@@ -264,7 +264,7 @@ describe('archive (v2) availability', () => {
   })
   it('rejects a broken archive answer', () => {
     for (const change of [
-      { scope: 'indexed_completed_public_irc_streams' }, { state: 'warming' }, { login: 'someoneelse' }, { serverToday: '2026-11-26' },
+      { scope: 'indexed_completed_public_streams' }, { state: 'warming' }, { login: 'someoneelse' }, { serverToday: '2026-11-26' },
       { archive: v2Archive({ throughExclusive: '2026-11-28' }) }, { archive: v2Archive({ sweptAt: null }) },
       { months: v2Availability().months.slice(1) }, { months: v2Availability().months.slice(0, 3) },
       { months: v2Availability().months.map(month => month.month === '2026-10' ? { ...month, moments: 0 } : month) },
@@ -351,7 +351,7 @@ describe('archive streamer search (GET /ranked/streamers)', () => {
     ['no moments', v2Streamers('fixture', { streamers: [v2Streamer('fixturebeta', 0)] }), 'fixture'],
     ['more than 8', v2Streamers('fixture', { streamers: Array.from({ length: 9 }, (_, i) => v2Streamer(`fixture${i}`, 20 - i)) }), 'fixture'],
     ['a missing more', v2Streamers('fixture', { more: undefined }), 'fixture'],
-    ['another scope', v2Streamers('fixture', { scope: 'indexed_completed_public_irc_streams' }), 'fixture'],
+    ['another scope', v2Streamers('fixture', { scope: 'indexed_completed_public_streams' }), 'fixture'],
     ['a broken archive block', v2Streamers('fixture', { archive: v2Archive({ freshness: 'fresh' }) }), 'fixture'],
   ])('refuses %s', (_name, body, prefix) => {
     expect(() => readArchiveStreamers(body, prefix)).toThrow('The streamer search answer could not be verified.')

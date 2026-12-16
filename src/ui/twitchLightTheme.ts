@@ -459,23 +459,11 @@ function chartSvgCss(): string {
   const attrs = ['fill', 'stroke', 'stop-color']
   // The <svg> itself too: small icons set stroke on it for their children to inherit.
   const rules = map.map(([from, to]) => attrs.map(a => `${HOST} svg[${a}="${from}"],${HOST} svg [${a}="${from}"]{${a}:${to}}`).join('')).join('')
-  // The legend's swatches are inline-styled from the same constants, in a
-  // fixed order: [viewers], chat, emotes.
-  const legend = `${HOST} .pulse-ch-stroke{border-color:${LIGHT_CHART_SVG[CHART_SIGNAL.viewers]}!important}`
-    + `${HOST} .pulse-ch-legend>:nth-last-child(2)>.pulse-ch-dot{background:${LIGHT_CHART_SVG[CHART_SIGNAL.chat]}!important}`
-    + `${HOST} .pulse-ch-legend>:last-child>.pulse-ch-dot{background:${LIGHT_CHART_SVG[CHART_SIGNAL.emotes]}!important}`
-  return rules + legend
+  return rules
 }
 
-/**
- * Emote rain's faces draw their eyes and mouth in the canvas colour, which the
- * remap turns white. The faces keep their own dark features on a light page.
- */
-export const LIGHT_FACE_FEATURES = '#0b0b0f'
-const RAIN_FACES = `${HOST} .pulse-banner-art .pulse-face-feature{fill:${LIGHT_FACE_FEATURES}}${HOST} .pulse-banner-art .pulse-face-line{stroke:${LIGHT_FACE_FEATURES}}`
-
 export function twitchLightOverrides(): string {
-  return `${accentInkCss()}${HOST}{--pulse-chart-bg:${LIGHT_CHART.background}}${chartSvgCss()}${RAIN_FACES}`
+  return `${accentInkCss()}${HOST}{--pulse-chart-bg:${LIGHT_CHART.background}}${chartSvgCss()}`
 }
 
 /** Everything content/shadow.css appends for Twitch light mode. */

@@ -28,7 +28,7 @@ function sampleHub(poolSize: number): PublicHub {
     poolSize,
     generatedAt: '2026-06-30T12:00:00.000Z',
     activity: { points: [{ t: 1_700_000_000, chat: 40, emotes: 12, seventv: 5, viewers: 1000 }], windowMinutes: 1440, channelCount: 3 },
-    corpusPipeline: { topN: 500, state: 'healthy', generatedAt: '2026-06-30T12:00:00.000Z', collectorActive: 10, collectorMax: 50 },
+    hasHubData: true,
   } as unknown as Partial<PublicHub>)
 }
 

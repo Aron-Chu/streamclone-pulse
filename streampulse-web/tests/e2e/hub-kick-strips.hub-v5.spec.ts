@@ -15,6 +15,7 @@ test.describe('Busiest now with Kick rows (board 2C)', () => {
   test('without Kick rows the hub is unchanged: one strip, no switch, no chips', async ({ page }) => {
     await localOnly(page)
     await openV5Hub(page)
+    await expect(page.locator(".hv5-scope")).toHaveText("Coverage varies by channel")
     const section = busiest(page)
     await expect(section.locator('#hv5-busy-track')).toBeVisible()
     await expect(section).not.toHaveAttribute('data-platforms', /./)
@@ -38,6 +39,7 @@ test.describe('Busiest now with Kick rows (board 2C)', () => {
       // no /kick pages yet: Kick tiles show but link nowhere, and the Kick line has no "All Kick channels"
       await expect(section.locator('#hv5-busy-kk-track .hv5-bzt-t[data-nolink]').first()).toBeVisible()
       await expect(section.locator('.hv5-bzp-row[data-platform="kick"] a')).toHaveCount(0)
+      await expect(page.locator('.hv5-scope-row .hv5-scope')).toHaveText('Coverage varies by channel')
       const platform = page.locator('.hv5-pf')
       await expect(platform.getByRole('button', { name: 'All', exact: true })).toHaveAttribute('aria-pressed', 'true')
       if (SHOTS) {

@@ -199,7 +199,7 @@ export async function installHubUxMock(page: Page, options: HubUxMockOptions = {
     baselineKind: 'current_stream_measured_average_before_event', eventAt,
     baselineWindow: { start: eventAt - 30 * 60_000, end: eventAt, expectedMinutes: 30, measuredMinutes: 30, coveragePct: 100 },
     chat: comparisonMetric(...chat), emotes: comparisonMetric(...emotes),
-    evidence: { ircBound: true, eventRollupAvailable: true, baselineMeasuredMinutes: 30, baselineExpectedMinutes: 30, baselineCoveragePct: 100 },
+    evidence: { chatAvailable: true, eventRollupAvailable: true, baselineMeasuredMinutes: 30, baselineExpectedMinutes: 30, baselineCoveragePct: 100 },
   })
   const comparison = options.withComparisons ? measuredComparison(newsroomMomentAt, [393, 160], [133, 40]) : undefined
 
@@ -349,35 +349,15 @@ export async function installHubUxMock(page: Page, options: HubUxMockOptions = {
         },
         coverage: {
           liveChannels: liveChannels.length,
-          trackingMax: 300,
-          backfillActive: 0,
-          backfillMax: 4,
-          syncActive: 0,
+
+
+
+
           emotesIndexed: 120_000,
           databaseOk: true,
           state: 'operational',
         },
-        corpusPipeline: {
-          generatedAt: new Date(now).toISOString(),
-          state: 'healthy',
-          topN: 500,
-          collectorActive: 40,
-          collectorMax: 96,
-          roster: {
-            live: liveChannels.length,
-            collectorTracking: liveChannels.length,
-            expectedCollectorRows: liveChannels.length,
-            liveCollectorDeficitRows: 0,
-            metadataOnly: 0,
-            metadataStale: 0,
-            admissionDisabled: 0,
-            capacityBlocked: 0,
-            warming: 0,
-            collecting: liveChannels.length,
-            viewerOnly: 0,
-            zeroChatAfterAge: 0,
-          },
-        },
+        hasHubData: true,
         activity: {
           points: answeredPoints,
           windowMinutes: legacyCoarse ? requestedMinutes : servedWindowMinutes,
@@ -441,7 +421,7 @@ export async function installHubUxMock(page: Page, options: HubUxMockOptions = {
             score: 92,
             label: 'Twitch emote spike',
             kind: 'emote_spike',
-            source: 'live_irc',
+            source: 'live',
             confidence: 97,
             vodState: 'live_only',
             chatPerMin: 393,
@@ -464,7 +444,7 @@ export async function installHubUxMock(page: Page, options: HubUxMockOptions = {
             score: 84,
             label: 'Chat spike',
             kind: 'chat_spike',
-            source: 'live_irc',
+            source: 'live',
             confidence: 91,
             vodState: 'live_only',
             chatPerMin: 280,
@@ -484,7 +464,7 @@ export async function installHubUxMock(page: Page, options: HubUxMockOptions = {
             displayName: moment.login,
             score: 80 - index,
             kind: 'chat_spike',
-            source: 'live_irc',
+            source: 'live',
             confidence: 90,
             vodState: 'live_only',
             chatPerMin: 240,

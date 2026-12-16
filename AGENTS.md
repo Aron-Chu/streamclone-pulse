@@ -59,7 +59,7 @@ Hard guardrails:
 - Do not require Twitch OAuth for MVP.
 - Do not invent a second client scoring engine (pulse-core display fallbacks OK — see `../streampulse-sdlc/docs/guardrail-policy.md`).
 - Do not make the **default** live poll `?window=full` (user chart action only).
-- Do not open public unauthenticated collector admission for arbitrary channels.
+- Keep requests to start channel tracking restricted to authorized users.
 - Use backend peaks, coverage, sync, and backfill states as the source of truth.
 - Portal analytics must be sanitized **server-side** (`/v1/portal/analytics/*`), not by client-only stripping.
 - **One UI stack per surface** — delete or gate old analytics mounts before adding new ones. Run `cd streampulse-web && npm run check:analytics-overlap` before deploy (also in `build` / `pages:deploy:prod`). See [`.cursor/rules/analytics-no-duplicate-stack.mdc`](.cursor/rules/analytics-no-duplicate-stack.mdc).
@@ -72,6 +72,14 @@ Hard guardrails:
 | **Portal / web** | `streampulse-web/`, `docs/website-portal/` | Main `streamclone-pulse` checkout; do not load extension service-worker context unless API contract work. Landing showcase may import extension UI via Vite `@pulse-ext/ui` → `src/ui` (chrome shims only). |
 
 Cross-repo layout: [`docs/CONTEXT.md`](docs/CONTEXT.md).
+
+## UI mockups
+
+Use OpenUI to make local mockups for new extension and portal designs.
+Start with the current component and approved design references. Compare
+narrow and wide layouts, keyboard focus, reduced motion and failure states
+with synthetic data. Verify the real build and size limits separately.
+Keep design tools out of runtime dependencies.
 
 ## Rules
 

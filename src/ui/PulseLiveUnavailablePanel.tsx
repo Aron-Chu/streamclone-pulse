@@ -5,12 +5,9 @@ import { PulseSectionCard } from './PulseSectionCard.tsx'
 import { theme } from './theme.ts'
 
 export interface PulseLiveUnavailablePanelProps {
-  variant: Extract<PulseLiveAccessState, 'not_irc_tracked' | 'late_session'>
+  variant: Extract<PulseLiveAccessState, 'chat_unavailable' | 'late_session'>
   login: string
   coverageStartOffsetSeconds: number
-  /** Hosted pool counts. Unused: this panel only shows against your own stack, which has no hosted pool. */
-  hostedActiveCount?: number | null
-  hostedActiveLimit?: number | null
   onOpenSettings?: () => void
 }
 
@@ -21,12 +18,12 @@ export function PulseLiveUnavailablePanel({
   onOpenSettings,
 }: PulseLiveUnavailablePanelProps) {
   const title =
-    variant === 'not_irc_tracked'
+    variant === 'chat_unavailable'
       ? 'Not tracked live'
       : 'Pulse Live starts from stream open'
 
   const body =
-    variant === 'not_irc_tracked'
+    variant === 'chat_unavailable'
       ? `${login} is live, but your StreamPulse stack isn’t reading this channel’s chat, so there’s no chart or moments here.`
       : `StreamPulse is tracking this stream from ${formatMomentOffset(coverageStartOffsetSeconds)}, but you opened the channel late. Full live charts are available for protected watchlist channels or when you open a stream within the first 2 minutes.`
 

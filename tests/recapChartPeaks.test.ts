@@ -353,7 +353,7 @@ describe('recapStreamDurationSeconds', () => {
     expect(seconds).toBe(23_820)
   })
 
-  it('keeps the real duration when the backend declares a missing IRC tail', async () => {
+  it('keeps the real duration when the backend declares a missing chat tail', async () => {
     const { recapStreamDurationSeconds } = await import('../src/ui/recapChartPeaks.ts')
     const seconds = recapStreamDurationSeconds({
       login: 'xqc',
@@ -370,7 +370,7 @@ describe('recapStreamDurationSeconds', () => {
         hasGaps: true,
         missingRanges: [{ fromOffsetSeconds: 23_820, toOffsetSeconds: 56_710 }],
         canBackfill: true,
-        message: 'Missing IRC tail',
+        message: 'Missing chat tail',
       },
       lanes: { composite: [], chat: [], seventv: [] },
       peaks: [],

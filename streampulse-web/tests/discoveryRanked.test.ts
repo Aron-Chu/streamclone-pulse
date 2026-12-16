@@ -8,12 +8,12 @@ const readHistoryRankedScope = (params: URLSearchParams, now: Date, from: string
 
 export const scope = { from: '2026-09-13', to: '2026-09-14', creator: '', category: '', categoryMissing: false }
 export function rankedFixture(rank = 1) {
-  return { schemaVersion: 1, state: 'ready', scope: 'indexed_completed_public_irc_streams', ...scope, login: undefined,
+  return { schemaVersion: 1, state: 'ready', scope: 'indexed_completed_public_streams', ...scope, login: undefined,
     category: null, sort: 'top', asOf: '2026-09-13T12:00:00Z', rankingVersion: 'synthetic-v1', indexedRetentionStart: '2026-08-16', indexedRetentionAttestedAt: '2026-09-13T11:59:00Z', certifiedThroughExclusive: '2026-09-14', certificateGeneration: 1,
     facets: [{ category: 'Games', categoryMissing: false, count: 2, artwork: null }, { category: 'Unknown', categoryMissing: true, count: 0, artwork: null }],
     items: [{ id: `dm_${rank.toString(16).padStart(32, '0')}`, login: 'creator', streamId: 'stream1', offsetSeconds: rank * 60,
       at: Date.parse('2026-09-13T10:00:00Z'), label: `Reaction ${rank}`, category: 'Games', categorySource: 'measured_segment',
-      chatPerMin: 4, emotesPerMin: 2, source: 'stored_irc', revision: 1, rank, score: 3 - rank, rankingVersion: 'synthetic-v1',
+      chatPerMin: 4, emotesPerMin: 2, source: 'recorded', revision: 1, rank, score: 3 - rank, rankingVersion: 'synthetic-v1',
       scoreExplanation: 'Synthetic measured reaction score', categoryMissing: false }], nextCursor: rank === 1 ? 'cursor-one' : null,
     coverage: { state: 'partial', scope: 'time_and_creator_completed_broadcasts_only', indexedStreams: 2, measuredMinutes: 80 },
     eligibility: { scope: 'time_creator_category_before_pagination', totalDetections: 5, rankedDetections: 2, excludedDetections: 3 },
@@ -119,6 +119,13 @@ describe('ranked contract', () => {
       expect(() => normalizeRankedDiscovery({ ...raw, certificateGeneration: generation }, { ...scope, sort: 'volume' })).toThrow(/could not be verified/)
     }
     expect(normalizeRankedDiscovery(raw, { ...scope, sort: 'volume' }).indexedRetentionStart).toBe('2026-08-16')
+  })
+  // Older scope and source names are read as the current ones until backend PR 295 deploys.
+  it('reads the older and current scope and source names the same way', () => {
+    const legacy = rankedFixture(); legacy.scope = 'indexed_completed_public_irc_streams'; legacy.items[0].source = 'stored_irc'
+    expect(normalizeRankedDiscovery(legacy, scope)).toEqual(normalizeRankedDiscovery(rankedFixture(), scope))
+    const wrongScope = rankedFixture(); wrongScope.scope = 'indexed_public_irc_streams'
+    expect(() => normalizeRankedDiscovery(wrongScope, scope)).toThrow()
   })
   it('keeps server scores, ranks and full-scope zero facets without sorting', () => {
     const raw = rankedFixture(); raw.items[0].score = 0

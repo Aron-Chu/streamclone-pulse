@@ -266,7 +266,9 @@ describe('content/recap.js keeps one copy of everything with state', () => {
     // GamesPlayedStrip is no longer recap-only: the live panel's Games played
     // tiles use it too. It holds no module state, so recap.js keeping its own
     // copy is harmless (the test above still checks that).
-    const moved = ['src/ui/StreamRecapSection.tsx', 'src/ui/RecapTimelineChart.tsx', 'src/ui/PastVodsSection.tsx', 'src/ui/recapChartPrep.ts', 'src/hooks/useVodPlayhead.ts', 'src/content/recap.ts', 'src/ui/StreamActivityChartHeader.tsx']
+    expect(graph).toContain('src/ui/StreamActivityChartHeader.tsx')
+    expect(RECAP_SHARED_MODULES['src/ui/StreamActivityChartHeader.tsx'].ChartLineSwitches).toBe('ChartLineSwitches')
+    const moved = ['src/ui/StreamRecapSection.tsx', 'src/ui/RecapTimelineChart.tsx', 'src/ui/PastVodsSection.tsx', 'src/ui/recapChartPrep.ts', 'src/hooks/useVodPlayhead.ts', 'src/content/recap.ts']
     expect(graph.filter(file => moved.includes(file))).toEqual([])
   })
 
