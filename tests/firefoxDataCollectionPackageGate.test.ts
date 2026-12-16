@@ -37,7 +37,7 @@ describe('Firefox package data collection gate', () => {
 
   it('reads the actual source flags as literal booleans', () => {
     const analytics = readFileSync(new URL('../src/shared/extensionAnalytics.ts', import.meta.url), 'utf8')
-    const diagnostics = readFileSync(new URL('../src/shared/diagnosticsConsent.ts', import.meta.url), 'utf8')
+    const diagnostics = readFileSync(new URL('../src/shared/diagnosticsBuild.ts', import.meta.url), 'utf8')
     expect(readExportedBooleanFlag(analytics, 'EXTENSION_ANALYTICS_INGEST_ENABLED')).toBe(EXTENSION_ANALYTICS_INGEST_ENABLED)
     expect(readExportedBooleanFlag(diagnostics, 'EXTENSION_DIAGNOSTICS_INGEST_ENABLED')).toBe(EXTENSION_DIAGNOSTICS_INGEST_ENABLED)
   })

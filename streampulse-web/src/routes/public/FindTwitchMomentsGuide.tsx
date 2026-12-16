@@ -7,24 +7,26 @@ import './growth-guides.css'
 export default function FindTwitchMomentsGuide() {
   return <PublicLayout><article className="panel public-document growth-guide">
     <h1>Find and bookmark Twitch moments chat reacted to</h1>
-    <p>Chat reactions are useful clues when you are catching up or reviewing a long stream. Start with measured peaks, watch the surrounding context, and keep the moments worth returning to.</p>
+    <p>To find a highlight in a long Twitch stream, look for a jump in chat messages or emote uses. Watch the seconds before the jump to see what prompted it. <Link to="/#demo">Try the interactive demo</Link> with a sample stream.</p>
     <nav className="public-toc" aria-label="On this page"><a href="#coverage-first">Check coverage</a><a href="#data-details">What the numbers mean</a><a href="#review-moment">Review a moment</a><a href="#save-context">Save context</a><a href="#editor-workflow">Editor workflow</a><a href="#chat-stats-questions">Common questions</a><a href="#streamer-chat-stats">Streamer chat stats</a></nav>
-    <section id="coverage-first"><h2>1. Start with a tracked stream</h2>
-      <p>Install StreamPulse and open a Twitch channel or VOD. Use the Chat / Pulse switch beside chat to open the panel. You can also start in the <Link to="/analytics">public analytics portal</Link>.</p>
-      <p>Check the coverage and freshness shown with the data. A quiet measured minute, a gap in collection, and a stream with no chat measurements mean different things. Viewer counts alone do not establish chat reactions.</p>
-      <p>Recaps are available for streams StreamPulse tracked. Installing the extension does not reconstruct missing history for an arbitrary old VOD. If there is no measured history, use Twitch’s replay and note timestamps manually.</p></section>
-    <section id="data-details"><h2>What StreamPulse’s chat stats measure</h2>
-      <p><strong>Chat messages.</strong> A message count describes activity in the measured interval. It is not a count of unique people. Viewer observations are a separate metric; a large audience does not establish that chat was active.</p>
-      <p><strong>Emote uses.</strong> One message can contain several emotes, so recorded emote uses can exceed message counts. An emote burst needs community and scene context; it does not establish how everyone felt.</p>
-      <p><strong>Reaction scores.</strong> Scores help rank measured audience activity for review. A score is not a percentage of viewers, a replay count, or proof that a moment will make a successful clip. Compare the measured windows and coverage before comparing broadcasts.</p>
-      <p><strong>Coverage and timing.</strong> A measured quiet minute differs from a missing minute. Check which part of the broadcast the data cover and the freshness shown for each metric. Recent data retrieval alone does not establish that an old session is live. A reaction timestamp identifies a point in its source stream; an accessible replay and correct alignment need to be checked separately.</p>
+    <section id="coverage-first"><h2>Which Twitch streams can I check?</h2>
+      <p>Open a Twitch channel or VOD with the StreamPulse extension installed, or look up a streamer in the <Link to="/analytics">public analytics Hub</Link>. Check which minutes StreamPulse tracked and when the counts last updated.</p>
+      <p>Installing the extension does not reconstruct missing history. If a stream has no measurements, you can still note timestamps manually while watching an available replay.</p>
     </section>
-    <section id="review-moment"><h2>2. Use a reaction as a starting point</h2>
-      <p>Choose a Top Moment and inspect its time and chat/emote context. A reaction score ranks audience activity; it is not a guarantee of video quality, a replay count, or a prediction that a clip will go viral.</p>
-      <p>When a verified Twitch replay is linked, open the moment and watch before and after it. Chat may react to a joke, a surprising play, a raid, or something unrelated to the video. The surrounding scene determines what is worth sharing.</p>
-      <p>If the replay is pending or unavailable, keep that uncertainty. A chart can have valid measurements while Twitch has no accessible recording. Do not substitute a different broadcast merely because its date looks close.</p></section>
-    <section id="save-context"><h2>3. Bookmark the useful part</h2>
-      <p>Use the extension moment’s bookmark control to save it. In a normal window, local bookmarks do not require an account; with a previously linked account, they are stored with that account. Private windows keep no device bookmarks. Keep the same browser profile; local storage is not a cross-device backup, and clearing browser data or uninstalling the extension can remove it.</p>
+    <section id="data-details"><h2>How do I see Twitch chat activity minute by minute?</h2>
+      <p>Choose Pulse beside Twitch chat on a tracked broadcast. Point to a minute on the chart to compare chat messages, emote uses and viewers. A gap means the measurement is missing. A recorded zero means the count was zero.</p>
+      <p><strong>Messages and emotes.</strong> One person can send several messages, and a single message can contain several emotes. On xQc’s December 13, 2026 stream, chat used FASTER 132 times in the minute around 4:39:00. The count alone can’t tell you how many people sent it.</p>
+      <p><strong>Reaction scores.</strong> StreamPulse ranks moments by measured chat activity. A high score tells you where to look. It can’t tell you how often viewers replayed that scene or how they felt about it.</p>
+      <p><strong>Partial coverage.</strong> A partial recap of IShowSpeed’s December 2, 2026 stream shows a chat peak about five minutes in. A bigger reaction could have happened outside the measured window.</p>
+      <p>StreamPulse is independent of the creators, Twitch and 7TV.</p>
+    </section>
+    <section id="review-moment"><h2>How do I find highlights in a long Twitch VOD?</h2>
+      <p>Open Past streams in Pulse and choose a tracked broadcast. Pick a peak in Top moments and check its timestamp and emotes. If a replay is linked, jump to the moment and start a few seconds earlier. You might catch the setup for a joke, a surprising play or a raid.</p>
+      <p>Check that the replay matches the broadcast and the timing lines up. StreamPulse can show a measured peak even when the replay is pending or unavailable. It can’t restore an expired Twitch VOD.</p>
+    </section>
+    <section id="save-context"><h2>How do I save a moment?</h2>
+      <p>Choose Save on the moment card to keep the timestamp in My Moments. In a normal window, you can save bookmarks locally without an account. If you’ve linked an account, bookmarks are stored with that account. Private windows keep no bookmarks.</p>
+      <p>Keep the same browser profile. Local storage is not a cross-device backup, and clearing browser data or uninstalling the extension can remove your saves.</p>
       <p>When sharing, prefer the verified replay link. If you already know the correct time in an accessible Twitch VOD, the <Link to="/guides/twitch-vod-timestamps">timestamp link builder</Link> makes a clean link without uploading your input. Sharing a link does not preserve the video itself.</p></section>
     <section id="editor-workflow"><h2>A practical editor or moderator pass</h2>
       <ol><li>Confirm the broadcast and measured window before selecting peaks.</li><li>Review a small shortlist of reactions in context instead of treating every spike as a finished highlight.</li><li>Write a brief human note for each useful moment: what happened and how much context it needs.</li><li>Test each replay link with the permissions your audience will have.</li><li>Recheck the link before publishing a timestamp thread or handing it to an editor.</li></ol>

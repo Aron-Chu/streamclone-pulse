@@ -4,8 +4,8 @@
   "releases": [
     {
       "version": "0.3.1",
-      "status": "unreleased",
-      "releasedAt": null,
+      "status": "released",
+      "releasedAt": "2026-12-16",
       "title": "A taller chart and easier access to clips",
       "summary": "The live chart gives chat, emotes and viewers more room in a short sidebar. Start a clip from the panel or open the source code on GitHub.",
       "preview": [
@@ -15,10 +15,9 @@
       ],
       "new": [
         "Choose English, Spanish, Brazilian Portuguese, Japanese or Traditional Chinese in Settings under Panel, then Language.",
-        "Try Supporter looks for seven days in this browser. The trial starts only when you choose it and never renews.",
+        "Try Supporter looks for 14 days in this browser. The trial starts only when you choose it and never renews.",
         "Choose Solid or Glass for the panel cards in Settings under Panel, then Islands.",
-        "Open GitHub next to Settings in the bottom bar or under Updates & help. You can also check service status there.",
-        "Choose to share anonymous usage counts, and crash reports where offered, on the StreamPulse page under Privacy & data. Both are off until you turn them on."
+        "Open GitHub next to Settings in the bottom bar or under Updates & help. You can also check service status there."
       ],
       "changed": [
         "The Clip button is in the bottom bar. The Hub link now sits below the live chart."

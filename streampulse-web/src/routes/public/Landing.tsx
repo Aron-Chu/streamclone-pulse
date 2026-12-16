@@ -252,7 +252,8 @@ export default function Landing() {
                 <h2 id="demo-title">See it beside Twitch chat</h2>
                 <span className="sl-sample-label">Sample data · interactive demonstration</span>
                 <p>
-                  The extension panel on a made-up stream. These numbers illustrate the interface; they are not a live broadcast.
+                  Chat spikes at 1:37:00 in this sample replay. Choose a step below to see how Pulse finds the moment
+                  and jumps back to the setup. <Link to="/guides/find-twitch-moments#review-moment">Find highlights in a Twitch VOD</Link>.
                 </p>
               </div>
               <DeferredDemo><LandingBesideChat /></DeferredDemo>

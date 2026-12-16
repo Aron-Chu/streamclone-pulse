@@ -5,6 +5,7 @@
  * Reports leave this browser only with this opt-in and while the StreamPulse
  * API has its own diagnostics switch on.
  */
+import { EXTENSION_DIAGNOSTICS_INGEST_ENABLED } from './diagnosticsBuild.ts'
 import { compiledExtensionTarget } from './extensionTarget.ts'
 import {
   hasFirefoxTechnicalDataConsent,
@@ -22,8 +23,7 @@ export const DIAGNOSTICS_CONSENT_SCHEMA_VERSION = 2
 /** The report's own version, which the StreamPulse API checks. Separate from the consent record's. */
 export const DIAGNOSTICS_REPORT_SCHEMA_VERSION = 1
 
-/** Client switch, on from 0.3.1. Nothing is sent without the opt-in below. */
-export const EXTENSION_DIAGNOSTICS_INGEST_ENABLED = true
+export { EXTENSION_DIAGNOSTICS_INGEST_ENABLED }
 
 /** The StreamPulse API takes crash reports from Chrome and Edge builds only, not Firefox yet. */
 export function diagnosticsOffered(target: string = compiledExtensionTarget()): boolean {

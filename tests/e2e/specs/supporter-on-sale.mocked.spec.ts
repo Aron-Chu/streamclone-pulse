@@ -77,7 +77,7 @@ test.describe('Supporter on sale', () => {
     await expect(journey.getByRole('button', { name: 'Try the looks', exact: true })).toHaveCount(0)
     await expect(page.locator('[data-offer-price], [data-offer-terms]')).toHaveCount(0)
     await expect(journey.locator('.pulse-journey-primary')).toHaveCount(0)
-    await expect(page.locator('[data-supporter-card="offer"] .pulse-journey-primary')).toHaveText('Start 7-day trial')
+    await expect(page.locator('[data-supporter-card="offer"] .pulse-journey-primary')).toHaveText('Start 14-day trial')
     await expect(page.getByRole('button', { name: 'Try the looks', exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Become a Supporter', exact: true })).toHaveCount(0)
     const signIn = page.locator('[data-row="sign-in"]')

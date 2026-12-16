@@ -2,6 +2,9 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+// Exercise the opted-in path in isolation while release diagnostics stay disabled.
+vi.mock('../src/shared/diagnosticsBuild.ts', () => ({ EXTENSION_DIAGNOSTICS_INGEST_ENABLED: true }))
+
 import { described, PageRows, switchNamed } from './helpers/pageRows.tsx'
 import { DIAGNOSTICS_CONSENT_STORAGE } from '../src/shared/diagnosticsConsent.ts'
 

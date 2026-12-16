@@ -596,13 +596,13 @@ export function SupporterCosmeticControls({ entitlement, unavailable = false, on
       <p role="status" className="pulse-supporter-stage-status" data-looks-trial={trial.failed ? 'error' : trialActive ? 'active' : trial.until === 0 ? 'ended' : 'available'}>
         {trial.failed ? t('Could not confirm your trial. Reopen Supporter and try again.')
           : trialActive ? <>{t('Looks trial ends')} <time dateTime={new Date(trial.until!).toISOString()}>{new Date(trial.until!).toLocaleString(uiLanguage(), { dateStyle: 'medium', timeStyle: 'short' })}</time>. {t('No renewal.')}</>
-          : trial.until === 0 ? t('Your 7-day trial ended. You can still preview looks here.')
-          : t('Try these looks on Twitch for 7 days in this browser. No card or automatic renewal.')}
+          : trial.until === 0 ? t('Your 14-day trial ended. You can still preview looks here.')
+          : t('Try these looks on Twitch for 14 days in this browser. No card or automatic renewal.')}
       </p>
       <div className="pulse-account-link-actions pulse-supporter-stage-acts">
         {previewButton(trialActive || trial.until !== null, trialActive)}
         {trial.until === null && !trial.failed ? <button key="start-trial" type="button" className="pulse-journey-primary" disabled={trial.pending} onClick={() => void trial.start()}>
-          {t(trial.pending ? 'Starting…' : 'Start 7-day trial')}
+          {t(trial.pending ? 'Starting…' : 'Start 14-day trial')}
         </button> : null}
       </div>
     </> : undefined,

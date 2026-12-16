@@ -22,13 +22,13 @@ function setup(started?: unknown) {
 }
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
-describe('seven-day looks trial', () => {
-  it('requires explicit opt-in and grants only local appearance for exactly seven days', async () => {
+describe('fourteen-day looks trial', () => {
+  it('requires explicit opt-in and grants only local appearance for exactly fourteen days', async () => {
     const { set, saved } = setup()
     const read = () => supporterAppearanceReply(signedOut, paint, async () => 'etched', false)
     expect(await read()).toEqual({ type: 'SUPPORTER_APPEARANCE', validForMs: 0, finish: null })
     expect(set).not.toHaveBeenCalled()
-    const end = now + 604800000
+    const end = now + 1_209_600_000
     expect(await Promise.all([startLooksTrial(), startLooksTrial()])).toEqual([end, end])
     expect(set).toHaveBeenCalledTimes(1)
     expect(saved).toEqual({ [LOOKS_TRIAL_KEY]: now })

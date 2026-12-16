@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+// Exercise the opted-in path in isolation while release diagnostics stay disabled.
+vi.mock('../src/shared/diagnosticsBuild.ts', () => ({ EXTENSION_DIAGNOSTICS_INGEST_ENABLED: true }))
+
 
 describe('extension analytics consent gates', () => {
   beforeEach(() => {
@@ -87,7 +90,7 @@ describe('extension analytics consent gates', () => {
     } = await import('../src/shared/extensionAnalytics')
     setAnalyticsTransportForTest(transport)
 
-    expect(EXTENSION_ANALYTICS_INGEST_ENABLED).toBe(true)
+    expect(EXTENSION_ANALYTICS_INGEST_ENABLED).toBe(false)
     await emitAnalyticsEvents([ANALYTICS_EVENT_EXTENSION_ERROR_SHOWN], { ingestEnabled: true })
     expect(transport).not.toHaveBeenCalled()
   })
@@ -107,8 +110,9 @@ describe('extension analytics consent gates', () => {
     } = await import('../src/shared/extensionAnalytics')
     setAnalyticsTransportForTest(transport)
 
-    expect(EXTENSION_ANALYTICS_INGEST_ENABLED).toBe(true)
-    expect(shouldEmitAnalytics({ consentOn: true })).toBe(true)
+    expect(EXTENSION_ANALYTICS_INGEST_ENABLED).toBe(false)
+    expect(shouldEmitAnalytics({ consentOn: true })).toBe(false)
+    expect(shouldEmitAnalytics({ consentOn: true, ingestEnabled: true })).toBe(true)
     expect(shouldEmitAnalytics({ consentOn: false })).toBe(false)
 
     await emitAnalyticsEvents([ANALYTICS_EVENT_PULSE_LOAD_COMPLETED], { ingestEnabled: true })
@@ -446,7 +450,7 @@ describe('extension analytics consent gates', () => {
       EXTENSION_ANALYTICS_INGEST_ENABLED,
       ANALYTICS_EVENT_SUPPORT_REPORT_SUBMITTED,
     } = await import('../src/shared/extensionAnalytics')
-    expect(EXTENSION_ANALYTICS_INGEST_ENABLED).toBe(true)
+    expect(EXTENSION_ANALYTICS_INGEST_ENABLED).toBe(false)
     expect(ANALYTICS_EVENT_SUPPORT_REPORT_SUBMITTED).toBe('support_report_submitted')
   })
 })

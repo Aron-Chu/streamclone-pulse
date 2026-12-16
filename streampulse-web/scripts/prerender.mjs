@@ -283,7 +283,7 @@ const routes = [
 // One shared 1200x630 card (public/og-default.png, source in scripts/og/) gives
 // every page a large link preview; title and description stay per page.
 const shareImage = {
-  url: `${origin}/og-default.png`,
+  url: `${origin}/og-default.png?v=chorus`,
   type: 'image/png',
   width: '1200',
   height: '630',
