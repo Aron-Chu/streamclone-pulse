@@ -218,7 +218,9 @@ export function busiestAria(row: HubBusiestRow, total: number, livePicture = fal
   const basis = row.basis === 'avg_35' ? ', recent average' : ''
   const picture = livePicture ? 'Twitch’s live picture, can be a few minutes old.' : 'Profile picture.'
   const figure = row.viewersOnly ? `${row.fig} ${row.viewers === 1 ? 'viewer' : 'viewers'}, no chat count` : `${row.fig} chat messages per minute${basis}`
-  return `${row.displayName}, ${figure}, ${row.category || 'No category'}, rank ${row.rank} of ${total}. ${picture}`
+  // a Kick row with a webhook gap says its count may be low (board pick 3A)
+  const partly = row.partlyCounted ? ', partly counted' : ''
+  return `${row.displayName}, ${figure}${partly}, ${row.category || 'No category'}, rank ${row.rank} of ${total}. ${picture}`
 }
 
 /* ---------- Where chat is (R5-6, the round-5 list) ---------- */

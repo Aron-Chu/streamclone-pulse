@@ -34,8 +34,9 @@ function barBottom(): number {
  * `foot`: beside the scope line, under the hero's rule (Show my Twitch follows, 11-01). `games` and `emotes`: what the search offers besides channels (3A).
  * `waiting`: the hub's first answer is still on its way, so the Try row and the scope line keep their room and nothing below moves when they land.
  * `spikes` and `shares`: the conveyor's colour and its card (the Mix, 11-22); a click on an emote opens it in Top emotes, locked.
+ * Show the platform switch beside the coverage note only when Kick rows are present.
  */
-export function HubV5Hero({ live, poolSize, points = NO_POINTS, animated, foot, games, emotes, waiting = false, spikes, shares }: { live: readonly HubLiveChannel[]; poolSize: number; points?: readonly HubActivityPoint[]; animated?: ReadonlySet<string>; foot?: ReactNode; games?: readonly HubSearchGame[]; emotes?: readonly HubSearchEmote[]; waiting?: boolean; spikes?: ReadonlyMap<string, ConveyorSpike>; shares?: ConveyorShares | null }) {
+export function HubV5Hero({ live, poolSize, platformSwitch, points = NO_POINTS, animated, foot, games, emotes, waiting = false, spikes, shares }: { live: readonly HubLiveChannel[]; poolSize: number; platformSwitch?: ReactNode; points?: readonly HubActivityPoint[]; animated?: ReadonlySet<string>; foot?: ReactNode; games?: readonly HubSearchGame[]; emotes?: readonly HubSearchEmote[]; waiting?: boolean; spikes?: ReadonlyMap<string, ConveyorSpike>; shares?: ConveyorShares | null }) {
   const store = useHubV5SearchStore()
   const openEmote = useCallback((name: string) => store.actions.emote?.(name), [store])
   const mastRef = useRef<HTMLElement>(null)
@@ -137,9 +138,12 @@ export function HubV5Hero({ live, poolSize, points = NO_POINTS, animated, foot, 
         <p className="hv5-hero-try" ref={tryRef} data-wait="" aria-hidden="true" />
       ) : null}
       <div className="hv5-hero-foot" ref={footRef}>
-        {/* The hub's one channel count (B1, 11-11): every list below says what it shows of it. */}
-        {poolSize > 0 ? <p className="hv5-scope">Coverage varies by channel</p>
-          // The same line without its number, unseen, so it wraps as the real one will.
+        {platformSwitch ? (
+          <div className="hv5-scope-row">
+            <p className="hv5-scope">Coverage varies by channel</p>
+            {platformSwitch}
+          </div>
+        ) : poolSize > 0 ? <p className="hv5-scope">Coverage varies by channel</p>
           : waiting ? <p className="hv5-scope" data-wait="" aria-hidden="true">The live channels tracked · not all of Twitch</p>
             : null}
         {foot}
