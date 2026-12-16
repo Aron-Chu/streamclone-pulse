@@ -96,9 +96,9 @@ export default function Privacy() {
           profile. StreamPulse stores an internal account identifier, a one-way hash of the
           installation key, device labels, hashed credentials and their expiry, and creation and
           activity times. The installation account has no account email address or Twitch identity.
-          Looking at your status does not create a connection. One is saved only when you choose
-          Restore with Stripe email, or Become a Supporter in an extension version without
-          Continue with Twitch. Continue with Twitch does not create one.
+          Looking at your status does not create a connection. Continue with Twitch does not
+          create an extension-only connection either. A connection you made in an earlier version
+          may still be saved in this browser.
           This connection does not sync My Moments: bookmarks, notes and watched history stay in this browser.
         </p>
         <p data-testid="privacy-continue-with-twitch">

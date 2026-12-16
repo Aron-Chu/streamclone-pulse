@@ -191,7 +191,10 @@ describe('Supporter legal copy', () => {
     expect(billing).toMatch(/does not automatically combine accounts\s+or grant Supporter access/)
     expect(screen.getByTestId('privacy-policy').textContent).toMatch(/This section describes what happens once paid sign-ups open/)
     expect(screen.getByTestId('privacy-installation-account').textContent).toMatch(/Looking at your status does not create a connection/)
-    expect(screen.getByTestId('privacy-installation-account').textContent).toMatch(/One is saved only when you choose\s+Restore with Stripe email, or Become a Supporter in an extension version without\s+Continue with Twitch\. Continue with Twitch does not create one\./)
+    const connection = screen.getByTestId('privacy-installation-account').textContent ?? ''
+    expect(connection).toMatch(/Continue with Twitch does not\s+create an extension-only connection/)
+    expect(connection).toMatch(/earlier version\s+may still be saved in this browser/)
+    expect(connection).not.toMatch(/Restore with Stripe email/)
     expect(screen.getByTestId('privacy-continue-with-twitch').textContent).not.toMatch(/If Continue with Twitch is offered/)
     expect(screen.getByTestId('privacy-installation-account').textContent).toMatch(/does not sync My Moments: bookmarks, notes and watched history stay in this browser/)
     const twitch = screen.getByTestId('privacy-continue-with-twitch').textContent ?? ''
