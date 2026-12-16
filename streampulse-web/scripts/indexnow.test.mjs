@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ENDPOINT, SITE, changedUrls, findKey, payload, run, sitemapEntries } from './indexnow.mjs'
 
-const KEY = '0123456789abcdef0123456789abcdef'
+const KEY = '1'.repeat(32)
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
 function sitemap(entries) {
