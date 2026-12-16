@@ -46,7 +46,7 @@ function artifactFixture() {
   writeFileSync(zipPath, zip)
   const artifact = { schemaVersion: 1, localOnly: true, zipPath, sha256: createHash('sha256').update(zip).digest('hex'),
     buildId: 'dev-2e374f22f95b-clean', target: 'firefox', version: manifest.version, addonId: FIREFOX_ADDON_ID,
-    sourceRevision: '2e374f22f95b83041095e621c3462238b48cc522', manifest: structuredClone(manifest),
+    sourceRevision: '2e374f22f95b83041095e621c3462238b48cc522', manifest: { ...structuredClone(manifest), permissions: ['storage', 'scripting'] },
     zipEntries: ['manifest.json', 'extension-target.json', 'content/twitch.js', 'content/shadow.css', 'background/service-worker.js'],
     verification: { manifest: true, targetMetadata: true, bundleBuildId: true, provenance: true } }
   const artifactPath = path.join(dir, 'verified.json')

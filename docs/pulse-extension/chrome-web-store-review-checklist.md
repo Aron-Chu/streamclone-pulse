@@ -86,9 +86,9 @@ Build a **new** candidate only after RPR-2 validation gates. Every gate below st
 
 ### Permissions expected for the next **store** artifact
 
-Required `permissions` for 0.3.1 include `storage`, `scripting` and `identity`.
-Explain `identity` for the optional Twitch follows connection. Confirm the final
-account sign-in stage separately. The extension does not request `identity.email`.
+The free 0.3.1 store packages request `storage` and `scripting`. Confirm that
+`identity` is absent when both Twitch sign-in and the follows connection are off.
+Builds that enable either feature also request `identity`. No build requests `identity.email`.
 
 Required `host_permissions` (store):
 

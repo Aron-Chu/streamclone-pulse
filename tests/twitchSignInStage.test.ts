@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, it } from 'vitest'
-import { manifestForTwitchSignInStage, resolveTwitchSignInStage } from '../scripts/extension-target.mjs'
+import { describe, expect, it, vi } from 'vitest'
+import { loadManifestForTarget, manifestForTwitchSignInStage, resolveTwitchSignInStage } from '../scripts/extension-target.mjs'
 import { TWITCH_SIGNIN_ENABLED, TWITCH_SIGNIN_STAGE, parseTwitchSignInStage } from '../src/shared/twitchSignIn.ts'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -34,6 +34,21 @@ describe('Sign in with Twitch build stage (PULSE_EXTENSION_TWITCH_SIGNIN)', () =
     for (const target of ['cws', 'edge', 'firefox']) {
       expect(() => resolveTwitchSignInStage(target, 'tester')).toThrow(/development and preview builds only/)
     }
+  })
+
+  it.each(['cws', 'edge', 'firefox'])('only requests identity for an enabled Twitch feature in %s', target => {
+    try {
+      vi.stubEnv('PULSE_EXTENSION_TWITCH_SIGNIN', 'off')
+      for (const client of ['', '  ', 'invalid-value']) {
+        vi.stubEnv('PULSE_TWITCH_FOLLOWS_CLIENT_ID', client)
+        expect(loadManifestForTarget(target).permissions).toEqual(['storage', 'scripting'])
+      }
+      vi.stubEnv('PULSE_TWITCH_FOLLOWS_CLIENT_ID', 'fixture')
+      expect(loadManifestForTarget(target).permissions).toEqual(['storage', 'scripting', 'identity'])
+      vi.stubEnv('PULSE_TWITCH_FOLLOWS_CLIENT_ID', '')
+      vi.stubEnv('PULSE_EXTENSION_TWITCH_SIGNIN', 'public')
+      expect(loadManifestForTarget(target).permissions).toEqual(['storage', 'scripting', 'identity'])
+    } finally { vi.unstubAllEnvs() }
   })
 
   it('refuses public in a store build until that store manifest requests identity (spec E3)', () => {
@@ -71,7 +86,7 @@ describe('Sign in with Twitch build stage (PULSE_EXTENSION_TWITCH_SIGNIN)', () =
     const checkedIn = manifest('development')
     expect(checkedIn.permissions).toContain('identity')
     expect(manifestForTwitchSignInStage(checkedIn, 'development', 'tester')).toBe(checkedIn)
-    // Store manifests are never rewritten at build time.
+    // Public sign-in retains identity in store builds.
     const cws = manifest('cws')
     expect(manifestForTwitchSignInStage(cws, 'cws', 'public')).toBe(cws)
   })
