@@ -233,7 +233,7 @@ test('Supporter on Twitch starts the same opt-in trial as Settings, even with bo
   await expect(frame.locator(active)).toBeVisible()
   const at = await activation()
   expect(Number.isSafeInteger(at)).toBe(true)
-  const end = new Date(at + 7 * 86400000).toISOString()
+  const end = new Date(at + 14 * 86400000).toISOString()
   await expect(frame.locator(active)).toHaveAttribute('datetime', end)
   await expect(settings.locator(active)).toHaveAttribute('datetime', end)
   await expect(settings.getByRole('button', start)).toHaveCount(0)

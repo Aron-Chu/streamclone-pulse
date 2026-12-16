@@ -1206,6 +1206,24 @@ describe('Your card while the account is unknown', () => {
 })
 
 describe('Your card states only the membership it knows', () => {
+  it.each(['still_confirming', 'reconnect_required'] as const)(
+    'keeps payment recovery ahead of the local trial (%s)', async state => {
+      const account = { ...linked, twitch: true } as SupporterAccountState
+      const view = await mount({
+        account: () => account, entitlement: () => ({ state: 'unavailable', reason: 'not_deployed' }),
+        billing: () => ({ state }),
+      }, undefined, 'public', {
+        children: render => render({ art: null, panel: null, trial: <button>Try local looks</button> }),
+      })
+      try {
+        expect(view.buttons()).not.toContain('Try local looks')
+        expect(view.text()).toContain('Do not pay again')
+        expect(view.buttons()).toContain('Check payment status')
+        if (state === 'reconnect_required') expect(view.text()).toContain('Contact support')
+      } finally { view.cleanup() }
+    },
+  )
+
   it.each(['not_deployed', 'temporarily_unavailable'] as const)(
     'keeps Twitch sign-in independent of billing availability (%s)', async reason => {
       const account = { ...linked, twitch: true } as SupporterAccountState
@@ -1567,6 +1585,24 @@ describe('Continue with Twitch (tester and public stages)', () => {
       expect(worker.sent).not.toContain('mutate:import-device-saves')
       expect(view.host.querySelector('[data-first-sign-in-move]')).toBeNull()
       expect(view.text()).toContain('Saves stay on this browser. You can add them from My Moments.')
+    } finally { view.cleanup() }
+  })
+
+  it('announces the save decision while the linked account can try local looks', async () => {
+    const worker = moments(12)
+    const account = { ...linked, twitch: true } as SupporterAccountState
+    const view = await mount({
+      account: () => account, entitlement: () => ({ state: 'unavailable', reason: 'not_deployed' }),
+      moments: worker.handler, twitch: () => ({ status: twitchStatus({ profile: PROFILE }), account }),
+    }, undefined, 'public', {
+      children: render => render({ art: null, panel: null, trial: <button>Try local looks</button> }),
+    })
+    try {
+      await view.click('Not now')
+      expect(view.buttons()).toContain('Try local looks')
+      const notice = view.host.querySelector('[role="status"] .pulse-journey-notice')
+      expect(notice?.textContent).toContain('Saves stay on this browser')
+      expect(document.activeElement).toBe(notice)
     } finally { view.cleanup() }
   })
 

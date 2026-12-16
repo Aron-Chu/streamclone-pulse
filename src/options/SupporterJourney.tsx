@@ -1300,6 +1300,7 @@ export function SupporterJourney({ onEntitlement, onShown, onSaleChange, look, t
 
   // The card's foot is this journey. Your look draws the card with its own banner;
   // on its own the card keeps the real Supporter header.
+  const cardMessage = notice.text && notice.at === 'card' ? <p className="pulse-journey-notice" tabIndex={-1} ref={cardNotice}>{notice.text}</p> : null
   const foot = (
     <div className="pulse-journey" data-journey-state={state} data-offer-state={offerState} data-twitch-stage={twitchStage} data-tone={status === 'grace' && state === 'grace' ? 'warn' : undefined}>
       <div role="status" aria-live="polite" className="pulse-journey-status">
@@ -1307,7 +1308,7 @@ export function SupporterJourney({ onEntitlement, onShown, onSaleChange, look, t
         {title ? <p className="pulse-journey-title"><strong>{title}</strong></p> : null}
         {body}
         {stale ? <p className="pulse-supporter-detail" data-journey-stale="true">Could not refresh just now; showing the last confirmed status.</p> : null}
-        {notice.text && notice.at === 'card' ? <p className="pulse-journey-notice" tabIndex={-1} ref={cardNotice}>{notice.text}</p> : null}
+        {cardMessage}
       </div>
       {rows}
       {price ? <p className="pulse-supporter-price" data-offer-price><b>{PRICE}</b> <span>{PRICE_PERIOD}</span></p> : null}
@@ -1324,7 +1325,8 @@ export function SupporterJourney({ onEntitlement, onShown, onSaleChange, look, t
   const noCard = offerState === 'not-on-sale' && !body && !rows && !primary && !links.length && !stale && !(notice.text && notice.at === 'card') && payAction !== 'checkout'
   // A linked Twitch account can still use the local looks trial when billing
   // isn't deployed. Keep the retry UI for transient failures and stale reads.
-  const localTrialOnly = signedInWithTwitch && !stale && entitlement?.state === 'unavailable'
+  // Billing recovery states take priority, including an unresolved earlier payment.
+  const localTrialOnly = state === 'membership-unknown' && signedInWithTwitch && !stale && entitlement?.state === 'unavailable'
     && entitlement.reason === 'not_deployed'
   const card = (stage?: CardStage) => noCard && !stage ? <div hidden data-supporter-card="none">{foot}</div> : <SupporterCard
     identity={identity}
@@ -1333,7 +1335,10 @@ export function SupporterJourney({ onEntitlement, onShown, onSaleChange, look, t
     title={banner.value.title || 'StreamPulse'}
     stage={stage}
   >{localTrialOnly && stage?.trial ? (
-    <div data-journey-state={state} data-twitch-stage={twitchStage}>{stage.trial}</div>
+    <div data-journey-state={state} data-twitch-stage={twitchStage}>
+      <div role="status" aria-live="polite">{cardMessage}</div>
+      {stage.trial}
+    </div>
   ) : noCard ? <>
     {stage?.trial ?? <>
       {/* The try is promised only beside its button: with the looks paused there is neither. */}
