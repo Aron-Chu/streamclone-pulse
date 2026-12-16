@@ -61,7 +61,7 @@ for (const page of pilotPages) {
   expected.push([`_recap-pages/${page.login}${page.kind === 'stream' ? `/${page.streamId}` : ''}/index.html`, metadata.title, metadata.robots, `https://streampulse.stream${page.path}`])
 }
 
-const SHARE_IMAGE = 'https://streampulse.stream/og-default.png'
+const SHARE_IMAGE = 'https://streampulse.stream/og-default.png?v=chorus'
 
 function decodeHtml(value) {
   return value?.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replaceAll('&#39;', "'").replaceAll('&amp;', '&')

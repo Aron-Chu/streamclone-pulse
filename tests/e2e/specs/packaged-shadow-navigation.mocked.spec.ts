@@ -207,7 +207,7 @@ test('Supporter on Twitch starts the same opt-in trial as Settings, even with bo
   await prepare({ scenario: 'live-ready', storage: { overlayPlacement: 'sidebar', sidebarTab: 'pulse', overlayMode: 'expanded' } })
   const settings = await context.newPage()
   await settings.goto('chrome-extension://' + extensionId + '/options/index.html#supporter')
-  const start = { name: 'Start 7-day trial', exact: true }
+  const start = { name: 'Start 14-day trial', exact: true }
   await expect(settings.getByRole('button', start)).toBeVisible()
   await page.bringToFront()
   await openTwitchChannel(page)

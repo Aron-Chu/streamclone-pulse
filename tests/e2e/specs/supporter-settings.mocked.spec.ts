@@ -89,7 +89,7 @@ test('packaged supporter settings stay local, accessible and responsive', async 
   await expect(journey).toBeHidden()
   // One filled trial button, a separate preview action, no price or checkout.
   await expect(journey).toHaveAttribute('data-offer-state', 'not-on-sale')
-  await expect(page.locator('.pulse-supporter-settings :is(.pulse-primary-btn, .pulse-journey-primary)')).toHaveText([EARLY_ACCESS ? LOOKS_BUTTON : 'Start 7-day trial'])
+  await expect(page.locator('.pulse-supporter-settings :is(.pulse-primary-btn, .pulse-journey-primary)')).toHaveText([EARLY_ACCESS ? LOOKS_BUTTON : 'Start 14-day trial'])
   await expect(banner.getByRole('button', { name: LOOKS_BUTTON, exact: true })).toBeVisible()
   await expect(page.locator('[data-offer-price], [data-offer-terms]')).toHaveCount(0)
   await expect(page.getByText('US$4.99', { exact: false })).toHaveCount(0)

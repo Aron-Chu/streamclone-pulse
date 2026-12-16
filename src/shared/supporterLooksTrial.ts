@@ -2,7 +2,7 @@ import type { SupporterEntitlement } from './supporterAccount.ts'
 
 /** An opt-in preview on one installation. Never a membership, purchase or shared chat badge. */
 export const LOOKS_TRIAL_KEY = 'supporterLooksTrialStartedAt'
-export const LOOKS_TRIAL_MS = 7 * 24 * 60 * 60 * 1000
+export const LOOKS_TRIAL_MS = 14 * 24 * 60 * 60 * 1000
 
 /** Only offer this preview while checkout is closed and membership is known to be absent. */
 export function canTryLooks(account: SupporterEntitlement | null): boolean {

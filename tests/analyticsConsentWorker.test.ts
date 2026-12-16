@@ -136,10 +136,10 @@ it.each(['cws', 'edge', 'firefox'])('built %s worker cancels stale and in-flight
     enforce: 'pre',
     transform(code, id) {
       if (!id.replaceAll('\\', '/').endsWith('/src/shared/extensionAnalytics.ts')) return
-      // The switch ships on from 0.3.1; this only proves the built worker reads it.
-      if (!code.includes('export const EXTENSION_ANALYTICS_INGEST_ENABLED = true')) throw new Error('Expected enabled analytics switch')
+      const original = 'export const EXTENSION_ANALYTICS_INGEST_ENABLED = false'
+      if (!code.includes(original)) throw new Error('Expected disabled analytics switch')
       switched = true
-      return code
+      return code.replace(original, 'export const EXTENSION_ANALYTICS_INGEST_ENABLED = true')
     },
   }
   const config = loaded.config

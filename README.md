@@ -31,7 +31,7 @@
 
 [Public release 0.3.0](https://github.com/Aron-Chu/streamclone-pulse/releases/tag/v0.3.0) · **[What’s in 0.3.1](#testing-031)** · **[Change the language](#change-the-language)** · **[Try Supporter looks](#try-supporter-looks)**
 
-The screenshots use sample data from the unpublished 0.3.1 candidate. The current public version is 0.3.0. The language picker and seven-day trial below are in the candidate.
+The screenshots use sample data from the unpublished 0.3.1 candidate. The current public version is 0.3.0. The language picker and 14-day trial below are in the candidate.
 
 ## Find a moment
 
@@ -57,8 +57,8 @@ Translations cover the main settings, live stats, replay controls and trial. Som
 ### Try Supporter looks
 
 1. Open **Supporter** in the Twitch panel or **Account & Supporter** on the extension page. **Try the looks** lets you preview colors and wallpapers without starting the trial.
-2. Select **Start 7-day trial**, choose a look and click **Equip look**. The card shows when the trial ends.
-3. At the end of seven days, the panel returns to its regular appearance. You can still preview looks in Settings. The chart, replays and saved moments remain available.
+2. Select **Start 14-day trial**, choose a look and click **Equip look**. The card shows when the trial ends.
+3. At the end of 14 days, the panel returns to its regular appearance. You can still preview looks in Settings. The chart, replays and saved moments remain available.
 
 The trial applies to this browser profile. Its start time is stored locally and survives restarts. It doesn’t require a card, bill you, renew, or grant a public chat badge. Paid checkout is unavailable.
 

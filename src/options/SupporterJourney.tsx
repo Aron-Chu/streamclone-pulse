@@ -1322,13 +1322,19 @@ export function SupporterJourney({ onEntitlement, onShown, onSaleChange, look, t
   // this browser was signed out, a notice, the withdraw link. The empty journey
   // stays in the page, hidden, so its state is still there to read.
   const noCard = offerState === 'not-on-sale' && !body && !rows && !primary && !links.length && !stale && !(notice.text && notice.at === 'card') && payAction !== 'checkout'
+  // A linked Twitch account can still use the local looks trial when billing
+  // isn't deployed. Keep the retry UI for transient failures and stale reads.
+  const localTrialOnly = signedInWithTwitch && !stale && entitlement?.state === 'unavailable'
+    && entitlement.reason === 'not_deployed'
   const card = (stage?: CardStage) => noCard && !stage ? <div hidden data-supporter-card="none">{foot}</div> : <SupporterCard
     identity={identity}
     membership={{ status: cardStatus, months: periods, tenure: supporterTenureForMonths(periods) }}
     look={cardLook}
     title={banner.value.title || 'StreamPulse'}
     stage={stage}
-  >{noCard ? <>
+  >{localTrialOnly && stage?.trial ? (
+    <div data-journey-state={state} data-twitch-stage={twitchStage}>{stage.trial}</div>
+  ) : noCard ? <>
     {stage?.trial ?? <>
       {/* The try is promised only beside its button: with the looks paused there is neither. */}
       <p className="pulse-supporter-stage-status" data-offer-state="not-on-sale" data-early-access={stage?.early ? '' : undefined}>{stage?.early ? EARLY_ACCESS_LINE : stage?.cta ? NOT_ON_SALE_LINE : NOT_ON_SALE_SHORT}</p>

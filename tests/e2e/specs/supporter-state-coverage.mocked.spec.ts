@@ -217,7 +217,7 @@ for (const state of CASES) {
       if (expectedJourney === 'membership-unknown') await expect(page.locator('.pulse-supporter-stage-status')).toHaveText(EARLY_ACCESS ? OFFER_LINE : "Supporter isn't on sale yet.")
       if (expectedPrincipal === '') {
         // A trial is opt-in and local. Never offer it on billing, revocation or unknown membership cards.
-        const offer = EARLY_ACCESS ? LOOKS_BUTTON : 'Start 7-day trial'
+        const offer = EARLY_ACCESS ? LOOKS_BUTTON : 'Start 14-day trial'
         await expect(page.locator('.pulse-supporter-settings :is(.pulse-primary-btn, .pulse-journey-primary)')).toHaveText(expectCard || (expectedJourney === 'membership-unknown' && !EARLY_ACCESS) ? [] : [offer])
         if (expectedLink) {
           const door = journey.getByRole('button', { name: expectedLink, exact: true }).or(journey.getByRole('link', { name: expectedLink, exact: true }))

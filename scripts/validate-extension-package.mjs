@@ -204,7 +204,7 @@ function validateManifest(manifest, target) {
           'EXTENSION_ANALYTICS_INGEST_ENABLED',
         )
         const diagnosticsEnabled = readExportedBooleanFlag(
-          readFileSync(join(root, 'src/shared/diagnosticsConsent.ts'), 'utf8'),
+          readFileSync(join(root, 'src/shared/diagnosticsBuild.ts'), 'utf8'),
           'EXTENSION_DIAGNOSTICS_INGEST_ENABLED',
         )
         const errors = firefoxDataCollectionErrors(

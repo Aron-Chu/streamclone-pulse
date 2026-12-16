@@ -181,7 +181,7 @@ it('the built worker starts without import(), syncs the watchlist on install and
   expect(observed.optionsWithdrawal).toEqual({ ok: true })
   expect(observed.afterOptions).toBeNull()
   // A grant needs a ticket the Settings page prepared first.
-  expect(observed.untickedGrant).toEqual({ ok: false, error: 'analytics_consent_superseded' })
+  expect(observed.untickedGrant).toEqual({ ok: false, error: 'analytics_disabled' })
   expect(observed.afterUntickedGrant).toBeNull()
 }, 30_000)
 

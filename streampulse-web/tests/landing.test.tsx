@@ -92,6 +92,9 @@ describe('landing page', () => {
       'Twitch chat stats by streamer',
       'What is StreamPulse?',
     ])
+    const demo = within(screen.getByRole('region', { name: 'See it beside Twitch chat' }))
+    expect(demo.getByText(/1:37:00 in this sample replay/)).toBeTruthy()
+    expect(demo.getByRole('link', { name: 'Find highlights in a Twitch VOD' }).getAttribute('href')).toBe('/guides/find-twitch-moments#review-moment')
     expect(screen.queryByRole('heading', { name: 'Look up a streamer' })).toBeNull()
     expect(document.querySelector('[data-cta="chrome-install-closing"]')).toBeNull()
     // The shared site footer: the destinations, then site information.

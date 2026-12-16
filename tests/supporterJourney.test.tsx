@@ -40,7 +40,7 @@ type Worker = {
   moments?: (message: { action?: string; command?: { kind: string }; answer?: string }) => unknown
 }
 
-async function mount(worker: Worker, onEntitlement?: (value: SupporterEntitlement | null) => void, twitchStage: TwitchSignInStage = 'off', slots: { children?: React.ReactNode; publicCard?: (link: SeenInChatLink) => React.ReactNode; onSaleChange?: (onSale: boolean) => void; framed?: FramedSupporter } = {}) {
+async function mount(worker: Worker, onEntitlement?: (value: SupporterEntitlement | null) => void, twitchStage: TwitchSignInStage = 'off', slots: { children?: React.ComponentProps<typeof SupporterJourney>['children']; publicCard?: (link: SeenInChatLink) => React.ReactNode; onSaleChange?: (onSale: boolean) => void; framed?: FramedSupporter } = {}) {
   const write = vi.fn()
   const listeners = new Set<(changes: Record<string, chrome.storage.StorageChange>) => void>()
   const sendMessage = vi.fn(async (message: { type: string; action?: string; email?: string; deviceId?: string; mode?: string; forceVerify?: boolean; confirm?: boolean; command?: { kind: string }; answer?: string }) => {
@@ -1206,6 +1206,22 @@ describe('Your card while the account is unknown', () => {
 })
 
 describe('Your card states only the membership it knows', () => {
+  it.each(['not_deployed', 'temporarily_unavailable'] as const)(
+    'keeps Twitch sign-in independent of billing availability (%s)', async reason => {
+      const account = { ...linked, twitch: true } as SupporterAccountState
+      const view = await mount({ account: () => account, entitlement: () => ({ state: 'unavailable', reason }) }, undefined, 'public', {
+        children: render => render({ art: null, panel: null, trial: <button>Try local looks</button> }),
+      })
+      try {
+        expect(view.state()).toBe('membership-unknown')
+        expect(view.text().includes('Supporter status unavailable')).toBe(reason === 'temporarily_unavailable')
+        expect(view.text()).not.toContain('Become a Supporter')
+        expect(view.text()).toContain('Signed in with Twitch')
+        expect(view.buttons().includes('Try local looks')).toBe(reason === 'not_deployed')
+      } finally { view.cleanup() }
+    },
+  )
+
   it('says it is checking, not "not a Supporter yet", while a linked account waits for the membership read', async () => {
     let answer!: (value: SupporterEntitlement) => void
     const reply = new Promise<SupporterEntitlement>(resolve => { answer = resolve })

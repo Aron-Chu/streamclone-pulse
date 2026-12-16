@@ -114,8 +114,8 @@ describe('changelog labels', () => {
     expect(releaseLifecycleLabel({ status: 'released' }, false)).toBeNull()
     expect(releaseLifecycleLabel({ status: 'unreleased' }, false)).toBe('Not published')
     expect(releaseLifecycleLabel({ status: 'unreleased' }, true)).toBe('Installed')
-    // The current candidate and the original private preview are unpublished.
-    expect(releases.filter(release => release.status !== 'released').map(release => release.version)).toEqual(['0.3.1', '0.1.0'])
+    // Only the original private preview remains unpublished.
+    expect(releases.filter(release => release.status !== 'released').map(release => release.version)).toEqual(['0.1.0'])
   })
 
   it('hides other unpublished builds in store builds, but never the one installed', () => {
@@ -168,7 +168,7 @@ describe('0.2.8 Firefox release notes', () => {
   })
 })
 
-describe('0.3.1 local candidate', () => {
+describe('0.3.1 release notes', () => {
   it('matches every browser target and root package, including the locked workspace root', () => {
     const read = (path: string) => JSON.parse(readFileSync(path, 'utf8'))
     expect(releaseNotes.currentVersion).toBe('0.3.1')
@@ -178,15 +178,16 @@ describe('0.3.1 local candidate', () => {
     expect(read('package-lock.json').packages[''].version).toBe(releaseNotes.currentVersion)
   })
 
-  it('allows a local preview but refuses a store upload until a release date is approved', () => {
+  it('uses the UTC packaging date and passes the store release-notes gate', () => {
     const version = releaseNotes.currentVersion
-    expect(entry(version)).toMatchObject({ status: 'unreleased', releasedAt: null })
+    expect(entry(version)).toMatchObject({ status: 'released', releasedAt: '2026-12-16' })
+    expect(entry(version).new.join(' ')).toContain('14 days')
     expect(selectExtensionReleasePreview(releaseNotes).version).toBe(version)
     expect(evaluateReleaseNotesGate({ notes: releaseNotes, version, storeTarget: false }).failures).toEqual([])
     const store = evaluateReleaseNotesGate({ notes: releaseNotes, version, storeTarget: true })
-    expect(store.failures).toEqual([expect.stringContaining('status="unreleased"')])
-    expect(store.uploadable).toBe(false)
-    expect(store.publishable).toBe(false)
+    expect(store.failures).toEqual([])
+    expect(store.uploadable).toBe(true)
+    expect(store.publishable).toBe(true)
     expect(visibleReleases(releases, version, true).map(release => release.version)).toEqual([
       '0.3.1', '0.3.0', '0.2.8', '0.2.7', '0.2.6', '0.2.1', '0.1.1',
     ])

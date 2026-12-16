@@ -2,6 +2,9 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+// Exercise the opted-in path in isolation while release diagnostics stay disabled.
+vi.mock('../src/shared/diagnosticsBuild.ts', () => ({ EXTENSION_DIAGNOSTICS_INGEST_ENABLED: true }))
+
 import { EXTENSION_DIAGNOSTICS_INGEST_ENABLED } from '../src/shared/diagnosticsConsent.ts'
 import { PanelErrorBoundary } from '../src/ui/PanelErrorBoundary.tsx'
 
@@ -46,7 +49,7 @@ describe('PanelErrorBoundary', () => {
     expect(emit).toHaveBeenCalledTimes(1)
     expect(emit).toHaveBeenCalledWith({ feature: 'overlay', event: 'render_error', error: 'type_error', frames: expect.any(Array) })
     expect(JSON.stringify(emit.mock.calls)).not.toContain('boom')
-    // The coarse error-shown event still goes to the worker, which applies consent.
-    expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'EMIT_EXTENSION_ANALYTICS' }))
+    // Analytics remains off even with diagnostic reporting enabled in this fixture.
+    expect(sendMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'EMIT_EXTENSION_ANALYTICS' }))
   })
 })
