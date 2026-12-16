@@ -143,9 +143,9 @@ export function HubV5Hero({ live, poolSize, platformSwitch, points = NO_POINTS, 
             <p className="hv5-scope">Coverage varies by channel</p>
             {platformSwitch}
           </div>
-        ) : poolSize > 0 || waiting ? (
-          <p className="hv5-scope" data-wait={poolSize > 0 ? undefined : ''} aria-hidden={poolSize > 0 ? undefined : true}>Coverage varies by channel</p>
-        ) : null}
+        ) : poolSize > 0 ? <p className="hv5-scope">Coverage varies by channel</p>
+          : waiting ? <p className="hv5-scope" data-wait="" aria-hidden="true">The live channels tracked · not all of Twitch</p>
+            : null}
         {foot}
       </div>
     </header>
