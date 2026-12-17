@@ -91,10 +91,16 @@ describe('landing page', () => {
       'Also in the works',
       'Twitch chat stats by streamer',
       'What is StreamPulse?',
+      'Guides',
     ])
     const demo = within(screen.getByRole('region', { name: 'See it beside Twitch chat' }))
     expect(demo.getByText(/1:37:00 in this sample replay/)).toBeTruthy()
     expect(demo.getByRole('link', { name: 'Find highlights in a Twitch VOD' }).getAttribute('href')).toBe('/guides/find-twitch-moments#review-moment')
+    const guides = within(screen.getByRole('navigation', { name: 'Guides' }))
+    expect(guides.getByRole('link', { name: 'Create a Twitch VOD timestamp link' }).getAttribute('href')).toBe('/guides/twitch-vod-timestamps')
+    expect(guides.getByRole('link', { name: 'Find and bookmark Twitch moments' }).getAttribute('href')).toBe('/guides/find-twitch-moments')
+    expect(guides.getAllByRole('link')).toHaveLength(2)
+    expect(screen.getByRole('heading', { name: 'Guides' }).closest('section')!.querySelectorAll('p')).toHaveLength(0)
     expect(screen.queryByRole('heading', { name: 'Look up a streamer' })).toBeNull()
     expect(document.querySelector('[data-cta="chrome-install-closing"]')).toBeNull()
     // The shared site footer: the destinations, then site information.
