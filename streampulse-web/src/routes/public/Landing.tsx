@@ -1,4 +1,5 @@
-﻿import { useEffect, useMemo, useRef } from 'react'
+﻿import { SiteLanguageSuggestion } from '../../ui/components/SiteLanguageSuggestion'
+import { useEffect, useMemo, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { lazy, useState, type RefObject } from 'react'
 import { ArrowRight, LineChart } from 'lucide-react'
@@ -242,6 +243,7 @@ export default function Landing() {
       <div className="sp-landing">
         <HeroBackdrop data={data} />
         <LandingHeader heroButtons={heroButtons} live={live} games={searchGames} emotes={searchEmotes} />
+        <SiteLanguageSuggestion />
         <main id="landing-main" tabIndex={-1} className="sl-main" ref={mainRef}>
           <Hero live={live} games={searchGames} emotes={searchEmotes} emoteItems={emoteItems} moverItems={moverItems} />
 
