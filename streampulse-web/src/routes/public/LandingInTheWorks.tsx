@@ -31,13 +31,16 @@ function usePlayer(initial: number, start: number, end: number, speed: number) {
       else raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
-    const obs = new IntersectionObserver(([e]) => {
-      if (!e.isIntersecting) run(false)
-    })
-    obs.observe(frame.current!)
+    const obs =
+      typeof IntersectionObserver === 'undefined'
+        ? null
+        : new IntersectionObserver(([e]) => {
+            if (!e.isIntersecting) run(false)
+          })
+    obs?.observe(frame.current!)
     return () => {
       cancelAnimationFrame(raf)
-      obs.disconnect()
+      obs?.disconnect()
     }
   }, [running, start, end])
   return {
@@ -66,7 +69,8 @@ function Snip() {
     [result, preview] = useState(false)
   const { at, frame, set, play } = usePlayer(285, lo, hi, 3)
   const t = (at - 225) / 120,
-    drag = useRef<number | null>(null),
+    drag = useRef<{ pointer: number; handle: number } | null>(null),
+    skipClick = useRef(false),
     sc = useRef<HTMLDivElement>(null)
   const x = (n: number) => 20 + (n - 225) * 8
   function center(n: number) {
@@ -97,11 +101,13 @@ function Snip() {
     )
   }
   function down(e: PointerEvent<SVGSVGElement>) {
-    if (e.button !== 0) return
+    if (e.button !== 0 || drag.current) return
+    skipClick.current = false
     const h = (e.target as Element).closest<SVGGElement>('[data-handle]')
     if (!h) return
     e.currentTarget.setPointerCapture(e.pointerId)
-    drag.current = Number(h.dataset.handle)
+    drag.current = { pointer: e.pointerId, handle: Number(h.dataset.handle) }
+    skipClick.current = true
   }
   return (
     <article className="plSnip" ref={frame}>
@@ -161,20 +167,23 @@ function Snip() {
               height="86"
               onPointerDown={down}
               onPointerMove={(e) => {
-                if (drag.current !== null) {
-                  edge(drag.current, time(e))
+                if (drag.current?.pointer === e.pointerId) {
+                  edge(drag.current.handle, time(e))
                   const r = sc.current!.getBoundingClientRect()
                   if (e.clientX > r.right - 21) sc.current!.scrollLeft += 10
                   if (e.clientX < r.left + 21) sc.current!.scrollLeft -= 10
                 }
               }}
-              onLostPointerCapture={() => (drag.current = null)}
+              onLostPointerCapture={(e) => {
+                if (drag.current?.pointer === e.pointerId) drag.current = null
+              }}
               onClick={(e) => {
                 if (
                   !(e.target as Element).closest<SVGGElement>(
                     '[data-handle]',
                   ) &&
-                  Math.abs(time(e) - at) > 1
+                  !skipClick.current &&
+                  !drag.current
                 ) {
                   set(time(e))
                   preview(false)
@@ -233,12 +242,21 @@ function Snip() {
                   aria-valuetext={label(v)}
                   transform={'translate(' + x(v) + ' 0)'}
                   onKeyDown={(e) => {
-                    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-                      e.preventDefault()
-                      const n = v + (e.key === 'ArrowLeft' ? -1 : 1)
-                      edge(i, n)
-                      center(n)
+                    const low = i ? lo + 1 : 225
+                    const high = i ? 345 : hi - 1
+                    const values: Record<string, number> = {
+                      ArrowLeft: v - 1,
+                      ArrowRight: v + 1,
+                      ArrowUp: v + 1,
+                      ArrowDown: v - 1,
+                      Home: low,
+                      End: high,
                     }
+                    if (typeof values[e.key] !== 'number') return
+                    e.preventDefault()
+                    const n = bound(values[e.key], low, high)
+                    edge(i, n)
+                    center(n)
                   }}
                 >
                   <rect

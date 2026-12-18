@@ -287,18 +287,18 @@ export function mountStage(root) {
   })
   let drag = null
   box.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0) return
+    if (e.button !== 0 || drag) return
     box.setPointerCapture(e.pointerId)
-    drag = [e.clientX, data.pan]
+    drag = { pointer: e.pointerId, x: e.clientX, start: data.pan }
     box.focus({ preventScroll: true })
   })
   box.addEventListener('pointermove', (e) => {
-    if (!drag) return
+    if (drag?.pointer !== e.pointerId) return
     const room = source.clientWidth - box.offsetWidth
-    if (room > 0) setPan(drag[1] + (100 * (e.clientX - drag[0])) / room)
+    if (room > 0) setPan(drag.start + (100 * (e.clientX - drag.x)) / room)
   })
-  const endDrag = () => {
-    drag = null
+  const endDrag = (e) => {
+    if (drag?.pointer === e.pointerId) drag = null
   }
   box.addEventListener('lostpointercapture', endDrag)
   box.addEventListener('pointercancel', endDrag)
@@ -306,8 +306,9 @@ export function mountStage(root) {
   for (const b of all('.play')) b.addEventListener('click', toggle)
   for (const el of all('.seek')) {
     el.addEventListener('input', () => {
+      const target = el.valueAsNumber
       stop()
-      go(+el.value)
+      go(target)
     })
     el.addEventListener('keydown', (e) => {
       const step = {
@@ -339,6 +340,8 @@ export function mountStage(root) {
     zoom.hidden = false
     zoom.addEventListener('click', () => {
       stop()
+      $('#review-title').textContent =
+        'Sample result · ' + checked().closest('label').textContent.trim()
       dialog.showModal()
       draw()
     })
@@ -350,10 +353,13 @@ export function mountStage(root) {
     for (const t of all('.transport', dialog)) t.hidden = false
   }
 
-  const observer = new IntersectionObserver(([entry]) => {
-    if (!entry.isIntersecting && playing) stop()
-  })
-  observer.observe(desk)
+  const observer =
+    typeof IntersectionObserver === 'undefined'
+      ? null
+      : new IntersectionObserver(([entry]) => {
+          if (!entry.isIntersecting && playing) stop()
+        })
+  observer?.observe(desk)
   const hide = () => {
     if (document.hidden) stop()
   }
@@ -387,7 +393,7 @@ export function mountStage(root) {
   return () => {
     stop()
     clearTimeout(noteTimer)
-    observer.disconnect()
+    observer?.disconnect()
     document.removeEventListener('visibilitychange', hide)
     poster.removeEventListener('load', goLive)
     if (video) {

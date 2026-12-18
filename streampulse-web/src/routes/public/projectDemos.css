@@ -40,7 +40,7 @@
   color: #bbb9c6;
   position: relative;
   gap: 14px;
-  --ink: #ff9061;
+  --ink: #e1f76c;
 }
 .playShelf nav button:nth-child(2) {
   --ink: #b29af8;
