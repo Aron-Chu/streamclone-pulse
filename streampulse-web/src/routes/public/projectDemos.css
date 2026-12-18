@@ -1,0 +1,430 @@
+.playShelf .sl-itw__head {
+  margin-bottom: 24px;
+  text-align: center;
+}
+#in-the-works-title {
+  scroll-margin-top: 90px;
+}
+.playShelf nav {
+  display: flex;
+  justify-content: center;
+  max-width: 690px;
+  margin: 0 auto 22px;
+  position: relative;
+}
+.playShelf nav:before {
+  content: '';
+  position: absolute;
+  background: #494855;
+  top: 12px;
+  left: 16.66%;
+  right: 16.66%;
+  height: 2px;
+}
+.playShelf nav button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  font: inherit;
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 1.35;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  padding: 6px 0 0;
+  min-width: 0;
+  flex: 1;
+  min-height: 56px;
+  flex-direction: column;
+  color: #bbb9c6;
+  position: relative;
+  gap: 14px;
+  --ink: #ff9061;
+}
+.playShelf nav button:nth-child(2) {
+  --ink: #b29af8;
+}
+.playShelf nav button:nth-child(3) {
+  --ink: #83eaca;
+}
+.playShelf nav span {
+  display: block;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #201f26;
+  border: 2px solid #898794;
+  box-shadow: 0 0 0 5px #0f0f14;
+}
+.playShelf nav button[aria-pressed='true'],
+.playShelf nav button:hover {
+  color: var(--ink);
+}
+.playShelf nav button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+.playShelf nav button[aria-pressed='true'] span,
+.playShelf nav button:hover span {
+  background: var(--ink);
+  border-color: var(--ink);
+  box-shadow:
+    0 0 0 4px #131219,
+    0 0 0 6px var(--ink);
+}
+.plDemo {
+  border-radius: 18px;
+  overflow: hidden;
+}
+.plDemo h3 {
+  font-size: clamp(28px, 3.45vw, 50px);
+  line-height: 1.02;
+  letter-spacing: -0.055em;
+  margin: 0;
+  text-wrap: balance;
+  font-weight: 800;
+}
+.plDemo p {
+  margin: 15px 0 0;
+  font-size: 16px;
+  line-height: 1.5;
+}
+.plSnip,
+.plTilt,
+.plBrain {
+  display: grid;
+  align-items: center;
+  padding: clamp(24px, 4vw, 54px);
+  gap: 4%;
+  grid-template-columns: 0.85fr 1.7fr;
+}
+.plSnip {
+  color: #241c21;
+  background: #ff905f;
+}
+.plCopy img {
+  height: 29px;
+  margin-bottom: 35px;
+}
+.plCopy b {
+  display: block;
+  border-top: 2px dotted #241c2180;
+  margin-top: 22px;
+  padding-top: 18px;
+  font-size: 24px;
+  letter-spacing: -0.045em;
+}
+.plCopy small {
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+.plVideo {
+  position: relative;
+  min-width: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #ffd9c4;
+}
+.plVideo > svg,
+.plWide > svg,
+.plTall svg {
+  width: 100%;
+  display: block;
+}
+.plBar {
+  position: absolute;
+  bottom: 9px;
+  left: 9px;
+  right: 9px;
+  border-radius: 9px;
+  background: #101012fa;
+  color: white;
+  padding: 4px 12px 8px;
+  box-shadow: 0 2px 8px #23100b35;
+}
+.plBar small {
+  color: #b2b0b9;
+  font-size: 11px;
+  display: block;
+  margin-top: 4px;
+}
+.plRuler {
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #605c68 transparent;
+}
+.plRuler svg {
+  display: block;
+  max-width: none;
+  touch-action: pan-x pan-y;
+  user-select: none;
+  cursor: crosshair;
+}
+.plRuler [data-handle],
+.plRuler [data-handle] * {
+  touch-action: none;
+  cursor: ew-resize;
+}
+.plTools,
+.plScrub {
+  display: flex;
+  align-items: center;
+  font-size: 13px;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.plTools button {
+  min-height: 34px;
+}
+.plTools button:hover {
+  text-decoration: underline;
+}
+.plTools .plSave {
+  margin-left: auto;
+  padding: 0 16px;
+  border-radius: 6px;
+  background: #ecff61;
+  color: #171719;
+  font-weight: 700;
+}
+.plPlay {
+  min-width: 32px;
+  height: 32px;
+}
+.plBrain {
+  background: #191922;
+  grid-template-columns: 1fr 1.4fr;
+  min-height: 410px;
+}
+.plBrain a {
+  display: inline-block;
+  margin-top: 18px;
+  text-decoration: underline;
+}
+.plBrain button {
+  margin-top: 14px;
+}
+.playShelf .plDemo :focus-visible {
+  outline: 3px solid #181320;
+  outline-offset: 3px;
+}
+.plDemo .plBar :focus-visible,
+.plDemo .plBrain :focus-visible {
+  outline: 2px solid white;
+  outline-offset: -2px;
+}
+@container (max-width:940px) {
+  .plSnip {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+  .plCopy img {
+    margin-bottom: 16px;
+    height: 25px;
+  }
+  .plCopy b,
+  .plCopy small {
+    display: none;
+  }
+  .plCopy p {
+    margin-top: 8px;
+  }
+  .plTilt {
+    gap: 4%;
+    padding: 26px;
+  }
+  .plSource p {
+    font-size: 13px;
+  }
+}
+@container (max-width:710px) {
+  .plTilt {
+    grid-template-columns: minmax(0, 1fr) 29%;
+    gap: 14px;
+    align-items: start;
+    padding: 20px;
+  }
+  .plTilt > svg {
+    display: none;
+  }
+  .plSource h3 {
+    font-size: 21px;
+  }
+  .plTall {
+    margin-top: 48px;
+  }
+  .plTall b {
+    font-size: 11px;
+  }
+  .plSource img {
+    height: 24px;
+  }
+  .plChoice button {
+    font-size: 12px;
+    padding: 8px;
+  }
+  .plBrain {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+  .plBrain > div {
+    min-width: 0;
+  }
+}
+@container (max-width:540px) {
+  .playShelf nav button {
+    font-size: 13px;
+  }
+  .plSnip {
+    padding: 20px 12px 12px;
+    gap: 14px;
+  }
+  .plCopy {
+    padding-inline: 4px;
+  }
+  .plCopy img {
+    height: 20px;
+  }
+  .plDemo p {
+    font-size: 14px;
+  }
+  .plCopy h3 {
+    font-size: 25px;
+  }
+  .plBar {
+    position: static;
+    padding: 6px 8px;
+    border-radius: 0;
+  }
+  .plTools {
+    gap: 7px;
+    font-size: 11px;
+  }
+  .plTools .plSave {
+    padding: 0 7px;
+  }
+  .plTools .plPlay {
+    min-width: 24px;
+  }
+  .plTools strong {
+    display: none;
+  }
+  .plTilt {
+    grid-template-columns: 1fr 36%;
+    padding: 18px 12px;
+    gap: 10px;
+  }
+  .plSource {
+    display: contents;
+  }
+  .plSource img,
+  .plSource h3,
+  .plChoice,
+  .plSource p,
+  .plScrub {
+    grid-column: 1/-1;
+    margin: 0;
+  }
+  .plSource h3 {
+    margin: 4px 0 7px;
+  }
+  .plWide {
+    align-self: center;
+  }
+  .plTall {
+    margin: 0;
+  }
+  .plTall b {
+    font-size: 10px;
+  }
+  .plScrub {
+    grid-row: 4;
+    padding: 0;
+  }
+  .plChoice button {
+    flex: 1;
+    font-size: 13px;
+  }
+  .plSource p {
+    font-size: 13px;
+  }
+  .plBrain {
+    padding: 20px 12px;
+  }
+}
+
+@container (max-width:540px) {
+  .plTall {
+    grid-row: 3;
+    grid-column: 2;
+  }
+  .plWide {
+    grid-row: 3;
+    grid-column: 1;
+  }
+  .plRuler svg {
+    width: 750px;
+    height: 72px;
+  }
+  .plRuler text {
+    font-size: 15px;
+  }
+  .plRuler [data-handle] rect:first-child {
+    width: 32px;
+    x: -16px;
+  }
+}
+.playShelf .sl-itw__head {
+  display: block;
+}
+
+@font-face {
+  font-family: TiltupArchivo;
+  src: url(/samples/tiltup/fonts/archivo-latin-standard-normal.woff2)
+    format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+.tiltStage {
+  width: 100%;
+  display: block;
+  min-height: 380px;
+}
+.plTools button,
+.plBrain button {
+  background: none;
+  color: inherit;
+  font: inherit;
+  border: 0;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.plBrain {
+  color: #fff;
+}
+.plBrain .sl-itw__shot {
+  width: 100%;
+}
+.plBrain .sl-itw__shot > .sl-itw-stage {
+  position: relative;
+}
+
+#tiltup {
+  scroll-margin-top: 158px;
+}
+.playShelf:has(.tiltStage) .plDemo {
+  border: 1px solid #3c354d;
+  background: #14131c;
+}
+@container (max-width:340px) {
+  .playShelf nav button {
+    font-size: 12px;
+  }
+}
