@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { ArrowRight, Check, ChevronDown, Globe } from 'lucide-react'
 import { LANGUAGE_WORDS } from '../../lib/siteLanguageWords'
 import { isTranslatedPath, localizedPath, SITE_LOCALES, splitLocalePath, type SiteLocale } from '../../lib/siteLocales'
+import { dismissLanguageSuggestion } from './SiteLanguageSuggestion'
 import './SiteLanguagePicker.css'
 
 const LANGUAGES: readonly { code: SiteLocale; name: string }[] = [{ code: 'en', name: 'English' }, ...SITE_LOCALES]
@@ -84,7 +85,7 @@ export function SiteLanguagePicker() {
                   className="language-picker__row"
                   hrefLang={code}
                   lang={code}
-                  onClick={close}
+                  onClick={() => { dismissLanguageSuggestion(); close() }}
                 >
                   <span className="language-picker__name">{name}</span>
                   {english ? null : (

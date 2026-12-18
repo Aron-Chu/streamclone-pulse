@@ -1,9 +1,11 @@
-﻿import { useEffect, useMemo, useRef } from 'react'
+﻿import { SiteLanguageSuggestion } from '../../ui/components/SiteLanguageSuggestion'
+import { useEffect, useMemo, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { lazy, useState, type RefObject } from 'react'
 import { ArrowRight, LineChart } from 'lucide-react'
 import '../../ui/tokens.css'
 import '../../ui/components/landing/landing.css'
+import './growth-guides.css'
 import { buttonClass } from '../../ui/primitives'
 import { usePublicHubData } from '../../hooks/usePublicHubData'
 import { HeroBackdrop } from '../../ui/components/landing/HeroBackdrop'
@@ -242,6 +244,7 @@ export default function Landing() {
       <div className="sp-landing">
         <HeroBackdrop data={data} />
         <LandingHeader heroButtons={heroButtons} live={live} games={searchGames} emotes={searchEmotes} />
+        <SiteLanguageSuggestion />
         <main id="landing-main" tabIndex={-1} className="sl-main" ref={mainRef}>
           <Hero live={live} games={searchGames} emotes={searchEmotes} emoteItems={emoteItems} moverItems={moverItems} />
 
@@ -272,6 +275,17 @@ export default function Landing() {
                   reaction moments when chat jumps.
                 </p>
               </div>
+            </div>
+          </section>
+          <section className="sl-section" aria-labelledby="guides-title">
+            <div className="sl-container">
+              <div className="sl-section-head" data-reveal>
+                <h2 id="guides-title">Guides</h2>
+              </div>
+              <nav className="growth-guide__related" aria-labelledby="guides-title">
+                <Link to="/guides/twitch-vod-timestamps">Create a Twitch VOD timestamp link</Link>
+                <Link to="/guides/find-twitch-moments">Find and bookmark Twitch moments</Link>
+              </nav>
             </div>
           </section>
         </main>
