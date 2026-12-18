@@ -27,7 +27,18 @@
   <a href="CONTRIBUTING.md">Contribute</a>
 </p>
 
-![Live Twitch chat stats and a replay moment with six emote counts, shown with sample data in StreamPulse 0.3.1](docs/readme/live-and-replay.png)
+<p align="center">
+  <a href="docs/readme/ginger-walkthrough.mp4">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/ginger-still.webp">
+      <img src="docs/readme/ginger-preview.webp" width="800" alt="Watch chat effects animate, try five Supporter wallpapers behind the stats, then save a chat spike and jump back to see Ginger knock over the cans.">
+    </picture>
+  </a>
+</p>
+
+<p align="center">
+  Studio preview with sample data · <a href="docs/readme/ginger-walkthrough.mp4">Watch the 46-second video</a> · <a href="docs/readme/live-and-replay.png">View 0.3.1 screenshots</a>
+</p>
 
 [Public release 0.3.0](https://github.com/Aron-Chu/streamclone-pulse/releases/tag/v0.3.0) · **[What’s in 0.3.1](#testing-031)** · **[Change the language](#change-the-language)** · **[Try Supporter looks](#try-supporter-looks)**
 
