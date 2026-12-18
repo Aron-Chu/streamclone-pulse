@@ -60,7 +60,7 @@ or a server `revoked`.
 With Twitch off, no click, read or message creates an installation account or a
 Checkout session. The old nonpaid `SUPPORTER_BILLING connect` action is removed,
 and the message parser rejects it. The server still refuses creation while
-`PULSE_INSTALLATION_ACCOUNTS_ENABLED` is off.
+installation accounts are switched off.
 
 Restore with email is retired. The settings page no longer offers it, no restore
 message carries an email, and the worker answers every `SUPPORTER_RESTORE`
@@ -138,12 +138,12 @@ existing installation and stays. The cleanup is safe to repeat.
 
 Installation accounts can list their own connected extensions and explicitly
 confirm peer revocation. The current browser uses its existing Sign out action.
-The server checks ownership and revokes the peer's whole refresh family. Email
+The server checks ownership and revokes the peer's sign-in. Email
 accounts retain their existing website device-management flow.
 
 Installation refresh records keep the existing credential and key across
-transient failures or worker interruption; retries pause thirty seconds and use
-the server's five-minute idempotency window. Existing email-account refresh
+transient failures or worker interruption; retries pause thirty seconds and are
+safe to repeat. Existing email-account refresh
 keeps its stricter rotation semantics. An authoritative credential rejection
 ends the connection and keeps the claimed installation key; explicit Disconnect
 discards it. Nothing creates a fresh installation afterwards.

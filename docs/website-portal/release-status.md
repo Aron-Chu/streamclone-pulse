@@ -56,7 +56,7 @@ historical provenance and are not rewritten.
 | Default chart range | **Full stream** (`defaultChartWindowMigratedToFullV3`); the old `60m` default is historical |
 | Content bundle budget | **Open** — see the bundle-budget gate; must pass before upload |
 | Store upload / tag / release artifacts | **Not claimed** — requires separate owner authorization |
-| Hosted migration `100000` + dark deploy | **Not claimed** — Stop Gate A only |
+| Hosted database change + dark deploy | **Not claimed** — Stop Gate A only |
 
 This document does **not** claim repository merge completion of all hardening PRs,
 portal GA, Cloudflare Access apply, soak completion, capacity raise, or marketing blast readiness.
@@ -156,4 +156,4 @@ npm audit
 
 1. Use an approved database snapshot and freeze the Explore query to completed UTC dates. Independently export the ordered ranking for that query and ranking version. Save a private JSON manifest with `dataClass` set to `approved_real_recorded`, `approvalReference`, `databaseSnapshotReference`, `rankingVersion`, `explorePath` and more than 100 distinct `rankedIDs` in order. Record the SHA-256 of the approved file separately.
 2. Set `MOMENTS_READINESS_MANIFEST` to the local file path and `MOMENTS_READINESS_MANIFEST_SHA256` to the recorded digest. Run the unmocked local readiness suite and reconcile results against the export. The [preflight](../../streampulse-web/tests/e2e/moments-readiness-preflight.ts) checks the digest, scope and evidence fields. Missing approval, a mismatch or a failed comparison keeps the gate blocked.
-3. Apply the [ranked Moments activation gates](../superpowers/specs/2026-09-13-ranked-moments-explorer-design.md) to the chosen release. Verify the migration and projector, representative database tests, indexed retention, catch-up under contention, rate controls and release flags. Hosted ranked volume must return a successful response with the expected data. Confirm that disabling the feature stops ranked reads. Record both results before clearing the hold.
+3. Apply the ranked Moments activation gates, which are kept privately, to the chosen release. Verify the migration and projector, representative database tests, indexed retention, catch-up under contention, rate controls and release flags. Hosted ranked volume must return a successful response with the expected data. Confirm that disabling the feature stops ranked reads. Record both results before clearing the hold.

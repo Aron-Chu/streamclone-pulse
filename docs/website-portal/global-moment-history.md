@@ -8,15 +8,12 @@ days. A date outside the returned range has no established archive coverage.
 If the range shrinks, discard pages from the previous range and check
 availability again. Before the first sweep there may be no complete days.
 
-Biggest uses the observed message count in the peak minute. Within one channel,
-`sort=top` can rank peaks by the multiplier over that stream's earlier measured
-chat rate. The API returns the full ordering score for comparisons and cursors.
-The multiplier shown on a card is rounded. Interrupted provisional minutes
-contribute neither to the archive chart nor to the earlier rate.
+Biggest ranks moments by chat activity in their peak minute. The API returns
+the ordering score for comparisons and cursors. The multiplier shown on a card
+is rounded.
 
-Archive reads use `PULSE_MOMENT_ARCHIVE_READ_ENABLED`. The periodic writer
-uses `PULSE_MOMENT_ARCHIVE_ENABLED`. Both default off. Release verification
-requires a v2 response and populated dates.
+Archive reads and the archive writer sit behind server settings that default
+off. Release verification requires a v2 response and populated dates.
 An HTTP 200 from the general health endpoint only establishes service health.
 
 ## Earlier certified History (schema version 1)
@@ -31,11 +28,10 @@ range instead of implying a durable year archive.
 ## Ranking and calendar contract
 
 - Explore and History request `sort=volume` from
-  `/v1/public/discovery/ranked`. The score is observed chat messages in a
-  detected moment's minute. It ranks detector-selected moments among indexed
-  completed broadcasts; it does not enumerate every busy minute or stream.
-- Relative `sort=top` remains hidden and server-gated until cross-stream score
-  calibration has representative production evidence.
+  `/v1/public/discovery/ranked`. It ranks detected moments from indexed,
+  completed broadcasts by chat activity; it does not list every busy minute or
+  stream.
+- Relative `sort=top` stays hidden for now.
 - `/v1/public/discovery/ranked/availability` establishes the server's UTC date,
   exclusive certified end, verified lower bound, certificate generation, and
   daily measurement cells. History's compact heatmap uses these cells, not the
@@ -45,20 +41,17 @@ range instead of implying a durable year archive.
   open UTC day belongs in Latest. A custom Explore range can cover at most 30
   certified days. Pagination stays bound to its certificate generation and
   first-page snapshot.
-- A measured day has partial coverage of the indexed corpus. A day with no
+- A measured day may cover only part of the indexed broadcasts. A day with no
   indexed measurement is distinct from a measured day with zero detections.
   An expired, revoked, or unavailable certificate hides the calendar and
   ranking rather than showing a quiet day.
 
 ## Verification and release status
 
-The backend's prospective capture begins with migration 100022. Its first
-certifiable day starts two UTC dates after that migration's capture timestamp,
-and broadcasts that began before that boundary stay outside the ranked
-corpus. A completed-broadcast source correction, loss, direct derived edit,
-or scoring-config change must revoke or fail the certificate until reprojection
-and verification succeed. These limits make History a recent indexed view,
-not a promise of year-long retention.
+History covers only recent broadcasts that the backend has indexed and
+verified. If the underlying data changes, the backend withdraws the affected
+dates until they are verified again. History is a recent indexed view, not a
+promise of year-long retention.
 
 Local browser fixtures verify date clipping, calendar/ranking agreement,
 creator scope, pagination, error states, and narrow/desktop layouts. They are

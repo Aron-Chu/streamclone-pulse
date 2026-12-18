@@ -26,9 +26,9 @@ These are configuration, not code changes. None of them is committed to the repo
 |-------|-------|-------------------------------|
 | `VITE_TURNSTILE_SITE_KEY` | Portal build environment (public site key; mode comes from the key — Invisible is intended) | `/feedback` shows "The private feedback form is unavailable right now" with public alternatives (GitHub issues; Discord only when its invite is set), each labelled public, and the safe-diagnostics path |
 | `VITE_PUBLIC_DISCORD_INVITE_URL` | Portal build environment. Must be exactly `https://discord.gg/<code>` or `https://discord.com/invite/<code>` (no query, fragment or extra path) | Every Discord link (landing nav, hero pill, footers, `/feedback` line, `/feedback` public alternatives) is hidden and `/discord` says the server isn't open yet |
-| `PULSE_SUPPORT_CASES_ENABLED` + Turnstile secret | Backend (private ops) | `POST /v1/portal/support/cases` answers `503 disabled`, which the card shows as unavailable |
-| Reply inbox / email adapter destination | Backend (private ops) | Cases are stored but nobody can reply; choose the inbox before telling people a reply is possible |
-| Support retention | Backend (`PULSE_SUPPORT_RETENTION_ENABLED`) | Stays **off** until the owner approves a duration |
+| Support form switch + Turnstile secret | Backend | `POST /v1/portal/support/cases` answers `503 disabled`, which the card shows as unavailable |
+| Reply inbox | Backend | Cases are stored but nobody can reply; choose the inbox before telling people a reply is possible |
+| Support retention | Backend | Stays **off** until the owner approves a duration |
 
 Both `VITE_*` values are read at build time (Vite inlines them) and also by the prerender step, so set
 them in the environment of the whole `pages:deploy:prod` run. Changing either needs a site rebuild,
@@ -41,20 +41,14 @@ The extension worker posts a UUID, category, selected area and message to
 version, browser family, OS family) require separate opt-ins. No chat, account
 identifiers, channel, page URL or exception text are collected automatically.
 
-The backend requires `PULSE_EXTENSION_FEEDBACK_ENABLED`, a verified team recipient
-in `PULSE_EXTENSION_FEEDBACK_TO`, `RESEND_API_KEY_FILE` or `RESEND_API_KEY`, trusted
-client resolution and Redis. Missing configuration leaves sending unavailable.
-Defaults limit submissions to three per client per ten minutes and 80 total per day.
-Resend receives a plain-text email. Only a provider receipt returns success.
-Retrying an unchanged draft uses the same provider idempotency key. This route
-does not use the portal outbox. Confirm actual inbox delivery and review the
-disclosures before release.
+The backend sends each submission to the team as a plain-text email. Missing
+configuration leaves sending unavailable, and submissions are rate-limited. Only
+a delivery receipt returns success; retrying an unchanged draft does not send it
+twice. Confirm actual inbox delivery and review the disclosures before release.
 
 ## Fail-closed defaults
 
-Missing feature flag, DSN/API key, release allowlist, trusted proxy/IP config,
-Redis limiter, queue capacity, Turnstile secrets, or PostHog credentials →
-fixed error / drop; **no** partial open.
+Missing configuration or credentials → fixed error / drop; **no** partial open.
 
 ## Dependency graph (merge order)
 
@@ -68,7 +62,7 @@ contract freeze (this docs set)
     ├─► RPR-9 public-source cutover (complete; store pending)
     │
     ├─► backend diagnostics → Pulse diagnostics UI/consent/SW
-    ├─► backend support + outbox → portal support form
+    ├─► backend support → portal support form
     └─► backend PostHog aggregates → Pulse analytics consent/emit
          │
          └─► store RC + owner upload authorization (separate)
