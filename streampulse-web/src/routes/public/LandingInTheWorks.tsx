@@ -74,7 +74,9 @@ function Snip() {
     sc = useRef<HTMLDivElement>(null)
   const x = (n: number) => 20 + (n - 225) * 8
   function center(n: number) {
-    const s = sc.current!
+    const s = sc.current
+    // A queued resize may arrive after switching straight to the Tiltup deep link.
+    if (!s) return
     s.scrollLeft =
       (x(n) * s.querySelector('svg')!.getBoundingClientRect().width) / 1000 -
       s.clientWidth / 2

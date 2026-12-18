@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { LandingInTheWorks } from '../src/routes/public/LandingInTheWorks'
 
 function renderSection() {
@@ -26,6 +26,22 @@ describe('Project samples', () => {
     fireEvent.click(section.getByText('Replay'))
     fireEvent.click(nav.getByText('Momentsnip'))
     expect(section.queryByRole('link')).toBeNull()
+  })
+
+  it('ignores a queued resize when the ruler has already unmounted', () => {
+    let resize = () => {}
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: () => void) { resize = callback }
+      observe() {}
+      disconnect() {}
+    })
+    try {
+      const section = renderSection()
+      fireEvent.click(section.getByText('BrainChat'))
+      expect(resize).not.toThrow()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('trims with the keyboard and previews a selection without downloading', () => {
