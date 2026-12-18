@@ -1,0 +1,59 @@
+<div class="home"><svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false"><defs>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M6 4v16l14-8z" stroke-width="2" fill="currentColor"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4"/></symbol>
+<symbol id="i-replay" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 .7 7M4 4v6h6"/></symbol>
+</defs></svg>
+<section class="desk" id="sample" aria-labelledby="hero-title">
+  <div class="title">
+    <div class="brand" role="img" aria-label="Tiltup"><svg viewBox="0 0 371 112" aria-hidden="true" focusable="false"><g transform="translate(2 5)"><g class="brand__mark"><path fill="#B599FF" fill-rule="evenodd" d="M6 14H46L31 35H2Z M55 14H94L90 35H64L55 82H29L38 37Z"/></g></g><g transform="translate(119 22.8) scale(0.975)"><g transform="translate(9 0) skewX(-8)"><g transform="translate(0 0)"><path fill="#FAF9F4" fill-rule="evenodd" d="M0 0H53V15H36V64H17V15H0Z"/></g><g transform="translate(55.5 0)"><path fill="#FAF9F4" fill-rule="evenodd" d="M1 15H18V64H1Z M1 -2H18V10H1Z"/></g><g transform="translate(77 0)"><path fill="#FAF9F4" fill-rule="evenodd" d="M1 0H18V64H1Z"/></g><g transform="translate(98.5 0)"><path fill="#FAF9F4" fill-rule="evenodd" d="M6 4H23V15H34V28H23V45Q23 51 29 51H34V64H23Q6 64 6 48V28H0V15H6Z"/></g><g transform="translate(134 0)"><path fill="#FAF9F4" fill-rule="evenodd" d="M48 15V64H32V58Q26 65 17 65Q1 65 1 46V15H18V43Q18 51 24 51Q31 51 31 42V15Z"/></g><g transform="translate(185.5 0)"><path fill="#FAF9F4" fill-rule="evenodd" d="M1 80V15H17V21Q22 14 31 14C58 14 58 65 31 65Q22 65 18 59V80Z M26 28C14 28 14 51 26 51C37 51 37 28 26 28Z"/></g></g></g></svg></div><h1 id="hero-title">Wide in. <span>Tall out.</span></h1>
+  </div>
+
+  <div class="output">
+    <div class="shell">
+      <div class="frame portrait" id="result">
+          <img class="still" data-fill="whole" src="/samples/tiltup/stills/fill-whole-540.webp" srcset="/samples/tiltup/stills/fill-whole-270.webp 270w, /samples/tiltup/stills/fill-whole-540.webp 540w, /samples/tiltup/stills/fill-whole-1080.webp 1080w" sizes="(max-width: 680px) 44vw, (max-width: 960px) 40vw, min(31vw, 44vh)" width="540" height="960" alt="Sample result, whole picture: the full wide frame across the middle, with a blurred, darker copy of the clip above and below." decoding="async" loading="lazy">
+          <img class="still" data-fill="crop" src="/samples/tiltup/stills/fill-crop-540.webp" srcset="/samples/tiltup/stills/fill-crop-270.webp 270w, /samples/tiltup/stills/fill-crop-540.webp 540w, /samples/tiltup/stills/fill-crop-1080.webp 1080w" sizes="(max-width: 680px) 44vw, (max-width: 960px) 40vw, min(31vw, 44vh)" width="540" height="960" alt="Sample result, crop to fill: a tall slice of the wide frame around the blue robot fills the screen." decoding="async" loading="lazy">
+          <img class="still" data-fill="camera" src="/samples/tiltup/stills/fill-camera-540.webp" srcset="/samples/tiltup/stills/fill-camera-270.webp 270w, /samples/tiltup/stills/fill-camera-540.webp 540w, /samples/tiltup/stills/fill-camera-1080.webp 1080w" sizes="(max-width: 680px) 44vw, (max-width: 960px) 40vw, min(31vw, 44vh)" width="540" height="960" alt="Sample result, camera on top: the mascot&#x27;s camera inset fills the top, the rally fills the bottom." decoding="async" fetchpriority="high">
+        <span class="aspect" aria-hidden="true">9:16</span>
+        <button class="zoom" type="button" aria-label="Enlarge the result" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2 class="panel-title" id="fill-title">Choose a fill</h2>
+    <fieldset class="fill-picker" data-lens-host data-lens="still" aria-labelledby="fill-title">
+      <span class="fill-picker__rim" aria-hidden="true"></span>
+      <label class="fill-picker__option"><input type="radio" name="fill" value="whole"><svg class="mode-icon" width="19" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M5 9h14v6H5z" fill="currentColor" stroke="none"/></svg><span>Whole picture</span></label>
+      <label class="fill-picker__option"><input type="radio" name="fill" value="crop"><svg class="mode-icon" width="19" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M9 6v12M15 6v12M6 9h3m6 6h3"/></svg><span>Crop to fill</span></label>
+      <label class="fill-picker__option"><input type="radio" name="fill" value="camera" checked><svg class="mode-icon" width="19" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M5 10h14M8 6.5h2"/></svg><span>Camera on top</span></label>
+    </fieldset>
+    <p class="explain" id="explain"><span data-fill="whole">Keep the whole scene with a blurred background.</span><span data-fill="crop">Drag the frame to choose what fills the vertical video.</span><span data-fill="camera">Keep the camera on top. Drag the frame to follow the action.</span></p>
+    <div class="source-label"><h2 id="source-title">Sample clip</h2><span class="drag-hint" hidden>Drag to frame</span></div>
+    <div class="frame wide" id="source">
+      <img class="still" src="/samples/tiltup/stills/scene-1280.webp" srcset="/samples/tiltup/stills/scene-640.webp 640w, /samples/tiltup/stills/scene-1280.webp 1280w, /samples/tiltup/stills/scene-1920.webp 1920w" sizes="(max-width: 680px) 48vw, (max-width: 960px) 52vw, 28vw" width="1280" height="720" alt="The sample clip, a built-in scene: two robots play a rally in an arena at dusk, with a small camera inset of a mascot at the bottom left." decoding="async">
+      <span class="aspect" aria-hidden="true">16:9</span>
+      <div class="crop-box" id="cropBox" aria-hidden="true"><span class="grip" aria-hidden="true"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12h20M6 8l-4 4 4 4m12-8 4 4-4 4"/></svg></span></div>
+      <div class="cam-box" id="camBox" aria-hidden="true"></div>
+    </div>
+    <div class="mini transport" hidden>
+        <button class="play" type="button" aria-label="Play sample"><svg class="i"><use href="#i-play"/></svg></button>
+        <span class="time">0:01.7</span>
+        <input class="seek" type="range" min="0" max="8" step="0.01" value="1.67" aria-label="Sample playhead">
+        <span class="dur">0:08.0</span>
+      </div>
+  </div>
+</section>
+<dialog class="review" aria-labelledby="review-title">
+  <div class="review__top"><h2 id="review-title">Sample result</h2><button class="review__close" type="button" aria-label="Close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 6 12 12M6 18 18 6"/></svg></button></div>
+  <canvas class="review__canvas" width="540" height="960" aria-hidden="true"></canvas>
+  <div class="review__bar transport" hidden>
+        <button class="play" type="button" aria-label="Play sample"><svg class="i"><use href="#i-play"/></svg></button>
+        <span class="time">0:01.7</span>
+        <input class="seek" type="range" min="0" max="8" step="0.01" value="1.67" aria-label="Playhead">
+        <span class="dur">0:08.0</span>
+      </div>
+  <p>This preview won&rsquo;t save a file.</p>
+</dialog>
+<p class="note" id="note" role="status"></p>
+</div>
