@@ -1,9 +1,27 @@
 [
   {
+    "path": "/analytics/xqc",
+    "heading": "xQc Twitch Chat Stats, Peaks and Top Emotes",
+    "description": "See how xQc’s Twitch chat changed during the December 17 broadcast, from the busiest minute to the emotes viewers used most.",
+    "channelName": "xQc"
+  },
+  {
+    "path": "/analytics/caedrel",
+    "heading": "Caedrel Twitch Chat Stats, Peaks and Top Emotes",
+    "description": "Explore Caedrel’s December 16 Twitch chat stats. Compare the peak message rate with an emote-heavy reaction and see the timeline for this broadcast.",
+    "channelName": "Caedrel"
+  },
+  {
     "path": "/analytics/piratesoftware",
     "heading": "PirateSoftware Twitch Stats and Chat Activity",
     "description": "Explore PirateSoftware’s Twitch chat stats. See which broadcast the data covers, how busy chat got, which emotes led and when the strongest reactions happened.",
     "channelName": "PirateSoftware"
+  },
+  {
+    "path": "/analytics/ishowspeed",
+    "heading": "IShowSpeed Twitch Chat Stats, Peaks and Top Emotes",
+    "description": "Explore a measured stretch of IShowSpeed’s November 24 Twitch stream. Compare the busiest minute with the highest-ranked chat reactions and top emotes.",
+    "channelName": "IShowSpeed"
   },
   {
     "path": "/analytics/caedrel/316184301521",

@@ -42,6 +42,14 @@ describe('public page metadata', () => {
     })
   })
 
+  it.each(['xqc', 'ishowspeed', 'caedrel'])('indexes only the reviewed %s profile', login => {
+    const path = '/analytics/' + login
+    expect(resolvePageMetadata(path)).toMatchObject({ canonicalPath: path, robots: 'index,follow' })
+    expect(resolvePageMetadata(path, '?view=latest')).toMatchObject({ canonicalPath: path, robots: 'noindex,nofollow' })
+    expect(resolvePageMetadata(path + '/123456').robots).toBe('noindex,nofollow')
+    expect(resolvePageMetadata(path + 'other').robots).toBe('noindex,nofollow')
+  })
+
   it('keeps Figma previews and unknown routes out of search results', () => {
     expect(resolvePageMetadata('/analytics/xqc', '?figma=1').robots).toBe('noindex,nofollow')
     expect(resolvePageMetadata('/does-not-exist').robots).toBe('noindex,nofollow')

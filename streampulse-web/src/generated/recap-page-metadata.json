@@ -1,4 +1,10 @@
 {
+  "/analytics/caedrel": {
+    "title": "Caedrel Twitch Chat Stats, Peaks and Top Emotes — StreamPulse",
+    "description": "Explore Caedrel’s December 16 Twitch chat stats. Compare the peak message rate with an emote-heavy reaction and see the timeline for this broadcast.",
+    "canonicalPath": "/analytics/caedrel",
+    "robots": "index,follow"
+  },
   "/analytics/caedrel/316184301521": {
     "title": "Caedrel: T1 vs BLG Worlds Semifinals Twitch chat recap — StreamPulse",
     "description": "Twitch chat during Caedrel's T1 vs BLG Worlds Semifinals stream, Nov 8, 2026: 199,662 messages, a 1,284-message peak minute and the top three reactions.",
@@ -11,10 +17,22 @@
     "canonicalPath": "/analytics/hasanabi/320795920348",
     "robots": "index,follow"
   },
+  "/analytics/ishowspeed": {
+    "title": "IShowSpeed Twitch Chat Stats, Peaks and Top Emotes — StreamPulse",
+    "description": "Explore a measured stretch of IShowSpeed’s November 24 Twitch stream. Compare the busiest minute with the highest-ranked chat reactions and top emotes.",
+    "canonicalPath": "/analytics/ishowspeed",
+    "robots": "index,follow"
+  },
   "/analytics/piratesoftware": {
     "title": "PirateSoftware Twitch Stats and Chat Activity — StreamPulse",
     "description": "Explore PirateSoftware’s Twitch chat stats. See which broadcast the data covers, how busy chat got, which emotes led and when the strongest reactions happened.",
     "canonicalPath": "/analytics/piratesoftware",
+    "robots": "index,follow"
+  },
+  "/analytics/xqc": {
+    "title": "xQc Twitch Chat Stats, Peaks and Top Emotes — StreamPulse",
+    "description": "See how xQc’s Twitch chat changed during the December 17 broadcast, from the busiest minute to the emotes viewers used most.",
+    "canonicalPath": "/analytics/xqc",
     "robots": "index,follow"
   },
   "/analytics/zackrawrr/319604372055": {

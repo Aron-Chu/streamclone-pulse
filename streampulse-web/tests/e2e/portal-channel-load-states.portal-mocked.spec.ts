@@ -23,7 +23,7 @@ test.describe('channel page load states (mocked)', () => {
       await page.route(STREAMS, route => route.fulfill(failed))
       await page.route(LIVE, route => route.fulfill(failed))
 
-      await page.goto(`/analytics/${PORTAL_LOGIN}`, { waitUntil: 'domcontentloaded' })
+      await page.goto(`/analytics/${PORTAL_LOGIN}?view=latest`, { waitUntil: 'domcontentloaded' })
       const column = page.locator('[data-analytics-stream-column]')
       await expect(column.getByText("Couldn't load streams.")).toBeVisible({ timeout: 30_000 })
       await expect(page.getByText('No past streams indexed yet.')).toHaveCount(0)

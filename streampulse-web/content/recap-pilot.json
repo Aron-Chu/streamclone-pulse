@@ -280,6 +280,188 @@
       "replay": {
         "state": "unavailable"
       }
+    },
+    {
+      "kind": "channel",
+      "login": "xqc",
+      "displayName": "xQc",
+      "title": "xQc Twitch Chat Stats, Peaks and Top Emotes — StreamPulse",
+      "description": "See how xQc’s Twitch chat changed during the December 17 broadcast, from the busiest minute to the emotes viewers used most.",
+      "summary": "Chat reached 975 messages in a minute about five hours into the stream. An earlier burst, 1 hour and 27 minutes in, stood out for its mix of 899 messages and 789 emote uses. LOL led the emote counts across the measured window.",
+      "startedAt": "2026-12-17T01:30:37Z",
+      "durationSeconds": 29723,
+      "nonMissingRollupMinutes": 491,
+      "channelSample": {
+        "streamId": "321937270112",
+        "firstMinuteOffsetSeconds": 263,
+        "messages": 157306,
+        "peakPerMinute": 975
+      },
+      "coverage": {
+        "state": "partial",
+        "description": "These figures cover 491 consecutive minutes of recorded chat. The opening minutes are missing, and the last recorded chat may extend beyond the video. Times are relative to the recorded stream start."
+      },
+      "moments": [
+        {
+          "offsetSeconds": 5243,
+          "score": 50,
+          "chatCount": 899,
+          "emoteCount": 789
+        },
+        {
+          "offsetSeconds": 18923,
+          "score": 50,
+          "chatCount": 769,
+          "emoteCount": 610
+        },
+        {
+          "offsetSeconds": 18263,
+          "score": 48,
+          "chatCount": 848,
+          "emoteCount": 747
+        }
+      ],
+      "topEmotes": [
+        {
+          "code": "LOL",
+          "count": 10903
+        },
+        {
+          "code": "LO",
+          "count": 9116
+        },
+        {
+          "code": "HUH",
+          "count": 3140
+        }
+      ],
+      "review": {
+        "approved": true,
+        "reviewedAt": "2026-12-18T01:50:59Z",
+        "expiresAt": "2027-01-17T01:50:59Z",
+        "sourceUrl": "https://api.streampulse.stream/v1/portal/analytics/channels/xqc/live",
+        "notes": "Checked broadcast 321937270112 against the channel listing, stream summary, recap and minute buckets. Message totals and peak rate match the recap. Only leading emotes with matching counts and rank in both sources are shown. The top three reactions use pulse-core mergeRecapMoments, excluding edges. The window ends after the last complete chat bucket. No replay alignment is claimed."
+      }
+    },
+    {
+      "kind": "channel",
+      "login": "ishowspeed",
+      "displayName": "IShowSpeed",
+      "title": "IShowSpeed Twitch Chat Stats, Peaks and Top Emotes — StreamPulse",
+      "description": "Explore a measured stretch of IShowSpeed’s November 24 Twitch stream. Compare the busiest minute with the highest-ranked chat reactions and top emotes.",
+      "summary": "The busiest minute came about 47 minutes in, with 749 messages. The top-ranked reaction came later, at 1 hour and 12 minutes. That minute had 126 messages but 146 emote uses. One message can contain several emotes.",
+      "startedAt": "2026-11-24T17:32:16Z",
+      "durationSeconds": 17744,
+      "nonMissingRollupMinutes": 291,
+      "channelSample": {
+        "streamId": "322403305817",
+        "firstMinuteOffsetSeconds": 284,
+        "messages": 46191,
+        "peakPerMinute": 749
+      },
+      "coverage": {
+        "state": "partial",
+        "description": "These figures cover 291 consecutive minutes of recorded chat. The sample covers only the opening stretch after tracking began. Times are relative to the recorded stream start."
+      },
+      "moments": [
+        {
+          "offsetSeconds": 4364,
+          "score": 59,
+          "chatCount": 126,
+          "emoteCount": 146
+        },
+        {
+          "offsetSeconds": 2864,
+          "score": 50,
+          "chatCount": 618,
+          "emoteCount": 287
+        },
+        {
+          "offsetSeconds": 884,
+          "score": 49,
+          "chatCount": 445,
+          "emoteCount": 483
+        }
+      ],
+      "topEmotes": [
+        {
+          "code": "LOL",
+          "count": 1068
+        },
+        {
+          "code": "WW",
+          "count": 1042
+        },
+        {
+          "code": "L",
+          "count": 914
+        }
+      ],
+      "review": {
+        "approved": true,
+        "reviewedAt": "2026-12-18T01:50:59Z",
+        "expiresAt": "2027-01-17T01:50:59Z",
+        "sourceUrl": "https://api.streampulse.stream/v1/portal/analytics/channels/ishowspeed/live",
+        "notes": "Checked broadcast 322403305817 against the channel listing, stream summary, recap and minute buckets. Message totals and peak rate match the recap. Only leading emotes with matching counts and rank in both sources are shown. The top three reactions use pulse-core mergeRecapMoments, excluding edges. The window ends after the last complete chat bucket. No replay alignment is claimed."
+      }
+    },
+    {
+      "kind": "channel",
+      "login": "caedrel",
+      "displayName": "Caedrel",
+      "title": "Caedrel Twitch Chat Stats, Peaks and Top Emotes — StreamPulse",
+      "description": "Explore Caedrel’s December 16 Twitch chat stats. Compare the peak message rate with an emote-heavy reaction and see the timeline for this broadcast.",
+      "summary": "The busiest minute had 427 messages, about 44 minutes into the broadcast. Half an hour later, chat used 640 emotes in just 164 messages. That burst ranked highest among the measured reactions.",
+      "startedAt": "2026-12-16T10:33:55Z",
+      "durationSeconds": 23345,
+      "nonMissingRollupMinutes": 387,
+      "channelSample": {
+        "streamId": "316340117586",
+        "firstMinuteOffsetSeconds": 125,
+        "messages": 39962,
+        "peakPerMinute": 427
+      },
+      "coverage": {
+        "state": "partial",
+        "description": "These figures cover 387 consecutive minutes of recorded chat. The opening minutes are missing, and the last recorded chat may extend beyond the video. Times are relative to the recorded stream start."
+      },
+      "moments": [
+        {
+          "offsetSeconds": 4445,
+          "score": 56,
+          "chatCount": 164,
+          "emoteCount": 640
+        },
+        {
+          "offsetSeconds": 2645,
+          "score": 43,
+          "chatCount": 427,
+          "emoteCount": 368
+        },
+        {
+          "offsetSeconds": 21365,
+          "score": 39,
+          "chatCount": 387,
+          "emoteCount": 375
+        }
+      ],
+      "topEmotes": [
+        {
+          "code": "LO",
+          "count": 3453
+        },
+        {
+          "code": "LOL",
+          "count": 2936
+        }
+      ],
+      "review": {
+        "approved": true,
+        "reviewedAt": "2026-12-18T01:50:59Z",
+        "expiresAt": "2027-01-17T01:50:59Z",
+        "sourceUrl": "https://api.streampulse.stream/v1/portal/analytics/channels/caedrel/live",
+        "notes": "Checked broadcast 316340117586 against the channel listing, stream summary, recap and minute buckets. Message totals and peak rate match the recap. Only leading emotes with matching counts and rank in both sources are shown. The top three reactions use pulse-core mergeRecapMoments, excluding edges. The window ends after the last complete chat bucket. No replay alignment is claimed."
+      }
     }
   ]
 }

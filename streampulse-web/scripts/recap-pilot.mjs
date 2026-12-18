@@ -214,7 +214,7 @@ function channelStatsMarkup(page) {
     ['Measured minutes', page.nonMissingRollupMinutes],
   ]
   const timeline = page.archived ? '' : `<p><a href="/analytics/${page.login}/${sample.streamId}">Explore this broadcast’s timeline</a></p>`
-  return `<p>Measured from ${window}.</p><dl class="channel-stats-metrics">${metrics.map(([label, value]) => `<div><dt>${label}</dt><dd>${value.toLocaleString('en-US')}</dd></div>`).join('')}</dl>${timeline}`
+  return `<p>Measured from ${window}.</p><dl class="channel-stats-metrics">${metrics.map(([label, value]) => `<div><dt>${label}</dt><dd>${value.toLocaleString('en-US')}</dd></div>`).join('')}</dl>${timeline}<p><a href="/analytics/${page.login}?view=latest">Open the latest broadcast in Analytics</a></p>`
 }
 
 export function renderRecapSummary(page, pages = []) {

@@ -185,7 +185,11 @@ function resolveBasePageMetadata(pathname: string): PageMetadata {
 
 export function resolvePageMetadata(pathname: string, search = ''): PageMetadata {
   const metadata = resolveBasePageMetadata(pathname)
-  return new URLSearchParams(search).get('figma') === '1'
+  const params = new URLSearchParams(search)
+  const latestChannel = params.get('view') === 'latest' &&
+    /^\/analytics\/[^/]+$/.test(metadata.canonicalPath) &&
+    Object.prototype.hasOwnProperty.call(reviewedRecapMetadata, metadata.canonicalPath)
+  return latestChannel || params.get('figma') === '1'
     ? { ...metadata, robots: 'noindex,nofollow' }
     : metadata
 }
