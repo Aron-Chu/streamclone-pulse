@@ -74,3 +74,7 @@ b2d83f94e41c1391adef17905bd8613780ff5dff:scripts/chat-badge-keys.mjs:generic-api
 # 'pulse-diagnostics-consent-v1' (DIAGNOSTICS_CONSENT_STORAGE), not a credential. The next
 # commit imports DIAGNOSTICS_CONSENT_STORAGE directly so the squash commit passes too (2026-12-15).
 386a574e3caa888c5a82cd57579a3416c8473aa2:tests/analyticsConsentSettings.test.tsx:generic-api-key:221
+
+# Synthetic IndexNow test input used only in temporary directories and fake HTTP responses.
+# Replaced with a repeated digit in the following commit.
+93bcc129cffb75f3f436c2febb05a3dcab2fef78:streampulse-web/scripts/indexnow.test.mjs:generic-api-key:9
