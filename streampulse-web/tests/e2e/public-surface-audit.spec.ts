@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { statusFeedFixture } from '../../scripts/fixtures/statusFeedFixtures.mjs'
 
 const transparentPng = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL9WQAAAABJRU5ErkJggg==',
@@ -22,6 +23,11 @@ async function installPublicMocks(page: Page, requests: string[]): Promise<void>
         contentType: 'application/json',
         body: JSON.stringify({ status: 'operational', components: { api: 'operational', coverage: 'operational', corpus: 'operational' } }),
       })
+      return
+    }
+    // The status probe's snapshot, which /status reads.
+    if (url.pathname === '/status/feed.json') {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(statusFeedFixture('healthy')) })
       return
     }
     if (url.pathname === '/v1/extension/health') {
@@ -280,15 +286,13 @@ test.describe('public surface audit', () => {
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/i)
   })
 
-  test('failed status probes never render an all-green result', async ({ page }) => {
-    await page.route('**/v1/public/status', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: '{}' }))
+  test('a missing status snapshot never renders as working', async ({ page }) => {
+    await page.route('**/status/feed.json', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: '{}' }))
     await page.route('**/v1/extension/health', (route) => route.fulfill({ status: 502, contentType: 'application/json', body: '{}' }))
     await page.goto('/status')
-    await expect(page.getByRole('alert')).toContainText(/could not be completed/i)
-    await expect(page.getByText('All Systems Operational')).toHaveCount(0)
-    await expect(page.getByText('Reported Services Operational')).toHaveCount(0)
-    await expect(page.getByTestId('status-overall').locator('.status-verdict__word')).toHaveText('Down')
-    await expect(page.getByText('Down', { exact: true })).toHaveCount(4)
+    await expect(page.getByTestId('status-overall')).toContainText("Unknown.We can't read our checks right now.")
+    await expect(page.locator('.status-row__state')).toHaveText(['Unknown', 'Unknown', 'Unknown', 'Unknown', 'Unknown'])
     await expect(page.getByText('Working', { exact: true })).toHaveCount(0)
+    await expect(page.getByTestId('status-browser')).toHaveText('From your browser: the API answered with an error.')
   })
 })
