@@ -473,6 +473,13 @@ test('selectCrosslink picks newest opposite-kind recap deterministically and ded
   assert.match(html, /Earlier reviewed broadcast recap: <a href="\/analytics\/fixturechan\/802">/)
   // Older recap remains in More recaps; newer recap (already crosslinked) is not repeated.
   assert.match(html, /<h2>More recaps<\/h2><ul><li><a href="\/analytics\/fixturechan\/801">/)
+  // A profile whose sample is older than the creator's newest reviewed recap calls that recap later, not earlier.
+  const laterRecap = validate(fixture({
+    streamId: '803', startedAt: '2026-10-31T00:00:00Z',
+    title: 'Fixture Channel Oct 31 recap — StreamPulse', description: 'Later recap.', summary: 'Later recap summary.',
+    review: { ...base.review, sourceUrl: 'https://api.streampulse.stream/v1/portal/analytics/streams/803/recap' },
+  }))
+  assert.match(renderRecapSummary(channelPage, [...pages, laterRecap]), /Later reviewed broadcast recap: <a href="\/analytics\/fixturechan\/803">/)
   assert.doesNotMatch(html, /More recaps[\s\S]*\/analytics\/fixturechan\/802/)
 })
 
@@ -638,6 +645,10 @@ test('/recaps reads each page from the manifest: profiles from their sample, bro
   assert.throws(() => recapIndex(validatePilot({ schemaVersion: 1, pages: [fixture()] }, { now })), /needs the message total/)
   assert.throws(() => recapIndex(validatePilot({ schemaVersion: 1, pages: [fixture({ summary: 'Synthetic: 4,000 chat messages, no peak.' })] }, { now })), /needs the busiest minute/)
   assert.throws(() => recapIndex(validatePilot({ schemaVersion: 1, pages: [fixture({ summary: 'Synthetic: 9,000 chat messages. Chat peaked at 90 messages in one minute.', nonMissingRollupMinutes: 70 })] }, { now })), /figures disagree/)
+  // The busiest minute written first is never read as the total, and two different totals fail closed.
+  const [peakFirst] = recapIndex(validatePilot({ schemaVersion: 1, pages: [fixture({ summary: 'Synthetic: chat peaked at 90 messages in one minute. StreamPulse counted 1,200 chat messages.' })] }, { now }))
+  assert.deepEqual([peakFirst.messages, peakFirst.peakPerMinute], [1200, 90])
+  assert.throws(() => recapIndex(validatePilot({ schemaVersion: 1, pages: [fixture({ summary: 'Synthetic: 1,200 chat messages, then 1,500 messages after a recount. Chat peaked at 90 messages in one minute.' })] }, { now })), /states more than one message total/)
 })
 
 test('the production manifest gives /recaps every figure it shows', () => {

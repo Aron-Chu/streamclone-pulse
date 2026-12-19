@@ -528,7 +528,7 @@
       },
       "coverage": {
         "state": "partial",
-        "description": "These figures cover 371 consecutive minutes of recorded chat across a 6h 14m recorded broadcast (6h 14m Twitch archive); only the opening 4 minutes and 22 seconds are missing, and the final chat bucket extends about 1 minute past the recorded end. Emote totals include FFZ, BTTV, Twitch and 7TV emotes (the five leading emotes were FFZ, Twitch and BTTV). Stream times are relative to recorded stream start."
+        "description": "These figures cover 371 consecutive minutes of recorded chat across a 6h 14m recorded broadcast (6h 14m Twitch archive); only the opening 4 minutes and 22 seconds are missing, and the final chat bucket extends about 1 minute past the recorded end. Emote totals include FFZ, BTTV and Twitch emotes (the five leading emotes were FFZ, Twitch and BTTV). Stream times are relative to recorded stream start."
       },
       "moments": [
         {
@@ -585,7 +585,7 @@
         "reviewedAt": "2026-12-18T22:44:00Z",
         "expiresAt": "2027-01-17T22:44:00Z",
         "sourceUrl": "https://api.streampulse.stream/v1/portal/analytics/channels/hasanabi/live",
-        "notes": "Verified stream 320291849815 on 2026-12-18 UTC across /channels/hasanabi/streams, /streams/320291849815, /recap, /summary, and /minutes. 371 consecutive non-missing chat minutes (first offset 262s, exclusive end 22522s, recorded duration 22443s, -1.3m gap within 30m rule). 109,149 messages and 48,709 total emote uses (0.446 ratio; channel uses FFZ/BTTV/Twitch rather than 7TV). Top 3 ranked via pulse-core mergeRecapMoments excluding opening/closing edges, with each moment's chatCount and emoteCount verified against its exact minute bucket; moment.topEmotes come from /streams/320291849815/recap because /minutes intentionally filters minute topEmotes to the stream's overall top 15 (portalPlotEmoteLimit = 15 in hosted_emote_urls.go). Twitch VOD 2960619075 checked live on 2026-12-18 UTC (HTTP 200, PT22466S, uploadDate 2026-12-16T20:08:42Z, backend helix_archive_origin alignment -4s). Connected bidirectionally with existing recap /analytics/hasanabi/320795920348. Copy-only summary wording edit on 2026-12-18 UTC (no data or date change)."
+        "notes": "Verified stream 320291849815 on 2026-12-18 UTC across /channels/hasanabi/streams, /streams/320291849815, /recap, /summary, and /minutes. 371 consecutive non-missing chat minutes (first offset 262s, exclusive end 22522s, recorded duration 22443s, -1.3m gap within 30m rule). 109,149 messages and 48,709 total emote uses (0.446 ratio; channel uses FFZ/BTTV/Twitch rather than 7TV). Top 3 ranked via pulse-core mergeRecapMoments excluding opening/closing edges, with each moment's chatCount and emoteCount verified against its exact minute bucket; moment.topEmotes come from /streams/320291849815/recap because /minutes intentionally filters minute topEmotes to the stream's overall top 15 (portalPlotEmoteLimit = 15 in hosted_emote_urls.go). Twitch VOD 2960619075 checked live on 2026-12-18 UTC (HTTP 200, PT22466S, uploadDate 2026-12-16T20:08:42Z, backend helix_archive_origin alignment -4s). Connected bidirectionally with existing recap /analytics/hasanabi/320795920348. Copy-only summary wording edit on 2026-12-18 UTC (no data or date change). Copy-only coverage wording edit on 2026-12-19 UTC: the coverage note no longer names 7TV, which this channel did not use (no data or date change)."
       }
     },
     {

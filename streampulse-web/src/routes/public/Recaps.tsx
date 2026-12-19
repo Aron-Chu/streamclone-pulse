@@ -26,9 +26,11 @@ const DAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', y
 const DAY_IN_YEAR = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
 const MONTH = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 const day = (iso: string) => DAY.format(new Date(iso))
+// Nearest minute, the convention the recap pages use (shortDuration in scripts/recap-pilot.mjs).
 function span(seconds: number) {
-  const hours = Math.floor(seconds / 3600)
-  const minutes = Math.floor((seconds % 3600) / 60)
+  const total = Math.round(seconds / 60)
+  const hours = Math.floor(total / 60)
+  const minutes = total % 60
   return hours ? `${hours}h ${minutes}m` : `${minutes}m`
 }
 function initials(name: string) {
@@ -38,10 +40,14 @@ function initials(name: string) {
 
 /** One broadcast from start to end: the measured stretch (with its chat rate, where saved), the gaps and the top three. */
 function Strip({ recap }: { recap: RecapEntry }) {
-  const { lengthSeconds, recordedSeconds, measuredFromSeconds, measuredToSeconds, bins } = recap.strip
-  const at = (seconds: number) => Math.max(0, Math.min(100, (seconds / (lengthSeconds || 1)) * 100))
+  const { lengthSeconds, recordedSeconds, measuredFromSeconds, measuredToSeconds, gapsKept, bins } = recap.strip
+  // One end for the bar, the axis and the label: the recorded end where known. A last chat minute
+  // that runs past it stops at the end.
+  const end = recordedSeconds ?? lengthSeconds
+  const measuredEnd = Math.min(measuredToSeconds, end)
+  const at = (seconds: number) => Math.max(0, Math.min(100, (seconds / (end || 1)) * 100))
   const from = at(measuredFromSeconds)
-  const to = at(measuredToSeconds)
+  const to = at(measuredEnd)
   const binPeak = bins ? Math.max(...bins) || 1 : 1
   let lastTick = -100
   let lowered = false
@@ -54,17 +60,21 @@ function Strip({ recap }: { recap: RecapEntry }) {
       lastTick = left
       return <span key={moment.offsetSeconds} className={`recap-strip__tick${lowered ? ' recap-strip__tick--low' : ''}`} style={{ left: `${left}%` }}><b>{rank}</b></span>
     })
-  const label = `Measured ${clock(measuredFromSeconds)} to ${clock(measuredToSeconds)} of ${clock(lengthSeconds)}. Top reactions: ${recap.moments.map((moment, index) => `#${index + 1} at ${clock(moment.offsetSeconds)}`).join(', ')}.`
+  // Minutes are counted as the recap page counts them: a last partial minute is a minute.
+  const measured = gapsKept
+    ? `Measured ${clock(measuredFromSeconds)} to ${clock(measuredEnd)} of ${clock(end)}.`
+    : `${count(recap.measuredMinutes)} of ${count(Math.ceil(end / 60))} minutes measured; gap positions were not kept.`
+  const label = `${measured} Top reactions: ${recap.moments.map((moment, index) => `#${index + 1} at ${clock(moment.offsetSeconds)}`).join(', ')}.`
   return <div className="recap-strip" role="img" aria-label={label}>
     <div className="recap-strip__track">
       {from > 0 && <span className="recap-strip__gap" style={{ left: 0, width: `${from}%` }} />}
       <span className={`recap-strip__measured${bins ? ' recap-strip__measured--bins' : ''}`} style={{ left: `${from}%`, width: `${to - from}%` }}>
         {bins?.map((bin, index) => <i key={index} style={{ height: `${Math.max(6, Math.round((bin / binPeak) * 100))}%` }} />)}
       </span>
-      {recordedSeconds !== null && measuredToSeconds < recordedSeconds && <span className="recap-strip__gap" style={{ left: `${to}%`, width: `${at(recordedSeconds) - to}%` }} />}
+      {measuredEnd < end && <span className="recap-strip__gap" style={{ left: `${to}%`, width: `${100 - to}%` }} />}
       {ticks}
     </div>
-    <div className="recap-strip__axis" aria-hidden="true"><span>0:00:00</span><span>{clock(recordedSeconds ?? lengthSeconds)}</span></div>
+    <div className="recap-strip__axis" aria-hidden="true"><span>0:00:00</span><span>{clock(end)}</span></div>
   </div>
 }
 

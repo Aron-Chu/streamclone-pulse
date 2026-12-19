@@ -212,13 +212,19 @@ export function metadataForPage(page) {
 export function recapHeading(page) {
   return page.title.replace(/\s+[—–-]\s+StreamPulse$/, '')
 }
-// Broadcast recaps keep their reviewed message total and busiest minute only in their summary words.
-const SUMMARY_MESSAGES = /([\d,]+) (?:chat )?messages/
-const SUMMARY_PEAK = /(?:peaked at |peak of |a )([\d,]+)(?: messages in one minute|-message peak| a minute)/
+// Broadcast recaps keep their reviewed message total and busiest minute only in their words. The short
+// description states the headline figures; the summary, which may also quote single minutes, is read only
+// when the description lacks one. A per-minute figure is never read as the total, and two different
+// figures in the words read fail closed.
+const SUMMARY_MESSAGES = /(?<![\d,])([\d,]+) (?:chat )?messages(?! in one minute| a minute| per minute)/g
+const SUMMARY_PEAK = /(?:peaked at |peak of |a )([\d,]+)(?: messages in one minute|-message peak| a minute)/g
 function summaryFigure(page, pattern, what) {
-  const match = pattern.exec(`${page.summary} ${page.description}`)
-  if (!match) fail(`${page.path}: /recaps needs the ${what} in the reviewed summary or description`)
-  return Number(match[1].replaceAll(',', ''))
+  for (const [field, words] of [['description', page.description], ['summary', page.summary]]) {
+    const found = new Set([...words.matchAll(pattern)].map(match => Number(match[1].replaceAll(',', ''))))
+    if (found.size > 1) fail(`${page.path}: the reviewed ${field} states more than one ${what}`)
+    if (found.size) return [...found][0]
+  }
+  fail(`${page.path}: /recaps needs the ${what} in the reviewed summary or description`)
 }
 function chatTotals(page) {
   if (page.channelSample) return { messages: page.channelSample.messages, peakPerMinute: page.channelSample.peakPerMinute }
@@ -556,8 +562,11 @@ export function renderRecapSummary(page, pages = []) {
   const sortedMoments = [...page.moments].sort((a, b) => b.score - a.score)
   const crosslinkTarget = selectCrosslink(page, pages)
   const others = otherRecaps(page, pages, { excludePath: crosslinkTarget?.path })
+  // A profile links its creator's newest reviewed broadcast, which can start after the profile's own sample.
+  const crosslinkLabel = page.kind !== 'channel' ? 'Channel profile'
+    : `${Date.parse(crosslinkTarget?.startedAt) > Date.parse(page.startedAt) ? 'Later' : 'Earlier'} reviewed broadcast recap`
   const crosslink = crosslinkTarget
-    ? `<p class="recap-crosslink">${page.kind === 'channel' ? 'Earlier reviewed broadcast recap' : 'Channel profile'}: <a href="${escapeHtml(crosslinkTarget.path)}">${escapeHtml(recapHeading(crosslinkTarget))}</a>.</p>`
+    ? `<p class="recap-crosslink">${crosslinkLabel}: <a href="${escapeHtml(crosslinkTarget.path)}">${escapeHtml(recapHeading(crosslinkTarget))}</a>.</p>`
     : ''
   const more = others.length ? `<h2>More recaps</h2><ul>${others.map(other => `<li><a href="${escapeHtml(other.path)}">${escapeHtml(recapHeading(other))}</a></li>`).join('')}</ul>` : ''
   const moments = sortedMoments.map((moment, idx) => {

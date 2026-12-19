@@ -80,6 +80,25 @@ describe('/recaps', () => {
     ])
   })
 
+  it('draws each strip to one end, with lengths to the nearest minute', () => {
+    // A last chat minute that runs past the recorded end (as on caseoh_), and a profile with no recorded length.
+    const overrun = { ...plain, path: '/analytics/overrun', heading: 'Overrun stats', login: 'overrun', name: 'Overrun',
+      strip: strip(14921, { recordedSeconds: 14751, measuredFromSeconds: 101 }) }
+    const unrecorded = { ...plain, strip: strip(7200, { recordedSeconds: null, measuredToSeconds: 6000 }) }
+    const { container } = fixture([overrun, unrecorded, archive])
+    const overrunStrip = container.querySelector('[aria-label^="Measured 0:01:41 to 4:05:51 of 4:05:51."]')!
+    expect(overrunStrip.querySelector('.recap-strip__axis')!.textContent).toBe('0:00:004:05:51')
+    // Only the opening gap: the measured stretch stops at the recorded end.
+    expect(overrunStrip.querySelectorAll('.recap-strip__gap')).toHaveLength(1)
+    expect(screen.getByText('4h 6m broadcast · 60 min measured')).toBeTruthy()
+    const unrecordedStrip = container.querySelector('[aria-label^="Measured 0:00:00 to 1:40:00 of 2:00:00."]')!
+    const tail = unrecordedStrip.querySelectorAll<HTMLElement>('.recap-strip__gap')
+    expect(tail).toHaveLength(1)
+    expect(parseFloat(tail[0].style.left)).toBeCloseTo(83.33, 1)
+    // Where gap positions were not kept, the strip states minutes measured rather than one unbroken window.
+    expect(container.querySelector('[aria-label^="60 of 90 minutes measured; gap positions were not kept."]')).toBeTruthy()
+  })
+
   it('says so when nothing is reviewed yet', () => {
     fixture([])
     expect(screen.getByText('No reviewed recaps yet.')).toBeTruthy()

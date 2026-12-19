@@ -54,6 +54,12 @@ and the emote providers observed. The hub links each currently approved
 channel sample. To replace the dated snapshot, review the new measurements and
 explanatory copy, then update the manifest and its approval dates.
 
+For a broadcast recap, /recaps reads the message total and busiest minute from
+the reviewed description, or from the summary when the description lacks one.
+State each once there, as "<n> chat messages" and "peaked at <n> messages in
+one minute" (or "a <n>-message peak"). A missing figure, or two different
+totals in the words read, fails the build.
+
 The required schema is executable in scripts/recap-pilot.mjs. The synthetic sample
 in scripts/fixtures/recap-pilot.mjs demonstrates fields but is test data only and
 must never be copied into the production manifest. Unknown fields (including raw
