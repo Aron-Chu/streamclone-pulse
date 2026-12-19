@@ -211,7 +211,7 @@ export default function Recaps() {
         <h2 id="recaps-method">How recaps are made</h2>
         <ul className="recaps-method">
           <li>Each page covers one broadcast. Before publishing, its duration, measured minutes, message and emote totals and top three reactions were checked against StreamPulse’s minute measurements.</li>
-          <li>Replay links appear only after the Twitch VOD, its length and its time offset were checked, and only until that check expires.</li>
+          <li>Replay links appear only after the Twitch VOD, its length and its time offset were checked. They reflect our last check. We remove expired checks at the next site update. Twitch may restrict a video sooner.</li>
           <li>Minutes without measurements are left out, not counted as quiet.</li>
           <li>StreamPulse publishes a small reviewed set, not a page for every tracked channel.</li>
         </ul>

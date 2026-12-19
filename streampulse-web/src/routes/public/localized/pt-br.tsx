@@ -140,7 +140,7 @@ const content: LocalizedSiteContent = {
         { term: 'Mensagens do chat. ', text: 'Mostram quantas mensagens entraram em cada minuto medido, e não quantas pessoas diferentes falaram. Uma live com muita audiência pode ter o chat calmo, enquanto um salto de mensagens costuma apontar uma reação forte do chat, embora valha assistir alguns segundos antes no VOD.' },
         { term: 'Usos de emotes. ', text: 'Uma única mensagem pode trazer vários emotes da Twitch, 7TV, FFZ ou BTTV, então os usos de emotes podem passar o total de mensagens. O pico mostra qual emote liderou a reação, mas só assistindo à cena você confirma o contexto.' },
         { term: 'Pontuação de reação (0 a 100). ', text: 'Ordena os picos dentro daquela mesma live para ajudar você a priorizar o que assistir primeiro. Ela não mede visualizações do VOD nem garante sozinha que a cena vai virar um bom clipe.' },
-        { term: 'Cobertura e alinhamento do VOD. ', text: 'Os tempos são contados a partir do início da transmissão. Quando o StreamPulse confere o VOD da Twitch e o alinhamento, o link abre no ponto ajustado; se o VOD tiver expirado ou for só para inscritos, o gráfico continua disponível sem link de replay.' },
+        { term: 'Cobertura e alinhamento do VOD. ', text: 'Os tempos são contados a partir do início da transmissão. Quando o StreamPulse confere o VOD da Twitch e o alinhamento, o link abre no ponto ajustado. O link reflete a última verificação. A Twitch pode restringir o vídeo antes da próxima atualização da página.' },
       ],
     },
     review: {
