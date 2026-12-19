@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react'
 import { sentryVitePlugin } from '@sentry/vite-plugin'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { gzipSync } from 'node:zlib'
 import { rewriteReactRouterLocalhostPlugin } from './src/plugins/rewriteReactRouterLocalhost'
 import { assertBuildOnlyAuditRuntimeBoundary } from '../scripts/ci-portal-npm-audit-disposition.mjs'
 import { sentrySourceMapGatePlugin } from './scripts/check-sentry-debug-ids.mjs'
@@ -35,13 +36,16 @@ function publicEntryBoundaryPlugin(): Plugin {
       assertBuildOnlyAuditRuntimeBoundary(bundle)
       const visited = new Set<string>()
       const forbidden = new Set<string>()
+      const reviewedStatsInEntry = new Set<string>()
       const visit = (fileName: string, into = visited) => {
         if (into.has(fileName)) return
         into.add(fileName)
         const chunk = bundle[fileName]
         if (!chunk || chunk.type !== 'chunk') return
         for (const id of Object.keys(chunk.modules)) {
-          if (/\/packages\/(?:analytics-console|pulse-charts)\//.test(id.replaceAll('\\', '/'))) forbidden.add(id)
+          const norm = id.replaceAll('\\', '/')
+          if (/\/packages\/(?:analytics-console|pulse-charts)\//.test(norm)) forbidden.add(id)
+          if (/\/src\/generated\/reviewed-channel-stats(?:\/|\.json$)/.test(norm)) reviewedStatsInEntry.add(id)
         }
         for (const dependency of chunk.imports) visit(dependency, into)
       }
@@ -52,10 +56,23 @@ function publicEntryBoundaryPlugin(): Plugin {
         if (chunk.type === 'chunk' && chunk.isDynamicEntry && /\/src\/routes\/public\/[^/]+\.tsx$/.test((chunk.facadeModuleId ?? '').replaceAll('\\', '/'))) visit(chunk.fileName, publicPages)
       }
       if (forbidden.size) this.error(`Public entry or page imports analytics UI:\n${[...forbidden].join('\n')}`)
+      if (reviewedStatsInEntry.size) this.error(`Public entry or page eagerly imports reviewed-channel-stats:\n${[...reviewedStatsInEntry].join('\n')}`)
+      const staticJs = [...visited].filter(name => name.endsWith('.js')).sort()
+      const entryJavaScriptBytes = staticJs.reduce((sum, name) => {
+        const chunk = bundle[name]
+        return sum + (chunk && chunk.type === 'chunk' ? Buffer.byteLength(chunk.code, 'utf8') : 0)
+      }, 0)
+      const entryJavaScriptGzipBytes = staticJs.reduce((sum, name) => {
+        const chunk = bundle[name]
+        return sum + (chunk && chunk.type === 'chunk' ? gzipSync(Buffer.from(chunk.code, 'utf8'), { level: 9 }).length : 0)
+      }, 0)
       this.emitFile({ type: 'asset', fileName: 'public-entry-budget.json', source: JSON.stringify({
-        staticJavaScript: [...visited].filter(name => name.endsWith('.js')).sort(),
+        staticJavaScript: staticJs,
         publicPageJavaScript: [...publicPages].filter(name => name.endsWith('.js') && !visited.has(name)).sort(),
         analyticsUiModules: [...forbidden],
+        reviewedChannelStatsInEntry: [...reviewedStatsInEntry],
+        entryJavaScriptBytes,
+        entryJavaScriptGzipBytes,
       }, null, 2) })
     },
   }

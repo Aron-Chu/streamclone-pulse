@@ -52,6 +52,16 @@ describe('stale build reload', () => {
     expect(reload).toHaveBeenCalledTimes(1)
   })
 
+  it('does not reload while the browser is offline, and keeps the tab\'s one reload for later', () => {
+    vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false)
+    firePreloadError(missingChunk())
+    expect(reload).not.toHaveBeenCalled()
+    expect(window.sessionStorage.getItem(STALE_BUILD_RELOAD_KEY)).toBeNull()
+    vi.restoreAllMocks()
+    firePreloadError(missingChunk())
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
+
   it('reloads at most once per tab session, so a chunk that is really missing never loops', () => {
     firePreloadError(missingCss())
     firePreloadError(missingChunk())

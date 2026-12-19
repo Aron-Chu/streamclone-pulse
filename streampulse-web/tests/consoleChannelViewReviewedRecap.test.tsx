@@ -65,6 +65,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   document.getElementById('reviewed-recap-summary')?.remove()
+  document.getElementById('root')?.remove()
 })
 
 describe('ConsoleChannelView on a reviewed recap page', () => {
@@ -128,6 +129,66 @@ describe('ConsoleChannelView on a reviewed recap page', () => {
     expect(container.querySelector('main')).toBeNull()
     arrive()
     await waitFor(() => expect(container.querySelector('main [data-reviewed-recap-mounted]')).toBeTruthy())
+    expect(summaries()).toHaveLength(1)
+  })
+
+  it('keeps the summary the document was served with on screen while the app starts, instead of drawing it again', async () => {
+    // The document as served: the summary in #root, the template empty until main.tsx fills it.
+    const root = document.createElement('div')
+    root.id = 'root'
+    root.setAttribute('data-prerendered', '')
+    root.innerHTML = '<article data-recap-summary><h1>Reviewed synthetic reaction summary</h1></article>'
+    document.body.appendChild(root)
+    const element = document.createElement('template')
+    element.id = 'reviewed-recap-summary'
+    element.dataset.canonicalPath = RECAP
+    document.body.appendChild(element)
+    const served = root.querySelector('article')
+    const { keepPrerenderedRecapSummary } = await import('../src/ui/reviewedRecapTemplate')
+    keepPrerenderedRecapSummary(root)
+    const { ReviewedRecapBoot } = await import('../src/ui/ReviewedRecapSummary')
+    const never = new Promise<never>(() => {})
+    const Page = lazy(() => never)
+    // React empties #root on its first render, as in main.tsx; the boot copy puts the same node back.
+    render(
+      <MemoryRouter initialEntries={[RECAP]}>
+        <ReviewedRecapBoot><Suspense fallback={<p>Loading the page</p>}><Page /></Suspense></ReviewedRecapBoot>
+      </MemoryRouter>,
+      { container: root },
+    )
+    expect(root.querySelector('[data-reviewed-recap-mounted] > div > article')).toBe(served)
+    expect(summaries()).toHaveLength(1)
+    expect(screen.getByText('Loading the page')).toBeTruthy()
+  })
+
+  it('hands the page that same served summary when it places it under its header, so it is never drawn anew', async () => {
+    const root = document.createElement('div')
+    root.id = 'root'
+    root.setAttribute('data-prerendered', '')
+    root.innerHTML = '<article data-recap-summary><h1>Reviewed synthetic reaction summary</h1></article>'
+    document.body.appendChild(root)
+    const element = document.createElement('template')
+    element.id = 'reviewed-recap-summary'
+    element.dataset.canonicalPath = RECAP
+    document.body.appendChild(element)
+    const served = root.querySelector('article')
+    const { keepPrerenderedRecapSummary } = await import('../src/ui/reviewedRecapTemplate')
+    keepPrerenderedRecapSummary(root)
+    const { ReviewedRecapBoot, PlacedReviewedRecapSummary } = await import('../src/ui/ReviewedRecapSummary')
+    let arrive: () => void = () => {}
+    const arrived = new Promise<void>(resolve => { arrive = resolve })
+    const Page = lazy(() => arrived.then(() => ({ default: () => <main><nav>back</nav><PlacedReviewedRecapSummary /></main> })))
+    render(
+      <MemoryRouter initialEntries={[RECAP]}>
+        <ReviewedRecapBoot><Suspense fallback={<p>Loading the page</p>}><Page /></Suspense></ReviewedRecapBoot>
+      </MemoryRouter>,
+      { container: root },
+    )
+    expect(root.querySelector('[data-reviewed-recap-mounted] > div > article')).toBe(served)
+    arrive()
+    await waitFor(() => expect(root.querySelector('main [data-reviewed-recap-mounted] > div > article')).toBe(served))
+    // The boot copy has stepped aside: one summary, under the page's header.
+    expect(root.querySelectorAll('[data-reviewed-recap-mounted]')).toHaveLength(1)
     expect(summaries()).toHaveLength(1)
   })
 

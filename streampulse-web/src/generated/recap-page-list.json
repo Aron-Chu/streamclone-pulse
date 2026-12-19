@@ -1,41 +1,576 @@
 [
   {
+    "path": "/analytics/caseoh_",
+    "heading": "CaseOh Twitch Chat Stats, Peaks and Top Emotes",
+    "description": "Measured chat stats from CaseOh’s Dec 17, 2026 Twitch stream: 119,443 messages, 957 msgs/min peak, 247 measured minutes and top Twitch emotes.",
+    "kind": "channel",
+    "login": "caseoh_",
+    "name": "CaseOh",
+    "startedAt": "2026-12-17T03:03:19Z",
+    "reviewedAt": "2026-12-18T22:44:00Z",
+    "archived": false,
+    "game": "Just Chatting · Games + Demos · Fear Not: Christmas Night · Shift at Midnight",
+    "coverage": "partial",
+    "measuredMinutes": 247,
+    "messages": 119443,
+    "peakPerMinute": 957,
+    "strip": {
+      "lengthSeconds": 14921,
+      "recordedSeconds": 14751,
+      "measuredFromSeconds": 101,
+      "measuredToSeconds": 14921,
+      "gapsKept": true,
+      "bins": [
+        946,
+        704,
+        708,
+        705,
+        790,
+        893,
+        947,
+        928,
+        593,
+        629,
+        588,
+        628,
+        425,
+        704,
+        633,
+        532,
+        694,
+        639,
+        850,
+        648,
+        581,
+        687,
+        401,
+        957
+      ]
+    },
+    "moments": [
+      {
+        "offsetSeconds": 821,
+        "score": 40,
+        "chatCount": 704,
+        "emoteCount": 1036
+      },
+      {
+        "offsetSeconds": 3581,
+        "score": 40,
+        "chatCount": 739,
+        "emoteCount": 247
+      },
+      {
+        "offsetSeconds": 4961,
+        "score": 38,
+        "chatCount": 488,
+        "emoteCount": 1659
+      }
+    ],
+    "replay": {
+      "url": "https://www.twitch.tv/videos/2960941087?t=815s",
+      "vodSeconds": 815,
+      "checkedAt": "2026-12-18T22:43:54Z",
+      "shiftSeconds": -6,
+      "topEmotes": [
+        {
+          "code": "caseohDancing",
+          "count": 66
+        },
+        {
+          "code": "caseohDailydoodlestwerk",
+          "count": 60
+        },
+        {
+          "code": "caseohDailydoodledance",
+          "count": 56
+        }
+      ]
+    },
+    "related": null
+  },
+  {
     "path": "/analytics/xqc",
     "heading": "xQc Twitch Chat Stats, Peaks and Top Emotes",
     "description": "See how xQc’s Twitch chat changed during the December 17 broadcast, from the busiest minute to the emotes viewers used most.",
-    "channelName": "xQc"
+    "kind": "channel",
+    "login": "xqc",
+    "name": "xQc",
+    "startedAt": "2026-12-17T01:30:37Z",
+    "reviewedAt": "2026-12-18T01:50:59Z",
+    "archived": false,
+    "coverage": "partial",
+    "measuredMinutes": 491,
+    "messages": 157306,
+    "peakPerMinute": 975,
+    "strip": {
+      "lengthSeconds": 29723,
+      "recordedSeconds": null,
+      "measuredFromSeconds": 263,
+      "measuredToSeconds": 29723,
+      "gapsKept": true
+    },
+    "moments": [
+      {
+        "offsetSeconds": 5243,
+        "score": 50,
+        "chatCount": 899,
+        "emoteCount": 789
+      },
+      {
+        "offsetSeconds": 18923,
+        "score": 50,
+        "chatCount": 769,
+        "emoteCount": 610
+      },
+      {
+        "offsetSeconds": 18263,
+        "score": 48,
+        "chatCount": 848,
+        "emoteCount": 747
+      }
+    ],
+    "related": null
+  },
+  {
+    "path": "/analytics/hasanabi",
+    "heading": "HasanAbi Twitch Chat Stats, Peaks and Top Emotes",
+    "description": "Measured chat stats from HasanAbi’s Dec 16, 2026 Twitch stream: 109,149 messages, 787 msgs/min peak, 371 measured minutes and top emotes YEP, KEKW and hasL.",
+    "kind": "channel",
+    "login": "hasanabi",
+    "name": "HasanAbi",
+    "startedAt": "2026-12-16T20:08:38Z",
+    "reviewedAt": "2026-12-18T22:44:00Z",
+    "archived": false,
+    "game": "Just Chatting",
+    "coverage": "partial",
+    "measuredMinutes": 371,
+    "messages": 109149,
+    "peakPerMinute": 787,
+    "strip": {
+      "lengthSeconds": 22522,
+      "recordedSeconds": 22443,
+      "measuredFromSeconds": 262,
+      "measuredToSeconds": 22522,
+      "gapsKept": true,
+      "bins": [
+        753,
+        437,
+        420,
+        334,
+        439,
+        620,
+        422,
+        590,
+        531,
+        266,
+        364,
+        564,
+        651,
+        787,
+        544,
+        779,
+        662,
+        692,
+        541,
+        585,
+        430,
+        404,
+        458,
+        579
+      ]
+    },
+    "moments": [
+      {
+        "offsetSeconds": 502,
+        "score": 69,
+        "chatCount": 501,
+        "emoteCount": 1143
+      },
+      {
+        "offsetSeconds": 16222,
+        "score": 36,
+        "chatCount": 670,
+        "emoteCount": 234
+      },
+      {
+        "offsetSeconds": 12802,
+        "score": 35,
+        "chatCount": 715,
+        "emoteCount": 255
+      }
+    ],
+    "replay": {
+      "url": "https://www.twitch.tv/videos/2960619075?t=498s",
+      "vodSeconds": 498,
+      "checkedAt": "2026-12-18T22:43:53Z",
+      "shiftSeconds": -4,
+      "topEmotes": [
+        {
+          "code": "DinoDance",
+          "count": 95
+        },
+        {
+          "code": "vioSHAKE",
+          "count": 42
+        },
+        {
+          "code": "hasL",
+          "count": 41
+        }
+      ]
+    },
+    "related": "/analytics/hasanabi/320795920348"
   },
   {
     "path": "/analytics/caedrel",
     "heading": "Caedrel Twitch Chat Stats, Peaks and Top Emotes",
     "description": "Explore Caedrel’s December 16 Twitch chat stats. Compare the peak message rate with an emote-heavy reaction and see the timeline for this broadcast.",
-    "channelName": "Caedrel"
+    "kind": "channel",
+    "login": "caedrel",
+    "name": "Caedrel",
+    "startedAt": "2026-12-16T10:33:55Z",
+    "reviewedAt": "2026-12-18T01:50:59Z",
+    "archived": false,
+    "coverage": "partial",
+    "measuredMinutes": 387,
+    "messages": 39962,
+    "peakPerMinute": 427,
+    "strip": {
+      "lengthSeconds": 23345,
+      "recordedSeconds": null,
+      "measuredFromSeconds": 125,
+      "measuredToSeconds": 23345,
+      "gapsKept": true
+    },
+    "moments": [
+      {
+        "offsetSeconds": 4445,
+        "score": 56,
+        "chatCount": 164,
+        "emoteCount": 640
+      },
+      {
+        "offsetSeconds": 2645,
+        "score": 43,
+        "chatCount": 427,
+        "emoteCount": 368
+      },
+      {
+        "offsetSeconds": 21365,
+        "score": 39,
+        "chatCount": 387,
+        "emoteCount": 375
+      }
+    ],
+    "related": "/analytics/caedrel/316184301521"
+  },
+  {
+    "path": "/analytics/kaicenat",
+    "heading": "Kai Cenat Twitch Chat Stats, Peaks and Top Emotes",
+    "description": "Measured chat stats from Kai Cenat’s Dec 12, 2026 Twitch stream: 138,528 messages, 1,688 msgs/min peak, 148,487 peak viewers and top 7TV emotes.",
+    "kind": "channel",
+    "login": "kaicenat",
+    "name": "Kai Cenat",
+    "startedAt": "2026-12-12T16:41:13Z",
+    "reviewedAt": "2026-12-18T22:44:00Z",
+    "archived": false,
+    "game": "Just Chatting",
+    "coverage": "partial",
+    "measuredMinutes": 161,
+    "messages": 138528,
+    "peakPerMinute": 1688,
+    "strip": {
+      "lengthSeconds": 9861,
+      "recordedSeconds": 9861,
+      "measuredFromSeconds": 167,
+      "measuredToSeconds": 9827,
+      "gapsKept": true,
+      "bins": [
+        898,
+        277,
+        239,
+        447,
+        1528,
+        1688,
+        1493,
+        1057,
+        1035,
+        994,
+        922,
+        836,
+        1154,
+        1073,
+        1072,
+        1331,
+        1001,
+        969,
+        1495,
+        1204,
+        1608,
+        1152,
+        1229,
+        1491
+      ]
+    },
+    "moments": [
+      {
+        "offsetSeconds": 8567,
+        "score": 49,
+        "chatCount": 1215,
+        "emoteCount": 825
+      },
+      {
+        "offsetSeconds": 1607,
+        "score": 27,
+        "chatCount": 341,
+        "emoteCount": 565
+      },
+      {
+        "offsetSeconds": 2147,
+        "score": 20,
+        "chatCount": 1240,
+        "emoteCount": 593
+      }
+    ],
+    "replay": {
+      "url": "https://www.twitch.tv/videos/2956741889?t=8562s",
+      "vodSeconds": 8562,
+      "checkedAt": "2026-12-18T22:43:55Z",
+      "shiftSeconds": -5,
+      "topEmotes": [
+        {
+          "code": "SON",
+          "count": 372
+        },
+        {
+          "code": "sonion",
+          "count": 119
+        },
+        {
+          "code": "LOL",
+          "count": 76
+        }
+      ]
+    },
+    "related": null
   },
   {
     "path": "/analytics/piratesoftware",
     "heading": "PirateSoftware Twitch Stats and Chat Activity",
     "description": "Explore PirateSoftware’s Twitch chat stats. See which broadcast the data covers, how busy chat got, which emotes led and when the strongest reactions happened.",
-    "channelName": "PirateSoftware"
+    "kind": "channel",
+    "login": "piratesoftware",
+    "name": "PirateSoftware",
+    "startedAt": "2026-11-28T08:24:21Z",
+    "reviewedAt": "2026-11-29T05:46:41Z",
+    "archived": false,
+    "coverage": "partial",
+    "measuredMinutes": 877,
+    "messages": 15359,
+    "peakPerMinute": 96,
+    "strip": {
+      "lengthSeconds": 52839,
+      "recordedSeconds": null,
+      "measuredFromSeconds": 219,
+      "measuredToSeconds": 52839,
+      "gapsKept": true
+    },
+    "moments": [
+      {
+        "offsetSeconds": 23319,
+        "score": 66,
+        "chatCount": 63,
+        "emoteCount": 168
+      },
+      {
+        "offsetSeconds": 28599,
+        "score": 53,
+        "chatCount": 38,
+        "emoteCount": 52
+      },
+      {
+        "offsetSeconds": 39999,
+        "score": 49,
+        "chatCount": 23,
+        "emoteCount": 73
+      }
+    ],
+    "related": null
   },
   {
     "path": "/analytics/ishowspeed",
     "heading": "IShowSpeed Twitch Chat Stats, Peaks and Top Emotes",
     "description": "Explore a measured stretch of IShowSpeed’s November 24 Twitch stream. Compare the busiest minute with the highest-ranked chat reactions and top emotes.",
-    "channelName": "IShowSpeed"
+    "kind": "channel",
+    "login": "ishowspeed",
+    "name": "IShowSpeed",
+    "startedAt": "2026-11-24T17:32:16Z",
+    "reviewedAt": "2026-12-18T01:50:59Z",
+    "archived": false,
+    "coverage": "partial",
+    "measuredMinutes": 291,
+    "messages": 46191,
+    "peakPerMinute": 749,
+    "strip": {
+      "lengthSeconds": 17744,
+      "recordedSeconds": null,
+      "measuredFromSeconds": 284,
+      "measuredToSeconds": 17744,
+      "gapsKept": true
+    },
+    "moments": [
+      {
+        "offsetSeconds": 4364,
+        "score": 59,
+        "chatCount": 126,
+        "emoteCount": 146
+      },
+      {
+        "offsetSeconds": 2864,
+        "score": 50,
+        "chatCount": 618,
+        "emoteCount": 287
+      },
+      {
+        "offsetSeconds": 884,
+        "score": 49,
+        "chatCount": 445,
+        "emoteCount": 483
+      }
+    ],
+    "related": null
   },
   {
     "path": "/analytics/caedrel/316184301521",
     "heading": "Caedrel: T1 vs BLG Worlds Semifinals Twitch chat recap",
-    "description": "Twitch chat during Caedrel's T1 vs BLG Worlds Semifinals stream, Nov 8, 2026: 199,662 messages, a 1,284-message peak minute and the top three reactions."
+    "description": "Twitch chat during Caedrel's T1 vs BLG Worlds Semifinals stream, Nov 8, 2026: 199,662 messages, a 1,284-message peak minute and the top three reactions.",
+    "kind": "stream",
+    "login": "caedrel",
+    "name": "Caedrel",
+    "startedAt": "2026-11-08T17:03:57Z",
+    "reviewedAt": "2026-12-04T07:43:00Z",
+    "archived": true,
+    "game": "League of Legends, World of Warcraft",
+    "coverage": "complete",
+    "measuredMinutes": 533,
+    "messages": 199662,
+    "peakPerMinute": 1284,
+    "strip": {
+      "lengthSeconds": 31964,
+      "recordedSeconds": 31964,
+      "measuredFromSeconds": 0,
+      "measuredToSeconds": 31964,
+      "gapsKept": true
+    },
+    "moments": [
+      {
+        "offsetSeconds": 18183,
+        "score": 41,
+        "chatCount": 511,
+        "emoteCount": 3591
+      },
+      {
+        "offsetSeconds": 30663,
+        "score": 38,
+        "chatCount": 1078,
+        "emoteCount": 2052
+      },
+      {
+        "offsetSeconds": 20043,
+        "score": 37,
+        "chatCount": 547,
+        "emoteCount": 1236
+      }
+    ],
+    "related": "/analytics/caedrel"
   },
   {
     "path": "/analytics/hasanabi/320795920348",
     "heading": "HasanAbi Twitch chat recap, Oct 17, 2026",
-    "description": "Chat stats from HasanAbi's Oct 17, 2026 Twitch stream: 99,436 messages, a peak of 682 a minute, top emotes KEKW, hasL and YEP, and the three biggest reactions."
+    "description": "Chat stats from HasanAbi's Oct 17, 2026 Twitch stream: 99,436 messages, a peak of 682 a minute, top emotes KEKW, hasL and YEP, and the three biggest reactions.",
+    "kind": "stream",
+    "login": "hasanabi",
+    "name": "HasanAbi",
+    "startedAt": "2026-10-17T18:12:21Z",
+    "reviewedAt": "2026-11-05T18:37:57Z",
+    "archived": true,
+    "game": "Just Chatting",
+    "coverage": "partial",
+    "measuredMinutes": 457,
+    "messages": 99436,
+    "peakPerMinute": 682,
+    "strip": {
+      "lengthSeconds": 27757,
+      "recordedSeconds": 27757,
+      "measuredFromSeconds": 0,
+      "measuredToSeconds": 27757,
+      "gapsKept": false
+    },
+    "moments": [
+      {
+        "offsetSeconds": 26979,
+        "score": 61,
+        "chatCount": 679,
+        "emoteCount": 862
+      },
+      {
+        "offsetSeconds": 9159,
+        "score": 46,
+        "chatCount": 607,
+        "emoteCount": 323
+      },
+      {
+        "offsetSeconds": 25659,
+        "score": 44,
+        "chatCount": 510,
+        "emoteCount": 359
+      }
+    ],
+    "related": "/analytics/hasanabi"
   },
   {
     "path": "/analytics/zackrawrr/319604372055",
     "heading": "Asmongold Twitch chat recap, Oct 17, 2026",
-    "description": "Chat stats from Asmongold's Oct 17, 2026 Twitch stream: 101,856 messages, a peak of 703 a minute, top emotes LUL, LOL and o7, and the three biggest reactions."
+    "description": "Chat stats from Asmongold's Oct 17, 2026 Twitch stream: 101,856 messages, a peak of 703 a minute, top emotes LUL, LOL and o7, and the three biggest reactions.",
+    "kind": "stream",
+    "login": "zackrawrr",
+    "name": "zackrawrr",
+    "startedAt": "2026-10-17T16:27:05Z",
+    "reviewedAt": "2026-11-05T18:37:57Z",
+    "archived": true,
+    "game": "Just Chatting, World of Warcraft",
+    "coverage": "partial",
+    "measuredMinutes": 585,
+    "messages": 101856,
+    "peakPerMinute": 703,
+    "strip": {
+      "lengthSeconds": 35358,
+      "recordedSeconds": 35358,
+      "measuredFromSeconds": 0,
+      "measuredToSeconds": 35358,
+      "gapsKept": false
+    },
+    "moments": [
+      {
+        "offsetSeconds": 7375,
+        "score": 55,
+        "chatCount": 462,
+        "emoteCount": 214
+      },
+      {
+        "offsetSeconds": 18415,
+        "score": 55,
+        "chatCount": 703,
+        "emoteCount": 445
+      },
+      {
+        "offsetSeconds": 21475,
+        "score": 53,
+        "chatCount": 156,
+        "emoteCount": 61
+      }
+    ],
+    "related": null
   }
 ]

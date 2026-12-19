@@ -224,16 +224,29 @@ describe('the footer language button', () => {
     expect(rows().map(row => row.getAttribute('href'))).toEqual([null, '/es', '/pt-br', '/ja', '/zh-tw'])
   })
 
-  it('sends each language to its home page from a page that exists only in English (U1)', () => {
+  it('sends each language to its home page from a page that exists only in English (U1) without emitting hreflang', () => {
     render(<MemoryRouter initialEntries={['/analytics']}><SiteFooter /></MemoryRouter>)
     expect(picker().querySelector('.language-picker__head')!.textContent).toBe('This page is in English only')
-    expect(rows().map(row => [row.textContent, row.getAttribute('href')])).toEqual([
-      ['Englishthis page', null],
-      ['EspañolInicio', '/es'],
-      ['Português (Brasil)Início', '/pt-br'],
-      ['日本語ホーム', '/ja'],
-      ['繁體中文首頁', '/zh-tw'],
+    expect(rows().map(row => [row.textContent, row.getAttribute('href'), row.getAttribute('hreflang')])).toEqual([
+      ['Englishthis page', null, null],
+      ['EspañolInicio', '/es', null],
+      ['Português (Brasil)Início', '/pt-br', null],
+      ['日本語ホーム', '/ja', null],
+      ['繁體中文首頁', '/zh-tw', null],
     ])
+  })
+
+  it('uses verified Spanish and Brazilian Portuguese extension UI labels in the Moments guides', () => {
+    const esHtml = prerenderPublicPage('/es/guides/find-twitch-moments')
+    for (const label of ['Directos anteriores', 'Destacados', 'Guardar', 'Mis momentos']) {
+      expect(esHtml).toContain(label)
+    }
+    expect(esHtml).not.toContain('Top Moments')
+    const ptHtml = prerenderPublicPage('/pt-br/guides/find-twitch-moments')
+    for (const label of ['Lives anteriores', 'Destaques', 'Salvar', 'Meus momentos']) {
+      expect(ptHtml).toContain(label)
+    }
+    expect(ptHtml).not.toContain('Top Moments')
   })
 
   it('closes on Escape and returns to the button, and closes on a click outside', () => {

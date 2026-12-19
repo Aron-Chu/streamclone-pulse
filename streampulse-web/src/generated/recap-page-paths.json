@@ -8,11 +8,23 @@
     "category": "stream_recap"
   },
   {
+    "path": "/analytics/caseoh_",
+    "category": "channel_summary"
+  },
+  {
+    "path": "/analytics/hasanabi",
+    "category": "channel_summary"
+  },
+  {
     "path": "/analytics/hasanabi/320795920348",
     "category": "stream_recap"
   },
   {
     "path": "/analytics/ishowspeed",
+    "category": "channel_summary"
+  },
+  {
+    "path": "/analytics/kaicenat",
     "category": "channel_summary"
   },
   {
