@@ -13,6 +13,8 @@ import { HubBackendSourceBanner } from '../../ui/components/analytics/HubBackend
 import { ChannelHubStatusShell } from '../../ui/components/analytics/ChannelHubStatusShell'
 import { settleThemeFade, useAnalyticsMotionEnabled } from '../../ui/motion/motionEnabled'
 import { PlacedReviewedRecapSummary, useReviewedRecapShown } from '../../ui/ReviewedRecapSummary'
+import { hasReviewedChannelStats } from '../../ui/reviewedChannelStatsLoader'
+import { resolvePageMetadata } from '../../lib/pageMetadata'
 import { AnalyticsRouteFallback } from '../AnalyticsRouteFallback'
 import '../../ui/analytics-tailwind.css'
 import '../../ui/components/analytics/analytics-console.css'
@@ -54,10 +56,17 @@ function loadConsole() {
 }
 const LazyAnalyticsConsole = lazy(loadConsole)
 
-// Every page but a reviewed recap needs the console at once, so its code starts loading with this
-// module. A reviewed recap (its summary template is in the document) first asks whether the stream's
-// live data still exists.
-if (typeof document !== 'undefined' && !document.getElementById('reviewed-recap-summary')) loadConsole().catch(() => {})
+// Every page but a reviewed recap or reviewed channel profile needs the console at once, so its code
+// starts loading with this module. A reviewed recap (its summary template is in the document) first asks
+// whether the stream's live data still exists.
+const skipEagerConsole = typeof document !== 'undefined' && typeof window !== 'undefined' && (
+  Boolean(document.getElementById('reviewed-recap-summary')) ||
+  (() => {
+    const meta = resolvePageMetadata(window.location.pathname, window.location.search)
+    return meta.robots === 'index,follow' && hasReviewedChannelStats(meta.canonicalPath)
+  })()
+)
+if (typeof document !== 'undefined' && !skipEagerConsole) loadConsole().catch(() => {})
 
 type LiveData = 'live' | 'expired'
 /** Per stream: whether its live data still exists, once the stream route answered. */

@@ -63,8 +63,9 @@ Preparation runs before dev, build and typecheck. Its runtime files include:
 - src/generated/recap-page-paths.json: canonical paths and coarse categories only,
   used by consented measurement. Never transmit the path to analytics.
 - src/generated/recap-page-metadata.json: public metadata retained after app boot.
-- src/generated/recap-page-list.json and src/generated/reviewed-channel-stats.json:
-  links and escaped markup for active reviewed snapshots.
+- src/generated/recap-page-list.json and src/generated/reviewed-channel-stats/<login>.json:
+  links and per-channel escaped markup loaded lazily on in-app navigation so
+  reviewed profile HTML stays out of the shared entry JavaScript bundle.
 Commit these generated files with a reviewed manifest change, and regenerate them
 before a release. When a review window ends (owner decision 2026-12-04, "Keep, as
 archives"), the next build keeps the page published as an archived snapshot: it
@@ -73,6 +74,38 @@ snapshot · Reviewed <date>" line under its heading. Only its live links go: the
 replay actions and a channel page's timeline link. Hosted live data is purged
 after 30 days, so those links would lead nowhere. An archived entry is still fully
 validated: a malformed, unapproved or duplicate entry fails the build as before.
+
+Six dates, kept apart. None of them implies another:
+- Replay verification (replay.checkedAt, replay.expiresAt): someone opened that
+  exact VOD and checked its length and alignment offset. While the build clock is
+  before replay.expiresAt, the page carries "Watch on Twitch at" links.
+- Snapshot review window (review.expiresAt): how long the reviewed summary counts
+  as current. After it, the next build shows the page as an archived snapshot.
+- Backend retention: hosted live data is purged after 30 days. That decides
+  whether the timeline link and the source API still answer, not what a static
+  page shows.
+- Twitch VOD availability: Twitch's retention and the creator's settings. The
+  build never checks it, and a VOD can go before replay.expiresAt; the page
+  says so next to the replay links.
+- Static regeneration: scripts/recap-pilot.mjs compares the dates with the clock
+  of the build that runs it. A page changes only when a build runs.
+- A new deployed artifact: the hosted site changes only when such a build is
+  deployed. Until then the previous deploy keeps its links, whatever the date.
+
+So a page becomes an archive only in a build that runs after its review.expiresAt,
+and only on the site once that build is deployed. A rebuild before the expiry still
+produces the current page with its replay links: rebuilding early does not archive
+anything. To keep a page current, review it again and move its dates. To archive
+it, build and deploy after the expiry instant, then check dist: the page HTML
+reads "Archived snapshot · Reviewed" and has no twitch.tv/videos link. The tests
+cover this on a fixed synthetic clock, and check the production manifest against
+its own dates rather than fixed calendar days, so a re-review keeps them valid.
+
+Durations follow one rule. A length (a broadcast, a Twitch archive) rounds to the
+nearest minute (shortDuration in scripts/recap-pilot.mjs): a 9,871 s archive is
+2h 45m. A clock position (a stream time, a replay time, a chart tick) is cut to
+the unit it shows. Copy that quotes a length elsewhere, such as the localized
+guides, uses the same rounding, and a test compares it with the manifest.
 
 prerender.mjs emits eligible summaries under /_recap-pages/ and exact public-path
 rewrites ahead of the dynamic fallbacks. This ordering is essential: Cloudflare

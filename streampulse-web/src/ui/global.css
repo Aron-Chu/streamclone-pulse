@@ -240,14 +240,840 @@ h1.public-title {
 
 .channel-stats-metrics {
   display: grid;
-  max-width: 45rem;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
-  gap: 1rem;
-  margin: 1.5rem 0;
+  max-width: 48rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+  gap: 0.85rem 1.25rem;
+  margin: 0.9rem 0 1rem;
+  padding: 0.85rem 0;
+  border-top: 1px solid rgb(255 255 255 / 0.08);
+  border-bottom: 1px solid rgb(255 255 255 / 0.08);
 }
 
-.channel-stats-metrics dt { font-size: .875rem; }
-.channel-stats-metrics dd { margin: .25rem 0 0; font-size: 1.75rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.channel-stats-metrics dt { font-size: 0.78rem; color: #a1a1aa; }
+.channel-stats-metrics dd { margin: 0.15rem 0 0; font-size: clamp(1.3rem, 3.8vw, 1.65rem); font-weight: 650; color: #f4f4f7; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.channel-stats-metrics dd.recap-metric-sub { margin-top: 0.2rem; font-size: 0.75rem; font-weight: 450; color: #a1a1aa; }
+
+[data-recap-summary] {
+  max-width: 52rem;
+  margin-inline: auto;
+}
+
+/* Until the hub loads, a reviewed recap's summary (the prerendered copy, then the boot copy) keeps the side gutter
+   of the hub frame it moves into (figma-analytics.css --fa-gutter: 24px, 16px under 720px). The copies then paint
+   at the same size, so the browser does not report the hub copy as a new, larger paint (a later LCP). */
+#root > [data-recap-summary],
+#root > [data-reviewed-recap-mounted] > div > [data-recap-summary] {
+  margin-inline: max(24px, calc((100% - 52rem) / 2));
+}
+
+@media (max-width: 719px) {
+  #root > [data-recap-summary],
+  #root > [data-reviewed-recap-mounted] > div > [data-recap-summary] {
+    margin-inline: 16px;
+  }
+}
+
+[data-recap-summary] a:not(.btn):not(.recap-breadcrumb a):not(.recap-chart__jump):not(.recap-replay-btn) {
+  color: #c4b5fd;
+}
+
+[data-recap-summary] a:not(.btn):not(.recap-breadcrumb a):not(.recap-chart__jump):not(.recap-replay-btn):hover {
+  color: #ddd6fe;
+}
+
+[data-recap-summary] a:focus-visible,
+[data-recap-summary] summary:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+  border-radius: 0.25rem;
+}
+
+.recap-hero {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  margin-top: 0.5rem;
+}
+
+.recap-hero h1 {
+  margin: 0;
+  font-size: clamp(1.3rem, 4.4vw, 1.85rem);
+  line-height: 1.2;
+}
+
+/* The site's initials stand-in sits under the creator's picture (as on Hub avatars), so a picture
+   that does not load leaves the initials, never a broken-image icon. */
+.recap-avatar {
+  position: relative;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 999px;
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  background: linear-gradient(135deg, rgb(145 70 255 / 0.4), rgb(34 211 238 / 0.28));
+  color: #f4f4f7;
+  font-size: 1rem;
+  font-weight: 750;
+  letter-spacing: 0.02em;
+  user-select: none;
+}
+
+.recap-avatar img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  color: transparent;
+  font-size: 0;
+}
+
+.recap-meta {
+  margin: 0.55rem 0 0;
+}
+
+.recap-meta p {
+  margin: 0;
+  max-width: none;
+  font-size: 0.84rem;
+  color: #a1a1aa;
+}
+
+.recap-meta__links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.75rem;
+  margin-top: 0.4rem;
+  font-size: 0.85rem;
+}
+
+/* The channel link sits alone on its line, so it gets the 24px tap height (WCAG 2.5.8) itself. */
+.recap-meta__links > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
+
+.recap-meta__pill {
+  display: inline-block;
+  padding: 0.14rem 0.55rem;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.06);
+  border: 1px solid rgb(255 255 255 / 0.11);
+  color: #d1d1db;
+  font-size: 0.76rem;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.recap-meta__more {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.76rem;
+  color: #a1a1aa;
+}
+
+.recap-meta__more summary {
+  cursor: pointer;
+  color: #c4b5fd;
+  padding: 0.14rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid rgb(167 139 250 / 0.3);
+  list-style: none;
+}
+
+.recap-meta__more summary::-webkit-details-marker {
+  display: none;
+}
+
+.recap-meta__more-list {
+  color: #d1d1db;
+}
+
+.recap-spotlight {
+  margin: 1rem 0;
+  padding: 0.9rem 1rem;
+  border-radius: 0.65rem;
+  border: 1px solid rgb(251 113 133 / 0.28);
+  background: linear-gradient(135deg, rgb(251 113 133 / 0.08), rgb(167 139 250 / 0.06));
+  max-width: 48rem;
+}
+
+.recap-spotlight__eyebrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.recap-spotlight__title {
+  font-size: 0.92rem;
+  font-weight: 650;
+  color: #f4f4f7;
+}
+
+.recap-spotlight__clock {
+  flex-basis: 100%;
+  font-size: 0.84rem;
+  color: #d4d4dc;
+  font-variant-numeric: tabular-nums;
+}
+
+.recap-actions.recap-actions--primary {
+  margin-top: 0.6rem;
+}
+
+.recap-spotlight__stats {
+  margin: 0.6rem 0 0 !important;
+  font-size: 0.88rem;
+  color: #e4e4e9;
+  max-width: none !important;
+  overflow-wrap: anywhere;
+}
+
+.recap-spotlight__emotes {
+  margin: 0.2rem 0 0 !important;
+  font-size: 0.82rem !important;
+  color: #a1a1aa !important;
+  max-width: none !important;
+  overflow-wrap: anywhere;
+}
+
+.recap-spotlight__note {
+  margin: 0.55rem 0 0 !important;
+  font-size: 0.78rem !important;
+  color: #a1a1aa !important;
+  max-width: none !important;
+}
+
+.recap-lead {
+  margin: 0.9rem 0 1.25rem;
+  padding: 0.75rem 0.95rem;
+  border-left: 3px solid #a78bfa;
+  background: rgb(167 139 250 / 0.06);
+  border-radius: 0 0.5rem 0.5rem 0;
+  max-width: 48rem;
+}
+
+.recap-lead p {
+  margin: 0;
+  max-width: 44rem;
+}
+
+.recap-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin: 0.85rem 0 0;
+}
+
+.recap-actions .btn {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.recap-section-note {
+  font-size: 0.84rem !important;
+  color: #a1a1aa !important;
+  max-width: 48rem !important;
+}
+
+.recap-activity {
+  margin: 1.5rem 0;
+  max-width: 48rem;
+}
+
+.recap-chart {
+  margin-top: 0.75rem;
+  padding: 0.85rem 0.85rem 0.7rem;
+  border-radius: 0.65rem;
+  background: rgb(255 255 255 / 0.025);
+  border: 1px solid rgb(255 255 255 / 0.09);
+}
+
+.recap-chart__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.9rem;
+  font-size: 0.78rem;
+  color: #d1d1db;
+  margin-bottom: 0.45rem;
+}
+
+.recap-chart__legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.recap-chart__swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  display: inline-block;
+}
+
+.recap-chart__swatch--cyan {
+  background: hsl(189 94% 55% / 0.85);
+}
+
+.recap-chart__swatch--violet {
+  background: hsl(258 90% 70% / 0.95);
+}
+
+.recap-chart__scale {
+  margin-left: auto;
+  color: #a1a1aa;
+  font-size: 0.76rem;
+}
+
+.recap-chart__plot {
+  position: relative;
+}
+
+/* Numbered pins: each stem stands on its reaction's measured minute. Labels that would touch sit on
+   a higher level (worked out at build time for the narrowest chart); a label near an edge slides
+   inward, its stem never moves. */
+.recap-chart__pins {
+  --pin-step: 20px;
+  --rows: var(--levels, 1);
+  position: relative;
+  z-index: 1;
+  height: calc(var(--rows) * var(--pin-step) + 2px);
+}
+
+.recap-chart__pin {
+  --lv: var(--level, 0);
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.recap-chart__pin::before {
+  content: "";
+  position: absolute;
+  left: var(--x);
+  bottom: -10px;
+  width: 1px;
+  height: calc(var(--lv) * var(--pin-step) + 12px);
+  background: hsl(347 89% 65% / 0.75);
+}
+
+.recap-chart__pin-label {
+  position: absolute;
+  left: clamp(14px, var(--x), calc(100% - 14px));
+  bottom: calc(var(--lv) * var(--pin-step) + 2px);
+  transform: translateX(-50%);
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 18px;
+  border-radius: 999px;
+  background: hsl(347 89% 65%);
+  color: #09090b;
+  font-size: 0.7rem;
+  font-weight: 750;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 720px) {
+  .recap-chart__pins {
+    --rows: var(--levels-wide, 1);
+  }
+  .recap-chart__pin {
+    --lv: var(--level-wide, 0);
+  }
+}
+
+.recap-chart__jumps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.65rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Inside a list item, so it must outrank the shared in-text link rule (.public-document li a). */
+[data-recap-summary] .recap-chart .recap-chart__jumps a.recap-chart__jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 36px;
+  padding: 0.2rem 0.75rem 0.2rem 0.3rem;
+  border-radius: 999px;
+  border: 1px solid rgb(251 113 133 / 0.32);
+  background: rgb(251 113 133 / 0.08);
+  color: #fde7ec;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+[data-recap-summary] .recap-chart .recap-chart__jumps a.recap-chart__jump:hover {
+  background: rgb(251 113 133 / 0.18);
+  color: #ffffff;
+}
+
+.recap-chart__jump-rank {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  background: hsl(347 89% 65%);
+  color: #09090b;
+  font-size: 0.75rem;
+  font-weight: 750;
+}
+
+.recap-activity__svg {
+  display: block;
+  width: 100%;
+  height: 136px;
+}
+
+.recap-chart__axis {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin-top: 0.45rem;
+  font-size: 0.75rem;
+  color: #d1d1db;
+}
+
+.recap-chart__axis > span {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.recap-chart__axis > span:nth-child(2) {
+  text-align: center;
+}
+
+.recap-chart__axis > span:last-child {
+  text-align: right;
+}
+
+.recap-chart__axis strong {
+  font-weight: 600;
+  color: #e4e4e9;
+}
+
+.recap-chart__axis em {
+  font-style: normal;
+  color: #a1a1aa;
+  font-size: 0.72rem;
+}
+
+.recap-chart__data {
+  margin-top: 0.65rem;
+  border: 1px solid rgb(255 255 255 / 0.08);
+  border-radius: 0.5rem;
+  padding: 0.45rem 0.75rem;
+  background: rgb(255 255 255 / 0.015);
+}
+
+.recap-chart__data summary {
+  cursor: pointer;
+  font-size: 0.82rem;
+  font-weight: 550;
+  color: #c4b5fd;
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+}
+
+.recap-chart__table-wrap {
+  margin-top: 0.5rem;
+}
+
+.recap-chart__table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 0.78rem;
+  color: #d1d1db;
+}
+
+.recap-chart__table th,
+.recap-chart__table td {
+  padding: 0.35rem 0.4rem;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid rgb(255 255 255 / 0.06);
+}
+
+.recap-chart__table th:first-child {
+  width: 42%;
+}
+
+.recap-chart__table th:nth-child(2) {
+  width: 31%;
+}
+
+.recap-chart__table th {
+  color: #a1a1aa;
+  font-weight: 600;
+}
+
+.recap-chart__cell-main,
+.recap-chart__cell-sub {
+  display: block;
+}
+
+.recap-chart__cell-sub {
+  color: #a1a1aa;
+  font-size: 0.72rem;
+}
+
+.recap-moments {
+  list-style: none;
+  padding: 0;
+  margin: 0.75rem 0 1rem;
+  max-width: 48rem;
+}
+
+.recap-moments li.recap-moment {
+  max-width: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.85rem 0;
+  margin: 0;
+  border-bottom: 1px solid rgb(255 255 255 / 0.08);
+  scroll-margin-top: 4.5rem;
+}
+
+.recap-moments li.recap-moment:first-child {
+  border-top: 1px solid rgb(255 255 255 / 0.08);
+}
+
+.recap-moment__rank {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.85rem;
+  height: 1.5rem;
+  border-radius: 0.35rem;
+  background: rgb(251 113 133 / 0.16);
+  color: #fda4af;
+  font-size: 0.78rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.recap-moment__body {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.recap-moment__head {
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.recap-moment__time {
+  font-weight: 650;
+  color: #f4f4f7;
+}
+
+.recap-replay-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  margin-top: 0.55rem;
+  padding: 0.5rem 0.9rem;
+  border-radius: 0.45rem;
+  border: 1px solid rgb(196 181 253 / 0.35);
+  background: rgb(167 139 250 / 0.12);
+  color: #ede9fe;
+  font-size: 0.86rem;
+  font-weight: 600;
+  text-decoration: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.recap-replay-btn:hover {
+  background: rgb(167 139 250 / 0.22);
+  color: #ffffff;
+}
+
+.recap-moment__emotes {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.84rem;
+  color: #a1a1aa;
+  overflow-wrap: anywhere;
+}
+
+.recap-emotes {
+  list-style: none;
+  padding: 0;
+  margin: 0.75rem 0 0.6rem;
+  max-width: 48rem;
+}
+
+.recap-emotes li.recap-emote {
+  max-width: none;
+  margin: 0;
+  padding: 0.5rem 0;
+}
+
+.recap-emote__row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.3rem 0.75rem;
+  font-size: 0.92rem;
+}
+
+.recap-emote__code {
+  font-weight: 600;
+  color: #f4f4f7;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.recap-emote__provider {
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  padding: 0.08rem 0.4rem;
+  border-radius: 0.3rem;
+  background: rgb(255 255 255 / 0.07);
+  color: #a1a1aa;
+}
+
+.recap-emote__count {
+  color: #d1d1db;
+  font-size: 0.88rem;
+}
+
+.recap-emote__share {
+  color: #a1a1aa;
+}
+
+.recap-emote__bar {
+  margin-top: 0.35rem;
+  height: 6px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.07);
+  overflow: hidden;
+}
+
+.recap-emote__bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #22d3ee, #a78bfa);
+}
+
+.recap-recent {
+  margin: 1.5rem 0;
+  max-width: 48rem;
+}
+
+.recap-table-wrap {
+  margin-top: 0.65rem;
+  border: 1px solid rgb(255 255 255 / 0.08);
+  border-radius: 0.55rem;
+  overflow: hidden;
+}
+
+.recap-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  color: #d1d1db;
+}
+
+.recap-table th,
+.recap-table td {
+  padding: 0.6rem 0.75rem;
+  text-align: left;
+  border-bottom: 1px solid rgb(255 255 255 / 0.07);
+}
+
+.recap-table th {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #a1a1aa;
+  background: rgb(255 255 255 / 0.03);
+}
+
+.recap-table th:nth-child(3),
+.recap-table th:nth-child(4),
+.recap-table td:nth-child(3),
+.recap-table td:nth-child(4) {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.recap-table tr:last-child td {
+  border-bottom: none;
+}
+
+.recap-table tr.recap-recent__featured {
+  background: rgb(167 139 250 / 0.07);
+}
+
+.recap-recent__badge {
+  display: inline-block;
+  margin-left: 0.4rem;
+  padding: 0.08rem 0.42rem;
+  border-radius: 999px;
+  background: rgb(167 139 250 / 0.2);
+  color: #ddd6fe;
+  font-size: 0.7rem;
+  font-weight: 650;
+  vertical-align: middle;
+}
+
+.recap-recent__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 36px;
+}
+
+.recap-crosslink {
+  margin: 1.25rem 0;
+  padding: 0.7rem 0.9rem;
+  border-radius: 0.5rem;
+  border: 1px solid rgb(167 139 250 / 0.28);
+  background: rgb(167 139 250 / 0.06);
+  max-width: 48rem !important;
+}
+
+[data-recap-summary] ul:not(.recap-emotes) li a {
+  display: inline-block;
+  padding-block: 0.35rem;
+}
+
+.recap-footer-links {
+  margin-top: 1.75rem;
+  padding-top: 1rem;
+  border-top: 1px solid rgb(255 255 255 / 0.08);
+  max-width: 48rem !important;
+  line-height: 2;
+}
+
+@media (max-width: 639px) {
+  .channel-stats-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem 0.9rem;
+  }
+  .recap-hero {
+    align-items: flex-start;
+  }
+  .recap-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .recap-replay-btn {
+    width: 100%;
+  }
+  .recap-chart__scale {
+    margin-left: 0;
+    width: 100%;
+  }
+  .recap-table-wrap {
+    border: none;
+    border-radius: 0;
+    overflow: visible;
+  }
+  .recap-table,
+  .recap-table tbody,
+  .recap-table tr,
+  .recap-table td {
+    display: block;
+    width: 100%;
+  }
+  .recap-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  .recap-table tr {
+    margin-bottom: 0.65rem;
+    padding: 0.65rem 0.75rem;
+    border: 1px solid rgb(255 255 255 / 0.09);
+    border-radius: 0.55rem;
+    background: rgb(255 255 255 / 0.02);
+  }
+  .recap-table tr.recap-recent__featured {
+    border-color: rgb(167 139 250 / 0.35);
+    background: rgb(167 139 250 / 0.08);
+  }
+  .recap-table tr:last-child {
+    margin-bottom: 0;
+  }
+  .recap-table td {
+    padding: 0.22rem 0;
+    border-bottom: none;
+    text-align: left !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+  }
+  .recap-table td:first-child {
+    padding-bottom: 0.35rem;
+    margin-bottom: 0.25rem;
+    border-bottom: 1px solid rgb(255 255 255 / 0.07);
+    font-weight: 600;
+  }
+  .recap-table td:not(:first-child)::before {
+    content: attr(data-label) ": ";
+    color: #a1a1aa;
+    font-weight: 500;
+  }
+  .recap-recent__link {
+    min-height: 44px;
+    width: 100%;
+  }
+  .recap-chart__table {
+    font-size: 0.74rem;
+  }
+  .recap-chart__table th,
+  .recap-chart__table td {
+    padding: 0.3rem 0.25rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-recap-summary] * {
+    scroll-behavior: auto !important;
+    transition: none !important;
+  }
+}
 
 /* The separators and the current crumb share the links' grey; `nav.` outranks `.muted`, which comes later.
    The size is set here too (the analytics stylesheet's `.muted` also gives 0.75rem), so the one line
