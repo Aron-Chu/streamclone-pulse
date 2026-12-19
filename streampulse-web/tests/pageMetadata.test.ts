@@ -42,7 +42,7 @@ describe('public page metadata', () => {
     })
   })
 
-  it.each(['xqc', 'ishowspeed', 'caedrel'])('indexes only the reviewed %s profile', login => {
+  it.each(['xqc', 'ishowspeed', 'caedrel', 'hasanabi', 'caseoh_', 'kaicenat'])('indexes only the reviewed %s profile', login => {
     const path = '/analytics/' + login
     expect(resolvePageMetadata(path)).toMatchObject({ canonicalPath: path, robots: 'index,follow' })
     expect(resolvePageMetadata(path, '?view=latest')).toMatchObject({ canonicalPath: path, robots: 'noindex,nofollow' })

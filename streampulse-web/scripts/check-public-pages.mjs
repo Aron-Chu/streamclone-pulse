@@ -42,10 +42,10 @@ const expected = [
   // The home page and the two guides in each other language (src/lib/localizedPageMetadata.ts).
   ['es.html', 'StreamPulse: estadísticas del chat de Twitch y mejores momentos', 'index,follow', 'https://streampulse.stream/es'],
   ['es/guides/twitch-vod-timestamps.html', 'Enlaces de VOD de Twitch con marca de tiempo: generador y guía — StreamPulse', 'index,follow', 'https://streampulse.stream/es/guides/twitch-vod-timestamps'],
-  ['es/guides/find-twitch-moments.html', 'Encuentra y guarda los momentos de Twitch en que reaccionó el chat — StreamPulse', 'index,follow', 'https://streampulse.stream/es/guides/find-twitch-moments'],
+  ['es/guides/find-twitch-moments.html', 'Cómo encontrar los mejores momentos de un VOD de Twitch — StreamPulse', 'index,follow', 'https://streampulse.stream/es/guides/find-twitch-moments'],
   ['pt-br.html', 'StreamPulse: estatísticas do chat da Twitch e melhores momentos', 'index,follow', 'https://streampulse.stream/pt-br'],
   ['pt-br/guides/twitch-vod-timestamps.html', 'Link de VOD da Twitch com tempo marcado: gerador e guia — StreamPulse', 'index,follow', 'https://streampulse.stream/pt-br/guides/twitch-vod-timestamps'],
-  ['pt-br/guides/find-twitch-moments.html', 'Encontre e salve os momentos da Twitch em que o chat reagiu — StreamPulse', 'index,follow', 'https://streampulse.stream/pt-br/guides/find-twitch-moments'],
+  ['pt-br/guides/find-twitch-moments.html', 'Como encontrar os melhores momentos de um VOD da Twitch — StreamPulse', 'index,follow', 'https://streampulse.stream/pt-br/guides/find-twitch-moments'],
   ['ja.html', 'StreamPulse：Twitchチャット統計と盛り上がりシーン', 'index,follow', 'https://streampulse.stream/ja'],
   ['ja/guides/twitch-vod-timestamps.html', 'Twitchアーカイブの時間指定リンク作成ツールとガイド — StreamPulse', 'index,follow', 'https://streampulse.stream/ja/guides/twitch-vod-timestamps'],
   ['ja/guides/find-twitch-moments.html', 'Twitchでチャットが盛り上がったシーンを見つけて保存する — StreamPulse', 'index,follow', 'https://streampulse.stream/ja/guides/find-twitch-moments'],
@@ -173,7 +173,7 @@ for (const [relativePath] of expected) {
   if (translatedFiles.has(relativePath) || !existsSync(join(dist, relativePath))) continue
   const html = readFileSync(join(dist, relativePath), 'utf8')
   if (!html.includes('<html lang="en">')) failures.push(`${relativePath}: <html lang> is not en`)
-  if (/hreflang=/.test(html)) failures.push(`${relativePath}: hreflang on a page with no other language`)
+  if (/hreflang\s*=/i.test(html)) failures.push(`${relativePath}: hreflang on a page with no other language`)
 }
 
 for (const relativePath of ['robots.txt', 'sitemap.xml', '_headers', '_redirects']) {
@@ -263,6 +263,23 @@ if (existsSync(join(dist, '_redirects'))) {
   const [wanted, unwanted] = momentsOn ? [ACCOUNT_HOME_RULES, ACCOUNT_SETTINGS_ALIASES] : [ACCOUNT_SETTINGS_ALIASES, ACCOUNT_HOME_RULES]
   for (const rule of wanted) if (!lines.includes(rule)) failures.push(`_redirects: missing ${rule} (${moments})`)
   for (const rule of unwanted) if (lines.includes(rule)) failures.push(`_redirects: ${rule} does not belong in a build with ${moments}`)
+}
+
+// Entry JS budget guard: reviewed-channel-stats HTML must stay out of the shared entry chunk
+// so adding reviewed creator profiles never bloats all public pages.
+const budgetPath = join(dist, 'public-entry-budget.json')
+if (!existsSync(budgetPath)) {
+  failures.push('public-entry-budget.json: missing')
+} else {
+  const budget = JSON.parse(readFileSync(budgetPath, 'utf8'))
+  if (budget.reviewedChannelStatsInEntry?.length) {
+    failures.push(`public-entry-budget.json: reviewed-channel-stats leaked into shared entry (${budget.reviewedChannelStatsInEntry.join(', ')})`)
+  }
+  // Baseline 48ee84ef total static entry JS was 105,228 B gzip across entry chunks; keep within +2 KB ceiling (107,228 B).
+  const MAX_ENTRY_GZIP_BYTES = 107_228
+  if (typeof budget.entryJavaScriptGzipBytes !== 'number' || budget.entryJavaScriptGzipBytes > MAX_ENTRY_GZIP_BYTES) {
+    failures.push(`public-entry-budget.json: shared entry JS gzip (${budget.entryJavaScriptGzipBytes} B) exceeds ${MAX_ENTRY_GZIP_BYTES} B budget`)
+  }
 }
 
 if (failures.length > 0) {

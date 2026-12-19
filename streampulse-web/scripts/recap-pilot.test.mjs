@@ -3,12 +3,14 @@ import assert from 'node:assert/strict'
 import { readFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname, resolve } from 'node:path'
-import { preparePilot, readBuildPilot, validatePilot, metadataForPage, writeRuntimeManifests, renderRecapSummary, renderRecapDocument, recapStructuredData, recapRedirects, sitemapWithRecaps, replayUrl, recapHeading, otherRecaps } from './recap-pilot.mjs'
+import { preparePilot, readBuildPilot, validatePilot, metadataForPage, writeRuntimeManifests, recapIndex, renderRecapSummary, renderRecapDocument, recapStructuredData, recapRedirects, sitemapWithRecaps, replayUrl, recapHeading, otherRecaps, selectCrosslink, placePinLevels, PIN_PLOT_WIDTHS, avatarInitials, shortDuration } from './recap-pilot.mjs'
 
 import { fixture } from './fixtures/recap-pilot.mjs'
 const now = new Date('2026-10-31T18:00:00Z')
 
 function validate(page) { return validatePilot({ schemaVersion: 1, pages: [page] }, { now })[0] }
+// A broadcast recap's reviewed words carry its message total and busiest minute (what /recaps reads).
+const RECAP_WORDS = 'Synthetic fixture: StreamPulse counted 4,000 chat messages in the minutes it measured. Chat peaked at 90 messages in one minute.'
 
 test('a reviewed channel sample links its measured broadcast and respects the window and review dates', () => {
   const { streamId, ...base } = fixture()
@@ -97,7 +99,9 @@ test('a build keeps its prepared state across the review window and the next bui
     const pages = readBuildPilot(dir)
     assert.deepEqual(pages.map(entry => [entry.path, entry.archived]), [[canonicalPath, false]])
     assert.equal(manifest('recap-page-list')[0].path, canonicalPath)
-    assert.equal(manifest('reviewed-channel-stats')[canonicalPath], renderRecapSummary(pages[0], pages))
+    const channelManifest = JSON.parse(readFileSync(join(dir, 'src', 'generated', 'reviewed-channel-stats', 'fixturechan.json'), 'utf8'))
+    assert.equal(channelManifest.path, canonicalPath)
+    assert.equal(channelManifest.html, renderRecapSummary(pages[0], pages))
     assert.ok(recapRedirects(redirectMarker, pages).includes(canonicalPath))
     assert.ok(sitemapWithRecaps('<urlset></urlset>', pages).includes(canonicalPath))
     assert.deepEqual(readBuildPilot(dir), pages)
@@ -106,8 +110,9 @@ test('a build keeps its prepared state across the review window and the next bui
     const nextBuild = readBuildPilot(dir)
     assert.deepEqual(nextBuild.map(entry => [entry.path, entry.archived]), [[canonicalPath, true]])
     assert.equal(manifest('recap-page-list')[0].path, canonicalPath)
-    assert.equal(manifest('reviewed-channel-stats')[canonicalPath], renderRecapSummary(nextBuild[0], nextBuild))
-    assert.match(manifest('reviewed-channel-stats')[canonicalPath], /Archived snapshot/)
+    const archivedManifest = JSON.parse(readFileSync(join(dir, 'src', 'generated', 'reviewed-channel-stats', 'fixturechan.json'), 'utf8'))
+    assert.equal(archivedManifest.html, renderRecapSummary(nextBuild[0], nextBuild))
+    assert.match(archivedManifest.html, /Archived snapshot/)
     assert.ok(recapRedirects(redirectMarker, nextBuild).includes(canonicalPath))
     assert.ok(sitemapWithRecaps('<urlset></urlset>', nextBuild).includes(canonicalPath))
   } finally {
@@ -249,11 +254,12 @@ test('runtime classification manifest contains paths and coarse categories only'
   const parent = resolve(tmpdir())
   const dir = mkdtempSync(join(parent, 'streampulse-recap-test-'))
   try {
-    writeRuntimeManifests(dir, [validate(fixture())])
+    writeRuntimeManifests(dir, [validate(fixture({ summary: RECAP_WORDS }))])
     const entries = JSON.parse(readFileSync(join(dir, 'src/generated/recap-page-paths.json'), 'utf8'))
     assert.deepEqual(entries, [{ path: '/analytics/fixturechan/123', category: 'stream_recap' }])
     const list = JSON.parse(readFileSync(join(dir, 'src/generated/recap-page-list.json'), 'utf8'))
-    assert.deepEqual(list, [{ path: '/analytics/fixturechan/123', heading: 'Fixture Channel reaction recap', description: 'A deliberately synthetic aggregate fixture for the recap tests.' }])
+    assert.deepEqual(list.map(({ path, heading, description }) => ({ path, heading, description })),
+      [{ path: '/analytics/fixturechan/123', heading: 'Fixture Channel reaction recap', description: 'A deliberately synthetic aggregate fixture for the recap tests.' }])
   } finally {
     if (dirname(resolve(dir)) !== parent || !resolve(dir).startsWith(join(parent, 'streampulse-recap-test-'))) throw new Error('Refusing unsafe test cleanup')
     rmSync(dir, { recursive: true })
@@ -272,4 +278,385 @@ test('recap dates read as a plain UTC day, with the exact time kept in the tag',
   assert.match(html, /Reviewed <time datetime="[^"]+">[A-Z][a-z]{2} \d{1,2}, \d{4}<\/time>\./)
   // No raw ISO stamp is left in the text a reader sees.
   assert.doesNotMatch(html.replace(/datetime="[^"]*"/g, ''), /\d{4}-\d{2}-\d{2}T/)
+})
+
+test('validates and renders optional channel profile enhancements (avatar, activity chart, emote shares, recent streams, cross-links)', () => {
+  const { streamId, ...base } = fixture()
+  const sample = {
+    streamId,
+    firstMinuteOffsetSeconds: 60,
+    messages: 4200,
+    peakPerMinute: 80,
+    totalEmoteUses: 5000,
+    peakViewers: 12500,
+    activityBins: [20, 35, 50, 80, 40, 30, 60, 75, 45, 25, 55, 70],
+    recentStreams: [
+      { streamId: '123', startedAt: '2026-10-30T12:00:00Z', durationSeconds: 7200, messages: 4200, peakViewers: 12500, game: 'Just Chatting' },
+    ],
+  }
+  const input = {
+    ...base,
+    kind: 'channel',
+    avatarUrl: 'https://static-cdn.jtvnw.net/jtv_user_pictures/abc123-profile_image-300x300.png',
+    channelSample: sample,
+    moments: base.moments.map((m, i) => i === 0 ? { ...m, topEmotes: [{ code: 'KEKW', count: 40 }] } : m),
+    topEmotes: [{ code: 'KEKW', count: 1000, provider: 'ffz' }, { code: 'LUL', count: 500, provider: 'twitch' }],
+    review: { ...base.review, sourceUrl: 'https://api.streampulse.stream/v1/portal/analytics/channels/fixturechan/live' },
+  }
+  const channelPage = validate(input)
+  const sameChannelRecap = validate(fixture({ streamId: '999', title: 'Fixture Channel Oct recap — StreamPulse', description: 'Same channel recap.', summary: 'Different summary for same channel recap.', review: { ...base.review, sourceUrl: 'https://api.streampulse.stream/v1/portal/analytics/streams/999/recap' } }))
+  const html = renderRecapSummary(channelPage, [channelPage, sameChannelRecap])
+  assert.match(html, /class="recap-avatar"/)
+  assert.match(html, /<svg class="recap-activity__svg"/)
+  assert.doesNotMatch(html, /<svg[^>]*>[\s\S]*?<text\b/)
+  assert.match(html, /20\.0%/)
+  assert.match(html, /out of 5,000 total measured emote uses/)
+  assert.match(html, /FFZ/)
+  assert.match(html, /Leading emotes in that minute: KEKW \(40\)/)
+  assert.match(html, /Recent tracked broadcasts/)
+  assert.match(html, /Earlier reviewed broadcast recap: <a href="\/analytics\/fixturechan\/999">Fixture Channel Oct recap<\/a>/)
+  // Same-channel crosslink must not be duplicated under More recaps.
+  assert.doesNotMatch(html, /<h2>More recaps<\/h2>/)
+  const ld = JSON.parse(recapStructuredData(channelPage))
+  assert.equal(ld.about['@type'], 'Person')
+  assert.equal(ld.about.sameAs, 'https://www.twitch.tv/fixturechan')
+  // Reject non-Twitch avatar host, out-of-range/all-zero activityBins, invalid totalEmoteUses, fractional counts, duplicate recentStreams, featured message mismatch, and impossible moment topEmotes.
+  assert.throws(() => validate({ ...input, avatarUrl: 'https://evil.example/a.png' }), /avatarUrl/)
+  assert.throws(() => validate({ ...input, channelSample: { ...sample, activityBins: [999, ...sample.activityBins.slice(1)] } }), /activityBins/)
+  assert.throws(() => validate({ ...input, channelSample: { ...sample, activityBins: Array(12).fill(0) } }), /activityBins maximum must equal/)
+  assert.throws(() => validate({ ...input, channelSample: { ...sample, activityBins: Array(12).fill(70) } }), /activityBins maximum must equal/)
+  assert.throws(() => validate({ ...input, channelSample: { ...sample, totalEmoteUses: 100 } }), /totalEmoteUses/)
+  assert.throws(() => validate({ ...input, channelSample: { ...sample, recentStreams: [sample.recentStreams[0], sample.recentStreams[0]] } }), /duplicate recentStreams/)
+  assert.throws(() => validate({ ...input, channelSample: { ...sample, recentStreams: [{ ...sample.recentStreams[0], messages: 4201 }] } }), /featured recentStreams message total/)
+  assert.throws(() => validate({ ...input, topEmotes: [{ code: 'KEKW', count: 10.5, provider: 'ffz' }] }), /safe integer/)
+  assert.throws(() => validate({ ...input, topEmotes: [{ code: 'KEKW', count: 100, provider: 'invalid' }] }), /unsupported emote provider/)
+  assert.throws(() => validate({ ...input, moments: base.moments.map((m, i) => i === 0 ? { ...m, emoteCount: 30, topEmotes: [{ code: 'KEKW', count: 40 }] } : m) }), /exceeds moment\.emoteCount/)
+  assert.throws(() => validate({ ...input, moments: base.moments.map((m, i) => i === 0 ? { ...m, chatCount: 12.5 } : m) }), /safe integer/)
+  // Archived channel omits recent broadcast timeline links.
+  const archived = validatePilot({ schemaVersion: 1, pages: [input] }, { now: new Date(input.review.expiresAt) })[0]
+  assert.doesNotMatch(renderRecapSummary(archived), /href="\/analytics\/fixturechan\/123"/)
+})
+
+test('chart pins stand on their true minute and labels that would touch move up a level, at every chart width', () => {
+  const labelCenter = (pct, width) => Math.min(width - 14, Math.max(14, (pct / 100) * width))
+  const cases = [
+    [{ rank: 1, pct: 12 }, { rank: 2, pct: 16 }, { rank: 3, pct: 70 }],
+    [{ rank: 1, pct: 0 }, { rank: 2, pct: 1 }, { rank: 3, pct: 2 }],
+    [{ rank: 1, pct: 100 }, { rank: 2, pct: 99 }, { rank: 3, pct: 50 }],
+    [{ rank: 1, pct: 30 }, { rank: 2, pct: 52 }, { rank: 3, pct: 74 }],
+  ]
+  for (const items of cases) {
+    for (const width of [PIN_PLOT_WIDTHS.narrow, PIN_PLOT_WIDTHS.wide]) {
+      const levels = placePinLevels(items, width)
+      assert.equal(levels.size, items.length)
+      for (const a of items) for (const b of items) {
+        if (a.rank >= b.rank || levels.get(a.rank) !== levels.get(b.rank)) continue
+        // 28px labels with a 6px gap: two labels on one level never touch.
+        assert.ok(Math.abs(labelCenter(a.pct, width) - labelCenter(b.pct, width)) >= 34, `${JSON.stringify(items)} at ${width}px`)
+      }
+    }
+  }
+  // Labels far apart share the bottom level; a close pair stacks.
+  assert.deepEqual([...placePinLevels(cases[0], PIN_PLOT_WIDTHS.narrow)].sort(), [[1, 0], [2, 1], [3, 0]])
+  assert.deepEqual([...placePinLevels(cases[3], PIN_PLOT_WIDTHS.wide).values()], [0, 0, 0])
+  // A pair far enough apart at the wide width still stacks at the narrow one.
+  const pair = [{ rank: 1, pct: 40 }, { rank: 2, pct: 50 }]
+  assert.equal(placePinLevels(pair, PIN_PLOT_WIDTHS.wide).get(2), 0)
+  assert.equal(placePinLevels(pair, PIN_PLOT_WIDTHS.narrow).get(2), 1)
+})
+
+test('the channel chart, its table and the top reaction read well on a phone', () => {
+  const { streamId, ...base } = fixture()
+  const page = validate({
+    ...base,
+    kind: 'channel',
+    avatarUrl: 'https://static-cdn.jtvnw.net/jtv_user_pictures/abc123-profile_image-300x300.png',
+    channelSample: { streamId, firstMinuteOffsetSeconds: 60, messages: 4200, peakPerMinute: 80, activityBins: [20, 35, 50, 80, 40, 30, 60, 75, 45, 25, 55, 70] },
+    review: { ...base.review, sourceUrl: 'https://api.streampulse.stream/v1/portal/analytics/channels/fixturechan/live' },
+  })
+  const html = renderRecapSummary(page, [page])
+  // Pins keep the moment's true position; the old evenly-spread markers are gone.
+  const pins = [...html.matchAll(/class="recap-chart__pin" style="--x:([\d.]+)%;--level:(\d+);--level-wide:(\d+)"/g)]
+  assert.equal(pins.length, 3)
+  assert.doesNotMatch(html, /recap-chart__marker/)
+  assert.match(html, /<div class="recap-chart__pins" aria-hidden="true" style="--levels:\d+;--levels-wide:\d+">/)
+  // Every pin has a real link in a row of its own, with a spoken name.
+  const jumps = [...html.matchAll(/<a class="recap-chart__jump" href="#moment-(\d+)" aria-label="Jump to reaction #(\d) at [^"]+ \(score \d+ of 100\)">/g)]
+  assert.deepEqual(jumps.map(match => match[2]), ['1', '2', '3'])
+  for (const [, offset] of jumps) assert.match(html, new RegExp(`id="moment-${offset}"`))
+  // The table has three columns: stream time with the UTC clock under it, the peak rate and which top-3 reaction falls there.
+  // The rate may wrap before "/min" on a phone, never inside a word.
+  assert.match(html, /<th scope="col">Stream time · UTC<\/th><th scope="col">Peak rate<\/th><th scope="col">Top 3<\/th>/)
+  assert.match(html, /<span class="recap-chart__cell-main">\d+:\d\d–\d+:\d\d<\/span><span class="recap-chart__cell-sub">\d\d:\d\d–\d\d:\d\d<\/span><\/td><td class="sc-tnum">[\d,]+<wbr>\/min<\/td>/)
+  // The replay button comes straight after the #1 reaction's time, before its counts and emotes.
+  const spotlight = html.match(/<section class="recap-spotlight"[\s\S]*?<\/section>/)[0]
+  const order = ['recap-spotlight__clock', 'recap-actions--primary', 'recap-spotlight__stats'].map(name => spotlight.indexOf(name))
+  assert.ok(order.every(index => index > 0) && order[0] < order[1] && order[1] < order[2], order.join(','))
+  assert.match(spotlight, /Watch on Twitch at /)
+  // The creator picture sits over initials, so a picture that does not load leaves the initials.
+  assert.match(html, /<span class="recap-avatar" aria-hidden="true"><span class="recap-avatar__initials">FC<\/span><img src="https:\/\/static-cdn\.jtvnw\.net\/[^"]+" alt="" width="48" height="48"/)
+  // The 48 px hero asks for Twitch's 150x150 rendition, not the 300x300 file the data names.
+  assert.match(html, /<img src="https:\/\/static-cdn\.jtvnw\.net\/jtv_user_pictures\/abc123-profile_image-150x150\.png"/)
+  assert.equal(avatarInitials('KaiCenat'), 'KA')
+  assert.equal(avatarInitials('caseoh_'), 'CA')
+  assert.equal(avatarInitials('Pirate Software'), 'PS')
+  assert.equal(avatarInitials('xqc'), 'XQ')
+  assert.equal(avatarInitials('x'), 'X')
+  assert.equal(avatarInitials(''), '·')
+})
+
+test('durations follow one convention: lengths round to the nearest minute, everywhere they are written', () => {
+  assert.equal(shortDuration(9871), '2h 45m')
+  assert.equal(shortDuration(9861), '2h 44m')
+  assert.equal(shortDuration(14751), '4h 6m')
+  assert.equal(shortDuration(1799), '30m')
+  const manifest = JSON.parse(readFileSync(new URL('../content/recap-pilot.json', import.meta.url), 'utf8'))
+  const channel = login => manifest.pages.find(page => page.kind === 'channel' && page.login === login)
+  // The reviewed descriptions name the Twitch archive's length.
+  for (const login of ['hasanabi', 'caseoh_', 'kaicenat']) {
+    const page = channel(login)
+    assert.match(page.coverage.description, new RegExp(`\\(${shortDuration(page.replay.durationSeconds)} Twitch archive\\)`), login)
+  }
+  // So do the Spanish (HasanAbi) and Portuguese (Kai Cenat) guides.
+  const guide = name => readFileSync(new URL(`../src/routes/public/localized/${name}.tsx`, import.meta.url), 'utf8')
+  assert.ok(guide('es').includes(`archivo de ${shortDuration(channel('hasanabi').replay.durationSeconds)})`))
+  assert.ok(guide('pt-br').includes(`arquivo de ${shortDuration(channel('kaicenat').replay.durationSeconds)})`))
+})
+
+test('a profile states only what it checked: unchecked lengths, absent per-moment emotes and ambiguous units stay off the page', () => {
+  const { streamId, ...base } = fixture()
+  const page = validate({
+    ...base, kind: 'channel',
+    channelSample: { streamId, firstMinuteOffsetSeconds: 60, messages: 4200, peakPerMinute: 80,
+      recentStreams: [
+        { streamId: '123', startedAt: '2026-10-30T12:00:00Z', durationSeconds: 7200, messages: 4200 },
+        // A recorded end that only closed when the next broadcast started: its length was never checked.
+        { streamId: '122', startedAt: '2026-10-28T12:00:00Z', durationSeconds: 86224, messages: 9000 },
+      ] },
+    review: { ...base.review, sourceUrl: 'https://api.streampulse.stream/v1/portal/analytics/channels/fixturechan/live' },
+  })
+  const html = renderRecapSummary(page)
+  assert.match(html, />Oct 30, 2026<\/time> · 2h 0m<\/a>/)
+  assert.match(html, />Oct 28, 2026<\/time><\/a>/)
+  assert.doesNotMatch(html, /23h 57m/)
+  assert.match(html, /not checked minute by minute/)
+  assert.match(html, />80\/min</)
+  assert.doesNotMatch(html, /\d\/m</)
+  // The per-moment emote note appears only where per-moment emotes are shown.
+  assert.doesNotMatch(html, /Per-moment leading emotes/)
+  const withMomentEmotes = validate({ ...fixture(), moments: fixture().moments.map((m, i) => i === 0 ? { ...m, topEmotes: [{ code: 'KEKW', count: 40 }] } : m) })
+  assert.match(renderRecapSummary(withMomentEmotes), /Per-moment leading emotes/)
+})
+
+test('selectCrosslink picks newest opposite-kind recap deterministically and deduplicates More recaps', () => {
+  const { streamId, ...base } = fixture()
+  const channelPage = validate({
+    ...base,
+    kind: 'channel',
+    channelSample: { streamId, firstMinuteOffsetSeconds: 60, messages: 4200, peakPerMinute: 80 },
+    review: { ...base.review, sourceUrl: 'https://api.streampulse.stream/v1/portal/analytics/channels/fixturechan/live' },
+  })
+  const olderRecap = validate(fixture({
+    streamId: '801', startedAt: '2026-10-20T12:00:00Z',
+    title: 'Fixture Channel Oct 20 recap — StreamPulse', description: 'Older recap.', summary: 'Older recap summary.',
+    review: { ...base.review, sourceUrl: 'https://api.streampulse.stream/v1/portal/analytics/streams/801/recap' },
+  }))
+  const newerRecap = validate(fixture({
+    streamId: '802', startedAt: '2026-10-28T12:00:00Z',
+    title: 'Fixture Channel Oct 28 recap — StreamPulse', description: 'Newer recap.', summary: 'Newer recap summary.',
+    review: { ...base.review, sourceUrl: 'https://api.streampulse.stream/v1/portal/analytics/streams/802/recap' },
+  }))
+  const pages = [channelPage, olderRecap, newerRecap]
+  assert.equal(selectCrosslink(channelPage, pages)?.path, '/analytics/fixturechan/802')
+  assert.equal(selectCrosslink(olderRecap, pages)?.path, '/analytics/fixturechan')
+  const html = renderRecapSummary(channelPage, pages)
+  assert.match(html, /Earlier reviewed broadcast recap: <a href="\/analytics\/fixturechan\/802">/)
+  // Older recap remains in More recaps; newer recap (already crosslinked) is not repeated.
+  assert.match(html, /<h2>More recaps<\/h2><ul><li><a href="\/analytics\/fixturechan\/801">/)
+  // A profile whose sample is older than the creator's newest reviewed recap calls that recap later, not earlier.
+  const laterRecap = validate(fixture({
+    streamId: '803', startedAt: '2026-10-31T00:00:00Z',
+    title: 'Fixture Channel Oct 31 recap — StreamPulse', description: 'Later recap.', summary: 'Later recap summary.',
+    review: { ...base.review, sourceUrl: 'https://api.streampulse.stream/v1/portal/analytics/streams/803/recap' },
+  }))
+  assert.match(renderRecapSummary(channelPage, [...pages, laterRecap]), /Later reviewed broadcast recap: <a href="\/analytics\/fixturechan\/803">/)
+  assert.doesNotMatch(html, /More recaps[\s\S]*\/analytics\/fixturechan\/802/)
+})
+
+// Clock tests run on a synthetic schedule whose dates never move, so they read the same in any year.
+// The production manifest is checked separately below, against its own dates.
+const T0 = Date.parse('2026-10-31T17:00:00Z')
+const at = hours => new Date(T0 + hours * 3600e3)
+const iso = hours => at(hours).toISOString()
+
+function schedulePage({ kind = 'stream', login = 'fixturechan', streamId = '123', reviewedAt = 0, reviewEnds, replayEnds }) {
+  const name = `${login}-${kind}-${streamId}`
+  const { streamId: _unused, ...base } = fixture()
+  return {
+    ...base,
+    kind, login, displayName: login,
+    ...(kind === 'stream' ? { streamId } : { channelSample: { streamId, firstMinuteOffsetSeconds: 60, messages: 4200, peakPerMinute: 80 } }),
+    title: `Schedule ${name} recap — StreamPulse`,
+    description: `Synthetic schedule page ${name} for the clock tests.`,
+    summary: `Synthetic schedule page ${name}: a reviewed summary that exists only for the clock tests.`,
+    review: { ...base.review, reviewedAt: iso(reviewedAt), expiresAt: iso(reviewEnds),
+      sourceUrl: kind === 'stream' ? `https://api.streampulse.stream/v1/portal/analytics/streams/${streamId}/recap` : `https://api.streampulse.stream/v1/portal/analytics/channels/${login}/live` },
+    replay: { ...base.replay, checkedAt: iso(reviewedAt), expiresAt: iso(replayEnds) },
+  }
+}
+
+// One creator with a profile and two reviewed broadcasts, plus a second creator, each on its own dates (hours after T0).
+const schedule = () => [
+  schedulePage({ kind: 'channel', reviewEnds: 720, replayEnds: 504 }),
+  schedulePage({ streamId: '123', reviewEnds: 48, replayEnds: 24 }),
+  schedulePage({ streamId: '124', reviewEnds: 240, replayEnds: 120 }),
+  schedulePage({ kind: 'channel', login: 'secondchan', streamId: '200', reviewEnds: 336, replayEnds: 168 }),
+]
+const states = (pages, hours) => Object.fromEntries(validatePilot({ schemaVersion: 1, pages }, { now: at(hours) })
+  .map(page => [page.path, page.archived ? 'archived' : page.replay ? 'replay' : 'no replay']))
+
+test('on a fixed synthetic clock each page changes state on its own dates and nowhere else', () => {
+  const A = '/analytics/fixturechan', B = '/analytics/fixturechan/123', C = '/analytics/fixturechan/124', D = '/analytics/secondchan'
+  // Before and after a replay check ends, after a review window ends, and long after hosted data is purged.
+  const expected = [
+    [0, { [A]: 'replay', [B]: 'replay', [C]: 'replay', [D]: 'replay' }],
+    [24, { [A]: 'replay', [B]: 'no replay', [C]: 'replay', [D]: 'replay' }],
+    [48, { [A]: 'replay', [B]: 'archived', [C]: 'replay', [D]: 'replay' }],
+    [120, { [A]: 'replay', [B]: 'archived', [C]: 'no replay', [D]: 'replay' }],
+    [168, { [A]: 'replay', [B]: 'archived', [C]: 'no replay', [D]: 'no replay' }],
+    [240, { [A]: 'replay', [B]: 'archived', [C]: 'archived', [D]: 'no replay' }],
+    // One profile expires; the other creator's profile and replay stay as they were.
+    [336, { [A]: 'replay', [B]: 'archived', [C]: 'archived', [D]: 'archived' }],
+    [504, { [A]: 'no replay', [B]: 'archived', [C]: 'archived', [D]: 'archived' }],
+    [720, { [A]: 'archived', [B]: 'archived', [C]: 'archived', [D]: 'archived' }],
+    [24 * 220, { [A]: 'archived', [B]: 'archived', [C]: 'archived', [D]: 'archived' }],
+  ]
+  for (const [hours, want] of expected) {
+    assert.deepEqual(states(schedule(), hours), want, `state at T0+${hours}h`)
+    // One millisecond earlier, every boundary above still shows the earlier state.
+    if (hours > 0 && hours <= 720) assert.notDeepEqual(states(schedule(), hours - 1 / 3600e3), want, `boundary at T0+${hours}h`)
+  }
+  for (const hours of [0, 24, 48, 240, 720, 24 * 220]) {
+    const pages = validatePilot({ schemaVersion: 1, pages: schedule() }, { now: at(hours) })
+    // Archives stay published and indexable, in the sitemap and the redirects, at every date.
+    assert.deepEqual(pages.map(page => sitemapWithRecaps('<urlset></urlset>', pages).includes(page.path)), pages.map(() => true))
+    for (const page of pages) {
+      const html = renderRecapSummary(page, pages)
+      assert.equal(metadataForPage(page).robots, 'index,follow')
+      assert.equal(/twitch\.tv\/videos\//.test(html), Boolean(page.replay), `${page.path} replay links at T0+${hours}h`)
+      assert.equal(/twitch\.tv\/videos\//.test(recapStructuredData(page)), Boolean(page.replay))
+      assert.equal(/Archived snapshot/.test(html), page.archived)
+      if (page.archived) assert.doesNotMatch(html, /Explore this broadcast/)
+    }
+  }
+})
+
+test('a review updated after the original test date, and a creator added later, leave the other pages alone', () => {
+  // The profile is reviewed again at T0+600h, before its first window (720h) ends.
+  const rereviewed = () => schedule().map(page => page.kind === 'channel' && page.login === 'fixturechan'
+    ? schedulePage({ kind: 'channel', reviewedAt: 600, reviewEnds: 1320, replayEnds: 1100 }) : page)
+  // A clock fixed before the new review rejects it as future-dated, which is why the clock tests use synthetic dates.
+  assert.throws(() => states(rereviewed(), 0), /review is future-dated/)
+  assert.equal(states(rereviewed(), 720)['/analytics/fixturechan'], 'replay')
+  assert.equal(states(rereviewed(), 1100)['/analytics/fixturechan'], 'no replay')
+  assert.equal(states(rereviewed(), 1320)['/analytics/fixturechan'], 'archived')
+  for (const hours of [720, 1320]) {
+    const { '/analytics/fixturechan': _a, ...others } = states(rereviewed(), hours)
+    const { '/analytics/fixturechan': _b, ...before } = states(schedule(), hours)
+    assert.deepEqual(others, before)
+  }
+
+  // A new eligible creator reviewed at T0+400h joins without changing anyone else's state.
+  const added = () => [...schedule(), schedulePage({ kind: 'channel', login: 'newchan', streamId: '300', reviewedAt: 400, reviewEnds: 1120, replayEnds: 904 })]
+  assert.throws(() => states(added(), 300), /review is future-dated/)
+  for (const hours of [400, 904, 1120]) {
+    const { '/analytics/newchan': fresh, ...others } = states(added(), hours)
+    assert.deepEqual(others, states(schedule(), hours))
+    assert.equal(fresh, hours < 904 ? 'replay' : hours < 1120 ? 'no replay' : 'archived')
+  }
+  const pages = validatePilot({ schemaVersion: 1, pages: added() }, { now: at(400) })
+  assert.ok(sitemapWithRecaps('<urlset></urlset>', pages).includes('/analytics/newchan'))
+  assert.ok(recapRedirects('# Reviewed recap pilot routes are inserted here at build time.\n', pages).includes('/analytics/newchan'))
+})
+
+test('the production manifest changes state on its own dates, whenever this test runs', () => {
+  const manifest = JSON.parse(readFileSync(new URL('../content/recap-pilot.json', import.meta.url), 'utf8'))
+  // Current time: the whole manifest validates now, and each page's state follows its own dates.
+  const nowMs = Date.now()
+  const current = validatePilot(manifest, { now: new Date(nowMs) })
+  for (const page of current) {
+    assert.equal(page.archived, Date.parse(page.review.expiresAt) <= nowMs, `${page.path} archived now`)
+    assert.equal(Boolean(page.replay), !page.archived && page.replay?.state === 'available' && Date.parse(page.replay.expiresAt) > nowMs)
+    assert.doesNotMatch(page.description, /verified replay/i)
+    assert.equal(metadataForPage(page).robots, 'index,follow')
+  }
+  // Each page alone, at its own boundaries. No fixed calendar date, so a re-review or a new page keeps this valid.
+  for (const entry of manifest.pages) {
+    const one = when => validatePilot({ schemaVersion: 1, pages: [entry] }, { now: new Date(when) })[0]
+    const reviewEnds = Date.parse(entry.review.expiresAt)
+    const replayEnds = entry.replay?.state === 'available' ? Date.parse(entry.replay.expiresAt) : null
+    const opened = Math.max(Date.parse(entry.review.reviewedAt), entry.replay?.checkedAt ? Date.parse(entry.replay.checkedAt) : 0)
+    const label = one(opened).path
+    if (opened < reviewEnds) {
+      const first = one(opened)
+      assert.equal(first.archived, false, `${label} is current when reviewed`)
+      assert.equal(Boolean(first.replay), replayEnds !== null && replayEnds > opened)
+      if (first.replay) assert.match(renderRecapSummary(first), /twitch\.tv\/videos\//)
+    }
+    if (replayEnds !== null && replayEnds > opened && replayEnds < reviewEnds) {
+      assert.ok(one(replayEnds - 1).replay, `${label} replay before its check ends`)
+      const lapsed = one(replayEnds)
+      assert.equal(lapsed.replay, null)
+      assert.equal(lapsed.archived, false)
+      assert.doesNotMatch(renderRecapSummary(lapsed), /twitch\.tv\/videos\//)
+    }
+    if (opened < reviewEnds) assert.equal(one(reviewEnds - 1).archived, false, `${label} current until its window ends`)
+    for (const when of [reviewEnds, reviewEnds + 400 * 86400e3]) {
+      const archived = one(when)
+      assert.equal(archived.archived, true, `${label} archived after its window`)
+      assert.equal(archived.replay, null)
+      assert.equal(metadataForPage(archived).robots, 'index,follow')
+      const html = renderRecapSummary(archived)
+      assert.match(html, /Archived snapshot/)
+      assert.doesNotMatch(html, /twitch\.tv\/videos\/|Explore this broadcast|class="recap-recent__link"/)
+    }
+  }
+})
+
+test('/recaps reads each page from the manifest: profiles from their sample, broadcast recaps from their reviewed words', () => {
+  const { streamId, ...base } = fixture()
+  const profile = { ...base, kind: 'channel', title: 'Fixture Channel stats — StreamPulse', description: 'Synthetic profile fixture.', summary: 'Synthetic profile summary.',
+    startedAt: '2026-10-31T08:00:00Z', durationSeconds: 7200,
+    channelSample: { streamId: '124', firstMinuteOffsetSeconds: 60, messages: 4200, peakPerMinute: 80, activityBins: Array.from({ length: 12 }, (_, index) => index === 5 ? 80 : 10) },
+    moments: [{ offsetSeconds: 300, score: 40 }, { offsetSeconds: 200, score: 72, chatCount: 70, topEmotes: [{ code: 'LUL', count: 9 }] }, { offsetSeconds: 400, score: 50 }],
+    review: { ...base.review, sourceUrl: 'https://api.streampulse.stream/v1/portal/analytics/channels/fixturechan/live' } }
+  const pages = validatePilot({ schemaVersion: 1, pages: [fixture({ summary: RECAP_WORDS, replay: undefined }), profile] }, { now })
+  const [first, second] = recapIndex(pages)
+  assert.equal(first.path, '/analytics/fixturechan')
+  assert.deepEqual([first.kind, first.messages, first.peakPerMinute, first.related], ['channel', 4200, 80, '/analytics/fixturechan/123'])
+  // The stream's own top three, highest score first.
+  assert.deepEqual(first.moments.map(moment => moment.score), [72, 50, 40])
+  assert.deepEqual(first.strip, { lengthSeconds: 7200, recordedSeconds: null, measuredFromSeconds: 60, measuredToSeconds: 60 + 70 * 60, gapsKept: true, bins: profile.channelSample.activityBins })
+  assert.deepEqual(first.replay, { url: 'https://www.twitch.tv/videos/456?t=195s', vodSeconds: 195, checkedAt: '2026-10-31T17:00:00Z', shiftSeconds: -5, topEmotes: [{ code: 'LUL', count: 9 }] })
+  assert.deepEqual([second.kind, second.messages, second.peakPerMinute, second.related, second.replay], ['stream', 4000, 90, '/analytics/fixturechan', undefined])
+  // A partial broadcast recap kept no gap positions, so its strip says so instead of drawing one solid stretch.
+  assert.equal(second.strip.gapsKept, false)
+  // Fails closed: a broadcast recap whose reviewed words lack either figure, or carry figures that cannot both be true.
+  assert.throws(() => recapIndex(validatePilot({ schemaVersion: 1, pages: [fixture()] }, { now })), /needs the message total/)
+  assert.throws(() => recapIndex(validatePilot({ schemaVersion: 1, pages: [fixture({ summary: 'Synthetic: 4,000 chat messages, no peak.' })] }, { now })), /needs the busiest minute/)
+  assert.throws(() => recapIndex(validatePilot({ schemaVersion: 1, pages: [fixture({ summary: 'Synthetic: 9,000 chat messages. Chat peaked at 90 messages in one minute.', nonMissingRollupMinutes: 70 })] }, { now })), /figures disagree/)
+  // The busiest minute written first is never read as the total, and two different totals fail closed.
+  const [peakFirst] = recapIndex(validatePilot({ schemaVersion: 1, pages: [fixture({ summary: 'Synthetic: chat peaked at 90 messages in one minute. StreamPulse counted 1,200 chat messages.' })] }, { now }))
+  assert.deepEqual([peakFirst.messages, peakFirst.peakPerMinute], [1200, 90])
+  assert.throws(() => recapIndex(validatePilot({ schemaVersion: 1, pages: [fixture({ summary: 'Synthetic: 1,200 chat messages, then 1,500 messages after a recount. Chat peaked at 90 messages in one minute.' })] }, { now })), /states more than one message total/)
+})
+
+test('the production manifest gives /recaps every figure it shows', () => {
+  const pages = validatePilot(JSON.parse(readFileSync(new URL('../content/recap-pilot.json', import.meta.url), 'utf8')), { now: new Date() })
+  const index = recapIndex(pages)
+  assert.equal(index.length, pages.length)
+  for (const entry of index) {
+    assert.ok(entry.messages > 0 && entry.peakPerMinute > 0 && entry.peakPerMinute <= entry.messages, entry.path)
+    assert.equal(entry.moments.length, 3, entry.path)
+  }
 })

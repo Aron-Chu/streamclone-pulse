@@ -30,6 +30,8 @@ export interface LocalizedSiteContent {
     tryLabel: string
     liveChannelLabel: (name: string, viewers: string) => string
     openHub: string
+    /** Optional quiet note beside the hero Hub CTA clarifying the web Hub is currently in English. */
+    openHubNote?: string
     desktopNote: string
     scrollCue: string
     demoTitle: string
@@ -78,9 +80,23 @@ export interface LocalizedSiteContent {
     /** Each item is a term in bold, then its text: a language that puts a space after the term ends the term with it. */
     data: { title: string; items: readonly { term: string; text: string }[] }
     review: { title: string; paragraphs: readonly string[] }
+    workedExample?: {
+      title: string
+      summary: string
+      uiPathLabel: string
+      uiPath: readonly string[]
+      steps: readonly ReactNode[]
+      note: string
+    }
     save: { title: string; paragraphs: readonly ReactNode[] }
     editor: { title: string; steps: readonly string[]; outro: string }
     questions: { title: string; items: readonly { question: string; answer: ReactNode }[] }
+    publicExamples?: {
+      title: string
+      intro: string
+      items: readonly { name: string; to: string; stat: string }[]
+      recapsLabel: string
+    }
     installGuide: string
     relatedLabel: string
     relatedTimestamps: string

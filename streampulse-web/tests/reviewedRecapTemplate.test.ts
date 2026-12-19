@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { keepPrerenderedRecapSummary } from '../src/ui/reviewedRecapTemplate'
+import { keepPrerenderedRecapSummary, prerenderedRecapNodes } from '../src/ui/reviewedRecapTemplate'
 
 function page(rootHtml: string, templateHtml: string | null, prerendered = true) {
   document.body.innerHTML = ''
@@ -44,5 +44,24 @@ describe('the reviewed recap summary, written once in the document (one h1)', ()
     const other = page('<article><h1>Help</h1></article>', null)
     expect(() => keepPrerenderedRecapSummary(other)).not.toThrow()
     expect(document.getElementById('reviewed-recap-summary')).toBeNull()
+  })
+})
+
+describe('the served summary nodes, held for the boot copy', () => {
+  it('holds the very nodes #root was served with, for that page only', () => {
+    const root = page('<article data-recap-summary><h1>Fixture recap</h1></article>', '')
+    const served = root.firstChild
+    keepPrerenderedRecapSummary(root)
+    expect(prerenderedRecapNodes('/analytics/fixturechan/123')).toEqual([served])
+    expect(prerenderedRecapNodes('/analytics/fixturechan/123')?.[0]).toBe(served)
+    expect(prerenderedRecapNodes('/analytics/otherchan')).toBeNull()
+  })
+
+  it('holds nothing when the summary was not taken from #root', () => {
+    keepPrerenderedRecapSummary(page('<article data-recap-summary><h1>Fixture recap</h1></article>', ''))
+    keepPrerenderedRecapSummary(page('<p>Something else</p>', '<article data-recap-summary><h1>Build copy</h1></article>'))
+    expect(prerenderedRecapNodes('/analytics/fixturechan/123')).toBeNull()
+    keepPrerenderedRecapSummary(page('<p>Loading</p>', '', false))
+    expect(prerenderedRecapNodes('/analytics/fixturechan/123')).toBeNull()
   })
 })

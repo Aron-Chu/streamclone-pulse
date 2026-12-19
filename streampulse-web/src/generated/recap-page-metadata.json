@@ -11,6 +11,18 @@
     "canonicalPath": "/analytics/caedrel/316184301521",
     "robots": "index,follow"
   },
+  "/analytics/caseoh_": {
+    "title": "CaseOh Twitch Chat Stats, Peaks and Top Emotes — StreamPulse",
+    "description": "Measured chat stats from CaseOh’s Dec 17, 2026 Twitch stream: 119,443 messages, 957 msgs/min peak, 247 measured minutes and top Twitch emotes.",
+    "canonicalPath": "/analytics/caseoh_",
+    "robots": "index,follow"
+  },
+  "/analytics/hasanabi": {
+    "title": "HasanAbi Twitch Chat Stats, Peaks and Top Emotes — StreamPulse",
+    "description": "Measured chat stats from HasanAbi’s Dec 16, 2026 Twitch stream: 109,149 messages, 787 msgs/min peak, 371 measured minutes and top emotes YEP, KEKW and hasL.",
+    "canonicalPath": "/analytics/hasanabi",
+    "robots": "index,follow"
+  },
   "/analytics/hasanabi/320795920348": {
     "title": "HasanAbi Twitch chat recap, Oct 17, 2026 — StreamPulse",
     "description": "Chat stats from HasanAbi's Oct 17, 2026 Twitch stream: 99,436 messages, a peak of 682 a minute, top emotes KEKW, hasL and YEP, and the three biggest reactions.",
@@ -21,6 +33,12 @@
     "title": "IShowSpeed Twitch Chat Stats, Peaks and Top Emotes — StreamPulse",
     "description": "Explore a measured stretch of IShowSpeed’s November 24 Twitch stream. Compare the busiest minute with the highest-ranked chat reactions and top emotes.",
     "canonicalPath": "/analytics/ishowspeed",
+    "robots": "index,follow"
+  },
+  "/analytics/kaicenat": {
+    "title": "Kai Cenat Twitch Chat Stats, Peaks and Top Emotes — StreamPulse",
+    "description": "Measured chat stats from Kai Cenat’s Dec 12, 2026 Twitch stream: 138,528 messages, 1,688 msgs/min peak, 148,487 peak viewers and top 7TV emotes.",
+    "canonicalPath": "/analytics/kaicenat",
     "robots": "index,follow"
   },
   "/analytics/piratesoftware": {

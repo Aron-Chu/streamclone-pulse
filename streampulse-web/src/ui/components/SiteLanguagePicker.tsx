@@ -83,7 +83,7 @@ export function SiteLanguagePicker() {
                 <Link
                   to={english ? localizedPath(code, english) : localizedPath(code, '/')}
                   className="language-picker__row"
-                  hrefLang={code}
+                  hrefLang={english ? code : undefined}
                   lang={code}
                   onClick={() => { dismissLanguageSuggestion(); close() }}
                 >
