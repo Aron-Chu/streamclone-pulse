@@ -10,6 +10,10 @@ API. scripts/recap-pilot.mjs validates the strict field allowlist, exact source
 identity, the duration and top-3 gate, honest coverage and review dates.
 It does not fetch data, recalculate scores, discover channels or admit collectors.
 
+For the Recaps directory, every entry without channelSample must provide
+broadcastStats.messages and broadcastStats.peakPerMinute from the same reviewed
+measurement. The build never extracts those figures from summary prose.
+
 The gate (owner decision 2026-11-05, "Top 3 per stream"):
 - The stream ran at least 60 minutes, or at least 30 of its minutes were measured.
 - Coverage is honestly complete or partial.

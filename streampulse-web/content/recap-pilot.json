@@ -5,6 +5,7 @@
       "kind": "stream",
       "login": "zackrawrr",
       "streamId": "319604372055",
+      "broadcastStats": { "messages": 101856, "peakPerMinute": 703 },
       "displayName": "zackrawrr",
       "game": "Just Chatting, World of Warcraft",
       "title": "Asmongold Twitch chat recap, Oct 17, 2026 — StreamPulse",
@@ -64,7 +65,7 @@
         "reviewedAt": "2026-11-05T18:37:57Z",
         "expiresAt": "2026-12-05T18:37:57Z",
         "sourceUrl": "https://api.streampulse.stream/v1/portal/analytics/streams/319604372055/recap",
-        "notes": "Claude checked this entry on 2026-11-05 (UTC) against the public portal API. /streams/319604372055/recap gave the duration, measured minutes, chat peak and moments. /streams/319604372055/summary gave the top emotes. /streams/319604372055/minutes showed chat measured right up to the recorded end, so the duration is not padded. The top 3 follow the portal's recap ranking, leaving out the opening and closing minutes. No replay was verified, so replay links stay off. Aron's review of the pull request is the publication gate."
+        "notes": "Claude checked this entry on 2026-11-05 (UTC) against the public portal API. /streams/319604372055/recap gave the duration, measured minutes, chat peak and moments. /streams/319604372055/summary gave the top emotes. /streams/319604372055/minutes showed chat measured right up to the recorded end, so the duration is not padded. The top 3 follow the portal's recap ranking, leaving out the opening and closing minutes. No replay was verified, so replay links stay off. Aron's review of the pull request is the publication gate. Directory totals transcribed from this reviewed summary on 2026-12-19 UTC. Display lengths rounded to the nearest minute. No measurement or review date changed."
       },
       "replay": {
         "state": "unavailable"
@@ -74,11 +75,12 @@
       "kind": "stream",
       "login": "hasanabi",
       "streamId": "320795920348",
+      "broadcastStats": { "messages": 99436, "peakPerMinute": 682 },
       "displayName": "HasanAbi",
       "game": "Just Chatting",
       "title": "HasanAbi Twitch chat recap, Oct 17, 2026 — StreamPulse",
       "description": "Chat stats from HasanAbi's Oct 17, 2026 Twitch stream: 99,436 messages, a peak of 682 a minute, top emotes KEKW, hasL and YEP, and the three biggest reactions.",
-      "summary": "HasanAbi streamed Just Chatting for 7 hours 42 minutes, starting October 17, 2026 at 18:12 UTC. StreamPulse counted 99,436 chat messages in the minutes it measured. Chat peaked at 682 messages in one minute, at 7:28:00 into the stream. The most-used emotes were KEKW (3,602 uses), hasL (3,390 uses) and YEP (2,266 uses). The biggest chat reaction came at 7:29:39 (score 61), then 2:32:39 (46) and 7:07:39 (44). Scores run from 0 to 100 and rank moments within this stream only.",
+      "summary": "HasanAbi streamed Just Chatting for 7 hours 43 minutes, starting October 17, 2026 at 18:12 UTC. StreamPulse counted 99,436 chat messages in the minutes it measured. Chat peaked at 682 messages in one minute, at 7:28:00 into the stream. The most-used emotes were KEKW (3,602 uses), hasL (3,390 uses) and YEP (2,266 uses). The biggest chat reaction came at 7:29:39 (score 61), then 2:32:39 (46) and 7:07:39 (44). Scores run from 0 to 100 and rank moments within this stream only.",
       "startedAt": "2026-10-17T18:12:21Z",
       "durationSeconds": 27757,
       "nonMissingRollupMinutes": 457,
@@ -133,7 +135,7 @@
         "reviewedAt": "2026-11-05T18:37:57Z",
         "expiresAt": "2026-12-05T18:37:57Z",
         "sourceUrl": "https://api.streampulse.stream/v1/portal/analytics/streams/320795920348/recap",
-        "notes": "Claude checked this entry on 2026-11-05 (UTC) against the public portal API. /streams/320795920348/recap gave the duration, measured minutes, chat peak and moments. /streams/320795920348/summary gave the top emotes. /streams/320795920348/minutes showed chat measured until 2 min before the recorded end, so the duration is not padded. The top 3 follow the portal's recap ranking, leaving out the opening and closing minutes. No replay was verified, so replay links stay off. Aron's review of the pull request is the publication gate."
+        "notes": "Claude checked this entry on 2026-11-05 (UTC) against the public portal API. /streams/320795920348/recap gave the duration, measured minutes, chat peak and moments. /streams/320795920348/summary gave the top emotes. /streams/320795920348/minutes showed chat measured until 2 min before the recorded end, so the duration is not padded. The top 3 follow the portal's recap ranking, leaving out the opening and closing minutes. No replay was verified, so replay links stay off. Aron's review of the pull request is the publication gate. Directory totals transcribed from this reviewed summary on 2026-12-19 UTC. Display lengths rounded to the nearest minute. No measurement or review date changed."
       },
       "replay": {
         "state": "unavailable"
@@ -143,11 +145,12 @@
       "kind": "stream",
       "login": "caedrel",
       "streamId": "316184301521",
+      "broadcastStats": { "messages": 199662, "peakPerMinute": 1284 },
       "displayName": "Caedrel",
       "game": "League of Legends, World of Warcraft",
       "title": "Caedrel: T1 vs BLG Worlds Semifinals Twitch chat recap — StreamPulse",
       "description": "Twitch chat during Caedrel's T1 vs BLG Worlds Semifinals stream, Nov 8, 2026: 199,662 messages, a 1,284-message peak minute and the top three reactions.",
-      "summary": "Caedrel's November 8, 2026 broadcast was titled T1 vs BLG Worlds Semifinals and covered League of Legends and World of Warcraft. The recorded broadcast lasted 8 hours 52 minutes, starting at 17:03 UTC. Across 533 measured minute rollups, StreamPulse counted 199,662 messages and 257,044 emote uses, including 241,008 from 7TV. LO led the measured emotes with 16,292 uses, followed by LOL (15,558) and HOLY (8,713). The highest-ranked interior reaction was at 5:03:03 (score 41): that minute had 511 messages and 3,591 emote uses, with WalterVibe leading the moment's emotes. The next reactions were at 8:31:03 (38), the minute after the measured chat peak of 1,284 messages, and 5:34:03 (37). Scores rank reactions within this broadcast; they do not identify what happened in the video. Replay alignment and availability have not been verified, so this page provides an aggregate archive summary with replay actions disabled.",
+      "summary": "Caedrel's November 8, 2026 broadcast was titled T1 vs BLG Worlds Semifinals and covered League of Legends and World of Warcraft. The recorded broadcast lasted 8 hours 53 minutes, starting at 17:03 UTC. Across 533 measured minute rollups, StreamPulse counted 199,662 messages and 257,044 emote uses, including 241,008 from 7TV. LO led the measured emotes with 16,292 uses, followed by LOL (15,558) and HOLY (8,713). The highest-ranked interior reaction was at 5:03:03 (score 41): that minute had 511 messages and 3,591 emote uses, with WalterVibe leading the moment's emotes. The next reactions were at 8:31:03 (38), the minute after the measured chat peak of 1,284 messages, and 5:34:03 (37). Scores rank reactions within this broadcast; they do not identify what happened in the video. Replay alignment and availability have not been verified, so this page provides an aggregate archive summary with replay actions disabled.",
       "startedAt": "2026-11-08T17:03:57Z",
       "durationSeconds": 31964,
       "nonMissingRollupMinutes": 533,
@@ -202,7 +205,7 @@
         "reviewedAt": "2026-12-04T07:43:00Z",
         "expiresAt": "2026-12-08T17:03:57Z",
         "sourceUrl": "https://api.streampulse.stream/v1/portal/analytics/streams/316184301521/recap",
-        "notes": "Claude re-checked this entry on 2026-12-04 UTC from sanitized public portal GETs: recap, summary and minutes. Identity, recorded duration, full coverage (533 of 533 minute buckets), message and emote totals, 7TV uses (241,008) and top emotes all agree with Codex's 2026-11-16 review. The 2026-11-16 moment counts were each moment's previous minute. They now come from the moment's own minute, as the recap API reports them: 5:03:03 is the 7TV spike minute with 3,591 emote uses, and the 1,284-message chat peak is the minute before the 8:31:03 moment. The final measured bucket is 19 seconds after the recorded end, within the existing 30-minute rule; no duration was shortened. The top three use pulse-core mergeRecapMoments, excluding opening and closing moments. The stream title (T1 vs BLG Worlds Semifinals) is the streamer's own. The VOD ID in metadata alone is insufficient verification: replay stays unavailable. Hosted live data is due to be purged about 2026-12-08, when the review window ends; the page then stays as an archived snapshot. Aron's PR review is the publication gate."
+        "notes": "Claude re-checked this entry on 2026-12-04 UTC from sanitized public portal GETs: recap, summary and minutes. Identity, recorded duration, full coverage (533 of 533 minute buckets), message and emote totals, 7TV uses (241,008) and top emotes all agree with Codex's 2026-11-16 review. The 2026-11-16 moment counts were each moment's previous minute. They now come from the moment's own minute, as the recap API reports them: 5:03:03 is the 7TV spike minute with 3,591 emote uses, and the 1,284-message chat peak is the minute before the 8:31:03 moment. The final measured bucket is 19 seconds after the recorded end, within the existing 30-minute rule; no duration was shortened. The top three use pulse-core mergeRecapMoments, excluding opening and closing moments. The stream title (T1 vs BLG Worlds Semifinals) is the streamer's own. The VOD ID in metadata alone is insufficient verification: replay stays unavailable. Hosted live data is due to be purged about 2026-12-08, when the review window ends; the page then stays as an archived snapshot. Aron's PR review is the publication gate. Directory totals transcribed from this reviewed summary on 2026-12-19 UTC. Display lengths rounded to the nearest minute. No measurement or review date changed."
       },
       "replay": {
         "state": "unavailable"

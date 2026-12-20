@@ -9,7 +9,7 @@ import { fixture } from './fixtures/recap-pilot.mjs'
 const now = new Date('2026-10-31T18:00:00Z')
 
 function validate(page) { return validatePilot({ schemaVersion: 1, pages: [page] }, { now })[0] }
-// A broadcast recap's reviewed words carry its message total and busiest minute (what /recaps reads).
+const broadcastStats = { messages: 4000, peakPerMinute: 90 }
 const RECAP_WORDS = 'Synthetic fixture: StreamPulse counted 4,000 chat messages in the minutes it measured. Chat peaked at 90 messages in one minute.'
 
 test('a reviewed channel sample links its measured broadcast and respects the window and review dates', () => {
@@ -254,7 +254,7 @@ test('runtime classification manifest contains paths and coarse categories only'
   const parent = resolve(tmpdir())
   const dir = mkdtempSync(join(parent, 'streampulse-recap-test-'))
   try {
-    writeRuntimeManifests(dir, [validate(fixture({ summary: RECAP_WORDS }))])
+    writeRuntimeManifests(dir, [validate(fixture({ broadcastStats, summary: RECAP_WORDS }))])
     const entries = JSON.parse(readFileSync(join(dir, 'src/generated/recap-page-paths.json'), 'utf8'))
     assert.deepEqual(entries, [{ path: '/analytics/fixturechan/123', category: 'stream_recap' }])
     const list = JSON.parse(readFileSync(join(dir, 'src/generated/recap-page-list.json'), 'utf8'))
@@ -314,6 +314,8 @@ test('validates and renders optional channel profile enhancements (avatar, activ
   assert.match(html, /FFZ/)
   assert.match(html, /Leading emotes in that minute: KEKW \(40\)/)
   assert.match(html, /Recent tracked broadcasts/)
+  const later = { ...sameChannelRecap, startedAt: '2026-11-01T12:00:00Z' }
+  assert.match(renderRecapSummary(channelPage, [channelPage, later]), /Later reviewed broadcast recap/)
   assert.match(html, /Earlier reviewed broadcast recap: <a href="\/analytics\/fixturechan\/999">Fixture Channel Oct recap<\/a>/)
   // Same-channel crosslink must not be duplicated under More recaps.
   assert.doesNotMatch(html, /<h2>More recaps<\/h2>/)
@@ -623,14 +625,14 @@ test('the production manifest changes state on its own dates, whenever this test
   }
 })
 
-test('/recaps reads each page from the manifest: profiles from their sample, broadcast recaps from their reviewed words', () => {
+test('/recaps reads each page from the manifest: profiles from their sample, broadcast recaps from explicit measurements', () => {
   const { streamId, ...base } = fixture()
   const profile = { ...base, kind: 'channel', title: 'Fixture Channel stats — StreamPulse', description: 'Synthetic profile fixture.', summary: 'Synthetic profile summary.',
     startedAt: '2026-10-31T08:00:00Z', durationSeconds: 7200,
     channelSample: { streamId: '124', firstMinuteOffsetSeconds: 60, messages: 4200, peakPerMinute: 80, activityBins: Array.from({ length: 12 }, (_, index) => index === 5 ? 80 : 10) },
     moments: [{ offsetSeconds: 300, score: 40 }, { offsetSeconds: 200, score: 72, chatCount: 70, topEmotes: [{ code: 'LUL', count: 9 }] }, { offsetSeconds: 400, score: 50 }],
     review: { ...base.review, sourceUrl: 'https://api.streampulse.stream/v1/portal/analytics/channels/fixturechan/live' } }
-  const pages = validatePilot({ schemaVersion: 1, pages: [fixture({ summary: RECAP_WORDS, replay: undefined }), profile] }, { now })
+  const pages = validatePilot({ schemaVersion: 1, pages: [fixture({ broadcastStats, summary: RECAP_WORDS, replay: undefined }), profile] }, { now })
   const [first, second] = recapIndex(pages)
   assert.equal(first.path, '/analytics/fixturechan')
   assert.deepEqual([first.kind, first.messages, first.peakPerMinute, first.related], ['channel', 4200, 80, '/analytics/fixturechan/123'])
@@ -641,14 +643,14 @@ test('/recaps reads each page from the manifest: profiles from their sample, bro
   assert.deepEqual([second.kind, second.messages, second.peakPerMinute, second.related, second.replay], ['stream', 4000, 90, '/analytics/fixturechan', undefined])
   // A partial broadcast recap kept no gap positions, so its strip says so instead of drawing one solid stretch.
   assert.equal(second.strip.gapsKept, false)
-  // Fails closed: a broadcast recap whose reviewed words lack either figure, or carry figures that cannot both be true.
-  assert.throws(() => recapIndex(validatePilot({ schemaVersion: 1, pages: [fixture()] }, { now })), /needs the message total/)
-  assert.throws(() => recapIndex(validatePilot({ schemaVersion: 1, pages: [fixture({ summary: 'Synthetic: 4,000 chat messages, no peak.' })] }, { now })), /needs the busiest minute/)
-  assert.throws(() => recapIndex(validatePilot({ schemaVersion: 1, pages: [fixture({ summary: 'Synthetic: 9,000 chat messages. Chat peaked at 90 messages in one minute.', nonMissingRollupMinutes: 70 })] }, { now })), /figures disagree/)
-  // The busiest minute written first is never read as the total, and two different totals fail closed.
-  const [peakFirst] = recapIndex(validatePilot({ schemaVersion: 1, pages: [fixture({ summary: 'Synthetic: chat peaked at 90 messages in one minute. StreamPulse counted 1,200 chat messages.' })] }, { now }))
+  assert.throws(() => validatePilot({ schemaVersion: 1, pages: [{ ...profile, broadcastStats }] }, { now }), /conflicting broadcast measurements/)
+  const index = overrides => recapIndex(validatePilot({ schemaVersion: 1, pages: [fixture(overrides)] }, { now }))
+  assert.throws(() => index({ summary: RECAP_WORDS }), /needs broadcastStats/)
+  assert.throws(() => index({ broadcastStats: { messages: 9000, peakPerMinute: 90 } }), /figures disagree/)
+  assert.throws(() => index({ broadcastStats: { messages: 100, peakPerMinute: 1.5 } }), /integer/)
+  const [peakFirst] = index({ summary: 'Chat peaked at 90 messages in one minute. There were 1,200 chat messages.',
+    broadcastStats: { messages: 1200, peakPerMinute: 90 } })
   assert.deepEqual([peakFirst.messages, peakFirst.peakPerMinute], [1200, 90])
-  assert.throws(() => recapIndex(validatePilot({ schemaVersion: 1, pages: [fixture({ summary: 'Synthetic: 1,200 chat messages, then 1,500 messages after a recount. Chat peaked at 90 messages in one minute.' })] }, { now })), /states more than one message total/)
 })
 
 test('the production manifest gives /recaps every figure it shows', () => {
@@ -658,5 +660,13 @@ test('the production manifest gives /recaps every figure it shows', () => {
   for (const entry of index) {
     assert.ok(entry.messages > 0 && entry.peakPerMinute > 0 && entry.peakPerMinute <= entry.messages, entry.path)
     assert.equal(entry.moments.length, 3, entry.path)
+  }
+  // The directory reads structured figures, so a wording edit cannot change them; this keeps the two
+  // from drifting apart: each broadcast's own reviewed words still state the figures /recaps shows.
+  for (const page of pages.filter(page => page.broadcastStats)) {
+    const words = `${page.description} ${page.summary}`
+    for (const figure of [page.broadcastStats.messages, page.broadcastStats.peakPerMinute]) {
+      assert.ok(words.includes(figure.toLocaleString('en-US')), `${page.path}: reviewed words do not state ${figure}`)
+    }
   }
 })

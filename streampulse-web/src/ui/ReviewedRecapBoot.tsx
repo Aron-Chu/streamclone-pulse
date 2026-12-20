@@ -2,7 +2,7 @@ import { createContext, useLayoutEffect, useRef, useState, type ReactNode } from
 import { useLocation } from 'react-router-dom'
 import reviewedMetadata from '../generated/recap-page-metadata.json'
 import { resolvePageMetadata } from '../lib/pageMetadata'
-import { prerenderedRecapNodes } from './reviewedRecapTemplate'
+import { placeServedNodes, prerenderedRecapNodes } from './reviewedRecapTemplate'
 
 export const PlacedInPage = createContext<(placed: boolean) => void>(() => {})
 
@@ -33,7 +33,7 @@ export function ServedSummary({ canonicalPath, html }: { canonicalPath: string; 
   const nodes = prerenderedRecapNodes(canonicalPath)
   const host = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    if (nodes && host.current) host.current.replaceChildren(...nodes)
+    if (nodes && host.current) placeServedNodes(host.current, nodes)
   }, [nodes])
   return nodes ? <div key="served" ref={host} /> : <div key="html" dangerouslySetInnerHTML={{ __html: html }} />
 }

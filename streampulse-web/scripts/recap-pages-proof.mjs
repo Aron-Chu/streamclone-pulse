@@ -23,8 +23,7 @@ symlinkSync(join(webRoot, 'node_modules'), join(localWeb, 'node_modules'), 'junc
 const now = new Date()
 const reviewedAt = new Date(now.getTime() - 60000).toISOString()
 const expiresAt = new Date(now.getTime() + 86400000).toISOString()
-// /recaps reads a broadcast's message total and busiest minute from its reviewed summary.
-const stream = fixture({ summary: 'Synthetic fixture: 4,000 chat messages; chat peaked at 90 messages in one minute. The audience used LUL most often across three measured chat reactions.' })
+const stream = fixture({ broadcastStats: { messages: 4000, peakPerMinute: 200 } })
 stream.review = { ...stream.review, reviewedAt, expiresAt }
 stream.replay = { ...stream.replay, checkedAt: reviewedAt, expiresAt }
 const channel = { ...structuredClone(stream), kind: 'channel', streamId: undefined,

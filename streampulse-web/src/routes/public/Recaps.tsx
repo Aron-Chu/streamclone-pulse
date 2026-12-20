@@ -60,21 +60,21 @@ function Strip({ recap }: { recap: RecapEntry }) {
       lastTick = left
       return <span key={moment.offsetSeconds} className={`recap-strip__tick${lowered ? ' recap-strip__tick--low' : ''}`} style={{ left: `${left}%` }}><b>{rank}</b></span>
     })
-  // Minutes are counted as the recap page counts them: a last partial minute is a minute.
-  const measured = gapsKept
-    ? `Measured ${clock(measuredFromSeconds)} to ${clock(measuredEnd)} of ${clock(end)}.`
-    : `${count(recap.measuredMinutes)} of ${count(Math.ceil(end / 60))} minutes measured; gap positions were not kept.`
-  const label = `${measured} Top reactions: ${recap.moments.map((moment, index) => `#${index + 1} at ${clock(moment.offsetSeconds)}`).join(', ')}.`
-  return <div className="recap-strip" role="img" aria-label={label}>
-    <div className="recap-strip__track">
-      {from > 0 && <span className="recap-strip__gap" style={{ left: 0, width: `${from}%` }} />}
-      <span className={`recap-strip__measured${bins ? ' recap-strip__measured--bins' : ''}`} style={{ left: `${from}%`, width: `${to - from}%` }}>
+  // Without kept gap positions the track stays neutral: one solid stretch would claim continuous coverage.
+  const note = gapsKept ? null : `${count(recap.measuredMinutes)} of ${count(Math.ceil(end / 60))} minutes measured. Gap positions unknown.`
+  const range = gapsKept ? `Measured ${clock(measuredFromSeconds)} to ${clock(measuredEnd)} of ${clock(end)}.` : `Broadcast length ${clock(end)}.`
+  const label = `${range} ${note ? note + ' ' : ''}Top reactions: ${recap.moments.map((moment, index) => `#${index + 1} at ${clock(moment.offsetSeconds)}`).join(', ')}.`
+  return <div className="recap-strip">
+    <div className="recap-strip__track" role="img" aria-label={label}>
+      {gapsKept && from > 0 && <span className="recap-strip__gap" style={{ left: 0, width: `${from}%` }} />}
+      {gapsKept && <span className={`recap-strip__measured${bins ? ' recap-strip__measured--bins' : ''}`} style={{ left: `${from}%`, width: `${to - from}%` }}>
         {bins?.map((bin, index) => <i key={index} style={{ height: `${Math.max(6, Math.round((bin / binPeak) * 100))}%` }} />)}
-      </span>
-      {measuredEnd < end && <span className="recap-strip__gap" style={{ left: `${to}%`, width: `${100 - to}%` }} />}
+      </span>}
+      {gapsKept && measuredEnd < end && <span className="recap-strip__gap" style={{ left: `${to}%`, width: `${100 - to}%` }} />}
       {ticks}
     </div>
     <div className="recap-strip__axis" aria-hidden="true"><span>0:00:00</span><span>{clock(end)}</span></div>
+    {note && <p className="recap-strip__note" aria-hidden="true">{note}</p>}
   </div>
 }
 
@@ -99,7 +99,6 @@ function Row({ recap }: { recap: RecapEntry }) {
     </div>
     <div className="recaps-row__strip">
       <Strip recap={recap} />
-      {!recap.strip.gapsKept && <p className="recap-strip__note">Gap positions were not kept in this snapshot.</p>}
     </div>
     <div className="recaps-row__chat">
       <span><b>{count(recap.messages)}</b> messages</span>
@@ -128,9 +127,9 @@ function WatchCard({ recap }: { recap: WatchableRecap }) {
     <Who recap={recap} sub={`Broadcast ${day(recap.startedAt)}`} />
     <p className="recaps-watch__time"><span className="recaps-watch__label">Stream time</span><span>{clock(top.offsetSeconds)}</span></p>
     {top.chatCount !== undefined && <p className="recaps-watch__stats">{count(top.chatCount)} messages{top.emoteCount !== undefined ? ` · ${count(top.emoteCount)} emote uses` : ''} in that minute</p>}
+    <a className="btn btn-primary recaps-watch__go" href={recap.replay.url} rel="noopener noreferrer">Watch {clock(recap.replay.vodSeconds)} on Twitch</a>
     {recap.replay.topEmotes.length > 0 && <p className="recaps-watch__small">Led by {recap.replay.topEmotes.map((emote, index) => <span key={emote.code}>{index ? ', ' : ''}<code>{emote.code}</code> {count(emote.count)}</span>)}</p>}
     <p className="recaps-watch__small">Ranked #1 of this broadcast’s reactions (score {top.score}/100)</p>
-    <a className="btn btn-primary recaps-watch__go" href={recap.replay.url} rel="noopener noreferrer">Watch {clock(recap.replay.vodSeconds)} on Twitch</a>
     <p className="recaps-watch__small">Replay checked {day(recap.replay.checkedAt)}{shift ? ` · time shifted ${shift > 0 ? '+' : '−'}${Math.abs(shift)}\u00a0s to match the VOD` : ''}</p>
   </li>
 }
@@ -153,7 +152,7 @@ export default function Recaps() {
   const legend = profiles.find(recap => recap.strip.bins) ?? recaps[0]
   return <PublicLayout><article className="panel public-document growth-guide recaps-page">
     <h1>Twitch chat recaps</h1>
-    <p className="recaps-lede">Reviewed snapshots of how Twitch chat reacted during one broadcast: its busiest minutes and top emotes. Recaps count messages; they never quote chat.</p>
+    <p className="recaps-lede">See when Twitch chat peaked and which emotes led each reaction.</p>
     {recaps.length === 0 ? <p>No reviewed recaps yet.</p> : <>
       <ul className="recaps-facts">
         <li><b>{recaps.length}</b> reviewed pages</li>
@@ -164,7 +163,7 @@ export default function Recaps() {
 
       {watch.length > 0 && <section className="recaps-block" aria-labelledby="recaps-watch">
         <div className="recaps-block__head"><h2 id="recaps-watch">Reactions you can still watch</h2>
-          <p>The top-ranked reaction from each recap whose Twitch replay passed its latest check. Twitch can remove or restrict a VOD at any time.</p></div>
+          <p>Twitch can remove or restrict a replay after we check it.</p></div>
         <ol className="recaps-watch">{watch.map(recap => <WatchCard key={recap.path} recap={recap} />)}</ol>
       </section>}
 
@@ -210,7 +209,7 @@ export default function Recaps() {
       <section className="recaps-block" aria-labelledby="recaps-method">
         <h2 id="recaps-method">How recaps are made</h2>
         <ul className="recaps-method">
-          <li>Each page covers one broadcast. Before publishing, its duration, measured minutes, message and emote totals and top three reactions were checked against StreamPulse’s minute measurements.</li>
+          <li>Each page covers one broadcast. We count messages without quoting chat. Before publishing, its duration, measured minutes, message and emote totals and top three reactions were checked against StreamPulse’s minute measurements.</li>
           <li>Replay links appear only after the Twitch VOD, its length and its time offset were checked. They reflect our last check. We remove expired checks at the next site update. Twitch may restrict a video sooner.</li>
           <li>Minutes without measurements are left out, not counted as quiet.</li>
           <li>StreamPulse publishes a small reviewed set, not a page for every tracked channel.</li>

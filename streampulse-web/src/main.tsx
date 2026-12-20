@@ -2,7 +2,7 @@
 // before any other module (Sentry, analytics, the router) is evaluated.
 import './lib/twitchCallbackBoot'
 import { StrictMode, useLayoutEffect } from 'react'
-import { createRoot } from 'react-dom/client'
+import { createRoot, hydrateRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { BrowserRouter, useLocation } from 'react-router-dom'
 import { AppRoutes, preloadOpeningPage } from './routes/index'
@@ -91,9 +91,13 @@ async function bootstrap() {
   const root = document.getElementById('root')
   if (!root) throw new Error('Missing #root')
   keepPrerenderedRecapSummary(root)
+  // Only the Recaps directory has matching server markup for the route boundary.
+  // Hydrate it in place so focused links, the open legend and the first paint survive startup.
+  const hydrateRecaps = window.location.pathname === '/recaps' && root.hasAttribute('data-prerendered') &&
+    root.querySelector('.recaps-page') !== null
   root.removeAttribute('data-prerendered')
 
-  createRoot(root).render(
+  const app = (
     <StrictMode>
       <PortalErrorBoundary>
         <QueryClientProvider client={queryClient}>
@@ -107,8 +111,10 @@ async function bootstrap() {
           </BrowserRouter>
         </QueryClientProvider>
       </PortalErrorBoundary>
-    </StrictMode>,
+    </StrictMode>
   )
+  if (hydrateRecaps) hydrateRoot(root, app)
+  else createRoot(root).render(app)
 }
 
 void bootstrap()
