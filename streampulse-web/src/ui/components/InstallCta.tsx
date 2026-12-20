@@ -3,6 +3,7 @@ import { DEFAULT_INSTALL_STORE, INSTALL_STORE_NAMES, detectInstallStore, install
 import { storeLinkPageForPath } from '../../lib/publicSiteConfig'
 import { capturePublicCta } from '../../lib/productAnalytics'
 import { useSiteChrome } from '../../lib/siteChrome'
+import { useBrowserReady } from '../hooks/useBrowserReady'
 
 export type InstallCtaProps = {
   className?: string
@@ -35,7 +36,9 @@ export function InstallCta({
     if (!fixedStore) setDetected(detectInstallStore())
   }, [fixedStore])
   const store = fixedStore ?? detected
-  const page = typeof window === 'undefined' ? 'home' : storeLinkPageForPath(window.location.pathname)
+  // The prerender writes 'home' for every page; a hydrated page keeps that until React has taken over.
+  const browserReady = useBrowserReady()
+  const page = browserReady ? storeLinkPageForPath(window.location.pathname) : 'home'
   const href = installStoreUrl(store, page)
   const name = INSTALL_STORE_NAMES[store]
   return (

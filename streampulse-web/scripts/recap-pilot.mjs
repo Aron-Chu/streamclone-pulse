@@ -269,6 +269,14 @@ export function recapIndex(pages) {
 export function writeRuntimeManifests(root, pages) {
   const dir = join(root, 'src', 'generated')
   const channelDir = join(dir, 'reviewed-channel-stats')
+  const json = value => `${JSON.stringify(value, null, 2)}\n`
+  // Work out every file before removing any, so a page that cannot be listed leaves the last good files in place.
+  const list = json(recapIndex(pages))
+  // One tiny JSON chunk per reviewed channel: loaded on demand during in-app navigation only.
+  const channelFiles = pages.filter(page => page.channelSample)
+    .map(page => [join(channelDir, `${page.login}.json`), json({ path: page.path, html: renderRecapSummary(page, pages) })])
+  const paths = json(pages.map(page => ({ path: page.path, category: page.kind === 'channel' ? 'channel_summary' : 'stream_recap' })))
+  const metadata = json(Object.fromEntries(pages.map(page => [page.path, metadataForPage(page)])))
   mkdirSync(channelDir, { recursive: true })
   // Remove legacy monolithic reviewed-channel-stats.json so it cannot re-enter the shared entry chunk.
   const legacyFile = join(dir, 'reviewed-channel-stats.json')
@@ -276,17 +284,10 @@ export function writeRuntimeManifests(root, pages) {
   for (const file of readdirSync(channelDir)) {
     if (file.endsWith('.json')) rmSync(join(channelDir, file))
   }
-  writeFileSync(join(dir, 'recap-page-list.json'), `${JSON.stringify(recapIndex(pages), null, 2)}\n`)
-  // One tiny JSON chunk per reviewed channel: loaded on demand during in-app navigation only.
-  for (const page of pages) {
-    if (!page.channelSample) continue
-    writeFileSync(
-      join(channelDir, `${page.login}.json`),
-      `${JSON.stringify({ path: page.path, html: renderRecapSummary(page, pages) }, null, 2)}\n`,
-    )
-  }
-  writeFileSync(join(dir, 'recap-page-paths.json'), `${JSON.stringify(pages.map(page => ({ path: page.path, category: page.kind === 'channel' ? 'channel_summary' : 'stream_recap' })), null, 2)}\n`)
-  writeFileSync(join(dir, 'recap-page-metadata.json'), `${JSON.stringify(Object.fromEntries(pages.map(page => [page.path, metadataForPage(page)])), null, 2)}\n`)
+  writeFileSync(join(dir, 'recap-page-list.json'), list)
+  for (const [file, body] of channelFiles) writeFileSync(file, body)
+  writeFileSync(join(dir, 'recap-page-paths.json'), paths)
+  writeFileSync(join(dir, 'recap-page-metadata.json'), metadata)
 }
 
 export function escapeHtml(value) {

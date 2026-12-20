@@ -266,6 +266,24 @@ test('runtime classification manifest contains paths and coarse categories only'
   }
 })
 
+test('a broadcast recap without figures fails before any generated file is replaced', () => {
+  const parent = resolve(tmpdir())
+  const dir = mkdtempSync(join(parent, 'streampulse-recap-test-'))
+  try {
+    writeRuntimeManifests(dir, [validate(fixture({ broadcastStats, summary: RECAP_WORDS }))])
+    const generated = join(dir, 'src/generated')
+    const kept = join(generated, 'reviewed-channel-stats/keptchannel.json')
+    writeFileSync(kept, '{"path":"/analytics/keptchannel"}\n')
+    const list = readFileSync(join(generated, 'recap-page-list.json'), 'utf8')
+    assert.throws(() => writeRuntimeManifests(dir, [validate(fixture({ summary: RECAP_WORDS }))]), /needs broadcastStats/)
+    assert.equal(readFileSync(kept, 'utf8'), '{"path":"/analytics/keptchannel"}\n')
+    assert.equal(readFileSync(join(generated, 'recap-page-list.json'), 'utf8'), list)
+  } finally {
+    if (dirname(resolve(dir)) !== parent || !resolve(dir).startsWith(join(parent, 'streampulse-recap-test-'))) throw new Error('Refusing unsafe test cleanup')
+    rmSync(dir, { recursive: true })
+  }
+})
+
 test('the production manifest has no synthetic review candidates', () => {
   const manifest = JSON.parse(readFileSync(new URL('../content/recap-pilot.json', import.meta.url), 'utf8'))
   assert.doesNotMatch(JSON.stringify(manifest), /fixturechan|Synthetic fixture/)
@@ -662,11 +680,35 @@ test('the production manifest gives /recaps every figure it shows', () => {
     assert.equal(entry.moments.length, 3, entry.path)
   }
   // The directory reads structured figures, so a wording edit cannot change them; this keeps the two
-  // from drifting apart: each broadcast's own reviewed words still state the figures /recaps shows.
+  // from drifting apart: each broadcast's own reviewed words still state the figures /recaps shows,
+  // and no field states a different total or peak.
   for (const page of pages.filter(page => page.broadcastStats)) {
-    const words = `${page.description} ${page.summary}`
-    for (const figure of [page.broadcastStats.messages, page.broadcastStats.peakPerMinute]) {
-      assert.ok(words.includes(figure.toLocaleString('en-US')), `${page.path}: reviewed words do not state ${figure}`)
+    const { messages, peakPerMinute } = page.broadcastStats
+    const stated = { totals: [], peaks: [] }
+    for (const field of ['description', 'summary']) {
+      const claims = chatClaims(page[field])
+      assert.deepEqual(claims.totals.filter(total => total !== messages), [], `${page.path}: ${field} states another message total`)
+      assert.deepEqual(claims.peaks.filter(peak => peak !== peakPerMinute), [], `${page.path}: ${field} states another busiest minute`)
+      stated.totals.push(...claims.totals)
+      stated.peaks.push(...claims.peaks)
     }
+    assert.ok(stated.totals.length > 0, `${page.path}: reviewed words do not state the message total`)
+    assert.ok(stated.peaks.length > 0, `${page.path}: reviewed words do not state the busiest minute`)
   }
+})
+
+// Whole claims, so "1,703" never passes for 703 and a moment's own minute count is not read as a total.
+const TOTAL_CLAIMS = [/StreamPulse counted ([\d,]+) (?:chat )?messages/g, /: ([\d,]+) messages,/g]
+const PEAK_CLAIMS = [/peak(?:ed)? (?:of|at) ([\d,]+) (?:messages )?(?:a|in one) minute/g, /\b([\d,]+)-message peak/g, /chat peak of ([\d,]+) messages/g]
+function chatClaims(words) {
+  const read = patterns => patterns.flatMap(pattern => [...words.matchAll(pattern)].map(match => Number(match[1].replaceAll(',', ''))))
+  return { totals: read(TOTAL_CLAIMS), peaks: read(PEAK_CLAIMS) }
+}
+
+test('the recap claim reader takes whole figures and sees a conflicting claim', () => {
+  assert.deepEqual(chatClaims(RECAP_WORDS), { totals: [4000], peaks: [90] })
+  assert.deepEqual(chatClaims('Chat stats: 101,856 messages, a peak of 1,703 a minute, a 1,284-message peak minute.'),
+    { totals: [101856], peaks: [1703, 1284] })
+  assert.deepEqual(chatClaims('That minute had 511 messages, the minute after the measured chat peak of 1,284 messages.'),
+    { totals: [], peaks: [1284] })
 })
