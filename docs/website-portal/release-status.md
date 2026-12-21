@@ -1,10 +1,9 @@
 # StreamPulse release status
 
-**0.3.1 is an unpublished extension candidate.** The extension manifests,
-package metadata and release notes agree. The notes remain unreleased
-with no date. Local unpacked verification does not authorize distribution.
-The latest public extension version is **0.3.0** for Chrome, Edge and Firefox.
-Earlier checkpoints below describe historical builds.
+**0.3.2 is an unpublished extension candidate.** The five performance fixes
+are based on the 0.3.1 store release. The packaging date must match the UTC
+tag date. Confirm each dashboard version and verify the live changelog before
+submission. Only use attested packages for distribution.
 
 November 16 source candidate: **0.2.8**, a Firefox desktop-only correction
 that retains Firefox 140 ESR support and includes the React build hardening.
@@ -54,9 +53,9 @@ historical provenance and are not rewritten.
 | Extension source version | `0.2.7` across the extension manifest, root package metadata, release manifests, and root lock metadata; notes unreleased until the packaging commit, owner acceptance and publication still pending |
 | Portal package version | `0.1.3`; this internal package version is independent of the CWS extension candidate |
 | Default chart range | **Full stream** (`defaultChartWindowMigratedToFullV3`); the old `60m` default is historical |
-| Content bundle budget | **Open** — see the bundle-budget gate; must pass before upload |
-| Store upload / tag / release artifacts | **Not claimed** — requires separate owner authorization |
-| Hosted migration `100000` + dark deploy | **Not claimed** — Stop Gate A only |
+| Content bundle budget | **Open** â€” see the bundle-budget gate; must pass before upload |
+| Store upload / tag / release artifacts | **Not claimed** â€” requires separate owner authorization |
+| Hosted migration `100000` + dark deploy | **Not claimed** â€” Stop Gate A only |
 
 This document does **not** claim repository merge completion of all hardening PRs,
 portal GA, Cloudflare Access apply, soak completion, capacity raise, or marketing blast readiness.

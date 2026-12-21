@@ -1,12 +1,9 @@
-# StreamPulse extension — Release policy
+# StreamPulse extension â€” Release policy
 
-**0.3.1 is an unpublished local candidate.** The manifests, package metadata
-and release notes agree on this version. The notes remain `unreleased` with
-no date. Store packaging requires a separately approved release. Never
-upload an unpacked build or CI probe.
-
-The latest public version is **0.3.0** on Chrome, Edge and Firefox.
-The following 0.2.x checkpoints are historical.
+**0.3.2 is an unpublished extension candidate.** The five performance fixes
+are based on the 0.3.1 store release. The packaging date must match the UTC
+tag date. Confirm each dashboard version and verify the live changelog before
+submission. Only use attested packages for distribution.
 
 November 16 source candidate: **0.2.8**, a Firefox desktop-only correction
 that retains Firefox 140 ESR support and includes the React build hardening.
@@ -34,7 +31,7 @@ Canonical release process for store packages and the public portal. Companion:
 
 ---
 
-## Manifest targets (RPR-2 / R18 — landed; upload still RPR-9)
+## Manifest targets (RPR-2 / R18 â€” landed; upload still RPR-9)
 
 | Target | Localhost hosts | Purpose |
 |--------|-----------------|---------|
@@ -67,7 +64,7 @@ working-tree changes cannot be submitted under that same version.
 last tag is `v0.1.3`, `origin/master` reads `0.1.3`, and the local branch head
 reads `0.2.0`), and no attested 0.2.x artifact exists. The local
 `streampulse-extension-cws-0.2.1.zip` was built on 2026-09-21 from a dirty
-working tree (its embedded build id ends in `-dirty-…`), after the listing
+working tree (its embedded build id ends in `-dirty-â€¦`), after the listing
 update, and its size (314,509 bytes) does not match the listing's reported
 269 KiB, so it is not evidence of what the Store serves. Do not describe any
 commit or ZIP as the published 0.2.1 unless the publisher dashboard package is
@@ -83,19 +80,19 @@ The default chart range is **Full stream**
 (`DEFAULT_DEFAULT_CHART_WINDOW = 'full'`, migration key
 `defaultChartWindowMigratedToFullV3`). The earlier `60m` default and its
 migration are historical and no longer describe shipped behaviour.
-**Candidate acceptance: pending** — local closure WIP only; no store upload, tag, or hosted migrate in this pass.
+**Candidate acceptance: pending** â€” local closure WIP only; no store upload, tag, or hosted migrate in this pass.
 
 The prior `0.1.3` reliability candidate was never uploaded. Its status record in
 [`v0.1.3-reliability-status.md`](./v0.1.3-reliability-status.md) and the
 `docs/evidence/` files remain historical provenance and are not rewritten.
 
-**Do not upload attested `v0.1.2` / `v0.1.2-store` ZIPs** — they remain immutable
+**Do not upload attested `v0.1.2` / `v0.1.2-store` ZIPs** â€” they remain immutable
 evidence only and include known player-jump defects. Never upload the older
-unattested draft `49bf0a9e…` ZIP either.
+unattested draft `49bf0a9eâ€¦` ZIP either.
 
 Historical 0.1.2 assurance pointers (attested but unshipped):
-- Store packaging tip `v0.1.2-store` → `96f0f3d19e88df15c9abc72edb69d69409e6f919`
-- Immutable RC freeze `v0.1.2` → `2031f9c9f726c13b6351273d0975bb130b16910a`
+- Store packaging tip `v0.1.2-store` â†’ `96f0f3d19e88df15c9abc72edb69d69409e6f919`
+- Immutable RC freeze `v0.1.2` â†’ `2031f9c9f726c13b6351273d0975bb130b16910a`
 - Evidence: `docs/evidence/RPR-9-0.1.2-assurance-20260726.md`,
   `docs/evidence/CWS-screenshot-provenance-v0.1.2.md`
 

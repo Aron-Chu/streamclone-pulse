@@ -16,7 +16,7 @@ import { openTwitchChannel, openTwitchVod } from '../helpers/mockTwitch.ts'
 
 /** UX-1 / LIFE-1: a failed load ends in the outage card with Try now, never an endless loader. */
 async function assertOutageCardWithRetry(page: Page): Promise<void> {
-  await expect.poll(() => pulseShadowText(page)).toContain('StreamPulse isn’t answering')
+  await expect.poll(() => pulseShadowText(page)).toContain('StreamPulse isnâ€™t answering')
   const text = await pulseShadowText(page)
   expect(text).not.toContain('Loading Pulse')
   // Hosted viewers get viewer copy: no stack question, no API URL, no raw code.
@@ -28,7 +28,7 @@ async function assertOutageCardWithRetry(page: Page): Promise<void> {
 async function assertReplayStatusWithoutOutage(page: Page, statusCopy: string): Promise<void> {
   await assertPulseShadowContains(page, new RegExp(statusCopy))
   const text = await pulseShadowText(page)
-  expect(text).not.toContain('StreamPulse isn’t answering')
+  expect(text).not.toContain('StreamPulse isnâ€™t answering')
   expect(text).not.toContain('stack running')
   expect(text).not.toContain('Loading Pulse')
   const headerPill = page.locator('#streamclone-pulse-root header.pulse-personal-banner h2 + span')
@@ -46,7 +46,7 @@ function parseClock(value: string): number {
 }
 
 function readRailWindow(value: string | null): { start: number; end: number } | null {
-  const match = value?.match(/Viewing minutes\s+([0-9:]+)\s*[–-]\s*([0-9:]+)\s+of/)
+  const match = value?.match(/Viewing minutes\s+([0-9:]+)\s*[â€“-]\s*([0-9:]+)\s+of/)
   if (!match) return null
   return { start: parseClock(match[1]), end: parseClock(match[2]) }
 }
@@ -129,7 +129,7 @@ test.describe('extension mocked states', () => {
     // Pulse still opens on a click, to one card that says why, with the way back.
     await pulseTab.click()
     await expect(pulseTab).toHaveAttribute('aria-selected', 'true')
-    await assertPulseShadowContains(extension.page, /Not charted\s*StreamPulse only charts Twitch’s busiest channels\./)
+    await assertPulseShadowContains(extension.page, /Not charted\s*StreamPulse only charts Twitchâ€™s busiest channels\./)
     await extension.page.getByRole('button', { name: 'Back to chat', exact: true }).click()
     await expect(chatTab).toHaveAttribute('aria-selected', 'true')
     await expect(panel).toBeHidden()
@@ -385,8 +385,8 @@ test.describe('extension mocked states', () => {
     await expect(hostPage.getByRole('navigation', { name: 'Settings sections' })).toBeVisible()
     await expect(hostTabs.locator('[aria-selected="true"]')).toHaveCount(1)
     await expect(hostTabs.getByRole('tab', { name: 'Updates & help', exact: true })).toHaveAttribute('aria-selected', 'true')
-    await expect(hostPage.locator('.pulse-changelog-release')).toHaveCount(8)
-    await expect(hostPage.locator('.pulse-changelog-release .pulse-changelog-version')).toHaveText(['v0.3.1', 'v0.3.0', 'v0.2.8', 'v0.2.7', 'v0.2.6', 'v0.2.1', 'v0.1.1', 'v0.1.0'])
+    await expect(hostPage.locator('.pulse-changelog-release')).toHaveCount(9)
+    await expect(hostPage.locator('.pulse-changelog-release .pulse-changelog-version')).toHaveText(['v0.3.2', 'v0.3.1', 'v0.3.0', 'v0.2.8', 'v0.2.7', 'v0.2.6', 'v0.2.1', 'v0.1.1', 'v0.1.0'])
     // The installed version shows once, on the version card: none in the bar, none in What's new.
     await expect(hostPage.locator('[data-sw-row="version"]')).toHaveCount(1)
     await expect(hostPage.locator('[data-sw-row="version"] strong')).toHaveText(/^StreamPulse \d/)
@@ -671,29 +671,33 @@ test.describe('extension mocked states', () => {
     await expect(section('Updates & help')).toBeVisible()
     await expect(workspace.getByRole('tabpanel')).toHaveCount(1)
     const releases = workspace.locator('.pulse-changelog-release')
-    await expect(releases).toHaveCount(8)
-    await expect(releases.locator('.pulse-changelog-version')).toHaveText(['v0.3.1', 'v0.3.0', 'v0.2.8', 'v0.2.7', 'v0.2.6', 'v0.2.1', 'v0.1.1', 'v0.1.0'])
+    await expect(releases).toHaveCount(9)
+    await expect(releases.locator('.pulse-changelog-version')).toHaveText(['v0.3.2', 'v0.3.1', 'v0.3.0', 'v0.2.8', 'v0.2.7', 'v0.2.6', 'v0.2.1', 'v0.1.1', 'v0.1.0'])
     const latestRelease = releases.nth(0)
     const olderRelease = releases.filter({ hasText: 'v0.2.8' })
     // What's new leads with this version's three highlights, above every release note.
     const whatsNew = workspace.locator('[data-sw-row="whatsNew"]')
     await expect(whatsNew).toBeVisible()
     await expect(whatsNew.locator('li')).toHaveCount(3)
-    for (let index = 0; index < 8; index += 1) await expect(releases.nth(index)).toHaveAttribute('data-changelog-open', 'false')
+    for (let index = 0; index < 9; index += 1) await expect(releases.nth(index)).toHaveAttribute('data-changelog-open', 'false')
     expect((await whatsNew.boundingBox())!.y).toBeLessThan((await latestRelease.boundingBox())!.y)
     // A release's notes unfold from its own row.
     // New, Improved and Fixed fold; Changed and Known limitations stay open.
     await latestRelease.locator('.pulse-changelog-toggle').click()
     await expect(latestRelease).toHaveAttribute('data-changelog-open', 'true')
     await expect(olderRelease).toHaveAttribute('data-changelog-open', 'false')
-    const groups = latestRelease.locator('details.pulse-changelog-category')
+    await expect(latestRelease.locator('details.pulse-changelog-category summary h3')).toHaveText(['Improved', 'Known limitations'])
+    // The previous release exercises all five categories, including a fixed item.
+    const fullRelease = releases.filter({ hasText: 'v0.3.1' })
+    await fullRelease.locator('.pulse-changelog-toggle').click()
+    const groups = fullRelease.locator('details.pulse-changelog-category')
     await expect(groups.locator('summary h3')).toHaveText(['New', 'Changed', 'Improved', 'Fixed', 'Known limitations'])
     expect(await groups.evaluateAll(details => details.map(group => (group as HTMLDetailsElement).open))).toEqual([false, true, false, false, true])
-    await expect(latestRelease.locator('[data-release-category="fixed"] .pulse-changelog-count')).toHaveText('1')
-    await latestRelease.locator('[data-release-category="fixed"] summary').click()
-    await expect(latestRelease.locator('[data-release-category="fixed"] li').first()).toBeVisible()
-    await latestRelease.locator('[data-release-category="fixed"] summary').click()
-    await expect(latestRelease.locator('[data-release-category="fixed"] li').first()).toBeHidden()
+    await expect(fullRelease.locator('[data-release-category="fixed"] .pulse-changelog-count')).toHaveText('1')
+    await fullRelease.locator('[data-release-category="fixed"] summary').click()
+    await expect(fullRelease.locator('[data-release-category="fixed"] li').first()).toBeVisible()
+    await fullRelease.locator('[data-release-category="fixed"] summary').click()
+    await expect(fullRelease.locator('[data-release-category="fixed"] li').first()).toBeHidden()
     const olderToggle = olderRelease.getByRole('button')
     await expect(olderToggle).toHaveAttribute('aria-expanded', 'false')
     const olderReveal = olderRelease.locator('.pulse-changelog-reveal')
