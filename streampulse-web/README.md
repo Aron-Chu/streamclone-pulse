@@ -14,7 +14,7 @@ npm run dev:local        # explicit local StreamPulse backend at http://localhos
 npm run typecheck && npm test && npm run build
 ```
 
-**Node:** portal CI uses **Node 22 LTS** (`engines.node`). Local Node 20+ is usually fine; prefer 22 to match CI.
+**Node:** portal CI uses **Node 22 LTS** (`engines.node`). Use Node 22.12 or later in the 22.x line, or Node 24.x. The portal test and deployment tools require these versions.
 
 ## API targeting
 

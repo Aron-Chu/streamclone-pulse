@@ -6,10 +6,11 @@ import { useSiteChrome } from '../../lib/siteChrome'
 import { useBrowserReady } from '../hooks/useBrowserReady'
 
 // Keep each locale's punctuation and word order around real links, including in the prerender.
-export function DesktopInstallLinks({ children }: {
+export function DesktopInstallLinks({ children, className = 'sl-hero__desk' }: {
+  className?: string
   children: (chrome: ReactNode, edge: ReactNode, firefox: ReactNode) => ReactNode
 }) {
-  return <p className="sl-hero__desk">{children(
+  return <p className={className}>{children(
     <InstallCta store="chrome" label="name" data-cta="chrome-install-link" />,
     <InstallCta store="edge" label="name" data-cta="edge-install-link" />,
     <InstallCta store="firefox" label="name" data-cta="firefox-install-link" />,

@@ -87,13 +87,15 @@ describe('landing page', () => {
     // Also in the works, right after the demo (board demos-1dec, ★ A; it replaced BrainChat's card, ★ B1 11-22). The
     // Fastest chats band is gone (debloat board 11-24): the hero leads straight to the demo.
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
-      expect.stringMatching(/see it beside twitch chat/i),
+      expect.stringMatching(/how do i see chat activity while watching twitch/i),
       'Also in the works',
       'Twitch chat stats by streamer',
       'What is StreamPulse?',
       'Guides',
     ])
-    const demo = within(screen.getByRole('region', { name: 'See it beside Twitch chat' }))
+    const demo = within(screen.getByRole('region', { name: 'How do I see chat activity while watching Twitch?' }))
+    expect(demo.getByText(/select Pulse beside Chat/)).toBeTruthy()
+    expect(demo.getByRole('link', { name: 'How to read the chart' }).getAttribute('href')).toBe('/guides/find-twitch-moments#data-details')
     expect(demo.getByText(/1:37:00 in this sample replay/)).toBeTruthy()
     expect(demo.getByRole('link', { name: 'Find highlights in a Twitch VOD' }).getAttribute('href')).toBe('/guides/find-twitch-moments#review-moment')
     const guides = within(screen.getByRole('navigation', { name: 'Guides' }))

@@ -102,8 +102,8 @@ export function StreamerChatStats({ browse = true, live }: { browse?: boolean; l
         <div>
           <h2 id="streamer-chat-stats-title">Twitch chat stats by streamer</h2>
           <p className="streamer-chat-stats__intro">
-            Find chat activity, top emotes and reaction moments in broadcasts we’ve tracked.
-            Choose a streamer to explore their available Twitch history.
+            Choose a streamer and a tracked broadcast to see which Twitch and 7TV emotes chat used most.
+            Each use counts, even when one viewer repeats an emote.
           </p>
         </div>
         {browse ? <Link className="streamer-chat-stats__browse" to="/analytics">Browse the Hub <span aria-hidden="true">→</span></Link> : null}

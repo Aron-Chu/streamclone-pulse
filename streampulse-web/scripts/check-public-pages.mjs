@@ -127,6 +127,15 @@ for (const [relativePath, title, robots, canonical] of expected) {
     continue
   }
   const html = readFileSync(absolutePath, 'utf8')
+  if (['index.html', 'analytics.html'].includes(relativePath)) {
+    for (const host of ['chromewebstore.google.com', 'microsoftedge.microsoft.com', 'addons.mozilla.org']) {
+      if (!html.includes(`href="https://${host}/`)) failures.push(`${relativePath}: missing ${host} install link`)
+    }
+    const explanation = /<p class="streamer-chat-stats__intro">([\s\S]*?)<\/p>/.exec(html)?.[1]
+    if (!explanation?.includes('Twitch and 7TV emotes') || !explanation.includes('Each use counts')) failures.push(`${relativePath}: missing channel emote explanation`)
+  }
+  if (relativePath === 'index.html' && !html.includes('select Pulse beside Chat')) failures.push('Missing live chat workflow')
+  if (relativePath === 'guides/find-twitch-moments.html' && !html.includes('shortlist reactions')) failures.push('Missing editor workflow')
   const actualTitle = decodeHtml(/<title>([\s\S]*?)<\/title>/.exec(html)?.[1])
   if (actualTitle !== title) failures.push(`${relativePath}: incorrect title`)
   if (!html.includes(`<meta name="robots" content="${robots}" />`)) failures.push(`${relativePath}: incorrect robots policy`)

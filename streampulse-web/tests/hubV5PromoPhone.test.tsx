@@ -39,7 +39,8 @@ describe('the phone promo card (A, 11-02)', () => {
     expect(card.hasAttribute('data-open')).toBe(false)
     expect(more.getAttribute('aria-expanded')).toBe('false')
     expect(card.querySelector('.hv5-pr-h')!.textContent).toBe('See chat\'s big moments on Twitch')
-    expect(card.querySelector('.hv5-pr-sub')!.textContent).toBe('Desktop extension for Chrome, Edge and Firefox · Free')
+    expect(Array.from(card.querySelectorAll('.hv5-pr-sub a'), a => a.getAttribute('data-store'))).toEqual(['chrome', 'edge', 'firefox'])
+    expect(card.querySelector('.hv5-pr-sub')!.textContent).toBe('Free for Chrome, Edge and Firefox on desktop')
     const body = card.querySelector<HTMLElement>('.hv5-pr-p')!
     expect(more.getAttribute('aria-controls')).toBe(`${stage.id} ${body.id}`)
     expect(stage.id).not.toBe('')
@@ -106,7 +107,7 @@ describe('the phone promo card (A, 11-02)', () => {
   })
 
   it('hides the stage and the line only on a closed phone card, and the button above 719 px', () => {
-    expect(css).toMatch(/\n\.hv5-pr-sub,\s*\n\.hv5-pr-more \{ display: none; \}/)
+    expect(css).toMatch(/\n\.hv5-pr-more \{ display: none; \}/)
     expect(css).toMatch(/\.hub-v5 \.hv5-mast \.hv5-promo:not\(\[data-open\]\) :is\(\.hv5-pr-stage, \.hv5-pr-p\) \{ display: none; \}/)
     // the card's rules sit in the phone block, after its opening and before the next block
     const at = css.indexOf('grid-template-areas: "h more" "sub more" "stage stage" "p p";')

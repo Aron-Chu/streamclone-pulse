@@ -11,7 +11,7 @@ export default function FindTwitchMomentsGuide() {
     <div className="moments-guide__example">
       <div>
         <h2>Where would you start watching?</h2>
-        <p>On December 13, xQc’s chat used the FASTER emote 132 times in one minute. If the replay is available, start at 4:38:45 to catch the lead-up.</p>
+        <p>On December 13, 2026, xQc’s chat used the FASTER emote 132 times in one minute. If the replay is available, start at 4:38:45 to catch the lead-up.</p>
         <Link className="btn btn-primary" to="/analytics">Find a tracked channel</Link>
       </div>
       <figure>
@@ -25,6 +25,7 @@ export default function FindTwitchMomentsGuide() {
         <p>132 uses of FASTER in one minute</p>
       </figure>
     </div>
+    <p>Use StreamPulse to shortlist reactions in streams it tracked. If you know the exact phrase or emote, search the VOD chat with a transcript tool. To cut a clip, open the replay in an editor. StreamPulse doesn’t edit clips automatically.</p>
     <p><Link to="/#demo">Try the interactive demo</Link> with a sample stream, or <Link to="/guides/twitch-vod-timestamps">create a timestamp link</Link> if you already know the time.</p>
     <nav className="public-toc" aria-label="On this page"><a href="#coverage-first">Check coverage</a><a href="#data-details">What the numbers mean</a><a href="#review-moment">Review a moment</a><a href="#save-context">Save context</a><a href="#editor-workflow">Editor workflow</a><a href="#chat-stats-questions">Common questions</a><a href="#streamer-chat-stats">Streamer chat stats</a></nav>
     <section id="coverage-first"><h2>Which Twitch streams can I check?</h2>
@@ -33,7 +34,7 @@ export default function FindTwitchMomentsGuide() {
     </section>
     <section id="data-details"><h2>How do I see Twitch chat activity minute by minute?</h2>
       <p>Choose Pulse beside Twitch chat on a tracked broadcast. Point to a minute on the chart to compare chat messages, emote uses and viewers. A gap means the measurement is missing. A recorded zero means the count was zero.</p>
-      <p><strong>Messages and emotes.</strong> One person can send several messages, and a single message can contain several emotes. On xQc’s December 13, 2026 stream, chat used FASTER 132 times in the minute around 4:39:00. The count alone can’t tell you how many people sent it.</p>
+      <p><strong>Messages and emotes.</strong> One person can send several messages, and a single message can contain several emotes. The 132 uses of FASTER around 4:39:00 in the example above could include repeats from the same viewer.</p>
       <p><strong>Reaction scores.</strong> StreamPulse ranks moments by measured chat activity. A high score tells you where to look. It can’t tell you how often viewers replayed that scene or how they felt about it.</p>
       <p><strong>Partial coverage.</strong> A partial recap of IShowSpeed’s December 2, 2026 stream shows a chat peak about five minutes in. A bigger reaction could have happened outside the measured window.</p>
       <p>StreamPulse is independent of the creators, Twitch and 7TV.</p>
