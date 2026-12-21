@@ -86,6 +86,7 @@ import {
 import { ChartToolbar, ChartViewportControls, ChartZoomPreview } from './ChartViewportControls.tsx'
 import { classifyViewerAvailability, newestMinuteOffset, topViewers } from './viewerAvailability.ts'
 import { usualTone } from './islands/islandsModel.ts'
+import { clockTime } from './clockTime.ts'
 import { selectVisibleChartMomentPeaks } from './chartMomentMarkers.ts'
 import {
   advanceFollowingLiveViewport,
@@ -216,7 +217,7 @@ function TrendArrow({ trend }: { trend: TrendDirection }) {
 function streamClock(startedAt: string | null | undefined, offsetSeconds: number): string | null {
   const start = startedAt ? Date.parse(startedAt) : Number.NaN
   if (!Number.isFinite(start)) return null
-  return new Date(start + offsetSeconds * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  return clockTime(start + offsetSeconds * 1000)
 }
 
 export interface NowMetric {

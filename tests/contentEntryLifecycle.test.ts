@@ -47,7 +47,9 @@ function livePayload(login: string, streamId: string) {
 }
 
 async function navigate(path: string): Promise<void> {
+  // As on Twitch: its pushState runs in the page's own world, and the page swap is what the content script sees.
   history.pushState({}, '', path)
+  document.body.append(document.createElement('div'))
   await vi.advanceTimersByTimeAsync(2_000)
 }
 
