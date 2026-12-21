@@ -4,6 +4,7 @@ import { gameLive, loadHubLive, loadHubSnapshot } from './hubSnapshot.ts'
 import { twitchFollows } from './twitchFollowsRuntime.ts'
 import { loadYourStreamers } from './yourStreamers.ts'
 import { loadMomentMinute } from './momentMinute.ts'
+import { createPastVodsList } from './pastVodsList.ts'
 import {
   addPulseWatchlist,
   createPulseBookmark,
@@ -40,7 +41,7 @@ import {
 import { pageAlwaysTracked } from './alwaysTracked.ts'
 import { fetchEmoteImageBytes } from './emoteImageFetch.ts'
 import { isTracked, listTrackedLogins, trackLogin, untrackLogin } from './tracking.ts'
-import type { BackgroundRequest, BackgroundResponse, DeviceAuthStatus, ExtensionCoverageTierResponse, PastVodRow, PulseUpdateMessage, ProtectChannelSyncStatus, ProtectSyncOperation, ProtectSyncState, VodPulseUpdateMessage, WatchlistSyncStatus } from '../shared/messages.ts'
+import type { BackgroundRequest, BackgroundResponse, DeviceAuthStatus, ExtensionCoverageTierResponse, PulseUpdateMessage, ProtectChannelSyncStatus, ProtectSyncOperation, ProtectSyncState, VodPulseUpdateMessage, WatchlistSyncStatus } from '../shared/messages.ts'
 import { parseBackgroundRequest } from '../shared/parseBackgroundRequest.ts'
 import { openSettingsHost } from './settingsHost.ts'
 import { resumePendingLink, retireSupporterLeftovers, supporterAccount, supporterPayFirst, watchPendingLink } from './supporterAccountRuntime.ts'
@@ -727,28 +728,7 @@ async function syncWatchlistToBackend(force = false): Promise<TrustedWatchlistIn
   return latest
 }
 
-const PAST_VODS_CACHE_MS = 5 * 60 * 1000
-const pastVodsCache = new Map<string, { rows: PastVodRow[]; fetchedAt: number }>()
-
-async function listPastVods(
-  login: string,
-  options?: { liveStreamId?: string; isLive?: boolean },
-): Promise<PastVodRow[]> {
-  const key = `${login.toLowerCase()}:${options?.isLive ? options.liveStreamId ?? 'live' : 'offline'}`
-  const cached = pastVodsCache.get(key)
-  const now = Date.now()
-
-  if (cached && now - cached.fetchedAt < PAST_VODS_CACHE_MS) {
-    return cached.rows
-  }
-
-  const rows = await fetchPastVodRows(login, {
-    liveStreamId: options?.liveStreamId,
-    isLive: options?.isLive,
-  })
-  pastVodsCache.set(key, { rows, fetchedAt: now })
-  return rows
-}
+const listPastVods = createPastVodsList(fetchPastVodRows)
 
 // Stream-only bookmarks get their replay when My Moments opens: stream history,
 // then DISCOVER_LIVE_VOD's lookup in an open tab of that channel, if any.

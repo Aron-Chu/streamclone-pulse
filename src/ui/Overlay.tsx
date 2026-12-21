@@ -146,6 +146,7 @@ import { resolveVodPulseState, MAX_VOD_SECONDS } from '../vod/normalizeVodPulseF
 import { vodFullHistoryUpdate } from '../vod/vodPulseToChannelPayload.ts'
 import { PulseSidebarTabs } from './PulseSidebarTabs.tsx'
 import { safeImageUrl, safeTwitchNavigationUrl } from '../shared/safeUrl.ts'
+import { clockTime } from './clockTime.ts'
 import { layFullHistoryUnderPoll } from '../background/pulsePayloadMerge.ts'
 import type { LivePollController } from '../content/livePoll.ts'
 
@@ -3230,7 +3231,6 @@ const retryText = ([seconds]: [number, number]) => {
   const [before, after] = t('Trying again in {seconds} s').split('{seconds}')
   return seconds ? <>{before}<b>{seconds}</b>{after}</> : t('Trying now…')
 }
-const clockTime = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 
 /** The header's channel link, only when the channel has a page to open. */
 function channelLink(name: string, href: string | null): { name: string; href: string } | undefined {
