@@ -14,9 +14,9 @@ const dist = join(root, '..', 'dist')
 const pilotPages = readBuildPilot(join(root, '..'))
 const expected = [
   // The builder's old address shows the guide it moved into and points search there.
-  ['tools/twitch-vod-timestamp-link.html', 'Twitch VOD Timestamp Link: Start at a Set Time — StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/guides/twitch-vod-timestamps'],
-  ['guides/find-twitch-moments.html', 'Find and Bookmark Twitch Reaction Moments — StreamPulse', 'index,follow', 'https://streampulse.stream/guides/find-twitch-moments'],
-  ['guides/twitch-vod-timestamps.html', 'Twitch VOD Timestamp Link: Start at a Set Time — StreamPulse', 'index,follow', 'https://streampulse.stream/guides/twitch-vod-timestamps'],
+  ['tools/twitch-vod-timestamp-link.html', 'Twitch VOD Timestamp Link Generator — StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/guides/twitch-vod-timestamps'],
+  ['guides/find-twitch-moments.html', 'Find Twitch VOD Highlights Using Chat Spikes — StreamPulse', 'index,follow', 'https://streampulse.stream/guides/find-twitch-moments'],
+  ['guides/twitch-vod-timestamps.html', 'Twitch VOD Timestamp Link Generator — StreamPulse', 'index,follow', 'https://streampulse.stream/guides/twitch-vod-timestamps'],
   ['recaps.html', 'Twitch Chat Recaps — StreamPulse', 'index,follow', 'https://streampulse.stream/recaps'],
   ['index.html', 'StreamPulse: Twitch Chat Stats & Top Moments', 'index,follow', 'https://streampulse.stream/'],
   ['analytics-fallback/index.html', 'StreamPulse Analytics', 'noindex,nofollow', 'https://streampulse.stream/analytics-fallback'],

@@ -16,7 +16,7 @@
       "new": [],
       "changed": [],
       "improved": [
-        "StreamPulse reuses the chart clock and skips extra checks when you switch channels."
+        "The chart reuses the same time formatter as you move between minutes."
       ],
       "fixed": [],
       "knownIssues": [

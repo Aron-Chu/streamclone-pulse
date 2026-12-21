@@ -1,13 +1,13 @@
 /** Public pages with a useful job before an extension install. */
 export const GROWTH_PAGES = [
   { path: 'guides/find-twitch-moments', canonicalPath: '/guides/find-twitch-moments',
-    title: 'Find and Bookmark Twitch Reaction Moments — StreamPulse',
-    description: 'Find Twitch VOD highlights with minute-by-minute chat stats and emote spikes. See examples from xQc and IShowSpeed, then bookmark moments in StreamPulse.', robots: 'index,follow' as const },
+    title: 'Find Twitch VOD Highlights Using Chat Spikes — StreamPulse',
+    description: 'See how to spot chat and emote spikes in tracked Twitch streams, check the replay and save timestamps. Walk through examples from xQc and IShowSpeed.', robots: 'index,follow' as const },
   // The timestamp link builder sits at the top of this guide. Its old address,
   // TIMESTAMP_TOOL_PATH, opens here.
   { path: 'guides/twitch-vod-timestamps', canonicalPath: '/guides/twitch-vod-timestamps',
-    title: 'Twitch VOD Timestamp Link: Start at a Set Time — StreamPulse',
-    description: 'Build a Twitch VOD link that starts at a specific time. Paste the replay link and player time, then copy the timestamped URL.', robots: 'index,follow' as const },
+    title: 'Twitch VOD Timestamp Link Generator — StreamPulse',
+    description: 'Paste a Twitch replay URL and enter a time like 1:23:45. Copy a link that starts there. The generator runs in your browser without an extension.', robots: 'index,follow' as const },
   // Lists every reviewed recap in content/recap-pilot.json, so it grows with the manifest.
   { path: 'recaps', canonicalPath: '/recaps',
     title: 'Twitch Chat Recaps — StreamPulse',
