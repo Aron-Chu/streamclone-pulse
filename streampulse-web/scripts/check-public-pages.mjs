@@ -131,7 +131,8 @@ for (const [relativePath, title, robots, canonical] of expected) {
     for (const host of ['chromewebstore.google.com', 'microsoftedge.microsoft.com', 'addons.mozilla.org']) {
       if (!html.includes(`href="https://${host}/`)) failures.push(`${relativePath}: missing ${host} install link`)
     }
-    if (!html.includes('Twitch and 7TV emotes')) failures.push(`${relativePath}: missing channel emote explanation`)
+    const explanation = /<p class="streamer-chat-stats__intro">([\s\S]*?)<\/p>/.exec(html)?.[1]
+    if (!explanation?.includes('Twitch and 7TV emotes') || !explanation.includes('Each use counts')) failures.push(`${relativePath}: missing channel emote explanation`)
   }
   if (relativePath === 'index.html' && !html.includes('select Pulse beside Chat')) failures.push('Missing live chat workflow')
   if (relativePath === 'guides/find-twitch-moments.html' && !html.includes('shortlist reactions')) failures.push('Missing editor workflow')
