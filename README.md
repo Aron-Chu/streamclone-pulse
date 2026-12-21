@@ -31,18 +31,18 @@
   <a href="docs/readme/ginger-walkthrough.mp4">
     <picture>
       <source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/ginger-still.webp">
-      <img src="docs/readme/ginger-preview.webp" width="800" alt="Watch chat effects animate, try five Supporter wallpapers behind the stats, then save a chat spike and jump back to see Ginger knock over the cans.">
+      <img src="docs/readme/ginger-preview.webp" width="800" alt="Ginger watches a paw while sample chat messages show the Wave and Bounce effects. Open the full walkthrough.">
     </picture>
   </a>
 </p>
 
 <p align="center">
-  Studio preview with sample data · <a href="docs/readme/ginger-walkthrough.mp4">Watch the 46-second video</a> · <a href="docs/readme/live-and-replay.png">View 0.3.1 screenshots</a>
+  12-second chat preview with sample data · <a href="docs/readme/ginger-walkthrough.mp4">Watch the 46-second video</a> · <a href="docs/readme/live-and-replay.png">View 0.3.1 screenshots</a>
 </p>
 
-[Public release 0.3.0](https://github.com/Aron-Chu/streamclone-pulse/releases/tag/v0.3.0) · **[What’s in 0.3.1](#testing-031)** · **[Change the language](#change-the-language)** · **[Try Supporter looks](#try-supporter-looks)**
+**[What’s in 0.3.2](#performance-in-032)** · **[Change the language](#change-the-language)** · **[Try Supporter looks](#try-supporter-looks)**
 
-The screenshots use sample data from the unpublished 0.3.1 candidate. The current public version is 0.3.0. The language picker and 14-day trial below are in the candidate.
+The screenshots show version 0.3.1 with sample data. Check your browser’s store for the version available to you.
 
 ## Find a moment
 
@@ -55,7 +55,11 @@ Try the [Analytics Hub](https://streampulse.stream/analytics) without installing
 
 [Find highlights in a Twitch stream](https://streampulse.stream/guides/find-twitch-moments) · [Build a Twitch VOD timestamp link](https://streampulse.stream/guides/twitch-vod-timestamps)
 
-## Testing 0.3.1
+## Performance in 0.3.2
+
+Opening **Past Streams** no longer requests the same list twice. StreamPulse also uses less memory when updating the chart and does less work as chat messages arrive.
+
+## Features introduced in 0.3.1
 
 ### Change the language
 
