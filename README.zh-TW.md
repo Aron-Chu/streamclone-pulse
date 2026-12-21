@@ -27,11 +27,11 @@
   <a href="CONTRIBUTING.md">參與貢獻</a>
 </p>
 
-**商店版本** 為 [0.3.0](https://github.com/Aron-Chu/streamclone-pulse/releases/tag/v0.3.0)，0.3.1 仍在本機測試中。
+0.3.2 降低了更新圖表和聊天室時的負載。請到瀏覽器的擴充功能商店查看可用版本。
 
 ![直播聊天室統計圖與顯示六個表情符號的實況回顧](docs/readme/live-and-replay.png)
 
-這是 0.3.1 測試版的畫面，使用範例資料。
+這是 0.3.1 的畫面，使用範例資料。
 
 [尋找 Twitch 精彩時刻](https://streampulse.stream/zh-tw/guides/find-twitch-moments) · [建立指定時間的實況存檔連結](https://streampulse.stream/zh-tw/guides/twitch-vod-timestamps)
 
