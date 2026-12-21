@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { keepPrerenderedRecapSummary, prerenderedRecapNodes } from '../src/ui/reviewedRecapTemplate'
+import { keepPrerenderedRecapSummary, placeServedNodes, prerenderedRecapNodes } from '../src/ui/reviewedRecapTemplate'
 
 function page(rootHtml: string, templateHtml: string | null, prerendered = true) {
   document.body.innerHTML = ''
@@ -55,6 +55,69 @@ describe('the served summary nodes, held for the boot copy', () => {
     expect(prerenderedRecapNodes('/analytics/fixturechan/123')).toEqual([served])
     expect(prerenderedRecapNodes('/analytics/fixturechan/123')?.[0]).toBe(served)
     expect(prerenderedRecapNodes('/analytics/otherchan')).toBeNull()
+  })
+
+  it('does not steal focus back after the reader moves to a different control', () => {
+    const root = page('<article><a href="/recaps">Recaps</a></article>', '')
+    const link = root.querySelector('a')!
+    link.focus()
+    keepPrerenderedRecapSummary(root)
+    const nodes = prerenderedRecapNodes('/analytics/fixturechan/123')!
+    const menu = document.createElement('button')
+    const host = document.createElement('div')
+    root.replaceChildren(menu, host)
+    menu.focus()
+    placeServedNodes(host, nodes)
+    expect(document.activeElement).toBe(menu)
+    menu.blur()
+    placeServedNodes(host, nodes)
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it('restores the control the reader moved to while the app started, not the one focused at boot', () => {
+    const root = page('<article><a href="/recaps">Recaps</a><a href="/analytics">Analytics</a></article>', '')
+    const [first, second] = root.querySelectorAll('a')
+    first.focus()
+    keepPrerenderedRecapSummary(root)
+    const nodes = prerenderedRecapNodes('/analytics/fixturechan/123')!
+    second.focus()
+    // React's first commit empties #root, then the boot copy puts the same nodes back.
+    const host = document.createElement('div')
+    root.replaceChildren(host)
+    placeServedNodes(host, nodes)
+    expect(document.activeElement).toBe(second)
+  })
+
+  it('restores nothing after the reader blurred the summary while the app started', async () => {
+    const root = page('<article><a href="/recaps">Recaps</a></article>', '')
+    const link = root.querySelector('a')!
+    link.focus()
+    keepPrerenderedRecapSummary(root)
+    const nodes = prerenderedRecapNodes('/analytics/fixturechan/123')!
+    link.blur()
+    await Promise.resolve()
+    const host = document.createElement('div')
+    root.replaceChildren(host)
+    placeServedNodes(host, nodes)
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it('stops following focus after the first placement, so a later move cannot be pulled back', () => {
+    const root = page('<article><a href="/recaps">Recaps</a><a href="/analytics">Analytics</a></article>', '')
+    const [first, second] = root.querySelectorAll('a')
+    first.focus()
+    keepPrerenderedRecapSummary(root)
+    const nodes = prerenderedRecapNodes('/analytics/fixturechan/123')!
+    const host = document.createElement('div')
+    root.replaceChildren(host)
+    placeServedNodes(host, nodes)
+    expect(document.activeElement).toBe(first)
+    second.focus()
+    second.blur()
+    const later = document.createElement('div')
+    root.replaceChildren(later)
+    placeServedNodes(later, nodes)
+    expect(document.activeElement).toBe(document.body)
   })
 
   it('holds nothing when the summary was not taken from #root', () => {

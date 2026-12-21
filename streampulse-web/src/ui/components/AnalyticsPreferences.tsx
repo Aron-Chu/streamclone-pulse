@@ -6,6 +6,7 @@ import {
   setAnalyticsPreference,
   subscribeAnalyticsPreference,
 } from '../../lib/productAnalytics'
+import { useBrowserReady } from '../hooks/useBrowserReady'
 import './AnalyticsPreferences.css'
 
 /** A voluntary footer choice: nothing is collected before the visitor opts in. */
@@ -14,13 +15,15 @@ export function AnalyticsPreferences() {
   const details = useRef<HTMLDetailsElement>(null)
   const summary = useRef<HTMLElement>(null)
   const descriptionId = useId()
+  // The prerender cannot see the browser's privacy signals or capabilities: match the served text first.
+  const browserReady = useBrowserReady()
 
   useEffect(() => subscribeAnalyticsPreference(() => {
     setPreference(getAnalyticsPreference())
   }), [])
 
-  const blockedByBrowser = analyticsBlockedByBrowser()
-  const configured = analyticsConfigured()
+  const blockedByBrowser = browserReady && analyticsBlockedByBrowser()
+  const configured = browserReady && analyticsConfigured()
   const unavailable = blockedByBrowser || !configured
   const allowed = preference === 'allowed' && !unavailable
   const status = blockedByBrowser

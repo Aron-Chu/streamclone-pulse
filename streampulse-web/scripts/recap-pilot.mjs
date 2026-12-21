@@ -19,7 +19,7 @@ function heroAvatarUrl(url) {
 }
 const EMOTE_PROVIDERS = new Set(['twitch', 'seventv', 'ffz', 'bttv'])
 const PROVIDER_LABELS = { twitch: 'Twitch', seventv: '7TV', ffz: 'FFZ', bttv: 'BTTV' }
-const PAGE_KEYS = ['kind', 'login', 'streamId', 'displayName', 'avatarUrl', 'game', 'title', 'description', 'summary', 'startedAt', 'durationSeconds', 'nonMissingRollupMinutes', 'coverage', 'moments', 'topEmotes', 'review', 'replay', 'channelSample']
+const PAGE_KEYS = ['kind', 'login', 'streamId', 'displayName', 'avatarUrl', 'game', 'title', 'description', 'summary', 'startedAt', 'durationSeconds', 'nonMissingRollupMinutes', 'coverage', 'moments', 'topEmotes', 'review', 'replay', 'channelSample', 'broadcastStats']
 
 function fail(message) { throw new Error(`Recap pilot: ${message}`) }
 function record(value, label, keys) {
@@ -67,6 +67,14 @@ export function validatePilot(input, { now = new Date() } = {}) {
     integer(page.nonMissingRollupMinutes, `${label}.nonMissingRollupMinutes`)
     if (page.nonMissingRollupMinutes > Math.ceil(page.durationSeconds / 60)) fail(`${label}: measured minutes exceed stream duration`)
     if (page.durationSeconds < 3600 && page.nonMissingRollupMinutes < 30) fail(`${label}: insufficient measured duration`)
+    if (page.broadcastStats !== undefined) {
+      if (page.channelSample !== undefined) fail(`${label}: conflicting broadcast measurements`)
+      record(page.broadcastStats, `${label}.broadcastStats`, ['messages', 'peakPerMinute'])
+      const { messages, peakPerMinute } = page.broadcastStats
+      integer(messages, 'broadcastStats.messages')
+      integer(peakPerMinute, 'broadcastStats.peakPerMinute')
+      if (peakPerMinute > messages || messages > peakPerMinute * page.nonMissingRollupMinutes) fail(`${label}: broadcast figures disagree`)
+    }
     if (page.channelSample !== undefined) {
       const sample = page.channelSample
       record(sample, 'channelSample', ['streamId', 'firstMinuteOffsetSeconds', 'messages', 'peakPerMinute', 'totalEmoteUses', 'peakViewers', 'activityBins', 'recentStreams'])
@@ -212,26 +220,11 @@ export function metadataForPage(page) {
 export function recapHeading(page) {
   return page.title.replace(/\s+[—–-]\s+StreamPulse$/, '')
 }
-// Broadcast recaps keep their reviewed message total and busiest minute only in their words. The short
-// description states the headline figures; the summary, which may also quote single minutes, is read only
-// when the description lacks one. A per-minute figure is never read as the total, and two different
-// figures in the words read fail closed.
-const SUMMARY_MESSAGES = /(?<![\d,])([\d,]+) (?:chat )?messages(?! in one minute| a minute| per minute)/g
-const SUMMARY_PEAK = /(?:peaked at |peak of |a )([\d,]+)(?: messages in one minute|-message peak| a minute)/g
-function summaryFigure(page, pattern, what) {
-  for (const [field, words] of [['description', page.description], ['summary', page.summary]]) {
-    const found = new Set([...words.matchAll(pattern)].map(match => Number(match[1].replaceAll(',', ''))))
-    if (found.size > 1) fail(`${page.path}: the reviewed ${field} states more than one ${what}`)
-    if (found.size) return [...found][0]
-  }
-  fail(`${page.path}: /recaps needs the ${what} in the reviewed summary or description`)
-}
+// Keep the index independent of editorial wording, including the order of peaks and totals.
 function chatTotals(page) {
-  if (page.channelSample) return { messages: page.channelSample.messages, peakPerMinute: page.channelSample.peakPerMinute }
-  const messages = summaryFigure(page, SUMMARY_MESSAGES, 'message total')
-  const peakPerMinute = summaryFigure(page, SUMMARY_PEAK, 'busiest minute')
-  if (peakPerMinute > messages || messages > peakPerMinute * page.nonMissingRollupMinutes) fail(`${page.path}: summary message figures disagree`)
-  return { messages, peakPerMinute }
+  const stats = page.channelSample ?? page.broadcastStats
+  if (!stats) fail(`${page.path}: /recaps needs broadcastStats for a page without channelSample`)
+  return { messages: stats.messages, peakPerMinute: stats.peakPerMinute }
 }
 /** Where the broadcast was measured, for the strip on /recaps. A broadcast recap kept no gap positions. */
 function recapStrip(page) {
@@ -276,6 +269,14 @@ export function recapIndex(pages) {
 export function writeRuntimeManifests(root, pages) {
   const dir = join(root, 'src', 'generated')
   const channelDir = join(dir, 'reviewed-channel-stats')
+  const json = value => `${JSON.stringify(value, null, 2)}\n`
+  // Work out every file before removing any, so a page that cannot be listed leaves the last good files in place.
+  const list = json(recapIndex(pages))
+  // One tiny JSON chunk per reviewed channel: loaded on demand during in-app navigation only.
+  const channelFiles = pages.filter(page => page.channelSample)
+    .map(page => [join(channelDir, `${page.login}.json`), json({ path: page.path, html: renderRecapSummary(page, pages) })])
+  const paths = json(pages.map(page => ({ path: page.path, category: page.kind === 'channel' ? 'channel_summary' : 'stream_recap' })))
+  const metadata = json(Object.fromEntries(pages.map(page => [page.path, metadataForPage(page)])))
   mkdirSync(channelDir, { recursive: true })
   // Remove legacy monolithic reviewed-channel-stats.json so it cannot re-enter the shared entry chunk.
   const legacyFile = join(dir, 'reviewed-channel-stats.json')
@@ -283,17 +284,10 @@ export function writeRuntimeManifests(root, pages) {
   for (const file of readdirSync(channelDir)) {
     if (file.endsWith('.json')) rmSync(join(channelDir, file))
   }
-  writeFileSync(join(dir, 'recap-page-list.json'), `${JSON.stringify(recapIndex(pages), null, 2)}\n`)
-  // One tiny JSON chunk per reviewed channel: loaded on demand during in-app navigation only.
-  for (const page of pages) {
-    if (!page.channelSample) continue
-    writeFileSync(
-      join(channelDir, `${page.login}.json`),
-      `${JSON.stringify({ path: page.path, html: renderRecapSummary(page, pages) }, null, 2)}\n`,
-    )
-  }
-  writeFileSync(join(dir, 'recap-page-paths.json'), `${JSON.stringify(pages.map(page => ({ path: page.path, category: page.kind === 'channel' ? 'channel_summary' : 'stream_recap' })), null, 2)}\n`)
-  writeFileSync(join(dir, 'recap-page-metadata.json'), `${JSON.stringify(Object.fromEntries(pages.map(page => [page.path, metadataForPage(page)])), null, 2)}\n`)
+  writeFileSync(join(dir, 'recap-page-list.json'), list)
+  for (const [file, body] of channelFiles) writeFileSync(file, body)
+  writeFileSync(join(dir, 'recap-page-paths.json'), paths)
+  writeFileSync(join(dir, 'recap-page-metadata.json'), metadata)
 }
 
 export function escapeHtml(value) {

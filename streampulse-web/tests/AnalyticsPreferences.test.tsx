@@ -1,4 +1,6 @@
 import { act, fireEvent, render, screen, cleanup } from '@testing-library/react'
+import { hydrateRoot, type Root } from 'react-dom/client'
+import { renderToString } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AnalyticsPreferences } from '../src/ui/components/AnalyticsPreferences'
@@ -92,6 +94,40 @@ describe('voluntary public website analytics preferences', () => {
     expect(screen.getByRole('status').textContent).toContain('analytics are on')
     unmount()
     expect(analytics.subscribers.size).toBe(0)
+  })
+
+  it.each([
+    { name: 'a privacy signal', preference: 'allowed', blocked: true, configured: true, status: 'Analytics are off because your browser asks websites not to track.' },
+    { name: 'a configured build', preference: 'unset', blocked: false, configured: true, status: 'Anonymous website analytics are off.' },
+    { name: 'a saved opt-in', preference: 'allowed', blocked: false, configured: true, status: 'Anonymous website analytics are on. You can turn them off at any time.' },
+  ] as const)('hydrates the prerendered footer without a mismatch, then shows $name', async ({ preference, blocked, configured, status }) => {
+    // The prerender runs without a browser: no saved choice, no privacy signal, no beacon, no token.
+    analytics.blocked = false
+    analytics.configured = false
+    const served = renderToString(<AnalyticsPreferences />)
+    expect(served).toContain('Optional website analytics are currently unavailable and off.')
+
+    analytics.preference = preference
+    analytics.blocked = blocked
+    analytics.configured = configured
+    const container = document.createElement('div')
+    container.innerHTML = served
+    document.body.append(container)
+    const servedStatus = container.querySelector('[role="status"]')
+    const recoverable: unknown[] = []
+    let root: Root | undefined
+    try {
+      await act(async () => {
+        root = hydrateRoot(container, <AnalyticsPreferences />, { onRecoverableError: error => { recoverable.push(error) } })
+      })
+
+      expect(recoverable).toEqual([])
+      expect(container.querySelector('[role="status"]')).toBe(servedStatus)
+      expect(servedStatus?.textContent).toBe(status)
+    } finally {
+      act(() => root?.unmount())
+      container.remove()
+    }
   })
 
   it('closes on Escape and returns keyboard focus to the disclosure control', () => {

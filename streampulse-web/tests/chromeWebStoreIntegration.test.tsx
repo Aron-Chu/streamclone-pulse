@@ -1,4 +1,6 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
+import { hydrateRoot, type Root } from 'react-dom/client'
+import { renderToString } from 'react-dom/server'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
@@ -120,6 +122,29 @@ describe('InstallCta', () => {
     render(<InstallCta />)
     const link = screen.getByRole('link', { name: /Add StreamPulse to Chrome/i })
     assertSafeCwsLink(link)
+  })
+
+  it('takes over a served page without a mismatch, then names that page kind in the store link', async () => {
+    // The prerender has no window, so it writes 'home' on every page; /recaps then hydrates that markup.
+    window.history.replaceState(null, '', '/')
+    const served = renderToString(<InstallCta />)
+    expect(served).toContain('utm_content=home')
+    window.history.replaceState(null, '', '/recaps')
+    const container = document.createElement('div')
+    container.innerHTML = served
+    document.body.append(container)
+    const link = container.querySelector('a')
+    let root: Root | undefined
+    try {
+      await act(async () => { root = hydrateRoot(container, <InstallCta />) })
+      expect(container.querySelector('a')).toBe(link)
+      const href = link?.getAttribute('href') ?? ''
+      expect(new URL(href).searchParams.get('utm_content')).toBe('site')
+      expect(link?.getAttribute('data-cws-listing')).toBe(href)
+    } finally {
+      act(() => root?.unmount())
+      container.remove()
+    }
   })
 
   it('keeps the channel and stream id out of the store link on a session page', () => {

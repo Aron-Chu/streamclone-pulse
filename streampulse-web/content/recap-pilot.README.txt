@@ -10,6 +10,10 @@ API. scripts/recap-pilot.mjs validates the strict field allowlist, exact source
 identity, the duration and top-3 gate, honest coverage and review dates.
 It does not fetch data, recalculate scores, discover channels or admit collectors.
 
+For the Recaps directory, every entry without channelSample must provide
+broadcastStats.messages and broadcastStats.peakPerMinute from the same reviewed
+measurement. The build never extracts those figures from summary prose.
+
 The gate (owner decision 2026-11-05, "Top 3 per stream"):
 - The stream ran at least 60 minutes, or at least 30 of its minutes were measured.
 - Coverage is honestly complete or partial.
@@ -55,10 +59,13 @@ channel sample. To replace the dated snapshot, review the new measurements and
 explanatory copy, then update the manifest and its approval dates.
 
 For a broadcast recap, /recaps reads the message total and busiest minute from
-the reviewed description, or from the summary when the description lacks one.
-State each once there, as "<n> chat messages" and "peaked at <n> messages in
-one minute" (or "a <n>-message peak"). A missing figure, or two different
-totals in the words read, fails the build.
+broadcastStats.messages and broadcastStats.peakPerMinute, never from the words.
+Set both from the same reviewed measurement as the moments. The busiest minute
+cannot exceed the total, and the total cannot exceed the busiest minute times
+the measured minutes. A broadcast recap without broadcastStats fails the build
+before any generated file is replaced. Wherever the reviewed description or
+summary states a total or a peak, it must state these same figures; the unit
+tests read every such claim in both fields and reject a different one.
 
 The required schema is executable in scripts/recap-pilot.mjs. The synthetic sample
 in scripts/fixtures/recap-pilot.mjs demonstrates fields but is test data only and

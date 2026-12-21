@@ -137,13 +137,15 @@ describe('ConsoleChannelView on a reviewed recap page', () => {
     const root = document.createElement('div')
     root.id = 'root'
     root.setAttribute('data-prerendered', '')
-    root.innerHTML = '<article data-recap-summary><h1>Reviewed synthetic reaction summary</h1></article>'
+    root.innerHTML = '<article data-recap-summary><h1>Reviewed synthetic reaction summary</h1><a href="/recaps">All recaps</a></article>'
     document.body.appendChild(root)
     const element = document.createElement('template')
     element.id = 'reviewed-recap-summary'
     element.dataset.canonicalPath = RECAP
     document.body.appendChild(element)
     const served = root.querySelector('article')
+    const link = root.querySelector('a')!
+    link.focus()
     const { keepPrerenderedRecapSummary } = await import('../src/ui/reviewedRecapTemplate')
     keepPrerenderedRecapSummary(root)
     const { ReviewedRecapBoot } = await import('../src/ui/ReviewedRecapSummary')
@@ -157,6 +159,7 @@ describe('ConsoleChannelView on a reviewed recap page', () => {
       { container: root },
     )
     expect(root.querySelector('[data-reviewed-recap-mounted] > div > article')).toBe(served)
+    expect(document.activeElement).toBe(link)
     expect(summaries()).toHaveLength(1)
     expect(screen.getByText('Loading the page')).toBeTruthy()
   })
@@ -165,13 +168,15 @@ describe('ConsoleChannelView on a reviewed recap page', () => {
     const root = document.createElement('div')
     root.id = 'root'
     root.setAttribute('data-prerendered', '')
-    root.innerHTML = '<article data-recap-summary><h1>Reviewed synthetic reaction summary</h1></article>'
+    root.innerHTML = '<article data-recap-summary><h1>Reviewed synthetic reaction summary</h1><a href="/recaps">All recaps</a></article>'
     document.body.appendChild(root)
     const element = document.createElement('template')
     element.id = 'reviewed-recap-summary'
     element.dataset.canonicalPath = RECAP
     document.body.appendChild(element)
     const served = root.querySelector('article')
+    const link = root.querySelector('a')!
+    link.focus()
     const { keepPrerenderedRecapSummary } = await import('../src/ui/reviewedRecapTemplate')
     keepPrerenderedRecapSummary(root)
     const { ReviewedRecapBoot, PlacedReviewedRecapSummary } = await import('../src/ui/ReviewedRecapSummary')
@@ -185,8 +190,10 @@ describe('ConsoleChannelView on a reviewed recap page', () => {
       { container: root },
     )
     expect(root.querySelector('[data-reviewed-recap-mounted] > div > article')).toBe(served)
+    expect(document.activeElement).toBe(link)
     arrive()
     await waitFor(() => expect(root.querySelector('main [data-reviewed-recap-mounted] > div > article')).toBe(served))
+    expect(document.activeElement).toBe(link)
     // The boot copy has stepped aside: one summary, under the page's header.
     expect(root.querySelectorAll('[data-reviewed-recap-mounted]')).toHaveLength(1)
     expect(summaries()).toHaveLength(1)

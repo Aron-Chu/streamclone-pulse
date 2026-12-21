@@ -42,7 +42,7 @@ describe('/recaps', () => {
     expect(recaps.getByRole('link', { name: 'Fixture Chan Twitch chat recap, Oct 1, 2026' }).getAttribute('href')).toBe('/analytics/fixturechan/123')
     expect(recaps.getByText('Archived · Reviewed Dec 12, 2026')).toBeTruthy()
     // An archived broadcast recap kept no gap positions, and says so under its strip.
-    expect(recaps.getByText('Gap positions were not kept in this snapshot.')).toBeTruthy()
+    expect(recaps.getByText('60 of 90 minutes measured. Gap positions unknown.')).toBeTruthy()
     // Plain anchors, not router links: the reviewed summary ships only in the recap's own document.
     for (const link of [...profiles.getAllByRole('link'), ...recaps.getAllByRole('link')]) expect(link.hasAttribute('data-discover')).toBe(false)
   })
@@ -62,6 +62,38 @@ describe('/recaps', () => {
     fixture([plain, archive])
     expect(screen.queryByRole('region', { name: 'Reactions you can still watch' })).toBeNull()
   })
+
+  it('keeps the reaction pins without inventing a continuous measured window', () => {
+    const { container } = fixture([archive])
+    const track = container.querySelector('.recap-strip__track')!
+    expect(track.getAttribute('aria-label')).toContain('60 of 90 minutes measured. Gap positions unknown.')
+    expect(track.getAttribute('aria-label')).not.toContain('Measured 0:00:00 to')
+    expect(track.querySelector('.recap-strip__measured')).toBeNull()
+    expect(track.querySelectorAll('.recap-strip__tick')).toHaveLength(3)
+  })
+
+  it('uses the scale end when the recording length is unknown', () => {
+    const { container } = fixture([{ ...plain, strip: strip(4000, { recordedSeconds: null, measuredToSeconds: 3600 }) }])
+    const row = container.querySelector('.recaps-row')!
+    expect(row.querySelector('.recap-strip__axis')!.lastChild!.textContent).toBe('1:06:40')
+    expect(row.querySelector<HTMLElement>('.recap-strip__gap')!.style.width).toBe('10%')
+  })
+
+  it('gives the row, the axis and the label one end: the recorded end, not the last chat bucket', () => {
+    const { container } = fixture([{ ...plain, strip: strip(14921, { recordedSeconds: 14751 }) }])
+    const row = container.querySelector('.recaps-row')!
+    expect(row.textContent).toContain('4h 6m broadcast')
+    expect(row.querySelector('.recap-strip__axis')!.lastChild!.textContent).toBe('4:05:51')
+    expect(row.querySelector('[role="img"]')!.getAttribute('aria-label')).toContain('of 4:05:51.')
+  })
+
+  it.each([ [3629, '1h 0m'], [3630, '1h 1m'], [3659, '1h 1m'], [31964, '8h 53m'], [27757, '7h 43m'] ] as const)(
+    'rounds %i seconds while preserving the true clock', (seconds, expected) => {
+      const { container } = fixture([{ ...plain, strip: strip(seconds, { measuredToSeconds: seconds - 30 }) }])
+      expect(container.querySelector('.recaps-row')!.textContent).toContain(expected + ' broadcast')
+      expect(container.querySelectorAll('.recaps-row .recap-strip__gap')).toHaveLength(1)
+    },
+  )
 
   it('keeps the strip key closed until asked for', () => {
     const { container } = fixture([watched, plain, archive])
@@ -86,7 +118,7 @@ describe('/recaps', () => {
       strip: strip(14921, { recordedSeconds: 14751, measuredFromSeconds: 101 }) }
     const unrecorded = { ...plain, strip: strip(7200, { recordedSeconds: null, measuredToSeconds: 6000 }) }
     const { container } = fixture([overrun, unrecorded, archive])
-    const overrunStrip = container.querySelector('[aria-label^="Measured 0:01:41 to 4:05:51 of 4:05:51."]')!
+    const overrunStrip = container.querySelector('[aria-label^="Measured 0:01:41 to 4:05:51 of 4:05:51."]')!.closest('.recap-strip')!
     expect(overrunStrip.querySelector('.recap-strip__axis')!.textContent).toBe('0:00:004:05:51')
     // Only the opening gap: the measured stretch stops at the recorded end.
     expect(overrunStrip.querySelectorAll('.recap-strip__gap')).toHaveLength(1)
@@ -95,8 +127,12 @@ describe('/recaps', () => {
     const tail = unrecordedStrip.querySelectorAll<HTMLElement>('.recap-strip__gap')
     expect(tail).toHaveLength(1)
     expect(parseFloat(tail[0].style.left)).toBeCloseTo(83.33, 1)
-    // Where gap positions were not kept, the strip states minutes measured rather than one unbroken window.
-    expect(container.querySelector('[aria-label^="60 of 90 minutes measured; gap positions were not kept."]')).toBeTruthy()
+    // Where gap positions were not kept, the track stays neutral and says how many minutes were measured,
+    // rather than drawing one unbroken window.
+    const neutral = container.querySelector('[aria-label^="Broadcast length 1:30:00. 60 of 90 minutes measured. Gap positions unknown."]')!
+    expect(neutral.classList.contains('recap-strip__track')).toBe(true)
+    expect(neutral.querySelectorAll('.recap-strip__measured, .recap-strip__gap')).toHaveLength(0)
+    expect(neutral.parentElement!.querySelector('.recap-strip__note')!.textContent).toBe('60 of 90 minutes measured. Gap positions unknown.')
   })
 
   it('says so when nothing is reviewed yet', () => {
