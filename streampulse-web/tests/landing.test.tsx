@@ -154,7 +154,7 @@ describe('landing page', () => {
     const heading = await screen.findByRole('heading', { name: /actually reacted to/i })
     const hero = heading.closest('section')
     expect(hero).toBeTruthy()
-    const heroScope = within(hero as HTMLElement)
+    const heroScope = within(hero!.querySelector<HTMLElement>('.sl-hero__actions')!)
 
     expect(heroScope.getByRole('link', { name: /open the hub/i }).getAttribute('href')).toBe('/analytics')
     const install = heroScope.getByRole('link', { name: /Add StreamPulse to Chrome/i })
@@ -311,6 +311,6 @@ describe('landing hero on a phone (P1, 11-02)', () => {
 
   it('hides the install button and fills Open the Hub only below 720 px', () => {
     const css = readFileSync(resolve(process.cwd(), 'src/ui/components/landing/landing.css'), 'utf8')
-    expect(css).toMatch(/\.sl-stage > p\.sl-hero__desk \{ display: none; \}\s*@media \(max-width: 719px\) \{\s*\.sl-hero__actions \[data-cta="chrome-install-hero"\] \{ display: none; \}\s*\.sl-hero__actions \.sc-btn\.sl-hero__hub \{[^}]*background: hsl\(var\(--sc-primary\)\);/)
+    expect(css).toMatch(/@media \(max-width: 719px\) \{\s*\.sl-hero__actions \[data-cta="chrome-install-hero"\] \{ display: none; \}\s*\.sl-hero__actions \.sc-btn\.sl-hero__hub \{[^}]*background: hsl\(var\(--sc-primary\)\);/)
   })
 })

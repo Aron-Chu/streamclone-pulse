@@ -1,3 +1,4 @@
+import { chromeWebStoreUrlForPage, EDGE_ADDONS_LISTING_URL, FIREFOX_ADDONS_LISTING_URL } from '../src/lib/publicSiteConfig'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -128,6 +129,17 @@ describe('site languages', () => {
     expect(document.documentElement.lang).toBe('en')
     expect(document.head.querySelectorAll('link[rel="alternate"][hreflang]')).toHaveLength(0)
   })
+})
+
+it.each(['/', '/es', '/ja', '/pt-br', '/zh-tw'])('prerenders direct desktop store links on %s before browser detection', path => {
+  const page = new DOMParser().parseFromString(prerenderPublicPage(path), 'text/html')
+  const links = [...page.querySelectorAll<HTMLAnchorElement>('.sl-hero__desk a')]
+  expect(links.map(link => link.textContent)).toEqual(['Chrome', 'Edge', 'Firefox'])
+  expect(links.map(link => link.href)).toEqual([chromeWebStoreUrlForPage('home'), EDGE_ADDONS_LISTING_URL, FIREFOX_ADDONS_LISTING_URL])
+  for (const link of links) {
+    expect(link.getAttribute('aria-label')).toContain(link.textContent)
+    expect(link.relList.contains('noopener')).toBe(true)
+  }
 })
 
 describe.each(Object.entries(MODULES))('the %s pages', (locale, pages) => {

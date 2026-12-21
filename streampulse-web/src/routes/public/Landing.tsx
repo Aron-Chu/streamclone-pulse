@@ -11,7 +11,7 @@ import { usePublicHubData } from '../../hooks/usePublicHubData'
 import { HeroBackdrop } from '../../ui/components/landing/HeroBackdrop'
 import { EmoteTicker } from '../../ui/components/landing/EmoteTicker'
 import { buildEmoteTicker, buildMoverTicker } from '../../ui/components/landing/landingData'
-import { InstallCta } from '../../ui/components/InstallCta'
+import { DesktopInstallLinks, InstallCta } from '../../ui/components/InstallCta'
 import { SiteHeader, SiteHeaderStepBack } from '../../ui/components/SiteHeader'
 import { SiteFooter } from '../../ui/components/SiteFooter'
 import { StreamerChatStats } from '../../ui/components/StreamerChatStats'
@@ -173,7 +173,7 @@ function Hero({
             <ArrowRight size={16} aria-hidden="true" />
           </Link>
         </div>
-        <p className="sl-hero__desk">Desktop extension for Chrome, Edge and Firefox</p>
+        <DesktopInstallLinks>{(chrome, edge, firefox) => <>Desktop extension for {chrome}, {edge} and {firefox}</>}</DesktopInstallLinks>
         {/* ★ A1: the way down to the demo, which it starts from the top */}
         <LandingScrollCue />
       </div>

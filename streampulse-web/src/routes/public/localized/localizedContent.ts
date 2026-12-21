@@ -32,7 +32,7 @@ export interface LocalizedSiteContent {
     openHub: string
     /** Optional quiet note beside the hero Hub CTA clarifying the web Hub is currently in English. */
     openHubNote?: string
-    desktopNote: string
+    desktopNote: (chrome: ReactNode, edge: ReactNode, firefox: ReactNode) => ReactNode
     scrollCue: string
     demoTitle: string
     demoSample: string
