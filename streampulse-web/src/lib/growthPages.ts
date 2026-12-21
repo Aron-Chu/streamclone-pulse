@@ -6,8 +6,8 @@ export const GROWTH_PAGES = [
   // The timestamp link builder sits at the top of this guide. Its old address,
   // TIMESTAMP_TOOL_PATH, opens here.
   { path: 'guides/twitch-vod-timestamps', canonicalPath: '/guides/twitch-vod-timestamps',
-    title: 'Twitch VOD Timestamp Link Generator — StreamPulse',
-    description: 'Paste a Twitch replay URL and enter a time like 1:23:45. Copy a link that starts there. The generator runs in your browser without an extension.', robots: 'index,follow' as const },
+    title: 'Twitch VOD Timestamps: Create and Share Exact Stream Links | StreamPulse',
+    description: 'Create a shareable Twitch VOD timestamp link in seconds. Jump to an exact moment, check replay availability, and share stream context with an editor.', robots: 'index,follow' as const },
   // Lists every reviewed recap in content/recap-pilot.json, so it grows with the manifest.
   { path: 'recaps', canonicalPath: '/recaps',
     title: 'Twitch Chat Recaps — StreamPulse',

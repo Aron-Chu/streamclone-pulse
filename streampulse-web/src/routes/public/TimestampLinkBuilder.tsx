@@ -28,9 +28,9 @@ export interface TimestampBuilderCopy {
 export const ENGLISH_TIMESTAMP_BUILDER_COPY: TimestampBuilderCopy = {
   sectionLabel: 'Timestamp link builder',
   videoLabel: 'Twitch VOD link or video ID',
-  videoHelp: 'Use the replay’s /videos/ link, not a channel or clip URL.',
+  videoHelp: 'Use a /videos/ link or the number at the end of it.',
   timeLabel: 'Start time',
-  timeHelp: 'Use h:mm:ss, m:ss, whole seconds, or 1h23m45s. Leave blank to use the link’s existing timestamp. Enter 0 to start at the beginning.',
+  timeHelp: 'Enter 1:23:45, 23:45, 1h23m45s or whole seconds. Leave blank to keep an existing timestamp.',
   submit: 'Build timestamp link',
   resultLabel: 'Your timestamp link',
   resultTitle: time => `Your link starts at ${time}`,
@@ -39,7 +39,7 @@ export const ENGLISH_TIMESTAMP_BUILDER_COPY: TimestampBuilderCopy = {
   open: 'Open on Twitch',
   copied: 'Link copied.',
   copyFailed: 'Copy is unavailable here. The link is selected; copy it with your browser or keyboard.',
-  resultNote: 'A correctly formatted link can still point to a deleted, unpublished, subscriber-only, or shorter video. Open it on Twitch to verify it before sharing.',
+  resultNote: 'Before sharing, open the link on Twitch to check the scene and who can watch it.',
 }
 
 /**
@@ -57,7 +57,7 @@ export function TimestampLinkBuilder({ copy: words = ENGLISH_TIMESTAMP_BUILDER_C
   const copyButton = useRef<HTMLButtonElement>(null)
   const videoInput = useRef<HTMLInputElement>(null)
   const timeInput = useRef<HTMLInputElement>(null)
-  const output = useRef<HTMLInputElement>(null)
+  const output = useRef<HTMLTextAreaElement>(null)
   const copyGeneration = useRef(0)
   function submit(event: FormEvent) {
     event.preventDefault()
@@ -99,7 +99,7 @@ export function TimestampLinkBuilder({ copy: words = ENGLISH_TIMESTAMP_BUILDER_C
     {result?.ok ? <section className="timestamp-result" aria-label={words.resultLabel} aria-live="polite">
       <h2>{words.resultTitle(result.displayTime)}</h2>
       <label htmlFor="timestamp-result">{words.outputLabel}</label>
-      <input ref={output} id="timestamp-result" readOnly value={result.url} onFocus={event => event.currentTarget.select()} />
+      <textarea ref={output} id="timestamp-result" rows={3} readOnly spellCheck={false} value={result.url} onFocus={event => event.currentTarget.select()} />
       <div className="public-document__actions"><button ref={copyButton} type="button" className="btn btn-secondary" onClick={copy}>{words.copy}</button>
         <a className="btn btn-secondary" href={result.url} target="_blank" rel="noopener noreferrer">{words.open}</a></div>
       <p role="status">{copyStatus}</p>
