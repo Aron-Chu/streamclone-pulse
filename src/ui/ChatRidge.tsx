@@ -3,6 +3,7 @@ import { formatMomentOffset, reactionAnalyticalOffset, type LiveHeatPoint } from
 import type { ExtensionRollup } from '../shared/messages.ts'
 import { minuteEmoteTotal } from './chartRollupUtils.ts'
 import { CHART_LIGHT_CHAT, CHART_SIGNAL } from './chartTheme.ts'
+import { clockTime } from './clockTime.ts'
 import { PulseEmoteImg } from './PulseEmoteImg.tsx'
 
 /** Fewer read minutes than this and the sky shows the nameplate alone: no ridge is drawn from too little. */
@@ -86,7 +87,7 @@ export function ridgeSpan(minutes: readonly ExtensionRollup[]): { start: number;
 function clockAt(startedAt: string | null | undefined, offsetSeconds: number): string {
   const start = startedAt ? Date.parse(startedAt) : Number.NaN
   return Number.isFinite(start)
-    ? new Date(start + offsetSeconds * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+    ? clockTime(start + offsetSeconds * 1000)
     : formatMomentOffset(offsetSeconds)
 }
 

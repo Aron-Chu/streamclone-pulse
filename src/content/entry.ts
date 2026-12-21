@@ -614,26 +614,16 @@ function scheduleRouteSync(force = false): void {
   routeSync.schedule()
 }
 
-// Chat geometry has its own filtered observer in twitchChat.ts. This observer
-// is only a fallback for URL changes that do not emit a history event.
+// Twitch navigates with pushState in the page's own JS world, which a content
+// script can't hook (a patch here replaces only this world's copy). Its page
+// swap is what tells us: this observer, plus popstate for Back and Forward.
+// Chat geometry has its own filtered observer in twitchChat.ts.
 const observer = new MutationObserver(() => {
   scheduleRouteSync()
 })
 
 observer.observe(document.documentElement, { childList: true, subtree: true })
 window.addEventListener('popstate', () => scheduleRouteSync(true))
-
-const originalPushState = history.pushState.bind(history)
-history.pushState = (...args) => {
-  originalPushState(...args)
-  scheduleRouteSync(true)
-}
-
-const originalReplaceState = history.replaceState.bind(history)
-history.replaceState = (...args) => {
-  originalReplaceState(...args)
-  scheduleRouteSync(true)
-}
 
 // An idle or background tab makes no bridge calls: check on return and on the
 // 5 s tick, which also keeps a live-state flip from restarting a dead poll.

@@ -54,7 +54,9 @@ async function flushMicrotasks(): Promise<void> {
 }
 
 async function navigate(path: string, ms = 2_000): Promise<void> {
+  // As on Twitch: its pushState runs in the page's own world, and the page swap is what the content script sees.
   history.pushState({}, '', path)
+  document.body.append(document.createElement('div'))
   await vi.advanceTimersByTimeAsync(ms)
 }
 
@@ -128,6 +130,11 @@ describe('content entry startup', () => {
     expect(pulseRequests('laterchan')).toHaveLength(0)
     await vi.advanceTimersByTimeAsync(100)
     expect(pulseRequests('laterchan')).toHaveLength(1)
+  })
+
+  it('leaves history alone: a content-script patch never sees Twitch navigating', () => {
+    expect(Object.hasOwn(history, 'pushState')).toBe(false)
+    expect(Object.hasOwn(history, 'replaceState')).toBe(false)
   })
 
   it('asks for the chart before the auto-track settings are read', async () => {

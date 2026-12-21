@@ -567,6 +567,22 @@ describe('chat geometry mutation filtering', () => {
   })
 })
 
+describe('chat geometry mutation cost', () => {
+  it('settles a new chat line with one ancestor walk, before the transient-chrome checks', () => {
+    const line = fakeMutationTarget({ messageList: true })
+    const walks: string[] = []
+    const closest = line.closest.bind(line)
+    ;(line as unknown as { closest: (s: string) => Element | null }).closest = selector => { walks.push(selector); return closest(selector) }
+    const added = { nodeType: 1, matches: vi.fn(() => false), querySelector: vi.fn(() => null) }
+    expect(shouldScheduleChatGeometryFromMutations([{
+      type: 'childList', target: line, addedNodes: [added] as unknown as NodeListOf<Node>,
+    }])).toBe(false)
+    expect(walks.every(selector => CHAT_MESSAGE_LIST_IGNORE_SELECTORS.includes(selector))).toBe(true)
+    expect(added.matches).not.toHaveBeenCalled()
+    expect(added.querySelector).not.toHaveBeenCalled()
+  })
+})
+
 describe('Twitch sidebar chrome restoration', () => {
   it('removes Pulse message hiding so Chat mode restores native content', () => {
     const style = {

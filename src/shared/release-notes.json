@@ -1,7 +1,32 @@
 {
   "schemaVersion": 1,
-  "currentVersion": "0.3.1",
+  "currentVersion": "0.3.2",
   "releases": [
+    {
+      "version": "0.3.2",
+      "status": "released",
+      "releasedAt": "2026-12-21",
+      "title": "Less work in busy chats",
+      "summary": "StreamPulse skips duplicate requests for past streams and uses less memory when updating the chart.",
+      "preview": [
+        "Opening Past streams skips a duplicate request.",
+        "Chart updates reuse saved data.",
+        "Chat skips extra checks on new messages."
+      ],
+      "new": [],
+      "changed": [],
+      "improved": [
+        "The chart reuses the same time formatter as you move between minutes."
+      ],
+      "fixed": [],
+      "knownIssues": [
+        "Refresh open Twitch tabs after updating."
+      ],
+      "links": {
+        "details": "/changelog",
+        "support": "/support"
+      }
+    },
     {
       "version": "0.3.1",
       "status": "released",

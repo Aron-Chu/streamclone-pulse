@@ -57,10 +57,15 @@ describe('analytics session cache quota recovery', () => {
   })
 
   it('bounds concurrent channel cache writes', async () => {
-    await Promise.all(Array.from({ length: 20 }, (_, i) => setSessionPulse(`channel${i}`, entry())))
-    expect(Object.keys(stored).filter(key => key.startsWith('pulse:'))).toHaveLength(24)
+    // Each channel stores its payload once (under the stream key) plus a small pointer, so the cap counts payloads.
+    await Promise.all(Array.from({ length: 25 }, (_, i) => setSessionPulse(`channel${i}`, entry())))
+    const pulseKeys = Object.keys(stored).filter(key => key.startsWith('pulse:'))
+    expect(pulseKeys.filter(key => key.endsWith(':stream1'))).toHaveLength(24)
+    expect(pulseKeys).toHaveLength(48)
     expect(stored['pulse:channel0:full']).toBeUndefined()
-    expect(stored['pulse:channel19:full']).toBeDefined()
+    expect(stored['pulse:channel0:full:stream1']).toBeUndefined()
+    expect(stored['pulse:channel24:full']).toBeDefined()
+    expect(await getSessionPulse('channel24', 'full', 'stream1')).not.toBeNull()
   })
 
   it('releases cache under memory pressure without removing unrelated data', async () => {

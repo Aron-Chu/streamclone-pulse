@@ -27,11 +27,11 @@
   <a href="CONTRIBUTING.md">Como contribuir</a>
 </p>
 
-**Nas lojas:** [0.3.0](https://github.com/Aron-Chu/streamclone-pulse/releases/tag/v0.3.0). A versão 0.3.1 está em testes locais.
+A versão 0.3.2 reduz o processamento ao atualizar o gráfico e o chat. Confira a versão disponível na loja do seu navegador.
 
 ![O gráfico ao vivo e um momento da gravação com seis emotes](docs/readme/live-and-replay.png)
 
-Prévia da versão 0.3.1 com dados de exemplo.
+Captura de tela da versão 0.3.1 com dados de exemplo.
 
 [Encontre destaques na Twitch](https://streampulse.stream/pt-br/guides/find-twitch-moments) · [Crie um link com o tempo do vídeo](https://streampulse.stream/pt-br/guides/twitch-vod-timestamps)
 

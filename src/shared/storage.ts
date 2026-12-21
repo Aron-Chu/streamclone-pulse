@@ -186,26 +186,71 @@ function isStorageQuotaError(err: unknown): boolean {
   return /quota.*(?:bytes|exceed)|(?:bytes|exceed).*quota/i.test(err instanceof Error ? err.message : String(err))
 }
 
+function cacheStamp(value: unknown) {
+  const at = (value as { fetchedAt?: number } | null)?.fetchedAt
+  const ref = (value as { ref?: unknown } | null)?.ref
+  return { at: Number.isFinite(at) ? at! : 0, ref: typeof ref === 'string' ? ref : undefined }
+}
+
+// Each cache key's fetchedAt as this context last wrote or read it. A cache
+// write lists the keys and reads back only ones it hasn't seen, instead of
+// every cached payload (a long stream's are hundreds of KB each).
+const sessionCacheStamps = new Map<string, ReturnType<typeof cacheStamp>>()
+
+async function sessionCacheTimestamps(): Promise<typeof sessionCacheStamps> {
+  const keys = typeof chrome.storage.session.getKeys === 'function'
+    ? (await chrome.storage.session.getKeys()).filter(isSessionCacheKey)
+    : null
+  // Without getKeys (Firefox before 143), read everything as before.
+  const unknown = keys ? keys.filter(key => !sessionCacheStamps.has(key)) : null
+  const stored = unknown?.length === 0 ? {} : await sessionStorageGet(unknown)
+  if (keys) {
+    const live = new Set(keys)
+    for (const key of sessionCacheStamps.keys()) if (!live.has(key)) sessionCacheStamps.delete(key)
+  } else {
+    sessionCacheStamps.clear()
+  }
+  noteSessionCacheWrite(stored)
+  return sessionCacheStamps
+}
+
+function noteSessionCacheWrite(items: Record<string, unknown>): void {
+  for (const [key, value] of Object.entries(items)) {
+    if (isSessionCacheKey(key)) sessionCacheStamps.set(key, cacheStamp(value))
+  }
+}
+
 async function sessionStorageSet(items: Record<string, unknown>): Promise<void> {
   // Only derived analytics use this writer. Serialize eviction with concurrent
   // polls, and never clear credentials, navigation bridges, or saved moments.
   const write = sessionCacheWriteQueue.then(async () => {
     if (!isExtensionContextAlive()) return
     try {
-      const stored = await sessionStorageGet(null)
+      const stamps = await sessionCacheTimestamps()
       const now = Date.now()
-      const timestamp = (key: string): number => {
-        const value = stored[key] as { fetchedAt?: number } | null
-        return Number.isFinite(value?.fetchedAt) ? value!.fetchedAt! : 0
+      const stamp = (key: string) => key in items ? cacheStamp(items[key]) : stamps.get(key)
+      const timestamp = (key: string): number => stamp(key)?.at ?? 0
+      const existing = [...stamps.keys()]
+      // Legacy copies and unrelated writes can share a timestamp. Only a
+      // channel entry that actually points to this stream is free of charge.
+      const pointerOf = (key: string): string | undefined => {
+        if (!key.startsWith('pulse:')) return undefined
+        const channel = key.slice(0, key.lastIndexOf(':'))
+        return stamp(channel)?.ref === key ? channel : undefined
       }
-      const existing = Object.keys(stored).filter(isSessionCacheKey)
+      const pointers = new Set([...existing, ...Object.keys(items)].map(pointerOf).filter(key => key !== undefined))
+      const withPointers = (keys: string[]): string[] => keys.flatMap(key => {
+        const pointer = pointerOf(key)
+        return pointer ? [key, pointer] : [key]
+      })
       const expired = existing.filter(key => now - timestamp(key) > (
         key.startsWith('pulse:') ? PULSE_CACHE_TTL_MS : COVERAGE_CACHE_TTL_MS
       ) || timestamp(key) > now)
-      const survivors = existing.filter(key => !expired.includes(key) && !(key in items))
+      const survivors = existing.filter(key => !expired.includes(key) && !(key in items) && !pointers.has(key))
         .sort((a, b) => timestamp(a) - timestamp(b))
-      const overflow = Math.max(0, survivors.length + Object.keys(items).length - SESSION_CACHE_MAX_KEYS)
-      const remove = [...expired, ...survivors.splice(0, overflow)]
+      const incoming = Object.keys(items).filter(key => !pointers.has(key))
+      const overflow = Math.max(0, survivors.length + incoming.length - SESSION_CACHE_MAX_KEYS)
+      const remove = [...expired, ...withPointers(survivors.splice(0, overflow))]
       if (remove.length) await sessionStorageRemove(remove)
       try {
         await chrome.storage.session.set(items)
@@ -213,17 +258,18 @@ async function sessionStorageSet(items: Record<string, unknown>): Promise<void> 
         if (!isStorageQuotaError(err)) throw err
         // Chrome accounts for allocated memory, not JSON size. Reclaim only
         // disposable cache and retry once; an oversized response stays uncached.
-        const keys = Object.keys(await sessionStorageGet(null)).filter(isSessionCacheKey)
+        const keys = [...(await sessionCacheTimestamps()).keys()]
         if (keys.length) await sessionStorageRemove(keys)
         try { await chrome.storage.session.set(items) } catch (retryError) {
           if (!isStorageQuotaError(retryError)) throw retryError
           return
         }
       }
+      noteSessionCacheWrite(items)
       if (chrome.storage.session.getBytesInUse) {
-        const oldestFirst = [...survivors, ...Object.keys(items)]
+        const oldestFirst = [...survivors, ...incoming]
         while (oldestFirst.length && await chrome.storage.session.getBytesInUse(null) > SESSION_CACHE_TARGET_BYTES) {
-          await sessionStorageRemove(oldestFirst.splice(0, Math.max(1, Math.ceil(oldestFirst.length / 2))))
+          await sessionStorageRemove(withPointers(oldestFirst.splice(0, Math.max(1, Math.ceil(oldestFirst.length / 2)))))
         }
       }
     } catch (err) {
@@ -236,6 +282,8 @@ async function sessionStorageSet(items: Record<string, unknown>): Promise<void> 
 
 async function sessionStorageRemove(keys: string | string[]): Promise<void> {
   if (!isExtensionContextAlive()) return
+  // A key whose removal fails is listed again, and read back, on the next write.
+  for (const key of Array.isArray(keys) ? keys : [keys]) sessionCacheStamps.delete(key)
   try {
     await chrome.storage.session.remove(keys)
   } catch (err) {
@@ -1217,7 +1265,7 @@ export async function getSessionPulse(
   const genericKey = pulseSessionKey(login, window)
   const identityKey = expected ? pulseSessionKey(login, window, expected) : null
   const stored = await sessionStorageGet(identityKey ? [identityKey, genericKey] : genericKey)
-  const entry = (identityKey ? stored[identityKey] ?? stored[genericKey] : stored[genericKey]) as PulseCacheEntry | undefined
+  const entry = (identityKey ? stored[identityKey] ?? stored[genericKey] : stored[genericKey]) as PulseCacheEntry | PulseCacheRef | undefined
   if (!entry) return null
   if (entry.window !== window || !Number.isFinite(entry.fetchedAt)) {
     await sessionStorageRemove(identityKey ?? genericKey)
@@ -1230,18 +1278,35 @@ export async function getSessionPulse(
   if (expected && entry.streamId !== expected) {
     return null
   }
-  return entry
+  if (!('ref' in entry)) return entry
+  // The channel's key points at its stream's copy. When that copy was evicted
+  // (or was the identity key, already found missing), the pointer goes too.
+  const target = entry.ref === identityKey ? undefined
+    : (await sessionStorageGet(entry.ref))[entry.ref] as PulseCacheEntry | undefined
+  if (target) return target
+  await sessionStorageRemove(genericKey)
+  return null
 }
 
 export async function setSessionPulse(login: string, entry: PulseCacheEntry): Promise<void> {
-  const items: Record<string, PulseCacheEntry> = {
-    [pulseSessionKey(login, entry.window)]: entry,
-  }
+  const channelKey = pulseSessionKey(login, entry.window)
   const streamId = String(entry.streamId ?? '').trim()
-  if (streamId) {
-    items[pulseSessionKey(login, entry.window, streamId)] = entry
+  if (!streamId) {
+    await sessionStorageSet({ [channelKey]: entry })
+    return
   }
-  await sessionStorageSet(items)
+  // One copy of the payload, under the stream's key; the channel's key points at it.
+  const streamKey = pulseSessionKey(login, entry.window, streamId)
+  const ref: PulseCacheRef = { ref: streamKey, fetchedAt: entry.fetchedAt, window: entry.window, streamId: entry.streamId }
+  await sessionStorageSet({ [streamKey]: entry, [channelKey]: ref })
+}
+
+/** The channel's cache key when its payload sits under the stream's key. */
+interface PulseCacheRef {
+  ref: string
+  fetchedAt: number
+  window: PulseCacheWindow
+  streamId: string
 }
 
 /** Respects the "Remember recently opened channels" setting before writing session cache. */
