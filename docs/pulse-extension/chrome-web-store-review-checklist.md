@@ -1,11 +1,10 @@
 # Chrome Web Store review checklist (StreamPulse)
 
-**0.3.1 is an unpublished local candidate.** The manifests, package metadata
-and release notes agree on this version. The notes remain `unreleased` with
-no date. Store packaging requires a separately approved release. Never
+**0.3.2 is an unpublished local candidate.** The manifests, package metadata
+and release notes agree on this version. The release date must match the UTC tag date. Never
 upload an unpacked build or CI probe.
 
-The latest public version is **0.3.0** on Chrome, Edge and Firefox.
+Check each publisher dashboard against the previous 0.3.1 submission.
 The following 0.2.x checkpoints are historical.
 
 November 16 source candidate: **0.2.8**, a Firefox desktop-only correction
@@ -78,7 +77,7 @@ Build a **new** candidate only after RPR-2 validation gates. Every gate below st
 - [ ] Confirm `/status` opens. After approved backend rollout, send a synthetic report through the packaged extension and verify receipt in the intended team inbox via `POST /v1/extension/feedback` and Resend. Simulator results, direct mail and provider acceptance alone do not qualify. Check a failed send retains the draft.
 - [ ] Contact disclosures use only verified mailboxes.
 - [ ] Screenshots match the packaged `dist/` for that SHA
-- [ ] Confirm the final 0.3.1 version exceeds the live dashboard version and obtain separate owner approval before uploading.
+- [ ] Confirm the final 0.3.2 version exceeds the live dashboard version and obtain separate owner approval before uploading.
 - [ ] Published `0.2.1` source revision is **unverified** (no commit or tag sets 0.2.1; no attested 0.2.x artifact). Do not present any commit or local ZIP as that package
 - [ ] Support URL / dashboard state rechecked by owner (do not claim dashboard changes from this checklist)
 - [ ] Real unpacked-extension Twitch smoke recorded for the release SHA (mocked Playwright is not live evidence)
@@ -86,7 +85,7 @@ Build a **new** candidate only after RPR-2 validation gates. Every gate below st
 
 ### Permissions expected for the next **store** artifact
 
-The free 0.3.1 store packages request `storage` and `scripting`. Confirm that
+The free 0.3.2 store packages request `storage` and `scripting`. Confirm that
 `identity` is absent when both Twitch sign-in and the follows connection are off.
 Builds that enable either feature also request `identity`. No build requests `identity.email`.
 
@@ -116,7 +115,7 @@ elements, which need no host permission.
 - [ ] Distinguish browser-sync saved watchlist entries from server-confirmed Protect rows, including pending DELETE tombstones and backend retention
 - [ ] Disclose separate default-off product analytics consent + PostHog server processing (no identity; six calendar months of retention plus up to about two extra months for monthly cleanup and about two more weeks in backups) **without claiming activation**; reverify the intended project setting
 - [ ] Check the separate, default-off crash diagnostics choice for Chrome and Edge. Disclose the failure location, error category, extension code positions, browser target and version sent through the API to Sentry. Disclose 90 days of error retention from receipt. Recheck project privacy controls and plan before activation. Firefox must hide this choice.
-- [ ] Review User activity for optional usage counts even without a linked account. Recheck the final package against the live policy and dashboard. The historical 0.2.7 answers do not describe 0.3.1.
+- [ ] Review User activity for optional usage counts even without a linked account. Recheck the final package against the live policy and dashboard. The historical 0.2.7 answers do not describe 0.3.2.
 - [ ] Limited Use affirmed
 - [ ] Listing name / screenshots say **StreamPulse**
 - [ ] Listing / submission / Google approval — owner action only

@@ -20,7 +20,7 @@ const section = (heading: string) => {
 
 describe('Chrome Web Store candidate listing', () => {
   it('justifies every permission and host the store manifest requests, and nothing more', () => {
-    const justifications = section('## Permission justifications (0.3.1 store candidate)')
+    const justifications = section('## Permission justifications (0.3.2 store candidate)')
     for (const permission of manifest.permissions) expect(justifications).toContain(`### ${permission}`)
     for (const host of manifest.host_permissions) expect(justifications).toContain(host)
     expect(justifications).not.toMatch(/localhost|127\.0\.0\.1/)
@@ -42,7 +42,7 @@ describe('Chrome Web Store candidate listing', () => {
   })
 
   it('matches the candidate summary and free-feature description without a pricing promise', () => {
-    expect(manifest.version).toBe('0.3.1')
+    expect(manifest.version).toBe('0.3.2')
     const draft = readFileSync('store/cws/listing-0.3.1.md', 'utf8')
     const english = manifestEnglishText(manifest, 'public/_locales')
     for (const heading of ['### Item name', '### Summary', '### Detailed description']) {
@@ -70,7 +70,7 @@ describe('Chrome Web Store candidate listing', () => {
   })
 
   it('describes no account, Protect enrollment or sign-in this build does not offer', () => {
-    const fields = section('## Next store candidate: 0.3.1 listing fields') + section('## Permission justifications (0.3.1 store candidate)')
+    const fields = section('## Next store candidate: 0.3.2 listing fields') + section('## Permission justifications (0.3.2 store candidate)')
     expect(fields).not.toMatch(/Protect|beta access key|Twitch OAuth|Email address for optional sign-in|free Pulse account/i)
   })
 
