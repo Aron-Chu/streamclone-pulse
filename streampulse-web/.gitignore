@@ -19,3 +19,6 @@ jynxzi_*.json
 
 # Local Pages routing proof state
 .wrangler/
+
+# Last sitemap sent to IndexNow (scripts/indexnow.mjs)
+.indexnow/
