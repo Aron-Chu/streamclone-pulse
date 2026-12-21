@@ -49,13 +49,17 @@ export function assertEveryChunkHasDebugId(assetsDir) {
 }
 
 /**
- * Vite never writes a source map for its own preload helper (a generated
- * module with no source): a plain build and a Sentry-stamped build both leave
- * `assets/preload-helper-<hash>.js` without a `.map`, while every other chunk
- * has one. It is the one chunk the map check lets through, so its stack frames
- * stay unmapped in Sentry.
+ * Vite emits its generated preload helper without a source map.
+ * Rolldown can also emit its virtual runtime as a standalone chunk.
+ * Both still require a debug ID.
  */
 export const SOURCE_MAP_EXEMPT_CHUNK = /(?:^|\/)preload-helper-[\w-]+\.js$/
+
+function isGeneratedRuntime(chunk) {
+  if (!/^assets\/rolldown-runtime-[\w-]+\.js$/.test(chunk.fileName)) return false
+  const ids = Object.keys(chunk.modules ?? {})
+  return ids.length === 1 && ids[0] === '\0rolldown/runtime.js'
+}
 
 /**
  * Stamped JS chunks in a Vite/Rollup bundle without their `.map` asset.
@@ -66,8 +70,10 @@ export const SOURCE_MAP_EXEMPT_CHUNK = /(?:^|\/)preload-helper-[\w-]+\.js$/
 export function findStampedChunksWithoutMaps(bundle) {
   return Object.values(bundle)
     .filter((file) => file.type === 'chunk' && DEBUG_ID.test(file.code ?? ''))
+    .filter((chunk) => !(`${chunk.fileName}.map` in bundle)
+      && !SOURCE_MAP_EXEMPT_CHUNK.test(chunk.fileName)
+      && !isGeneratedRuntime(chunk))
     .map((chunk) => chunk.fileName)
-    .filter((fileName) => !(`${fileName}.map` in bundle) && !SOURCE_MAP_EXEMPT_CHUNK.test(fileName))
 }
 
 /** Fails a Sentry-enabled build when a stamped chunk has no source map to upload. */
