@@ -274,7 +274,7 @@ function Lock({ model, view, onRetry, titleId, avatars }: { model: HubV5BarCardM
       <div className="hbk-h">
         <span className="hbk-ti">
           <i className="hbk-mk" aria-hidden="true" />
-          <h2 className="hbk-t" id={titleId}><span className="hv5-vh">Locked bar, </span>{model.title}</h2>
+          <h2 className="hbk-t" id={titleId}><span className="hv5-vh">Locked bar,</span> {model.title}</h2>
           <span className="hbk-day">
             {model.day} · {model.minutes}-min bar{model.soFar ? ' · so far' : ''}{model.gap ? ' · Not measured' : ''}
           </span>

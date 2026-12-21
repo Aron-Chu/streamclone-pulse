@@ -62,7 +62,7 @@ export function MomentCategoryBrowser(props: {
       const id = props.byId ? facet.categoryId : !facet.categoryMissing ? artworkIds[facet.category] : undefined
       return <button type="button" key={JSON.stringify([facet.categoryMissing, facet.categoryId ?? facet.category])} aria-pressed={props.selected === key} onClick={() => props.onSelect(props.selected === key ? '' : key)}>
         <CategoryArtwork name={name} boxArtUrl={id ? `https://static-cdn.jtvnw.net/ttv-boxart/${id}-144x192.jpg` : undefined} />
-        <span><strong>{name}</strong><small>{facet.count.toLocaleString()} ranked {facet.count === 1 ? 'moment' : 'moments'}</small></span>
+        <span><strong>{name}</strong> <small>{facet.count.toLocaleString()} ranked {facet.count === 1 ? 'moment' : 'moments'}</small></span>
       </button>
     })}</div>
   </section>
@@ -102,7 +102,7 @@ function LoadedCategoryBrowser({ items, selected, onSelect }: {
     <div className="moments-category-heading"><h2>Browse categories</h2><button type="button" aria-pressed={!selected} onClick={() => onSelect('')}>All categories <span>{items.length}</span></button></div>
     <p>Counts reflect loaded detections matching your search and time filters, not all of Twitch.</p>
     <div className="moments-category-track">{categories.map(({ name, count, boxArtUrl }) => <button type="button" key={name} aria-pressed={selected === name} onClick={() => onSelect(selected === name ? '' : name)}>
-      <CategoryArtwork name={name} boxArtUrl={boxArtUrl} /><span><strong>{name}</strong><small>{count} loaded {count === 1 ? 'moment' : 'moments'}</small></span>
+      <CategoryArtwork name={name} boxArtUrl={boxArtUrl} /><span><strong>{name}</strong> <small>{count} loaded {count === 1 ? 'moment' : 'moments'}</small></span>
     </button>)}</div>
   </section>
 }
