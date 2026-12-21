@@ -16,7 +16,7 @@ import { openTwitchChannel, openTwitchVod } from '../helpers/mockTwitch.ts'
 
 /** UX-1 / LIFE-1: a failed load ends in the outage card with Try now, never an endless loader. */
 async function assertOutageCardWithRetry(page: Page): Promise<void> {
-  await expect.poll(() => pulseShadowText(page)).toContain('StreamPulse isnâ€™t answering')
+  await expect.poll(() => pulseShadowText(page)).toContain('StreamPulse isn’t answering')
   const text = await pulseShadowText(page)
   expect(text).not.toContain('Loading Pulse')
   // Hosted viewers get viewer copy: no stack question, no API URL, no raw code.
@@ -28,7 +28,7 @@ async function assertOutageCardWithRetry(page: Page): Promise<void> {
 async function assertReplayStatusWithoutOutage(page: Page, statusCopy: string): Promise<void> {
   await assertPulseShadowContains(page, new RegExp(statusCopy))
   const text = await pulseShadowText(page)
-  expect(text).not.toContain('StreamPulse isnâ€™t answering')
+  expect(text).not.toContain('StreamPulse isn’t answering')
   expect(text).not.toContain('stack running')
   expect(text).not.toContain('Loading Pulse')
   const headerPill = page.locator('#streamclone-pulse-root header.pulse-personal-banner h2 + span')
@@ -46,7 +46,7 @@ function parseClock(value: string): number {
 }
 
 function readRailWindow(value: string | null): { start: number; end: number } | null {
-  const match = value?.match(/Viewing minutes\s+([0-9:]+)\s*[â€“-]\s*([0-9:]+)\s+of/)
+  const match = value?.match(/Viewing minutes\s+([0-9:]+)\s*[–-]\s*([0-9:]+)\s+of/)
   if (!match) return null
   return { start: parseClock(match[1]), end: parseClock(match[2]) }
 }
@@ -129,7 +129,7 @@ test.describe('extension mocked states', () => {
     // Pulse still opens on a click, to one card that says why, with the way back.
     await pulseTab.click()
     await expect(pulseTab).toHaveAttribute('aria-selected', 'true')
-    await assertPulseShadowContains(extension.page, /Not charted\s*StreamPulse only charts Twitchâ€™s busiest channels\./)
+    await assertPulseShadowContains(extension.page, /Not charted\s*StreamPulse only charts Twitch’s busiest channels\./)
     await extension.page.getByRole('button', { name: 'Back to chat', exact: true }).click()
     await expect(chatTab).toHaveAttribute('aria-selected', 'true')
     await expect(panel).toBeHidden()
