@@ -252,11 +252,11 @@ export default function Landing() {
           <section id="demo" className="sl-section" aria-labelledby="demo-title" tabIndex={-1}>
             <div className="sl-container">
               <div className="sl-section-head" data-reveal>
-                <h2 id="demo-title">See it beside Twitch chat</h2>
+                <h2 id="demo-title">How do I see chat activity while watching Twitch?</h2>
+                <p>On a tracked channel, select Pulse beside Chat. Point to a minute to compare messages, emote uses and viewers. <Link to="/guides/find-twitch-moments#data-details">How to read the chart</Link></p>
                 <span className="sl-sample-label">Sample data · interactive demonstration</span>
                 <p>
-                  Chat spikes at 1:37:00 in this sample replay. Choose a step below to see how Pulse finds the moment
-                  and jumps back to the setup. <Link to="/guides/find-twitch-moments#review-moment">Find highlights in a Twitch VOD</Link>.
+                  Chat spikes at 1:37:00 in this sample replay. Try jumping back to see what happened. <Link to="/guides/find-twitch-moments#review-moment">Find highlights in a Twitch VOD</Link>.
                 </p>
               </div>
               <DeferredDemo><LandingBesideChat /></DeferredDemo>

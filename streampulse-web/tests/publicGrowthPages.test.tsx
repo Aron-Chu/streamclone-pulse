@@ -103,7 +103,9 @@ describe('public growth page content and metadata', () => {
     const stats = screen.getByRole('heading', { name: 'How do I see Twitch chat activity minute by minute?' }).closest('section')!
     expect(stats.id).toBe('data-details')
     expect(stats.textContent).toContain('A gap means the measurement is missing')
-    expect(stats.textContent).toMatch(/xQc.*FASTER 132 times/)
+    expect(screen.getByText(/xQc.*FASTER emote 132 times/)).toBeTruthy()
+    expect(stats.textContent).toMatch(/132 uses of FASTER.*same viewer/)
+    expect(screen.getByText(/StreamPulse doesn’t edit clips automatically/)).toBeTruthy()
     expect(stats.textContent).toMatch(/partial recap of IShowSpeed/)
     const review = screen.getByRole('heading', { name: 'How do I find highlights in a long Twitch VOD?' }).closest('section')!
     expect(review.id).toBe('review-moment')

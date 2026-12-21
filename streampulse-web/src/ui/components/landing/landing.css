@@ -983,6 +983,12 @@
   letter-spacing: -0.04em;
 }
 
+.sl-section-head p a {
+  color: hsl(var(--sc-foreground));
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
 .sl-section-head p {
   /* About 75 characters a line. */
   max-width: 36rem;

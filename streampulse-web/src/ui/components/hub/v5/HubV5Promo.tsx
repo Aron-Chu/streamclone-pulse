@@ -31,7 +31,7 @@ import lolWave from '../../../../demo/pictures/emotes/lolWave.svg'
 import pulseHype from '../../../../demo/pictures/emotes/pulseHype.svg'
 import wowPop from '../../../../demo/pictures/emotes/wowPop.svg'
 import { useMatchMedia } from '../../../hooks/useMatchMedia'
-import { InstallCta } from '../../InstallCta'
+import { DesktopInstallLinks, InstallCta } from '../../InstallCta'
 import { HubV5Icon } from './HubV5Icon'
 
 /** PogChamp is Twitch's global emote (a lizard); the others are made-up emotes drawn for the demos (T1, 1 Dec). */
@@ -353,7 +353,6 @@ export const HubV5Promo = forwardRef<HTMLDivElement>(function HubV5Promo(_props,
       </div>
       <div className="hv5-pr-copy">
         <p className="hv5-pr-h">See chat's big moments on Twitch</p>
-        <p className="hv5-pr-sub">Desktop extension for Chrome, Edge and Firefox · Free</p>
         <button
           className="hv5-pr-more"
           type="button"
@@ -366,8 +365,7 @@ export const HubV5Promo = forwardRef<HTMLDivElement>(function HubV5Promo(_props,
         </button>
         <p className="hv5-pr-p" id={bodyId}>The Pulse tab sits beside Twitch chat. It marks every spike and jumps you to just before it happened.</p>
         <InstallCta className="hv5-hero-install" label="short" icon="mark" data-cta="chrome-install-hub-hero" />
-        <p className="hv5-pr-desk">Desktop extension for Chrome, Edge and Firefox</p>
-        <p className="hv5-pr-free">Free · no account</p>
+        <DesktopInstallLinks className="hv5-pr-sub">{(chrome, edge, firefox) => <>Free for {chrome}, {edge} and {firefox} on desktop</>}</DesktopInstallLinks>
       </div>
     </div>
   )
