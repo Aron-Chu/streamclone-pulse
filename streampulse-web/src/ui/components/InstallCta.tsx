@@ -5,13 +5,24 @@ import { capturePublicCta } from '../../lib/productAnalytics'
 import { useSiteChrome } from '../../lib/siteChrome'
 import { useBrowserReady } from '../hooks/useBrowserReady'
 
+// Keep each locale's punctuation and word order around real links, including in the prerender.
+export function DesktopInstallLinks({ children }: {
+  children: (chrome: ReactNode, edge: ReactNode, firefox: ReactNode) => ReactNode
+}) {
+  return <p className="sl-hero__desk">{children(
+    <InstallCta store="chrome" label="name" data-cta="chrome-install-link" />,
+    <InstallCta store="edge" label="name" data-cta="edge-install-link" />,
+    <InstallCta store="firefox" label="name" data-cta="firefox-install-link" />,
+  )}</p>
+}
+
 export type InstallCtaProps = {
   className?: string
-  /** "long": Add StreamPulse to Chrome; "short": Add to Chrome. */
-  label?: 'long' | 'short'
+  /** "long": Add StreamPulse to Chrome; "short": Add to Chrome; "name": Chrome in a sentence. */
+  label?: 'long' | 'short' | 'name'
   /** "mark" draws the store's browser mark before the label. */
   icon?: 'mark' | ReactNode
-  /** A fixed store, for the install guide's per-browser list. Otherwise the visitor's browser picks it. */
+  /** A fixed store, for per-browser links. Otherwise the visitor's browser picks it. */
   store?: InstallStore
   /** Extra class for layout tests (nav vs hero vs analytics). */
   'data-cta'?: string
@@ -45,6 +56,7 @@ export function InstallCta({
     <a
       className={className}
       href={href}
+      aria-label={label === 'name' ? chrome.installLong(name) : undefined}
       target="_blank"
       rel="noopener noreferrer"
       data-cta={dataCta}
@@ -54,7 +66,7 @@ export function InstallCta({
       onClick={() => capturePublicCta('install_extension')}
     >
       {icon === 'mark' ? <span className={`${store}-mark`} aria-hidden="true" /> : icon}
-      <span className="install-cta__label">{label === 'short' ? chrome.installShort(name) : chrome.installLong(name)}</span>
+      <span className="install-cta__label">{label === 'name' ? name : label === 'short' ? chrome.installShort(name) : chrome.installLong(name)}</span>
     </a>
   )
 }

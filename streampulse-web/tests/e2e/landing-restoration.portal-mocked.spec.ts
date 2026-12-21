@@ -76,7 +76,7 @@ test.describe('without JavaScript', () => {
 })
 
 // P1 (11-02): a phone leads with Open the Hub, filled, with no install button and a line saying the extension is for
-// desktop; a desktop keeps the install button first and no such line.
+// desktop; a desktop keeps the install button first. Both offer direct store links.
 test('the homepage hero leads with Open the Hub on a phone and keeps the install button on a desktop', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.setViewportSize({ width: 390, height: 844 })
@@ -96,6 +96,9 @@ test('the homepage hero leads with Open the Hub on a phone and keeps the install
 
   await page.setViewportSize({ width: 1440, height: 900 })
   await expect(install).toBeVisible()
-  await expect(desk).toBeHidden()
+  await expect(desk).toBeVisible()
+  for (const name of ['Chrome', 'Edge', 'Firefox']) {
+    await expect(desk.getByRole('link', { name: 'Add StreamPulse to ' + name })).toBeVisible()
+  }
   await expect(hub).toBeVisible()
 })

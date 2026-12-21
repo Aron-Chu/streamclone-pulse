@@ -12,7 +12,7 @@ import { EmoteTicker } from '../../../ui/components/landing/EmoteTicker'
 import { buildEmoteTicker, buildMoverTicker } from '../../../ui/components/landing/landingData'
 import { LandingScrollCue } from '../../../ui/components/landing/LandingScrollCue'
 import { DeferredDemo, useHeroButtonsInView, useLiveNowShown } from '../../../ui/components/landing/landingShared'
-import { InstallCta } from '../../../ui/components/InstallCta'
+import { DesktopInstallLinks, InstallCta } from '../../../ui/components/InstallCta'
 import { PublicLayout } from '../../../ui/components/PublicLayout'
 import { SiteHeader, SiteHeaderStepBack } from '../../../ui/components/SiteHeader'
 import { SiteFooter } from '../../../ui/components/SiteFooter'
@@ -119,8 +119,8 @@ export function LocalizedLanding({ content }: { content: LocalizedSiteContent })
                   <ArrowRight size={16} aria-hidden="true" />
                 </HubLink>
               </div>
-              <p className="sl-hero__desk">{landing.desktopNote}</p>
-              {landing.openHubNote ? <p className="sl-hero__desk">{landing.openHubNote}</p> : null}
+              <DesktopInstallLinks>{landing.desktopNote}</DesktopInstallLinks>
+              {landing.openHubNote ? <p className="sl-hero__desk sl-hero__hub-note">{landing.openHubNote}</p> : null}
               <LandingScrollCue label={landing.scrollCue} />
             </div>
           </section>

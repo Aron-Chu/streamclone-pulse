@@ -49,7 +49,7 @@ const content: LocalizedSiteContent = {
     liveChannelLabel: (name, viewers) => `${name}, en vivo, ${viewers} espectadores`,
     openHub: 'Abrir el Hub',
     openHubNote: 'El Hub web está en inglés por ahora.',
-    desktopNote: 'Extensión de escritorio para Chrome, Edge y Firefox',
+    desktopNote: (chrome, edge, firefox) => <>Extensión de escritorio para {chrome}, {edge} y {firefox}</>,
     scrollCue: 'Mira la extensión junto al chat de Twitch',
     demoTitle: 'Así se ve junto al chat de Twitch',
     demoSample: 'Datos de ejemplo · demostración interactiva',
