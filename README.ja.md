@@ -27,11 +27,11 @@
   <a href="CONTRIBUTING.md">開発に参加する</a>
 </p>
 
-**ストア公開版** は [0.3.0](https://github.com/Aron-Chu/streamclone-pulse/releases/tag/v0.3.0) です。0.3.1 はローカルでテスト中です。
+0.3.2 では、チャートとチャットの更新時の負荷を軽減しました。入手できるバージョンはブラウザーのストアでご確認ください。
 
 ![ライブ配信のチャートと6種類のエモートを表示したアーカイブのシーン](docs/readme/live-and-replay.png)
 
-開発中の 0.3.1 の画面です。サンプルデータを使用しています。
+サンプルデータを使った 0.3.1 の画面です。
 
 [Twitchで盛り上がった場面を探す](https://streampulse.stream/ja/guides/find-twitch-moments) · [時刻を指定してVODのリンクを作る](https://streampulse.stream/ja/guides/twitch-vod-timestamps)
 
