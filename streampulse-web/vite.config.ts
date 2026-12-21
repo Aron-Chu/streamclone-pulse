@@ -222,6 +222,11 @@ export default defineConfig({
           // Match inside the checkout only: a checkout folder such as
           // "analytics-d3-20261013" must not send every module to vendor-charts.
           const rel = repoRelativeId(id)
+          // Group modules already loaded at startup so tiny shared files don't each
+          // carry a separate production release marker and debug ID.
+          if (/^\/streampulse-web\/src\/lib\/(channelRoute|routeScroll|portalTimeouts|twitchSignInFlag|pageMetadata|apiClient|auth|accountRestore)\.ts$/.test(rel)) return 'portal-core'
+          if (/^\/node_modules\/(react|react-dom|scheduler)\//.test(rel)
+            || /^\/node_modules\/lucide-react\/dist\/esm\/(createLucideIcon|icons\/(check|x|arrow-right|chevron-down))\.mjs$/.test(rel)) return 'react-core'
           if (!rel.includes('node_modules') && !rel.includes('packages/')) return
           // Let the bundler split analytics at the route boundary. Assigning all
           // console modules to one manual chunk pulled lazy UI into public entry.
