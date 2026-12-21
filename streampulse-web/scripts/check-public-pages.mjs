@@ -14,14 +14,14 @@ const dist = join(root, '..', 'dist')
 const pilotPages = readBuildPilot(join(root, '..'))
 const expected = [
   // The builder's old address shows the guide it moved into and points search there.
-  ['tools/twitch-vod-timestamp-link.html', 'Twitch VOD Timestamp Link Generator — StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/guides/twitch-vod-timestamps'],
-  ['guides/find-twitch-moments.html', 'Find Twitch VOD Highlights Using Chat Spikes — StreamPulse', 'index,follow', 'https://streampulse.stream/guides/find-twitch-moments'],
-  ['guides/twitch-vod-timestamps.html', 'Twitch VOD Timestamp Link Generator — StreamPulse', 'index,follow', 'https://streampulse.stream/guides/twitch-vod-timestamps'],
+  ['tools/twitch-vod-timestamp-link.html', 'Twitch VOD Timestamps: Create and Share Exact Stream Links | StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/guides/twitch-vod-timestamps'],
+  ['guides/find-twitch-moments.html', 'How to Find the Best Moments in a Twitch VOD | StreamPulse', 'index,follow', 'https://streampulse.stream/guides/find-twitch-moments'],
+  ['guides/twitch-vod-timestamps.html', 'Twitch VOD Timestamps: Create and Share Exact Stream Links | StreamPulse', 'index,follow', 'https://streampulse.stream/guides/twitch-vod-timestamps'],
   ['recaps.html', 'Twitch Chat Recaps — StreamPulse', 'index,follow', 'https://streampulse.stream/recaps'],
   ['index.html', 'StreamPulse: Twitch Chat Stats & Top Moments', 'index,follow', 'https://streampulse.stream/'],
   ['analytics-fallback/index.html', 'StreamPulse Analytics', 'noindex,nofollow', 'https://streampulse.stream/analytics-fallback'],
   ['analytics-console-fallback/index.html', 'StreamPulse Analytics', 'noindex,nofollow', 'https://streampulse.stream/analytics-console-fallback'],
-  ['analytics.html', 'Live Twitch Chat Stats & Top Emotes — StreamPulse', 'index,follow', 'https://streampulse.stream/analytics'],
+  ['analytics.html', 'Twitch Chat Analytics: Live Stats & Top Emotes | StreamPulse', 'index,follow', 'https://streampulse.stream/analytics'],
   ['help.html', 'Help — StreamPulse', 'index,follow', 'https://streampulse.stream/help'],
   // The old help pages open a section of Help and point search there.
   ['docs.html', 'Help — StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/help'],

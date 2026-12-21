@@ -2910,3 +2910,7 @@
    then. Where chat is keeps its place beside the emote map too (11-29): H1 had folded it and let the map take the whole
    row, which read as the map growing. */
 .hub-v5 .hv5-busiest .hv5-bzv-down { margin-top: 8px; font: 500 12px/16px var(--sp-font); color: var(--sp-text-2); }
+
+.hv5-guide-links { display: flex; flex-wrap: wrap; justify-content: center; column-gap: 1rem; }
+.hv5-guide-links a { display: inline-flex; align-items: center; min-height: 44px; font-size: .875rem; color: var(--sp-text-2); text-decoration: underline; text-underline-offset: .2em; }
+.hv5-guide-links a:is(:hover, :focus-visible) { color: var(--sp-text-1); }

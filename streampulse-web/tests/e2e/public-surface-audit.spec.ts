@@ -59,7 +59,7 @@ const coldPages = [
   ['/privacy', /Privacy Policy/i],
   // An old address: it opens Help.
   ['/support', /^Help$/],
-  ['/guides/twitch-vod-timestamps', /^Twitch VOD timestamp links$/],
+  ['/guides/twitch-vod-timestamps', /^Create a Twitch VOD timestamp link$/],
   ['/status', /System Status/i],
 ] as const
 
@@ -68,7 +68,7 @@ test.describe('public surface audit', () => {
     const context = await browser.newContext({ javaScriptEnabled: false })
     const page = await context.newPage()
     await page.goto(`${baseURL}/analytics`)
-    await expect(page.getByRole('heading', { level: 1, name: 'Find your streamer', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Live Twitch chat stats', exact: true })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Twitch chat stats by streamer' })).toBeVisible()
     await expect(page.getByRole('link', { name: /^HasanAbi/ })).toHaveAttribute('href', '/analytics/hasanabi')
     await expect(page.getByRole('link', { name: 'How the stats are measured' })).toHaveAttribute('href', '/guides/find-twitch-moments#data-details')
@@ -76,6 +76,20 @@ test.describe('public surface audit', () => {
     await expect(page.getByRole('link', { name: /Browse the Hub/ })).toHaveCount(0)
     await expect(page.locator('[data-analytics-route-skeleton]')).toBeHidden()
     await context.close()
+  })
+
+  test('the VOD guide serves the builder, search copy and internal links before hydration', async ({ request }) => {
+    const response = await request.get('/guides/twitch-vod-timestamps')
+    expect(response.ok()).toBe(true)
+    const html = await response.text()
+    expect(html).toContain('<title>Twitch VOD Timestamps: Create and Share Exact Stream Links | StreamPulse</title>')
+    expect(html).toContain('<meta name="description" content="Create a shareable Twitch VOD timestamp link in seconds.')
+    expect(html).toContain('<h1>Create a Twitch VOD timestamp link</h1>')
+    expect(html).toContain('id="vod-link"')
+    expect(html).toContain('?t=1h23m45s')
+    for (const path of ['/guides/find-twitch-moments', '/analytics', '/recaps']) {
+      expect(html).toContain(`href="${path}"`)
+    }
   })
 
   test('cold route documents contain their own prerendered heading before hydration', async ({ request }) => {
@@ -86,7 +100,6 @@ test.describe('public surface audit', () => {
       ['/analytics', 'StreamPulse Analytics'],
       ['/feedback', '>Help</h1>'],
       ['/feedback/', '>Help</h1>'],
-      ['/guides/twitch-vod-timestamps', '>Twitch VOD timestamp links</h1>'],
     ] as const
     for (const [route, heading] of expected) {
       const response = await request.get(route)

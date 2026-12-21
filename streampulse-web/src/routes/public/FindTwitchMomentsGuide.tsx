@@ -5,9 +5,27 @@ import { StreamerChatStats } from '../../ui/components/StreamerChatStats'
 import './growth-guides.css'
 
 export default function FindTwitchMomentsGuide() {
-  return <PublicLayout><article className="panel public-document growth-guide">
-    <h1>Find and bookmark Twitch moments chat reacted to</h1>
-    <p>To find a highlight in a long Twitch stream, look for a jump in chat messages or emote uses. Watch the seconds before the jump to see what prompted it. <Link to="/#demo">Try the interactive demo</Link> with a sample stream.</p>
+  return <PublicLayout><article className="panel public-document growth-guide moments-guide">
+    <h1>Find Twitch VOD highlights with chat spikes</h1>
+    <p className="moments-guide__intro">Look for a jump in messages or emotes, then watch a few seconds before the peak to see what sparked it.</p>
+    <div className="moments-guide__example">
+      <div>
+        <h2>Where would you start watching?</h2>
+        <p>On December 13, xQc’s chat used the FASTER emote 132 times in one minute. If the replay is available, start at 4:38:45 to catch the lead-up.</p>
+        <Link className="btn btn-primary" to="/analytics">Find a tracked channel</Link>
+      </div>
+      <figure>
+        <figcaption>xQc · December 13, 2026</figcaption>
+        <strong>4:39:00</strong>
+        <svg aria-hidden="true" viewBox="0 0 300 36" stroke="currentColor">
+          {Array.from({ length: 31 }, (_, i) => <line key={i} x1={i * 10} x2={i * 10} y1={i % 5 ? 26 : 16} y2="36" />)}
+          <line x1="150" x2="150" y2="36" strokeWidth="3" />
+        </svg>
+        <div><span>4:38:45</span><span>4:39:15</span></div>
+        <p>132 uses of FASTER in one minute</p>
+      </figure>
+    </div>
+    <p><Link to="/#demo">Try the interactive demo</Link> with a sample stream, or <Link to="/guides/twitch-vod-timestamps">create a timestamp link</Link> if you already know the time.</p>
     <nav className="public-toc" aria-label="On this page"><a href="#coverage-first">Check coverage</a><a href="#data-details">What the numbers mean</a><a href="#review-moment">Review a moment</a><a href="#save-context">Save context</a><a href="#editor-workflow">Editor workflow</a><a href="#chat-stats-questions">Common questions</a><a href="#streamer-chat-stats">Streamer chat stats</a></nav>
     <section id="coverage-first"><h2>Which Twitch streams can I check?</h2>
       <p>Open a Twitch channel or VOD with the StreamPulse extension installed, or look up a streamer in the <Link to="/analytics">public analytics Hub</Link>. Check which minutes StreamPulse tracked and when the counts last updated.</p>
@@ -41,6 +59,6 @@ export default function FindTwitchMomentsGuide() {
     </section>
     <StreamerChatStats />
     <div className="public-document__actions"><InstallCta className="btn btn-primary" /><Link className="btn btn-secondary" to="/help#install">Installation guide</Link></div>
-    <nav className="growth-guide__related" aria-label="Related tools and guides"><Link to="/guides/twitch-vod-timestamps">Build a Twitch timestamp link</Link><Link to="/help">Get help with StreamPulse</Link></nav>
+    <nav className="growth-guide__related" aria-label="Related tools and guides"><Link to="/guides/twitch-vod-timestamps">Build a Twitch timestamp link</Link><Link to="/analytics">Explore tracked channels in Analytics</Link><Link to="/help">Get help with StreamPulse</Link></nav>
   </article></PublicLayout>
 }

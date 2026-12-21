@@ -135,7 +135,7 @@ describe('hub rows with wrong-typed fields', () => {
         <AnalyticsHubV5Page />
       </MemoryRouter>,
     )
-    expect(await screen.findByRole('heading', { name: 'Find your streamer' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Live Twitch chat stats' })).toBeTruthy()
     expect(screen.getByRole('navigation', { name: 'Main' })).toBeTruthy()
     expect(screen.getAllByText('pokimane').length).toBeGreaterThan(0)
   })
