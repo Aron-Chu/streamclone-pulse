@@ -179,8 +179,8 @@ const routes = [
   },
   {
     path: 'analytics',
-    title: 'Live Twitch Chat Stats & Top Emotes — StreamPulse',
-    description: 'Live Twitch chat stats for the channels StreamPulse tracks: chat per minute, top Twitch and 7TV emotes, and the reaction moments when chat jumps.',
+    title: 'Twitch Chat Analytics: Live Stats & Top Emotes | StreamPulse',
+    description: 'Search tracked Twitch channels to compare messages per minute, see top Twitch and 7TV emotes, and find the moments that sparked a reaction.',
     canonicalPath: '/analytics',
     robots: 'index,follow',
   },

@@ -95,7 +95,7 @@ describe('the hub page: the grey note under the chart', () => {
   it('shows below 95%, directly under the chart, and no amber buckets row anywhere', async () => {
     hubState.data = hubWithBuckets((index) => index % 10 !== 5)
     const { container } = render(page())
-    expect(await screen.findByRole('heading', { name: 'Find your streamer' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Live Twitch chat stats' })).toBeTruthy()
     const note = screen.getByTestId('hub-minutes-missing-note')
     expect(note.textContent).toBe(MINUTES_MISSING_NOTE)
     expect(note.previousElementSibling?.classList.contains('figma-global-activity__hub-chart')).toBe(true)
@@ -108,7 +108,7 @@ describe('the hub page: the grey note under the chart', () => {
   it('shows nothing at 95% or more', async () => {
     hubState.data = hubWithBuckets((index) => index % 48 !== 5)
     const { container } = render(page())
-    expect(await screen.findByRole('heading', { name: 'Find your streamer' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Live Twitch chat stats' })).toBeTruthy()
     expect(screen.queryByTestId('hub-minutes-missing-note')).toBeNull()
     expect(container.textContent).not.toMatch(/Activity coverage|buckets missing|A few minutes/)
   })
@@ -116,7 +116,7 @@ describe('the hub page: the grey note under the chart', () => {
   it('shows nothing when every bucket is there', async () => {
     hubState.data = hubWithBuckets(() => true)
     const { container } = render(page())
-    expect(await screen.findByRole('heading', { name: 'Find your streamer' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Live Twitch chat stats' })).toBeTruthy()
     expect(screen.queryByTestId('hub-minutes-missing-note')).toBeNull()
     expect(container.textContent).not.toMatch(/Activity coverage|A few minutes/)
   })
@@ -125,7 +125,7 @@ describe('the hub page: the grey note under the chart', () => {
     hubState.loading = true
     hubState.data = null
     render(page())
-    expect(await screen.findByRole('heading', { name: 'Find your streamer' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Live Twitch chat stats' })).toBeTruthy()
     expect(screen.queryByTestId('hub-minutes-missing-note')).toBeNull()
   })
 
@@ -134,7 +134,7 @@ describe('the hub page: the grey note under the chart', () => {
     hubState.hubReadPending = true
     hubState.hubReadLate = true
     const view = render(page())
-    expect(await screen.findByRole('heading', { name: 'Find your streamer' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Live Twitch chat stats' })).toBeTruthy()
     expect(screen.queryByTestId('hub-minutes-missing-note')).toBeNull()
     expect(screen.getByText(/Live data is slow/)).toBeTruthy()
 

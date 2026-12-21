@@ -170,3 +170,19 @@
   .vod-guide .timestamp-form button { width: 100%; }
   .vod-example { padding: 1.25rem 0 0; border-left: 0; border-top: 1px solid var(--border); }
 }
+
+.moments-guide { container-type: inline-size; }
+.moments-guide .moments-guide__intro { max-width: 42rem; font-size: 1.05rem; }
+.moments-guide__example { display: grid; gap: 1.5rem; align-items: center; margin-block: 1.5rem; padding-block: 1.5rem; border-block: 1px solid var(--border); }
+.moments-guide__example h2 { margin-top: 0; }
+.moments-guide__example figure { margin: 0; text-align: center; }
+.moments-guide__example strong { display: block; margin-top: .5rem; font: 600 2.25rem/1.2 var(--font-mono); color: var(--emerald-400); }
+.moments-guide__example svg { width: 100%; color: var(--text-muted); border-bottom: 1px solid currentColor; }
+.moments-guide__example line:last-child { color: var(--emerald-400); }
+.moments-guide__example figure div { display: flex; justify-content: space-between; color: var(--text-muted); font: .8rem var(--font-mono); }
+.moments-guide__example figure p { margin-bottom: 0; }
+@container (min-width: 43rem) {
+  .moments-guide__example { grid-template-columns: 1.3fr 1fr; gap: 2rem; }
+  .moments-guide__example figure { padding-left: 2rem; border-left: 1px solid var(--border); }
+}
+.moments-guide a.btn-primary:hover { color: var(--text-primary); }

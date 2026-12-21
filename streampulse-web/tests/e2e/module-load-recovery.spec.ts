@@ -8,6 +8,6 @@ test('failed analytics module offers real document reload and recovers', async (
   await expect(page.getByRole('heading', { name: 'This page could not load' })).toBeVisible()
   fail = false
   await page.getByRole('button', { name: 'Reload page', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Find your streamer', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Live Twitch chat stats', exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'This page could not load' })).toHaveCount(0)
 })

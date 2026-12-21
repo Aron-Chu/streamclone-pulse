@@ -68,7 +68,7 @@ test.describe('public surface audit', () => {
     const context = await browser.newContext({ javaScriptEnabled: false })
     const page = await context.newPage()
     await page.goto(`${baseURL}/analytics`)
-    await expect(page.getByRole('heading', { level: 1, name: 'Find your streamer', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Live Twitch chat stats', exact: true })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Twitch chat stats by streamer' })).toBeVisible()
     await expect(page.getByRole('link', { name: /^HasanAbi/ })).toHaveAttribute('href', '/analytics/hasanabi')
     await expect(page.getByRole('link', { name: 'How the stats are measured' })).toHaveAttribute('href', '/guides/find-twitch-moments#data-details')

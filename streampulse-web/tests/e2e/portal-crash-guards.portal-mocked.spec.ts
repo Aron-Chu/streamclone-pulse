@@ -58,7 +58,7 @@ test.describe('portal crash guards (mocked)', () => {
     await page.goto('/analytics')
     // Wait for the hub rows themselves: before they arrive there is nothing to crash.
     await expect(page.getByText('channel5').first()).toBeAttached()
-    await expect(page.getByRole('heading', { name: 'Find your streamer', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Live Twitch chat stats', exact: true })).toBeVisible()
     await expect(page.locator('.site-header')).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Something went wrong' })).toHaveCount(0)
   })
@@ -78,7 +78,7 @@ test.describe('portal crash guards (mocked)', () => {
   test('a cached hub snapshot with a wrong-typed row re-validates on reload instead of crashing', async ({ page }) => {
     await installHubUxMock(page)
     await page.goto('/analytics')
-    await expect(page.getByRole('heading', { name: 'Find your streamer', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Live Twitch chat stats', exact: true })).toBeVisible()
     // Stand in for a snapshot persisted by an earlier build before rows were type-checked.
     await expect.poll(() => page.evaluate(() => {
       const key = Object.keys(localStorage).find(name => name.startsWith('sp:publicHub:v1:') && name.endsWith(':24h'))
@@ -94,7 +94,7 @@ test.describe('portal crash guards (mocked)', () => {
     let hubRequests = 0
     await page.route(/\/v1\/public\/hub(\?.*)?$/, () => { hubRequests += 1 })
     await page.reload()
-    await expect(page.getByRole('heading', { name: 'Find your streamer', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Live Twitch chat stats', exact: true })).toBeVisible()
     await expect(page.getByText('channel5').first()).toBeAttached()
     await expect(page.getByRole('heading', { name: 'Something went wrong' })).toHaveCount(0)
     await expect.poll(() => hubRequests).toBeGreaterThan(0)

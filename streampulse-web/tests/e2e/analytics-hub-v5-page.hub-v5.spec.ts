@@ -32,7 +32,7 @@ for (const [label, featuredSession] of [['with', READY_FEATURED_SESSION], ['with
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.setViewportSize({ width: 390, height: 844 })
     await openV5Hub(page, { featuredSession })
-    await expect(page.getByRole('heading', { level: 1, name: 'Find your streamer' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Live Twitch chat stats' })).toBeVisible()
     await expect(page.locator('.hv5-most, #big-moments')).toHaveCount(0)
     await expect(page.getByRole('heading', { name: 'Featured stream' })).toHaveCount(0)
     const order = ['.hv5-mast', '#busiest', '.hv5-emr', '#activity', '#top-moments', '#latest', '#emotes', '#games', '#channels', '#measured']
