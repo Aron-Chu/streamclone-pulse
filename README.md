@@ -57,6 +57,21 @@
 
 **Guides:** [Find highlights in a Twitch stream](https://streampulse.stream/guides/find-twitch-moments) · [Build a Twitch VOD timestamp link](https://streampulse.stream/guides/twitch-vod-timestamps)
 
+## Settings and chat effects
+
+<p align="center">
+  <a href="docs/readme/settings-tour.mp4">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/settings-still.webp">
+      <img src="docs/readme/settings-preview.webp" width="800" alt="The StreamPulse settings page switches to Japanese and back, then previews the Signal and Bloom looks with sample data. Open the full settings and chat tour.">
+    </picture>
+  </a>
+</p>
+
+<p align="center"><sub>Settings, looks and chat effects with sample data · <a href="docs/readme/settings-tour.mp4">Watch the 38-second tour</a></sub></p>
+
+The tour shows the extension’s settings page: change the language, preview looks, try a chat effect, then send one in a sample chat. It ends on **My Moments** and **Updates & help**.
+
 ---
 
 ## What’s new
