@@ -18,7 +18,7 @@ const committed = {
   pin: JSON.parse(readFileSync(join(webRoot, EXCEPTION_FILE), 'utf8')),
 }
 // Fixed clock: expiry is enforced by the deploy gate, not by the date CI runs.
-const now = new Date('2026-09-25T12:00:00Z')
+const now = new Date('2026-12-20T12:00:00Z')
 // The broad /v1/* forwarder that master carried before this change (ED-1).
 const BROAD_WORKER = `export default {
   async fetch(request, env) {
@@ -114,7 +114,7 @@ test('the committed pin covers the committed Worker and routes with a 90-day exp
   assert.deepEqual(JSON.parse(committed.routes.toString('utf8')), committed.pin.routes)
   assert.equal(committed.routes.toString('utf8'), pinnedRoutesBytes(committed.pin.routes))
   assert.deepEqual(committed.pin.routes, { version: 1, include: ['/v1/account/*', '/v1/billing/*'], exclude: [] })
-  assert.equal(committed.pin.expires, '2026-12-24')
+  assert.equal(committed.pin.expires, '2027-03-15')
   assert.equal(typeof committed.pin.approval, 'string')
   assert.match(committed.pin.approval, new RegExp(`^streampulse-sdlc@[0-9a-f]{40}:${escape(APPROVAL_DOCUMENT)}$`))
 })
@@ -168,7 +168,7 @@ test('production admits only a merged immutable policy binding the exact prepare
 })
 
 test('production rejects draft, mismatched, future/unmerged and superseded policy documents', t => {
-  for (const policy of [{ status: 'draft' }, { version: 1 }, { workerSha256: 'b'.repeat(64) }, { expires: '2026-12-23' }, { routes: { ...committed.pin.routes, include: ['/v1/account/*'] } }, { bypass: true }]) {
+  for (const policy of [{ status: 'draft' }, { version: 1 }, { workerSha256: 'b'.repeat(64) }, { expires: '2027-03-14' }, { routes: { ...committed.pin.routes, include: ['/v1/account/*'] } }, { bypass: true }]) {
     const { web } = mergedApprovalFixture(t, policy)
     assert.throws(() => assertEdgeFreeze(web, { now }), /approval document must be approved amendment version 2|does not bind the exact/)
   }
@@ -246,10 +246,10 @@ test('production checks one raw local origin URL, ignoring insteadOf and conditi
 test('admits the pinned Worker only when public/ and dist/ both carry it before expiry', t => {
   const result = assertEdgeFreezeStructural(fixture(t), { now })
   assert.deepEqual(result.admitted, {
-    sha256: committed.pin.sha256, routes: committed.pin.routes, expires: '2026-12-24',
+    sha256: committed.pin.sha256, routes: committed.pin.routes, expires: '2027-03-15',
     approval: committed.pin.approval, checked: ['public', 'dist'],
   })
-  assert.equal(assertEdgeFreezeStructural(fixture(t), { now: new Date('2026-12-23T23:59:59Z') }).admitted.sha256, committed.pin.sha256)
+  assert.equal(assertEdgeFreezeStructural(fixture(t), { now: new Date('2027-03-14T23:59:59Z') }).admitted.sha256, committed.pin.sha256)
 })
 
 test('worker-free output passes with or without a pin', t => {
@@ -284,11 +284,23 @@ test('rejects a one-byte change in the source or the built Worker', t => {
 })
 
 test('rejects an expired pin, a past date, and an expiry more than 90 days away', t => {
-  rejects(fixture(t), /pin expired at 2026-12-24T00:00:00Z/, { now: new Date('2026-12-24T00:00:00Z') })
+  rejects(fixture(t), /pin expired at 2027-03-15T00:00:00Z/, { now: new Date('2027-03-15T00:00:00Z') })
   rejects(fixture(t, { pin: { ...committed.pin, expires: '2026-09-01' } }), /pin expired at 2026-09-01/)
   rejects(fixture(t, { pin: { ...committed.pin, expires: '2027-06-01' } }), /more than 90 days away/)
   rejects(fixture(t, { pin: { ...committed.pin, expires: '2026-13-01' } }), /expires must be an ISO date/)
-  rejects(fixture(t, { pin: { ...committed.pin, expires: '2026-12-24T12:00:00Z' } }), /expires must be an ISO date/)
+  rejects(fixture(t, { pin: { ...committed.pin, expires: '2027-03-15T12:00:00Z' } }), /expires must be an ISO date/)
+})
+
+test('the pin ends exactly at UTC midnight and its 90-day limit counts from the deploy clock', t => {
+  const root = fixture(t)
+  const expiresAt = Date.parse(`${committed.pin.expires}T00:00:00.000Z`)
+  const ninetyDays = 90 * 24 * 60 * 60 * 1000
+  const admits = ms => assert.equal(assertEdgeFreezeStructural(root, { now: new Date(ms) }).admitted.expires, committed.pin.expires)
+  admits(expiresAt - 1)
+  rejects(root, new RegExp(`pin expired at ${escape(committed.pin.expires)}T00:00:00Z`), { now: new Date(expiresAt) })
+  // A renewal is admitted from exactly 90 days before its expiry, and refused one millisecond earlier.
+  admits(expiresAt - ninetyDays)
+  rejects(root, /more than 90 days away/, { now: new Date(expiresAt - ninetyDays - 1) })
 })
 
 test('requires _routes.json in public/ and dist/ to be the exact pinned bytes', t => {
@@ -519,12 +531,82 @@ test('migration target rejects unmerged, draft, mismatched or widened migration 
   const gate = assertEdgeFreeze(unmerged.web, { now })
   addMigrationApproval(unmerged, {}, { merged: false })
   assert.throws(() => assertApexTargetForWorker(gate, 'streampulse-main', unmerged.web, env), /not merged into SDLC origin\/master/)
-  for (const policy of [{ status: 'draft' }, { project: 'other' }, { version: 2 }, { workerSha256: 'b'.repeat(64) }, { expires: '2026-12-23' }, { routes: { ...committed.pin.routes, include: ['/v1/account/*'] } }, { bypass: true }]) {
+  for (const policy of [{ status: 'draft' }, { project: 'other' }, { version: 2 }, { workerSha256: 'b'.repeat(64) }, { expires: '2027-03-14' }, { routes: { ...committed.pin.routes, include: ['/v1/account/*'] } }, { bypass: true }]) {
     const f = mergedApprovalFixture(t)
     const admitted = assertEdgeFreeze(f.web, { now })
     addMigrationApproval(f, policy)
     assert.throws(() => assertApexTargetForWorker(admitted, 'streampulse-main', f.web, env), /must approve only|does not bind the exact/)
   }
+})
+
+test('each approval reference must cite its own policy document', t => {
+  const account = 'a'.repeat(32)
+  const env = { CLOUDFLARE_ACCOUNT_ID: account, PAGES_DEPLOY_EXPECTED_ACCOUNT_ID: account }
+  const f = mergedApprovalFixture(t)
+  const { revision } = addMigrationApproval(f)
+  const gate = assertEdgeFreeze(f.web, { now })
+  assert.doesNotThrow(() => assertApexTargetForWorker(gate, 'streampulse-main', f.web, env))
+  writeFileSync(join(f.web, MIGRATION_EXCEPTION_FILE), JSON.stringify({ approval: `streampulse-sdlc@${revision}:${APPROVAL_DOCUMENT}` }))
+  assert.throws(() => assertApexTargetForWorker(gate, 'streampulse-main', f.web, env), /immutable merged streampulse-sdlc document/)
+  writeFileSync(join(f.web, EXCEPTION_FILE), JSON.stringify({ ...f.pin, approval: `streampulse-sdlc@${revision}:${MIGRATION_APPROVAL_DOCUMENT}` }))
+  assert.throws(() => assertEdgeFreeze(f.web, { now }), /immutable merged streampulse-sdlc document/)
+})
+
+test('a renewal is refused until SDLC merges it and both references cite that merge', t => {
+  const account = 'a'.repeat(32)
+  const env = { CLOUDFLARE_ACCOUNT_ID: account, PAGES_DEPLOY_EXPECTED_ACCOUNT_ID: account }
+  const previous = '2026-12-24'
+  const renewed = committed.pin.expires
+  assert.notEqual(previous, renewed)
+  const f = mergedApprovalFixture(t, { expires: previous })
+  const edgeOld = f.revision
+  const { revision: migrationOld, document: migrationDocument } = addMigrationApproval(f, { expires: previous })
+  const setPins = (expires, edgeRevision, migrationRevision) => {
+    writeFileSync(join(f.web, EXCEPTION_FILE), JSON.stringify({ ...committed.pin, expires, approval: `streampulse-sdlc@${edgeRevision}:${APPROVAL_DOCUMENT}` }))
+    writeFileSync(join(f.web, MIGRATION_EXCEPTION_FILE), JSON.stringify({ approval: `streampulse-sdlc@${migrationRevision}:${MIGRATION_APPROVAL_DOCUMENT}` }))
+  }
+  const edge = () => assertEdgeFreeze(f.web, { now })
+  const migration = () => assertApexTargetForWorker(assertEdgeFreezeStructural(f.web, { now }), 'streampulse-main', f.web, env)
+  const fresh = head => checkRemotePolicyFresh(f.web, () => ({ status: 0, stdout: `${head}\n` }))
+
+  // The old pair is deployable today.
+  setPins(previous, edgeOld, migrationOld)
+  edge(); migration()
+
+  // The Pulse change alone (new expiry, old references) is refused at once.
+  setPins(renewed, edgeOld, migrationOld)
+  assert.throws(edge, /approval document does not bind the exact/)
+  assert.throws(migration, /migration approval document does not bind the exact/)
+
+  // One SDLC commit renews both documents; until origin/master contains it, it is no authority.
+  writeFileSync(join(f.sdlc, APPROVAL_DOCUMENT), f.document.replace(`"expires":"${previous}"`, `"expires":"${renewed}"`))
+  writeFileSync(join(f.sdlc, MIGRATION_APPROVAL_DOCUMENT), migrationDocument.replace(`"expires":"${previous}"`, `"expires":"${renewed}"`))
+  f.fixtureGit(f.sdlc, 'commit', '--quiet', '-am', 'renew both policies')
+  const renewal = f.fixtureGit(f.sdlc, 'rev-parse', 'HEAD')
+  setPins(renewed, renewal, renewal)
+  assert.throws(edge, /not merged into SDLC origin\/master/)
+  assert.throws(migration, /not merged into SDLC origin\/master/)
+
+  // Window (a): SDLC merged while Pulse still cites the old pair, so both old references are superseded.
+  f.fixtureGit(f.sdlc, 'update-ref', 'refs/remotes/origin/master', renewal)
+  setPins(previous, edgeOld, migrationOld)
+  assert.throws(edge, /superseded on SDLC origin\/master/)
+  assert.throws(migration, /superseded on SDLC origin\/master/)
+  setPins(renewed, renewal, migrationOld)
+  edge()
+  assert.throws(migration, /superseded on SDLC origin\/master/)
+
+  // Both references on the merged commit: admitted and fresh.
+  setPins(renewed, renewal, renewal)
+  assert.equal(edge().admitted.expires, renewed)
+  migration()
+  fresh(renewal)
+
+  // Window (b): a deploy machine whose canonical SDLC checkout has not fetched the merge.
+  f.fixtureGit(f.sdlc, 'update-ref', 'refs/remotes/origin/master', migrationOld)
+  assert.throws(edge, /not merged into SDLC origin\/master/)
+  assert.throws(migration, /not merged into SDLC origin\/master/)
+  assert.throws(() => fresh(renewal), /must match the current canonical remote head/)
 })
 
 test('deploy source must be a fresh origin/master with byte-identical edge files', t => {
