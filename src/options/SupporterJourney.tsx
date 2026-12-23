@@ -300,8 +300,9 @@ function showLooks(): void {
   if (!studio) return
   studio.scrollIntoView?.({ block: 'start' })
   // The tab shown now: its picked look, else its first control, else the tab itself.
-  const shown = studio.querySelector<HTMLElement>('[role="tabpanel"]:not([hidden])') ?? studio
-  ;(shown.querySelector<HTMLElement>('input:checked') ?? shown.querySelector<HTMLElement>('input, button') ?? studio.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]'))?.focus({ preventScroll: true })
+  // The wallpaper grid's family tabs only filter pictures, so they are never the page's tab.
+  const shown = studio.querySelector<HTMLElement>('[role="tabpanel"]:not([hidden]):not(.pulse-wallpaper-grid)') ?? studio
+  ;(shown.querySelector<HTMLElement>('input:checked') ?? shown.querySelector<HTMLElement>('input, button') ?? studio.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]:not(.pulse-wallpaper-tab)'))?.focus({ preventScroll: true })
 }
 
 /**

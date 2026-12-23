@@ -1,5 +1,5 @@
 import { t } from '../ui/uiText.ts'
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react'
 import {
   PULSE_LAST_STREAM_EMOTES_KEY,
   forgetPulseLastStreamEmotes,
@@ -25,32 +25,34 @@ const SAMPLE_MS = 4000
 const RECIPES = wallpaperApi.recipes()
 
 /**
- * Call 2 ★B (wallpaper rehaul, 11 Dec): six families, each with its styles.
- * The keys are the engine's own, so saved picks and the panel are untouched;
- * the Moving shelf's four join Weather, Night sky and Emotes now that Motion
- * is one row of its own. Each family's cover is one of its styles, drawn in
- * its own Paint at one fixed layout, and picking a family tries it. A
- * wallpaper no family lists (one added later) joins the family its shelf
- * maps to, so every wallpaper stays reachable.
+ * Six families (call 2 ★B, 11 Dec), in the order of the wallpaper board's
+ * picture grid (22 Dec, Browsing ★A): Emotes first. The keys are the engine's
+ * own, so saved picks and the panel are untouched. A family only filters the
+ * grid; it tries nothing. A wallpaper no family lists (one added later) joins
+ * the family its shelf maps to, so every wallpaper stays reachable.
  */
 const FAMILY_LIST = [
-  { key: 'night', name: 'Night sky', cover: 'aurora', styles: ['aurora', 'moon', 'planet', 'eclipse', 'milky', 'meteors', 'meteorspike'] },
-  { key: 'weather', name: 'Weather', cover: 'rain', styles: ['rain', 'snow'] },
-  { key: 'emotes', name: 'Emotes', cover: 'enight', styles: ['emoterain', 'enight', 'emoon', 'econst', 'ecity'] },
-  { key: 'retro', name: 'Pixel & retro', cover: 'pcity', styles: ['pcity', 'synth', 'ppeaks', 'arcade', 'dither', 'lava'] },
-  { key: 'paintings', name: 'Paintings', cover: 'sunrise', styles: ['sunrise', 'wave', 'swirl'] },
-  { key: 'patterns', name: 'Patterns', cover: 'memphis', styles: ['memphis', 'bauhaus', 'seigaiha', 'terrazzo', 'topo', 'ink', 'silk', 'mesh'] },
+  { key: 'emotes', name: 'Emotes', styles: ['ereel', 'eharbour', 'enight', 'ecity', 'emoterain'] },
+  { key: 'night', name: 'Night sky', styles: ['aurora', 'moon', 'planet', 'milky', 'meteors'] },
+  { key: 'weather', name: 'Weather', styles: ['rain', 'snow'] },
+  { key: 'retro', name: 'Pixel & retro', styles: ['pcity', 'synth', 'ppeaks', 'arcade', 'dither'] },
+  { key: 'paintings', name: 'Paintings', styles: ['sunrise', 'wave', 'swirl'] },
+  { key: 'patterns', name: 'Patterns', styles: ['bauhaus', 'seigaiha', 'terrazzo', 'topo'] },
 ] as const
 const SHELF_FAMILY: Record<string, string> = { moving: 'weather', night: 'night', chat: 'emotes', retro: 'retro', art: 'patterns' }
 const listed = new Set<string>(FAMILY_LIST.flatMap(family => family.styles))
-export const WALLPAPER_FAMILIES: ReadonlyArray<{ key: string; name: string; cover: WallpaperRecipe | null; styles: WallpaperRecipe[] }> = FAMILY_LIST.map(family => {
-  const styles = [
+export const WALLPAPER_FAMILIES: ReadonlyArray<{ key: string; name: string; styles: WallpaperRecipe[] }> = FAMILY_LIST.map(family => ({
+  key: family.key,
+  name: family.name,
+  styles: [
     ...family.styles.flatMap(key => RECIPES.filter(recipe => recipe.key === key)),
     ...RECIPES.filter(recipe => !listed.has(recipe.key) && (SHELF_FAMILY[recipe.shelf] ?? 'patterns') === family.key),
-  ]
-  return { key: family.key, name: family.name, cover: styles.find(recipe => recipe.key === family.cover) ?? styles[0] ?? null, styles }
-}).filter(family => family.styles.length > 0)
-const COVER_SEED = 7
+  ],
+})).filter(family => family.styles.length > 0)
+/** Every wallpaper in the families' order: the grid's All. */
+const ALL_STYLES = WALLPAPER_FAMILIES.flatMap(family => family.styles)
+/** Each picture's fixed layout, in its own Paint. */
+const TILE_SEED = 7
 /** Format the current library size in the language selected when the card renders. */
 export function wallpaperCount(): string {
   return t('{count} wallpapers in {groups} families')
@@ -168,19 +170,18 @@ const ONE_LAYOUT = new Set<string>()
 /**
  * Only small details move with the seed, about 5% of the picture at panel size
  * or less (measured again 30 Nov): Woodblock sea's spray and clouds, Synthwave's
- * stars, and the stars around the subject on Tonight's moon, Eclipse and the
- * Emote moon and constellation; the Moving ones change only their still frame's
- * stars (their motion is the same at every seed).
+ * stars, and the stars around Tonight's moon; the Moving ones change only their
+ * still frame's stars (their motion is the same at every seed).
  */
-const SMALL_CHANGE = new Set(['wave', 'synth', 'moon', 'eclipse', 'emoon', 'econst', 'emoterain', 'rain', 'snow', 'meteorspike'])
+const SMALL_CHANGE = new Set(['wave', 'synth', 'moon', 'emoterain', 'rain', 'snow'])
 const SHUFFLE_TITLE = 'Same wallpaper, new layout'
 const ONE_LAYOUT_TITLE = 'This wallpaper draws the same layout every time. Paint still changes it.'
-/** Back keeps this many earlier layouts and picks, in memory while the page is open. */
+/** Undo wallpaper keeps this many earlier layouts and picks, in memory while the page is open. */
 const BACK_STEPS = 5
-/** Shuffle passes over this many layouts shown lately, Back's own steps among them. */
+/** Shuffle passes over this many layouts shown lately, Undo's own steps among them. */
 const RECENT_LAYOUTS = 8
 
-/** One step Back can return to: the wallpaper, its layout and the Paint tried with it then (and whether that Paint was its wallpaper's own). */
+/** One step Undo wallpaper can return to: the wallpaper, its layout and the Paint tried with it then (and whether that Paint was its wallpaper's own). */
 type BackStep = { key: string; seed: number; paint: SupporterFinishId | null; ownPaint: boolean }
 
 function lastIndexWhere<T>(list: readonly T[], test: (item: T) => boolean): number {
@@ -198,24 +199,61 @@ function LibraryIcon({ name }: { name: 'shuffle' | 'back' | 'off' }) {
   </svg>
 }
 
+/** The grid's filters: All, then the six families. */
+const FILTERS = [{ key: 'all', name: 'All', count: ALL_STYLES.length }, ...WALLPAPER_FAMILIES.map(family => ({ key: family.key, name: family.name, count: family.styles.length }))]
+
 /**
- * The six family covers in one grid (call 2 ★B), all in view: six a row, three
- * when narrow. Each is a still picture of its cover style with its name and
- * count. A cover opens a family, so it wears no lock: the styles in it do.
+ * The family tabs over the pictures (Browsing ★A, 22 Dec): All, then the six
+ * families. A tab only filters the grid and tries nothing. Arrow keys, Home
+ * and End move along the tabs and show each one they land on.
  */
-function FamilyCovers({ family, disabled, onFamily }: { family: string; disabled: boolean; onFamily: (family: string) => void }) {
-  return <fieldset className="pulse-wallpaper-set" disabled={disabled}>
-    <legend className="pulse-visually-hidden">{t('Family')}</legend>
-    <div className="pulse-wallpaper-families">
-      {WALLPAPER_FAMILIES.map(option => <label key={option.key} className="pulse-wallpaper-cover" data-family={option.key}>
-        <input type="radio" name="supporter-wallpaper-family" value={`family-${option.key}`} aria-label={`${t(option.name)}, ${option.styles.length} ${t('wallpapers')}`} checked={family === option.key} onChange={() => onFamily(option.key)} />
-        {option.cover ? <WallpaperCanvas recipe={option.cover} paint={option.cover.paint} seed={COVER_SEED} /> : null}
-        <NoSavedEmotes recipe={option.cover} />
-        <b>{t(option.name)}</b>
-        <small>{option.styles.length} {t('wallpapers')}</small>
-      </label>)}
-    </div>
-  </fieldset>
+function FamilyTabs({ family, panel, onFamily }: { family: string; panel: string; onFamily: (next: string) => void }) {
+  const list = useRef<HTMLDivElement>(null)
+  function step(event: KeyboardEvent<HTMLDivElement>) {
+    const at = FILTERS.findIndex(tab => tab.key === family)
+    const next = event.key === 'ArrowRight' ? at + 1 : event.key === 'ArrowLeft' ? at - 1 : event.key === 'Home' ? 0 : event.key === 'End' ? FILTERS.length - 1 : null
+    if (next === null) return
+    event.preventDefault()
+    const tab = FILTERS[(next + FILTERS.length) % FILTERS.length]!
+    onFamily(tab.key)
+    list.current?.querySelector<HTMLButtonElement>(`[data-family="${tab.key}"]`)?.focus()
+  }
+  return <div ref={list} role="tablist" aria-label={t('Wallpaper families')} className="pulse-wallpaper-tabs" onKeyDown={step}>
+    {FILTERS.map(tab => <button key={tab.key} type="button" role="tab" id={`${panel}-${tab.key}`} className="pulse-wallpaper-tab" data-family={tab.key}
+      aria-selected={family === tab.key} aria-controls={panel} tabIndex={family === tab.key ? 0 : -1} onClick={() => onFamily(tab.key)}
+      aria-label={tab.key === 'all' ? `${t(tab.name)}, ${tab.count} ${t('wallpapers')}` : undefined}>
+      {t(tab.name)}{tab.key === 'all' ? <span className="pulse-wallpaper-tab-count" aria-hidden="true">{tab.count}</span> : null}
+    </button>)}
+  </div>
+}
+
+/** The small mark on a wallpaper that moves with chat (Browsing ★A): a pulse line, as on the board. */
+function MovesMark() {
+  return <svg className="pulse-wallpaper-moves" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+    <path d="M1.5 8.5h2.8l1.9-4.5 3.2 8 1.9-4.6h3.2" />
+  </svg>
+}
+
+/**
+ * One wallpaper as a picture (Browsing ★A): its still frame in its own Paint
+ * at one fixed layout, a check on the one worn, its name under it with the
+ * mark when it moves with chat, and a lock while Supporter is not yours.
+ * Pressing it tries it. Pictures far down the grid draw as they near the view.
+ */
+function WallpaperPicture({ recipe, checked, locked, onPick }: { recipe: WallpaperRecipe; checked: boolean; locked: boolean; onPick: (recipe: WallpaperRecipe) => void }) {
+  return <label className="pulse-wallpaper-pic" title={recipe.description} data-wallpaper={recipe.key}>
+    <input type="radio" name="supporter-wallpaper" value={`wallpaper-${recipe.key}`} checked={checked} onChange={() => onPick(recipe)} />
+    <span className="pulse-wallpaper-pic-art" aria-hidden="true">
+      <WallpaperCanvas recipe={recipe} paint={recipe.paint} seed={TILE_SEED} lazy />
+      <NoSavedEmotes recipe={recipe} />
+      <svg className="pulse-wallpaper-pic-check" viewBox="0 0 20 20" width="20" height="20" focusable="false"><circle cx="10" cy="10" r="10" /><path d="m5.8 10.2 2.8 2.8 5.6-6" fill="none" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" /></svg>
+    </span>
+    <span className="pulse-wallpaper-pic-name">
+      <span>{recipe.name}</span>
+      {recipe.moving ? <><MovesMark /><span className="pulse-visually-hidden">, {t('moves with chat')}</span></> : null}
+    </span>
+    {locked ? <SupporterLock /> : null}
+  </label>
 }
 
 /**
@@ -225,8 +263,9 @@ function FamilyCovers({ family, disabled, onFamily }: { family: string; disabled
  * `play` (the sample stage only): a Moving wallpaper plays at a sample pace
  * for a few seconds on each pick and each new value, then settles. Without
  * it, or under reduced motion, it is its still frame. `winter`: its Winter mood, when it has one.
+ * `lazy`: its first draw waits until it nears the view (the grid's pictures).
  */
-export function WallpaperCanvas({ recipe, paint, seed, className, onPaint, play, winter = false }: { recipe: WallpaperRecipe; paint: WallpaperPaint; seed: number; className?: string; onPaint?: (canvas: HTMLCanvasElement) => void; play?: number; winter?: boolean }) {
+export function WallpaperCanvas({ recipe, paint, seed, className, onPaint, play, winter = false, lazy = false }: { recipe: WallpaperRecipe; paint: WallpaperPaint; seed: number; className?: string; onPaint?: (canvas: HTMLCanvasElement) => void; play?: number; winter?: boolean; lazy?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null)
   // Told after each paint (the Settings sample frosts its cards from it); kept in a ref so a new callback never repaints.
   const painted = useRef(onPaint)
@@ -256,31 +295,47 @@ export function WallpaperCanvas({ recipe, paint, seed, className, onPaint, play,
       canvas.dataset.drawn = String(wallpaperApi.paint(canvas, key, paint, seed, sample.current.motion !== null, winter))
       painted.current?.(canvas)
     }
-    // The first mount includes a stage and a shelf of covers. Give Settings
-    // its first paint before drawing them. Later choices still update in place.
+    // The first mount includes a stage, a preview and a grid of pictures. Give
+    // Settings its first paint before drawing them. Later choices still update in place.
     let idle: number | undefined
-    if (!canvas.hasAttribute('data-drawn') && typeof window.requestIdleCallback === 'function') {
-      size = `${canvas.clientWidth}x${canvas.clientHeight}`
-      idle = window.requestIdleCallback(() => { idle = undefined; draw() }, { timeout: 350 })
+    const start = () => {
+      if (!canvas.hasAttribute('data-drawn') && typeof window.requestIdleCallback === 'function') {
+        size = `${canvas.clientWidth}x${canvas.clientHeight}`
+        idle = window.requestIdleCallback(() => { idle = undefined; draw() }, { timeout: 350 })
+      } else {
+        draw()
+      }
+    }
+    // A picture far down the grid waits until it nears the view.
+    let near: IntersectionObserver | null = null
+    if (lazy && !canvas.hasAttribute('data-drawn') && typeof IntersectionObserver === 'function') {
+      near = new IntersectionObserver(entries => {
+        if (!entries.some(entry => entry.isIntersecting)) return
+        near?.disconnect()
+        near = null
+        start()
+      }, { rootMargin: '320px 0px' })
+      near.observe(canvas)
     } else {
-      draw()
+      start()
     }
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
       if (`${canvas.clientWidth}x${canvas.clientHeight}` === size) return
-      if (idle !== undefined) return
+      if (idle !== undefined || near) return
       clearTimeout(timer)
       timer = setTimeout(draw, 120)
     })
     observer?.observe(canvas)
     return () => {
       if (idle !== undefined) window.cancelIdleCallback(idle)
+      near?.disconnect()
       clearTimeout(timer)
       observer?.disconnect()
       clearTimeout(sample.current.timer)
       sample.current.motion?.stop()
       sample.current = { motion: null }
     }
-  }, [key, emotes, paint, seed, animate, faces, playSample, winter])
+  }, [key, emotes, paint, seed, animate, faces, playSample, winter, lazy])
   // Play sample: the same wallpaper again at the sample pace.
   const played = useRef(play)
   useEffect(() => {
@@ -321,64 +376,67 @@ export function PaintFollowsRow({ follows, disabled, onChange }: { follows: bool
 }
 
 /**
- * Wallpaper in Looks (call 2 ★B, 11 Dec): the sample panel on the Supporter
- * banner is its preview (A, 1 Dec). Six family covers, then the open family's
- * styles as chips by name; picking a family tries its cover style, and
- * picking a style tries that one, in the Paint it looks best in unless Paint
+ * Wallpaper in Looks (call 2 ★B, 11 Dec; Browsing and Sample ★A, 22 Dec):
+ * every wallpaper as a picture in one grid, with family tabs that only filter
+ * it, and the live preview pinned beside it (`preview`, from the Looks studio).
+ * Pressing a picture tries it, in the Paint it looks best in unless Paint
  * follows the wallpaper is off. The line under them names the pick and what
- * it shows: Shuffle draws another layout of it, Back steps back through the
- * last few layouts and picks, and Off takes the wallpaper away (pressed
- * again, it brings the last one back). Anyone may try one here, and only
- * here: the Twitch panel does not change (A1, 30 Nov). A Supporter's Equip
- * look keeps it. Supporter is not sold from here. Motion and Card darkness are
- * rows of their own under it (calls 5 and 3).
+ * it shows: Shuffle draws another layout of it, Undo wallpaper steps back
+ * through the last few layouts and picks, and Off takes the wallpaper away
+ * (pressed again, it brings the last one back). Anyone may try one here, and
+ * only here: the Twitch panel does not change (A1, 30 Nov). A Supporter's
+ * Equip look keeps it. Supporter is not sold from here. Motion and Card
+ * darkness are rows of their own under it (calls 5 and 3).
  */
-export function SupporterWallpaperLibrary({ value, finish, paintIsWallpapers = false, follows = true, locked = false, disabled, onChange, onPaint }: {
+export function SupporterWallpaperLibrary({ value, finish, paintIsWallpapers = false, follows = true, locked = false, disabled, onChange, onPaint, preview }: {
   value: PulseWallpaperPreference
-  /** The Paint being tried, kept with each Back step. */
+  /** The Paint being tried, kept with each Undo step. */
   finish: SupporterFinishId | null
-  /** That Paint came with a wallpaper pick (Paint follows the wallpaper), not by hand: Back hands it back as the wallpaper's. */
+  /** That Paint came with a wallpaper pick (Paint follows the wallpaper), not by hand: Undo hands it back as the wallpaper's. */
   paintIsWallpapers?: boolean
   /** Paint follows the wallpaper: a pick also tries its Paint. */
   follows?: boolean
-  /** Known not to be a Supporter: each style wears a lock, and still tries on click. */
+  /** Known not to be a Supporter: each picture wears a lock, and still tries on click. */
   locked?: boolean
   disabled: boolean
   onChange: (next: PulseWallpaperPreference) => void
   /** Try a Paint; fromWallpaper says it is a wallpaper's own Paint rather than one picked by hand. */
   onPaint: (finish: SupporterFinishId | null, fromWallpaper: boolean) => void
+  /** The live preview, pinned beside the pictures. */
+  preview?: ReactNode
 }) {
   const worn = wallpaperRecipe(value.key)
-  const [family, setFamily] = useState(() => familyOf(worn) ?? WALLPAPER_FAMILIES[0]?.key ?? 'night')
-  // A wallpaper chosen elsewhere (a look, a Revert) opens its own family.
+  const [family, setFamily] = useState('all')
+  // A wallpaper chosen elsewhere (a look, a Revert) that the open tab hides opens its own family.
   const wornFamily = familyOf(worn)
-  useEffect(() => { if (wornFamily) setFamily(wornFamily) }, [wornFamily])
-  const styles = WALLPAPER_FAMILIES.find(option => option.key === family)?.styles ?? []
-  // Back: the last few layouts and picks, held in memory while this page is open.
+  useEffect(() => { if (wornFamily) setFamily(open => open === 'all' || open === wornFamily ? open : wornFamily) }, [wornFamily])
+  const styles = family === 'all' ? ALL_STYLES : WALLPAPER_FAMILIES.find(option => option.key === family)?.styles ?? []
+  const panel = useId()
+  // Undo wallpaper: the last few layouts and picks, held in memory while this page is open.
   const [history, setHistory] = useState<BackStep[]>([])
-  // Layouts shown lately, the ones Back left included: Shuffle passes over them.
+  // Layouts shown lately, the ones Undo left included: Shuffle passes over them.
   const seen = useRef<Array<{ key: string; seed: number }>>([])
   // A step that matches what is shown now (after a Revert, Equip look or a change
-  // from another tab) is passed over: Back always changes something.
+  // from another tab) is passed over: Undo always changes something.
   const backAt = lastIndexWhere(history, step => step.key !== value.key || step.seed !== value.seed)
   const last = backAt >= 0 ? history[backAt] : undefined
   const lastRecipe = last ? wallpaperRecipe(last.key) : null
   const backTitle = last && lastRecipe && last.key !== value.key ? `Back to ${lastRecipe.name}` : 'Back to the last layout'
-  // Shuffle and Back say what they did; a pick is said by the line itself.
+  // Shuffle and Undo say what they did; a pick is said by the line itself.
   const [said, setSaid] = useState({ text: '', n: 0 })
   const say = (text: string) => setSaid(was => ({ text, n: was.n + 1 }))
   const controls = useRef<HTMLDivElement>(null)
   const backButton = useRef<HTMLButtonElement>(null)
   const shuffleButton = useRef<HTMLButtonElement>(null)
   const refocus = useRef(false)
-  // Back that leaves nothing more to go back to hands focus on: to Shuffle, or
-  // on a One layout wallpaper to its style, in its own family.
+  // Undo that leaves nothing more to go back to hands focus on: to Shuffle, or
+  // on a One layout wallpaper to its picture.
   useEffect(() => {
     if (!refocus.current) return
     const active = document.activeElement as HTMLButtonElement | null
     if (active && active !== document.body && active.isConnected && !active.disabled) { refocus.current = false; return }
     const target = [backButton.current, shuffleButton.current].find(button => button && !button.disabled)
-      ?? controls.current?.querySelector<HTMLInputElement>('.pulse-wallpaper-styles input:checked')
+      ?? controls.current?.querySelector<HTMLInputElement>('.pulse-wallpaper-grid input:checked')
     if (!target) return
     refocus.current = false
     target.focus()
@@ -396,12 +454,6 @@ export function SupporterWallpaperLibrary({ value, finish, paintIsWallpapers = f
     onChange({ ...value, key: recipe.key })
     if (follows) onPaint(recipe.paint === 'none' ? null : recipe.paint, true)
   }
-  /** A family opens its styles and tries its cover, unless the one worn is already in it. */
-  function chooseFamily(next: string) {
-    setFamily(next)
-    const option = WALLPAPER_FAMILIES.find(item => item.key === next)
-    if (option?.cover && wornFamily !== next) pick(option.cover)
-  }
   function shuffle() {
     if (!worn) return
     const recent = [...seen.current, ...history].filter(step => step.key === worn.key).map(step => step.seed)
@@ -409,14 +461,14 @@ export function SupporterWallpaperLibrary({ value, finish, paintIsWallpapers = f
     onChange({ ...value, seed: shuffleSeed(value.seed, recent) })
     say(`New layout of ${worn.name}`)
   }
-  /** Back, or Off pressed again: the step before, in the Paint tried with it then. */
+  /** Undo wallpaper, or Off pressed again: the step before, in the Paint tried with it then. */
   function back(fromBack: boolean) {
     if (!last) return
     see(value.key, value.seed)
     setHistory(history.slice(0, backAt))
-    // Its own family opens at once, so focus can land on its style.
+    // A tab that hides it opens its own family at once, so focus can land on its picture.
     const lastFamily = familyOf(lastRecipe)
-    if (lastFamily && lastFamily !== family) setFamily(lastFamily)
+    if (lastFamily && family !== 'all' && lastFamily !== family) setFamily(lastFamily)
     refocus.current = fromBack
     onChange({ ...value, key: last.key, seed: last.seed })
     if (last.key === value.key) say(`Last layout of ${lastRecipe?.name ?? 'it'}`)
@@ -436,19 +488,26 @@ export function SupporterWallpaperLibrary({ value, finish, paintIsWallpapers = f
     const { winter: _winter, ...rest } = value
     return next === 'winter' ? { ...rest, winter: true } : rest
   }
+  useEffect(() => {
+    if (window.location.hash !== '#wallpapers') return
+    const frame = requestAnimationFrame(() => {
+      const el = controls.current
+      el?.scrollIntoView({ block: 'start' })
+      el?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [])
+  const familyName = FILTERS.find(option => option.key === family)?.name ?? 'All'
   return <div className="pulse-wallpaper-library" data-supporter-wallpaper={value.key ?? 'off'}>
+    <div className="pulse-wallpaper-browse" data-preview={preview ? '' : undefined}>
       <div className="pulse-wallpaper-controls" ref={controls}>
-        <FamilyCovers family={family} disabled={disabled} onFamily={chooseFamily} />
+        <FamilyTabs family={family} panel={panel} onFamily={setFamily} />
         <fieldset className="pulse-wallpaper-set" disabled={disabled}>
-          <legend className="pulse-visually-hidden">{`${WALLPAPER_FAMILIES.find(option => option.key === family)?.name ?? 'Wallpaper'} styles`}</legend>
-          <div className="pulse-supporter-tiles pulse-wallpaper-styles">
-            {styles.map(recipe => <label key={recipe.key} className="pulse-supporter-tile" title={recipe.description}>
-              <input type="radio" name="supporter-wallpaper" value={`wallpaper-${recipe.key}`} checked={worn?.key === recipe.key} onChange={() => pick(recipe)} />
-              <small>{recipe.name}</small>
-              {locked ? <SupporterLock /> : null}
-            </label>)}
+          <legend className="pulse-visually-hidden">{family === 'all' ? t('All wallpapers') : t('{family} wallpapers').replace('{family}', t(familyName))}</legend>
+          <div role="tabpanel" id={panel} aria-labelledby={`${panel}-${family}`} className="pulse-wallpaper-grid">
+            {styles.map(recipe => <WallpaperPicture key={recipe.key} recipe={recipe} checked={worn?.key === recipe.key} locked={locked} onPick={pick} />)}
           </div>
-          {/* The bar under the styles (S1, 29 Nov): the pick and its line, Shuffle, Back and Off. */}
+          {/* The bar under the pictures (S1, 29 Nov): the pick and its line, Shuffle, Undo wallpaper and Off. */}
           <div className="pulse-wallpaper-caption" data-wallpaper-caption>
             <p aria-live="polite">{worn
               ? <><b>{worn.name}</b> <span>{worn.description}</span></>
@@ -457,8 +516,8 @@ export function SupporterWallpaperLibrary({ value, finish, paintIsWallpapers = f
               {oneLayout
                 ? <span className="pulse-wallpaper-one" title={ONE_LAYOUT_TITLE}>One layout<span className="pulse-visually-hidden">: {ONE_LAYOUT_TITLE}</span></span>
                 : <button type="button" ref={shuffleButton} className="pulse-secondary-btn pulse-wallpaper-ghost" title={worn && SMALL_CHANGE.has(worn.key) ? `${SHUFFLE_TITLE} (only small details change on this one)` : SHUFFLE_TITLE} disabled={!worn} onClick={shuffle}><LibraryIcon name="shuffle" />Shuffle</button>}
-              <button type="button" ref={backButton} className="pulse-secondary-btn pulse-wallpaper-ghost" title={backTitle} disabled={!last} onClick={() => back(true)}><LibraryIcon name="back" />{t('Back')}</button>
-              {/* Off is its own button, outside the styles' arrow keys: pressed while no wallpaper shows, and pressed again it brings back the one before. */}
+              <button type="button" ref={backButton} className="pulse-secondary-btn pulse-wallpaper-ghost" title={backTitle} disabled={!last} onClick={() => back(true)}><LibraryIcon name="back" />{t('Undo wallpaper')}</button>
+              {/* Off is its own button, outside the pictures' arrow keys: pressed while no wallpaper shows, and pressed again it brings back the one before. */}
               <button type="button" className="pulse-secondary-btn pulse-wallpaper-ghost pulse-wallpaper-off" value="wallpaper-off" aria-label="Wallpaper off" aria-pressed={off} aria-disabled={off && !last ? true : undefined} title={offTitle} onClick={() => { if (!off) turnOff(); else back(false) }}>
                 <LibraryIcon name="off" />{t('Off')}
               </button>
@@ -477,10 +536,12 @@ export function SupporterWallpaperLibrary({ value, finish, paintIsWallpapers = f
             onChange={next => onChange(withMood(next))}
           />
           <span className="pulse-settings-hint">{mood === 'winter'
-            ? 'Its own cold blues, with snow, string lights and your top emote on a tree.'
+            ? 'Its own cold blues, with snow, string lights and your top emote in the lantern of a harbour tower.'
             : 'The night sky, in the Paint you chose.'}</span>
         </fieldset> : null}
         {showsEmotes ? <EmoteSource sampleSaysIt={worn?.emotes === true} /> : null}
       </div>
+      {preview}
     </div>
+  </div>
 }

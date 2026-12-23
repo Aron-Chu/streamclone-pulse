@@ -38,7 +38,7 @@ export type WallpaperRecipe = {
 export type WallpaperMotion = {
   /**
    * `level`: chat/min against the stream's usual pace (1 is usual; 0.25 or less is quiet, and it settles).
-   * `spike`: any new value starts a 4 s burst (one meteor on Meteor on a spike).
+   * `spike`: any new value starts a 4 s burst.
    */
   pace: (level: number, spike?: number) => void
   /** The panel's form of pace: its minutes (the last ten finished ones make the usual pace) and chat/min now, if known. */
@@ -48,6 +48,7 @@ export type WallpaperMotion = {
 }
 
 export type WallpaperApi = {
+  spotlight?: (root: HTMLElement, close: (() => void) | null, open: (page: 'wallpapers' | 'updates') => void) => void
   shelves: () => WallpaperShelf[]
   recipes: () => WallpaperRecipe[]
   /**

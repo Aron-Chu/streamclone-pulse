@@ -111,7 +111,8 @@ test('the overlay shows Supporter without a price or purchase link, and its page
   await expect(studio.locator('.pulse-account-link-actions')).toHaveCount(EARLY_ACCESS ? 1 : 0)
   await expect(studio.locator('.pulse-supporter-look-set > legend, .pulse-supporter-look-row > legend')).toHaveText(['Your looks', 'Motion', 'Islands'])
   // Looks is one page (wallpaper rehaul, 11 Dec): no tabs, and the Wallpaper part is open on arrival.
-  await expect(studio.getByRole('tab')).toHaveCount(0)
+  // The one tab list is the wallpaper grid's family filter (Browsing ★A, 22 Dec), inside Wallpaper.
+  await expect(studio.locator('[role="tab"]:not(.pulse-wallpaper-tab)')).toHaveCount(0)
   await expect(studio.getByRole('group', { name: 'Wallpaper', exact: true })).toBeVisible()
   await settings.screenshot({
     animations: 'disabled',

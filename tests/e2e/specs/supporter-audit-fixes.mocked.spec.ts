@@ -71,7 +71,7 @@ test('the current crest, equipped name, selected control and header backdrop mar
   await expect(page.getByRole('button', { name: 'Default active', exact: true })).toHaveCount(0)
   // The try-on header draws no line of light (Aron, 9 Dec), so no style paints over the controls below.
   await expect(page.getByRole('group', { name: 'Header style', exact: true })).toHaveCount(0)
-  const header = page.locator('.pulse-supporter-preview .pulse-supporter-mini-head')
+  const header = page.locator('[data-supporter-sample] .pulse-supporter-preview .pulse-supporter-mini-head')
   await expect(header.locator('.pulse-banner-art')).toHaveCount(0)
   await expect(header).toHaveCSS('overflow', 'hidden')
   // Nor a rule under the title row (9 Dec): the header card is the panel's own header island.

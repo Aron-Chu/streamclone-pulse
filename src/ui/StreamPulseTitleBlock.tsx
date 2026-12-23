@@ -46,6 +46,7 @@ export function StreamPulseTitleBlock({
   tenure,
   early = false,
   paint,
+  news,
   statusLabel,
   statusTone = 'idle',
   lead,
@@ -59,6 +60,7 @@ export function StreamPulseTitleBlock({
   early?: boolean
   /** How the paint moves; the finish is its colour. */
   paint?: SupporterPaintStyle
+  news?: React.ReactNode
   statusLabel: string
   statusTone?: StreamPulseStatusTone
   /** The line under the title, only on a replay: its date, length and category. */
@@ -75,6 +77,7 @@ export function StreamPulseTitleBlock({
           ? <h2 className="pulse-paint" data-finish={finish} data-wave={paint?.wave} data-sheen={paint?.sheen} data-text={title} style={styles.paintedTitle}>{title}</h2>
           : <h2 style={styles.plainTitle}>{title}</h2>}
         <span style={styles[`${statusTone}Pill`]} aria-label={t(statusLabel)}>{t(statusLabel)}</span>
+        {news}
       </div>
       {channel || lead ? (
         <p style={styles.lead}>

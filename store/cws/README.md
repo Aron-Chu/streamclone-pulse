@@ -7,7 +7,7 @@ artwork from [the shared vector](../../docs/readme/chorus.svg). The same mark ap
 before any separately approved store submission.
 
 The [English listing](listing-0.3.1.md) and [four translated drafts](listing-0.3.1-locales.md)
-need language review. See the [permission and disclosure notes](../../docs/pulse-extension/chrome-web-store-listing.md). The 0.3.2 update reuses the 0.3.1 copy. The checked-in gallery
+need language review. See the [permission and disclosure notes](../../docs/pulse-extension/chrome-web-store-listing.md). The 0.3.3 update reuses the 0.3.1 copy. The checked-in gallery
 below is historical. Capture new screenshots from the reviewed target before
 any store submission.
 
