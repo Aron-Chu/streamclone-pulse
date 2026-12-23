@@ -1,9 +1,34 @@
+import { JSDOM } from 'jsdom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { announceRelease, announcesUpdate } from '../src/background/releaseNotice.ts'
+import { showUpdateStrip, announceRelease, announcesUpdate } from '../src/background/releaseNotice.ts'
 import { CURRENT_RELEASE } from '../src/shared/releaseManifest.ts'
 
 describe('release notice', () => {
   afterEach(() => vi.unstubAllGlobals())
+
+  it('gives viewers five visible seconds after browser fullscreen ends', () => {
+    const { window } = new JSDOM('<body>', { pretendToBeVisual: true })
+    const mode = Object.assign(new window.EventTarget(), { matches: true })
+    vi.stubGlobal('document', window.document)
+    vi.stubGlobal('window', window)
+    vi.useFakeTimers()
+    try {
+      Object.assign(window, { matchMedia: () => mode })
+      showUpdateStrip('0.3.3', ['Updated', 'Resume stats', 'Reload', 'Dismiss'])
+      const strip = () => window.document.getElementById('streampulse-update')
+      vi.advanceTimersByTime(6000)
+      expect(strip()).not.toBeNull()
+      mode.matches = false
+      mode.dispatchEvent(new window.Event('change'))
+      vi.advanceTimersByTime(4999)
+      expect(strip()).not.toBeNull()
+      vi.advanceTimersByTime(1)
+      expect(strip()).toBeNull()
+    } finally {
+      vi.useRealTimers()
+      window.close()
+    }
+  })
 
   it('only announces a forward upgrade with new or changed features', () => {
     const release = { ...CURRENT_RELEASE!, version: '0.3.10', new: ['Feature'] }

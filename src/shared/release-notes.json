@@ -4,8 +4,8 @@
   "releases": [
     {
       "version": "0.3.3",
-      "status": "unreleased",
-      "releasedAt": null,
+      "status": "released",
+      "releasedAt": "2026-12-23",
       "title": "Two new wallpapers",
       "summary": "Browse all 24 Supporter wallpapers as pictures, with a live preview in Settings.",
       "preview": [

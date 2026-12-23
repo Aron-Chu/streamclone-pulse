@@ -16,18 +16,19 @@ export function showUpdateStrip(version: string, words: string[]) {
   const style = document.createElement('style')
   style.textContent = `
     :host{all:initial;position:fixed;inset:12px 12px auto auto;z-index:2147483646;width:min(340px,100vw - 24px);color-scheme:dark}
-    section{font:13px/1.45 Inter,system-ui,sans-serif;color:#f7f5ff;background:#19152b;border:1px solid #59468a;border-radius:14px;padding:12px 40px 12px 16px;box-shadow:0 8px 26px #0006}
-    strong{font-size:14px}p{margin:3px 0 10px;color:#d7d3e6}
-    button{color:#ede7ff;background:#372762;border:1px solid #7759bd;border-radius:8px;padding:6px 12px;font:600 13px/18px system-ui;cursor:pointer}
-    button:last-child{position:absolute;right:5px;top:5px;font-size:20px;width:32px;padding:6px 0;border-color:transparent;background:transparent}
+    section{display:flex;align-items:center;gap:8px;font:13px/1.4 Inter,system-ui,sans-serif;color:#f7f5ff;background:#19191f;border:1px solid #41414b;border-radius:12px;padding:9px 6px 9px 12px;box-shadow:0 6px 18px #0006}
+    section::before{content:"";flex:none;width:4px;height:10px;border-radius:1px;background:#52e8d2;box-shadow:6px -4px #a78bfa,12px -8px #52e8d2;transform:translateY(4px);margin-right:14px}
+    div{flex:1;overflow-wrap:anywhere}strong{font-weight:650}p{margin:1px 0 0;font-size:12px;color:#c7c5d2}
+    button{color:#ede7ff;background:#372762;border:1px solid #7759bd;border-radius:8px;padding:6px 10px;font:600 13px/18px system-ui;cursor:pointer}
+    button:last-child{flex:none;font-size:20px;width:32px;padding:6px 0;border-color:transparent;background:transparent}
     button:hover{background:#503b80}button:focus-visible{outline:2px solid #fff;outline-offset:2px}
     @media(prefers-reduced-motion:no-preference){section{animation:drop .16s ease-out}@keyframes drop{from{transform:translateY(-8px);opacity:0}}}
     @media(display-mode:fullscreen){:host{display:none!important}}`
   const note = document.createElement('section')
   note.setAttribute('role', 'status')
-  note.setAttribute('aria-label', 'StreamPulse')
+  note.setAttribute('aria-label', `StreamPulse ${version}`)
   const title = document.createElement('strong')
-  title.textContent = words[0].replace('{version}', version)
+  title.textContent = words[0]
   const summary = document.createElement('p')
   summary.textContent = words[1]
   const reload = document.createElement('button')
@@ -36,26 +37,44 @@ export function showUpdateStrip(version: string, words: string[]) {
   const close = document.createElement('button')
   close.textContent = '×'
   close.setAttribute('aria-label', words[3])
-  note.append(title, summary, reload, close)
+  const text = document.createElement('div')
+  text.append(title, summary)
+  note.append(text, reload, close)
   root.append(style, note)
-  const visibility = () => { host.style.display = document.fullscreenElement ? 'none' : 'block' }
+  const fullscreen = window.matchMedia('(display-mode: fullscreen)')
+  let timer: number | undefined
   const dismiss = () => {
-    document.removeEventListener('fullscreenchange', visibility)
+    window.clearTimeout(timer)
+    document.removeEventListener('fullscreenchange', refresh)
+    document.removeEventListener('visibilitychange', refresh)
+    fullscreen.removeEventListener('change', refresh)
     host.remove()
   }
+  function refresh() {
+    window.clearTimeout(timer)
+    host.style.display = document.fullscreenElement ? 'none' : 'block'
+    if (!host.isConnected || document.hidden || fullscreen.matches || document.fullscreenElement || root.activeElement || note.matches(':hover')) return
+    timer = window.setTimeout(dismiss, 5000)
+  }
+  note.onpointerenter = () => window.clearTimeout(timer)
+  note.addEventListener('focusin', () => window.clearTimeout(timer))
+  note.onpointerleave = refresh
+  note.addEventListener('focusout', () => queueMicrotask(refresh))
   close.onclick = dismiss
   note.onkeydown = event => { if (event.key === 'Escape') { event.stopPropagation(); dismiss() } }
-  document.addEventListener('fullscreenchange', visibility)
-  visibility()
+  document.addEventListener('fullscreenchange', refresh)
+  document.addEventListener('visibilitychange', refresh)
+  fullscreen.addEventListener('change', refresh)
   document.documentElement.append(host)
+  refresh()
 }
 
 const copy = {
-  en: ['StreamPulse updated to {version}', "Reload this tab to reconnect live updates and see what's new.", 'Reload page', 'Dismiss'],
-  es: ['StreamPulse se actualizó a {version}', 'Recarga esta pestaña para volver a recibir actualizaciones en vivo y ver las novedades.', 'Recargar página', 'Cerrar'],
-  'pt-BR': ['StreamPulse atualizado para {version}', 'Recarregue esta aba para retomar as atualizações ao vivo e ver as novidades.', 'Recarregar página', 'Fechar'],
-  ja: ['StreamPulse を {version} に更新しました', 'このタブを再読み込みして、リアルタイム更新を再開し、新機能を確認しましょう。', '再読み込み', '閉じる'],
-  'zh-TW': ['StreamPulse 已更新至 {version}', '重新載入這個分頁，恢復即時更新並查看新功能。', '重新載入', '關閉'],
+  en: ['StreamPulse updated', 'Reload to resume live stats.', 'Reload', 'Dismiss'],
+  es: ['StreamPulse se actualizó', 'Recarga para ver datos en vivo.', 'Recargar', 'Cerrar'],
+  'pt-BR': ['StreamPulse atualizado', 'Recarregue para ver dados ao vivo.', 'Recarregar', 'Fechar'],
+  ja: ['StreamPulse を更新しました', '再読み込みでライブ統計を再開します。', '再読み込み', '閉じる'],
+  'zh-TW': ['StreamPulse 已更新', '重新載入以恢復即時統計。', '重新載入', '關閉'],
 }
 
 export async function announceRelease(reason: string, previous?: string) {
