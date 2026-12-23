@@ -359,7 +359,8 @@ export function bumpClockTicks(t0: number, t1: number, x0: number, x1: number): 
     if (new Date(t).getHours() % every === 0) ticks.push({ at: at(t), label: dayHourLabel(t) })
     const prev = new Date(t)
     prev.setHours(prev.getHours() - 1)
-    t = prev.getTime()
+    // A nonexistent local hour can normalize back to the same instant.
+    t = prev.getTime() < t ? prev.getTime() : t - 3_600_000
   }
   return ticks.reverse()
 }

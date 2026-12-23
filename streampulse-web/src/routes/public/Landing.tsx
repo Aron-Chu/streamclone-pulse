@@ -1,4 +1,4 @@
-﻿import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
+﻿import { lazy, useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { SiteLanguageSuggestion } from '../../ui/components/SiteLanguageSuggestion'
 import { Link } from 'react-router-dom'
 import { ArrowRight, LineChart } from 'lucide-react'
@@ -29,7 +29,8 @@ import { DeferredDemo, useHeroButtonsInView, useLiveNowShown } from '../../ui/co
 
 const replayHome = import.meta.env.VITE_PUBLIC_REPLAY_HOME === 'on'
 // Only a build with the replay home has its chunk, CSS and clips; the constant drops the import from the others.
-const Replay = replayHome ? lazy(() => import('../../ui/components/landing/replay/Replay').then(module => ({ default: module.Replay }))) : null
+// Resolve the enabled hero with the route so prerender and hydration agree on its full height.
+const Replay = replayHome ? (await import('../../ui/components/landing/replay/Replay')).Replay : null
 const subscribeMedia = (notify: () => void) => {
   const queries = ['(max-width: 719px)', '(prefers-reduced-motion: reduce)'].map(q => window.matchMedia(q))
   queries.forEach(q => q.addEventListener('change', notify))
@@ -53,7 +54,7 @@ function ReplayIntro() {
       </div>
     </div>
     <div className="b3-wrap" id="demo" tabIndex={-1} data-nosnippet="">
-      {Replay && <Suspense fallback={null}><Replay state="ready" reduced={reduced} phone={phone} /></Suspense>}
+      {Replay && <Replay state="ready" reduced={reduced} phone={phone} />}
     </div>
     <div className="b3-wrap b3-phone-act sl-hero__actions">
       <Link to="/analytics" className="b3-cta" onClick={() => capturePublicCta('open_analytics')}>Open the Hub</Link>
@@ -326,6 +327,9 @@ export default function Landing() {
                   Twitch chat and top emotes, 7TV ones included, minute by minute for the channels we track, and marks the
                   reaction moments when chat jumps.
                 </p>
+                {replayHome && <DesktopInstallLinks className="sl-replay-install">{(chrome, edge, firefox) => <>
+                  Install StreamPulse for {chrome}, {edge} or {firefox}. On a tracked channel, select Pulse beside Chat to see minute-by-minute activity.
+                </>}</DesktopInstallLinks>}
               </div>
             </div>
           </section>

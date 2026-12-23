@@ -73,6 +73,7 @@ import {
   emoteTintRamp,
   emotePerMinute,
   emoteCutKey,
+  splitFieldOf,
   emoteFieldName,
   emoteProviderTotals,
   emoteWindowKey,
@@ -1586,6 +1587,8 @@ export function HubV5EmoteMap({
   }, [W, VH, viewKey, cutKey, hasMap, jumpCam])
 
   // M1: glide what moved, fade what went, and hand focus from a layer that fades out to the new one
+  // Unnamed tiles and tiles beyond the fade cap unmount before the layout effect.
+  const focusedTile = useRef<HTMLElement | null>(null)
   const tid = cur?.tid ?? 0
   const flights = useRef(new Map<string, Flight>())
   useLayoutEffect(() => {
@@ -1608,7 +1611,10 @@ export function HubV5EmoteMap({
       anims.current = reflowLayer(cam, mapRef.current, s.from, liveLayer, 1 / settledRef.current.k, mid, flights.current, fitsWasRef.current, fitsRef.current)
       // a tile that left had focus: hand it to the map's tab stop
       const active = document.activeElement
-      if (active instanceof HTMLElement && active.dataset.out != null && cam.contains(active)) {
+      const removed = focusedTile.current && !focusedTile.current.isConnected
+      if ((removed && active === document.body) ||
+          (active instanceof HTMLElement && active.dataset.out != null && cam.contains(active))) {
+        focusedTile.current = null
         cam.querySelector<HTMLElement>('.hv5-em-ly:not([data-out]) > :is(.hv5-em-t, .hv5-em-mo)[tabindex="0"]')?.focus({ preventScroll: true })
       }
     }
@@ -1827,6 +1833,7 @@ export function HubV5EmoteMap({
     if (to !== goalRef.current) moveCam(to, 1)
   }
   const onFocus = (event: ReactFocusEvent<HTMLDivElement>) => {
+    focusedTile.current = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>('button.hv5-em-t, button.hv5-em-mo') : null
     const foldEl = event.target instanceof Element ? event.target.closest<HTMLElement>('button.hv5-em-mo') : null
     if (foldEl) {
       const f = isFocusVisible(foldEl) ? layout?.folds.find((x) => x.key === foldEl.dataset.more) : undefined
@@ -1841,6 +1848,7 @@ export function HubV5EmoteMap({
     setOn({ id: el.dataset.eid!, el })
   }
   const onBlur = (event: ReactFocusEvent<HTMLDivElement>) => {
+    if (event.relatedTarget) focusedTile.current = null
     if (!(event.relatedTarget instanceof Node) || !mapRef.current?.contains(event.relatedTarget)) hide()
   }
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -1874,6 +1882,7 @@ export function HubV5EmoteMap({
   const [findMiss, setFindMiss] = useState<'nowhere' | 'wider' | 'provider' | null>(null)
   const findRef = useRef<HTMLInputElement>(null)
   const flyFound = useRef<string | null>(null)
+  const findIdentity = useRef<{ id?: string; variant?: string }>({})
   /**
    * The best match in this window; `pick` (Enter, the search key, the hub search) also selects it. A window that misses
    * widens to the whole answer only on a pick (E1, 11-02: its chip then switches); typing just says the whole answer has it.
@@ -1906,6 +1915,7 @@ export function HubV5EmoteMap({
       const wide = match(data.emotes.map((a) => ({ a, v: emoteMapValue(a, 'all', data) })).filter((x) => x.v > 0))
       if (wide && pick) {
         hit = wide
+        if (only && splitFieldOf(wide.prov) !== only) setProvider('all')
         from = view
         setWin('all')
       } else wider = Boolean(wide)
@@ -1929,6 +1939,7 @@ export function HubV5EmoteMap({
     return true
   }
   const clearFind = () => {
+    findIdentity.current = {}
     setFindText('')
     setFindMiss(null)
     if (found) {
@@ -1956,8 +1967,9 @@ export function HubV5EmoteMap({
     if (sameEmoteWindow(was.view, view) && was.cut === cutKey) return
     missView.current = { view, cut: cutKey }
     if (was.cut === cutKey && findMiss !== 'wider' && findMiss !== 'provider' && (!found || sameEmoteWindow(found.win, view))) return
-    if (findText.trim().length >= 2) runFind(findText, false)
-    else if (found) {
+    if (findIdentity.current.id || findIdentity.current.variant || findText.trim().length >= 2) {
+      runFind(findText, false, findIdentity.current.id, findIdentity.current.variant)
+    } else if (found) {
       setFound(null)
       moveCam(MAP_VIEW_1X, FLY_MS)
     }
@@ -1972,6 +1984,7 @@ export function HubV5EmoteMap({
       setSel(null)
       return
     }
+    findIdentity.current = { id: findRequest.id, variant: findRequest.variant }
     setFindText(findRequest.name)
     const hit = runFind(findRequest.name, true, findRequest.id, findRequest.variant)
     if (!hit && onLockChange) setSel(null)
@@ -2116,6 +2129,7 @@ export function HubV5EmoteMap({
         enterKeyHint="search"
         onChange={(event) => {
           const next = event.target.value
+          findIdentity.current = {}
           setFindText(next)
           if (next.trim().length >= 2) runFind(next, false)
           else if (found || findMiss) {
@@ -2129,7 +2143,7 @@ export function HubV5EmoteMap({
         onKeyDown={(event) => {
           if (event.key === 'Enter') {
             event.preventDefault()
-            runFind(findText, true)
+            runFind(findText, true, findIdentity.current.id, findIdentity.current.variant)
           } else if (event.key === 'Escape' && (findText || found)) {
             event.preventDefault()
             event.stopPropagation()

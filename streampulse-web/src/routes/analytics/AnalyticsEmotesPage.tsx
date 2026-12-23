@@ -25,14 +25,13 @@ import { getBackendUrl } from '../../lib/apiClient'
 import { hubActivityBehindWords } from '../../lib/hubActivityFallbackLine'
 import { activityBucketMs, summarizeActivity } from '../../lib/hubActivitySummary'
 import { selectHubChartActivityInputs } from '../../lib/hubChartActivityModel'
-import { resolveHubActivityChartWindowMinutes } from '../../lib/hubActivityHonesty'
 import { normalizePublicHub } from '../../lib/publicHub'
 import { resolveHubUiState } from '../../lib/hubUiState'
 import { HUB_DEFAULT_WINDOW, HUB_URL_ONLY_WINDOWS, HUB_VISIBLE_WINDOWS, hubWindowMinutes } from '../../lib/hubWindows'
 import { AnalyticsFigmaShell } from '../../ui/components/analytics/AnalyticsFigmaShell'
 import { HubBackendSourceBanner } from '../../ui/components/analytics/HubBackendSourceBanner'
 import { HubDataHealthBanner } from '../../ui/components/hub/HubDataHealthBanner'
-import { hubBucketMinutes, pointSpacingMinutes } from '../../ui/components/hub/hubActivitySpModel'
+import { hubActivityGrid, hubBucketMinutes } from '../../ui/components/hub/hubActivitySpModel'
 import { HubV5EmoteDay } from '../../ui/components/hub/v5/HubV5EmoteDay'
 import { HubV5EmoteGraphs } from '../../ui/components/hub/v5/HubV5EmoteGraphs'
 import { HubV5EmoteMap, type EmoteMapRange } from '../../ui/components/hub/v5/HubV5EmoteMap'
@@ -77,7 +76,6 @@ export default function AnalyticsEmotesPage() {
     if (hub.data && hub.loadSource !== 'stats-fallback') return base
     return { ...base, activity: { ...base.activity, windowMinutes: hubWindowMinutes(activityWindow) } }
   }, [hub.data, hub.loadSource, activityWindow])
-  const servedActivityWindowMinutes = resolveHubActivityChartWindowMinutes(data.activity)
 
   const loadingInitial = hub.loading && !hub.data
   const measurementAvailable = Boolean(hub.data && hub.loadSource !== 'stats-fallback')
@@ -97,21 +95,19 @@ export default function AnalyticsEmotesPage() {
     hubEndpointOk: hub.hubEndpointOk,
     loadSource: hub.loadSource,
   })
-  const activitySummary = useMemo(
-    () => summarizeActivity(data.activity.points, servedActivityWindowMinutes, data.poolSize),
-    [data.activity.points, data.poolSize, servedActivityWindowMinutes],
-  )
+  const chartActivity = useMemo(() => {
+    const { points, windowMinutes } = selectHubChartActivityInputs(data)
+    const grid = hubActivityGrid(points, windowMinutes, { bucketMinutes: data.activity.bucketMinutes })
+    return {
+      points,
+      bucketMinutes: grid?.bucketMinutes ?? hubBucketMinutes(windowMinutes, data.activity.bucketMinutes),
+      summary: summarizeActivity(points, windowMinutes, data.poolSize, undefined, grid),
+    }
+  }, [data])
+  const activitySummary = chartActivity.summary
   const hubSettling = loadingInitial || hubUiState === 'loading'
 
   // The map reads the points the Hub's chart draws, on the chart's bucket grid.
-  const chartActivity = useMemo(() => {
-    const inputs = selectHubChartActivityInputs(data)
-    const ordered = inputs.points.filter((p) => p && Number.isFinite(p.t)).slice().sort((a, b) => a.t - b.t)
-    return {
-      points: inputs.points,
-      bucketMinutes: hubBucketMinutes(inputs.windowMinutes, data.activity.bucketMinutes, pointSpacingMinutes(ordered)),
-    }
-  }, [data])
   // The map's interval read asks on the bucket grid the answer uses: 30m on the live-pool fallback.
   const emoteBucketMinutes = data.activity.bucketMinutes ?? chartActivity.bucketMinutes
   const emoteIntervalWindow = HUB_WINDOWS.find((option) => activityBucketMs(option.minutes) === emoteBucketMinutes * 60_000)?.key

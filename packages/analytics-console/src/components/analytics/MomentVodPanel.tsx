@@ -329,7 +329,11 @@ export function MomentVodPanel({
   // the box, or to Retry, never to the page. React lets go of a ref before it removes the node, so focus is still on it.
   const playEl = useRef<HTMLButtonElement | null>(null)
   const playLostFocus = useRef(false)
-  const retryRef = useRef<HTMLButtonElement>(null)
+  const retryRef = useRef<HTMLButtonElement | null>(null)
+  const retryEl = useCallback((el: HTMLButtonElement | null) => {
+    if (!el && retryRef.current && document.activeElement === retryRef.current) playLostFocus.current = true
+    retryRef.current = el
+  }, [])
   const playRef = useCallback((el: HTMLButtonElement | null) => {
     if (!el && playEl.current && typeof document !== 'undefined' && document.activeElement === playEl.current) {
       playLostFocus.current = true
@@ -480,7 +484,7 @@ export function MomentVodPanel({
           {failed ? (
             <div className="mpl-pff" data-player-failed>
               <span>The player didn&apos;t load</span>
-              <button ref={retryRef} type="button" onClick={playNow}>Retry</button>
+              <button ref={retryEl} type="button" onClick={playNow}>Retry</button>
             </div>
           ) : null}
         </div>

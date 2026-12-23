@@ -70,6 +70,17 @@ describe('the provider switch', () => {
     expect(document.querySelector('.hv5-el-h')!.textContent).toMatch(/^Most used BTTV emotesuses counted · % of all counted uses · last 24 h/)
   })
 
+  it('clears an incompatible provider when a search widens the window', () => {
+    renderMap({ providerSplit: true })
+    fireEvent.click(within(providers()).getByRole('button', { name: /^Twitch/ }))
+    fireEvent.click(screen.getByText('30m'))
+    const find = screen.getByLabelText('Find emote on the map')
+    fireEvent.change(find, { target: { value: 'catJAM' } })
+    fireEvent.keyDown(find, { key: 'Enter' })
+    expect(pressed(within(providers()).getByRole('button', { name: /^All/ }))).toBe('true')
+    expect(document.querySelector('.hv5-em-meta')!.textContent).toContain('last 24 h')
+  })
+
   it('keeps an empty provider off, and says why', () => {
     renderMap({ providerSplit: true })
     const ffz = within(providers()).getByRole('button', { name: /^FFZ/ })

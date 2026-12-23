@@ -29,7 +29,7 @@ import { AnalyticsFigmaShell } from '../../ui/components/analytics/AnalyticsFigm
 import { HubActivityPanelV5 } from '../../ui/components/analytics/HubActivityPanelV5'
 import { HubBackendSourceBanner } from '../../ui/components/analytics/HubBackendSourceBanner'
 import { HubDataHealthBanner } from '../../ui/components/hub/HubDataHealthBanner'
-import { hubBucketMinutes, pointSpacingMinutes } from '../../ui/components/hub/hubActivitySpModel'
+import { hubActivityGrid, hubBucketMinutes } from '../../ui/components/hub/hubActivitySpModel'
 import { HubV5BarCard } from '../../ui/components/hub/v5/HubV5BarCard'
 import { HubV5Busiest } from '../../ui/components/hub/v5/HubV5Busiest'
 import { HubV5PlatformSwitch } from '../../ui/components/hub/v5/HubV5PlatformSwitch'
@@ -224,23 +224,19 @@ export default function AnalyticsHubV5Page() {
     hubEndpointOk: hub.hubEndpointOk,
     loadSource: hub.loadSource,
   })
-  const activitySummary = useMemo(
-    () => summarizeActivity(data.activity.points, servedActivityWindowMinutes, data.poolSize),
-    [data.activity.points, data.poolSize, servedActivityWindowMinutes],
-  )
+  const chartActivity = useMemo(() => {
+    const { points, windowMinutes } = selectHubChartActivityInputs(data)
+    const grid = hubActivityGrid(points, windowMinutes, { bucketMinutes: data.activity.bucketMinutes })
+    return {
+      points,
+      bucketMinutes: grid?.bucketMinutes ?? hubBucketMinutes(windowMinutes, data.activity.bucketMinutes),
+      summary: summarizeActivity(points, windowMinutes, data.poolSize, undefined, grid),
+    }
+  }, [data])
+  const activitySummary = chartActivity.summary
   // The health banner and the note under the chart judge "settled" alike: first paint and a read past its deadline are not.
   const hubSettling = loadingInitial || hubUiState === 'loading'
   const minutesMissingNote = showsMinutesMissingNote(activitySummary, !hubSettling && !(hub.hubReadPending && hub.hubReadLate))
-
-  // The bar card reads the points the chart draws, on the chart's bucket grid.
-  const chartActivity = useMemo(() => {
-    const inputs = selectHubChartActivityInputs(data)
-    const ordered = inputs.points.filter((p) => p && Number.isFinite(p.t)).slice().sort((a, b) => a.t - b.t)
-    return {
-      points: inputs.points,
-      bucketMinutes: hubBucketMinutes(inputs.windowMinutes, data.activity.bucketMinutes, pointSpacingMinutes(ordered)),
-    }
-  }, [data])
 
   // The window the answer on screen was read for. While a new range loads the old answer stays up, so the chat basis
   // follows the answer, not the tab: a 1y answer's long averages are never called recent (review 10-30).

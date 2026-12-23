@@ -106,6 +106,7 @@ describe('voluntary public website analytics preferences', () => {
   it.each([
     { name: 'a privacy signal', preference: 'allowed', blocked: true, configured: true, status: 'Analytics are off because your browser asks websites not to track.' },
     { name: 'a configured build', preference: 'unset', blocked: false, configured: true, status: 'Anonymous website analytics are off.' },
+    { name: 'a saved opt-out', preference: 'declined', blocked: false, configured: true, status: 'Anonymous website analytics are off.' },
     { name: 'a saved opt-in', preference: 'allowed', blocked: false, configured: true, status: 'Anonymous website analytics are on. You can turn them off at any time.' },
   ] as const)('hydrates the prerendered footer without a mismatch, then shows $name', async ({ preference, blocked, configured, status }) => {
     // The prerender runs without a browser: no saved choice, no privacy signal, no beacon, no token.
@@ -131,6 +132,9 @@ describe('voluntary public website analytics preferences', () => {
       expect(recoverable).toEqual([])
       expect(container.querySelector('[role="status"]')).toBe(servedStatus)
       expect(servedStatus?.textContent).toBe(status)
+      if (preference === 'declined') {
+        expect(container.querySelector('button[aria-pressed="true"]')?.textContent).toBe('Keep analytics off')
+      }
     } finally {
       act(() => root?.unmount())
       container.remove()

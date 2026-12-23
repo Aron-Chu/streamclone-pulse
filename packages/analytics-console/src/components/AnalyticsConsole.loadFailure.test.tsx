@@ -183,7 +183,7 @@ describe('AnalyticsConsole channel route load failures', () => {
     expect(screen.getByRole('button', { name: 'Refresh data' })).toBeTruthy()
   })
 
-  it('recovers a failed live read from Refresh data', async () => {
+  it.each(['Refresh data', 'Try again'])('recovers a failed live read from %s', async (name) => {
     api.getAnalyticsLive.mockRejectedValueOnce(serverError)
     // A recorded channel, so the recovered read shows its chart rather than the
     // never-recorded panel.
@@ -196,7 +196,7 @@ describe('AnalyticsConsole channel route load failures', () => {
     renderConsole('/analytics/xqc')
 
     await screen.findByText(/Unable to load the latest session for/)
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh data' }))
+    fireEvent.click(screen.getByRole('button', { name }))
     await waitFor(() => expect(screen.queryByText(/Unable to load the latest session for/)).toBeNull())
     expect(screen.getByTestId('analytics-chart')).toBeTruthy()
     expect(api.getAnalyticsLive).toHaveBeenCalledTimes(2)

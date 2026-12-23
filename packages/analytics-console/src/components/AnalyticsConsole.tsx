@@ -800,6 +800,7 @@ export function AnalyticsConsole({
     : null) as { kind?: string; status?: number } | null
   // The channel route fails the same way: a failed live read is not an empty channel.
   const sessionLoadFailed = dateAliasListFailed || Boolean(settledDetailError && !detail)
+  const retryQuery = dateAliasListFailed ? streamsQuery : detailQuery
   const sessionLoadTimedOut = sessionLoadFailed && !dateAliasListFailed && settledDetailError?.kind === 'timeout'
   const sessionNotFound = !dateAliasListFailed && (unresolvedSessionAlias || detailOwnershipMismatch || Boolean(isHistoricalRoute && !detail && (
     settledDetailError?.status === 404
@@ -1413,7 +1414,7 @@ export function AnalyticsConsole({
       if (name && games[games.length - 1] !== name) games.push(name)
     }
     const busiest = busiestChatMinute(measuredRollups, startedAt)
-    const topEmote = mostUsedEmote(detail?.topEmotes)
+    const topEmote = mostUsedEmote(detailForRender?.topEmotes)
     const lead = resolveCoverageLeadSeconds(detail?.coverageStartOffsetSeconds, detail?.availability?.missingRanges)
     const avg = count(headerStats.avg)
     const current = count(headerStats.current)
@@ -1435,7 +1436,7 @@ export function AnalyticsConsole({
         lead != null ? `first ${formatCoverageLead(lead)} not tracked` : null,
       ].filter(Boolean).join(' · ') || null,
     }
-  }, [layoutV2, stream?.startedAt, stream?.endedAt, stream?.streamId, streamsData?.items, measuredRollups, chartGames, detail?.topEmotes,
+  }, [layoutV2, stream?.startedAt, stream?.endedAt, stream?.streamId, streamsData?.items, measuredRollups, chartGames, detailForRender?.topEmotes,
     detail?.coverageStartOffsetSeconds, detail?.availability?.missingRanges, headerStats.avg, headerStats.current, headerStats.streamPeak,
     sessionEnded, sessionIsLive])
   // The host titles its page from the stream's date (session layout v2's SEO step).
@@ -1750,9 +1751,10 @@ export function AnalyticsConsole({
       streamStartedAt: stream?.startedAt,
       topEmotesCatalog: detailForRender?.topEmotes,
       streamEdges: sessionEdges,
+      rollups: sessionRollups,
       order: layoutV2 ? 'chat' : undefined,
     })
-  }, [recapMomentsAvailable, recapForStream, heatmapPoints, stream?.startedAt, detailForRender?.topEmotes, sessionEdges, layoutV2])
+  }, [recapMomentsAvailable, recapForStream, heatmapPoints, stream?.startedAt, detailForRender?.topEmotes, sessionEdges, sessionRollups, layoutV2])
   const stripMomentCount = stripMoments.length
   // Expand (B2, 2026-10-21) moves the side columns under the chart, so there is no column to fill: off while it is on.
   const [chartExpanded, setChartExpanded] = useState(false)
@@ -2414,6 +2416,18 @@ export function AnalyticsConsole({
                 ) : (
                   <>Unable to load {isLiveRoute ? 'the latest session' : 'session data'} for <span className="font-mono">{isLiveRoute ? channelLogin : streamId}</span>. Refresh to try again.</>
                 )}
+                {sessionLoadFailed && !sessionNotFound ? (
+                  <button
+                    type="button"
+                    onClick={() => { if (!retryQuery.isFetching) void retryQuery.refetch() }}
+                    aria-disabled={retryQuery.isFetching || undefined}
+                    aria-busy={retryQuery.isFetching || undefined}
+                    data-session-detail-retry
+                    className={`ml-3 min-h-11 rounded border border-white/15 bg-white/[0.05] px-3 py-2 text-xs font-black uppercase text-zinc-200 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 ${retryQuery.isFetching ? 'opacity-50' : ''}`}
+                  >
+                    {retryQuery.isFetching ? 'Trying again…' : 'Try again'}
+                  </button>
+                ) : null}
               </div>
             ) : null}
             {sessionContentReady ? (
@@ -2435,22 +2449,6 @@ export function AnalyticsConsole({
               ) : null}
               {syncNotice && !syncError ? (
                 <p className="text-xs font-semibold text-violet-200">{syncNotice}</p>
-              ) : null}
-              {detailQuery.isError && !detail ? (
-                <div role="alert" className="flex flex-wrap items-center gap-3 text-xs font-semibold text-red-300">
-                  <span>Couldn&apos;t load this session&apos;s data.</span>
-                  {/* audit HS-04: the read can recover without reloading the page */}
-                  <button
-                    type="button"
-                    onClick={() => { if (!detailQuery.isFetching) void detailQuery.refetch() }}
-                    aria-disabled={detailQuery.isFetching || undefined}
-                    aria-busy={detailQuery.isFetching || undefined}
-                    data-session-detail-retry
-                    className={`min-h-11 rounded border border-white/15 bg-white/[0.05] px-3 py-2 text-xs font-black uppercase text-zinc-200 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 ${detailQuery.isFetching ? 'opacity-50' : ''}`}
-                  >
-                    {detailQuery.isFetching ? 'Trying again…' : 'Try again'}
-                  </button>
-                </div>
               ) : null}
               {showSessionSignalTape ? (
                 <SessionSignalTape

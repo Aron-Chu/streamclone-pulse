@@ -13,6 +13,7 @@
 import { useSyncExternalStore } from 'react'
 import {
   compareStreamEdgeLast,
+  recapMomentAnalyticalOffset,
   mergeRecapMoments,
   OPENING_STREAM_EDGE,
   streamEdgesFor,
@@ -26,7 +27,7 @@ import type {
 } from '../apiTypes.ts'
 import type { ReplayHeatmapPoint } from '../types/heatmap.ts'
 import { resolveMomentEmotesForOffset } from './recapEmoteEnrich.ts'
-import { momentRowNamesNotCaptured, resolveMomentRowRollup, resolveRollupDisplayEmotes } from './momentRowDisplay.ts'
+import { momentMinuteChat, momentRowNamesNotCaptured, resolveMomentRowRollup, resolveRollupDisplayEmotes } from './momentRowDisplay.ts'
 import {
   enrichRecapMomentsFromHeatmap,
   MOMENTS_INITIAL_VISIBLE,
@@ -81,15 +82,19 @@ export function sessionStreamEdges(args: {
  */
 export type StripMomentOrder = 'rank' | 'chat'
 
-function measuredChat(moment: PulseRecapMoment): number | null {
+type ChatSource = { rollups?: AnalyticsMinuteRollup[]; streamStartedAt?: string }
+
+export function stripMomentChat(moment: PulseRecapMoment, source: ChatSource): number | null {
   const chat = moment.chatCount
-  return typeof chat === 'number' && Number.isFinite(chat) && chat > 0 ? chat : null
+  return typeof chat === 'number' && Number.isFinite(chat) && chat > 0
+    ? Math.round(chat)
+    : momentMinuteChat({ offsetSeconds: recapMomentAnalyticalOffset(moment), rollups: source.rollups, streamStartedAt: source.streamStartedAt })
 }
 
 /** The 'chat' order: edges last, then chat a minute from the busiest, then the strip's own order. */
-export function orderStripMomentsByChat(moments: readonly PulseRecapMoment[]): PulseRecapMoment[] {
+export function orderStripMomentsByChat(moments: readonly PulseRecapMoment[], source: ChatSource = {}): PulseRecapMoment[] {
   return moments
-    .map((moment, index) => ({ moment, index, chat: measuredChat(moment) }))
+    .map((moment, index) => ({ moment, index, chat: stripMomentChat(moment, source) }))
     .sort((a, b) =>
       compareStreamEdgeLast(a.moment, b.moment)
       || (a.chat == null ? 1 : 0) - (b.chat == null ? 1 : 0)
@@ -108,6 +113,7 @@ export function sessionStripMoments(args: {
   /** sessionStreamEdges; the opening edge alone when omitted. */
   streamEdges?: StreamEdges
   /** 'rank' (shipped) when omitted. */
+  rollups?: AnalyticsMinuteRollup[]
   order?: StripMomentOrder
 }): PulseRecapMoment[] {
   const edges = args.streamEdges ?? OPENING_STREAM_EDGE
@@ -127,7 +133,7 @@ export function sessionStripMoments(args: {
     MOMENTS_INITIAL_VISIBLE,
     edges,
   )
-  return args.order === 'chat' ? orderStripMomentsByChat(enriched) : enriched
+  return args.order === 'chat' ? orderStripMomentsByChat(enriched, args) : enriched
 }
 
 export interface StripMomentEmote {

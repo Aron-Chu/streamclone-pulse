@@ -12,9 +12,20 @@ import {
 } from '../src/ui/components/hub/v5/HubV5EmoteGraphs'
 import {
   BIG_ROWS, BIG_STAGGER_MS, BUMP_LINES, BUMP_ROWS, BUMP_STUB, bigLayout, bigStep, bumpBinStep, bumpBins, bumpLayout, bumpPaths, bumpRanks,
-  bumpReadout, nearestBump, type BigLayout, type BumpPoint,
+  bumpClockTicks, bumpReadout, nearestBump, type BigLayout, type BumpPoint,
 } from '../src/ui/components/hub/v5/hubV5EmoteGraphsModel'
 import { PACE_HEAT_MIN_USES, emoteMapData, type HubEmoteMapData } from '../src/ui/components/hub/v5/hubV5EmoteMapModel'
+
+it('steps past a skipped local hour even when setting the previous hour returns the same time', () => {
+  const end = new Date(2026, 2, 8, 4).getTime()
+  const clock = vi.spyOn(Date.prototype, 'setHours').mockImplementationOnce(() => end)
+  try {
+    const ticks = bumpClockTicks(end - 3_600_000, end, 0, 300)
+    expect(ticks.map(tick => tick.at)).toEqual([0, 300])
+  } finally {
+    clock.mockRestore()
+  }
+})
 
 const SLOT = 6 * 60_000
 const T0 = Date.UTC(2026, 11, 10, 0, 0)

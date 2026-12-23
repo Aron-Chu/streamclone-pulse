@@ -58,7 +58,6 @@ import type {
 import type { ReplayHeatmapPoint } from '../../types/heatmap.ts'
 import {
   momentActivityWindow,
-  momentMinuteChat,
   momentRowClock,
   momentRowEdgeLabel,
   momentRowGameAt,
@@ -81,6 +80,7 @@ import {
   SESSION_PIN_COUNT,
   sessionStripMoments,
   stripHasReactionCoverage,
+  stripMomentChat,
   stripMomentEmotes,
   useStripPinHover,
   type StripMomentOrder,
@@ -216,8 +216,8 @@ export function SessionRecapMomentsStrip({
   // is row N.
   const hasReactionCoverage = useMemo(() => stripHasReactionCoverage(recap), [recap])
   const moments = useMemo(
-    () => sessionStripMoments({ recap, hasReactionCoverage, heatmapPoints, streamStartedAt, topEmotesCatalog, streamEdges, order }),
-    [recap, hasReactionCoverage, heatmapPoints, streamStartedAt, topEmotesCatalog, streamEdges, order],
+    () => sessionStripMoments({ recap, hasReactionCoverage, heatmapPoints, streamStartedAt, topEmotesCatalog, streamEdges, order, rollups }),
+    [recap, hasReactionCoverage, heatmapPoints, streamStartedAt, topEmotesCatalog, streamEdges, order, rollups],
   )
   const offsets = useMemo(() => moments.map(recapMomentAnalyticalOffset), [moments])
   const pinHover = useStripPinHover()
@@ -328,9 +328,7 @@ export function SessionRecapMomentsStrip({
         score: typeof rawScore === 'number' && Number.isFinite(rawScore) ? Math.round(rawScore) : null,
         // The recap's count, else the measured minute the card's line marks, so the headline, the accessible
         // name, the line and the order row agree on whether the moment has a count.
-        chat: typeof moment.chatCount === 'number' && Number.isFinite(moment.chatCount) && moment.chatCount > 0
-          ? Math.round(moment.chatCount)
-          : momentMinuteChat({ offsetSeconds, rollups, streamStartedAt }),
+        chat: stripMomentChat(moment, { rollups, streamStartedAt }),
         rate: momentRowRate(exactRollup, series),
         spark: momentRowSparkBars({ offsetSeconds, rollups, streamStartedAt, series }),
         game: game
@@ -515,8 +513,8 @@ export function SessionRecapMomentsStrip({
       pickMotion={layoutV2}
       replayOnPick
       pick={railPick?.offset === model.offsetSeconds ? railPick.token : 0}
-      vodId={validVodId}
-      frameVodOffset={loadFrames ? vodAt(model.offsetSeconds + 30) : null}
+      vodId={loadFrames ? validVodId : null}
+      frameVodOffset={vodAt(model.offsetSeconds + 30)}
       clip={clipFor(model)}
       momentVodStart={vodAt(model.offsetSeconds)}
       alignSeconds={align}

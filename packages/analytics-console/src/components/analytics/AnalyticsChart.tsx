@@ -675,7 +675,7 @@ function AnalyticsChart({
   const pickTablePage = sessionLayout === 'v2' ? minuteTablePageFor(tableRollups, selectedRollup?.minuteTs) : null
   useEffect(() => {
     if (minuteTableOpen && pickTablePage != null) setDataPage(pickTablePage)
-  }, [minuteTableOpen, pickTablePage])
+  }, [minuteTableOpen, pickTablePage, selectedRollup?.minuteTs])
   // A pager button that its own press disables hands focus to the other one, so the keyboard keeps its place
   // instead of falling back to the page.
   const pagerEarlierRef = useRef<HTMLButtonElement>(null)
@@ -689,7 +689,7 @@ function AnalyticsChart({
     pagerSayRef.current = false
     pagerFocusRef.current = null
     setPagerSaid('')
-  }, [minuteTableOpen, pickTablePage])
+  }, [minuteTableOpen, pickTablePage, selectedRollup?.minuteTs])
   useEffect(() => {
     if (pagerSayRef.current) {
       pagerSayRef.current = false

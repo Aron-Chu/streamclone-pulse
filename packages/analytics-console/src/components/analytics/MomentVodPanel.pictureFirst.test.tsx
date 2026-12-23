@@ -245,7 +245,10 @@ describe('MomentVodPanel pictureFirst (L1)', () => {
     advance(VOD_PICTURE_SETTLE_MS)
     advance(VOD_PLAYER_FAIL_MS)
     expect(said(container)).toBe("The player didn't load. Retry, or use Open on Twitch.")
+    screen.getByRole('button', { name: 'Retry' }).focus()
     sayReady(container)
+    advance(32)
+    expect(document.activeElement).toBe(box(container))
     expect(box(container).getAttribute('data-player-state')).toBe('ready')
   })
 

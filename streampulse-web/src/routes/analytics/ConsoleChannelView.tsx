@@ -167,12 +167,14 @@ export default function ConsoleChannelView() {
   // reviewed recap keeps its own title; robots and canonical are untouched.
   const sessionLayout = sessionLayoutEnabled()
   const { pathname, search } = useLocation()
-  // the stream the console has read, with its id: after a click to another stream the console still holds the last
-  // one until the new one loads, and its date must not title the new address
-  const [sessionStream, setSessionStream] = useState<{ streamId: string | null; startedAt: string } | null>(null)
-  const onSessionStream = useCallback((stream: { streamId?: string; startedAt?: string } | null) =>
-    setSessionStream(stream?.startedAt ? { streamId: stream.streamId ?? null, startedAt: stream.startedAt } : null), [])
-  const sessionStartedAt = sessionStream && (sessionStream.streamId == null || sessionStream.streamId === streamId) ? sessionStream.startedAt : null
+  // The console resolves date and numeric aliases. Associate its answer with
+  // the route that requested it so a previous session cannot title a new one.
+  const [sessionStream, setSessionStream] = useState<{ path: string; startedAt: string } | null>(null)
+  const onSessionStream = useCallback((stream: { login?: string; startedAt?: string } | null) => {
+    const matches = !stream?.login || stream.login.toLowerCase() === login.toLowerCase()
+    setSessionStream(matches && stream?.startedAt ? { path: pathname, startedAt: stream.startedAt } : null)
+  }, [login, pathname])
+  const sessionStartedAt = sessionStream?.path === pathname ? sessionStream.startedAt : null
   useEffect(() => {
     if (!sessionLayout || !streamId || !sessionStartedAt) return
     const title = sessionPageTitle(pathname, sessionStartedAt)

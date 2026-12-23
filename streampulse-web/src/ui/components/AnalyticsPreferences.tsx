@@ -62,7 +62,7 @@ export function AnalyticsPreferences() {
             onClick={() => { if (!allowed) setAnalyticsPreference('allowed') }}>
             {words?.allow ?? 'Allow anonymous analytics'}
           </button>
-          <button type="button" aria-pressed={preference === 'declined'} onClick={() => setAnalyticsPreference('declined')}>
+          <button type="button" aria-pressed={browserReady && preference === 'declined'} onClick={() => setAnalyticsPreference('declined')}>
             {allowed ? words?.disable ?? 'Turn analytics off' : words?.decline ?? 'Keep analytics off'}
           </button>
         </div>

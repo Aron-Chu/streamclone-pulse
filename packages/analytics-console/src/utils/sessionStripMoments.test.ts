@@ -131,6 +131,12 @@ describe("the session layout v2's chat order (top 3 by chat a minute)", () => {
     const ordered = orderStripMomentsByChat([m(10, 99, 300), m(20, 90), m(30, 80, 719), m(40, 70, 900, 'opening'), m(50, 60, 500)])
     expect(ordered.map((x: { offsetSeconds: number }) => x.offsetSeconds)).toEqual([30, 50, 10, 20, 40])
   })
+  it('ranks a missing recap count by the same measured minute as its card', () => {
+    const streamStartedAt = '2026-10-10T10:00:00Z'
+    const rollups = [{ minuteTs: '2026-10-10T10:05:00Z', chatCount: 90 }]
+    const ranked = orderStripMomentsByChat([m(180, 99, 30), m(300, 70)], { rollups, streamStartedAt })
+    expect(ranked.map(moment => moment.offsetSeconds)).toEqual([300, 180])
+  })
   it('keeps the strip order for ties', () => {
     const ordered = orderStripMomentsByChat([m(10, 99, 300), m(20, 90, 300), m(30, 80)])
     expect(ordered.map((x: { offsetSeconds: number }) => x.offsetSeconds)).toEqual([10, 20, 30])

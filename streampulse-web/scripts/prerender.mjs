@@ -21,7 +21,8 @@ const indexHtml = readFileSync(indexPath, 'utf8')
 const origin = 'https://streampulse.stream'
 const pilotPages = readBuildPilot(root)
 // The Emotes page is prerendered only in a build with its switch on (the env vite build read).
-const emotesPage = emotesPageOn(loadEnv('production', root, ['VITE_']))
+const buildEnv = { ...process.env, ...loadEnv('production', root, ['VITE_']) }
+const emotesPage = emotesPageOn(buildEnv)
 const analyticsCriticalStyles = readdirSync(join(dist, 'assets'))
   .filter(name => /^figma-analytics-.+\.css$/.test(name))
   .map(name => `<link rel="stylesheet" href="/assets/${name}">`)
@@ -344,7 +345,9 @@ function renderShell(metadata) {
   // Stream, channel, recap and account documents render a loading shell, not
   // the page (rootPath, markup below), and name their own preloads.
   const source = pageSource(metadata.path)
-  const preloads = metadata.preloads ?? (metadata.rootPath || !source ? '' : pagePreloads([source]))
+  const sources = source ? [source] : []
+  if (metadata.path === '' && buildEnv.VITE_PUBLIC_REPLAY_HOME === 'on') sources.push('src/ui/components/landing/replay/Replay.tsx')
+  const preloads = metadata.preloads ?? (metadata.rootPath || !source ? '' : pagePreloads(sources))
   if (preloads) html = html.replace('</head>', `    ${preloads}\n  </head>`)
   html = upsertMeta(html, 'name', 'description', metadata.description)
   html = upsertMeta(html, 'name', 'robots', metadata.robots)
@@ -436,7 +439,7 @@ function renderShell(metadata) {
   const body = builtAssetPaths(metadata.markup ?? prerenderPublicPage(path))
     .replaceAll(escapeAttribute(siteConfig.chromeWebStoreUrlForPage('home')), escapeAttribute(siteConfig.chromeWebStoreUrlForPage(category)))
   // Only approved, unexpired recap records. Preserve the source date and link even without JavaScript.
-  const includeSample = /^(?:1|on)$/.test(process.env.VITE_PUBLIC_RECAP_EXAMPLE ?? '')
+  const includeSample = /^(?:1|on)$/.test(buildEnv.VITE_PUBLIC_RECAP_EXAMPLE ?? '')
   const sample = includeSample && !metadata.rootPath && hubDocument
     ? pilotPages.filter(p => p.topEmotes.length).sort((a,b) => b.startedAt.localeCompare(a.startedAt))[0] : null
   let content = body
@@ -563,10 +566,9 @@ for (const page of pilotPages) {
   writeFileSync(join(asset, 'index.html'), html)
 }
 // A Moment's own page keeps its rewrite lines only in a build with its switch on (the env vite build read).
-const buildEnv = { ...process.env, ...loadEnv('production', root, ['VITE_']) }
 // Bare /account then follows the My Moments switch this build read (scripts/account-redirects.mjs).
 // /analytics/emotes is the Hub's old alias, or the Emotes page's own rewrite in a build that has the page.
-const redirects = emotesPageRedirects(accountRedirects(momentPageRedirects(readFileSync(join(root, 'public', '_redirects'), 'utf8'), buildEnv), accountMomentsOn(loadEnv('production', root, ['VITE_']))), emotesPage)
+const redirects = emotesPageRedirects(accountRedirects(momentPageRedirects(readFileSync(join(root, 'public', '_redirects'), 'utf8'), buildEnv), accountMomentsOn(buildEnv)), emotesPage)
 writeFileSync(join(dist, '_redirects'), slashRedirects(recapRedirects(redirects, pilotPages), routes.map((route) => route.path).filter(Boolean)))
 writeFileSync(join(dist, 'sitemap.xml'), sitemapWithStatedDates(sitemapWithRecaps(sitemapWithEmotes(readFileSync(join(root, 'public', 'sitemap.xml'), 'utf8'), emotesPage && EMOTES_PAGE_LISTED), pilotPages), statedDates))
 

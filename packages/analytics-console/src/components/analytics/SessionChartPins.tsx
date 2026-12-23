@@ -79,6 +79,7 @@ export function buildSessionPins(source: SessionStripPinsSource | null | undefin
     topEmotesCatalog: source.topEmotesCatalog,
     streamEdges: source.streamEdges,
     order: source.order,
+    rollups: source.rollups,
   }).slice(0, SESSION_PIN_COUNT)
   return moments.map((moment, index) => {
     const offsetSeconds = recapMomentAnalyticalOffset(moment)
