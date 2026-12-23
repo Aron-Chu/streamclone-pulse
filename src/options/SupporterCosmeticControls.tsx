@@ -814,7 +814,7 @@ function WallpaperLivePreview({ recipe, wallpaper, finish, paint, tenure, name, 
     </div>
     <div className="pulse-wallpaper-preview" data-supporter-wallpaper={recipe?.key} data-cards={cardsHidden ? 'hidden' : undefined}
       style={{ '--pulse-scrim': wallpaper.scrim / 100, '--pulse-preview-panel': `${PREVIEW_PANEL_HEIGHT}px` } as CSSProperties}>
-      {recipe ? <WallpaperCanvas className="pulse-wallpaper-preview-art" recipe={recipe} paint={finish ?? 'none'} seed={wallpaper.seed} onPaint={onPaint} play={moves ? plays : undefined} winter={wallpaper.winter === true} /> : null}
+      {recipe ? <WallpaperCanvas className="pulse-wallpaper-preview-art" recipe={recipe} paint={finish ?? 'none'} seed={wallpaper.seed} onPaint={onPaint} play={moves && !reduced ? plays : undefined} winter={wallpaper.winter === true} /> : null}
       <div ref={setStage} className="pulse-supporter-sample-stage pulse-wallpaper-preview-cards" data-frost={wallpaper.frost ?? 'adapt'} data-peek-glass={peekGlass ? '' : undefined}>
         <SupporterLookPreview finish={finish} paint={paint} tenure={tenure} name={name} shown={shown} />
       </div>

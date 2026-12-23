@@ -11,7 +11,7 @@ export function install(WP) {
   function buf(pw, ph) {
     const d = new Uint8ClampedArray(pw * ph * 4);
     const set = (x, y, c, a = 1) => { x |= 0; y |= 0; if (x < 0 || y < 0 || x >= pw || y >= ph || a <= 0) return; const i = (y * pw + x) * 4; for (let q = 0; q < 3; q++) d[i + q] = a >= 1 ? c[q] : d[i + q] + (c[q] - d[i + q]) * a; d[i + 3] = 255; };
-    const rect = (x, y, w, h, c) => { for (let j = y | 0; j < y + h; j++) for (let i = x | 0; i < x + w; i++) set(i, j, c); };
+    const rect = (x, y, w, h, c, a = 1) => { for (let j = y | 0; j < y + h; j++) for (let i = x | 0; i < x + w; i++) set(i, j, c, a); };
     const get = (x, y) => { x = Math.max(0, Math.min(pw - 1, x | 0)); y = Math.max(0, Math.min(ph - 1, y | 0)); const i = (y * pw + x) * 4; return [d[i], d[i + 1], d[i + 2]]; };
     const disc = (cx, cy, r, c, test) => { for (let y = Math.floor(cy - r); y <= cy + r; y++) for (let x = Math.floor(cx - r); x <= cx + r; x++) { const dx = x + .5 - cx, dy = y + .5 - cy; if (dx * dx + dy * dy <= r * r && (!test || test(x, y, dx, dy))) set(x, y, typeof c === 'function' ? c(x, y, dx, dy) : c); } };
     return { d, set, rect, get, disc, put: pg => pg.putImageData(new ImageData(d, pw, ph), 0, 0) };

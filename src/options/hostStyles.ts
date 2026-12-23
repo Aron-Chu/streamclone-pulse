@@ -490,6 +490,11 @@ const hostStyles = `
     .pulse-wallpaper-browse[data-preview] { grid-template-columns: minmax(0, 1fr); }
     /* Pinned flush with the top of the scrolling page: sticky counts from inside the page's top padding (20 px, 14 on a phone), which would leave a sliver of pictures showing above the strip. */
     .pulse-wallpaper-aside { background: #111117; margin: 0 -4px; order: -1; padding: 4px 4px 10px; top: -20px; z-index: 3; }
+    /* Keep the deep link, family tabs and radio focus below the sticky sample. */
+    .pulse-wallpaper-browse[data-preview] { --preview-clearance: 180px; }
+    .pulse-wallpaper-browse[data-preview]:has(.pulse-wallpaper-aside[data-open]) { --preview-clearance: 448px; }
+    .pulse-wallpaper-browse[data-preview] :is(.pulse-wallpaper-controls, .pulse-wallpaper-tab, .pulse-wallpaper-pic input) { scroll-margin-top: var(--preview-clearance); }
+    .pulse-wallpaper-pic input { scroll-margin-bottom: 128px; }
     .pulse-wallpaper-preview { height: 112px; transition: height 200ms var(--pulse-ease-standard, ease); }
     .pulse-wallpaper-aside[data-open] .pulse-wallpaper-preview { height: 340px; }
     .pulse-wallpaper-aside:not([data-open]) .pulse-wallpaper-aside-foot { display: none; }
