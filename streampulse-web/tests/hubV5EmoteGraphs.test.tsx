@@ -16,14 +16,17 @@ import {
 } from '../src/ui/components/hub/v5/hubV5EmoteGraphsModel'
 import { PACE_HEAT_MIN_USES, emoteMapData, type HubEmoteMapData } from '../src/ui/components/hub/v5/hubV5EmoteMapModel'
 
-it('steps past a skipped local hour even when setting the previous hour returns the same time', () => {
-  const end = new Date(2026, 2, 8, 4).getTime()
-  const clock = vi.spyOn(Date.prototype, 'setHours').mockImplementationOnce(() => end)
+it('steps back from 03:00 to 01:00 in New York across spring-forward', () => {
+  const tz = process.env.TZ
   try {
-    const ticks = bumpClockTicks(end - 3_600_000, end, 0, 300)
-    expect(ticks.map(tick => tick.at)).toEqual([0, 300])
+    process.env.TZ = 'America/New_York'
+    const start = Date.UTC(2026, 2, 8, 6)
+    const end = Date.UTC(2026, 2, 8, 7)
+    expect([new Date(start).getHours(), new Date(end).getHours()]).toEqual([1, 3])
+    expect(bumpClockTicks(start, end, 0, 300).map(tick => tick.at)).toEqual([0, 300])
   } finally {
-    clock.mockRestore()
+    if (tz === undefined) delete process.env.TZ
+    else process.env.TZ = tz
   }
 })
 

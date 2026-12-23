@@ -43,10 +43,10 @@ export function streamListTitleTrims(titles: readonly (string | null)[]): Stream
   const asIs = (title: string | null): StreamTitleTrim => ({ prefix: '', shown: (title ?? '').trim(), suffix: '' })
   if (real.length < 2) return titles.map(asIs)
 
-  // the words every title starts with; each title keeps a word at least
+  // the words every title starts with; each title keeps at least MIN_SHOWN_WORDS
   let pre = 0
   const first = real[0]!
-  while (pre < first.length && real.every(t => t.length > pre + 1 && sameWord(t[pre]!, first[pre]!))) pre += 1
+  while (pre < first.length && real.every(t => t.length > pre + MIN_SHOWN_WORDS && sameWord(t[pre]!, first[pre]!))) pre += 1
   const rests = real.map(t => t.slice(pre))
   const need = Math.max(2, Math.ceil(real.length * SHARED_ENDING_SHARE))
 
@@ -118,9 +118,11 @@ export function sessionTimeRange(args: {
     const zone = zoneName(start, tz)
     return args.ended ? `${day(start)}, ${time(start)}${zone ? ` ${zone}` : ''}` : `${day(start)}, from ${time(start)}${zone ? ` ${zone}` : ''}`
   }
+  const startZone = zoneName(start, tz)
   const zone = zoneName(end, tz)
   const endPart = day(end) === day(start) ? time(end) : `${day(end)}, ${time(end)}`
-  return `${day(start)}, ${time(start)} – ${endPart}${zone ? ` ${zone}` : ''}`
+  const startSuffix = startZone && startZone !== zone ? ` ${startZone}` : ''
+  return `${day(start)}, ${time(start)}${startSuffix} – ${endPart}${zone ? ` ${zone}` : ''}`
 }
 
 /** The newest measured minute's start (ms): an ended stream's end when the backend blanks endedAt. */
@@ -188,7 +190,8 @@ export function momentLinkHref(href: string, seconds: number | null): string {
     url.searchParams.delete('offset')
     url.searchParams.delete('t')
   } else {
-    url.hash = `t=${Math.max(0, Math.floor(seconds))}`
+    hash.set('t', String(Math.max(0, Math.floor(seconds))))
+    url.hash = hash.toString()
   }
   return url.toString()
 }

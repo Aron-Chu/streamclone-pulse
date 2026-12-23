@@ -87,7 +87,7 @@ function Count({value, reduced, format = String}: {value: number; reduced: boole
       if (k < 1) raf = requestAnimationFrame(step)
     })
     return () => { cancelAnimationFrame(raf); node.textContent = format(value) }
-  }, [value]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [value, reduced]) // eslint-disable-line react-hooks/exhaustive-deps
   return <span ref={el}>{format(first)}</span>
 }
 
@@ -293,7 +293,7 @@ export function Replay({state, reduced, phone}: {state: State; reduced: boolean;
 
   const onPlaying = () => {
     const v = video.current
-    if (!v || !run) return
+    if (!v || !run || run.hold === null || token.current !== run.token) return
     setPhase('playing')
     schedule(run.id, v.currentTime)
   }
@@ -356,10 +356,14 @@ export function Replay({state, reduced, phone}: {state: State; reduced: boolean;
   const togglePlay = () => {
     const v = video.current
     if (phase === 'playing') {
-      if (v && run) v.pause()
-      else if (virtual.current) {
-        pausedAt.current = (performance.now() - virtual.current.t0) / 1000
-        clearAll()
+      // Invalidate readiness callbacks and delayed starts, even before the first frame.
+      const tk = ++token.current
+      if (virtual.current) pausedAt.current = (performance.now() - virtual.current.t0) / 1000
+      clearAll()
+      if (run) {
+        if (v && !v.paused) pausedAt.current = v.currentTime
+        v?.pause()
+        setRun({ ...run, token: tk, from: pausedAt.current, hold: null })
       }
       setPhase('paused')
       return

@@ -391,7 +391,7 @@ export function StreamSidebar({
     const root = rootRef.current
     if (root) {
       for (const child of Array.from(root.children)) {
-        if (child !== panelRef.current && child instanceof HTMLElement) child.inert = panelCovers
+        if (child instanceof HTMLElement) child.inert = child === panelRef.current ? !panelCovers : panelCovers
       }
     }
     if (expand === 'mount') {

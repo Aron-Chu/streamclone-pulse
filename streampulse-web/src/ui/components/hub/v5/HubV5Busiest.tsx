@@ -170,6 +170,8 @@ function BusiestPlatformRow({ which, set, head, pool, nowMs, none }: { which: ke
   const ids = PLATFORM_ROWS[which]
   const rows = set.rows
   const N = rows.length
+  const [held, setHeld] = useState(false)
+  if (N && !held) setHeld(true)
   const { trackRef, pos, prevOff, nextOff, more, rove, page, onTrackKeyDown } = useHubStrip(N, rows.map((row) => row.login).join(' '))
   // The section's cue speaks for the strip it was read from; a strip whose freshness or basis differs says its own.
   const own = busiestCueOf(set, nowMs)
@@ -200,6 +202,10 @@ function BusiestPlatformRow({ which, set, head, pool, nowMs, none }: { which: ke
               <HubV5Icon name="right" />
             </button>
           </div>
+        ) : held ? (
+          <div className="hv5-bzc-pg hv5-bzc-pg-wait" aria-hidden="true">
+            <span className="hv5-bzc-pos" /><span className="hv5-ib" /><span className="hv5-ib" />
+          </div>
         ) : null}
       </div>
       {N ? (
@@ -212,6 +218,8 @@ function BusiestPlatformRow({ which, set, head, pool, nowMs, none }: { which: ke
             ))}
           </ol>
         </div>
+      ) : held ? (
+        <div className="hv5-bzs-held" data-busiest-held="">{none}</div>
       ) : (
         <p className="hv5-bzv-none">{none}</p>
       )}

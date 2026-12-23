@@ -165,7 +165,10 @@ function quietMoments(): { next: () => Promise<void>; stop: () => void } {
         else fire()
       }, { timeout: 1200 })
     } else {
-      timer = window.setTimeout(fire, 0)
+      timer = window.setTimeout(() => {
+        if (performance.now() - last < QUIET_MS) check()
+        else fire()
+      }, 0)
     }
   }
   for (const type of QUIET_EVENTS) window.addEventListener(type, onInput, { capture: true, passive: true })

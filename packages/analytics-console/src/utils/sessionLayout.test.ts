@@ -79,6 +79,12 @@ describe('the header', () => {
 })
 
 describe('the picked minute and the tables', () => {
+  it('keeps two title words and preserves unrelated fragment parameters', () => {
+    expect(streamListTitleTrims(['Ranked grind day 3', 'Ranked grind day 4']).map(t => t.shown)).toEqual(['day 3', 'day 4'])
+    expect(momentLinkHref('https://streampulse.stream/analytics/x/1#view=list&t=5', 50))
+      .toBe('https://streampulse.stream/analytics/x/1#view=list&t=50')
+  })
+
   it('links the minute with #t= and keeps the rest of the address', () => {
     expect(momentLinkHref('https://streampulse.stream/analytics/zackrawrr/123?returnTo=%2Fanalytics#t=5', 4971.6))
       .toBe('https://streampulse.stream/analytics/zackrawrr/123?returnTo=%2Fanalytics#t=4971')

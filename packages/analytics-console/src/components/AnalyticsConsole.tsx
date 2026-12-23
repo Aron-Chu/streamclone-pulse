@@ -590,6 +590,15 @@ export function AnalyticsConsole({
   const currentLiveTarget = liveFrameMatchesTarget && resolveChannelActuallyLive(liveQuery.data)
   // A historical page can still have a fresh live answer after leaving the channel page. Its own
   // "Ended" or "Unknown" verdict describes the open stream only. Never infer live from list order.
+  const [, refreshLiveEvidence] = useState(0)
+  const liveUpdatedAt = liveQuery.dataUpdatedAt
+  useEffect(() => {
+    if (!layoutV2 || !isHistoricalRoute || liveFrameMatchesTarget) return
+    const remaining = liveUpdatedAt + 30_000 - Date.now()
+    if (remaining <= 0) return
+    const timer = window.setTimeout(() => refreshLiveEvidence(n => n + 1), remaining + 1)
+    return () => window.clearTimeout(timer)
+  }, [layoutV2, isHistoricalRoute, liveFrameMatchesTarget, liveUpdatedAt])
   const otherLiveStream = layoutV2 && isHistoricalRoute && !liveFrameMatchesTarget && liveQuery.data
     && liveQuery.dataUpdatedAt > Date.now() - 30_000
     && streamBelongsToChannel(liveQuery.data, channelLogin)
@@ -1516,16 +1525,18 @@ export function AnalyticsConsole({
 
   const canonicalLiveSessionSlug = useMemo(() => {
     const target = resolveCanonicalLiveSessionTarget(sidebarStreams, {
-      liveStreamId: detail?.stream?.streamId || liveActiveStreamId,
-      channelLive: channelIsLive || isActiveLiveCollector,
+      liveStreamId: otherLiveStream ? liveActiveStreamId : detail?.stream?.streamId || liveActiveStreamId,
+      channelLive: Boolean(otherLiveStream || channelIsLive || isActiveLiveCollector),
       channelLogin,
-      startedAt: detail?.stream?.startedAt,
+      startedAt: otherLiveStream ? liveQuery.data?.stream?.startedAt : detail?.stream?.startedAt,
     })
     return target ? analyticsStreamPathSlug(target, sidebarStreams) : undefined
   }, [
     sidebarStreams,
     detail?.stream?.streamId,
     detail?.stream?.startedAt,
+    otherLiveStream,
+    liveQuery.data?.stream?.startedAt,
     liveActiveStreamId,
     channelIsLive,
     isActiveLiveCollector,

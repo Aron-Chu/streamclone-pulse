@@ -18,7 +18,7 @@ export const PROVIDERS_FOOT = 'Shares of counted uses. Pick one to show it alone
 
 /** What a row's button says to a screen reader (its visible parts are hidden from it). */
 export function providerRowWords(row: ProviderShare, windowLabel: string): string {
-  if (!row.n) return `${row.name}, no emotes in the last ${windowLabel}`
+  if (!row.n) return `${row.name}, no emote made a top 10 in the last ${windowLabel}`
   const hour = row.hourText === PROVIDER_NOT_COUNTED
     ? ', none in a top 10 in the last hour'
     : row.hourText ? `, ${row.hourText} of the last hour’s` : ''

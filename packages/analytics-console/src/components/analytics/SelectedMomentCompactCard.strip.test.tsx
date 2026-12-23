@@ -661,7 +661,10 @@ describe('SelectedMomentCompactCard ★C2 (session motion, 11 Dec)', () => {
       // well past the other tests' plot presses (a press on the plot in the last second scrolls another way)
       const now = performance.now.bind(performance)
       vi.spyOn(performance, 'now').mockImplementation(() => now() + 60_000)
-      scrollBy = vi.fn()
+      // Instant scrolling updates the opener rectangle before focus is checked.
+      scrollBy = vi.fn(({ top, behavior }: ScrollToOptions) => {
+        if (behavior === 'auto') openerTop -= top ?? 0
+      })
       scrollTo = vi.fn()
       window.scrollBy = scrollBy as unknown as typeof window.scrollBy
       window.scrollTo = scrollTo as unknown as typeof window.scrollTo

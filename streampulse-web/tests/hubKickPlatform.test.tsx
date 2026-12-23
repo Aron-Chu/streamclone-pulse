@@ -86,6 +86,7 @@ describe('the hub answer with Kick rows', () => {
       ['kaizenkid', 'kick', true],
       ['mikasu', 'kick', false],
     ])
+    expect(hub.kickLiveChannels?.[0]?.screenerV1?.currentWindow).toMatchObject({ expectedMinutes: 5, measuredMinutes: 5 })
     expect(hub.kickPoolSize).toBe(25)
   })
 

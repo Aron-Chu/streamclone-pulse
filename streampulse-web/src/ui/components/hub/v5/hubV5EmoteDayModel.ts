@@ -50,7 +50,7 @@ export function localHourStart(t: number): number {
 export function emoteDayHours(data: Pick<HubEmoteMapData, 'emotes' | 't0' | 't1' | 'bucketMinutes'> | null): EmoteDayHour[] {
   if (!data || !(data.bucketMinutes <= 60)) return []
   let first = localHourStart(data.t0)
-  if (first < data.t0) first += HOUR
+  if (first < data.t0) first += Math.ceil((data.t0 - first) / HOUR) * HOUR
   const n = Math.floor((data.t1 - first) / HOUR)
   if (!(n > 0)) return []
   const hours: EmoteDayHour[] = Array.from({ length: n }, (_, i) => ({

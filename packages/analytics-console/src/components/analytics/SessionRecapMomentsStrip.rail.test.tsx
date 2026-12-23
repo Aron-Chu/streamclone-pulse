@@ -237,7 +237,7 @@ describe('session layout v2: minute times (session review ★A)', () => {
   it('the order note ranks within the recap\'s moments, not every minute of the stream (data audit C1)', () => {
     render(strip({ layoutV2: true, order: 'chat' }))
     expect(document.querySelector('[data-moment-order-note]')!.textContent)
-      .toBe('The 3 busiest of these 6 moments by chat a minute. Chart pins 1–5 follow this order.')
+      .toBe('Showing 3 of 6 by chat messages per minute, with opening and closing moments last. Chart pins 1–5 follow this order.')
   })
 
   it('a second-precise moment keeps its seconds', () => {

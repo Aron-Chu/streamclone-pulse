@@ -8,6 +8,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { HubActivityPoint, HubBucketEmote } from '../src/lib/publicHub'
 import { EMOTE_STRIP_FOOT, EMOTE_STRIP_FOOT_RISE, HubV5EmoteStrip } from '../src/ui/components/hub/v5/HubV5EmoteStrip'
+import { emoteMapId, emoteVariant } from '../src/ui/components/hub/v5/hubV5EmoteMapModel'
 import { TREND_NEW_LABEL } from '../src/ui/components/hub/v5/hubV5EmoteTrendModel'
 
 const SLOT = 6 * 60_000
@@ -34,6 +35,8 @@ const MIX: Plan[] = [
   { name: 'monkaS', provider: 'ffz', before: 5, hour: 25 },
 ]
 
+const href = (name: string) => `/analytics/emotes?emote=${name}&emoteVariant=${emoteVariant(emoteMapId(MIX.find(p => p.name === name)!))}`
+
 const strip = (pts: HubActivityPoint[]) => render(<MemoryRouter><HubV5EmoteStrip points={pts} bucketMinutes={6} /></MemoryRouter>)
 
 afterEach(() => cleanup())
@@ -48,7 +51,7 @@ describe('Emotes right now', () => {
     expect(within(key).getAllByRole('listitem')[2]!.querySelector('[aria-hidden="true"]')!.textContent).toBe('–')
     const rows = screen.getByRole('list', { name: 'Most used, last hour' })
     const links = within(rows).getAllByRole('link')
-    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/analytics/emotes?emote=Kappa', '/analytics/emotes?emote=monkaS', '/analytics/emotes?emote=KEKW'])
+    expect(links.map((a) => a.getAttribute('href'))).toEqual([href('Kappa'), href('monkaS'), href('KEKW')])
     expect(links[0]!.textContent).toContain('1. Kappa, Twitch, 60% of counted uses, at least 600 counted uses in the last hour. Opens it on the Emotes page.')
     expect(screen.getByText(`${EMOTE_STRIP_FOOT} ${EMOTE_STRIP_FOOT_RISE}`)).toBeTruthy()
   })
@@ -62,7 +65,7 @@ describe('Emotes right now', () => {
     expect(rising.getAttribute('aria-pressed')).toBe('true')
     expect(screen.queryByRole('list', { name: 'Most used, last hour' })).toBeNull()
     const rows = within(screen.getByRole('list', { name: 'Rising in the last hour' })).getAllByRole('link')
-    expect(rows[0]!.getAttribute('href')).toBe('/analytics/emotes?emote=monkaS')
+    expect(rows[0]!.getAttribute('href')).toBe(href('monkaS'))
     expect(rows[0]!.querySelector('.hw-st-up')!.textContent).toBe('+150')
   })
 
@@ -70,7 +73,7 @@ describe('Emotes right now', () => {
     const { container } = strip(points([...MIX, { name: 'Fresh', provider: 'seventv', before: 0, hour: 40 }]))
     fireEvent.click(screen.getByRole('button', { name: 'Rising' }))
     const measured = within(screen.getByRole('list', { name: 'Rising in the last hour' })).getAllByRole('link')
-    expect(measured.map((a) => a.getAttribute('href'))).toEqual(['/analytics/emotes?emote=monkaS'])
+    expect(measured.map((a) => a.getAttribute('href'))).toEqual([href('monkaS')])
     const fresh = screen.getByRole('list', { name: TREND_NEW_LABEL })
     expect(fresh.getAttribute('start')).toBe('2')
     const row = within(fresh).getByRole('link')
@@ -91,7 +94,7 @@ describe('Emotes right now', () => {
 
   it('draws the 2x file, falls back to the 1x file, then to the name’s initials', () => {
     const { container } = strip(points(MIX))
-    const row = [...container.querySelectorAll('.hw-st-r')].find((r) => r.getAttribute('href')?.endsWith('KEKW'))!
+    const row = [...container.querySelectorAll('.hw-st-r')].find((r) => r.getAttribute('href') === href('KEKW'))!
     const img = () => row.querySelector('img')
     expect(img()!.getAttribute('src')).toBe('https://cdn.7tv.app/emote/01ABC/2x.webp')
     fireEvent.error(img()!)

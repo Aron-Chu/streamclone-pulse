@@ -16,7 +16,7 @@ import { EMOTES_PATH } from '../../../../lib/emotesPageFlag'
 import type { HubActivityPoint } from '../../../../lib/publicHub'
 import './hub-v5-wire.css'
 import { PROVIDER_NOT_COUNTED, emoteProviderShares } from './hubV5EmoteProvidersModel'
-import { emoteFieldName, emoteImageAt, emoteMapData, emoteSharePct, splitFieldOf, type HubEmoteAgg, type HubEmoteMapData } from './hubV5EmoteMapModel'
+import { emoteFieldName, emoteImageAt, emoteMapData, emoteSharePct, emoteVariant, splitFieldOf, type HubEmoteAgg, type HubEmoteMapData } from './hubV5EmoteMapModel'
 import { TREND_NEW_LABEL, emoteInitials, emoteTrends, trendRowFigure, trendRowWords, type EmoteTrendRow } from './hubV5EmoteTrendModel'
 import { formatHubInt } from './hubV5Model'
 
@@ -83,7 +83,7 @@ export function emoteStripProviders(data: HubEmoteMapData | null) {
 export const emoteStripWindow = (data: HubEmoteMapData | null) => (data?.paceOk ? 'Last hour' : `Last ${data?.windowLabel ?? 'window'}`)
 
 /** An emote's link on the Emotes page. */
-export const emoteStripHref = (name: string) => `${EMOTES_PATH}?emote=${encodeURIComponent(name)}`
+export const emoteStripHref = (a: HubEmoteAgg) => `${EMOTES_PATH}?emote=${encodeURIComponent(a.e.name)}&emoteVariant=${emoteVariant(a.id)}`
 
 /**
  * The provider's file for a 32 px tall picture on a 2x screen (Twitch 2.0, 7TV 2x), then the 1x file if
@@ -122,7 +122,7 @@ function riseRow(row: EmoteTrendRow, rank: number, windowLabel: string) {
   const provider = emoteFieldName(field, true)
   return (
     <li key={a.id}>
-      <Link className="hw-st-r" to={emoteStripHref(a.e.name)} data-field={field}>
+      <Link className="hw-st-r" to={emoteStripHref(a)} data-field={field}>
         <span className="hw-st-rk" aria-hidden="true">{rank}</span>
         <StripPic name={a.e.name} url={a.e.imageUrl} />
         <span className="hw-st-nm" aria-hidden="true">{a.e.name}<small>{provider}</small></span>
@@ -197,7 +197,7 @@ export function HubV5EmoteStrip({
                 const share = shareOf(count)
                 return (
                   <li key={a.id}>
-                    <Link className="hw-st-r" to={emoteStripHref(a.e.name)} data-field={field}>
+                    <Link className="hw-st-r" to={emoteStripHref(a)} data-field={field}>
                       <span className="hw-st-rk" aria-hidden="true">{i + 1}</span>
                       <StripPic name={a.e.name} url={a.e.imageUrl} />
                       <span className="hw-st-nm" aria-hidden="true">{a.e.name}<small>{provider}</small></span>

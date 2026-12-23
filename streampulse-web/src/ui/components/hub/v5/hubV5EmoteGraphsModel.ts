@@ -87,7 +87,7 @@ export interface BigLayout {
  */
 export function bigLayout(data: HubEmoteMapData): BigLayout {
   const paceOk = data.paceOk
-  const predicts = (a: HubEmoteAgg) => (a.isNew ? 0 : emotePaceUses(a, data))
+  const predicts = (a: HubEmoteAgg) => (a.isNew || emoteChange(a, data.windowLabel, data.intervals).text === EMOTE_CHANGE_UNKNOWN ? 0 : emotePaceUses(a, data))
   const uses = (a: HubEmoteAgg) => (paceOk ? a.c1h : a.c24)
   const reach = (a: HubEmoteAgg) => (paceOk ? Math.max(a.c1h, predicts(a)) : a.c24)
   const byId = (p: HubEmoteAgg, q: HubEmoteAgg) => (p.id < q.id ? -1 : p.id > q.id ? 1 : 0)

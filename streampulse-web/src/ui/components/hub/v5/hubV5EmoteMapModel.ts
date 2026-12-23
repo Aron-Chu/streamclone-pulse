@@ -64,6 +64,14 @@ const canonProvider = providerKey
 export const providerName = (p: string) => PROVIDER_NAMES[canonProvider(p)] || p
 
 /** Provider, picture and name: the same name on two providers is two emotes. */
+// Distinguish same-name emotes (even from one provider) without putting an
+// image URL in the address. Only compare keys among exact matches by name.
+export function emoteVariant(id: string): string {
+  let key = 0
+  for (let i = 0; i < id.length; i++) key = Math.imul(key, 31) + id.charCodeAt(i)
+  return (key >>> 0).toString(36)
+}
+
 export const emoteMapId = (e: Pick<HubBucketEmote, 'provider' | 'imageUrl' | 'name'>) => `${providerKey(e.provider)}|${e.imageUrl || ''}|${e.name}`
 
 const HOUR = 60 * 60_000
@@ -1231,13 +1239,19 @@ export interface EmoteSpike {
   peakCount: number
 }
 
+function firstRangeSlot(data: HubEmoteMapData, from: number, slot: number) {
+  return data.t0 + Math.ceil((from - data.t0) / slot) * slot
+}
+
 export function emoteSpike(data: HubEmoteMapData, a: HubEmoteAgg, win: HubEmoteWindow): EmoteSpike {
   const slot = data.bucketMinutes * 60_000
   const range = isEmoteRange(win)
-  const n = Math.max(1, (range ? Math.ceil : Math.round)(emoteWindowMinutes(data, win) / data.bucketMinutes))
   const from = emoteWindowFrom(data, win)
   const to = range ? win.to : Infinity
-  const start = range ? from : data.t1 - n * slot
+  const aligned = firstRangeSlot(data, from, slot)
+  const n = range ? Math.max(0, Math.ceil((to - aligned) / slot))
+    : Math.max(1, Math.round(emoteWindowMinutes(data, win) / data.bucketMinutes))
+  const start = range ? aligned : data.t1 - n * slot
   const at = (t: number) => Math.min(n - 1, Math.max(0, Math.floor((t - start) / slot)))
   const bars: Array<number | null | undefined> = Array.from({ length: n }, () => undefined)
   for (const t of data.times) if (inWindow(t, from, to)) bars[at(t)] = null
@@ -1769,16 +1783,17 @@ export function emoteDayGrid(points: readonly HubActivityPoint[], data: HubEmote
     if (win === 'all' && p.bucketComplete === true && p.t + slot > end) end = p.t + slot
   }
   let n: number
+  let start: number
   if (isEmoteRange(win)) {
     // a range: its own intervals, from its start (or the first point) to its end (or the answer's)
-    const from = Math.max(first, win.from)
-    end = Math.max(from + slot, Math.min(end, win.to))
-    n = Math.max(1, Math.ceil((end - from) / slot))
+    start = firstRangeSlot(data, Math.max(first, win.from), slot)
+    end = Math.min(end, win.to)
+    n = Math.max(0, Math.ceil((end - start) / slot))
   } else {
     const all = Math.max(1, Math.round((end - first) / slot))
     n = win === 'all' ? all : Math.max(1, Math.min(all, Math.floor(win / bm)))
+    start = end - n * slot
   }
-  const start = end - n * slot
   const bySlot: HubActivityPoint[][] = Array.from({ length: n }, () => [])
   for (const p of points) {
     if (!finitePoint(p) || p.t < start || p.t >= end) continue

@@ -149,6 +149,7 @@ function Pic({ url, size }: { url: string | undefined; size: number }) {
     <span className="hv5-eg-im" style={{ width: size, height: size }} aria-hidden="true">
       {src ? (
         <img
+          key={src}
           src={src}
           alt=""
           width={size}
@@ -249,7 +250,7 @@ function BigCard({ data, loading, unavailable, hintId, enter, onPick, onHint }: 
   const point = (id: string | null) => {
     if (id === hover) return
     setHover(id)
-    onHint(id)
+    onHint(id ?? known(focus))
   }
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (!(e.target instanceof HTMLElement) || !e.target.classList.contains('hv5-eg-row')) return

@@ -75,6 +75,7 @@ describe('the Emotes page map on a phone (P4)', () => {
   it('drops the label of a top field that runs under + and −, and keeps the others', () => {
     const label = (field: string) => document.querySelector<HTMLElement>(`.hv5-em-fl[data-field="${field}"]`)
     expect(label('seventv')?.dataset.fit).toBe('none')
+    expect(label('twitch')).not.toBeNull()
     expect(label('twitch')?.dataset.fit).not.toBe('none')
   })
 })

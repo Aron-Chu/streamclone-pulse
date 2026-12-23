@@ -71,6 +71,7 @@
   [data-session-layout="v2"] .mpl-pf-ply,
   [data-session-layout="v2"] .mpl-pf .mpl-pfp { transition: none; }
   [data-session-layout="v2"] .mpl-pf-chip,
+  [data-session-layout="v2"] .mpl-pf-spin svg,
   [data-session-layout="v2"] .mpl-pf-spin,
   [data-session-layout="v2"] .mpl-pf .mpl-pfp,
   [data-session-layout="v2"] .mpl-pf .mpl-pff { animation: none; }

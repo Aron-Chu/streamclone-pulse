@@ -124,7 +124,7 @@ export function HubV5WireStage({ top, nowMs, marks, points, windowKey, onWider, 
 
   const [filter, setFilter] = useState<WireFilter>('all')
   // Pause keeps the wire's rows and the list the older ones come from
-  const [frozen, setFrozen] = useState<{ rows: WireRow[]; shown: TopToday['shown'] } | null>(null)
+  const [frozen, setFrozen] = useState<{ rows: WireRow[]; shown: TopToday['shown']; upAsOf: number | null } | null>(null)
   const paused = frozen != null
   const rows = frozen?.rows ?? live
   const held = frozen ? wireNewCount(frozen.rows, live) : 0
@@ -304,6 +304,7 @@ export function HubV5WireStage({ top, nowMs, marks, points, windowKey, onWider, 
     const want = pending.current
     if (!want || windowKey === '30m' || points === want.from || typeof requestAnimationFrame !== 'function') return undefined
     const frame = requestAnimationFrame(() => {
+      if (pending.current !== want) return
       pending.current = null
       const bar = wireBarFor(want.ms, want.pick)
       if (bar) toggleHubBucket({ ...bar, source: 'latest', openerId: want.id })
@@ -312,18 +313,18 @@ export function HubV5WireStage({ top, nowMs, marks, points, windowKey, onWider, 
   }, [points, windowKey])
 
   /* ---------- the head ---------- */
-  const listAsOf = shown && shown.source !== 'none' ? shown.asOf : null
-  const asOf = wireAsOf(listAsOf, upOld ? null : upAsOf)
-  const savedClock = shown?.source === 'saved' && shown.asOf != null ? hubSavedClock(shown.asOf, nowMs) : null
-  const freshLine = shown == null ? '' : savedClock ? `Saved ${savedClock}` : wireFresh(asOf, nowMs)
-  const stale = shown == null || shown.source === 'none' || shown.source === 'saved' || shown.source === 'feed-old' || wireStale(asOf, nowMs)
+  const listAsOf = olderFrom && olderFrom.source !== 'none' ? olderFrom.asOf : null
+  const asOf = wireAsOf(listAsOf, frozen ? frozen.upAsOf : upOld ? null : upAsOf)
+  const savedClock = olderFrom?.source === 'saved' && olderFrom.asOf != null ? hubSavedClock(olderFrom.asOf, nowMs) : null
+  const freshLine = olderFrom == null ? '' : savedClock ? `Saved ${savedClock}` : wireFresh(asOf, nowMs)
+  const stale = olderFrom == null || olderFrom.source === 'none' || olderFrom.source === 'saved' || olderFrom.source === 'feed-old' || wireStale(asOf, nowMs)
   const none = shown?.source === 'none' && !live.length
   const waiting = shown == null
   const pickDown = filter === 'pick' && top.upDown === true && !vis.length
 
   const onPause = () => {
     if (paused) setFrozen(null)
-    else setFrozen({ rows: live, shown })
+    else setFrozen({ rows: live, shown, upAsOf: upOld ? null : upAsOf })
   }
 
   return (

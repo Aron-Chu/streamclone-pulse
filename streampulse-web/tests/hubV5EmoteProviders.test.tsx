@@ -67,7 +67,7 @@ describe('emoteProviderShares', () => {
     const d = data(MIX)
     const [twitch, , bttv] = emoteProviderShares(d)
     expect(providerRowWords(twitch!, d.windowLabel)).toBe(`Twitch, 60% of counted uses in the last ${d.windowLabel}, 60% of the last hour’s, 1 emote`)
-    expect(providerRowWords(bttv!, d.windowLabel)).toBe(`BTTV, no emotes in the last ${d.windowLabel}`)
+    expect(providerRowWords(bttv!, d.windowLabel)).toBe(`BTTV, no emote made a top 10 in the last ${d.windowLabel}`)
   })
 
   it('says a provider with uses in the day but none counted this hour in words, not as a dash or 0%', () => {

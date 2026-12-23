@@ -68,6 +68,7 @@ import {
   emoteMapNext,
   emoteMapTip,
   emoteMapValue,
+  emoteVariant,
   emoteSharePct,
   emoteTintFromPixels,
   emoteTintRamp,
@@ -1109,14 +1110,6 @@ type ProviderPick = 'all' | EmoteField
 type MapColour = 'provider' | 'pace'
 const PACE_WHY_ID = 'hv5-emp-pace-why'
 const FILTERS_ID = 'hv5-emp-filters'
-
-// Distinguish same-name emotes (even from one provider) without putting an
-// image URL in the address. Only compare keys among exact matches by name.
-function emoteVariant(id: string): string {
-  let key = 0
-  for (let i = 0; i < id.length; i++) key = Math.imul(key, 31) + id.charCodeAt(i)
-  return (key >>> 0).toString(36)
-}
 
 export function HubV5EmoteMap({
   points,

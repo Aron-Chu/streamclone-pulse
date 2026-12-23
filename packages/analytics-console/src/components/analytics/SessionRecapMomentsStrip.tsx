@@ -542,7 +542,7 @@ export function SessionRecapMomentsStrip({
   // Busiest among the recap's moments, not of every minute: the recap picks its moments by reaction, so a busier
   // minute it left out can exist (data audit C1, 11 Dec).
   const orderLine = order === 'chat' && reelRows.length > 0
-    ? `${reelRows.length === 1 ? 'The busiest' : `The ${reelRows.length} busiest`} of ${rows.length === 1 ? 'this moment' : `these ${rows.length} moments`} by chat a minute. Chart pins ${Math.min(rows.length, SESSION_PIN_COUNT) > 1 ? `1–${Math.min(rows.length, SESSION_PIN_COUNT)}` : '1'} follow this order.`
+    ? `Showing ${reelRows.length} of ${rows.length} by chat messages per minute, with opening and closing moments last. Chart pins ${Math.min(rows.length, SESSION_PIN_COUNT) > 1 ? `1–${Math.min(rows.length, SESSION_PIN_COUNT)}` : '1'} follow this order.`
     : null
   const footerLabel = listExpanded
     ? 'Show fewer moments'
@@ -561,7 +561,7 @@ export function SessionRecapMomentsStrip({
         <h2>Pulse Moments</h2>
       </div>
       <p className="ssr-vh">{order === 'chat'
-        ? 'Ranked by chat messages a minute, busiest first. Select one to watch it.'
+        ? 'Ranked by chat messages per minute, with opening and closing moments last. Select one to watch it.'
         : 'Ranked by how strongly chat reacted, not by clip quality. Select one to watch it.'}</p>
 
       {lockMode === 'strip' && selectedDetail ? (

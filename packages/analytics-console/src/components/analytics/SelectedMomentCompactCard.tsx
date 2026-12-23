@@ -906,7 +906,7 @@ export function SelectedMomentCompactCard({
     return host && square ? travelToSquare(host, square) : undefined
     // a move is a new start
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [c2, startSec])
+  }, [c2, startSec, motionEnabled])
 
   // 120 ms enter on the first open only (a swap keeps the strip in place); none under reduced motion
   useLayoutEffect(() => {
@@ -951,6 +951,8 @@ export function SelectedMomentCompactCard({
   // still and keeps focus on the card. The live line under the strip announces them either way.
   // Round 2: focus stays on the opener only while it stays in view. When opening the details pushes the tapped
   // card off the screen (a phone, the card under the chart), focus moves to the details, which say their name.
+  const allowMotion = useRef(motionEnabled)
+  useLayoutEffect(() => { allowMotion.current = motionEnabled }, [motionEnabled])
   const firstOpen = useRef(true)
   const autoPlayToken = playRequestFor(model, playRequest)
   // 11-21: on a desktop pointer the picture is Twitch's player, loaded paused once the pick holds still
@@ -984,9 +986,10 @@ export function SelectedMomentCompactCard({
         // the card that was tapped down); else the card takes it (WCAG 2.4.11, audit 11 Dec).
         let cancelReveal = () => {}
         const reveal = () => {
-          const done = revealHeadAndPlayer(head, player, motionEnabled)
+          const smooth = motionEnabled && allowMotion.current
+          const done = revealHeadAndPlayer(head, player, smooth)
           cancelReveal = done.cancel
-          if (!(opener.isConnected && shownAfterScroll(opener, done.by, 0.5))) el.focus({ preventScroll: true })
+          if (!(opener.isConnected && shownAfterScroll(opener, smooth ? done.by : 0, 0.5))) el.focus({ preventScroll: true })
         }
         // a rail card's pick replays its minute first (★B): the page moves once it has played; Esc, the reader's own
         // scroll or a new pick in the wait cancels the move. No wait for a card already pushed off the screen.
