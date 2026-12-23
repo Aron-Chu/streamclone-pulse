@@ -210,7 +210,9 @@ if (existsSync(join(dist, 'index.html'))) {
   const types = entities.map(item => item['@type'])
   const app = entities.find(item => item['@type'] === 'SoftwareApplication')
   const site = entities.find(item => item['@type'] === 'WebSite')
-  const publisher = entities.find(item => item['@type'] === 'Organization')?.['@id']
+  const organization = entities.find(item => item['@type'] === 'Organization')
+  const publisher = organization?.['@id']
+  if (organization?.logo !== 'https://streampulse.stream/apple-touch-icon.png?v=chorus' || !existsSync(join(dist, 'apple-touch-icon.png'))) failures.push('index.html: missing or incorrect organization logo')
   if (!publisher || app?.publisher?.['@id'] !== publisher || site?.publisher?.['@id'] !== publisher) failures.push('index.html: missing publisher link')
   if (!app?.['@id'] || !app.installUrl || !app.sameAs?.includes(app.installUrl) || !app.isAccessibleForFree) failures.push('index.html: check extension identity, store and free access')
   if (!Array.isArray(site?.inLanguage) || site.inLanguage.includes('x-default') || !['en', 'es', 'pt-BR', 'ja', 'zh-TW'].every(lang => site.inLanguage.includes(lang))) failures.push('index.html: missing or invalid site languages')

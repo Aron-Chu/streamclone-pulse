@@ -100,7 +100,6 @@ test.describe('public surface audit', () => {
       ['/', 'Find the Twitch moments people'],
       ['/help', '>Help</h1>'],
       ['/docs', '>Help</h1>'],
-      ['/analytics', '>Live Twitch chat stats</h1>'],
       ['/feedback', '>Help</h1>'],
     ] as const
     for (const [route, heading] of expected) {

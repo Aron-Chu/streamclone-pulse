@@ -61,6 +61,15 @@ function publicEntryBoundaryPlugin(): Plugin {
         if (/\/src\/routes\/public\/[^/]+\.tsx$/.test(source)) visit(chunk.fileName, publicPages)
         if (source.endsWith('/src/ui/components/landing/heroBackdrop/engine.ts')) visit(chunk.fileName, landingBackdrop)
       }
+      // A static import can eliminate the dynamic entry entirely. Check the
+      // emitted modules before removing shared dependencies from the budget.
+      for (const name of new Set([...visited, ...publicPages])) {
+        const chunk = bundle[name]
+        if (chunk?.type === 'chunk' && Object.keys(chunk.modules).some(id =>
+          id.replaceAll('\\', '/').endsWith('/src/ui/components/landing/heroBackdrop/engine.ts'))) {
+          this.error(`Homepage backdrop engine in shared public JavaScript: ${name}`)
+        }
+      }
       if (forbidden.size) this.error(`Public entry or page imports analytics UI:\n${[...forbidden].join('\n')}`)
       if (reviewedStatsInEntry.size) this.error(`Public entry or page eagerly imports reviewed-channel-stats:\n${[...reviewedStatsInEntry].join('\n')}`)
       const staticJs = [...visited].filter(name => name.endsWith('.js')).sort()
