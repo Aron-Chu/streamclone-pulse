@@ -43,6 +43,7 @@ import { fetchEmoteImageBytes } from './emoteImageFetch.ts'
 import { isTracked, listTrackedLogins, trackLogin, untrackLogin } from './tracking.ts'
 import type { BackgroundRequest, BackgroundResponse, DeviceAuthStatus, ExtensionCoverageTierResponse, PulseUpdateMessage, ProtectChannelSyncStatus, ProtectSyncOperation, ProtectSyncState, VodPulseUpdateMessage, WatchlistSyncStatus } from '../shared/messages.ts'
 import { parseBackgroundRequest } from '../shared/parseBackgroundRequest.ts'
+import { announceRelease } from './releaseNotice.ts'
 import { openSettingsHost } from './settingsHost.ts'
 import { resumePendingLink, retireSupporterLeftovers, supporterAccount, supporterPayFirst, watchPendingLink } from './supporterAccountRuntime.ts'
 import { supporterAppearanceReply } from './supporterAppearance.ts'
@@ -90,6 +91,7 @@ import { rememberVodOwner, vodOwnerOf } from './vodOwners.ts'
 import { discoverLiveVodIdFromGqlInTab, vodFrameInTab, vodPicturesInTab } from './twitchPageGql.ts'
 import {
   awaitPulsePrefetchInFlight,
+  withPulseReader,
   handleTwitchTabUpdate,
 } from './pulsePrefetch.ts'
 import {
@@ -805,7 +807,7 @@ chrome.runtime.onMessage.addListener((rawMessage, sender, sendResponse) => {
           const hosted = await hostedBackend()
           const allowWatch = Boolean(message.watch) && !hosted
           await awaitPulsePrefetchInFlight(message.login)
-          const result = await handleGetPulse(
+          const result = await withPulseReader(message.login, window, () => handleGetPulse(
             {
               login: message.login,
               window,
@@ -816,7 +818,7 @@ chrome.runtime.onMessage.addListener((rawMessage, sender, sendResponse) => {
             },
             pulseFetchDeps(),
             pulseCoord,
-          )
+          ))
           sendResponse({
             type: 'PULSE_UPDATE',
             login: message.login,
@@ -1574,6 +1576,7 @@ chrome.runtime.onStartup.addListener(() => {
 })
 
 chrome.runtime.onInstalled.addListener(details => {
+  void announceRelease(details?.reason, details?.previousVersion).catch(() => undefined)
   void reconcileChatBadges()
   void reconcileChatEffects()
   // The only moment silent Twitch sign-in may later be tried (no-op while the flag is off).

@@ -385,8 +385,8 @@ test.describe('extension mocked states', () => {
     await expect(hostPage.getByRole('navigation', { name: 'Settings sections' })).toBeVisible()
     await expect(hostTabs.locator('[aria-selected="true"]')).toHaveCount(1)
     await expect(hostTabs.getByRole('tab', { name: 'Updates & help', exact: true })).toHaveAttribute('aria-selected', 'true')
-    await expect(hostPage.locator('.pulse-changelog-release')).toHaveCount(9)
-    await expect(hostPage.locator('.pulse-changelog-release .pulse-changelog-version')).toHaveText(['v0.3.2', 'v0.3.1', 'v0.3.0', 'v0.2.8', 'v0.2.7', 'v0.2.6', 'v0.2.1', 'v0.1.1', 'v0.1.0'])
+    await expect(hostPage.locator('.pulse-changelog-release')).toHaveCount(10)
+    await expect(hostPage.locator('.pulse-changelog-release .pulse-changelog-version')).toHaveText(['v0.3.3', 'v0.3.2', 'v0.3.1', 'v0.3.0', 'v0.2.8', 'v0.2.7', 'v0.2.6', 'v0.2.1', 'v0.1.1', 'v0.1.0'])
     // The installed version shows once, on the version card: none in the bar, none in What's new.
     await expect(hostPage.locator('[data-sw-row="version"]')).toHaveCount(1)
     await expect(hostPage.locator('[data-sw-row="version"] strong')).toHaveText(/^StreamPulse \d/)
@@ -671,23 +671,23 @@ test.describe('extension mocked states', () => {
     await expect(section('Updates & help')).toBeVisible()
     await expect(workspace.getByRole('tabpanel')).toHaveCount(1)
     const releases = workspace.locator('.pulse-changelog-release')
-    await expect(releases).toHaveCount(9)
-    await expect(releases.locator('.pulse-changelog-version')).toHaveText(['v0.3.2', 'v0.3.1', 'v0.3.0', 'v0.2.8', 'v0.2.7', 'v0.2.6', 'v0.2.1', 'v0.1.1', 'v0.1.0'])
+    await expect(releases).toHaveCount(10)
+    await expect(releases.locator('.pulse-changelog-version')).toHaveText(['v0.3.3', 'v0.3.2', 'v0.3.1', 'v0.3.0', 'v0.2.8', 'v0.2.7', 'v0.2.6', 'v0.2.1', 'v0.1.1', 'v0.1.0'])
     const latestRelease = releases.nth(0)
     const olderRelease = releases.filter({ hasText: 'v0.2.8' })
     // What's new leads with this version's three highlights, above every release note.
     const whatsNew = workspace.locator('[data-sw-row="whatsNew"]')
     await expect(whatsNew).toBeVisible()
     await expect(whatsNew.locator('li')).toHaveCount(3)
-    for (let index = 0; index < 9; index += 1) await expect(releases.nth(index)).toHaveAttribute('data-changelog-open', 'false')
+    for (let index = 0; index < 10; index += 1) await expect(releases.nth(index)).toHaveAttribute('data-changelog-open', 'false')
     expect((await whatsNew.boundingBox())!.y).toBeLessThan((await latestRelease.boundingBox())!.y)
     // A release's notes unfold from its own row.
     // New, Improved and Fixed fold; Changed and Known limitations stay open.
     await latestRelease.locator('.pulse-changelog-toggle').click()
     await expect(latestRelease).toHaveAttribute('data-changelog-open', 'true')
     await expect(olderRelease).toHaveAttribute('data-changelog-open', 'false')
-    await expect(latestRelease.locator('details.pulse-changelog-category summary h3')).toHaveText(['Improved', 'Known limitations'])
-    // The previous release exercises all five categories, including a fixed item.
+    await expect(latestRelease.locator('details.pulse-changelog-category summary h3')).toHaveText(['New', 'Changed', 'Improved', 'Fixed', 'Known limitations'])
+    // The 0.3.1 release exercises all five categories, including a fixed item.
     const fullRelease = releases.filter({ hasText: 'v0.3.1' })
     await fullRelease.locator('.pulse-changelog-toggle').click()
     const groups = fullRelease.locator('details.pulse-changelog-category')

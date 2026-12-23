@@ -1,7 +1,7 @@
 # StreamPulse extension — Release policy
 
-**0.3.2 is an unpublished extension candidate.** The five performance fixes
-are based on the 0.3.1 store release. The packaging date must match the UTC
+**0.3.3 is an unpublished extension candidate.** It adds the wallpaper refresh
+and update notice to 0.3.2. The packaging date must match the UTC
 tag date. Confirm each dashboard version and verify the live changelog before
 submission. Only use attested packages for distribution.
 

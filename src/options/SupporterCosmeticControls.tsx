@@ -2,7 +2,7 @@ import { t, uiLanguage } from '../ui/uiText.ts'
 import { canTryLooks } from '../shared/supporterLooksTrial.ts'
 import { useLooksTrial } from './useLooksTrial.ts'
 import { SupporterActionButton } from './SupporterActionButton.tsx'
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { FINISH_INTENT_TTL_MS, supporterPerksAllowed, type SupporterEntitlement, type SupporterCosmetics } from '../shared/supporterAccount.ts'
 import { DEFAULT_PULSE_WALLPAPER, getSupporterEarlyLook, setPulseWallpaper, setSupporterEarlyFinish, setSupporterLookExtras, type PulseWallpaperFrost, type PulseWallpaperPreference } from '../shared/storage.ts'
 import { SUPPORTER_EARLY_FINISH_KEY, earlyLookOf, supporterEarlyAccess, type EarlyLook } from '../shared/supporterEarlyAccess.ts'
@@ -26,7 +26,8 @@ import {
   type SupporterLookExtras,
   type SupporterMotion,
 } from '../shared/supporterLook.ts'
-import type { SupporterTenure } from '../shared/supporterPaint.ts'
+import type { SupporterPaintStyle, SupporterTenure } from '../shared/supporterPaint.ts'
+import { useReducedMotion } from '../ui/motion/useReducedMotion.ts'
 import { finishVars } from '../supporter/kit.ts'
 import { PulseSectionCard } from '../ui/PulseSectionCard.tsx'
 import { SUPPORTER_FINISH_OPTIONS } from '../ui/supporterFinish.ts'
@@ -657,6 +658,18 @@ export function SupporterCosmeticControls({ entitlement, unavailable = false, on
             disabled={busy || unknown}
             onChange={chooseWallpaper}
             onPaint={selectWallpaperPaint}
+            preview={<WallpaperLivePreview
+              recipe={wornWallpaper}
+              wallpaper={wallpaper}
+              finish={finish}
+              paint={preview.paint}
+              tenure={tenure}
+              name={starterName(look)}
+              shown={shown}
+              plays={samplePlays}
+              peekGlass={peekGlass}
+              onSpike={playSample}
+            />}
           />
         </fieldset>
         <SupporterMotionField motion={extras.motion} finish={finish} moving={wornWallpaper?.moving ? wornWallpaper : null} wallpaperStill={wallpaper.still === true} disabled={busy || unknown} locked={locked} onChoose={chooseMotion} onPlaySample={playSample} />
@@ -756,6 +769,67 @@ export function useSampleFrost(stage: HTMLElement | null, canvas: HTMLCanvasElem
       for (const card of cards()) card.style.removeProperty('--pulse-frost')
     }
   }, [stage, canvas, painted, mode, scrim])
+}
+
+/** The panel's height on Twitch that the preview draws its wallpaper at, so the picture sits as it does there. */
+const PREVIEW_PANEL_HEIGHT = 640
+
+/**
+ * The live preview pinned beside the wallpaper pictures (Sample ★A, 22 Dec):
+ * your panel at its width on Twitch, the 32 px strip Twitch leaves open at its
+ * top, then the header card and Right now, frosted as the panel's cards are,
+ * over the wallpaper drawn at the panel's own size. It stays in view while
+ * the pictures scroll. Chat spike plays a moving wallpaper's busy minute
+ * again; Hide cards shows the picture the cards cover. On a narrow window it
+ * is a strip over the pictures, and pressing the strip opens the whole of it.
+ */
+function WallpaperLivePreview({ recipe, wallpaper, finish, paint, tenure, name, shown, plays, peekGlass, onSpike }: {
+  recipe: ReturnType<typeof wallpaperRecipe>
+  wallpaper: PulseWallpaperPreference
+  finish: Finish | null
+  paint: SupporterPaintStyle
+  tenure: SupporterTenure
+  name?: string
+  shown?: 'own' | 'sample' | 'trying'
+  plays: number
+  peekGlass: boolean
+  onSpike: () => void
+}) {
+  const [stage, setStage] = useState<HTMLDivElement | null>(null)
+  const [painted, setPainted] = useState<{ canvas: HTMLCanvasElement | null; count: number }>({ canvas: null, count: 0 })
+  const onPaint = useCallback((canvas: HTMLCanvasElement) => setPainted(last => ({ canvas, count: last.count + 1 })), [])
+  useSampleFrost(stage, painted.canvas, painted.count, wallpaper.frost ?? 'adapt', wallpaper.scrim)
+  const [cardsHidden, setCardsHidden] = useState(false)
+  const [open, setOpen] = useState(false)
+  const reduced = useReducedMotion()
+  const moves = recipe?.moving === true && !wallpaper.still
+  const id = useId()
+  return <aside className="pulse-wallpaper-aside" aria-labelledby={`${id}-title`} data-open={open ? '' : undefined}>
+    <div className="pulse-wallpaper-aside-head">
+      <h4 id={`${id}-title`} className="pulse-wallpaper-aside-title">{t('Live preview')}</h4>
+      {moves && !reduced ? <button type="button" className="pulse-secondary-btn pulse-wallpaper-ghost pulse-wallpaper-spike" title={t('Play a busy minute of chat on this wallpaper')} onClick={onSpike}>
+        <svg className="pulse-wallpaper-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M9.2 1.8 3.6 9h4.2l-1 5.2L12.4 7H8.2z" /></svg>
+        {t('Chat spike')}
+      </button> : null}
+    </div>
+    <div className="pulse-wallpaper-preview" data-supporter-wallpaper={recipe?.key} data-cards={cardsHidden ? 'hidden' : undefined}
+      style={{ '--pulse-scrim': wallpaper.scrim / 100, '--pulse-preview-panel': `${PREVIEW_PANEL_HEIGHT}px` } as CSSProperties}>
+      {recipe ? <WallpaperCanvas className="pulse-wallpaper-preview-art" recipe={recipe} paint={finish ?? 'none'} seed={wallpaper.seed} onPaint={onPaint} play={moves ? plays : undefined} winter={wallpaper.winter === true} /> : null}
+      <div ref={setStage} className="pulse-supporter-sample-stage pulse-wallpaper-preview-cards" data-frost={wallpaper.frost ?? 'adapt'} data-peek-glass={peekGlass ? '' : undefined}>
+        <SupporterLookPreview finish={finish} paint={paint} tenure={tenure} name={name} shown={shown} />
+      </div>
+      {/* Narrow windows only (CSS): the strip opens the whole preview, and closes it again. */}
+      <button type="button" className="pulse-wallpaper-preview-open" aria-expanded={open} onClick={() => setOpen(was => !was)}>
+        <span className="pulse-visually-hidden">{open ? t('Show less of the live preview') : t('Show the whole live preview')}</span>
+      </button>
+    </div>
+    <div className="pulse-wallpaper-aside-foot">
+      <button type="button" className="pulse-secondary-btn pulse-wallpaper-ghost" aria-pressed={cardsHidden} disabled={!recipe} onClick={() => setCardsHidden(was => !was)}>
+        <svg className="pulse-wallpaper-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M1.6 8s2.4-4.6 6.4-4.6S14.4 8 14.4 8s-2.4 4.6-6.4 4.6S1.6 8 1.6 8Z" /><circle cx="8" cy="8" r="1.9" /></svg>
+        {t('Hide cards')}
+      </button>
+    </div>
+  </aside>
 }
 
 type TileSky = { recipe: NonNullable<ReturnType<typeof wallpaperRecipe>>; seed: number; winter: boolean; moving: boolean }

@@ -1,7 +1,39 @@
 {
   "schemaVersion": 1,
-  "currentVersion": "0.3.2",
+  "currentVersion": "0.3.3",
   "releases": [
+    {
+      "version": "0.3.3",
+      "status": "unreleased",
+      "releasedAt": null,
+      "title": "Two new wallpapers",
+      "summary": "Browse all 24 Supporter wallpapers as pictures, with a live preview in Settings.",
+      "preview": [
+        "See Emote reel and Emote harbour in Settings.",
+        "Browse wallpaper pictures with a live preview.",
+        "Open New in the panel to see what changed."
+      ],
+      "new": [
+        "Emote reel and Emote harbour join the wallpaper library.",
+        "After an update, open the New button in the panel to see what changed."
+      ],
+      "changed": [
+        "The wallpaper library now shows 24 pictures. Saved choices that left the library use their nearest replacement."
+      ],
+      "improved": [
+        "Emote rain uses fewer particles when drawing falls behind."
+      ],
+      "fixed": [
+        "Open tabs can reconnect after an update without requesting the same stats twice."
+      ],
+      "knownIssues": [
+        "Reload open Twitch tabs to finish updating."
+      ],
+      "links": {
+        "details": "/changelog",
+        "support": "/support"
+      }
+    },
     {
       "version": "0.3.2",
       "status": "released",

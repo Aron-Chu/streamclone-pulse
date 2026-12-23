@@ -312,7 +312,7 @@ const hostStyles = `
   .pulse-supporter-sample-panel { display: grid; gap: 8px; min-width: 0; }
   .pulse-supporter-sample { background: #0d0d12; border: 1px solid #25252f; border-radius: 16px; box-shadow: 0 10px 22px -18px rgb(0 0 0 / .9); min-width: 0; padding: 12px; position: relative; }
   /* The sample's header card takes its own --pulse-frost (Adapts or Steady) like the sample's other cards, as the panel's header island does; until the wallpaper is read, the card shade less 12%. */
-  .pulse-supporter-card[data-supporter-wallpaper] .pulse-supporter-sample { -webkit-backdrop-filter: blur(4px) saturate(1.15); backdrop-filter: blur(4px) saturate(1.15); background: rgba(14, 13, 20, var(--pulse-frost, calc(var(--pulse-scrim, .78) - .12))); border-color: rgba(255, 255, 255, .12); }
+  :is(.pulse-supporter-card, .pulse-wallpaper-preview)[data-supporter-wallpaper] .pulse-supporter-sample { -webkit-backdrop-filter: blur(4px) saturate(1.15); backdrop-filter: blur(4px) saturate(1.15); background: rgba(14, 13, 20, var(--pulse-frost, calc(var(--pulse-scrim, .78) - .12))); border-color: rgba(255, 255, 255, .12); }
   /* The header card is the panel's header island: title, Live, the time line and the Sample chip, with no line of light and no rule under it (9 Dec, "looks tacky"). */
   .pulse-supporter-mini-head { isolation: isolate; overflow: hidden; padding: 10px 12px 9px; }
   .pulse-supporter-sample-head { align-items: flex-start; display: flex; gap: 8px; min-width: 0; }
@@ -363,19 +363,33 @@ const hostStyles = `
   .pulse-supporter-tile-chip { background: ${theme.panel}; border: 1px solid ${theme.border}; border-radius: 999px; box-sizing: border-box; color: ${theme.textPrimary}; font-size: 12px; font-weight: 700; line-height: 16px; max-width: 100%; overflow: hidden; padding: 0 6px; pointer-events: none; text-overflow: ellipsis; white-space: nowrap; }
   .pulse-supporter-tile-chip[data-chip="previewing"] { border-color: ${theme.accentSoft}; border-style: dashed; }
   .pulse-supporter-look-row:disabled .pulse-supporter-tile { cursor: wait; }
-  /* A family cover (call 2 ★B): the picture edge to edge, its name and count under it. */
-  .pulse-wallpaper-cover { align-content: start; background: #111118; border: 1px solid #262632; border-radius: 10px; color: ${theme.textSecondary}; cursor: pointer; display: grid; min-width: 0; overflow: hidden; position: relative; transition: border-color var(--pulse-motion-interactive) var(--pulse-ease-standard), color var(--pulse-motion-interactive) var(--pulse-ease-standard); }
-  .pulse-wallpaper-cover:hover { border-color: #3d3d4c; color: ${theme.textPrimary}; }
-  .pulse-wallpaper-cover:has(:checked) { border-color: rgba(167, 139, 250, .6); box-shadow: 0 0 0 1px rgba(167, 139, 250, .35); color: ${theme.textPrimary}; }
-  .pulse-wallpaper-cover:has(:focus-visible) { outline: 2px solid ${theme.accentSoft}; outline-offset: 2px; }
-  .pulse-wallpaper-cover input { height: 1px; opacity: 0; position: absolute; width: 1px; }
-  .pulse-wallpaper-cover canvas { background: ${theme.bgCanvas}; display: block; width: 100%; }
-  .pulse-wallpaper-set:disabled :is(.pulse-wallpaper-cover, .pulse-supporter-tile) { cursor: wait; }
-  /* The six families, all in view: six a row, three when narrow. */
-  .pulse-wallpaper-families { display: grid; gap: 8px; grid-template-columns: repeat(6, minmax(0, 1fr)); }
-  .pulse-wallpaper-cover canvas { height: 54px; margin-bottom: 6px; }
-  .pulse-wallpaper-cover b { color: ${theme.textPrimary}; font-size: 12.5px; font-weight: 600; line-height: 1.3; overflow: hidden; padding: 0 10px; text-overflow: ellipsis; white-space: nowrap; }
-  .pulse-wallpaper-cover small { color: ${theme.textMuted}; font-size: 12px; line-height: 1.3; padding: 2px 10px 8px; }
+  /* Browsing ★A (22 Dec): family tabs that only filter, then every wallpaper as a picture with its name. */
+  .pulse-wallpaper-tabs { border-bottom: 1px solid #26262e; display: flex; flex-wrap: wrap; gap: 0 2px; }
+  .pulse-wallpaper-tab { align-items: center; background: transparent; border: 0; border-bottom: 2px solid transparent; color: ${theme.textSecondary}; cursor: pointer; display: inline-flex; font: inherit; font-size: 13px; font-weight: 600; gap: 6px; margin-bottom: -1px; min-height: 38px; padding: 0 9px; transition: color var(--pulse-motion-interactive) var(--pulse-ease-standard), border-color var(--pulse-motion-interactive) var(--pulse-ease-standard); }
+  .pulse-wallpaper-tab:hover { color: ${theme.textPrimary}; }
+  .pulse-wallpaper-tab[aria-selected="true"] { border-bottom-color: ${theme.accentSoft}; color: ${theme.textPrimary}; }
+  .pulse-wallpaper-tab:focus-visible { border-radius: 6px; outline: 2px solid ${theme.accentSoft}; outline-offset: -2px; }
+  .pulse-wallpaper-tab-count { background: rgba(var(--pulse-accent-rgb, 139, 92, 246), .22); border-radius: 6px; color: ${theme.textPrimary}; font-size: 12px; font-variant-numeric: tabular-nums; line-height: 18px; padding: 0 6px; }
+  .pulse-wallpaper-grid { display: grid; gap: 14px 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); padding-top: 4px; }
+  .pulse-wallpaper-pic { color: ${theme.textSecondary}; cursor: pointer; display: grid; gap: 7px; min-width: 0; position: relative; }
+  .pulse-wallpaper-pic input { height: 1px; opacity: 0; position: absolute; width: 1px; }
+  .pulse-wallpaper-pic-art { aspect-ratio: 16 / 10; background: ${theme.bgCanvas}; border: 1px solid #262632; border-radius: 10px; display: grid; overflow: hidden; position: relative; transition: border-color var(--pulse-motion-interactive) var(--pulse-ease-standard), box-shadow var(--pulse-motion-interactive) var(--pulse-ease-standard); }
+  .pulse-wallpaper-pic-art > canvas { display: block; grid-area: 1 / 1; height: 100%; width: 100%; }
+  .pulse-wallpaper-pic:hover { color: ${theme.textPrimary}; }
+  .pulse-wallpaper-pic:hover .pulse-wallpaper-pic-art { border-color: #4a4a5a; }
+  .pulse-wallpaper-pic:has(:checked) { color: ${theme.accentSoft}; }
+  .pulse-wallpaper-pic:has(:checked) .pulse-wallpaper-pic-art { border-color: transparent; box-shadow: 0 0 0 2px var(--pulse-accent, #8b5cf6); }
+  /* Keyboard focus only: a click on a picture leaves no ring. */
+  .pulse-wallpaper-pic:has(:focus-visible) .pulse-wallpaper-pic-art { outline: 2px solid ${theme.accentSoft}; outline-offset: 3px; }
+  .pulse-wallpaper-pic-check { bottom: 7px; display: none; position: absolute; right: 7px; }
+  .pulse-wallpaper-pic-check circle { fill: var(--pulse-accent, #8b5cf6); }
+  .pulse-wallpaper-pic-check path { stroke: #fff; }
+  .pulse-wallpaper-pic:has(:checked) .pulse-wallpaper-pic-check { display: block; }
+  .pulse-wallpaper-pic-name { align-items: center; display: flex; font-size: 12.5px; font-weight: 600; gap: 5px; line-height: 1.3; min-width: 0; }
+  .pulse-wallpaper-pic-name > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pulse-wallpaper-moves { color: ${theme.textSecondary}; flex: none; }
+  .pulse-wallpaper-pic .pulse-supporter-lock { background: rgba(8, 8, 12, .7); border: 1px solid rgba(255, 255, 255, .14); border-radius: 7px; color: #e9e5ff; height: 22px; position: absolute; right: 6px; top: 6px; width: 22px; }
+  .pulse-wallpaper-set:disabled .pulse-wallpaper-pic { cursor: wait; }
   .pulse-wallpaper-icon { flex: none; }
   /* The bar under the styles (S1, 29 Nov): the pick and its line, ghost Shuffle (or One layout), Back and Off. */
   .pulse-wallpaper-caption { align-items: center; background: #0b0b10; border: 1px solid #22222c; border-radius: 10px; color: ${theme.textSecondary}; display: grid; font-size: 12.5px; gap: 6px 16px; grid-template-columns: minmax(0, 1fr) auto; line-height: 1.45; margin-top: 6px; padding: 12px; }
@@ -417,9 +431,26 @@ const hostStyles = `
   }
   .pulse-wallpaper-one { align-items: center; border: 1px dashed ${theme.border}; border-radius: 8px; color: ${theme.textMuted}; display: inline-flex; font-size: 12px; font-weight: 600; min-height: 30px; padding: 0 9px; white-space: nowrap; }
 
-  /* Wallpaper: families, then the open family's styles as chips; the banner above is its preview. */
+  /* Wallpaper: the tabs and pictures, with the live preview pinned beside them (Sample ★A, 22 Dec). */
   .pulse-wallpaper-library { container: pulse-wallpaper / inline-size; display: grid; min-width: 0; }
-  .pulse-wallpaper-controls { display: grid; gap: 12px; min-width: 0; }
+  .pulse-wallpaper-browse { align-items: start; display: grid; gap: 14px 20px; min-width: 0; }
+  .pulse-wallpaper-browse[data-preview] { grid-template-columns: minmax(0, 1fr) 300px; }
+  .pulse-wallpaper-controls { container: pulse-wallpaper-pics / inline-size; display: grid; gap: 12px; min-width: 0; }
+  .pulse-wallpaper-aside { align-self: start; display: grid; gap: 8px; min-width: 0; position: sticky; top: 12px; }
+  .pulse-wallpaper-aside-title { color: ${theme.textPrimary}; font-size: 13px; font-weight: 600; line-height: 1.3; margin: 0; }
+  .pulse-wallpaper-aside-head { align-items: center; display: flex; gap: 8px; justify-content: space-between; min-height: 38px; }
+  .pulse-wallpaper-aside-foot { display: flex; justify-content: flex-end; }
+  .pulse-wallpaper-aside .pulse-wallpaper-ghost { --pulse-btn-h: 32px; background: transparent; border-color: transparent; color: ${theme.textSecondary}; gap: 6px; padding: 0 8px; }
+  .pulse-wallpaper-aside .pulse-wallpaper-ghost:hover:not(:disabled) { background: rgba(255, 255, 255, .05); border-color: transparent; color: ${theme.textPrimary}; }
+  .pulse-wallpaper-aside .pulse-wallpaper-ghost:focus-visible { outline: 2px solid ${theme.accentSoft}; outline-offset: 2px; }
+  .pulse-wallpaper-aside .pulse-wallpaper-ghost[aria-pressed="true"] { background: rgba(var(--pulse-accent-rgb, 139, 92, 246), .16); color: ${theme.textPrimary}; }
+  .pulse-wallpaper-spike { border-color: #2f2f3b; }
+  /* The panel at its width, the 32 px strip Twitch leaves open, then its cards; the wallpaper is drawn at the panel's own height and the frame shows its top. */
+  .pulse-wallpaper-preview { background: #0e0e10; border: 1px solid #26262e; border-radius: 14px; height: 340px; isolation: isolate; overflow: hidden; position: relative; }
+  .pulse-wallpaper-preview-art { display: block; height: var(--pulse-preview-panel, 640px); left: 0; pointer-events: none; position: absolute; top: 0; width: 100%; z-index: -1; }
+  .pulse-wallpaper-preview-cards { padding: 32px 8px 8px; transition: opacity 160ms var(--pulse-ease-standard, ease); }
+  .pulse-wallpaper-preview[data-cards="hidden"] .pulse-wallpaper-preview-cards { opacity: 0; }
+  .pulse-wallpaper-preview-open { display: none; }
   .pulse-wallpaper-set { border: 0; display: grid; gap: 8px; margin: 0; min-width: 0; padding: 0; }
   .pulse-wallpaper-follows { border-top: 1px solid ${theme.border}; padding-top: 12px; }
   .pulse-wallpaper-shade { align-items: center; color: ${theme.textSecondary}; display: grid; font-size: 12px; font-weight: 700; gap: 4px 10px; grid-template-columns: minmax(0, 1fr) auto; }
@@ -433,10 +464,8 @@ const hostStyles = `
   .pulse-wallpaper-source-faces { display: inline-flex; gap: 3px; }
   .pulse-wallpaper-source-faces img { height: 20px; object-fit: contain; width: 20px; }
   .pulse-wallpaper-source > .pulse-link-btn { margin-left: auto; }
-  /* An Emotes wallpaper with none saved: a quiet word over its sky on family covers, one line under the sample. */
-  .pulse-wallpaper-cover:has(> .pulse-wallpaper-empty) > canvas { grid-area: 1 / 1; }
-  .pulse-wallpaper-cover > .pulse-wallpaper-empty { align-self: center; color: ${theme.textMuted}; font-size: 12px; font-weight: 500; grid-area: 1 / 1; justify-self: center; line-height: 1.3; padding: 0 8px; pointer-events: none; text-align: center; }
-  .pulse-wallpaper-cover > .pulse-wallpaper-empty { margin-bottom: 6px; }
+  /* An Emotes wallpaper with none saved: a quiet word over its sky on its picture, one line under the sample. */
+  .pulse-wallpaper-pic-art > .pulse-wallpaper-empty { align-self: center; color: ${theme.textSecondary}; font-size: 12px; font-weight: 500; grid-area: 1 / 1; justify-self: center; line-height: 1.3; padding: 0 8px; pointer-events: none; text-align: center; }
   .pulse-wallpaper-sample-empty { background: rgba(10, 10, 15, .62); border: 1px solid rgba(255, 255, 255, .1); border-radius: 10px; color: #b4b4c4; font-size: 12.5px; line-height: 1.4; margin: 0 0 8px; order: 3; padding: 8px 10px; }
   /* The banner's small panel (A, 1 Dec): the look's mini panel, then what it shows. */
   .pulse-supporter-sample-stage { display: grid; gap: 8px; min-width: 0; }
@@ -447,21 +476,36 @@ const hostStyles = `
   .pulse-supporter-trying-text span { color: ${theme.textMuted}; font-size: 12px; }
   .pulse-supporter-trying .pulse-supporter-trying-reset { --pulse-btn-h: 32px; flex: none; }
   .pulse-wallpaper-controls > .pulse-supporter-detail { margin: 0; }
-  @container pulse-wallpaper (max-width: 600px) {
-    .pulse-wallpaper-families { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    /* Three a row: a long family name takes a second line rather than an ellipsis. */
-    .pulse-wallpaper-cover b { white-space: normal; }
+  /* Two pictures a row once three would be small. */
+  @container pulse-wallpaper-pics (max-width: 400px) {
+    .pulse-wallpaper-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   /* Too narrow to read beside its buttons: the line takes the full width and the buttons go under it. */
-  @container pulse-wallpaper (max-width: 520px) {
-    .pulse-wallpaper-cover canvas { height: 40px; }
+  @container pulse-wallpaper-pics (max-width: 520px) {
     .pulse-wallpaper-caption { grid-template-columns: minmax(0, 1fr); }
     .pulse-wallpaper-caption-acts { margin-left: -8px; }
+  }
+  /* Too narrow for the preview beside the pictures: it is a strip over them, the strip and the header card, and pressing it opens the whole preview. */
+  @container pulse-wallpaper (max-width: 600px) {
+    .pulse-wallpaper-browse[data-preview] { grid-template-columns: minmax(0, 1fr); }
+    /* Pinned flush with the top of the scrolling page: sticky counts from inside the page's top padding (20 px, 14 on a phone), which would leave a sliver of pictures showing above the strip. */
+    .pulse-wallpaper-aside { background: #111117; margin: 0 -4px; order: -1; padding: 4px 4px 10px; top: -20px; z-index: 3; }
+    .pulse-wallpaper-preview { height: 112px; transition: height 200ms var(--pulse-ease-standard, ease); }
+    .pulse-wallpaper-aside[data-open] .pulse-wallpaper-preview { height: 340px; }
+    .pulse-wallpaper-aside:not([data-open]) .pulse-wallpaper-aside-foot { display: none; }
+    .pulse-wallpaper-preview-open { background: transparent; border: 0; border-radius: 14px; cursor: pointer; display: block; inset: 0; position: absolute; z-index: 1; }
+    .pulse-wallpaper-preview-open:focus-visible { outline: 2px solid ${theme.accentSoft}; outline-offset: -2px; }
+  }
+  @media (max-width: 640px) {
+    @container pulse-wallpaper (max-width: 600px) { .pulse-wallpaper-aside { top: -14px; } }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pulse-wallpaper-preview, .pulse-wallpaper-preview-cards { transition: none; }
   }
   /* Transparency effects off: solid cards, the same shade and edge the panel's islands take then (theme.ts), so the preview stays honest.
      Hold to see glass (call 4 ★B) lets the sample show its glass while held. */
   @media (prefers-reduced-transparency: reduce) {
-    .pulse-supporter-card[data-supporter-wallpaper] .pulse-supporter-sample-stage:not([data-peek-glass]) .pulse-supporter-sample { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(16, 14, 24, .96); border-color: rgba(255, 255, 255, .1); }
+    :is(.pulse-supporter-card, .pulse-wallpaper-preview)[data-supporter-wallpaper] .pulse-supporter-sample-stage:not([data-peek-glass]) .pulse-supporter-sample { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(16, 14, 24, .96); border-color: rgba(255, 255, 255, .1); }
   }
   @media (max-width: 620px) {
     .pulse-supporter-look-row { grid-template-columns: minmax(0, 1fr); }
@@ -536,7 +580,7 @@ const hostStyles = `
     .pulse-supporter-rows > div, .pulse-supporter-rows > div[data-row="sign-in"] { grid-template-columns: minmax(0, 1fr); }
   }
   @media (prefers-reduced-motion: reduce) {
-    .pulse-account-link-actions button, .pulse-account-link-actions a, .pulse-supporter-tile, .pulse-wallpaper-cover { transition: none; transform: none !important; }
+    .pulse-account-link-actions button, .pulse-account-link-actions a, .pulse-supporter-tile, .pulse-wallpaper-pic-art, .pulse-wallpaper-tab { transition: none; transform: none !important; }
     .pulse-chat-badge-fold-chev { transition: none; }
   }
   :root {

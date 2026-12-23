@@ -23,7 +23,7 @@ const toKey = (section: PageSection): PageKey => section === 'panel' ? 'pulse' :
  * opens My Moments on History, #moments-storage lights My Moments history in
  * Privacy & data.
  */
-const PLACES: ReadonlyMap<string, PageKey> = new Map([['pulse-background', 'pulse'], ['moments-history', 'moments'], ['moments-storage', 'privacy']])
+const PLACES: ReadonlyMap<string, PageKey> = new Map([['wallpapers', 'supporter'], ['pulse-background', 'pulse'], ['moments-history', 'moments'], ['moments-storage', 'privacy']])
 
 function keys(developer: boolean): PageKey[] {
   return [...SECTIONS.map(item => toKey(item.id)), 'supporter', 'moments', ...(developer ? ['developer' as const] : [])]

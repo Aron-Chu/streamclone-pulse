@@ -1,11 +1,11 @@
 // @ts-nocheck -- ported unchanged in substance from the reviewed looks board
 // (artifacts/extension-polish-audit-20261126/looks). Its typed boundary is
 // src/shared/wallpaperContract.ts, reached only through ./index.ts.
-/* ---------- Shelf: Pixel & retro. A pixel city (and Emote City, built from chat), synthwave, pixel peaks, an arcade starfield, a dithered sunset, a lava lamp. Ported from the reviewed looks board. ---------- */
+/* ---------- Shelf: Pixel & retro. A pixel city (and Emote City, built from chat), synthwave, pixel peaks, an arcade starfield, a dithered sunset. Ported from the reviewed looks board. ---------- */
 import { WALLPAPER_REPAINT_EVENT } from '../../shared/wallpaperContract.ts';
 
 export function install(WP) {
-  const { mixc, css, sstep, lut, stars, darkFoot, pix, bayer, dith } = WP.H;
+  const { mixc, css, sstep, stars, darkFoot, pix, bayer, dith } = WP.H;
   const WHITE = [255, 255, 255], BLACK = [0, 0, 0], WIN = [255, 212, 140];
   /* A pixel buffer: set (with optional alpha), rect, get, then put into the small canvas. d is its pixels. */
   function buf(pw, ph) {
@@ -82,7 +82,8 @@ export function install(WP) {
 
     synth: { n: 'Synthwave', d: 'A grid running out to a striped sun', p: 'halo', grain: .8,
       draw(g, C) {
-        const { w, h, P, rnd } = C, H = Math.min(h, w * 1.25), hz = H * .58, R = Math.min(w, H) * .27, sx = w / 2, sy = hz - R * .32, LINE = mixc(P.c, P.h[2], .35);
+        /* The horizon is the bottom of the panel's 32 px of open sky, so the sun and the peaks sit in it on Twitch. */
+        const { w, h, P, rnd } = C, hz = 30, H = hz + (h - hz) * .36, R = Math.min(22, Math.max(12, w * .065)), sx = w / 2, sy = hz - R * .3, LINE = mixc(P.c, P.h[2], .35);
         const sk = g.createLinearGradient(0, 0, 0, hz); sk.addColorStop(0, css(P.sky)); sk.addColorStop(.55, css(mixc(P.sky, P.a, .85))); sk.addColorStop(1, css(mixc(P.a, P.b, .55))); g.fillStyle = sk; g.fillRect(0, 0, w, hz);
         stars(g, C, w * hz / 900, 0, hz / h * .7, .6);
         const gl = g.createRadialGradient(sx, sy, R * .7, sx, sy, R * 2.6); gl.addColorStop(0, css(P.b, .35)); gl.addColorStop(1, css(P.b, 0)); g.fillStyle = gl; g.fillRect(0, 0, w, hz);
@@ -94,7 +95,7 @@ export function install(WP) {
         /* Mountains either side, outlined like a wireframe. */
         for (const side of [-1, 1]) {
           const pts = [[sx + side * R * .55, hz]]; let x = sx + side * R * .55;
-          while (side > 0 ? x < w + 20 : x > -20) { x += side * (R * (.22 + .3 * rnd())); pts.push([x, hz - H * (.04 + .13 * rnd())]); }
+          while (side > 0 ? x < w + 20 : x > -20) { x += side * (R * (.22 + .3 * rnd())); pts.push([x, hz - hz * (.12 + .3 * rnd())]); }
           pts.push([side > 0 ? w + 20 : -20, hz]);
           g.fillStyle = css(mixc(P.sky, BLACK, .25)); g.beginPath(); pts.forEach(([a, b], i) => i ? g.lineTo(a, b) : g.moveTo(a, b)); g.closePath(); g.fill();
           g.strokeStyle = css(P.b, .55); g.lineWidth = 1; g.stroke();
@@ -109,7 +110,7 @@ export function install(WP) {
         };
         grid(3, .16); grid(1, .7);
         const hl = g.createLinearGradient(0, hz - 2, 0, hz + 2); hl.addColorStop(0, css(LINE, 0)); hl.addColorStop(.5, css(mixc(LINE, WHITE, .4), .8)); hl.addColorStop(1, css(LINE, 0)); g.fillStyle = hl; g.fillRect(0, hz - 2, w, 4);
-        darkFoot(g, C, Math.min(.92, H / h + .02), .55);
+        darkFoot(g, C, .6, .55);
       } },
 
     ppeaks: { n: 'Pixel peaks', d: 'Mountains in a handful of colours', p: 'ember', grain: 0,
@@ -117,13 +118,17 @@ export function install(WP) {
         const { P, rnd, N } = C;
         pix(g, C, 3, (pg, pw, ph) => {
           const B = buf(pw, ph), H = Math.min(ph, pw * 1.2), sky = [P.sky, mixc(P.sky, P.a, .6), P.a, mixc(P.a, P.b, .55), mixc(P.b, P.c, .35)];
-          for (let y = 0; y < ph; y++) for (let x = 0; x < pw; x++) B.set(x, y, dith(sky, Math.min(1, (y / (H * .62)) ** 1.4), x, y));
-          const sx = pw * (.25 + .5 * rnd()), sy = H * .36, sr = Math.max(4, pw * .09);
+          /* Lifted so the far range's highest summit, snow and all, stands in the panel's open sky (32 px, about 10 pixels here),
+             with a small sun in the strip on the other side of it. */
+          const ridge0 = x => H * .5 - H * .3 * sstep(.2, .95, N.ridge(x / pw * 1.5, .5, 4));
+          let top0 = 1e9, peak = 0; for (let x = 0; x < pw; x++) { const t = ridge0(x); if (t < top0) { top0 = t; peak = x; } }
+          const L = Math.max(0, Math.round(top0 - 4)), r0 = rnd(), sx = L ? pw * (peak < pw / 2 ? .6 + .25 * r0 : .15 + .25 * r0) : pw * (.25 + .5 * r0), sy = L ? 5 : H * .36, sr = L ? Math.max(3, pw * .035) : Math.max(4, pw * .09);
+          for (let y = 0; y < ph; y++) for (let x = 0; x < pw; x++) B.set(x, y, dith(sky, Math.min(1, ((y + L) / (H * .62)) ** 1.4), x, y));
           B.disc(sx, sy, sr * 1.9, mixc(P.b, P.c, .5), (x, y, dx, dy) => bayer(x, y) < .55 * (1 - Math.hypot(dx, dy) / (sr * 1.9)) * 1.6);
           B.disc(sx, sy, sr, mixc(P.c, WHITE, .45));
           for (let i = 0; i < 3; i++) { const cx = pw * rnd(), cy = H * (.12 + .2 * rnd()), cw = 6 + rnd() * 10; for (let j = 0; j < 4; j++) B.disc(cx + (j - 1.5) * cw * .35, cy - (j % 3 ? 1.5 : 0), cw * (.28 + .1 * (j % 2)), mixc(P.a, P.c, .28)); B.rect(cx - cw * .75, cy, cw * 1.5, 2, mixc(P.a, P.c, .28)); }
           for (let j = 0; j < 4; j++) {
-            const base = H * (.5 + .13 * j), amp = H * (.3 - .055 * j), col = mixc(mixc(mixc(P.b, P.a, .45), P.c, .12), mixc(P.sky, BLACK, .3), (j / 3) ** .8), snow = mixc(P.c, WHITE, .55);
+            const base = H * (.5 + .13 * j) - L, amp = H * (.3 - .055 * j), col = mixc(mixc(mixc(P.b, P.a, .45), P.c, .12), mixc(P.sky, BLACK, .3), (j / 3) ** .8), snow = mixc(P.c, WHITE, .55);
             if (j) for (let y = Math.round(base - amp * .4); y < base; y++) for (let x = 0; x < pw; x++) if (bayer(x, y) < .2 * (y - (base - amp * .4)) / (amp * .4)) B.set(x, y, mixc(B.get(x, y), mixc(P.a, P.b, .4), .5));
             for (let x = 0; x < pw; x++) {
               const top = Math.round(base - amp * sstep(.2, .95, N.ridge(x / pw * (1.5 + .55 * j) + j * 7.3, j * 2.1 + .5, 4)));
@@ -160,36 +165,24 @@ export function install(WP) {
       draw(g, C) {
         const { P, rnd, N } = C, cols = [P.sky, mixc(P.sky, P.a, .75), mixc(P.a, P.b, .6), mixc(P.b, P.c, .5), mixc(P.c, WHITE, .55)];
         pix(g, C, 2, (pg, pw, ph) => {
-          const B = buf(pw, ph), H = Math.min(ph, pw * 1.3), hz = Math.round(H * .6), sx = pw * (.5 + (rnd() - .5) * .3), sr = Math.min(pw, H) * .15, sy = hz - sr * .45;
+          /* The horizon is the bottom of the panel's open sky (32 px, 16 pixels here), so the sun sets inside it on Twitch. */
+          const B = buf(pw, ph), H = Math.min(ph, pw * 1.3), hz = Math.min(15, Math.round(H * .6)), sx = pw * (.5 + (rnd() - .5) * .3), sr = Math.min(9, Math.min(pw, H) * .15), sy = hz - sr * .45;
           C.hint.hz = hz * 2; C.hint.mx = sx * 2;
           const skyV = (x, y) => {
-            const t = y / hz, d = Math.hypot(x - sx, y - sy) / sr; let v = .06 + .6 * t ** 1.7 + (d > 1 ? .34 * Math.exp(-(d - 1) * .9) : .95);
+            const t = Math.max(0, y / hz), d = Math.hypot(x - sx, y - sy) / sr; let v = .06 + .6 * t ** 1.7 + (d > 1 ? .34 * Math.exp(-(d - 1) * .9) : .95);
             const cl = N.fbm(x / pw * 1.6 + 3, y / H * 7, 4); if (t > .2 && t < .92 && cl > .56) v = d < 1 && cl < .6 ? v : v * .45 + (cl < .6 ? .22 : .05);
             return Math.min(.999, v);
           };
           for (let y = 0; y < ph; y++) for (let x = 0; x < pw; x++) {
             let v;
             if (y < hz) v = skyV(x, y);
-            else { const k = y - hz, t = k / Math.max(1, ph - hz); v = skyV(x, hz - 1 - k * .9) * (.62 - .3 * t); if (Math.abs(x - sx) < sr * (1.1 + t * 1.5) * (.7 + .5 * bayer(x, y)) &&Math.sin(y * 1.9 + N.n2(x * .25, y * .6) * 7) > .35) v = Math.max(v, .72 - .55 * t); }
+            else { const k = y - hz, t = k / Math.max(1, ph - hz); v = skyV(x, hz - 1 - k * hz / Math.max(1, ph - hz)) * (.5 - .35 * t); if (Math.abs(x - sx) < sr * (1.1 + t * 1.5) * (.7 + .5 * bayer(x, y)) &&Math.sin(y * 1.9 + N.n2(x * .25, y * .6) * 7) > .35) v = Math.max(v, .62 * (1 - t) ** 2); }
             B.set(x, y, dith(cols, v, x, y));
           }
-          for (let x = 0; x < pw; x++) { const top = Math.round(hz - 1 - Math.max(0, N.fbm(x / pw * 3 + 8, 2, 3) - .5) * H * .18); for (let y = top; y < hz; y++) B.set(x, y, mixc(P.sky, BLACK, .3)); }
+          for (let x = 0; x < pw; x++) { const top = Math.round(hz - 1 - Math.max(0, N.fbm(x / pw * 3 + 8, 2, 3) - .5) * Math.min(H * .18, hz * 1.4)); for (let y = top; y < hz; y++) B.set(x, y, mixc(P.sky, BLACK, .3)); }
           B.put(pg);
         });
       } },
 
-    lava: { n: 'Lava lamp', d: 'Warm wax blobs, caught mid-rise', q: .5, p: 'ember',
-      px(C) {
-        const { P, w, h, rnd } = C, n = 4 + Math.round(h / w * 1.5), bl = [...Array(n)].map((_, i) => [w * (.16 + .68 * rnd()), h * (.06 + .8 * (i + rnd() * .8) / n), w * (.07 + .09 * rnd()), .7 + .5 * rnd()]);
-        bl.push([w * .5, h + w * .12, w * .34, 1]);
-        const WAX = lut([[0, mixc(P.b, BLACK, .35)], [.55, P.b], [.85, mixc(P.b, P.c, .6)], [1, mixc(P.c, WHITE, .4)]]);
-        return (x, y, o) => {
-          let f = 0; for (const [bx, by, r, s] of bl) { const dx = x - bx, dy = (y - by) * s, q = (dx * dx + dy * dy) / (4 * r * r); if (q < 1) f += (1 - q) ** 3 * 2.4; }
-          const ny = y / h, light = .45 + .55 * ny;
-          if (f > 1) { const rim = Math.exp(-(f - 1) * 2.6), i = (Math.min(1, (.3 + .5 * rim) * light + .25 * rim) * 255) | 0; o[0] = WAX[i * 3]; o[1] = WAX[i * 3 + 1]; o[2] = WAX[i * 3 + 2]; }
-          else { const gl = f * f * .55 * light; for (let q = 0; q < 3; q++) o[q] = P.sky[q] + (P.a[q] - P.sky[q]) * (.2 + .35 * ny) + P.b[q] * gl; }
-        };
-      },
-      draw(g, C) { const { w, h } = C, s = g.createLinearGradient(0, 0, w, 0); s.addColorStop(0, 'rgba(255,255,255,0)'); s.addColorStop(.16, 'rgba(255,255,255,.05)'); s.addColorStop(.24, 'rgba(255,255,255,0)'); g.fillStyle = s; g.fillRect(0, 0, w, h); } },
   });
 }

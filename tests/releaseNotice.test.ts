@@ -1,0 +1,45 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { announceRelease, announcesUpdate } from '../src/background/releaseNotice.ts'
+import { CURRENT_RELEASE } from '../src/shared/releaseManifest.ts'
+
+describe('release notice', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('only announces a forward upgrade with new or changed features', () => {
+    const release = { ...CURRENT_RELEASE!, version: '0.3.10', new: ['Feature'] }
+    expect(announcesUpdate('update', '0.3.9', release)).toBe(true)
+    expect(announcesUpdate('update', '0.3.9', { ...release, new: [], changed: ['Change'] })).toBe(true)
+    expect(announcesUpdate('update', '0.3.9', { ...release, new: [], changed: [], fixed: ['Fix'] })).toBe(false)
+    for (const previous of [undefined, '0.3.10', '0.3.10.0', '0.4.0']) {
+      expect(announcesUpdate('update', previous, release)).toBe(false)
+    }
+    expect(announcesUpdate('install', '0.3.9', release)).toBe(false)
+    expect(announcesUpdate('chrome_update', '0.3.9', release)).toBe(false)
+  })
+
+  it('announces once, skips discarded and unrelated tabs and tolerates a tab closing', async () => {
+    const local = {}
+    const executeScript = vi.fn().mockRejectedValueOnce(new Error('Tab closed')).mockResolvedValue([])
+    const version = CURRENT_RELEASE!.version
+    vi.stubGlobal('chrome', {
+      runtime: { getManifest: () => ({ version }) },
+      storage: {
+        local: { get: async () => local, set: async (v: object) => Object.assign(local, v) },
+        sync: { get: async () => ({ uiLanguage: 'en' }) },
+      },
+      tabs: { query: async () => [
+        { id: 1, url: 'https://www.twitch.tv/a' },
+        { id: 2, url: 'https://twitch.tv/b' },
+        { id: 3, url: 'https://www.twitch.tv/c', discarded: true },
+        { id: 4, url: 'https://www.twitch.tv.example.org/d' },
+      ] },
+      scripting: { executeScript },
+    })
+    await announceRelease('install')
+    expect(local).toEqual({})
+    await announceRelease('update', '0.3.2')
+    await announceRelease('update', '0.3.2')
+    expect(local).toEqual({ pulseNews: version, pulseAnnounced: version })
+    expect(executeScript.mock.calls.map(([call]) => call.target.tabId)).toEqual([1, 2])
+  })
+})
