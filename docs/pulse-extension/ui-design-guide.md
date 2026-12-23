@@ -4,8 +4,7 @@ Practical, repository-specific guide for Pulse UI work. Prefer this document plu
 implementation modules below over stale Figma hex dumps when they disagree.
 
 **Related:** [`figma-handoff.md`](./figma-handoff.md), [`figma/`](./figma/),
-[`../website-portal/analytics-command-center-layout.md`](../website-portal/analytics-command-center-layout.md),
-[`reliability-public-release-plan.md`](./reliability-public-release-plan.md).
+[`../website-portal/analytics-command-center-layout.md`](../website-portal/analytics-command-center-layout.md).
 
 > **Note:** `src/ui/surfaceTheme.ts` and the smart-theme / restrained-motion design
 > specs are **not** present on authoritative baseline `7024649f`. Until those land,

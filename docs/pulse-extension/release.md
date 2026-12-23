@@ -14,7 +14,6 @@ remain unchanged; this release is intended for Firefox only.
 Earlier checkpoints below are historical.
 
 Canonical release process for store packages and the public portal. Companion:
-[`reliability-public-release-plan.md`](./reliability-public-release-plan.md),
 [`chrome-web-store-review-checklist.md`](./chrome-web-store-review-checklist.md).
 
 ---
@@ -82,8 +81,7 @@ The default chart range is **Full stream**
 migration are historical and no longer describe shipped behaviour.
 **Candidate acceptance: pending** — local closure WIP only; no store upload, tag, or hosted migrate in this pass.
 
-The prior `0.1.3` reliability candidate was never uploaded. Its status record in
-[`v0.1.3-reliability-status.md`](./v0.1.3-reliability-status.md) and the
+The prior `0.1.3` reliability candidate was never uploaded. Its
 `docs/evidence/` files remain historical provenance and are not rewritten.
 
 **Do not upload attested `v0.1.2` / `v0.1.2-store` ZIPs** — they remain immutable

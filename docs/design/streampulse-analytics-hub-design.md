@@ -100,7 +100,4 @@ Preview build: `VITE_BACKEND_URL=https://api.streampulse.stream npx vite build` 
 
 ## Related docs
 
-- [`website-portal/tasks.md`](../website-portal/tasks.md) — current portal task ledger
-- [`website-portal-requirements.md`](../pulse-extension/website-portal-requirements.md)
 - [`website-portal/design.md`](../website-portal/design.md)
-- [`website-portal/tasks.md`](../website-portal/tasks.md) §12 Analytics Hub
