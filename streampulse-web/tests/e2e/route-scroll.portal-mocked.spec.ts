@@ -308,7 +308,7 @@ test('the extension "Release details" destination is a prerendered release-notes
   expect(response?.status()).toBe(200)
   // The document itself carries the page, as Cloudflare Pages serves it on a cold load.
   expect(await response?.text()).toContain('data-testid="changelog-page"')
-  await expect(page).toHaveTitle('Release Notes — StreamPulse')
+  await expect(page).toHaveTitle('Changelog — StreamPulse')
   await expect(page.getByRole('heading', { level: 1, name: 'Changelog' })).toBeVisible()
   // Released versions only: the page starts with the latest release and never shows an
   // "In development" placeholder for the version being built.

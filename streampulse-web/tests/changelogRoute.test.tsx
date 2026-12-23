@@ -107,7 +107,7 @@ describe('extension "Release details" destination (OP1-FUN-003)', () => {
 
   it('is a prerendered, indexed page, so a cold load is served without edge rewrites', () => {
     expect(resolvePageMetadata('/changelog')).toEqual({
-      title: 'Release Notes — StreamPulse',
+      title: 'Changelog — StreamPulse',
       description: 'What changed in each released version of the StreamPulse browser extension, newest first, with new features, fixes and known limitations.',
       canonicalPath: '/changelog',
       robots: 'index,follow',
@@ -116,8 +116,8 @@ describe('extension "Release details" destination (OP1-FUN-003)', () => {
     expect(html).toContain('data-testid="changelog-page"')
     expect(html).not.toContain('Page not found')
 
-    expect(read('scripts/prerender.mjs')).toMatch(/path: 'changelog',\s+title: 'Release Notes — StreamPulse',/)
-    expect(read('scripts/check-public-pages.mjs')).toContain("['changelog.html', 'Release Notes — StreamPulse', 'index,follow', 'https://streampulse.stream/changelog']")
+    expect(read('scripts/prerender.mjs')).toMatch(/path: 'changelog',\s+title: 'Changelog — StreamPulse',/)
+    expect(read('scripts/check-public-pages.mjs')).toContain("['changelog.html', 'Changelog — StreamPulse', 'index,follow', 'https://streampulse.stream/changelog']")
     expect(read('scripts/check-public-links.mjs')).toMatch(/EXTERNALLY_PUBLISHED = \[[^\]]*'\/changelog'/)
     // It shows only released versions, so it is offered to search engines: indexed, and in the sitemap.
     expect(read('scripts/prerender.mjs')).toMatch(/canonicalPath: '\/changelog',\s+robots: 'index,follow',/)

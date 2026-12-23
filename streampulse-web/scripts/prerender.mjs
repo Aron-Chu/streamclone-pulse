@@ -264,7 +264,7 @@ const routes = [
     // The extension's "Release details" links open this page. It describes only
     // released versions, so it is indexed and listed in public/sitemap.xml.
     path: 'changelog',
-    title: 'Release Notes — StreamPulse',
+    title: 'Changelog — StreamPulse',
     description: 'What changed in each released version of the StreamPulse browser extension, newest first, with new features, fixes and known limitations.',
     canonicalPath: '/changelog',
     robots: 'index,follow',
@@ -369,15 +369,18 @@ function renderShell(metadata) {
   }
   if (metadata.path === '') {
     const software = {
-      '@context': 'https://schema.org',
       '@type': 'SoftwareApplication',
-      name: 'StreamPulse: Twitch Chat Stats & Top Moments',
+      '@id': `${origin}/#extension`,
+      isAccessibleForFree: true,
+      // The product's name, as the Organization and WebSite nodes give it; the page title is not a name.
+      name: 'StreamPulse',
       applicationCategory: 'BrowserApplication',
       operatingSystem: ['Windows', 'macOS', 'Linux', 'ChromeOS'],
       softwareRequirements: 'A desktop version of Chrome, Edge or Firefox.',
       offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
       url: origin,
       downloadUrl: storeListings[0],
+      installUrl: storeListings[0],
       sameAs: storeListings,
       softwareVersion: releasedVersion,
       description: metadata.description,
@@ -387,13 +390,14 @@ function renderShell(metadata) {
     const site = {
       '@context': 'https://schema.org',
       '@graph': [
-        { '@type': 'Organization', '@id': `${origin}/#organization`, name: 'StreamPulse', url: origin, sameAs: [...storeListings, GITHUB_REPO_URL] },
-        { '@type': 'WebSite', '@id': `${origin}/#website`, name: 'StreamPulse', alternateName: 'Stream Pulse', url: origin, inLanguage: 'en', publisher: { '@id': `${origin}/#organization` } },
+        { '@type': 'Organization', '@id': `${origin}/#organization`, name: 'StreamPulse', url: origin, logo: `${origin}/apple-touch-icon.png?v=chorus`, sameAs: [...storeListings, GITHUB_REPO_URL] },
+        { '@type': 'WebSite', '@id': `${origin}/#website`, name: 'StreamPulse', alternateName: 'Stream Pulse', url: origin,
+          inLanguage: pageAlternates('/').map(link => link.hreflang).filter(lang => lang !== 'x-default'),
+          publisher: { '@id': `${origin}/#organization` } },
+        software,
       ],
     }
-    for (const data of [software, site]) {
-      html = html.replace('</head>', `    <script type="application/ld+json">${JSON.stringify(data)}</script>\n  </head>`)
-    }
+    html = html.replace('</head>', `    <script type="application/ld+json">${JSON.stringify(site)}</script>\n  </head>`)
   }
   const path = metadata.rootPath ?? (metadata.path == null ? '/404' : `/${metadata.path}`)
   const markup = `<div id="root" data-prerendered>${builtAssetPaths(metadata.markup ?? prerenderPublicPage(path))}</div>`

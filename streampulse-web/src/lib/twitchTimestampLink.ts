@@ -15,7 +15,11 @@ export function parseVodTimestamp(input: string): number | null {
   } else {
     const units = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/.exec(value)
     if (!units || !units.slice(1).some(part => part !== undefined)) return null
-    seconds = Number(units[1] ?? 0) * 3600 + Number(units[2] ?? 0) * 60 + Number(units[3] ?? 0)
+    const [, hours, minutes, remainder] = units
+    // Allow 90m or 90s, but reject overflow in a smaller unit, as in 1:75:00.
+    if (hours !== undefined && Number(minutes) >= 60) return null
+    if ((hours !== undefined || minutes !== undefined) && Number(remainder) >= 60) return null
+    seconds = Number(hours ?? 0) * 3600 + Number(minutes ?? 0) * 60 + Number(remainder ?? 0)
   }
   return Number.isSafeInteger(seconds) && seconds >= 0 ? seconds : null
 }
@@ -38,7 +42,7 @@ export function buildTwitchTimestampLink(video: string, timestamp: string): Time
     }
   }
   const seconds = parseVodTimestamp(timestamp.trim() || existingTime || '')
-  if (seconds === null) return { ok: false, field: 'time', message: 'Enter a whole-second start time: 1:23:45, 23:45, 5025, or 1h23m45s. In colon times, seconds and the middle minutes must be below 60.' }
+  if (seconds === null) return { ok: false, field: 'time', message: 'Enter a whole-second start time: 1:23:45, 23:45, 5025, or 1h23m45s. After the first unit, keep minutes and seconds below 60.' }
   const hours = Math.floor(seconds / 3600)
   const minutes = Math.floor(seconds / 60) % 60
   const remainder = seconds % 60

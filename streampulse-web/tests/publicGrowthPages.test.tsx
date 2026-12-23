@@ -35,6 +35,7 @@ describe('public timestamp tool', () => {
     tool(); build()
     expect(screen.queryByTestId('feedback-invitation')).toBeNull()
     expect(captureTimestampLinkBuilt).toHaveBeenCalledExactlyOnceWith()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Copy link' }))
     expect(screen.getByRole('link', { name: 'Open on Twitch' }).getAttribute('href')).toBe('https://www.twitch.tv/videos/2916038039?t=1h23m45s')
     fireEvent.click(screen.getByRole('button', { name: 'Copy link' }))
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('https://www.twitch.tv/videos/2916038039?t=1h23m45s'))

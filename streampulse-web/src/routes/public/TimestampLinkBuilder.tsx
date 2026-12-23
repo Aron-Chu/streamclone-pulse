@@ -94,13 +94,13 @@ export function TimestampLinkBuilder({ copy: words = ENGLISH_TIMESTAMP_BUILDER_C
           aria-invalid={result?.ok === false && result.field === 'time'} aria-describedby={`vod-time-help${result?.ok === false && result.field === 'time' ? ' timestamp-error' : ''}`} />
         <p id="vod-time-help">{words.timeHelp}</p></div>
       {result?.ok === false ? <p id="timestamp-error" role="alert" className="timestamp-form__error">{(result.field === 'video' ? words.videoError : words.timeError) ?? result.message}</p> : null}
-      <button type="submit" className="btn btn-primary">{words.submit}</button>
+      <button type="submit" className={result?.ok ? 'btn btn-secondary' : 'btn btn-primary'}>{words.submit}</button>
     </form>
     {result?.ok ? <section className="timestamp-result" aria-label={words.resultLabel} aria-live="polite">
       <h2>{words.resultTitle(result.displayTime)}</h2>
       <label htmlFor="timestamp-result">{words.outputLabel}</label>
       <textarea ref={output} id="timestamp-result" rows={3} readOnly spellCheck={false} value={result.url} onFocus={event => event.currentTarget.select()} />
-      <div className="public-document__actions"><button ref={copyButton} type="button" className="btn btn-secondary" onClick={copy}>{words.copy}</button>
+      <div className="public-document__actions"><button ref={copyButton} autoFocus type="button" className="btn btn-primary" onClick={copy}>{words.copy}</button>
         <a className="btn btn-secondary" href={result.url} target="_blank" rel="noopener noreferrer">{words.open}</a></div>
       <p role="status">{copyStatus}</p>
       <p>{words.resultNote}</p>
