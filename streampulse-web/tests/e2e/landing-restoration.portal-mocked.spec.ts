@@ -26,10 +26,9 @@ for (const width of [390, 1440]) {
     await expect(page.locator('.es-demo .es')).toBeVisible()
     await expect(page.locator('.es-demo .es')).toHaveAttribute('data-beat', '3')
     await expect(page.locator('.es-poster').first()).toBeVisible()
-    // Also in the works shows each demo's last frame, still (board demos-1dec, ★ A).
-    await expect(page.getByRole('region', { name: 'Also in the works' })).toBeVisible()
-    await expect(page.locator('#in-the-works-demo [data-mode]')).toHaveAttribute('data-mode', 'still')
-    await expect(page.locator('.sl-itw-bc__ans')).toBeVisible()
+    // The trim preview waits for a deliberate play request.
+    const tools = page.getByRole('region', {name: 'Also in the works'})
+    await expect(tools.getByRole('button', {name: 'Play selection'})).toBeVisible()
     await expect(page.locator('.lsg')).toHaveCount(0)
     await expect(page.locator('.sl-fx')).toHaveCount(0)
     // The bar stays at the top from 720 px; on phones it scrolls away with the page (site-header.css).
@@ -77,7 +76,7 @@ test.describe('without JavaScript', () => {
 })
 
 // P1 (11-02): a phone leads with Open the Hub, filled, with no install button and a line saying the extension is for
-// desktop; a desktop keeps the install button first and no such line.
+// desktop; a desktop keeps the install button first. Both offer direct store links.
 test('the homepage hero leads with Open the Hub on a phone and keeps the install button on a desktop', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.setViewportSize({ width: 390, height: 844 })
@@ -97,6 +96,9 @@ test('the homepage hero leads with Open the Hub on a phone and keeps the install
 
   await page.setViewportSize({ width: 1440, height: 900 })
   await expect(install).toBeVisible()
-  await expect(desk).toBeHidden()
+  await expect(desk).toBeVisible()
+  for (const name of ['Chrome', 'Edge', 'Firefox']) {
+    await expect(desk.getByRole('link', { name: 'Add StreamPulse to ' + name })).toBeVisible()
+  }
   await expect(hub).toBeVisible()
 })

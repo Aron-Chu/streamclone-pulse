@@ -17,6 +17,7 @@ import {
   pulsePrefetchInFlightCount,
   resetPulsePrefetchInFlightForTests,
   schedulePulsePrefetch,
+  withPulseReader,
 } from '../src/background/pulsePrefetch.ts'
 
 function stubChromeStorage(sessionStore: Record<string, unknown> = {}) {
@@ -107,6 +108,21 @@ describe('pulse prefetch', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
+  })
+
+  it('skips late navigation hints while the panel owns the same read and releases on failure', async () => {
+    await expect(withPulseReader('XQC', 'recent', async () => {
+      await withPulseReader('xqc', 'recent', async () => {})
+      schedulePulsePrefetch('xqc')
+      expect(pulsePrefetchInFlightCount()).toBe(0)
+      schedulePulsePrefetch('other')
+      await awaitPulsePrefetchInFlight('other')
+      expect(fetchPulseChannel).toHaveBeenCalledTimes(1)
+      throw new Error('offline')
+    })).rejects.toThrow('offline')
+    schedulePulsePrefetch('xqc')
+    await awaitPulsePrefetchInFlight('xqc')
+    expect(fetchPulseChannel).toHaveBeenCalledTimes(2)
   })
 
   it('handleTwitchTabNavigation schedules prefetch for channel URLs', async () => {

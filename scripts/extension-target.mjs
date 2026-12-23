@@ -28,8 +28,15 @@ export function manifestPathForTarget(target = resolveExtensionTarget()) {
   return path
 }
 
+/** Store templates cover both Twitch features. A build with neither must not request identity. */
+export function usesIdentity(target) {
+  if (!isStoreTarget(target) || resolveTwitchSignInStage(target) === 'public') return true
+  return /^[a-z0-9]{1,64}$/.test((process.env.PULSE_TWITCH_FOLLOWS_CLIENT_ID ?? '').trim())
+}
+
 export function loadManifestForTarget(target = resolveExtensionTarget()) {
   const manifest = JSON.parse(readFileSync(manifestPathForTarget(target), 'utf8'))
+  if (!usesIdentity(target)) manifest.permissions = manifest.permissions.filter(p => p !== 'identity')
   const origin = resolveSupporterBackendOrigin(target)
   if (origin !== 'https://api.streampulse.stream') manifest.host_permissions.push(`${origin}/*`)
   return manifest

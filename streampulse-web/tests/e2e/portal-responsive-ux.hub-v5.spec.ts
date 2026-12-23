@@ -226,7 +226,7 @@ for (const { width, height, zoom } of responsiveCases) {
     await saveProof(stage, `homepage-demo-${size}`)
     if (proofDirectory) {
       await mkdir(proofDirectory, { recursive: true })
-      await page.getByRole('heading', { name: /See it beside Twitch chat/i }).scrollIntoViewIfNeeded()
+      await page.getByRole('heading', { name: /How do I see chat activity while watching Twitch/i }).scrollIntoViewIfNeeded()
       await page.screenshot({ path: join(proofDirectory, `homepage-demo-viewport-${size}.png`), animations: 'disabled' })
     }
   })

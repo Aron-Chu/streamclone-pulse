@@ -1,5 +1,6 @@
 import FindTwitchMomentsGuide from './routes/public/FindTwitchMomentsGuide'
 import TwitchVodTimestampsGuide from './routes/public/TwitchVodTimestampsGuide'
+import { Suspense } from 'react'
 import Recaps from './routes/public/Recaps'
 export { GROWTH_PAGES } from './lib/growthPages'
 import { renderToString } from 'react-dom/server'
@@ -46,7 +47,7 @@ export function prerenderPublicPage(path: string): string {
   // The builder's old address shows the guide it moved into; the old help pages show Help. Both point search to the new page.
   const page = localizedPage(path) ?? (path === '/guides/twitch-vod-timestamps' || path === '/tools/twitch-vod-timestamp-link' ? <TwitchVodTimestampsGuide />
     : path === '/guides/find-twitch-moments' ? <FindTwitchMomentsGuide />
-    : path === '/recaps' ? <Recaps />
+    : path === '/recaps' ? <Suspense fallback={null}><Recaps /></Suspense>
     : path === '/' ? <Landing />
     : ['/help', '/docs', '/support', '/feedback'].includes(path) || path.startsWith('/docs/') ? <Help />
     : path === '/privacy' ? <Privacy />

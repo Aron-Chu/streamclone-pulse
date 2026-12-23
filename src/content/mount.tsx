@@ -365,7 +365,8 @@ function createShadowHost(id: string): { host: HTMLElement; shadow: ShadowRoot; 
   style.textContent = BASE_STYLE
   const componentStyles = document.createElement('link')
   componentStyles.rel = 'stylesheet'
-  componentStyles.href = chrome.runtime.getURL('content/shadow.css')
+  // Firefox can retain the previous stylesheet when an open tab reloads after an upgrade.
+  componentStyles.href = chrome.runtime.getURL('content/shadow.css') + '?v=' + host.dataset.streampulseBuild
   host.dataset.streampulseStyles = 'loading'
   host.style.visibility = 'hidden'
   componentStyles.addEventListener('load', () => {

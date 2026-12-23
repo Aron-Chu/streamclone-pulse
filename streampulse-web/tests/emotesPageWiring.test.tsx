@@ -90,7 +90,7 @@ describe('the page’s title and description', () => {
   it('are the Hub’s without the page, as the alias has them today', () => {
     vi.stubEnv('VITE_PUBLIC_EMOTES_PAGE', '')
     expect(resolvePageMetadata('/analytics/emotes')).toMatchObject({
-      title: 'Live Twitch Chat Stats & Top Emotes — StreamPulse',
+      title: 'Twitch Chat Analytics: Live Stats & Top Emotes | StreamPulse',
       canonicalPath: '/analytics',
       robots: 'index,follow',
     })
@@ -109,7 +109,7 @@ describe('the page’s title and description', () => {
     // the trailing slash names the same page; the Hub and its other aliases keep the Hub's
     expect(resolvePageMetadata('/analytics/emotes/')).toEqual(EMOTES_PAGE_METADATA)
     expect(resolvePageMetadata('/analytics/hub').canonicalPath).toBe('/analytics')
-    expect(resolvePageMetadata('/analytics').title).toBe('Live Twitch Chat Stats & Top Emotes — StreamPulse')
+    expect(resolvePageMetadata('/analytics').title).toBe('Twitch Chat Analytics: Live Stats & Top Emotes | StreamPulse')
   })
 })
 

@@ -15,14 +15,14 @@ const dist = join(root, '..', 'dist')
 const pilotPages = readBuildPilot(join(root, '..'))
 const expected = [
   // The builder's old address shows the guide it moved into and points search there.
-  ['tools/twitch-vod-timestamp-link.html', 'Twitch VOD Timestamp Link: Start at a Set Time — StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/guides/twitch-vod-timestamps'],
-  ['guides/find-twitch-moments.html', 'Find and Bookmark Twitch Reaction Moments — StreamPulse', 'index,follow', 'https://streampulse.stream/guides/find-twitch-moments'],
-  ['guides/twitch-vod-timestamps.html', 'Twitch VOD Timestamp Link: Start at a Set Time — StreamPulse', 'index,follow', 'https://streampulse.stream/guides/twitch-vod-timestamps'],
+  ['tools/twitch-vod-timestamp-link.html', 'Twitch VOD Timestamp Link Maker | StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/guides/twitch-vod-timestamps'],
+  ['guides/find-twitch-moments.html', 'How to Find the Best Moments in a Twitch VOD | StreamPulse', 'index,follow', 'https://streampulse.stream/guides/find-twitch-moments'],
+  ['guides/twitch-vod-timestamps.html', 'Twitch VOD Timestamp Link Maker | StreamPulse', 'index,follow', 'https://streampulse.stream/guides/twitch-vod-timestamps'],
   ['recaps.html', 'Twitch Chat Recaps — StreamPulse', 'index,follow', 'https://streampulse.stream/recaps'],
   ['index.html', 'StreamPulse: Twitch Chat Stats & Top Moments', 'index,follow', 'https://streampulse.stream/'],
   ['analytics-fallback/index.html', 'StreamPulse Analytics', 'noindex,nofollow', 'https://streampulse.stream/analytics-fallback'],
   ['analytics-console-fallback/index.html', 'StreamPulse Analytics', 'noindex,nofollow', 'https://streampulse.stream/analytics-console-fallback'],
-  ['analytics.html', 'Live Twitch Chat Stats & Top Emotes — StreamPulse', 'index,follow', 'https://streampulse.stream/analytics'],
+  ['analytics.html', 'Twitch Chat Analytics: Live Stats & Top Emotes | StreamPulse', 'index,follow', 'https://streampulse.stream/analytics'],
   ['help.html', 'Help — StreamPulse', 'index,follow', 'https://streampulse.stream/help'],
   // The old help pages open a section of Help and point search there.
   ['docs.html', 'Help — StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/help'],
@@ -38,15 +38,15 @@ const expected = [
   ['support.html', 'Help — StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/help'],
   ['feedback.html', 'Help — StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/help'],
   ['discord.html', 'Discord — StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/discord'],
-  ['changelog.html', 'Release Notes — StreamPulse', 'index,follow', 'https://streampulse.stream/changelog'],
+  ['changelog.html', 'Changelog — StreamPulse', 'index,follow', 'https://streampulse.stream/changelog'],
   ['brainchat.html', 'BrainChat — StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/brainchat'],
   // The home page and the two guides in each other language (src/lib/localizedPageMetadata.ts).
   ['es.html', 'StreamPulse: estadísticas del chat de Twitch y mejores momentos', 'index,follow', 'https://streampulse.stream/es'],
   ['es/guides/twitch-vod-timestamps.html', 'Enlaces de VOD de Twitch con marca de tiempo: generador y guía — StreamPulse', 'index,follow', 'https://streampulse.stream/es/guides/twitch-vod-timestamps'],
-  ['es/guides/find-twitch-moments.html', 'Encuentra y guarda los momentos de Twitch en que reaccionó el chat — StreamPulse', 'index,follow', 'https://streampulse.stream/es/guides/find-twitch-moments'],
+  ['es/guides/find-twitch-moments.html', 'Cómo encontrar los mejores momentos de un VOD de Twitch — StreamPulse', 'index,follow', 'https://streampulse.stream/es/guides/find-twitch-moments'],
   ['pt-br.html', 'StreamPulse: estatísticas do chat da Twitch e melhores momentos', 'index,follow', 'https://streampulse.stream/pt-br'],
   ['pt-br/guides/twitch-vod-timestamps.html', 'Link de VOD da Twitch com tempo marcado: gerador e guia — StreamPulse', 'index,follow', 'https://streampulse.stream/pt-br/guides/twitch-vod-timestamps'],
-  ['pt-br/guides/find-twitch-moments.html', 'Encontre e salve os momentos da Twitch em que o chat reagiu — StreamPulse', 'index,follow', 'https://streampulse.stream/pt-br/guides/find-twitch-moments'],
+  ['pt-br/guides/find-twitch-moments.html', 'Como encontrar os melhores momentos de um VOD da Twitch — StreamPulse', 'index,follow', 'https://streampulse.stream/pt-br/guides/find-twitch-moments'],
   ['ja.html', 'StreamPulse：Twitchチャット統計と盛り上がりシーン', 'index,follow', 'https://streampulse.stream/ja'],
   ['ja/guides/twitch-vod-timestamps.html', 'Twitchアーカイブの時間指定リンク作成ツールとガイド — StreamPulse', 'index,follow', 'https://streampulse.stream/ja/guides/twitch-vod-timestamps'],
   ['ja/guides/find-twitch-moments.html', 'Twitchでチャットが盛り上がったシーンを見つけて保存する — StreamPulse', 'index,follow', 'https://streampulse.stream/ja/guides/find-twitch-moments'],
@@ -139,6 +139,15 @@ for (const [relativePath, title, robots, canonical] of expected) {
     continue
   }
   const html = readFileSync(absolutePath, 'utf8')
+  if (['index.html', 'analytics.html'].includes(relativePath)) {
+    for (const host of ['chromewebstore.google.com', 'microsoftedge.microsoft.com', 'addons.mozilla.org']) {
+      if (!html.includes(`href="https://${host}/`)) failures.push(`${relativePath}: missing ${host} install link`)
+    }
+    const explanation = /<p class="streamer-chat-stats__intro">([\s\S]*?)<\/p>/.exec(html)?.[1]
+    if (!explanation?.includes('Twitch and 7TV emotes') || !explanation.includes('Each use counts')) failures.push(`${relativePath}: missing channel emote explanation`)
+  }
+  if (relativePath === 'index.html' && !html.includes('select Pulse beside Chat')) failures.push('Missing live chat workflow')
+  if (relativePath === 'guides/find-twitch-moments.html' && !html.includes('shortlist reactions')) failures.push('Missing editor workflow')
   const actualTitle = decodeHtml(/<title>([\s\S]*?)<\/title>/.exec(html)?.[1])
   if (actualTitle !== title) failures.push(`${relativePath}: incorrect title`)
   if (!html.includes(`<meta name="robots" content="${robots}" />`)) failures.push(`${relativePath}: incorrect robots policy`)
@@ -185,7 +194,8 @@ for (const [relativePath] of expected) {
   if (translatedFiles.has(relativePath) || !existsSync(join(dist, relativePath))) continue
   const html = readFileSync(join(dist, relativePath), 'utf8')
   if (!html.includes('<html lang="en">')) failures.push(`${relativePath}: <html lang> is not en`)
-  if (/hreflang=/.test(html)) failures.push(`${relativePath}: hreflang on a page with no other language`)
+  // A link in the body may name its destination language without declaring a translation of this page.
+  if (/<link\b[^>]*\shreflang\s*=/i.test(html)) failures.push(`${relativePath}: hreflang on a page with no other language`)
 }
 
 // /analytics/emotes: the page's own document and rewrite with its switch on; the alias to the Hub, and no page, with it off.
@@ -226,9 +236,17 @@ if (existsSync(join(dist, 'sitemap.xml'))) {
 
 // The home page names the product, who makes it and the site, for search results.
 if (existsSync(join(dist, 'index.html'))) {
-  const types = [...readFileSync(join(dist, 'index.html'), 'utf8').matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
+  const entities = [...readFileSync(join(dist, 'index.html'), 'utf8').matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
     .flatMap(([, json]) => { const data = JSON.parse(json); return data['@graph'] ?? [data] })
-    .map(item => item['@type'])
+  const types = entities.map(item => item['@type'])
+  const app = entities.find(item => item['@type'] === 'SoftwareApplication')
+  const site = entities.find(item => item['@type'] === 'WebSite')
+  const organization = entities.find(item => item['@type'] === 'Organization')
+  const publisher = organization?.['@id']
+  if (organization?.logo !== 'https://streampulse.stream/apple-touch-icon.png?v=chorus' || !existsSync(join(dist, 'apple-touch-icon.png'))) failures.push('index.html: missing or incorrect organization logo')
+  if (!publisher || app?.publisher?.['@id'] !== publisher || site?.publisher?.['@id'] !== publisher) failures.push('index.html: missing publisher link')
+  if (!app?.['@id'] || !app.installUrl || !app.sameAs?.includes(app.installUrl) || !app.isAccessibleForFree) failures.push('index.html: check extension identity, store and free access')
+  if (!Array.isArray(site?.inLanguage) || site.inLanguage.includes('x-default') || !['en', 'es', 'pt-BR', 'ja', 'zh-TW'].every(lang => site.inLanguage.includes(lang))) failures.push('index.html: missing or invalid site languages')
   for (const type of ['SoftwareApplication', 'Organization', 'WebSite']) {
     if (!types.includes(type)) failures.push(`index.html: missing ${type} structured data`)
   }
@@ -293,6 +311,23 @@ if (existsSync(join(dist, '_redirects'))) {
   const [wanted, unwanted] = momentsOn ? [ACCOUNT_HOME_RULES, ACCOUNT_SETTINGS_ALIASES] : [ACCOUNT_SETTINGS_ALIASES, ACCOUNT_HOME_RULES]
   for (const rule of wanted) if (!lines.includes(rule)) failures.push(`_redirects: missing ${rule} (${moments})`)
   for (const rule of unwanted) if (lines.includes(rule)) failures.push(`_redirects: ${rule} does not belong in a build with ${moments}`)
+}
+
+// Entry JS budget guard: reviewed-channel-stats HTML must stay out of the shared entry chunk
+// so adding reviewed creator profiles never bloats all public pages.
+const budgetPath = join(dist, 'public-entry-budget.json')
+if (!existsSync(budgetPath)) {
+  failures.push('public-entry-budget.json: missing')
+} else {
+  const budget = JSON.parse(readFileSync(budgetPath, 'utf8'))
+  if (budget.reviewedChannelStatsInEntry?.length) {
+    failures.push(`public-entry-budget.json: reviewed-channel-stats leaked into shared entry (${budget.reviewedChannelStatsInEntry.join(', ')})`)
+  }
+  // Baseline 48ee84ef total static entry JS was 105,228 B gzip across entry chunks; keep within +2 KB ceiling (107,228 B).
+  const MAX_ENTRY_GZIP_BYTES = 107_228
+  if (typeof budget.entryJavaScriptGzipBytes !== 'number' || budget.entryJavaScriptGzipBytes > MAX_ENTRY_GZIP_BYTES) {
+    failures.push(`public-entry-budget.json: shared entry JS gzip (${budget.entryJavaScriptGzipBytes} B) exceeds ${MAX_ENTRY_GZIP_BYTES} B budget`)
+  }
 }
 
 if (failures.length > 0) {

@@ -1,0 +1,12 @@
+About the sample on this site
+
+The sample clip (sample-1080.mp4) and every still picture made from it
+(the files in /samples/tiltup/stills/) show an original, computer-rendered scene:
+two robots playing a rally in an arena at dusk, with a small camera inset
+of a cream-coloured mascot. It was made for this site. It is not footage of
+a real person, a real stream or anyone's upload.
+
+The clip is 8 seconds long, 1920 x 1080, H.264 video with no sound. The
+home page fetches it only when you press play or move the playhead.
+
+Nothing you do with the sample is uploaded or saved.

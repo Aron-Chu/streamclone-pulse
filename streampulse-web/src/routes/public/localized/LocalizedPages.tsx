@@ -12,7 +12,7 @@ import { EmoteTicker } from '../../../ui/components/landing/EmoteTicker'
 import { buildEmoteTicker, buildMoverTicker } from '../../../ui/components/landing/landingData'
 import { LandingScrollCue } from '../../../ui/components/landing/LandingScrollCue'
 import { DeferredDemo, useHeroButtonsInView, useLiveNowShown } from '../../../ui/components/landing/landingShared'
-import { InstallCta } from '../../../ui/components/InstallCta'
+import { DesktopInstallLinks, InstallCta } from '../../../ui/components/InstallCta'
 import { PublicLayout } from '../../../ui/components/PublicLayout'
 import { SiteHeader, SiteHeaderStepBack } from '../../../ui/components/SiteHeader'
 import { SiteFooter } from '../../../ui/components/SiteFooter'
@@ -119,7 +119,8 @@ export function LocalizedLanding({ content }: { content: LocalizedSiteContent })
                   <ArrowRight size={16} aria-hidden="true" />
                 </HubLink>
               </div>
-              <p className="sl-hero__desk">{landing.desktopNote}</p>
+              <DesktopInstallLinks>{landing.desktopNote}</DesktopInstallLinks>
+              {landing.openHubNote ? <p className="sl-hero__desk sl-hero__hub-note">{landing.openHubNote}</p> : null}
               <LandingScrollCue label={landing.scrollCue} />
             </div>
           </section>
@@ -217,7 +218,24 @@ export function LocalizedMomentsGuide({ content }: { content: LocalizedSiteConte
         <section id="data-details"><h2>{m.data.title}</h2>
           {m.data.items.map(item => <p key={item.term}><strong>{item.term}</strong>{item.text}</p>)}</section>
         <section id="review-moment"><h2>{m.review.title}</h2>
-          {m.review.paragraphs.map(text => <p key={text}>{text}</p>)}</section>
+          {m.review.paragraphs.map(text => <p key={text}>{text}</p>)}
+          {m.workedExample ? (
+            <aside className="moments-walkthrough" aria-labelledby="worked-example-title">
+              <h3 id="worked-example-title">{m.workedExample.title}</h3>
+              <p>{m.workedExample.summary}</p>
+              <p className="moments-ui-path" aria-label={m.workedExample.uiPathLabel}>
+                {m.workedExample.uiPath.map((step, i) => (
+                  <Fragment key={step}>
+                    {i > 0 ? <span className="moments-ui-path__sep" aria-hidden="true">→</span> : null}
+                    <span className="moments-ui-path__pill">{step}</span>
+                  </Fragment>
+                ))}
+              </p>
+              <ol>{m.workedExample.steps.map((step, index) => <li key={index}>{step}</li>)}</ol>
+              <p className="moments-walkthrough__note">{m.workedExample.note}</p>
+            </aside>
+          ) : null}
+        </section>
         <section id="save-context"><h2>{m.save.title}</h2>
           {m.save.paragraphs.map((text, index) => <p key={index}>{text}</p>)}</section>
         <section id="editor-workflow"><h2>{m.editor.title}</h2>
@@ -225,6 +243,23 @@ export function LocalizedMomentsGuide({ content }: { content: LocalizedSiteConte
           <p>{m.editor.outro}</p></section>
         <section id="chat-stats-questions"><h2>{m.questions.title}</h2>
           {m.questions.items.map(item => <Fragment key={item.question}><h3>{item.question}</h3><p>{item.answer}</p></Fragment>)}</section>
+        {m.publicExamples ? (
+          <div className="moments-examples" aria-labelledby="public-examples-title">
+            <h2 id="public-examples-title">{m.publicExamples.title}</h2>
+            <p>{m.publicExamples.intro}</p>
+            <ul className="moments-examples__list">
+              {m.publicExamples.items.map(item => (
+                <li key={item.to}>
+                  <Link to={item.to}>
+                    <span className="moments-examples__name">{item.name}{inEnglish}</span>
+                    <span className="moments-examples__stat">{item.stat}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            <p className="moments-examples__all"><Link to="/recaps">{m.publicExamples.recapsLabel}{inEnglish}</Link></p>
+          </div>
+        ) : null}
         <div className="public-document__actions">
           <InstallCta className="btn btn-primary" />
           <Link className="btn btn-secondary" to="/help#install">{m.installGuide}{inEnglish}</Link>

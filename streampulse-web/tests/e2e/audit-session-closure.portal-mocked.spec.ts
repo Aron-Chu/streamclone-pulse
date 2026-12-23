@@ -141,8 +141,10 @@ async function assertTouchTargets(page: Page, width: number) {
     for (const box of boxes) {
       const diagnostic = `${box.text} (${box.display}; min ${box.minWidth} × ${box.minHeight}; hit ${box.hitWidth} × ${box.hitHeight})`
       const measured = rule.measure === 'hit' ? { width: box.hitWidth, height: box.hitHeight } : box
-      expect(measured.width, `${label} width at ${width}px: ${diagnostic}`).toBeGreaterThanOrEqual(rule.width)
-      expect(measured.height, `${label} height at ${width}px: ${diagnostic}`).toBeGreaterThanOrEqual(rule.height)
+      // Chromium can report a 44px box as 43.999969px during scrolling.
+      // Keep the raw evidence and compare to a thousandth of a CSS pixel.
+      expect(Number(measured.width.toFixed(3)), `${label} width at ${width}px: ${diagnostic}`).toBeGreaterThanOrEqual(rule.width)
+      expect(Number(measured.height.toFixed(3)), `${label} height at ${width}px: ${diagnostic}`).toBeGreaterThanOrEqual(rule.height)
       if (rule.measure === 'hit') expect(Math.min(box.width, box.height), `${label} drawn size at ${width}px: ${diagnostic}`).toBeGreaterThanOrEqual(rule.minDrawn ?? 24)
       evidence.push({ group: label, ...box })
     }

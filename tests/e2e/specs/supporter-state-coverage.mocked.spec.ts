@@ -217,7 +217,7 @@ for (const state of CASES) {
       if (expectedJourney === 'membership-unknown') await expect(page.locator('.pulse-supporter-stage-status')).toHaveText(EARLY_ACCESS ? OFFER_LINE : "Supporter isn't on sale yet.")
       if (expectedPrincipal === '') {
         // A trial is opt-in and local. Never offer it on billing, revocation or unknown membership cards.
-        const offer = EARLY_ACCESS ? LOOKS_BUTTON : 'Start 7-day trial'
+        const offer = EARLY_ACCESS ? LOOKS_BUTTON : 'Start 14-day trial'
         await expect(page.locator('.pulse-supporter-settings :is(.pulse-primary-btn, .pulse-journey-primary)')).toHaveText(expectCard || (expectedJourney === 'membership-unknown' && !EARLY_ACCESS) ? [] : [offer])
         if (expectedLink) {
           const door = journey.getByRole('button', { name: expectedLink, exact: true }).or(journey.getByRole('link', { name: expectedLink, exact: true }))
@@ -307,18 +307,24 @@ for (const state of CASES) {
         for (const name of ['Your looks', 'Motion']) await expect(studio.getByRole('group', { name, exact: true })).toHaveJSProperty('disabled', false)
         for (const set of await studio.locator('.pulse-wallpaper-set').all()) await expect(set).toHaveJSProperty('disabled', false)
       } else if (expectedJourney === 'membership-unknown') {
-        // Every Supporter choice on Looks (one page since 11 Dec) pauses while membership is unknown: Your looks, the
-        // Wallpaper families and styles and Motion pause. Islands is free.
+        // Tabs filter the library without applying a look. Membership gates the choices in every tab.
+        const library = studio.locator('.pulse-wallpaper-library')
+        const pictures = library.getByRole('group', { name: 'All wallpapers', exact: true })
+        await expect(pictures.getByRole('radio')).toHaveCount(24)
         const sets = [
           ...['Your looks', 'Motion'].map(name => studio.getByRole('group', { name, exact: true })),
-          studio.getByRole('group', { name: 'Family', exact: true }),
-          studio.getByRole('group', { name: / styles$/ }),
+          pictures,
         ]
-        await expect(studio.locator('.pulse-wallpaper-set')).toHaveCount(2)
         for (const group of sets) {
           await expect(group).toHaveJSProperty('disabled', true)
           for (const control of await group.locator('input, button').all()) await expect(control).toBeDisabled()
         }
+        await library.getByRole('tab', { name: /^Emotes/ }).click()
+        const filtered = library.getByRole('group', { name: 'Emotes wallpapers', exact: true })
+        await expect(filtered.getByRole('radio')).toHaveCount(5)
+        await expect(filtered).toHaveJSProperty('disabled', true)
+        for (const control of await filtered.locator('input, button').all()) await expect(control).toBeDisabled()
+        await library.getByRole('tab', { name: /^All,/ }).click()
         await expect(studio.getByRole('group', { name: 'Islands', exact: true })).toHaveJSProperty('disabled', false)
         await expect(studio.locator('[data-supporter-perk="backdrop"]')).toHaveCount(0)
         await expect(studio.locator('[data-chip]')).toHaveCount(0)

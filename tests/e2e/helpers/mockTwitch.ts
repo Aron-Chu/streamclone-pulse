@@ -125,7 +125,8 @@ export async function openTwitchVod(
 
 /**
  * SPA navigation without full document reload (pushState + DOM swap).
- * Content script hooks history.pushState and will re-sync.
+ * The content script sees the DOM swap (and popstate), as on Twitch, where
+ * pushState runs in the page's world and can't be hooked from the script.
  */
 export async function spaNavigate(
   page: Page,

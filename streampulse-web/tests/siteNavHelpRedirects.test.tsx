@@ -148,7 +148,7 @@ describe('old help addresses', () => {
 
   it('opens the timestamp builder in the guide it moved into, keeping the query', async () => {
     render(<MemoryRouter initialEntries={['/tools/twitch-vod-timestamp-link?ref=old']}><Where /><AppRoutes /></MemoryRouter>)
-    expect(await screen.findByRole('heading', { level: 1, name: 'Twitch VOD timestamp links' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Create a Twitch VOD timestamp link' })).toBeTruthy()
     expect(screen.getByTestId('where').textContent).toBe('/guides/twitch-vod-timestamps?ref=old')
     expect(screen.getByRole('button', { name: 'Build timestamp link' })).toBeTruthy()
   })

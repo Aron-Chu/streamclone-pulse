@@ -331,7 +331,19 @@
 
 /* P1 (11-02): a phone leads with Open the Hub, filled as the default button, and a line that the extension is for
    desktop; the install button goes there, as on the hub. Wider screens keep both buttons as they are. */
-.sl-stage > p.sl-hero__desk { display: none; }
+.sl-stage > p.sl-hero__desk {
+  margin: 0.6rem auto 0;
+  font-size: 0.875rem;
+  line-height: 1.75;
+}
+.sl-hero__desk a {
+  display: inline-block;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.sp-landing .sl-hero__desk a:is(:hover, :focus-visible) { color: hsl(var(--sc-foreground)); }
+.sl-hero__desk a:focus-visible { outline: 2px solid hsl(var(--sc-chart-2)); outline-offset: 2px; }
+.sl-stage > p.sl-hero__hub-note { display: none; }
 
 @media (max-width: 719px) {
   .sl-hero__actions [data-cta="chrome-install-hero"] { display: none; }
@@ -344,14 +356,7 @@
     background: hsl(var(--sc-primary) / 0.9);
     color: hsl(var(--sc-primary-foreground));
   }
-  .sl-stage > p.sl-hero__desk {
-    display: block;
-    margin: 0.6rem auto 0;
-    color: hsl(var(--sc-muted-foreground));
-    font-size: 13px;
-    line-height: 18px;
-    text-align: center;
-  }
+  .sl-stage > p.sl-hero__hub-note { display: block; }
 }
 
 /* Search a streamer (F2, 11-02). The markup is the hub's HubV5SearchBox, so the
@@ -978,6 +983,12 @@
   font-size: clamp(1.8rem, 3.7vw, 2.8rem);
   line-height: 1.04;
   letter-spacing: -0.04em;
+}
+
+.sl-section-head p a {
+  color: hsl(var(--sc-foreground));
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
 .sl-section-head p {

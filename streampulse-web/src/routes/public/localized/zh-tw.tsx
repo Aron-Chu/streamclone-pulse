@@ -68,7 +68,7 @@ const content: LocalizedSiteContent = {
     tryLabel: '試試看',
     liveChannelLabel: (name, viewers) => `${name}，實況中，${viewers} 位觀眾`,
     openHub: '開啟 Hub',
-    desktopNote: '適用於 Chrome、Edge 與 Firefox 的桌面擴充功能',
+    desktopNote: (chrome, edge, firefox) => <>適用於 {chrome}、{edge} 與 {firefox} 的桌面擴充功能</>,
     scrollCue: '看看擴充功能在 Twitch 聊天室旁的樣子',
     demoTitle: '在 Twitch 聊天室旁看看',
     demoSample: '範例資料・可操作的示範',

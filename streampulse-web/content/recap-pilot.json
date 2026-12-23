@@ -5,6 +5,7 @@
       "kind": "stream",
       "login": "zackrawrr",
       "streamId": "319604372055",
+      "broadcastStats": { "messages": 101856, "peakPerMinute": 703 },
       "displayName": "zackrawrr",
       "game": "Just Chatting, World of Warcraft",
       "title": "Asmongold Twitch chat recap, Oct 17, 2026 — StreamPulse",
@@ -64,7 +65,7 @@
         "reviewedAt": "2026-11-05T18:37:57Z",
         "expiresAt": "2026-12-05T18:37:57Z",
         "sourceUrl": "https://api.streampulse.stream/v1/portal/analytics/streams/319604372055/recap",
-        "notes": "Claude checked this entry on 2026-11-05 (UTC) against the public portal API. /streams/319604372055/recap gave the duration, measured minutes, chat peak and moments. /streams/319604372055/summary gave the top emotes. /streams/319604372055/minutes showed chat measured right up to the recorded end, so the duration is not padded. The top 3 follow the portal's recap ranking, leaving out the opening and closing minutes. No replay was verified, so replay links stay off. Aron's review of the pull request is the publication gate."
+        "notes": "Claude checked this entry on 2026-11-05 (UTC) against the public portal API. /streams/319604372055/recap gave the duration, measured minutes, chat peak and moments. /streams/319604372055/summary gave the top emotes. /streams/319604372055/minutes showed chat measured right up to the recorded end, so the duration is not padded. The top 3 follow the portal's recap ranking, leaving out the opening and closing minutes. No replay was verified, so replay links stay off. Aron's review of the pull request is the publication gate. Directory totals transcribed from this reviewed summary on 2026-12-19 UTC. Display lengths rounded to the nearest minute. No measurement or review date changed."
       },
       "replay": {
         "state": "unavailable"
@@ -74,11 +75,12 @@
       "kind": "stream",
       "login": "hasanabi",
       "streamId": "320795920348",
+      "broadcastStats": { "messages": 99436, "peakPerMinute": 682 },
       "displayName": "HasanAbi",
       "game": "Just Chatting",
       "title": "HasanAbi Twitch chat recap, Oct 17, 2026 — StreamPulse",
       "description": "Chat stats from HasanAbi's Oct 17, 2026 Twitch stream: 99,436 messages, a peak of 682 a minute, top emotes KEKW, hasL and YEP, and the three biggest reactions.",
-      "summary": "HasanAbi streamed Just Chatting for 7 hours 42 minutes, starting October 17, 2026 at 18:12 UTC. StreamPulse counted 99,436 chat messages in the minutes it measured. Chat peaked at 682 messages in one minute, at 7:28:00 into the stream. The most-used emotes were KEKW (3,602 uses), hasL (3,390 uses) and YEP (2,266 uses). The biggest chat reaction came at 7:29:39 (score 61), then 2:32:39 (46) and 7:07:39 (44). Scores run from 0 to 100 and rank moments within this stream only.",
+      "summary": "HasanAbi streamed Just Chatting for 7 hours 43 minutes, starting October 17, 2026 at 18:12 UTC. StreamPulse counted 99,436 chat messages in the minutes it measured. Chat peaked at 682 messages in one minute, at 7:28:00 into the stream. The most-used emotes were KEKW (3,602 uses), hasL (3,390 uses) and YEP (2,266 uses). The biggest chat reaction came at 7:29:39 (score 61), then 2:32:39 (46) and 7:07:39 (44). Scores run from 0 to 100 and rank moments within this stream only.",
       "startedAt": "2026-10-17T18:12:21Z",
       "durationSeconds": 27757,
       "nonMissingRollupMinutes": 457,
@@ -133,7 +135,7 @@
         "reviewedAt": "2026-11-05T18:37:57Z",
         "expiresAt": "2026-12-05T18:37:57Z",
         "sourceUrl": "https://api.streampulse.stream/v1/portal/analytics/streams/320795920348/recap",
-        "notes": "Claude checked this entry on 2026-11-05 (UTC) against the public portal API. /streams/320795920348/recap gave the duration, measured minutes, chat peak and moments. /streams/320795920348/summary gave the top emotes. /streams/320795920348/minutes showed chat measured until 2 min before the recorded end, so the duration is not padded. The top 3 follow the portal's recap ranking, leaving out the opening and closing minutes. No replay was verified, so replay links stay off. Aron's review of the pull request is the publication gate."
+        "notes": "Claude checked this entry on 2026-11-05 (UTC) against the public portal API. /streams/320795920348/recap gave the duration, measured minutes, chat peak and moments. /streams/320795920348/summary gave the top emotes. /streams/320795920348/minutes showed chat measured until 2 min before the recorded end, so the duration is not padded. The top 3 follow the portal's recap ranking, leaving out the opening and closing minutes. No replay was verified, so replay links stay off. Aron's review of the pull request is the publication gate. Directory totals transcribed from this reviewed summary on 2026-12-19 UTC. Display lengths rounded to the nearest minute. No measurement or review date changed."
       },
       "replay": {
         "state": "unavailable"
@@ -143,11 +145,12 @@
       "kind": "stream",
       "login": "caedrel",
       "streamId": "316184301521",
+      "broadcastStats": { "messages": 199662, "peakPerMinute": 1284 },
       "displayName": "Caedrel",
       "game": "League of Legends, World of Warcraft",
       "title": "Caedrel: T1 vs BLG Worlds Semifinals Twitch chat recap — StreamPulse",
       "description": "Twitch chat during Caedrel's T1 vs BLG Worlds Semifinals stream, Nov 8, 2026: 199,662 messages, a 1,284-message peak minute and the top three reactions.",
-      "summary": "Caedrel's November 8, 2026 broadcast was titled T1 vs BLG Worlds Semifinals and covered League of Legends and World of Warcraft. The recorded broadcast lasted 8 hours 52 minutes, starting at 17:03 UTC. Across 533 measured minute rollups, StreamPulse counted 199,662 messages and 257,044 emote uses, including 241,008 from 7TV. LO led the measured emotes with 16,292 uses, followed by LOL (15,558) and HOLY (8,713). The highest-ranked interior reaction was at 5:03:03 (score 41): that minute had 511 messages and 3,591 emote uses, with WalterVibe leading the moment's emotes. The next reactions were at 8:31:03 (38), the minute after the measured chat peak of 1,284 messages, and 5:34:03 (37). Scores rank reactions within this broadcast; they do not identify what happened in the video. Replay alignment and availability have not been verified, so this page provides an aggregate archive summary with replay actions disabled.",
+      "summary": "Caedrel's November 8, 2026 broadcast was titled T1 vs BLG Worlds Semifinals and covered League of Legends and World of Warcraft. The recorded broadcast lasted 8 hours 53 minutes, starting at 17:03 UTC. Across 533 measured minute rollups, StreamPulse counted 199,662 messages and 257,044 emote uses, including 241,008 from 7TV. LO led the measured emotes with 16,292 uses, followed by LOL (15,558) and HOLY (8,713). The highest-ranked interior reaction was at 5:03:03 (score 41): that minute had 511 messages and 3,591 emote uses, with WalterVibe leading the moment's emotes. The next reactions were at 8:31:03 (38), the minute after the measured chat peak of 1,284 messages, and 5:34:03 (37). Scores rank reactions within this broadcast; they do not identify what happened in the video. Replay alignment and availability have not been verified, so this page provides an aggregate archive summary with replay actions disabled.",
       "startedAt": "2026-11-08T17:03:57Z",
       "durationSeconds": 31964,
       "nonMissingRollupMinutes": 533,
@@ -202,7 +205,7 @@
         "reviewedAt": "2026-12-04T07:43:00Z",
         "expiresAt": "2026-12-08T17:03:57Z",
         "sourceUrl": "https://api.streampulse.stream/v1/portal/analytics/streams/316184301521/recap",
-        "notes": "Claude re-checked this entry on 2026-12-04 UTC from sanitized public portal GETs: recap, summary and minutes. Identity, recorded duration, full coverage (533 of 533 minute buckets), message and emote totals, 7TV uses (241,008) and top emotes all agree with Codex's 2026-11-16 review. The 2026-11-16 moment counts were each moment's previous minute. They now come from the moment's own minute, as the recap API reports them: 5:03:03 is the 7TV spike minute with 3,591 emote uses, and the 1,284-message chat peak is the minute before the 8:31:03 moment. The final measured bucket is 19 seconds after the recorded end, within the existing 30-minute rule; no duration was shortened. The top three use pulse-core mergeRecapMoments, excluding opening and closing moments. The stream title (T1 vs BLG Worlds Semifinals) is the streamer's own. The VOD ID in metadata alone is insufficient verification: replay stays unavailable. Hosted live data is due to be purged about 2026-12-08, when the review window ends; the page then stays as an archived snapshot. Aron's PR review is the publication gate."
+        "notes": "Claude re-checked this entry on 2026-12-04 UTC from sanitized public portal GETs: recap, summary and minutes. Identity, recorded duration, full coverage (533 of 533 minute buckets), message and emote totals, 7TV uses (241,008) and top emotes all agree with Codex's 2026-11-16 review. The 2026-11-16 moment counts were each moment's previous minute. They now come from the moment's own minute, as the recap API reports them: 5:03:03 is the 7TV spike minute with 3,591 emote uses, and the 1,284-message chat peak is the minute before the 8:31:03 moment. The final measured bucket is 19 seconds after the recorded end, within the existing 30-minute rule; no duration was shortened. The top three use pulse-core mergeRecapMoments, excluding opening and closing moments. The stream title (T1 vs BLG Worlds Semifinals) is the streamer's own. The VOD ID in metadata alone is insufficient verification: replay stays unavailable. Hosted live data is due to be purged about 2026-12-08, when the review window ends; the page then stays as an archived snapshot. Aron's PR review is the publication gate. Directory totals transcribed from this reviewed summary on 2026-12-19 UTC. Display lengths rounded to the nearest minute. No measurement or review date changed."
       },
       "replay": {
         "state": "unavailable"
@@ -279,6 +282,563 @@
       },
       "replay": {
         "state": "unavailable"
+      }
+    },
+    {
+      "kind": "channel",
+      "login": "xqc",
+      "displayName": "xQc",
+      "title": "xQc Twitch Chat Stats, Peaks and Top Emotes — StreamPulse",
+      "description": "See how xQc’s Twitch chat changed during the December 17 broadcast, from the busiest minute to the emotes viewers used most.",
+      "summary": "Chat reached 975 messages in a minute about five hours into the stream. An earlier burst, 1 hour and 27 minutes in, stood out for its mix of 899 messages and 789 emote uses. LOL led the emote counts across the measured window.",
+      "startedAt": "2026-12-17T01:30:37Z",
+      "durationSeconds": 29723,
+      "nonMissingRollupMinutes": 491,
+      "channelSample": {
+        "streamId": "321937270112",
+        "firstMinuteOffsetSeconds": 263,
+        "messages": 157306,
+        "peakPerMinute": 975
+      },
+      "coverage": {
+        "state": "partial",
+        "description": "These figures cover 491 consecutive minutes of recorded chat. The opening minutes are missing, and the last recorded chat may extend beyond the video. Times are relative to the recorded stream start."
+      },
+      "moments": [
+        {
+          "offsetSeconds": 5243,
+          "score": 50,
+          "chatCount": 899,
+          "emoteCount": 789
+        },
+        {
+          "offsetSeconds": 18923,
+          "score": 50,
+          "chatCount": 769,
+          "emoteCount": 610
+        },
+        {
+          "offsetSeconds": 18263,
+          "score": 48,
+          "chatCount": 848,
+          "emoteCount": 747
+        }
+      ],
+      "topEmotes": [
+        {
+          "code": "LOL",
+          "count": 10903
+        },
+        {
+          "code": "LO",
+          "count": 9116
+        },
+        {
+          "code": "HUH",
+          "count": 3140
+        }
+      ],
+      "review": {
+        "approved": true,
+        "reviewedAt": "2026-12-18T01:50:59Z",
+        "expiresAt": "2027-01-17T01:50:59Z",
+        "sourceUrl": "https://api.streampulse.stream/v1/portal/analytics/channels/xqc/live",
+        "notes": "Checked broadcast 321937270112 against the channel listing, stream summary, recap and minute buckets. Message totals and peak rate match the recap. Only leading emotes with matching counts and rank in both sources are shown. The top three reactions use pulse-core mergeRecapMoments, excluding edges. The window ends after the last complete chat bucket. No replay alignment is claimed."
+      }
+    },
+    {
+      "kind": "channel",
+      "login": "ishowspeed",
+      "displayName": "IShowSpeed",
+      "title": "IShowSpeed Twitch Chat Stats, Peaks and Top Emotes — StreamPulse",
+      "description": "Explore a measured stretch of IShowSpeed’s November 24 Twitch stream. Compare the busiest minute with the highest-ranked chat reactions and top emotes.",
+      "summary": "The busiest minute came about 47 minutes in, with 749 messages. The top-ranked reaction came later, at 1 hour and 12 minutes. That minute had 126 messages but 146 emote uses. One message can contain several emotes.",
+      "startedAt": "2026-11-24T17:32:16Z",
+      "durationSeconds": 17744,
+      "nonMissingRollupMinutes": 291,
+      "channelSample": {
+        "streamId": "322403305817",
+        "firstMinuteOffsetSeconds": 284,
+        "messages": 46191,
+        "peakPerMinute": 749
+      },
+      "coverage": {
+        "state": "partial",
+        "description": "These figures cover 291 consecutive minutes of recorded chat. The sample covers only the opening stretch after tracking began. Times are relative to the recorded stream start."
+      },
+      "moments": [
+        {
+          "offsetSeconds": 4364,
+          "score": 59,
+          "chatCount": 126,
+          "emoteCount": 146
+        },
+        {
+          "offsetSeconds": 2864,
+          "score": 50,
+          "chatCount": 618,
+          "emoteCount": 287
+        },
+        {
+          "offsetSeconds": 884,
+          "score": 49,
+          "chatCount": 445,
+          "emoteCount": 483
+        }
+      ],
+      "topEmotes": [
+        {
+          "code": "LOL",
+          "count": 1068
+        },
+        {
+          "code": "WW",
+          "count": 1042
+        },
+        {
+          "code": "L",
+          "count": 914
+        }
+      ],
+      "review": {
+        "approved": true,
+        "reviewedAt": "2026-12-18T01:50:59Z",
+        "expiresAt": "2027-01-17T01:50:59Z",
+        "sourceUrl": "https://api.streampulse.stream/v1/portal/analytics/channels/ishowspeed/live",
+        "notes": "Checked broadcast 322403305817 against the channel listing, stream summary, recap and minute buckets. Message totals and peak rate match the recap. Only leading emotes with matching counts and rank in both sources are shown. The top three reactions use pulse-core mergeRecapMoments, excluding edges. The window ends after the last complete chat bucket. No replay alignment is claimed."
+      }
+    },
+    {
+      "kind": "channel",
+      "login": "caedrel",
+      "displayName": "Caedrel",
+      "title": "Caedrel Twitch Chat Stats, Peaks and Top Emotes — StreamPulse",
+      "description": "Explore Caedrel’s December 16 Twitch chat stats. Compare the peak message rate with an emote-heavy reaction and see the timeline for this broadcast.",
+      "summary": "The busiest minute had 427 messages, about 44 minutes into the broadcast. Half an hour later, chat used 640 emotes in just 164 messages. That burst ranked highest among the measured reactions.",
+      "startedAt": "2026-12-16T10:33:55Z",
+      "durationSeconds": 23345,
+      "nonMissingRollupMinutes": 387,
+      "channelSample": {
+        "streamId": "316340117586",
+        "firstMinuteOffsetSeconds": 125,
+        "messages": 39962,
+        "peakPerMinute": 427
+      },
+      "coverage": {
+        "state": "partial",
+        "description": "These figures cover 387 consecutive minutes of recorded chat. The opening minutes are missing, and the last recorded chat may extend beyond the video. Times are relative to the recorded stream start."
+      },
+      "moments": [
+        {
+          "offsetSeconds": 4445,
+          "score": 56,
+          "chatCount": 164,
+          "emoteCount": 640
+        },
+        {
+          "offsetSeconds": 2645,
+          "score": 43,
+          "chatCount": 427,
+          "emoteCount": 368
+        },
+        {
+          "offsetSeconds": 21365,
+          "score": 39,
+          "chatCount": 387,
+          "emoteCount": 375
+        }
+      ],
+      "topEmotes": [
+        {
+          "code": "LO",
+          "count": 3453
+        },
+        {
+          "code": "LOL",
+          "count": 2936
+        }
+      ],
+      "review": {
+        "approved": true,
+        "reviewedAt": "2026-12-18T01:50:59Z",
+        "expiresAt": "2027-01-17T01:50:59Z",
+        "sourceUrl": "https://api.streampulse.stream/v1/portal/analytics/channels/caedrel/live",
+        "notes": "Checked broadcast 316340117586 against the channel listing, stream summary, recap and minute buckets. Message totals and peak rate match the recap. Only leading emotes with matching counts and rank in both sources are shown. The top three reactions use pulse-core mergeRecapMoments, excluding edges. The window ends after the last complete chat bucket. No replay alignment is claimed."
+      }
+    },
+    {
+      "kind": "channel",
+      "login": "hasanabi",
+      "displayName": "HasanAbi",
+      "avatarUrl": "https://static-cdn.jtvnw.net/jtv_user_pictures/0347a9aa-e396-49a5-b0f1-31261704bab8-profile_image-300x300.jpeg",
+      "game": "Just Chatting",
+      "title": "HasanAbi Twitch Chat Stats, Peaks and Top Emotes — StreamPulse",
+      "description": "Measured chat stats from HasanAbi’s Dec 16, 2026 Twitch stream: 109,149 messages, 787 msgs/min peak, 371 measured minutes and top emotes YEP, KEKW and hasL.",
+      "summary": "HasanAbi’s highest-ranked reaction landed early at 0:08:22 when 501 messages carried 1,143 emotes led by DinoDance, while raw chat speed peaked hours later at 787 messages per minute around 3:38:22. Across the six-hour session, FFZ, Twitch and BTTV emotes—led by YEP (3,374) and KEKW (3,290)—led the measured emote counts.",
+      "startedAt": "2026-12-16T20:08:38Z",
+      "durationSeconds": 22522,
+      "nonMissingRollupMinutes": 371,
+      "channelSample": {
+        "streamId": "320291849815",
+        "firstMinuteOffsetSeconds": 262,
+        "messages": 109149,
+        "peakPerMinute": 787,
+        "totalEmoteUses": 48709,
+        "peakViewers": 40900,
+        "activityBins": [753, 437, 420, 334, 439, 620, 422, 590, 531, 266, 364, 564, 651, 787, 544, 779, 662, 692, 541, 585, 430, 404, 458, 579],
+        "recentStreams": [
+          {
+            "streamId": "321711837916",
+            "startedAt": "2026-12-17T19:22:17Z",
+            "durationSeconds": 30173,
+            "messages": 142898,
+            "peakViewers": 37261,
+            "game": "Just Chatting · Grand Theft Auto VI"
+          },
+          {
+            "streamId": "320291849815",
+            "startedAt": "2026-12-16T20:08:38Z",
+            "durationSeconds": 22443,
+            "messages": 109149,
+            "peakViewers": 40900,
+            "game": "Just Chatting"
+          },
+          {
+            "streamId": "320280563799",
+            "startedAt": "2026-12-15T18:57:05Z",
+            "durationSeconds": 27041,
+            "messages": 136793,
+            "peakViewers": 30524,
+            "game": "Just Chatting"
+          },
+          {
+            "streamId": "320268719703",
+            "startedAt": "2026-12-14T19:02:18Z",
+            "durationSeconds": 30914,
+            "messages": 114848,
+            "peakViewers": 30122,
+            "game": "Just Chatting · Grand Theft Auto VI"
+          },
+          {
+            "streamId": "321656698204",
+            "startedAt": "2026-12-13T20:05:14Z",
+            "durationSeconds": 20116,
+            "messages": 86971,
+            "peakViewers": 27199,
+            "game": "Just Chatting"
+          }
+        ]
+      },
+      "coverage": {
+        "state": "partial",
+        "description": "These figures cover 371 consecutive minutes of recorded chat across a 6h 14m recorded broadcast (6h 14m Twitch archive); only the opening 4 minutes and 22 seconds are missing, and the final chat bucket extends about 1 minute past the recorded end. Emote totals include FFZ, BTTV and Twitch emotes (the five leading emotes were FFZ, Twitch and BTTV). Stream times are relative to recorded stream start."
+      },
+      "moments": [
+        {
+          "offsetSeconds": 502,
+          "score": 69,
+          "chatCount": 501,
+          "emoteCount": 1143,
+          "topEmotes": [
+            { "code": "DinoDance", "count": 95 },
+            { "code": "vioSHAKE", "count": 42 },
+            { "code": "hasL", "count": 41 }
+          ]
+        },
+        {
+          "offsetSeconds": 16222,
+          "score": 36,
+          "chatCount": 670,
+          "emoteCount": 234,
+          "topEmotes": [
+            { "code": "vioEGG", "count": 33 },
+            { "code": "EWWW", "count": 14 },
+            { "code": "YEP", "count": 13 }
+          ]
+        },
+        {
+          "offsetSeconds": 12802,
+          "score": 35,
+          "chatCount": 715,
+          "emoteCount": 255,
+          "topEmotes": [
+            { "code": "KEKW", "count": 40 },
+            { "code": "hasGrabby", "count": 24 },
+            { "code": "RatShake", "count": 18 }
+          ]
+        }
+      ],
+      "topEmotes": [
+        { "code": "YEP", "count": 3374, "provider": "ffz" },
+        { "code": "KEKW", "count": 3290, "provider": "ffz" },
+        { "code": "hasL", "count": 2195, "provider": "twitch" },
+        { "code": "EWWW", "count": 1814, "provider": "bttv" },
+        { "code": "KEKL", "count": 1471, "provider": "ffz" }
+      ],
+      "replay": {
+        "state": "available",
+        "vodId": "2960619075",
+        "alignmentOffsetSeconds": -4,
+        "durationSeconds": 22466,
+        "checkedAt": "2026-12-18T22:43:53Z",
+        "expiresAt": "2027-01-08T22:43:53Z"
+      },
+      "review": {
+        "approved": true,
+        "reviewedAt": "2026-12-18T22:44:00Z",
+        "expiresAt": "2027-01-17T22:44:00Z",
+        "sourceUrl": "https://api.streampulse.stream/v1/portal/analytics/channels/hasanabi/live",
+        "notes": "Verified stream 320291849815 on 2026-12-18 UTC across /channels/hasanabi/streams, /streams/320291849815, /recap, /summary, and /minutes. 371 consecutive non-missing chat minutes (first offset 262s, exclusive end 22522s, recorded duration 22443s, -1.3m gap within 30m rule). 109,149 messages and 48,709 total emote uses (0.446 ratio; channel uses FFZ/BTTV/Twitch rather than 7TV). Top 3 ranked via pulse-core mergeRecapMoments excluding opening/closing edges, with each moment's chatCount and emoteCount verified against its exact minute bucket; moment.topEmotes come from /streams/320291849815/recap because /minutes intentionally filters minute topEmotes to the stream's overall top 15 (portalPlotEmoteLimit = 15 in hosted_emote_urls.go). Twitch VOD 2960619075 checked live on 2026-12-18 UTC (HTTP 200, PT22466S, uploadDate 2026-12-16T20:08:42Z, backend helix_archive_origin alignment -4s). Connected bidirectionally with existing recap /analytics/hasanabi/320795920348. Copy-only summary wording edit on 2026-12-18 UTC (no data or date change). Copy-only coverage wording edit on 2026-12-19 UTC: the coverage note no longer names 7TV, which this channel did not use (no data or date change)."
+      }
+    },
+    {
+      "kind": "channel",
+      "login": "caseoh_",
+      "displayName": "CaseOh",
+      "avatarUrl": "https://static-cdn.jtvnw.net/jtv_user_pictures/ef28ba12-c8ed-46d4-838b-a4c95ef5b469-profile_image-300x300.png",
+      "game": "Just Chatting · Games + Demos · Fear Not: Christmas Night · Shift at Midnight",
+      "title": "CaseOh Twitch Chat Stats, Peaks and Top Emotes — StreamPulse",
+      "description": "Measured chat stats from CaseOh’s Dec 17, 2026 Twitch stream: 119,443 messages, 957 msgs/min peak, 247 measured minutes and top Twitch emotes.",
+      "summary": "CaseOh’s top-ranked reactions came early, at 0:13:41 and 0:59:41 before a 1,659-emote surge at 1:22:41 led by 718 uses of caseohSpookydailydoodles in a single minute. All five leading emotes across the four-hour broadcast were Twitch emotes.",
+      "startedAt": "2026-12-17T03:03:19Z",
+      "durationSeconds": 14921,
+      "nonMissingRollupMinutes": 247,
+      "channelSample": {
+        "streamId": "321705377372",
+        "firstMinuteOffsetSeconds": 101,
+        "messages": 119443,
+        "peakPerMinute": 957,
+        "totalEmoteUses": 57432,
+        "peakViewers": 63731,
+        "activityBins": [946, 704, 708, 705, 790, 893, 947, 928, 593, 629, 588, 628, 425, 704, 633, 532, 694, 639, 850, 648, 581, 687, 401, 957],
+        "recentStreams": [
+          {
+            "streamId": "321705377372",
+            "startedAt": "2026-12-17T03:03:19Z",
+            "durationSeconds": 14751,
+            "messages": 119443,
+            "peakViewers": 63731,
+            "game": "Just Chatting · Games + Demos · Fear Not: Christmas Night · Shift at Midnight"
+          },
+          {
+            "streamId": "318879497304",
+            "startedAt": "2026-12-16T03:00:54Z",
+            "durationSeconds": 14401,
+            "messages": 98073,
+            "peakViewers": 60148,
+            "game": "Just Chatting · Games + Demos · No More Seats · Shift at Midnight"
+          },
+          {
+            "streamId": "321678269788",
+            "startedAt": "2026-12-15T03:03:30Z",
+            "durationSeconds": 15002,
+            "messages": 102919,
+            "peakViewers": 62888,
+            "game": "Just Chatting · Games + Demos · Just Until Morning · ROBLOX"
+          },
+          {
+            "streamId": "321664377308",
+            "startedAt": "2026-12-14T03:03:36Z",
+            "durationSeconds": 14634,
+            "messages": 137611,
+            "peakViewers": 66102,
+            "game": "Just Chatting · Games + Demos · Not My Dad"
+          },
+          {
+            "streamId": "320224479703",
+            "startedAt": "2026-12-11T03:02:24Z",
+            "durationSeconds": 14395,
+            "messages": 114206,
+            "peakViewers": 62543,
+            "game": "Just Chatting · The Game Awards · Games + Demos"
+          }
+        ]
+      },
+      "coverage": {
+        "state": "partial",
+        "description": "These figures cover 247 consecutive minutes of recorded chat across a 4h 6m recorded broadcast (4h 6m Twitch archive); only the opening 1 minute and 41 seconds are missing, and the final chat bucket extends about 2.8 minutes past the recorded end. Emote totals include Twitch and third-party emotes; all five leading emotes were Twitch emotes. Stream times are relative to recorded stream start."
+      },
+      "moments": [
+        {
+          "offsetSeconds": 821,
+          "score": 40,
+          "chatCount": 704,
+          "emoteCount": 1036,
+          "topEmotes": [
+            { "code": "caseohDancing", "count": 66 },
+            { "code": "caseohDailydoodlestwerk", "count": 60 },
+            { "code": "caseohDailydoodledance", "count": 56 }
+          ]
+        },
+        {
+          "offsetSeconds": 3581,
+          "score": 40,
+          "chatCount": 739,
+          "emoteCount": 247,
+          "topEmotes": [
+            { "code": "mcaT", "count": 27 },
+            { "code": "VirtualHug", "count": 22 },
+            { "code": "NotLikeThis", "count": 18 }
+          ]
+        },
+        {
+          "offsetSeconds": 4961,
+          "score": 38,
+          "chatCount": 488,
+          "emoteCount": 1659,
+          "topEmotes": [
+            { "code": "caseohSpookydailydoodles", "count": 718 },
+            { "code": "caseohHamster", "count": 149 },
+            { "code": "caseohDailydoodledance", "count": 73 }
+          ]
+        }
+      ],
+      "topEmotes": [
+        { "code": "caseohSpookydailydoodles", "count": 3581, "provider": "twitch" },
+        { "code": "LUL", "count": 2723, "provider": "twitch" },
+        { "code": "caseohDailydoodlestwerk", "count": 2354, "provider": "twitch" },
+        { "code": "YappingDuck", "count": 2032, "provider": "twitch" },
+        { "code": "caseohHamster", "count": 1778, "provider": "twitch" }
+      ],
+      "replay": {
+        "state": "available",
+        "vodId": "2960941087",
+        "alignmentOffsetSeconds": -6,
+        "durationSeconds": 14763,
+        "checkedAt": "2026-12-18T22:43:54Z",
+        "expiresAt": "2027-01-08T22:43:54Z"
+      },
+      "review": {
+        "approved": true,
+        "reviewedAt": "2026-12-18T22:44:00Z",
+        "expiresAt": "2027-01-17T22:44:00Z",
+        "sourceUrl": "https://api.streampulse.stream/v1/portal/analytics/channels/caseoh_/live",
+        "notes": "Verified stream 321705377372 on 2026-12-18 UTC across /channels/caseoh_/streams, /streams/321705377372, /recap, /summary, and /minutes. 247 consecutive non-missing chat minutes (first offset 101s, exclusive end 14921s, recorded duration 14751s, -2.8m gap within 30m rule). 119,443 messages (sum of measured minute buckets; /channels/caseoh_/streams catalog total is 119,497, a 54-message listing difference) and 57,432 total emote uses (0.481 ratio; all five leading emotes were Twitch emotes). Top 3 ranked via pulse-core mergeRecapMoments excluding opening/closing edges, with each moment's counts matched against its own minute bucket; moment.topEmotes come from /streams/321705377372/recap because /minutes filters minute topEmotes to the stream's overall top 15 (portalPlotEmoteLimit = 15). Note: 957/min peak occurred at 4:05:41 near closing edge and is excluded from top 3 interior reactions. Twitch VOD 2960941087 checked live on 2026-12-18 UTC (HTTP 200, PT14763S, uploadDate 2026-12-17T03:03:25Z, backend helix_archive_origin alignment -6s). Copy-only summary wording edit on 2026-12-18 UTC (no data or date change)."
+      }
+    },
+    {
+      "kind": "channel",
+      "login": "kaicenat",
+      "displayName": "Kai Cenat",
+      "avatarUrl": "https://static-cdn.jtvnw.net/jtv_user_pictures/bf6a04cf-3f44-4986-8eed-5c36bfad542b-profile_image-300x300.png",
+      "game": "Just Chatting",
+      "title": "Kai Cenat Twitch Chat Stats, Peaks and Top Emotes — StreamPulse",
+      "description": "Measured chat stats from Kai Cenat’s Dec 12, 2026 Twitch stream: 138,528 messages, 1,688 msgs/min peak, 148,487 peak viewers and top 7TV emotes.",
+      "summary": "Raw chat speed peaked early at 1,688 messages per minute around 0:42:47, while the highest-ranked reaction landed late at 2:22:47 when chat sent 1,215 messages and 825 emotes, led by 372 uses of SON. Across under three hours, 7TV emotes accounted for 45.2% of measured emote uses, led by LOL (3,183) and WW (3,065).",
+      "startedAt": "2026-12-12T16:41:13Z",
+      "durationSeconds": 9827,
+      "nonMissingRollupMinutes": 161,
+      "channelSample": {
+        "streamId": "321870914400",
+        "firstMinuteOffsetSeconds": 167,
+        "messages": 138528,
+        "peakPerMinute": 1688,
+        "totalEmoteUses": 56839,
+        "peakViewers": 148487,
+        "activityBins": [898, 277, 239, 447, 1528, 1688, 1493, 1057, 1035, 994, 922, 836, 1154, 1073, 1072, 1331, 1001, 969, 1495, 1204, 1608, 1152, 1229, 1491],
+        "recentStreams": [
+          {
+            "streamId": "318878605016",
+            "startedAt": "2026-12-16T01:34:20Z",
+            "durationSeconds": 16894,
+            "messages": 142730,
+            "peakViewers": 42203,
+            "game": "Just Chatting"
+          },
+          {
+            "streamId": "321870914400",
+            "startedAt": "2026-12-12T16:41:13Z",
+            "durationSeconds": 9861,
+            "messages": 138528,
+            "peakViewers": 148487,
+            "game": "Just Chatting"
+          },
+          {
+            "streamId": "321858428384",
+            "startedAt": "2026-12-11T22:07:16Z",
+            "durationSeconds": 66844,
+            "messages": 72868,
+            "peakViewers": 77956,
+            "game": "Just Chatting"
+          },
+          {
+            "streamId": "321853908448",
+            "startedAt": "2026-12-11T14:55:50Z",
+            "durationSeconds": 25860,
+            "messages": 151153,
+            "peakViewers": 74201,
+            "game": "Movie Night"
+          },
+          {
+            "streamId": "321839440352",
+            "startedAt": "2026-12-10T14:58:30Z",
+            "durationSeconds": 86224,
+            "messages": 533934,
+            "peakViewers": 111869,
+            "game": "Movie Night"
+          }
+        ]
+      },
+      "coverage": {
+        "state": "partial",
+        "description": "These figures cover 161 consecutive minutes of recorded chat across a 2h 44m recorded broadcast (2h 45m Twitch archive); the opening 2 minutes and 47 seconds and final 34 seconds are missing. Emote totals include 7TV (25,685 uses, 45.2%) and Twitch emotes. Stream times are relative to recorded stream start."
+      },
+      "moments": [
+        {
+          "offsetSeconds": 8567,
+          "score": 49,
+          "chatCount": 1215,
+          "emoteCount": 825,
+          "topEmotes": [
+            { "code": "SON", "count": 372 },
+            { "code": "sonion", "count": 119 },
+            { "code": "LOL", "count": 76 }
+          ]
+        },
+        {
+          "offsetSeconds": 1607,
+          "score": 27,
+          "chatCount": 341,
+          "emoteCount": 565,
+          "topEmotes": [
+            { "code": "kaicFireMGM", "count": 53 },
+            { "code": "FamilyFriendly", "count": 38 },
+            { "code": "WhoaFace", "count": 32 }
+          ]
+        },
+        {
+          "offsetSeconds": 2147,
+          "score": 20,
+          "chatCount": 1240,
+          "emoteCount": 593,
+          "topEmotes": [
+            { "code": "OOOO", "count": 60 },
+            { "code": "FamilyFriendly", "count": 41 },
+            { "code": "HOLD", "count": 34 }
+          ]
+        }
+      ],
+      "topEmotes": [
+        { "code": "LOL", "count": 3183, "provider": "seventv" },
+        { "code": "WW", "count": 3065, "provider": "seventv" },
+        { "code": "OOOO", "count": 2159, "provider": "seventv" },
+        { "code": "SON", "count": 1891, "provider": "seventv" },
+        { "code": "LUL", "count": 1746, "provider": "twitch" }
+      ],
+      "replay": {
+        "state": "available",
+        "vodId": "2956741889",
+        "alignmentOffsetSeconds": -5,
+        "durationSeconds": 9871,
+        "checkedAt": "2026-12-18T22:43:55Z",
+        "expiresAt": "2027-01-08T22:43:55Z"
+      },
+      "review": {
+        "approved": true,
+        "reviewedAt": "2026-12-18T22:44:00Z",
+        "expiresAt": "2027-01-17T22:44:00Z",
+        "sourceUrl": "https://api.streampulse.stream/v1/portal/analytics/channels/kaicenat/live",
+        "notes": "Verified stream 321870914400 on 2026-12-18 UTC across /channels/kaicenat/streams, /streams/321870914400, /recap, /summary, and /minutes. 161 consecutive non-missing chat minutes with zero mid-stream gaps (first offset 167s, exclusive end 9827s, recorded duration 9861s, +0.6m end gap). 138,528 messages and 56,839 emote uses (25,685 7TV = 45.2%). Top 3 ranked via pulse-core mergeRecapMoments excluding opening/closing edges, with every moment's chatCount and emoteCount verified against its exact minute bucket; moment.topEmotes come from /streams/321870914400/recap because /minutes filters minute topEmotes to the stream's overall top 15 (portalPlotEmoteLimit = 15). Twitch VOD 2956741889 checked live on 2026-12-18 UTC (HTTP 200, PT9871S, uploadDate 2026-12-12T16:41:18Z, backend helix_archive_origin alignment -5s). Copy-only summary wording edit on 2026-12-18 UTC (no data or date change)."
       }
     }
   ]

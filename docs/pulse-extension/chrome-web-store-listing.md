@@ -1,9 +1,9 @@
 # Chrome Web Store listing copy — StreamPulse
 
-## Local 0.3.1 candidate · unpublished
+## Local 0.3.3 candidate · unpublished
 
-The public version is **0.3.0**. Version **0.3.1** is in local testing.
-Keep release notes undated until release approval. The following copy is a draft.
+Version **0.3.3** reuses the 0.3.1 listing copy.
+Confirm the release date against the signed tag.
 Recheck each store's privacy fields, screenshots and localized text before submission.
 Keep account, sales and shared badge claims out of the description.
 
@@ -34,7 +34,7 @@ Do **not** use “Streamclone Pulse” in store-facing fields.
 
 ---
 
-## Next store candidate: 0.3.1 listing fields
+## Next store candidate: 0.3.3 listing fields
 
 The [previously approved listing](../../store/cws/listing-0.2.7.md) remains an archive.
 The manifest supplies the name and summary. The in-panel language selector is independent of the store listing.
@@ -112,7 +112,7 @@ came from that mocked fixture.
 
 ---
 
-## Permission justifications (0.3.1 store candidate)
+## Permission justifications (0.3.3 store candidate)
 
 The store manifests (`manifests/cws.json`, and the same lists in `edge.json`
 and `firefox.json`) request `storage`, `scripting`, `identity` and two hosts:
@@ -175,7 +175,7 @@ No. All JavaScript is packaged with the extension. No remote JavaScript or WebAs
 
 ---
 
-## Feedback in the local 0.3.1 store build
+## Feedback in the local 0.3.3 store build
 
 The user opens their own email app and decides whether to send the report.
 The email link has no subject, message or diagnostics in its URL. Opening it
@@ -220,7 +220,7 @@ sales remain closed, so no payment form is shown inside the extension.
 
 ## Next candidate submission checklist (all unchecked)
 
-1. [ ] Confirm the approved source, version, release date and release notes for 0.3.1. Leave the packaging gate closed during local testing.
+1. [ ] Confirm the approved source, version, release date and release notes for 0.3.3. Leave the packaging gate closed during local testing.
 2. [ ] Build store-target package from the release SHA (no localhost hosts)
 3. [ ] Run typecheck, unit tests, packaging, and store-target package validation
 4. [ ] Recapture and review screenshots from that package `dist/`

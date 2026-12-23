@@ -116,8 +116,8 @@ export function AwayCard({
   useEffect(() => {
     const el = card.current
     if (!el || typeof ResizeObserver === 'undefined') return
-    // With the card's 6 px margins above and below.
-    const observer = new ResizeObserver(() => heightTo.current?.(el.offsetHeight + 12))
+    // Include the 10 px gap below the tabs and 6 px below the card.
+    const observer = new ResizeObserver(() => heightTo.current?.(el.offsetHeight + 16))
     observer.observe(el)
     return () => observer.disconnect()
   }, [])
@@ -157,19 +157,18 @@ export function AwayCard({
       >
         <Face point={top} backendUrl={backendUrl} tile />
         <span className="pulse-mini-moment" data-away-note="true">
-          <span className="pulse-mini-moment-label">While you were away · {awayDurationText(note.awayMinutes)}</span>
           {/* Time first, so a narrow chat cuts what follows, never the time. */}
           <span className="pulse-mini-moment-detail">
             {many ? (
               <>
+                <When point={top} now={now} />
+                {' · '}
                 <span className="pulse-awaycard-count">
                   {note.count} moments
                   <svg className="pulse-awaycard-caret" width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden>
                     <path d="M3 4.5 6 7.5 9 4.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
                 </span>
-                {' · biggest '}
-                <When point={top} now={now} />
               </>
             ) : (
               <>
@@ -178,6 +177,7 @@ export function AwayCard({
               </>
             )}
           </span>
+          <span className="pulse-mini-moment-label">While you were away · {awayDurationText(note.awayMinutes)}</span>
         </span>
       </button>
       <span className="pulse-sr-only" role="status">{said}</span>

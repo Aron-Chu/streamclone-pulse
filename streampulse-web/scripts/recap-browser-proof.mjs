@@ -103,7 +103,7 @@ try {
   if (captureProof) {
     assert.equal(captures.length, 2, 'Unknown channel paths remain excluded')
     await page.goto(new URL('/guides/twitch-vod-timestamps?campaign=private-proof', base).toString())
-    await page.getByRole('heading', { name: 'Twitch VOD timestamp links', exact: true }).waitFor()
+    await page.getByRole('heading', { name: 'Create a Twitch VOD timestamp link', exact: true }).waitFor()
     await page.waitForFunction(() => document.querySelector('.analytics-preferences')?.textContent.includes('analytics are on'))
     await expect.poll(() => captures.length).toBe(3)
     assert.equal(captures[2].properties.page_category, 'tool')
@@ -116,7 +116,7 @@ try {
     await preferences.locator('summary').click()
     await preferences.getByRole('button', { name: 'Turn analytics off', exact: true }).click()
     await page.goto(new URL('/guides/find-twitch-moments', base).toString())
-    await page.getByRole('heading', { name: 'Find and bookmark Twitch moments chat reacted to', exact: true }).waitFor()
+    await page.getByRole('heading', { name: 'Find Twitch VOD highlights with chat spikes', exact: true }).waitFor()
     assert.equal(captures.length, 3, 'Withdrawal stops later page events')
     for (const event of captures) {
       assert.deepEqual(Object.keys(event.properties).sort(), ['$geoip_disable', '$process_person_profile', ...(event.properties.cta ? ['cta'] : []), 'page_category'].sort())

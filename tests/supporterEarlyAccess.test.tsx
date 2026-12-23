@@ -162,7 +162,8 @@ describe('equipping during early access', () => {
   it('leaves out Header style during early access', async () => {
     const partsOf = (host: HTMLElement) => [...host.querySelectorAll('.pulse-supporter-look-label, .pulse-supporter-seg-row > legend')].map(item => item.textContent)
     const early = await mountControls({ state: 'not_linked' })
-    expect(early.host.querySelector('[role="tab"]')).toBeNull()
+    // The one tab list is the wallpaper grid's family filter (Browsing ★A, 22 Dec).
+    expect(early.host.querySelector('[role="tab"]:not(.pulse-wallpaper-tab)')).toBeNull()
     expect(partsOf(early.host)).toEqual(['Your looks', 'Wallpaper', 'Motion', 'Islands'])
     const paid = await mountControls(member)
     expect(partsOf(paid.host)).toEqual(partsOf(early.host))

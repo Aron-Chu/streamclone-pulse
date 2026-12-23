@@ -87,13 +87,17 @@ describe('landing page', () => {
     // Also in the works, right after the demo (board demos-1dec, ★ A; it replaced BrainChat's card, ★ B1 11-22). The
     // Fastest chats band is gone (debloat board 11-24): the hero leads straight to the demo.
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
-      expect.stringMatching(/see it beside twitch chat/i),
+      expect.stringMatching(/how do i see chat activity while watching twitch/i),
       'Also in the works',
       'Twitch chat stats by streamer',
       'What is StreamPulse?',
       'Guides',
     ])
-    // ★ B, smaller (board timestamp-home-link, 12-10): two guide links, no intro line, like the translated homes.
+    const demo = within(screen.getByRole('region', { name: 'How do I see chat activity while watching Twitch?' }))
+    expect(demo.getByText(/select Pulse beside Chat/)).toBeTruthy()
+    expect(demo.getByRole('link', { name: 'How to read the chart' }).getAttribute('href')).toBe('/guides/find-twitch-moments#data-details')
+    expect(demo.getByText(/1:37:00 in this sample replay/)).toBeTruthy()
+    expect(demo.getByRole('link', { name: 'Find highlights in a Twitch VOD' }).getAttribute('href')).toBe('/guides/find-twitch-moments#review-moment')
     const guides = within(screen.getByRole('navigation', { name: 'Guides' }))
     expect(guides.getByRole('link', { name: 'Create a Twitch VOD timestamp link' }).getAttribute('href')).toBe('/guides/twitch-vod-timestamps')
     expect(guides.getByRole('link', { name: 'Find and bookmark Twitch moments' }).getAttribute('href')).toBe('/guides/find-twitch-moments')
@@ -152,7 +156,7 @@ describe('landing page', () => {
     const heading = await screen.findByRole('heading', { name: /actually reacted to/i })
     const hero = heading.closest('section')
     expect(hero).toBeTruthy()
-    const heroScope = within(hero as HTMLElement)
+    const heroScope = within(hero!.querySelector<HTMLElement>('.sl-hero__actions')!)
 
     expect(heroScope.getByRole('link', { name: /open the hub/i }).getAttribute('href')).toBe('/analytics')
     const install = heroScope.getByRole('link', { name: /Add StreamPulse to Chrome/i })
@@ -309,6 +313,6 @@ describe('landing hero on a phone (P1, 11-02)', () => {
 
   it('hides the install button and fills Open the Hub only below 720 px', () => {
     const css = readFileSync(resolve(process.cwd(), 'src/ui/components/landing/landing.css'), 'utf8')
-    expect(css).toMatch(/\.sl-stage > p\.sl-hero__desk \{ display: none; \}\s*@media \(max-width: 719px\) \{\s*\.sl-hero__actions \[data-cta="chrome-install-hero"\] \{ display: none; \}\s*\.sl-hero__actions \.sc-btn\.sl-hero__hub \{[^}]*background: hsl\(var\(--sc-primary\)\);/)
+    expect(css).toMatch(/@media \(max-width: 719px\) \{\s*\.sl-hero__actions \[data-cta="chrome-install-hero"\] \{ display: none; \}\s*\.sl-hero__actions \.sc-btn\.sl-hero__hub \{[^}]*background: hsl\(var\(--sc-primary\)\);/)
   })
 })

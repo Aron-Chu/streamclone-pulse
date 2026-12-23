@@ -1,12 +1,9 @@
 # StreamPulse extension — Release policy
 
-**0.3.1 is an unpublished local candidate.** The manifests, package metadata
-and release notes agree on this version. The notes remain `unreleased` with
-no date. Store packaging requires a separately approved release. Never
-upload an unpacked build or CI probe.
-
-The latest public version is **0.3.0** on Chrome, Edge and Firefox.
-The following 0.2.x checkpoints are historical.
+**0.3.3 is an unpublished extension candidate.** It adds the wallpaper refresh
+and update notice to 0.3.2. The packaging date must match the UTC
+tag date. Confirm each dashboard version and verify the live changelog before
+submission. Only use attested packages for distribution.
 
 November 16 source candidate: **0.2.8**, a Firefox desktop-only correction
 that retains Firefox 140 ESR support and includes the React build hardening.

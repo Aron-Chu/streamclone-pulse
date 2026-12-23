@@ -15,11 +15,19 @@ test('a language change reaches open settings pages, survives reload, and leaves
   await title.fill('Live')
   await title.press('Enter')
   await expect(second.locator('input.pulse-settings-title-input')).toHaveValue('Live')
-  for (const [code, heading] of [['es', 'Panel'], ['pt-BR', 'Painel'], ['ja', 'パネル'], ['zh-TW', '面板'], ['en', 'Panel']]) {
+  const locales = [
+    { code: 'es', heading: 'Panel', footer: ['Ajustes de la extensión StreamPulse', 'Soporte', 'Privacidad', 'Condiciones'] },
+    { code: 'pt-BR', heading: 'Painel', footer: ['Configurações da extensão StreamPulse', 'Suporte', 'Privacidade', 'Termos'] },
+    { code: 'ja', heading: 'パネル', footer: ['StreamPulse 拡張機能の設定', 'サポート', 'プライバシー', '利用規約'] },
+    { code: 'zh-TW', heading: '面板', footer: ['StreamPulse 擴充功能設定', '支援', '隱私權', '使用條款'] },
+    { code: 'en', heading: 'Panel', footer: ['StreamPulse extension settings', 'Support', 'Privacy', 'Terms'] },
+  ]
+  for (const { code, heading, footer } of locales) {
     await choice.selectOption(code)
     for (const view of [first, second]) {
       await expect(view.locator('html')).toHaveAttribute('lang', code)
       await expect(view.getByRole('heading', { name: heading, exact: true })).toBeVisible()
+      await expect(view.locator('.pulse-host-footer > *')).toHaveText(footer)
       await expect(view.locator(selector)).toHaveValue(code)
       await expect(view.locator('input.pulse-settings-title-input')).toHaveValue('Live')
     }

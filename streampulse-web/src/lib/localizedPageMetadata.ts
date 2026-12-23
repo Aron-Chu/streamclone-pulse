@@ -21,8 +21,8 @@ const LOCALIZED_TEXT: Record<TranslatedLocale, Record<TranslatedPath, LocalizedT
       description: 'Crea un enlace a un VOD de Twitch que empiece en un minuto exacto. Pega el enlace del video y el tiempo del reproductor, y copia la URL.',
     },
     '/guides/find-twitch-moments': {
-      title: 'Encuentra y guarda los momentos de Twitch en que reaccionó el chat — StreamPulse',
-      description: 'Usa la cobertura de StreamPulse, las reacciones medidas del chat, enlaces verificados a VOD y marcadores locales para revisar momentos de streams de Twitch.',
+      title: 'Cómo encontrar los mejores momentos de un VOD de Twitch — StreamPulse',
+      description: 'Encuentra los picos del chat y los mejores momentos de un VOD de Twitch. Ejemplo paso a paso con StreamPulse, marcas de tiempo y guardado en Mis momentos.',
     },
   },
   'pt-BR': {
@@ -35,8 +35,8 @@ const LOCALIZED_TEXT: Record<TranslatedLocale, Record<TranslatedPath, LocalizedT
       description: 'Crie um link de VOD da Twitch que começa no momento certo. Cole o link do vídeo e o tempo do player e copie a URL com o tempo.',
     },
     '/guides/find-twitch-moments': {
-      title: 'Encontre e salve os momentos da Twitch em que o chat reagiu — StreamPulse',
-      description: 'Use a cobertura do StreamPulse, as reações medidas do chat, links de replay verificados e favoritos locais para rever momentos de lives da Twitch.',
+      title: 'Como encontrar os melhores momentos de um VOD da Twitch — StreamPulse',
+      description: 'Encontre os picos do chat e os melhores momentos de uma live ou VOD da Twitch. Passo a passo com exemplo real no StreamPulse, replay alinhado e Meus momentos.',
     },
   },
   ja: {

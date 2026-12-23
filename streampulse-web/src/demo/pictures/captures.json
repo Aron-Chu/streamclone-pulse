@@ -1,17 +1,17 @@
 {
-  "version": "0.3.1",
+  "version": "0.3.3",
   "sha256": {
     "beside-settings.webp": "510d4327fef0c80763e04cb5e55554bbfe51e369424a5f3759972ce0f1fd3fae",
     "beside-tabs-chat.webp": "34cdcc8ac63a6095fc680274785078682447d2f00452b4a9b46a2a05ff10d7cd",
     "beside-tabs-pulse.webp": "16d3f914b77c461d46f5f85bdec2c91a47d8a244c07d1572a26d88dcb5970337",
-    "beside-vod-base.webp": "2b73493a0bf75f448fad7d228dd4186597daabe6f8ba58caa97ab5db713ffc5b",
-    "beside-vod-card.webp": "506a4637dcf2261f8345ff26bf5c123db96b0140e59e6e353713cc6150732379",
+    "beside-vod-base.webp": "364346293f3151598b3923c30c30c37ca0b765c60d6ed306c1ee6a1f22e024b3",
+    "beside-vod-card.webp": "39209e4e5bfa306dbd6d71de5f0a73307cc2887a9b3cde3c4198d76c2ef2679d",
     "beside-vod-jumped.webp": "9ac367ecd51b3894d5dbe589a023c31b1ab7f74fe7b450db9a2c94e26a0feaa3",
-    "panel-chart-2x.webp": "fdd9ef882da146b7bce98d0a9f103cac45e4c7de2abe4788911ccfe715dd11b9",
-    "panel-moment-card-2x.webp": "ed6e5dcfd1268a283eb1a7ac76c4e7ea00a2c361a1c4702d7d5e948e19f21ec9",
-    "panel-scene-card-2x.webp": "9a1c69d9093b6c9baa6dd8222fda5b00cc4b78fa78aae20cabf9d70af9f5d908",
-    "panel-scene-chart-2x.webp": "82d73d06d3eabd25c75f42066e67516b68b31c7e214b0e39c043e0f52db802dc",
-    "panel-scene-moments-2x.webp": "67d92995c2d15f472af06ce7f32278e3163271c78299b904c0b2382aff6bd05c",
-    "panel-top-moments-2x.webp": "069308c061b59391581ffa1c079ece0c704f3167285fa7b0a38c0b26df0fb7b9"
+    "panel-chart-2x.webp": "f476271b76e834446d6a41206865036351fedab15cbd5421a5d7c20793a198d4",
+    "panel-moment-card-2x.webp": "d4874cb46d5006adf0fd3a307b645c9782e3422b56ffee896d6363547d6fda09",
+    "panel-scene-card-2x.webp": "0787ebf1c1f526020103a6faa40b67f0a272f69b59554a7a424adf13fae159d7",
+    "panel-scene-chart-2x.webp": "68e0e074981ef0c0a6cf4b6e04e6e7963749cd5c6679278017dc57fec3d49905",
+    "panel-scene-moments-2x.webp": "10263ccf7ead8fce6e2f43b48e94872aeed533052e01208676051e2fb222ac78",
+    "panel-top-moments-2x.webp": "e3f0f1fcce9d9cfc2e2615ff38f7e7f0ab74fa8600601e639c9927d86a78e807"
   }
 }

@@ -14,7 +14,7 @@ import path from 'node:path';
 import { webcrypto } from 'node:crypto';
 const { chunks, target } = JSON.parse(fs.readFileSync(0, 'utf8'));
 const consentKey = 'pulse-analytics-consent-v1';
-const storage = { sync: {}, local: { [consentKey]: { schemaVersion: 1, granted: true, updatedAt: 1 } }, session: {} };
+const storage = { sync: {}, local: { [consentKey]: { schemaVersion: 2, granted: true, updatedAt: 1 } }, session: {} };
 const listeners = [];
 const permissionListeners = [];
 let platformGranted = true;

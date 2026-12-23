@@ -103,7 +103,7 @@ export function ReviewSplit({ feedback, onChange, onNeedSignIn, onStatus }: {
     <span className="nc-split" role="group" aria-label="Your review" aria-busy={busy}>
       <button type="button" aria-pressed={mine === 'worth'} disabled={busy} onClick={() => void press('worth')}>
         <ThumbsUp size={16} aria-hidden="true" />
-        Worth watching<span className="nc-num">{feedback.reviews.worth ? ` ${formatCount(feedback.reviews.worth)}` : ''}</span>
+        Worth watching <span className="nc-num">{feedback.reviews.worth ? formatCount(feedback.reviews.worth) : ''}</span>
       </button>
       <button type="button" aria-pressed={mine === 'skip'} disabled={busy} onClick={() => void press('skip')}>
         <ThumbsDown size={16} aria-hidden="true" />

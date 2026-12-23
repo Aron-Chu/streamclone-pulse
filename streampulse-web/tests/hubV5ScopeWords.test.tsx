@@ -37,7 +37,7 @@ describe('the hub’s coverage words (W1, 11-02)', () => {
   it('promises the channels we track, not any channel, in the line under the heading', () => {
     const { container } = hero(1000)
     expect(container.querySelector('.hv5-hero-sub')!.textContent)
-      .toBe('Chat, emotes and top moments for the Twitch channels we track, minute by minute.')
+      .toBe('Search tracked channels for messages per minute, top emotes and chat spikes.')
     expect(container.textContent).not.toMatch(/any Twitch channel/i)
   })
 
@@ -49,7 +49,7 @@ describe('the hub’s coverage words (W1, 11-02)', () => {
 
   it('the hero: the Twitch channels we track, and the scope line', () => {
     const { container } = hero(500)
-    expect(container.querySelector('.hv5-hero-sub')!.textContent).toBe('Chat, emotes and top moments for the Twitch channels we track, minute by minute.')
+    expect(container.querySelector('.hv5-hero-sub')!.textContent).toBe('Search tracked channels for messages per minute, top emotes and chat spikes.')
     expect(container.querySelector('.hv5-scope')!.textContent).toBe('Coverage varies by channel')
     expect(container.textContent).not.toMatch(/we follow/i)
   })

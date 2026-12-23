@@ -2,6 +2,15 @@ import { describe, expect, it } from 'vitest'
 import { buildTwitchTimestampLink, parseVodTimestamp } from '../src/lib/twitchTimestampLink'
 
 describe('whole-second VOD time parsing', () => {
+  it.each(['1h75m', '0h60m', '1h60s', '1m60s', '1h59m60s'])('rejects overflow in %s', input => {
+    expect(parseVodTimestamp(input)).toBeNull()
+    expect(buildTwitchTimestampLink(`https://twitch.tv/videos/123?t=${input}`, '')).toMatchObject({ ok: false, field: 'time' })
+  })
+  it('allows long leading units and omitted minutes', () => {
+    expect(parseVodTimestamp('90s')).toBe(90)
+    expect(parseVodTimestamp('90m59s')).toBe(5459)
+    expect(parseVodTimestamp('1h59s')).toBe(3659)
+  })
   it.each([['0', 0], ['00:00', 0], ['83', 83], ['1:23:45', 5025], ['23:45', 1425], ['90:00', 5400], ['1h23m45s', 5025], ['90m', 5400], [' 2H3M ', 7380]])('parses %s', (input, seconds) => {
     expect(parseVodTimestamp(input as string)).toBe(seconds)
   })

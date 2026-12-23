@@ -260,7 +260,7 @@ export default function NativeClipsLibrary({ onOpenMoments }: { onOpenMoments: (
         <div className="nc-chips" role="group" aria-label="Show clips">
           {chip(show === 'all', 'All', () => setFilter({ show: null }))}
           {followsOn ? chip(show === 'follows', 'Your follows', () => setFilter({ show: 'follows' })) : null}
-          {chip(show === 'saved', <>Saved{saved.items.length ? <span className="nc-num"> {saved.items.length}</span> : null}</>, () => setFilter({ show: 'saved' }))}
+          {chip(show === 'saved', <>Saved {saved.items.length ? <span className="nc-num">{saved.items.length}</span> : null}</>, () => setFilter({ show: 'saved' }))}
           {show !== 'saved' && games.length > 1 ? (
             <>
               <span className="nc-chips-sep" aria-hidden="true" />

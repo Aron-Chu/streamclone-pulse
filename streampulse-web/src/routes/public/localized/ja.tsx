@@ -68,7 +68,7 @@ const content: LocalizedSiteContent = {
     tryLabel: '試す',
     liveChannelLabel: (name, viewers) => `${name}、配信中、視聴者${viewers}人`,
     openHub: 'Hubを開く',
-    desktopNote: 'Chrome・Edge・Firefox用のデスクトップ拡張機能',
+    desktopNote: (chrome, edge, firefox) => <>{chrome}・{edge}・{firefox}用のデスクトップ拡張機能</>,
     scrollCue: 'Twitchチャットの横で動く様子を見る',
     demoTitle: 'Twitchチャットの横で見てみよう',
     demoSample: 'サンプルデータ・操作できるデモ',

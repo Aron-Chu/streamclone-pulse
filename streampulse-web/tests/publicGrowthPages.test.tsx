@@ -57,7 +57,7 @@ describe('public timestamp tool', () => {
     expect(screen.queryByRole('link', { name: 'Open on Twitch' })).toBeNull()
     expect(captureTimestampLinkBuilt).not.toHaveBeenCalled()
   })
-  it('reveals and selects the result after Enter and returns to a bad time after a correction', () => {
+  it('focuses Copy after Enter, selects the URL on focus and returns to a bad time after a correction', () => {
     tool()
     const video = screen.getByLabelText('Twitch VOD link or video ID')
     const time = screen.getByLabelText('Start time')
@@ -65,7 +65,9 @@ describe('public timestamp tool', () => {
     fireEvent.change(time, { target: { value: '1:23:45' } })
     time.focus()
     fireEvent.submit(time.closest('form')!)
-    const output = screen.getByLabelText<HTMLInputElement>('Timestamped Twitch link')
+    const output = screen.getByLabelText<HTMLTextAreaElement>('Timestamped Twitch link')
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Copy link' }))
+    output.focus()
     expect(document.activeElement).toBe(output)
     expect([output.selectionStart, output.selectionEnd]).toEqual([0, output.value.length])
     fireEvent.change(time, { target: { value: '1:99' } })
@@ -80,6 +82,7 @@ describe('public timestamp tool', () => {
     tool(); build()
     expect(screen.queryByTestId('feedback-invitation')).toBeNull()
     expect(captureTimestampLinkBuilt).toHaveBeenCalledExactlyOnceWith()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Copy link' }))
     expect(screen.getByRole('link', { name: 'Open on Twitch' }).getAttribute('href')).toBe('https://www.twitch.tv/videos/2916038039?t=1h23m45s')
     fireEvent.click(screen.getByRole('button', { name: 'Copy link' }))
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('https://www.twitch.tv/videos/2916038039?t=1h23m45s'))
@@ -123,12 +126,39 @@ describe('public growth page content and metadata', () => {
     expect(GROWTH_PAGES.map(page => page.canonicalPath as string)).not.toContain(TIMESTAMP_TOOL_PATH)
     expect(resolvePageMetadata(TIMESTAMP_TOOL_PATH)).toMatchObject({ title: guide.title, canonicalPath: guide.canonicalPath, robots: 'noindex,nofollow' })
   })
+  it('shows a worked example matching the generated link and connects the next steps', () => {
+    tool()
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Create a Twitch VOD timestamp link')
+    const example = screen.getByRole('figure')
+    expect(example.textContent).toContain('1:23:45')
+    build()
+    const output = screen.getByLabelText<HTMLTextAreaElement>('Timestamped Twitch link')
+    expect(output.readOnly).toBe(true)
+    expect(example.textContent).toContain(new URL(output.value).search)
+    expect(screen.getByRole('link', { name: /Find Twitch highlights/ }).getAttribute('href')).toBe('/guides/find-twitch-moments')
+    expect(screen.getByRole('link', { name: /explore tracked channels/ }).getAttribute('href')).toBe('/analytics')
+    expect(screen.getByRole('link', { name: /Browse Twitch stream recaps/ }).getAttribute('href')).toBe('/recaps')
+  })
   it('opens the timestamps guide with the builder, before the explanations', () => {
     tool()
     const builder = screen.getByRole('button', { name: 'Build timestamp link' })
     const firstSection = screen.getAllByRole('heading', { level: 2 })[0]
     expect(builder.compareDocumentPosition(firstSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(document.getElementById('builder')).toBeTruthy()
+  })
+  it('explains the measured examples and connects the VOD workflow to the sample replay', () => {
+    render(<MemoryRouter><FindTwitchMomentsGuide /></MemoryRouter>)
+    const stats = screen.getByRole('heading', { name: 'How do I see Twitch chat activity minute by minute?' }).closest('section')!
+    expect(stats.id).toBe('data-details')
+    expect(stats.textContent).toContain('A gap means the measurement is missing')
+    expect(screen.getByText(/xQc.*FASTER emote 132 times/)).toBeTruthy()
+    expect(stats.textContent).toMatch(/132 uses of FASTER.*same viewer/)
+    expect(screen.getByText(/StreamPulse doesn’t edit clips automatically/)).toBeTruthy()
+    expect(stats.textContent).toMatch(/partial recap of IShowSpeed/)
+    const review = screen.getByRole('heading', { name: 'How do I find highlights in a long Twitch VOD?' }).closest('section')!
+    expect(review.id).toBe('review-moment')
+    expect(review.textContent).toMatch(/Past streams.*Top moments.*expired Twitch VOD/)
+    expect(screen.getByRole('link', { name: 'Try the interactive demo' }).getAttribute('href')).toBe('/#demo')
   })
   it('keeps the tracked-stream and local-bookmark limitations visible in the workflow guide', () => {
     render(<MemoryRouter><FindTwitchMomentsGuide /></MemoryRouter>)

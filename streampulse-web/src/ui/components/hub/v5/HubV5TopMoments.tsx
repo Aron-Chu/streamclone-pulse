@@ -521,7 +521,7 @@ export function HubV5TopList({ top, nowMs }: { top: TopToday; nowMs: number }) {
         <span className="hv5-f2-fresh">{topFresh(shown, nowMs)}</span>
         {shown && shown.source !== 'none' ? <HubToggletip tip={topTip(shown, nowMs)} label="About Top moments today" /> : null}
         <span className="hv5-end">
-          <Link className={`hv5-mo-all${linkGame ? ' hv5-mo-game' : ''}`} to={topMomentsHref(linkGame?.name ?? null)}>
+          <Link className={`hv5-mo-all${linkGame ? ' hv5-mo-game' : ''}`} aria-label={linkGame ? `All ${linkGame.name} moments →` : undefined} to={topMomentsHref(linkGame?.name ?? null)}>
             {linkGame ? <>All&nbsp;<span className="hv5-mo-gm">{linkGame.name}</span>&nbsp;moments →</> : TOP_ALL}
           </Link>
         </span>

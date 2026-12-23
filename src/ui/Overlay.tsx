@@ -30,6 +30,7 @@ import type { MyMomentsPanelView } from '../shared/myMomentsContract.ts'
 import { useSupporterAppearanceDetails } from './useSupporterAppearance.ts'
 import { StreamPulseTitleBlock, streamPulseHeaderChrome, streamPulseHeaderChromeSidebar } from './StreamPulseTitleBlock.tsx'
 import { PulseBannerBackdrop, afterglowSignal, channelBanner, usePulseBanner } from './PulseBanner.tsx'
+import { useReleaseNews } from './useReleaseNews.tsx'
 import { usePanelWallpaper } from './PulseWallpaper.tsx'
 import { usePanelFrost } from './panelFrost.ts'
 import { useIslandsRise, useWallpaperDepth } from './motion/panelMotion.ts'
@@ -146,6 +147,7 @@ import { resolveVodPulseState, MAX_VOD_SECONDS } from '../vod/normalizeVodPulseF
 import { vodFullHistoryUpdate } from '../vod/vodPulseToChannelPayload.ts'
 import { PulseSidebarTabs } from './PulseSidebarTabs.tsx'
 import { safeImageUrl, safeTwitchNavigationUrl } from '../shared/safeUrl.ts'
+import { clockTime } from './clockTime.ts'
 import { layFullHistoryUnderPoll } from '../background/pulsePayloadMerge.ts'
 import type { LivePollController } from '../content/livePoll.ts'
 
@@ -2195,7 +2197,7 @@ function OverlayMain({
     // The mount docks the host where the mini dock sits only while the note
     // shows, so the note takes the kept panel's place there.
     return (
-      <section lang={uiLanguage()} className={shellClass} style={styles.miniHost} aria-label="StreamPulse note">
+      <section lang={uiLanguage()} className={shellClass} style={styles.miniHost} data-away-glass={panelGlass} aria-label="StreamPulse note">
         <AwayCardSlot
           note={away.note}
           nowOffset={payload?.currentOffsetSeconds}
@@ -2795,7 +2797,9 @@ function StreamPulseHeader({
 
   const statusLabel = pulseSurfaceStatusLabel(surfaceState)
 
+  const news = useReleaseNews()
   return (
+    <>
     <header
       className="pulse-personal-banner"
       style={headerStyle}
@@ -2806,6 +2810,7 @@ function StreamPulseHeader({
       <PulseBannerBackdrop value={banner} perks={perks} line={member} finish={finish} perMinute={afterglow.perMinute} spikeAt={afterglow.spikeAt} chat={chat} celebrate={celebrate} />
       <div className={sidebarFill ? 'pulse-banner-copy pulse-header-main-sidebar' : 'pulse-banner-copy pulse-header-main'}>
         <StreamPulseTitleBlock
+          news={news.chip}
           title={personalTitle || undefined}
           finish={finish}
           tenure={appearance?.tenure}
@@ -2864,6 +2869,8 @@ function StreamPulseHeader({
       ) : null}
       {top ? <TopSlotHost {...top} chat={chat} spike={spike} /> : null}
     </header>
+    {news.card}
+    </>
   )
 }
 
@@ -3230,7 +3237,6 @@ const retryText = ([seconds]: [number, number]) => {
   const [before, after] = t('Trying again in {seconds} s').split('{seconds}')
   return seconds ? <>{before}<b>{seconds}</b>{after}</> : t('Trying now…')
 }
-const clockTime = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 
 /** The header's channel link, only when the channel has a page to open. */
 function channelLink(name: string, href: string | null): { name: string; href: string } | undefined {

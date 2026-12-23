@@ -22,7 +22,7 @@ import {
   permissionAllowlistForTarget,
   readExportedBooleanFlag,
 } from './extension-permission-allowlists.mjs'
-import { isStoreTarget, loadManifestForTarget, resolveExtensionTarget } from './extension-target.mjs'
+import { isStoreTarget, loadManifestForTarget, resolveExtensionTarget, usesIdentity } from './extension-target.mjs'
 import { REMOTE_CODE_SCAN_NOTE } from './remote-code-scan.mjs'
 import { isBinaryAssetPath, scanArchiveEntryBytes } from './archive-byte-scan.mjs'
 import {
@@ -156,6 +156,7 @@ function validateManifest(manifest, target) {
   }
 
   const allow = permissionAllowlistForTarget(target)
+  if (!usesIdentity(target)) allow.permissions = allow.permissions.filter(p => p !== 'identity')
   for (const err of assertExactStringList(manifest.permissions ?? [], allow.permissions, 'permissions')) {
     fail(err)
   }
@@ -204,7 +205,7 @@ function validateManifest(manifest, target) {
           'EXTENSION_ANALYTICS_INGEST_ENABLED',
         )
         const diagnosticsEnabled = readExportedBooleanFlag(
-          readFileSync(join(root, 'src/shared/diagnosticsConsent.ts'), 'utf8'),
+          readFileSync(join(root, 'src/shared/diagnosticsBuild.ts'), 'utf8'),
           'EXTENSION_DIAGNOSTICS_INGEST_ENABLED',
         )
         const errors = firefoxDataCollectionErrors(

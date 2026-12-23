@@ -6,7 +6,12 @@ import {
 } from './firefoxDataConsent.ts'
 
 export const ANALYTICS_CONSENT_STORAGE = 'pulse-analytics-consent-v1'
-export const ANALYTICS_CONSENT_SCHEMA_VERSION = 1 as const
+/**
+ * 2 from 0.3.1. Versions 0.1.2 and 0.1.3 showed this switch while sending was
+ * off, so a version 1 record reads as off and everyone chooses again under the
+ * 0.3.1 wording.
+ */
+export const ANALYTICS_CONSENT_SCHEMA_VERSION = 2 as const
 
 export type AnalyticsConsentRecord = {
   schemaVersion: typeof ANALYTICS_CONSENT_SCHEMA_VERSION
@@ -20,7 +25,8 @@ let consentGeneration = 0
 let changeTail: Promise<void> = Promise.resolve()
 let requestedChangeGeneration = 0
 const withdrawalListeners = new Set<() => void>()
-const ANALYTICS_GRANT_TICKETS_STORAGE = 'pulse-analytics-grant-tickets'
+// Tickets issued before the version 2 record can't grant it.
+const ANALYTICS_GRANT_TICKETS_STORAGE = 'pulse-analytics-grant-tickets-v2'
 const MAX_PENDING_GRANT_TICKETS = 64
 type ConsentReadStorage = { get(key: string): Promise<Record<string, unknown>> }
 type ConsentWriteStorage = {

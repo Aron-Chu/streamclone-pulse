@@ -5,7 +5,7 @@ import { closeExtensionContext, launchExtensionContext, seedExtensionStorage, ty
 import { installMockApi, type ApiScenario, type MockApiController } from '../../helpers/mockApi.ts'
 import { installTwitchFixtures, type TwitchFixtureKind } from '../../helpers/mockTwitch.ts'
 
-export const OUT = 'C:/Users/Aron/streampulse-sdlc/artifacts/extension-polish-audit-20261126/layout'
+export const OUT = process.env.AUDIT_OUT?.trim() || path.resolve('test-results/audit/layout')
 const BLOCKED_FILE = path.join(OUT, 'blocked-urls.json')
 const blocked = new Set<string>(fs.existsSync(BLOCKED_FILE) ? JSON.parse(fs.readFileSync(BLOCKED_FILE, 'utf8')) : [])
 

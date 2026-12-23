@@ -1,4 +1,5 @@
 ﻿import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
+import { SiteLanguageSuggestion } from '../../ui/components/SiteLanguageSuggestion'
 import { Link } from 'react-router-dom'
 import { ArrowRight, LineChart } from 'lucide-react'
 import '../../ui/tokens.css'
@@ -9,7 +10,7 @@ import { usePublicHubData } from '../../hooks/usePublicHubData'
 import { HeroBackdrop } from '../../ui/components/landing/HeroBackdrop'
 import { EmoteTicker } from '../../ui/components/landing/EmoteTicker'
 import { buildEmoteTicker, buildMoverTicker } from '../../ui/components/landing/landingData'
-import { InstallCta } from '../../ui/components/InstallCta'
+import { DesktopInstallLinks, InstallCta } from '../../ui/components/InstallCta'
 import { SiteHeader, SiteHeaderStepBack } from '../../ui/components/SiteHeader'
 import { SiteFooter } from '../../ui/components/SiteFooter'
 import { StreamerChatStats } from '../../ui/components/StreamerChatStats'
@@ -224,7 +225,7 @@ function Hero({
             <ArrowRight size={16} aria-hidden="true" />
           </Link>
         </div>
-        <p className="sl-hero__desk">Desktop extension for Chrome, Edge and Firefox</p>
+        <DesktopInstallLinks>{(chrome, edge, firefox) => <>Desktop extension for {chrome}, {edge} and {firefox}</>}</DesktopInstallLinks>
         {/* ★ A1: the way down to the demo, which it starts from the top */}
         <LandingScrollCue />
       </div>
@@ -295,6 +296,7 @@ export default function Landing() {
       <div className="sp-landing">
         {!replayHome && <HeroBackdrop data={data} />}
         <LandingHeader heroButtons={heroButtons} live={live} games={searchGames} emotes={searchEmotes} />
+        <SiteLanguageSuggestion />
         <main id="landing-main" tabIndex={-1} className="sl-main" ref={mainRef}>
           <Hero live={live} games={searchGames} emotes={searchEmotes} emoteItems={emoteItems} moverItems={moverItems} />
 
@@ -302,10 +304,11 @@ export default function Landing() {
           {!replayHome && <section data-nosnippet="" id="demo" className="sl-section" aria-labelledby="demo-title" tabIndex={-1}>
             <div className="sl-container">
               <div className="sl-section-head" data-reveal>
-                <h2 id="demo-title">See it beside Twitch chat</h2>
+                <h2 id="demo-title">How do I see chat activity while watching Twitch?</h2>
+                <p>On a tracked channel, select Pulse beside Chat. Point to a minute to compare messages, emote uses and viewers. <Link to="/guides/find-twitch-moments#data-details">How to read the chart</Link></p>
                 <span className="sl-sample-label">Sample data · interactive demonstration</span>
                 <p>
-                  The extension panel on a made-up stream. These numbers illustrate the interface; they are not a live broadcast.
+                  Chat spikes at 1:37:00 in this sample replay. Try jumping back to see what happened. <Link to="/guides/find-twitch-moments#review-moment">Find highlights in a Twitch VOD</Link>.
                 </p>
               </div>
               <DeferredDemo><LandingBesideChat /></DeferredDemo>
@@ -326,7 +329,6 @@ export default function Landing() {
               </div>
             </div>
           </section>
-          {/* ★ B, smaller (board timestamp-home-link, 12-10): the translated homes' Guides section, without its intro line */}
           <section className="sl-section" aria-labelledby="guides-title">
             <div className="sl-container">
               <div className="sl-section-head" data-reveal>

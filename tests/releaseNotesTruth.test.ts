@@ -114,8 +114,8 @@ describe('changelog labels', () => {
     expect(releaseLifecycleLabel({ status: 'released' }, false)).toBeNull()
     expect(releaseLifecycleLabel({ status: 'unreleased' }, false)).toBe('Not published')
     expect(releaseLifecycleLabel({ status: 'unreleased' }, true)).toBe('Installed')
-    // The current candidate and the original private preview are unpublished.
-    expect(releases.filter(release => release.status !== 'released').map(release => release.version)).toEqual(['0.3.1', '0.1.0'])
+    // Only the original private preview remains unpublished.
+    expect(releases.filter(release => release.status !== 'released').map(release => release.version)).toEqual(['0.1.0'])
   })
 
   it('hides other unpublished builds in store builds, but never the one installed', () => {
@@ -159,7 +159,7 @@ describe('0.2.8 Firefox release notes', () => {
     const rendered = renderToStaticMarkup(createElement(ChangelogCard, { variant: 'history', startCollapsed: true }))
     const document = new JSDOM(rendered).window.document
     expect([...document.querySelectorAll('.pulse-changelog-release .pulse-changelog-version')].map(node => node.textContent))
-      .toEqual(['v0.3.1', 'v0.3.0', 'v0.2.8', 'v0.2.7', 'v0.2.6', 'v0.2.1', 'v0.1.1', 'v0.1.0'])
+      .toEqual(['v0.3.3', 'v0.3.2', 'v0.3.1', 'v0.3.0', 'v0.2.8', 'v0.2.7', 'v0.2.6', 'v0.2.1', 'v0.1.1', 'v0.1.0'])
     expect(document.querySelector('.pulse-changelog-lifecycle')?.textContent).toBe('Installed')
     const whatsNew = renderToStaticMarkup(createElement(WhatsNewCard, { onSeeAll: () => {} }))
     expect(new JSDOM(whatsNew).window.document.querySelector('[data-whatsnew] .pulse-changelog-version')).toBeNull()
@@ -168,27 +168,34 @@ describe('0.2.8 Firefox release notes', () => {
   })
 })
 
-describe('0.3.1 local candidate', () => {
+describe('0.3.3 release notes', () => {
   it('matches every browser target and root package, including the locked workspace root', () => {
     const read = (path: string) => JSON.parse(readFileSync(path, 'utf8'))
-    expect(releaseNotes.currentVersion).toBe('0.3.1')
+    expect(releaseNotes.currentVersion).toBe('0.3.3')
     for (const path of ['manifest.json', 'manifests/cws.json', 'manifests/edge.json', 'manifests/firefox.json', 'manifests/development.json', 'package.json', 'package-lock.json']) {
       expect(read(path).version, path).toBe(releaseNotes.currentVersion)
     }
     expect(read('package-lock.json').packages[''].version).toBe(releaseNotes.currentVersion)
   })
 
-  it('allows a local preview but refuses a store upload until a release date is approved', () => {
+  it('accepts the dated release and still rejects an undated draft', () => {
     const version = releaseNotes.currentVersion
-    expect(entry(version)).toMatchObject({ status: 'unreleased', releasedAt: null })
+    expect(entry('0.3.2')).toMatchObject({ status: 'released', releasedAt: '2026-12-21' })
+    expect(entry(version)).toMatchObject({ status: 'released', releasedAt: '2026-12-23' })
+    expect(entry('0.3.1')).toMatchObject({ status: 'released', releasedAt: '2026-12-16' })
+    expect(entry('0.3.1').new!.join(' ')).toContain('14 days')
     expect(selectExtensionReleasePreview(releaseNotes).version).toBe(version)
     expect(evaluateReleaseNotesGate({ notes: releaseNotes, version, storeTarget: false }).failures).toEqual([])
-    const store = evaluateReleaseNotesGate({ notes: releaseNotes, version, storeTarget: true })
-    expect(store.failures).toEqual([expect.stringContaining('status="unreleased"')])
+    expect(evaluateReleaseNotesGate({ notes: releaseNotes, version, storeTarget: true }))
+      .toMatchObject({ failures: [], uploadable: true, publishable: true })
+    const draft = { ...releaseNotes, releases: releases.map(r => r.version === version
+      ? { ...r, status: 'unreleased' as const, releasedAt: null } : r) }
+    const store = evaluateReleaseNotesGate({ notes: draft, version, storeTarget: true })
+    expect(store.failures.length).toBeGreaterThan(0)
     expect(store.uploadable).toBe(false)
     expect(store.publishable).toBe(false)
     expect(visibleReleases(releases, version, true).map(release => release.version)).toEqual([
-      '0.3.1', '0.3.0', '0.2.8', '0.2.7', '0.2.6', '0.2.1', '0.1.1',
+      '0.3.3', '0.3.2', '0.3.1', '0.3.0', '0.2.8', '0.2.7', '0.2.6', '0.2.1', '0.1.1',
     ])
   })
 })
@@ -204,7 +211,7 @@ describe('0.3.0 release notes', () => {
   })
 
   it('keeps the shipped history as it was', () => {
-    expect(releases.map(release => release.version)).toEqual(['0.3.1', '0.3.0', '0.2.8', '0.2.7', '0.2.6', '0.2.1', '0.1.1', '0.1.0'])
+    expect(releases.map(release => release.version)).toEqual(['0.3.3', '0.3.2', '0.3.1', '0.3.0', '0.2.8', '0.2.7', '0.2.6', '0.2.1', '0.1.1', '0.1.0'])
     expect(entry('0.2.8').title).toBe('Firefox desktop compatibility')
   })
 

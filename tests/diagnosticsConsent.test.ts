@@ -1,8 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+// Exercise the opted-in path in isolation while release diagnostics stay disabled.
+vi.mock('../src/shared/diagnosticsBuild.ts', () => ({ EXTENSION_DIAGNOSTICS_INGEST_ENABLED: true }))
+
 import {
   DIAGNOSTICS_CONSENT_SCHEMA_VERSION,
   DIAGNOSTICS_CONSENT_STORAGE,
+  DIAGNOSTICS_REPORT_SCHEMA_VERSION,
   EXTENSION_DIAGNOSTICS_INGEST_ENABLED,
+  diagnosticsOffered,
   isDiagnosticsConsentEnabled,
   parseDiagnosticsConsent,
   sanitizeDiagnosticsFrames,
@@ -45,6 +50,13 @@ describe('diagnosticsConsent versioning', () => {
     expect(parseDiagnosticsConsent(undefined)).toBeNull()
     expect(parseDiagnosticsConsent({ schemaVersion: 99, enabled: true, updatedAt: 1 })).toBeNull()
     expect(parseDiagnosticsConsent({ schemaVersion: 1, enabled: 'yes', updatedAt: 1 })).toBeNull()
+    expect(await isDiagnosticsConsentEnabled(local)).toBe(false)
+  })
+
+  it('reads a version 1 record from 0.1.2 or 0.1.3 as off, so the user chooses again', async () => {
+    expect(DIAGNOSTICS_CONSENT_SCHEMA_VERSION).toBe(2)
+    store.set(DIAGNOSTICS_CONSENT_STORAGE, { schemaVersion: 1, enabled: true, updatedAt: 1 })
+    expect(parseDiagnosticsConsent(store.get(DIAGNOSTICS_CONSENT_STORAGE))).toBeNull()
     expect(await isDiagnosticsConsentEnabled(local)).toBe(false)
   })
 
@@ -284,16 +296,46 @@ describe('error classification + zero transmission while disabled', () => {
     expect(classifyDiagnosticsError(new TypeError('Failed to fetch'))).toBe('type_error')
   })
 
-  it('emits nothing while EXTENSION_DIAGNOSTICS_INGEST_ENABLED is false', async () => {
-    expect(EXTENSION_DIAGNOSTICS_INGEST_ENABLED).toBe(false)
+  it('offers crash reports on Chrome and Edge builds, not Firefox', () => {
+    expect(EXTENSION_DIAGNOSTICS_INGEST_ENABLED).toBe(true)
+    expect(diagnosticsOffered('cws')).toBe(true)
+    expect(diagnosticsOffered('edge')).toBe(true)
+    expect(diagnosticsOffered('firefox')).toBe(false)
+  })
+
+  it('hands the worker enums and sanitized frames only; the worker reads the opt-in', async () => {
     const send = vi.fn(async () => ({ ok: true }))
     await emitExtensionDiagnostic({
       feature: 'overlay',
       event: 'uncaught_error',
-      error: 'unknown',
-      frames: [{ bundle: 'content/twitch.js', line: 1, column: 1 }],
+      err: new TypeError('user@example.com https://twitch.tv/xqc'),
+      frames: [
+        { bundle: 'content/twitch.js', line: 1, column: 1, message: 'secret' },
+        { bundle: 'https://evil.example/x.js', line: 2, column: 2 },
+      ],
       send,
     })
-    expect(send).not.toHaveBeenCalled()
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(send).toHaveBeenCalledWith({
+      type: 'REPORT_EXTENSION_DIAGNOSTIC',
+      feature: 'overlay',
+      event: 'uncaught_error',
+      error: 'type_error',
+      frames: [{ bundle: 'content/twitch.js', line: 1, column: 1 }],
+    })
+  })
+
+  it('keeps the report at the version the StreamPulse API accepts', () => {
+    expect(DIAGNOSTICS_REPORT_SCHEMA_VERSION).toBe(1)
+    const payload = buildTrustedDiagnosticPayload({
+      feature: 'overlay',
+      event: 'render_error',
+      error: 'unknown',
+      frames: [],
+      surface: 'content',
+      build: { release: 'streamclone-pulse@0.3.1', manifest_version: 3, target: 'cws' },
+    })
+    expect(payload.schema_version).toBe(1)
+    expect(sanitizeExtensionDiagnosticReport(payload)).toEqual(payload)
   })
 })

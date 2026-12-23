@@ -1,4 +1,6 @@
 import { act, fireEvent, render, screen, cleanup } from '@testing-library/react'
+import { hydrateRoot, type Root } from 'react-dom/client'
+import { renderToString } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AnalyticsPreferences } from '../src/ui/components/AnalyticsPreferences'
@@ -101,6 +103,40 @@ describe('voluntary public website analytics preferences', () => {
     expect(analytics.subscribers.size).toBe(0)
   })
 
+  it.each([
+    { name: 'a privacy signal', preference: 'allowed', blocked: true, configured: true, status: 'Analytics are off because your browser asks websites not to track.' },
+    { name: 'a configured build', preference: 'unset', blocked: false, configured: true, status: 'Anonymous website analytics are off.' },
+    { name: 'a saved opt-in', preference: 'allowed', blocked: false, configured: true, status: 'Anonymous website analytics are on. You can turn them off at any time.' },
+  ] as const)('hydrates the prerendered footer without a mismatch, then shows $name', async ({ preference, blocked, configured, status }) => {
+    // The prerender runs without a browser: no saved choice, no privacy signal, no beacon, no token.
+    analytics.blocked = false
+    analytics.configured = false
+    const served = renderToString(<AnalyticsPreferences />)
+    expect(served).toContain('Optional website analytics are currently unavailable and off.')
+
+    analytics.preference = preference
+    analytics.blocked = blocked
+    analytics.configured = configured
+    const container = document.createElement('div')
+    container.innerHTML = served
+    document.body.append(container)
+    const servedStatus = container.querySelector('[role="status"]')
+    const recoverable: unknown[] = []
+    let root: Root | undefined
+    try {
+      await act(async () => {
+        root = hydrateRoot(container, <AnalyticsPreferences />, { onRecoverableError: error => { recoverable.push(error) } })
+      })
+
+      expect(recoverable).toEqual([])
+      expect(container.querySelector('[role="status"]')).toBe(servedStatus)
+      expect(servedStatus?.textContent).toBe(status)
+    } finally {
+      act(() => root?.unmount())
+      container.remove()
+    }
+  })
+
   it('closes on Escape and returns keyboard focus to the disclosure control', () => {
     render(<AnalyticsPreferences />)
     const summary = screen.getByText('Analytics preferences')
@@ -118,7 +154,7 @@ describe('website analytics privacy disclosure', () => {
   it('discloses voluntary US processing, event limits, withdrawal limits and separate extension plans', () => {
     render(<MemoryRouter><Privacy /></MemoryRouter>)
     const policy = screen.getByTestId('privacy-policy').textContent ?? ''
-    expect(policy).toContain('Last updated: December 11, 2026')
+    expect(policy).toContain('Last updated: December 15, 2026')
     expect(policy).toContain('never your entered link, timestamp or generated URL')
     expect(policy).toContain('Only submitting includes the fixed Yes or Not yet answer')
     expect(policy).toContain('no person profile, persistent survey history or free-text answer is created')
@@ -128,12 +164,15 @@ describe('website analytics privacy disclosure', () => {
     expect(policy).toContain('your IP address is visible during transmission')
     expect(policy).toContain('not to retain the IP address or collect GeoIP')
     expect(policy).toContain('cannot recall events already transmitted')
-    expect(policy).toContain('six-calendar-month event retention window')
-    expect(policy).toMatch(/permanently\s+deleted at the following monthly cleanup/)
+    expect(policy).toContain('event retention period is six months')
+    expect(policy).toContain('monthly batches')
+    expect(policy).toContain('up to about two additional months')
+    expect(policy).toContain('about two weeks after deletion')
     expect(policy).toContain('not an exact 180-day deletion deadline')
     expect(policy).toContain('Selected public summaries count only as a channel summary or stream recap category, without identifying the channel or stream')
     expect(policy).toContain('Account pages, dashboard activity and other channel or stream pages are excluded')
-    expect(policy).toContain('Product-analytics ingest is not active. The extension does not embed a Sentry or PostHog SDK')
+    expect(policy).toContain('The extension does not embed a Sentry or PostHog SDK')
+    expect(policy).not.toContain('Product-analytics ingest is not active')
     expect(policy).not.toContain('nothing optional to consent to')
     expect(screen.getByText('Analytics preferences', { selector: 'summary' })).toBeTruthy()
   })

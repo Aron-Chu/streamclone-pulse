@@ -3,14 +3,27 @@ import { DEFAULT_INSTALL_STORE, INSTALL_STORE_NAMES, detectInstallStore, install
 import { storeLinkPageForPath } from '../../lib/publicSiteConfig'
 import { capturePublicCta } from '../../lib/productAnalytics'
 import { useSiteChrome } from '../../lib/siteChrome'
+import { useBrowserReady } from '../hooks/useBrowserReady'
+
+// Keep each locale's punctuation and word order around real links, including in the prerender.
+export function DesktopInstallLinks({ children, className = 'sl-hero__desk' }: {
+  className?: string
+  children: (chrome: ReactNode, edge: ReactNode, firefox: ReactNode) => ReactNode
+}) {
+  return <p className={className}>{children(
+    <InstallCta store="chrome" label="name" data-cta="chrome-install-link" />,
+    <InstallCta store="edge" label="name" data-cta="edge-install-link" />,
+    <InstallCta store="firefox" label="name" data-cta="firefox-install-link" />,
+  )}</p>
+}
 
 export type InstallCtaProps = {
   className?: string
-  /** "long": Add StreamPulse to Chrome; "short": Add to Chrome. */
-  label?: 'long' | 'short'
+  /** "long": Add StreamPulse to Chrome; "short": Add to Chrome; "name": Chrome in a sentence. */
+  label?: 'long' | 'short' | 'name'
   /** "mark" draws the store's browser mark before the label. */
   icon?: 'mark' | ReactNode
-  /** A fixed store, for the install guide's per-browser list. Otherwise the visitor's browser picks it. */
+  /** A fixed store, for per-browser links. Otherwise the visitor's browser picks it. */
   store?: InstallStore
   /** Extra class for layout tests (nav vs hero vs analytics). */
   'data-cta'?: string
@@ -35,13 +48,16 @@ export function InstallCta({
     if (!fixedStore) setDetected(detectInstallStore())
   }, [fixedStore])
   const store = fixedStore ?? detected
-  const page = typeof window === 'undefined' ? 'home' : storeLinkPageForPath(window.location.pathname)
+  // The prerender writes 'home' for every page; a hydrated page keeps that until React has taken over.
+  const browserReady = useBrowserReady()
+  const page = browserReady ? storeLinkPageForPath(window.location.pathname) : 'home'
   const href = installStoreUrl(store, page)
   const name = INSTALL_STORE_NAMES[store]
   return (
     <a
       className={className}
       href={href}
+      aria-label={label === 'name' ? chrome.installLong(name) : undefined}
       target="_blank"
       rel="noopener noreferrer"
       data-cta={dataCta}
@@ -51,7 +67,7 @@ export function InstallCta({
       onClick={() => capturePublicCta('install_extension')}
     >
       {icon === 'mark' ? <span className={`${store}-mark`} aria-hidden="true" /> : icon}
-      <span className="install-cta__label">{label === 'short' ? chrome.installShort(name) : chrome.installLong(name)}</span>
+      <span className="install-cta__label">{label === 'name' ? name : label === 'short' ? chrome.installShort(name) : chrome.installLong(name)}</span>
     </a>
   )
 }

@@ -28,9 +28,9 @@ export interface TimestampBuilderCopy {
 export const ENGLISH_TIMESTAMP_BUILDER_COPY: TimestampBuilderCopy = {
   sectionLabel: 'Timestamp link builder',
   videoLabel: 'Twitch VOD link or video ID',
-  videoHelp: 'Use the replay’s /videos/ link, not a channel or clip URL.',
+  videoHelp: 'Use a /videos/ link or the number at the end of it.',
   timeLabel: 'Start time',
-  timeHelp: 'Use h:mm:ss, m:ss, whole seconds, or 1h23m45s. Leave blank to use the link’s existing timestamp. Enter 0 to start at the beginning.',
+  timeHelp: 'Enter 1:23:45, 23:45, 1h23m45s or whole seconds. Leave blank to keep an existing timestamp.',
   submit: 'Build timestamp link',
   resultLabel: 'Your timestamp link',
   resultTitle: time => `Your link starts at ${time}`,
@@ -39,7 +39,7 @@ export const ENGLISH_TIMESTAMP_BUILDER_COPY: TimestampBuilderCopy = {
   open: 'Open on Twitch',
   copied: 'Link copied.',
   copyFailed: 'Copy is unavailable here. The link is selected; copy it with your browser or keyboard.',
-  resultNote: 'A correctly formatted link can still point to a deleted, unpublished, subscriber-only, or shorter video. Open it on Twitch to verify it before sharing.',
+  resultNote: 'Before sharing, open the link on Twitch to check the scene and who can watch it.',
 }
 
 /**
@@ -61,12 +61,12 @@ export function TimestampLinkBuilder({ copy: words = ENGLISH_TIMESTAMP_BUILDER_C
   const copyButton = useRef<HTMLButtonElement>(null)
   const videoInput = useRef<HTMLInputElement>(null)
   const timeInput = useRef<HTMLInputElement>(null)
-  const output = useRef<HTMLInputElement>(null)
+  const output = useRef<HTMLTextAreaElement>(null)
   const copyGeneration = useRef(0)
   // Wait for React to mount the output or its error description before moving focus.
   useEffect(() => {
     if (!exact) return
-    const field = exact.ok ? output.current : exact.field === 'video' ? videoInput.current : timeInput.current
+    const field = exact.ok ? copyButton.current : exact.field === 'video' ? videoInput.current : timeInput.current
     field?.focus({ preventScroll: true })
     field?.scrollIntoView?.({ block: 'center', behavior: 'instant' })
   }, [exact])
@@ -105,7 +105,7 @@ export function TimestampLinkBuilder({ copy: words = ENGLISH_TIMESTAMP_BUILDER_C
           aria-invalid={result?.ok === false && result.field === 'time'} aria-describedby={`vod-time-help${result?.ok === false && result.field === 'time' ? ' timestamp-error' : ''}`} />
         <p id="vod-time-help">{words.timeHelp}</p></div>
       {result?.ok === false ? <p id="timestamp-error" role="alert" className="timestamp-form__error">{(result.field === 'video' ? words.videoError : words.timeError) ?? result.message}</p> : null}
-      <button type="submit" className="btn btn-primary">{words.submit}</button>
+      <button type="submit" className={result?.ok ? 'btn btn-secondary' : 'btn btn-primary'}>{words.submit}</button>
     </form>
     {result?.ok ? <section className="timestamp-result" aria-label={words.resultLabel} aria-live="polite">
       <h2>{words.resultTitle(result.displayTime)}</h2>
@@ -116,8 +116,8 @@ export function TimestampLinkBuilder({ copy: words = ENGLISH_TIMESTAMP_BUILDER_C
           setContext(!context)
         }}>{context ? 'Use original time (' + exact.displayTime + ')' : exact.seconds < 10 ? 'Include the start of the video' : 'Start 10 seconds earlier'}</button>}
       <label htmlFor="timestamp-result">{words.outputLabel}</label>
-      <input ref={output} id="timestamp-result" readOnly value={result.url} onFocus={event => event.currentTarget.select()} />
-      <div className="public-document__actions"><button ref={copyButton} type="button" className="btn btn-secondary" onClick={copy}>{words.copy}</button>
+      <textarea ref={output} id="timestamp-result" rows={3} readOnly spellCheck={false} value={result.url} onFocus={event => event.currentTarget.select()} />
+      <div className="public-document__actions"><button ref={copyButton} type="button" className="btn btn-primary" onClick={copy}>{words.copy}</button>
         <a className="btn btn-secondary" href={result.url} target="_blank" rel="noopener noreferrer">{words.open}</a></div>
       {words === ENGLISH_TIMESTAMP_BUILDER_COPY &&
         <button type="button" className="btn btn-secondary" disabled={reel.includes(result.url) || reel.length >= 12}

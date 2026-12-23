@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react'
 import { sentryVitePlugin } from '@sentry/vite-plugin'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { gzipSync } from 'node:zlib'
 import { rewriteReactRouterLocalhostPlugin } from './src/plugins/rewriteReactRouterLocalhost'
 import { assertBuildOnlyAuditRuntimeBoundary } from '../scripts/ci-portal-npm-audit-disposition.mjs'
 import { sentrySourceMapGatePlugin } from './scripts/check-sentry-debug-ids.mjs'
@@ -35,27 +36,59 @@ function publicEntryBoundaryPlugin(): Plugin {
       assertBuildOnlyAuditRuntimeBoundary(bundle)
       const visited = new Set<string>()
       const forbidden = new Set<string>()
+      const reviewedStatsInEntry = new Set<string>()
       const visit = (fileName: string, into = visited) => {
         if (into.has(fileName)) return
         into.add(fileName)
         const chunk = bundle[fileName]
         if (!chunk || chunk.type !== 'chunk') return
         for (const id of Object.keys(chunk.modules)) {
-          if (/\/packages\/(?:analytics-console|pulse-charts)\//.test(id.replaceAll('\\', '/'))) forbidden.add(id)
+          const norm = id.replaceAll('\\', '/')
+          if (/\/packages\/(?:analytics-console|pulse-charts)\//.test(norm)) forbidden.add(id)
+          if (/\/src\/generated\/reviewed-channel-stats(?:\/|\.json$)/.test(norm)) reviewedStatsInEntry.add(id)
         }
         for (const dependency of chunk.imports) visit(dependency, into)
       }
       for (const chunk of Object.values(bundle)) if (chunk.type === 'chunk' && chunk.isEntry) visit(chunk.fileName)
       // The help and legal pages load on demand; their chunks stay free of analytics UI too.
       const publicPages = new Set<string>()
+      // The homepage loads its background separately. Audit its imports too,
+      // without allowing that extra code on other public routes.
+      const landingBackdrop = new Set<string>()
       for (const chunk of Object.values(bundle)) {
-        if (chunk.type === 'chunk' && chunk.isDynamicEntry && /\/src\/routes\/public\/[^/]+\.tsx$/.test((chunk.facadeModuleId ?? '').replaceAll('\\', '/'))) visit(chunk.fileName, publicPages)
+        if (chunk.type !== 'chunk' || !chunk.isDynamicEntry) continue
+        const source = (chunk.facadeModuleId ?? '').replaceAll('\\', '/')
+        if (/\/src\/routes\/public\/[^/]+\.tsx$/.test(source)) visit(chunk.fileName, publicPages)
+        if (source.endsWith('/src/ui/components/landing/heroBackdrop/engine.ts')) visit(chunk.fileName, landingBackdrop)
+      }
+      // A static import can eliminate the dynamic entry entirely. Check the
+      // emitted modules before removing shared dependencies from the budget.
+      for (const name of new Set([...visited, ...publicPages])) {
+        const chunk = bundle[name]
+        if (chunk?.type === 'chunk' && Object.keys(chunk.modules).some(id =>
+          id.replaceAll('\\', '/').endsWith('/src/ui/components/landing/heroBackdrop/engine.ts'))) {
+          this.error(`Homepage backdrop engine in shared public JavaScript: ${name}`)
+        }
       }
       if (forbidden.size) this.error(`Public entry or page imports analytics UI:\n${[...forbidden].join('\n')}`)
+      if (reviewedStatsInEntry.size) this.error(`Public entry or page eagerly imports reviewed-channel-stats:\n${[...reviewedStatsInEntry].join('\n')}`)
+      const staticJs = [...visited].filter(name => name.endsWith('.js')).sort()
+      const entryJavaScriptBytes = staticJs.reduce((sum, name) => {
+        const chunk = bundle[name]
+        return sum + (chunk && chunk.type === 'chunk' ? Buffer.byteLength(chunk.code, 'utf8') : 0)
+      }, 0)
+      const entryJavaScriptGzipBytes = staticJs.reduce((sum, name) => {
+        const chunk = bundle[name]
+        return sum + (chunk && chunk.type === 'chunk' ? gzipSync(Buffer.from(chunk.code, 'utf8'), { level: 9 }).length : 0)
+      }, 0)
       this.emitFile({ type: 'asset', fileName: 'public-entry-budget.json', source: JSON.stringify({
-        staticJavaScript: [...visited].filter(name => name.endsWith('.js')).sort(),
+        staticJavaScript: staticJs,
         publicPageJavaScript: [...publicPages].filter(name => name.endsWith('.js') && !visited.has(name)).sort(),
+        landingBackdropJavaScript: [...landingBackdrop].filter(name => name.endsWith('.js') && !visited.has(name) && !publicPages.has(name)).sort(),
         analyticsUiModules: [...forbidden],
+        reviewedChannelStatsInEntry: [...reviewedStatsInEntry],
+        entryJavaScriptBytes,
+        entryJavaScriptGzipBytes,
       }, null, 2) })
     },
   }
@@ -205,6 +238,11 @@ export default defineConfig({
           // Match inside the checkout only: a checkout folder such as
           // "analytics-d3-20261013" must not send every module to vendor-charts.
           const rel = repoRelativeId(id)
+          // Group modules already loaded at startup so tiny shared files don't each
+          // carry a separate production release marker and debug ID.
+          if (/^\/streampulse-web\/src\/lib\/(channelRoute|routeScroll|portalTimeouts|twitchSignInFlag|pageMetadata|apiClient|auth|accountRestore)\.ts$/.test(rel)) return 'portal-core'
+          if (/^\/node_modules\/(react|react-dom|scheduler)\//.test(rel)
+            || /^\/node_modules\/lucide-react\/dist\/esm\/(createLucideIcon|icons\/(check|x|arrow-right|chevron-down))\.mjs$/.test(rel)) return 'react-core'
           if (!rel.includes('node_modules') && !rel.includes('packages/')) return
           // Let the bundler split analytics at the route boundary. Assigning all
           // console modules to one manual chunk pulled lazy UI into public entry.

@@ -1072,6 +1072,10 @@ export function shouldScheduleChatGeometryFromMutations(
 
     const type = mutation.type ?? 'childList'
     const inMessageList = matchesAnySelectorAncestry(element, CHAT_MESSAGE_LIST_IGNORE_SELECTORS)
+    // Child churn inside the live log is intentionally ignored, including
+    // ordinary message nodes and their emote/image subtrees. Settled first:
+    // it is every chat line, and needs none of the walks below.
+    if (type !== 'attributes' && inMessageList) return false
     const transientElement = matchesAnySelectorAncestry(element, CHAT_TRANSIENT_CHROME_SELECTORS)
 
     if (type === 'attributes') {
@@ -1095,10 +1099,6 @@ export function shouldScheduleChatGeometryFromMutations(
     if (transientElement || allMutationNodesMatch(nodes, CHAT_TRANSIENT_CHROME_SELECTORS)) {
       return false
     }
-
-    // Child churn inside the live log is intentionally ignored, including
-    // ordinary message nodes and their emote/image subtrees.
-    if (inMessageList) return false
 
     if (
       matchesAnySelector(element, CHAT_COLUMN_SELECTORS)

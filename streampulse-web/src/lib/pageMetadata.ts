@@ -138,8 +138,8 @@ function resolveBasePageMetadata(pathname: string): PageMetadata {
     case '/analytics/streams':
     case '/atlas':
       return {
-        title: 'Live Twitch Chat Stats & Top Emotes — StreamPulse',
-        description: 'Live Twitch chat stats for the channels StreamPulse tracks: chat per minute, top Twitch and 7TV emotes, and the reaction moments when chat jumps.',
+        title: 'Twitch Chat Analytics: Live Stats & Top Emotes | StreamPulse',
+        description: 'Search tracked Twitch channels to compare messages per minute, see top Twitch and 7TV emotes, and find the moments that sparked a reaction.',
         canonicalPath: '/analytics',
         robots: 'index,follow',
       }
@@ -184,7 +184,7 @@ function resolveBasePageMetadata(pathname: string): PageMetadata {
     case '/discord':
       return { title: 'Discord — StreamPulse', description: 'Join the public StreamPulse community on Discord.', canonicalPath: normalizedPath, robots: 'noindex,nofollow' }
     case '/changelog':
-      return { title: 'Release Notes — StreamPulse', description: 'What changed in each released version of the StreamPulse browser extension, newest first, with new features, fixes and known limitations.', canonicalPath: normalizedPath, robots: 'index,follow' }
+      return { title: 'Changelog — StreamPulse', description: 'What changed in each released version of the StreamPulse browser extension, newest first, with new features, fixes and known limitations.', canonicalPath: normalizedPath, robots: 'index,follow' }
     case '/brainchat':
       return { title: 'BrainChat — StreamPulse', description: 'BrainChat reads Twitch chat around a moment and says what it was about. Coming later.', canonicalPath: normalizedPath, robots: 'noindex,nofollow' }
     default: {
@@ -233,7 +233,11 @@ function resolveBasePageMetadata(pathname: string): PageMetadata {
 
 export function resolvePageMetadata(pathname: string, search = ''): PageMetadata {
   const metadata = resolveBasePageMetadata(pathname)
-  return new URLSearchParams(search).get('figma') === '1'
+  const params = new URLSearchParams(search)
+  const latestChannel = params.get('view') === 'latest' &&
+    /^\/analytics\/[^/]+$/.test(metadata.canonicalPath) &&
+    Object.prototype.hasOwnProperty.call(reviewedRecapMetadata, metadata.canonicalPath)
+  return latestChannel || params.get('figma') === '1'
     ? { ...metadata, robots: 'noindex,nofollow' }
     : metadata
 }

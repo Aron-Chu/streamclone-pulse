@@ -2,7 +2,11 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+// Exercise the opted-in path in isolation while release diagnostics stay disabled.
+vi.mock('../src/shared/diagnosticsBuild.ts', () => ({ EXTENSION_DIAGNOSTICS_INGEST_ENABLED: true }))
+
 import { described, PageRows, switchNamed } from './helpers/pageRows.tsx'
+import { DIAGNOSTICS_CONSENT_STORAGE } from '../src/shared/diagnosticsConsent.ts'
 
 vi.mock('../src/shared/extensionAnalytics.ts', async importOriginal => ({
   ...(await importOriginal<typeof import('../src/shared/extensionAnalytics.ts')>()),
@@ -18,7 +22,7 @@ describe('analytics consent in open settings', () => {
   let listeners: Set<(changes: Record<string, chrome.storage.StorageChange>, area: string) => void>
   let sendMessage: ReturnType<typeof vi.fn>
   const key = 'pulse-analytics-consent-v1'
-  const grant = { schemaVersion: 1, granted: true, updatedAt: 1 }
+  const grant = { schemaVersion: 2, granted: true, updatedAt: 1 }
 
   beforeEach(() => {
     local = { [key]: grant }
@@ -62,12 +66,12 @@ describe('analytics consent in open settings', () => {
   }
 
   /** Holds the first consent read only: the Twitch follows row on the same page reads storage.local too. */
-  function holdConsentRead(hold: (resolve: (value: Record<string, unknown>) => void) => void): void {
+  function holdConsentRead(hold: (resolve: (value: Record<string, unknown>) => void) => void, storageKey = key): void {
     const read = vi.mocked(chrome.storage.local.get)
     const normal = read.getMockImplementation() as (name: string) => Promise<Record<string, unknown>>
     let held = false
     read.mockImplementation(((name: string) => {
-      if (name !== key || held) return normal(name)
+      if (name !== storageKey || held) return normal(name)
       held = true
       return new Promise(hold)
     }) as never)
@@ -80,8 +84,10 @@ describe('analytics consent in open settings', () => {
     expect(description).toMatch(/aggregate counts to PostHog/)
     expect(description).toMatch(/stops new events from this browser/)
     expect(description).toMatch(/Events already sent to StreamPulse may still be added to totals sent to PostHog/)
-    expect(description).toMatch(/six calendar months/)
-    expect(description).toMatch(/permanently deletes expired events at the following monthly cleanup/)
+    expect(description).toMatch(/event retention period is six months/)
+    expect(description).toMatch(/monthly batches/)
+    expect(description).toMatch(/up to about two additional months/)
+    expect(description).toMatch(/about two weeks after deletion/)
   })
 
   it('reflects a withdrawal made in another context', async () => {
@@ -213,5 +219,79 @@ describe('analytics consent in open settings', () => {
     await act(async () => { rejectSave(new Error('response lost')) })
     expect(toggle().checked).toBe(false)
     expect(container.textContent).toContain('Could not save analytics sharing')
+  })
+
+  describe('crash diagnostics consent in open settings', () => {
+    const diagKey = DIAGNOSTICS_CONSENT_STORAGE
+    const diagGrant = { schemaVersion: 2, enabled: true, updatedAt: 1 }
+    const diagToggle = (): HTMLInputElement => switchNamed(container, 'Share crash diagnostics')
+
+    it('discloses crash retention and withdrawal before opt-in', async () => {
+      await act(async () => { root.render(<PageRows sections={['privacy']} />) })
+      expect(diagToggle().checked).toBe(false)
+      const description = described(diagToggle())
+      expect(description).toContain('Sentry, which stores them in the United States for 90 days')
+      expect(description).toContain('Turning this off stops new reports')
+      expect(described(toggle())).not.toContain('90 days')
+    })
+
+    it('reflects diagnostics consent grants and withdrawals made in another settings page', async () => {
+      await act(async () => { root.render(<PageRows sections={['privacy']} />) })
+      expect(diagToggle().checked).toBe(false)
+      local[diagKey] = diagGrant
+      await act(async () => { for (const listener of listeners) listener({ [diagKey]: { newValue: diagGrant } }, 'local') })
+      expect(diagToggle().checked).toBe(true)
+      delete local[diagKey]
+      await act(async () => { for (const listener of listeners) listener({ [diagKey]: { oldValue: diagGrant } }, 'local') })
+      expect(diagToggle().checked).toBe(false)
+    })
+
+    it('shows a saved diagnostics grant and allows withdrawal when the cache read fails', async () => {
+      local[diagKey] = diagGrant
+      vi.mocked(chrome.storage.session.get).mockRejectedValueOnce(new Error('cache unavailable'))
+      await act(async () => { root.render(<PageRows sections={['privacy']} />) })
+      expect(container.textContent).toContain('Could not load privacy settings')
+      expect(diagToggle().checked).toBe(true)
+      await act(async () => {
+        diagToggle().click()
+        await vi.waitFor(() => expect(chrome.storage.local.remove).toHaveBeenCalledWith(diagKey))
+      })
+      expect(diagToggle().checked).toBe(false)
+      expect(local[diagKey]).toBeUndefined()
+    })
+
+    it('shows a saved diagnostics grant before a stalled cache read finishes', async () => {
+      local[diagKey] = diagGrant
+      let resumeCache!: (value: Record<string, unknown>) => void
+      vi.mocked(chrome.storage.session.get).mockImplementationOnce(() => new Promise(resolve => { resumeCache = resolve }))
+      await act(async () => { root.render(<PageRows sections={['privacy']} />) })
+      expect(diagToggle().checked).toBe(true)
+      await act(async () => { resumeCache({}) })
+    })
+
+    it('does not overwrite a newer diagnostics toggle when the initial load resolves with false', async () => {
+      let resumeDiagnostics!: (value: Record<string, unknown>) => void
+      holdConsentRead(resolve => { resumeDiagnostics = resolve }, diagKey)
+      await act(async () => { root.render(<PageRows sections={['privacy']} />) })
+      expect(diagToggle().checked).toBe(false)
+      await act(async () => { diagToggle().click() })
+      expect(diagToggle().checked).toBe(true)
+      await act(async () => { resumeDiagnostics({}) })
+      expect(diagToggle().checked).toBe(true)
+    })
+
+    it('does not undo a newer diagnostics withdrawal when an earlier save fails', async () => {
+      let rejectSet!: (error: Error) => void
+      vi.mocked(chrome.storage.local.set).mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectSet = reject }))
+      await act(async () => { root.render(<PageRows sections={['privacy']} />) })
+      expect(diagToggle().checked).toBe(false)
+      await act(async () => { diagToggle().click() })
+      expect(diagToggle().checked).toBe(true)
+      delete local[diagKey]
+      await act(async () => { for (const listener of listeners) listener({ [diagKey]: { oldValue: diagGrant } }, 'local') })
+      expect(diagToggle().checked).toBe(false)
+      await act(async () => { rejectSet(new Error('storage write failed')) })
+      expect(diagToggle().checked).toBe(false)
+    })
   })
 })

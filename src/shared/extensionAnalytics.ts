@@ -7,7 +7,7 @@
 import { isAnalyticsConsentGranted, onAnalyticsConsentWithdrawal } from './analyticsConsent.ts'
 import { getBackendUrl } from './storage.ts'
 
-/** Client kill switch — must stay false until hosted activation. */
+/** Client switch, off pending hosted verification. Nothing is sent without the user's opt-in. */
 export const EXTENSION_ANALYTICS_INGEST_ENABLED = false
 
 export const ANALYTICS_EVENT_PULSE_LOAD_COMPLETED = 'pulse_load_completed' as const
@@ -121,6 +121,7 @@ export async function emitExtensionErrorShownOnce(
  * Dedupes in-process without introducing an identifier.
  */
 export function requestPulseLoadCompletedAnalytics(): void {
+  if (!EXTENSION_ANALYTICS_INGEST_ENABLED) return
   if (pulseLoadEmittedForActivation) return
   pulseLoadEmittedForActivation = true
   try {
@@ -133,6 +134,7 @@ export function requestPulseLoadCompletedAnalytics(): void {
 }
 
 export function requestExtensionErrorShownAnalytics(): void {
+  if (!EXTENSION_ANALYTICS_INGEST_ENABLED) return
   if (extensionErrorShownEmitted) return
   extensionErrorShownEmitted = true
   try {

@@ -63,7 +63,7 @@ describe('StreamPulse Chorus branding', () => {
   it('gives every icon and share-card URL the same cache version', () => {
     // A served URL: href="/…", content="https://streampulse.stream/…" or `${origin}/…` (not a public/… path in a comment).
     const asset = /(?:"|\}|streampulse\.stream)\/(favicon\.ico|favicon\.svg|apple-touch-icon\.png|og-default\.png)(\?v=[\w-]+)?/g
-    const urls = ['index.html', 'scripts/prerender.mjs'].flatMap(file =>
+    const urls = ['index.html', 'scripts/prerender.mjs', 'scripts/check-public-pages.mjs'].flatMap(file =>
       [...readSite(file).matchAll(asset)].map(([, name, version]) => `${file}: ${name}${version ?? ''}`),
     )
     expect(urls.length).toBeGreaterThanOrEqual(7)

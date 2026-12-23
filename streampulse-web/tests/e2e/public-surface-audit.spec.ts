@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 
 const transparentPng = Buffer.from(
@@ -59,7 +60,7 @@ const coldPages = [
   ['/privacy', /Privacy Policy/i],
   // An old address: it opens Help.
   ['/support', /^Help$/],
-  ['/guides/twitch-vod-timestamps', /^Twitch VOD timestamp links$/],
+  ['/guides/twitch-vod-timestamps', /^Create a Twitch VOD timestamp link$/],
   ['/status', /System Status/i],
 ] as const
 
@@ -68,7 +69,7 @@ test.describe('public surface audit', () => {
     const context = await browser.newContext({ javaScriptEnabled: false })
     const page = await context.newPage()
     await page.goto(`${baseURL}/analytics`)
-    await expect(page.getByRole('heading', { level: 1, name: 'Find your streamer', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Live Twitch chat stats', exact: true })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Twitch chat stats by streamer' })).toBeVisible()
     await expect(page.getByRole('link', { name: /^HasanAbi/ })).toHaveAttribute('href', '/analytics/hasanabi')
     await expect(page.getByRole('link', { name: 'How the stats are measured' })).toHaveAttribute('href', '/guides/find-twitch-moments#data-details')
@@ -78,20 +79,39 @@ test.describe('public surface audit', () => {
     await context.close()
   })
 
+  test('the VOD guide serves the builder, search copy and internal links before hydration', async ({ request }) => {
+    const response = await request.get('/guides/twitch-vod-timestamps')
+    expect(response.ok()).toBe(true)
+    const html = await response.text()
+    expect(html).toContain('<title>Twitch VOD Timestamp Link Maker | StreamPulse</title>')
+    expect(html).toContain('<meta name="description" content="Paste a Twitch VOD link and the time from the player, then copy a link that opens at that second.')
+    expect(html).toContain('<h1>Create a Twitch VOD timestamp link</h1>')
+    expect(html).toContain('id="vod-link"')
+    expect(html.split('id="vod-link"')[0]).toContain('?t=1h23m45s')
+    expect(html).toContain('<h2>How long Twitch keeps VODs</h2>')
+    expect(html).not.toContain('check replay availability')
+    for (const path of ['/guides/find-twitch-moments', '/analytics', '/recaps']) {
+      expect(html).toContain(`href="${path}"`)
+    }
+  })
+
   test('cold route documents contain their own prerendered heading before hydration', async ({ request }) => {
     const expected = [
       ['/', 'Find the Twitch moments people'],
       ['/help', '>Help</h1>'],
       ['/docs', '>Help</h1>'],
       ['/feedback', '>Help</h1>'],
-      ['/feedback/', '>Help</h1>'],
-      ['/guides/twitch-vod-timestamps', '>Twitch VOD timestamp links</h1>'],
     ] as const
     for (const [route, heading] of expected) {
       const response = await request.get(route)
       expect(response.ok()).toBe(true)
-      expect(await response.text()).toContain(heading)
+      expect(await response.text(), route).toContain(heading)
     }
+    // Vite preview does not execute Cloudflare Pages redirects. Check the
+    // emitted rule and its static destination instead of Vite's SPA fallback.
+    const redirects = await readFile('dist/_redirects', 'utf8')
+    expect(redirects).toMatch(/^\/feedback\/\s+\/help#feedback\s+301\s*$/m)
+    expect(await (await request.get('/help')).text()).toContain('id="feedback"')
   })
 
   test('cold route documents carry a large link preview with the shared card image', async ({ request }) => {
@@ -104,7 +124,7 @@ test.describe('public surface audit', () => {
       expect(meta('property', 'og:title'), route).toBeTruthy()
       expect(meta('property', 'og:description'), route).toBeTruthy()
     }
-    const image = await request.get('/og-default.png')
+    const image = await request.get('/og-default.png?v=chorus')
     expect(image.ok()).toBe(true)
     expect(image.headers()['content-type']).toContain('image/png')
   })
@@ -143,7 +163,7 @@ test.describe('public surface audit', () => {
   })
 
   test('cold public entries load no analytics UI or optional demo and report actual font downloads', async ({ page, request }, testInfo) => {
-    const budget = await (await request.get('/public-entry-budget.json')).json() as { staticJavaScript: string[]; publicPageJavaScript: string[]; analyticsUiModules: string[] }
+    const budget = await (await request.get('/public-entry-budget.json')).json() as { staticJavaScript: string[]; publicPageJavaScript: string[]; landingBackdropJavaScript: string[]; analyticsUiModules: string[] }
     expect(budget.analyticsUiModules).toEqual([])
     // The help and legal pages load on demand, so a cold page may also load its own chunk.
     const allowed = new Set([...budget.staticJavaScript, ...budget.publicPageJavaScript])
@@ -160,7 +180,8 @@ test.describe('public surface audit', () => {
       await page.goto(path)
       await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible()
       await page.evaluate(() => document.fonts.ready)
-      expect([...javascript].filter(file => !allowed.has(file))).toEqual([])
+      const extra = path === '/' ? budget.landingBackdropJavaScript : []
+      expect([...javascript].filter(file => !allowed.has(file) && !extra.includes(file)), path).toEqual([])
       expect(fonts.size).toBeLessThanOrEqual(2)
       receipt.push({ path, javascript: [...javascript], fonts: [...fonts] })
       page.off('request', onRequest)

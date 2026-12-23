@@ -258,6 +258,15 @@ test.describe('cold-load fragments on analytics routes', () => {
 test.describe('Back to the Moments list', () => {
   // The Moments page remembers the reader's place per history entry; a pushed
   // page opening at the top must not overwrite that place before it is saved.
+  // Loaded cards only: the loading placeholders share .moments-result (data-placeholder).
+  const loadedRow = '.moments-result:not([data-placeholder])'
+  /**
+   * The page places each arrival (the top, or a remembered place) one animation
+   * frame after it mounts, and the placeholders are already in the DOM then. A
+   * frame asked for once the cards have loaded runs after that one, so the
+   * reader's scroll that follows is theirs to keep.
+   */
+  const arrived = (page: Page) => page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
   const ways = [
     { name: 'the Menu Help link', leave: async (page: Page) => {
       await page.getByRole('button', { name: 'Menu', exact: true }).click()
@@ -271,7 +280,8 @@ test.describe('Back to the Moments list', () => {
       // Latest leaves out a stream's first 5 minutes, so these rows sit later in their streams.
       await installHubUxMock(page, { momentOffsets: [1200, 1440] })
       await page.goto('/analytics/moments?view=recent')
-      await expect(page.locator('.moments-result').first()).toBeVisible()
+      await expect(page.locator(loadedRow).first()).toBeVisible()
+      await arrived(page)
       await scrollToBottom(page)
       // The nonsticky phone menu is reached by wheeling back to the bar. Back
       // restores that actual departure point; the footer case still leaves at the bottom.
@@ -284,7 +294,7 @@ test.describe('Back to the Moments list', () => {
 
       await page.goBack()
       await expect(page).toHaveURL(/\/analytics\/moments\?view=recent$/)
-      await expect(page.locator('.moments-result').first()).toBeVisible()
+      await expect(page.locator(loadedRow).first()).toBeVisible()
       await expect.poll(async () => Math.abs((await scrollY(page)) - left)).toBeLessThanOrEqual(2)
       // Still there once the page's own restore and any late rows have settled.
       await page.waitForTimeout(500)
@@ -298,7 +308,7 @@ test('the extension "Release details" destination is a prerendered release-notes
   expect(response?.status()).toBe(200)
   // The document itself carries the page, as Cloudflare Pages serves it on a cold load.
   expect(await response?.text()).toContain('data-testid="changelog-page"')
-  await expect(page).toHaveTitle('Release Notes — StreamPulse')
+  await expect(page).toHaveTitle('Changelog — StreamPulse')
   await expect(page.getByRole('heading', { level: 1, name: 'Changelog' })).toBeVisible()
   // Released versions only: the page starts with the latest release and never shows an
   // "In development" placeholder for the version being built.

@@ -56,7 +56,7 @@ export default function Privacy() {
         <header>
           <h1>Privacy Policy</h1>
           <p className="doc__meta">
-            Last updated: December 11, 2026 · Applies to <code>streampulse.stream</code> and the StreamPulse browser extension (Chrome, Brave, Edge and Firefox).
+            Last updated: December 15, 2026 · Applies to <code>streampulse.stream</code> and the StreamPulse browser extension (Chrome, Brave, Edge and Firefox).
           </p>
         </header>
 
@@ -96,11 +96,14 @@ export default function Privacy() {
           profile. StreamPulse stores an internal account identifier, a one-way hash of the
           installation key, device labels, hashed credentials and their expiry, and creation and
           activity times. The installation account has no account email address or Twitch identity.
-          Looking at your status does not create a connection; one is saved only when you choose Become a Supporter.
+          Looking at your status does not create a connection. Continue with Twitch does not
+          create an extension-only connection either. A connection you made in an earlier version
+          may still be saved in this browser.
           This connection does not sync My Moments: bookmarks, notes and watched history stay in this browser.
         </p>
         <p data-testid="privacy-continue-with-twitch">
-          <strong>If Continue with Twitch is offered.</strong> StreamPulse asks Twitch only to confirm who you are.
+          <strong>Continue with Twitch.</strong> Extension sign-in is limited to invited Chrome testers.
+          The public 0.3.1 builds do not offer Twitch sign-in. StreamPulse asks Twitch only to confirm who you are.
           Twitch returns a signed, one-time sign-in proof that StreamPulse checks against Twitch's
           public keys. StreamPulse stores a keyed hash of your Twitch user ID, an internal account
           identifier, and creation, sign-in and activity times. Your Twitch display name and picture
@@ -270,9 +273,11 @@ export default function Privacy() {
           events are configured not to retain the IP address or collect GeoIP location information.
         </p>
         <p>
-          The PostHog project used for these website events and tool-feedback responses has a
-          six-calendar-month event retention window. Events older than that window are permanently
-          deleted at the following monthly cleanup. This is not an exact 180-day deletion deadline.
+          For these website events and tool-feedback responses, PostHog’s event retention period is
+          six months. PostHog removes expired events in monthly batches once all events from that
+          calendar month have expired. Some events can remain for up to about two additional months.
+          Backup copies may remain for about two weeks after deletion. This is not an exact 180-day
+          deletion deadline.
         </p>
         <p>
           You can turn analytics off at any time in the footer. This stops future events and clears
@@ -429,7 +434,7 @@ export default function Privacy() {
         <p>
            The extension does not request or transmit Twitch cookies, passwords, Twitch OAuth credentials
            (except the one-time sign-in proof described under Your account, sent{' '}
-           {supporterChatBadgesEnabled() ? 'during the first-install check or when you choose Continue with Twitch' : 'only when you choose Continue with Twitch, not available in this release'}), raw chat exports, or chatter identities.
+           {supporterChatBadgesEnabled() ? 'during the first-install check or when you choose Continue with Twitch' : 'only when you choose Continue with Twitch'}), raw chat exports, or chatter identities.
            In earlier beta builds, a beta access key is sent only to the hosted enrollment
            endpoint when you explicitly connect Protect; it is discarded after that request and is not stored
            or sent with later requests. Protect enrollment is not offered in this release. Page-context Twitch requests may
@@ -459,24 +464,10 @@ export default function Privacy() {
            backend origins. Without enrollment, a saved channel is only a browser-sync preference and is not
            represented as server-protected.
         </p>
-        <p>
-          Planned optional extension crash diagnostics are <strong>off by default</strong> and
-          require an explicit Options consent toggle (“Share crash diagnostics”) before any
-          sanitized report can be prepared. A separate Options toggle (“Share anonymous product
-          usage”) controls default-off product analytics consent. Hosted diagnostics upload is not
-          active. Product-analytics ingest is not active. The extension does not embed a Sentry or PostHog
-          SDK, does not request PostHog host permissions, and does not download or evaluate remotely
-          hosted challenge scripts.
-        </p>
-        <p>
-          When product analytics is later activated by StreamPulse, consented installs may send only
-          fixed aggregate event names (for example <code>pulse_load_completed</code> and{' '}
-          <code>extension_error_shown</code>) through the StreamPulse backend to PostHog for
-          processing. Events are non-identifying aggregates (no person profiles, no channel/stream/VOD
-          identifiers, no free text). The intended PostHog project has a six-calendar-month event
-          retention window; older events are permanently deleted at the following monthly cleanup.
-          This is not an exact 180-day deletion deadline, and this page does not claim that extension
-          analytics activation has occurred.
+        <p id="extension-sharing">
+          The public 0.3.1 extension for Chrome, Edge and Firefox sends no product usage events
+          or crash reports. It has no switches for these uploads. The optional website analytics
+          described above are separate. The extension does not embed a Sentry or PostHog SDK.
         </p>
 
         <h2 id="stored">What is stored in the browser</h2>
@@ -495,9 +486,9 @@ export default function Privacy() {
              <strong>Extension local storage</strong> (<code>storage.local</code>) — server-confirmed Protect sync metadata and
              removal tombstones; a random marker that changes when the device credential changes (the credential
              itself is kept in IndexedDB, below; earlier versions kept it here, and updating moves it and removes
-             this copy); optional debug log entries only when debug logging is enabled; a versioned diagnostics-consent
-             record when you opt in via Options (default off); and a separate versioned analytics-consent
-             record when you opt in to anonymous product usage (default off). The one-time beta key is not
+             this copy). If you start the 14-day looks trial, this browser stores its start time.
+             The trial does not renew or create a paid subscription. Optional debug log entries
+             are stored only when debug logging is enabled. The one-time beta key is not
              stored.
           </li>
           <li>
@@ -652,12 +643,6 @@ export default function Privacy() {
             events described above only after you opt in. Processing is in the United States; no
             session replay or person profiles are enabled.
           </li>
-          <li>
-            <strong>PostHog (product analytics processor, planned)</strong> — only after StreamPulse
-            activates the server path and only with separate default-off Options consent. The extension
-            never talks to PostHog directly; the StreamPulse backend may forward fixed aggregate event
-            names only. Not active in the current extension package.
-          </li>
           <li data-testid="privacy-third-party-discord">
             <strong>Discord (feedback form only, when enabled)</strong> — when StreamPulse turns it
             on, each feedback report's kind, short reference, case ID, time received and message
@@ -665,14 +650,13 @@ export default function Privacy() {
             channel, as described under Feedback form. Your reply email is never posted there.
           </li>
           <li data-testid="privacy-third-party-sentry">
-            <strong>Sentry (website error monitoring)</strong> — when a public page of
+            <strong>Sentry (error monitoring)</strong> — when a public page of
             streampulse.stream hits an error, the website sends Sentry, in the United States, an
             error report: the kind of error, where in the site's code it happened, the site
             version and the page route, with channel names and stream IDs replaced by
             placeholders. Free-form error text is dropped, and no account, cookie, form entry or
             request body is attached. Account pages have it off. Your IP address is seen by Sentry
-            while a report is sent, as with any web request, and is not stored. The browser
-            extension does not use Sentry.
+            while a report is sent, as with any web request, and is not stored. The public 0.3.1 extension sends no crash reports to Sentry.
           </li>
         </ul>
         <p>
@@ -737,7 +721,7 @@ export default function Privacy() {
         <p>
           {supporterChatBadgesEnabled()
             ? 'The extension uses Twitch sign-in to confirm your Twitch user ID; a fresh installation may try one silent check as described above.'
-            : 'Extension Twitch sign-in is not available in this release. When available, the extension uses Twitch sign-in only to confirm your Twitch user ID, when you choose Continue with Twitch.'}{' '}
+            : 'The extension uses Twitch sign-in only to confirm your Twitch user ID, when you choose Continue with Twitch.'}{' '}
           Protect enrollment is not offered in this release. Earlier beta enrollment
           used a beta access key once to create a local device credential.
         </p>

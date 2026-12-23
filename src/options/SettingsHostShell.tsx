@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode, type SyntheticEvent } from 'react'
 import { flushSync } from 'react-dom'
+import { t } from '../ui/uiText.ts'
 import { POLICY_LINKS } from '../shared/portalLinks.ts'
 import type { PageParts } from '../ui/settingsWindow/sections.tsx'
 import { ROWS, SECTIONS, type RowId } from '../ui/settingsWindow/settingsIndex.ts'
@@ -22,7 +23,7 @@ const toKey = (section: PageSection): PageKey => section === 'panel' ? 'pulse' :
  * opens My Moments on History, #moments-storage lights My Moments history in
  * Privacy & data.
  */
-const PLACES: ReadonlyMap<string, PageKey> = new Map([['pulse-background', 'pulse'], ['moments-history', 'moments'], ['moments-storage', 'privacy']])
+const PLACES: ReadonlyMap<string, PageKey> = new Map([['wallpapers', 'supporter'], ['pulse-background', 'pulse'], ['moments-history', 'moments'], ['moments-storage', 'privacy']])
 
 function keys(developer: boolean): PageKey[] {
   return [...SECTIONS.map(item => toKey(item.id)), 'supporter', 'moments', ...(developer ? ['developer' as const] : [])]
@@ -167,10 +168,10 @@ export function SettingsHostShell({
             ? <SupporterBanner onOpen={() => { focusTab.current = true; navigateToSection('supporter') }} onPerks={setSupporterPerks} />
             : null}
           <footer className="pulse-host-footer">
-            <span>StreamPulse extension settings</span>
-            <a href={POLICY_LINKS.support} target="_blank" rel="noopener noreferrer">Support</a>
-            <a href={POLICY_LINKS.privacy} target="_blank" rel="noopener noreferrer">Privacy</a>
-            <a href={POLICY_LINKS.terms} target="_blank" rel="noopener noreferrer">Terms</a>
+            <span>{t('StreamPulse extension settings')}</span>
+            <a href={POLICY_LINKS.support} target="_blank" rel="noopener noreferrer">{t('Support')}</a>
+            <a href={POLICY_LINKS.privacy} target="_blank" rel="noopener noreferrer">{t('Privacy')}</a>
+            <a href={POLICY_LINKS.terms} target="_blank" rel="noopener noreferrer">{t('Terms')}</a>
           </footer>
         </>}
       >

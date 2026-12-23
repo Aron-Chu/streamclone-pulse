@@ -4,7 +4,7 @@ import { test, expect } from '../helpers/testFixtures.ts'
 import { EARLY_ACCESS, EARLY_SKIP } from '../helpers/earlyAccess.ts'
 import { openTwitchChannel } from '../helpers/mockTwitch.ts'
 
-test('the seven-day trial is explicit, local, survives a reload, expires and never checks out', async ({ extension, prepare }, info) => {
+test('the fourteen-day trial is explicit, local, survives a reload, expires and never checks out', async ({ extension, prepare }, info) => {
   test.skip(EARLY_ACCESS, EARLY_SKIP)
   const { page, context, serviceWorker, extensionId } = extension
   await prepare({ scenario: 'live-ready', storage: { overlayPlacement: 'sidebar', sidebarTab: 'pulse', overlayMode: 'expanded' } })
@@ -15,7 +15,7 @@ test('the seven-day trial is explicit, local, survives a reload, expires and nev
   await openTwitchChannel(page)
   const settings = await context.newPage()
   await settings.goto('chrome-extension://' + extensionId + '/options/index.html#supporter')
-  const start = settings.getByRole('button', { name: 'Start 7-day trial', exact: true })
+  const start = settings.getByRole('button', { name: 'Start 14-day trial', exact: true })
   const key = 'supporterLooksTrialStartedAt'
   const stored = () => serviceWorker.evaluate(async k => (await chrome.storage.local.get(k))[k], key)
   const appearance = () => settings.evaluate(() => chrome.runtime.sendMessage({ type: 'SUPPORTER_APPEARANCE' }))
@@ -31,7 +31,7 @@ test('the seven-day trial is explicit, local, survives a reload, expires and nev
   await expect(active).toContainText('No renewal')
   const started = await stored()
   expect(Number.isSafeInteger(started)).toBe(true)
-  expect(Date.parse((await active.locator('time').getAttribute('datetime'))!)).toBe(started + 7 * 86400000)
+  expect(Date.parse((await active.locator('time').getAttribute('datetime'))!)).toBe(started + 14 * 86400000)
   await expect(perks).toHaveAttribute('data-supporter-perks', 'on')
   expect(await appearance()).toMatchObject({ early: true, perks: true })
   expect((await appearance()).tenure).toBeUndefined()
@@ -45,7 +45,7 @@ test('the seven-day trial is explicit, local, survives a reload, expires and nev
   expect(await stored()).toBe(started)
   await settings.locator('.pulse-supporter-card').screenshot({ path: info.outputPath('active.png') })
   // Shorten this disposable fixture's remaining time, then let the open page expire on its own.
-  await serviceWorker.evaluate(async k => chrome.storage.local.set({ [k]: Date.now() - 604800000 + 2000 }), key)
+  await serviceWorker.evaluate(async k => chrome.storage.local.set({ [k]: Date.now() - 1_209_600_000 + 2000 }), key)
   await expect(settings.locator('[data-looks-trial="ended"]')).toBeVisible({ timeout: 6000 })
   await expect(perks).toHaveAttribute('data-supporter-perks', 'locked')
   expect((await appearance()).perks).toBeUndefined()
@@ -77,7 +77,7 @@ test('a delayed trial read cannot turn a focused preview into Start trial', asyn
   await preview.focus()
   await expect(preview).toBeFocused()
   await page.evaluate(() => document.dispatchEvent(new Event('allow-look-read')))
-  const start = page.getByRole('button', { name: 'Start 7-day trial', exact: true })
+  const start = page.getByRole('button', { name: 'Start 14-day trial', exact: true })
   await expect(start).toBeVisible()
   await expect(preview).toBeFocused({ timeout: 1000 })
   await page.keyboard.press('Enter')
@@ -97,19 +97,19 @@ test('two open Supporter pages share a single start and preserve it across a bro
   try {
     const pages = [app.page, await app.context.newPage()]
     await Promise.all(pages.map(page => page.goto(path)))
-    const starts = pages.map(page => page.getByRole('button', { name: 'Start 7-day trial', exact: true }))
+    const starts = pages.map(page => page.getByRole('button', { name: 'Start 14-day trial', exact: true }))
     for (const start of starts) await expect(start).toBeEnabled()
     expect(await read()).toBeUndefined()
     // Both surfaces may be open. A page that receives the other page's change
     // before its click will have already replaced the button.
     await Promise.all(pages.map(page => page.evaluate(() => {
-      const button = [...document.querySelectorAll('button')].find(node => node.textContent === 'Start 7-day trial')
+      const button = [...document.querySelectorAll('button')].find(node => node.textContent === 'Start 14-day trial')
       button?.click()
     })))
     for (const page of pages) await expect(page.locator(active)).toBeVisible()
     const at = await read()
     expect(Number.isSafeInteger(at)).toBe(true)
-    const end = new Date(at + 604800000).toISOString()
+    const end = new Date(at + 1_209_600_000).toISOString()
     for (const page of pages) await expect(page.locator(active)).toHaveAttribute('datetime', end)
     await api.dispose()
     app = await relaunchExtensionContext(app)
@@ -117,11 +117,11 @@ test('two open Supporter pages share a single start and preserve it across a bro
     await app.page.goto(path)
     await expect(app.page.locator(active)).toHaveAttribute('datetime', end)
     expect(await read()).toBe(at)
-    await expect(app.page.getByRole('button', { name: 'Start 7-day trial', exact: true })).toHaveCount(0)
+    await expect(app.page.getByRole('button', { name: 'Start 14-day trial', exact: true })).toHaveCount(0)
     const appearance = await app.page.evaluate(() => chrome.runtime.sendMessage({ type: 'SUPPORTER_APPEARANCE' }))
     expect(appearance).toMatchObject({ early: true, perks: true })
     expect(appearance.tenure).toBeUndefined()
-    await app.serviceWorker.evaluate(async k => chrome.storage.local.set({ [k]: Date.now() - 604800000 }), key)
+    await app.serviceWorker.evaluate(async k => chrome.storage.local.set({ [k]: Date.now() - 1_209_600_000 }), key)
     await expect(app.page.locator('[data-looks-trial="ended"]')).toBeVisible()
     await app.page.reload()
     await expect(app.page.locator('[data-looks-trial="ended"]')).toBeVisible()
@@ -137,7 +137,7 @@ test('an unconfirmed local read cannot leave the trial enabled or silently start
   await prepare()
   const { page, extensionId, serviceWorker } = extension
   await page.goto('chrome-extension://' + extensionId + '/options/index.html#supporter')
-  const start = page.getByRole('button', { name: 'Start 7-day trial', exact: true })
+  const start = page.getByRole('button', { name: 'Start 14-day trial', exact: true })
   await start.click()
   await expect(page.locator('[data-looks-trial="active"]')).toBeVisible()
   const key = 'supporterLooksTrialStartedAt'
@@ -164,7 +164,7 @@ test('a failed trial write grants nothing and allows an explicit retry in the sa
   const key = 'supporterLooksTrialStartedAt'
   const read = () => serviceWorker.evaluate(async k => (await chrome.storage.local.get(k))[k], key)
   await page.goto('chrome-extension://' + extensionId + '/options/index.html#supporter')
-  const start = page.getByRole('button', { name: 'Start 7-day trial', exact: true })
+  const start = page.getByRole('button', { name: 'Start 14-day trial', exact: true })
   await expect(start).toBeVisible()
   await page.evaluate(k => {
     const local = chrome.storage.local

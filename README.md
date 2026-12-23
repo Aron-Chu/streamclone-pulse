@@ -27,24 +27,66 @@
   <a href="CONTRIBUTING.md">Contribute</a>
 </p>
 
-![Live Twitch chat stats and a replay moment with six emote counts, shown with sample data in StreamPulse 0.3.1](docs/readme/live-and-replay.png)
+<p align="center">
+  <a href="docs/readme/ginger-walkthrough.mp4">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/ginger-still.webp">
+      <img src="docs/readme/ginger-preview.webp" width="800" alt="Ginger watches a paw while sample chat messages show the Wave and Bounce effects. Open the full walkthrough.">
+    </picture>
+  </a>
+</p>
 
-[Public release 0.3.0](https://github.com/Aron-Chu/streamclone-pulse/releases/tag/v0.3.0) · **[What’s in 0.3.1](#testing-031)** · **[Change the language](#change-the-language)** · **[Try Supporter looks](#try-supporter-looks)**
+<p align="center"><sub>Chat effects in a sample chat · <a href="docs/readme/ginger-walkthrough.mp4">Watch the 46-second walkthrough</a></sub></p>
 
-The screenshots use sample data from the unpublished 0.3.1 candidate. The current public version is 0.3.0. The language picker and seven-day trial below are in the candidate.
+---
+
+## Get started
+
+- **With the extension:** install from your browser’s store above (Brave uses the Chrome Web Store). On a Twitch channel, select **Pulse** beside **Chat**.
+- **Without installing:** the [Analytics Hub](https://streampulse.stream/analytics) charts selected channels live. A gap means that minute wasn’t recorded, and installing can’t fill it in.
 
 ## Find a moment
 
-1. **Open Pulse.** Install from your browser’s store above. Brave uses the Chrome Web Store. Open a Twitch channel and select **Pulse** beside **Chat**.
-2. **Read the chart.** Hover over a minute to compare messages, emotes and viewers. Toggle a line to isolate a spike. Select the minute to keep its numbers in view.
-3. **Choose a reaction.** In **Top moments**, pick a row to see the emotes behind it. Use **Save** to keep the timestamp in **My Moments**.
-4. **Watch the replay.** **Jump** goes to the selected time when a Twitch VOD is available. **Past Streams** opens recorded broadcasts and their recaps.
+<p align="center">
+  <img src="docs/readme/steps-strip.png" width="880" alt="Three Pulse panels, left to right: the chart with one tall chat spike; Top moments ranking five chat and emote spikes; a selected moment with its top emotes and the Jump, Clip and Save buttons.">
+</p>
 
-Try the [Analytics Hub](https://streampulse.stream/analytics) without installing anything. Live charts cover selected channels. StreamPulse can show a gap when a minute wasn't recorded. Installing the extension cannot recover missing history.
+1. **Read the chart.** Hover a minute to compare chat, emotes and viewers. Select it to keep the numbers.
+2. **Pick a reaction.** Top moments ranks the spikes. **Save** keeps one in **My Moments**.
+3. **Jump to the replay.** **Jump** opens that minute in the Twitch VOD when one is available. **Past Streams** lists earlier broadcasts and their recaps.
 
-[Find highlights in a Twitch stream](https://streampulse.stream/guides/find-twitch-moments) · [Build a Twitch VOD timestamp link](https://streampulse.stream/guides/twitch-vod-timestamps)
+**Guides:** [Find highlights in a Twitch stream](https://streampulse.stream/guides/find-twitch-moments) · [Build a Twitch VOD timestamp link](https://streampulse.stream/guides/twitch-vod-timestamps)
 
-## Testing 0.3.1
+## Settings and chat effects
+
+<p align="center">
+  <a href="docs/readme/settings-tour.mp4">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/settings-still.webp">
+      <img src="docs/readme/settings-preview.webp" width="800" alt="The StreamPulse settings page switches to Japanese and back, then previews the Signal and Bloom looks with sample data. Open the full settings and chat tour.">
+    </picture>
+  </a>
+</p>
+
+<p align="center"><sub>Settings, looks and chat effects with sample data · <a href="docs/readme/settings-tour.mp4">Watch the 38-second tour</a></sub></p>
+
+The tour shows the extension’s settings page: change the language, preview looks, try a chat effect, then send one in a sample chat. It ends on **My Moments** and **Updates & help**.
+
+---
+
+## What’s new
+
+<sub>The panel pictures show version 0.3.1 with sample data. Check your browser’s store for the version available to you.</sub>
+
+<details>
+<summary><b>0.3.2</b> · Performance fixes</summary>
+
+Opening **Past Streams** no longer requests the same list twice. StreamPulse also uses less memory when updating the chart and does less work as chat messages arrive.
+
+</details>
+
+<details>
+<summary><b>0.3.1</b> · Change the language, try Supporter looks, make a Twitch clip</summary>
 
 ### Change the language
 
@@ -57,8 +99,8 @@ Translations cover the main settings, live stats, replay controls and trial. Som
 ### Try Supporter looks
 
 1. Open **Supporter** in the Twitch panel or **Account & Supporter** on the extension page. **Try the looks** lets you preview colors and wallpapers without starting the trial.
-2. Select **Start 7-day trial**, choose a look and click **Equip look**. The card shows when the trial ends.
-3. At the end of seven days, the panel returns to its regular appearance. You can still preview looks in Settings. The chart, replays and saved moments remain available.
+2. Select **Start 14-day trial**, choose a look and click **Equip look**. The card shows when the trial ends.
+3. At the end of 14 days, the panel returns to its regular appearance. You can still preview looks in Settings. The chart, replays and saved moments remain available.
 
 The trial applies to this browser profile. Its start time is stored locally and survives restarts. It doesn’t require a card, bill you, renew, or grant a public chat badge. Paid checkout is unavailable.
 
@@ -67,6 +109,8 @@ The trial applies to this browser profile. Its start time is stored locally and 
 The **Next moment** time is where playback will start. On a replay, **Jump** seeks to that time. **Clip** opens a replay tab and asks Twitch to open its clip editor. Sign in to Twitch first. If the channel allows clips but the editor stays closed, use Twitch’s Clip button at the indicated time. Only you can publish the clip.
 
 The **GitHub** button in the panel footer opens this repository. You can also find it in **Settings → Updates & help**.
+
+</details>
 
 ## Data and controls
 

@@ -29,7 +29,7 @@ for (const viewport of VIEWPORTS) {
       await installMockApi(page)
       await page.goto('/analytics')
       await expect(page.getByRole('main', { name: /StreamPulse analytics/i })).toBeVisible()
-      await expect(page.getByRole('heading', { level: 1, name: 'Find your streamer' })).toBeVisible()
+      await expect(page.getByRole('heading', { level: 1, name: 'Live Twitch chat stats' })).toBeVisible()
       await expect(page.locator('.figma-global-activity__hub-chart')).toBeVisible()
       await assertNoPageHorizontalOverflow(page)
       await assertNoConsoleErrors(page, errors)

@@ -27,7 +27,7 @@ describe('public page metadata', () => {
   it('canonicalizes analytics aliases without treating them as channel names', () => {
     for (const path of ['/analytics/hub', '/analytics/emotes', '/analytics/streams', '/atlas']) {
       expect(resolvePageMetadata(path)).toMatchObject({
-        title: 'Live Twitch Chat Stats & Top Emotes — StreamPulse',
+        title: 'Twitch Chat Analytics: Live Stats & Top Emotes | StreamPulse',
         canonicalPath: '/analytics',
         robots: 'index,follow',
       })
@@ -40,6 +40,14 @@ describe('public page metadata', () => {
       canonicalPath: '/analytics/xqc/319455895646',
       robots: 'noindex,nofollow',
     })
+  })
+
+  it.each(['xqc', 'ishowspeed', 'caedrel', 'hasanabi', 'caseoh_', 'kaicenat'])('indexes only the reviewed %s profile', login => {
+    const path = '/analytics/' + login
+    expect(resolvePageMetadata(path)).toMatchObject({ canonicalPath: path, robots: 'index,follow' })
+    expect(resolvePageMetadata(path, '?view=latest')).toMatchObject({ canonicalPath: path, robots: 'noindex,nofollow' })
+    expect(resolvePageMetadata(path + '/123456').robots).toBe('noindex,nofollow')
+    expect(resolvePageMetadata(path + 'other').robots).toBe('noindex,nofollow')
   })
 
   it('keeps Figma previews and unknown routes out of search results', () => {

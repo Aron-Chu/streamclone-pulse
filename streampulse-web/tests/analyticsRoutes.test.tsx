@@ -54,11 +54,24 @@ function renderPath(path: string) {
 
 describe('public channel analytics routes', () => {
   it('renders the shared console in public mode for /analytics/:channel', async () => {
-    renderPath('/analytics/xqc')
-    expect(await screen.findByRole('main', { name: /analytics for xqc/i })).toBeTruthy()
+    renderPath('/analytics/unreviewedchannel')
+    expect(await screen.findByRole('main', { name: /analytics for unreviewedchannel/i })).toBeTruthy()
     expect(screen.getByTestId('console-mode').textContent).toBe('public')
     expect(screen.getByTestId('show-game-segments').textContent).toBe('true')
     expect(screen.getByTestId('stream-id').textContent).toBe('')
+  })
+
+  it.each(['xqc', 'ishowspeed', 'caedrel'])('keeps the reviewed %s profile on its own URL', async login => {
+    renderPath('/analytics/' + login)
+    const link = await screen.findByRole('link', { name: 'Open the latest broadcast in Analytics' })
+    expect(link.getAttribute('href')).toBe('/analytics/' + login + '?view=latest')
+    expect(screen.getByTestId('pathname').textContent).toBe('/analytics/' + login)
+    expect(screen.queryByTestId('console-mode')).toBeNull()
+  })
+
+  it('opens the interactive console for the latest broadcast from a reviewed profile', async () => {
+    renderPath('/analytics/xqc?view=latest')
+    expect((await screen.findByTestId('console-mode')).textContent).toBe('public')
   })
 
   it('renders the same console for the canonical /analytics/:channel/:streamId', async () => {

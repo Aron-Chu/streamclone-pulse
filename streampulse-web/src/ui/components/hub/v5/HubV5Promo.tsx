@@ -4,7 +4,7 @@
  * spike, Top moments, open one and press Jump, the player lands just before it), at most twice
  * while half of it is on screen, then rests on the last. Hover plays it once more; reduced motion
  * and a hidden tab show the last beat still. The panel pictures are 2× captures of the real panel
- * (0.3.1 on a made-up replay); the stream is drawn sample art. One install button, for the
+ * (0.3.3 on a made-up replay); the stream is drawn sample art. One install button, for the
  * visitor's own browser.
  *
  * Phones (A, 11-02, a named change from 11-01's "panel alone" there only) get no install button but a compact card:
@@ -31,7 +31,7 @@ import lolWave from '../../../../demo/pictures/emotes/lolWave.svg'
 import pulseHype from '../../../../demo/pictures/emotes/pulseHype.svg'
 import wowPop from '../../../../demo/pictures/emotes/wowPop.svg'
 import { useMatchMedia } from '../../../hooks/useMatchMedia'
-import { InstallCta } from '../../InstallCta'
+import { DesktopInstallLinks, InstallCta } from '../../InstallCta'
 import { HubV5Icon } from './HubV5Icon'
 
 const EMOTES = {
@@ -61,14 +61,14 @@ const FROM_S = 120
 const TO_S = 5815
 const LOOP_MS = 12200
 const MAX_LOOPS = 2
-/** The panel pictures are 338 px wide at 1×; the card's Jump button sits at (65.5, 357) on the 0.3.1 panel. */
+/** The panel pictures are 338 px wide at 1×; the card's Jump button sits at (65.5, 357) on the 0.3.3 panel. */
 const PANEL_W = 338
 const JUMP = { x: 65.5, y: 357 }
 
 /** The pictured player's clock, h:mm:ss through pulse-core (K1, 11-13). */
 const clock = (s: number) => formatMomentOffset(s)
 
-/** The original card's pictures (P2, 10-22): whole panel pieces (1A, 12-14) cut from the 0.3.1 scene captures, Top moments
+/** The original card's pictures (P2, 10-22): whole panel pieces (1A, 12-14) cut from the 0.3.3 scene captures, Top moments
  * first, as reduced motion keeps it. */
 const PANEL_FRAMES = [panelMoments, panelChart, panelCard] as const
 const PANEL_FRAME_MS = 4000
@@ -383,7 +383,6 @@ export const HubV5Promo = forwardRef<HTMLDivElement>(function HubV5Promo(_props,
       </div>
       <div className="hv5-pr-copy">
         <p className="hv5-pr-h">See chat's big moments on Twitch</p>
-        <p className="hv5-pr-sub">Desktop extension for Chrome, Edge and Firefox · Free</p>
         <button
           className="hv5-pr-more"
           type="button"
@@ -396,8 +395,7 @@ export const HubV5Promo = forwardRef<HTMLDivElement>(function HubV5Promo(_props,
         </button>
         <p className="hv5-pr-p" id={bodyId}>The Pulse tab sits beside Twitch chat. Pick a spike and it jumps you to just before it happened.</p>
         <InstallCta className="hv5-hero-install" label="short" icon="mark" data-cta="chrome-install-hub-hero" />
-        <p className="hv5-pr-desk">Desktop extension for Chrome, Edge and Firefox</p>
-        <p className="hv5-pr-free">Free · no account</p>
+        <DesktopInstallLinks className="hv5-pr-sub">{(chrome, edge, firefox) => <>Free for {chrome}, {edge} and {firefox} on desktop</>}</DesktopInstallLinks>
       </div>
     </div>
   )

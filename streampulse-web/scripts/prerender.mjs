@@ -190,8 +190,8 @@ const routes = [
   },
   {
     path: 'analytics',
-    title: 'Live Twitch Chat Stats & Top Emotes — StreamPulse',
-    description: 'Live Twitch chat stats for the channels StreamPulse tracks: chat per minute, top Twitch and 7TV emotes, and the reaction moments when chat jumps.',
+    title: 'Twitch Chat Analytics: Live Stats & Top Emotes | StreamPulse',
+    description: 'Search tracked Twitch channels to compare messages per minute, see top Twitch and 7TV emotes, and find the moments that sparked a reaction.',
     canonicalPath: '/analytics',
     robots: 'index,follow',
   },
@@ -272,7 +272,7 @@ const routes = [
     // The extension's "Release details" links open this page. It describes only
     // released versions, so it is indexed and listed in public/sitemap.xml.
     path: 'changelog',
-    title: 'Release Notes — StreamPulse',
+    title: 'Changelog — StreamPulse',
     description: 'What changed in each released version of the StreamPulse browser extension, newest first, with new features, fixes and known limitations.',
     canonicalPath: '/changelog',
     robots: 'index,follow',

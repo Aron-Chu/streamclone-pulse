@@ -161,7 +161,7 @@ export function AccountMenuButton({ className, profile, onSignOutStart, onSignOu
         {profile.avatarUrl
           ? <img className="account-entry__avatar" src={profile.avatarUrl} alt="" width={24} height={24} referrerPolicy="no-referrer" />
           : <span className="account-entry__avatar" aria-hidden="true"><UserRound size={15} strokeWidth={2.25} /></span>}
-        {name ? <span className="account-entry__hidden">Account: </span> : null}
+        {name ? <><span className="account-entry__hidden">Account:</span>{' '}</> : null}
         <span className="account-entry__label">{name || 'Account'}</span>
         <ChevronDown className="account-entry__chevron" size={14} aria-hidden="true" />
       </button>

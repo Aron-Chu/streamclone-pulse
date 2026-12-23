@@ -92,6 +92,23 @@ test('source maps: a stamped chunk without its map is reported', () => {
   assert.deepEqual(findStampedChunksWithoutMaps(bundle), ['assets/route-Mno345.js'])
 })
 
+test('source maps: only the isolated generated Rolldown runtime may omit its map', () => {
+  const name = 'assets/rolldown-runtime-QTnfLwEv.js'
+  const code = stamp('11111111-1111-4111-8111-111111111111')
+  const runtime = '\0rolldown/runtime.js'
+  const check = (fileName, modules) => {
+    const bundle = bundleOf({ [fileName]: code })
+    bundle[fileName].modules = modules
+    return findStampedChunksWithoutMaps(bundle)
+  }
+  assert.deepEqual(check(name, { [runtime]: {} }), [])
+  for (const modules of [undefined, {}, { 'src/app.ts': {} }, { [runtime]: {}, 'src/app.ts': {} }]) {
+    assert.deepEqual(check(name, modules), [name])
+  }
+  const route = 'assets/route-QTnfLwEv.js'
+  assert.deepEqual(check(route, { [runtime]: {} }), [route])
+})
+
 test('source maps: the preload helper is exempt by name, since Vite never writes its map', () => {
   const bundle = bundleOf({
     'assets/index-AbC123.js': `${stamp('11111111-1111-4111-8111-111111111111')}console.log(1)`,

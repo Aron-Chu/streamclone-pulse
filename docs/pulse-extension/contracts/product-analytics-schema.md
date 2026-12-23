@@ -1,6 +1,6 @@
 # RPR-5 — Product analytics schema (PostHog)
 
-**Status:** Contract frozen. Implementation and hosted activation pending.  
+**Status:** Contract frozen. Usage counts are implemented for Chrome, Edge and Firefox in 0.3.1. Hosted activation is pending.
 **Processor:** PostHog (server-side aggregates only) — see [processors.md](./processors.md).
 
 ## Transport
