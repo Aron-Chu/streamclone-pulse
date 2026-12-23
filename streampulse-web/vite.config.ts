@@ -52,8 +52,14 @@ function publicEntryBoundaryPlugin(): Plugin {
       for (const chunk of Object.values(bundle)) if (chunk.type === 'chunk' && chunk.isEntry) visit(chunk.fileName)
       // The help and legal pages load on demand; their chunks stay free of analytics UI too.
       const publicPages = new Set<string>()
+      // The homepage loads its background separately. Audit its imports too,
+      // without allowing that extra code on other public routes.
+      const landingBackdrop = new Set<string>()
       for (const chunk of Object.values(bundle)) {
-        if (chunk.type === 'chunk' && chunk.isDynamicEntry && /\/src\/routes\/public\/[^/]+\.tsx$/.test((chunk.facadeModuleId ?? '').replaceAll('\\', '/'))) visit(chunk.fileName, publicPages)
+        if (chunk.type !== 'chunk' || !chunk.isDynamicEntry) continue
+        const source = (chunk.facadeModuleId ?? '').replaceAll('\\', '/')
+        if (/\/src\/routes\/public\/[^/]+\.tsx$/.test(source)) visit(chunk.fileName, publicPages)
+        if (source.endsWith('/src/ui/components/landing/heroBackdrop/engine.ts')) visit(chunk.fileName, landingBackdrop)
       }
       if (forbidden.size) this.error(`Public entry or page imports analytics UI:\n${[...forbidden].join('\n')}`)
       if (reviewedStatsInEntry.size) this.error(`Public entry or page eagerly imports reviewed-channel-stats:\n${[...reviewedStatsInEntry].join('\n')}`)
@@ -69,6 +75,7 @@ function publicEntryBoundaryPlugin(): Plugin {
       this.emitFile({ type: 'asset', fileName: 'public-entry-budget.json', source: JSON.stringify({
         staticJavaScript: staticJs,
         publicPageJavaScript: [...publicPages].filter(name => name.endsWith('.js') && !visited.has(name)).sort(),
+        landingBackdropJavaScript: [...landingBackdrop].filter(name => name.endsWith('.js') && !visited.has(name) && !publicPages.has(name)).sort(),
         analyticsUiModules: [...forbidden],
         reviewedChannelStatsInEntry: [...reviewedStatsInEntry],
         entryJavaScriptBytes,

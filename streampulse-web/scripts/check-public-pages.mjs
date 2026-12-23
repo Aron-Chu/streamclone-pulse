@@ -14,9 +14,9 @@ const dist = join(root, '..', 'dist')
 const pilotPages = readBuildPilot(join(root, '..'))
 const expected = [
   // The builder's old address shows the guide it moved into and points search there.
-  ['tools/twitch-vod-timestamp-link.html', 'Twitch VOD Timestamps: Create and Share Exact Stream Links | StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/guides/twitch-vod-timestamps'],
+  ['tools/twitch-vod-timestamp-link.html', 'Twitch VOD Timestamp Link Maker | StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/guides/twitch-vod-timestamps'],
   ['guides/find-twitch-moments.html', 'How to Find the Best Moments in a Twitch VOD | StreamPulse', 'index,follow', 'https://streampulse.stream/guides/find-twitch-moments'],
-  ['guides/twitch-vod-timestamps.html', 'Twitch VOD Timestamps: Create and Share Exact Stream Links | StreamPulse', 'index,follow', 'https://streampulse.stream/guides/twitch-vod-timestamps'],
+  ['guides/twitch-vod-timestamps.html', 'Twitch VOD Timestamp Link Maker | StreamPulse', 'index,follow', 'https://streampulse.stream/guides/twitch-vod-timestamps'],
   ['recaps.html', 'Twitch Chat Recaps — StreamPulse', 'index,follow', 'https://streampulse.stream/recaps'],
   ['index.html', 'StreamPulse: Twitch Chat Stats & Top Moments', 'index,follow', 'https://streampulse.stream/'],
   ['analytics-fallback/index.html', 'StreamPulse Analytics', 'noindex,nofollow', 'https://streampulse.stream/analytics-fallback'],
@@ -37,7 +37,7 @@ const expected = [
   ['support.html', 'Help — StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/help'],
   ['feedback.html', 'Help — StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/help'],
   ['discord.html', 'Discord — StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/discord'],
-  ['changelog.html', 'Release Notes — StreamPulse', 'index,follow', 'https://streampulse.stream/changelog'],
+  ['changelog.html', 'Changelog — StreamPulse', 'index,follow', 'https://streampulse.stream/changelog'],
   ['brainchat.html', 'BrainChat — StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/brainchat'],
   // The home page and the two guides in each other language (src/lib/localizedPageMetadata.ts).
   ['es.html', 'StreamPulse: estadísticas del chat de Twitch y mejores momentos', 'index,follow', 'https://streampulse.stream/es'],
@@ -205,9 +205,15 @@ if (existsSync(join(dist, 'sitemap.xml'))) {
 
 // The home page names the product, who makes it and the site, for search results.
 if (existsSync(join(dist, 'index.html'))) {
-  const types = [...readFileSync(join(dist, 'index.html'), 'utf8').matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
+  const entities = [...readFileSync(join(dist, 'index.html'), 'utf8').matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
     .flatMap(([, json]) => { const data = JSON.parse(json); return data['@graph'] ?? [data] })
-    .map(item => item['@type'])
+  const types = entities.map(item => item['@type'])
+  const app = entities.find(item => item['@type'] === 'SoftwareApplication')
+  const site = entities.find(item => item['@type'] === 'WebSite')
+  const publisher = entities.find(item => item['@type'] === 'Organization')?.['@id']
+  if (!publisher || app?.publisher?.['@id'] !== publisher || site?.publisher?.['@id'] !== publisher) failures.push('index.html: missing publisher link')
+  if (!app?.['@id'] || !app.installUrl || !app.sameAs?.includes(app.installUrl) || !app.isAccessibleForFree) failures.push('index.html: check extension identity, store and free access')
+  if (!Array.isArray(site?.inLanguage) || site.inLanguage.includes('x-default') || !['en', 'es', 'pt-BR', 'ja', 'zh-TW'].every(lang => site.inLanguage.includes(lang))) failures.push('index.html: missing or invalid site languages')
   for (const type of ['SoftwareApplication', 'Organization', 'WebSite']) {
     if (!types.includes(type)) failures.push(`index.html: missing ${type} structured data`)
   }

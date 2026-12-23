@@ -147,12 +147,16 @@
 .vod-guide { container-type: inline-size; }
 .vod-guide h1 { margin-bottom: .75rem; }
 .vod-guide .vod-guide__intro { max-width: 42rem; margin: 0 0 1.5rem; font-size: 1.05rem; }
+.vod-guide__intro code { color: var(--emerald-400); font-family: var(--font-mono); white-space: nowrap; }
 .vod-guide__workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; align-items: start; }
 .vod-guide .timestamp-form { margin: 0; grid-template-columns: minmax(0, 1fr); }
 .vod-guide .timestamp-form p, .vod-guide .vod-guide__note { margin: .4rem 0 0; font-size: .875rem; }
 .vod-guide .vod-guide__note { margin-top: 1.25rem; max-width: none; padding-bottom: 1.5rem; border-bottom: 1px solid var(--border); }
 .vod-guide .timestamp-result h2 { margin-top: 0; }
 .vod-guide .timestamp-result { padding: 1.25rem 0 0; margin-bottom: 0; border: 0; border-top: 1px solid var(--border); border-radius: 0; }
+.vod-guide .timestamp-result .public-document__actions { margin-top: .75rem; gap: .75rem; }
+.vod-guide .timestamp-result .btn { scroll-margin-block: 2rem; }
+.vod-guide .timestamp-result textarea { color: var(--emerald-400); }
 .vod-guide .btn { min-height: 44px; }
 .vod-example { margin: 0; padding: 1rem 0 1rem 2rem; border-left: 1px solid var(--border); text-align: center; }
 .vod-example figcaption { font-weight: 600; }
@@ -161,7 +165,7 @@
 .vod-example__ruler .playhead { color: var(--emerald-400); }
 .vod-example__axis { display: flex; justify-content: space-between; margin: .4rem 0 1.25rem; color: var(--text-muted); font: .8rem var(--font-mono); }
 .vod-example code { display: block; font: .9rem/1.6 var(--font-mono); overflow-wrap: anywhere; }
-.vod-example strong { display: block; color: var(--emerald-400); font-size: 1.125rem; }
+.vod-example strong { color: var(--emerald-400); white-space: nowrap; }
 .vod-example p { font-size: .9rem; margin: .75rem 0 0; }
 @container (min-width: 43rem) {
   .vod-guide__workspace { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 2rem; }
@@ -169,6 +173,9 @@
 @container (max-width: 42.99rem) {
   .vod-guide .timestamp-form button { width: 100%; }
   .vod-example { padding: 1.25rem 0 0; border-left: 0; border-top: 1px solid var(--border); }
+}
+@container (max-width: 21rem) {
+  .vod-example strong { display: block; }
 }
 
 .moments-guide { container-type: inline-size; }
