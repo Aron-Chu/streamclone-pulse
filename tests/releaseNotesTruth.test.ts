@@ -115,7 +115,7 @@ describe('changelog labels', () => {
     expect(releaseLifecycleLabel({ status: 'unreleased' }, false)).toBe('Not published')
     expect(releaseLifecycleLabel({ status: 'unreleased' }, true)).toBe('Installed')
     // Only the original private preview remains unpublished.
-    expect(releases.filter(release => release.status !== 'released').map(release => release.version)).toEqual(['0.3.3', '0.1.0'])
+    expect(releases.filter(release => release.status !== 'released').map(release => release.version)).toEqual(['0.1.0'])
   })
 
   it('hides other unpublished builds in store builds, but never the one installed', () => {
@@ -178,15 +178,19 @@ describe('0.3.3 release notes', () => {
     expect(read('package-lock.json').packages[''].version).toBe(releaseNotes.currentVersion)
   })
 
-  it('keeps the draft out of uploadable packages until the release date is set', () => {
+  it('accepts the dated release and still rejects an undated draft', () => {
     const version = releaseNotes.currentVersion
     expect(entry('0.3.2')).toMatchObject({ status: 'released', releasedAt: '2026-12-21' })
-    expect(entry(version)).toMatchObject({ status: 'unreleased', releasedAt: null })
+    expect(entry(version)).toMatchObject({ status: 'released', releasedAt: '2026-12-23' })
     expect(entry('0.3.1')).toMatchObject({ status: 'released', releasedAt: '2026-12-16' })
     expect(entry('0.3.1').new!.join(' ')).toContain('14 days')
     expect(selectExtensionReleasePreview(releaseNotes).version).toBe(version)
     expect(evaluateReleaseNotesGate({ notes: releaseNotes, version, storeTarget: false }).failures).toEqual([])
-    const store = evaluateReleaseNotesGate({ notes: releaseNotes, version, storeTarget: true })
+    expect(evaluateReleaseNotesGate({ notes: releaseNotes, version, storeTarget: true }))
+      .toMatchObject({ failures: [], uploadable: true, publishable: true })
+    const draft = { ...releaseNotes, releases: releases.map(r => r.version === version
+      ? { ...r, status: 'unreleased' as const, releasedAt: null } : r) }
+    const store = evaluateReleaseNotesGate({ notes: draft, version, storeTarget: true })
     expect(store.failures.length).toBeGreaterThan(0)
     expect(store.uploadable).toBe(false)
     expect(store.publishable).toBe(false)
