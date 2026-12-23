@@ -28,9 +28,28 @@ import { LandingInTheWorks } from './LandingInTheWorks'
 import { DeferredDemo, useHeroButtonsInView, useLiveNowShown } from '../../ui/components/landing/landingShared'
 
 const replayHome = import.meta.env.VITE_PUBLIC_REPLAY_HOME === 'on'
-// Only a build with the replay home has its chunk, CSS and clips; the constant drops the import from the others.
-// Resolve the enabled hero with the route so prerender and hydration agree on its full height.
-const Replay = replayHome ? (await import('../../ui/components/landing/replay/Replay')).Replay : null
+// Use the same grid, media aspect ratio and timeline in the initial document and on navigation.
+function ReplaySlot({ reduced, phone }: { reduced: boolean; phone: boolean }) {
+  const [Replay, setReplay] = useState<typeof import('../../ui/components/landing/replay/Replay').Replay | null>(null)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    if (!replayHome) return
+    let active = true
+    void import('../../ui/components/landing/replay/Replay').then(
+      module => { if (active) setReplay(() => module.Replay) },
+      () => { if (active) setFailed(true) },
+    )
+    return () => { active = false }
+  }, [])
+  if (Replay) return <Replay state="ready" reduced={reduced} phone={phone} />
+  return <div className="r r-pending" aria-busy={!failed}>
+    <div className="r-media" />
+    <div className="r-cap" role="status">{failed ? 'Sample replay unavailable.' : 'Loading sample replay…'}</div>
+    <div className="r-chat" />
+    <div className="r-plate" />
+    <div className="r-line"><div className="r-graph" /><div className="r-ruler" /></div>
+  </div>
+}
 const subscribeMedia = (notify: () => void) => {
   const queries = ['(max-width: 719px)', '(prefers-reduced-motion: reduce)'].map(q => window.matchMedia(q))
   queries.forEach(q => q.addEventListener('change', notify))
@@ -54,7 +73,7 @@ function ReplayIntro() {
       </div>
     </div>
     <div className="b3-wrap" id="demo" tabIndex={-1} data-nosnippet="">
-      {Replay && <Replay state="ready" reduced={reduced} phone={phone} />}
+      <ReplaySlot reduced={reduced} phone={phone} />
     </div>
     <div className="b3-wrap b3-phone-act sl-hero__actions">
       <Link to="/analytics" className="b3-cta" onClick={() => capturePublicCta('open_analytics')}>Open the Hub</Link>

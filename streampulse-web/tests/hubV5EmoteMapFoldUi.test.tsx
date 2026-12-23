@@ -47,7 +47,7 @@ function stubPhone(on: boolean) {
 }
 
 function renderMap(providerSplit: boolean) {
-  render(
+  return render(
     <MemoryRouter>
       <HubV5EmoteMap points={points()} bucketMinutes={BM} moments={[]} avatars={new Map()} nowMs={T1 + MIN} intervalWindow="24h" providerSplit={providerSplit} />
     </MemoryRouter>,
@@ -106,6 +106,25 @@ describe('the "+N more" tile on the Emotes page (P3)', () => {
     expect(document.activeElement?.classList.contains('hv5-em-t')).toBe(true)
     const cam = document.querySelector<HTMLElement>('.hv5-em-map [style*="transform"]')
     expect(cam?.style.transform).toMatch(/scale\((?!1\))/)
+  })
+
+  it('returns focus to the map after an hour step closes the focused fold', () => {
+    vi.useFakeTimers()
+    stubPhone(true)
+    const view = renderMap(true)
+    const fold = folds().find(b => b.dataset.more === 'twitch/1')!
+    fold.focus()
+    fireEvent.click(fold, { detail: 0 })
+    act(() => { vi.advanceTimersByTime(1000) })
+    const tile = document.activeElement!
+    expect(tile.classList.contains('hv5-em-t')).toBe(true)
+    view.rerender(<MemoryRouter>
+      <HubV5EmoteMap points={points()} bucketMinutes={BM} moments={[]} avatars={new Map()} nowMs={T1 + MIN}
+        intervalWindow="24h" providerSplit reflow range={{ from: T0, to: T1 - BM * MIN, label: 'Earlier' }} />
+    </MemoryRouter>)
+    act(() => { vi.advanceTimersByTime(1000) })
+    expect(tile.isConnected).toBe(false)
+    expect([...tiles(), ...folds()]).toContain(document.activeElement)
   })
 
   it('never folds on the Hub', () => {

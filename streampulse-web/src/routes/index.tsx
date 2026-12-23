@@ -83,7 +83,11 @@ function onDemandPage(load: () => Promise<{ default: ComponentType }>) {
   return Object.assign(Page, { preload })
 }
 
-const Landing = onDemandPage(() => import('./public/Landing'))
+const Landing = onDemandPage(async () => {
+  const page = import('./public/Landing')
+  if (import.meta.env.VITE_PUBLIC_REPLAY_HOME === 'on') await import('../ui/components/landing/replay/replay.css')
+  return page
+})
 const FindTwitchMomentsGuide = onDemandPage(() => import('./public/FindTwitchMomentsGuide'))
 const TwitchVodTimestampsGuide = onDemandPage(() => import('./public/TwitchVodTimestampsGuide'))
 const Recaps = onDemandPage(() => import('./public/Recaps'))

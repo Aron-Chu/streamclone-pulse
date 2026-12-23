@@ -1581,8 +1581,21 @@ export function HubV5EmoteMap({
 
   // M1: glide what moved, fade what went, and hand focus from a layer that fades out to the new one
   // Unnamed tiles and tiles beyond the fade cap unmount before the layout effect.
-  const focusedTile = useRef<HTMLElement | null>(null)
   const tid = cur?.tid ?? 0
+  const findRef = useRef<HTMLInputElement>(null)
+  const focusedTile = useRef<HTMLElement | null>(null)
+  // A camera reset can close a fold in a separate commit after the range reflow.
+  useLayoutEffect(() => {
+    const cam = camRef.current
+    const tile = focusedTile.current
+    if (!tile || !cam) return
+    const active = document.activeElement
+    if ((!tile.isConnected && active === document.body) || (active === tile && tile.dataset.out != null)) {
+      focusedTile.current = null
+      const stop = cam.querySelector<HTMLElement>('.hv5-em-ly:not([data-out]) > :is(.hv5-em-t, .hv5-em-mo)[tabindex="0"]:not([data-out])')
+      ;(stop ?? findRef.current)?.focus({ preventScroll: true })
+    }
+  }, [tid, open])
   const flights = useRef(new Map<string, Flight>())
   useLayoutEffect(() => {
     const s = shown
@@ -1602,14 +1615,6 @@ export function HubV5EmoteMap({
     }
     if (s.move === 'reflow' && s.from) {
       anims.current = reflowLayer(cam, mapRef.current, s.from, liveLayer, 1 / settledRef.current.k, mid, flights.current, fitsWasRef.current, fitsRef.current)
-      // a tile that left had focus: hand it to the map's tab stop
-      const active = document.activeElement
-      const removed = focusedTile.current && !focusedTile.current.isConnected
-      if ((removed && active === document.body) ||
-          (active instanceof HTMLElement && active.dataset.out != null && cam.contains(active))) {
-        focusedTile.current = null
-        cam.querySelector<HTMLElement>('.hv5-em-ly:not([data-out]) > :is(.hv5-em-t, .hv5-em-mo)[tabindex="0"]')?.focus({ preventScroll: true })
-      }
     }
     if (s.gone.length || s.goneFields?.length) timers.push(window.setTimeout(() => setShown((p) => (p && p.tid === s.tid ? { ...p, gone: [], goneFields: undefined } : p)), GONE_MS))
     if (s.layers.length > 1) {
@@ -1873,7 +1878,6 @@ export function HubV5EmoteMap({
   const [found, setFound] = useState<{ id: string; n: number; from?: HubEmoteWindow; win: HubEmoteWindow } | null>(null)
   // 'wider': not in this window, but in the whole answer; 'provider': not in the provider shown alone, but in another
   const [findMiss, setFindMiss] = useState<'nowhere' | 'wider' | 'provider' | null>(null)
-  const findRef = useRef<HTMLInputElement>(null)
   const flyFound = useRef<string | null>(null)
   const findIdentity = useRef<{ id?: string; variant?: string }>({})
   /**
