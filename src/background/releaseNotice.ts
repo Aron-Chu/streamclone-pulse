@@ -41,17 +41,19 @@ export function showUpdateStrip(version: string, words: string[]) {
   text.append(title, summary)
   note.append(text, reload, close)
   root.append(style, note)
+  const fullscreen = window.matchMedia('(display-mode: fullscreen)')
   let timer: number | undefined
   const dismiss = () => {
     window.clearTimeout(timer)
     document.removeEventListener('fullscreenchange', refresh)
     document.removeEventListener('visibilitychange', refresh)
+    fullscreen.removeEventListener('change', refresh)
     host.remove()
   }
   function refresh() {
     window.clearTimeout(timer)
     host.style.display = document.fullscreenElement ? 'none' : 'block'
-    if (!host.isConnected || document.hidden || document.fullscreenElement || root.activeElement || note.matches(':hover')) return
+    if (!host.isConnected || document.hidden || fullscreen.matches || document.fullscreenElement || root.activeElement || note.matches(':hover')) return
     timer = window.setTimeout(dismiss, 5000)
   }
   note.onpointerenter = () => window.clearTimeout(timer)
@@ -62,6 +64,7 @@ export function showUpdateStrip(version: string, words: string[]) {
   note.onkeydown = event => { if (event.key === 'Escape') { event.stopPropagation(); dismiss() } }
   document.addEventListener('fullscreenchange', refresh)
   document.addEventListener('visibilitychange', refresh)
+  fullscreen.addEventListener('change', refresh)
   document.documentElement.append(host)
   refresh()
 }
