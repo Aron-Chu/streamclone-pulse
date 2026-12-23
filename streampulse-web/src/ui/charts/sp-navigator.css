@@ -329,6 +329,19 @@
 .hx-chart-navigator.spc-nav[data-chart-navigator-variant='d3'] .hx-chart-navigator__toolbar .spc-nav__reset {
   transition: none;
 }
+/* Reset presses like the other public controls (3A, 12-14): once, to 98% in 90 ms, with colour fades. It takes over the
+   console buttons' scale press (96%, which it snapped to under transition: none). Only colour and scale move, so Reset
+   still shows and hides at once as the range changes. Nothing moves with reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .hx-chart-navigator.spc-nav[data-chart-navigator-variant='d3'] .hx-chart-navigator__toolbar .spc-nav__reset {
+    transition: color var(--sp-feedback) ease, background-color var(--sp-feedback) ease,
+      border-color var(--sp-feedback) ease, scale var(--sp-press) var(--sp-soft);
+  }
+  .hx-chart-navigator.spc-nav[data-chart-navigator-variant='d3'] .hx-chart-navigator__toolbar .spc-nav__reset:active:not(:disabled, [aria-disabled='true']) {
+    scale: .98;
+    transition-duration: var(--sp-feedback), var(--sp-feedback), var(--sp-feedback), var(--sp-press);
+  }
+}
 .hx-chart-navigator.spc-nav[data-chart-navigator-variant='d3'].is-full-range .hx-chart-navigator__toolbar .spc-nav__reset {
   visibility: hidden;
 }

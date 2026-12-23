@@ -79,10 +79,17 @@ function closedDetails(target: HTMLElement): HTMLDetailsElement[] {
   return closed
 }
 
-/** Opens the closed <details> hiding a #target, leaving the scroll to the browser. */
+/** A link to a fold opens it: the closed <details> hiding the target, and the target itself when it is one. */
+function foldsToOpen(target: HTMLElement): HTMLDetailsElement[] {
+  const folds = closedDetails(target)
+  if (target instanceof HTMLDetailsElement && !target.open) folds.unshift(target)
+  return folds
+}
+
+/** Opens the closed <details> hiding a #target (and the target, when it is a closed fold), leaving the scroll to the browser. */
 export function openFoldsAround(id: string): void {
   const target = document.getElementById(id)
-  if (target) for (const details of closedDetails(target)) details.open = true
+  if (target) for (const details of foldsToOpen(target)) details.open = true
 }
 
 /** Whether the target has moved off its place: `top`, or else its scroll margin. */
@@ -135,8 +142,9 @@ export function scrollToHashTarget(id: string, { smooth = false, top }: { smooth
         if (closedDetails(target).length > 0) return stop()
         if (drifted(target, top)) align(target)
       } else {
-        // Match native fragment navigation, which expands a closed <details> to show its target.
-        for (const details of closedDetails(target)) details.open = true
+        // Match native fragment navigation, which expands a closed <details> to show its target; a link to the
+        // fold itself ("How this is measured") opens it too.
+        for (const details of foldsToOpen(target)) details.open = true
         target.scrollIntoView({ block: 'start', behavior: smooth && !prefersReducedMotion() ? 'smooth' : 'auto' })
         // An animated in-page jump is already final; correcting it would fight the animation.
         if (smooth) return stop()

@@ -222,9 +222,6 @@ textarea.feedback-input { min-height: 118px; resize: vertical; line-height: 1.5;
 .help-store .install-cta__label { margin-top: 10px; color: #c4b5fd; font-size: 0.85rem; font-weight: 600; }
 .help-store .install-cta__label::after { content: ' →'; }
 .help-store--main { border-color: rgba(139, 92, 246, 0.55); background: linear-gradient(180deg, rgba(139, 92, 246, 0.12), rgba(139, 92, 246, 0.03)); }
-@media (prefers-reduced-motion: no-preference) {
-  .help-store { transition: border-color 150ms ease, background-color 150ms ease; }
-}
 @media (max-width: 640px) {
   .help-stores { grid-template-columns: minmax(0, 1fr); }
   .help-store { flex-direction: row; align-items: center; gap: 10px; }

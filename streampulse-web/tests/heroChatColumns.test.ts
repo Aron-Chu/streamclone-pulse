@@ -60,6 +60,27 @@ describe('hero side chat', () => {
     for (const ln of chatLines()) expect(ln.querySelector('.sl-chatbg__msg')?.textContent).toBeTruthy()
   })
 
+  it('sleeps until the next line and resumes without counting time in a hidden tab', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.6)
+    part = mountChatColumns(host, stage, SOURCES, false)
+    const before = chatLines().at(-1)
+    part.tick(100, 0.01)
+    expect(part.idle?.(100)).toBe(true)
+    for (const el of host.querySelectorAll('.sl-chatbg__inner')) Object.defineProperty(el, 'animate', { value: undefined })
+    const wait = part.wakeIn!(100)
+    expect(wait).toBeGreaterThan(100)
+    expect(wait).toBeLessThan(1000)
+    part.resume?.()
+    part.tick(10100, 0.01)
+    expect(chatLines().at(-1)).toBe(before)
+    vi.spyOn(performance, 'now').mockReturnValue(10100 + wait)
+    part.tick(10100 + wait, 0.016)
+    expect(chatLines().at(-1)).not.toBe(before)
+    expect(part.idle?.(10100 + wait)).toBe(false) // fallback without WAAPI
+    part.tick(10100 + wait + 800, 0.016)
+    expect(part.idle?.(10100 + wait + 800)).toBe(true)
+  })
+
   it('brings a new line within the first second', () => {
     part = mountChatColumns(host, stage, SOURCES, false)
     const before = chatLines().at(-1)

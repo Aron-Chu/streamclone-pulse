@@ -23,7 +23,7 @@ import type { AnalyticsMinuteRollup, AnalyticsTopEmote, PulseRecapMoment } from 
 import { minuteEmoteTotal } from '../components/analytics/chartRollupUtils.ts'
 import { resolveGameArtUrl } from '../components/analytics/GamesPlayedStrip.tsx'
 import { getEmoteImageUrl, rollupOffsetSeconds } from './consoleFormat.ts'
-import { momentRowEdgeLabel, resolveMomentRowRollup } from './momentRowDisplay.ts'
+import { minuteFormClock, momentRowEdgeLabel, resolveMomentRowRollup } from './momentRowDisplay.ts'
 import { stripMomentEmotes } from './sessionStripMoments.ts'
 import { sessionVodLine } from './sessionState.ts'
 import { alignedVodOffset, buildTwitchVodUrl, type VodLinkState } from './twitchVodUrl.ts'
@@ -258,6 +258,8 @@ export interface StripMomentItem {
   /** 'Stream start' / 'Stream end' for the first 5 and last 10 minutes (E1, 11-13). */
   edgeLabel: 'Stream start' | 'Stream end' | null
   label: string
+  /** The label without its score ("Emote spike"): what the session layout v2 shows, the score kept in the row's name. */
+  reason?: string
   topEmote: { code: string; count: number; imageUrl: string | null } | null
   locked: boolean
   moment: PulseRecapMoment
@@ -344,6 +346,13 @@ export function buildSessionBarStrip(args: {
    * didn't flag still reads "Stream end", as the Moments list writes it (E1, round 2). Absent = opening edge only.
    */
   streamEdges?: StreamEdges
+  /** The session layout v2: a minute-only moment prints h:mm with no "about" (minuteFormClock, ★A). */
+  minuteTimes?: boolean
+  /**
+   * The session layout v2 (exact-minute call, 11 Dec): a span wider than one minute labels its figures as the
+   * averages they are ("avg chat/min"). One minute keeps the plain labels. Absent = the shipped labels.
+   */
+  averageLabels?: boolean
 }): SessionBarStripModel {
   const { span, startedAt, topEmotesCatalog } = args
   const timeZone = currentTimeZone(args.timeZone)
@@ -383,13 +392,15 @@ export function buildSessionBarStrip(args: {
   const emotePeak = peakOf((row) => minuteEmoteTotal(row))
   const tipOf = (peak: { value: number; at: string } | null, extra?: string | null) =>
     [peak ? `Peak ${stripInt(peak.value)} at ${peak.at}` : null, extra ?? null].filter(Boolean).join(' · ') || null
+  // a span wider than one minute shows its minutes' means
+  const avg = args.averageLabels && bm > 1 ? 'avg ' : ''
   const figures: StripFigure[] = [
     {
-      key: 'viewers', label: 'viewers', value: viewers == null ? null : Math.round(viewers),
+      key: 'viewers', label: `${avg}viewers`, value: viewers == null ? null : Math.round(viewers),
       third: vSub ?? (vPeak ? `peak ${stripInt(vPeak.value)}` : null), tip: tipOf(vPeak, vSub),
     },
-    { key: 'chat', label: 'chat/min', value: chat == null ? null : Math.round(chat), third: null, tip: tipOf(chatPeak) },
-    { key: 'emotes', label: 'emotes/min', value: emotes == null ? null : Math.round(emotes), third: null, tip: tipOf(emotePeak) },
+    { key: 'chat', label: `${avg}chat/min`, value: chat == null ? null : Math.round(chat), third: null, tip: tipOf(chatPeak) },
+    { key: 'emotes', label: `${avg}emotes/min`, value: emotes == null ? null : Math.round(emotes), third: null, tip: tipOf(emotePeak) },
   ]
 
   // top emotes: the bar's per-minute named lists merged, per minute; exact only for one minute
@@ -459,7 +470,7 @@ export function buildSessionBarStrip(args: {
     const top = fewNames ? null : stripMomentEmotes({
       moment, rollups: args.rollups as AnalyticsMinuteRollup[], streamStartedAt: startedAt, topEmotesCatalog,
     }).emotes[0] ?? null
-    const clock = momentClockDisplay(moment)
+    const clock = args.minuteTimes ? minuteFormClock(momentClockDisplay(moment)) : momentClockDisplay(moment)
     return {
       key: `m${offsetSec}`,
       rank,
@@ -468,6 +479,7 @@ export function buildSessionBarStrip(args: {
       approximate: clock.approximate,
       edgeLabel: momentRowEdgeLabel(moment, args.streamEdges),
       label: barMomentLabel(moment),
+      reason: recapMomentReasonLabel(moment) || 'Moment',
       topEmote: top ? { code: top.name, count: top.count, imageUrl: getEmoteImageUrl(top) || null } : null,
       locked: lockedOff != null && Number.isFinite(lockedOff) && Math.abs(lockedOff - offsetSec) < 1,
       moment,

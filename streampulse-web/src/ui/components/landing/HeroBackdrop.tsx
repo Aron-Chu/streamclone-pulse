@@ -49,11 +49,22 @@ export function HeroBackdrop({ data }: { data: PublicHub | null | undefined }) {
     }
     // Some browsers (and jsdom) have no idle callback; a short timer stands in.
     const idleApi = typeof w.requestIdleCallback === 'function' && typeof w.cancelIdleCallback === 'function'
-    const idle = idleApi ? w.requestIdleCallback!(load, { timeout: 2500 }) : window.setTimeout(load, 900)
+    // Idle may fire while the heading is still waiting on fonts. Let the text paint first.
+    let idle: number | undefined
+    let delay: number | undefined
+    const schedule = () => {
+      if (!alive) return
+      delay = window.setTimeout(() => {
+        if (idleApi) idle = w.requestIdleCallback!(load, { timeout: 2500 })
+        else load()
+      }, 900)
+    }
+    if (document.fonts) void document.fonts.ready.then(schedule)
+    else schedule()
     return () => {
       alive = false
-      if (idleApi) w.cancelIdleCallback!(idle)
-      else window.clearTimeout(idle)
+      window.clearTimeout(delay)
+      if (idle !== undefined) w.cancelIdleCallback!(idle)
       ctl?.dispose()
       // Drop the disposed engine too, so no later effect hands it a stage before the next one loads.
       setEngine(null)

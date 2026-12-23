@@ -107,6 +107,9 @@ test('every VITE_ name the portal reads is either a checked switch or listed as 
     }
   }
   walk(join(webRoot, 'src'))
+  // Static-only content can also be switched at build time.
+  const prerender = readFileSync(join(webRoot, 'scripts/prerender.mjs'), 'utf8')
+  for (const match of prerender.matchAll(/\b(?:process\.env|buildEnv)\.(VITE_[A-Z0-9_]+)\b/g)) seen.add(match[1])
   const unknown = [...seen].filter((name) => !known.has(name))
   assert.deepEqual(unknown, [], 'a new VITE_ switch needs its routes in scripts/check-switch-routes.mjs (or a NOT_SWITCHES entry)')
   for (const s of SWITCHES) assert.ok(seen.has(s.name), `${s.name} is no longer read by the portal`)

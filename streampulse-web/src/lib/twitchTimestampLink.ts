@@ -4,7 +4,8 @@ export type TimestampLinkResult =
 
 /** Parse whole-second offsets without evaluating expressions or guessing wall-clock time. */
 export function parseVodTimestamp(input: string): number | null {
-  const value = input.trim().toLowerCase()
+  // NFKC: a Japanese or Chinese keyboard types full-width digits and colons (１：２３：４５).
+  const value = input.normalize('NFKC').trim().toLowerCase()
   if (!value || value.length > 64) return null
   let seconds: number
   if (/^\d+$/.test(value)) seconds = Number(value)
@@ -25,7 +26,7 @@ export function parseVodTimestamp(input: string): number | null {
 }
 
 export function buildTwitchTimestampLink(video: string, timestamp: string): TimestampLinkResult {
-  const input = video.trim()
+  const input = video.normalize('NFKC').trim()
   let videoId: string
   let existingTime: string | null = null
   if (/^[1-9]\d{0,29}$/.test(input)) videoId = input

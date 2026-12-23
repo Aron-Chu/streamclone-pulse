@@ -106,7 +106,8 @@ export function TickerTape({
         ref={scrollerRef}
         className="session-signal-scroller"
         data-testid="ticker-scroller"
-        tabIndex={0}
+        // A Tab stop only when there is something to scroll to; four chips that fit are reached through their own stops
+        tabIndex={isOverflowing ? 0 : undefined}
         onPointerEnter={() => { pointerInside.current = true; syncHeld() }}
         onPointerLeave={() => { pointerInside.current = false; syncHeld() }}
         onFocus={() => { focusInside.current = true; syncHeld() }}

@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadEnv } from 'vite'
 import { ACCOUNT_HOME_RULES, ACCOUNT_SETTINGS_ALIASES, accountMomentsOn } from './account-redirects.mjs'
+import { EMOTES_ALIAS_RULES, EMOTES_PAGE_LISTED, EMOTES_PAGE_RULES, emotesPageOn } from './emotes-page-build.mjs'
 import { policyResults } from './audit-ai-crawl.mjs'
 import { readBuildPilot, metadataForPage } from './recap-pilot.mjs'
 import { textContainsHostedApiOrigin } from '../../scripts/lib/hosted-api-origin.mjs'
@@ -56,12 +57,17 @@ const expected = [
   ['404.html', 'Page not found — StreamPulse', 'noindex,nofollow', null],
 ]
 
+// The Emotes page, only in a build with its switch on (the env the build read).
+const emotesPage = emotesPageOn(loadEnv('production', join(root, '..'), ['VITE_']))
+// Unlisted at first (EMOTES_PAGE_LISTED in scripts/emotes-page-build.mjs).
+if (emotesPage) expected.push(['analytics/emotes.html', 'Top Twitch and 7TV Emotes, Last 24 Hours — StreamPulse', EMOTES_PAGE_LISTED ? 'index,follow' : 'noindex,nofollow', 'https://streampulse.stream/analytics/emotes'])
+
 for (const page of pilotPages) {
   const metadata = metadataForPage(page)
   expected.push([`_recap-pages/${page.login}${page.kind === 'stream' ? `/${page.streamId}` : ''}/index.html`, metadata.title, metadata.robots, `https://streampulse.stream${page.path}`])
 }
 
-const SHARE_IMAGE = 'https://streampulse.stream/og-default.png?v=chorus'
+import { cardName } from './og/route-card.mjs'
 
 function decodeHtml(value) {
   return value?.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replaceAll('&#39;', "'").replaceAll('&amp;', '&')
@@ -77,6 +83,12 @@ function metaContent(html, attribute, key) {
 /** Link previews: every page names the shared 1200x630 card and its own title/description. */
 function linkPreviewFailures(relativePath, html, title, canonical) {
   const out = []
+  const asset = canonical ? cardName(new URL(canonical).pathname) : null
+  const SHARE_IMAGE = 'https://streampulse.stream/' + (asset || 'og-default.png?v=chorus')
+  if (asset) {
+    const png = readFileSync(join(dist, asset))
+    if (png.toString('ascii', 1, 4) !== 'PNG' || png.readUInt32BE(16) !== 1200 || png.readUInt32BE(20) !== 630) out.push(asset + ': invalid preview image')
+  }
   const description = metaContent(html, 'name', 'description')
   if (!description) out.push(`${relativePath}: missing description`)
   const expectTag = (attribute, key, value) => {
@@ -182,7 +194,26 @@ for (const [relativePath] of expected) {
   if (translatedFiles.has(relativePath) || !existsSync(join(dist, relativePath))) continue
   const html = readFileSync(join(dist, relativePath), 'utf8')
   if (!html.includes('<html lang="en">')) failures.push(`${relativePath}: <html lang> is not en`)
-  if (/hreflang\s*=/i.test(html)) failures.push(`${relativePath}: hreflang on a page with no other language`)
+  // A link in the body may name its destination language without declaring a translation of this page.
+  if (/<link\b[^>]*\shreflang\s*=/i.test(html)) failures.push(`${relativePath}: hreflang on a page with no other language`)
+}
+
+// /analytics/emotes: the page's own document and rewrite with its switch on; the alias to the Hub, and no page, with it off.
+{
+  const rules = existsSync(join(dist, '_redirects')) ? readFileSync(join(dist, '_redirects'), 'utf8').split(/\r?\n/) : []
+  const wanted = emotesPage ? EMOTES_PAGE_RULES : EMOTES_ALIAS_RULES
+  const unwanted = emotesPage ? EMOTES_ALIAS_RULES : EMOTES_PAGE_RULES
+  for (const rule of wanted) if (!rules.includes(rule)) failures.push(`_redirects: missing ${rule}`)
+  for (const rule of unwanted) if (rules.includes(rule)) failures.push(`_redirects: ${rule} does not belong in this build`)
+  const served = join(dist, 'analytics-emotes', 'index.html')
+  const preview = join(dist, 'analytics', 'emotes.html')
+  if (emotesPage) {
+    if (!existsSync(served)) failures.push('analytics-emotes/index.html: missing')
+    else if (existsSync(preview) && readFileSync(served, 'utf8') !== readFileSync(preview, 'utf8')) failures.push('analytics-emotes/index.html: differs from analytics/emotes.html')
+  } else {
+    for (const file of [served, preview]) if (existsSync(file)) failures.push(`${file.slice(dist.length + 1)}: the Emotes page was written with its switch off`)
+    if (existsSync(join(dist, 'sitemap.xml')) && readFileSync(join(dist, 'sitemap.xml'), 'utf8').includes('/analytics/emotes')) failures.push('sitemap.xml: lists the Emotes page with its switch off')
+  }
 }
 
 for (const relativePath of ['robots.txt', 'sitemap.xml', '_headers', '_redirects']) {
@@ -256,8 +287,8 @@ if (existsSync(join(dist, '_redirects'))) {
   for (const rule of [
     '/install /help#install 302',
     '/install/ /help#install 302',
-    '/extension /install 302',
-    '/extension/ /install 302',
+    '/extension /help#install 302',
+    '/extension/ /help#install 302',
     '/analytics/streams /analytics 301',
     '/analytics/hub /analytics 301',
     '/atlas /analytics 301',

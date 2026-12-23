@@ -56,8 +56,11 @@ describe('SessionRangeSeg', () => {
     const seg = screen.getByRole('group', { name: 'Range' })
     expect([...seg.querySelectorAll('button')].map(b => b.textContent)).toEqual(['15m', '1h', '2h', 'Full'])
     expect(screen.getByRole('button', { name: 'Full' }).getAttribute('aria-pressed')).toBe('true')
+    const jump = vi.spyOn(store, 'setTarget')
     act(() => { fireEvent.click(screen.getByRole('button', { name: '1h' })) })
     expect(store.getTarget()).toEqual({ startIndex: model.n - 61, endIndex: model.n - 1 })
+    // ★5A (14 Dec): the chart and the navigator window glide into the range over 240 ms
+    expect(jump).toHaveBeenLastCalledWith({ startIndex: model.n - 61, endIndex: model.n - 1 }, { animate: true, tweenMs: 240 })
     expect(screen.getByRole('button', { name: '1h' }).getAttribute('aria-pressed')).toBe('true')
     expect(screen.getByRole('button', { name: 'Full' }).getAttribute('aria-pressed')).toBe('false')
     store.destroy()

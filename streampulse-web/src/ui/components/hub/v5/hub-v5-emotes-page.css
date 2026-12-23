@@ -1,0 +1,371 @@
+/*
+ * The Emotes page (/analytics/emotes): the hub's emote map with a side column
+ * for Trending, Providers (hub-v5-emotes-providers.css) and the locked emote,
+ * The day in emotes under them, then the graphs. Everything sits under .hub-v5.hv5-emp, on the hub's tokens
+ * (hub-d3-tokens.css) and beside hub-v5.css, which styles the map and the lock.
+ * Provider colours are the map's (--emp-prov-*, hub-v5-emotes-map.css); pace
+ * colours the hub's (--hv5-rise, --hv5-cool). No text under 12 px.
+ * Motion here: the day's bars rise once on first view, and Trending's rows
+ * glide when a poll reorders them (in the component, FLIP). Reduced motion
+ * keeps neither.
+ */
+
+/* One column, then the map beside the side column from 1200 px. Three classes, so the hub's own
+   grid templates (hub-v5.css, two classes, at 720 and 1536 px) never apply to this page. */
+.hub-v5.hub-d3.hv5-emp {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "head" "emo" "side" "day" "graphs" "foot";
+}
+@media (min-width: 1200px) {
+  .hub-v5.hub-d3.hv5-emp {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    grid-template-areas: "head head" "emo side" "day day" "graphs graphs" "foot foot";
+  }
+}
+
+/* ---------- the page's heading ---------- */
+.hv5-emp-head {
+  grid-area: head;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 20px;
+  margin-top: 20px;
+}
+.hub-v5 .hv5-emp-head h1 {
+  margin: 0;
+  font: 700 26px/32px var(--sp-font);
+  letter-spacing: -0.02em;
+  color: var(--sp-text-1);
+}
+.hub-v5 .hv5-emp-head .hv5-emp-scope {
+  min-height: 18px;
+  margin: 6px 0 0;
+  font: 500 13px/18px var(--sp-font);
+  color: var(--sp-text-2);
+}
+
+/* ---------- the map and the side column ---------- */
+.hv5-emp .hv5-emotes { margin-top: 20px; }
+.hv5-emp-side { grid-area: side; min-width: 0; margin-top: 32px; }
+.hub-v5 .hv5-emp-side .hv5-lock { margin-top: 0; }
+@media (min-width: 1200px) {
+  .hv5-emp-side { align-self: start; margin-top: 20px; }
+  /* the lock's two halves stack in the narrow column */
+  .hv5-emp-side .hv5-lk-body { grid-template-columns: minmax(0, 1fr); }
+}
+/* Trending and Providers stay in view beside the taller map, as the hub's Latest does (hub-v5.css). The column
+   runs the map row's full height and the two cards stick inside it together, so they stop where the map ends
+   (Chrome holds a sticky grid item to the whole grid, not its row). A locked emote can run longer than the
+   screen: it scrolls. */
+@media (min-width: 1200px) and (min-height: 720px) {
+  .hv5-emp-side { align-self: stretch; }
+  .hub-v5 .hv5-emp-side > .hv5-emp-stack { position: sticky; top: 72px; }
+}
+/* A locked emote takes the side column; Trending and Providers are back when the lock is let go. */
+.hv5-emp-side:has(.hv5-lock:not(:empty)) .hv5-emp-stack { display: none; }
+/* Beside the map, the lock lies over Trending and Providers, which keep their room hidden under it: the map row
+   keeps its height, so the picked emote's tile and its neighbours stay where they were (the map's height follows
+   the side column, and a shorter column re-tiled it on every pick). With reduced motion, visibility takes about two
+   frames to come back (theme.ts), so the page keeps giving focus back for a few frames (AnalyticsEmotesPage.tsx). */
+@media (min-width: 1200px) {
+  .hv5-emp-side:has(.hv5-lock:not(:empty)) { display: grid; grid-template-areas: "one"; align-content: start; }
+  .hv5-emp-side:has(.hv5-lock:not(:empty)) > * { grid-area: one; min-width: 0; }
+  .hv5-emp-side:has(.hv5-lock:not(:empty)) .hv5-emp-stack { display: block; visibility: hidden; }
+}
+
+/* While the hub read runs, the map section holds about the height its answer takes, so Trending under it stays
+   put when the answer lands (on a phone it jumped by 700 px). The map waits at its own height (emoteMapHeight:
+   0.9 of its width on a phone, half of it wider, from 300 px), then .hv5-emp-wait holds the room its controls,
+   key and Most used list fill, measured per width of the section. From 1200 px the map sits beside the side
+   column and the row holds its height. */
+@media (max-width: 1199px) {
+  .hub-v5.hv5-emp .hv5-em-skel { flex: none; min-height: 300px; max-height: 460px; aspect-ratio: 2 / 1; }
+  .hv5-emp-wait { height: 336px; }
+}
+@media (max-width: 719px) {
+  .hub-v5.hv5-emp .hv5-em-skel { max-height: 400px; aspect-ratio: 10 / 9; }
+}
+@container hv5emo (max-width: 659px) { .hv5-emp-wait { height: 374px; } }
+@container hv5emo (max-width: 599px) { .hv5-emp-wait { height: 451px; } }
+@container hv5emo (max-width: 559px) { .hv5-emp-wait { height: 650px; } }
+@container hv5emo (max-width: 439px) { .hv5-emp-wait { height: 695px; } }
+@container hv5emo (max-width: 359px) { .hv5-emp-wait { height: 721px; } }
+@container hv5emo (max-width: 339px) { .hv5-emp-wait { height: 757px; } }
+@media (min-width: 1200px) { .hv5-emp-wait { display: none; } }
+
+/* ---------- Trending: a card (mock e-emotes .x-side) ---------- */
+.hub-v5 .hv5-trend {
+  position: relative;
+  padding: 16px 18px 12px;
+  border: 1px solid var(--sp-line);
+  border-radius: var(--sp-r);
+  background: var(--sp-panel);
+}
+.hub-v5 .hv5-trend :is(*, *::before, *::after) { box-sizing: border-box; }
+.hub-v5 .hv5-trend :is(h2, h3, ol) { margin: 0; }
+.hub-v5 .hv5-trend p { margin: 8px 0 0; }
+.hub-v5 .hv5-trend img { display: block; }
+.hub-v5 .hv5-trend button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+.hub-v5 .hv5-trend h2 {
+  font: 600 16px/22px var(--sp-font);
+  letter-spacing: -0.01em;
+  color: var(--sp-text-1);
+}
+.hub-v5 .hv5-trend .hv5-tr-head .hv5-meta {
+  margin: 2px 0 0;
+  overflow: visible;
+  white-space: normal;
+  line-height: 16px;
+}
+.hub-v5 .hv5-trend .hv5-tr-h {
+  margin: 16px 0 4px;
+  font: 600 13px/18px var(--sp-font);
+  color: var(--sp-text-2);
+}
+/* a thin label over Rising's emotes new to the top 10, quieter than Rising itself (board call 38) */
+.hub-v5 .hv5-trend .hv5-tr-sub {
+  margin: 8px 0 2px;
+  font: 500 12px/16px var(--sp-font);
+  color: var(--sp-text-3);
+}
+.hub-v5 .hv5-trend .hv5-tr-list { list-style: none; padding: 0; }
+/* the hover fill reaches into the card's padding, so the row's own content stays on the card's edges */
+.hub-v5 .hv5-trend .hv5-tr-r {
+  position: relative;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) 64px minmax(58px, auto);
+  gap: 10px;
+  align-items: center;
+  width: calc(100% + 16px);
+  margin: 0 -8px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  color: var(--sp-text-1);
+  font: 500 13px/18px var(--sp-font);
+  text-align: left;
+}
+.hub-v5 .hv5-trend .hv5-tr-r:is(:hover, :focus-visible) { background: var(--sp-raised); }
+.hub-v5 .hv5-trend .hv5-tr-r:focus-visible { outline-offset: 0; }
+.hv5-tr-im { display: grid; place-items: center; width: 28px; height: 28px; }
+.hub-v5 .hv5-trend .hv5-tr-im img { width: 28px; height: 28px; object-fit: contain; }
+/* the picture's stand-in: the emote's first letters */
+.hv5-tr-ph {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--sp-raised);
+  color: var(--sp-text-2);
+  font: 700 12px/1 var(--sp-font);
+}
+.hv5-tr-n { min-width: 0; }
+.hv5-tr-nm,
+.hv5-tr-n small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.hv5-tr-n small { font: 400 12px/16px var(--sp-font); color: var(--sp-text-3); font-variant-numeric: tabular-nums; }
+/* the map's provider marks (hub-v5-emotes-map.css): Twitch and 7TV a dot, BTTV a ring round a dot, FFZ a square */
+.hv5-tr-dot { --fc: var(--sp-text-3); display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 50%; vertical-align: 0; background: var(--fc); }
+.hv5-tr-dot[data-prov="twitch"] { --fc: var(--emp-prov-twitch); }
+.hv5-tr-dot[data-prov="seventv"] { --fc: var(--emp-prov-seventv); }
+.hv5-tr-dot[data-prov="bttv"] { --fc: var(--emp-prov-bttv); background: radial-gradient(circle closest-side, var(--fc) 40%, transparent 46% 64%, var(--fc) 70%); }
+.hv5-tr-dot[data-prov="ffz"] { --fc: var(--emp-prov-ffz); border-radius: 1.5px; }
+/* the emote's own day, a quiet line; the dot at its end in the change's colour */
+.hv5-tr-sp { display: block; width: 64px; height: 20px; color: var(--sp-text-3); }
+.hub-v5 .hv5-trend .hv5-tr-sp svg { display: block; overflow: visible; }
+.hv5-tr-sp path { fill: none; stroke: currentColor; stroke-opacity: 0.7; stroke-width: 1.25; stroke-linejoin: round; stroke-linecap: round; }
+.hv5-tr-sp circle { fill: var(--sp-text-3); }
+.hv5-tr-sp[data-dir="up"] circle { fill: var(--hv5-rise); }
+.hv5-tr-sp[data-dir="dn"] circle { fill: var(--hv5-cool); }
+/* the extra uses, large, in the map's pace colours (warm rising, cool cooling), the unit and the map's chip under them */
+.hv5-tr-fig { justify-self: end; display: grid; justify-items: end; text-align: right; white-space: nowrap; }
+.hv5-tr-pc {
+  font: 700 16px/20px var(--sp-font);
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  color: var(--sp-text-3);
+}
+.hv5-tr-pc[data-dir="up"] { color: var(--hv5-rise); }
+.hv5-tr-pc[data-dir="dn"] { color: var(--hv5-cool); }
+.hv5-tr-fig small { font: 400 12px/16px var(--sp-font); font-variant-numeric: tabular-nums; color: var(--sp-text-3); }
+.hub-v5 .hv5-trend .hv5-tr-foot { margin: 12px 0 0; font: 400 12px/16px var(--sp-font); color: var(--sp-text-3); }
+/* a phone: the row tightens and keeps its spark (mock e-emotes); under 360 px the spark steps aside before it crowds the name */
+@media (max-width: 419px) {
+  .hub-v5 .hv5-trend { padding: 14px 14px 10px; }
+  .hub-v5 .hv5-trend .hv5-tr-r { grid-template-columns: 28px minmax(0, 1fr) 64px minmax(52px, auto); gap: 8px; }
+}
+@media (max-width: 359px) {
+  .hub-v5 .hv5-trend .hv5-tr-r { grid-template-columns: 28px minmax(0, 1fr) minmax(52px, auto); }
+  .hv5-tr-sp { display: none; }
+}
+/* its place while the hub read runs: about the two lists' height, so little moves when the answer lands */
+.hv5-tr-skel { height: 470px; margin-top: 12px; border-radius: 6px; background: var(--sp-raised); }
+
+/* ---------- The day in emotes (mock e-emotes .x-sec / .day) ---------- */
+.hv5-day { grid-area: day; margin-top: 32px; }
+.hub-v5 .hv5-day :is(*, *::before, *::after) { box-sizing: border-box; }
+.hub-v5 .hv5-day :is(h2, p) { margin: 0; }
+.hub-v5 .hv5-day button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+.hub-v5 .hv5-day .hv5-rh { flex-wrap: wrap; row-gap: 4px; }
+.hub-v5 .hv5-day .hv5-day-status { color: var(--sp-text-2); font-size: 13px; }
+.hub-v5 .hv5-day .hv5-btn { padding: 0 12px; border: 1px solid var(--sp-line-strong); font-size: 13px; }
+.hv5-day-play svg { flex: none; fill: currentColor; }
+.hub-v5 .hv5-day .hv5-day-cap { margin-top: 2px; font-size: 12px; line-height: 16px; color: var(--sp-text-3); }
+/* on a phone the strip scrolls inside its card, the page never does */
+.hv5-day-box {
+  position: relative;
+  margin-top: 10px;
+  padding: 14px 16px 10px;
+  overflow-x: auto;
+  border: 1px solid var(--sp-line);
+  border-radius: var(--sp-r);
+  background: var(--sp-panel);
+  scrollbar-width: none;
+}
+.hv5-day-box::-webkit-scrollbar { display: none; }
+/* 22 px bars 25 px apart at the least: a 24 px target circle around each never meets the next */
+.hv5-day-in {
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(22px, 1fr));
+  column-gap: 3px;
+  min-width: calc(var(--n) * 25px - 3px);
+}
+.hub-v5 .hv5-day .hv5-day-b {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  height: 84px;
+  border-radius: 3px 3px 0 0;
+  box-shadow: inset 0 -1px 0 var(--sp-line-strong);
+}
+.hub-v5 .hv5-day .hv5-day-b[data-on] { box-shadow: 0 2px 0 0 var(--sp-text-1); }
+.hv5-day-stk {
+  display: flex;
+  flex-direction: column-reverse;
+  min-height: 2px;
+  overflow: hidden;
+  border-radius: 2px 2px 0 0;
+  opacity: 0.8;
+  transform-origin: bottom;
+  transition: opacity 140ms var(--sp-ease);
+}
+.hv5-day-stk[data-empty] { min-height: 0; }
+.hv5-day-stk i { display: block; flex: none; min-height: 1px; }
+.hv5-day-stk i[data-prov="twitch"] { background: var(--emp-prov-twitch); }
+.hv5-day-stk i[data-prov="seventv"] { background: var(--emp-prov-seventv); }
+.hv5-day-stk i[data-prov="bttv"] { background: var(--emp-prov-bttv); }
+.hv5-day-stk i[data-prov="ffz"] { background: var(--emp-prov-ffz); }
+.hv5-day-stk i[data-prov="other"] { background: var(--sp-step-2); }
+.hv5-day-b:hover .hv5-day-stk { opacity: 1; }
+/* an hour on the map: it stands out, the rest step back */
+.hv5-day[data-shown] .hv5-day-stk { opacity: 0.34; }
+.hv5-day[data-shown] :is(.hv5-day-b:hover, .hv5-day-b[data-on]) .hv5-day-stk { opacity: 1; }
+.hv5-day-hl {
+  padding-top: 6px;
+  font: 500 12px/16px var(--sp-font);
+  font-variant-numeric: tabular-nums;
+  color: var(--sp-text-3);
+  white-space: nowrap;
+}
+@media (max-width: 719px) {
+  .hv5-day-hl[data-step="3"] { visibility: hidden; }
+}
+.hv5-day-skel { height: 132px; margin-top: 10px; border-radius: var(--sp-r); background: var(--sp-panel); }
+/* While Play runs, a small hour bar pinned to the map (call 24): at 1440×900 the strip sits about 900 px under the
+   map, so the hour rides on the map instead. Its place covers the map (HubV5EmoteMap's hourSlot) and lets every
+   press through to it. The bar sits at the map's foot on the left (the zoomed map's minimap takes the right), and
+   while the map's foot is below the screen it stays at the screen's foot for as long as the map is on screen
+   (sticky: the map clips with overflow: clip, which does not make it a scroller). It lies over the map, so nothing
+   moves when it comes or goes, and it comes and goes without motion. On its 86% dark plate, text-1 reads at
+   least 12:1 even over the brightest tile. */
+.hv5-em-hourslot {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: flex-start;
+  padding: 8px;
+  pointer-events: none;
+}
+.hv5-day-pin {
+  position: sticky;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  background: rgb(11 11 13 / 0.86);
+  box-shadow: 0 0 0 1px var(--sp-line-strong);
+  color: var(--sp-text-1);
+  font: 600 13px/18px var(--sp-font);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* how far through the day: the hours played so far */
+.hv5-day-pin-tr { position: relative; display: block; width: 72px; height: 4px; overflow: hidden; border-radius: 2px; background: var(--sp-line-strong); }
+.hv5-day-pin-tr i { position: absolute; inset: 0; background: var(--sp-text-2); transform: scaleX(var(--p, 0)); transform-origin: left; }
+/* the bars rise once, from the foot, the first time the strip is seen; paused at the foot until then */
+@keyframes hv5-day-rise { from { transform: scaleY(0); } }
+@media (prefers-reduced-motion: no-preference) {
+  .hv5-day:is([data-rise="wait"], [data-rise="run"]) .hv5-day-stk { animation: hv5-day-rise 420ms var(--sp-ease) var(--d, 0ms) both; }
+  .hv5-day[data-rise="wait"] .hv5-day-stk { animation-play-state: paused; }
+  /* the hour bar's fill glides to the next hour */
+  .hv5-day-pin-tr i { transition: transform 280ms var(--sp-ease); }
+}
+
+/* ---------- the graphs: skipped until they near the screen (mock .x-two.lazy) ---------- */
+.hv5-emp-graphs { grid-area: graphs; min-width: 0; margin-top: 32px; content-visibility: auto; contain-intrinsic-size: auto 430px; }
+.hv5-emp-graphs:empty { display: none; }
+
+/* ---------- what the numbers cover (mock .x-note) ---------- */
+.hub-v5 .hv5-emp-foot {
+  grid-area: foot;
+  margin: 24px 0 32px;
+  font: 400 13px/18px var(--sp-font);
+  color: var(--sp-text-3);
+}
+.hub-v5 .hv5-emp-foot a {
+  color: var(--sp-text-2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--sp-line-strong);
+}
+.hub-v5 .hv5-emp-foot a:hover { color: var(--sp-text-1); }
+
+/* ---------- small links: a 24 px tall hit area (call 34) ---------- */
+/* The foot's link and the lock's "Open in Moments" are 16–18 px tall: each takes presses in a 24 px band centred
+   on it, drawn by nothing, so nothing moves. Neither has another control within 4 px above or below. */
+.hub-v5.hv5-emp :is(.hv5-emp-foot, .hv5-el-foot) a { position: relative; }
+.hub-v5.hv5-emp :is(.hv5-emp-foot, .hv5-el-foot) a::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 24px; margin-top: -12px; }
+
+/* ---------- one pace code on this page (call 25) ---------- */
+/* The change chips (Most used, the lock and the hover card) say rise and fall in the map's and Trending's orange and
+   blue, not the shipped Hub's green and red (hub-v5.css, which the Hub keeps). On their 10% tint both read at least
+   4.6:1: about 5.1–5.2:1 over the panel, 4.8–5.0:1 over a hovered row, 4.65–4.8:1 over the hover card's popover.
+   The hover card lives on the body, so it carries data-emp from the page's map. */
+:is(.hv5-emp, .hv5-emc[data-emp]) .hv5-chg[data-dir="up"] { color: var(--hv5-rise); background: rgb(217 115 58 / 0.1); }
+:is(.hv5-emp, .hv5-emc[data-emp]) .hv5-chg[data-dir="dn"] { color: var(--hv5-cool); background: rgb(90 139 232 / 0.1); }

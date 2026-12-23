@@ -18,6 +18,7 @@ import {
   hubClock,
   hubSavedAt,
   hubSavedClock,
+  hubStaleAt,
   hubAvatarTone,
   hubMonogram,
   isLowMultiplier,
@@ -159,6 +160,10 @@ describe('Busiest now', () => {
     expect(busiestCue(set, W1 + 60_000)).toBe('live')
     expect(busiestCue(set, W1 + 10 * 60_000)).toBe('stale')
     expect(busiestTip(set, 'stale')).toMatch(/^Not updated since /)
+    // past the 3-minute rule the lines name the window's end instead of "live" (call 4A)
+    expect(hubStaleAt(set, W1 + 3 * 60_000)).toBeNull()
+    expect(hubStaleAt(set, W1 + 3 * 60_000 + 1)).toBe(W1)
+    expect(hubStaleAt({ windowEnd: NaN }, W1 + 10 * 60_000)).toBeNull()
     expect(busiestTip(set, 'live')).toContain('1 channel reported a different window and is left out.')
   })
 

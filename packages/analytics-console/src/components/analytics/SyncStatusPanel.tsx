@@ -21,6 +21,8 @@ function phaseLabel(phase: string): string {
       return 'Resolving VOD'
     case 'starting':
       return 'Starting'
+    case 'running':
+      return 'Collection running'
     default:
       return phase.replace(/_/g, ' ')
   }

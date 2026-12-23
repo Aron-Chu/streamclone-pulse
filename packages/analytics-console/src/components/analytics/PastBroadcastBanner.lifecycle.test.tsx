@@ -77,3 +77,19 @@ it('an ended stream (the shared rule) reads "Streamed Oct 29 · 4h" and "Past br
   expect(item.title).toMatch(/Past broadcast/)
   expect(container.textContent).not.toMatch(/lifecycle unknown|Offline confirmed/)
 })
+
+it('v2 shows the time range as the item and keeps the lifecycle title and hidden status (unknown lifecycle)', () => {
+  const stream = { streamId: '123', login: 'example', startedAt: '2026-08-01T10:00:00Z', endedAt: '2026-09-01T10:00:00Z', lifecycleState: 'unknown' as const }
+  const { container } = render(<SessionLifecycleMeta {...base} isLiveRoute={false} stream={stream} rangeLine="Aug 1, 10:00 AM – ?" />)
+  const item = container.querySelector<HTMLElement>('.mi[data-session-lifecycle-row]')!
+  expect(item).not.toBeNull()
+  expect(item.querySelector('[data-session-time-range]')?.textContent).toBe('Aug 1, 10:00 AM – ?')
+  // Visible: the range alone (no "Started …" item); the hidden sentence still carries the start date.
+  expect(item.firstElementChild?.hasAttribute('data-session-time-range')).toBe(true)
+  expect(item.children).toHaveLength(2)
+  // The title is the lifecycle sentence alone: the range already says the date.
+  expect(item.title).toMatch(/Session lifecycle unknown/)
+  const status = screen.getByRole('status')
+  expect(status.className).not.toContain('sr-only')
+  expect(status.textContent).toMatch(/Session lifecycle unknown/)
+})

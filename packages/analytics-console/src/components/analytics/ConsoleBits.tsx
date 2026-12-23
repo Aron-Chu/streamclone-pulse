@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { formatCoveragePercent } from '@streampulse/pulse-core'
 import type { AnalyticsStreamDetail, SourceStatus } from '../../apiTypes.ts'
 import { emoteProviderLabel, emoteProviderTone } from '../../emoteUtils.ts'
@@ -14,7 +14,15 @@ import {
   type StreamSummaryMetrics,
 } from '../../utils/streamQuality.ts'
 
-export function StatCard({ label, value, tone }: { label: string; value: string; tone?: string }) {
+export function StatCard({ label, value, tone, sub, subSlot }: {
+  label: string
+  value: string
+  tone?: string
+  /** The session layout v2's second line under the value ("average 37.8K · 27.5K at the end"). */
+  sub?: ReactNode
+  /** Hold the second line's room while its figures load, so the cards and everything under them stay put when it lands. */
+  subSlot?: boolean
+}) {
   const { motionEnabled } = useConsoleMotion()
   const [pulse, setPulse] = useState(false)
   const prevValue = useRef(value)
@@ -33,6 +41,7 @@ export function StatCard({ label, value, tone }: { label: string; value: string;
       {/* d3-v2 session-original: plain-case labels (12px, 600). */}
       <div className="sc-stat-card__label text-xs font-semibold text-zinc-400">{label}</div>
       <div className={`sc-stat-card__value mt-auto truncate pt-1 text-xl font-black ${tone || 'text-white'}`}>{value}</div>
+      {sub ? <div className="sc-stat-card__sub ssl-sub" data-stat-sub>{sub}</div> : subSlot ? <div className="sc-stat-card__sub ssl-sub" aria-hidden="true" /> : null}
     </div>
   )
 }

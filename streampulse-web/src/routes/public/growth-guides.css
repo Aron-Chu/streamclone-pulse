@@ -123,6 +123,7 @@
 .timestamp-form button { justify-self: start; }
 .timestamp-result { border: 1px solid #71717a; border-radius: .75rem; padding: clamp(.9rem, 3vw, 1.5rem); margin: 1.5rem 0; }
 .timestamp-result h2 { margin-top: 0; }
+.timestamp-result > button { min-height: 44px; margin-block: .5rem; }
 .timestamp-result textarea { display: block; font-family: var(--font-mono); overflow-wrap: anywhere; resize: vertical; field-sizing: content; }
 .growth-guide :is(a, input, textarea, button, summary):focus-visible { outline: 3px solid #c4b5fd; outline-offset: 3px; }
 .moments-walkthrough { margin: 1.5rem 0; padding: clamp(1rem, 2.5vw, 1.35rem); border: 1px solid rgb(167 139 250 / 0.28); border-left: 3px solid #a78bfa; border-radius: .6rem; background: rgb(167 139 250 / 0.06); }

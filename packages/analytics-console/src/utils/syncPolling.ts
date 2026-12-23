@@ -8,18 +8,22 @@ export function isTerminalSyncPhase(phase: SyncPhase | undefined): boolean {
 export async function pollSyncUntilDone(
   streamId: string,
   onUpdate: (status: SyncStatus | null) => void,
-  opts?: { onProgress?: (status: SyncStatus) => void },
+  /** `isCancelled`: the caller has gone (unmounted, or another stream); the loop stops at its next step. */
+  opts?: { onProgress?: (status: SyncStatus) => void; isCancelled?: () => boolean },
 ): Promise<SyncStatus | null> {
   let lastGood: SyncStatus | null = null
   let consecutiveFailures = 0
   let lastRollupsWritten = -1
+  const cancelled = () => opts?.isCancelled?.() === true
 
   for (;;) {
+    if (cancelled()) return lastGood
     let status: SyncStatus | null = null
     try {
       status = await getSyncStatus(streamId)
       consecutiveFailures = 0
     } catch {
+      if (cancelled()) return lastGood
       consecutiveFailures++
       if (lastGood) {
         onUpdate({ ...lastGood, message: 'Reconnecting to sync status…' })
@@ -31,6 +35,7 @@ export async function pollSyncUntilDone(
       continue
     }
 
+    if (cancelled()) return status ?? lastGood
     if (status) lastGood = status
     onUpdate(status)
 

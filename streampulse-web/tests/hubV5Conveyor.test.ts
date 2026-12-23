@@ -3,7 +3,7 @@ import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { HubActivityPoint } from '../src/lib/publicHub'
 import { HubV5Conveyor, type HubV5ConveyorRefs } from '../src/ui/components/hub/v5/HubV5Conveyor'
-import { emoteFlagKey } from '../src/ui/components/hub/v5/hubV5EmoteMapModel'
+import { conveyorPicKey, emoteFlagKey } from '../src/ui/components/hub/v5/hubV5EmoteMapModel'
 
 // The sanitizer resolves relative URLs against the backend, so the tests pin it.
 vi.mock('../src/lib/apiClient', async (importOriginal) => ({
@@ -15,6 +15,7 @@ afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
   vi.useRealTimers()
+  vi.unstubAllEnvs()
 })
 
 const MOVING = 'https://cdn.7tv.app/emote/01HMOVE/4x.webp'
@@ -35,16 +36,16 @@ const points = [{
 function bakeConveyor(animated?: ReadonlySet<string>) {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   const set = vi.spyOn(HTMLImageElement.prototype, 'src', 'set')
-  const ctx = { setTransform() {}, clearRect() {}, save() {}, restore() {}, translate() {}, rotate() {}, drawImage() {} }
+  const ctx = { setTransform() {}, clearRect() {}, save() {}, restore() {}, translate() {}, rotate() {}, drawImage: vi.fn() }
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as unknown as CanvasRenderingContext2D)
   const mast = document.body.appendChild(document.createElement('header'))
   const refs: HubV5ConveyorRefs = { mast: { current: mast }, title: { current: null }, field: { current: null }, tryRow: { current: null }, foot: { current: null } }
-  render(createElement(HubV5Conveyor, { points, refs, animated }))
+  const { rerender } = render(createElement(HubV5Conveyor, { points, refs, animated }))
   act(() => { vi.advanceTimersByTime(1000) })
   mast.remove()
   const urls = () => set.mock.calls.map((c) => c[0])
   const imageFor = (url: string) => set.mock.contexts[set.mock.calls.findIndex((c) => c[0] === url)] as HTMLImageElement
-  return { urls, imageFor }
+  return { urls, imageFor, draw: ctx.drawImage, refs, rerender }
 }
 
 describe('the conveyor pictures', () => {
@@ -55,6 +56,69 @@ describe('the conveyor pictures', () => {
       'https://cdn.7tv.app/emote/01HSTILL/2x.webp',
       'https://static-cdn.jtvnw.net/emoticons/v2/25/static/dark/2.0',
     ])
+  })
+
+  it('reuses each row across frames, refreshing it when a spike arrives and dropping back to a still on reduced motion', async () => {
+    // The 30 fps cap is a build switch (VITE_HUB_BELT_FPS); this test pins it on to prove the skipped paint.
+    vi.stubEnv('VITE_HUB_BELT_FPS', '30')
+    vi.spyOn(HTMLCanvasElement.prototype, 'clientWidth', 'get').mockReturnValue(1440)
+    vi.spyOn(HTMLCanvasElement.prototype, 'clientHeight', 'get').mockReturnValue(502)
+    const frames = vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(1)
+    let motionChanged = () => {}
+    const media = { matches: false, addEventListener: (_: string, cb: () => void) => { motionChanged = cb }, removeEventListener() {} }
+    vi.spyOn(window, 'matchMedia').mockReturnValue(media as unknown as MediaQueryList)
+    const { urls, imageFor, refs, rerender, draw } = bakeConveyor()
+    await act(async () => {
+      for (const url of urls()) imageFor(url).onload?.(new Event('load'))
+    })
+    let clock = performance.now()
+    const nextFrame = (delta = 34) => {
+      draw.mockClear()
+      clock += delta
+      frames.mock.calls.at(-1)![0](clock)
+      return draw.mock.calls.map(([source]) => source as HTMLCanvasElement)
+    }
+    const initial = new Set(nextFrame(0))
+    expect(initial.size).toBe(15)
+    expect(draw.mock.calls.length).toBeLessThanOrEqual(30)
+    expect(nextFrame(10)).toHaveLength(0)
+    expect(nextFrame().every(image => initial.has(image))).toBe(true)
+    const spikes = new Map([[conveyorPicKey(MOVING), { name: 'catJAM', channel: 'sample', uses: 20, at: 0 }]])
+    rerender(createElement(HubV5Conveyor, { points, refs, spikes }))
+    expect(nextFrame().length).toBeGreaterThan(30)
+    const refreshed = nextFrame()
+    expect(refreshed.length).toBeLessThanOrEqual(30)
+    expect(refreshed.some(image => !initial.has(image))).toBe(true)
+    const count = frames.mock.calls.length
+    media.matches = true
+    draw.mockClear()
+    motionChanged()
+    expect(draw.mock.calls.length).toBeGreaterThan(30)
+    expect(frames).toHaveBeenCalledTimes(count)
+    media.matches = false
+    motionChanged()
+    expect(frames).toHaveBeenCalledTimes(count + 1)
+  })
+
+  it('paints every frame when the build sets no cap', async () => {
+    vi.stubEnv('VITE_HUB_BELT_FPS', '')
+    vi.spyOn(HTMLCanvasElement.prototype, 'clientWidth', 'get').mockReturnValue(1440)
+    vi.spyOn(HTMLCanvasElement.prototype, 'clientHeight', 'get').mockReturnValue(502)
+    const frames = vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(1)
+    vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: false, addEventListener() {}, removeEventListener() {} } as unknown as MediaQueryList)
+    const { urls, imageFor, draw } = bakeConveyor()
+    await act(async () => {
+      for (const url of urls()) imageFor(url).onload?.(new Event('load'))
+    })
+    let clock = performance.now()
+    const nextFrame = (delta: number) => {
+      draw.mockClear()
+      clock += delta
+      frames.mock.calls.at(-1)![0](clock)
+      return draw.mock.calls.length
+    }
+    nextFrame(0)
+    expect(nextFrame(10)).toBeGreaterThan(0)
   })
 
   it('keeps every 7TV emote on its 2x file without flags', () => {

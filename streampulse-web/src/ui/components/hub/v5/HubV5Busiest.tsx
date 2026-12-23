@@ -17,7 +17,7 @@ import { twitchProfileImageRendition } from '../../../../lib/twitchProfileImage'
 import { ResilientImage } from '../../ResilientImage'
 import { HubToggletip } from '../d3/HubToggletip'
 import { HubV5Icon } from './HubV5Icon'
-import { HUB_BUSIEST_COUNT, HUB_CHAT_COUNTS_DOWN, HUB_COUNTS_DOWN_AVG, HUB_COUNTS_DOWN_REST, busiestAria, busiestCue, busiestTip, formatHubInt, hubAvatarTone, hubChatBasis, hubClock, hubCountsPartial, hubMonogram, rankBusiest, screenerDown, screenerFailedCount, type HubBusiestRow, type HubBusiestSet } from './hubV5Model'
+import { HUB_BUSIEST_COUNT, HUB_CHAT_COUNTS_DOWN, HUB_COUNTS_DOWN_AVG, HUB_COUNTS_DOWN_REST, busiestAria, busiestCue, busiestTip, formatHubInt, hubAvatarTone, hubChatBasis, hubClock, hubCountsPartial, hubSavedClock, hubMonogram, rankBusiest, screenerDown, screenerFailedCount, type HubBusiestRow, type HubBusiestSet } from './hubV5Model'
 import type { HubPlatform } from './useHubPlatform'
 import { useHubStrip } from './useHubStrip'
 
@@ -140,8 +140,8 @@ export function BusiestTile({ row, total, tab, nowMs, mark }: { row: HubBusiestR
             />
           </SmallFaceMark>
         ) : null}
-        <span className="hv5-bzt-nm">{row.displayName}</span>
-        <span className="hv5-bzt-cat">{row.category || 'No category'}</span>
+        <span className="hv5-bzt-nm" title={row.displayName}>{row.displayName}</span>
+        <span className="hv5-bzt-cat" title={row.category || undefined}>{row.category || 'No category'}</span>
       </span>
       {/* Its words for screen readers, in place of an aria-label the tile's own text would not match (WCAG 2.5.3). */}
       <span className="hv5-vh">{busiestAria(row, total, !!visible)}</span>
@@ -170,6 +170,8 @@ function BusiestPlatformRow({ which, set, head, pool, nowMs, none }: { which: ke
   const ids = PLATFORM_ROWS[which]
   const rows = set.rows
   const N = rows.length
+  const [held, setHeld] = useState(false)
+  if (N && !held) setHeld(true)
   const { trackRef, pos, prevOff, nextOff, more, rove, page, onTrackKeyDown } = useHubStrip(N, rows.map((row) => row.login).join(' '))
   // The section's cue speaks for the strip it was read from; a strip whose freshness or basis differs says its own.
   const own = busiestCueOf(set, nowMs)
@@ -200,6 +202,10 @@ function BusiestPlatformRow({ which, set, head, pool, nowMs, none }: { which: ke
               <HubV5Icon name="right" />
             </button>
           </div>
+        ) : held ? (
+          <div className="hv5-bzc-pg hv5-bzc-pg-wait" aria-hidden="true">
+            <span className="hv5-bzc-pos" /><span className="hv5-ib" /><span className="hv5-ib" />
+          </div>
         ) : null}
       </div>
       {N ? (
@@ -212,6 +218,8 @@ function BusiestPlatformRow({ which, set, head, pool, nowMs, none }: { which: ke
             ))}
           </ol>
         </div>
+      ) : held ? (
+        <div className="hv5-bzs-held" data-busiest-held="">{none}</div>
       ) : (
         <p className="hv5-bzv-none">{none}</p>
       )}
@@ -238,6 +246,9 @@ export function HubV5Busiest({ live, kick, poolSize = 0, kickPoolSize = 0, platf
   const avg = set.basis === 'avg_35'
   const cue = busiestCue(set, nowMs)
   const head = busiestCueOf(set, nowMs)?.key ?? ''
+  // Count the full shared window before the tile limit. A 4-of-5 row is not a read failure.
+  const ranked = twitchSet.eligible - twitchSet.otherWindow
+  const limited = showTwitch && !avg && !countsDown && ranked > 0 && 2 * ranked < twitchSet.synced
   const rows = twitchSet.rows
   const N = rows.length
   // The one-strip track exists only without Kick rows. While the two strips show, the hook counts none, so when
@@ -247,8 +258,14 @@ export function HubV5Busiest({ live, kick, poolSize = 0, kickPoolSize = 0, platf
   const hasWindow = Number.isFinite(set.windowEnd)
   // first load: the (i) and a "Live" cue keep their room, hidden, so the line beside them does not move when they arrive
   const headWait = loading && !N && !hasWindow && !avg
+  // Once tiles have shown, a poll that finds none keeps their box (and the pager's room), with its line in it, until
+  // they come back: on live data it flipped between 173 and 64 px twice in two minutes, moving the graph and wire under
+  // it 109 px each time (board call 44).
+  const [held, setHeld] = useState(false)
+  if (N && !held) setHeld(true)
   // our 5-minute read failed, not the channels: say so rather than blame their windows (fix, 10-30)
   const twitchNone = unavailable ? 'Unavailable right now.' : screenerDown(live) ? (countsDown ? `${HUB_CHAT_COUNTS_DOWN} ${HUB_COUNTS_DOWN_REST}` : HUB_CHAT_COUNTS_DOWN) : 'No synced channel has a full 5-minute window right now.'
+  const none = <p className="hv5-bzv-none">{twitchNone}</p>
 
   return (
     <section id="busiest" className="hv5-sec hv5-busiest" aria-labelledby={H_ID} data-cue={hasWindow ? cue : avg ? 'stale' : undefined} data-platforms={split ? 'twitch kick' : undefined}>
@@ -275,7 +292,8 @@ export function HubV5Busiest({ live, kick, poolSize = 0, kickPoolSize = 0, platf
               </span>
             </>
           ) : null}
-          <p className="hv5-bzv-meta">{avg ? 'Chat messages per minute · recent average' : 'Chat messages per minute · last 5 min'}</p>
+          {/* past the live rule the line names its window's end, never "last 5 min" (14 Dec, call 4A) */}
+          <p className="hv5-bzv-meta">{avg ? 'Chat messages per minute · recent average' : hasWindow && cue === 'stale' ? `Chat messages per minute · 5 min to ${hubSavedClock(set.windowEnd, nowMs)}` : 'Chat messages per minute · last 5 min'}</p>
           {/* two strips page on their own lines */}
           {split ? null : N ? (
             <div className="hv5-bzc-pg">
@@ -287,8 +305,8 @@ export function HubV5Busiest({ live, kick, poolSize = 0, kickPoolSize = 0, platf
                 <HubV5Icon name="right" />
               </button>
             </div>
-          ) : loading ? (
-            // the pager's room while the tiles load: on a phone it takes its own row
+          ) : loading || held ? (
+            // the pager's room while the tiles load, or are away: on a phone it takes its own row
             <div className="hv5-bzc-pg hv5-bzc-pg-wait" aria-hidden="true">
               <span className="hv5-bzc-pos" />
               <span className="hv5-ib" />
@@ -312,11 +330,14 @@ export function HubV5Busiest({ live, kick, poolSize = 0, kickPoolSize = 0, platf
               ))}
             </ol>
           </div>
+        ) : held ? (
+          <div key="held" className="hv5-bzs-held" data-busiest-held="">{loading ? null : none}</div>
         ) : loading ? (
           <div key="wait" className="hv5-bzs-wait" aria-hidden="true" />
-        ) : (
-          <p className="hv5-bzv-none">{twitchNone}</p>
-        )}
+        ) : none}
+        {limited ? <p className="hv5-bzv-down" data-ranking-coverage="">
+          Only {formatHubInt(ranked)} of {formatHubInt(twitchSet.synced)} synced Twitch channels had chat counts for the same full 5 minutes.
+        </p> : null}
         {/* tiles on the 5-minute basis mean some counts loaded: say how many did not, never "unavailable" above counts (4 Dec) */}
         {N && countsDown && showTwitch ? <p className="hv5-bzv-down" data-counts-down="">{avg ? HUB_COUNTS_DOWN_AVG : hubCountsPartial(screenerFailedCount(live), live.length)}</p> : null}
       </div>

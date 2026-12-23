@@ -64,6 +64,7 @@ export function SessionLifecycleMeta({
   buildSessionPath,
   streamedLine,
   ended = false,
+  rangeLine = null,
 }: {
   isLiveRoute: boolean
   isActiveLiveCollector: boolean
@@ -79,6 +80,9 @@ export function SessionLifecycleMeta({
   streamedLine?: string | null
   /** The shared ended rule (sessionIsEnded): the hidden sentence says "Past broadcast", not "lifecycle unknown". */
   ended?: boolean
+  /** Session layout v2: the header's one time range is the visible item in place of "Started …". It keeps the
+   *  lifecycle sentence (its title and the hidden status), so an unknown lifecycle still says so. */
+  rangeLine?: string | null
 }) {
   const lifecycle = sessionLifecycleSentence({ isLiveRoute, isActiveLiveCollector, stream, syncing, hasChartData, ended })
   const sessionPath = lifecycle && isLiveRoute && sessionStreamId?.trim()
@@ -91,14 +95,21 @@ export function SessionLifecycleMeta({
         'data-has-action': sessionPath || hasVodLink ? '' : undefined,
       }
     : {}
-  const title = [startedAt ? formatDateTime(startedAt) : null, lifecycle?.sentence].filter(Boolean).join(' · ') || undefined
+  // The range already reads the date and times, so its title is the lifecycle sentence alone.
+  const title = rangeLine
+    ? lifecycle?.sentence
+    : [startedAt ? formatDateTime(startedAt) : null, lifecycle?.sentence].filter(Boolean).join(' · ') || undefined
 
   return (
     <>
       {startedAt ? (
         <span className="mi" title={title} {...lifecycleHooks}>
-          {streamedLine ? <span data-session-streamed>{streamedLine}</span> : <RelativeTimeText prefix="Started" value={startedAt} />}
-          {lifecycle ? <span role="status" className="sr-only">{`. ${lifecycle.sentence}`}</span> : null}
+          {rangeLine
+            ? <span data-session-time-range>{rangeLine}</span>
+            : streamedLine ? <span data-session-streamed>{streamedLine}</span> : <RelativeTimeText prefix="Started" value={startedAt} />}
+          {lifecycle ? <span role="status" className={lifecycle.phrase === 'Session lifecycle unknown' ? 'ssp-unknown' : 'sr-only'}>
+            {lifecycle.phrase === 'Session lifecycle unknown' ? lifecycle.phrase : '. ' + lifecycle.sentence}
+          </span> : null}
         </span>
       ) : lifecycle ? (
         // No start time to hang the facts on: the phrase itself is the item.

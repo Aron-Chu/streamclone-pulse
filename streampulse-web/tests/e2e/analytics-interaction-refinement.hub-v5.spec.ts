@@ -116,9 +116,12 @@ for (const zoom of [.8, 1, 1.25, 1.5, 2]) {
     const navigator = page.getByRole('group', { name: 'Chart navigator', exact: true })
     const controls = navigator.getByRole('group', { name: 'Chart view controls' })
     const initial = await navigator.getAttribute('data-hub-chart-navigator-window')
-    const chartRect = await plot.boundingBox()
-    const controlsRect = await controls.boundingBox()
-    expect(controlsRect!.y).toBeGreaterThanOrEqual(chartRect!.y + chartRect!.height - 1)
+    // Read both edges in one frame. The section can still be sliding into view.
+    const gap = await controls.evaluate((element, selector) => {
+      const chart = document.querySelector(selector)!
+      return element.getBoundingClientRect().top - chart.getBoundingClientRect().bottom
+    }, PLOT)
+    expect(gap).toBeGreaterThanOrEqual(-1)
     await expect(page.getByRole('button', { name: 'Zoom graph', exact: true })).toHaveCount(0)
     await controls.getByRole('button', { name: 'Zoom in', exact: true }).click()
     await expect(navigator).not.toHaveAttribute('data-hub-chart-navigator-window', initial!)

@@ -1,3 +1,4 @@
+import { providerKey } from '../../../lib/hubProviderKey'
 /**
  * Hub activity points -> SpChart data (plan §1.1 item 3, §1.5, D2).
  *
@@ -107,7 +108,7 @@ type EmoteIdentity = Pick<HubBucketEmote, 'name' | 'provider' | 'imageUrl'>
 
 /** An emote's identity: a 7TV and a BTTV emote can share a name, and they are different emotes. */
 export function hubEmoteKey(emote: Pick<HubBucketEmote, 'name' | 'provider'>): string {
-  return `${emote.provider ?? ''}\u0000${emote.name}`
+  return `${providerKey(emote.provider)}\u0000${emote.name}`
 }
 
 /** Picture fallbacks for bucket emotes that come without their own picture, from the hub's top emotes. */
@@ -124,11 +125,11 @@ export function hubEmoteImage(emote: EmoteIdentity, images?: ReadonlyMap<string,
   return emote.imageUrl || images?.get(hubEmoteKey(emote).toLowerCase())
 }
 
-export function buildHubActivitySpModel(
+export function hubActivityGrid(
   points: readonly HubActivityPoint[],
   windowMinutes: number,
   options: HubActivitySpModelOptions = {},
-): HubActivitySpModel | null {
+) {
   const ordered = points.filter((point) => point && finite(point.t)).slice().sort((a, b) => a.t - b.t)
   const bucketMinutes = hubBucketMinutes(windowMinutes, options.bucketMinutes, pointSpacingMinutes(ordered))
   const bucketMs = Math.round(bucketMinutes * 60_000)
@@ -146,6 +147,18 @@ export function buildHubActivitySpModel(
     if (index >= 0 && index < count) slots[index] = point
   }
 
+  return { ordered, slots, startMs, bucketMinutes, bucketMs }
+}
+
+export function buildHubActivitySpModel(
+  points: readonly HubActivityPoint[],
+  windowMinutes: number,
+  options: HubActivitySpModelOptions = {},
+): HubActivitySpModel | null {
+  const grid = hubActivityGrid(points, windowMinutes, options)
+  if (!grid) return null
+  const { ordered, slots, startMs, bucketMinutes, bucketMs } = grid
+  const count = slots.length
   const chat = new Float64Array(count).fill(NaN)
   const emotes = new Float64Array(count).fill(NaN)
   const viewers = new Float64Array(count).fill(NaN)

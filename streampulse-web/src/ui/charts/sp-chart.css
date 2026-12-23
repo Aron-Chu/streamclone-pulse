@@ -385,6 +385,9 @@ div.spc-layer {
   stroke-opacity: 0.55;
   stroke-width: 1;
   pointer-events: none;
+  /* ★3A (session motion board 14 Dec): a first pick draws down from the top (SpChart, Web Animations, 160 ms) */
+  transform-box: fill-box;
+  transform-origin: 50% 0;
 }
 
 /* a plotted emote's line wipes in from the left when it mounts (2026-10-21) */

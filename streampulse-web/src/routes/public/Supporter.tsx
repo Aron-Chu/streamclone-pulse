@@ -108,7 +108,7 @@ export default function Supporter() {
         <p>
           Billing: <a href="mailto:privacy@streampulse.stream">privacy@streampulse.stream</a>. Aron
           answers billing, cancellation and refund requests within 7 days. Anything else:{' '}
-          <Link to="/support">Support</Link>.
+          <Link to="/help">Support</Link>.
         </p>
       </article>
     </PublicLayout>

@@ -8,6 +8,7 @@ import vodJumped from '../../../../demo/pictures/beside-vod-jumped.webp'
 import settingsBar from '../../../../demo/pictures/beside-settings.webp'
 import catOpener from '../../../../demo/pictures/cat-opener.webp'
 import catSetup from '../../../../demo/pictures/cat-setup.webp'
+import { useSiteChrome, type SiteChrome } from '../../../../lib/siteChrome'
 import { useMatchMedia } from '../../../hooks/useMatchMedia'
 import { markSceneFrame } from '../backdropPace'
 import { DEMO_PLAY_EVENT, takeDemoPlayRequest } from '../demoPlayEvent'
@@ -22,8 +23,8 @@ import {
   camFor,
   FLOOD,
   FROM_S,
-  MAX_LINES,
   MAX_LOOPS,
+  phoneChatLift,
   PLAYER_W,
   SCROLL,
   scrollFor,
@@ -132,14 +133,59 @@ function hasWebGL(): boolean {
   }
 }
 
-/** Runs `fn` when the browser is idle (within about a second), or on the next task without requestIdleCallback. */
-function whenIdle(fn: () => void): () => void {
-  if (typeof window.requestIdleCallback === 'function') {
-    const id = window.requestIdleCallback(fn, { timeout: 1200 })
-    return () => window.cancelIdleCallback(id)
+/** How long the page must go without scrolling or typing before the stream takes a step of its build. */
+const QUIET_MS = 500
+const QUIET_EVENTS = ['scroll', 'wheel', 'touchmove', 'keydown'] as const
+
+/**
+ * Quiet moments: QUIET_MS since the visitor last scrolled or typed, with the browser idle. Building the stream compiles
+ * shaders, which hold up the GPU as well as the page, so no step of it runs mid-scroll. The clock starts as if they had
+ * just scrolled, since the stage comes near because they do.
+ */
+function quietMoments(): { next: () => Promise<void>; stop: () => void } {
+  let last = performance.now()
+  let timer = 0
+  let idle = 0
+  let stopped = false
+  let wake: (() => void) | null = null
+  const onInput = () => { last = performance.now() }
+  const fire = () => {
+    const resolve = wake
+    wake = null
+    resolve?.()
   }
-  const id = window.setTimeout(fn, 0)
-  return () => clearTimeout(id)
+  const check = () => {
+    const wait = last + QUIET_MS - performance.now()
+    if (wait > 0) {
+      timer = window.setTimeout(check, wait)
+    } else if (typeof window.requestIdleCallback === 'function') {
+      idle = window.requestIdleCallback(() => {
+        idle = 0
+        if (performance.now() - last < QUIET_MS) check()
+        else fire()
+      }, { timeout: 1200 })
+    } else {
+      timer = window.setTimeout(() => {
+        if (performance.now() - last < QUIET_MS) check()
+        else fire()
+      }, 0)
+    }
+  }
+  for (const type of QUIET_EVENTS) window.addEventListener(type, onInput, { capture: true, passive: true })
+  return {
+    next: () => new Promise<void>((resolve) => {
+      if (stopped) return
+      wake = resolve
+      check()
+    }),
+    stop: () => {
+      stopped = true
+      wake = null
+      clearTimeout(timer)
+      if (idle) window.cancelIdleCallback(idle)
+      for (const type of QUIET_EVENTS) window.removeEventListener(type, onInput, true)
+    },
+  }
 }
 
 function chatLine(line: DemoChatLine): HTMLDivElement {
@@ -157,7 +203,9 @@ function chatLine(line: DemoChatLine): HTMLDivElement {
  * stage's data-beat and data-cam for the CSS. Nothing here re-renders React. The stream second (`rt.video`) drives
  * the three.js frame and the player's clock.
  */
-function createRun(els: Elements, rt: Runtime, layout: () => StageLayout, reduced: boolean): Run {
+function createRun(els: Elements, rt: Runtime, layout: () => StageLayout, reduced: boolean, demo: SiteChrome['demo']): Run {
+  const beats = demo?.beats ?? BEATS
+  const captions = demo?.caps ?? CAPS
   const { stage, world, panel, lines, cursor, time, capN, capH, capP, stepsCapB, stepsCapText, steps } = els
   let timers: number[] = []
   let chatTimer = 0
@@ -228,6 +276,9 @@ function createRun(els: Elements, rt: Runtime, layout: () => StageLayout, reduce
   const setCam = (next: Cam) => {
     cam = next
     const [x, y, s] = layout().cam[next]
+    const manual = stage.classList.contains('es-manual')
+    world.style.transitionDuration = manual ? '420ms' : ''
+    panel.style.transitionDuration = manual ? '180ms, 340ms' : ''
     stage.dataset.cam = next
     world.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${s.toFixed(4)})`
     place()
@@ -239,11 +290,11 @@ function createRun(els: Elements, rt: Runtime, layout: () => StageLayout, reduce
       if (i === beat) step.setAttribute('aria-current', 'step')
       else step.removeAttribute('aria-current')
     })
-    capN.textContent = `${beat + 1} of ${BEATS.length}`
-    capH.textContent = BEATS[beat]
-    capP.textContent = CAPS[beat]
-    stepsCapB.textContent = `${BEATS[beat]}. `
-    stepsCapText.textContent = CAPS[beat]
+    capN.textContent = demo ? `${beat + 1} / ${beats.length}` : `${beat + 1} of ${beats.length}`
+    capH.textContent = beats[beat]
+    capP.textContent = captions[beat]
+    stepsCapB.textContent = `${beats[beat]}${demo ? ' ' : '. '}`
+    stepsCapText.textContent = captions[beat]
   }
   /** Changes without the transitions, then lets them run again two frames on. */
   const snap = (change: () => void) => {
@@ -259,7 +310,8 @@ function createRun(els: Elements, rt: Runtime, layout: () => StageLayout, reduce
     chatTimer = window.setInterval(() => {
       lines.append(chatLine(FLOOD[chatIndex % FLOOD.length]!))
       chatIndex += 1
-      while (lines.childElementCount > MAX_LINES) lines.firstElementChild?.remove()
+      // Each 3.75 s burst is bounded and cleared at restart. Removing the first row
+      // mid-burst would shift the others even though the stack moves by transform.
     }, every)
   }
   const pointTo = ([x, y]: readonly [number, number]) => { cursor.style.transform = `translate(${x}px, ${y}px)` }
@@ -269,17 +321,27 @@ function createRun(els: Elements, rt: Runtime, layout: () => StageLayout, reduce
     cursor.classList.add('click')
   }
 
-  const still = (beat: Beat) => {
+  const still = (beat: Beat, manual = false) => {
     halt()
     lines.replaceChildren(...(beat === 0 ? stillChat() : []).map(chatLine))
     cursor.style.opacity = '0'
     hold(STILL_VT[beat])
-    snapTo(beat)
+    // Adjacent picks travel one step. Crossing several states would flash unrelated panels.
+    if (manual && !reduced && Math.abs(Number(stage.dataset.beat) - beat) === 1) {
+      stage.classList.remove('es-snap')
+      stage.classList.add('es-manual')
+      setBeat(beat)
+      setCam(camFor(beat, layout().phone))
+    } else {
+      stage.classList.remove('es-manual')
+      snapTo(beat)
+    }
   }
 
   const play = () => {
     halt()
     if (reduced) { still(3); return }
+    stage.classList.remove('es-manual')
     chatIndex = 0
     lines.replaceChildren(...CALM.map(chatLine))
     cursor.style.opacity = '0'
@@ -338,7 +400,7 @@ function createRun(els: Elements, rt: Runtime, layout: () => StageLayout, reduce
 
   // Starts once, when most of the stage is on screen; draws only while any of it is.
   const autoplay = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver((entries) => {
-    if (!entries.some((entry) => entry.isIntersecting)) return
+    if (!entries.some((entry) => entry.isIntersecting && entry.intersectionRatio >= 0.45)) return
     autoplay?.disconnect()
     if (rt.started) return
     rt.started = true
@@ -372,7 +434,7 @@ function createRun(els: Elements, rt: Runtime, layout: () => StageLayout, reduce
   // A run made again over one that had started keeps the visitor's step, or plays on from the top.
   if (rt.held !== null) still(rt.held)
   else if (rt.started) restart()
-  else still(3)
+  else still(reduced ? 3 : 0)
   // The cue was pressed while this demo's code was still loading (a request left from another visit is too old).
   const pending = takeDemoPlayRequest()
   if (pending !== null && performance.now() - pending < STALE_CUE_MS) cue(pending)
@@ -381,7 +443,7 @@ function createRun(els: Elements, rt: Runtime, layout: () => StageLayout, reduce
     still(beat) {
       takeOver()
       rt.held = beat
-      still(beat)
+      still(beat, true)
     },
     restart() {
       takeOver()
@@ -422,6 +484,7 @@ function createRun(els: Elements, rt: Runtime, layout: () => StageLayout, reduce
  * stage holds one step and the stream is a still picture; the three.js stream loads only with motion and WebGL.
  */
 export function LandingBesideChat() {
+  const { demo } = useSiteChrome()
   const reduced = useMatchMedia(REDUCED_MOTION)
   const [layout, setLayout] = useState<StageLayout>(() => stageLayout(STAGE_MAX_W))
   const latest = useRef(layout)
@@ -470,13 +533,13 @@ export function LandingBesideChat() {
     }
     if (Object.values(els).some((el) => !el)) return undefined
     const stepButtons = Array.from(steps.current?.querySelectorAll<HTMLButtonElement>('.es-step') ?? [])
-    const current = createRun({ ...(els as Omit<Elements, 'steps'>), steps: stepButtons }, rt.current, () => latest.current, reduced)
+    const current = createRun({ ...(els as Omit<Elements, 'steps'>), steps: stepButtons }, rt.current, () => latest.current, reduced, demo)
     run.current = current
     return () => {
       current.destroy()
       if (run.current === current) run.current = null
     }
-  }, [reduced])
+  }, [reduced, demo])
 
   useLayoutEffect(() => {
     run.current?.applyLayout()
@@ -491,7 +554,7 @@ export function LandingBesideChat() {
     if (reduced || phone || !stageEl || !canvasEl || lostCanvases.has(canvasEl) || typeof IntersectionObserver === 'undefined') return undefined
     const state = rt.current
     let cancelled = false
-    let cancelIdle = () => {}
+    let quiet: { next: () => Promise<void>; stop: () => void } | null = null
     let scene: CatStreamScene | null = null
     const drop = () => {
       delete stageEl.dataset.scene
@@ -508,34 +571,34 @@ export function LandingBesideChat() {
     const near = new IntersectionObserver((entries) => {
       if (!entries.some((entry) => entry.isIntersecting)) return
       near.disconnect()
-      if (!hasWebGL()) return
-      import('./catStreamScene')
-        .then(({ createCatStreamScene }) => {
-          if (cancelled) return
-          // Building the scene is a long task: it waits for an idle moment, and the pictures stay until its shaders
-          // are ready, so scrolling never stalls on it.
-          cancelIdle = whenIdle(() => {
-            if (cancelled || lostCanvases.has(canvasEl)) return
-            const made = createCatStreamScene(canvasEl)
-            if (!made) return
-            scene = made
-            made.setSize(PLAYER_W, WORLD_H, sceneRatio(latest.current, window.devicePixelRatio))
-            made.warm()
-              .catch(() => { /* the first frame compiles what is left */ })
-              .then(() => {
-                if (cancelled || scene !== made) return
-                state.scene = made
-                run.current?.refresh()
-                stageEl.dataset.scene = ''
-              })
-          })
-        })
+      // Building the scene takes a few long steps, the WebGL check among them: each waits for a quiet moment, and the
+      // pictures stay until the last is done, so scrolling never stalls on it.
+      const moments = quietMoments()
+      quiet = moments
+      const build = async () => {
+        await moments.next()
+        if (cancelled || !hasWebGL()) return
+        const { createCatStreamScene } = await import('./catStreamScene')
+        await moments.next()
+        if (cancelled || lostCanvases.has(canvasEl)) return
+        const made = createCatStreamScene(canvasEl)
+        if (!made) return
+        scene = made
+        made.setSize(PLAYER_W, WORLD_H, sceneRatio(latest.current, window.devicePixelRatio))
+        await made.warm(moments.next).catch(() => { /* the first frame compiles what is left */ })
+        if (cancelled || scene !== made) return
+        state.scene = made
+        run.current?.refresh()
+        stageEl.dataset.scene = ''
+      }
+      build()
         .catch(() => { /* the pictures stay */ })
+        .finally(() => moments.stop())
     }, { rootMargin: '600px 0px' })
     near.observe(stageEl)
     return () => {
       cancelled = true
-      cancelIdle()
+      quiet?.stop()
       near.disconnect()
       canvasEl.removeEventListener('webglcontextlost', onLost)
       drop()
@@ -546,6 +609,8 @@ export function LandingBesideChat() {
     '--es-from': (FROM_S / STREAM_SECONDS).toFixed(4),
     '--es-to': (TO_S / STREAM_SECONDS).toFixed(4),
   }
+  const lift = phoneChatLift(layout)
+  const stageStyle: Vars = { width: layout.width, height: layout.height, ...(lift === null ? null : { '--es-lines-lift': `${lift}px` }) }
   const tick = (seconds: number): CSSProperties => ({ left: `${((seconds / STREAM_SECONDS) * 100).toFixed(1)}%` })
 
   return (
@@ -555,7 +620,7 @@ export function LandingBesideChat() {
       data-phone={layout.phone ? '' : undefined}
       data-cap={layout.capLeft === null ? 'below' : 'beside'}
     >
-      <div className="es" ref={stage} style={{ width: layout.width, height: layout.height }} aria-hidden="true">
+      <div className="es" ref={stage} style={stageStyle} aria-hidden="true">
         <div className="es-world" ref={world}>
           <div className="es-player">
             <img className="es-poster" src={catOpener} alt="" width={1410} height={1200} decoding="async" />
@@ -580,8 +645,8 @@ export function LandingBesideChat() {
           </div>
           <div className="es-col">
             <div className="es-tabs">
-              <img className="es-tab-chat" src={tabsChat} alt="" width={340} height={59} decoding="async" />
-              <img className="es-tab-pulse" src={tabsPulse} alt="" width={340} height={59} decoding="async" />
+              <img className="es-tab-chat" src={tabsChat} alt="" width={340} height={60} decoding="async" />
+              <img className="es-tab-pulse" src={tabsPulse} alt="" width={340} height={60} decoding="async" />
             </div>
             <div className="es-vp">
               <div className="es-chat">
@@ -589,8 +654,8 @@ export function LandingBesideChat() {
                 <div className="es-lines" ref={lines} />
               </div>
               <div className="es-panel" ref={panel}>
-                <img className="es-p-base" src={vodBase} alt="" width={340} height={1111} decoding="async" />
-                <img className="es-p-card" src={vodCard} alt="" width={340} height={690} decoding="async" />
+                <img className="es-p-base" src={vodBase} alt="" width={340} height={1000} decoding="async" />
+                <img className="es-p-card" src={vodCard} alt="" width={340} height={529} decoding="async" />
                 <img className="es-p-jump" src={vodJumped} alt="" width={340} height={24} decoding="async" />
                 <span className="es-ring" />
               </div>
@@ -610,18 +675,21 @@ export function LandingBesideChat() {
         </div>
       </div>
       <div className="es-controls">
-        <div className="es-steps" role="group" aria-label="Demo steps" ref={steps}>
-          {BEATS.map((label, i) => (
+        <div className="es-steps" role="group" aria-label={demo?.steps ?? 'Demo steps'} ref={steps}>
+          {(demo?.beats ?? BEATS).map((label, i) => (
             <button key={label} type="button" className="es-step" aria-label={`${i + 1}. ${label}`} onClick={() => run.current?.still(i as Beat)}>
               <b>{i + 1}</b>
               <span>{label}</span>
             </button>
           ))}
         </div>
-        <button type="button" className="es-replay" onClick={() => run.current?.restart()}>
-          <RotateCcw aria-hidden="true" />
-          Play again
-        </button>
+        {/* F5 (12-12): under reduced motion there is no run to play again, so the steps are the only controls. */}
+        {reduced ? null : (
+          <button type="button" className="es-replay" onClick={() => run.current?.restart()}>
+            <RotateCcw aria-hidden="true" />
+            {demo?.replay ?? 'Play again'}
+          </button>
+        )}
       </div>
       <p className="es-steps-cap">
         <b ref={stepsCapB} />

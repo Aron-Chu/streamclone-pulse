@@ -287,7 +287,8 @@
   color: var(--sp-text-3);
   min-width: 0;
 }
-.hv5-field:focus-within { border-color: var(--sp-text-3); }
+/* the field takes the same 2 px teal ring as every other control while its input has focus (the input draws none) */
+.hv5-field:focus-within { border-color: var(--sp-text-3); outline: 2px solid var(--sp-focus, #99f6e4); outline-offset: 2px; }
 :is(.hub-v5, .hv5-dock) .hv5-field input {
   flex: 1;
   min-width: 0;
@@ -657,9 +658,11 @@
 .hv5-pr-tl i { position: absolute; top: 0; bottom: 0; border-radius: 4px; }
 .hv5-pr-tl .hv5-pr-fill {
   left: 0;
-  width: 28.5%;
+  width: 100%;
+  transform-origin: left;
+  transform: scaleX(0.285);
   background: #a78bfa;
-  transition: width 0.9s cubic-bezier(0.3, 0.7, 0.2, 1);
+  transition: transform 0.9s cubic-bezier(0.3, 0.7, 0.2, 1);
 }
 .hv5-pr-tl .hv5-pr-tick { top: -3px; bottom: auto; width: 4px; height: 10px; margin-left: -2px; border-radius: 2px; background: #fde68a; opacity: 0.8; }
 .hv5-pr-tl .hv5-pr-hot { background: #fb7185; opacity: 1; box-shadow: 0 0 0 3px rgb(251 113 133 / 0.25); }
@@ -750,13 +753,22 @@
 .hv5-pr-chart, .hv5-pr-mom, .hv5-pr-card { opacity: 0; }
 .hv5-pr-mom { transform: translateY(60px); }
 .hv5-pr-card { transform: translateY(var(--hv5-pr-shift)); }
-/* Around 0.2.8's spike on the chart picture (P1, 1 Dec). */
+/* The result strip sits 372px into the 529px card crop, with 1px cropped from each edge. */
+.hub-v5 .hv5-mast .hv5-pr-card img.hv5-pr-result {
+  position: absolute;
+  top: calc(372 / 529 * 100%);
+  left: calc(-100% / 338);
+  width: calc(340 / 338 * 100%);
+  opacity: 0;
+}
+.hub-v5 .hv5-mast .hv5-pr-stage[data-beat="4"] img.hv5-pr-result { opacity: 1; }
+/* Around the chat spike in the 0.3.3 chart (the picture starts at its legend). */
 .hv5-pr-hl {
   position: absolute;
   left: 48.4%;
-  top: 55.2%;
+  top: 56.9%;
   width: 7.1%;
-  height: 18.5%;
+  height: 19%;
   border-radius: 4px;
   transition: box-shadow 0.4s, background-color 0.4s;
 }
@@ -807,7 +819,7 @@
 .hv5-pr-stage:is([data-beat="3"], [data-beat="4"]) .hv5-pr-card { opacity: 1; }
 .hv5-pr-stage:is([data-beat="3"], [data-beat="4"]) .hv5-pr-mom { transform: translateY(40px); }
 .hub-v5 .hv5-mast .hv5-pr-stage[data-beat="4"] .hv5-pr-cave { opacity: 1; }
-.hv5-pr-stage[data-beat="4"] .hv5-pr-fill { width: 77.2%; }
+.hv5-pr-stage[data-beat="4"] .hv5-pr-fill { transform: scaleX(0.539); }
 .hv5-pr-stage[data-beat="4"] .hv5-pr-toast { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 .hv5-pr-snap :is(.hv5-pr-ly, .hv5-pr-scene, .hv5-pr-fill, .hv5-pr-toast, .hv5-pr-pills span),
 .hub-v5 .hv5-mast .hv5-pr-snap .hv5-pr-scene { transition: none; }
@@ -874,8 +886,7 @@
 .hub-v5 .hv5-mast .hv5-pr-frames img.on { opacity: 1; }
 .hv5-pr-frame-dots {
   position: absolute;
-  left: 0;
-  right: 0;
+  right: 18px;
   bottom: 7px;
   display: flex;
   justify-content: center;
@@ -979,7 +990,7 @@
   .hv5-pr-stage { grid-area: stage; grid-template-columns: minmax(0, 1fr); height: 330px; margin-top: 12px; }
   .hub-v5 .hv5-mast .hv5-promo:not([data-open]) :is(.hv5-pr-stage, .hv5-pr-p) { display: none; }
   .hv5-pr-player, .hv5-pr-cap { display: none; }
-  .hv5-pr-side { border-left: 0; }
+  .hv5-pr-side { border-left: 0; width: min(100%, 338px); margin-inline: auto; }
   .hub-v5 .hv5-mast .hv5-pr-h { grid-area: h; font: 700 16px/22px var(--sp-font); color: #ededef; }
   .hub-v5 .hv5-mast .hv5-pr-sub { display: block; grid-area: sub; margin: 0; color: var(--sp-text-2); }
   .hub-v5 .hv5-mast .hv5-pr-more {
@@ -1528,21 +1539,22 @@
    snapping to tile starts, no scrollbar. Tiles stay about 170–240 px wide. */
 .hv5-bzc-vp { margin: -4px; }
 .hv5-bzc-track,
-.hv5-bzs-wait {
+.hv5-bzs-wait,
+.hv5-bzs-held {
   --per: 6;
   --gap: 12px;
 }
 @container hv5bzv (max-width: 1099px) {
-  .hv5-bzc-track, .hv5-bzs-wait { --per: 5; }
+  .hv5-bzc-track, .hv5-bzs-wait, .hv5-bzs-held { --per: 5; }
 }
 @container hv5bzv (max-width: 899px) {
-  .hv5-bzc-track, .hv5-bzs-wait { --per: 4; --gap: 10px; }
+  .hv5-bzc-track, .hv5-bzs-wait, .hv5-bzs-held { --per: 4; --gap: 10px; }
 }
 @container hv5bzv (max-width: 699px) {
-  .hv5-bzc-track, .hv5-bzs-wait { --per: 3; --gap: 8px; }
+  .hv5-bzc-track, .hv5-bzs-wait, .hv5-bzs-held { --per: 3; --gap: 8px; }
 }
 @container hv5bzv (max-width: 499px) {
-  .hv5-bzc-track, .hv5-bzs-wait { --per: 2; --gap: 8px; }
+  .hv5-bzc-track, .hv5-bzs-wait, .hv5-bzs-held { --per: 2; --gap: 8px; }
 }
 .hub-v5 .hv5-bzc-track {
   list-style: none;
@@ -1566,6 +1578,15 @@
   height: calc((100cqw - (var(--per) - 1) * var(--gap)) / var(--per) * 9 / 16);
   border-radius: 8px;
   background: linear-gradient(90deg, var(--sp-raised), var(--sp-panel));
+}
+/* once tiles have shown, a poll that finds none keeps the strip's height, its line in the middle of that box, until the
+   tiles come back (board call 44) */
+.hv5-bzs-held {
+  display: grid;
+  place-items: center;
+  height: calc((100cqw - (var(--per) - 1) * var(--gap)) / var(--per) * 9 / 16);
+  padding: 0 16px;
+  text-align: center;
 }
 @media (prefers-reduced-motion: reduce) {
   .hv5-bzt-t::after, .hv5-bzv-prev { transition: none; }
@@ -2130,6 +2151,12 @@
 .hv5-el-n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hv5-el-n small { margin-left: 6px; font-size: 12px; color: var(--sp-text-3); }
 .hv5-el-v { font-size: 12px; color: var(--sp-text-2); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* P1 (14 Dec): Most used leads with the counted uses; the share of what was counted follows it, smaller, as on the ★ board */
+.hv5-el-v.hv5-el-cnt { font: 600 13px/16px var(--sp-font); color: var(--sp-text-1); }
+.hv5-el-cnt small { margin-left: 6px; font: 500 12px/14px var(--sp-font); color: var(--sp-text-3); }
+/* P5: "—", too little history to compare, is a plain mark rather than a chip */
+.hv5-chg[data-unk] { background: none; }
+.hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-el-note { margin: 8px 0 0; font: 400 12px/16px var(--sp-font); color: var(--sp-text-3); }
 .hv5-el-x { font-weight: 600; color: var(--hv5-accent); }
 .hv5-el-foot { display: flex; justify-content: flex-end; margin-top: 8px; font: 500 12px/16px var(--sp-font); }
 @keyframes hv5-el-rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }

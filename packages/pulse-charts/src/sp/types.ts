@@ -10,7 +10,8 @@ import type { KeyboardEvent, MouseEvent, ReactNode } from 'react'
 export interface SpRange { startIndex: number; endIndex: number }
 export interface SpViewportSource {
   getTarget(): SpRange; getVisual(): SpRange
-  setTarget(next: SpRange, opts?: { animate?: boolean }): void
+  /** `tweenMs`: this jump's tween, over the store's own (★5A, session motion board 14 Dec: the range presets, 240 ms). */
+  setTarget(next: SpRange, opts?: { animate?: boolean; tweenMs?: number }): void
   subscribeTarget(cb: () => void): () => void
   subscribeFrame(cb: (visual: SpRange) => void): () => void
   subscribeSettle(cb: (settled: SpRange) => void): () => void

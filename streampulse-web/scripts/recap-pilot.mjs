@@ -619,7 +619,7 @@ export function recapStructuredData(page) {
     ...(page.kind === 'channel' ? {
       about: { '@type': 'Person', name: page.displayName, sameAs: `https://www.twitch.tv/${page.login}` },
     } : {}),
-    breadcrumb: { '@type': 'BreadcrumbList', itemListElement: [
+    breadcrumb: { '@type': 'BreadcrumbList', name: recapHeading(page), itemListElement: [
       { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE_ORIGIN}/` },
       { '@type': 'ListItem', position: 2, name: 'Recaps', item: `${SITE_ORIGIN}/recaps` },
       { '@type': 'ListItem', position: 3, name: recapHeading(page), item: `${SITE_ORIGIN}${page.path}` },

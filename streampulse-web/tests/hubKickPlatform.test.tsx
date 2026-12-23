@@ -86,6 +86,7 @@ describe('the hub answer with Kick rows', () => {
       ['kaizenkid', 'kick', true],
       ['mikasu', 'kick', false],
     ])
+    expect(hub.kickLiveChannels?.[0]?.screenerV1?.currentWindow).toMatchObject({ expectedMinutes: 5, measuredMinutes: 5 })
     expect(hub.kickPoolSize).toBe(25)
   })
 
@@ -113,9 +114,29 @@ describe('Busiest now with Kick rows', () => {
   it('is today\'s one strip with no Kick row: its ids, no chips, no tag', () => {
     const { container } = busiest()
     expect(container.querySelector('#hv5-busy-track')).not.toBeNull()
+    expect(container.querySelector('.hv5-bzt-nm')?.getAttribute('title')).toBe('xqc')
+    expect(container.querySelector('.hv5-bzt-cat')?.getAttribute('title')).toBe('Just Chatting')
     expect(container.querySelectorAll('.hv5-bzc-track')).toHaveLength(1)
     expect(container.querySelector('.hv5-pchip, .hv5-bzt-tag, .hv5-bzp-row')).toBeNull()
     expect(screen.getByRole('button', { name: 'Next channels' })).toBeTruthy()
+  })
+
+  it('discloses a narrow ranking only when most synced rows miss the shared five minutes', () => {
+    const partial = (login: string) => {
+      const entry = row(login, 900)
+      const screener = entry.screenerV1!
+      return { ...entry, screenerV1: { ...screener, currentWindow: { ...screener.currentWindow!, measuredMinutes: 4 } } }
+    }
+    const live = [TWITCH[0]!, partial('alpha'), partial('beta')]
+    const { container } = busiest({ live, kick: KICK })
+    expect(container.querySelector('[data-ranking-coverage]')?.textContent).toContain('Only 1 of 3 synced Twitch channels')
+    expect(container.querySelector('[data-platform="twitch"] [data-login]')?.getAttribute('data-login')).toBe('xqc')
+    cleanup()
+    expect(busiest({ live, kick: KICK, platform: 'kick' }).container.querySelector('[data-ranking-coverage]')).toBeNull()
+    cleanup()
+    expect(busiest({ live: live.slice(0, 2) }).container.querySelector('[data-ranking-coverage]')).toBeNull()
+    cleanup()
+    expect(busiest({ live: live.slice(1) }).container.querySelector('[data-ranking-coverage]')).toBeNull()
   })
 
   it('draws a Twitch strip and a Kick strip with their own ids, chips and lines', () => {
@@ -211,6 +232,8 @@ describe('the All / Twitch / Kick switch', () => {
   it('is All while the hub has no Kick rows, whatever was saved', () => {
     window.localStorage.setItem(HUB_PLATFORM_KEY, 'kick')
     expect(renderHook(() => useHubPlatform(false)).result.current[0]).toBe('all')
+    expect(renderHook(() => useHubPlatform(false, 'kick')).result.current[0]).toBe('all')
+    expect(renderHook(() => useHubPlatform(true, 'unknown')).result.current[0]).toBe('kick')
     expect(renderHook(() => useHubPlatform(true)).result.current[0]).toBe('kick')
   })
 

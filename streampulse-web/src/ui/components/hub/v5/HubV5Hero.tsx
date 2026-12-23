@@ -34,7 +34,8 @@ function barBottom(): number {
  * `foot`: beside the scope line, under the hero's rule (Show my Twitch follows, 11-01). `games` and `emotes`: what the search offers besides channels (3A).
  * `waiting`: the hub's first answer is still on its way, so the Try row and the scope line keep their room and nothing below moves when they land.
  * `spikes` and `shares`: the conveyor's colour and its card (the Mix, 11-22); a click on an emote opens it in Top emotes, locked.
- * Show the platform switch beside the coverage note only when Kick rows are present.
+ * `platformSwitch`: the All / Twitch / Kick switch, only while the hub has Kick rows; it sits at the scope line's end
+ * (board pick 2C, 8 Dec). The scope line names no count and no "live" (master, 15 Dec), so it needs no stale time (call 4A).
  */
 export function HubV5Hero({ live, poolSize, platformSwitch, points = NO_POINTS, animated, foot, games, emotes, waiting = false, spikes, shares }: { live: readonly HubLiveChannel[]; poolSize: number; platformSwitch?: ReactNode; points?: readonly HubActivityPoint[]; animated?: ReadonlySet<string>; foot?: ReactNode; games?: readonly HubSearchGame[]; emotes?: readonly HubSearchEmote[]; waiting?: boolean; spikes?: ReadonlyMap<string, ConveyorSpike>; shares?: ConveyorShares | null }) {
   const store = useHubV5SearchStore()
@@ -113,7 +114,7 @@ export function HubV5Hero({ live, poolSize, platformSwitch, points = NO_POINTS, 
       <h1 className="hv5-hero-h" ref={titleRef} tabIndex={-1}>Live Twitch chat stats</h1>
       <p className="hv5-hero-sub">Search tracked channels for messages per minute, top emotes and chat spikes.</p>
       <div className="hv5-hero-field" ref={fieldRef}>
-        <HubV5SearchBox live={live} variant="hero" games={games} emotes={emotes} />
+        <HubV5SearchBox live={live} variant="hero" games={games} emotes={emotes} platform={platformSwitch ? 'Twitch' : undefined} />
       </div>
       {/* What you get, under the search, which stays first (Aron's C1 pick, 10-21; the scene is direction A of the 11-01 board). */}
       <HubV5Promo ref={getRef} />

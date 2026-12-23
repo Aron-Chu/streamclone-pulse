@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { SITE_LOCALES } from '../../lib/siteLocales'
 import { PublicLayout } from '../../ui/components/PublicLayout'
 // The extension's own release notes: its "Release details" links open this page,
 // so both surfaces read the one file instead of keeping a second copy in step.
@@ -52,6 +53,12 @@ export default function Changelog() {
       <div className="changelog-page" data-testid="changelog-page">
         <header>
           <h1>Changelog</h1>
+          <p className="changelog-page__languages">
+            The home page and both Twitch guides are also available in{' '}
+            {SITE_LOCALES.map(({ code, prefix, name }, index) => (
+              <span key={code}>{index > 0 && ' · '}<Link to={prefix} lang={code} hrefLang={code}>{name}</Link></span>
+            ))}
+          </p>
           <p className="changelog-page__lede">What changed in each version of the StreamPulse extension.</p>
         </header>
 

@@ -18,7 +18,7 @@ export function DeferredDemo({ children, fallbackText = ENGLISH_DEMO_FALLBACK }:
     return () => observer.disconnect()
   }, [])
   const fallback = <p className="sl-demo-placeholder">{fallbackText}</p>
-  return <div ref={host}><Suspense fallback={fallback}>{visible ? children : fallback}</Suspense></div>
+  return <div ref={host} style={{ scrollMarginTop: '4.5rem' }}><Suspense fallback={fallback}>{visible ? children : fallback}</Suspense></div>
 }
 
 /** How long the home page's one Hub read may say who is live. */

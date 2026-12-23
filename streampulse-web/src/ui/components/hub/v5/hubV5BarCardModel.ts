@@ -1,3 +1,4 @@
+import { providerKey } from '../../../../lib/hubProviderKey'
 /**
  * The d3-v5 hub's bar lock (L1, bar-lock board 2026-11-01; was R5-8 option A's
  * card): one chart bar under the chart, in the emote lock's rows. Its numbers sit
@@ -87,7 +88,7 @@ const PROVIDER_FIELDS = ['seventv', 'twitch', 'bttv', 'ffz', 'other'] as const
 
 /** The mockup's emote identity: provider, image (the API sends no provider id), name. */
 function emoteKey(e: Pick<HubBucketEmote, 'name' | 'provider' | 'imageUrl'>): string {
-  return JSON.stringify([e.provider || 'unknown', e.imageUrl || '', e.name])
+  return JSON.stringify([providerKey(e.provider) || 'unknown', e.imageUrl || '', e.name])
 }
 
 /** The lock's clock: the nearest minute, so the lock and the Moments row agree. */

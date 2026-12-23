@@ -1,14 +1,24 @@
 import { describe, expect, it } from 'vitest'
 import type { HubActivityPoint } from '../src/lib/publicHub'
-import { bucketMinutes as clientBucketMinutes } from '../src/lib/hubActivitySummary'
+import { bucketMinutes as clientBucketMinutes, summarizeActivity } from '../src/lib/hubActivitySummary'
 import {
   barTopEmotes,
   barViewerChannels,
   buildHubActivitySpModel,
+  hubActivityGrid,
   hubBucketMinutes,
   pointSpacingMinutes,
   sortedTopEmotes,
 } from '../src/ui/components/hub/hubActivitySpModel'
+
+it('counts the same hourly intervals as the chart for a week of served data', () => {
+  const points = series(168, 60)
+  const minutes = 7 * 1440
+  const grid = hubActivityGrid(points, minutes, { bucketMinutes: 60 })
+  expect(summarizeActivity(points, minutes, 100, undefined, grid)).toMatchObject({
+    pointCount: 168, expectedBuckets: 168, missingBuckets: 0, bucketMinutes: 60,
+  })
+})
 
 const MIN = 60_000
 /** A clock-aligned bucket end (18:00 UTC is on every 6- and 10-minute grid). */

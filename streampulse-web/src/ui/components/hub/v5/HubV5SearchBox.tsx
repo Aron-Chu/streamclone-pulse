@@ -1,3 +1,4 @@
+import { providerKey } from '../../../../lib/hubProviderKey'
 /**
  * The hub's search (R5-12 / R5-14, mockup hub.js masthead), in the hero
  * ("hero": 60 px field with a Search button) or docked in the top bar once the
@@ -71,6 +72,7 @@ export function HubV5SearchBox({
   variant,
   games = NO_GAMES,
   emotes = NO_EMOTES,
+  platform,
 }: {
   live: readonly HubLiveChannel[]
   variant: 'hero' | 'dock'
@@ -78,6 +80,8 @@ export function HubV5SearchBox({
   games?: readonly HubSearchGame[]
   /** The hub's counted emotes (hubSearchEmotes). */
   emotes?: readonly HubSearchEmote[]
+  /** The one platform the search covers, named in the field while the page shows others too (F4, 12-12). */
+  platform?: string
 }) {
   const navigate = useNavigate()
   const store = useHubV5SearchStore()
@@ -123,7 +127,7 @@ export function HubV5SearchBox({
     ...result.channels.map((c): Option => ({ kind: 'channel', key: c.login, href: channelHref(c), channel: c })),
     ...(login ? [{ kind: 'login', key: `login:${login}`, href: loginHref(login, lookup), login, lookup } satisfies Option] : []),
     ...gameHits.map((g): Option => ({ kind: 'game', key: `game:${g.name}`, href: hubGameHref(g.name), game: g })),
-    ...emoteHits.map((e): Option => ({ kind: 'emote', key: `emote:${e.provider || ''}:${e.name}`, href: hubEmoteHref(e.name), emote: e })),
+    ...emoteHits.map((e): Option => ({ kind: 'emote', key: `emote:${providerKey(e.provider)}:${e.name}`, href: hubEmoteHref(e.name), emote: e })),
   ], [result, login, lookup, gameHits, emoteHits])
   const typed = value.trim()
   const empty = Boolean(typed) && !options.length
@@ -251,8 +255,8 @@ export function HubV5SearchBox({
           aria-controls={listId}
           aria-autocomplete="list"
           aria-activedescendant={expanded && active >= 0 ? optionId(active) : undefined}
-          aria-label={HUB_SEARCH_LABEL}
-          placeholder={HUB_SEARCH_PLACEHOLDER}
+          aria-label={platform ? `Search ${platform} names or games` : HUB_SEARCH_LABEL}
+          placeholder={platform ? `${platform} names or games` : HUB_SEARCH_PLACEHOLDER}
           spellCheck={false}
           autoComplete="off"
           value={value}
@@ -375,7 +379,7 @@ function OptionBody({ option }: { option: Option }) {
       <span className="hv5-sg-em" aria-hidden="true">{src ? <img src={src} alt="" width={28} height={28} decoding="async" referrerPolicy="no-referrer" /> : null}</span>
       <span className="hv5-sg-tx">
         <span className="hv5-sg-nm">{e.name}</span>
-        <span className="hv5-sg-c">{PROVIDERS[e.provider || ''] || 'Emote'}</span>
+        <span className="hv5-sg-c">{PROVIDERS[providerKey(e.provider)] || 'Emote'}</span>
       </span>
       <span className="hv5-sg-v">Find on the map</span>
     </>

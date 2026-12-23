@@ -290,6 +290,23 @@ describe('route change scroll (OP1-FUN-008)', () => {
     expect(scrollIntoView).not.toHaveBeenCalled()
   })
 
+  it('opens the fold a native #fragment link names, like the Hub\'s #measured', async () => {
+    const navigator = { createHref: () => '', go: () => {}, push: () => {}, replace: () => {} } as unknown as Navigator
+    const at = (hash: string) => (
+      <Router location={{ pathname: '/analytics', search: '', hash, state: null, key: 'default' }} navigationType={NavigationType.Pop} navigator={navigator}>
+        <RouteScrollManager />
+        <main><section id="first">First</section><details id="measured"><summary>How this is measured</summary><p>Body</p></details></main>
+      </Router>
+    )
+    const view = render(at('#first'))
+    await settleMicrotasks()
+    runFrames(120)
+    view.rerender(at('#measured'))
+    await settleMicrotasks()
+    runFrames(120)
+    expect((document.getElementById('measured') as HTMLDetailsElement).open).toBe(true)
+  })
+
   it('animates an in-page hash change unless the reader prefers reduced motion', async () => {
     renderApp('/help')
     await settleMicrotasks()

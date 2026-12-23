@@ -36,6 +36,9 @@ describe('session meta line while its reads are out', () => {
 
   it('reserves rows only while pending or settling, never on the settled line', () => {
     const reservations = [...css.matchAll(/([^{}\n]*\.ssp-meta-w[^{}\n]*)\{[^}]*min-height/g)].map(m => m[1].trim())
-    expect(reservations).toEqual([RESERVED, RESERVED])
+    const withGames = RESERVED + ':has(.mi:is([data-session-games-slot][data-session-games-pending], [data-session-games][data-session-games-held]))'
+    expect(reservations).toEqual([RESERVED, RESERVED, withGames, withGames])
+    const heights = css.split(withGames + ' {').slice(1).map(rule => rule.match(/min-height:\s*([^;]+);/)?.[1])
+    expect(heights).toEqual(['72px', '98px'])
   })
 })

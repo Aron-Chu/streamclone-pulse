@@ -3,6 +3,11 @@ import { writeFile } from 'node:fs/promises'
 import { installHubUxMock } from './helpers/hubUxMock'
 import { openV5Hub } from './helpers/openV5Hub'
 import { buildMinutes, installPortalAcceptanceHarness, loadXqcGames, openAnalyticsSession } from './helpers/portalAcceptanceHarness'
+import { switchOn } from './helpers/momentWatchMock'
+
+const wireOn = switchOn('VITE_PUBLIC_HUB_WIRE')
+// Session layout v2 (session review ★3): four totals in place of six.
+const TILES = switchOn('VITE_PUBLIC_SESSION_LAYOUT') ? 4 : 6
 
 test.use({ hasTouch: true })
 
@@ -107,7 +112,9 @@ test('at 1440px Busiest now takes the whole row, with no Top today beside it (2B
   await page.setViewportSize({ width: 1440, height: 900 })
   await openV5Hub(page)
   const busy = page.locator('.hv5-busiest')
-  const chart = page.locator('.hv5-activity')
+  // With the live wire on (call 49) the graph shares its row with the folded wire's tab (12 px gap, 44 px tab):
+  // the stage, graph and tab together, is what spans the row.
+  const chart = page.locator(wireOn ? '[data-hub-wire-stage]' : '.hv5-activity')
   await expect(busy).toBeVisible()
   await expect(page.locator('.hv5-f3-peek')).toHaveCount(0)
   const row = (await busy.boundingBox())!, below = (await chart.boundingBox())!
@@ -144,13 +151,13 @@ test('the narrow multi-game header shows the whole fixture title and every KPI',
       inViewport: bounds.left >= 0 && bounds.right <= innerWidth,
       textFits: text.left >= bounds.left - 0.5 && text.right <= bounds.right + 0.5 && text.top >= bounds.top - 0.5 && text.bottom <= bounds.bottom + 0.5 }
   }))
-  expect(visibleText).toHaveLength(13) // one title, six labels, six values
+  expect(visibleText).toHaveLength(1 + TILES * 2) // one title, then each tile's label and value
   for (const text of visibleText) expect(text, text.text ?? 'header text').toMatchObject({ positive: true, inViewport: true, textFits: true })
   const cards = await page.locator('[data-session-stat-row] .sc-stat-card').evaluateAll(nodes => nodes.map(node => {
     const box = node.getBoundingClientRect()
     return { left: box.left, right: box.right, fits: box.left >= 0 && box.right <= innerWidth && node.scrollWidth <= node.clientWidth }
   }))
-  expect(cards).toHaveLength(6)
+  expect(cards).toHaveLength(TILES)
   expect(cards.every(card => card.fits)).toBe(true)
   await page.screenshot({ path: testInfo.outputPath('complete-narrow-multi-game-header.png') })
 })

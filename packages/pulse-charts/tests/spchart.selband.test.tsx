@@ -135,6 +135,30 @@ describe('SpChart selSlide band', () => {
     expect(Number(b.getAttribute('width')) + 1 / SX).toBeCloseTo(step, 3)
   })
 
+  it('draws a first pick down from the top over 160 ms; a moved pick and a level change never draw (★3A)', () => {
+    const proto = Element.prototype as unknown as { animate?: unknown }
+    const animate = vi.fn((_frames: Keyframe[], _options: KeyframeAnimationOptions) => ({ cancel: () => undefined, onfinish: null }))
+    proto.animate = animate
+    try {
+      const draws = () => animate.mock.calls.flatMap((call, i) => (JSON.stringify(call[0]).includes('scaleY') ? [{ call, el: animate.mock.contexts[i] }] : []))
+      render(null)
+      render(minute(120))
+      expect(draws()).toHaveLength(1)
+      expect(draws()[0]!.el).toBe(band())
+      expect(draws()[0]!.call[0]).toEqual([{ transform: 'scaleY(0)' }, { transform: 'scaleY(1)' }])
+      expect(draws()[0]!.call[1]).toMatchObject({ duration: 160 })
+      render(minute(60))
+      render(minute(61), { reducedMotion: () => false }, { ...BARS, maxRects: 60 })
+      expect(draws()).toHaveLength(1)
+      // released, then a new first pick under reduced motion: placed at once
+      render(null, { reducedMotion: () => true })
+      render(minute(30), { reducedMotion: () => true })
+      expect(draws()).toHaveLength(1)
+    } finally {
+      delete proto.animate
+    }
+  })
+
   it('draws no band without a selection, and the outline without selSlide', () => {
     render(null)
     expect(band()).toBeNull()

@@ -4,10 +4,11 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 // The console hands its selected minute to the page's actions; a test sets one to see them.
-const selected = vi.hoisted(() => ({ minute: null as null | Record<string, unknown> }))
+const selected = vi.hoisted(() => ({ minute: null as null | Record<string, unknown>, list: false }))
 vi.mock('@streampulse/analytics-console', () => ({
   AnalyticsConsole: ({ renderSelectedMomentActions }: { renderSelectedMomentActions?: (minute: Record<string, unknown>) => ReactNode }) => (
-    <div data-testid="analytics-console">console{selected.minute ? renderSelectedMomentActions?.(selected.minute) : null}</div>
+    <div data-testid="analytics-console">console{selected.minute ? renderSelectedMomentActions?.(selected.minute) : null}
+      {selected.list ? <aside id="analytics-console-streams"><a href="/analytics/xqc/1" data-stream-row-id="1">Jul 12</a><a href="/analytics/xqc/2026-07-11" data-stream-row-id="2026-07-11" aria-current="page">Jul 11</a></aside> : null}</div>
   ),
 }))
 
@@ -89,6 +90,57 @@ describe('ConsoleChannelView Moments return navigation', () => {
       </MemoryRouter>,
     )
     expect((await screen.findByRole('link', { name: /All xqc broadcasts$/ })).getAttribute('href')).toBe('/analytics/xqc')
+  })
+
+  function Where() {
+    return <output data-testid="where">{useLocation().pathname}</output>
+  }
+  const session = () => render(
+    <MemoryRouter initialEntries={['/analytics/xqc/2026-07-11']}>
+      <Routes>
+        <Route path="/analytics/:login/:streamId" element={<>{suspended(<ConsoleChannelView />)}<Where /></>} />
+        <Route path="/analytics/:login" element={<Where />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+
+  it('jumps to the page’s own broadcast list and rings this stream, staying on the page (call 5A)', async () => {
+    selected.list = true
+    const scroll = vi.fn()
+    Element.prototype.scrollIntoView = scroll
+    try {
+      session()
+      const link = await screen.findByRole('link', { name: 'All xqc broadcasts' })
+      // it stays on this page, so no "←"; below 1280 px a hidden "↓" points at the list under the chart
+      expect(link.textContent).toBe('All xqc broadcasts ↓')
+      expect(link.querySelector('.broadcast-return-down')?.getAttribute('aria-hidden')).toBe('true')
+      fireEvent.click(link)
+      const row = document.querySelector<HTMLElement>('[data-stream-row-id="2026-07-11"]')!
+      expect(row.hasAttribute('data-return-ring')).toBe(true)
+      expect(document.activeElement).toBe(row)
+      expect(scroll).toHaveBeenCalledTimes(1)
+      expect(screen.getByTestId('where').textContent).toBe('/analytics/xqc/2026-07-11')
+    } finally {
+      selected.list = false
+    }
+  })
+
+  it('opens the creator page as before when this page has no list to show', async () => {
+    session()
+    fireEvent.click(await screen.findByRole('link', { name: 'All xqc broadcasts' }))
+    expect(screen.getByTestId('where').textContent).toBe('/analytics/xqc')
+  })
+
+  it('keeps "←" and the way back when the session was opened with a return path', async () => {
+    render(
+      <MemoryRouter initialEntries={[`/analytics/xqc/2026-07-11?${new URLSearchParams({ returnTo: '/analytics/moments?view=saved' })}`]}>
+        <Routes>
+          <Route path="/analytics/:login/:streamId" element={suspended(<ConsoleChannelView />)} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    const link = await screen.findByRole('link', { name: '← Saved moments' })
+    expect(link.hasAttribute('data-broadcast-jump')).toBe(false)
   })
 })
 

@@ -1,10 +1,11 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AnalyticsConsole, type AnalyticsConsoleProps } from './AnalyticsConsole.tsx'
 import type { ReactNode } from 'react'
 import type { AnalyticsMinuteRollup } from '../api.ts'
+import { sessionTimeRange } from '../utils/sessionLayout.ts'
 
 const api = vi.hoisted(() => ({
   getAnalyticsStream: vi.fn(),
@@ -30,7 +31,9 @@ vi.mock('../hooks/useAnalyticsLive.ts', () => ({
 vi.mock('./analytics/AnalyticsChart.tsx', () => ({
   default: ({ selectedDetail, onSelectRollup, onExpandedChange }: { selectedDetail?: ReactNode | ((bar: null) => ReactNode); onSelectRollup: (row: AnalyticsMinuteRollup | null) => void; onExpandedChange?: (expanded: boolean) => void }) => <div data-testid="analytics-chart">Chart<button onClick={() => onSelectRollup(detail().rollups[0])}>Choose measured minute</button><button onClick={() => onExpandedChange?.(true)}>Expand chart</button><button onClick={() => onExpandedChange?.(false)}>Collapse chart</button>{typeof selectedDetail === 'function' ? selectedDetail(null) : selectedDetail}</div>,
 }))
-vi.mock('./analytics/ConsoleBits.tsx', () => ({
+vi.mock('./analytics/ConsoleBits.tsx', async (importOriginal) => ({
+  // the real helpers (session layout v2's header reads resolveCoverageLeadSeconds); the pieces below stay stubs
+  ...(await importOriginal<object>()),
   DataQualityButton: () => <span>Data quality</span>,
   ChatCoverageBadge: () => <span>Coverage</span>,
   StatCard: () => null,
@@ -47,7 +50,11 @@ vi.mock('./analytics/TopEmoteTable.tsx', () => ({ TopEmoteTable: () => null }))
 vi.mock('./analytics/MomentReviewPanel.tsx', () => ({
   MomentReviewPanel: () => <div>Moment details</div>,
 }))
-vi.mock('./analytics/PastBroadcastBanner.tsx', () => ({ SessionLifecycleMeta: () => null }))
+// v2 hands the time range to the lifecycle item (rangeLine), so the stand-in renders it.
+vi.mock('./analytics/PastBroadcastBanner.tsx', () => ({
+  SessionLifecycleMeta: ({ rangeLine }: { rangeLine?: string | null }) =>
+    rangeLine ? <span data-session-time-range>{rangeLine}</span> : null,
+}))
 vi.mock('./analytics/SessionRecapMomentsStrip.tsx', () => ({ SessionRecapMomentsStrip: () => null }))
 vi.mock('./analytics/SyncStatusPanel.tsx', () => ({
   SyncStatusPanel: () => <div>Status details</div>,
@@ -152,6 +159,8 @@ describe('AnalyticsConsole opt-in layout controls', () => {
     expect(document.querySelector('[data-analytics-console-grid]')).not.toBeNull()
     expect(document.querySelector('[data-analytics-right-column]')).not.toBeNull()
     expect(document.querySelector('[data-session-details-tabs]')).not.toBeNull()
+    // the shipped layout carries no v2 scope, so the v2 sheet's rules on shared parts match nothing (call 42)
+    expect(document.querySelector('[data-analytics-console-shell]')?.hasAttribute('data-session-layout')).toBe(false)
   })
 
   it('hides the stream rail without hiding session details', async () => {
@@ -171,16 +180,58 @@ describe('AnalyticsConsole opt-in layout controls', () => {
     expect(screen.getByRole('button', { name: 'Show streams' }).getAttribute('aria-expanded')).toBe('false')
   })
 
+  it('glides the columns with a View Transition on desktop, and jumps on a phone or without one (★6A, 14 Dec)', async () => {
+    let wide = true
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('min-width') ? wide : false,
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }))
+    const doc = document as unknown as { startViewTransition?: unknown }
+    const start = vi.fn((update: () => void) => {
+      update()
+      return { finished: Promise.resolve() }
+    })
+    doc.startViewTransition = start
+    try {
+      renderConsole({ enableLayoutControls: true })
+      expect(await screen.findByTestId('analytics-chart')).not.toBeNull()
+      act(() => { fireEvent.click(screen.getByRole('button', { name: 'Hide streams' })) })
+      expect(start).toHaveBeenCalledTimes(1)
+      expect(screen.queryByTestId('stream-sidebar')).toBeNull()
+      // the glide's names and root flag last only while it runs
+      await waitFor(() => expect(document.documentElement.hasAttribute('data-ssp-glide')).toBe(false))
+      act(() => { fireEvent.click(screen.getByRole('button', { name: 'Focus chart' })) })
+      expect(start).toHaveBeenCalledTimes(2)
+      expect(screen.getByRole('button', { name: 'Exit chart focus' })).not.toBeNull()
+      // narrower than 1280 px: the change happens at once, with no transition
+      wide = false
+      act(() => { fireEvent.click(screen.getByRole('button', { name: 'Exit chart focus' })) })
+      expect(start).toHaveBeenCalledTimes(2)
+      expect(screen.getByRole('button', { name: 'Focus chart' })).not.toBeNull()
+      // no View Transitions: the same
+      delete doc.startViewTransition
+      wide = true
+      act(() => { fireEvent.click(screen.getByRole('button', { name: 'Show streams' })) })
+      expect(screen.getByTestId('stream-sidebar')).not.toBeNull()
+    } finally {
+      delete doc.startViewTransition
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('moves streams and session details below the focused chart in details disclosures', async () => {
     renderConsole({ enableLayoutControls: true })
     expect(await screen.findByText('Layout fixture', { selector: '[data-session-title]' })).not.toBeNull()
     expect(await screen.findByTestId('analytics-chart')).not.toBeNull()
 
     const focus = screen.getByRole('button', { name: 'Focus chart' })
-    expect(focus.getAttribute('aria-pressed')).toBe('false')
+    expect(focus.hasAttribute('aria-pressed')).toBe(false)
     fireEvent.click(focus)
 
-    expect(screen.getByRole('button', { name: 'Exit chart focus' }).getAttribute('aria-pressed')).toBe('true')
+    // the label carries the state; no aria-pressed beside it (site pass A3-11)
+    expect(screen.getByRole('button', { name: 'Exit chart focus' }).hasAttribute('data-on')).toBe(true)
     const streamsDisclosure = document.querySelector('details#analytics-console-streams')
     const detailsDisclosure = screen.getByText('Session details').closest('details')
     expect(streamsDisclosure?.id).toBe('analytics-console-streams')
@@ -192,7 +243,7 @@ describe('AnalyticsConsole opt-in layout controls', () => {
     ).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: 'Exit chart focus' }))
-    expect(screen.getByRole('button', { name: 'Focus chart' }).getAttribute('aria-pressed')).toBe('false')
+    expect(screen.getByRole('button', { name: 'Focus chart' }).hasAttribute('data-on')).toBe(false)
     expect(document.querySelector('details#analytics-console-streams')).toBeNull()
     expect(screen.getByTestId('stream-sidebar')).not.toBeNull()
   })
@@ -212,7 +263,7 @@ describe('AnalyticsConsole opt-in layout controls', () => {
       screen.getByTestId('analytics-chart').compareDocumentPosition(streamsDisclosure as Node) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
     // the header's Focus chart is its own switch
-    expect(screen.getByRole('button', { name: 'Focus chart' }).getAttribute('aria-pressed')).toBe('false')
+    expect(screen.getByRole('button', { name: 'Focus chart' }).hasAttribute('data-on')).toBe(false)
 
     fireEvent.click(screen.getByRole('button', { name: 'Collapse chart' }))
     expect(document.querySelector('details#analytics-console-streams')).toBeNull()
@@ -230,6 +281,28 @@ describe('AnalyticsConsole opt-in layout controls', () => {
     expect(screen.getByRole('tabpanel').getAttribute('aria-labelledby')).toBe('session-tab-emotes')
     fireEvent.keyDown(screen.getByRole('tab', { name: 'Emotes' }), { key: 'End' })
     expect(screen.getByRole('tab', { name: 'Status' }).getAttribute('aria-selected')).toBe('true')
+  })
+})
+
+describe('AnalyticsConsole session layout v2 header', () => {
+  it('ends an ended stream at the stream list\'s endedAt when the detail blanks it, not at the newest minute (data audit C2)', async () => {
+    const listEnd = '2026-07-16T19:00:00.000Z'
+    api.getAnalyticsStream.mockResolvedValue({
+      ...detail(),
+      stream: { ...detail().stream, endedAt: '', lifecycleState: 'confirmed_ended' },
+    })
+    api.getAnalyticsStreams.mockResolvedValue({
+      items: [{ streamId, login: 'xqc', startedAt, endedAt: listEnd, viewerSamples: 1, chatMessages: 10 }],
+    })
+    renderConsole({ sessionLayout: 'v2' })
+    const expected = sessionTimeRange({ startedAt, endMs: Date.parse(listEnd), ended: true })
+    const newestMinuteEnd = sessionTimeRange({ startedAt, endMs: Date.parse(minuteTs) + 60_000, ended: true })
+    expect(expected).not.toBe(newestMinuteEnd)
+    await waitFor(() => {
+      expect(document.querySelector('[data-session-time-range]')?.textContent).toBe(expected)
+    })
+    // the scope its rules on parts shared with the shipped page hang off (call 42)
+    expect(document.querySelector('[data-analytics-console-shell]')?.getAttribute('data-session-layout')).toBe('v2')
   })
 })
 

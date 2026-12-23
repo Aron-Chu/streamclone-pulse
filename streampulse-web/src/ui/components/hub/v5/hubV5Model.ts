@@ -1,3 +1,4 @@
+import { providerKey } from '../../../../lib/hubProviderKey'
 /**
  * The d3-v5 hub page's lists (plan U4/U5, d3-v5 hub.html round 5): Busiest now,
  * Moments, Top emotes, Where chat is, Channels, the search and "How this is
@@ -175,6 +176,14 @@ export type HubBusiestCue = 'live' | 'stale'
 
 export function busiestCue(set: Pick<HubBusiestSet, 'windowEnd'>, nowMs: number): HubBusiestCue {
   return finite(set.windowEnd) && nowMs - set.windowEnd <= HUB_LIVE_MS ? 'live' : 'stale'
+}
+
+/**
+ * Past the 3-minute live rule, the minute every "live" line names instead (14 Dec, call 4A): the shared 5-minute
+ * window's end, or null while the numbers are live or have no window (the recent average says so on its own).
+ */
+export function hubStaleAt(set: Pick<HubBusiestSet, 'windowEnd'>, nowMs: number): number | null {
+  return finite(set.windowEnd) && busiestCue(set, nowMs) === 'stale' ? set.windowEnd : null
 }
 
 /**
@@ -765,7 +774,7 @@ export function hubSearchEmotes(points: readonly Pick<HubActivityPoint, 'topEmot
   for (const p of points) {
     for (const e of p.topEmotes ?? []) {
       if (!e?.name || !finite(e.count) || e.count <= 0) continue
-      const key = `${e.provider || ''}|${e.name}`
+      const key = `${providerKey(e.provider)}|${e.name}`
       const row = byKey.get(key)
       if (row) row.uses += e.count
       else byKey.set(key, { name: e.name, provider: e.provider, imageUrl: e.imageUrl, uses: e.count })
