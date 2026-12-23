@@ -264,7 +264,7 @@ const routes = [
     // The extension's "Release details" links open this page. It describes only
     // released versions, so it is indexed and listed in public/sitemap.xml.
     path: 'changelog',
-    title: 'Release Notes — StreamPulse',
+    title: 'Changelog — StreamPulse',
     description: 'What changed in each released version of the StreamPulse browser extension, newest first, with new features, fixes and known limitations.',
     canonicalPath: '/changelog',
     robots: 'index,follow',
@@ -371,7 +371,8 @@ function renderShell(metadata) {
     const software = {
       '@context': 'https://schema.org',
       '@type': 'SoftwareApplication',
-      name: 'StreamPulse: Twitch Chat Stats & Top Moments',
+      // The product's name, as the Organization and WebSite nodes give it; the page title is not a name.
+      name: 'StreamPulse',
       applicationCategory: 'BrowserApplication',
       operatingSystem: ['Windows', 'macOS', 'Linux', 'ChromeOS'],
       softwareRequirements: 'A desktop version of Chrome, Edge or Firefox.',

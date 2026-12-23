@@ -82,7 +82,7 @@ test.describe('public surface audit', () => {
     const response = await request.get('/guides/twitch-vod-timestamps')
     expect(response.ok()).toBe(true)
     const html = await response.text()
-    expect(html).toContain('<title>Twitch VOD Timestamps: Create and Share Exact Stream Links | StreamPulse</title>')
+    expect(html).toContain('<title>Twitch VOD Timestamp Link Maker | StreamPulse</title>')
     expect(html).toContain('<meta name="description" content="Create a shareable Twitch VOD timestamp link in seconds.')
     expect(html).toContain('<h1>Create a Twitch VOD timestamp link</h1>')
     expect(html).toContain('id="vod-link"')

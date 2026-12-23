@@ -47,6 +47,6 @@ export default function TwitchVodTimestampsGuide() {
     <p>A saved link isn’t a backup of the video. StreamPulse shows chat reactions for the streams it tracks; it doesn’t restore deleted replays or analyze every past VOD.</p>
     <div className="public-document__actions"><InstallCta className="btn btn-primary" /><a className="btn btn-secondary" href="#builder">Back to the link builder</a></div>
     <nav className="growth-guide__related" aria-label="Related guides and help"><Link to="/recaps">Browse Twitch stream recaps</Link><Link to={HELP_PATH}>Get help with StreamPulse</Link></nav>
-    <p className="growth-guide__source">Twitch sources reviewed November 30, 2026. <a href="https://help.twitch.tv/s/article/how-to-share-a-stream" target="_blank" rel="noopener noreferrer">Twitch’s sharing guide</a> describes its “Skip to” option.</p>
+    <p className="growth-guide__source">Last updated: December 21, 2026. Twitch sources reviewed November 30, 2026. <a href="https://help.twitch.tv/s/article/how-to-share-a-stream" target="_blank" rel="noopener noreferrer">Twitch’s sharing guide</a> describes its “Skip to” option.</p>
   </article></PublicLayout>
 }

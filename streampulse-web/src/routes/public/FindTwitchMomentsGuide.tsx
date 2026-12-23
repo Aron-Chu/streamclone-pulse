@@ -61,5 +61,6 @@ export default function FindTwitchMomentsGuide() {
     <StreamerChatStats />
     <div className="public-document__actions"><InstallCta className="btn btn-primary" /><Link className="btn btn-secondary" to="/help#install">Installation guide</Link></div>
     <nav className="growth-guide__related" aria-label="Related tools and guides"><Link to="/guides/twitch-vod-timestamps">Build a Twitch timestamp link</Link><Link to="/analytics">Explore tracked channels in Analytics</Link><Link to="/help">Get help with StreamPulse</Link></nav>
+    <p className="growth-guide__source">Last updated: December 21, 2026.</p>
   </article></PublicLayout>
 }
