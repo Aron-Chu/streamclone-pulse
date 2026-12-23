@@ -3,6 +3,8 @@
 interface ImportMetaEnv {
   readonly VITE_BACKEND_URL: string
   readonly VITE_PUBLIC_HUB_POLL_MS?: string
+  /** Where /status reads the status probe's snapshot (status-feed v1). Default: /status/feed.json on this site. */
+  readonly VITE_STATUS_FEED_URL?: string
   readonly VITE_PORTAL_VERSION?: string
   readonly VITE_SANDBOX_SITE?: string
   readonly VITE_SENTRY_DSN?: string
