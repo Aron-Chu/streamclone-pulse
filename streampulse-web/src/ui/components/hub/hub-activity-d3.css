@@ -385,7 +385,7 @@
 }
 
 /* ---------- tablet ---------- */
-@media (max-width: 1100px) {
+@container hubact (max-width: 1100px) {
   /* The time keeps desktop's 128 px so a locked bar's mark and a two-digit-hour range fit (R1);
      chat gives up those 8 px (its figure and label need about 165). */
   .hub-act .lr { grid-template-columns: 128px 172px 180px minmax(0, 1fr); }
