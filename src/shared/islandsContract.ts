@@ -1,8 +1,8 @@
 /**
  * Contract between the Twitch content script and `content/islands.js`, the
- * lazily injected script that carries the Add sheet's extras (★I2-I6): Versus
- * usual, Chat range, Will it last?, Rising emotes and Stream calendar. They
- * start off the panel, and the content script asks for the script only once
+ * lazily injected script that carries Following (in a build that can connect
+ * Twitch) and the Add sheet's extras (★I2-I6): Versus usual, Chat range, Will
+ * it last?, Rising emotes and Stream calendar. The extras start off the panel, and the content script asks for the script only once
  * one is on it (src/ui/PanelIslands.tsx), so they never count against its
  * size budget.
  *
@@ -62,6 +62,8 @@ export interface IslandsProps {
   backendUrl: string
   /** Available only outside Arrange with a linked recording. Uses the chart's replay path. */
   onJump?: (offsetSeconds: number) => unknown
+  /** Following's "Not now": off the panel, back from the Add sheet. */
+  onHide?: () => void
 }
 
 export type IslandsView = (props: IslandsProps) => ReactNode

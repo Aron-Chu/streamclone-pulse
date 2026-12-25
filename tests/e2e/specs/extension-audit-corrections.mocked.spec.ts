@@ -227,15 +227,15 @@ for (const width of [260, 218]) for (const images of ['loaded', 'refused'] as co
   })
 }
 
-// A locked minute's Now header is its time and "Back to now", inside the island
-// in every layout; a minute with no record says "Not recorded" once, on the figures' line.
+// A picked minute's time and numbers stand over the chart, in every layout and at one height;
+// a minute with no record says "Not recorded" where its chat and emotes would be.
 // Its words are measured in Inter, the font Twitch gives the panel.
 for (const layout of [
   { name: 'sidebar 340', size: { width: 1100, height: 851 }, storage: { overlayPlacement: 'sidebar', overlayMode: 'expanded', sidebarTab: 'pulse' } },
   { name: 'floating below 1024x768', size: { width: 1024, height: 768 }, storage: { overlayPlacement: 'bottom', overlayMode: 'expanded' } },
   { name: 'floating below 1440x900', size: { width: 1440, height: 900 }, storage: { overlayPlacement: 'bottom', overlayMode: 'expanded' } },
 ] as const) {
-  test(`a locked minute keeps Back to now inside the Now island (${layout.name})`, async ({ extension, prepare }, info) => {
+  test(`a picked minute reads in full over the chart, which keeps its size (${layout.name})`, async ({ extension, prepare }, info) => {
     await prepare({ scenario: 'live-ready', storage: { ...layout.storage, defaultChartWindow: 'full', defaultChartWindowMigratedToRecentV2: true } })
     const live = JSON.parse(readFileSync(new URL('../fixtures/api/pulse-live-ready.json', import.meta.url), 'utf8'))
     const duration = 1230
@@ -262,24 +262,26 @@ for (const layout of [
     await loadTwitchInter(page)
     await waitForPulseRoot(page)
     const root = page.locator('#streamclone-pulse-root'), chart = root.locator('svg[data-testid="pulse-overview-chart"]').first()
-    const island = root.locator('.pulse-now-island'), back = root.locator('.pulse-now-back'), plot = chart.locator('[data-chart-scrubber="true"]').first()
+    const head = root.locator('.pulse-head'), title = head.locator('.pulse-head-title'), plot = chart.locator('[data-chart-scrubber="true"]').first()
     await expect(chart).toBeVisible()
     if (layout.storage.overlayPlacement === 'sidebar') await expect(root.locator('.placement-sidebar')).toHaveCSS('width', '340px')
     await expect.poll(() => root.locator('.pulse-shell').evaluate(el => el.getAnimations().every(animation => animation.playState !== 'running'))).toBe(true)
-    const measure = () => root.evaluate(host => {
-      const doc = host.shadowRoot!, edges = (selector: string) => { const r = doc.querySelector(selector)!.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, height: r.height } }
-      const label = doc.querySelector<HTMLElement>('.pulse-now-l')!, back = doc.querySelector<HTMLElement>('.pulse-now-back')!
-      return {
-        island: edges('.pulse-now-island'), header: edges('.pulse-now-h'), back: edges('.pulse-now-back'), plotHeight: edges('[data-testid="pulse-overview-chart"]').height,
-        label: { scrollWidth: label.scrollWidth, clientWidth: label.clientWidth, width: label.getBoundingClientRect().width, font: getComputedStyle(label).fontFamily },
-        backWidth: back.getBoundingClientRect().width,
-      }
-    })
+    const measure = () => head.evaluate(el => ({
+      height: el.getBoundingClientRect().height,
+      plotHeight: (el.getRootNode() as ShadowRoot).querySelector('[data-testid="pulse-overview-chart"]')!.getBoundingClientRect().height,
+      // Words cut short or pushed out of the head.
+      cut: [...el.querySelectorAll<HTMLElement>('h3, b, small, .pulse-head-k')].filter(part => part.scrollWidth > part.clientWidth + 1
+        && getComputedStyle(part).display !== 'inline').map(part => part.textContent),
+      // The three switches bleed 6px past the head on purpose, so their words line up with the time above; their hover fill uses the bleed.
+      spill: el.scrollWidth - el.clientWidth - 6,
+      // The time and its buttons stay inside the head: nothing runs into the chart beside it.
+      top: [...el.querySelectorAll<HTMLElement>('.pulse-head-top > *')].every(part => part.getBoundingClientRect().right <= el.getBoundingClientRect().right + 0.5),
+    }))
+    await expect(title).toHaveText('Right now')
     const unlocked = await measure()
+    expect(unlocked.plotHeight).toBeGreaterThanOrEqual(160)
     const measured: Record<string, unknown> = { unlocked }
-    // The last pass runs under reduced motion: no frame after unlocking may show Back to now over the badge.
-    for (const [offset, kind] of [['540', 'real'], ['600', 'unrecorded'], ['540', 'reduced-motion']] as const) {
-      if (kind === 'reduced-motion') await page.emulateMedia({ reducedMotion: 'reduce' })
+    for (const [offset, kind] of [['540', 'real'], ['600', 'unrecorded']] as const) {
       await plot.scrollIntoViewIfNeeded()
       const box = (await plot.boundingBox())!
       const y = box.y + box.height * 0.6
@@ -291,111 +293,22 @@ for (const layout of [
       expect(x, `minute ${offset} reachable on the plot`).not.toBeNull()
       await page.mouse.click(x!, y)
       await page.mouse.move(5, 5)
-      await expect(back).toHaveAttribute('data-on', 'true')
       await expect(root.locator('[data-chart-minute-card="true"]')).toBeVisible()
-      await expect.poll(() => island.evaluate(el => el.getAnimations({ subtree: true }).every(animation => animation.playState !== 'running'))).toBe(true)
+      await expect(title).toHaveText(/^At \d{1,2}:\d{2} [AP]M \d:\d{2}:\d{2}$/)
       const locked = await measure()
       measured[kind] = locked
-      expect(locked.back.right, `${kind}: Back to now right edge`).toBeLessThanOrEqual(locked.island.right + 0.5)
-      expect(locked.back.left).toBeGreaterThanOrEqual(locked.island.left - 0.5)
-      await expect(root.locator('.pulse-now-h')).toHaveText(/^At \d{1,2}:\d{2} [AP]M\s*Back to now$/)
-      // The locked time reads in full ("At 11:30 AM", never "At 11:30 …") in every face. The 1024 island is
-      // tight (its column's 180 px floor), so the button reads "Now" there; wider islands keep "Back to now".
-      // Its name is "Back to now" either way.
-      expect(locked.label.scrollWidth, `${kind}: locked time label truncated (${JSON.stringify(locked.label)})`).toBeLessThanOrEqual(locked.label.clientWidth)
-      await expect(back).toHaveAccessibleName('Back to now')
-      expect(await back.evaluate(button => (button as HTMLElement).innerText.trim()), `${kind}: button text (header ${locked.header.right - locked.header.left} px)`)
-        .toBe(layout.size.width === 1024 ? 'Now' : 'Back to now')
-      // The island keeps about its own height while the card opens beside it.
-      expect(locked.island.height).toBeLessThanOrEqual(unlocked.island.height + 24)
-      if (layout.storage.overlayPlacement === 'bottom') {
-        expect(locked.plotHeight).toBeGreaterThanOrEqual(160)
-        // Floating below, the Now island is exactly as tall locked as unlocked.
-        expect(Math.abs(locked.island.height - unlocked.island.height), `${kind}: Now island height locked vs unlocked`).toBeLessThanOrEqual(1)
-      }
-      // The button stays on one line (it once needed 160.5 px of a 157.8 px island at 1024).
-      expect(await back.evaluate(button => {
-        const range = document.createRange()
-        range.selectNodeContents(button)
-        return new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size
-      }), `${kind}: Back to now lines`).toBe(1)
-      const nowText = (await island.innerText()).replace(/\s+/g, ' ')
-      expect(nowText.match(/Not recorded/g) ?? []).toHaveLength(kind === 'unrecorded' ? 1 : 0)
-      await island.screenshot({ path: info.outputPath(`now-${kind}-locked.png`), animations: 'disabled' })
-      // Under reduced motion the button has no transition in either state, so unlocking hides it in the
-      // same frame (the global 0.01 ms rule would otherwise leave one frame of it over the badge).
-      const transition = () => back.evaluate(button => getComputedStyle(button).transitionProperty)
-      if (kind === 'reduced-motion') expect(await transition(), 'reduced motion: locked transition').toBe('none')
-      // Every frame right after unlocking: nothing that is still showing covers the feed badge that comes back.
-      await root.evaluate(host => {
-        const doc = host.shadowRoot!, frames: unknown[] = []
-        ;(window as unknown as { fix3Frames: unknown[] }).fix3Frames = frames
-        const start = performance.now()
-        const tick = () => {
-          const button = doc.querySelector('.pulse-now-back')!, badge = doc.querySelector('.pulse-now-badge')
-          const style = getComputedStyle(button), b = button.getBoundingClientRect(), g = badge?.getBoundingClientRect()
-          frames.push({ shown: style.visibility !== 'hidden' && Number(style.opacity) > 0.01, back: [b.left, b.top, b.right, b.bottom], badge: g && g.width > 0 ? [g.left, g.top, g.right, g.bottom] : null })
-          if (performance.now() - start < 500) requestAnimationFrame(tick)
-        }
-        requestAnimationFrame(tick)
-      })
+      expect(locked.cut, `${kind}: words cut short`).toEqual([])
+      expect(locked.spill).toBeLessThanOrEqual(0)
+      expect(locked.top, `${kind}: time and buttons inside the head`).toBe(true)
+      expect(Math.abs(locked.height - unlocked.height), `${kind}: height picked vs live`).toBeLessThanOrEqual(1)
+      expect(Math.abs(locked.plotHeight - unlocked.plotHeight), `${kind}: chart height picked vs live`).toBeLessThanOrEqual(1)
+      await expect(head.locator('[data-lane="chat"] small, [data-lane="emotes"] small')).toHaveText(kind === 'unrecorded' ? ['Not recorded', 'Not recorded'] : ['that minute', 'that minute'])
+      await head.screenshot({ path: info.outputPath(`head-${kind}-picked.png`), animations: 'disabled' })
       await page.keyboard.press('Escape')
-      await expect(back).not.toHaveAttribute('data-on', 'true')
-      if (kind === 'reduced-motion') expect(await transition(), 'reduced motion: unlocked transition').toBe('none')
-      await page.waitForTimeout(600)
-      const frames = await page.evaluate(() => (window as unknown as { fix3Frames: Array<{ shown: boolean; back: number[]; badge: number[] | null }> }).fix3Frames)
-      const covered = frames.filter(frame => frame.shown && frame.badge
-        && frame.back[0]! < frame.badge[2]! - 0.5 && frame.badge[0]! < frame.back[2]! - 0.5
-        && frame.back[1]! < frame.badge[3]! - 0.5 && frame.badge[1]! < frame.back[3]! - 0.5)
-      expect(frames.some(frame => frame.badge), `${kind}: the feed badge comes back after unlocking`).toBe(true)
-      expect(covered, `${kind}: frames where Back to now covers the badge`).toEqual([])
+      await expect(title).toHaveText('Right now')
     }
-    writeFileSync(info.outputPath('now-island-edges.json'), JSON.stringify(measured, null, 2))
-    await info.attach('now-island-edges', { path: info.outputPath('now-island-edges.json'), contentType: 'application/json' })
-  })
-}
-
-// Floating below keeps Right now beside Stream activity while Right now comes straight
-// before it in the saved order, also with Top clips removed (an arranged panel).
-for (const size of [{ width: 1024, height: 768 }, { width: 1440, height: 900 }]) {
-  test(`floating below keeps Right now beside Stream activity with Top clips removed, locked and unlocked (${size.width}x${size.height})`, async ({ extension, prepare }, info) => {
-    await prepare({ scenario: 'live-ready', storage: { overlayPlacement: 'bottom', overlayMode: 'expanded', defaultChartWindowMigratedToRecentV2: true } })
-    await extension.serviceWorker.evaluate(() => chrome.storage.local.set({ panelLayout: { order: ['now', 'chart', 'moments', 'clips', 'streams'], removed: ['clips'] } }))
-    const page = extension.page
-    await page.setViewportSize(size)
-    await openTwitchChannel(page)
-    await loadTwitchInter(page)
-    await waitForPulseRoot(page)
-    const root = page.locator('#streamclone-pulse-root'), chart = root.locator('svg[data-testid="pulse-overview-chart"]').first()
-    await expect(chart).toBeVisible()
-    await expect(root.locator('.pulse-workspace[data-arranged=""][data-island-pair]')).toHaveCount(1)
-    await expect(root.locator('.pulse-clips-section')).toBeHidden()
-    await expect.poll(() => root.locator('.pulse-shell').evaluate(el => el.getAnimations().every(animation => animation.playState !== 'running'))).toBe(true)
-    const boxes = () => root.evaluate(host => {
-      const doc = host.shadowRoot!, box = (selector: string) => { const r = doc.querySelector(selector)!.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, height: r.height } }
-      return { now: box('.pulse-now-island'), chart: box('.pulse-chart-island'), moments: box('.pulse-moments-island') }
-    })
-    const unlocked = await boxes()
-    // Side by side: the same top, Stream activity to the right; Top moments below both.
-    expect(Math.abs(unlocked.now.top - unlocked.chart.top)).toBeLessThanOrEqual(1)
-    expect(unlocked.chart.left).toBeGreaterThanOrEqual(unlocked.now.right - 1)
-    expect(unlocked.moments.top).toBeGreaterThan(unlocked.now.top + unlocked.now.height - 1)
-    await page.mouse.move(5, 5)
-    await root.locator('.pulse-shell').screenshot({ path: info.outputPath(`floating-${size.width}-clips-removed-unlocked.png`), animations: 'disabled' })
-    // Lock a minute: the pair stays side by side and the Now island keeps its height.
-    const plot = chart.locator('[data-chart-scrubber="true"]').first()
-    await plot.scrollIntoViewIfNeeded()
-    const area = (await plot.boundingBox())!
-    await page.mouse.click(area.x + area.width * 0.5, area.y + area.height * 0.6)
-    await page.mouse.move(5, 5)
-    await expect(root.locator('.pulse-now-back')).toHaveAttribute('data-on', 'true')
-    await expect.poll(() => root.locator('.pulse-now-island').evaluate(el => el.getAnimations({ subtree: true }).every(animation => animation.playState !== 'running'))).toBe(true)
-    const locked = await boxes()
-    expect(Math.abs(locked.now.top - locked.chart.top)).toBeLessThanOrEqual(1)
-    expect(locked.chart.left).toBeGreaterThanOrEqual(locked.now.right - 1)
-    expect(Math.abs(locked.now.height - unlocked.now.height)).toBeLessThanOrEqual(1)
-    await root.locator('.pulse-shell').screenshot({ path: info.outputPath(`floating-${size.width}-clips-removed-locked.png`), animations: 'disabled' })
-    writeFileSync(info.outputPath('pair-boxes.json'), JSON.stringify({ unlocked, locked }, null, 2))
+    writeFileSync(info.outputPath('head-sizes.json'), JSON.stringify(measured, null, 2))
+    await info.attach('head-sizes', { path: info.outputPath('head-sizes.json'), contentType: 'application/json' })
   })
 }
 

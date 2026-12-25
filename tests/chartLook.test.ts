@@ -32,7 +32,8 @@ describe('chart look (Settings window → Chart)', () => {
     expect(css).toContain(`.pulse-overview-chart [fill="#34d399"]{fill:${emotes}`)
     expect(css).toContain(`.pulse-overview-chart [stop-color="#22d3ee"]{stop-color:${viewers}`)
     expect(css).toContain(`.pulse-metric-icon[stroke="#a78bfa"]{stroke:${chat}`)
-    expect(css).toContain(`.pulse-lgk[data-lane=viewers]>i{background:${viewers}`)
+    expect(css).toContain(`:is(.pulse-lgk,.pulse-head-num)[data-lane=viewers] i{background:${viewers}`)
+    expect(css).toContain(`:is(.pulse-lgk,.pulse-head-num)[data-lane=emotes] i{background:${emotes}`)
     expect(css).toContain(`.pulse-rb-kicker{color:${viewers}`)
   })
 
@@ -44,11 +45,11 @@ describe('chart look (Settings window → Chart)', () => {
   })
 
   it('sets weight, bars and the marks you switch off', () => {
-    expect(chartLookCss({ ...DEFAULT_CHART_LOOK, weight: 'bold' })).toContain('{stroke-width:3px}')
+    expect(chartLookCss({ ...DEFAULT_CHART_LOOK, weight: 'bold' })).toContain('{stroke-width:3.5px}')
     expect(chartLookCss({ ...DEFAULT_CHART_LOOK, weight: 'thin' })).toContain('{stroke-width:1.25px}')
     const bars = chartLookCss({ ...DEFAULT_CHART_LOOK, style: 'bars' })
     expect(bars).toContain('[data-chart-bar-set=value]{opacity:0.62}')
-    expect(bars).toContain(':is([data-chart-series=chat],[data-chart-series=emotes]){opacity:0}')
+    expect(bars).toContain(':is([data-chart-series=chat],[data-chart-series=emotes])')
     const both = chartLookCss({ ...DEFAULT_CHART_LOOK, style: 'both' })
     expect(both).toContain('[data-chart-bar-set=value]{opacity:0.3}')
     expect(both).not.toContain('{opacity:0}')

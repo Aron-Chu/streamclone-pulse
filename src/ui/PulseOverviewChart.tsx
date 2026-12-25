@@ -20,7 +20,8 @@ import type { ExtensionGameSegment, ExtensionPeak, ExtensionRollup } from '../sh
 import { activityAxisBoundsFromZero, overlaySeriesAxisMax } from './chatActivityEmotes.ts'
 import type { EmoteOverlaySeries } from './chatActivityEmotes.ts'
 import { recapPinHeads } from './recapPins.ts'
-import { CHART_BAR_ALPHA, CHART_INTERACTION, CHART_THEME, hexToRgba } from './chartTheme.ts'
+import { LiveMetricIcon } from './liveMetricIcons.tsx'
+import { CHART_BAR_ALPHA, CHART_INTERACTION, CHART_LINE, CHART_LINE_FILL, CHART_THEME, hexToRgba } from './chartTheme.ts'
 import { areaPath, chartLookCss, useChartLook } from './chartLook.ts'
 import {
   barDisplayAxisMax,
@@ -34,10 +35,7 @@ import {
   rollupsToChartMinuteRollups,
   seriesMax,
   smoothLinePathInBand,
-  peakEnvelopeSeriesValues,
-  smoothNullableSeriesValues,
   smoothSeriesValues,
-  trendSmoothingWindow,
 } from './chartRollupUtils.ts'
 import { prefersReducedMotion } from './motion/useReducedMotion.ts'
 import { useEasedHeadroom, useNewMinuteSlide, useViewEpoch } from './chartHeadroom.ts'
@@ -159,10 +157,10 @@ const SIDEBAR_EMOTE_TRACE_FRACTION = 0.18
 const SIDEBAR_EMOTE_BARS_FRACTION = 0.32
 const ACTIVITY_CHAT_FRACTION_EXPANDED = 0.62
 const ACTIVITY_EMOTE_BARS_FRACTION_EXPANDED = 0.26
-const RESTING_TREND_STROKE = 2
+const RESTING_TREND_STROKE = 2.5
 /** The viewer line under the chat bars: 1.25 px at 88%, readable on the dark well (29 Nov fix board, C2). */
-const VIEWER_LINE_STROKE = 1.25
-const VIEWER_LINE_OPACITY = 0.88
+const VIEWER_LINE_STROKE = 2.25
+const VIEWER_LINE_OPACITY = 1
 /** A wheel tick eases to its zoom over this long (Z1). Reduced motion stays instant. */
 const WHEEL_EASE_MS = 180
 /** What a wheel zoom moves by transform while it eases: the marks drawn along the time axis. */
@@ -226,9 +224,9 @@ const CHART_SELECTION_PIN_WASH = 'rgba(var(--pulse-accent-rgb, 139, 92, 246), 0.
 const CHART_SELECTION_PREVIEW_WASH = 'rgba(var(--pulse-accent-rgb, 139, 92, 246), 0.09)'
 const CHART_SELECTION_PREVIEW_MIN_WIDTH = 6
 const CHART_SELECTION_PIN_MIN_WIDTH = 8
-/** An emote spike's face and the panel-coloured tile behind it (a 2 px ring). */
-const SPIKE_FACE_SIZE = 14
-const SPIKE_FACE_TILE = 18
+/** A spike's emote and the panel-coloured tile behind it (a 1 px ring). */
+const SPIKE_FACE_SIZE = 18
+const SPIKE_FACE_TILE = 20
 /** An unpicked emote line stays this long to fade out (`.pulse-chart-trace-leave`). */
 const TRACE_LEAVE_MS = 150
 // Hover chrome fades in/out with one short ease-out; plotted data geometry is
@@ -960,20 +958,8 @@ function PulseOverviewChartImpl({
   // One flood must not flatten the emote lane: scale at p95 and clip above it.
   const emoteClipMax = useMemo(() => emoteLaneAxisMax(emotes), [emotes])
 
-  const trendWindow = useMemo(() => trendSmoothingWindow(rollups.length), [rollups.length])
   // The stream-start ramp and the carry to Now see the bucket flags so they
   // never draw over missing buckets; those stay blank under the no-data band.
-  const chatTrendValues = useMemo(
-    () =>
-      rampNullableSeriesFromStreamStart(
-        extendSeriesToTrailingEdge(
-          smoothNullableSeriesValues(chat, trendWindow),
-          rollups,
-        ),
-        rollups,
-      ),
-    [chat, trendWindow, rollups],
-  )
   const chatDetailValues = useMemo(
     () =>
       rampNullableSeriesFromStreamStart(
@@ -990,20 +976,10 @@ function PulseOverviewChartImpl({
       ),
     [emotes, emoteClipMax, rollups],
   )
-  // E1 (6 Dec): at rest the emote line is a peak line, so a short burst keeps
-  // its full height while the line calms like chat's; hover reshapes it into
-  // emoteDetailValues.
-  const emoteTrendValues = useMemo(
-    () =>
-      rampNullableSeriesFromStreamStart(
-        extendSeriesToTrailingEdge(
-          peakEnvelopeSeriesValues(emotes.map(value => value && Math.min(value, emoteClipMax)), trendWindow),
-          rollups,
-        ),
-        rollups,
-      ),
-    [emotes, emoteClipMax, trendWindow, rollups],
-  )
+  // At rest the lines are the real minutes too, so a spike stays a spike and
+  // nothing reshapes under the pointer.
+  const chatTrendValues = chatDetailValues
+  const emoteTrendValues = emoteDetailValues
 
   const chatMax = useMemo(() => seriesMax(chat), [chat])
   const chatBarMax = useMemo(() => barDisplayAxisMax(chat), [chat])
@@ -1011,6 +987,8 @@ function PulseOverviewChartImpl({
   // N1: live, each lane's top keeps about 10% headroom, changes rarely and
   // eases when it does (chartHeadroom.ts); a view the viewer moves jumps.
   const liveEdge = durationSeconds - internalViewport.endSeconds <= FOLLOW_LIVE_EPSILON_SECONDS
+  // Within a minute of the end: at rest, All trails the minute still filling.
+  const atLiveEnd = isLive && durationSeconds - internalViewport.endSeconds < 60
   const viewEpoch = useViewEpoch(internalViewport.startSeconds, internalViewport.endSeconds, liveEdge)
   const headroom = useEasedHeadroom([Math.max(chatMax, 1), chatBarMax, emoteClipMax, emoteBarMax], isLive, viewEpoch)
   const [chatTrendAxisMax, chatBarAxisMax, emoteAxisMax, emoteBarAxisMax] = headroom.shown as [number, number, number, number]
@@ -1315,8 +1293,11 @@ function PulseOverviewChartImpl({
           y: chartMomentMarkerY({ value, axisMin, axisMax, band }),
           signal,
           color: CHART_MOMENT_MARKER_COLORS[signal],
-          // An emote spike shows the face of the emote that led it.
-          face: signal === 'emotes' ? chartSpikeLeadEmote(peak, sourceRollups[fullIndex]) : null,
+          // Every spike shows the busiest emote of its minute, on the line it belongs to.
+          face: chartSpikeLeadEmote(peak, sourceRollups[fullIndex]),
+          line: (signal === 'viewers' ? viewers : signal === 'emotes' ? emoteTrendValues : chatTrendValues).map(value => (
+            value == null ? Infinity : chartMomentMarkerY({ value, axisMin, axisMax, band })
+          )),
         }
       })
       .filter((marker): marker is NonNullable<typeof marker> => marker !== null)
@@ -1324,7 +1305,20 @@ function PulseOverviewChartImpl({
     // updates in place (no replayed pop) and keeps its hover or focus. Two
     // spikes on one minute and signal fall back to the score-rank key.
     const keys = new Set<string>()
-    return markers.map(marker => {
+    const step = n > 1 ? plotWidth / (n - 1) : plotWidth
+    const reach = Math.ceil(SPIKE_FACE_TILE / 2 / step)
+    const placed: { x: number; y: number }[] = []
+    return markers.map(({ line, ...found }) => {
+      // The emote clears its line across its own width; where two meet, the
+      // stronger spike keeps its place and the other goes one step up.
+      const faceX = clampNumber(found.x, SPIKE_FACE_TILE / 2, width - SPIKE_FACE_TILE / 2)
+      const lineY = Math.min(found.y, ...line.slice(Math.max(0, found.sourceIndex - reach), found.sourceIndex + reach + 1))
+      const top = PAD_TOP + SPIKE_FACE_TILE / 2
+      let faceY = Math.max(top, lineY - SPIKE_FACE_TILE / 2 - 1)
+      const meets = () => placed.some(at => Math.abs(at.x - faceX) < SPIKE_FACE_SIZE && Math.abs(at.y - faceY) < SPIKE_FACE_SIZE)
+      while (meets() && faceY > top) faceY = Math.max(top, faceY - SPIKE_FACE_SIZE)
+      placed.push({ x: faceX, y: faceY })
+      const marker = { ...found, faceX, faceY }
       const spikeKey = `${marker.signal}:${marker.offsetSeconds}`
       const key = keys.has(spikeKey) ? marker.key : spikeKey
       keys.add(key)
@@ -2010,15 +2004,15 @@ function PulseOverviewChartImpl({
     return <div ref={containerRef} id={chartRegionId} className="pulse-oc pulse-sparkline-wrap" style={shellStyle} />
   }
 
-  /** The Areas look: a fill under a lane's line, fading in step with that line. */
-  const lineArea = (d: string, bottom: number, series: 'chat' | 'emotes', state: 'overview' | 'detail', opacity: number, ref: typeof emoteRestAreaRef) => look.style === 'areas' && d ? (
+  /** A lane's fill, fading in step with its line: a soft glow under Lines, solid under Areas. */
+  const lineArea = (d: string, bottom: number, series: 'chat' | 'emotes', state: 'overview' | 'detail', opacity: number, ref: typeof emoteRestAreaRef) => (look.style === 'areas' || look.style === 'lines') && d ? (
     <path
       ref={ref}
       d={areaPath(d, bottom)}
       data-chart-path-state={state}
       data-chart-area={series}
-      fill={series === 'chat' ? CHART_THEME.chat.line : CHART_THEME.emote.color}
-      fillOpacity={series === 'chat' ? 0.34 : 0.26}
+      fill={look.style === 'lines' ? `url(#${chartId}-glow-${series})` : CHART_LINE[series]}
+      fillOpacity={look.style === 'lines' ? 1 : series === 'chat' ? 0.34 : 0.26}
       opacity={seriesFocusOpacity(focusedSeriesKey, series, opacity)}
       pointerEvents="none"
     />
@@ -2057,8 +2051,14 @@ function PulseOverviewChartImpl({
         style={{ height }}
       >
         <defs>
+          {(['chat', 'emotes'] as const).map(lane => (
+            <linearGradient key={lane} id={`${chartId}-glow-${lane}`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={CHART_LINE_FILL[lane]} stopOpacity={0.5} />
+              <stop offset="100%" stopColor={CHART_LINE_FILL[lane]} stopOpacity={0} />
+            </linearGradient>
+          ))}
           <linearGradient id={svgIds.viewerGradient} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={CHART_THEME.viewer.color} stopOpacity={CHART_THEME.viewer.fillTop} />
+            <stop offset="0%" stopColor={CHART_THEME.viewer.color} stopOpacity={0.4} />
             <stop offset="100%" stopColor={CHART_THEME.viewer.color} stopOpacity={CHART_THEME.viewer.fillBottom} />
           </linearGradient>
           <filter id={`${chartId}-bar-glow`} x="-50%" y="-50%" width="200%" height="200%">
@@ -2134,7 +2134,7 @@ function PulseOverviewChartImpl({
               y={viewerBandTop}
               width={plotWidth}
               height={viewerBandBottom - viewerBandTop}
-              fill="rgba(255,255,255,0.02)"
+              fill="transparent"
               data-chart-guide=""
             />
           ) : null}
@@ -2146,8 +2146,8 @@ function PulseOverviewChartImpl({
                   areaD={viewerAreaPath}
                   gradientId={svgIds.viewerGradient}
                   lineOpacity={seriesFocusOpacity(focusedSeriesKey, 'viewers', VIEWER_LINE_OPACITY)}
-                  areaOpacity={seriesFocusOpacity(focusedSeriesKey, 'viewers', overviewRange ? 0.07 : 0.11)}
-                  color={CHART_THEME.viewer.color}
+                  areaOpacity={seriesFocusOpacity(focusedSeriesKey, 'viewers', 1)}
+                  color={CHART_LINE.viewers}
                   strokeWidth={VIEWER_LINE_STROKE}
                   motionEnabled={motionEnabled}
                 />
@@ -2237,7 +2237,7 @@ function PulseOverviewChartImpl({
             y={activityTop}
             width={plotWidth}
             height={activityBottom - activityTop}
-            fill={CHART_INTERACTION.activityFill}
+            fill="transparent"
             data-chart-guide=""
           />
           {/* Missing buckets get a dim no-data column so a hole never reads as a
@@ -2324,7 +2324,7 @@ function PulseOverviewChartImpl({
               hoverBarRef={emoteHoverBarRef}
             />
             </g>
-            {lineArea(emoteLinePath, emoteLaneBottom, 'emotes', 'overview', overviewPresentationOpacity * (overviewRange ? 0.3 : 0.58), emoteRestAreaRef)}
+            {lineArea(emoteLinePath, emoteLaneBottom, 'emotes', 'overview', overviewPresentationOpacity, emoteRestAreaRef)}
             {lineArea(emoteDetailLinePath, emoteLaneBottom, 'emotes', 'detail', detailPresentationOpacity, emoteDetailAreaRef)}
             {emoteLinePath ? (
               <path
@@ -2334,14 +2334,14 @@ function PulseOverviewChartImpl({
                 data-chart-path-state="overview"
                 data-chart-series="emotes"
                 fill="none"
-                stroke={CHART_THEME.emote.color}
+                stroke={CHART_LINE.emotes}
                 strokeLinecap="round"
                 strokeLinejoin="round"
                  strokeWidth={EMOTE_TREND_STROKE}
                   opacity={seriesFocusOpacity(
                     focusedSeriesKey,
                     'emotes',
-                    overviewPresentationOpacity * (overviewRange ? 0.3 : 0.58),
+                    overviewPresentationOpacity,
                   )}
                 pointerEvents="none"
               />
@@ -2355,7 +2355,7 @@ function PulseOverviewChartImpl({
                 data-chart-path-state="detail"
                 data-chart-series="emotes"
                 fill="none"
-                stroke={CHART_THEME.emote.color}
+                stroke={CHART_LINE.emotes}
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 strokeWidth={EMOTE_TREND_STROKE}
@@ -2381,7 +2381,7 @@ function PulseOverviewChartImpl({
               hoverBarRef={chatHoverBarRef}
             />
             </g>
-            {lineArea(chatLinePath, chatLaneBottom, 'chat', 'overview', overviewPresentationOpacity * (overviewRange ? 0.3 : 0.58), chatRestAreaRef)}
+            {lineArea(chatLinePath, chatLaneBottom, 'chat', 'overview', overviewPresentationOpacity, chatRestAreaRef)}
             {lineArea(chatDetailLinePath, chatLaneBottom, 'chat', 'detail', detailPresentationOpacity, chatDetailAreaRef)}
             {chatLinePath ? (
               <path
@@ -2391,14 +2391,14 @@ function PulseOverviewChartImpl({
                 data-chart-path-state="overview"
                 data-chart-series="chat"
                 fill="none"
-                stroke={CHART_THEME.chat.line}
+                stroke={CHART_LINE.chat}
                 strokeLinecap="round"
                 strokeLinejoin="round"
                  strokeWidth={CHAT_TREND_STROKE}
                   opacity={seriesFocusOpacity(
                     focusedSeriesKey,
                     'chat',
-                    overviewPresentationOpacity * (overviewRange ? 0.3 : 0.58),
+                    overviewPresentationOpacity,
                   )}
                 pointerEvents="none"
               />
@@ -2412,7 +2412,7 @@ function PulseOverviewChartImpl({
                 data-chart-path-state="detail"
                 data-chart-series="chat"
                 fill="none"
-                stroke={CHART_THEME.chat.line}
+                stroke={CHART_LINE.chat}
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 strokeWidth={CHAT_TREND_STROKE}
@@ -2471,6 +2471,17 @@ function PulseOverviewChartImpl({
           </g>
           </g>
         </g>
+
+        {/* Live, each line ends in a dot at the newest minute. */}
+        {atLiveEnd && detailPresentationState === 'idle' ? ([['viewers', viewerLinePath], ['chat', chatLinePath], ['emotes', emoteLinePath]] as const).map(([lane, d]) => {
+          const end = /(-?[\d.]+)[ ,](-?[\d.]+)\s*$/.exec(d ?? '')
+          return end ? (
+            <g key={lane} data-chart-series={lane} data-chart-live-end={lane} pointerEvents="none">
+              <circle cx={end[1]} cy={end[2]} r="6.5" fill={CHART_LINE[lane]} opacity=".28" />
+              <circle cx={end[1]} cy={end[2]} r="3.5" fill={CHART_LINE[lane]} stroke={CHART_THEME.background} strokeWidth="1.5" />
+            </g>
+          ) : null
+        }) : null}
 
         {look.dim ? (
           <rect ref={dimRef} data-chart-hover-dim="" display="none" opacity={0.55} pointerEvents="none" style={{ fill: 'var(--pulse-chart-bg, #0d0d12)' }} />
@@ -2539,7 +2550,7 @@ function PulseOverviewChartImpl({
           const x = plotXForIndex(tickIndex, n, PAD_LEFT, plotWidth)
           const isLast = tickIndex === n - 1
           const endOffset = offset > 0 ? offset : durationSeconds
-          const label = isLast && isLive ? t('Now') : formatMomentOffset(isLast ? endOffset : offset)
+          const label = isLast && atLiveEnd ? t('Now') : formatMomentOffset(isLast ? endOffset : offset)
           const insetX = isLast ? Math.min(x, width - PAD_RIGHT - 2) : x
           return (
             <text
@@ -2636,7 +2647,8 @@ function PulseOverviewChartImpl({
               return
             }
             if (onSelectIndex && n > 0) {
-              const current = hoverIndexRef.current ?? pinIndex ?? listPreviewIndex ?? 0
+              // With nothing pointed at, the left arrow starts from the newest minute.
+              const current = hoverIndexRef.current ?? pinIndex ?? listPreviewIndex ?? (event.key === 'ArrowLeft' ? n : 0)
               if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
                 event.preventDefault()
                 const direction = event.key === 'ArrowLeft' ? -1 : 1
@@ -2688,8 +2700,7 @@ function PulseOverviewChartImpl({
               const tint = pin?.n ? '#ff4f8b' : '#a78bfa'
               // The face tile sits just above its spike and stays inside the chart.
               const face = pin ? null : marker.face
-              const faceX = clampNumber(marker.x, SPIKE_FACE_TILE / 2, width - SPIKE_FACE_TILE / 2)
-              const faceY = Math.max(PAD_TOP + SPIKE_FACE_TILE / 2, marker.y - SPIKE_FACE_TILE / 2)
+              const { faceX, faceY } = marker
               const reason = marker.peak.reasonLabel ?? marker.signal
               const leader = face ? ` · top emote ${face.name}` : ''
               const score = ` · score ${Math.round(marker.peak.score)}`
@@ -2747,28 +2758,19 @@ function PulseOverviewChartImpl({
                       <circle cx={head.x} cy="8" r={pin.n ? 7 : active ? 4.5 : 3.5} fill={tint} stroke={active ? '#fff' : '#18181b'} strokeWidth="1.5" />
                       {pin.n ? <text x={head.x} y="10.8" fill="#fff" fontSize="8" fontWeight="800" textAnchor="middle">{pin.n}</text> : null}
                     </>
-                  ) : presentation.haloRadius > 0 ? (
-                      <circle
-                        cx={marker.x}
-                        cy={marker.y}
-                        r={presentation.haloRadius}
-                        fill={marker.color}
-                        opacity={presentation.haloOpacity}
-                        pointerEvents="none"
-                      />
                   ) : null}
                   <circle
-                    cx={face ? faceX : head.x}
-                    cy={face ? faceY : head.y}
-                    r={face ? 11 : 9}
+                    cx={pin ? head.x : faceX}
+                    cy={pin ? head.y : faceY}
+                    r={pin ? 9 : 12}
                     fill="transparent"
                     pointerEvents="all"
                   />
-                  {pin ? null : face ? (
+                  {pin ? null : (
                     <g
                       className="pulse-chart-spike-mark"
-                      data-spike-symbol="face"
-                      data-spike-emote={face.name}
+                      data-spike-symbol={face ? 'face' : marker.signal}
+                      data-spike-emote={face?.name}
                       pointerEvents="none"
                     >
                       <rect
@@ -2778,6 +2780,8 @@ function PulseOverviewChartImpl({
                         height={SPIKE_FACE_TILE}
                         rx={6}
                         fill={CHART_THEME.background}
+                        stroke={active ? marker.color : 'none'}
+                        strokeWidth={1.5}
                       />
                       <foreignObject
                         x={faceX - SPIKE_FACE_SIZE / 2}
@@ -2785,27 +2789,20 @@ function PulseOverviewChartImpl({
                         width={SPIKE_FACE_SIZE}
                         height={SPIKE_FACE_SIZE}
                       >
-                        <PulseEmoteImg
-                          emote={face}
-                          backendUrl={backendUrl}
-                          width={SPIKE_FACE_SIZE}
-                          height={SPIKE_FACE_SIZE}
-                          eager
-                        />
+                        {face ? (
+                          <PulseEmoteImg
+                            emote={face}
+                            backendUrl={backendUrl}
+                            width={SPIKE_FACE_SIZE}
+                            height={SPIKE_FACE_SIZE}
+                            eager
+                          />
+                        ) : (
+                          // No emote in that minute: the line's own icon, as in Right now.
+                          <LiveMetricIcon kind={marker.signal} size={SPIKE_FACE_SIZE} />
+                        )}
                       </foreignObject>
                     </g>
-                  ) : (
-                    <circle
-                      className="pulse-chart-spike-mark"
-                      data-spike-symbol="ring"
-                      cx={marker.x}
-                      cy={marker.y}
-                      r={3.5}
-                      fill={CHART_THEME.background}
-                      stroke={marker.color}
-                      strokeWidth={1.75}
-                      pointerEvents="none"
-                    />
                   )}
                 </g>
               </g>

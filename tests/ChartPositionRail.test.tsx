@@ -191,20 +191,6 @@ describe('ChartPositionRail', () => {
     expect(html).not.toContain('data-chart-rail-selection-marker="true"')
   })
 
-  it('can keep the visible range label with controls above the plot', () => {
-    const html = renderToStaticMarkup(
-      <ChartPositionRail
-        viewport={{ startSeconds: 3_600, endSeconds: 7_200 }}
-        durationSeconds={7_200}
-        onViewportChange={() => undefined}
-        hideRangeLabel
-      />,
-    )
-
-    expect(html).toContain('data-chart-rail="true"')
-    expect(html).not.toContain('Viewing 01:00:00')
-  })
-
   it('renders an incoming stale viewport at the covered edge without a dead rail segment', () => {
     const html = renderToStaticMarkup(
       <ChartPositionRail
@@ -412,7 +398,7 @@ describe('ChartPositionRail', () => {
     expect(end?.getAttribute('style')).not.toContain('255, 255, 255')
   })
 
-  it('uses the clamped coverage boundary in its label and slider minimum', () => {
+  it('uses the clamped coverage boundary as its slider minimum', () => {
     const host = document.createElement('div')
     document.body.appendChild(host)
     const root = createRoot(host)
@@ -429,8 +415,6 @@ describe('ChartPositionRail', () => {
       })
       const rail = host.querySelector<HTMLElement>('[data-chart-rail]')
       expect(rail?.getAttribute('aria-valuemin')).toBe('0')
-      expect(host.textContent).toContain('Full stream')
-      expect(host.textContent).not.toContain('Available coverage')
     } finally {
       act(() => root.unmount())
       host.remove()

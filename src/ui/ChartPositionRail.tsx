@@ -29,8 +29,6 @@ export interface ChartPositionRailProps {
   ariaLabel?: string
   /** First covered offset. The rail never permits navigation before it. */
   coverageStartSeconds?: number
-  /** Let the parent place the visible range text with the chart controls. */
-  hideRangeLabel?: boolean
   /** Fires when direct pointer manipulation starts or ends. */
   onInteractionChange?: (active: boolean) => void
   /** Stream-relative selected bucket, shown against the covered rail domain. */
@@ -242,7 +240,6 @@ export const ChartPositionRail = memo(function ChartPositionRail({
   height = 14,
   ariaLabel = 'Chart position',
   coverageStartSeconds = 0,
-  hideRangeLabel = false,
   onInteractionChange,
   selectedOffsetSeconds = null,
 }: ChartPositionRailProps) {
@@ -514,16 +511,9 @@ export const ChartPositionRail = memo(function ChartPositionRail({
   const thumbTransition = !prefersReducedMotion() && !interacting
     ? 'left 140ms cubic-bezier(0.22, 1, 0.36, 1), width 140ms cubic-bezier(0.22, 1, 0.36, 1)'
     : undefined
-  const atAvailableRange = following && normalizedViewport.startSeconds <= coverageStart + FOLLOW_LIVE_EPSILON_SECONDS
-  const rangeText = atAvailableRange
-    ? coverageStart > FOLLOW_LIVE_EPSILON_SECONDS
-      ? `Available coverage · from ${formatMomentOffset(coverageStart)}`
-      : 'Full stream'
-    : `Viewing ${startLabel} – ${endLabel} of ${totalLabel}`
 
   return (
     <div data-chart-rail-wrap>
-      {!hideRangeLabel ? <div style={styles.labelRow} aria-hidden>{rangeText}</div> : null}
       <div
         ref={trackRef}
         role="slider"
@@ -619,17 +609,6 @@ export const ChartPositionRail = memo(function ChartPositionRail({
 const THIN_HANDLE_GAP = 'calc(100% + 1px)'
 
 const styles: Record<string, CSSProperties> = {
-  labelRow: {
-    color: theme.textMuted,
-    display: 'flex',
-    fontSize: 11,
-    justifyContent: 'flex-end',
-    letterSpacing: 0.2,
-    lineHeight: '12px',
-    marginBottom: 2,
-    padding: '0 2px',
-    userSelect: 'none',
-  },
   track: {
     background: tone('rgba(255, 255, 255, 0.04)'),
     border: `1px solid ${theme.border}`,

@@ -52,7 +52,7 @@ describe('LiveStatsBand chart layout', () => {
     expect(markup).not.toContain('Open Analytics Hub')
   })
 
-  it('keeps the Now island, then tools, games, line switches, chart, zoom rail and picker in the chart island', () => {
+  it('keeps the numbers (each a switch for its line), games, chart, ranges and picker in one card, in that order', () => {
     const payload = makePayload([refinedPeak])
     payload.games = [
       {
@@ -81,36 +81,35 @@ describe('LiveStatsBand chart layout', () => {
         onPinOffset={vi.fn()}
       />,
     )
-    // O1: the Now island, then one chart island holding tools, line switches, chart, games and coverage.
-    // Z1 (29 Nov fix board): the zoom rail sits directly under the plot, above the games strip.
-    const nowIdx = markup.indexOf('pulse-now-island')
+    // One card (24 Dec): the numbers over the chart, one row under it.
+    expect(markup).not.toContain('pulse-now-island')
     const islandIdx = markup.indexOf('pulse-chart-island')
-    const toolbarIdx = markup.indexOf('data-chart-toolbar="true"')
     const legendIdx = markup.indexOf('data-chart-legend="true"')
     const chartIdx = markup.indexOf('data-testid="pulse-overview-chart"')
     const gamesIdx = markup.indexOf('data-games-played="true"')
-    const viewportIdx = markup.indexOf('data-chart-viewport-controls="true"')
+    const rangesIdx = markup.indexOf('class="pulse-dock-ranges"')
     const plotIdx = markup.indexOf('Plot on chart')
-    for (const idx of [nowIdx, islandIdx, toolbarIdx, legendIdx, chartIdx, gamesIdx, viewportIdx, plotIdx]) expect(idx).toBeGreaterThan(-1)
+    for (const idx of [islandIdx, legendIdx, chartIdx, gamesIdx, rangesIdx, plotIdx]) expect(idx).toBeGreaterThan(-1)
     expect(markup).not.toContain('Stream activity')
-    expect(nowIdx).toBeLessThan(islandIdx)
-    expect(islandIdx).toBeLessThan(toolbarIdx)
-    // Games played sit between the range row and the chart's key, where they were before (Aron, 1 Dec).
-    expect(toolbarIdx).toBeLessThan(gamesIdx)
-    expect(gamesIdx).toBeLessThan(legendIdx)
-    expect(legendIdx).toBeLessThan(chartIdx)
-    expect(chartIdx).toBeLessThan(viewportIdx)
-    expect(chartIdx).toBeLessThan(plotIdx)
-    expect(markup.indexOf('data-chart-moment-toggle="true"')).toBeGreaterThan(toolbarIdx)
+    expect(islandIdx).toBeLessThan(legendIdx)
+    // Games played sit right above the chart (Aron, 1 Dec).
+    expect(legendIdx).toBeLessThan(gamesIdx)
+    expect(gamesIdx).toBeLessThan(chartIdx)
+    expect(chartIdx).toBeLessThan(rangesIdx)
+    expect(rangesIdx).toBeLessThan(plotIdx)
+    // Nothing is clicked or zoomed, so the zoom bar is away.
+    expect(markup).not.toContain('data-chart-viewport-controls="true"')
+    expect(markup.indexOf('data-chart-moment-toggle="true"')).toBeGreaterThan(islandIdx)
     expect(markup.indexOf('data-chart-moment-toggle="true"')).toBeLessThan(chartIdx)
   })
 
-  it('keeps accessible zoom buttons beside the rail in the compact sidebar', () => {
+  it('opens the zoom bar with its rail once a minute is picked, in the compact sidebar too', () => {
     const markup = renderToStaticMarkup(
       <LiveStatsBand
         payload={makePayload([refinedPeak])}
         backendUrl="http://localhost:8081"
         currentOffsetSeconds={600}
+        pinOffsetSeconds={120}
         sidebarFill
         compact
         onJumpMoment={vi.fn()}
@@ -119,14 +118,16 @@ describe('LiveStatsBand chart layout', () => {
       />,
     )
     expect(markup).toContain('data-chart-rail="true"')
-    expect(markup).toContain('data-chart-zoom-out="true"')
-    expect(markup).toContain('data-chart-zoom-reset="true"')
-    expect(markup).toContain('data-chart-zoom-in="true"')
+    expect(markup).toContain('aria-label="Zoom out"')
+    expect(markup).toContain('aria-label="Zoom in"')
+    // The whole stream is still in view, so there is nothing to reset.
+    expect(markup).toContain('>Done</button>')
+    expect(markup).not.toContain('class="pulse-dock-ranges"')
     expect(markup).toContain('Spikes')
     expect(markup).toContain('aria-label="Expand stream activity chart"')
   })
 
-  it('keeps variable coverage metadata below the chart beside viewport controls', () => {
+  it('keeps the coverage line below the chart and its ranges', () => {
     const markup = renderToStaticMarkup(
       <LiveStatsBand
         payload={makePayload([])}
@@ -138,13 +139,13 @@ describe('LiveStatsBand chart layout', () => {
       />,
     )
     const chartIdx = markup.indexOf('data-testid="pulse-overview-chart"')
-    const rangeIdx = markup.indexOf('data-chart-visible-range')
-    const viewportIdx = markup.indexOf('data-chart-viewport-controls="true"')
+    const rangeIdx = markup.indexOf('class="pulse-dock-ranges"')
+    const coverageIdx = markup.indexOf('pulse-cov')
     expect(chartIdx).toBeGreaterThan(-1)
     expect(rangeIdx).toBeGreaterThan(-1)
-    expect(viewportIdx).toBeGreaterThan(-1)
+    expect(coverageIdx).toBeGreaterThan(-1)
     expect(chartIdx).toBeLessThan(rangeIdx)
-    expect(chartIdx).toBeLessThan(viewportIdx)
+    expect(rangeIdx).toBeLessThan(coverageIdx)
     expect(rangeIdx).toBeLessThan(markup.indexOf('Plot on chart'))
   })
 
@@ -288,12 +289,11 @@ describe('LiveStatsBand chart layout', () => {
     )
     expect(idle).not.toContain('data-chart-inspector-owner="activity-chart"')
     expect(idle).toContain('data-chart-readout-state="idle"')
-    // The Now island reads the latest numbers while nothing is pointed at.
+    // The card reads the latest numbers while nothing is pointed at.
     expect(idle).toMatch(/Right now|Latest minute/)
-    expect(idle).not.toMatch(/pulse-now-back"[^>]*data-on/)
   })
 
-  it('keeps the rail and zoom controls visible for a short full-range chart', () => {
+  it('shows the numbers of a one-minute stream with All as its only range', () => {
     const payload = makePayload([])
     payload.currentOffsetSeconds = 60
     payload.rollups = payload.rollups.slice(0, 1)
@@ -307,13 +307,21 @@ describe('LiveStatsBand chart layout', () => {
         onPinOffset={vi.fn()}
       />,
     )
-    expect(markup).toContain('data-chart-rail="true"')
-    expect(markup).toContain('data-chart-zoom-out="true"')
-    expect(markup).toContain('data-chart-zoom-reset="true"')
-    expect(markup).toContain('data-chart-zoom-in="true"')
-    expect(markup).toContain('data-chart-rail-resize="start"')
-    expect(markup).toContain('background:transparent')
-    expect(markup).not.toContain('rgba(255,255,255,0.72)')
+    expect(markup).toMatch(/Right now|Latest minute/)
+    expect(markup).not.toContain('data-chart-rail="true"')
+    const ranges = [...new JSDOM(markup).window.document.querySelectorAll('.pulse-dock-ranges button')]
+    expect(ranges.map(button => [button.textContent, button.getAttribute('aria-pressed')])).toEqual([['All', 'true']])
+  })
+
+  it('reads "Right now" at rest while the newest minute runs ahead of the stream clock', () => {
+    const payload = makePayload([])
+    payload.currentOffsetSeconds = 570
+    const markup = renderToStaticMarkup(
+      <LiveStatsBand payload={payload} backendUrl="http://localhost:8081" currentOffsetSeconds={570} isLive />,
+    )
+    expect(markup).toContain('>Right now</h3>')
+    expect(markup).toContain('class="pulse-dock-ranges"')
+    expect(markup).not.toContain('best minute')
   })
 
   it('pins the chart index and renders the chart-owned minute inspector', () => {

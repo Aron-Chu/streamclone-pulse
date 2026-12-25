@@ -42,7 +42,7 @@ for (const key of ['chartLook', 'panelLayout', 'panelTop'] as const) {
     } else {
       await root.getByRole('button', { name: 'Arrange the panel' }).click()
       if (key === 'panelLayout') {
-        await root.getByRole('button', { name: 'Remove Right now' }).click()
+        await root.getByRole('button', { name: 'Remove Top moments' }).click()
       } else {
         await root.getByRole('button', { name: 'Change top' }).click()
         await root.getByRole('radio', { name: 'Wide' }).click()
@@ -53,8 +53,8 @@ for (const key of ['chartLook', 'panelLayout', 'panelTop'] as const) {
     await expect(alert).toBeVisible({ timeout: 3500 })
     expect(await read()).toEqual(before)
     if (key === 'panelLayout') {
-      await expect(root.locator('.pulse-now-island')).toBeVisible()
-      await expect(root.getByRole('button', { name: 'Remove Right now' })).toBeVisible()
+      await expect(root.locator('.pulse-moments-island')).toBeVisible()
+      await expect(root.getByRole('button', { name: 'Remove Top moments' })).toBeVisible()
     }
     if (key === 'panelTop') await expect(root.getByRole('button', { name: 'Games', exact: true })).toHaveAttribute('aria-pressed', 'false')
     await alert.getByRole('button', { name: 'Retry' }).click()
@@ -63,8 +63,8 @@ for (const key of ['chartLook', 'panelLayout', 'panelTop'] as const) {
     if (key === 'panelTop') await expect.poll(read).toMatchObject({ pick: ['games'] })
     if (key === 'panelLayout') {
       await root.getByRole('button', { name: 'Done', exact: true }).click()
-      await expect.poll(read).toMatchObject({ removed: expect.arrayContaining(['now']) })
-      await expect(root.locator('.pulse-now-island')).toBeHidden()
+      await expect.poll(read).toMatchObject({ removed: expect.arrayContaining(['moments']) })
+      await expect(root.locator('.pulse-moments-island')).toBeHidden()
     }
   })
 }

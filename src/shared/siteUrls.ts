@@ -27,6 +27,9 @@ export const DISCORD_URL = `${SITE_ORIGIN}/discord`
 /** Public source, shared by the action bar and Settings. */
 export const GITHUB_REPO_URL = 'https://github.com/Aron-Chu/streamclone-pulse'
 
+/** Momentsnip, our clipper that saves part of a video as a file; the Clip button's pop-out links to it. */
+export const MOMENTSNIP_URL = 'https://momentsnip.com/'
+
 export const SITE_URLS = {
   discord: DISCORD_URL,
   status: STATUS_URL,

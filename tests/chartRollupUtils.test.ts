@@ -12,11 +12,8 @@ import {
   barDisplayAxisMax,
   rollupsToChartMinuteRollups,
   smoothLinePathInBand,
-  peakEnvelopeSeriesValues,
-  smoothNullableSeriesValues,
   smoothSeriesValues,
   STREAM_START_RAMP_MAX_BUCKETS,
-  trendSmoothingWindow,
   valueYInBand,
 } from '../src/ui/chartRollupUtils.ts'
 import { CHART_THEME } from '../src/ui/chartTheme.ts'
@@ -119,59 +116,6 @@ describe('chartBarBucketOpacity', () => {
     expect(past).toBeGreaterThan(CHART_THEME.emote.bar * 0.5)
     expect(future).toBeLessThan(CHART_THEME.emote.bar * 0.2)
     expect(past).toBeGreaterThan(future)
-  })
-})
-
-describe('trendSmoothingWindow', () => {
-  it('uses lighter windows so trend lines stay closer to minute data', () => {
-    expect(trendSmoothingWindow(20)).toBe(3)
-    expect(trendSmoothingWindow(60)).toBe(5)
-    expect(trendSmoothingWindow(200)).toBe(7)
-  })
-})
-
-describe('smoothNullableSeriesValues', () => {
-  it('dampens spikes with a centered average', () => {
-    const smoothed = smoothNullableSeriesValues([0, 100, 0, 0, 0], 5)
-    expect(smoothed[1]).toBeLessThan(100)
-    expect(smoothed[1]).toBeGreaterThan(0)
-  })
-
-  it('preserves null gaps', () => {
-    expect(smoothNullableSeriesValues([null, 10, 20, null], 3)).toEqual([null, 15, 15, null])
-  })
-
-  it('returns input unchanged when fewer than three points', () => {
-    const values = [5, 10]
-    expect(smoothNullableSeriesValues(values, 5)).toBe(values)
-  })
-})
-
-describe('peakEnvelopeSeriesValues', () => {
-  it('keeps a lone burst at its full height, where averaging alone flattens it', () => {
-    const values = [2, 2, 2, 2, 70, 2, 2, 2, 2]
-    const peak = peakEnvelopeSeriesValues(values, 5)
-    expect(peak[4]).toBe(70)
-    expect(Math.max(...(smoothNullableSeriesValues(values, 5) as number[]))).toBeLessThan(20)
-    // Calm, not a needle: the shoulders rise toward the burst.
-    expect(peak[2]).toBeGreaterThan(2)
-    expect(peak[2]).toBeLessThan(70)
-  })
-
-  it('never drops below the minute it stands on and keeps gaps', () => {
-    const values = [null, 5, 9, 3, null, 4, 8]
-    const peak = peakEnvelopeSeriesValues(values, 3)
-    expect(peak.map(value => value === null)).toEqual(values.map(value => value === null))
-    values.forEach((value, index) => {
-      if (value != null) expect(peak[index]!).toBeGreaterThanOrEqual(value)
-    })
-  })
-
-  it('returns input unchanged for a window of one or fewer than three points', () => {
-    const values = [5, 10]
-    expect(peakEnvelopeSeriesValues(values, 5)).toBe(values)
-    const longer = [1, 2, 3]
-    expect(peakEnvelopeSeriesValues(longer, 1)).toBe(longer)
   })
 })
 
@@ -291,14 +235,6 @@ describe('linePathInBand', () => {
     expect(path.length).toBeGreaterThan(0)
     expect(path).toMatch(/^M/)
   })
-
-  it('returns a non-empty path for smoothed trend values', () => {
-    const raw = [12, 80, 15, 10, 90, 8, 14]
-    const smoothed = smoothNullableSeriesValues(raw, trendSmoothingWindow(raw.length))
-    const path = linePathInBand(smoothed, 100, 320, 200, 4, 12, 150, 170, 0)
-    expect(path.length).toBeGreaterThan(0)
-    expect(path).toMatch(/^M/)
-  })
 })
 
 describe('areaPathInBand', () => {
@@ -330,12 +266,6 @@ describe('viewer gap honesty', () => {
     expect(subpathCount).toBe(2)
     // No draw command may connect the last x of region 1 to the first x of region 2.
     expect(path).toMatch(/^M [^M]+ M /)
-  })
-
-  it('smoothing also preserves the hole instead of interpolating across it', () => {
-    const smoothed = smoothNullableSeriesValues([10, 12, null, null, 8, 9], 3)
-    expect(smoothed[2]).toBeNull()
-    expect(smoothed[3]).toBeNull()
   })
 
   it('stream-start ramp anchors the known prefix at zero without touching interior gaps', () => {

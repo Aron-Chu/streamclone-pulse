@@ -51,6 +51,7 @@ export function StreamPulseTitleBlock({
   statusTone = 'idle',
   lead,
   channel,
+  hubHref,
 }: {
   title?: string
   finish?: SupporterFinishId | null
@@ -67,15 +68,28 @@ export function StreamPulseTitleBlock({
   lead?: string
   /** The channel the panel is open on (D1): its name opens that channel's page on streampulse.stream, then the lead. */
   channel?: { name: string; href: string }
+  /** The logo and the title open the Hub, in the panel. */
+  hubHref?: string
 }) {
+  const brand = (
+    <>
+      {/* Chorus by default. Keep the earned crest for Supporters. Drawn by the stylesheet. */}
+      {tenure || (finish && !early) ? <i className="pulse-mark pulse-crest" data-tenure={tenure ?? 'new'} aria-hidden="true" style={styles.mark} /> : <i className="pulse-mark" aria-hidden="true" style={styles.mark} />}
+      {finish
+        ? <h2 className="pulse-paint" data-finish={finish} data-wave={paint?.wave} data-sheen={paint?.sheen} data-text={title} style={styles.paintedTitle}>{title}</h2>
+        : <h2 style={styles.plainTitle}>{title}</h2>}
+    </>
+  )
   return (
     <>
       <div style={styles.titleRow}>
-        {/* Chorus by default. Keep the earned crest for Supporters. Drawn by the stylesheet. */}
-        {tenure || (finish && !early) ? <i className="pulse-mark pulse-crest" data-tenure={tenure ?? 'new'} aria-hidden="true" style={styles.mark} /> : <i className="pulse-mark" aria-hidden="true" style={styles.mark} />}
-        {finish
-          ? <h2 className="pulse-paint" data-finish={finish} data-wave={paint?.wave} data-sheen={paint?.sheen} data-text={title} style={styles.paintedTitle}>{title}</h2>
-          : <h2 style={styles.plainTitle}>{title}</h2>}
+        {hubHref ? (
+          <a className="pulse-brand-link" data-pulse-hub-cta="true" href={hubHref} target="_blank" rel="noopener noreferrer" title={t('Open the Hub')}>
+            {brand}
+            <span className="pulse-sr-only">{t('Open the Hub')}</span>
+            <svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M4 2h6v6M10 2 3 9" /></svg>
+          </a>
+        ) : brand}
         <span style={styles[`${statusTone}Pill`]} aria-label={t(statusLabel)}>{t(statusLabel)}</span>
         {news}
       </div>

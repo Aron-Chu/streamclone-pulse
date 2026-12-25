@@ -214,7 +214,7 @@ export const LAZY_FILE_CAPS = {
   'my-moments.js': 8_100, // 7,940; the panel's My Moments view: ★ N1's Saved strip and History list, chat lines, games, ··· menus, 2 Dec, and ★E's kept frames, 4 Dec (was 4,600 for ★ P2)
   'streamers.js': 5_000, // 4,475 in store build 4f64b36d; Your streamers on the top (★S2 with ★L1): its face and card, 2 Dec, and Twitch follows, 7 Dec (passover-calls ★B1, 9 Dec; was 2,600)
   'top-more.js': 4_300, // 3,948; the top's smaller widgets (widget-ideas ★N1-N4): Also in this game, Chant now, While you were away, Next moment, 7 Dec
-  'islands.js': 8_400, // 7,578; the Add sheet's extras (★I2-I6): Versus usual, Chat range, Will it last?, Rising emotes, Stream calendar, 8 Dec
+  'islands.js': 11_800, // 10,718; the Add sheet's extras (★I2-I6): Versus usual, Chat range, Will it last?, Rising emotes, Stream calendar, 8 Dec, and Following above the chart, 24 Dec (was 8,400)
   'wallpaper-city.js': 5_400, // 4,878; Emote City's drawing, moved out of wallpaper.js, asked for the first time a panel draws Emote City, 10 Dec
   'clip-press.js': 820, // 749; the press of Twitch's own Clip control for the bar's Clip button (Clip button board, 10 Dec): selectors, the click and its three lines, and the move of Twitch's clip editor to the player's middle after our press (round 2 ★4A, 11 Dec; was 600)
   'away-card.js': 3_000, // 2,650 (dev build); the Chat tab's While you were away card, opening into its moments (away card board ★E1, 11 Dec)

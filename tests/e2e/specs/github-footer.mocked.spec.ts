@@ -27,12 +27,12 @@ for (const mode of ['live', 'vod'] as const) {
     const arrange = bar.getByRole('button', { name: 'Arrange the panel' })
     if (mode === 'live') {
       await expect(arrange).toBeVisible()
-      await expect(root.locator('.pulse-chart-hub')).toBeVisible()
+      await expect(root.locator('.pulse-brand-link')).toBeVisible()
       await expect(bar.locator('.pulse-analytics-hub-cta')).toHaveCount(0)
     } else {
       await expect(bar.locator('.pulse-analytics-hub-cta')).toBeVisible()
       await expect(arrange).toHaveCount(0)
-      await expect(root.locator('.pulse-chart-hub')).toHaveCount(0)
+      await expect(root.locator('.pulse-brand-link')).toBeVisible()
     }
     for (const width of [340, 306, 218, 272]) {
       await page.evaluate(w => {

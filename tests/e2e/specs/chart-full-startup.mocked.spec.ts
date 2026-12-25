@@ -4,11 +4,11 @@ import { PULSE_ROOT_ID, assertNoUncaughtErrors, waitForPulseRoot } from '../help
 import { openTwitchChannel } from '../helpers/mockTwitch.ts'
 
 const ranges = [
-  ['15 min', 900],
-  ['30 min', 1800],
-  ['1 hour', 3600],
-  ['2 hours', 7200],
-  ['4 hours', 14400],
+  ['Last 15 minutes', 900],
+  ['Last 30 minutes', 1800],
+  ['Last hour', 3600],
+  ['Last 2 hours', 7200],
+  ['Last 4 hours', 14400],
   ['Full stream', Infinity],
 ] as const
 
@@ -60,12 +60,12 @@ for (const duration of [120, 21600, 44820]) {
     await waitForPulseRoot(extension.page)
     const root = extension.page.locator(`#${PULSE_ROOT_ID}`)
     const chart = root.locator('svg[data-testid="pulse-overview-chart"]')
-    const range = root.getByRole('combobox', { name: 'Chart time range' })
-    const zoomIn = root.getByRole('button', { name: 'Zoom in chart', exact: true })
-    const zoomOut = root.getByRole('button', { name: 'Zoom out chart', exact: true })
-    const reset = root.getByRole('button', { name: 'Reset chart view', exact: true })
-    // Zoom buttons appear only once the chart is zoomed; the first zoom comes from
-    // the keyboard (or wheel/rail), as a reader would reach it.
+    const range = (name: string) => root.getByRole('group', { name: 'Time range' }).getByRole('button', { name, exact: true })
+    const zoomIn = root.getByRole('button', { name: 'Zoom in', exact: true })
+    const zoomOut = root.getByRole('button', { name: 'Zoom out', exact: true })
+    const reset = root.getByRole('button', { name: 'Reset', exact: true })
+    // One row under the chart: the ranges, or the zoom bar once the chart is zoomed.
+    // The first zoom comes from the keyboard, as a reader would reach it.
     const scrubber = root.locator('[data-chart-scrubber="true"]')
     const zoomFromKeyboard = async () => {
       await scrubber.focus()
@@ -80,19 +80,21 @@ for (const duration of [120, 21600, 44820]) {
       return current.end - current.start
     }
     await expect(chart).toBeVisible()
-    await expect(range).toContainText('Full stream')
+    await expect(range('Full stream')).toHaveAttribute('aria-pressed', 'true')
     await expect.poll(span).toBeCloseTo(duration, -1)
 
     for (const [label, limit] of ranges) {
-      await range.click()
-      await root.getByRole('option', { name: label, exact: true }).click()
-      await expect(range).toContainText(label)
+      // A range as long as the stream would show the same chart as Full stream, so it is not offered.
+      if (limit !== Infinity && limit >= duration) {
+        await expect(range(label)).toHaveCount(0)
+        continue
+      }
+      await range(label).click()
+      await expect(range(label)).toHaveAttribute('aria-pressed', 'true')
       const maximum = Math.min(limit, duration)
       await expect.poll(span).toBeCloseTo(maximum, -1)
-      // At a range's full extent there is nothing to zoom out of: the buttons are
-      // hidden until the chart is zoomed, or shown with zoom-out disabled.
-      await expect(root.locator('[data-chart-zoom-out]:not([disabled])')).toHaveCount(0)
-      if (duration <= 300) await expect(root.locator('[data-chart-zoom-in]:not([disabled])')).toHaveCount(0)
+      // At a range's full extent there is nothing to zoom out of: the row shows the ranges.
+      await expect(zoomOut).toHaveCount(0)
       if (duration > 300) {
         await zoomFromKeyboard()
         await expect.poll(span).toBeLessThan(maximum)
@@ -103,12 +105,14 @@ for (const duration of [120, 21600, 44820]) {
         await zoomOut.click()
         await expect.poll(span).toBeCloseTo(maximum, -1)
         // Back at the range limit there is nothing further to zoom out of: the
-        // button is disabled, or hidden once the viewport is exactly the range.
-        await expect(root.locator('[data-chart-zoom-out]:not([disabled])')).toHaveCount(0)
+        // button is disabled, or gone once the view is exactly the range.
+        await expect.poll(async () => await zoomOut.count() === 0 || await zoomOut.isDisabled()).toBe(true)
         await zoomFromKeyboard()
         await expect(reset).toBeEnabled()
         await reset.click()
         await expect.poll(span).toBeCloseTo(maximum, -1)
+        // The pressed button goes with the zoom bar, so focus moves to the range in use.
+        await expect(range(label)).toBeFocused()
       }
     }
     await expect.poll(() => extension.serviceWorker.evaluate(async () => (
@@ -116,8 +120,7 @@ for (const duration of [120, 21600, 44820]) {
     ).defaultChartWindow)).toBe('60m')
 
     if (duration > 300) {
-      await range.click()
-      await root.getByRole('option', { name: '15 min', exact: true }).click()
+      await range('Last 15 minutes').click()
       await zoomFromKeyboard()
       await expect(zoomIn).toBeVisible()
       for (let step = 0; step < 6 && await zoomIn.isEnabled(); step++) {
@@ -147,11 +150,14 @@ for (const duration of [120, 21600, 44820]) {
       await expect.poll(span).toBeCloseTo(before.end - before.start, 1)
     }
 
-    await range.click()
-    await root.getByRole('option', { name: '1 hour', exact: true }).click()
+    if (duration > 300) {
+      await reset.click()
+      await range('Last hour').click()
+      await expect(range('Last hour')).toHaveAttribute('aria-pressed', 'true')
+    }
     await extension.page.reload()
     await waitForPulseRoot(extension.page)
-    await expect(range).toContainText('Full stream')
+    await expect(range('Full stream')).toHaveAttribute('aria-pressed', 'true')
     await expect.poll(span).toBeCloseTo(duration, -1)
     await extension.page.screenshot({ path: info.outputPath(`full-startup-${duration}.png`) })
     assertNoUncaughtErrors(evidence)

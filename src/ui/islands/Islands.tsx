@@ -20,6 +20,7 @@ import { EASE_EXPO } from '../motion/curves.ts'
 import { prefersReducedMotion } from '../motion/useReducedMotion.ts'
 import { ISLAND_CLASS, ISLAND_NAME } from '../panelArrangeModel.ts'
 import { topViewers } from '../viewerAvailability.ts'
+import { FOLLOWS_CSS, FollowsIsland } from './FollowsIsland.tsx'
 import {
   RANK_BINS,
   RANK_MINUTES,
@@ -341,7 +342,7 @@ function StreamCalendarIsland({ payload, rows, now }: { payload: PulsePayload; r
 
 const RISE_NOTE = "Off earlier lists, we count the lowest entry to avoid overstating gains. New means absent from all five."
 
-export function Islands({ shown, payload, liveMetadata, backendUrl, onJump }: IslandsProps) {
+export function Islands({ shown, payload, liveMetadata, backendUrl, onJump, onHide }: IslandsProps) {
   const on = (id: PanelIsland) => shown.includes(id)
   const battery = useBattery(on('last'))
   const power = battery && battery !== 'unavailable' ? battery : null
@@ -356,9 +357,10 @@ export function Islands({ shown, payload, liveMetadata, backendUrl, onJump }: Is
   )
   return (
     <>
-      <style>{ISLANDS_CSS}</style>
+      <style>{shown.includes('follows') ? ISLANDS_CSS + FOLLOWS_CSS : ISLANDS_CSS}</style>
       {shown.map(id => {
         switch (id) {
+          case 'follows': return <FollowsIsland key={id} onHide={onHide} />
           case 'usual': {
             if (!rows) return island(id, null, <RowsNote rows={rows} />)
             const viewers = usualOf(rows, payload.streamId, row => row.avgViewers)

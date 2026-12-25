@@ -58,7 +58,7 @@ test('the Chart section restyles the chart and Reset look and layout puts it bac
 
   // Line weight.
   await win.getByRole('radiogroup', { name: 'Line weight' }).getByRole('radio', { name: 'Bold' }).click()
-  await expect.poll(() => css(chatLine, 'stroke-width')).toBe('3px')
+  await expect.poll(() => css(chatLine, 'stroke-width')).toBe('3.5px')
 
   // Switches: guide lines and live game line hide; Dim fades the chart right of the pointer. No Peak number switch (2 Dec).
   await expect(win.getByRole('checkbox', { name: /Peak number/ })).toHaveCount(0)

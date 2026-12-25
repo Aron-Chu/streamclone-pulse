@@ -31,7 +31,7 @@ test('an open Supporter preview survives the first chart response', async ({ ext
     await openTwitchChannel(page)
     await waitForPulseRoot(page)
     await expect.poll(() => reads).toBeGreaterThan(0)
-    await expect(page.locator('.pulse-chart-hub')).toHaveCount(0)
+    await expect(page.locator('.pulse-dock-ranges')).toHaveCount(0)
     await page.locator('[data-supporter-door="header"]').click({ timeout: 5000 })
     const dialog = page.getByRole('dialog', { name: 'StreamPulse settings' })
     await expect(dialog).toBeVisible()
@@ -40,7 +40,7 @@ test('an open Supporter preview survives the first chart response', async ({ ext
     const frame = page.frames().find(f => f.url().includes('/window-frame/supporter.html'))!
     expect(frame).toBeDefined()
     release()
-    await expect(page.locator('.pulse-chart-hub')).toBeAttached({ timeout: 8000 })
+    await expect(page.locator('.pulse-dock-ranges')).toBeAttached({ timeout: 8000 })
     // Let React flush effects scheduled by the chart commit before checking the dialog.
     await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
     await expect(dialog).toBeVisible({ timeout: 2000 })

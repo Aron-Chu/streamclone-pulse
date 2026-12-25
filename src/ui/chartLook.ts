@@ -8,7 +8,7 @@ import {
   type ChartColours,
   type ChartLook,
 } from '../shared/storage.ts'
-import { CHART_LANE, CHART_SIGNAL } from './chartTheme.ts'
+import { CHART_LANE, CHART_LINE, CHART_LINE_FILL, CHART_SIGNAL } from './chartTheme.ts'
 
 /**
  * The chart's look, from Settings → Chart (board chart-looks-2dec, ★Q).
@@ -89,6 +89,7 @@ const DARK = ':host(:not([data-twitch-theme=light]))'
 /** The values today's lanes draw with, and the lane (chat, emotes, viewers) each belongs to. */
 const LANE_VALUES: ReadonlyArray<[string, 0 | 1 | 2]> = [
   [CHART_SIGNAL.chat, 0], [CHART_LANE.chatTrend, 0], [CHART_SIGNAL.emotes, 1], [CHART_SIGNAL.viewers, 2], ['#67e8f9', 2],
+  [CHART_LINE.chat, 0], [CHART_LINE_FILL.chat, 0], [CHART_LINE.emotes, 1], [CHART_LINE_FILL.emotes, 1], [CHART_LINE.viewers, 2],
 ]
 
 /** The stylesheet for a look; empty for today's. */
@@ -102,18 +103,18 @@ export function chartLookCss(look: ChartLook): string {
       css += `${DARK} .pulse-metric-icon[stroke="${value}"]{stroke:${lanes[lane]}}`
     }
     const [chat, emotes, viewers] = lanes
-    css += `${DARK} .pulse-lgk[data-lane=chat]>i{background:${chat}}`
-      + `${DARK} .pulse-lgk[data-lane=emotes]>i{background:repeating-linear-gradient(90deg,${emotes} 0 2px,transparent 2px 5px)}`
-      + `${DARK} .pulse-lgk[data-lane=viewers]>i{background:${viewers}}${DARK} .pulse-rb-kicker{color:${viewers}}`
+    css += `${DARK} :is(.pulse-lgk,.pulse-head-num)[data-lane=chat] i{background:${chat}}`
+      + `${DARK} :is(.pulse-lgk,.pulse-head-num)[data-lane=emotes] i{background:${emotes}}`
+      + `${DARK} :is(.pulse-lgk,.pulse-head-num)[data-lane=viewers] i{background:${viewers}}${DARK} .pulse-rb-kicker{color:${viewers}}`
   }
   if (look.weight !== 'regular') {
-    const [line, viewers] = look.weight === 'bold' ? [3, 2] : [1.25, 1]
+    const [line, viewers] = look.weight === 'bold' ? [3.5, 3] : [1.25, 1.25]
     css += `${LINES}{stroke-width:${line}px}${CHART} .sc-viewer-idle-line{stroke-width:${viewers}px}`
   }
   if (look.style === 'bars' || look.style === 'both') {
     // The chart's own minute bars, which today show only while a minute is picked.
     css += `${CHART} [data-chart-signal-group]{opacity:1!important}${CHART} [data-chart-bar-set=value]{opacity:${look.style === 'bars' ? 0.62 : 0.3}}`
-    if (look.style === 'bars') css += `${LINES}:is([data-chart-series=chat],[data-chart-series=emotes]){opacity:0}`
+    if (look.style === 'bars') css += `${LINES}:is([data-chart-series=chat],[data-chart-series=emotes]),${CHART} [data-chart-live-end]:not([data-chart-live-end=viewers]){opacity:0}`
   }
   if (!look.gameLine) css += `${CHART} [data-active-game-cap]{display:none}`
   if (!look.grid) css += `${CHART} [data-chart-guide]{display:none}`

@@ -88,12 +88,22 @@ describe('RollingNumber', () => {
 })
 
 describe('chart readout while pointing', () => {
+  it('starts at the newest minute when the left arrow comes first', () => {
+    act(() => root!.render(
+      <LiveStatsBand payload={makePayload()} backendUrl="https://api.example.test" isLive currentOffsetSeconds={600} />,
+    ))
+    const scrubber = host!.querySelector<SVGElement>('[data-chart-scrubber="true"]')!
+    scrubber.focus()
+    key(scrubber, 'ArrowLeft')
+    expect(host!.querySelector('.pulse-head-title')!.getAttribute('title')).toBe('0:10:00')
+  })
+
   it('live: the numbers change at once, the emote chips stay the same nodes, and the panel does not re-render', () => {
     act(() => root!.render(
       <LiveStatsBand payload={makePayload()} backendUrl="https://api.example.test" isLive currentOffsetSeconds={600} />,
     ))
     const readout = host!.querySelector('[data-chart-readout="true"]')!
-    const values = () => [...readout.querySelectorAll('.pulse-metric-value .pulse-roll')]
+    const values = () => [...readout.querySelectorAll('.pulse-head-num .pulse-roll')]
     expect(readout.getAttribute('data-chart-readout-state')).toBe('idle')
     expect(values().length).toBeGreaterThan(0)
     expect(values().every(value => !value.classList.contains('pulse-roll-now'))).toBe(true)
@@ -101,7 +111,7 @@ describe('chart readout while pointing', () => {
     const scrubber = host!.querySelector<SVGElement>('[data-chart-scrubber="true"]')!
     scrubber.focus()
     const before = chartRenders.count
-    key(scrubber, 'ArrowLeft')
+    key(scrubber, 'Home')
     expect(readout.getAttribute('data-chart-readout-state')).toBe('preview')
     expect(values().every(value => value.classList.contains('pulse-roll-now'))).toBe(true)
     const chips = [...readout.querySelectorAll('[data-chart-readout-emote="true"]')]
@@ -138,7 +148,7 @@ describe('chart readout while pointing', () => {
     const scrubber = host!.querySelector<SVGElement>('[data-chart-scrubber="true"]')!
     scrubber.focus()
     const before = chartRenders.count
-    key(scrubber, 'ArrowLeft')
+    key(scrubber, 'Home')
     expect(readout.getAttribute('data-chart-readout-state')).toBe('preview')
     const chips = [...readout.querySelectorAll('[data-chart-readout-emote="true"]')]
     const titles = chips.map(chip => chip.getAttribute('title'))

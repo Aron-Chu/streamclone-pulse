@@ -3,12 +3,11 @@ import { useCallback, useRef } from 'react'
 /** A card a press inside anchors past, holding the content below it still. */
 const SLOT = '.pulse-moment-slot'
 /**
- * What may move the pressed element: the moment-card slots, the live
- * readout (locking a minute drops its trend row), and the 7TV
+ * What may move the pressed element: the moment-card slots and the 7TV
  * plot panel, which folds shut when a moment is selected. Nothing else is
  * corrected, so list expanders and other disclosures still grow downward.
  */
-const TRACKED = '.pulse-moment-slot,.pulse-seven-tv-panel,.pulse-now-island'
+const TRACKED = '.pulse-moment-slot,.pulse-seven-tv-panel'
 const PRESSABLE = 'button,a[href],[role="button"]'
 /** How long a press keeps its target still while a card opens or closes. */
 const SESSION_MS = 600
@@ -32,7 +31,7 @@ function elementAfter(slot: Element, scroller: Element): Element | null {
 }
 
 /** The live panel's islands, which the viewer can put in another order (W1, usePanelArrange.tsx). */
-const ISLAND = '.pulse-now-island,.pulse-chart-island,.pulse-moments-island,.pulse-clips-section,.pulse-past-island,.pulse-x-island'
+const ISLAND = '.pulse-chart-island,.pulse-moments-island,.pulse-clips-section,.pulse-past-island,.pulse-x-island'
 
 /**
  * Whether `element` is laid out above `anchor`. The islands' order is CSS
@@ -95,7 +94,7 @@ export function bindKeepPressedInPlace(scroller: HTMLElement): () => void {
       // Content shrinking under the panel's bottom clamps scrollTop: that is the layout, not the viewer scrolling.
       const max = scroller.scrollHeight - scroller.clientHeight
       if (scroller.scrollTop < expected && scroller.scrollTop >= max - 1) {
-        // At the bottom Chrome may have already absorbed the shrinking trend row.
+        // At the bottom Chrome may have already absorbed the panel that folded shut.
         trackedBase += scroller.scrollTop - expected
         expected = scroller.scrollTop
       } else return stop()

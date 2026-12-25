@@ -26,6 +26,10 @@ export const CHART_LANE = {
   chatTrend: '#a78bfa',
 } as const
 
+/** The live lines and the glow under them: brighter than the bars, so three lines read apart on near-black. */
+export const CHART_LINE = { chat: '#b79bff', emotes: '#2ee6a0', viewers: '#29d9f5' } as const
+export const CHART_LINE_FILL = { chat: '#8b5cf6', emotes: '#10b981' } as const
+
 /** Shared visual ladder for every chat/emote bar surface. */
 export const CHART_BAR_ALPHA = {
   empty: 0.06,

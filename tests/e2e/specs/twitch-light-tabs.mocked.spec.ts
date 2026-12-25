@@ -174,8 +174,8 @@ test('the Pulse panel stays dark on light Twitch while live', async ({ extension
   await expect(root.getByText(/^Top moments$/i).first()).toBeAttached({ timeout: 30_000 })
   await captureStops(page, [
     ['live-top', null],
-    // Live and replay share the line switches.
-    ['live-chart', root.locator('.pulse-lg').first()],
+    // The live numbers over the chart are its line switches.
+    ['live-chart', root.locator('.pulse-head').first()],
     ['live-moments', root.getByText(/^Top moments$/i).first()],
   ], name => info.outputPath(name)).then(failures => expect(failures).toEqual([]))
   await root.getByRole('button', { name: 'Open settings', exact: true }).click()

@@ -6,7 +6,7 @@ import {
   GAMES_PLAYED_ICON_SIZE_PX as ART_H,
 } from './gamesPlayedLayout.ts'
 import { theme } from './theme.ts'
-import { CHART_THEME } from './chartTheme.ts'
+import { CHART_LINE, CHART_THEME } from './chartTheme.ts'
 import { MOMENT_CARD_ACTIONS_HEIGHT } from './momentCardLayout.ts'
 
 /**
@@ -161,11 +161,6 @@ export function panelComponentCss(): string {
   .pulse-cov[data-tone="done"] > i { background: ${theme.textMuted}; }
   .pulse-cov-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pulse-cov > button { flex: none; }
-  /* 1c-E (Clip button board, 10 Dec): the Analytics Hub link at the chart's foot, a row of its own under the coverage line. */
-  .pulse-chart-hub { align-items: center; background: var(--pulse-user-accent, #7c3aed); border: 1px solid transparent; border-radius: ${theme.radiusButton}px; box-sizing: border-box; color: var(--pulse-user-on-accent, #fff); display: flex; font-size: 13px; font-weight: 600; gap: 6px; justify-content: center; margin-top: 9px; min-height: 34px; text-decoration: none; }
-  .pulse-chart-hub::after { color: inherit; content: "↗"; }
-  .pulse-chart-hub:hover { box-shadow: inset 0 0 0 2px rgb(255 255 255 / .28); }
-  .pulse-chart-hub:focus-visible { outline: 2px solid ${theme.accentSoft}; outline-offset: 2px; }
   /* In the chart island the Plot on chart row keeps to the island's own 6 px gap. */
   .pulse-chart-island .pulse-seven-tv-panel { margin-top: 0; }
 
@@ -488,19 +483,68 @@ export function panelComponentCss(): string {
   .pulse-usual[data-tone="up"] { color: #22d3ee; background: rgb(34 211 238 / .1); }
   .pulse-usual[data-tone="down"] { color: #f87171; background: rgb(248 113 113 / .1); }
   .pulse-now-status { min-height: 0 !important; }
-  .pulse-now-status:not(:empty) { margin-top: 6px; }
   /* Out of the grid while empty, so it takes no row gap and the island's bottom matches its top (C2). It stays a live region. */
   .pulse-now-status:empty { position: absolute; }
+  .pulse-head { container-type: inline-size; display: grid; gap: 6px; min-width: 0; }
+  .pulse-head-top { align-items: center; display: flex; gap: 8px; min-height: 30px; min-width: 0; }
+  .pulse-head-title { color: ${theme.textPrimary}; font-size: 14px; font-variant-numeric: tabular-nums; font-weight: 700; line-height: 20px; margin: 0; white-space: nowrap; }
+  /* A picked minute's time in the stream, on a second line: the row's height already holds both. */
+  .pulse-head-title:has(small) { line-height: 17px; }
+  .pulse-head-title small { color: ${theme.textMuted}; display: block; font-size: 11px; font-weight: 600; line-height: 13px; }
+  .pulse-head-top > .pulse-rb-emotes { margin-left: 0; }
+  .pulse-head-top > .pulse-chart-actions { flex: none; margin-left: auto; }
+  .pulse-head-nums { display: grid; gap: 4px; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; margin-inline: -6px; }
+  .pulse-head-num { align-content: start; background: none; border: 0; border-radius: 9px; color: ${theme.textPrimary}; cursor: pointer; display: grid; font: inherit; gap: 1px; justify-items: start; min-width: 0; padding: 5px 6px 6px; text-align: left; }
+  .pulse-head-num:hover { background: rgba(255, 255, 255, 0.06); }
+  .pulse-head-num:is([aria-disabled]) { cursor: default; }
+  .pulse-head-k { align-items: center; color: ${theme.textSecondary}; display: flex; font-size: 12px; font-weight: 600; gap: 6px; line-height: 16px; max-width: 100%; white-space: nowrap; }
+  .pulse-head-k i { background: ${CHART_LINE.chat}; border-radius: 2px; flex: none; height: 3px; width: 12px; }
+  .pulse-head-num[data-lane="emotes"] i { background: ${CHART_LINE.emotes}; }
+  .pulse-head-num[data-lane="viewers"] i { background: ${CHART_LINE.viewers}; }
+  .pulse-head-num b { font-size: 23px; font-variant-numeric: tabular-nums; font-weight: 750; letter-spacing: -.02em; line-height: 27px; }
+  .pulse-head-num small { color: ${theme.textMuted}; font-size: 11px; line-height: 14px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pulse-head-num[aria-pressed="false"] :is(b, .pulse-head-k) { color: ${theme.textMuted}; }
+  .pulse-head-num[aria-pressed="false"] .pulse-head-k { text-decoration: line-through; }
+  .pulse-head-num[aria-pressed="false"] i { opacity: .35; }
+  .pulse-dock { align-items: center; container-type: inline-size; display: grid; min-height: 40px; min-width: 0; }
+  .pulse-dock-ranges { animation: pulse-dock-in 180ms cubic-bezier(.2, .7, .2, 1); display: flex; gap: 2px; }
+  .pulse-dock-ranges button { background: none; border: 0; border-radius: 99px; color: ${theme.textSecondary}; cursor: pointer; flex: 1; font-family: inherit; font-size: 13px; font-variant-numeric: tabular-nums; font-weight: 700; height: 32px; line-height: 1; min-width: 0; padding: 0; }
+  .pulse-dock-ranges button:hover { background: rgba(255, 255, 255, 0.08); color: ${theme.textPrimary}; }
+  .pulse-dock-ranges button[aria-pressed="true"] { background: ${theme.textPrimary}; color: ${theme.bg}; }
+  .pulse-dock-zoom { align-items: center; animation: pulse-dock-in 180ms cubic-bezier(.2, .7, .2, 1); display: flex; gap: 8px; }
+  .pulse-dock-rail { flex: 1; min-width: 0; }
+  .pulse-dock-btn { background: rgba(255, 255, 255, 0.12); border: 0; border-radius: 99px; color: ${theme.textPrimary}; cursor: pointer; flex: none; font-family: inherit; font-size: 18px; font-weight: 700; height: 32px; line-height: 1; padding: 0; width: 32px; }
+  .pulse-dock-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.2); }
+  .pulse-dock-btn:disabled { cursor: default; opacity: .4; }
+  .pulse-dock-done { font-size: 13px; min-width: 58px; padding: 0 13px; white-space: nowrap; width: auto; }
+  :is(.pulse-head-num, .pulse-dock button):focus-visible { outline: 2px solid ${theme.accentSoft}; outline-offset: 2px; }
+  @keyframes pulse-dock-in { from { opacity: 0; transform: translateY(6px); } }
+  @container (max-width: 330px) { .pulse-head-top > .pulse-rb-emotes { display: none; } }
+  @container (max-width: 260px) { .pulse-head-num b { font-size: 18px; line-height: 22px; } }
+  @container (max-width: 240px) {
+    .pulse-head-top { flex-wrap: wrap; }
+    .pulse-head-title:has(small) { line-height: 20px; }
+    .pulse-head-title small { display: inline; line-height: 1; }
+    .pulse-head-top > .pulse-chart-actions { margin-left: 0; }
+    .pulse-head-nums { gap: 0; margin-inline: -3px; }
+    .pulse-head-num { padding-inline: 3px; }
+    .pulse-head-k { font-size: 11px; gap: 3px; }
+    .pulse-head-k i { width: 4px; }
+    .pulse-head-num small { white-space: normal; }
+    .pulse-dock-zoom { flex-wrap: wrap; justify-content: space-between; padding-bottom: 6px; }
+    .pulse-dock-rail { flex-basis: 100%; order: -1; }
+  }
+  @media (prefers-reduced-motion: reduce) { .pulse-dock-ranges, .pulse-dock-zoom { animation: none; } }
   .pulse-lg { align-items: center; container-type: inline-size; display: flex; gap: 6px; min-height: 24px; justify-content: space-between; min-width: 0; }
   .pulse-lg-k { align-items: center; column-gap: 2px; display: flex; flex: 1 1 0; flex-wrap: wrap; height: 24px; margin-left: -5px; min-width: 0; overflow: clip; overflow-clip-margin: 4px; row-gap: 12px; }
   .pulse-lg-item { align-items: center; display: inline-flex; min-width: 0; }
   .pulse-lgk { align-items: center; background: none; border: 0; border-radius: 7px; color: ${theme.textSecondary}; cursor: pointer; display: inline-flex; font: inherit; font-size: 11.5px; font-weight: 600; gap: 5px; height: 24px; padding: 0 5px; white-space: nowrap; }
   .pulse-lgk:hover { background: rgba(255, 255, 255, 0.06); color: ${theme.textPrimary}; }
   .pulse-lgk:focus-visible { outline: 2px solid ${theme.accentSoft}; outline-offset: 0; }
-  .pulse-lgk > i { border-radius: 1px; flex: none; height: 2px; width: 10px; }
-  .pulse-lgk[data-lane="chat"] > i { background: ${CHART_THEME.chat.color}; border-radius: 2px; height: 9px; opacity: 0.78; width: 7px; }
-  .pulse-lgk[data-lane="emotes"] > i { background: repeating-linear-gradient(90deg, ${CHART_THEME.emote.color} 0 2px, transparent 2px 5px); }
-  .pulse-lgk[data-lane="viewers"] > i { background: ${CHART_THEME.viewer.color}; opacity: 0.6; }
+  .pulse-lgk > i { border-radius: 2px; flex: none; height: 3px; width: 12px; }
+  .pulse-lgk[data-lane="chat"] > i { background: ${CHART_LINE.chat}; }
+  .pulse-lgk[data-lane="emotes"] > i { background: ${CHART_LINE.emotes}; }
+  .pulse-lgk[data-lane="viewers"] > i { background: ${CHART_LINE.viewers}; }
   .pulse-lgk[aria-pressed="false"] { color: ${theme.textMuted}; }
   .pulse-lgk[aria-pressed="false"] > i { opacity: 0.25; }
   .pulse-lgk[aria-disabled="true"] { cursor: default; }
@@ -515,6 +559,8 @@ export function panelComponentCss(): string {
   }
   .pulse-lg-r { color: ${theme.textMuted}; font-size: 11.5px; font-variant-numeric: tabular-nums; font-weight: 500; margin-left: 1px; white-space: nowrap; }
   .pulse-lg-top { color: ${theme.textMuted}; flex: none; font-size: 10.5px; font-variant-numeric: tabular-nums; font-weight: 500; white-space: nowrap; }
+  .pulse-chart-island [data-lines-off~="chat"] [data-chart-area="chat"],
+  .pulse-chart-island [data-lines-off~="emotes"] [data-chart-area="emotes"],
   .pulse-chart-island [data-lines-off~="chat"] [data-chart-series="chat"],
   .pulse-chart-island [data-lines-off~="emotes"] [data-chart-series="emotes"],
   .pulse-chart-island [data-lines-off~="viewers"] [data-chart-series="viewers"] { visibility: hidden; }
@@ -525,7 +571,7 @@ export function panelComponentCss(): string {
   /* Z1: the live chart's zoom rail and its buttons share one row under the plot. The replay chart keeps its resting rail full width above the buttons, so zooming never shortens it. */
   .pulse-chart-island:not(:has(.pulse-rc)) .pulse-vp-row { align-items: center; flex-direction: row; gap: 8px; }
   .pulse-chart-island { --pulse-chart-bg: transparent; }
-  :host(:not([data-twitch-theme="light"])) .pulse-chart-island { --pulse-chart-bg: #0d0d12; }
+  :host(:not([data-twitch-theme="light"])) .pulse-chart-island { --pulse-chart-bg: #0b0b0f; }
   .pulse-personal-panel .pulse-clips-heading { color: ${theme.textPrimary}; font-size: 13px; letter-spacing: 0; text-transform: none; }
   .pulse-sky { padding-top: 10px; position: relative; }
   /* The open sky: a fixed 32 px strip over the cards while a wallpaper shows (★G1, 10 Dec). A light panel keeps 10 px. */

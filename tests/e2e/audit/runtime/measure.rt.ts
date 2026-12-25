@@ -211,7 +211,7 @@ test(`measure ${TAG}`, async () => {
     const lines = panel.getByRole('group', { name: 'Lines on the chart' })
     for (const lane of ['Chat', 'Emotes', 'Viewers']) {
       await step('chart line off / on: ' + lane, async () => {
-        const line = lines.getByRole('button', { name: lane, exact: true })
+        const line = lines.getByRole('button', { name: new RegExp(`^${lane}`) })
         await expect(line).toHaveAttribute('aria-pressed', 'true')
         await line.click()
         await expect(line).toHaveAttribute('aria-pressed', 'false')
@@ -220,11 +220,10 @@ test(`measure ${TAG}`, async () => {
       }, { settle: 500 })
     }
     await step('chart time range: 15 minutes and full stream', async () => {
-      const sel = panel.getByRole('combobox', { name: 'Chart time range' })
-      for (const name of ['15 min', 'Full stream']) {
-        await sel.click()
-        await panel.getByRole('option', { name, exact: true }).click({ timeout: 3000 })
-        await expect(sel).toContainText(name)
+      for (const name of ['Last 15 minutes', 'Full stream']) {
+        const range = panel.getByRole('group', { name: 'Time range' }).getByRole('button', { name, exact: true })
+        await range.click({ timeout: 3000 })
+        await expect(range).toHaveAttribute('aria-pressed', 'true')
       }
     }, { settle: 600 })
     // ---- 8. scroll panel body (top moments etc.)
