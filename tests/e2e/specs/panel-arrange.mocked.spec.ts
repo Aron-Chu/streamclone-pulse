@@ -11,7 +11,6 @@ import { TOP_SMALL, TOP_WIDE } from '../../../src/shared/topSlotContract.ts'
  */
 
 const ISLANDS = {
-  now: '.pulse-now-island',
   chart: '.pulse-chart-island',
   moments: '.pulse-moments-island',
   clips: '.pulse-clips-section',
@@ -59,20 +58,20 @@ test.describe('hold to move', () => {
     const page = extension.page
     const root = await openPanel(page)
     const before = await order(root)
-    expect(before.slice(0, 3)).toEqual(['now', 'chart', 'moments'])
+    expect(before.slice(0, 3)).toEqual(['chart', 'moments', 'clips'])
     const arrange = root.getByRole('button', { name: 'Arrange the panel' })
     await expect(arrange).toBeVisible()
-    // 1c-E (10 Dec): on the live panel the Hub is the row at the chart's foot, so the bar holds no filled button.
+    // On the live panel the logo and name open the Hub, so the bar holds no filled button.
     await expect(root.locator('.pulse-action-bar .pulse-primary-btn')).toHaveCount(0)
-    await expect(root.locator('.pulse-chart-hub')).toHaveCount(1)
+    await expect(root.locator('.pulse-brand-link')).toHaveCount(1)
     await arrange.click()
     await expect(root.locator('.pulse-workspace[data-arranged="edit"]')).toBeVisible()
     await expect(root.getByRole('button', { name: 'Done' })).toBeVisible()
     await expect(arrange).toBeHidden()
-    await expect(root.getByRole('button', { name: 'Move Right now down' })).toBeFocused()
+    await expect(root.getByRole('button', { name: 'Move Stream activity down' })).toBeFocused()
     await expect(root.getByRole('button', { name: 'Remove Stream activity' })).toHaveCount(0)
     await expect(root.getByRole('button', { name: 'Remove Top moments' })).toBeVisible()
-    await expect(root.getByRole('button', { name: 'Move Right now up' })).toBeDisabled()
+    await expect(root.getByRole('button', { name: 'Move Stream activity up' })).toBeDisabled()
     await expect(live(root)).toHaveText('Editing the panel. Drag islands, or use Move up and Move down. Done to finish.')
     await page.waitForTimeout(400)
     await shot(page, root, '2c-edit.png', info)
@@ -100,29 +99,29 @@ test.describe('hold to move', () => {
     // Top clips' own buttons step aside, so the move arrows never sit on them (B3).
     await expect(root.locator('.pulse-clips-section .pulse-clips-controls')).toBeHidden()
 
-    const up = root.getByRole('button', { name: 'Move Top moments up' })
+    const up = root.getByRole('button', { name: 'Move Top clips up' })
     await up.focus()
     await page.keyboard.press('Enter')
     const shown = before.length
-    await expect(live(root)).toHaveText(`Top moments moved to 2 of ${shown}`)
-    await expect.poll(() => order(root)).toEqual(['now', 'moments', 'chart', ...before.slice(3)])
+    await expect(live(root)).toHaveText(`Top clips moved to 2 of ${shown}`)
+    await expect.poll(() => order(root)).toEqual(['chart', 'clips', 'moments', ...before.slice(3)])
     await expect(up).toBeFocused()
     await page.keyboard.press('Enter')
-    await expect(live(root)).toHaveText(`Top moments moved to 1 of ${shown}`)
-    await expect.poll(() => order(root)).toEqual(['moments', 'now', 'chart', ...before.slice(3)])
+    await expect(live(root)).toHaveText(`Top clips moved to 1 of ${shown}`)
+    await expect.poll(() => order(root)).toEqual(['clips', 'chart', 'moments', ...before.slice(3)])
     // At the top, focus moves to the other arrow instead of falling to the page.
-    await expect(root.getByRole('button', { name: 'Move Top moments down' })).toBeFocused()
+    await expect(root.getByRole('button', { name: 'Move Top clips down' })).toBeFocused()
 
     await root.getByRole('button', { name: 'Done' }).click()
     await expect(root.locator('.pulse-workspace[data-arranged="edit"]')).toHaveCount(0)
     await expect(arrange).toBeFocused()
-    expect((await order(root)).slice(0, 3)).toEqual(['moments', 'now', 'chart'])
+    expect((await order(root)).slice(0, 3)).toEqual(['clips', 'chart', 'moments'])
 
     // Kept on this computer: the same order after a reload, outside edit mode.
     await page.reload()
     await waitForPulseRoot(page)
     await expect(root.locator(ISLANDS.moments)).toBeVisible()
-    await expect.poll(() => order(root)).toEqual(['moments', 'now', 'chart', ...before.slice(3)])
+    await expect.poll(() => order(root)).toEqual(['clips', 'chart', 'moments', ...before.slice(3)])
     await expect(root.locator('.pulse-workspace[data-arranged="edit"]')).toHaveCount(0)
     assertNoUncaughtErrors(evidence)
   })
@@ -156,12 +155,12 @@ test.describe('hold to move', () => {
       await page.mouse.click(head.x, head.y - 11)
       await expect(header).toHaveAttribute('aria-expanded', 'false', { timeout: 1000 })
       await root.getByRole('button', { name: 'Arrange the panel' }).click()
-      const minus = await target(root.getByRole('button', { name: 'Remove Right now' }))
+      const minus = await target(root.getByRole('button', { name: 'Remove Top moments' }))
       expect(minus.hits).toEqual([true, true, true, true])
       await page.mouse.click(minus.x, minus.y + 10)
-      await expect(root.locator(ISLANDS.now)).toBeHidden({ timeout: 2000 })
+      await expect(root.locator(ISLANDS.moments)).toBeHidden({ timeout: 2000 })
       await root.getByRole('button', { name: 'Undo' }).click()
-      await expect(root.locator(ISLANDS.now)).toBeVisible()
+      await expect(root.locator(ISLANDS.moments)).toBeVisible()
     })
   }
 
@@ -182,7 +181,7 @@ test.describe('hold to move', () => {
     await expect(root.locator(ISLANDS.moments)).toBeVisible()
     await expect(live(root)).toHaveText('Top moments is back')
     await expect(undo).toHaveCount(0)
-    expect((await order(root)).slice(0, 3)).toEqual(['now', 'chart', 'moments'])
+    expect((await order(root)).slice(0, 2)).toEqual(['chart', 'moments'])
     assertNoUncaughtErrors(evidence)
   })
 
@@ -242,13 +241,13 @@ test.describe('hold to move', () => {
     await expect(sheet.locator('.pulse-ar-card[data-on-panel] .pulse-ar-copy')).toHaveCount(await sheet.locator('.pulse-ar-card[data-on-panel]').count())
     await expect(sheet.locator('.pulse-ar-copy :is(.pulse-ar-rm, .pulse-ar-mv)').first()).toBeAttached()
     await expect(sheet.locator('.pulse-ar-copy :is(.pulse-ar-rm, .pulse-ar-mv):visible')).toHaveCount(0)
-    // The panel's own five, plus the extras (★I2-I6). Will it last? only on battery,
+    // The panel's own four, plus the extras (★I2-I6). Will it last? only on battery,
     // which the page reads from the same device the panel does.
     const onBattery = await page.evaluate(async () => {
       const read = (navigator as Navigator & { getBattery?: () => Promise<{ charging: boolean }> }).getBattery
       return read ? !(await read.call(navigator)).charging : false
     })
-    await expect(sheet.locator('.pulse-ar-card')).toHaveCount(onBattery ? 10 : 9)
+    await expect(sheet.locator('.pulse-ar-card')).toHaveCount(onBattery ? 9 : 8)
     for (const name of ['Versus usual', 'Chat range', 'Rising emotes', 'Stream calendar']) {
       await expect(sheet.getByRole('button', { name: `Add ${name}` })).toBeVisible()
     }
@@ -295,18 +294,18 @@ test.describe('hold to move', () => {
     await expect(sheet).toHaveCount(0)
     await expect(root.locator(ISLANDS.moments)).toBeVisible()
     await expect(live(root)).toHaveText('Top moments added below Stream activity')
-    await expect.poll(async () => (await order(root)).slice(0, 3)).toEqual(['now', 'chart', 'moments'])
+    await expect.poll(async () => (await order(root)).slice(0, 2)).toEqual(['chart', 'moments'])
     // Reset puts the default order back, and the Undo pill puts the layout back (G3).
     await root.getByRole('button', { name: 'Move Top moments up' }).click()
-    await expect.poll(async () => (await order(root)).slice(0, 3)).toEqual(['now', 'moments', 'chart'])
+    await expect.poll(async () => (await order(root)).slice(0, 2)).toEqual(['moments', 'chart'])
     await root.getByRole('button', { name: 'Reset' }).click()
     await expect(live(root)).toHaveText('Panel reset. Undo puts your layout back.')
-    await expect.poll(async () => (await order(root)).slice(0, 3)).toEqual(['now', 'chart', 'moments'])
+    await expect.poll(async () => (await order(root)).slice(0, 2)).toEqual(['chart', 'moments'])
     await expect(root.locator('.pulse-ar-pill')).toContainText('Panel reset')
     await expect(root.locator('.pulse-ar-undo')).toBeFocused()
     await root.locator('.pulse-ar-undo').click()
     await expect(live(root)).toHaveText('Layout restored')
-    await expect.poll(async () => (await order(root)).slice(0, 3)).toEqual(['now', 'moments', 'chart'])
+    await expect.poll(async () => (await order(root)).slice(0, 2)).toEqual(['moments', 'chart'])
     await expect(root.getByRole('button', { name: 'Reset' })).toBeFocused()
     // Reset on the default layout changes nothing, so it offers no Undo.
     await root.getByRole('button', { name: 'Reset' }).click()
@@ -373,8 +372,8 @@ test.describe('hold to move', () => {
     await shot(page, root, '2c-drag.png', info)
     await page.mouse.up()
     await expect(root.locator('.pulse-ar-ghost')).toHaveCount(0)
-    await expect(live(root)).toHaveText(/^Top moments dropped at 2 of \d$/)
-    await expect.poll(async () => (await order(root)).slice(0, 3)).toEqual(['now', 'moments', 'chart'])
+    await expect(live(root)).toHaveText(/^Top moments dropped at 1 of \d$/)
+    await expect.poll(async () => (await order(root)).slice(0, 2)).toEqual(['moments', 'chart'])
     assertNoUncaughtErrors(evidence)
   })
 

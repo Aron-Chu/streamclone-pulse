@@ -200,7 +200,6 @@ export function ChartViewportControls({
             disabled={disabled}
             coverageStartSeconds={coverageStartSeconds}
             ariaLabel="Chart zoom and position"
-            hideRangeLabel
             selectedOffsetSeconds={selectedOffsetSeconds}
           />
         </div>

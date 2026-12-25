@@ -67,12 +67,12 @@ describe('keepPressedInPlace', () => {
     }
   })
 
-  it.each([false, true])('holds the row when locking removes the Now trend (bottom clamp %s)', clamped => {
+  it.each([false, true])('holds the row when the emote picker above it folds shut (bottom clamp %s)', clamped => {
     const { scroller, row, layout } = setup()
-    const nowIsland = document.createElement('div')
-    nowIsland.className = 'pulse-now-island'
-    nowIsland.getBoundingClientRect = () => new DOMRect(0, 0, 300, 100 + layout.other)
-    scroller.prepend(nowIsland)
+    const picker = document.createElement('div')
+    picker.className = 'pulse-seven-tv-panel'
+    picker.getBoundingClientRect = () => new DOMRect(0, 0, 300, 100 + layout.other)
+    scroller.prepend(picker)
     scroller.scrollTop = 80
     press(row)
     layout.other = -16

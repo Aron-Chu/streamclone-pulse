@@ -213,7 +213,7 @@ test.describe('chart preview/lock interactions', () => {
     const scrubber = extension.page.locator(`#${PULSE_ROOT_ID} [data-chart-scrubber="true"]`)
     await scrubber.focus()
     await scrubber.press('=')
-    const zoomIn = extension.page.locator(`#${PULSE_ROOT_ID} [data-chart-zoom-in]`)
+    const zoomIn = extension.page.locator(`#${PULSE_ROOT_ID} [aria-label="Zoom in"]`)
     await expect(zoomIn).toBeVisible()
 
     const box = (await probeChart(extension.page)).svg!
@@ -540,7 +540,7 @@ test.describe('chart preview/lock interactions', () => {
       const root = document.getElementById(rootId)!.shadowRoot!
       const svg = root.querySelector('svg[data-testid="pulse-overview-chart"]')!
       const read = () => ({
-        label: root.querySelector('[data-chart-visible-range="true"]')?.textContent ?? null,
+        label: root.querySelector('[data-chart-rail]')?.getAttribute('aria-valuetext') ?? null,
         drawn: `${svg.getAttribute('data-chart-viewport-start')}-${svg.getAttribute('data-chart-viewport-end')}`,
       })
       const markers = root.querySelector('[data-chart-moment-markers]') != null
@@ -564,7 +564,7 @@ test.describe('chart preview/lock interactions', () => {
     expect(seen.markers).toBe(false)
     // One frame in: the chart has not redrawn, but the row already says where it is headed…
     expect(seen.tick.drawn).toBe(seen.before.drawn)
-    expect(seen.tick.label).toMatch(/^Viewing /)
+    expect(seen.tick.label).toMatch(/\d/)
     expect(seen.tick.label).not.toBe(seen.before.label)
     // …and once the zoom lands, the chart has moved and the row still agrees with it.
     expect(seen.landed.drawn).not.toBe(seen.before.drawn)
@@ -646,9 +646,9 @@ test.describe('chart preview/lock interactions', () => {
     await expect(
       extension.page.locator(`#${PULSE_ROOT_ID} [data-chart-viewport-controls]`),
     ).toBeVisible()
-    await expect(extension.page.locator(`#${PULSE_ROOT_ID} [data-chart-zoom-in]`)).toBeVisible()
-    await expect(extension.page.locator(`#${PULSE_ROOT_ID} [data-chart-zoom-out]`)).toBeVisible()
-    await expect(extension.page.locator(`#${PULSE_ROOT_ID} [data-chart-zoom-reset]`)).toBeVisible()
+    await expect(extension.page.locator(`#${PULSE_ROOT_ID} [aria-label="Zoom in"]`)).toBeVisible()
+    await expect(extension.page.locator(`#${PULSE_ROOT_ID} [aria-label="Zoom out"]`)).toBeVisible()
+    await expect(extension.page.locator(`#${PULSE_ROOT_ID}`).getByRole('button', { name: 'Reset', exact: true })).toBeVisible()
     await expect
       .poll(async () => (await probeChart(extension.page)).lockedIndex, { timeout: 5_000 })
       .toBeNull()
@@ -696,7 +696,7 @@ test.describe('chart preview/lock interactions', () => {
     assertNoUncaughtErrors(evidence)
   })
 
-  test('keeps the range above the plot, Games Played between them, and opens settings from the bottom bar', async ({
+  test('keeps Games Played above the plot and the range under it, and opens settings from the bottom bar', async ({
     extension,
     prepare,
     evidence,
@@ -706,7 +706,7 @@ test.describe('chart preview/lock interactions', () => {
     await waitForPulseRoot(extension.page)
 
     const games = extension.page.locator(`#${PULSE_ROOT_ID} [data-games-played="true"]`)
-    const range = extension.page.locator(`#${PULSE_ROOT_ID} [data-chart-range-controls]`)
+    const range = extension.page.locator(`#${PULSE_ROOT_ID} [role="group"][aria-label="Time range"]`)
     const chart = extension.page.locator(`#${PULSE_ROOT_ID} svg[data-testid="pulse-overview-chart"]`)
     await expect(range).toBeVisible()
     await expect(games).toBeVisible()
@@ -714,10 +714,10 @@ test.describe('chart preview/lock interactions', () => {
     const rangeBox = await range.boundingBox()
     const gamesBox = await games.boundingBox()
     const chartBox = await chart.boundingBox()
-    // The games sit between the range row and the chart's key, where they were before
-    // (Aron, 1 Dec): a Games played line over one row of box-art tiles (C3).
-    expect(rangeBox?.y ?? Infinity).toBeLessThan(gamesBox?.y ?? -Infinity)
+    // The games stay above the chart (Aron, 1 Dec): a Games played line over one row of
+    // box-art tiles (C3). The ranges are the row under the chart, 24 Dec.
     expect(gamesBox?.y ?? Infinity).toBeLessThan(chartBox?.y ?? -Infinity)
+    expect((chartBox?.y ?? Infinity) + (chartBox?.height ?? 0)).toBeLessThanOrEqual((rangeBox?.y ?? -Infinity) + 1)
     expect(gamesBox?.height ?? Infinity).toBeLessThanOrEqual(100)
 
     const settings = extension.page.locator(`#${PULSE_ROOT_ID} [data-pulse-settings-entry="bottom-bar"]`)

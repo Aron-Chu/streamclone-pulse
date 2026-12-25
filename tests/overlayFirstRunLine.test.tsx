@@ -98,7 +98,7 @@ describe('Overlay first-run line', () => {
 
   it('stays out of the floating panel, which has no Chat tab', async () => {
     await render({ effectivePlacement: 'right', sidebarPart: 'full' })
-    expect(node.querySelector('.pulse-chart-hub, .pulse-analytics-hub-cta')?.textContent).toBe('Hub')
+    expect(node.querySelectorAll('[data-pulse-hub-cta]')).toHaveLength(1)
     expect(line()).toBeNull()
   })
 

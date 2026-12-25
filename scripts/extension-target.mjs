@@ -28,10 +28,15 @@ export function manifestPathForTarget(target = resolveExtensionTarget()) {
   return path
 }
 
+/** This build has a Twitch app for follows, so it can offer to connect them. */
+export function hasTwitchFollows() {
+  return /^[a-z0-9]{1,64}$/.test((process.env.PULSE_TWITCH_FOLLOWS_CLIENT_ID ?? '').trim())
+}
+
 /** Store templates cover both Twitch features. A build with neither must not request identity. */
 export function usesIdentity(target) {
   if (!isStoreTarget(target) || resolveTwitchSignInStage(target) === 'public') return true
-  return /^[a-z0-9]{1,64}$/.test((process.env.PULSE_TWITCH_FOLLOWS_CLIENT_ID ?? '').trim())
+  return hasTwitchFollows()
 }
 
 export function loadManifestForTarget(target = resolveExtensionTarget()) {

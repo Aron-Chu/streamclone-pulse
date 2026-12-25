@@ -259,7 +259,7 @@ for (const surface of [
       const row = rows.nth(surface.row)
       await placeInPanel(body, row, at)
       expect(await body.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true)
-      const readoutHeight = async () => surface.twitchKind === 'live' ? (await box(root.locator('.pulse-now-island'))).height : 0
+      const readoutHeight = async () => surface.twitchKind === 'live' ? (await box(root.locator('.pulse-head'))).height : 0
       const initialReadoutHeight = await readoutHeight()
       const scrollTop = await body.evaluate(el => el.scrollTop)
       const rowTop = (await box(row)).y
@@ -271,7 +271,7 @@ for (const surface of [
       // The row stays put on every frame while the card opens above it.
       await expectRecordedDriftWithin(page, 1)
       expect(Math.abs((await box(row)).y - rowTop)).toBeLessThanOrEqual(1)
-      // The live readout drops its trend row on lock. Scroll by the net height change.
+      // Scroll by the net height change, in case the numbers over the live chart change height too.
       const [bodyBox, cardBox] = [await box(body), await box(card)]
       const netGrowth = cardBox.height + await readoutHeight() - initialReadoutHeight
       expect(Math.abs(await body.evaluate(el => el.scrollTop) - scrollTop - netGrowth)).toBeLessThanOrEqual(2)

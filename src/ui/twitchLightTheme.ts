@@ -20,7 +20,7 @@
  * darken until they keep 4.5:1 on #efeff1, Twitch's darkest light surface.
  */
 
-import { CHART_LANE, CHART_LIGHT_CHAT, CHART_SIGNAL } from './chartTheme.ts'
+import { CHART_LANE, CHART_LIGHT_CHAT, CHART_LINE, CHART_LINE_FILL, CHART_SIGNAL } from './chartTheme.ts'
 
 /** Panel host only: the tab strip host keeps its own hand-made light rules. */
 export const LIGHT_HOST = '#streamclone-pulse-root[data-twitch-theme=light]'
@@ -429,6 +429,11 @@ export const LIGHT_CHART_SVG: Record<string, string> = {
   [CHART_SIGNAL.chat]: CHART_LIGHT_CHAT,
   [CHART_LANE.chatTrend]: '#6d28d9',
   [CHART_SIGNAL.emotes]: '#047857',
+  [CHART_LINE.chat]: CHART_LIGHT_CHAT,
+  [CHART_LINE.emotes]: '#047857',
+  [CHART_LINE.viewers]: '#0e7490',
+  [CHART_LINE_FILL.chat]: CHART_LIGHT_CHAT,
+  [CHART_LINE_FILL.emotes]: '#047857',
   [CHART_SIGNAL.heat]: '#b45309',
   [CHART_SIGNAL.game]: '#c2410c',
   [CHART_SIGNAL.live]: '#15803d',

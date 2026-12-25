@@ -19,9 +19,10 @@ for (const surface of ['live', 'vod'] as const) {
     await waitForPulseRoot(page)
     const root = page.locator('#streamclone-pulse-root')
     const controls = root.locator('[data-chart-viewport-controls]').first()
-    const zoomIn = controls.getByRole('button', { name: 'Zoom in chart', exact: true })
-    const zoomOut = controls.getByRole('button', { name: 'Zoom out chart', exact: true })
-    const reset = controls.getByRole('button', { name: 'Reset chart view', exact: true })
+    // The recap keeps its own controls; the live chart's are the row under it.
+    const zoomIn = controls.getByRole('button', { name: surface === 'live' ? 'Zoom in' : 'Zoom in chart', exact: true })
+    const zoomOut = controls.getByRole('button', { name: surface === 'live' ? 'Zoom out' : 'Zoom out chart', exact: true })
+    const reset = controls.getByRole('button', { name: surface === 'live' ? 'Reset' : 'Reset chart view', exact: true })
     const slider = controls.getByRole('slider', { name: 'Chart zoom and position', exact: true })
     if (surface === 'vod') {
       // The VOD recap chart (RecapTimelineChart) keeps its resting rail; only the live O1 island dropped it.
@@ -58,22 +59,21 @@ for (const surface of ['live', 'vod'] as const) {
     await expect(slider).toBeVisible()
     const zoomedRail = await slider.boundingBox()
     await expect(zoomIn).toBeEnabled()
-    await expect(zoomIn).toHaveCSS('width', '24px')
-    await expect(zoomIn).toHaveCSS('height', '24px')
-    await expect(reset).toHaveCSS('width', '44px')
-    await expect(reset).toHaveCSS('height', '24px')
+    for (const button of [zoomIn, zoomOut, reset]) {
+      const size = (await button.boundingBox())!
+      expect(Math.min(size.width, size.height)).toBeGreaterThanOrEqual(24)
+    }
     await zoomIn.click()
     expect((await slider.boundingBox())!.width).toBeCloseTo(zoomedRail!.width, 2)
     await expect(zoomOut).toBeEnabled()
     await expect(reset).toBeEnabled()
-    await expect(controls.locator('[data-chart-visible-range]')).not.toHaveText('Full stream')
     expect(await controls.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
     await page.screenshot({ path: info.outputPath(`${surface}-zoomed.png`) })
     await zoomOut.click()
     await zoomIn.click()
     await reset.click()
-    // Back at the whole stream the rail leaves, and focus goes to the chart rather than the page.
+    // Back at the whole stream the ranges return, and focus goes to the one in use rather than the page.
     await expect(controls).toHaveCount(0)
-    await expect(scrubber).toBeFocused()
+    await expect(root.getByRole('group', { name: 'Time range' }).getByRole('button', { name: 'Full stream' })).toBeFocused()
   })
 }

@@ -140,14 +140,11 @@ describe('free glass on Dusk', () => {
     expect(entry).not.toMatch(/transform|translate/)
   })
 
-  it('matches the selected accent and uses Twitch purple by default', () => {
+  it('lights the Hub link in the header while it is pointed at or focused', () => {
     const css = shadowStyles.replace(/\s+/g, ' ')
-    const link = css.match(/\.pulse-chart-hub \{[^}]+\}/)?.[0]
-    expect(link).toContain('background: var(--pulse-user-accent, #7c3aed);')
-    expect(link).toContain('color: var(--pulse-user-on-accent, #fff);')
-    expect(link).toContain('min-height: 34px;')
-    expect(css).toContain(`.pulse-chart-hub::after { color: inherit;`)
-    expect(css).toContain(`.pulse-chart-hub:focus-visible { outline: 2px solid ${theme.accentSoft};`)
+    // The logo and name are the way to the Hub (24 Dec), lit while pointed at or focused.
+    expect(css).not.toContain('.pulse-chart-hub')
+    expect(css).toContain('.pulse-brand-link:is(:hover, :focus-visible) { background: rgb(139 92 246 / .24); }')
   })
 
   it('blurs the cards only over a wallpaper (passover ★G1), keeps the dark theme only, and goes solid with reduced transparency', () => {

@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { createPortal } from 'react-dom'
 import type { PanelArrangeProps, TopShelf } from '../shared/panelArrangeContract.ts'
 import type { PanelIsland, PanelLayout } from '../shared/storage.ts'
+import { FOLLOWS_BUILD } from '../shared/twitchFollows.ts'
 import { EASE_EXPO as EXPO, EASE_LAND as SETTLE, EASE_OUT as SOFT, easeExpo, tween } from './motion/curves.ts'
 import { prefersReducedMotion } from './motion/useReducedMotion.ts'
 import { EXIT_MS } from './useExitPresence.ts'
@@ -34,7 +35,7 @@ const UP = icon(<path d="M4 10l4-4 4 4" />)
 const DOWN = icon(<path d="M4 6l4 4 4-4" />)
 const RESET = icon(<path d="M3 8a5 5 0 1 0 1.5-3.5M3 2.5v2.5h2.5" />)
 /** ★P1: a card whose island isn't drawn gets a sketch of it, with this many parts (theme.ts .pulse-ar-sk). */
-const SKETCH: Partial<Record<PanelIsland, number>> = { usual: 2, range: 2, last: 2, rising: 3, calendar: 28 }
+const SKETCH: Partial<Record<PanelIsland, number>> = { follows: 5, usual: 2, range: 2, last: 2, rising: 3, calendar: 28 }
 
 function findIslands(workspace: Element | null): Map<PanelIsland, HTMLElement> {
   const found = new Map<PanelIsland, HTMLElement>()
@@ -530,7 +531,7 @@ export function PanelArrange({ shell, layout, retry, defaults, onLayout, onDone,
         if (to !== s0) tween(240, easeExpo, k => { body.scrollTop = s0 + (to - s0) * k })
       }
       change(addIsland(now.current.layout, id))
-      say(`${ISLAND_NAME[id]} added ${id === 'now' ? 'at the top' : `below ${ISLAND_NAME.chart}`}`)
+      say(`${ISLAND_NAME[id]} added ${id === 'follows' ? 'at the top' : `below ${ISLAND_NAME.chart}`}`)
     }, prefersReducedMotion() ? 0 : 160)
   }
 
@@ -615,6 +616,7 @@ export function PanelArrange({ shell, layout, retry, defaults, onLayout, onDone,
   }
 
   const cards = IDS
+    .filter(id => id !== 'follows' || FOLLOWS_BUILD)
     .filter(id => id !== 'last' || onBattery || !layout.removed.includes(id))
     .sort((a, b) => Number(!layout.removed.includes(a)) - Number(!layout.removed.includes(b)))
 

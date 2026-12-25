@@ -162,22 +162,14 @@ export const shadowStyles = `
   .placement-bottom.mode-expanded .pulse-workspace .pulse-section-card { padding-block: 8px !important; row-gap: 4px !important; }
   .placement-bottom.mode-expanded .pulse-section-card > div:has(+ [data-chart-status-lane]) { margin-bottom: 0 !important; }
   .placement-bottom.mode-expanded .pulse-section-card > div:has(> [data-chart-surface]) { margin-top: 0 !important; row-gap: 4px !important; }
-  /* Floating below the video the panel is wide and short: the Now island sits beside the
-     chart, its readings in one column, so the plot keeps its 160 px (LiveStatsBand wideDock). */
-  .placement-bottom.mode-expanded .pulse-workspace:not([data-arranged]) > .pulse-live-islands:has(> .pulse-now-island + .pulse-chart-island) { column-gap: 10px; display: grid; grid-template-columns: minmax(180px, 30%) minmax(0, 1fr); }
-  .placement-bottom.mode-expanded .pulse-workspace:not([data-arranged]) > .pulse-live-islands:has(> .pulse-now-island + .pulse-chart-island) > :not(.pulse-now-island, .pulse-chart-island) { grid-column: 1 / -1; }
-  .placement-bottom.mode-expanded .pulse-workspace:not([data-arranged]) > .pulse-live-islands:has(> .pulse-now-island + .pulse-chart-island) .pulse-metrics { grid-template-columns: minmax(0, 1fr); }
-  /* An arranged panel (W1) keeps the same row while its saved order still has Right now
-     straight before Stream activity (data-island-pair, from usePanelArrange): the islands
-     are the workspace's own items then, in their saved order, so the workspace is the grid. */
-  .placement-bottom.mode-expanded .pulse-workspace[data-arranged=""][data-island-pair] { align-content: start; column-gap: 10px; display: grid; grid-template-columns: minmax(180px, 30%) minmax(0, 1fr); }
-  .placement-bottom.mode-expanded .pulse-workspace[data-arranged=""][data-island-pair] > :not(.pulse-live-islands),
-  .placement-bottom.mode-expanded .pulse-workspace[data-arranged=""][data-island-pair] > .pulse-live-islands > :not(.pulse-now-island, .pulse-chart-island) { grid-column: 1 / -1; }
-  .placement-bottom.mode-expanded .pulse-workspace[data-arranged=""][data-island-pair] > .pulse-live-islands .pulse-metrics { grid-template-columns: minmax(0, 1fr); }
-  /* The Now island keeps its own height beside the chart, locked or not, so locking a
-     minute (its card opens under the chart) never changes it. */
-  .placement-bottom.mode-expanded .pulse-workspace:not([data-arranged]) > .pulse-live-islands > .pulse-now-island,
-  .placement-bottom.mode-expanded .pulse-workspace[data-arranged=""][data-island-pair] > .pulse-live-islands > .pulse-now-island { align-self: start; }
+  /* Floating below the video the panel is wide and short: the numbers stand in a column
+     beside the chart, so the plot keeps its 160 px (LiveStatsBand wideDock). */
+  .placement-bottom.mode-expanded .pulse-chart-card { min-height: 296px; padding-left: 206px; position: relative; }
+  .placement-bottom.mode-expanded .pulse-chart-card > .pulse-head { left: 0; position: absolute; top: 0; width: 190px; }
+  .placement-bottom.mode-expanded .pulse-head-nums { grid-auto-flow: row; }
+  /* The column is too narrow for the time and the buttons on one line, so the buttons go under it. */
+  .placement-bottom.mode-expanded .pulse-head-top { flex-wrap: wrap; row-gap: 4px; }
+  .placement-bottom.mode-expanded .pulse-head-top > .pulse-chart-actions { margin-left: 0; }
   /* Mini folds the floating panel up to where its top was (--pulse-fold-top, set on leaving
      for Mini; the panel's tallest top before that), never below the bottom of the window. */
   .mode-mini.placement-bottom {
@@ -717,7 +709,17 @@ export const shadowStyles = `
   }
   @keyframes pulse-mm-fade { from { opacity: 0; } }
   /* D1: the channel's name under the title, a quiet link to its page. */
-  .pulse-channel-link { color: ${theme.textSecondary}; font-weight: 600; text-decoration: none; text-underline-offset: 3px; }
+  /* Following sits above the chart: its card keeps one height from the first frame, so nothing below it moves. */
+  .pulse-workspace .pulse-follows-island { align-content: start; box-sizing: border-box; gap: 6px !important; min-height: 139px; }
+  /* The logo and the panel's name open the Hub (24 Dec). The link reaches into the row's left gutter, so its highlight holds the logo too. */
+  .pulse-brand-link { align-items: center; border-radius: 8px; color: inherit; display: inline-flex; gap: 5px; margin: -2px 0 -2px -30px; min-width: 0; padding: 2px 6px 2px 30px; text-decoration: none; transition: background 140ms ease-out; }
+  .pulse-brand-link > .pulse-mark { left: 0; }
+  .pulse-brand-link > svg { fill: none; flex: none; stroke: #a1a1b2; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.6; transition: transform 200ms var(--pulse-ease-out); }
+  .pulse-brand-link:is(:hover, :focus-visible) { background: rgb(139 92 246 / .24); }
+  .pulse-brand-link:focus-visible { outline-offset: -1px !important; }
+  .pulse-brand-link:is(:hover, :focus-visible) > svg { stroke: ${theme.accentSoft}; transform: translate(1px, -1px); }
+  @media (prefers-reduced-motion: reduce) { .pulse-brand-link, .pulse-brand-link > svg { transition: none; } }
+  .pulse-channel-link { color: ${theme.textSecondary}; font-weight: 600; padding-bottom: 9px; text-decoration: none; text-underline-offset: 3px; }
   .pulse-channel-link:hover { color: ${theme.textPrimary}; text-decoration: underline; }
   .pulse-chart-zoom-button {
     -webkit-tap-highlight-color: transparent;
@@ -1439,13 +1441,6 @@ export const shadowStyles = `
     background: rgb(16 14 24 / var(--pulse-frost, .74)) !important; border: 1px solid rgb(255 255 255 / .1) !important;
     box-shadow: inset 0 1px 0 rgb(255 255 255 / .09), 0 12px 26px -16px rgb(0 0 0 / .75);
   }
-  /* Lift the small stats copy and shade just its card. Keep stronger user and adaptive shades. */
-  @media (prefers-reduced-transparency: no-preference) {
-    :host(:not([data-twitch-theme="light"])) .pulse-personal-panel[data-glass="wallpaper"] .pulse-workspace .pulse-now-island {
-      --pulse-ink-9090a5: #dedee8; --pulse-ink-a1a1b2: #dedee8;
-      background-color: rgb(16 14 24 / max(.64, var(--pulse-frost, .74))) !important;
-    }
-  }
   /* Only a wallpaper needs a blur behind the cards. */
   :host(:not([data-twitch-theme="light"])) .pulse-personal-panel[data-glass="wallpaper"] .pulse-workspace :is(.pulse-section-card, .pulse-clips-section, .pulse-personal-banner, [data-pulse-first-run]) { -webkit-backdrop-filter: blur(18px) saturate(1.45); backdrop-filter: blur(18px) saturate(1.45); }
   /* Only the viewer's Glass choice uses this neutral light. Solid and custom wallpapers
@@ -1470,6 +1465,8 @@ export const shadowStyles = `
   }
   /* Over the wallpaper the small grey text lifts to the board's #b9b9c8, the grey the frost is worked out for (panelFrost.ts). */
   :host(:not([data-twitch-theme="light"])) .pulse-personal-panel[data-glass="wallpaper"] { --pulse-ink-9090a5: #b9b9c8; }
+  /* The small words over the chart lift further: they are 11px and sit on the picture's brightest part as often as not. */
+  :host(:not([data-twitch-theme="light"])) .pulse-personal-panel[data-glass="wallpaper"] .pulse-head { --pulse-ink-9090a5: #dedee8; --pulse-ink-a1a1b2: #dedee8; }
   /* The header's time line and its channel link lift the same way; nothing else in #a1a1b2 moves (Aron's ★A, 22 Dec). */
   :host(:not([data-twitch-theme="light"])) .pulse-personal-panel[data-glass="wallpaper"] .pulse-banner-copy > p { --pulse-ink-a1a1b2: #b9b9c8; }
   /* Steady: one shade per wallpaper, the chart island darker. Adapts sets each island's own value inline. */
@@ -1491,18 +1488,35 @@ export const shadowStyles = `
   .pulse-bar-moments { margin-right: auto; }
   .pulse-bar-moments[aria-pressed="true"] { background: rgba(139, 92, 246, 0.16); border-color: rgba(139, 92, 246, 0.45); color: ${theme.accentSoft}; }
   .pulse-bar-moments svg { height: 17px; width: 17px; }
-  /* Clip button board (10 Dec): Twitch's own Clip, pressed from the bar. With the Hub at the chart's foot (1c-E) it carries its word. */
+  /* Clip button board (10 Dec): Twitch's own Clip, pressed from the bar. Without the Hub button beside it, it carries its word. */
   .pulse-bar-clip::before { background: currentColor; content: ""; flex: none; height: 17px; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2.2' y='6.6' width='11.6' height='7.2' rx='1.5'/%3E%3Cpath d='M2.2 6.6 13.3 3.7l-.6-2.1L1.6 4.5zM5.2 3.6l1.1 1.9M8.6 2.7l1.1 1.9'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2.2' y='6.6' width='11.6' height='7.2' rx='1.5'/%3E%3Cpath d='M2.2 6.6 13.3 3.7l-.6-2.1L1.6 4.5zM5.2 3.6l1.1 1.9M8.6 2.7l1.1 1.9'/%3E%3C/svg%3E") center / contain no-repeat; width: 17px; }
-  .pulse-action-bar > .pulse-bar-clip { font-size: 13px; font-weight: 600; gap: 7px; padding: 0 12px; width: auto; }
+  .pulse-clip-wrap { display: flex; position: relative; }
+  .pulse-clip-wrap > .pulse-bar-clip { font-size: 13px; font-weight: 600; gap: 7px; padding: 0 12px; width: auto; }
   /* Beside the Hub button, and at the narrowest sidebars, it is the icon alone; its name stays "Clip the last moment on Twitch". */
-  .pulse-action-bar > .pulse-bar-clip:has(+ .pulse-analytics-hub-cta) { padding: 0; width: var(--pulse-btn-h); }
-  .pulse-bar-clip:has(+ .pulse-analytics-hub-cta) > span { display: none; }
+  .pulse-clip-wrap:has(+ .pulse-analytics-hub-cta) > .pulse-bar-clip { padding: 0; width: var(--pulse-btn-h); }
+  .pulse-clip-wrap:has(+ .pulse-analytics-hub-cta) > .pulse-bar-clip > span { display: none; }
   @container (max-width: 282px) {
-    .pulse-action-bar > .pulse-bar-clip { padding: 0; width: var(--pulse-btn-h); }
+    .pulse-clip-wrap > .pulse-bar-clip { padding: 0; width: var(--pulse-btn-h); }
     .pulse-bar-clip > span { display: none; }
   }
-  /* Its one line, just above the bar, in the minute card's note style (3A). */
-  .pulse-clip-note { animation: pulse-clip-note-in 160ms ease-out; background: #0b0b0f; bottom: 100%; box-sizing: border-box; color: #a1a1b2; font-size: 11px; font-weight: 600; height: 24px; left: 0; line-height: 24px; margin: 0; overflow: hidden; padding: 0 12px; position: absolute; right: 0; text-overflow: ellipsis; white-space: nowrap; }
+  /* Momentsnip above Clip (24 Dec): its own logo hops up once, and again when the link itself is pointed at. The padding keeps the pointer's way to it unbroken. */
+  .pulse-snip { align-items: center; animation: pulse-clip-note-in 160ms ease-out; background: #1c1a24; border: 1px solid rgb(255 255 255 / .14); border-radius: 12px; bottom: calc(100% + 8px); box-shadow: 0 10px 24px -10px rgb(0 0 0 / .8); color: #a1a1b2; display: flex; font-size: 11.5px; gap: 10px; line-height: 15px; padding: 8px 14px 8px 8px; position: absolute; right: 0; text-decoration: none; white-space: nowrap; z-index: 4; }
+  /* Passing over Clip does not raise it; the keyboard gets it at once. */
+  .pulse-clip-wrap:not(:focus-within) > .pulse-snip, .pulse-clip-wrap:not(:focus-within) > .pulse-snip > i { animation-delay: 300ms; animation-fill-mode: both; }
+  .pulse-snip:hover > i { animation-delay: 0s !important; }
+  .pulse-snip b::after { color: #a1a1b2; content: " ↗"; content: " ↗" / ""; font-weight: 600; }
+  .pulse-snip::after { content: ""; height: 10px; inset: 100% 0 auto; position: absolute; }
+  .pulse-action-bar:has(.pulse-clip-note:not(:empty)) .pulse-snip { bottom: calc(100% + 48px); }
+  .pulse-action-bar:has(.pulse-clip-note:not(:empty)) .pulse-snip::after { height: 50px; }
+  .pulse-snip b { color: #fafafc; display: block; font-size: 13px; font-weight: 700; line-height: 17px; }
+  .pulse-snip:is(:hover, :focus-visible) { background: #262331; }
+  .pulse-snip i { animation: pulse-snip-hop 520ms var(--pulse-ease-expo) both; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'%3E%3Crect width='96' height='96' rx='21' fill='%23FF895E'/%3E%3Cpath transform='translate(9 9) scale(.8125)' fill='%23241C21' fill-rule='evenodd' d='M13 34L3 17Q0 7 12 10L38 19L55 6Q63 1 65 12L66 22Q90 24 93 45Q98 68 72 74L74 82Q75 91 62 87L46 78L34 78L21 89Q11 96 12 84L14 73Q2 68 3 54Q3 42 13 34ZM44 44a5 5 0 0 1 10 0v7a5 5 0 0 1-10 0z M64 44a5 5 0 0 1 10 0v7a5 5 0 0 1-10 0z'/%3E%3C/svg%3E") center / contain no-repeat; flex: none; height: 34px; transform-origin: 50% 100%; width: 34px; }
+  .pulse-snip:hover i { animation-name: pulse-snip-again; }
+  @keyframes pulse-snip-hop { 0% { opacity: 0; transform: translateY(18px) scale(.7, .8); } 45% { opacity: 1; transform: translateY(-5px) rotate(-9deg) scale(1.03, 1.06); } 72% { transform: rotate(5deg) scale(1.04, .95); } 100% { transform: none; } }
+  @keyframes pulse-snip-again { 0%, 100% { transform: none; } 35% { transform: translateY(-4px) rotate(-10deg); } 70% { transform: rotate(6deg); } }
+  @media (prefers-reduced-motion: reduce) { .pulse-snip, .pulse-snip i, .pulse-snip:hover i { animation: none; } }
+  /* Its line, two at most in a narrow panel, just above the bar, in the minute card's note style (3A). */
+  .pulse-clip-note { animation: pulse-clip-note-in 160ms ease-out; background: #0b0b0f; bottom: 100%; box-sizing: border-box; color: #a1a1b2; font-size: 11px; font-weight: 600; left: 0; line-height: 14px; margin: 0; padding: 5px 12px; position: absolute; right: 0; text-wrap: pretty; }
   .pulse-clip-note.pulse-note-warn { color: #fdba74; }
   .pulse-clip-note:empty { display: none; }
   @keyframes pulse-clip-note-in { from { opacity: 0; } }
@@ -1526,8 +1540,8 @@ export const shadowStyles = `
   .pulse-workspace .pulse-ar-press { scale: .985; transition: scale 450ms var(--pulse-ease-out); }
   /* Edit mode: the islands shrink a little, can be picked up anywhere, and show their controls. */
   .pulse-workspace[data-arranged="edit"] { padding-bottom: 44px; position: relative; -webkit-user-select: none; user-select: none; }
-  .pulse-workspace[data-arranged="edit"] :is(.pulse-now-island, .pulse-chart-island, .pulse-moments-island, .pulse-clips-section, .pulse-past-island, .pulse-x-island) { cursor: grab; position: relative; scale: .965; touch-action: none; transition: scale 220ms var(--pulse-ease-expo); }
-  .pulse-workspace[data-arranged="edit"] :is(.pulse-now-island, .pulse-chart-island, .pulse-moments-island, .pulse-clips-section, .pulse-past-island, .pulse-x-island) [data-pulse-section-heading] { padding-right: 58px; }
+  .pulse-workspace[data-arranged="edit"] :is(.pulse-chart-island, .pulse-moments-island, .pulse-clips-section, .pulse-past-island, .pulse-x-island) { cursor: grab; position: relative; scale: .965; touch-action: none; transition: scale 220ms var(--pulse-ease-expo); }
+  .pulse-workspace[data-arranged="edit"] :is(.pulse-chart-island, .pulse-moments-island, .pulse-clips-section, .pulse-past-island, .pulse-x-island) [data-pulse-section-heading] { padding-right: 58px; }
   /* As on the board: the arrows take the top right, so the chart's Spikes and Expand and the My Moments link step aside while islands are inert. */
   .pulse-workspace[data-arranged="edit"] .pulse-chart-island [data-chart-toolbar] { padding-right: 60px; }
   .pulse-workspace[data-arranged="edit"] :is(.pulse-chart-island .pulse-chart-actions, .pulse-moments-island .pulse-my-moments-link, .pulse-clips-section .pulse-clips-controls) { display: none; }
@@ -1582,6 +1596,8 @@ export const shadowStyles = `
   .pulse-ar-sk i { display: block; }
   /* Round 2 (11 Dec): Versus usual's two bars with the usual's tick, Chat range's histogram with this minute's line,
      Rising emotes' rows with a spark and a green gain. */
+  .pulse-ar-sk[data-k="follows"] { gap: 8px; grid-template-columns: repeat(5, 22px); place-content: center; }
+  .pulse-ar-sk[data-k="follows"] i { background: rgb(255 255 255 / .16); border-radius: 50%; height: 22px; }
   .pulse-ar-sk[data-k="usual"] { gap: 16px; padding: 8px 20px; }
   .pulse-ar-sk[data-k="usual"] i { --c: #22d3ee; --p: 69%; background: linear-gradient(var(--c) 0 0) 0 / var(--p) 100% no-repeat, #1b1b24; border-radius: 4px; height: 8px; position: relative; }
   .pulse-ar-sk[data-k="usual"] i + i { --c: #a78bfa; --p: 35%; }
@@ -1602,7 +1618,7 @@ export const shadowStyles = `
   .pulse-ar-tag { border: 1px solid rgb(255 255 255 / .16); border-radius: 999px; color: ${theme.textMuted}; font-size: 10.5px; font-weight: 600; justify-self: start; padding: 1px 7px; }
   @keyframes pulse-ar-fade { from { opacity: 0; } }
   @media (prefers-reduced-motion: reduce) {
-    .pulse-workspace .pulse-ar-press, .pulse-workspace[data-arranged="edit"] :is(.pulse-now-island, .pulse-chart-island, .pulse-moments-island, .pulse-clips-section, .pulse-past-island, .pulse-x-island), .pulse-ar-pill { transition: none !important; }
+    .pulse-workspace .pulse-ar-press, .pulse-workspace[data-arranged="edit"] :is(.pulse-chart-island, .pulse-moments-island, .pulse-clips-section, .pulse-past-island, .pulse-x-island), .pulse-ar-pill { transition: none !important; }
     .pulse-workspace .pulse-ar-press, .pulse-workspace .pulse-ar-ghost { scale: none !important; }
     .pulse-ar-rm, .pulse-ar-scrim { animation: none !important; }
   }
@@ -1709,7 +1725,8 @@ export const shadowStyles = `
     .pulse-quiet-btn.pulse-sup-chip { top: 34px; }
     .pulse-personal-banner:has(> .pulse-sup-chip) .pulse-banner-copy.pulse-header-main-sidebar > :first-child { padding-right: 0; }
     .pulse-banner-copy.pulse-header-main-sidebar h2 { flex-basis: 100%; }
-    .pulse-banner-copy.pulse-header-main-sidebar h2 + span { margin-left: -24px; }
+    .pulse-banner-copy.pulse-header-main-sidebar .pulse-brand-link { flex: 0 0 calc(100% + 30px); }
+    .pulse-banner-copy.pulse-header-main-sidebar :is(h2, .pulse-brand-link) + span { margin-left: -24px; }
   }
   @container (max-width: 220px) {
     .pulse-top-two .pulse-top-half { gap: 3px; padding: 0 5px; }

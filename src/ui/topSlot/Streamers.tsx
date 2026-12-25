@@ -12,6 +12,7 @@ import {
 } from '../../shared/yourStreamers.ts'
 import { gameOf } from './topMoreModel.ts'
 import { ago, streamLength } from './topSlotModel.ts'
+import { usePoll, useSeen } from './pollWhileSeen.ts'
 
 /**
  * Across Twitch (★T1): who else is live, in the top slot, as three tabs.
@@ -20,9 +21,6 @@ import { ago, streamLength } from './topSlotModel.ts'
  * tab on show is mounted, so only it asks the worker, and only while the
  * widget is on screen and the tab is in front.
  */
-
-/** How often a tab asks while it is on screen and the tab is in front. The worker keeps each feed for a while. */
-const POLL_MS = 60_000
 
 /**
  * The worker's answer: `live` is null when who is live could not be checked. `here`: the display name of `of`,
@@ -39,52 +37,6 @@ const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFra
 const figure = (n: number): string => (n >= 10_000 ? compact.format(n) : n.toLocaleString('en-US'))
 /** The list from storage, keeping the old array when nothing changed so nothing asks twice. */
 const same = (a: string[] | null, b: string[]): string[] => (a && a.join() === b.join() ? a : b)
-
-/** True while any of `refs` is on screen. */
-function useSeen(refs: ReadonlyArray<RefObject<HTMLElement | null>>, again: unknown): boolean {
-  const [seen, setSeen] = useState(false)
-  useEffect(() => {
-    const els = refs.map(ref => ref.current).filter((el): el is HTMLElement => !!el)
-    if (!els.length || typeof IntersectionObserver !== 'function') return setSeen(true)
-    const shown = new Set<Element>()
-    const watch = new IntersectionObserver(entries => {
-      for (const entry of entries) {
-        if (entry.isIntersecting) shown.add(entry.target)
-        else shown.delete(entry.target)
-      }
-      setSeen(shown.size > 0)
-    })
-    for (const el of els) watch.observe(el)
-    return () => watch.disconnect()
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the refs are stable; `again` says when their elements change
-  }, [again])
-  return seen
-}
-
-/** Runs `ask` at once, then every minute while the tab is in front, and at once again when the tab comes back. */
-function usePoll(on: boolean, ask: (live: () => boolean) => void, deps: readonly unknown[]): void {
-  useEffect(() => {
-    if (!on) return
-    let alive = true
-    let timer = 0
-    const live = (): boolean => alive
-    const run = (): void => {
-      clearTimeout(timer)
-      if (document.hidden) return
-      ask(live)
-      timer = window.setTimeout(run, POLL_MS)
-    }
-    const back = (): void => { if (!document.hidden) run() }
-    run()
-    document.addEventListener('visibilitychange', back)
-    return () => {
-      alive = false
-      clearTimeout(timer)
-      document.removeEventListener('visibilitychange', back)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `deps` lists what `ask` reads
-  }, [on, ...deps])
-}
 
 /** One live channel: its letter, its name (a link to it), a line under it, and a figure. */
 function Row({ login, name, sub, value, unit, editing }: { login: string; name: string; sub?: string; value: number; unit: string; editing: boolean }) {

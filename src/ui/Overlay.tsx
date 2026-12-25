@@ -35,10 +35,10 @@ import { usePanelWallpaper } from './PulseWallpaper.tsx'
 import { usePanelFrost } from './panelFrost.ts'
 import { useIslandsRise, useWallpaperDepth } from './motion/panelMotion.ts'
 import { revealCardBelow, useKeepPressedInPlace } from './keepPressedInPlace.ts'
-import { PulseActionBar } from './PulseActionBar.tsx'
+import { PulseActionBar, pulseHubHref } from './PulseActionBar.tsx'
 import { usePanelArrange } from './usePanelArrange.tsx'
 import { useClipPress } from './useClipPress.ts'
-import { PanelIslands } from './PanelIslands.tsx'
+import { FOLLOWS_ISLAND, PanelIslands } from './PanelIslands.tsx'
 import { useUsualViewers } from './usualViewers.ts'
 import { EXITING, EXIT_MS, useExitPresence } from './useExitPresence.ts'
 import { prefersReducedMotion } from './motion/useReducedMotion.ts'
@@ -1076,7 +1076,7 @@ function OverlayMain({
   // A replay of a stream that is still live shows the live chart: its minute card opens under it.
   const liveChartShown = canRenderPayload && pulseSupported && pulseLiveAccess.state === 'full_live' && Boolean(panelSections?.showLiveStatsBand)
   // Clip button board (10 Dec): the bar presses Twitch's own Clip control. Off only when a read
-  // already says this channel is offline (2D); with the live chart up, its foot carries the Hub (1c-E).
+  // already says this channel is offline (2D); with the live chart up, the panel's name in the header is its way to the Hub.
   const clip = useClipPress()
   const clipOff = context.kind === 'channel' && payload != null && !uiIsLive
   const hubInChart = liveChartShown && Boolean(displayPayload)
@@ -2319,7 +2319,6 @@ function OverlayMain({
               : 'pulse-workspace pulse-panel-view-stack'
           }
           data-arranged={arrange.attr}
-          data-island-pair={arrange.pair ? '' : undefined}
         >
         {arrange.css ? <style>{arrange.css}</style> : null}
       <MomentBookmarksProvider
@@ -2339,6 +2338,7 @@ function OverlayMain({
       >
       <div className="pulse-sky" data-sky={sky}>
       <StreamPulseHeader
+        hubHref={pulseHubHref(backendUrl)}
         personalTitle={banner.value.title}
         // A member can keep a style for one channel; an unresolved VOD placeholder is not a channel.
         banner={channelBanner(banner.value, banner.channels, login.startsWith('__vod__:') ? undefined : login)}
@@ -2466,11 +2466,11 @@ function OverlayMain({
         <>
           {displayPayload && (panelSections?.showLiveStatsBand || panelSections?.showMostReacted || panelSections?.showWarming) ? (
             <div className="pulse-live-islands">
+              {arrange.follows ? <PanelIslands shown={FOLLOWS_ISLAND} payload={displayPayload} backendUrl={backendUrl} onHide={arrange.hideFollows} /> : null}
               {panelSections?.showLiveStatsBand ? (
                 <LiveStatsBand
                   payload={displayPayload}
                   backendUrl={backendUrl}
-                  hubRow={hubInChart}
                   sidebarFill={sidebarSnapped}
                   compact={metricsCompact && !sidebarSnapped}
                   wideDock={resolvedPlacement === 'bottom'}
@@ -2723,6 +2723,7 @@ function StreamPulseHeader({
   replayLead,
   recapLead,
   channel,
+  hubHref,
   isLive,
   surfaceState,
   pulseLiveAccess,
@@ -2758,6 +2759,8 @@ function StreamPulseHeader({
   recapLead?: string
   /** The channel's name and its streampulse.stream page, first on the line under the title. */
   channel?: { name: string; href: string }
+  /** The logo and the panel's name open the Hub. */
+  hubHref: string
   isLive: boolean
   surfaceState: PulsePanelSurfaceState
   pulseLiveAccess: import('./resolvePulseLiveAccess.ts').PulseLiveAccessState
@@ -2820,6 +2823,7 @@ function StreamPulseHeader({
           statusTone={hostedBackend ? (replayLead != null || surfaceState === 'offline_recap' ? 'replay' : isLive && surfaceState !== 'error' && surfaceState !== 'loading' ? 'live' : 'idle') : 'local'}
           lead={replayLead || recapLead || liveLead}
           channel={channel}
+          hubHref={hubHref}
         />
       </div>
       <div className={sidebarFill ? 'pulse-header-actions-sidebar' : 'pulse-header-actions'} style={hostedBackend && hideUtilityActions ? { display: 'none' } : undefined}>
@@ -3053,7 +3057,7 @@ function StreamClipCarousel({ clips, backendUrl, state, onRetry, onSelect }: { c
     </div>
     {!validClips.length && <p role="status" className="pulse-state-text">{t(state === 'loading' ? 'Loading stream clips...' : state === 'error' ? 'Clips could not be loaded. Try refreshing.' : 'No clips available for this stream yet.')}</p>}
     {state === 'error' ? <FeedbackButton area="clips" /> : null}
-    <div ref={rail} className="pulse-clips-rail" tabIndex={validClips.length ? 0 : -1} aria-label="Stream clips carousel" onScroll={updatePosition}
+    <div ref={rail} className="pulse-clips-rail" role="group" tabIndex={validClips.length ? 0 : -1} aria-label="Stream clips carousel" onScroll={updatePosition}
       onKeyDown={event => { if (event.target === event.currentTarget && ['ArrowLeft', 'ArrowRight'].includes(event.key)) { event.preventDefault(); move(event.key === 'ArrowLeft' ? -1 : 1) } }}>
       {validClips.map(clip => <div key={clip.id}><ClipSpikeCard clip={clip} backendUrl={backendUrl} onSelect={onSelect} /></div>)}
     </div>

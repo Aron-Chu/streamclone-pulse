@@ -257,16 +257,20 @@ describe('LiveStatsBand activation-scoped Full (B1)', () => {
     })
   }
 
+  // The ranges and the zoom bar share one row (24 Dec): Done puts the ranges back.
+  const RANGES = ['Last 15 minutes', 'Last 30 minutes', 'Last hour', 'Last 2 hours', 'Last 4 hours', 'Full stream']
+  const zoomDone = () => container.querySelector<HTMLButtonElement>('.pulse-dock-zoom > button:last-child')
+  const rangeButton = (label: string) => container.querySelector<HTMLButtonElement>(`.pulse-dock-ranges [aria-label="${label}"]`)
+  const pickedRange = () => container.querySelector('.pulse-dock-ranges [aria-pressed="true"]')?.getAttribute('aria-label')
+
   async function selectRange(label: string) {
-    const trigger = container.querySelector<HTMLButtonElement>('[aria-label="Chart time range"]')!
-    vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 100, 120, 24))
-    expect(trigger.disabled).toBe(false)
-    await act(async () => trigger.click())
-    const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')]
-      .find(element => element.textContent?.includes(label))!
-    expect(option).toBeDefined()
-    await act(async () => option.click())
-    expect(trigger.textContent).toContain(label)
+    expect(RANGES).toContain(label)
+    if (zoomDone()) await act(async () => zoomDone()!.click())
+    const button = rangeButton(label)!
+    expect(button).not.toBeNull()
+    expect(button.disabled).toBe(false)
+    await act(async () => button.click())
+    expect(pickedRange()).toBe(label)
   }
 
   function viewport() {
@@ -277,67 +281,67 @@ describe('LiveStatsBand activation-scoped Full (B1)', () => {
     }
   }
 
-  // The zoom rail folds shut over 200 ms and keeps its last look on screen
-  // while it closes (inert). Only the controls outside that fold are live.
-  function live<T extends Element = Element>(selector: string): T | null {
-    return [...container.querySelectorAll<T>(selector)].find(el => !el.closest('[inert]')) ?? null
-  }
+  const zoomButton = (label: string) => container.querySelector<HTMLButtonElement>(`.pulse-dock-zoom [aria-label="${label}"]`)
 
   async function revealZoomControls() {
-    if (!live('[aria-label="Zoom in chart"]')) {
-      // At the whole available range there is no resting rail (O1); the
-      // chart's own + key zooms in, and the rail and its buttons come back.
-      const rail = live<HTMLElement>('[role="slider"]')
-      const target = rail ?? container.querySelector<HTMLElement>('[data-chart-scrubber]')
-      expect(target).not.toBeNull()
-      await act(async () => { target!.dispatchEvent(new KeyboardEvent('keydown', { key: rail ? '[' : '+', bubbles: true })) })
-    }
+    // At rest the row holds the ranges; the chart's own + key zooms in and the zoom bar takes the row.
+    if (zoomButton('Zoom in')) return
+    const target = container.querySelector<HTMLElement>('[data-chart-scrubber]')
+    expect(target).not.toBeNull()
+    await act(async () => { target!.dispatchEvent(new KeyboardEvent('keydown', { key: '+', bubbles: true })) })
   }
 
-  it('every preset controls the actual span and reselecting it resets a zoom', async () => {
+  it('every preset controls the actual span and Reset undoes a zoom', async () => {
     const payload = makeFullPayload(makePayload({ currentOffsetSeconds: 18000 }))
     renderBand({ payload })
     await flushMicrotasks()
     for (const [label, seconds] of [
-      ['15 min', 900], ['30 min', 1800], ['1 hour', 3600],
-      ['2 hours', 7200], ['4 hours', 14400], ['Full stream', 18000],
-      ['1 hour', 3600], ['Full stream', 18000],
+      ['Last 15 minutes', 900], ['Last 30 minutes', 1800], ['Last hour', 3600],
+      ['Last 2 hours', 7200], ['Last 4 hours', 14400], ['Full stream', 18000],
+      ['Last hour', 3600], ['Full stream', 18000],
     ] as const) {
       await selectRange(label)
       const selected = viewport()
       expect(selected.end - selected.start).toBe(seconds)
       expect(selected.end).toBe(18000)
       await revealZoomControls()
-      const zoom = live<HTMLButtonElement>('[aria-label="Zoom in chart"]')!
+      const zoom = zoomButton('Zoom in')!
       await act(async () => zoom.click())
       expect(viewport().end - viewport().start).toBeLessThan(seconds)
-      await selectRange(label)
+      expect(container.querySelector('.pulse-dock-ranges')).toBeNull()
+      expect(zoomDone()!.textContent).toBe('Reset')
+      await act(async () => zoomDone()!.click())
       expect(viewport()).toEqual(selected)
+      expect(pickedRange()).toBe(label)
     }
   })
 
-  it.each([120, 600, 21600])('all range presets keep zoom/reset inside a %s-second stream', async duration => {
+  it.each([120, 600, 21600])('offers only ranges shorter than a %s-second stream, and each keeps zoom/reset inside it', async duration => {
     const payload = makeFullPayload(makePayload({ currentOffsetSeconds: duration }))
     renderBand({ payload })
     await flushMicrotasks()
     for (const [label, seconds] of [
-      ['15 min', 900], ['30 min', 1800], ['1 hour', 3600],
-      ['2 hours', 7200], ['4 hours', 14400], ['Full stream', duration],
+      ['Last 15 minutes', 900], ['Last 30 minutes', 1800], ['Last hour', 3600],
+      ['Last 2 hours', 7200], ['Last 4 hours', 14400], ['Full stream', duration],
     ] as const) {
+      if (label !== 'Full stream' && seconds >= duration) {
+        // It would show the same chart as All.
+        if (zoomDone()) await act(async () => zoomDone()!.click())
+        expect(rangeButton(label)).toBeNull()
+        continue
+      }
       await selectRange(label)
       const span = Math.min(seconds, duration)
       expect(viewport()).toEqual({ start: duration - span, end: duration })
       if (duration <= 300) {
-        expect(live('[aria-label="Zoom in chart"]')).toBeNull()
-        // Every preset shows the whole short stream, and O1 has no resting rail there.
+        expect(zoomButton('Zoom in')).toBeNull()
         expect(container.querySelector('[role="slider"]')).toBeNull()
         continue
       }
       await revealZoomControls()
       const beforeZoom = viewport()
-      const zoomIn = live<HTMLButtonElement>('[aria-label="Zoom in chart"]')!
-      const zoomOut = live<HTMLButtonElement>('[aria-label="Zoom out chart"]')!
-      const reset = live<HTMLButtonElement>('[aria-label="Reset chart view"]')!
+      const zoomIn = zoomButton('Zoom in')!
+      const zoomOut = zoomButton('Zoom out')!
       expect(zoomIn.disabled).toBe(duration <= 300)
       expect(zoomOut.disabled).toBe(beforeZoom.end - beforeZoom.start >= span)
       if (!zoomIn.disabled) {
@@ -348,7 +352,7 @@ describe('LiveStatsBand activation-scoped Full (B1)', () => {
         expect(zoomed.end).toBeLessThanOrEqual(duration)
         await act(async () => zoomOut.click())
         expect(viewport().end - viewport().start).toBeCloseTo(beforeZoom.end - beforeZoom.start)
-        await act(async () => reset.click())
+        await act(async () => zoomDone()!.click())
         expect(viewport()).toEqual({ start: duration - span, end: duration })
       }
     }
@@ -363,11 +367,11 @@ describe('LiveStatsBand activation-scoped Full (B1)', () => {
     await flushMicrotasks()
     expect(onRequestFullTimeline).toHaveBeenCalledTimes(1)
 
-    for (const label of ['15 min', '30 min', '1 hour', '2 hours', '4 hours', 'Full stream', '1 hour']) {
+    for (const label of ['Last 15 minutes', 'Last 30 minutes', 'Last hour', 'Last 2 hours', 'Last 4 hours', 'Full stream', 'Last hour']) {
       await selectRange(label)
     }
     await revealZoomControls()
-    const zoom = live<HTMLButtonElement>('[aria-label="Zoom in chart"]')!
+    const zoom = zoomButton('Zoom in')!
     expect(zoom.disabled).toBe(false)
     await act(async () => zoom.click())
     const chosenViewport = viewport()
@@ -388,7 +392,7 @@ describe('LiveStatsBand activation-scoped Full (B1)', () => {
     await flushMicrotasks()
     const fullViewport = viewport()
     expect(fullViewport.start).toBe(0)
-    for (const label of ['15 min', '30 min', '1 hour', '2 hours', '4 hours']) {
+    for (const label of ['Last 15 minutes', 'Last 30 minutes', 'Last hour', 'Last 2 hours', 'Last 4 hours']) {
       await selectRange(label)
       expect(viewport().start).toBeGreaterThanOrEqual(14400)
       await selectRange('Full stream')
@@ -406,7 +410,7 @@ describe('LiveStatsBand activation-scoped Full (B1)', () => {
     })
     await flushMicrotasks()
     await revealZoomControls()
-    const zoom = live<HTMLButtonElement>('[aria-label="Zoom in chart"]')!
+    const zoom = zoomButton('Zoom in')!
     expect(zoom.disabled).toBe(false)
     await act(async () => zoom.click())
     const chosenViewport = viewport()
@@ -435,7 +439,7 @@ describe('LiveStatsBand activation-scoped Full (B1)', () => {
     await flushMicrotasks()
     expect(onRequestFullTimeline).toHaveBeenCalledTimes(1)
 
-    await selectRange('30 min')
+    await selectRange('Last 30 minutes')
     await selectRange('Full stream')
     await flushMicrotasks()
     expect(onRequestFullTimeline).toHaveBeenCalledTimes(1)
@@ -452,13 +456,13 @@ describe('LiveStatsBand activation-scoped Full (B1)', () => {
     renderBand({ payload: payloadA, onRequestFullTimeline })
     await flushMicrotasks()
     expect(onRequestFullTimeline).toHaveBeenCalledTimes(1)
-    await selectRange('30 min')
+    await selectRange('Last 30 minutes')
 
     const payloadB = makePayload({ login: 'streamer_b', streamId: 'stream-b' })
     rerenderBand({ payload: payloadB, onRequestFullTimeline })
     await flushMicrotasks()
     expect(onRequestFullTimeline).toHaveBeenCalledTimes(2)
-    expect(container.querySelector('[aria-label="Chart time range"]')?.textContent).toContain('Full stream')
+    expect(pickedRange()).toBe('Full stream')
   })
 
   it.each(['15m', '30m', '60m', '2h', '4h', 'full'] as const)(
@@ -472,7 +476,7 @@ describe('LiveStatsBand activation-scoped Full (B1)', () => {
 
     expect(onRequestFullTimeline).toHaveBeenCalledTimes(1)
     expect(getDefaultChartWindow).not.toHaveBeenCalled()
-    expect(container.querySelector('[aria-label="Chart time range"]')?.textContent).toContain('Full stream')
+    expect(pickedRange()).toBe('Full stream')
     expect(container.querySelector('[data-chart-point-count]')?.getAttribute('data-chart-point-count'))
       .toBe(String(payload.rollups?.length ?? 0))
   })
@@ -541,11 +545,11 @@ describe('LiveStatsBand activation-scoped Full (B1)', () => {
 
   it('range browsing does not persist a startup preference', async () => {
     vi.mocked(getDefaultChartWindow).mockResolvedValue('60m')
-    renderBand({ payload: makePayload({ currentOffsetSeconds: 1800 }) })
+    renderBand({ payload: makePayload({ currentOffsetSeconds: 7200 }) })
     await flushMicrotasks()
 
-    await selectRange('15 min')
-    await selectRange('1 hour')
+    await selectRange('Last 15 minutes')
+    await selectRange('Last hour')
     await selectRange('Full stream')
     await flushMicrotasks()
 
@@ -594,15 +598,15 @@ describe('LiveStatsBand activation-scoped Full (B1)', () => {
     const payload = makeFullPayload(makePayload({ streamId: '', vodId: 'vod-a', currentOffsetSeconds: 18000 }))
     renderBand({ payload })
     await flushMicrotasks()
-    await selectRange('30 min')
+    await selectRange('Last 30 minutes')
     rerenderBand({ payload: { ...payload, currentOffsetSeconds: 18060 } })
     await flushMicrotasks()
-    expect(container.querySelector('[aria-label="Chart time range"]')?.textContent).toContain('30 min')
+    expect(pickedRange()).toBe('Last 30 minutes')
     expect(viewport().end - viewport().start).toBe(1800)
 
     rerenderBand({ payload: makeFullPayload({ ...payload, vodId: 'vod-b', currentOffsetSeconds: 21600 }) })
     await flushMicrotasks()
-    expect(container.querySelector('[aria-label="Chart time range"]')?.textContent).toContain('Full stream')
+    expect(pickedRange()).toBe('Full stream')
     expect(viewport()).toEqual({ start: 0, end: 21600 })
   })
 })

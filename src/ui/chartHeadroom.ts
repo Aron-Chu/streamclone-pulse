@@ -12,8 +12,8 @@ import { prefersReducedMotion } from './motion/useReducedMotion.ts'
  */
 const HEADROOM_MS = 240
 const SLIDE_MS = 240
-/** What moves with the data when a minute lands: the lines and the bars. */
-const SLIDE = '[data-chart-viewer-line],[data-chart-signal-group],path[data-chart-path-state]'
+/** What moves with the data when a minute lands: the lines, their live ends and the bars. */
+const SLIDE = '[data-chart-live-end],[data-chart-viewer-line],[data-chart-signal-group],path[data-chart-path-state]'
 
 /** `max` with about 10% headroom, rounded up to a step that suits its size. */
 export function headroomTop(max: number): number {

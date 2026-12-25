@@ -23,15 +23,21 @@ const loadIslands = hostedChunkLoader(
   },
 )
 
-/** The Add sheet's extras (★I2-I6) on the live panel. Nothing loads or draws until one is on. */
+export const FOLLOWS_ISLAND = ['follows'] as const
+
+/**
+ * Following, or the Add sheet's extras (★I2-I6), on the live panel. Nothing loads or draws until
+ * one is on. Following sits above the chart, so its place is held while the script loads.
+ */
 export function PanelIslands(props: IslandsProps) {
-  const [View, setView] = useState<IslandsView | null>(null)
+  const [View, setView] = useState<IslandsView | null>()
   const wanted = props.shown.length > 0
   useEffect(() => {
     if (!wanted || View) return
     let current = true
-    void loadIslands().then(view => { if (current && view) setView(() => view) })
+    void loadIslands().then(view => { if (current) setView(() => view ?? null) })
     return () => { current = false }
   }, [wanted, View])
+  if (View === undefined && props.onHide) return <div className="pulse-section-card pulse-follows-island" />
   return wanted && View ? <View {...props} /> : null
 }

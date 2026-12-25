@@ -10,6 +10,9 @@
  * StreamPulse host. Twitch tabs ask the worker through runtime messages.
  */
 
+/** This build has a Twitch app (PULSE_TWITCH_FOLLOWS_CLIENT_ID), so it can offer Connect. Every bundle knows this much; only the worker has the ID. */
+export const FOLLOWS_BUILD: boolean = typeof __TWITCH_FOLLOWS_BUILD__ !== 'undefined' && __TWITCH_FOLLOWS_BUILD__
+
 /** The one permission asked for, and the only one a token may carry. */
 export const TWITCH_FOLLOWS_SCOPE = 'user:read:follows'
 

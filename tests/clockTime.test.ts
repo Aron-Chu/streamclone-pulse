@@ -26,7 +26,7 @@ describe('clockTime', () => {
   })
 
   // The chart readout's label runs once per hovered minute.
-  it.each(['LiveStatsBand.tsx', 'ChatRidge.tsx', 'Overlay.tsx'])('%s formats clock times with the shared formatter', file => {
+  it.each(['ChartHead.tsx', 'ChatRidge.tsx', 'Overlay.tsx'])('%s formats clock times with the shared formatter', file => {
     const source = readFileSync(new URL(`../src/ui/${file}`, import.meta.url), 'utf8')
     expect(source).not.toMatch(/toLocaleTimeString\(\[\], \{ hour: 'numeric', minute: '2-digit' \}\)/)
     expect(source).toContain("import { clockTime } from './clockTime.ts'")

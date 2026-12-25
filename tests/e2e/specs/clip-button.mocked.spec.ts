@@ -42,7 +42,7 @@ async function fakeTwitchClip(page: Page, state: 'on' | 'disabled' | 'none') {
 }
 const clipClicks = (page: Page) => page.evaluate(() => (window as unknown as { __clipClicks?: number }).__clipClicks ?? 0)
 
-test('live panel: Clip carries its word, the Hub sits under the chart, and a press says what it did', async ({ extension, prepare }) => {
+test('live panel: Clip carries its word, the logo opens the Hub, Momentsnip pops out, and a press says what it did', async ({ extension, prepare }) => {
   test.setTimeout(90_000)
   await prepare({ scenario: 'live-ready', twitchKind: 'live', storage: SIDEBAR })
   const page = await extension.context.newPage()
@@ -67,16 +67,31 @@ test('live panel: Clip carries its word, the Hub sits under the chart, and a pre
   // The clapperboard is drawn by the stylesheet, 17 px, in the button's own colour.
   expect(await clip.evaluate(el => { const b = getComputedStyle(el, '::before'); return b.width === '17px' && b.height === '17px' && /svg/.test(b.maskImage || b.webkitMaskImage) })).toBe(true)
   await expect(clip).toHaveAttribute('title', 'Clip the last moment on Twitch · Alt+X')
-  // 1c-E: the bar holds tools only; the Hub link is the row at the chart's foot.
+  // The bar holds tools only; the logo and name at the top open the Hub.
   await expect(bar.locator('.pulse-analytics-hub-cta')).toHaveCount(0)
-  const hub = root.locator('.pulse-chart-hub')
-  await expect(hub).toHaveText('Hub')
-  await expect(hub).toHaveAccessibleName('Open the Hub')
-  expect(await hub.evaluate(el => el.clientHeight >= 32 && el.scrollWidth <= el.clientWidth)).toBe(true)
+  const hub = root.locator('.pulse-brand-link')
+  await expect(hub).toHaveAccessibleName(/^StreamPulse\s*Open the Hub$/)
+  expect(await hub.evaluate(el => el.getBoundingClientRect().height >= 24 && el.scrollWidth <= el.clientWidth)).toBe(true)
   await expect(hub).toHaveAttribute('href', /\/analytics$/)
   await expect(hub).toHaveAttribute('target', '_blank')
   // One row: nothing in the bar wraps or spills at 340 px.
   expect(await bar.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().height === 50)).toBe(true)
+
+  // Momentsnip shows above Clip while the pointer is on either, stays inside the panel, and Escape puts it away.
+  const snip = bar.locator('.pulse-snip')
+  await expect(snip).toHaveCount(0)
+  await clip.hover()
+  await expect(snip).toHaveAttribute('href', 'https://momentsnip.com/')
+  await expect(snip).toHaveAttribute('target', '_blank')
+  await snip.evaluate(el => Promise.all(el.getAnimations({ subtree: true }).map(animation => animation.finished)))
+  await snip.hover()
+  await expect(snip).toBeVisible()
+  const [snipBox, clipBox, panelBox] = [(await snip.boundingBox())!, (await clip.boundingBox())!, (await bar.boundingBox())!]
+  expect(snipBox.y + snipBox.height).toBeLessThanOrEqual(clipBox.y + 1)
+  expect(snipBox.x).toBeGreaterThanOrEqual(panelBox.x)
+  expect(snipBox.x + snipBox.width).toBeLessThanOrEqual(panelBox.x + panelBox.width)
+  await page.keyboard.press('Escape')
+  await expect(snip).toHaveCount(0)
 
   const note = bar.locator('.pulse-clip-note')
   await expect(note).toBeHidden()
@@ -152,9 +167,9 @@ test('replay: the same button, as an icon beside the Hub, presses Clip there too
   await expect(clip.locator('span')).toBeHidden()
   expect(await clip.evaluate(el => { const r = el.getBoundingClientRect(); return Math.round(r.width) === Math.round(r.height) })).toBe(true)
   await expect(clip).not.toHaveAttribute('aria-disabled', 'true')
-  // No live chart here, so the Hub keeps its place in the bar.
+  // A replay keeps the Hub button in the bar; the logo opens the Hub here too.
   await expect(bar.locator('.pulse-analytics-hub-cta')).toBeVisible()
-  await expect(root.locator('.pulse-chart-hub')).toHaveCount(0)
+  await expect(root.locator('.pulse-brand-link')).toHaveCount(1)
   expect(await bar.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
 
   await clip.click()

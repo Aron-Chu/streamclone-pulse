@@ -25,3 +25,5 @@ declare const __SUPPORTER_EARLY_ACCESS__: boolean
 declare const __ACCOUNT_SELF_SERVICE__: boolean
 /** Your Twitch follows: this build's Twitch app (PULSE_TWITCH_FOLLOWS_CLIENT_ID), empty by default; worker only. */
 declare const __TWITCH_FOLLOWS_CLIENT_ID__: string
+/** Whether that ID is set; in the scripts on Twitch. */
+declare const __TWITCH_FOLLOWS_BUILD__: boolean

@@ -64,20 +64,17 @@ test('packaged shadow surface switches every range and opens hub and Supporter',
   await findNode(cdp, node => attr(node, 'id') === 'streamclone-pulse-root' && attr(node, 'data-pulse-ready') !== undefined)
 
   for (const label of [
-    '15 min', '30 min', '1 hour', '2 hours', '4 hours', 'Full stream',
-    '1 hour', 'Full stream',
+    'Last 15 minutes', 'Last 30 minutes', 'Last hour', 'Full stream',
+    'Last hour', 'Full stream',
   ]) {
-    const trigger = await findNode(cdp, node => attr(node, 'aria-label') === 'Chart time range' && attr(node, 'role') === 'combobox')
-    await clickNode(page, cdp, trigger)
-    const option = await findNode(cdp, node => attr(node, 'role') === 'option' && text(node).replace('✓', '').trim() === label)
-    await clickNode(page, cdp, option)
+    await clickNode(page, cdp, await findNode(cdp, node => attr(node, 'aria-label') === label))
     await expect.poll(() => extension.serviceWorker.evaluate(async () => (await chrome.storage.sync.get('defaultChartWindow')).defaultChartWindow)).toBe('60m')
-    await findNode(cdp, node => attr(node, 'role') === 'combobox' && text(node).includes(label) && attr(node, 'aria-expanded') === 'false')
+    await findNode(cdp, node => attr(node, 'aria-label') === label && attr(node, 'aria-pressed') === 'true')
   }
   await page.screenshot({ path: info.outputPath(`pulse-${target}.png`), animations: 'disabled' })
 
-  // 1c-E (10 Dec): on the live panel the Hub link is the row at the chart's foot; elsewhere it is the bar's button.
-  const hub = await findNode(cdp, node => (attr(node, 'class') ?? '').split(/\s+/).some(name => name === 'pulse-chart-hub' || name === 'pulse-analytics-hub-cta'))
+  // On the live panel the logo and name open the Hub; elsewhere it is the bar's button.
+  const hub = await findNode(cdp, node => (attr(node, 'class') ?? '').split(/\s+/).some(name => name === 'pulse-brand-link' || name === 'pulse-analytics-hub-cta'))
   const openedHub = extension.context.waitForEvent('page')
   await clickNode(page, cdp, hub)
   const analytics = await openedHub

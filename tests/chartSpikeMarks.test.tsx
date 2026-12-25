@@ -70,7 +70,7 @@ describe('spike marks', () => {
     expect(emote?.querySelector('title')?.textContent).toContain('· Emote burst · top emote KEKW · score 80')
 
     const chat = marker(240)
-    expect(chat?.querySelector('[data-spike-symbol="ring"]')).not.toBeNull()
+    expect(chat?.querySelector('[data-spike-symbol="chat"]')).not.toBeNull()
     expect(chat?.getAttribute('aria-label')).toContain('Chat burst · score 70')
     expect(chat?.getAttribute('aria-label')).not.toContain('top emote')
   })
@@ -78,8 +78,9 @@ describe('spike marks', () => {
   it('keeps a rescored or reranked spike mounted and active, so its pop does not replay', () => {
     renderChart([emoteSpike, chatSpike])
     const face = marker(480)?.querySelector('[data-spike-symbol="face"]')
-    const ring = marker(240)?.querySelector('[data-spike-symbol="ring"]')
+    const chat = marker(240)?.querySelector('[data-spike-symbol="chat"]')
     expect(face).not.toBeNull()
+    expect(chat).not.toBeNull()
     act(() => {
       marker(480)?.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
     })
@@ -88,7 +89,7 @@ describe('spike marks', () => {
     // A live poll rescores both and swaps their rank.
     renderChart([{ ...chatSpike, score: 99 }, { ...emoteSpike, score: 81 }])
     expect(marker(480)?.querySelector('[data-spike-symbol="face"]')).toBe(face)
-    expect(marker(240)?.querySelector('[data-spike-symbol="ring"]')).toBe(ring)
+    expect(marker(240)?.querySelector('[data-spike-symbol="chat"]')).toBe(chat)
     expect(marker(480)?.getAttribute('aria-label')).toContain('score 81')
     expect(marker(480)?.getAttribute('data-chart-moment-marker-state')).toBe('active')
   })

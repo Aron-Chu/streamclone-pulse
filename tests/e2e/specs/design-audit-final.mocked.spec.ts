@@ -38,9 +38,9 @@ test.describe('StreamPulse final visual, interaction & failure-state audit', () 
     await openTwitchChannel(extension.page)
     await waitForPulseRoot(extension.page)
 
-    // Semantic lanes are fixed in src/ui/chartTheme.ts so the legend always matches the
+    // Semantic lanes are fixed in src/ui/chartTheme.ts (CHART_LINE) so the legend always matches the
     // chart whatever accent is chosen: chat trend purple, emotes green, viewers cyan.
-    const semantic = { chat: '#a78bfa', emotes: '#34d399', viewers: '#22d3ee' }
+    const semantic = { chat: '#b79bff', emotes: '#2ee6a0', viewers: '#29d9f5' }
     const chart = extension.page.locator(`#${PULSE_ROOT_ID} svg[data-testid="pulse-overview-chart"]`)
     const seriesColors = () => chart.evaluate(svg => ({
       chat: svg.querySelector('path[data-chart-series="chat"]')?.getAttribute('stroke') ?? null,
@@ -156,7 +156,7 @@ test.describe('StreamPulse final visual, interaction & failure-state audit', () 
     expect(spanAfter).toBeLessThan(spanBefore!)
   })
 
-  test('5. Keyboard navigation: combobox open, navigation, escape dismissal', async ({
+  test('5. Keyboard navigation: Enter on the chart opens the zoom bar, Escape puts it away', async ({
     extension,
     prepare,
   }) => {
@@ -164,16 +164,18 @@ test.describe('StreamPulse final visual, interaction & failure-state audit', () 
     await openTwitchChannel(extension.page)
     await waitForPulseRoot(extension.page)
 
-    const trigger = extension.page.getByRole('combobox', { name: 'Chart time range' })
-    await expect(trigger).toBeVisible()
-    await trigger.focus()
-    await trigger.press('ArrowDown')
-    await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    const plot = extension.page.locator('[data-chart-scrubber="true"]').first()
+    const zoom = extension.page.locator('[data-chart-viewport-controls="true"]')
+    await expect(zoom).toHaveCount(0)
+    await plot.focus()
+    await plot.press('=')
+    await expect(zoom).toBeVisible()
 
-    // Escape closes listbox
-    await trigger.press('Escape')
-    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
-    await expect(trigger).toBeFocused()
+    // Escape in the zoom bar puts the ranges back and focuses the one in use.
+    await zoom.getByRole('button', { name: 'Zoom in', exact: true }).focus()
+    await extension.page.keyboard.press('Escape')
+    await expect(zoom).toHaveCount(0)
+    await expect(extension.page.getByRole('group', { name: 'Time range' }).locator('[aria-pressed="true"]')).toBeFocused()
   })
 
   test('6. Failure states: API 500 displays unreachable status with retry button', async ({

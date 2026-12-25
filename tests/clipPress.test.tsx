@@ -286,15 +286,15 @@ describe('the Clip button in the bar', () => {
 
   it('sits right before the Hub button where the live chart is not shown, so the stylesheet draws it as an icon', () => {
     const html = bar({ clip: clipOf(null) })
-    expect(html).toContain('class="pulse-icon-btn pulse-bar-clip" aria-label="Clip the last moment on Twitch" title="Clip the last moment on Twitch · Alt+X" aria-disabled="false"><span>Clip</span></button><a class="pulse-primary-btn pulse-analytics-hub-cta"')
+    expect(html).toContain('class="pulse-icon-btn pulse-bar-clip" aria-label="Clip the last moment on Twitch" title="Clip the last moment on Twitch · Alt+X" aria-disabled="false"><span>Clip</span></button></span><a class="pulse-primary-btn pulse-analytics-hub-cta"')
     // Its line is a polite status region, empty until a press.
     expect(html).toContain('<p class="pulse-clip-note" role="status"></p>')
-    expect(shadowStyles).toContain('.pulse-bar-clip:has(+ .pulse-analytics-hub-cta) > span { display: none; }')
+    expect(shadowStyles).toContain('.pulse-clip-wrap:has(+ .pulse-analytics-hub-cta) > .pulse-bar-clip > span { display: none; }')
   })
 
-  it('carries its word and the bar drops the Hub once the chart carries the Hub row (1c-E)', () => {
+  it('carries its word and the bar drops the Hub once the header carries it', () => {
     const html = bar({ clip: clipOf(null), hubInChart: true })
-    expect(html).toContain('<span>Clip</span></button><p class="pulse-clip-note"')
+    expect(html).toContain('<span>Clip</span></button></span><p class="pulse-clip-note"')
     expect(html).not.toContain('data-pulse-hub-cta')
     expect(html).not.toContain('pulse-analytics-hub-cta')
   })
@@ -314,7 +314,7 @@ describe('the Clip button in the bar', () => {
 
   it('draws the clapperboard and the note from the stylesheet, with a 160 ms fade that reduced motion drops', () => {
     expect(shadowStyles).toMatch(/\.pulse-bar-clip::before \{ background: currentColor; content: ""; flex: none; height: 17px; -webkit-mask: url\("data:image\/svg\+xml,/)
-    expect(shadowStyles).toContain('.pulse-action-bar > .pulse-bar-clip { font-size: 13px; font-weight: 600; gap: 7px; padding: 0 12px; width: auto; }')
+    expect(shadowStyles).toContain('.pulse-clip-wrap > .pulse-bar-clip { font-size: 13px; font-weight: 600; gap: 7px; padding: 0 12px; width: auto; }')
     expect(shadowStyles).toContain('.pulse-clip-note { animation: pulse-clip-note-in 160ms ease-out;')
     expect(shadowStyles).toContain('.pulse-clip-note:empty { display: none; }')
     expect(shadowStyles).toContain('@media (prefers-reduced-motion: reduce) { .pulse-clip-note { animation: none; } }')

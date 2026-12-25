@@ -81,7 +81,7 @@ export function chartMomentMarkerPresentation(active: boolean): ChartMomentMarke
 }
 
 /**
- * The emote that led an emote spike, shown as the spike's mark: the busiest of
+ * The emote a spike shows as its mark, whichever line spiked: the busiest of
  * the peak's own top emotes, else of its minute's. Backend lists arrive
  * unsorted, so rank by count here.
  */

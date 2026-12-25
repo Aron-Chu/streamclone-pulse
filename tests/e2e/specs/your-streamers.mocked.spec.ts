@@ -106,5 +106,5 @@ test('Across Twitch, Following: who is live, add the channel being watched, remo
   }
   expect(api.requests().filter(r => r.url().includes('awaychan'))).toEqual([])
   // When each feed was read is kept for the worker's next start (the 2-minute limit), in this session only.
-  await expect.poll(() => worker.evaluate(async () => Object.keys((await chrome.storage.session.get('yourStreamersFeeds:v1'))['yourStreamersFeeds:v1'] ?? {}))).toEqual(['fixturechan'])
+  await expect.poll(() => worker.evaluate(async () => Object.keys((await chrome.storage.session.get('yourStreamersFeeds:v2'))['yourStreamersFeeds:v2'] ?? {}))).toEqual(['fixturechan'])
 })

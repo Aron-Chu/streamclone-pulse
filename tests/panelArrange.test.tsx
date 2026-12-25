@@ -16,7 +16,7 @@ import { parseBackgroundRequest } from '../src/shared/parseBackgroundRequest.ts'
 import { normalizePanelLayout, OPTIONAL_ISLANDS, PANEL_ISLANDS, type PanelLayout } from '../src/shared/storage.ts'
 import { addIsland, canRemove, moveIsland, removeIsland, restoreIsland, shownIslands } from '../src/ui/panelArrangeModel.ts'
 import { PanelArrange } from '../src/ui/PanelArrange.tsx'
-import { arrangeCss, nowBeforeChart, usePanelArrange } from '../src/ui/usePanelArrange.tsx'
+import { arrangeCss, usePanelArrange } from '../src/ui/usePanelArrange.tsx'
 import { EXIT_MS } from '../src/ui/useExitPresence.ts'
 import { contentScriptModules } from './helpers/contentGraph.ts'
 
@@ -42,45 +42,47 @@ describe('saved panel layout', () => {
   })
 
   it('drops unknown and repeated islands, and adds the ones an older layout lacks at the end', () => {
-    expect(normalizePanelLayout({ order: ['clips', 'weather', 'clips', 'now', 7], removed: ['weather', 'moments', 'moments'] }))
-      .toEqual({ order: ['clips', 'now', 'chart', 'moments', 'streams', ...EXTRAS], removed: ['moments', ...EXTRAS] })
+    // 'now' was its own card until 24 Dec; its numbers are over the chart now. Following goes right above the chart.
+    expect(normalizePanelLayout({ order: ['clips', 'weather', 'clips', 'now', 7], removed: ['weather', 'now', 'moments', 'moments'] }))
+      .toEqual({ order: ['follows', 'clips', 'chart', 'moments', 'streams', ...EXTRAS], removed: ['moments', ...EXTRAS] })
+    expect(normalizePanelLayout({ order: ['clips', 'now', 'chart', 'moments', 'streams'], removed: [] }).order.slice(0, 3)).toEqual(['clips', 'follows', 'chart'])
   })
 
   it('never keeps Stream activity removed', () => {
-    expect(normalizePanelLayout({ order: DEFAULT.order, removed: ['chart', 'now'] }).removed).toEqual(['now'])
+    expect(normalizePanelLayout({ order: DEFAULT.order, removed: ['chart', 'follows'] }).removed).toEqual(['follows'])
   })
 })
 
 describe('the Add sheet extras (★I2-I6)', () => {
   it('are the five islands after the panel\'s own, and start off the panel', () => {
     expect(OPTIONAL_ISLANDS).toEqual(EXTRAS)
-    expect(PANEL_ISLANDS.slice(0, 5)).toEqual(['now', 'chart', 'moments', 'clips', 'streams'])
+    expect(PANEL_ISLANDS.slice(0, 5)).toEqual(['follows', 'chart', 'moments', 'clips', 'streams'])
     expect(normalizePanelLayout(undefined).removed).toEqual(EXTRAS)
   })
 
   it('stay where a saved layout put them, and an older layout without them gets them removed', () => {
-    const added = normalizePanelLayout({ order: ['now', 'usual', 'chart', 'moments', 'clips', 'streams', 'range', 'last', 'rising', 'calendar'], removed: ['range', 'last', 'rising', 'calendar'] })
-    expect(added.order.slice(0, 2)).toEqual(['now', 'usual'])
+    const added = normalizePanelLayout({ order: ['follows', 'usual', 'chart', 'moments', 'clips', 'streams', 'range', 'last', 'rising', 'calendar'], removed: ['range', 'last', 'rising', 'calendar'] })
+    expect(added.order.slice(0, 2)).toEqual(['follows', 'usual'])
     expect(added.removed).toEqual(['range', 'last', 'rising', 'calendar'])
-    const older = normalizePanelLayout({ order: ['chart', 'now', 'moments', 'clips', 'streams'], removed: ['clips'] })
-    expect(older.order).toEqual(['chart', 'now', 'moments', 'clips', 'streams', ...EXTRAS])
+    const older = normalizePanelLayout({ order: ['chart', 'follows', 'moments', 'clips', 'streams'], removed: ['clips'] })
+    expect(older.order).toEqual(['chart', 'follows', 'moments', 'clips', 'streams', ...EXTRAS])
     expect(older.removed).toEqual(['clips', ...EXTRAS])
   })
 
   it('adding one puts it just below Stream activity, like any island (★2B)', () => {
-    expect(addIsland(DEFAULT, 'rising').order.slice(0, 3)).toEqual(['now', 'chart', 'rising'])
+    expect(addIsland(DEFAULT, 'rising').order.slice(0, 3)).toEqual(['follows', 'chart', 'rising'])
     expect(addIsland(DEFAULT, 'rising').removed).toEqual(['usual', 'range', 'last', 'calendar'])
   })
 })
 
 describe('panel layout changes', () => {
   it('moves among the shown islands, leaving hidden ones where they were', () => {
-    const layout: PanelLayout = { order: ['now', 'chart', 'moments', 'clips', 'streams'], removed: ['moments'] }
-    const present = new Set(['now', 'chart', 'moments', 'streams'] as const)
-    expect(shownIslands(layout, present)).toEqual(['now', 'chart', 'streams'])
+    const layout: PanelLayout = { order: ['follows', 'chart', 'moments', 'clips', 'streams'], removed: ['moments'] }
+    const present = new Set(['follows', 'chart', 'moments', 'streams'] as const)
+    expect(shownIslands(layout, present)).toEqual(['follows', 'chart', 'streams'])
     // Past streams to the top: Top moments (removed) and Top clips (not drawn) keep their places.
-    expect(moveIsland(layout, present, 'streams', 0).order).toEqual(['streams', 'now', 'moments', 'clips', 'chart'])
-    expect(moveIsland(layout, all, 'now', 9).order).toEqual(['chart', 'clips', 'moments', 'streams', 'now'])
+    expect(moveIsland(layout, present, 'streams', 0).order).toEqual(['streams', 'follows', 'moments', 'clips', 'chart'])
+    expect(moveIsland(layout, all, 'follows', 9).order).toEqual(['chart', 'clips', 'moments', 'streams', 'follows'])
     expect(moveIsland(layout, all, 'moments', 0)).toBe(layout)
   })
 
@@ -92,32 +94,21 @@ describe('panel layout changes', () => {
     expect(restoreIsland(removed, 'moments')).toEqual(DEFAULT)
   })
 
-  it('adds an island just below Stream activity, so the chart never moves down (★2B); Right now goes back on top', () => {
-    const layout: PanelLayout = { order: ['now', 'chart', 'moments', 'clips', 'streams'], removed: ['streams'] }
-    expect(addIsland(layout, 'streams')).toEqual({ order: ['now', 'chart', 'streams', 'moments', 'clips'], removed: [] })
-    // Wherever the chart is, and whether or not Right now is on.
-    const moved: PanelLayout = { order: ['moments', 'now', 'clips', 'chart', 'streams'], removed: ['now', 'streams'] }
-    expect(addIsland(moved, 'streams')).toEqual({ order: ['moments', 'now', 'clips', 'chart', 'streams'], removed: ['now'] })
-    expect(addIsland({ ...layout, removed: ['now', 'streams'] }, 'now')).toEqual({ order: ['now', 'chart', 'moments', 'clips', 'streams'], removed: ['streams'] })
-  })
-
-  it('keeps Right now beside Stream activity only while it comes straight before it among the kept islands', () => {
-    expect(nowBeforeChart(DEFAULT)).toBe(true)
-    expect(nowBeforeChart({ order: DEFAULT.order, removed: ['clips'] })).toBe(true)
-    expect(nowBeforeChart({ order: ['clips', 'now', 'chart', 'moments', 'streams'], removed: [] })).toBe(true)
-    // A removed island between them doesn't part them.
-    expect(nowBeforeChart({ order: ['now', 'moments', 'chart', 'clips', 'streams'], removed: ['moments'] })).toBe(true)
-    expect(nowBeforeChart({ order: ['now', 'moments', 'chart', 'clips', 'streams'], removed: [] })).toBe(false)
-    expect(nowBeforeChart({ order: ['chart', 'now', 'moments', 'clips', 'streams'], removed: [] })).toBe(false)
-    expect(nowBeforeChart({ order: DEFAULT.order, removed: ['now'] })).toBe(false)
+  it('adds an island just below Stream activity, so the chart never moves down (★2B); Following goes back on top', () => {
+    const layout: PanelLayout = { order: ['follows', 'chart', 'moments', 'clips', 'streams'], removed: ['streams'] }
+    expect(addIsland(layout, 'streams')).toEqual({ order: ['follows', 'chart', 'streams', 'moments', 'clips'], removed: [] })
+    // Wherever the chart is, and whether or not Following is on.
+    const moved: PanelLayout = { order: ['moments', 'follows', 'clips', 'chart', 'streams'], removed: ['follows', 'streams'] }
+    expect(addIsland(moved, 'streams')).toEqual({ order: ['moments', 'follows', 'clips', 'chart', 'streams'], removed: ['follows'] })
+    expect(addIsland({ ...layout, removed: ['follows', 'streams'] }, 'follows')).toEqual({ order: ['follows', 'chart', 'moments', 'clips', 'streams'], removed: ['streams'] })
   })
 
   it('draws the order as CSS, and only the removed islands go', () => {
-    const css = arrangeCss({ order: ['clips', 'now', 'chart', 'moments', 'streams'], removed: ['moments'] })
+    const css = arrangeCss({ order: ['clips', 'follows', 'chart', 'moments', 'streams'], removed: ['moments'] })
     expect(css).toContain('.pulse-workspace[data-arranged]{reading-flow:flex-visual}')
     expect(css).toContain('.pulse-workspace[data-arranged]>.pulse-live-islands{display:contents}')
     expect(css).toContain('.pulse-workspace[data-arranged] .pulse-clips-section{order:1}')
-    expect(css).toContain('.pulse-workspace[data-arranged] .pulse-now-island{order:2}')
+    expect(css).toContain('.pulse-workspace[data-arranged] .pulse-follows-island{order:2}')
     expect(css).toContain('.pulse-workspace[data-arranged] .pulse-moments-island{order:4;display:none!important}')
     expect(css.match(/display:none/g)).toHaveLength(1)
   })
@@ -296,8 +287,8 @@ describe('hold to move', () => {
     // This tab's own two quick edits: the first one's echo arriving late never undoes the second.
     await act(async () => { (shell.querySelector('.pulse-bar-arrange') as HTMLButtonElement).click() })
     await act(async () => { await Promise.resolve() })
-    const first: PanelLayout = { order: ['chart', 'now', 'moments', 'clips', 'streams', ...EXTRAS], removed: ['clips', ...EXTRAS] }
-    const second: PanelLayout = { order: ['chart', 'moments', 'now', 'clips', 'streams', ...EXTRAS], removed: ['clips', ...EXTRAS] }
+    const first: PanelLayout = { order: ['chart', 'follows', 'moments', 'clips', 'streams', ...EXTRAS], removed: ['clips', ...EXTRAS] }
+    const second: PanelLayout = { order: ['chart', 'moments', 'follows', 'clips', 'streams', ...EXTRAS], removed: ['clips', ...EXTRAS] }
     await act(async () => { views.at(-1)!.onLayout(first) })
     await act(async () => { views.at(-1)!.onLayout(second) })
     await emit(first)
@@ -542,7 +533,7 @@ describe('the Add to panel sheet (★1B)', () => {
     expect([addWidget.textContent, addWidget.getAttribute('aria-label'), addWidget.getAttribute('aria-expanded')]).toEqual(['Add to panel', 'Add to panel', 'true'])
     const cards = [...sheet()!.querySelectorAll<HTMLElement>('.pulse-ar-card')]
     // Removed first; Will it last? only on battery power.
-    expect(cards.map(card => card.querySelector('b')!.textContent)).toEqual(['Top moments', 'Versus usual', 'Chat range', 'Rising emotes', 'Stream calendar', 'Right now', 'Stream activity', 'Top clips', 'Past streams'])
+    expect(cards.map(card => card.querySelector('b')!.textContent)).toEqual(['Top moments', 'Versus usual', 'Chat range', 'Rising emotes', 'Stream calendar', 'Stream activity', 'Top clips', 'Past streams'])
     expect(cards[0].querySelector('.pulse-ar-prev:not(.pulse-ar-sk) .pulse-ar-copy')).not.toBeNull()
     // A card already on the panel shows its picture too (★P1); this page draws only Stream activity of those.
     expect(cards.filter(card => card.querySelector('.pulse-ar-copy')).map(card => [card.querySelector('b')!.textContent, card.dataset.onPanel ?? null])).toEqual([['Top moments', null], ['Stream activity', 'true']])
@@ -561,7 +552,7 @@ describe('the Add to panel sheet (★1B)', () => {
     await act(async () => cards[0].querySelector<HTMLElement>('.pulse-ar-add')!.click())
     await wait(60)
     expect(onLayout).toHaveBeenLastCalledWith(addIsland(layout, 'moments'), undefined)
-    expect(onLayout.mock.lastCall![0].order.slice(0, 3)).toEqual(['now', 'chart', 'moments'])
+    expect(onLayout.mock.lastCall![0].order.slice(0, 3)).toEqual(['follows', 'chart', 'moments'])
     expect(shell.querySelector('.pulse-ar-live')!.textContent).toBe('Top moments added below Stream activity')
   })
 })

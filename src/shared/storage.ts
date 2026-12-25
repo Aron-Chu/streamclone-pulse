@@ -993,10 +993,11 @@ export async function addSpikeTally(login: string, stream: string, at: number, l
 
 /**
  * The live panel's movable islands, top first as the panel draws them by
- * default. The last five are the Add sheet's extras (★I2-I6, from
+ * default. Following (`follows`) draws only in a build that can connect Twitch.
+ * The last five are the Add sheet's extras (★I2-I6, from
  * content/islands.js): they start off the panel until the viewer adds one.
  */
-export const PANEL_ISLANDS = ['now', 'chart', 'moments', 'clips', 'streams', 'usual', 'range', 'last', 'rising', 'calendar'] as const
+export const PANEL_ISLANDS = ['follows', 'chart', 'moments', 'clips', 'streams', 'usual', 'range', 'last', 'rising', 'calendar'] as const
 export type PanelIsland = (typeof PANEL_ISLANDS)[number]
 export const OPTIONAL_ISLANDS: readonly PanelIsland[] = PANEL_ISLANDS.slice(5)
 /**
@@ -1009,13 +1010,15 @@ export const PANEL_LAYOUT_KEY = 'panelLayout'
 
 /**
  * Unknown and repeated islands drop out; ones an older layout lacks join at the
- * end, in the default order, and an extra it lacks starts off the panel.
+ * end, in the default order, and an extra it lacks starts off the panel. Following
+ * joins just above Stream activity, its place by default.
  */
 export function normalizePanelLayout(value: unknown): PanelLayout {
   const raw = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>
   const known = (list: unknown): PanelIsland[] => (Array.isArray(list) ? [...new Set<unknown>(list)] : [])
     .filter((id): id is PanelIsland => (PANEL_ISLANDS as readonly unknown[]).includes(id))
   const order = known(raw.order)
+  if (!order.includes('follows')) order.splice(Math.max(0, order.indexOf('chart')), 0, 'follows')
   return {
     order: [...new Set([...order, ...PANEL_ISLANDS])],
     removed: [...new Set([...known(raw.removed), ...OPTIONAL_ISLANDS.filter(id => !order.includes(id))])].filter(id => id !== 'chart'),

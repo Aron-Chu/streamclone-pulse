@@ -8,6 +8,7 @@ import {
   assertNoUncaughtErrors,
   assertPulseShadowContains,
   pulseShadowText,
+  chartRanges,
   selectChartRangeOption,
   waitForPulseRoot,
 } from '../helpers/assertions.ts'
@@ -31,7 +32,7 @@ async function assertReplayStatusWithoutOutage(page: Page, statusCopy: string): 
   expect(text).not.toContain('StreamPulse isn’t answering')
   expect(text).not.toContain('stack running')
   expect(text).not.toContain('Loading Pulse')
-  const headerPill = page.locator('#streamclone-pulse-root header.pulse-personal-banner h2 + span')
+  const headerPill = page.locator('#streamclone-pulse-root header.pulse-personal-banner :is(h2, .pulse-brand-link) + span[aria-label]')
   await expect(headerPill).toBeVisible()
   await expect(headerPill).not.toHaveAttribute('aria-label', 'Unavailable')
   await expect(headerPill).not.toHaveAttribute('aria-label', 'Loading')
@@ -93,7 +94,7 @@ test.describe('extension mocked states', () => {
       await expect(composer).not.toBeFocused()
       // Switching the body must not discard the activation's Full source or
       // leave the user looking at a blank/recent fallback chart.
-      await assertPulseShadowContains(extension.page, /Full stream|Available coverage|Range/i)
+      await expect(extension.page.locator('#streamclone-pulse-root .pulse-dock-ranges').getByRole('button', { name: 'Full stream' })).toHaveAttribute('aria-pressed', 'true')
     }
     assertNoUncaughtErrors(evidence)
   })
@@ -167,7 +168,7 @@ test.describe('extension mocked states', () => {
     await waitForPulseRoot(extension.page)
     await assertPulseShadowContains(extension.page, /Range|Full|30|Games played|Pulse/i)
 
-    await selectChartRangeOption(extension.page, '30 min')
+    await selectChartRangeOption(extension.page, 'Last 30 minutes')
 
     // Give hydration + resize a beat, then assert no storage/context/SVG noise.
     await extension.page.waitForTimeout(750)
@@ -190,16 +191,13 @@ test.describe('extension mocked states', () => {
     await waitForPulseRoot(extension.page)
 
     const expectedRanges = [
-      ['15 min', 900],
-      ['30 min', 1800],
-      ['1 hour', 3600],
-      ['2 hours', 7200],
-      ['4 hours', 14400],
-      ['Full stream', null],
-      ['1 hour', 3600],
-      ['Full stream', null],
+      ['Last 15 minutes', 900],
+      ['Last 30 minutes', 1800],
+      ['Last hour', 3600],
+      ['Full stream', 3660],
+      ['Last hour', 3600],
+      ['Full stream', 3660],
     ] as const
-    const trigger = extension.page.getByRole('combobox', { name: 'Chart time range' })
     const viewport = extension.page.locator('[data-chart-viewport-controls="true"]')
     const chart = extension.page.locator('svg[data-testid="pulse-overview-chart"]')
     // The chart's own drawn window, which the rail used to echo.
@@ -208,27 +206,31 @@ test.describe('extension mocked states', () => {
       end: Number(await chart.getAttribute('data-chart-viewport-end')),
     })
 
-    for (const [label, expectedDuration] of expectedRanges) {
+    // The stream is 1:01:00 long, so 2h and 4h would draw the same chart as All.
+    await expect(chartRanges(extension.page).getByRole('button')).toHaveText(['15m', '30m', '1h', 'All'])
+    for (const [label, span] of expectedRanges) {
       await selectChartRangeOption(extension.page, label)
-      await expect(trigger).toContainText(label)
-      const span = expectedDuration == null ? 3660 : Math.min(expectedDuration, 3660)
       await expect.poll(async () => {
         const window = await chartWindow()
         return window.end - window.start
       }).toBe(span)
-      // O1 has no resting rail: it shows only for part of the stream, and then echoes the chart.
-      if (span >= 3660) {
-        await expect(viewport).toHaveCount(0)
-      } else {
-        await expect(viewport).toBeVisible()
-        const window = readRailWindow(await viewport.locator('[data-chart-rail]').getAttribute('aria-valuetext'))
-        expect(window ? window.end - window.start : 0).toBe(span)
-      }
+      // One row under the chart: the ranges stay until the chart is clicked or zoomed.
+      await expect(viewport).toHaveCount(0)
     }
+    // Zoomed in, the row is the zoom bar, and its rail says what the chart draws.
+    const plot = chart.locator('[data-chart-scrubber="true"]')
+    await plot.focus()
+    await plot.press('=')
+    await expect(viewport).toBeVisible()
+    const zoomed = await chartWindow()
+    expect(zoomed.end - zoomed.start).toBeLessThan(3660)
+    expect(readRailWindow(await viewport.locator('[data-chart-rail]').getAttribute('aria-valuetext'))).toMatchObject(zoomed)
+    await viewport.getByRole('button', { name: 'Reset', exact: true }).click()
+    await expect(viewport).toHaveCount(0)
 
     const readStart = async () => (await chartWindow()).start
     const fullStart = await readStart()
-    await selectChartRangeOption(extension.page, '1 hour')
+    await selectChartRangeOption(extension.page, 'Last hour')
     // The selected label commits before the viewport preset effect. Observe the
     // rail geometry, as above, rather than reading the preceding render once.
     await expect.poll(readStart).toBeGreaterThan(fullStart)
@@ -236,7 +238,7 @@ test.describe('extension mocked states', () => {
     await expect.poll(readStart).toBe(fullStart)
   })
 
-  test('chart range supports keyboard selection and restores trigger focus', async ({
+  test('the ranges work from the keyboard and keep focus where it was', async ({
     extension,
     prepare,
   }) => {
@@ -251,57 +253,21 @@ test.describe('extension mocked states', () => {
     await openTwitchChannel(extension.page)
     await waitForPulseRoot(extension.page)
 
-    const trigger = extension.page.getByRole('combobox', { name: 'Chart time range' })
-    await expect(trigger).toBeVisible()
-    await trigger.focus()
-    await trigger.press('ArrowDown')
-    const fullStreamOption = extension.page.getByRole('option', { name: 'Full stream', exact: true })
-    await expect(fullStreamOption).toBeVisible()
-    const firstListbox = await extension.page.getByRole('listbox').boundingBox()
-    const firstViewport = extension.page.viewportSize()
-    expect(firstListbox).not.toBeNull()
-    expect(firstListbox!.x).toBeGreaterThanOrEqual(0)
-    expect(firstListbox!.y).toBeGreaterThanOrEqual(0)
-    expect(firstListbox!.x + firstListbox!.width).toBeLessThanOrEqual(firstViewport!.width)
-    expect(firstListbox!.y + firstListbox!.height).toBeLessThanOrEqual(firstViewport!.height)
-    await trigger.press('Home')
-    await trigger.press('ArrowDown')
-    await trigger.press('Enter')
-
-    await expect(trigger).toContainText('30 min')
-    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
-    await expect(trigger).toBeFocused()
-
-    await extension.page.locator('#streamclone-pulse-root .pulse-shell').evaluate(element => {
-      element.scrollTop = element.scrollHeight
-    })
-    await trigger.scrollIntoViewIfNeeded()
-    await trigger.click()
-    const scrolledListbox = await extension.page.getByRole('listbox').boundingBox()
-    const scrolledViewport = extension.page.viewportSize()
-    expect(scrolledListbox).not.toBeNull()
-    expect(scrolledListbox!.x).toBeGreaterThanOrEqual(0)
-    expect(scrolledListbox!.y).toBeGreaterThanOrEqual(0)
-    expect(scrolledListbox!.x + scrolledListbox!.width).toBeLessThanOrEqual(scrolledViewport!.width)
-    expect(scrolledListbox!.y + scrolledListbox!.height).toBeLessThanOrEqual(scrolledViewport!.height)
-    await trigger.press('Escape')
-  })
-
-  test('chart range closes when keyboard focus leaves the control', async ({
-    extension,
-    prepare,
-  }) => {
-    await prepare({ scenario: 'live-ready', twitchKind: 'live' })
-    await openTwitchChannel(extension.page)
-    await waitForPulseRoot(extension.page)
-
-    const trigger = extension.page.getByRole('combobox', { name: 'Chart time range' })
-    await trigger.focus()
-    await trigger.press('ArrowDown')
-    await expect(trigger).toHaveAttribute('aria-expanded', 'true')
-    await trigger.press('Tab')
-    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
-    await expect(trigger).not.toBeFocused()
+    const range = (name: string) => chartRanges(extension.page).getByRole('button', { name, exact: true })
+    await expect(range('Full stream')).toHaveAttribute('aria-pressed', 'true')
+    await range('Last 15 minutes').focus()
+    await extension.page.keyboard.press('Tab')
+    await expect(range('Last 30 minutes')).toBeFocused()
+    await extension.page.keyboard.press('Enter')
+    await expect(range('Last 30 minutes')).toHaveAttribute('aria-pressed', 'true')
+    await expect(range('Full stream')).toHaveAttribute('aria-pressed', 'false')
+    await expect(range('Last 30 minutes')).toBeFocused()
+    // Every range is inside the panel, in one row.
+    const row = await chartRanges(extension.page).evaluate(el => ({
+      spill: el.scrollWidth - el.clientWidth,
+      tops: new Set([...el.querySelectorAll('button')].map(button => Math.round(button.getBoundingClientRect().top))).size,
+    }))
+    expect(row).toEqual({ spill: 0, tops: 1 })
   })
 
   test('overlay settings keep session state inline and hand off to the secure page', async ({
@@ -483,7 +449,7 @@ test.describe('extension mocked states', () => {
     }).toBe('right:collapsed')
 
     await openPill.click()
-    await expect(extension.page.getByRole('combobox', { name: 'Chart time range' })).toBeVisible()
+    await expect(chartRanges(extension.page)).toBeVisible()
     await expect.poll(async () => {
       const stored = await readExtensionStorage(extension.serviceWorker, [
         'overlayPlacement',
@@ -528,7 +494,7 @@ test.describe('extension mocked states', () => {
     })
     await extension.page.keyboard.press('Escape')
     await expect(settings).toBeHidden()
-    await expect(extension.page.getByRole('combobox', { name: 'Chart time range' })).toBeVisible()
+    await expect(chartRanges(extension.page)).toBeVisible()
   })
 
   // UX-3: inline 100% sizes used to stretch the fixed floating shell to the

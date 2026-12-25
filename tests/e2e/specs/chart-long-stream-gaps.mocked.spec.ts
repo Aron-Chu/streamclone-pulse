@@ -195,7 +195,7 @@ test.describe('long-stream charts (Codex audit #70)', () => {
     await prepare({ scenario: 'live-ready', twitchKind: 'live' })
     await servePulse(extension.context, livePayload(LONG_STREAM_SECONDS))
     const { root, chart } = await openLive(extension.page)
-    await expect(root.getByRole('combobox', { name: 'Chart time range' })).toContainText('Full stream')
+    await expect(root.getByRole('group', { name: 'Time range' }).getByRole('button', { name: 'Full stream' })).toHaveAttribute('aria-pressed', 'true')
     await expect(chart).toHaveAttribute('data-chart-viewport-start', '0')
     await expect.poll(async () => Number(await chart.getAttribute('data-chart-viewport-end'))).toBeGreaterThanOrEqual(LONG_STREAM_SECONDS - 60)
     expect(Number(await chart.getAttribute('data-chart-viewport-end'))).toBeLessThanOrEqual(LONG_STREAM_SECONDS + 60)
@@ -276,12 +276,11 @@ test.describe('long-stream charts (Codex audit #70)', () => {
     await prepare({ scenario: 'live-ready', twitchKind: 'live' })
     await servePulse(extension.context, livePayload(SIX_HOURS, hole))
     const { root, chart } = await openLive(extension.page)
-    const range = root.getByRole('combobox', { name: 'Chart time range' })
+    const range = (name: string) => root.getByRole('group', { name: 'Time range' }).getByRole('button', { name, exact: true })
     await expect(root.getByText('Missing chat data from 5:40:00 to 5:50:00', { exact: true })).toBeVisible()
-    for (const [label, seconds] of [['15 min', 900], ['30 min', 1800], ['1 hour', 3600], ['2 hours', 7200], ['4 hours', 14_400], ['Full stream', SIX_HOURS]] as const) {
-      await range.click()
-      await root.getByRole('option', { name: label, exact: true }).click()
-      await expect(range).toContainText(label)
+    for (const [label, seconds] of [['Last 15 minutes', 900], ['Last 30 minutes', 1800], ['Last hour', 3600], ['Last 2 hours', 7200], ['Last 4 hours', 14_400], ['Full stream', SIX_HOURS]] as const) {
+      await range(label).click()
+      await expect(range(label)).toHaveAttribute('aria-pressed', 'true')
       await expect.poll(async () => {
         const { viewportStart, viewportEnd } = await chartGeometry(chart)
         return viewportEnd - viewportStart

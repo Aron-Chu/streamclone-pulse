@@ -214,17 +214,15 @@ export async function selectFirstMostReactedMoment(page: Page): Promise<void> {
   }).toPass({ timeout: 20_000 })
 }
 
-/** Open Chart time range and pick a label through the extension Shadow DOM. */
-export async function selectChartRangeOption(page: Page, optionLabel: string): Promise<void> {
-  const trigger = page.getByRole('combobox', { name: 'Chart time range' })
-  await expect(trigger).toBeVisible({ timeout: 10_000 })
-  await trigger.click()
+/** The row of ranges under the live chart. The recap keeps its own menu. */
+export const chartRanges = (page: Page) => page.getByRole('group', { name: 'Time range' })
 
-  const option = page.getByRole('option', { name: optionLabel, exact: true })
-  await expect(option).toBeVisible({ timeout: 10_000 })
-  await option.click()
-  await expect(trigger).toContainText(optionLabel)
-  await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+/** Press a range under the live chart through the extension Shadow DOM. */
+export async function selectChartRangeOption(page: Page, name: string): Promise<void> {
+  const button = chartRanges(page).getByRole('button', { name, exact: true })
+  await expect(button).toBeVisible({ timeout: 10_000 })
+  await button.click()
+  await expect(button).toHaveAttribute('aria-pressed', 'true')
 }
 
 /** Click the partial-range "Full stream" chip in the chart range hint. */

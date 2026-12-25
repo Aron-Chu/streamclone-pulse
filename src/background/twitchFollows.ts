@@ -57,6 +57,8 @@ const REVOKE = 'https://id.twitch.tv/oauth2/revoke'
 const HELIX = 'https://api.twitch.tv/helix'
 
 const LOGIN = /^\w{1,25}$/
+/** Twitch's own image host, and nothing that could end an attribute. */
+const PICTURE = /^https:\/\/static-cdn\.jtvnw\.net\/[\w./%-]+$/
 const TOKEN = /^[A-Za-z0-9_-]{8,256}$/
 const record = (value: unknown): Record<string, unknown> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
 const text = (value: unknown, max: number): string | null => typeof value === 'string' && value.trim() && value.length <= max ? value.trim() : null
@@ -93,6 +95,9 @@ export class TwitchFollows {
   private follows: { at: number; value: Promise<{ rows: FollowLive[]; total: number | null } | null> } | null = null
   private logins: { at: number; key: string; value: Promise<FollowLive[] | null> } | null = null
 
+  /** Profile pictures by login, for as long as the worker runs; '' when Twitch gave none. */
+  private pics = new Map<string, string>()
+
   constructor(private readonly ports: FollowsPorts) {}
 
   get enabled(): boolean {
@@ -126,6 +131,7 @@ export class TwitchFollows {
   private forget(): void {
     this.follows = null
     this.logins = null
+    this.pics.clear()
   }
 
   /** Twitch ended the token: delete it, keep only that it ended. */
@@ -293,6 +299,26 @@ export class TwitchFollows {
     this.logins = { at: now, key, value }
     value.catch(() => { if (this.logins?.value === value) this.logins = null })
     return value
+  }
+
+  /** Profile pictures of up to 100 channels (Get Users): the same token, no further permission. Each is asked for once. */
+  async pictures(logins: readonly string[]): Promise<ReadonlyMap<string, string>> {
+    const wanted = logins.filter(login => LOGIN.test(login)).slice(0, 100)
+    const missing = wanted.filter(login => !this.pics.has(login))
+    const kept = missing.length ? await this.token() : null
+    if (kept) {
+      const body = await this.helix(`/users?${missing.map(login => `login=${encodeURIComponent(login)}`).join('&')}`, kept)
+      if (body !== 'ended') {
+        for (const login of missing) this.pics.set(login, '')
+        for (const item of Array.isArray(body.data) ? body.data : []) {
+          const user = record(item)
+          const login = text(user.login, 25)?.toLowerCase()
+          const pic = text(user.profile_image_url, 300)
+          if (login && pic && missing.includes(login) && PICTURE.test(pic)) this.pics.set(login, pic.replace(/-300x300(?=\.\w+$)/, '-70x70'))
+        }
+      }
+    }
+    return new Map(wanted.flatMap(login => { const pic = this.pics.get(login); return pic ? [[login, pic]] : [] }))
   }
 
   /** For Your streamers: the state, and connected, the live follows, the added names Twitch says are live and the follow count. */

@@ -2,6 +2,7 @@ import { t } from './uiText.ts'
 import type { ReactNode } from 'react'
 import type { ClipPressNote } from '../shared/clipPressContract.ts'
 import { DEFAULT_WEB_ANALYTICS_BASE_URL, buildHubAnalyticsUrl, defaultWebAnalyticsBaseUrlForApi } from '../shared/analyticsLinks.ts'
+import { ClipButton } from './ClipButton.tsx'
 import { DISCORD_URL, GITHUB_REPO_URL } from '../shared/siteUrls.ts'
 import { SettingsGearIcon } from './SettingsGearIcon.tsx'
 
@@ -30,13 +31,13 @@ export interface PulseActionBarProps {
   clip?: { note: ClipPressNote | null; press: () => void; intent: () => unknown }
   /** StreamPulse already knows the channel is offline: the button shows off and says why. */
   clipOff?: boolean
-  /** 1c-E: the live chart carries the Hub row, so the bar drops its Hub button and Clip gets its word. */
+  /** The live chart is up, where the panel's name already opens the Hub: the bar drops its Hub button and Clip gets its word. */
   hubInChart?: boolean
   /** What opens from the bar over the panel, just above it: My Moments. */
   children?: ReactNode
 }
 
-/** Where the Hub link goes, from the bar or from the live chart's foot (1c-E). */
+/** Where the Hub link goes, from the bar or from the panel's own name in the header. */
 export const pulseHubHref = (backendUrl: string): string =>
   buildHubAnalyticsUrl(defaultWebAnalyticsBaseUrlForApi(backendUrl)) ?? `${DEFAULT_WEB_ANALYTICS_BASE_URL}/analytics`
 
@@ -44,7 +45,7 @@ export const pulseHubHref = (backendUrl: string): string =>
  * Pinned under the Pulse view the way Twitch pins its chat bar: settings and
  * quiet GitHub and Discord icons on the left (then Arrange, on the live panel, and the My
  * Moments bookmark and Clip), the Hub (the
- * bar's one filled button) on the right, unless the live chart carries the Hub row (1c-E). Their look is the shared button set (buttonSet.ts). Discord and the
+ * bar's one filled button) on the right, unless the live chart is up (the panel's name in the header opens the Hub everywhere). Their look is the shared button set (buttonSet.ts). Discord and the
  * Hub are real links to their pages (D2), so hover shows the address and a
  * middle click opens a background tab.
  */
@@ -101,12 +102,7 @@ export function PulseActionBar({ backendUrl, onOpenSettings, onSettingsIntent, m
         </button>
       ) : null}
       {clip ? (
-        // The clapperboard is drawn by the stylesheet, which also shows the word only when no Hub button follows.
-        <button type="button" className="pulse-icon-btn pulse-bar-clip" aria-label={t('Clip the last moment on Twitch')}
-          title={t('Clip the last moment on Twitch · Alt+X')} aria-disabled={clipOff}
-          onClick={clipOff ? undefined : clip.press} onPointerEnter={clip.intent} onFocus={clip.intent}>
-          <span>{t('Clip')}</span>
-        </button>
+        <ClipButton off={clipOff} press={clip.press} intent={clip.intent} />
       ) : null}
       {hubInChart ? null : (
       <a

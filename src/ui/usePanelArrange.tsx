@@ -5,7 +5,8 @@ import { createPortal } from 'react-dom'
 import type { PanelArrangeGrab, PanelArrangeView } from '../shared/panelArrangeContract.ts'
 import { getPanelLayout, normalizePanelLayout, OPTIONAL_ISLANDS, PANEL_ISLANDS, PANEL_LAYOUT_KEY, setPanelLayout, type PanelLayout } from '../shared/storage.ts'
 import { hostedChunkLoader } from './hostedChunk.ts'
-import { ISLAND_CLASS } from './panelArrangeModel.ts'
+import { FOLLOWS_BUILD } from '../shared/twitchFollows.ts'
+import { ISLAND_CLASS, removeIsland } from './panelArrangeModel.ts'
 
 const ISLAND_SELECTOR = PANEL_ISLANDS.map(id => `.${ISLAND_CLASS[id]}`).join()
 /** A press that starts on one of these is its own: buttons, links, the chart and the scrolling rails keep their clicks. */
@@ -40,13 +41,6 @@ export function arrangeCss(layout: PanelLayout): string {
   const ws = '.pulse-workspace[data-arranged]'
   return `${ws}{reading-flow:flex-visual}${ws}>.pulse-live-islands{display:contents}${ws}>.pulse-live-islands~*{order:99}`
     + layout.order.map((id, i) => `${ws} .${ISLAND_CLASS[id]}{order:${i + 1}${layout.removed.includes(id) ? ';display:none!important' : ''}}`).join('')
-}
-
-/** Right now is kept and comes straight before Stream activity among the kept islands. */
-export function nowBeforeChart(layout: PanelLayout): boolean {
-  const kept = layout.order.filter(id => !layout.removed.includes(id))
-  const now = kept.indexOf('now')
-  return now >= 0 && kept[now + 1] === 'chart'
 }
 
 /**
@@ -158,15 +152,42 @@ export function usePanelArrange(shell: HTMLElement | null, enabled: boolean) {
       release?.()
     }
   }, [shell, enabled, editing])
+  const save = (next: PanelLayout): void => {
+    const written = JSON.stringify(normalizePanelLayout(next))
+    // The same layout as stored: Chrome sends no change for it, so its own-write record would
+    // linger and could swallow another tab's identical change later. Neither is made.
+    if (written === stored.current) return
+    const at = ++revision.current
+    setRetry(undefined)
+    stored.current = written
+    ownWrites.current = [...ownWrites.current.slice(-7), written]
+    void setPanelLayout(next).then(() => {
+      if (at === revision.current) confirmed.current = next
+    }, () => {
+      ownWrites.current = ownWrites.current.filter(entry => entry !== written)
+      if (at !== revision.current) return
+      stored.current = JSON.stringify(confirmed.current)
+      grab.current = null
+      setLayout(confirmed.current)
+      setRetry(next)
+      setEditing(true)
+    })
+  }
   const on = enabled && editing && !!View
   const arranged = enabled && (editing || !sameLayout(layout, DEFAULT_LAYOUT))
   return {
-    /** Right now sits straight before Stream activity in the saved order: floating below keeps them in one row (theme.ts). */
-    pair: arranged && !on && nowBeforeChart(layout),
     /** Removed islands, while the layout applies. */
     removed: arranged ? layout.removed : [],
     /** The Add sheet's extras on the panel (★I2-I6), drawn from content/islands.js. */
     extras: arranged ? OPTIONAL_ISLANDS.filter(id => !layout.removed.includes(id)) : [],
+    /** Following, from the same script, in a build that can connect Twitch. */
+    follows: FOLLOWS_BUILD && enabled && !layout.removed.includes('follows'),
+    /** Takes Following off the panel ("Not now"); the Add sheet puts it back. */
+    hideFollows: () => {
+      const next = removeIsland(layout, 'follows')
+      setLayout(next)
+      save(next)
+    },
     arranging: on,
     /** Edit mode was opened by holding an island, not by a button or the top. */
     held: on && grab.current != null,
@@ -186,25 +207,7 @@ export function usePanelArrange(shell: HTMLElement | null, enabled: boolean) {
         onLayout={(next, only) => {
           if (only !== 'save') setLayout(next)
           if (only === 'draw') return
-          const written = JSON.stringify(normalizePanelLayout(next))
-          // The same layout as stored: Chrome sends no change for it, so its own-write record would
-          // linger and could swallow another tab's identical change later. Neither is made.
-          if (written === stored.current) return
-          const at = ++revision.current
-          setRetry(undefined)
-          stored.current = written
-          ownWrites.current = [...ownWrites.current.slice(-7), written]
-          void setPanelLayout(next).then(() => {
-            if (at === revision.current) confirmed.current = next
-          }, () => {
-            ownWrites.current = ownWrites.current.filter(entry => entry !== written)
-            if (at !== revision.current) return
-            stored.current = JSON.stringify(confirmed.current)
-            grab.current = null
-            setLayout(confirmed.current)
-            setRetry(next)
-            setEditing(true)
-          })
+          save(next)
         }}
         onDone={refocus => {
           setRetry(undefined)

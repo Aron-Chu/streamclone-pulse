@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FOLLOWS_MS, parseKeptFollows, TwitchFollows, VALIDATE_MS, type FollowsPorts, type KeptFollows } from '../src/background/twitchFollows.ts'
-import { clearStreamerFeeds, loadYourStreamers, type YourStreamersDeps } from '../src/background/yourStreamers.ts'
+import { chatPace, clearStreamerFeeds, loadYourStreamers, type YourStreamersDeps } from '../src/background/yourStreamers.ts'
 import { MESSAGE_SENDER_SCOPE } from '../src/background/pulseBroadcastTargets.ts'
 import type { HubLive } from '../src/shared/hubSnapshot.ts'
 import { parseBackgroundRequest } from '../src/shared/parseBackgroundRequest.ts'
@@ -37,6 +37,7 @@ function fakeTwitch(opts: {
   helix?: number
   pages?: unknown[][]
   total?: number
+  users?: unknown[]
 } = {}) {
   const calls: Call[] = []
   const fetch = vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
@@ -56,6 +57,7 @@ function fakeTwitch(opts: {
         const at = Number(u.searchParams.get('after')?.replace('page', '') ?? 0)
         return json({ data: pages[at] ?? [], pagination: at + 1 < pages.length ? { cursor: `page${at + 1}` } : {} })
       }
+      if (u.pathname === '/helix/users') return json({ data: opts.users ?? [] })
       if (u.pathname === '/helix/streams') return json({ data: u.searchParams.getAll('user_login').map(login => stream(login, 900)) })
     }
     return new Response('', { status: 404 })
@@ -423,5 +425,59 @@ describe('Your streamers with Twitch follows (★U1)', () => {
     const answer = await loadYourStreamers(undefined, d)
     expect(answer.live!.map(row => row.login)).toEqual(['added1'])
     expect(answer.follows).toBeUndefined()
+  })
+})
+
+describe('profile pictures for Following', () => {
+  const pic = (path: string): string => `https://static-cdn.jtvnw.net/jtv_user_pictures/${path}`
+
+  it('asks Twitch once for each channel, with the token in the header only, and keeps small pictures from its own host', async () => {
+    const twitch = fakeTwitch({ users: [
+      { login: 'caedrel', profile_image_url: pic('a-profile_image-300x300.png') },
+      { login: 'tarik', profile_image_url: 'https://evil.example/a-300x300.png' },
+      { login: 'notasked', profile_image_url: pic('b-300x300.png') },
+    ] })
+    const { follows } = setup({ kept: connected, twitch })
+    expect([...await follows.pictures(['caedrel', 'tarik', 'not a login'])]).toEqual([['caedrel', pic('a-profile_image-70x70.png')]])
+    const users = () => twitch.calls.filter(call => new URL(call.url).pathname === '/helix/users')
+    expect(users()).toHaveLength(1)
+    expect(new URL(users()[0].url).searchParams.getAll('login')).toEqual(['caedrel', 'tarik'])
+    expect(users()[0].url).not.toContain(TOKEN)
+    expect(new Headers(users()[0].init.headers).get('Authorization')).toBe(`Bearer ${TOKEN}`)
+    // The one Twitch gave no usable picture for is not asked for again either.
+    expect((await follows.pictures(['caedrel', 'tarik'])).size).toBe(1)
+    expect(users()).toHaveLength(1)
+  })
+
+  it('asks nothing when Twitch is not connected', async () => {
+    const twitch = fakeTwitch()
+    expect((await setup({ twitch }).follows.pictures(['caedrel'])).size).toBe(0)
+    expect(twitch.calls).toHaveLength(0)
+  })
+})
+
+describe('how busy a followed chat is', () => {
+  const start = Date.parse('2026-12-07T10:00:00Z')
+  const minutes = (counts: number[]) => counts.map((chatCount, i) => ({ offsetSeconds: i * 60, chatCount, finalized: true }))
+  const at = (n: number): number => start + n * 60_000
+  const read = (rollups: unknown[], now: number, extra: object = {}) => chatPace({ isLive: true, startedAt: '2026-12-07T10:00:00Z', rollups, ...extra }, now)
+
+  it('says how far the newest minute is above the usual one, from 15 minutes on', () => {
+    expect(read(minutes([...Array(19).fill(100), 240]), at(20)).ratio).toBe(2.4)
+    expect(read(minutes([...Array(19).fill(100), 170]), at(20)).ratio).toBeUndefined()
+    expect(read(minutes([...Array(10).fill(100), 900]), at(11)).ratio).toBeUndefined()
+  })
+
+  it('draws the last 30 minutes and leaves unrecorded ones out', () => {
+    const rows = minutes(Array.from({ length: 40 }, (_, i) => 100 + i))
+    expect(read(rows, at(40)).spark).toEqual(Array.from({ length: 30 }, (_, i) => 110 + i))
+    expect(read(rows.map((row, i) => i === 20 ? { ...row, chatCount: 0, missing: true } : row), at(40)).spark).toHaveLength(29)
+  })
+
+  it('says nothing for a chat that is old, over or unreadable', () => {
+    const rows = minutes(Array(20).fill(100))
+    expect(read(rows, at(30))).toEqual({})
+    expect(read(rows, at(20), { isLive: false })).toEqual({})
+    for (const bad of [null, 'x', {}, { isLive: true, startedAt: 'never', rollups: rows }]) expect(chatPace(bad, at(20))).toEqual({})
   })
 })
