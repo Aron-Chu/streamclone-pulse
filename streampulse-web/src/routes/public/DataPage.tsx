@@ -79,7 +79,8 @@ const shortDays = (days: string) => days.includes(',') ? days.replace(/\b(\w{3})
 const dayText = (days: string | null) => days === 'every day' ? 'Nearly every day' : days ? shortDays(days) : 'No fixed days'
 const NoPageYet = ({ rows }: { rows: Chat[] }) => rows.some((row) => !row.path) ? <p className="recap-section-note">Names without a link don’t have a page yet.</p> : null
 const bar = (share: number) => ({ '--share': `${Math.max(1.5, share * 100).toFixed(1)}%` }) as CSSProperties
-const Name = ({ chat }: { chat: Chat }) => chat.path ? <a href={chat.path}>{chat.name}</a> : <>{chat.name}</>
+/** The build only writes a channel's own page here; anything else stays a plain name. */
+const Name = ({ chat }: { chat: Chat }) => chat.path && /^\/analytics\/[a-z0-9_]{1,25}$/.test(chat.path) ? <a href={chat.path}>{chat.name}</a> : <>{chat.name}</>
 
 function Picture({ url, code, size, eager, label }: { url: string; code: string; size: number; eager?: boolean; label?: boolean }) {
   const [failed, setFailed] = useState(false)
