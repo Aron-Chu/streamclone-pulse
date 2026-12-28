@@ -10,6 +10,9 @@ import {
 } from '../helpers/assertions.ts'
 import { openTwitchChannel } from '../helpers/mockTwitch.ts'
 
+/** A local stand-in for the fixture's one emote picture, so its host is never asked. */
+const EMOTE_PICTURE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+
 interface ChartProbe {
   svg: { x: number; y: number; width: number; height: number } | null
   lockedIndex: string | null
@@ -743,6 +746,7 @@ test.describe('chart preview/lock interactions', () => {
       observedUrls.push(`${request.method()} ${request.url()}`)
     }
     extension.context.on('request', onRequest)
+    await extension.context.route('https://static-cdn.jtvnw.net/emoticons/v2/25/**', route => route.fulfill({ contentType: 'image/png', body: EMOTE_PICTURE }))
 
     try {
       await prepare({ scenario: 'live-ready', twitchKind: 'live' })

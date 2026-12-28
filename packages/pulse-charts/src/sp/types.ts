@@ -149,6 +149,8 @@ export interface SpLane {
   baseline?: string | false
   /** Head chip, values as passed; left out: the peak is the lane's plotted maximum; false: no chip. */
   caption?: SpCaption | false
+  /** What the chip calls a peak that covers more than the zoomed view ("stream peak"); the whole range says "peak". */
+  peakName?: string
   lines?: readonly SpLaneLine[]
   /**
    * The y-scale leaves out a few minutes far above the rest (laneScaleMax): those bars and lines run past the
@@ -372,6 +374,12 @@ export interface SpChartProps {
   onLevel?(levelMinutes: number): void
   onSettle?(range: SpRange): void
   onEscape?(): void
+  /** Dragging across the plot picks a range: always, or only at full view (where a drag has nothing to pan). */
+  dragPick?: 'always' | 'full'
+  /** A range pick began: drop the page's own bar selection. */
+  onRangeStart?(): void
+  /** The picked range, on whole bars, or null once it is gone. */
+  onRange?(range: SpSpanMs | null): void
 }
 
 export interface SpChartHandle {
@@ -383,4 +391,6 @@ export interface SpChartHandle {
   level(): SpLevelInfo | null
   frame(): SpFrame
   layout(): SpLayout | null
+  /** Drops a dragged range, as Escape does. */
+  clearRange(): void
 }

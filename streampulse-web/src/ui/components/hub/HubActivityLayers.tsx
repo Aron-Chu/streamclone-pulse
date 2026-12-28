@@ -4,7 +4,7 @@
  * - faces at peaks (hub keepers board, 3A; E1, 1 Dec): each peak of the
  *   emotes/min line that stands out in the settled view wears its bar's top
  *   emote (a bar total) on a tick down to the line; the busiest keeps the count
- *   label ("×3,327") and every face's accessible name carries the unit
+ *   label ("3,327 uses") and every face's accessible name carries the unit
  *   ("3,327 uses in 6 min");
  * - moment markers: one hairline tick per marker the caller passes.
  *
@@ -30,16 +30,15 @@ const FACE_REACH_PX = 14
 const FACE_PHONE_PX = 720
 /** The count label starts 22 px from the tile's edge (CSS .hub-act-face-n), so 13 px past the face's centre. */
 const FACE_LABEL_OFFSET_PX = 22 - FACE_TILE_PX / 2
-/** The label is never planned narrower than this; a 4-digit count ("×3,327") is 50 px. */
-const FACE_LABEL_MIN_PX = 57
+/** The label is never planned narrower than this; a 3-digit count ("999 uses") is about 60 px. */
+const FACE_LABEL_MIN_PX = 64
 
 /**
- * Planned width of the count label "×{count}": 8 px a character (12 px tabular
- * figures measure 7.8, a comma 3.2) plus 8 px padding, so it errs wide
- * (measured 11-28: ×12,345 is 58 px, ×1,234,567 is 77).
+ * Planned width of the count label "{count} uses": 8 px a character of the count (12 px
+ * tabular figures measure 7.8, a comma 3.2), 32 px for " uses" and 8 px padding, so it errs wide.
  */
 export function faceLabelPx(count: number): number {
-  return Math.max(FACE_LABEL_MIN_PX, 8 + 8 * (1 + formatHubCardInt(count).length))
+  return Math.max(FACE_LABEL_MIN_PX, 40 + 8 * formatHubCardInt(count).length)
 }
 
 /** Which side of the busiest face its count label sits on: right, unless the label would cross the plot edge. */
@@ -227,7 +226,7 @@ export function hubFacesLayer(
             style={{ left: Math.round(bar.x * 10) / 10, top: Math.round(top * 10) / 10 }}
           >
             {src ? <img src={src} alt="" width={FACE_PICTURE_PX} height={FACE_PICTURE_PX} decoding="async" referrerPolicy="no-referrer" /> : null}
-            {busiest ? <span className="hub-act-face-n" aria-hidden="true">×{formatHubCardInt(emote.count)}</span> : null}
+            {busiest ? <span className="hub-act-face-n" aria-hidden="true">{formatHubCardInt(emote.count)} uses</span> : null}
           </span>
         )
       })

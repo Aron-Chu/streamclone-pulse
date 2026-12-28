@@ -10,6 +10,8 @@ import { AnalyticsThemeProvider } from '../../providers/AnalyticsThemeProvider'
 import { AnalyticsHubSidebar } from './AnalyticsHubSidebar'
 
 import { SiteHeader } from '../SiteHeader'
+import { HeaderSearch } from './HeaderSearch'
+import { sessionLayoutEnabled } from '../../../lib/sessionLayoutFlag'
 
 import { PageErrorBoundary } from '../../PortalErrorBoundary'
 import { SiteFooter } from '../SiteFooter'
@@ -17,7 +19,8 @@ import { SiteFooter } from '../SiteFooter'
 export interface AnalyticsFigmaShellProps {
   /** Hide hub section nav (session console routes use in-page chrome instead). */
   hideSidebar?: boolean
-  /** The page's own search and install button in the top bar (the hub's; see SiteHeader). */
+  /** The page's own search and install button in the top bar (the hub's; see SiteHeader). Without a search the bar
+   *  has HeaderSearch, in builds with the session layout on. */
   topNavDock?: ReactNode
   topNavInstall?: ReactNode
   children: ReactNode
@@ -34,7 +37,7 @@ function AnalyticsFigmaShellInner({
 
   return (
     <div className="figma-analytics">
-      <SiteHeader mainId="analytics-main" variant="analytics" dock={topNavDock} install={topNavInstall} />
+      <SiteHeader mainId="analytics-main" variant="analytics" dock={topNavDock ?? (sessionLayoutEnabled() ? <HeaderSearch /> : undefined)} install={topNavInstall} />
       <div className={`figma-analytics__frame${hideSidebar ? ' figma-analytics__frame--no-sidebar' : ''}`}>
         {hideSidebar ? null : (
           <aside className="figma-analytics__sidebar" aria-label="Hub section navigation">

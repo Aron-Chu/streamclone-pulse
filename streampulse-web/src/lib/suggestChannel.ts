@@ -7,8 +7,8 @@ export const SUGGEST_IN_DISCORD_LABEL = 'Suggest it in Discord (public)'
 /**
  * Where "Suggest a channel" goes on a channel StreamPulse has not recorded.
  *
- * Until the private feedback form opens, /feedback only says "Form opens soon",
- * so the link goes straight to the public Discord, and its label says so. Once
+ * Until the private feedback form opens, /feedback can only list other ways to
+ * ask, so the link goes straight to the public Discord, and its label says so. Once
  * the form is open, or in a build with no valid Discord invite (Discord links
  * stay hidden then), this returns undefined and the link stays "Suggest a
  * channel" on /feedback.

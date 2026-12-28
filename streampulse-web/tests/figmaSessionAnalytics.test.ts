@@ -165,7 +165,7 @@ describe('resolveLivePulseMoments legacy hub.moments fallback', () => {
     ]
     const result = resolveLivePulseMoments(hub)
     expect(result.source).toBe('legacy_fallback')
-    expect(result.banner).toContain('Legacy hub moments fallback')
+    expect(result.banner).toBe('No live list right now. Showing an earlier one.')
     expect(result.moments).toHaveLength(1)
     expect(result.moments[0]?.login).toBe('eliasn97')
     // magnitude must never become a Pulse / reaction score
@@ -174,7 +174,7 @@ describe('resolveLivePulseMoments legacy hub.moments fallback', () => {
 })
 
 describe('resolveLivePulseMoments featured fallback banner', () => {
-  it('uses deploy-focused copy when network livePulseMoments is absent', () => {
+  it('says there are no live moments when network livePulseMoments is absent', () => {
     const hub = samplePublicHub()
     hub.featuredSession = {
       state: 'ready',
@@ -184,7 +184,7 @@ describe('resolveLivePulseMoments featured fallback banner', () => {
     }
     const result = resolveLivePulseMoments(hub)
     expect(result.source).toBe('featured_fallback')
-    expect(result.banner).toContain('Hosted API has not deployed network live moments yet')
+    expect(result.banner).toBe('No live moments right now. Showing the featured stream.')
     expect(result.moments).toHaveLength(1)
   })
 

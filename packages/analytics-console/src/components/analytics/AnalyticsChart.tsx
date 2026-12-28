@@ -14,7 +14,10 @@ import {
 } from 'react'
 
 import type { AnalyticsMinuteRollup, AnalyticsStreamDetail, GameSegment } from '../../api.ts'
-import { formatMomentOffset, reactionAnalyticalOffset } from '@streampulse/pulse-core'
+import type { ChannelUsual } from '../../apiTypes.ts'
+import { StreamWidgets } from './StreamWidgets.tsx'
+import { formatMomentOffset, reactionAnalyticalOffset, sameEmoteKey } from '@streampulse/pulse-core'
+import { parseEmoteKey } from '../../emoteUtils.ts'
 import {
   MAX_PLOTTED_EMOTES,
   MIN_CHART_VIEWPORT_SECONDS,
@@ -37,7 +40,9 @@ import {
   buildSpLevels,
   createSpHoverStore,
   createSpViewportStore,
+  navOverview,
   SP_EASE,
+  spanBar,
   type SpBar,
   type SpCaptions,
   type SpChartHandle,
@@ -74,6 +79,8 @@ import {
 import { buildSessionChartModel, ratesCaption, spanLabel, type SessionChartModel } from './sessionSpChartModel.ts'
 import { SessionSpChart, sessionPlotHeight, zoomSessionToSegment } from './SessionSpChart.tsx'
 import { sessionBandSegments } from './SessionChartLayers.tsx'
+import { PinnedTimeline } from './PinnedTimeline.tsx'
+import { SESSION_PIN_COUNT } from '../../utils/sessionStripMoments.ts'
 import { buildSessionPins, selectedPinIndex, type SessionPin, type SessionStripPinsSource } from './SessionChartPins.tsx'
 import { SessionShowOnChart, SESSION_MARKERS_OFF, type SessionMarkers } from './SessionShowOnChart.tsx'
 import { PlotOnChartStrip } from './PlotOnChartStrip.tsx'
@@ -84,6 +91,8 @@ import {
   SessionRangeSeg,
   SessionReadout,
   SessionSeriesSeg,
+  SessionShowAll,
+  sessionReadoutText,
   sessionSeriesKey,
   sessionSeriesVisibility,
   useSessionPhone,
@@ -156,6 +165,19 @@ export interface SessionViewerCaption {
 
 const noop = () => {}
 
+/**
+ * The readout while a range is picked. The chart says the range once it rests, so this line, which changes on every bar
+ * a drag crosses, speaks only for the cursor.
+ */
+function RangeReadout({ hover, model, selection }: { hover: SpHoverStore; model: SessionChartModel; selection: SessionReadoutSelection }) {
+  const hit = useSyncExternalStore(hover.subscribe, hover.get, hover.get)
+  return (
+    <p className="ssc-ro" data-session-readout="" data-chart-selection-hint="" aria-live={hit ? 'polite' : 'off'} aria-atomic="true">
+      {sessionReadoutText(hit, model, null, selection).text}
+    </p>
+  )
+}
+
 /** Stream-relative label of a sample index ("0:19:00"). */
 function sampleLabel(model: SessionChartModel, index: number): string {
   const ms = model.data.startMs + index * model.data.stepMs
@@ -195,6 +217,7 @@ function SessionNavigator({
     [store],
   )
   const full = target.startIndex <= 0 && target.endIndex >= model.n - 1
+  const overview = useMemo(() => navOverview(model.data, 180), [model.data])
   // A click on the track at full range zooms to presets[0] around it, as before (15m, or 1h past 2h).
   const presets = useMemo(
     () => sessionNavigatorPresets(((model.n - 1) * model.data.stepMs) / 1000, 0),
@@ -209,6 +232,7 @@ function SessionNavigator({
       <ChartNavigator
         variant="d3"
         infoDisclosure
+        overview={overview}
         viewportSource={store}
         pointCount={model.n}
         presets={presets}
@@ -377,6 +401,7 @@ function AnalyticsChart({
   games = [],
   canSync = false,
   isLive = false,
+  channelUsual,
   notInAnalyticsDb = false,
   coreMinuteChartsBlocked = false,
   liveHasRichHistory = false,
@@ -424,6 +449,8 @@ function AnalyticsChart({
   games?: GameSegment[]
   canSync?: boolean
   isLive?: boolean
+  /** What this channel's chat usually does; the three widgets under a live graph stay hidden without it. */
+  channelUsual?: ChannelUsual | null
   notInAnalyticsDb?: boolean
   coreMinuteChartsBlocked?: boolean
   liveHasRichHistory?: boolean
@@ -837,6 +864,14 @@ function AnalyticsChart({
     [model, seriesKey],
   )
   // A lane added or taken away re-lays the plot at once; it settles in from 45 % so the change reads (2026-10-21).
+  // One plotted emote names the bottom lane; several share it, so it counts them.
+  const plottedCount = overlayLines.length
+  const onlyKey = plottedCount === 1 ? overlayLines[0]!.key : null
+  const emoteLaneLabel = sessionLayout !== 'v2' || !plottedCount
+    ? null
+    : onlyKey
+      ? detail?.topEmotes?.find(emote => sameEmoteKey(onlyKey, emote.key))?.name ?? parseEmoteKey(onlyKey).name
+      : `${plottedCount} emotes`
   const laneKey = `${seriesKey}:${overlayLines.length > 0}`
   const laneKeyRef = useRef(laneKey)
   useEffect(() => {
@@ -953,13 +988,15 @@ function AnalyticsChart({
   const stripEdges = stripPins?.streamEdges
   const stripOrder = stripPins?.order
   const stripMinuteTimes = stripPins?.minuteTimes
-  const pins = useMemo(
+  const moments = useMemo(
     () => (stripRecap
-      ? buildSessionPins({ recap: stripRecap, streamStartedAt: stripStart, heatmapPoints: stripHeat, topEmotesCatalog: stripCatalog, rollups: stripRollups, streamEdges: stripEdges, order: stripOrder, minuteTimes: stripMinuteTimes, onSelectOffset: noop })
+      ? buildSessionPins({ recap: stripRecap, streamStartedAt: stripStart, heatmapPoints: stripHeat, topEmotesCatalog: stripCatalog, rollups: stripRollups, streamEdges: stripEdges, order: stripOrder, minuteTimes: stripMinuteTimes, onSelectOffset: noop }, sessionLayout === 'v2' ? Infinity : undefined)
       : []),
-    [stripCatalog, stripEdges, stripHeat, stripMinuteTimes, stripOrder, stripRecap, stripRollups, stripStart],
+    [sessionLayout, stripCatalog, stripEdges, stripHeat, stripMinuteTimes, stripOrder, stripRecap, stripRollups, stripStart],
   )
-  const pinIndex = selectedPinIndex(pins, selectedOffsetSeconds)
+  // the plot's rail holds the first five; the pinned timeline (v2) marks them all
+  const pins = useMemo(() => moments.slice(0, SESSION_PIN_COUNT), [moments])
+  const pinIndex = selectedPinIndex(pins, selectedOffsetSeconds, sessionLayout === 'v2')
   // Focus goes back to what opened the selection when it closes (Esc, ×, a second click).
   const openerRef = useRef<HTMLElement | SVGElement | null>(null)
   const rememberOpener = useCallback(() => {
@@ -991,6 +1028,7 @@ function AnalyticsChart({
   const onReadoutClear = useCallback(() => {
     const opener = openerRef.current?.isConnected ? openerRef.current : chartRef.current?.plotElement() ?? null
     openerRef.current = null
+    chartRef.current?.clearRange()
     onSelectRollup(null)
     opener?.focus({ preventScroll: true })
   }, [onSelectRollup])
@@ -1014,7 +1052,7 @@ function AnalyticsChart({
   // the minute under the pointer is pinned; a click on the selection clears it.
   // F23: above 1-minute bars the click also locks the bar (the best ranked moment
   // in it when the page ranks them), and a click on the locked bar releases it.
-  const onBarClick = useCallback((hit: SpHit) => {
+  const onBarClick = useCallback((hit: Pick<SpHit, 'index' | 'bar' | 'levelMinutes' | 'fine'> & { source?: SpHit['source'] }) => {
     if (!model) return
     const step = model.data.stepMs
     const bar = !hit.fine && hit.bar ? hit.bar : null
@@ -1061,6 +1099,14 @@ function AnalyticsChart({
     setLockedBar(lock)
     onSelectRollup(row)
   }, [chartReactionPoints, lockedBar, model, momentOffsetInBar, onSelectReactionMoment, onSelectRollup, rememberOpener, selectedChartOffsetSeconds, selectedRollup])
+
+  // The pinned timeline picks a minute through the plot's own click, one minute wide.
+  const onPinnedMinute = useCallback((index: number) => onBarClick({ index, bar: null, levelMinutes: 1, fine: true }), [onBarClick])
+  // Show all goes as it is pressed, so focus moves to the plot it changed.
+  const onShowAll = useCallback(() => {
+    onViewModeChange('overview')
+    chartRef.current?.plotElement()?.focus({ preventScroll: true })
+  }, [onViewModeChange])
 
   const zoomToLockedBar = useCallback(() => {
     if (!lockedBar) return
@@ -1144,10 +1190,17 @@ function AnalyticsChart({
     window.addEventListener('pointercancel', end)
   }
 
+  // Trimmer: a dragged range reads like a pinned bar, with its own averages
+  const [range, setRange] = useState<{ startMs: number; endMs: number } | null>(null)
   const readoutSelection = useMemo<SessionReadoutSelection>(() => {
     if (!model) return { moment: null, pinned: null }
+    if (range) {
+      const minutes = Math.round((range.endMs - range.startMs) / 60_000)
+      return { moment: null, pinned: null, bar: { bar: spanBar(model.data, range.startMs, range.endMs), levelMinutes: Math.max(2, minutes) } }
+    }
     const bar = lockedBar
-    if (pinIndex >= 0) {
+    // The pin's own minute reads as its moment; a neighbouring minute inside the pin's 90 s reads as itself.
+    if (pinIndex >= 0 && !selectedRollup?.missing && (!selectedRollup || Math.abs(pins[pinIndex]!.offsetSeconds - selectedOffsetSeconds!) <= 30)) {
       const pin = pins[pinIndex]!
       return { moment: { offsetSeconds: pin.offsetSeconds, rollup: selectedRollup, tokens: pin.tokens }, pinned: null, bar }
     }
@@ -1156,7 +1209,7 @@ function AnalyticsChart({
       if (Number.isFinite(ms)) return { moment: null, pinned: { offsetSeconds: (ms - model.originMs) / 1000, rollup: selectedRollup }, bar }
     }
     return { moment: null, pinned: null, bar }
-  }, [lockedBar, model, pinIndex, pins, selectedRollup])
+  }, [lockedBar, model, pinIndex, pins, range, selectedOffsetSeconds, selectedRollup])
 
   const windowHeight = useWindowHeight(expanded)
   const plotHeight = useEasedPlotHeight(sessionPlotHeight(expanded, phone, windowHeight), motionEnabled)
@@ -1328,6 +1381,8 @@ function AnalyticsChart({
       <SessionRangeSeg store={store} model={model} phone={phone} centerIndex={sessionLayout === 'v2' ? selectedIndex : null} />
       {/* the session layout v2 has no Expand: Focus chart does the same job (session review board, pick 5) */}
       {sessionLayout === 'v2' ? null : <SessionExpandButton expanded={expanded} onToggle={toggleExpanded} />}
+      {/* v2: the number cards above are the switches; the graph says when it shows one line, and ends it here */}
+      {sessionLayout === 'v2' ? <SessionShowAll viewMode={viewMode} onShowAll={onShowAll} /> : null}
       <SessionShowOnChart markers={markers} onChange={setMarkers} liveAvailable={liveEdgeMode != null && plotLastMinute != null} />
     </>
   ) : null
@@ -1456,7 +1511,9 @@ function AnalyticsChart({
         Viewer, chat, and emote measurements over the selected session. Use the chart controls to change the view; hover or focus a minute to inspect it and select it to pin details. With the chart focused, + and − work like Zoom in and Zoom out and 0 like Reset zoom.
       </p>
       <p className="sr-only" aria-live="polite" aria-atomic="true" data-chart-selection-announcement>
-        {selectedRollup
+        {selectedRollup?.missing
+          ? `Selected ${selectedMinuteRangeLabel(selectedRollup.minuteTs, streamStartedAt)}: no chat data for this minute.`
+          : selectedRollup
           ? `Selected ${selectedMinuteRangeLabel(selectedRollup.minuteTs, streamStartedAt)}: viewers ${count(viewerReadoutValue(selectedRollup))}, chat ${count(selectedRollup.chatCount)} per minute, emotes ${count(minuteEmoteTotal(selectedRollup))} per minute.`
           : 'No chart minute selected.'}
       </p>
@@ -1512,7 +1569,9 @@ function AnalyticsChart({
               the latest minute; Clear ends it while something is pinned. */}
           <div className="ssc ssc-top">
             <div className="ssc-ro-row" data-chart-hover-readout-row="">
-              {model ? (
+              {model && range ? (
+                <RangeReadout hover={hover} model={model} selection={readoutSelection} />
+              ) : model ? (
                 <SessionReadout
                   hover={hover}
                   model={model}
@@ -1525,9 +1584,9 @@ function AnalyticsChart({
               <button
                 type="button"
                 className="ssc-clear"
-                title="Release the pinned minute (Esc)"
+                title={range ? 'Clear the picked time (Esc)' : 'Release the pinned minute (Esc)'}
                 data-session-readout-clear=""
-                hidden={!readoutSelection.moment && !readoutSelection.pinned}
+                hidden={!range && !readoutSelection.moment && !readoutSelection.pinned}
                 onClick={onReadoutClear}
               >
                 Clear
@@ -1557,7 +1616,7 @@ function AnalyticsChart({
               chart in one row above the plot at every width; it wraps on
               narrow parts and Show on chart keeps the row's end. */}
           <div className="ssc-tool" data-chart-focus-bar="">
-            <SessionSeriesSeg viewMode={viewMode} onViewModeChange={onViewModeChange} />
+            {sessionLayout !== 'v2' ? <SessionSeriesSeg viewMode={viewMode} onViewModeChange={onViewModeChange} /> : null}
             {rangeControls}
             {syncButton}
             {refreshButton}
@@ -1589,6 +1648,8 @@ function AnalyticsChart({
                 pins={pinProps}
                 showPins={markers.moments}
                 overlays={overlayLines}
+                emoteLaneLabel={emoteLaneLabel}
+                chatSpikes={sessionLayout === 'v2'}
                 previewOffsetSeconds={previewOffsetSeconds}
                 navigator={model.n > NAVIGATOR_MIN_VISIBLE_STEPS ? (
                   <SessionNavigator
@@ -1605,6 +1666,7 @@ function AnalyticsChart({
                 ) : null}
                 onBarClick={onBarClick}
                 onLevel={setLevelMinutes}
+                onRange={setRange}
               />
             ) : null}
           </div>
@@ -1636,7 +1698,19 @@ function AnalyticsChart({
 
       {minuteTableOutside ? null : minuteTable}
     </div>
+    {isLive && model ? <StreamWidgets model={model} rollups={detailRollups ?? rollups} usual={channelUsual} topEmotes={detail?.topEmotes} onZoom={(startMs, endMs) => zoomSessionToSegment(model, store, { startMs, endMs })} /> : null}
     {minuteTableOutside ? <>{afterRegion}{minuteTable}</> : null}
+    {sessionLayout === 'v2' && model && stackWidth != null ? (
+      <PinnedTimeline
+        chartRef={chartStackRef}
+        model={model}
+        moments={moments}
+        selectedIndex={selectedIndex}
+        selectedOffsetSeconds={selectedOffsetSeconds}
+        onPickIndex={onPinnedMinute}
+        onPickMoment={onPinSelect}
+      />
+    ) : null}
     </>
   )
 }

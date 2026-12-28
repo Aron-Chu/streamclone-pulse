@@ -129,7 +129,8 @@ describe('SelectedMomentCompactCard (bar strip)', () => {
   it('says the VOD is recording for a live archive', async () => {
     const { container } = renderStrip({ vodLinkState: { ...LINKED, label: 'Jump to VOD (live archive)' } as VodLinkState })
     await act(async () => {})
-    expect(container.querySelector('.mpl-note')?.textContent).toContain('No preview frames while live.')
+    // the picture's absence needs no line while the stream is on; the player's own line stays
+    expect(container.querySelector('.mpl-note')?.textContent).toBe("Twitch's player loads only when you press play.")
   })
 
   it('claims box art only while the cover shows (fix, 10-30, PIC-3)', async () => {
@@ -185,7 +186,7 @@ describe('SelectedMomentCompactCard (bar strip)', () => {
     renderStrip({ vodAlignSeconds: null })
     await act(async () => {})
     expect(screen.queryByRole('button', { name: /^Play/ })).toBeNull()
-    expect(screen.getByText('Timestamp alignment is not verified.')).toBeTruthy()
+    expect(screen.getByText("We can't open Twitch at this exact minute yet.")).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Open full VOD' }).getAttribute('href')).toBe(`https://www.twitch.tv/videos/${VOD}`)
     expect(getVodStoryboardThumb).not.toHaveBeenCalled()
   })
@@ -502,7 +503,7 @@ describe('SelectedMomentCompactCard (session layout v2)', () => {
     })
     await act(async () => {})
     expect(gap.container.querySelector('.bkc-s')?.textContent).toBe('Selected minute')
-    expect(screen.getByRole('region', { name: 'Selected minute: 0:50:54–0:51:54' })).toBeTruthy()
+    expect(screen.getByRole('region', { name: 'Selected minute: 0:50:54' })).toBeTruthy()
   })
 
   it('prints a minute-only moment at h:mm with no "about" (session review ★A); off keeps "about h:mm:ss"', async () => {

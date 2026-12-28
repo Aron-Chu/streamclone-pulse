@@ -17,6 +17,7 @@ import Discord from './routes/public/Discord'
 import Status from './routes/public/Status'
 import Changelog from './routes/public/Changelog'
 import BrainChat from './routes/public/BrainChat'
+import DataPage, { type DataPagePayload } from './routes/public/DataPage'
 import NotFound from './routes/public/NotFound'
 import { PublicLayout } from './ui/components/PublicLayout'
 import { AnalyticsRouteFallback } from './routes/AnalyticsRouteFallback'
@@ -28,6 +29,8 @@ import * as PtBr from './routes/public/localized/pt-br'
 import * as Ja from './routes/public/localized/ja'
 import * as ZhTw from './routes/public/localized/zh-tw'
 import { splitLocalePath, type TranslatedLocale } from './lib/siteLocales'
+
+const DATA_PAGES = Object.values(import.meta.glob<DataPagePayload>('./generated/data-pages/*.json', { eager: true, import: 'default' }))
 
 const LOCALIZED_MODULES: Record<TranslatedLocale, typeof Es> = { es: Es, 'pt-BR': PtBr, ja: Ja, 'zh-TW': ZhTw }
 
@@ -45,7 +48,8 @@ function localizedPage(path: string) {
 /** Render the actual public components, without a network request or private state. */
 export function prerenderPublicPage(path: string): string {
   // The builder's old address shows the guide it moved into; the old help pages show Help. Both point search to the new page.
-  const page = localizedPage(path) ?? (path === '/guides/twitch-vod-timestamps' || path === '/tools/twitch-vod-timestamp-link' ? <TwitchVodTimestampsGuide />
+  const data = DATA_PAGES.find((candidate) => candidate.path === path)
+  const page = data ? <DataPage page={data} /> : localizedPage(path) ?? (path === '/guides/twitch-vod-timestamps' || path === '/tools/twitch-vod-timestamp-link' ? <TwitchVodTimestampsGuide />
     : path === '/guides/find-twitch-moments' ? <FindTwitchMomentsGuide />
     : path === '/recaps' ? <Suspense fallback={null}><Recaps /></Suspense>
     : path === '/' ? <Landing />

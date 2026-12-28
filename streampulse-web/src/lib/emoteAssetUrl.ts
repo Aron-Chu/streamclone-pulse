@@ -132,6 +132,66 @@ export function staticTwitchEmoteUrl(url: string | undefined): string | undefine
 }
 
 /**
+ * The still file of an emote, for a reader who asked for less motion. 7TV and BTTV keep one only for an emote that
+ * moves, so where it can't be loaded the usual file is already still. Undefined where the service has none (FFZ).
+ */
+export function stillEmoteUrl(url: string | undefined): string | undefined {
+  const still = staticTwitchEmoteUrl(url)
+    ?.replace(/^(https:\/\/cdn\.7tv\.app\/emote\/[^/]+\/[1-4]x)\.webp$/, '$1_static.webp')
+    .replace(/^(https:\/\/cdn\.betterttv\.net\/emote\/[^/]+\/)([1-3]x)(?:\.\w+)?$/, '$1static/$2.webp')
+  return still === url ? undefined : still
+}
+
+const prefersReducedMotion = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+
+/**
+ * For a reader who asked for less motion: every emote picture on the page, served or drawn later, by any page or
+ * package, asks for its still file. One watcher instead of a rule at each of the dozen places that draw an emote.
+ * A picture whose still file is missing goes back to its usual one, which is then already still.
+ */
+export function keepEmotesStill(doc: Document = document): () => void {
+  if (!prefersReducedMotion()) return () => {}
+  const usual = new WeakMap<HTMLImageElement, { src: string; srcset: string | null }>()
+  const noStill = new Set<string>()
+  const settle = (img: HTMLImageElement) => {
+    const src = img.getAttribute('src') ?? '', srcset = img.getAttribute('srcset')
+    const still = stillEmoteUrl(src)
+    if (!still || noStill.has(src)) return
+    usual.set(img, { src, srcset })
+    if (srcset) img.setAttribute('srcset', srcset.split(',').map(part => {
+      const [url, size] = part.trim().split(/\s+/)
+      return [stillEmoteUrl(url) ?? url, size].filter(Boolean).join(' ')
+    }).join(', '))
+    img.setAttribute('src', still)
+  }
+  const failed = (event: Event) => {
+    const img = event.target
+    if (!(img instanceof HTMLImageElement)) return
+    const was = usual.get(img)
+    if (!was || img.getAttribute('src') !== stillEmoteUrl(was.src)) return
+    // The picture has not failed yet, only its still file: the page's own fallback must not run.
+    event.stopImmediatePropagation()
+    usual.delete(img)
+    noStill.add(was.src)
+    if (was.srcset) img.setAttribute('srcset', was.srcset)
+    img.setAttribute('src', was.src)
+  }
+  const observer = new MutationObserver(records => {
+    for (const record of records) {
+      if (record.target instanceof HTMLImageElement) settle(record.target)
+      for (const node of record.addedNodes) {
+        if (node instanceof HTMLImageElement) settle(node)
+        else if (node instanceof Element) node.querySelectorAll('img').forEach(settle)
+      }
+    }
+  })
+  doc.addEventListener('error', failed, true)
+  doc.querySelectorAll('img').forEach(settle)
+  observer.observe(doc.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['src'] })
+  return () => { observer.disconnect(); doc.removeEventListener('error', failed, true) }
+}
+
+/**
  * Build srcset for ordinary card/row sizes: 1x and 2x, so a 3x phone gets 2x, not
  * the biggest file. The 4x file is offered only to a picture drawn `cssPx` >= 64.
  */

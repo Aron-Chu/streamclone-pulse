@@ -216,6 +216,8 @@ async function releaseResponse(response: Response): Promise<void> {
   }
 }
 
+// Only for routes that check who is asking. Public reads (health, stream lists,
+// clips) go out without the credential.
 async function pulseRequestHeaders(contentJson = false, root?: string): Promise<HeadersInit> {
   const headers: Record<string, string> = {}
   if (contentJson) {
@@ -232,9 +234,7 @@ async function pulseRequestHeaders(contentJson = false, root?: string): Promise<
 
 export async function fetchExtensionHealth(baseUrl?: string): Promise<ExtensionHealthResponse> {
   const root = baseUrl ?? await getBackendUrl()
-  const res = await fetchWithTimeout(`${root}/v1/extension/health`, {
-    headers: await pulseRequestHeaders(false, root),
-  })
+  const res = await fetchWithTimeout(`${root}/v1/extension/health`)
   if (!res.ok) {
     await releaseResponse(res)
     throw new Error(`health ${res.status}`)
@@ -620,6 +620,8 @@ export async function postVodHint(
   baseUrl?: string,
 ): Promise<{ ok: boolean; vodId?: string }> {
   const root = baseUrl ?? await getBackendUrl()
+  // The hosted API refuses hints from signed-out browsers, so don't send one.
+  if (isDeviceTokenOriginAllowed(root) && !isDeviceCredentialLive(await getDeviceCredential())) throw new Error('vod_hint 401')
   const res = await fetchWithTimeout(`${root}/v1/extension/pulse/channels/${encodeURIComponent(login)}/vod-hint`, {
     method: 'POST',
     headers: await pulseRequestHeaders(true, root),
@@ -653,14 +655,17 @@ export async function postWatchChannel(login: string, baseUrl?: string): Promise
   await releaseResponse(res)
 }
 
-async function accountBearerRequest<T>(root: string, path: string, init: RequestInit, consume: (response: Response) => Promise<T>, accountId?: string): Promise<T> {
+async function accountBearerRequest<T>(root: string, path: string, init: RequestInit, consume: (response: Response) => Promise<T>, accountId?: string, beforeSend?: () => Promise<void>): Promise<T> {
   // No account bearer may follow a developer override or a redirect. Never
   // fall back to Protect's legacy device credential after account disconnect.
   if (root !== DEFAULT_BACKEND_URL || await getBackendUrl() !== DEFAULT_BACKEND_URL) throw new Error('account_hosted_only')
-  const result = await supporterAccount.withCredential(async token => {
+  const result = await supporterAccount.withCredential(async (token, isCurrent) => {
     if (await getBackendUrl() !== root) throw new Error('account_hosted_only')
     // A key-only connection pays for Supporter; its moments and history never leave this browser.
     if (await supporterAccount.isInstallationIdentity()) throw new Error('account_library_local_only')
+    await beforeSend?.()
+    // Signed out or switched account while the checks above ran.
+    if (isCurrent && !isCurrent()) throw new Error('account_identity_changed')
     // The bearer goes only to the origin that issued it (production in store builds).
     const response = await fetchWithTimeout(`${ACCOUNT_BACKEND_URL}${path}`, {
       ...init, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
@@ -738,12 +743,14 @@ export async function deletePulseBookmark(id: string, baseUrl?: string, accountI
 /**
  * Synced watched history (`/v1/account/history/*`) for the linked account. The
  * caller reads the status: 404 means the server does not offer sync, 409 that
- * the account turned it off.
+ * the account turned it off. `beforeSend` runs last, right before the request
+ * leaves; when it throws, nothing is sent.
  */
 export async function accountHistoryRequest(
   path: '/v1/account/history/sync' | '/v1/account/history/settings' | '/v1/account/history/clear',
   body: Record<string, unknown>,
   accountId: string,
+  beforeSend?: () => Promise<void>,
 ): Promise<{ status: number; body: unknown }> {
   const root = await getBackendUrl()
   return accountBearerRequest(root, path, { method: 'POST', body: JSON.stringify(body) }, async res => {
@@ -753,7 +760,7 @@ export async function accountHistoryRequest(
     let data: unknown = null
     try { data = text ? JSON.parse(text) : null } catch { /* The status still says what happened. */ }
     return { status: res.status, body: data }
-  }, accountId)
+  }, accountId, beforeSend)
 }
 
 export type AlwaysTrackedWriteResult =
@@ -824,7 +831,6 @@ export async function fetchChannelStreamHistory(
   const root = baseUrl ?? await getBackendUrl()
   const res = await fetchWithTimeout(
     `${root}/v1/channels/${encodeURIComponent(login)}/streams/history?period=${encodeURIComponent(period)}`,
-    { headers: await pulseRequestHeaders(false, root) },
   )
   if (!res.ok) {
     await releaseResponse(res)
@@ -842,7 +848,6 @@ export async function fetchAnalyticsStreams(
   const root = baseUrl ?? await getBackendUrl()
   const res = await fetchWithTimeout(
     `${root}/v1/analytics/channels/${encodeURIComponent(login)}/streams?limit=${encodeURIComponent(limit)}`,
-    { headers: await pulseRequestHeaders(false, root) },
   )
   if (!res.ok) {
     await releaseResponse(res)
@@ -908,9 +913,7 @@ export async function fetchStreamClips(
     }
     if (!startedAt || !endedAt || !Number.isFinite(Date.parse(startedAt)) || !Number.isFinite(Date.parse(endedAt)) || Date.parse(endedAt) <= Date.parse(startedAt)) return []
     const qs = new URLSearchParams({ startedAt, endedAt, cursor: '' })
-    const res = await fetchWithTimeout(`${root}/v1/channels/${encodeURIComponent(login)}/clips?${qs}`, {
-      headers: await pulseRequestHeaders(false, root),
-    })
+    const res = await fetchWithTimeout(`${root}/v1/channels/${encodeURIComponent(login)}/clips?${qs}`)
     if (!res.ok) {
       await releaseResponse(res)
       throw new Error(`clips ${res.status}`)

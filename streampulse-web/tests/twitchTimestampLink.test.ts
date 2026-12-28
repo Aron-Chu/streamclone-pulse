@@ -11,10 +11,10 @@ describe('whole-second VOD time parsing', () => {
     expect(parseVodTimestamp('90m59s')).toBe(5459)
     expect(parseVodTimestamp('1h59s')).toBe(3659)
   })
-  it.each([['0', 0], ['00:00', 0], ['83', 83], ['1:23:45', 5025], ['23:45', 1425], ['90:00', 5400], ['1h23m45s', 5025], ['90m', 5400], [' 2H3M ', 7380]])('parses %s', (input, seconds) => {
+  it.each([['0', 0], ['00:00', 0], ['83', 83], ['1:23:45', 5025], ['23:45', 1425], ['90:00', 5400], ['1h23m45s', 5025], ['90m', 5400], [' 2H3M ', 7380], ['1h 23m 45s', 5025], ['90m  5s', 5405]])('parses %s', (input, seconds) => {
     expect(parseVodTimestamp(input as string)).toBe(seconds)
   })
-  it.each(['', '-1', '1.5', '8:15pm', '1:60:00', '1:00:60', '12:9', '1m2h', '1s1s', 'Infinity', '1e6', '9'.repeat(80)])('rejects ambiguous or unsafe time %s', input => {
+  it.each(['', '-1', '-1:00', '-5s', '1:-5', 'banana', '99999999999999999999h', '1.5', '8:15pm', '1:60:00', '1:00:60', '12:9', '1m2h', '1s1s', '1h 75m', '1 23 45', '1h 23', 'Infinity', '1e6', '9'.repeat(80)])('rejects ambiguous or unsafe time %s', input => {
     expect(parseVodTimestamp(input)).toBeNull()
   })
 })
@@ -24,7 +24,8 @@ describe('clean Twitch timestamp links', () => {
     expect(buildTwitchTimestampLink('2916038039', '1:23:45')).toEqual({ ok: true, videoId: '2916038039', seconds: 5025,
       displayTime: '1:23:45', url: 'https://www.twitch.tv/videos/2916038039?t=1h23m45s' })
   })
-  it.each(['https://www.twitch.tv/videos/2916038039', 'https://twitch.tv/videos/2916038039/', 'https://m.twitch.tv/videos/2916038039', 'twitch.tv/videos/2916038039'])('accepts the Twitch VOD source %s', input => {
+  it.each(['https://www.twitch.tv/videos/2916038039', 'https://twitch.tv/videos/2916038039/', 'https://m.twitch.tv/videos/2916038039', 'twitch.tv/videos/2916038039',
+    'www.twitch.tv/videos/2916038039', 'm.twitch.tv/videos/2916038039/', 'HTTPS://WWW.Twitch.TV/videos/2916038039?filter=archives&sort=time', ' 2916038039 '])('accepts the Twitch VOD source %s', input => {
     expect(buildTwitchTimestampLink(input, '0')).toMatchObject({ ok: true, url: 'https://www.twitch.tv/videos/2916038039?t=0h0m0s' })
   })
   it('uses an existing time only when the start-time field is blank and drops unrelated parameters', () => {

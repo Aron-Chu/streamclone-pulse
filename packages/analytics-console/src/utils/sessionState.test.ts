@@ -94,13 +94,13 @@ describe('sessionVodLine', () => {
       undefined,
       { status: 'live', label: 'Live — no VOD yet' },
       { status: 'syncing', label: 'Waiting for Twitch VOD', detail: 'Looking for the replay link…' },
-      { status: 'unavailable', label: 'VOD not linked', detail: 'No verified archive link is available. Broadcast lifecycle and archive availability are unknown.' },
+      { status: 'unavailable', label: 'VOD not linked', detail: 'No verified archive link is available. Whether the stream has ended or has an archive is unknown.' },
     ]) expect(sessionVodLine(state)).toEqual({ text: 'No VOD linked yet.', failed: false })
   })
 
   it('names a failed lookup and a known-gone archive', () => {
     expect(sessionVodLine({ status: 'request_failed', label: 'VOD lookup failed' })).toEqual({ text: 'VOD lookup failed. Try again later.', failed: true })
     expect(sessionVodLine({ status: 'unavailable', label: 'VOD unavailable', detail: 'Twitch archive deleted' }).text).toBe('Twitch archive deleted.')
-    expect(sessionVodLine({ status: 'unavailable', label: 'VOD unavailable', detail: 'No verified Twitch VOD link is available for this session.' }).text).toBe('VOD unavailable.')
+    expect(sessionVodLine({ status: 'unavailable', label: 'VOD unavailable', detail: 'No verified Twitch VOD link is available for this stream.' }).text).toBe('VOD unavailable.')
   })
 })

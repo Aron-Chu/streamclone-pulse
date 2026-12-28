@@ -98,7 +98,7 @@ describe('the hub page: the grey note under the chart', () => {
     expect(await screen.findByRole('heading', { name: 'Live Twitch chat stats' })).toBeTruthy()
     const note = screen.getByTestId('hub-minutes-missing-note')
     expect(note.textContent).toBe('Measured 216 of 240 intervals across the full window (6 min each).')
-    expect(container.querySelector('.hx-chart-navigator__bucket-count')?.textContent).toContain('6-min slots in view')
+    expect(container.querySelector('.hx-chart-navigator__bucket-count')?.textContent).toContain('6-minute intervals in view')
     expect(note.previousElementSibling?.classList.contains('figma-global-activity__hub-chart')).toBe(true)
     expect(container.querySelector('.figma-global-activity')?.contains(note)).toBe(true)
     // Not in the health banner, which carries no buckets row at any coverage.

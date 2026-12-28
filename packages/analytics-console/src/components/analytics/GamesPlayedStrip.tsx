@@ -512,6 +512,9 @@ export function GamesPlayedStrip({
     return null
   }
 
+  // One game from start to end (its switch time is a minute or two off at most).
+  const loneGame = gameSlots.length === 1
+    && gameSlots[0]!.visibleEnd - gameSlots[0]!.visibleStart >= timelineRange.endOffset - timelineRange.startOffset - 120
   const displayedKey = activeKey ?? selectedKey
   const displayedSlot = displayedKey
     ? gameSlots.find(slot => gameSegmentKey(slot.segment) === displayedKey) ?? null
@@ -560,6 +563,7 @@ export function GamesPlayedStrip({
     <div
       ref={rootRef}
       className={headerless ? 'ssc-gp min-w-0 overflow-hidden' : 'mb-2 min-w-0 overflow-hidden rounded border border-white/10 bg-white/[0.02]'}
+      role="group"
       aria-label="Games played"
       onMouseLeave={() => {
         setActiveKey(null)
@@ -675,9 +679,12 @@ export function GamesPlayedStrip({
                     <>
                       {/* (candidate, 10-30) GP1: name and run time as visible lines (sp-session-chart.css). */}
                       <span className="ssc-gp-name" data-games-played-name title={segment.gameName}>{segment.gameName}</span>
-                      <span className="ssc-gp-rt" data-games-played-run-time title={note || undefined}>
-                        {runTimeText(slot.visibleEnd - slot.visibleStart, estimated, open)}
-                      </span>
+                      {/* A lone game's run is the stream's length, already on the page; its line stays, so nothing moves. */}
+                      {loneGame && !note ? <span className="ssc-gp-rt" aria-hidden="true">{'\u00a0'}</span> : (
+                        <span className="ssc-gp-rt" data-games-played-run-time title={note || undefined}>
+                          {runTimeText(slot.visibleEnd - slot.visibleStart, estimated, open)}
+                        </span>
+                      )}
                     </>
                   ) : null}
                   {displayedKey === key ? <span id={detailsId} role="tooltip" className="sr-only">{title}</span> : null}

@@ -4,6 +4,26 @@ export const PULSE_REVALIDATE_MIN_GAP_MS = 5_000
 /** Cooldown after a failed revalidate before the same key may retry (unless force). */
 export const PULSE_REVALIDATE_FAILURE_COOLDOWN_MS = 15_000
 
+/** Longest wait after a failed cold load: under a lone tab's own first retry, so that is never held back. */
+export const PULSE_COLD_FAILURE_COOLDOWN_CAP_MS = 20_000
+
+/** "Not there" is an answer, not an outage: tabs asking together share it, and the next ask goes out. */
+export const PULSE_ABSENT_SHARE_MS = 1_000
+
+/** Longer than any poll's wait, so a key idle this long belongs to nobody. */
+export const PULSE_IDLE_KEY_MS = 5 * 60_000
+
+/** The channel has no such stream (404 or 410), as opposed to an API that is down or busy. */
+export function isPulseAbsence(error: string): boolean {
+  return /^pulse (404|410)$/.test(error)
+}
+
+/** How long a failed cold load answers for every tab before the next request: 5, 10, then 20 seconds. */
+export function pulseColdFailureCooldownMs(consecutiveFailures: number): number {
+  if (consecutiveFailures === 0) return PULSE_ABSENT_SHARE_MS
+  return Math.min(PULSE_COLD_FAILURE_COOLDOWN_CAP_MS, PULSE_REVALIDATE_MIN_GAP_MS * 2 ** Math.max(0, consecutiveFailures - 1))
+}
+
 /**
  * Gate for GET_PULSE cache-hit revalidation.
  * Force bypasses the gap; otherwise a recent success or failure cooldown must not fan out again.

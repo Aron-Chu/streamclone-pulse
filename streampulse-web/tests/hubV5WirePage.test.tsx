@@ -86,7 +86,6 @@ describe('the Hub and its live wire', () => {
       render(page('/analytics?window=24h&platform=kick'))
       expect(screen.getByText('Search tracked channels for messages per minute, top emotes and chat spikes.')).toBeTruthy()
       expect(screen.getAllByPlaceholderText('Twitch names or games').length).toBeGreaterThan(0)
-      expect(screen.getByText('Coverage varies by channel')).toBeTruthy()
       const group = within(screen.getByRole('group', { name: 'Platform' }))
       expect(group.getByRole('button', { name: 'Kick' }).getAttribute('aria-pressed')).toBe('true')
       expect(root().querySelector('[data-platform="twitch"]')).toBeNull()

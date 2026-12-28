@@ -56,11 +56,11 @@ test.describe('one Moments page', () => {
     await expect.poll(() => shown(page).then(logins => logins.sort())).toEqual(['caseoh_', 'kaicenat', 'supertf'])
 
     const covers = page.getByRole('list', { name: 'Games, busiest first' })
-    await expect(covers.getByRole('button', { name: /^All games: 3 moments/ })).toHaveAttribute('aria-pressed', 'true')
+    await expect(covers.getByRole('button', { name: /^All games\. / })).toHaveAttribute('aria-pressed', 'true')
     await covers.getByRole('button', { name: /^Elden Ring: 1 moment\./ }).click()
     await expect(page).toHaveURL(/[?&]category=Elden(\+|%20)Ring/)
     await expect.poll(() => shown(page)).toEqual(['supertf'])
-    await covers.getByRole('button', { name: /^All games: / }).click()
+    await covers.getByRole('button', { name: /^All games\. / }).click()
     await expect.poll(() => shown(page).then(logins => logins.length)).toBe(3)
   })
 

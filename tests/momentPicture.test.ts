@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LiveHeatPoint } from '@streampulse/pulse-core'
-import { gameAtOffset, minutePictureView, momentPictureView } from '../src/ui/momentPicture.ts'
+import { gameAtOffset, hasCardStandIn, minutePictureView, momentPictureView } from '../src/ui/momentPicture.ts'
 
 function point(fields: Partial<LiveHeatPoint>): LiveHeatPoint {
   return {
@@ -52,5 +52,18 @@ describe('moment pictures', () => {
     expect(gameAtOffset(gap, 900)).toBeUndefined()
     expect(gameAtOffset([{ gameName: 'Minecraft', offsetSeconds: 60, durationSeconds: 600 }], 30)).toBeUndefined()
     expect(gameAtOffset(undefined, 30)).toBeUndefined()
+  })
+
+  it('has something to open a card on only when its first emote or its game has a picture', () => {
+    const api = 'https://api.streampulse.stream'
+    const drawn = { name: 'KEKW', count: 3, provider: '7tv', imageUrl: 'https://cdn.7tv.app/emote/01FIXTUREKEKW/1x.webp' }
+    const nameOnly = { name: 'OMEGALUL', count: 9, provider: 'unknown' }
+    const at = (offsetSeconds: number, topEmotes: unknown[]) => point({ offsetSeconds, topEmotes: topEmotes as LiveHeatPoint['topEmotes'] })
+    expect(hasCardStandIn(at(600, [drawn]), games, api)).toBe(true)
+    // The card opens on its first emote, so a picture further down the list fills nothing.
+    expect(hasCardStandIn(at(600, [nameOnly, drawn]), games, api)).toBe(false)
+    expect(hasCardStandIn(at(600, [nameOnly]), games, api)).toBe(false)
+    expect(hasCardStandIn(at(600, []), games, api)).toBe(false)
+    expect(hasCardStandIn(at(1_900, []), games, api)).toBe(true)
   })
 })

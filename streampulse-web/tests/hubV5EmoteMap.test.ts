@@ -771,6 +771,9 @@ describe('tileSize', () => {
     expect(tileFace(130, 40)).toMatchObject({ size: 'row', name: true, val: false })
     expect(tileFace(160, 40)).toMatchObject({ size: 'row', name: true, val: true })
     expect(tileFace(300, 300)).toEqual({ size: 'xl', pic: 112, name: true, val: true })
+    // phones pass the name's length: a small tile drops a name it would cut, and keeps one that fits
+    expect(tileFace(70, 70, false, 12)).toMatchObject({ size: 'm', name: false })
+    expect(tileFace(70, 70, false, 4)).toMatchObject({ size: 'm', name: true })
   })
 })
 

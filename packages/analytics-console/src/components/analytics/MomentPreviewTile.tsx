@@ -22,18 +22,17 @@ export const PREVIEW_PLAYER_LOADS_COPY = "Twitch's player loads only when you pr
 // PIC-3 (candidate, 10-30): the copy for Aron. Until 10-30 the reel said "no VOD preview frames for this stream",
 // which blamed Twitch and the stream for our lookup (F6: the backend asks Twitch for a field that doesn't exist,
 // so every VOD answers no_storyboard, ended ones too), and the bar said "when the VOD finishes" on a stream that
-// had long ended. Say "recording" only while the page says the stream records; otherwise say it's on our side.
-export const PREVIEW_RECORDING_COPY = 'No preview frames while live.'
+// had long ended. A stream still recording has no frames to expect, so nothing is said; otherwise it's on our side.
 export const PREVIEW_UNAVAILABLE_COPY = "Preview frames aren't available right now."
 const PREVIEW_BOX_ART_COPY = "Pictures are the game's box art."
 
 /**
- * The one line for a picture with no frame (fix, 10-30, PIC-3): the reel's note, the bar's picture and the row
+ * The one line for a picture with no frame, or null while the stream records (fix, 10-30, PIC-3): the reel's note, the bar's picture and the row
  * player say it alike, from the page's one `recording` flag. `hasArt`: a game cover shows with it, so the line
  * may say what the pictures are.
  */
-export function previewMissLine(args: { recording?: boolean; hasArt?: boolean }): string {
-  if (args.recording) return PREVIEW_RECORDING_COPY
+export function previewMissLine(args: { recording?: boolean; hasArt?: boolean }): string | null {
+  if (args.recording) return null
   return args.hasArt ? `${PREVIEW_UNAVAILABLE_COPY} ${PREVIEW_BOX_ART_COPY}` : PREVIEW_UNAVAILABLE_COPY
 }
 
@@ -89,7 +88,8 @@ export function previewNoteLines(args: {
     return lines
   }
   // the reel's line, word for word (fix, 10-30, PIC-3; it was "No preview frame for this minute.")
-  const lines = [{ text: previewMissLine({ recording, hasArt }), quiet: false }]
+  const miss = previewMissLine({ recording, hasArt })
+  const lines = miss ? [{ text: miss, quiet: false }] : []
   // the moment player says both; the bar's picture only the reason (session-original.js previewHTML)
   if (subject === 'moment' && canPlay) lines.push({ text: PREVIEW_PLAYER_LOADS_COPY, quiet: true })
   return lines

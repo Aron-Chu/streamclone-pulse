@@ -17,6 +17,7 @@ import {
 import { formatMomentOffset } from '@streampulse/pulse-core'
 import { type SpCaption, type SpChartData, type SpSpanMs } from '@streampulse/pulse-charts/spchart'
 import type { AnalyticsMinuteRollup, AnalyticsStreamDetail } from '../../api.ts'
+import { untrackedLeadSeconds, untrackedRanges } from '../../utils/untrackedRanges.ts'
 
 const MINUTE_MS = 60_000
 /** At most a day of untracked minutes is drawn before the first measured one. */
@@ -39,6 +40,8 @@ export interface SessionChartModel {
    * zoom or a finer bar level never relights bars. Null without emotes.
    */
   emoteSpike: number | null
+  /** The same for chat: a minute over it draws at its real height, where the trend line averages it down. */
+  chatSpike: number | null
   gaps: SpSpanMs[]
   /** Seconds at the stream start that were not tracked, when the backend says so. */
   untrackedLeadSeconds: number | null
@@ -145,16 +148,14 @@ export function buildSessionChartModel(args: {
 
   const data: SpChartData = { startMs, stepMs, chat, emotes, viewers, coverage, overlay: null }
 
-  const gaps: SpSpanMs[] = []
-  const cover = args.coverageStartOffsetSeconds
-  if (fin(streamMs) && cover != null && fin(cover) && cover > 0) gaps.push({ startMs: streamMs, endMs: streamMs + cover * 1000 })
-  for (const r of args.availability?.missingRanges ?? []) {
-    if (fin(streamMs) && fin(r.fromOffsetSeconds) && fin(r.toOffsetSeconds) && r.toOffsetSeconds > r.fromOffsetSeconds) {
-      gaps.push({ startMs: streamMs + r.fromOffsetSeconds * 1000, endMs: streamMs + r.toOffsetSeconds * 1000 })
-    }
+  const untracked = {
+    coverageStartOffsetSeconds: args.coverageStartOffsetSeconds,
+    missingRanges: args.availability?.missingRanges,
+    measuredOffsets: fin(streamMs) ? rows.filter(rollupHasMinuteData).map(row => Math.round((minuteMs(row) - streamMs) / 1000)) : [],
   }
-  const leadRange = (args.availability?.missingRanges ?? []).find(r => r.fromOffsetSeconds <= 0 && r.toOffsetSeconds > 0)
-  const untrackedLeadSeconds = leadRange ? leadRange.toOffsetSeconds : cover != null && cover > 0 ? cover : null
+  const gaps: SpSpanMs[] = fin(streamMs)
+    ? untrackedRanges(untracked).map(range => ({ startMs: streamMs + range.fromSec * 1000, endMs: streamMs + range.toSec * 1000 }))
+    : []
 
   return {
     data,
@@ -168,8 +169,9 @@ export function buildSessionChartModel(args: {
       viewers: caption(viewers, coverage, 'viewers'),
     },
     emoteSpike: spikeThreshold(emotes, coverage),
+    chatSpike: spikeThreshold(chat, coverage),
     gaps,
-    untrackedLeadSeconds,
+    untrackedLeadSeconds: untrackedLeadSeconds(untracked),
     overlays,
   }
 }

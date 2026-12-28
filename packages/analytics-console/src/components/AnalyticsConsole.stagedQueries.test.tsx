@@ -260,10 +260,10 @@ describe('AnalyticsConsole staged Layer 2 queries', () => {
     renderConsole()
 
     const alert = await screen.findByRole('alert')
-    expect(alert.textContent).toContain('Unable to load session data')
-    expect(alert.textContent).toContain('Refresh to try again')
-    expect(alert.textContent).not.toContain('Session not found')
-    expect(screen.getByRole('heading', { name: 'Unable to load xqc session' })).not.toBeNull()
+    expect(alert.textContent).toContain('Couldn’t load stream')
+    expect(screen.getByRole('button', { name: 'Try again' })).not.toBeNull()
+    expect(alert.textContent).not.toContain('No stream found')
+    expect(screen.getByRole('heading', { level: 1, name: 'xqc' })).not.toBeNull()
   })
 
   it.each([
@@ -275,8 +275,8 @@ describe('AnalyticsConsole staged Layer 2 queries', () => {
     renderConsole('staged')
 
     const alert = await screen.findByRole('alert')
-    expect(alert.textContent).toContain('Session not found')
-    expect(screen.getByRole('heading', { name: `Session ${streamId} not found` })).toBeTruthy()
+    expect(alert.textContent).toContain('No stream found')
+    expect(screen.getByRole('heading', { name: `Stream ${streamId} not found` })).toBeTruthy()
     expect(screen.queryByText('Other creator broadcast')).toBeNull()
     expect(screen.queryByTestId('analytics-chart')).toBeNull()
     expect(api.getPulseStreamRecap).not.toHaveBeenCalled()
@@ -303,8 +303,8 @@ describe('AnalyticsConsole staged Layer 2 queries', () => {
     }
     renderConsole('staged')
 
-    expect(await screen.findByRole('heading', { name: `Session ${streamId} not found` })).toBeTruthy()
-    expect(screen.getByRole('alert').textContent).toContain('Session not found')
+    expect(await screen.findByRole('heading', { name: `Stream ${streamId} not found` })).toBeTruthy()
+    expect(screen.getByRole('alert').textContent).toContain('No stream found')
     expect(screen.queryByText('Other creator broadcast')).toBeNull()
     expect(screen.queryByTestId('analytics-chart')).toBeNull()
     expect(api.getAnalyticsStream).not.toHaveBeenCalled()
@@ -366,7 +366,7 @@ describe('AnalyticsConsole staged Layer 2 queries', () => {
     expect(await screen.findByText('Live frame title', { selector: '[data-session-title]' })).toBeTruthy()
     expect(screen.getByTestId('analytics-chart')).toBeTruthy()
     expect(screen.queryByRole('alert')).toBeNull()
-    expect(screen.queryByText(new RegExp(`Session not found for`))).toBeNull()
+    expect(screen.queryByText(new RegExp(`No stream found for`))).toBeNull()
     expect(document.querySelector('[data-session-watch-vod]')).toBeNull()
   })
 
@@ -414,7 +414,7 @@ describe('AnalyticsConsole staged Layer 2 queries', () => {
     expect(screen.queryByText('Other creator broadcast')).toBeNull()
     expect(screen.queryByTestId('analytics-chart')).toBeNull()
     expect(screen.queryByRole('alert')).toBeNull()
-    expect(screen.queryByRole('heading', { name: `Session ${streamId} not found` })).toBeNull()
+    expect(screen.queryByRole('heading', { name: `Stream ${streamId} not found` })).toBeNull()
 
     await act(async () => answer(detail))
     expect(await screen.findByText('Staging fixture', { selector: '[data-session-title]' })).toBeTruthy()
@@ -460,7 +460,7 @@ describe('AnalyticsConsole staged Layer 2 queries', () => {
     api.getAnalyticsStream.mockImplementation(read)
     renderConsole('staged')
 
-    await screen.findByRole('heading', { name: `Session ${streamId} not found` })
+    await screen.findByRole('heading', { name: `Stream ${streamId} not found` })
     await new Promise(resolve => setTimeout(resolve, 20))
     expect(api.getStreamSummary).not.toHaveBeenCalled()
     expect(api.getPulseStreamRecap).not.toHaveBeenCalled()

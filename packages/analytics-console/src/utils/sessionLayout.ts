@@ -3,75 +3,12 @@
  * the package never reads the portal's env). Without it the page is exactly as shipped.
  *
  * Boards: artifacts/session-review-20261210/page.html (the ★ picks together) and hub-reformat-20261210/d-session.html.
- * This file holds the pure parts: the streams list's short titles, the header's date and time range, the tiles'
+ * This file holds the pure parts: the header's date and time range, the tiles'
  * second lines, the moment link and the minute table's page. The session stays count-only: no score, no "× usual".
  */
 import type { AnalyticsMinuteRollup, AnalyticsTopEmote } from '../apiTypes.ts'
 
 export type SessionLayout = 'shipped' | 'v2'
-
-// ---- the streams list: one line of the words that differ ----
-
-export interface StreamTitleTrim {
-  /** Words every title starts with: kept for screen readers and the hover title, not shown. */
-  prefix: string
-  /** The words shown on the row's one line. */
-  shown: string
-  /** An ending most titles share: kept for screen readers and the hover title, not shown. */
-  suffix: string
-}
-
-const words = (title: string): string[] => title.trim().split(/\s+/).filter(Boolean)
-const sameWord = (a: string, b: string): boolean => a.toLocaleLowerCase('en-US') === b.toLocaleLowerCase('en-US')
-function sameRun(a: readonly string[], b: readonly string[]): boolean {
-  return a.length === b.length && a.every((word, i) => sameWord(word, b[i]!))
-}
-
-/** An ending is trimmed only when at least this share of the titles end with it. */
-const SHARED_ENDING_SHARE = 0.5
-/** A trimmed title keeps at least this many words. */
-const MIN_SHOWN_WORDS = 2
-
-/**
- * The rows' short titles (session review 10 Dec, fact 5): drop the words every title starts with, then from each
- * title the longest ending that at least half of the titles share, keeping two words or more. A null title (the
- * list's stand-in line for a stream with no title) is shown as it is and counts for neither rule.
- */
-export function streamListTitleTrims(titles: readonly (string | null)[]): StreamTitleTrim[] {
-  const tokens = titles.map(title => (title == null ? null : words(title)))
-  const real = tokens.filter((t): t is string[] => t != null && t.length > 0)
-  const asIs = (title: string | null): StreamTitleTrim => ({ prefix: '', shown: (title ?? '').trim(), suffix: '' })
-  if (real.length < 2) return titles.map(asIs)
-
-  // the words every title starts with; each title keeps at least MIN_SHOWN_WORDS
-  let pre = 0
-  const first = real[0]!
-  while (pre < first.length && real.every(t => t.length > pre + MIN_SHOWN_WORDS && sameWord(t[pre]!, first[pre]!))) pre += 1
-  const rests = real.map(t => t.slice(pre))
-  const need = Math.max(2, Math.ceil(real.length * SHARED_ENDING_SHARE))
-
-  return titles.map((title, index) => {
-    const t = tokens[index]
-    if (t == null || t.length === 0) return asIs(title)
-    const rest = t.slice(pre)
-    let cut = 0
-    for (let k = rest.length - MIN_SHOWN_WORDS; k >= 1; k -= 1) {
-      const ending = rest.slice(-k)
-      let shared = 0
-      for (const other of rests) if (other.length >= k && sameRun(other.slice(-k), ending)) shared += 1
-      if (shared >= need) {
-        cut = k
-        break
-      }
-    }
-    const shown = rest.slice(0, rest.length - cut)
-    return {
-      prefix: pre ? `${t.slice(0, pre).join(' ')} ` : '',
-      shown: shown.join(' '),
-      suffix: cut ? ` ${rest.slice(rest.length - cut).join(' ')}` : '',
-    }
-  })
-}
 
 // ---- the header ----
 

@@ -1,6 +1,6 @@
 /**
  * The Emotes page's two graphs (mock e-emotes, hub reformat board 10 Dec):
- * "Big or rising", each emote's uses this hour against what its own pace
+ * "Busiest this hour", each emote's uses this hour against what its own pace
  * predicts, and "Rank through the day", the eight most used in the last hour
  * ranked hour by hour. Both read the emote map's own aggregates
  * (hubV5EmoteMapModel), so a bar or a line says what its tile, its chip and its
@@ -16,7 +16,7 @@ import {
 import { dayHourLabel } from './hubV5EmoteDayModel'
 import { emotePaceUses } from './hubV5EmoteTrendModel'
 
-/** Rows on "Big or rising". */
+/** Rows on "Busiest this hour". */
 export const BIG_ROWS = 10
 /** A bar longer than this many times the next is cut short with a break, so the rest stay readable. */
 export const BIG_CUT_RATIO = 2
@@ -42,10 +42,10 @@ export function graphName(name: string, max = 14): string {
 /** 7TV is "seventv" in the hub's payload; "7tv" reads the same. */
 export const graphProvider = (prov: string) => (prov === '7tv' ? 'seventv' : prov)
 
-/* ---------- Big or rising ---------- */
+/* ---------- Busiest this hour ---------- */
 
 /**
- * One row of "Big or rising": its uses this hour as a bar, and a mark where its own pace puts it. The bar's
+ * One row of "Busiest this hour": its uses this hour as a bar, and a mark where its own pace puts it. The bar's
  * part past the mark is the extra uses Trending ranks by (warm); a bar short of its mark leaves the shortfall
  * as a pale cool stretch. Under 5% either way (the map's chip) neither is drawn.
  */
@@ -78,7 +78,7 @@ export interface BigLayout {
 }
 
 /**
- * "Big or rising": the BIG_ROWS emotes with the most uses this hour or the most its pace predicts (so a big
+ * "Busiest this hour": the BIG_ROWS emotes with the most uses this hour or the most its pace predicts (so a big
  * emote that cooled stays in view), most used this hour first. One scale for every row; when the longest
  * runs past BIG_CUT_RATIO times the next it is cut short with a break, so the rest stay readable, and its
  * figure still says how many. An emote in no top 10 this hour is left out: under each interval's 10th place

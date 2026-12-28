@@ -108,13 +108,13 @@ function banner(coverageState = 'degraded') {
 describe('HubDataHealthBanner under the backend fallback (CX-1 fix, 10-30)', () => {
   it('keeps the degraded line and makes no chat health claim', () => {
     const view = banner()
-    expect(screen.getByText('Tracking or coverage is degraded in this snapshot — analytics may be incomplete.')).toBeTruthy()
+    expect(screen.getByText('Some data is missing from this snapshot, so numbers may be incomplete.')).toBeTruthy()
     expect(view.container.textContent).not.toMatch(HEALTH_CLAIM)
     expect(view.container.textContent).not.toMatch(/history is behind/i)
   })
 
   it('leaves a critical snapshot alone', () => {
     banner('critical')
-    expect(screen.getByText(/Tracking or coverage is critical/)).toBeTruthy()
+    expect(screen.getByText(/Live tracking is limited/)).toBeTruthy()
   })
 })

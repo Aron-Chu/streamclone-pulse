@@ -102,7 +102,7 @@ describe('the "+N more" fold (P3)', () => {
     const last = lay.ranked[lay.ranked.length - 1]!
     expect(findMapEmote(lay.ranked, last.a.e.name)?.a.id).toBe(last.a.id)
     expect(lay.tiles.find((t) => t.a.id === last.a.id)!.in).toBeTruthy()
-    expect(emoteMapMeta(d, lay, 'all', null, null, true)).toMatch(/^400 emotes appeared in a top-10 interval · sized by counted uses · /)
+    expect(emoteMapMeta(d, lay, 'all', null, null, true)).toMatch(/^400 emotes reached a top 10 · bigger means more uses · /)
   })
 
   it('takes the area its emotes’ uses together would, so the map still shows volume', () => {

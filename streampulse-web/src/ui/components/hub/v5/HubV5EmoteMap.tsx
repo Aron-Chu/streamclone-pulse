@@ -126,6 +126,8 @@ import { isFocusVisible, placeHubV5Card } from './hubV5HoverCard'
 const H_ID = 'hv5-te-h'
 const META_ID = 'hv5-em-meta'
 const HELP_ID = 'hv5-em-help'
+/** Most used shows this many; the Emotes page can list them all. */
+const LIST_ROWS = 10
 const px = (n: number) => `${n.toFixed(1)}px`
 /** Map units: the camera scales them up to 8×, so they keep two decimals. */
 const mpx = (n: number) => `${n.toFixed(2)}px`
@@ -1050,7 +1052,7 @@ function EmoteWhereLists({ a, state }: { a: HubEmoteAgg; state: WhereState }) {
           </div>
           {span ? <p className="hv5-el-sub hv5-wl-span">{span} · a language is the stream’s language tag</p> : null}
           {row.lovedMostBy ? (
-            <p className="hv5-wl-loved">Loved most by <b>{languageName(row.lovedMostBy.code)} chat</b>: they use it {lovedTimes(row.lovedMostBy.ratio)} as much as chat overall.</p>
+            <p className="hv5-wl-loved">Used most in <b>{languageName(row.lovedMostBy.code)} chat</b>: {lovedTimes(row.lovedMostBy.ratio)} as much as chat overall.</p>
           ) : null}
         </>
       ) : null}
@@ -1134,6 +1136,7 @@ export function HubV5EmoteMap({
   providerRequest = null,
   onProviderChange,
   hourSlot,
+  gapNote,
 }: {
   points: readonly HubActivityPoint[]
   bucketMinutes: number
@@ -1180,6 +1183,8 @@ export function HubV5EmoteMap({
    * Play runs (hub-v5-emotes-page.css). The Hub passes none.
    */
   hourSlot?: (el: HTMLDivElement | null) => void
+  /** The Emotes page: minutes missing from this window, said under the map. The Hub's chart says it there. */
+  gapNote?: string | null
 }) {
   // one pass over the points per poll: while what the map reads is unchanged, its data (so its layout and tiles) stays the same object
   const keptRef = useRef<{ sig: string; data: HubEmoteMapData | null } | null>(null)
@@ -1206,6 +1211,8 @@ export function HubV5EmoteMap({
   const [size, setSize] = useState({ w: 0, h: 0 })
   const [focusId, setFocusId] = useState<string | null>(null)
   const [sel, setSel] = useState<string | null>(null)
+  const [listAll, setListAll] = useState(false)
+  const listId = useId()
   const secRef = useRef<HTMLElement>(null)
   // The lock lets go the way the chart's bucket lock does (1 Dec): a click off the map and its lock panel (which may
   // sit in the side slot), or Esc outside a text field. One Esc unlocks one thing: a lock that already took it
@@ -2202,7 +2209,7 @@ export function HubV5EmoteMap({
   // the colour switch: provider frames on neutral tiles, or today's pace heat; a picked hour has no pace
   const colourSwitch = (
     <span className="hv5-emp-col">
-      <span className="hv5-emp-cl" id="hv5-emp-col-l">Colour</span>
+      <span className="hv5-emp-cl" id="hv5-emp-col-l">Color</span>
       <span className="hv5-seg" role="group" aria-labelledby="hv5-emp-col-l">
         <button type="button" aria-pressed={!heat} onClick={() => setColour('provider')}>Provider</button>
         <button
@@ -2218,6 +2225,16 @@ export function HubV5EmoteMap({
       {paceShown ? null : <span className="hv5-emp-why" id={PACE_WHY_ID}>{paceWhy}</span>}
     </span>
   )
+  const ranked = layout?.ranked ?? []
+  const listed = providerSplit && listAll ? ranked : ranked.slice(0, LIST_ROWS)
+  // P5: what a "—" in the list means, only when one shows (Busiest this hour says it the same way)
+  const unknownShown = data && paceShown && listed.some((x) => emoteChange(x.a, data.windowLabel, data.intervals).text === EMOTE_CHANGE_UNKNOWN)
+  // the Emotes page says what a count counts once, at its foot
+  const listNote = [
+    data && !providerSplit && layout?.ranked.length ? emoteCountedNote(data) : null,
+    unknownShown ? `${EMOTE_CHANGE_UNKNOWN}: too little history to compare.` : null,
+  ].filter(Boolean).join(' ')
+  const gapLine = gapNote ? <p className="hv5-el-note" role="status" data-testid="emotes-gap-note">{gapNote}</p> : null
   const tallButton = (
     <button
       type="button"
@@ -2430,6 +2447,7 @@ export function HubV5EmoteMap({
             </span>}
             {compact ? null : tallButton}
           </div>}
+          {gapLine}
           {game ? (
             <p className="hv5-em-ring" role="status">
               {ringIds ? <span><i aria-hidden="true" />Ringed: led a live moment in {game} now</span> : <span>No emote leads a live moment in {game} now</span>}
@@ -2443,13 +2461,24 @@ export function HubV5EmoteMap({
               <>
                 <div className="hv5-el-h">
                   <b>{only ? `Most used ${onlyName} emotes` : 'Most used'}</b>
+                  {/* the map draws its smallest emotes too small to tap: the Emotes page lists every one, a full row each */}
+                  {providerSplit && ranked.length > LIST_ROWS ? (
+                    <button type="button" className="hv5-el-all" aria-expanded={listAll} aria-controls={listId} onClick={() => setListAll((on) => !on)}>
+                      {listAll ? `Show top ${LIST_ROWS}` : `Show all ${formatHubInt(ranked.length)}`}
+                    </button>
+                  ) : null}
                   <span>uses counted · {only ? '% of all counted uses · ' : ''}{windowWords}{paceShown ? ` · ↗↘ last hour vs its ${data.windowLabel} pace` : ''}</span>
                 </div>
                 {/* a new window or provider lists afresh (every row rises); stepping hour to hour (Play the day) keeps
                     the list, so only an emote that enters it rises */}
-                <ol className="hv5-el-cols" key={`t|${isEmoteRange(view) ? 'hour' : viewKey}${cutKey ? `|${cutKey}` : ''}`}>
-                  {(layout?.ranked ?? []).slice(0, 10).map((x, i) => (
-                    <li key={x.a.id} style={{ animationDelay: `${i * 18}ms` }}>
+                <ol
+                  className="hv5-el-cols"
+                  id={listId}
+                  key={`t|${isEmoteRange(view) ? 'hour' : viewKey}${cutKey ? `|${cutKey}` : ''}`}
+                  style={{ '--hv5-el-rows': Math.max(LIST_ROWS / 2, Math.ceil(listed.length / 2)) } as CSSProperties}
+                >
+                  {listed.map((x, i) => (
+                    <li key={x.a.id} style={{ animationDelay: `${(i % LIST_ROWS) * 18}ms` }}>
                       <button
                         type="button"
                         className={paceShown ? 'hv5-el-r hv5-el-pace' : 'hv5-el-r'}
@@ -2467,15 +2496,7 @@ export function HubV5EmoteMap({
                     </li>
                   ))}
                 </ol>
-                {layout?.ranked.length ? (
-                  <p className="hv5-el-note">
-                    {emoteCountedNote(data)}
-                    {/* P5: says what a "—" in the list means, only when one shows (Big or rising says it the same way) */}
-                    {paceShown && layout.ranked.slice(0, 10).some((x) => emoteChange(x.a, data.windowLabel, data.intervals).text === EMOTE_CHANGE_UNKNOWN)
-                      ? ` ${EMOTE_CHANGE_UNKNOWN}: too little history to compare.`
-                      : null}
-                  </p>
-                ) : null}
+                {listNote ? <p className="hv5-el-note">{listNote}</p> : null}
               </>
             )}
           </div>
@@ -2503,7 +2524,10 @@ export function HubV5EmoteMap({
           {providerSplit ? <div key="wait" className="hv5-emp-wait" aria-hidden="true" /> : null}
         </>
       ) : (
-        <p className="hv5-none">{unavailable ? 'Unavailable right now.' : 'No emote counts in this window yet.'}</p>
+        <>
+          <p className="hv5-none">{unavailable ? 'Unavailable right now.' : 'No emote counts in this window yet.'}</p>
+          {gapLine}
+        </>
       )}
     </section>
   )

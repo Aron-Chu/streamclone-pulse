@@ -208,18 +208,6 @@
 .ssr-reel { display: grid; gap: 12px; }
 .ssr-reel-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .ssr-reel + .ssr-row { margin-top: 6px; }
-/* "Live now" (candidate, 10-30, PIC-4): Twitch's own live picture over the reel while the stream is live
-   (LiveNowTile.tsx); its own box and caption, so it never reads as a moment's frame */
-.ssr-live { margin: 0; display: grid; gap: 4px; }
-.ssr-live-pic {
-  position: relative; display: block; overflow: hidden; aspect-ratio: 16 / 9; border-radius: 8px;
-  background: #0c0c0e; box-shadow: inset 0 0 0 1px var(--ssr-line);
-}
-.ssr-live-pic img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; max-width: none; object-fit: cover; }
-.ssr-live-cap { display: flex; align-items: center; flex-wrap: wrap; gap: 0 4px; padding: 0 2px; font-size: 11px; line-height: 15px; color: var(--ssr-text-3); }
-.ssr-live-cap b { font-weight: 600; color: var(--ssr-text-1); }
-.ssr-live-dot { flex: none; width: 6px; height: 6px; margin-right: 2px; border-radius: 50%; background: #eb0400; }
-.ssr-live + .ssr-reel, .ssr-live + .ssr-row { margin-top: 6px; }
 .ssr-reel-note { margin: 0; padding: 0 2px; font-size: 11px; line-height: 15px; color: var(--ssr-text-3); }
 /* L1 (11-13, SESSION-MOMENTS-10): while the recap is out, grey cards in the reel's shape (SessionMomentsStates.tsx),
    the cards' own height (the 16:9 picture and the two lines under it, ★ C1); then the 5 s late line */

@@ -29,6 +29,11 @@ import { captureAccountRestore, isPrivateSupporterRoute } from './lib/accountRes
 import { setProductAnalyticsRoute } from './lib/productAnalytics'
 import { primePublicHub } from './lib/hubEarlyFetch'
 import { captureTwitchFollowsCallback } from './lib/twitchFollowsCallback'
+import { earlySearchIdle, keepEarlyFields, watchEarlySearch } from './lib/earlySearch'
+import { keepEarlyFocus, keepEarlyOpenLists } from './lib/earlyFocus'
+import { watchEarlyMenu } from './lib/earlyMenu'
+import { firstFrameShown, worthSeeing } from './lib/firstFrame'
+import { loadUsualClock } from './lib/usualSummary'
 
 // Read before the captures: the Twitch follows return leaves its private route for the hub,
 // and a load that started on a private route still gets no diagnostics.
@@ -39,6 +44,9 @@ captureAccountConfirmation()
 captureAccountDeviceCode()
 captureAccountRestore()
 captureTwitchFollowsCallback()
+// Words typed into the prerendered search are kept for the box that replaces it, and a ?q= comes off the address.
+watchEarlySearch()
+watchEarlyMenu()
 // Start the first hub read while the analytics chunk downloads, before Sentry's setup: the read is
 // the hub's slowest step, and it need not wait for error reporting to start (S1, 11-19).
 primePublicHub()
@@ -83,7 +91,13 @@ async function bootstrap() {
   clearRemovedSiteKeys()
   // A failed load of the opening page is left to the route, which retries and
   // shows its own error.
-  await preloadOpeningPage(window.location.pathname).catch(() => undefined)
+  // Two helpers few readers need come with it, so nobody else's entry carries them: the still emotes for
+  // less motion, and the reader's own clock for a streamer page's usual start time.
+  const [, still] = await Promise.all([
+    preloadOpeningPage(window.location.pathname).catch(() => undefined),
+    matchMedia('(prefers-reduced-motion: reduce)').matches ? import('./lib/emoteAssetUrl').catch(() => undefined) : undefined,
+    document.querySelector('[data-usual]') ? loadUsualClock().catch(() => undefined) : undefined,
+  ])
   const style = document.createElement('style')
   style.textContent = shadowStyles
   document.head.appendChild(style)
@@ -91,10 +105,14 @@ async function bootstrap() {
   const root = document.getElementById('root')
   if (!root) throw new Error('Missing #root')
   keepPrerenderedRecapSummary(root)
+  still?.keepEmotesStill()
   // Only the Recaps directory has matching server markup for the route boundary.
   // Hydrate it in place so focused links, the open legend and the first paint survive startup.
   const hydrateRecaps = window.location.pathname === '/recaps' && root.hasAttribute('data-prerendered') &&
     root.querySelector('.recaps-page') !== null
+  if (!hydrateRecaps && worthSeeing(root)) await firstFrameShown()
+  // An input method part-way through a word finishes it first.
+  if (!hydrateRecaps) await earlySearchIdle()
   root.removeAttribute('data-prerendered')
 
   const app = (
@@ -114,7 +132,12 @@ async function bootstrap() {
     </StrictMode>
   )
   if (hydrateRecaps) hydrateRoot(root, app)
-  else createRoot(root).render(app)
+  else {
+    keepEarlyFields(root)
+    keepEarlyFocus(root)
+    keepEarlyOpenLists(root)
+    createRoot(root).render(app)
+  }
 }
 
 void bootstrap()

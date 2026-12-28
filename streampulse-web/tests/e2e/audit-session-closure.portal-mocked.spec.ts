@@ -245,8 +245,8 @@ test.describe('portal session closure acceptance (mocked)', () => {
     // "Started" item (its title, plus a visually hidden status for screen readers).
     const lifecycle = page.locator('[data-session-meta] [data-session-lifecycle-row]')
     await expect(lifecycle).toHaveCount(1)
-    await expect(lifecycle).toHaveAttribute('title', /Session lifecycle unknown/)
-    await expect(lifecycle.getByRole('status')).toHaveText(/Session lifecycle unknown/)
+    await expect(lifecycle).toHaveAttribute('title', /Not known if this stream has ended/)
+    await expect(lifecycle.getByRole('status')).toHaveText(/Not known if this stream has ended/)
     await expect(page.getByText(/11h 31m|Ended Jul|exact end time/i)).toHaveCount(0)
 
     await assertPopulatedSession(page)
@@ -257,31 +257,43 @@ test.describe('portal session closure acceptance (mocked)', () => {
     const data = page.locator('[data-session-meta] button[data-data-quality]')
     await expect(data).toHaveCount(1)
     const qualityLabel = await data.getAttribute('data-quality-label')
-    expect(qualityLabel).toMatch(/^(Good|Limited|Partial|No data)$/)
-    await expect(data).toHaveText(`Data: ${qualityLabel}`)
+    expect(qualityLabel).toBe('Good')
+    await expect(data).toHaveText('Data: 99.5% measured')
     await data.click()
-    await expect(page.getByRole('tab', { name: 'Status' })).toHaveAttribute('aria-selected', 'true')
-    await expect(page.getByRole('tab', { name: 'Status' })).toBeFocused()
-    const facts = page.locator('#session-panel-status [data-data-quality-facts]')
+    // Session layout v2: the facts open in a box under the button, and the tabs are Moments, Top rated and Emotes.
+    const lastTab = sessionV2 ? 'Emotes' : 'Status'
+    const secondTab = sessionV2 ? 'Top rated' : 'Emotes'
+    const factsHome = sessionV2 ? '[data-session-data-pop]' : '#session-panel-status'
+    if (sessionV2) await expect(page.locator(factsHome)).toBeFocused()
+    else {
+      await expect(page.getByRole('tab', { name: lastTab })).toHaveAttribute('aria-selected', 'true')
+      await expect(page.getByRole('tab', { name: lastTab })).toBeFocused()
+    }
+    const facts = page.locator(`${factsHome} [data-data-quality-facts]`)
     await expect(facts).toBeVisible()
     const fact = (term: string) => facts.locator('div').filter({ has: page.locator('dt', { hasText: term }) }).locator('dd')
-    await expect(fact('Data quality')).toHaveText(qualityLabel!)
+    await expect(fact('Data quality')).toHaveText('99.5% measured')
     await expect(fact('Chat coverage')).toHaveText('99.5% of stream minutes')
     await expect(fact('Viewer samples')).toContainText('600')
     await expect(fact('VOD')).toHaveText('unavailable')
-    await expect(page.locator('#session-panel-status [data-broadcast-end-window]')).toHaveCount(0)
+    await expect(page.locator(`${factsHome} [data-broadcast-end-window]`)).toHaveCount(0)
+    if (sessionV2) {
+      await page.keyboard.press('Escape')
+      await expect(page.locator(factsHome)).toHaveCount(0)
+      await expect(data).toBeFocused()
+    }
 
     const tabs = page.getByRole('tab')
     await expect(tabs).toHaveCount(3)
     await tabs.nth(0).focus()
     await page.keyboard.press('ArrowRight')
-    await expect(page.getByRole('tab', { name: 'Emotes' })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByRole('tab', { name: secondTab })).toHaveAttribute('aria-selected', 'true')
     await page.keyboard.press('End')
-    await expect(page.getByRole('tab', { name: 'Status' })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByRole('tab', { name: lastTab })).toHaveAttribute('aria-selected', 'true')
     await page.keyboard.press('Home')
     await expect(page.getByRole('tab', { name: 'Moments' })).toHaveAttribute('aria-selected', 'true')
     await page.keyboard.press('ArrowLeft')
-    await expect(page.getByRole('tab', { name: 'Status' })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByRole('tab', { name: lastTab })).toHaveAttribute('aria-selected', 'true')
 
     const dataAlternative = page.locator('[data-chart-data-alternative]')
     await dataAlternative.locator('summary').click()

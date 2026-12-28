@@ -56,27 +56,33 @@ describe('HubActivityPanelV5 data age', () => {
 
   it('shows trusted data age rather than the more recent load time', () => {
     const { getByTestId } = renderAge({ updatedAgo: '15m ago', lastAppliedAgo: '5s ago' })
-    expect(getByTestId('hub-data-age').textContent).toBe('Data from about 15m ago')
+    expect(getByTestId('hub-data-age').textContent).toBe('Updated 15m ago')
   })
 
-  it('labels load time separately when the underlying data age is unknown', () => {
-    const { getByTestId } = renderAge({ lastAppliedAgo: '5s ago' })
-    expect(getByTestId('hub-data-age').textContent).toBe('Data age unavailable · Loaded 5s ago')
+  it('says nothing, never the load time as if it were the data’s, when the data age is unknown', () => {
+    const { container, queryByTestId } = renderAge({ lastAppliedAgo: '5s ago' })
+    expect(queryByTestId('hub-data-age')).toBeNull()
+    expect(container.textContent).not.toMatch(/Updated|5s ago/)
+  })
+
+  it('says just now for data a few seconds old', () => {
+    const { getByTestId } = renderAge({ updatedAgo: 'just now' })
+    expect(getByTestId('hub-data-age').textContent).toBe('Updated just now')
   })
 
   it('labels the save time when an age-unknown snapshot was hydrated from cache', () => {
     const { getByTestId } = renderAge({ lastAppliedAgo: '2h ago', lastAppliedFromCache: true })
-    expect(getByTestId('hub-data-age').textContent).toBe('Data age unavailable · Saved 2h ago')
+    expect(getByTestId('hub-data-age').textContent).toBe('Saved 2h ago')
   })
 
   it('does not invent a load or save time when none is available', () => {
-    const { getByTestId } = renderAge({})
-    expect(getByTestId('hub-data-age').textContent).toBe('Data age unavailable')
+    const { queryByTestId } = renderAge({})
+    expect(queryByTestId('hub-data-age')).toBeNull()
   })
 
   it('does not attribute an earlier load time to a replacement shell while activity is repairing', () => {
-    const { getByTestId } = renderAge({ lastAppliedAgo: '2h ago', activityRefreshing: true })
-    expect(getByTestId('hub-data-age').textContent).toBe('Data age unavailable')
+    const { queryByTestId } = renderAge({ lastAppliedAgo: '2h ago', activityRefreshing: true })
+    expect(queryByTestId('hub-data-age')).toBeNull()
   })
 
   it('does not show an age label before data arrives or when unavailable', () => {

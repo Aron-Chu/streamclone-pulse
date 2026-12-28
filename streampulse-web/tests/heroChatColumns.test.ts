@@ -81,6 +81,15 @@ describe('hero side chat', () => {
     expect(part.idle?.(10100 + wait + 800)).toBe(true)
   })
 
+  it("says a paused column is paused in the page's language, English by default", () => {
+    const notes = () => [...host.querySelectorAll('.sl-chatbg__paused')].map((el) => el.textContent)
+    part = mountChatColumns(host, stage, SOURCES, false)
+    expect(new Set(notes())).toEqual(new Set(['Paused while you read']))
+    part.dispose()
+    part = mountChatColumns(host, stage, SOURCES, false, 'En pausa mientras lees')
+    expect(new Set(notes())).toEqual(new Set(['En pausa mientras lees']))
+  })
+
   it('brings a new line within the first second', () => {
     part = mountChatColumns(host, stage, SOURCES, false)
     const before = chatLines().at(-1)

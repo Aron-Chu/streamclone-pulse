@@ -73,7 +73,7 @@ const OVERLAY_RULE = 'rgb(148 163 184 / .18)'
  * - Chat: faint violet bars under a violet trend.
  * - Emotes: green bars, brighter over the stream's spike threshold, under a green trend.
  * - The plotted emotes: one trace each in prod's per-emote palette, in a shorter
- *   bottom lane with no caption (F24). It shows while `overlays` is non-empty
+ *   bottom lane, captioned with the emote's name in the session layout v2 (`emoteLaneLabel`). It shows while `overlays` is non-empty
  *   (the caller passes them with All and Emotes only).
  * Each lane's scale follows the view frame by frame as it zooms and pans (laneFit). Chat, Emotes and the plotted
  * emotes cap outliers: a few minutes far above the rest in an hour or more of view (a stream's goodbye emote wave)
@@ -90,6 +90,10 @@ export function sessionLanes(
     showAvg: boolean
     /** The header's viewer figures (avg only with Averages on), or null. */
     viewers?: { peak: number | null; avg: number | null } | null
+    /** Session layout v2: what the plotted-emote lane is called; it gets a caption like the other lanes. */
+    emoteLaneLabel?: string | null
+    /** Session layout v2: chat minutes over the spike threshold draw as bright as the emote lane's bars. */
+    chatSpikes?: boolean
   },
 ): SpLane[] {
   const T = CHART_THEME
@@ -109,6 +113,7 @@ export function sessionLanes(
   if (o.series.chat !== false) {
     lanes.push({
       key: 'chat', label: 'Chat', kind: 'bars', color: T.chat.color, unit: '/min', gap: 8, barOpacity: T.chat.whisperBar, minBarPx: 1,
+      ...(o.chatSpikes && model.chatSpike != null ? { spikeOpacity: T.emote.barSpike, spikeAbs: model.chatSpike } : null),
       trend: { opacity: T.chat.lineOpacity, width: SP_LANE_WIDTH }, bg: BAND, baseline: false, caption: rate(model.captions.chat), capOutliers: true,
     })
   }
@@ -120,13 +125,17 @@ export function sessionLanes(
     })
   }
   if (o.overlays.length) {
+    let peak = -Infinity
+    if (o.emoteLaneLabel) for (const line of o.overlays) for (let i = 0; i < line.values.length; i += 1) if (line.values[i]! > peak) peak = line.values[i]!
     lanes.push({
-      key: 'overlay', label: 'Emote overlays', kind: 'line', color: o.overlays[0]!.color, unit: '/min', weight: 0.55, caption: false, gap: 0,
+      key: 'overlay', label: o.emoteLaneLabel || 'Emote overlays', kind: 'line', color: o.overlays[0]!.color, unit: '/min', weight: 0.55,
+      caption: Number.isFinite(peak) ? { peak } : false, gap: 0,
       lines: o.overlays.map(l => ({ key: l.key, color: l.color, values: l.values })),
       lineOpacity: 0.95, width: [1.15, 1.7], bridge: false, bg: [BAND, OVERLAY_WASH], topLine: OVERLAY_RULE, baseline: false, capOutliers: true,
     })
   }
-  return lanes
+  // the captions count the whole stream, so a zoomed view says whose peak it is
+  return lanes.map(lane => ({ ...lane, peakName: 'stream peak' }))
 }
 
 export interface SessionSpChartProps {
@@ -156,12 +165,16 @@ export interface SessionSpChartProps {
   showPins: boolean
   /** Plotted emotes, one trace each in the bottom lane (empty when hidden). */
   overlays: readonly SessionOverlayLine[]
+  /** Session layout v2: the plotted-emote lane's name, and chat spikes at full height (sessionLanes). */
+  emoteLaneLabel?: string | null
+  chatSpikes?: boolean
   /** Px added to plotHeight (session-original fillH: the column fill). */
   extraPlotPx?: number
   previewOffsetSeconds: number | null
   navigator: ReactNode
   onBarClick(hit: SpHit): void
   onLevel?(minutes: number): void
+  onRange?(range: SpSpanMs | null): void
 }
 
 /**
@@ -200,7 +213,7 @@ export const SessionSpChart = forwardRef<SpChartHandle, SessionSpChartProps>(fun
 
   // Lanes rebuild on data, series, plotted emotes and caption figures only (never on hover or zoom).
   // AnalyticsChart's captions say whether Averages is on: the rates avg is null without it.
-  const { series, overlays, captions } = p
+  const { series, overlays, captions, emoteLaneLabel, chatSpikes } = p
   const viewersOn = series.viewers !== false, chatOn = series.chat !== false, emotesOn = series.emotes !== false
   const showAvg = captions.rates?.avg != null || captions.viewers?.avg != null
   const vPeak = captions.viewers?.peak ?? null, vAvg = captions.viewers?.avg ?? null
@@ -211,8 +224,10 @@ export const SessionSpChart = forwardRef<SpChartHandle, SessionSpChartProps>(fun
         overlays,
         showAvg,
         viewers: { peak: vPeak, avg: vAvg },
+        emoteLaneLabel,
+        chatSpikes,
       }),
-    [model, viewersOn, chatOn, emotesOn, overlays, showAvg, vPeak, vAvg],
+    [model, viewersOn, chatOn, emotesOn, overlays, showAvg, vPeak, vAvg, emoteLaneLabel, chatSpikes],
   )
   // F23: the selected bar's band slides with prod's settle; the console's reduced-motion gate makes it jump
   const { motionEnabled } = useConsoleMotion()
@@ -266,6 +281,9 @@ export const SessionSpChart = forwardRef<SpChartHandle, SessionSpChartProps>(fun
       className="ssc-chart"
       onBarClick={p.onBarClick}
       onLevel={p.onLevel}
+      dragPick="full"
+      onRangeStart={onClear}
+      onRange={p.onRange}
     />
   )
 })

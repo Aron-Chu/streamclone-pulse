@@ -20,6 +20,8 @@ import {
   buildSpLevels,
   createSpHoverStore,
   createSpViewportStore,
+  navOverview,
+  spanBar,
   type SpChartHandle,
   type SpHit,
   type SpHoverStore,
@@ -365,25 +367,25 @@ interface NavigatorHostProps {
   model: HubActivitySpModel
   store: SpViewportStore
   windowMinutes: number
-  levelMinutes: number
   minVisibleCount: number
   wheelSurfaceRef: RefObject<HTMLElement | null>
   wheelAnchor: () => Element | null
 }
 
-function HubActivityNavigator({ model, store, windowMinutes, levelMinutes, minVisibleCount, wheelSurfaceRef, wheelAnchor }: NavigatorHostProps) {
+function HubActivityNavigator({ model, store, windowMinutes, minVisibleCount, wheelSurfaceRef, wheelAnchor }: NavigatorHostProps) {
   const target = useSyncExternalStore(store.subscribeTarget, store.getTarget, store.getTarget)
   const { startMs } = model.data
   const startLabel = navigatorTimeLabel(startMs + target.startIndex * model.bucketMs, windowMinutes)
   const endLabel = navigatorTimeLabel(startMs + (target.endIndex + 1) * model.bucketMs, windowMinutes)
-  // The navigator counts time slots even across gaps. Measured intervals are counted below the chart.
-  const gaps = useMemo(() => model.points.some(point => !point || !isMeasuredActivityPoint(point)), [model])
   const visibleMinutes = (target.endIndex - target.startIndex + 1) * model.bucketMinutes
   const presets = useMemo(() => presetsForBucket(windowMinutes, model.count, model.bucketMinutes), [windowMinutes, model.count, model.bucketMinutes])
   const onReset = useCallback(() => store.setTarget({ startIndex: 0, endIndex: store.getCount() - 1 }, { animate: true }), [store])
+  const phone = useHubChartCompact()
+  const overview = useMemo(() => navOverview(model.data, phone ? 90 : 240), [model.data, phone])
   return (
     <HubChartNavigator
       variant="d3"
+      overview={overview}
       viewportSource={store}
       pointCount={model.count}
       startIndex={target.startIndex}
@@ -398,10 +400,11 @@ function HubActivityNavigator({ model, store, windowMinutes, levelMinutes, minVi
       minVisibleCount={minVisibleCount}
       onChange={noop}
       onReset={onReset}
-      fullRangeLabel={`Full ${hubActivityWindowShort(windowMinutes)}`}
+      fullRangeLabel={`Last ${hubActivityWindowLong(windowMinutes)}`}
       zoomedRangeLabel={hubSpanLabel(visibleMinutes)}
-      unitLabel={`${model.bucketMinutes}-min ${gaps ? 'slots in view' : 'buckets'}`}
-      readoutNote={`bars ${levelMinutes}-min`}
+      // The header already says how many minutes a bar covers, so the counts are for a screen reader only.
+      unitLabel={`${model.bucketMinutes}-minute intervals in view`}
+      readoutCount="screen-reader"
     />
   )
 }
@@ -575,13 +578,16 @@ function HubActivityReady({ model, windowMinutes, rangeControl, annotationLane, 
   // chart has no bar for (a gap picked by Show on chart) still holds the row, with its numbers not measured. A poll
   // that grows or trims the locked bar re-selects it below, and a lock that moves takes a keyboard or touch cursor
   // off its old bar, so the row and the lock always name the same bar.
+  // Trimmer: a dragged range holds the row with its own averages
+  const [range, setRange] = useState<{ startMs: number; endMs: number } | null>(null)
   const locked: HubReadoutLock | null = useMemo(() => {
+    if (range) return { ...range, bar: spanBar(model.data, range.startMs, range.endMs), range: true }
     if (!selection) return null
     const level = levelAt(levels, selection.barMinutes)
     const slot = level?.buckets.find((b) => b.startMs <= selection.t && selection.t < b.startMs + level.slotMs)
     const bar = level && slot ? barAt(model.data, level, slot.from) : null
     return { startMs: selection.t, endMs: selection.endT, bar: bar && bar.startMs === selection.t ? bar : null }
-  }, [selection, levels, model.data])
+  }, [range, selection, levels, model.data])
 
   // Show on chart (a page-picked bucket): select it as 'latest'; the pan follows below.
   useEffect(() => {
@@ -646,6 +652,10 @@ function HubActivityReady({ model, windowMinutes, rangeControl, annotationLane, 
     const bar = hit.bar
     if (!bar) return
     toggleHubBucket({ t: bar.startMs, endT: bar.endMs, barMinutes: hit.levelMinutes, source: hit.source === 'keyboard' ? 'keyboard' : 'bar' })
+  }, [])
+  const onClearRange = useCallback(() => {
+    chartRef.current?.clearRange()
+    chartRef.current?.plotElement()?.focus({ preventScroll: true })
   }, [])
   const onEscape = useCallback(() => {
     escapeHubBucketSelection()
@@ -715,7 +725,6 @@ function HubActivityReady({ model, windowMinutes, rangeControl, annotationLane, 
       model={model}
       store={store}
       windowMinutes={windowMinutes}
-      levelMinutes={levelMinutes}
       minVisibleCount={minVisibleCount}
       wheelSurfaceRef={stackRef}
       wheelAnchor={wheelAnchor}
@@ -733,7 +742,7 @@ function HubActivityReady({ model, windowMinutes, rangeControl, annotationLane, 
         levelMinutes={levelMinutes}
         onOpenMeasured={onOpenMeasured}
       />
-      <HubActivityReadout model={model} hover={hover} series={series} emoteImages={emoteImages} saved={saved} locked={locked} />
+      <HubActivityReadout model={model} hover={hover} series={series} emoteImages={emoteImages} saved={saved} locked={locked} onClearRange={onClearRange} />
       {annotationLane}
       <div ref={stackRef} className="hx-plot-stack hub-act-stack" data-hub-chart-state="ready" data-hub-chart-wheel-zone="" onKeyDownCapture={onPlotKeyCapture}>
         <SpChart
@@ -756,6 +765,9 @@ function HubActivityReady({ model, windowMinutes, rangeControl, annotationLane, 
           onBarClick={onBarClick}
           onLevel={onLevel}
           onEscape={onEscape}
+          dragPick="always"
+          onRangeStart={clearHubBucketSelection}
+          onRange={setRange}
         />
         {/* Box-only hooks: the exact plot box (bridge bounds, wheel anchor) and the time-axis row. */}
         <div
@@ -868,7 +880,7 @@ export function HubActivityChart({
         {annotationLane}
         <StateBox state="unavailable">
           <EmptyState icon={<Activity aria-hidden="true" />}>
-            <strong>Activity payload unavailable</strong> — {dataIssue} The chart is withheld until the served window and timestamps agree.
+            <strong>This chart can’t be shown right now</strong> — its times don’t match the range you picked. It comes back when they do.
           </EmptyState>
         </StateBox>
       </>
@@ -879,8 +891,8 @@ export function HubActivityChart({
     const state = chartState === 'ready' ? 'unmeasured' : chartState
     const title = state === 'unmeasured' ? emptyTitle ?? 'No measured activity in this window' : 'Measured activity is quiet'
     const description = state === 'unmeasured'
-      ? emptyDescription ?? 'The backend has not supplied usable viewer, chat, or emote buckets for the served window.'
-      : 'The served buckets are measured, but viewer, chat, and emote counts are all zero.'
+      ? emptyDescription ?? 'No viewers, chat or emotes were recorded in this window.'
+      : 'We counted this window, and viewers, chat and emotes were all zero.'
     return (
       <>
         {header}

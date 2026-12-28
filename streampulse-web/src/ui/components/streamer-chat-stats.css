@@ -53,7 +53,8 @@
   align-items: center;
   justify-content: space-between;
   gap: .5rem;
-  min-height: 48px;
+  /* Room for the second line some names have, so every row is the same height. */
+  min-height: 3.75rem;
   height: 100%;
   box-sizing: border-box;
   padding: .5rem .25rem;
@@ -105,10 +106,8 @@
   line-height: 1.6;
 }
 
-.sl-streamer-stats {
-  padding-top: clamp(2.5rem, 5vw, 4rem);
-  padding-bottom: clamp(2.5rem, 5vw, 4rem);
-}
+/* The front page's gap between sections (.sl-section in landing.css). */
+.sl-streamer-stats { padding-top: clamp(4rem, 9vh, 6rem); }
 
 /* Outranks the landing page's `.sp-landing a:not(.sc-btn) { color: inherit }`. */
 .streamer-chat-stats p.streamer-chat-stats__note a {

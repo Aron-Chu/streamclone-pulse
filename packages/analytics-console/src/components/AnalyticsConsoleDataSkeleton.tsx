@@ -10,10 +10,16 @@
  * (12 px gap + 44 px summary) sits after the chart region, so each reserve under 1280 px is 56 px shorter:
  * 834, 814, 762, 730, 722 and 822 px. Desktop keeps 874 px.
  *
+ * Session layout v2 moves the series buttons onto the number cards. Under 610 px they had a row of their own, so that
+ * layout reserves 32 px less there, and its thin trimmer has a 44 px track, 14 px over the 30 px one: 816, 796, 744,
+ * 744, 736 and 836 px, and 888 px on desktop.
+ *
  * A readout-styled loading line paints before the data; its text stays out of the spoken status.
  */
-export function AnalyticsConsoleDataSkeleton({ minuteTableOutside = false }: { minuteTableOutside?: boolean } = {}) {
-  const reserve = minuteTableOutside
+export function AnalyticsConsoleDataSkeleton({ minuteTableOutside = false, seriesOnCards = false }: { minuteTableOutside?: boolean; seriesOnCards?: boolean } = {}) {
+  const reserve = minuteTableOutside && seriesOnCards
+    ? 'min-h-[51rem] min-[364px]:min-h-[49.75rem] min-[390px]:min-h-[46.5rem] min-[610px]:min-h-[46.5rem] sm:min-h-[46rem] min-[720px]:min-h-[52.25rem]'
+    : minuteTableOutside
     ? 'min-h-[52.125rem] min-[364px]:min-h-[50.875rem] min-[390px]:min-h-[47.625rem] min-[610px]:min-h-[45.625rem] sm:min-h-[45.125rem] min-[720px]:min-h-[51.375rem]'
     : 'min-h-[55.625rem] min-[364px]:min-h-[54.375rem] min-[390px]:min-h-[51.125rem] min-[610px]:min-h-[49.125rem] sm:min-h-[48.625rem] min-[720px]:min-h-[54.875rem]'
   return (
@@ -21,7 +27,7 @@ export function AnalyticsConsoleDataSkeleton({ minuteTableOutside = false }: { m
       role="status"
       aria-label="Loading analytics chart"
       data-console-skeleton="chart"
-      className={`flex ${reserve} xl:min-h-[54.625rem] animate-pulse flex-col rounded border border-white/[0.07] bg-white/[0.025] p-4`}
+      className={`flex ${reserve} ${seriesOnCards ? 'xl:min-h-[55.5rem]' : 'xl:min-h-[54.625rem]'} animate-pulse flex-col rounded border border-white/[0.07] bg-white/[0.025] p-4`}
     >
       <span className="sr-only">Loading analytics chart</span>
       <div className="ssc-head" aria-hidden="true">

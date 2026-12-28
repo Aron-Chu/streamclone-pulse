@@ -303,6 +303,17 @@ describe('SpChart lanes mode', () => {
     expect(q('path.spc-tkmark')).toBeNull()
   })
 
+  it('names the whole stream’s peak once the view is zoomed, when the lane has a name for it', () => {
+    const d = data(195)
+    const lanes = sessionLanes(d, { caption: { chat: { peak: 757 } } }).map(L => ({ ...L, peakName: 'stream peak' }))
+    const draw = (key: string, view?: { startIndex: number; endIndex: number }) => act(() =>
+      root!.render(<SpChart key={key} data={d} viewport={store(195, view)} plotHeight={440} width={1456} lanes={lanes} />))
+    draw('whole')
+    expect(text(qa('.spc-lcap')[1])).toBe('Chat·, peak 757/min')
+    draw('zoomed', { startIndex: 100, endIndex: 160 })
+    expect(text(qa('.spc-lcap')[1])).toBe('Chat·, stream peak 757/min')
+  })
+
   it('captions each lane in its head; caption false draws none; a passed caption wins over the plotted max', () => {
     const d = data(195)
     act(() =>
@@ -361,7 +372,7 @@ describe('SpChart lanes mode', () => {
     for (const k of ['chat', 'emotes']) expect(laneBarsOf(container, k).length).toBeLessThanOrEqual(600)
   })
 
-  it('dims bars outside a selection to 0.4 of their opacity and lines to 0.65, snapped to the bar level', () => {
+  it('dims bars outside a selection to 0.4 of their opacity and frames it on whole bars; lines keep their strength', () => {
     const d = data(195)
     show({ data: d, selected: { startMs: START + 120 * MIN, endMs: START + 121 * MIN, kind: 'minute' } })
     const chat = laneBarsOf(container, 'chat')
@@ -370,9 +381,9 @@ describe('SpChart lanes mode', () => {
     expect(lit[0]!.x).toBeGreaterThan(120)
     expect(lit[0]!.x).toBeLessThan(121)
     expect(chat.filter(r => r.opacity === '0.048').length).toBe(chat.length - 1)
-    expect(q('g.spc-lane-trend path')!.getAttribute('stroke-opacity')).toBe('0.546')
-    // the outline runs through every lane (no selSlide)
-    expect(q('path.spc-sel')!.getAttribute('d')).toBe('M120 22H121V440H120Z')
+    expect(q('g.spc-lane-trend path')!.getAttribute('stroke-opacity')).toBe('0.84')
+    expect(q('.spc-shade')!.getAttribute('d')).toBe('M-195 22H120V440H-195ZM121 22H390V440H121Z')
+    expect(qa('.spc-grip')).toHaveLength(2)
   })
 
   it('dims outside a highlighted span without the dashed edges', () => {

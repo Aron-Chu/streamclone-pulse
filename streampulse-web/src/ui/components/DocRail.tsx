@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
+import { ChevronDown } from 'lucide-react'
 import './doc-layout.css'
 
 export type DocRailItem = { id: string; label: string; items?: ReadonlyArray<DocRailItem> }
@@ -7,8 +8,8 @@ export type DocRailItem = { id: string; label: string; items?: ReadonlyArray<Doc
 const READ_LINE_PX = 120
 
 /**
- * The read line for one heading: never above where a link to it lands. On a phone a link lands lower, below
- * the chip row (its scroll-margin), and the chip for the section it opened on should be the one marked.
+ * The read line for one heading: never above where a link to it lands. On a narrow screen a link lands
+ * lower, below the "On this page" bar (its scroll-margin), and the section it opened on should be the one marked.
  */
 function readLine(element: Element): number {
   const margin = Number.parseFloat(window.getComputedStyle(element).scrollMarginTop) || 0
@@ -54,43 +55,48 @@ function useActiveSection(ids: ReadonlyArray<string>): string | undefined {
   return active
 }
 
-// Only move the chip strip. Scrolling the link into view would also move the document.
-function revealChip(link?: HTMLAnchorElement | null) {
-  const strip = link?.closest('ol')
-  if (!link || !strip || strip.scrollWidth <= strip.clientWidth) return
-  const bounds = strip.getBoundingClientRect()
-  const chip = link.getBoundingClientRect()
-  if (chip.left < bounds.left) strip.scrollLeft += chip.left - bounds.left
-  else if (chip.right > bounds.right) strip.scrollLeft += chip.right - bounds.right
-}
-
 /**
- * The side rail of a docs or legal page (Help, Privacy, Terms; board
- * site-pages-30nov ★A): every section as a link, the one being read marked.
- * Under 760px it becomes a sticky row of chips under the site header.
+ * The sections of a docs or legal page (Help, Privacy, Terms; board site-pages-30nov ★A): every section as a
+ * link, the one being read marked. Beside the text on a wide screen; under 900px a closed "On this page" bar
+ * under the site header opens the whole list. CSS shows one of the two (doc-layout.css).
  */
 export function DocRail({ title, items }: { title: string; items: ReadonlyArray<DocRailItem> }) {
   const titleId = useId()
   const active = useActiveSection(items.flatMap((item) => [item.id, ...(item.items ?? []).map((sub) => sub.id)]))
-  const strip = useRef<HTMLOListElement>(null)
-  useEffect(() => {
-    const row = strip.current
-    if (row && !row.contains(document.activeElement)) revealChip(row.querySelector(':scope > li > a.is-on'))
-  }, [active])
   const link = (item: DocRailItem, on: boolean) => (
-    <a onFocus={event => revealChip(event.currentTarget)} href={`#${item.id}`} className={on ? 'is-on' : undefined} aria-current={active === item.id ? 'location' : undefined}>{item.label}</a>
+    <a href={`#${item.id}`} className={on ? 'is-on' : undefined} aria-current={active === item.id ? 'location' : undefined}>{item.label}</a>
+  )
+  const list = (
+    <ol>
+      {items.map((item) => (
+        <li key={item.id}>
+          {link(item, active === item.id || (item.items ?? []).some((sub) => sub.id === active))}
+          {item.items ? <ol>{item.items.map((sub) => <li key={sub.id}>{link(sub, active === sub.id)}</li>)}</ol> : null}
+        </li>
+      ))}
+    </ol>
   )
   return (
     <nav className="doc__rail" aria-labelledby={titleId}>
       <p id={titleId}>{title}</p>
-      <ol ref={strip}>
-        {items.map((item) => (
-          <li key={item.id}>
-            {link(item, active === item.id || (item.items ?? []).some((sub) => sub.id === active))}
-            {item.items ? <ol>{item.items.map((sub) => <li key={sub.id}>{link(sub, active === sub.id)}</li>)}</ol> : null}
-          </li>
-        ))}
-      </ol>
+      {list}
+      {/* The open list lies over the page, so it closes once a link in it is picked, on Escape, and when the
+          keyboard moves past it. */}
+      <details
+        className="doc__toc"
+        onClick={(event) => { if ((event.target as Element).closest('a')) event.currentTarget.open = false }}
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape' || !event.currentTarget.open) return
+          event.currentTarget.open = false
+          event.currentTarget.querySelector('summary')?.focus()
+        }}
+        onBlur={(event) => {
+          if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false
+        }}
+      >
+        <summary>On this page<ChevronDown aria-hidden="true" /></summary>
+        {list}
+      </details>
     </nav>
   )
 }

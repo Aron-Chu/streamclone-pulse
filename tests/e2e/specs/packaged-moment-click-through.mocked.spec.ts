@@ -63,19 +63,23 @@ test('pressing the next Top Moments row keeps the card and selects that row', as
   }
 
   const first = await centerOf(cdp, (await rows())[0]!)
+  const closed = await centerOf(cdp, (await rows())[1]!, false)
   await page.mouse.click(first.x, first.y)
   await expect.poll(label).toMatch(/^Selected moment at /)
   const firstLabel = await label()
 
-  // Measure the next row once the rows have settled.
+  // Measure the next row once the card above it has finished opening. Two
+  // readings can match before the slide starts or between its frames, so the
+  // row must have moved down and then stayed put for half a second.
   await page.waitForTimeout(400)
   let second = await centerOf(cdp, (await rows())[1]!)
+  let still = Date.now()
   await expect.poll(async () => {
     const now = await centerOf(cdp, (await rows())[1]!, false)
-    const settled = Math.abs(now.y - second.y) < 0.5
+    if (Math.abs(now.y - second.y) >= 0.5 || now.y < closed.y + 100) still = Date.now()
     second = now
-    return settled
-  }).toBe(true)
+    return Date.now() - still
+  }, { intervals: [50] }).toBeGreaterThan(500)
   // A real press lasts a moment. Before the fix the card began closing on
   // pointerdown, the rows moved under the held pointer and the click was lost.
   // Observe only before and after: DevTools reads during the press would

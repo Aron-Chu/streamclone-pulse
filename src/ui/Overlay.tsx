@@ -3053,7 +3053,7 @@ function StreamClipCarousel({ clips, backendUrl, state, onRetry, onSelect }: { c
     </div>
     {!validClips.length && <p role="status" className="pulse-state-text">{t(state === 'loading' ? 'Loading stream clips...' : state === 'error' ? 'Clips could not be loaded. Try refreshing.' : 'No clips available for this stream yet.')}</p>}
     {state === 'error' ? <FeedbackButton area="clips" /> : null}
-    <div ref={rail} className="pulse-clips-rail" tabIndex={validClips.length ? 0 : -1} aria-label="Stream clips carousel" onScroll={updatePosition}
+    <div ref={rail} className="pulse-clips-rail" tabIndex={validClips.length ? 0 : -1} role="group" aria-label="Stream clips carousel" onScroll={updatePosition}
       onKeyDown={event => { if (event.target === event.currentTarget && ['ArrowLeft', 'ArrowRight'].includes(event.key)) { event.preventDefault(); move(event.key === 'ArrowLeft' ? -1 : 1) } }}>
       {validClips.map(clip => <div key={clip.id}><ClipSpikeCard clip={clip} backendUrl={backendUrl} onSelect={onSelect} /></div>)}
     </div>

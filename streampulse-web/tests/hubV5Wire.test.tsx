@@ -66,7 +66,7 @@ afterEach(() => {
 })
 
 describe('the live wire', () => {
-  it('lists moments and picks on one ruler, newest first, each with its own time, as of the older answer', () => {
+  it('lists moments and picks together, newest first, each with its own time, as of the older answer', () => {
     render(stage(topOf(FIRST, UP, NOW - MIN)))
     expect(rowIds()).toEqual(['p|papa|s-papa', 'm|b', 'm|a'])
     const rows = document.querySelectorAll<HTMLElement>('#wire .hw-row')
@@ -75,7 +75,8 @@ describe('the live wire', () => {
     expect(rows[0]!.textContent).toContain('1 min ago')
     expect(rows[1]!.textContent).toContain('5 min ago')
     expect(rows[2]!.textContent).toContain('30 min ago')
-    expect(rows[2]!.querySelector<HTMLElement>('.hw-ruler i')!.style.width).toBe('52.5%')
+    // the × is the number: no bar repeats it
+    expect(document.querySelector('#wire .hw-ruler')).toBeNull()
     expect(document.querySelector('.hw-asof')!.textContent).toBe(wireFresh(NOW - MIN, NOW))
     expect(screen.getByText('All 3 shown')).toBeTruthy()
     // the 1 h old row says its own time, never “just now”
@@ -237,13 +238,13 @@ describe('the live wire', () => {
       const { rerender } = render(stage(topOf([...FIRST, busiest], UP, NOW - MIN)))
       expect(rowIds()).toEqual(['p|papa|s-papa', 'm|b', 'm|a', 'o|c', 'o|d'])
       const rows = document.querySelectorAll<HTMLElement>('#wire .hw-row')
-      // real rows, at their own time, with Top moments' reason and rate; no ruler, no ×
+      // real rows, at their own time, with Top moments' reason and rate; no ×
       expect(rows[3]!.textContent).toContain('2 min ago')
       expect(rows[3]!.textContent).toContain('Early in the stream')
       expect(rows[3]!.textContent).toContain('300 chat/min')
       expect(rows[4]!.textContent).toContain('Busiest minute')
       expect(rows[4]!.textContent).toContain('1,204 chat/min')
-      expect(rows[4]!.querySelector('.hw-ruler, .hw-x')).toBeNull()
+      expect(rows[4]!.querySelector('.hw-x')).toBeNull()
       expect(screen.getByText('All 3 shown · 2 with no ×')).toBeTruthy()
 
       // a new one with no × takes its place by time and never lands

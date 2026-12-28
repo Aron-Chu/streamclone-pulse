@@ -45,7 +45,7 @@ it('a sync reply that arrives after Sign out does not write the account history 
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   const flush = async () => { for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve)) }
   let reply: (() => void) | undefined
-  f.history.mockImplementation((_path: string, body: { entries: Array<Record<string, unknown>> }) => new Promise(resolve => {
+  f.history.mockImplementation((path: string, body: { entries: Array<Record<string, unknown>> }) => path.endsWith('/settings') ? Promise.resolve({ status: 200, body: { syncEnabled: true, retentionDays: 30 } }) : new Promise(resolve => {
     // Echoes this browser's jump and adds one from another browser on the account.
     const other = { login: 'xqc', streamId: '123456', vodId: '1234567890', offsetSeconds: 500, title: 'elsewhere', jumpedAt: new Date(Date.now() - 1000).toISOString() }
     reply = () => resolve({ status: 200, body: { settings: { syncEnabled: true, retentionDays: 30 }, cursor: 'h1.1', reset: true,
@@ -56,7 +56,7 @@ it('a sync reply that arrives after Sign out does not write the account history 
   { tab: { url: 'https://www.twitch.tv/videos/1234567890' } as chrome.tabs.Tab })
   const run = syncHistoryNow(SCOPE, 'one')
   await flush()
-  expect(f.history).toHaveBeenCalledTimes(1)
+  expect(f.history.mock.calls.map(call => call[0])).toEqual(['/v1/account/history/settings', '/v1/account/history/sync'])
   f.forget!('one')
   await flush()
   reply!()

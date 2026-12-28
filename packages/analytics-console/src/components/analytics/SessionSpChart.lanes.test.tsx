@@ -68,12 +68,32 @@ describe('session lanes (d3-v2 session-original)', () => {
     expect([o!.caption, o!.weight, o!.bridge, o!.lines?.map(l => [l.key, l.color])]).toEqual([false, 0.55, false, [['Kappa', '#fb7185']]])
     // no lane draws a baseline (session-original: baseline false)
     expect(lanes.every(L => L.baseline === false)).toBe(true)
+    // zoomed in, the caption still states the whole stream's peak, so it says so
+    expect(lanes.every(L => L.peakName === 'stream peak')).toBe(true)
   })
 
   it('sets one emote spike threshold for the stream: 0.55 of ceil(max + 5 % of the min-max span)', () => {
     // emotes 2..10: 0.55 * ceil(10 + 0.4) = 6.05
     expect(model.emoteSpike).toBeCloseTo(6.05, 10)
     expect(sessionLanes(model, { series: {}, overlays: [], showAvg: false })[2]!.spikeAbs).toBeCloseTo(6.05, 10)
+  })
+
+  it('names the emote lane in the session layout v2, one emote by name and more by number', () => {
+    const [one, two] = ['Kappa', '2 emotes'].map(emoteLaneLabel => sessionLanes(model, { series: {}, overlays: model.overlays, showAvg: false, emoteLaneLabel })[3]!)
+    expect([one!.label, two!.label]).toEqual(['Kappa', '2 emotes'])
+    expect(one!.caption).not.toBe(false)
+    const { container, rerenderWith } = renderChart({ sessionLayout: 'v2' })
+    const caps = () => [...container.querySelectorAll('.spc-lcap')].map(c => c.textContent ?? '')
+    expect(caps().some(c => c.startsWith('Kappa'))).toBe(true)
+    rerenderWith({ sessionLayout: undefined })
+    expect(caps().some(c => c.startsWith('Kappa'))).toBe(false)
+  })
+
+  it('draws the chat minutes over the trend at full strength in the session layout v2, so the stated peak shows', () => {
+    const chat = (chatSpikes: boolean) => sessionLanes(model, { series: {}, overlays: [], showAvg: false, chatSpikes })[1]!
+    expect([chat(false).spikeOpacity, chat(false).spikeAbs]).toEqual([undefined, undefined])
+    expect([chat(true).barOpacity, chat(true).spikeOpacity, chat(true).spikeAbs]).toEqual([0.12, 0.72, model.chatSpike])
+    expect(model.chatSpike).toBeGreaterThan(0)
   })
 
   it('picks lanes with the series segment; the emote lane shows with All and Emotes only', () => {

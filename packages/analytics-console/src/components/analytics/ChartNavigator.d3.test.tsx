@@ -329,7 +329,7 @@ describe('ChartNavigator variant d3', () => {
     const actions = navigator.querySelector('.hx-chart-navigator__actions')!
     const hint = navigator.querySelector('.hx-chart-navigator__hint')!
     expect(actions.contains(hint)).toBe(true)
-    expect(hint.textContent).toBe('Scroll over the chart to zoom · Shift + scroll to pan · Drag the purple bar to pick a span')
+    expect(hint.textContent).toBe('Scroll over the chart to zoom · Shift + scroll to pan · Drag the small graph to pick a span')
     const toolbar = navigator.querySelector('.hx-chart-navigator__toolbar')!
     const buttons = Array.from(toolbar.querySelectorAll('button'))
     expect(buttons.map((button) => button.getAttribute('aria-label') ?? button.textContent)).toEqual([
@@ -387,7 +387,7 @@ describe('ChartNavigator variant d3', () => {
     expect(panel.hidden).toBe(true)
     // Nothing of the hint or the toggle shows in the row itself.
     expect(screen.queryByRole('button', { name: /Scroll zoom/ })).toBeNull()
-    expect(panel.querySelector('.hx-chart-navigator__hint')!.textContent).toBe('Scroll over the chart to zoom · Shift + scroll to pan · Drag the purple bar to pick a span')
+    expect(panel.querySelector('.hx-chart-navigator__hint')!.textContent).toBe('Scroll over the chart to zoom · Shift + scroll to pan · Drag the small graph to pick a span')
     // Reset is marked to hide (sp-navigator.css) while the whole range shows.
     const reset = screen.getByRole('button', { name: 'Reset zoom' })
     expect(reset.classList.contains('spc-nav__reset')).toBe(true)

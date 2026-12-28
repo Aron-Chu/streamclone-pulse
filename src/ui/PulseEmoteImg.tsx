@@ -32,6 +32,8 @@ export interface PulseEmoteImgProps {
    * round-trip before the request starts.
    */
   eager?: boolean
+  /** What the image is shown for. A picture that failed is tried again when this changes. */
+  retryKey?: string
 }
 
 export function PulseEmoteImg({
@@ -44,6 +46,7 @@ export function PulseEmoteImg({
   showHoverPreview = false,
   previewFocusable = false,
   eager = false,
+  retryKey,
 }: PulseEmoteImgProps) {
   // The image, or its 48px hover preview, sets the 7TV file asked for first.
   const candidates = useMemo(
@@ -69,6 +72,16 @@ export function PulseEmoteImg({
     setSeenCandidateKey(candidateKey)
     setCandidateIndex(0)
     setResolved(peekProxiedEmoteSrc(candidates[0]))
+  }
+  // The next moment's card keeps this node for the same emote: letters left by
+  // a failed picture give way to another try, and a drawn picture stays as is.
+  const [seenRetryKey, setSeenRetryKey] = useState(retryKey)
+  if (seenRetryKey !== retryKey) {
+    setSeenRetryKey(retryKey)
+    if (candidateIndex >= candidates.length) {
+      setCandidateIndex(0)
+      setResolved(peekProxiedEmoteSrc(candidates[0]))
+    }
   }
 
   const candidate = candidates[candidateIndex]

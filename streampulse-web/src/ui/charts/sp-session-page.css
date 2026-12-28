@@ -88,6 +88,38 @@
   .analytics-console .ssp-av { width: 62px; height: 62px; }
   .analytics-console .ssp-av-mono { font-size: 26px; }
 }
+/* "Watch live" (Aron 25 Dec, LiveNowTile.tsx): Twitch's live picture beside the name, a link to the channel on Twitch.
+   Under the picture and the name on a phone, to the left of both from 1024 px. */
+.analytics-console .ssp-live { position: relative; align-self: center; width: 120px; overflow: hidden; border-radius: 4px; background: #17171a; color: #fafafa; text-decoration: none; }
+.analytics-console .ssp-live img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
+.analytics-console .ssp-live-go {
+  position: absolute; inset: auto 0 0; display: flex; align-items: center; gap: 5px; padding: 18px 8px 5px;
+  background: linear-gradient(transparent, rgb(0 0 0 / 0.86)); font-size: 12px; font-weight: 600; line-height: 16px;
+}
+.analytics-console .ssp-live-go svg { width: 10px; height: 10px; fill: currentColor; }
+.analytics-console .ssp-live:hover .ssp-live-go { text-decoration: underline; text-underline-offset: 2px; }
+.analytics-console .ssp-live:focus-visible { outline: 2px solid #99f6e4; outline-offset: 2px; }
+.analytics-console[data-analytics-console-shell] header[data-session-header] .ssp-id:has(> .ssp-live) { grid-template-columns: 44px auto minmax(0, 1fr); }
+.analytics-console[data-analytics-console-shell] header[data-session-header] .ssp-id:has(> .ssp-live) > .ssp-h1 { grid-column: 2 / -1; }
+.analytics-console[data-analytics-console-shell] header[data-session-header] .ssp-id > .ssp-live { grid-area: 2 / 1 / 3 / 3; margin-top: 10px; }
+.analytics-console[data-analytics-console-shell] header[data-session-header] .ssp-id:has(> .ssp-live) > .ssp-meta-w { grid-area: 2 / 3; }
+@media (max-width: 479px) {
+  /* so Live and the start time share a line */
+  .analytics-console .ssp-id:has(> .ssp-live) .ssp-range-day { display: none; }
+}
+@media (max-width: 359px) {
+  /* no room beside the picture: the line goes under it */
+  .analytics-console[data-analytics-console-shell] header[data-session-header] .ssp-id:has(> .ssp-live) > .ssp-meta-w { grid-area: 3 / 1 / 4 / -1; }
+}
+@media (min-width: 640px) {
+  .analytics-console[data-analytics-console-shell] header[data-session-header] .ssp-id:has(> .ssp-live) { grid-template-columns: 52px auto minmax(0, 1fr); }
+}
+@media (min-width: 1024px) {
+  .analytics-console[data-analytics-console-shell] header[data-session-header] .ssp-id:has(> .ssp-live) { grid-template-columns: 184px auto minmax(0, 1fr); }
+  .analytics-console[data-analytics-console-shell] header[data-session-header] .ssp-id > .ssp-live { grid-area: 1 / 1 / 3 / 2; width: 184px; margin: 0; }
+  .analytics-console[data-analytics-console-shell] header[data-session-header] .ssp-id:has(> .ssp-live) > .ssp-av { grid-area: 1 / 2 / 3 / 3; }
+  .analytics-console[data-analytics-console-shell] header[data-session-header] .ssp-id:has(> .ssp-live) > .ssp-h1 { grid-column: 3; }
+}
 /* The Live / Ended badge leads the badge row. */
 .analytics-console .ssp-meta .ssp-pill {
   display: inline-flex;
@@ -145,6 +177,16 @@
 }
 @media (max-width: 393px) {
   .analytics-console .ssp-meta-w:is([data-session-meta-pending], [data-session-meta-settling]) { min-height: 76px; }
+}
+/* The channel's live page waits for a live stream: "Watch live" sits beside the line (120 px, so the line wraps to
+   more rows) and is 70 px tall under the name; from 1024 px it is 104 px tall beside both. Hold that height, or the
+   numbers and the chart drop 20 to 74 px. */
+.analytics-console .ssp-meta-w[data-session-meta-live]:is([data-session-meta-pending], [data-session-meta-settling]) { min-height: 45px; }
+@media (max-width: 1023px) {
+  .analytics-console .ssp-meta-w[data-session-meta-live]:is([data-session-meta-pending], [data-session-meta-settling]) { min-height: 70px; }
+}
+@media (max-width: 479px) {
+  .analytics-console .ssp-meta-w[data-session-meta-live]:is([data-session-meta-pending], [data-session-meta-settling]) { min-height: 76px; }
 }
 .analytics-console .ssp-meta {
   display: flex;
@@ -283,7 +325,7 @@
    so on a short window it travels with the reader. Every row shows; the hidden-bar list fades at an edge
    while rows remain past it (--ft / --fb from useEdgeFade).
    The mockup sticks at 16 px from the window top; the portal's .site-header (site-header.css)
-   is itself sticky and 56 px tall from 721 px, so the list sticks 16 px below it instead. */
+   is itself sticky and 56 px tall, so the list sticks 16 px below it instead. */
 @media (min-width: 1280px) {
   .analytics-console[data-analytics-console-shell] { --ssp-stick-top: calc(56px + 16px); }
   .analytics-console [data-analytics-console-grid] > aside[data-analytics-stream-column] {
@@ -323,6 +365,10 @@
   box-shadow: inset 0 -1px 0 rgb(153 246 228 / 0.6);
 }
 .sc-analytics-console .analytics-console .ssp-tl [role='tab']:focus-visible { outline: 2px solid #99f6e4; outline-offset: -2px; }
+/* forced colors drop the tint and the inset line that mark the open tab */
+@media (forced-colors: active) {
+  .analytics-console .ssp-tl [role='tab'][aria-selected='true']:not(:focus-visible) { outline: 2px solid Highlight; outline-offset: -2px; }
+}
 .analytics-console .ssp-tl-i {
   flex: none;
   display: grid;
@@ -407,6 +453,10 @@
     padding-top: 76px;
   }
 }
+/* Under 1280 px the readout above the strip can wrap, so only the strip's own 118 px is held. */
+@media (max-width: 1279px) {
+  .analytics-console [data-awaiting-games] [data-chart-header-block] { padding-bottom: 118px; }
+}
 
 /* F1 ★B (12-12): the games are the meta line's last row, at every width, in the order they were played. It is
    last in the markup too, so it reads in the order it shows. A long list wraps between names, never inside one.
@@ -459,6 +509,49 @@
     min-height: 98px;
   }
 }
+/* The live page's hold (see .ssp-meta-w above) with the games on their own row. `:nth-child(n)` only lifts it over
+   the :has() rules just above. */
+.analytics-console[data-session-layout='v2'] .ssp-meta-w[data-session-meta-live]:nth-child(n):is([data-session-meta-pending], [data-session-meta-settling]) { min-height: 50px; }
+@media (max-width: 1023px) {
+  .analytics-console[data-session-layout='v2'] .ssp-meta-w[data-session-meta-live]:nth-child(n):is([data-session-meta-pending], [data-session-meta-settling]) { min-height: 70px; }
+}
+@media (max-width: 767px) {
+  .analytics-console[data-session-layout='v2'] .ssp-meta-w[data-session-meta-live]:nth-child(n):is([data-session-meta-pending], [data-session-meta-settling]) { min-height: 72px; }
+}
+@media (max-width: 672px) {
+  .analytics-console[data-session-layout='v2'] .ssp-meta-w[data-session-meta-live]:nth-child(n):is([data-session-meta-pending], [data-session-meta-settling]) { min-height: 98px; }
+}
+@media (max-width: 420px) {
+  .analytics-console[data-session-layout='v2'] .ssp-meta-w[data-session-meta-live]:nth-child(n):is([data-session-meta-pending], [data-session-meta-settling]) { min-height: 124px; }
+}
+@media (max-width: 359px) {
+  .analytics-console[data-session-layout='v2'] .ssp-meta-w[data-session-meta-live]:nth-child(n):is([data-session-meta-pending], [data-session-meta-settling]) { min-height: 98px; } /* under the picture */
+}
+/* A failed read keeps the height its loading line held (the settling holds above, and the games row an ended stream
+   waits for), with the reason and Try again in it: released, the numbers and everything under them jumped up 131 px. */
+.analytics-console[data-session-layout='v2'] .ssp-meta-w[data-session-meta-failed]:not([data-session-meta-live]) { min-height: 50px; }
+@media (max-width: 767px) {
+  .analytics-console[data-session-layout='v2'] .ssp-meta-w[data-session-meta-failed]:not([data-session-meta-live]) { min-height: 72px; }
+}
+@media (max-width: 393px) {
+  .analytics-console[data-session-layout='v2'] .ssp-meta-w[data-session-meta-failed]:not([data-session-meta-live]) { min-height: 98px; }
+}
+.analytics-console .ssp-fail { display: flex; align-items: center; gap: 4px 14px; font-size: 14px; font-weight: 600; line-height: 20px; color: #fde68a; }
+.analytics-console .ssp-fail p { flex: 0 1 auto; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.analytics-console[data-analytics-console-shell] header .ssp-fail button {
+  flex: none;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid rgb(255 255 255 / 0.18);
+  border-radius: 8px;
+  background: rgb(255 255 255 / 0.06);
+  font: inherit;
+  color: #fafafa;
+}
+.analytics-console[data-analytics-console-shell] header .ssp-fail button:hover { background: rgb(255 255 255 / 0.12); }
+.analytics-console[data-analytics-console-shell] header .ssp-fail button:focus-visible { outline: 2px solid #99f6e4; outline-offset: 2px; }
+.analytics-console[data-analytics-console-shell] header .ssp-fail button[aria-disabled] { color: #a1a1aa; }
+.analytics-console .ssp-chart-off { display: grid; place-items: center; min-height: 160px; margin: 0; padding: 16px; border: 1px solid rgb(255 255 255 / 0.07); border-radius: 8px; font-size: 14px; line-height: 20px; text-align: center; color: #a1a1aa; }
 
 /* ---------- column fill: the centre gives up to 12 px inside the chart card (useSessionColumnFill) ---------- */
 @media (min-width: 1280px) {
@@ -476,9 +569,9 @@
 @media (min-width: 768px) {
   .analytics-console .ssp-meta .ssp-game { overflow-wrap: anywhere; white-space: normal; flex-shrink: 0; }
 }
-@media (min-width: 1280px) {
-  [data-session-failed] [data-analytics-console-grid] { min-height: min(680px, calc(100vh - 88px)); }
-}
+/* A failed read is much shorter than the loading chart. Without this floor the footer jumps up into view
+   (a layout shift of about 0.45 on a phone). */
+[data-session-failed] [data-analytics-console-grid] { min-height: min(680px, calc(100vh - 88px)); align-content: start; }
 
 /* ★6A (session motion board 14 Dec): Hide streams / Focus chart, the columns glide to their new places
    (AnalyticsConsole glideLayout names the streams list, chart, Moments and the buttons only while it runs) */

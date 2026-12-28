@@ -343,7 +343,8 @@ export function MomentsArchiveCard({ moment, archive = false, newest = false, ra
     </div> : null}
     {/* Phones (board phone 4): the chart, Compare, then the uses line; the headline follows it. */}
     {phone ? <>{uses && !compared ? <p className="mac-sub">{uses} emote uses in the peak minute</p> : null}{headLine}</>
-      : <>{headLine}{chat || uses ? <p className="mac-fig">{[chat ? `${chat} chat a minute` : null, uses ? `${uses} emote uses` : null].filter(Boolean).join(' · ')} at the peak</p> : null}</>}
+      // The figure the pressed card led with leads here too, then the × and the uses.
+      : <>{chat ? <p className="mac-peak"><b>{chat}</b> chat a minute</p> : null}{headLine}{uses ? <p className="mac-fig">{uses} emote uses at the peak</p> : null}</>}
     {night && day && !canCompare ? <p className="mac-night"><span className="mac-ring" aria-hidden="true" />Whole-site night: {night.toLocaleString()} channels peaked in this same minute.{onShowDay ? <button type="button" className="mac-link" onClick={() => onShowDay(day)}>Show that day</button> : null}</p> : null}
     <div className="mac-actions">
       {/* Phones: the video's way in is the thumb bar's, said once. */}

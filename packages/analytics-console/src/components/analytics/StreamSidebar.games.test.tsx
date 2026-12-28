@@ -147,6 +147,6 @@ describe('stream list games (GP-4, candidate, 10-30)', () => {
     expect(row.textContent).toContain('peak 5.5K')
     const badge = row.querySelector('[data-stream-games]')!.nextElementSibling!
     expect(badge.textContent).toBe('Check status')
-    expect(badge.getAttribute('title')).toBe('The stream list did not include minute-sync counts. Open this session to load its current coverage.')
+    expect(badge.getAttribute('title')).toBe('The stream list did not include minute-sync counts. Open this stream to load its current coverage.')
   })
 })

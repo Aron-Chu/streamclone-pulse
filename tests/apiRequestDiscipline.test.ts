@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as deviceAuth from '../src/background/deviceAuth.ts'
 import {
   fetchExtensionHealth,
+  fetchExtensionMe,
   fetchPulseChannel,
   fetchPulseVod,
   fetchWithTimeout,
@@ -286,11 +287,11 @@ describe('extension API discipline', () => {
       headers: { 'content-type': 'application/json' },
     }))
     vi.stubGlobal('fetch', fetchMock)
-    await fetchExtensionHealth('https://custom.example')
+    await fetchExtensionMe('https://custom.example').catch(() => undefined)
     const [, init] = fetchMock.mock.calls[0]!
     expect(new Headers(init?.headers).get('Authorization')).toBeNull()
     expect(read).not.toHaveBeenCalled()
-    await fetchExtensionHealth('https://api.streampulse.stream')
+    await fetchExtensionMe('https://api.streampulse.stream').catch(() => undefined)
     expect(new Headers(fetchMock.mock.calls[1]?.[1]?.headers).get('Authorization')).toBe(`Bearer ${credential.token}`)
   })
 

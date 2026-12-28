@@ -261,7 +261,7 @@ function RecapTopMoments({
         // leaves the list hands focus on to Show more (PulseMomentRow).
         <div>
           {arrivalNote}
-          <TopMomentCard {...card} />
+          <TopMomentCard {...card} moments={points} />
           <div ref={fold.ref} className="pulse-sr-list" data-pmf-list="true" onKeyDown={clearOnEscape(card)}>
             {shown.map(({ key, point }) => (
               <PulseMomentRow

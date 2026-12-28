@@ -195,7 +195,7 @@
   background: linear-gradient(270deg, hsl(var(--sc-chart-5) / 0.2), transparent 85%);
 }
 
-.sl-chatbg__line.is-moment b { color: hsl(var(--sc-chart-5)); font: 800 13px/1 var(--sc-font-mono); }
+.sl-chatbg__line.is-moment b { color: hsl(var(--sc-chart-5)); font: 800 13px/1 var(--sc-font); font-variant-numeric: tabular-nums; }
 .sl-chatbg__line.is-moment span { color: hsl(var(--sc-chart-5) / 0.85); }
 .sl-chatbg__line.is-moment.is-hot { opacity: 1; }
 
@@ -251,7 +251,7 @@
   border-radius: 999px;
   background: hsl(var(--sc-popover) / 0.94);
   color: hsl(var(--sc-foreground));
-  /* Names in the page font; the counts, in <small>, in mono. */
+  /* The counts are in <small>. */
   font: 600 13px/1 var(--sc-font);
   white-space: nowrap;
   opacity: 0;
@@ -264,7 +264,8 @@
 
 .sl-bgchip small {
   color: hsl(var(--sc-muted-foreground));
-  font: 500 12px/1 var(--sc-font-mono);
+  font: 500 12px/1 var(--sc-font);
+  font-variant-numeric: tabular-nums;
 }
 
 .sl-bgchip img {
@@ -502,8 +503,32 @@
   text-decoration: none;
 }
 
-:is(.sl-search, .sl-dock) .hv5-sugg a[aria-selected="true"],
-:is(.sl-search, .sl-dock) .hv5-sugg a:hover { background: hsl(var(--sc-muted)); }
+:is(.sl-search, .sl-dock) .hv5-sugg a:active { background: hsl(var(--sc-muted)); }
+/* the one highlighted row is the one Enter opens (as in hub-v5.css) */
+:is(.sl-search, .sl-dock) .hv5-sugg a[aria-selected="true"] {
+  background: hsl(var(--sc-muted));
+  box-shadow: inset 0 0 0 1px hsl(var(--sc-ring));
+}
+@media (forced-colors: active) {
+  :is(.sl-search, .sl-dock) .hv5-sugg a[aria-selected="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
+}
+:is(.sl-search, .sl-dock) .hv5-sg-go {
+  flex: none;
+  padding: 0 7px;
+  border: 1px solid hsl(240 5% 24%);
+  border-radius: 6px;
+  color: hsl(var(--sc-muted-foreground));
+  font: 600 12px/20px var(--sc-font);
+}
+@media (hover: none) { :is(.sl-search, .sl-dock) .hv5-sg-go { display: none; } }
+:is(.sl-search, .sl-dock) .hv5-sg-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 
 :is(.sl-search, .sl-dock) .hv5-sg-h {
   padding: 4px 10px 6px;
@@ -639,7 +664,9 @@
     scrollbar-width: none;
     width: calc(100% + 2rem);
     margin: 0.9rem -1rem 0;
-    padding: 0 1rem;
+    /* The row fades out at its trailing edge, so a chip there reads as more to come, not cut off. */
+    padding: 0 3rem 0 1rem;
+    mask-image: linear-gradient(90deg, #000 calc(100% - 3rem), transparent);
   }
   .sl-try::-webkit-scrollbar { display: none; }
 }
@@ -790,6 +817,7 @@
   }
 }
 
+.sl-tick-none { margin: 0; align-self: center; font-size: .875rem; color: hsl(var(--sc-muted-foreground)); }
 .sl-tickwrap {
   width: min(680px, 100%);
   margin-top: 1.8rem;
@@ -862,10 +890,8 @@
   border-right: 1px solid hsl(var(--sc-border));
   background: hsl(var(--sc-card));
   color: hsl(var(--sl-ticker-accent));
-  font-size: 0.75rem;
-  font-weight: 900;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 0.8rem;
+  font-weight: 700;
 }
 
 /* A plain status dot: no glow, no endless blink; the moving ticker already says live. */
@@ -922,13 +948,16 @@
   display: flex;
   flex-shrink: 0;
   gap: 1.35rem;
+  /* The same gap where the second copy starts as between any two items. */
+  padding-right: 1.35rem;
   color: hsl(var(--sc-muted-foreground));
   font-size: 0.83rem;
 }
 
+/* One track's width: half the strip, less half of the 8.2rem beside its tracks. */
 @keyframes sl-ticker-scroll {
   0% { transform: translate3d(0, 0, 0); }
-  100% { transform: translate3d(-50%, 0, 0); }
+  100% { transform: translate3d(calc(-50% + 4.1rem), 0, 0); }
 }
 
 .sl-ticker__item {
@@ -964,9 +993,9 @@
 .sl-up { color: hsl(var(--sc-chart-3)); }
 .sl-dn { color: hsl(var(--sc-chart-4)); }
 
-.sl-section {
-  padding: clamp(3.4rem, 7vh, 5.6rem) 0;
-}
+/* One gap between sections: each brings its own above, and the last one closes the page. */
+.sl-section { padding-top: clamp(4rem, 9vh, 6rem); }
+.sl-main > .sl-section:last-child { padding-bottom: clamp(4rem, 9vh, 6rem); }
 
 .sl-section-head {
   max-width: 48rem;
@@ -976,6 +1005,16 @@
   align-items: center;
   gap: 0.75rem;
   text-align: center;
+}
+
+.sl-section-head:last-child { margin-bottom: 0; }
+
+/* A heading over a left-aligned list starts where the list does. */
+.sl-section-head--start {
+  max-width: none;
+  margin-bottom: 0;
+  align-items: flex-start;
+  text-align: start;
 }
 
 .sl-section-head h2 {
@@ -1023,10 +1062,20 @@
   color: #fff;
 }
 
-.sl-sample-label {
-  display: inline-block; margin-block: .75rem; padding: .35rem .65rem;
-  border: 1px solid #555063; border-radius: .4rem; color: #d5cce7; font-size: .8rem;
+/* The caption under the demo video. Its gap is padding: a margin would collapse into the placeholder's and shift
+   the page 16px when the video loads. */
+.sl-demo-note {
+  max-width: 34rem;
+  margin: 0 auto;
+  padding-top: 1rem;
+  color: hsl(var(--sc-muted-foreground));
+  font-size: .875rem;
+  line-height: 1.6;
+  text-align: center;
+  text-wrap: pretty;
 }
+.sl-demo-note + .sl-demo-note { padding-top: .25rem; }
+.sl-demo-note a { text-decoration: underline; text-underline-offset: .2em; }
 .sl-demo-placeholder { min-height: 28rem; padding: 2rem; border: 1px solid #33333e; border-radius: 1rem; }
 [data-prerendered] [data-reveal] { opacity: 1; transform: none; }
 
@@ -1035,6 +1084,12 @@
   /* No gutter survives at this width, so the rain keeps to a thin band at each
      edge and grazes the copy. Halve it there so it stays texture rather than content. */
   .sl-fx { opacity: 0.5; }
+}
+
+@media (max-width: 719px) {
+  /* Centered paragraphs run to five ragged lines and more on a phone. */
+  .sl-section-head { align-items: flex-start; text-align: start; }
+  .sl-demo-note { text-align: start; }
 }
 
 @media (max-width: 560px) {
@@ -1111,22 +1166,16 @@
 /* The cue moves focus to the demo's section; the section itself shows no ring. */
 #demo:focus { outline: none; }
 
-/* Until its code loads, the demo's place is the stage's own shape (besideChatModel stageLayout: 1120/700 wide,
-   358/560 up to 640 px tall on a phone) and the 52 px of controls under it, so the page does not jump. */
+/* Until its code loads, the demo's place is the video's own shape and the 52 px of its button (60 px on a touch
+   screen) under it (landingDemoFilm.css), so the page does not jump. */
 #demo .sl-demo-placeholder {
   box-sizing: border-box;
   width: 100%;
   max-width: 1120px;
-  min-height: 0;
+  min-height: auto; /* the narrowest phones: the box grows rather than cut the text */
   margin: 0 auto 52px;
-  aspect-ratio: 1120 / 700;
-  overflow: hidden;
+  aspect-ratio: 16 / 9;
 }
 
-@media (max-width: 647px) {
-  #demo .sl-demo-placeholder { aspect-ratio: 358 / 560; max-height: 640px; margin-bottom: 112px; }
-}
-@media (max-width: 447px) {
-  /* At this width Replay wraps below the five touch targets. Reserve the caption too. */
-  #demo .sl-demo-placeholder { margin-bottom: 166px; }
-}
+@media (max-width: 647px) { #demo .sl-demo-placeholder { padding: 1rem; border-radius: .625rem; font-size: 14px; } }
+@media (pointer: coarse) { #demo .sl-demo-placeholder { margin-bottom: 60px; } }

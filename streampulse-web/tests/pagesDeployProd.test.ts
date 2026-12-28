@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { resolvePageMetadata } from '../src/lib/pageMetadata'
+// The translated pages name themselves when their code loads.
+import '../src/lib/localizedPageMetadata'
 
 const webRoot = resolve(import.meta.dirname, '..')
 const deploymentScript = readFileSync(resolve(webRoot, 'scripts/pages-deploy-prod.mjs'), 'utf8')

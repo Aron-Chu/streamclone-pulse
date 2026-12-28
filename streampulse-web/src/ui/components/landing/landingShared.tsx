@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 
-const ENGLISH_DEMO_FALLBACK = 'A short demo of the extension beside Twitch chat: chat floods, Pulse marks the spike and jumps the video to just before it. It plays when this section is in view and JavaScript is available.'
+const ENGLISH_DEMO_FALLBACK = 'A 20-second video of the extension beside Twitch chat: the panel takes new backgrounds, marks the minute chat spikes, and that moment becomes a clip. It plays when this section is in view and JavaScript is available.'
 
 /**
  * Heavy illustrative UI loads near its section, not on every public route. The

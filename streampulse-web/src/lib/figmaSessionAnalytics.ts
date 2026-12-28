@@ -243,15 +243,8 @@ function featuredFallbackBanner(hub: PublicHub): string {
     case 'fallback':
       return 'No live channels with chat data yet. Showing the featured stream.'
     default:
-      return 'Hosted API has not deployed network live moments yet. Showing featured session fallback.'
+      return 'No live moments right now. Showing the featured stream.'
   }
-}
-
-function legacyFallbackBanner(hub: PublicHub): string {
-  if (hub.livePulseMomentsStatus === 'no_peaks' || hub.livePulseMomentsStatus === 'fallback') {
-    return 'Legacy hub moments fallback. Deploy latest analytics for network-wide live moments.'
-  }
-  return 'Legacy hub moments fallback. Deploy latest analytics for network-wide live moments.'
 }
 
 function featuredFallbackMoments(hub: PublicHub): FigmaMomentRow[] {
@@ -356,7 +349,7 @@ export function resolveLivePulseMoments(hub: PublicHub): LivePulseMomentsResult 
     return {
       moments: legacy,
       source: 'legacy_fallback',
-      banner: legacyFallbackBanner(hub),
+      banner: 'No live list right now. Showing an earlier one.',
       status: hub.livePulseMomentsStatus,
       reason: hub.livePulseMomentsReason,
     }

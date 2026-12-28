@@ -34,7 +34,7 @@ describe('SessionShowOnChart (d3-v2 session-original Show on chart)', () => {
     expect(button.getAttribute('aria-controls')).toBe(panel.id)
     const boxes = screen.getAllByRole('checkbox') as HTMLInputElement[]
     expect(boxes.map(b => [b.closest('label')?.textContent, b.checked])).toEqual([
-      ['Momentspins and leader lines', false],
+      ['Momentsmoment markers', false],
       ['Averagesdotted line per lane', false],
       ['Live edgethe newest measured minute', false],
     ])

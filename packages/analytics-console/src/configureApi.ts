@@ -1,4 +1,4 @@
-import type { AnalyticsTopEmote } from './apiTypes.ts'
+import type { AnalyticsTopEmote, ChannelUsual } from './apiTypes.ts'
 
 export interface AnalyticsStreamOptions {
   sparse?: boolean
@@ -80,6 +80,8 @@ export interface AnalyticsApi {
   getReplayHeatmapDetail(streamId: string, window?: number, channel?: string): Promise<unknown | null>
   getVodStoryboardThumb(vodId: string, offsetSec: number): Promise<unknown | null>
   getTwitchDayClips(login: string, startedAt: string, endedAt: string): Promise<TwitchDayClipsResponse>
+  /** What this channel's chat usually does, without the stream being shown; null when there is no usable answer. */
+  getChannelUsual?(login: string, excludeStreamId: string): Promise<ChannelUsual | null>
   getSetupWelcome(): Promise<SetupWelcome>
   /**
    * The Twitch profile for a login, for the "not recorded" panel: "found" only

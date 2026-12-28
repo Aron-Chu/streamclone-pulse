@@ -434,7 +434,7 @@ describe('Scroll zoom preference', () => {
   it('words the hint for each state', () => {
     const { scrollZoom, view } = setup(240)
     const hint = () => view.container.querySelector('.hx-chart-navigator__hint')?.textContent
-    expect(hint()).toBe('Scroll over the chart to zoom · Shift + scroll to pan · Drag the purple bar to pick a span')
+    expect(hint()).toBe('Scroll over the chart to zoom · Shift + scroll to pan · Drag the small graph to pick a span')
     scrollZoom()
     expect(hint()).toBe('Scroll zoom is off: the wheel scrolls the page · Hold Alt and scroll to zoom · Shift + scroll to pan')
   })
@@ -450,7 +450,7 @@ describe('Scroll zoom preference', () => {
     try {
       const { view } = setup(240)
       expect(view.container.querySelector('.hx-chart-navigator__hint')?.textContent)
-        .toBe('Tap + or − to zoom · Drag the purple bar to pick a span')
+        .toBe('Tap + or − to zoom · Drag the small graph to pick a span')
     } finally {
       vi.unstubAllGlobals()
     }

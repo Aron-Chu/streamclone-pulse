@@ -212,27 +212,43 @@ export async function deletePersonal(scope: string): Promise<void> {
     })
   } finally { db.close() }
 }
+function transact(db: IDBDatabase, scope: string, mode: 'read' | 'prune' | ((data: PersonalData) => PersonalData)): Promise<{ data: PersonalData; expired: boolean }> {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('personal', mode === 'read' ? 'readonly' : 'readwrite')
+    const store = tx.objectStore('personal')
+    const request = store.get(scope)
+    let data: PersonalData
+    let expired = false
+    let failure: unknown
+    request.onsuccess = () => {
+      try {
+        const stored = request.result as PersonalData | undefined
+        data = prunePersonalData(stored ?? emptyPersonalData(), Date.now())
+        expired = (stored?.history?.length ?? 0) > data.history.length
+        if (typeof mode === 'function') {
+          data = mode(data)
+          if (new TextEncoder().encode(JSON.stringify(data)).length > 2 * 1048576) throw new Error('Local data allowance reached. Export and remove notes or clear history.')
+        }
+        // A prune only ever makes the record smaller, so the allowance never keeps an expired watch.
+        if (typeof mode === 'function' || (mode === 'prune' && expired)) store.put(data, scope)
+      } catch (error) { failure = error; tx.abort() }
+    }
+    tx.oncomplete = () => resolve({ data, expired })
+    tx.onerror = tx.onabort = () => reject(failure ?? tx.error ?? new Error('Local storage unavailable'))
+  })
+}
+/**
+ * Reads one scope's record, or changes it in one read-and-write transaction.
+ * A read that meets an expired watch also takes it out of storage, in a
+ * transaction of its own that starts from what is stored then: a save or a
+ * settings change made meanwhile stays. When that write fails the expired
+ * watch is still never shown, and the next read tries again.
+ */
 export async function personalTransaction(scope: string, update?: (data: PersonalData) => PersonalData): Promise<PersonalData> {
   const db = await database()
   try {
-    return await new Promise((resolve, reject) => {
-      const tx = db.transaction('personal', update ? 'readwrite' : 'readonly')
-      const store = tx.objectStore('personal')
-      const request = store.get(scope)
-      let data: PersonalData
-      let failure: unknown
-      request.onsuccess = () => {
-        try {
-          data = prunePersonalData(request.result ?? emptyPersonalData(), Date.now())
-          if (update) {
-            data = update(data)
-            if (new TextEncoder().encode(JSON.stringify(data)).length > 2 * 1048576) throw new Error('Local data allowance reached. Export and remove notes or clear history.')
-            store.put(data, scope)
-          }
-        } catch (error) { failure = error; tx.abort() }
-      }
-      tx.oncomplete = () => resolve(data)
-      tx.onerror = tx.onabort = () => reject(failure ?? tx.error ?? new Error('Local storage unavailable'))
-    })
+    const { data, expired } = await transact(db, scope, update ?? 'read')
+    if (update || !expired) return data
+    return await transact(db, scope, 'prune').then(pruned => pruned.data, () => data)
   } finally { db.close() }
 }

@@ -8,7 +8,6 @@ import type { SpLayer } from "@streampulse/pulse-charts/spchart";
 import {
   activityCoverageNote,
   bucketMinutes,
-  formatActivityWindowLabel,
 } from "../../../lib/hubActivitySummary";
 import {
   formatHubActivityServedLabel,
@@ -27,7 +26,7 @@ import {
   deriveHubChartActivityModel,
   selectHubChartActivityInputs,
 } from "../../../lib/hubChartActivityModel";
-import { HubActivityChart, type HubActivityBars } from "../hub/HubActivityChartV5";
+import { HubActivityChart, hubActivityWindowLong, type HubActivityBars } from "../hub/HubActivityChartV5";
 import { hubEmoteImageMap } from "../hub/hubActivitySpModel";
 import { measuredFacts } from "../hub/v5/hubV5Model";
 import { ActivityViewerSanityBanner } from "./ActivityViewerSanityBanner";
@@ -81,6 +80,7 @@ function HubMeasuredNotes({ hub, bars }: { hub: FigmaGlobalActivityPanelProps["h
         Chat and emotes are counted in each channel&apos;s chat. 7TV counts are complete; Twitch, BTTV and FFZ counts are minimums in{" "}
         <b>{facts.lowerBoundBuckets} of {facts.buckets}</b> intervals.
       </li>
+      <li>Emote lists add up each interval&apos;s ten most used emotes, so real totals are higher.</li>
       {facts.roster != null ? (
         <li>The viewer line is a sample: each interval adds up viewers on a fixed list of <b>{facts.roster}</b> channels, counting only those live.</li>
       ) : null}
@@ -154,12 +154,16 @@ export function HubActivityPanelV5({
   const honestyEmpty = hubActivityHonestyEmptyCopy(hub.activity);
   const activityContractIssues = hubActivityContractIssues(hub.activity);
   const activityContractIssue = activityContractIssues[0] ?? null;
-  const requestedWindowLabel = formatActivityWindowLabel(
-    Math.max(1, hub.activity.windowMinutes || 30),
-  );
-  const availableWindowLabel = formatActivityWindowLabel(
-    resolveHubActivityChartWindowMinutes(hub.activity),
-  );
+  const requestedMinutes = Math.max(1, hub.activity.windowMinutes || 30);
+  const servedMinutes = resolveHubActivityChartWindowMinutes(hub.activity);
+  const requestedWindowLabel = hubActivityWindowLong(requestedMinutes);
+  const availableWindowLabel = hubActivityWindowLong(servedMinutes);
+  // How old the numbers are, or when a saved copy was saved. With neither known the line is left out.
+  const ageLine = updatedAgo
+    ? `Updated ${/^\d+s ago$/.test(updatedAgo) ? "just now" : updatedAgo}`
+    : lastAppliedAgo && lastAppliedFromCache && !activityRefreshing
+      ? `Saved ${lastAppliedAgo}`
+      : null;
 
   const emoteImages = useMemo(() => hubEmoteImageMap(topEmotes), [topEmotes]);
 
@@ -233,14 +237,10 @@ export function HubActivityPanelV5({
         <ChatCoverageChip hub={hub} />
       </div>
       <p className="figma-global-activity__served-window" data-testid="hub-activity-served-window" role="status">
-        {/* the stand-in names no cause (fix, 10-30) */}
-        {unavailable ? 'Measurement window unavailable.' : fallbackPayloadRepaired
-          ? `${requestedWindowLabel} requested · ${availableWindowLabel} available; older fallback rows were discarded${standIn ? '' : ' because historical projection is unavailable'}.`
-          : blockingActivityContractIssue
-          ? `Activity payload withheld: ${blockingActivityContractIssue}.`
-          : livePoolFallback
-          ? `${requestedWindowLabel} requested · ${availableWindowLabel} available${standIn ? '.' : '; historical projection is unavailable.'}`
-          : `Showing served ${servedLabel}.`}
+        {unavailable ? 'Activity can’t be loaded right now.'
+          : blockingActivityContractIssue ? 'This chart is hidden because its times don’t match the range you picked.'
+          : servedMinutes < requestedMinutes ? `Only the last ${availableWindowLabel} of the ${requestedWindowLabel} you picked can be shown.`
+          : `Showing the last ${hubActivityWindowLong(servedMinutes)}.`}
       </p>
       {honestyDetail ? <p>{honestyDetail}</p> : null}
     </>
@@ -295,9 +295,9 @@ export function HubActivityPanelV5({
       {minutesMissingNote && !awaitingData && !unavailable ? (
         <p className="figma-global-activity__served-window" data-testid="hub-minutes-missing-note">{activityCoverageNote(activitySummary)}</p>
       ) : null}
-      {!awaitingData && !unavailable ? (
+      {!awaitingData && !unavailable && ageLine ? (
         <p className="figma-global-activity__served-window" data-testid="hub-data-age">
-          {updatedAgo ? `Data from about ${updatedAgo}` : lastAppliedAgo && !activityRefreshing ? `Data age unavailable · ${lastAppliedFromCache ? "Saved" : "Loaded"} ${lastAppliedAgo}` : "Data age unavailable"}
+          {ageLine}
         </p>
       ) : null}
       {measuredTarget !== undefined ? (

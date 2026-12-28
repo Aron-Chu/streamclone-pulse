@@ -53,6 +53,52 @@ describe('privacy route', () => {
     expect(body).toMatch(/device token stored locally/i)
   })
 
+  it('leads with what stays, what is sent, how sync stops and the limits, before anything about billing', async () => {
+    renderPath('/privacy')
+    const policy = await screen.findByTestId('privacy-policy')
+    const lead = screen.getByTestId('privacy-lead')
+    expect([...lead.querySelectorAll('dt')].map(term => term.textContent)).toEqual(
+      ['Stays in your browser', 'Goes to StreamPulse', 'Sync, and how to stop it', 'Limits'])
+    // Short enough to read on one phone screen.
+    expect(lead.textContent!.split(/\s+/).length).toBeLessThan(175)
+    const range = document.createRange()
+    range.setStart(policy, 0)
+    range.setEndBefore(lead)
+    const before = range.cloneContents()
+    // The contents list names every section; what is read first is the text.
+    before.querySelectorAll('nav, details').forEach(list => list.remove())
+    expect(before.textContent).toContain('At a glance')
+    expect(before.textContent).not.toMatch(/billing|supporter|payment/i)
+    expect(lead.textContent).not.toMatch(/never tracks|anonymous|nothing leaves/i)
+  })
+
+  it('separates the lookups that happen signed out from sync, pictures and the older Protect connection', async () => {
+    renderPath('/privacy')
+    await screen.findByTestId('privacy-policy')
+    const text = (id: string) => (screen.getByTestId(id).textContent ?? '').replace(/\s+/g, ' ')
+    expect(text('privacy-feature-moments')).toContain('a stream ID and the start of a time window')
+    expect(text('privacy-feature-moments')).toContain('One last batch of up to 50 watches can still be sent around that check. StreamPulse refuses it.')
+    expect(text('privacy-policy')).toContain('Once StreamPulse confirms, this browser sends no more watches')
+    expect(text('privacy-policy')).toContain('Changing channels or opening another tab can replace them sooner.')
+    expect(text('privacy-remote-picture')).toContain('the channel, the stream ID, the video ID if there is one and the second of the moment')
+    expect(text('privacy-video-hint')).toContain('It is separate from a linked account.')
+    expect(text('privacy-policy')).toContain('An unconfirmed email sign-in expires after 15 minutes, and a Twitch sign-in after 10.')
+  })
+
+  it('sums up each feature: what it reads, sends, keeps and how to delete it', async () => {
+    renderPath('/privacy')
+    await screen.findByTestId('privacy-policy')
+    const text = (id: string) => screen.getByTestId(`privacy-feature-${id}`).textContent ?? ''
+    expect(text('panel')).toMatch(/They can show which Twitch\s+page you opened/)
+    expect(text('chat')).toMatch(/nothing from those lines/)
+    expect(text('moments')).toMatch(/History sync is a\s+separate switch and starts off/)
+    expect(text('moments')).toMatch(/7, 30 or 90 days/)
+    expect(text('moments')).toMatch(/Turning sync off deletes the account's copy and\s+leaves the one in this browser/)
+    expect(text('account')).toMatch(/membership status and\s+renewal date/)
+    expect(text('website')).toContain('your browser converts stream times to your local clock')
+    expect(document.body.textContent).not.toMatch(/public 0\.3\.1/)
+  })
+
   it('discloses Moment pictures: on by default, tab memory, saved pictures and how to remove them', async () => {
     renderPath('/privacy')
     const line = (await screen.findByTestId('privacy-moment-pictures')).textContent ?? ''

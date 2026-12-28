@@ -40,7 +40,7 @@ test.describe('retired Pulse Explorer', () => {
     const explorerRequests = await install(page)
     await page.goto('/analytics/explore/pulse-xqc-session-1?window=7d&sort=recent#evidence')
     await expect(page).toHaveURL(/\/analytics\/xqc\/session-1$/)
-    await expect(page.getByRole('navigation', { name: 'Broadcast navigation' })).toBeVisible()
+    await expect(page.getByRole('navigation', { name: 'Stream navigation' })).toBeVisible()
     expect(explorerRequests).toEqual([])
   })
 })

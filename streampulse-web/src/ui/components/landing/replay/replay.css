@@ -663,7 +663,6 @@
 .b3 .r button:disabled { cursor: progress; }
 .b3-search-real { padding-block: 56px 32px; text-align: center; }
 .b3-search-real .sl-search { margin: 20px auto 0; }
-.b3-search-real .sl-try { justify-content: center; }
 @media (max-width:719px) {
  .b3 .b3-act, .b3 .b3-dek .b3-desk { display: none; }
  .b3 .b3-phone-act { display: block; padding-top: 14px; }

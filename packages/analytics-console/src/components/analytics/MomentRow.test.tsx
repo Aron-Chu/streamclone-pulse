@@ -207,14 +207,14 @@ describe('SessionMomentPlayer', () => {
 
   it('never guesses a VOD time without a verified alignment', () => {
     render(<SessionMomentPlayer model={model()} artUrl={null} vodId="2590000000" vodAlignSeconds={null} />)
-    expect(screen.getByText("Timestamp alignment is not verified.")).toBeTruthy()
+    expect(screen.getByText("We can't open Twitch at this exact minute yet.")).toBeTruthy()
     expect(screen.queryByRole('button')).toBeNull()
     expect(screen.queryByRole('link')).toBeNull()
   })
 
-  it('says when there is no VOD, and that there are no preview frames while the stream is live', () => {
+  it('says when there is no VOD, and nothing about missing pictures while the stream is live', () => {
     render(<SessionMomentPlayer model={model()} artUrl={ART} vodId={null} vodRecording />)
     expect(screen.getByText('No VOD linked yet.')).toBeTruthy()
-    expect(screen.getByText('No preview frames while live.')).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(/preview frames/i)
   })
 })

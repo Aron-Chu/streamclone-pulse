@@ -6,9 +6,9 @@ import Landing from '../src/routes/public/Landing'
 // Counts how often the demo's code is fetched. The demo beside Twitch chat mounts only in view,
 // which the test IntersectionObserver never reports, so a cold visit loads none.
 const showcase = vi.hoisted(() => ({ loads: 0 }))
-vi.mock('../src/ui/components/landing/besideChat/LandingBesideChat', () => {
+vi.mock('../src/ui/components/landing/LandingDemoFilm', () => {
   showcase.loads += 1
-  return { LandingBesideChat: () => null }
+  return { LandingDemoFilm: () => null }
 })
 
 vi.mock('../src/lib/publicHub', async (importOriginal) => {

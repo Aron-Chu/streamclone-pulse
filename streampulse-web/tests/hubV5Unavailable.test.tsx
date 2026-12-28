@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it } from 'vitest'
 import { HubV5Busiest } from '../src/ui/components/hub/v5/HubV5Busiest'
@@ -25,6 +25,19 @@ describe('hub cards while the hub request has failed (INT-02)', () => {
     expect(screen.getByText('No synced channel has a full 5-minute window right now.')).toBeTruthy()
     expect(screen.getByText('No channels match.')).toBeTruthy()
     expect(screen.getByText('Showing 0 live')).toBeTruthy()
+  })
+})
+
+describe('Channels with a filter that matches nothing', () => {
+  it('says so and offers to clear it; with no filter there is nothing to clear', () => {
+    cards(false)
+    expect(screen.queryByRole('button', { name: 'Clear filter' })).toBeNull()
+    const field = document.querySelector<HTMLInputElement>('.hv5-ch5-f input')!
+    fireEvent.change(field, { target: { value: 'zzzz' } })
+    expect(screen.getByText('No channels match.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filter' }))
+    expect(field.value).toBe('')
+    expect(screen.queryByRole('button', { name: 'Clear filter' })).toBeNull()
   })
 })
 

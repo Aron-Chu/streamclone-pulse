@@ -24,7 +24,7 @@ import { useAccountSession } from '../../lib/accountSession'
 import { twitchProfileImageRendition } from '../../lib/twitchProfileImage'
 import { ResilientImage } from '../../ui/components/ResilientImage'
 import { formatMomentDateTime, formatMomentOccurrence } from '../../lib/liveWire'
-import { momentComparisonSummary } from '../../lib/momentComparison'
+import { momentComparisonBadge, momentComparisonSummary } from '../../lib/momentComparison'
 import { browseLoadedItems, loadedMomentNeighbors, readMomentBrowse } from '../../lib/momentBrowse'
 import { AnalyticsFigmaShell } from '../../ui/components/analytics/AnalyticsFigmaShell'
 import { SaveMomentButton } from '../../ui/components/moments/SaveMomentButton'
@@ -41,6 +41,7 @@ import { MomentNote } from '../../ui/components/moments/MomentNote'
 import { MomentMinuteChart } from '../../ui/components/moments/MomentMinuteChart'
 import { MomentInlineReveal } from '../../ui/components/moments/MomentInlineReveal'
 import { alignTop, keepInPlace } from '../../ui/motion/keepInPlace'
+import { revealOpenedDetail } from '../../ui/components/moments/revealOpenedDetail'
 import type { ArchiveArtwork } from '../../lib/archiveArtwork'
 import { EmoteImg } from '../../ui/components/analytics/EmoteImg'
 import { emoteImageUrlFromIdentity } from '../../lib/emoteAssetUrl'
@@ -78,6 +79,10 @@ const returnScrollPositions = new Map<string, number>()
 const returnFocusByUrl = new Map<string, { momentKey: string; href: string }>()
 /** The Latest streams whose other moments the reader opened, per list URL, so Back finds their cards again. */
 const expandedStreamsByUrl = new Map<string, ReadonlySet<string>>()
+/** Latest's cards come a few rows at a time: 12 fills whole rows at 4, 3, 2 and 1 across. */
+const LATEST_STEP = 12
+/** How many of them the reader had asked for, per list URL, so Back finds the card they left by. */
+const latestCountByUrl = new Map<string, number>()
 const RETURN_RESTORE_FRAMES = 120
 const RETURN_RESTORE_STOP_EVENTS = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const
 /** One moment is open at a time, so its slot has one id for the row's `aria-controls`. */
@@ -257,13 +262,15 @@ function MomentCreator({ moment, historyAvailable, onNavigate, nameOnly = false 
  * game, the rates on one line and the actions; the rest folds under "More about this
  * moment".
  */
-function MomentDetail({ moment: suppliedMoment, variant, onClose, saved, onSourceState, navigation, onNavigate, continuation, pickedGame, onGame, outside, picture }: { moment: DiscoveryMoment; variant: 'inline' | 'standalone' | 'sheet'; onClose: () => void; saved: boolean; onSourceState: (key: string, state: string, artwork?: ArchiveArtwork) => void; navigation: ReturnType<typeof loadedMomentNeighbors<DiscoveryMoment>>; onNavigate: (moment: DiscoveryMoment, control: 'previous' | 'next') => void; continuation?: ReviewContinuation
+function MomentDetail({ moment: suppliedMoment, variant, onClose, saved, onSourceState, navigation, onNavigate, continuation, pickedGame, onGame, outside, picture, headline }: { moment: DiscoveryMoment; variant: 'inline' | 'standalone' | 'sheet'; onClose: () => void; saved: boolean; onSourceState: (key: string, state: string, artwork?: ArchiveArtwork) => void; navigation: ReturnType<typeof loadedMomentNeighbors<DiscoveryMoment>>; onNavigate: (moment: DiscoveryMoment, control: 'previous' | 'next') => void; continuation?: ReviewContinuation
   /** The game the list shows (?category=), and how to show another game's moments (C1, 10-22: the game is a link). */
   pickedGame: string; onGame?: (name: string) => void
   /** What a selection outside the list says it is (Z05, 11-13): 'Shared moment, not in Latest right now'. */
   outside: string
   /** The sheet's picture: the card's nearby clip or live frame, when it had one. */
-  picture?: ReactNode }) {
+  picture?: ReactNode
+  /** The sheet's headline: the words its card showed. */
+  headline?: string }) {
   const detailLocation = useLocation()
   const phone = usePhoneLayout()
   const detailRef = useRef<HTMLElement>(null)
@@ -363,8 +370,13 @@ function MomentDetail({ moment: suppliedMoment, variant, onClose, saved, onSourc
   const gameIn = moment.category ? <>{gameArt ? <img src={gameArt} alt="" /> : null}{moment.category}</> : null
   const game = !moment.category ? null : moment.category === pickedGame || !onGame ? <span className="moments-detail-game">{gameIn}</span>
     : <button type="button" className="moments-detail-game" aria-label={`Show ${moment.category} moments`} title={`Show ${moment.category} moments`} onClick={() => onGame(moment.category!)}>{gameIn}</button>
+  // The sheet says its card's headline again, word for word, so the two can never lead with different figures.
+  const said = variant === 'sheet' ? headline : undefined
+  const badgeWords = said && !early ? momentComparisonBadge(moment.comparison, moment.reactionSignal)?.words : null
+  const saidLift = badgeWords && said!.startsWith(badgeWords) ? badgeWords : null
   const head = <>
-    {lift ? <p className="moments-detail-lede"><b>{lift.x}</b> more {lift.what} than this stream’s earlier average{edge ? <span className="moments-detail-edge"> · {streamEdgeLabel(edge)}</span> : null}</p>
+    {said ? <p className="moments-detail-lede"><b>{saidLift ?? said}</b>{saidLift ? <> than this stream’s earlier average{said.slice(saidLift.length)}</> : null}{edge || early ? <span className="moments-detail-edge"> · {edge ? streamEdgeLabel(edge) : EARLY_STREAM_WORDS}</span> : null}</p>
+      : lift ? <p className="moments-detail-lede"><b>{lift.x}</b> more {lift.what} than this stream’s earlier average{edge ? <span className="moments-detail-edge"> · {streamEdgeLabel(edge)}</span> : null}</p>
       : early ? <p className="moments-detail-lede moments-detail-lede--early">{edge ? streamEdgeLabel(edge) : EARLY_STREAM_WORDS}</p> : null}
     {variant === 'sheet' ? <p className="moments-detail-meta"><b>{moment.displayName || moment.login}</b>{game ? <span aria-hidden="true">·</span> : null}{game}</p>
       : variant === 'standalone' || game ? <p className="moments-detail-meta">
@@ -448,9 +460,9 @@ function MomentDetail({ moment: suppliedMoment, variant, onClose, saved, onSourc
       measured(moment.emotesPerMin) ? <><b>{present(moment.emotesPerMin)}</b> emotes a minute</> : null].filter(Boolean)
     return <section ref={detailRef} className="moments-detail" data-variant="sheet" aria-label={`Selected moment: ${spokenMoment(moment)}`} tabIndex={-1}>
       {picture}
-      <MomentMinuteChart moment={moment} />
       {head}
       {rates.length ? <p className="moments-detail-stat">{rates.map((part, index) => <Fragment key={index}>{index ? ' · ' : null}{part}</Fragment>)}</p> : null}
+      <MomentMinuteChart moment={moment} />
       {evidenceNote}
       {actions}
       <MomentNote key={moment.key} momentKey={moment.key} />
@@ -541,8 +553,8 @@ const SHEET_NAVIGATION = { position: null, total: 0, previous: undefined, next: 
 const SHEET_QUIET = () => {}
 
 function MomentsRiverPage() {
-  const liveSheet = useCallback((moment: DiscoveryMoment, picture: ReactNode, onClose: () => void) =>
-    <MomentDetail variant="sheet" moment={moment} picture={picture} saved={false} onSourceState={SHEET_QUIET} navigation={SHEET_NAVIGATION} onNavigate={SHEET_QUIET}
+  const liveSheet = useCallback((moment: DiscoveryMoment, picture: ReactNode, headline: string | undefined, onClose: () => void) =>
+    <MomentDetail variant="sheet" moment={moment} picture={picture} headline={headline} saved={false} onSourceState={SHEET_QUIET} navigation={SHEET_NAVIGATION} onNavigate={SHEET_QUIET}
       onClose={onClose} pickedGame="" outside="" />, [])
   return <AnalyticsFigmaShell hideSidebar><main id="analytics-main" className="moments-workspace" tabIndex={-1}>
     <header className="moments-heading"><div><h1>Moments</h1><p>Find chat reactions from the Twitch channels we track.</p></div><nav aria-label="More activity"><Link to="/analytics/moments?view=recent">Latest moments</Link></nav></header>
@@ -617,10 +629,10 @@ function MomentsWorkspace() {
   const session = useAccountSession()
   // With account moments on and signed in, a save also reaches the account (Z12, 11-13).
   const savedToAccount = accountMomentsEnabled() && session.status === 'signed_in'
-  const [explainerOpen, setExplainerOpen] = useState(false)
   const [sourceStates, setSourceStates] = useState<Record<string, string>>({})
   /** Latest's streams whose other moments the reader asked to see. */
   const [expandedStreams, setExpandedStreams] = useState<ReadonlySet<string>>(() => expandedStreamsByUrl.get(location.pathname + location.search) ?? new Set())
+  const [latestCount, setLatestCount] = useState(() => latestCountByUrl.get(location.pathname + location.search) ?? LATEST_STEP)
   const [filtersExpanded, setFiltersExpanded] = useState(false)
   // Keep each view's own URL filters while switching tabs. Latest and Saved
   // share loaded-result browse semantics; ranked views keep separate scopes.
@@ -766,6 +778,8 @@ function MomentsWorkspace() {
   }
   const resolveArtwork = (moment: DiscoveryMoment) => heldArtwork.current?.key === moment.key ? heldArtwork.current.artwork : artworkPolicy(moment)
   const failure = view === 'recent' ? hub.error : null
+  // Why the list is not the live network's.
+  const feedNote = feed?.banner
   // `/stats` and `/status` can keep the shell alive when `/hub` is down, but
   // they never contain moments. Do not present that degraded response as a
   // legitimate empty feed.
@@ -798,6 +812,20 @@ function MomentsWorkspace() {
   const cardStreams = streams.map(stream => ({ stream, cards: momentStreamCards(stream, expandedStreams.has(stream.key), openRowKey) }))
   /** What Previous and Next step through: the cards in their order on Latest, the rows elsewhere. */
   const reviewOrder = streamCards ? cardStreams.flatMap(item => item.cards) : displayed
+  // An open moment's card is always listed, whether Next, Previous or a link got there (Previous and Next still step through every card).
+  const openStream = openRowKey == null ? -1 : cardStreams.findIndex(item => item.cards.some(card => card.key === openRowKey))
+  const latestShown = Math.max(latestCount, Math.ceil((openStream + 1) / LATEST_STEP) * LATEST_STEP)
+  if (latestShown !== latestCount) setLatestCount(latestShown)
+  const listedStreams = cardStreams.slice(0, latestShown)
+  const streamsLeft = cardStreams.length - listedStreams.length
+  /** The one count the results give: what is on screen. Latest folds a stream's other moments into its card. */
+  const onScreen = streamCards ? listedStreams.reduce((sum, item) => sum + item.cards.length, 0) : displayed.length
+  function showMoreStreams() {
+    const next = cardStreams[latestShown]?.stream.lead.key
+    setLatestCount(latestShown + LATEST_STEP)
+    // Focus goes to the first card that came, so a keyboard carries on from there.
+    if (next) requestAnimationFrame(() => momentRowElement(next)?.querySelector<HTMLElement>('.moments-card-primary')?.focus({ preventScroll: true }))
+  }
   const listRef = useRef<HTMLDivElement>(null)
   const gridColumns = useGridColumns(listRef, streamCards && !loadingFirst)
   const [loadingLong, setLoadingLong] = useState(false)
@@ -1031,6 +1059,12 @@ function MomentsWorkspace() {
     expandedStreamsByUrl.set(locationUrl, expandedStreams)
     if (expandedStreamsByUrl.size > 40) expandedStreamsByUrl.delete(expandedStreamsByUrl.keys().next().value!)
   }, [expandedStreams, locationUrl])
+  useEffect(() => {
+    latestCountByUrl.delete(locationUrl)
+    if (latestCount <= LATEST_STEP) return
+    latestCountByUrl.set(locationUrl, latestCount)
+    if (latestCountByUrl.size > 40) latestCountByUrl.delete(latestCountByUrl.keys().next().value!)
+  }, [latestCount, locationUrl])
   /** A row link that leaves the list (a stream timeline, analytics) is where Back puts focus (J, 11-13). */
   function rememberLeavingLink(event: ReactMouseEvent<HTMLDivElement>) {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
@@ -1123,14 +1157,20 @@ function MomentsWorkspace() {
     })
   }, [requested])
   // A deep link (or Back/Forward to a selection) opens in line and scrolls its row
-  // into view once; a moment opened from the list leaves the page where it is.
+  // into view once. A moment opened from the list leaves the page where it is, unless its
+  // detail would open below the screen.
   const revealed = useRef<string | null>(null)
   useEffect(() => {
     if (!chosen) { revealed.current = null; return }
     const moved = Boolean(placement.current?.moved)
     const id = `${location.key}|${chosen.key}${moved ? '|moved' : ''}`
     if (revealed.current === id) return
-    if (openedInPage.current) { openedInPage.current = false; revealed.current = id; return }
+    if (openedInPage.current) {
+      openedInPage.current = false
+      revealed.current = id
+      revealOpenedDetail(inlineKey ? momentRowElement(inlineKey) : null, document.getElementById(DETAIL_ID))
+      return
+    }
     const slot = inlineKey || standaloneShown ? document.getElementById(DETAIL_ID) : null
     if (!slot) return
     revealed.current = id
@@ -1188,7 +1228,7 @@ function MomentsWorkspace() {
    */
   function cardGrid() {
     // A collapsed stream may still show one other moment, the open one: "+N more" counts the rest.
-    const cards = cardStreams.flatMap(({ stream, cards: shown }) => shown.map((moment, index) => ({ moment, stream, lead: index === 0, hidden: stream.others.length - (shown.length - 1) })))
+    const cards = listedStreams.flatMap(({ stream, cards: shown }) => shown.map((moment, index) => ({ moment, stream, lead: index === 0, hidden: stream.others.length - (shown.length - 1) })))
     return cards.flatMap(({ moment, stream, lead, hidden }, index) => {
       const rowStart = index - (index % gridColumns)
       const rowEnd = index === rowStart + gridColumns - 1 || index === cards.length - 1
@@ -1228,7 +1268,7 @@ function MomentsWorkspace() {
     document.getElementById(`moments-view-tab-${next}`)?.focus()
   }
   return <AnalyticsFigmaShell hideSidebar><main ref={workspaceRef} id="analytics-main" className="moments-workspace" data-filters-expanded={filtersExpanded} tabIndex={-1}>
-    <header className="moments-heading"><div><h1>{historyMode ? 'Moment history' : view === 'saved' ? 'Saved moments' : view === 'clips' ? 'Clips' : 'Moments'}</h1><p>{historyMode ? 'The biggest chat reactions, month by month.' : view === 'saved' ? 'Your shortlist of reactions to return to.' : view === 'clips' ? 'Twitch clips StreamPulse made when chat reacted strongly.' : 'Catch a reaction. Open its timeline. Keep what matters.'}</p></div><Link to="/analytics">Live activity →</Link></header>
+    <header className="moments-heading"><div><h1>{historyMode ? 'Moment history' : view === 'saved' ? 'Saved moments' : view === 'clips' ? 'Clips' : 'Moments'}</h1>{historyMode ? <p>The biggest chat reactions, month by month.</p> : view === 'clips' ? <p>Twitch clips StreamPulse made when chat reacted strongly.</p> : null}</div><Link to="/analytics">Live activity →</Link></header>
     <p className="moments-all-link"><Link to="/analytics/moments">← All moments</Link></p>
     <nav aria-label="Moment views"><div className={`moments-tabs${viewTabs.length === 4 ? ' moments-tabs-four' : viewTabs.length === 2 ? ' moments-tabs-two' : ''}${clipsOn ? ' moments-tabs-indexed' : ''}`} style={clipsOn ? { '--moments-tab-index': viewTabs.indexOf(view) } as CSSProperties : undefined} data-view={view} role="tablist" aria-label="Moment views" onKeyDown={onViewTabsKeyDown}><span className="moments-tab-indicator" aria-hidden="true" />{viewTabs.map(tab => <button type="button" role="tab" id={`moments-view-tab-${tab}`} aria-controls="moments-view-panel" aria-selected={view === tab} tabIndex={view === tab ? 0 : -1} key={tab} onClick={() => changeView(tab)}>{tab === 'saved' ? `Saved (${saved.items.length})` : tab === 'recent' ? 'Latest' : tab === 'clips' ? 'Clips' : tab === 'explore' ? 'Explore' : 'History'}</button>)}</div></nav>
     {/* Not a Tab stop of its own: its first control follows the tabs (J, 11-13). */}
@@ -1238,44 +1278,41 @@ function MomentsWorkspace() {
       : historyMode && chosen ? <MomentInlineReveal open standalone id={DETAIL_ID} animate={!swapping} onInsidePress={markInsidePress}>{detail}</MomentInlineReveal>
       : historyMode ? <Suspense fallback={null}><MomentsArchive params={params} now={certifiedClock} retention={retention} ranked={ranked} scope={rankedScope} validation={rankedValidation}
         onParams={(values, replace) => update(values, replace)} avatar={moment => <MomentAvatar moment={moment} />} /></Suspense> : <>
-    {/* On phones Latest's explainer is one line, the rest behind 'How it works' (F1, 11-13); wider, it reads as before. */}
-    {!explore && !historyMode && view !== 'saved' ? <p className="moments-muted moments-explainer" data-open={explainerOpen}>
-      <span className="moments-explainer-lead">Latest shows up to 10 high-scoring detections from currently live streams, ordered by occurrence time.</span>
-      <span id="moments-explainer-rest" className="moments-explainer-rest"> A detection may be older than the chart range. It leaves out a stream’s first 5 minutes and minutes under 1.2× the stream’s earlier average.{historyAvailable ? <> For earlier broadcasts, open <Link to="/analytics/moments?view=history">History</Link>.</> : null}</span>
-      <button type="button" className="moments-explainer-toggle" aria-expanded={explainerOpen} aria-controls="moments-explainer-rest" onClick={() => setExplainerOpen(open => !open)}>How it works</button>
-    </p>
+    {!explore && !historyMode && view !== 'saved' ? <p className="moments-muted">The newest chat spikes from live streams.{historyAvailable ? <> For earlier streams, open <Link to="/analytics/moments?view=history">History</Link>.</> : null}</p>
       : <p className="moments-muted">{explore ? 'The biggest chat reactions from finished streams, busiest chat first. StreamPulse follows some channels, not all of Twitch, so this isn’t every busy minute.' : view === 'saved' ? savedToAccount ? <>Saved in this browser and your account · <Link to="/account/moments">My Moments</Link></> : 'Saved in this browser · not synced to the extension or your account.' : 'Recent streams with recorded chat counts. Some streams and older dates may be missing.'}</p>}
     {explore ? <RankedExploreControls params={params} now={certifiedClock} indexedRetentionStart={retention.from} certifiedThroughExclusive={retention.throughExclusive} retentionCheckedAt={retention.checkedAt} data={ranked.data} loading={retention.loading || ranked.loading} retained={ranked.retained || Boolean(rankedValidation)} error={retention.error || (retention.empty ? ARCHIVE_EMPTY_MESSAGE : '') || rankedValidation || ranked.error} invalid={Boolean(rankedValidation)} notDeployed={retention.notDeployed} version={retention.schemaVersion}
       onChange={(values, options) => { leaveSelection(); keepPlaceFor(options); update({ ...resetSelection, ...values, view: 'explore', sort: 'volume', q: null }, options?.replace ?? false) }}
       onReset={() => { leaveSelection(); setRankedClock(new Date()); setParams({ view: 'explore', period: 'latest', sort: 'volume' }) }}
       onRefresh={() => { if (!chosen) setRankedClock(new Date()); retention.refresh() }} /> : null}
     {saved.warning ? <p role="status" className="moments-notice">{saved.warning}</p> : null}
+    {/* The cards' graphs in words: a hover title alone never reaches a phone or the keyboard. */}
+    {streamCards ? <p className="moments-muted">Each graph says what its line and bars count, a minute. Dashes are the stream’s earlier average.</p> : null}
     {/* The games on top, outside the filters so a phone shows them too (M1, 10-22). */}
-    {!rankedMode && (games.length > 0 || category) ? <MomentsGameRow games={games} total={collection.length} picked={category} onPick={pickGame} /> : null}
+    {!rankedMode && (games.length > 0 || category) ? <MomentsGameRow games={games} total={streamCards ? undefined : collection.length} picked={category} onPick={pickGame} /> : null}
     {/* While Latest first loads, the games row and filters keep their space (L1, 11-13). */}
     {view === 'recent' && loadingFirst && !collection.length ? <MomentsTopPlaceholder /> : null}
     {!rankedMode && (collection.length > 0 || displayed.length > 0) ? <>
       <button type="button" className="moments-filter-toggle" aria-expanded={filtersExpanded} aria-controls="moments-filters" onClick={() => setFiltersExpanded(value => !value)}>{filtersExpanded ? 'Hide filters' : hasBrowseFilters ? 'Filters · active' : 'Filters'}</button>
       <div id="moments-filters" className="moments-toolbar">
-        <label>Find in results<input type="search" aria-label="Find loaded moments" placeholder="Creator, game, reaction or emote" maxLength={200} value={browse.query} onChange={event => updateFilters({ q: event.target.value || null }, true)} /></label>
+        <label>Find in results<input type="search" aria-label="Find loaded moments" placeholder="Channel, game or emote" maxLength={200} value={browse.query} onChange={event => updateFilters({ q: event.target.value || null }, true)} /></label>
         {!historyMode ? <div className="moments-filter-field"><span>Order</span><MomentSelect aria-label="Sort loaded results" value={browse.order} onValueChange={value => updateFilters({ sort: value === 'newest' ? null : value })}><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="category">Category A–Z</option></MomentSelect></div> : null}
         {hasBrowseFilters ? <button type="button" onClick={() => updateFilters({ category: null, game: null, q: null, sort: null })}>Clear filters</button> : null}
       </div>
     </> : null}
     {/* Shown, the new rows lead the list: focus goes to its heading, which says how many (J, 11-13). */}
     {view === 'recent' && pendingRecent.length ? <button type="button" data-keeps-selection onClick={() => { setVisibleRecent(uniqueDiscoveryMoments([...presentedRecent, ...pendingRecent, ...recent]).slice(0, 200)); setPendingRecent([]); requestAnimationFrame(() => resultsRef.current?.focus()) }}>Show {pendingRecent.length} new moment{pendingRecent.length === 1 ? '' : 's'}</button> : null}
-    {feed?.banner && view === 'recent' ? <p role="status">{feed.banner}</p> : null}
+    {feedNote && view === 'recent' ? <p role="status">{feedNote}</p> : null}
     {/* Outside the results, whose aria-busy can hold back announcements while a page loads. */}
     <span className="sr-only" aria-live="polite" aria-atomic="true" data-review-announcement="">{reviewAnnouncement && reviewAnnouncement.key === chosen?.key ? reviewAnnouncement.text : ''}</span>
     {(!rankedMode || retention.from || keepRanking || chosen) ? <div className="moments-layout">
-      <section ref={arrivalRoot} className="moments-results" aria-label="Moment results" aria-busy={busy}>{noticeOnly ? null : <h2 ref={resultsRef} tabIndex={-1}>{rankedMode ? 'Most active detected moments' : 'Moments'} <small>{busy && !displayed.length ? 'Loading…' : rankedMode && !ranked.data ? '' : `${displayed.length} ${rankedMode ? 'loaded' : 'shown'}`}</small></h2>}
-        <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">{noticeOnly ? '' : busy && !displayed.length ? 'Loading moments.' : rankedMode && !ranked.data ? '' : `${displayed.length} ${displayed.length === 1 ? 'moment' : 'moments'} ${rankedMode ? 'loaded' : 'shown'}.`}</span>
+      <section ref={arrivalRoot} className="moments-results" aria-label="Moment results" aria-busy={busy}>{noticeOnly ? null : <h2 ref={resultsRef} tabIndex={-1}>{rankedMode ? 'Most active detected moments' : 'Moments'} <small>{busy && !displayed.length ? 'Loading…' : rankedMode && !ranked.data ? '' : `${onScreen} ${rankedMode ? 'loaded' : 'shown'}`}</small></h2>}
+        <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">{noticeOnly ? '' : busy && !displayed.length ? 'Loading moments.' : rankedMode && !ranked.data ? '' : `${onScreen} ${onScreen === 1 ? 'moment' : 'moments'} ${rankedMode ? 'loaded' : 'shown'}.`}</span>
         {/* A selection with no row in the list leads the results, above any loading or
             empty state, so a retrying feed never moves it. */}
         <MomentInlineReveal open={standaloneShown} standalone animate={!swapping} id={DETAIL_ID} onInsidePress={markInsidePress}>{standaloneShown ? detail : null}</MomentInlineReveal>
         {/* Plain words, never the server's (S1, 11-13). */}
-        {failure || momentsUnavailable ? <section className="moments-notice" role="status"><h2 ref={noticeOnly ? resultsRef : undefined} tabIndex={noticeOnly ? -1 : undefined}>Couldn’t load moments.</h2><button ref={retryButton} type="button" data-keeps-selection disabled={retryBusy} onClick={retryFeed}>{retryBusy ? 'Trying again…' : 'Try again'}</button><Link className="moments-back" to="/analytics">Open live activity →</Link></section> : null}
-        {rankedMode ? !busy && !ranked.error && !rankedValidation && ranked.data && !displayed.length ? <p role="status">{rankedEmptyMessage(ranked.data)}</p> : null : view === 'saved' && saved.items.length === 0 && !displayed.length ? <div className="moments-empty-saved"><h3>Keep reactions worth returning to</h3><p>Save a moment to build your shortlist here.</p><button type="button" onClick={() => changeView('recent')}>Find moments to save</button></div> : !busy && !failure && !momentsUnavailable && !displayed.length ? hasBrowseFilters || view !== 'recent' ? <p role="status">{hasBrowseFilters ? 'No moments match these filters.' : 'No available moments.'}</p>
+        {failure || momentsUnavailable ? <section className="moments-notice" role="status"><h2 ref={noticeOnly ? resultsRef : undefined} tabIndex={noticeOnly ? -1 : undefined}>{noticeOnly ? 'Couldn’t load moments.' : 'Couldn’t refresh these moments.'}</h2><button ref={retryButton} type="button" data-keeps-selection disabled={retryBusy} onClick={retryFeed}>{retryBusy ? 'Trying again…' : 'Try again'}</button><Link className="moments-back" to="/analytics">Open live activity →</Link></section> : null}
+        {rankedMode ? !busy && !ranked.error && !rankedValidation && ranked.data && !displayed.length ? <p role="status">{rankedEmptyMessage(ranked.data)}</p> : null : view === 'saved' && saved.items.length === 0 && !displayed.length ? <div className="moments-empty-saved"><h3>Nothing saved yet.</h3><p>Press Save on a moment to keep it here.</p><button type="button" onClick={() => changeView('recent')}>Find moments to save</button></div> : !busy && !failure && !momentsUnavailable && !displayed.length ? hasBrowseFilters || view !== 'recent' ? <p role="status">{hasBrowseFilters ? 'No moments match these filters.' : 'No available moments.'}</p>
           // Why it is empty, and where to go next (S1, 11-13).
           : <div className="moments-empty-live"><p role="status">No big chat reactions in live streams right now. New ones show up here as they happen.</p>
             <div className="moments-actions"><Link to="/analytics">See live activity</Link>{saved.items.length ? <button type="button" onClick={() => { changeView('saved'); document.getElementById('moments-view-tab-saved')?.focus() }}>Open your saved moments</button> : null}</div></div> : null}
@@ -1292,6 +1329,7 @@ function MomentsWorkspace() {
               <MomentInlineReveal open={open} animate={!swapping} id={DETAIL_ID} onInsidePress={markInsidePress}>{open ? detail : null}</MomentInlineReveal>
             </Fragment>
           })}</div>
+        {streamsLeft ? <button type="button" className="moments-more-streams" data-keeps-selection onClick={showMoreStreams}>Show {Math.min(LATEST_STEP, streamsLeft)} more {streamsLeft === 1 ? 'stream' : 'streams'}</button> : null}
         {rankedMode && ranked.canLoad ? <button type="button" data-keeps-selection disabled={ranked.loading} onClick={ranked.loadMore}>Load more moments (50)</button> : null}
         {rankedMode && ranked.limited ? <p className="moments-muted" role="status">1,000 results loaded. Choose a narrower date range, creator, or category to see more of this collection.</p> : null}
       </section>

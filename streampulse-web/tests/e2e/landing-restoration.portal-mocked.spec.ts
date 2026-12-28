@@ -1,4 +1,5 @@
 import { test, expect } from './helpers/portalMockedTest'
+import { switchOn } from './helpers/momentWatchMock'
 
 // The homepage reads the public hub; answer it here so no test reaches the live API.
 test.beforeEach(async ({ page }) => {
@@ -22,18 +23,17 @@ for (const width of [390, 1440]) {
     await page.keyboard.press('Enter')
     await expect(page.locator('#landing-main')).toBeFocused()
     await page.locator('#demo').scrollIntoViewIfNeeded()
-    // The demo beside Twitch chat holds one still step, with the stream's picture, under reduced motion.
-    await expect(page.locator('.es-demo .es')).toBeVisible()
-    await expect(page.locator('.es-demo .es')).toHaveAttribute('data-beat', '3')
-    await expect(page.locator('.es-poster').first()).toBeVisible()
+    // The demo video shows its picture and waits for Play under reduced motion.
+    await expect(page.locator('.sl-film__video')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Play video' })).toBeVisible()
     // The trim preview waits for a deliberate play request.
     const tools = page.getByRole('region', {name: 'Also in the works'})
     await expect(tools.getByRole('button', {name: 'Play selection'})).toBeVisible()
     await expect(page.locator('.lsg')).toHaveCount(0)
     await expect(page.locator('.sl-fx')).toHaveCount(0)
-    // The bar stays at the top from 720 px; on phones it scrolls away with the page (site-header.css).
+    // The bar stays at the top at every width; without the session layout it scrolls away on phones (site-header.css).
     const headerTop = await page.locator('.site-header').evaluate(element => element.getBoundingClientRect().top)
-    if (width >= 720) expect(Math.abs(headerTop)).toBeLessThanOrEqual(1)
+    if (width >= 720 || switchOn('VITE_PUBLIC_SESSION_LAYOUT')) expect(Math.abs(headerTop)).toBeLessThanOrEqual(1)
     else expect(headerTop).toBeLessThan(0)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
     await page.evaluate(() => scrollTo(0, 0))
@@ -55,10 +55,9 @@ test('the animated homepage shows the rain, the chat backdrop and the demo besid
   await expect(page.locator('.sl-chatbg')).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('home-animated.png') })
   await page.locator('#demo').scrollIntoViewIfNeeded()
-  const stage = page.locator('.es-demo .es')
-  await expect(stage).toBeVisible()
-  // It starts on its own once most of it shows: from the chat flood to Pulse marking the spike.
-  await expect(stage).toHaveAttribute('data-beat', '1', { timeout: 10_000 })
+  await page.locator('#demo .sl-container > div:nth-child(2)').scrollIntoViewIfNeeded()
+  // It starts on its own once enough of it shows.
+  await expect(page.getByRole('button', { name: 'Pause video' })).toBeVisible({ timeout: 10_000 })
 })
 
 test.describe('without JavaScript', () => {
@@ -102,3 +101,75 @@ test('the homepage hero leads with Open the Hub on a phone and keeps the install
   }
   await expect(hub).toBeVisible()
 })
+
+// A slow connection shows the prerendered page before its scripts arrive. What a viewer types then must still be there,
+// with the cursor in the same field, once the page takes over.
+for (const early of [
+  { page: 'the homepage search', path: '/', field: 'main input', text: 'harb' },
+  { page: 'the VOD link builder', path: '/guides/twitch-vod-timestamps', field: 'main input', text: 'https://www.twitch.tv/videos/2806037629' },
+]) {
+  test(`text typed into ${early.page} before its scripts arrive stays, with focus`, async ({ page }) => {
+    let release = () => {}
+    const held = new Promise<void>(resolve => { release = resolve })
+    await page.route(url => url.pathname.endsWith('.js'), async route => { await held; await route.fallback() })
+    await page.goto(early.path, { waitUntil: 'commit' })
+    const field = page.locator(early.field).first()
+    await field.click()
+    await page.keyboard.type(early.text)
+    await expect(field).toHaveValue(early.text)
+    // Proof that the page really was replaced while the text was in it.
+    const served = await field.elementHandle()
+    release()
+    await expect.poll(() => served!.evaluate(node => node.isConnected), { timeout: 15_000 }).toBe(false)
+    await expect(field).toHaveValue(early.text)
+    await expect(field).toBeFocused()
+  })
+}
+
+// The same start, by keyboard: whoever has pressed Tab is still on that link afterwards, and Tab goes on from there.
+for (const early of [
+  { path: '/', tabs: 1 },
+  { path: '/privacy', tabs: 1 },
+  { path: '/privacy', tabs: 4 },
+  { path: '/guides/twitch-vod-timestamps', tabs: 3 },
+  { path: '/analytics/caseoh_', tabs: 3 },
+]) {
+  test(`${early.tabs} Tab on ${early.path} before its scripts arrive keeps the reader's place`, async ({ page }) => {
+    let release = () => {}
+    const held = new Promise<void>(resolve => { release = resolve })
+    await page.route(url => url.pathname.endsWith('.js'), async route => { await held; await route.fallback() })
+    await page.goto(early.path, { waitUntil: 'commit' })
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    for (let press = 0; press < early.tabs; press += 1) await page.keyboard.press('Tab')
+    const here = () => page.evaluate(() => {
+      const link = document.activeElement as HTMLElement
+      return [link.tagName, link.getAttribute('href'), link.textContent?.trim(), link.matches(':focus-visible')].join('|')
+    })
+    const before = await here()
+    expect(before).toMatch(/^A\|.*\|true$/)
+    release()
+    await expect(page.locator('#root')).not.toHaveAttribute('data-prerendered')
+    await expect.poll(here).toBe(before)
+    await page.keyboard.press('Tab')
+    await expect.poll(() => page.evaluate(() => document.activeElement !== document.body)).toBe(true)
+    expect(await here()).not.toBe(before)
+  })
+}
+
+// Startup moves or replaces the served page. If that happens before its first frame is out, the browser forgets the
+// heading was drawn and counts it at a later paint, although the reader has been looking at it all along.
+for (const path of ['/', '/analytics/caseoh_', '/guides/twitch-vod-timestamps']) {
+  test(`the served page at ${path} is on screen before the app takes it over`, async ({ page }) => {
+    await page.addInitScript(() => {
+      new MutationObserver((changes, watch) => {
+        const root = changes[0]!.target as HTMLElement
+        if (root.id !== 'root' || root.hasAttribute('data-prerendered')) return
+        watch.disconnect()
+        document.documentElement.dataset.shownFirst = String(performance.getEntriesByName('first-contentful-paint').length)
+      }).observe(document, { subtree: true, attributeFilter: ['data-prerendered'] })
+    })
+    await page.goto(path)
+    await expect(page.locator('html')).toHaveAttribute('data-shown-first')
+    expect(await page.locator('html').getAttribute('data-shown-first')).toBe('1')
+  })
+}

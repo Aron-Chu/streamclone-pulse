@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from './helpers/portalMockedTest'
 import { buildMinutes, installPortalAcceptanceHarness, openAnalyticsSession } from './helpers/portalAcceptanceHarness'
 import { LANE_BAR_PATHS, laneBarCount } from './helpers/laneBars'
+import { switchOn } from './helpers/momentWatchMock'
 
 // U8 (plan §1.2, §3 A2-A6): the session page's chart part is d3's (toolbar,
 // pins, band, plot, axis, navigator) inside one wheel card with the Games
@@ -10,7 +11,9 @@ const CARD = '[data-session-chart-wheel-card]'
 const PART = '[data-session-chart-part]'
 const PLOT = '[data-bench-plot]'
 const NAV = '[data-session-chart-navigator] [data-hub-chart-navigator]'
-const CLEAR = 'button[aria-label="Clear selected moment"]'
+const sessionV2 = switchOn('VITE_PUBLIC_SESSION_LAYOUT')
+// A long stream's bar can hold two minutes, and the button says so.
+const CLEAR = sessionV2 ? 'button[aria-label^="Unpin "]' : 'button[aria-label="Clear selected moment"]'
 const SHOW = '[data-session-show-toggle]'
 const READOUT_ROW = '[data-chart-hover-readout-row]'
 
@@ -84,6 +87,7 @@ test.describe('session chart part (d3) at 1440', () => {
   })
 
   test('toolbar: series seg, one end-anchored range seg, Expand and Show on chart; the readout has its own line', async ({ page }) => {
+    test.skip(sessionV2, 'layout v2 has its own controls: see session-layout-v2')
     await open(page)
     await page.locator(PART).scrollIntoViewIfNeeded()
     const tool = page.locator(`${PART} [data-chart-focus-bar]`)
@@ -158,6 +162,7 @@ test.describe('session chart part (d3) at 1440', () => {
   })
 
   test('Expand fills the window and folds the side columns under the chart, Esc goes back; Moments on: pins rail 28 px with at most 5 pins; band text only; no peak caps', async ({ page }) => {
+    test.skip(sessionV2, 'layout v2 has its own controls: see session-layout-v2')
     await open(page)
     await page.locator(PART).scrollIntoViewIfNeeded()
     // session-original: 440 px, grown by the column fill (fillH, at most 200) so the moment rows end level
@@ -252,10 +257,12 @@ test.describe('session chart part (d3) at 1440', () => {
     await expect(drawn).toHaveCount(before + 1)
     expect(await page.locator(`${PLOT} path[data-lane-line="${key}"]`).count()).toBeGreaterThan(0)
     // Emote lines draw only with the All or Emotes/min series.
-    await page.locator('[data-session-series-seg] button').filter({ hasText: 'Chat/min' }).click()
+    if (sessionV2) await page.getByRole('button', { name: /^Chat messages/ }).click()
+    else await page.locator('[data-session-series-seg] button').filter({ hasText: 'Chat/min' }).click()
     await settle(page)
     await expect(drawn).toHaveCount(0)
-    await page.locator('[data-session-series-seg] button').filter({ hasText: /^All$/ }).click()
+    if (sessionV2) await page.locator('[data-session-show-all]').click()
+    else await page.locator('[data-session-series-seg] button').filter({ hasText: /^All$/ }).click()
     await settle(page)
     await expect(drawn).toHaveCount(before + 1)
     // The current picker closes when focus moves to a series control outside it.
@@ -294,7 +301,7 @@ test.describe('session chart part (d3) at 1440', () => {
     // The readout follows the pointer (hovered bar), then shows the pin once it leaves.
     await page.mouse.move(2, 2)
     await settle(page)
-    await expect(page.locator('[data-session-readout]')).toHaveText(/^Pinned \d+:\d\d:\d\d · viewers /)
+    await expect(page.locator('[data-session-readout]')).toHaveText(/^Pinned (?:\d+:\d\d:\d\d|bar \d+:\d\d:\d\d–\d+:\d\d:\d\d · \d+-min avg) · viewers /)
     await expect(page.locator(`${READOUT_ROW} [data-session-readout-clear]`)).toBeVisible()
     const b = await plotPoint(page, 0.6)
     await page.mouse.click(b.x, b.y)
@@ -423,6 +430,7 @@ test.describe('session chart part (d3) on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, contextOptions: { reducedMotion: 'reduce' } })
 
   test('toolbar above the plot: series + range 1h/4h/Full, then Expand + Show on chart; plot 340 -> 420', async ({ page }) => {
+    test.skip(sessionV2, 'layout v2 has its own controls: see session-layout-v2')
     await open(page)
     await page.locator(PART).scrollIntoViewIfNeeded()
     const tool = page.locator(`${PART} [data-chart-focus-bar]`)

@@ -16,6 +16,8 @@ type ProbeResult<T> = { data: T | null; error: string | null; unchecked?: boolea
 /** The verdict when the service runs and only coverage or chat tracking is behind: a word, then a line under it. */
 export const QUIET_ONLY_WORD = 'Running'
 export const QUIET_ONLY_LINE = 'A few channels are quiet.'
+/** The verdict when nothing is reported wrong but a part gave no answer; the line under it names the parts. */
+export const PARTLY_CHECKED_WORD = 'Partly checked'
 /** What a row's state means for the reader (board site-pages-30nov, Status ★A, 30 Nov); only these were approved.
  *  Website says only what its check measures: the API answers. The board's "Pages and the Hub load." claimed the Hub
  *  without checking it (review, 30 Nov; Aron approved this line the same day). */
@@ -116,6 +118,10 @@ export default function Status() {
     loading ? 'unknown' : healthProbe.error ? probeState(healthProbe) : healthProbe.data?.ok === true ? 'operational' : healthProbe.data?.ok === false ? 'degraded' : 'unknown',
     fromStatus(statusProbe.data?.components?.coverage),
   ])
+  // The summary can say all is well while a part of it gave no answer: that is not a whole check.
+  const noAnswer = overall !== 'operational' ? [] : ([
+    ['Website', websiteState], ['Live chat tracking', chatTrackingState], ['Twitch panel data', panelState],
+  ] as const).filter(([, state]) => state === 'unknown').map(([label]) => label)
   const tone = (state: State) => state === 'operational' ? 'ok' : state === 'degraded' ? 'slow' : state === 'unavailable' ? 'down' : 'unknown'
   const row = (label: string, state: State) => {
     const meaning = loading ? undefined : ROW_MEANING[label]?.[state]
@@ -126,10 +132,11 @@ export default function Status() {
     </div>
   }
   // Only coverage behind reads neutral, not amber: the service is running.
-  const verdictTone = loading || quietOnly ? 'unknown' : tone(overall)
+  const verdictTone = loading || quietOnly || noAnswer.length ? 'unknown' : tone(overall)
   // The build has no service probes. Name the page without publishing a transient check.
-  const word = import.meta.env.SSR ? 'Service status' : loading ? 'Checking systems…' : quietOnly ? QUIET_ONLY_WORD : stateLabel(overall)
-  const line = loading ? null : quietOnly ? QUIET_ONLY_LINE : 'Public service health.'
+  const word = import.meta.env.SSR ? 'Service status' : loading ? 'Checking systems…' : quietOnly ? QUIET_ONLY_WORD : noAnswer.length ? PARTLY_CHECKED_WORD : stateLabel(overall)
+  const line = loading ? null : quietOnly ? QUIET_ONLY_LINE
+    : noAnswer.length ? `No answer yet for ${noAnswer.join(', ').replace(/, ([^,]*)$/, ' and $1')}.` : 'Public service health.'
   const version = versionLabel(healthProbe.data?.version)
 
   return <PublicLayout><section className="status-page" data-testid="status-page">

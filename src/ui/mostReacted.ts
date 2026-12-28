@@ -321,7 +321,10 @@ function computeMostReactedHeat(payload: PulsePayload): LiveHeatResult {
     }
   }
   const derived = deriveLiveHeat(toLiveHeatInputFromExtension(payload))
-  const points = withStreamEdges(finalizeMostReactedPoints(derived.points, rollups), extensionPayloadStreamEdges(payload))
+  const finalized = withStreamEdges(finalizeMostReactedPoints(derived.points, rollups), extensionPayloadStreamEdges(payload))
+  // Neighbouring minutes of one reaction take one place here too, as with server peaks.
+  const kept = new Set(payload.isLive ? dedupeLiveMomentPoints(finalized, derived.completedRollupCount) : finalized)
+  const points = finalized.filter(point => kept.has(point))
   return {
     ...derived,
     visible: points.length > 0,

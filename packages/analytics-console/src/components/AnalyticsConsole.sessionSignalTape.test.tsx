@@ -44,7 +44,7 @@ vi.mock('./analytics/ConsoleBits.tsx', () => ({
 vi.mock('./analytics/StreamSidebar.tsx', () => ({ StreamSidebar: () => null }))
 vi.mock('./analytics/TopEmoteTable.tsx', () => ({ TopEmoteTable: () => null }))
 vi.mock('./analytics/MomentReviewPanel.tsx', () => ({ MomentReviewPanel: () => null }))
-vi.mock('./analytics/PastBroadcastBanner.tsx', () => ({ SessionLifecycleMeta: () => <div>Past broadcast</div> }))
+vi.mock('./analytics/PastBroadcastBanner.tsx', () => ({ SessionLifecycleMeta: () => <div>Past stream</div> }))
 vi.mock('./analytics/SessionRecapMomentsStrip.tsx', () => ({ SessionRecapMomentsStrip: () => null }))
 vi.mock('./analytics/SyncStatusPanel.tsx', () => ({ SyncStatusPanel: () => null }))
 vi.mock('./analytics/StreamQualityBanner.tsx', () => ({ StreamQualityBanner: () => null }))
@@ -186,7 +186,7 @@ describe('AnalyticsConsole session signal tape', () => {
     renderConsole()
 
     await waitFor(() => {
-      expect(screen.getByRole('alert').textContent).toContain('Unable to load session data')
+      expect(screen.getByRole('alert').textContent).toContain('Couldn’t load stream')
     })
     expect(screen.queryByRole('region', { name: 'Session signals' })).toBeNull()
     expect(screen.queryByText('stats only')).toBeNull()

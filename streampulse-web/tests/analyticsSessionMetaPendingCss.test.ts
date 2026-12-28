@@ -34,10 +34,20 @@ describe('session meta line while its reads are out', () => {
     expect([...css.matchAll(/([^{}\n]*\.ssp-meta-w[^{}\n]*)\{[^}]*visibility: hidden/g)].map(m => m[1].trim())).toEqual([PENDING])
   })
 
-  it('reserves rows only while pending or settling, never on the settled line', () => {
+  it('reserves rows only while pending or settling, or after a failed read, never on the settled line', () => {
     const reservations = [...css.matchAll(/([^{}\n]*\.ssp-meta-w[^{}\n]*)\{[^}]*min-height/g)].map(m => m[1].trim())
     const withGames = RESERVED + ':has(.mi:is([data-session-games-slot][data-session-games-pending], [data-session-games][data-session-games-held]))'
-    expect(reservations).toEqual([RESERVED, RESERVED, withGames, withGames])
+    // A channel's live page, whose line sits beside the Watch live picture, holds its own heights in each layout.
+    const waiting = ':is([data-session-meta-pending], [data-session-meta-settling])'
+    const live = '.analytics-console .ssp-meta-w[data-session-meta-live]' + waiting
+    const liveV2 = ".analytics-console[data-session-layout='v2'] .ssp-meta-w[data-session-meta-live]:nth-child(n)" + waiting
+    // A failed read holds the height its loading line had, or everything under it jumps. The live line has its own.
+    const failed = ".analytics-console[data-session-layout='v2'] .ssp-meta-w[data-session-meta-failed]:not([data-session-meta-live])"
+    expect(reservations).toEqual([
+      RESERVED, RESERVED, live, live, live, withGames, withGames, liveV2, liveV2, liveV2, liveV2, liveV2, liveV2,
+      failed, failed, failed,
+    ])
+    expect(css.split(failed + ' {').slice(1).map(rule => rule.match(/min-height:\s*([^;]+);/)?.[1])).toEqual(['50px', '72px', '98px'])
     const heights = css.split(withGames + ' {').slice(1).map(rule => rule.match(/min-height:\s*([^;]+);/)?.[1])
     expect(heights).toEqual(['72px', '98px'])
   })

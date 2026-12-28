@@ -163,9 +163,9 @@ const picker = (page: Page) => page.getByRole('dialog', { name: 'Pick a day' })
 /** Bottom of the sticky controls (and the phone's month bar) that a jump lands below. */
 const stickyBottom = (page: Page) => page.evaluate(() => Math.max(...[...document.querySelectorAll<HTMLElement>('.mr-controls, .mr-mbar')]
   .map(element => element.getBoundingClientRect().bottom)))
-/** A day row reads twenty at a time; a month (its calendar, Best row and game counts) reads ten. */
+/** A day row reads twenty at a time; a month (its calendar, Best row and game counts) reads forty. */
 const isDayRead = (url: URL) => url.searchParams.get('limit') === '20'
-const isMonthRead = (url: URL) => url.searchParams.get('limit') === '10'
+const isMonthRead = (url: URL) => url.searchParams.get('limit') === '40'
 const daysRead = (requests: URL[], value?: string) => requests.filter(url => isDayRead(url) && (!value || url.searchParams.get('from') === value))
 const monthsRead = (requests: URL[]) => requests.filter(isMonthRead)
 const liveHeading = (page: Page) => day(page, 'live').getByRole('heading', { level: 2 })
@@ -194,6 +194,9 @@ const sideways = (page: Page, selector = '') => page.evaluate(value => {
 }, selector)
 
 test.describe('the Day river', () => {
+  // Today and Yesterday are named only while the viewer's date is the row's UTC date.
+  test.use({ timezoneId: 'UTC' })
+
   test('an Emotes link filters loaded moments until the visitor edits the search', async ({ page }) => {
     await serveRiver(page, [])
     await page.goto('/analytics/moments?emote=OMEGALUL&order=newest')
@@ -220,11 +223,11 @@ test.describe('the Day river', () => {
     await expect(cards(page, 'live').first()).toBeVisible()
     await expect(cards(page, 'live').first()).toHaveAttribute('aria-label', /live now/)
 
-    // Today is not in the archive yet; yesterday lists its three, biggest first, with the server's count.
-    await expect(day(page, today).getByText(/join the archive once the day is over and its streams have ended and settled/)).toBeVisible()
+    // Today is not in the archive yet, so it has no row and no rail tick; yesterday lists its three, biggest first, with the server's count.
+    await expect(page.locator(`[data-mark="${today}"]`)).toHaveCount(0)
     await expect(cards(page, yesterday)).toHaveCount(3)
     await expect(cards(page, yesterday).locator('.mr-sub b')).toHaveText(['FixtureAlpha', 'fixturebeta', 'fixturegamma'])
-    await expect(day(page, yesterday).locator('.mr-meta')).toHaveText('3 moments · biggest 900 by FixtureAlpha')
+    await expect(day(page, yesterday).locator('.mr-meta')).toHaveText('3 moments')
     // No client-side × on the archive's cards: the figure, the game and the archive's minute line (Live now's cards say Latest's ×).
     await expect(cards(page, yesterday).first().locator('.mr-n')).toHaveText('900 chat a minute')
     await expect(cards(page, yesterday).first().locator('.mr-line')).toBeVisible()
@@ -276,6 +279,30 @@ test.describe('the Day river', () => {
     await page.keyboard.press('Escape')
     await expect(detail).toBeHidden()
     await expect(first).toBeFocused()
+  })
+
+  test('forced colors keep the day rail’s bars and gaps, and Live now says in words what its graphs draw', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 960 })
+    await page.emulateMedia({ forcedColors: 'active' })
+    await serveRiver(page)
+    // Two hours of minutes for each live stream, so its card has a graph to draw.
+    const startedAt = Math.floor(Date.now() / 60_000) * 60_000 - 2 * 3_600_000
+    await page.route('**/v1/**/streams/*/minutes**', route => route.fulfill({ json: { startedAt: iso(startedAt),
+      minutes: Array.from({ length: 121 }, (_, index) => ({ offsetSeconds: index * 60, chatCount: 100 + index % 7 * 10, totalEmoteCount: 10 + index % 5 })) } }))
+    await page.goto('/analytics/moments')
+    await expect(cards(page, yesterday)).toHaveCount(3)
+    const bars = await page.locator('.mr-rail .mr-tk-b').evaluateAll(all => all.map(bar => {
+      const style = getComputedStyle(bar)
+      return { fill: style.backgroundColor, hatch: style.backgroundImage, gap: Boolean(bar.closest('[data-gap]')), page: getComputedStyle(document.body).backgroundColor }
+    }))
+    const drawn = bars.filter(bar => !bar.gap)
+    expect(drawn.length).toBeGreaterThan(0)
+    for (const bar of drawn) {
+      expect(bar.fill).not.toBe('rgba(0, 0, 0, 0)')
+      expect(bar.fill).not.toBe(bar.page)
+    }
+    for (const bar of bars.filter(bar => bar.gap)) expect(bar.hatch).toContain('repeating-linear-gradient')
+    await expect(page.locator('.mr-day-live .mr-key')).toHaveText(/^On the graphs, the line is .+\. Dashes are the stream’s earlier average\.$/)
   })
 
   test('the detail card: the server’s video, × usual and night, and nothing a moment lacks', async ({ page }) => {
@@ -385,8 +412,11 @@ test.describe('the Day river', () => {
     const sheet = page.getByRole('dialog', { name: `Moment: ${firstName}` })
     await expect(sheet).toBeVisible()
     await expect(sheet).toBeFocused()
-    // No clip and no live frame on this card (its picture is the top emotes), so the sheet has no picture: the chart is first (A7).
+    // No clip and no live frame on this card (its picture is the top emotes), so the sheet has no picture: the card's headline is first (A7).
     await expect(sheet.locator('.mr-live-photo')).toHaveCount(0)
+    await expect(sheet.locator('.moments-detail > *').first()).toHaveClass(/moments-detail-lede/)
+    const cardSaid = (await first.locator('.mr-hl').textContent())!
+    await expect(sheet.locator('.moments-detail-lede b')).toHaveText(cardSaid.split(' · ')[0]!)
     // You stay where you were: the river's address, its page behind.
     expect(page.url()).toBe(address)
     await expect(cards(page, yesterday)).toHaveCount(3)
@@ -618,7 +648,8 @@ test.describe('the Day river', () => {
     await expect(cards(page, yesterday)).toHaveCount(20)
     const row = day(page, yesterday).locator('.mr-row')
     await row.evaluate(element => { element.scrollLeft = 900 })
-    await page.evaluate(() => window.scrollBy(0, 120))
+    // The month's best comes before the days: bring the whole row on screen, so the click itself scrolls nothing.
+    await row.evaluate(element => element.scrollIntoView({ block: 'center', behavior: 'instant' }))
     const place = async () => ({ y: await page.evaluate(() => Math.round(window.scrollY)), left: await row.evaluate(element => Math.round(element.scrollLeft)) })
     const before = await place()
     const card = cards(page, yesterday).nth(6)
@@ -775,6 +806,12 @@ test.describe('the Day river', () => {
     await expect(cards(page, yesterday)).toHaveCount(20)
     await page.getByRole('searchbox', { name: 'Search the loaded moments by channel, game or emote' }).fill('Fixture55')
     const row = day(page, yesterday)
+    // A day without a match has no row: one message says so. The day asked for by name gets its own.
+    await expect(row).toHaveCount(0)
+    await expect(page.locator('.mr-search-none')).toHaveText('No matches for “Fixture55” so far.')
+    await page.locator('.mr-mbar').getByRole('button', { name: 'Pick a day' }).click()
+    await calendarBack(page, monthOf(today), monthOf(yesterday))
+    await picker(page).locator(`button[data-day="${yesterday}"]`).click()
     await expect(row).toContainText('None of the first 20 of this day’s moments match “fixture55”.')
     await row.getByRole('button', { name: 'Search more of this day' }).click()
     await expect(row).toContainText('None of the first 40 of this day’s moments match “fixture55”.')
@@ -792,6 +829,48 @@ test.describe('the Day river', () => {
     await expect(picker(page).locator('.mr-pk-foot')).toContainText('While searching, each number counts the day’s matches among its loaded moments')
   })
 
+  test('a search that matches nothing says so once, reads older days when asked, and clears', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const requests: URL[] = [], older = addDays(yesterday, -3)
+    await serveRiver(page, requests, { pool: () => [...many(3), ...many(4, older).map((item, index) => ({ ...item, id: `dm_${String(index).padStart(32, 'd')}`, login: `older${index}`, displayName: `Older${index}` }))] })
+    await page.goto('/analytics/moments')
+    await expect(cards(page, yesterday)).toHaveCount(3)
+    const search = page.getByRole('searchbox', { name: 'Search the loaded moments by channel, game or emote' })
+    await search.fill('zzz')
+    await expect(page.locator('.mr-search-none')).toHaveText('No matches for “zzz” so far.')
+    await expect(page.locator('.mr')).not.toContainText('None of')
+    await expect(page.locator('[data-mark]')).toHaveCount(0)
+    // Said once, by the one region that is always there.
+    await expect(page.locator('[data-mr-said]')).toHaveText(/^No matches for “zzz” so far\. Checked /)
+    const searchOlder = page.getByRole('button', { name: 'Search older days' }), more = page.getByRole('button', { name: 'Search more of these days' })
+    await expect(searchOlder.or(more).first()).toBeVisible()
+    const before = daysRead(requests).length
+    await searchOlder.click()
+    await expect.poll(() => daysRead(requests).length).toBeGreaterThan(before)
+    await page.getByRole('button', { name: 'Clear search' }).click()
+    await expect(search).toHaveValue('')
+    await expect(search).toBeFocused()
+    await expect(cards(page, yesterday)).toHaveCount(3)
+    // With a match, only its day shows, and that day still reads as it did.
+    await search.fill('Fixture02')
+    await expect(cards(page, yesterday)).toHaveCount(1)
+    await expect(page.locator('.mr-search-none')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Clear search' })).toHaveCount(0)
+  })
+
+  for (const [width, low, high] of [[600, 170, 200], [768, 215, 245], [820, 230, 262]] as const) {
+    test(`${width}px: a day shows three cards to a row and the page never scrolls sideways`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 1000 })
+      await serveMany(page, 8)
+      await page.goto('/analytics/moments')
+      const box = (await cards(page, yesterday).first().boundingBox())!, third = (await cards(page, yesterday).nth(2).boundingBox())!
+      expect(box.width).toBeGreaterThan(low)
+      expect(box.width).toBeLessThan(high)
+      expect(third.x + third.width).toBeLessThanOrEqual(width)
+      expect(await sideways(page)).toBe(0)
+    })
+  }
+
   // Audit 7.
   test('at 23:59:30 UTC the days stay readable, and the archive checks again as the day turns', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
@@ -805,8 +884,8 @@ test.describe('the Day river', () => {
     await expect(page.locator('.mr-notice')).toHaveCount(0)
     await page.clock.fastForward(32_000)
     await expect.poll(() => checks.length).toBeGreaterThanOrEqual(2)
-    // The new day's Today row, the days already read still there, and no error between.
-    await expect(day(page, tomorrow).getByRole('heading', { level: 3, name: /^Today/ })).toBeVisible()
+    // The new day has no row yet, the days already read are still there, and no error between.
+    await expect(page.locator(`[data-mark="${tomorrow}"]`)).toHaveCount(0)
     await expect(page.locator(`.mr-gap[data-mark="${today}"]`)).toHaveText(`${dayLabel(today)} · not archived yet`)
     await expect(cards(page, yesterday)).toHaveCount(3)
     await expect(page.locator('.mr-notice')).toHaveCount(0)
@@ -839,8 +918,8 @@ test.describe('the Day river', () => {
     await expect(sync).toContainText(`Settled through ${dateLong(addDays(yesterday, -1))}.`)
     await expect(sync).toContainText('so it may be behind.')
     await expect(page.locator(`.mr-gap[data-mark="${yesterday}"]`)).toHaveText(`${dayLabel(yesterday)} · not archived yet`)
-    await expect(day(page, today).locator('.mr-note')).toBeVisible()
-    await expect(day(page, today)).not.toContainText('midnight')
+    await expect(page.locator(`[data-mark="${today}"]`)).toHaveCount(0)
+    await expect(sync).not.toContainText('midnight')
     await expect(page.locator('.mr-notice')).toHaveCount(0)
   })
 
@@ -1090,6 +1169,9 @@ test.describe('the Day river', () => {
     // A key press lets go of the jump's hold, as a person's scroll does; then back to the top.
     await page.keyboard.press('Home')
     await page.evaluate(() => window.scrollTo(0, 0))
+    // The month's best is first under its heading; the newest day follows it.
+    await expect(page.locator('.mr-day-best').first()).toBeInViewport()
+    await cards(page, yesterday).first().scrollIntoViewIfNeeded()
     await expect(cards(page, yesterday).first()).toBeInViewport()
     await page.waitForTimeout(1200)
     const back = counts()
@@ -1102,7 +1184,7 @@ test.describe('the Day river', () => {
 test.describe('the Day river in Phoenix', () => {
   test.use({ timezoneId: 'America/Phoenix' })
 
-  test('a 00:05 UTC peak says its local date and zone, on the card and in its name', async ({ page }) => {
+  test('a 00:05 UTC peak says its local weekday on the card, its date and zone in its name', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     const early = Date.parse(`${yesterday}T00:05:00Z`), later = Date.parse(`${yesterday}T11:00:00Z`)
     await serveRiver(page, [], { pool: () => moments().map(item => item.login === 'fixturealpha' ? { ...item, at: early } : item) })
@@ -1112,6 +1194,7 @@ test.describe('the Day river in Phoenix', () => {
       const time = (ms: number) => new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(ms)
       return {
         short: new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).format(at).replace(',', ''),
+        weekday: new Intl.DateTimeFormat('en-GB', { weekday: 'short' }).format(at),
         long: new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }).format(at).replace(',', ''),
         zone: new Intl.DateTimeFormat(undefined, { timeZoneName: 'short' }).formatToParts(at).find(part => part.type === 'timeZoneName')?.value ?? '',
         time: time(at), beta: time(beta),
@@ -1121,9 +1204,49 @@ test.describe('the Day river in Phoenix', () => {
     expect(local.zone).toBe('MST')
     expect(local.short).toContain(` ${Number(addDays(yesterday, -1).slice(8))} `)
     const alpha = cards(page, yesterday).first()
-    await expect(alpha.locator('.mr-time')).toHaveText(`${local.short} · ${local.time} ${local.zone}`)
+    await expect(alpha.locator('.mr-time')).toHaveText(`${local.weekday} ${local.time}`)
     expect(await alpha.getAttribute('aria-label')).toMatch(new RegExp(`, ${local.long}, ${local.time.replace(/\s/g, '\\s')} MST$`))
     // Beta's local day is the row's: its plain time.
     await expect(cards(page, yesterday).nth(1).locator('.mr-time')).toHaveText(local.beta)
+  })
+
+  test('a day row says its date is UTC, the page says when that day runs here, and rail ticks are 24px tall', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 960 })
+    await serveRiver(page, [])
+    await page.goto('/analytics/moments')
+    await expect(cards(page, yesterday).first()).toBeVisible()
+    await expect(page.locator(`#mr-${yesterday} h3`)).toHaveText(/UTC$/)
+    await expect(page.locator('.mr-zone')).toHaveText(/^Dates here are UTC days, 5:00\sPM to 5:00\sPM your time\. Each card shows your time\.$/)
+    // One target for each day of yesterday's month the archive has reached, newest first, by its date and what it holds.
+    // On the first of a month the rail opens on the new month, so open the one before.
+    const month = page.locator('.mr-rail .mr-rm').filter({ has: page.getByRole('button', { name: new Intl.DateTimeFormat('en-GB', { month: 'long', timeZone: 'UTC' }).format(Date.parse(yesterday)) }) })
+    if (monthOf(yesterday) !== monthOf(today)) await month.locator('.mr-rm-l').click()
+    const ticks = month.locator('.mr-tk')
+    const dates = Array.from({ length: Number(yesterday.slice(8)) }, (_, index) => addDays(yesterday, -index))
+    await expect(ticks).toHaveCount(dates.length)
+    // Each is a button that works, not a mark that looks like one.
+    await expect(month.locator('button.mr-tk:enabled')).toHaveCount(dates.length)
+    for (const [index, date] of dates.entries()) {
+      const label = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(Date.parse(date)).replace(',', '')
+      await expect(ticks.nth(index)).toHaveAccessibleName(new RegExp(`^${label} · ([\\d,]+ moments|not recorded)$`))
+    }
+    const boxes = await ticks.evaluateAll(nodes => nodes.map(node => { const box = node.getBoundingClientRect(); return { width: box.width, height: box.height, top: box.top } }))
+    for (const box of boxes) {
+      expect(box.height).toBeGreaterThanOrEqual(24)
+      expect(box.width).toBeGreaterThanOrEqual(24)
+    }
+    // Each tick's own 24 px: none overlaps the next.
+    const tops = boxes.map(box => box.top).sort((a, b) => a - b)
+    for (let i = 1; i < tops.length; i += 1) expect(tops[i]! - tops[i - 1]!).toBeGreaterThanOrEqual(24 - 0.01)
+    // And from the keyboard it goes to its own day.
+    const target = dates[1] ?? dates[0]!
+    const chosen = ticks.nth(dates.indexOf(target))
+    if (dates[1]) await expect(chosen).not.toHaveAttribute('aria-current', 'location')
+    await chosen.focus()
+    await page.keyboard.press('Enter')
+    await expect(chosen).toHaveAttribute('aria-current', 'location')
+    // A day with moments is a section, one without is a single line: both carry the day's mark, and land near the top.
+    await expect.poll(() => page.locator(`#mr-${target}`).evaluate(node => node.getBoundingClientRect().top)).toBeLessThan(260)
+    expect(await page.locator(`#mr-${target}`).evaluate(node => node.getBoundingClientRect().top)).toBeGreaterThan(0)
   })
 })

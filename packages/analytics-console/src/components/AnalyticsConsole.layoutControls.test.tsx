@@ -138,6 +138,23 @@ afterEach(() => {
 })
 
 describe('AnalyticsConsole opt-in layout controls', () => {
+  it('has Top rated in place of Status in the new layout only', async () => {
+    renderConsole({ sessionLayout: 'v2' })
+    await screen.findByTestId('analytics-chart')
+    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Moments', 'Top rated', 'Emotes'])
+    expect(document.getElementById('session-panel-status')).toBeNull()
+    // the tab goes back to Moments when the stream resolves, so wait for it first
+    await screen.findByText('Layout fixture', { selector: '[data-session-title]' })
+    fireEvent.click(screen.getByRole('tab', { name: 'Top rated' }))
+    await waitFor(() => expect(document.getElementById('session-panel-rated')!.hidden).toBe(false))
+    expect(document.getElementById('session-panel-rated')!.textContent).toContain('Ratings aren’t available for this stream.')
+    cleanup()
+    renderConsole()
+    await screen.findByTestId('analytics-chart')
+    expect(screen.getByRole('tab', { name: 'Status' })).toBeTruthy()
+    expect(screen.queryByRole('tab', { name: 'Top rated' })).toBeNull()
+  })
+
   it('supplies host actions only for an explicitly selected minute on the resolved broadcast', async () => {
     const actions = vi.fn(() => <button>Save selected minute</button>)
     renderConsole({ renderSelectedMomentActions: actions })
@@ -233,7 +250,7 @@ describe('AnalyticsConsole opt-in layout controls', () => {
     // the label carries the state; no aria-pressed beside it (site pass A3-11)
     expect(screen.getByRole('button', { name: 'Exit chart focus' }).hasAttribute('data-on')).toBe(true)
     const streamsDisclosure = document.querySelector('details#analytics-console-streams')
-    const detailsDisclosure = screen.getByText('Session details').closest('details')
+    const detailsDisclosure = screen.getByText('Stream details').closest('details')
     expect(streamsDisclosure?.id).toBe('analytics-console-streams')
     expect(detailsDisclosure).not.toBeNull()
 
@@ -258,7 +275,7 @@ describe('AnalyticsConsole opt-in layout controls', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Expand chart' }))
     const streamsDisclosure = document.querySelector('details#analytics-console-streams')
     expect(streamsDisclosure).not.toBeNull()
-    expect(screen.getByText('Session details').closest('details')).not.toBeNull()
+    expect(screen.getByText('Stream details').closest('details')).not.toBeNull()
     expect(
       screen.getByTestId('analytics-chart').compareDocumentPosition(streamsDisclosure as Node) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
@@ -338,16 +355,24 @@ describe('AnalyticsConsole data skeleton', () => {
   it('does not leak the latest session title or totals into an invalid stream ID', async () => {
     api.getAnalyticsStream.mockRejectedValue({ status: 404, message: 'not found' })
     renderConsole()
-    expect(await screen.findByRole('heading', { name: 'Session layout-stream not found' })).not.toBeNull()
-    expect(screen.getByText(/Session not found for/)).not.toBeNull()
+    expect(await screen.findByRole('heading', { name: 'Stream layout-stream not found' })).not.toBeNull()
+    expect(screen.getByText(/No stream found for/)).not.toBeNull()
     expect(screen.queryByText('Layout fixture', { selector: '[data-session-title]' })).toBeNull()
   })
 
   it('does not mislabel a service failure as a nonexistent session', async () => {
     api.getAnalyticsStream.mockRejectedValue({ status: 503, message: 'store unavailable' })
     renderConsole()
-    expect(await screen.findByRole('heading', { name: 'Unable to load xqc session' })).toBeTruthy()
-    expect(screen.queryByText(/Session not found for/)).toBeNull()
+    const reason = await screen.findByText(/Couldn’t load stream/)
+    // The header keeps its three parts in place: the name, the held line (now the reason and Try again) and the title's slot.
+    const header = document.querySelector('[data-session-header]')!
+    expect(header.querySelector('h1[data-channel-name]')!.textContent).toBe('xqc')
+    const line = header.querySelector('[data-session-meta]')!
+    expect(line.contains(reason)).toBe(true)
+    expect(line.hasAttribute('data-session-meta-settling')).toBe(true)
+    expect(line.querySelector('[data-session-detail-retry]')).not.toBeNull()
+    expect(header.querySelector('[data-session-title]')!.textContent).toBe('')
+    expect(screen.queryByText(/No stream found for/)).toBeNull()
     expect(screen.queryByText('Layout fixture', { selector: '[data-session-title]' })).toBeNull()
   })
 })

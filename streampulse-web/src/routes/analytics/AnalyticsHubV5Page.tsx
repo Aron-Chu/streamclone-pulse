@@ -48,6 +48,7 @@ import { climbOnScreen, HubV5PickingUp } from '../../ui/components/hub/v5/HubV5P
 import { HubV5Rack } from '../../ui/components/hub/v5/HubV5Rack'
 import { HubV5TopList, useTopToday } from '../../ui/components/hub/v5/HubV5TopMoments'
 import { HubV5BarInstall, HubV5DockSearch } from '../../ui/components/hub/v5/HubV5TopBar'
+import { searchListState } from '../../ui/components/hub/v5/hubSearchChoice'
 import { HubV5SearchContext, createHubV5SearchStore } from '../../ui/components/hub/v5/hubV5SearchStore'
 import { useHubV5BusiestMoments } from '../../ui/components/hub/v5/useHubV5BusiestMoments'
 import { useHubV5LockWarmup } from '../../ui/components/hub/v5/useHubV5LockWarmup'
@@ -207,6 +208,7 @@ export default function AnalyticsHubV5Page() {
   // A hub answer is on screen: not totals only, not a saved copy.
   const hubAnswered = measurementAvailable && hub.loadSource !== 'cache'
   // A saved copy can be hours old (S1, 10-28): Busiest now waits for fresh data, the chart says Saved and Channels gives the time.
+  const searchList = searchListState(hub)
   const savedAt = hub.data && hub.loadSource === 'cache' ? hub.cachedAt : null
   const hubReading = hub.loading || hub.refreshing || hub.hubReadPending
   // The hub read gave up (or failed) with no hub answer on screen and none under way. Any later read
@@ -236,7 +238,10 @@ export default function AnalyticsHubV5Page() {
   const activitySummary = chartActivity.summary
   // The health banner and the note under the chart judge "settled" alike: first paint and a read past its deadline are not.
   const hubSettling = loadingInitial || hubUiState === 'loading'
-  const minutesMissingNote = showsMinutesMissingNote(activitySummary, !hubSettling && !(hub.hubReadPending && hub.hubReadLate))
+  const chartSettled = !hubSettling && !(hub.hubReadPending && hub.hubReadLate)
+  const minutesMissingNote = showsMinutesMissingNote(activitySummary, chartSettled)
+  // Gaps are the chart's own news: said once, under it, never above the search.
+  const chartGaps = chartSettled && !measurementsUnavailable ? activitySummary.gapCount : 0
 
   // The window the answer on screen was read for. While a new range loads the old answer stays up, so the chat basis
   // follows the answer, not the tab: a 1y answer's long averages are never called recent (review 10-30).
@@ -447,12 +452,17 @@ export default function AnalyticsHubV5Page() {
         minutesMissingNote={minutesMissingNote}
         extraLayers={wireOn ? wireMarks.layers : undefined}
       />
+      {chartGaps > 0 ? (
+        <p className="figma-global-activity__served-window" data-testid="hub-gap-note" role="status">
+          {chartGaps === 1 ? 'This chart has 1 gap' : `This chart has ${chartGaps} gaps`} where no counts were saved. Chat may still have been active then.
+        </p>
+      ) : null}
     </div>
   )
 
   return (
     <HubV5SearchContext.Provider value={searchStore}>
-      <AnalyticsFigmaShell hideSidebar topNavDock={<HubV5DockSearch live={data.liveChannels} games={searchGames} emotes={searchEmotes} />} topNavInstall={<HubV5BarInstall />}>
+      <AnalyticsFigmaShell hideSidebar topNavDock={<HubV5DockSearch live={data.liveChannels} games={searchGames} emotes={searchEmotes} list={searchList} />} topNavInstall={<HubV5BarInstall />}>
         <main className="figma-analytics__main" aria-label="StreamPulse analytics" data-hub-state={hubUiState}>
           <div id="analytics-main" tabIndex={-1} className="analytics-focus-target">Analytics content</div>
           {/* A saved copy can be hours old: it names its time, and its day when that is not today (N1), for as long as it is on screen, never reading as live. */}
@@ -475,11 +485,12 @@ export default function AnalyticsHubV5Page() {
             retryDisabled={hub.refreshing || hub.hubReadRunning || hub.hubReadPending}
             pending={hub.hubReadPending}
             late={hub.hubReadLate}
+            chartSaysGaps
           />
           <HubBackendSourceBanner />
 
           <div className="hub-v5 hub-d3" data-hub-v5-page="" data-counts-down={countsDown ? '' : undefined} data-hub-wire={wireOn ? '' : undefined}>
-            <HubV5Hero live={data.liveChannels} poolSize={data.poolSize} platformSwitch={kickLive?.length ? <HubV5PlatformSwitch value={platform} onChange={choosePlatform} /> : undefined} points={data.activity.points} animated={animatedEmotes} foot={<HubV5FollowsButton />} games={searchGames} emotes={searchEmotes} waiting={measurementsWaiting} spikes={conveyorSpikeMap} shares={conveyorShareMap} />
+            <HubV5Hero live={data.liveChannels} platformSwitch={kickLive?.length ? <HubV5PlatformSwitch value={platform} onChange={choosePlatform} /> : undefined} points={data.activity.points} animated={animatedEmotes} foot={<HubV5FollowsButton />} games={searchGames} emotes={searchEmotes} list={searchList} waiting={measurementsWaiting} spikes={conveyorSpikeMap} shares={conveyorShareMap} />
             {/* Without scripts the cards never fill, so the prerendered page names the tracked channels for readers and
                 crawlers that do not run them. React renders a noscript's children only on the server. */}
             <noscript>

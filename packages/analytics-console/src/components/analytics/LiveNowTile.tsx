@@ -1,25 +1,24 @@
 /**
- * "Live now": Twitch's own live picture of the channel, on top of the Moments list while the page says this
- * stream is the channel's live one (candidate, 10-30, PIC-4). The page sets `liveNowLogin` only then
- * (SessionRecapMomentsStrip); never on a moment card or the bar strip, where a live picture would pass for the
- * moment's own frame.
+ * "Watch live": Twitch's own live picture beside the channel's name, a link to the channel on Twitch, while the page
+ * says this stream is the channel's live one (Aron 2026-12-25; it topped the Moments list before). Never on a moment
+ * card or the bar strip, where a live picture would pass for the moment's own frame.
  *
- * The picture is Twitch's previews-ttv thumbnail, which Twitch itself refreshes every few minutes, so the label
+ * The picture is Twitch's previews-ttv thumbnail, which Twitch itself refreshes every few minutes, so the hover
  * says it can be a few minutes old and shows no time of its own (we never learn when Twitch took it). The URL
- * carries a 5-minute bucket so a browser cache can't hold an older one, and the tile asks again every 5 minutes.
- * A failed load hides the tile until the next bucket. A tab kept in view never learns a stream ended (a tab return,
+ * carries a 5-minute bucket so a browser cache can't hold an older one, and the link asks again every 5 minutes.
+ * A failed load hides it until the next bucket. A tab kept in view never learns a stream ended (a tab return,
  * Refresh data or a reload re-reads it), and Twitch answers an offline channel's URL with its offline picture (no
- * error), so the tile also hides once the newest measured minute (`lastMinuteMs`, what the header's "Updated" names)
+ * error), so it also hides once the newest measured minute (`lastMinuteMs`, what the header's "Updated" names)
  * is over 10 minutes old, checked on the same 5-minute tick. The package can't import WEB's hubFormat.ts
  * (twitchLivePreviewUrlFresh, a 3-minute bucket), so the URL is built here.
- * Styles: WEB/src/ui/charts/sp-session-rows.css (`.ssr-live*`).
+ * Styles: WEB/src/ui/charts/sp-session-page.css (`.ssp-live`).
  */
 import { useEffect, useState } from 'react'
 
 /** How often the tile asks Twitch for a newer picture, and the URL's cache bucket. */
 export const LIVE_NOW_REFRESH_MS = 5 * 60_000
 export const LIVE_NOW_LABEL = "Twitch's picture, can be a few minutes old"
-/** No measured minute for this long: the feed has stalled or the stream ended, so no "Live now". */
+/** No measured minute for this long: the feed has stalled or the stream ended, so no "Watch live". */
 export const LIVE_NOW_STALE_MS = 10 * 60_000
 
 const TWITCH_LOGIN = /^[a-z0-9_]{1,25}$/
@@ -41,29 +40,24 @@ export function LiveNowTile({ login, lastMinuteMs, now = Date.now }: { login: st
     return () => clearInterval(timer)
   }, [now])
 
-  const src = liveNowPreviewUrl(login, nowMs)
+  const src = liveNowPreviewUrl(login, nowMs, 440, 248)
   if (!src || failed === src) return null
   if (lastMinuteMs == null || !Number.isFinite(lastMinuteMs) || nowMs - lastMinuteMs > LIVE_NOW_STALE_MS) return null
   return (
-    <figure className="ssr-live" data-live-now>
-      <span className="ssr-live-pic" aria-hidden="true">
-        <img
-          src={src}
-          alt=""
-          width={640}
-          height={360}
-          decoding="async"
-          referrerPolicy="no-referrer"
-          onError={() => setFailed(src)}
-        />
+    <a
+      className="ssp-live"
+      data-live-now
+      href={`https://www.twitch.tv/${login.trim().toLowerCase()}`}
+      target="_blank"
+      rel="noopener noreferrer"
+      title={LIVE_NOW_LABEL}
+      aria-label={`Watch live: ${login} on Twitch (opens in a new tab)`}
+    >
+      <img src={src} alt="" width={440} height={248} decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(src)} />
+      <span className="ssp-live-go" aria-hidden="true">
+        <svg viewBox="0 0 12 12"><path d="M3 1.8v8.4L10 6z" /></svg>
+        Watch live
       </span>
-      <figcaption className="ssr-live-cap">
-        <span className="ssr-live-dot" aria-hidden="true" />
-        <b>Live now</b>
-        <span aria-hidden="true"> · </span>
-        <span className="ssr-vh">, </span>
-        {LIVE_NOW_LABEL}
-      </figcaption>
-    </figure>
+    </a>
   )
 }

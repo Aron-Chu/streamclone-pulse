@@ -1,5 +1,5 @@
 /**
- * The Emotes page's two graphs: "Big or rising" (each emote's uses this hour against what its own pace
+ * The Emotes page's two graphs: "Busiest this hour" (each emote's uses this hour against what its own pace
  * predicts) and "Rank through the day" (the eight most used in the last hour, ranked hour by hour), laid out
  * by hubV5EmoteGraphsModel from the emote map's own aggregates, and the view that draws them and ties them
  * to the map (onHint, onPick, hintId).
@@ -8,7 +8,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { HubActivityPoint, HubBucketEmote } from '../src/lib/publicHub'
 import {
-  BIG_NO_PACE, BIG_TITLE, BUMP_SHORT, BUMP_TITLE, GRAPHS_NO_COUNTS, GRAPHS_UNAVAILABLE, HubV5EmoteGraphs, bigSub,
+  BIG_NO_PACE, BUMP_SHORT, BUMP_TITLE, GRAPHS_NO_COUNTS, GRAPHS_UNAVAILABLE, HubV5EmoteGraphs, bigSub, bigTitle,
 } from '../src/ui/components/hub/v5/HubV5EmoteGraphs'
 import {
   BIG_ROWS, BIG_STAGGER_MS, BUMP_LINES, BUMP_ROWS, BUMP_STUB, bigLayout, bigStep, bumpBinStep, bumpBins, bumpLayout, bumpPaths, bumpRanks,
@@ -64,7 +64,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('bigLayout (Big or rising)', () => {
+describe('bigLayout (Busiest this hour)', () => {
   it('draws the ten with the most uses this hour or the most their pace predicts, most used this hour first', () => {
     const plans: Plan[] = Array.from({ length: 14 }, (_, i) => ({ name: `E${i}`, before: 10 + i, hour: 10 + i }))
     // a big emote that cooled: 30 uses this hour where its pace predicts 757.5, so it stays in view
@@ -261,7 +261,7 @@ describe('HubV5EmoteGraphs', () => {
     const { container, rerender } = render(<HubV5EmoteGraphs data={null} loading onPick={noop} onHint={noop} />)
     expect(container.querySelectorAll('.hv5-eg-skel')).toHaveLength(2)
     expect(container.querySelector('section')!.getAttribute('aria-busy')).toBe('true')
-    expect(screen.getByRole('heading', { name: BIG_TITLE })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Busiest this hour' })).toBeTruthy()
     expect(screen.getByRole('heading', { name: BUMP_TITLE })).toBeTruthy()
     rerender(<HubV5EmoteGraphs data={null} unavailable onPick={noop} onHint={noop} />)
     expect(screen.getAllByText(GRAPHS_UNAVAILABLE)).toHaveLength(2)
@@ -274,11 +274,15 @@ describe('HubV5EmoteGraphs', () => {
   it('says what the bars are, and that pace and ranks need more than an hour of history', () => {
     const { container, rerender } = render(<HubV5EmoteGraphs data={data(MIX)} onPick={noop} onHint={noop} />)
     // "4 h" is held together by a no-break space, so it never splits across lines
-    expect(bigSub('4 h')).toBe('Each emote’s uses this hour, against what its own 4\u00a0h pace predicts')
-    expect(container.querySelector('[data-graph="big"] .hv5-eg-sub')!.textContent).toBe(bigSub('4 h'))
-    expect(screen.getByText('its own pace')).toBeTruthy()
+    expect(bigSub('4 h', true)).toBe('Uses this hour, next to the usual hour (4\u00a0h average)')
+    expect(container.querySelector('[data-graph="big"] .hv5-eg-sub')!.textContent).toBe(bigSub('4 h', true))
+    expect(screen.getByRole('heading', { name: bigTitle(true) })).toBeTruthy()
+    expect(screen.getByText('its usual hour')).toBeTruthy()
     rerender(<HubV5EmoteGraphs data={data(MIX, 10)} onPick={noop} onHint={noop} />)
     expect(screen.getByText(BIG_NO_PACE)).toBeTruthy()
+    // no hour told apart: neither the title nor the line under it claims one
+    expect(screen.getByRole('heading', { name: bigTitle(false) })).toBeTruthy()
+    expect(container.querySelector('[data-graph="big"] .hv5-eg-sub')!.textContent).toMatch(/^Uses in the last /)
     expect(screen.getByText(BUMP_SHORT)).toBeTruthy()
   })
 
@@ -292,7 +296,7 @@ describe('HubV5EmoteGraphs', () => {
     expect(onHint).toHaveBeenLastCalledWith(idOf(d, 'Rising'))
     expect(bar.getAttribute('data-lit')).toBe('true')
     expect(container.querySelector('.hv5-eg-ro-n')!.textContent).toBe('Rising7TV')
-    expect(container.querySelector('.hv5-eg-ro-v')!.textContent).toBe('300 uses this hour · its pace 150')
+    expect(container.querySelector('.hv5-eg-ro-v')!.textContent).toBe('300 uses this hour · usually 150')
     act(() => bar.blur())
     expect(onHint).toHaveBeenLastCalledWith(null)
     fireEvent.click(bar)
@@ -336,7 +340,10 @@ describe('HubV5EmoteGraphs', () => {
     const { container, rerender } = render(<HubV5EmoteGraphs data={data(MIX)} onPick={noop} onHint={noop} />)
     const ro = container.querySelector('[data-graph="big"] .hv5-eg-ro')!
     const hint = ro.querySelector('.hv5-eg-ro-hint')!
-    expect(hint.textContent).toBe('4 emotes · point at one to find it on the map')
+    // one wording for a mouse, one for touch: the stylesheet shows the one that fits
+    expect(hint.querySelector('.hv5-cm-hint-p')!.textContent).toBe('point at one to find it on the map')
+    expect(hint.querySelector('.hv5-cm-hint-t')!.textContent).toBe('tap one to find it on the map')
+    expect(hint.textContent).toMatch(/^4 emotes · /)
     expect(ro.hasAttribute('data-on')).toBe(false)
     act(() => container.querySelector<HTMLButtonElement>('.hv5-eg-row')!.focus())
     expect(ro.hasAttribute('data-on')).toBe(true)
@@ -344,7 +351,7 @@ describe('HubV5EmoteGraphs', () => {
     expect(ro.querySelector('.hv5-eg-ro-on .hv5-eg-ro-n')).toBeTruthy()
     // more in the running than the rows hold: it says these are the biggest
     rerender(<HubV5EmoteGraphs data={data(Array.from({ length: 14 }, (_, i) => ({ name: `E${i}`, before: 10 + i, hour: 10 + i })))} onPick={noop} onHint={noop} />)
-    expect(container.querySelector('[data-graph="big"] .hv5-eg-ro-hint')!.textContent).toBe(`The ${BIG_ROWS} biggest this hour · point at one to find it on the map`)
+    expect(container.querySelector('[data-graph="big"] .hv5-eg-ro-hint')!.textContent).toMatch(new RegExp(`^The ${BIG_ROWS} biggest, this hour or usually · point at one`))
   })
 
   it('lights the row of the emote pointed at elsewhere', () => {

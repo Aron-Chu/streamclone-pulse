@@ -26,4 +26,10 @@ describe('approved recap measurement categories', () => {
     }
     expect(recapAnalyticsCategory('/analytics/fixturechan', [])).toBeNull()
   })
+
+  it('never counts a page made only for a local preview', () => {
+    const row = { path: '/analytics/fixturechan', category: 'channel_summary' }
+    expect(recapAnalyticsCategory(row.path, [{ ...row, localOnly: true }])).toBeNull()
+    expect(recapAnalyticsCategory(row.path, [row])).toBe('channel_summary')
+  })
 })

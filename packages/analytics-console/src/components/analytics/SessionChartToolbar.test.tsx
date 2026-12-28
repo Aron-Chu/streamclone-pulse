@@ -11,6 +11,7 @@ import {
   SessionReadout,
   SessionSeriesSeg,
   readoutCount,
+  sessionReadoutText,
   sessionSeriesKey,
   sessionSeriesVisibility,
 } from './SessionChartToolbar.tsx'
@@ -64,6 +65,31 @@ describe('SessionRangeSeg', () => {
     expect(screen.getByRole('button', { name: '1h' }).getAttribute('aria-pressed')).toBe('true')
     expect(screen.getByRole('button', { name: 'Full' }).getAttribute('aria-pressed')).toBe('false')
     store.destroy()
+  })
+})
+
+describe('the readout over a gap', () => {
+  const rollups = harnessDetail(60).rollups
+  const all = (from: number, to: number) => rollups.filter((_, i) => i < from || i >= to)
+  const model = (missingRanges: Array<{ fromOffsetSeconds: number; toOffsetSeconds: number }>) =>
+    buildSessionChartModel({ rollups: all(20, 30), streamStartedAt: HARNESS_STARTED_AT, availability: { missingRanges } as never })!
+  const over = (m: ReturnType<typeof model>, minute: number) => sessionReadoutText({
+    index: m.data.coverage.indexOf(2, m.firstMeasured) + minute, ms: 0, sample: { coverage: 2 }, bar: null, levelMinutes: 1, fine: true, x: 0, source: 'pointer',
+  } as never, m, null, { moment: null, pinned: null } as never)
+
+  it('says which minutes were not tracked, at both ends of the gap', () => {
+    // the server's range ends at the start of its last missing minute
+    const m = model([{ fromOffsetSeconds: 1200, toOffsetSeconds: 1740 }])
+    for (const minute of [0, 9]) expect(over(m, minute)).toEqual({ text: "Chat wasn't tracked 0:20:00–0:30:00", tip: false })
+  })
+
+  it('a pinned minute with no data never reads as zero', () => {
+    const pinned = { offsetSeconds: 1200, rollup: { minuteTs: '', missing: true, chatCount: 0 } }
+    expect(sessionReadoutText(null, model([]), null, { moment: null, pinned })).toEqual({ text: "Pinned 0:20:00 · chat wasn't tracked here", tip: false })
+  })
+
+  it('an empty minute the server does not call missing may only be quiet, so it says nothing about tracking', () => {
+    expect(over(model([]), 0).text).not.toContain('tracked')
   })
 })
 
@@ -183,7 +209,7 @@ describe('SessionReadout', () => {
   const none = { moment: null, pinned: null }
   const text = (el: Element | null) => el?.textContent?.replace(/\s+/g, ' ') ?? ''
 
-  it('rests on the newest minute, led by "Latest" live or not, as one polite live region', () => {
+  it('rests on the newest minute, led by "Latest" while live and "End" once over, as one polite live region', () => {
     const hover = createSpHoverStore()
     const resting = detail.rollups[29]!
     const { container, rerender } = render(<SessionReadout hover={hover} model={model} isLive resting={resting} selection={none} />)
@@ -192,7 +218,7 @@ describe('SessionReadout', () => {
     // Minute 29: viewers 129, chat 15, emotes 2 + 29 % 9 = 4.
     expect(text(readout)).toMatch(/^Latest · 0:29:00 · viewers 129 · chat 15\/min · emotes 4\/min$/)
     rerender(<SessionReadout hover={hover} model={model} isLive={false} resting={resting} selection={none} />)
-    expect(text(container.querySelector('[data-session-readout]'))).toMatch(/^Latest · 0:29:00 · /)
+    expect(text(container.querySelector('[data-session-readout]'))).toMatch(/^End · 0:29:00 · /)
   })
 
   it('formats counts like the mockup: K/M with one decimal, en-US integers, a dash for no data', () => {

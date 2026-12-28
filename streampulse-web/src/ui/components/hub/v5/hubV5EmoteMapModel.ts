@@ -227,7 +227,7 @@ export function emoteCoverWords(cover: number): string {
 }
 
 /**
- * P1 (14 Dec): under Most used, once: what a count counts. The lists hold only each interval's top 10, so a count
+ * P1 (14 Dec): under the Hub map's Most used, once: what a count counts (the Emotes page says it at its foot). The lists hold only each interval's top 10, so a count
  * is a floor on what chat used, and a share is of what was counted.
  */
 export function emoteCountedNote(data: Pick<HubEmoteMapData, 'bucketMinutes' | 'cover'>): string {
@@ -616,13 +616,22 @@ export interface TileFace {
   val: boolean
 }
 
-/** What a tile shows at this inner size; the map asks again for its size on screen, so zooming in brings names back. */
-export function tileFace(w: number, h: number, grow = false): TileFace {
+/** A map this narrow (a phone's) gives a small tile's name only the room it needs in full: half a name is noise there. */
+export const NAME_FIT_MAP_WIDTH = 480
+/** One character of a small tile's name, in px, and the padding around it. */
+const NAME_CHAR_PX = 7
+const NAME_PAD_PX = 12
+
+/**
+ * What a tile shows at this inner size; the map asks again for its size on screen, so zooming in brings names back.
+ * `chars` (phones): the name's length, so a small tile drops a name it would cut. Tapping the tile still gives it.
+ */
+export function tileFace(w: number, h: number, grow = false, chars = 0): TileFace {
   const size = tileSize(w, h)
   return {
     size,
     pic: tilePic(size, w, h, grow),
-    name: size === 'xl' || size === 'l' || size === 'row' || size === 'm',
+    name: size === 'xl' || size === 'l' || size === 'row' || (size === 'm' && (!chars || chars * NAME_CHAR_PX + NAME_PAD_PX <= w)),
     val: size === 'xl' || size === 'l' || (size === 'row' && w >= 150),
   }
 }
@@ -848,7 +857,7 @@ export function emoteMapLayout(
         out.tiles.push({
           field, a: it.x2.a, v: it.x2.v, rank: rank.get(it.x2.a.id) ?? 0, share: emoteSharePct((it.x2.v / of) * 100),
           // 2 px seams: each tile gives up 1 px on every side
-          ...tileFace(t.w - 2, t.h - 2, split),
+          ...tileFace(t.w - 2, t.h - 2, split, W < NAME_FIT_MAP_WIDTH ? it.x2.a.e.name.length : 0),
           x: t.x, y: t.y, w: t.w, h: t.h,
           ...(parent ? { in: parent.key } : {}),
         })
@@ -1129,8 +1138,9 @@ export function tileFits(
     if (t.x + t.w <= x0 || t.x >= x1 || t.y + t.h <= y0 || t.y >= y1) continue
     const s = mapRectOnScreen(t, v, W, H)
     const shown = s.x < W && s.y < H && s.x + s.w > 0 && s.y + s.h > 0
+    const chars = W < NAME_FIT_MAP_WIDTH ? t.a.e?.name.length ?? 0 : 0
     // one bigger than the view keeps its picture and name in the part on show
-    const face = shown ? tileFace(Math.max(0, s.w - 2 - s.cl - s.cr), Math.max(0, s.h - 2 - s.ct - s.cb), grow) : tileFace(s.w - 2, s.h - 2, grow)
+    const face = shown ? tileFace(Math.max(0, s.w - 2 - s.cl - s.cr), Math.max(0, s.h - 2 - s.ct - s.cb), grow, chars) : tileFace(s.w - 2, s.h - 2, grow, chars)
     const cut = shown && s.cl + s.ct + s.cr + s.cb > 0 && face.size !== 's' && face.size !== 'xs'
     const pad = cut ? `${fitPx(8 + s.ct)} ${fitPx(8 + s.cr)} ${fitPx(8 + s.cb)} ${fitPx(8 + s.cl)}` : undefined
     const was = out.get(t.a.id)
@@ -1190,9 +1200,9 @@ export function paceHeat(a: Pick<HubEmoteAgg, 'c24' | 'c1h' | 'pace'>): PaceHeat
  * instead, then the span.
  */
 /**
- * The map's meta line. P6 (14 Dec), the Emotes page: "610 emotes appeared in a top-10 interval · sized by counted
- * uses · last 24 h", since the count is of emotes that made a list, not of every emote chat used. The Hub keeps its
- * shorter line, with counted uses (P1).
+ * The map's meta line. The Emotes page: "610 emotes reached a top 10 · bigger means more uses · last 24 h", since the
+ * count is of emotes that made a list, not of every emote chat used. The Hub keeps its shorter line, with counted
+ * uses (P1).
  */
 export function emoteMapMeta(data: HubEmoteMapData, layout: MapLayout, win: HubEmoteWindow, behind?: string | null, provider?: string | null, split = false): string {
   const span = isEmoteRange(win)
@@ -1201,8 +1211,8 @@ export function emoteMapMeta(data: HubEmoteMapData, layout: MapLayout, win: HubE
       ? hubClockRange(data.t1 - emoteWindowMinutes(data, win) * 60_000, data.t1)
       : emoteWindowWords(data, win)
   const one = layout.count === 1
-  const what = `${provider ? `${provider} ` : ''}${one ? 'emote' : 'emotes'}${split ? ' appeared in a top-10 interval' : ''}`
-  return behind ? `${behind} · ${span}` : `${formatHubInt(layout.count)} ${what} · sized by counted uses · ${span}`
+  const what = `${provider ? `${provider} ` : ''}${one ? 'emote' : 'emotes'}${split ? ' reached a top 10' : ''}`
+  return behind ? `${behind} · ${span}` : `${formatHubInt(layout.count)} ${what} · ${split ? 'bigger means more uses' : 'sized by counted uses'} · ${span}`
 }
 
 export function emoteMapTip(data: HubEmoteMapData, split = false): string {
@@ -1211,11 +1221,11 @@ export function emoteMapTip(data: HubEmoteMapData, split = false): string {
     + (data.cover != null ? `; the lists hold about ${Math.round(data.cover)}% of all emote uses` : '') + '. '
     + (split
       ? 'The frames are the providers, each named: Twitch, 7TV, BTTV (a double line) and FFZ (dashed). '
-        + (data.paceOk ? `Colour Pace tints a tile by its last hour (the last ${data.lastHourIntervals} intervals) against its own ${data.windowLabel} pace: orange is taking off, blue is cooling, plain is about its pace or under ${PACE_HEAT_MIN_USES} uses. ` : '')
+        + (data.paceOk ? `Color Pace tints a tile by its last hour (the last ${data.lastHourIntervals} intervals) against its own ${data.windowLabel} pace: orange is taking off, blue is cooling, plain is about its pace or under ${PACE_HEAT_MIN_USES} uses. ` : '')
         + 'Size is counted uses; a share is of all counted uses in the window, also when one provider is shown alone. '
       : (data.paceOk
-        ? `A tile’s colour is its last hour (the last ${data.lastHourIntervals} intervals) against its own ${data.windowLabel} pace, counted the same way: orange is taking off, blue is cooling, plain is about its pace or under ${PACE_HEAT_MIN_USES} uses. In the list, ↗ and ↘ give the same. The frames are the providers (BTTV and FFZ share one). `
-        : 'The three colours are the providers (BTTV and FFZ share one). ')
+        ? `A tile’s color is its last hour (the last ${data.lastHourIntervals} intervals) against its own ${data.windowLabel} pace, counted the same way: orange is taking off, blue is cooling, plain is about its pace or under ${PACE_HEAT_MIN_USES} uses. In the list, ↗ and ↘ give the same. The frames are the providers (BTTV and FFZ share one). `
+        : 'The three colors are the providers (BTTV and FFZ share one). ')
         + 'Size is counted uses; the share is of all counted uses on the map. ')
     + (split
       ? 'Each provider’s smallest emotes share one “+N more” tile as big as their uses together: open it, or use Find emote, to reach them. Zoom with + and − or scroll over the map, drag to move, double-click to zoom in or out. '

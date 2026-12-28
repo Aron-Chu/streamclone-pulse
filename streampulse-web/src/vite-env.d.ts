@@ -1,5 +1,8 @@
 /// <reference types="vite/client" />
 
+/** Whether this build was prepared with the dated data pages (vite.config.ts, scripts/data-pages.mjs). Undefined under Vitest. */
+declare const __DATA_PAGES__: boolean
+
 interface ImportMetaEnv {
   readonly VITE_BACKEND_URL: string
   readonly VITE_PUBLIC_HUB_POLL_MS?: string
@@ -40,6 +43,8 @@ interface ImportMetaEnv {
   readonly VITE_HUB_BELT_FPS?: string
   /** Launch switch: `on` shows the session page's new layout (lib/sessionLayoutFlag.ts). */
   readonly VITE_PUBLIC_SESSION_LAYOUT?: string
+  /** Launch switch: `on` shows the "against usual" widgets under a live stream's graph (lib/channelUsualFlag.ts). */
+  readonly VITE_PUBLIC_CHANNEL_USUAL?: string
   /** Dev only: scripts/dev-fake-twitch.mjs's origin stands in for Twitch behind "Show my Twitch follows" (lib/twitchFollows.ts). */
   readonly VITE_DEV_FAKE_TWITCH?: string
   readonly DEV: boolean

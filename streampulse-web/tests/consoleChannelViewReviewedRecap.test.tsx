@@ -217,7 +217,7 @@ describe('ConsoleChannelView on a reviewed channel stats page', () => {
     const { container } = await renderView('/analytics/fixturechan')
     expect(summaries()).toHaveLength(1)
     expect(container.querySelector('main [data-reviewed-recap-mounted]')).toBeTruthy()
-    expect(screen.queryByRole('navigation', { name: 'Broadcast navigation' })).toBeNull()
+    expect(screen.queryByRole('navigation', { name: 'Stream navigation' })).toBeNull()
     await new Promise(resolve => setTimeout(resolve, 20))
     expect(screen.queryByTestId('analytics-console')).toBeNull()
     expect(loads.api).toBe(0)

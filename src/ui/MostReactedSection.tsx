@@ -149,6 +149,7 @@ export function MostReactedSection({
           onAnalytics={next => onAnalyticsAtOffset?.(reactionAnalyticalOffset(next))}
           onClear={() => onPinOffset?.(null)}
           games={payload.games}
+          moments={heat.points}
         />
         <div ref={fold.ref} style={styles.momentList} data-pmf-list="true">
           {visiblePoints.map(point => {

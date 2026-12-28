@@ -137,7 +137,7 @@ describe('HubActivityChart: the d3 activity card on SpChart', () => {
     const { container, findByRole } = render(<HubActivityChart points={points} windowMinutes={1440} channelCount={100} bucketMinutes={6} />)
     const stamp = await findByRole('img', { name: 'OMEGALUL: 3,327 uses in 6 min' })
     expect(stamp.hasAttribute('data-hub-stamp')).toBe(true)
-    expect(stamp.textContent).toBe('×3,327')
+    expect(stamp.textContent).toBe('3,327 uses')
     // only the peak stands out: the other bars carry no emotes and sit under 0.4 × the peak
     expect(container.querySelectorAll('[data-hub-face]')).toHaveLength(1)
     // the chat chip leaves the faces on the line; the emotes chip hides them with it
@@ -175,15 +175,77 @@ describe('HubActivityChart: the d3 activity card on SpChart', () => {
     expect(navigator.compareDocumentPosition(lanes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  it('hosts the d3 navigator as the extension rail (no overview) with the bucket readout', () => {
+  it('a drag reads the span: averages of the measured buckets, dashes where nothing was recorded, Escape for Now', () => {
+    const gap = (index: number) => (index >= 100 && index < 140
+      ? { chat: 0, emotes: 0, viewers: 0, hasChatRollup: false, hasViewerRollup: false, viewerCoverage: undefined, bucketComplete: false }
+      : { chat: 600 })
+    const { container } = render(<HubActivityChart points={day(gap)} windowMinutes={1440} channelCount={100} bucketMinutes={6} />)
+    const plot = container.querySelector('svg[data-bench-plot]')!
+    const x = (index: number) => ((index + 0.5) * (BOX_WIDTH - 68)) / 240
+    const drag = (from: number, to: number) => {
+      fireEvent.pointerDown(plot, { pointerId: 1, button: 0, clientX: x(from) })
+      fireEvent.pointerMove(window, { pointerId: 1, clientX: x(to) })
+      fireEvent.pointerUp(window, { pointerId: 1, clientX: x(to) })
+      fireEvent.click(plot, { clientX: x(to) })
+    }
+    const row = () => container.querySelector('[data-hub-activity-readout], .hub-act-ro, [aria-live="off"]')!.textContent!
+    drag(90, 109)
+    const half = row()
+    expect(half).toContain('100')
+    drag(105, 130)
+    expect(row()).toContain('Not measured')
+    fireEvent.keyDown(plot, { key: 'Escape' })
+    expect(container.querySelector('.spc-grip')).toBeNull()
+    expect(container.textContent).toContain('Now')
+  })
+
+  it('a range over buckets with viewers but no chat count keeps the viewers, and a mixed one says how much was measured', () => {
+    const unread = (index: number) => (index >= 100 && index < 140 ? { chat: 0, emotes: 0, hasChatRollup: false } : { chat: 600 })
+    const { container } = render(<HubActivityChart points={day(unread)} windowMinutes={1440} channelCount={100} bucketMinutes={6} />)
+    const plot = container.querySelector('svg[data-bench-plot]')!
+    const x = (index: number) => ((index + 0.5) * (BOX_WIDTH - 68)) / 240
+    const drag = (from: number, to: number) => {
+      fireEvent.pointerDown(plot, { pointerId: 1, button: 0, clientX: x(from) })
+      fireEvent.pointerMove(window, { pointerId: 1, clientX: x(to) })
+      fireEvent.pointerUp(window, { pointerId: 1, clientX: x(to) })
+      fireEvent.click(plot, { clientX: x(to) })
+    }
+    const slot = (key: string) => container.querySelector(`[data-hub-readout] [data-k="${key}"]`)!
+    drag(105, 130)
+    expect(slot('chat').querySelector('.fig')!.textContent).toBe('—')
+    expect(slot('chat').querySelector('.l2')!.textContent).toBe('Not measured')
+    expect(slot('emotes').querySelector('.l2')!.textContent).toBe('Not measured')
+    expect(slot('viewers').querySelector('.fig')!.textContent).toMatch(/^21\d,\d{3}$/)
+    drag(90, 109)
+    expect(slot('chat').querySelector('.fig')!.textContent).toBe('100')
+    expect(slot('chat').querySelector('.l2')!.textContent).toBe('50% measured')
+    drag(10, 40)
+    expect(slot('chat').querySelector('.l2')!.textContent).toBe('')
+  })
+
+  it('a range has a Clear in the readout, which drops it', () => {
+    const { container } = render(<HubActivityChart points={day()} windowMinutes={1440} channelCount={100} bucketMinutes={6} />)
+    const plot = container.querySelector<SVGSVGElement>('svg[data-bench-plot]')!
+    const clear = () => container.querySelector<HTMLButtonElement>('[data-hub-readout-clear]')
+    expect(clear()).toBeNull()
+    fireEvent.pointerDown(plot, { pointerId: 1, button: 0, clientX: 300 })
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 600 })
+    fireEvent.pointerUp(window, { pointerId: 1, clientX: 600 })
+    expect(clear()!.textContent).toBe('Clear')
+    fireEvent.click(clear()!)
+    expect(container.querySelector('.spc-grip')).toBeNull()
+    expect(clear()).toBeNull()
+    expect(document.activeElement).toBe(plot)
+  })
+
+  it('hosts the d3 navigator as the extension rail with the day drawn small and the bucket readout', () => {
     const { container } = render(<HubActivityChart points={day()} windowMinutes={1440} channelCount={100} bucketMinutes={6} />)
     const navigator = container.querySelector('[data-hub-chart-navigator]')!
     expect(navigator.className).toContain('spc-nav')
     expect(navigator.getAttribute('data-hub-chart-navigator-window')).toBe('0:239')
-    // the extension rail: the chart above shows the activity, so the track draws no silhouette (Z1, 11-02)
-    expect(navigator.querySelector('.hx-chart-navigator__overview')).toBeNull()
-    expect(navigator.querySelector('.hx-chart-navigator__bucket-count')!.textContent).toBe('240 of 240 6-min buckets · bars 6-min')
-    expect(navigator.querySelector('.hx-chart-navigator__readout strong')!.textContent).toBe('Full 24 h')
+    expect(navigator.querySelector('.hx-chart-navigator__overview path')!.getAttribute('d')).toMatch(/^M/)
+    expect(navigator.querySelector('.hx-chart-navigator__bucket-count')!.textContent).toBe(', 240 of 240 6-minute intervals in view')
+    expect(navigator.querySelector('.hx-chart-navigator__readout strong')!.textContent).toBe('Last 24 hours')
     // the box-only plot hook (wheel anchor, bridge bounds) has the exact plot box
     const plotBox = container.querySelector('[data-hub-plot-box]') as HTMLElement
     expect(plotBox.style.width).toBe(`${BOX_WIDTH - 68}px`)
@@ -231,7 +293,9 @@ describe('HubActivityChart states (backend is the truth)', () => {
     )
     expect(container.querySelector('[data-hub-chart-state="unavailable"]')).toBeTruthy()
     expect(container.querySelector('svg[data-bench-plot]')).toBeNull()
-    expect(container.textContent).toContain('payload spans 31 minutes')
+    // in plain words: the reason the check gives is for developers
+    expect(container.textContent).toContain('its times don’t match the range you picked')
+    expect(container.textContent).not.toMatch(/payload|served|advertis/)
   })
 
   it('shows an explicit unmeasured state instead of an empty chart', () => {

@@ -87,17 +87,25 @@ describe('landing page', () => {
     // Also in the works, right after the demo (board demos-1dec, ★ A; it replaced BrainChat's card, ★ B1 11-22). The
     // Fastest chats band is gone (debloat board 11-24): the hero leads straight to the demo.
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
-      expect.stringMatching(/how do i see chat activity while watching twitch/i),
+      'See it beside Twitch chat',
       'Also in the works',
       'Twitch chat stats by streamer',
       'What is StreamPulse?',
       'Guides',
     ])
-    const demo = within(screen.getByRole('region', { name: 'How do I see chat activity while watching Twitch?' }))
-    expect(demo.getByText(/select Pulse beside Chat/)).toBeTruthy()
+    const demo = within(screen.getByRole('region', { name: 'See it beside Twitch chat' }))
+    expect(demo.getByText('To see chat activity while watching Twitch, select Pulse beside Chat on a channel we track.')).toBeTruthy()
     expect(demo.getByRole('link', { name: 'How to read the chart' }).getAttribute('href')).toBe('/guides/find-twitch-moments#data-details')
-    expect(demo.getByText(/1:37:00 in this sample replay/)).toBeTruthy()
+    // What the film shows but the free panel lacks is said once, in the caption under it.
+    const note = demo.getByText(/Some of what it shows isn’t out yet/)
+    expect(note.textContent).toMatch(/^Sample data\./)
+    expect(document.querySelector('#demo .sl-section-head')!.nextElementSibling!.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(document.querySelector('#demo .sl-section-head')!.textContent).not.toMatch(/clip|supporter/i)
     expect(demo.getByRole('link', { name: 'Find highlights in a Twitch VOD' }).getAttribute('href')).toBe('/guides/find-twitch-moments#review-moment')
+    // Two ways in: the website needs no install, and the extension adds the panel on Twitch.
+    const about = screen.getByRole('heading', { name: 'What is StreamPulse?' }).closest('section')!
+    expect(about.textContent).toMatch(/Open the Hub on this website.*nothing to install/)
+    expect(about.textContent).toMatch(/free desktop extension for Chrome, Edge or Firefox.*beside Twitch chat/)
     const guides = within(screen.getByRole('navigation', { name: 'Guides' }))
     expect(guides.getByRole('link', { name: 'Create a Twitch VOD timestamp link' }).getAttribute('href')).toBe('/guides/twitch-vod-timestamps')
     expect(guides.getByRole('link', { name: 'Find and bookmark Twitch moments' }).getAttribute('href')).toBe('/guides/find-twitch-moments')
@@ -314,5 +322,14 @@ describe('landing hero on a phone (P1, 11-02)', () => {
   it('hides the install button and fills Open the Hub only below 720 px', () => {
     const css = readFileSync(resolve(process.cwd(), 'src/ui/components/landing/landing.css'), 'utf8')
     expect(css).toMatch(/@media \(max-width: 719px\) \{\s*\.sl-hero__actions \[data-cta="chrome-install-hero"\] \{ display: none; \}\s*\.sl-hero__actions \.sc-btn\.sl-hero__hub \{[^}]*background: hsl\(var\(--sc-primary\)\);/)
+  })
+
+  it('starts the swipeable Try row at its first name on phones, on both home pages', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/ui/components/landing/landing.css'), 'utf8')
+    expect(css).toMatch(/\n\.sl-try \{[^}]*justify-content: center;/)
+    expect(css).toMatch(/@media \(max-width: 719px\) \{[^@]*\n {2}\.sl-try \{[^}]*justify-content: flex-start;[^}]*overflow-x: auto;/)
+    // a centred row that scrolls puts its first names past the left edge, where no swipe reaches them
+    const replay = readFileSync(resolve(process.cwd(), 'src/ui/components/landing/replay/replay.css'), 'utf8')
+    expect(replay).not.toMatch(/\.sl-try[^{}]*\{[^}]*justify-content/)
   })
 })

@@ -12,40 +12,10 @@ import {
   sessionHm,
   sessionLengthLabel,
   sessionTimeRange,
-  streamListTitleTrims,
 } from './sessionLayout.ts'
 import { presetPressedAround, presetRange, presetRangeAround } from '../components/analytics/sessionSpChartModel.ts'
 
-const SHARED_END = 'BIG DAY HUGE DRAMA NEW GAMES BIG NEWS !restedXP | @asmongold247'
 const PHOENIX = 'America/Phoenix'
-
-describe('streamListTitleTrims (session review, fact 5)', () => {
-  it('drops the words every title starts with and the ending most titles share, as the board shows', () => {
-    const titles = [
-      `[DROPS ON] UNBANNED GAME AWARDS FOREVER WOW ${SHARED_END}`,
-      `[DROPS ON] UNBANNED FOREVER WOW RAID DAY ${SHARED_END}`,
-      `[DROPS ON] UNBANNED FOREVER WOW ${SHARED_END}`,
-      `[DROPS ON] UNBANNED MYTHIC PROG ${SHARED_END}`,
-      `[DROPS ON] UNBANNED REACTS THEN RAIDS ${SHARED_END}`,
-    ]
-    const trims = streamListTitleTrims(titles)
-    expect(trims.map(t => t.shown)).toEqual(['GAME AWARDS FOREVER WOW', 'FOREVER WOW RAID DAY', 'FOREVER WOW', 'MYTHIC PROG', 'REACTS THEN RAIDS'])
-    expect(trims[0]!.prefix).toBe('[DROPS ON] UNBANNED ')
-    expect(trims[0]!.suffix).toBe(` ${SHARED_END}`)
-    // the parts put back together are the full title (the row's name)
-    trims.forEach((t, i) => expect(`${t.prefix}${t.shown}${t.suffix}`).toBe(titles[i]))
-  })
-
-  it('keeps a title with a lone ending whole, keeps two words at least, and leaves a missing title alone', () => {
-    const trims = streamListTitleTrims(['Ranked grind day 3 !discord', 'Ranked grind day 4 !discord', 'Chill art stream', null])
-    // no shared start (the third title differs); the "!discord" ending two of three share goes
-    expect(trims[0]).toEqual({ prefix: '', shown: 'Ranked grind day 3', suffix: ' !discord' })
-    expect(trims[1]!.shown).toBe('Ranked grind day 4')
-    expect(trims[2]).toEqual({ prefix: '', shown: 'Chill art stream', suffix: '' })
-    expect(trims[3]).toEqual({ prefix: '', shown: '', suffix: '' })
-    expect(streamListTitleTrims(['One title only'])).toEqual([{ prefix: '', shown: 'One title only', suffix: '' }])
-  })
-})
 
 describe('the header', () => {
   it('names the stream by its date and gives one time range', () => {
@@ -79,8 +49,7 @@ describe('the header', () => {
 })
 
 describe('the picked minute and the tables', () => {
-  it('keeps two title words and preserves unrelated fragment parameters', () => {
-    expect(streamListTitleTrims(['Ranked grind day 3', 'Ranked grind day 4']).map(t => t.shown)).toEqual(['day 3', 'day 4'])
+  it('preserves unrelated fragment parameters', () => {
     expect(momentLinkHref('https://streampulse.stream/analytics/x/1#view=list&t=5', 50))
       .toBe('https://streampulse.stream/analytics/x/1#view=list&t=50')
   })

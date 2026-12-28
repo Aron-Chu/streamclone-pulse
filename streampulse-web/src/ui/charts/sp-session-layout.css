@@ -11,6 +11,18 @@
   letter-spacing: 0;
   color: #8e8e96;
 }
+@media (max-width: 639px) {
+  /* A long name used to push the date off a phone. The date now takes the next line when both do not fit on one,
+     and a name wider than the screen wraps. A short name keeps its single line. */
+  .analytics-console[data-analytics-console-shell] header[data-session-header] .ssp-h1[data-channel-name]:has(> .ssl-h1-date) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 0.2em;
+    white-space: normal;
+  }
+  .analytics-console header[data-session-header] .ssl-h1-date { margin-left: 0; white-space: nowrap; }
+}
 
 /* ---------- four totals, each with its second line ---------- */
 .analytics-console [data-session-stat-row] .ssl-sub {
@@ -43,20 +55,63 @@
   .analytics-console [data-session-stats-v2] .sc-stat-card__value { margin-top: 0; }
 }
 
-/* ---------- streams list: about 77 px a row (page.html ★) ---------- */
+/* ---------- the number cards that switch the graph's lines (StatCard `line`) ---------- */
+.sc-analytics-console .analytics-console .ssl-card {
+  min-height: 44px;
+  text-align: left;
+  text-transform: none;
+  letter-spacing: 0;
+  cursor: pointer;
+}
+.sc-analytics-console .analytics-console .ssl-card:hover { border-color: rgb(255 255 255 / 0.28); background-color: rgb(255 255 255 / 0.06); }
+.sc-analytics-console .analytics-console .ssl-card:focus-visible { outline: 2px solid #99f6e4; outline-offset: 2px; }
+.sc-analytics-console .analytics-console .ssl-card[aria-pressed='true'] { border-color: #5eead4; box-shadow: inset 0 0 0 1px #5eead4; }
+.ssl-card-l { display: flex; align-items: center; gap: 7px; }
+/* a filled mark is a line on the graph; a hollow one is a line that is off */
+.ssl-card-sw { flex: none; box-sizing: border-box; width: 10px; height: 10px; border: 2px solid var(--ssl-line); border-radius: 3px; background: var(--ssl-line); }
+.ssl-card[data-series-card='viewers'] { --ssl-line: #22d3ee; }
+.ssl-card[data-series-card='chat'] { --ssl-line: #a78bfa; }
+.ssl-card[data-series-card='emotes'] { --ssl-line: #34d399; }
+.ssl-card[data-drawn='false'] .ssl-card-sw { background: none; }
+.ssl-card-on { flex: none; width: 14px; height: 14px; margin-left: auto; fill: none; stroke: #5eead4; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; visibility: hidden; }
+.ssl-card[aria-pressed='true'] .ssl-card-on { visibility: visible; }
+.ssc .ssl-all.ssl-all { display: inline-flex; align-items: center; gap: 6px; }
+.ssl-all b { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+/* forced colors drop backgrounds and shadows: keep the filled mark, and the pressed card's edge and tick */
+@media (forced-colors: active) {
+  .ssl-card-sw { forced-color-adjust: none; border-color: CanvasText; background: CanvasText; }
+  .sc-analytics-console .analytics-console .ssl-card[aria-pressed='true']:not(:focus-visible) { outline: 2px solid Highlight; outline-offset: -2px; }
+  .ssl-card-on { stroke: Highlight; }
+  .sc-analytics-console .analytics-console .ssl-rt-r[aria-pressed='true']:not(:focus-visible) { outline: 2px solid Highlight; outline-offset: -2px; }
+}
+/* a phone's toolbar stays one row: the plot's own label already names the line */
+@media (max-width: 639px) {
+  .ssl-all span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+
+@media (max-width: 639px) {
+  /* the shipped phone row has no boxes; a card you press keeps its own, and the plain one lines up with it */
+  .sc-analytics-console .analytics-console[data-analytics-console-shell] [data-session-stats-v2][data-session-stat-row] .sc-stat-card {
+    padding: 10px 12px;
+    border: 1px solid rgb(255 255 255 / 0.1);
+    background: rgb(255 255 255 / 0.03);
+  }
+  .sc-analytics-console .analytics-console[data-analytics-console-shell] [data-session-stats-v2][data-session-stat-row] .ssl-card[aria-pressed='true'] { border-color: #5eead4; }
+  .analytics-console[data-analytics-console-shell] [data-session-stat-row][data-session-stats-v2] { gap: 8px; }
+}
+
+/* ---------- streams list: the shipped row, tidied (25 Dec) ---------- */
 .analytics-console .ssl-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  column-gap: 8px;
+  gap: 6px 8px;
   align-items: baseline;
-  min-height: 77px;
   box-sizing: border-box;
-  padding: 8px 12px 7px;
-  border-bottom: 1px solid rgb(255 255 255 / 0.05);
+  padding: 12px;
   color: inherit;
   text-decoration: none;
 }
-.analytics-console .ssl-row:hover { background: rgb(255 255 255 / 0.04); }
+.analytics-console .ssl-row:hover { background: rgb(255 255 255 / 0.05); }
 .analytics-console .ssl-row.ssl-row-on { background: rgb(94 234 212 / 0.07); }
 .analytics-console .ssl-row:focus-visible { outline: 2px solid #99f6e4; outline-offset: -2px; }
 @media (prefers-reduced-motion: no-preference) {
@@ -66,85 +121,85 @@
   /* folded under "Show more" on narrow screens, as the shipped rows are */
   .analytics-console .ssl-row.ssl-row-more { display: none; }
 }
-.analytics-console .ssl-row-d {
-  font-size: 12.5px;
-  font-weight: 700;
-  line-height: 16px;
-  color: #fff;
-}
+.analytics-console .ssl-row-d,
 .analytics-console .ssl-row-pk {
   font-size: 12px;
-  font-weight: 700;
-  line-height: 16px;
-  color: rgb(103 232 249 / 0.9);
-  font-variant-numeric: tabular-nums;
-}
-/* One line of the words that differ. The hidden prefix and suffix are absolute (sr-only) inside this relative
-   box, so they never widen the page on a phone. */
-.analytics-console .ssl-row-t {
-  position: relative;
-  grid-column: 1 / -1;
-  margin-top: 2px;
-  overflow: hidden;
-  font-size: 12px;
+  font-weight: 500;
   line-height: 16px;
   color: #a1a1aa;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  text-overflow: ellipsis;
+}
+.analytics-console .ssl-row-pk b { font-weight: 700; color: #e4e4e7; }
+.analytics-console .ssl-row-t {
+  position: relative; /* holds the hidden comma, so it never widens the page */
+  grid-column: 1 / -1;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #fff;
+  overflow-wrap: anywhere;
 }
 .analytics-console .ssl-row-g {
   display: flex;
   grid-column: 1 / -1;
   align-items: center;
-  gap: 5px;
+  gap: 8px;
   min-width: 0;
-  min-height: 16px;
-  margin-top: 3px;
-  font-size: 12px;
-  line-height: 16px;
-  color: rgb(142 142 152);
 }
-.analytics-console .ssl-row-g [data-stream-games] { gap: 5px; }
 /* the Live / Partial badge keeps one line at the row's end; the game names give way first */
 .analytics-console .ssl-row-g > span:not([data-stream-games]) {
   flex: none;
   margin-left: auto;
-  padding: 0 5px;
-  line-height: 16px;
   white-space: nowrap;
-}
-.analytics-console .ssl-row-g [data-stream-games-names] { color: rgb(142 142 152); }
-.analytics-console .ssl-row-g img,
-.analytics-console .ssl-row-g [data-stream-games] [aria-hidden='true'] > span { border-radius: 2px; }
-.analytics-console .ssl-row-pkb {
-  display: block;
-  grid-column: 1 / -1;
-  height: 2px;
-  margin-top: 6px;
-  overflow: hidden;
-  border-radius: 1px;
-  background: rgb(255 255 255 / 0.06);
-}
-.analytics-console .ssl-row-pkb > i {
-  display: block;
-  height: 100%;
-  background: rgb(103 232 249 / 0.9);
-  opacity: 0.55;
 }
 .analytics-console .ssl-row-note {
   grid-column: 1 / -1;
-  margin-top: 6px;
   font-size: 12px;
   font-weight: 600;
   line-height: 16px;
   color: rgb(253 230 138 / 0.8);
 }
 
-/* ---------- Moments: what orders the cards ---------- */
-.analytics-console .ssr-reel-note.ssl-order-note {
+/* ---------- Top rated: viewers' answers, best share first (TopRatedMoments.tsx) ---------- */
+.analytics-console .ssl-rt ol { margin: 0; padding: 0; list-style: none; }
+.analytics-console .ssl-rt li + li { border-top: 1px solid rgb(255 255 255 / 0.05); }
+.sc-analytics-console .analytics-console .ssl-rt-r {
+  display: grid;
+  grid-template-columns: 16px 28px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 12px;
+  border: 0;
+  background: none;
   font-size: 12px;
+  font-weight: 500;
   line-height: 16px;
+  letter-spacing: 0;
+  text-align: left;
+  text-transform: none;
+  color: #a1a1aa;
 }
+.sc-analytics-console .analytics-console .ssl-rt-r:hover { background: rgb(255 255 255 / 0.05); }
+.sc-analytics-console .analytics-console .ssl-rt-r[aria-pressed='true'] { background: rgb(94 234 212 / 0.07); box-shadow: inset 2px 0 0 #5eead4; }
+.sc-analytics-console .analytics-console .ssl-rt-r:focus-visible { outline: 2px solid #99f6e4; outline-offset: -2px; }
+.ssl-rt-n, .ssl-rt-v { font-variant-numeric: tabular-nums; text-align: right; }
+.ssl-rt-p { display: grid; place-items: center; width: 28px; height: 28px; }
+.ssl-rt-p img { max-width: 28px; max-height: 28px; object-fit: contain; }
+.ssl-rt-m, .ssl-rt-v { display: grid; min-width: 0; }
+.ssl-rt-m > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ssl-rt-m b, .ssl-rt-v b { font-size: 14px; font-weight: 700; line-height: 18px; color: #fff; }
+.ssl-rt-0, .ssl-rt-f { margin: 0; padding: 16px 12px; font-size: 12px; line-height: 16px; color: #a1a1aa; }
+.ssl-rt-f { border-top: 1px solid rgb(255 255 255 / 0.05); padding-block: 12px; }
+
+/* ---------- the plot's lane names stay over the selected minute's line ---------- */
+.analytics-console[data-session-layout='v2'] .spc-lcap { z-index: 1; }
 
 /* ---------- call 35: the 12 px floor and 4.5:1 on the layout's own parts ---------- */
 /* the stat labels on a phone (sp-session-page.css sets 11px for the shipped row) */
@@ -156,8 +211,8 @@
 }
 /* call 42: parts this layout shares with the shipped page, 11 px there (sp-session-rows.css), 12 px here only: the
    reel's rank badge and note, the Live now caption, and the letter that stands in for a missing emote picture */
-.analytics-console[data-session-layout='v2'] :is(.ssr-rc .ssr-rk, .ssr-reel-note, .ssr-live-cap, .ssr-tok-ini) { font-size: 12px; }
-.analytics-console[data-session-layout='v2'] :is(.ssr-reel-note, .ssr-live-cap) { line-height: 16px; }
+.analytics-console[data-session-layout='v2'] :is(.ssr-rc .ssr-rk, .ssr-reel-note, .ssr-tok-ini) { font-size: 12px; }
+.analytics-console[data-session-layout='v2'] .ssr-reel-note { line-height: 16px; }
 /* the minute table's spent pager button ("Later minutes" on the newest page): half opacity on #d4d4d8 read 3.9:1 on
    the page's #050507; a solid grey reads 6.3:1 and still looks spent beside the live one */
 .analytics-console .ssc-md-pg.ssl-pg button:disabled {

@@ -81,10 +81,10 @@ function reply(over: Partial<PortalStreamMinutesResponse> = {}): PortalStreamMin
 }
 
 describe('Channels: the C1 columns and chips (real products board, 29 Nov)', () => {
-  it('puts Emotes/min right after Chat/min, then Activity change, each a sort button, and vs avg as it was', () => {
+  it('puts Emotes/min right after Chat/min, then Activity change, each a sort button, and vs usual last', () => {
     render(table())
     const heads = screen.getAllByRole('columnheader').map((th) => th.textContent)
-    expect(heads).toEqual(['Channel', 'Game', 'Viewers', 'Chat/min', 'Emotes/min', 'Activity change', 'vs avg(the channel’s own average)'])
+    expect(heads).toEqual(['Channel', 'Game', 'Viewers', 'Chat/min', 'Emotes/min', 'Activity change', 'vs usual(the channel’s own average)'])
     expect(screen.getByRole('button', { name: 'Emotes/min' })).toBeTruthy()
     // Activity change says what it covers to a screen reader and on hover, not "Last 5 min"
     const trend = screen.getByRole('button', { name: 'Activity change' })
@@ -208,7 +208,8 @@ describe('Channels: the arrow opens a stream’s last 30 minutes (C1)', () => {
     expect(fetchMinutes).toHaveBeenCalledTimes(1)
     expect(fetchMinutes).toHaveBeenCalledWith(live.find((c) => c.login === 'xqc')!.streamId)
     expect(region.textContent).toContain('Viewers 40,290, up 1% on 29 minutes')
-    expect(region.textContent).toContain('Chat 229/min and emotes 79/min')
+    // the row above is a 5-minute average, so this names its own minute
+    expect(region.textContent).toContain('Latest minute: chat 229/min, emotes 79/min')
     // the open row sits right under its channel and its lines are drawn (one gap: two runs on each line)
     expect(rowOf('xqc').nextElementSibling!.className).toBe('hv5-ch5-otr')
     expect(rowOf('xqc').nextElementSibling!.querySelector('td')!.colSpan).toBe(7)
@@ -226,8 +227,38 @@ describe('Channels: the arrow opens a stream’s last 30 minutes (C1)', () => {
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('max-width: 719px'), media: q, addEventListener() {}, removeEventListener() {} }))
     render(table())
     fireEvent.click(arrowOf('xqc'))
-    // Channel, Viewers, Chat/min and vs avg: Game, Emotes/min and Activity change are hidden there
+    // Channel, Viewers, Chat/min and vs usual: Game, Emotes/min and Activity change are hidden there
     expect(rowOf('xqc').nextElementSibling!.querySelector('td')!.colSpan).toBe(4)
+  })
+
+  it('spans one column fewer in a narrow window, where the game rides under the name', () => {
+    fetchMinutes.mockResolvedValue(reply())
+    const at = (width: number) => vi.stubGlobal('matchMedia', (q: string) => ({ matches: width <= Number(/max-width: (\d+)px/.exec(q)?.[1] ?? 0), media: q, addEventListener() {}, removeEventListener() {} }))
+    for (const [width, columns] of [[1440, 7], [860, 7], [859, 6], [720, 6], [719, 4], [375, 4], [374, 3], [320, 3]] as const) {
+      at(width)
+      render(table())
+      fireEvent.click(arrowOf('xqc'))
+      expect(rowOf('xqc').nextElementSibling!.querySelector('td')!.colSpan, `${width} px`).toBe(columns)
+      cleanup()
+    }
+  })
+
+  it('leaves Emotes/min out while no channel has a count, and keeps it while one does', () => {
+    const heads = () => screen.getAllByRole('columnheader').map((th) => th.textContent)
+    const none = live.map((c) => ({ ...c, emotesPerMin: undefined, screenerV1: undefined }))
+    const of = (rows: typeof live) => (
+      <MemoryRouter>
+        <HubV5Channels live={rows} poolSize={500} nowMs={Date.parse(hub.generatedAt)} game={null} onClearGame={() => {}} windowKey="24h" />
+      </MemoryRouter>
+    )
+    fetchMinutes.mockResolvedValue(reply())
+    const view = render(of(none))
+    expect(document.querySelector('table.hv5-ch5')!.classList.contains('no-emotes')).toBe(true)
+    fireEvent.click(arrowOf('xqc'))
+    expect(rowOf('xqc').nextElementSibling!.querySelector('td')!.colSpan).toBe(6)
+    view.rerender(of(live))
+    expect(document.querySelector('table.hv5-ch5')!.classList.contains('no-emotes')).toBe(false)
+    expect(heads()).toContain('Emotes/min')
   })
 
   it('stays under its channel through a sort', async () => {

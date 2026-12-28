@@ -275,7 +275,7 @@ export class SupporterAccountCoordinator {
   }
 
   /** Worker-only operation: serialize the complete request with rotation and disconnect. */
-  withCredential<T extends { status: number }>(operation: (token: string) => Promise<T>, accountId?: string, discardStale?: (result: T) => Promise<void>): Promise<T> {
+  withCredential<T extends { status: number }>(operation: (token: string, isCurrent?: () => boolean) => Promise<T>, accountId?: string, discardStale?: (result: T) => Promise<void>): Promise<T> {
     const generation = this.generation
     const task = this.queue.then(async () => {
       const account = await this.perform('status', generation)
@@ -286,7 +286,7 @@ export class SupporterAccountCoordinator {
       if (accountId !== undefined && account.accountId !== accountId) throw new Error('account_identity_changed')
       const credentials = linked(await this.ports.read())
       if (!credentials || credentials.accountId !== account.accountId || generation !== this.generation) throw new Error('account_identity_changed')
-      const result = await operation(credentials.token)
+      const result = await operation(credentials.token, () => generation === this.generation)
       if (generation !== this.generation) { await discardStale?.(result).catch(() => undefined); throw new Error('account_identity_changed') }
       if (result.status === 401) {
         await this.rejected(credentials.accountId)

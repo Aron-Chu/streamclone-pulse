@@ -72,12 +72,12 @@ describe('Most used marks too little history with a plain "—" (P5)', () => {
     const steady = row('Steady')!.querySelector<HTMLElement>('.hv5-chg')!
     expect(steady.textContent).toMatch(/%$/)
     expect(steady.hasAttribute('data-unk')).toBe(false)
-    expect(note()).toMatch(/% = share of what was counted\. —: too little history to compare\.$/)
+    expect(note()).toBe('—: too little history to compare.')
   })
 
-  it('leaves the note as it was when no row shows "—"', () => {
+  it('says nothing under the list when no row shows "—"', () => {
     renderMap(false)
     expect(document.querySelector('.hv5-chg[data-unk]')).toBeNull()
-    expect(note()).toMatch(/% = share of what was counted\.$/)
+    expect(note()).toBe('')
   })
 })

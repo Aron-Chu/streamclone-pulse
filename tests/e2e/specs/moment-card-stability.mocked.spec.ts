@@ -195,7 +195,25 @@ test('nothing shows above Top Moments until a pick; later picks swap the card in
   }
 })
 
-test('live: the card opens to one height for moments with no, one or three top emotes', async ({ extension, prepare }) => {
+/**
+ * A picture that loads, one that is blocked, and one whose host comes back
+ * after the first tries all leave the same card: only the pictures differ.
+ */
+const EMOTE_HOST = /^https:\/\/static-cdn\.jtvnw\.net\/emoticons\//
+const PICTURES = ['loaded', 'blocked', 'recovering'] as const
+async function routeEmotePictures(context: BrowserContext, mode: (typeof PICTURES)[number]) {
+  let blocked = mode !== 'loaded'
+  await context.route(EMOTE_HOST, route => (blocked ? route.abort() : route.fulfill({ contentType: 'image/png', body: PIXEL })))
+  return { recover: () => { blocked = false } }
+}
+/** The card's emote pictures that drew, and those that ended as the name's letters. */
+const emotePictures = async (card: Locator) => ({
+  drawn: await card.locator('[data-moment-inspector-emote-row] img.pulse-emote-img').evaluateAll(images => images.filter(image => (image as HTMLImageElement).naturalWidth > 0).length),
+  letters: await card.locator('[data-moment-inspector-emote-row] .pulse-emote-hover-wrap > .pulse-emote-fallback').count(),
+})
+
+for (const mode of PICTURES) for (const art of ['game art', 'no game art'] as const)
+test(`live: the card opens to one height for moments with no, one or three top emotes (emote pictures ${mode}, ${art})`, async ({ extension, prepare }) => {
   await prepare({ scenario: 'live-ready', twitchKind: 'live', storage: SIDEBAR })
   const live = JSON.parse(readFileSync(new URL('../fixtures/api/pulse-live-ready.json', import.meta.url), 'utf8'))
   const [three] = live.peaks
@@ -207,9 +225,10 @@ test('live: the card opens to one height for moments with no, one or three top e
     { ...three, offsetSeconds: 3420, score: 80, topEmotes: three.topEmotes.slice(0, 1) },
     three,
   ]
-  // A game Twitch has box art of, as a real stream's has: every card opens on
-  // the same art top, whatever its emotes.
-  const games = live.games.map((game: { gameName: string }) => (game.gameName === 'League of Legends' ? { ...game, categoryId: '21779' } : game))
+  // With box art every card opens on the same art. Without it a card opens on
+  // its top emote, or on the plain stand-in when that is missing or blocked.
+  const games = art === 'no game art' ? live.games : live.games.map((game: { gameName: string }) => (game.gameName === 'League of Legends' ? { ...game, categoryId: '21779' } : game))
+  const pictures = await routeEmotePictures(extension.context, mode)
   await extension.context.route('https://static-cdn.jtvnw.net/ttv-boxart/**', route => route.fulfill({ contentType: 'image/png', body: PIXEL }))
   await extension.context.route('https://api.streampulse.stream/v1/extension/pulse/channels/fixturechan*', async route => {
     if (new URL(route.request().url()).pathname.endsWith('/fixturechan')) {
@@ -229,14 +248,30 @@ test('live: the card opens to one height for moments with no, one or three top e
   }))
   const before = await layout()
 
-  for (const [index, emotes] of [[1, 3], [2, 1], [0, 0], [1, 3]] as const) {
-    await rows.nth(index).click()
-    await expect(card.locator('[data-moment-inspector-emote-row]')).toHaveCount(emotes)
+  const expectSameLayout = async () => {
     const after = await layout()
     after.forEach((now, item) => {
       expect(Math.abs(now.y - before[item].y)).toBeLessThanOrEqual(1)
       expect(Math.abs(now.height - before[item].height)).toBeLessThanOrEqual(1)
     })
+  }
+
+  for (const [index, emotes] of [[1, 3], [2, 1], [0, 0], [1, 3]] as const) {
+    await rows.nth(index).click()
+    await expect(card.locator('[data-moment-inspector-emote-row]')).toHaveCount(emotes)
+    // At once, and again when every picture has drawn or given up.
+    await expectSameLayout()
+    await expect.poll(() => emotePictures(card)).toEqual(mode === 'loaded' ? { drawn: emotes, letters: 0 } : { drawn: 0, letters: emotes })
+    await expectSameLayout()
+  }
+  if (mode !== 'recovering') return
+  // The host answers again: the next picks draw their emotes in the same place.
+  pictures.recover()
+  for (const [index, emotes] of [[2, 1], [0, 0], [1, 3]] as const) {
+    await rows.nth(index).click()
+    await expect(card.locator('[data-moment-inspector-emote-row]')).toHaveCount(emotes)
+    await expect.poll(() => emotePictures(card)).toEqual({ drawn: emotes, letters: 0 })
+    await expectSameLayout()
   }
 })
 
@@ -246,12 +281,15 @@ test('live: the card opens to one height for moments with no, one or three top e
  * again and Escape each close it the same way, and focus stays on the row.
  */
 for (const surface of [
-  { name: 'VOD recap', scenario: 'vod-ready', twitchKind: 'vod', row: 1, height: 900 },
-  { name: 'live', scenario: 'live-ready', twitchKind: 'live', row: 0, height: 1000 },
+  { name: 'VOD recap', scenario: 'vod-ready', twitchKind: 'vod', row: 1, height: 900, pictures: 'loaded' },
+  { name: 'VOD recap, pictures blocked', scenario: 'vod-ready', twitchKind: 'vod', row: 1, height: 900, pictures: 'blocked' },
+  { name: 'live', scenario: 'live-ready', twitchKind: 'live', row: 0, height: 1000, pictures: 'loaded' },
+  { name: 'live, pictures blocked', scenario: 'live-ready', twitchKind: 'live', row: 0, height: 1000, pictures: 'blocked' },
 ] as const) {
   for (const at of [0.5, 0.85]) {
     test(`a Top Moments pick opens the card above the list and leaves the row under the pointer (${surface.name}, row at ${at})`, async ({ extension, prepare }) => {
       await prepare({ scenario: surface.scenario, twitchKind: surface.twitchKind, storage: SIDEBAR })
+      await routeEmotePictures(extension.context, surface.pictures)
       if (surface.twitchKind === 'vod') await routeLongRecap(extension.context)
       const page = extension.page
       const { root, body, rows, card, anyCard } = await openPanel(page, surface.height)

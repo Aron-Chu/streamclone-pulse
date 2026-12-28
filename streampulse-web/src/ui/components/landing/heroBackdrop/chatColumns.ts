@@ -78,7 +78,13 @@ function slideUp(col: Column, by: number) {
   col.slide = col.inner.animate(frames, { duration: ms, easing: 'linear' })
 }
 
-export function mountChatColumns(host: HTMLElement, stage: HTMLElement, sources: readonly ChatSource[], reduced: boolean): Part {
+export function mountChatColumns(
+  host: HTMLElement,
+  stage: HTMLElement,
+  sources: readonly ChatSource[],
+  reduced: boolean,
+  pausedLabel = 'Paused while you read',
+): Part {
   host.replaceChildren()
   const cols: Column[] = (['left', 'right'] as const).map((side) => {
     const el = document.createElement('div')
@@ -88,7 +94,7 @@ export function mountChatColumns(host: HTMLElement, stage: HTMLElement, sources:
     el.appendChild(inner)
     const pill = document.createElement('div')
     pill.className = 'sl-chatbg__paused'
-    pill.textContent = 'Paused while you read'
+    pill.textContent = pausedLabel
     el.appendChild(pill)
     host.appendChild(el)
     return { el, inner, left: side === 'left', lines: [], off: 0, offAt: 0, slide: null, ys: [], ms: 0, wait: 0, paused: false }

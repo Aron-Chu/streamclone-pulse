@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { installHubUxMock } from './helpers/hubUxMock'
+import { switchOn } from './helpers/momentWatchMock'
 
 // The hub activity chart on the shared SpChart core (d3 design): hover only
 // drives the Now/hover readout, a bar click selects that bar on the plot (the
@@ -69,6 +70,7 @@ for (const width of [1440, 1535, 1536, 1920]) {
   // sticky column on the right (L1, 11-16), under Top moments today and beside the chart (A, 11-28)
   const column = width >= 1536
   test(`Picking up now sits ${column ? 'in the right column' : 'under the chart'}, keeping the canvas width at ${width}px`, async ({ page }) => {
+    test.skip(switchOn('VITE_PUBLIC_HUB_WIRE'), 'the live wire holds this list; analytics-hub-v5-wire.hub-v5.spec.ts covers its place')
     await page.setViewportSize({ width, height: 1000 })
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await installHubUxMock(page)
@@ -125,12 +127,12 @@ for (const zoom of [.8, 1, 1.25, 1.5, 2]) {
     await expect(page.getByRole('button', { name: 'Zoom graph', exact: true })).toHaveCount(0)
     await controls.getByRole('button', { name: 'Zoom in', exact: true }).click()
     await expect(navigator).not.toHaveAttribute('data-hub-chart-navigator-window', initial!)
-    await expect(navigator.getByRole('status')).toContainText(/\b\d+ of 240 6-min buckets/)
+    await expect(navigator.getByRole('status')).toContainText(/\b\d+ of 240 6-minute intervals/)
     await expect(navigator.getByRole('status')).not.toContainText('240 of 240')
     const reset = controls.getByRole('button', { name: 'Reset zoom', exact: true })
     await reset.click()
     await expect(navigator).toHaveAttribute('data-hub-chart-navigator-window', initial!)
-    await expect(navigator.getByRole('status')).toContainText('240 of 240 6-min buckets')
+    await expect(navigator.getByRole('status')).toContainText('240 of 240 6-minute intervals')
     await expect(reset).toHaveAttribute('aria-disabled', 'true')
     await expect(plot).toHaveAttribute('data-selection', '')
     await controls.getByRole('button', { name: 'Zoom in', exact: true }).click()
@@ -150,14 +152,14 @@ test('explicit zoom reset keeps the selected bar and the Full label', async ({ p
   await expect(plot).toHaveAttribute('data-selection', '')
   const navigator = page.locator('[data-hub-chart-navigator]')
   const label = navigator.locator('.hx-chart-navigator__readout strong')
-  await expect(label).toHaveText('Full 24 h')
+  await expect(label).toHaveText('Last 24 hours')
   const fullWindow = await navigator.getAttribute('data-hub-chart-navigator-window')
   await navigator.getByRole('button', { name: 'Zoom in' }).click()
   await expect(navigator).not.toHaveAttribute('data-hub-chart-navigator-window', fullWindow!)
-  await expect(label).not.toHaveText('Full 24 h')
+  await expect(label).not.toHaveText('Last 24 hours')
   await navigator.getByRole('button', { name: 'Reset zoom' }).click()
   await expect(navigator).toHaveAttribute('data-hub-chart-navigator-window', fullWindow!)
-  await expect(label).toHaveText('Full 24 h')
+  await expect(label).toHaveText('Last 24 hours')
   await expect(plot).toHaveAttribute('data-selection', '')
 })
 

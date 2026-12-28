@@ -52,6 +52,14 @@
 /* Copy link, copied: the check in teal (the lock's colour), the words in the bright text */
 [data-session-layout="v2"] .bkc--c2 .c2-act .ssl-copy[data-copy-state] { color: var(--sp-text-1); }
 [data-session-layout="v2"] .bkc--c2 .c2-act .ssl-copy[data-copy-state="copied"] svg { color: var(--sp-accent); }
+/* the clipboard was refused: the link itself on a line of its own, ready to select */
+[data-session-layout="v2"] .bkc--c2 .ssl-copy-f { flex: 1 0 100%; order: 9; grid-column: 1 / -1; grid-row: 2; display: grid; gap: 4px; min-width: 0; margin-top: 6px; }
+[data-session-layout="v2"] .bkc--c2 .ssl-copy-f label { font-size: 12px; line-height: 16px; color: var(--sp-text-2); }
+[data-session-layout="v2"] .bkc--c2 .ssl-copy-f input {
+  width: 100%; min-width: 0; height: 44px; padding: 0 10px; border: 1px solid rgb(255 255 255 / .42); border-radius: 6px;
+  background: #0b0b0f; color: var(--sp-text-1); font: inherit; font-size: 13px;
+}
+[data-session-layout="v2"] .bkc--c2 .ssl-copy-f input:focus-visible { outline: 2px solid var(--sp-focus); outline-offset: 2px; }
 /* Save: "View saved moments" waits until this minute is saved, then reads "· View" beside Saved ("Saved · View");
    its name stays "View saved moments" (the drawn word has empty alt text) */
 [data-session-layout="v2"] .bkc--c2 .c2-act .broadcast-save > a[href*="view=saved"] { display: none; }
@@ -81,7 +89,11 @@
   background: linear-gradient(var(--sp-glass-top), var(--sp-glass));
   box-shadow: inset 0 1px 0 var(--sp-glass-hi), inset 0 0 0 1px var(--sp-glass-line);
 }
-[data-session-layout="v2"] .bkc--c2 .c2-gap { display: flex; align-items: center; gap: 12px; padding-bottom: 14px; }
+[data-session-layout="v2"] .bkc--c2 .c2-gap { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding-bottom: 14px; }
+[data-session-layout="v2"] .bkc--c2 .c2-gap .bkc-gt { flex: 1 1 0; min-width: 0; }
+/* where to go from a minute with no data: the nearest one that has some, and that same minute on Twitch */
+[data-session-layout="v2"] .bkc--c2 .c2-gapa { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; min-width: 0; }
+[data-session-layout="v2"] .bkc--c2 .c2-gapa .bkc-vod { min-height: 44px; font-size: 13px; line-height: 16px; color: var(--sp-text-2); }
 
 /* the band: three figures | a hairline | the top three emotes, label over value, on one row */
 [data-session-layout="v2"] .bkc--c2 .c2-band {
@@ -111,7 +123,8 @@
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 [data-session-layout="v2"] .bkc--c2 .c2-ec { overflow: hidden; text-overflow: ellipsis; }
-[data-session-layout="v2"] .bkc--c2 .c2-ec small { margin-left: 1px; font-size: 12px; font-weight: 500; color: var(--sp-text-3); }
+/* The list and the figures beside it are all a minute, and the unit cut the counts off beside the chart. */
+[data-session-layout="v2"] .bkc--c2 .c2-ec small { display: none; }
 /* no names for this minute: one plain line in their place (never another minute's emotes) */
 [data-session-layout="v2"] .bkc--c2 .c2-noemo {
   display: flex; align-items: center; min-height: 42px; margin: 0; padding: 0 10px;

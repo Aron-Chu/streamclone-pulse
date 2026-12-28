@@ -1,6 +1,9 @@
 /** Build-only, reviewed aggregate snapshots. No network, chat text or scoring engine. */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, relative } from 'node:path'
+import { differingFacts, distinctFacts, MIN_DISTINCT_FACTS, usualFacts, USUAL_MIN_STREAMS, USUAL_ZONES } from './usual-times.mjs'
+import { filesUnder, isDocument, ownPicture } from './data-pages.mjs'
+import { renderUsualSummary, usualMetadata, usualStructuredData } from './usual-page.mjs'
 
 export const SITE_ORIGIN = 'https://streampulse.stream'
 export const FALLBACK_PATH = '/analytics-fallback'
@@ -13,13 +16,15 @@ const AVATAR_URL = /^https:\/\/static-cdn\.jtvnw\.net\/jtv_user_pictures\/[A-Za-
 // The hero shows the picture at 48 CSS px (144 device px at 3x): Twitch's 150x150 rendition is enough, and a
 // 300x300 PNG is 3-5x its bytes (Kai Cenat 155 KB vs 50 KB). Same rule as src/lib/twitchProfileImage.ts.
 const AVATAR_RENDITION = /^(https:\/\/static-cdn\.jtvnw\.net\/[^?#]*-profile_image-)(\d{2,4})x\2(\.(?:png|jpe?g|webp))$/i
-function heroAvatarUrl(url) {
+export function heroAvatarUrl(url) {
   const match = AVATAR_RENDITION.exec(url)
   return match && Number(match[2]) > 150 ? `${match[1]}150x150${match[3]}` : url
 }
 const EMOTE_PROVIDERS = new Set(['twitch', 'seventv', 'ffz', 'bttv'])
-const PROVIDER_LABELS = { twitch: 'Twitch', seventv: '7TV', ffz: 'FFZ', bttv: 'BTTV' }
-const PAGE_KEYS = ['kind', 'login', 'streamId', 'displayName', 'avatarUrl', 'game', 'title', 'description', 'summary', 'startedAt', 'durationSeconds', 'nonMissingRollupMinutes', 'coverage', 'moments', 'topEmotes', 'review', 'replay', 'channelSample', 'broadcastStats']
+export const PROVIDER_LABELS = { twitch: 'Twitch', seventv: '7TV', ffz: 'FFZ', bttv: 'BTTV' }
+/** Every page is checked by a person, so the list stays as long as one person can keep checked. */
+export const MAX_PAGES = 60
+const PAGE_KEYS = ['kind', 'login', 'streamId', 'displayName', 'avatarUrl', 'game', 'title', 'description', 'summary', 'startedAt', 'durationSeconds', 'nonMissingRollupMinutes', 'coverage', 'moments', 'topEmotes', 'review', 'replay', 'channelSample', 'broadcastStats', 'usual']
 
 function fail(message) { throw new Error(`Recap pilot: ${message}`) }
 function record(value, label, keys) {
@@ -41,12 +46,71 @@ function date(value, label) {
 }
 
 /**
+ * `usual`: the last four weeks' ended streams, from which the page says when a channel usually goes live
+ * (scripts/usual-times.mjs). Every sentence on the page is worked out from these totals, never typed in.
+ */
+function validateUsual(page, label, now) {
+  const usual = page.usual
+  record(usual, `${label}.usual`, ['streams', 'emotes', 'emotesUnsettled', 'emotesPartial', 'timeZone', 'madeUp'])
+  if (page.kind !== 'channel' || !page.channelSample) fail(`${label}: usual needs a channel page with its last stream in channelSample`)
+  if (!Array.isArray(usual.streams) || usual.streams.length > 80) fail(`${label}.usual.streams must be a list of at most 80 streams`)
+  const ids = new Set()
+  for (const stream of usual.streams) {
+    record(stream, `${label}.usual.stream`, ['streamId', 'startedAt', 'durationSeconds', 'measuredMinutes', 'messages', 'averageViewers', 'hourlyRates'])
+    if (typeof stream.streamId !== 'string' || !ID.test(stream.streamId) || ids.has(stream.streamId)) fail(`${label}: invalid or repeated usual streamId`)
+    ids.add(stream.streamId)
+    date(stream.startedAt, 'usual.startedAt')
+    for (const key of ['durationSeconds', 'measuredMinutes', 'messages']) integer(stream[key], `usual.${key}`)
+    if (stream.averageViewers !== undefined) integer(stream.averageViewers, 'usual.averageViewers')
+    if (stream.measuredMinutes > Math.ceil(stream.durationSeconds / 60)) fail(`${label}: usual measured minutes exceed the stream`)
+    if (!Array.isArray(stream.hourlyRates) || stream.hourlyRates.length > Math.ceil(stream.durationSeconds / 3600)) fail(`${label}: usual.hourlyRates runs past the stream`)
+    for (const rate of stream.hourlyRates) integer(rate, 'usual.hourlyRates')
+    if (Date.parse(stream.startedAt) + stream.durationSeconds * 1000 > Date.parse(page.review.reviewedAt)) fail(`${label}: a usual stream had not ended at its review`)
+  }
+  if (!Array.isArray(usual.emotes) || usual.emotes.length < 1 || usual.emotes.length > 5) fail(`${label}.usual.emotes must have 1-5 emotes`)
+  for (const emote of usual.emotes) {
+    record(emote, `${label}.usual.emote`, ['code', 'count', 'services', 'imageUrl'])
+    text(emote.code, 'usual emote code', 100)
+    integer(emote.count, 'usual emote count')
+    // One name can come from several services. Each says how much of the count is its own, and the parts are the whole.
+    if (!Array.isArray(emote.services) || !emote.services.length) fail(`${label}: ${emote.code} needs the services its count comes from`)
+    for (const service of emote.services) {
+      record(service, `${label}.usual.emote.service`, ['provider', 'count'])
+      integer(service.count, 'usual emote service count')
+      if (!service.count) fail(`${label}: ${emote.code} names a service that counted none of it`)
+      if (!EMOTE_PROVIDERS.has(service.provider)) fail(`${label}: unsupported usual emote provider ${service.provider}`)
+    }
+    if (new Set(emote.services.map(service => service.provider)).size !== emote.services.length) fail(`${label}: ${emote.code} names one service twice`)
+    if (emote.services.some((service, index) => index && service.count > emote.services[index - 1].count)) fail(`${label}: ${emote.code}'s services must run from most to least`)
+    if (emote.services.reduce((sum, service) => sum + service.count, 0) !== emote.count) fail(`${label}: ${emote.code}'s services do not add up to its count`)
+    if (emote.imageUrl !== undefined && !emote.services.some(service => ownPicture(service.provider, emote.imageUrl))) fail(`${label}: usual emote imageUrl must be the service's own picture`)
+  }
+  const named = usual.emotes.map(emote => emote.code.toLowerCase())
+  if (usual.emotesUnsettled !== undefined) {
+    // Names that could belong in the list, but whose saved counts can't be trusted. Nothing may then claim to be the most used.
+    if (!Array.isArray(usual.emotesUnsettled) || usual.emotesUnsettled.length < 1 || usual.emotesUnsettled.length > 10) fail(`${label}.usual.emotesUnsettled must name 1-10 emotes`)
+    for (const code of usual.emotesUnsettled) named.push(text(code, 'uncounted emote code', 100).toLowerCase())
+    for (const key of ['title', 'description', 'summary']) if (/\bmost[- ]used emote|\b(?:used|counted) most\b/i.test(page[key] ?? '')) fail(`${label}.${key}: can't name a most used emote while some have no count`)
+  }
+  if (new Set(named).size !== named.length) fail(`${label}: a usual emote is named twice`)
+  if (typeof usual.emotesPartial !== 'boolean') fail(`${label}.usual.emotesPartial must say whether the emote counts are partial`)
+  if (usual.timeZone !== undefined && !Object.hasOwn(USUAL_ZONES, usual.timeZone)) fail(`${label}: unsupported usual.timeZone`)
+  if (usual.madeUp !== undefined && usual.madeUp !== true) fail(`${label}: usual.madeUp marks a demo page`)
+  const facts = usualFacts(usual.streams, { now, timeZone: usual.timeZone })
+  if (!facts) fail(`${label}: usual needs ${USUAL_MIN_STREAMS} ended streams in 28 days with 90% of their minutes measured`)
+  if (facts.last.streamId !== page.channelSample.streamId || facts.last.messages !== page.channelSample.messages) fail(`${label}: channelSample must be the newest usual stream`)
+  return { ...usual, facts }
+}
+
+/**
  * The draft gate: 60 stream minutes or 30 measured ones, honest coverage, and the stream's own top 3 moments.
  * Once a review window ends, the page stays published as a dated archive (owner decision 2026-12-04).
+ * `localOnlyFrom`: pages at this index and after come from a local demo manifest (RECAP_PILOT_LOCAL_EXTRA). They
+ * need no approval, pass every other rule, and are marked localOnly: noindex, out of the sitemap and the lists.
  */
-export function validatePilot(input, { now = new Date() } = {}) {
+export function validatePilot(input, { now = new Date(), localOnlyFrom = Infinity } = {}) {
   record(input, 'manifest', ['schemaVersion', 'pages'])
-  if (input.schemaVersion !== 1 || !Array.isArray(input.pages) || input.pages.length > 20) fail('expected schemaVersion 1 and at most 20 pilot pages')
+  if (input.schemaVersion !== 1 || !Array.isArray(input.pages) || input.pages.length > MAX_PAGES) fail(`expected schemaVersion 1 and at most ${MAX_PAGES} pilot pages`)
   const paths = new Set()
   const summaries = new Set()
   const titles = new Set()
@@ -164,7 +228,8 @@ export function validatePilot(input, { now = new Date() } = {}) {
       fail(`${label}: channelSample.totalEmoteUses is smaller than listed topEmotes sum`)
     }
     record(page.review, `${label}.review`, ['approved', 'reviewedAt', 'expiresAt', 'sourceUrl', 'notes'])
-    if (page.review.approved !== true) fail(`${label}: manual review is required`)
+    const localOnly = index >= localOnlyFrom
+    if (page.review.approved !== true && !localOnly) fail(`${label}: manual review is required`)
     date(page.review.reviewedAt, 'reviewedAt')
     date(page.review.expiresAt, 'review expiresAt')
     if (Date.parse(page.review.expiresAt) <= Date.parse(page.review.reviewedAt)) fail(`${label}: review ends before it starts`)
@@ -193,32 +258,80 @@ export function validatePilot(input, { now = new Date() } = {}) {
     // archived snapshot. Only its live links go: the replay actions and the timeline link.
     const archived = Date.parse(page.review.expiresAt) <= now.getTime()
     const replay = !archived && page.replay?.state === 'available' && Date.parse(page.replay.expiresAt) > now.getTime() ? page.replay : null
-    return { ...page, path, replay, archived }
+    const usual = page.usual === undefined ? undefined : validateUsual(page, label, now)
+    const result = { ...page, path, replay, archived, ...(usual ? { usual } : {}), ...(localOnly ? { localOnly: true } : {}) }
+    return usual ? { ...result, ...usualMetadata(result) } : result
+  })
+  // Pages with swapped numbers are not worth a search result: each must differ from every other one.
+  const usualPages = pages.filter(page => page.usual)
+  usualPages.forEach((page, index) => {
+    for (const other of usualPages.slice(index + 1)) {
+      const facts = [page, other].map(({ usual }) => distinctFacts(usual.facts, usual.emotes[0].code))
+      if (differingFacts(...facts) < MIN_DISTINCT_FACTS) fail(`${page.path} and ${other.path}: fewer than ${MIN_DISTINCT_FACTS} facts differ`)
+    }
   })
   return pages.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0)
 }
 
 export function readPilot(path, options) { return validatePilot(JSON.parse(readFileSync(path, 'utf8')), options) }
 
-export function preparePilot(root, { now = new Date(), build = false } = {}) {
-  const pages = readPilot(join(root, 'content', 'recap-pilot.json'), { now })
-  writeRuntimeManifests(root, pages)
+/** The environment variable that adds a local demo manifest's pages, marked localOnly (never set for a deploy). */
+export const LOCAL_EXTRA_ENV = 'RECAP_PILOT_LOCAL_EXTRA'
+export function loadPilot(root, { now = new Date(), localExtra = process.env[LOCAL_EXTRA_ENV] } = {}) {
+  const manifest = JSON.parse(readFileSync(join(root, 'content', 'recap-pilot.json'), 'utf8'))
+  if (!localExtra) return validatePilot(manifest, { now })
+  const extra = JSON.parse(readFileSync(localExtra, 'utf8'))
+  record(extra, 'local extra manifest', ['schemaVersion', 'pages'])
+  if (extra.schemaVersion !== 1 || !Array.isArray(extra.pages) || !Array.isArray(manifest.pages)) fail('local extra manifest: expected schemaVersion 1 and a pages list')
+  // A draft for an address that already has a reviewed page takes its place, so a rewrite can be read before it is approved.
+  const address = page => `${page?.login}/${page?.streamId ?? ''}`
+  const drafted = new Set(extra.pages.map(address))
+  const kept = manifest.pages.filter(page => !drafted.has(address(page)))
+  return validatePilot({ schemaVersion: 1, pages: [...kept, ...extra.pages] }, { now, localOnlyFrom: kept.length })
+}
+
+export function preparePilot(root, { now = new Date(), build = false, localExtra = process.env[LOCAL_EXTRA_ENV], emotePages = {} } = {}) {
+  const pages = loadPilot(root, { now, localExtra })
+  writeRuntimeManifests(root, pages, emotePages)
   if (build) writeFileSync(join(root, BUILD_TIME_FILE), `${now.toISOString()}\n`)
   return pages
 }
 
-export function readBuildPilot(root) {
+export function readBuildPilot(root, { localExtra = process.env[LOCAL_EXTRA_ENV] } = {}) {
   const timestamp = readFileSync(join(root, BUILD_TIME_FILE), 'utf8').trim()
   date(timestamp, 'build time')
-  return readPilot(join(root, 'content', 'recap-pilot.json'), { now: new Date(timestamp) })
+  return loadPilot(root, { now: new Date(timestamp), localExtra })
+}
+
+/** Why a production deploy must not run: the local demo switch is set, or the generated files carry a local page. */
+export function localOnlyDeployBlockers(webRoot, env = process.env) {
+  const blockers = env[LOCAL_EXTRA_ENV] ? [`${LOCAL_EXTRA_ENV} is set; local draft pages are for local demos only`] : []
+  const generated = join(webRoot, 'src', 'generated', 'recap-page-paths.json')
+  if (existsSync(generated)) {
+    const local = JSON.parse(readFileSync(generated, 'utf8')).filter(entry => entry?.localOnly === true).map(entry => entry.path)
+    if (local.length) blockers.push(`src/generated/recap-page-paths.json lists local draft pages: ${local.join(', ')}`)
+  }
+  // A document at an address nobody approved is a draft, whether or not it is marked as one.
+  const approved = approvedRecapFiles(webRoot)
+  const rendered = join(webRoot, 'dist', '_recap-pages')
+  const local = filesUnder(rendered).filter(file => isDocument(file) && (!approved.has(relative(join(webRoot, 'dist'), file).replaceAll('\\', '/')) || readFileSync(file, 'utf8').includes('data-local-candidate')))
+  if (local.length) blockers.push(`dist/_recap-pages holds ${local.length} unapproved page(s): ${local.slice(0, 5).map(file => relative(rendered, file).replaceAll('\\', '/')).join(', ')}. Delete dist and build again`)
+  return blockers
+}
+
+/** The document a page is written to, under dist. */
+export const recapFile = page => `_recap-pages/${page.login}${page.kind === 'stream' ? `/${page.streamId}` : ''}/index.html`
+function approvedRecapFiles(webRoot) {
+  const manifest = join(webRoot, 'content', 'recap-pilot.json')
+  return new Set(existsSync(manifest) ? JSON.parse(readFileSync(manifest, 'utf8')).pages.filter(page => page?.review?.approved === true).map(recapFile) : [])
 }
 
 export function metadataForPage(page) {
-  return { title: page.title, description: page.description, canonicalPath: page.path, robots: 'index,follow' }
+  return { title: page.title, description: page.description, canonicalPath: page.path, robots: page.localOnly ? 'noindex,nofollow' : 'index,follow' }
 }
 /** The page heading: the title without the brand suffix, which belongs in the tab title only. */
 export function recapHeading(page) {
-  return page.title.replace(/\s+[—–-]\s+StreamPulse$/, '')
+  return page.heading ?? page.title.replace(/\s+[—–-]\s+StreamPulse$/, '')
 }
 // Keep the index independent of editorial wording, including the order of peaks and totals.
 function chatTotals(page) {
@@ -243,7 +356,7 @@ function recapStrip(page) {
 }
 /** Newest first, for /recaps: what its rows, replay cards and busiest-minute bars show, all from the manifest. */
 export function recapIndex(pages) {
-  return [...pages].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt) || (a.path < b.path ? -1 : 1))
+  return pages.filter(page => !page.localOnly).sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt) || (a.path < b.path ? -1 : 1))
     .map(page => {
       // The stream's own top three, highest score first (ties keep the reviewed order).
       const moments = [...page.moments].sort((a, b) => b.score - a.score).slice(0, 3)
@@ -254,6 +367,7 @@ export function recapIndex(pages) {
         kind: page.kind, login: page.login, name: page.displayName,
         startedAt: page.startedAt, reviewedAt: page.review.reviewedAt, archived: page.archived,
         ...(page.game ? { game: page.game } : {}),
+        ...(page.usual ? { usual: true } : {}),
         coverage: page.coverage.state, measuredMinutes: page.nonMissingRollupMinutes,
         ...chatTotals(page),
         strip: recapStrip(page),
@@ -266,7 +380,7 @@ export function recapIndex(pages) {
       }
     })
 }
-export function writeRuntimeManifests(root, pages) {
+export function writeRuntimeManifests(root, pages, emotePages = {}) {
   const dir = join(root, 'src', 'generated')
   const channelDir = join(dir, 'reviewed-channel-stats')
   const json = value => `${JSON.stringify(value, null, 2)}\n`
@@ -274,9 +388,11 @@ export function writeRuntimeManifests(root, pages) {
   const list = json(recapIndex(pages))
   // One tiny JSON chunk per reviewed channel: loaded on demand during in-app navigation only.
   const channelFiles = pages.filter(page => page.channelSample)
-    .map(page => [join(channelDir, `${page.login}.json`), json({ path: page.path, html: renderRecapSummary(page, pages) })])
-  const paths = json(pages.map(page => ({ path: page.path, category: page.kind === 'channel' ? 'channel_summary' : 'stream_recap' })))
-  const metadata = json(Object.fromEntries(pages.map(page => [page.path, metadataForPage(page)])))
+    .map(page => [join(channelDir, `${page.login}.json`), json({ path: page.path, html: renderRecapSummary(page, pages, emotePages) })])
+  const paths = json(pages.map(page => ({ path: page.path, category: page.kind === 'channel' ? 'channel_summary' : 'stream_recap', ...(page.localOnly ? { localOnly: true } : {}) })))
+  // The app shows a reviewed summary only where `robots` says index. A local draft is shown too, so it says
+  // `draft` as well, and the page's own robots tag stays noindex (PageMetadata.tsx).
+  const metadata = json(Object.fromEntries(pages.map(page => [page.path, { ...metadataForPage(page), robots: 'index,follow', ...(page.localOnly ? { draft: true } : {}) }])))
   mkdirSync(channelDir, { recursive: true })
   // Remove legacy monolithic reviewed-channel-stats.json so it cannot re-enter the shared entry chunk.
   const legacyFile = join(dir, 'reviewed-channel-stats.json')
@@ -303,18 +419,18 @@ function plural(count, one, many) {
   return `${count.toLocaleString('en-US')} ${count === 1 ? one : many}`
 }
 /** What chat did in a moment's minute, in words ("679 chat messages and 862 emote uses"), or '' with no counts. */
-function momentCounts(moment) {
+export function momentCounts(moment) {
   return [
     moment.chatCount === undefined ? null : plural(moment.chatCount, 'chat message', 'chat messages'),
     moment.emoteCount === undefined ? null : plural(moment.emoteCount, 'emote use', 'emote uses'),
   ].filter(Boolean).join(' and ')
 }
 /** One reaction row in words: what chat did in that minute, then its score within the stream. */
-function momentWords(moment) {
+export function momentWords(moment) {
   const counts = momentCounts(moment)
   return `${counts ? `${counts} in that minute. ` : ''}Reaction score ${moment.score} of 100.`
 }
-function timestamp(seconds) {
+export function timestamp(seconds) {
   const total = Math.floor(seconds)
   return `${Math.floor(total / 3600)}:${String(Math.floor(total / 60) % 60).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
 }
@@ -345,7 +461,7 @@ export function selectCrosslink(page, pages) {
 /** Up to five other reviewed recaps: this channel's first, then the newest, excluding any already crosslinked path. */
 export function otherRecaps(page, pages, { excludePath } = {}) {
   const sameChannel = other => other.login === page.login ? 0 : 1
-  return pages.filter(other => other.path !== page.path && other.path !== excludePath)
+  return pages.filter(other => other.path !== page.path && other.path !== excludePath && !other.localOnly)
     .sort((a, b) => sameChannel(a) - sameChannel(b) || Date.parse(b.startedAt) - Date.parse(a.startedAt))
     .slice(0, 5)
 }
@@ -546,7 +662,8 @@ export function avatarInitials(name) {
   return (letters.slice(0, 1) + (String(name ?? '').match(/[_\s-](\p{L})/u)?.[1] ?? letters.slice(1, 2))).toUpperCase() || '·'
 }
 
-export function renderRecapSummary(page, pages = []) {
+export function renderRecapSummary(page, pages = [], emotePages = {}) {
+  if (page.usual) return renderUsualSummary(page, pages, emotePages)
   const heading = escapeHtml(recapHeading(page))
   const separator = '<span class="recap-breadcrumb__sep" aria-hidden="true">›</span>'
   const breadcrumb = `<nav class="muted public-document__back recap-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a>${separator}<a href="/recaps">Recaps</a>${separator}<span aria-current="page">${heading}</span></nav>`
@@ -612,7 +729,7 @@ export function renderRecapSummary(page, pages = []) {
 }
 
 export function recapStructuredData(page) {
-  return JSON.stringify({
+  return JSON.stringify(page.usual ? usualStructuredData(page) : {
     '@context': 'https://schema.org', '@type': 'WebPage',
     name: page.title, description: page.description, url: `${SITE_ORIGIN}${page.path}`,
     dateModified: page.review.reviewedAt,
@@ -634,7 +751,7 @@ export function recapStructuredData(page) {
 }
 
 /** Reuse the real built analytics document (assets/CSP), replacing only its public snapshot. */
-export function renderRecapDocument(shell, page, pages = []) {
+export function renderRecapDocument(shell, page, pages = [], emotePages = {}) {
   let html = shell.replace(/<title>[\s\S]*?<\/title>/i, () => `<title>${escapeHtml(page.title)}</title>`)
   const canonical = `${SITE_ORIGIN}${page.path}`
   const meta = (attribute, key, value) => {
@@ -643,7 +760,7 @@ export function renderRecapDocument(shell, page, pages = []) {
     html = pattern.test(html) ? html.replace(pattern, () => tag) : html.replace('</head>', () => `${tag}</head>`)
   }
   for (const [attribute, key, value] of [
-    ['name', 'description', page.description], ['name', 'robots', 'index,follow'],
+    ['name', 'description', page.description], ['name', 'robots', metadataForPage(page).robots],
     ['property', 'og:title', page.title], ['property', 'og:description', page.description], ['property', 'og:url', canonical],
     ['name', 'twitter:title', page.title], ['name', 'twitter:description', page.description],
   ]) meta(attribute, key, value)
@@ -651,7 +768,7 @@ export function renderRecapDocument(shell, page, pages = []) {
   html = html.replace(/<link\s+rel="canonical"[^>]*>/i, () => canonicalTag)
   const boundary = /<!--public-root:start-->[\s\S]*?<!--public-root:end-->/
   if (!boundary.test(html)) fail('missing public root markers in the built document')
-  const summary = renderRecapSummary(page, pages)
+  const summary = renderRecapSummary(page, pages, emotePages)
   // The summary is written once, so the document has one h1. The app copies it from #root into the
   // empty template before it starts (src/ui/reviewedRecapTemplate.ts).
   html = html.replace(boundary, () => `<!--public-root:start--><div id="root" data-prerendered>${summary}</div><!--public-root:end--><template id="reviewed-recap-summary" data-canonical-path="${page.path}"></template>`)
@@ -674,5 +791,5 @@ export function recapRedirects(source, pages) {
 }
 
 export function sitemapWithRecaps(source, pages) {
-  return source.replace('</urlset>', `${pages.map(page => `  <url><loc>${SITE_ORIGIN}${page.path}</loc><lastmod>${page.review.reviewedAt}</lastmod></url>`).join('\n')}\n</urlset>`)
+  return source.replace('</urlset>', `${pages.filter(page => !page.localOnly).map(page => `  <url><loc>${SITE_ORIGIN}${page.path}</loc><lastmod>${page.review.reviewedAt}</lastmod></url>`).join('\n')}\n</urlset>`)
 }

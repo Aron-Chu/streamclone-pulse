@@ -122,6 +122,28 @@ const LOCALIZED_ROUTES = [
   ...localizedRoutes('/zh-tw', () => import('./public/localized/zh-tw')),
 ]
 
+/**
+ * Set by vite.config.ts when this build was prepared with these pages. Without them their route, code and data stay
+ * out of the bundle and the addresses get the ordinary 404.
+ */
+const DATA_PAGES_BUILT = typeof __DATA_PAGES__ !== 'undefined' && __DATA_PAGES__
+/** One emote, the emote ranking, stream times and the busiest chats: one component, one small data file per address. */
+const DATA_PAGE_PATH = /^\/(?:emotes(?:\/[a-z0-9-]+)?|stream-times|chat-report)$/
+const dataPages = new Map<string, ReturnType<typeof onDemandPage>>()
+function dataPageAt(path: string) {
+  let page = dataPages.get(path)
+  if (!page) {
+    page = onDemandPage(() => import('./public/DataPageRoute').then((module) => module.loadDataPage(path)))
+    dataPages.set(path, page)
+  }
+  return page
+}
+function DataPageRoute() {
+  const path = useLocation().pathname.replace(/\/+$/, '').toLowerCase()
+  const Page = dataPageAt(path)
+  return <Page key={path} />
+}
+
 const OPENING_PAGES: Record<string, { preload: () => Promise<void> }> = {
   '/': Landing,
   '/analytics': AnalyticsHubV5Page,
@@ -164,7 +186,8 @@ function accountPage(Page: ComponentType) {
 /** Load the public page a visit opens on, before the first render. Other paths resolve at once. */
 export function preloadOpeningPage(pathname: string): Promise<void> {
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname
-  return OPENING_PAGES[path]?.preload() ?? Promise.resolve()
+  const page = DATA_PAGES_BUILT && DATA_PAGE_PATH.test(path) ? dataPageAt(path) : OPENING_PAGES[path]
+  return page?.preload() ?? Promise.resolve()
 }
 
 /**
@@ -291,6 +314,7 @@ function PortalRoutes() {
         <Route path="/guides/find-twitch-moments" element={<FindTwitchMomentsGuide />} />
         <Route path="/guides/twitch-vod-timestamps" element={<TwitchVodTimestampsGuide />} />
         <Route path="/recaps" element={<Recaps />} />
+        {DATA_PAGES_BUILT && ['/emotes', '/emotes/:slug', '/stream-times', '/chat-report'].map((path) => <Route key={path} path={path} element={<DataPageRoute />} />)}
         {LOCALIZED_ROUTES.map(([path, Page]) => <Route key={path} path={path} element={<Page />} />)}
         <Route path="/help" element={<HelpEntry />} />
         {/* Install, the docs, Support and Feedback are sections of Help. */}

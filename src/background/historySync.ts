@@ -36,6 +36,9 @@ const BATCH_ENTRIES = 50
 const BATCH_BYTES = 12_000
 const MAX_ROUNDS = 25
 const RECHECK_MS = 5 * 60_000
+/** An answer older than this (a slow network, a laptop that slept) does not allow a push. */
+const CONSENT_MS = 15_000
+const SUPERSEDED = 'history_superseded'
 
 /** The server's key: the extension's moment identity at a whole second. */
 export const syncKey = (m: Pick<LibraryMoment, 'channel' | 'streamId' | 'vodId' | 'offsetSeconds'>) =>
@@ -196,25 +199,49 @@ export function syncHistoryNow(scope: string, accountId: string): Promise<void> 
 async function note(scope: string, revision: number, change: Partial<AccountHistorySync>) {
   await personalTransaction(scope, data => data.accountSync?.revision === revision ? { ...data, accountSync: { ...data.accountSync, ...change } } : data)
 }
+/** The account turned sync off elsewhere: this device keeps its own history and sends none of it. */
+const turnedOff = (scope: string, revision: number) => note(scope, revision, { enabled: false, pending: [], cursor: undefined, checkedAt: Date.now() })
+const notOffered = (scope: string, revision: number) => note(scope, revision, { enabled: false, available: false, pending: [], cursor: undefined })
+
+/**
+ * One account's sync. Watches leave only after the account itself says, in a
+ * request that carries none, that sync is still on: another browser may have
+ * turned it off since this one last looked, and a refusal that comes after the
+ * upload is too late. Anything but a fresh yes keeps them queued here.
+ *
+ * One race stays: sync turned off elsewhere between that answer and the push
+ * that follows it. The server refuses that push in its own transaction.
+ */
 async function runSync(scope: string, accountId: string): Promise<void> {
   for (let round = 0; round < MAX_ROUNDS; round++) {
-    const data = await personalTransaction(scope)
+    let data = await personalTransaction(scope)
     const sync = data.accountSync
     if (!sync?.enabled) return
     const started = { epoch: data.epoch, revision: sync.revision }
-    const batch = nextBatch(data)
+    // A switch, clear or retention change here since this round began outranks it.
+    const current = (d: PersonalData) => !!d.accountSync?.enabled && d.accountSync.revision === started.revision && d.epoch === started.epoch
+    let batch = nextBatch(data)
     let result: { status: number; body: unknown }
     try {
-      result = await accountHistoryRequest('/v1/account/history/sync', { entries: batch.map(b => b.input), cursor: sync.cursor ?? '' }, accountId)
-    } catch {
+      if (batch.length) {
+        const askedAt = Date.now()
+        const settings = await accountSettings(accountId)
+        if (!settings) return await notOffered(scope, sync.revision)
+        if (!settings.syncEnabled) return await turnedOff(scope, sync.revision)
+        if (Math.abs(Date.now() - askedAt) > CONSENT_MS) throw new Error('history_settings_stale')
+        data = await personalTransaction(scope)
+        if (!current(data)) continue
+        batch = nextBatch(data)
+      }
+      result = await accountHistoryRequest('/v1/account/history/sync', { entries: batch.map(b => b.input), cursor: sync.cursor ?? '' }, accountId,
+        async () => { if (!current(await personalTransaction(scope))) throw new Error(SUPERSEDED) })
+    } catch (error) {
+      if (error instanceof Error && error.message === SUPERSEDED) continue
       await note(scope, sync.revision, { failed: true })
       return
     }
-    if (result.status === 404) return note(scope, sync.revision, { enabled: false, available: false, pending: [], cursor: undefined })
-    if (result.status === 409 && record(result.body) && result.body.error === 'history_sync_off') {
-      // Turned off elsewhere: the account's copy is gone; this device keeps its own.
-      return note(scope, sync.revision, { enabled: false, pending: [], cursor: undefined, checkedAt: Date.now() })
-    }
+    if (result.status === 404) return notOffered(scope, sync.revision)
+    if (result.status === 409 && record(result.body) && result.body.error === 'history_sync_off') return turnedOff(scope, sync.revision)
     const reply = result.status === 200 ? parseSyncReply(result.body) : null
     if (!reply) return note(scope, sync.revision, { failed: true })
     const at = Date.now()

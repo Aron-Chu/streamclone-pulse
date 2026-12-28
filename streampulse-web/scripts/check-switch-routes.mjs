@@ -48,6 +48,8 @@ export const SWITCHES = Object.freeze([
   // The Hub's live wire and the session layout only rearrange data their pages already read.
   { name: 'VITE_PUBLIC_HUB_WIRE', on: ON_OR_ONE, source: 'src/lib/hubWireFlag.ts, src/routes/analytics/AnalyticsHubV5Page.tsx', routes: [], note: 'no route to check: the wire lists the Top moments and Picking up rows the Hub reads today' },
   { name: 'VITE_PUBLIC_SESSION_LAYOUT', on: ON_OR_ONE, source: 'src/lib/sessionLayoutFlag.ts, src/routes/analytics/ConsoleChannelView.tsx', routes: [], note: 'no route to check: the session page reads the same stream routes it reads today' },
+  // The usual route is per channel, so the exact-path check here cannot probe it.
+  { name: 'VITE_PUBLIC_CHANNEL_USUAL', on: ON_OR_ONE, source: 'src/lib/channelUsualFlag.ts, src/lib/streamcloneAnalytics.ts', routes: [], note: 'no route to check: keep off until the backend serves /v1/portal/analytics/channels/<login>/usual, and confirm that by hand' },
   // Ratings and comments go through the edge relay, which needs a pattern route (edge amendment v3) the exact-key check here cannot see.
   { name: 'VITE_PUBLIC_MOMENT_FEEDBACK', on: ON_OR_ONE, source: 'src/lib/momentPageFlag.ts, src/lib/momentFeedback.ts', routes: [], note: 'no route to check: keep off until the backend PULSE_MOMENT_FEEDBACK_ENABLED, its migrations and the edge relay for /v1/account/streams/<id>/... are live, and confirm those by hand' },
   {

@@ -21,7 +21,7 @@ import '../d3/hub-d3-tokens.css'
 import './hub-v5-emotes-page.css'
 import { dayProvider } from './hubV5EmoteDayModel'
 import { emoteImageAt, providerName, type HubEmoteMapData } from './hubV5EmoteMapModel'
-import { TREND_MIN_SPREAD, TREND_MIN_USES, TREND_NEW_LABEL, emoteInitials, emoteTrendFresh, emoteTrends, trendRowFigure, trendRowWords, type EmoteTrendRow } from './hubV5EmoteTrendModel'
+import { TREND_NEW_LABEL, emoteInitials, emoteTrendFresh, emoteTrends, trendRowFigure, trendRowWords, type EmoteTrendRow } from './hubV5EmoteTrendModel'
 import { hubSavedClock } from './hubV5Model'
 
 /** The Trending heading: where focus goes back to when the row that opened a lock is gone. */
@@ -34,12 +34,10 @@ export const TREND_UNAVAILABLE = 'Unavailable right now.'
 export const TREND_NO_COUNTS = 'No emote counts in this window yet.'
 /** The window is no longer than the last hour, or its intervals are too long to tell the hour apart. */
 export const TREND_NO_HOUR = 'Not enough history yet to compare the last hour.'
-export const TREND_NO_RISING = 'Nothing is rising against its own pace right now.'
-export const TREND_NO_COOLING = 'Nothing is cooling against its own pace right now.'
-export const trendNoRisingAsOf = (clock: string) => `Nothing was rising against its own pace as of ${clock}.`
-export const trendNoCoolingAsOf = (clock: string) => `Nothing was cooling against its own pace as of ${clock}.`
-/** Under the lists: what the figures are, and what a row needs. */
-export const TREND_FOOT = `Figures are the hour’s uses minus what each emote’s own pace predicts. Uses are counted from each interval’s top 10, so they are lower bounds. Rising needs ${TREND_MIN_USES}+ uses in ${TREND_MIN_SPREAD}+ of the hour’s intervals; cooling, a pace of ${TREND_MIN_USES}+ uses an hour.`
+export const TREND_NO_RISING = 'Nothing is above its usual right now.'
+export const TREND_NO_COOLING = 'Nothing is below its usual right now.'
+export const trendNoRisingAsOf = (clock: string) => `Nothing was above its usual as of ${clock}.`
+export const trendNoCoolingAsOf = (clock: string) => `Nothing was below its usual as of ${clock}.`
 
 /**
  * The line under the heading: which hour is compared with what. `asOf` is the time the hour ends when the
@@ -47,10 +45,10 @@ export const TREND_FOOT = `Figures are the hour’s uses minus what each emote�
  * longer history is behind.
  */
 export function trendCaption(windowLabel: string | null, asOf: string | null, saved: boolean, behind?: string | null): string {
-  const pace = windowLabel ? `each emote’s own ${windowLabel} pace` : 'each emote’s own pace'
-  const hour = saved && asOf ? `Saved copy · hour ending ${asOf} against ${pace}`
-    : asOf ? `Hour ending ${asOf} against ${pace}`
-      : `Last hour against ${pace}`
+  const usual = windowLabel ? `each emote’s ${windowLabel} average` : 'each emote’s average'
+  const hour = saved && asOf ? `Saved copy · hour ending ${asOf} compared with ${usual}`
+    : asOf ? `Hour ending ${asOf} compared with ${usual}`
+      : `Last hour compared with ${usual}`
   return behind ? `${behind} · ${hour}` : hour
 }
 
@@ -221,7 +219,6 @@ export function HubV5EmoteTrending({ data, nowMs, loading, unavailable, saved = 
               {trends.cooling.map((row) => <TrendRow key={row.a.id} row={row} windowLabel={data.windowLabel} onPick={onPick} onHint={onHint} />)}
             </ol>
           ) : <p className="hv5-none">{asOf ? trendNoCoolingAsOf(asOf) : TREND_NO_COOLING}</p>}
-          {trends.rising.length || trends.cooling.length ? <p className="hv5-tr-foot">{TREND_FOOT}</p> : null}
         </>
       )}
     </section>

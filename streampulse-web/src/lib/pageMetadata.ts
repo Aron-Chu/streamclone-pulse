@@ -1,6 +1,5 @@
 import { isChannelRouteLogin } from './channelRoute'
 import { GROWTH_PAGES, TIMESTAMP_TOOL_PATH } from './growthPages'
-import { findLocalizedPage } from './localizedPageMetadata'
 import reviewedRecapMetadata from '../generated/recap-page-metadata.json'
 
 export interface PageMetadata {
@@ -8,7 +7,27 @@ export interface PageMetadata {
   description: string
   canonicalPath: string
   robots: 'index,follow' | 'noindex,nofollow'
+  /** A local draft page: shown like a reviewed one, but its robots tag always says noindex. */
+  draft?: boolean
 }
+
+/**
+ * Pages whose title comes with their own code or data (the data pages in src/routes/public/DataPageRoute.tsx, the
+ * translated pages in localizedPageMetadata.ts), named once that is in, so the first script does not carry a title
+ * for every emote and language. Addresses are lowercase; the router matches any case.
+ */
+const loadedPages = new Map<string, PageMetadata>()
+const waiting = new Set<() => void>()
+export function registerPageMetadata(metadata: PageMetadata): void {
+  loadedPages.set(metadata.canonicalPath, metadata)
+  for (const update of waiting) update()
+}
+/** For useSyncExternalStore: a page shown before its code arrived gets its own title once it does. */
+export function onPageRegistered(update: () => void): () => void {
+  waiting.add(update)
+  return () => waiting.delete(update)
+}
+export const registeredPages = () => loadedPages.size
 
 const DEFAULT_DESCRIPTION =
   'StreamPulse adds free chat and emote stats beside Twitch chat, with Top Moments, pictures, and Stream Recap.'
@@ -18,7 +37,7 @@ const DEFAULT_DESCRIPTION =
  * attributes as it is. It names the tracked channels, never all of Twitch.
  */
 export const EMOTES_PAGE_METADATA: PageMetadata = {
-  title: 'Top Twitch and 7TV Emotes, Last 24 Hours — StreamPulse',
+  title: 'Most Used Twitch Emotes Right Now, Counted From Chat — StreamPulse',
   // 155 characters: search results cut a description at about 160
   description: 'The most used Twitch, 7TV, BTTV and FFZ emotes of the last 24 hours across the live channels StreamPulse tracks, and which rose or cooled in the last hour.',
   canonicalPath: '/analytics/emotes',
@@ -99,9 +118,8 @@ function resolveBasePageMetadata(pathname: string): PageMetadata {
   }
   const normalizedPath = pathname !== '/' ? pathname.replace(/\/+$/, '') : pathname
 
-  // The home page and guides in another language: /es, /ja/guides/….
-  const localized = findLocalizedPage(normalizedPath)
-  if (localized) return { title: localized.title, description: localized.description, canonicalPath: localized.canonicalPath, robots: 'index,follow' }
+  const loadedPage = loadedPages.get(normalizedPath.toLowerCase())
+  if (loadedPage) return loadedPage
 
   const growthPage = GROWTH_PAGES.find(page => page.canonicalPath === normalizedPath)
   if (growthPage) {

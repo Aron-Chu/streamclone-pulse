@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { rewriteReactRouterLocalhostPlugin } from './src/plugins/rewriteReactRouterLocalhost'
 import { assertBuildOnlyAuditRuntimeBoundary } from '../scripts/ci-portal-npm-audit-disposition.mjs'
+import { hasDataPages } from './scripts/data-pages.mjs'
 import { sentrySourceMapGatePlugin } from './scripts/check-sentry-debug-ids.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -24,6 +25,8 @@ function repoRelativeId(id: string): string {
   if (packageAt >= 0) return norm.slice(packageAt)
   return norm.toLowerCase().startsWith(pulseRootId) ? norm.slice(pulseRootId.length) : norm
 }
+
+const inRepo = (paths: RegExp) => (id: string) => paths.test(repoRelativeId(id))
 
 /** Guard the actual emitted import graph, not chunk names or total build size. */
 function publicEntryBoundaryPlugin(): Plugin {
@@ -170,6 +173,7 @@ if (uploadSourceMaps) {
 
 export default defineConfig({
   plugins,
+  define: { __DATA_PAGES__: JSON.stringify(hasDataPages(__dirname)) },
   server: {
     proxy: {
       '/v1': {
@@ -234,21 +238,20 @@ export default defineConfig({
     sourcemap: uploadSourceMaps ? 'hidden' : false,
     rollupOptions: {
       output: {
-        manualChunks(id) {
-          // Match inside the checkout only: a checkout folder such as
-          // "analytics-d3-20261013" must not send every module to vendor-charts.
-          const rel = repoRelativeId(id)
-          // Group modules already loaded at startup so tiny shared files don't each
-          // carry a separate production release marker and debug ID.
-          if (/^\/streampulse-web\/src\/lib\/(channelRoute|routeScroll|portalTimeouts|twitchSignInFlag|pageMetadata|apiClient|auth|accountRestore)\.ts$/.test(rel)) return 'portal-core'
-          // These two header dependencies are static on every route, like the shared icons below.
-          if (/^\/streampulse-web\/src\/(lib\/siteChrome\.ts|ui\/components\/BrandMark\.tsx)$/.test(rel)) return 'react-core'
-          if (/^\/node_modules\/(react|react-dom|scheduler)\//.test(rel)
-            || /^\/node_modules\/lucide-react\/dist\/esm\/(createLucideIcon|icons\/(check|x|arrow-right|chevron-down))\.mjs$/.test(rel)) return 'react-core'
-          if (!rel.includes('node_modules') && !rel.includes('packages/')) return
-          // Let the bundler split analytics at the route boundary. Assigning all
-          // console modules to one manual chunk pulled lazy UI into public entry.
-          if (rel.includes('recharts') || rel.includes('d3-')) return 'vendor-charts'
+        // Match inside the checkout only: a checkout folder such as "analytics-d3-20261013"
+        // must not send every module to vendor-charts. A group takes what its modules import
+        // unless an earlier, higher one already has it.
+        codeSplitting: {
+          groups: [
+            // React, the shared icons and two header pieces are static on every route.
+            { name: 'react-core', priority: 3, test: inRepo(/^\/node_modules\/(react|react-dom|scheduler)\/|^\/node_modules\/lucide-react\/dist\/esm\/(createLucideIcon|icons\/(check|x|arrow-right|chevron-down))\.mjs$|^\/streampulse-web\/src\/(lib\/siteChrome\.ts|ui\/components\/BrandMark\.tsx)$/) },
+            // Modules already loaded at startup, and the frame every public page is drawn in, so tiny
+            // shared files don't each carry a separate production release marker and debug ID.
+            { name: 'portal-core', priority: 2, test: inRepo(/^\/streampulse-web\/src\/(lib\/(channelRoute|routeScroll|portalTimeouts|twitchSignInFlag|pageMetadata|apiClient|auth|accountRestore)\.ts|ui\/(PortalErrorBoundary|components\/PublicLayout)\.tsx)$/) },
+            // Let the bundler split analytics at the route boundary. Assigning all
+            // console modules to one manual chunk pulled lazy UI into public entry.
+            { name: 'vendor-charts', priority: 1, test: inRepo(/(node_modules|packages)\/.*(recharts|d3-)/) },
+          ],
         },
       },
     },

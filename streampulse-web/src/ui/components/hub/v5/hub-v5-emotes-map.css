@@ -74,6 +74,11 @@
 .hv5-emp-cl,
 .hv5-emp-why { color: var(--sp-text-3); font: 500 12px/16px var(--sp-font); }
 
+/* 320 px: tighter still, so FFZ is not cut off */
+@container hv5emo (max-width: 319px) {
+  .hub-v5 .hv5-emotes .hv5-emp-prov button { padding-inline: 4px; column-gap: 4px; }
+}
+
 /* the legend: a provider that is not on the map is a plain label in the same place */
 .hv5-emp-lgx {
   display: inline-flex;

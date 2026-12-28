@@ -10,7 +10,10 @@ import {
 } from './pulseRequestPolicy.ts'
 import {
   coalesceInFlight,
+  isPulseAbsence,
+  pulseColdFailureCooldownMs,
   shouldAllowPulseRevalidate,
+  PULSE_IDLE_KEY_MS,
   PULSE_REVALIDATE_MIN_GAP_MS,
 } from './pulseRevalidateGate.ts'
 
@@ -64,6 +67,8 @@ export type PulseCoordinatorState = {
   revalidateInFlight: Map<string, Promise<void>>
   lastRevalidateAt: Map<string, number>
   lastRevalidateFailureAt: Map<string, number>
+  /** Cold loads that failed in a row (0: the last answer was "not there"), kept until one succeeds or nobody asks for a while. */
+  coldFailures: Map<string, { count: number; at: number; error: string }>
 }
 
 export function createPulseCoordinatorState(): PulseCoordinatorState {
@@ -72,6 +77,16 @@ export function createPulseCoordinatorState(): PulseCoordinatorState {
     revalidateInFlight: new Map(),
     lastRevalidateAt: new Map(),
     lastRevalidateFailureAt: new Map(),
+    coldFailures: new Map(),
+  }
+}
+
+/** Drops what is kept about channels nobody has asked for in a while. */
+function forgetIdleKeys(state: PulseCoordinatorState, now: number): void {
+  const idle = (at: number) => now - at >= PULSE_IDLE_KEY_MS
+  for (const [key, failed] of state.coldFailures) if (idle(failed.at)) state.coldFailures.delete(key)
+  for (const times of [state.lastRevalidateAt, state.lastRevalidateFailureAt]) {
+    for (const [key, at] of times) if (idle(at)) times.delete(key)
   }
 }
 
@@ -85,7 +100,24 @@ export function pulseCacheKey(
 }
 
 /**
+ * Full history is optional enrichment. If that one-shot request fails, return
+ * the activation-matched recent cache instead of making callers replace a
+ * healthy live chart with an empty/error payload.
+ */
+async function recentFallback(
+  args: { login: string; streamId?: string },
+  window: PulseCacheWindow,
+  deps: PulseFetchDeps,
+): Promise<PulsePayload | null> {
+  const requestedStreamId = String(args.streamId ?? '').trim()
+  if (window !== 'full' || !requestedStreamId) return null
+  const recent = (await deps.getCached(args.login, 'recent', requestedStreamId))?.payload
+  return recent && String(recent.streamId ?? '').trim() === requestedStreamId ? recent : null
+}
+
+/**
  * Handle one GET_PULSE: fresh→0 net, stale→cache+1 revalidate, cold→1 coalesced sync.
+ * A cold load that just failed answers later callers from that failure for a few seconds.
  * Stale revalidate failures never clear the cached response (soft warning only).
  */
 export async function handleGetPulse(
@@ -107,6 +139,7 @@ export async function handleGetPulse(
   const forceCoverage = Boolean(args.forceCoverage)
   const key = pulseCacheKey(args.login, window, args.streamId)
   const network = { syncFetches: 0, asyncRevalidatesScheduled: 0, watchRegistrations: 0 }
+  forgetIdleKeys(state, now())
 
   const cached = await deps.getCached(args.login, window, args.streamId)
   const ageMs = cached ? now() - cached.fetchedAt : null
@@ -140,6 +173,12 @@ export async function handleGetPulse(
       coverageTier: coverage,
       network,
     }
+  }
+
+  // The API just failed this load: more tabs or reloads add no requests until the wait is over.
+  const failed = state.coldFailures.get(key)
+  if (failed && !args.fresh && !forceCoverage && now() - failed.at < pulseColdFailureCooldownMs(failed.count)) {
+    return { payload: await recentFallback(args, window, deps), coverageTier: null, error: failed.error, network }
   }
 
   // Cold path — optional watch registration then coalesced sync fetch.
@@ -180,19 +219,7 @@ export async function handleGetPulse(
 
     network.syncFetches = 1
     const fetched = await deps.fetchPulse(args.login, window, forceCoverage, args.streamId)
-    // Full history is optional enrichment. If that one-shot request fails,
-    // return the activation-matched recent cache instead of making callers
-    // replace a healthy live chart with an empty/error payload.
-    const requestedStreamId = String(args.streamId ?? '').trim()
-    const recentFallback = !fetched.payload && window === 'full' && requestedStreamId
-      ? await deps.getCached(args.login, 'recent', requestedStreamId)
-      : null
-    const recentFallbackPayload = recentFallback?.payload
-    const fallbackMatchesActivation = Boolean(
-      recentFallbackPayload
-      && String(recentFallbackPayload.streamId ?? '').trim() === requestedStreamId,
-    )
-    const returnedPayload = fetched.payload ?? (fallbackMatchesActivation ? recentFallbackPayload ?? null : null)
+    const returnedPayload = fetched.payload ?? await recentFallback(args, window, deps)
     if (fetched.payload) {
       deps.onBroadcast?.(
         args.login,
@@ -201,10 +228,13 @@ export async function handleGetPulse(
         fetched.coverageTier,
         { streamId: args.streamId ?? fetched.payload.streamId, window },
       )
+      state.coldFailures.delete(key)
       state.lastRevalidateFailureAt.delete(key)
       state.lastRevalidateAt.set(key, now())
     } else if (fetched.error) {
       state.lastRevalidateFailureAt.set(key, now())
+      const count = isPulseAbsence(fetched.error) ? 0 : (state.coldFailures.get(key)?.count ?? 0) + 1
+      state.coldFailures.set(key, { count, at: now(), error: fetched.error })
       deps.onBroadcast?.(
         args.login,
         returnedPayload,

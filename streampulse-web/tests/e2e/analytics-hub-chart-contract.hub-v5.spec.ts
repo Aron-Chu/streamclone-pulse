@@ -21,7 +21,7 @@ async function chartGeometry(card: Locator) {
   return card.evaluate((root) => {
     const plot = root.querySelector('svg[data-bench-plot]')!.getBoundingClientRect()
     const surface = root.querySelector('[data-hub-plot-box]')!.getBoundingClientRect()
-    const rows = ['[data-bench-axis]', '.hx-chart-navigator__track', '[data-hub-provider-lanes] svg']
+    const rows = ['[data-bench-axis]', '.hx-chart-navigator__track-shell', '[data-hub-provider-lanes] svg']
       .map((selector) => {
         const rect = root.querySelector(selector)!.getBoundingClientRect()
         return { selector, left: rect.left, right: rect.right }
@@ -106,7 +106,8 @@ test('7d diurnal fixture draws bars on the served 10-minute floor with viewers i
   await expect(page.locator(`${CARD} [data-hub-activity-header] h2`)).toHaveText('Activity · last 7 days')
   const minutes = Number(await page.locator(PLOT).getAttribute('data-activity-bucket-minutes'))
   expect(minutes % 10).toBe(0)
-  await expect(page.locator(`${CARD} .hx-chart-navigator__bucket-count`)).toHaveText(new RegExp(`^(\\d+) of \\1 10-min buckets · bars ${minutes}-min$`))
+  await expect(page.locator(`${CARD} .hx-chart-navigator__bucket-count`)).toHaveText(/^, (\d+) of \1 10-minute intervals in view$/)
+  await expect(page.locator(`${CARD} [data-hub-bars-note]`)).toHaveText(`bars ${minutes}-min avg`)
   expectChartLayout(await chartGeometry(page.locator(CARD)))
 })
 

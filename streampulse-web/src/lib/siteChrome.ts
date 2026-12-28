@@ -22,12 +22,14 @@ export interface SiteChrome {
   menuPagesLabel: string
   menuInfoLabel: string
   footerNavLabel: string
-  /** Only localized pages override the demo's five English steps. */
+  /** Only localized pages override the demo's English words. */
   demo?: {
     beats: readonly [string, string, string, string, string]
     caps: readonly [string, string, string, string, string]
     steps: string
     replay: string
+    /** The front page's demo video: what it shows, and its button. */
+    video: { label: string; play: string; pause: string }
   }
   preferences?: {
     title: string

@@ -119,7 +119,7 @@ describe('the Emotes page', () => {
   it('holds its heading, its scope line and both panels’ places while the hub read runs', () => {
     renderPage(waiting)
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
-    expect(screen.getByRole('heading', { level: 1, name: 'Emotes in the last 24 hours' })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 1, name: 'Most used Twitch emotes' })).toBeTruthy()
     // the scope line is there from the first render, and states no channel count (the Hub's words)
     expect(page().querySelector('.hv5-emp-scope')!.textContent).toBe('Twitch, 7TV, BTTV and FFZ · coverage varies by channel')
     expect(map().getAttribute('aria-busy')).toBe('true')
@@ -151,12 +151,30 @@ describe('the Emotes page', () => {
     expect(tiles()).toHaveLength(5)
     expect(tiles().map((t) => t.getAttribute('aria-label')).filter((label) => /^#\d+ LOL, /.test(label ?? ''))).toHaveLength(2)
     // Trending reads the same aggregates: the hour is about now, so it says "Last hour"
-    expect(trending().querySelector('[data-trend-caption]')!.textContent).toBe('Last hour against each emote’s own 24 h pace')
+    expect(trending().querySelector('[data-trend-caption]')!.textContent).toBe('Last hour compared with each emote’s 24 h average')
     const rising = within(trending()).getByRole('list', { name: 'Rising' })
     expect(within(rising).getAllByRole('button').map((b) => b.querySelector('.hv5-tr-nm')!.textContent)).toEqual(['LOL', 'W'])
     expect(within(within(trending()).getByRole('list', { name: 'Cooling' })).getAllByRole('button')).toHaveLength(1)
     // nothing is locked: the side slot is empty and Trending is the side column
     expect(lock().childElementCount).toBe(0)
+  })
+
+  it('says missing minutes under the map they affect, announced, not above the heading', () => {
+    const state = answered()
+    // an hour with nothing measured, in the middle of the day
+    const points = state.data!.activity.points.filter((_, i) => i < 100 || i >= 110)
+    renderPage({ ...state, data: { ...state.data!, activity: { ...state.data!.activity, points, availableWindowMinutes: 1440 } } })
+    const note = screen.getByTestId('emotes-gap-note')
+    expect(note.textContent).toBe('We missed some minutes here (1 gap). Chat may still have been active then.')
+    expect(note.getAttribute('role')).toBe('status')
+    expect(map().contains(note)).toBe(true)
+    expect(map().querySelector('.hv5-em-map')!.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getAllByText(/missed some minutes/)).toHaveLength(1)
+  })
+
+  it('says nothing about missing minutes when none are missing', () => {
+    renderPage(answered())
+    expect(screen.queryByTestId('emotes-gap-note')).toBeNull()
   })
 
   it('lays the day in emotes under the map row, and a picked hour is what the strip says the map shows', () => {

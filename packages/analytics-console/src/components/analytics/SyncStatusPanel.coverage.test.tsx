@@ -26,6 +26,24 @@ describe('SyncStatusPanel coverage labels', () => {
   })
 })
 
+describe('SyncStatusPanel while the stream is on', () => {
+  const done = {
+    state: 'live',
+    stream: { streamId: 'sync-live', login: 'xqc' },
+    rollups: [],
+    topEmotes: [],
+  } as const
+  const syncStatus = { phase: 'completed', updatedAt: '2026-03-02T17:00:00Z' } as const
+
+  it('says it is recording, never that collection completed', () => {
+    const { container, rerender } = render(<SyncStatusPanel live detail={done as never} syncStatus={syncStatus} />)
+    expect(container.textContent).toContain('Recording now')
+    expect(container.textContent).not.toMatch(/collection|complete/i)
+    rerender(<SyncStatusPanel detail={done as never} syncStatus={syncStatus} />)
+    expect(container.textContent).toContain('Collection complete')
+  })
+})
+
 describe('SyncStatusPanel data-quality facts (d3-v2 session-original Status tab)', () => {
   it('lists quality, chat coverage, viewer samples and VOD, then the measured note', () => {
     const { container } = render(<SyncStatusPanel

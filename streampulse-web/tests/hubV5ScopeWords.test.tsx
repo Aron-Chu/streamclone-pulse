@@ -17,11 +17,11 @@ vi.mock('../src/generated/recap-page-list.json', () => ({ default: [
   { path: '/analytics/other/123', heading: 'Other stream recap' },
 ] }))
 
-function hero(poolSize: number, { waiting = false, live = [] as HubLiveChannel[] } = {}) {
+function hero({ waiting = false, live = [] as HubLiveChannel[] } = {}) {
   return render(
     <HubV5SearchContext.Provider value={createHubV5SearchStore()}>
       <MemoryRouter>
-        <HubV5Hero live={live} poolSize={poolSize} points={[]} waiting={waiting} />
+        <HubV5Hero live={live} points={[]} waiting={waiting} />
       </MemoryRouter>
     </HubV5SearchContext.Provider>,
   )
@@ -29,54 +29,43 @@ function hero(poolSize: number, { waiting = false, live = [] as HubLiveChannel[]
 
 describe('the hub’s coverage words (W1, 11-02)', () => {
   it('leaves reviewed channel stats to the recaps list: the hub singles out no channel', () => {
-    hero(0)
+    hero()
     expect(screen.queryByRole('link', { name: 'Fixture channel stats' })).toBeNull()
     expect(screen.queryByRole('link', { name: 'Other stream recap' })).toBeNull()
     expect(screen.queryByRole('navigation', { name: 'Reviewed channel stats' })).toBeNull()
   })
   it('promises the channels we track, not any channel, in the line under the heading', () => {
-    const { container } = hero(1000)
+    const { container } = hero()
     expect(container.querySelector('.hv5-hero-sub')!.textContent)
       .toBe('Search tracked channels for messages per minute, top emotes and chat spikes.')
     expect(container.textContent).not.toMatch(/any Twitch channel/i)
   })
 
   it('asks for streamers or games in the search box (Q1, 11-02)', () => {
-    hero(1000)
+    hero()
     const field = screen.getByRole('combobox', { name: 'Search streamers or games' })
     expect(field.getAttribute('placeholder')).toBe('Streamers or games')
   })
 
-  it('the hero: the Twitch channels we track, and the scope line', () => {
-    const { container } = hero(500)
+  it('the hero: what to search for, with no scope line under it (the notes below say what the Hub covers)', () => {
+    const { container } = hero()
     expect(container.querySelector('.hv5-hero-sub')!.textContent).toBe('Search tracked channels for messages per minute, top emotes and chat spikes.')
-    expect(container.querySelector('.hv5-scope')!.textContent).toBe('Coverage varies by channel')
-    expect(container.textContent).not.toMatch(/we follow/i)
+    expect(container.textContent).not.toMatch(/Coverage varies|we follow/i)
   })
 
-  it('shows no scope line until the hub has told how many channels it follows', () => {
-    const { container } = hero(0)
-    expect(container.querySelector('.hv5-scope')).toBeNull()
-  })
-
-  it('while the first answer loads, keeps the Try row’s and the scope line’s room, hidden and with no count', () => {
-    const { container } = hero(0, { waiting: true })
+  it('while the first answer loads, keeps the Try row’s room, hidden and empty', () => {
+    const { container } = hero({ waiting: true })
     const tryRow = container.querySelector('.hv5-hero-try')!
-    const scope = container.querySelector('.hv5-scope')!
-    for (const el of [tryRow, scope]) {
-      expect(el.hasAttribute('data-wait')).toBe(true)
-      expect(el.getAttribute('aria-hidden')).toBe('true')
-    }
+    expect(tryRow.hasAttribute('data-wait')).toBe(true)
+    expect(tryRow.getAttribute('aria-hidden')).toBe('true')
     expect(tryRow.children).toHaveLength(0)
-    expect(scope.textContent).toBe('The live channels tracked · not all of Twitch')
   })
 
   it('drops the waiting marks once the answer is in', () => {
     const live = normalizePublicHub({ liveChannels: [{ login: 'caedrel', displayName: 'Caedrel', viewers: 900 }] } as unknown as Parameters<typeof normalizePublicHub>[0]).liveChannels
-    const { container } = hero(500, { waiting: false, live })
+    const { container } = hero({ waiting: false, live })
     expect(container.querySelector('[data-wait]')).toBeNull()
     expect(container.querySelector('.hv5-hero-try')!.textContent).toContain('Caedrel')
-    expect(container.querySelector('.hv5-scope')!.textContent).toBe('Coverage varies by channel')
   })
 
   it('How this is measured: we track the pool', () => {

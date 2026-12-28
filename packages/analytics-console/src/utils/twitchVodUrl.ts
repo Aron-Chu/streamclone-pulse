@@ -110,7 +110,7 @@ export function resolveVodLinkState(input: {
       detail:
         vodMessage
         || (liveArchive
-          ? 'Twitch is archiving this broadcast. Timestamps track stream offset from go-live.'
+          ? 'Twitch is archiving this stream. Timestamps track stream offset from go-live.'
           : ''),
     }
   }
@@ -118,22 +118,22 @@ export function resolveVodLinkState(input: {
   if (authoredState === 'pending_live') {
     if (lifecycleState === 'confirmed_ended') return {
       status: 'unavailable', label: 'VOD not linked',
-      detail: 'This broadcast is confirmed ended. A fresh archive check has not verified a link yet.',
+      detail: 'This stream is confirmed ended. A fresh archive check has not verified a link yet.',
     }
     if (pastDetail) return {
       status: 'unavailable', label: 'VOD not linked',
-      detail: 'This session is marked as past. A fresh archive check has not verified a link yet.',
+      detail: 'This stream is marked as past. A fresh archive check has not verified a link yet.',
     }
     if (lifecycleUnknown || !liveEvidence) return {
       status: 'unavailable', label: 'VOD not linked',
-      detail: 'Analytics are available, but no verified archive link is available. Broadcast lifecycle and archive availability are unknown.',
+      detail: 'Analytics are available, but no verified archive link is available. Whether the stream has ended or has an archive is unknown.',
     }
     return {
       status: 'live',
       label: 'Live — no VOD yet',
       detail:
         vodMessage
-        || 'This session is still live. A timestamped VOD link appears once Twitch publishes a live archive for this stream (Helix stream match).',
+        || 'This stream is still live. A timestamped VOD link appears once Twitch publishes a live archive for this stream (Helix stream match).',
     }
   }
 
@@ -159,7 +159,7 @@ export function resolveVodLinkState(input: {
       label: 'VOD unavailable',
       detail:
         vodMessage
-        || 'No verified Twitch VOD link is available for this session. This does not establish whether an archive exists.',
+        || 'No verified Twitch VOD link is available for this stream. This does not establish whether an archive exists.',
     }
   }
 
@@ -172,7 +172,7 @@ export function resolveVodLinkState(input: {
       detail:
         vodMessage
         || (liveArchive
-          ? 'Twitch is archiving this broadcast. Timestamps track stream offset from go-live.'
+          ? 'Twitch is archiving this stream. Timestamps track stream offset from go-live.'
           : ''),
     }
   }
@@ -191,7 +191,7 @@ export function resolveVodLinkState(input: {
   const endedAt = input.detail?.stream?.endedAt?.trim()
   if (input.detail?.stream?.lifecycleState === 'unknown') return {
     status: 'unavailable', label: 'VOD not linked',
-    detail: 'No verified archive link is available. Broadcast lifecycle and archive availability are unknown.',
+    detail: 'No verified archive link is available. Whether the stream has ended or has an archive is unknown.',
   }
   const sessionEnded =
     Boolean(endedAt)
@@ -215,14 +215,14 @@ export function resolveVodLinkState(input: {
     return {
       status: 'live',
       label: 'Live — no VOD yet',
-      detail: 'This session is still live. A timestamped VOD link appears once Twitch publishes a live archive for this stream (Helix stream match).',
+      detail: 'This stream is still live. A timestamped VOD link appears once Twitch publishes a live archive for this stream (Helix stream match).',
     }
   }
 
   return {
     status: 'unavailable',
     label: 'VOD not linked',
-    detail: 'No verified Twitch VOD link is available for this session. This does not establish whether an archive exists.',
+    detail: 'No verified Twitch VOD link is available for this stream. This does not establish whether an archive exists.',
   }
 }
 

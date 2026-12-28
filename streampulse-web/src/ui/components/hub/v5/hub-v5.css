@@ -77,7 +77,7 @@
 .hv5-layer :is(*, *::before, *::after) {
   box-sizing: border-box;
 }
-.hub-v5 :is(.hv5-mast, .hv5-fol, .hv5-emr, .hv5-tops, .hv5-busiest, .hv5-latest, .hv5-emotes, .hv5-lock, .hv5-games, .hv5-channels, .hv5-dis) :is(h1, h2, h3, p, ol, ul),
+.hub-v5 :is(.hv5-mast, .hv5-fol, .hv5-emr, .hv5-tops, .hv5-busiest, .hv5-latest, .hv5-emotes, .hv5-lock, .hv5-games, .hv5-channels, .hv5-dis, .hw-wire, .hw-strip) :is(h1, h2, h3, p, ol, ul),
 .hv5-layer :is(p, ol, ul) {
   margin: 0;
 }
@@ -85,20 +85,21 @@
 .hv5-layer img {
   display: block;
 }
-.hub-v5 :is(.hv5-mast, .hv5-fol, .hv5-emr, .hv5-tops, .hv5-busiest, .hv5-latest, .hv5-emotes, .hv5-lock, .hv5-games, .hv5-channels, .hv5-dis) a {
+.hub-v5 :is(.hv5-mast, .hv5-fol, .hv5-emr, .hv5-tops, .hv5-busiest, .hv5-latest, .hv5-emotes, .hv5-lock, .hv5-games, .hv5-channels, .hv5-dis, .hw-wire, .hw-strip) a {
   color: var(--hv5-accent);
   text-decoration: none;
 }
-.hub-v5 :is(.hv5-mast, .hv5-fol, .hv5-emr, .hv5-tops, .hv5-busiest, .hv5-latest, .hv5-emotes, .hv5-lock, .hv5-games, .hv5-channels, .hv5-dis) a:hover {
+.hub-v5 :is(.hv5-mast, .hv5-fol, .hv5-emr, .hv5-tops, .hv5-busiest, .hv5-latest, .hv5-emotes, .hv5-lock, .hv5-games, .hv5-channels, .hv5-dis, .hw-wire, .hw-strip) a:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.hub-v5 :is(.hv5-mast, .hv5-fol, .hv5-emr, .hv5-tops, .hv5-busiest, .hv5-latest, .hv5-emotes, .hv5-lock, .hv5-games, .hv5-channels, .hv5-dis) :is(button, input) {
+/* the strip is not in these two: its only buttons are the hub's switch, reset in hub-v5-wire.css */
+.hub-v5 :is(.hv5-mast, .hv5-fol, .hv5-emr, .hv5-tops, .hv5-busiest, .hv5-latest, .hv5-emotes, .hv5-lock, .hv5-games, .hv5-channels, .hv5-dis, .hw-wire) :is(button, input) {
   font: inherit;
   color: inherit;
   letter-spacing: inherit;
 }
-.hub-v5 :is(.hv5-mast, .hv5-fol, .hv5-emr, .hv5-tops, .hv5-busiest, .hv5-latest, .hv5-emotes, .hv5-lock, .hv5-games, .hv5-channels, .hv5-dis) button {
+.hub-v5 :is(.hv5-mast, .hv5-fol, .hv5-emr, .hv5-tops, .hv5-busiest, .hv5-latest, .hv5-emotes, .hv5-lock, .hv5-games, .hv5-channels, .hv5-dis, .hw-wire) button {
   margin: 0;
   padding: 0;
   border: 0;
@@ -513,10 +514,33 @@
   border-radius: 9px;
   color: var(--sp-text-1);
 }
-:is(.hub-v5, .hv5-dock) .hv5-sugg a[aria-selected="true"],
-:is(.hub-v5, .hv5-dock) .hv5-sugg a:hover {
+:is(.hub-v5, .hv5-dock) .hv5-sugg a:hover { text-decoration: none; }
+:is(.hub-v5, .hv5-dock) .hv5-sugg a:active { background: var(--sp-raised); }
+/* the one highlighted row is the one Enter opens; the pointer moves it, so there is no second hover look */
+:is(.hub-v5, .hv5-dock) .hv5-sugg a[aria-selected="true"] {
   background: var(--sp-raised);
-  text-decoration: none;
+  box-shadow: inset 0 0 0 1px var(--sp-focus);
+}
+@media (forced-colors: active) {
+  .hv5-sugg a[aria-selected="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
+}
+.hv5-sg-go {
+  flex: none;
+  padding: 0 7px;
+  border: 1px solid var(--sp-line-strong);
+  border-radius: 6px;
+  color: var(--sp-text-2);
+  font: 600 12px/20px var(--sp-font);
+}
+/* a phone has no Enter to name, and its row needs the room */
+@media (hover: none) { .hv5-sg-go { display: none; } }
+.hv5-sg-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .hv5-sg-h {
   padding: 4px 10px 6px;
@@ -557,8 +581,8 @@
 .hv5-sg-open b { color: var(--sp-text-1); }
 .hv5-sg-k { margin-left: auto; font-size: 12px; color: var(--sp-text-3); }
 /* 3A (11-02): the looked-up login's row, a game's cover and an emote's picture */
-:is(.hub-v5, .hv5-dock) .hv5-sugg [data-kind="login"] > .hv5-ico { flex: none; width: 16px; height: 16px; margin: 0 6px; }
-:is(.hub-v5, .hv5-dock) .hv5-sugg [data-kind="login"] b { color: var(--sp-text-1); }
+:is(.hub-v5, .hv5-dock) .hv5-sugg :is([data-kind="login"], [data-kind="page"]) > .hv5-ico { flex: none; width: 16px; height: 16px; margin: 0 6px; }
+:is(.hub-v5, .hv5-dock) .hv5-sugg :is([data-kind="login"], [data-kind="page"]) b { color: var(--sp-text-1); }
 .hv5-sg-gm,
 .hv5-sg-em {
   flex: none;
@@ -961,12 +985,6 @@
   border-top: 1px solid var(--sp-line);
   text-align: left;
 }
-.hv5-scope {
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--sp-text-3);
-}
-.hv5-scope[data-wait] { visibility: hidden; }
 @media (max-width: 1100px) {
   .hub-v5 .hv5-mast .hv5-hero-h { font-size: 34px; line-height: 40px; }
 }
@@ -1489,7 +1507,7 @@
   .hv5-bzv-avw { display: none; }
   .hv5-bzt-tag { top: 26px; left: 4px; padding: 0 5px; }
 }
-/* the hero's scope line with the All / Twitch / Kick switch at its end (board .tracked + .pf) */
+/* the hero's All / Twitch / Kick switch (board .pf) */
 .hv5-scope-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 .hv5-pf { display: inline-flex; padding: 3px; border: 1px solid var(--sp-line); border-radius: 10px; background: rgb(255 255 255 / 0.04); }
 .hub-v5 .hv5-pf button {
@@ -1825,6 +1843,8 @@
 .hv5-gm-rh > h2 { display: flex; align-items: center; min-height: 33px; } /* as tall as the switch beside Top emotes */
 .hv5-em-meta,
 .hv5-gm-meta { order: 5; flex-basis: 100%; margin: -4px 0 6px; }
+/* the zoom and window controls beside the title are taller than it: the line under starts below the find box, at the same total height */
+.hv5-em-meta { margin: 0 0 2px; }
 .hv5-em-map {
   position: relative;
   flex: 1 0 auto;
@@ -2104,6 +2124,13 @@
   color: var(--sp-text-3);
 }
 .hv5-el-h b { font: 600 14px/20px var(--sp-font); color: var(--sp-text-1); }
+/* every emote on the map as a row (the Emotes page): at the end of the head, or beside the title where the head wraps */
+.hub-v5 .hv5-emotes .hv5-el-all { order: 1; height: 28px; margin-left: auto; padding: 0 8px; border: 1px solid var(--sp-line-strong); border-radius: 6px; font: 500 12px/16px var(--sp-font); color: var(--sp-text-2); }
+.hub-v5 .hv5-emotes .hv5-el-all:hover { color: var(--sp-text-1); background: var(--sp-raised); }
+@container (max-width: 559px) {
+  .hub-v5 .hv5-emotes .hv5-el-all { order: 0; }
+  .hv5-el-all + span { flex-basis: 100%; }
+}
 .hv5-el-ti { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-el-ti img { width: 24px; height: 24px; object-fit: contain; }
 .hub-v5 :is(.hv5-emotes, .hv5-lock) .hv5-el-clear { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; height: 26px; padding: 0 6px; border-radius: 4px; color: var(--sp-text-2); }
@@ -2119,7 +2146,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   grid-auto-flow: column;
-  grid-template-rows: repeat(5, auto);
+  grid-template-rows: repeat(var(--hv5-el-rows, 5), auto);
   column-gap: 22px;
 }
 .hv5-el-cols > li { min-width: 0; animation: hv5-el-rise 0.35s both; }
@@ -2341,6 +2368,8 @@
 .hv5-ec-dl dd .hv5-chg { margin: 0 2px; }
 /* the emote card: "vs its pace" and each "· …" part wrap as one piece, never a word left alone */
 .hv5-emc .hv5-ec-dl dd > span { white-space: nowrap; }
+/* and room for the longest piece, which ran out of the 288 px card; 8 px clear of a phone's edges */
+.hv5-layer.hv5-emc { width: 320px; max-width: calc(100vw - 16px); }
 .hv5-layer .hv5-ec-f { margin: 8px 0 0; padding-top: 8px; border-top: 1px solid var(--sp-line); color: var(--sp-text-3); }
 /* the game card: box art and the busiest chats */
 .hv5-layer.hv5-gp-card { width: 300px; }
@@ -2487,20 +2516,6 @@
 .hv5-ch5 col.k-ct { width: 96px; }
 .hv5-ch5 col.k-vs { width: 112px; }
 .hub-v5 .hv5-ch5 td.c-gm { color: var(--sp-text-2); }
-/* A wide table (11-16): the spare width is shared out across the columns instead of all going to Channel, so a
-   name's game and numbers stay near it. From 800 px, where a 14% number column is as wide as the 112 px one above. */
-@container hv5chan (min-width: 800px) {
-  .hv5-ch5 col.k-ch { width: 30%; }
-  .hv5-ch5 col.k-gm { width: 28%; }
-  .hv5-ch5 col.k-vw,
-  .hv5-ch5 col.k-ct,
-  .hv5-ch5 col.k-vs { width: 14%; }
-  /* with the Game column hidden, the same shares without it */
-  .hv5-ch5.one-game col.k-ch { width: 40%; }
-  .hv5-ch5.one-game col.k-vw,
-  .hv5-ch5.one-game col.k-ct,
-  .hv5-ch5.one-game col.k-vs { width: 20%; }
-}
 .hub-v5 .hv5-ch5-n {
   display: flex;
   align-items: center;
@@ -2540,9 +2555,12 @@
 .hv5-ch5.one-game col.k-gm,
 .hv5-ch5.one-game .c-gm { display: none; }
 .hub-v5 .hv5-tbl td.hv5-ch5-none { max-width: none; color: var(--sp-text-3); }
+.hub-v5 .hv5-tbl .hv5-ch5-clear { margin-left: 12px; }
 .hv5-ch5-more { display: flex; align-items: center; gap: 12px; min-height: 56px; }
 .hv5-ch5-of { margin-left: auto; font-size: 12px; color: var(--sp-text-3); }
-@media (max-width: 719px) {
+/* Up to 859 px the game rides under the name: beside a Game column a name had room for two letters at 720 px.
+   HubV5Channels.tsx reads the same width for the open row's span (NO_GAME_COLUMN). */
+@media (max-width: 859px) {
   .hv5-channels .hv5-rh { flex-wrap: wrap; row-gap: 4px; }
   .hv5-channels .hv5-rh .hv5-end.hv5-ch5-tools { flex-basis: 100%; margin-left: 0; padding-bottom: 6px; }
   .hv5-ch5-f { flex: 1; width: auto; }
@@ -2587,22 +2605,29 @@
 .hv5-ch5 col.k-vw { width: 76px; }
 .hv5-ch5 col.k-ct { width: 84px; }
 .hv5-ch5 col.k-vs { width: 104px; }
-/* From 800 px, the board's shares (round2 C1 colgroup). */
-@container hv5chan (min-width: 800px) {
-  .hv5-ch5 col.k-ch { width: 21%; }
-  .hv5-ch5 col.k-gm { width: 17%; }
-  .hv5-ch5 col.k-vw { width: 10%; }
-  .hv5-ch5 col.k-ct { width: 15%; }
-  .hv5-ch5 col.k-em,
-  .hv5-ch5 col.k-tr { width: 11%; }
-  .hv5-ch5 col.k-vs { width: 15%; }
-  .hv5-ch5.one-game col.k-ch { width: 30%; }
-  .hv5-ch5.one-game col.k-vw { width: 12%; }
-  .hv5-ch5.one-game col.k-ct { width: 17%; }
-  .hv5-ch5.one-game col.k-em,
-  .hv5-ch5.one-game col.k-tr { width: 13%; }
-  .hv5-ch5.one-game col.k-vs { width: 15%; }
+/* A wide table (11-16) shares its spare width across the columns, so a name's numbers stay near it: the board's
+   shares (round2 C1 colgroup) from 800 px, while the Game column shows. The table can be 800 px wide from an 848 px
+   window, where the game already rides under the name and the name takes the room. */
+@media (min-width: 860px) {
+  @container hv5chan (min-width: 800px) {
+    .hv5-ch5 col.k-ch { width: 21%; }
+    .hv5-ch5 col.k-gm { width: 17%; }
+    .hv5-ch5 col.k-vw { width: 10%; }
+    .hv5-ch5 col.k-ct { width: 15%; }
+    .hv5-ch5 col.k-em,
+    .hv5-ch5 col.k-tr { width: 11%; }
+    .hv5-ch5 col.k-vs { width: 15%; }
+    .hv5-ch5.one-game col.k-ch { width: 30%; }
+    .hv5-ch5.one-game col.k-vw { width: 12%; }
+    .hv5-ch5.one-game col.k-ct { width: 17%; }
+    .hv5-ch5.one-game col.k-em,
+    .hv5-ch5.one-game col.k-tr { width: 13%; }
+    .hv5-ch5.one-game col.k-vs { width: 15%; }
+  }
 }
+/* no live channel has an emote count: the column of dashes leaves, and its room is shared out */
+.hv5-ch5.no-emotes col.k-em,
+.hv5-ch5.no-emotes .c-emotes { display: none; }
 .hv5-ch5-c { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .hv5-ch5-c .hv5-ch5-n { flex: 1 1 auto; min-width: 0; }
 .hub-v5 .hv5-ch5-ex { position: relative; }
@@ -2640,6 +2665,11 @@
   .hv5-ch5 col.k-vw { width: 64px; }
   .hv5-ch5 col.k-ct { width: 64px; }
   .hv5-ch5 col.k-vs { width: 60px; }
+}
+/* the narrowest phones: vs usual leaves, so the channel's name has room to be read */
+@media (max-width: 374px) {
+  .hv5-ch5 col.k-vs,
+  .hv5-ch5 .c-vs { display: none; }
 }
 
 /* The open row: the stream's last 30 minutes (board .r2-op). Viewers get their own chart: one axis each. */
@@ -2941,3 +2971,15 @@
 .hv5-guide-links { display: flex; flex-wrap: wrap; justify-content: center; column-gap: 1rem; }
 .hv5-guide-links a { display: inline-flex; align-items: center; min-height: 44px; font-size: .875rem; color: var(--sp-text-2); text-decoration: underline; text-underline-offset: .2em; }
 .hv5-guide-links a:is(:hover, :focus-visible) { color: var(--sp-text-1); }
+
+/* Forced colours drop the fills that show which range, tab or series is picked: a ring says it there. */
+@media (forced-colors: active) {
+  .hub-v5 :is([aria-pressed='true'], [aria-selected='true']):not(:focus-visible) { outline: 2px solid Highlight; outline-offset: -2px; }
+  /* the bars and their keys are fills too: without them a chart is an empty box */
+  .hub-v5 :is(.hv5-gr-bar, .hv5-gs, .hw-st-bar, .hv5-day-stk, .hv5-day-pin-tr, .hv5-emp-prov, .hv5-em-lg, .hv5-epv-nm) i,
+  .hub-v5 :is(.hv5-tr-dot, .hv5-epv-fill, .hv5-gr-sw),
+  .hub-v5 .hw-st-key li::before { forced-color-adjust: none; }
+  /* the emote map: its tiles are fills and its provider frames are shadows */
+  .hub-v5 .hv5-em-pl { border: 1px solid GrayText; }
+  .hub-v5 .hv5-em-ff { border: 1px solid CanvasText; }
+}

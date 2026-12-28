@@ -13,7 +13,7 @@ function phaseLabel(phase: string): string {
     case 'fetching_comments':
       return 'Fetching VOD chat'
     case 'writing_rollups':
-      return 'Writing minute rollups'
+      return 'Saving the minutes'
     case 'scraping_tracker':
     case 'parsing_tracker':
       return 'Resolving viewer minutes'
@@ -32,28 +32,32 @@ export function SyncStatusPanel({
   detail,
   syncStatus,
   summaryMetrics,
+  live = false,
 }: {
   detail?: AnalyticsStreamDetail
   syncStatus?: SyncStatus | null
   /** Stream summary metrics: coverage and viewer-sample counts for the quality facts. */
   summaryMetrics?: StreamSummaryMetrics
+  /** The page says the stream is live: its reads finish while it is still being recorded. */
+  live?: boolean
 }) {
   const quality = deriveSessionDataQuality(detail, summaryMetrics)
   const coverage = detail?.chatCoverage
   const chatPct = quality.chatPct
   const sources = detail?.sources ?? []
+  const recordingNow = live && syncStatus?.phase === 'completed'
 
   return (
     <div className="grid gap-3 p-3" data-session-status-panel>
       {syncStatus && !syncStatus.stale ? (
         <div className="rounded border border-white/10 bg-white/[0.03] px-3 py-2.5">
-          <div className="text-xs font-black uppercase text-zinc-400">Collection status</div>
+          {recordingNow ? null : <div className="mb-1 text-xs font-black uppercase text-zinc-400">Collection status</div>}
           <div
-            className={`mt-1 text-sm font-black ${
+            className={`text-sm font-black ${
               syncStatus.phase === 'failed' ? 'text-red-300' : 'text-zinc-100'
             }`}
           >
-            {phaseLabel(syncStatus.phase)}
+            {recordingNow ? 'Recording now' : phaseLabel(syncStatus.phase)}
           </div>
           {syncStatus.message ? (
             <div className="mt-1 text-xs font-semibold text-zinc-400">{syncStatus.message}</div>
@@ -76,7 +80,7 @@ export function SyncStatusPanel({
           <dd className="m-0 text-right font-semibold text-zinc-100">
             <span className="inline-flex items-center gap-1.5" data-quality-label={quality.label}>
               {quality.label !== 'Good' ? <DataQualityWarnIcon className="h-3.5 w-3.5 text-zinc-300" /> : null}
-              {quality.label}
+              {quality.text}
             </span>
           </dd>
         </div>

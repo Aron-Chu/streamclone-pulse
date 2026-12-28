@@ -163,6 +163,7 @@ export function HubV5Rack({ games, game, onGame, art, avatars, loading, unavaila
     return () => ro.disconnect()
   }, [listEl])
   const list = games.all.slice(0, rows)
+  const foot = rackFoot(games, list.length)
   const restShare = games.all.slice(rows).reduce((sum, g) => sum + g.chatShare, 0)
   const restCount = games.all.length - list.length
   const secRef = useRef<HTMLElement>(null)
@@ -263,7 +264,7 @@ export function HubV5Rack({ games, game, onGame, art, avatars, loading, unavaila
               )
             })}
           </ol>
-          <p className="hv5-gr-foot">{rackFoot(games, list.length)}</p>
+          {foot ? <p className="hv5-gr-foot">{foot}</p> : null}
         </>
       ) : loading ? (
         <div className="hv5-gr-skel" aria-hidden="true" />

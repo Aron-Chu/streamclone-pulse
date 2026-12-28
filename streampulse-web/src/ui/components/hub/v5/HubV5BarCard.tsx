@@ -23,6 +23,7 @@ import type { HubApiWindow } from '../../../../lib/hubWindows'
 import type { HubActivityPoint, HubLivePulseMoment } from '../../../../lib/publicHub'
 import { clearHubBucketSelection, getHubChartBridge, hubBucketSelectionStore, selectHubBucket } from '../../../../lib/hubBucketSelection'
 import { listenClickOff } from '../../../../lib/clickOff'
+import { setHubBarTopChat } from '../hubBarTopChat'
 import { HubV5Avatar } from './HubV5Avatar'
 import { HubV5Icon } from './HubV5Icon'
 import { buildHubV5BarCard, hubV5BarChats, hubV5BarClock, HUB_V5_BAR_CHATS, type HubV5BarCardModel, type HubV5BarEmote } from './hubV5BarCardModel'
@@ -35,12 +36,12 @@ const LEAVE_MS = 140
 const reducedMotion = () =>
   typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-/** A fresh lock that lands wholly below the window scrolls up just enough to show it, never past the top of the plot. */
+/** A fresh lock that lands wholly below the window scrolls up just enough to show it, never past the readout above the plot. */
 function reveal(card: HTMLElement) {
   const r = card.getBoundingClientRect()
   if (r.top < window.innerHeight - 48) return
-  const plot = getHubChartBridge()?.plotElement()?.getBoundingClientRect()
-  const dy = Math.min(r.bottom - window.innerHeight + 16, plot ? plot.top - 64 : Number.POSITIVE_INFINITY)
+  const stop = (document.querySelector('[data-hub-readout]') ?? getHubChartBridge()?.plotElement())?.getBoundingClientRect()
+  const dy = Math.min(r.bottom - window.innerHeight + 16, stop ? stop.top - 64 : Number.POSITIVE_INFINITY)
   if (dy > 0) window.scrollBy({ top: dy, behavior: reducedMotion() ? 'auto' : 'smooth' })
 }
 
@@ -389,6 +390,15 @@ function BarCardView({ model, avatars, intervalWindow, intervalBucketMinutes, be
   const lastView = useRef<ChatsView>({ kind: 'none' })
   if (liveView) lastView.current = liveView
   const view = liveView ?? lastView.current
+
+  // The readout above the chart names the locked bar's busiest chat (this card opens below the chart, often out of sight).
+  const topRow = liveView?.kind === 'rows' ? liveView.rows[0] : undefined
+  const topName = topRow ? topRow.displayName || topRow.login : undefined
+  useEffect(() => {
+    if (t == null || end == null || !topName) return undefined
+    setHubBarTopChat({ t, end, name: topName })
+    return () => setHubBarTopChat(null)
+  }, [t, end, topName])
 
   const cardRef = useRef<HTMLElement>(null)
   const openRef = useRef(false)

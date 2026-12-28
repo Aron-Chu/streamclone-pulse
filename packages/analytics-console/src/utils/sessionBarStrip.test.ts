@@ -272,7 +272,7 @@ describe('buildSessionBarStrip', () => {
       moments: [{ rank: 1, moment: moment(3054, 56) }], lockedMomentOffsetSeconds: 3054,
     })
     expect(m.vod).toMatchObject({
-      playAt: null, leadCaption: null, message: 'Timestamp alignment is not verified.',
+      playAt: null, leadCaption: null, message: "We can't open Twitch at this exact minute yet.",
       open: { href: 'https://www.twitch.tv/videos/2899924626', label: 'Open full VOD' },
     })
     expect(momentPlayAt(moment(3054, 56), null, null)).toBeNull()

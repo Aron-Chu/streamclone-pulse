@@ -14,6 +14,7 @@ import { Link } from 'react-router-dom'
 import { sanitizeEmoteImageUrl } from '../../../../lib/emoteAssetUrl'
 import { EMOTES_PATH } from '../../../../lib/emotesPageFlag'
 import type { HubActivityPoint } from '../../../../lib/publicHub'
+import { HubToggletip } from '../d3/HubToggletip'
 import './hub-v5-wire.css'
 import { PROVIDER_NOT_COUNTED, emoteProviderShares } from './hubV5EmoteProvidersModel'
 import { emoteFieldName, emoteImageAt, emoteMapData, emoteSharePct, emoteVariant, splitFieldOf, type HubEmoteAgg, type HubEmoteMapData } from './hubV5EmoteMapModel'
@@ -32,8 +33,9 @@ const NEW_ID = 'hw-st-new'
 export const EMOTE_STRIP_NONE = 'Unavailable right now.'
 export const EMOTE_STRIP_EMPTY = 'No emotes counted in this window yet.'
 export const EMOTE_STRIP_NO_RISE = 'Nothing is above its own pace this hour.'
-export const EMOTE_STRIP_FOOT = 'At least: counted from each interval’s top 10.'
-export const EMOTE_STRIP_FOOT_RISE = 'Rising: more uses this hour than its own pace predicts.'
+/** The info button's words. */
+export const EMOTE_STRIP_TIP = 'Real totals are higher: we count each interval’s ten most used.'
+export const EMOTE_STRIP_TIP_RISE = 'Rising: used more this hour than the emote’s usual hour.'
 
 export interface EmoteStripItem {
   a: HubEmoteAgg
@@ -166,7 +168,9 @@ export function HubV5EmoteStrip({
   return (
     <section id="emotes" className="hv5-sec hw-strip" aria-labelledby={H_ID} aria-busy={loading || undefined} data-hub-emote-strip="">
       <div className="hv5-rh">
-        <h2 id={H_ID}>Emotes right now</h2>
+        {/* a range of days with no hour to tell apart is not "right now" */}
+        <h2 id={H_ID}>{!data || data.paceOk || data.t1 - data.t0 <= 60 * 60_000 ? 'Emotes right now' : 'Top emotes'}</h2>
+        {items.length ? <HubToggletip tip={trends.available ? `${EMOTE_STRIP_TIP} ${EMOTE_STRIP_TIP_RISE}` : EMOTE_STRIP_TIP} label="About these emotes" /> : null}
         {/* the shares below are of counted uses (each interval's top 10), not every use: the header says so once (call 3B) */}
         <span className="hw-st-meta">{items.length ? `${when} · ${formatHubInt(distinct)} ${distinct === 1 ? 'emote' : 'emotes'} · % of counted uses` : when}</span>
         <span className="hv5-end"><Link className="hv5-mo-all" to={EMOTES_PATH}>Open the Emotes page →</Link></span>
@@ -230,7 +234,6 @@ export function HubV5EmoteStrip({
           ) : (
             <p className="hw-st-q hw-st-none">{EMOTE_STRIP_NO_RISE}</p>
           )}
-          <p className="hw-st-foot">{trends.available ? `${EMOTE_STRIP_FOOT} ${EMOTE_STRIP_FOOT_RISE}` : EMOTE_STRIP_FOOT}</p>
         </>
       ) : loading ? (
         <div className="hw-st-wait" aria-hidden="true" />

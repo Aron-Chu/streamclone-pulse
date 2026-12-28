@@ -182,7 +182,7 @@ it('does not treat a date outside the bounded stream sample as a nonexistent bro
     streamId: `stored-${i}`, login: 'denims', startedAt: firstMinute,
   })) })
   renderConsole('/analytics/denims/2025-01-01')
-  expect(await screen.findByText(/Older broadcasts may exist outside this sample/)).toBeTruthy()
+  expect(await screen.findByText(/Older streams may exist/)).toBeTruthy()
   expect(api.getAnalyticsStreams).toHaveBeenCalledWith('denims', 100)
   expect(api.getAnalyticsStream).not.toHaveBeenCalled()
 })

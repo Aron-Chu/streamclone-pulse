@@ -134,12 +134,12 @@ export function PlotOnChartStrip({
             const next = event.relatedTarget as Node | null
             if (next && !panelRef.current?.contains(next) && next !== addRef.current && !next.contains(panelRef.current)) close(false)
           }}
-          className="sc-reveal mt-1 rounded border border-slate-400/15 bg-slate-950/75 p-2.5 shadow-lg"
+          className="sc-reveal mt-1 rounded border border-white/10 bg-[#18181b] p-2.5 shadow-lg"
           data-chart-wheel-exempt=""
         >
           <div className="mb-2 flex items-center justify-between gap-2">
             <span className="text-xs font-bold text-slate-400">
-              Individual traces use the compact lane · up to {maxPlotted}
+              Up to {maxPlotted} emotes
             </span>
             <div className="flex items-center gap-1">
               {onClear ? (

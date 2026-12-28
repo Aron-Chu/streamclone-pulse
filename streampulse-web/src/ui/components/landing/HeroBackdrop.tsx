@@ -20,7 +20,11 @@ type IdleWindow = Window & {
  * already makes. Client only: it mounts after the page, stays out of the prerendered HTML, and its code is
  * a chunk loaded once the page is idle. Decorative, so hidden from assistive technology.
  */
-export function HeroBackdrop({ data }: { data: PublicHub | null | undefined }) {
+export function HeroBackdrop({ data, pausedLabel }: {
+  data: PublicHub | null | undefined
+  /** The note on the side chat while a pointer holds it still; English by default. A translated page passes its own. */
+  pausedLabel?: string
+}) {
   const store = useContext(HubV5SearchContext)
   const wide = useMatchMedia(CHAT_BACKDROP_QUERY)
   const motion = useMatchMedia(MOTION_QUERY)
@@ -87,10 +91,11 @@ export function HeroBackdrop({ data }: { data: PublicHub | null | undefined }) {
         moments: data?.livePulseMoments ?? [],
         generatedAt: data?.generatedAt,
         bucketMinutes: data?.activity?.bucketMinutes,
+        pausedLabel,
       },
       !motion,
     )
-  }, [engine, data, wide, motion])
+  }, [engine, data, wide, motion, pausedLabel])
 
   if (!mounted) return null
   // Decoration only: hidden from screen readers, and data-nosnippet keeps the channel names and moment labels it

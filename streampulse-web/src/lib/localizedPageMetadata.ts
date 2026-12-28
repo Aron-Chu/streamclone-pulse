@@ -1,3 +1,4 @@
+import { registerPageMetadata } from './pageMetadata'
 import type { TranslatedLocale, TranslatedPath } from './siteLocales'
 import { SITE_LOCALES, TRANSLATED_PATHS, localizedPath } from './siteLocales'
 
@@ -8,7 +9,8 @@ interface LocalizedText {
 
 /**
  * Titles and descriptions of the translated pages, written by hand per language.
- * Same jobs as the English ones in pageMetadata.ts and growthPages.ts.
+ * Same jobs as the English ones in pageMetadata.ts and growthPages.ts. They load with the translated
+ * pages (LocalizedPages.tsx), so an English page's first script does not carry them.
  */
 const LOCALIZED_TEXT: Record<TranslatedLocale, Record<TranslatedPath, LocalizedText>> = {
   es: {
@@ -18,11 +20,11 @@ const LOCALIZED_TEXT: Record<TranslatedLocale, Record<TranslatedPath, LocalizedT
     },
     '/guides/twitch-vod-timestamps': {
       title: 'Enlaces de VOD de Twitch con marca de tiempo: generador y guía — StreamPulse',
-      description: 'Crea un enlace a un VOD de Twitch que empiece en un minuto exacto. Pega el enlace del video y el tiempo del reproductor, y copia la URL.',
+      description: 'Pega un VOD de Twitch y un tiempo para crear un enlace que empiece ahí. Mira cuánto duran los VOD y qué hacer si el video ya no está.',
     },
     '/guides/find-twitch-moments': {
       title: 'Cómo encontrar los mejores momentos de un VOD de Twitch — StreamPulse',
-      description: 'Encuentra los picos del chat y los mejores momentos de un VOD de Twitch. Ejemplo paso a paso con StreamPulse, marcas de tiempo y guardado en Mis momentos.',
+      description: 'Encuentra los mejores momentos de un VOD de Twitch con los picos del chat. Un ejemplo muestra cómo revisar los huecos, abrir el VOD y compartir el momento.',
     },
   },
   'pt-BR': {
@@ -32,11 +34,11 @@ const LOCALIZED_TEXT: Record<TranslatedLocale, Record<TranslatedPath, LocalizedT
     },
     '/guides/twitch-vod-timestamps': {
       title: 'Link de VOD da Twitch com tempo marcado: gerador e guia — StreamPulse',
-      description: 'Crie um link de VOD da Twitch que começa no momento certo. Cole o link do vídeo e o tempo do player e copie a URL com o tempo.',
+      description: 'Cole um VOD da Twitch e um tempo para criar um link que começa ali. Veja por quanto tempo os VODs ficam no ar e o que fazer se o vídeo sumiu.',
     },
     '/guides/find-twitch-moments': {
       title: 'Como encontrar os melhores momentos de um VOD da Twitch — StreamPulse',
-      description: 'Encontre os picos do chat e os melhores momentos de uma live ou VOD da Twitch. Passo a passo com exemplo real no StreamPulse, replay alinhado e Meus momentos.',
+      description: 'Encontre os melhores momentos de um VOD da Twitch pelos picos do chat. Um exemplo mostra como conferir lacunas, abrir o VOD e compartilhar o momento.',
     },
   },
   ja: {
@@ -46,11 +48,11 @@ const LOCALIZED_TEXT: Record<TranslatedLocale, Record<TranslatedPath, LocalizedT
     },
     '/guides/twitch-vod-timestamps': {
       title: 'Twitchアーカイブの時間指定リンク作成ツールとガイド — StreamPulse',
-      description: 'Twitchのアーカイブ（VOD）を指定した時間から再生するリンクを作成。動画のリンクと再生時間を貼り付けて、時間付きURLをコピーできます。',
+      description: 'Twitchのアーカイブと時間を貼り付けると、その時間から再生されるリンクを作れます。アーカイブの保存期間と、動画が消えていたときの対処も紹介します。',
     },
     '/guides/find-twitch-moments': {
       title: 'Twitchでチャットが盛り上がったシーンを見つけて保存する — StreamPulse',
-      description: 'StreamPulseの計測範囲、チャットの反応データ、確認済みのアーカイブリンク、端末内のブックマークを使って、Twitch配信の名場面を振り返る方法。',
+      description: 'チャットの山からTwitchアーカイブの見どころを探す方法。抜けの確認、アーカイブの開き方、シーンの共有までを1つの例で紹介します。',
     },
   },
   'zh-TW': {
@@ -60,11 +62,11 @@ const LOCALIZED_TEXT: Record<TranslatedLocale, Record<TranslatedPath, LocalizedT
     },
     '/guides/twitch-vod-timestamps': {
       title: 'Twitch VOD 時間戳連結產生器與教學 — StreamPulse',
-      description: '建立從指定時間開始播放的 Twitch VOD 連結。貼上影片連結和播放器時間，就能複製帶時間戳的網址。',
+      description: '貼上 Twitch VOD 和時間，就能建立從那一刻開始播放的連結。也說明 VOD 會保留多久，以及影片消失時該怎麼辦。',
     },
     '/guides/find-twitch-moments': {
       title: '找出並收藏 Twitch 聊天室反應熱烈的時刻 — StreamPulse',
-      description: '利用 StreamPulse 的追蹤範圍、測得的聊天室反應、已驗證的重播連結與本機書籤，回顧 Twitch 實況的精彩時刻。',
+      description: '從聊天室高峰找出 Twitch VOD 的精彩片段。用一個例子說明如何檢查空缺、打開 VOD，以及分享那個時刻。',
     },
   },
 }
@@ -87,8 +89,4 @@ export const LOCALIZED_PAGES: readonly LocalizedPage[] = SITE_LOCALES.flatMap(({
   }),
 )
 
-/** The translated page at this address (any case, trailing slash or not), if there is one. */
-export function findLocalizedPage(pathname: string): LocalizedPage | undefined {
-  const normalized = pathname.toLowerCase().replace(/\/+$/, '')
-  return LOCALIZED_PAGES.find(page => page.canonicalPath === normalized)
-}
+for (const { title, description, canonicalPath } of LOCALIZED_PAGES) registerPageMetadata({ title, description, canonicalPath, robots: 'index,follow' })

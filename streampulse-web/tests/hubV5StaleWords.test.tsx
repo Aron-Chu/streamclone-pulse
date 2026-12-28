@@ -1,7 +1,6 @@
 /**
  * Past the Hub's 3-minute live rule, every "live" line names its time instead (14 Dec, call 4A):
- * Busiest's line, Where chat is and the Channels count. The header's scope line, "Coverage varies by channel" since master's
- * 15 Dec wording, names no count and no "live", so it needs no time.
+ * Busiest's line, Where chat is and the Channels count.
  */
 import { cleanup, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'

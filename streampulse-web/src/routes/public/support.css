@@ -205,12 +205,10 @@ textarea.feedback-input { min-height: 118px; resize: vertical; line-height: 1.5;
 
 /* /help (board site-pages-30nov, Help ★A, 30 Nov). The page itself is DocPage (doc-layout.css). */
 
-/* The status link: a pill under the lede. The dot stays grey: it does not know the service state. */
+/* The status link: a pill under the lede. */
 .help-page__status { margin: 1rem 0 0; }
-.help-page__status a { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 32px; padding: 0.25rem 0.75rem 0.25rem 0.625rem; border: 1px solid #27272a; border-radius: 999px; color: #a1a1aa; font-size: 0.85rem; text-decoration: none; }
+.help-page__status a { display: inline-flex; align-items: center; min-height: 32px; padding: 0.25rem 0.75rem; border: 1px solid #27272a; border-radius: 999px; color: #a1a1aa; font-size: 0.85rem; text-decoration: none; }
 .help-page__status a:hover { border-color: #3f3f46; color: #e4e4e7; }
-.help-page__status b { color: #fff; font-weight: 600; }
-.help-page__status-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #71717a; box-shadow: 0 0 0 3px rgba(113, 113, 122, 0.2); }
 .help-page__aside { color: #a1a1aa; font-size: 0.9rem; }
 
 /* Install: one tile per store; Chrome (the store most visitors use) leads. */
@@ -246,24 +244,11 @@ textarea.feedback-input { min-height: 118px; resize: vertical; line-height: 1.5;
 .help-issue__body > :first-child { margin-top: 14px; }
 /* A link to a card's body (#api) lands with the card's title in view too, not under the header (audit PUBLIC-08). */
 .doc__main .help-issue__body[id] { scroll-margin-top: calc(5rem + 52px); }
-@media (max-width: 760px) { .doc__main .help-issue__body[id] { scroll-margin-top: calc(56px + 4.5rem + 52px); } }
+@media (max-width: 900px) { .doc__main .help-issue__body[id] { scroll-margin-top: calc(56px + 4.5rem + 52px); } }
 .help-api { margin: 0 0 0.875rem; padding: 0.875rem 1rem; border: 1px solid #1f1f24; border-radius: 8px; background: #09090b; font-size: 0.75rem; }
 .help-api p { margin: 0; }
 @media (prefers-reduced-motion: no-preference) {
   .help-issue > summary > svg { transition: transform 250ms cubic-bezier(0.2, 0.8, 0.2, 1), color 150ms ease; }
-}
-
-/* The coverage states, as a legend. */
-.help-legend { display: grid; gap: 10px; margin: 14px 0; }
-.help-legend > div { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 12px; color: #a1a1aa; font-size: 0.9rem; }
-.help-legend dt { display: flex; align-items: center; gap: 7px; font: 600 0.75rem var(--font-mono); letter-spacing: 0.03em; text-transform: uppercase; }
-.help-legend dt i { flex: none; width: 7px; height: 7px; border-radius: 50%; }
-.help-legend dd { margin: 0; }
-.help-legend__synced { color: #6ee7b7; } .help-legend__synced i { background: #34d399; }
-.help-legend__collecting { color: #fcd27a; } .help-legend__collecting i { background: #f5b83d; }
-.help-legend__partial { color: #c4b5fd; } .help-legend__partial i { background: #8b5cf6; }
-@media (max-width: 640px) {
-  .help-legend > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
 }
 
 /* Ask us: the private ways to reach us as rows of one table, each tagged private. */
@@ -276,6 +261,7 @@ textarea.feedback-input { min-height: 118px; resize: vertical; line-height: 1.5;
   .help-contact > section { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* The private form's card closes the column. */
+/* The private form's card, then the developer reference at the foot. */
+.help-dev { margin-top: 1.75rem; }
 .doc__main .feedback-card { width: 100%; margin: 1.75rem 0 0; }
 .doc__main .feedback-card .feedback-card__title { margin: 0; }

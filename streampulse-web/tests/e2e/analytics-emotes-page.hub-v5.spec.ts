@@ -51,8 +51,8 @@ test.describe('Emotes page', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.setViewportSize({ width: 1440, height: 900 })
     const payload = await openEmotes(page)
-    await expect(page).toHaveTitle('Top Twitch and 7TV Emotes, Last 24 Hours — StreamPulse')
-    await expect(page.getByRole('heading', { level: 1, name: 'Emotes in the last 24 hours' })).toBeVisible()
+    await expect(page).toHaveTitle('Most Used Twitch Emotes Right Now, Counted From Chat — StreamPulse')
+    await expect(page.getByRole('heading', { level: 1, name: 'Most used Twitch emotes' })).toBeVisible()
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1)
     await expect(page.locator('.hv5-emp-scope')).toHaveText('Twitch, 7TV, BTTV and FFZ · coverage varies by channel')
     // the hub's own blocks stay on the Hub
@@ -65,7 +65,7 @@ test.describe('Emotes page', () => {
 
     const trending = page.locator('#trending')
     await expect(trending.getByRole('heading', { level: 2, name: 'Trending' })).toBeVisible()
-    await expect(trending.locator('.hv5-meta')).toHaveText('Last hour against each emote’s own 24 h pace')
+    await expect(trending.locator('.hv5-meta')).toHaveText('Last hour compared with each emote’s 24 h average')
     const rising = trending.getByRole('list', { name: 'Rising' })
     const cooling = trending.getByRole('list', { name: 'Cooling' })
     await expect(rising.getByRole('button')).toHaveCount(1)
@@ -194,7 +194,7 @@ test.describe('Emotes page', () => {
     const sw = page.locator('#emotes .hv5-emp-prov')
     await expect(sw.locator('button[data-field="bttv"]')).toHaveAttribute('aria-pressed', 'true')
     await expect(bttv).toHaveAttribute('aria-pressed', 'true')
-    await expect(page.locator('#emotes .hv5-em-meta')).toHaveText(/^1 BTTV emote appeared in a top-10 interval · sized by counted uses · /)
+    await expect(page.locator('#emotes .hv5-em-meta')).toHaveText(/^1 BTTV emote reached a top 10 · bigger means more uses · /)
     await bttv.click()
     await expect(sw.getByRole('button', { name: /^All/ })).toHaveAttribute('aria-pressed', 'true')
     await expect(bttv).toHaveAttribute('aria-pressed', 'false')
@@ -205,7 +205,7 @@ test.describe('Emotes page', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.setViewportSize({ width: 390, height: 844 })
     await openEmotes(page)
-    await expect(page.getByRole('heading', { level: 1, name: 'Emotes in the last 24 hours' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Most used Twitch emotes' })).toBeVisible()
     await expect(async () => {
       const [map, side] = await Promise.all(['#emotes', '.hv5-emp-side'].map((selector) => box(page, selector)))
       expect(side.y).toBeGreaterThanOrEqual(map.y + map.height - 1)

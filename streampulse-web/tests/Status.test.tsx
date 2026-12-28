@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import Status, { QUIET_ONLY_LINE, QUIET_ONLY_WORD } from '../src/routes/public/Status'
+import Status, { PARTLY_CHECKED_WORD, QUIET_ONLY_LINE, QUIET_ONLY_WORD } from '../src/routes/public/Status'
 
 vi.mock('../src/lib/apiClient', async importOriginal => ({
   ...await importOriginal<typeof import('../src/lib/apiClient')>(),
@@ -161,6 +161,30 @@ describe('public Status', () => {
     render(<MemoryRouter><Status /></MemoryRouter>)
     await waitFor(() => expect(screen.getByTestId('status-checked')).toBeTruthy())
     expect(rows()).toEqual({ 'Website': 'Working', 'Live chat tracking': 'Working', 'Twitch panel data': 'Unknown' })
+    expect(overall()).toBe(PARTLY_CHECKED_WORD)
+    expect(verdictLine()).toBe('No answer yet for Twitch panel data.')
+    expect(verdictTone()).toBe('unknown')
+  })
+
+  it('never says Working over rows that gave no answer, and names them', async () => {
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(response({ status: 'operational' }))
+      .mockResolvedValueOnce(response({ ok: true })))
+    render(<MemoryRouter><Status /></MemoryRouter>)
+    await waitFor(() => expect(screen.getByTestId('status-checked')).toBeTruthy())
+    expect(rows()).toEqual({ 'Website': 'Unknown', 'Live chat tracking': 'Unknown', 'Twitch panel data': 'Unknown' })
+    expect(overall()).toBe(PARTLY_CHECKED_WORD)
+    expect(verdictLine()).toBe('No answer yet for Website, Live chat tracking and Twitch panel data.')
+  })
+
+  it('keeps a known failure as the headline when another part gave no answer', async () => {
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(response({ status: 'operational', components: { api: 'down', corpus: 'operational' } }))
+      .mockResolvedValueOnce(response({ ok: true })))
+    render(<MemoryRouter><Status /></MemoryRouter>)
+    await waitFor(() => expect(screen.getByTestId('status-checked')).toBeTruthy())
+    expect(overall()).toBe('Down')
+    expect(verdictTone()).toBe('down')
   })
 
   it('shows the build and provenance facts in a panel under the rows, not behind a toggle', async () => {
@@ -189,7 +213,7 @@ describe('public Status', () => {
 
   it.each(['0001-01-01T00:00:00Z', '2099-01-01T00:00:00Z'])('rejects untrustworthy data-as-of %s', async (updatedAt) => {
     vi.stubGlobal('fetch', vi.fn()
-      .mockResolvedValueOnce(response({ status: 'up', updatedAt }))
+      .mockResolvedValueOnce(response({ status: 'up', updatedAt, components: { api: 'up', corpus: 'healthy', coverage: 'operational' } }))
       .mockResolvedValueOnce(response({ ok: true })))
     render(<MemoryRouter><Status /></MemoryRouter>)
     await waitFor(() => expect(overall()).toBe('Working'))
@@ -201,7 +225,9 @@ describe('public Status', () => {
       .mockResolvedValueOnce(response({ status: 'operational', api: 'up', degraded: false, updatedAt: 'bad-date' }))
       .mockResolvedValueOnce(response({ ok: true, version: 'vv0.2.41' })))
     render(<MemoryRouter><Status /></MemoryRouter>)
-    await waitFor(() => expect(overall()).toBe('Working'))
+    // The API answered; chat tracking and coverage did not, so the headline doesn't speak for them.
+    await waitFor(() => expect(overall()).toBe(PARTLY_CHECKED_WORD))
+    expect(rows()).toEqual({ 'Website': 'Working', 'Live chat tracking': 'Unknown', 'Twitch panel data': 'Unknown' })
     expect(screen.getByText('api.streampulse.stream · v0.2.41')).toBeTruthy()
     expect(screen.getAllByText('Unknown').length).toBeGreaterThanOrEqual(2)
     expect(screen.getByText('Public status does not expose fleet counts or packet loss')).toBeTruthy()
@@ -230,7 +256,7 @@ describe('public Status', () => {
 
   it('keeps source time distinct from browser completion time', async () => {
     const source = '2026-08-01T12:00:00Z'
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(response({ status: 'up', updatedAt: source })).mockResolvedValueOnce(response({ ok: true })))
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(response({ status: 'up', components: { api: 'up', corpus: 'healthy', coverage: 'operational' }, updatedAt: source })).mockResolvedValueOnce(response({ ok: true })))
     render(<MemoryRouter><Status /></MemoryRouter>)
     await waitFor(() => expect(overall()).toBe('Working'))
     const valueFor = (label: string) => screen.getByText(label, { selector: 'dt' }).nextElementSibling?.textContent
@@ -242,7 +268,7 @@ describe('public Status', () => {
 
   it.each([{ v: 1 }, 2])('stays readable when the incident or API version has the wrong type (version %o)', async (version) => {
     vi.stubGlobal('fetch', vi.fn()
-      .mockResolvedValueOnce(response({ status: 'up', incident: { hostile: true } }))
+      .mockResolvedValueOnce(response({ status: 'up', components: { api: 'up', corpus: 'healthy', coverage: 'operational' }, incident: { hostile: true } }))
       .mockResolvedValueOnce(response({ ok: true, version })))
     render(<MemoryRouter><Status /></MemoryRouter>)
     await waitFor(() => expect(overall()).toBe('Working'))

@@ -26,6 +26,8 @@ export interface HubDataHealthBannerProps {
   pending?: boolean
   /** The read has missed its deadline. */
   late?: boolean
+  /** The page's own chart says when it has gaps or is still empty, so these rows stay out. */
+  chartSaysGaps?: boolean
 }
 
 /** A degraded coverage row stays hidden while fewer than this share of the window's minutes are missing. */
@@ -55,6 +57,7 @@ export function HubDataHealthBanner({
   retryDisabled = false,
   pending = false,
   late = false,
+  chartSaysGaps = false,
 }: HubDataHealthBannerProps) {
   const [expanded, setExpanded] = useState(false)
   // Preserve the slow-read behavior when no snapshot is available. A known
@@ -82,7 +85,8 @@ export function HubDataHealthBanner({
       text: loadSource == null
         ? 'Live data is unavailable right now.'
         : 'Could not refresh hub data. Showing the last loaded snapshot if available.',
-      detail: error,
+      // The read's own fallback words only repeat the line above.
+      detail: error === 'Public hub unavailable' ? undefined : error,
     })
   }
 
@@ -93,7 +97,7 @@ export function HubDataHealthBanner({
       tone: 'warn',
       text: 'Hub temporarily unavailable — live channels and activity could not load.',
     })
-  } else if (!slowPending && !loading && hubEndpointOk && activitySummary.pointCount < 2) {
+  } else if (!slowPending && !loading && hubEndpointOk && !chartSaysGaps && activitySummary.pointCount < 2) {
     messages.push({
       tone: 'info',
       text: 'Hub connected but no activity yet — the chart fills as tracked channels send chat and emotes.',
@@ -102,7 +106,7 @@ export function HubDataHealthBanner({
 
   // Wait for the first snapshot before reporting gaps.
   if (!loading && !slowPending) {
-    if (activitySummary.gapCount > 0) {
+    if (activitySummary.gapCount > 0 && !chartSaysGaps) {
       messages.push({
         tone: 'info',
         text: `${activitySummary.gapCount} gap${activitySummary.gapCount === 1 ? '' : 's'} in this window (minutes with no stored activity).`,
@@ -113,14 +117,6 @@ export function HubDataHealthBanner({
 
     // Missing buckets have no row here. The chart says so itself, in one grey line under it
     // (showsMinutesMissingNote), and only below 95%.
-
-    if (coverageState === 'critical') {
-      messages.push({
-        tone: 'warn',
-        text: 'Live tracking is limited right now.',
-        detail: 'Charts and moments may be missing some channels.',
-      })
-    }
   }
 
   // Keep coverage visible even when another warning occupies the primary row.
@@ -131,14 +127,14 @@ export function HubDataHealthBanner({
     activitySummary.missingBuckets < activitySummary.expectedBuckets * COVERAGE_QUIET_MISSING_SHARE
   const coverageText = !loading && coverageState != null
     ? coverageState === 'critical'
-      ? 'Tracking or coverage is critical in this snapshot — analytics may be incomplete.'
+      ? 'Live tracking is limited in this snapshot. Charts and moments may be missing some channels.'
       : coverageState === 'degraded'
         ? nearlyComplete
           ? null
-          : 'Tracking or coverage is degraded in this snapshot — analytics may be incomplete.'
+          : 'Some data is missing from this snapshot, so numbers may be incomplete.'
         : coverageState === 'operational'
           ? null
-          : 'Coverage status is unknown in this snapshot — analytics may be incomplete.'
+          : 'Coverage status is unknown in this snapshot, so numbers may be incomplete.'
     : null
 
   const databaseWarning = !loading && coverageState != null && coverageDatabaseOk === false
@@ -157,7 +153,7 @@ export function HubDataHealthBanner({
       {databaseWarning ? (
         <div className="hx-health-banner__row hx-health-banner__row--warn">
           <AlertTriangle aria-hidden="true" size={16} />
-          <div className="hx-health-banner__body"><span>Database check failed in this snapshot — analytics may be incomplete.</span></div>
+          <div className="hx-health-banner__body"><span>Database check failed in this snapshot, so numbers may be incomplete.</span></div>
         </div>
       ) : null}
       {coverageText ? (

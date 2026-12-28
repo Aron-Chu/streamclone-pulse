@@ -18,6 +18,7 @@ import { capturePublicCta } from '../../lib/productAnalytics'
 import type { HubLiveChannel } from '../../lib/publicHub'
 // The hub's own search: the same suggestions and Enter rules, styled for this page in landing.css.
 import { HubV5SearchBox } from '../../ui/components/hub/v5/HubV5SearchBox'
+import { searchListState, type SearchListState } from '../../ui/components/hub/v5/hubSearchChoice'
 import { HubV5DockSearch } from '../../ui/components/hub/v5/HubV5TopBar'
 import { HubV5Avatar } from '../../ui/components/hub/v5/HubV5Avatar'
 import { channelHref, channelsByViewers, formatHubInt, hubCategoryArt, hubSearchEmotes, hubSearchGames, whereChatIs, type HubSearchEmote, type HubSearchGame } from '../../ui/components/hub/v5/hubV5Model'
@@ -82,9 +83,8 @@ function ReplayIntro() {
   </section>
 }
 
-// The demo beside Twitch chat (board extension-brainchat 11-22, ★ E1): its code, and the stream's three.js after it,
-// load only when the section comes into view.
-const LandingBesideChat = lazy(() => import('../../ui/components/landing/besideChat/LandingBesideChat').then(module => ({ default: module.LandingBesideChat })))
+// The demo video beside Twitch chat: its code loads only when the section comes into view.
+const LandingDemoFilm = lazy(() => import('../../ui/components/landing/LandingDemoFilm').then(module => ({ default: module.LandingDemoFilm })))
 
 const NO_LIVE: readonly HubLiveChannel[] = []
 
@@ -120,7 +120,7 @@ function useDockedSearch(fieldRef: RefObject<HTMLElement | null>) {
  * The site's one header (SiteHeader) with the front page's pieces: the hub's docked search (11-18), and
  * Add to Chrome with Open the Hub, which step back while the hero's own buttons show (11-22).
  */
-function LandingHeader({ heroButtons, live, games, emotes }: { heroButtons: boolean; live: readonly HubLiveChannel[]; games: readonly HubSearchGame[]; emotes: readonly HubSearchEmote[] }) {
+function LandingHeader({ heroButtons, live, games, emotes, list }: { heroButtons: boolean; live: readonly HubLiveChannel[]; games: readonly HubSearchGame[]; emotes: readonly HubSearchEmote[]; list: SearchListState }) {
   return (
     <SiteHeader
       mainId="landing-main"
@@ -128,7 +128,7 @@ function LandingHeader({ heroButtons, live, games, emotes }: { heroButtons: bool
       dock={(
         // From 1100 px a field on the bar's middle, narrower a search button (landing.css).
         <div className="sl-dock">
-          <HubV5DockSearch live={live} games={games} emotes={emotes} />
+          <HubV5DockSearch live={live} games={games} emotes={emotes} list={list} />
         </div>
       )}
       install={(
@@ -197,15 +197,21 @@ function Hero({
   live,
   games,
   emotes,
+  list,
   emoteItems,
   moverItems,
+  failed,
 }: {
   live: readonly HubLiveChannel[]
   /** What the top search offers besides channels (3A): games live now and the top emotes. */
   games: readonly HubSearchGame[]
   emotes: readonly HubSearchEmote[]
+  /** Whether the live channels are in, still loading or not coming. */
+  list: SearchListState
   emoteItems: ReturnType<typeof buildEmoteTicker>
   moverItems: ReturnType<typeof buildMoverTicker>
+  /** The live read failed with nothing on screen: the strip's place says so. */
+  failed: boolean
 }) {
   const searchRef = useRef<HTMLDivElement>(null)
   useSearchShortcut()
@@ -215,7 +221,7 @@ function Hero({
     <section className="sl-container b3-search-real" aria-labelledby="home-search-title">
       <h2 id="home-search-title">Explore the Twitch channels we track</h2>
       <div className="sl-search" ref={searchRef}>
-        <HubV5SearchBox live={live} variant="hero" games={games} emotes={emotes} />
+        <HubV5SearchBox live={live} variant="hero" games={games} emotes={emotes} list={list} />
       </div>
       <TryChannels live={live} />
     </section>
@@ -228,12 +234,13 @@ function Hero({
         </h1>
         <p>Chat, emotes and top moments for the Twitch channels we track, minute by minute.</p>
         <div className="sl-search" ref={searchRef}>
-          <HubV5SearchBox live={live} variant="hero" games={games} emotes={emotes} />
+          <HubV5SearchBox live={live} variant="hero" games={games} emotes={emotes} list={list} />
         </div>
         <TryChannels live={live} />
-        <div className="sl-tickwrap" aria-label="Latest available emote and channel snapshot">
+        <div className="sl-tickwrap" role="group" aria-label="Latest available emote and channel snapshot">
           <EmoteTicker variant="a" label="Trending emotes" items={emoteItems} />
           <EmoteTicker variant="b" label="Trending channels" items={moverItems} />
+          {failed ? <p className="sl-tick-none" role="status">Live numbers aren’t loading right now.</p> : null}
         </div>
         <div className="sl-hero__actions">
           <InstallCta className={buttonClass('default', 'lg')} data-cta="chrome-install-hero" icon="mark" />
@@ -255,7 +262,9 @@ function Hero({
 
 export default function Landing() {
   // Marketing needs one bounded snapshot, not a full analytics poll loop.
-  const { data, loadSource, hubEndpointOk, error, dataAsOf } = usePublicHubData({ pollMs: 0, activityWindow: '30m', projection: 'tickers' })
+  const hub = usePublicHubData({ pollMs: 0, activityWindow: '30m', projection: 'tickers' })
+  const { data, loadSource, hubEndpointOk, error, dataAsOf } = hub
+  const list = searchListState(hub)
   const emoteItems = useMemo(() => buildEmoteTicker(data), [data])
   const moverItems = useMemo(() => buildMoverTicker(data), [data])
   const live = data?.liveChannels ?? NO_LIVE
@@ -296,23 +305,23 @@ export default function Landing() {
     <HubV5SearchContext.Provider value={searchStore}>
       <div className="sp-landing">
         {!replayHome && <HeroBackdrop data={data} />}
-        <LandingHeader heroButtons={heroButtons} live={live} games={searchGames} emotes={searchEmotes} />
+        <LandingHeader heroButtons={heroButtons} live={live} games={searchGames} emotes={searchEmotes} list={list} />
         <SiteLanguageSuggestion />
         <main id="landing-main" tabIndex={-1} className="sl-main" ref={mainRef}>
-          <Hero live={live} games={searchGames} emotes={searchEmotes} emoteItems={emoteItems} moverItems={moverItems} />
+          <Hero live={live} games={searchGames} emotes={searchEmotes} list={list} emoteItems={emoteItems} moverItems={moverItems} failed={Boolean(error) && !data} />
 
           {/* tabIndex: the hero's cue moves focus here, so a keyboard carries on from the demo */}
           {!replayHome && <section data-nosnippet="" id="demo" className="sl-section" aria-labelledby="demo-title" tabIndex={-1}>
             <div className="sl-container">
               <div className="sl-section-head" data-reveal>
-                <h2 id="demo-title">How do I see chat activity while watching Twitch?</h2>
-                <p>On a tracked channel, select Pulse beside Chat. Point to a minute to compare messages, emote uses and viewers. <Link to="/guides/find-twitch-moments#data-details">How to read the chart</Link></p>
-                <span className="sl-sample-label">Sample data · interactive demonstration</span>
-                <p>
-                  Chat spikes at 1:37:00 in this sample replay. Try jumping back to see what happened. <Link to="/guides/find-twitch-moments#review-moment">Find highlights in a Twitch VOD</Link>.
-                </p>
+                <h2 id="demo-title">See it beside Twitch chat</h2>
+                <p>To see chat activity while watching Twitch, select Pulse beside Chat on a channel we track.</p>
               </div>
-              <DeferredDemo><LandingBesideChat /></DeferredDemo>
+              <DeferredDemo><LandingDemoFilm /></DeferredDemo>
+              {/* The film shows moving backgrounds and two clip tools that aren't out, so the caption says so. */}
+              <p className="sl-demo-note">
+                Sample data. Some of what it shows isn’t out yet. <Link to="/guides/find-twitch-moments#data-details">How to read the chart</Link> · <Link to="/guides/find-twitch-moments#review-moment">Find highlights in a Twitch VOD</Link>
+              </p>
             </div>
           </section>}
           {/* ★ A (board demos-1dec): BrainChat, ReplayForge and ClipFind, coming later */}
@@ -323,9 +332,12 @@ export default function Landing() {
               <div className="sl-section-head" data-reveal>
                 <h2 id="about-title">What is StreamPulse?</h2>
                 <p>
-                  StreamPulse is a free desktop extension for Chrome, Edge and Firefox, with this website as its hub. It counts
-                  Twitch chat and top emotes, 7TV ones included, minute by minute for the channels we track, and marks the
-                  reaction moments when chat jumps.
+                  StreamPulse counts Twitch chat and top emotes, 7TV ones included, minute by minute for the channels we
+                  track, and marks the reaction moments when chat jumps.
+                </p>
+                <p>
+                  Open the Hub on this website to look up a channel. There’s nothing to install. To see the numbers while you
+                  watch, add the free desktop extension for Chrome, Edge or Firefox. It puts a Pulse panel beside Twitch chat.
                 </p>
                 {replayHome && <DesktopInstallLinks className="sl-replay-install">{(chrome, edge, firefox) => <>
                   Install StreamPulse for {chrome}, {edge} or {firefox}. On a tracked channel, select Pulse beside Chat to see minute-by-minute activity.
@@ -335,7 +347,7 @@ export default function Landing() {
           </section>
           <section className="sl-section" aria-labelledby="guides-title">
             <div className="sl-container">
-              <div className="sl-section-head" data-reveal>
+              <div className="sl-section-head sl-section-head--start" data-reveal>
                 <h2 id="guides-title">Guides</h2>
               </div>
               <nav className="growth-guide__related" aria-labelledby="guides-title">

@@ -1,8 +1,8 @@
-.growth-guide { max-width: 920px; }
+.growth-guide { max-width: 920px; margin-inline: auto; }
 .growth-guide__related { display: flex; flex-direction: column; gap: .8rem; margin-top: 2rem; padding-top: 1.25rem; border-top: 1px solid #3f3f46; }
 .growth-guide__related a { display: flex; align-items: center; min-height: 44px; color: #c4b5fd; text-decoration: underline; text-underline-offset: 3px; }
 .growth-guide__source { font-size: .875rem; }
-/* /recaps (S3, 12-19): creator profiles apart from broadcast recaps, from the reviewed manifest. The page takes
+/* /recaps (S3, 12-19): streamer profiles apart from broadcast recaps, from the reviewed manifest. The page takes
    the main column's full width for its ledger rows; the lists and notes inside it opt out of the document's
    34em text measure. */
 .recaps-page { max-width: none; }
@@ -13,6 +13,9 @@
 .recaps-page .recaps-lede { max-width: 40rem; margin: 0 0 .75rem; }
 .recaps-facts { display: flex; flex-wrap: wrap; gap: .2rem 1.1rem; font-size: .84rem; font-variant-numeric: tabular-nums; }
 .recaps-page .recaps-facts li { color: var(--text-muted); font-size: inherit; }
+/* The two counts jump to their group. */
+.public-document.recaps-page .recaps-facts a { display: inline-block; min-height: 24px; color: inherit; }
+.recaps-page :is(#recaps-profiles, #recaps-broadcasts) { scroll-margin-top: 6rem; }
 .recaps-facts b { color: var(--text-primary); font-weight: 650; }
 
 .recaps-legend { margin: 0 0 1rem; border: 1px solid var(--border); border-radius: .6rem; background: rgb(255 255 255 / 0.02); max-width: 34rem; }
@@ -20,7 +23,7 @@
 .recaps-legend[open] { padding-bottom: .85rem; }
 .recaps-legend > :not(summary) { margin-inline: .9rem; }
 .recaps-page .recaps-legend__example { margin-block: 0 .6rem; font-size: .8rem; color: var(--text-muted); }
-.recaps-legend__keys { display: grid; gap: .35rem; margin-top: .75rem !important; }
+.recaps-page .recaps-legend__keys { display: grid; gap: .35rem; margin: .75rem .9rem 0; }
 .recaps-page .recaps-legend__keys li { display: flex; align-items: center; gap: .55rem; font-size: .8rem; color: var(--text-muted); }
 .recaps-key { width: 18px; height: 10px; border-radius: 2px; flex: none; }
 .recaps-key--bins { background: hsl(189 94% 55% / 0.85); }
@@ -36,13 +39,18 @@
 .recap-strip__measured--bins { display: flex; align-items: flex-end; gap: 1px; background: transparent; }
 .recap-strip__measured--bins i { flex: 1; min-width: 1px; border-radius: 1px 1px 0 0; background: hsl(189 94% 55% / 0.85); }
 .recap-strip__tick { position: absolute; top: 10px; bottom: 0; width: 2px; margin-left: -1px; background: hsl(258 90% 70% / 0.95); }
-.recap-strip__tick b { position: absolute; top: -11px; left: 50%; transform: translateX(-50%); padding: 0 2px; border-radius: 2px; background: var(--bg-surface); color: #ddd6fe; font-size: 10.5px; font-weight: 700; line-height: 1; }
+.recap-strip__tick b { position: absolute; top: -11px; left: 50%; transform: translateX(-50%); padding: 0 2px; border-radius: 2px; background: var(--bg-surface); color: #ddd6fe; font-size: 12px; font-weight: 700; line-height: 1; }
 .recap-strip__tick--low b { top: -1px; }
 .recap-strip__axis { display: flex; justify-content: space-between; margin-top: 3px; font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .recaps-page .recap-strip__note { margin: 2px 0 0; font-size: .74rem; color: var(--text-muted); }
 
 .recaps-block { container-type: inline-size; }
 .recaps-block__head { margin: 2.25rem 0 1rem; }
+.recaps-page .recaps-across { display: grid; gap: .9rem 2rem; margin: 0; padding: 0; list-style: none; }
+.recaps-page .recaps-across li { max-width: none; margin: 0; }
+.recaps-across a { display: inline-block; font-weight: 650; }
+.recaps-across span { display: block; margin-top: .15rem; font-size: .88rem; line-height: 1.5; color: var(--text-muted); }
+@media (min-width: 900px) { .recaps-page .recaps-across { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .recaps-page .recaps-block__head h2 { margin: 0 0 .35rem; }
 .recaps-page .recaps-block__head p { margin: 0; max-width: 46rem; font-size: .88rem; color: var(--text-muted); }
 .recaps-block > h2 { margin-top: 2.25rem; }
@@ -51,7 +59,7 @@
 .recaps-watch { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .85rem; }
 .recaps-watch__item { display: flex; flex-direction: column; gap: .35rem; padding: 1rem; border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--bg-card); }
 .recaps-page .recaps-watch__item p { margin: 0; }
-.recaps-page .recaps-watch__time { display: flex; align-items: baseline; gap: .6rem; margin-top: .45rem; font-variant-numeric: tabular-nums; }
+.recaps-page .recaps-watch__time { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .6rem; margin-top: .45rem; font-variant-numeric: tabular-nums; }
 .recaps-watch__time span:last-child { font-size: 1.6rem; font-weight: 650; letter-spacing: -0.01em; color: var(--text-primary); }
 .recaps-watch__label { font-size: .75rem; color: var(--text-muted); }
 .recaps-page .recaps-watch__stats { font-size: .88rem; font-variant-numeric: tabular-nums; }
@@ -64,8 +72,8 @@
 /* The name is a row's only link: 12px of padding taken back by margin gives it a 44px target without moving the row. */
 .public-document.recaps-page .recaps-who a.recaps-who__name { display: inline-block; margin-block: -12px; padding-block: 12px; color: var(--text-primary); font-weight: 650; line-height: 1.3; text-decoration: none; }
 .public-document.recaps-page .recaps-who a.recaps-who__name:hover { text-decoration: underline; text-underline-offset: 3px; }
-.recaps-who__sub { overflow: hidden; font-size: .78rem; color: var(--text-muted); text-overflow: ellipsis; white-space: nowrap; }
-.recaps-avatar { display: inline-grid; flex: none; place-items: center; width: 36px; height: 36px; border: 1px solid rgb(255 255 255 / 0.16); border-radius: 999px; background: linear-gradient(135deg, rgb(145 70 255 / 0.4), rgb(34 211 238 / 0.28)); color: var(--text-primary); font-size: .78rem; font-weight: 750; letter-spacing: .02em; }
+.recaps-who__sub { font-size: .78rem; color: var(--text-muted); overflow-wrap: anywhere; }
+.recaps-avatar { display: inline-grid; flex: none; place-items: center; width: 2.25rem; height: 2.25rem; border: 1px solid rgb(255 255 255 / 0.16); border-radius: 999px; background: rgb(145 70 255 / 0.24); color: var(--text-primary); font-size: .78rem; font-weight: 750; letter-spacing: .02em; }
 
 /* A ledger: one broadcast per row. Narrow: stacked. Wide: name and date beside the strip, chat and state after. */
 .recaps-rows { border-top: 1px solid var(--border); }
@@ -77,12 +85,14 @@
 .recaps-row__chat b { font-weight: 650; color: var(--text-primary); }
 .recaps-row__state { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
 .recaps-page .recaps-row__link { margin: 0; max-width: none; font-size: .8rem; color: var(--text-muted); }
-.recaps-chip { display: inline-flex; align-items: center; gap: .35rem; padding: .15rem .55rem; border: 1px solid var(--border); border-radius: 999px; font-size: .74rem; color: var(--text-muted); white-space: nowrap; }
+/* A chip wraps when large text leaves no room for one line; the radius still reads as a pill on one. */
+.recaps-chip { display: inline-flex; align-items: center; gap: .35rem; max-width: 100%; padding: .15rem .55rem; border: 1px solid var(--border); border-radius: 1rem; font-size: .74rem; color: var(--text-muted); overflow-wrap: anywhere; }
 .recaps-chip--replay { border-color: rgb(52 211 153 / 0.35); background: var(--emerald-dim); color: #a7f3d0; }
-.recaps-chip--replay::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--emerald-400); }
+.recaps-chip--replay::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--emerald-400); }
 .recaps-chip--archived { border-color: rgb(251 191 36 / 0.3); background: var(--amber-dim); color: #fde68a; }
 .recaps-chip--quiet { padding-left: 0; border-color: transparent; }
-@container (min-width: 760px) {
+/* rem, so doubled text stacks the row instead of running off the page */
+@container (min-width: 47.5rem) {
   .recaps-page .recaps-row { grid-template-columns: 11.5rem minmax(0, 1fr) 11rem 12.75rem; grid-template-areas: "who strip chat state" "when strip chat state" ". link link link"; gap: .2rem 1.2rem; align-items: center; }
   .recaps-row > .recaps-who { grid-area: who; align-self: end; }
   .recaps-row__when { grid-area: when; flex-direction: column; align-self: start; }
@@ -104,10 +114,19 @@
 .recaps-bars__fill { display: block; height: 100%; border-radius: 3px; background: hsl(189 94% 55% / 0.85); }
 .recaps-bars__fill--partial { background: hsl(189 94% 55% / 0.45); }
 .recaps-bars__value { font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; color: var(--text-primary); }
-@container (min-width: 760px) {
+@container (min-width: 47.5rem) {
   .recaps-page .recaps-bars li { grid-template-columns: 17rem minmax(0, 1fr) 3.5rem; }
   .recaps-bars__label { grid-column: auto; }
 }
+/* High contrast drops backgrounds, and in these charts the background is the data. */
+@media (forced-colors: active) {
+  :is(.recap-strip__measured--bins i, .recaps-key--bins, .recaps-bars__fill) { forced-color-adjust: none; background: CanvasText; }
+  .recaps-bars__fill--partial { background: GrayText; }
+  .recap-strip__measured:not(.recap-strip__measured--bins), .recaps-key--flat { border: 1px solid CanvasText; }
+  .recap-strip__tick { forced-color-adjust: none; background: Highlight; }
+  .recap-strip__tick b { background: Canvas; color: CanvasText; }
+}
+.recaps-page .recaps-method li { text-wrap: pretty; }
 .recaps-page .recaps-method { margin: .75rem 0 0; padding-left: 1.1rem; }
 .timestamp-form { display: grid; gap: 1.25rem; margin: 2rem 0; }
 .timestamp-form label, .timestamp-result label { display: block; color: #f4f4f5; font-weight: 700; margin-bottom: .5rem; }
@@ -126,13 +145,6 @@
 .timestamp-result > button { min-height: 44px; margin-block: .5rem; }
 .timestamp-result textarea { display: block; font-family: var(--font-mono); overflow-wrap: anywhere; resize: vertical; field-sizing: content; }
 .growth-guide :is(a, input, textarea, button, summary):focus-visible { outline: 3px solid #c4b5fd; outline-offset: 3px; }
-.moments-walkthrough { margin: 1.5rem 0; padding: clamp(1rem, 2.5vw, 1.35rem); border: 1px solid rgb(167 139 250 / 0.28); border-left: 3px solid #a78bfa; border-radius: .6rem; background: rgb(167 139 250 / 0.06); }
-.moments-walkthrough h3 { margin-top: 0; color: #f4f4f7; }
-.moments-walkthrough p, .moments-walkthrough li { max-width: 44rem; }
-.moments-ui-path { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: .85rem 0 1rem; max-width: none !important; }
-.moments-ui-path__pill { display: inline-flex; align-items: center; padding: .2rem .6rem; border-radius: 999px; background: rgb(255 255 255 / 0.07); border: 1px solid rgb(255 255 255 / 0.14); color: #f4f4f7; font-size: .84rem; font-weight: 600; }
-.moments-ui-path__sep { color: #a1a1aa; font-weight: 600; }
-.moments-walkthrough__note { margin-bottom: 0; font-size: .85rem !important; color: #a1a1aa !important; }
 .moments-examples { margin: 2rem 0 1.5rem; padding-top: 1.25rem; border-top: 1px solid rgb(255 255 255 / 0.08); }
 .moments-examples h2 { margin-top: 0; }
 .moments-examples__list { list-style: none; padding: 0; margin: 1rem 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .65rem; }
@@ -184,7 +196,7 @@
 .moments-guide__example { display: grid; gap: 1.5rem; align-items: center; margin-block: 1.5rem; padding-block: 1.5rem; border-block: 1px solid var(--border); }
 .moments-guide__example h2 { margin-top: 0; }
 .moments-guide__example figure { margin: 0; text-align: center; }
-.moments-guide__example strong { display: block; margin-top: .5rem; font: 600 2.25rem/1.2 var(--font-mono); color: var(--emerald-400); }
+.moments-guide__example figure strong { display: block; margin-top: .5rem; font: 600 2.25rem/1.2 var(--font-mono); color: var(--emerald-400); }
 .moments-guide__example svg { width: 100%; color: var(--text-muted); border-bottom: 1px solid currentColor; }
 .moments-guide__example line:last-child { color: var(--emerald-400); }
 .moments-guide__example figure div { display: flex; justify-content: space-between; color: var(--text-muted); font: .8rem var(--font-mono); }

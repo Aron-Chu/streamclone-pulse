@@ -403,7 +403,7 @@ describe('pick 11A: the selected row badge agrees with "Data: <label>"', () => {
     expect(dataLabel()).toBe('Good')
     expect(selectedRowBadge()).toBeUndefined()
     // the row's own note says so, with no "rollups are synced for charts" beside it (review 10-30)
-    expect(selectedRow()!.textContent).toMatch(/minute chart unavailable/)
+    expect(selectedRow()!.textContent).toMatch(/No minute chart for this stream/)
     expect(selectedRow()!.outerHTML).not.toMatch(/synced for charts/)
   })
 

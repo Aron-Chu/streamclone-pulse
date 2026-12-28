@@ -439,10 +439,11 @@ test('durations follow one convention: lengths round to the nearest minute, ever
     const page = channel(login)
     assert.match(page.coverage.description, new RegExp(`\\(${shortDuration(page.replay.durationSeconds)} Twitch archive\\)`), login)
   }
-  // So do the Spanish (HasanAbi) and Portuguese (Kai Cenat) guides.
-  const guide = name => readFileSync(new URL(`../src/routes/public/localized/${name}.tsx`, import.meta.url), 'utf8')
-  assert.ok(guide('es').includes(`archivo de ${shortDuration(channel('hasanabi').replay.durationSeconds)})`))
-  assert.ok(guide('pt-br').includes(`arquivo de ${shortDuration(channel('kaicenat').replay.durationSeconds)})`))
+  // The translated guides share the English example now, which names no archive length: none may bring one back unchecked.
+  for (const name of ['es', 'pt-br', 'ja', 'zh-tw']) {
+    const guide = readFileSync(new URL(`../src/routes/public/localized/${name}.tsx`, import.meta.url), 'utf8')
+    assert.doesNotMatch(guide, /\d+\s?h \d+\s?m\b/, name)
+  }
 })
 
 test('a profile states only what it checked: unchecked lengths, absent per-moment emotes and ambiguous units stay off the page', () => {

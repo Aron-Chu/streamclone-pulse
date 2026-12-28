@@ -55,7 +55,7 @@ describe('ConsoleChannelView Moments return navigation', () => {
     ['/analytics/moments?view=recent&q=history', 'Latest moments'],
     ['/analytics/moments?view=recent#history', 'Latest moments'],
     ['/analytics/moments?view=saved#history', 'Saved moments'],
-    ['/analytics/moments?view=history&year=2026&category=VALORANT#evidence', 'Broadcast history'],
+    ['/analytics/moments?view=history&year=2026&category=VALORANT#evidence', 'Stream history'],
   ])('labels %s from its view and preserves its destination', async (returnTo, label) => {
     const query = new URLSearchParams({ returnTo })
     render(
@@ -77,11 +77,11 @@ describe('ConsoleChannelView Moments return navigation', () => {
         </Routes>
       </MemoryRouter>,
     )
-    expect((await screen.findByRole('link', { name: /All xqc broadcasts$/ })).getAttribute('href')).toBe('/analytics/xqc')
+    expect((await screen.findByRole('link', { name: /^All streams/ })).getAttribute('href')).toBe('/analytics/xqc')
     expect(screen.queryByRole('link', { name: /Pulse Explorer/ })).toBeNull()
   })
 
-  it('sends a link without a return path to the creator broadcasts, not global History', async () => {
+  it('sends a link without a return path to the creator’s streams, not global History', async () => {
     render(
       <MemoryRouter initialEntries={['/analytics/xqc/2026-07-11']}>
         <Routes>
@@ -89,7 +89,7 @@ describe('ConsoleChannelView Moments return navigation', () => {
         </Routes>
       </MemoryRouter>,
     )
-    expect((await screen.findByRole('link', { name: /All xqc broadcasts$/ })).getAttribute('href')).toBe('/analytics/xqc')
+    expect((await screen.findByRole('link', { name: /^All streams/ })).getAttribute('href')).toBe('/analytics/xqc')
   })
 
   function Where() {
@@ -104,15 +104,20 @@ describe('ConsoleChannelView Moments return navigation', () => {
     </MemoryRouter>,
   )
 
-  it('jumps to the page’s own broadcast list and rings this stream, staying on the page (call 5A)', async () => {
+  it('jumps to the page’s own streams list and rings this stream, staying on the page (call 5A)', async () => {
     selected.list = true
     const scroll = vi.fn()
     Element.prototype.scrollIntoView = scroll
     try {
       session()
-      const link = await screen.findByRole('link', { name: 'All xqc broadcasts' })
-      // it stays on this page, so no "←"; below 1280 px a hidden "↓" points at the list under the chart
-      expect(link.textContent).toBe('All xqc broadcasts ↓')
+      const link = await screen.findByRole('link', { name: 'All streams' })
+      // below 1280 px: it stays on this page, so no "←", and a hidden "↓" points at the list under the chart
+      expect(link.textContent).toBe('All streams↓')
+      expect(link.className).toBe('broadcast-return-list')
+      // from 1280 px the list is beside the chart, and the link is the way back to the Hub
+      const hub = screen.getByRole('link', { name: '← Hub' })
+      expect(hub.getAttribute('href')).toBe('/analytics')
+      expect(hub.className).toBe('broadcast-return-hub')
       expect(link.querySelector('.broadcast-return-down')?.getAttribute('aria-hidden')).toBe('true')
       fireEvent.click(link)
       const row = document.querySelector<HTMLElement>('[data-stream-row-id="2026-07-11"]')!
@@ -127,7 +132,7 @@ describe('ConsoleChannelView Moments return navigation', () => {
 
   it('opens the creator page as before when this page has no list to show', async () => {
     session()
-    fireEvent.click(await screen.findByRole('link', { name: 'All xqc broadcasts' }))
+    fireEvent.click(await screen.findByRole('link', { name: 'All streams' }))
     expect(screen.getByTestId('where').textContent).toBe('/analytics/xqc')
   })
 

@@ -96,7 +96,7 @@ beforeEach(() => {
 afterEach(() => cleanup())
 
 describe('AnalyticsConsole channel route load failures', () => {
-  it('shows a failed stream list with a working retry, not "No past streams indexed yet"', async () => {
+  it('shows a failed stream list with a working retry, not "No streams yet"', async () => {
     // (fix, 10-30) VOD-4: the list is two reads (12 rows, then 100); both fail here.
     api.getAnalyticsStreams
       .mockRejectedValueOnce({ kind: 'server', message: 'internal_error', status: 500 })
@@ -104,7 +104,7 @@ describe('AnalyticsConsole channel route load failures', () => {
     renderConsole('/analytics/xqc')
 
     await screen.findByText("Couldn't load streams.")
-    expect(screen.queryByText('No past streams indexed yet.')).toBeNull()
+    expect(screen.queryByText('No streams yet.')).toBeNull()
 
     api.getAnalyticsStreams.mockResolvedValueOnce({
       channel: 'xqc',
@@ -140,7 +140,7 @@ describe('AnalyticsConsole channel route load failures', () => {
     renderConsole('/analytics/xqc')
 
     expect(await screen.findByText('Loading streams…')).toBeTruthy()
-    expect(screen.queryByText('No past streams indexed yet.')).toBeNull()
+    expect(screen.queryByText('No streams yet.')).toBeNull()
   })
 
   it('keeps the empty copy for a channel whose list loads empty while its live read is syncing', async () => {
@@ -148,7 +148,7 @@ describe('AnalyticsConsole channel route load failures', () => {
     // see AnalyticsConsole.notRecorded.test.tsx.
     api.getAnalyticsLive.mockResolvedValue({ channel: 'xqc', state: 'syncing', rollups: [], topEmotes: [], sources: [], updatedAt: 0 })
     renderConsole('/analytics/xqc')
-    expect(await screen.findByText('No past streams indexed yet.')).toBeTruthy()
+    expect(await screen.findByText('No streams yet.')).toBeTruthy()
     expect(screen.queryByRole('alert')).toBeNull()
     expect(document.querySelector('[data-channel-not-recorded]')).toBeNull()
   })
@@ -176,14 +176,14 @@ describe('AnalyticsConsole channel route load failures', () => {
     api.getAnalyticsLive.mockRejectedValue({ kind: 'server', message: 'internal_error', status: 500 })
     renderConsole('/analytics/xqc')
 
-    const alert = await screen.findByText(/Unable to load the latest session for/)
+    const alert = await screen.findByText(/Couldn’t load the latest stream for/)
     expect(alert.textContent).toContain('xqc')
-    expect(alert.textContent).toContain('Refresh to try again')
+    expect(alert.getAttribute('role')).toBe('alert')
     expect(screen.queryByTestId('analytics-chart')).toBeNull()
-    expect(screen.getByRole('button', { name: 'Refresh data' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy()
   })
 
-  it.each(['Refresh data', 'Try again'])('recovers a failed live read from %s', async (name) => {
+  it('recovers a failed live read from Try again', async () => {
     api.getAnalyticsLive.mockRejectedValueOnce(serverError)
     // A recorded channel, so the recovered read shows its chart rather than the
     // never-recorded panel.
@@ -195,9 +195,9 @@ describe('AnalyticsConsole channel route load failures', () => {
     })
     renderConsole('/analytics/xqc')
 
-    await screen.findByText(/Unable to load the latest session for/)
-    fireEvent.click(screen.getByRole('button', { name }))
-    await waitFor(() => expect(screen.queryByText(/Unable to load the latest session for/)).toBeNull())
+    await screen.findByText(/Couldn’t load the latest stream for/)
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(screen.queryByText(/Couldn’t load the latest stream for/)).toBeNull())
     expect(screen.getByTestId('analytics-chart')).toBeTruthy()
     expect(api.getAnalyticsLive).toHaveBeenCalledTimes(2)
   })
@@ -208,10 +208,11 @@ describe('AnalyticsConsole channel route load failures', () => {
       .mockImplementationOnce(() => new Promise(() => undefined))
     renderConsole('/analytics/xqc')
 
-    await screen.findByText(/took too long to load\. Refresh to try again\./)
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh data' }))
+    await screen.findByText(/took too long to load\./)
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     await waitFor(() => expect(api.getAnalyticsLive).toHaveBeenCalledTimes(2))
-    expect(screen.getByText(/took too long to load\. Refresh to try again\./)).toBeTruthy()
+    expect(screen.getByText(/took too long to load\./)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Trying again…' }).getAttribute('aria-busy')).toBe('true')
     expect(document.querySelector('[data-console-skeleton]')).toBeNull()
   })
 
@@ -219,7 +220,7 @@ describe('AnalyticsConsole channel route load failures', () => {
     api.getAnalyticsLive.mockRejectedValue(timeout)
     renderConsole('/analytics/xqc')
 
-    expect(await screen.findByText(/took too long to load\. Refresh to try again\./)).toBeTruthy()
+    expect(await screen.findByText(/took too long to load\./)).toBeTruthy()
     expect(screen.queryByTestId('analytics-chart')).toBeNull()
   })
 })
@@ -242,7 +243,7 @@ describe('AnalyticsConsole in one column while the first read is out', () => {
     await act(async () => {
       answer({ channel: 'xqc', state: 'syncing', rollups: [], topEmotes: [], sources: [], updatedAt: 0 })
     })
-    expect(await screen.findByText('No past streams indexed yet.')).toBeTruthy()
+    expect(await screen.findByText('No streams yet.')).toBeTruthy()
     expect(document.querySelector('[data-console-skeleton="chart"]')).toBeNull()
     expect(document.querySelector('[data-analytics-stream-column]')).not.toBeNull()
   })
@@ -298,7 +299,7 @@ describe('AnalyticsConsole in one column while the first read is out', () => {
       expect(el).not.toBeNull()
       return el as HTMLElement
     })
-    fireEvent.click(await within(column).findByText('No past streams indexed yet.'))
+    fireEvent.click(await within(column).findByText('No streams yet.'))
 
     act(() => navigateTo('/analytics/mock-chan.two'))
     await waitFor(() => expect(api.getAnalyticsLive).toHaveBeenCalledWith('mock-chan.two'))
@@ -319,13 +320,13 @@ describe('AnalyticsConsole data quality chip without data', () => {
     expect(screen.getByTestId('data-quality').textContent).toBe('Data quality: —')
   })
 
-  it('shows a neutral chip, not a verdict, after the session request failed', async () => {
+  it('gives no verdict after the session request failed', async () => {
     api.getAnalyticsStreams.mockResolvedValue({ channel: 'xqc', items, sources: [], updatedAt: 0 })
     api.getAnalyticsStream.mockRejectedValue(serverError)
     renderConsole('/analytics/xqc/320567744986')
 
-    await screen.findByText(/Unable to load session data for/)
-    expect(screen.getByTestId('data-quality').textContent).toBe('Data quality: —')
+    await screen.findByText(/Couldn’t load stream/)
+    expect(screen.queryByTestId('data-quality')).toBeNull()
   })
 
   // OP3-DES-011: the Moments tab says the read failed, not "moments appear once minutes land".
@@ -334,7 +335,7 @@ describe('AnalyticsConsole data quality chip without data', () => {
     api.getAnalyticsStream.mockRejectedValue(serverError)
     renderConsole('/analytics/xqc/320567744986')
 
-    await screen.findByText(/Unable to load session data for/)
+    await screen.findByText(/Couldn’t load stream/)
     await waitFor(() => expect(screen.getByTestId('moment-review-panel').getAttribute('data-load-failed')).toBe('true'))
   })
 
@@ -372,9 +373,9 @@ describe('AnalyticsConsole session route timeout', () => {
 
     await waitFor(() => {
       const alert = screen.getAllByRole('alert').find(node => node.textContent?.includes('320567744986'))
-      expect(alert?.textContent).toContain('Session data for 320567744986 took too long to load. Refresh to try again.')
+      expect(alert?.textContent).toBe('Stream 320567744986 took too long to load.')
     })
-    expect(screen.getByRole('button', { name: 'Refresh data' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy()
   })
 })
 
@@ -386,8 +387,8 @@ describe('AnalyticsConsole with reviewed content above it', () => {
     renderConsole('/analytics/xqc/320567744986', { missingSessionFallback: fallback })
 
     await screen.findByText('The reviewed summary is available above.')
-    expect(screen.queryByRole('heading', { name: /Session .* not found/ })).toBeNull()
-    expect(screen.queryByText(/Pick another stream from the sidebar/)).toBeNull()
+    expect(screen.queryByRole('heading', { name: /Stream .* not found/ })).toBeNull()
+    expect(screen.queryByText(/Pick another from the streams list/)).toBeNull()
     expect(screen.queryAllByTestId('stat-card')).toHaveLength(0)
   })
 
@@ -396,7 +397,7 @@ describe('AnalyticsConsole with reviewed content above it', () => {
     renderConsole('/analytics/xqc/320567744986', { missingSessionFallback: fallback })
 
     await screen.findByText(/took too long to load/)
-    expect(screen.getByRole('button', { name: 'Refresh data' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy()
     expect(screen.queryByText('The reviewed summary is available above.')).toBeNull()
   })
 })
@@ -410,8 +411,8 @@ describe('AnalyticsConsole date route with a failed list', () => {
     api.getAnalyticsStreams.mockRejectedValue(serverError)
     renderConsole('/analytics/xqc/2026-07-11')
 
-    await waitFor(() => expect(dateAlert()?.textContent).toContain('Unable to load session data for 2026-07-11. Refresh to try again.'))
-    expect(screen.queryByText(/was not found in up to 100 recent stored streams/)).toBeNull()
+    await waitFor(() => expect(dateAlert()?.textContent).toBe('Couldn’t load stream 2026-07-11.'))
+    expect(screen.queryByText(/We looked through up to 100 recent streams/)).toBeNull()
     expect(api.getAnalyticsStream).not.toHaveBeenCalled()
   })
 })
@@ -420,7 +421,7 @@ describe('AnalyticsConsole revisiting a failed session', () => {
   // The console stays mounted across session links: a session that is requested
   // again must never borrow another session's failure while its own read is pending.
   it.each([
-    ['not found', { kind: 'not_found', message: 'not found', status: 404 }, /Session not found for/],
+    ['not found', { kind: 'not_found', message: 'not found', status: 404 }, /No stream found for/],
     ['timed out', timeout, /took too long to load/],
   ])("does not show another session's %s failure while session 200 is requested again", async (_label, otherError, otherCopy) => {
     let calls200 = 0
@@ -438,14 +439,14 @@ describe('AnalyticsConsole revisiting a failed session', () => {
     })
     renderConsole('/analytics/xqc/200')
 
-    await screen.findByText(/Unable to load session data for/)
+    await screen.findByText(/Couldn’t load stream/)
     act(() => navigateTo('/analytics/xqc/100'))
     await screen.findByText(otherCopy)
     act(() => navigateTo('/analytics/xqc/200'))
     await waitFor(() => expect(calls200).toBe(2))
 
     expect(screen.queryByText(otherCopy)).toBeNull()
-    expect(document.querySelector('h1')?.textContent).not.toMatch(/not found|Unable to load/)
+    expect(document.querySelector('h1')?.textContent).not.toMatch(/not found|Couldn’t load/)
     expect(document.querySelector('[data-console-skeleton]')).not.toBeNull()
   })
 })
@@ -456,7 +457,7 @@ it('v2 offers another broadcast without chart tools or a second Moments error on
     { streamId: '333', login: 'xqc', title: 'Another broadcast', startedAt },
   ] })
   renderConsole('/analytics/xqc/222', { sessionLayout: 'v2', enableLayoutControls: true })
-  await screen.findByText(/Pick another stream from the sidebar/)
+  await screen.findByText(/Pick another from the streams list/)
   expect(document.querySelector('[data-stream-row-id="333"]')).not.toBeNull()
   expect(document.querySelector('[data-session-details-tabs], [data-session-header-actions], [data-session-stat-row]')).toBeNull()
   expect(screen.getAllByRole('alert')).toHaveLength(1)

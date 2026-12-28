@@ -25,13 +25,13 @@ const archive = { ...base, path: '/analytics/fixturechan/123', heading: 'Fixture
 afterEach(() => cleanup())
 
 describe('/recaps', () => {
-  it('splits creator profiles from broadcast recaps, each row a full page load of its own document', () => {
+  it('splits streamer profiles from broadcast recaps, each row a full page load of its own document', () => {
     fixture([watched, plain, archive])
     expect(screen.getAllByRole('heading', { level: 1 }).map(heading => heading.textContent)).toEqual(['Twitch chat recaps'])
     expect(screen.getAllByRole('heading', { level: 2 }).map(heading => heading.textContent)).toEqual([
-      'Reactions you can still watch', 'Creator profiles', 'Archived broadcast recaps', 'Busiest measured minute in each reviewed broadcast', 'How recaps are made',
+      'Reactions you can still watch', 'Streamer profiles', 'Archived broadcast recaps', 'Busiest measured minute in each reviewed broadcast', 'How recaps are made',
     ])
-    const profiles = within(screen.getByRole('region', { name: 'Creator profiles' }))
+    const profiles = within(screen.getByRole('region', { name: 'Streamer profiles' }))
     expect(profiles.getAllByRole('link').map(link => [link.textContent, link.getAttribute('href')])).toEqual([
       ['Fixture Chan', '/analytics/fixturechan'],
       ['Oct 1, 2026', '/analytics/fixturechan/123'],
@@ -41,10 +41,30 @@ describe('/recaps', () => {
     expect(recaps.getByRole('heading', { level: 3 }).textContent).toBe('October 2026')
     expect(recaps.getByRole('link', { name: 'Fixture Chan Twitch chat recap, Oct 1, 2026' }).getAttribute('href')).toBe('/analytics/fixturechan/123')
     expect(recaps.getByText('Archived · Reviewed Dec 12, 2026')).toBeTruthy()
-    // An archived broadcast recap kept no gap positions, and says so under its strip.
-    expect(recaps.getByText('60 of 90 minutes measured. Gap positions unknown.')).toBeTruthy()
+    // An archived broadcast recap kept no gap positions, so it says how much was measured under its strip.
+    expect(recaps.getByText('60 of 90 minutes measured.')).toBeTruthy()
     // Plain anchors, not router links: the reviewed summary ships only in the recap's own document.
     for (const link of [...profiles.getAllByRole('link'), ...recaps.getAllByRole('link')]) expect(link.hasAttribute('data-discover')).toBe(false)
+  })
+
+  it('names both groups at the top, each count linked to its own list', () => {
+    const { container } = fixture([watched, plain, archive])
+    const counts = [...container.querySelectorAll<HTMLAnchorElement>('.recaps-facts a')]
+    expect(counts.map(link => [link.textContent, link.getAttribute('href')])).toEqual([
+      ['2 streamer profiles', '#recaps-profiles'], ['1 archived broadcast recap', '#recaps-broadcasts'],
+    ])
+    for (const link of counts) expect(document.getElementById(link.hash.slice(1))?.tagName).toBe('H2')
+  })
+
+  it('reads right with profiles alone, and says what a four-week profile covers', () => {
+    const { container, unmount } = fixture([plain])
+    expect(container.querySelectorAll('.recaps-facts a')).toHaveLength(1)
+    expect(screen.queryByRole('region', { name: /broadcast recaps$/i })).toBeNull()
+    expect(screen.getByText(/Each page covers one broadcast\./)).toBeTruthy()
+    unmount()
+    fixture([{ ...plain, usual: true }, archive])
+    expect(screen.queryByText(/Each page covers one broadcast\./)).toBeNull()
+    expect(screen.getByText(/A streamer profile can cover several broadcasts/)).toBeTruthy()
   })
 
   it('offers a replay only where its check still stands, at the shifted VOD time', () => {
@@ -55,7 +75,7 @@ describe('/recaps', () => {
     expect(go.getAttribute('href')).toBe('https://www.twitch.tv/videos/1?t=595s')
     expect(go.getAttribute('rel')).toBe('noopener noreferrer')
     expect(watch.getByText('Replay checked Dec 12, 2026 · time shifted −5 s to match the VOD')).toBeTruthy()
-    expect(within(screen.getByRole('region', { name: 'Creator profiles' })).getAllByText('No replay link')).toHaveLength(1)
+    expect(within(screen.getByRole('region', { name: 'Streamer profiles' })).getAllByText('No replay link')).toHaveLength(1)
   })
 
   it('leaves out the replay cards when no replay check stands', () => {
@@ -66,7 +86,7 @@ describe('/recaps', () => {
   it('keeps the reaction pins without inventing a continuous measured window', () => {
     const { container } = fixture([archive])
     const track = container.querySelector('.recap-strip__track')!
-    expect(track.getAttribute('aria-label')).toContain('60 of 90 minutes measured. Gap positions unknown.')
+    expect(track.getAttribute('aria-label')).toContain('60 of 90 minutes measured.')
     expect(track.getAttribute('aria-label')).not.toContain('Measured 0:00:00 to')
     expect(track.querySelector('.recap-strip__measured')).toBeNull()
     expect(track.querySelectorAll('.recap-strip__tick')).toHaveLength(3)
@@ -108,7 +128,7 @@ describe('/recaps', () => {
     expect(bars.map(bar => bar.textContent)).toEqual([
       'Other · Dec 8, 2026 · profile900 messages, partial window',
       'Fixture Chan · Dec 10, 2026 · profile400 messages, partial window',
-      'fixturechan · Oct 1, 2026 · archived recap250 messages, partial window',
+      'Fixture Chan · Oct 1, 2026 · archived recap250 messages, partial window',
     ])
   })
 
@@ -129,10 +149,10 @@ describe('/recaps', () => {
     expect(parseFloat(tail[0].style.left)).toBeCloseTo(83.33, 1)
     // Where gap positions were not kept, the track stays neutral and says how many minutes were measured,
     // rather than drawing one unbroken window.
-    const neutral = container.querySelector('[aria-label^="Broadcast length 1:30:00. 60 of 90 minutes measured. Gap positions unknown."]')!
+    const neutral = container.querySelector('[aria-label^="Broadcast length 1:30:00. 60 of 90 minutes measured."]')!
     expect(neutral.classList.contains('recap-strip__track')).toBe(true)
     expect(neutral.querySelectorAll('.recap-strip__measured, .recap-strip__gap')).toHaveLength(0)
-    expect(neutral.parentElement!.querySelector('.recap-strip__note')!.textContent).toBe('60 of 90 minutes measured. Gap positions unknown.')
+    expect(neutral.parentElement!.querySelector('.recap-strip__note')!.textContent).toBe('60 of 90 minutes measured.')
   })
 
   it('says so when nothing is reviewed yet', () => {

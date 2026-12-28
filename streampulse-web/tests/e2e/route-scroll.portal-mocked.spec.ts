@@ -1,5 +1,6 @@
 import { expect, test, type Page } from './helpers/portalMockedTest'
 
+import { appPage } from './helpers/appPage'
 import { installHubUxMock } from './helpers/hubUxMock'
 // The notes the page is built from; the extension's release step marks versions released.
 import releaseNotes from '../../../src/shared/release-notes.json' with { type: 'json' }
@@ -373,3 +374,36 @@ test('the extension "Release details" destination is a prerendered release-notes
   await expect(page.getByText(/· Preview/)).toHaveCount(0)
   await expect(page.getByTestId('not-found')).toHaveCount(0)
 })
+
+/**
+ * Skip to content moves past the bar at the top without putting the page's own
+ * heading under it. The bar is sticky, so a target at the very top of the page
+ * needs its scroll offset.
+ */
+for (const [width, height] of [[390, 844], [1440, 900]] as const) {
+  for (const path of ['/guides/find-twitch-moments', '/analytics/moments', '/privacy']) {
+    test(`Skip to content leaves the heading of ${path} in view under the bar at ${width}px`, async ({ page, baseURL }) => {
+      await guardNetwork(page, baseURL)
+      await page.setViewportSize({ width, height })
+      await page.goto(path)
+      await appPage(page)
+      const heading = page.getByRole('heading', { level: 1 }).first()
+      await expect(heading).toBeVisible()
+      await page.evaluate(() => document.fonts.ready)
+      await page.keyboard.press('Tab')
+      const skip = page.getByRole('link', { name: 'Skip to main content' })
+      await expect(skip).toBeFocused()
+      const target = (await skip.getAttribute('href'))!
+      expect(target).toMatch(/^#[\w-]+$/)
+      await page.keyboard.press('Enter')
+      await expect(page.locator(target)).toBeFocused()
+      // The heading starts below the bar's lower edge, or below the screen's top where the bar has scrolled away.
+      await expect.poll(async () => {
+        const bar = (await page.locator('header.site-header').boundingBox())!
+        const title = (await heading.boundingBox())!
+        return Math.max(0, bar.y + bar.height) - title.y
+      }).toBeLessThanOrEqual(0.5)
+      await expect(heading).toBeInViewport({ ratio: 1 })
+    })
+  }
+}

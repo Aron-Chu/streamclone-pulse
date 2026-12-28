@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { Children, Fragment, Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FocusEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { CalendarDays, ChevronLeft, ChevronRight, Search, X } from 'lucide-react'
 import { useRankedRetention } from '../../../hooks/useDiscoveryCatalogue'
@@ -17,10 +17,10 @@ import { emoteImageUrlFromIdentity } from '../../../lib/emoteAssetUrl'
 import { momentRowClock } from '../../../lib/formatStreamOffset'
 import type { NearbyClip } from '../../../lib/momentNearbyClip'
 import {
-  RIVER_DAY_LIMIT, RIVER_PHONE_QUERY, pickerCells, pickerScale, riverAddDays, riverDateLong, riverDayInfo, riverDayLabel, riverDayLong,
+  RIVER_BEST_MIN, RIVER_DAY_LIMIT, RIVER_PHONE_QUERY, RIVER_SEARCH_STEP, pickerCells, pickerScale, riverAddDays, riverBestPicks, riverDateLong, riverDayInfo, riverDayLabel, riverDayLong,
   riverDayMeta, riverDayName, riverDayScope, riverFacetValue, riverGameShort, riverGameSlots, riverLine, riverLiveGame, riverLiveOrder, riverLinePath, riverLinePeak,
-  riverMarkLabel, riverMomentDay, riverMonthBusiest, riverMonthDays, riverMonthName, riverMonthPeak, riverMonthScope, riverMonths,
-  riverStartMark, riverTickWidth, riverValidDay, type RiverDayInfo, type RiverMark,
+  riverMarkLabel, riverMomentDay, riverMonthBusiest, riverMonthDays, riverMonthName, riverMonthPeak, riverMonthRunning, riverMonthScope, riverMonths,
+  riverGraphKey, riverSearch, riverSearchStatus, riverStartMark, riverTickWidth, riverValidDay, type RiverDayInfo, type RiverGraph, type RiverMark, type RiverSearch, type RiverSearchStatus,
 } from '../../../lib/momentsRiver'
 import { routeScrollState } from '../../../lib/routeScroll'
 import { useMatchMedia } from '../../hooks/useMatchMedia'
@@ -34,23 +34,36 @@ import type { ArchiveCardPhone } from './MomentsArchiveCard'
 import './moments-archive.css'
 import './moments-river.css'
 
+/** Tabbing along a row: the row's snap would leave every second card part way off a phone's screen. A pointer's focus is left alone. */
+function showFocusedCard({ target, currentTarget }: FocusEvent<HTMLElement>): void {
+  if (!(target instanceof HTMLElement) || !target.matches(':focus-visible')) return
+  const card = [...currentTarget.children].find(child => child.contains(target))
+  if (!card) return
+  // Coming back from a moment puts focus on a card already in view: the row stays where the reader left it.
+  const box = card.getBoundingClientRect(), row = currentTarget.getBoundingClientRect()
+  if (box.left >= row.left - 1 && box.right <= row.right + 1) return
+  card.scrollIntoView?.({ block: 'nearest', inline: 'start' })
+}
+
 // The detail card is the archive's (kept, as Aron asked); it loads when a moment opens.
 const MomentsArchiveCard = lazy(() => import('./MomentsArchiveCard').then(module => ({ default: module.MomentsArchiveCard })))
 
 type Avatar = (moment: Pick<RankedMoment, 'login' | 'displayName' | 'profileImageUrl'>) => ReactNode
 type Order = 'biggest' | 'newest'
-/** Where an open moment's row came from: one day's read, or a month's 10 biggest. */
+/** Where an open moment's row came from: one day's read, or a month's biggest. */
 type Source = { kind: 'day'; day: string; scope: RankedScope } | { kind: 'best'; month: string; scope: RankedScope }
+const NO_MOMENTS: RankedMoment[] = []
 type Opened = { source: Source; key: string }
 type OpenMoment = (source: Source, moment: RankedMoment, opener: HTMLElement | null) => void
 type CardMoment = Pick<DiscoveryMoment, 'key' | 'login' | 'displayName' | 'category' | 'chatPerMin' | 'topEmotes' | 'at'>
 /** What Live now's rows are: the network's live moments from a full, current answer; the featured stream's; or rows kept from an earlier answer. */
 type LiveKind = 'live' | 'featured' | 'last'
-/** A Live now card's nearby clip or live frame, for its sheet: the sheet shows what the card showed. */
+/** What a Live now card showed, for its sheet: its nearby clip or live frame, and its headline. */
 type LivePhoto = { url: string; clip: NearbyClip | null }
+type LiveShown = { photo: LivePhoto | null; headline: string; line: RiverGraph['line'] | null }
 type OpenLive = (moment: DiscoveryMoment, opener: HTMLElement) => void
 /** The sheet's body, the Latest detail: the page supplies it, so the river doesn't carry the page's detail code. */
-export type LiveSheet = (moment: DiscoveryMoment, picture: ReactNode, onClose: () => void) => ReactNode
+export type LiveSheet = (moment: DiscoveryMoment, picture: ReactNode, headline: string | undefined, onClose: () => void) => ReactNode
 /** The sheet's slide out (M2), the board's 180 ms: the sheet leaves once it has played. */
 const LIVE_SHEET_OUT_MS = 180
 /** How long the page's arrival (M1) holds after Live now answers: its last card has risen by then. */
@@ -62,9 +75,11 @@ const CLOCK = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-d
 const clock = (at?: number) => at != null && Number.isFinite(at) ? CLOCK.format(at) : null
 const WHEN = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
 // A card's time is the viewer's clock. In a UTC day's row, a local time on another date says that date and the zone
-// (a 00:05 UTC Friday peak is Thursday evening in Phoenix), on the card and in its name (audit 11).
+// (a 00:05 UTC Friday peak is Thursday evening in Phoenix) in the card's name (audit 11). A card in a day's row has room
+// for the weekday only, or the tag pushes the emote off the card.
 const LOCAL_LABEL = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
 const LOCAL_LONG = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
+const LOCAL_WEEKDAY = new Intl.DateTimeFormat('en-GB', { weekday: 'short' })
 const ZONE = new Intl.DateTimeFormat(undefined, { timeZoneName: 'short' })
 const zoneName = (at: number) => ZONE.formatToParts(at).find(part => part.type === 'timeZoneName')?.value ?? ''
 const localDay = (at: number) => { const date = new Date(at); return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}` }
@@ -75,7 +90,19 @@ function cardTime(at: number | undefined, utcDay: string | null, withDay: boolea
   if (!time || at == null) return null
   if (!utcDay || localDay(at) === utcDay) return { shown: withDay && utcDay ? `${riverDayLabel(utcDay)} · ${time}` : time, said: utcDay ? `${riverDayLong(utcDay)}, ${time}` : time }
   const zone = zoneName(at)
-  return { shown: `${LOCAL_LABEL.format(at).replace(',', '')} · ${time}${zone ? ` ${zone}` : ''}`, said: `${LOCAL_LONG.format(at).replace(',', '')}, ${time}${zone ? ` ${zone}` : ''}` }
+  return { shown: withDay ? `${LOCAL_LABEL.format(at).replace(',', '')} · ${time}${zone ? ` ${zone}` : ''}` : `${LOCAL_WEEKDAY.format(at)} ${time}`, said: `${LOCAL_LONG.format(at).replace(',', '')}, ${time}${zone ? ` ${zone}` : ''}` }
+}
+/** The date on the viewer's own clock. Rows are UTC days, so Today and Yesterday are said only while the two agree. */
+const viewerDay = () => localDay(Date.now())
+/** Whether the viewer's day starts at another moment than this UTC day. */
+const zoneDiffers = (day: string) => new Date(`${day}T00:00:00Z`).getTimezoneOffset() !== 0
+/** When a UTC day starts on the viewer's clock, by that day's own offset: the offset changes with the clocks. */
+const dayStart = (day: string) => clock(Date.parse(`${day}T00:00:00Z`))
+/** A day row's heading. Its date says UTC wherever that isn't the viewer's own day, since the cards under it tell the viewer's time. */
+function dayHeading(day: string, today: string) {
+  const { name, date } = riverDayName(day, today, viewerDay())
+  const beside = date === 'UTC' || !zoneDiffers(day) ? date : date ? `${date} UTC` : 'UTC'
+  return <h3>{name}{beside ? <span>{beside}</span> : null}</h3>
 }
 const markId = (mark: string) => `mr-${mark}`
 /** Keys that scroll the page, and so let go of a jump's hold. */
@@ -147,19 +174,24 @@ const cardLabel = (moment: CardMoment, tag: string | null, time: CardTime | null
 }
 
 /** The board's card: the game's colour, its tile, the time, the top emote, the chat line (archive only), the figure. */
-function CardBody({ moment, line, live = false, time, art, streamId }: {
+function CardBody({ moment, line, live = false, time, art, streamId, photo, onPhotoError, mark }: {
   moment: CardMoment; line: (number | null)[] | null; live?: boolean; time: CardTime | null
   /** The game's exact box art, where the moment carries it (MomentStreamCard's rule); otherwise the cover is found by name. */
   art?: string
   /** The moment's stream, whose game list the cover is looked up in when Twitch has none by name (the Hub's rule). */
   streamId?: string
+  /** The moment's own clip frame, over the wash; the chat line then runs along its bottom. */
+  photo?: string; onPhotoError?: () => void
+  /** A word on the frame that sets this card apart (a month's biggest). */
+  mark?: string
 }) {
   const emote = moment.topEmotes?.[0]
   const src = emote ? emote.imageUrl ?? emoteImageUrlFromIdentity(emote.provider, emote.id) : undefined
   const path = line ? riverLinePath(line, 200, 56) : null
   const peak = line ? riverLinePeak(line, 56) : null
   return <>
-    <span className="mr-frame">
+    <span className="mr-frame" data-photo={photo ? '' : undefined}>
+      {photo ? <img className="mr-photo" src={photo} alt="" width={480} height={270} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={onPhotoError} /> : null}
       {/* Live now's cards carry no chat line, so their frame stood empty (live audit, 4 Dec): the game's cover fills it,
           blurred far back, as under a Latest card's line (MomentStreamCard's wash). Nothing shows until the cover is checked. */}
       {!path && moment.category ? <span className="mr-wash" aria-hidden="true"><GameArt url={art} name={moment.category} w={30} h={40} streamIds={[streamId]} /></span> : null}
@@ -167,27 +199,48 @@ function CardBody({ moment, line, live = false, time, art, streamId }: {
       <span className="mr-art" aria-hidden="true">{moment.category ? <GameArt url={art} name={moment.category} w={30} h={40} streamIds={[streamId]} /> : riverGameShort(moment.category)}</span>
       <span className="mr-tags">
         {live || time ? <span className="mr-time">{live ? <><i className="mr-live" aria-hidden="true" />Live · </> : null}{time?.shown}</span> : <span />}
-        {emote ? <span className="mr-em">{src ? <EmoteImg src={src} name={emote.name} width={16} height={16} hideFallbackText /> : null}<span>{emote.name}</span></span> : null}
+        {/* The picture alone: beside it a card has room for only part of most names, and the card's own name says the whole one. */}
+        {emote ? <span className="mr-em" title={emote.name}>{src ? <EmoteImg src={src} name={emote.name} width={20} height={20} /> : <span>{emote.name}</span>}</span> : null}
       </span>
       {path ? <span className="mr-line" aria-hidden="true">
         <svg viewBox="0 0 200 56" preserveAspectRatio="none"><path className="mr-line-a" d={path.area} /><path className="mr-line-l" d={path.line} /></svg>
         {peak ? <span className="mr-dot" style={{ left: `${peak.x}%`, top: `${peak.y}%` }} /> : null}
       </span> : null}
+      {mark ? <span className="mr-first">{mark}</span> : null}
     </span>
     <span className="mr-n">{figure(moment.chatPerMin) ?? '—'}<small> chat a minute</small></span>
     <span className="mr-sub"><b>{moment.displayName || moment.login}</b>{moment.category ? ` · ${moment.category}` : ''}</span>
   </>
 }
 
-/** An archived moment: `day` is its row's UTC day, shown on the tag when `withDay` (a month's best). */
-function ArchiveCard({ moment, slot, day, withDay, onOpen }: {
-  moment: RankedMoment; slot: number | undefined; day: string | null; withDay: boolean; onOpen: (moment: RankedMoment, opener: HTMLElement) => void
+/** A month's best card's date: the UTC day whose row holds the moment. Its name also says the time, on the viewer's clock. */
+function bestTime(at: number | undefined, day: string | null): CardTime | null {
+  const time = cardTime(at, day, false)
+  if (!time || !day || at == null) return time
+  return { shown: riverDayLabel(day), said: localDay(at) === day ? time.said : `${riverDayLong(day)} UTC, ${time.said}` }
+}
+
+/** An archived moment in its UTC day's row. */
+function ArchiveCard({ moment, slot, day, onOpen }: {
+  moment: RankedMoment; slot: number | undefined; day: string | null; onOpen: (moment: RankedMoment, opener: HTMLElement) => void
 }) {
   const line = useMemo(() => riverLine(moment.window), [moment.window])
-  const time = cardTime(moment.at, day, withDay)
+  const time = cardTime(moment.at, day, false)
   return <button type="button" className="mr-card" data-key={moment.key} style={slotStyle(slot)} aria-haspopup="dialog"
     aria-label={cardLabel(moment, null, time)} onClick={event => onOpen(moment, event.currentTarget)}>
     <CardBody moment={moment} line={line} time={time} />
+  </button>
+}
+
+/** The same card in a month's best: its date for its time, its clip's frame when the server has one, and the biggest marked. */
+function BestCard({ moment, slot, onOpen }: { moment: RankedMoment; slot: number | undefined; onOpen: (moment: RankedMoment, opener: HTMLElement) => void }) {
+  const line = useMemo(() => riverLine(moment.window), [moment.window])
+  const [failed, setFailed] = useState(false)
+  const first = moment.rank === 1
+  const time = bestTime(moment.at, riverMomentDay(moment.at))
+  return <button type="button" className="mr-card" data-key={moment.key} style={slotStyle(slot)} aria-haspopup="dialog"
+    aria-label={cardLabel(moment, first ? 'biggest' : null, time)} onClick={event => onOpen(moment, event.currentTarget)}>
+    <CardBody moment={moment} line={line} time={time} photo={failed ? undefined : moment.clipThumbnailUrl} onPhotoError={() => setFailed(true)} mark={first ? 'Biggest' : undefined} />
   </button>
 }
 
@@ -199,14 +252,16 @@ function ArchiveCard({ moment, slot, day, withDay, onOpen }: {
  */
 function LiveCard({ moment, slot, kind, index, motion, onOpen, onPhoto }: {
   moment: DiscoveryMoment; slot: number | undefined; kind: LiveKind; index: number; motion: boolean; onOpen: OpenLive
-  onPhoto: (key: string, photo: LivePhoto | null) => void
+  onPhoto: (key: string, shown: LiveShown) => void
 }) {
   const pic = useMomentPicture(moment, kind === 'live')
   const time = kind === 'live' ? cardTime(moment.at, null, false) : cardTime(moment.at, riverMomentDay(moment.at), true)
   const tag = kind === 'live' ? 'live now' : kind === 'featured' ? 'from the featured stream' : 'not confirmed live'
   const photo = pic.picture === 'photo' ? pic.photo : null
   const clip = pic.clip
-  useEffect(() => { onPhoto(moment.key, photo ? { url: photo, clip } : null) }, [moment.key, photo, clip, onPhoto])
+  const headline = pic.headline
+  const line = pic.picture === 'line' || pic.picture === 'photo' ? pic.geometry?.series ?? null : null
+  useEffect(() => { onPhoto(moment.key, { photo: photo ? { url: photo, clip } : null, headline, line }) }, [moment.key, photo, clip, headline, line, onPhoto])
   const art = moment.categoryId && moment.boxArtUrl && !moment.categoryMetadataRejected && isExactCategoryBoxArt(moment.boxArtUrl, moment.categoryId) ? moment.boxArtUrl : undefined
   // The row rises in one card after another (M1, 40 ms apart), then each picture draws in as Latest's do.
   const rise = 120 + Math.min(index, 7) * 40
@@ -226,10 +281,20 @@ const Waiting = ({ count = 5 }: { count?: number }) => <>{Array.from({ length: c
   <span key={index} className="mr-card mr-card-wait" aria-hidden="true"><span className="mr-frame" /><span className="mr-n">&nbsp;</span><span className="mr-sub">&nbsp;</span></span>)}</>
 const RowNote = ({ children }: { children: ReactNode }) => <p className="mr-none" role="status">{children}</p>
 
-function RowSection({ id, mark, className, heading, meta, arrows, motion, rowRef, busy = false, onEnd, children }: {
+function RowSection({ id, mark, className, heading, meta, arrows, motion, rowRef, busy = false, onEnd, foot, children }: {
   id?: string; mark: string; className?: string; heading: ReactNode; meta: string; arrows: boolean; motion: boolean
-  rowRef: RefObject<HTMLDivElement>; busy?: boolean; onEnd?: () => void; children: ReactNode
+  rowRef: RefObject<HTMLDivElement>; busy?: boolean; onEnd?: () => void; foot?: ReactNode; children: ReactNode
 }) {
+  // Arrows only where the row has more than it shows.
+  const [scrolls, setScrolls] = useState(true)
+  const cards = Children.count(children)
+  useEffect(() => {
+    const row = rowRef.current
+    if (!row || !arrows || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => setScrolls(!row.clientWidth || row.scrollWidth > row.clientWidth + 1))
+    observer.observe(row)
+    return () => observer.disconnect()
+  }, [arrows, cards, rowRef])
   const atEnd = (row: HTMLElement) => row.scrollLeft + row.clientWidth >= row.scrollWidth - row.clientWidth * 0.5
   const scroll = (direction: -1 | 1) => {
     const row = rowRef.current
@@ -239,12 +304,13 @@ function RowSection({ id, mark, className, heading, meta, arrows, motion, rowRef
   }
   return <section className={`mr-day${className ? ` ${className}` : ''}`} id={id} data-mark={mark} aria-busy={busy || undefined}>
     <div className="mr-head">{heading}<span className="mr-meta">{meta}</span>
-      {arrows ? <span className="mr-arrows">
+      {arrows && (scrolls || onEnd) ? <span className="mr-arrows">
         <button type="button" aria-label="Earlier cards" onClick={() => scroll(-1)}><ChevronLeft size={16} aria-hidden="true" /></button>
         <button type="button" aria-label="More cards" onClick={() => scroll(1)}><ChevronRight size={16} aria-hidden="true" /></button>
       </span> : null}
     </div>
-    <div className="mr-row" ref={rowRef} onScroll={onEnd ? event => { if (atEnd(event.currentTarget)) onEnd() } : undefined}>{children}</div>
+    <div className="mr-row" ref={rowRef} onFocus={showFocusedCard} onScroll={onEnd ? event => { if (atEnd(event.currentTarget)) onEnd() } : undefined}>{children}</div>
+    {foot}
   </section>
 }
 
@@ -272,10 +338,21 @@ type LiveRow = ReturnType<typeof useLiveRow>
 
 function LiveSection({ live, query, categoryId, creator, slots, arrows, motion, onOpen, onPhoto }: {
   live: LiveRow; query: string; categoryId: string; creator: string; slots: ReadonlyMap<string, number>; arrows: boolean; motion: boolean
-  onOpen: OpenLive; onPhoto: (key: string, photo: LivePhoto | null) => void
+  onOpen: OpenLive; onPhoto: (key: string, shown: LiveShown) => void
 }) {
   const { hub, moments, kind, name, games, scoped, shown } = live
   const channels = new Set(scoped.map(moment => moment.login)).size
+  // Which count each drawn graph's line is, for the row's key.
+  const [graphs, setGraphs] = useState<ReadonlyMap<string, RiverGraph | null>>(new Map())
+  const note = useCallback((key: string, card: LiveShown) => {
+    onPhoto(key, card)
+    const named = card.line != null && card.headline.toLowerCase().includes(card.line === 'chat' ? 'chat' : 'emote')
+    setGraphs(before => {
+      const was = before.get(key) ?? null
+      return (was?.line ?? null) === card.line && (was?.named ?? false) === named ? before : new Map(before).set(key, card.line ? { line: card.line, named } : null)
+    })
+  }, [onPhoto])
+  const graphKey = riverGraphKey(shown.map(moment => graphs.get(moment.key)).filter((graph): graph is RiverGraph => Boolean(graph)))
   const rowRef = useRef<HTMLDivElement>(null)
   const count = (n: number) => `${NUMBER.format(n)} moment${n === 1 ? '' : 's'}`
   const meta = !hub.data || !scoped.length ? '' : categoryId || query ? `${shown.length} of ${count(scoped.length)} match`
@@ -286,11 +363,12 @@ function LiveSection({ live, query, categoryId, creator, slots, arrows, motion, 
     : kind === 'live' ? 'No live moments match.' : 'No moments match.'
   return <RowSection id={markId('live')} mark="live" className="mr-day-live"
     heading={<h2>{kind === 'live' && moments.length ? <i className="mr-live" aria-hidden="true" /> : null}{name}</h2>}
-    meta={meta} arrows={arrows && shown.length > 0} motion={motion} rowRef={rowRef}>
+    meta={meta} arrows={arrows && shown.length > 0} motion={motion} rowRef={rowRef}
+    foot={shown.length ? <p className="mr-key">{graphKey || '\u00a0'}</p> : null}>
     {!moments.length && (hub.hubEndpointOk === false || hub.loadSource === 'stats-fallback' || Boolean(hub.error)) && !hub.loading ? <RowNote>Couldn’t load what’s live right now. <button type="button" className="mr-link" disabled={hub.refreshing || hub.retryBlocked} onClick={() => hub.refresh()}>Try again</button></RowNote>
       : !hub.data ? hub.loading ? <Waiting /> : <RowNote>Nothing live has a moment right now.</RowNote>
       : !shown.length ? <RowNote>{none}</RowNote>
-        : shown.map((moment, index) => <LiveCard key={moment.key} moment={moment} kind={kind} index={index} motion={motion} onOpen={onOpen} onPhoto={onPhoto}
+        : shown.map((moment, index) => <LiveCard key={moment.key} moment={moment} kind={kind} index={index} motion={motion} onOpen={onOpen} onPhoto={note}
           slot={slots.get(games.get(moment.key) ?? '')} />)}
   </RowSection>
 }
@@ -307,7 +385,6 @@ function DaySection({ store, day, today, info, order, categoryId, creator, query
   useEffect(() => { if (near) store.request(scope, 'day') }, [near, store, scope])
   const items = read?.items ?? []
   const shown = query ? items.filter(moment => matches(moment, query)) : items
-  const name = riverDayName(day, today)
   const done = read?.status === 'ready' ? read : null
   // The day's own answer says whether anything was recorded when its month couldn't be read (audit 9).
   const unrecorded = Boolean(done && done.data?.coverage.state === 'none' && !items.length)
@@ -321,62 +398,66 @@ function DaySection({ store, day, today, info, order, categoryId, creator, query
   // A failed later page keeps the cards already read and its place, and goes on from there (audit 9).
   const retryMore = <button type="button" className="mr-link" onClick={() => read?.cursor ? store.loadMore(scope, 'day', true) : store.retry(scope, 'day')}>{read?.cursor ? 'Try again' : 'Refresh day'}</button>
   const loading = !read || read.status === 'loading'
-  return <RowSection id={markId(day)} mark={day} heading={<h3>{name.name}{name.date ? <span>{name.date}</span> : null}</h3>} meta={meta}
+  return <RowSection id={markId(day)} mark={day} heading={dayHeading(day, today)} meta={meta}
     arrows={arrows} motion={motion} rowRef={rowRef} busy={loading} onEnd={read?.cursor ? () => store.loadMore(scope, 'day') : undefined}>
     {loading ? <><Waiting /><span className="mr-sr">Loading this day’s moments…</span></>
       : read.status === 'error' ? <RowNote>{read.error} <button type="button" className="mr-link" onClick={() => store.retry(scope, 'day')}>Try again</button></RowNote>
         : unrecorded ? <RowNote>Nothing was recorded on this day.</RowNote>
           : !shown.length ? <RowNote>{none}{read.error ? <> {read.error} {retryMore}</> : more}</RowNote>
             : <>
-              {shown.map(moment => <ArchiveCard key={moment.key} moment={moment} slot={slots.get(moment.categoryId ?? '')} day={day} withDay={false} onOpen={(item, opener) => onOpen(source, item, opener)} />)}
+              {shown.map(moment => <ArchiveCard key={moment.key} moment={moment} slot={slots.get(moment.categoryId ?? '')} day={day} onOpen={(item, opener) => onOpen(source, item, opener)} />)}
               {read.more ? <Waiting count={1} /> : read.error ? <span className="mr-card-end" role="status">{read.error} {retryMore}</span>
                 : more ? <span className="mr-card-end">{more}</span> : null}
             </>}
   </RowSection>
 }
 
+/**
+ * "Best of December": the month's biggest, first under its heading, from the read the month already makes. A running month
+ * says "so far". The row is left out when the month has too few moments, none match, or its read failed (its heading says so, once).
+ */
 function BestSection({ store, month, scope, query, slots, arrows, motion, onOpen }: {
   store: RiverStore; month: string; scope: RankedScope; query: string; slots: ReadonlyMap<string, number>; arrows: boolean; motion: boolean; onOpen: OpenMoment
 }) {
   const source = useMemo((): Source => ({ kind: 'best', month, scope }), [month, scope])
   const rowRef = useRef<HTMLDivElement>(null)
   const read = useRiverRead(store, scope)
-  const items = read?.items ?? []
-  const shown = query ? items.filter(moment => matches(moment, query)) : items
-  const done = read?.status === 'ready' ? read : null
-  const unrecorded = Boolean(done && done.data?.coverage.state === 'none' && !items.length)
-  const meta = !done ? '' : unrecorded ? 'Not recorded' : !items.length ? 'No moments' : query ? `${shown.length} of the ${items.length} biggest match` : `the ${items.length} biggest of the month`
+  const items = read?.items ?? NO_MOMENTS
+  const { picks, perStreamer } = useMemo(() => riverBestPicks(items), [items])
+  const shown = query ? picks.filter(moment => matches(moment, query)) : picks
   const loading = !read || read.status === 'loading'
-  return <RowSection mark={month} className="mr-day-best" heading={<h3>Best of {riverMonthName(month)}</h3>} meta={meta} arrows={arrows} motion={motion} rowRef={rowRef} busy={loading}>
+  if (!loading && (items.length < RIVER_BEST_MIN || !shown.length)) return null
+  const running = riverMonthRunning(month, scope)
+  // Said before the read lands too, so the cards never move for it.
+  const meta = query && !loading ? `${shown.length} of the ${picks.length} match`
+    : `${perStreamer || loading ? 'each streamer’s biggest minute' : 'most chat in a minute'}${running ? `, up to ${riverDayLabel(riverAddDays(scope.to, -1))}` : ''}`
+  return <RowSection mark={month} className="mr-day-best" heading={<h3>Best of {riverMonthName(month)}{running ? ' so far' : ''}</h3>} meta={meta} arrows={arrows} motion={motion} rowRef={rowRef} busy={loading}>
     {loading ? <><Waiting /><span className="mr-sr">Loading the month’s biggest moments…</span></>
-      : read.status === 'error' ? <RowNote>{read.error} <button type="button" className="mr-link" onClick={() => store.retry(scope, 'month')}>Try again</button></RowNote>
-        : unrecorded ? <RowNote>Nothing was recorded this month.</RowNote>
-          : !shown.length ? <RowNote>{query ? `None of the month’s biggest match “${query}”.` : 'No moments this month.'}</RowNote>
-            : shown.map(moment => <ArchiveCard key={moment.key} moment={moment} slot={slots.get(moment.categoryId ?? '')} day={riverMomentDay(moment.at)} withDay onOpen={(item, opener) => onOpen(source, item, opener)} />)}
+      : shown.map(moment => <BestCard key={moment.key} moment={moment} slot={slots.get(moment.categoryId ?? '')} onOpen={(item, opener) => onOpen(source, item, opener)} />)}
   </RowSection>
 }
 
-/** Today's row: no promise of a time, since a day joins only once its streams have ended and settled (audit 8). */
-const TODAY_NOTE = 'Today’s moments join the archive once the day is over and its streams have ended and settled. Live now shows what’s on.'
-
 /** A day its month hasn't described yet: its place and height, with no read and no arrows until the month says what it holds (audit 15). */
 function DayWaiting({ day, today }: { day: string; today: string }) {
-  const name = riverDayName(day, today)
   return <section className="mr-day mr-day-wait" id={markId(day)} data-mark={day} aria-busy="true">
-    <div className="mr-head"><h3>{name.name}{name.date ? <span>{name.date}</span> : null}</h3></div>
+    <div className="mr-head">{dayHeading(day, today)}</div>
     <div className="mr-row"><Waiting /><span className="mr-sr">Loading this day…</span></div>
   </section>
 }
 
-function MonthBlock({ store, month, newest, scope, from, through, today, order, categoryId, creator, query, slots, arrows, motion, count, wanted, onOpen }: {
+function MonthBlock({ store, month, newest, scope, from, through, today, order, categoryId, creator, query, only, slots, arrows, motion, count, wanted, onOpen }: {
   store: RiverStore; month: string; newest: boolean; scope: RankedScope | null; from: string; through: string; today: string; order: Order; categoryId: string
-  creator: string; query: string; slots: ReadonlyMap<string, number>; arrows: boolean; motion: boolean; count: number | 'none' | null; wanted: string | null; onOpen: OpenMoment
+  creator: string; query: string
+  /** While searching, the days to show: those with a match, and one asked for by name. */
+  only: ReadonlySet<string> | null
+  slots: ReadonlyMap<string, number>; arrows: boolean; motion: boolean; count: number | 'none' | null; wanted: string | null; onOpen: OpenMoment
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const near = useNear(ref, '200% 0px')
   useEffect(() => { if (near && scope) store.request(scope, 'month') }, [near, scope, store])
   const read = useRiverRead(store, scope)
-  const days = useMemo(() => riverMonthDays(month, from, today), [month, from, today])
+  // Today has no row until the archive holds it: Live now is what's on today.
+  const days = useMemo(() => riverMonthDays(month, from, today).filter(day => (day !== today || day < through) && (!only || only.has(day))), [month, from, through, today, only])
   const calendar = read?.data?.days
   // Until the month's calendar is in, its days wait without reads; then only days with moments read, as they come near (audit 15).
   // A failed calendar, and the day a link asked for, read the day itself.
@@ -388,21 +469,51 @@ function MonthBlock({ store, month, newest, scope, from, through, today, order, 
       {count === 'none' ? <span>not recorded</span> : count != null ? <span>{NUMBER.format(count)} moment{count === 1 ? '' : 's'}{newest ? ' so far' : ''}</span> : null}
       {read?.status === 'error' && scope ? <span className="mr-month-error" role="status">{read.error} <button type="button" className="mr-link" onClick={() => store.retry(scope, 'month')}>Try again</button></span> : null}
     </div>
-    {!newest && scope && count !== 'none' ? <BestSection store={store} month={month} scope={scope} query={query} slots={slots} arrows={arrows} motion={motion} onOpen={onOpen} /> : null}
-    {days.map(day => {
+    {scope && count !== 'none' && (count == null || count >= RIVER_BEST_MIN) ? <BestSection store={store} month={month} scope={scope} query={query} slots={slots} arrows={arrows} motion={motion} onOpen={onOpen} /> : null}
+    {/* Said once, above the first day rows: the rows are UTC days, the cards' times are the viewer's (a Thursday row can hold a Wednesday evening). */}
+    {newest && zoneDiffers(today) ? <p className="mr-zone">Dates here are UTC days, {dayStart(today)} to {dayStart(riverAddDays(today, 1))} your time. Each card shows your time.</p> : null}
+    {days.map((day, at) => {
+      // The clocks changed between this row and the one above it, so its days start at another hour than the note above said.
+      const above = at ? days[at - 1]! : newest || only ? today : riverAddDays(day, 1)
+      const shifted = dayStart(day) !== dayStart(above) ? <p className="mr-zone">Your clocks changed here: this day and earlier ones start at {dayStart(day)} your time.</p> : null
       const info = riverDayInfo(day, calendar, through)
-      if (info.state === 'not_archived') return day === today
-        ? <section key={day} className="mr-day mr-day-today" id={markId(day)} data-mark={day}>
-          <div className="mr-head"><h3>Today<span>{riverDayLabel(day)}</span></h3></div>
-          <p className="mr-note">{TODAY_NOTE}</p>
-        </section>
-        : <p key={day} className="mr-gap" id={markId(day)} data-mark={day}>{riverDayLabel(day)} · not archived yet</p>
-      if (info.state === 'no_measurement') return <p key={day} className="mr-gap" id={markId(day)} data-mark={day}><span className="mr-hatch" aria-hidden="true" />{riverDayLabel(day)} · not recorded</p>
-      if (info.state === 'measured' && !info.moments) return <p key={day} className="mr-gap" id={markId(day)} data-mark={day}>{riverDayLabel(day)} · no moments</p>
-      if (info.state === 'pending' && describing && day !== wanted) return <DayWaiting key={day} day={day} today={today} />
-      return <DaySection key={day} store={store} day={day} today={today} info={info} order={order} categoryId={categoryId} creator={creator} query={query}
-        slots={slots} arrows={arrows} motion={motion} onOpen={onOpen} />
+      const row = info.state === 'not_archived' ? <p className="mr-gap" id={markId(day)} data-mark={day}>{riverDayLabel(day)} · not archived yet</p>
+        : info.state === 'no_measurement' ? <p className="mr-gap" id={markId(day)} data-mark={day}><span className="mr-hatch" aria-hidden="true" />{riverDayLabel(day)} · not recorded</p>
+          : info.state === 'measured' && !info.moments ? <p className="mr-gap" id={markId(day)} data-mark={day}>{riverDayLabel(day)} · no moments</p>
+            : info.state === 'pending' && describing && day !== wanted ? <DayWaiting day={day} today={today} />
+              : <DaySection store={store} day={day} today={today} info={info} order={order} categoryId={categoryId} creator={creator} query={query}
+                slots={slots} arrows={arrows} motion={motion} onOpen={onOpen} />
+      return <Fragment key={day}>{shifted}{row}</Fragment>
     })}
+  </div>
+}
+
+/**
+ * The search's one line, under what it found: how far it has looked, and the one way to look further. Days without a match
+ * have no row, so with none at all this is the page's only message.
+ */
+function SearchFoot({ search, status, none, waiting, onOlder, onRetry, onClear }: {
+  search: RiverSearch; status: RiverSearchStatus; none: boolean; waiting: boolean; onOlder: () => void; onRetry: () => void; onClear: () => void
+}) {
+  const busy = waiting || search.reading.length > 0
+  const further = search.next.length > 0 || search.deeper.length > 0
+  const footRef = useRef<HTMLDivElement>(null)
+  // The last press reads the last of the archive and the button goes: focus stays here, not at the page's top.
+  const pressed = useRef(false)
+  useEffect(() => {
+    if (busy || !pressed.current) return
+    pressed.current = false
+    if (!further) footRef.current?.focus({ preventScroll: true })
+  }, [busy, further])
+  return <div className="mr-search-foot" ref={footRef} tabIndex={-1} aria-busy={busy || undefined}>
+    {status.none ? <p className="mr-search-none">{status.none}</p> : null}
+    {status.checked ? <p>{status.checked}</p> : null}
+    {search.failed.length || search.cut.length ? <p>{status.missed} <button type="button" className="mr-link" onClick={() => { footRef.current?.focus({ preventScroll: true }); onRetry() }}>Try again</button></p> : null}
+    {none || further ? <div className="mr-search-acts">
+      {further && !waiting ? <button type="button" className="mr-more" aria-disabled={busy || undefined} onClick={() => { if (!busy) { pressed.current = true; onOlder() } }}>
+        {busy ? 'Searching…' : search.next.length ? 'Search older days' : 'Search more of these days'}</button> : null}
+      {none ? <button type="button" className="mr-more mr-search-clear" onClick={onClear}>Clear search</button> : null}
+    </div> : null}
   </div>
 }
 
@@ -566,7 +677,14 @@ function RiverDetail({ store, opened, query, phone, motion, avatar, categoryId, 
   const read = useRiverRead(store, source.scope)
   // Its row's read, made again when the archive's reads were renewed under an open card.
   useEffect(() => { store.request(source.scope, source.kind === 'day' ? 'day' : 'month') }, [store, source])
-  const items = read?.items ?? []
+  const loaded = read?.items ?? NO_MOMENTS
+  // A month's best steps through the cards its row shows.
+  const items = useMemo(() => {
+    if (source.kind === 'day') return loaded
+    const { picks } = riverBestPicks(loaded)
+    const shown = loaded.find(item => item.key === opened.key)
+    return !shown || picks.includes(shown) ? picks : [shown, ...picks]
+  }, [loaded, source.kind, opened.key])
   const list = query ? items.filter(moment => matches(moment, query)) : items
   const index = list.findIndex(moment => moment.key === opened.key)
   const moment = index >= 0 ? list[index] : items.find(item => item.key === opened.key)
@@ -657,8 +775,10 @@ function RiverDetail({ store, opened, query, phone, motion, avatar, categoryId, 
  * (the page's liveSheet). ‹ › step through the row as it shows; Esc, × or a click outside closes it, and you stay where
  * you were. It slides in from the side, from below on a phone, and back out as it closes (M2).
  */
-function LiveDetail({ moment, list, kind, phone, motion, photo, sheet, onMove, onClose }: {
-  moment: DiscoveryMoment; list: readonly DiscoveryMoment[]; kind: LiveKind; phone: boolean; motion: boolean; photo: LivePhoto | null
+function LiveDetail({ moment, list, kind, phone, motion, card, sheet, onMove, onClose }: {
+  moment: DiscoveryMoment; list: readonly DiscoveryMoment[]; kind: LiveKind; phone: boolean; motion: boolean
+  /** What its card showed, when it has one: the sheet leads with the same picture and says the same headline. */
+  card: LiveShown | undefined
   sheet: LiveSheet; onMove: (moment: DiscoveryMoment) => void; onClose: () => void
 }) {
   useScrollLock(phone)
@@ -683,7 +803,8 @@ function LiveDetail({ moment, list, kind, phone, motion, photo, sheet, onMove, o
   const next = index >= 0 ? list[index + 1] : undefined
   const time = kind === 'live' ? cardTime(moment.at, null, false) : cardTime(moment.at, riverMomentDay(moment.at), true)
   const into = momentRowClock(moment.offsetSeconds)
-  // The card's nearby clip or live frame leads; with neither, the chart takes its place (A7).
+  // The card's nearby clip or live frame leads; with neither, its headline does.
+  const photo = card?.photo ?? null
   const picture = photo ? <figure className="mr-live-photo">
     <img src={photo.url} alt="" width={480} height={270} decoding="async" referrerPolicy="no-referrer" />
     {/* The card's own two chips, as the board draws the sheet: the time, and what the picture is in Latest's words. */}
@@ -704,7 +825,7 @@ function LiveDetail({ moment, list, kind, phone, motion, photo, sheet, onMove, o
           <button type="button" className="mac-icon" aria-label="Close" onClick={close}><X size={16} aria-hidden="true" /></button>
         </div>
       </header>
-      <div className="mr-live-body" key={moment.key}>{sheet(moment, picture, close)}</div>
+      <div className="mr-live-body" key={moment.key}>{sheet(moment, picture, card?.headline, close)}</div>
     </div>
   </div>
 }
@@ -866,6 +987,30 @@ export function MomentsRiver({ avatar, liveSheet }: { avatar: Avatar; liveSheet:
     return listed?.moments ?? read?.data?.eligibility.totalDetections ?? null
   }
 
+  // A search reads the loaded days itself (nothing below the fold loads for it), and its days show once they match.
+  const searching = Boolean(query) && ready && !legacyGame
+  const archivedDays = useMemo(() => months.flatMap(month => riverMonthDays(month, from, today)).filter(day => day < through), [months, from, today, through])
+  const [asked, setAsked] = useState<{ query: string; day: string } | null>(null)
+  const askedMark = useRef<{ target: string; instant: boolean } | null>(null)
+  const dayScope = useCallback((day: string) => riverDayScope(day, order, categoryId, creator), [order, categoryId, creator])
+  // Read as one string, so the page draws again only when the search's answer changes, not for every day that lands.
+  const readSearch = () => {
+    if (!searching) return ''
+    const calendars = new Map(months.map(month => [month, store.get(scopes.get(month) ?? null)?.data]))
+    const days = archivedDays.filter(day => {
+      const info = riverDayInfo(day, calendars.get(day.slice(0, 7))?.days, through)
+      return info.state === 'pending' || (info.state === 'measured' && Boolean(info.moments))
+    })
+    const best = months.filter(month => {
+      const items = store.get(scopes.get(month) ?? null)?.items ?? NO_MOMENTS
+      return items.length >= RIVER_BEST_MIN && riverBestPicks(items).picks.some(moment => matches(moment, query))
+    })
+    return JSON.stringify({ ...riverSearch(days, day => store.get(dayScope(day)), moment => matches(moment, query)), best })
+  }
+  const searchKey = useSyncExternalStore(store.subscribe, readSearch, readSearch)
+  const found = useMemo(() => searchKey ? JSON.parse(searchKey) as RiverSearch & { best: string[] } : null, [searchKey])
+  const only = useMemo(() => found ? new Set([...found.found, ...(asked?.query === query ? [asked.day] : [])]) : null, [found, asked, query])
+
   // What you're on: the last mark above the sticky bar's edge.
   const [mark, setMark] = useState<RiverMark>('live')
   // Live now's row: its heading as it reads (Featured stream, Recent moments) also names the phone bar.
@@ -935,7 +1080,7 @@ export function MomentsRiver({ avatar, liveSheet }: { avatar: Avatar; liveSheet:
   }, [ready, phone])
 
   // A jump puts its mark just under the sticky bar. A far one is instant, then held there while the rows above it load.
-  const jumpTo = useCallback((target: string, instant = false) => {
+  const scrollToMark = useCallback((target: string, instant = false) => {
     const element = document.getElementById(markId(target))
     if (!element) return
     const delta = element.getBoundingClientRect().top - landing() - 8
@@ -945,6 +1090,22 @@ export function MomentsRiver({ avatar, liveSheet }: { avatar: Avatar; liveSheet:
     hold.current = { mark: target, until: Date.now() + 8000, correct: !smooth }
     setMark(target)
   }, [motion])
+  // A search shows only the days it matched. One asked for by name (the rail, the calendar, a link) gets its row for that search too.
+  const jumpTo = useCallback((target: string, instant = false) => {
+    if (document.getElementById(markId(target))) { scrollToMark(target, instant); return }
+    // Today has no row yet: Live now is today.
+    if (target === today) { scrollToMark('live', instant); return }
+    const day = searching ? riverValidDay(target) ? target : archivedDays.find(item => item.startsWith(target)) : undefined
+    if (!day) return
+    askedMark.current = { target, instant }
+    setAsked({ query, day })
+  }, [scrollToMark, today, searching, archivedDays, query])
+  useEffect(() => {
+    const want = askedMark.current
+    if (!asked || !want) return
+    askedMark.current = null
+    requestAnimationFrame(() => scrollToMark(want.target, want.instant))
+  }, [asked, scrollToMark])
   useEffect(() => {
     const main = mainRef.current
     if (!main || typeof ResizeObserver === 'undefined') return
@@ -1037,27 +1198,30 @@ export function MomentsRiver({ avatar, liveSheet }: { avatar: Avatar; liveSheet:
     else update({ pick: null })
   }, [pushedByRiver, navigate, update])
   // Once the address has no moment: focus back on the card it came from, and a day asked for on the way out.
-  const shownKey = useRef<string | null>(null)
+  // A month's best is in its day's row too, so the card is looked for in the row it was opened from first.
+  const shownKey = useRef<{ key: string; best: boolean } | null>(null)
+  const openedBest = opened ? opened.source.kind !== 'day' : false
   useEffect(() => {
-    if (target) { if (opened?.key) shownKey.current = opened.key; return }
+    if (target) { if (opened?.key) shownKey.current = { key: opened.key, best: openedBest }; return }
     closing.current = false
-    const key = shownKey.current
+    const last = shownKey.current
     shownKey.current = null
+    const found = last ? [...mainRef.current?.querySelectorAll<HTMLElement>('.mr-card[data-key]') ?? []].filter(element => element.dataset.key === last.key) : []
     const card = opener.current?.isConnected ? opener.current
-      : key ? [...mainRef.current?.querySelectorAll<HTMLElement>('.mr-card[data-key]') ?? []].find(element => element.dataset.key === key) ?? null : null
+      : found.find(element => Boolean(element.closest('.mr-day-best')) === last?.best) ?? found[0] ?? null
     opener.current = null
     card?.focus({ preventScroll: true })
     const day = afterClose.current
     afterClose.current = null
     if (day) requestAnimationFrame(() => jumpTo(day))
-  }, [target, opened?.key, jumpTo])
+  }, [target, opened?.key, openedBest, jumpTo])
 
   // A Live now card's sheet: its moment is the history entry's (state.riverLive), so Back closes it and the address stays the river's.
   const liveState = (location.state as { riverLive?: unknown } | null)?.riverLive
   const liveKey = typeof liveState === 'string' ? liveState : null
   const liveMoment = liveKey ? live.shown.find(moment => moment.key === liveKey) ?? live.moments.find(moment => moment.key === liveKey) ?? null : null
-  const livePhotos = useRef(new Map<string, LivePhoto>())
-  const notePhoto = useCallback((key: string, photo: LivePhoto | null) => { if (photo) livePhotos.current.set(key, photo); else livePhotos.current.delete(key) }, [])
+  const liveCards = useRef(new Map<string, LiveShown>())
+  const notePhoto = useCallback((key: string, shown: LiveShown) => { liveCards.current.set(key, shown) }, [])
   const liveOpener = useRef<HTMLElement | null>(null)
   const here = () => `${location.pathname}?${latest.current.toString()}`
   const openLive = useCallback<OpenLive>((moment, from) => {
@@ -1171,20 +1335,56 @@ export function MomentsRiver({ avatar, liveSheet }: { avatar: Avatar; liveSheet:
     {behind && stale ? ' ' : ''}
     {stale ? `The archive last updated ${sweptAt && Number.isFinite(sweptAt.getTime()) ? WHEN.format(sweptAt) : 'a while ago'}, so it may be behind.` : ''}
   </p> : null
+  // The search's newest day is read even when no row has asked for it, once its month says which days hold moments.
+  const newestRead = chipRead?.status
+  const firstUnread = found && !found.back && !found.reading.length && !found.failed.length && newestRead && newestRead !== 'loading' ? found.next[0] : undefined
+  useEffect(() => { if (firstUnread) store.request(dayScope(firstUnread), 'day') }, [firstUnread, store, dayScope])
+  const searchWaits = Boolean(found && !found.back && !found.failed.length && (found.reading.length || found.next.length || !newestRead || newestRead === 'loading'))
+  const liveQuiet = searching && live.moments.length > 0 && !live.shown.length
+  const nothing = Boolean(found && !found.found.length && !found.best.length && !live.shown.length)
+  const searchOlder = () => {
+    if (!found) return
+    for (const day of found.next) {
+      const month = scopes.get(day.slice(0, 7))
+      if (month) store.request(month, 'month')
+      store.request(dayScope(day), 'day')
+    }
+    if (!found.next.length) for (const day of found.deeper.slice(0, RIVER_SEARCH_STEP)) store.loadMore(dayScope(day), 'day')
+  }
+  const searchRetry = () => {
+    for (const day of [...found?.failed ?? [], ...found?.cut ?? []]) if (store.get(dayScope(day))?.cursor) store.loadMore(dayScope(day), 'day', true); else store.retry(dayScope(day), 'day')
+  }
+  const searchInput = useRef<HTMLInputElement>(null)
+  const clearSearch = () => {
+    setSearch('')
+    if (params.has('emote')) update({ emote: null })
+    searchInput.current?.focus()
+  }
+  const status = found ? riverSearchStatus(found, { asked: search.trim(), none: nothing, waiting: searchWaits, order }) : null
+  // The same words as the page's, said once the typing and the reads settle, by one region that is always there.
+  const say = status?.said ?? ''
+  const [said, setSaid] = useState('')
+  useEffect(() => {
+    const timer = setTimeout(() => setSaid(say), 600)
+    return () => clearTimeout(timer)
+  }, [say])
   const body = <>
-    <LiveSection live={live} query={query} categoryId={categoryId} creator={creator} slots={slots} arrows={arrows} motion={motion} onOpen={openLive} onPhoto={notePhoto} />
+    <p className="mr-sr" role="status" data-mr-said="">{said}</p>
+    {status && !nothing && !searchWaits ? <p className="mr-search-top">Matches for “{search.trim()}”, {order} first. {status.checked}{status.missed ? ` ${status.missed}` : ''}</p> : null}
+    {liveQuiet ? null : <LiveSection live={live} query={query} categoryId={categoryId} creator={creator} slots={slots} arrows={arrows} motion={motion} onOpen={openLive} onPhoto={notePhoto} />}
     {notice}
     {sync}
     {ready && legacyGame ? <p className="mr-note" role="status">{chipRead?.status === 'loading' ? 'Looking up the game in this bookmark…' : `Pick a game to open this bookmark for “${legacyGame}”, or select All games.`}</p> : null}
-    {ready && !legacyGame ? months.map((month, at) => <MonthBlock key={month} store={store} month={month} newest={at === 0} scope={scopes.get(month) ?? null} from={from} through={through}
+    {ready && !legacyGame ? months.map((month, at) => only && !found?.best.includes(month) && ![...only].some(day => day.startsWith(month)) ? null : <MonthBlock key={month} store={store} month={month} newest={at === 0} scope={scopes.get(month) ?? null} from={from} through={through}
       today={today} order={order} categoryId={categoryId} creator={creator} query={query} slots={slots} arrows={arrows} motion={motion} count={monthCount(month)}
-      wanted={wanted} onOpen={openMoment} />) : null}
-    {ready ? <p className="mr-end">The archive starts on {riverDateLong(from)}. Its days run midnight to midnight UTC.</p> : null}
+      only={only} wanted={wanted} onOpen={openMoment} />) : null}
+    {found ? <SearchFoot search={found} status={status!} none={nothing} waiting={searchWaits} onOlder={searchOlder} onRetry={searchRetry} onClear={clearSearch} /> : null}
+    {ready && !nothing ? <p className="mr-end">The archive starts on {riverDateLong(from)}. Its days run midnight to midnight UTC.</p> : null}
   </>
   const chips = <GameChips facets={facets} slots={slots} categoryId={categoryId} total={chipRead?.data?.eligibility.totalDetections ?? null} month={chipMonth} asked={Boolean(legacyGame)}
     onGame={value => update({ categoryId: value || null, archiveGame: null, pick: null })} />
   const searchBox = <label className="mr-search"><Search size={16} aria-hidden="true" />
-    <input type="search" value={search} onChange={event => {
+    <input ref={searchInput} type="search" value={search} onChange={event => {
       setSearch(event.target.value)
       if (params.has('emote')) update({ emote: null })
     }} placeholder={phone ? 'Search moments' : 'Search channel, game or emote'}
@@ -1198,7 +1398,7 @@ export function MomentsRiver({ avatar, liveSheet }: { avatar: Avatar; liveSheet:
   const savedLink = <Link className="mr-saved" to="/analytics/moments?view=saved">Saved ({saved.items.length})</Link>
   const gameName = !categoryId ? null : categoryId === ARCHIVE_UNKNOWN_GAME ? 'Unknown game' : facets.find(facet => riverFacetValue(facet) === categoryId)?.category ?? null
   const railRead = store.get(scopes.get(currentMonth) ?? null)
-  const railDays = ready && currentMonth ? riverMonthDays(currentMonth, from, today) : []
+  const railDays = ready && currentMonth ? riverMonthDays(currentMonth, from, today).filter(day => day !== today || day < through) : []
   const busiest = riverMonthBusiest(railRead?.data?.days)
   const pickedDay = mark === 'live' ? today : riverValidDay(mark) ? mark : null
   // A month mark is its own month; a day mark's month is its first seven characters.
@@ -1211,7 +1411,7 @@ export function MomentsRiver({ avatar, liveSheet }: { avatar: Avatar; liveSheet:
         <div className="mr-mbar-months" role="group" aria-label="Month">
           {months.map(month => <button key={month} type="button" aria-pressed={month === currentMonth} onClick={() => jumpTo(month)}>{riverMonthName(month, true)}</button>)}
         </div>
-        <span className="mr-mbar-day">{mark === 'live' ? liveName : riverMarkLabel(mark, today)}</span>
+        <span className="mr-mbar-day">{mark === 'live' ? liveName : riverMarkLabel(mark, today, viewerDay())}</span>
         <button ref={pickButton} type="button" className="mr-pick mr-pick-icon" aria-haspopup="dialog" aria-expanded={picking} aria-label="Pick a day" disabled={!ready}
           onClick={event => openPicker(event.currentTarget)}><CalendarDays size={16} aria-hidden="true" /></button>
       </div>
@@ -1246,9 +1446,9 @@ export function MomentsRiver({ avatar, liveSheet }: { avatar: Avatar; liveSheet:
       onMove={moveMoment} onClose={closeMoment} onShowDay={showDay} />
       : !legacyGame && target && pickScope ? <SharedPick store={store} target={target} scope={pickScope} archive={archive} notOpen={notOpen} from={from} inArchive={inArchive}
         filtered={Boolean(categoryId || creator)} phone={phone} onFound={foundPick} onRetryArchive={archiveChanged ? invalidateArchive : retention.refresh} onShowDay={showDay} onClose={closeMoment} /> : null}
-    {liveMoment && !target ? <LiveDetail moment={liveMoment} list={live.shown} kind={live.kind} phone={phone} motion={motion} photo={livePhotos.current.get(liveMoment.key) ?? null}
+    {liveMoment && !target ? <LiveDetail moment={liveMoment} list={live.shown} kind={live.kind} phone={phone} motion={motion} card={liveCards.current.get(liveMoment.key)}
       sheet={liveSheet} onMove={moveLive} onClose={closeLive} />
-      : linkMoment && !target && !liveKey ? <LiveDetail moment={linkMoment} list={linkList} kind={linkKind} phone={phone} motion={motion} photo={livePhotos.current.get(linkMoment.key) ?? null}
+      : linkMoment && !target && !liveKey ? <LiveDetail moment={linkMoment} list={linkList} kind={linkKind} phone={phone} motion={motion} card={liveCards.current.get(linkMoment.key)}
         sheet={liveSheet} onMove={LINK_STAYS} onClose={closeLink} /> : null}
   </div>
 }

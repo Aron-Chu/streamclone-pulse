@@ -117,9 +117,9 @@ export function streamSyncBadgeTitle(
       return 'Partial minute coverage — chart may be incomplete.'
     }
     case 'unknown':
-      return 'The stream list did not include minute-sync counts. Open this session to load its current coverage.'
+      return 'The stream list did not include minute-sync counts. Open this stream to load its current coverage.'
     default:
-      return 'Session stats only (duration, title). Open the stream detail page to see minute charts.'
+      return 'Stream totals only (duration, title). Open the stream detail page to see minute charts.'
   }
 }
 

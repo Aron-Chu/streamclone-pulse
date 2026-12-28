@@ -1,5 +1,5 @@
 /**
- * PIC-4 (candidate, 10-30): the "Live now" tile. The login is the live stream's in the saved 2026-10-30 answers
+ * The "Watch live" picture beside the name. The login is the live stream's in the saved 2026-10-30 answers
  * (316655688306, yuyuta0702). No live call: the URL is only built and checked.
  */
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
@@ -39,12 +39,17 @@ describe('liveNowPreviewUrl', () => {
 })
 
 describe('LiveNowTile', () => {
-  it('says Live now and that the picture is Twitch\'s and can be a few minutes old', () => {
+  it('opens the channel on Twitch and says the picture can be a few minutes old', () => {
     render(<LiveNowTile login={LOGIN} lastMinuteMs={FRESH} now={() => T0} />)
-    const tile = document.querySelector('[data-live-now]')!
-    expect(tile.querySelector('figcaption')?.textContent).toBe(`Live now · , ${LIVE_NOW_LABEL}`)
+    const link = document.querySelector<HTMLAnchorElement>('a[data-live-now]')!
+    expect(link.href).toBe(`https://www.twitch.tv/${LOGIN}`)
+    expect(link.target).toBe('_blank')
+    expect(link.rel).toBe('noopener noreferrer')
+    expect(link.getAttribute('aria-label')).toBe(`Watch live: ${LOGIN} on Twitch (opens in a new tab)`)
+    expect(link.textContent).toBe('Watch live')
+    expect(link.title).toBe(LIVE_NOW_LABEL)
     expect(LIVE_NOW_LABEL).toBe("Twitch's picture, can be a few minutes old")
-    expect(img()?.getAttribute('src')).toBe(liveNowPreviewUrl(LOGIN, T0))
+    expect(img()?.getAttribute('src')).toBe(liveNowPreviewUrl(LOGIN, T0, 440, 248))
     expect(img()?.getAttribute('referrerpolicy')).toBe('no-referrer')
   })
 
@@ -57,7 +62,7 @@ describe('LiveNowTile', () => {
     act(() => {
       vi.advanceTimersByTime(LIVE_NOW_REFRESH_MS)
     })
-    expect(img()?.getAttribute('src')).toBe(liveNowPreviewUrl(LOGIN, clock))
+    expect(img()?.getAttribute('src')).toBe(liveNowPreviewUrl(LOGIN, clock, 440, 248))
     expect(img()?.getAttribute('src')).not.toBe(first)
   })
 
@@ -71,7 +76,7 @@ describe('LiveNowTile', () => {
     act(() => {
       vi.advanceTimersByTime(LIVE_NOW_REFRESH_MS)
     })
-    expect(img()?.getAttribute('src')).toBe(liveNowPreviewUrl(LOGIN, clock))
+    expect(img()?.getAttribute('src')).toBe(liveNowPreviewUrl(LOGIN, clock, 440, 248))
   })
 
   it('draws nothing for a login Twitch cannot have', () => {

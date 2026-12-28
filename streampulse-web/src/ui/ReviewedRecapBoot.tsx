@@ -2,6 +2,7 @@ import { createContext, useLayoutEffect, useRef, useState, type ReactNode } from
 import { useLocation } from 'react-router-dom'
 import reviewedMetadata from '../generated/recap-page-metadata.json'
 import { resolvePageMetadata } from '../lib/pageMetadata'
+import { keepUsualSummaryLocal } from '../lib/usualSummary'
 import { placeServedNodes, prerenderedRecapNodes } from './reviewedRecapTemplate'
 
 export const PlacedInPage = createContext<(placed: boolean) => void>(() => {})
@@ -33,9 +34,12 @@ export function ServedSummary({ canonicalPath, html }: { canonicalPath: string; 
   const nodes = prerenderedRecapNodes(canonicalPath)
   const host = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    if (nodes && host.current) placeServedNodes(host.current, nodes)
-  }, [nodes])
-  return nodes ? <div key="served" ref={host} /> : <div key="html" dangerouslySetInnerHTML={{ __html: html }} />
+    if (!host.current) return undefined
+    if (nodes) placeServedNodes(host.current, nodes)
+    // Before the paint, so the reader never sees the reference clock change to their own.
+    return keepUsualSummaryLocal(host.current)
+  }, [nodes, html])
+  return nodes ? <div key="served" ref={host} /> : <div key="html" ref={host} dangerouslySetInnerHTML={{ __html: html }} />
 }
 
 /**

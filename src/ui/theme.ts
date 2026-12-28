@@ -658,7 +658,7 @@ export const shadowStyles = `
   /* The full page's replay notes (library.css .pl-chip): grey for one that may be gone, amber for one not linked yet. */
   .pulse-mm-chip { background: #18181f; border: 1px solid #3a3a48; border-radius: 4px; color: #a1a1b5; font-size: 11px; padding: 0 4px; }
   .pulse-mm-chip[data-tone="wait"] { background: #2a1a05; border-color: #78350f; color: #fcd34d; }
-  .pulse-mm-more { appearance: none; background: none; border: 0; border-radius: 6px; color: ${theme.textMuted}; cursor: pointer; display: grid; flex: none; font: inherit; font-weight: 700; height: 22px; letter-spacing: 1px; padding: 0; place-items: center; position: relative; width: 22px; z-index: 2; }
+  .pulse-mm-more { appearance: none; background: none; border: 0; border-radius: 6px; color: ${theme.textMuted}; cursor: pointer; display: grid; flex: none; font: inherit; font-weight: 700; height: 24px; letter-spacing: 1px; padding: 0; place-items: center; position: relative; width: 24px; z-index: 2; }
   .pulse-mm-more:hover, .pulse-mm-more[aria-expanded="true"] { background: rgba(255, 255, 255, 0.06); color: ${theme.textPrimary}; }
   /* The whole card or row opens its replay; its ··· sits above the link. */
   .pulse-mm-open { border-radius: 8px; inset: 0; position: absolute; z-index: 1; }
@@ -672,7 +672,6 @@ export const shadowStyles = `
   .pulse-mm-row .pulse-mm-ch { border-radius: 6px; flex: none; width: 72px; }
   .pulse-mm-row .pulse-mm-t { border-radius: 3px; bottom: 2px; line-height: 15px; padding: 0 4px; right: 2px; }
   .pulse-mm-row .pulse-mm-none { font-size: 10px; line-height: 14px; top: 3px; translate: none; }
-  .pulse-mm-row .pulse-mm-more { height: 24px; width: 24px; }
   .pulse-mm-row:has(> .pulse-mm-open:hover) .pulse-mm-ch { border-color: rgba(var(--pulse-accent-rgb, 139, 92, 246), 0.6); }
   .pulse-mm-row:has(> .pulse-mm-open:hover) .pulse-mm-ch::after { background-size: 14px; }
   .pulse-mm-cp { display: grid; flex: 1; gap: 3px; min-width: 0; }

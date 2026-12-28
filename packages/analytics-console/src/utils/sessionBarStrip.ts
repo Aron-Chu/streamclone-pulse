@@ -519,7 +519,7 @@ export function buildSessionBarStrip(args: {
     vod = {
       vodId, playAt: null, playVerb: 'Play from', leadCaption: null,
       open: { href: buildTwitchVodUrl(vodId), label: 'Open full VOD' },
-      message: 'Timestamp alignment is not verified.',
+      message: "We can't open Twitch at this exact minute yet.",
       subjectVodStart: null, frameVodOffset: null, subject: lockedMoment ? 'moment' : unitMinute ? 'minute' : 'bar',
     }
   } else if (lockedMoment) {
@@ -555,7 +555,7 @@ export function buildSessionBarStrip(args: {
     : ''
   return {
     span: { startSec: span.startSec, endSec: end, levelMinutes: bm },
-    title: bm === 1 && n > 0 ? startLabel : `${startLabel}–${endLabel}`,
+    title: bm === 1 && (n > 0 || args.minuteTimes) ? startLabel : `${startLabel}–${endLabel}`,
     startLabel,
     endLabel,
     clockLabel,

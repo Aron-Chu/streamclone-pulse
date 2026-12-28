@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Page } from '@playwright/test'
+import { recordTabDestinations } from '../helpers/tabDestinations.ts'
 import { test, expect } from '../helpers/testFixtures.ts'
 
 const fixturesDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../fixtures/api')
@@ -161,9 +162,9 @@ test.describe('toolbar popup', () => {
 
     // A row opens that stream with the Pulse panel showing.
     await extension.serviceWorker.evaluate(() => chrome.storage.sync.set({ sidebarTab: 'chat', overlayMode: 'mini' }))
-    const opened = extension.context.waitForEvent('page')
+    const destinations = await recordTabDestinations(extension.serviceWorker)
     await rows.nth(0).click()
-    expect((await opened).url()).toBe('https://www.twitch.tv/novarunner')
+    await destinations.expectOnly('https://www.twitch.tv/novarunner')
     await expect.poll(() => extension.serviceWorker.evaluate(() => chrome.storage.sync.get(['sidebarTab', 'overlayMode'])))
       .toEqual({ sidebarTab: 'pulse', overlayMode: 'expanded' })
   })
@@ -206,9 +207,9 @@ test.describe('toolbar popup', () => {
     await expect(page.locator('section.pp-live')).toBeVisible()
     await settle(page)
     await page.screenshot({ path: info.outputPath('popup-jump-back-in.png') })
-    const opened = extension.context.waitForEvent('page')
+    const destinations = await recordTabDestinations(extension.serviceWorker)
     await latest.click()
-    expect((await opened).url()).toBe('https://www.twitch.tv/videos/2806037629?t=3600s')
+    await destinations.expectOnly('https://www.twitch.tv/videos/2806037629?t=3600s')
   })
 
   test('in a private window it leaves out jump back in and never asks for My Moments', async ({ extension, prepare }) => {

@@ -1,6 +1,6 @@
 /**
  * The live wire's model (VITE_PUBLIC_HUB_WIRE): one list of the day's moments and the channels picking up, newest
- * first, on one ruler from 0 to 8× each channel's own usual; what lands as an arrival and how.
+ * first, each with its × of the channel's own usual; what lands as an arrival and how.
  */
 import { describe, expect, it } from 'vitest'
 import type { FeedUpRow } from '../src/ui/components/hub/v5/hubV5FeedModel'
@@ -23,7 +23,6 @@ import {
   wireOlderRows,
   wirePicksLeft,
   wireRows,
-  wireRuler,
   wireWhen,
   wireX,
   type WireRow,
@@ -116,13 +115,7 @@ describe('arrivals', () => {
   })
 })
 
-describe('words and the ruler', () => {
-  it('fills the ruler from 0 to 8×, held at its ends', () => {
-    expect(wireRuler(4)).toBe(50)
-    expect(wireRuler(12)).toBe(100)
-    expect(wireRuler(-1)).toBe(0)
-  })
-
+describe('words', () => {
   it('gives each row its own time: never “just now” for an older row', () => {
     expect(wireWhen(NOW - 20_000, NOW)).toBe('just now')
     expect(wireWhen(NOW - 5 * MIN, NOW)).toBe('5 min ago')
@@ -160,8 +153,7 @@ describe('words and the ruler', () => {
   it('reads a row out in words, with its rule in the wire’s own thresholds', () => {
     const [row] = wireRows({ shown: null, up: [pick('papa', 3.1)], upAsOf: NOW - 2 * MIN })
     expect(wireAria(row!, NOW)).toBe('PAPA, Fortnite, picking up, 3.1 times its usual chat, 74 more messages a minute, 2 min ago. Shows it on the graph.')
-    expect(WIRE_RULE).toContain('1.5×')
-    expect(WIRE_RULE).toContain('3×')
+    expect(WIRE_RULE).toBe('Channels getting at least 1.5× their usual chat or emotes.')
     expect(wireFiltered([row!], 'mom')).toEqual([])
   })
 })

@@ -34,35 +34,29 @@ test('landing heading does not grow when crossing the mobile breakpoint', async 
   expect(after).toBeLessThanOrEqual(before)
 })
 
-test('the landing demo keeps its stage shape as the window changes, and takes the phone shape when narrow', async ({ page }) => {
+test('the landing demo keeps the video shape as the window changes', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.goto('/')
   // The demo mounts only once its section scrolls into view (DeferredDemo in Landing.tsx); until then its place is
-  // the stage's own shape.
+  // the video's own shape.
   const placeholder = page.locator('#demo .sl-demo-placeholder')
   await expect(placeholder).toBeAttached()
   const held = await placeholder.evaluate(el => el.getBoundingClientRect().height)
   await placeholder.scrollIntoViewIfNeeded()
-  const stage = page.locator('.es-demo .es')
-  await expect(stage).toBeVisible()
-  const size = () => stage.evaluate(el => ({ width: el.getBoundingClientRect().width, height: el.getBoundingClientRect().height }))
+  const film = page.locator('.sl-film__video')
+  await expect(film).toBeVisible()
+  const size = () => film.evaluate(el => ({ width: el.getBoundingClientRect().width, height: el.getBoundingClientRect().height }))
   const wide = await size()
   expect(Math.abs(held - wide.height)).toBeLessThanOrEqual(2)
   expect(wide.width).toBeLessThanOrEqual(1120)
-  expect(Math.abs(wide.height - Math.round(wide.width * 700 / 1120))).toBeLessThanOrEqual(1)
-  // A short window keeps the shape: the page scrolls, the stage does not squash.
+  // A short window keeps the shape: the page scrolls, the video does not squash.
   await page.setViewportSize({ width: 1440, height: 450 })
   expect(await size()).toEqual(wide)
   await page.setViewportSize({ width: 390, height: 844 })
-  await expect(page.locator('.es-demo')).toHaveAttribute('data-phone', '')
   const phone = await size()
-  expect(phone.height).toBeGreaterThan(phone.width)
-  expect(phone.height).toBeLessThanOrEqual(640)
+  expect(Math.abs(phone.height - phone.width * 9 / 16)).toBeLessThanOrEqual(1)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
-  await page.setViewportSize({ width: 1440, height: 1000 })
-  await expect(page.locator('.es-demo')).not.toHaveAttribute('data-phone', '')
-  expect(await size()).toEqual(wide)
 })
 
 test('analytics uses one readable chip per series and the design plot height', async ({ page }) => {

@@ -232,6 +232,7 @@ h1.public-title {
    target without moving the text. */
 .recap-breadcrumb {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   min-height: 1.65rem;
   margin: 0;
@@ -455,9 +456,9 @@ h1.public-title {
 .recap-lead {
   margin: 0.9rem 0 1.25rem;
   padding: 0.75rem 0.95rem;
-  border-left: 3px solid #a78bfa;
+  border: 1px solid rgb(167 139 250 / 0.28);
   background: rgb(167 139 250 / 0.06);
-  border-radius: 0 0.5rem 0.5rem 0;
+  border-radius: 0.5rem;
   max-width: 48rem;
 }
 
@@ -484,7 +485,8 @@ h1.public-title {
 .recap-section-note {
   font-size: 0.84rem !important;
   color: #a1a1aa !important;
-  max-width: 48rem !important;
+  max-width: 29rem !important;
+  text-wrap: pretty;
 }
 
 .recap-activity {
@@ -857,10 +859,8 @@ h1.public-title {
 }
 
 .recap-emote__provider {
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
+  font-size: 0.75rem;
+  font-weight: 500;
   padding: 0.08rem 0.4rem;
   border-radius: 0.3rem;
   background: rgb(255 255 255 / 0.07);
@@ -888,7 +888,87 @@ h1.public-title {
   display: block;
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #22d3ee, #a78bfa);
+  background: hsl(var(--sc-chart-1) / 0.85);
+}
+
+.recap-emote__code img { width: auto; min-width: 28px; object-fit: contain; }
+
+/* The streamer page that says what is usual (scripts/usual-page.mjs). Cyan is a stream or a rate, violet the
+   usual one, as in the recap chart. The four lanes of a day are its last four streams, oldest on top. */
+.usual-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.public-document .usual-answer { max-width: none; text-wrap: balance; margin: 1.1rem 0 0; font-size: clamp(1.15rem, 1rem + 0.7vw, 1.4rem); line-height: 1.4; color: #e4e4e9; }
+.usual-answer strong { color: #fff; font-weight: 700; }
+.public-document .usual-local { max-width: none; margin: 0.5rem 0 0; font-size: 1rem; color: #d1d1db; }
+.usual-local strong { color: #fff; }
+.public-document .usual-proof { max-width: none; margin: 0.5rem 0 0; font-size: 1rem; color: #d1d1db; }
+.public-document .usual-clocks { max-width: none; margin: 0.35rem 0 0; font-size: 0.9rem; color: #a1a1aa; }
+.public-document .usual-out { margin: 0.6rem 0 0; }
+[data-usual] section { max-width: 48rem; }
+/* The question is the page's title here, so it takes the size the other reports use. */
+[data-usual] .recap-hero h1 { font-size: clamp(1.875rem, 1.45rem + 1.2vw, 2.25rem); line-height: 1.15; }
+.public-document .usual-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1.1rem; max-width: none; margin: 0 0 0.75rem; font-size: 0.8rem; line-height: 1.3; color: #a1a1aa; }
+.usual-key { flex: none; width: 14px; height: 4px; border-radius: 2px; }
+.usual-legend__item { display: inline-flex; align-items: center; gap: 0.45rem; }
+.usual-key--bar { background: #22d3ee; }
+.usual-key--off { background: #8b8b96; }
+.usual-key--cut { width: 22px; background: linear-gradient(90deg, #22d3ee, transparent); }
+.usual-key--band { height: 14px; background: rgb(167 139 250 / 0.3); }
+.usual-week { --day: 2.75rem; --count: 6.5rem; margin: 0.75rem 0; }
+.usual-week__axis { padding: 0 var(--count) 0 var(--day); }
+.usual-week__ticks { position: relative; display: block; height: 1.25rem; font-size: 0.75rem; line-height: 1rem; color: #a1a1aa; font-variant-numeric: tabular-nums; }
+.usual-week__ticks span { position: absolute; white-space: nowrap; }
+.public-document .usual-week__rows { margin: 0; padding: 0; list-style: none; }
+.public-document .usual-week__row { position: relative; display: grid; grid-template-columns: var(--day) minmax(0, 1fr) var(--count); align-items: center; max-width: none; margin: 0; border-top: 1px solid rgb(255 255 255 / 0.08); font-size: 0.875rem; line-height: 1.25rem; }
+.usual-week__day { font-weight: 600; color: #f4f4f7; }
+.usual-week__track { position: relative; height: 2.5rem; overflow: hidden; background: repeating-linear-gradient(90deg, rgb(255 255 255 / 0.1) 0 1px, transparent 1px 25%); }
+.usual-week__band { position: absolute; inset-block: 0; background: rgb(167 139 250 / 0.2); }
+.usual-week__bar { position: absolute; top: calc(6px + var(--lane) * 8px); height: 4px; border-radius: 2px; background: #22d3ee; }
+.usual-week__bar--off { background: #8b8b96; }
+.usual-week__bar--cut { border-radius: 2px 0 0 2px; mask-image: linear-gradient(90deg, #000 35%, transparent); }
+.usual-week__count { padding-left: 0.75rem; color: #a1a1aa; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.usual-week__count strong { color: #f4f4f7; }
+.public-document .usual-hours { display: flex; align-items: flex-end; max-width: 36rem; margin: 0.75rem 0 0.5rem; padding: 0; list-style: none; }
+.usual-hours__plot { justify-content: center; }
+.public-document .usual-hours__col { position: relative; flex: 0 1 4rem; min-width: 0; margin: 0; font-size: 0.8rem; line-height: 1.1rem; text-align: center; color: #a1a1aa; font-variant-numeric: tabular-nums; }
+.usual-hours__value { display: block; color: #d1d1db; }
+.usual-hours__plot { display: flex; align-items: flex-end; height: 6rem; margin: 0.2rem 0 0.3rem; border-bottom: 1px solid rgb(255 255 255 / 0.15); }
+.usual-hours__plot span { width: 72%; max-width: 2.75rem; border-radius: 3px 3px 0 0; background: hsl(189 94% 55% / 0.78); }
+.usual-hours__col--top .usual-hours__plot span { background: hsl(258 90% 70% / 0.94); }
+.usual-hours__col--top .usual-hours__value { font-weight: 700; color: #fff; }
+.usual-hours__label { display: block; }
+.usual-moment__count { margin-left: 0.6rem; color: #c9c9d2; }
+[data-usual] .recap-moments li.recap-moment { padding: 0.6rem 0; }
+/* Name, bar and count on one line, so the bars can be compared. */
+[data-usual] .recap-emotes li.recap-emote { display: grid; grid-template-columns: minmax(0, 18.5rem) minmax(0, 1fr) 7rem; align-items: center; gap: 0 1rem; padding: 0.3rem 0; }
+[data-usual] .recap-emote__row { display: contents; }
+[data-usual] .recap-emote__bar { grid-area: 1 / 2; height: 0.7rem; margin: 0; border-radius: 2px; background: none; }
+[data-usual] .recap-emote__bar > span { border-radius: 2px; }
+[data-usual] .recap-emote__count { grid-area: 1 / 3; text-align: right; }
+/* High contrast drops backgrounds, and in these charts the background is the data. */
+@media (forced-colors: active) {
+  :is(.usual-week__bar, .usual-key--bar, .usual-hours__plot span, .recap-emote__bar > span) { forced-color-adjust: none; background: CanvasText; }
+  .usual-hours__col--top .usual-hours__plot span { background: Highlight; }
+  :is(.usual-week__bar--off, .usual-key--off) { forced-color-adjust: none; background: GrayText; }
+  .usual-key--cut { forced-color-adjust: none; background: linear-gradient(90deg, CanvasText, transparent); }
+  :is(.usual-week__band, .usual-key--band) { border-inline: 1px dashed CanvasText; }
+}
+@media (max-width: 519px) {
+  .usual-week { --day: 2.25rem; --count: 3.1rem; }
+  /* Two lines from the start: the reader's own time can need the second one. */
+  .public-document .usual-local { min-height: 2lh; }
+  .usual-week__unit { display: none; }
+  .usual-week__count { padding-left: 0.5rem; font-size: 0.8rem; }
+  [data-usual] .recap-emotes li.recap-emote { grid-template-columns: minmax(0, 1fr) auto; gap: 0.3rem 0.75rem; padding: 0.45rem 0; }
+  [data-usual] .recap-emote__count { grid-area: 1 / 2; }
+  [data-usual] .recap-emote__bar { grid-area: 2 / 1 / auto / -1; height: 0.4rem; }
+  /* The picture and its name stay together; the provider goes when a long name needs its room. */
+  [data-usual] .recap-emote__code { flex-wrap: nowrap; }
+  [data-usual].public-document { padding: 1.1rem; }
+  [data-usual] time { white-space: nowrap; }
+  [data-usual] .recap-emote__provider { display: none; }
+  /* A count from two services always says so, on a line of its own. */
+  [data-usual] .recap-emote__code:has(.recap-emote__provider--split) { flex-wrap: wrap; }
+  [data-usual] .recap-emote__provider--split { display: block; }
 }
 
 .recap-recent {
@@ -1062,6 +1142,14 @@ h1.public-title {
   .recap-chart__table {
     font-size: 0.74rem;
   }
+  /* A stream is two lines here, not a card: the date and its length, then the start and the messages. */
+  [data-usual] .recap-table tr { display: grid; grid-template-columns: 1fr auto; gap: 0 1rem; margin: 0; padding: 0.5rem 0; border: 0; border-top: 1px solid rgb(255 255 255 / 0.08); border-radius: 0; background: none; }
+  [data-usual] .recap-table td { width: auto; margin: 0; padding: 0; border: 0; font-size: 0.85rem; }
+  [data-usual] .recap-table td:nth-child(1) { grid-area: 1 / 1; font-size: 0.95rem; }
+  [data-usual] .recap-table td:nth-child(2) { grid-area: 2 / 1; }
+  [data-usual] .recap-table td:nth-child(3) { grid-area: 1 / 2; align-self: center; text-align: right !important; }
+  [data-usual] .recap-table td:nth-child(4) { grid-area: 2 / 2; text-align: right !important; }
+  [data-usual] .recap-table td:not(:first-child)::before { content: attr(data-label) " "; }
   .recap-chart__table th,
   .recap-chart__table td {
     padding: 0.3rem 0.25rem;
@@ -1089,8 +1177,9 @@ p.recap-archived {
   flex: none;
 }
 
+/* It fills the line and shortens there. With doubled text it drops to its own line instead. */
 .recap-breadcrumb > [aria-current] {
-  flex: 0 1 auto;
+  flex: 1 1 4rem;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1352,6 +1441,7 @@ p.recap-archived {
 /* The brand row, with the language button under it (board 6 Dec ★A). */
 .app-footer__start {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   justify-items: start;
   min-width: 0;
@@ -1524,12 +1614,12 @@ p.recap-archived {
 }
 @media (prefers-reduced-motion: no-preference) {
   :is(.sp-landing .sc-btn, .site-header__link, .sl-try__chip, .app-footer__calm, .app-footer__links a,
-      .help-store, .maa-seg > button, .mr-link, .sl-itw__pick, .sl-itw__replay, .sl-ticker__pause) {
+      .help-store, .maa-seg > button, .mr-link, .sl-itw__pick, .sl-itw__replay, .sl-ticker__pause, .sl-film__btn) {
     transition: color var(--sp-feedback) ease, background-color var(--sp-feedback) ease,
                 border-color var(--sp-feedback) ease, transform var(--sp-press) var(--sp-soft);
   }
   :is(.sp-landing .sc-btn, .site-header__link, .sl-try__chip, .app-footer__calm,
-      .maa-seg > button, .mr-link, .sl-itw__pick, .sl-itw__replay, .sl-ticker__pause):active:not(:disabled,[aria-disabled=true]) {
+      .maa-seg > button, .mr-link, .sl-itw__pick, .sl-itw__replay, .sl-ticker__pause, .sl-film__btn):active:not(:disabled,[aria-disabled=true]) {
     transform: scale(.98);
   }
   /* Help's store cards are large, so they press less. */

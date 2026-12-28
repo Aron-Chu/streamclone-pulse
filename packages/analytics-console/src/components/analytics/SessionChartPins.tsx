@@ -62,12 +62,13 @@ export interface SessionPin {
 }
 
 /** v2's pin clock: h:mm for a minute-only moment, h:mm:ss when the second is known (minuteFormClock). */
-function pinMinuteClock(moment: Parameters<typeof momentClockDisplay>[0]): string {
+export function pinMinuteClock(moment: Parameters<typeof momentClockDisplay>[0]): string {
   const clock = minuteFormClock(momentClockDisplay(moment))
   return clock.approximate ? `about ${clock.text}` : clock.text
 }
 
-export function buildSessionPins(source: SessionStripPinsSource | null | undefined): SessionPin[] {
+/** `most`: the plot's rail takes the first five; the pinned timeline (v2) marks every moment. */
+export function buildSessionPins(source: SessionStripPinsSource | null | undefined, most = SESSION_PIN_COUNT): SessionPin[] {
   if (!source) return []
   const startMs = source.streamStartedAt ? Date.parse(source.streamStartedAt) : NaN
   if (!Number.isFinite(startMs)) return []
@@ -80,7 +81,7 @@ export function buildSessionPins(source: SessionStripPinsSource | null | undefin
     streamEdges: source.streamEdges,
     order: source.order,
     rollups: source.rollups,
-  }).slice(0, SESSION_PIN_COUNT)
+  }).slice(0, most)
   return moments.map((moment, index) => {
     const offsetSeconds = recapMomentAnalyticalOffset(moment)
     const tokens = stripMomentEmotes({
@@ -108,8 +109,8 @@ export function buildSessionPins(source: SessionStripPinsSource | null | undefin
   })
 }
 
-/** The pin a selection belongs to: the nearest within 90 s, as the strip highlights its row. */
-export function selectedPinIndex(pins: readonly SessionPin[], selectedOffsetSeconds: number | null | undefined): number {
+/** The pin a selection belongs to: the nearest within 90 s, as the strip highlights its row; `sameMinute` (session layout v2) asks for its own minute. */
+export function selectedPinIndex(pins: readonly SessionPin[], selectedOffsetSeconds: number | null | undefined, sameMinute = false): number {
   if (selectedOffsetSeconds == null || !Number.isFinite(selectedOffsetSeconds)) return -1
   let best = -1, delta = Infinity
   pins.forEach((pin, i) => {
@@ -119,7 +120,7 @@ export function selectedPinIndex(pins: readonly SessionPin[], selectedOffsetSeco
       delta = d
     }
   })
-  return delta <= 90 ? best : -1
+  return (sameMinute ? delta < 60 : delta <= 90) ? best : -1
 }
 
 const EDGE_PX = 22

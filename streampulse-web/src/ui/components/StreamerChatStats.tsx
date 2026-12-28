@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { buildAnalyticsHref } from '../../lib/analyticsLinks'
+import { DATA_PAGE_LINKS } from '../../lib/dataPageLinks'
 import './streamer-chat-stats.css'
 
 interface FeaturedStreamer {
@@ -40,6 +41,9 @@ export interface StreamerChatStatsLive {
   viewers: number
   profileImageUrl?: string
 }
+
+/** The dated reports that compare these chats, once approved. */
+const REPORTS = DATA_PAGE_LINKS.filter((page) => page.nav)
 
 const compact = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10_000 ? 0 : 1)}K` : String(Math.round(n)))
 // The prerender has no window, and reduced motion shows the end state.
@@ -102,7 +106,7 @@ export function StreamerChatStats({ browse = true, live }: { browse?: boolean; l
         <div>
           <h2 id="streamer-chat-stats-title">Twitch chat stats by streamer</h2>
           <p className="streamer-chat-stats__intro">
-            Choose a streamer and a tracked broadcast to see which Twitch and 7TV emotes chat used most.
+            Choose a streamer and a tracked broadcast to see which emotes chat used most.
             Each use counts, even when one viewer repeats an emote.
           </p>
         </div>
@@ -127,7 +131,10 @@ export function StreamerChatStats({ browse = true, live }: { browse?: boolean; l
           )
         })}
       </ul>
-      <p className="streamer-chat-stats__note">Measured broadcasts only. Availability and coverage vary by stream. <Link to="/guides/find-twitch-moments#data-details">How the stats are measured</Link></p>
+      <p className="streamer-chat-stats__note">Only streams we recorded. <Link to="/guides/find-twitch-moments#data-details">How the stats are measured</Link></p>
+      {REPORTS.length > 0 ? <p className="streamer-chat-stats__note">{REPORTS.map(({ path, nav }, i) => (
+        <span key={path}>{i ? ' · ' : null}<a href={path}>{nav}</a></span>
+      ))}</p> : null}
     </section>
   )
 }

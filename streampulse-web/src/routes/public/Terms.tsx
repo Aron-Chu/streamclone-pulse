@@ -4,6 +4,7 @@ import { DocPage, DocRail, type DocRailItem } from '../../ui/components/DocRail'
 import { LegalSections } from '../../ui/components/LegalSections'
 import { HELP_FEEDBACK_PATH, PRIVACY_PATH, REFUNDS_PATH, SECURITY_REPORT_URL, STRIPE_CUSTOMER_PORTAL_LOGIN_URL, SUPPORTER_PATH } from '../../lib/externalLinks'
 import { discordInviteUrl } from '../../lib/discord'
+import { feedbackSiteKey, supportFormAvailability } from '../../lib/supportForm'
 import { PrelaunchNotice } from './PrelaunchNotice'
 import { SUPPORTER_WITHDRAWAL_PATH, supporterWithdrawalEnabled } from '../../lib/supporterWithdrawal'
 import { SupporterPerkItems, supporterOnlyYou } from '../../ui/components/SupporterPerks'
@@ -245,7 +246,8 @@ export default function Terms() {
         <p data-testid="terms-contact">
           Billing, account and legal questions:{' '}
           <a href="mailto:privacy@streampulse.stream">privacy@streampulse.stream</a>. Product
-          questions and bug reports: send <Link to={HELP_FEEDBACK_PATH}>private feedback</Link>
+          questions and bug reports: {supportFormAvailability(feedbackSiteKey()) === 'ready' ? <>send <Link to={HELP_FEEDBACK_PATH}>private feedback</Link></>
+            : <>see <Link to={HELP_FEEDBACK_PATH}>how to ask us</Link></>}
           {discord ? <>{' '}or join the{' '}
             <a href={discord} target="_blank" rel="noopener noreferrer" aria-label="Discord (opens in a new tab)">Discord</a></> : null}.
           Security reports go privately through{' '}

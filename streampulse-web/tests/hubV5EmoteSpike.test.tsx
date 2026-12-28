@@ -357,7 +357,7 @@ describe('a clicked emote: where it’s used (G1, emote lock board, 7 Dec)', () 
     const b = Date.parse('2026-10-30T12:00:00Z')
     const day = (t: number) => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
     expect(container.querySelector('.hv5-wl-span')!.textContent).toBe(`${day(a)}, ${hubClock(a)} – ${day(b)}, ${hubClock(b)} · a language is the stream’s language tag`)
-    expect(container.querySelector('.hv5-wl-loved')!.textContent).toBe('Loved most by Japanese chat: they use it 4.5× as much as chat overall.')
+    expect(container.querySelector('.hv5-wl-loved')!.textContent).toBe('Used most in Japanese chat: 4.5× as much as chat overall.')
     expect(within(container.querySelector<HTMLElement>('.hv5-wu')!).getByRole('status').textContent).toBe('Pog: played most in Just Chatting, VALORANT, Minecraft; chat languages English, Japanese, Brazilian Portuguese.')
   })
 

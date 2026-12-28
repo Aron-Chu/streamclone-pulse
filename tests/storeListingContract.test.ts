@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { HOSTED_CHUNK_FILES } from '../src/background/injectChunk.ts'
 import { manifestEnglishText } from '../scripts/lib/manifest-messages.mjs'
 
 /**
@@ -28,6 +29,12 @@ describe('Chrome Web Store candidate listing', () => {
     const justifiedHosts = [...new Set(hostField.match(/https:\/\/[^\s:,`]+\/\*/g) ?? [])]
     expect(justifiedHosts.sort()).toEqual([...manifest.host_permissions].sort())
     expect(manifest.permissions).toEqual(['storage', 'scripting', 'identity'])
+  })
+
+  it('names every packaged file the worker puts into a Twitch tab, and no other', () => {
+    const named = [...section('### scripting').matchAll(/^- (content\/[\w-]+\.js):/gm)].map(match => match[1])
+    expect(named).toHaveLength(new Set(named).size)
+    expect(named.sort()).toEqual([...Object.values(HOSTED_CHUNK_FILES), 'content/chat-badges.js', 'content/chat-effects.js'].sort())
   })
 
   it('matches the current listing summary to both package manifests within the store limit', () => {
@@ -98,6 +105,30 @@ describe('Chrome Web Store candidate listing', () => {
     const storage = section('### storage')
     expect(storage).not.toContain('Nothing in local storage is synced or uploaded')
     expect(storage).toContain('unless you link an invited-tester StreamPulse account')
+  })
+
+  it('keeps the six live disclosures at Yes and marks the 0.2.7 answers historical', () => {
+    const map = section('## What data StreamPulse handles (0.3.3)')
+    const live = [...map.matchAll(/^\| ([^|:]+): \*\*Yes\*\* \|/gm)].map(match => match[1])
+    expect(live.sort()).toEqual([
+      'Authentication information', 'Financial and payment information', 'Personally identifiable information',
+      'User activity', 'Web history', 'Website content',
+    ])
+    const old = section('## Privacy practices (dashboard) for 0.2.7')
+    expect(old).toContain('Historical. Do not copy these answers.')
+    expect(old).not.toMatch(/\| Personally identifiable information \| No \|/)
+  })
+
+  it('keeps permissions apart from data handling, and the new store copy a proposal', () => {
+    expect(section('## Two different questions')).toMatch(/\*\*Chrome permissions\*\*[\s\S]*\*\*What data StreamPulse handles\*\*/)
+    const proposal = section('## Proposed store copy · not submitted')
+    const copy = proposal.split('\n').filter(line => line.startsWith('>')).join('\n')
+    expect(copy).toContain('This can reveal which Twitch page you opened.')
+    expect(copy).not.toMatch(/nothing leaves|no personal data|never tracks|anonymous/i)
+    // Signed out is not silent: My Moments still looks up chat counts.
+    expect(copy).toContain('Opening My Moments can send StreamPulse a stream ID and a time window to load chat counts, even with sync off.')
+    expect(copy).toContain('It sends eligible watches for that account, including earlier ones on this device.')
+    expect(copy).not.toMatch(/watched moments stay on this device/i)
   })
 
   it('justifies scripting with the injections the extension actually makes', () => {

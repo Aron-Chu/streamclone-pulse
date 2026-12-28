@@ -55,6 +55,20 @@
   gap: 2px;
 }
 
+/* In the served page Menu opens these links natively (earlyMenu.ts). Closed, they look as they always do. */
+.site-header__links[popover] {
+  position: static;
+  inset: auto;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+  background: none;
+  color: inherit;
+}
+
 /* The lit page: a grey pill and white words (★, no teal). Hub stays lit on the channel pages under it. */
 .site-header .site-header__links .site-header__link {
   display: inline-flex;
@@ -77,6 +91,9 @@
 .site-header .site-header__links .site-header__link[aria-current] {
   background: rgba(255, 255, 255, 0.08);
   color: #fff;
+}
+@media (forced-colors: active) {
+  .site-header .site-header__links .site-header__link[aria-current]:not(:focus-visible) { outline: 2px solid Highlight; outline-offset: -2px; }
 }
 
 .site-header__actions {
@@ -235,22 +252,47 @@ header.site-header :is(a, button):focus-visible,
   }
 }
 
-/* The front page's Open the Hub needs room beside the search button and install. */
-@media (max-width: 819px) {
+/* The front page's Open the Hub needs room beside the four links, the search button, install and Discord: they fit
+   one row from 849 px. */
+@media (max-width: 859px) {
   .site-header .site-header__actions .site-header__hub { display: none; }
+}
+
+/* Just above the Menu breakpoint the four links sit a little closer, or the bar needs a second row (720 to 729 px). */
+@media (min-width: 720px) and (max-width: 759px) {
+  .site-header .site-header__links .site-header__link { padding-inline: 10px; }
 }
 
 /* With the header account entry (VITE_ACCOUNT_HEADER=1) it ends the row. */
 .site-header--account > .account-entry { flex: none; margin-left: 8px; }
 
+/* "Skip to main content" brings the page's start up to the pinned bar's lower edge, not behind it. :where() keeps
+   any page's own margin; the phone block below drops it where the bar scrolls away. */
+:where(.site-header ~ main, .site-header ~ * main) { scroll-margin-top: 56px; }
+
 /* Phones: the name, the search button where the page has a search, the Discord mark and Menu. The page links
-   move into Menu, install goes (it is no use on a phone), and the bar scrolls away with the page. */
+   move into Menu, install goes (it is no use on a phone), and the bar stays at the top as on wider screens. */
 @media (max-width: 719px) {
   .site-header {
     --site-header-gutter: 16px;
-    position: relative;
     background: var(--site-header-bg);
   }
+  /* Help and the legal pages pin their own "On this page" bar at the top of a phone (doc-layout.css). A build
+     without the session layout (SiteHeader) keeps the older bar on every page: it scrolls away, and the search
+     button, once the hero's field has gone up with it, stays pinned at the top right. */
+  .app-shell:has(.doc__rail) > .site-header, .site-header[data-scrolls-away] { position: relative; }
+  :where(.app-shell:has(.doc__rail) > main, .site-header[data-scrolls-away] ~ main, .site-header[data-scrolls-away] ~ * main) { scroll-margin-top: 0; }
+  .site-header[data-scrolls-away] .hv5-dock-btn[data-docked] {
+    position: fixed;
+    top: 8px;
+    right: var(--site-header-gutter);
+    z-index: 1;
+    background: var(--site-header-bg);
+  }
+  /* What a link or the keyboard brings up lands under the bar. :where() keeps any page's own margin. */
+  :where(main :is(a, button, input, select, textarea, summary, [tabindex])) { scroll-margin-top: 72px; }
+  /* Outranks the Hub's 16 px, from when the bar scrolled away (hub-v5.css). */
+  .figma-analytics .hub-v5 :is(#latest, .hv5-channels, .hv5-fol, .hv5-fol h2, .hv5-fol-go, .hv5-tm-it) { scroll-margin-top: 72px; }
   /* The name gives way first, so the row never wraps whatever the font: it starts from nothing, grows to its
      own width and no further, and only past that is cut with an ellipsis. */
   .site-header .site-header__brand {
@@ -268,19 +310,58 @@ header.site-header :is(a, button):focus-visible,
   .site-header .site-header__actions :is(.site-header__install, .site-header__hub) { display: none; }
   .site-header__menu { display: inline-flex; }
   .site-header .hv5-dock-btn { margin-left: 0; }
-  /* Once the hero's field has gone up with the bar, the search button stays pinned at the top right. */
-  .site-header .hv5-dock-btn[data-docked] {
-    position: fixed;
-    top: 8px;
-    right: var(--site-header-gutter);
-    z-index: 1;
-    background: var(--site-header-bg);
-  }
 }
-
 @keyframes site-header-dock-drop { from { opacity: 0; translate: 0 -8px; } }
 @media (max-width: 719px) and (prefers-reduced-motion: no-preference) {
-  .site-header .hv5-dock-btn[data-docked] { animation: site-header-dock-drop 320ms cubic-bezier(.16, 1, .3, 1); }
+  .site-header[data-scrolls-away] .hv5-dock-btn[data-docked] { animation: site-header-dock-drop 320ms cubic-bezier(.16, 1, .3, 1); }
+}
+
+/* The search on the pages without one of their own (HeaderSearch): until it is used, a button drawn as the docked
+   field from 1100 px (hub-v5.css) and as the bar's 44 px search button below that. */
+.header-search { flex: 1 1 0; min-width: 0; }
+.site-header .header-search button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(100%, 380px);
+  height: 40px;
+  margin-inline: auto;
+  padding: 0 8px 0 12px;
+  translate: var(--hv5-dock-shift, 0px) 0;
+  border: 1px solid #3a3a42;
+  border-radius: 10px;
+  background: #121215;
+  color: #a1a1aa;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+  cursor: text;
+}
+.site-header .header-search button:hover { border-color: #52525b; }
+.site-header .header-search button[aria-busy] { cursor: progress; }
+.header-search svg { flex: none; width: 16px; height: 16px; }
+.header-search__words { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.header-search__words[data-typed] { color: #fafafa; }
+.header-search kbd { flex: none; padding: 0 6px; border-radius: 6px; background: #1f1f25; font: inherit; font-size: 12px; line-height: 20px; }
+@media (max-width: 1099px) {
+  .header-search { flex: none; margin-left: auto; }
+  .site-header .header-search button {
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    translate: none;
+    border-color: rgba(255, 255, 255, 0.14);
+    border-radius: 8px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+  }
+  .site-header .header-search button:hover { border-color: rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.06); }
+  .header-search svg { width: 18px; height: 18px; }
+  .header-search :is(kbd, .header-search__words) { display: none; }
+  .header-search + .site-header__actions { margin-left: 0; }
 }
 
 /* 320-374 px: 6 px between the controls and a slimmer Menu, so the whole name still fits beside them at 360. */
@@ -396,9 +477,37 @@ header.site-header :is(a, button):focus-visible,
   padding: 0;
 }
 
+/* The served links, opened by Menu before the app is up: where the drawer puts them, so nothing moves when it takes over. */
+@media (max-width: 719px) {
+  .site-header__links:popover-open {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    position: fixed;
+    inset: 0 0 0 auto;
+    box-sizing: border-box;
+    width: min(22rem, 100%);
+    height: auto;
+    overflow-y: auto;
+    padding: 64px 16px 20px;
+    border-left: 1px solid #33333e;
+    background: #101016;
+  }
+  .site-header__links:popover-open::backdrop { background: rgb(0 0 0 / 65%); }
+  .site-header .site-header__links:popover-open .site-header__link {
+    display: flex;
+    min-height: 48px;
+    padding: 0 12px;
+    color: #eee;
+    font-size: 1.05rem;
+    font-weight: 650;
+  }
+}
+
 @keyframes site-menu-fade { from { opacity: 0; } }
 @keyframes site-menu-slide { from { translate: 100% 0; } }
 @media (prefers-reduced-motion: no-preference) {
-  .site-menu__backdrop { animation: site-menu-fade 200ms cubic-bezier(.16, 1, .3, 1); }
-  .site-menu__panel { animation: site-menu-slide 200ms cubic-bezier(.16, 1, .3, 1); }
+  .site-menu:not([data-adopted]) .site-menu__backdrop { animation: site-menu-fade 200ms cubic-bezier(.16, 1, .3, 1); }
+  .site-menu:not([data-adopted]) .site-menu__panel { animation: site-menu-slide 200ms cubic-bezier(.16, 1, .3, 1); }
 }

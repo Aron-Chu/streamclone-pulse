@@ -57,3 +57,28 @@ describe('history sync uses the account origin', () => {
     expect(history).toEqual([PRODUCTION])
   })
 })
+
+describe('the last check before a watch leaves', () => {
+  const entries = { entries: [{ login: 'xqc', streamId: '123456', offsetSeconds: 1, title: 'x', jumpedAt: '2026-01-01T00:00:00Z' }], cursor: '' }
+  async function sync(beforeSend: (runtime: typeof import('../src/background/supporterAccountRuntime.ts')) => Promise<void>) {
+    vi.stubGlobal('__SUPPORTER_BACKEND_ORIGIN__', LOCAL)
+    vi.stubGlobal('__EXTENSION_STORE_BUILD__', true)
+    vi.stubGlobal('chrome', { runtime: { getURL: () => 'chrome-extension://test/' } })
+    privateDatabase()
+    const sent: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => { sent.push(new URL(String(url)).pathname); return Response.json({}) }))
+    const [api, runtime] = [await import('../src/background/api.ts'), await import('../src/background/supporterAccountRuntime.ts')]
+    const result = await api.accountHistoryRequest('/v1/account/history/sync', entries, accountId, () => beforeSend(runtime)).then(() => 'sent', (error: Error) => error.message)
+    return { sent: sent.filter(path => path.endsWith('/history/sync')), result }
+  }
+
+  it('sends when the check passes', async () => {
+    expect(await sync(async () => undefined)).toEqual({ sent: ['/v1/account/history/sync'], result: 'sent' })
+  })
+  it('sends nothing when the check refuses', async () => {
+    expect(await sync(async () => { throw new Error('off') })).toEqual({ sent: [], result: 'off' })
+  })
+  it('sends nothing when this browser signs out during the check', async () => {
+    expect(await sync(async runtime => { void runtime.supporterAccount.run('disconnect').catch(() => undefined) })).toEqual({ sent: [], result: 'account_identity_changed' })
+  })
+})

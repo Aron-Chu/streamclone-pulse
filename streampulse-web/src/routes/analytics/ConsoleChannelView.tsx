@@ -7,6 +7,7 @@ import { handOverMoment, momentPageHref, momentPageWarmth } from '../../lib/mome
 import { isMomentStreamId, loadMomentStream } from '../../lib/momentReads'
 import { suggestChannelLink } from '../../lib/suggestChannel'
 import { sessionLayoutEnabled } from '../../lib/sessionLayoutFlag'
+import { channelUsualEnabled } from '../../lib/channelUsualFlag'
 import { sessionPageTitle } from '../../lib/pageMetadata'
 import { SaveMomentButton } from '../../ui/components/moments/SaveMomentButton'
 import type { AnalyticsConsole } from '@streampulse/analytics-console'
@@ -28,6 +29,7 @@ import '@streampulse/pulse-charts/pulse-chart-motion.css'
 import '../../ui/components/analytics/analytics-compact.css'
 // The session chart part (SpChart, its d3 navigator and the toolbar, pins and band).
 import '../../ui/charts/sp-chart.css'
+import '../../ui/charts/stream-widgets.css'
 import '../../ui/charts/sp-navigator.css'
 import '../../ui/charts/sp-session-chart.css'
 // The top-three moment cards are the Moments page's card (★ C1): its picture, line and chips.
@@ -140,19 +142,15 @@ export default function ConsoleChannelView() {
   const reviewedRecapShown = useReviewedRecapShown()
   const recapCheck = reviewedRecapShown && isMomentStreamId(streamId) ? streamId : null
   const displayChannel = login.trim() || 'channel'
-  // Without a return path (e.g. a shared link) go to this creator's broadcasts,
-  // not global History, which may not be available on this server.
-  const fallbackReturn = streamId && login.trim()
-    ? { to: `/analytics/${encodeURIComponent(login.trim())}`, label: `All ${displayChannel} broadcasts` }
-    : { to: '/analytics', label: 'Analytics hub' }
-  const returnLabel = !returnTo ? fallbackReturn.label
-    : returnView === 'saved' ? 'Saved moments' : returnView === 'history' ? 'Broadcast history' : 'Latest moments'
-  // A session opened without a return path: "All <login> broadcasts" jumps to this page's own list and rings this
+  const returnLabel = !returnTo ? 'Hub'
+    : returnView === 'saved' ? 'Saved moments' : returnView === 'history' ? 'Stream history' : 'Latest moments'
+  // A stream opened without a return path (e.g. a shared link): from 1280 px its list is beside the chart, so the link
+  // is the way back to the Hub. Below that the list is under the chart, so "All streams" jumps to it and rings this
   // stream (14 Dec, call 5A), since /analytics/<login> only opens the latest stream again. Its address stays for a new
   // tab, and opens when the page has no list to show.
   const navigate = useNavigate()
-  const jumpToList = !returnTo && fallbackReturn.to !== '/analytics'
-  const fallbackTo = fallbackReturn.to
+  const jumpToList = !returnTo && Boolean(streamId && login.trim())
+  const fallbackTo = `/analytics/${encodeURIComponent(login.trim())}`
   const onAllBroadcasts = useCallback((event: ReactMouseEvent<HTMLAnchorElement>) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !consoleRef.current) return
     if (jumpToStreamList(consoleRef.current, { motion: motionEnabled, onMiss: () => navigate(fallbackTo) })) event.preventDefault()
@@ -197,15 +195,18 @@ export default function ConsoleChannelView() {
       mainClassName="figma-analytics__main hub-sec--console"
     >
       <HubBackendSourceBanner />
-      <nav className="broadcast-return" aria-label="Broadcast navigation">
+      <nav className="broadcast-return" aria-label="Stream navigation">
         {jumpToList ? (
-          // no "←": it stays on this page; below 1280 px the list is under the chart, so it points down
-          <Link to={fallbackReturn.to} onClick={onAllBroadcasts} data-broadcast-jump="">{returnLabel}<span className="broadcast-return-down" aria-hidden="true"> ↓</span></Link>
+          // one of the two shows at a time (analytics-console.css, 1280 px)
+          <>
+            <Link className="broadcast-return-hub" to="/analytics">← {returnLabel}</Link>
+            <Link className="broadcast-return-list" to={fallbackTo} onClick={onAllBroadcasts} data-broadcast-jump="">All streams<span className="broadcast-return-down" aria-hidden="true">↓</span></Link>
+          </>
         ) : (
-          <Link to={returnTo || fallbackReturn.to} state={returnTo ? { momentsReturn: true } : undefined}>← {returnLabel}</Link>
+          <Link to={returnTo || '/analytics'} state={returnTo ? { momentsReturn: true } : undefined}>← {returnLabel}</Link>
         )}
         {/* d3-v2 session-original: the session page shows only the back link here. */}
-        {streamId ? null : <span>{displayChannel} · Broadcasts</span>}
+        {streamId ? null : <span>{displayChannel} · Streams</span>}
       </nav>
       {reviewedRecapShown ? <PlacedReviewedRecapSummary /> : null}
       <div ref={consoleRef} className="sc-analytics-console">
@@ -220,6 +221,7 @@ export default function ConsoleChannelView() {
           buildSessionPath={(channel, id) => broadcastTimelineHref(channel, id, returnTo || undefined)}
           suggestChannel={suggestChannelLink()}
           sessionLayout={sessionLayout ? 'v2' : undefined}
+          showChannelUsual={channelUsualEnabled()}
           onSessionStream={sessionLayout ? onSessionStream : undefined}
           renderSelectedMomentActions={selection => {
             const moment = fromHubMoment({ ...selection, label: selection.label || 'Saved stream minute' })

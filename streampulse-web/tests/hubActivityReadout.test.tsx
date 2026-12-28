@@ -5,6 +5,7 @@ import { createSpHoverStore, type SpBar, type SpHit } from '@streampulse/pulse-c
 import type { HubActivityPoint } from '../src/lib/publicHub'
 import { formatHubCardInt, hubCardClock, hubCardClockRange } from '../src/lib/hubBucketCardModel'
 import { HubActivityReadout, hubReadoutView } from '../src/ui/components/hub/HubActivityReadout'
+import { setHubBarTopChat } from '../src/ui/components/hub/hubBarTopChat'
 import { buildHubActivitySpModel, hubEmoteImageMap } from '../src/ui/components/hub/hubActivitySpModel'
 
 const MIN = 60_000
@@ -73,8 +74,8 @@ describe('hubReadoutView', () => {
     expect(view.time2).toBe(hubCardClockRange(model.latest!.t, model.latest!.t + model.bucketMs))
     expect(view.chat).toBe(formatHubCardInt(119))
     expect(view.chatPeak).toEqual({ value: formatHubCardInt(119), at: hubCardClock(model.peakChat!.t) })
-    expect(view.viewers2).toBe(`peak ${formatHubCardInt(350_000)} · ${hubCardClock(model.data.startMs + 7 * model.bucketMs)} · 97 live in sample`)
-    expect(view.live).toBe('109 live in sample')
+    expect(view.viewers2).toBe(`peak ${formatHubCardInt(350_000)} · ${hubCardClock(model.data.startMs + 7 * model.bucketMs)} · 97 live channels`)
+    expect(view.live).toBe('109 live channels')
     expect(view.top.map((emote) => emote.name)).toEqual(['Pog'])
     expect(view.top2).toBe('top emote')
   })
@@ -85,7 +86,7 @@ describe('hubReadoutView', () => {
     expect(view.time).toBe(hubCardClockRange(model.data.startMs + 2 * model.bucketMs, model.data.startMs + 4 * model.bucketMs))
     expect(view.chat).toBe('123')
     expect(view.chatPeak).toBeNull()
-    expect(view.live).toBe('≈93 live in sample')
+    expect(view.live).toBe('≈93 live channels')
     expect(view.top2).toBe('KEKW')
   })
 
@@ -111,6 +112,17 @@ describe('hubReadoutView', () => {
     expect(saved.time2).toBe(hubReadoutView(model, null)!.time2)
     expect(saved.chat).toBe(formatHubCardInt(119))
     expect(hubReadoutView(model, bar(2, 4), true)!.time).toBe(hubReadoutView(model, bar(2, 4))!.time)
+  })
+
+  it('names both days for a bar or range that crosses midnight', () => {
+    const from = new Date(2026, 9, 9, 5, 54).getTime(), to = new Date(2026, 9, 12, 22, 48).getTime()
+    const b = bar(2, 9, { startMs: from, endMs: to })
+    const view = hubReadoutView(model, null, false, { startMs: from, endMs: to, bar: b })!
+    expect(view.time).toMatch(/^Oct 9, 5:54\sAM$/)
+    expect(view.time2).toMatch(/^to Oct 12, 10:48\sPM$/)
+    // up to midnight is still that day
+    const end = new Date(2026, 9, 10).getTime()
+    expect(hubReadoutView(model, bar(2, 3, { startMs: end - 6 * MIN, endMs: end }))!.time2).toBe('Oct 9')
   })
 
   it('holds the locked bar at rest with "· locked" (R1, 11-01); hover still shows other bars', () => {
@@ -168,6 +180,29 @@ describe('HubActivityReadout', () => {
     expect(row.querySelector('.tm .mk')).toBeNull()
     act(() => hover.set(null))
     expect(row.getAttribute('data-hub-readout-mode')).toBe('lock')
+  })
+
+  it('names the locked bar’s busiest chat above the chart, for that bar only', () => {
+    const hover = createSpHoverStore()
+    const b = bar(5, 6)
+    const { container } = render(
+      <HubActivityReadout model={model} hover={hover} series={{ chat: true, emotes: true, viewers: true }} locked={{ startMs: b.startMs, endMs: b.endMs, bar: b }} />,
+    )
+    const line = () => container.querySelector('[data-k="chat"] .l2')!.textContent
+    try {
+      expect(line()).toBe('')
+      act(() => setHubBarTopChat({ t: b.startMs, end: b.endMs, name: 'Harborlight' }))
+      expect(line()).toBe('busiest: Harborlight')
+      act(() => hover.set(hit(bar(2, 3))))
+      expect(line()).toBe('')
+      act(() => hover.set(null))
+      expect(line()).toBe('busiest: Harborlight')
+      // the answer for a bar let go since never names this one
+      act(() => setHubBarTopChat({ t: b.startMs - 6 * MIN, end: b.startMs, name: 'Harborlight' }))
+      expect(line()).toBe('')
+    } finally {
+      act(() => setHubBarTopChat(null))
+    }
   })
 
   it('stays quiet while it holds the locked bar, which the lock’s status line says (review 11-01)', () => {

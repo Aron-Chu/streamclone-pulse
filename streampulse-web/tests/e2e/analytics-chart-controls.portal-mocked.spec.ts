@@ -127,12 +127,12 @@ for (const viewport of VIEWPORTS) {
       await expect(navigator.locator('.hx-chart-navigator__hint')).toBeHidden()
       await navigator.getByRole('button', { name: 'How to zoom and pan the chart' }).click()
       await expect(navigator.getByRole('button', { name: /Scroll zoom/ })).toHaveAttribute('aria-pressed', 'true')
-      await expect(navigator.locator('.hx-chart-navigator__hint')).toHaveText('Scroll over the chart to zoom · Shift + scroll to pan · Drag the purple bar to pick a span')
+      await expect(navigator.locator('.hx-chart-navigator__hint')).toHaveText('Scroll over the chart to zoom · Shift + scroll to pan · Drag the small graph to pick a span')
       await page.keyboard.press('Escape')
       await expect(navigator.locator('.hx-chart-navigator__hint')).toBeHidden()
       await expect(readout(page)).toHaveText('Full stream')
 
-      // The plot area, its time axis and the navigator track share their left
+      // The plot area, its time axis and the navigator frame (its grips sit outside the track) share their left
       // and right edges; the toolbar row and the plot svg (with its value-axis
       // column) share the part's edges.
       const edges = await page.evaluate(() => {
@@ -146,7 +146,7 @@ for (const viewport of VIEWPORTS) {
           svg: of('svg[aria-label="Analytics timeline chart"]'),
           area: of('svg[aria-label="Analytics timeline chart"] rect[data-chart-touch-action]'),
           axis: of('[data-session-chart-part] [data-bench-axis]'),
-          zoomBar: of('[data-session-chart-navigator] .hx-chart-navigator__track'),
+          zoomBar: of('[data-session-chart-navigator] .hx-chart-navigator__track-shell'),
           controls: of('[data-session-chart-navigator] .hx-chart-navigator__actions'),
         }
       })

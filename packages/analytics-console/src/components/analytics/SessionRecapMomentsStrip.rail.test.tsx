@@ -234,10 +234,10 @@ describe('session layout v2: minute times (session review ★A)', () => {
     expect(list.querySelectorAll('.ssr-ord-dot')).toHaveLength(6)
   })
 
-  it('the order note ranks within the recap\'s moments, not every minute of the stream (data audit C1)', () => {
+  it('has no line explaining the order under the cards', () => {
     render(strip({ layoutV2: true, order: 'chat' }))
-    expect(document.querySelector('[data-moment-order-note]')!.textContent)
-      .toBe('Showing 3 of 6 by chat messages per minute, with opening and closing moments last. Chart pins 1–5 follow this order.')
+    expect(document.querySelector('[data-moment-order-note]')).toBeNull()
+    expect(document.body.textContent).not.toMatch(/Chart pins|Showing 3 of 6/)
   })
 
   it('a second-precise moment keeps its seconds', () => {

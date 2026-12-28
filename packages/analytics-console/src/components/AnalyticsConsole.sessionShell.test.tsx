@@ -164,7 +164,7 @@ describe('AnalyticsConsole session page shell (d3-v2 session-original)', () => {
     expect(items[2]!.hasAttribute('data-has-action')).toBe(true)
 
     const refresh = within(items[3]!).getByRole('button', { name: 'Refresh data' })
-    expect(refresh.title).toBe('Reload chart and stats from server (does not start a sync job)')
+    expect(refresh.title).toBe('Reload the chart and numbers')
     expect(screen.queryByText('Refresh data')).toBeNull()
 
     const vod = within(items[5]!).getByRole('link', { name: 'Watch VOD' })
@@ -193,21 +193,29 @@ describe('AnalyticsConsole session page shell (d3-v2 session-original)', () => {
     expect(within(header()).getByRole('heading', { level: 1 }).textContent).toBe('xQc')
   })
 
-  it('leads a live stream\'s meta line with Live and rings the picture red', async () => {
+  it.each([['the default layout', undefined, true], ['v2', 'v2', false]] as const)('leads a live stream\'s meta line with Live, rings the picture red and links to the stream beside the name; in %s', async (_name, sessionLayout, vodLink) => {
     const base = detail()
     const recent = new Date(Date.now() - 30 * 60_000).toISOString()
     api.getAnalyticsStream.mockResolvedValue({
       ...base,
       state: 'live',
+      momentRollups: undefined,
+      rollups: [{ minuteTs: new Date(Date.now() - 60_000).toISOString(), viewerAvg: 100, viewerSamples: 1, chatCount: 10, totalEmoteCount: 2 }],
       stream: { ...base.stream, startedAt: recent, endedAt: undefined, lifecycleState: 'confirmed_live', lifecycleDetectedAt: undefined },
     })
     api.getAnalyticsStreams.mockResolvedValue({
       items: [{ streamId, login: 'xqc', title: 'Shell fixture', startedAt: recent, viewerSamples: 1, chatMessages: 10, peakViewers: 120 }],
     })
-    renderConsole()
+    renderConsole({ sessionLayout })
     await waitFor(() => expect(header().querySelector('[data-session-state]')?.getAttribute('data-session-state')).toBe('live'))
     expect(header().querySelector('.ssp-meta > .mi')!.textContent).toBe('Live')
     expect(header().querySelector('[data-channel-avatar]')!.hasAttribute('data-live')).toBe(true)
+    const watch = await waitFor(() => within(header()).getByRole('link', { name: /^Watch live: xqc on Twitch/ }))
+    expect(watch.getAttribute('href')).toBe('https://www.twitch.tv/xqc')
+    expect(document.querySelectorAll('[data-live-now]')).toHaveLength(1)
+    // While it is live, v2 leaves the unfinished recording to Watch live.
+    await screen.findByTestId('analytics-chart')
+    await waitFor(() => expect(Boolean(within(header()).queryByRole('link', { name: 'Watch VOD' }))).toBe(vodLink))
   })
 
   it('keeps Hide streams and Focus chart at the top right, from 1280 px only', async () => {
@@ -310,9 +318,9 @@ describe('AnalyticsConsole session page shell (d3-v2 session-original)', () => {
 
     fireEvent.click(info)
     expect(info.getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getByText('Ranked by how strongly chat reacted, not by clip quality.')).toBeTruthy()
+    expect(screen.getByText('Biggest chat reactions first.')).toBeTruthy()
     fireEvent.keyDown(document, { key: 'Escape' })
-    expect(screen.queryByText('Ranked by how strongly chat reacted, not by clip quality.')).toBeNull()
+    expect(screen.queryByText('Biggest chat reactions first.')).toBeNull()
     expect(document.activeElement).toBe(info)
 
     fireEvent.click(screen.getByRole('tab', { name: 'Emotes' }))

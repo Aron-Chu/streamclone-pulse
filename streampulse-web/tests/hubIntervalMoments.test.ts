@@ -141,6 +141,17 @@ describe('hub interval moments: loading', () => {
     expect(state).toMatchObject({ status: 'ready', total: 13, atLimit: true, totalLabel: '13+', bucketsTotal: 5 })
   })
 
+  it('lists a moment two buckets both answered with once, with its own counts', async () => {
+    const shared = { ...moment(3, T0), publicMomentId: 'made-up-moment', chatPerMin: 640 }
+    requestHubBucketMoments.mockImplementation(({ bucketT }: { bucketT: number }) => Promise.resolve(
+      { ...response(bucketT, 1), moments: [moment(1, bucketT), shared] },
+    ))
+    const state = await loadHubIntervalMoments({ t: T0, endT: T0 + 2 * B, activityWindow: '24h', bucketMinutes: 6 })
+    expect(state).toMatchObject({ status: 'ready', total: 3 })
+    const rows = state.status === 'ready' ? state.rows : []
+    expect(rows.filter(row => row.publicMomentId === 'made-up-moment').map(row => row.chatPerMin)).toEqual([640])
+  })
+
   it('shows "10+" when one bucket answers with the limit', async () => {
     requestHubBucketMoments.mockImplementation(async ({ bucketT }: { bucketT: number }) => response(bucketT, 10))
     const state = await loadHubIntervalMoments({ t: T0, activityWindow: '24h', bucketMinutes: 6 })

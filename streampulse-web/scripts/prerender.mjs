@@ -6,11 +6,15 @@ import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer, loadConfigFromFile, loadEnv } from 'vite'
-import { readBuildPilot, renderRecapDocument, recapRedirects, sitemapWithRecaps } from './recap-pilot.mjs'
+import { dataPageMetadata, dataPageSlug, emotePagePaths, readDataPages, sitemapWithDataPages } from './data-pages.mjs'
+import { emotesStructuredData, readEmoteSnapshot } from './emote-snapshot.mjs'
+import { ACCOUNT_SHELLS } from './public-page-list.mjs'
+import { recordBuild, structuredDataTag } from './published-pages.mjs'
+import { readBuildPilot, recapFile, renderRecapDocument, recapRedirects, sitemapWithRecaps } from './recap-pilot.mjs'
 import { sitemapWithStatedDates, statedUpdateDate } from './sitemap-lastmod.mjs'
 import { accountMomentsOn, accountRedirects } from './account-redirects.mjs'
 import { momentPageRedirects } from './moment-page-redirects.mjs'
-import { EMOTES_PAGE_LISTED, emotesPageOn, emotesPageRedirects, sitemapWithEmotes } from './emotes-page-build.mjs'
+import { emotesPageListed, emotesPageOn, emotesPageRedirects, sitemapWithEmotes } from './emotes-page-build.mjs'
 
 import { cardName, renderCard } from './og/route-card.mjs'
 
@@ -20,9 +24,12 @@ const indexPath = join(dist, 'index.html')
 const indexHtml = readFileSync(indexPath, 'utf8')
 const origin = 'https://streampulse.stream'
 const pilotPages = readBuildPilot(root)
+const dataPages = readDataPages(root)
 // The Emotes page is prerendered only in a build with its switch on (the env vite build read).
 const buildEnv = { ...process.env, ...loadEnv('production', root, ['VITE_']) }
 const emotesPage = emotesPageOn(buildEnv)
+const emoteSnapshot = readEmoteSnapshot(root)
+const emotesListed = emotesPage && emotesPageListed(emoteSnapshot)
 const analyticsCriticalStyles = readdirSync(join(dist, 'assets'))
   .filter(name => /^figma-analytics-.+\.css$/.test(name))
   .map(name => `<link rel="stylesheet" href="/assets/${name}">`)
@@ -58,9 +65,16 @@ function chunkStyles(key, styles = new Set(), seen = new Set()) {
 }
 const entryStyles = chunkStyles('index.html')
 function pageSource(path) {
-  return path === 'analytics' ? 'src/routes/analytics/AnalyticsHubV5Page.tsx'
+  return dataPages.some(page => page.path === `/${path}`) ? 'src/routes/public/DataPageRoute.tsx'
+    : path === 'analytics' ? 'src/routes/analytics/AnalyticsHubV5Page.tsx'
     : path === 'analytics/emotes' ? 'src/routes/analytics/AnalyticsEmotesPage.tsx'
     : publicPageSources[path] != null ? `src/routes/public/${publicPageSources[path]}.tsx` : null
+}
+/** The document's stylesheets, in the same order, ahead of its first script. */
+function stylesFirst(html) {
+  const styles = html.match(/\s*<link rel="stylesheet"[^>]*>/g) ?? []
+  for (const style of styles) html = html.replace(style, '')
+  return html.replace(/\s*<script type="module"/, (script) => styles.join('') + script)
 }
 /**
  * The page's own chunks, beside the entry. Its styles that are not in the
@@ -172,6 +186,8 @@ const timestampGuide = GROWTH_PAGES.find((page) => page.path === 'guides/twitch-
 // es/guides/twitch-vod-timestamps.html and so on. Each language's pages come from one module.
 for (const page of LOCALIZED_PAGES) publicPageSources[page.path] = `localized/${page.path.split('/')[0]}`
 const routes = [
+  // One emote, the emote ranking, stream times and the busiest chats (scripts/data-pages.mjs).
+  ...dataPages.map(page => ({ path: page.path.slice(1), ...dataPageMetadata(page), data: page })),
   ...GROWTH_PAGES,
   ...LOCALIZED_PAGES.map(({ path, title, description, canonicalPath }) => ({ path, title, description, canonicalPath, robots: 'index,follow' })),
   { ...timestampGuide, path: 'tools/twitch-vod-timestamp-link', robots: 'noindex,nofollow' },
@@ -198,7 +214,7 @@ const routes = [
   },
   // The Emotes page: the hub's emote map on its own address, in a build with VITE_PUBLIC_EMOTES_PAGE on.
   // Its title and description are the ones the page shows at runtime (src/lib/pageMetadata.ts).
-  ...(emotesPage ? [{ path: 'analytics/emotes', ...resolvePageMetadata('/analytics/emotes') }] : []),
+  ...(emotesPage ? [{ path: 'analytics/emotes', ...resolvePageMetadata('/analytics/emotes'), robots: emotesListed ? 'index,follow' : 'noindex,nofollow' }] : []),
   // One key per line: the extension's link checks read `path: '…',` at the start of a line.
   {
     path: 'help',
@@ -346,9 +362,13 @@ function renderShell(metadata) {
   // the page (rootPath, markup below), and name their own preloads.
   const source = pageSource(metadata.path)
   const sources = source ? [source] : []
+  if (metadata.data) sources.push(`src/generated/data-pages/${dataPageSlug(metadata.canonicalPath)}.json`)
   if (metadata.path === '' && buildEnv.VITE_PUBLIC_REPLAY_HOME === 'on') sources.push('src/ui/components/landing/replay/Replay.tsx')
   const preloads = metadata.preloads ?? (metadata.rootPath || !source ? '' : pagePreloads(sources))
   if (preloads) html = html.replace('</head>', `    ${preloads}\n  </head>`)
+  // The month's emote page asks for its stylesheets before any script. On a slowed phone its first and largest paint
+  // came 0.45 s sooner (median of six pairs). Measured on this page only, so no other page changes its order.
+  if (metadata.path === 'emotes') html = stylesFirst(html)
   html = upsertMeta(html, 'name', 'description', metadata.description)
   html = upsertMeta(html, 'name', 'robots', metadata.robots)
   html = upsertMeta(html, 'property', 'og:title', metadata.title)
@@ -399,6 +419,13 @@ function renderShell(metadata) {
       ] },
     }
     const json = JSON.stringify(page).replaceAll('<', '\\u003c')
+    html = html.replace('</head>', () => `    <script type="application/ld+json">${json}</script>\n  </head>`)
+  }
+  if (metadata.data) {
+    html = html.replace('</head>', () => `    ${structuredDataTag(metadata.data)}\n  </head>`)
+  }
+  if (metadata.path === 'analytics/emotes') {
+    const json = JSON.stringify(emotesStructuredData({ title: metadata.title, description: metadata.description, url: canonical }, emoteSnapshot)).replaceAll('<', '\\u003c')
     html = html.replace('</head>', () => `    <script type="application/ld+json">${json}</script>\n  </head>`)
   }
   if (metadata.path === '') {
@@ -465,7 +492,7 @@ function slashRedirects(source, paths) {
 // The date each page states it was last updated (privacy, terms, refunds), for the sitemap's <lastmod>.
 const statedDates = new Map()
 for (const route of routes) {
-  if (route.robots === 'index,follow') await renderCard(dist, route.canonicalPath, route.title)
+  if (route.robots === 'index,follow' || route.data) await renderCard(dist, route.canonicalPath, route.title)
   const html = renderShell(route)
   const stated = route.robots === 'index,follow' ? statedUpdateDate(html) : null
   if (route.path === 'changelog') {
@@ -541,11 +568,7 @@ writeFileSync(join(dist, 'analytics-console-fallback.html'), consoleFallback)
 
 // Each account address (public/_redirects) opens on the account card, with its
 // page's code preloaded and its own title; noindex, and no account data.
-const accountShells = {
-  'sign-in': 'AccountPage', confirm: 'AccountPage', 'link-device': 'AccountPage',
-  settings: 'AccountSettings', restore: 'AccountRestore', billing: 'BillingPage', 'billing/return': 'BillingPage',
-}
-for (const [slug, page] of Object.entries(accountShells)) {
+for (const [slug, page] of Object.entries(ACCOUNT_SHELLS)) {
   const location = `/account/${slug}`
   const metadata = resolvePageMetadata(location)
   const html = renderShell({ ...metadata, path: `account-fallback/${slug}`, robots: 'noindex,nofollow',
@@ -560,17 +583,19 @@ for (const [slug, page] of Object.entries(accountShells)) {
 for (const page of pilotPages) {
   await renderCard(dist, page.path, page.title)
   const html = renderRecapDocument(renderShell({ ...routes.find(route => route.path === 'analytics'),
-    canonicalPath: page.path, title: page.title, rootPath: '/analytics-fallback', preloads: consolePreloads }), page, pilotPages)
-  const asset = join(dist, '_recap-pages', page.login, ...(page.kind === 'stream' ? [page.streamId] : []))
-  mkdirSync(asset, { recursive: true })
-  writeFileSync(join(asset, 'index.html'), html)
+    canonicalPath: page.path, title: page.title, rootPath: '/analytics-fallback', preloads: consolePreloads }), page, pilotPages, emotePagePaths(dataPages))
+  const asset = join(dist, recapFile(page))
+  mkdirSync(dirname(asset), { recursive: true })
+  writeFileSync(asset, html)
 }
 // A Moment's own page keeps its rewrite lines only in a build with its switch on (the env vite build read).
 // Bare /account then follows the My Moments switch this build read (scripts/account-redirects.mjs).
 // /analytics/emotes is the Hub's old alias, or the Emotes page's own rewrite in a build that has the page.
 const redirects = emotesPageRedirects(accountRedirects(momentPageRedirects(readFileSync(join(root, 'public', '_redirects'), 'utf8'), buildEnv), accountMomentsOn(buildEnv)), emotesPage)
 writeFileSync(join(dist, '_redirects'), slashRedirects(recapRedirects(redirects, pilotPages), routes.map((route) => route.path).filter(Boolean)))
-writeFileSync(join(dist, 'sitemap.xml'), sitemapWithStatedDates(sitemapWithRecaps(sitemapWithEmotes(readFileSync(join(root, 'public', 'sitemap.xml'), 'utf8'), emotesPage && EMOTES_PAGE_LISTED), pilotPages), statedDates))
+writeFileSync(join(dist, 'sitemap.xml'), sitemapWithStatedDates(sitemapWithDataPages(sitemapWithRecaps(sitemapWithEmotes(readFileSync(join(root, 'public', 'sitemap.xml'), 'utf8'), emotesListed), pilotPages), dataPages), statedDates))
 
+// Last: what the upload gate compares dist with.
+recordBuild(root)
 await server.close()
 console.log('prerender: wrote rendered public pages, analytics loading content, and 404 fallback')

@@ -80,13 +80,12 @@ export async function launchExtensionContext(
         ? ['--enable-unsafe-extension-debugging']
         : [`--disable-extensions-except=${EXTENSION_DIST_DIR}`, `--load-extension=${EXTENSION_DIST_DIR}`]),
       '--disable-blink-features=AutomationControlled',
-      // A tab the extension opens with chrome.tabs.create starts navigating
-      // before Playwright can route it, so a fixture run would otherwise load
-      // the real website. Specs still stub it with context.route; this only
-      // guarantees the exact website and Stripe destination hosts can never
-      // be reached (the API host remains mocked separately). No test purchase
-      // or Customer Portal request may reach a provider from this harness.
-      '--host-resolver-rules=MAP streampulse.stream ~NOTFOUND, MAP checkout.stripe.com ~NOTFOUND, MAP billing.stripe.com ~NOTFOUND',
+      // A fixture run reaches no host at all: what a spec does not route has no
+      // address. That covers a tab the extension opens with chrome.tabs.create
+      // (it starts navigating before Playwright can route it), every purchase
+      // and Customer Portal page, and Twitch's and the emote hosts' pictures,
+      // so a run gives one answer with or without a network.
+      '--host-resolver-rules=MAP * ~NOTFOUND',
     ],
     viewport,
     deviceScaleFactor,

@@ -36,8 +36,11 @@ import { MomentFrameStore, nearestFrameIndex, type StoredFrame } from './momentF
  * chat's top emote, whose chip says why there is no VOD tile (no VOD, or one
  * Twitch is still recording); local frames win once the tab has them. The old
  * view stays until a picture has loaded, and stays for good if none does,
- * except that a card shows its art or emote at once, so it opens at its full
- * height. In the moment card the picture is the card's top, edge to edge and
+ * except that a card with art, an emote, or neighbours that have one shows a
+ * stand-in at once and keeps one, a plain one when nothing loads. So the cards
+ * of a list open at one full height, and a picture that fails never moves the
+ * row being pressed.
+ * In the moment card the picture is the card's top, edge to edge and
  * fading into the card, with the card's time, game and close button laid over
  * it.
  * While Twitch shows an ad the player is skipped, so an ad never becomes a
@@ -156,10 +159,11 @@ function start(source: MomentFrameSource): () => void {
 // reserve (data-moment-reserve) grows by the rest, as padding outside its
 // min-height that follows the card's width, so its cards still all open to
 // one height.
-// L1 + L2: a card's picture fades in. A card with a stand-in (box art, or
-// chat's top emote) opens at its full height and the picture takes the
-// stand-in's place; a card with neither opens without one, since holding a
-// place for a picture that may never come would close it again mid-motion.
+// L1 + L2: a card's picture fades in. A card with a stand-in (box art, chat's
+// top emote, or the plain one that holds their place) opens at its full height
+// and the picture takes the stand-in's place, which stays when no picture
+// comes. A list where no moment has either opens its cards without one, since
+// a place held for a picture that may never come only pushes the rows away.
 const CSS = `
 .pmf-thumb{display:none;position:relative;flex:none;align-self:center;width:48px;height:27px;border-radius:4px;overflow:hidden;background:repeating-linear-gradient(135deg,rgba(255,255,255,.07) 0 3px,rgba(255,255,255,.02) 3px 7px)}
 [data-pmf-pictures] .pmf-thumb{display:block!important}
@@ -387,12 +391,16 @@ function vodFrame(at: MomentPictureAt | undefined, seconds: number, height: 160 
   return found
 }
 
-/** An image of `url` once it has loaded, or null when it fails; one that fails never shows. */
-function loaded(url: string): Promise<HTMLImageElement | null> {
+/**
+ * An image of `url` once it has loaded, or null when it fails; one that fails never shows.
+ * `anonymous`: ask without cookies, for a host that answers any origin (our API does).
+ */
+function loaded(url: string, anonymous = false): Promise<HTMLImageElement | null> {
   const image = element('img')
   image.alt = ''
   image.decoding = 'async'
   image.referrerPolicy = 'no-referrer'
+  if (anonymous) image.crossOrigin = 'anonymous'
   return new Promise(resolve => {
     image.onload = () => resolve(image)
     image.onerror = () => resolve(null)
@@ -441,11 +449,12 @@ function mount(host: HTMLElement, view: MomentPictureView, at?: MomentPictureAt)
   }
 
   /** A stand-in's chip: why there is no VOD tile, then what it shows instead. */
-  const standIn = (what: string): string => `${t(at?.vodId && recording.has(at.vodId) ? 'VOD still recording' : 'No picture yet')} · ${t(what)}`
+  const standIn = (what?: string): string => t(at?.vodId && recording.has(at.vodId) ? 'VOD still recording' : 'No picture yet') + (what ? ` · ${t(what)}` : '')
 
-  /** A card's stand-ins, each built once: the game's box art, and chat's top emote. */
+  /** A card's stand-ins, each built once: the game's box art, chat's top emote, and neither. */
   let art: HTMLElement | null | undefined
   let emote: HTMLElement | null | undefined
+  let plain: HTMLElement | undefined
   const artStandIn = (): HTMLElement | null => {
     if (art === undefined) {
       const blur = element('span', 'pmf-art')
@@ -466,11 +475,17 @@ function mount(host: HTMLElement, view: MomentPictureView, at?: MomentPictureAt)
     }
     return emote
   }
+  /** Holds the picture's place when the art and the emote failed, or only the list's other moments have one. */
+  const plainStandIn = (): HTMLElement | null => {
+    if (!card || !(view.art || view.emote || view.hold)) return null
+    return plain ??= framed(standIn(), '#a1a1b2', element('span', 'pmf-glow'))
+  }
+  const firstStandIn = (): HTMLElement | null => artStandIn() ?? emoteStandIn() ?? plainStandIn()
 
   /**
    * What a moment this tab holds no frames of shows, looked for once needed:
    * Twitch's VOD tile of it, else the backend's picture, else, in a card, the
-   * game's box art or chat's top emote. Null when there is none.
+   * game's box art, chat's top emote or the plain stand-in. Null when there is none.
    */
   const findOther = async (): Promise<HTMLElement | null> => {
     const asked = vod(at)
@@ -478,6 +493,7 @@ function mount(host: HTMLElement, view: MomentPictureView, at?: MomentPictureAt)
     void asked.then(() => {
       if (art) name(art, standIn('game art'))
       if (emote) name(emote, standIn('chat’s top emote'))
+      if (plain) name(plain, standIn())
     })
     // A card first tries the exact frame from the VOD's own video. A row that
     // asks for one shows what it finds meanwhile, since its read waits its
@@ -504,12 +520,12 @@ function mount(host: HTMLElement, view: MomentPictureView, at?: MomentPictureAt)
       return framed('Twitch VOD preview', '#38bdf8', crop)
     }
     const remote = remoteUrl(at, view.peak)
-    const image = remote ? await loaded(remote) : null
+    const image = remote ? await loaded(remote, true) : null
     if (image) return framed('Twitch preview', '#38bdf8', image)
     if (!card) return null
     if (view.art && await loaded(view.art)) return artStandIn()
     if (view.emote && await loaded(view.emote)) return emoteStandIn()
-    return null
+    return plainStandIn()
   }
   /** Undefined until looked for (only once the moment turns out to have no frames). */
   let other: HTMLElement | null | undefined
@@ -638,7 +654,7 @@ function mount(host: HTMLElement, view: MomentPictureView, at?: MomentPictureAt)
       stopFlip()
       if (enabled && other === undefined && !looking) {
         looking = true
-        void findOther().catch(() => null).then(found => {
+        void findOther().catch(plainStandIn).then(found => {
           other = found
           if (!gone) render()
         })
@@ -647,8 +663,8 @@ function mount(host: HTMLElement, view: MomentPictureView, at?: MomentPictureAt)
       // full height and a VOD tile takes the stand-in's place; anything else
       // stays as it was, so nothing opens and collapses.
       const early = enabled && !sharedPicture && other === undefined && looking
-      if (early && !(card && (artStandIn() ?? emoteStandIn()))) return
-      const picture = early ? artStandIn() ?? emoteStandIn() : enabled ? sharedPicture ?? other : null
+      if (early && !firstStandIn()) return
+      const picture = early ? firstStandIn() : enabled ? sharedPicture ?? other : null
       if (card) host.toggleAttribute('data-top', picture != null)
       else {
         host.toggleAttribute('data-has', picture != null)

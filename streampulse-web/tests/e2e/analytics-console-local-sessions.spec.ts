@@ -48,7 +48,7 @@ test.describe('analytics console local sessions', () => {
       })
       await consoleRoot.waitFor({ state: 'visible', timeout: 30_000 })
 
-      const sessionNotFound = consoleRoot.getByText(/Session not found/i)
+      const sessionNotFound = consoleRoot.getByText(/Stream not found|No stream found/i)
       const chartOrBanner = consoleRoot.locator('svg, [role="status"]')
       await expect(sessionNotFound.or(chartOrBanner.first())).toBeVisible({ timeout: 45_000 })
 

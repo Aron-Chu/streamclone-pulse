@@ -12,6 +12,7 @@ import type { HubActivityPoint, HubEmote, HubLiveChannel, HubLivePulseMoment, Pu
 import type { LiveWireMetricComparison } from '../../../../lib/liveWire'
 import { screenerMetricMultiplier, type HubScreenerMetric } from '../../../../lib/channelScreenerContract'
 import { channelHref, formatHubInt, formatHubRate, hasChatAverage, hasFullChatWindow, HUB_BUSIEST_COUNT, hubChannelName as nameOf, hubChatNow as chatNow, rankBusiest, sharedChatWindow, type HubBusiestRow, type HubBusiestSet, type HubChatBasis } from '../../../../lib/hubBusiest'
+import { opensChannel } from '../../../../lib/channelRoute'
 import { isPlausibleTwitchLogin } from '../../../../lib/normalizeTwitchLogin'
 import { momentPageHref } from '../../../../lib/momentPageFlag'
 
@@ -327,11 +328,11 @@ export function rackRowsFor(height: number): number {
   return Math.min(HUB_RACK_MAX_ROWS, Math.max(HUB_RACK_ROWS, Math.floor(height / RACK_ROW_MIN_PX)))
 }
 
-/** "The other 12 games: 8.4% of chat" under the first `shown` rows. */
-export function rackFoot(games: Pick<HubWhereChatIs, 'all'>, shown: number): string {
+/** "The other 12 games: 8.4% of chat" under the first `shown` rows; nothing when every game has a row. */
+export function rackFoot(games: Pick<HubWhereChatIs, 'all'>, shown: number): string | null {
   const rest = games.all.slice(shown)
   const cs = rest.reduce((sum, g) => sum + g.chatShare, 0)
-  return rest.length ? `The other ${rest.length} games: ${cs.toFixed(1)}% of chat` : 'Every game shown'
+  return rest.length ? `The other ${rest.length} games: ${cs.toFixed(1)}% of chat` : null
 }
 
 /** "GT" for "Grand Theft Auto V": the first letters of the first two words. */
@@ -363,7 +364,7 @@ export const HUB_CHANNEL_SORTS: ReadonlyArray<readonly [HubChannelSort, string]>
   ['chat', 'Chat/min'],
   ['emotes', 'Emotes/min'],
   ['trend', 'Activity change'],
-  ['vs', 'vs avg'],
+  ['vs', 'vs usual'],
 ]
 
 /**
@@ -555,13 +556,13 @@ export function channelRows(live: readonly HubLiveChannel[], query: HubChannelQu
 export function channelsTip(liveCount: number, _poolSize: number, basis: HubChatBasis = 'five_min'): string {
   // the recent average says what it is and why (candidate, 10-30)
   if (basis === 'avg_35') {
-    return `Live channels shown here (${formatHubInt(liveCount)}). The 5-minute counts did not load, so Chat/min and Emotes/min are each channel’s recent average: up to the last 35 minutes, counting only minutes with data and the current unfinished minute, so it can cover much less. vs avg has nothing to compare. `
+    return `Live channels shown here (${formatHubInt(liveCount)}). The 5-minute counts did not load, so Chat/min and Emotes/min are each channel’s recent average: up to the last 35 minutes, counting only minutes with data and the current unfinished minute, so it can cover much less. vs usual has nothing to compare. `
       + `${HUB_TREND_COVERS} `
       + 'A dash means not measured: viewers-only channels have no chat count. Click a channel to open its stream page, or the arrow beside it for its last 30 minutes.'
   }
   return `Live channels shown here (${formatHubInt(liveCount)}). Chat/min and Emotes/min are the last 5 closed minutes. `
     + `${HUB_TREND_COVERS} `
-    + 'vs avg compares the 5 minutes of chat with the stream’s own measured average so far, shown only when that average is ready and built from at least 10 measured minutes. '
+    + 'vs usual compares the 5 minutes of chat with the stream’s own measured average so far, shown only when that average is ready and built from at least 10 measured minutes. '
     + 'A dash means not measured: viewers-only channels have no chat count, and young streams have no average yet. Click a channel to open its stream page, or the arrow beside it for its last 30 minutes.'
 }
 
@@ -718,8 +719,15 @@ export function topEmotesTip(rows: readonly HubTopEmoteRow[], uniqueEmotes: numb
 /* ---------- search (R5-12 / R5-14) ---------- */
 
 /** What the field holds as a login: lowercase, no @, no twitch.tv/ prefix or trailing path. */
+/** First parts of a twitch.tv address that are Twitch's own pages, not channels. */
+const TWITCH_PAGES = new Set(['videos', 'directory', 'search', 'settings', 'subscriptions', 'wallet', 'drops', 'inventory', 'downloads', 'jobs', 'turbo', 'p', 'popout', 'moderator', 'u', 'team', 'collections', 'friends', 'login', 'signup'])
+
 export function typedLogin(raw: string): string {
-  return raw.trim().toLowerCase().replace(/^@+/, '').replace(/^(https?:\/\/)?(www\.)?twitch\.tv\//, '').replace(/[/?#].*$/, '')
+  const text = raw.trim().toLowerCase().replace(/^@+/, '')
+  const link = /^(?:https?:\/\/)?(?:(?:www|m)\.)?twitch\.tv\/([^/?#]*)/.exec(text)
+  // A link to a video or Twitch's own pages names no channel: it stays the text it is, which no login can be.
+  if (link) return TWITCH_PAGES.has(link[1]!) ? text : link[1]!
+  return text.replace(/[/?#].*$/, '')
 }
 
 export function channelsByViewers(live: readonly HubLiveChannel[]): HubLiveChannel[] {
@@ -736,7 +744,12 @@ export interface HubSearchResult {
 
 export function searchChannels(byViewers: readonly HubLiveChannel[], raw: string, limit = 6): HubSearchResult {
   const t = typedLogin(raw)
-  const channels = (t ? byViewers.filter((c) => nameOf(c).toLowerCase().includes(t) || c.login.includes(t)) : byViewers).slice(0, limit)
+  // The exact name first, then names the text starts, then names it is only part of; the busiest first within each.
+  const rank = (c: HubLiveChannel) => (c.login === t ? 0 : c.login.startsWith(t) || nameOf(c).toLowerCase().startsWith(t) ? 1 : 2)
+  // A channel whose link would open a page of the site instead ("moments", with no stream named) is not offered.
+  const channels = (t
+    ? byViewers.filter((c) => c.platform === 'kick' || opensChannel(c.login, c.streamId)).filter((c) => nameOf(c).toLowerCase().includes(t) || c.login.includes(t)).sort((a, b) => rank(a) - rank(b))
+    : byViewers).slice(0, limit)
   const openLogin = t && isPlausibleTwitchLogin(t) && !channels.some((c) => c.login === t) ? t : null
   return {
     heading: channels.length ? (t ? 'Live now' : 'Busiest live channels') : null,

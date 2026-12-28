@@ -86,7 +86,7 @@ export function HubProviderLanes({ model, plotWidth, frame }: HubProviderLanesPr
               {lane.path ? <path d={lane.path} className="lane-fill" /> : null}
             </g>
           </svg>
-          <span className="nm" style={{ left: width + 10 }}>{providerLaneName(lane.name, lane.lowerBound)}</span>
+          <span className="nm">{providerLaneName(lane.name, lane.lowerBound)}</span>
         </div>
       ))}
     </div>

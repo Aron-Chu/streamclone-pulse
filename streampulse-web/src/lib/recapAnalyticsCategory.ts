@@ -8,6 +8,8 @@ export function recapAnalyticsCategory(pathname: string, pages: readonly unknown
   for (const value of pages) {
     if (!value || typeof value !== 'object') continue
     const row = value as Record<string, unknown>
+    // A draft in a local preview is not a page anybody visits.
+    if (row.localOnly === true) continue
     if (row.path !== path) continue
     if (row.category === 'channel_summary' && /^\/analytics\/[a-z0-9_]{1,25}$/.test(path)) return row.category
     if (row.category === 'stream_recap' && /^\/analytics\/[a-z0-9_]{1,25}\/[0-9]+$/.test(path)) return row.category

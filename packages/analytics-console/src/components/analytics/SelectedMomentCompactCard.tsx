@@ -39,6 +39,7 @@ import {
   type StripMomentItem,
 } from '../../utils/sessionBarStrip.ts'
 import { boxArtAtSize } from '../../utils/boxArtSize.ts'
+import { findNearestRollupByOffset, rollupOffsetSeconds, untrackedSpanAround } from '../../utils/momentSelection.ts'
 import type { VodLinkState } from '../../utils/twitchVodUrl.ts'
 import { useVodFrame } from '../../utils/vodFrames.ts'
 import { ConsoleEmoteImg } from './ConsoleEmoteImg.tsx'
@@ -330,16 +331,24 @@ export function zoomWords(levelMinutes: number, layoutV2: boolean): string {
   return levelMinutes === 1 ? 'Zoom to this minute' : `Zoom to these ${levelMinutes} minutes`
 }
 
+/** A minute with no data in plain words, with the stretch around it that has none. */
+export function gapWords(span: ReturnType<typeof untrackedSpanAround>): string {
+  if (!span.certain) return 'There’s no chat data for this minute'
+  if (span.fromSec != null && span.toSec != null) return `Chat wasn’t tracked from ${formatStripClock(span.fromSec)} to ${formatStripClock(span.toSec)}`
+  if (span.toSec != null) return `Chat wasn’t tracked before ${formatStripClock(span.toSec)}`
+  return span.fromSec != null ? `Chat wasn’t tracked after ${formatStripClock(span.fromSec)}` : 'Chat wasn’t tracked here'
+}
+
 /**
  * What a screen reader hears when the strip opens or swaps (bucket-card.js `summary`). The session layout v2 (★C2,
  * 11 Dec) adds the game after the time, as the board's line does, and says a wider bar's figures are averages
  * ("Average viewers 19,455"), as its labels do.
  */
-export function stripSummary(model: SessionBarStripModel, layoutV2 = false): string {
+export function stripSummary(model: SessionBarStripModel, layoutV2 = false, gapLine = 'Not measured'): string {
   const t = model.title.replace('–', ' to ')
   const name = layoutV2 ? selectedUnitWords(model.span.levelMinutes) : 'Bucket selected'
   const game = layoutV2 && model.category ? `, ${model.category.name}` : ''
-  if (model.gap) return `${name}, ${t}${game}. Not measured.`
+  if (model.gap) return `${name}, ${t}${game}. ${gapLine}.`
   const parts = [`${name}, ${t}${game}`]
   for (const fig of model.figures) {
     if (fig.value == null) continue
@@ -400,8 +409,8 @@ function plotTopOf(el: HTMLElement): number {
 }
 
 /**
- * The bottom of whatever sticks to the top of the window (the site's header), so
- * the scroll never parks the plot under it. 0 when nothing does, or without layout.
+ * The bottom of whatever sticks to the top of the window (the site's header, and the pinned
+ * timeline under it), so the scroll never parks the plot under it. 0 when nothing does, or without layout.
  */
 function stickyTopInset(self: Element): number {
   if (typeof document.elementsFromPoint !== 'function') return 0
@@ -417,7 +426,7 @@ function stickyTopInset(self: Element): number {
   } catch {
     return 0
   }
-  return inset
+  return Math.max(inset, document.querySelector('[data-pinned-timeline="on"]')?.getBoundingClientRect().bottom ?? 0)
 }
 
 /** True when no part of `el` is on the screen (under the sticky header counts as off). */
@@ -1060,7 +1069,8 @@ export function SelectedMomentCompactCard({
   }, [autoPlayToken, motionEnabled])
 
   // The screen-reader line fills after the strip mounts, so a live region that arrives with the strip still speaks.
-  const summary = stripSummary(model, layoutV2)
+  const gapLine = model.gap && layoutV2 ? gapWords(untrackedSpanAround(rollups, clockStart, model.span.startSec)) : undefined
+  const summary = stripSummary(model, layoutV2, gapLine)
   const [said, setSaid] = useState('')
   useEffect(() => setSaid(summary), [summary])
 
@@ -1076,7 +1086,8 @@ export function SelectedMomentCompactCard({
   const unit = model.span.levelMinutes === 1 ? 'minute' : 'bar'
   const zoom = !model.gap && onZoomToBar ? onZoomToBar : null
   // Play says the VOD time, so its Twitch link beside it doesn't say it again; screen readers still hear it.
-  const vodLink = !model.gap && vod.open ? (
+  // A minute with no chat data still has its own place in the VOD; the link shows only when it opens that very minute.
+  const vodLink = vod.open && (!model.gap || (layoutV2 && vod.playAt != null && vod.subject === 'minute')) ? (
     <a className="bkc-vod" href={vod.open.href} target="_blank" rel="noopener noreferrer" data-strip-vod-link>
       {vod.playAt != null
         ? <>Open on Twitch{' '}<span className="sr-only">at {formatStripClock(vod.playAt)}</span></>
@@ -1087,6 +1098,8 @@ export function SelectedMomentCompactCard({
 
   if (c2) {
     const n = model.span.levelMinutes
+    const nearestRow = model.gap && onLockMoment ? findNearestRollupByOffset(rollups, clockStart, model.span.startSec) : null
+    const nearestSec = nearestRow ? rollupOffsetSeconds(nearestRow, clockStart) : null
     const game = model.category ? (sw ?? model.category.name) : null
     const avg = !model.gap && n > 1 ? `${n}-min avg` : null
     const lead = vod.playAt != null ? vod.leadCaption : null
@@ -1136,7 +1149,22 @@ export function SelectedMomentCompactCard({
             {model.gap ? (
               <div className="c2-gap c2-p" style={{ '--i': 1 } as CSSProperties}>
                 <span className="bkc-gapm" aria-hidden="true">{HATCH}</span>
-                <p className="bkc-gt">Not measured</p>
+                <p className="bkc-gt" data-gap-line>{gapLine}.</p>
+                {nearestSec != null || vodLink ? (
+                  <div className="c2-gapa">
+                    {nearestSec != null ? (
+                      <button type="button" className="c2-near" data-gap-nearest
+                        onClick={() => {
+                          // the button goes away with the gap, so focus moves to the card, which says its new time
+                          sectionRef.current?.focus({ preventScroll: true })
+                          onLockMoment?.(nearestSec)
+                        }}>
+                        <span>Go to the nearest tracked minute, <b>{formatStripClock(nearestSec)}</b></span>
+                      </button>
+                    ) : null}
+                    {vodLink}
+                  </div>
+                ) : null}
               </div>
             ) : (
               <>

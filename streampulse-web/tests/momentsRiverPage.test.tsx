@@ -38,6 +38,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -115,6 +116,77 @@ it('hides an archive answer for other dates than the ones checked', async () => 
   expect(document.querySelectorAll('[data-mark^="20"] .mr-card:not(.mr-card-wait)')).toHaveLength(0)
 })
 
+/** A month read of `count` moments on `day`, biggest first, the biggest with its clip's frame; other reads hold the same rows. */
+function monthOf(count: number, day: string, from: string, through: string) {
+  return vi.spyOn(rankedTransport, 'fetchRankedDiscovery').mockImplementation(async scope => ({
+    schemaVersion: 2, state: 'ready', sort: scope.sort, from: scope.from, to: scope.to, creator: '', facets: [], nextCursor: null,
+    eligibility: { totalDetections: count, rankedDetections: count }, coverage: { state: 'partial' },
+    indexedRetentionStart: from, certifiedThroughExclusive: through, certificateGeneration: null, days: [], nights: [],
+    items: day < scope.from || day >= scope.to ? [] : Array.from({ length: Math.min(count, scope.limit ?? 50) }, (_, index) => ({
+      key: `k${index}`, detectionId: `dm_${String(index).padStart(32, '0')}`, rank: index + 1, score: 900 - index, login: `fixture${index}`, displayName: `Fixture${index}`,
+      streamId: `s${index}`, offsetSeconds: 600, at: Date.parse(`${day}T12:00:00Z`) + index * 60_000, label: 'Chat spike', chatPerMin: 900 - index, emotesPerMin: 5,
+      ...(index ? {} : { clipId: 'Clip', clipUrl: 'https://clips.twitch.tv/Clip', clipThumbnailUrl: 'https://static-cdn.jtvnw.net/fixture-clip.jpg' }) })),
+  }) as unknown as rankedTransport.RankedDiscovery)
+}
+const bestRows = () => [...document.querySelectorAll<HTMLElement>('.mr-day-best')]
+/** The archive on a fixed day, so a month is known to be running and the one before it over. */
+function archiveIn(from: string, through: string) {
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.parse(`${through}T12:00:00Z`) })
+  vi.spyOn(availabilityTransport, 'fetchRankedAvailability').mockResolvedValue(archiveAvailability(from, through))
+}
+
+it('opens each month with its best, says so far while it runs, and marks the biggest', async () => {
+  vi.stubGlobal('IntersectionObserver', undefined)
+  archiveIn('2026-10-20', '2026-11-28')
+  const fetch = monthOf(12, '2026-11-20', '2026-10-20', '2026-11-28')
+  renderMoments('/analytics/moments')
+  const row = (await screen.findByRole('heading', { name: 'Best of November so far' })).closest<HTMLElement>('.mr-day-best')!
+  await waitFor(() => expect(row.querySelectorAll('.mr-card:not(.mr-card-wait)')).toHaveLength(8))
+  expect(within(row).getByText('each streamer’s biggest minute, up to Fri 27 Nov')).toBeTruthy()
+  // First under its month's heading, before the days.
+  expect(row.previousElementSibling?.className).toBe('mr-month')
+  const cards = [...row.querySelectorAll<HTMLElement>('.mr-card')]
+  expect(cards[0]!.textContent).toContain('Biggest')
+  expect(cards[0]!.getAttribute('aria-label')).toMatch(/^Fixture0, 900 chat a minute, biggest, Friday 20 November/)
+  expect(cards[0]!.textContent).toContain('Fri 20 Nov')
+  expect(cards[1]!.textContent).not.toContain('Biggest')
+  // The clip's frame, and the card without it once that picture fails.
+  const photo = cards[0]!.querySelector('.mr-photo')!
+  expect(photo.getAttribute('src')).toBe('https://static-cdn.jtvnw.net/fixture-clip.jpg')
+  fireEvent.error(photo)
+  expect(cards[0]!.querySelector('.mr-photo')).toBeNull()
+  // The month's one read fills it: no read of its own.
+  expect(fetch.mock.calls.filter(([scope]) => scope.from === '2026-11-01' && scope.to === '2026-11-28')).toHaveLength(1)
+  // October is over and has nothing here: no row, and never "so far".
+  await waitFor(() => expect(bestRows()).toHaveLength(1))
+  fireEvent.click(cards[1]!)
+  await waitFor(() => expect(currentUrl).toContain('day=2026-11-20&pick=dm_'))
+})
+
+it('names a finished month without so far', async () => {
+  vi.stubGlobal('IntersectionObserver', undefined)
+  archiveIn('2026-10-20', '2026-11-28')
+  monthOf(5, '2026-10-25', '2026-10-20', '2026-11-28')
+  renderMoments('/analytics/moments')
+  await waitFor(() => expect(bestRows().map(row => row.querySelector('h3')!.textContent)).toEqual(['Best of October']))
+  expect(within(bestRows()[0]!).getByText('each streamer’s biggest minute')).toBeTruthy()
+})
+
+it('leaves the best row out when a month has fewer than three moments, or its read fails', async () => {
+  vi.stubGlobal('IntersectionObserver', undefined)
+  archiveIn('2026-11-01', '2026-11-28')
+  const fetch = monthOf(2, '2026-11-20', '2026-11-01', '2026-11-28')
+  renderMoments('/analytics/moments')
+  await waitFor(() => expect(fetch).toHaveBeenCalled())
+  await waitFor(() => expect(bestRows()).toHaveLength(0))
+  cleanup()
+  fetch.mockRejectedValue(normalizeApiError(503, { error: 'discovery_unavailable' }))
+  renderMoments('/analytics/moments')
+  // Said once for the month, in its heading.
+  await waitFor(() => expect(document.querySelectorAll('.mr-month-error')).toHaveLength(1))
+  expect(bestRows()).toHaveLength(0)
+})
+
 it('rechecks once and rebuilds river scopes when the settled-through day moves back', async () => {
   vi.stubGlobal('IntersectionObserver', undefined)
   const from = daysBefore(5), through = daysBefore(1)
@@ -150,13 +222,118 @@ it('offers an explicit availability retry while the archive surfaces keep disagr
     schemaVersion: 2, indexedRetentionStart: null, certifiedThroughExclusive: null, certificateGeneration: null,
   } as unknown as rankedTransport.RankedDiscovery)
   renderMoments('/analytics/moments')
-  await findNotice('The archive’s dates changed.')
-  expect(availability).toHaveBeenCalledTimes(2)
+  // The first mismatch checks again by itself. The notice can show before that second check starts, so wait for it.
+  const settled = async (calls: number) => {
+    await waitFor(() => expect(availability).toHaveBeenCalledTimes(calls))
+    await findNotice('The archive’s dates changed.')
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 150)) })
+    expect(availability).toHaveBeenCalledTimes(calls)
+  }
+  await settled(2)
   expect(screen.queryByText(/No moments\.|Settled through/)).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
-  await waitFor(() => expect(availability).toHaveBeenCalledTimes(3))
-  await findNotice('The archive’s dates changed.')
-  expect(availability).toHaveBeenCalledTimes(3)
+  await settled(3)
+})
+
+/**
+ * An archive of three days, Wed 25 to Fri 27 November, each day's moments a page of two at a time. `answer` decides each
+ * day read: true answers it, false fails it, a promise holds it.
+ */
+function threeDays(moments: Record<string, number>, answer: (day: string, cursor: string | null) => boolean | Promise<boolean> = () => true) {
+  vi.stubGlobal('IntersectionObserver', undefined)
+  archiveIn('2026-11-25', '2026-11-28')
+  const pool = Object.entries(moments).flatMap(([day, count]) => Array.from({ length: count }, (_, index) => ({
+    key: `${day}-${index}`, detectionId: `dm_${day.replace(/-/g, '')}${String(index).padStart(24, '0')}`, score: 900 - index, login: `on${day.slice(8)}n${index}`,
+    displayName: `On${day.slice(8)}n${index}`, streamId: `s${day.slice(8)}${index}`, offsetSeconds: 600, at: Date.parse(`${day}T12:00:00Z`) + index * 60_000, label: 'Chat spike', chatPerMin: 900 - index, emotesPerMin: 5,
+  })))
+  const reads: string[] = []
+  const fetch = vi.spyOn(rankedTransport, 'fetchRankedDiscovery').mockImplementation(async (scope, _signal, cursor) => {
+    const isDay = Date.parse(scope.to) - Date.parse(scope.from) === 86_400_000
+    if (isDay) {
+      reads.push(`${scope.from.slice(8)}${cursor ? `+${cursor}` : ''}`)
+      if (!await answer(scope.from, cursor ?? null)) throw normalizeApiError(500, { error: 'internal' })
+    }
+    const all = pool.filter(item => item.detectionId.slice(3, 11) >= scope.from.replace(/-/g, '') && item.detectionId.slice(3, 11) < scope.to.replace(/-/g, '')).sort((a, b) => b.score - a.score || b.at - a.at)
+    const start = Number(cursor ?? 0), size = isDay ? 2 : 50
+    return { schemaVersion: 2, state: 'ready', sort: scope.sort, from: scope.from, to: scope.to, creator: '', facets: [], nextCursor: start + size < all.length ? String(start + size) : null,
+      eligibility: { totalDetections: all.length, rankedDetections: all.length }, coverage: { state: 'partial' }, indexedRetentionStart: '2026-11-25', certifiedThroughExclusive: '2026-11-28',
+      certificateGeneration: null, nights: [], days: Object.entries(moments).map(([day, count]) => ({ day, state: 'measured', streams: 1, measuredMinutes: 60, moments: count, best: null })),
+      items: all.slice(start, start + size).map((item, index) => ({ ...item, rank: start + index + 1 })) } as unknown as rankedTransport.RankedDiscovery
+  })
+  return { pool, reads, fetch }
+}
+const searchFor = (words: string) => fireEvent.change(screen.getByRole('searchbox'), { target: { value: words } })
+const foot = () => document.querySelector<HTMLElement>('.mr-search-foot')!
+const said = () => document.querySelector('[data-mr-said]')!.textContent
+const cardsOf = (day: string) => document.querySelectorAll(`[data-mark="${day}"] .mr-card[data-key]`)
+
+it('a search with a day it couldn’t read names that day, on the page and aloud, and retries only that day', async () => {
+  let up = false
+  const { reads } = threeDays({ '2026-11-27': 2, '2026-11-26': 1, '2026-11-25': 1 }, day => up || day !== '2026-11-25')
+  renderMoments('/analytics/moments')
+  await waitFor(() => expect(cardsOf('2026-11-26')).toHaveLength(1))
+  await waitFor(() => expect(reads.filter(read => read === '25').length).toBeGreaterThan(0))
+  searchFor('nomatch')
+  await waitFor(() => expect(foot().textContent).toContain('We couldn’t check Wed 25 Nov.'))
+  const partial = 'No matches for “nomatch” so far. Checked every moment back to Thu 26 Nov. We couldn’t check Wed 25 Nov.'
+  expect([...foot().querySelectorAll('p')].map(line => line.firstChild!.textContent!.trim()).join(' ')).toContain('Checked every moment back to Thu 26 Nov.')
+  await waitFor(() => expect(said()).toBe(partial))
+  expect(document.body.textContent).not.toContain('Checked every moment in the archive')
+
+  // A day that matches stays on the page beside the day that failed.
+  searchFor('on26n0')
+  await waitFor(() => expect(cardsOf('2026-11-26')).toHaveLength(1))
+  expect(foot().textContent).toContain('We couldn’t check Wed 25 Nov.')
+  await waitFor(() => expect(said()).toContain('We couldn’t check Wed 25 Nov.'))
+
+  // A retry that fails again says so again; one that works completes the search. Neither reads a good day twice.
+  const before = reads.length
+  fireEvent.click(within(foot()).getByRole('button', { name: 'Try again' }))
+  expect(document.activeElement).toBe(foot())
+  await within(foot()).findByRole('button', { name: 'Try again' })
+  up = true
+  fireEvent.click(within(foot()).getByRole('button', { name: 'Try again' }))
+  await waitFor(() => expect(foot().textContent).toContain('Checked every moment in the archive.'))
+  expect(new Set(reads.slice(before))).toEqual(new Set(['25']))
+  expect(cardsOf('2026-11-26')).toHaveLength(1)
+  searchFor('nomatch')
+  await waitFor(() => expect(said()).toBe('No moments match “nomatch”. Checked every moment in the archive.'))
+})
+
+it('never claims the whole archive while a day is still being read', async () => {
+  let answer = (_: boolean) => {}
+  const held = new Promise<boolean>(resolve => { answer = resolve })
+  threeDays({ '2026-11-27': 1, '2026-11-26': 1, '2026-11-25': 1 }, day => day === '2026-11-25' ? held : true)
+  renderMoments('/analytics/moments')
+  await waitFor(() => expect(cardsOf('2026-11-26')).toHaveLength(1))
+  searchFor('nomatch')
+  await waitFor(() => expect(foot().textContent).toContain('Still checking Wed 25 Nov.'))
+  expect(foot().getAttribute('aria-busy')).toBe('true')
+  await waitFor(() => expect(said()).toBe('No matches for “nomatch” so far. Checked every moment back to Thu 26 Nov. Still checking Wed 25 Nov.'))
+  await act(async () => answer(true))
+  await waitFor(() => expect(said()).toBe('No moments match “nomatch”. Checked every moment in the archive.'))
+  expect(foot().getAttribute('aria-busy')).toBeNull()
+})
+
+it('shows every moment of the archive once its pages are read, and none twice in a row', async () => {
+  const { pool } = threeDays({ '2026-11-27': 5, '2026-11-26': 1, '2026-11-25': 2 })
+  renderMoments('/analytics/moments')
+  await waitFor(() => expect(cardsOf('2026-11-27')).toHaveLength(2))
+  // A search matching every moment reads the rest of the newest day a page at a time.
+  searchFor('on2')
+  for (const count of [4, 5]) {
+    fireEvent.click(await within(foot()).findByRole('button', { name: 'Search more of these days' }))
+    await waitFor(() => expect(cardsOf('2026-11-27')).toHaveLength(count))
+  }
+  await waitFor(() => expect(foot().textContent).toContain('Checked every moment in the archive.'))
+  const rows = [...document.querySelectorAll<HTMLElement>('.mr-day[data-mark], [data-mark^="2026-11-"]')].filter(row => /^\d{4}-\d\d-\d\d$/.test(row.dataset.mark ?? ''))
+  const keys = rows.flatMap(row => [...row.querySelectorAll<HTMLElement>('.mr-card[data-key]')].map(card => card.dataset.key!))
+  expect(keys).toHaveLength(new Set(keys).size)
+  const best = [...document.querySelectorAll<HTMLElement>('.mr-day-best .mr-card[data-key]')].map(card => card.dataset.key!)
+  expect(best).toHaveLength(new Set(best).size)
+  // Every moment by name: one left out, or a stranger in its place, is not made up for by the count.
+  const made = pool.map(item => item.key).sort()
+  expect([...new Set([...keys, ...best])].sort()).toEqual(made)
 })
 
 // A link to one moment (the Hub's Top moments, 5 Dec): its sheet over the river, with Twitch and the stream's page in its actions.

@@ -24,10 +24,13 @@ export interface MomentPictureView {
   peak: number
   /**
    * A card with no picture of the moment opens on the game's box art, else
-   * on this emote (chat's top one then); without either it has no picture.
+   * on this emote (chat's top one then). When they fail to load, a plain
+   * stand-in keeps their place, so the card stays as tall.
    */
   art?: string
   emote?: string
+  /** A card with neither keeps the place too: other cards of its list have one. */
+  hold?: boolean
   /** A row that shows the exact frame from the VOD's video too, as a card always does. */
   exact?: boolean
 }

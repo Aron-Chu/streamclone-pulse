@@ -894,6 +894,9 @@
   background: var(--fma-panel);
   font-size: 0.78rem;
 }
+/* First on the page: clear of the header it would otherwise sit under. */
+.figma-analytics__main > .hx-health-banner:first-child,
+.figma-analytics__main > .analytics-focus-target:first-child + .hx-health-banner { margin-top: 1rem; }
 
 .figma-analytics .hx-health-banner__row {
   display: flex;
@@ -2933,8 +2936,8 @@
   }
 }
 
-/* Phone navigation is in flow, so section anchors need only the page gutter. */
+/* The site header stays at the top of a phone, 56 px tall. */
 @media (max-width: 719px) {
   .figma-analytics__main > [id^="section-"],
-  .figma-analytics__main > section { scroll-margin-top: 16px; }
+  .figma-analytics__main > section { scroll-margin-top: 72px; }
 }

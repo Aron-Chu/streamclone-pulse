@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { buildTwitchTimestampLink, type TimestampLinkResult } from '../../lib/twitchTimestampLink'
 import { captureTimestampLinkBuilt } from '../../lib/productAnalytics'
+import { giveBack, takeEarlyField } from '../../lib/earlySearch'
 import { TimestampToolFeedback } from '../../ui/components/TimestampToolFeedback'
 import './growth-guides.css'
 
@@ -15,6 +16,8 @@ export interface TimestampBuilderCopy {
   videoError?: string
   timeError?: string
   submit: string
+  /** Under the button. A translated guide says this in its intro. */
+  privacy?: string
   resultLabel: string
   resultTitle: (time: string) => string
   outputLabel: string
@@ -32,6 +35,7 @@ export const ENGLISH_TIMESTAMP_BUILDER_COPY: TimestampBuilderCopy = {
   timeLabel: 'Start time',
   timeHelp: 'Enter 1:23:45, 23:45, 1h23m45s or whole seconds. Leave blank to keep an existing timestamp.',
   submit: 'Build timestamp link',
+  privacy: 'Your link and time stay in this browser.',
   resultLabel: 'Your timestamp link',
   resultTitle: time => `Your link starts at ${time}`,
   outputLabel: 'Timestamped Twitch link',
@@ -63,6 +67,15 @@ export function TimestampLinkBuilder({ copy: words = ENGLISH_TIMESTAMP_BUILDER_C
   const timeInput = useRef<HTMLInputElement>(null)
   const output = useRef<HTMLTextAreaElement>(null)
   const copyGeneration = useRef(0)
+  // A replay link pasted, or a time typed, while the page was still starting up.
+  useEffect(() => {
+    for (const [id, set, field] of [['vod-link', setVideo, videoInput], ['vod-time', setTimestamp, timeInput]] as const) {
+      const early = takeEarlyField(id)
+      if (!early || !field.current) continue
+      giveBack(field.current, early)
+      set(early.value)
+    }
+  }, [])
   // Wait for React to mount the output or its error description before moving focus.
   useEffect(() => {
     if (!exact) return
@@ -92,20 +105,25 @@ export function TimestampLinkBuilder({ copy: words = ENGLISH_TIMESTAMP_BUILDER_C
       setCopyStatus(words.copyFailed)
     }
   }
+  const failed = result?.ok === false ? result : null
+  // Under the field it is about: below both, a wrong link reads as a wrong time.
+  const error = failed && <p id="timestamp-error" role="alert" className="timestamp-form__error">{(failed.field === 'video' ? words.videoError : words.timeError) ?? failed.message}</p>
   return <section id="builder" className="timestamp-builder" aria-label={words.sectionLabel}>
     <form className="timestamp-form" onSubmit={submit} noValidate>
       <div><label htmlFor="vod-link">{words.videoLabel}</label>
         <input ref={videoInput} id="vod-link" type="text" autoComplete="off" spellCheck={false} maxLength={2048} value={video}
           onChange={event => change(setVideo, event.target.value)} placeholder="https://www.twitch.tv/videos/…"
           aria-invalid={result?.ok === false && result.field === 'video'} aria-describedby={`vod-link-help${result?.ok === false && result.field === 'video' ? ' timestamp-error' : ''}`} />
+        {failed?.field === 'video' && error}
         <p id="vod-link-help">{words.videoHelp}</p></div>
       <div><label htmlFor="vod-time">{words.timeLabel}</label>
         <input ref={timeInput} id="vod-time" type="text" inputMode="text" autoComplete="off" spellCheck={false} maxLength={64} value={timestamp}
           onChange={event => change(setTimestamp, event.target.value)} placeholder="1:23:45"
           aria-invalid={result?.ok === false && result.field === 'time'} aria-describedby={`vod-time-help${result?.ok === false && result.field === 'time' ? ' timestamp-error' : ''}`} />
+        {failed?.field === 'time' && error}
         <p id="vod-time-help">{words.timeHelp}</p></div>
-      {result?.ok === false ? <p id="timestamp-error" role="alert" className="timestamp-form__error">{(result.field === 'video' ? words.videoError : words.timeError) ?? result.message}</p> : null}
-      <button type="submit" className={result?.ok ? 'btn btn-secondary' : 'btn btn-primary'}>{words.submit}</button>
+      <div><button type="submit" className={result?.ok ? 'btn btn-secondary' : 'btn btn-primary'}>{words.submit}</button>
+        {words.privacy && <p>{words.privacy}</p>}</div>
     </form>
     {result?.ok ? <section className="timestamp-result" aria-label={words.resultLabel} aria-live="polite">
       <h2>{words.resultTitle(result.displayTime)}</h2>

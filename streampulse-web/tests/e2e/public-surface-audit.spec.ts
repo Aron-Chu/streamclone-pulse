@@ -84,16 +84,28 @@ test.describe('public surface audit', () => {
     expect(response.ok()).toBe(true)
     const html = await response.text()
     expect(html).toContain('<title>Twitch VOD Timestamp Link Maker | StreamPulse</title>')
-    expect(html).toContain('<meta name="description" content="Paste a Twitch VOD link and the time from the player, then copy a link that opens at that second.')
+    expect(html).toContain('<meta name="description" content="Paste a Twitch VOD and a time to create a link that starts at that moment.')
     expect(html).toContain('<h1>Create a Twitch VOD timestamp link</h1>')
     expect(html).toContain('id="vod-link"')
     expect(html.split('id="vod-link"')[0]).toContain('?t=1h23m45s')
-    expect(html).toContain('<h2>How long Twitch keeps VODs</h2>')
+    expect(html).toContain('How long does a Twitch VOD stay up?</h2>')
     expect(html).not.toContain('check replay availability')
     for (const path of ['/guides/find-twitch-moments', '/analytics', '/recaps']) {
       expect(html).toContain(`href="${path}"`)
     }
   })
+
+  for (const [width, zoom] of [[390, 1], [320, 1], [390, 2]] as const) {
+    test(`recaps and the guides fit ${width}px with ${zoom * 100}% text`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 })
+      for (const path of ['/recaps', '/guides/twitch-vod-timestamps', '/guides/find-twitch-moments']) {
+        await page.goto(path)
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+        await page.evaluate(size => { document.documentElement.style.fontSize = `${size * 100}%` }, zoom)
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth), { message: path }).toBeLessThanOrEqual(width)
+      }
+    })
+  }
 
   test('cold route documents contain their own prerendered heading before hydration', async ({ request }) => {
     const expected = [
@@ -149,12 +161,12 @@ test.describe('public surface audit', () => {
       await expect(page.getByTestId('help-feedback-sub')).toContainText('No account needed.')
       await expect(page.getByTestId('feedback-private-note')).toContainText('Only the StreamPulse team reads it')
     }
-    // The audit build has no Turnstile key, so the card says the private form
-    // opens soon and makes no private-delivery promise above it.
+    // The audit build has no Turnstile key, so the card lists where
+    // to ask and makes no private-delivery promise above it.
     if (await off.isVisible()) {
-      await expect(page.getByTestId('help-feedback-sub')).toHaveText('Our private form opens soon. Until then, you can ask in public.')
+      await expect(page.getByTestId('help-feedback-sub')).toHaveText('Post in public, or email the team.')
       await expect(page.getByTestId('feedback-private-note')).toHaveCount(0)
-      await expect(off.getByTestId('feedback-public-alternatives')).toContainText('Public alternatives. Anyone can read these')
+      await expect(off.getByTestId('feedback-public-alternatives')).toContainText(/Anyone can read .*GitHub posts/)
       await expect(off.getByRole('link', { name: /Open a public issue on GitHub/ })).toBeVisible()
     }
     const footer = page.getByRole('navigation', { name: 'Footer' })
@@ -265,11 +277,11 @@ test.describe('public surface audit', () => {
     expect(contrast).toBeGreaterThanOrEqual(4.5)
     await page.keyboard.press('Escape')
     await expect(menu).toBeFocused()
-    await expect(page.getByText(/Sample data · interactive demonstration/i)).toBeVisible()
+    await expect(page.locator('.sl-demo-note').getByText(/^Sample data\./)).toBeVisible()
     await expect(page.locator('details.sl-optional-demo')).toHaveCount(0)
     await page.locator('#demo .sl-container > div:nth-child(2)').scrollIntoViewIfNeeded()
-    await expect(page.locator('.es-demo .es')).toBeVisible()
-    await expect(page.getByRole('group', { name: 'Demo steps' })).toBeVisible()
+    await expect(page.locator('.sl-film__video')).toBeVisible()
+    await expect(page.locator('.sl-film__btn')).toBeVisible()
     await expectNoHorizontalOverflow(page)
   })
 

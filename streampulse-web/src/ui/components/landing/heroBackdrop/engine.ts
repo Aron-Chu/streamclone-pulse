@@ -31,6 +31,8 @@ export interface BackdropInput {
   moments: readonly HubLivePulseMoment[]
   generatedAt?: string | null
   bucketMinutes?: number | null
+  /** The side chat's paused note, when the page isn't in English. */
+  pausedLabel?: string
 }
 
 export interface HeroBackdropController {
@@ -113,7 +115,7 @@ export function createHeroBackdrop({ isSearchInput }: { isSearchInput: (target: 
     if (!stageHosts || !stageInput) return
     const { stage, chat, ridge } = stageHosts
     const now = Date.now()
-    if (chat) stageParts.push(mountChatColumns(chat, stage, chatSources(stageInput.live), reduced))
+    if (chat) stageParts.push(mountChatColumns(chat, stage, chatSources(stageInput.live), reduced, stageInput.pausedLabel))
     const rd = ridgeRows(stageInput.points, stageInput.generatedAt, stageInput.bucketMinutes)
     // The lines rise once, when they first have something to draw; a rebuild (fresh data, a resize) keeps them up,
     // so only the rise runs at the quick pace.

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AnalyticsStream } from '../../apiTypes.ts'
 import { StreamSidebar } from './StreamSidebar.tsx'
 
-const EMPTY_COPY = 'No past streams indexed yet.'
+const EMPTY_COPY = 'No streams yet.'
 
 function renderSidebar(props: Partial<Parameters<typeof StreamSidebar>[0]> = {}) {
   return render(

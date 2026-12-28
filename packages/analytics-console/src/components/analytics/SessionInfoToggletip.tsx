@@ -1,27 +1,19 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 
 const POP_GAP_PX = 6
 const VIEW_MARGIN_PX = 8
 
 /**
- * The (i) beside the session tabs (d3-v2 session-original `infoBtn`): a
- * toggletip that opens on click or Enter, never on hover. One short sentence;
- * Escape, an outside press or a resize closes it. The popover sits in the
- * body so the tabs box's overflow never clips it, centred under the button
- * and kept 8 px inside the window.
+ * A box in the body under its button, centred on it and kept 8 px inside the window. Escape, an outside press or a
+ * resize closes it; only Escape gives focus back.
  */
-export function SessionInfoToggletip({ tip, label }: { tip: string; label: string }) {
-  const [open, setOpen] = useState(false)
-  const buttonRef = useRef<HTMLButtonElement>(null)
-  const popRef = useRef<HTMLDivElement>(null)
-  const popId = useId()
-
-  const close = useCallback((restoreFocus: boolean) => {
-    setOpen(false)
-    if (restoreFocus) buttonRef.current?.focus()
-  }, [])
-
+export function useAnchoredPop({ open, close, buttonRef, popRef }: {
+  open: boolean
+  close: (restoreFocus: boolean) => void
+  buttonRef: RefObject<HTMLElement | null>
+  popRef: RefObject<HTMLElement | null>
+}): void {
   useLayoutEffect(() => {
     if (!open) return
     const button = buttonRef.current
@@ -33,7 +25,7 @@ export function SessionInfoToggletip({ tip, label }: { tip: string; label: strin
     const left = Math.max(VIEW_MARGIN_PX, Math.min(vw - w - VIEW_MARGIN_PX, r.left + r.width / 2 - w / 2))
     pop.style.left = `${Math.round(left + window.scrollX)}px`
     pop.style.top = `${Math.round(r.bottom + window.scrollY + POP_GAP_PX)}px`
-  }, [open])
+  }, [buttonRef, open, popRef])
 
   useEffect(() => {
     if (!open) return
@@ -56,7 +48,28 @@ export function SessionInfoToggletip({ tip, label }: { tip: string; label: strin
       document.removeEventListener('pointerdown', onDown)
       window.removeEventListener('resize', onResize)
     }
-  }, [close, open])
+  }, [buttonRef, close, open, popRef])
+}
+
+/**
+ * The (i) beside the session tabs (d3-v2 session-original `infoBtn`): a
+ * toggletip that opens on click or Enter, never on hover. One short sentence;
+ * Escape, an outside press or a resize closes it. The popover sits in the
+ * body so the tabs box's overflow never clips it, centred under the button
+ * and kept 8 px inside the window.
+ */
+export function SessionInfoToggletip({ tip, label }: { tip: string; label: string }) {
+  const [open, setOpen] = useState(false)
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const popRef = useRef<HTMLDivElement>(null)
+  const popId = useId()
+
+  const close = useCallback((restoreFocus: boolean) => {
+    setOpen(false)
+    if (restoreFocus) buttonRef.current?.focus()
+  }, [])
+
+  useAnchoredPop({ open, close, buttonRef, popRef })
 
   return (
     <>

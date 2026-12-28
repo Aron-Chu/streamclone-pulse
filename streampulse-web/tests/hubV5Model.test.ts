@@ -287,11 +287,24 @@ describe('Top emotes and search', () => {
   })
 
   it('reads a login from what was typed and offers the open row', () => {
+    const live0 = [channel('xqc', { viewers: 5 }), channel('videos', { viewers: 1 })]
     expect(typedLogin('  https://www.twitch.tv/XQC/videos ')).toBe('xqc')
     expect(typedLogin('@Shroud')).toBe('shroud')
+    expect(typedLogin('https://m.twitch.tv/xqc?tt=1')).toBe('xqc')
+    // a video link or Twitch's own page names no channel
+    for (const link of ['https://www.twitch.tv/videos/2345678901', 'twitch.tv/directory/category/chess', 'https://clips.twitch.tv/SomeClip', 'https://youtube.com/@someone']) {
+      const read = searchChannels(live0, link)
+      expect(read.openLogin, link).toBeNull()
+      expect(read.channels, link).toEqual([])
+    }
     const live = [channel('xqc', { viewers: 5 }), channel('xqcow', { viewers: 9 })]
     const hit = searchChannels(live.slice().sort((a, b) => b.viewers - a.viewers), 'xqc')
-    expect(hit.channels.map((c) => c.login)).toEqual(['xqcow', 'xqc'])
+    // the exact name comes first even when a longer one is busier, so the row Enter opens leads the list
+    expect(hit.channels.map((c) => c.login)).toEqual(['xqc', 'xqcow'])
+    const mixed = [channel('theharbor', { viewers: 90 }), channel('harbor2', { viewers: 9 }), channel('harborlight', { viewers: 5 })]
+    expect(searchChannels(mixed, 'harb').channels.map((c) => c.login)).toEqual(['harbor2', 'harborlight', 'theharbor'])
+    // the exact name is never cut off by a short list of busier ones
+    expect(searchChannels(live.slice().sort((a, b) => b.viewers - a.viewers), 'xqc', 1).channels.map((c) => c.login)).toEqual(['xqc'])
     expect(hit.openLogin).toBeNull()
     expect(searchChannels(live, 'someone_else').openLogin).toBe('someone_else')
     expect(searchChannels(live, 'a b').empty).toBe(true)
@@ -355,7 +368,8 @@ describe('hub v5 rack (Where chat is)', () => {
   it('sums the games past the rows shown', () => {
     const all = [game('Game One', 50), game('Game Two', 30), game('Game Three', 12), game('Game Four', 8)]
     expect(rackFoot({ all }, 2)).toBe('The other 2 games: 20.0% of chat')
-    expect(rackFoot({ all }, 4)).toBe('Every game shown')
+    // nothing left over: no line
+    expect(rackFoot({ all }, 4)).toBeNull()
   })
 
   // 11-29 (Aron: "fill to the bottom"): as many 52-60 px rows as the list's height holds, 8 to 16

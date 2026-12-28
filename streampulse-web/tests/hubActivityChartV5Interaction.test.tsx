@@ -73,9 +73,13 @@ function narrow(run: (view: ReturnType<typeof renderDay>) => void) {
   }
 }
 
-/** The bar size the navigator reads out, in minutes. */
-const barLevel = (container: HTMLElement) =>
-  Number(/bars (\d+)-min/.exec(container.querySelector('.hx-chart-navigator__bucket-count')!.textContent!)![1])
+/** The bar size on screen, in minutes: how far apart two whole bars next to each other start. */
+const barLevel = (container: HTMLElement) => {
+  expect(container.querySelector('[data-hub-chart-navigator]')).not.toBeNull()
+  const bridge = getHubChartBridge()!
+  const one = bridge.stepBar!(START + 12 * 60 * MIN, 1)!
+  return (bridge.stepBar!(one.t, 1)!.t - one.t) / MIN
+}
 
 /** The next poll: the window slides on by one closed bucket. */
 const polled = () => [...day().slice(1), { ...day()[239]!, t: END + BUCKET }]
@@ -288,10 +292,10 @@ describe('navigator', () => {
   it('zooms in and resets from the toolbar; the readout counts buckets and the bar level', () => {
     const { container, navigatorWindow } = renderDay()
     const count = () => container.querySelector('.hx-chart-navigator__bucket-count')!.textContent
-    expect(count()).toBe('240 of 240 6-min buckets · bars 6-min')
+    expect(count()).toBe(', 240 of 240 6-minute intervals in view')
     act(() => { fireEvent.click(container.querySelector('button[aria-label="Zoom in"]')!) })
     expect(navigatorWindow()).not.toBe('0:239')
-    expect(count()).toMatch(/^\d+ of 240 6-min buckets/)
+    expect(count()).toMatch(/^, \d+ of 240 6-minute intervals in view$/)
     act(() => { fireEvent.click(container.querySelector('button[aria-label="Reset zoom"]')!) })
     expect(navigatorWindow()).toBe('0:239')
   })

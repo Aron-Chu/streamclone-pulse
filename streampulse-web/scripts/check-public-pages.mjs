@@ -2,69 +2,37 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { gzipSync } from 'node:zlib'
 import { loadEnv } from 'vite'
 import { ACCOUNT_HOME_RULES, ACCOUNT_SETTINGS_ALIASES, accountMomentsOn } from './account-redirects.mjs'
-import { EMOTES_ALIAS_RULES, EMOTES_PAGE_LISTED, EMOTES_PAGE_RULES, emotesPageOn } from './emotes-page-build.mjs'
+import { dataPageMetadata, emotePagePaths, readDataPages } from './data-pages.mjs'
+import { readEmoteSnapshot } from './emote-snapshot.mjs'
+import { EMOTES_ALIAS_RULES, EMOTES_PAGE_RULES, emotesPageListed, emotesPageOn } from './emotes-page-build.mjs'
 import { policyResults } from './audit-ai-crawl.mjs'
-import { readBuildPilot, metadataForPage } from './recap-pilot.mjs'
+import { STATIC_PAGES } from './public-page-list.mjs'
+import { builtPageBlockers, strayDocuments } from './published-pages.mjs'
+import { readBuildPilot, metadataForPage, recapFile } from './recap-pilot.mjs'
 import { textContainsHostedApiOrigin } from '../../scripts/lib/hosted-api-origin.mjs'
 
 const root = dirname(fileURLToPath(import.meta.url))
 const dist = join(root, '..', 'dist')
 
 const pilotPages = readBuildPilot(join(root, '..'))
-const expected = [
-  // The builder's old address shows the guide it moved into and points search there.
-  ['tools/twitch-vod-timestamp-link.html', 'Twitch VOD Timestamp Link Maker | StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/guides/twitch-vod-timestamps'],
-  ['guides/find-twitch-moments.html', 'How to Find the Best Moments in a Twitch VOD | StreamPulse', 'index,follow', 'https://streampulse.stream/guides/find-twitch-moments'],
-  ['guides/twitch-vod-timestamps.html', 'Twitch VOD Timestamp Link Maker | StreamPulse', 'index,follow', 'https://streampulse.stream/guides/twitch-vod-timestamps'],
-  ['recaps.html', 'Twitch Chat Recaps — StreamPulse', 'index,follow', 'https://streampulse.stream/recaps'],
-  ['index.html', 'StreamPulse: Twitch Chat Stats & Top Moments', 'index,follow', 'https://streampulse.stream/'],
-  ['analytics-fallback/index.html', 'StreamPulse Analytics', 'noindex,nofollow', 'https://streampulse.stream/analytics-fallback'],
-  ['analytics-console-fallback/index.html', 'StreamPulse Analytics', 'noindex,nofollow', 'https://streampulse.stream/analytics-console-fallback'],
-  ['analytics.html', 'Twitch Chat Analytics: Live Stats & Top Emotes | StreamPulse', 'index,follow', 'https://streampulse.stream/analytics'],
-  ['help.html', 'Help — StreamPulse', 'index,follow', 'https://streampulse.stream/help'],
-  // The old help pages open a section of Help and point search there.
-  ['docs.html', 'Help — StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/help'],
-  ['status.html', 'Service Status — StreamPulse', 'index,follow', 'https://streampulse.stream/status'],
-  ['privacy.html', 'Privacy Policy — StreamPulse', 'index,follow', 'https://streampulse.stream/privacy'],
-  ['terms.html', 'Terms of Use — StreamPulse', 'index,follow', 'https://streampulse.stream/terms'],
-  ['refunds.html', 'Cancellation and Refunds — StreamPulse', 'index,follow', 'https://streampulse.stream/refunds'],
-  ['withdraw.html', 'Withdraw from your contract — StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/withdraw'],
-  ['supporter.html', 'Pulse Supporter — StreamPulse', 'index,follow', 'https://streampulse.stream/supporter'],
-  ['supporter/thanks.html', 'Return to your extension — StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/supporter/thanks'],
-  // The document Pages serves at /account/restore (public/_redirects): the account card, which has no page heading.
-  ['account-fallback/restore/index.html', 'Restore Supporter — StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/account/restore'],
-  ['support.html', 'Help — StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/help'],
-  ['feedback.html', 'Help — StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/help'],
-  ['discord.html', 'Discord — StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/discord'],
-  ['changelog.html', 'Changelog — StreamPulse', 'index,follow', 'https://streampulse.stream/changelog'],
-  ['brainchat.html', 'BrainChat — StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/brainchat'],
-  // The home page and the two guides in each other language (src/lib/localizedPageMetadata.ts).
-  ['es.html', 'StreamPulse: estadísticas del chat de Twitch y mejores momentos', 'index,follow', 'https://streampulse.stream/es'],
-  ['es/guides/twitch-vod-timestamps.html', 'Enlaces de VOD de Twitch con marca de tiempo: generador y guía — StreamPulse', 'index,follow', 'https://streampulse.stream/es/guides/twitch-vod-timestamps'],
-  ['es/guides/find-twitch-moments.html', 'Cómo encontrar los mejores momentos de un VOD de Twitch — StreamPulse', 'index,follow', 'https://streampulse.stream/es/guides/find-twitch-moments'],
-  ['pt-br.html', 'StreamPulse: estatísticas do chat da Twitch e melhores momentos', 'index,follow', 'https://streampulse.stream/pt-br'],
-  ['pt-br/guides/twitch-vod-timestamps.html', 'Link de VOD da Twitch com tempo marcado: gerador e guia — StreamPulse', 'index,follow', 'https://streampulse.stream/pt-br/guides/twitch-vod-timestamps'],
-  ['pt-br/guides/find-twitch-moments.html', 'Como encontrar os melhores momentos de um VOD da Twitch — StreamPulse', 'index,follow', 'https://streampulse.stream/pt-br/guides/find-twitch-moments'],
-  ['ja.html', 'StreamPulse：Twitchチャット統計と盛り上がりシーン', 'index,follow', 'https://streampulse.stream/ja'],
-  ['ja/guides/twitch-vod-timestamps.html', 'Twitchアーカイブの時間指定リンク作成ツールとガイド — StreamPulse', 'index,follow', 'https://streampulse.stream/ja/guides/twitch-vod-timestamps'],
-  ['ja/guides/find-twitch-moments.html', 'Twitchでチャットが盛り上がったシーンを見つけて保存する — StreamPulse', 'index,follow', 'https://streampulse.stream/ja/guides/find-twitch-moments'],
-  ['zh-tw.html', 'StreamPulse：Twitch 聊天室統計與精彩時刻', 'index,follow', 'https://streampulse.stream/zh-tw'],
-  ['zh-tw/guides/twitch-vod-timestamps.html', 'Twitch VOD 時間戳連結產生器與教學 — StreamPulse', 'index,follow', 'https://streampulse.stream/zh-tw/guides/twitch-vod-timestamps'],
-  ['zh-tw/guides/find-twitch-moments.html', '找出並收藏 Twitch 聊天室反應熱烈的時刻 — StreamPulse', 'index,follow', 'https://streampulse.stream/zh-tw/guides/find-twitch-moments'],
-  // The 404 is not a page of its own, so it names no canonical URL.
-  ['404.html', 'Page not found — StreamPulse', 'noindex,nofollow', null],
-]
+const expected = [...STATIC_PAGES]
 
 // The Emotes page, only in a build with its switch on (the env the build read).
 const emotesPage = emotesPageOn(loadEnv('production', join(root, '..'), ['VITE_']))
 // Unlisted at first (EMOTES_PAGE_LISTED in scripts/emotes-page-build.mjs).
-if (emotesPage) expected.push(['analytics/emotes.html', 'Top Twitch and 7TV Emotes, Last 24 Hours — StreamPulse', EMOTES_PAGE_LISTED ? 'index,follow' : 'noindex,nofollow', 'https://streampulse.stream/analytics/emotes'])
+if (emotesPage) expected.push(['analytics/emotes.html', 'Most Used Twitch Emotes Right Now, Counted From Chat — StreamPulse', emotesPageListed(readEmoteSnapshot(join(root, '..'))) ? 'index,follow' : 'noindex,nofollow', 'https://streampulse.stream/analytics/emotes'])
+
+for (const page of readDataPages(join(root, '..'))) {
+  const { title, robots, canonicalPath } = dataPageMetadata(page)
+  expected.push([`${page.path.slice(1)}.html`, title, robots, `https://streampulse.stream${canonicalPath}`])
+}
 
 for (const page of pilotPages) {
   const metadata = metadataForPage(page)
-  expected.push([`_recap-pages/${page.login}${page.kind === 'stream' ? `/${page.streamId}` : ''}/index.html`, metadata.title, metadata.robots, `https://streampulse.stream${page.path}`])
+  expected.push([recapFile(page), metadata.title, metadata.robots, `https://streampulse.stream${page.path}`])
 }
 
 import { cardName } from './og/route-card.mjs'
@@ -115,7 +83,8 @@ function linkPreviewFailures(relativePath, html, title, canonical) {
   return out
 }
 
-const failures = []
+const failures = builtPageBlockers(join(root, '..'), { recaps: pilotPages, emotePages: emotePagePaths(readDataPages(join(root, '..'))) })
+for (const file of strayDocuments(join(root, '..'), new Set(expected.map(([file]) => file)))) failures.push(`${file}: a document no page in this build owns`)
 const sharePath = join(dist, 'og-default.png')
 if (!existsSync(sharePath)) failures.push('og-default.png: missing link-preview image')
 else {
@@ -144,7 +113,7 @@ for (const [relativePath, title, robots, canonical] of expected) {
       if (!html.includes(`href="https://${host}/`)) failures.push(`${relativePath}: missing ${host} install link`)
     }
     const explanation = /<p class="streamer-chat-stats__intro">([\s\S]*?)<\/p>/.exec(html)?.[1]
-    if (!explanation?.includes('Twitch and 7TV emotes') || !explanation.includes('Each use counts')) failures.push(`${relativePath}: missing channel emote explanation`)
+    if (!explanation?.includes('which emotes chat used most') || !explanation.includes('Each use counts')) failures.push(`${relativePath}: missing channel emote explanation`)
   }
   if (relativePath === 'index.html' && !html.includes('select Pulse beside Chat')) failures.push('Missing live chat workflow')
   if (relativePath === 'guides/find-twitch-moments.html' && !html.includes('shortlist reactions')) failures.push('Missing editor workflow')
@@ -327,6 +296,13 @@ if (!existsSync(budgetPath)) {
   const MAX_ENTRY_GZIP_BYTES = 107_228
   if (typeof budget.entryJavaScriptGzipBytes !== 'number' || budget.entryJavaScriptGzipBytes > MAX_ENTRY_GZIP_BYTES) {
     failures.push(`public-entry-budget.json: shared entry JS gzip (${budget.entryJavaScriptGzipBytes} B) exceeds ${MAX_ENTRY_GZIP_BYTES} B budget`)
+  }
+  // One big shared script runs as one long task and holds back the first screen of the pages that open on a
+  // placeholder (Moments). React itself is the largest by nature, at about 46,000 B.
+  const MAX_ONE_ENTRY_SCRIPT_GZIP_BYTES = 60_000
+  for (const file of budget.staticJavaScript ?? []) {
+    const size = gzipSync(readFileSync(join(dist, file))).length
+    if (size > MAX_ONE_ENTRY_SCRIPT_GZIP_BYTES) failures.push(`${file}: ${size} B gzip in one shared entry script exceeds ${MAX_ONE_ENTRY_SCRIPT_GZIP_BYTES} B`)
   }
 }
 

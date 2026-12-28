@@ -36,14 +36,29 @@ import { verifyHostedAnalyticsRoutes, verifyHostedAccountRoutes } from './hosted
 import { MIGRATION_PAGES_PROJECT, assertProductionPagesTarget, assertApexTargetForWorker, assertDeploySourceIsOriginMaster, assertEdgeFreeze, assertRemotePolicyFresh, describeEdgeFreeze } from './check-edge-freeze.mjs'
 import { checkProductionBuildEnv, describeWaivedInputs } from './pages-deploy-env.mjs'
 import { assertEveryChunkHasDebugId } from './check-sentry-debug-ids.mjs'
+import { localOnlyDeployBlockers, readBuildPilot } from './recap-pilot.mjs'
+import { emotePagePaths, localDataPageBlockers, readDataPages } from './data-pages.mjs'
+import { builtPageBlockers } from './published-pages.mjs'
+import { localSnapshotBlockers } from './emote-snapshot.mjs'
 
 const root = dirname(fileURLToPath(import.meta.url))
 const webRoot = join(root, '..')
 const repoRoot = join(webRoot, '..')
 
+// A local demo build (made-up streamers or emote numbers) never ships. Checked again right before the upload,
+// when dist must also still be exactly what this build wrote.
+function refuseLocalDrafts(stage, built = () => []) {
+  const blockers = [...localOnlyDeployBlockers(webRoot), ...localSnapshotBlockers(webRoot), ...localDataPageBlockers(webRoot), ...built()]
+  if (blockers.length === 0) return
+  console.error(`pages:deploy:prod refuses to deploy local drafts (${stage}):`)
+  for (const blocker of blockers) console.error(`  - ${blocker}`)
+  process.exit(1)
+}
+
 // Fail before build inputs, remote policy checks, builds or uploads. A legacy
 // default project name now identifies the secondary app in the new account.
 const productionTarget = edgeCheck(() => assertProductionPagesTarget())
+refuseLocalDrafts('before the build')
 const projectName = productionTarget.project
 const { loadEnv } = await import('vite')
 
@@ -236,6 +251,7 @@ if (!hasApiToken) {
 // Production branch is `master` (not `main`) — `main` only updates preview alias.
 // Wrangler 4+ reads CLOUDFLARE_ACCOUNT_ID from the environment; do not pass
 // --account-id (removed from `pages deploy` and causes a hard failure).
+refuseLocalDrafts('before the upload', () => builtPageBlockers(webRoot, { recaps: readBuildPilot(webRoot), emotePages: emotePagePaths(readDataPages(webRoot)) }))
 const deployArgs = ['pages', 'deploy', 'dist', '--project-name', projectName, '--branch', 'master']
 const uploadTarget = edgeCheck(() => assertProductionPagesTarget())
 

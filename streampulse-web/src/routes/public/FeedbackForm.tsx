@@ -138,7 +138,7 @@ function waitPhrase(seconds: number): string {
  * Discord shows only when the build has a valid invite. Before launch
  * (`notLaunched`) Discord leads as "Ask in Discord" with the same outward
  * arrow as GitHub, and the card itself is the only frame, so there is no
- * dashed box inside it. A configured build (a failed send, or intake off)
+ * dashed box inside it, and the team's email is listed too. A configured build (a failed send, or intake off)
  * keeps its wording as it was: GitHub first, then "Ask in the public Discord".
  */
 export function PublicAlternatives({ compact = false, notLaunched = false }: { compact?: boolean; notLaunched?: boolean }) {
@@ -147,7 +147,9 @@ export function PublicAlternatives({ compact = false, notLaunched = false }: { c
   return (
     <div className={`feedback-public${compact ? ' feedback-public--compact' : ''}${notLaunched ? ' feedback-public--plain' : ''}`} data-testid="feedback-public-alternatives">
       <p className="feedback-public__note">
-        <strong>Public alternatives.</strong> Anyone can read these, so leave out emails, account details and anything personal.
+        {notLaunched
+          ? <>Anyone can read {discord ? 'Discord and GitHub' : 'GitHub'} posts, so leave out emails, account details and anything personal. Email is private, for privacy, legal, billing and refund questions.</>
+          : <><strong>Public alternatives.</strong> Anyone can read these, so leave out emails, account details and anything personal.</>}
       </p>
       <div className="feedback-off__actions">
         {discord && notLaunched ? (
@@ -166,6 +168,9 @@ export function PublicAlternatives({ compact = false, notLaunched = false }: { c
             <DiscordMark size={15} />Ask in the public Discord
           </a>
         ) : null}
+        {notLaunched ? (
+          <a className={buttonClass('outline', size)} href="mailto:privacy@streampulse.stream">Email privacy@streampulse.stream</a>
+        ) : null}
       </div>
     </div>
   )
@@ -173,9 +178,8 @@ export function PublicAlternatives({ compact = false, notLaunched = false }: { c
 
 /**
  * The card when it cannot take a message. Before launch (`notLaunched`: the
- * build has no site key) the page header already says the form opens soon, so
- * the card only lists where to ask in public: no second "unavailable" line and
- * no diagnostics, since nothing failed. A configured build whose intake is off
+ * build has no site key) the card only lists where to ask: no "unavailable"
+ * line and no diagnostics, since nothing failed. A configured build whose intake is off
  * keeps the full panel.
  */
 function UnavailablePanel({ keptMessage, takeFocus = false, notLaunched = false }: { keptMessage?: string; takeFocus?: boolean; notLaunched?: boolean }) {

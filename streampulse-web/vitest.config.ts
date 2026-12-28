@@ -62,6 +62,9 @@ export default defineConfig({
     setupFiles: ['./tests/setup.ts'],
     exclude: [
       'scripts/recap-pilot.test.mjs',
+      'scripts/usual-pages.test.mjs',
+      'scripts/data-pages.test.mjs',
+      'scripts/check-data-snapshot.test.mjs',
       'scripts/audit-ai-crawl.test.mjs',
       'scripts/account-routing.test.mjs',
       'scripts/account-redirects.test.mjs',

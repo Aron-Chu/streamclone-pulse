@@ -1,7 +1,7 @@
 /**
  * The live wire beside the activity graph (VITE_PUBLIC_HUB_WIRE; BUILD-PLAN slices 3 and 4, ported from
- * f-hub.html). One list of the day's moments and the channels picking up now, newest first, on one ruler from 0
- * to 8× each channel's own usual, in place of Top moments today and Picking up now (hubV5WireModel says what is
+ * f-hub.html). One list of the day's moments and the channels picking up now, newest first, each with its
+ * × of the channel's own usual, in place of Top moments today and Picking up now (hubV5WireModel says what is
  * listed and when a row lands).
  *
  * - The wire stays expanded beside the graph from 1200 px and below it on smaller screens.
@@ -25,11 +25,9 @@ import { formatHubInt, hubSavedClock } from './hubV5Model'
 import { TOP_KEEP_MS } from './hubV5TopModel'
 import type { WireMarkStore } from './HubV5WireMarks'
 import {
-  WIRE_ANIMATE_MIN,
   WIRE_BIG_MS,
   WIRE_FILL_TO,
   WIRE_RULE,
-  WIRE_RULER_MAX,
   wireAdd,
   wireAria,
   wireArrivals,
@@ -46,7 +44,6 @@ import {
   wireOlderAria,
   wireOlderRows,
   wireRows,
-  wireRuler,
   wireStale,
   wireWhat,
   wireWhen,
@@ -377,7 +374,6 @@ export function HubV5WireStage({ top, nowMs, marks, points, windowKey, onWider, 
           </button>
         </div>
         <p className="hw-rule">{WIRE_RULE}</p>
-        <div className="hw-scale" aria-hidden="true"><span>0</span><span>{WIRE_ANIMATE_MIN}×</span><span>{WIRE_RULER_MAX}×</span></div>
         {waiting ? (
           <>
             <ol ref={listRef} className="hw-list hw-wait" aria-hidden="true" style={{ height: fit * WIRE_ROW_PX }}>
@@ -418,13 +414,12 @@ export function HubV5WireStage({ top, nowMs, marks, points, windowKey, onWider, 
                       {add ? <>{SEP}<span className="hw-add">{add}</span></> : null}
                       {row.game ? <>{SEP}<span className="hw-game">{row.game}</span></> : null}
                     </span>
-                    <span className="hw-ruler" aria-hidden="true"><i style={{ width: `${wireRuler(row.x)}%` }} /></span>
                     <span className="hv5-vh">{`${fresh.has(row.id) ? 'New. ' : ''}${wireAria(row, nowMs)}`}</span>
                   </button>
                 </li>
               )
             })}
-            {/* the day's moments with no ×: Top moments' words ("Busiest minute · 1,204 chat/min"), no ruler, never landed */}
+            {/* the day's moments with no ×: Top moments' words ("Busiest minute · 1,204 chat/min"), never landed */}
             {older.map((row) => (
               <li key={row.id} className="hw-row hw-older" data-wire-id={row.id} data-type="older">
                 <button

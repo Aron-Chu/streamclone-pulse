@@ -11,51 +11,49 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-const END = 'BIG DAY HUGE DRAMA NEW GAMES BIG NEWS !restedXP | @asmongold247'
+const LOUD = '🎈 BALLOONFEST 🎈 PEELED ORANGES 🎈 2026 HITS AND MISSES 🎈 KITEWATCH 🎈 COZY LANTERNS 🎈'
 
 describe('session layout v2: the streams list', () => {
-  const streams = [
-    ['1', 'GAME AWARDS FOREVER WOW', 47_300],
-    ['2', 'FOREVER WOW RAID DAY', 40_100],
-    ['3', 'MYTHIC PROG', 20_000],
-  ].map(([streamId, words, peakViewers], i) => ({
-    streamId, login: 'zackrawrr', title: `[DROPS ON] UNBANNED ${words} ${END}`, startedAt: `2026-12-0${9 - i}T18:42:00Z`,
-    peakViewers, category: 'World of Warcraft',
-  })) as AnalyticsStream[]
+  const streams = [LOUD, 'Quiet pottery evening', 'Quiet pottery evening, part two'].map((title, i) => ({
+    streamId: String(i + 1), login: 'harborlight', title, startedAt: `2026-12-0${9 - i}T18:42:00Z`,
+    peakViewers: 22_700, category: 'Pottery', live: i === 0,
+  })) as unknown as AnalyticsStream[]
 
-  const renderList = (compactRows: boolean) => render(
+  const renderList = (layoutV2: boolean) => render(
     <MemoryRouter>
       <StreamSidebar
-        login="zackrawrr"
+        login="harborlight"
         streams={streams}
         activeID="1"
-        compactRows={compactRows}
+        layoutV2={layoutV2}
         buildSessionPath={(login, id) => `/analytics/${login}/${id}`}
         buildChannelPath={login => `/analytics/${login}`}
       />
     </MemoryRouter>,
   )
 
-  it('shows one line of the words that differ, keeps the full title as the name, and draws the peak bar', () => {
+  it('shows each full title, with the date and the peak above it and the game under it', () => {
     const { container } = renderList(true)
-    const rows = [...container.querySelectorAll<HTMLAnchorElement>('a[data-stream-row-compact]')]
+    const rows = [...container.querySelectorAll<HTMLAnchorElement>('a[data-stream-row-id]')]
     expect(rows).toHaveLength(3)
     const titles = rows.map(row => row.querySelector<HTMLElement>('[data-stream-row-title]')!)
-    // visible words: the hidden prefix and suffix are sr-only spans
-    const shown = (el: HTMLElement) => [...el.childNodes].filter(node => node.nodeType === 3).map(node => node.textContent).join('')
-    expect(titles.map(shown)).toEqual(['GAME AWARDS FOREVER WOW', 'FOREVER WOW RAID DAY', 'MYTHIC PROG'])
-    expect(titles[0]!.title).toBe(streams[0]!.title)
-    // read in full by a screen reader
-    expect(titles[0]!.textContent).toContain(streams[0]!.title)
+    titles.forEach((title, i) => {
+      expect(title.title).toBe(streams[i]!.title)
+      expect(title.textContent).toContain(streams[i]!.title)
+      expect(rows[i]!.textContent).toContain(streams[i]!.title) // the link's name
+    })
+    expect([...rows[0]!.children].map(el => el.classList[0])).toEqual(['ssl-row-d', 'ssl-row-pk', 'ssl-row-t', 'ssl-row-g'])
+    expect(rows[0]!.querySelector('.ssl-row-pk')!.textContent).toContain('peak 22.7K')
+    expect(rows[0]!.querySelector('.ssl-row-g')!.textContent).toContain('Pottery')
     expect(rows[0]!.getAttribute('aria-current')).toBe('page')
-    expect(rows[0]!.querySelector<HTMLElement>('.ssl-row-pkb > i')!.style.width).toBe('100%')
-    expect(rows[2]!.querySelector<HTMLElement>('.ssl-row-pkb > i')!.style.width).toBe('42.3%')
+    expect(rows[1]!.hasAttribute('aria-current')).toBe(false)
+    expect(screen.queryByRole('button', { name: /expand/i })).toBeNull()
   })
 
   it('renders the shipped rows without the flag', () => {
     const { container } = renderList(false)
-    expect(container.querySelectorAll('[data-stream-row-compact]')).toHaveLength(0)
-    expect(container.querySelector('.sc-stream-row__title')!.textContent).toBe(streams[0]!.title)
+    expect(container.querySelector('.ssl-row')).toBeNull()
+    expect(container.querySelector('.sc-stream-row__title')!.textContent).toBe(LOUD)
   })
 })
 
@@ -101,13 +99,48 @@ describe('session layout v2: Copy link', () => {
     expect(screen.getByRole('button').textContent).toContain('Copied')
   })
 
-  it('says the link is in the address bar when the clipboard is refused', async () => {
-    Object.defineProperty(navigator, 'clipboard', { value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) }, configurable: true })
-    render(<CopyMomentLink seconds={60} />)
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button'))
-    })
-    expect(screen.getByRole('button').textContent).toContain('Link in address bar')
+  it.each([
+    ['refused', { writeText: () => Promise.reject(new Error('denied')) }],
+    ['missing', undefined],
+  ])('clipboard %s: keeps the link on the card, says so once and leaves focus alone', async (_, clipboard) => {
+    Object.defineProperty(navigator, 'clipboard', { value: clipboard, configurable: true })
+    const { rerender } = render(<CopyMomentLink seconds={60} />)
+    const button = screen.getByRole('button', { name: 'Copy link' })
+    button.focus()
+    await act(async () => { fireEvent.click(button) })
     expect(window.location.hash).toBe('#t=60')
+    const field = screen.getByRole<HTMLInputElement>('textbox', { name: 'Couldn’t copy. Select this link instead' })
+    expect(field.value).toBe(window.location.href)
+    expect(field.readOnly).toBe(true)
+    expect(screen.getByRole('status').textContent).toMatch(/^Couldn’t copy/)
+    expect(document.activeElement).toBe(button)
+    field.focus()
+    expect([field.selectionStart, field.selectionEnd]).toEqual([0, field.value.length])
+    // the link belongs to that minute only
+    rerender(<CopyMomentLink seconds={120} />)
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(screen.getByRole('status').textContent).toBe('')
+  })
+
+  it('a copy that works after one that did not takes the field away', async () => {
+    const writeText = vi.fn().mockRejectedValueOnce(new Error('denied')).mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    render(<CopyMomentLink seconds={60} />)
+    await act(async () => { fireEvent.click(screen.getByRole('button')) })
+    expect(screen.getByRole('textbox')).toBeTruthy()
+    await act(async () => { fireEvent.click(screen.getByRole('button')) })
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(screen.getByRole('status').textContent).toBe('Link copied')
+  })
+
+  it('on a bar of several minutes, names the one minute its link opens', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    render(<CopyMomentLink seconds={3 * 3600 + 43 * 60} barMinutes={2} />)
+    const button = screen.getByRole('button', { name: 'Copy link to 3:43:00' })
+    expect(button.textContent).toBe('Copy link to 3:43:00')
+    expect(button.title).toBe('The numbers here average 2 minutes. The link opens one of them, 3:43:00.')
+    await act(async () => { fireEvent.click(button) })
+    expect(writeText.mock.lastCall![0]).toMatch(/#t=13380$/)
   })
 })

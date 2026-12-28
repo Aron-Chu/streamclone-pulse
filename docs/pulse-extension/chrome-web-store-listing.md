@@ -1,9 +1,10 @@
 # Chrome Web Store listing copy — StreamPulse
 
-## Local 0.3.3 candidate · unpublished
+## Status
 
-Version **0.3.3** reuses the 0.3.1 listing copy.
-Confirm the release date against the signed tag.
+**0.3.3 is live on the Chrome Web Store** and reuses the 0.3.1 listing copy. The sections still named "0.3.3
+candidate" are the text prepared for it, and the starting point for the next version. They are not a record of what
+the dashboard holds.
 Recheck each store's privacy fields, screenshots and localized text before submission.
 Keep account, sales and shared badge claims out of the description.
 
@@ -33,6 +34,57 @@ Keep account, sales and shared badge claims out of the description.
 Do **not** use “Streamclone Pulse” in store-facing fields.
 
 ---
+
+## Two different questions
+
+Keep these apart in every store field and support answer.
+
+- **Chrome permissions** are what the browser lets the package do. 0.3.3 asks for `storage`, `scripting` and two
+  sites: `https://*.twitch.tv/*` and `https://api.streampulse.stream/*`. The attested 0.3.3 package has no `identity`,
+  no `history` and no optional permissions. The packager drops `identity` from the source manifest when a build has
+  neither a Twitch follows client ID nor public Twitch sign-in, so its justification below is only for a build that
+  ships one of those.
+- **What data StreamPulse handles** is the dashboard's privacy form. Local reads and local storage count, and so do
+  IDs in a request. A category can apply with no matching permission: the package never asks for browser history, but
+  the channel and video IDs it sends still show which Twitch pages someone opened.
+
+## What data StreamPulse handles (0.3.3)
+
+The live 0.3.3 listing discloses six categories. **Keep all six.** This map compares the attested 0.3.3 source
+(`1d528123`) with the next candidate. The last column is evidence to collect before the owner reconsiders a
+category. It is not a plan to remove one. Private dashboard settings were not inspected.
+
+| Live category | Features | Exact fields | Where it is kept | Where it goes | User control | Kept for, and deletion | Evidence needed to reconsider |
+|---|---|---|---|---|---|---|---|
+| Personally identifiable information: **Yes** | Linked account, badges in chat, optional Twitch sign-in | Account, device and principal IDs; Twitch display name and picture after sign-in; login or user ID on visible chat lines, matched to the public Supporter list | IDs and credentials in extension-only IndexedDB; name and picture in `storage.session`; chat names only in tab memory | IDs to the StreamPulse API for account requests; chat names nowhere | Do not link an account; Show Supporter crests in chat; Sign out | Sign-out ends access; session values go when the browser session ends; account deletion by email to privacy@streampulse.stream | A package with no account, device or principal IDs, no name matching and no reply email, plus a check of server logs |
+| Financial and payment information: **Yes** | Supporter status for a linked account | Membership status, renewal and end dates; checkout and billing links. No card number is read | Worker memory; an unfinished checkout or recovery in extension-only IndexedDB | Read from the StreamPulse API; checkout is on Stripe's page | Do not link or subscribe; manage billing from Account & Supporter | Held until refreshed, signed out or the worker stops; server payment records follow the privacy policy | First candidate to look at: a store build whose requests, replies, caches and views hold no membership or payment state, including any flag that implies it |
+| Authentication information: **Yes** | Linked account; an older Protect connection, if one is still saved | Installation key from an older version; access and refresh credentials; Protect device token | Extension-only IndexedDB, never `storage.sync` and never readable by Twitch pages | StreamPulse API only. The candidate stops attaching it to four public reads: health, a channel's stream list, the analytics stream list and clips | Sign out, or revoke the device in Account & devices | Active access is removed at sign-out; limited records may stay to finish revocation or stop a duplicate payment; uninstalling removes local storage | A build that works with no device, account or restore credential |
+| Web history: **Yes** | Charts, recaps, Your streamers, My Moments history | Channel login, stream ID and VOD ID; for synced history also offset, title and jump time | Short caches in `storage.session`; history in extension-only IndexedDB | Lookups go to the StreamPulse API. History goes there only with a linked account and sync on. The candidate sends a VOD hint only with an active Protect device credential. Signed out, or with a linked account alone, 0.3.3 also sends one, which the hosted API always refuses; the candidate does not | History is off by default; History sync is a separate switch; Clear history | History for 7, 30 or 90 days (30 by default), up to 1,000 entries, so the oldest can go sooner; turning sync off deletes the account's copy, once the API confirms it, and keeps the local one. If sync is turned off in another browser, or while a check is under way, one last batch of up to 50 eligible watches can still be sent; the API refuses it | Proof that no request or stored record shows which channel or video was open. The chart needs one, so this is unlikely |
+| User activity: **Yes** | Bookmarks, jumps, watched moments, notes | Saved moment (channel, stream or VOD, offset, label), jump time, note, saved picture | Extension-only IndexedDB, pictures up to 300 or 8 MB | New bookmarks go to a linked account; jumps only with sync on; notes and pictures nowhere. Opening My Moments sends a stream ID and the start of a time window (a whole minute, about eleven minutes before the moment) for the moments it lists, without the sign-in and even with sync off, to get the public chat numbers. Moments at the same time in a stream share one request. A picture lookup can send the channel, stream ID and exact second | Save by hand; History switch; Moment pictures switch | Bookmarks until removed; history as above; Remove pictures in Settings; uninstalling removes local copies | A review of every local activity record, not just uploads. Product usage events are already off |
+| Website content: **Yes** | Panel, chat speed, chat effects, Moment pictures | Twitch page address and IDs; visible chat lines and emotes; stills of the player | Tab memory, except the picture kept with a saved moment and the last stream's top emotes (names and counts) in `storage.local` | Page IDs to the StreamPulse API; chat lines and pictures nowhere | Chat effects and Moment pictures switches; Forget for saved emotes | Tab memory ends with the tab; saved pictures and emotes until removed | None is realistic: the panel has to read the page it is drawn on |
+
+Source to recheck on each release: `src/background/supporterAccount.ts`, `src/background/api.ts`,
+`src/background/historySync.ts`, `src/background/myMomentsStore.ts`, `src/content/chatBadgeDom.ts`,
+`src/background/chatBadgeScript.ts`, `src/shared/feedbackPolicy.ts` and `src/shared/extensionAnalytics.ts`.
+`tests/credentialMinimisation.test.ts` and `tests/e2e/specs/private-data-paths.mocked.spec.ts` hold the candidate's
+request rules.
+
+## Proposed store copy · not submitted
+
+A first layer for the description, to review against the exact next package. It needs the owner's approval before
+anyone pastes it. The fields below are unchanged by this proposal.
+
+> **What StreamPulse reads on Twitch**
+>
+> To show a chart, StreamPulse sends the channel, stream or video ID to its API. This can reveal which Twitch page you opened. Chat badges can use visible Twitch names in your browser.
+>
+> When you're signed out, this browser stores your saved and watched moments. Opening My Moments can send StreamPulse a stream ID and a time window to load chat counts, even with sync off. These lookups don't use your sign-in. If a moment has no picture, StreamPulse can ask for one by channel, stream ID and the exact second. If an older Protect connection is still saved, it is used to say which video belongs to a live stream.
+>
+> If you link an account, new bookmarks go to that account. History sync is optional and starts off. It sends eligible watches for that account, including earlier ones on this device. Turn it off in My Moments to stop. Up to 50 watches already on their way can still be sent. Notes and saved pictures stay in this browser. A linked account can also check your membership and renewal status, with private credentials.
+>
+> History shows up to 1,000 recent watches from the last 7, 30 or 90 days, whichever you choose. The oldest can drop off sooner. Your streamers keeps up to 50 channels. Adding another replaces the oldest. See the privacy policy (https://streampulse.stream/privacy) for what each feature uses.
+
+Do not write "nothing leaves your device", "no personal data", "never tracks you" or "anonymous".
 
 ## Next store candidate: 0.3.3 listing fields
 
@@ -128,7 +180,7 @@ below against that build.
 
 ### storage
 ```
-Stores StreamPulse settings (theme, panel placement, chart preferences) in chrome.storage.sync, which the browser may sync between devices; short-lived chart and coverage caches in chrome.storage.session; and bookmarks, notes, optional watched history and saved moment pictures in this browser (up to 300 pictures or 8 MB). An optional seven-day preview of panel looks stores its start time in this browser. Starting the preview does not require a card or create a subscription. Extension-only IndexedDB also keeps private account/access credentials, an installation key, connection state, a pending appearance choice and payment or recovery progress. If you press Become a Supporter, the install key identifies this browser to the StreamPulse API. Bookmarks, history and pictures stay here unless you link an invited-tester StreamPulse account. Linked bookmarks can sync, as can watched history if enabled. Notes and pictures stay in this browser. Twitch page scripts cannot read the extension-only credentials.
+Stores StreamPulse settings (theme, panel placement, chart preferences) in chrome.storage.sync, which the browser may sync between devices; short-lived chart and coverage caches in chrome.storage.session; and bookmarks, notes, optional watched history and saved moment pictures in this browser (up to 300 pictures or 8 MB). An optional 14-day preview of panel looks stores its start time in this browser. Starting the preview does not require a card or create a subscription. Extension-only IndexedDB also keeps private account/access credentials, an installation key, connection state, a pending appearance choice and payment or recovery progress. If you press Become a Supporter, the install key identifies this browser to the StreamPulse API. Bookmarks and history stay here unless you link an invited-tester StreamPulse account. Linked bookmarks can sync, as can watched history if enabled. Notes and pictures always stay in this browser. History shows up to 1,000 recent watches from the last 7, 30 or 90 days; the oldest can drop off sooner. Twitch page scripts cannot read the extension-only credentials.
 ```
 
 ### scripting
@@ -139,7 +191,8 @@ Only on Twitch tabs, using code packaged in the extension:
 3. Packaged files the worker injects or registers:
 - content/afterglow.js: the Afterglow header effect when the selected appearance allows it.
 - content/wallpaper.js: draws the chosen panel wallpaper in the tab during an active local preview or eligible membership. No wallpaper is uploaded.
-- content/moment-frames.js: small player stills while Moment pictures is on, kept in tab memory; saved moments keep one picture in this browser. Nothing is uploaded.
+- content/wallpaper-city.js: the drawing of one wallpaper, Emote City, the first time a panel shows it. Nothing is uploaded.
+- content/moment-frames.js: small player stills while Moment pictures is on, kept in tab memory; saved moments keep one picture in this browser. No picture is uploaded. With no still or Twitch picture, it can ask the StreamPulse API for one by channel, stream ID and second.
 - content/catch-me-up.js: the top of a stream recap.
 - content/settings-window.js: the panel's Settings window, when the pointer or focus first reaches its gear, or a Settings button in the panel is pressed.
 - content/recap.js: the panel's stream recap views, the first time the panel shows one.
@@ -150,6 +203,7 @@ Only on Twitch tabs, using code packaged in the extension:
 - content/streamers.js: Across Twitch, a widget for the top of the live panel (Following, This game and Busiest), the first time you put it there. Following's list of channels is kept in this browser and is never uploaded as a list.
 - content/top-more.js: displays While you were away, Chat's chanting or Next moment above the chart when available. Chat's chanting reads the chat on your screen on this computer only; nothing is stored or sent.
 - content/clip-press.js: the panel can preload this helper on hover or keyboard focus. Only an explicit Clip action asks Twitch to open its editor. Clip on a selected moment opens a new Twitch replay tab at the chosen time and checks the player, time and available Clip control there before pressing it once. StreamPulse does not submit the clip.
+- content/away-card.js: the Chat tab's While you were away card, the first time it shows. It uses the panel's own numbers; nothing is uploaded.
 - content/chat-badges.js: Supporter crests and name paints in chat, only while Show Supporter crests in chat is on and the public Supporter list has someone to show. It reads the chat on your screen and adds the crests on this computer only; nothing is sent.
 - content/chat-effects.js: chat effects, a message that starts with a colour or motion word like gold:wave:, on unless you switch Show chat effects off. It reads the chat on your screen on this computer only; nothing is stored or sent.
 4. Popup: reads the channel avatar Twitch shows and checks whether the panel is showing.
@@ -202,12 +256,15 @@ Verify all other categories and certifications for the candidate as a whole.
 
 ## Privacy practices (dashboard) for 0.2.7
 
+**Historical. Do not copy these answers.** They were written for 0.2.7, before the live listing disclosed six
+categories. Use "What data StreamPulse handles (0.3.3)" above.
+
 | Data category | 0.2.7 answer | What the extension actually does |
 |---------------|--------------|----------------------------------|
 | Website content | **Yes** | Sends the channel, stream or VOD identifiers of the Twitch page you open to the StreamPulse API to fetch aggregate activity. |
 | Web history | **Yes** (conservative) | That request reveals which Twitch channel, stream or VOD you opened. Watched-moment history stays on the device unless you link a StreamPulse account (invite-only in 0.2.2) and turn on history sync; then it is saved to that account. |
 | Authentication information | **Yes** (extension credentials) | The Supporter control keeps a random install key and private access credentials in extension-only storage, and sends them only to `api.streampulse.stream` to read the connection and membership; no passwords are collected. If you connect Your Twitch follows, the read-only access Twitch grants (`user:read:follows`) is kept in this browser and sent only to Twitch, never to StreamPulse. |
-| Personally identifiable information | No | No name, email or Twitch identity is collected by the currently offered store flows: Sign in with Twitch is compiled off, and email restore is not offered while Supporter sales are closed. Your Twitch follows reads your Twitch login and live follows from Twitch into this browser; the list and the access are never sent to StreamPulse. To show recent moments, Your streamers asks the StreamPulse API about up to five of those live channels that StreamPulse already charts, the same request a channel page makes, without your Twitch login or that access. |
+| Personally identifiable information | No in 0.2.7. **Superseded: the live 0.3.3 listing says Yes.** | The 0.2.7 reasoning was: no name, email or Twitch identity is collected by the currently offered store flows: Sign in with Twitch is compiled off, and email restore is not offered while Supporter sales are closed. Your Twitch follows reads your Twitch login and live follows from Twitch into this browser; the list and the access are never sent to StreamPulse. To show recent moments, Your streamers asks the StreamPulse API about up to five of those live channels that StreamPulse already charts, the same request a channel page makes, without your Twitch login or that access. |
 | User activity | **Yes** (only with a linked account) | Without an account, bookmarks, notes, watched history and saved pictures stay in the browser. If you link an invited-tester StreamPulse account, bookmarks and watched history can be saved to that account. |
 | Financial and payment information | **Yes** (Supporter control only) | The extension reads membership and payment state when connected. Checkout is Stripe-hosted and sales are not open yet; the extension never reads card details. |
 | Personal communications, health, location | No | Chat messages are never stored or sent by the extension. Your Twitch tab counts the chat lines and emotes on screen for chat speed and, with Show chat effects on, looks at how each message starts; both stay on this computer. |

@@ -162,6 +162,15 @@ const LINE_KEY: Record<ActivitySeries, string> = {
   emotes: 'Line: emotes per minute. Bars: chat per minute. Dashes: this stream’s earlier average.',
 }
 
+/** The card's graph in words, as a chip on the picture: what this line and these bars count. It takes no room of its own. */
+function GraphKey({ series }: { series: ActivitySeries }) {
+  const [line, bars] = series === 'emotes' ? ['emotes', 'chat'] : ['chat', 'emotes']
+  return <span className="msc-key">
+    <span className="msc-key-line" aria-hidden="true" /><span className="sr-only">Line: </span>{line}
+    <span className="msc-key-bars" aria-hidden="true" /><span className="sr-only"> a minute, bars: </span>{bars}<span className="sr-only"> a minute</span>
+  </span>
+}
+
 /**
  * Twenty minutes of the stream around the moment, drawn as the card's picture or
  * along its bottom: the stream's usual level dashed, the surge shaded, the other
@@ -300,6 +309,7 @@ export function MomentPictureFrame({ moment, pic, wash, at, motion, inline = fal
     <span className="msc-chips">
       {at != null ? <span className="msc-at">{at}</span> : null}
       {source ? <span className="msc-source">{source}</span> : null}
+      {geometry && !inline && (picture === 'photo' || picture === 'line') ? <GraphKey series={geometry.series} /> : null}
     </span>
   </Box>
 }
@@ -389,7 +399,7 @@ export function MomentStreamCard({ moment, selected, artwork, avatar, creator, d
         {emotes && picture !== 'emotes' ? <EmoteNames emotes={emotes} /> : null}
         <div className="msc-actions">
           {replay
-            ? <a className="msc-go" href={replay} target="_blank" rel="noopener noreferrer">Open Twitch at {momentRowClock(Math.max(0, moment.offsetSeconds - REPLAY_LEAD_SECONDS)).text} <span aria-hidden="true">↗</span><span className="sr-only"> (opens in a new tab)</span></a>
+            ? <a className="msc-go" href={replay} target="_blank" rel="noopener noreferrer">{moment.offsetSeconds > REPLAY_LEAD_SECONDS ? `Open Twitch ${REPLAY_LEAD_SECONDS} sec before` : 'Open Twitch at the start'} <span aria-hidden="true">↗</span><span className="sr-only"> (opens in a new tab)</span></a>
             : clip ? <a className="msc-go" href={clip.url} target="_blank" rel="noopener noreferrer">Watch nearby clip <span aria-hidden="true">↗</span><span className="sr-only"> (opens in a new tab)</span></a> : null}
           <Link className={replay || clip ? 'msc-link' : 'msc-go'} aria-label={`Stream analytics for ${name} ${moment.label} at ${offset}`} to={discoveryAnalyticsHref(moment)}>Analytics</Link>
           {more && more.count > 0 ? <button type="button" className="msc-more" aria-expanded={more.expanded} onClick={more.onToggle}

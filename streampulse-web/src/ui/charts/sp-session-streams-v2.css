@@ -1,54 +1,10 @@
-/* Session layout v2: streams (session motion picks, 11 Dec). Scope every rule under [data-session-layout="v2"].
-   Board: artifacts/session-motion-20261211/index.html #streams, ★ A "Expand" (render1, anchor, .xp, .xbtn).
-   #346's 296 px list stays; beside the chart (1280 px and up) its header gets Expand, which opens a 560 px panel of
-   full titles over the chart's left edge. The chart keeps its width: the panel is a layer, nothing reflows. The panel
-   unclips from the list's width in 300 ms and clips back in 180 ms (clip-path only); with reduced motion it swaps at
-   once. Under 1280 px, and in Focus chart, the list is #346's as it was. StreamSidebar.tsx holds the behaviour. */
+/* Session layout v2: streams. Scope every rule under [data-session-layout="v2"]. The rows themselves are in
+   sp-session-layout.css; every title shows in full, so there is no Expand (25 Dec). */
 
 /* ---------- the stream you're on: a 2 px teal left edge (the chart's lock colour) ---------- */
 [data-session-layout="v2"] .ssl-row.ssl-row-on { box-shadow: inset 2px 0 0 #5eead4; }
 
-/* ---------- Expand: only beside the chart ---------- */
-[data-session-layout="v2"] .ssl-xbtn.ssl-xbtn-open { display: none; }
-
-[data-session-layout="v2"] .ssl-xbtn.ssl-xbtn {
-  align-items: center;
-  gap: 5px;
-  flex: none;
-  height: 26px;
-  /* 26 px tall in a 20 px line: the header keeps #346's height */
-  margin: -3px 0;
-  padding: 0 8px;
-  border: 1px solid rgb(255 255 255 / 0.1);
-  border-radius: 6px;
-  background: none;
-  color: #b4b4bb;
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 16px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-[data-session-layout="v2"] .ssl-xbtn.ssl-xbtn:hover { background: rgb(255 255 255 / 0.055); color: #fff; }
-[data-session-layout="v2"] .ssl-xbtn svg {
-  display: block;
-  flex: none;
-  width: 14px;
-  height: 14px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-/* the panel's header, and the list's header beside the chart: "Streams" in sentence case, the count, then the button */
-[data-session-layout="v2"] .ssl-xp-h .ssl-sh-t {
-  font-size: 12px;
-  font-weight: 800;
-  line-height: 16px;
-  color: #e4e4e7;
-}
+/* the list's header beside the chart: "Streams" in sentence case, then the count */
 @media (min-width: 1280px) {
   [data-session-layout="v2"] [data-analytics-console-grid] > aside[data-analytics-stream-column] .ssl-sh {
     justify-content: flex-start;
@@ -60,101 +16,11 @@
     text-transform: none;
     color: #e4e4e7;
   }
-  [data-session-layout="v2"] [data-analytics-console-grid] > aside[data-analytics-stream-column] .ssl-sh .ssl-xbtn-open {
-    display: inline-flex;
-    margin-left: auto;
-  }
 }
 
-/* Keep absolutely positioned screen-reader text inside each scroller. When the outer box lets the
-   panel overhang, a long list would otherwise extend the document well past the footer. */
-[data-session-layout="v2"] .ssp-sl[data-xp] :is(.ssp-sl-sc, .ssl-xp-sc) { position: relative; }
-
-/* ---------- the panel: a layer over the chart's left edge ---------- */
-/* the list box lets the panel out while it is there (the panel covers the whole list, corners included) */
-[data-session-layout="v2"] .ssp-sl[data-xp] { overflow: visible; }
-
-[data-session-layout="v2"] .ssl-xp {
-  position: absolute;
-  z-index: 2;
-  /* over the list's own border, so the clipped start is exactly the list */
-  top: -1px;
-  bottom: -1px;
-  left: -1px;
-  display: flex;
-  flex-direction: column;
-  width: 560px;
-  border: 1px solid rgb(255 255 255 / 0.12);
-  border-radius: 4px;
-  /* the list's own colour (white 3.5 % on the page's #050507), made solid */
-  background: linear-gradient(rgb(255 255 255 / 0.035), rgb(255 255 255 / 0.035)), #050507;
-  clip-path: inset(0 calc(100% - var(--ssl-xp-from, 296px)) 0 0 round 4px);
-}
-[data-session-layout="v2"] .ssl-xp[data-xp="open"] { clip-path: inset(0 0 0 0 round 4px); }
-
-[data-session-layout="v2"] .ssl-xp-h { flex: none; gap: 8px; }
-[data-session-layout="v2"] .ssl-xp-hint {
-  margin-left: auto;
-  color: #8e8e96;
-  font-size: 12px;
-  line-height: 16px;
-  white-space: nowrap;
-  opacity: 0;
-}
-[data-session-layout="v2"] .ssl-xp[data-xp="open"] .ssl-xp-hint { opacity: 1; }
-[data-session-layout="v2"] .ssl-xp-h .ssl-xbtn { display: inline-flex; }
-
-[data-session-layout="v2"] .ssl-xp-sc {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  scrollbar-width: none;
-  scroll-padding-block: 24px;
-  /* the list's edge fades (useEdgeFade's --ft / --fb), as the list beside it has */
-  -webkit-mask-image: linear-gradient(#0000, #000 var(--ft, 0px), #000 calc(100% - var(--fb, 0px)), #0000);
-  mask-image: linear-gradient(#0000, #000 var(--ft, 0px), #000 calc(100% - var(--fb, 0px)), #0000);
-}
-[data-session-layout="v2"] .ssl-xp-sc::-webkit-scrollbar { display: none; }
-
-/* the panel's rows: the whole title on up to two lines, the words that change in white, the shared words dimmed */
-[data-session-layout="v2"] .ssl-xp .ssl-row { padding: 9px 14px 8px; }
-[data-session-layout="v2"] .ssl-xp .ssl-row-t {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  font-size: 12.5px;
-  line-height: 17px;
-  color: #b4b4bb;
-  white-space: normal;
-}
-[data-session-layout="v2"] .ssl-xp .ssl-xp-m { color: #fff; font-weight: 600; }
-[data-session-layout="v2"] .ssl-xp .ssl-xp-sh { color: #8e8e96; }
-[data-session-layout="v2"] .ssl-xp [data-stream-games-names] { white-space: normal; }
-
-/* ---------- the chart under the open panel: dimmed, and a press on it only closes the panel ---------- */
-@media (min-width: 1280px) {
-  [data-session-layout="v2"] [data-analytics-console-grid]:has(> aside .ssl-xp[data-xp="open"]) > [data-analytics-center-column] {
-    opacity: 0.55;
-  }
-  /* pointer-events is inherited, so the column alone covers the chart; only the parts that set their own (chart
-     bands and pins, the navigator's handles) are named, rather than restyling every element under it */
-  [data-session-layout="v2"] [data-analytics-console-grid]:has(> aside .ssl-xp[data-xp="open"]) > [data-analytics-center-column],
-  [data-session-layout="v2"] [data-analytics-console-grid]:has(> aside .ssl-xp[data-xp="open"]) > [data-analytics-center-column] .spc-pe,
-  [data-session-layout="v2"] [data-analytics-console-grid]:has(> aside .ssl-xp[data-xp="open"]) > [data-analytics-center-column] .hx-chart-navigator__handle {
-    pointer-events: none;
-  }
-}
-
-/* ---------- motion ---------- */
-@media (prefers-reduced-motion: no-preference) {
-  [data-session-layout="v2"] .ssl-xp { transition: clip-path 180ms cubic-bezier(0.4, 0, 1, 1); }
-  [data-session-layout="v2"] .ssl-xp[data-xp="open"] { transition: clip-path 300ms cubic-bezier(0.16, 1, 0.3, 1); }
-  /* "Full titles · Esc to close" comes in after the panel has started to open */
-  [data-session-layout="v2"] .ssl-xp[data-xp="open"] .ssl-xp-hint { transition: opacity 180ms ease-out 90ms; }
-}
-@media (min-width: 1280px) and (prefers-reduced-motion: no-preference) {
-  [data-session-layout="v2"] [data-analytics-console-grid] > [data-analytics-center-column] { transition: opacity 200ms ease; }
-}
+/* Keep absolutely positioned screen-reader text inside the scroller: a long list would otherwise extend the document
+   well past the footer. */
+[data-session-layout="v2"] .ssp-sl-sc { position: relative; }
 
 /* The missing-session notice is a single short line. Keep the other broadcasts reachable
    even when there is no chart or Moments rail to give the contained sidebar its height. */
@@ -167,6 +33,7 @@
      scroll box with about 12 px of it showing. */
   [data-session-layout="v2"][data-session-failed] [data-analytics-console-grid] {
     min-height: min(680px, calc(100vh - 88px));
+    align-content: stretch; /* the one row takes the floor's height; sp-session-page.css packs it at the top */
   }
 }
 
@@ -179,3 +46,66 @@
   background: #121319;
 }
 [data-session-layout="v2"] .ssp-acts .ssl-skip:not(:focus) { clip-path: inset(50%); pointer-events: none; }
+
+/* ---------- the pinned timeline (PinnedTimeline.tsx): 44 px under the site header once the graph is off screen ---------- */
+.ssl-pin {
+  position: fixed;
+  z-index: 30; /* under the site header (40) and the popovers (60) */
+  top: 56px;
+  right: 0;
+  left: 0;
+  height: 44px;
+  border-bottom: 1px solid rgb(255 255 255 / 0.1);
+  background: #0b0b0f;
+  color: #b4b4bb;
+  font-size: 12px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.ssl-pin[data-pinned-timeline='off'] { visibility: hidden; opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .ssl-pin { transition: opacity 140ms ease, visibility 0s; }
+  .ssl-pin[data-pinned-timeline='off'] { transition: opacity 140ms ease, visibility 0s 140ms; }
+}
+.ssl-pin-in {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  height: 100%;
+  padding: 0 24px;
+}
+.ssl-pin-t[data-picked] { color: #fff; font-size: 14px; font-weight: 700; }
+.ssl-pin-e { color: #8e8e96; }
+.ssl-pin-track { position: relative; height: 100%; cursor: pointer; touch-action: pan-y; }
+.ssl-pin-track svg { position: absolute; inset: 14px 0 5px; width: 100%; height: 25px; }
+.ssl-pin-track path { fill: #a78bfa; fill-opacity: 0.55; }
+.ssl-pin-m,
+.ssl-pin-c { position: absolute; top: 5px; bottom: 5px; pointer-events: none; }
+.ssl-pin-m { width: 8px; margin-left: -4px; }
+.ssl-pin-m::before { content: ""; position: absolute; top: 0; left: 0; width: 8px; height: 8px; border-radius: 50%; background: #8e8e96; }
+.ssl-pin-m[data-on]::before { background: #f59e0b; box-shadow: 0 0 0 2px #0b0b0f, 0 0 0 4px #f59e0b; }
+.ssl-pin-c { width: 2px; margin-left: -1px; border-radius: 1px; background: #f59e0b; } /* the graph's own picked-minute colour */
+@media (max-width: 639px) {
+  .ssl-pin-in { grid-template-columns: 78px minmax(0, 1fr) auto; gap: 8px; padding: 0 16px; }
+}
+/* forced colors drop backgrounds: the marks and the picked minute would vanish */
+@media (forced-colors: active) {
+  .ssl-pin-track path { fill: GrayText; }
+  .ssl-pin-m::before, .ssl-pin-c { forced-color-adjust: none; background: CanvasText; }
+  .ssl-pin-m[data-on]::before, .ssl-pin-c { background: Highlight; box-shadow: none; }
+  /* the stream you're on: its teal edge and tint are not painted here */
+  [data-session-layout="v2"] .ssl-row.ssl-row-on:not(:focus-visible) { outline: 2px solid Highlight; outline-offset: -2px; }
+}
+
+/* the sticky streams list and the skip links start under the strip while it shows, so it covers no row in use */
+@media (min-width: 1280px) {
+  :root:has(> body > .ssl-pin[data-pinned-timeline='on']) .analytics-console[data-session-layout='v2'][data-analytics-console-shell] { --ssp-stick-top: 116px; }
+}
+
+/* ---------- "Data: Good": the box under the header's button (SessionDataPopover.tsx) ---------- */
+.ssp-pop.ssl-dp { width: min(340px, calc(100vw - 16px)); max-width: none; box-sizing: border-box; padding: 0; }
+.ssp-pop.ssl-dp:focus { outline: none; }
+.ssp-pop.ssl-dp:focus-visible { outline: 2px solid #99f6e4; outline-offset: 0; }

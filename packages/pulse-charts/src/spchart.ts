@@ -14,3 +14,4 @@ export { niceTicks, compact, formatInt, elapsedTicks, clockTicks, formatElapsed,
 export { buildSpLevels, pickSpLevel, barAt, barWidthPx, SP_RECT_CAP } from './sp/bars.ts'
 export { laneLayout, laneTick, laneFigure, laneWidth, SP_LANE_HEAD, SP_LANE_GAP, SP_LANE_WIDTH } from './sp/lanes.ts'
 export { pickBarLevel, type BarLevelOptions } from './barPyramid.ts'
+export { crossesDay, navOverview, spanBar } from './sp/trim.tsx'

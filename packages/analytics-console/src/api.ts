@@ -2,6 +2,7 @@ import { getConfiguredAnalyticsApi } from './configureApi.ts'
 import type {
   AnalyticsStreamDetail,
   AnalyticsStreamsResponse,
+  ChannelUsual,
   GameSegment,
   PulseBookmark,
   PulseStreamRecap,
@@ -140,6 +141,10 @@ export async function getReplayHeatmap(streamId: string, window = 60, channel?: 
 
 export async function getReplayHeatmapDetail(streamId: string, window = 60, channel?: string) {
   return api().getReplayHeatmapDetail(streamId, window, channel)
+}
+
+export async function getChannelUsual(login: string, excludeStreamId: string): Promise<ChannelUsual | null> {
+  return (await api().getChannelUsual?.(login, excludeStreamId)) ?? null
 }
 
 export async function getSetupWelcome() {

@@ -63,7 +63,7 @@ describe('one Moments page', () => {
     await waitFor(() => expect(logins()).toHaveLength(3))
     const buttons = within(covers()).getAllByRole('button')
     expect(buttons.map(button => button.getAttribute('aria-label'))).toEqual([
-      'All games: 3 moments. Shows every game’s moments.',
+      'All games. Shows every game’s moments.',
       'Minecraft: 2 moments. Shows its moments.',
       'Just Chatting: 1 moment. Shows its moments.',
     ])
@@ -83,7 +83,7 @@ describe('one Moments page', () => {
       renderMoments()
       await waitFor(() => expect(logins()).toEqual(['sodapoppin']))
       expect(within(covers()).getAllByRole('button').map(button => button.getAttribute('aria-label'))).toEqual([
-        'All games: 1 moment. Shows every game’s moments.',
+        'All games. Shows every game’s moments.',
         'Minecraft: 1 moment. Shows its moments.',
       ])
     } finally {
@@ -113,7 +113,7 @@ describe('one Moments page', () => {
     renderMoments('/analytics/moments?game=27471')
     await waitFor(() => expect(logins().sort()).toEqual(['pokimane', 'sodapoppin']))
     expect(within(covers()).getByRole('button', { name: /^Minecraft: / }).getAttribute('aria-pressed')).toBe('true')
-    fireEvent.click(within(covers()).getByRole('button', { name: /^All games: / }))
+    fireEvent.click(within(covers()).getByRole('button', { name: /^All games\. / }))
     await waitFor(() => expect(currentUrl).toBe('/analytics/moments?view=recent'))
     await waitFor(() => expect(logins()).toHaveLength(3))
   })

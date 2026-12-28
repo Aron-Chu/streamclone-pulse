@@ -23,7 +23,7 @@ import { switchOn } from './helpers/momentWatchMock'
 const ENDED_AT = '2026-07-26T00:00:00.000Z'
 const MOMENTS = 12
 const STREAMS = 40
-const MOMENTS_TIP = 'Ranked by how strongly chat reacted, not by clip quality.'
+const MOMENTS_TIP = 'Biggest chat reactions first.'
 // Session layout v2 (session review ★3, 10 Dec): one time range, four totals, no refresh on an ended stream.
 const sessionV2 = switchOn('VITE_PUBLIC_SESSION_LAYOUT')
 
@@ -115,9 +115,9 @@ async function assertV2Header(page: Page, items: ReturnType<Page['locator']>) {
   await expect(items.nth(0)).toHaveAttribute('data-session-state', 'ended')
   await expect(items.nth(1).locator('[data-session-time-range]')).toHaveText(/^[A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2}\s?[AP]M – /)
   await expect(items.nth(1)).toHaveAttribute('data-session-lifecycle-row', '')
-  await expect(items.nth(1).getByRole('status')).toHaveText(/Past broadcast/)
+  await expect(items.nth(1).getByRole('status')).toHaveText(/Past stream/)
   expect(texts[2]).toBe('Watch VOD')
-  expect(texts[3]).toMatch(/^Data: (Good|Limited|Partial|No data)$/)
+  expect(texts[3]).toMatch(/^Data: (\d+(\.\d+)?% measured|Complete|Has gaps|Measured|Limited|Partial|No data)$/)
   await expect(items.nth(4)).toHaveAttribute('data-session-games')
   expect(texts[4]).toContain('Just Chatting')
   // The facts on one line at 1440 px; the games row under it.
@@ -158,7 +158,7 @@ test.describe('analytics session page shell, d3-v2 session-original (mocked)', (
     expect(texts[3]).toBe('')
     expect(texts[4]).toBe('First 54s not tracked')
     expect(texts[5]).toBe('Watch VOD')
-    expect(texts[6]).toMatch(/^Data: (Good|Limited|Partial|No data)$/)
+    expect(texts[6]).toMatch(/^Data: (\d+(\.\d+)?% measured|Complete|Has gaps|Measured|Limited|Partial|No data)$/)
     await expect(items.nth(4)).toHaveAttribute('data-coverage-start')
     // One line at 1440 px.
     const tops = await items.evaluateAll(nodes => nodes.map(node => Math.round(node.getBoundingClientRect().top)))
@@ -195,7 +195,7 @@ test.describe('analytics session page shell, d3-v2 session-original (mocked)', (
     await assertNoUnexpected(harness)
   })
 
-  test('"Data" opens the Status tab; the Moments (i) sits beside the tabs and works from the keyboard', async ({ page }) => {
+  test('"Data" opens its facts; the Moments (i) sits beside the tabs and works from the keyboard', async ({ page }) => {
     await openSessionPage(page, 1440)
     const info = page.getByRole('button', { name: 'About Pulse Moments' })
     await expect(info).toBeVisible()
@@ -209,7 +209,23 @@ test.describe('analytics session page shell, d3-v2 session-original (mocked)', (
     await expect(pop).toHaveCount(0)
     await expect(info).toBeFocused()
 
-    await page.locator('[data-session-meta] button[data-data-quality]').click()
+    const data = page.locator('[data-session-meta] button[data-data-quality]')
+    await data.click()
+    if (sessionV2) {
+      // The facts open in a box under the button, since Top rated has the third tab.
+      await expect(page.getByRole('tab', { name: 'Status' })).toHaveCount(0)
+      const box = page.getByRole('dialog', { name: 'How this stream was measured' })
+      await expect(box).toBeFocused()
+      await expect(box.locator('[data-data-quality-facts]')).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(box).toHaveCount(0)
+      await expect(data).toBeFocused()
+      await page.getByRole('tab', { name: 'Top rated' }).click()
+      await expect(info).toBeHidden()
+      await page.getByRole('tab', { name: 'Moments' }).click()
+      await expect(info).toBeVisible()
+      return
+    }
     await expect(page.getByRole('tab', { name: 'Status' })).toHaveAttribute('aria-selected', 'true')
     await expect(page.getByRole('tab', { name: 'Status' })).toBeFocused()
     await expect(page.locator('#session-panel-status')).toBeVisible()

@@ -306,7 +306,11 @@ describe('SpChart render', () => {
     const key = (k: string) => act(() => void svg.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })))
     // the first arrow lands on the newest sample; lines run per sample at 7 px a sample
     key('ArrowLeft')
-    expect(q('path.spc-hov')!.getAttribute('d')).toBe('M194 22H195V420H194Z')
+    // the bar under the cursor lights up, from its own top to the floor
+    expect(q('path.spc-hov')!.classList.contains('spc-hov-bar')).toBe(true)
+    const top = Number(ref.current!.barAnchor(194)!.top.toFixed(4))
+    expect(q('path.spc-hov')!.getAttribute('d')).toMatch(/^M194\./)
+    expect(Number(/^M\S+ ([\d.]+)H/.exec(q('path.spc-hov')!.getAttribute('d')!)![1])).toBeCloseTo(top, 3)
     key('ArrowLeft')
     expect(q('path.spc-cross')!.getAttribute('d')).toBe('M193.5 22V420')
     key('Enter')

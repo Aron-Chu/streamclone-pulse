@@ -1,6 +1,7 @@
 import { expect, test, type Page } from './helpers/portalMockedTest'
 import { armHubWheel } from './helpers/chartWheelSurfaces'
 import { installHubUxMock } from './helpers/hubUxMock'
+import { switchOn } from './helpers/momentWatchMock'
 
 // The hub activity card on the shared SpChart core (plan §2.1-§2.3, unit U6):
 // header row (heading, window seg, series chips, bars note, (i)), the Now/hover
@@ -275,9 +276,15 @@ test('header row: heading follows the window, the seg has 30m / 24h / 7d, and a 
   const week = await (await weekResponse).json()
   await expect(heading).toHaveText('Activity · last 7 days')
   await expect(seg.getByRole('button', { name: '7d' })).toHaveAttribute('aria-pressed', 'true')
-  // Bars sit on the served bucket floor (never a hard-coded 6).
-  await expect(page.locator(PLOT)).toHaveAttribute('data-activity-bucket-minutes', String(week.activity.bucketMinutes))
-  await expect(page.locator(`${CARD} [data-hub-bars-note]`)).toHaveText(`bars ${week.activity.bucketMinutes}-min avg`)
+  // Bars sit on whole served buckets (never a hard-coded 6). Beside the live wire the card is narrower, so a bar can
+  // hold more than one of them; the note always names what is drawn.
+  const served = week.activity.bucketMinutes
+  if (switchOn('VITE_PUBLIC_HUB_WIRE')) {
+    await expect.poll(async () => Number(await page.locator(PLOT).getAttribute('data-activity-bucket-minutes')) % served).toBe(0)
+  } else await expect(page.locator(PLOT)).toHaveAttribute('data-activity-bucket-minutes', String(served))
+  const drawn = await page.locator(PLOT).getAttribute('data-activity-bucket-minutes')
+  expect(Number(drawn)).toBeGreaterThanOrEqual(served)
+  await expect(page.locator(`${CARD} [data-hub-bars-note]`)).toHaveText(`bars ${drawn}-min avg`)
 
   await openHub(page, '/analytics?window=3m')
   await expect(heading).toHaveText('Activity · last 90 days')
@@ -343,7 +350,7 @@ test('plot, axis, lanes and navigator: viewers in the lower quarter, no peak cap
     const surface = card.querySelector('[data-hub-plot-box]')!.getBoundingClientRect()
     const bars = Array.from(card.querySelectorAll('.spc-bar')).map((bar) => bar.getBoundingClientRect())
     const viewers = card.querySelector('.spc-line-viewers')!.getBoundingClientRect()
-    const rows = Object.fromEntries(['[data-bench-axis]', '.hx-chart-navigator__track', '.hx-chart-navigator__actions'].map((selector) => {
+    const rows = Object.fromEntries(['[data-bench-axis]', '.hx-chart-navigator__track-shell', '.hx-chart-navigator__actions'].map((selector) => {
       const rect = card.querySelector(selector)!.getBoundingClientRect()
       return [selector, { left: rect.left, right: rect.right }]
     }))
@@ -371,8 +378,12 @@ test('plot, axis, lanes and navigator: viewers in the lower quarter, no peak cap
   }
   expect(Math.abs(geometry.lanes.left - geometry.surface.left)).toBeLessThanOrEqual(1)
   await expect(page.locator(`${NAVIGATOR}`)).toHaveAttribute('data-chart-navigator-variant', 'd3')
-  await expect(page.locator(`${NAVIGATOR} .hx-chart-navigator__bucket-count`)).toHaveText('240 of 240 6-min buckets · bars 6-min')
-  await expect(page.locator(`${NAVIGATOR} .hx-chart-navigator__readout strong`)).toHaveText('Full 24 h')
+  // Beside the live wire the graph is narrower, so its bars may merge: always onto the served 6 minutes.
+  const drawnMinutes = Number(await page.locator(PLOT).getAttribute('data-activity-bucket-minutes'))
+  expect(drawnMinutes % 6).toBe(0)
+  if (!switchOn('VITE_PUBLIC_HUB_WIRE')) expect(drawnMinutes).toBe(6)
+  await expect(page.locator(`${NAVIGATOR} .hx-chart-navigator__bucket-count`)).toHaveText(', 240 of 240 6-minute intervals in view')
+  await expect(page.locator(`${NAVIGATOR} .hx-chart-navigator__readout strong`)).toHaveText('Last 24 hours')
   await expect(page.locator(`${CARD} [data-hub-provider-lanes] .nm`)).toHaveText(['7TV', 'other'])
 })
 
@@ -385,5 +396,5 @@ test('at phone width the plot is 300 px and bars merge on the served floor', asy
   const minutes = Number(await plot.getAttribute('data-activity-bucket-minutes'))
   expect(minutes % 6).toBe(0)
   expect(minutes).toBeGreaterThan(6)
-  await expect(page.locator(`${NAVIGATOR} .hx-chart-navigator__bucket-count`)).toHaveText(`240 of 240 6-min buckets · bars ${minutes}-min`)
+  await expect(page.locator(`${NAVIGATOR} .hx-chart-navigator__bucket-count`)).toHaveText(`, 240 of 240 6-minute intervals in view`)
 })

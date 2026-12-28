@@ -7,6 +7,8 @@ export function parseVodTimestamp(input: string): number | null {
   // NFKC: a Japanese or Chinese keyboard types full-width digits and colons (１：２３：４５).
   const value = input.normalize('NFKC').trim().toLowerCase()
   if (!value || value.length > 64) return null
+  // "1h 23m 45s" is how people often write it.
+  const spaced = value.replace(/([hms])\s+(?=\d)/g, '$1')
   let seconds: number
   if (/^\d+$/.test(value)) seconds = Number(value)
   else if (/^\d+:\d{2}(?::\d{2})?$/.test(value)) {
@@ -14,7 +16,7 @@ export function parseVodTimestamp(input: string): number | null {
     if (parts[parts.length - 1] >= 60 || (parts.length === 3 && parts[1] >= 60)) return null
     seconds = parts.length === 3 ? parts[0] * 3600 + parts[1] * 60 + parts[2] : parts[0] * 60 + parts[1]
   } else {
-    const units = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/.exec(value)
+    const units = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/.exec(spaced)
     if (!units || !units.slice(1).some(part => part !== undefined)) return null
     const [, hours, minutes, remainder] = units
     // Allow 90m or 90s, but reject overflow in a smaller unit, as in 1:75:00.
@@ -39,11 +41,11 @@ export function buildTwitchTimestampLink(video: string, timestamp: string): Time
       videoId = match[1]
       existingTime = url.searchParams.get('t')
     } catch {
-      return { ok: false, field: 'video', message: 'Enter a Twitch past-broadcast link, such as twitch.tv/videos/ followed by its video ID, or the numeric video ID. Live-channel and clip links are different.' }
+      return { ok: false, field: 'video', message: 'Paste a link like twitch.tv/videos/123456789, or just the number. Channel and clip links won’t work here.' }
     }
   }
   const seconds = parseVodTimestamp(timestamp.trim() || existingTime || '')
-  if (seconds === null) return { ok: false, field: 'time', message: 'Enter a whole-second start time: 1:23:45, 23:45, 5025, or 1h23m45s. After the first unit, keep minutes and seconds below 60.' }
+  if (seconds === null) return { ok: false, field: 'time', message: 'Enter a time like 1:23:45, 23:45 or 1h23m45s.' }
   const hours = Math.floor(seconds / 3600)
   const minutes = Math.floor(seconds / 60) % 60
   const remainder = seconds % 60

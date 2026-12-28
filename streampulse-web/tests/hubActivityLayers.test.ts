@@ -58,30 +58,30 @@ describe('pickPeakFaces (board 3A)', () => {
 
   it('keeps other faces out from under the busiest face count label, on whichever side it sits', () => {
     // phone, 8 px bars: the busiest face at x 36 labels to its right; a face 40 px right of it used to sit under the count
-    const right = bars([10, 10, 100, 10, 10, 10, 10, 90, 10, 10, 10, 10, 80, 10, 10], 8)
+    const right = bars([10, 10, 100, 10, 10, 10, 10, 90, 10, 10, 10, 10, 10, 10, 80, 10, 10], 8)
     const picks = pickPeakFaces(right, 0, right.length, { width: 340, pitch: 8 })
-    expect(picks).toEqual([2, 12])
+    expect(picks).toEqual([2, 14])
     expect(faceLabelSide(right[2]!.x, 340)).toBe('r')
     // near the right edge the label flips left, so the face 40 px left of it is the one kept out
-    const left = bars([10, 10, 80, 10, 10, 10, 10, 90, 10, 10, 10, 10, 100, 10, 10], 8)
-    expect(faceLabelSide(left[12]!.x, 140)).toBe('l')
-    expect(pickPeakFaces(left, 0, left.length, { width: 140, pitch: 8 })).toEqual([12, 2])
+    const left = bars([10, 10, 80, 10, 10, 10, 10, 10, 10, 90, 10, 10, 10, 10, 100, 10, 10], 8)
+    expect(faceLabelSide(left[14]!.x, 156)).toBe('l')
+    expect(pickPeakFaces(left, 0, left.length, { width: 156, pitch: 8 })).toEqual([14, 2])
     // the side away from the label keeps the plain 40 px gap
-    expect(pickPeakFaces(left, 0, left.length, { width: 340, pitch: 8 })).toEqual([12, 7, 2])
+    expect(pickPeakFaces(left, 0, left.length, { width: 340, pitch: 8 })).toEqual([14, 9, 2])
   })
 
   it('sizes the clearance from the busiest count, so a long count never covers a face', () => {
-    expect(faceLabelPx(30)).toBe(57)
-    expect(faceLabelPx(3327)).toBe(57)
-    expect(faceLabelPx(12345)).toBe(64)
-    expect(faceLabelPx(123456)).toBe(72)
-    // phone, 8 px bars: a face 80 px right of the busiest one clears a 4-digit count, not a 6-digit one
-    const b = bars([10, 10, 100, 10, 10, 10, 10, 10, 10, 10, 10, 10, 80, 10, 10, 10, 10, 10, 10, 10, 10], 8)
-    expect(pickPeakFaces(b, 0, b.length, { width: 340, pitch: 8, labelPx: () => faceLabelPx(3327) })).toEqual([2, 12])
+    expect(faceLabelPx(30)).toBe(64)
+    expect(faceLabelPx(3327)).toBe(80)
+    expect(faceLabelPx(12345)).toBe(88)
+    expect(faceLabelPx(123456)).toBe(96)
+    // phone, 8 px bars: a face 112 px right of the busiest one clears a 4-digit count, not a 6-digit one
+    const b = bars([10, 10, 100, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 80, 10, 10, 10, 10], 8)
+    expect(pickPeakFaces(b, 0, b.length, { width: 340, pitch: 8, labelPx: () => faceLabelPx(3327) })).toEqual([2, 16])
     expect(pickPeakFaces(b, 0, b.length, { width: 340, pitch: 8, labelPx: () => faceLabelPx(123456) })).toEqual([2])
     // a long count also flips left sooner near the plot's right edge
-    expect(faceLabelSide(260, 340, faceLabelPx(3327))).toBe('r')
-    expect(faceLabelSide(260, 340, faceLabelPx(123456))).toBe('l')
+    expect(faceLabelSide(240, 340, faceLabelPx(3327))).toBe('r')
+    expect(faceLabelSide(240, 340, faceLabelPx(123456))).toBe('l')
   })
 
   it('treats a taller neighbour just outside the view as beating the bar at the edge', () => {

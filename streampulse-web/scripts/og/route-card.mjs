@@ -4,10 +4,13 @@ import sharp from 'sharp'
 
 // Only build-known guide, translation and reviewed recap paths. No user-submitted labels or remote media.
 export function cardName(path) {
-  if (!/^\/(?:((es|pt-br|ja|zh-tw)(?=\/|$))?\/?guides\/[a-z-]+|es|pt-br|ja|zh-tw|recaps|analytics\/[a-z0-9_]+(?:\/\d+)?)$/.test(path)
+  if (!/^\/(?:((es|pt-br|ja|zh-tw)(?=\/|$))?\/?guides\/[a-z-]+|es|pt-br|ja|zh-tw|recaps|emotes(?:\/[a-z0-9-]+)?|stream-times|chat-report|analytics\/[a-z0-9_]+(?:\/\d+)?)$/.test(path)
     || path === '/analytics/emotes' || path === '/analytics/moments') return null
   return 'share/' + path.slice(1).replaceAll('/', '-') + '.png'
 }
+
+/** A page title without the brand at its end: the card draws the brand itself. */
+export const cardTitle = title => title.replace(/\s+[|\u2014\u2013-]\s+StreamPulse$/, '')
 
 const xml = s => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 export async function renderCard(dist, path, title) {
@@ -15,7 +18,7 @@ export async function renderCard(dist, path, title) {
   if (!file) return
   mkdirSync(join(dist, 'share'), { recursive: true })
   const lines = []
-  const text = title.replace(/\s+[—–-]\s+StreamPulse$/, '')
+  const text = cardTitle(title)
   let line = ''
   for (const word of text.match(/[^\s\u3000-\u9fff]+|[\u3000-\u9fff]/gu) || []) {
     const next = line + (line && !/[\u3000-\u9fff]/u.test(word + line.slice(-1)) ? ' ' : '') + word

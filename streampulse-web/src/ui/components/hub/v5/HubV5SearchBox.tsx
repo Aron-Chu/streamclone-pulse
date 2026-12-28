@@ -4,8 +4,9 @@ import { providerKey } from '../../../../lib/hubProviderKey'
  * ("hero": 60 px field with a Search button) or docked in the top bar once the
  * hero's has scrolled under it ("dock": compact, Enter to go). Both boxes share
  * the typed text through the hub search store; each keeps its own list. Focus
- * lists the busiest live channels; typing filters them; Enter opens the
- * highlighted row, else the exact live channel, else the typed login's page.
+ * lists the busiest live channels; typing filters them and highlights the row
+ * Enter opens (hubSearchChoice.ts); while an answer that could change it is on
+ * its way, Enter waits for that answer.
  *
  * One box that knows more (3A, 11-02): a login no live row matches gets, after
  * a pause in typing, a real row from StreamPulse's records ("xQc · Offline ·
@@ -15,31 +16,28 @@ import { providerKey } from '../../../../lib/hubProviderKey'
  * and a pick finds the emote on the Top emotes map. Off the hub both picks
  * open the hub with ?game= or ?emote=.
  */
-import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import type { HubLiveChannel } from '../../../../lib/publicHub'
-import { buildAnalyticsHref } from '../../../../lib/analyticsLinks'
+import { channelAddress } from '../../../../lib/channelRoute'
+import { giveBack, takeEarlySearch } from '../../../../lib/earlySearch'
 import { lookupChannel, lookupLine, readChannelLookup, type ChannelLookup } from '../../../../lib/channelLookup'
 import { sanitizeEmoteImageUrl } from '../../../../lib/emoteAssetUrl'
-import { isPlausibleTwitchLogin } from '../../../../lib/normalizeTwitchLogin'
 import { HubV5Avatar } from './HubV5Avatar'
 import { HubV5Icon } from './HubV5Icon'
 import {
   boxArtAt,
   gameInitials,
-  channelHref,
   channelsByViewers,
   formatHubInt,
-  hubEmoteHref,
-  hubGameHref,
   searchChannels,
   searchEmotes,
   searchGames,
-  typedLogin,
   type HubSearchEmote,
   type HubSearchGame,
 } from './hubV5Model'
 import { useHubV5Search, useHubV5SearchStore } from './hubV5SearchStore'
+import { searchChoice, searchOptions, type SearchListState, type SearchOption } from './hubSearchChoice'
 
 export const IS_MAC = typeof navigator !== 'undefined' && /Mac|iP(hone|ad|od)/.test(navigator.platform || navigator.userAgent)
 /** Q1 (11-02): the field says what it finds; its name keeps the verb. */
@@ -55,17 +53,13 @@ const NO_GAMES: readonly HubSearchGame[] = []
 const NO_EMOTES: readonly HubSearchEmote[] = []
 const PROVIDERS: Record<string, string> = { twitch: 'Twitch', seventv: '7TV', '7tv': '7TV', bttv: 'BTTV', ffz: 'FFZ' }
 
-type Option =
-  | { kind: 'channel'; key: string; href: string; channel: HubLiveChannel }
-  | { kind: 'login'; key: string; href: string; login: string; lookup: ChannelLookup | null }
-  | { kind: 'game'; key: string; href: string; game: HubSearchGame }
-  | { kind: 'emote'; key: string; href: string; emote: HubSearchEmote }
+const HEADINGS: Record<SearchOption['kind'], string> = { channel: 'Live now', login: 'Channels', page: 'Pages', game: 'Games live now', emote: 'Emotes' }
 
-const HEADINGS: Record<Option['kind'], string> = { channel: 'Live now', login: 'Channels', game: 'Games live now', emote: 'Emotes' }
+/** useLayoutEffect, without its warning where the page is prerendered. */
+const usePaintEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
-function loginHref(login: string, lookup: ChannelLookup | null): string {
-  return buildAnalyticsHref({ login, streamId: lookup?.state === 'recorded' ? lookup.stream.streamId : undefined })
-}
+/** A row's element id from its key: the same row keeps its id when the list reorders. */
+const keyId = (key: string) => key.replace(/[^a-z0-9_-]/gi, (c) => `.${c.charCodeAt(0).toString(16)}`)
 
 export function HubV5SearchBox({
   live,
@@ -73,6 +67,7 @@ export function HubV5SearchBox({
   games = NO_GAMES,
   emotes = NO_EMOTES,
   platform,
+  list = 'ready',
 }: {
   live: readonly HubLiveChannel[]
   variant: 'hero' | 'dock'
@@ -82,6 +77,8 @@ export function HubV5SearchBox({
   emotes?: readonly HubSearchEmote[]
   /** The one platform the search covers, named in the field while the page shows others too (F4, 12-12). */
   platform?: string
+  /** Whether the live channels are in: an empty list still loading is not "nothing matches". */
+  list?: SearchListState
 }) {
   const navigate = useNavigate()
   const store = useHubV5SearchStore()
@@ -89,12 +86,19 @@ export function HubV5SearchBox({
   const uid = useId()
   const inputId = `${uid}q`
   const listId = `${uid}sugg`
-  const optionId = (i: number) => `${uid}sg${i}`
+  const optionId = (key: string) => `${uid}sg-${keyId(key)}`
   const inputRef = useRef<HTMLInputElement | null>(null)
   const blurTimer = useRef<number | undefined>(undefined)
+  /** An Enter is waiting for the answer that decides what it opens; typing on, closing or leaving drops it. */
+  const [waiting, setWaiting] = useState(false)
+  /** The one move that Enter may make: a repeated render or a second answer finds it spent. */
+  const turn = useRef(false)
+  /** The last move was by key, so its row may need scrolling to. */
+  const byKey = useRef(false)
   const listRef = useRef<HTMLDivElement | null>(null)
   const [open, setOpen] = useState(false)
-  const [active, setActive] = useState(-1)
+  /** The row the arrows or the pointer moved to; without one the highlight is Enter's own choice. */
+  const [picked, setPicked] = useState<string | null>(null)
   const [found, setFound] = useState<ChannelLookup | null>(null)
 
   const byViewers = useMemo(() => channelsByViewers(live), [live])
@@ -106,7 +110,7 @@ export function HubV5SearchBox({
   // A login no live row matches: once typing pauses, StreamPulse's records for it (kept answers show at once).
   const login = result.openLogin
   useEffect(() => {
-    if (!login || !open) return undefined
+    if (!login || !(open || waiting)) return undefined
     const kept = readChannelLookup(login)
     if (kept) {
       setFound(kept)
@@ -115,27 +119,34 @@ export function HubV5SearchBox({
     let current = true
     const timer = window.setTimeout(() => {
       void lookupChannel(login).then((answer) => { if (current) setFound(answer) })
-    }, LOOKUP_DELAY_MS)
+    }, waiting ? 0 : LOOKUP_DELAY_MS)
     return () => {
       current = false
       window.clearTimeout(timer)
     }
-  }, [login, open])
+  }, [login, open, waiting])
   const lookup = found && found.login === login ? found : null
 
-  const options = useMemo<Option[]>(() => [
-    ...result.channels.map((c): Option => ({ kind: 'channel', key: c.login, href: channelHref(c), channel: c })),
-    ...(login ? [{ kind: 'login', key: `login:${login}`, href: loginHref(login, lookup), login, lookup } satisfies Option] : []),
-    ...gameHits.map((g): Option => ({ kind: 'game', key: `game:${g.name}`, href: hubGameHref(g.name), game: g })),
-    ...emoteHits.map((e): Option => ({ kind: 'emote', key: `emote:${providerKey(e.provider)}:${e.name}`, href: hubEmoteHref(e.name), emote: e })),
-  ], [result, login, lookup, gameHits, emoteHits])
+  const options = useMemo(
+    () => searchOptions({ channels: result.channels, login, lookup, games: gameHits, emotes: emoteHits }),
+    [result, login, lookup, gameHits, emoteHits],
+  )
   const typed = value.trim()
-  const empty = Boolean(typed) && !options.length
-  const expanded = open && (options.length > 0 || empty)
+  const choice = useMemo(() => searchChoice({ value, options, picked, lookup, list }), [value, options, picked, lookup, list])
+  const active = choice.state === 'row' ? options.findIndex((o) => o.key === choice.key) : -1
+  // One short line under the rows: what is still loading, what failed, or that nothing matched.
+  const note = !typed ? null
+    : waiting ? `Finding “${typed}”…`
+    : list === 'loading' && !options.some((o) => o.kind === 'channel') ? 'Loading live channels…'
+    : options.length ? null
+    : login && channelAddress(login) !== 'channel' ? `“${typed}” is also a page name here, so it can’t open as a channel.`
+    : list === 'failed' ? 'Live channels aren’t loading right now. Type a full name to look it up.'
+    : `Nothing live matches “${typed}”.`
+  const expanded = open && (options.length > 0 || note !== null)
 
   const close = useCallback(() => {
     setOpen(false)
-    setActive(-1)
+    setPicked(null)
   }, [])
 
   useEffect(() => () => window.clearTimeout(blurTimer.current), [])
@@ -168,8 +179,10 @@ export function HubV5SearchBox({
   }, [expanded])
   // the list scrolls inside when long: the arrow keys keep their row in sight
   useEffect(() => {
-    if (active >= 0) document.getElementById(`${uid}sg${active}`)?.scrollIntoView?.({ block: 'nearest' })
-  }, [active, uid])
+    if (!picked || !byKey.current) return
+    byKey.current = false
+    document.getElementById(`${uid}sg-${keyId(picked)}`)?.scrollIntoView?.({ block: 'nearest' })
+  }, [picked, uid])
   useEffect(() => {
     const inputs = store.inputs
     inputs[variant] = inputRef.current
@@ -179,7 +192,7 @@ export function HubV5SearchBox({
   }, [store, variant])
 
   /** On the hub a game or an emote acts in place (the game filter, the map); the text clears so the list goes. */
-  const actOn = (option: Option): boolean => {
+  const actOn = (option: SearchOption): boolean => {
     const act = option.kind === 'game' ? store.actions.game : option.kind === 'emote' ? store.actions.emote : null
     if (!act) return false
     close()
@@ -189,52 +202,99 @@ export function HubV5SearchBox({
     return true
   }
 
-  /** The highlighted row, else the exact live channel, else the typed login's page, else (text no login can be, "Just Chatting") the first game. */
-  const go = (): boolean => {
-    const t = typedLogin(value)
-    const exact = t ? byViewers.find((c) => c.login === t) : undefined
-    const firstGame = !exact && !(t && isPlausibleTwitchLogin(t)) ? options.find((o) => o.kind === 'game') : undefined
-    const picked = open && active >= 0 ? options[active] : firstGame
-    if (picked && actOn(picked)) return true
-    const href = picked
-      ? picked.href
-      : exact
-        ? channelHref(exact)
-        : t && isPlausibleTwitchLogin(t)
-          ? loginHref(t, lookup)
-          : null
-    if (!href) return false
+  const cancel = useCallback(() => {
+    turn.current = false
+    setWaiting(false)
+  }, [])
+  /** Opens a row, once: the wait it may have come from is over first. */
+  const activate = (option: SearchOption) => {
+    cancel()
+    if (actOn(option)) return
     close()
-    navigate(href)
+    navigate(option.href)
+  }
+
+  /** Enter: the highlighted row. With none yet because an answer is still on its way, that answer decides. */
+  const go = (): boolean => {
+    if (choice.state === 'row') {
+      const option = options.find((o) => o.key === choice.key)
+      if (option) activate(option)
+      return true
+    }
+    setOpen(true)
+    if (choice.state === 'none') return false
+    turn.current = true
+    setWaiting(true)
     return true
   }
 
+  // An Enter that had to wait goes when its answer is in, unless the reader typed on, closed the box or left it.
+  useEffect(() => {
+    if (!waiting || !turn.current || choice.state === 'wait') return
+    if (choice.state === 'row') {
+      const option = options.find((o) => o.key === choice.key)
+      if (option) activate(option)
+    } else cancel()
+  })
+  const { pathname } = useLocation()
+  const shownPath = useRef(pathname)
+  useEffect(() => {
+    if (shownPath.current === pathname) return
+    shownPath.current = pathname
+    cancel()
+  }, [pathname, cancel])
+
+  // The box that replaces the prerendered one takes over what was typed there: the words, the cursor and an Enter.
+  usePaintEffect(() => {
+    const input = inputRef.current
+    const early = variant === 'hero' && input ? takeEarlySearch() : null
+    if (!early || !input) return
+    // Focus returns only if the reader left it here and has put it nowhere else since.
+    giveBack(input, early)
+    store.set({ value: early.value })
+    if (early.submitted) {
+      turn.current = true
+      setOpen(true)
+      setWaiting(true)
+    }
+  }, [store, variant])
+
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    // Enter and the arrows belong to the input method while it is putting a word together.
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
+      cancel()
       if (!open) setOpen(true)
       if (!options.length) return
       const step = event.key === 'ArrowDown' ? 1 : -1
-      setActive((i) => ((open ? i : -1) + step + options.length) % options.length)
+      const from = open ? active : -1
+      byKey.current = true
+      setPicked(options[from < 0 && step < 0 ? options.length - 1 : (from + step + options.length) % options.length]!.key)
       return
     }
     if (event.key === 'Enter') {
-      if (go()) event.preventDefault()
+      event.preventDefault()
+      go()
       return
     }
     if (event.key === 'Escape') {
+      cancel()
       if (expanded) {
         event.preventDefault()
         close()
       } else if (value) {
         store.set({ value: '' })
       } else {
-        inputRef.current?.blur()
+        // On a narrow page the field closes, so focus goes back to the button that opened it. Elsewhere it stays put.
+        const opener = inputRef.current?.closest('.hv5-dock')?.parentElement?.querySelector<HTMLElement>('.hv5-dock-btn')
+        if (opener && !opener.hidden && opener.offsetParent) opener.focus()
       }
     }
   }
 
-  const onPick = (option: Option) => (event: ReactMouseEvent<HTMLAnchorElement>) => {
+  const onPick = (option: SearchOption) => (event: ReactMouseEvent<HTMLAnchorElement>) => {
+    cancel()
     if (actOn(option)) {
       event.preventDefault()
       return
@@ -243,32 +303,50 @@ export function HubV5SearchBox({
   }
 
   return (
-    <div className={variant === 'hero' ? 'hv5-search' : 'hv5-search hv5-search--dock'} role="search">
+    // A real form, so the prerendered box searches (on the Hub) before any script has run.
+    <form
+      className={variant === 'hero' ? 'hv5-search' : 'hv5-search hv5-search--dock'}
+      role="search"
+      action="/analytics"
+      method="get"
+      data-search={variant}
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (!go()) inputRef.current?.focus()
+      }}
+      onBlur={(event) => {
+        // Leaving the box drops an Enter still waiting; a hidden window (another tab) does not count as leaving.
+        if (event.currentTarget.contains(event.relatedTarget as Node | null)) return
+        if (document.activeElement !== event.target) cancel()
+      }}
+    >
       <label className="hv5-field" htmlFor={inputId}>
         <HubV5Icon name="search" />
         <input
           ref={inputRef}
           id={inputId}
+          name="q"
           type="search"
           role="combobox"
           aria-expanded={expanded}
           aria-controls={listId}
           aria-autocomplete="list"
-          aria-activedescendant={expanded && active >= 0 ? optionId(active) : undefined}
+          aria-activedescendant={expanded && active >= 0 ? optionId(options[active]!.key) : undefined}
           aria-label={platform ? `Search ${platform} names or games` : HUB_SEARCH_LABEL}
           placeholder={platform ? `${platform} names or games` : HUB_SEARCH_PLACEHOLDER}
           spellCheck={false}
           autoComplete="off"
           value={value}
           onChange={(event) => {
+            cancel()
             store.set({ value: event.target.value })
             setOpen(true)
-            setActive(-1)
+            setPicked(null)
           }}
           onFocus={() => {
             window.clearTimeout(blurTimer.current)
             setOpen(true)
-            setActive(-1)
+            setPicked(null)
           }}
           onBlur={() => {
             window.clearTimeout(blurTimer.current)
@@ -278,21 +356,19 @@ export function HubV5SearchBox({
         />
         <span className="hv5-kbd" aria-hidden="true">{IS_MAC ? '⌘K' : 'Ctrl K'}</span>
         {variant === 'hero' ? (
-          <button
-            className="hv5-hero-go"
-            type="button"
-            onClick={(event) => {
-              event.preventDefault()
-              if (go()) return
-              inputRef.current?.focus()
-              setOpen(true)
-            }}
-          >
-            Search
-          </button>
+          <button className="hv5-hero-go" type="submit">Search</button>
         ) : null}
       </label>
-      <div ref={listRef} className="hv5-sugg" id={listId} role="listbox" aria-label="Search suggestions" hidden={!expanded}>
+      <div
+        ref={listRef}
+        className="hv5-sugg"
+        id={listId}
+        role="listbox"
+        aria-label="Search suggestions"
+        hidden={!expanded}
+        // The press keeps the cursor in the field, so a slow click still finds the list open.
+        onMouseDown={(event) => event.preventDefault()}
+      >
         {options.map((option, i) => {
           // a heading over each group: live channels (or the busiest, before typing), the looked-up login, games, emotes
           const prev = options[i - 1]
@@ -301,7 +377,7 @@ export function HubV5SearchBox({
             <Fragment key={option.key}>
               {group ? <div className="hv5-sg-h" aria-hidden="true">{group}</div> : null}
               <Link
-                id={optionId(i)}
+                id={optionId(option.key)}
                 role="option"
                 aria-selected={i === active}
                 // under live rows the login's row sits below a rule, as "Open analytics for" always has
@@ -311,19 +387,30 @@ export function HubV5SearchBox({
                 to={option.href}
                 tabIndex={-1}
                 onClick={onPick(option)}
+                onPointerMove={(event: ReactPointerEvent) => {
+                  // One highlight: moving the pointer onto a row makes it the one Enter opens.
+                  if (event.pointerType !== 'mouse' || i === active || (!event.movementX && !event.movementY)) return
+                  cancel()
+                  setPicked(option.key)
+                }}
               >
                 <OptionBody option={option} />
+                {i === active ? <kbd className="hv5-sg-go" aria-hidden="true">Enter</kbd> : null}
               </Link>
             </Fragment>
           )
         })}
-        {empty ? <div className="hv5-sg-none">Nothing live matches “{typed}”.</div> : null}
+        {note ? <div className="hv5-sg-none" aria-hidden="true">{note}</div> : null}
       </div>
-    </div>
+      <span className="hv5-sg-status" role="status">{expanded ? note : null}</span>
+    </form>
   )
 }
 
-function OptionBody({ option }: { option: Option }) {
+/** "@harbor_light" beside a display name that is not the same word in other capitals. */
+const handle = (login: string, name: string | undefined) => (name && name.toLowerCase() !== login ? `@${login}` : null)
+
+function OptionBody({ option }: { option: SearchOption }) {
   if (option.kind === 'channel') {
     const c = option.channel
     return (
@@ -331,7 +418,7 @@ function OptionBody({ option }: { option: Option }) {
         <HubV5Avatar login={c.login} name={c.displayName} src={c.profileImageUrl} size={32} />
         <span className="hv5-sg-tx">
           <span className="hv5-sg-nm">{c.displayName || c.login}</span>
-          <span className="hv5-sg-c">{c.category || 'No category'}</span>
+          <span className="hv5-sg-c">{[handle(c.login, c.displayName), c.category || 'No category'].filter(Boolean).join(' · ')}</span>
         </span>
         <span className="hv5-sg-v">{c.viewers != null ? `${formatHubInt(c.viewers)} viewers` : ''}</span>
       </>
@@ -346,7 +433,7 @@ function OptionBody({ option }: { option: Option }) {
           <HubV5Avatar login={login} name={lookup.profile?.displayName} src={lookup.profile?.avatar} size={32} />
           <span className="hv5-sg-tx">
             <span className="hv5-sg-nm">{lookup.profile?.displayName || login}</span>
-            <span className="hv5-sg-c">{lookupLine(lookup)}</span>
+            <span className="hv5-sg-c">{[handle(login, lookup.profile?.displayName), lookupLine(lookup)].filter(Boolean).join(' · ')}</span>
           </span>
         </>
       )
@@ -355,7 +442,15 @@ function OptionBody({ option }: { option: Option }) {
       <>
         <HubV5Icon name="search" />
         <span>Open analytics for <b>{login}</b></span>
-        <span className="hv5-sg-k">{lookup ? lookupLine(lookup) : 'Enter'}</span>
+        <span className="hv5-sg-k">{lookup ? lookupLine(lookup) : 'Checking…'}</span>
+      </>
+    )
+  }
+  if (option.kind === 'page') {
+    return (
+      <>
+        <HubV5Icon name="search" />
+        <span>Open the <b>{option.label}</b> page</span>
       </>
     )
   }

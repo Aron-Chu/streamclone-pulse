@@ -6,7 +6,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { HubActivityPoint, HubBucketEmote } from '../src/lib/publicHub'
 import {
-  HubV5EmoteTrending, TREND_FOOT, TREND_NO_COOLING, TREND_NO_COUNTS, TREND_NO_HOUR, TREND_NO_RISING, TREND_UNAVAILABLE,
+  HubV5EmoteTrending, TREND_NO_COOLING, TREND_NO_COUNTS, TREND_NO_HOUR, TREND_NO_RISING, TREND_UNAVAILABLE,
   trendCaption, trendNoCoolingAsOf, trendNoRisingAsOf,
 } from '../src/ui/components/hub/v5/HubV5EmoteTrending'
 import { PACE_HEAT_MIN_USES, emoteMapData } from '../src/ui/components/hub/v5/hubV5EmoteMapModel'
@@ -223,11 +223,11 @@ describe('emoteTrends', () => {
 
 describe('trendCaption', () => {
   it('says "Last hour" only while the hour ends about now; otherwise when it ends, and never "now"', () => {
-    expect(trendCaption('24 h', null, false)).toBe('Last hour against each emote’s own 24 h pace')
-    expect(trendCaption(null, null, false)).toBe('Last hour against each emote’s own pace')
-    expect(trendCaption('24 h', '9:54 AM', false)).toBe('Hour ending 9:54 AM against each emote’s own 24 h pace')
-    expect(trendCaption('24 h', 'yesterday, 11:30 PM', true)).toBe('Saved copy · hour ending yesterday, 11:30 PM against each emote’s own 24 h pace')
-    expect(trendCaption('35 min', null, false, '24-hour history is behind right now')).toBe('24-hour history is behind right now · Last hour against each emote’s own 35 min pace')
+    expect(trendCaption('24 h', null, false)).toBe('Last hour compared with each emote’s 24 h average')
+    expect(trendCaption(null, null, false)).toBe('Last hour compared with each emote’s average')
+    expect(trendCaption('24 h', '9:54 AM', false)).toBe('Hour ending 9:54 AM compared with each emote’s 24 h average')
+    expect(trendCaption('24 h', 'yesterday, 11:30 PM', true)).toBe('Saved copy · hour ending yesterday, 11:30 PM compared with each emote’s 24 h average')
+    expect(trendCaption('35 min', null, false, '24-hour history is behind right now')).toBe('24-hour history is behind right now · Last hour compared with each emote’s 35 min average')
     for (const line of [trendCaption('24 h', '9:54 AM', false), trendCaption('24 h', '9:54 AM', true), trendNoRisingAsOf('9:54 AM'), trendNoCoolingAsOf('9:54 AM')]) {
       expect(line).not.toMatch(/\bnow\b/i)
     }
@@ -245,7 +245,7 @@ describe('HubV5EmoteTrending', () => {
       { name: 'DownHard', before: 20, hour: 5 },
     ])} />)
     expect(within(panel()).getByRole('heading', { level: 2, name: 'Trending' })).toBeTruthy()
-    expect(panel().querySelector('.hv5-meta')!.textContent).toBe('Last hour against each emote’s own 4 h pace')
+    expect(panel().querySelector('.hv5-meta')!.textContent).toBe('Last hour compared with each emote’s 4 h average')
     const rising = within(panel()).getByRole('list', { name: 'Rising' })
     const cooling = within(panel()).getByRole('list', { name: 'Cooling' })
     // The accessible name is the hidden sentence: the visible parts are aria-hidden (WCAG 2.5.3).
@@ -275,9 +275,6 @@ describe('HubV5EmoteTrending', () => {
     expect(spark.querySelector('svg path')!.getAttribute('d')).toMatch(/^M0\.0,[\d.]+(L[\d.]+,[\d.]+){23}$/)
     expect(spark.querySelector('svg circle')!.getAttribute('cx')).toBe('64')
     expect(spark.nextElementSibling).toBe(up.querySelector('.hv5-tr-fig'))
-    // what the figures are, under the lists
-    expect(panel().querySelector('.hv5-tr-foot')!.textContent).toBe(TREND_FOOT)
-    expect(TREND_FOOT).toMatch(/lower bounds/)
     // a pick names the emote exactly: its id as the map has it, with its name for the map's box
     const id = up.getAttribute('data-trend-id')!
     expect(id).toBe(`twitch|${PIC}|Up2x`)
@@ -321,17 +318,17 @@ describe('HubV5EmoteTrending', () => {
     const clock = hubSavedClock(T1, later)
     const view = render(<HubV5EmoteTrending nowMs={later} onPick={() => {}} data={d} />)
     const caption = () => panel().querySelector('[data-trend-caption]')!.textContent
-    expect(caption()).toBe(`Hour ending ${clock} against each emote’s own 4 h pace`)
+    expect(caption()).toBe(`Hour ending ${clock} compared with each emote’s 4 h average`)
     expect(screen.getByText(trendNoRisingAsOf(clock))).toBeTruthy()
     expect(screen.getByText(trendNoCoolingAsOf(clock))).toBeTruthy()
     expect(panel().textContent).not.toMatch(/\bnow\b/i)
     // a saved copy says so even when it was saved a minute ago
     view.rerender(<HubV5EmoteTrending nowMs={NOW} saved onPick={() => {}} data={d} />)
-    expect(caption()).toBe(`Saved copy · hour ending ${hubSavedClock(T1, NOW)} against each emote’s own 4 h pace`)
+    expect(caption()).toBe(`Saved copy · hour ending ${hubSavedClock(T1, NOW)} compared with each emote’s 4 h average`)
     expect(panel().textContent).not.toMatch(/\bnow\b/i)
     // the hub's own words while its longer history is behind
     view.rerender(<HubV5EmoteTrending nowMs={NOW} historyBehind="24-hour history is behind right now" onPick={() => {}} data={d} />)
-    expect(caption()).toBe('24-hour history is behind right now · Last hour against each emote’s own 4 h pace')
+    expect(caption()).toBe('24-hour history is behind right now · Last hour compared with each emote’s 4 h average')
   })
 
   it('says so when nothing is rising or cooling', () => {
@@ -339,7 +336,6 @@ describe('HubV5EmoteTrending', () => {
     expect(screen.getByText(TREND_NO_RISING)).toBeTruthy()
     expect(screen.getByText(TREND_NO_COOLING)).toBeTruthy()
     expect(within(panel()).queryByRole('button')).toBeNull()
-    expect(panel().querySelector('.hv5-tr-foot')).toBeNull()
   })
 
   it('says the hour cannot be compared instead of showing rows', () => {
@@ -352,7 +348,7 @@ describe('HubV5EmoteTrending', () => {
     const view = render(<HubV5EmoteTrending nowMs={NOW} onPick={() => {}} data={null} loading />)
     expect(panel().getAttribute('aria-busy')).toBe('true')
     expect(panel().querySelector('.hv5-tr-skel')).toBeTruthy()
-    expect(panel().querySelector('.hv5-meta')!.textContent).toBe('Last hour against each emote’s own pace')
+    expect(panel().querySelector('.hv5-meta')!.textContent).toBe('Last hour compared with each emote’s average')
     view.rerender(<HubV5EmoteTrending nowMs={NOW} onPick={() => {}} data={null} unavailable />)
     expect(screen.getByText(TREND_UNAVAILABLE)).toBeTruthy()
     expect(panel().querySelector('.hv5-tr-skel')).toBeNull()

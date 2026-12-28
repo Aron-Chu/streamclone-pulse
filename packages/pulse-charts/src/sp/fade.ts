@@ -5,9 +5,11 @@
  * and nothing per zoom frame. Reduced motion, or no Web Animations (jsdom),
  * swaps at once. A new gesture cuts a running fade short (stopFade).
  */
-import { prefersReducedMotion } from './selBand.tsx'
 
 export const SP_FADE_MS = 160
+
+export const prefersReducedMotion = (): boolean =>
+  typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
 export interface SpFade {
   old: Element

@@ -15,6 +15,9 @@
  * Picking an hour (or Play the day) cuts the map to it, and the map's tiles
  * glide to their new places. Under that, the two graphs, drawn once in view.
  *
+ * With a fresh dated ranking in the build (scripts/emote-snapshot.mjs), the week's most used emotes come
+ * first, in the served HTML, and the map follows under its own heading.
+ *
  * The map's inputs are derived the way AnalyticsHubV5Page derives them, so a
  * tile reads the same on both pages.
  */
@@ -22,6 +25,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { usePublicHubData } from '../../hooks/usePublicHubData'
 import { getBackendUrl } from '../../lib/apiClient'
+import { DATA_PAGE_LINKS } from '../../lib/dataPageLinks'
 import { hubActivityBehindWords } from '../../lib/hubActivityFallbackLine'
 import { activityBucketMs, summarizeActivity } from '../../lib/hubActivitySummary'
 import { selectHubChartActivityInputs } from '../../lib/hubChartActivityModel'
@@ -35,6 +39,7 @@ import { hubActivityGrid, hubBucketMinutes } from '../../ui/components/hub/hubAc
 import { HubV5EmoteDay } from '../../ui/components/hub/v5/HubV5EmoteDay'
 import { HubV5EmoteGraphs } from '../../ui/components/hub/v5/HubV5EmoteGraphs'
 import { HubV5EmoteMap, type EmoteMapRange } from '../../ui/components/hub/v5/HubV5EmoteMap'
+import { EMOTE_SNAPSHOT, HubV5EmoteRanking, HubV5EmoteRankingLead } from '../../ui/components/hub/v5/HubV5EmoteRanking'
 import { HubV5EmoteProviders } from '../../ui/components/hub/v5/HubV5EmoteProviders'
 import { HubV5EmoteTrending, TREND_HEADING_ID } from '../../ui/components/hub/v5/HubV5EmoteTrending'
 import { emoteMapData, type EmoteField } from '../../ui/components/hub/v5/hubV5EmoteMapModel'
@@ -45,6 +50,8 @@ import '../../ui/components/hub/v5/hub-v5.css'
 import '../../ui/components/hub/v5/hub-v5-emotes-page.css'
 import '../../ui/components/hub/v5/hub-v5-emotes-map.css'
 
+/** The month of saved counts at /emotes, once it is published. */
+const DATED_RANKING = DATA_PAGE_LINKS.find((page) => page.kind === 'emotes')
 const EMPTY_PUBLIC_HUB = normalizePublicHub(null)
 const HUB_WINDOWS = [...HUB_VISIBLE_WINDOWS, ...HUB_URL_ONLY_WINDOWS]
 /** How long a pointer or focus stays on a Trending or graph row before its tile is ringed (the map's own hover waits 90 ms). */
@@ -112,6 +119,10 @@ export default function AnalyticsEmotesPage() {
   const emoteBucketMinutes = data.activity.bucketMinutes ?? chartActivity.bucketMinutes
   const emoteIntervalWindow = HUB_WINDOWS.find((option) => activityBucketMs(option.minutes) === emoteBucketMinutes * 60_000)?.key
   const historyBehind = hubActivityBehindWords(data.activity)
+  // Under the map it affects, not over the page's heading; real faults (an outage, limited coverage) stay on top.
+  const gapNote = !hubSettling && activitySummary.gapCount > 0
+    ? `We missed some minutes here (${activitySummary.gapCount} gap${activitySummary.gapCount === 1 ? '' : 's'}). Chat may still have been active then.`
+    : null
   // Trending reads the aggregates the map reads, from the same points and grid.
   const emoteData = useMemo(() => emoteMapData(chartActivity.points, emoteBucketMinutes), [chartActivity.points, emoteBucketMinutes])
   const avatars = useMemo(() => {
@@ -262,22 +273,34 @@ export default function AnalyticsEmotesPage() {
           retryDisabled={hub.refreshing || hub.hubReadRunning || hub.hubReadPending}
           pending={hub.hubReadPending}
           late={hub.hubReadLate}
+          chartSaysGaps
         />
         <HubBackendSourceBanner />
 
-        <div className="hub-v5 hub-d3 hv5-emp" data-emotes-page="">
+        <div className="hub-v5 hub-d3 hv5-emp" data-emotes-page="" data-ranking={EMOTE_SNAPSHOT ? '' : undefined}>
           <header className="hv5-emp-head">
             <div>
-              <h1>Emotes in the last 24 hours</h1>
+              <h1>Most used Twitch emotes</h1>
+              {EMOTE_SNAPSHOT ? <HubV5EmoteRankingLead snapshot={EMOTE_SNAPSHOT} /> : null}
               {/* P6 (14 Dec): what the page covers, fixed from the first render, so the map under it never moves. No
-                  channel count: it reuses the Hub's scope line, "Coverage varies by channel" (HubV5Hero). */}
-              <p className="hv5-emp-scope">Twitch, 7TV, BTTV and FFZ · coverage varies by channel</p>
+                  channel count. */}
+              {EMOTE_SNAPSHOT ? null : <p className="hv5-emp-scope">Twitch, 7TV, BTTV and FFZ · coverage varies by channel</p>}
               {/* Without scripts the map never fills. React renders a noscript's children only on the server. */}
               <noscript>
                 <p>The emote map loads when JavaScript is available. Coverage and freshness are shown with the data.</p>
               </noscript>
             </div>
           </header>
+
+          {EMOTE_SNAPSHOT ? (
+            <>
+              <HubV5EmoteRanking snapshot={EMOTE_SNAPSHOT} />
+              <div className="hv5-emp-live">
+                <h2>Live: the last 24 hours</h2>
+                <p>Twitch, 7TV, BTTV and FFZ · coverage varies by channel</p>
+              </div>
+            </>
+          ) : null}
 
           <HubV5EmoteMap
             points={chartActivity.points}
@@ -301,6 +324,7 @@ export default function AnalyticsEmotesPage() {
             onProviderChange={setMapProvider}
             reflow
             hourSlot={setHourSlot}
+            gapNote={gapNote}
           />
 
           {/* Beside the map from 1200 px, under it below that. A locked emote opens in the slot, and Trending and
@@ -344,8 +368,9 @@ export default function AnalyticsEmotesPage() {
           </div>
 
           <p className="hv5-emp-foot">
-            Every number covers the live channels StreamPulse tracks, not all of Twitch.{' '}
+            Every number covers the live channels StreamPulse tracks, not all of Twitch. Live counts add up each interval’s ten most used emotes, so real totals are higher.{' '}
             <Link to="/analytics#measured">How this is measured</Link>
+            {DATED_RANKING ? <>{' · '}<a href={DATED_RANKING.path}>Monthly ranking: {DATED_RANKING.period}</a></> : null}
           </p>
         </div>
       </main>

@@ -23,7 +23,7 @@ import { installWheelDebug, noteWheelOutcome } from './chartWheelDebug.ts'
  */
 /** Touch-only screens have no wheel, so the scroll wording would send people looking for one. */
 const TOUCH_ONLY_MQ = '(hover: none) and (pointer: coarse)'
-const TOUCH_HINT ='Tap + or − to zoom · Drag the purple bar to pick a span'
+const TOUCH_HINT ='Tap + or − to zoom · Drag the small graph to pick a span'
 function subscribeTouchOnly(onChange: () => void): () => void {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return () => {}
   const query = window.matchMedia(TOUCH_ONLY_MQ)
@@ -1191,15 +1191,16 @@ export function ChartNavigator({
   const scrollHint = touchOnly
     ? TOUCH_HINT
     : scrollZoomEnabled && armWheel
-      ? 'Click the chart, then scroll to zoom (or hold Ctrl and scroll) · Shift + scroll to pan · Drag the purple bar to pick a span'
+      ? 'Click the chart, then scroll to zoom (or hold Ctrl and scroll) · Shift + scroll to pan · Drag the small graph to pick a span'
       : scrollZoomEnabled
-      ? 'Scroll over the chart to zoom · Shift + scroll to pan · Drag the purple bar to pick a span'
+      ? 'Scroll over the chart to zoom · Shift + scroll to pan · Drag the small graph to pick a span'
       : 'Scroll zoom is off: the wheel scrolls the page · Hold Alt and scroll to zoom · Shift + scroll to pan'
   const hint = <small className="hx-chart-navigator__hint">{scrollHint}</small>
   const selectedButton = selectedOutsideView
     ? <button type="button" onClick={(event) => { event.stopPropagation(); showSelectedBucket() }}><LocateFixed size={isD3 ? 16 : 15} aria-hidden="true" />{selectedLabel}</button>
     : null
-  const scrollToggle = (
+  // no wheel, no switch: a touch screen zooms with + and −
+  const scrollToggle = touchOnly ? null : (
     <button
       ref={scrollToggleRef}
       type="button"
@@ -1408,7 +1409,7 @@ export function ChartNavigator({
         </>
       )}
       <span id={hintId} className="sr-only">
-        Scroll anywhere over the chart, from its labels down to this bar, to zoom around the pointer while Scroll zoom is on. It is on by default, and your choice is remembered in this browser. When it is off, the wheel scrolls the page and Alt plus wheel zooms. At the full range, scrolling down scrolls the page. Shift plus wheel or a horizontal swipe pans a zoomed view. Ctrl or Command plus wheel zooms the page. With the plot focused, plus, minus and zero zoom in, zoom out and reset. Drag the purple track to select a span, drag the window to pan, or use the start and end sliders. Double-click the track, use Reset zoom, or press Escape to restore the full range.
+        Scroll anywhere over the chart, from its labels down to this bar, to zoom around the pointer while Scroll zoom is on. It is on by default, and your choice is remembered in this browser. When it is off, the wheel scrolls the page and Alt plus wheel zooms. At the full range, scrolling down scrolls the page. Shift plus wheel or a horizontal swipe pans a zoomed view. Ctrl or Command plus wheel zooms the page. With the plot focused, plus, minus and zero zoom in, zoom out and reset. Drag the small graph to select a span, drag the window to pan, or use the start and end sliders. Double-click the track, use Reset zoom, or press Escape to restore the full range.
       </span>
     </div>
   )

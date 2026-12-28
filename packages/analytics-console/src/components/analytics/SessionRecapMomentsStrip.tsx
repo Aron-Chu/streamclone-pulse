@@ -24,10 +24,6 @@
  * (SelectedMomentCompactCard `vodRecording`) both read it, so they say the
  * same line.
  *
- * `liveNowLogin` (candidate, 10-30, PIC-4): set by the page only while this
- * stream is the channel's live one; a "Live now" tile with Twitch's own live
- * picture tops the list (LiveNowTile.tsx). Never on a moment card or the bar.
- *
  * Session rail round 3 (reel on; Aron 2026-11-27: "we can combine a and b",
  * then "Go with 1 ★"; board session-rail-round3 `#ab` 1): the cards lead with
  * the moment's chat a minute; every moment in the order it happened
@@ -77,7 +73,6 @@ import {
   useCollapsedList,
 } from '../../utils/momentListDisplay.tsx'
 import {
-  SESSION_PIN_COUNT,
   sessionStripMoments,
   stripHasReactionCoverage,
   stripMomentChat,
@@ -91,7 +86,6 @@ import { useVodFrame } from '../../utils/vodFrames.ts'
 import { useEdgeFade } from '../../hooks/useSessionColumnFill.ts'
 import { sessionCanPlay } from '../../utils/sessionState.ts'
 import { gameArtCandidates, isKnownGenericTwitchArtwork } from './GamesPlayedStrip.tsx'
-import { LiveNowTile } from './LiveNowTile.tsx'
 import { MomentReelCard, REEL_CLIP_WINDOW_SECONDS, REEL_SIZE, reelNote, type MomentBurst } from './MomentReel.tsx'
 import { loadMomentClips, matchNearbyClip, momentClipRange, wantMomentClips, type MomentClip } from '../../moment-previews.ts'
 import { MomentOrderList } from './MomentOrderList.tsx'
@@ -112,7 +106,7 @@ const DETAIL_CLOSE_MS = 210
 /** The biggest emote burst is tagged on the first moment (in rank order) this close to it. */
 const BURST_MATCH_SECONDS = 300
 
-function matchMomentIndex(offsets: number[], selected: number | null | undefined): number {
+function matchMomentIndex(offsets: number[], selected: number | null | undefined, sameMinute: boolean): number {
   if (selected == null || !Number.isFinite(selected) || offsets.length === 0) return -1
   const exact = offsets.indexOf(selected)
   if (exact >= 0) return exact
@@ -125,7 +119,8 @@ function matchMomentIndex(offsets: number[], selected: number | null | undefined
       bestDelta = delta
     }
   })
-  return bestDelta <= LOCK_MATCH_SECONDS ? best : -1
+  // v2 opens the exact minute, and its card says when that minute holds no moment: the rail must agree
+  return (sameMinute ? bestDelta < 60 : bestDelta <= LOCK_MATCH_SECONDS) ? best : -1
 }
 
 function prefersReducedMotion(): boolean {
@@ -160,8 +155,6 @@ export function SessionRecapMomentsStrip({
   onPlayOffset,
   reel = false,
   streamEdges,
-  liveNowLogin,
-  liveNowMinuteMs,
   order,
   layoutV2 = false,
 }: {
@@ -198,10 +191,6 @@ export function SessionRecapMomentsStrip({
   reel?: boolean
   /** The session's stream edges (sessionStreamEdges): hello / goodbye spam ranks last. */
   streamEdges?: StreamEdges
-  /** The channel's Twitch login while this stream is live: shows the "Live now" tile (candidate, 10-30, PIC-4). */
-  liveNowLogin?: string | null
-  /** The newest measured minute (ms): the tile hides once it is over 10 minutes old (LiveNowTile.tsx). */
-  liveNowMinuteMs?: number | null
   /** The strip's order (sessionStripMoments); pass the chart pins the same. 'rank' (shipped) when omitted. */
   order?: StripMomentOrder
   /**
@@ -271,8 +260,8 @@ export function SessionRecapMomentsStrip({
   }, [recap.streamId])
 
   const parentLockIndex = useMemo(
-    () => matchMomentIndex(offsets, selectedOffsetSeconds),
-    [offsets, selectedOffsetSeconds],
+    () => matchMomentIndex(offsets, selectedOffsetSeconds, layoutV2),
+    [layoutV2, offsets, selectedOffsetSeconds],
   )
   const lockedIndex = localLock
     ? (localLock.offset == null ? -1 : offsets.indexOf(localLock.offset))
@@ -536,13 +525,7 @@ export function SessionRecapMomentsStrip({
       recording: pageRecording,
       clipCards: reelPictures.filter((picture) => picture === 'clip').length,
       cards: reelRows.length,
-    })
-    : null
-  // The session layout v2 (order 'chat'): the cards say what ranks them, and that the pins follow (page.html ★).
-  // Busiest among the recap's moments, not of every minute: the recap picks its moments by reaction, so a busier
-  // minute it left out can exist (data audit C1, 11 Dec).
-  const orderLine = order === 'chat' && reelRows.length > 0
-    ? `Showing ${reelRows.length} of ${rows.length} by chat messages per minute, with opening and closing moments last. Chart pins ${Math.min(rows.length, SESSION_PIN_COUNT) > 1 ? `1–${Math.min(rows.length, SESSION_PIN_COUNT)}` : '1'} follow this order.`
+    }) ?? (!layoutV2 && !heroFrame.loading && !clipsLoading ? 'No preview frames while live.' : null) // null: loading, or live
     : null
   const footerLabel = listExpanded
     ? 'Show fewer moments'
@@ -562,7 +545,7 @@ export function SessionRecapMomentsStrip({
       </div>
       <p className="ssr-vh">{order === 'chat'
         ? 'Ranked by chat messages per minute, with opening and closing moments last. Select one to watch it.'
-        : 'Ranked by how strongly chat reacted, not by clip quality. Select one to watch it.'}</p>
+        : 'Biggest chat reactions first. Select one to watch it.'}</p>
 
       {lockMode === 'strip' && selectedDetail ? (
         <div className="ssr-pinned" data-moment-review-pinned>
@@ -571,7 +554,6 @@ export function SessionRecapMomentsStrip({
       ) : null}
 
       <div ref={listFadeRef} className="ssr-list" data-moment-list>
-        {liveNowLogin ? <LiveNowTile login={liveNowLogin} lastMinuteMs={liveNowMinuteMs ?? null} /> : null}
         {reelRows.length > 0 ? (
           <div className="ssr-reel" data-moment-reel>
             {reelCard(reelRows[0]!, 'hero')}
@@ -580,7 +562,6 @@ export function SessionRecapMomentsStrip({
                 {reelRows.slice(1).map((model) => reelCard(model, 'small'))}
               </div>
             ) : null}
-            {orderLine ? <p className="ssr-reel-note ssl-order-note" data-moment-order-note>{orderLine}</p> : null}
             {reelNoteText ? <p className="ssr-reel-note" data-moment-reel-note>{reelNoteText}</p> : null}
           </div>
         ) : null}

@@ -7,8 +7,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { hubLinkState, pageAlternates, pageLocale, localizedPath, readHubCameFrom, splitLocalePath, SITE_LOCALES, TRANSLATED_PATHS } from '../src/lib/siteLocales'
 import { SiteFooter } from '../src/ui/components/SiteFooter'
 import { HubV5CameFrom } from '../src/ui/components/hub/v5/HubV5CameFrom'
-import { findLocalizedPage, LOCALIZED_PAGES } from '../src/lib/localizedPageMetadata'
-import { resolvePageMetadata } from '../src/lib/pageMetadata'
+import { LOCALIZED_PAGES } from '../src/lib/localizedPageMetadata'
+import { registerPageMetadata, resolvePageMetadata } from '../src/lib/pageMetadata'
 import { PageMetadata } from '../src/ui/PageMetadata'
 import { prerenderPublicPage } from '../src/prerender'
 import * as Es from '../src/routes/public/localized/es'
@@ -102,7 +102,6 @@ describe('site languages', () => {
       expect(page.description.length, page.canonicalPath).toBeLessThanOrEqual(160)
     }
     expect(new Set(LOCALIZED_PAGES.map(page => page.title)).size).toBe(LOCALIZED_PAGES.length)
-    expect(findLocalizedPage('/es/help')).toBeUndefined()
     expect(resolvePageMetadata('/es/help')).toMatchObject({ title: 'Page not found — StreamPulse', robots: 'noindex,nofollow' })
   })
 
@@ -196,6 +195,35 @@ describe.each(Object.entries(MODULES))('the %s pages', (locale, pages) => {
     expect(outbound).toBeTruthy()
     expect(outbound!.textContent).not.toBe('Open on Twitch')
     expect(screen.queryByText('Build timestamp link')).toBeNull()
+  })
+
+  it('answer how long a VOD stays up straight after the builder, once', () => {
+    render(<MemoryRouter initialEntries={[`${prefix}/guides/twitch-vod-timestamps`]}><pages.TimestampsGuide /></MemoryRouter>)
+    const answer = document.getElementById('vod-retention')!
+    expect(answer.tagName).toBe('H2')
+    expect(document.getElementById('builder')!.nextElementSibling).toBe(answer)
+    const page = document.querySelector('article')!.textContent!
+    const days = (count: number) => page.match(new RegExp(`(?<!\\d)${count}(?=\\s*(días|dias|日間|天)| para| 天)`, 'g')) ?? []
+    expect(days(7)).toHaveLength(1)
+    expect(page.match(/Turbo/g)).toHaveLength(1)
+    expect(document.querySelector('a[href="https://help.twitch.tv/s/article/video-on-demand"]')).not.toBeNull()
+  })
+
+  it('carry the English guide’s one worked example, with its one count', () => {
+    render(<MemoryRouter initialEntries={[`${prefix}/guides/find-twitch-moments`]}><pages.MomentsGuide /></MemoryRouter>)
+    const example = document.querySelector<HTMLElement>('.moments-guide__example')!
+    expect(within(example).getAllByRole('listitem')).toHaveLength(4)
+    expect(document.querySelector('article')!.textContent!.match(/899/g)).toHaveLength(1)
+    expect(example.textContent).toMatch(/250.*899/)
+    expect(example.querySelector(`a[href="${prefix}/guides/twitch-vod-timestamps"]`)).not.toBeNull()
+  })
+
+  it('link to no draft page', () => {
+    for (const page of TRANSLATED_PATHS) {
+      const html = new DOMParser().parseFromString(prerenderPublicPage(localizedPath(locale as keyof typeof MODULES, page)), 'text/html')
+      const paths = [...html.querySelectorAll('a[href]')].map(link => new URL(link.getAttribute('href')!, 'https://streampulse.stream').pathname)
+      expect(paths.filter(path => /^\/(emotes|stream-times|chat-report)(\/|$)/.test(path))).toEqual([])
+    }
   })
 
   it('render the moments guide with the English guide’s section anchors', () => {
@@ -337,4 +365,13 @@ describe('the Hub note for a visitor from a translated page', () => {
     render(<MemoryRouter initialEntries={['/analytics']}><HubV5CameFrom onDismiss={() => {}} /></MemoryRouter>)
     expect(screen.queryByRole('note')).toBeNull()
   })
+})
+
+it('a page shown before its own code arrives gets its title once it does', () => {
+  // The first script no longer carries translated titles, and /ES is not preloaded.
+  render(<MemoryRouter initialEntries={['/Late-Page']}><PageMetadata /></MemoryRouter>)
+  expect(document.title).toBe('Page not found — StreamPulse')
+  act(() => registerPageMetadata({ title: 'Late title', description: 'Late words', canonicalPath: '/late-page', robots: 'index,follow' }))
+  expect(document.title).toBe('Late title')
+  expect(document.head.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe('https://streampulse.stream/late-page')
 })

@@ -5,6 +5,7 @@ import '../../../ui/tokens.css'
 import '../../../ui/components/landing/landing.css'
 import '../growth-guides.css'
 import './localized.css'
+import '../../../lib/localizedPageMetadata'
 import { buttonClass } from '../../../ui/primitives'
 import { usePublicHubData } from '../../../hooks/usePublicHubData'
 import { HeroBackdrop } from '../../../ui/components/landing/HeroBackdrop'
@@ -23,6 +24,7 @@ import { HELP_PATH } from '../../../lib/externalLinks'
 import { SiteChromeContext } from '../../../lib/siteChrome'
 import { hubLinkState, localizedPath } from '../../../lib/siteLocales'
 import type { HubLiveChannel } from '../../../lib/publicHub'
+import { SpikeFigure } from '../SpikeFigure'
 import { TimestampLinkBuilder } from '../TimestampLinkBuilder'
 import type { LocalizedSiteContent } from './localizedContent'
 
@@ -34,7 +36,7 @@ import type { LocalizedSiteContent } from './localizedContent'
  * chat stats, and the guides' feedback question and streamer list.
  */
 
-const LandingBesideChat = lazy(() => import('../../../ui/components/landing/besideChat/LandingBesideChat').then(module => ({ default: module.LandingBesideChat })))
+const LandingDemoFilm = lazy(() => import('../../../ui/components/landing/LandingDemoFilm').then(module => ({ default: module.LandingDemoFilm })))
 
 const NO_LIVE: readonly HubLiveChannel[] = []
 
@@ -84,7 +86,7 @@ export function LocalizedLanding({ content }: { content: LocalizedSiteContent })
   return (
     <SiteChromeContext.Provider value={content.chrome}>
       <div className="sp-landing">
-        <HeroBackdrop data={data} />
+        <HeroBackdrop data={data} pausedLabel={landing.pausedNote} />
         <SiteHeader
           mainId="landing-main"
           variant="public"
@@ -105,7 +107,7 @@ export function LocalizedLanding({ content }: { content: LocalizedSiteContent })
               </h1>
               <p>{landing.lead}</p>
               <TryChannels live={live} content={content} />
-              <div className="sl-tickwrap" aria-label={landing.tickerLabel}>
+              <div className="sl-tickwrap" role="group" aria-label={landing.tickerLabel}>
                 <EmoteTicker variant="a" label={landing.trendingEmotes} items={emoteItems}
                   pauseLabel={landing.tickerPause(landing.trendingEmotes)} playLabel={landing.tickerPlay(landing.trendingEmotes)} />
                 <EmoteTicker variant="b" label={landing.trendingChannels} items={moverItems}
@@ -129,10 +131,10 @@ export function LocalizedLanding({ content }: { content: LocalizedSiteContent })
             <div className="sl-container">
               <div className="sl-section-head">
                 <h2 id="demo-title">{landing.demoTitle}</h2>
-                <span className="sl-sample-label">{landing.demoSample}</span>
-                <p>{landing.demoText}</p>
               </div>
-              <DeferredDemo fallbackText={landing.demoFallback}><LandingBesideChat /></DeferredDemo>
+              <DeferredDemo fallbackText={landing.demoFallback}><LandingDemoFilm /></DeferredDemo>
+              <p className="sl-demo-note">{landing.demoSample}</p>
+              <p className="sl-demo-note">{landing.demoText}</p>
             </div>
           </section>
           <section className="sl-section" aria-labelledby="about-title">
@@ -140,12 +142,13 @@ export function LocalizedLanding({ content }: { content: LocalizedSiteContent })
               <div className="sl-section-head">
                 <h2 id="about-title">{landing.aboutTitle}</h2>
                 <p>{landing.aboutText}</p>
+                <p>{landing.aboutWays}</p>
               </div>
             </div>
           </section>
           <section className="sl-section" aria-labelledby="guides-title">
             <div className="sl-container">
-              <div className="sl-section-head">
+              <div className="sl-section-head sl-section-head--start">
                 <h2 id="guides-title">{landing.guidesTitle}</h2>
                 <p>{landing.englishNote}</p>
               </div>
@@ -171,19 +174,18 @@ export function LocalizedTimestampsGuide({ content }: { content: LocalizedSiteCo
     <SiteChromeContext.Provider value={content.chrome}>
       <PublicLayout><article className="panel public-document growth-guide">
         <h1>{t.title}</h1>
-        <p>{t.intro}</p>
         <p>{t.builderIntro}</p>
         <TimestampLinkBuilder copy={t.builder} feedback={false} />
+        <h2 id="vod-retention">{t.retentionTitle}</h2>
+        {t.retention.map(text => <p key={text}>{text}</p>)}
+        <p>{t.retentionSource}<a href={TWITCH_VOD_GUIDE} target="_blank" rel="noopener noreferrer">{t.twitchVodGuide}</a></p>
+        <h2>{t.howTitle}</h2>
+        <p>{t.how}</p>
         <p>{t.shareTip}</p>
         <h2>{t.whichTimeTitle}</h2>
         {t.whichTime.map(text => <p key={text}>{text}</p>)}
-        <h2>{t.whyTitle}</h2>
-        <p>{t.whyIntro}</p>
-        <ul>{t.retention.map(text => <li key={text}>{text}</li>)}</ul>
-        <p>{t.whyOutro}<a href={TWITCH_VOD_GUIDE} target="_blank" rel="noopener noreferrer">{t.twitchVodGuide}</a></p>
         <h2>{t.checkTitle}</h2>
         <ol>{t.checkSteps.map(text => <li key={text}>{text}</li>)}</ol>
-        <p>{t.backupNote}</p>
         <div className="public-document__actions">
           <InstallCta className="btn btn-primary" />
           <HubLink className="btn btn-secondary">{t.exploreHub}</HubLink>
@@ -202,9 +204,17 @@ export function LocalizedMomentsGuide({ content }: { content: LocalizedSiteConte
   const { moments: m, locale, inEnglish } = content
   return (
     <SiteChromeContext.Provider value={content.chrome}>
-      <PublicLayout><article className="panel public-document growth-guide">
+      <PublicLayout><article className="panel public-document growth-guide moments-guide">
         <h1>{m.title}</h1>
         <p>{m.intro}</p>
+        <div className="moments-guide__example">
+          <div>
+            <h2>{m.example.title}</h2>
+            <ol>{m.example.steps.map((step, index) => <li key={index}>{step}</li>)}</ol>
+            <HubLink className="btn btn-primary">{m.example.findChannel}</HubLink>
+          </div>
+          <SpikeFigure caption={m.example.caption} note={m.example.figureNote} />
+        </div>
         <nav className="public-toc" aria-label={m.tocLabel}>
           <a href="#coverage-first">{m.toc.coverage}</a>
           <a href="#data-details">{m.toc.data}</a>
@@ -219,22 +229,6 @@ export function LocalizedMomentsGuide({ content }: { content: LocalizedSiteConte
           {m.data.items.map(item => <p key={item.term}><strong>{item.term}</strong>{item.text}</p>)}</section>
         <section id="review-moment"><h2>{m.review.title}</h2>
           {m.review.paragraphs.map(text => <p key={text}>{text}</p>)}
-          {m.workedExample ? (
-            <aside className="moments-walkthrough" aria-labelledby="worked-example-title">
-              <h3 id="worked-example-title">{m.workedExample.title}</h3>
-              <p>{m.workedExample.summary}</p>
-              <p className="moments-ui-path" aria-label={m.workedExample.uiPathLabel}>
-                {m.workedExample.uiPath.map((step, i) => (
-                  <Fragment key={step}>
-                    {i > 0 ? <span className="moments-ui-path__sep" aria-hidden="true">→</span> : null}
-                    <span className="moments-ui-path__pill">{step}</span>
-                  </Fragment>
-                ))}
-              </p>
-              <ol>{m.workedExample.steps.map((step, index) => <li key={index}>{step}</li>)}</ol>
-              <p className="moments-walkthrough__note">{m.workedExample.note}</p>
-            </aside>
-          ) : null}
         </section>
         <section id="save-context"><h2>{m.save.title}</h2>
           {m.save.paragraphs.map((text, index) => <p key={index}>{text}</p>)}</section>

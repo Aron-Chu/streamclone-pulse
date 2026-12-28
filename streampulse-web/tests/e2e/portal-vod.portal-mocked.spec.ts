@@ -11,6 +11,7 @@ import {
   PORTAL_STREAM_ID,
   PORTAL_VOD_ID,
 } from './helpers/portalAcceptanceHarness'
+import { switchOn } from './helpers/momentWatchMock'
 
 const OTHER_VOD_ID = '498765432108'
 
@@ -38,10 +39,10 @@ test.describe('portal VOD correctness (mocked)', () => {
 
     await openAnalyticsSession(page)
     await expect.poll(() => harness.counter.count(`/streams/${PORTAL_STREAM_ID}/status`)).toBeGreaterThan(0)
-    await expect(page.getByRole('status').filter({ hasText: 'Past broadcast' })).toBeVisible()
+    await expect(page.getByRole('status').filter({ hasText: 'Past stream' })).toBeVisible()
     // a cache miss is not a reason the viewer can act on: one plain line, no link
     await expect(page.locator('[data-session-vod-line]')).toHaveText('No VOD linked yet.')
-    await expect(page.getByText(/This session is still live\. A timestamped VOD link/i)).toHaveCount(0)
+    await expect(page.getByText(/This (?:session|stream) is still live\. A timestamped VOD link/i)).toHaveCount(0)
     await expect(page.locator('a[href*="/videos/"]')).toHaveCount(0)
     await assertNoUnexpected(harness)
   })
@@ -170,7 +171,7 @@ test.describe('portal VOD correctness (mocked)', () => {
     const moment = page
       .getByRole('region', { name: 'Pulse moments recap' })
       .locator('[data-moment-reel]')
-      .getByRole('button', { name: /^Moment 1, about 0:04:00/ })
+      .getByRole('button', { name: switchOn('VITE_PUBLIC_SESSION_LAYOUT') ? /^Moment 1, 0:04, / : /^Moment 1, about 0:04:00/ })
     await expect(moment).toBeVisible()
     await moment.click()
     const jump = page.getByRole('link', { name: /^Open on Twitch at / }).first()

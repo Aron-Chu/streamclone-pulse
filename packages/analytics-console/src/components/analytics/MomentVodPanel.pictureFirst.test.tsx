@@ -273,10 +273,14 @@ describe('MomentVodPanel pictureFirst (L1)', () => {
   })
 
   it('with no picture, a plain box with the reason, never a black one', async () => {
-    const { container } = render(panel({ frame: null, recording: true }))
+    const { container, rerender } = render(panel({ frame: null, recording: false }))
     await settle()
     expect(container.querySelector('.mpl-pf-pic.on.none')).not.toBeNull()
-    expect(container.querySelector('[data-preview-chip]')?.textContent).toBe(previewMissLine({ recording: true }))
+    expect(container.querySelector('[data-preview-chip]')?.textContent).toBe(previewMissLine({ recording: false }))
+    // while the stream is on there is no picture to expect, so no reason either
+    rerender(panel({ frame: null, recording: true }))
+    expect(container.querySelector('.mpl-pf-pic.on.none')).not.toBeNull()
+    expect(container.querySelector('[data-preview-chip]')).toBeNull()
   })
 
   it('without a VOD time it falls back to the shipped tile and its message', () => {

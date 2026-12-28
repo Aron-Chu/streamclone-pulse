@@ -57,18 +57,6 @@
 .hub-v5 .hw-wire .hw-pause[aria-pressed="true"] { color: var(--sp-text-1); box-shadow: inset 0 0 0 1px var(--sp-line-strong); }
 .hub-v5 .hw-asof { min-width: 0; min-height: 16px; font-size: 12px; line-height: 16px; color: var(--sp-text-3); }
 .hub-v5 .hw-rule { padding: 0 16px 6px; font-size: 12px; line-height: 1.4; color: var(--sp-text-3); }
-.hub-v5 .hw-scale {
-  position: relative;
-  height: 16px;
-  margin: 0 16px 0 56px;
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--sp-text-3);
-  font-variant-numeric: tabular-nums;
-}
-.hub-v5 .hw-scale span { position: absolute; top: 0; }
-.hub-v5 .hw-scale span:nth-child(2) { left: 37.5%; transform: translateX(-50%); }
-.hub-v5 .hw-scale span:nth-child(3) { right: 0; }
 
 /* ---------- the rows ---------- */
 .hub-v5 .hw-list { flex: none; padding: 0 16px; list-style: none; overflow: hidden; }
@@ -95,7 +83,7 @@
 .hub-v5 .hw-wire .hw-rowb:is(:hover, :focus-visible)::before { opacity: 1; }
 .hub-v5 .hw-wire .hw-rowb:focus-visible { outline-offset: -2px; }
 .hub-v5 .hw-rowb > * { position: relative; }
-.hub-v5 .hw-av { grid-row: 1 / span 3; align-self: center; }
+.hub-v5 .hw-av { grid-row: 1 / span 2; align-self: center; }
 .hub-v5 .hw-l1 { display: flex; align-items: baseline; gap: 8px; min-width: 0; line-height: 19px; }
 .hub-v5 .hw-l1 b { flex: 1; min-width: 0; overflow: hidden; color: var(--sp-text-1); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .hub-v5 .hw-when { flex: none; font-size: 12px; color: var(--sp-text-3); font-variant-numeric: tabular-nums; }
@@ -107,13 +95,9 @@
 .hub-v5 .hw-row[data-type="pick"] .hw-x { color: var(--hv5-chat); }
 .hub-v5 .hw-add { flex: none; font-variant-numeric: tabular-nums; }
 .hub-v5 .hw-game { min-width: 0; overflow: hidden; color: var(--sp-text-3); text-overflow: ellipsis; }
-/* a moment with no × after the wire's rows (call 27): its reason, then its rate as Top moments writes it; no ruler */
-.hub-v5 .hw-why { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* a moment with no × after the wire's rows (call 27): its reason, whole, then its rate as Top moments writes it. The game gives way first, as it does on the other rows */
+.hub-v5 .hw-why { flex: none; }
 .hub-v5 .hw-rt { color: var(--sp-text-1); font-weight: 600; font-variant-numeric: tabular-nums; }
-.hub-v5 .hw-ruler { grid-column: 2; position: relative; height: 4px; margin-top: 5px; border-radius: 2px; background: var(--sp-raised); }
-.hub-v5 .hw-ruler::after { content: ""; position: absolute; left: 37.5%; top: -2px; width: 1px; height: 8px; background: var(--sp-line-strong); }
-.hub-v5 .hw-ruler i { display: block; height: 100%; border-radius: 2px; background: var(--hv5-accent); }
-.hub-v5 .hw-row[data-type="pick"] .hw-ruler i { background: var(--hv5-chat); }
 
 /* a row that just arrived: a tint and a full hairline for 8 s, then it settles (static under reduced motion,
    where the page takes it off after the same 8 s) */
@@ -189,7 +173,6 @@
   .hub-v5 .hw-head, .hub-v5 .hw-rule { padding-left: 14px; padding-right: 14px; }
   .hub-v5 .hw-sub { padding-left: 14px; padding-right: 8px; }
   .hub-v5 .hw-list { padding: 0 14px; }
-  .hub-v5 .hw-scale { margin: 0 14px 0 54px; }
   .hub-v5 .hw-foot { padding: 9px 14px 12px; }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -324,7 +307,6 @@
 .hub-v5 .hw-st-v .hv5-gr-sw { background: var(--fc); }
 .hub-v5 .hw-st-c { color: var(--sp-text-3); font: 500 13px/18px var(--sp-font); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .hub-v5 .hw-st-c.hw-st-up { color: var(--hv5-rise); font: 600 14px/18px var(--sp-font); }
-.hub-v5 .hw-strip .hw-st-foot { margin: 10px 0 0; color: var(--sp-text-3); font: 500 12px/16px var(--sp-font); }
 .hub-v5 .hw-st-wait { height: 480px; margin-top: 12px; border-radius: var(--sp-r); background: var(--sp-raised); }
 .hub-v5 .hw-strip .hw-st-q { margin-top: 8px; color: var(--sp-text-3); font-size: 12px; line-height: 16px; }
 .hub-v5 .hw-strip .hw-st-q.hw-st-none { min-height: 351px; }

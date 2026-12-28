@@ -614,7 +614,7 @@ test('loaded search and ordering survive exact-detail Back and refresh', async (
   await page.getByRole('option', { name: 'Category A–Z', exact: true }).click()
   await page.getByLabel('Find loaded moments').fill('xqc')
   await expect(page.locator('.moments-result')).toHaveCount(1)
-  await expect(page.getByText('A detection may be older than the chart range.', { exact: false })).toBeVisible()
+  await expect(page.getByText('The newest chat spikes from live streams.', { exact: false })).toBeVisible()
   await page.locator('.moments-result').getByRole('button', { name: 'Open moment' }).click()
   await expect(page.getByRole('link', { name: /^Open VOD at/ })).toHaveAttribute('href', 'https://www.twitch.tv/videos/123456?t=420s')
   await page.goBack()
@@ -669,6 +669,23 @@ test('selected verified preview stays unloaded until asked, then plays without a
   }
 })
 
+
+test('opening a moment brings its detail onto a 768px screen when nothing else has scrolled the page', async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 960 })
+  await page.goto('/analytics/moments?view=recent')
+  const primary = page.locator('.moments-result').first().locator('.moments-card-primary')
+  await expect(primary).toBeVisible()
+  // The arrival has finished and the page is at its top. A plain click event, so the browser driver scrolls nothing.
+  await page.waitForFunction(() => document.getAnimations().every(animation => animation.playState !== 'running' || animation.effect?.getTiming().iterations === Infinity))
+  expect(await page.evaluate(() => window.scrollY)).toBe(0)
+  await primary.evaluate(element => (element as HTMLElement).click())
+  await expect(page.getByRole('link', { name: /^Open VOD at/ })).toBeVisible()
+  await expect.poll(() => page.locator('.moments-detail-head').evaluate(element => Math.round(element.getBoundingClientRect().bottom - innerHeight))).toBeLessThanOrEqual(0)
+  // The row that opened it stays below the fixed header.
+  const gap = await primary.evaluate(element => element.getBoundingClientRect().top - document.querySelector('.site-header')!.getBoundingClientRect().bottom)
+  expect(gap).toBeGreaterThanOrEqual(0)
+})
+
 for (const width of [390, 768, 1440]) {
   test(`flat workspace fits ${width}px with readable detail`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 960 })
@@ -698,3 +715,23 @@ for (const width of [390, 768, 1440]) {
     await page.screenshot({ path: info.outputPath(`detail-${width}.png`), fullPage: true })
   })
 }
+
+test('Tab in a short window never lands under the header, and forced colours still show the picked view', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 440 })
+  await page.emulateMedia({ forcedColors: 'active' })
+  await page.goto('/analytics/moments?view=recent')
+  await expect(page.locator('.moments-result')).toHaveCount(2)
+  const ring = (name: RegExp) => page.getByRole('tab', { name }).evaluate(element => getComputedStyle(element).outlineStyle)
+  expect([await ring(/^Latest/), await ring(/^Saved/)]).toEqual(['solid', 'none'])
+  const last = page.locator('.moments-result').last().getByRole('button', { name: /^Save / })
+  for (let presses = 0; presses < 60 && !(await last.evaluate(element => element === document.activeElement)); presses++) {
+    await page.keyboard.press('Tab')
+    const hidden = await page.evaluate(() => {
+      const focused = document.activeElement as HTMLElement
+      if (!focused.closest('.moments-result')) return null
+      return focused.getBoundingClientRect().bottom <= document.querySelector('.site-header')!.getBoundingClientRect().bottom ? focused.innerText : null
+    })
+    expect(hidden).toBeNull()
+  }
+  await expect(last).toBeFocused()
+})

@@ -7,7 +7,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { HubActivityPoint, HubBucketEmote } from '../src/lib/publicHub'
-import { EMOTE_STRIP_FOOT, EMOTE_STRIP_FOOT_RISE, HubV5EmoteStrip } from '../src/ui/components/hub/v5/HubV5EmoteStrip'
+import { EMOTE_STRIP_TIP, EMOTE_STRIP_TIP_RISE, HubV5EmoteStrip } from '../src/ui/components/hub/v5/HubV5EmoteStrip'
 import { emoteMapId, emoteVariant } from '../src/ui/components/hub/v5/hubV5EmoteMapModel'
 import { TREND_NEW_LABEL } from '../src/ui/components/hub/v5/hubV5EmoteTrendModel'
 
@@ -53,7 +53,10 @@ describe('Emotes right now', () => {
     const links = within(rows).getAllByRole('link')
     expect(links.map((a) => a.getAttribute('href'))).toEqual([href('Kappa'), href('monkaS'), href('KEKW')])
     expect(links[0]!.textContent).toContain('1. Kappa, Twitch, 60% of counted uses, at least 600 counted uses in the last hour. Opens it on the Emotes page.')
-    expect(screen.getByText(`${EMOTE_STRIP_FOOT} ${EMOTE_STRIP_FOOT_RISE}`)).toBeTruthy()
+    // what the counts leave out sits behind the header's (i), one press away
+    const tip = screen.getByRole('button', { name: 'About these emotes' })
+    fireEvent.click(tip)
+    expect(screen.getByText(`${EMOTE_STRIP_TIP} ${EMOTE_STRIP_TIP_RISE}`)).toBeTruthy()
   })
 
   it('switches to Rising: the emotes most above their own pace, with their extra uses', () => {
@@ -89,7 +92,8 @@ describe('Emotes right now', () => {
     strip(points(MIX, 5))
     expect(screen.queryByRole('button', { name: 'Rising' })).toBeNull()
     expect(screen.getByRole('list', { name: /^Most used, last / })).toBeTruthy()
-    expect(screen.getByText(EMOTE_STRIP_FOOT)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'About these emotes' }))
+    expect(screen.getByText(EMOTE_STRIP_TIP)).toBeTruthy()
   })
 
   it('draws the 2x file, falls back to the 1x file, then to the name’s initials', () => {
@@ -108,5 +112,18 @@ describe('Emotes right now', () => {
     strip([])
     expect(screen.getByText('No emotes counted in this window yet.')).toBeTruthy()
     expect(screen.queryByRole('group', { name: 'Which emotes' })).toBeNull()
+  })
+})
+
+describe('the strip’s heading matches what it counts', () => {
+  it('says right now for the last hour, and not for days with no hour to tell apart', () => {
+    const view = strip(points(MIX))
+    expect(screen.getByRole('heading', { name: 'Emotes right now' })).toBeTruthy()
+    view.unmount()
+    // three-hour intervals over 5 days: the counts are the whole range's
+    const days = points(MIX).map((p, i) => ({ ...p, t: T0 + i * 3 * 60 * 60_000 }))
+    render(<MemoryRouter><HubV5EmoteStrip points={days} bucketMinutes={180} /></MemoryRouter>)
+    expect(screen.getByRole('heading', { name: 'Top emotes' })).toBeTruthy()
+    expect(screen.getByText('Last 5 days · 3 emotes · % of counted uses')).toBeTruthy()
   })
 })

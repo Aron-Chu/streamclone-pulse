@@ -67,7 +67,8 @@ function tail(minutes: ReturnType<typeof minute>[]) {
 }
 
 function LocationProbe() {
-  return <div data-testid="path">{useLocation().pathname}</div>
+  const { pathname, hash } = useLocation()
+  return <><div data-testid="path">{pathname}</div><div data-testid="hash">{hash}</div></>
 }
 
 function renderConsole(route: string) {
@@ -195,6 +196,13 @@ describe('AnalyticsConsole live tail (VOD-1)', () => {
     const liveReads = api.getAnalyticsLive.mock.calls.length
     await act(() => client.invalidateQueries({ queryKey: ['analytics-live', 'xqc'] }))
     expect(api.getAnalyticsLive.mock.calls.length).toBe(liveReads + 1)
+  })
+
+  it.each([['#t=120', '#t=120'], ['?offset=120', '#t=120'], ['', ''], ['#t=soon', '']])('takes a time shared on the channel route (%s) along to the session', async (given, kept) => {
+    api.getAnalyticsLive.mockResolvedValue(liveDetail([minute(3300, 10), minute(3360, 20)]))
+    renderConsole(`/analytics/xqc${given}`)
+    await waitFor(() => expect(screen.getByTestId('path').textContent).toBe('/analytics/xqc/202'))
+    expect(screen.getByTestId('hash').textContent).toBe(kept)
   })
 })
 

@@ -282,7 +282,7 @@ test('a locked emote shows when it’s used in thin rows and where: its games an
   await expect(lock.locator('.hv5-lk-l svg.hv5-dr-svg')).toBeVisible()
   await expect(lock.locator('.hv5-lk-r .hv5-wu-cols')).toContainText('Played in')
   await expect(lock.locator('.hv5-wu-cols')).toContainText('Japanese')
-  await expect(lock.locator('.hv5-wl-loved')).toHaveText('Loved most by Japanese chat: they use it 3.8× as much as chat overall.')
+  await expect(lock.locator('.hv5-wl-loved')).toHaveText('Used most in Japanese chat: 3.8× as much as chat overall.')
   await expect(lock.getByRole('link', { name: 'Open in Moments →' })).toHaveAttribute('href', '/analytics/moments?emote=OMEGALUL')
   // the rows and lists fit their columns: nothing scrolls sideways
   expect(await lock.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
@@ -382,15 +382,15 @@ test('Channels sorts, filters, shows more and marks what is not measured', async
   await expect(rows).toHaveCount(14)
   await expect(channels.getByRole('button', { name: 'Show fewer' })).toBeFocused()
   // Viewers only, and an average under 10 measured minutes: a dash with its reason. Viewers only dashes Chat/min,
-  // Emotes/min, Activity change and vs avg (C1, 29 Nov); vs avg is the seventh column.
+  // Emotes/min, Activity change and vs usual (C1, 29 Nov); vs usual is the seventh column.
   await expect(channels.locator('tr[data-login="channel13"] .hv5-na')).toHaveCount(4)
   await expect(channels.locator('tr[data-login="channel12"] td').nth(6).locator('.hv5-na')).toHaveCount(1)
   await channels.getByRole('button', { name: 'Show fewer' }).click()
   await expect(rows).toHaveCount(10)
 
   const vs = channels.locator('[data-sort="vs"]')
-  // Its name starts with the words it shows, then says what "avg" is.
-  await expect(vs).toHaveAccessibleName('vs avg (the channel’s own average)')
+  // Its name starts with the words it shows, then says what "usual" is.
+  await expect(vs).toHaveAccessibleName('vs usual (the channel’s own average)')
   await vs.click()
   await expect(vs).toBeFocused()
   await expect(channels.locator('th.c-vs')).toHaveAttribute('aria-sort', 'descending')
@@ -475,10 +475,10 @@ test('the chart (i) opens How this is measured with the served-window facts', as
 // chart; 95% or more, nothing; and never an amber "Activity coverage ... buckets" row in the banner.
 async function openHubKeepingBuckets(page: Page, keep: (index: number) => boolean) {
   await page.setViewportSize({ width: 1440, height: 900 })
-  await installHubUxMock(page, { keepActivityBucket: keep })
+  await installHubUxMock(page, { keepActivityBucket: keep, snapshotAgeSeconds: 900 })
   await page.goto('/analytics')
   await expect(page.locator('.figma-global-activity__hub-chart h2')).toHaveText('Activity · last 24 h')
-  await expect(page.getByTestId('hub-data-age')).toBeVisible()
+  await expect(page.getByTestId('hub-data-age')).toHaveText('Updated 15m ago')
 }
 
 test("below 95% of the chart's buckets, one grey line sits directly under the chart and nothing amber says buckets", async ({ page }) => {

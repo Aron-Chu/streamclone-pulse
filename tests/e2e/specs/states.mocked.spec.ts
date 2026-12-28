@@ -516,7 +516,8 @@ test.describe('extension mocked states', () => {
     const settings = extension.page.locator('[data-overlay-settings-panel="true"]')
     await expect(settings).toBeVisible()
     // The window opens over Twitch, on Panel; the panel stays as it was behind it.
-    await settings.evaluate(el => Promise.all(el.getAnimations({ subtree: true }).map(animation => animation.finished)))
+    // An animation the page cancels (its element was drawn again) is over too.
+    await settings.evaluate(el => Promise.allSettled(el.getAnimations({ subtree: true }).map(animation => animation.finished)))
     const settingsShell = extension.page.locator('#streamclone-pulse-root section[aria-label="StreamPulse overlay"]')
     await expect(settingsShell).toBeAttached()
     // No Supporter ad, and so no scripted motion to mask.

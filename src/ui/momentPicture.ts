@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { momentClockDisplay, type LiveHeatPoint } from '@streampulse/pulse-core'
+import { momentClockDisplay, reactionAnalyticalOffset, type LiveHeatPoint } from '@streampulse/pulse-core'
 import { sendBackgroundMessage } from '../content/bridge.ts'
 import { resolveLiveMediaEdge } from '../content/twitch.ts'
+import { extensionEmoteImageUrls } from '../shared/emoteUrl.ts'
 import type { ExtensionGameSegment } from '../shared/messages.ts'
 import { MOMENT_FRAMES_READY_EVENT, type MomentFramesApi, type MomentPictureAt, type MomentPictureView } from '../shared/momentFramesContract.ts'
 import { MOMENT_PICTURES_KEY } from '../shared/storage.ts'
@@ -129,7 +130,7 @@ export function useMomentPicture<T extends HTMLElement>(view: MomentPictureView 
   const ref = useRef<T>(null)
   useSyncExternalStore(subscribeAt, () => atVersion, () => atVersion)
   const at = pictureAt
-  const key = view ? `${view.kind} ${view.from} ${view.to} ${view.peak} ${view.art} ${view.emote} ${view.exact} ${at?.key} ${at?.vodId} ${at?.vodOriginDeltaSeconds}` : ''
+  const key = view ? `${view.kind} ${view.from} ${view.to} ${view.peak} ${view.art} ${view.emote} ${view.exact} ${view.hold} ${at?.key} ${at?.vodId} ${at?.vodOriginDeltaSeconds}` : ''
   useEffect(() => (frames && view && ref.current ? frames.mount(ref.current, view, at) : undefined), [frames, key])
   return ref
 }
@@ -151,6 +152,15 @@ export function gameAtOffset(games: readonly ExtensionGameSegment[] | undefined,
   const last = (games ?? []).every(game => game.offsetSeconds <= segment.offsetSeconds)
   if (!last && offsetSeconds >= segment.offsetSeconds + segment.durationSeconds) return undefined
   return { name: segment.gameName, art: resolveGameArtCandidates(segment.boxArtUrl, segment.categoryId)[0], ...(segment.categoryId ? { categoryId: segment.categoryId } : {}) }
+}
+/** The box art a card with no picture opens on; Just Chatting's says nothing. */
+export function gameCardArt(game: MomentGame | undefined): string | undefined {
+  return game?.name.toLowerCase() === 'just chatting' ? undefined : game?.art
+}
+/** Whether a moment's card has something to open on, so its list's other cards keep the same place. */
+export function hasCardStandIn(point: LiveHeatPoint, games: readonly ExtensionGameSegment[] | undefined, backendUrl: string): boolean {
+  const emote = point.topEmotes?.[0]
+  return Boolean((emote && extensionEmoteImageUrls(emote, backendUrl)[0]) || gameCardArt(gameAtOffset(games, reactionAnalyticalOffset(point))))
 }
 /** The game kept beside a save or a History entry at `offsetSeconds`: its name and category id only. */
 export function keptGameAt(games: readonly ExtensionGameSegment[] | undefined, offsetSeconds: number): KeptGame | undefined {

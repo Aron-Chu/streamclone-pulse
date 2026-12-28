@@ -60,7 +60,7 @@ describe('StreamSidebar collapse breakpoint', () => {
     expect(container.querySelector('[data-live-current-row]')).not.toBeNull()
     rerender(<MemoryRouter><StreamSidebar {...props} showLiveRow={false} /></MemoryRouter>)
     expect(container.querySelector('[data-live-current-row]')).toBeNull()
-    expect(screen.queryByText('Latest indexed session')).toBeNull()
+    expect(screen.queryByText('Latest stream')).toBeNull()
     const current = container.querySelector<HTMLElement>('[aria-current="page"]')!
     expect(current.getAttribute('href')).toBe('/analytics/xqc/205')
     expect(current.className.split(' ')).not.toContain('hidden')

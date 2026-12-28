@@ -104,7 +104,7 @@ describe('MomentReel helpers', () => {
       "Pictures are Twitch's VOD preview frames, one every 4 min 9 s. Move across one to step through them.",
     )
     expect(reelNote({ frame: { ...frame, intervalSec: null }, reason: null, loading: false, hasArt: true })).toMatch(/not the exact second/)
-    expect(reelNote({ frame: null, reason: 'recording', loading: false, hasArt: true })).toBe('No preview frames while live.')
+    expect(reelNote({ frame: null, reason: 'recording', loading: false, hasArt: true })).toBeNull()
     expect(reelNote({ frame: null, reason: 'no_storyboard', loading: false, hasArt: true }))
       .toBe("Preview frames aren't available right now. Pictures are the game's box art.")
     // (fix, 10-30, PIC-3) no cover, no claim about box art: just the reason (it said nothing until 10-30)
@@ -112,11 +112,11 @@ describe('MomentReel helpers', () => {
     // a cover on one card and top emotes on the others (seen on real data, 27 Nov): the line names both
     expect(reelNote({ frame: null, reason: 'no_storyboard', loading: false, hasArt: true, hasEmote: true }))
       .toBe("Preview frames aren't available right now. Pictures are the game's box art or the moment's top emote.")
-    expect(reelNote({ frame: null, reason: 'no_storyboard', loading: false, hasArt: true, hasEmote: true, recording: true })).toBe('No preview frames while live.')
+    expect(reelNote({ frame: null, reason: 'no_storyboard', loading: false, hasArt: true, hasEmote: true, recording: true })).toBeNull()
     // top emotes only, no cover: the line names the emote
     expect(reelNote({ frame: null, reason: 'no_storyboard', loading: false, hasArt: false, hasEmote: true }))
       .toBe("Preview frames aren't available right now. Pictures are the moment's top emote.")
-    expect(reelNote({ frame: null, reason: 'no_storyboard', loading: false, hasArt: false, hasEmote: true, recording: true })).toBe('No preview frames while live.')
+    expect(reelNote({ frame: null, reason: 'no_storyboard', loading: false, hasArt: false, hasEmote: true, recording: true })).toBeNull()
     expect(reelNote({ frame: null, reason: null, loading: true, hasArt: true })).toBeNull()
   })
 
@@ -135,7 +135,7 @@ describe('MomentReel helpers', () => {
 
   it("follows the page's recording flag over the frame answer's reason (fix, 10-30, PIC-3)", () => {
     // every VOD answers no_storyboard today (F6), the live one too
-    expect(reelNote({ frame: null, reason: 'no_storyboard', loading: false, hasArt: true, recording: true })).toBe('No preview frames while live.')
+    expect(reelNote({ frame: null, reason: 'no_storyboard', loading: false, hasArt: true, recording: true })).toBeNull()
     expect(reelNote({ frame: null, reason: 'recording', loading: false, hasArt: true, recording: false }))
       .toBe("Preview frames aren't available right now. Pictures are the game's box art.")
   })
@@ -269,12 +269,13 @@ describe('SessionRecapMomentsStrip reel', () => {
     expect(get).toHaveBeenCalledTimes(1)
   })
 
-  it('a VOD still recording says there are no preview frames while the stream is live', async () => {
+  it.each([[true, null], [false, 'No preview frames while live.']])('a VOD still recording: v2 (%s) says nothing about missing pictures, the default layout does', async (layoutV2, note) => {
     configure(async () => {
       throw Object.assign(new Error('forbidden'), { status: 403 })
     })
-    render(reel({ vodId: VOD, vodAlignSeconds: ALIGN }))
-    await waitFor(() => expect(screen.getByText('No preview frames while live.')).toBeTruthy())
+    render(reel({ vodId: VOD, vodAlignSeconds: ALIGN, layoutV2 }))
+    await waitFor(() => expect(cards().every((c) => c.dataset.momentFrame === 'fallback')).toBe(true))
+    await waitFor(() => expect(document.querySelector('[data-moment-reel-note]')?.textContent ?? null).toBe(note))
   })
 
   it('moving across a picture steps through the tiles either side; leaving puts the moment back', async () => {

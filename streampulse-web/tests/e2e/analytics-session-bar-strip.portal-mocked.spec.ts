@@ -9,6 +9,7 @@ import {
   openAnalyticsSession,
   PORTAL_VOD_ID,
 } from './helpers/portalAcceptanceHarness'
+import { switchOn } from './helpers/momentWatchMock'
 
 // U14 (PORT-PLAN F22, d3-v2 session-original .bkc--below): a bar click opens
 // the selected bar's strip in the page's flow under the chart, never over the
@@ -17,6 +18,7 @@ import {
 // by the title (candidate 10-30, PIC-2). On a computer Twitch's player loads
 // paused once the pick settles (11-21); phones and data saver load it only on
 // Play. Every Twitch request here is intercepted, never live.
+const sessionV2 = switchOn('VITE_PUBLIC_SESSION_LAYOUT')
 const MINUTES = 30
 const PLOT = '[data-bench-plot]'
 const PART = '[data-session-chart-part]'
@@ -160,6 +162,7 @@ test.describe('session bar strip at 1440', () => {
   test.use({ viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: 'reduce' } })
 
   test('on a computer the player loads paused once the pick settles, on one glass stage with the figures', async ({ page }) => {
+    test.skip(sessionV2, 'layout v2 draws its own card: see session-layout-v2')
     const { harness, twitch } = await open(page, { verifiedVod: true })
     await clickMinute(page, '0:04:00')
     const strip = page.locator(STRIP)
@@ -201,6 +204,7 @@ test.describe('session bar strip at 1440', () => {
   })
 
   test('with data saver on: the fallback picture; Play loads the player only on click; Esc clears', async ({ page }) => {
+    test.skip(sessionV2, 'layout v2 draws its own card: see session-layout-v2')
     await dataSaver(page)
     const { harness, twitch } = await open(page, { verifiedVod: true })
     await clickMinute(page, '0:04:00')
@@ -310,7 +314,7 @@ test.describe('session bar strip at 1440', () => {
     const plotTop = await page.locator(PLOT).evaluate((el) => el.getBoundingClientRect().top)
     expect(plotTop).toBeGreaterThanOrEqual((await headerBottom(page)) + 7)
     // the strip's head and figures are on screen
-    const figs = await box(page.locator(`${STRIP} .bkc-figs`))
+    const figs = await box(page.locator(`${STRIP} ${sessionV2 ? '.c2-band' : '.bkc-figs'}`))
     expect(figs.y + figs.height).toBeLessThanOrEqual(900)
     await assertNoUnexpected(harness)
   })
@@ -326,6 +330,7 @@ test.describe('session bar strip at 390', () => {
   })
 
   test('a 128 px thumbnail beside the time, icon-only Play, nothing wider than the screen', async ({ page }) => {
+    test.skip(sessionV2, 'layout v2 draws its own card: see session-layout-v2')
     const { harness, twitch } = await open(page, { verifiedVod: true })
     await clickMinute(page, '0:04:00', 'touch')
     const strip = page.locator(STRIP)

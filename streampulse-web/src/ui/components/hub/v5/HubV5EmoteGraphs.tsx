@@ -1,6 +1,6 @@
 /**
- * The Emotes page's two graphs (mock e-emotes "Big or rising" and "Rank through the day"), under "The day in
- * emotes". Big or rising: the ten biggest emotes this hour, one bar each to its uses this hour, with a mark at
+ * The Emotes page's two graphs (mock e-emotes "Busiest this hour" and "Rank through the day"), under "The day in
+ * emotes". Busiest this hour: the ten biggest emotes this hour, one bar each to its uses this hour, with a mark at
  * what its own pace predicts; past the mark is warm (rising: the extra uses Trending ranks by), short of it
  * pale cool. A long bar is big, a warm end is rising. Rank through the day: the eight most used in the last
  * hour, ranked hour by hour across the window. Both read the map's aggregates (hubV5EmoteGraphsModel), so a
@@ -46,14 +46,18 @@ export interface HubV5EmoteGraphsProps {
 export const GRAPHS_UNAVAILABLE = 'Unavailable right now.'
 export const GRAPHS_NO_COUNTS = 'No emote counts in this window yet.'
 export const BIG_NONE = `No emote has ${PACE_HEAT_MIN_USES} uses this hour yet.`
-export const BIG_NO_PACE = 'Pace needs more than an hour of history: the bars show uses only.'
+export const BIG_NO_PACE = 'The usual hour needs more than an hour of history: the bars show uses only.'
 /** P5 (14 Dec): under the rows, once, when a chip reads "—". */
 export const BIG_SHORT_NOTE = '—: too little history to compare.'
 export const BUMP_SHORT = 'Ranks need more than an hour of history.'
-export const BIG_TITLE = 'Big or rising'
-/** Big or rising's line under its title; "24 h" never splits across lines. */
-export const bigSub = (windowLabel: string | null) =>
-  `Each emote’s uses this hour, against what its own ${windowLabel ? `${windowLabel.replace(/ /g, ' ')} ` : ''}pace predicts`
+/** With too little history to tell the hour apart, the bars are the whole window's uses, and the title says no hour. */
+export const bigTitle = (paceOk: boolean) => (paceOk ? 'Busiest this hour' : 'Busiest emotes')
+/** The line under its title; "24 h" never splits across lines. */
+export const bigSub = (windowLabel: string | null, paceOk: boolean) => {
+  const span = windowLabel?.replace(/ /g, '\u00a0')
+  if (!paceOk) return `Uses in the last ${span}`
+  return `Uses this hour, next to the usual hour${span ? ` (${span} average)` : ''}`
+}
 export const BUMP_TITLE = 'Rank through the day'
 
 /** The entrance runs this long in all (the lines' 600 ms draw, then the line ends). */
@@ -169,7 +173,7 @@ function Pic({ url, size }: { url: string | undefined; size: number }) {
  * readout is as tall as the taller of them (a hint that wraps on a phone) and the plot never moves under the
  * pointer.
  */
-function Readout({ hint, children }: { hint: string; children: ReactNode }) {
+function Readout({ hint, children }: { hint: ReactNode; children: ReactNode }) {
   return (
     <div className="hv5-eg-ro" aria-hidden="true" data-on={children ? '' : undefined}>
       <span className="hv5-eg-ro-hint">{hint}</span>
@@ -193,14 +197,14 @@ function Waiting({ loading, unavailable }: Pick<CardProps, 'loading' | 'unavaila
   return loading ? <div className="hv5-eg-skel" aria-hidden="true" /> : <p className="hv5-eg-none">{unavailable ? GRAPHS_UNAVAILABLE : GRAPHS_NO_COUNTS}</p>
 }
 
-/* ---------- Big or rising ---------- */
+/* ---------- Busiest this hour ---------- */
 
 /** The key over the bars: what the bar, the mark and the two colours mean. */
 function BigKey() {
   return (
     <p className="hv5-eg-key" aria-hidden="true">
       <span><i className="hv5-eg-k-bar" />uses this hour</span>
-      <span><i className="hv5-eg-k-mk" />its own pace</span>
+      <span><i className="hv5-eg-k-mk" />its usual hour</span>
       <span><i className="hv5-eg-k-up" />above it</span>
       <span><i className="hv5-eg-k-dn" />below it</span>
     </p>
@@ -260,14 +264,18 @@ function BigCard({ data, loading, unavailable, hintId, enter, onPick, onHint }: 
     buttons.current.get(next)?.focus()
   }
 
-  const hint = layout && rows.length
-    ? `${rows.length < layout.eligible ? `The ${rows.length} biggest this hour` : `${rows.length} ${rows.length === 1 ? 'emote' : 'emotes'}`} · point at one to find it on the map`
-    : ''
+  // a usually big emote keeps its row when it cools, so the count says both
+  const hint = layout && rows.length ? (
+    <>
+      {rows.length < layout.eligible ? `The ${rows.length} biggest${layout.paceOk ? ', this hour or usually' : ''}` : `${rows.length} ${rows.length === 1 ? 'emote' : 'emotes'}`}{' · '}
+      <span className="hv5-cm-hint-p">point at one to find it on the map</span><span className="hv5-cm-hint-t">tap one to find it on the map</span>
+    </>
+  ) : null
 
   return (
     <div className="hv5-eg-card" data-graph="big">
-      <h2 id={titleId}>{BIG_TITLE}</h2>
-      <p className="hv5-eg-sub">{bigSub(data?.windowLabel ?? null)}</p>
+      <h2 id={titleId}>{bigTitle(data?.paceOk ?? true)}</h2>
+      <p className="hv5-eg-sub">{bigSub(data?.windowLabel ?? null, data?.paceOk ?? true)}</p>
       <div className="hv5-eg-body">
         <Readout hint={hint}>
           {litRow ? (
@@ -279,7 +287,7 @@ function BigCard({ data, loading, unavailable, hintId, enter, onPick, onHint }: 
                   ? `${litRow.usesText} uses`
                   : litRow.a.isNew
                     ? `${litRow.usesText} uses this hour · none before it`
-                    : `${litRow.usesText} uses this hour · its pace ${formatHubInt(Math.round(litRow.pace))}`}
+                    : `${litRow.usesText} uses this hour · usually ${formatHubInt(Math.round(litRow.pace))}`}
               </span>
               {layout?.paceOk ? <span className="hv5-eg-pc" data-dir={litRow.change.dir}>{litRow.change.text}</span> : null}
             </>
@@ -469,7 +477,7 @@ function BumpCard({ data, loading, unavailable, hintId, enter, onPick, onHint }:
       <h2 id={titleId}>{BUMP_TITLE}</h2>
       <p className="hv5-eg-sub">{sub}</p>
       <div className="hv5-eg-body" ref={setBody}>
-        <Readout hint={layout ? 'Point at a line to find its emote on the map' : ''}>
+        <Readout hint={layout ? <><span className="hv5-cm-hint-p">Point at a line to find its emote on the map</span><span className="hv5-cm-hint-t">Tap a line to find its emote on the map</span></> : null}>
           {litLine && layout ? (
             <>
               <Pic url={litLine.a.e.imageUrl} size={20} />

@@ -1,12 +1,12 @@
 /**
  * The Hub's live wire (VITE_PUBLIC_HUB_WIRE, BUILD-PLAN slices 3 and 4; mock f-hub.html): one list of the
- * day's moments (useTopToday) and the channels picking up now (feedUp), newest first, on one ruler from 0 to
- * 8× each channel's own usual. Pure functions; every time and figure is one the hub or the Moments list sent.
+ * day's moments (useTopToday) and the channels picking up now (feedUp), newest first, each with its × of the
+ * channel's own usual. Pure functions; every time and figure is one the hub or the Moments list sent.
  *
  * - Listed from 1.5× (today's rules for both lists). A moment with no × (a stream's first 20 minutes, the
- *   counts disagree, a busiest-minute fill) has no place on a × ruler, so the wire leaves it out; beside the
+ *   counts disagree, a busiest-minute fill) has no place among them, so the wire leaves it out; beside the
  *   graph, when few rows have a ×, such moments fill in after them up to WIRE_FILL_TO (wireOlderRows), each
- *   saying why it has none, with no ruler.
+ *   saying why it has none.
  * - A pick's time is the answer's ("as of"), the end of the 5 minutes it was judged on.
  * - A row is new when the previous poll did not list it. From 3× a new row lands with motion, from 6× a
  *   moment also counts up and shows the 8 s line over the plot. Only a row from the last 15 minutes lands:
@@ -25,8 +25,6 @@ export const WIRE_LIST_MIN = 1.5
 export const WIRE_ANIMATE_MIN = 3
 /** A new moment from 6× also counts up and shows the 8 s line. */
 export const WIRE_BIG_MIN = 6
-/** The ruler's end. */
-export const WIRE_RULER_MAX = 8
 /** Only a row this recent lands as an arrival. */
 export const WIRE_ARRIVE_MS = TOP_KEEP_MS
 /** How long the big line stays over the plot. */
@@ -216,11 +214,6 @@ export function wireNewCount(prev: readonly WireRow[], next: readonly WireRow[])
   return next.reduce((n, r) => n + (had.has(r.id) ? 0 : 1), 0)
 }
 
-/** The ruler's fill, percent of 0 to 8×. */
-export const wireRuler = (x: number) => Math.round(Math.max(0, Math.min(1, x / WIRE_RULER_MAX)) * 1000) / 10
-/** Where 3× sits on the ruler, percent. */
-export const WIRE_RULER_TICK = (WIRE_ANIMATE_MIN / WIRE_RULER_MAX) * 100
-
 /** "6.4×". */
 export const wireX = (x: number) => `${formatLiftRatio(x)}×`
 
@@ -281,8 +274,8 @@ export function wireAria(row: WireRow, nowMs: number): string {
 export const wireBigAria = (row: WireRow, nowMs: number) =>
   `Big moment: ${row.name}, ${formatLiftRatio(row.x)} times its usual ${row.kind}, ${wireWhen(row.at, nowMs)}. Shows it on the graph.`
 
-/** The rule under the head, in the wire's own thresholds. */
-export const WIRE_RULE = `Moments and channels picking up at ${WIRE_LIST_MIN}× a channel’s own usual or more. From ${WIRE_ANIMATE_MIN}× a new one lands on the graph.`
+/** The rule under the head, in the wire's own threshold. A pick is judged on chat, a moment on chat or emotes. */
+export const WIRE_RULE = `Channels getting at least ${WIRE_LIST_MIN}× their usual chat or emotes.`
 
 /** The count-up's value at q (0 to 1): 1× to x, easing out. */
 export const wireCountAt = (x: number, q: number) => 1 + (x - 1) * (1 - (1 - Math.max(0, Math.min(1, q))) ** 3)

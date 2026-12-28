@@ -218,7 +218,7 @@ export function diagnoseStreamQuality(input: {
     return {
       issues,
       message:
-        'Session metadata only (duration, averages). Minute-level viewers, chat, and emotes are not synced yet.',
+        'Stream details only (duration, averages). Minute-level viewers, chat, and emotes are not synced yet.',
       suggestedAction: 'sync_full',
       actionLabel: 'Sync chat & emotes',
     }

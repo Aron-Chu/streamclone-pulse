@@ -13,6 +13,8 @@
  * the top emotes. Flip both together; check-public-pages fails a sitemap line for a noindex page.
  */
 export const EMOTES_PAGE_LISTED = false
+/** Even once listed, a build without a fresh ranking (or with made-up numbers) keeps the page out of search. */
+export function emotesPageListed(snapshot) { return EMOTES_PAGE_LISTED && snapshot !== null && !snapshot.localOnly }
 
 /** The alias as public/_redirects carries it: two adjacent lines. */
 export const EMOTES_ALIAS_RULES = Object.freeze(['/analytics/emotes /analytics 301', '/analytics/emotes/ /analytics 301'])

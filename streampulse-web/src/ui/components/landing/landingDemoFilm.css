@@ -1,0 +1,36 @@
+/* The front page's demo video and its Pause button. #demo .sl-demo-placeholder (landing.css) holds the same room. */
+.sl-film {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  max-width: 1120px;
+  margin-inline: auto;
+}
+.sl-film__video {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border: 1px solid #33333e;
+  border-radius: 1rem;
+  background: #0b0b0f;
+}
+.sl-film__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  border-radius: 999px;
+  background: #0f0f12;
+  color: #f4f4f5;
+  font: 600 13px/1 var(--sc-font);
+  cursor: pointer;
+}
+.sl-film__btn:hover { border-color: rgb(255 255 255 / 0.3); }
+.sl-film__btn:focus-visible { outline: 2px solid #c4b5fd; outline-offset: 2px; }
+@media (max-width: 647px) { .sl-film__video { border-radius: .625rem; } }
+@media (pointer: coarse) { .sl-film__btn { height: 44px; } }

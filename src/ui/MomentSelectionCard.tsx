@@ -4,7 +4,7 @@ import { extensionEmoteImageUrls } from '../shared/emoteUrl.ts'
 import type { ExtensionEmote } from '../shared/messages.ts'
 import type { MomentPictureView } from '../shared/momentFramesContract.ts'
 import { useMomentBookmarks, type BookmarkTarget } from './momentBookmarks.tsx'
-import { useMomentPicture, type MomentGame } from './momentPicture.ts'
+import { gameCardArt, useMomentPicture, type MomentGame } from './momentPicture.ts'
 import { markGameArtLoaded } from './gameArt.ts'
 import { formatCount } from './mostReacted.ts'
 import { PulseEmoteImg } from './PulseEmoteImg.tsx'
@@ -86,7 +86,7 @@ export function MomentSelectionCard({
   const shownNote = note?.key === contentKey ? note : null
   // With no picture of the moment the card opens on the game's box art, or on
   // chat's top emote for Just Chatting (its box art says nothing).
-  const art = game?.name.toLowerCase() === 'just chatting' ? undefined : game?.art
+  const art = gameCardArt(game)
   const emote = topEmotes[0] ? extensionEmoteImageUrls(topEmotes[0], backendUrl)[0] : undefined
   const pictureRef = useMomentPicture<HTMLDivElement>(picture && { ...picture, art, emote })
   const shownKeyRef = useRef(contentKey)
@@ -192,6 +192,7 @@ export function MomentSelectionCard({
                   backendUrl={backendUrl}
                   width={18}
                   height={18}
+                  retryKey={contentKey}
                   style={emoteImgStyle}
                   eager
                   showHoverPreview

@@ -19,6 +19,7 @@ import { HubV5Conveyor, type HubV5ConveyorRefs } from './HubV5Conveyor'
 import type { ConveyorShares, ConveyorSpike } from './hubV5EmoteMapModel'
 import { HubV5Promo } from './HubV5Promo'
 import { HubV5SearchBox } from './HubV5SearchBox'
+import type { SearchListState } from './hubSearchChoice'
 import { channelHref, channelsByViewers, formatHubInt } from './hubV5Model'
 import { useHubV5SearchStore } from './hubV5SearchStore'
 
@@ -32,12 +33,12 @@ function barBottom(): number {
 /**
  * `animated`: the hub's animated top emotes (animatedFlags), so the conveyor asks 7TV for their stills.
  * `foot`: beside the scope line, under the hero's rule (Show my Twitch follows, 11-01). `games` and `emotes`: what the search offers besides channels (3A).
- * `waiting`: the hub's first answer is still on its way, so the Try row and the scope line keep their room and nothing below moves when they land.
+ * `waiting`: the hub's first answer is still on its way, so the Try row keeps its room and nothing below moves when it lands.
  * `spikes` and `shares`: the conveyor's colour and its card (the Mix, 11-22); a click on an emote opens it in Top emotes, locked.
  * `platformSwitch`: the All / Twitch / Kick switch, only while the hub has Kick rows; it sits at the scope line's end
  * (board pick 2C, 8 Dec). The scope line names no count and no "live" (master, 15 Dec), so it needs no stale time (call 4A).
  */
-export function HubV5Hero({ live, poolSize, platformSwitch, points = NO_POINTS, animated, foot, games, emotes, waiting = false, spikes, shares }: { live: readonly HubLiveChannel[]; poolSize: number; platformSwitch?: ReactNode; points?: readonly HubActivityPoint[]; animated?: ReadonlySet<string>; foot?: ReactNode; games?: readonly HubSearchGame[]; emotes?: readonly HubSearchEmote[]; waiting?: boolean; spikes?: ReadonlyMap<string, ConveyorSpike>; shares?: ConveyorShares | null }) {
+export function HubV5Hero({ live, platformSwitch, points = NO_POINTS, animated, foot, games, emotes, list, waiting = false, spikes, shares }: { live: readonly HubLiveChannel[]; platformSwitch?: ReactNode; points?: readonly HubActivityPoint[]; animated?: ReadonlySet<string>; foot?: ReactNode; games?: readonly HubSearchGame[]; emotes?: readonly HubSearchEmote[]; list?: SearchListState; waiting?: boolean; spikes?: ReadonlyMap<string, ConveyorSpike>; shares?: ConveyorShares | null }) {
   const store = useHubV5SearchStore()
   const openEmote = useCallback((name: string) => store.actions.emote?.(name), [store])
   const mastRef = useRef<HTMLElement>(null)
@@ -114,7 +115,7 @@ export function HubV5Hero({ live, poolSize, platformSwitch, points = NO_POINTS, 
       <h1 className="hv5-hero-h" ref={titleRef} tabIndex={-1}>Live Twitch chat stats</h1>
       <p className="hv5-hero-sub">Search tracked channels for messages per minute, top emotes and chat spikes.</p>
       <div className="hv5-hero-field" ref={fieldRef}>
-        <HubV5SearchBox live={live} variant="hero" games={games} emotes={emotes} platform={platformSwitch ? 'Twitch' : undefined} />
+        <HubV5SearchBox live={live} variant="hero" games={games} emotes={emotes} list={list} platform={platformSwitch ? 'Twitch' : undefined} />
       </div>
       {/* What you get, under the search, which stays first (Aron's C1 pick, 10-21; the scene is direction A of the 11-01 board). */}
       <HubV5Promo ref={getRef} />
@@ -141,12 +142,9 @@ export function HubV5Hero({ live, poolSize, platformSwitch, points = NO_POINTS, 
       <div className="hv5-hero-foot" ref={footRef}>
         {platformSwitch ? (
           <div className="hv5-scope-row">
-            <p className="hv5-scope">Coverage varies by channel</p>
             {platformSwitch}
           </div>
-        ) : poolSize > 0 ? <p className="hv5-scope">Coverage varies by channel</p>
-          : waiting ? <p className="hv5-scope" data-wait="" aria-hidden="true">The live channels tracked · not all of Twitch</p>
-            : null}
+        ) : null}
         <nav className="hv5-guide-links" aria-label="Twitch guides">
           <Link to="/guides/find-twitch-moments">Find VOD highlights</Link>
           <Link to="/guides/twitch-vod-timestamps">Create a timestamp link</Link>

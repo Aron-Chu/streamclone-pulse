@@ -197,7 +197,7 @@ describe('AnalyticsConsole stream list in two reads (VOD-4)', () => {
     await act(async () => { answerFull(list([sameDay, ...rows(12)])) })
     await waitFor(() => expect(sidebar().dataset.rows).toBe('13'))
     expect(api.getAnalyticsStream).not.toHaveBeenCalled()
-    await screen.findByText(`Session date ${DAY} outside loaded results`)
+    await screen.findByText(`No stream found for ${DAY}`)
   })
 })
 

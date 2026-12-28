@@ -52,10 +52,9 @@ describe('Top moments today while it waits (U6, 10-28; five rows since H1, 11-19
 })
 
 describe('the hero while the first answer loads', () => {
-  it('keeps the Try row as tall as its chips, and the scope line unseen', () => {
+  it('keeps the Try row as tall as its chips', () => {
     expect(css).toMatch(/\n\.hub-v5 \.hv5-hero-chip \{[^}]*height: 34px;/)
     expect(css).toMatch(/\n\.hv5-hero-try\[data-wait\] \{ min-height: 34px; \}/)
-    expect(css).toMatch(/\n\.hv5-scope\[data-wait\] \{ visibility: hidden; \}/)
   })
 })
 

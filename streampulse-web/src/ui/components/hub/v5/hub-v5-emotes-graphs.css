@@ -1,5 +1,5 @@
 /*
- * The Emotes page's two graphs (mock e-emotes .x-two / .g): "Big or rising" and "Rank through the day".
+ * The Emotes page's two graphs (mock e-emotes .x-two / .g): "Busiest this hour" and "Rank through the day".
  * On the hub's tokens (hub-d3-tokens.css). Provider colours are the map's (--emp-prov-*,
  * hub-v5-emotes-map.css, on .hv5-emp); the fallbacks are the same values for a page without it. Pace colours
  * are the hub's (--hv5-rise, --hv5-cool), as on Trending. No text under 12 px. The page places the section
@@ -86,7 +86,7 @@
 .hv5-eg-tx { fill: var(--sp-text-3); font: 500 12px/16px var(--sp-font); font-variant-numeric: tabular-nums; }
 .hv5-eg-grid { stroke: var(--sp-line); stroke-width: 1; }
 
-/* ---------- Big or rising: one bar per emote, a long bar is big, a warm end is rising ---------- */
+/* ---------- Busiest this hour: one bar per emote, a long bar is big, a warm end is rising ---------- */
 /* the key: what the bar, the mark and the two colours mean */
 .hub-v5 .hv5-eg .hv5-eg-key {
   display: flex;
@@ -151,6 +151,13 @@
   border-radius: 1px;
   background: var(--sp-text-1);
   box-shadow: 0 0 0 1px var(--row-bg);
+}
+/* forced colours drop every fill: the bar, its mark and their keys take the theme's own colours, the two ends keep theirs */
+@media (forced-colors: active) {
+  .hv5-eg-fill i, .hv5-eg-fill .hv5-eg-mk::before, .hub-v5 .hv5-eg .hv5-eg-key i { forced-color-adjust: none; }
+  .hv5-eg-fill .hv5-eg-base, .hv5-eg-key .hv5-eg-k-bar { background: GrayText; }
+  .hv5-eg-fill .hv5-eg-mk::before, .hv5-eg-key .hv5-eg-k-mk { background: CanvasText; box-shadow: none; }
+  .hv5-eg-fill .hv5-eg-dn, .hv5-eg-key .hv5-eg-k-dn { background: var(--hv5-cool, #5a8be8); }
 }
 /* a bar past the scale: a slanted break near its end, its figure says how many */
 .hv5-eg-fill .hv5-eg-cut { top: 1px; left: auto; right: 10px; width: 5px; height: 14px; background: var(--row-bg); transform: skewX(-20deg); }

@@ -82,17 +82,17 @@
    column and the row holds its height. */
 @media (max-width: 1199px) {
   .hub-v5.hv5-emp .hv5-em-skel { flex: none; min-height: 300px; max-height: 460px; aspect-ratio: 2 / 1; }
-  .hv5-emp-wait { height: 336px; }
+  .hv5-emp-wait { height: 384px; }
 }
 @media (max-width: 719px) {
   .hub-v5.hv5-emp .hv5-em-skel { max-height: 400px; aspect-ratio: 10 / 9; }
 }
-@container hv5emo (max-width: 659px) { .hv5-emp-wait { height: 374px; } }
-@container hv5emo (max-width: 599px) { .hv5-emp-wait { height: 451px; } }
-@container hv5emo (max-width: 559px) { .hv5-emp-wait { height: 650px; } }
-@container hv5emo (max-width: 439px) { .hv5-emp-wait { height: 695px; } }
-@container hv5emo (max-width: 359px) { .hv5-emp-wait { height: 721px; } }
-@container hv5emo (max-width: 339px) { .hv5-emp-wait { height: 757px; } }
+@container hv5emo (max-width: 699px) { .hv5-emp-wait { height: 402px; } }
+@container hv5emo (max-width: 599px) { .hv5-emp-wait { height: 458px; } }
+@container hv5emo (max-width: 559px) { .hv5-emp-wait { height: 705px; } }
+@container hv5emo (max-width: 439px) { .hv5-emp-wait { height: 679px; } }
+@container hv5emo (max-width: 359px) { .hv5-emp-wait { height: 696px; } }
+@container hv5emo (max-width: 339px) { .hv5-emp-wait { height: 704px; } }
 @media (min-width: 1200px) { .hv5-emp-wait { display: none; } }
 
 /* ---------- Trending: a card (mock e-emotes .x-side) ---------- */
@@ -199,7 +199,6 @@
 .hv5-tr-pc[data-dir="up"] { color: var(--hv5-rise); }
 .hv5-tr-pc[data-dir="dn"] { color: var(--hv5-cool); }
 .hv5-tr-fig small { font: 400 12px/16px var(--sp-font); font-variant-numeric: tabular-nums; color: var(--sp-text-3); }
-.hub-v5 .hv5-trend .hv5-tr-foot { margin: 12px 0 0; font: 400 12px/16px var(--sp-font); color: var(--sp-text-3); }
 /* a phone: the row tightens and keeps its spark (mock e-emotes); under 360 px the spark steps aside before it crowds the name */
 @media (max-width: 419px) {
   .hub-v5 .hv5-trend { padding: 14px 14px 10px; }
@@ -210,7 +209,7 @@
   .hv5-tr-sp { display: none; }
 }
 /* its place while the hub read runs: about the two lists' height, so little moves when the answer lands */
-.hv5-tr-skel { height: 470px; margin-top: 12px; border-radius: 6px; background: var(--sp-raised); }
+.hv5-tr-skel { height: 616px; margin-top: 12px; border-radius: 6px; background: var(--sp-raised); }
 
 /* ---------- The day in emotes (mock e-emotes .x-sec / .day) ---------- */
 .hv5-day { grid-area: day; margin-top: 32px; }
@@ -335,6 +334,11 @@
   .hv5-day[data-rise="wait"] .hv5-day-stk { animation-play-state: paused; }
   /* the hour bar's fill glides to the next hour */
   .hv5-day-pin-tr i { transition: transform 280ms var(--sp-ease); }
+}
+
+/* forced colours: the hour on the map keeps its mark, which is a shadow otherwise */
+@media (forced-colors: active) {
+  .hub-v5 .hv5-day .hv5-day-b { border-bottom: 1px solid CanvasText; }
 }
 
 /* ---------- the graphs: skipped until they near the screen (mock .x-two.lazy) ---------- */

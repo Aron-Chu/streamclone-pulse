@@ -4,6 +4,7 @@ import type { ExtensionGameSegment } from '../shared/messages.ts'
 import { MomentCardSlot } from './MomentCardSlot.tsx'
 import { isRenderableGameName } from './extensionChartAdapter.ts'
 import { MOMENT_CARD_GAME_LINE_HEIGHT, MOMENT_CARD_HEIGHT } from './momentCardLayout.ts'
+import { hasCardStandIn } from './momentPicture.ts'
 import { prefersReducedMotion } from './motion/useReducedMotion.ts'
 import { usePinnedCardHold } from './pinnedCardExit.ts'
 import { SelectedMomentCard } from './SelectedMomentCard.tsx'
@@ -21,6 +22,8 @@ export interface TopMomentCardProps {
   onClear: () => void
   /** The stream's games, to name the one on screen at the picked moment. */
   games?: readonly ExtensionGameSegment[]
+  /** Every moment the list can pick: when one opens on a picture, they all keep its place. */
+  moments?: readonly LiveHeatPoint[]
 }
 
 /**
@@ -40,7 +43,7 @@ export interface TopMomentCardProps {
  * child, so opening and closing never adds or drops a grid gap the slot does
  * not account for.
  */
-export function TopMomentCard({ id, point, onClear, ...card }: TopMomentCardProps) {
+export function TopMomentCard({ id, point, onClear, moments, ...card }: TopMomentCardProps) {
   const ref = useRef<HTMLDivElement>(null)
   const shown = usePinnedCardHold(point, prefersReducedMotion())
   if (!shown.point) return null
@@ -67,7 +70,7 @@ export function TopMomentCard({ id, point, onClear, ...card }: TopMomentCardProp
         {/* Moments with zero to six top emotes all open to one height. The
             frames script adds a picture top's height to it (data-moment-reserve). */}
         <div data-moment-reserve={games ? 'games' : ''} style={{ minHeight: height }}>
-          <SelectedMomentCard {...card} point={shown.point} onClear={clear} />
+          <SelectedMomentCard {...card} point={shown.point} onClear={clear} holdPicture={moments?.some(moment => hasCardStandIn(moment, card.games, card.backendUrl))} />
         </div>
       </MomentCardSlot>
     </div>

@@ -55,6 +55,17 @@ describe.skipIf(!fresh)('prerendered documents (dist/)', () => {
     expect(root(read('analytics-console-fallback/index.html'))).toBe(root(read('analytics-fallback/index.html')))
   })
 
+  it.skipIf(!fresh || !existsSync(join(dist, 'emotes.html')))('the month\'s emote page names every stylesheet before its first script, in the order it had', () => {
+    const doc = head(read('emotes.html'))
+    const order = [...doc.matchAll(/<(link rel="stylesheet"|script type="module")[^>]*?(?:href|src)="([^"]+)"/g)].map(([, kind, file]) => [kind.startsWith('script') ? 'script' : 'style', file])
+    const styles = order.filter(([kind]) => kind === 'style').map(([, file]) => file)
+    expect(order.findIndex(([kind]) => kind === 'script')).toBe(styles.length)
+    // The other pages keep the build's own order, so this one's shared sheets must still be theirs, first and in place.
+    const shared = [...head(read('help.html')).matchAll(/<link rel="stylesheet"[^>]*href="([^"]+)"/g)].map(([, file]) => file)
+    expect(styles.filter(file => shared.includes(file))).toEqual(shared.filter(file => styles.includes(file)))
+    expect(styles.some(file => file.includes('DataPageRoute'))).toBe(true)
+  })
+
   it('only the analytics documents open the picture hosts, without crossorigin', () => {
     for (const path of ['analytics.html', 'analytics-fallback/index.html', 'analytics-console-fallback/index.html']) {
       const doc = head(read(path))

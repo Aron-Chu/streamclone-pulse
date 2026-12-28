@@ -62,7 +62,7 @@ for (const width of [320, 390]) {
     await expect(trigger).toBeFocused()
   })
 
-  test(`phone search remains reachable after the bar scrolls away at ${width}px`, async ({ page }, testInfo) => {
+  test(`the phone search stays in reach as the page scrolls at ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 844 })
     await installHubUxMock(page)
     await page.goto('/analytics')
@@ -71,8 +71,13 @@ for (const width of [320, 390]) {
     await expect(search).toBeVisible()
     await page.mouse.move(2, 700)
     await page.mouse.wheel(0, 650)
-    await expect.poll(async () => { const box = (await bar.boundingBox())!; return box.y + box.height }).toBeLessThan(0)
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(300)
     await expect(search).toHaveAttribute('data-docked', '')
+    const barBox = (await bar.boundingBox())!
+    // The bar stays at the top. Without the session layout it scrolls away and leaves the search button pinned.
+    const barStays = switchOn('VITE_PUBLIC_SESSION_LAYOUT')
+    if (barStays) expect(Math.abs(barBox.y)).toBeLessThanOrEqual(1)
+    else expect(barBox.y + barBox.height).toBeLessThan(0)
     // The pinned button drops in over 320 ms (site-header-dock-drop). Mid-drop it carries a fractional translate, and
     // Playwright's boundingBox() maps the box through that transform in 32-bit floats, so the 44 px button reads
     // 43.999998 at 320 px. The CSS height is exactly 44: measure the tap target once it has settled.
@@ -80,7 +85,8 @@ for (const width of [320, 390]) {
     const box = await search.boundingBox()
     if (!box) throw new Error('no reachable search action')
     expect(box.y).toBeGreaterThanOrEqual(0)
-    expect(box.y + box.height).toBeLessThanOrEqual(844)
+    // In the bar, never loose over the page.
+    expect(box.y + box.height).toBeLessThanOrEqual(barStays ? barBox.y + barBox.height : 844)
     expect(box.width).toBeGreaterThanOrEqual(44)
     expect(box.height).toBeGreaterThanOrEqual(44)
     const overlaps = await search.evaluate(button => {
@@ -97,7 +103,7 @@ for (const width of [320, 390]) {
     expect(overlaps, 'the search action must not cover another fixed control').toEqual([])
     expect(await search.evaluate(button => { const b = button.getBoundingClientRect(); return button.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)) })).toBe(true)
     await writeFile(testInfo.outputPath('reachable-search-target.json'), JSON.stringify({ width, bar: await bar.boundingBox(), search: box, realTapTarget: true }, null, 2))
-    await page.screenshot({ path: testInfo.outputPath(`floating-search-${width}.png`) })
+    await page.screenshot({ path: testInfo.outputPath(`bar-search-${width}.png`) })
     await search.tap()
     const heroInput = page.locator('.hv5-mast .hv5-field input')
     await expect(heroInput).toBeFocused()

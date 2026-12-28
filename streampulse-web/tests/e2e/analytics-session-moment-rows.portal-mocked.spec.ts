@@ -10,6 +10,7 @@ import {
   installPortalAcceptanceHarness,
   openAnalyticsSession,
 } from './helpers/portalAcceptanceHarness'
+import { switchOn } from './helpers/momentWatchMock'
 
 // U11 (plan §1.8, "U11 Moment rows"): the session page's Moments list is the
 // d3-v2 session-original row list (moment-rows.js), not prod's old #N cards.
@@ -32,7 +33,11 @@ const CARD = '[data-moment-card]'
 const LIST_ROW = `${ROW}:not([data-moment-card]):not([data-moment-order-row])`
 const ORDER_ROW = '[data-moment-order-row]'
 const MORE = '[data-moment-list-more]'
-const CLEAR = 'button[aria-label="Clear selected moment"]'
+// Session layout v2: a moment known to the minute reads "0:10", with no "about", and the pick's button is Unpin.
+const sessionV2 = switchOn('VITE_PUBLIC_SESSION_LAYOUT')
+const CLEAR = `button[aria-label="${sessionV2 ? 'Unpin minute' : 'Clear selected moment'}"]`
+/** A card's or a list row's time, as this layout prints it. */
+const shownAt = (clock: string) => (sessionV2 ? clock.replace(/:00$/, '') : `about ${clock}`)
 const MINUTES = 60
 const OFFSETS = [240, 600, 900, 1200, 1500, 1800, 2100, 2400]
 // The 240 s moment is the best scored, but it is in the stream's first 5 minutes, a hello spike:
@@ -168,7 +173,7 @@ test.describe('session Moments rows (d3-v2) at 1440', () => {
 
     const first = row(page, 1)
     await expect(first.locator('.msc-chips .ssr-rk')).toHaveText('1')
-    await expect(first.locator('[data-moment-card-time]')).toHaveText('about 0:10:00')
+    await expect(first.locator('[data-moment-card-time]')).toHaveText(shownAt('0:10:00'))
     // ★ C1: no reason or game line on any card; the Moments card's words under the picture
     await expect(page.locator(`${CARD} .ssr-why, ${CARD} .ssr-rc-meta`)).toHaveCount(0)
     // Round 3: chat a minute leads; the backend's score is in the title and the label only (F8).
@@ -176,7 +181,7 @@ test.describe('session Moments rows (d3-v2) at 1440', () => {
     await expect(first).toHaveAttribute('title', /^Reaction score 89 in this stream\. Line: chat per minute\./)
     await expect(row(page, 3)).toHaveAttribute('title', /^Reaction score 83 in this stream\./)
     await expect(first).not.toContainText('score')
-    await expect(first).toHaveAccessibleName(/^Moment 1, about 0:10:00, .*120 chat a minute, reaction score 89/)
+    await expect(first).toHaveAccessibleName(new RegExp(`^Moment 1, ${shownAt('0:10:00')}, .*120 chat a minute, reaction score 89`))
     await expect(page.locator(`${CARD} .ssr-rt, ${CARD} svg.ssr-msp`)).toHaveCount(0)
     // No heat ribbon above the cards (Aron 2026-12-05: "top heat bar is unnecessary").
     await expect(page.locator('[data-moment-ribbon], .ssr-rib')).toHaveCount(0)
@@ -217,9 +222,10 @@ test.describe('session Moments rows (d3-v2) at 1440', () => {
     for (const src of srcs) expect(src.startsWith('https://static-cdn.jtvnw.net/ttv-boxart/')).toBe(true)
     // no source chip without a frame or a clip
     await expect(page.locator(`${CARD} .msc-source`)).toHaveCount(0)
-    // The fixture stream is live with no VOD yet: the reel says why there are no frames, plainly,
-    // never "for this stream" (F6 is our lookup) and never the box-art line over emote cards.
-    await expect(page.locator('[data-moment-reel-note]')).toHaveText('No preview frames while live.')
+    // The fixture stream is live with no VOD yet, so there are no frames to miss: v2 says nothing, the default
+    // layout says so plainly. Never "for this stream" (F6 is our lookup), never the box-art line over emote cards.
+    if (sessionV2) await expect(page.locator('[data-moment-reel-note]')).toHaveCount(0)
+    else await expect(page.locator('[data-moment-reel-note]')).toHaveText('No preview frames while live.')
   })
 
   test('the list under the cards holds every moment in the order it happened, the top three filled', async ({ page }) => {
@@ -229,7 +235,7 @@ test.describe('session Moments rows (d3-v2) at 1440', () => {
     // 0:04:00, the hello spike, ranks last but happened first
     expect(ranks).toEqual(['8', '1', '2', '3', '4', '5', '6', '7'])
     const first = page.locator(`${ORDER_ROW}[data-moment-rank="8"]`)
-    await expect(first.locator('.ssr-ord-t')).toHaveText('0:04:00')
+    await expect(first.locator('.ssr-ord-t')).toHaveText(sessionV2 ? '0:04' : '0:04:00')
     await expect(first.locator('[data-moment-count]')).toHaveText('120 chat a minute')
     await expect(page.locator(`${ORDER_ROW}.t3`)).toHaveCount(3)
     await expect(page.locator('[data-moment-order] .ssr-ord-h')).toContainText('All 8 in the order they happened')
@@ -395,7 +401,7 @@ test.describe('session Moments rows: game art', () => {
       expect(fr.height).toBeGreaterThanOrEqual(pic.height - 1)
       expect(Math.abs(fr.width / fr.height - 16 / 9)).toBeLessThan(0.02)
     }
-    await expect(first.locator('[data-moment-card-time]')).toHaveText('about 0:10:00')
+    await expect(first.locator('[data-moment-card-time]')).toHaveText(shownAt('0:10:00'))
     await expect(first.locator('.msc-source')).toHaveText('Preview frame')
     await expect(first.locator('.msc-source')).toBeVisible()
     await expect(page.locator('[data-moment-reel-note]')).toHaveText(
@@ -418,15 +424,16 @@ test.describe('session Moments rows: game art', () => {
     await page.mouse.move(2, 2)
     await settle(page)
     await expect(first).not.toHaveClass(/\bscrubbing\b/)
-    await expect(first.locator('[data-moment-card-time]')).toHaveText('about 0:10:00')
+    await expect(first.locator('[data-moment-card-time]')).toHaveText(shownAt('0:10:00'))
 
     // #2 and #3 hide the source chip but keep "about" on an approximate time; over #2 its chip shows the tile's time
     // (tile 4, 996-1245 s on the VOD), and the moment's own comes back on leaving
     const second = row(page, 2)
     const at = second.locator('[data-moment-card-time]')
-    await expect(second.locator('.msc-about')).toBeVisible()
+    if (sessionV2) await expect(second.locator('.msc-about')).toHaveCount(0) // known to the minute
+    else await expect(second.locator('.msc-about')).toBeVisible()
     await expect(second.locator('.msc-source')).toBeHidden()
-    await expect(at).toHaveText('about 0:15:00')
+    await expect(at).toHaveText(shownAt('0:15:00'))
     const sb = await second.locator('.msc-picture').boundingBox()
     if (!sb) throw new Error('no layout box')
     await page.mouse.move(sb.x + sb.width / 2, sb.y + sb.height / 2)
@@ -434,7 +441,7 @@ test.describe('session Moments rows: game art', () => {
     await expect(at).toHaveText('about 0:14:36')
     await page.mouse.move(2, 2)
     await settle(page)
-    await expect(at).toHaveText('about 0:15:00')
+    await expect(at).toHaveText(shownAt('0:15:00'))
   })
 })
 
@@ -487,7 +494,7 @@ test.describe('session Moments rows at 390', () => {
     const list = page.locator(LIST)
     await list.scrollIntoViewIfNeeded()
     const first = row(page, 1)
-    await expect(first.locator('[data-moment-card-time]')).toHaveText('about 0:10:00')
+    await expect(first.locator('[data-moment-card-time]')).toHaveText(shownAt('0:10:00'))
     const [hero, two, three] = await Promise.all([1, 2, 3].map(rank => row(page, rank).boundingBox()))
     if (!hero || !two || !three) throw new Error('no layout box')
     expect(Math.abs(two.y - three.y)).toBeLessThan(1)
