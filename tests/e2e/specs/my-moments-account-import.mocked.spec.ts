@@ -45,7 +45,7 @@ const personal = (extra: object) => ({ preferences: { captureHistory: true, rete
 
 test('reading My Moments and restarting both durably prune only expired history', async ({ extension }) => {
   await seedExtensionStorage(extension.serviceWorker)
-  const key = 'pulse-my-moments-v1'
+  const key = 'pulse-my-moments-v1' // gitleaks:allow (storage name)
   const read = (worker: Worker, scope = LOCAL_SCOPE) => idb(worker, key, 'personal', 'get', scope)
   const write = (scope: string, data: object) => idb(extension.serviceWorker, key, 'personal', 'put', scope, data)
   const watch = (seconds: number, days: number) => ({
@@ -81,7 +81,7 @@ test('expiry rolls back on a failed write, then commits without losing a concurr
   await seedExtensionStorage(serviceWorker)
   // A static page has an extension origin but no library of its own running.
   await page.goto(`chrome-extension://${extension.extensionId}/manifest.json`)
-  const key = 'pulse-my-moments-v1'
+  const key = 'pulse-my-moments-v1' // gitleaks:allow (storage name)
   const read = () => idb(serviceWorker, key, 'personal', 'get', LOCAL_SCOPE)
   const old = { id: 'fixturechan:123456789:22', channel: 'fixturechan', streamId: '123456789', vodId: '2806037629',
     offsetSeconds: 22, title: 'Visit', availability: 'available', note: '', jumpedAt: Date.now() - 31 * 86_400_000, historyExpiresAt: Date.now() - 86_400_000 }
