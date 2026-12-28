@@ -65,7 +65,8 @@ test('reading My Moments and restarting both durably prune only expired history'
   await page.evaluate(() => chrome.runtime.sendMessage({ type: 'MY_MOMENTS', action: 'load' }))
   expect(await read(serviceWorker)).toEqual(kept)
   expect(await read(serviceWorker, ACCOUNT_SCOPE)).toEqual(unrelated)
-  await page.close()
+  // Leave the extension page without closing the tab: on Linux, closing the last one quits the browser.
+  await page.goto('about:blank')
   await write(LOCAL_SCOPE, initial)
   expect(await read(serviceWorker)).toEqual(initial)
   const fresh = await relaunchExtensionContext(extension)
