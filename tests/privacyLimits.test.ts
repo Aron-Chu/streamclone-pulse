@@ -10,7 +10,7 @@ import { changeYourStreamers, getYourStreamers } from '../src/shared/yourStreame
  * The limits and lookups the Privacy page and the proposed store copy state, run through the code that sets
  * them. The copy is checked beside each result, so a changed limit fails until the words change too.
  */
-const words = (path: string) => readFileSync(path, 'utf8').replace(/^> ?/gm, '').replace(/<\/?[a-z][^>]*>/g, '').replace(/&rsquo;|’/g, "'").replace(/\s+/g, ' ')
+const words = (path: string) => readFileSync(path, 'utf8').replace(/^> ?/gm, '').split(/<\/?[a-z][^>]*>/).join('').replace(/&rsquo;|’/g, "'").replace(/\s+/g, ' ')
 const privacy = words('streampulse-web/src/routes/public/Privacy.tsx')
 const listing = words('docs/pulse-extension/chrome-web-store-listing.md')
 const both = (sentence: string) => { expect(privacy).toContain(sentence); expect(listing).toContain(sentence) }
