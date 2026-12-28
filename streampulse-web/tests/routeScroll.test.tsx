@@ -414,6 +414,97 @@ describe('cold-load fragment landing (OP1-FUN-001)', () => {
     expect(scrollIntoView).not.toHaveBeenCalled()
   })
 
+  describe('while the fonts load', () => {
+    /** Land on #section-tracked, `down` px down the page, with the page's fonts in the given state. */
+    async function landWithFonts(status: 'loading' | 'loaded') {
+      const fonts = { status }
+      Object.defineProperty(document, 'fonts', { configurable: true, value: fonts })
+      const page = { down: 1168 }
+      const layout = layoutTarget('section-tracked')
+      const place = () => { layout.top = page.down - window.scrollY }
+      place()
+      // The browser's part: bring the target to the top of the window.
+      scrollIntoView.mockImplementation(() => { setScrollY(page.down); place() })
+      render(
+        <MemoryRouter initialEntries={['/analytics#section-tracked']}>
+          <RouteScrollManager />
+          <Routes><Route path="/analytics" element={<HeldSections pending={false} />} /></Routes>
+        </MemoryRouter>,
+      )
+      await settleMicrotasks()
+      expect(window.scrollY).toBe(1168)
+      return {
+        fonts,
+        /** The text above the target takes a new height; the window stays where it is. */
+        textIsNow: (down: number) => { page.down = down; place() },
+        /** The reader moves the page with the scrollbar, which fires no key, wheel or touch. */
+        dragTo: (y: number) => { setScrollY(y); place() },
+      }
+    }
+
+    afterEach(() => { Reflect.deleteProperty(document, 'fonts') })
+
+    it('puts the target back when a slow font changes the text above it', async () => {
+      const page = await landWithFonts('loading')
+      runFramesFor(4_000)
+      expect(scrollIntoView).toHaveBeenCalledTimes(1)
+
+      page.textIsNow(1503)
+      page.fonts.status = 'loaded'
+      runFramesFor(100)
+      expect(window.scrollY).toBe(1503)
+      expect(frames).toHaveLength(0)
+    })
+
+    it.each([
+      ['wheel', () => fireEvent.wheel(window)],
+      ['touch', () => fireEvent.touchStart(window)],
+      ['key', () => fireEvent.keyDown(window, { key: 'PageUp' })],
+      ['press', () => fireEvent.pointerDown(window)],
+    ])('leaves a reader who moved by %s where they are', async (_name, move) => {
+      const page = await landWithFonts('loading')
+      runFramesFor(2_000)
+      move()
+      page.dragTo(833)
+      runFramesFor(500)
+      page.textIsNow(1503)
+      page.fonts.status = 'loaded'
+      runFramesFor(500)
+      expect(window.scrollY).toBe(833)
+      expect(scrollIntoView).toHaveBeenCalledTimes(1)
+    })
+
+    it('leaves a reader who dragged the scrollbar where they are', async () => {
+      const page = await landWithFonts('loading')
+      runFramesFor(2_000)
+      page.dragTo(833)
+      runFramesFor(100)
+      expect(window.scrollY).toBe(833)
+      page.textIsNow(1503)
+      page.fonts.status = 'loaded'
+      runFramesFor(500)
+      expect(window.scrollY).toBe(833)
+      expect(scrollIntoView).toHaveBeenCalledTimes(1)
+    })
+
+    it('gives up on a font that never arrives', async () => {
+      const page = await landWithFonts('loading')
+      runFramesFor(14_000)
+      expect(frames.length).toBeGreaterThan(0)
+      runFramesFor(2_000)
+      expect(frames).toHaveLength(0)
+      page.textIsNow(1503)
+      runFramesFor(500)
+      expect(window.scrollY).toBe(1168)
+    })
+
+    it('stops after the first second when the fonts are already in', async () => {
+      await landWithFonts('loaded')
+      runFramesFor(1_000)
+      expect(frames).toHaveLength(0)
+    })
+  })
+
   it('treats only element ids as scroll targets', () => {
     expect(hashTargetId('#section-tracked')).toBe('section-tracked')
     expect(hashTargetId('#v0.2.1')).toBe('v0.2.1')

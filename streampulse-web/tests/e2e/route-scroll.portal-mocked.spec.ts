@@ -201,6 +201,54 @@ for (const identity of ENTRY_IDENTITY) {
   })
 }
 
+test.describe('a Home #demo link while the fonts are still loading', () => {
+  for (const width of [390, 1440]) {
+    /** Lands on /#demo with every web font held back; `arrive` lets them in. */
+    async function landWithSlowFonts(page: Page) {
+      let arrive = () => {}
+      const fonts = new Promise<void>((resolve) => { arrive = resolve })
+      await page.route('**/*.woff2', async (route) => { await fonts; await route.fallback() })
+      await page.setViewportSize({ width, height: 844 })
+      await page.goto('/#demo', { waitUntil: 'domcontentloaded' })
+      await expect(page.locator('#root[data-prerendered]')).toHaveCount(0)
+      await expect.poll(() => landedOn(page, '#demo')).toBe(true)
+      // Past the first second, when only the held fonts keep the landing alive.
+      await page.waitForTimeout(1_300)
+      expect(await page.evaluate(() => document.fonts.status)).toBe('loading')
+      return {
+        async fontsArrive() {
+          arrive()
+          await page.evaluate(() => document.fonts.ready)
+          await page.waitForTimeout(400)
+        },
+      }
+    }
+
+    for (const [name, move] of [
+      ['the wheel', async (page: Page) => { await page.mouse.move(170, 240); await page.mouse.wheel(0, 335) }],
+      ['Page Down', (page: Page) => page.keyboard.press('PageDown')],
+    ] as const) {
+      test(`leaves a reader who moved on with ${name} where they are, ${width} px`, async ({ page }) => {
+        const landing = await landWithSlowFonts(page)
+        const before = await topOf(page, '#demo')
+        await move(page)
+        await expect.poll(() => topOf(page, '#demo')).toBeLessThan(before - 100)
+        await page.waitForTimeout(300)
+        const reading = await topOf(page, '#demo')
+        await landing.fontsArrive()
+        // The section stays where the reader put it. The old jump brought it back to the top of the window.
+        expect(Math.abs((await topOf(page, '#demo')) - reading)).toBeLessThan(60)
+      })
+    }
+
+    test(`keeps the section in place for a reader who stays, ${width} px`, async ({ page }) => {
+      const landing = await landWithSlowFonts(page)
+      await landing.fontsArrive()
+      expect(await landedOn(page, '#demo')).toBe(true)
+    })
+  }
+})
+
 test.describe('cold-load fragments on analytics routes', () => {
   for (const path of ['/analytics#channels', '/analytics?window=7d#channels', '/analytics#emotes']) {
     test(`${path} lands on its section once the hub has rendered`, async ({ page }) => {
