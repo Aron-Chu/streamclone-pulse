@@ -487,6 +487,28 @@ describe('cold-load fragment landing (OP1-FUN-001)', () => {
       expect(scrollIntoView).toHaveBeenCalledTimes(1)
     })
 
+    it('leaves a reader who drags the scrollbar as the font arrives where they are', async () => {
+      const page = await landWithFonts('loading')
+      runFramesFor(2_000)
+      page.dragTo(833)
+      page.textIsNow(1503)
+      page.fonts.status = 'loaded'
+      runFramesFor(500)
+      expect(window.scrollY).toBe(833)
+      expect(scrollIntoView).toHaveBeenCalledTimes(1)
+    })
+
+    it('puts the target back for a reader who returns to the tab after the fonts arrived', async () => {
+      const page = await landWithFonts('loading')
+      runFramesFor(2_000)
+      page.textIsNow(1503)
+      page.fonts.status = 'loaded'
+      // A hidden tab draws no frames; the reader shows it again a minute later.
+      runFramesFor(60_000, 60_000)
+      expect(window.scrollY).toBe(1503)
+      expect(frames).toHaveLength(0)
+    })
+
     it('gives up on a font that never arrives', async () => {
       const page = await landWithFonts('loading')
       runFramesFor(14_000)

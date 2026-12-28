@@ -157,8 +157,10 @@ export function scrollToHashTarget(id: string, { smooth = false, top }: { smooth
     } else {
       const place = (): [number, number] => [window.scrollY, target.getBoundingClientRect().top + window.scrollY]
       const [scroll, spot] = place()
-      // Dragging the scrollbar or moving by a screen reader fires none of the stop events: the page moved, the target didn't.
-      if (rested && Math.abs(scroll - rested[0]) > 1 && Math.abs(spot - rested[1]) <= 1) return stop()
+      // Dragging the scrollbar or moving by a screen reader fires none of the stop events: the page moved, and not
+      // by as much as the target did, which is how a browser keeps its own place when the text above changes.
+      const scrolled = rested ? scroll - rested[0] : 0
+      if (rested && Math.abs(scrolled) > 1 && Math.abs(scrolled - (spot - rested[1])) > 1) return stop()
       if (drifted(target, top)) align(target)
       if (++settled >= SETTLE_FRAMES) {
         if (!fontsLoading() || waited >= WAIT_MS) return stop()
