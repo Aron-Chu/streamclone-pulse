@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -260,6 +260,9 @@ describe('extension content bundle budget', () => {
         writeFileSync(file, JSON.stringify({ target }))
         expect(checkStoreBuild(file)).toMatchObject({ ok: true, errors: [] })
       }
+      mkdirSync(join(dir, 'content'))
+      writeFileSync(join(dir, 'content', 'clip-pal.js'), 'stale')
+      expect(checkStoreBuild(file)).toMatchObject({ ok: false, errors: [expect.stringContaining('clip-pal.js')] })
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
@@ -267,7 +270,7 @@ describe('extension content bundle budget', () => {
 
   it('caps the panel stylesheet and the lazily injected chunks', () => {
     expect(LAZY_FILE_CAPS['shadow.css']).toBe(30_000)
-    expect(Object.keys(LAZY_FILE_CAPS)).toEqual(['shadow.css', 'moment-frames.js', 'afterglow.js', 'catch-me-up.js', 'my-moments.js', 'streamers.js', 'top-more.js', 'islands.js', 'wallpaper-city.js', 'clip-press.js', 'away-card.js'])
+    expect(Object.keys(LAZY_FILE_CAPS)).toEqual(['shadow.css', 'moment-frames.js', 'afterglow.js', 'catch-me-up.js', 'my-moments.js', 'streamers.js', 'top-more.js', 'islands.js', 'wallpaper-city.js', 'clip-press.js', 'away-card.js', 'one-line.js', 'chat-frames.js', 'chat-page.js'])
     const dir = mkdtempSync(join(tmpdir(), 'pulse-lazy-fixture-'))
     try {
       expect(checkCappedFile('a.js', 100, dir).ok).toBe(false)

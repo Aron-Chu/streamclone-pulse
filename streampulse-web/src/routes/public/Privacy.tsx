@@ -649,8 +649,11 @@ export default function Privacy() {
              <strong>Extension local storage</strong> (<code>storage.local</code>) — server-confirmed Protect sync metadata and
              removal tombstones; a random marker that changes when the device credential changes (the credential
              itself is kept in IndexedDB, below; earlier versions kept it here, and updating moves it and removes
-             this copy). If you start the 14-day looks trial, this browser stores its start time.
-             The trial does not renew or create a paid subscription. Optional debug log entries
+             this copy). If you use a Supporter look on Twitch before Supporter goes on sale, this browser stores
+             the time you first did. In version 0.3.3 and earlier, that time starts a 14-day looks trial.
+             Newer versions have no end date. They keep the same time only to remember that you turned the free
+             looks on, even if your 14 days had passed. It stays until you uninstall the extension, is not sent
+             to StreamPulse and does not create a paid subscription. Optional debug log entries
              are stored only when debug logging is enabled. The one-time beta key is not
              stored.
           </li>
@@ -660,7 +663,10 @@ export default function Privacy() {
             starts (the broadcast, the stream position and when Pulse was last open); the chat spikes you were there
             for on each channel&rsquo;s latest stream, which the recap counts; whether a review request has been shown
             (a count of up to 3 saves, with no channel or moment); while you try a Supporter look, which look and when
-            the try ends; and whether picking a wallpaper also picks its paint. None of it is synced or sent to
+            the try ends; and whether picking a wallpaper also picks its paint. It also holds the last past stream
+            you opened (channel, stream ID, video ID and when), used for 15 minutes and kept until you open another;
+            the moment a StreamPulse link last took you to (the same details, its time and title), used for 2 minutes
+            and removed the next time you open a past stream; and which version&rsquo;s update notice you&rsquo;ve seen. None of it is synced or sent to
             StreamPulse; uninstalling the extension deletes it.
           </li>
           <li>

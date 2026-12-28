@@ -60,7 +60,11 @@ describe('public release routes', () => {
     expect(body).toContain('sends no product usage events or crash reports')
     expect(body).not.toMatch(/Share anonymous product usage|Share crash diagnostics/i)
     expect(body).toContain('limited to invited Chrome testers')
-    expect(body).toContain('14-day looks trial')
+    // Released versions still run the trial. Newer ones keep its stored time but give the looks no end.
+    expect(body).toMatch(/In version 0\.3\.3 and earlier, that time starts a 14-day looks trial/)
+    expect(body).toMatch(/Newer versions have no end date/)
+    expect(body).toMatch(/even if your 14 days had passed/)
+    expect(body).toMatch(/until you uninstall the extension, is not sent\s+to StreamPulse/)
     expect(body).toMatch(/Sentry \(error monitoring\)/i)
     expect(body).not.toMatch(/support@streampulse\.stream/i)
     expect(body).not.toMatch(/security@streampulse\.stream/i)

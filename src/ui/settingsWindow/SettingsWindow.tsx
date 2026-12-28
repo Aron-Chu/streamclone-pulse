@@ -14,7 +14,8 @@ import { placeWindow, type Box, type Placement } from './placement.ts'
 import { CLOSE, DONE, FIND, Icon, ON, OUT, REDO, SectionBody, usePanelUndo, type PageParts } from './sections.tsx'
 import { ROWS, SECTIONS, searchRows, type RowId, type SectionId, type SettingsRow } from './settingsIndex.ts'
 import { SETTINGS_WINDOW_CSS } from './settingsWindowCss.ts'
-import { WINDOW_FRAME_CLOSE, WINDOW_FRAME_DOCUMENT, WINDOW_FRAME_IN_CHAT_DOCUMENT, WINDOW_FRAME_SUPPORTER_DOCUMENT, windowFrameAvailable, windowFrameHash } from '../../windowFrame/frameProtocol.ts'
+import { WINDOW_FRAME_CLOSE, WINDOW_FRAME_DOCUMENT, WINDOW_FRAME_SUPPORTER_DOCUMENT, windowFrameAvailable, windowFrameHash } from '../../windowFrame/frameProtocol.ts'
+import { useChatPage } from '../ChatPageSlot.tsx'
 import { CrestIcon } from '../CrestIcon.tsx'
 
 /**
@@ -105,8 +106,8 @@ export function SettingsWindow({ open, onClose, channel, anchor, allMoments, sup
   return seen ? <Window open={open} onClose={onClose} channel={channel} anchor={anchor} allMoments={allMoments} supporter={supporter} member={member} /> : null
 }
 
-/** A section beyond the window's own: the StreamPulse page's, or In chat, a frame only over Twitch. */
-export type PageSectionId = 'supporter' | 'moments' | 'developer' | 'in-chat'
+/** A section beyond the window's own: the StreamPulse page's. */
+export type PageSectionId = 'supporter' | 'moments' | 'developer'
 export type PageSection = SectionId | PageSectionId
 
 /** What the StreamPulse page hands the window it shows. */
@@ -162,17 +163,19 @@ function Window({ open, onClose, channel, anchor, page, allMoments, supporter, m
   // The framed My Moments opens on the window's channel, or on every channel from the panel's All channels.
   const [frameAll, setFrameAll] = useState(false)
   const momentsRef = useRef<HTMLIFrameElement>(null)
-  // Supporter's tab, first over Twitch (board supporter-door ★2A), then In chat (★7A): our own pages, framed the same way.
-  const [[supporterDocument, inChatDocument]] = useState(() => [WINDOW_FRAME_SUPPORTER_DOCUMENT, WINDOW_FRAME_IN_CHAT_DOCUMENT].map(path => {
-    if (page || !windowFrameAvailable(path)) return null
-    try { return chrome.runtime.getURL(path) } catch { return null }
-  }))
+  // Supporter's tab, first over Twitch (board supporter-door ★2A): our own page, framed the same way.
+  const [supporterDocument] = useState(() => {
+    if (page || !windowFrameAvailable(WINDOW_FRAME_SUPPORTER_DOCUMENT)) return null
+    try { return chrome.runtime.getURL(WINDOW_FRAME_SUPPORTER_DOCUMENT) } catch { return null }
+  })
   const ownRef = useRef<HTMLIFrameElement>(null)
   // On the page the address decides the section; over Twitch the window does.
   const section: PageSection = page ? page.section : ownSection
   const setSection = (id: PageSection) => page ? page.onSection(id) : setOwnSection(id)
   const showingFrame = framed && section === 'moments'
-  const ownFrame = section === 'supporter' ? supporterDocument : section === 'in-chat' ? inChatDocument : null
+  const ownFrame = section === 'supporter' ? supporterDocument : null
+  // Settings > Chat, asked for as the window opens so it is there by the time it is picked. The page has its own.
+  const chatPage = useChatPage(!page)
   const [query, setQuery] = useState('')
   // Panel's Undo lives here, not in the section, so a section switch keeps it.
   const panelUndo = usePanelUndo()
@@ -480,7 +483,8 @@ function Window({ open, onClose, channel, anchor, page, allMoments, supporter, m
     return () => window.clearTimeout(timer)
   }, [testPassed])
 
-  const results = searchRows(query, !!page)
+  // Cards is a row only while a wallpaper is saved.
+  const results = searchRows(query, !!page).filter(id => id !== 'cards' || page?.parts.islandShade)
   const searching = query.trim() !== ''
 
   /** Opens a row: its section with the row lit, or its page when it has no section. */
@@ -542,11 +546,8 @@ function Window({ open, onClose, channel, anchor, page, allMoments, supporter, m
     hits[Math.min(hits.length - 1, at + step)]?.focus()
   }
 
-  // Over Twitch, Supporter and In chat lead (★2A, ★7A) and My Moments follows the window's own sections, a hairline before each group.
-  const ownTabs = [
-    ...supporterDocument ? [{ id: 'supporter', name: member ? 'Your look' : 'Supporter' } as const] : [],
-    ...inChatDocument ? [{ id: 'in-chat', name: 'In chat' } as const] : [],
-  ]
+  // Over Twitch, Supporter leads (★2A) and My Moments follows the window's own sections, a hairline before each group.
+  const ownTabs = supporterDocument ? [{ id: 'supporter', name: member ? 'Your look' : 'Supporter' } as const] : []
   const tabs: ReadonlyArray<{ id: PageSection; name: string }> = page ? [...SECTIONS, ...page.tabs] : [...ownTabs, ...SECTIONS, ...(framed ? [MOMENTS_TAB] : [])]
   const gaps = page ? [SECTIONS.length] : [ownTabs.length || -1, ownTabs.length + SECTIONS.length]
   const term = query.trim().toLowerCase()
@@ -631,7 +632,6 @@ function Window({ open, onClose, channel, anchor, page, allMoments, supporter, m
                     aria-selected={item.id === section} aria-controls={panelId} tabIndex={item.id === section ? 0 : -1}
                     onClick={() => choose(item.id)}>
                     {!page && item.id === 'supporter' ? <CrestIcon size={15} className="pulse-crest" /> : null}{t(item.name)}
-                    {item.id === 'in-chat' ? <small> {t('New')}</small> : null}
                   </button>
                 ))}
               </div>
@@ -657,16 +657,15 @@ function Window({ open, onClose, channel, anchor, page, allMoments, supporter, m
                   </div>
                   {lit ? <span className="pulse-sw-onpanel">{t('Changes show on your panel')}<Icon d={ON} /></span> : null}
                 </div>
-                <SectionBody section={current.id} preferences={preferences} openOnPage={target => void openOnPage(target)} opening={opening} parts={page?.parts} panelUndo={panelUndo}
+                <SectionBody section={current.id} preferences={preferences} openOnPage={target => void openOnPage(target)} opening={opening} parts={page?.parts} ChatPage={chatPage} member={member} panelUndo={panelUndo}
                   openMoments={framed ? () => choose('moments') : undefined} />
               </> : null}
               {showingFrame ? (
                 <iframe ref={momentsRef} className="pulse-sw-frame" title={t('My Moments')} allow="clipboard-write"
                   src={frameDocument + windowFrameHash({ login: channel?.login ?? null, all: frameAll || !channel?.login })} />
               ) : null}
-              {/* Keyed, so Supporter to In chat is a new frame, not a navigation in Twitch's history. */}
               {open && ownFrame ? (
-                <iframe key={section} ref={ownRef} className="pulse-sw-frame" title={tabName} src={ownFrame} />
+                <iframe ref={ownRef} className="pulse-sw-frame" title={tabName} src={ownFrame} />
               ) : null}
               {page?.children}
               {page?.after}

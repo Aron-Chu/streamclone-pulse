@@ -1,3 +1,4 @@
+import { t } from '../ui/uiText.ts'
 import { useEffect, useId, useState } from 'react'
 import {
   DEFAULT_SUPPORTER_PAINT,
@@ -9,7 +10,6 @@ import { SUPPORTER_LOOKS_KEY, SUPPORTER_MOTIONS, normalizeSupporterLooks, type S
 import { getSupporterLooks, getSupporterPaintStyle, normalizePulseWallpaper, setSupporterLooks } from '../shared/storage.ts'
 import type { WallpaperRecipe } from '../shared/wallpaperContract.ts'
 import type { SupporterFinishId } from '../ui/supporterFinish.ts'
-import { SupporterLock } from './SupporterCardTag.tsx'
 
 /**
  * The profile's paint motion (stored as wave and sheen), as saved. Your look
@@ -81,7 +81,7 @@ function motionHint(motion: SupporterMotion, moving: WallpaperRecipe | null): st
  * title moves (or the other way round) is said once, and any pick sets both.
  * Under reduced motion everything shows still, and the row says so.
  */
-export function SupporterMotionField({ motion, finish, moving, wallpaperStill, onChoose, onPlaySample, disabled = false, locked = false }: {
+export function SupporterMotionField({ motion, finish, moving, wallpaperStill, onChoose, onPlaySample, disabled = false }: {
   motion: SupporterMotion
   finish: SupporterFinishId | null
   /** The wallpaper being tried, when it is one that moves. */
@@ -92,8 +92,6 @@ export function SupporterMotionField({ motion, finish, moving, wallpaperStill, o
   /** Plays the sample stage's moving wallpaper again. */
   onPlaySample?: () => void
   disabled?: boolean
-  /** Known not to be a Supporter: the row's name wears the lock. */
-  locked?: boolean
 }) {
   const [reduced, setReduced] = useState(false)
   useEffect(() => {
@@ -109,7 +107,7 @@ export function SupporterMotionField({ motion, finish, moving, wallpaperStill, o
   const split = moving && (motion === 'still') !== wallpaperStill ? moving : null
   const plays = moving !== null && !wallpaperStill && !reduced && onPlaySample
   // A row as on the board (S1, 29 Nov): its name and what it does, the choices as one segmented control.
-  return <fieldset className="pulse-supporter-look-row pulse-supporter-seg-row" disabled={disabled} aria-describedby={hint} data-finish={finish ?? undefined} data-supporter-motion={motion}><legend>Motion{locked ? <SupporterLock /> : null}</legend>
+  return <fieldset className="pulse-supporter-look-row pulse-supporter-seg-row" disabled={disabled} aria-describedby={hint} data-finish={finish ?? undefined} data-supporter-motion={motion}><legend>{t('Motion')}</legend>
     <span className="pulse-supporter-row-hint" id={hint}>{split
       ? `Set apart earlier: the title ${motion === 'still' ? 'holds still' : 'moves'} and ${split.name} ${wallpaperStill ? 'shows its still frame' : 'moves with chat'}. Pick one to set both.`
       : motionHint(motion, moving)}{plays ? <> <button type="button" className="pulse-link-btn pulse-wallpaper-replay" onClick={onPlaySample}>Play sample</button></> : null}</span>

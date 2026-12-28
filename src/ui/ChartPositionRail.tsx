@@ -523,7 +523,7 @@ export const ChartPositionRail = memo(function ChartPositionRail({
 
   return (
     <div data-chart-rail-wrap>
-      {!hideRangeLabel ? <div style={styles.labelRow} aria-hidden>{rangeText}</div> : null}
+      {!hideRangeLabel ? <div className="pulse-rail-label" aria-hidden>{rangeText}</div> : null}
       <div
         ref={trackRef}
         role="slider"
@@ -559,7 +559,8 @@ export const ChartPositionRail = memo(function ChartPositionRail({
             data-chart-rail-selection-offscreen={selectedInViewport ? 'false' : 'true'}
             aria-hidden
             title={t('Selected minute')}
-            style={{ ...styles.selectionMarker, left: `${selectedMarkerPercent}%` }}
+            className="pulse-rail-mark"
+            style={{ left: `${selectedMarkerPercent}%` }}
           />
         ) : null}
         <div
@@ -619,17 +620,6 @@ export const ChartPositionRail = memo(function ChartPositionRail({
 const THIN_HANDLE_GAP = 'calc(100% + 1px)'
 
 const styles: Record<string, CSSProperties> = {
-  labelRow: {
-    color: theme.textMuted,
-    display: 'flex',
-    fontSize: 11,
-    justifyContent: 'flex-end',
-    letterSpacing: 0.2,
-    lineHeight: '12px',
-    marginBottom: 2,
-    padding: '0 2px',
-    userSelect: 'none',
-  },
   track: {
     background: tone('rgba(255, 255, 255, 0.04)'),
     border: `1px solid ${theme.border}`,
@@ -663,16 +653,5 @@ const styles: Record<string, CSSProperties> = {
     top: 0,
     width: RESIZE_HANDLE_PX,
     zIndex: 1,
-  },
-  selectionMarker: {
-    background: tone('rgba(251, 191, 36, 0.95)'),
-    bottom: 0,
-    boxShadow: '0 0 5px rgba(251, 191, 36, 0.6)',
-    pointerEvents: 'none',
-    position: 'absolute',
-    top: 0,
-    transform: 'translateX(-1px)',
-    width: 2,
-    zIndex: 2,
   },
 }

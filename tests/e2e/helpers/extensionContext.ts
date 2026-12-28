@@ -116,7 +116,7 @@ export function loadsExtensionViaCdp(channel: string | undefined, executablePath
   return !executablePath && !!channel && /^(chrome|msedge)(-|$)/.test(channel)
 }
 
-async function loadUnpackedExtensionViaCdp(context: BrowserContext): Promise<void> {
+export async function loadUnpackedExtensionViaCdp(context: BrowserContext): Promise<void> {
   const browser = context.browser()
   if (!browser) throw new Error('Persistent context has no browser handle for the CDP extension load')
   const session = await browser.newBrowserCDPSession()

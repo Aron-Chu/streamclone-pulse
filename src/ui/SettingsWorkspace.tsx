@@ -26,6 +26,7 @@ import { ANALYTICS_CONSENT_STORAGE, parseAnalyticsConsent, prepareAnalyticsConse
 import { EXTENSION_ANALYTICS_INGEST_ENABLED } from '../shared/extensionAnalytics.ts'
 import { CURRENT_RELEASE } from '../shared/releaseManifest.ts'
 import { ChangelogCard } from './ChangelogCard.tsx'
+import { ChatPage } from './ChatPage.tsx'
 import { SAVE_FAILED, SaveStatus, useSaveStatus, type SaveState } from './SaveStatus.tsx'
 import { SwitchRow, type PageParts } from './settingsWindow/sections.tsx'
 import { CHAT_CRESTS_KEY, CHAT_NAME_EFFECTS_KEY, CHAT_PAINT_MOTION_KEY, DEFAULT_CHAT_CRESTS, DEFAULT_CHAT_PAINT_MOTION, chatNameEffectsMode, type ChatNameEffectsMode } from '../shared/chatBadges.ts'
@@ -49,6 +50,7 @@ export function usePageParts(extra?: Partial<PageParts>): PageParts {
     inTheWorks: <InTheWorksCard />,
     releasePreview: <ReleasePreview />,
     releaseNotes: <ReleaseNotes />,
+    ChatPage,
     chat: <ChatCrestToggles />,
     ...extra,
   }
@@ -373,7 +375,6 @@ function ReleaseNotes() {
 const HINTS = {
   dock: 'Floats on the right until chat is back.',
   accent: 'The active tab and the Hub button.',
-  chatEffects: 'Messages that start with gold: or wave: show in colour or move once.',
   // Shown in Privacy & data, and word for word in Quick settings.
   momentPictures: 'Frames for Top moments, saves and History. Kept on this device.',
   crests: 'Crests and name paints for Supporters who chose to be seen.',
@@ -516,7 +517,7 @@ export function ChatCrestToggles() {
     }
   }
   return (
-    <div data-settings-chat-crests="true">
+    <div className="pulse-sw-card" data-settings-chat-crests="true">
       <ToggleRow id="settings-chat-crests" label="Show Supporter crests in chat"
         hint={HINTS.crests}
         checked={crests} disabled={saving} status={<SaveStatus state={crestsSave} />}

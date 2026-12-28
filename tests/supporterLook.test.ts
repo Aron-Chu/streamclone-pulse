@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { lookBanner, lookExtras, lookExtrasOf, lookName, lookStorage, normalizeSupporterLooks, SAMPLE_LOOK, sameExtras, sameLook, starterName, STARTER_LOOKS, SUPPORTER_MOTIONS, motionOf } from '../src/shared/supporterLook.ts'
+import { lookBanner, lookExtras, lookExtrasOf, lookStorage, normalizeSupporterLooks, SAMPLE_LOOK, sameExtras, sameLook, SUPPORTER_MOTIONS, motionOf } from '../src/shared/supporterLook.ts'
 import { normalizePulseWallpaper } from '../src/shared/storage.ts'
 
 describe('what equipping a look stores', () => {
@@ -76,13 +76,6 @@ describe('a look with a style (round 2: the Style row)', () => {
 
   it('starts the try-on on the card’s look: Afterglow in the default paint', () => {
     expect(SAMPLE_LOOK).toEqual({ finish: null, motion: 'shimmer', backdrop: true, intensity: 35, style: 'afterglow' })
-    // Gold leaf stays a starter on the shelf.
-    expect(STARTER_LOOKS.map(option => option.name)).toContain('Gold leaf')
-  })
-
-  it('names the style a saved look wears, and keeps an older look’s name', () => {
-    expect(lookName({ finish: 'halo', motion: 'shimmer', backdrop: true, intensity: 35, style: 'still' })).toBe('Halo · Calm · Still 35%')
-    expect(lookName({ finish: 'halo', motion: 'shimmer', backdrop: true, intensity: 35 })).toBe('Halo · Calm · backdrop 35%')
   })
 
   it('keeps a saved style only with the backdrop on, adds none to an older look, and reads Emote rain and Drift as Afterglow', () => {
@@ -127,18 +120,14 @@ describe('a look carried in a message or a saved choice', () => {
   })
 })
 
-describe('saved look names', () => {
-  it('names every look differently, so the shelf and its Remove buttons can tell them apart', () => {
-    const at = (intensity: number) => ({ finish: 'glass' as const, motion: 'shimmer' as const, backdrop: true, intensity })
-    expect(lookName(at(40))).toBe('Glass · Calm · backdrop 40%')
-    expect(lookName(at(45))).toBe('Glass · Calm · backdrop 45%')
-    expect(lookName({ finish: null, motion: 'drift', backdrop: false, intensity: 35 })).toBe('Default · Lively · no backdrop')
-    expect(lookName(STARTER_LOOKS[2].look)).toBe('Bloom')
-  })
-
-  it('keeps starters off the saved shelf, since they are always shown', () => {
+describe('looks saved in settings', () => {
+  it('keeps one of two the same, and up to four, the retired starter looks among them', () => {
+    // Gold leaf as it was saved: no longer offered, still kept for whoever wears it.
+    const goldLeaf = { finish: 'etched', motion: 'drift', backdrop: true, intensity: 40, style: 'afterglow' }
     const custom = { finish: 'glass', motion: 'still', backdrop: true, intensity: 45 }
-    expect(normalizeSupporterLooks([STARTER_LOOKS[0].look, custom, custom])).toEqual([custom])
+    expect(normalizeSupporterLooks([goldLeaf, custom, custom])).toEqual([goldLeaf, custom])
+    const many = [10, 20, 30, 40, 50].map(intensity => ({ ...custom, intensity }))
+    expect(normalizeSupporterLooks(many)).toEqual(many.slice(0, 4))
   })
 })
 
@@ -154,10 +143,6 @@ describe('Motion as one row (wallpaper rehaul call 5, 11 Dec)', () => {
 
 describe('a look holds its wallpaper (wallpaper rehaul call 7, 11 Dec)', () => {
   const sunrise = { key: 'sunrise', seed: 1, scrim: 40 }
-  it('gives every starter its wallpaper, Quiet none', () => {
-    expect(STARTER_LOOKS.map(option => [option.name, option.look.wallpaper?.key])).toEqual([['Gold leaf', 'sunrise'], ['Signal', 'aurora'], ['Bloom', 'terrazzo'], ['Quiet', null]])
-  })
-
   it('keeps a saved look\u2019s wallpaper, read as storage reads one, and loads an older look without one', () => {
     const own = { finish: 'halo', motion: 'still', backdrop: true, intensity: 45, wallpaper: { key: 'rain', seed: 200, scrim: 12, still: true, frost: 'steady', extra: 1 } }
     const older = { finish: 'glass', motion: 'drift', backdrop: false, intensity: 35 }
@@ -171,9 +156,9 @@ describe('a look holds its wallpaper (wallpaper rehaul call 7, 11 Dec)', () => {
 
   it('tells looks apart by their wallpaper, and lets an older look match any', () => {
     const look = { finish: 'etched' as const, motion: 'drift' as const, backdrop: true, intensity: 40, style: 'afterglow' as const }
-    expect(starterName({ ...look, wallpaper: sunrise })).toBe('Gold leaf')
-    expect(starterName({ ...look, wallpaper: { ...sunrise, key: 'aurora' } })).toBeUndefined()
-    expect(starterName({ ...look, wallpaper: { ...sunrise, scrim: 60 } })).toBeUndefined()
+    expect(sameLook({ ...look, wallpaper: sunrise }, { ...look, wallpaper: { ...sunrise } })).toBe(true)
+    expect(sameLook({ ...look, wallpaper: sunrise }, { ...look, wallpaper: { ...sunrise, key: 'aurora' } })).toBe(false)
+    expect(sameLook({ ...look, wallpaper: sunrise }, { ...look, wallpaper: { ...sunrise, scrim: 60 } })).toBe(false)
     expect(sameLook(look, { ...look, wallpaper: sunrise })).toBe(true)
     // Two saved looks that differ only in wallpaper are both kept.
     const saved = normalizeSupporterLooks([{ ...look, intensity: 50, wallpaper: sunrise }, { ...look, intensity: 50, wallpaper: { ...sunrise, key: 'rain' } }], normalizePulseWallpaper)

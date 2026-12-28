@@ -72,7 +72,7 @@ function runtime(extra: object = {}) {
 }
 
 describe('historical clip handoff', () => {
-  const clip = () => host.querySelector<HTMLButtonElement>('.pulse-sel-clip')
+  const clip = () => host.querySelector<HTMLButtonElement>('[data-moment-inspector-action="clip"]')
   beforeEach(() => { vi.mocked(sendBackgroundMessage).mockResolvedValue({ type: 'CLIP_REPLAY', ok: true }) })
   it('opens a Top Moment at the corrected replay time with no save', async () => {
     const open = vi.fn()
@@ -82,12 +82,16 @@ describe('historical clip handoff', () => {
     expect(open).not.toHaveBeenCalled()
     expect(bookmarkCalls()).toEqual([{ type: 'CLIP_REPLAY', login: 'xqc', vodId: '456', seconds: 105 }])
   })
-  it('uses the locked minute and resolves a live archive only on click', async () => {
+  it('shows the matched replay before enabling Clip on a locked minute', async () => {
     const open = vi.fn()
     vi.stubGlobal('open', open)
     const resolveVodId = vi.fn(async () => '789')
     await panel(<ChartMinuteInspectCard rollup={{ offsetSeconds: 300, chatCount: 12, totalEmoteCount: 3, topEmotes: [] }} backendUrl={API} jumpLabel="Jump in player" viewerUnavailableDetail="" onJump={() => undefined} />, { resolveVodId })
-    expect(resolveVodId).not.toHaveBeenCalled()
+    expect(resolveVodId).toHaveBeenCalledTimes(1)
+    expect(clip()?.textContent).toBe('Clip')
+    expect(clip()?.getAttribute('aria-label')).toContain('Clip on Twitch')
+    expect(clip()?.getAttribute('aria-label')).toContain('in a new tab')
+    expect(calls('CLIP_REPLAY')).toEqual([])
     await press(clip())
     expect(open).not.toHaveBeenCalled()
     expect(sendBackgroundMessage).toHaveBeenCalledWith({ type: 'CLIP_REPLAY', login: 'xqc', vodId: '789', seconds: 300 })
@@ -97,8 +101,9 @@ describe('historical clip handoff', () => {
     vi.stubGlobal('open', open)
     for (const context of [{}, {vodId: 'xxx'}, {vodId: '123', vodOriginDeltaSeconds: 150}, {vodId: '123', vodOriginDeltaSeconds: NaN}]) {
       await card(context)
-      await press(clip())
-      expect(toast()?.textContent).toContain('No replay')
+      expect(clip()).toBeNull()
+      expect(bookmark()).not.toBeNull()
+      expect(host.textContent).toContain('No replay')
     }
     expect(open).not.toHaveBeenCalled()
   })
@@ -107,9 +112,11 @@ describe('historical clip handoff', () => {
     vi.stubGlobal('open', open)
     let done!: (id: string) => void
     await card({resolveVodId: () => new Promise<string>(resolve => { done = resolve })})
-    await press(clip())
+    expect(clip()).toBeNull()
+    expect(host.textContent).toContain('Checking for a replay')
     await card({streamId: 'other'})
     await act(async () => { done('123') })
+    expect(clip()).toBeNull()
     expect(open).not.toHaveBeenCalled()
     expect(sendBackgroundMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'CLIP_REPLAY' }))
   })

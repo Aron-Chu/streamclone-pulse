@@ -29,10 +29,10 @@ describe('Supporter perk list', () => {
     expect(JSON.stringify(SUPPORTER_PERKS)).not.toMatch(/moved from free|was free up to|backdrop you saved/i)
   })
 
-  it('matches what the code gates: three finishes, the tenure ladder and the backdrop modes', async () => {
+  it('matches what the code gates: three title colours, the tenure ladder and the backdrop modes', async () => {
     const { SUPPORTER_FINISH_OPTIONS } = await import('../src/ui/supporterFinish.ts')
     const { SUPPORTER_TENURES } = await import('../src/shared/supporterPaint.ts')
-    expect(SUPPORTER_FINISH_OPTIONS.map(option => option.label)).toEqual(['Glass', 'Etched', 'Halo'])
+    expect(SUPPORTER_FINISH_OPTIONS.map(option => option.label)).toEqual(['Cyan', 'Gold', 'Rose'])
     expect(SUPPORTER_TENURES.map(option => option.months)).toEqual([0, 3, 6, 12, 24])
   })
 })

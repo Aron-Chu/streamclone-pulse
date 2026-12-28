@@ -44,11 +44,11 @@ const EXPECTED_WEB_ACCESSIBLE_RESOURCES = [{
   resources: ['content/shadow.css'],
   matches: EXPECTED_CONTENT_SCRIPT_MATCHES,
 }]
-// Chromium builds also frame My Moments, Supporter and In chat in the panel's Settings window:
+// Chromium builds also frame My Moments and Supporter in the panel's Settings window:
 // only on www.twitch.tv, and only at the per-session address a content script knows.
 // Firefox keeps the StreamPulse page button (not checked there yet).
 const EXPECTED_CHROMIUM_WEB_ACCESSIBLE_RESOURCES = [...EXPECTED_WEB_ACCESSIBLE_RESOURCES, {
-  resources: ['window-frame/index.html', 'window-frame/supporter.html', 'window-frame/in-chat.html'],
+  resources: ['window-frame/index.html', 'window-frame/supporter.html'],
   matches: ['https://www.twitch.tv/*'],
   use_dynamic_url: true,
 }]

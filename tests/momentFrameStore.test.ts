@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { MomentFrameStore, nearestFrameIndex } from '../src/content/momentFrameStore.ts'
 
-function setup(overrides: Partial<{ windowMs: number; maxKept: number }> = {}) {
+function setup(overrides: Partial<{ windowMs: number; maxKept: number; maxMinutes: number }> = {}) {
   let now = 0
   const revoked: string[] = []
   const store = new MomentFrameStore({
     windowMs: overrides.windowMs ?? 60_000,
     maxKept: overrides.maxKept ?? 100,
+    maxMinutes: overrides.maxMinutes,
     minGapSeconds: 3,
     revoke: url => { revoked.push(url) },
     now: () => now,
@@ -46,6 +47,18 @@ describe('MomentFrameStore', () => {
     store.add(600, 'new')
     expect(store.inRange(0, 1_000).map(frame => frame.url)).toEqual(['kept', 'new'])
     expect(revoked).toEqual(['rolled'])
+  })
+
+  it('keeps the last frame of each watched minute past the window, up to its cap', () => {
+    const { store, revoked, tick } = setup({ windowMs: 60_000, maxMinutes: 2 })
+    for (const [offset, url] of [[10, 'a1'], [50, 'a2'], [70, 'b'], [130, 'c']] as const) {
+      store.add(offset, url)
+      tick(1)
+    }
+    tick(61_000)
+    store.add(600, 'new')
+    expect(store.inRange(0, 1_000).map(frame => frame.url)).toEqual(['b', 'c', 'new'])
+    expect(revoked).toEqual(['a1', 'a2'])
   })
 
   it('holds a moment\'s frames after it drops out of the ranked lists for a poll', () => {

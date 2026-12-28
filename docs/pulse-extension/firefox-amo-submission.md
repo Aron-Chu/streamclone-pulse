@@ -20,8 +20,8 @@ Nothing here authorizes an upload. The owner uploads and submits.
 | Minimum Firefox | `140.0` desktop (`strict_min_version`; the built-in data-collection consent needs 140) |
 | Firefox for Android | Not supported. Leave **Firefox for Android** unchecked on upload; AMO's linter warns that Android needs 142 for the data-collection key, which only matters for an Android listing |
 | Background | `background.scripts` + `type: "module"` (an event page). Chrome and Edge use `background.service_worker` with the same file |
-| Permissions | `storage`, `scripting`, `identity` (Your Twitch follows opens Twitch's own sign-in window; Sign in with Twitch stays off); the same host list as Chrome and Edge; no optional localhost hosts |
-| Data collection | `data_collection_permissions.required: ["browsingActivity", "authenticationInfo", "financialAndPaymentInfo"]`, and from 0.3.1 `optional: ["technicalAndInteraction"]` for the opt-in usage counts (see Firefox-specific behavior below). `browsingActivity`: opening a Twitch channel or VOD sends its identifiers to `api.streampulse.stream`. `authenticationInfo` and `financialAndPaymentInfo`: **Become a Supporter** (from 0.2.6) saves a random key in the browser, registers it with `api.streampulse.stream` and receives a sign-in token, then reads the Supporter membership and payment state (active, renewal date, checkout attempt). Card details are entered on Stripe's page, never in the extension |
+| Permissions | The default build has `storage` and `scripting`, without a Twitch follows client or account sign-in. The generated manifest drops `identity`. The Twitch and StreamPulse API host patterns match Chrome. |
+| Data collection | Required categories are `browsingActivity` for channel and replay requests, `authenticationInfo` for installation credentials and `financialAndPaymentInfo` for membership and payment status. No optional technical data category with both uploads off. No card entry in the extension. |
 
 `package:firefox` refuses a version whose `src/shared/release-notes.json` entry is
 not `"released"` with a `releasedAt` date, the same as the other store targets.
@@ -43,25 +43,11 @@ writer, so its four former `UNSAFE_VAR_ASSIGNMENT` warnings should be absent.
   checks accept that scheme with the stable Gecko add-on ID.
 - Firefox has no manual update check, so Settings > Updates hides **Check now**;
   updates come from AMO.
-- From 0.3.1 the optional usage counts are compiled on, so the manifest declares
-  `"optional": ["technicalAndInteraction"]` and **Share anonymous product
-  usage** asks Firefox for that consent before it saves the choice
-  (`src/shared/firefoxDataConsent.ts`). Without the declaration Firefox
-  refuses the runtime request. **Share crash diagnostics** is hidden in the
-  Firefox build, because the StreamPulse API doesn't accept Firefox crash
-  reports yet; it needs no other category, since `technicalAndInteraction`
-  covers technical data too. The package gate in
-  `scripts/validate-extension-package.mjs` checks the two
-  literal upload switches and requires the optional declaration exactly when
-  either upload is enabled. Changing only the manifest or only a switch fails
-  that gate. The switch check reads source; a standalone validation of a stale
-  `dist/` does not prove which switch was compiled. Use the fresh-build package
-  command. Review the AMO listing and privacy disclosure alongside the package,
-  and verify both fresh
-  installs and upgrades before submission. Firefox can offer this optional
-  permission during installation, but it does not replace StreamPulse's
-  separate, default-off in-product analytics and diagnostics choices. See
-  [Mozilla's built-in data consent documentation](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/).
+- Usage and diagnostics uploads are both compiled off in this candidate.
+  The package validator checks both switches and requires optional
+  `technicalAndInteraction` only when an upload is enabled. Check the
+  fresh ZIP, in-product choice and browser consent separately on install
+  and upgrade. See [Mozilla’s data consent guide](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/).
 - Firefox grants the listed host permissions at install (shown in the install
   prompt), but people can switch an add-on's site access off later in
   `about:addons`; the panel then has no Twitch access until it is switched back on.
@@ -189,6 +175,8 @@ selects a floating Node.js release, not a fixed patch version.
   kept in this browser, nothing is uploaded), `content/islands.js` (the live
   panel's extra islands, the first time the person adds one with Arrange;
   Firefox doesn't offer Will it last?, which needs the battery level),
+  `content/one-line.js` (the live panel's graph as one line with Chat, Emotes
+  and Viewers tabs, the first time the person chooses One line),
   `content/top-slot.js` (the top of
   the live panel, the emote tube and its widgets, when the live panel shows its
   top), `content/my-moments.js` (My Moments in the panel, this channel's
@@ -198,13 +186,17 @@ selects a floating Node.js release, not a fixed patch version.
   there; Following's list of channels is kept in this browser and is never
   uploaded as a list) and `content/top-more.js` (the lines above that top:
   While you were away, Chat's chanting and Next moment, the first time one can
-  show) and `content/clip-press.js` (the bar's Clip button: on the person's own
-  press it presses Twitch's own Clip button on the page; loaded the first time
-  the pointer or focus reaches that button) are injected the same way.
+  show), `content/clip-press.js` (only after choosing Clip on Twitch
+  for a selected moment with a matching replay, in a new Twitch tab.
+  It checks the player and time before pressing the native control once.
+  The viewer decides whether to publish)
+  and `content/chat-page.js` (Settings > Chat, with every chat effect drawn on
+  sample lines, when the Settings window opens) are injected the same way.
 - The background registers two packaged content scripts for Twitch pages with
   `scripting.registerContentScripts`, each only while its setting is on:
-  `content/chat-effects.js` (chat effects: a message that starts with a colour
-  or motion word like `gold:wave:` shows in that colour and moves once; on
+  `content/chat-effects.js` with `content/chat-frames.js` (chat effects: a
+  message that starts with a colour, motion or frame word like `gold:wave:`
+  shows in that colour, moves once or gets that border; on
   unless the person switches Show chat effects off) and `content/chat-badges.js`
   (Supporter crests and name paints in chat, while Show Supporter crests in chat
   is on and the public Supporter list has someone to show). Both read the chat
@@ -241,9 +233,12 @@ selects a floating Node.js release, not a fixed patch version.
 
 ## Twitch sign-in later
 
-`manifests/firefox.json` requests `identity` for Your Twitch follows. Both it
-and a later Sign in with Twitch need a Twitch redirect URL
-for Firefox's own redirect host, which comes from the Gecko add-on ID
-(`browser.identity.getRedirectURL()`, `https://<hash>.extensions.allizom.org/`).
+`manifests/firefox.json` is a template. With both features off, the
+generated Firefox manifest omits `identity`. Before enabling Twitch
+sign-in, review account identity, bookmark and watched-history collection
+with the Firefox declaration and consent flow. A follows-enabled build
+also needs its own disclosure and Twitch application configuration.
+Use Firefox's own redirect host derived from the Gecko add-on ID
+(`browser.identity.getRedirectURL()`).
 Register that URL with the Twitch application before a Firefox build ships
 sign-in; it is different from the Chrome and Edge redirects.

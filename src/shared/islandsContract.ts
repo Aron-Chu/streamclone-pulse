@@ -1,10 +1,10 @@
 /**
  * Contract between the Twitch content script and `content/islands.js`, the
- * lazily injected script that carries the Add sheet's extras (★I2-I6): Versus
- * usual, Chat range, Will it last?, Rising emotes and Stream calendar. They
- * start off the panel, and the content script asks for the script only once
- * one is on it (src/ui/PanelIslands.tsx), so they never count against its
- * size budget.
+ * lazily injected script that carries Following (in a build that can connect
+ * Twitch) and the Add sheet's extras (★I2-I6): Versus usual, Chat range, Will
+ * it last?, Rising emotes and Stream calendar. The extras start off the panel, and the content script asks for the script only once
+ * one is on it or the Add sheet opens (src/ui/PanelIslands.tsx), so they never
+ * count against its size budget.
  *
  * The islands render inside the overlay's own React tree, so they take React,
  * the bridge, the section card, the emote image and Right now's live stats
@@ -19,6 +19,7 @@
 import type { ReactNode } from 'react'
 import type { LiveViewerMetadata } from '@streampulse/pulse-core'
 import type { PulsePayload } from './messages.ts'
+import type { PanelArrangeHost } from './panelArrangeContract.ts'
 import type { PanelIsland } from './storage.ts'
 
 /** Packages the script takes whole from the host: package → host key. */
@@ -52,6 +53,16 @@ export interface IslandsHost {
   toLiveStatsInput: typeof import('@streampulse/pulse-core').toLiveStatsInputFromExtension
 }
 
+/**
+ * The Add sheet's live tiles (27 Dec): the picture box of each extra that is off the panel, which
+ * content/panel-arrange.js owns and this script fills with the stream's own figures while the sheet is open.
+ */
+export interface IslandTiles {
+  boxes: readonly (readonly [PanelIsland, HTMLElement])[]
+  /** React DOM's portal, which this script doesn't take from the host. */
+  portal: PanelArrangeHost['dom']['createPortal']
+}
+
 export interface IslandsProps {
   /** The extras on the panel; each draws as its own island, placed by the layout's CSS order. */
   shown: readonly PanelIsland[]
@@ -62,6 +73,10 @@ export interface IslandsProps {
   backendUrl: string
   /** Available only outside Arrange with a linked recording. Uses the chart's replay path. */
   onJump?: (offsetSeconds: number) => unknown
+  /** Set while the Add sheet is open. */
+  tiles?: IslandTiles | null
+  /** Following's "Not now": off the panel, back from the Add sheet. */
+  onHide?: () => void
 }
 
 export type IslandsView = (props: IslandsProps) => ReactNode

@@ -1,4 +1,5 @@
-import { subscribeToLanguage, useUiLanguage } from './useUiLanguage.ts'
+import { useUiLanguage } from './useUiLanguage.ts'
+import { languageChanges } from '../content/overlayLanguage.ts'
 import { t, uiLanguage } from './uiText.ts'
 import { FeedbackButton } from './FeedbackButton.tsx'
 import { memo, useEffect, useMemo, useRef, useState, useCallback, useSyncExternalStore } from 'react'
@@ -35,10 +36,9 @@ import { usePanelWallpaper } from './PulseWallpaper.tsx'
 import { usePanelFrost } from './panelFrost.ts'
 import { useIslandsRise, useWallpaperDepth } from './motion/panelMotion.ts'
 import { revealCardBelow, useKeepPressedInPlace } from './keepPressedInPlace.ts'
-import { PulseActionBar } from './PulseActionBar.tsx'
+import { PulseActionBar, pulseHubHref } from './PulseActionBar.tsx'
 import { usePanelArrange } from './usePanelArrange.tsx'
-import { useClipPress } from './useClipPress.ts'
-import { PanelIslands } from './PanelIslands.tsx'
+import { FOLLOWS_ISLAND, PanelIslands } from './PanelIslands.tsx'
 import { useUsualViewers } from './usualViewers.ts'
 import { EXITING, EXIT_MS, useExitPresence } from './useExitPresence.ts'
 import { prefersReducedMotion } from './motion/useReducedMotion.ts'
@@ -58,7 +58,6 @@ import {
   getBackendUrl,
   getFirstRunLineDismissed,
   getVodJumpChartPinEnabled,
-  getPanelGlass,
   getOverlayDisplayPreferences,
   getSidebarTab,
   isHostedBackendUrl,
@@ -73,7 +72,7 @@ import {
   type PulseBannerPreference,
 } from '../shared/storage.ts'
 import { buildTwitchVodUrl } from '../shared/pastVods.ts'
-import { rememberVodAnalyticsBridge } from '../shared/vodAnalyticsBridge.ts'
+import { readVodAnalyticsBridge, rememberVodAnalyticsBridge } from '../shared/vodAnalyticsBridge.ts'
 import { rememberMomentArrival, takeMomentArrival, type MomentArrival } from '../shared/momentArrival.ts'
 import { keptVodOriginDelta } from '../shared/vodOriginAlignment.ts'
 import { jumpHistoryReference, keptMomentSecond } from './keptMoment.ts'
@@ -212,12 +211,6 @@ type NoticeKind = 'ok' | 'warn' | 'info'
 export function shouldApplyTopClipResponse(requestId: number, currentRequestId: number): boolean {
   return requestId === currentRequestId
 }
-
-const languageChanges = subscribeToLanguage(async language => {
-  const result = await sendBackgroundMessage({ type: 'UI_COPY', language })
-  if (!result || !('type' in result) || result.type !== 'UI_COPY') throw new Error('Language unavailable')
-  return result.strings
-})
 
 export function Overlay(props: OverlayProps) {
   useUiLanguage(languageChanges)
@@ -462,7 +455,6 @@ function OverlayMain({
   const momentsRequest = useRef(0)
   const [chartPinOffset, setChartPinOffset] = useState<number | null>(null)
   const [vodJumpChartPinEnabled, setVodJumpChartPinEnabled] = useState(true)
-  const [panelGlass, setPanelGlass] = useState(false)
   // Hidden until storage says the reader hasn't dismissed it.
   const [firstRunLine, setFirstRunLine] = useState(false)
   // Dismissed, it fades out (EXIT_MS) instead of vanishing on the click.
@@ -790,9 +782,6 @@ function OverlayMain({
       void getVodJumpChartPinEnabled().then(value => {
         if (mounted) setVodJumpChartPinEnabled(value)
       })
-      void getPanelGlass().then(value => {
-        if (mounted) setPanelGlass(value)
-      })
       void getFirstRunLineDismissed().then(dismissed => {
         if (mounted) setFirstRunLine(!dismissed)
       })
@@ -836,7 +825,6 @@ function OverlayMain({
           if (mounted) setVodJumpChartPinEnabled(value)
         })
       }
-      if (changes.panelGlass) setPanelGlass(changes.panelGlass.newValue === true)
       // Dismissed in another tab: gone here too.
       if (changes[FIRST_RUN_LINE_DISMISSED_KEY]?.newValue === true) setFirstRunLine(false)
     }
@@ -1075,10 +1063,6 @@ function OverlayMain({
   }, [awayNoteShown, onChatNoteChange])
   // A replay of a stream that is still live shows the live chart: its minute card opens under it.
   const liveChartShown = canRenderPayload && pulseSupported && pulseLiveAccess.state === 'full_live' && Boolean(panelSections?.showLiveStatsBand)
-  // Clip button board (10 Dec): the bar presses Twitch's own Clip control. Off only when a read
-  // already says this channel is offline (2D); with the live chart up, its foot carries the Hub (1c-E).
-  const clip = useClipPress()
-  const clipOff = context.kind === 'channel' && payload != null && !uiIsLive
   const hubInChart = liveChartShown && Boolean(displayPayload)
 
   // Board E: a Watch link that opened this VOD locks its moment's minute, with
@@ -1498,7 +1482,7 @@ function OverlayMain({
   }
 
   /** The live archive's id for this stream: the page, then Twitch GQL, then stream history. */
-  async function discoverPageVodId(op: BackfillOperationToken | null): Promise<string | null> {
+  async function discoverPageVodId(op: BackfillOperationToken | null, requireMatch = false): Promise<string | null> {
     if (!payload?.streamId) return null
     const domHint = discoverLiveVodIdFromDom(payload.streamId)
     await pulseDebug('vod.discover.dom', domHint ? 'found archive id in page' : 'no archive id in page html', {
@@ -1522,7 +1506,7 @@ function OverlayMain({
       // Reject uncorrelated archives (previous broadcast, sidebar links).
       hint =
         gql.vodId
-        && (!gql.streamId || gql.streamId === payload.streamId)
+        && (gql.streamId === payload.streamId || (!requireMatch && !gql.streamId))
           ? gql.vodId
           : null
       await pulseDebug(
@@ -1550,6 +1534,7 @@ function OverlayMain({
         login,
         liveStreamId: payload.streamId,
         isLive: true,
+        contextVodId: context.vodId ?? undefined,
       })
       if (op && !tokenIsLive(op)) return null
       if ('type' in historyRes && historyRes.type === 'PAST_VODS') {
@@ -2087,6 +2072,21 @@ function OverlayMain({
     openAnalytics(reactionAnalyticalOffset(point))
   }
 
+  /**
+   * On the replay of a stream that is still live the server may not have linked the two yet.
+   * This page's id, once the Jump that opened it or the archive lookup ties it to this very stream.
+   */
+  async function pageVodOfStream(requireMatch = false): Promise<string | null> {
+    const { vodId } = context
+    const streamId = payload?.streamId
+    if (!vodId || !streamId) return null
+    if ((await readVodAnalyticsBridge(vodId))?.streamId === streamId) return vodId
+    if (await discoverPageVodId(null, requireMatch) !== vodId) return null
+    // The next Jump here asks nobody.
+    void rememberVodAnalyticsBridge({ vodId, login, streamId })
+    return vodId
+  }
+
   /** Jumps, then answers with what happened so the card or dock can say it where Jump was pressed (U). */
   async function jumpMoment(point: LiveHeatPoint): Promise<JumpNote | null> {
     if (jumpBusyRef.current) return null
@@ -2102,7 +2102,7 @@ function OverlayMain({
       const jumpVodId = payload?.vodId ?? (
         uiIsLive && context.kind === 'channel' && payload?.streamId
           ? await submitPageVodHint().catch(() => null)
-          : null
+          : context.kind === 'vod' ? await pageVodOfStream().catch(() => null) : null
       )
       if (stale()) return null
       const action = resolveJumpMomentAction({
@@ -2118,7 +2118,8 @@ function OverlayMain({
       const at = formatMomentOffset(action.offsetSeconds)
       if (action.kind === 'seek-vod' || action.kind === 'open-vod-tab' || action.kind === 'seek-live-dvr') {
         if (vodJumpChartPinEnabled) {
-          setChartPinOffset(action.offsetSeconds)
+          // The five-second playback lead-in and the VOD clock never change the selected stream time.
+          setChartPinOffset(reactionAnalyticalOffset(point))
         } else {
           setChartPinOffset(null)
           setMostReactedPinOffset(null)
@@ -2164,6 +2165,8 @@ function OverlayMain({
         return null
       }
 
+      if (action.kind === 'vod-unlinked') return { ok: false, text: 'This VOD isn’t matched to the stream yet' }
+
       if (action.kind === 'seek-live-dvr') {
         const liveCurrentOffset = streamOffsetSecondsForLiveSeek({
           startedAt: payload?.startedAt,
@@ -2197,7 +2200,7 @@ function OverlayMain({
     // The mount docks the host where the mini dock sits only while the note
     // shows, so the note takes the kept panel's place there.
     return (
-      <section lang={uiLanguage()} className={shellClass} style={styles.miniHost} data-away-glass={panelGlass} aria-label="StreamPulse note">
+      <section lang={uiLanguage()} className={shellClass} style={styles.miniHost} data-away="" aria-label="StreamPulse note">
         <AwayCardSlot
           note={away.note}
           nowOffset={payload?.currentOffsetSeconds}
@@ -2280,8 +2283,8 @@ function OverlayMain({
       className={`${shellClass} pulse-personal-panel`}
       data-wallpaper={wallpaper.key ? (wallpaper.shown ? 'shown' : 'pending') : undefined}
       data-frost={wallpaper.shown ? wallpaper.frost : undefined}
-      // Glass islands (theme.ts): over a Supporter's drawn backdrop, as before, or on Dusk when chosen (★G1).
-      data-glass={wallpaper.shown ? 'wallpaper' : panelGlass ? 'dusk' : undefined}
+      // Glass islands (theme.ts) only over a Supporter's drawn backdrop; without one the panel is plain black.
+      data-glass={wallpaper.shown ? 'wallpaper' : undefined}
       style={{ ...styles.panel, overflow: 'hidden', boxSizing: 'border-box', height: sidebarBodyOnly ? '100%' : undefined, padding: showSidebarTabs || sidebarBodyOnly ? 0 : 12 }}
       aria-label="StreamPulse overlay"
       {...(shellExiting ? EXITING : null)}
@@ -2329,8 +2332,9 @@ function OverlayMain({
         vodOriginDeltaSeconds={payload?.vodOriginDeltaSeconds}
         // Lookup only: linking the VOD mid-save would re-key the bookmark row and drop the save.
         // Live, the live archive; an ended stream's recap, its row in stream history.
-        resolveVodId={context.kind !== 'channel' ? undefined
-          : uiIsLive ? () => discoverPageVodId(null)
+        resolveVodId={context.kind === 'vod' ? () => pageVodOfStream(true)
+          : context.kind !== 'channel' ? undefined
+          : uiIsLive ? () => discoverPageVodId(null, true)
             : () => (payload?.streamId ? endedStreamVodId(payload.login, payload.streamId) : Promise.resolve(null))}
         momentOffsets={bookmarkMomentOffsets}
         gameAt={offset => keptGameAt(payload?.games, offset)}
@@ -2339,6 +2343,7 @@ function OverlayMain({
       >
       <div className="pulse-sky" data-sky={sky}>
       <StreamPulseHeader
+        hubHref={pulseHubHref(backendUrl)}
         personalTitle={banner.value.title}
         // A member can keep a style for one channel; an unresolved VOD placeholder is not a channel.
         banner={channelBanner(banner.value, banner.channels, login.startsWith('__vod__:') ? undefined : login)}
@@ -2466,11 +2471,11 @@ function OverlayMain({
         <>
           {displayPayload && (panelSections?.showLiveStatsBand || panelSections?.showMostReacted || panelSections?.showWarming) ? (
             <div className="pulse-live-islands">
+              {arrange.follows ? <PanelIslands shown={FOLLOWS_ISLAND} payload={displayPayload} backendUrl={backendUrl} onHide={arrange.hideFollows} /> : null}
               {panelSections?.showLiveStatsBand ? (
                 <LiveStatsBand
                   payload={displayPayload}
                   backendUrl={backendUrl}
-                  hubRow={hubInChart}
                   sidebarFill={sidebarSnapped}
                   compact={metricsCompact && !sidebarSnapped}
                   wideDock={resolvedPlacement === 'bottom'}
@@ -2533,6 +2538,7 @@ function OverlayMain({
 
               <PanelIslands
                 shown={arrange.extras}
+                tiles={arrange.tiles}
                 payload={displayPayload}
                 liveMetadata={coverageTier?.liveMetadata ?? null}
                 backendUrl={backendUrl}
@@ -2649,7 +2655,7 @@ function OverlayMain({
       </div>
       {!sidebarChatOnly ? (
         <PulseActionBar backendUrl={backendUrl} onOpenSettings={toggleSettings} onSettingsIntent={preloadSettingsWindow} menuOpen={menuOpen && !!SettingsView} onArrange={arrange.open} arranging={arrange.arranging}
-          clip={clip} clipOff={clipOff} hubInChart={hubInChart}
+          hubInChart={hubInChart}
           // An unresolved VOD page has only the internal placeholder, which is not a channel: no bookmark.
           onMoments={momentsChannel ? toggleMoments : undefined} onMomentsIntent={preloadMyMoments} momentsOpen={momentsShown}>
           {MyMoments && momentsChannel ? (
@@ -2723,6 +2729,7 @@ function StreamPulseHeader({
   replayLead,
   recapLead,
   channel,
+  hubHref,
   isLive,
   surfaceState,
   pulseLiveAccess,
@@ -2758,6 +2765,8 @@ function StreamPulseHeader({
   recapLead?: string
   /** The channel's name and its streampulse.stream page, first on the line under the title. */
   channel?: { name: string; href: string }
+  /** The logo and the panel's name open the Hub. */
+  hubHref: string
   isLive: boolean
   surfaceState: PulsePanelSurfaceState
   pulseLiveAccess: import('./resolvePulseLiveAccess.ts').PulseLiveAccessState
@@ -2820,6 +2829,7 @@ function StreamPulseHeader({
           statusTone={hostedBackend ? (replayLead != null || surfaceState === 'offline_recap' ? 'replay' : isLive && surfaceState !== 'error' && surfaceState !== 'loading' ? 'live' : 'idle') : 'local'}
           lead={replayLead || recapLead || liveLead}
           channel={channel}
+          hubHref={hubHref}
         />
       </div>
       <div className={sidebarFill ? 'pulse-header-actions-sidebar' : 'pulse-header-actions'} style={hostedBackend && hideUtilityActions ? { display: 'none' } : undefined}>
@@ -3053,7 +3063,7 @@ function StreamClipCarousel({ clips, backendUrl, state, onRetry, onSelect }: { c
     </div>
     {!validClips.length && <p role="status" className="pulse-state-text">{t(state === 'loading' ? 'Loading stream clips...' : state === 'error' ? 'Clips could not be loaded. Try refreshing.' : 'No clips available for this stream yet.')}</p>}
     {state === 'error' ? <FeedbackButton area="clips" /> : null}
-    <div ref={rail} className="pulse-clips-rail" tabIndex={validClips.length ? 0 : -1} role="group" aria-label="Stream clips carousel" onScroll={updatePosition}
+    <div ref={rail} className="pulse-clips-rail" role="group" tabIndex={validClips.length ? 0 : -1} aria-label="Stream clips carousel" onScroll={updatePosition}
       onKeyDown={event => { if (event.target === event.currentTarget && ['ArrowLeft', 'ArrowRight'].includes(event.key)) { event.preventDefault(); move(event.key === 'ArrowLeft' ? -1 : 1) } }}>
       {validClips.map(clip => <div key={clip.id}><ClipSpikeCard clip={clip} backendUrl={backendUrl} onSelect={onSelect} /></div>)}
     </div>

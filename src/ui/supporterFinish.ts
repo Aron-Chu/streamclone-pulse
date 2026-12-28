@@ -19,20 +19,21 @@ export const supporterFinish: Record<SupporterFinishId, string> = {
 
 export const SUPPORTER_FINISH_IDS = ['glass', 'etched', 'halo'] as const
 
+/** Named for the colour people see (27 Dec): "Glass" was also a card style. The ids are the stored ones. */
 export const SUPPORTER_FINISH_OPTIONS = [
   {
     id: 'glass',
-    label: 'Glass',
+    label: 'Cyan',
     description: 'Cool cyan',
   },
   {
     id: 'etched',
-    label: 'Etched',
+    label: 'Gold',
     description: 'Warm gold',
   },
   {
     id: 'halo',
-    label: 'Halo',
+    label: 'Rose',
     description: 'Soft rose',
   },
 ] as const satisfies ReadonlyArray<{

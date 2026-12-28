@@ -4,7 +4,7 @@ import type { SupporterAccountState } from './supporterAccount.ts'
  * Sign in with Twitch build stage, fixed at build time from
  * PULSE_EXTENSION_TWITCH_SIGNIN (see scripts/extension-target.mjs):
  *
- *   - `off` (the default and every store build today): Supporter is not sold
+ *   - `off` (the default unless explicitly enabled): Supporter is not sold
  *     and the worker creates no installation account; Become a Supporter
  *     answers that it isn't on sale. The invited-tester device link stays
  *     behind a closed disclosure. The worker answers TWITCH_SIGN_IN without

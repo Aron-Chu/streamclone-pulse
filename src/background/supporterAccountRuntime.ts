@@ -2,6 +2,7 @@ import { readPrivateRecord, writePrivateRecord } from './privateExtensionStorage
 import { DEFAULT_BACKEND_URL, getBackendUrl, getSupporterLookExtras, setSupporterLookExtras } from '../shared/storage.ts'
 import { ACCOUNT_REVISION_KEY, SUPPORTER_REVISION_KEY } from '../shared/supporterAccount.ts'
 import { TWITCH_SIGNIN_ENABLED, type TwitchSignInMode, type TwitchStepUpResult } from '../shared/twitchSignIn.ts'
+import { oweAccountForget } from './accountDataForgets.ts'
 import { AccountRequestNotSent } from './supporterAccount.ts'
 import { HoldingSupporterAccount } from './supporterHeldRead.ts'
 import { SupporterPayFirstCoordinator } from './supporterPayFirst.ts'
@@ -63,6 +64,7 @@ export const supporterAccount = new HoldingSupporterAccount({
   readLook: () => getSupporterLookExtras(),
   readInstallationKey: () => access(false, undefined, INSTALLATION_KEY),
   writeInstallationKey: async value => { await access(true, value, INSTALLATION_KEY) },
+  accountForgetOwed: oweAccountForget,
   accountForgotten: accountId => accountDataForget?.(accountId),
   // Store builds honour only live billing, so a sandbox purchase never unlocks
   // anything for real users; development builds may test against either.

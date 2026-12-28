@@ -3,8 +3,7 @@ import { openTwitchChannel } from '../helpers/mockTwitch.ts'
 import { waitForPulseRoot } from '../helpers/assertions.ts'
 
 // After the gap, My Moments: our own page framed in the window (board settings-roomy, A-lite).
-// In chat sits beside Supporter, with its New tag (board widgets-clip round 2, 7A).
-const SECTIONS = ['Supporter', 'In chat New', 'Panel', 'Chart', 'While you watch', 'Chat', 'Privacy & data', 'Updates & help', 'My Moments']
+const SECTIONS = ['Supporter', 'Panel', 'Chart', 'While you watch', 'Chat', 'Privacy & data', 'Updates & help', 'My Moments']
 
 test('the gear opens the Settings window beside the panel, on Panel with the panel lit, and Esc closes it to the gear', async ({ extension, prepare }, info) => {
   await prepare({ scenario: 'live-ready', twitchKind: 'live', storage: { overlayPlacement: 'sidebar', sidebarTab: 'pulse', overlayMode: 'expanded' } })
@@ -96,8 +95,8 @@ test('search finds a setting; the first Esc empties it, the next closes the wind
   await root.getByRole('button', { name: 'Open settings', exact: true }).click()
   const win = root.getByRole('dialog', { name: 'StreamPulse settings' })
   const search = win.getByRole('searchbox', { name: 'Search settings' })
-  for (const name of ['Chart', 'Chat', 'Privacy & data', 'Updates & help', 'In chat', 'Supporter']) {
-    const tab = win.getByRole('tab', { name: name === 'In chat' ? 'In chat New' : name, exact: true })
+  for (const name of ['Chart', 'Chat', 'Privacy & data', 'Updates & help', 'Supporter']) {
+    const tab = win.getByRole('tab', { name, exact: true })
     await expect(tab).toBeVisible()
     await search.fill(name.toLowerCase())
     await expect(win.locator('.pulse-sw-hit').first()).toContainText(name)
@@ -189,13 +188,36 @@ test('page-only rows open the StreamPulse page in a new tab', async ({ extension
   const root = extension.page.locator('#streamclone-pulse-root')
   await root.getByRole('button', { name: 'Open settings', exact: true }).click()
   const win = root.getByRole('dialog', { name: 'StreamPulse settings' })
-  // My Moments is a tab now; Account & Supporter is the one page link left.
+  // My Moments is a tab now; the account is the one page link left.
   await expect(win.locator('[data-settings-host-cta]')).toHaveCount(1)
   const opened = extension.context.waitForEvent('page')
   // Its name follows the build's Twitch sign-in stage.
-  await win.getByRole('button', { name: /Account & (Supporter|sign-in)/ }).click()
+  await win.getByRole('button', { name: /^Account( & sign-in)?$/ }).click()
   const account = await opened
   await account.waitForLoadState('domcontentloaded')
   expect(account.url()).toContain('options/index.html#supporter')
   await account.close()
+})
+
+test('Chat over Twitch: the page loads in the window, a frame plays in your line, and it fits a narrow window', async ({ extension, prepare }, info) => {
+  await prepare({ scenario: 'live-ready', twitchKind: 'live', storage: { overlayPlacement: 'sidebar', sidebarTab: 'pulse', overlayMode: 'expanded' } })
+  await openTwitchChannel(extension.page)
+  await waitForPulseRoot(extension.page)
+  const page = extension.page
+  const root = page.locator('#streamclone-pulse-root')
+  await root.getByRole('button', { name: 'Open settings', exact: true }).click()
+  const win = root.getByRole('dialog', { name: 'StreamPulse settings' })
+  await win.getByRole('tab', { name: 'Chat', exact: true }).click()
+  await expect(win.locator('.pulse-cp-tile')).toHaveCount(20)
+  await win.getByRole('radio', { name: /^Fire/ }).click()
+  await expect(win.locator('.pulse-cp-chat .pulse-cp-line').last()).toHaveAttribute('data-sp-fx-a', 'fire')
+  await expect(win.getByLabel('Prefix', { exact: true })).toHaveValue('gold:wave:fire: ')
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect.poll(() => win.locator('[data-chat-page]').evaluate(el => {
+      const page = el.parentElement!
+      return page.scrollWidth - page.clientWidth
+    })).toBeLessThanOrEqual(0)
+    await page.screenshot({ path: info.outputPath(`chat-over-twitch-${width}.png`), animations: 'disabled' })
+  }
 })

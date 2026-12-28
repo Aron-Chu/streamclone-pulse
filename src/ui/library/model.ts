@@ -43,7 +43,9 @@ export type SyncState =
  * browser signed in to it.
  */
 export type HistorySyncView =
-  | { state: 'signed_out' | 'unavailable' | 'off' }
+  | { state: 'signed_out' | 'unavailable' }
+  /** `deleting`: turned off here, and the account has not confirmed deleting its copy yet. */
+  | { state: 'off'; deleting?: true }
   | { state: 'on'; syncedAt: number | null; pending: number; failed: boolean }
 export interface LibrarySnapshot {
   moments: readonly LibraryMoment[]

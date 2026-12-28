@@ -655,7 +655,7 @@ export async function postWatchChannel(login: string, baseUrl?: string): Promise
   await releaseResponse(res)
 }
 
-async function accountBearerRequest<T>(root: string, path: string, init: RequestInit, consume: (response: Response) => Promise<T>, accountId?: string, beforeSend?: () => Promise<void>): Promise<T> {
+async function accountBearerRequest<T>(root: string, path: string, init: RequestInit, consume: (response: Response) => Promise<T>, accountId?: string, beforeSend?: () => Promise<boolean>): Promise<T> {
   // No account bearer may follow a developer override or a redirect. Never
   // fall back to Protect's legacy device credential after account disconnect.
   if (root !== DEFAULT_BACKEND_URL || await getBackendUrl() !== DEFAULT_BACKEND_URL) throw new Error('account_hosted_only')
@@ -663,9 +663,10 @@ async function accountBearerRequest<T>(root: string, path: string, init: Request
     if (await getBackendUrl() !== root) throw new Error('account_hosted_only')
     // A key-only connection pays for Supporter; its moments and history never leave this browser.
     if (await supporterAccount.isInstallationIdentity()) throw new Error('account_library_local_only')
-    await beforeSend?.()
-    // Signed out or switched account while the checks above ran.
-    if (isCurrent && !isCurrent()) throw new Error('account_identity_changed')
+    if (beforeSend && !await beforeSend()) throw new Error('account_history_changed')
+    // Signed out or switched account at any point since this joined the queue:
+    // nothing is sent. No wait may come between here and the request.
+    if (!isCurrent()) throw new Error('account_identity_changed')
     // The bearer goes only to the origin that issued it (production in store builds).
     const response = await fetchWithTimeout(`${ACCOUNT_BACKEND_URL}${path}`, {
       ...init, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
@@ -750,8 +751,9 @@ export async function accountHistoryRequest(
   path: '/v1/account/history/sync' | '/v1/account/history/settings' | '/v1/account/history/clear',
   body: Record<string, unknown>,
   accountId: string,
-  beforeSend?: () => Promise<void>,
-): Promise<{ status: number; body: unknown }> {
+  beforeSend?: () => Promise<boolean>,
+): Promise<{ status: number; body: unknown; retryAfterMs?: number }> {
+  if (path === '/v1/account/history/sync' && (!Array.isArray(body.entries) || (body.entries.length && !beforeSend))) throw new Error('history_consent_required')
   const root = await getBackendUrl()
   return accountBearerRequest(root, path, { method: 'POST', body: JSON.stringify(body) }, async res => {
     const text = await res.text()
@@ -759,7 +761,8 @@ export async function accountHistoryRequest(
     if (text.length > 1048576) throw new Error('history_response_invalid')
     let data: unknown = null
     try { data = text ? JSON.parse(text) : null } catch { /* The status still says what happened. */ }
-    return { status: res.status, body: data }
+    const wait = retryAfterMs(res.headers.get('Retry-After'), Date.now())
+    return { status: res.status, body: data, ...(wait === undefined ? {} : { retryAfterMs: wait }) }
   }, accountId, beforeSend)
 }
 

@@ -1,7 +1,47 @@
 {
   "schemaVersion": 1,
-  "currentVersion": "0.3.3",
+  "currentVersion": "0.3.4",
   "releases": [
+    {
+      "version": "0.3.4",
+      "status": "unreleased",
+      "releasedAt": null,
+      "title": "A darker panel and more ways to chat",
+      "summary": "A near-black panel, 20 chat frames and one page for every chat effect.",
+      "preview": [
+        "Put a frame round a chat line with words like fire: or pixel:.",
+        "Find every color, motion and frame in Settings, under Chat.",
+        "Supporter looks are free until Supporter goes on sale."
+      ],
+      "new": [
+        "20 frames and two motions, roll and scroll, join the chat effects.",
+        "When chat votes with 1s and 2s, the top of the panel counts both sides.",
+        "Choose One line in Settings, under Chart, to see chat, emotes or viewers on their own."
+      ],
+      "changed": [
+        "The panel is near black, with neutral grays.",
+        "Chat effects share one page in Settings, with sample lines you can try first.",
+        "Clip is on the moment you pick, next to Save. It is no longer in the bottom bar.",
+        "Supporter looks no longer stop after 14 days. If yours had stopped, it is back.",
+        "When chat repeats an emote, the panel shows that emote large with its count."
+      ],
+      "improved": [
+        "Add to panel shows each extra with the current stream's own numbers.",
+        "Jump moves the player when you are already in the right replay, without opening a new tab."
+      ],
+      "fixed": [
+        "Moments older than your history setting are removed on time, also after you shorten it.",
+        "Turning off a synced history stops new uploads, also while a sync is running."
+      ],
+      "knownIssues": [
+        "Reload open Twitch tabs to finish updating.",
+        "Supporter isn't on sale yet."
+      ],
+      "links": {
+        "details": "/changelog",
+        "support": "/support"
+      }
+    },
     {
       "version": "0.3.3",
       "status": "released",

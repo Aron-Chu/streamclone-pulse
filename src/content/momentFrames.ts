@@ -70,6 +70,7 @@ function releaseFrame(url: string): void {
 const store = new MomentFrameStore({
   windowMs: 6 * 60_000,
   maxKept: 240,
+  maxMinutes: 360,
   minGapSeconds: 3,
   revoke: url => {
     if (frameUsers.has(url)) retiredFrames.add(url)

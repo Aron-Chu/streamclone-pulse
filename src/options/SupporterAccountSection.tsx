@@ -8,7 +8,6 @@ import { SupporterCosmeticControls } from './SupporterCosmeticControls.tsx'
 import { useSupporterPaintStyle } from './SupporterPaintStyleFields.tsx'
 import { SupporterJourney, type FramedSupporter } from './SupporterJourney.tsx'
 import { SupporterChatBadgeControls } from './SupporterChatBadgeControls.tsx'
-import { useChatBadgeListReceived } from './useChatBadges.ts'
 
 /**
  * Account & Supporter, direction B "Your card" of the 2026-10-07 redesign:
@@ -17,9 +16,8 @@ import { useChatBadgeListReceived } from './useChatBadges.ts'
  * (public), then the account.
  *
  * A Supporter's card wears what they have equipped; everyone else's wears the
- * sample. One column (A, 1 Dec): the banner is the sample, the look being
- * tried on a small panel over the wallpaper being tried, then Looks at full
- * width, then the account. Nothing here grants anything: membership comes from
+ * sample. Since 27 Dec the page is one offer, one preview and one button: the
+ * offer's words, the pictures with the preview beside them, then the account. Nothing here grants anything: membership comes from
  * the worker's server-checked projection.
  *
  * Framed in the Settings window over Twitch (board supporter-door ★2A), it is
@@ -33,8 +31,6 @@ export function SupporterAccountSection({ framed }: { framed?: FramedSupporter }
   const [shown, setShown] = useState<SupporterEntitlement | null>(null)
   // The card's on-sale rule (checkout open to a Twitch account), which Your look follows too.
   const [onSale, setOnSale] = useState(false)
-  const [chatListReceived, , chatKeysPinned] = useChatBadgeListReceived()
-  const seenInChat = chatListReceived || (chatKeysPinned && entitlement?.state === 'ready' && entitlement.chatBadge !== undefined)
   const paint = useSupporterPaintStyle()
   const savedCosmetics = useCallback((cosmetics: SupporterCosmetics) => {
     const saved = (current: SupporterEntitlement | null) => current?.state === 'ready' ? { ...current, cosmetics } : current
@@ -58,7 +54,8 @@ export function SupporterAccountSection({ framed }: { framed?: FramedSupporter }
   return (
     <section className="pulse-settings-page-section">
     <div className="pulse-supporter-settings">
-      {framed ? <div className="pulse-sw-head"><div><h3 className="pulse-sw-h">{t(perks ? 'Your look' : 'Supporter')}</h3></div></div> : <div className="pulse-settings-workspace-heading">
+      {/* Framed, the offer's own heading (Make Pulse yours) is the page's; a Supporter's page is named. */}
+      {framed ? perks ? <div className="pulse-sw-head"><div><h3 className="pulse-sw-h">{t('Your look')}</h3></div></div> : null : <div className="pulse-settings-workspace-heading">
         <h2>{t('Account & Supporter')}</h2>
         {/* Billing is promised only where there is billing to show. */}
         <p>{t(perks || onSale ? 'Your look on Twitch, your StreamPulse account, and billing.' : 'Supporter looks and your StreamPulse account.')}</p>
@@ -71,7 +68,7 @@ export function SupporterAccountSection({ framed }: { framed?: FramedSupporter }
         publicCard={framed ? undefined : link => <SupporterChatBadgeControls entitlement={entitlement} unavailable={unavailable} look={chatLook} link={link} />}
         framed={framed}
       >
-        {card => <SupporterCosmeticControls entitlement={looksEntitlement} unavailable={unavailable} onSale={onSale} tenure={tenure} onSaved={savedCosmetics} seenInChat={seenInChat} card={card} />}
+        {(card, offerTrial) => <SupporterCosmeticControls entitlement={looksEntitlement} unavailable={unavailable} onSale={onSale} tenure={tenure} onSaved={savedCosmetics} card={card} offerTrial={offerTrial} />}
       </SupporterJourney>
     </div>
     </section>

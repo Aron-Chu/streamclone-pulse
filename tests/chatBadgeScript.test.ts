@@ -53,13 +53,25 @@ describe('Seen in chat script registration', () => {
   it('registers chat effects under their own id and file, not mistaking the crests for them', async () => {
     // The crests are registered; that must not read as chat effects being registered.
     const api = scripting(true)
-    expect(CHAT_EFFECTS_SCRIPT).toEqual({ id: 'pulse-chat-effects', file: 'content/chat-effects.js' })
+    expect(CHAT_EFFECTS_SCRIPT).toEqual({ id: 'pulse-chat-effects', files: ['content/chat-frames.js', 'content/chat-effects.js'] })
     expect(await reconcileChatBadgeScript(api, tabs, true, CHAT_EFFECTS_SCRIPT)).toBe('registered')
     expect(api.getRegisteredContentScripts).toHaveBeenCalledWith({ ids: ['pulse-chat-effects'] })
-    expect(api.registerContentScripts).toHaveBeenCalledWith([{ id: 'pulse-chat-effects', matches: ['https://www.twitch.tv/*'], js: ['content/chat-effects.js'], runAt: 'document_idle', allFrames: false, world: 'ISOLATED', persistAcrossSessions: true }])
-    expect(api.executeScript.mock.calls.map(([injection]) => injection.files)).toEqual([['content/chat-effects.js'], ['content/chat-effects.js']])
+    expect(api.registerContentScripts).toHaveBeenCalledWith([{ id: 'pulse-chat-effects', matches: ['https://www.twitch.tv/*'], js: ['content/chat-frames.js', 'content/chat-effects.js'], runAt: 'document_idle', allFrames: false, world: 'ISOLATED', persistAcrossSessions: true }])
+    expect(api.executeScript.mock.calls.map(([injection]) => injection.files)).toEqual([['content/chat-frames.js', 'content/chat-effects.js'], ['content/chat-frames.js', 'content/chat-effects.js']])
     expect(await reconcileChatBadgeScript(api, tabs, false, CHAT_EFFECTS_SCRIPT)).toBe('unregistered')
     expect(api.unregisterContentScripts).toHaveBeenCalledWith({ ids: ['pulse-chat-effects'] })
+  })
+
+  it('makes a registration again when it names other files, as one left by an older version does', async () => {
+    const api = scripting()
+    let js = ['content/chat-effects.js']
+    api.getRegisteredContentScripts.mockImplementation(async () => [{ id: 'pulse-chat-effects', js }])
+    api.registerContentScripts.mockImplementation(async scripts => { js = scripts[0].js! })
+    expect(await reconcileChatBadgeScript(api, tabs, true, CHAT_EFFECTS_SCRIPT)).toBe('registered')
+    expect(api.unregisterContentScripts).toHaveBeenCalledWith({ ids: ['pulse-chat-effects'] })
+    expect(js).toEqual(CHAT_EFFECTS_SCRIPT.files)
+    expect(await reconcileChatBadgeScript(api, tabs, true, CHAT_EFFECTS_SCRIPT)).toBe('unchanged')
+    expect(api.registerContentScripts).toHaveBeenCalledTimes(1)
   })
 
   it('does not inject into open tabs when registration fails', async () => {

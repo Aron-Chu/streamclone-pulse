@@ -59,29 +59,26 @@ test.describe('extension quality guards', () => {
     assertNoUncaughtErrors(evidence)
   })
 
-  test('update news opens on demand, is consumed once and can be revisited in Settings', async ({ extension, prepare, evidence }) => {
+  // The New chip and its wallpaper tour were made for 0.3.3 only. A later version must not show them as its own news.
+  test('the 0.3.3 wallpaper news does not carry over to a later version', async ({ extension, prepare, evidence }) => {
     await prepare({ scenario: 'live-ready', twitchKind: 'live', storage: { overlayPlacement: 'sidebar', sidebarTab: 'pulse', overlayMode: 'expanded' } })
     const { page, serviceWorker, context } = extension
+    const version = await serviceWorker.evaluate(() => chrome.runtime.getManifest().version)
+    expect(version).not.toBe('0.3.3')
     await openTwitchChannel(page)
     await waitForPulseRoot(page)
     const chip = page.getByRole('button', { name: "What's new", exact: true })
-    await expect(chip).toHaveCount(0)
-    await serviceWorker.evaluate(() => chrome.storage.local.set({ pulseNews: '0.3.3' }))
-    const news = page.locator('.pulse-news')
-    await expect(chip).toBeVisible()
-    await expect(news).toHaveCount(0)
-    await chip.click()
-    await expect(news).toBeFocused()
-    await expect(news.locator('canvas')).toHaveCount(2)
-    await expect.poll(() => serviceWorker.evaluate(async () => (await chrome.storage.local.get('pulseNews')).pulseNews)).toBeUndefined()
-    await page.keyboard.press('Escape')
-    await expect(chip).toHaveCount(0)
-    await expect(news).toHaveCount(0)
+    for (const news of ['0.3.3', version]) {
+      await serviceWorker.evaluate(value => chrome.storage.local.set({ pulseNews: value }), news)
+      await page.reload()
+      await waitForPulseRoot(page)
+      await expect(chip).toHaveCount(0)
+      await expect(page.locator('.pulse-news')).toHaveCount(0)
+    }
     const host = await context.newPage()
     await host.goto(`chrome-extension://${extension.extensionId}/options/index.html#updates`)
-    await host.locator('.pulse-news').getByText('See the wallpapers').click()
-    await expect(host).toHaveURL(/#wallpapers$/)
-    await expect(host.locator('.pulse-wallpaper-library [role="tab"][aria-selected="true"]')).toBeFocused()
+    await expect(host.locator('.pulse-changelog-version').first()).toHaveText(`v${version}`)
+    await expect(host.locator('.pulse-news')).toHaveCount(0)
     assertNoUncaughtErrors(evidence)
   })
 

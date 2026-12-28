@@ -87,7 +87,7 @@ export class ChatEffectsPreview {
 
   constructor(private readonly doc: Document) {}
 
-  /** `motions` false is Colours only: the preview shows what your chat shows, colour without motion. */
+  /** `motions` false is No motion: the preview shows what your chat shows, nothing moving. */
   start(motions = true): void {
     if (motions !== this.motions) this.hide()
     this.motions = motions
@@ -137,7 +137,7 @@ export class ChatEffectsPreview {
 
   private words(text: string): string {
     const prefix = readChatEffectPrefix(text)
-    return prefix ? `${prefix.colour ?? ''}:${prefix.motion ?? ''}` : ''
+    return prefix ? `${prefix.colour ?? ''}:${prefix.motion ?? ''}:${prefix.frame ?? ''}` : ''
   }
 
   private show(editor: HTMLElement): void {

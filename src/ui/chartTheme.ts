@@ -37,7 +37,7 @@ export const CHART_BAR_ALPHA = {
 
 /** @deprecated Prefer CHART_LANE + CHART_INTERACTION; kept for existing imports. */
 export const CHART_THEME = {
-  background: 'var(--pulse-chart-bg, #0d0d12)',
+  background: 'var(--pulse-chart-bg, #0d0d0e)',
   viewer: {
     color: CHART_SIGNAL.viewers,
     fillTop: 0.16,

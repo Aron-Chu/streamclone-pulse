@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { transform as transformCss } from 'lightningcss'
 import { shadowStyles } from './src/ui/theme.ts'
 import { overlayBaseStyles } from './src/ui/overlayStyles.ts'
-import { resolveTwitchSignInStage } from './scripts/extension-target.mjs'
+import { hasTwitchFollows, resolveTwitchSignInStage } from './scripts/extension-target.mjs'
 import { reactDomNoInnerHtml } from './scripts/lib/react-dom-inner-html.mjs'
 import { extensionBuildId, extensionReleasePreview, extensionResolve, extensionTarget, isStoreBuild, sharedOutput } from './vite.shared.ts'
 
@@ -85,6 +85,7 @@ export default defineConfig({
     // Panel copy (bookmarks) follows the build's sign-in stage, like the worker
     // and options do. Without it the content script always read 'off'.
     __TWITCH_SIGNIN_STAGE__: JSON.stringify(resolveTwitchSignInStage(extensionTarget)),
+    __TWITCH_FOLLOWS_BUILD__: JSON.stringify(hasTwitchFollows()),
   },
   build: {
     minify: 'terser',

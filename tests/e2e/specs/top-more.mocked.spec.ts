@@ -9,8 +9,9 @@ import type { TopWidget } from '../../../src/shared/topSlotContract.ts'
 /**
  * Widget-ideas ★N1-★N4 and Neon motion #3 after ★T1, at 340 px: Across
  * Twitch's This game tab (Also in this game before ★T1, in content/streamers.js),
- * the lines above the top from content/top-more.js (Chat's chanting, While you
- * were away, Next moment in replay), and a new pick's face fading in once.
+ * the lines above the top from content/top-more.js (While you were away, Next
+ * moment in replay), the chant that takes over the emote tile for as long as chat
+ * says it (Supporter board, 27 Dec), and a new pick's face fading in once.
  * Every answer is mocked; nothing asks StreamPulse's live site.
  */
 
@@ -84,7 +85,7 @@ test('Across Twitch, This game: the busiest three playing it, from the top 250 o
   expect(await face.evaluate(el => [...el.querySelectorAll<HTMLElement>('.pulse-ac-nm, .pulse-ac-v, .pulse-ac-tab')].filter(n => n.scrollWidth > n.clientWidth + 1).map(n => n.textContent))).toEqual([])
 })
 
-test("Chat's chanting: no line when quiet, a chant with its count, a long chant cut but never its count, and chat hidden", async ({ extension, prepare }) => {
+test("Chat's chanting: nothing when quiet, a chant over the emote tile with its count, a long chant cut but never its count, and chat hidden", async ({ extension, prepare }) => {
   test.setTimeout(90_000)
   // Its own reading of chat: chat effects off changes nothing.
   await prepare({ scenario: 'live-ready', twitchKind: 'live' })
@@ -119,18 +120,41 @@ test("Chat's chanting: no line when quiet, a chant with its count, a long chant 
   await page.waitForTimeout(2500)
 
   await say(['W', 'w', 'W', 'W', 'W'])
-  await expect(line).toHaveText("Chat's chantingW· 5 in a row")
+  await expect(line.locator('.pulse-sr-only')).toHaveText('Chat is chanting W ')
+  await expect(line.locator('.pulse-chant-say')).toHaveText('W')
+  await expect(line.locator('b')).toHaveText('×5')
+  // It covers the emote tile, so nothing on the panel moves.
+  const tile = line.locator('xpath=..')
+  const [over, under] = [(await line.boundingBox())!, (await tile.boundingBox())!]
+  expect(Math.abs(over.width - under.width)).toBeLessThanOrEqual(2)
+  expect(Math.abs(over.height - under.height)).toBeLessThanOrEqual(2)
 
   const long = 'THIS IS THE LONGEST CHANT CHAT HAS EVER SEEN OMEGALUL'
   await say([long, long, long, long])
-  const words = line.locator('.pulse-away-t').first()
-  const count = line.locator('.pulse-top-fix')
+  const words = line.locator('.pulse-chant-say')
+  const count = line.locator('b')
   await expect(words).toHaveText(long)
-  await expect(words).toHaveAttribute('title', long)
-  await expect(count).toHaveText('· 4 in a row')
+  await expect(line).toHaveAttribute('title', long)
+  await expect(count).toHaveText('×4')
   // The words are cut with an ellipsis; the count never is.
   expect(await words.evaluate(el => [getComputedStyle(el).textOverflow, el.scrollWidth > el.clientWidth])).toEqual(['ellipsis', true])
   expect(await count.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+
+  // Over a widget with buttons, it gives way to the keyboard and to the pointer, so no button is hidden in use.
+  await setTop(extension.serviceWorker, ['top'])
+  const sofar = root.locator('.pulse-top-box').getByRole('button', { name: 'So far' })
+  await expect(sofar).toHaveCount(1)
+  await say(['W', 'W', 'W', 'W', 'W'])
+  await expect(line).toBeVisible()
+  await page.keyboard.press('Shift')
+  await sofar.focus()
+  await expect(line).toBeHidden()
+  await sofar.blur()
+  await expect(line).toBeVisible()
+  await say(['W', 'W', 'W', 'W', 'W'])
+  await root.locator('.pulse-top-box').hover()
+  await sofar.click()
+  await expect(sofar).toHaveAttribute('aria-pressed', 'true')
 
   // Chat taken away (hidden or popped out): said after 3 s.
   await page.evaluate(() => {

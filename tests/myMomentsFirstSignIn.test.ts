@@ -16,6 +16,7 @@ const TWO = '33333333-3333-4333-8333-333333333333'
 const scopeOf = (id: string) => `${root}|account:${id}`
 const LOCAL = `${root}|local`
 const f = vi.hoisted(() => ({ account: '', data: new Map<string, PersonalData>(), history: vi.fn() }))
+vi.mock('../src/background/privateExtensionStorage.ts', () => import('./helpers/privateRecords.ts'))
 vi.mock('../src/background/supporterAccountRuntime.ts', () => ({ bindAccountDataForget: () => undefined,
   supporterAccount: { isInstallationIdentity: async () => false, run: async () => (f.account ? { state: 'linked', accountId: f.account } : { state: 'signed_out' }) } }))
 vi.mock('../src/background/api.ts', () => ({ fetchPulseBookmarks: async () => ({ items: [] }), createPulseBookmark: vi.fn(), deletePulseBookmark: vi.fn(), accountHistoryRequest: f.history }))
@@ -153,7 +154,7 @@ describe('switching accounts on this browser', () => {
     await accountHooks.flush()
     // The account's choice is read first, in a request that carries no watch.
     expect(f.history.mock.calls.map(call => call[0])).toEqual(['/v1/account/history/settings', '/v1/account/history/sync'])
-    expect(f.history.mock.calls[0]![1]).toEqual({})
+    expect(f.history.mock.calls[0]!.slice(1)).toEqual([{}, ONE])
     expect(f.history.mock.calls[1]![1]).toMatchObject({ entries: [expect.objectContaining({ offsetSeconds: 77 })] })
   })
 

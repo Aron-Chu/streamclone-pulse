@@ -1,11 +1,9 @@
 import { t } from '../ui/uiText.ts'
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 import { setPulseWallpaper, type PulseWallpaperPreference } from '../shared/storage.ts'
-import { ChoicePicker } from '../ui/ChoicePicker.tsx'
 import { useReducedMotion } from '../ui/motion/useReducedMotion.ts'
 import { usePulseWallpaper } from '../ui/PulseWallpaper.tsx'
 import { SAVE_FAILED } from '../ui/SaveStatus.tsx'
-import { ISLAND_OPTIONS, readIslands, useStoredSetting, writeIslands } from '../ui/settingsWindow/sections.tsx'
 import { ROWS } from '../ui/settingsWindow/settingsIndex.ts'
 import { PillRange } from './PillRange.tsx'
 import { SOLID_CARDS_NOTE, onWindows, useReducedTransparency } from './reducedTransparency.ts'
@@ -14,7 +12,6 @@ import { WallpaperCanvas, wallpaperRecipe } from './SupporterWallpaperField.tsx'
 /** Card darkness (was Island shade): the wallpaper's card shade (`scrim`), the floor under the glass, as Shade was. */
 const SHADE = { label: 'Card darkness', min: 40, max: 95, step: 5 } as const
 const shadeLabel = (scrim: number) => `Card darkness, at least ${scrim}%`
-const SHADE_HINT = 'How dark the cards get over your wallpaper, so text stays readable.'
 
 /**
  * The live strip under Card darkness: a Right now and a Rising emotes look-alike over the wallpaper being
@@ -55,11 +52,11 @@ function CardDarknessStrip({ wallpaper, scrim }: { wallpaper: PulseWallpaperPref
 
 /**
  * Call 4 ★B (wallpaper rehaul, 11 Dec): while the computer asks for no
- * transparency, the one sentence for it (SOLID_CARDS_NOTE), at the top of
- * Looks and under Islands in Settings › Panel; on Windows the path to its
+ * transparency, the one sentence for it (SOLID_CARDS_NOTE), beside Cards in
+ * Fine-tune and in Settings › Panel; on Windows the path to its
  * switch follows. Elsewhere the sentence stands alone (SEARCH-PROMPT.md Q5
  * asks for the macOS and ChromeOS paths). Nothing shows while transparency is on.
- * Under a row whose hint already says it (`pathOnly`), only the path shows,
+ * Under a hint that already says it (`pathOnly`), only the path shows,
  * so the fact is never said twice.
  */
 export function TransparencyNote({ pathOnly = false }: { pathOnly?: boolean }) {
@@ -103,20 +100,19 @@ function HoldToSeeGlass({ onPeek }: { onPeek: (held: boolean) => void }) {
 }
 
 /**
- * Islands in Looks (call 3 ★B, 11 Dec): Solid · Glass, the same setting,
- * picker and save as Settings › Panel (useStoredSetting), saved at once: it
- * is free, so it never waits for Equip look. With a wallpaper on, Island
- * shade under it (the wallpaper's card shade, tried with the rest of the look
- * until Equip look). Glass always adapts to the picture behind each island:
- * Steady is no longer offered, and one saved earlier is kept, said here, with
- * a way back.
+ * Cards in Fine-tune (Islands until 27 Dec; call 3 ★B, 11 Dec), only with a
+ * wallpaper: Card darkness, the wallpaper's card shade, tried with the rest of
+ * the look until Use on Twitch. The cards are glass over a wallpaper and plain
+ * black without one, so there is no Solid · Glass choice (27 Dec). Glass always
+ * adapts to the picture behind each island: Steady is no longer offered, and
+ * one saved earlier is kept, said here, with a way back.
  */
 export function SupporterIslandsField({ wallpaper, worn, disabled, onShade, onAdapt, onPeek }: {
   /** The wallpaper being tried. */
   wallpaper: PulseWallpaperPreference
-  /** A wallpaper is on (a key this build draws): Card darkness shows. */
+  /** A wallpaper is on (a key this build draws); without one there is nothing to darken and no row. */
   worn: boolean
-  /** Busy or unknown: Card darkness waits; Islands itself is free and never does. */
+  /** Busy or unknown: Card darkness waits. */
   disabled: boolean
   onShade: (scrim: number) => void
   /** Drops a Steady saved before this row, so the islands adapt again. */
@@ -124,37 +120,28 @@ export function SupporterIslandsField({ wallpaper, worn, disabled, onShade, onAd
   /** The sample shows glass while Hold to see glass is held. */
   onPeek?: (held: boolean) => void
 }) {
-  const [value, setValue, note] = useStoredSetting(readIslands, writeIslands)
   const solidSystem = useReducedTransparency()
   const hint = useId()
-  const text = solidSystem ? SOLID_CARDS_NOTE
-    : worn ? value === 'solid'
-      ? 'A wallpaper always uses glass. Solid shows when no wallpaper is on.'
-      : SHADE_HINT
-      : value === 'glass'
-        ? 'See-through islands on a soft violet light. Free, and saved at once, as in Settings › Panel.'
-        : 'Free, and saved at once, as in Settings › Panel.'
-  return <fieldset className="pulse-supporter-look-row pulse-supporter-seg-row pulse-supporter-islands" aria-describedby={hint} data-islands={value ?? 'pending'}>
-    <legend>{ROWS.glass.label}</legend>
-    <span className="pulse-supporter-row-hint" id={hint}>{text}</span>
-    <ChoicePicker kind="density" groupLabel={ROWS.glass.label} options={ISLAND_OPTIONS} value={value} onChange={setValue} />
-    {note}
-    {worn ? <PillRange className="pulse-wallpaper-shade pulse-supporter-island-shade" label={SHADE.label} min={SHADE.min} max={SHADE.max} step={SHADE.step} value={wallpaper.scrim} disabled={disabled || solidSystem} ariaLabel={shadeLabel(wallpaper.scrim)} onChange={onShade} /> : null}
-    {worn && !solidSystem ? <CardDarknessStrip wallpaper={wallpaper} scrim={wallpaper.scrim} /> : null}
-    {worn && solidSystem && onPeek ? <div className="pulse-supporter-peek-hold"><HoldToSeeGlass onPeek={onPeek} /></div> : null}
-    {worn && wallpaper.frost === 'steady' ? <p className="pulse-supporter-detail pulse-supporter-row-note" data-supporter-steady="">
-      Your islands keep one shade for this wallpaper (Steady, set earlier).{' '}
+  if (!worn) return null
+  return <fieldset className="pulse-supporter-look-row pulse-supporter-seg-row pulse-supporter-islands" aria-describedby={hint}>
+    <legend>{t(ROWS.cards.label)}</legend>
+    <span className="pulse-supporter-row-hint" id={hint}>{t(solidSystem ? SOLID_CARDS_NOTE : ROWS.cards.hint)}</span>
+    <TransparencyNote pathOnly />
+    <PillRange className="pulse-wallpaper-shade pulse-supporter-island-shade" label={SHADE.label} min={SHADE.min} max={SHADE.max} step={SHADE.step} value={wallpaper.scrim} disabled={disabled || solidSystem} ariaLabel={shadeLabel(wallpaper.scrim)} onChange={onShade} />
+    {!solidSystem ? <CardDarknessStrip wallpaper={wallpaper} scrim={wallpaper.scrim} /> : null}
+    {solidSystem && onPeek ? <div className="pulse-supporter-peek-hold"><HoldToSeeGlass onPeek={onPeek} /></div> : null}
+    {wallpaper.frost === 'steady' ? <p className="pulse-supporter-detail pulse-supporter-row-note" data-supporter-steady="">
+      Your cards keep one shade for this wallpaper (Steady, set earlier).{' '}
       <button type="button" className="pulse-link-btn" disabled={disabled} onClick={onAdapt}>Let them adapt</button>
     </p> : null}
   </fieldset>
 }
 
 /**
- * The StreamPulse page's part of Settings › Panel's Islands row (call 3 ★B),
- * inside that row so a search for shade lands on it: Card darkness while a
- * wallpaper is saved, written at once like the rows around it, and the
- * transparency note. The Twitch tab's settings window has no room for it
- * under its size cap, so there Islands stands alone and Looks keeps the shade.
+ * The StreamPulse page's Cards row in Settings › Panel (call 3 ★B), shown only
+ * while a wallpaper is saved (settingsPage.tsx): Card darkness, written at once
+ * like the rows around it, and the transparency note. The Twitch tab's settings
+ * window has no room for it under its size cap; there Looks keeps the shade.
  */
 export function IslandShadeSetting() {
   const stored = usePulseWallpaper()
@@ -170,12 +157,12 @@ export function IslandShadeSetting() {
     void setPulseWallpaper({ ...stored, scrim: next }).catch(() => { setDraft(null); setFailed(true) })
   }
   return <>
-    {stored.key ? <div className="pulse-island-shade-field" data-island-shade="">
+    <div className="pulse-island-shade-field" data-island-shade="">
       <PillRange className="pulse-wallpaper-shade pulse-supporter-island-shade" label={SHADE.label} min={SHADE.min} max={SHADE.max} step={SHADE.step} value={scrim} disabled={solidSystem} ariaLabel={shadeLabel(scrim)} onChange={save} />
-      <span className="pulse-sw-hint">{SHADE_HINT}</span>
+      <span className="pulse-sw-hint">{t(ROWS.cards.hint)}</span>
       {solidSystem ? null : <CardDarknessStrip wallpaper={stored} scrim={scrim} />}
-      {failed ? <span className="pulse-sw-hint pulse-save-failure" role="alert">{SAVE_FAILED}</span> : null}
-    </div> : null}
-    <TransparencyNote pathOnly />
+      {failed ? <span className="pulse-sw-hint pulse-save-failure" role="alert">{t(SAVE_FAILED)}</span> : null}
+    </div>
+    <TransparencyNote />
   </>
 }

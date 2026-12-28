@@ -247,15 +247,16 @@ describe('the StreamPulse page rows', () => {
     expect(panel.lastElementChild?.querySelector('button')?.textContent?.trim()).toBe(ROWS.reset.label)
     // No sample panel and no "?" help links (board: one window, no sample).
     expect(page.querySelector('.pulse-settings-preview, .pulse-settings-sample-tag, a.pulse-settings-helpq')).toBeNull()
-    // Chat: chat effects (All · Colours only · Off), then its lesson folded under Show me how (closed).
+    // Chat: one page. Your message on top, then chat effects (All · No motion · Off), then the parts to pick.
     const chat = page.querySelector('[data-page-rows="chat"]')!
     const effects = chat.querySelector(`[role="radiogroup"][aria-label="${ROWS.chatEffects.label}"]`)!
-    expect([...effects.querySelectorAll('[role="radio"]')].map(option => option.textContent)).toEqual(['All', 'Colours only', 'Off'])
-    const lesson = effects.closest('.pulse-sw-field')?.nextElementSibling as HTMLDetailsElement
-    expect(lesson.tagName).toBe('DETAILS')
-    expect(lesson.hasAttribute('data-chat-effects-tutorial-slot')).toBe(true)
-    expect(lesson.open).toBe(false)
-    expect(lesson.querySelector('summary')?.textContent).toBe('Start a message with a colour or a motion, like gold:wave: GGShow me how›')
+    expect([...effects.querySelectorAll('[role="radio"]')].map(option => option.textContent)).toEqual(['All', 'No motion', 'Off'])
+    const sample = chat.querySelector('[data-chat-page]')!
+    const make = chat.querySelector('.pulse-cp-make')!
+    expect(sample.compareDocumentPosition(effects) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(effects.compareDocumentPosition(make) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect([...make.querySelectorAll('[role="tab"] span')].map(tab => tab.textContent)).toEqual(['Colour', 'Motion', 'Frame'])
+    expect(chat.querySelector('details')).toBeNull()
     // Moment pictures lives in Privacy & data only.
     expect(page.textContent).not.toContain(ROWS.momentPictures.label)
   })

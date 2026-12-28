@@ -167,7 +167,9 @@ describe('Supporter legal copy', () => {
     render(<MemoryRouter><Supporter /></MemoryRouter>)
     expect(screen.getByRole('link', { name: 'Get the extension' }).getAttribute('href')).toMatch(/^https:\/\/chromewebstore\.google\.com\//)
     const offer = screen.getByTestId('supporter-availability').textContent
-    expect(offer).toContain('Start 14-day trial')
+    // True for the released version and for the next one, whichever the visitor has.
+    expect(offer).toMatch(/In version 0\.3\.3 and earlier, choose Start 14-day trial/)
+    expect(offer).toMatch(/In newer versions, choose\s+Use on Twitch\. The looks are free until Supporter goes on sale\./)
     expect(offer).toContain('No card or sign-in is required')
     expect(offer).not.toContain('Become a Supporter')
     expect(screen.queryByRole('link', { name: 'Use a StreamPulse website account' })).toBeNull()

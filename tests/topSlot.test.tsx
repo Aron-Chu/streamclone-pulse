@@ -949,7 +949,7 @@ describe('the nine widgets', () => {
   it('shows the top emotes of the last minute, or of the stream so far, with the Now | So far switch', () => {
     expect(text('top')).toMatchObject({ top: '92NowSo far', l2: 'Last min · 9:00' })
     expect(text('top', faces({ sofar: true }))).toMatchObject({ top: '4.1K1.9KNowSo far', l2: 'This stream so far' })
-    expect(text('top', faces({ payload: early }))).toMatchObject({ top: 'Waiting for the first minuteNowSo far', l1: '—' })
+    expect(text('top', faces({ payload: early }))).toMatchObject({ top: 'No emotes counted yetNowSo far', l1: '—' })
     expect(text('top', faces({ payload: early, sofar: true }))).toMatchObject({ top: 'No emotes counted yetNowSo far', l1: '—' })
   })
 

@@ -2,9 +2,10 @@
 
 ## Status
 
-**0.3.3 is live on the Chrome Web Store** and reuses the 0.3.1 listing copy. The sections still named "0.3.3
-candidate" are the text prepared for it, and the starting point for the next version. They are not a record of what
-the dashboard holds.
+**0.3.3 is live on the Chrome Web Store** and reuses the 0.3.1 listing copy. The sections named "0.3.4
+candidate" are the text prepared for the next version, which has no release date yet. They are not a record of what
+the dashboard holds. The description below already carries the selected-moment and FX instructions for 0.3.4.
+Confirm its date against its signed tag.
 Recheck each store's privacy fields, screenshots and localized text before submission.
 Keep account, sales and shared badge claims out of the description.
 
@@ -59,7 +60,7 @@ category. It is not a plan to remove one. Private dashboard settings were not in
 | Personally identifiable information: **Yes** | Linked account, badges in chat, optional Twitch sign-in | Account, device and principal IDs; Twitch display name and picture after sign-in; login or user ID on visible chat lines, matched to the public Supporter list | IDs and credentials in extension-only IndexedDB; name and picture in `storage.session`; chat names only in tab memory | IDs to the StreamPulse API for account requests; chat names nowhere | Do not link an account; Show Supporter crests in chat; Sign out | Sign-out ends access; session values go when the browser session ends; account deletion by email to privacy@streampulse.stream | A package with no account, device or principal IDs, no name matching and no reply email, plus a check of server logs |
 | Financial and payment information: **Yes** | Supporter status for a linked account | Membership status, renewal and end dates; checkout and billing links. No card number is read | Worker memory; an unfinished checkout or recovery in extension-only IndexedDB | Read from the StreamPulse API; checkout is on Stripe's page | Do not link or subscribe; manage billing from Account & Supporter | Held until refreshed, signed out or the worker stops; server payment records follow the privacy policy | First candidate to look at: a store build whose requests, replies, caches and views hold no membership or payment state, including any flag that implies it |
 | Authentication information: **Yes** | Linked account; an older Protect connection, if one is still saved | Installation key from an older version; access and refresh credentials; Protect device token | Extension-only IndexedDB, never `storage.sync` and never readable by Twitch pages | StreamPulse API only. The candidate stops attaching it to four public reads: health, a channel's stream list, the analytics stream list and clips | Sign out, or revoke the device in Account & devices | Active access is removed at sign-out; limited records may stay to finish revocation or stop a duplicate payment; uninstalling removes local storage | A build that works with no device, account or restore credential |
-| Web history: **Yes** | Charts, recaps, Your streamers, My Moments history | Channel login, stream ID and VOD ID; for synced history also offset, title and jump time | Short caches in `storage.session`; history in extension-only IndexedDB | Lookups go to the StreamPulse API. History goes there only with a linked account and sync on. The candidate sends a VOD hint only with an active Protect device credential. Signed out, or with a linked account alone, 0.3.3 also sends one, which the hosted API always refuses; the candidate does not | History is off by default; History sync is a separate switch; Clear history | History for 7, 30 or 90 days (30 by default), up to 1,000 entries, so the oldest can go sooner; turning sync off deletes the account's copy, once the API confirms it, and keeps the local one. If sync is turned off in another browser, or while a check is under way, one last batch of up to 50 eligible watches can still be sent; the API refuses it | Proof that no request or stored record shows which channel or video was open. The chart needs one, so this is unlikely |
+| Web history: **Yes** | Charts, recaps, Your streamers, My Moments history | Channel login, stream ID and VOD ID; for synced history also offset, title and jump time | Short caches in `storage.session`; the last past stream opened and the last moment jumped to in `storage.local`; history in extension-only IndexedDB | Lookups go to the StreamPulse API. History goes there only with a linked account and sync on. The candidate sends a VOD hint only with an active Protect device credential. Signed out, or with a linked account alone, 0.3.3 also sends one, which the hosted API always refuses; the candidate does not | History is off by default; History sync is a separate switch; Clear history | History for 7, 30 or 90 days (30 by default), up to 1,000 entries, so the oldest can go sooner; turning sync off deletes the account's copy, once the API confirms it, and keeps the local one. If sync is turned off in another browser, or while a check is under way, one last batch of up to 50 eligible watches can still be sent; the API refuses it | Proof that no request or stored record shows which channel or video was open. The chart needs one, so this is unlikely |
 | User activity: **Yes** | Bookmarks, jumps, watched moments, notes | Saved moment (channel, stream or VOD, offset, label), jump time, note, saved picture | Extension-only IndexedDB, pictures up to 300 or 8 MB | New bookmarks go to a linked account; jumps only with sync on; notes and pictures nowhere. Opening My Moments sends a stream ID and the start of a time window (a whole minute, about eleven minutes before the moment) for the moments it lists, without the sign-in and even with sync off, to get the public chat numbers. Moments at the same time in a stream share one request. A picture lookup can send the channel, stream ID and exact second | Save by hand; History switch; Moment pictures switch | Bookmarks until removed; history as above; Remove pictures in Settings; uninstalling removes local copies | A review of every local activity record, not just uploads. Product usage events are already off |
 | Website content: **Yes** | Panel, chat speed, chat effects, Moment pictures | Twitch page address and IDs; visible chat lines and emotes; stills of the player | Tab memory, except the picture kept with a saved moment and the last stream's top emotes (names and counts) in `storage.local` | Page IDs to the StreamPulse API; chat lines and pictures nowhere | Chat effects and Moment pictures switches; Forget for saved emotes | Tab memory ends with the tab; saved pictures and emotes until removed | None is realistic: the panel has to read the page it is drawn on |
 
@@ -86,7 +87,7 @@ anyone pastes it. The fields below are unchanged by this proposal.
 
 Do not write "nothing leaves your device", "no personal data", "never tracks you" or "anonymous".
 
-## Next store candidate: 0.3.3 listing fields
+## Next store candidate: 0.3.4 listing fields
 
 The [previously approved listing](../../store/cws/listing-0.2.7.md) remains an archive.
 The manifest supplies the name and summary. The in-panel language selector is independent of the store listing.
@@ -110,8 +111,9 @@ Free, with no account needed. Live charts cover Twitch's busiest channels. Other
 • Compare chat and 7TV emote activity by minute. Point to the chart for the numbers.
 • Select Top Moments to see which emotes people used. Save a timestamp in My Moments.
 • Open Past Streams for the recap of a tracked broadcast. When a Twitch VOD is available, Jump takes you to the replay.
-• Use Clip to ask Twitch to open its editor at the selected moment. You need to be signed in to Twitch and the channel must allow clips. You decide whether to publish.
-• Choose your widgets, arrange the panel, and switch between Solid and Glass in Settings.
+• Select a moment with a matching replay and choose Clip on Twitch. A new Twitch tab opens at that time and asks Twitch to open its editor. You need to be signed in to Twitch and the channel must allow clips. You decide whether to publish.
+• Use FX to add a colour, motion or frame prefix to a chat draft. People without StreamPulse see the prefix as typed. You control when to send.
+• Choose your widgets and arrange the panel.
 • Find the source on GitHub from the panel or Updates & help.
 
 Choose English, Spanish, Brazilian Portuguese, Japanese or Traditional Chinese in Settings → Panel → Language. Some advanced controls and notices remain in English. Coverage and replay availability vary by broadcast.
@@ -164,23 +166,15 @@ came from that mocked fixture.
 
 ---
 
-## Permission justifications (0.3.3 store candidate)
+## Permission justifications (0.3.4 store candidate)
 
-The store manifests (`manifests/cws.json`, and the same lists in `edge.json`
-and `firefox.json`) request `storage`, `scripting`, `identity` and two hosts:
-`https://api.streampulse.stream/*` and `https://*.twitch.tv/*`. Earlier store
-manifests in this repo also asked for five image CDNs (7TV, BetterTTV,
-FrankerFaceZ, Twitch's static CDN and `cdn.streampulse.stream`); 0.2.2 drops
-them, because the panel shows emote, avatar and game images as ordinary
-images, which need no host permission, and a store build never fetches image
-bytes. Dropping hosts lowers privilege, so existing installs update without a
-new permission prompt. Compare the final manifest and exact scripts
-with the published 0.3.0 package before submission. Recheck every justification
-below against that build.
+Read the generated manifest inside the exact ZIP. The templates allow for optional features. The published Chrome 0.3.3 archive requests `storage` and `scripting`. This **local Chrome build** adds `identity` for Continue with Twitch. There is no change to the two host patterns. A previous local test build already requested `identity`, so it cannot establish the public permission change.
+
+These fields describe `PULSE_EXTENSION_TWITCH_SIGNIN=public` without the separate Twitch follows client. With both features disabled the build removes `identity`. A follows-enabled build instead needs its own description of the read-only Twitch permission and direct Twitch requests. Review each store's ZIP independently, including the authentication redirect for its extension ID. Keep submission on hold until the matching privacy page and localized store answers have been verified.
 
 ### storage
 ```
-Stores StreamPulse settings (theme, panel placement, chart preferences) in chrome.storage.sync, which the browser may sync between devices; short-lived chart and coverage caches in chrome.storage.session; and bookmarks, notes, optional watched history and saved moment pictures in this browser (up to 300 pictures or 8 MB). An optional 14-day preview of panel looks stores its start time in this browser. Starting the preview does not require a card or create a subscription. Extension-only IndexedDB also keeps private account/access credentials, an installation key, connection state, a pending appearance choice and payment or recovery progress. If you press Become a Supporter, the install key identifies this browser to the StreamPulse API. Bookmarks and history stay here unless you link an invited-tester StreamPulse account. Linked bookmarks can sync, as can watched history if enabled. Notes and pictures always stay in this browser. History shows up to 1,000 recent watches from the last 7, 30 or 90 days; the oldest can drop off sooner. Twitch page scripts cannot read the extension-only credentials.
+Browser sync storage keeps settings, including panel placement and chart preferences. Session storage keeps short-lived chart and coverage data. Extension-only storage holds device credentials, connection and recovery state, saved moments, notes, optional watch history and pictures (up to 300 pictures or 8 MB). Local storage also keeps when you turned on the free Supporter looks. The browser can sync settings. An unsigned viewer's saves stay here. Linked bookmarks go to StreamPulse. Watch history defaults to off. If enabled, up to 1,000 recent jumps are kept for 7, 30 or 90 days, and expired ones are removed when history is read or the extension starts. Syncing history to an account needs a separate opt-in. Notes and pictures stay local. Twitch page scripts cannot read extension credentials.
 ```
 
 ### scripting
@@ -197,28 +191,30 @@ Only on Twitch tabs, using code packaged in the extension:
 - content/settings-window.js: the panel's Settings window, when the pointer or focus first reaches its gear, or a Settings button in the panel is pressed.
 - content/recap.js: the panel's stream recap views, the first time the panel shows one.
 - content/panel-arrange.js: Arrange, for moving or removing the live panel's islands, the first time you hold one or press Arrange. The order is kept in this browser; nothing is uploaded.
+- content/one-line.js: the live panel's graph as one line with Chat, Emotes and Viewers tabs, the first time you choose One line. The choice is kept with your chart settings; nothing is uploaded.
 - content/islands.js: the live panel's extra islands (Versus usual, Chat range, Will it last?, Rising emotes and Stream calendar), the first time you add one with Arrange. Will it last? is offered only on battery power and reads the battery level on this computer; the reading is never stored or sent.
 - content/top-slot.js: the top of the live panel, the emote tube and its widgets, when the live panel shows its top.
 - content/my-moments.js: My Moments in the panel, this channel's saves, the first time the panel's bookmark button is hovered, focused or pressed.
 - content/streamers.js: Across Twitch, a widget for the top of the live panel (Following, This game and Busiest), the first time you put it there. Following's list of channels is kept in this browser and is never uploaded as a list.
 - content/top-more.js: displays While you were away, Chat's chanting or Next moment above the chart when available. Chat's chanting reads the chat on your screen on this computer only; nothing is stored or sent.
-- content/clip-press.js: the panel can preload this helper on hover or keyboard focus. Only an explicit Clip action asks Twitch to open its editor. Clip on a selected moment opens a new Twitch replay tab at the chosen time and checks the player, time and available Clip control there before pressing it once. StreamPulse does not submit the clip.
+- content/clip-press.js: only Clip on Twitch on a selected moment with a matching replay asks for a new Twitch tab. The helper checks the replay player, time and Clip control before pressing it once. Twitch controls the editor and the user decides whether to publish.
 - content/away-card.js: the Chat tab's While you were away card, the first time it shows. It uses the panel's own numbers; nothing is uploaded.
+- content/chat-page.js: Settings > Chat, with every chat effect drawn on sample lines, when the Settings window opens.
 - content/chat-badges.js: Supporter crests and name paints in chat, only while Show Supporter crests in chat is on and the public Supporter list has someone to show. It reads the chat on your screen and adds the crests on this computer only; nothing is sent.
-- content/chat-effects.js: chat effects, a message that starts with a colour or motion word like gold:wave:, on unless you switch Show chat effects off. It reads the chat on your screen on this computer only; nothing is stored or sent.
+- content/chat-effects.js and content/chat-frames.js: chat effects, a message that starts with a colour, motion or frame word like gold:wave:, on unless you switch Show chat effects off. They read the chat on your screen on this computer only; nothing is stored or sent.
 4. Popup: reads the channel avatar Twitch shows and checks whether the panel is showing.
 The Pulse panel is the declared content script and does not need this permission.
 ```
 
 ### identity
 ```
-Only for Your Twitch follows, an optional part of the Your streamers widget. When you press Connect Twitch, the extension opens Twitch's own sign-in window (identity.launchWebAuthFlow) and asks Twitch for one read-only permission, user:read:follows, which lists the channels you follow that are live. You sign in on Twitch's page, never inside the extension. The access Twitch grants is kept in this browser's extension storage and is sent only to Twitch (id.twitch.tv to check or end it, api.twitch.tv to read live follows), never to StreamPulse. Disconnect, in the widget or in Settings, ends it at Twitch and deletes it. It is not a StreamPulse account and does not sign you in to StreamPulse.
+Continue with Twitch uses identity.launchWebAuthFlow for optional account sign-in and account checks. The browser opens Twitch’s authorization flow. The extension sends the signed identity proof to the StreamPulse API for verification. A fresh install can check an existing authorization once without a window when the account screen opens. This check cannot create an account. Signing out prevents automatic sign-in. No Twitch password, email or follows list is requested. People can use charts and save moments on this device without an account.
 ```
 
 ### Host permissions (one field)
 ```
-https://*.twitch.tv/*: runs the bundled content script on Twitch channel and VOD pages to show the Pulse panel and identify the channel, stream or VOD being watched; lets the packaged scripts described under scripting run there, including the cookie-free VOD picture reads; and lets the toolbar popup see which Twitch page the active tab shows. A packaged function may also ask gql.twitch.tv for the live stream's archive VOD id, without cookies. If you connect Your Twitch follows, the background asks id.twitch.tv to check or end that connection and api.twitch.tv which of your follows are live, without cookies.
-https://api.streampulse.stream/*: fetches aggregate chat and emote activity, Top Moments and coverage for that channel, stream or VOD. If you press Become a Supporter, it registers this install's random key with the API and reads its membership and payment state using private access credentials. If you link an invited-tester StreamPulse account, it also saves your bookmarks, and your watched history if you turn on sync, to that account.
+https://*.twitch.tv/*: runs the bundled content script on Twitch channel and VOD pages to show the Pulse panel and identify the channel, stream or VOD being watched; lets the packaged scripts described under scripting run there, including the cookie-free VOD picture reads; and lets the toolbar popup see which Twitch page the active tab shows. A packaged function may also ask gql.twitch.tv for the live stream's archive VOD id, without cookies. Twitch handles its own sign-in page and clip editor.
+https://api.streampulse.stream/*: fetches aggregate chat and emote activity, Top Moments and coverage for that channel, stream or VOD. If you press Become a Supporter, it registers this install's random key with the API and reads its membership and payment state using private access credentials. For optional account sign-in, the API verifies the signed Twitch identity proof and issues device credentials. Linked bookmarks and explicitly synced watch history use that account.
 Emote, avatar and game images need no host permission. No remote code is loaded from either host.
 ```
 
@@ -229,7 +225,22 @@ No. All JavaScript is packaged with the extension. No remote JavaScript or WebAs
 
 ---
 
-## Feedback in the local 0.3.3 store build
+## Privacy practices for the local sign-in candidate
+
+Review these draft answers against the [Chrome privacy fields](https://developer.chrome.com/docs/webstore/cws-dashboard-privacy) for the exact build. The historical table below does not describe this candidate.
+
+| Data category | Candidate answer | Scope |
+|---|---|---|
+| Website content and Web history | **Yes** to each | A chart lookup sends the Twitch channel, stream or video identifier to the StreamPulse API. Optional watch history is separate. |
+| Authentication information | **Yes** | Twitch supplies a signed proof. StreamPulse verifies it and issues device credentials. The browser keeps credentials in extension-only storage. |
+| Personally identifiable information | **Yes** | Account sign-in associates a Twitch identity with a StreamPulse account. The service retains a keyed hash of the Twitch ID. The extension can display a name and picture for the current browser session. |
+| User activity | **Yes** | Linked bookmarks include the channel, stream or video, offset and label. Optional history sync sends eligible watched jumps after confirming sync is on. A failed settings check defers upload. A withdrawal observed before sending clears the pending queue. A request already sent cannot be recalled. |
+| Financial and payment information | **Yes** for connected membership state | The API can return membership and payment status. No card fields in the extension. |
+| Personal communications, health and location | No for the described flows | FX reads and edits the draft locally. It never sends a chat message. Help opens the user's email app. No native feedback upload in this build. |
+
+Usage and crash uploads are compiled off. Compare the exact manifests, privacy policy and final store certifications before any upload. Confirm redirect registration and upgrade behavior with each store. An unpacked build can have a different extension ID.
+
+## Feedback in the local 0.3.4 store build
 
 The user opens their own email app and decides whether to send the report.
 The email link has no subject, message or diagnostics in its URL. Opening it
@@ -270,14 +281,13 @@ categories. Use "What data StreamPulse handles (0.3.3)" above.
 | Personal communications, health, location | No | Chat messages are never stored or sent by the extension. Your Twitch tab counts the chat lines and emotes on screen for chat speed and, with Show chat effects on, looks at how each message starts; both stay on this computer. |
 | Certifications | All three | Not sold to third parties; not used for unrelated purposes; not used for creditworthiness. Matches the Limited Use statement on `/privacy`. |
 
-The package carries the same disclosures in its Firefox manifest. Supporter
-sales remain closed, so no payment form is shown inside the extension.
+Use the separate Firefox submission notes for its generated data declarations.
 
 ---
 
 ## Next candidate submission checklist (all unchecked)
 
-1. [ ] Confirm the approved source, version, release date and release notes for 0.3.3. Leave the packaging gate closed during local testing.
+1. [ ] Confirm the approved source, version, release date and release notes for 0.3.4. Leave the packaging gate closed during local testing.
 2. [ ] Build store-target package from the release SHA (no localhost hosts)
 3. [ ] Run typecheck, unit tests, packaging, and store-target package validation
 4. [ ] Recapture and review screenshots from that package `dist/`

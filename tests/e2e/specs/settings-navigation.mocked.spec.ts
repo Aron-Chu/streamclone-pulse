@@ -136,32 +136,73 @@ test('section navigation remains consistent at every width, with no Supporter ad
   }
 })
 
-test('chat effects tutorial: a colour and a motion update Type this and the sample line', async ({ extension, prepare }) => {
+test('Chat: every colour, motion and frame is drawn with the real effect, and a pick changes your line and the words to type', async ({ extension, prepare }, info) => {
+  test.setTimeout(90_000)
   await prepare()
   const page = extension.page
-  // The lesson sits in Chat, under Chat effects, as it does in the window over Twitch.
+  await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(`chrome-extension://${extension.extensionId}/options/index.html#chat`)
-  const demo = page.locator('[data-chat-effects-demo]')
-  // The lesson is folded under one line until Show me how.
-  await expect(demo).toBeHidden()
-  await page.locator('[data-chat-effects-tutorial-slot] > summary').click()
-  await expect(demo).toBeVisible()
-  const field = demo.getByLabel('Type this', { exact: true })
-  await expect(field).toHaveValue('gold:wave: GG')
-  await demo.getByRole('group', { name: 'Colour' }).getByRole('button', { name: 'cyan', exact: true }).click()
-  await demo.getByRole('group', { name: 'Motion' }).getByRole('button', { name: 'bounce', exact: true }).click()
-  await expect(field).toHaveValue('cyan:bounce: GG')
-  // The sample is drawn by the chat's own effect code: cyan, bouncing once.
-  const line = demo.locator('[data-chat-effects-sample] .pulse-fx-line')
-  await expect(line).toHaveAttribute('data-sp-fx-c', 'cyan')
-  await expect(line).toHaveAttribute('data-sp-fx-m', 'bounce')
-  await expect(line).toHaveAttribute('data-sp-fx-p', 'a')
-  await expect(line.locator('.sp-fx')).toHaveText('GG')
-  expect(await line.locator('.sp-fx').evaluate(element => getComputedStyle(element).color)).toBe('rgb(34, 211, 238)')
+  const chat = page.locator('[data-chat-page]')
+  const field = chat.getByLabel('Prefix', { exact: true })
+  const mine = chat.locator('.pulse-cp-line').last()
+  await expect(field).toHaveValue('gold:wave:sign: ')
+  const panel = page.locator('#pulse-cp-pick')
+  const shot = (name: string) => page.screenshot({ path: info.outputPath(`${name}.png`), animations: 'disabled' })
+
+  // Frame is open first: twenty frames, each a real one, and None.
+  await expect(page.getByRole('tab', { name: /^Frame/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(panel.locator('.pulse-cp-tile')).toHaveCount(20)
+  await expect(panel.locator('.pulse-cp-tile [data-sp-fx-a]')).toHaveCount(20)
+  await shot('chat-frame-1440')
+  // The lines end where the cards under them do.
+  const ends = await page.evaluate(() => ['.pulse-cp-chat', '.pulse-cp-make'].map(s => Math.round(document.querySelector(s)!.getBoundingClientRect().right)))
+  expect(ends[0]).toBe(ends[1])
+
+  await page.getByRole('tab', { name: /^Colour/ }).click()
+  await expect(panel.locator('.pulse-cp-tile')).toHaveCount(8)
+  await panel.locator('.pulse-cp-tile[data-v="cyan"]').click()
+  await shot('chat-colour-1440')
+  await page.getByRole('tab', { name: /^Motion/ }).click()
+  await expect(panel.locator('.pulse-cp-tile')).toHaveCount(9)
+  await panel.locator('.pulse-cp-tile[data-v="bounce"]').click()
+  await expect(field).toHaveValue('cyan:bounce:sign: ')
+  // Your line is drawn by chat's own effect code: cyan, bouncing once.
+  await expect(mine).toHaveAttribute('data-sp-fx-c', 'cyan')
+  await expect(mine).toHaveAttribute('data-sp-fx-m', 'bounce')
+  await expect(mine.locator('.sp-fx')).toHaveText('GG')
+  expect(await mine.locator('.sp-fx').evaluate(element => getComputedStyle(element).color)).toBe('rgb(34, 211, 238)')
   const moves = await page.evaluate(() => document.getAnimations()
     .filter(animation => ((animation as CSSAnimation).animationName ?? '').startsWith('sp-fx-'))
     .map(animation => ({ name: (animation as CSSAnimation).animationName, iterations: animation.effect?.getTiming().iterations })))
-  expect(moves.map(move => move.name)).toContain('sp-fx-bounce-a')
+  expect(moves.map(move => move.name).some(name => /^sp-fx-bounce-[ab]$/.test(name))).toBe(true)
   expect(moves.every(move => move.iterations === 1)).toBe(true)
-  await expect(demo.locator('.pulse-fx-plain-line')).toHaveText('sample_viewer: cyan:bounce: GG')
+  await shot('chat-motion-1440')
+
+  // None empties one part; the arrow keys choose within the group.
+  await panel.getByRole('radio', { name: 'None', exact: true }).click()
+  await expect(field).toHaveValue('cyan:sign: ')
+  await page.keyboard.press('ArrowRight')
+  await expect(field).toHaveValue(/^cyan:[a-z]+:sign: $/)
+
+  // The sample chat stays in view down the page, against the top edge, and nothing spills sideways at phone width.
+  await page.getByRole('tab', { name: /^Frame/ }).click()
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    await panel.locator('.pulse-cp-tile').last().scrollIntoViewIfNeeded()
+    await expect(chat.locator('.pulse-cp-chat')).toBeInViewport({ ratio: 1 })
+    const wide = await page.evaluate(() => {
+      const stick = document.querySelector('[data-chat-page]')!.getBoundingClientRect()
+      const under = document.elementFromPoint(stick.left + 30, stick.top + 6)
+      return { spill: document.documentElement.scrollWidth - document.documentElement.clientWidth, covered: Boolean(under?.closest('[data-chat-page]')) }
+    })
+    expect(wide).toEqual({ spill: 0, covered: true })
+    await shot(`chat-scrolled-${width}`)
+  }
+  await page.locator('[data-chat-page]').evaluate(el => { for (let up = el.parentElement; up; up = up.parentElement) up.scrollTop = 0; scrollTo(0, 0) })
+  await shot('chat-frame-390')
+
+  // Off shows what people without StreamPulse see: the words as typed.
+  await page.getByRole('radio', { name: 'Off', exact: true }).first().click()
+  await expect(mine).toContainText('cyan:')
+  await expect(mine.locator('.sp-fx')).toHaveCount(0)
 })

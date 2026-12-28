@@ -4,10 +4,10 @@ export const CHAT_BADGES_SCRIPT_ID = 'pulse-chat-badges'
 export const CHAT_BADGES_TAB_PATTERN = 'https://www.twitch.tv/*'
 
 /** A lazily registered Twitch chat script: the crests (default) or chat effects. */
-export interface ChatScriptSpec { id: string; file: string }
-const CHAT_BADGES_SCRIPT: ChatScriptSpec = { id: CHAT_BADGES_SCRIPT_ID, file: CHAT_BADGES_SCRIPT_FILE }
+export interface ChatScriptSpec { id: string; files: string[] }
+const CHAT_BADGES_SCRIPT: ChatScriptSpec = { id: CHAT_BADGES_SCRIPT_ID, files: [CHAT_BADGES_SCRIPT_FILE] }
 
-type Registered = { id: string }
+type Registered = { id: string; js?: string[] }
 export type ChatBadgeScripting = {
   getRegisteredContentScripts: (filter?: { ids?: string[] }) => Promise<Registered[]>
   registerContentScripts: (scripts: chrome.scripting.RegisteredContentScript[]) => Promise<void>
@@ -31,17 +31,22 @@ export type ChatBadgeTabs = {
  */
 export async function reconcileChatBadgeScript(scripting: ChatBadgeScripting, tabs: ChatBadgeTabs, want: boolean, script: ChatScriptSpec = CHAT_BADGES_SCRIPT): Promise<'registered' | 'unregistered' | 'unchanged' | 'error'> {
   let registered = false
+  let stale = false
   try {
-    registered = (await scripting.getRegisteredContentScripts({ ids: [script.id] })).some(found => found.id === script.id)
+    const found = (await scripting.getRegisteredContentScripts({ ids: [script.id] })).find(entry => entry.id === script.id)
+    registered = Boolean(found)
+    // A registration outlives an update of the extension: one that names other files is made again.
+    stale = Boolean(found?.js && found.js.map(file => file.replace(/^\//, '')).join() !== script.files.join())
   } catch {
     return 'error'
   }
-  if (want && !registered) {
+  if (want && (!registered || stale)) {
     try {
+      if (stale) await scripting.unregisterContentScripts({ ids: [script.id] })
       await scripting.registerContentScripts([{
         id: script.id,
         matches: [CHAT_BADGES_TAB_PATTERN],
-        js: [script.file],
+        js: script.files,
         runAt: 'document_idle',
         allFrames: false,
         world: 'ISOLATED',
@@ -52,7 +57,7 @@ export async function reconcileChatBadgeScript(scripting: ChatBadgeScripting, ta
     }
     const open = await tabs.query({ url: CHAT_BADGES_TAB_PATTERN }).catch(() => [])
     await Promise.all(open.map(tab => typeof tab.id === 'number'
-      ? scripting.executeScript({ target: { tabId: tab.id }, world: 'ISOLATED', files: [script.file] }).catch(() => undefined)
+      ? scripting.executeScript({ target: { tabId: tab.id }, world: 'ISOLATED', files: script.files }).catch(() => undefined)
       : undefined))
     return 'registered'
   }

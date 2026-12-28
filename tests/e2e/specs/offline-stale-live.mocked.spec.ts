@@ -25,7 +25,7 @@ test('an open stream the backend no longer collects reads Offline on an offline 
   )
   await openTwitchChannel(extension.page)
   await waitForPulseRoot(extension.page)
-  const pill = extension.page.locator(`#${PULSE_ROOT_ID} header.pulse-personal-banner h2 + span`)
+  const pill = extension.page.locator(`#${PULSE_ROOT_ID} header.pulse-personal-banner :is(h2, .pulse-brand-link) + span[aria-label]`)
   await expect(pill).toHaveAttribute('aria-label', 'Offline')
   await expect(extension.page.locator(`#${PULSE_ROOT_ID} .pulse-offline-state`)).toContainText('Channel offline')
   expect(await pulseShadowText(extension.page)).not.toMatch(/Not tracked|Not charted/)

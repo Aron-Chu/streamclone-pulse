@@ -938,7 +938,7 @@ describe('a card slot on its own', () => {
     expect(scrollBy).not.toHaveBeenCalled()
   })
 
-  it('after a press, scrolls just far enough to show the card, never past its top, as the card grows', () => {
+  it('after a press, places the card in view in one step before its actions are clickable', () => {
     vi.useFakeTimers()
     const host = mount(<div className="pulse-panel-body" data-keep-in-place="" />)
     const panel = host.querySelector<HTMLElement>('.pulse-panel-body')!
@@ -954,13 +954,12 @@ describe('a card slot on its own', () => {
     }
     const inner = createRoot(panel)
     try {
-      // The card's bottom is 60px past the panel's: it scrolls 60 + 8, frame
-      // by frame on the curve the card grows on (280 ms), not in one jump.
+      // The card's bottom is 60px past the panel. Include the 8px inset.
       act(() => { inner.render(<MomentCardSlot exiting={false} momentKey="a"><p>card</p></MomentCardSlot>) })
+      expect(steps).toEqual([68])
       act(() => { vi.advanceTimersByTime(400) })
       expect(scrolled).toBeCloseTo(68, 5)
-      expect(steps.length).toBeGreaterThan(2)
-      expect(steps[0]).toBeLessThan(68)
+      expect(steps).toEqual([68])
     } finally {
       act(() => inner.unmount())
       HTMLElement.prototype.getBoundingClientRect = original

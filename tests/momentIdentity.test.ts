@@ -9,6 +9,7 @@ import type { LibraryMoment } from '../src/ui/library/model.ts'
  * recorded at 125.6 s and a bookmark at 125 s are the same row.
  */
 const f = vi.hoisted(() => ({ pages: vi.fn(), data: new Map<string, PersonalData>() }))
+vi.mock('../src/background/privateExtensionStorage.ts', () => import('./helpers/privateRecords.ts'))
 vi.mock('../src/background/supporterAccountRuntime.ts', () => ({ bindAccountDataForget: () => undefined,
   supporterAccount: { isInstallationIdentity: async () => false, run: async () => ({ state: 'linked', accountId: 'one' }) } }))
 vi.mock('../src/background/api.ts', () => ({ fetchPulseBookmarks: f.pages, createPulseBookmark: vi.fn(), deletePulseBookmark: vi.fn(),

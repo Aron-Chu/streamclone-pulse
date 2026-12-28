@@ -53,9 +53,6 @@ async function render(node: React.ReactNode) {
 }
 
 const sky = (extra: Partial<PulseWallpaperPreference> = {}): PulseWallpaperPreference => ({ key: 'aurora', seed: 3, scrim: 60, ...extra })
-const picker = (host: HTMLElement) => host.querySelector<HTMLElement>('[role="radiogroup"][aria-label="Islands"]')!
-const islands = (host: HTMLElement, label: 'Solid' | 'Glass') => [...picker(host).querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(button => button.textContent === label)!
-const checked = (button: HTMLElement) => button.getAttribute('aria-checked') === 'true'
 const shade = (host: HTMLElement) => host.querySelector<HTMLInputElement>('.pulse-supporter-island-shade input[type="range"]')
 const hint = (host: HTMLElement) => host.querySelector('.pulse-supporter-row-hint')?.textContent
 const slide = async (range: HTMLInputElement, value: number) => act(async () => {
@@ -63,57 +60,16 @@ const slide = async (range: HTMLInputElement, value: number) => act(async () => 
   range.dispatchEvent(new Event('input', { bubbles: true }))
 })
 
-describe('Islands in Looks', () => {
-  it('reads Settings › Panel’s Islands and saves a pick at once, never waiting for Equip look', async () => {
-    const store = stubStorage({ panelGlass: false })
+describe('Cards in Fine-tune', () => {
+  it('is only there with a wallpaper: without one the cards are plain black and there is nothing to choose', async () => {
+    stubStorage({ panelGlass: true })
     stubMedia([])
-    const { host } = await render(<SupporterIslandsField wallpaper={sky({ key: null })} worn={false} disabled onShade={vi.fn()} onAdapt={vi.fn()} />)
-    expect(host.querySelector('legend')?.textContent).toBe('Islands')
-    // The same picker as Settings › Panel: Solid · Glass as density cards.
-    expect(picker(host).dataset.kind).toBe('density')
-    expect([...picker(host).querySelectorAll<HTMLButtonElement>('[role="radio"]')].map(button => [button.textContent, checked(button)])).toEqual([['Solid', true], ['Glass', false]])
-    // Busy or unknown pauses the look, not this free setting.
-    expect(islands(host, 'Glass').disabled).toBe(false)
-    expect(hint(host)).toBe('Free, and saved at once, as in Settings › Panel.')
-    await act(async () => islands(host, 'Glass').click())
-    expect(store.set).toHaveBeenCalledWith({ panelGlass: true })
-    expect(checked(islands(host, 'Glass'))).toBe(true)
-    expect(hint(host)).toBe('See-through islands on a soft violet light. Free, and saved at once, as in Settings › Panel.')
-    // Without a wallpaper there is nothing to shade.
-    expect(shade(host)).toBeNull()
-  })
-
-  it('puts the pick back and says so when the save fails, and follows a change made in Settings', async () => {
-    const store = stubStorage({ panelGlass: true })
-    stubMedia([])
-    const { host } = await render(<SupporterIslandsField wallpaper={sky({ key: null })} worn={false} disabled={false} onShade={vi.fn()} onAdapt={vi.fn()} />)
-    store.control.failWrites = true
-    await act(async () => islands(host, 'Solid').click())
-    expect(checked(islands(host, 'Glass'))).toBe(true)
-    // The failure reads as Settings › Panel's does: a hint-sized line, not a block.
-    const failure = host.querySelector<HTMLElement>('.pulse-save-failure')!
-    expect(failure.tagName).toBe('SPAN')
-    expect(failure.className).toBe('pulse-sw-hint pulse-save-failure')
-    expect(failure.getAttribute('role')).toBe('alert')
-    expect(failure.textContent).toBe(SAVE_FAILED)
-    store.control.failWrites = false
-    await act(async () => { await chrome.storage.sync.set({ panelGlass: false }) })
-    expect(checked(islands(host, 'Solid'))).toBe(true)
-  })
-
-  it('waits, disabled, while Islands loads, and says so as a status when it cannot load', async () => {
-    stubMedia([])
-    vi.stubGlobal('chrome', { runtime: { id: 'test-extension', sendMessage: vi.fn() }, storage: {
-      sync: { get: async () => { throw new Error('sync down') }, set: vi.fn() },
-      onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
-    } })
-    const { host } = await render(<SupporterIslandsField wallpaper={sky({ key: null })} worn={false} disabled={false} onShade={vi.fn()} onAdapt={vi.fn()} />)
-    expect(islands(host, 'Solid').disabled).toBe(true)
-    expect(islands(host, 'Glass').disabled).toBe(true)
-    const failure = host.querySelector<HTMLElement>('.pulse-save-failure')!
-    expect(failure.className).toBe('pulse-sw-hint pulse-save-failure')
-    expect(failure.getAttribute('role')).toBe('status')
-    expect(failure.textContent).toBe('Could not load this setting')
+    const { host, rerender } = await render(<SupporterIslandsField wallpaper={sky({ key: null })} worn={false} disabled={false} onShade={vi.fn()} onAdapt={vi.fn()} />)
+    expect(host.innerHTML).toBe('')
+    await rerender(<SupporterIslandsField wallpaper={sky()} worn disabled={false} onShade={vi.fn()} onAdapt={vi.fn()} />)
+    expect(host.querySelector('legend')?.textContent).toBe('Cards')
+    // Solid · Glass went on 27 Dec, for readers who had chosen either.
+    expect(host.querySelector('[role="radiogroup"]')).toBeNull()
   })
 
   it('shows Card darkness under a wallpaper, named with its value, and hands a change to the look', async () => {
@@ -130,9 +86,6 @@ describe('Islands in Looks', () => {
     expect([range.min, range.max, range.step]).toEqual(['40', '95', '5'])
     await slide(range, 75)
     expect(onShade).toHaveBeenLastCalledWith(75)
-    // Solid over a wallpaper: the islands stay glass, and the hint says so.
-    await act(async () => islands(host, 'Solid').click())
-    expect(hint(host)).toBe('A wallpaper always uses glass. Solid shows when no wallpaper is on.')
     // Busy or unknown: the shade waits with the look.
     await rerender(<SupporterIslandsField wallpaper={sky()} worn disabled onShade={onShade} onAdapt={vi.fn()} />)
     expect(shade(host)!.disabled).toBe(true)
@@ -144,7 +97,7 @@ describe('Islands in Looks', () => {
     const onAdapt = vi.fn()
     const { host } = await render(<SupporterIslandsField wallpaper={sky({ frost: 'steady' })} worn disabled={false} onShade={vi.fn()} onAdapt={onAdapt} />)
     const note = host.querySelector<HTMLElement>('[data-supporter-steady]')!
-    expect(note.textContent).toBe('Your islands keep one shade for this wallpaper (Steady, set earlier). Let them adapt')
+    expect(note.textContent).toBe('Your cards keep one shade for this wallpaper (Steady, set earlier). Let them adapt')
     await act(async () => note.querySelector('button')!.click())
     expect(onAdapt).toHaveBeenCalledOnce()
   })
@@ -228,12 +181,18 @@ describe('Card darkness in Settings › Panel', () => {
     expect(shade(host)!.getAttribute('aria-label')).toBe('Card darkness, at least 80%')
   })
 
-  it('shows nothing without a wallpaper, and says a failed save', async () => {
-    const store = stubStorage({ pulseWallpaper: { key: null, seed: 1, scrim: 40 } })
+  it('says so while the computer keeps cards solid', async () => {
+    stubStorage({ pulseWallpaper: { key: 'rain', seed: 5, scrim: 55 } })
+    stubMedia([LESS_TRANSPARENCY])
+    const { host } = await render(<IslandShadeSetting />)
+    expect(shade(host)!.disabled).toBe(true)
+    expect(host.querySelector('[data-supporter-transparency-note]')!.textContent).toContain(SOLID_CARDS_NOTE)
+  })
+
+  it('says a failed save', async () => {
+    const store = stubStorage({ pulseWallpaper: { key: 'snow', seed: 1, scrim: 40 } })
     stubMedia([])
     const { host } = await render(<IslandShadeSetting />)
-    expect(host.querySelector('[data-island-shade]')).toBeNull()
-    await act(async () => { await chrome.storage.sync.set({ pulseWallpaper: { key: 'snow', seed: 1, scrim: 40 } }) })
     store.control.failWrites = true
     await slide(shade(host)!, 50)
     const failure = host.querySelector<HTMLElement>('[role="alert"]')!

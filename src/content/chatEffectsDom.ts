@@ -9,11 +9,14 @@ import { CHAT_LINE, locateChat, newestFirst, type ChatStyle } from './chatLines.
  * only; nothing flashes; only chat text changes. The next-ideas board added
  * decode (letters scramble, then lock), whisper (grey italics, a look rather
  * than a movement), pulse, Chants (three or more identical messages in a row
- * get a violet rail and a ×N count) and the Colours only setting.
+ * get a violet rail and a ×N count) and the setting without motion. A third
+ * word draws a frame round the whole line (`gold:wave:sign: hi`): its pieces are
+ * added here and drawn by content/chat-frames.js's stylesheet.
  *
  * Scoped exception to "we never mutate Twitch's DOM" (owner decision D3), the
  * same as the Supporter crests: this module only ADDS its own
- * `<span class="sp-fx">` copies and `data-sp-fx*` attributes. It never
+ * `<span class="sp-fx">` copies, a frame's `<i class="sp-fr">` and
+ * `data-sp-fx*` attributes. It never
  * removes, moves or edits Twitch's nodes, text, classes or inline styles, and
  * `undecorateEffects` restores the DOM exactly. Twitch's own text stays in the
  * page, visually hidden by an attribute rule, so screen readers and copying a
@@ -53,12 +56,15 @@ const LIVE_BURST = 10
 const HISTORY_BURST = 30
 /** A line Twitch keeps re-rendering is left as typed after this many tries. */
 const MAX_REDOS = 3
-/** 't' marks a neon line's message body, which carries the tube. */
-const LINE_ATTRS = ['data-sp-fx', 'data-sp-fx-c', 'data-sp-fx-m', 'data-sp-fx-k', 'data-sp-fx-p', 'data-sp-fx-t']
+/** 't' marks a neon line's message body, which carries the tube; 'a' names the frame, and 'q' settles it early. */
+const LINE_ATTRS = ['data-sp-fx', 'data-sp-fx-c', 'data-sp-fx-m', 'data-sp-fx-k', 'data-sp-fx-p', 'data-sp-fx-t', 'data-sp-fx-a', 'data-sp-fx-q']
 /** Chants: a run's rail on each line ('f' first, 'm', 'l' last), and 'o' once the run is over. Its count sits on the newest line's message body. */
 const CHANT_ATTRS = ['data-sp-fx-r', 'data-sp-fx-o', 'data-sp-fx-n']
 /** This many identical messages in a row is a chant. */
 export const CHANT_MIN = 3
+/** A frame plays about this long, and this many play at once: in a fast chat the oldest settles early. */
+export const FRAME_MS = 2_600
+export const MAX_PLAYING_FRAMES = 3
 /** decode: the symbols drawn over each letter until it locks. */
 const GLYPHS = '#%&*+=?<>/\\|~^$@'
 
@@ -114,7 +120,7 @@ function spellOut(copy: Element, text: string, start: number): number {
 
 /**
  * Adds the effect to one line. Returns true when the line carries one.
- * `motions` false is Colours only: colours and whisper, nothing that moves.
+ * `motions` false is No motion: colours, whisper and frames at rest.
  */
 export function decorateLine(line: Element, style: ChatStyle, play: ChatEffectPlay, motions = true): boolean {
   if (line.hasAttribute('data-sp-fx')) return true
@@ -139,12 +145,13 @@ export function decorateLine(line: Element, style: ChatStyle, play: ChatEffectPl
     if (part.firstElementChild) return false
     moving += graphemes((part === first ? rest : part.textContent ?? '').replace(/\s+/g, '')).length
   }
-  // whisper is a look, not a movement: any length, Colours only keeps it, and its grey replaces a colour.
+  // whisper is a look, not a movement: any length, No motion keeps it, and its grey replaces a colour and a frame.
   const whisper = prefix.motion === 'whisper'
   const colour = whisper ? null : prefix.colour
   const motion: ChatEffectMotion | null = whisper || (prefix.motion && motions && moving <= MAX_MOVING) ? prefix.motion : null
-  // Colours only still hides a motion word, as reduced motion does, so `wave: hi` reads "hi".
-  if (!colour && !motion && (motions || !prefix.motion)) return false
+  const frame = whisper ? null : prefix.frame
+  // No motion still hides a motion word, as reduced motion does, so `wave: hi` reads "hi".
+  if (!colour && !motion && !frame && (motions || !prefix.motion)) return false
   const spelled = motion && !whisper
   const doc = line.ownerDocument
   let index = 0
@@ -168,9 +175,22 @@ export function decorateLine(line: Element, style: ChatStyle, play: ChatEffectPl
   if (motion) {
     line.setAttribute('data-sp-fx-m', motion)
     line.setAttribute('data-sp-fx-k', speedBucket(index))
-    line.setAttribute('data-sp-fx-p', play)
+    if (motions) line.setAttribute('data-sp-fx-p', play)
     if (motion === 'decode' && play === 'a') scramble(line)
-  } else if (colour === 'neon' && motions) line.setAttribute('data-sp-fx-p', play)
+  } else if ((frame || colour === 'neon') && motions) line.setAttribute('data-sp-fx-p', play)
+  if (frame) {
+    line.setAttribute('data-sp-fx-a', frame)
+    // One hidden element behind the line; the stylesheet draws its four pieces.
+    const border = doc.createElement('i')
+    border.className = 'sp-fr'
+    border.setAttribute('aria-hidden', 'true')
+    for (const piece of 'abcd') {
+      const part = doc.createElement('i')
+      part.className = piece
+      border.append(part)
+    }
+    line.append(border)
+  }
   return true
 }
 
@@ -188,7 +208,7 @@ export function scramble(line: Element): void {
   const step = 380 / Math.max(letters.length - 1, 1)
   const start = Date.now()
   const tick = () => {
-    const elapsed = Date.now() - start
+    const elapsed = !line.isConnected || line.getAttribute('data-sp-fx-p') === 's' ? Infinity : Date.now() - start
     letters.forEach((letter, i) => {
       if (elapsed > 540 || elapsed >= 140 + i * step) letter.removeAttribute('data-sp-fx-g')
       else letter.setAttribute('data-sp-fx-g', GLYPHS[Math.floor(Math.random() * GLYPHS.length)])
@@ -202,7 +222,7 @@ export function scramble(line: Element): void {
 
 /** Removes everything this module added under `root` (or on `root` itself); `chants` false keeps a line's chant marks. */
 export function undecorateEffects(root: ParentNode, chants = true): void {
-  for (const copy of Array.from(root.querySelectorAll('.sp-fx'))) copy.remove()
+  for (const copy of Array.from(root.querySelectorAll('.sp-fx, .sp-fr'))) copy.remove()
   for (const element of Array.from(root.querySelectorAll('[data-sp-fx-src], [data-sp-fx-i]'))) {
     element.removeAttribute('data-sp-fx-src')
     element.removeAttribute('data-sp-fx-i')
@@ -227,6 +247,9 @@ const MOTION_CSS: Record<CssMotion, readonly [string, string, boolean, readonly 
   slide: ['.5s cubic-bezier(.16,1,.3,1) calc(var(--sp-i)*22ms*var(--sp-k,1)) both', 'from{opacity:0;translate:-8px 0}to{opacity:1;translate:0 0}', true, [0.35, 22]],
   // Every letter at the same instant: a strong beat, then a softer one.
   pulse: ['.8s cubic-bezier(.3,.7,.4,1) 2 both', '0%,30%,62%,100%{scale:1}15%{scale:1.14}45%{scale:1.07}', true, [1.4, 25]],
+  // Colours roll along the line once; the words march in from the right once.
+  roll: ['1.7s linear calc(var(--sp-i)*50ms*var(--sp-k,1)) both', '14%{color:var(--sp-r1,#f87171)}30%{color:var(--sp-r2,#fb923c)}46%{color:var(--sp-r3,#facc15)}62%{color:var(--sp-r4,#4ade80)}78%{color:var(--sp-r5,#22d3ee)}', false, [1.7, 50]],
+  scroll: ['1.3s cubic-bezier(.2,.55,.35,1) calc(var(--sp-i)*14ms*var(--sp-k,1)) both', 'from{translate:330px 0}to{translate:0 0}', false, [1.25, 18]],
 }
 
 /**
@@ -238,22 +261,15 @@ export function chatEffectsCss(): string {
   const emote = 'img[data-sp-fx-i]'
   let css = '[data-sp-fx-src]{position:absolute!important;width:1px!important;height:1px!important;margin:-1px!important;padding:0!important;overflow:hidden!important;clip-path:inset(50%)!important;white-space:nowrap!important}'
     + '.sp-fx{-webkit-user-select:none;user-select:none}'
-    + '.sp-fx-w{display:inline-block;white-space:nowrap}'
+    + '.sp-fx-w{display:inline-block;max-width:100%;white-space:normal;overflow-wrap:anywhere}'
     + '.sp-fx-l{display:inline-block;white-space:pre}'
   for (const [name, [dark, light]] of Object.entries(CHAT_EFFECT_COLOURS)) {
     css += `[data-sp-fx-c="${name}"] .sp-fx{color:${dark}}html.tw-root--theme-light [data-sp-fx-c="${name}"] .sp-fx{color:${light}}`
   }
-  css += 'html:not(.tw-root--theme-light) [data-sp-fx-c="glow"] .sp-fx{text-shadow:0 0 8px rgba(251,191,36,.42),0 0 2px rgba(251,191,36,.3)}'
-  // neon: a tube round the whole message (its text and emotes) and tube-white letters strike on, a light runs along it once, then it rests lit. Light chat: a darker tube and run, no glow.
-  const neon = '[data-sp-fx-t]'
-  css += `${neon}{--sp-nt:0 0 2px #fff,0 0 7px #ff4fd8,0 0 16px #ff4fd899;--sp-nl:inset 0 0 0 1.5px #ff7ae2,0 0 9px #ff4fd873,inset 0 0 9px #ff4fd838;--sp-nr:inset 0 0 0 1.5px #ff7ae2b3,0 0 6px #ff4fd84d,inset 0 0 6px #ff4fd826;padding:1px 6px;margin:0 -2px;border-radius:7px;-webkit-box-decoration-break:clone;box-decoration-break:clone;text-shadow:var(--sp-nt);background:linear-gradient(100deg,#0000 30%,var(--sp-ns,#ffffff52) 50%,#0000 70%) 160% 0/240% 100% no-repeat,#ff4fd80f;box-shadow:var(--sp-nr)}`
-    + `html.tw-root--theme-light ${neon}{--sp-nt:none;--sp-ns:#db27773d;--sp-nl:inset 0 0 0 1.5px #db2777;--sp-nr:inset 0 0 0 1.5px #db2777b3}`
   // Each letter lights up once as its motion ends, so a shine follows the motion along the line; softer on light chat.
-  css += 'html.tw-root--theme-light [data-sp-fx]{--sp-sb:1.3}'
+  css += 'html.tw-root--theme-light [data-sp-fx]{--sp-sb:1.3;--sp-r1:#b91c1c;--sp-r2:#b45309;--sp-r3:#a16207;--sp-r4:#15803d;--sp-r5:#0e7490}'
   for (const phase of ['a', 'b']) {
-    css += `[data-sp-fx-p="${phase}"] ${neon}{animation:sp-fx-ns-${phase} .9s linear both,sp-fx-nr-${phase} 1.1s cubic-bezier(.4,0,.2,1) .9s both,sp-fx-nd-${phase} .8s ease 2.1s forwards}`
-      + `@keyframes sp-fx-ns-${phase}{0%,14%{opacity:.3;box-shadow:none;text-shadow:none}8%,26%,40%,to{opacity:1;box-shadow:var(--sp-nl);text-shadow:var(--sp-nt)}31%{opacity:.6}}@keyframes sp-fx-nr-${phase}{to{background-position:-60% 0,0 0}}@keyframes sp-fx-nd-${phase}{from{box-shadow:var(--sp-nl)}to{box-shadow:var(--sp-nr)}}`
-      + `@keyframes sp-fx-sh-${phase}{45%{filter:brightness(var(--sp-sb,1.75)) drop-shadow(0 0 3px currentColor)}}`
+    css += `@keyframes sp-fx-sh-${phase}{45%{filter:brightness(var(--sp-sb,1.75)) drop-shadow(0 0 3px currentColor)}}`
   }
   for (const [motion, [timing, frames, emotes, [at, step]]] of Object.entries(MOTION_CSS)) {
     for (const phase of ['a', 'b']) {
@@ -272,49 +288,8 @@ export function chatEffectsCss(): string {
   css += `${whisper}{--sp-w:#d6d6dd;--sp-wq:#8b8b96}html.tw-root--theme-light ${whisper}{--sp-w:#2f2f35;--sp-wq:#666670}`
     + `${whisper} .sp-fx{font-style:italic;color:var(--sp-w)}[data-sp-fx-p="s"]${whisper} .sp-fx{color:var(--sp-wq)}${whisper}:hover .sp-fx{animation:none!important;color:var(--sp-w)}`
   for (const phase of ['a', 'b']) css += `[data-sp-fx-p="${phase}"]${whisper} .sp-fx{animation:sp-fx-whisper-${phase} .7s ease 2.6s both}@keyframes sp-fx-whisper-${phase}{to{color:var(--sp-wq)}}`
-  css += `@media (prefers-reduced-motion:reduce){${letter},${emote},${neon}{animation:none!important}}`
+  css += `@media (prefers-reduced-motion:reduce){${letter},${emote},[data-sp-fx-t],${whisper} .sp-fx{animation:none!important}}`
   return css
-}
-
-/**
- * The chat's own extras, beside chatEffectsCss(): Chants and the preview above
- * the chat box. Kept apart so the settings lesson, which draws one sample
- * line, doesn't carry them.
- */
-export function chatRoomCss(): string {
-  // Chants: a 2 px violet rail down the run, drawn as a background so nothing moves; ×N on the newest line.
-  return '[data-sp-fx-r]{--sp-r:#a78bfa;background-image:linear-gradient(var(--sp-r),var(--sp-r))!important;background-repeat:no-repeat!important;background-size:2px 100%!important;background-position:9px 0!important}'
-    + '[data-sp-fx-r="f"]{background-size:2px calc(100% - 7px)!important;background-position:9px 7px!important}[data-sp-fx-r="l"]{background-size:2px calc(100% - 7px)!important}'
-    + '[data-sp-fx-o]{--sp-r:#a78bfa4d}html.tw-root--theme-light [data-sp-fx-r]{--sp-r:#7c3aed}html.tw-root--theme-light [data-sp-fx-o]{--sp-r:#7c3aed4d}'
-    + '[data-sp-fx-n]::after{content:"×" attr(data-sp-fx-n);display:inline-grid;place-items:center;box-sizing:border-box;height:18px;min-width:26px;padding:0 6px;margin-left:8px;border-radius:5px;background:#a78bfa29;color:#c4b5fd;font-size:11.5px;font-weight:700;font-style:normal;font-variant-numeric:tabular-nums;line-height:1;vertical-align:1px;animation:sp-fx-pop .16s ease-out}@keyframes sp-fx-pop{from{transform:scale(1.2)}}'
-    + 'html.tw-root--theme-light [data-sp-fx-n]::after{background:#7c3aed1f;color:#6d28d9}[data-sp-fx-o] [data-sp-fx-n]::after{background:#ffffff0f;color:#adadb8}html.tw-root--theme-light [data-sp-fx-o] [data-sp-fx-n]::after{background:#0000000d;color:#53535f}'
-    // Preview while you type (chatEffectsPreview.ts): a card floating just above the chat box, over the newest lines, so nothing moves.
-    + '.sp-fx-pv-at{position:relative;height:0;z-index:1}'
-    + '.sp-fx-pv{position:absolute;left:0;right:0;bottom:6px;padding:7px 0 5px;border-radius:8px;background:#1f1f23;box-shadow:inset 0 0 0 1px #34343b,0 6px 18px #00000073;pointer-events:none;animation:sp-fx-pv .18s ease-out}@keyframes sp-fx-pv{from{opacity:0;transform:translateY(4px)}}.sp-fx-pv-out{animation:sp-fx-pv-o .14s ease-in forwards}@keyframes sp-fx-pv-o{to{opacity:0;transform:translateY(2px)}}'
-    + '.sp-fx-pv::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:22px;background:linear-gradient(#18181b00,#18181b)}'
-    + '.sp-fx-pv-k{margin:0;padding:0 10px;color:#c4b5fd;font-size:11.5px;line-height:16px;font-weight:600}'
-    + '.sp-fx-pv-ln{padding:2px 10px;font-size:14px;line-height:22px;color:var(--color-text-base);overflow-wrap:anywhere}.sp-fx-pv-ph{color:#8b8b96;font-style:italic}'
-    + 'html.tw-root--theme-light .sp-fx-pv{background:#f7f7f8;box-shadow:inset 0 0 0 1px #dcdce1,0 6px 18px #0000001f}html.tw-root--theme-light .sp-fx-pv::before{background:linear-gradient(#fff0,#fff)}html.tw-root--theme-light .sp-fx-pv-k{color:#6d28d9}html.tw-root--theme-light .sp-fx-pv-ph{color:#666670}'
-    // The FX button (chatEffectsPicker.ts): one of Twitch's 32 px round icon buttons, just left of its emote button; the text keeps clear of it.
-    // It and its picker take their colours from these, so the light theme is one rule. None may share a name with a
-    // motion's (--sp-i, --sp-k): the picker's line sits inside it, and a colour there made the motions' timing invalid.
-    + '.sp-fx-bt-at,.sp-fx-pk{--sp-n:#c4b5fd;--sp-m:#8b8b96;--sp-l:#a1a1b2;--sp-b:#3f3f50;--sp-f:#ffffff0a;--sp-x:#fafafc;--sp-q:#ddd6fe;--sp-g:#18181b;--sp-e:#2c2c33}'
-    + 'html.tw-root--theme-light .sp-fx-bt-at,html.tw-root--theme-light .sp-fx-pk{--sp-n:#6d28d9;--sp-m:#666670;--sp-l:#53535f;--sp-b:#dcdce1;--sp-f:#0000000a;--sp-x:#18181b;--sp-q:#6d28d9;--sp-g:#fff;--sp-e:#e4e4e7}'
-    + '.sp-fx-bt-at{display:inline-block;vertical-align:top}.sp-fx-bt{display:inline-grid;place-items:center;width:32px;height:32px;padding:0;border:0;border-radius:50%;background:none;color:var(--sp-n);cursor:pointer;transition:background-color .12s}'
-    + '.sp-fx-bt:hover,.sp-fx-bt[aria-expanded="true"]{background:#8b5cf633}.sp-fx-bt:focus-visible,.sp-fx-ch:focus-visible{outline:2px solid #8b5cf6;outline-offset:1px}'
-    + '.chat-input__textarea:has(.sp-fx-bt) .chat-wysiwyg-input-box>div{padding-inline-end:var(--sp-fx-pad,97px)!important}'
-    // Its picker: the preview's card, taking clicks, with the colour and motion chips of the settings lesson.
-    + '.sp-fx-pk{display:grid;gap:10px;padding:10px;pointer-events:auto}.sp-fx-pk p{display:flex;gap:6px;margin:0;color:var(--sp-m);font-size:11.5px;line-height:1.4}.sp-fx-pk-h b{color:var(--sp-n);font-weight:600}.sp-fx-pk-h span{margin-left:auto}'
-    // ★B Preview first: each part's title with what is picked, the colours as dots, the motions as tiles that play.
-    + '.sp-fx-pk-r{display:grid;gap:6px;color:var(--sp-l);font-size:11.5px;font-weight:600}.sp-fx-pk-r>span:first-child{display:flex;align-items:baseline;gap:6px}.sp-fx-pk-r em{font-style:normal;color:var(--sp-q);font-weight:700}'
-    + '.sp-fx-pk-r>span+span{display:flex;flex-wrap:wrap;gap:8px}.sp-fx-pk-r+.sp-fx-pk-r>span+span{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}'
-    + '.sp-fx-ch{display:inline-flex;align-items:center;gap:5px;min-height:24px;padding:0 8px;border:1px solid var(--sp-b);border-radius:999px;background:var(--sp-f);color:var(--sp-l);font:inherit;line-height:1;cursor:pointer;transition:background-color .12s,border-color .12s,color .12s}'
-    + '.sp-fx-ch:hover{border-color:#8b5cf680;color:var(--sp-x)}.sp-fx-ch[aria-pressed="true"]{background:#8b5cf62e;border-color:#8b5cf699;color:var(--sp-q)}.sp-fx-ch i{width:14px;height:14px;border-radius:50%}'
-    + '.sp-fx-ch[data-k="c"]{justify-content:center;width:26px;height:26px;min-height:0;padding:0;border:0;background:none;box-shadow:inset 0 0 0 1px var(--sp-b)}.sp-fx-ch[data-k="c"]:hover{box-shadow:inset 0 0 0 1px #8b5cf680}.sp-fx-ch[data-k="c"][aria-pressed="true"]{background:#8b5cf62e;box-shadow:inset 0 0 0 2px #a78bfa}'
-    + '.sp-fx-ch[data-v="neon"] i{box-shadow:0 0 0 1.5px #ff7ae2,0 0 6px #ff4fd8}html.tw-root--theme-light .sp-fx-ch[data-v="neon"] i{box-shadow:0 0 0 1.5px #db2777}'
-    + '.sp-fx-ch[data-k="m"]{display:grid;justify-items:center;gap:1px;min-height:48px;padding:6px 2px 4px;border-radius:8px;font-size:10.5px}.sp-fx-ch .sp-fx-pv-ln{font-weight:700}'
-    + '.sp-fx-pk-l{padding:8px 10px;border-radius:8px;background:var(--sp-g);box-shadow:inset 0 0 0 1px var(--sp-e)}.sp-fx-pk .sp-fx-pv-ln{padding:0}.sp-fx-pk-n{color:var(--sp-n);font-weight:700}'
-    + '@media (prefers-reduced-motion:reduce){.sp-fx-pv,[data-sp-fx-n]::after{animation:none!important}.sp-fx-bt,.sp-fx-ch{transition:none}}'
 }
 
 /** Twitch refuses the same message twice in 30 s, so chat tools add an invisible character to a repeat; chants ignore them. */
@@ -350,16 +325,20 @@ export class ChatEffectsDecorator {
   private styleElement: HTMLStyleElement | null = null
   private hovered: Element | null = null
   private running = false
-  /** false is Colours only. */
+  /** false is No motion. */
   private motions = true
   /** The run of identical live messages that ends at the newest line. */
   private chant: { key: string; lines: Element[]; count: number } | null = null
 
-  constructor(private doc: Document) {}
+  /** The lines that can still be moving, oldest first. */
+  private frames: Array<{ line: Element; at: number }> = []
+
+  /** `extras` is the rest of the chat's stylesheet, from content/chat-frames.js: the frames, Chants, the preview and the picker. */
+  constructor(private doc: Document, private extras = '') {}
 
   get active(): boolean { return this.running }
 
-  /** `motions` false is Colours only; switching between All and Colours only starts over on the chat as it is. */
+  /** `motions` false is No motion; switching between it and All starts over on the chat as it is. */
   start(motions = true): void {
     if (this.running && motions === this.motions) return
     if (this.running) this.stop()
@@ -368,7 +347,7 @@ export class ChatEffectsDecorator {
     if (!this.styleElement) {
       const element = this.doc.createElement('style')
       element.id = CHAT_EFFECTS_STYLE_ID
-      element.textContent = chatEffectsCss() + chatRoomCss()
+      element.textContent = chatEffectsCss() + this.extras
       ;(this.doc.head ?? this.doc.documentElement).append(element)
       this.styleElement = element
     }
@@ -391,6 +370,7 @@ export class ChatEffectsDecorator {
     this.backlogTimer = null
     this.backlog = []
     this.chant = null
+    this.frames = []
     for (const line of Array.from(this.doc.querySelectorAll('[data-sp-fx]'))) {
       this.watchers.get(line)?.disconnect()
       this.watchers.delete(line)
@@ -444,6 +424,7 @@ export class ChatEffectsDecorator {
     if (line === this.hovered) return
     this.hovered = line
     if (!line) return
+    this.playFrame(line)
     line.setAttribute('data-sp-fx-p', line.getAttribute('data-sp-fx-p') === 'a' ? 'b' : 'a')
     if (line.getAttribute('data-sp-fx-m') === 'decode') scramble(line)
   }
@@ -488,10 +469,19 @@ export class ChatEffectsDecorator {
     const line = node.matches(selector) ? node : node.querySelector(selector)
     if (!line || this.processed.has(line)) return
     this.processed.add(line)
-    // Read before the effect adds its copy; Colours only and reduced motion have no chants.
+    // Read before the effect adds its copy; No motion and reduced motion have no chants.
     const key = live && this.motions && !reducedMotion(this.doc) ? chantKey(line, style) : ''
     if (decorateLine(line, style, play, this.motions)) this.watch(line, style)
+    if (play === 'a' && line.hasAttribute('data-sp-fx-p')) this.playFrame(line)
     if (live) this.addToChant(line, style, key)
+  }
+
+  /** A shared limit for letters, glow, decode and frames. Hover uses the same slots. */
+  private playFrame(line: Element): void {
+    const now = Date.now()
+    this.frames = this.frames.filter(frame => frame.line !== line && frame.line.isConnected && now - frame.at < FRAME_MS)
+    this.frames.push({ line, at: now })
+    if (this.frames.length > MAX_PLAYING_FRAMES) this.frames.shift()!.line.setAttribute('data-sp-fx-p', 's')
   }
 
   /**

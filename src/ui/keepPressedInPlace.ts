@@ -18,6 +18,12 @@ const CARD_TOP_PAD = 8
 
 /** Each panel's pressed element while its session runs. */
 const anchors = new WeakMap<Element, Element>()
+const corrections = new WeakMap<Element, () => void>()
+
+/** Apply the same anchor correction before a newly mounted card can receive a click. */
+export function settlePressedRow(scroller: Element): void {
+  corrections.get(scroller)?.()
+}
 
 /** What the panel's keep-in-place session holds still, while one runs (MomentCardSlot leaves a press below its card to it). */
 export function keepInPlaceAnchor(scroller: Element): Element | undefined {
@@ -86,6 +92,7 @@ export function bindKeepPressedInPlace(scroller: HTMLElement): () => void {
     cancelAnimationFrame(frame)
     scroller.removeAttribute('data-keep-in-place')
     anchors.delete(scroller)
+    corrections.delete(scroller)
     anchor = null
   }
   const tick = (now: number): void => {
@@ -144,6 +151,10 @@ export function bindKeepPressedInPlace(scroller: HTMLElement): () => void {
     deadline = until + SESSION_MS
     scroller.setAttribute('data-keep-in-place', '')
     anchors.set(scroller, anchor)
+    corrections.set(scroller, () => {
+      cancelAnimationFrame(frame)
+      tick(performance.now())
+    })
     frame = requestAnimationFrame(tick)
   }
   const down = (event: PointerEvent): void => {
@@ -179,9 +190,8 @@ export function bindKeepPressedInPlace(scroller: HTMLElement): () => void {
 }
 
 /**
- * How long a reveal follows its card. The card opens in 280 ms, but its
- * picture (Moment pictures) can mount many seconds later, on a slow capture,
- * and make it taller.
+ * Follow a reveal through a late picture. A capture can make the open card
+ * taller many seconds after the initial layout.
  */
 const REVEAL_MS = 60_000
 /** Frame by frame while the card opens; after that, whenever the layout resizes. */

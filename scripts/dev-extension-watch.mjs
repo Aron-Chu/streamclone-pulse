@@ -32,6 +32,7 @@ const children = [
   spawnWatch(['build', '--watch', '--config', 'vite.afterglow.config.ts'], 'afterglow'),
   spawnWatch(['build', '--watch', '--config', 'vite.wallpaper.config.ts'], 'wallpaper'),
   spawnWatch(['build', '--watch', '--config', 'vite.wallpaperCity.config.ts'], 'wallpaper-city'),
+  spawnWatch(['build', '--watch', '--config', 'vite.chatFrames.config.ts'], 'chat-frames'),
   spawnWatch(['build', '--watch', '--config', 'vite.chatEffects.config.ts'], 'chat-effects'),
   spawnWatch(['build', '--watch', '--config', 'vite.momentFrames.config.ts'], 'moment-frames'),
   spawnWatch(['build', '--watch', '--config', 'vite.catchMeUp.config.ts'], 'catch-me-up'),
@@ -45,6 +46,8 @@ const children = [
   spawnWatch(['build', '--watch', '--config', 'vite.topMore.config.ts'], 'top-more'),
   spawnWatch(['build', '--watch', '--config', 'vite.clipPress.config.ts'], 'clip-press'),
   spawnWatch(['build', '--watch', '--config', 'vite.awayCard.config.ts'], 'away-card'),
+  spawnWatch(['build', '--watch', '--config', 'vite.oneLine.config.ts'], 'one-line'),
+  spawnWatch(['build', '--watch', '--config', 'vite.chatPage.config.ts'], 'chat-page'),
 ]
 
 function shutdown(code = 0) {

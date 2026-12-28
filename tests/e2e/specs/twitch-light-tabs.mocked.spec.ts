@@ -103,7 +103,7 @@ async function captureStops(page: Page, stops: [string, Locator | null][], outpu
   for (const theme of ['light', 'dark'] as const) {
     await setTwitchTheme(page, theme)
     // The dark canvas on both Twitch themes (L1, 1 Dec).
-    await expect(page.locator(PANEL).locator('.pulse-shell').first()).toHaveCSS('background-color', 'rgb(11, 11, 15)')
+    await expect(page.locator(PANEL).locator('.pulse-shell').first()).toHaveCSS('background-color', 'rgb(5, 5, 5)')
     for (const [name, target] of stops) {
       if (target) await scrollPanelTo(target)
       else await page.locator(PANEL).locator('.pulse-shell').first().evaluate(node => { node.scrollTop = 0 })
@@ -139,7 +139,7 @@ test('the CHAT/PULSE row follows Twitch light and dark themes', async ({ extensi
   await expect(host.locator('section.pulse-sidebar-header-tabs')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
   const inactive = host.locator('.pulse-sidebar-header-tabs .pulse-sidebar-tab:not(.active)').first()
   await expect(inactive).toBeVisible()
-  // Dark-only labels were pale (#a1a1b2); light mode switches to dark ink once the colour transition ends.
+  // Dark-only labels were pale (#a3a3a4); light mode switches to dark ink once the colour transition ends.
   await expect.poll(() => inactive.evaluate(element => Math.max(...getComputedStyle(element).color.match(/\d+/g)!.slice(0, 3).map(Number))))
     .toBeLessThan(120)
   await page.evaluate(() => Promise.all(document.getAnimations().filter(animation => animation.effect?.getTiming().iterations !== Infinity).map(animation => animation.finished)))
@@ -148,7 +148,7 @@ test('the CHAT/PULSE row follows Twitch light and dark themes', async ({ extensi
 
   await page.evaluate(() => document.documentElement.classList.replace('tw-root--theme-light', 'tw-root--theme-dark'))
   await expect(host).toHaveAttribute('data-twitch-theme', 'dark')
-  await expect(host.locator('section.pulse-sidebar-header-tabs')).toHaveCSS('background-color', 'rgb(11, 11, 15)')
+  await expect(host.locator('section.pulse-sidebar-header-tabs')).toHaveCSS('background-color', 'rgb(11, 11, 12)')
 })
 
 test('the Pulse panel stays dark on light Twitch on a VOD recap', async ({ extension, prepare }, info) => {
@@ -180,6 +180,12 @@ test('the Pulse panel stays dark on light Twitch while live', async ({ extension
   ], name => info.outputPath(name)).then(failures => expect(failures).toEqual([]))
   await root.getByRole('button', { name: 'Open settings', exact: true }).click()
   await expect(root.locator('[data-overlay-settings-panel="true"]')).toBeVisible()
+  // A progress ring temporarily replaces the connection label. Measure the
+  // text after it is drawn, including the Test button in the contrast scan.
+  const connection = root.getByRole('button', { name: 'Test connection', exact: true })
+  await expect(connection).toBeVisible()
+  await expect(connection).not.toHaveAttribute('aria-busy', 'true')
+  await expect(connection).not.toHaveCSS('color', 'rgba(0, 0, 0, 0)')
   await captureStops(page, [
     // The Settings window is drawn over Twitch, dark on light Twitch too.
     ['live-settings-top', root.locator('[data-overlay-settings-panel="true"]').first()],

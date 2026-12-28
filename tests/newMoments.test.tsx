@@ -313,9 +313,10 @@ describe('the collapsed pill', () => {
 
   it('has a steady live dot', () => {
     const button = pill(null)
-    const dot = button.querySelector<HTMLElement>('span[aria-hidden]:last-child')!
-    expect(dot.className).toBe('')
-    expect(dot.style.animation).toBe('')
+    expect(button.querySelector('i[data-live]')).not.toBeNull()
+    const rules = shadowStyles.match(/\.pulse-collapsed-pill > i[^{]*\{[^}]*\}/g) ?? []
+    expect(rules).toHaveLength(2)
+    expect(rules.join()).not.toContain('animation')
   })
 })
 

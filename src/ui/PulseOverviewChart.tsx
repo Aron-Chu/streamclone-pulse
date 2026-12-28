@@ -163,6 +163,8 @@ const RESTING_TREND_STROKE = 2
 /** The viewer line under the chat bars: 1.25 px at 88%, readable on the dark well (29 Nov fix board, C2). */
 const VIEWER_LINE_STROKE = 1.25
 const VIEWER_LINE_OPACITY = 0.88
+/** Chat, emote and picked-emote lines at rest, at every range: at least 3:1 on the card (tests/panelContrast.test.ts). */
+export const REST_LINE_OPACITY = 0.66
 /** A wheel tick eases to its zoom over this long (Z1). Reduced motion stays instant. */
 const WHEEL_EASE_MS = 180
 /** What a wheel zoom moves by transform while it eases: the marks drawn along the time axis. */
@@ -1411,8 +1413,8 @@ function PulseOverviewChartImpl({
     : detailPresentationState === 'preview'
       ? 0.86
       : 0
-  // Full-stream overview: attenuate resting signal strength so the dense full-range
-  // timeline stays calm; zoomed ranges keep full strength.
+  // Full-stream overview: the fills under the lines rest quieter. The lines themselves
+  // stay readable (REST_LINE_OPACITY); at 0.3 they were 1.7:1 on the card.
   const viewportSpan = internalViewport.endSeconds - internalViewport.startSeconds
   const overviewRange =
     externalViewport != null &&
@@ -2341,7 +2343,7 @@ function PulseOverviewChartImpl({
                   opacity={seriesFocusOpacity(
                     focusedSeriesKey,
                     'emotes',
-                    overviewPresentationOpacity * (overviewRange ? 0.3 : 0.58),
+                    overviewPresentationOpacity * REST_LINE_OPACITY,
                   )}
                 pointerEvents="none"
               />
@@ -2398,7 +2400,7 @@ function PulseOverviewChartImpl({
                   opacity={seriesFocusOpacity(
                     focusedSeriesKey,
                     'chat',
-                    overviewPresentationOpacity * (overviewRange ? 0.3 : 0.58),
+                    overviewPresentationOpacity * REST_LINE_OPACITY,
                   )}
                 pointerEvents="none"
               />
@@ -2444,7 +2446,7 @@ function PulseOverviewChartImpl({
                      opacity={seriesFocusOpacity(
                        focusedSeriesKey,
                        series.key,
-                       overviewPresentationOpacity * (overviewRange ? 0.25 : 0.58),
+                       overviewPresentationOpacity * REST_LINE_OPACITY,
                      )}
                    />
                    <path
@@ -2473,7 +2475,7 @@ function PulseOverviewChartImpl({
         </g>
 
         {look.dim ? (
-          <rect ref={dimRef} data-chart-hover-dim="" display="none" opacity={0.55} pointerEvents="none" style={{ fill: 'var(--pulse-chart-bg, #0d0d12)' }} />
+          <rect ref={dimRef} data-chart-hover-dim="" display="none" opacity={0.55} pointerEvents="none" style={{ fill: 'var(--pulse-chart-bg, #0d0d0e)' }} />
         ) : null}
 
         <g
@@ -2744,7 +2746,7 @@ function PulseOverviewChartImpl({
                   {pin ? (
                     <>
                       {head.x === marker.x ? null : <line x1={head.x} y1="12" x2={marker.x} y2="15" stroke={tint} />}
-                      <circle cx={head.x} cy="8" r={pin.n ? 7 : active ? 4.5 : 3.5} fill={tint} stroke={active ? '#fff' : '#18181b'} strokeWidth="1.5" />
+                      <circle cx={head.x} cy="8" r={pin.n ? 7 : active ? 4.5 : 3.5} fill={tint} stroke={active ? '#fff' : '#181819'} strokeWidth="1.5" />
                       {pin.n ? <text x={head.x} y="10.8" fill="#fff" fontSize="8" fontWeight="800" textAnchor="middle">{pin.n}</text> : null}
                     </>
                   ) : presentation.haloRadius > 0 ? (

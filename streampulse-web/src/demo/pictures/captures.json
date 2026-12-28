@@ -1,17 +1,17 @@
 {
-  "version": "0.3.3",
+  "version": "0.3.4",
   "sha256": {
-    "beside-settings.webp": "510d4327fef0c80763e04cb5e55554bbfe51e369424a5f3759972ce0f1fd3fae",
-    "beside-tabs-chat.webp": "34cdcc8ac63a6095fc680274785078682447d2f00452b4a9b46a2a05ff10d7cd",
-    "beside-tabs-pulse.webp": "16d3f914b77c461d46f5f85bdec2c91a47d8a244c07d1572a26d88dcb5970337",
-    "beside-vod-base.webp": "364346293f3151598b3923c30c30c37ca0b765c60d6ed306c1ee6a1f22e024b3",
-    "beside-vod-card.webp": "39209e4e5bfa306dbd6d71de5f0a73307cc2887a9b3cde3c4198d76c2ef2679d",
-    "beside-vod-jumped.webp": "9ac367ecd51b3894d5dbe589a023c31b1ab7f74fe7b450db9a2c94e26a0feaa3",
-    "panel-chart-2x.webp": "f476271b76e834446d6a41206865036351fedab15cbd5421a5d7c20793a198d4",
-    "panel-moment-card-2x.webp": "d4874cb46d5006adf0fd3a307b645c9782e3422b56ffee896d6363547d6fda09",
-    "panel-scene-card-2x.webp": "0787ebf1c1f526020103a6faa40b67f0a272f69b59554a7a424adf13fae159d7",
-    "panel-scene-chart-2x.webp": "68e0e074981ef0c0a6cf4b6e04e6e7963749cd5c6679278017dc57fec3d49905",
-    "panel-scene-moments-2x.webp": "10263ccf7ead8fce6e2f43b48e94872aeed533052e01208676051e2fb222ac78",
-    "panel-top-moments-2x.webp": "e3f0f1fcce9d9cfc2e2615ff38f7e7f0ab74fa8600601e639c9927d86a78e807"
+    "beside-settings.webp": "6556b2d8c49ff97f48d567d2dd3e0900ff562987065a791b1c8304a0dc1a64c4",
+    "beside-tabs-chat.webp": "6645cbb0d413279719e80a164c640b07908867edc73a0cb11e96603fcfc5c0d9",
+    "beside-tabs-pulse.webp": "88a02419f70b72d6fa7340ca6a3d7d1fb6bc5ab21b35d4641171b6c4c20871db",
+    "beside-vod-base.webp": "e7d505bff33e40b827c5624471c7ebe65a63dcf72cc4158796feef1bf8f54820",
+    "beside-vod-card.webp": "db149a4adf7653b3af742b604b3b229b87c869dc8b5d9fa63d2e9e72ec8573f0",
+    "beside-vod-jumped.webp": "87f9a8bec06bff29da9767e9276a57fed8836a7fa71fbfa429fd5feb922a2c0f",
+    "panel-chart-2x.webp": "dfdf470b53cc61249da6227f3fb8f5ed1ce9b8794c1284239246640db6fb9ad4",
+    "panel-moment-card-2x.webp": "3df352525d5337f2bc8e2fafe4f84bc16ad982dd0e74ca5c37da45b209fb897c",
+    "panel-scene-card-2x.webp": "88b9dd30026f4e4b631b9a5badb6d153aabc5659f02bb52d98706104ae56012d",
+    "panel-scene-chart-2x.webp": "74f330d9049f12490f9f35f979f09950575843571c81fc94402c666aceb65545",
+    "panel-scene-moments-2x.webp": "61eefe9840c10ba0e90943b3eb7a38546e9eae5ccfbd42d0e626c35fb9117f5c",
+    "panel-top-moments-2x.webp": "5572a5324257306438c416cd12c418a07fa1a658f828a61b3d495adbf60836c2"
   }
 }

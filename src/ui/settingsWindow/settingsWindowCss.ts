@@ -8,8 +8,8 @@ import { theme } from '../theme.ts'
  * (switches, choice cards, buttons) keep their styles from shadow.css.
  *
  * The StreamPulse page is the same window (Phase 2) and this is its shared sheet
- * for it: the panel title field, save tick, Undo pill and chat effects lesson
- * live here alone. The page's own sheet (src/options/hostStyles.ts) keeps what
+ * for it: the panel title field, save tick and Undo pill live
+ * here alone. The page's own sheet (src/options/hostStyles.ts) keeps what
  * the window lacks. On the page this sheet reaches the whole document, so rules
  * that would change Account & sign-in or Developer are scoped to .pulse-sw-card.
  *
@@ -145,6 +145,10 @@ div.pulse-sw-row { cursor: default; }
 .pulse-sw-field [data-kind="look"] strong { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pulse-sw-three .pulse-settings-choice-grid[data-kind="density"]::before { width: calc((100% - 6px) / 3); }
 .pulse-sw-three .pulse-settings-choice-grid[data-kind="density"]:has(> :nth-child(3)[aria-checked="true"])::before { transform: translateX(200%); }
+/* A setting's name on the left, its choices on the right (Settings > Chat). */
+.pulse-sw-set { align-items: center; display: flex; font-size: 14px; gap: 16px; justify-content: space-between; min-height: 58px; }
+.pulse-sw-set .pulse-sw-hint { margin-top: 2px; }
+.pulse-sw-set .pulse-settings-choice-grid { flex: none; min-width: 270px; }
 .pulse-sw-stripes { display: inline-flex; flex: none; gap: 2px; }
 .pulse-sw-stripes i { border-radius: 2px; display: block; height: 14px; width: 5px; }
 .pulse-sw-color { appearance: none; background: none; border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 7px; cursor: pointer; height: 22px; padding: 0; width: 34px; }
@@ -183,40 +187,6 @@ div.pulse-sw-row { cursor: default; }
 .pulse-settings-undo { background: none; border: 1px solid rgb(196 181 253 / 0.45); border-radius: 999px; color: ${theme.accentSoft}; cursor: pointer; font-weight: 600; height: 24px; margin-left: 8px; padding: 0 9px; }
 .pulse-settings-undo:hover:not(:disabled) { background: ${TINT}; }
 .pulse-settings-undo:disabled { cursor: default; opacity: 0.6; }
-.pulse-settings-fx-disclosure { border: 1px solid ${HAIR}; border-radius: 10px; margin: 2px 0 6px; min-width: 0; }
-.pulse-settings-fx-disclosure > summary { align-items: center; border-radius: 10px; box-sizing: border-box; color: ${theme.textSecondary}; cursor: pointer; display: flex; font-size: 12px; gap: 8px; list-style: none; min-height: 36px; padding: 7px 10px; }
-.pulse-settings-fx-disclosure > summary::-webkit-details-marker { display: none; }
-.pulse-settings-fx-disclosure > summary:focus-visible { ${FOCUS} }
-.pulse-settings-fx-disclosure code, .pulse-fx-how code { background: ${HOVER}; border-radius: 5px; color: ${theme.textPrimary}; font-family: ${MONO}; font-size: 11.5px; padding: 1px 5px; white-space: nowrap; }
-.pulse-settings-fx-disclosure-open { align-items: center; color: ${theme.accentSoft}; display: inline-flex; flex: none; font-weight: 600; gap: 4px; margin-left: auto; white-space: nowrap; }
-.pulse-settings-fx-disclosure-chevron { display: inline-block; transition: transform var(--pulse-motion-interactive) var(--pulse-ease-standard); }
-.pulse-settings-fx-disclosure[open] .pulse-settings-fx-disclosure-chevron { transform: rotate(90deg); }
-.pulse-settings-tutorial-slot { border-top: 1px solid ${HAIR}; padding: 10px; }
-.pulse-settings-tutorial-slot:empty { display: none; }
-.pulse-settings-fx-disclosure .pulse-fx-how { display: none; }
-.pulse-fx-demo { display: grid; gap: 10px; min-width: 0; }
-.pulse-fx-demo p { margin: 0; }
-.pulse-fx-how, .pulse-fx-note { color: ${theme.textSecondary}; font-size: 12px; line-height: 1.45; }
-.pulse-fx-chips, .pulse-fx-type { align-items: center; display: grid; gap: 8px; grid-template-columns: 64px minmax(0, 1fr); }
-.pulse-fx-type { grid-template-columns: 64px minmax(0, 1fr) auto; }
-.pulse-fx-chips-label, .pulse-fx-type-label { color: ${theme.textMuted}; font-size: 12px; font-weight: 600; white-space: nowrap; }
-.pulse-fx-chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
-.pulse-fx-chip-dot { border-radius: 50%; flex: none; height: 9px; width: 9px; }
-.pulse-fx-chip { align-items: center; appearance: none; background: rgba(255, 255, 255, 0.04); border: 1px solid ${theme.border}; border-radius: 999px; color: ${theme.textSecondary}; cursor: pointer; display: inline-flex; font-size: 12px; font-weight: 600; gap: 6px; min-height: 26px; padding: 0 10px; transition: background-color var(--pulse-motion-interactive) var(--pulse-ease-standard), border-color var(--pulse-motion-interactive) var(--pulse-ease-standard), color var(--pulse-motion-interactive) var(--pulse-ease-standard); }
-.pulse-fx-chip:hover { border-color: rgba(var(--pulse-accent-rgb, 139, 92, 246), 0.5); color: ${theme.textPrimary}; }
-.pulse-fx-chip[aria-pressed="true"] { background: rgba(var(--pulse-accent-rgb, 139, 92, 246), 0.18); border-color: rgba(var(--pulse-accent-rgb, 139, 92, 246), 0.6); color: ${theme.accentInk}; }
-.pulse-fx-chip:focus-visible { ${FOCUS} }
-.pulse-fx-sample { background: ${theme.bgCanvas}; border: 1px solid ${theme.border}; border-radius: 10px; display: grid; gap: 4px; min-width: 0; padding: 8px 12px 10px; }
-.pulse-fx-sample-label { color: ${theme.textMuted}; font-size: 11.5px; font-weight: 600; }
-.pulse-fx-sample-line { color: #efeff1; font-size: 13px; line-height: 1.8; min-height: 23px; overflow-wrap: anywhere; }
-.pulse-fx-name { color: ${theme.textPrimary}; font-weight: 700; }
-.pulse-fx-plain { color: ${theme.textMuted}; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
-.pulse-fx-plain-line { color: ${theme.textSecondary}; font-family: ${MONO}; font-size: 11.5px; }
-.pulse-fx-type-field.pulse-settings-title-input { font-family: ${MONO}; font-size: 12px; width: 100%; }
-.pulse-fx-copy { min-width: 86px; }
-.pulse-fx-copy > span { align-items: center; display: inline-flex; gap: 6px; }
-.pulse-fx-copied { animation: pulse-fx-copied var(--pulse-motion-fast) var(--pulse-ease-out) both; }
-@keyframes pulse-fx-copied { from { opacity: 0; } }
 /* ★1B: the board's roomy sizes over Twitch. */
 @media (min-width: 641px) {
   ${ROOMY} { grid-template-rows: 56px minmax(0, 1fr); }
@@ -235,6 +205,7 @@ ${roomyPageRules(ROOMY)}
   ${ROOMY} .pulse-sw-note { font-size: 12.5px; padding: 8px 28px; }
 }
 @media (max-width: 640px) {
+  .pulse-sw-set { flex-wrap: wrap; gap: 6px; padding: 10px 0; }
   .pulse-sw-title { display: none; }
   .pulse-sw-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .pulse-sw-side { align-items: center; border-bottom: 1px solid ${HAIR}; border-right: 0; flex-direction: row; flex-wrap: wrap; gap: 4px; overflow: visible; padding: 8px; }
@@ -244,6 +215,10 @@ ${roomyPageRules(ROOMY)}
   .pulse-sw-grp { display: none; }
   .pulse-sw-nav-gap { margin: 0 0 0 9px; }
   .pulse-sw-nav-gap::before { height: 18px; left: -5px; right: auto; top: 50%; translate: 0 -50%; width: 1px; }
+}
+/* Three across cuts "Colorblind" on a phone-width page. */
+@media (max-width: 480px) {
+  .pulse-sw-field [data-kind="look"]:has(> :nth-child(6)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (prefers-reduced-motion: no-preference) {
   dialog.pulse-sw-layer { opacity: 0; transition: opacity var(--pulse-motion-exit) var(--pulse-ease-in), overlay var(--pulse-motion-exit) var(--pulse-ease-in) allow-discrete, display var(--pulse-motion-exit) var(--pulse-ease-in) allow-discrete; }
@@ -255,7 +230,7 @@ ${roomyPageRules(ROOMY)}
   .pulse-sw-spot { transition: background-color var(--pulse-motion-data) var(--pulse-ease-out), box-shadow var(--pulse-motion-data) var(--pulse-ease-out), outline-color var(--pulse-motion-data) var(--pulse-ease-out); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .pulse-sw-nav, .pulse-sw-row, .pulse-save-status, .pulse-save-status .pulse-save-tick path, .pulse-fx-chip, .pulse-settings-fx-disclosure-chevron { transition: none; }
-  .pulse-fx-copied, .pulse-settings-undo-pill { animation: none; }
+  .pulse-sw-nav, .pulse-sw-row, .pulse-save-status, .pulse-save-status .pulse-save-tick path { transition: none; }
+  .pulse-settings-undo-pill { animation: none; }
 }
 `

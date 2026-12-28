@@ -112,7 +112,7 @@ describe('PulseOverviewChart signal disclosure', () => {
     expect(html).toContain('>0:00:00<')
   })
 
-  it('attenuates resting chat/emote/trace lines when rendering the full overview range', () => {
+  it('keeps resting chat and emote lines readable on the full overview range', () => {
     const durationSeconds = 180
     const html = renderToStaticMarkup(
       <PulseOverviewChart
@@ -123,8 +123,8 @@ describe('PulseOverviewChart signal disclosure', () => {
       />,
     )
 
-    // Chat smoothed line rests at 0.30 in overview (vs 0.58 zoomed).
-    expect(html).toMatch(/data-chart-series="chat"[^>]*opacity="0\.3"/)
-    expect(html).toMatch(/data-chart-series="emotes"[^>]*opacity="0\.3"/)
+    // The same strength as zoomed in: at 0.3 the lines were 1.7:1 on the card (27 Dec).
+    expect(html).toMatch(/data-chart-series="chat"[^>]*opacity="0\.66"/)
+    expect(html).toMatch(/data-chart-series="emotes"[^>]*opacity="0\.66"/)
   })
 })

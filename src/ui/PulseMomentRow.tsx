@@ -154,8 +154,8 @@ export function PulseMomentRow({
       data-chart-action="true"
       // A pick by keyboard moves focus to the card's Jump; Escape there
       // brings it back to the row (J1). A pointer pick leaves focus alone.
-      // No scroll of its own: the card is still growing (MomentCardSlot), and
-      // the panel already scrolls to show it on the same curve.
+      // MomentCardSlot already positions the panel. Focusing Jump must not
+      // start a second scroll.
       onClick={event => {
         onSelect(point)
         if (!event.detail && !selected) {

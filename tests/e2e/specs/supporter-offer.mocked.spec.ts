@@ -1,5 +1,5 @@
 import { test, expect } from '../helpers/testFixtures.ts'
-import { EARLY_ACCESS, LOOKS_BUTTON, OFFER_LINE } from '../helpers/earlyAccess.ts'
+import { EARLY_ACCESS, NOT_ON_SALE_LINE, OFFER_LINE, USE_BUTTON } from '../helpers/earlyAccess.ts'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { CDPSession } from '@playwright/test'
@@ -134,34 +134,39 @@ test.describe('packaged supporter offer', () => {
     })
     const settings = extension.page
     await settings.goto(`chrome-extension://${extension.extensionId}/options/index.html#supporter`)
-    // Your looks is the first part of Looks (one page since 11 Dec). A paint is picked through its look
-    // (the Paint row went on 10 Dec, ★P1): Signal is Glass, Gold leaf Etched, Bloom Halo and Quiet Default.
+    // The title colour is picked by hand in Fine-tune: Violet is glass, Gold etched, Rose halo and Plain none.
     const twitch = await extension.context.newPage()
     const cdp = await extension.context.newCDPSession(twitch)
-    const lookTile = (name: string) => settings.locator('label.pulse-supporter-look-tile', { has: settings.locator(`input[value="look-${name}"]`) })
-    const looks = settings.getByRole('group', { name: 'Your looks', exact: true })
-    for (const [finish, name] of [['glass', 'Signal'], ['etched', 'Gold leaf'], ['halo', 'Bloom']] as const) {
-      await lookTile(name).click()
-      await settings.getByRole('button', { name: 'Equip look', exact: true }).click()
-      await expect(settings.getByText(new RegExp(`Equipped: ${name}\\.`))).toBeVisible()
+    const use = settings.getByRole('button', { name: USE_BUTTON, exact: true })
+    const onNow = settings.getByRole('button', { name: 'On Twitch now', exact: true })
+    const fineTune = () => settings.getByRole('button', { name: /^Fine-tune/ }).click()
+    const colour = (value: string) => settings.locator('label', { has: settings.locator(`input[name="supporter-title-colour"][value="${value}"]`) })
+    await fineTune()
+    for (const finish of ['glass', 'etched', 'halo'] as const) {
+      await colour(finish).click()
+      await use.click()
+      await expect(onNow).toBeVisible()
       await openTwitchChannel(twitch)
       await expectBannerFinish(cdp, finish)
       await twitch.screenshot({ path: join(CAPTURE_DIR, `accent-${finish}.png`), animations: 'disabled' })
     }
     await settings.reload()
-    await expect(looks.getByRole('radio', { name: 'Bloom · Equipped', exact: true })).toBeChecked()
-    await lookTile('Quiet').click()
-    await settings.getByRole('button', { name: 'Equip look', exact: true }).click()
-    await expect(settings.getByText(/^Equipped: Quiet\./)).toBeVisible()
+    await expect(onNow).toBeVisible()
+    await expect(settings.locator('.pulse-supporter-studio')).toHaveAttribute('data-preview-finish', 'halo')
+    await fineTune()
+    await colour('none').click()
+    await use.click()
+    await expect(onNow).toBeVisible()
     await twitch.reload()
     await expectBannerFinish(cdp, null)
-    await lookTile('Bloom').click()
-    await settings.getByRole('button', { name: 'Equip look', exact: true }).click()
-    await expect(settings.getByText(/^Equipped: Bloom\./)).toBeVisible()
+    await colour('halo').click()
+    await use.click()
+    await expect(onNow).toBeVisible()
     status = 'expired'
     await settings.reload()
-    // Expired access has nothing to equip: no Equip look, and the preview wears the sample look, not Default active.
-    await expect(settings.getByRole('button', { name: 'Equip look', exact: true })).toHaveCount(0)
+    // Expired access has nothing to put on Twitch, and the preview wears the start look.
+    await expect(settings.locator('.pulse-supporter-studio')).toHaveAttribute('data-supporter-perks', 'locked')
+    await expect(settings.locator('[data-supporter-use]')).toHaveCount(0)
     await expect(settings.locator('.pulse-supporter-studio')).not.toContainText('Default active')
     await twitch.reload()
     await expectBannerFinish(cdp, null)
@@ -201,7 +206,7 @@ test.describe('packaged supporter offer', () => {
         await expect(journey).toHaveAttribute('data-offer-state', 'not-on-sale')
         // A (1 Dec): the banner is always there; with nothing on sale it says so once, and no member card.
         // This account's server has checkout open, which ends early access, so the paid gate shows.
-        await expect(page.locator('[data-supporter-card="offer"] .pulse-supporter-stage-status')).toHaveText('Supporter isn\'t on sale yet. You can try every look now.')
+        await expect(page.locator('[data-supporter-card="offer"] .pulse-supporter-stage-status')).toHaveText(NOT_ON_SALE_LINE)
         await expect(page.locator('[data-supporter-card="member"]')).toHaveCount(0)
         await expect(action).toHaveCount(0)
       } else {
@@ -212,7 +217,7 @@ test.describe('packaged supporter offer', () => {
       if (status === 'active') await expect(journey).toHaveAttribute('data-offer-state', 'member')
       // A failed payment needs an action: grace is its own offer state, with one filled button.
       if (status === 'grace') await expect(journey).toHaveAttribute('data-offer-state', 'grace')
-      await expect(page.getByText('US$4.99 a month')).toHaveCount(0)
+      await expect(page.locator('[data-offer-price]')).toHaveCount(0)
       await expect(page.getByRole('button', { name: /^(Become a Supporter|Rejoin|Continue to checkout)$/ })).toHaveCount(0)
       await expect(page.getByText('··', { exact: false }).first()).toBeVisible()
       // Anyone who has paid gets the withdrawal link on the card; a new visitor never does.
@@ -257,9 +262,10 @@ test.describe('packaged supporter offer', () => {
     // A (1 Dec): the banner is always there. While membership can't be read the looks are paused, so it
     // promises no try; no member card. Early access lends the looks through it (Aron, 9 Dec: a failed read
     // paused every look), unless the last answer was a membership.
-    await expect(page.locator('[data-supporter-card="offer"] .pulse-supporter-stage-status')).toHaveText(EARLY_ACCESS ? OFFER_LINE : 'Supporter isn\'t on sale yet.')
+    await expect(page.locator('[data-supporter-card="offer"] .pulse-supporter-stage-status')).toHaveText(OFFER_LINE)
     await expect(page.locator('[data-supporter-card="member"]')).toHaveCount(0)
-    await expect(page.locator('[data-supporter-card="offer"]').getByRole('button', { name: LOOKS_BUTTON, exact: true })).toHaveCount(EARLY_ACCESS ? 1 : 0)
+    if (EARLY_ACCESS) await expect(page.locator('[data-supporter-use]')).toBeEnabled()
+    else await expect(page.locator('[data-supporter-use]')).toBeDisabled()
     // Never claim membership when the server could not answer.
     await expect(page.locator('[data-supporter-card="member"]')).toHaveCount(0)
     // An unknown status is not an offer (UI-1): no purchase or billing link, and no re-read button.
@@ -289,7 +295,7 @@ test.describe('packaged supporter offer', () => {
     await expect(page.locator('[data-supporter-card="member"]')).toHaveCount(0)
     await expect(page.locator('a[data-supporter-action="billing"]')).toHaveCount(0)
     await expect(page.getByText('Become a Supporter')).toHaveCount(0)
-    await expect(page.getByText('US$4.99 a month')).toHaveCount(0)
+    await expect(page.locator('[data-offer-price]')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Check again', exact: true })).toHaveCount(0)
   })
 
@@ -312,9 +318,8 @@ test.describe('packaged supporter offer', () => {
     // A (1 Dec): the banner is always there; with nothing on sale it says so once, and no member card.
     await expect(page.locator('[data-supporter-card="offer"] .pulse-supporter-stage-status')).toHaveText(OFFER_LINE)
     await expect(page.locator('[data-supporter-card="member"]')).toHaveCount(0)
-    await expect(journey.getByRole('button', { name: 'Try the looks', exact: true })).toHaveCount(0)
     await expect(journey.locator('.pulse-journey-primary')).toHaveCount(0)
-    await expect(page.getByText('US$4.99 a month')).toHaveCount(0)
+    await expect(page.locator('[data-offer-price]')).toHaveCount(0)
     await expect(page.locator('a[data-supporter-action="billing"]')).toHaveCount(0)
     // Pay-first is gone: no purchase without an account, no restore by email.
     await expect(page.getByText('No account or sign-up', { exact: false })).toHaveCount(0)

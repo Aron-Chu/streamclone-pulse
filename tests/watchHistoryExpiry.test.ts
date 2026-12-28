@@ -39,7 +39,11 @@ describe('expired watches leave storage', () => {
     seed([watch(100, NOW - DAY)])
     await personalTransaction(SCOPE)
     await personalTransaction('https://api.streampulse.stream|account:none')
-    expect(db.log).toEqual(['readonly', 'readonly'])
+    expect(db.puts).toEqual([])
+    // The same count sees a write once there is one to make.
+    vi.setSystemTime(NOW + 7 * DAY)
+    await personalTransaction(SCOPE)
+    expect(db.puts).toEqual([SCOPE])
   })
 
   it('a watch and a settings change made between the read and the removal both stay', async () => {
@@ -75,6 +79,13 @@ describe('expired watches leave storage', () => {
     expect(stored().history.map(m => m.offsetSeconds)).toEqual([200])
   })
 
+  it('storage over its allowance still loses an expired watch, and still refuses more', async () => {
+    seed([watch(100, NOW - 8 * DAY), watch(200, NOW - DAY)], { notes: { big: 'x'.repeat(2 * 1048576) } } as Partial<PersonalData>)
+    expect((await personalTransaction(SCOPE)).history.map(m => m.offsetSeconds)).toEqual([200])
+    expect(stored().history.map(m => m.offsetSeconds)).toEqual([200])
+    await expect(personalTransaction(SCOPE, data => ({ ...data, notes: { ...data.notes, a: 'b' } }))).rejects.toThrow('allowance reached')
+  })
+
   it('keeps the newest 1,000 watches in storage as well as in the list', async () => {
     seed(Array.from({ length: 1000 }, (_, index) => watch(index, NOW - DAY + index)))
     await personalTransaction(SCOPE, data => recordWatched(data, reference(5000), 5, NOW))
@@ -83,5 +94,36 @@ describe('expired watches leave storage', () => {
     expect(stored().history.at(-1)!.offsetSeconds).toBe(5000)
     // The oldest left a week before its time was up: the cap is the earlier limit.
     expect(stored().history.some(m => m.offsetSeconds === 0)).toBe(false)
+  })
+
+  const queue = (keys: string[], enabled = true) => ({ accountSync: { enabled, available: true, revision: 2, pending: keys } }) as Partial<PersonalData>
+  const key = (offsetSeconds: number) => `xqc:123456:${offsetSeconds}`
+  it.each([
+    ['its watch expired', [watch(100, NOW - 8 * DAY), watch(200, NOW - DAY)], [key(100), key(200)], true, [key(200)]],
+    ['an older version had already removed its watch', [watch(200, NOW - DAY)], [key(100), key(200)], true, [key(200)]],
+    ['sync is off', [watch(200, NOW - DAY)], [key(200)], false, []],
+  ] as const)('a queued name goes from storage once %s, with no network', async (_when, history, pending, enabled, left) => {
+    seed([...history], queue([...pending], enabled))
+    await personalTransaction(SCOPE)
+    expect(stored().accountSync?.pending).toEqual(left)
+    expect(JSON.stringify(stored())).not.toContain(key(100))
+  })
+
+  it('the cap takes the queued name of the watch it removes, also for watches of the same instant', async () => {
+    seed(Array.from({ length: 1000 }, (_, index) => watch(index, NOW - DAY)), queue(Array.from({ length: 1000 }, (_, index) => key(index))))
+    await personalTransaction(SCOPE, data => recordWatched(data, reference(5000), 5, NOW))
+    await personalTransaction(SCOPE)
+    expect(stored().history.map(m => m.offsetSeconds)).toEqual([...Array.from({ length: 999 }, (_, index) => index + 1), 5000])
+    expect(stored().accountSync?.pending).toEqual(stored().history.map(m => key(m.offsetSeconds!)))
+  })
+
+  it('watching the same second again replaces the entry, its time and its place in the queue', async () => {
+    seed([watch(100, NOW - 6 * DAY), watch(200, NOW - DAY)], queue([key(100), key(200)]))
+    await personalTransaction(SCOPE, data => recordWatched(data, reference(100), 5, NOW))
+    expect(stored().history.map(m => [m.offsetSeconds, m.jumpedAt])).toEqual([[200, NOW - DAY], [100, NOW]])
+    expect(stored().accountSync?.pending).toEqual([key(200), key(100)])
+    vi.setSystemTime(NOW + 2 * DAY)
+    await personalTransaction(SCOPE)
+    expect(stored().history.map(m => m.offsetSeconds)).toEqual([200, 100])
   })
 })

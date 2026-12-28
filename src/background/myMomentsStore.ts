@@ -54,7 +54,7 @@ export const bookmarkIdentity = (b: PulseBookmark) => momentIdentity({ channel: 
 const fractionalIdentity = (m: MomentKey) => `${m.channel}:${m.streamId || m.vodId}:${m.offsetSeconds}`
 /**
  * Re-keys history written with a fractional second to the whole-second
- * identity, once per read until the next write stores it. Duplicates merge
+ * identity, on the first read. Duplicates merge
  * into the newest jump; a note follows its moment unless the new id has one.
  */
 function wholeSecondHistory(data: PersonalData): PersonalData {
@@ -74,8 +74,19 @@ function wholeSecondHistory(data: PersonalData): PersonalData {
 }
 export function prunePersonalData(data: PersonalData, now: number): PersonalData {
   // Records written before device bookmarks existed have no `bookmarks` field.
-  const current = wholeSecondHistory({ ...emptyPersonalData(), ...data })
-  return { ...current, history: current.history.filter(m => (m.historyExpiresAt ?? 0) > now).slice(-1000) }
+  let current = wholeSecondHistory(data.bookmarks ? data : { ...emptyPersonalData(), ...data })
+  if (current.history.length > 1000 || current.history.some(m => !((m.historyExpiresAt ?? 0) > now))) {
+    current = { ...current, history: current.history.filter(m => (m.historyExpiresAt ?? 0) > now).slice(-1000) }
+  }
+  // A queued identity also reveals what was watched. Remove orphaned keys
+  // even when an older version already discarded the corresponding rows.
+  const sync = current.accountSync
+  if (sync?.pending.length) {
+    const kept = new Set(current.history.map(momentIdentity))
+    const pending = sync.pending.filter(key => sync.enabled && kept.has(key))
+    if (pending.length !== sync.pending.length) current = { ...current, accountSync: { ...sync, pending } }
+  }
+  return current
 }
 /**
  * Idempotent per channel, stream (or VOD) and whole second, like the hosted
@@ -212,43 +223,39 @@ export async function deletePersonal(scope: string): Promise<void> {
     })
   } finally { db.close() }
 }
-function transact(db: IDBDatabase, scope: string, mode: 'read' | 'prune' | ((data: PersonalData) => PersonalData)): Promise<{ data: PersonalData; expired: boolean }> {
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction('personal', mode === 'read' ? 'readonly' : 'readwrite')
-    const store = tx.objectStore('personal')
-    const request = store.get(scope)
-    let data: PersonalData
-    let expired = false
-    let failure: unknown
-    request.onsuccess = () => {
-      try {
-        const stored = request.result as PersonalData | undefined
-        data = prunePersonalData(stored ?? emptyPersonalData(), Date.now())
-        expired = (stored?.history?.length ?? 0) > data.history.length
-        if (typeof mode === 'function') {
-          data = mode(data)
-          if (new TextEncoder().encode(JSON.stringify(data)).length > 2 * 1048576) throw new Error('Local data allowance reached. Export and remove notes or clear history.')
-        }
-        // A prune only ever makes the record smaller, so the allowance never keeps an expired watch.
-        if (typeof mode === 'function' || (mode === 'prune' && expired)) store.put(data, scope)
-      } catch (error) { failure = error; tx.abort() }
-    }
-    tx.oncomplete = () => resolve({ data, expired })
-    tx.onerror = tx.onabort = () => reject(failure ?? tx.error ?? new Error('Local storage unavailable'))
-  })
-}
 /**
- * Reads one scope's record, or changes it in one read-and-write transaction.
- * A read that meets an expired watch also takes it out of storage, in a
- * transaction of its own that starts from what is stored then: a save or a
- * settings change made meanwhile stays. When that write fails the expired
- * watch is still never shown, and the next read tries again.
+ * Reads one scope's record, or changes it, in one read-and-write transaction.
+ * A read that meets an expired watch also takes it out of storage.
  */
 export async function personalTransaction(scope: string, update?: (data: PersonalData) => PersonalData): Promise<PersonalData> {
   const db = await database()
   try {
-    const { data, expired } = await transact(db, scope, update ?? 'read')
-    if (update || !expired) return data
-    return await transact(db, scope, 'prune').then(pruned => pruned.data, () => data)
+    return await new Promise((resolve, reject) => {
+      // Expiry and concurrent saves must share the same atomic read/write.
+      // Reading an unchanged (or missing) scope never issues a put.
+      const tx = db.transaction('personal', 'readwrite')
+      const store = tx.objectStore('personal')
+      const request = store.get(scope)
+      let data: PersonalData | undefined
+      let failure: unknown
+      request.onsuccess = () => {
+        try {
+          const stored = request.result ?? emptyPersonalData()
+          const now = Date.now()
+          data = prunePersonalData(stored, now)
+          if (update) {
+            data = prunePersonalData(update(data), now)
+            // Only a change can go over. A prune only makes the record smaller,
+            // so the allowance never keeps an expired watch in storage.
+            if (data !== stored && new TextEncoder().encode(JSON.stringify(data)).length > 2 * 1048576) throw new Error('Local data allowance reached. Export and remove notes or clear history.')
+          }
+          if (data !== stored) store.put(data, scope)
+        } catch (error) { failure = error; tx.abort() }
+      }
+      tx.oncomplete = () => resolve(data!)
+      // A read whose prune could not be written still shows nothing expired;
+      // the next read tries again. A change that was not saved always says so.
+      tx.onerror = tx.onabort = () => !update && data ? resolve(data) : reject(failure ?? tx.error ?? new Error('Local storage unavailable'))
+    })
   } finally { db.close() }
 }

@@ -173,11 +173,11 @@ describe('light Pulse panel', () => {
   })
 
   it('paints Twitch light grounds and inks for the named tokens', () => {
-    expect(hostTokens[lightTokenName('tone', '#0b0b0f')]).toBe('#fff')
-    expect(hostTokens[lightTokenName('tone', '#18181b')]).toBe('#f7f7f8')
-    expect(hostTokens[lightTokenName('tone', '#262633')]).toBe('#efeff1')
+    expect(hostTokens[lightTokenName('tone', '#0b0b0c')]).toBe('#fff')
+    expect(hostTokens[lightTokenName('tone', '#181819')]).toBe('#f7f7f8')
+    expect(hostTokens[lightTokenName('tone', '#272728')]).toBe('#efeff1')
     expect(hostTokens[lightTokenName('ink', '#fafafc')]).toBe('#0e0e10')
-    expect(hostTokens[lightTokenName('ink', '#a1a1b2')]).toBe('#53535f')
+    expect(hostTokens[lightTokenName('ink', '#a3a3a4')]).toBe('#53535f')
     expect(hostTokens['--pulse-chart-bg']).toBe('#f7f7f8')
   })
 

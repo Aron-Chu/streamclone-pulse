@@ -103,15 +103,14 @@ test('tester journey: no purchase without Twitch, a granted membership needs no 
   await expect.poll(() => bannerFinish(cdp)).toBe(null)
   await settings.bringToFront()
 
-  // While signed out, the studio is try-on only and offers no saved choice; during early access
-  // Equip look saves in this profile.
-  await expect(settings.locator('.pulse-supporter-studio .pulse-account-link-actions')).toHaveCount(EARLY_ACCESS ? 1 : 0)
+  // While signed out, the page's one button is under the preview.
+  await expect(settings.locator('.pulse-supporter-studio')).toHaveAttribute('data-supporter-perks', EARLY_ACCESS ? 'on' : 'locked')
+  await expect(settings.locator('[data-supporter-use]')).toHaveCount(1)
 
   // Signed out in this build, nothing is on sale: no card (B, 30 Nov), and an
   // invited tester connects under Developer instead.
   const journey = settings.locator('.pulse-journey')
   await expect(journey).toHaveAttribute('data-offer-state', 'not-on-sale')
-  await expect(journey.getByRole('button', { name: 'Try the looks', exact: true })).toHaveCount(0)
   await expect(settings.getByRole('button', { name: 'Become a Supporter', exact: true })).toHaveCount(0)
   await expect(settings.getByRole('button', { name: 'Connect this extension', exact: true })).toHaveCount(0)
   const openedTabs = await recordOpenedTabs(settings)
@@ -148,13 +147,13 @@ test('tester journey: no purchase without Twitch, a granted membership needs no 
   await expect(journey).toHaveAttribute('data-offer-state', 'member')
   expect(cosmeticWrites).toEqual([])
 
-  // The member equips Bloom, the Halo look, on Looks (one page since 11 Dec; its Paint row went on 10 Dec, ★P1); the worker saves its paint once.
-  await settings.locator('label.pulse-supporter-look-tile', { has: settings.locator('input[value="look-Bloom"]') }).click()
-  await settings.getByRole('button', { name: 'Equip look', exact: true }).click()
-  await expect(settings.locator('.pulse-supporter-save-status')).toContainText('Equipped: Bloom')
+  // The member picks the Rose title (Halo) in Fine-tune; the worker saves it once.
+  await settings.getByRole('button', { name: /^Fine-tune/ }).click()
+  await settings.locator('label', { has: settings.locator('input[name="supporter-title-colour"][value="halo"]') }).click()
+  await settings.getByRole('button', { name: 'Use on Twitch', exact: true }).click()
+  await expect(settings.locator('.pulse-supporter-save-status')).toHaveText('Your look is on your Twitch panel.')
   await expect.poll(() => cosmeticWrites).toEqual([{ enabled: true, finish: 'halo' }])
-  // The Bloom tile carries the Equipped chip.
-  await expect(settings.locator('label.pulse-supporter-look-tile', { has: settings.locator('input[value="look-Bloom"]') }).locator('[data-chip="equipped"]')).toHaveText('· Equipped')
+  await expect(settings.getByRole('button', { name: 'On Twitch now', exact: true })).toBeVisible()
   await settings.screenshot({ path: info.outputPath('journey-3-active.png'), fullPage: true, animations: 'disabled' })
   // …and the open Twitch tab shows it without a reload.
   await twitch.bringToFront()

@@ -1,5 +1,6 @@
 import { usePageLanguage } from '../ui/usePageLanguage.ts'
 import type { ReactNode } from 'react'
+import { usePulseWallpaper } from '../ui/PulseWallpaper.tsx'
 import { usePageParts } from '../ui/SettingsWorkspace.tsx'
 import type { PageParts } from '../ui/settingsWindow/sections.tsx'
 import { MyMomentsPage } from './MyMomentsPage.tsx'
@@ -12,9 +13,10 @@ import { LazySupporterAccountSection, loadSection } from './settingsSections.tsx
  * Phase 2), for the store and development entries alike.
  */
 
-/** The page's own rows, with My Moments' storage controls as Privacy & data's history and Card darkness under Panel's Islands. */
+/** The page's own rows, with My Moments' storage controls as Privacy & data's history and Panel's Cards row while a wallpaper is saved. */
 export function useStreamPulseParts(): PageParts {
-  return usePageParts({ history: <MyMomentsPage part="storage" />, islandShade: <IslandShadeSetting /> })
+  const wallpaper = usePulseWallpaper()
+  return usePageParts({ history: <MyMomentsPage part="storage" />, islandShade: wallpaper.key ? <IslandShadeSetting /> : undefined })
 }
 
 /** Only Account & sign-in loads its code on demand. */

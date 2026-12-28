@@ -19,6 +19,7 @@ const f = vi.hoisted(() => ({
 }))
 // One real coordinator per test, reached through the same runtime module the
 // worker and the bookmark API both import.
+vi.mock('../src/background/privateExtensionStorage.ts', () => import('./helpers/privateRecords.ts'))
 vi.mock('../src/background/supporterAccountRuntime.ts', () => ({ ACCOUNT_BACKEND_URL: 'https://api.streampulse.stream', bindAccountDataForget: () => undefined, supporterAccount: {
   run: (action: 'status') => f.coordinator.run(action),
   localAccountId: () => f.coordinator.localAccountId(),

@@ -181,43 +181,43 @@ export function FeedbackForm({ initial }: { initial: FeedbackArea }) {
 }
 
 const css = `
-html,body,#root{height:100%;overflow:auto;background:#101014;color-scheme:dark}
+html,body,#root{height:100%;overflow:auto;background:#101011;color-scheme:dark}
 .fb,.fb *{box-sizing:border-box}
 .fb{width:min(100%,448px);min-height:100%;margin:auto;padding:18px 24px 12px;font:14px/1.4 Inter,system-ui,sans-serif;color:#f7f6fa}
 .fb header,.fb footer,.fb .choice,.fb .check{display:flex;align-items:center;gap:9px}
-.fb .handoff{margin:0 0 12px;color:#dddbe6}
+.fb .handoff{margin:0 0 12px;color:#ddddde}
 .fb .destination{font-size:13px;overflow-wrap:anywhere}
 .fb .options{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px}
 .fb .consent{font-size:13px}
-.fb footer .copy{background:#32323b}
+.fb footer .copy{background:#333334}
 .fb footer a.primary{font-size:13px;font-weight:600;text-decoration:none;min-height:36px;padding:8px 12px;border-radius:8px}
 .fb header{justify-content:space-between;color:#c6adff;font-weight:650;font-size:13px}
 .fb h1{font-size:22px;letter-spacing:-.6px;line-height:1.2;margin:2px 0 18px}
 .fb fieldset{border:0;padding:0;margin:0;min-width:0;display:grid;gap:13px}
 .fb button,.fb select,.fb textarea,.fb input{font:inherit;color:inherit}
-.fb select,.fb textarea,.fb input[type=email]{display:block;margin-top:5px;border:1px solid #414149;width:100%;background:#1b1b22;padding:8px 10px;border-radius:8px}
+.fb select,.fb textarea,.fb input[type=email]{display:block;margin-top:5px;border:1px solid #424243;width:100%;background:#1c1c1d;padding:8px 10px;border-radius:8px}
 .fb textarea{resize:vertical;min-height:85px}
 .fb button{background:none;border:0;border-radius:8px;font-size:13px;font-weight:600;min-height:36px;padding:7px 12px;cursor:pointer}
-.fb .x{font:22px/1 system-ui;width:36px;padding:0;color:#c1c1ce}
-.fb .choice{padding:3px;background:#212127;border-radius:10px;gap:2px}
-.fb .choice button{flex:auto;min-width:0;overflow-wrap:anywhere;padding:6px 3px;color:#c1c1ce;font-size:12px}
+.fb .x{font:22px/1 system-ui;width:36px;padding:0;color:#c2c2c3}
+.fb .choice{padding:3px;background:#222223;border-radius:10px;gap:2px}
+.fb .choice button{flex:auto;min-width:0;overflow-wrap:anywhere;padding:6px 3px;color:#c2c2c3;font-size:12px}
 .fb button[aria-pressed=true]{background:#42325c;color:#f2eaff}
-.fb button:hover{background-color:#32323b}
+.fb button:hover{background-color:#333334}
 .fb :focus-visible{outline:2px solid #caacff;outline-offset:2px}
 .fb button:disabled{cursor:wait}
 .fb .check{align-items:start;cursor:pointer}
 .fb input[type=checkbox]{margin:2px 0 0;width:16px;height:16px;flex-shrink:0;accent-color:#be9aff}
-.fb small,.fb p,.fb [role=alert]{display:block;font-size:12px;color:#b2b1be;margin:2px 0 0}
+.fb small,.fb p,.fb [role=alert]{display:block;font-size:12px;color:#b3b3b4;margin:2px 0 0}
 .fb [role=alert],.fb .warn{color:#ffa89b}
 .fb a{color:#ccafff;white-space:nowrap}
 .fb .contact{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .fb .contact input[type=email]{flex:1 1 190px;min-width:0;margin:0}
 .fb form:has([role=alert]) fieldset{gap:9px}
 .fb form:has([role=alert]) textarea{height:85px}
-.fb .actions{position:sticky;bottom:0;background:#101014;padding:10px 0;margin-top:7px}
+.fb .actions{position:sticky;bottom:0;background:#101011;padding:10px 0;margin-top:7px}
 .fb .actions [role=alert]{margin:0 0 10px}
 .fb footer{justify-content:flex-end;flex-wrap:wrap;gap:6px}
-.fb .actions [role=status]{margin:0 0 8px;color:#dddbe6}
+.fb .actions [role=status]{margin:0 0 8px;color:#ddddde}
 .fb fieldset{scroll-margin-bottom:110px}
 .fb input,.fb textarea{scroll-margin-bottom:130px}
 .fb .primary{background:#be9aff;color:#191125;padding-inline:16px}

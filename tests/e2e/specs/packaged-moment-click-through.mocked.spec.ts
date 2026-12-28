@@ -42,15 +42,25 @@ test('pressing the next Top Moments row keeps the card and selects that row', as
       await route.fallback()
     }
   })
-  await extension.page.setViewportSize({ width: 1440, height: 2200 })
+  await extension.page.setViewportSize({ width: 1440, height: 900 })
   const page = extension.page
   await openTwitchChannel(page)
   const cdp = await extension.context.newCDPSession(page)
   const button = async (pattern: RegExp) => (await tree(cdp)).find(node => node.nodeName === 'BUTTON' && pattern.test(textOf(node)))
   await expect.poll(async () => Boolean(await button(/^Show \d+ more moments/))).toBe(true)
-  const more = await centerOf(cdp, (await button(/^Show \d+ more moments/))!)
+  // The list can exist before sidebar styles and late sections are mounted.
+  // Stabilise only the Show more setup. Never wait between the two row picks.
+  await expect.poll(async () => (await tree(cdp)).some(node => attr(node, 'id') === 'streamclone-pulse-root'
+    && attr(node, 'data-streampulse-styles') === 'loaded' && attr(node, 'data-pulse-ready') !== undefined)).toBe(true)
+  await page.evaluate(() => document.fonts.ready.then(() => undefined))
+  let more = await centerOf(cdp, (await button(/^Show \d+ more moments/))!)
+  await expect.poll(async () => {
+    const previous = more
+    more = await centerOf(cdp, (await button(/^Show \d+ more moments/))!)
+    return more.x === previous.x && more.y === previous.y
+  }).toBe(true)
   await page.mouse.click(more.x, more.y)
-  await expect.poll(async () => (await tree(cdp)).filter(node => hasClass(node, 'pulse-moment-row-button')).length).toBeGreaterThan(1)
+  await expect.poll(async () => (await tree(cdp)).filter(node => hasClass(node, 'pulse-moment-row-button')).length).toBeGreaterThan(5)
   const host = (await tree(cdp)).find(node => attr(node, 'id') === 'streamclone-pulse-root' && node.shadowRoots?.length)!
   const target = JSON.parse(readFileSync(join(EXTENSION_DIST_DIR, 'extension-target.json'), 'utf8')).target
   expect(host.shadowRoots?.[0].shadowRootType).toBe(target === 'development' ? 'open' : 'closed')
@@ -91,6 +101,8 @@ test('pressing the next Top Moments row keeps the card and selects that row', as
   await expect.poll(async () => attr((await rows())[1]!, 'aria-pressed')).toBe('true')
   await expect.poll(label).not.toBe(firstLabel)
   expect(await label()).toMatch(/^Selected moment at /)
+  expect(extension.context.pages()).toHaveLength(1)
+  expect((await tree(cdp)).some(node => hasClass(node, 'pulse-bar-clip') || hasClass(node, 'pulse-snip'))).toBe(false)
 })
 
 for (const from of ['channel', 'replay', 'slow replay'] as const) {
@@ -279,7 +291,17 @@ test('replay keeps the target, legend, reaction counts, hover and actions usable
     await page.waitForTimeout(400)
   }
   const inside = async (outer: DomNode, inner: DomNode) => {
-    const [a, b] = await Promise.all([rect(outer), rect(inner)])
+    // A pair of getBoxModel calls can straddle an animation frame. Compare
+    // both boxes in one snapshot, including the store build's closed root.
+    const { documents: [doc] } = await cdp.send('DOMSnapshot.captureSnapshot', { computedStyles: [] })
+    const bounds = (node: DomNode) => {
+      const index = doc.nodes.backendNodeId.indexOf(node.backendNodeId)
+      const box = doc.layout.nodeIndex.indexOf(index)
+      expect(box, 'expected a rendered element').toBeGreaterThanOrEqual(0)
+      const [left, top, width, height] = doc.layout.bounds[box]
+      return { left, top, right: left + width, bottom: top + height }
+    }
+    const a = bounds(outer), b = bounds(inner)
     expect(b.left).toBeGreaterThanOrEqual(a.left - 1)
     expect(b.right).toBeLessThanOrEqual(a.right + 1)
     expect(b.top).toBeGreaterThanOrEqual(a.top - 1)

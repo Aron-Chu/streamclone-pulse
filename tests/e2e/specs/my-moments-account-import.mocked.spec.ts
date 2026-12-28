@@ -1,5 +1,6 @@
 import { test, expect } from '../helpers/testFixtures.ts'
 import type { Worker } from '@playwright/test'
+import { closeExtensionContext, relaunchExtensionContext, seedExtensionStorage } from '../helpers/extensionContext.ts'
 
 /**
  * Packaged proof of two account rules for My Moments:
@@ -41,6 +42,82 @@ const at = new Date(Date.now() - 3_600_000).toISOString()
 const deviceSave = (id: string, offsetSeconds: number, label: string) => ({ id, login: 'fixturechan', streamId: '123456789', vodId: '2806037629', offsetSeconds,
   label, notes: '', source: 'extension', createdAt: at, updatedAt: at })
 const personal = (extra: object) => ({ preferences: { captureHistory: true, retentionDays: 30 }, epoch: 0, history: [], notes: {}, bookmarks: [], ...extra })
+
+test('reading My Moments and restarting both durably prune only expired history', async ({ extension }) => {
+  await seedExtensionStorage(extension.serviceWorker)
+  const key = 'pulse-my-moments-v1'
+  const read = (worker: Worker, scope = LOCAL_SCOPE) => idb(worker, key, 'personal', 'get', scope)
+  const write = (scope: string, data: object) => idb(extension.serviceWorker, key, 'personal', 'put', scope, data)
+  const watch = (seconds: number, days: number) => ({
+    id: `fixturechan:123456789:${seconds}`, channel: 'fixturechan', streamId: '123456789', vodId: '2806037629', offsetSeconds: seconds,
+    title: 'A visit', availability: 'available', note: '', jumpedAt: Date.now() - days * 86_400_000, historyExpiresAt: Date.now() + (7 - days) * 86_400_000,
+  })
+  const old = watch(22, 8)
+  const current = watch(35, 1)
+  const kept = personal({ preferences: { captureHistory: true, retentionDays: 7 }, epoch: 3, history: [current],
+    bookmarks: [deviceSave('local:keep', 22, 'Saved')], notes: { 'local:keep': 'My note' } })
+  const initial = { ...kept, history: [old, current] }
+  const unrelated = personal({ notes: { other: 'Another account' } })
+  const { page, serviceWorker } = extension
+  await page.goto(`chrome-extension://${extension.extensionId}/options/index.html#moments`)
+  await write(ACCOUNT_SCOPE, unrelated)
+  await write(LOCAL_SCOPE, initial)
+  await page.evaluate(() => chrome.runtime.sendMessage({ type: 'MY_MOMENTS', action: 'load' }))
+  expect(await read(serviceWorker)).toEqual(kept)
+  expect(await read(serviceWorker, ACCOUNT_SCOPE)).toEqual(unrelated)
+  await page.close()
+  await write(LOCAL_SCOPE, initial)
+  expect(await read(serviceWorker)).toEqual(initial)
+  const fresh = await relaunchExtensionContext(extension)
+  try {
+    // No extension UI or preference mutation after restart.
+    await expect.poll(() => read(fresh.serviceWorker)).toEqual(kept)
+    expect(await read(fresh.serviceWorker, ACCOUNT_SCOPE)).toEqual(unrelated)
+  } finally { await closeExtensionContext(fresh) }
+})
+
+test('expiry rolls back on a failed write, then commits without losing a concurrent bookmark', async ({ extension }) => {
+  const { page, serviceWorker } = extension
+  await seedExtensionStorage(serviceWorker)
+  // A static page has an extension origin but no library of its own running.
+  await page.goto(`chrome-extension://${extension.extensionId}/manifest.json`)
+  const key = 'pulse-my-moments-v1'
+  const read = () => idb(serviceWorker, key, 'personal', 'get', LOCAL_SCOPE)
+  const old = { id: 'fixturechan:123456789:22', channel: 'fixturechan', streamId: '123456789', vodId: '2806037629',
+    offsetSeconds: 22, title: 'Visit', availability: 'available', note: '', jumpedAt: Date.now() - 31 * 86_400_000, historyExpiresAt: Date.now() - 86_400_000 }
+  const original = personal({ history: [old], epoch: 2, bookmarks: [deviceSave('local:keep', 22, 'Keep')], notes: { 'local:keep': 'Keep my note' } })
+  // Refuse every write that would remove the visit, from before it is stored:
+  // the worker's own start-up sweep can reach it first.
+  await serviceWorker.evaluate(scope => {
+    const real = IDBObjectStore.prototype.put
+    Object.assign(globalThis, { allowPersonalWrites: () => { IDBObjectStore.prototype.put = real } })
+    IDBObjectStore.prototype.put = function (...args: Parameters<typeof real>) {
+      if (this.name === 'personal' && args[1] === scope && !args[0].history.length) {
+        throw new DOMException('Test transaction interrupted', 'AbortError')
+      }
+      return real.apply(this, args)
+    }
+  }, LOCAL_SCOPE)
+  await idb(serviceWorker, key, 'personal', 'put', LOCAL_SCOPE, original)
+  const failed = await page.evaluate(() => chrome.runtime.sendMessage({ type: 'MY_MOMENTS', action: 'load' }))
+  // The expired visit is hidden even though its removal could not be written;
+  // the saves come back whole and the next read tries the removal again.
+  expect(failed.snapshot.moments).toHaveLength(1)
+  expect(failed.snapshot.moments[0]).toMatchObject({ id: 'local:keep', offsetSeconds: 22, note: 'Keep my note' })
+  expect(failed.snapshot.moments[0].jumpedAt).toBeUndefined()
+  expect(await read()).toEqual(original)
+  await serviceWorker.evaluate(() => (globalThis as unknown as { allowPersonalWrites: () => void }).allowPersonalWrites())
+  await page.evaluate(async scope => {
+    await Promise.all([
+      chrome.runtime.sendMessage({ type: 'MY_MOMENTS', action: 'load' }),
+      chrome.runtime.sendMessage({ type: 'MY_MOMENTS', action: 'mutate', scope, command: { kind: 'save',
+        reference: { id: 'fresh', channel: 'fixturechan', title: 'Second', vodId: '2806037629', offsetSeconds: 145, availability: 'available' } } }),
+    ])
+  }, LOCAL_SCOPE)
+  expect(await read()).toMatchObject({ history: [], notes: original.notes, bookmarks: [
+    { id: 'local:keep', offsetSeconds: 22 }, { offsetSeconds: 145 },
+  ] })
+})
 
 test.describe('packaged My Moments with an account', () => {
   test('adds saves made on this device to the account after a confirm, then Sign out removes the account copy only', async ({ extension, prepare }) => {

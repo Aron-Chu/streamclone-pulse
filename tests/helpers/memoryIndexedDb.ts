@@ -6,6 +6,7 @@
 export function memoryIndexedDb() {
   const stored = new Map<string, unknown>()
   const log: string[] = []
+  const puts: string[] = []
   const control = { failWrites: false, beforeWrite: undefined as undefined | (() => Promise<void>) }
   let last = Promise.resolve()
   const database = {
@@ -22,6 +23,7 @@ export function memoryIndexedDb() {
           get(key: string) { const request = { key, onsuccess: null, result: undefined }; requests.push(request); return request },
           put(value: unknown, key: string) {
             if (mode !== 'readwrite') throw new Error('ReadOnlyError')
+            puts.push(key)
             if (control.failWrites) { tx.error = new Error('QuotaExceededError'); aborted = true; return }
             writes.set(key, structuredClone(value))
           },
@@ -40,7 +42,7 @@ export function memoryIndexedDb() {
       return tx
     },
   }
-  return { stored, log, control, indexedDB: { open() {
+  return { stored, log, puts, control, indexedDB: { open() {
     const request = { result: database, error: null, onupgradeneeded: null, onsuccess: null as null | (() => void), onerror: null }
     queueMicrotask(() => request.onsuccess?.())
     return request

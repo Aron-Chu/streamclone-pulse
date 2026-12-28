@@ -136,6 +136,6 @@ export function applyAccentTheme(pref: ThemePreference): void {
   root.style.setProperty('--pulse-user-accent', palette.accentStrong)
   root.style.setProperty('--pulse-user-on-accent', palette.onAccent)
   root.style.setProperty('--pulse-accent-border', `rgba(${violet.accentRgb}, 0.35)`)
-  root.style.setProperty('--pulse-chart-bg', '#0d0d12')
+  root.style.setProperty('--pulse-chart-bg', '#0d0d0e')
   root.setAttribute('data-pulse-accent', pref)
 }

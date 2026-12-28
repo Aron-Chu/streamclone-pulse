@@ -20,10 +20,10 @@ import { CHART_LANE, CHART_SIGNAL } from './chartTheme.ts'
 /** Each preset's lanes: chat, emotes, viewers (Neon's Color Lab, board ★D). */
 export const CHART_PALETTES: Record<Exclude<ChartColours, 'custom'>, ChartLook['custom']> = {
   today: [CHART_SIGNAL.chat, CHART_SIGNAL.emotes, CHART_SIGNAL.viewers],
-  cash: ['#00d54b', '#f4f4f7', '#38bdf8'],
+  cash: ['#00d54b', '#f4f4f5', '#38bdf8'],
   signal: ['#fbbf24', '#34d399', '#60a5fa'],
   colorblind: ['#56b4e9', '#e69f00', '#f0e442'],
-  mono: ['#fafafc', '#a1a1b2', '#71718a'],
+  mono: ['#fafafc', '#a3a3a4', '#747475'],
 }
 
 let current = DEFAULT_CHART_LOOK

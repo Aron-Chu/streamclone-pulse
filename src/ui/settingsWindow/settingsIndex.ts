@@ -19,7 +19,7 @@ export const SECTIONS: ReadonlyArray<{ id: SectionId; name: string; intro: strin
   { id: 'panel', name: 'Panel', intro: 'Where Pulse sits and how it looks.' },
   { id: 'chart', name: 'Chart', intro: 'How the chart draws its lanes.' },
   { id: 'watch', name: LIVE_SETTINGS_TITLE, intro: 'What Pulse does while a stream or replay plays.' },
-  { id: 'chat', name: 'Chat', intro: 'Effects in Twitch chat.' },
+  { id: 'chat', name: 'Chat', intro: 'What StreamPulse adds to Twitch chat.' },
   { id: 'privacy', name: 'Privacy & data', intro: 'What Pulse keeps, and where to change the rest.', pageIntro: 'What Pulse keeps, and how to remove it.' },
   { id: 'updates', name: 'Updates & help', intro: 'Your version, what’s new and where to ask.' },
 ]
@@ -46,10 +46,11 @@ export const ROWS = {
   placement: { section: 'panel', label: 'Where Pulse sits', terms: 'placement inside chat floating right below sidebar' },
   dock: { section: 'panel', label: DOCK_LABEL, hint: DOCK_HINT, terms: 'dock' },
   accent: { section: 'panel', label: 'Accent', hint: 'The active tab and the Hub button.', terms: 'colour color theme' },
-  glass: { section: 'panel', label: 'Islands', hint: 'A wallpaper always uses glass. With reduced transparency on, the islands stay solid.', terms: 'glass frost solid backdrop dusk transparent shade island shade darkness cards' },
+  cards: { section: 'panel', label: 'Cards', hint: 'How dark the cards get over your wallpaper, so text stays readable.', terms: 'islands glass frost solid backdrop transparent island shade darkness', page: true },
   title: { section: 'panel', label: 'Panel title', hint: 'Only you see it.', terms: 'name banner' },
   reset: { section: 'panel', label: 'Reset look and layout', terms: 'default undo' },
   colours: { section: 'chart', label: 'Colours', terms: 'chart look palette colorblind mono custom' },
+  view: { section: 'chart', label: 'Graph', terms: 'single one three lines tabs' },
   style: { section: 'chart', label: 'Style', terms: 'chart lines areas bars' },
   weight: { section: 'chart', label: 'Line weight', terms: 'thin regular bold' },
   dim: { section: 'chart', label: 'Dim after the pointer', hint: 'Fades the chart right of where you point.' },
@@ -58,8 +59,9 @@ export const ROWS = {
   autoUpdate: { section: 'watch', label: AUTO_UPDATE_LABEL, hint: 'Keeps the chart and viewer count current.', terms: 'live poll' },
   vodPin: { section: 'watch', label: VOD_JUMP_PIN_LABEL, hint: 'A flag where you jumped in a replay.', terms: 'vod replay' },
   away: { section: 'watch', label: 'While you were away line', hint: 'Back after 5 minutes or more, a line under the top counts the spikes you missed.', terms: 'missed tab' },
-  chant: { section: 'watch', label: 'Chat’s chanting line', hint: 'Shows what chat repeats, and how many times in a row.', terms: 'chant repeat spam' },
-  chatEffects: { section: 'chat', label: 'Chat effects', hint: 'Messages that start with gold: or wave: show in colour or move once.', terms: 'show me how lesson motion all colours only off chants' },
+  chatEffects: { section: 'chat', label: 'Chat effects', hint: 'Colours, motion and frames in Twitch chat, and how to send one.', terms: 'show me how all no motion off borders border fx type copy colors' },
+  chant: { section: 'chat', label: 'Chat’s chanting', hint: 'What chat repeats shows over the emote widget on top of the panel.', terms: 'chant line repeat spam in a row emote' },
+  vote: { section: 'chat', label: 'Chat’s voting', hint: 'When chat fills with 1s and 2s, the top of the panel shows the split.', terms: 'vote poll yes no 1 2' },
   momentPictures: { section: 'privacy', label: 'Moment pictures', hint: 'Frames for Top moments, saves and History. Kept on this device.', terms: 'images thumbnails' },
   keptData: SHARING
     ? { section: 'privacy', label: 'Kept pictures, channel cache and sharing', hint: 'Remove kept pictures, the channel cache, usage and crash reports.', terms: 'share analytics diagnostics', opens: 'privacy' }
@@ -75,8 +77,8 @@ export const ROWS = {
   feedback: { section: 'updates', label: 'Send feedback', hint: FEEDBACK_DETAIL_NEUTRAL, terms: 'ideas problems bug' },
   inTheWorks: { section: 'updates', label: 'Also in the works', terms: 'coming soon preview', opens: 'updates' },
   releaseNotes: { section: 'updates', label: 'All release notes', terms: 'changelog history', opens: 'updates' },
-  // Without Twitch sign-in in the build, the page it opens is Account & Supporter: the row says so.
-  account: { section: null, label: TWITCH_SIGNIN_ENABLED ? 'Account & sign-in' : 'Account & Supporter', terms: TWITCH_SIGNIN_ENABLED ? 'twitch login' : undefined, opens: 'supporter' },
+  // The window lists it beside a Supporter tab of its own, so it names only the account; the page's one tab holds both.
+  account: { section: null, label: TWITCH_SIGNIN_ENABLED ? 'Account & sign-in' : 'Account', terms: TWITCH_SIGNIN_ENABLED ? 'twitch login supporter' : 'supporter', opens: 'supporter' },
   moments: { section: null, label: 'My Moments', terms: 'saved history bookmarks', opens: 'moments' },
 } satisfies Record<string, SettingsRow>
 

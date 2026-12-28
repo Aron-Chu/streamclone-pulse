@@ -2,7 +2,7 @@
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it } from 'vitest'
-import { ACCOUNT_INTRO, DEVICE_ONLY_INTRO, HistorySyncCard, LibraryWorkspace } from '../src/ui/library/LibraryWorkspace.tsx'
+import { ACCOUNT_INTRO, DEVICE_ONLY_INTRO, HistorySyncCard, LibraryWorkspace, syncOffNotice } from '../src/ui/library/LibraryWorkspace.tsx'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { LibraryRepository } from '../src/ui/library/model.ts'
 import type { MyMomentsSnapshot } from '../src/shared/myMoments.ts'
@@ -103,5 +103,16 @@ describe('History sync card (history sync builds)', () => {
     const html = renderToStaticMarkup(createElement(HistorySyncCard, { sync: { state: 'signed_out' }, busy: false, onChange: () => {}, accountsOpen: true }))
     expect(html).toContain('Connect a free Pulse account to see this history in your other browsers')
     expect(html).toContain('href="#supporter"')
+  })
+
+  it('off says the account’s copy may still be there only until the account confirms', () => {
+    const card = (sync: Parameters<typeof HistorySyncCard>[0]['sync']) => renderToStaticMarkup(createElement(HistorySyncCard, { sync, busy: false, onChange: () => {} }))
+    const waiting = card({ state: 'off', deleting: true })
+    expect(waiting).toContain('has not confirmed deleting your account’s copy yet')
+    expect(waiting).toContain('role="status"')
+    expect(waiting).not.toMatch(/checked=""/)
+    expect(card({ state: 'off' })).not.toContain('has not confirmed')
+    expect(syncOffNotice({ historySync: { state: 'off', deleting: true } })).toBe('History sync is off on this device, which kept its history. Your account’s copy is not deleted yet.')
+    expect(syncOffNotice({ historySync: { state: 'off' } })).toBe('History sync is off. Your account’s copy was deleted; this device kept its history.')
   })
 })

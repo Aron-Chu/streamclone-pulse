@@ -3,8 +3,8 @@ import { useEffect, useState } from 'react'
 /** Windows' "Transparency effects" off (and macOS "Reduce transparency") reports this. */
 export const REDUCED_TRANSPARENCY_QUERY = '(prefers-reduced-transparency: reduce)'
 
-/** The one sentence for it, wherever it is said, while the computer keeps every island solid (TransparencyNote adds the Windows path after it). */
-export const SOLID_CARDS_NOTE = 'Your computer’s transparency effects are off, so islands stay solid.'
+/** The one sentence for it, wherever it is said, while the computer keeps every card solid (TransparencyNote adds the Windows path after it). */
+export const SOLID_CARDS_NOTE = 'Your computer’s transparency effects are off, so cards stay solid.'
 
 /** This computer runs Windows, so the transparency note can name its switch (TransparencyNote). */
 export function onWindows(): boolean {

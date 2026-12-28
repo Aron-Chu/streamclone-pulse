@@ -2,12 +2,13 @@ import { createPulseBookmark, deletePulseBookmark, fetchPulseBookmarks } from '.
 import { isDeviceCredentialInvalidatedError } from './deviceAuth.ts'
 import { DEFAULT_BACKEND_URL, getBackendUrl, getMomentPicturesEnabled } from '../shared/storage.ts'
 import { bindAccountDataForget, supporterAccount } from './supporterAccountRuntime.ts'
+import { accountCopyForgotten, owedAccountForgets, settleAccountForget } from './accountDataForgets.ts'
 import { MY_MOMENTS_CHANGED, type BookmarksState, type ChannelHistoryItem, type DeviceBookmark, type MyMomentsFirstSignIn, type MyMomentsRecent, type MyMomentsRequest, type MyMomentsSnapshot } from '../shared/myMoments.ts'
 import type { BackgroundResponse, KeptPictureAsk, ListBookmarksMessage, PulseBookmark, RemoveBookmarkMessage, SaveBookmarkMessage } from '../shared/messages.ts'
 import { replayAvailability, type LibraryMoment, type MomentReference } from '../ui/library/model.ts'
 import { addDeviceBookmark, bookmarkIdentity, deletePersonal, importHistory, importSaves, keepReplayDelta, keepSaveGame, linkAccountReplays, linkDeviceReplays, momentIdentity as identity, noteFirstSignIn, personalTransaction, recordWatched, savedVodOriginDelta, type PersonalData } from './myMomentsStore.ts'
 import { findStreamReplays, streamKey, type ReplayLookups } from './bookmarkReplay.ts'
-import { clearAccountHistory, historySyncCheckDue, historySyncView, refreshHistorySync, setAccountRetention, setHistorySync, syncableKeys, syncHistoryNow } from './historySync.ts'
+import { clearAccountHistory, historySyncCheckDue, historySyncView, holdHistoryUploads, refreshHistorySync, setAccountRetention, setHistorySync, syncableKeys, syncHistoryNow, unconfirmedOff } from './historySync.ts'
 import type { BackupMoment } from '../shared/myMomentsBackup.ts'
 import { handleMomentPicture, wantPicture, type PictureMoment } from './momentPictures.ts'
 import { momentPictures } from '../shared/momentPictureStore.ts'
@@ -42,6 +43,9 @@ const seenAt = (m: Pick<LibraryMoment, 'savedAt' | 'jumpedAt'>) => Math.max(m.sa
  *
  * A key-only connection (Become a Supporter without an account) only pays: its
  * moments stay in this browser and never sync.
+ *
+ * An account that signed out here and is back finds nothing of its old copy:
+ * a deletion that was cut short finishes before the scope is handed out.
  */
 async function resolveScope(): Promise<{ scope: string; held: boolean }> {
   const root = await getBackendUrl()
@@ -50,13 +54,26 @@ async function resolveScope(): Promise<{ scope: string; held: boolean }> {
   const waiting = account.state === 'unavailable' && account.linked === true
   const accountId = account.state === 'linked' ? account.accountId : waiting ? await supporterAccount.localAccountId() : null
   if (accountId && await supporterAccount.isInstallationIdentity()) return { scope: `${root}|local`, held: false }
-  if (accountId) return { scope: `${root}|account:${accountId}`, held: false }
+  if (accountId) {
+    await eraseForgotten(accountId, { signedInAgain: true })
+    return { scope: `${root}|account:${accountId}`, held: false }
+  }
   return { scope: `${root}|local`, held: waiting }
 }
 async function currentScope(): Promise<string> { return (await resolveScope()).scope }
 const scopeAccount = (scope: string): string | undefined => scope.split('|account:')[1]
 /** Device saves belong to the backend root, not to whichever account is linked. */
 const deviceScope = (scope: string) => `${scope.split('|')[0]}|local`
+/** One cold-start sweep, at most two scopes. No sign-in, token refresh or network. */
+export async function pruneCurrentHistory(): Promise<void> {
+  // First what a sign-out still owes: a worker that stopped mid-deletion.
+  for (const owed of [...(await owedAccountForgets().catch(() => new Map<string, never>())).keys()]) await eraseForgotten(owed).catch(() => undefined)
+  const root = await getBackendUrl()
+  await personalTransaction(`${root}|local`)
+  if (root !== DEFAULT_BACKEND_URL) return
+  const account = await supporterAccount.localAccountId()
+  if (account && !await supporterAccount.isInstallationIdentity()) await personalTransaction(`${root}|account:${account}`)
+}
 async function assertScope(scope: string) { if (scope !== await currentScope()) throw new Error('Device connection changed. Reload My Moments.') }
 async function snapshot(scope: string): Promise<MyMomentsSnapshot> {
   const data = await personalTransaction(scope)
@@ -548,12 +565,42 @@ let queue: Promise<unknown> = Promise.resolve()
 export function forgetAccountScope(accountId: string): Promise<void> {
   // A history push scheduled for the account it just left is dropped too.
   clearTimeout(syncTimer)
-  const scope = `${DEFAULT_BACKEND_URL}|account:${accountId}`
   const run = queue.then(async () => {
-    await momentPictures.dropScope(scope).catch(() => undefined)
-    await deletePersonal(scope)
+    await erasing.get(accountId)?.catch(() => undefined)
+    // Whatever is still owed: a request that was under way may have written since.
+    await eraseForgotten(accountId, { signingOut: true })
   })
   queue = run.catch(() => undefined)
+  return run
+}
+/** One deletion per account at a time, so a late one can never take what was kept after signing back in. */
+const erasing = new Map<string, Promise<void>>()
+/**
+ * Deletes the local copy of an account this browser signed out of, while that
+ * is still owed. Each step is ticked off only once it is done: a failure or a
+ * stopped worker leaves the rest for the next worker start or sign-in. History
+ * and notes go once, before anything is kept for the account again. Pictures
+ * that cannot be deleted are tried again at every worker start; once the
+ * account is back, opening My Moments removes any that belong to nothing kept.
+ */
+function eraseForgotten(accountId: string, { signingOut = false, signedInAgain = false } = {}): Promise<void> {
+  const running = erasing.get(accountId)
+  if (running) return running
+  const run = (async () => {
+    const owed = (await owedAccountForgets()).get(accountId)
+    if (!owed && !signingOut) return
+    const scope = `${DEFAULT_BACKEND_URL}|account:${accountId}`
+    if (owed === 'copy' || signingOut) {
+      // Turned off, but the account has not confirmed: only that is kept, so signing in again finishes it.
+      const off = unconfirmedOff(await personalTransaction(scope))
+      if (off) await personalTransaction(scope, () => off)
+      else await deletePersonal(scope)
+      await accountCopyForgotten(accountId)
+    }
+    const picturesGone = await momentPictures.dropScope(scope).then(() => true, () => false)
+    if (picturesGone || signedInAgain) await settleAccountForget(accountId)
+  })().finally(() => { erasing.delete(accountId) })
+  erasing.set(accountId, run)
   return run
 }
 bindAccountDataForget(accountId => { void forgetAccountScope(accountId).catch(() => undefined) })
@@ -579,6 +626,9 @@ bindAccountHooks({
 })
 /** `framed`: the Settings window's framed page asked (isWindowFrameSender); it may do only what windowFrameMayRun allows. */
 export function handleMyMoments(message: MyMomentsRequest, sender: chrome.runtime.MessageSender, framed = false): Promise<unknown> {
+  // Turning sync off stops uploads from the click, not from its turn in the queue.
+  const release = message.type === 'MY_MOMENTS' && message.action === 'mutate' && message.command.kind === 'history-sync' && !message.command.enabled
+    ? holdHistoryUploads(message.scope) : undefined
   const run = queue.then(async () => {
     if (privateBrowsing(sender)) throw new Error('My Moments is unavailable in private browsing.')
     const { scope, held } = await resolveScope()
@@ -731,7 +781,7 @@ export function handleMyMoments(message: MyMomentsRequest, sender: chrome.runtim
       }
     }
     return { type: 'MY_MOMENTS', snapshot: await snapshot(scope) }
-  })
+  }).finally(() => release?.())
   queue = run.catch(() => undefined)
   return run
 }

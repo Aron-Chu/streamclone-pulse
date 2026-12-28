@@ -750,6 +750,11 @@ test.describe('chart preview/lock interactions', () => {
 
     try {
       await prepare({ scenario: 'live-ready', twitchKind: 'live' })
+      // The fixture uses remote emote URLs. Fulfil those images locally so a
+      // DNS failure cannot hide a console error from the chart interaction.
+      await extension.context.route('https://static-cdn.jtvnw.net/emoticons/**', route => route.fulfill({
+        contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" />',
+      }))
       await openTwitchChannel(extension.page)
       await waitForPulseRoot(extension.page)
 

@@ -1,4 +1,6 @@
-import { safeImageUrl } from '../shared/safeUrl.ts'
+import { readEmote, type ChatEmote } from './readEmote.ts'
+
+export { readEmote, type ChatEmote }
 
 /**
  * Chat speed, measured on this computer from the chat Twitch already draws.
@@ -15,7 +17,6 @@ import { safeImageUrl } from '../shared/safeUrl.ts'
  * Read only: one MutationObserver on the message list (childList, as the
  * Seen in chat decorator does), no layout reads and no markup written.
  */
-export interface ChatEmote { name: string; src?: string }
 export interface ChatSpike { at: number; leader?: ChatEmote }
 export interface ChatSpeed { perMinute: number; spike?: ChatSpike }
 /**
@@ -123,14 +124,6 @@ const CHAT = ['.seventv-chat-list', '[data-test-selector="chat-scrollable-area__
 /** One chat line: Twitch, BTTV and FFZ share Twitch's class; 7TV has its own. */
 const LINE = '.chat-line__message, .seventv-message'
 const EMOTE = 'img.chat-line__message--emote, img.seventv-chat-emote, img.bttv-emote, img.ffz-emote'
-
-/** An emote's name and, from a known emote CDN only, its picture. */
-export function readEmote(img: Element): ChatEmote | undefined {
-  const name = img.getAttribute('alt')?.trim()
-  if (!name || name.length > 40) return undefined
-  const src = safeImageUrl(img.getAttribute('src') || img.getAttribute('srcset')?.trim().split(/[\s,]+/)[0])
-  return src ? { name, src } : { name }
-}
 
 /** The chat lines and emotes in nodes just added to a message list. */
 export function readLines(nodes: readonly Element[]): { lines: number; emotes: ChatEmote[] } {

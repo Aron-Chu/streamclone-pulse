@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ChatEffectsPicker, nextPick } from '../src/content/chatEffectsPicker.ts'
+import { nextPick } from '../src/ui/chatEffectChoices.ts'
+import { ChatEffectsPicker } from '../src/content/chatEffectsPicker.ts'
 import { ChatEffectsPreview } from '../src/content/chatEffectsPreview.ts'
 
 /** Slate keeps this in an empty line. */
@@ -53,10 +54,12 @@ const card = () => document.querySelector<HTMLElement>('.sp-fx-pk:not(.sp-fx-pv-
 const chip = (value: string) => card()!.querySelector<HTMLButtonElement>(`.sp-fx-ch[data-v="${value}"]`)!
 const pressed = () => Array.from(card()!.querySelectorAll('.sp-fx-ch[aria-pressed="true"]')).map(c => c.getAttribute('data-v'))
 const line = () => card()!.querySelector('.sp-fx-pk-l .sp-fx-pv-ln')!
+/** The slot (Colour, Motion, Frame) of that name. */
+const slot = (name: string) => Array.from(card()!.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find(t => t.firstElementChild!.textContent === name)!
 /** A motion tile's sample line. */
 const tile = (value: string) => chip(value).firstElementChild!
 const tilePhases = () => Array.from(card()!.querySelectorAll('[data-k="m"] > :first-child')).map(t => t.getAttribute('data-sp-fx-p'))
-const picked = () => Array.from(card()!.querySelectorAll('.sp-fx-pk-r em')).map(e => e.textContent)
+const picked = () => Array.from(card()!.querySelectorAll('.sp-fx-sl em')).map(e => e.textContent)
 
 let preview: ChatEffectsPreview
 let picker: ChatEffectsPicker
@@ -76,13 +79,14 @@ afterEach(() => {
 })
 
 describe('nextPick', () => {
-  it('sets, swaps and takes out a word; whisper and a colour replace each other, as in chat', () => {
-    const none = { c: null, m: null }
-    expect(nextPick(none, 'c', 'gold')).toEqual({ c: 'gold', m: null })
-    expect(nextPick({ c: 'gold', m: null }, 'c', 'red')).toEqual({ c: 'red', m: null })
-    expect(nextPick({ c: 'gold', m: 'wave' }, 'c', 'gold')).toEqual({ c: null, m: 'wave' })
-    expect(nextPick({ c: 'gold', m: 'wave' }, 'm', 'whisper')).toEqual({ c: null, m: 'whisper' })
-    expect(nextPick({ c: null, m: 'whisper' }, 'c', 'cyan')).toEqual({ c: 'cyan', m: null })
+  it('sets, swaps and takes out a word; whisper and a colour or a frame replace each other, as in chat', () => {
+    const none = { c: null, m: null, a: null }
+    expect(nextPick(none, 'c', 'gold')).toEqual({ c: 'gold', m: null, a: null })
+    expect(nextPick({ ...none, c: 'gold' }, 'c', 'red')).toEqual({ c: 'red', m: null, a: null })
+    expect(nextPick({ c: 'gold', m: 'wave', a: 'sign' }, 'c', 'gold')).toEqual({ c: null, m: 'wave', a: 'sign' })
+    expect(nextPick({ c: 'gold', m: 'wave', a: 'sign' }, 'm', 'whisper')).toEqual({ c: null, m: 'whisper', a: null })
+    expect(nextPick({ ...none, m: 'whisper' }, 'c', 'cyan')).toEqual({ c: 'cyan', m: null, a: null })
+    expect(nextPick({ ...none, m: 'whisper' }, 'a', 'fire')).toEqual({ c: null, m: null, a: 'fire' })
   })
 })
 
@@ -112,7 +116,7 @@ describe('ChatEffectsPicker', () => {
     expect(fx()).not.toBeNull()
   })
 
-  it('opens a picker above the box with every colour and motion, and a still line with a sample', () => {
+  it('opens a picker above the box with every colour, motion and frame, and a still line with a sample', () => {
     mountBox()
     picker.start()
     clickFx()
@@ -120,11 +124,27 @@ describe('ChatEffectsPicker', () => {
     const open = card()!
     expect(open.getAttribute('role')).toBe('dialog')
     expect(open.parentElement!.nextElementSibling!.className).toBe('chat-input__textarea')
-    expect(Array.from(open.querySelectorAll('[data-k="c"]')).map(c => c.getAttribute('aria-label'))).toEqual(['gold', 'red', 'green', 'cyan', 'violet', 'white', 'glow', 'neon'])
-    expect(Array.from(open.querySelectorAll('[data-k="m"]')).map(c => c.lastChild!.textContent)).toEqual(['wave', 'bounce', 'shake', 'slide', 'decode', 'whisper', 'pulse'])
+    expect(Array.from(open.querySelectorAll('[data-k="c"]')).map(c => c.getAttribute('aria-label'))).toEqual(['Gold', 'Red', 'Green', 'Cyan', 'Violet', 'White', 'Glow', 'Neon'])
+    expect(Array.from(open.querySelectorAll('[data-k="m"]')).map(c => c.lastChild!.textContent)).toEqual(['Wave', 'Bounce', 'Shake', 'Slide', 'Decode', 'Whisper', 'Pulse', 'Roll', 'Scroll'])
+    expect(open.querySelectorAll('[data-k="a"]')).toHaveLength(20)
     expect(pressed()).toEqual([])
     expect(line().textContent).toBe('you: GG')
-    expect(open.querySelector('.sp-fx-pk-t')!.textContent).toBe('Puts the words at the start of your message. Nothing is sent until you press Enter.')
+    expect(open.querySelector('.sp-fx-pk-t')!.textContent).toBe('Adds a prefix. Press Enter in chat to send.')
+  })
+
+  it('limits the open picker to the viewport even before zoom delivers its next resize event', () => {
+    mountBox()
+    picker.start()
+    clickFx()
+    const holder = card()!.parentElement!
+    const top = window.innerHeight - 50
+    const anchor = vi.spyOn(holder, 'getBoundingClientRect').mockReturnValue({ top } as DOMRect)
+    window.dispatchEvent(new Event('resize'))
+    expect(holder.style.getPropertyValue('--sp-room')).toBe(`min(${top - 12}px,100dvh - 62px)`)
+    anchor.mockReturnValue({ top: top - 30 } as DOMRect)
+    window.dispatchEvent(new Event('resize'))
+    expect(holder.style.getPropertyValue('--sp-room')).toBe(`min(${top - 42}px,100dvh - 92px)`)
+    anchor.mockRestore()
   })
 
   it('writes the words at the start through the editor, swaps them, and takes them out; what was typed stays', () => {
@@ -192,7 +212,7 @@ describe('ChatEffectsPicker', () => {
     chip('red').click()
     vi.advanceTimersByTime(0)
     expect(text(editor)).toBe('red: ')
-    expect(hint()).toBe('Puts the words at the start of your message. Nothing is sent until you press Enter.')
+    expect(hint()).toBe('Adds a prefix. Press Enter in chat to send.')
   })
 
   it('in the older plain chat box, swaps through insertText and takes the words out with delete', () => {
@@ -264,18 +284,20 @@ describe('ChatEffectsPicker', () => {
     expect(down.defaultPrevented).toBe(true)
   })
 
-  it('opened from the keyboard, focus goes to the first chip and stays on chips while picking', () => {
+  it('opened from the keyboard, focus goes to the first chip on show and stays on chips while picking', () => {
     const editor = mountBox()
     actLikeSlate(editor)
     picker.start()
     fx()!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 }))
-    expect(document.activeElement).toBe(chip('gold'))
+    expect(document.activeElement).toBe(chip('sign'))
+    slot('Colour').click()
+    chip('gold').focus()
     chip('gold').click()
     expect(text(editor)).toBe('gold: ')
     expect(document.activeElement).toBe(chip('gold'))
   })
 
-  it('shows colour without motion in Colours only', () => {
+  it('shows colour without motion in No motion', () => {
     const editor = mountBox()
     actLikeSlate(editor)
     picker.start(false)
@@ -320,18 +342,18 @@ describe('ChatEffectsPicker', () => {
     expect(last.getAttribute('data-sp-fx-p')).toBe('a')
   })
 
-  it('★B: the line comes first, then the colours as named dots and the motions as tiles, each title with what is picked', () => {
+  it('★B: the line comes first, then the colours as named dots and the motions as tiles, each slot with what is picked', () => {
     const editor = mountBox()
     actLikeSlate(editor)
     picker.start()
     clickFx()
     const open = card()!
-    expect(Array.from(open.children).map(c => c.getAttribute('aria-label') ?? c.className)).toEqual(['sp-fx-pk-h', 'sp-fx-pk-l', 'Colour', 'Motion', 'sp-fx-pk-t'])
-    expect(picked()).toEqual(['none', 'none'])
+    expect(Array.from(open.children).map(c => c.getAttribute('aria-label') ?? c.className)).toEqual(['sp-fx-pk-h', 'sp-fx-pk-l', 'Parts of your message', 'Colour', 'Motion', 'Frame', 'sp-fx-ft', 'sp-fx-pk-t'])
+    expect(picked()).toEqual(['None', 'None', 'None'])
     // A dot has no words of its own: it is named for a screen reader and on pointing at it.
     expect(chip('gold').textContent).toBe('')
-    expect(chip('gold').title).toBe('gold')
-    expect(chip('wave').getAttribute('aria-label')).toBe('wave')
+    expect(chip('gold').title).toBe('Gold (gold:)')
+    expect(chip('wave').getAttribute('aria-label')).toBe('Wave')
     // Each tile plays its own motion on GG, drawn by chat's own code.
     expect(tile('wave').getAttribute('data-sp-fx-m')).toBe('wave')
     expect(tile('decode').getAttribute('data-sp-fx-m')).toBe('decode')
@@ -339,7 +361,7 @@ describe('ChatEffectsPicker', () => {
     expect(tile('wave').hasAttribute('data-sp-fx-c')).toBe(false)
     chip('gold').click()
     vi.advanceTimersByTime(0)
-    expect(picked()).toEqual(['gold', 'none'])
+    expect(picked()).toEqual(['Gold', 'None', 'None'])
     // The tiles take the picked colour; whisper's grey takes none, as in chat.
     expect(tile('wave').getAttribute('data-sp-fx-c')).toBe('gold')
     expect(tile('pulse').getAttribute('data-sp-fx-c')).toBe('gold')
@@ -347,7 +369,7 @@ describe('ChatEffectsPicker', () => {
     expect(tile('whisper').getAttribute('data-sp-fx-m')).toBe('whisper')
     chip('bounce').click()
     vi.advanceTimersByTime(0)
-    expect(picked()).toEqual(['gold', 'bounce'])
+    expect(picked()).toEqual(['Gold', 'Bounce', 'None'])
     expect(pressed()).toEqual(['gold', 'bounce'])
     expect(text(editor)).toBe('gold:bounce: ')
   })
@@ -356,20 +378,57 @@ describe('ChatEffectsPicker', () => {
     mountBox()
     picker.start()
     clickFx()
-    expect(tilePhases()).toEqual(['a', 'a', 'a', 'a', 'a', 'a', 'a'])
+    // Only the slot on show plays: the motions wait until theirs is pressed.
+    vi.advanceTimersByTime(1_500)
+    expect(tilePhases()).toEqual(['a', 'a', 'a', 'a', 'a', 'a', 'a', 'a', 'a'])
+    slot('Motion').click()
     vi.advanceTimersByTime(0)
-    expect(tilePhases()).toEqual(['b', 'a', 'a', 'a', 'a', 'a', 'a'])
+    expect(tilePhases()).toEqual(['b', 'a', 'a', 'a', 'a', 'a', 'a', 'a', 'a'])
     // 160 ms apart; whisper's settle is left to finish.
-    vi.advanceTimersByTime(960)
-    expect(tilePhases()).toEqual(['b', 'b', 'b', 'b', 'b', 'a', 'b'])
+    vi.advanceTimersByTime(1_280)
+    expect(tilePhases()).toEqual(['b', 'b', 'b', 'b', 'b', 'a', 'b', 'b', 'b'])
     // The replay at 2.4 s (fake timers run a timer set inside another a millisecond later).
-    vi.advanceTimersByTime(1_441)
+    vi.advanceTimersByTime(1_121)
     expect(tilePhases()[0]).toBe('a')
-    vi.advanceTimersByTime(960)
-    expect(tilePhases()).toEqual(['a', 'a', 'a', 'a', 'a', 'a', 'a'])
+    vi.advanceTimersByTime(1_280)
+    expect(tilePhases()).toEqual(['a', 'a', 'a', 'a', 'a', 'a', 'a', 'a', 'a'])
   })
 
-  it('★B: under reduced motion the tiles are drawn but never played again; in Colours only they do not move', () => {
+  it('shows one slot at a time: Frame first, the arrow keys move between them, and a frame is written last', () => {
+    const editor = mountBox()
+    actLikeSlate(editor)
+    picker.start()
+    fx()!.click()
+    const rows = () => Array.from(card()!.querySelectorAll<HTMLElement>('.sp-fx-pk-r')).filter(row => !row.hidden).map(row => row.getAttribute('aria-label'))
+    expect(rows()).toEqual(['Frame'])
+    // Opened from the keyboard, the focus goes to a choice that shows.
+    expect(document.activeElement).toBe(chip('sign'))
+    // Frames rest until pointed at; twenty playing would never settle.
+    vi.advanceTimersByTime(5_000)
+    expect(tile('crt').getAttribute('data-sp-fx-p')).toBe('s')
+    chip('crt').dispatchEvent(new Event('pointerenter'))
+    expect(tile('crt').getAttribute('data-sp-fx-p')).toBe('a')
+    slot('Frame').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    expect(rows()).toEqual(['Colour'])
+    expect(document.activeElement).toBe(slot('Colour'))
+    expect(slot('Colour').getAttribute('aria-selected')).toBe('true')
+    chip('fire').click()
+    vi.advanceTimersByTime(0)
+    chip('gold').click()
+    vi.advanceTimersByTime(0)
+    expect(text(editor)).toBe('gold:fire: ')
+    expect(line().getAttribute('data-sp-fx-a')).toBe('fire')
+    expect(picked()).toEqual(['Gold', 'None', 'Fire'])
+    card()!.querySelector<HTMLButtonElement>('[data-f="mix"]')!.click()
+    vi.advanceTimersByTime(0)
+    expect(text(editor)).toMatch(/^\w+:\w+:\w+: $/)
+    card()!.querySelector<HTMLButtonElement>('[data-f="clear"]')!.click()
+    vi.advanceTimersByTime(0)
+    expect(text(editor)).toBe('')
+    expect(picked()).toEqual(['None', 'None', 'None'])
+  })
+
+  it('★B: under reduced motion the tiles are drawn but never played again; in No motion they do not move', () => {
     const view = document.defaultView!
     Object.defineProperty(view, 'matchMedia', { configurable: true, value: (query: string) => ({ matches: query.includes('reduce') }) })
     try {
@@ -377,7 +436,7 @@ describe('ChatEffectsPicker', () => {
       picker.start()
       clickFx()
       vi.advanceTimersByTime(5_000)
-      expect(tilePhases()).toEqual(['a', 'a', 'a', 'a', 'a', 'a', 'a'])
+      expect(tilePhases()).toEqual(['a', 'a', 'a', 'a', 'a', 'a', 'a', 'a', 'a'])
     } finally {
       delete (view as { matchMedia?: unknown }).matchMedia
     }
@@ -390,7 +449,7 @@ describe('ChatEffectsPicker', () => {
     vi.advanceTimersByTime(0)
     expect(tile('wave').getAttribute('data-sp-fx-c')).toBe('gold')
     expect(tile('wave').hasAttribute('data-sp-fx-m')).toBe(false)
-    // Whisper is a look, not a movement: Colours only keeps it.
+    // Whisper is a look, not a movement: No motion keeps it.
     expect(tile('whisper').getAttribute('data-sp-fx-m')).toBe('whisper')
   })
 })

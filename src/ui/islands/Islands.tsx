@@ -3,7 +3,7 @@ import { t } from '../uiText.ts'
  * The Add sheet's extras (★I2-I6), each its own island in the live panel:
  * Versus usual, Chat range, Will it last?, Rising emotes and Stream calendar.
  * This file ships in content/islands.js, which the panel loads only once one is
- * added (src/ui/PanelIslands.tsx). React, the bridge, the section card and the
+ * added or the Add sheet, whose tiles it fills, is open (src/ui/PanelIslands.tsx). React, the bridge, the section card and the
  * emote image come from the content script (src/shared/islandsContract.ts);
  * the arithmetic is in islandsModel.ts.
  */
@@ -20,6 +20,7 @@ import { EASE_EXPO } from '../motion/curves.ts'
 import { prefersReducedMotion } from '../motion/useReducedMotion.ts'
 import { ISLAND_CLASS, ISLAND_NAME } from '../panelArrangeModel.ts'
 import { topViewers } from '../viewerAvailability.ts'
+import { FOLLOWS_CSS, FollowsIsland } from './FollowsIsland.tsx'
 import {
   RANK_BINS,
   RANK_MINUTES,
@@ -120,23 +121,30 @@ function RowsNote({ rows }: { rows: PastVodRow[] | null | undefined }) {
   return <Note>{rows === undefined ? 'Loading past streams…' : "Past streams didn't load. They'll try again when the panel reopens."}</Note>
 }
 
-function VersusUsual({ payload, liveMetadata, viewers, chat }: {
+interface UsualProps {
   payload: PulsePayload
   liveMetadata?: LiveViewerMetadata | null
   viewers: ReturnType<typeof usualOf>
   chat: ReturnType<typeof usualOf>
-}) {
+}
+
+/** Now against the usual, viewers then chat. */
+function useUsualFigures({ payload, liveMetadata, viewers, chat }: UsualProps) {
   const stats = useMemo(() => deriveLiveStats({ ...toLiveStatsInputFromExtension(payload), liveMetadata }), [payload, liveMetadata])
-  if (!viewers && !chat) return <Note>Not enough streams yet. Versus usual needs {USUAL_MIN_STREAMS} past streams.</Note>
-  // ★2A (11 Dec): the figures first, now and usual. A full bar is twice the usual; the tick is the usual.
-  const figures = [
+  return [
     { name: 'Viewers', say: 'Viewers', unit: '', color: VIEWERS, usual: viewers, now: topViewers(stats, liveMetadata, false).count },
     { name: 'Chat/min', say: 'Chat', unit: ' a minute', color: CHAT, usual: chat, now: stats.chatPerMin5m },
-  ].map(f => {
-    const ratio = f.usual && f.now != null ? f.now / f.usual.value : null
+  ].map(f => ({ ...f, ratio: f.usual && f.now != null ? f.now / f.usual.value : null }))
+}
+
+function VersusUsual(props: UsualProps) {
+  const figure = useUsualFigures(props)
+  if (!props.viewers && !props.chat) return <Note>Not enough streams yet. Versus usual needs {USUAL_MIN_STREAMS} past streams.</Note>
+  // ★2A (11 Dec): the figures first, now and usual. A full bar is twice the usual; the tick is the usual.
+  const figures = figure.map(f => {
+    const { ratio } = f
     return {
       ...f,
-      ratio,
       shown: f.now == null ? '—' : STANDARD.format(Math.round(f.now)),
       usual: f.usual && formatNumber(Math.round(f.usual.value)),
       // ★L1: below the usual as a share, past it as a multiple.
@@ -156,6 +164,15 @@ function VersusUsual({ payload, liveMetadata, viewers, chat }: {
   )
 }
 
+/** How many minutes had each amount of chat; the last full minute's bar is bright. */
+function Bars({ rank: { bins = [], count, step }, on, off }: { rank: ChatRank; on: string; off?: string }) {
+  const most = Math.max(...bins)
+  return bins.map((n, i) => {
+    const h = Math.max(n ? 2 : 0, (n / most) * 58)
+    return <rect key={i} className={i === Math.floor(count! / step!) ? on : off} x={(i * 12.56 + 1).toFixed(1)} y={(76 - h).toFixed(1)} width="10.6" height={h.toFixed(1)} rx="1.5" />
+  })
+}
+
 /** The panel's minutes, the whole stream's when it has them (live polls carry the last hour). */
 function rankedMinutes(payload: PulsePayload): { minutes: ExtensionRollup[]; whole: boolean } {
   if (!payload.fullRollups?.length) return { minutes: payload.rollups, whole: false }
@@ -170,7 +187,6 @@ function ChatRange({ rank, whole, offset, onJump }: { rank: ChatRank; whole: boo
   if (share == null || count == null || !busiest || !bins || !step) {
     return <Note>Ranks the last full minute once {RANK_MINUTES} minutes are recorded. {rank.minutes} so far.</Note>
   }
-  const most = Math.max(...bins)
   const x = (value: number) => (value / step / RANK_BINS) * 314
   const at = x(count)
   const left = at > 157
@@ -182,10 +198,7 @@ function ChatRange({ rank, whole, offset, onJump }: { rank: ChatRank; whole: boo
     <>
       <p className="xrh">{rankWords(share, whole ? 'so far' : 'in the last hour')}</p>
       <svg className="xhi" viewBox="0 0 314 92" role="img" aria-label={`${sample}, ${formatNumber(count)} messages.`}>
-        {bins.map((n, i) => {
-          const h = Math.max(n ? 2 : 0, (n / most) * 58)
-          return <rect key={i} className={i === Math.floor(count / step) ? 'on' : undefined} x={(i * 12.56 + 1).toFixed(1)} y={(76 - h).toFixed(1)} width="10.6" height={h.toFixed(1)} rx="1.5" />
-        })}
+        <Bars rank={rank} on="on" />
         <path className="xb0" d="M0 76.5H314" />
         <path className="xbd" d={`M${x(busiest.count).toFixed(1)} 14V72`} />
         <g className="xnw" style={{ transform: `translateX(${at.toFixed(1)}px)` }}>
@@ -299,12 +312,17 @@ function RisingEmotes({ rising, backendUrl }: { rising: RisingEmote[]; backendUr
   )
 }
 
-function StreamCalendarIsland({ payload, rows, now }: { payload: PulsePayload; rows: PastVodRow[] | null | undefined; now: number }) {
-  if (!rows) return <RowsNote rows={rows} />
+/** Past streams and, while it is live, this one. */
+function streamsOf(payload: PulsePayload, rows: PastVodRow[], now: number): CalendarStream[] {
   const streams: CalendarStream[] = calendarStreams(rows, payload.streamId)
   const started = payload.startedAt ? Date.parse(payload.startedAt) : NaN
   if (payload.isLive && Number.isFinite(started)) streams.push({ startedAt: payload.startedAt!, minutes: (now - started) / 60_000, live: true })
-  const calendar = streamCalendar(streams, new Date(now))
+  return streams
+}
+
+function StreamCalendarIsland({ payload, rows, now }: { payload: PulsePayload; rows: PastVodRow[] | null | undefined; now: number }) {
+  if (!rows) return <RowsNote rows={rows} />
+  const calendar = streamCalendar(streamsOf(payload, rows, now), new Date(now))
   const hours = (h: number) => formatSpan(h * 3_600_000)
   const startAt = calendar.usualStartMinutes
   const from = startAt == null ? null : new Date(2000, 0, 1, Math.floor(startAt / 60), startAt % 60)
@@ -339,10 +357,23 @@ function StreamCalendarIsland({ payload, rows, now }: { payload: PulsePayload; r
   )
 }
 
+const Art = ({ children, box = '0 0 110 46', fit = 'none' }: { children: ReactNode; box?: string; fit?: string }) =>
+  <svg viewBox={box} preserveAspectRatio={fit}>{children}</svg>
+
+/** As on the card: a full bar is twice the usual, so the line in the middle is the usual. */
+function UsualTile(props: UsualProps) {
+  return (
+    <Art>
+      {useUsualFigures(props).map((f, i) => f.ratio != null && <g key={i}><rect y={8 + i * 20} width="110" height="9" rx="4" /><rect y={8 + i * 20} width={Math.min(2, f.ratio) * 55} height="9" rx="4" style={{ fill: f.color }} /></g>)}
+      <path d="M55 3v40" stroke="#fff" strokeWidth="1.5" />
+    </Art>
+  )
+}
+
 const RISE_NOTE = "Off earlier lists, we count the lowest entry to avoid overstating gains. New means absent from all five."
 
-export function Islands({ shown, payload, liveMetadata, backendUrl, onJump }: IslandsProps) {
-  const on = (id: PanelIsland) => shown.includes(id)
+export function Islands({ shown, tiles, payload, liveMetadata, backendUrl, onJump, onHide }: IslandsProps) {
+  const on = (id: PanelIsland) => shown.includes(id) || !!tiles?.boxes.some(([tile]) => tile === id)
   const battery = useBattery(on('last'))
   const power = battery && battery !== 'unavailable' ? battery : null
   const timed = on('calendar') || (on('last') && power?.charging === false)
@@ -354,19 +385,47 @@ export function Islands({ shown, payload, liveMetadata, backendUrl, onJump }: Is
       {body == null ? null : <div className="xbody">{body}</div>}
     </PulseSectionCard>
   )
+  const past = rows ?? []
+  const usual = { payload, liveMetadata, viewers: usualOf(past, payload.streamId, row => row.avgViewers), chat: usualOf(past, payload.streamId, chatPerMinute) }
+  /** An extra's tile in the Add sheet: this stream's own figures, or in a few words why there are none yet. */
+  const tile = (id: PanelIsland): ReactNode => {
+    const note = (text: string, n = 0) => <small>{t(text).replace('{n}', `${n}`)}</small>
+    if (!rows && (id === 'usual' || id === 'calendar')) return note(rows === null ? "Past streams didn't load" : 'Loading past streams…')
+    switch (id) {
+      case 'usual': return !usual.viewers && !usual.chat ? note('Needs {n} past streams', USUAL_MIN_STREAMS) : <UsualTile {...usual} />
+      case 'range': {
+        const rank = chatRank(rankedMinutes(payload).minutes)
+        return rank.bins ? <Art box="0 17 314 60"><Bars rank={rank} on="xc on" off="xc" /></Art> : note('Needs {n} minutes of chat', RANK_MINUTES)
+      }
+      case 'rising': {
+        const rising = compareEmotes(recordedMinutes(rankedMinutes(payload).minutes), 2)
+        if (typeof rising === 'string') return note('Needs {n} minutes of chat', 10)
+        return rising.length ? rising.map(item => (
+          <span key={emoteKey(item.emote)}><PulseEmoteImg emote={item.emote} backendUrl={backendUrl} width={26} height={26} />+{formatNumber(item.gain)}</span>
+        )) : note('Nothing rising right now')
+      }
+      case 'calendar': return (
+        <Art fit="xMinYMid">{streamCalendar(streamsOf(payload, past, now), new Date(now)).days.slice(-21).map((day, i) =>
+          <rect key={i} x={(i % 7) * 15} y={Math.floor(i / 7) * 16} width="12" height="12" rx="3" style={day.hours > 0 ? { fill: '#7c5cd6' } : undefined} />)}</Art>
+      )
+      case 'last': return power && <span>{Math.round(power.level * 100)}%</span>
+      default: return note('See who you follow is live')
+    }
+  }
   return (
     <>
-      <style>{ISLANDS_CSS}</style>
+      {tiles?.boxes.map(([id, box]) => tiles.portal(tile(id), box, id))}
+      <style>{shown.includes('follows') ? ISLANDS_CSS + FOLLOWS_CSS : ISLANDS_CSS}</style>
       {shown.map(id => {
         switch (id) {
+          case 'follows': return <FollowsIsland key={id} onHide={onHide} />
           case 'usual': {
             if (!rows) return island(id, null, <RowsNote rows={rows} />)
-            const viewers = usualOf(rows, payload.streamId, row => row.avgViewers)
-            const chat = usualOf(rows, payload.streamId, chatPerMinute)
+            const { viewers, chat } = usual
             // E11: one header; with the counts apart it names the smaller, so it never says more than is true.
             const counted = Math.min(viewers?.streams ?? Infinity, chat?.streams ?? Infinity)
             return island(id, Number.isFinite(counted) ? `middle of ${counted} past streams` : null,
-              <VersusUsual payload={payload} liveMetadata={liveMetadata} viewers={viewers} chat={chat} />)
+              <VersusUsual {...usual} />)
           }
           case 'range': {
             const { minutes, whole } = rankedMinutes(payload)
@@ -394,13 +453,13 @@ export function Islands({ shown, payload, liveMetadata, backendUrl, onJump }: Is
 
 /** Ported from the Panel simplified board's Call 4, in the panel's colours; Versus usual, Chat range and Rising emotes from the round 2 board (11 Dec). */
 const ISLANDS_CSS = `
-.pulse-x-island .xmeta { font-size: 11px; color: #9090a5; white-space: nowrap; }
+.pulse-x-island .xmeta { font-size: 11px; color: #929293; white-space: nowrap; }
 .pulse-x-island .xbody { min-width: 0; }
 .pulse-x-island p { margin: 0; }
-.pulse-x-island .xs { font-size: 11px; color: #9090a5; line-height: 1.4; text-wrap: pretty; }
-.pulse-x-island .xft { margin-top: 8px; font-size: 11px; color: #9090a5; text-wrap: pretty; }
+.pulse-x-island .xs { font-size: 11px; color: #929293; line-height: 1.4; text-wrap: pretty; }
+.pulse-x-island .xft { margin-top: 8px; font-size: 11px; color: #929293; text-wrap: pretty; }
 .pulse-x-island .xvb + .xvb { margin-top: 12px; }
-.pulse-x-island .xt { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; color: #a1a1b2; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.pulse-x-island .xt { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; color: #a3a3a4; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
 .pulse-x-island .xt b { color: #fafafc; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .pulse-x-island .xt span { margin-left: auto; color: #fafafc; font-size: 12.5px; font-weight: 700; }
 .pulse-x-island .xtr { position: relative; height: 10px; margin-top: 6px; border-radius: 5px; background: rgb(255 255 255 / .05); }
@@ -411,46 +470,46 @@ const ISLANDS_CSS = `
 .pulse-x-island .xhi rect { fill: ${CHAT}; opacity: .38; }
 .pulse-x-island .xhi .on { opacity: 1; }
 .pulse-x-island .xhi text { fill: #fafafc; }
-.pulse-x-island .xhi .xhx { fill: #6b6b7a; font-size: 10px; font-weight: 400; }
-.pulse-x-island .xb0 { stroke: #2a2a35; }
-.pulse-x-island .xbd { stroke: #c8c8d2; stroke-dasharray: 2 2; }
+.pulse-x-island .xhi .xhx { fill: #6d6d6e; font-size: 10px; font-weight: 400; }
+.pulse-x-island .xb0 { stroke: #2b2b2c; }
+.pulse-x-island .xbd { stroke: #c9c9ca; stroke-dasharray: 2 2; }
 .pulse-x-island .xnw { transition: transform .45s var(--pulse-ease-expo); }
 .pulse-x-island .xnw path { stroke: #fafafc; stroke-width: 2; }
 .pulse-x-island .xtk { position: relative; list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .pulse-x-island .xtk li { position: relative; display: grid; grid-template-columns: 22px minmax(0, 1fr) 72px 44px; gap: 8px; align-items: center; height: 36px; padding: 0 6px; margin: 0 -6px; border-radius: 8px; color: #fafafc; }
 .pulse-x-island .xtk img { width: 22px; height: 22px; object-fit: contain; }
 .pulse-x-island .xn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
-.pulse-x-island .xnew { margin-left: 6px; color: #9090a5; font-size: 11px; font-weight: 600; }
+.pulse-x-island .xnew { margin-left: 6px; color: #929293; font-size: 11px; font-weight: 600; }
 .pulse-x-island .xtk svg { display: block; width: 72px; height: 22px; }
-.pulse-x-island .xtk path { fill: none; stroke: #8a8a9c; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.pulse-x-island .xtk path { fill: none; stroke: #8c8c8d; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
 .pulse-x-island .xtk circle { fill: #34d399; }
 .pulse-x-island .xg { color: #34d399; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
 .pulse-x-island .xfr::before { content: ''; position: absolute; inset: 0; border-radius: 8px; background: rgb(52 211 153 / .07); box-shadow: inset 0 0 0 1px rgb(52 211 153 / .32); pointer-events: none; animation: xfr 3s linear both; }
 @keyframes xfr { 0% { opacity: 0 } 6%, 80% { opacity: 1 } 100% { opacity: 0 } }
 .pulse-x-island .xbars { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; column-gap: 8px; row-gap: 7px; align-items: center; }
-.pulse-x-island .xbl { font-size: 11.5px; color: #a1a1b2; }
+.pulse-x-island .xbl { font-size: 11.5px; color: #a3a3a4; }
 .pulse-x-island .xbt { position: relative; height: 10px; border-radius: 3px; background: rgb(255 255 255 / .05); }
 .pulse-x-island .xbt i { position: absolute; left: 0; top: 0; bottom: 0; max-width: 100%; border-radius: 3px; }
 .pulse-x-island .xbt i.str { background: rgb(255 255 255 / .32); }
 .pulse-x-island .xbt i.lo { background: #fbbf24; }
 .pulse-x-island .xbt i.ok { background: #34d399; }
 .pulse-x-island .xbt::after { content: ''; position: absolute; left: var(--end); top: -3px; bottom: -3px; border-left: 1px dashed rgb(255 255 255 / .55); }
-.pulse-x-island .xbe { font-size: 11px; color: #9090a5; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.pulse-x-island .xax { grid-column: 2; display: flex; justify-content: space-between; font-size: 11px; color: #9090a5; font-variant-numeric: tabular-nums; margin-top: -2px; }
+.pulse-x-island .xbe { font-size: 11px; color: #929293; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pulse-x-island .xax { grid-column: 2; display: flex; justify-content: space-between; font-size: 11px; color: #929293; font-variant-numeric: tabular-nums; margin-top: -2px; }
 .pulse-x-island .xv { display: flex; gap: 7px; align-items: baseline; margin-top: 10px; font-size: 12px; color: #fafafc; text-wrap: pretty; }
 .pulse-x-island .xv::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: #fbbf24; translate: 0 -1px; }
 .pulse-x-island .xv.ok::before { background: #34d399; }
-.pulse-x-island .xcs { display: flex; align-items: baseline; gap: 6px; margin: -2px 0 9px; font-size: 11.5px; color: #9090a5; }
+.pulse-x-island .xcs { display: flex; align-items: baseline; gap: 6px; margin: -2px 0 9px; font-size: 11.5px; color: #929293; }
 .pulse-x-island .xcs b { color: #fafafc; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .pulse-x-island .xcg { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
-.pulse-x-island .xcg .wd { text-align: center; color: #9090a5; font-size: 11px; }
-.pulse-x-island .xcg .d { height: 26px; border-radius: 6px; display: grid; place-items: center; font-size: 11px; color: #9090a5; background: rgb(255 255 255 / .03); font-variant-numeric: tabular-nums; text-decoration: none; }
+.pulse-x-island .xcg .wd { text-align: center; color: #929293; font-size: 11px; }
+.pulse-x-island .xcg .d { height: 26px; border-radius: 6px; display: grid; place-items: center; font-size: 11px; color: #929293; background: rgb(255 255 255 / .03); font-variant-numeric: tabular-nums; text-decoration: none; }
 .pulse-x-island .xcg .d.on { color: #fff; font-weight: 600; background: rgba(var(--pulse-accent-rgb, 139, 92, 246), var(--a)); }
 .pulse-x-island .xcg a.d:hover { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .35); }
 .pulse-x-island .xcg a.d:focus-visible { outline: 2px solid var(--pulse-accent-soft, #c4b5fd); outline-offset: 1px; }
 .pulse-x-island .xcg .d.today { box-shadow: 0 0 0 1.5px var(--pulse-accent-soft, #c4b5fd); }
 .pulse-x-island .xcg .d.out { background: none; }
-.pulse-x-island .xcg .d.next { outline: 1px dashed var(--pulse-accent-soft, #c4b5fd); outline-offset: -1px; color: #a1a1b2; }
-.pulse-x-island .xhb { margin-top: 9px; font-size: 11.5px; color: #9090a5; text-wrap: pretty; }
+.pulse-x-island .xcg .d.next { outline: 1px dashed var(--pulse-accent-soft, #c4b5fd); outline-offset: -1px; color: #a3a3a4; }
+.pulse-x-island .xhb { margin-top: 9px; font-size: 11.5px; color: #929293; text-wrap: pretty; }
 .pulse-x-island .xhb b { color: #fafafc; font-weight: 600; }
 `

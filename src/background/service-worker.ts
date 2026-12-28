@@ -1,5 +1,5 @@
 import { uiCatalog } from '../shared/uiCatalog.ts'
-import { announceMyMomentsChanged, bindReplayLookups, channelHistory, handleMyMoments, handlePicture, keptPictures, listPanelBookmarks, removePanelBookmark, savePanelBookmark, wantSavedPicture } from './myMoments.ts'
+import { announceMyMomentsChanged, bindReplayLookups, channelHistory, handleMyMoments, handlePicture, keptPictures, listPanelBookmarks, pruneCurrentHistory, removePanelBookmark, savePanelBookmark, wantSavedPicture } from './myMoments.ts'
 import { gameLive, loadHubLive, loadHubSnapshot } from './hubSnapshot.ts'
 import { twitchFollows } from './twitchFollowsRuntime.ts'
 import { loadYourStreamers } from './yourStreamers.ts'
@@ -551,7 +551,7 @@ async function isAuthorizedRuntimeSender(message: BackgroundRequest, sender: chr
   // On a VOD page, saves and History pass only for the channel the server named for that VOD.
   const vodOwner = vodId && VOD_OWNER_BOUND.has(message.type) ? await vodOwnerOf(vodId).catch(() => null) : null
   if (!isSenderAuthorizedForMessage(message.type, messageLogin(message), sender, chrome.runtime.id, vodId, vodOwner, ownOrigin())) return false
-  // The framed Supporter page: only the actions its card and Your look need. The framed In chat page: Seen in chat's read, on and off.
+  // The framed Supporter page: only the actions its card and Your look need.
   return framedPageMayRun(windowFrameSenderKind(sender, chrome.runtime.id, ownOrigin()), message)
 }
 
@@ -1077,8 +1077,7 @@ chrome.runtime.onMessage.addListener((rawMessage, sender, sendResponse) => {
           return
         }
         case 'SUPPORTER_CHAT_BADGE': {
-          // From the In chat frame inside Twitch's page, Twitch's own approve page is the last step, not the frame's click.
-          sendResponse((message.action === 'on' ? await chatBadgeOptIn.on(windowFrameSenderKind(sender, chrome.runtime.id, ownOrigin()) === 'in-chat')
+          sendResponse((message.action === 'on' ? await chatBadgeOptIn.on()
             : message.action === 'off' ? await chatBadgeOptIn.off()
               : message.action === 'style' ? await chatBadgeOptIn.style(message.wave)
                 : await chatBadgeOptIn.status()) satisfies BackgroundResponse)
@@ -1101,8 +1100,9 @@ chrome.runtime.onMessage.addListener((rawMessage, sender, sendResponse) => {
         case 'ISLANDS_SCRIPT':
         case 'STREAMERS_SCRIPT':
         case 'TOP_MORE_SCRIPT':
-        case 'CLIP_PRESS_SCRIPT':
-        case 'AWAY_CARD_SCRIPT': {
+        case 'AWAY_CARD_SCRIPT':
+        case 'ONE_LINE_SCRIPT':
+        case 'CHAT_PAGE_SCRIPT': {
           const injected = await injectHostedChunk(chrome.scripting, sender, message.type)
           sendResponse({
             type: message.type,
@@ -1590,6 +1590,7 @@ chrome.runtime.onInstalled.addListener(details => {
 // and debug reads use it). Device and account bearers live in extension-origin IndexedDB.
 
 installBackgroundDiagnosticsEmitters()
+void pruneCurrentHistory().catch(() => undefined)
 installChatBadges()
 installChatEffects()
 

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { forgetAccountScope, handleDeviceBookmarks, handleMyMoments, handlePicture, removePanelBookmark, wantSavedPicture } from '../src/background/myMoments.ts'
 import { emptyPersonalData, type PersonalData } from '../src/background/myMomentsStore.ts'
+import { privateRecords } from './helpers/privateRecords.ts'
 import { resetPictureWants } from '../src/background/momentPictures.ts'
 import type { SavedPicture } from '../src/shared/momentPictureStore.ts'
 import type { CreatePulseBookmarkInput } from '../src/shared/messages.ts'
@@ -11,6 +12,7 @@ import type { CreatePulseBookmarkInput } from '../src/shared/messages.ts'
  */
 const f = vi.hoisted(() => ({ accountId: null as string | null, pages: vi.fn(), save: vi.fn(), remove: vi.fn(), on: true,
   data: new Map<string, PersonalData>(), pictures: new Map<string, SavedPicture>() }))
+vi.mock('../src/background/privateExtensionStorage.ts', () => import('./helpers/privateRecords.ts'))
 vi.mock('../src/background/supporterAccountRuntime.ts', () => ({ bindAccountDataForget: () => undefined,
   supporterAccount: { isInstallationIdentity: async () => false, run: async () => f.accountId ? { state: 'linked', accountId: f.accountId } : { state: 'signed_out' } } }))
 vi.mock('../src/background/api.ts', () => ({ fetchPulseBookmarks: f.pages, createPulseBookmark: f.save, deletePulseBookmark: f.remove }))
@@ -37,7 +39,7 @@ const tab = { tab: { id: 7, url: 'https://www.twitch.tv/xqc', incognito: false }
 const sendMessage = vi.fn(async (..._args: unknown[]) => undefined)
 const bookmark: CreatePulseBookmarkInput = { login: 'xqc', streamId: '123456', vodId: '1234567890', offsetSeconds: 125, label: 'Clutch', source: 'extension' }
 beforeEach(() => {
-  f.accountId = null; f.on = true; f.data.clear(); f.pictures.clear(); f.pages.mockReset(); f.save.mockReset(); f.remove.mockReset()
+  f.accountId = null; f.on = true; f.data.clear(); privateRecords.clear(); f.pictures.clear(); f.pages.mockReset(); f.save.mockReset(); f.remove.mockReset()
   sendMessage.mockClear(); resetPictureWants()
   vi.stubGlobal('chrome', { tabs: { sendMessage } })
 })

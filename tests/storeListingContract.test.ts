@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { CHAT_EFFECTS_SCRIPT } from '../src/background/chatEffectsRuntime.ts'
 import { HOSTED_CHUNK_FILES } from '../src/background/injectChunk.ts'
 import { manifestEnglishText } from '../scripts/lib/manifest-messages.mjs'
 
@@ -21,7 +22,7 @@ const section = (heading: string) => {
 
 describe('Chrome Web Store candidate listing', () => {
   it('justifies every permission and host the store manifest requests, and nothing more', () => {
-    const justifications = section('## Permission justifications (0.3.3 store candidate)')
+    const justifications = section('## Permission justifications (0.3.4 store candidate)')
     for (const permission of manifest.permissions) expect(justifications).toContain(`### ${permission}`)
     for (const host of manifest.host_permissions) expect(justifications).toContain(host)
     expect(justifications).not.toMatch(/localhost|127\.0\.0\.1/)
@@ -32,9 +33,10 @@ describe('Chrome Web Store candidate listing', () => {
   })
 
   it('names every packaged file the worker puts into a Twitch tab, and no other', () => {
-    const named = [...section('### scripting').matchAll(/^- (content\/[\w-]+\.js):/gm)].map(match => match[1])
+    // One line may name two files that load together: "content/a.js and content/b.js:".
+    const named = [...section('### scripting').matchAll(/^- (content\/[^:]+):/gm)].flatMap(match => match[1].split(' and '))
     expect(named).toHaveLength(new Set(named).size)
-    expect(named.sort()).toEqual([...Object.values(HOSTED_CHUNK_FILES), 'content/chat-badges.js', 'content/chat-effects.js'].sort())
+    expect(named.sort()).toEqual([...Object.values(HOSTED_CHUNK_FILES), 'content/chat-badges.js', ...CHAT_EFFECTS_SCRIPT.files, 'content/clip-press.js'].sort())
   })
 
   it('matches the current listing summary to both package manifests within the store limit', () => {
@@ -49,7 +51,7 @@ describe('Chrome Web Store candidate listing', () => {
   })
 
   it('matches the candidate summary and free-feature description without a pricing promise', () => {
-    expect(manifest.version).toBe('0.3.3')
+    expect(manifest.version).toBe('0.3.4')
     const draft = readFileSync('store/cws/listing-0.3.1.md', 'utf8')
     const english = manifestEnglishText(manifest, 'public/_locales')
     for (const heading of ['### Item name', '### Summary', '### Detailed description']) {
@@ -76,8 +78,8 @@ describe('Chrome Web Store candidate listing', () => {
     expect(description.indexOf(line)).toBeLessThan(description.indexOf('• '))
   })
 
-  it('describes no account, Protect enrollment or sign-in this build does not offer', () => {
-    const fields = section('## Next store candidate: 0.3.3 listing fields') + section('## Permission justifications (0.3.3 store candidate)')
+  it('keeps unavailable Protect and email flows out of the store fields', () => {
+    const fields = section('## Next store candidate: 0.3.4 listing fields') + section('## Permission justifications (0.3.4 store candidate)')
     expect(fields).not.toMatch(/Protect|beta access key|Twitch OAuth|Email address for optional sign-in|free Pulse account/i)
   })
 
@@ -98,13 +100,18 @@ describe('Chrome Web Store candidate listing', () => {
   })
 
   it('answers privacy practices for the linked-account path the package contains', () => {
-    // A linked (invited-tester) account saves bookmarks to /v1/pulse/bookmarks and,
-    // with sync on, watched history to the account; linking needs no extension update.
-    const privacy = section('## Privacy practices (dashboard) for 0.2.7')
-    expect(privacy).toMatch(/\| User activity \| \*\*Yes\*\* \(only with a linked account\) \|/)
+    const privacy = section('## Privacy practices for the local sign-in candidate')
+    for (const category of ['Personally identifiable information', 'Authentication information', 'User activity']) {
+      expect(privacy).toContain(`| ${category} | **Yes**`)
+    }
+    expect(section('### identity')).toContain('Continue with Twitch')
+    expect(section('### identity')).toContain('identity.launchWebAuthFlow')
+    expect(section('### identity')).not.toContain('user:read:follows')
     const storage = section('### storage')
     expect(storage).not.toContain('Nothing in local storage is synced or uploaded')
-    expect(storage).toContain('unless you link an invited-tester StreamPulse account')
+    expect(storage).toContain('7, 30 or 90 days')
+    expect(storage).toContain('separate opt-in')
+    expect(storage).toContain('Notes and pictures stay local')
   })
 
   it('keeps the six live disclosures at Yes and marks the 0.2.7 answers historical', () => {
@@ -142,6 +149,14 @@ describe('Chrome Web Store candidate listing', () => {
     expect(scripting).toContain('content/catch-me-up.js')
     expect(scripting).toContain('content/settings-window.js')
     expect(scripting).toContain('content/chat-effects.js')
+    expect(scripting).toContain('content/chat-frames.js')
+    expect(scripting).toContain('content/chat-page.js')
+    expect(scripting).toContain('content/clip-press.js')
+    expect(scripting).toContain('Clip on Twitch')
+    expect(scripting).not.toMatch(/clip-pal|momentsnip|bar's Clip button/i)
+    const firefox = readFileSync('docs/pulse-extension/firefox-amo-submission.md', 'utf8')
+    expect(firefox).toContain('Clip on Twitch')
+    expect(firefox).not.toMatch(/clip-pal|momentsnip|bar's Clip button/i)
     expect(scripting).toContain('channel avatar')
     expect(scripting).toContain('does not need this permission')
   })

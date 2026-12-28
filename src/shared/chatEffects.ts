@@ -1,7 +1,8 @@
 /**
- * Chat effects: a chat message that starts with a colour, a motion, or both,
- * like `gold:wave: hi`, plays once for everyone with StreamPulse. Everyone
- * else sees exactly what was typed, so nothing is hidden from them.
+ * Chat effects: a chat message that starts with a colour, a motion and a
+ * frame, or any of the three in that order, like `gold:wave:sign: hi`, plays
+ * once for everyone with StreamPulse. Everyone else sees exactly what was
+ * typed, so nothing is hidden from them.
  *
  * Ported from the reviewed looks board (streampulse-sdlc
  * artifacts/extension-polish-audit-20261126/looks/effects.js): the same seven
@@ -11,14 +12,14 @@
 
 /**
  * Viewer setting (storage.sync, readable by content/chat-effects.js): true is
- * All, 'colours' is Colours only, false is Off. 0.3.0 stored only true or
+ * All, 'colours' is No motion, false is Off. 0.3.0 stored only true or
  * false, so nothing needs migrating, and a copy that knows only on and off
  * reads 'colours' as on.
  */
 export const CHAT_EFFECTS_KEY = 'chatEffectsEnabled'
 export const DEFAULT_CHAT_EFFECTS = true
 
-/** Colours only shows each colour and whisper's grey, with no motion, scramble or chant rail; reduced motion gets the same. */
+/** No motion (stored as 'colours') shows each colour, whisper's grey and each frame at rest, with no motion, scramble or chant rail; reduced motion gets the same. */
 export type ChatEffectsMode = 'all' | 'colours' | 'off'
 
 export function chatEffectsMode(stored: unknown): ChatEffectsMode {
@@ -43,15 +44,22 @@ export type ChatEffectColour = keyof typeof CHAT_EFFECT_COLOURS
 /**
  * Rolls through the words · each letter hops once · a small tremble · slides
  * in from the left · symbols lock into letters · an italic aside that settles
- * to grey · two heartbeats. The words stay English in every language.
+ * to grey · two heartbeats · colours roll along the line · the words march in
+ * from the right. The words stay English in every language.
  */
-export const CHAT_EFFECT_MOTIONS = ['wave', 'bounce', 'shake', 'slide', 'decode', 'whisper', 'pulse'] as const
+export const CHAT_EFFECT_MOTIONS = ['wave', 'bounce', 'shake', 'slide', 'decode', 'whisper', 'pulse', 'roll', 'scroll'] as const
 
 export type ChatEffectMotion = typeof CHAT_EFFECT_MOTIONS[number]
+
+/** The third word: a frame round the whole chat line (src/content/chatFrames.ts draws them). */
+export const CHAT_EFFECT_FRAMES = ['sign', 'trail', 'storm', 'circuit', 'outrun', 'arcade', 'pixel', 'crt', 'vhs', 'tape', 'fire', 'frost', 'aqua', 'bloom', 'gilded', 'rune', 'holo', 'ink', 'ticket', 'signal'] as const
+
+export type ChatEffectFrame = typeof CHAT_EFFECT_FRAMES[number]
 
 export interface ChatEffectPrefix {
   colour: ChatEffectColour | null
   motion: ChatEffectMotion | null
+  frame: ChatEffectFrame | null
   /** Characters the prefix takes, trailing spaces included. */
   length: number
 }
@@ -70,10 +78,11 @@ function isMotion(word: string): word is ChatEffectMotion {
   return (CHAT_EFFECT_MOTIONS as readonly string[]).includes(word)
 }
 
-/** An optional colour, then an optional motion, each ending in a colon. Null when neither starts the text. */
+/** An optional colour, then an optional motion, then an optional frame, each ending in a colon. Null when none starts the text. */
 export function readChatEffectPrefix(text: string): ChatEffectPrefix | null {
   let colour: ChatEffectColour | null = null
   let motion: ChatEffectMotion | null = null
+  let frame: ChatEffectFrame | null = null
   let length = 0
   let match = WORD.exec(text)
   const first = match?.[1]
@@ -86,16 +95,22 @@ export function readChatEffectPrefix(text: string): ChatEffectPrefix | null {
   if (match && next && isMotion(next)) {
     motion = next
     length += match[0].length
+    match = WORD.exec(text.slice(length))
   }
-  return colour || motion ? { colour, motion, length } : null
+  const last = match?.[1]
+  if (match && last && (CHAT_EFFECT_FRAMES as readonly string[]).includes(last)) {
+    frame = last as ChatEffectFrame
+    length += match[0].length
+  }
+  return colour || motion || frame ? { colour, motion, frame, length } : null
 }
 
 /** The board's parse: the prefix and what follows it, or null when nothing follows. */
-export function parseChatEffect(text: string): { colour: ChatEffectColour | null; motion: ChatEffectMotion | null; body: string } | null {
+export function parseChatEffect(text: string): { colour: ChatEffectColour | null; motion: ChatEffectMotion | null; frame: ChatEffectFrame | null; body: string } | null {
   const prefix = readChatEffectPrefix(text)
   if (!prefix) return null
   const body = text.slice(prefix.length)
-  return body.trim() ? { colour: prefix.colour, motion: prefix.motion, body } : null
+  return body.trim() ? { colour: prefix.colour, motion: prefix.motion, frame: prefix.frame, body } : null
 }
 
 export async function getChatEffectsMode(): Promise<ChatEffectsMode> {
@@ -107,7 +122,7 @@ export async function getChatEffectsMode(): Promise<ChatEffectsMode> {
   }
 }
 
-/** On for All and Colours only: the worker registers content/chat-effects.js for both. */
+/** On for All and No motion: the worker registers content/chat-effects.js for both. */
 export async function getChatEffectsEnabled(): Promise<boolean> {
   return (await getChatEffectsMode()) !== 'off'
 }

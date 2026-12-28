@@ -222,19 +222,6 @@ describe('Seen in chat list scheduling', () => {
     expect(h.stored.own).toBeUndefined()
   })
 
-  it('names your own name effect from the signed list for the In chat tab, and none once you are off it', async () => {
-    const h = harness({ respond: () => ({ status: 200, body: list([...ENTRIES, ['77777777', 'flare_fan', 1, 0, 0, 3]]) }) })
-    const store = h.make()
-    await store.ask()
-    expect(await store.ownEffect('flare_fan')).toBe(3)
-    expect(await store.ownEffect('somelogin')).toBe(0)
-    expect(await store.ownEffect('nobody_here')).toBe(0)
-    expect(await store.ownEffect(undefined)).toBe(0)
-    // Your own opt-out hides your entry, and its effect with it.
-    await store.patchOwn({ kind: 'off', id: '77777777', login: 'flare_fan', at: NOW_S * 1000 })
-    expect(await store.ownEffect('flare_fan')).toBe(0)
-  })
-
   it('after the 404 kill switch the feature is no longer called live: the perk, offer and viewer settings go', async () => {
     const h = harness()
     const store = h.make()

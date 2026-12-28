@@ -1,5 +1,5 @@
 import { t } from '../ui/uiText.ts'
-import { useId, type CSSProperties, type ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import type { SupporterStatus } from '../shared/supporterAccount.ts'
 import type { SupporterPaintStyle, SupporterTenure } from '../shared/supporterPaint.ts'
 import { CrestIcon } from '../ui/CrestIcon.tsx'
@@ -46,30 +46,20 @@ export interface CardLook {
 }
 
 /**
- * The banner is the sample (A, 1 Dec): Your look draws the wallpaper being
- * tried behind the whole banner (`art`) and the small panel in the look being
- * tried at its right (`panel`); `style` carries the card shade.
+ * What Your look tells the card (Supporter board, 27 Dec): the page is one
+ * offer, one preview and one button, and the last two are the studio's.
  */
 export interface CardStage {
-  art: ReactNode
-  panel: ReactNode
-  style?: CSSProperties
-  /** A wallpaper is behind the banner. */
-  wallpaper?: string
-  /** The banner's one button while Supporter isn't on sale: Try the looks, or Pick your look during early access. */
-  cta?: ReactNode
-  /** Early access (supporterEarlyAccess.ts): every look is free here, so the pitch drops the Supporter-only line. */
+  /** Early access (supporterEarlyAccess.ts): every look is free here. */
   early?: boolean
-  trial?: ReactNode
+  /** Free looks apply here until Supporter goes on sale, whether or not they are on. */
+  trial?: boolean
 }
 
-/** The banner's words for anyone who isn't a Supporter (A, 1 Dec), word for word from the board. */
+/** The page's words for anyone who isn't a Supporter (27 Dec), word for word from the board. */
 export const STAGE_LEAD = {
-  label: 'Supporter',
   title: 'Make Pulse yours',
-  body: 'Wallpapers behind the panel, a painted header, and emote rain when chat spikes. Supporters keep them on Twitch.',
-  /** During early access (supporter-lightbar §4, 9 Dec): the same, without the Supporter-only line. */
-  earlyBody: 'Wallpapers behind the panel, a painted header, and emote rain when chat spikes.',
+  body: 'Every number stays free. Supporter changes how it looks.',
 } as const
 
 /** The sample header's second line, as the panel shows it during a stream. */
@@ -78,26 +68,27 @@ const SAMPLE_LIVE_LINE = 'Live for 2 h 14 min'
 const isSupporter = (status: CardStatus) => status === 'active' || status === 'grace'
 
 /**
- * The Account & Supporter page's lead: one banner across the column (S1,
- * 29 Nov). A member reads who they are and how long they've stayed; `children`
- * is the membership journey's foot: the price and one button, a member's look
- * and billing, or a state that needs words. With Your look (`stage`, A, 1 Dec)
- * the banner is the sample: the wallpaper being tried behind it, the small
- * panel in the look being tried at its right, and for anyone who isn't a
- * Supporter the words Make Pulse yours. Without it, the Supporter header at
- * panel width with the panel title. Neither draws a line of light: Aron took
- * it off the card on 9 Dec ("looks tacky").
+ * The Supporter page's lead. Anyone who isn't a Supporter reads the offer:
+ * Make Pulse yours, what it changes and `note`, whether it is on sale. A
+ * member reads who they are and how long they've stayed. `children` is the
+ * membership journey's foot: the price and one button, a member's look and
+ * billing, or a state that needs words. The preview is Your look's own, beside
+ * the pictures; only a card without Your look (`stage` unset) draws the
+ * Supporter header at panel width. No line of light: Aron took it off on
+ * 9 Dec ("looks tacky").
  *
  * The card is a section headed by an h3 (Make Pulse yours, or a visually
- * hidden one), so heading navigation stops here between the page's h2 and Looks.
+ * hidden one), so heading navigation stops here between the page's h2 and the pictures.
  */
-export function SupporterCard({ identity, membership, look, title, stage, children }: {
+export function SupporterCard({ identity, membership, look, title, stage, note, children }: {
   identity: CardIdentity
   membership: CardMembership
   look: CardLook
   /** The panel title the header shows: the one set in settings, or StreamPulse. */
   title: string
   stage?: CardStage
+  /** The offer's last sentence: whether Supporter is on sale. */
+  note?: ReactNode
   children: ReactNode
 }) {
   const { status } = membership
@@ -105,17 +96,15 @@ export function SupporterCard({ identity, membership, look, title, stage, childr
   const headingId = useId()
   // A member's header wears their paint; the sample stays in the accent violet.
   const finish = member && look.perks ? look.finish : null
-  // The pitch is for anyone who isn't a Supporter, once their status is known (A, 1 Dec).
+  // The offer is for anyone who isn't a Supporter, once their status is known.
   const lead = stage !== undefined && !member && status !== 'checking'
   return (
-    <section className="pulse-supporter-card" aria-labelledby={headingId} data-supporter-card={member ? 'member' : 'offer'} data-supporter-wallpaper={stage?.wallpaper} style={stage?.style}>
+    <section className="pulse-supporter-card" aria-labelledby={headingId} data-supporter-card={member ? 'member' : 'offer'} data-staged={stage ? '' : undefined}>
       {lead ? null : <h3 id={headingId} className="pulse-visually-hidden">Your Supporter card</h3>}
-      {stage?.art ? <div className="pulse-supporter-stage-art">{stage.art}</div> : null}
       <div className="pulse-supporter-card-body">
         {lead ? <>
-          <span className="pulse-supporter-stage-label">{t(STAGE_LEAD.label)}</span>
           <h3 id={headingId} className="pulse-supporter-stage-title">{t(STAGE_LEAD.title)}</h3>
-          <p className="pulse-supporter-stage-lead">{t(stage?.early || stage?.trial ? STAGE_LEAD.earlyBody : STAGE_LEAD.body)}</p>
+          <p className="pulse-supporter-stage-lead">{t(STAGE_LEAD.body)}{note ? <> {note}</> : null}</p>
         </> : null}
         {member ? <div className="pulse-supporter-card-who">
           <CardAvatar identity={identity} />
@@ -126,8 +115,8 @@ export function SupporterCard({ identity, membership, look, title, stage, childr
         </div> : null}
         {children}
       </div>
-      <div className="pulse-supporter-stage-panel">
-        {stage ? stage.panel : <div className="pulse-supporter-card-banner pulse-personal-panel">
+      {stage ? null : <div className="pulse-supporter-stage-panel">
+        <div className="pulse-supporter-card-banner pulse-personal-panel">
           <div className="pulse-supporter-card-title">
             {finish
               ? <strong className="pulse-paint" data-finish={finish} data-wave={look.paint.wave} data-sheen={look.paint.sheen} data-text={title}>{title}</strong>
@@ -136,8 +125,8 @@ export function SupporterCard({ identity, membership, look, title, stage, childr
           </div>
           {/* A member's header is their own look, never a sample. */}
           {member ? null : <span className="pulse-supporter-card-sample">{t('Sample')}</span>}
-        </div>}
-      </div>
+        </div>
+      </div>}
     </section>
   )
 }

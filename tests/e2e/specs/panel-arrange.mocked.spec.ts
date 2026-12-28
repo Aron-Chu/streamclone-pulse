@@ -62,9 +62,9 @@ test.describe('hold to move', () => {
     expect(before.slice(0, 3)).toEqual(['now', 'chart', 'moments'])
     const arrange = root.getByRole('button', { name: 'Arrange the panel' })
     await expect(arrange).toBeVisible()
-    // 1c-E (10 Dec): on the live panel the Hub is the row at the chart's foot, so the bar holds no filled button.
+    // On the live panel the logo and name open the Hub, so the bar holds no filled button.
     await expect(root.locator('.pulse-action-bar .pulse-primary-btn')).toHaveCount(0)
-    await expect(root.locator('.pulse-chart-hub')).toHaveCount(1)
+    await expect(root.locator('.pulse-brand-link')).toHaveCount(1)
     await arrange.click()
     await expect(root.locator('.pulse-workspace[data-arranged="edit"]')).toBeVisible()
     await expect(root.getByRole('button', { name: 'Done' })).toBeVisible()
@@ -234,31 +234,29 @@ test.describe('hold to move', () => {
     await expect(add).toBeFocused()
     // One sheet for both places: the top's widgets first, then the cards.
     await expect(sheet.getByRole('group', { name: 'Top strip' })).toBeVisible()
-    await expect(sheet.locator('.pulse-ar-shelf')).toHaveText(['Top strip 2 small or 1 wide', 'Cards land under the chart'])
-    await expect(sheet.locator('.pulse-ar-card[data-on-panel]').first()).toContainText('On the panel')
-    // Every card has a picture (★P1): an island, on the panel or removed, shows a copy of itself
-    // without its edit controls; an extra never drawn yet shows a sketch.
-    await expect(sheet.locator('.pulse-ar-card:not(:has(.pulse-ar-prev))')).toHaveCount(0)
-    await expect(sheet.locator('.pulse-ar-card[data-on-panel] .pulse-ar-copy')).toHaveCount(await sheet.locator('.pulse-ar-card[data-on-panel]').count())
-    await expect(sheet.locator('.pulse-ar-copy :is(.pulse-ar-rm, .pulse-ar-mv)').first()).toBeAttached()
+    await expect(sheet.locator('.pulse-ar-shelf')).toHaveText(['Top strip 2 small or 1 wide', 'Cards'])
+    // Only what can be added has a tile, each with a picture: a removed island shows a copy of itself
+    // without its edit controls, an extra this stream's own figures. The rest is one line of names.
+    await expect(sheet.locator('.pulse-ar-have')).toContainText('Right now, Stream activity')
+    await expect(sheet.locator('.pulse-ar-prev:empty')).toHaveCount(0)
+    await expect(sheet.locator('.pulse-ar-copy')).toHaveCount(1)
     await expect(sheet.locator('.pulse-ar-copy :is(.pulse-ar-rm, .pulse-ar-mv):visible')).toHaveCount(0)
-    // The panel's own five, plus the extras (★I2-I6). Will it last? only on battery,
+    // Top moments, plus the extras (★I2-I6). Will it last? only on battery,
     // which the page reads from the same device the panel does.
     const onBattery = await page.evaluate(async () => {
       const read = (navigator as Navigator & { getBattery?: () => Promise<{ charging: boolean }> }).getBattery
       return read ? !(await read.call(navigator)).charging : false
     })
-    await expect(sheet.locator('.pulse-ar-card')).toHaveCount(onBattery ? 10 : 9)
+    await expect(sheet.locator('.pulse-ar-card')).toHaveCount(onBattery ? 6 : 5)
     for (const name of ['Versus usual', 'Chat range', 'Rising emotes', 'Stream calendar']) {
       await expect(sheet.getByRole('button', { name: `Add ${name}` })).toBeVisible()
     }
     await expect(sheet.getByRole('button', { name: 'Add Will it last?' })).toHaveCount(onBattery ? 1 : 0)
-    await expect(sheet.locator('.pulse-ar-sk')).toHaveCount(onBattery ? 5 : 4)
     await expect(sheet.locator('.pulse-ar-size')).toHaveCount(0)
     await page.waitForTimeout(400)
     await shot(page, root, '2c-sheet.png', info)
     if (SHOTS) {
-      // The cards already on the panel sit at the bottom, each with its picture.
+      // The line of what is on the panel already sits at the bottom.
       await sheet.locator('.pulse-ar-sheet-g').evaluate(grid => { grid.scrollTop = grid.scrollHeight })
       await shot(page, root, '2c-sheet-bottom.png', info)
       await sheet.locator('.pulse-ar-sheet-g').evaluate(grid => { grid.scrollTop = 0 })

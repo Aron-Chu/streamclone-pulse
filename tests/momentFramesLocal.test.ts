@@ -165,6 +165,9 @@ describe('Open card pictures from this tab’s captures', () => {
     vi.spyOn(figure, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 100))
     figure.dispatchEvent(new MouseEvent('pointerdown', { clientX: 99 }))
     const scrubbed = shown(card)
+    // Each minute's last frame outlives the window for the chart, so these stand in for the card's own.
+    capture(3052)
+    capture(3096)
 
     video.paused = true
     vi.advanceTimersByTime(6 * 60_000 + 1_000)
@@ -174,15 +177,17 @@ describe('Open card pictures from this tab’s captures', () => {
     expect(shown(otherCard)).toBe(peak)
     expect(revokeObjectURL).not.toHaveBeenCalledWith(peak)
     expect(revokeObjectURL).not.toHaveBeenCalledWith(scrubbed)
-    // The third, unselected frame is not retained by either card.
+    // The unselected 51:00 frame is neither its minute's last nor held by a card.
     expect(revokeObjectURL).toHaveBeenCalledTimes(1)
 
     figure.dispatchEvent(new Event('pointerleave'))
     expect(shown(card)).toBe(peak)
     expect(revokeObjectURL).toHaveBeenCalledWith(scrubbed)
-    // Released frames are no longer keyboard or pointer scrub targets.
-    figure.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))
-    expect(shown(card)).toBe(peak)
+    // Released frames are no longer keyboard or pointer scrub targets; the minutes' own frames are.
+    for (let step = 0; step < 4; step += 1) {
+      figure.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))
+      expect(shown(card)).not.toBe(scrubbed)
+    }
     unmountCard()
     expect(revokeObjectURL).not.toHaveBeenCalledWith(peak)
     unmountOther()

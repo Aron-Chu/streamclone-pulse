@@ -1,10 +1,11 @@
 # Chrome Web Store review checklist (StreamPulse)
 
-**0.3.3 is an unpublished local candidate.** The manifests, package metadata
-and release notes agree on this version. The release date must match the UTC tag date. Never
+**0.3.4 is an unpublished local candidate.** The manifests, package metadata
+and release notes agree on this version. Its notes are marked unreleased and have no date, so store
+packaging refuses it until the owner sets the UTC tag date. Never
 upload an unpacked build or CI probe.
 
-Check each publisher dashboard for the status of 0.3.2.
+Check each publisher dashboard for the status of 0.3.3.
 The following 0.2.x checkpoints are historical.
 
 November 16 source candidate: **0.2.8**, a Firefox desktop-only correction
@@ -77,7 +78,7 @@ Build a **new** candidate only after RPR-2 validation gates. Every gate below st
 - [ ] Confirm `/status` opens. After approved backend rollout, send a synthetic report through the packaged extension and verify receipt in the intended team inbox via `POST /v1/extension/feedback` and Resend. Simulator results, direct mail and provider acceptance alone do not qualify. Check a failed send retains the draft.
 - [ ] Contact disclosures use only verified mailboxes.
 - [ ] Screenshots match the packaged `dist/` for that SHA
-- [ ] Confirm the final 0.3.3 version exceeds the live dashboard version and obtain separate owner approval before uploading.
+- [ ] Confirm the final 0.3.4 version exceeds the live dashboard version and obtain separate owner approval before uploading.
 - [ ] Published `0.2.1` source revision is **unverified** (no commit or tag sets 0.2.1; no attested 0.2.x artifact). Do not present any commit or local ZIP as that package
 - [ ] Support URL / dashboard state rechecked by owner (do not claim dashboard changes from this checklist)
 - [ ] Real unpacked-extension Twitch smoke recorded for the release SHA (mocked Playwright is not live evidence)
@@ -85,7 +86,7 @@ Build a **new** candidate only after RPR-2 validation gates. Every gate below st
 
 ### Permissions expected for the next **store** artifact
 
-The free 0.3.3 store packages request `storage` and `scripting`. Confirm that
+The free 0.3.4 store packages request `storage` and `scripting`. Confirm that
 `identity` is absent when both Twitch sign-in and the follows connection are off.
 Builds that enable either feature also request `identity`. No build requests `identity.email`.
 

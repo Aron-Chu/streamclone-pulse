@@ -487,12 +487,16 @@ export function LibraryWorkspace({ repository, initialView = 'saved', onExport, 
                 : confirmation.kind === 'sync-off' ? { kind: 'history-sync' as const, enabled: false }
                   : { kind: 'preferences' as const, value: confirmation.preferences }
           if (await library.run(command, confirmation.kind === 'clear' ? 'History cleared. Bookmarks were kept.' : confirmation.kind === 'import' ? 'Added to your account.'
-            : confirmation.kind === 'sync-off' ? 'History sync is off. Your account’s copy was deleted; this device kept its history.' : 'Change saved.')) setConfirmation(null)
+            : confirmation.kind === 'sync-off' ? syncOffNotice : 'Change saved.')) setConfirmation(null)
         }}>{confirmation.kind === 'import' ? library.busy ? 'Adding…' : 'Add to account' : library.busy ? 'Saving…' : 'Confirm change'}</button></div>
     </LibraryDialog> : null}
   </Root>
 }
 
+/** Says the account's copy is gone only once the account confirmed it. */
+export const syncOffNotice = (next: Pick<LibrarySnapshot, 'historySync'>) => next.historySync?.state === 'off' && next.historySync.deleting
+  ? 'History sync is off on this device, which kept its history. Your account’s copy is not deleted yet.'
+  : 'History sync is off. Your account’s copy was deleted; this device kept its history.'
 function syncedLabel(at: number, now: number): string {
   const minutes = Math.round((now - at) / 60_000)
   if (minutes < 1) return 'Synced just now.'
@@ -514,6 +518,7 @@ export function HistorySyncCard({ sync, busy, onChange, now = Date.now(), accoun
         hint="Every browser signed in to your account shows the same history, and browsers that sign in later remember watched moments too (each can turn that off above). Up to 1,000 recent moments, kept for the period above. Notes stay on each device."
         note={sync.state === 'on' ? <span className="pulse-sw-hint" role="status">{sync.failed ? 'The last sync did not finish. It retries on its own; history on this device is safe.'
           : sync.syncedAt ? syncedLabel(sync.syncedAt, now) : 'Waiting for the first sync.'}{sync.pending ? ` ${sync.pending === 1 ? '1 moment is' : `${sync.pending} moments are`} waiting to be sent.` : ''}</span>
+          : sync.state === 'off' && sync.deleting ? <span className="pulse-sw-hint" role="status">Off on this device. StreamPulse has not confirmed deleting your account’s copy yet. This device asks again on its own while it is signed in.</span>
           : <span className="pulse-sw-hint">Off. Only this browser keeps its history, and removing the extension removes it. Turn sync on to keep it through a reinstall.</span>} />}
   </div>
 }

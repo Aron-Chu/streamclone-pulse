@@ -1,7 +1,6 @@
 import { t, uiLanguage } from './uiText.ts'
 import { ChartLineSwitches, formatNumber } from './StreamActivityChartHeader.tsx'
 import { useContext, useEffect, useId, useMemo, useRef, useState, useCallback } from 'react'
-import { pulseHubHref } from './PulseActionBar.tsx'
 import type { CSSProperties, ReactNode } from 'react'
 import { PanelLeavesContext } from './panelLeaves.ts'
 import {
@@ -25,6 +24,8 @@ import {
   type FullHistoryRequestResult,
 } from '../shared/fullHistoryAuth.ts'
 import { PulseEmoteImg } from './PulseEmoteImg.tsx'
+import { saveChartLook, useChartLook } from './chartLook.ts'
+import { useOneLine } from './OneLineSlot.tsx'
 import { GamesPlayedStrip } from './GamesPlayedStrip.tsx'
 import { recordedEveryMinuteSince } from './ChatRidge.tsx'
 import { PulseOverviewChart } from './PulseOverviewChart.tsx'
@@ -146,8 +147,6 @@ export interface LiveStatsBandProps {
   usualViewers?: number | null
   /** Marketing landing — read-only panel with no navigation or chart pinning. */
   demoMode?: boolean
-  /** 1c-E (Clip button board, 10 Dec): the Hub link sits at the chart's foot, since the bar gave its place to Clip. */
-  hubRow?: boolean
   /** Over the minute card: where the viewer came from, on a replay of a stream still live. */
   arrivalNote?: ReactNode
 }
@@ -178,8 +177,7 @@ const CONFIDENCE_STYLES: Record<
   },
 }
 
-function formatSignedDelta(delta: number | null): string {
-  if (delta === null) return '—'
+function formatSignedDelta(delta: number): string {
   if (delta === 0) return '0'
   return delta > 0 ? `+${delta.toLocaleString()}` : `-${Math.abs(delta).toLocaleString()}`
 }
@@ -449,7 +447,6 @@ export function LiveStatsBand({
   liveMetadata = null,
   usualViewers = null,
   demoMode = false,
-  hubRow = false,
   arrivalNote,
 }: LiveStatsBandProps) {
   const statsInput = useMemo(
@@ -574,6 +571,9 @@ export function LiveStatsBand({
   // The legend's line switches: a key that is off hides its line (CSS on data-lines-off).
   const [hiddenLines, setHiddenLines] = useState<ReadonlySet<string>>(NO_HIDDEN_LINES)
   const [chatScaleTop, setChatScaleTop] = useState<number | null>(null)
+  // Settings, Chart: the three lines together, or one at a time.
+  const chartLook = useChartLook()
+  const OneLine = useOneLine(chartLook.graph === 'one')
   const [hoveredGameKey, setHoveredGameKey] = useState<string | null>(null)
   // Transient chart hover offset. The chart reports bucket changes (and null on
   // pointer-out); only the readout band subscribes, and it is never lifted to the host.
@@ -1186,6 +1186,8 @@ export function LiveStatsBand({
 
   function toggleEmotePanelKey(emote: (typeof topEmotesForChips)[number]): void {
     const key = emoteSelectionKey(emote)
+    // Only the three-line chart plots an emote, so picking one brings it back.
+    if (chartLook.graph === 'one') void saveChartLook({ ...chartLook, graph: 'three' })
     setSelectedEmoteKeys(current => toggleEmotePlotKeys(current, key, MAX_PLOTTED_EMOTES))
   }
 
@@ -1412,12 +1414,11 @@ export function LiveStatsBand({
     ? <span className="pulse-usual" data-tone={usualTone(usualRatio)} title={`Usual: ${formatNumber(Math.round(usualViewers!))} viewers, from past streams`}>{usualRatio.toFixed(1)}× usual</span>
     : viewerHeadline.lastKnown != null
     ? `Last known ${formatNumber(viewerHeadline.lastKnown)} · ${formatFreshnessAge(liveMetadata?.freshnessSeconds)}`
-    // A count of unknown age has no 5m change; saying only "unavailable" under
-    // the count read as if the count itself were missing.
-    : stats.viewerState === 'unknown' && stats.currentViewers != null
-      ? t('unknown') + ' · 5m'
-      // While viewer data is delayed a 5m change of 0 means no data, not no change.
-      : `${formatSignedDelta(viewerHeadline.delta5m)} · 5m${stats.viewerState === 'unknown' ? ' · unavailable' : ''}`
+    // No line until there is a 5m change to show: "unknown" under a count read as if the count were missing.
+    // While viewer data is delayed a 5m change of 0 means no data, not no change.
+    : stats.viewerState === 'unknown' || viewerHeadline.delta5m == null
+      ? null
+      : `${formatSignedDelta(viewerHeadline.delta5m)} · 5m`
 
   const toggleLine = (key: string) => setHiddenLines(current => {
     const next = new Set(current)
@@ -1448,11 +1449,41 @@ export function LiveStatsBand({
     },
   ]
 
+  // The three-line chart stays until the single graph's script is in, and while there is nothing to draw yet.
+  const single = OneLine != null && !chartLoading
+  const badge = showConfidenceBadge ? (
+    <span
+      className="pulse-now-badge"
+      style={{
+        background: confidenceStyle.background,
+        border: `1px solid ${confidenceStyle.border}`,
+        color: confidenceStyle.color,
+      }}
+      data-chart-confidence={stats.confidence}
+    >
+      {t(stats.confidence)}
+    </span>
+  ) : null
+  const statusLane = (
+    <div
+      className="pulse-now-status"
+      data-chart-status-lane="true"
+      aria-live="polite"
+      title={chartStatusText || undefined}
+    >
+      {single ? badge : null}
+      {chartStatusText ? (
+        <span style={chartStatusStyle}>{chartStatusText}</span>
+      ) : null}
+    </div>
+  )
+
   // O1: Live now and the readout band are one Now island; the legend, games,
   // tools and coverage hints fold into the chart island under it.
   return (
     <>
-    <PulseSectionCard className="pulse-now-island" style={{ width: '100%' }}>
+    {/* The single graph carries its own big number, so Right now steps aside for it. */}
+    {single ? null : <PulseSectionCard className="pulse-now-island" style={{ width: '100%' }}>
       <NowReadout
         hoverStore={chartHoverStore}
         rollups={rollups}
@@ -1469,39 +1500,41 @@ export function LiveStatsBand({
         isLive={isLive}
         metrics={nowMetrics}
         metricsClass={metricsClass}
-        badge={showConfidenceBadge ? (
-          <span
-            className="pulse-now-badge"
-            style={{
-              background: confidenceStyle.background,
-              border: `1px solid ${confidenceStyle.border}`,
-              color: confidenceStyle.color,
-            }}
-            data-chart-confidence={stats.confidence}
-          >
-            {t(stats.confidence)}
-          </span>
-        ) : null}
+        badge={badge}
         onClearSelection={demoMode ? undefined : handleClearChartSelection}
       />
-      <div
-        className="pulse-now-status"
-        style={styles.chartStatusLane}
-        data-chart-status-lane="true"
-        aria-live="polite"
-        title={chartStatusText || undefined}
-      >
-        {chartStatusText ? (
-          <span style={{ ...styles.chartStatusText, ...chartStatusStyle }}>{chartStatusText}</span>
-        ) : null}
-      </div>
-    </PulseSectionCard>
+      {statusLane}
+    </PulseSectionCard>}
     <PulseSectionCard className="pulse-chart-island" style={{ width: '100%' }}>
       <div
         ref={sparklineBlockRef}
         style={styles.sparklineBlock}
         data-lines-off={hiddenLines.size > 0 ? [...hiddenLines].join(' ') : undefined}
       >
+        {single ? <>
+          <OneLine
+            rollups={rollups}
+            view={chartUsesViewport ? chartViewportForRender : null}
+            zoomed={!atRangeLimit(chartViewportForRender)}
+            stats={stats}
+            recent={payload.rollups}
+            peaks={chartPeakMarkers}
+            viewers={viewerMetricValue}
+            viewerMeta={viewerMetricMeta}
+            showViewers={showViewerStrip}
+            look={chartLook}
+            onLook={saveChartLook}
+            range={chartWindow}
+            onRange={handleChartWindowChange}
+            durationSeconds={chartRailDurationSeconds}
+            pin={demoMode ? null : pinChartIndex}
+            onSelect={demoMode ? undefined : handleChartSelect}
+            onClear={demoMode ? undefined : handleClearChartSelection}
+            backendUrl={backendUrl}
+            empty={chartEmpty}
+          />
+          {statusLane}
+        </> : <>
         <ChartToolbar
           rangeValue={chartWindow}
           rangeOptions={CHART_WINDOW_OPTIONS}
@@ -1626,7 +1659,9 @@ export function LiveStatsBand({
               ) : undefined
           }
         />
+        </>}
         <div ref={chartSurfaceRef} style={styles.chartSurface} data-chart-surface="true">
+          {single ? null : <>
           <div style={styles.chartStack}>
             <PulseOverviewChart
               rollups={rollups}
@@ -1706,6 +1741,7 @@ export function LiveStatsBand({
             </ChartZoomPreview>
           )) : railHeld ? railLook.current : null}
           </div></div>
+          </>}
           {arrivalNote}
           {inspectorHold.point ? (
             <MomentCardSlot
@@ -1796,10 +1832,7 @@ export function LiveStatsBand({
             ) : null}
           </div>
         ) : null}
-        {hubRow ? (
-          <a className="pulse-chart-hub" target="_blank" rel="noopener noreferrer" href={pulseHubHref(backendUrl)} aria-label={t('Open the Hub')}>Hub</a>
-        ) : null}
-        {rollupGapNotice ? <p style={styles.gapNotice}>{rollupGapNotice}</p> : null}
+        {rollupGapNotice ? <p className="pulse-gap-note">{rollupGapNotice}</p> : null}
         {topEmotesForChips.length > 0 ? (
           <div data-chart-action="true">
             <SevenTvEmotePanel
@@ -1845,26 +1878,6 @@ const WIDE_DOCK_CHART_HEIGHT = 160
 const styles: Record<string, CSSProperties> = {
   nowEmoteImg: { display: 'block', height: 16, objectFit: 'contain', width: 16 },
   trendArrow: { fontSize: 11, fontWeight: 900 },
-  chartStatusLane: {
-    alignItems: 'center',
-    color: theme.textMuted,
-    display: 'flex',
-    fontSize: 11,
-    fontWeight: 700,
-    lineHeight: '14px',
-    minHeight: 14,
-    minWidth: 0,
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-  },
-  chartStatusText: {
-    display: 'block',
-    minWidth: 0,
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-  },
   streamStartLink: {
     ...overlayTextLinkButton,
     fontSize: 11,
@@ -1884,13 +1897,6 @@ const styles: Record<string, CSSProperties> = {
     minWidth: 0,
     overflow: 'visible',
     width: '100%',
-  },
-  gapNotice: {
-    color: theme.textSecondary,
-    fontSize: 11,
-    fontWeight: 600,
-    lineHeight: 1.35,
-    margin: 0,
   },
   overlayLegendEmoteImg: { display: 'block', objectFit: 'contain' },
   chartStack: {

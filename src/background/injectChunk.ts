@@ -19,9 +19,9 @@ import { getMomentPicturesEnabled } from '../shared/storage.ts'
  * - STREAMERS_SCRIPT: Your streamers, when that widget is on the top;
  * - TOP_MORE_SCRIPT: the top's smaller widgets (Also in this game, Chant now,
  *   While you were away, Next moment), the first time one shows;
- * - CLIP_PRESS_SCRIPT: the press of Twitch's own Clip control, when the pointer or
- *   focus first reaches the bar's Clip button;
  * - AWAY_CARD_SCRIPT: the Chat tab's While you were away card, the first time it shows.
+ * - ONE_LINE_SCRIPT: the panel's single graph, the first time the chart is set to one line;
+ * - CHAT_PAGE_SCRIPT: Settings > Chat, when the Settings window opens;
  */
 export const HOSTED_CHUNK_FILES = {
   AFTERGLOW_SCRIPT: 'content/afterglow.js',
@@ -37,8 +37,9 @@ export const HOSTED_CHUNK_FILES = {
   ISLANDS_SCRIPT: 'content/islands.js',
   STREAMERS_SCRIPT: 'content/streamers.js',
   TOP_MORE_SCRIPT: 'content/top-more.js',
-  CLIP_PRESS_SCRIPT: 'content/clip-press.js',
   AWAY_CARD_SCRIPT: 'content/away-card.js',
+  ONE_LINE_SCRIPT: 'content/one-line.js',
+  CHAT_PAGE_SCRIPT: 'content/chat-page.js',
 } as const
 
 export type HostedChunkType = keyof typeof HOSTED_CHUNK_FILES

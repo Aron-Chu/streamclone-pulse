@@ -786,7 +786,7 @@
   opacity: 0;
 }
 .hub-v5 .hv5-mast .hv5-pr-stage[data-beat="4"] img.hv5-pr-result { opacity: 1; }
-/* Around the chat spike in the 0.3.3 chart (the picture starts at its legend). */
+/* Around the chat spike in the 0.3.4 chart (the picture starts at its legend). */
 .hv5-pr-hl {
   position: absolute;
   left: 48.4%;

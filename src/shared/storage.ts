@@ -993,12 +993,13 @@ export async function addSpikeTally(login: string, stream: string, at: number, l
 
 /**
  * The live panel's movable islands, top first as the panel draws them by
- * default. The last five are the Add sheet's extras (★I2-I6, from
+ * default. Following (`follows`) draws only in a build that can connect Twitch.
+ * The last five are the Add sheet's extras (★I2-I6, from
  * content/islands.js): they start off the panel until the viewer adds one.
  */
-export const PANEL_ISLANDS = ['now', 'chart', 'moments', 'clips', 'streams', 'usual', 'range', 'last', 'rising', 'calendar'] as const
+export const PANEL_ISLANDS = ['follows', 'now', 'chart', 'moments', 'clips', 'streams', 'usual', 'range', 'last', 'rising', 'calendar'] as const
 export type PanelIsland = (typeof PANEL_ISLANDS)[number]
-export const OPTIONAL_ISLANDS: readonly PanelIsland[] = PANEL_ISLANDS.slice(5)
+export const OPTIONAL_ISLANDS: readonly PanelIsland[] = PANEL_ISLANDS.slice(6)
 /**
  * How the viewer arranged the live panel's islands (W1 hold to move): every
  * island in its order, and the ones they removed. Kept on this computer only.
@@ -1009,13 +1010,20 @@ export const PANEL_LAYOUT_KEY = 'panelLayout'
 
 /**
  * Unknown and repeated islands drop out; ones an older layout lacks join at the
- * end, in the default order, and an extra it lacks starts off the panel.
+ * end, in the default order, and an extra it lacks starts off the panel. Right now joins
+ * just above Stream activity, and Following above the two.
  */
 export function normalizePanelLayout(value: unknown): PanelLayout {
   const raw = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>
   const known = (list: unknown): PanelIsland[] => (Array.isArray(list) ? [...new Set<unknown>(list)] : [])
     .filter((id): id is PanelIsland => (PANEL_ISLANDS as readonly unknown[]).includes(id))
   const order = known(raw.order)
+  // Right now belongs straight above Stream activity: floating below the video they share a row.
+  if (!order.includes('now') && order.includes('chart')) order.splice(order.indexOf('chart'), 0, 'now')
+  if (!order.includes('follows')) {
+    const chart = Math.max(0, order.indexOf('chart'))
+    order.splice(order[chart - 1] === 'now' ? chart - 1 : chart, 0, 'follows')
+  }
   return {
     order: [...new Set([...order, ...PANEL_ISLANDS])],
     removed: [...new Set([...known(raw.removed), ...OPTIONAL_ISLANDS.filter(id => !order.includes(id))])].filter(id => id !== 'chart'),
@@ -1115,17 +1123,6 @@ export async function getVodJumpChartPinEnabled(): Promise<boolean> {
 
 export async function setVodJumpChartPinEnabled(enabled: boolean): Promise<void> {
   await syncStorageSet({ [VOD_JUMP_CHART_PIN_KEY]: Boolean(enabled) })
-}
-
-/** Glass islands for everyone (★G1, 8 Dec): they sit on Dusk, a CSS backdrop, so the wallpaper engine never loads. Off: solid. */
-export const PANEL_GLASS_KEY = 'panelGlass'
-
-export async function getPanelGlass(): Promise<boolean> {
-  return (await syncStorageGet(PANEL_GLASS_KEY))[PANEL_GLASS_KEY] === true
-}
-
-export async function setPanelGlass(on: boolean): Promise<void> {
-  await syncStorageSet({ [PANEL_GLASS_KEY]: on === true })
 }
 
 /**
@@ -1451,7 +1448,12 @@ export const CHART_LOOK_KEY = 'chartLook'
 export type ChartColours = 'today' | 'cash' | 'signal' | 'colorblind' | 'mono' | 'custom'
 export type ChartStyle = 'lines' | 'areas' | 'bars' | 'both'
 export type ChartWeight = 'thin' | 'regular' | 'bold'
+/** Three lines together, or one at a time with a tab for each (content/one-line.js). */
+export type ChartView = 'three' | 'one'
 export interface ChartLook {
+  graph: ChartView
+  /** The line the single graph shows. */
+  lane: 'chat' | 'emotes' | 'viewers'
   colours: ChartColours
   /** Chat, emotes, viewers. */
   custom: [string, string, string]
@@ -1463,6 +1465,8 @@ export interface ChartLook {
 }
 /** Today's chart. Custom starts from today's colours. */
 export const DEFAULT_CHART_LOOK: ChartLook = {
+  graph: 'three',
+  lane: 'chat',
   colours: 'today',
   custom: ['#c4b5fd', '#34d399', '#22d3ee'],
   style: 'lines',
@@ -1483,6 +1487,8 @@ export function normalizeChartLook(value: unknown): ChartLook {
   const custom = Array.isArray(stored.custom) ? stored.custom : []
   const flag = (key: 'dim' | 'gameLine' | 'grid') => typeof stored[key] === 'boolean' ? stored[key] as boolean : base[key]
   return {
+    graph: oneOf(stored.graph, ['three', 'one'], base.graph),
+    lane: oneOf(stored.lane, ['chat', 'emotes', 'viewers'], base.lane),
     colours: oneOf(stored.colours, ['today', 'cash', 'signal', 'colorblind', 'mono', 'custom'], base.colours),
     custom: base.custom.map((colour, index) => {
       const next = custom[index]

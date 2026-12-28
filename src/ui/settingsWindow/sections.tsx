@@ -7,14 +7,15 @@ import { backgroundErrorMessage } from '../../shared/backgroundResponse.ts'
 import type { SettingsHostTarget } from '../../shared/messages.ts'
 import { COMMUNITY_LINKS, GITHUB_REPO_URL, HELP_LINKS } from '../../shared/portalLinks.ts'
 import { CURRENT_RELEASE, installedExtensionVersion } from '../../shared/releaseManifest.ts'
-import { DEFAULT_CHART_LOOK, getMomentPicturesEnabled, getPanelGlass, setPanelGlass, getPanelLayout, getVodJumpChartPinEnabled, setMomentPicturesEnabled, setPanelLayout, setVodJumpChartPinEnabled, type ChartColours, type ChartLook, type ChartStyle, type ChartWeight, type PanelLayout } from '../../shared/storage.ts'
+import { DEFAULT_CHART_LOOK, getMomentPicturesEnabled, getPanelLayout, getVodJumpChartPinEnabled, setMomentPicturesEnabled, setPanelLayout, setVodJumpChartPinEnabled, type ChartColours, type ChartLook, type ChartStyle, type ChartWeight, type PanelLayout } from '../../shared/storage.ts'
 import { getChatEffectsMode, setChatEffectsMode, type ChatEffectsMode } from '../../shared/chatEffects.ts'
 import { getAwayLineEnabled, setAwayLineEnabled } from '../../shared/awayLine.ts'
-import { getChantLineEnabled, setChantLineEnabled } from '../../shared/chantLine.ts'
+import { getChantLineEnabled, getChatVoteEnabled, setChantLineEnabled, setChatVoteEnabled } from '../../shared/chantLine.ts'
 import { getFollowsFlag, TWITCH_FOLLOWS_STATE_KEY, type FollowsFlag } from '../../shared/twitchFollows.ts'
-import { ChatEffectsDemo } from '../../options/ChatEffectsDemo.tsx'
 import { releaseHighlights } from '../ChangelogCard.tsx'
 import { CHART_PALETTES, saveChartLook, useChartLook } from '../chartLook.ts'
+import type { ChatPageView } from '../ChatPage.tsx'
+import { pinnedChatBadgeKeys } from '../../shared/chatBadgeKeys.ts'
 import { ChoicePicker, type ChoiceOption } from '../ChoicePicker.tsx'
 import { ACCENT_THEME_OPTIONS } from '../overlayTheme.ts'
 import { PLACEMENT_CHOICES } from '../placementChoices.tsx'
@@ -36,7 +37,7 @@ export type OpenOnPage = (target: SettingsHostTarget) => void
 export interface PageParts {
   /** At the top of Panel: channels an earlier version saved but never synced, to confirm or remove. */
   legacyWatchlist?: ReactNode
-  /** Under Islands: Card darkness over a saved wallpaper, and the transparency note (wallpaper rehaul, 11 Dec). */
+  /** Panel's Cards row, only while a wallpaper is saved: Card darkness and the transparency note (wallpaper rehaul, 11 Dec). */
   islandShade?: ReactNode
   /** Under Moment pictures: Remove kept pictures. */
   keptPictures?: ReactNode
@@ -49,7 +50,9 @@ export interface PageParts {
   inTheWorks?: ReactNode
   releasePreview?: ReactNode
   releaseNotes?: ReactNode
-  /** The end of the Chat card: Supporter crests and paints. */
+  /** Settings > Chat itself; over Twitch the window loads it (ChatPageSlot.tsx). */
+  ChatPage?: ChatPageView
+  /** The end of Chat: Supporter crests and paints. */
   chat?: ReactNode
 }
 
@@ -63,7 +66,7 @@ export const ON = 'm9 6 6 6-6 6'
 export const Icon = ({ d }: { d: string }) => <svg className="pulse-sw-i" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d={d} /></svg>
 
 /** What Panel's Reset replaced, for the 20-second Undo beside it. */
-export type PanelUndo = Pick<Preferences, 'accent' | 'placement' | 'dock' | 'density'> & { title: string; layout: PanelLayout | null; look: ChartLook; glass: boolean }
+export type PanelUndo = Pick<Preferences, 'accent' | 'placement' | 'dock' | 'density'> & { title: string; layout: PanelLayout | null; look: ChartLook }
 export type PanelUndoState = [PanelUndo | null, (next: PanelUndo | null) => void]
 
 /**
@@ -81,13 +84,17 @@ export function usePanelUndo(): PanelUndoState {
 }
 
 /** The open section's rows. Each row carries data-sw-row, which search lands on. */
-export function SectionBody({ section, preferences, openOnPage, opening, parts, openMoments, panelUndo }: {
+export function SectionBody({ section, preferences, openOnPage, opening, parts, ChatPage, member, openMoments, panelUndo }: {
   section: SectionId
   preferences: Preferences
   openOnPage: OpenOnPage
   opening: boolean
   /** On the StreamPulse page: its own rows, in place of the ↗ rows. */
   parts?: PageParts
+  /** Over Twitch: Settings > Chat once its script is in. */
+  ChatPage?: ChatPageView | null
+  /** Over Twitch, a Supporter: Chat links to their badge, in a build that can show one. */
+  member?: boolean
   /** Over Twitch, when My Moments is a tab of the window: opens it. */
   openMoments?: () => void
   /** Panel's Undo, held by the window so a section switch keeps it. */
@@ -101,22 +108,25 @@ export function SectionBody({ section, preferences, openOnPage, opening, parts, 
         <ToggleRow id="autoUpdate" checked={preferences.autoUpdate} onChange={preferences.setAutoUpdate} />
         <StoredToggleRow id="vodPin" read={getVodJumpChartPinEnabled} write={setVodJumpChartPinEnabled} />
         <StoredToggleRow id="away" read={getAwayLineEnabled} write={setAwayLineEnabled} />
-        <StoredToggleRow id="chant" read={getChantLineEnabled} write={setChantLineEnabled} />
       </div>
     )
     case 'chat': return (
-      <div className="pulse-sw-card">
-        <ChatEffectsField />
-        {/* The chat effects lesson, folded until Show me how. */}
-        <details className="pulse-settings-fx-disclosure" data-chat-effects-tutorial-slot>
-          <summary>
-            <span>{t('Start a message with a colour or a motion, like')} <code>gold:wave: GG</code></span>
-            <span className="pulse-settings-fx-disclosure-open" aria-hidden="true">{t('Show me how')}<span className="pulse-settings-fx-disclosure-chevron">›</span></span>
-          </summary>
-          <div className="pulse-settings-tutorial-slot"><ChatEffectsDemo /></div>
-        </details>
+      <ChatSection ChatPage={parts?.ChatPage ?? ChatPage}>
+        <div className="pulse-sw-card">
+          <p className="pulse-sw-ct">{t('On the panel')}</p>
+          <StoredToggleRow id="chant" read={getChantLineEnabled} write={setChantLineEnabled} />
+          <StoredToggleRow id="vote" read={getChatVoteEnabled} write={setChatVoteEnabled} />
+        </div>
+        {member && pinnedChatBadgeKeys().length ? (
+          <div className="pulse-sw-card">
+            <button type="button" className="pulse-sw-row" data-settings-host-cta="supporter" disabled={opening} onClick={() => openOnPage('supporter')}>
+              <span>{t('Your badge')}<span className="pulse-sw-hint">{t('Show your crest to other StreamPulse viewers in chat.')}</span></span>
+              <Icon d={OUT} />
+            </button>
+          </div>
+        ) : null}
         {parts?.chat}
-      </div>
+      </ChatSection>
     )
     case 'privacy': return parts ? <>
       <div className="pulse-sw-card">
@@ -184,12 +194,12 @@ function PanelSection({ preferences, panelUndo, islandShade }: { preferences: Pr
     const { accent, placement, dock, density } = preferences
     const title = panelTitle.banner.value.title
     const before = look
-    void Promise.all([getPanelLayout().catch(() => null), getPanelGlass().catch(() => false)]).then(([layout, glass]) =>
-      Promise.all([preferences.resetAppearanceAndLayout(), panelTitle.reset(), setPanelGlass(false).then(() => true, () => false)]).then(([done, titleDone, solid]) => {
-        if (!done || !titleDone || !solid) return setFailed(true)
+    void getPanelLayout().catch(() => null).then(layout =>
+      Promise.all([preferences.resetAppearanceAndLayout(), panelTitle.reset()]).then(([done, titleDone]) => {
+        if (!done || !titleDone) return setFailed(true)
         return saveChartLook(DEFAULT_CHART_LOOK).then(ok => {
           setFailed(!ok)
-          setUndo({ accent, placement, dock, density, title, layout, look: before, glass })
+          setUndo({ accent, placement, dock, density, title, layout, look: before })
         })
       }))
       .finally(() => setResetting(false))
@@ -204,7 +214,6 @@ function PanelSection({ preferences, panelUndo, islandShade }: { preferences: Pr
       saveChartLook(before.look),
       preferences.setAccent(before.accent), preferences.setPlacement(before.placement), preferences.setDock(before.dock), preferences.setDensity(before.density),
       before.layout ? setPanelLayout(before.layout).then(() => true, () => false) : Promise.resolve(true),
-      setPanelGlass(before.glass).then(() => true, () => false),
       panelTitle.commit(before.title).then(ok => { panelTitle.setTitle(before.title); return ok }),
     ]).then(results => setFailed(!results.every(Boolean))).finally(() => setResetting(false))
   }
@@ -227,7 +236,7 @@ function PanelSection({ preferences, panelUndo, islandShade }: { preferences: Pr
         </div>
         <ChoicePicker kind="accent" groupLabel={ROWS.accent.label} options={ACCENT_THEME_OPTIONS} value={preferences.accent} onChange={next => void preferences.setAccent(next)} />
       </div>
-      <GlassField>{islandShade}</GlassField>
+      {islandShade ? <Field id="cards">{islandShade}</Field> : null}
       <div data-sw-row="title"><PanelTitleRow panelTitle={panelTitle} /></div>
     </div>
     <div className="pulse-sw-foot" data-sw-row="reset">
@@ -276,7 +285,7 @@ function FollowsRow() {
  * and saved on each change; a failed save puts the old value back. The note is
  * a load error (a status) or a save failure (an alert). Looks' Islands row uses it too.
  */
-export function useStoredSetting<T>(read: () => Promise<T>, write: (value: T) => Promise<void>): [T | undefined, (next: T) => void, ReactNode] {
+function useStoredSetting<T>(read: () => Promise<T>, write: (value: T) => Promise<void>): [T | undefined, (next: T) => void, ReactNode] {
   const [value, setValue] = useState<T>()
   const [problem, setProblem] = useState<'load' | 'save'>()
   useEffect(() => {
@@ -315,36 +324,34 @@ function StoredToggleRow({ id, read, write }: { id: RowId; read: () => Promise<b
   return <ToggleRow id={id} checked={on === true} disabled={on === undefined} note={note} onChange={save} />
 }
 
-export type Islands = 'solid' | 'glass'
-export const ISLAND_OPTIONS: ReadonlyArray<ChoiceOption<Islands>> = [{ value: 'solid', label: 'Solid' }, { value: 'glass', label: 'Glass' }]
-export const readIslands = (): Promise<Islands> => getPanelGlass().then(on => on ? 'glass' : 'solid')
-export const writeIslands = (value: Islands): Promise<void> => setPanelGlass(value === 'glass')
-
-/**
- * ★G1: Solid · Glass for everyone; glass sits on Dusk. A Supporter's own backdrop keeps its glass either way.
- * On the StreamPulse page Card darkness sits in the same row (`children`), so a search for shade lands here.
- */
-function GlassField({ children }: { children?: ReactNode }) {
-  const [islands, save, note] = useStoredSetting(readIslands, writeIslands)
-  return <Field id="glass"><ChoicePicker kind="density" groupLabel={ROWS.glass.label} options={ISLAND_OPTIONS} value={islands} onChange={save} /><span className="pulse-sw-hint">{t(ROWS.glass.hint)}</span>{note}{children}</Field>
-}
-
 const CHAT_EFFECTS_OPTIONS: ReadonlyArray<ChoiceOption<ChatEffectsMode>> = [
   { value: 'all', label: 'All' },
-  { value: 'colours', label: 'Colours only' },
+  { value: 'colours', label: 'No motion' },
   { value: 'off', label: 'Off' },
 ]
+const CHAT_EFFECTS_SEEN: Record<ChatEffectsMode, string> = {
+  all: 'You see colours, motion and frames.',
+  colours: 'You see colours and frames. Nothing moves.',
+  off: 'You see messages as they were typed.',
+}
 
-/** Chat effects: All · Colours only · Off, in the three-choice picker Line weight uses. */
-function ChatEffectsField() {
+/**
+ * Chat (Aron's pick, 26 Dec): what you see of chat effects (All · No motion ·
+ * Off), inside the page that shows them all. The row is here, not in that
+ * page, so it is ready before the page loads and works if the page can't.
+ */
+function ChatSection({ ChatPage, children }: { ChatPage?: ChatPageView | null; children?: ReactNode }) {
   const [mode, save, note] = useStoredSetting(getChatEffectsMode, setChatEffectsMode)
-  return (
-    <Field id="chatEffects" className="pulse-sw-three">
-      {/* Nothing is picked, and nothing can be, until the stored value arrives. */}
-      <ChoicePicker kind="density" groupLabel={ROWS.chatEffects.label} options={CHAT_EFFECTS_OPTIONS} value={mode} onChange={save} />
-      {note}
-    </Field>
+  const row = (
+    <div className="pulse-sw-card">
+      <div className="pulse-sw-set pulse-sw-three" data-sw-row="chatEffects">
+        <span>{t(ROWS.chatEffects.label)}{mode ? <span className="pulse-sw-hint" role="status">{t(CHAT_EFFECTS_SEEN[mode])}</span> : null}{note}</span>
+        {/* Nothing is picked, and nothing can be, until the stored value arrives. */}
+        <ChoicePicker kind="density" groupLabel={ROWS.chatEffects.label} options={CHAT_EFFECTS_OPTIONS} value={mode} onChange={save} />
+      </div>
+    </div>
   )
+  return <>{ChatPage ? <ChatPage mode={mode ?? 'all'}>{row}</ChatPage> : row}{children}</>
 }
 
 interface SwitchProps {
@@ -501,6 +508,10 @@ const StyleIcon = ({ style }: { style: ChartStyle }) => (
 )
 const STYLE_OPTIONS: ReadonlyArray<ChoiceOption<ChartStyle>> = (['lines', 'areas', 'bars', 'both'] as const)
   .map(value => ({ value, label: STYLE_NAMES[value], icon: <StyleIcon style={value} /> }))
+const GRAPH_OPTIONS: ReadonlyArray<ChoiceOption<ChartLook['graph']>> = [
+  { value: 'three', label: 'Three lines' },
+  { value: 'one', label: 'One line' },
+]
 const WEIGHT_OPTIONS: ReadonlyArray<ChoiceOption<ChartWeight>> = [
   { value: 'thin', label: 'Thin' },
   { value: 'regular', label: 'Regular' },
@@ -582,6 +593,9 @@ function ChartSection() {
       {look.colours === 'custom' ? LANES.map((name, lane) => (
         <ColourRow key={name} name={name} value={look.custom[lane]} onPick={hex => save({ custom: look.custom.map((colour, index) => index === lane ? hex : colour) as ChartLook['custom'] })} />
       )) : null}
+      <Field id="view">
+        <ChoicePicker kind="density" groupLabel="Graph" options={GRAPH_OPTIONS} value={look.graph} onChange={graph => save({ graph })} />
+      </Field>
       <Field id="style" name={t(STYLE_NAMES[look.style])}>
         <ChoicePicker kind="look" groupLabel="Chart style" options={STYLE_OPTIONS} value={look.style} onChange={style => save({ style })} />
       </Field>

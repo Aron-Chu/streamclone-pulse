@@ -76,8 +76,8 @@ test('packaged shadow surface switches every range and opens hub and Supporter',
   }
   await page.screenshot({ path: info.outputPath(`pulse-${target}.png`), animations: 'disabled' })
 
-  // 1c-E (10 Dec): on the live panel the Hub link is the row at the chart's foot; elsewhere it is the bar's button.
-  const hub = await findNode(cdp, node => (attr(node, 'class') ?? '').split(/\s+/).some(name => name === 'pulse-chart-hub' || name === 'pulse-analytics-hub-cta'))
+  // On the live panel the logo and name open the Hub; elsewhere it is the bar's button.
+  const hub = await findNode(cdp, node => (attr(node, 'class') ?? '').split(/\s+/).some(name => name === 'pulse-brand-link' || name === 'pulse-analytics-hub-cta'))
   const openedHub = extension.context.waitForEvent('page')
   await clickNode(page, cdp, hub)
   const analytics = await openedHub
@@ -201,14 +201,15 @@ test('a failed panel reports from the extension frame without adding private con
   await form.locator('main').screenshot({ path: info.outputPath('feedback-confirmation.png') })
 })
 
-test('Supporter on Twitch starts the same opt-in trial as Settings, even with both open', async ({ extension, prepare }) => {
+test('Supporter on Twitch turns on the same free looks as Settings, even with both open', async ({ extension, prepare }) => {
   test.skip(EARLY_ACCESS, EARLY_SKIP)
   const { page, context, serviceWorker, extensionId } = extension
   await prepare({ scenario: 'live-ready', storage: { overlayPlacement: 'sidebar', sidebarTab: 'pulse', overlayMode: 'expanded' } })
   const settings = await context.newPage()
   await settings.goto('chrome-extension://' + extensionId + '/options/index.html#supporter')
-  const start = { name: 'Start 14-day trial', exact: true }
-  await expect(settings.getByRole('button', start)).toBeVisible()
+  // Use on Twitch, while pressing it would turn free looks on.
+  const start = '[data-looks-trial="available"] [data-supporter-use]'
+  await expect(settings.locator(start)).toBeEnabled()
   await page.bringToFront()
   await openTwitchChannel(page)
   const cdp = await context.newCDPSession(page)
@@ -224,19 +225,17 @@ test('Supporter on Twitch starts the same opt-in trial as Settings, even with bo
   const studio = () => page.frames().find(frame => frame.url().split(/[?#]/)[0] === url)
   await expect.poll(() => !!studio()).toBe(true)
   const frame = studio()!
-  const begin = frame.getByRole('button', start)
-  await expect(begin).toBeVisible()
+  const begin = frame.locator(start)
+  await expect(begin).toBeEnabled()
   const activation = () => serviceWorker.evaluate(async () => (await chrome.storage.local.get('supporterLooksTrialStartedAt')).supporterLooksTrialStartedAt)
   expect(await activation()).toBeUndefined()
   await begin.click()
-  const active = '[data-looks-trial="active"] time'
+  const active = '[data-looks-trial="active"]'
   await expect(frame.locator(active)).toBeVisible()
   const at = await activation()
   expect(Number.isSafeInteger(at)).toBe(true)
-  const end = new Date(at + 14 * 86400000).toISOString()
-  await expect(frame.locator(active)).toHaveAttribute('datetime', end)
-  await expect(settings.locator(active)).toHaveAttribute('datetime', end)
-  await expect(settings.getByRole('button', start)).toHaveCount(0)
+  await expect(settings.locator(active)).toBeVisible()
+  await expect(settings.locator(start)).toHaveCount(0)
   expect(await activation()).toBe(at)
   await cdp.detach()
 })

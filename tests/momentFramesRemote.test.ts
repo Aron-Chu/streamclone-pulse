@@ -353,15 +353,17 @@ describe('Moment pictures from Twitch, and the card stand-ins', () => {
     expect(card.querySelector('.pmf-chip')!.textContent).toBe('No picture yet · chat’s top emote')
     unmountEmote()
 
-    // Neither loads: a plain stand-in keeps the place, so the card is as tall as the others.
+    // Neither loads: a plain stand-in keeps the place, so the card is as tall as
+    // the others and never collapses under the pointer.
     const unmountNone = api.mount(card, { ...CARD, art: ART, emote: EMOTE }, noStream)
     expect(card.hasAttribute('data-top')).toBe(true)
     await load(ART, 'error')
     await load(EMOTE, 'error')
     expect(card.hasAttribute('data-top')).toBe(true)
     expect(card.childElementCount).toBe(1)
-    expect(card.querySelector('.pmf-pic img')).toBeNull()
     expect(card.querySelector('.pmf-chip')!.textContent).toBe('No picture yet')
+    expect(card.querySelector('img, .pmf-art, .pmf-box')).toBeNull()
+    expect(card.querySelector('.pmf-pic')!.getAttribute('aria-label')).toContain(': No picture yet')
     unmountNone()
 
     const { host } = thumbHost()

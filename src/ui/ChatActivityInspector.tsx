@@ -213,7 +213,7 @@ export function ChatActivityInspector({
 
 const styles: Record<string, CSSProperties> = {
   panel: {
-    background: tone('rgba(24, 24, 31, 0.92)'),
+    background: tone('rgba(25, 25, 26, 0.92)'),
     border: '1px solid rgba(167, 139, 250, 0.28)',
     borderRadius: 10,
     marginTop: 8,
@@ -306,7 +306,7 @@ const styles: Record<string, CSSProperties> = {
   },
   panelOverlay: {
     backdropFilter: 'blur(8px)',
-    background: tone('rgba(13, 13, 18, 0.94)'),
+    background: tone('rgba(13, 13, 14, 0.94)'),
     border: '1px solid rgba(167, 139, 250, 0.35)',
     borderRadius: 8,
     bottom: 4,

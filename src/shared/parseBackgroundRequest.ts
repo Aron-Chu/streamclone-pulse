@@ -39,9 +39,10 @@ const KNOWN_MESSAGE_TYPES = new Set<string>([
   'ISLANDS_SCRIPT',
   'STREAMERS_SCRIPT',
   'TOP_MORE_SCRIPT',
-  'CLIP_PRESS_SCRIPT',
   'CLIP_REPLAY',
   'AWAY_CARD_SCRIPT',
+  'ONE_LINE_SCRIPT',
+  'CHAT_PAGE_SCRIPT',
   'TWITCH_FOLLOWS',
   'GAME_LIVE',
   'SUPPORTER_BILLING',
@@ -473,8 +474,9 @@ export function parseBackgroundRequest(raw: unknown): BackgroundRequest | null {
     case 'ISLANDS_SCRIPT':
     case 'STREAMERS_SCRIPT':
     case 'TOP_MORE_SCRIPT':
-    case 'CLIP_PRESS_SCRIPT':
     case 'AWAY_CARD_SCRIPT':
+    case 'ONE_LINE_SCRIPT':
+    case 'CHAT_PAGE_SCRIPT':
       return Object.keys(raw).length === 1 ? { type } : null
     // Exact shapes only: no URL, redirect, scope or token ever comes from a tab.
     case 'TWITCH_FOLLOWS':

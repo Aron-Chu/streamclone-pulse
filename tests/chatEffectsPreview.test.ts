@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { chatRoomCss } from '../src/content/chatEffectsDom.ts'
+import { chatRoomCss } from '../src/content/chatRoomCss.ts'
 import { ChatEffectsPreview, PREVIEW_EXIT_MS, PREVIEW_PAUSE_MS } from '../src/content/chatEffectsPreview.ts'
 
 /** Slate keeps this in an empty line. */
@@ -229,7 +229,7 @@ describe('chat effects: preview while you type', () => {
     expect(line()?.getAttribute('data-sp-fx-c')).toBe('violet')
   })
 
-  it('Colours only shows the colour without the motion, as your chat does', () => {
+  it('No motion shows the colour without the motion, as your chat does', () => {
     const editor = mountBox()
     type(editor, 'gold:wave: hi')
     expect(holder()).not.toBeNull()

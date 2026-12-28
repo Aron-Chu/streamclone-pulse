@@ -299,15 +299,20 @@ describe('Seen in chat decorator: static guarantees', () => {
 })
 
 describe('the FX button by the chat box (★P2): static guarantees', () => {
-  it('writes only its own fixed markup, measures only when placed, and sends nothing to Twitch', () => {
+  it('uses fixed markup, measures on placement, resize or arrow navigation and sends nothing to Twitch', () => {
     const source = readFileSync(resolve(root, 'src/content/chatEffectsPicker.ts'), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')
     // Every HTML string is fixed text or the file's own constants, never chat or anything typed.
     const html = [...source.matchAll(/innerHTML = ([^\n]*)/g)].map(match => match[1])
     expect(html).toHaveLength(3)
     for (const value of html) expect(value.replace(/\$\{(LABEL|ICON)\}/g, '')).not.toMatch(/\$\{/)
-    // One measure when the button is placed, so typed text keeps clear of it; nothing per chat line.
-    expect(source.match(/getBoundingClientRect/g)).toHaveLength(2)
-    expect(source).not.toMatch(/offset[A-Z]|client[A-Z]|scroll[A-Z]|getComputedStyle|outerHTML|insertAdjacentHTML|document\.write/)
+    // The trigger reads the box and button. The picker reads its available height on open/resize.
+    expect(source.match(/getBoundingClientRect/g)).toHaveLength(3)
+    expect(source.match(/getComputedStyle/g)).toHaveLength(1)
+    expect(source).toMatch(/if \(!event\.key\.startsWith\('Arrow'\)[^}]+?getComputedStyle/)
+    const sync = source.slice(source.indexOf('private sync('), source.indexOf('private ripple('))
+    expect(sync).toContain('this.current()')
+    expect(sync).not.toMatch(/getComputedStyle|getBoundingClientRect|this\.fit/)
+    expect(source).not.toMatch(/offset[A-Z]|client[A-Z]|scroll[A-Z]|outerHTML|insertAdjacentHTML|document\.write/)
     expect(source).not.toMatch(/\bfetch\(|gql|document\.cookie|localStorage|sessionStorage|postMessage/)
   })
 })

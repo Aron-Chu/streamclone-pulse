@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { createPortal } from 'react-dom'
 import type { PanelArrangeProps, TopShelf } from '../shared/panelArrangeContract.ts'
 import type { PanelIsland, PanelLayout } from '../shared/storage.ts'
+import { FOLLOWS_BUILD } from '../shared/twitchFollows.ts'
 import { EASE_EXPO as EXPO, EASE_LAND as SETTLE, EASE_OUT as SOFT, easeExpo, tween } from './motion/curves.ts'
 import { prefersReducedMotion } from './motion/useReducedMotion.ts'
 import { EXIT_MS } from './useExitPresence.ts'
@@ -33,9 +34,6 @@ const MINUS = icon(<path d="M4 8h8" />)
 const UP = icon(<path d="M4 10l4-4 4 4" />)
 const DOWN = icon(<path d="M4 6l4 4 4-4" />)
 const RESET = icon(<path d="M3 8a5 5 0 1 0 1.5-3.5M3 2.5v2.5h2.5" />)
-/** ★P1: a card whose island isn't drawn gets a sketch of it, with this many parts (theme.ts .pulse-ar-sk). */
-const SKETCH: Partial<Record<PanelIsland, number>> = { usual: 2, range: 2, last: 2, rising: 3, calendar: 28 }
-
 function findIslands(workspace: Element | null): Map<PanelIsland, HTMLElement> {
   const found = new Map<PanelIsland, HTMLElement>()
   for (const id of IDS) {
@@ -100,7 +98,7 @@ interface Drag {
   stop: () => void
 }
 
-export function PanelArrange({ shell, layout, retry, defaults, onLayout, onDone, grab }: PanelArrangeProps) {
+export function PanelArrange({ shell, layout, retry, defaults, onLayout, onTiles, onDone, grab }: PanelArrangeProps) {
   const workspace = shell.querySelector<HTMLElement>('.pulse-workspace')
   const bar = shell.querySelector<HTMLElement>('.pulse-action-bar')
   const body = shell.querySelector<HTMLElement>('.pulse-panel-body')
@@ -530,7 +528,7 @@ export function PanelArrange({ shell, layout, retry, defaults, onLayout, onDone,
         if (to !== s0) tween(240, easeExpo, k => { body.scrollTop = s0 + (to - s0) * k })
       }
       change(addIsland(now.current.layout, id))
-      say(`${ISLAND_NAME[id]} added ${id === 'now' ? 'at the top' : `below ${ISLAND_NAME.chart}`}`)
+      say(`${ISLAND_NAME[id]} added ${id === 'follows' || id === 'now' ? 'at the top' : `below ${ISLAND_NAME.chart}`}`)
     }, prefersReducedMotion() ? 0 : 160)
   }
 
@@ -584,7 +582,7 @@ export function PanelArrange({ shell, layout, retry, defaults, onLayout, onDone,
     // The sheet keeps Tab inside it while it is open; listened for on the element, since the top's widgets are another tree's portal.
     const trap = (event: KeyboardEvent): void => {
       if (event.key !== 'Tab') return
-      const buttons = [...el.querySelectorAll<HTMLElement>('button:not(:disabled):not([tabindex="-1"])')]
+      const buttons = [...el.querySelectorAll<HTMLElement>('button:not(:disabled):not([tabindex="-1"])')].filter(button => !button.closest('[inert]'))
       const first = buttons[0]
       const last = buttons[buttons.length - 1]
       const active = (shell.getRootNode() as ShadowRoot).activeElement
@@ -605,18 +603,33 @@ export function PanelArrange({ shell, layout, retry, defaults, onLayout, onDone,
     }
   }, [open])
 
-  const preview = (id: PanelIsland) => (box: HTMLDivElement | null): void => {
+  /** An island that is drawn but off the panel shows a still copy of itself; any other box waits for its tile. */
+  const picture = (id: PanelIsland) => (box: HTMLDivElement | null): void => {
     const source = now.current.islands.get(id)
-    if (!box || box.firstChild || !source) return
+    if (!source) {
+      if (box) boxes.current.set(id, box)
+      else boxes.current.delete(id)
+      return
+    }
+    if (!box || box.firstChild) return
     const copy = stillCopy(source)
     copy.classList.add('pulse-ar-copy')
     copy.style.width = `${Math.max(240, workspace?.clientWidth ?? 300)}px`
     box.append(copy)
   }
 
-  const cards = IDS
-    .filter(id => id !== 'last' || onBattery || !layout.removed.includes(id))
-    .sort((a, b) => Number(!layout.removed.includes(a)) - Number(!layout.removed.includes(b)))
+  const offered = (id: PanelIsland): boolean => id !== 'follows' || FOLLOWS_BUILD
+  const cards = IDS.filter(id => offered(id) && layout.removed.includes(id) && (id !== 'last' || onBattery))
+  const kept = layout.order.filter(id => offered(id) && !layout.removed.includes(id))
+
+  // 27 Dec: each extra's tile shows this stream's own figures, which content/islands.js draws while the sheet is open.
+  const boxes = useRef(new Map<PanelIsland, HTMLElement>())
+  const tiles = open ? cards.filter(id => !islands.has(id)).join() : ''
+  useLayoutEffect(() => {
+    if (!tiles || !onTiles) return
+    onTiles({ boxes: [...boxes.current], portal: createPortal })
+    return () => onTiles(null)
+  }, [tiles])
 
   return (
     <>
@@ -667,27 +680,16 @@ export function PanelArrange({ shell, layout, retry, defaults, onLayout, onDone,
                 <div className="pulse-ar-sheet-g">
                   <h3 className="pulse-ar-shelf">Top strip <span>2 small or 1 wide</span></h3>
                   <div ref={stripEl} className="pulse-ar-strip" />
-                  <h3 className="pulse-ar-shelf pulse-ar-cards">Cards <span>land under the chart</span></h3>
-                  {cards.map(id => {
-                    const off = layout.removed.includes(id)
-                    const parts = SKETCH[id]
-                    return (
-                      <div key={id} className="pulse-ar-card" data-on-panel={off ? undefined : 'true'}>
-                        {islands.has(id)
-                          ? <div className="pulse-ar-prev" ref={preview(id)} />
-                          : parts && <div className="pulse-ar-prev pulse-ar-sk" data-k={id} aria-hidden="true">{Array.from({ length: parts }, (_, i) => <i key={i} />)}</div>}
-                        <b>{t(ISLAND_NAME[id])}</b>
-                        <span>{t(ISLAND_ABOUT[id])}</span>
-                        {off
-                          ? (
-                            <span className="pulse-ar-foot">
-                              <button type="button" className="pulse-quiet-btn pulse-ar-add" aria-label={`${t('Add')} ${t(ISLAND_NAME[id])}`} onClick={() => add(id)}>{PLUS}{t('Add')}</button>
-                            </span>
-                          )
-                          : <span className="pulse-ar-tag">{t('On the panel')}</span>}
-                      </div>
-                    )
-                  })}
+                  {cards.length > 0 && <h3 className="pulse-ar-shelf pulse-ar-cards">{t('Cards')}</h3>}
+                  {cards.map(id => (
+                    <div key={id} className="pulse-ar-card">
+                      <div className="pulse-ar-prev" data-k={id} aria-hidden="true" ref={picture(id)} />
+                      <b>{t(ISLAND_NAME[id])}</b>
+                      {/* The button covers the whole tile (theme.ts), so a tap anywhere on it adds the card. */}
+                      <button type="button" className="pulse-ar-add" title={t(ISLAND_ABOUT[id])} aria-label={`${t('Add')} ${t(ISLAND_NAME[id])}`} onClick={() => add(id)}>{PLUS}</button>
+                    </div>
+                  ))}
+                  <p className="pulse-ar-have"><b>{t('On the panel')}</b>{kept.map(id => t(ISLAND_NAME[id])).join(', ')}</p>
                 </div>
               </div>
             </>

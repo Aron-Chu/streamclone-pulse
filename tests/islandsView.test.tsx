@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act } from 'react'
+import { createPortal } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sendBackgroundMessage } from '../src/content/bridge.ts'
@@ -60,6 +61,14 @@ function useBattery(value: FakeBattery | null): void {
 async function draw(shown: PanelIsland[], extra: Partial<PulsePayload> = {}): Promise<void> {
   await act(async () => root.render(<Islands shown={shown} payload={payload(extra)} backendUrl="http://localhost:8081" />))
   await act(async () => { await Promise.resolve() })
+}
+
+/** The Add sheet's picture boxes, filled as the sheet hands them over. */
+async function drawTiles(ids: PanelIsland[], extra: Partial<PulsePayload> = {}): Promise<Record<string, HTMLElement>> {
+  const boxes = ids.map(id => [id, document.createElement('div')] as const)
+  await act(async () => root.render(<Islands shown={[]} tiles={{ boxes, portal: createPortal }} payload={payload(extra)} backendUrl="http://localhost:8081" />))
+  await act(async () => { await Promise.resolve() })
+  return Object.fromEntries(boxes)
 }
 
 const card = (title: string) => [...host.querySelectorAll('.pulse-x-island')].find(el => el.textContent?.includes(title)) as HTMLElement
@@ -289,5 +298,55 @@ describe('the Add sheet extras on the panel (★I2-I6)', () => {
     send.mockRejectedValue(new Error('offline'))
     await draw(['usual'])
     expect(card('Versus usual').textContent).toContain('Past streams didn\'t load.')
+  })
+})
+
+describe("the Add sheet's live tiles (27 Dec)", () => {
+  it("draws this stream's own figures, and nothing on the panel", async () => {
+    const box = await drawTiles(['usual', 'range', 'rising', 'calendar'])
+    expect(host.querySelector('.pulse-x-island')).toBeNull()
+    // 250 viewers against a usual of 200, on a bar whose middle is the usual.
+    const bars = [...box.usual.querySelectorAll('rect[style]')].map(bar => Number(bar.getAttribute('width')))
+    expect(bars[0]).toBeCloseTo(68.75)
+    expect(bars[1]).toBeGreaterThan(0)
+    // One bar per amount of chat; the last full minute's is the bright one.
+    expect(box.range.querySelectorAll('rect')).toHaveLength(25)
+    expect(box.range.querySelectorAll('.on')).toHaveLength(1)
+    // The emote (its name where the picture can't load, as here) and its gain.
+    expect(box.rising.textContent).toBe('KEK+5')
+    // Three weeks, today's stream among the lit days.
+    expect(box.calendar.querySelectorAll('rect')).toHaveLength(21)
+    expect(box.calendar.querySelectorAll('rect[style]').length).toBeGreaterThan(1)
+  })
+
+  it('says in a few words why a tile has no figures yet, and never draws made-up ones', async () => {
+    send.mockResolvedValue({ type: 'PAST_VODS', items: rows.slice(0, 2) } as never)
+    const early = await drawTiles(['usual', 'range', 'rising'], { rollups: minutes().slice(0, 5) })
+    expect([early.usual.textContent, early.range.textContent, early.rising.textContent]).toEqual(['Needs 3 past streams', 'Needs 15 minutes of chat', 'Needs 10 minutes of chat'])
+    act(() => root.unmount())
+    root = createRoot(host)
+    send.mockRejectedValue(new Error('offline'))
+    const failed = await drawTiles(['usual', 'calendar'])
+    expect([failed.usual.textContent, failed.calendar.textContent]).toEqual(["Past streams didn't load", "Past streams didn't load"])
+  })
+
+  it('says past streams are loading, never an empty bar that reads as zero', async () => {
+    send.mockReturnValue(new Promise(() => {}) as never)
+    const box = await drawTiles(['usual', 'calendar'])
+    expect([box.usual.textContent, box.calendar.textContent]).toEqual(['Loading past streams…', 'Loading past streams…'])
+    expect(box.usual.querySelector('rect')).toBeNull()
+  })
+
+  it('leaves out the bar of a figure with no usual yet', async () => {
+    send.mockResolvedValue({ type: 'PAST_VODS', items: rows.map(({ chatMessages: _, ...row }) => row) } as never)
+    expect((await drawTiles(['usual'])).usual.querySelectorAll('rect[style]')).toHaveLength(1)
+  })
+
+  it('says what Following is for', async () => {
+    expect((await drawTiles(['follows'])).follows.textContent).toBe('See who you follow is live')
+  })
+
+  it('shows the battery level for Will it last?', async () => {
+    expect((await drawTiles(['last'])).last.textContent).toBe('42%')
   })
 })

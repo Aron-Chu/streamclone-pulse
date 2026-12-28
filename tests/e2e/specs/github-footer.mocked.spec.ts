@@ -5,7 +5,7 @@ import { openTwitchChannel, openTwitchVod } from '../helpers/mockTwitch.ts'
 const repo = 'https://github.com/Aron-Chu/streamclone-pulse'
 
 for (const mode of ['live', 'vod'] as const) {
-  test(`GitHub footer opens from the keyboard and fits beside Clip on ${mode}`, async ({ extension, prepare }, info) => {
+  test(`GitHub opens from the keyboard and the footer has no Clip action on ${mode}`, async ({ extension, prepare }, info) => {
     const { page, context } = extension
     await prepare({
       scenario: mode === 'live' ? 'live-ready' : 'vod-ready',
@@ -22,17 +22,17 @@ for (const mode of ['live', 'vod'] as const) {
     await expect(github).toHaveAttribute('href', repo)
     await expect(github).toHaveAttribute('target', '_blank')
     await expect(github).toHaveAttribute('rel', 'noopener noreferrer')
-    await expect(bar.getByRole('button', { name: 'Clip the last moment on Twitch' })).toBeVisible()
+    await expect(bar.getByRole('button', { name: /clip/i })).toHaveCount(0)
     await expect(bar.getByRole('link', { name: 'Join the Discord' })).toBeVisible()
     const arrange = bar.getByRole('button', { name: 'Arrange the panel' })
     if (mode === 'live') {
       await expect(arrange).toBeVisible()
-      await expect(root.locator('.pulse-chart-hub')).toBeVisible()
+      await expect(root.locator('.pulse-brand-link')).toBeVisible()
       await expect(bar.locator('.pulse-analytics-hub-cta')).toHaveCount(0)
     } else {
       await expect(bar.locator('.pulse-analytics-hub-cta')).toBeVisible()
       await expect(arrange).toHaveCount(0)
-      await expect(root.locator('.pulse-chart-hub')).toHaveCount(0)
+      await expect(root.locator('.pulse-brand-link')).toBeVisible()
     }
     for (const width of [340, 306, 218, 272]) {
       await page.evaluate(w => {

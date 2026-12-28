@@ -26,9 +26,10 @@ export type MessageType =
   | 'ISLANDS_SCRIPT'
   | 'STREAMERS_SCRIPT'
   | 'TOP_MORE_SCRIPT'
-  | 'CLIP_PRESS_SCRIPT'
   | 'CLIP_REPLAY'
   | 'AWAY_CARD_SCRIPT'
+  | 'ONE_LINE_SCRIPT'
+  | 'CHAT_PAGE_SCRIPT'
   | 'TWITCH_FOLLOWS'
   | 'GAME_LIVE'
   | 'SUPPORTER_BILLING'
@@ -368,11 +369,11 @@ export type BackgroundRequest =
   | { type: 'STREAMERS_SCRIPT' }
   /** Injects the top's smaller widgets (Also in this game, Chant now, While you were away, Next moment) into the sender's own Twitch tab. */
   | { type: 'TOP_MORE_SCRIPT' }
-  /** Injects the press of Twitch's own Clip control (the bar's Clip button) into the sender's own Twitch tab. */
-  | { type: 'CLIP_PRESS_SCRIPT' }
   | { type: 'CLIP_REPLAY'; login: string; vodId: string; seconds: number }
   /** Injects the Chat tab's While you were away card into the sender's own Twitch tab. */
   | { type: 'AWAY_CARD_SCRIPT' }
+  | { type: 'ONE_LINE_SCRIPT' }
+  | { type: 'CHAT_PAGE_SCRIPT' }
   /** Your Twitch follows (★T1): its state, Twitch's own sign-in window, or Disconnect. Exact shapes only; no URL or token ever comes from a tab. */
   | { type: 'TWITCH_FOLLOWS'; action: 'status' | 'connect' | 'disconnect' }
   /** Also live in this game (★N2): the hub's top 250 in `category`, busiest first, without `login` (the tab's own channel). */
@@ -913,7 +914,7 @@ export type BackgroundResponse =
   | { type: 'WALLPAPER_SCRIPT'; ok: boolean; buildNote?: string }
   | { type: 'WALLPAPER_CITY_SCRIPT'; ok: boolean; buildNote?: string }
   | import('./chatBadges.ts').ChatBadgesReply
-  | { type: 'SUPPORTER_CHAT_BADGE'; ok: boolean; listReceived: boolean; keysPinned?: boolean; nameEffects?: boolean; effect?: number; own?: 'on' | 'off'; login?: string; error?: import('./chatBadges.ts').ChatBadgeActionError }
+  | { type: 'SUPPORTER_CHAT_BADGE'; ok: boolean; listReceived: boolean; keysPinned?: boolean; nameEffects?: boolean; own?: 'on' | 'off'; login?: string; error?: import('./chatBadges.ts').ChatBadgeActionError }
   | { type: 'SUPPORTER_TWITCH_LINK'; ok: boolean; login?: string; error?: import('./chatBadges.ts').TwitchLinkError }
   | { type: 'MOMENT_FRAMES_SCRIPT'; ok: boolean; buildNote?: string }
   | { type: 'MOMENT_PICTURE'; wants?: import('./momentFramesContract.ts').MomentPictureWant[]; ok?: boolean; vod?: import('./vodPictures.ts').VodPictures | null; frame?: import('../background/vodFrameInject.ts').VodFrame | { error: string } | null }
@@ -927,8 +928,9 @@ export type BackgroundResponse =
   | { type: 'STREAMERS_SCRIPT'; ok: boolean; buildNote?: string }
   | { type: 'TOP_MORE_SCRIPT'; ok: boolean; buildNote?: string }
   | { type: 'CLIP_REPLAY'; ok: boolean }
-  | { type: 'CLIP_PRESS_SCRIPT'; ok: boolean; buildNote?: string }
   | { type: 'AWAY_CARD_SCRIPT'; ok: boolean; buildNote?: string }
+  | { type: 'ONE_LINE_SCRIPT'; ok: boolean; buildNote?: string }
+  | { type: 'CHAT_PAGE_SCRIPT'; ok: boolean; buildNote?: string }
   | { type: 'DEVICE_AUTH'; status: DeviceAuthStatus }
   | { type: 'PULSE_DEBUG_LOG'; entries: import('./pulseDebug.ts').PulseDebugEntry[] }
   /** `device`: saved without an account; these rows never leave this browser. */

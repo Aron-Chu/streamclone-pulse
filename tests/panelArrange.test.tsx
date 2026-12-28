@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { HOSTED_CHUNK_FILES, injectHostedChunk, type ChunkScripting } from '../src/background/injectChunk.ts'
 import { MESSAGE_SENDER_SCOPE } from '../src/background/pulseBroadcastTargets.ts'
 import { sendBackgroundMessage } from '../src/content/bridge.ts'
+import type { IslandTiles } from '../src/shared/islandsContract.ts'
 import type { TopShelf } from '../src/shared/panelArrangeContract.ts'
 import { parseBackgroundRequest } from '../src/shared/parseBackgroundRequest.ts'
 import { normalizePanelLayout, OPTIONAL_ISLANDS, PANEL_ISLANDS, type PanelLayout } from '../src/shared/storage.ts'
@@ -43,7 +44,10 @@ describe('saved panel layout', () => {
 
   it('drops unknown and repeated islands, and adds the ones an older layout lacks at the end', () => {
     expect(normalizePanelLayout({ order: ['clips', 'weather', 'clips', 'now', 7], removed: ['weather', 'moments', 'moments'] }))
-      .toEqual({ order: ['clips', 'now', 'chart', 'moments', 'streams', ...EXTRAS], removed: ['moments', ...EXTRAS] })
+      .toEqual({ order: ['follows', 'clips', 'now', 'chart', 'moments', 'streams', ...EXTRAS], removed: ['moments', ...EXTRAS] })
+    // Following and Right now join above Stream activity, wherever it is, and keep Right now beside it.
+    expect(normalizePanelLayout({ order: ['clips', 'now', 'chart', 'moments', 'streams'], removed: [] }).order.slice(0, 4)).toEqual(['clips', 'follows', 'now', 'chart'])
+    expect(normalizePanelLayout({ order: ['follows', 'moments', 'chart', 'clips', 'streams'], removed: [] }).order.slice(0, 4)).toEqual(['follows', 'moments', 'now', 'chart'])
   })
 
   it('never keeps Stream activity removed', () => {
@@ -54,21 +58,21 @@ describe('saved panel layout', () => {
 describe('the Add sheet extras (★I2-I6)', () => {
   it('are the five islands after the panel\'s own, and start off the panel', () => {
     expect(OPTIONAL_ISLANDS).toEqual(EXTRAS)
-    expect(PANEL_ISLANDS.slice(0, 5)).toEqual(['now', 'chart', 'moments', 'clips', 'streams'])
+    expect(PANEL_ISLANDS.slice(0, 5)).toEqual(['follows', 'now', 'chart', 'moments', 'clips'])
     expect(normalizePanelLayout(undefined).removed).toEqual(EXTRAS)
   })
 
   it('stay where a saved layout put them, and an older layout without them gets them removed', () => {
-    const added = normalizePanelLayout({ order: ['now', 'usual', 'chart', 'moments', 'clips', 'streams', 'range', 'last', 'rising', 'calendar'], removed: ['range', 'last', 'rising', 'calendar'] })
-    expect(added.order.slice(0, 2)).toEqual(['now', 'usual'])
+    const added = normalizePanelLayout({ order: ['follows', 'now', 'usual', 'chart', 'moments', 'clips', 'streams', 'range', 'last', 'rising', 'calendar'], removed: ['range', 'last', 'rising', 'calendar'] })
+    expect(added.order.slice(0, 3)).toEqual(['follows', 'now', 'usual'])
     expect(added.removed).toEqual(['range', 'last', 'rising', 'calendar'])
     const older = normalizePanelLayout({ order: ['chart', 'now', 'moments', 'clips', 'streams'], removed: ['clips'] })
-    expect(older.order).toEqual(['chart', 'now', 'moments', 'clips', 'streams', ...EXTRAS])
+    expect(older.order).toEqual(['follows', 'chart', 'now', 'moments', 'clips', 'streams', ...EXTRAS])
     expect(older.removed).toEqual(['clips', ...EXTRAS])
   })
 
   it('adding one puts it just below Stream activity, like any island (★2B)', () => {
-    expect(addIsland(DEFAULT, 'rising').order.slice(0, 3)).toEqual(['now', 'chart', 'rising'])
+    expect(addIsland(DEFAULT, 'rising').order.slice(0, 4)).toEqual(['follows', 'now', 'chart', 'rising'])
     expect(addIsland(DEFAULT, 'rising').removed).toEqual(['usual', 'range', 'last', 'calendar'])
   })
 })
@@ -459,7 +463,8 @@ describe('the Add to panel sheet (★1B)', () => {
   let shadow: ShadowRoot
   let view: Root
   const onLayout = vi.fn()
-  const draw = (layout: PanelLayout) => act(async () => view.render(<PanelArrange shell={shell} layout={layout} defaults={DEFAULT} onLayout={onLayout} onDone={vi.fn()} grab={null} />))
+  const onTiles = vi.fn<(tiles: IslandTiles | null) => void>()
+  const draw = (layout: PanelLayout) => act(async () => view.render(<PanelArrange shell={shell} layout={layout} defaults={DEFAULT} onLayout={onLayout} onTiles={onTiles} onDone={vi.fn()} grab={null} />))
   const wait = (ms: number) => act(async () => { await new Promise(done => setTimeout(done, ms)) })
   const sheet = () => shell.querySelector<HTMLElement>('[role="dialog"]')
   const tab = (from: Element, shiftKey = false) => from.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true }))
@@ -470,6 +475,7 @@ describe('the Add to panel sheet (★1B)', () => {
     // Reduced motion: no slide to wait for, and jsdom has no Web Animations.
     vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
     onLayout.mockReset()
+    onTiles.mockReset()
     shelves = []
     page = document.createElement('div')
     const host = document.createElement('div')
@@ -504,8 +510,8 @@ describe('the Add to panel sheet (★1B)', () => {
     expect(sheet()!.getAttribute('aria-label')).toBe('Add to panel')
     // Its title is the first heading in it, an h2 over the two h3 shelves, as the panel's other titles are.
     // The cards' pictures are hidden copies, so their headings are not read out.
-    expect([...sheet()!.querySelectorAll('h2, h3')].filter(head => !head.closest('[aria-hidden="true"]')).map(head => [head.tagName, head.textContent])).toEqual([['H2', 'Add to panel'], ['H3', 'Top strip 2 small or 1 wide'], ['H3', 'Cards land under the chart']])
-    expect([...sheet()!.querySelectorAll('.pulse-ar-shelf')].map(head => head.textContent)).toEqual(['Top strip 2 small or 1 wide', 'Cards land under the chart'])
+    expect([...sheet()!.querySelectorAll('h2, h3')].filter(head => !head.closest('[aria-hidden="true"]')).map(head => [head.tagName, head.textContent])).toEqual([['H2', 'Add to panel'], ['H3', 'Top strip 2 small or 1 wide'], ['H3', 'Cards']])
+    expect([...sheet()!.querySelectorAll('.pulse-ar-shelf')].map(head => head.textContent)).toEqual(['Top strip 2 small or 1 wide', 'Cards'])
     expect(shelves).toHaveLength(1)
     expect(shelves[0]!.el).toBe(sheet()!.querySelector('.pulse-ar-strip'))
     expect(shelves[0]!.portal).toBe(createPortal)
@@ -531,7 +537,7 @@ describe('the Add to panel sheet (★1B)', () => {
     expect(sheet()).toBeNull()
   })
 
-  it('opens at Cards from the bar\'s Add to panel: a sketch for a card not drawn, a picture for a removed island, and Add puts it under the chart', async () => {
+  it('opens at Cards from the bar\'s Add to panel: a box for each live tile, a picture for a removed island, and Add puts it under the chart', async () => {
     const layout: PanelLayout = { order: DEFAULT.order, removed: [...EXTRAS, 'moments'] }
     await draw(layout)
     await wait(30)
@@ -541,13 +547,19 @@ describe('the Add to panel sheet (★1B)', () => {
     await wait(80)
     expect([addWidget.textContent, addWidget.getAttribute('aria-label'), addWidget.getAttribute('aria-expanded')]).toEqual(['Add to panel', 'Add to panel', 'true'])
     const cards = [...sheet()!.querySelectorAll<HTMLElement>('.pulse-ar-card')]
-    // Removed first; Will it last? only on battery power.
-    expect(cards.map(card => card.querySelector('b')!.textContent)).toEqual(['Top moments', 'Versus usual', 'Chat range', 'Rising emotes', 'Stream calendar', 'Right now', 'Stream activity', 'Top clips', 'Past streams'])
-    expect(cards[0].querySelector('.pulse-ar-prev:not(.pulse-ar-sk) .pulse-ar-copy')).not.toBeNull()
-    // A card already on the panel shows its picture too (★P1); this page draws only Stream activity of those.
-    expect(cards.filter(card => card.querySelector('.pulse-ar-copy')).map(card => [card.querySelector('b')!.textContent, card.dataset.onPanel ?? null])).toEqual([['Top moments', null], ['Stream activity', 'true']])
-    expect([...sheet()!.querySelectorAll<HTMLElement>('.pulse-ar-sk')].map(sketch => [sketch.dataset.k, sketch.children.length, sketch.getAttribute('aria-hidden')]))
-      .toEqual([['usual', 2, 'true'], ['range', 2, 'true'], ['rising', 3, 'true'], ['calendar', 28, 'true']])
+    // Only what can be added; Will it last? only on battery power.
+    expect(cards.map(card => card.querySelector('b')!.textContent)).toEqual(['Top moments', 'Versus usual', 'Chat range', 'Rising emotes', 'Stream calendar'])
+    // An island that is drawn but off the panel shows a still copy of itself; the extras' boxes go to content/islands.js.
+    expect(cards.filter(card => card.querySelector('.pulse-ar-copy')).map(card => card.querySelector('b')!.textContent)).toEqual(['Top moments'])
+    const given = onTiles.mock.lastCall![0]!
+    expect(given.portal).toBe(createPortal)
+    expect(given.boxes.map(([id, box]) => [id, box === sheet()!.querySelector(`.pulse-ar-prev[data-k="${id}"]`), box.getAttribute('aria-hidden')]))
+      .toEqual([['usual', true, 'true'], ['range', true, 'true'], ['rising', true, 'true'], ['calendar', true, 'true']])
+    // What is on the panel already is one line of names, in the panel's order.
+    expect(sheet()!.querySelector('.pulse-ar-have')!.textContent).toBe('On the panelRight now, Stream activity, Top clips, Past streams')
+    // The words that explain a card are its button's hover text, read out as its description, not lines on the tile.
+    expect(cards[1].querySelector<HTMLElement>('.pulse-ar-add')!.title).toContain("this channel's usual")
+    expect(cards[1].textContent).toBe('Versus usual')
     // Every card is as wide as the panel, so none says so.
     expect(sheet()!.querySelector('.pulse-ar-size')).toBeNull()
     expect(shadow.activeElement).toBe(sheet()!.querySelector('[aria-label="Add Top moments"]'))
@@ -561,7 +573,9 @@ describe('the Add to panel sheet (★1B)', () => {
     await act(async () => cards[0].querySelector<HTMLElement>('.pulse-ar-add')!.click())
     await wait(60)
     expect(onLayout).toHaveBeenLastCalledWith(addIsland(layout, 'moments'), undefined)
-    expect(onLayout.mock.lastCall![0].order.slice(0, 3)).toEqual(['now', 'chart', 'moments'])
+    // The sheet has closed, so the tiles stop.
+    expect(onTiles).toHaveBeenLastCalledWith(null)
+    expect(onLayout.mock.lastCall![0].order.slice(0, 4)).toEqual(['follows', 'now', 'chart', 'moments'])
     expect(shell.querySelector('.pulse-ar-live')!.textContent).toBe('Top moments added below Stream activity')
   })
 })

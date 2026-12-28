@@ -94,15 +94,15 @@ Open the gear in the Pulse panel, choose **Panel**, then use **Language** at the
 
 **Browser default** follows your browser when supported. Choose **English**, **Español**, **Português (Brasil)**, **日本語** or **繁體中文** to override it. Open panels update without refreshing Twitch. The preference uses browser extension sync storage.
 
-Translations cover the main settings, live stats, replay controls and trial. Some advanced controls, errors and release notes remain in English. StreamPulse keeps chat messages, channel names, saved notes and emote names as written.
+Translations cover the main settings, live stats, replay controls and Supporter looks. Some advanced controls, errors and release notes remain in English. StreamPulse keeps chat messages, channel names, saved notes and emote names as written.
 
 ### Try Supporter looks
 
-1. Open **Supporter** in the Twitch panel or **Account & Supporter** on the extension page. **Try the looks** lets you preview colors and wallpapers without starting the trial.
-2. Select **Start 14-day trial**, choose a look and click **Equip look**. The card shows when the trial ends.
-3. At the end of 14 days, the panel returns to its regular appearance. You can still preview looks in Settings. The chart, replays and saved moments remain available.
+1. Open **Supporter** in the Twitch panel or **Account & Supporter** on the extension page. **Try the looks** lets you preview colors and wallpapers before anything changes on Twitch.
+2. Pick a wallpaper and click **Use on Twitch**. Your panel wears it from then on.
+3. Looks are free until Supporter goes on sale. The chart, replays and saved moments stay free either way.
 
-The trial applies to this browser profile. Its start time is stored locally and survives restarts. It doesn’t require a card, bill you, renew, or grant a public chat badge. Paid checkout is unavailable.
+Free looks apply to this browser profile and survive restarts. They don’t require a card, bill you or grant a public chat badge. Paid checkout is unavailable.
 
 ### Make a Twitch clip
 

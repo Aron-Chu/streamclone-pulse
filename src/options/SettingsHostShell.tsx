@@ -5,6 +5,7 @@ import { POLICY_LINKS } from '../shared/portalLinks.ts'
 import type { PageParts } from '../ui/settingsWindow/sections.tsx'
 import { ROWS, SECTIONS, type RowId } from '../ui/settingsWindow/settingsIndex.ts'
 import { SettingsPage, type PageFrame, type PageSection, type PageSectionId } from '../ui/settingsWindow/SettingsWindow.tsx'
+import { TWITCH_SIGNIN_ENABLED } from '../shared/twitchSignIn.ts'
 import { SupporterBanner } from './SupporterCrownBanner.tsx'
 
 /**
@@ -148,7 +149,7 @@ export function SettingsHostShell({
   }
 
   const tabs: PageFrame['tabs'] = [
-    { id: 'supporter', name: ROWS.account.label },
+    { id: 'supporter', name: TWITCH_SIGNIN_ENABLED ? ROWS.account.label : 'Account & Supporter' },
     { id: 'moments', name: ROWS.moments.label },
     ...(developer ? [{ id: 'developer' as const, name: 'Developer' }] : []),
   ]

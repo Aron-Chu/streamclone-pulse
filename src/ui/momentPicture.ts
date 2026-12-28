@@ -103,10 +103,13 @@ export function useArchiveVodId(login: string | null | undefined, streamId: stri
   return ask && found && found.streamId === streamId ? found.vodId : null
 }
 
+const LIVE_VOD_RETRY_MS = [30_000, 120_000, 300_000]
+
 /**
  * The VOD Twitch is recording for a live stream, for the exact frames of its
  * moments (src/background/vodFrameInject.ts); only an archive that names this
- * stream counts.
+ * stream counts. Twitch lists it some minutes into a stream and a lookup can
+ * fail, so an empty answer is asked again until there is one.
  */
 export function useLiveVodId(login: string | null | undefined, streamId: string | null | undefined, ask: boolean): string | null {
   const frames = useMomentFrames()
@@ -114,12 +117,24 @@ export function useLiveVodId(login: string | null | undefined, streamId: string 
   useEffect(() => {
     if (!frames || !ask || !login || !streamId) return
     let live = true
-    void sendBackgroundMessage({ type: 'DISCOVER_LIVE_VOD', login, streamId }).then(response => {
-      if (!live || !('type' in response) || response.type !== 'DISCOVER_LIVE_VOD') return
-      const { vodId, streamId: archiveStream } = response.result
-      setFound({ streamId, vodId: vodId && (!archiveStream || archiveStream === streamId) ? vodId : null })
-    }, () => {})
-    return () => { live = false }
+    let timer = 0
+    let tries = 0
+    const askAgain = () => {
+      if (live) timer = window.setTimeout(lookUp, LIVE_VOD_RETRY_MS[Math.min(tries++, LIVE_VOD_RETRY_MS.length - 1)])
+    }
+    const lookUp = () => {
+      // A hidden tab shows no pictures: it waits its turn without asking.
+      if (document.hidden) return askAgain()
+      void sendBackgroundMessage({ type: 'DISCOVER_LIVE_VOD', login, streamId }).then(response => {
+        if (!live) return
+        const result = 'type' in response && response.type === 'DISCOVER_LIVE_VOD' ? response.result : null
+        const vodId = result?.vodId && (!result.streamId || result.streamId === streamId) ? result.vodId : null
+        setFound({ streamId, vodId })
+        if (!vodId) askAgain()
+      }, askAgain)
+    }
+    lookUp()
+    return () => { live = false; window.clearTimeout(timer) }
   }, [frames, ask, login, streamId])
   return ask && found && found.streamId === streamId ? found.vodId : null
 }

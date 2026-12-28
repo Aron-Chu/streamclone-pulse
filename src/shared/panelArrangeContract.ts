@@ -13,6 +13,7 @@
  * bundled into the script itself.
  */
 
+import type { IslandTiles } from './islandsContract.ts'
 import type { PanelLayout, PanelIsland } from './storage.ts'
 
 /** Packages the script takes whole from the host: package → host key. */
@@ -56,6 +57,8 @@ export interface PanelArrangeProps {
    * half: a removal saves at the press while its island still shrinks, and draws when the shrink ends.
    */
   onLayout: (layout: PanelLayout, only?: 'draw' | 'save') => void
+  /** The Add sheet's picture boxes for content/islands.js to fill while it is open; null when it closes. */
+  onTiles?: (tiles: IslandTiles | null) => void
   /** Leaves edit mode; `refocus` puts focus back on the bar's Arrange button. */
   onDone: (refocus: boolean) => void
   /** Set when a hold opened edit mode; null when the Arrange button did. */

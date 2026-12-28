@@ -88,7 +88,8 @@ export async function announceRelease(reason: string, previous?: string) {
   const pref = languagePreference((await chrome.storage.sync.get('uiLanguage')).uiLanguage)
   const lang = pref === 'auto' ? browserLanguage(chrome.i18n.getUILanguage()) : pref
   const words = [...copy[lang]]
-  if (version !== '0.3.3') words[1] = release.summary
+  // Release notes are English, so other languages keep the translated line.
+  if (lang === 'en' && version !== '0.3.3') words[1] = release.summary
   const tabs = await chrome.tabs.query({ url: 'https://*.twitch.tv/*' })
   await Promise.allSettled(tabs.map(async tab => {
     if (tab.id == null || tab.discarded || !tab.url || !/^https:\/\/(www\.)?twitch\.tv\//.test(tab.url)) return

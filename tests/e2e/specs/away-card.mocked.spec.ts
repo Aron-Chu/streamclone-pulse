@@ -121,7 +121,9 @@ test('While you were away, on the Chat tab: opens into its moments as pictures, 
   await expect(card.locator('.pulse-awaycard-face img')).toHaveAttribute('alt', 'OMEGALUL')
   await expect.poll(() => card.locator('.pulse-awaycard-face img').evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true)
   expect(await head.textContent()).not.toMatch(/OMEGALUL|catJAM/)
-  await expect(card.locator('xpath=..')).toHaveAttribute('data-away-glass', 'true')
+  // The panel's one black card look, whatever an earlier version saved for Cards.
+  await expect(card).toHaveCSS('background-color', 'rgb(13, 13, 14)')
+  await expect(card).toHaveCSS('border-top-color', 'rgb(48, 48, 50)')
   await expect(card.locator('xpath=..')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   const inset = await card.evaluate(el =>
     el.getBoundingClientRect().top - (el.getRootNode() as ShadowRoot).host.getBoundingClientRect().top)

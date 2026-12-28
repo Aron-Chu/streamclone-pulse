@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { loadMomentMinute } from '../src/background/momentMinute.ts'
 import { emptyPersonalData, prunePersonalData, recordWatched, type PersonalData } from '../src/background/myMomentsStore.ts'
+import { rememberMomentArrival, takeMomentArrival } from '../src/shared/momentArrival.ts'
+import { rememberVodAnalyticsBridge } from '../src/shared/vodAnalyticsBridge.ts'
 import { changeYourStreamers, getYourStreamers } from '../src/shared/yourStreamers.ts'
 
 /**
@@ -45,6 +47,35 @@ describe('stated limits', () => {
     expect(list[0]).toBe('fixture2')
     expect(list.at(-1)).toBe('fixture51')
     both('Your streamers keeps up to 50 channels. Adding another replaces the oldest.')
+  })
+})
+
+describe('what a Twitch tab leaves in storage.local', () => {
+  const tab = () => {
+    const local: Record<string, unknown> = {}
+    // A content script cannot use storage.session, so the note falls through to storage.local.
+    vi.stubGlobal('chrome', { storage: {
+      session: { set: async () => { throw new Error('Access to storage is not allowed from this context.') } },
+      local: { get: async (key: string) => ({ [key]: local[key] }), set: async (value: object) => { Object.assign(local, value) }, remove: async (key: string) => { delete local[key] } },
+    } })
+    return local
+  }
+
+  it('the last past stream opened: one record, replaced by the next', async () => {
+    const local = tab()
+    await rememberVodAnalyticsBridge({ vodId: '111', login: 'first', streamId: '9001' })
+    await rememberVodAnalyticsBridge({ vodId: '222', login: 'second', streamId: '9002' })
+    expect(Object.values(local)).toEqual([{ vodId: '222', login: 'second', streamId: '9002', savedAtMs: expect.any(Number) }])
+    expect(privacy).toContain('the last past stream you opened (channel, stream ID, video ID and when), used for 15 minutes and kept until you open another')
+  })
+
+  it('the last moment jumped to: an old one goes when any past stream opens', async () => {
+    const local = tab()
+    await rememberMomentArrival({ vodId: '111', login: 'first', streamId: '9001', offsetSeconds: 60, title: 'A moment', source: 'panel' })
+    expect(Object.values(local)).toEqual([expect.objectContaining({ vodId: '111', login: 'first', streamId: '9001', offsetSeconds: 60, title: 'A moment' })])
+    await takeMomentArrival('222', Date.now() + 2 * 60_000 + 1000)
+    expect(local).toEqual({})
+    expect(privacy).toContain('used for 2 minutes and removed the next time you open a past stream')
   })
 })
 

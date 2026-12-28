@@ -1,8 +1,8 @@
 # StreamPulse extension — Release policy
 
-**0.3.3 is an unpublished extension candidate.** It adds the wallpaper refresh
-and update notice to 0.3.2. The packaging date must match the UTC
-tag date. Confirm each dashboard version and verify the live changelog before
+**0.3.4 is an unpublished extension candidate.** It adds the near-black panel, chat frames,
+one Chat settings page and the history privacy fixes to 0.3.3. Its release notes have no date yet,
+and store packaging stays refused until they do. The date must match the UTC tag date. Confirm each dashboard version and verify the live changelog before
 submission. Only use attested packages for distribution.
 
 November 16 source candidate: **0.2.8**, a Firefox desktop-only correction

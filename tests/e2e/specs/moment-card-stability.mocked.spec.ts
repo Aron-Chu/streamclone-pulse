@@ -440,6 +440,10 @@ test('live: ranked picks show in the Top Moments card, chart minutes keep the ch
   await extension.page.mouse.click(plot.x + plot.width * 0.5, plot.y + plot.height * 0.5)
   await expect(chartCard).toHaveAttribute('data-chart-inspector-kind', 'minute')
   await expect(card).toHaveCount(0)
+  // A retiring row card must already take no space when the new chart
+  // card is interactive. Waiting for its animation would miss a fast press.
+  expect(await root.locator('.pulse-moment-slot-exit').evaluateAll(slots =>
+    slots.some(slot => slot.getBoundingClientRect().height > 1))).toBe(false)
   await expect(row).toHaveAttribute('aria-pressed', 'false')
   await expect.poll(() => chartCard.evaluate(el => el.getAnimations().every(animation => animation.playState === 'finished'))).toBe(true)
 
