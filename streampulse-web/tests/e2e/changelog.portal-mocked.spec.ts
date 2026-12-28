@@ -35,6 +35,8 @@ async function openChangelog(page: Page) {
   })
   await page.goto('/changelog')
   await expect(page.getByTestId('changelog-page')).toBeVisible()
+  // The served page is on screen first; wait until React's own copy has replaced it, so no step holds a removed node.
+  await page.waitForFunction(() => Object.keys(document.querySelector('[data-testid="changelog-page"]') ?? {}).some((key) => key.startsWith('__react')))
 }
 
 test('says what is still true once, then the latest release first', async ({ page }) => {
