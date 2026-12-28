@@ -269,25 +269,6 @@ export default function Landing() {
   const mainRef = useRef<HTMLElement | null>(null)
   const heroButtons = useHeroButtonsInView(mainRef)
 
-  // A hash in the entry URL cannot scroll on its own: the browser looks for the
-  // target while React is still rendering, finds nothing, and gives up. Without
-  // this, a shared or reloaded /#demo link lands at the top of the page.
-  useEffect(() => {
-    let id = ''
-    // A malformed fragment (/#%, /#100%) has no target; skip the jump rather than crash.
-    try { id = decodeURIComponent(window.location.hash.slice(1)) } catch { return }
-    if (!id) return
-    let cancelled = false
-    const jump = () => {
-      if (!cancelled) document.getElementById(id)?.scrollIntoView()
-    }
-    // Land immediately (this also works in a background tab, where rAF is
-    // parked), then correct once webfonts have resized the hero above us.
-    jump()
-    void document.fonts?.ready.then(jump)
-    return () => { cancelled = true }
-  }, [])
-
   useEffect(() => {
     const root = mainRef.current
     if (!root) return
