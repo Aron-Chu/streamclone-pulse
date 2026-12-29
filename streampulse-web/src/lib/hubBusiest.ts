@@ -92,6 +92,8 @@ export interface HubBusiestRow {
 }
 
 export interface HubBusiestSet {
+  /** Kick sends averages over measured, closed minutes without a stream screener. */
+  kickAverage?: boolean
   rows: HubBusiestRow[]
   /** The 5-minute window the rows share (unix ms), or NaN with no rows. */
   windowStart: number
@@ -153,9 +155,22 @@ export function rankBusiest(live: readonly HubLiveChannel[], n = HUB_BUSIEST_COU
   return { rows, windowStart, windowEnd, eligible: ok.length, synced, noWindow: synced - ok.length, otherWindow: ok.length - shared.length }
 }
 
+// A missing stream screener is expected on the Kick wire. Never treat a partial
+// count as a complete window or let it qualify a Twitch channel for ranking.
+function hasKickAverage(c: HubLiveChannel): boolean {
+  return c.platform === 'kick' && finite(c.chatPerMin) && c.chatPerMin > 0 &&
+    (c.coverageState === 'synced' || (c.coverageState === 'partial_tracking' && c.partlyCounted === true))
+}
+
+export function rankKickBusiest(kick: readonly HubLiveChannel[]): HubBusiestSet {
+  return kick.some(hasFullChatWindow)
+    ? rankBusiest(kick)
+    : rankBusiestOnAverage(kick, HUB_BUSIEST_COUNT, true)
+}
+
 /** Busiest now on each synced row's recent average (up to 35 min): no shared window, same ties (candidate, 10-30). */
-function rankBusiestOnAverage(live: readonly HubLiveChannel[], n: number): HubBusiestSet {
-  const ok = live.filter(hasChatAverage)
+function rankBusiestOnAverage(live: readonly HubLiveChannel[], n: number, kickAverage = false): HubBusiestSet {
+  const ok = live.filter(kickAverage ? hasKickAverage : hasChatAverage)
   const synced = live.filter((c) => c.coverageState === 'synced').length
   const rows = ok
     .slice()
@@ -175,5 +190,10 @@ function rankBusiestOnAverage(live: readonly HubLiveChannel[], n: number): HubBu
       ...rowPlatform(c),
       basis: 'avg_35',
     }))
-  return { rows, windowStart: NaN, windowEnd: NaN, eligible: ok.length, synced, noWindow: synced - ok.length, otherWindow: 0, basis: 'avg_35' }
+  const syncedWithRate = kickAverage ? ok.filter((c) => c.coverageState === 'synced').length : ok.length
+  return {
+    rows, windowStart: NaN, windowEnd: NaN, eligible: ok.length, synced,
+    noWindow: synced - syncedWithRate, otherWindow: 0, basis: 'avg_35',
+    ...(kickAverage ? { kickAverage } : {}),
+  }
 }

@@ -16,6 +16,7 @@ import type { HubLiveChannel } from '../../../../lib/publicHub'
 import { twitchProfileImageRendition } from '../../../../lib/twitchProfileImage'
 import { ResilientImage } from '../../ResilientImage'
 import { HubToggletip } from '../d3/HubToggletip'
+import { rankKickBusiest } from '../../../../lib/hubBusiest'
 import { HubV5Icon } from './HubV5Icon'
 import { HUB_BUSIEST_COUNT, HUB_CHAT_COUNTS_DOWN, HUB_COUNTS_DOWN_AVG, HUB_COUNTS_DOWN_REST, busiestAria, busiestCue, busiestTip, formatHubInt, hubAvatarTone, hubChatBasis, hubClock, hubCountsPartial, hubSavedClock, hubMonogram, rankBusiest, screenerDown, screenerFailedCount, type HubBusiestRow, type HubBusiestSet } from './hubV5Model'
 import type { HubPlatform } from './useHubPlatform'
@@ -155,6 +156,7 @@ export function BusiestTile({ row, total, tab, nowMs, mark }: { row: HubBusiestR
 
 /** A strip's cue as the section's header draws it: the recent average, else Live or Not updated since; none without a window. */
 function busiestCueOf(set: HubBusiestSet, nowMs: number): { key: string; cue: 'live' | 'stale'; text: string } | null {
+  if (set.kickAverage) return { key: 'kick-average', cue: 'stale', text: 'Recent average' }
   if (set.basis === 'avg_35') return { key: 'avg', cue: 'stale', text: '5-min counts unavailable' }
   if (!Number.isFinite(set.windowEnd)) return null
   return busiestCue(set, nowMs) === 'live'
@@ -236,7 +238,7 @@ function BusiestPlatformRow({ which, set, head, pool, nowMs, none }: { which: ke
  */
 export function HubV5Busiest({ live, kick, poolSize = 0, kickPoolSize = 0, platform = 'all', nowMs, loading = false, unavailable = false, windowKey, countsDown = false }: { live: readonly HubLiveChannel[]; kick?: readonly HubLiveChannel[]; poolSize?: number; kickPoolSize?: number; platform?: HubPlatform; nowMs: number; loading?: boolean; unavailable?: boolean; windowKey?: string; countsDown?: boolean }) {
   const twitchSet = useMemo(() => rankBusiest(live, HUB_BUSIEST_COUNT, hubChatBasis(live, windowKey)), [live, windowKey])
-  const kickSet = useMemo(() => (kick?.length ? rankBusiest(kick, HUB_BUSIEST_COUNT, hubChatBasis(kick, windowKey)) : null), [kick, windowKey])
+  const kickSet = useMemo(() => (kick?.length ? rankKickBusiest(kick) : null), [kick])
   const split = kickSet != null
   const showTwitch = !split || platform !== 'kick'
   const showKick = split && platform !== 'twitch'
@@ -272,8 +274,10 @@ export function HubV5Busiest({ live, kick, poolSize = 0, kickPoolSize = 0, platf
       <div className="hv5-bzv-in">
         <header className="hv5-bzv-rh">
           <h2 id={H_ID}>Busiest now</h2>
-          {hasWindow || avg ? <HubToggletip tip={<span className="hv5-pre">{busiestTip(set, cue)}</span>} label="About Busiest now" /> : null}
-          {avg ? (
+          {hasWindow || avg ? <HubToggletip tip={<span className="hv5-pre">{set.kickAverage
+            ? 'Kick channels ranked by average chat messages per minute over the last 35 closed minutes. Only minutes with data count. Partly counted channels may be missing messages.'
+            : busiestTip(set, cue)}</span>} label="About Busiest now" /> : null}
+          {set.kickAverage ? null : avg ? (
             <span className="hv5-bzv-cue" data-cue="stale">
               <i aria-hidden="true" />
               5-min counts unavailable
@@ -317,7 +321,7 @@ export function HubV5Busiest({ live, kick, poolSize = 0, kickPoolSize = 0, platf
         {split ? (
           <>
             {showTwitch ? <BusiestPlatformRow which="twitch" set={twitchSet} head={head} pool={poolSize} nowMs={nowMs} none={twitchNone} /> : null}
-            {showKick && kickSet ? <BusiestPlatformRow which="kick" set={kickSet} head={head} pool={kickPoolSize} nowMs={nowMs} none="No Kick channel has a full 5-minute window right now." /> : null}
+            {showKick && kickSet ? <BusiestPlatformRow which="kick" set={kickSet} head={head} pool={kickPoolSize} nowMs={nowMs} none="No recent Kick chat counts available." /> : null}
           </>
         ) : N ? (
           // keyed, so the tiles' frame is a new element and not the placeholder moved up 4 px (a layout shift)

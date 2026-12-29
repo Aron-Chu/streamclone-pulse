@@ -111,6 +111,40 @@ const busiest = (props: Partial<Parameters<typeof HubV5Busiest>[0]> = {}) =>
   render(<MemoryRouter><HubV5Busiest live={TWITCH} nowMs={END + MIN} poolSize={1000} {...props} /></MemoryRouter>)
 
 describe('Busiest now with Kick rows', () => {
+  it('ranks the six-field Kick response by recent average and keeps the Twitch window separate', () => {
+    const wire = Array.from({ length: 9 }, (_, i) => ({
+      login: 'fixture' + i, platform: 'kick', chatPerMin: i + 1, emotesPerMin: 1,
+      ...(i === 0 ? { coverageState: 'synced' } : { coverageState: 'partial_tracking', partlyCounted: true }),
+    }))
+    const hub = normalizePublicHub(hubInput([...TWITCH, ...wire]))
+    const { container } = busiest({ live: hub.liveChannels, kick: hub.kickLiveChannels })
+    const strip = container.querySelector('[data-platform="kick"]')!
+    const tiles = strip.querySelectorAll('[data-login]')
+    expect(tiles).toHaveLength(9)
+    expect(tiles[0].getAttribute('data-login')).toBe('fixture8')
+    expect(strip.querySelectorAll('.hv5-bzt-tag')).toHaveLength(8)
+    expect(strip.textContent).toMatch(/recent average/i)
+    expect(tiles[0].querySelector('.hv5-vh')?.textContent).toContain('recent average, partly counted')
+    expect(strip.querySelector('a')).toBeNull()
+    expect(container.querySelectorAll('[data-platform="twitch"] [data-login]')).toHaveLength(2)
+    expect(container.querySelector('.hv5-bzv-meta')?.textContent).toContain('last 5 min')
+  })
+
+  it('never upgrades incomplete evidence, invalid rates or unknown coverage to measured chat', () => {
+    const kick = normalizePublicHub(hubInput([
+      { login: 'partial', platform: 'kick', chatPerMin: 3, coverageState: 'partial_tracking', partlyCounted: true },
+      { login: 'missing', platform: 'kick', chatPerMin: 7, coverageState: 'partial_tracking' },
+      { login: 'unknown', platform: 'kick', chatPerMin: 9, coverageState: 'unknown' },
+      { login: 'bad', platform: 'kick', chatPerMin: '7', coverageState: 'synced' },
+      { login: 'zero', platform: 'kick', chatPerMin: 0, coverageState: 'synced' },
+    ])).kickLiveChannels
+    const { container } = busiest({ kick, platform: 'kick' })
+    expect([...container.querySelectorAll('[data-login]')].map((tile) => tile.getAttribute('data-login'))).toEqual(['partial'])
+    expect(container.querySelector('.hv5-bzv-meta')?.textContent).toContain('recent average')
+    expect(container.textContent).not.toMatch(/last 5 min|5-min counts unavailable|Live/)
+  })
+
+
   it('is today\'s one strip with no Kick row: its ids, no chips, no tag', () => {
     const { container } = busiest()
     expect(container.querySelector('#hv5-busy-track')).not.toBeNull()
