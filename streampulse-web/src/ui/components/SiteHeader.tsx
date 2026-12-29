@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useLocation } from 'react-router-dom'
-import { ChromeGlyph } from './ChromeGlyph'
+import { Menu, X } from 'lucide-react'
 import { BrandMark } from './BrandMark'
 import { DiscordMark } from './DiscordMark'
 import { InstallCta } from './InstallCta'
@@ -9,7 +9,6 @@ import { AccountEntrySlot, MenuAccountSlot } from './AccountEntrySlot'
 import { accountHeaderEnabled } from '../../lib/accountHeaderFlag'
 import { discordInviteUrl } from '../../lib/discord'
 import { capturePublicCta } from '../../lib/productAnalytics'
-import { EMOTES_PATH } from '../../lib/emotesPageFlag'
 import { SITE_FOOTER_ITEMS, SITE_NAV_ITEMS, type SiteNavItem } from '../../lib/siteNav'
 import { navLabel, useSiteChrome } from '../../lib/siteChrome'
 import { hubLinkState } from '../../lib/siteLocales'
@@ -29,17 +28,15 @@ export interface SiteHeaderProps {
 }
 
 /**
- * Lit for the page you are on: Hub on the Hub and on every channel page under it, Emotes on its page, Moments on
+ * Lit for the page you are on: Hub on the Hub and on every channel page under it, Moments on
  * Moments and a moment's page, Help on the help pages. "page" for the page itself, "true" for a
  * page inside that section.
  */
-export function siteNavCurrent(item: SiteNavItem, pathname: string, items: readonly SiteNavItem[] = SITE_NAV_ITEMS): 'page' | 'true' | undefined {
+export function siteNavCurrent(item: SiteNavItem, pathname: string): 'page' | 'true' | undefined {
   const path = pathname.replace(/\/+$/, '') || '/'
   if (path === item.to) return 'page'
   if (item.to === '/analytics') {
-    // The Emotes page is under /analytics too: where the bar lists it, it is lit there, not Hub.
-    const emotes = items.some((other) => other.to === EMOTES_PATH) && (path === EMOTES_PATH || path.startsWith(`${EMOTES_PATH}/`))
-    return path.startsWith('/analytics/') && !path.startsWith('/analytics/moments') && !emotes ? 'true' : undefined
+    return path.startsWith('/analytics/') && !path.startsWith('/analytics/moments') ? 'true' : undefined
   }
   return path.startsWith(`${item.to}/`) ? 'true' : undefined
 }
@@ -208,7 +205,7 @@ function SiteMenu({ discord, pathname }: { discord: string | null; pathname: str
         aria-controls={open ? panelId : undefined}
         onClick={() => setOpen((value) => !value)}
       >
-        <ChromeGlyph name="Menu" size={18} />
+        <Menu size={18} aria-hidden="true" />
         <span className="site-header__menu-label">{chrome.menu}</span>
       </button>
       {open
@@ -219,7 +216,7 @@ function SiteMenu({ discord, pathname }: { discord: string | null; pathname: str
                 <div className="site-menu__head">
                   <p id={titleId} className="site-menu__title">StreamPulse</p>
                   <button type="button" className="site-menu__close" aria-label={chrome.closeMenu} onClick={closeBack}>
-                    <ChromeGlyph name="X" size={18} />
+                    <X size={18} aria-hidden="true" />
                     <span>{chrome.close}</span>
                   </button>
                 </div>

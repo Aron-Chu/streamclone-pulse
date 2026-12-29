@@ -161,6 +161,18 @@ describe('hub bucket card model: synthetic buckets', () => {
     expect(model.topEmotes).toEqual([])
   })
 
+  it('combines the same image under both 7TV spellings', () => {
+    const e = { name: 'om', imageUrl: 'https://cdn.7tv.app/emote/a/4x.webp' }
+    const model = buildHubBucketCardModel({
+      points: [point(NOON, { topEmotes: [
+        { ...e, provider: 'seventv', count: 30 },
+        { ...e, provider: '7tv', count: 18 },
+      ] })],
+      bucketMinutes: 6, t: NOON, format: PHX,
+    })!
+    expect(model.topEmotes.map(row => row.count)).toEqual([48])
+  })
+
   it('never merges two emotes that share a name but not an image', () => {
     const model = buildHubBucketCardModel({
       points: [point(NOON, {

@@ -7,6 +7,8 @@ export type ButtonVariant =
   | 'secondary'
   | 'outline'
   | 'ghost'
+  | 'destructive'
+  | 'brand'
 export type ButtonSize = 'default' | 'sm' | 'lg' | 'icon'
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {

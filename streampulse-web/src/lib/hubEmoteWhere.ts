@@ -1,4 +1,3 @@
-import { providerKey } from './hubProviderKey'
 /**
  * Where an emote is used (G1, emote lock board, 7 Dec): its top 3 games and top 3
  * chat languages over the hub's window, and the chat language that uses it most
@@ -81,6 +80,12 @@ export function normalizeHubEmoteWhere(input: unknown): PublicHubEmoteWhere {
     coveredThrough: text(raw.coveredThrough) || undefined,
     emotes,
   }
+}
+
+/** 7TV is "7tv" in some emote keys and "seventv" in others. */
+const providerKey = (p: string | undefined) => {
+  const v = (p ?? '').trim().toLowerCase()
+  return v === '7tv' ? 'seventv' : v
 }
 
 /** The answer's row for one emote: the same name on the same provider. */

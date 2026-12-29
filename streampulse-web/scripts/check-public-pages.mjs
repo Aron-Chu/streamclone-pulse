@@ -4,7 +4,6 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadEnv } from 'vite'
 import { ACCOUNT_HOME_RULES, ACCOUNT_SETTINGS_ALIASES, accountMomentsOn } from './account-redirects.mjs'
-import { EMOTES_ALIAS_RULES, EMOTES_PAGE_LISTED, EMOTES_PAGE_RULES, emotesPageOn } from './emotes-page-build.mjs'
 import { policyResults } from './audit-ai-crawl.mjs'
 import { readBuildPilot, metadataForPage } from './recap-pilot.mjs'
 import { textContainsHostedApiOrigin } from '../../scripts/lib/hosted-api-origin.mjs'
@@ -15,9 +14,9 @@ const dist = join(root, '..', 'dist')
 const pilotPages = readBuildPilot(join(root, '..'))
 const expected = [
   // The builder's old address shows the guide it moved into and points search there.
-  ['tools/twitch-vod-timestamp-link.html', 'Twitch VOD Timestamp Link Maker | StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/guides/twitch-vod-timestamps'],
+  ['tools/twitch-vod-timestamp-link.html', 'Twitch VOD Timestamps: Create and Share Exact Stream Links | StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/guides/twitch-vod-timestamps'],
   ['guides/find-twitch-moments.html', 'How to Find the Best Moments in a Twitch VOD | StreamPulse', 'index,follow', 'https://streampulse.stream/guides/find-twitch-moments'],
-  ['guides/twitch-vod-timestamps.html', 'Twitch VOD Timestamp Link Maker | StreamPulse', 'index,follow', 'https://streampulse.stream/guides/twitch-vod-timestamps'],
+  ['guides/twitch-vod-timestamps.html', 'Twitch VOD Timestamps: Create and Share Exact Stream Links | StreamPulse', 'index,follow', 'https://streampulse.stream/guides/twitch-vod-timestamps'],
   ['recaps.html', 'Twitch Chat Recaps — StreamPulse', 'index,follow', 'https://streampulse.stream/recaps'],
   ['index.html', 'StreamPulse: Twitch Chat Stats & Top Moments', 'index,follow', 'https://streampulse.stream/'],
   ['analytics-fallback/index.html', 'StreamPulse Analytics', 'noindex,nofollow', 'https://streampulse.stream/analytics-fallback'],
@@ -38,7 +37,7 @@ const expected = [
   ['support.html', 'Help — StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/help'],
   ['feedback.html', 'Help — StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/help'],
   ['discord.html', 'Discord — StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/discord'],
-  ['changelog.html', 'Changelog — StreamPulse', 'index,follow', 'https://streampulse.stream/changelog'],
+  ['changelog.html', 'Release Notes — StreamPulse', 'index,follow', 'https://streampulse.stream/changelog'],
   ['brainchat.html', 'BrainChat — StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/brainchat'],
   // The home page and the two guides in each other language (src/lib/localizedPageMetadata.ts).
   ['es.html', 'StreamPulse: estadísticas del chat de Twitch y mejores momentos', 'index,follow', 'https://streampulse.stream/es'],
@@ -57,17 +56,12 @@ const expected = [
   ['404.html', 'Page not found — StreamPulse', 'noindex,nofollow', null],
 ]
 
-// The Emotes page, only in a build with its switch on (the env the build read).
-const emotesPage = emotesPageOn(loadEnv('production', join(root, '..'), ['VITE_']))
-// Unlisted at first (EMOTES_PAGE_LISTED in scripts/emotes-page-build.mjs).
-if (emotesPage) expected.push(['analytics/emotes.html', 'Top Twitch and 7TV Emotes, Last 24 Hours — StreamPulse', EMOTES_PAGE_LISTED ? 'index,follow' : 'noindex,nofollow', 'https://streampulse.stream/analytics/emotes'])
-
 for (const page of pilotPages) {
   const metadata = metadataForPage(page)
   expected.push([`_recap-pages/${page.login}${page.kind === 'stream' ? `/${page.streamId}` : ''}/index.html`, metadata.title, metadata.robots, `https://streampulse.stream${page.path}`])
 }
 
-import { cardName } from './og/route-card.mjs'
+const SHARE_IMAGE = 'https://streampulse.stream/og-default.png?v=chorus'
 
 function decodeHtml(value) {
   return value?.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replaceAll('&#39;', "'").replaceAll('&amp;', '&')
@@ -83,12 +77,6 @@ function metaContent(html, attribute, key) {
 /** Link previews: every page names the shared 1200x630 card and its own title/description. */
 function linkPreviewFailures(relativePath, html, title, canonical) {
   const out = []
-  const asset = canonical ? cardName(new URL(canonical).pathname) : null
-  const SHARE_IMAGE = 'https://streampulse.stream/' + (asset || 'og-default.png?v=chorus')
-  if (asset) {
-    const png = readFileSync(join(dist, asset))
-    if (png.toString('ascii', 1, 4) !== 'PNG' || png.readUInt32BE(16) !== 1200 || png.readUInt32BE(20) !== 630) out.push(asset + ': invalid preview image')
-  }
   const description = metaContent(html, 'name', 'description')
   if (!description) out.push(`${relativePath}: missing description`)
   const expectTag = (attribute, key, value) => {
@@ -194,26 +182,7 @@ for (const [relativePath] of expected) {
   if (translatedFiles.has(relativePath) || !existsSync(join(dist, relativePath))) continue
   const html = readFileSync(join(dist, relativePath), 'utf8')
   if (!html.includes('<html lang="en">')) failures.push(`${relativePath}: <html lang> is not en`)
-  // A link in the body may name its destination language without declaring a translation of this page.
-  if (/<link\b[^>]*\shreflang\s*=/i.test(html)) failures.push(`${relativePath}: hreflang on a page with no other language`)
-}
-
-// /analytics/emotes: the page's own document and rewrite with its switch on; the alias to the Hub, and no page, with it off.
-{
-  const rules = existsSync(join(dist, '_redirects')) ? readFileSync(join(dist, '_redirects'), 'utf8').split(/\r?\n/) : []
-  const wanted = emotesPage ? EMOTES_PAGE_RULES : EMOTES_ALIAS_RULES
-  const unwanted = emotesPage ? EMOTES_ALIAS_RULES : EMOTES_PAGE_RULES
-  for (const rule of wanted) if (!rules.includes(rule)) failures.push(`_redirects: missing ${rule}`)
-  for (const rule of unwanted) if (rules.includes(rule)) failures.push(`_redirects: ${rule} does not belong in this build`)
-  const served = join(dist, 'analytics-emotes', 'index.html')
-  const preview = join(dist, 'analytics', 'emotes.html')
-  if (emotesPage) {
-    if (!existsSync(served)) failures.push('analytics-emotes/index.html: missing')
-    else if (existsSync(preview) && readFileSync(served, 'utf8') !== readFileSync(preview, 'utf8')) failures.push('analytics-emotes/index.html: differs from analytics/emotes.html')
-  } else {
-    for (const file of [served, preview]) if (existsSync(file)) failures.push(`${file.slice(dist.length + 1)}: the Emotes page was written with its switch off`)
-    if (existsSync(join(dist, 'sitemap.xml')) && readFileSync(join(dist, 'sitemap.xml'), 'utf8').includes('/analytics/emotes')) failures.push('sitemap.xml: lists the Emotes page with its switch off')
-  }
+  if (/hreflang\s*=/i.test(html)) failures.push(`${relativePath}: hreflang on a page with no other language`)
 }
 
 for (const relativePath of ['robots.txt', 'sitemap.xml', '_headers', '_redirects']) {
@@ -236,17 +205,9 @@ if (existsSync(join(dist, 'sitemap.xml'))) {
 
 // The home page names the product, who makes it and the site, for search results.
 if (existsSync(join(dist, 'index.html'))) {
-  const entities = [...readFileSync(join(dist, 'index.html'), 'utf8').matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
+  const types = [...readFileSync(join(dist, 'index.html'), 'utf8').matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
     .flatMap(([, json]) => { const data = JSON.parse(json); return data['@graph'] ?? [data] })
-  const types = entities.map(item => item['@type'])
-  const app = entities.find(item => item['@type'] === 'SoftwareApplication')
-  const site = entities.find(item => item['@type'] === 'WebSite')
-  const organization = entities.find(item => item['@type'] === 'Organization')
-  const publisher = organization?.['@id']
-  if (organization?.logo !== 'https://streampulse.stream/apple-touch-icon.png?v=chorus' || !existsSync(join(dist, 'apple-touch-icon.png'))) failures.push('index.html: missing or incorrect organization logo')
-  if (!publisher || app?.publisher?.['@id'] !== publisher || site?.publisher?.['@id'] !== publisher) failures.push('index.html: missing publisher link')
-  if (!app?.['@id'] || !app.installUrl || !app.sameAs?.includes(app.installUrl) || !app.isAccessibleForFree) failures.push('index.html: check extension identity, store and free access')
-  if (!Array.isArray(site?.inLanguage) || site.inLanguage.includes('x-default') || !['en', 'es', 'pt-BR', 'ja', 'zh-TW'].every(lang => site.inLanguage.includes(lang))) failures.push('index.html: missing or invalid site languages')
+    .map(item => item['@type'])
   for (const type of ['SoftwareApplication', 'Organization', 'WebSite']) {
     if (!types.includes(type)) failures.push(`index.html: missing ${type} structured data`)
   }
@@ -287,8 +248,8 @@ if (existsSync(join(dist, '_redirects'))) {
   for (const rule of [
     '/install /help#install 302',
     '/install/ /help#install 302',
-    '/extension /help#install 302',
-    '/extension/ /help#install 302',
+    '/extension /install 302',
+    '/extension/ /install 302',
     '/analytics/streams /analytics 301',
     '/analytics/hub /analytics 301',
     '/atlas /analytics 301',

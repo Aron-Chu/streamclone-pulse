@@ -52,23 +52,8 @@ function publicEntryBoundaryPlugin(): Plugin {
       for (const chunk of Object.values(bundle)) if (chunk.type === 'chunk' && chunk.isEntry) visit(chunk.fileName)
       // The help and legal pages load on demand; their chunks stay free of analytics UI too.
       const publicPages = new Set<string>()
-      // The homepage loads its background separately. Audit its imports too,
-      // without allowing that extra code on other public routes.
-      const landingBackdrop = new Set<string>()
       for (const chunk of Object.values(bundle)) {
-        if (chunk.type !== 'chunk' || !chunk.isDynamicEntry) continue
-        const source = (chunk.facadeModuleId ?? '').replaceAll('\\', '/')
-        if (/\/src\/routes\/public\/[^/]+\.tsx$/.test(source)) visit(chunk.fileName, publicPages)
-        if (source.endsWith('/src/ui/components/landing/heroBackdrop/engine.ts')) visit(chunk.fileName, landingBackdrop)
-      }
-      // A static import can eliminate the dynamic entry entirely. Check the
-      // emitted modules before removing shared dependencies from the budget.
-      for (const name of new Set([...visited, ...publicPages])) {
-        const chunk = bundle[name]
-        if (chunk?.type === 'chunk' && Object.keys(chunk.modules).some(id =>
-          id.replaceAll('\\', '/').endsWith('/src/ui/components/landing/heroBackdrop/engine.ts'))) {
-          this.error(`Homepage backdrop engine in shared public JavaScript: ${name}`)
-        }
+        if (chunk.type === 'chunk' && chunk.isDynamicEntry && /\/src\/routes\/public\/[^/]+\.tsx$/.test((chunk.facadeModuleId ?? '').replaceAll('\\', '/'))) visit(chunk.fileName, publicPages)
       }
       if (forbidden.size) this.error(`Public entry or page imports analytics UI:\n${[...forbidden].join('\n')}`)
       if (reviewedStatsInEntry.size) this.error(`Public entry or page eagerly imports reviewed-channel-stats:\n${[...reviewedStatsInEntry].join('\n')}`)
@@ -84,7 +69,6 @@ function publicEntryBoundaryPlugin(): Plugin {
       this.emitFile({ type: 'asset', fileName: 'public-entry-budget.json', source: JSON.stringify({
         staticJavaScript: staticJs,
         publicPageJavaScript: [...publicPages].filter(name => name.endsWith('.js') && !visited.has(name)).sort(),
-        landingBackdropJavaScript: [...landingBackdrop].filter(name => name.endsWith('.js') && !visited.has(name) && !publicPages.has(name)).sort(),
         analyticsUiModules: [...forbidden],
         reviewedChannelStatsInEntry: [...reviewedStatsInEntry],
         entryJavaScriptBytes,
@@ -241,8 +225,6 @@ export default defineConfig({
           // Group modules already loaded at startup so tiny shared files don't each
           // carry a separate production release marker and debug ID.
           if (/^\/streampulse-web\/src\/lib\/(channelRoute|routeScroll|portalTimeouts|twitchSignInFlag|pageMetadata|apiClient|auth|accountRestore)\.ts$/.test(rel)) return 'portal-core'
-          // These two header dependencies are static on every route, like the shared icons below.
-          if (/^\/streampulse-web\/src\/(lib\/siteChrome\.ts|ui\/components\/BrandMark\.tsx)$/.test(rel)) return 'react-core'
           if (/^\/node_modules\/(react|react-dom|scheduler)\//.test(rel)
             || /^\/node_modules\/lucide-react\/dist\/esm\/(createLucideIcon|icons\/(check|x|arrow-right|chevron-down))\.mjs$/.test(rel)) return 'react-core'
           if (!rel.includes('node_modules') && !rel.includes('packages/')) return

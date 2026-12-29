@@ -370,13 +370,23 @@
 }
 
 .sc-analytics-console .sc-loading-skeleton {
-  --sc-loading-fill: linear-gradient(
+  background: linear-gradient(
     90deg,
     rgba(24, 24, 27, 0.95) 0%,
     rgba(78, 205, 196, 0.12) 50%,
     rgba(24, 24, 27, 0.95) 100%
   );
-  --sc-loading-timing: 2s ease-in-out;
+  background-size: 200% 100%;
+  animation: sc-console-shimmer 2s ease-in-out infinite;
+}
+
+@keyframes sc-console-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
