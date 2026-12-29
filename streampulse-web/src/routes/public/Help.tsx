@@ -159,8 +159,9 @@ export default function Help() {
             </p>
             <p>
               My Moments asks us for chat numbers around the moments it lists, even when you're signed out or sync is
-              off. To stop sending new watches, turn off history sync in My Moments. Up to 50 watches already on their
-              way can still be sent.
+              off. To stop sending new watches, turn off history sync on the extension's settings page, under Privacy
+              &amp; data. A batch of up to 50 watches already on its way can still arrive. Your other browsers stop the
+              next time they check.
             </p>
             <p>
               The Chrome Web Store version asks for two sites: Twitch and the StreamPulse API. The{' '}

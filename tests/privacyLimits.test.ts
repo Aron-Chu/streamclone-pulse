@@ -2,7 +2,10 @@ import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { loadMomentMinute } from '../src/background/momentMinute.ts'
 import { emptyPersonalData, prunePersonalData, recordWatched, type PersonalData } from '../src/background/myMomentsStore.ts'
+import { rememberMomentArrival, takeMomentArrival } from '../src/shared/momentArrival.ts'
+import { rememberVodAnalyticsBridge } from '../src/shared/vodAnalyticsBridge.ts'
 import { changeYourStreamers, getYourStreamers } from '../src/shared/yourStreamers.ts'
+import { SECTIONS } from '../src/ui/settingsWindow/settingsIndex.ts'
 
 /**
  * The limits and lookups the Privacy page and the proposed store copy state, run through the code that sets
@@ -45,6 +48,55 @@ describe('stated limits', () => {
     expect(list[0]).toBe('fixture2')
     expect(list.at(-1)).toBe('fixture51')
     both('Your streamers keeps up to 50 channels. Adding another replaces the oldest.')
+  })
+})
+
+describe('what a Twitch tab leaves in storage.local', () => {
+  const tab = () => {
+    const local: Record<string, unknown> = {}
+    // A content script cannot use storage.session, so the note falls through to storage.local.
+    vi.stubGlobal('chrome', { storage: {
+      session: { set: async () => { throw new Error('Access to storage is not allowed from this context.') } },
+      local: { get: async (key: string) => ({ [key]: local[key] }), set: async (value: object) => { Object.assign(local, value) }, remove: async (key: string) => { delete local[key] } },
+    } })
+    return local
+  }
+
+  it('the last past stream opened: one record, replaced by the next', async () => {
+    const local = tab()
+    await rememberVodAnalyticsBridge({ vodId: '111', login: 'first', streamId: '9001' })
+    await rememberVodAnalyticsBridge({ vodId: '222', login: 'second', streamId: '9002' })
+    expect(Object.values(local)).toEqual([{ vodId: '222', login: 'second', streamId: '9002', savedAtMs: expect.any(Number) }])
+    expect(privacy).toContain('the last past stream you opened (channel, stream ID, video ID and when), used for 15 minutes and kept until you open another')
+  })
+
+  it('the last moment jumped to: an old one goes when any past stream opens', async () => {
+    const local = tab()
+    await rememberMomentArrival({ vodId: '111', login: 'first', streamId: '9001', offsetSeconds: 60, title: 'A moment', source: 'panel' })
+    expect(Object.values(local)).toEqual([expect.objectContaining({ vodId: '111', login: 'first', streamId: '9001', offsetSeconds: 60, title: 'A moment' })])
+    await takeMomentArrival('222', Date.now() + 2 * 60_000 + 1000)
+    expect(local).toEqual({})
+    expect(privacy).toContain('used for 2 minutes and removed the next time you open a past stream')
+  })
+})
+
+describe('turning history sync off', () => {
+  it('one request carries at most 50 watches, and the copy never says it is sure to be stopped', () => {
+    expect(readFileSync('src/background/historySync.ts', 'utf8')).toMatch(/const BATCH_ENTRIES = 50\b/)
+    both("Once StreamPulse confirms, the account's copy is deleted. A batch of up to 50 watches already on its way can still arrive. Your other browsers stop the next time they check.")
+    const help = words('streampulse-web/src/routes/public/Help.tsx')
+    expect(help).toContain('A batch of up to 50 watches already on its way can still arrive. Your other browsers stop the next time they check.')
+  })
+
+  it('is a switch on the settings page, under Privacy & data, and every text says so', () => {
+    // My Moments leaves its storage tab, and so the sync switch, to the page's Privacy & data section.
+    expect(readFileSync('src/options/settingsPage.tsx', 'utf8')).toContain('history: <MyMomentsPage part="storage" />')
+    expect(SECTIONS.find(section => section.id === 'privacy')?.name).toBe('Privacy & data')
+    const page = (path: string) => words(path).replace(/&amp;/g, '&')
+    expect(page('streampulse-web/src/routes/public/Privacy.tsx')).toContain("Turn it off on the extension's settings page, under Privacy & data.")
+    expect(page('streampulse-web/src/routes/public/Help.tsx')).toContain("turn off history sync on the extension's settings page, under Privacy & data.")
+    expect(page('streampulse-web/src/routes/account/AccountMoments.tsx')).toContain("open the extension's settings, then Privacy & data, and turn on")
+    expect(listing).toContain("Turn it off on the extension's settings page, under Privacy & data, to stop.")
   })
 })
 

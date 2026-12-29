@@ -96,7 +96,7 @@ export default function Supporter() {
             <a className="btn btn-primary" href={chromeWebStoreUrlForPage('supporter')} target="_blank" rel="noopener noreferrer">Get the extension</a>
           </p>
           <p className="mb-0">
-            In version 0.3.1, choose <strong>Start 14-day trial</strong> in Supporter settings
+            In version 0.3.3, choose <strong>Start 14-day trial</strong> in Supporter settings
             to use the looks on Twitch in this browser. No card or sign-in is required.
             The trial ends automatically without a charge.
           </p>

@@ -87,8 +87,9 @@ export default function Privacy() {
               <dt>Sync, and how to stop it</dt>
               <dd>
                 New bookmarks go to an account you link. History sync is a separate switch and starts off. Turn it
-                off in My Moments. Once StreamPulse confirms, this browser sends no more watches and the
-                account&rsquo;s copy is deleted. Up to 50 watches already on their way can still be sent.
+                off on the extension&rsquo;s settings page, under Privacy &amp; data. Once StreamPulse confirms, the
+                account&rsquo;s copy is deleted. A batch of up to 50 watches already on its way can still arrive. Your
+                other browsers stop the next time they check.
               </dd>
             </div>
             <div>
@@ -174,20 +175,32 @@ export default function Privacy() {
             <li>
               <strong>Optional sync:</strong> with a linked account, new bookmarks are saved to it. History sync is a
               separate switch and starts off. Turning it on sends the watches kept here for that account, including
-              earlier ones, then new ones. If you turn it off in another browser, this one finds out the next time it
-              checks with StreamPulse. One last batch of up to 50 watches can still be sent around that check.
-              StreamPulse refuses it.
+              earlier ones, then new ones. Your other browsers signed in to that account then start keeping and
+              sending their watches too. You can turn History off in each one.
+            </li>
+            <li>
+              <strong>Turning sync off:</strong> the switch is on the extension&rsquo;s settings page, under Privacy &amp;
+              data. Once StreamPulse confirms, this browser sends no more watches and the account&rsquo;s copy is
+              deleted. If StreamPulse can&rsquo;t be reached, nothing changes. The page tells you, so you can try again.
+            </li>
+            <li>
+              <strong>Other browsers:</strong> each one signed in to that account finds out the next time it checks with
+              StreamPulse, and can send a batch of up to 50 watches before it does. A request already sent can&rsquo;t
+              be called back. StreamPulse refuses a batch that arrives after sync is off, and deletes one that arrived
+              before.
             </li>
             <li>
               <strong>Kept for:</strong> bookmarks stay until you remove them. History starts off. Once on, it shows
               up to 1,000 recent watches from the last 7, 30 or 90 days, whichever you pick. The oldest can drop off
-              sooner. An expired watch is hidden at once, and removed from this browser when My Moments next updates
-              its list.
+              sooner. My Moments stops showing an expired watch within about a minute on a page you leave open. It is
+              removed from this browser when My Moments next updates its list.
             </li>
             <li>
               <strong>To delete it:</strong> remove a bookmark, clear history, or remove saved pictures in Settings.
-              Clearing synced history also clears the account's copy. Turning sync off deletes the account's copy and
-              leaves the one in this browser.
+              Clearing synced history also clears the account's copy, and your other browsers drop theirs the next
+              time they sync. Turning sync off deletes the account's copy once StreamPulse confirms, and leaves the one
+              in this browser. Turning history off stops new watches being kept and deletes nothing. Signing out does
+              not delete the account's copy.
             </li>
           </ul>
         </section>
@@ -660,7 +673,10 @@ export default function Privacy() {
             starts (the broadcast, the stream position and when Pulse was last open); the chat spikes you were there
             for on each channel&rsquo;s latest stream, which the recap counts; whether a review request has been shown
             (a count of up to 3 saves, with no channel or moment); while you try a Supporter look, which look and when
-            the try ends; and whether picking a wallpaper also picks its paint. None of it is synced or sent to
+            the try ends; and whether picking a wallpaper also picks its paint. It also holds the last past stream
+            you opened (channel, stream ID, video ID and when), used for 15 minutes and kept until you open another;
+            the moment a StreamPulse link last took you to (the same details, its time and title), used for 2 minutes
+            and removed the next time you open a past stream; and which version&rsquo;s update notice you&rsquo;ve seen. None of it is synced or sent to
             StreamPulse; uninstalling the extension deletes it.
           </li>
           <li>

@@ -1,0 +1,474 @@
+{
+  "note": "Responses written by the Go server's own routes at streampulse-backend bcf8d959, from made-up rows. Regenerate them from the server; never edit a field by hand.",
+  "historyNeverOn": {
+    "settings": {
+      "syncEnabled": false,
+      "retentionDays": 30
+    },
+    "entries": []
+  },
+  "historyOn7": {
+    "settings": {
+      "syncEnabled": true,
+      "retentionDays": 7
+    },
+    "entries": [
+      {
+        "key": "fixture_one:4100:90",
+        "login": "fixture_one",
+        "streamId": "4100",
+        "offsetSeconds": 90,
+        "title": "Opening",
+        "jumpedAt": "2026-12-28T19:42:55.379257Z",
+        "expiresAt": "2027-01-04T19:42:55.379257Z"
+      },
+      {
+        "key": "fixture_two:2100000001:0",
+        "login": "fixture_two",
+        "vodId": "2100000001",
+        "offsetSeconds": 0,
+        "title": "",
+        "jumpedAt": "2026-12-28T18:42:55Z",
+        "expiresAt": "2027-01-04T18:42:55Z"
+      }
+    ]
+  },
+  "historyOn30": {
+    "settings": {
+      "syncEnabled": true,
+      "retentionDays": 30
+    },
+    "entries": [
+      {
+        "key": "fixture_one:4100:90",
+        "login": "fixture_one",
+        "streamId": "4100",
+        "offsetSeconds": 90,
+        "title": "Opening",
+        "jumpedAt": "2026-12-28T19:42:55.379257Z",
+        "expiresAt": "2027-01-27T19:42:55.379257Z"
+      },
+      {
+        "key": "fixture_two:2100000001:0",
+        "login": "fixture_two",
+        "vodId": "2100000001",
+        "offsetSeconds": 0,
+        "title": "",
+        "jumpedAt": "2026-12-28T18:42:55Z",
+        "expiresAt": "2027-01-27T18:42:55Z"
+      }
+    ]
+  },
+  "historyOn90": {
+    "settings": {
+      "syncEnabled": true,
+      "retentionDays": 90
+    },
+    "entries": [
+      {
+        "key": "fixture_one:4100:90",
+        "login": "fixture_one",
+        "streamId": "4100",
+        "offsetSeconds": 90,
+        "title": "Opening",
+        "jumpedAt": "2026-12-28T19:42:55.379257Z",
+        "expiresAt": "2027-03-28T19:42:55.379257Z"
+      },
+      {
+        "key": "fixture_two:2100000001:0",
+        "login": "fixture_two",
+        "vodId": "2100000001",
+        "offsetSeconds": 0,
+        "title": "",
+        "jumpedAt": "2026-12-28T18:42:55Z",
+        "expiresAt": "2027-03-28T18:42:55Z"
+      }
+    ]
+  },
+  "historyTurnedOff": {
+    "settings": {
+      "syncEnabled": false,
+      "retentionDays": 90
+    },
+    "entries": []
+  },
+  "saves": {
+    "saves": [
+      {
+        "id": "fix-1",
+        "login": "fixture_one",
+        "streamId": "4100",
+        "vodId": "2100000001",
+        "offsetSeconds": 754,
+        "label": "Chat erupts",
+        "notes": "the clutch",
+        "createdAt": "2026-12-28T17:42:55.379257Z"
+      },
+      {
+        "id": "fix-2",
+        "login": "fixture_two",
+        "streamId": "4200",
+        "offsetSeconds": 0,
+        "label": "Start",
+        "notes": "",
+        "createdAt": "2026-12-28T16:42:55.379257Z"
+      }
+    ]
+  },
+  "hub": {
+    "livePulseMoments": [
+      {
+        "login": "fixture_one",
+        "displayName": "fixture_one",
+        "streamId": "4100",
+        "vodId": "2100000001",
+        "offsetSeconds": 1812,
+        "at": 1798486932000,
+        "score": 88,
+        "label": "Chat spike",
+        "kind": "chat",
+        "chatPerMin": 400,
+        "emotesPerMin": 200,
+        "topEmotes": [
+          {
+            "name": "Pog",
+            "count": 4,
+            "sharePct": 0
+          }
+        ],
+        "confidence": 90,
+        "streamStartedAt": 1798485120000,
+        "comparison": {
+          "baselineKind": "current_stream_measured_average_before_event",
+          "eventAt": 1798486932000,
+          "baselineWindow": {
+            "start": 1798485120000,
+            "end": 1798486920000,
+            "expectedMinutes": 30,
+            "measuredMinutes": 30,
+            "coveragePct": 100
+          },
+          "chat": {
+            "state": "ready",
+            "currentPerMin": 400,
+            "baselinePerMin": 40,
+            "absoluteDeltaPerMin": 360,
+            "changePct": 900,
+            "multiplier": 10,
+            "currentMeasuredMinutes": 1,
+            "currentExpectedMinutes": 1,
+            "baselineMeasuredMinutes": 30,
+            "baselineExpectedMinutes": 30,
+            "baselineCoveragePct": 100
+          },
+          "emotes": {
+            "state": "ready",
+            "currentPerMin": 200,
+            "baselinePerMin": 20,
+            "absoluteDeltaPerMin": 180,
+            "changePct": 900,
+            "multiplier": 10,
+            "currentMeasuredMinutes": 1,
+            "currentExpectedMinutes": 1,
+            "baselineMeasuredMinutes": 30,
+            "baselineExpectedMinutes": 30,
+            "baselineCoveragePct": 100
+          },
+          "evidence": {
+            "ircBound": true,
+            "eventRollupAvailable": true,
+            "baselineMeasuredMinutes": 30,
+            "baselineExpectedMinutes": 30,
+            "baselineCoveragePct": 100
+          }
+        }
+      },
+      {
+        "login": "fixture_two",
+        "displayName": "fixture_two",
+        "streamId": "4100",
+        "vodId": "2100000001",
+        "offsetSeconds": 1812,
+        "at": 1798486932000,
+        "score": 88,
+        "label": "Chat spike",
+        "kind": "chat",
+        "chatPerMin": 400,
+        "emotesPerMin": 200,
+        "topEmotes": [
+          {
+            "name": "Pog",
+            "count": 4,
+            "sharePct": 0
+          }
+        ],
+        "confidence": 90,
+        "streamStartedAt": 1798485120000,
+        "comparison": {
+          "baselineKind": "current_stream_measured_average_before_event",
+          "eventAt": 1798486932000,
+          "baselineWindow": {
+            "start": 1798485120000,
+            "end": 1798486920000,
+            "expectedMinutes": 30,
+            "measuredMinutes": 0,
+            "coveragePct": 0
+          },
+          "chat": {
+            "state": "unavailable",
+            "reason": "irc_unbound",
+            "currentPerMin": 0,
+            "baselinePerMin": 0,
+            "absoluteDeltaPerMin": 0,
+            "currentMeasuredMinutes": 0,
+            "currentExpectedMinutes": 1,
+            "baselineMeasuredMinutes": 0,
+            "baselineExpectedMinutes": 30,
+            "baselineCoveragePct": 0
+          },
+          "emotes": {
+            "state": "unavailable",
+            "reason": "irc_unbound",
+            "currentPerMin": 0,
+            "baselinePerMin": 0,
+            "absoluteDeltaPerMin": 0,
+            "currentMeasuredMinutes": 0,
+            "currentExpectedMinutes": 1,
+            "baselineMeasuredMinutes": 0,
+            "baselineExpectedMinutes": 30,
+            "baselineCoveragePct": 0
+          },
+          "evidence": {
+            "ircBound": false,
+            "eventRollupAvailable": false,
+            "baselineMeasuredMinutes": 0,
+            "baselineExpectedMinutes": 30,
+            "baselineCoveragePct": 0
+          }
+        }
+      }
+    ]
+  },
+  "newsroomChat": {
+    "schemaVersion": 1,
+    "status": "ready",
+    "generatedAt": "2026-12-28T19:44:12Z",
+    "dataThrough": "2026-12-28T19:42:12Z",
+    "snapshotAt": "2026-12-28T19:44:12Z",
+    "window": "24h",
+    "leadStoryId": "pulse-fixture_one-4100",
+    "stories": [
+      {
+        "id": "pulse-fixture_one-4100",
+        "login": "fixture_one",
+        "displayName": "fixture_one",
+        "streamId": "4100",
+        "lifecycle": "developing",
+        "primarySignal": "chat",
+        "headline": "fixture_one: Chat spike",
+        "summary": "Chat rate: 400/min.",
+        "revision": 1,
+        "createdAt": "2026-12-28T19:42:12Z",
+        "lastPublishedAt": "2026-12-28T19:42:13Z",
+        "leadUpdate": {
+          "id": "update-pulse-fixture_one-4100-1812",
+          "revision": 1,
+          "detectorEventKey": "peak-fixture_one-4100-1812",
+          "updateKind": "signal",
+          "occurredAt": "2026-12-28T19:42:12Z",
+          "publishedAt": "2026-12-28T19:42:13Z",
+          "signal": "chat",
+          "lifecycle": "developing",
+          "headline": "fixture_one: Chat spike",
+          "summary": "Chat rate: 400/min.",
+          "score": 88,
+          "comparison": {
+            "baselineKind": "current_stream_measured_average_before_event",
+            "eventAt": 1798486932000,
+            "baselineWindow": {
+              "start": 1798485120000,
+              "end": 1798486920000,
+              "expectedMinutes": 30,
+              "measuredMinutes": 30,
+              "coveragePct": 100
+            },
+            "chat": {
+              "state": "ready",
+              "currentPerMin": 400,
+              "baselinePerMin": 40,
+              "absoluteDeltaPerMin": 360,
+              "changePct": 900,
+              "multiplier": 10,
+              "currentMeasuredMinutes": 1,
+              "currentExpectedMinutes": 1,
+              "baselineMeasuredMinutes": 30,
+              "baselineExpectedMinutes": 30,
+              "baselineCoveragePct": 100
+            },
+            "emotes": {
+              "state": "ready",
+              "currentPerMin": 200,
+              "baselinePerMin": 20,
+              "absoluteDeltaPerMin": 180,
+              "changePct": 900,
+              "multiplier": 10,
+              "currentMeasuredMinutes": 1,
+              "currentExpectedMinutes": 1,
+              "baselineMeasuredMinutes": 30,
+              "baselineExpectedMinutes": 30,
+              "baselineCoveragePct": 100
+            },
+            "evidence": {
+              "ircBound": true,
+              "eventRollupAvailable": true,
+              "streamIdentityMatched": true,
+              "rollupChatSource": "live",
+              "rollupSourceConfidence": "verified",
+              "metadataStreamMatched": true,
+              "metadataSampledAt": 1798486872000,
+              "baselineMeasuredMinutes": 30,
+              "baselineExpectedMinutes": 30,
+              "baselineCoveragePct": 100
+            }
+          },
+          "evidence": {
+            "ircBound": true,
+            "eventRollupAvailable": true,
+            "streamIdentityMatched": true,
+            "rollupChatSource": "live",
+            "rollupSourceConfidence": "verified",
+            "metadataStreamMatched": true,
+            "metadataSampledAt": 1798486872000,
+            "baselineMeasuredMinutes": 30,
+            "baselineExpectedMinutes": 30,
+            "baselineCoveragePct": 100
+          },
+          "topEmotes": [
+            {
+              "name": "Pog",
+              "count": 4,
+              "sharePct": 0
+            }
+          ],
+          "momentRef": {
+            "publicMomentId": "pulse-fixture_one-4100-1812",
+            "streamId": "4100",
+            "occurrenceAt": 1798486932000,
+            "offsetSeconds": 1812
+          },
+          "notificationEligible": true,
+          "isLate": false,
+          "vodId": "2100000001"
+        }
+      }
+    ]
+  },
+  "newsroomNoChat": {
+    "schemaVersion": 1,
+    "status": "ready",
+    "generatedAt": "2026-12-28T19:44:12Z",
+    "dataThrough": "2026-12-28T19:42:12Z",
+    "snapshotAt": "2026-12-28T19:44:12Z",
+    "window": "24h",
+    "leadStoryId": "pulse-fixture_two-4100",
+    "stories": [
+      {
+        "id": "pulse-fixture_two-4100",
+        "login": "fixture_two",
+        "displayName": "fixture_two",
+        "streamId": "4100",
+        "lifecycle": "developing",
+        "primarySignal": "chat",
+        "headline": "fixture_two: Chat spike",
+        "summary": "Chat rate: 400/min.",
+        "revision": 1,
+        "createdAt": "2026-12-28T19:42:12Z",
+        "lastPublishedAt": "2026-12-28T19:42:13Z",
+        "leadUpdate": {
+          "id": "update-pulse-fixture_two-4100-1812",
+          "revision": 1,
+          "detectorEventKey": "peak-fixture_two-4100-1812",
+          "updateKind": "signal",
+          "occurredAt": "2026-12-28T19:42:12Z",
+          "publishedAt": "2026-12-28T19:42:13Z",
+          "signal": "chat",
+          "lifecycle": "developing",
+          "headline": "fixture_two: Chat spike",
+          "summary": "Chat rate: 400/min.",
+          "score": 88,
+          "comparison": {
+            "baselineKind": "current_stream_measured_average_before_event",
+            "eventAt": 1798486932000,
+            "baselineWindow": {
+              "start": 1798485120000,
+              "end": 1798486920000,
+              "expectedMinutes": 30,
+              "measuredMinutes": 0,
+              "coveragePct": 0
+            },
+            "chat": {
+              "state": "unavailable",
+              "reason": "irc_unbound",
+              "currentPerMin": 0,
+              "baselinePerMin": 0,
+              "absoluteDeltaPerMin": 0,
+              "currentMeasuredMinutes": 0,
+              "currentExpectedMinutes": 1,
+              "baselineMeasuredMinutes": 0,
+              "baselineExpectedMinutes": 30,
+              "baselineCoveragePct": 0
+            },
+            "emotes": {
+              "state": "unavailable",
+              "reason": "irc_unbound",
+              "currentPerMin": 0,
+              "baselinePerMin": 0,
+              "absoluteDeltaPerMin": 0,
+              "currentMeasuredMinutes": 0,
+              "currentExpectedMinutes": 1,
+              "baselineMeasuredMinutes": 0,
+              "baselineExpectedMinutes": 30,
+              "baselineCoveragePct": 0
+            },
+            "evidence": {
+              "ircBound": false,
+              "eventRollupAvailable": false,
+              "streamIdentityMatched": true,
+              "metadataStreamMatched": true,
+              "metadataSampledAt": 1798486872000,
+              "baselineMeasuredMinutes": 0,
+              "baselineExpectedMinutes": 30,
+              "baselineCoveragePct": 0
+            }
+          },
+          "evidence": {
+            "ircBound": false,
+            "eventRollupAvailable": false,
+            "streamIdentityMatched": true,
+            "metadataStreamMatched": true,
+            "metadataSampledAt": 1798486872000,
+            "baselineMeasuredMinutes": 0,
+            "baselineExpectedMinutes": 30,
+            "baselineCoveragePct": 0
+          },
+          "topEmotes": [
+            {
+              "name": "Pog",
+              "count": 4,
+              "sharePct": 0
+            }
+          ],
+          "momentRef": {
+            "publicMomentId": "pulse-fixture_two-4100-1812",
+            "streamId": "4100",
+            "occurrenceAt": 1798486932000,
+            "offsetSeconds": 1812
+          },
+          "notificationEligible": true,
+          "isLate": false,
+          "vodId": "2100000001"
+        }
+      }
+    ]
+  }
+}
