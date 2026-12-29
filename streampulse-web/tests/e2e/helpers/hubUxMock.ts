@@ -93,13 +93,9 @@ function buildLiveChannels(count: number) {
 function buildKickChannels() {
   return ['rookroost', 'tidewell', 'emberlane', 'quartzfox'].map((login, index) => ({
     login,
-    displayName: login,
-    category: 'Just Chatting',
-    viewers: 0,
     chatPerMin: 150 - index * 20,
     emotesPerMin: 40 - index,
-    seventvPerMin: 0,
-    coverageState: 'synced',
+    coverageState: index === 1 ? 'partial_tracking' : 'synced',
     platform: 'kick',
     ...(index === 1 ? { partlyCounted: true } : {}),
   }))

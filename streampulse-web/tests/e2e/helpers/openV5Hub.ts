@@ -12,6 +12,8 @@ export async function openV5Hub(page: Page, options: HubUxMockOptions = {}) {
   const payload = await (await first).json()
   const end = Math.floor(Date.now() / 60_000) * 60_000 - 60_000
   payload.liveChannels = payload.liveChannels.map((channel: Record<string, unknown>, index: number) => {
+    // Kick has no Twitch stream screener. Keep the API shape intact.
+    if (channel.platform === 'kick') return channel
     const next = { ...channel, category: GAMES[index] }
     if (index === 13) return { ...next, coverageState: 'viewers_only' }
     const chat = 400 - index * 20
