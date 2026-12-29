@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SupporterAccountCoordinator } from '../src/background/supporterAccount.ts'
 import { emptyPersonalData, type PersonalData } from '../src/background/myMomentsStore.ts'
 
@@ -181,6 +181,46 @@ it('an off the account never confirmed outlives the sign-out, without anything w
   expect((await worker.load()).historySync).toEqual({ state: 'off' })
   expect(accountOn).toBe(false)
   expect(f.history.mock.calls.map(call => call[1])).toEqual([{ syncEnabled: false }])
+})
+
+describe('an off the account never confirmed, when the browser starts again', () => {
+  const owed = (offRetryAt: number) => f.data.set(scope, { ...f.data.get(scope)!, accountSync: { enabled: false, available: true, revision: 2, pending: [], checkedAt: 0, offRetryAt } })
+  const asked = () => f.history.mock.calls.map(([path, body]) => [path, body])
+
+  it('is finished without anyone opening My Moments, and sends only the choice', async () => {
+    owed(0)
+    const { pruneCurrentHistory, finishUnconfirmedOff } = await start()
+    await pruneCurrentHistory(); await finishUnconfirmedOff()
+    expect(asked()).toEqual([['/v1/account/history/settings', { syncEnabled: false }]])
+    expect(f.data.get(scope)?.accountSync).not.toHaveProperty('offRetryAt')
+    expect(f.data.get(scope)?.history).toHaveLength(1)
+  })
+  it('still offline: stays owed, and the next start waits its turn', async () => {
+    owed(0); f.history.mockRejectedValue(new Error('offline'))
+    await (await start()).finishUnconfirmedOff()
+    expect(f.data.get(scope)?.accountSync?.offRetryAt).toBeGreaterThan(Date.now())
+    await (await start()).finishUnconfirmedOff()
+    expect(asked()).toHaveLength(1)
+  })
+  it('waits as long as the server said', async () => {
+    owed(Date.now() + 900_000)
+    await (await start()).finishUnconfirmedOff()
+    expect(asked()).toEqual([])
+  })
+  it('asks nothing with nothing owed, signed out, or with another account linked', async () => {
+    await (await start()).finishUnconfirmedOff()
+    owed(0); stored = undefined
+    await (await start()).finishUnconfirmedOff()
+    stored = { ...credentials(), accountId: '33333333-3333-4333-8333-333333333333' }
+    await (await start()).finishUnconfirmedOff()
+    expect(asked()).toEqual([])
+    expect(request).not.toHaveBeenCalled()
+    expect(f.data.get(scope)?.accountSync?.offRetryAt).toBe(0)
+  })
+  it('the worker does it at every start', async () => {
+    const { readFileSync } = await import('node:fs')
+    expect(readFileSync('src/background/service-worker.ts', 'utf8')).toContain('void pruneCurrentHistory().catch(() => undefined).then(finishUnconfirmedOff)')
+  })
 })
 
 it('a rejected sign-in (401) owes nothing: the copy returns with the account', async () => {

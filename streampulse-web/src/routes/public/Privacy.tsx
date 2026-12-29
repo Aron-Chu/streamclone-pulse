@@ -87,8 +87,9 @@ export default function Privacy() {
               <dt>Sync, and how to stop it</dt>
               <dd>
                 New bookmarks go to an account you link. History sync is a separate switch and starts off. Turn it
-                off in My Moments. Once StreamPulse confirms, this browser sends no more watches and the
-                account&rsquo;s copy is deleted. Up to 50 watches already on their way can still be sent.
+                off on the extension&rsquo;s settings page, under Privacy &amp; data. Once StreamPulse confirms, the
+                account&rsquo;s copy is deleted. A batch of up to 50 watches already on its way can still arrive. Your
+                other browsers stop the next time they check.
               </dd>
             </div>
             <div>
@@ -174,20 +175,38 @@ export default function Privacy() {
             <li>
               <strong>Optional sync:</strong> with a linked account, new bookmarks are saved to it. History sync is a
               separate switch and starts off. Turning it on sends the watches kept here for that account, including
-              earlier ones, then new ones. If you turn it off in another browser, this one finds out the next time it
-              checks with StreamPulse. One last batch of up to 50 watches can still be sent around that check.
-              StreamPulse refuses it.
+              earlier ones, then new ones. Your other browsers signed in to that account then start keeping and
+              sending their watches too. You can turn History off in each one.
+            </li>
+            <li>
+              <strong>Turning sync off:</strong> the switch is on the extension&rsquo;s settings page, under Privacy &amp;
+              data. Once StreamPulse confirms, the account&rsquo;s copy is deleted. Until then the account may still
+              hold it, and the page tells you.
+            </li>
+            <li>
+              <strong>If StreamPulse can&rsquo;t be reached:</strong> version 0.3.3 and earlier change nothing, so try
+              again. Newer versions stop sending from this browser at once, and ask again on their own while you stay
+              signed in, for example when the browser starts or when you open My Moments. If you sign out first, they
+              ask again after you sign back in to the same account here.
+            </li>
+            <li>
+              <strong>Other browsers:</strong> each one signed in to that account finds out the next time it checks with
+              StreamPulse, and can send a batch of up to 50 watches before it does. A request already sent can&rsquo;t
+              be called back. StreamPulse refuses a batch that arrives after sync is off, and deletes one that arrived
+              before.
             </li>
             <li>
               <strong>Kept for:</strong> bookmarks stay until you remove them. History starts off. Once on, it shows
               up to 1,000 recent watches from the last 7, 30 or 90 days, whichever you pick. The oldest can drop off
-              sooner. An expired watch is hidden at once, and removed from this browser when My Moments next updates
-              its list.
+              sooner. My Moments stops showing an expired watch within about a minute on a page you leave open. It is
+              removed from this browser when My Moments next updates its list.
             </li>
             <li>
               <strong>To delete it:</strong> remove a bookmark, clear history, or remove saved pictures in Settings.
-              Clearing synced history also clears the account's copy. Turning sync off deletes the account's copy and
-              leaves the one in this browser.
+              Clearing synced history also clears the account's copy, and your other browsers drop theirs the next
+              time they sync. Turning sync off deletes the account's copy once StreamPulse confirms, and leaves the one
+              in this browser. Turning history off stops new watches being kept and deletes nothing. Signing out does
+              not delete the account's copy.
             </li>
           </ul>
         </section>

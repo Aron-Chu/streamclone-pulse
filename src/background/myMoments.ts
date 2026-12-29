@@ -624,6 +624,21 @@ bindAccountHooks({
   }),
   seen: accountId => queued(async () => { await personalTransaction(`${DEFAULT_BACKEND_URL}|local`, data => noteFirstSignIn(data, accountId)) }),
 })
+/**
+ * At each worker start, so a browser restart too: an off the account has not
+ * confirmed is asked for again once its wait is over. Only the choice goes,
+ * never a watch, and only while that account is still linked here. With
+ * nothing owed it reads this browser's storage and asks no server anything.
+ */
+export function finishUnconfirmedOff(): Promise<void> {
+  return queued(async () => {
+    const root = await getBackendUrl()
+    const linked = root === DEFAULT_BACKEND_URL ? await supporterAccount.localAccountId() : null
+    if (!linked || (await personalTransaction(`${root}|account:${linked}`)).accountSync?.offRetryAt === undefined) return
+    const { scope, held } = await resolveScope()
+    if (!held && scopeAccount(scope) === linked) await within(refreshHistorySync(scope, linked), 6000)
+  })
+}
 /** `framed`: the Settings window's framed page asked (isWindowFrameSender); it may do only what windowFrameMayRun allows. */
 export function handleMyMoments(message: MyMomentsRequest, sender: chrome.runtime.MessageSender, framed = false): Promise<unknown> {
   // Turning sync off stops uploads from the click, not from its turn in the queue.

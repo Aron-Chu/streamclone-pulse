@@ -520,8 +520,7 @@ describe('My Moments in the panel', () => {
       expect(calls('REMOVE_BOOKMARK')).toEqual([{ type: 'REMOVE_BOOKMARK', id: 'ace', login: 'xqc', vodId: '2806037629' }])
       expect(view.querySelector('.pulse-mm-card')).toBeNull()
       expect(view.querySelector('.pulse-mm-status')?.textContent).toBe('Removed.Undo')
-      // The card and its ··· are gone; focus waits on Undo from the next frame.
-      await act(async () => { await new Promise(resolve => setTimeout(resolve, 40)) })
+      // The card and its ··· are gone; focus waits on Undo.
       expect(document.activeElement?.textContent).toBe('Undo')
 
       await act(async () => { view.querySelector<HTMLButtonElement>('.pulse-mm-status button')!.click(); await settle() })
@@ -534,6 +533,19 @@ describe('My Moments in the panel', () => {
     } finally {
       Reflect.deleteProperty(navigator, 'clipboard')
     }
+  })
+
+  it('Remove puts focus on Undo once it is drawn, even when a frame comes first', async () => {
+    answer({ LIST_BOOKMARKS: () => ({ type: 'BOOKMARKS', items: [save('ace', { label: 'Ace on B site', vodId: '2806037629' })] }), REMOVE_BOOKMARK: () => ({ type: 'REMOVE_BOOKMARK', ok: true }) })
+    const view = await open()
+    await act(async () => { view.querySelector<HTMLButtonElement>('.pulse-mm-card .pulse-mm-more')!.click() })
+    // A busy tab can run the next frame before React has drawn Undo.
+    vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => { frame(0); return 0 })
+    try {
+      await pickItem(view, 'Remove')
+      expect(view.querySelector('.pulse-mm-status')?.textContent).toBe('Removed.Undo')
+      expect(document.activeElement?.textContent).toBe('Undo')
+    } finally { vi.unstubAllGlobals() }
   })
 
   it('History’s ··· saves a moment, not one already saved, and a row with nothing to offer has no ···', async () => {

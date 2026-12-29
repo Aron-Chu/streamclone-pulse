@@ -53,7 +53,7 @@ describe('first Twitch sign-in on this browser', () => {
       expect(view.text()).toContain('They’ll follow you to every browser where you sign in. Notes stay on this browser, and signing out removes them.')
       expect(view.box()?.checked).toBe(true)
       expect(view.text()).toContain('Also sync watched history (84 moments)')
-      expect(view.text()).toContain('Up to 1,000 recent moments. You can turn this off in My Moments.')
+      expect(view.text()).toContain('Up to 1,000 recent moments. You can turn this off in Privacy & data.')
       expect(view.buttons()).toEqual(['Move 12 saves', 'Not now'])
       expect(view.primary()).toBe('Move 12 saves')
     } finally { view.cleanup() }
@@ -125,7 +125,7 @@ describe('first Twitch sign-in on this browser', () => {
     try {
       await view.click('Move 12 saves')
       expect(view.sent()).toEqual(['mutate:import-device-saves', 'mutate:history-sync:true', 'first-sign-in:move'])
-      expect(view.onDone).toHaveBeenCalledWith('Moved 12 saves. History sync didn’t turn on. You can turn it on in My Moments.')
+      expect(view.onDone).toHaveBeenCalledWith('Moved 12 saves. History sync didn’t turn on. You can turn it on in Privacy & data.')
     } finally { view.cleanup() }
   })
 

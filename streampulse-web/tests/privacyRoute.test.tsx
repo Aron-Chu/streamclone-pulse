@@ -77,12 +77,30 @@ describe('privacy route', () => {
     await screen.findByTestId('privacy-policy')
     const text = (id: string) => (screen.getByTestId(id).textContent ?? '').replace(/\s+/g, ' ')
     expect(text('privacy-feature-moments')).toContain('a stream ID and the start of a time window')
-    expect(text('privacy-feature-moments')).toContain('One last batch of up to 50 watches can still be sent around that check. StreamPulse refuses it.')
-    expect(text('privacy-policy')).toContain('Once StreamPulse confirms, this browser sends no more watches')
+    expect(text('privacy-policy')).toContain('Once StreamPulse confirms, the account’s copy is deleted. A batch of up to 50 watches already on its way can still arrive.')
     expect(text('privacy-policy')).toContain('Changing channels or opening another tab can replace them sooner.')
     expect(text('privacy-remote-picture')).toContain('the channel, the stream ID, the video ID if there is one and the second of the moment')
     expect(text('privacy-video-hint')).toContain('It is separate from a linked account.')
     expect(text('privacy-policy')).toContain('An unconfirmed email sign-in expires after 15 minutes, and a Twitch sign-in after 10.')
+  })
+
+  it('says what turning history sync off does, and never promises more than it does', async () => {
+    renderPath('/privacy')
+    await screen.findByTestId('privacy-policy')
+    const moments = (screen.getByTestId('privacy-feature-moments').textContent ?? '').replace(/\s+/g, ' ')
+    // The two orders a request and the switch can reach the server in: internal/accounts,
+    // TestPostgresHistoryWithdrawalRacesASyncInBothOrders.
+    expect(moments).toContain('StreamPulse refuses a batch that arrives after sync is off, and deletes one that arrived before.')
+    expect(moments).toContain('A request already sent can’t be called back.')
+    expect(moments).toContain('Your other browsers signed in to that account then start keeping and sending their watches too. You can turn History off in each one.')
+    expect(moments).toContain('each one signed in to that account finds out the next time it checks with StreamPulse')
+    expect(moments).toContain('stops showing an expired watch within about a minute on a page you leave open')
+    expect(moments).toContain('Signing out does not delete the account')
+    expect(moments).toContain('If StreamPulse can’t be reached: version 0.3.3 and earlier change nothing, so try again.')
+    expect(moments).toContain('Until then the account may still hold it, and the page tells you.')
+    expect(moments).toContain('Newer versions stop sending from this browser at once, and ask again on their own while you stay signed in, for example when the browser starts or when you open My Moments. If you sign out first, they ask again after you sign back in to the same account here.')
+    expect(moments).toContain('Turning sync off: the switch is on the extension’s settings page, under Privacy & data.')
+    expect(moments).not.toMatch(/hidden at once|StreamPulse refuses it\./)
   })
 
   it('sums up each feature: what it reads, sends, keeps and how to delete it', async () => {
@@ -93,7 +111,7 @@ describe('privacy route', () => {
     expect(text('chat')).toMatch(/nothing from those lines/)
     expect(text('moments')).toMatch(/History sync is a\s+separate switch and starts off/)
     expect(text('moments')).toMatch(/7, 30 or 90 days/)
-    expect(text('moments')).toMatch(/Turning sync off deletes the account's copy and\s+leaves the one in this browser/)
+    expect(text('moments')).toMatch(/Turning sync off deletes the account's copy once StreamPulse confirms, and\s+leaves the one\s+in this browser/)
     expect(text('account')).toMatch(/membership status and\s+renewal date/)
     expect(text('website')).toContain('your browser converts stream times to your local clock')
     expect(document.body.textContent).not.toMatch(/public 0\.3\.1/)

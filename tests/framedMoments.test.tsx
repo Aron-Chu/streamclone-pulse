@@ -171,6 +171,26 @@ describe('the framed My Moments', () => {
     } finally { page.cleanup() }
   })
 
+  it('focus follows Remove and Undo once each is drawn, even when a frame comes first', async () => {
+    moments = [{ ...saved, note: '' }, watchedHere, watchedThere]
+    const page = await open()
+    const focused = () => document.activeElement as HTMLElement | null
+    // A busy tab can run the next frame before React has drawn the change.
+    vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => { frame(0); return 0 })
+    try {
+      await page.click(`[data-more-for="s${saved.id}"]`)
+      await page.click('Remove')
+      expect(focused()?.textContent).toBe('Undo')
+      await page.click('Undo')
+      expect(focused()?.dataset.moreFor).toBe('ssaved-again')
+      await page.click(`[data-more-for="h${watchedHere.id}"]`)
+      await page.click('Remove from History')
+      expect(focused()?.textContent).toBe('Undo')
+      await page.click('Undo')
+      expect(focused()?.dataset.moreFor).toBe(`h${watchedHere.id}`)
+    } finally { page.cleanup() }
+  })
+
   it('removes a History entry with Undo, at the time it was watched', async () => {
     const page = await open()
     try {

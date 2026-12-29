@@ -1,5 +1,5 @@
 import { uiCatalog } from '../shared/uiCatalog.ts'
-import { announceMyMomentsChanged, bindReplayLookups, channelHistory, handleMyMoments, handlePicture, keptPictures, listPanelBookmarks, pruneCurrentHistory, removePanelBookmark, savePanelBookmark, wantSavedPicture } from './myMoments.ts'
+import { announceMyMomentsChanged, bindReplayLookups, channelHistory, finishUnconfirmedOff, handleMyMoments, handlePicture, keptPictures, listPanelBookmarks, pruneCurrentHistory, removePanelBookmark, savePanelBookmark, wantSavedPicture } from './myMoments.ts'
 import { gameLive, loadHubLive, loadHubSnapshot } from './hubSnapshot.ts'
 import { twitchFollows } from './twitchFollowsRuntime.ts'
 import { loadYourStreamers } from './yourStreamers.ts'
@@ -1590,7 +1590,7 @@ chrome.runtime.onInstalled.addListener(details => {
 // and debug reads use it). Device and account bearers live in extension-origin IndexedDB.
 
 installBackgroundDiagnosticsEmitters()
-void pruneCurrentHistory().catch(() => undefined)
+void pruneCurrentHistory().catch(() => undefined).then(finishUnconfirmedOff)
 installChatBadges()
 installChatEffects()
 

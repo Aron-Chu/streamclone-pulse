@@ -39,8 +39,8 @@ const MOMENT = { id: 'moment', channel: 'fixturechan', title: 'Clutch round', st
 type Call = { method: string; path: string; auth: 'none' | 'account' | 'protect' | 'other'; cookie: boolean; body: Record<string, unknown> | null }
 type Account = { syncEnabled: boolean; offElsewhere: boolean; revoked: boolean }
 
-/** Records every API request, credentials reduced to their kind, and plays the account's side. */
-async function recordApi(extension: LaunchedExtension, calls: Call[], account: Account) {
+/** Records every API request, credentials reduced to their kind, and plays the account's side. `unreachable`: this browser cannot reach it. */
+async function recordApi(extension: LaunchedExtension, calls: Call[], account: Account, unreachable = { now: false }) {
   await extension.context.route(`${API}/**`, async route => {
     const request = route.request()
     const headers = await request.allHeaders()
@@ -49,6 +49,7 @@ async function recordApi(extension: LaunchedExtension, calls: Call[], account: A
     const body = request.postData() ? request.postDataJSON() as Record<string, unknown> : null
     calls.push({ method: request.method(), path, cookie: 'cookie' in headers, body,
       auth: !authorization ? 'none' : authorization === `Bearer ${BEARER}` ? 'account' : authorization === `Bearer ${PROTECT}` ? 'protect' : 'other' })
+    if (unreachable.now) return route.abort('internetdisconnected')
     if (path === '/v1/account/device-links') return route.fulfill({ status: 201, json: { pollingSecret: 'd'.repeat(64), code: 'ABCDE-12345', expiresAt: new Date(Date.now() + 600_000).toISOString() } })
     if (path === '/v1/account/device-links/poll') return route.fulfill({ status: 200, json: { state: 'approved', accountId: ACCOUNT_ID, deviceId: '11111111-1111-4111-8111-111111111111',
       token: BEARER, refreshToken: 'b'.repeat(64), expiresAt: new Date(Date.now() + 20 * 86_400_000).toISOString(), refreshExpiresAt: new Date(Date.now() + 80 * 86_400_000).toISOString() } })
@@ -267,6 +268,107 @@ test('sync, restart, a withdrawal elsewhere and sign-out each stop the uploads t
     await attach(info, 'signed-out-again-requests', calls)
     expect(calls.filter(call => call.auth !== 'none' || PRIVATE_PATH.test(call.path))).toEqual([])
   } finally { await closeExtensionContext(extension) }
+})
+
+test('two browsers: an off made offline is finished when the worker starts again, and the other browser stops at its next watch', async ({}, info) => {
+  test.setTimeout(120_000)
+  const account: Account = { syncEnabled: false, offElsewhere: false, revoked: false }
+  const first = { calls: [] as Call[], unreachable: { now: false }, extension: await launchExtensionContext() }
+  const second = { calls: [] as Call[], unreachable: { now: false }, extension: await launchExtensionContext() }
+  const uploads = (browser: typeof first) => browser.calls.filter(call => call.path === '/v1/account/history/sync')
+    .flatMap(call => (call.body?.entries ?? []) as Array<Record<string, unknown>>).map(entry => entry.offsetSeconds)
+  const offs = (browser: typeof first) => browser.calls.filter(call => call.path === '/v1/account/history/settings' && call.body?.syncEnabled === false)
+  const personal = (browser: typeof first, change?: 'wait is over') => browser.extension.serviceWorker.evaluate(async change => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const open = indexedDB.open('pulse-my-moments-v1', 1)
+      open.onsuccess = () => resolve(open.result)
+      open.onerror = () => reject(new Error('open failed'))
+    })
+    try {
+      return await new Promise<{ history: number; sync?: Record<string, unknown> }>((resolve, reject) => {
+        const tx = db.transaction('personal', 'readwrite'), store = tx.objectStore('personal')
+        const cursor = store.openCursor()
+        let found: { history: number; sync?: Record<string, unknown> } = { history: 0 }
+        cursor.onsuccess = () => {
+          const at = cursor.result
+          if (!at) return
+          if (String(at.key).includes('|account:')) {
+            const value = at.value as { history: unknown[]; accountSync?: Record<string, unknown> }
+            if (change && value.accountSync?.offRetryAt !== undefined) { value.accountSync.offRetryAt = 0; at.update(value) }
+            found = { history: value.history.length, sync: value.accountSync }
+          }
+          at.continue()
+        }
+        tx.oncomplete = () => resolve(found)
+        tx.onerror = tx.onabort = () => reject(new Error('read failed'))
+      })
+    } finally { db.close() }
+  }, change)
+  try {
+    for (const browser of [first, second]) {
+      await installFixtures(browser.extension)
+      await seedExtensionStorage(browser.extension.serviceWorker)
+      await recordApi(browser.extension, browser.calls, account, browser.unreachable)
+      await openOptions(browser.extension)
+      await link(browser.extension)
+      await openTwitchChannel(await browser.extension.context.newPage())
+      // On before the second browser signs in: a browser asks at most every few minutes whether its account syncs.
+      if (browser === first) await mutate(first.extension, { kind: 'history-sync', enabled: true })
+    }
+    expect(await recordJump(first.extension, 100)).toMatchObject({ enabled: true, ok: true })
+    // The second browser learns the account syncs, and keeps its own watches from then on.
+    await load(second.extension)
+    expect(await recordJump(second.extension, 110)).toMatchObject({ enabled: true, ok: true })
+    await load(second.extension)
+    await expect.poll(() => uploads(second)).toContain(110)
+
+    // Off, with StreamPulse out of reach: nothing more leaves this browser, and it says the copy may still exist.
+    first.unreachable.now = true
+    const { snapshot } = await mutate(first.extension, { kind: 'history-sync', enabled: false })
+    expect(snapshot.historySync).toEqual({ state: 'off', deleting: true })
+    expect(account.syncEnabled).toBe(true)
+    first.calls.length = 0
+    expect(await recordJump(first.extension, 120)).toMatchObject({ ok: true })
+    await new Promise(resolve => setTimeout(resolve, 2_500))
+    expect(uploads(first)).toEqual([])
+    expect((await personal(first)).history).toBeGreaterThan(0)
+
+    // The account was never told, so the other browser still syncs.
+    expect(await recordJump(second.extension, 130)).toMatchObject({ ok: true })
+    await load(second.extension)
+    await expect.poll(() => uploads(second)).toContain(130)
+
+    // Back online and past the wait. The worker starts again; nobody opens My Moments.
+    await first.extension.page.goto('about:blank')
+    await personal(first, 'wait is over')
+    first.unreachable.now = false
+    first.calls.length = 0
+    const cdp = await first.extension.context.newCDPSession(first.extension.page)
+    const versions = new Map<string, { versionId: string; scriptURL: string; runningStatus: string }>()
+    cdp.on('ServiceWorker.workerVersionUpdated', event => { for (const version of event.versions) versions.set(version.versionId, version) })
+    await cdp.send('ServiceWorker.enable')
+    const worker = () => [...versions.values()].find(version => version.scriptURL.startsWith(`chrome-extension://${first.extension.extensionId}/`))
+    await expect.poll(() => worker()?.runningStatus).toBe('running')
+    await cdp.send('ServiceWorker.stopWorker', { versionId: worker()!.versionId })
+    await expect.poll(() => worker()?.runningStatus).toBe('stopped')
+    await cdp.send('ServiceWorker.startWorker', { scopeURL: `chrome-extension://${first.extension.extensionId}/` })
+    await expect.poll(() => offs(first).length, { timeout: 20_000 }).toBe(1)
+    expect(offs(first)[0]).toMatchObject({ method: 'POST', auth: 'account', cookie: false, body: { syncEnabled: false } })
+    expect(uploads(first)).toEqual([])
+    expect(account.syncEnabled).toBe(false)
+
+    // The other browser asks before its next watch leaves, hears no, and keeps the watch.
+    second.calls.length = 0
+    expect(await recordJump(second.extension, 140)).toMatchObject({ ok: true })
+    await load(second.extension)
+    await new Promise(resolve => setTimeout(resolve, 2_500))
+    expect(uploads(second)).toEqual([])
+    const kept = await load(second.extension)
+    expect(kept.snapshot.historySync).toEqual({ state: 'off' })
+    expect(kept.snapshot.moments.some((moment: { offsetSeconds: number }) => moment.offsetSeconds === 140)).toBe(true)
+    await attach(info, 'first-browser-after-restart', first.calls)
+    await attach(info, 'second-browser-after-off', second.calls)
+  } finally { await closeExtensionContext(first.extension); await closeExtensionContext(second.extension) }
 })
 
 test('a device the account revoked forgets its credential and stops asking', async ({ extension, prepare }, info) => {

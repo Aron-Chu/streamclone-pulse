@@ -18,7 +18,7 @@ export const FIRST_SIGN_IN_COPY = {
   addHeading: (n: number, name: string | null) => `Add these ${saves(n)} to ${named(name)}?`,
   addBody: 'They were saved on this browser while nobody was signed in. Another Twitch account has used this browser before, so they may not be yours.',
   history: (n: number) => `Also sync watched history (${count(n, 'moment', 'moments')})`,
-  historyDetail: 'Up to 1,000 recent moments. You can turn this off in My Moments.',
+  historyDetail: 'Up to 1,000 recent moments. You can turn this off in Privacy & data.',
   move: (n: number) => `Move ${saves(n)}`,
   add: (name: string | null) => `Add to ${named(name)}`,
   moving: 'Moving…',
@@ -29,7 +29,7 @@ export const FIRST_SIGN_IN_COPY = {
   rest: (n: number) => ` ${count(n, 'more stays', 'more stay')} on this browser. Add ${n === 1 ? 'it' : 'them'} from My Moments.`,
   syncOn: ' History sync is on.',
   syncOnHistoryStays: ' History sync is on. This browser’s earlier history stays here.',
-  syncOff: ' History sync didn’t turn on. You can turn it on in My Moments.',
+  syncOff: ' History sync didn’t turn on. You can turn it on in Privacy & data.',
 } as const
 
 /** The Account card's rows for what follows the account, and what stays here. */

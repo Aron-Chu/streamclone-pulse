@@ -49,6 +49,8 @@ export function FramedMoments({ view }: { view: FrameView }) {
   const [note, setNote] = useState<Note | null>(null)
   const [editing, setEditing] = useState<{ row: Row; text: string; error: string | null } | null>(null)
   const [ends, setEnds] = useState([false, false])
+  /** What takes focus with the next draw: `undo`, or a row's ···. */
+  const [focusOn, setFocusOn] = useState('')
   const page = useRef<HTMLElement>(null)
   const strip = useRef<HTMLUListElement>(null)
   // An answer for an older load, or one that lands after a change, is dropped.
@@ -191,6 +193,13 @@ export function FramedMoments({ view }: { view: FrameView }) {
 
   // Focus goes into a ··· menu as it opens, and into the note as it opens.
   useEffect(() => { if (menu) document.querySelector<HTMLElement>('.pulse-mm-menu button')?.focus({ preventScroll: true }) }, [menu?.key])
+  useEffect(() => {
+    if (!focusOn) return
+    const to = focusOn === 'undo' ? document.querySelector<HTMLElement>('.pulse-mm-status button')
+      : [...document.querySelectorAll<HTMLElement>('[data-more-for]')].find(el => el.dataset.moreFor === focusOn)
+    to?.focus({ preventScroll: true })
+    setFocusOn('')
+  }, [focusOn])
   useEffect(() => { if (editing) document.getElementById('pulse-wf-note-text')?.focus({ preventScroll: true }) }, [editing?.row.id])
 
   function slide(direction: number) {
@@ -226,11 +235,9 @@ export function FramedMoments({ view }: { view: FrameView }) {
   }
 
   /** Focus to a row's ··· (`key`: s or h, then the moment's id), once it is drawn. */
-  function focusMore(key: string) {
-    requestAnimationFrame(() => [...document.querySelectorAll<HTMLElement>('[data-more-for]')].find(el => el.dataset.moreFor === key)?.focus({ preventScroll: true }))
-  }
+  const focusMore = (key: string) => setFocusOn(key)
   /** Focus to Undo, once it is drawn: the row and its ··· are gone. */
-  const focusUndo = () => requestAnimationFrame(() => document.querySelector<HTMLElement>('.pulse-mm-status button')?.focus({ preventScroll: true }))
+  const focusUndo = () => setFocusOn('undo')
 
   async function copy(row: Row) {
     try { await copyFrameText(videoUrl(row)!); setNote({ text: 'Link copied.' }) } catch { setNote({ text: 'Couldn’t copy the link.' }) }

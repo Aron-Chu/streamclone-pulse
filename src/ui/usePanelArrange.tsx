@@ -1,7 +1,7 @@
 import * as react from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import * as jsx from 'react/jsx-runtime'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import type { IslandTiles } from '../shared/islandsContract.ts'
 import type { PanelArrangeGrab, PanelArrangeView } from '../shared/panelArrangeContract.ts'
 import { getPanelLayout, normalizePanelLayout, OPTIONAL_ISLANDS, PANEL_ISLANDS, PANEL_LAYOUT_KEY, setPanelLayout, type PanelLayout } from '../shared/storage.ts'
@@ -224,9 +224,12 @@ export function usePanelArrange(shell: HTMLElement | null, enabled: boolean) {
           save(next)
         }}
         onDone={refocus => {
-          setRetry(undefined)
-          setEditing(false)
-          if (refocus) requestAnimationFrame(() => shell.querySelector<HTMLElement>('.pulse-bar-arrange')?.focus())
+          // Drawn at once: the Arrange button is hidden in edit mode, and takes focus only after it.
+          flushSync(() => {
+            setRetry(undefined)
+            setEditing(false)
+          })
+          if (refocus) shell.querySelector<HTMLElement>('.pulse-bar-arrange')?.focus()
         }}
       />
     ) : null,

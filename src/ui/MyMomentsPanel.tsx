@@ -190,6 +190,8 @@ function MomentsView({ open, onClose, login, contextVodId, vodId, vodOriginDelta
   }, [open])
 
   // Focus goes into a ··· menu as it opens.
+  // A removed card takes its ··· with it, so focus waits on Undo.
+  useEffect(() => { if (note?.undo) root.current?.querySelector<HTMLElement>('.pulse-mm-status button')?.focus({ preventScroll: true }) }, [note])
   useEffect(() => { if (menu) root.current?.querySelector<HTMLElement>('.pulse-mm-menu button')?.focus({ preventScroll: true }) }, [menu?.key])
 
   function back() {
@@ -347,8 +349,6 @@ function MomentsView({ open, onClose, login, contextVodId, vodId, vodOriginDelta
     if (!done) { setNote({ text: 'Couldn’t remove it.' }); return }
     keep(null, item.id)
     setNote({ text: 'Removed.', undo: () => void save(row, item.id) })
-    // The card and its ··· are gone, so focus waits on Undo.
-    requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('.pulse-mm-status button')?.focus({ preventScroll: true }))
   }
 
   /** History's Save, and Undo of a remove (`restoreOf`: the worker puts back the note it kept on this device). */

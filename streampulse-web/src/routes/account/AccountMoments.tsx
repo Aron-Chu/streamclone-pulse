@@ -207,7 +207,7 @@ function HistoryPanel({ resumeForget = false }: { resumeForget?: boolean }) {
   return <>
     <p className="pulse-account-feedback" role="status">{notice}</p>
     {!syncEnabled ? <div className="pulse-account-note"><p><strong>History sync is off.</strong> Your watched history stays in each browser.</p>
-      <p>To see it here, open the extension’s settings, then My Moments › Storage &amp; privacy, and turn on <em>Sync watched history to your account</em>.</p></div>
+      <p>To see it here, open the extension’s settings, then Privacy &amp; data, and turn on <em>Sync watched history to your account</em>.</p></div>
       : <p className="pulse-account-meta">Synced from your browsers. Kept for {retentionDays} days, up to 1,000 moments.</p>}
     {entries.length ? <MomentList listRef={list} moments={entries} kind="history" />
       : syncEnabled ? <p className="pulse-account-empty">No history yet. Watch a Pulse moment for 10 seconds after a jump and it appears here after the next sync.</p> : null}

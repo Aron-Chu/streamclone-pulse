@@ -367,6 +367,24 @@ describe('hold to move', () => {
     expect(open.mock.calls.at(-1)?.[0]).toMatchObject({ grab: null, layout: DEFAULT })
     expect(shell.querySelector('.pulse-workspace')?.getAttribute('data-arranged')).toBe('edit')
   })
+
+  it('Done gives focus back to Arrange once edit mode is off the panel, even when a frame comes first', async () => {
+    const view = vi.fn((_props: { onDone: (refocus: boolean) => void }) => null)
+    globalThis.__pulseArrange = view as never
+    // A busy tab can run the next frame before React has drawn the change. Arrange is hidden in edit mode, so it takes no focus then.
+    vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => { frame(0); return 0 })
+    try {
+      await act(async () => reactRoot.render(<Panel key="again" />))
+      shell = host.querySelector('.pulse-shell')!
+      const arrange = shell.querySelector<HTMLButtonElement>('.pulse-bar-arrange')!
+      await act(async () => { arrange.click() })
+      const seen: (string | null | undefined)[] = []
+      arrange.addEventListener('focus', () => seen.push(shell.querySelector('[data-testid="state"]')?.textContent))
+      await act(async () => { view.mock.calls.at(-1)![0].onDone(true) })
+      expect(seen).toEqual(['undefined'])
+      expect(document.activeElement).toBe(arrange)
+    } finally { vi.unstubAllGlobals() }
+  })
 })
 
 describe('Escape in edit mode', () => {
