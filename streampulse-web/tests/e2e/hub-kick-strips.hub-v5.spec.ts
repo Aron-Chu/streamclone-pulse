@@ -36,6 +36,8 @@ test.describe('Busiest now with Kick rows (board 2C)', () => {
       await expect(section.locator('#hv5-busy-tw-track .hv5-pchip-t').first()).toBeVisible()
       await expect(section.locator('#hv5-busy-kk-track .hv5-pchip-k').first()).toBeVisible()
       await expect(section.locator('#hv5-busy-kk-track .hv5-bzt-tag')).toHaveText('Partly counted')
+      await expect(section.locator('#hv5-busy-kk-track [data-login]')).toHaveCount(4)
+      await expect(section.locator('[data-platform="kick"] .hv5-bzv-cue')).toHaveText('Recent average')
       // no /kick pages yet: Kick tiles show but link nowhere, and the Kick line has no "All Kick channels"
       await expect(section.locator('#hv5-busy-kk-track .hv5-bzt-t[data-nolink]').first()).toBeVisible()
       await expect(section.locator('.hv5-bzp-row[data-platform="kick"] a')).toHaveCount(0)
@@ -51,6 +53,8 @@ test.describe('Busiest now with Kick rows (board 2C)', () => {
       await platform.getByRole('button', { name: 'Kick', exact: true }).click()
       await expect(section.locator('.hv5-bzp-row')).toHaveCount(1)
       await expect(section.locator('.hv5-bzp-row')).toHaveAttribute('data-platform', 'kick')
+      await expect(section.locator('.hv5-bzv-meta')).toContainText('recent average')
+      await expect(section.locator('.hv5-bzv-rh')).not.toContainText('Live')
       if (SHOTS) await section.screenshot({ path: `${SHOTS}/busiest-kick-${width}.png` })
 
       await page.reload()
