@@ -1474,6 +1474,11 @@
   .hv5-bzp-lg, .hv5-bzp-xl { display: none; }
   .hv5-bzp-sm { display: inline; }
 }
+/* a line that names its own time needs more room than it has beside the pager: the time takes the next line */
+@container hv5bzv (max-width: 719px) {
+  .hv5-bzp-row[data-period] .hv5-bzp-sh { flex-wrap: wrap; row-gap: 0; }
+  .hv5-bzp-row[data-period] .hv5-bzp-sh .hv5-bzv-cue { order: 11; flex: 0 0 100%; margin-bottom: 4px; }
+}
 @container hv5bzt (max-width: 179.98px) {
   .hv5-bzv-avw { display: none; }
   .hv5-bzt-tag { top: 26px; left: 4px; padding: 0 5px; }

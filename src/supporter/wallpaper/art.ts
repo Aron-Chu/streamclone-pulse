@@ -1,7 +1,7 @@
 // @ts-nocheck -- ported unchanged in substance from the reviewed looks board
 // (artifacts/extension-polish-audit-20261126/looks). Its typed boundary is
 // src/shared/wallpaperContract.ts, reached only through ./index.ts.
-/* ---------- Shelf: Art & patterns. Our own drawings after public-domain paintings and prints, and patterns centuries old (Contours, Ink, Silk and Mesh are in wallpapers.js). Ported from the reviewed looks board. ---------- */
+/* ---------- Shelf: Art & patterns. Our own drawings after public-domain paintings and prints, and patterns centuries old (Contours and Silk are in wallpapers.js). Ported from the reviewed looks board. ---------- */
 export function install(WP) {
   const { mixc, css, sstep, darkFoot } = WP.H;
   const WHITE = [255, 255, 255], BLACK = [0, 0, 0], WARMY = [250, 214, 120];
@@ -173,29 +173,6 @@ export function install(WP) {
           disc(g, cx, cy, R * .12, line); g.strokeStyle = css(P.sky); g.lineWidth = 1.6; g.beginPath(); g.arc(cx, cy, R, Math.PI, 0); g.stroke();
         }
         darkFoot(g, C, .42, .75);
-      } },
-
-    memphis: { n: 'Memphis', d: 'Squiggles and confetti in the 1980s Memphis style', p: 'holo', grain: .6,
-      draw(g, C) {
-        const { w, h, P, rnd } = C, cell = Math.max(34, w / 6), INK = [...P.h, P.c];
-        g.fillStyle = css(P.sky); g.fillRect(0, 0, w, h);
-        g.fillStyle = css(mixc(P.sky, P.a, .7)); for (let y = 6, r = 0; y < h; y += 12, r++) for (let x = 6 + (r & 1) * 6; x < w; x += 12) g.fillRect(x, y, 1.6, 1.6);
-        g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowOffsetX = 2; g.shadowOffsetY = 2;
-        for (let y = cell / 2; y < h + cell / 2; y += cell) for (let x = cell / 2; x < w + cell / 2; x += cell) {
-          const px = x + (rnd() - .5) * cell * .5, py = y + (rnd() - .5) * cell * .5, col = INK[(rnd() * INK.length) | 0], kind = (rnd() * 8) | 0, s = cell * (.28 + .16 * rnd());
-          g.save(); g.translate(px, py); g.rotate(rnd() * 6.28); g.fillStyle = css(col); g.strokeStyle = css(col); g.lineWidth = Math.max(2, cell * .07); g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath();
-          if (kind === 0) { for (let t = 0; t <= 1.001; t += .05) g.lineTo(-s + 2 * s * t, Math.sin(t * 12.57) * s * .25); g.stroke(); }
-          else if (kind === 1) { g.moveTo(-s, 0); for (let k = 1; k <= 5; k++) g.lineTo(-s + k * s * .4, k % 2 ? -s * .25 : s * .25); g.stroke(); }
-          else if (kind === 2) { g.moveTo(0, -s * .6); g.lineTo(s * .55, s * .4); g.lineTo(-s * .55, s * .4); g.closePath(); g.fill(); }
-          else if (kind === 3) { g.moveTo(0, -s * .6); g.lineTo(s * .55, s * .4); g.lineTo(-s * .55, s * .4); g.closePath(); g.stroke(); }
-          else if (kind === 4) { g.arc(0, 0, s * .4, 0, 6.2832); g.stroke(); }
-          else if (kind === 5) { g.arc(0, 0, s * .3, 0, 6.2832); g.fill(); }
-          else if (kind === 6) { g.arc(0, 0, s * .45, Math.PI, 0); g.closePath(); g.fill(); }
-          else { for (let k = 0; k < 3; k++) { g.moveTo(-s * .4 + k * s * .4, -s * .2); g.lineTo(-s * .2 + k * s * .4, s * .2); } g.stroke(); }
-          g.restore();
-        }
-        g.shadowColor = 'transparent'; g.shadowOffsetX = g.shadowOffsetY = 0;
-        darkFoot(g, C, .42, .78);
       } },
 
     terrazzo: { n: 'Terrazzo', d: 'Stone chips set in a polished floor', p: 'halo', grain: .9,

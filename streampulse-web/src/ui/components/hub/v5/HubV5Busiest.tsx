@@ -16,8 +16,9 @@ import type { HubLiveChannel } from '../../../../lib/publicHub'
 import { twitchProfileImageRendition } from '../../../../lib/twitchProfileImage'
 import { ResilientImage } from '../../ResilientImage'
 import { HubToggletip } from '../d3/HubToggletip'
+import { rankKickBusiest } from '../../../../lib/hubBusiest'
 import { HubV5Icon } from './HubV5Icon'
-import { HUB_BUSIEST_COUNT, HUB_CHAT_COUNTS_DOWN, HUB_COUNTS_DOWN_AVG, HUB_COUNTS_DOWN_REST, busiestAria, busiestCue, busiestTip, formatHubInt, hubAvatarTone, hubChatBasis, hubClock, hubCountsPartial, hubMonogram, rankBusiest, screenerDown, screenerFailedCount, type HubBusiestRow, type HubBusiestSet } from './hubV5Model'
+import { HUB_BUSIEST_COUNT, HUB_CHAT_COUNTS_DOWN, HUB_COUNTS_DOWN_AVG, HUB_COUNTS_DOWN_REST, KICK_AND_TWITCH_APART, KICK_AVERAGE_TIP, busiestAria, busiestCue, busiestTip, formatHubInt, hubAvatarTone, hubChatBasis, hubClock, hubCountsPartial, hubMonogram, rankBusiest, screenerDown, screenerFailedCount, type HubBusiestRow, type HubBusiestSet } from './hubV5Model'
 import type { HubPlatform } from './useHubPlatform'
 import { useHubStrip } from './useHubStrip'
 
@@ -141,7 +142,8 @@ export function BusiestTile({ row, total, tab, nowMs, mark }: { row: HubBusiestR
           </SmallFaceMark>
         ) : null}
         <span className="hv5-bzt-nm">{row.displayName}</span>
-        <span className="hv5-bzt-cat">{row.category || 'No category'}</span>
+        {/* Kick sends no category, so its tile leaves the line out */}
+        {row.category || row.platform !== 'kick' ? <span className="hv5-bzt-cat">{row.category || 'No category'}</span> : null}
       </span>
       {/* Its words for screen readers, in place of an aria-label the tile's own text would not match (WCAG 2.5.3). */}
       <span className="hv5-vh">{busiestAria(row, total, !!visible)}</span>
@@ -155,6 +157,7 @@ export function BusiestTile({ row, total, tab, nowMs, mark }: { row: HubBusiestR
 
 /** A strip's cue as the section's header draws it: the recent average, else Live or Not updated since; none without a window. */
 function busiestCueOf(set: HubBusiestSet, nowMs: number): { key: string; cue: 'live' | 'stale'; text: string } | null {
+  if (set.kickAverage) return { key: 'kick-average', cue: 'stale', text: 'Recent average, up to 35 min' }
   if (set.basis === 'avg_35') return { key: 'avg', cue: 'stale', text: '5-min counts unavailable' }
   if (!Number.isFinite(set.windowEnd)) return null
   return busiestCue(set, nowMs) === 'live'
@@ -166,7 +169,7 @@ function busiestCueOf(set: HubBusiestSet, nowMs: number): { key: string; cue: 'l
  * One platform's strip in the two-strip view (board pick 2C): a line with the platform, the channels tracked, a link
  * to all of them and its own ‹ ›, then today's strip with its own ids. Each tile carries its platform's chip.
  */
-function BusiestPlatformRow({ which, set, head, pool, nowMs, none }: { which: keyof typeof PLATFORM_ROWS; set: HubBusiestSet; head: string; pool: number; nowMs: number; none: string }) {
+function BusiestPlatformRow({ which, set, head, pool, nowMs, none, apart = false }: { which: keyof typeof PLATFORM_ROWS; set: HubBusiestSet; head: string; pool: number; nowMs: number; none: string; apart?: boolean }) {
   const ids = PLATFORM_ROWS[which]
   const rows = set.rows
   const N = rows.length
@@ -174,6 +177,8 @@ function BusiestPlatformRow({ which, set, head, pool, nowMs, none }: { which: ke
   // The section's cue speaks for the strip it was read from; a strip whose freshness or basis differs says its own.
   const own = busiestCueOf(set, nowMs)
   const showOwn = own != null && own.key !== head
+  // `apart`: the two strips cover different times, so Twitch's line names its 5 minutes, as Kick's names its average
+  const period = !apart || which === 'kick' || !own ? '' : own.cue === 'live' ? ' · last 5 min' : ' · 5-min counts'
   const all = (
     <>
       <span className="hv5-bzp-lg">All {ids.name} channels</span>
@@ -181,11 +186,11 @@ function BusiestPlatformRow({ which, set, head, pool, nowMs, none }: { which: ke
     </>
   )
   return (
-    <div className="hv5-bzp-row" data-platform={which}>
+    <div className="hv5-bzp-row" data-platform={which} data-period={showOwn && (apart || set.kickAverage) ? '' : undefined}>
       <div className="hv5-bzp-sh">
         <h3 id={ids.h} className="hv5-bzp-pl"><i className={`hv5-pdot hv5-pdot-${ids.mark}`} aria-hidden="true" />{ids.name}</h3>
         {pool > 0 ? <small className="hv5-bzp-n"><b>{formatHubInt(pool)}</b> <span className="hv5-bzp-xl">channels </span>tracked</small> : null}
-        {showOwn ? <span className="hv5-bzv-cue" data-cue={own.cue}><i aria-hidden="true" />{own.text}</span> : null}
+        {showOwn ? <span className="hv5-bzv-cue" data-cue={own.cue}><i aria-hidden="true" />{own.text}{period}</span> : null}
         {/* Twitch's channels are the Channels list below; Kick's are its own page (SEO plan, 8 Dec), linked once it exists */}
         {which === 'kick'
           ? KICK_PAGES_LIVE ? <Link className="hv5-bzp-all" to="/kick" aria-label="All Kick channels">{all}</Link> : null
@@ -228,7 +233,7 @@ function BusiestPlatformRow({ which, set, head, pool, nowMs, none }: { which: ke
  */
 export function HubV5Busiest({ live, kick, poolSize = 0, kickPoolSize = 0, platform = 'all', nowMs, loading = false, unavailable = false, windowKey, countsDown = false }: { live: readonly HubLiveChannel[]; kick?: readonly HubLiveChannel[]; poolSize?: number; kickPoolSize?: number; platform?: HubPlatform; nowMs: number; loading?: boolean; unavailable?: boolean; windowKey?: string; countsDown?: boolean }) {
   const twitchSet = useMemo(() => rankBusiest(live, HUB_BUSIEST_COUNT, hubChatBasis(live, windowKey)), [live, windowKey])
-  const kickSet = useMemo(() => (kick?.length ? rankBusiest(kick, HUB_BUSIEST_COUNT, hubChatBasis(kick, windowKey)) : null), [kick, windowKey])
+  const kickSet = useMemo(() => (kick?.length ? rankKickBusiest(kick) : null), [kick])
   const split = kickSet != null
   const showTwitch = !split || platform !== 'kick'
   const showKick = split && platform !== 'twitch'
@@ -237,7 +242,9 @@ export function HubV5Busiest({ live, kick, poolSize = 0, kickPoolSize = 0, platf
   // the recent average is never "Live" (candidate, 10-30)
   const avg = set.basis === 'avg_35'
   const cue = busiestCue(set, nowMs)
-  const head = busiestCueOf(set, nowMs)?.key ?? ''
+  // Twitch's 5 minutes over Kick's average: the header speaks for neither, and each strip's line names its own time
+  const apart = showTwitch && showKick && !!kickSet?.kickAverage && !avg
+  const head = apart ? '' : busiestCueOf(set, nowMs)?.key ?? ''
   const rows = twitchSet.rows
   const N = rows.length
   // The one-strip track exists only without Kick rows. While the two strips show, the hook counts none, so when
@@ -255,8 +262,13 @@ export function HubV5Busiest({ live, kick, poolSize = 0, kickPoolSize = 0, platf
       <div className="hv5-bzv-in">
         <header className="hv5-bzv-rh">
           <h2 id={H_ID}>Busiest now</h2>
-          {hasWindow || avg ? <HubToggletip tip={<span className="hv5-pre">{busiestTip(set, cue)}</span>} label="About Busiest now" /> : null}
-          {avg ? (
+          {hasWindow || avg || apart ? <HubToggletip tip={<span className="hv5-pre">{[
+            // with no Twitch window there is no Twitch number to compare
+            apart && hasWindow ? KICK_AND_TWITCH_APART : null,
+            set.kickAverage || !(hasWindow || avg) ? null : busiestTip(set, cue, showKick && !!kickSet?.kickAverage),
+            showKick && kickSet?.kickAverage ? KICK_AVERAGE_TIP : null,
+          ].filter(Boolean).join('\n\n')}</span>} label="About Busiest now" /> : null}
+          {set.kickAverage || apart ? null : avg ? (
             <span className="hv5-bzv-cue" data-cue="stale">
               <i aria-hidden="true" />
               5-min counts unavailable
@@ -275,7 +287,7 @@ export function HubV5Busiest({ live, kick, poolSize = 0, kickPoolSize = 0, platf
               </span>
             </>
           ) : null}
-          <p className="hv5-bzv-meta">{avg ? 'Chat messages per minute · recent average' : 'Chat messages per minute · last 5 min'}</p>
+          <p className="hv5-bzv-meta">{apart ? 'Chat messages per minute' : set.kickAverage ? 'Chat messages per minute · recent average, up to 35 min' : avg ? 'Chat messages per minute · recent average' : 'Chat messages per minute · last 5 min'}</p>
           {/* two strips page on their own lines */}
           {split ? null : N ? (
             <div className="hv5-bzc-pg">
@@ -298,8 +310,8 @@ export function HubV5Busiest({ live, kick, poolSize = 0, kickPoolSize = 0, platf
         </header>
         {split ? (
           <>
-            {showTwitch ? <BusiestPlatformRow which="twitch" set={twitchSet} head={head} pool={poolSize} nowMs={nowMs} none={twitchNone} /> : null}
-            {showKick && kickSet ? <BusiestPlatformRow which="kick" set={kickSet} head={head} pool={kickPoolSize} nowMs={nowMs} none="No Kick channel has a full 5-minute window right now." /> : null}
+            {showTwitch ? <BusiestPlatformRow which="twitch" set={twitchSet} head={head} pool={poolSize} nowMs={nowMs} none={twitchNone} apart={apart} /> : null}
+            {showKick && kickSet ? <BusiestPlatformRow which="kick" set={kickSet} head={head} pool={kickPoolSize} nowMs={nowMs} none="No recent Kick chat counts available." /> : null}
           </>
         ) : N ? (
           // keyed, so the tiles' frame is a new element and not the placeholder moved up 4 px (a layout shift)

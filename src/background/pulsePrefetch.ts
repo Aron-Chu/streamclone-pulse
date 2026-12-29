@@ -48,6 +48,22 @@ function prefetchKey(login: string, window: PulseCacheWindow = 'recent'): string
   return `${login.toLowerCase()}:${window}`
 }
 
+// A navigation hint can arrive after GET_PULSE starts on a recovering tab.
+// Count overlapping panel reads without sharing payloads or credentials.
+const readers = new Map<string, number>()
+
+export async function withPulseReader<T>(login: string, window: PulseCacheWindow, read: () => Promise<T>): Promise<T> {
+  const key = prefetchKey(login, window)
+  readers.set(key, (readers.get(key) ?? 0) + 1)
+  try {
+    return await read()
+  } finally {
+    const left = readers.get(key)! - 1
+    if (left) readers.set(key, left)
+    else readers.delete(key)
+  }
+}
+
 export async function awaitPulsePrefetchInFlight(
   login: string,
   window: PulseCacheWindow = 'recent',
@@ -63,12 +79,12 @@ export async function awaitPulsePrefetchInFlight(
  */
 export function schedulePulsePrefetch(login: string, window: PulseCacheWindow = 'recent'): void {
   const key = prefetchKey(login, window)
-  if (inFlight.has(key)) return
+  if (readers.has(key) || inFlight.has(key)) return
 
   const task = (async () => {
     if (!(await getKeepLocalCache())) return
     const cached = await getSessionPulse(login, window)
-    if (cached) return
+    if (cached || readers.has(key)) return
     await fetchAndCachePulseChannel(login, window)
   })()
     .catch(() => {})

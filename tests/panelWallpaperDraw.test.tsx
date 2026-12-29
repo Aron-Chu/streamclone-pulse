@@ -102,6 +102,20 @@ describe('the panel wallpaper draws without waiting for the chat’s faces', () 
     expect(api.paint).toHaveBeenCalledTimes(2)
   })
 
+  it('coalesces rapid channel changes for animated emote scenes without waiting for the CDN', async () => {
+    const recipes = api.recipes()
+    api.recipes = () => recipes.map(recipe => ({ ...recipe, moving: true }))
+    await mount(false, { login: 'first', live: true })
+    await act(async () => { await vi.advanceTimersByTimeAsync(32) })
+    await act(async () => { root?.render(<Probe login="second" live rollups={MORE_ROLLUPS} />) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(33) })
+    expect(api.loadSprites).not.toHaveBeenCalled()
+    await act(async () => { await vi.advanceTimersByTimeAsync(35) })
+    expect(api.loadSprites).toHaveBeenCalledTimes(1)
+    expect(api.loadSprites.mock.calls[0]![0]).toHaveLength(2)
+    expect(api.paint).toHaveBeenCalledTimes(1)
+  })
+
   it('a list that loaded before draws once, with its faces', async () => {
     api.loadSprites.mockImplementation(() => Promise.resolve(faces))
     await mount()

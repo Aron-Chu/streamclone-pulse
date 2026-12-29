@@ -155,7 +155,7 @@ describe('Motion as one row (wallpaper rehaul call 5, 11 Dec)', () => {
 describe('a look holds its wallpaper (wallpaper rehaul call 7, 11 Dec)', () => {
   const sunrise = { key: 'sunrise', seed: 1, scrim: 40 }
   it('gives every starter its wallpaper, Quiet none', () => {
-    expect(STARTER_LOOKS.map(option => [option.name, option.look.wallpaper?.key])).toEqual([['Gold leaf', 'sunrise'], ['Signal', 'aurora'], ['Bloom', 'memphis'], ['Quiet', null]])
+    expect(STARTER_LOOKS.map(option => [option.name, option.look.wallpaper?.key])).toEqual([['Gold leaf', 'sunrise'], ['Signal', 'aurora'], ['Bloom', 'terrazzo'], ['Quiet', null]])
   })
 
   it('keeps a saved look\u2019s wallpaper, read as storage reads one, and loads an older look without one', () => {

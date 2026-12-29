@@ -184,43 +184,57 @@ export function busiestCue(set: Pick<HubBusiestSet, 'windowEnd'>, nowMs: number)
  */
 export const BUSIEST_PICTURE_LINE = 'Each tile shows Twitch’s live picture, which can be a few minutes old; a channel Twitch has no picture for, or shows as offline, shows its profile picture.'
 
+/** Only Twitch tiles have a live picture, so beside Kick's strip the line says whose. */
+const pictureLine = (beside: boolean) => (beside ? BUSIEST_PICTURE_LINE.replace('Each tile', 'Each Twitch tile') : BUSIEST_PICTURE_LINE)
+
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
-/** The (i): one paragraph per line. */
-export function busiestTip(set: HubBusiestSet, cue: HubBusiestCue): string {
-  if (set.basis === 'avg_35') return busiestAverageTip(set)
+/** The (i): one paragraph per line. `beside`: Kick's average is explained under it, so these lines say they are Twitch's. */
+export function busiestTip(set: HubBusiestSet, cue: HubBusiestCue, beside = false): string {
+  if (set.basis === 'avg_35') return busiestAverageTip(set, beside)
+  const synced = beside ? 'synced Twitch channels' : 'synced channels'
   const lines: string[] = []
-  if (cue === 'stale' && finite(set.windowEnd)) lines.push(`Not updated since ${hubClock(set.windowEnd)}.`)
-  if (finite(set.windowStart)) lines.push(`Ranked by chat messages per minute in the last full 5-minute window (${hubClockRange(set.windowStart, set.windowEnd)}); ties go to more viewers.`)
+  if (cue === 'stale' && finite(set.windowEnd)) lines.push(`${beside ? 'Twitch counts not' : 'Not'} updated since ${hubClock(set.windowEnd)}.`)
+  if (finite(set.windowStart)) lines.push(`${beside ? 'Twitch channels are ranked' : 'Ranked'} by chat messages per minute in the last full 5-minute window (${hubClockRange(set.windowStart, set.windowEnd)}); ties go to more viewers.`)
   lines.push(set.noWindow > 0
-    ? `${set.eligible} of ${set.synced} synced channels have that full window; ${set.noWindow}${set.noWindow === 1 ? ' doesn’t yet and is left out.' : ' don’t yet and are left out.'}`
-    : `All ${set.synced} synced channels have that full window.`)
+    ? `${set.eligible} of ${set.synced} ${synced} have that full window; ${set.noWindow}${set.noWindow === 1 ? ' doesn’t yet and is left out.' : ' don’t yet and are left out.'}`
+    : `All ${set.synced} ${synced} have that full window.`)
   if (set.otherWindow > 0) lines.push(`${count(set.otherWindow, 'channel', 'channels')} reported a different window and ${set.otherWindow === 1 ? 'is' : 'are'} left out.`)
   lines.push('Live means numbers under 3 minutes old.')
-  lines.push(BUSIEST_PICTURE_LINE)
+  lines.push(pictureLine(beside))
   return lines.join('\n')
 }
 
 /** The (i) while Busiest ranks by the recent average (up to 35 min) (candidate, 10-30). */
-function busiestAverageTip(set: HubBusiestSet): string {
+function busiestAverageTip(set: HubBusiestSet, beside: boolean): string {
+  const synced = beside ? 'synced Twitch channels' : 'synced channels'
   return [
-    'The 5-minute counts did not load, so this ranks channels by recent average chat per minute: up to the last 35 minutes, counting only minutes with data and the current unfinished minute, so it can cover much less; ties go to more viewers.',
+    (beside ? 'Twitch’s 5-minute counts did not load, so this ranks its channels by' : 'The 5-minute counts did not load, so this ranks channels by') + ' recent average chat per minute: up to the last 35 minutes, counting only minutes with data and the current unfinished minute, so it can cover much less; ties go to more viewers.',
     set.noWindow > 0
-      ? `${set.eligible} of ${set.synced} synced channels have a chat average; ${set.noWindow}${set.noWindow === 1 ? ' doesn’t and is left out.' : ' don’t and are left out.'}`
-      : `All ${set.synced} synced channels have a chat average.`,
-    BUSIEST_PICTURE_LINE,
+      ? `${set.eligible} of ${set.synced} ${synced} have a chat average; ${set.noWindow}${set.noWindow === 1 ? ' doesn’t and is left out.' : ' don’t and are left out.'}`
+      : `All ${set.synced} ${synced} have a chat average.`,
+    pictureLine(beside),
   ].join('\n')
 }
+
+/** Kick's strip while its rows are an average: the period and what it leaves out. The wire does not say how many minutes each row has. */
+export const KICK_AVERAGE_TIP = 'Kick channels are ranked by average chat messages per minute, using up to the last 35 finished minutes. Only minutes with data count, so the average can cover less time. Partly counted channels may be missing messages. We don’t know when a Kick stream ends, so a channel here may have just gone offline.'
+/** First in the (i) while Twitch's strip counts 5 minutes. */
+export const KICK_AND_TWITCH_APART = 'Twitch and Kick cover different times here, so don’t compare their numbers.'
 
 /** `livePicture`: the tile shows Twitch's live picture (checked), not the face tile. */
 export function busiestAria(row: HubBusiestRow, total: number, livePicture = false): string {
   // the recent average says so, with no fixed span (candidate, 10-30)
-  const basis = row.basis === 'avg_35' ? ', recent average' : ''
-  const picture = livePicture ? 'Twitch’s live picture, can be a few minutes old.' : 'Profile picture.'
+  // Kick's names its limit, as its strip does
+  const basis = row.basis !== 'avg_35' ? '' : row.platform === 'kick' ? ', recent average, up to 35 minutes' : ', recent average'
+  // Kick rows come without a category or a picture: leave out what was never sent (their tile shows an initial)
+  const kick = row.platform === 'kick'
+  const picture = livePicture ? ' Twitch’s live picture, can be a few minutes old.' : kick && !row.avatar ? '' : ' Profile picture.'
+  const category = row.category || (kick ? '' : 'No category')
   const figure = row.viewersOnly ? `${row.fig} ${row.viewers === 1 ? 'viewer' : 'viewers'}, no chat count` : `${row.fig} chat messages per minute${basis}`
   // a Kick row with a webhook gap says its count may be low (board pick 3A)
   const partly = row.partlyCounted ? ', partly counted' : ''
-  return `${row.displayName}, ${figure}${partly}, ${row.category || 'No category'}, rank ${row.rank} of ${total}. ${picture}`
+  return `${row.displayName}, ${figure}${partly}${category ? `, ${category}` : ''}, rank ${row.rank} of ${total}.${picture}`
 }
 
 /* ---------- Where chat is (R5-6, the round-5 list) ---------- */

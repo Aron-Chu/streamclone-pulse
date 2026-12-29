@@ -144,7 +144,7 @@ export function usePanelWallpaper(login: string, stream: Stream | null | undefin
       clearTimeout(timer)
       timer = setTimeout(draw, 160)
     })
-    void (async () => {
+    const start = async () => {
       if (usesEmotes) {
         // The picture never waits for the chat's faces: a list loaded before settles at once and draws with them;
         // anything slower (a stalled emote CDN, up to 5 s) draws its background now and the faces when they arrive.
@@ -169,7 +169,13 @@ export function usePanelWallpaper(login: string, stream: Stream | null | undefin
       // A new minute: a hidden panel keeps its picture and draws the minute when it shows again (the observer sees a new size).
       redraw.current = () => { if (canvas.clientWidth && canvas.clientHeight) draw(); else size = '' }
       observer.observe(canvas)
-    })()
+    }
+    // Let the channel and its first rollups settle before painting a full-size
+    // emote scene. Never leave the previous channel's faces visible while waiting.
+    if (usesEmotes && recipe?.moving && spritesFor.current !== login) {
+      if (spritesFor.current !== null) canvas.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height)
+      timer = setTimeout(start, 64)
+    } else void start()
     return () => { live = false; redraw.current = undefined; clearTimeout(timer); observer.disconnect(); canvas.removeEventListener(WALLPAPER_REPAINT_EVENT, repainted); reduce?.removeEventListener('change', restart); running?.stop(); setMotion(null) }
   }, [api, canvas, key, paint, pref.seed, pref.winter, usesEmotes, faces, login, moving, chatty])
   // A new minute repaints the picture only; its motion keeps running and draws the new skyline.

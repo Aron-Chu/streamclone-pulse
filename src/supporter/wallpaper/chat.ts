@@ -5,74 +5,97 @@
    drawn on the viewer's screen only. Each emote keeps its own colours, and small pictures scale with hard pixels so they stay crisp.
    With no pictures yet, each draws only its sky. ---------- */
 export function install(WP) {
-  const { cv, mixc, css, sstep, TAU, WHITE, glow, pinStars, skyBase, skyStars, putEmote } = WP.H;
-  const OWN = { flat: 1, grain: 0, e: 1 }, memo = new Map();
-  const once = (id, make) => { if (!memo.has(id)) { if (memo.size > 40) memo.delete(memo.keys().next().value); memo.set(id, make()); } return memo.get(id); };
+  const { mixc, css, sstep, WHITE, COOL, vgrad, glow, fieldIn, skyBase, skyStars, putEmote } = WP.H;
+  const OWN = { flat: 1, grain: 0, e: 1 };
 
-  /* Points along the picture's edges, spaced out: the stars of the emote constellation. */
-  function edgeStars(src, rnd) {
-    const N = 64, c = cv(N, N), g = c.getContext('2d'); g.drawImage(src, 0, 0, N, N);
-    const d = g.getImageData(0, 0, N, N).data, L = new Float32Array(N * N), cand = [], out = [];
-    for (let i = 0; i < N * N; i++) L[i] = d[i * 4 + 3] / 255 * (.25 + .75 * (.2126 * d[i * 4] + .7152 * d[i * 4 + 1] + .0722 * d[i * 4 + 2]) / 255);
-    for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) { const i = y * N + x, e = Math.abs(L[i + 1] - L[i - 1]) + Math.abs(L[i + N] - L[i - N]); if (e > .22) cand.push([x, y, Math.min(1, e)]); }
-    for (let i = cand.length - 1; i > 0; i--) { const j = (rnd() * (i + 1)) | 0; [cand[i], cand[j]] = [cand[j], cand[i]]; }
-    for (const p of cand) { if (out.length > 90) break; if (out.every(q => (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2 > 12)) out.push(p); }
-    return out.map(([x, y, e]) => [x / N, y / N, e]);
-  }
+  /* Emote harbour and Emote reel are drawn for where a wallpaper is seen on Twitch: only a 32 px strip of open sky (T) shows
+     plainly; below it the cards show colour and light, not detail. lit: an emote's colour at full light, its hue kept.
+     out: the most used in the middle, the rest alternating outwards from it, the seed choosing the side that starts. */
+  const T = 32, lit = c => { const m = Math.max(...c, 1); return c.map(v => v * 235 / m); }, across = (e, H) => H * e.w / e.h;
+  const out = (list, rnd) => { const f = rnd() < .5, o = []; list.forEach((x, i) => (i & 1) ^ f ? o.unshift(x) : o.push(x)); return o; };
 
+  /* The open sky above the header card on Twitch (32 px since ★G1, 10 Dec): Emote night keeps every emote
+     inside it, whole, so none is cut by the card or blurred by its frost. An emote fitted in a W×H box keeps its shape. */
+  const OPEN = 32, fit = (g, e, x, y, W, H, a) => putEmote(g, e, x, y, Math.max(e.w, e.h) * Math.min(W / e.w, H / e.h), a);
   WP.add('chat', {
+    /* The top emote is the moon at the right of the open sky, in a thin halo ring; the next six are stars to its left,
+       the most used largest and brightest. Below, a quiet night
+       lit by the top emote's colour. */
     enight: { ...OWN, n: 'Emote night', d: "The top emote is the moon; the others are stars, sized by how much they're used", p: 'none',
       draw(g, C) {
-        const { w, h, E, rnd } = C, mx = w - 62, my = C.sky * .5;
-        skyBase(g, C, '#0b1226', '#070a16');
-        skyStars(g, C, .8, (x, y) => sstep(30, 90, Math.hypot(x - mx, y - my)));
-        if (!E.length) return;
-        const top = E[0];
-        glow(g, mx, my, 92, top.avg, .26); glow(g, mx, my, 34, mixc(top.avg, WHITE, .5), .22);
-        putEmote(g, top, mx, my, 44);
-        const maxn = E[1] ? E[1].n : 1, spots = [];
-        const free = (x, y, s) => Math.hypot(x - mx, y - my) > 44 && spots.every(([a, b, t]) => Math.hypot(a - x, b - y) > (s + t) * .7);
-        for (const e of E.slice(1)) {
-          const copies = 1 + Math.round(3 * e.n / maxn);
-          for (let k = 0; k < copies; k++) for (let tries = 0; tries < 30; tries++) {
-            const s = 12 + Math.round(5 * e.n / maxn), zone = rnd();
-            const x = zone < .55 ? 10 + rnd() * (w - 20) : (rnd() < .5 ? 4 + rnd() * 6 : w - 10 + rnd() * 6);
-            const y = zone < .55 ? 8 + rnd() * (C.sky - 16) : C.sky + rnd() * (h - C.sky - 20);
-            if (!free(x, y, s)) continue;
-            spots.push([x, y, s]); glow(g, x, y, s * 1.3, e.avg, .22); putEmote(g, e, x, y, s, .95); break;
+        const { w, h, E, rnd } = C, mx = w - 38, my = OPEN / 2;
+        skyBase(g, C, '#0c1430', '#070a16');
+        if (!E.length) { skyStars(g, C, .8); return; }
+        const top = E[0], c = mixc(top.avg, WHITE, .55), R = 46, ring = g.createRadialGradient(mx, my, R - 5, mx, my, R + 5);
+        glow(g, mx, my + 30, 200, mixc(top.avg, COOL, .4), .15);
+        skyStars(g, C, .75, (x, y) => sstep(20, 56, Math.hypot(x - mx, y - my)));
+        ring.addColorStop(0, css(c, 0)); ring.addColorStop(.62, css(c, .17)); ring.addColorStop(1, css(c, 0));
+        g.fillStyle = ring; g.fillRect(mx - R - 6, my - R - 6, R * 2 + 12, R * 2 + 12);
+        glow(g, mx, my, 38, c, .3); fit(g, top, mx, my, 58, 27);
+        const rest = E.slice(1, 7), maxn = rest[0] ? rest[0].n : 1, spots = [[mx, my, 40, 18]];
+        for (const e of rest) {
+          const u = (e.n / maxn) ** .75, H = 10 + 11 * u, k = Math.min(H * 2 / e.w, H / e.h), hw = e.w * k / 2, hh = e.h * k / 2;
+          for (let t = 0; t < 50; t++) {
+            const x = 9 + hw + rnd() * (mx - 50 - 2 * hw), y = hh + 3 + rnd() * Math.max(0, OPEN - 2 * hh - 7);
+            if (spots.every(([p, q, a, b]) => Math.abs(p - x) > hw + a + 13 || Math.abs(q - y) > hh + b + 3)) {
+              spots.push([x, y, hw, hh]); glow(g, x, y, hh * 2.5, e.avg, .22); fit(g, e, x, y, H * 2, H, .82 + .15 * u); break;
+            }
           }
         }
       } },
 
-    emoon: { ...OWN, n: 'Emote moon', d: 'The top emote hangs large over the open sky, the next few in a row beside it', p: 'glass',
+    eharbour: { ...OWN, n: 'Emote harbour', d: 'Emotes as lights on a far shore, each reflected down the water in its own colour', p: 'none',
       draw(g, C) {
-        const { w, h, E } = C;
-        if (!E.length) { skyBase(g, C, '#0d1934', '#080d1c'); skyStars(g, C, .6); return; }
-        const top = E[0], c = top.avg;
-        g.fillStyle = '#060609'; g.fillRect(0, 0, w, h);
-        const v = g.createLinearGradient(0, 0, 0, h); v.addColorStop(0, css(mixc(c, [8, 8, 12], .55))); v.addColorStop(Math.min(.5, C.sky * 1.6 / h), css(mixc(c, [7, 7, 11], .84))); v.addColorStop(Math.min(.8, .42 + C.sky / h), '#08080c'); v.addColorStop(1, '#060609'); g.fillStyle = v; g.fillRect(0, 0, w, h);
-        glow(g, w - 70, 20, 190, c, .3);
-        g.save(); g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 24; g.shadowOffsetY = 10; putEmote(g, top, w - 76, 30, 136); g.restore();
-        const rest = E.slice(1, 6), maxn = rest[0] ? rest[0].n : 1; let x = 14;
-        for (const e of rest) { const s = Math.round(14 + 8 * e.n / maxn); if (x + s > w - 150) break; putEmote(g, e, x + s / 2, C.sky * .56, s, .95); x += s + 9; }
-        pinStars(g, w, h, C.rnd, Math.round(w * h / 900), (x, y) => y > C.sky ? .6 : .2, [WHITE]);
+        const { w, h, E, rnd } = C, hz = 26, c0 = E[0] ? lit(E[0].avg) : [150, 170, 220], row = [];
+        vgrad(g, w, h, [[0, '#090c18'], [Math.min(1, hz / h), css(mixc([18, 20, 36], c0, .3))], [Math.min(1, hz / h), css(mixc([10, 13, 24], c0, .14))], [Math.min(1, 160 / h), '#070910'], [1, '#040509']]);
+        for (let i = w / 4; i-- > 0;) { g.fillStyle = css(WHITE, .15 + .7 * rnd() ** 3); g.fillRect(rnd() * w, rnd() * (hz - 5), .8, .8); }
+        /* The shore: as many as fit, sized by use, spaced evenly give or take. */
+        for (const e of E) { const k = Math.sqrt(e.n / E[0].n), H = 12 + 10 * k | 0, W = across(e, H); if (row.reduce((s, r) => s + r.W + 10, W + 16) > w) break; row.push({ e, k, H, W }); }
+        const gap = (w - row.reduce((s, r) => s + r.W, 0)) / (row.length + 1); let x = gap;
+        for (const r of out(row, rnd)) { r.x = x + r.W / 2 + (rnd() - .5) * gap * .6; x += r.W + gap; }
+        g.globalCompositeOperation = 'lighter';
+        for (const r of row) {
+          const c = lit(r.e.avg), L = (h - hz) * (.3 + .7 * r.k ** 1.5), sw = Math.max(8, r.W * .6);
+          glow(g, r.x, hz - r.H / 2, r.H * 2.2, c, .14 * (1 + r.k));
+          /* A soft column, so the cards show the colour, and sharp glints, so the gaps and the bare picture show the water;
+             the glints fade in below the waterline, so the strip shows light there, not marks. */
+          g.save(); g.beginPath(); g.rect(0, hz, w, h); g.clip(); g.translate(r.x, hz); g.scale(sw * 1.6, L); glow(g, 0, 0, 1, c, .33 * (1 + r.k) * (1 - sstep(140, 235, Math.min(...c)) * .6)); g.restore();
+          for (let y = hz + 2; y < hz + L; y += 1.4 + (y - hz) * .016) for (let i = 1 + rnd() * 2.4 | 0, f = (y - hz) / L, len; i--;) {
+            len = 1 + rnd() * sw * (.4 + f) | 0;
+            g.fillStyle = css(mixc(c, WHITE, .5 - f / 2), (.95 - .8 * f) * rnd() ** .6 * (.4 + .6 * r.k) * sstep(4, 16, y - hz));
+            g.fillRect(r.x + (rnd() - .5) * sw * (1 + 2.4 * f) - len / 2 | 0, y | 0, len, 1);
+          }
+        }
+        g.globalCompositeOperation = 'source-over';
+        g.fillStyle = css(mixc(c0, WHITE, .5), .25); g.fillRect(0, hz, w, 1);
+        for (const r of row) putEmote(g, r.e, r.x, hz - 1 - r.H / 2, r.H * Math.max(1, r.e.w / r.e.h));
       } },
 
-    econst: { ...OWN, n: 'Emote constellation', d: 'The top emote, traced in sharp stars across the open sky', p: 'glass',
+    ereel: { ...OWN, n: 'Emote reel', d: "This stream's emotes on a strip of film, the top one's light falling down the panel", p: 'none',
       draw(g, C) {
-        const { w, E, rnd } = C;
-        skyBase(g, C, '#0a1428', '#070b17');
-        skyStars(g, C, .7);
-        if (!E.length) return;
-        const S = Math.min(w * .62, 170), ox = w - S - 12, oy = 6;
-        const pts = once(`${WP.epoch}:${C.s}`, () => edgeStars(E[0].img, rnd)), at = pts.map(([x, y, e]) => [ox + x * S, oy + y * S, e]), lim = (S / 64 * 4.6) ** 2;
-        glow(g, ox + S / 2, oy + S / 2, S * .7, E[0].avg, .1);
-        g.strokeStyle = 'rgba(205,218,255,.28)'; g.lineWidth = .5;
-        at.forEach((p, i) => { let best = -1, bd = lim; at.forEach((q, j) => { if (j !== i) { const d = (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2; if (d < bd) { bd = d; best = j; } } }); if (best >= 0) { const q = at[best]; g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke(); } });
-        for (const [x, y, e] of at) {
-          const r = .45 + .85 * e * e, col = mixc(WHITE, E[0].avg, .2 + .25 * rnd());
-          if (e > .7) glow(g, x, y, r * 4.5, col, .3);
-          g.fillStyle = css(mixc(col, WHITE, .5), .95); g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+        const { w, h, E, rnd } = C, fr = [];
+        vgrad(g, w, h, [[0, '#0c0b0d'], [.4, '#08080a'], [1, '#050506']]);
+        /* One frame per emote, as many as fit (one too wide is passed over), the most used in the middle; the spare
+           frames go last, so out() puts them at the ends: blank, like film leader, so no emote is ever shown twice. */
+        let s = w - 5, x;
+        for (const e of E) { const W = Math.min(64, Math.max(21, across(e, 19) + 4)); if (W + 3 <= s) s -= W + 3, fr.push({ e, W }); }
+        for (x = s / 26 | 0; x--;) fr.push({ W: 23, e: 0 });
+        x = 4 + s % 26 / 2;
+        for (const f of out(fr, rnd)) f.x = x, x += f.W + 3;
+        const top = fr.find(f => f.e === E[0]), c = top ? mixc(lit(top.e.avg), WHITE, .3) : [255, 236, 214];
+        /* The beam: from the top one's frame, widening down the panel in its colour, with dust in it. */
+        const bx = top ? top.x + top.W / 2 : w / 2, bw = top ? top.W / 2 : 12, lean = (rnd() - .5) * w * .35;
+        g.globalCompositeOperation = 'lighter';
+        fieldIn(g, w, h, .25, (x, y, o) => { const t = (y - T) / (h - T); [o[0], o[1], o[2]] = c; o[3] = t < 0 ? 0 : 255 * (1 - sstep(.15, 1, Math.abs(x - bx - lean * t) / (bw + t * w * .6))) * (.45 - .34 * t ** .4); }, T - 2);
+        glow(g, bx, T, 34, c, .22);
+        for (let i = w * h / 2400, t; i-- > 0;) { t = rnd() ** .7; g.fillStyle = css(c, (.15 + .5 * rnd()) * (1 - t * .6)); g.fillRect(bx + lean * t + (rnd() - .5) * 2 * (bw + t * w * .5), T + t * (h - T), 1, 1); }
+        g.globalCompositeOperation = 'source-over';
+        g.fillStyle = '#14110e'; g.fillRect(0, 1, w, 30);
+        g.fillStyle = 'rgba(255,236,214,.2)';
+        for (let x = 2.5; x < w; x += 7) { g.fillRect(x, 2.5, 3.5, 2.4); g.fillRect(x, 26.6, 3.5, 2.4); }
+        for (const f of fr) {
+          g.fillStyle = f.e ? css(mixc([20, 17, 14], lit(f.e.avg), f === top ? .5 : .3)) : '#1a1714'; g.fillRect(f.x, 6.5, f.W, 19);
+          f.e && putEmote(g, f.e, f.x + f.W / 2, 16, 19 * Math.max(1, f.e.w / f.e.h), f === top ? 1 : .82);
         }
       } },
   });

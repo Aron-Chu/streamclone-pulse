@@ -64,14 +64,16 @@ describe('wallpaper engine', () => {
       // Storage keeps only keys of this shape.
       expect(recipe.key).toMatch(/^[a-z]{2,16}$/)
     }
-    expect(recipes.filter(recipe => recipe.emotes).map(recipe => recipe.key)).toEqual(['emoterain', 'enight', 'emoon', 'econst', 'ecity'])
+    expect(recipes.filter(recipe => recipe.emotes).map(recipe => recipe.key)).toEqual(['emoterain', 'enight', 'eharbour', 'ereel', 'ecity'])
     const keys = (shelf: string) => recipes.filter(recipe => recipe.shelf === shelf).map(recipe => recipe.key)
-    expect(keys('moving')).toEqual(['emoterain', 'rain', 'snow', 'meteorspike'])
+    expect(keys('moving')).toEqual(['emoterain', 'rain', 'snow'])
     // Emote City (Pixel & retro) moves with chat too, and alone has chat and Winter.
     expect(recipes.filter(recipe => recipe.moving).map(recipe => recipe.key)).toEqual([...keys('moving'), 'ecity'])
     expect(recipes.filter(recipe => recipe.chat || recipe.winter).map(recipe => [recipe.key, recipe.chat, recipe.winter])).toEqual([['ecity', true, true]])
-    expect(keys('night')).toEqual(['aurora', 'moon', 'planet', 'eclipse', 'milky', 'meteors'])
-    expect(keys('chat')).toEqual(['enight', 'emoon', 'econst'])
+    expect(keys('night')).toEqual(['aurora', 'moon', 'planet', 'milky', 'meteors'])
+    expect(keys('chat')).toEqual(['enight', 'eharbour', 'ereel'])
+    // The 22 Dec refresh retired seven, leaving 24.
+    expect(recipes).toHaveLength(24)
     // No spaced capitals or eyebrow names anywhere.
     for (const recipe of recipes) expect(recipe.name).not.toMatch(/^[A-Z ]{4,}$/)
   })
@@ -80,11 +82,14 @@ describe('wallpaper engine', () => {
     const shelf = (key: string) => wallpaperApi.recipes().find(recipe => recipe.key === key)?.shelf
     const retired = {
       nebula: 'aurora', night: 'milky', constellations: 'meteors', trails: 'meteors', gazer: 'milky',
-      epattern: 'enight', sticker: 'enight', beads: 'enight', popart: 'emoon',
+      epattern: 'enight', sticker: 'enight', beads: 'enight', popart: 'ereel',
+      emoon: 'ereel', econst: 'eharbour',
+      meteorspike: 'meteors', eclipse: 'moon', lava: 'dither', memphis: 'terrazzo', ink: 'topo', mesh: 'topo', silk: 'topo',
     }
     for (const [old, kept] of Object.entries(retired)) {
       expect(wallpaperApi.canonical(old)).toBe(kept)
-      expect(shelf(kept)).toBe(['nebula', 'night', 'constellations', 'trails', 'gazer'].includes(old) ? 'night' : 'chat')
+      // Each lands on a kept wallpaper (lava's retro plasma goes to Dither sunset, the art four to Topographic).
+      expect(shelf(kept)).toBeDefined()
       // Saved keys pass storage's shape check, so they reach the engine.
       expect(normalizePulseWallpaper({ key: old }).key).toBe(old)
     }

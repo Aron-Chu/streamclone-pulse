@@ -66,12 +66,18 @@ function recipes(): WallpaperRecipe[] {
 }
 
 /**
- * Wallpapers retired on 30 Nov (backgrounds board): a saved choice of one draws
- * the nearest kept one on the same shelf, so nobody's panel goes blank.
+ * Wallpapers retired on 30 Nov (backgrounds board) and 21 Dec (wallpaper refresh): a saved
+ * choice of one draws the nearest kept one, so nobody's panel goes blank.
  */
 const RETIRED: Record<string, string> = {
   nebula: 'aurora', night: 'milky', constellations: 'meteors', trails: 'meteors', gazer: 'milky',
-  epattern: 'enight', sticker: 'enight', beads: 'enight', popart: 'emoon',
+  epattern: 'enight', sticker: 'enight', beads: 'enight', popart: 'ereel',
+  /* 21 Dec: Emote reel and Emote harbour took the places of Emote moon and Emote constellation
+     (popart points straight to the reel: a retired key is followed one step only); the library pass retired six more. */
+  emoon: 'ereel', econst: 'eharbour',
+  meteorspike: 'meteors', eclipse: 'moon', lava: 'dither', memphis: 'terrazzo', ink: 'topo', mesh: 'topo',
+  /* 22 Dec: Silk retired too; a saved Silk or Mesh shows Contours. */
+  silk: 'topo',
 }
 
 function canonical(key: string | null | undefined): string | null {

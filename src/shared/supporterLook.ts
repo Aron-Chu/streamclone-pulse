@@ -123,7 +123,7 @@ export function sameLook(a: SupporterLook, b: SupporterLook): boolean {
 export const STARTER_LOOKS: ReadonlyArray<{ name: string; look: SupporterLook }> = [
   { name: 'Gold leaf', look: { finish: 'etched', motion: 'drift', backdrop: true, intensity: 40, style: 'afterglow', wallpaper: { key: 'sunrise', seed: 1, scrim: 40 } } },
   { name: 'Signal', look: { finish: 'glass', motion: 'shimmer', backdrop: true, intensity: 35, style: 'afterglow', wallpaper: { key: 'aurora', seed: 1, scrim: 40 } } },
-  { name: 'Bloom', look: { finish: 'halo', motion: 'still', backdrop: true, intensity: 30, style: 'afterglow', wallpaper: { key: 'memphis', seed: 1, scrim: 40 } } },
+  { name: 'Bloom', look: { finish: 'halo', motion: 'still', backdrop: true, intensity: 30, style: 'afterglow', wallpaper: { key: 'terrazzo', seed: 1, scrim: 40 } } },
   { name: 'Quiet', look: { finish: null, motion: 'still', backdrop: false, intensity: 35, wallpaper: { key: null, seed: 1, scrim: 40 } } },
 ]
 /**

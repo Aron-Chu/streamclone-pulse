@@ -1439,6 +1439,13 @@ export const shadowStyles = `
     background: rgb(16 14 24 / var(--pulse-frost, .74)) !important; border: 1px solid rgb(255 255 255 / .1) !important;
     box-shadow: inset 0 1px 0 rgb(255 255 255 / .09), 0 12px 26px -16px rgb(0 0 0 / .75);
   }
+  /* Lift the small stats copy and shade just its card. Keep stronger user and adaptive shades. */
+  @media (prefers-reduced-transparency: no-preference) {
+    :host(:not([data-twitch-theme="light"])) .pulse-personal-panel[data-glass="wallpaper"] .pulse-workspace .pulse-now-island {
+      --pulse-ink-9090a5: #dedee8; --pulse-ink-a1a1b2: #dedee8;
+      background-color: rgb(16 14 24 / max(.64, var(--pulse-frost, .74))) !important;
+    }
+  }
   /* Only a wallpaper needs a blur behind the cards. */
   :host(:not([data-twitch-theme="light"])) .pulse-personal-panel[data-glass="wallpaper"] .pulse-workspace :is(.pulse-section-card, .pulse-clips-section, .pulse-personal-banner, [data-pulse-first-run]) { -webkit-backdrop-filter: blur(18px) saturate(1.45); backdrop-filter: blur(18px) saturate(1.45); }
   /* Only the viewer's Glass choice uses this neutral light. Solid and custom wallpapers
@@ -1463,6 +1470,8 @@ export const shadowStyles = `
   }
   /* Over the wallpaper the small grey text lifts to the board's #b9b9c8, the grey the frost is worked out for (panelFrost.ts). */
   :host(:not([data-twitch-theme="light"])) .pulse-personal-panel[data-glass="wallpaper"] { --pulse-ink-9090a5: #b9b9c8; }
+  /* The header's time line and its channel link lift the same way; nothing else in #a1a1b2 moves (Aron's ★A, 22 Dec). */
+  :host(:not([data-twitch-theme="light"])) .pulse-personal-panel[data-glass="wallpaper"] .pulse-banner-copy > p { --pulse-ink-a1a1b2: #b9b9c8; }
   /* Steady: one shade per wallpaper, the chart island darker. Adapts sets each island's own value inline. */
   :host(:not([data-twitch-theme="light"])) .pulse-personal-panel[data-frost="steady"] .pulse-workspace .pulse-chart-island { --pulse-frost: var(--pulse-frost-chart, .74); }
   :host(:not([data-twitch-theme="light"])) .pulse-personal-panel[data-glass="wallpaper"] :is(.pulse-sidebar-tabs-wrap, .pulse-action-bar) {
@@ -1689,6 +1698,8 @@ export const shadowStyles = `
   .pulse-top-chg svg { transition: rotate 160ms var(--pulse-ease-out); }
   .pulse-top-chg[aria-expanded="true"] svg { rotate: 180deg; }
   /* Keep the status beside the title at the normal sidebar width. */
+  .pulse-quiet-btn.pulse-news-chip { --pulse-btn-h: 24px; color: #e6dbff; background: #30234e; border: 1px solid #7856bc; border-radius: 14px; padding: 0 4px; font-size: 12px; }
+  .pulse-quiet-btn.pulse-news-chip:hover { background: #483770; }
   .pulse-sup-chip { --pulse-btn-h: 26px; font-size: 12px; font-weight: 600; gap: 4px; padding: 0 3px; position: absolute; right: 9px; top: 9px; z-index: 2; }
   .pulse-quiet-btn.pulse-sup-chip { border-color: transparent; color: ${theme.textSecondary}; }
   .pulse-sup-chip .pulse-mark { width: 16px; height: 16px; }

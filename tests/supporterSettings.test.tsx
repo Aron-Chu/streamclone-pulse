@@ -178,13 +178,13 @@ describe('supporter settings', () => {
       expect(host.textContent).not.toContain('Concept · not built')
       // Looks is one page, no tabs (wallpaper rehaul, 11 Dec): your looks (which carry the paint since 10 Dec), the wallpaper,
       // Motion and Islands.
-      expect(host.querySelector('.pulse-supporter-studio [role="tab"], .pulse-supporter-studio [role="tabpanel"]')).toBeNull()
+      expect(host.querySelector('.pulse-supporter-studio [role="tab"]:not(.pulse-wallpaper-tab), .pulse-supporter-studio [role="tabpanel"]:not(.pulse-wallpaper-grid)')).toBeNull()
       expect([...host.querySelectorAll('.pulse-supporter-look-set > legend, .pulse-supporter-look-group > legend, .pulse-supporter-look-row > legend')].map(legend => legend.textContent)).toEqual(['Your looks', 'Wallpaper', 'Motion', 'Islands'])
       const wallpaperCard = host.querySelector('.pulse-supporter-look-group > .pulse-wallpaper-library')
       expect(wallpaperCard?.getAttribute('data-supporter-wallpaper')).toBe('swirl')
-      // The banner's Swirling stars is worn, so its family (Paintings) opens with it chosen.
-      expect(wallpaperCard?.querySelector<HTMLInputElement>('input[name="supporter-wallpaper-family"]:checked')?.value).toBe('family-paintings')
-      expect(wallpaperCard?.querySelector<HTMLInputElement>('.pulse-wallpaper-styles input[name="supporter-wallpaper"]:checked')?.value).toBe('wallpaper-swirl')
+      // The banner's Swirling stars is worn: the grid opens on All with its picture chosen (Browsing ★A, 22 Dec).
+      expect(wallpaperCard?.querySelector('[role="tab"][aria-selected="true"]')?.getAttribute('data-family')).toBe('all')
+      expect(wallpaperCard?.querySelector<HTMLInputElement>('.pulse-wallpaper-grid input[name="supporter-wallpaper"]:checked')?.value).toBe('wallpaper-swirl')
       // Paint follows the wallpaper closes Looks (A, 1 Dec), on, outside the wallpaper library.
       const follows = host.querySelector<HTMLInputElement>('#supporter-wallpaper-paint-follows')!
       expect(follows.checked).toBe(true)

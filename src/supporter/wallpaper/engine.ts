@@ -19,7 +19,7 @@ export const WP = (() => {
   const mixc = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
   const css = (c, a = 1) => `rgba(${c.map(Math.round).join(',')},${a})`;
   const sstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-  /* Each Paint brings a dark sky, three lights, and four hues for the colour-field recipes (Mesh, Bokeh). */
+  /* Each Paint brings a dark sky, three lights, and four hues for the colour-field recipes. */
   const WPAL = {
     none: { sky: '#07060c', a: '#1c1240', b: '#5a3fae', c: '#c4b5fd', h: ['#5b3fb0', '#8b5cf6', '#4f6ee8', '#c084fc'] },
     glass: { sky: '#040a0e', a: '#0b2c3a', b: '#2a9fb8', c: '#b6f3ff', h: ['#1f8fa6', '#3f6fe0', '#8b7cf6', '#5fd4e6'] },
@@ -41,15 +41,6 @@ export const WP = (() => {
     const fbm = (x, y, o = 5) => { let s = 0, a = .5, f = 1, n = 0; for (let i = 0; i < o; i++) { s += a * n2(x * f + i * 31.7, y * f - i * 17.3); n += a; f *= 2.03; a *= .5; } return s / n; };
     const ridge = (x, y, o = 5) => { let s = 0, a = .5, f = 1, n = 0, wt = 1; for (let i = 0; i < o; i++) { let v = 1 - Math.abs(n2(x * f + i * 31.7, y * f) * 2 - 1); v *= v; s += a * v * wt; wt = Math.min(1, v * 1.7); n += a; f *= 2.03; a *= .5; } return s / n; };
     return { n2, fbm, ridge };
-  }
-  function lut(stops) {
-    const L = new Uint8ClampedArray(768);
-    for (let i = 0; i < 256; i++) {
-      const t = i / 255; let k = 0; while (k < stops.length - 2 && t > stops[k + 1][0]) k++;
-      const [t0, c0] = stops[k], [t1, c1] = stops[k + 1], u = Math.max(0, Math.min(1, (t - t0) / (t1 - t0 || 1)));
-      for (let j = 0; j < 3; j++) L[i * 3 + j] = c0[j] + (c1[j] - c0[j]) * u;
-    }
-    return L;
   }
   /* Per-pixel recipes run at part resolution and are scaled up; grain hides the step. */
   function field(w, h, fn) {
@@ -91,43 +82,6 @@ export const WP = (() => {
         };
       } },
 
-    ink: { n: 'Marble', d: 'Dark stone with lit veins', q: .5,
-      px(C) {
-        const { N, P, w, h } = C, S = P.sky, A = P.a, Bc = P.b, Cc = P.c;
-        return (x, y, o) => {
-          const X = x / w * 1.5, Y = y / w * 1.5, wx = X + 1.2 * N.fbm(X * 1.2, Y * 1.2, 4), wy = Y + 1.2 * N.fbm(X * 1.2 + 3.3, Y * 1.2 + 7.1, 4);
-          const ph = (wx * 1.1 + wy * 2.4) * 4.6 + 5.5 * N.fbm(wx * 1.7, wy * 1.7, 3), s = Math.sin(ph);
-          const v1 = Math.pow(1 - Math.abs(s), 26), v2 = Math.pow(1 - Math.abs(Math.sin(ph * 2.3 + 1.7)), 60) * .5, wash = .5 + .5 * Math.sin(ph * .5 + 1), L = .35 + .65 * Math.exp(-(y / h) * 1.6);
-          for (let q = 0; q < 3; q++) o[q] = S[q] + (A[q] - S[q]) * wash * .75 * L + Bc[q] * v2 * .35 * L + Cc[q] * v1 * .42 * L;
-        };
-      } },
-
-    silk: { n: 'Silk', d: 'Folds catching a soft light', q: .5,
-      px(C) {
-        const { N, P, w, h } = C, S = P.sky, A = P.a, Bc = P.b, Cc = P.c;
-        return (x, y, o) => {
-          const X = x / w, Y = y / w, u = X * .78 + Y * .62, v = -X * .62 + Y * .78;
-          const yy = v * 3.6 + .5 * Math.sin(u * 3.4 + 5 * (N.fbm(u * 1.1, v * 1.1, 4) - .5)) + .3 * N.fbm(u * 2.2, v * 2.2, 3);
-          const shade = .5 + .5 * Math.sin(yy * 4.4), sp = Math.pow(Math.max(0, Math.sin(yy * 4.4 + .5)), 18), ny = y / h;
-          const L = Math.exp(-((X - .28) ** 2 * 1.4 + (ny - .08) ** 2 * 3) / .35);
-          for (let q = 0; q < 3; q++) o[q] = S[q] + (A[q] - S[q]) * shade * .85 * (.25 + .75 * L) + Bc[q] * sp * .38 * L + Cc[q] * sp * sp * sp * .3 * L;
-        };
-      } },
-
-    /* Colour fields laid over each other, not added: each hue stays itself where it is strongest. */
-    mesh: { n: 'Mesh', d: 'Soft colour fields with film grain', grain: 1.4,
-      draw(g, C) {
-        const { P, w, h, rnd } = C, H = Math.min(h, w * 1.4), t = cv(Math.ceil(w / 4), Math.ceil(H / 4)), tg = t.getContext('2d'), s = t.width / w, R = Math.max(w, H);
-        tg.fillStyle = css(mixc(P.sky, P.a, .5)); tg.fillRect(0, 0, t.width, t.height);
-        const fields = [[mixc(P.a, P.sky, .3), .95], ...P.h.map(c => [mixc(c, P.sky, .28), .78]), [P.b, .5], [mixc(P.c, P.b, .45), .32]];
-        fields.forEach(([col, a], i) => {
-          const x = w * ((i * .618 + .15 + .2 * rnd()) % 1), y = H * (.06 + .62 * rnd()), r = R * (.3 + .26 * rnd()), gr = tg.createRadialGradient(x * s, y * s, 0, x * s, y * s, r * s);
-          gr.addColorStop(0, css(col, a)); gr.addColorStop(.55, css(col, a * .42)); gr.addColorStop(1, css(col, 0)); tg.fillStyle = gr; tg.fillRect(0, 0, t.width, t.height);
-        });
-        g.imageSmoothingQuality = 'high'; g.drawImage(t, 0, 0, w, H);
-        if (h > H) { g.fillStyle = css(P.sky); g.fillRect(0, H - 1, w, h - H + 1); }
-        darkFoot(g, C, Math.min(.8, H * .62 / h), .82);
-      } },
 
   };
 
@@ -139,7 +93,7 @@ export const WP = (() => {
     { k: 'retro', n: 'Pixel & retro', d: 'Pixel art, dithering and old-screen colour.' },
     { k: 'art', n: 'Art & patterns', d: 'Homages to public-domain paintings and prints, and patterns centuries old.' },
   ];
-  const FIRST = { topo: ['art', 'glass'], ink: ['art', 'none'], silk: ['art', 'halo'], mesh: ['art', 'halo'] };
+  const FIRST = { topo: ['art', 'glass'] };
   for (const k in FIRST) [RECIPES[k].sh, RECIPES[k].p] = FIRST[k];
   /* Kept as the same object, so a recipe may describe itself live (Tonight's moon names tonight's phase). */
   const add = (sh, recipes) => { for (const k in recipes) { recipes[k].sh = sh; RECIPES[k] = recipes[k]; } };
@@ -161,19 +115,24 @@ export const WP = (() => {
   /* The open sky above the header card on the reviewed board. On Twitch it is 32 px since 10 Dec (★G1, was 40-96 px);
      subjects keep this placement, so their lower part sits behind the header card's frost. */
   const SKY = 72;
+  // 24 thumbnails up to 128K pixels each. Bound total backing pixels (12 MiB RGBA)
+  // and entry count separately so small tiles cannot accumulate across resizes.
   const cache = new Map();
+  let pixels = 0;
   /* The last full-size picture, one only: the panel paints again at the same size when it is first observed or remounted,
      and the slowest recipes take 40-60 ms in Chromium. Small pictures (Settings thumbnails) stay in the map above. */
   let last = null;
   /* winter: a recipe that has a Winter mood (wi) draws it; chat recipes redraw when the chat minutes change (ce). */
-  function render(key, paint, seed, w, h, k = Math.min(devicePixelRatio || 1, 2), bare = false, winter = false) {
+  function render(key, paint, seed, w, h, k = Math.min(devicePixelRatio || 1, 2), bare = false, winter = false, sample: HTMLCanvasElement[] | null = null) {
     const R = RECIPES[key]; w = Math.max(8, Math.round(w)); h = Math.max(8, Math.round(h)); bare = !!(bare && R.mv); winter = !!(winter && R.wi);
-    const id = [key, paint, seed, w, h, k, R.e ? api.epoch : '', bare ? 'b' : '', R.chat ? api.ce : '', winter ? 'w' : ''].join('|'); if (cache.has(id)) return cache.get(id);
+    const id = [key, paint, seed, w, h, k, sample ? 'sample' : R.e ? api.epoch : '', bare ? 'b' : '', R.chat ? api.ce : '', winter ? 'w' : ''].join('|');
+    const hit = cache.get(id);
+    if (hit) { cache.delete(id); cache.set(id, hit); return hit; }
     if (last && last.id === id) return last.out;
     const pal = WPAL[paint], P = { sky: rgb(pal.sky), a: rgb(pal.a), b: rgb(pal.b), c: rgb(pal.c), h: pal.h.map(rgb) };
     /* E: the stream's emote pictures at their own size (up to 128 px), most used first, with their use counts.
        sky: the open sky above the header card, which subjects are placed against. bare: a moving one without its still frame. */
-    const base = { N: makeNoise(seed * 31 + key.length), P, paint, s: seed, E: R.e ? emotes() : [], sky: SKY, bare, winter };
+    const base = { N: makeNoise(seed * 31 + key.length), P, paint, s: seed, E: R.e ? emotes(sample) : [], sky: SKY, bare, winter };
     const out = cv(w * k, h * k), g = out.getContext('2d');
     g.fillStyle = pal.sky; g.fillRect(0, 0, out.width, out.height);
     if (R.px) {
@@ -186,8 +145,16 @@ export const WP = (() => {
     if (R.draw) R.draw(g, C);
     out.__hint = C.hint;
     finish(g, C, k, R.grain ?? 1, R.flat);
-    if (out.width * out.height <= 1 << 16) { if (cache.size > 48) cache.delete(cache.keys().next().value); cache.set(id, out); }
-    else last = { id, out };
+    const area = out.width * out.height;
+    if (area <= 1 << 17) {
+      while (cache.size >= 48 || pixels + area > 3 * 1024 * 1024) {
+        const [oldest, image] = cache.entries().next().value;
+        pixels -= image.width * image.height;
+        cache.delete(oldest);
+      }
+      cache.set(id, out);
+      pixels += area;
+    } else last = { id, out };
     return out;
   }
   /* Draws a wallpaper into a canvas at its laid-out size. The canvas stops at 2× pixels, so on a sharper screen a pixel-art scene is
@@ -222,7 +189,7 @@ export const WP = (() => {
     } catch { /* a picture that cannot be read keeps the plain colour */ }
     AVG.set(img, out); return out;
   }
-  const emotes = () => (api.sprites ? api.sprites() : []).filter(Boolean).map((img, i) => ({ img, w: img.width, h: img.height, n: api.counts[i] || 1, avg: avgColour(img) }));
+  const emotes = sample => (sample || (api.sprites ? api.sprites() : [])).filter(Boolean).map((img, i) => ({ img, w: img.width, h: img.height, n: sample ? sample.length - i : api.counts[i] || 1, avg: avgColour(img) }));
   /* ---- Sky helpers shared by the Night sky, Emotes and Moving shelves: real sky colours, sharp pinpoint stars. ---- */
   const TAU = Math.PI * 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const WHITE = [255, 255, 255], WARM = [255, 214, 170], COOL = [190, 214, 255];
@@ -258,7 +225,7 @@ export const WP = (() => {
   function weighted(E, rnd) { const tot = E.reduce((s, e) => s + e.n, 0); let r = rnd() * tot; for (const e of E) { r -= e.n; if (r <= 0) return e; } return E[0]; }
   const api = {
     RECIPES, WPAL, SHELVES, add, render, paintInto, brightest, setChat, epoch: 0, sprites: null, counts: [], chat: null, ce: 0, wait: new Set(),
-    H: { cv, rgb, mixc, css, sstep, makeNoise, lut, field, stars, darkFoot, pix, bayer, dith, TAU, clamp, WHITE, WARM, COOL, vgrad, glow, fieldIn, pinStars, skyBase, skyStars, putEmote, weighted, mulberry },
+    H: { cv, rgb, mixc, css, sstep, makeNoise, field, stars, darkFoot, pix, bayer, dith, TAU, clamp, WHITE, WARM, COOL, vgrad, glow, fieldIn, pinStars, skyBase, skyStars, putEmote, weighted, mulberry },
     get keys() { return Object.keys(RECIPES); },
     shelf: k => Object.keys(RECIPES).filter(r => RECIPES[r].sh === k),
   };

@@ -44,16 +44,17 @@ test('packaged supporter settings stay local, accessible and responsive', async 
   // It wears Swirling stars, drawn behind it.
   await expect(banner).toHaveAttribute('data-supporter-wallpaper', 'swirl')
   await expect(banner.locator('.pulse-supporter-stage-art canvas.pulse-supporter-stage-wallpaper')).toHaveAttribute('data-drawn', 'true')
-  // One column: no sample beside the library.
-  await expect(page.locator('.pulse-supporter-settings').locator('aside, .pulse-settings-preview')).toHaveCount(0)
-  await expect(page.locator('[data-supporter-preview]')).toHaveCount(1)
+  // One column: no sample beside the page. The wallpaper's live preview sits beside the pictures alone (Sample ★A, 22 Dec).
+  await expect(page.locator('.pulse-supporter-settings').locator('aside:not(.pulse-wallpaper-aside), .pulse-settings-preview')).toHaveCount(0)
+  await expect(banner.locator('[data-supporter-preview]')).toHaveCount(1)
+  await expect(page.locator('.pulse-wallpaper-aside [data-supporter-preview]')).toHaveCount(1)
   // Looks is one page under the banner (wallpaper rehaul, 11 Dec): no tabs and no disclosure to find it behind.
   const studio = page.locator('.pulse-supporter-studio')
   const [bannerBox, studioBox] = [(await banner.boundingBox())!, (await studio.boundingBox())!]
   expect(Math.abs(studioBox.width - bannerBox.width)).toBeLessThanOrEqual(1)
   expect(studioBox.y).toBeGreaterThanOrEqual(bannerBox.y + bannerBox.height - 1)
-  await expect(studio.getByRole('tab')).toHaveCount(0)
-  await expect(studio.locator('.pulse-supporter-library-count')).toHaveText(/^31 wallpapers in 6 families$/)
+  await expect(studio.locator('[role="tab"]:not(.pulse-wallpaper-tab)')).toHaveCount(0)
+  await expect(studio.locator('.pulse-supporter-library-count')).toHaveText(/^24 wallpapers in 6 families$/)
   const footline = page.locator('[data-supporter-footline]')
   await expect(page.locator('.pulse-supporter-help')).toHaveCount(signIn ? 1 : 0)
   if (signIn) {
@@ -63,7 +64,8 @@ test('packaged supporter settings stay local, accessible and responsive', async 
     await expect(footline).toHaveText('Privacy')
     await expect(footline.getByRole('link')).toHaveText(['Privacy'])
   }
-  const headings = ['Account & Supporter', 'Make Pulse yours', 'Looks']
+  // The wallpaper's live preview names itself (Sample ★A, 22 Dec).
+  const headings = ['Account & Supporter', 'Make Pulse yours', 'Looks', 'Live preview']
   if (signIn) headings.push('Account')
   await expect(page.locator('.pulse-supporter-settings').getByRole('heading')).toHaveText(headings)
   await expect(page.locator('.pulse-supporter-studio').getByRole('group', { name: 'Wallpaper', exact: true })).toBeVisible()
@@ -119,10 +121,10 @@ test('packaged supporter settings stay local, accessible and responsive', async 
 
   await page.screenshot({ path: info.outputPath('supporter-settings.png'), fullPage: true, animations: 'disabled' })
 
-  // Paint, motion and the backdrop stay local while closed (proved after reload). Bloom brings the Halo paint and Memphis.
+  // Paint, motion and the backdrop stay local while closed (proved after reload). Bloom brings the Halo paint and Terrazzo (Memphis retired 22 Dec).
   await lookTile(page, 'Bloom').click()
   await expect(page.locator('input[name="supporter-look"][value="look-Bloom"]')).toBeChecked()
-  await expect(banner).toHaveAttribute('data-supporter-wallpaper', 'memphis')
+  await expect(banner).toHaveAttribute('data-supporter-wallpaper', 'terrazzo')
   await expect(preview.locator('.pulse-paint').first()).toHaveAttribute('data-finish', 'halo')
   await expect(preview.getByText('Trying', { exact: true })).toHaveCount(0)
   // The motion segments sit over a 1px radio, so click the segment like a person does.
@@ -235,8 +237,8 @@ test('the Trying line sits under the banner while a non-Supporter tries a look, 
   // Nothing tried yet: no line, and no Try on my panel anywhere (A1: trying never reaches the Twitch panel).
   await expect(bar).toHaveCount(0)
   await expect(page.getByRole('button', { name: /^(Try on my panel|Stop trying)$/ })).toHaveCount(0)
-  // Opening a family tries its cover (call 2 ★B): Night sky's is Aurora.
-  await studio.locator('label', { has: page.locator('input[value="family-night"]') }).click()
+  // Pressing a picture tries it (Browsing ★A, 22 Dec).
+  await studio.locator('label', { has: page.locator('input[value="wallpaper-aurora"]') }).click()
   await expect(studio.locator('input[value="wallpaper-aurora"]')).toBeChecked()
   await expect(bar).toBeVisible()
   await expect(bar).toHaveAttribute('role', 'status')
@@ -265,16 +267,16 @@ test('the Trying line sits under the banner while a non-Supporter tries a look, 
   await bar.getByRole('button', { name: 'Reset', exact: true }).click()
   await expect(bar).toHaveCount(0)
 
-  // At phone width the banner stacks (words and Try the looks first, then the small panel) and the families go three a row.
+  // At phone width the banner stacks (words and Try the looks first, then the small panel) and the pictures go two a row.
   await page.setViewportSize({ width: 390, height: 844 })
-  await studio.locator('label', { has: page.locator('input[value="family-night"]') }).click()
+  await studio.locator('label', { has: page.locator('input[value="wallpaper-aurora"]') }).click()
   await expect(bar).toBeVisible()
   const cta = (await page.locator('.pulse-supporter-card').getByRole('button', { name: 'Try the looks', exact: true }).boundingBox())!
   const small = (await page.locator('.pulse-supporter-card .pulse-supporter-stage-panel').boundingBox())!
   expect(small.y).toBeGreaterThanOrEqual(cta.y + cta.height)
-  const tops = await studio.locator('.pulse-wallpaper-cover').evaluateAll(tiles => tiles.slice(0, 4).map(tile => Math.round(tile.getBoundingClientRect().top)))
-  expect(tops[0]).toBe(tops[2])
-  expect(tops[3]).toBeGreaterThan(tops[0])
+  const tops = await studio.locator('.pulse-wallpaper-pic').evaluateAll(tiles => tiles.slice(0, 3).map(tile => Math.round(tile.getBoundingClientRect().top)))
+  expect(tops[0]).toBe(tops[1])
+  expect(tops[2]).toBeGreaterThan(tops[0])
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
   await bar.screenshot({ path: info.outputPath('trying-line-phone.png') })
 })

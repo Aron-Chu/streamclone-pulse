@@ -90,6 +90,16 @@ function fourHours(): HubActivityPoint[] {
 }
 
 describe('emoteMapData', () => {
+  it('ranks 7tv aliases together and keeps different providers distinct', () => {
+    const top = em('KEKW', 'seventv', 25)
+    const result = emoteMapData([
+      point(0, 5, [top, em('OMEGALUL', 'bttv', 30)]),
+      point(1, 5, [{ ...top, provider: '7tv' }, em('KEKW', 'twitch', 20)]),
+    ], 5)!
+    expect(result.emotes.map(e => e.c24).sort((a, b) => b - a)).toEqual([50, 30, 20])
+    expect(emoteFlagKey('7tv', 'KEKW')).toBe(emoteFlagKey('seventv', 'KEKW'))
+  })
+
   const d = emoteMapData(fourHours(), 30)!
 
   it('adds up the closed intervals per provider, picture and name', () => {
@@ -521,6 +531,16 @@ describe('the window chips (W1, 10-30)', () => {
 })
 
 describe('a window cut (W1, 10-30)', () => {
+  it('ranks 7tv aliases together and keeps different providers distinct', () => {
+    const top = em('KEKW', 'seventv', 25)
+    const result = emoteMapData([
+      point(0, 5, [top, em('OMEGALUL', 'bttv', 30)]),
+      point(1, 5, [{ ...top, provider: '7tv' }, em('KEKW', 'twitch', 20)]),
+    ], 5)!
+    expect(result.emotes.map(e => e.c24).sort((a, b) => b - a)).toEqual([50, 30, 20])
+    expect(emoteFlagKey('7tv', 'KEKW')).toBe(emoteFlagKey('seventv', 'KEKW'))
+  })
+
   const d = emoteMapData(fourHours(), 30)!
   const a = d.emotes.find((e) => e.e.name === 'EmA' && e.prov === 'twitch')!
   const b = d.emotes.find((e) => e.e.name === 'EmB')!

@@ -24,6 +24,7 @@ import {
 import { momentPictures } from '../shared/momentPictureStore.ts'
 import { ANALYTICS_CONSENT_STORAGE, parseAnalyticsConsent, prepareAnalyticsConsentGrant, readAnalyticsConsentState, requestAnalyticsConsentChange } from '../shared/analyticsConsent.ts'
 import { EXTENSION_ANALYTICS_INGEST_ENABLED } from '../shared/extensionAnalytics.ts'
+import { CURRENT_RELEASE } from '../shared/releaseManifest.ts'
 import { ChangelogCard } from './ChangelogCard.tsx'
 import { SAVE_FAILED, SaveStatus, useSaveStatus, type SaveState } from './SaveStatus.tsx'
 import { SwitchRow, type PageParts } from './settingsWindow/sections.tsx'
@@ -46,6 +47,7 @@ export function usePageParts(extra?: Partial<PageParts>): PageParts {
     cache: <CacheRows settings={settings} />,
     sharing: EXTENSION_ANALYTICS_INGEST_ENABLED || diagnosticsOffered() ? <SharingCard settings={settings} /> : null,
     inTheWorks: <InTheWorksCard />,
+    releasePreview: <ReleasePreview />,
     releaseNotes: <ReleaseNotes />,
     chat: <ChatCrestToggles />,
     ...extra,
@@ -342,6 +344,19 @@ function SharingCard({ settings }: { settings: AdministrativeSettings }) {
       ) : null}
     </div>
   )
+}
+
+function ReleasePreview() {
+  const preview = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (CURRENT_RELEASE?.version !== '0.3.3') return
+    let active = true
+    void import('../supporter/wallpaper/spotlight.ts').then(({ mountSpotlight }) => {
+      if (active && preview.current) mountSpotlight(preview.current, null, () => { window.location.hash = 'wallpapers' })
+    }).catch(() => { /* The text release notes remain available. */ })
+    return () => { active = false }
+  }, [])
+  return <div ref={preview} />
 }
 
 /** Every published release, folded, under the window's What's new. */

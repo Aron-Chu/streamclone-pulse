@@ -47,6 +47,7 @@ export interface PageParts {
   /** Share usage and Share crash reports. */
   sharing?: ReactNode
   inTheWorks?: ReactNode
+  releasePreview?: ReactNode
   releaseNotes?: ReactNode
   /** The end of the Chat card: Supporter crests and paints. */
   chat?: ReactNode
@@ -455,6 +456,7 @@ function UpdatesSection({ openOnPage, opening, parts }: { openOnPage: OpenOnPage
           <p className="pulse-sw-ct">{t(ROWS.whatsNew.label)}</p>
           <h4>{release.title}</h4>
           <ul>{releaseHighlights(release, 3).map((item, index) => <li key={index}>{item}</li>)}</ul>
+          {parts?.releasePreview}
         </div>
       ) : null}
     </div>

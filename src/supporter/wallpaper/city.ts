@@ -9,13 +9,13 @@
    - The top three emotes are signs on the tallest free roofs. Windows light up as chat picks up; a moment sends a rocket
      up from the newest building that bursts into the top emote's pixels.
    - Night is the sky in the chosen Paint. Winter (picked in Settings, never by date) brings snow at chat's pace, string
-     lights in the emotes' colours and a tree on the quay with the top emote as its star.
+     lights in chat colours and the leading emote in the lantern of a harbour tower.
    - Moving: quiet chat reaches its still state by 160 ms (inside the 240 ms rule), then the loop stops.
    WP, buf, back and the Winter sky come from ./retro.ts, which keeps them for the sky it draws before this arrives.
    ---------- */
 export function emoteCity(WP, buf, back, WINTER) {
   const { mixc, bayer, clamp, mulberry, cv, pix } = WP.H;
-  const WHITE = [255, 255, 255], BLACK = [0, 0, 0], WIN = [255, 212, 140], RED = [255, 80, 90], SNOW = [232, 240, 255], WARM = [255, 236, 200], LEAF = [28, 84, 50];
+  const WHITE = [255, 255, 255], BLACK = [0, 0, 0], WIN = [255, 212, 140], RED = [255, 80, 90], SNOW = [232, 240, 255], WARM = [255, 236, 200];
   const ease = t => 1 - (1 - t) ** 3, lum = c => .3 * c[0] + .59 * c[1] + .11 * c[2];
   /* An emote as pixels, its long side n, the opaque ones only; kept per picture. */
   const PX = new WeakMap();
@@ -69,53 +69,50 @@ export function emoteCity(WP, buf, back, WINTER) {
     const T = front.reduce((p, b) => (b.h > p.h ? b : p), front[0]), tx = T.x + (T.w >> 1), roof = b => (b.box ? b.top - 3 : b.top), ftop = new Int16Array(pw).fill(base);
     for (const b of front) for (let x = Math.max(0, b.x); x < Math.min(pw, b.x + b.w); x++) ftop[x] = Math.min(ftop[x], roof(b));
 
-    /* The top three emotes as rooftop signs, 12, 10 and 8 pixels, on the tallest free roofs; no emote, no sign. */
+    /* The top three emotes as rooftop signs, 12, 10 and 8 pixels, on the tallest free roofs; no emote, no sign. Each sign is
+       the picture's own shape, so a wide emote is a wide sign (a little bigger, to stay readable), never a dark box with a strip. */
     const signs = [], cands = front.filter(b => b !== T && !b.last).sort((p, q) => p.top - q.top).map(b => ({ cx: b.x + b.w / 2, top: roof(b) }))
       .concat(mid.filter(m => m.top < ftop[clamp(Math.round(m.cx), 0, pw - 1)] - 3).sort((p, q) => p.top - q.top));
-    [12, 10, 8].forEach((z, k) => {
+    [12, 10, 8].forEach((n, k) => {
       const e = E[k]; if (!e) return;
+      const z = Math.round(n * (e.w > e.h * 1.3 ? 1.4 : 1)), f = z / Math.max(e.w, e.h, 1), w = Math.max(1, Math.round(e.w * f)), h = Math.max(1, Math.round(e.h * f));
       for (const c of cands) {
-        const x = Math.round(c.cx - z / 2), y = c.top - 3 - z;
-        if (c.used || x < 2 || x + z > pw - 2 || y < 3 || Math.abs(x + z / 2 - tx) < z / 2 + 3 || signs.some(g => Math.abs(g.x + g.z / 2 - x - z / 2) < (g.z + z) / 2 + 3)) continue;
-        c.used = 1; signs.push({ x, y, z, base: c.top, e, off: 0 }); break;
+        const x = Math.round(c.cx - w / 2), y = c.top - 3 - h;
+        if (c.used || x < 2 || x + w > pw - 2 || y < 3 || Math.abs(x + w / 2 - tx) < w / 2 + 3 || signs.some(g => Math.abs(g.x + g.w / 2 - x - w / 2) < (g.w + w) / 2 + 3)) continue;
+        c.used = 1; signs.push({ x, y, z, w, h, base: c.top, e, off: 0 }); break;
       }
     });
 
-    /* Winter: string lights along the front roofs, and a tree on the quay clear of the top sign (its emote is the star) and the crane. */
+    /* Winter adds rooftop lights and a harbour signal tower. */
     const bulbs = [], bc = [0, 1, 2].map(k => (E[k] ? mixc(E[k].avg, WHITE, .3) : [[255, 196, 110], [255, 120, 120], [140, 220, 160]][k]));
-    let tree = null;
+    let tower = null;
     if (winter) {
       for (const b of front) for (let x = b.x; x < b.x + b.w; x += 2) bulbs.push({ x, y: b.top + 1, k: bulbs.length % 3, on: !(x & 2) });
-      const g0 = signs[0], gx = g0 ? g0.x + g0.z / 2 : 0, cx = S ? front[front.length - 1].x + front[front.length - 1].w - 2 : -99;
-      const t = [.2, .5, .8].map(f => Math.round(pw * f)).filter(x => Math.abs(x - cx) > 12).sort((p, q) => (g0 ? Math.abs(q - gx) - Math.abs(p - gx) : p - q))[0] ?? Math.round(pw * .2);
-      const r = mulberry(seed * 5 + 9), TRUNK = [84, 54, 36], px = [[t - 1, base - 1, TRUNK], [t, base - 1, TRUNK], [t - 1, base - 2, TRUNK], [t, base - 2, TRUNK]], lights = [];
-      for (const [yb, hw, h] of [[base - 3, 8, 7], [base - 9, 6, 6], [base - 14, 4, 5]]) for (let j = 0; j < h; j++) {
-        const y = yb - j, half = Math.round(hw * (1 - j / h));
-        for (let x = t - half - 1; x <= t + half; x++) {
-          const edge = x === t - half - 1 || x === t + half, q = bayer(x, y);
-          px.push([x, y, (j === 0 && q < .7) || (edge && q < .4) ? SNOW : q < .5 ? [22, 70, 44] : [34, 100, 60]]);
-          if (!edge && j > 0 && r() < .17) lights.push({ x, y, k: lights.length % 3, on: r() < .6 });
-        }
-      }
-      tree = { t, px, lights, sy: base - 25 };
+      // Prefer a gap between signs. Keep clear of the crane and burst.
+      const cx = S ? front.at(-1).x + front.at(-1).w - 2 : -99;
+      const score = x => Math.min(Math.abs(x-cx),Math.abs(x-tx),
+        ...signs.map(g=>Math.abs(x-g.x-g.w/2)-g.w/2)) - .22*Math.abs(x-pw*.76);
+      tower = [.76,.84,.68,.23,.15,.32].map(f=>Math.round(f*pw)).sort((a,b)=>score(b)-score(a))[0];
+      for(let i=signs.length-1;i>=0;i--) if(Math.abs(signs[i].x+signs[i].w/2-tower)<signs[i].w/2+6)signs.splice(i,1);
     }
 
     /* L3: the share of windows lit follows chat, 7% when quiet; a moment adds a little that fades over the next minutes. */
     const target = () => .07 + .16 * Math.min(s.lv, 4) + s.bump;
     const ring = (t, cx, cy, n, r, rot, c) => ({ k: 'g', t, dur: 1.5, cx, cy, n, r, rot, c });
     function burst(f) {
-      /* Everything stays inside the strip of open sky above the header card. */
+      /* It opens inside the 32 px of open sky above the panel's header card (11 rows at this scale); only the falling sparks
+         drop behind the card. */
       const cx = f.bx, cy = f.y1, e = E[0], out = [];
-      out.push(e ? { k: 'e', t: 0, dur: 2.6, cx, cy, parts: epx(e, 18).filter(q => lum(q[2]) > 45).map(([x, y, c]) => ({ dx: x - 8.5, dy: y - 8.5, c: mixc(c, WHITE, .12), ph: R() * 6.28, vx: (R() - .5) * 4 })) } : ring(0, cx, cy, 34, 9, 0, [255, 200, 90]),
-        ring(-.25, clamp(cx - 26, 6, pw - 6), cy - 2, 18, 5, .3, E[1] ? mixc(E[1].avg, WHITE, .25) : [255, 170, 90]),
-        ring(-.5, clamp(cx + 28, 6, pw - 6), cy + 1, 15, 4, .7, E[2] ? mixc(E[2].avg, WHITE, .25) : [255, 225, 150]),
+      out.push(e ? { k: 'e', t: 0, dur: 2.6, cx, cy, parts: epx(e, 10).filter(q => lum(q[2]) > 45).map(([x, y, c]) => ({ dx: x - 4.5, dy: y - 4.5, c: mixc(c, WHITE, .12), ph: R() * 6.28, vx: (R() - .5) * 4 })) } : ring(0, cx, cy, 30, 5, 0, [255, 200, 90]),
+        ring(-.25, clamp(cx - 22, 6, pw - 6), cy, 14, 4, .3, E[1] ? mixc(E[1].avg, WHITE, .25) : [255, 170, 90]),
+        ring(-.5, clamp(cx + 24, 6, pw - 6), cy, 12, 3, .7, E[2] ? mixc(E[2].avg, WHITE, .25) : [255, 225, 150]),
         { k: 'f', t: 0, dur: .3, cx, cy, c: e ? e.avg : [255, 200, 90] });
       return out;
     }
 
     function step(dt, I, spike, fresh) {
       /* L4: a moment sends the rocket up from the newest building, the stretch of chat that just burst. */
-      if (fresh) { s.bump = .15; s.tf = 1.4; const b = S ? front[front.length - 1] : T; s.fx.push({ k: 'r', t: 0, dur: .6, x: S ? b.x + 1 + (((b.w - 2) / 3) | 0) : tx, y0: b.top - 4, y1: 12, bx: Math.round(pw * .45) }); }
+      if (fresh) { s.bump = .15; s.tf = 1.4; const b = S ? front[front.length - 1] : T; s.fx.push({ k: 'r', t: 0, dur: .6, x: S ? b.x + 1 + (((b.w - 2) / 3) | 0) : tx, y0: b.top - 4, y1: 5, bx: Math.round(pw * .45) }); }
       const lvT = (s.lvT = Math.max(I, spike ? 3.4 : 0));
       s.t += dt; s.qt = lvT ? 0 : s.qt + dt;
       /* Quiet: everything reaches its resting state by 160 ms (inside 240 ms with a late frame), then the loop stops. */
@@ -128,7 +125,7 @@ export function emoteCity(WP, buf, back, WINTER) {
       for (const g of signs) { if (g.off > 0) g.off -= dt; else if (lvT && R() < dt * (.15 + .25 * s.lv)) g.off = .12; }
       const tw = lvT ? dt * (.6 + 1.6 * s.lv) : 0;
       for (const b of bulbs) if (R() < tw) b.on = !b.on;
-      if (tree) for (const b of tree.lights) if (R() < tw) b.on = !b.on;
+
       const add = [];
       s.fx = s.fx.filter(f => { f.t += dt; if (f.k === 'r' && f.t >= f.dur) { add.push(...burst(f)); return false; } return f.t < f.dur; }).concat(add);
       if (winter) {
@@ -165,19 +162,49 @@ export function emoteCity(WP, buf, back, WINTER) {
       rect(tx, T.top - 7, 1, 7, fc); set(tx, T.top - 8, s.beacon ? RED : mixc(RED, fc, .55));
       /* L2: each sign glows in its emote's colour and flickers off now and then while chat is busy. */
       for (const g of signs) {
-        const { x, y, z, e } = g, lit = g.off > 0 ? .3 : 1, FR = [14, 12, 20], IN = [22, 18, 32];
-        for (let k = 1; k <= 2; k++) for (let j = y - 1 - k; j <= y + z + k; j++) for (let i = x - 1 - k; i <= x + z + k; i++) if (!(i > x - 1 - k && i < x + z + k && j > y - 1 - k && j < y + z + k) && (k === 1 || bayer(i, j) <= .55)) set(i, j, e.avg, (k === 1 ? .3 : .13) * lit);
-        rect(x - 1, y - 1, z + 2, z + 2, FR); rect(x, y, z, z, IN);
-        for (let j = y + z + 1; j < g.base; j++) { set(x + 1, j, FR); set(x + z - 2, j, FR); }
-        for (const [px, py, c] of epx(e, z)) set(x + px, y + py, lit < 1 ? mixc(IN, c, .3) : c);
-        if (winter) for (let i = x - 1; i <= x + z; i++) { set(i, y - 1, SNOW, .9); if (bayer(i, y - 2) < .45) set(i, y - 2, SNOW, .8); }
+        const { x, y, z, w, h, e } = g, lit = g.off > 0 ? .3 : 1, FR = [14, 12, 20], IN = [22, 18, 32];
+        for (let k = 1; k <= 2; k++) for (let j = y - 1 - k; j <= y + h + k; j++) for (let i = x - 1 - k; i <= x + w + k; i++) if (!(i > x - 1 - k && i < x + w + k && j > y - 1 - k && j < y + h + k) && (k === 1 || bayer(i, j) <= .55)) set(i, j, e.avg, (k === 1 ? .3 : .13) * lit);
+        rect(x - 1, y - 1, w + 2, h + 2, FR); rect(x, y, w, h, IN);
+        for (let j = y + h + 1; j < g.base; j++) { set(x + 1, j, FR); set(x + w - 2, j, FR); }
+        for (const [px, py, c] of epx(e, z)) set(x + px - ((z - w) >> 1), y + py - ((z - h) >> 1), lit < 1 ? mixc(IN, c, .3) : c);
+        if (winter) for (let i = x - 1; i <= x + w; i++) { set(i, y - 1, SNOW, .9); if (bayer(i, y - 2) < .45) set(i, y - 2, SNOW, .8); }
       }
-      if (tree) {
-        const fl = s.tf > 0, e = E[0], sx = tree.t - 4, sy = tree.sy;
-        for (const [x, y, c] of tree.px) set(x, y, c);
-        for (const l of tree.lights) { const c = bc[l.k]; set(l.x, l.y, (fl ? !(((s.t * 8) | 0) % 2) : l.on) ? c : mixc(LEAF, c, .3)); }
-        if (e) { for (let j = sy - 1; j <= sy + 7; j++) for (let i = sx - 1; i <= sx + 7; i++) if (i === sx - 1 || i === sx + 7 || j === sy - 1 || j === sy + 7) set(i, j, e.avg, .28); for (const [px, py, c] of epx(e, 7)) set(sx + px, sy + py, c); }
-        else { const cx = tree.t - 1, cy = sy + 4, G = [255, 220, 120]; set(cx, cy, G); for (const [a, b] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) set(cx + a, cy + b, G, .8); set(cx, cy - 2, G, .4); }
+      if (tower) {
+        // A harbour signal tower. Keep the lantern in the first 11 pixel rows.
+        const x = tower, e = E[0], z = pw < 70 ? 7 : 8, u = z >> 1;
+        const ink = [13,19,42], steel = [58,78,119], edge = [111,151,186];
+        const lit = mixc(WIN, WARM, .46 + .28 * Math.max(0,s.tf/1.4));
+        const deck = z + 3, hw = pw < 70 ? 2 : 3;
+        for (let y = deck; y < base; y++) {
+          const w = hw + Math.floor((y-deck)/23);
+          rect(x-w,y,2*w+1,1,ink);
+          rect(x-w,y,2,1,steel);set(x-w,y,edge,.8);set(x+w,y,steel);
+          const floor=(y-deck)%14;
+          if (floor===0) {rect(x-w-1,y,2*w+3,1,steel);rect(x-w,y,2*w+1,1,SNOW,.38)}
+          else if (floor===1) rect(x-w,y,2*w+1,1,BLACK,.45);
+          else if (floor>=4 && floor<=8) {
+            const a = (Math.floor(y/14)%2 ? 1 : -1);
+            set(x+a,y,lit,.93);if(floor>4)set(x,y,WIN,.58);
+          }else if(floor===11)set(x-w+1,y,SNOW,.36);
+          if(y>base-6)rect(x-w-1,y,2*w+3,1,steel);
+        }
+        rect(x-1,base-4,3,4,ink);set(x,base-5,WIN);
+        rect(x-u-2,deck,2*u+5,1,ink);rect(x-u-1,deck+1,z+2,1,steel);
+        rect(x-u-1,1,z+2,z+2,ink);
+        // Snow ledge, cornice and warm glass uprights.
+        rect(x-u-2,1,z+4,1,steel);rect(x-u,0,z,1,SNOW);
+        rect(x-u-1,deck+1,z+2,1,steel);
+        for(const side of [-1,1]) {
+          set(x+side*(u+2),deck-2,RED);set(x+side*(u+2),deck-1,steel);
+          for(let y=deck+2;y<deck+5;y++)set(x+side*(u+4-(y-deck)),y,edge);
+        }
+        for(let a=-1;a<=1;a+=2){
+          rect(x+a*(u+1),2,1,z,lit);rect(x+a*(u+2),2,1,z-1,WIN,.26);
+          set(x+a*(u+2),deck-1,WIN);
+        }
+        rect(x-u-2,z+2,z+5,1,lit);
+        if(e)for(const [i,j,c] of epx(e,z))set(x-u+i,2+j,c);
+        else rect(x-1,3,3,4,lit);
       }
       /* L4: the rocket's path bends toward the burst; the top emote's pixels hold, sparkle, then fall and cool. */
       for (const f of s.fx) {

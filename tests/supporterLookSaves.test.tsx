@@ -4,7 +4,6 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SupporterCosmeticControls, TRYING_HERE_ONLY } from '../src/options/SupporterCosmeticControls.tsx'
 import type { SupporterEntitlement } from '../src/shared/supporterAccount.ts'
-import { WALLPAPER_FAMILIES } from '../src/options/SupporterWallpaperField.tsx'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -80,11 +79,8 @@ async function mount(entitlement: SupporterEntitlement, opts: Options = {}) {
   const button = (name: string) => [...host.querySelectorAll('button')].find(item => item.textContent === name)
   return { ...store, host, button,
     click: async (selector: string) => {
-      // A wallpaper's style shows in its own family (call 2 ★B): open that family first, as a person would.
-      // Opening a family tries its cover, so a style that is not the cover is one pick more.
-      const key = /wallpaper-([a-z0-9]+)"/.exec(selector)?.[1]
-      const family = key && !host.querySelector(selector) ? WALLPAPER_FAMILIES.find(option => option.styles.some(recipe => recipe.key === key))?.key : undefined
-      if (family) await act(async () => host.querySelector<HTMLElement>(`input[value="family-${family}"]`)!.click())
+      // A wallpaper hidden by the family tab that is open shows again under All (Browsing ★A, 22 Dec), as a person would do.
+      if (/wallpaper-[a-z0-9]+"/.test(selector) && !host.querySelector(selector)) await act(async () => host.querySelector<HTMLElement>('[role="tab"][data-family="all"]')!.click())
       await act(async () => host.querySelector<HTMLElement>(selector)!.click())
     },
     press: async (name: string) => { await act(async () => button(name)!.click()) },
@@ -158,15 +154,14 @@ describe('Wallpaper', () => {
     expect(stage(view)?.style.getPropertyValue('--pulse-scrim')).toBe('0.9')
   })
 
-  it('marks every wallpaper style with a lock for everyone else, not the family covers, and still tries one on click; a Supporter sees no locks', async () => {
+  it('marks every wallpaper picture with a lock for everyone else, not the family tabs, and still tries one on click; a Supporter sees no locks', async () => {
     const view = await mount(guest(false))
     expect(view.host.querySelector('.pulse-supporter-lock-note')?.textContent).toBe('Supporter looks. Click any to try it here.')
-    const covers = [...view.host.querySelectorAll('.pulse-wallpaper-families .pulse-wallpaper-cover')].filter(tile => tile.querySelector('input'))
-    expect(covers).toHaveLength(6)
-    expect(covers.some(cover => cover.querySelector('.pulse-supporter-lock'))).toBe(false)
-    const styles = [...view.host.querySelectorAll('.pulse-wallpaper-styles .pulse-supporter-tile')]
-    expect(styles.length).toBeGreaterThan(0)
-    expect(styles.every(tile => tile.querySelector('.pulse-supporter-lock[aria-hidden="true"]'))).toBe(true)
+    expect(view.host.querySelectorAll('.pulse-wallpaper-tab')).toHaveLength(7)
+    expect(view.host.querySelector('.pulse-wallpaper-tab .pulse-supporter-lock')).toBeNull()
+    const pictures = [...view.host.querySelectorAll('.pulse-wallpaper-grid .pulse-wallpaper-pic')]
+    expect(pictures).toHaveLength(24)
+    expect(pictures.every(picture => picture.querySelector('.pulse-supporter-lock[aria-hidden="true"]'))).toBe(true)
     await view.click('input[value="wallpaper-aurora"]')
     expect(stage(view)?.dataset.supporterWallpaper).toBe('aurora')
     const member = await mount(active)
@@ -259,21 +254,21 @@ describe('Wallpaper', () => {
       expect(name(view)).toBe('Trying Ringed planet · Gold leaf')
     })
 
-    it('Back brings a wallpaper\'s own paint back as part of it, and a look picked by hand back named', async () => {
+    it('Undo wallpaper brings a wallpaper\'s own paint back as part of it, and a look picked by hand back named', async () => {
       const name = (view: Awaited<ReturnType<typeof mount>>) => bar(view)?.querySelector('.pulse-supporter-trying-text b')?.textContent
       const view = await mount(guest(false))
-      // Aurora, then Ringed planet: Back returns Aurora in its own paint, so the line names just Aurora.
+      // Aurora, then Ringed planet: Undo returns Aurora in its own paint, so the line names just Aurora.
       await view.click('input[value="wallpaper-aurora"]')
       await view.click('input[value="wallpaper-planet"]')
       expect(name(view)).toBe('Trying Ringed planet')
-      await view.press('Back')
+      await view.press('Undo wallpaper')
       expect(name(view)).toBe('Trying Aurora')
-      // Gold leaf picked by hand (in its own Impression, sunrise), then Aurora: Back returns the look, named.
+      // Gold leaf picked by hand (in its own Impression, sunrise), then Aurora: Undo returns the look, named.
       await view.click('input[value="look-Gold leaf"]')
       expect(name(view)).toBe('Trying Gold leaf')
       await view.click('input[value="wallpaper-aurora"]')
       expect(name(view)).toMatch(/^Trying Aurora · /)
-      await view.press('Back')
+      await view.press('Undo wallpaper')
       expect(name(view)).toBe('Trying Gold leaf')
     })
 
@@ -337,8 +332,8 @@ describe('Equip look', () => {
     expect(view.state.supporterPaintStyle).toEqual({ wave: 'smooth', sheen: 'none' })
     // Bloom wears Afterglow, which Still motion never stills.
     expect(view.state.pulseBanner).toEqual({ mode: 'afterglow', intensity: 30, title: 'Original' })
-    // Bloom holds Memphis (call 7 ★B): a starter in its own wallpaper is named alone.
-    expect(view.state.pulseWallpaper).toEqual({ key: 'memphis', seed: 1, scrim: 40 })
+    // Bloom holds Terrazzo (Memphis retired 22 Dec): a starter in its own wallpaper is named alone.
+    expect(view.state.pulseWallpaper).toEqual({ key: 'terrazzo', seed: 1, scrim: 40 })
     expect(view.notice()).toBe('Equipped: Bloom.')
     // Bloom's tile says Equipped now, so the line under the tiles goes.
     expect(view.host.querySelector('[data-supporter-equipped-look]')).toBeNull()
@@ -471,7 +466,8 @@ describe('Looks, one page', () => {
 
   it('has no tabs: Your looks, Wallpaper, Motion and Islands follow one another', async () => {
     const view = await mount(active)
-    expect(studio(view).querySelector('[role="tab"], [role="tabpanel"]')).toBeNull()
+    // The one tab list is the wallpaper grid's family filter (Browsing ★A, 22 Dec), inside Wallpaper.
+    expect(studio(view).querySelector('[role="tab"]:not(.pulse-wallpaper-tab), [role="tabpanel"]:not(.pulse-wallpaper-grid)')).toBeNull()
     const parts = [...studio(view).querySelectorAll('.pulse-supporter-look > fieldset > legend')]
       .map(part => part.firstChild?.textContent)
     expect(parts).toEqual(['Your looks', 'Wallpaper', 'Motion', 'Islands'])

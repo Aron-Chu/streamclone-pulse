@@ -37,7 +37,8 @@ export function install(WP) {
     moon: { ...OWN, n: "Tonight's moon", p: 'glass',
       get d() { const p = phase(), l = lit(p), nm = l < .03 ? 'New moon' : l > .97 ? 'Full moon' : (p < .5 ? 'Waxing ' : 'Waning ') + (l < .4 ? 'crescent' : l < .6 ? 'half moon' : 'gibbous'); return `${nm} tonight, ${Math.round(l * 100)}% lit, drawn for the date you see it`; },
       draw(g, C) {
-        const { w, N } = C, Rm = 27, mx = w - 64, my = C.sky * .5, p = phase(), th = p * TAU, sx = Math.sin(th), sz = -Math.cos(th), L1 = lit(p);
+        /* Whole inside the panel's 32 px of open sky, so the header card never cuts it. */
+        const { w, N } = C, Rm = clamp(w * .04, 9, 13), mx = w - Rm - 30, my = 16, p = phase(), th = p * TAU, sx = Math.sin(th), sz = -Math.cos(th), L1 = lit(p);
         skyBase(g, C, '#0d1934', '#080d1c');
         glow(g, mx, my, Rm * 6, [170, 195, 255], .16 * (.35 + .65 * L1));
         skyStars(g, C, .9, (x, y) => sstep(Rm * 1.6, Rm * 5, Math.hypot(x - mx, y - my)));
@@ -49,9 +50,11 @@ export function install(WP) {
           const L = (L0 * (1 - .32 * mar) * tex) * (.75 + .25 * nz) + .05 * (1 - L0);
           d[i] = 238 * L + 6; d[i + 1] = 236 * L + 8; d[i + 2] = 226 * L + 14; d[i + 3] = 255 * Math.min(1, (1 - Math.sqrt(rr)) * D * .5);
         }
+        /* A faint rim, so a new moon still shows where it is. */
+        g.strokeStyle = css([166, 195, 255], .35 * (1 - L1)); g.lineWidth = 1; g.beginPath(); g.arc(mx, my, Rm + .3, 0, TAU); g.stroke();
         x.putImageData(im, 0, 0); g.drawImage(disc, mx - Rm, my - Rm, Rm * 2, Rm * 2);
         g.globalCompositeOperation = 'lighter';
-        for (let i = 0; i < 3; i++) { g.save(); g.translate(w * (.2 + .3 * i), C.sky * (.75 + .1 * i)); g.scale(w * .5, 5); glow(g, 0, 0, 1, [120, 140, 190], .1); g.restore(); }
+        for (let i = 0; i < 3; i++) { g.save(); g.translate(w * (.2 + .3 * i), my + Rm * (.5 + .4 * i)); g.scale(w * .5, 3); glow(g, 0, 0, 1, [120, 140, 190], .1); g.restore(); }
         g.globalCompositeOperation = 'source-over';
       } },
 
@@ -81,27 +84,6 @@ export function install(WP) {
         x.putImageData(im, 0, 0); g.drawImage(ball, cx - Rp, cy - Rp, Rp * 2, Rp * 2);
         ring(true);
         glow(g, cx + Rp * .9, cy + Rp * .7, Rp * 2.2, [230, 190, 130], .07);
-      } },
-
-    eclipse: { ...OWN, n: 'Eclipse', d: 'The sun behind the moon, its corona and a diamond ring showing', p: 'etched',
-      draw(g, C) {
-        const { N, w, h } = C, cx = w * .5, cy = C.sky * .46, Rs = 17;
-        skyBase(g, C, '#081026', '#060a18');
-        skyStars(g, C, .8, (x, y) => sstep(Rs * 2.2, Rs * 5, Math.hypot(x - cx, y - cy)));
-        g.save(); g.globalCompositeOperation = 'lighter';
-        fieldIn(g, w, h, .5, (x, y, out) => {
-          const dx = x - cx, dy = y - cy, r = Math.hypot(dx, dy) / Rs; out[3] = 0; if (r <= 1) return;
-          const a = Math.atan2(dy, dx), ca = Math.cos(a), sa = Math.sin(a), st = N.fbm(ca * 2.4 + 5, sa * 2.4 + 3, 4), fine = N.n2(ca * 18 + 1, sa * 18 + 9);
-          const I = Math.min(1.3, Math.exp(-(r - 1) / (.18 + 1.1 * st * st + .12 * fine)) * (.45 + .55 * fine) + .6 * Math.exp(-(r - 1) / .06));
-          const col = I > .6 ? mixc([200, 222, 255], WHITE, (I - .6) * 1.6) : mixc([60, 90, 170], [200, 222, 255], I / .6);
-          out[0] = col[0]; out[1] = col[1]; out[2] = col[2]; out[3] = 255 * clamp(I, 0, 1) * .85;
-        }, 0, Math.min(h, 190));
-        g.restore();
-        g.fillStyle = '#020308'; g.beginPath(); g.arc(cx, cy, Rs, 0, TAU); g.fill();
-        g.strokeStyle = 'rgba(235,240,255,.7)'; g.lineWidth = .7; g.beginPath(); g.arc(cx, cy, Rs + .2, 0, TAU); g.stroke();
-        for (let i = 0; i < 3; i++) { const a = -2.2 + i * 1.9; glow(g, cx + Math.cos(a) * Rs, cy + Math.sin(a) * Rs, 3 + i, [255, 120, 150], .7); }
-        const a = -.75, bx = cx + Math.cos(a) * Rs, by = cy + Math.sin(a) * Rs; glow(g, bx, by, 14, WHITE, .6); g.fillStyle = '#fff'; g.beginPath(); g.arc(bx, by, 1.8, 0, TAU); g.fill();
-        g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = .6; g.beginPath(); g.moveTo(bx - 16, by); g.lineTo(bx + 16, by); g.moveTo(bx, by - 16); g.lineTo(bx, by + 16); g.stroke();
       } },
 
     milky: { ...OWN, n: 'Milky Way', d: "The galaxy's band falling across the open sky, dust lanes and all", p: 'none',

@@ -210,7 +210,7 @@ export type SettingsHostSection = 'moments' | 'pulse' | 'supporter' | 'privacy' 
  * Background & motion expanded; `moments-history`, My Moments on History;
  * `moments-storage`, Privacy & data with My Moments history lit.
  */
-export type SettingsHostTarget = SettingsHostSection | 'pulse-background' | 'moments-history' | 'moments-storage'
+export type SettingsHostTarget = SettingsHostSection | 'wallpapers' | 'pulse-background' | 'moments-history' | 'moments-storage'
 
 /** Open the packaged extension-origin settings host from a Twitch surface. */
 export interface OpenSettingsHostMessage {

@@ -1,7 +1,7 @@
 // @ts-nocheck -- ported from the reviewed backgrounds board, Moving shelf ★ set
 // (artifacts/extension-polish-audit-20261126/backgrounds-30nov). Its typed boundary is
 // src/shared/wallpaperContract.ts, reached only through ./index.ts.
-/* ---------- Shelf: Moving. Four backgrounds that move with the stream's chat: level is chat/min against the stream's usual
+/* ---------- Shelf: Moving. Backgrounds that move with the stream's chat: level is chat/min against the stream's usual
    pace (1 = usual), and a spike brings a short burst. Each recipe's picture is its still frame (sky plus a few particles);
    bare, it is the sky alone, and motion() draws the particles on a layer above it.
    - Quiet chat (level 0): no new particles, the rest fade within 240 ms, then the frame loop ends.
@@ -19,20 +19,32 @@ export function chatLevel(minutes, rate) {
 }
 
 export function install(WP) {
-  const { TAU, clamp, WHITE, COOL, vgrad, glow, pinStars, skyBase, skyStars, putEmote, weighted, mulberry } = WP.H;
+  const { TAU, clamp, WHITE, COOL, css, mixc, vgrad, glow, pinStars, skyBase, skyStars, putEmote, weighted, mulberry } = WP.H;
   const FADE = .24;
 
   const FX = {
     emoterain(env) {
-      const back = [], rnd = mulberry(4); let acc = 0;
+      const back = [], rnd = env.rnd || mulberry(4); let acc = 0, late = 0, lighter = 0;
       const SZ = [15, 20, 26], AL = [.45, .7, .95], SP = [70, 100, 135];
       /* On a spike, two in three are the emote that leads the stream. */
       const mk = (spike, fill) => ({ e: spike && rnd() < .67 ? env.E[0] : weighted(env.E, rnd), z: (rnd() * 3) | 0, x: 8 + rnd() * (env.W - 16), y: fill ? rnd() * env.H : -20, rot: (rnd() - .5) * .5, wob: rnd() * TAU, a: 1 });
       return {
         step(dt, I, spike) {
-          if (I > 0 && env.E.length) { acc += dt * (I * 5 + (spike ? 22 : 0)); while (acc >= 1 && back.length < (spike ? 120 : 60)) { back.push(mk(spike)); acc--; } } else acc = 0;
+          // Count actual draw intervals, not skipped animation callbacks. A single
+          // hitch or resuming a hidden tab should never thin out the rain.
+          late = dt >= .045 && back.length >= 24 ? late + 1 : 0;
+          if (late >= 4) lighter = 15;
+          else lighter = Math.max(0, lighter - dt);
+          const limit = lighter ? (spike ? 44 : 30) : (spike ? 120 : 60);
+          if (I > 0 && env.E.length) {
+            acc += dt * (I * 5 + (spike ? 22 : 0));
+            while (acc >= 1 && back.length < limit) { back.push(mk(spike)); acc--; }
+            if (back.length >= limit) acc = 0;
+          } else acc = 0;
           for (let i = back.length - 1; i >= 0; i--) {
-            const p = back[i]; p.y += SP[p.z] * dt; p.wob += dt * 1.5; p.x += Math.sin(p.wob) * 6 * dt; if (I === 0) p.a -= dt / FADE;
+            const p = back[i]; p.y += SP[p.z] * dt; p.wob += dt * 1.5; p.x += Math.sin(p.wob) * 6 * dt;
+            // Fade surplus far particles first. Keep the original fall and the still artwork.
+            if (I === 0 || (lighter && i < back.length - limit)) p.a -= dt / FADE;
             if (p.y > env.H + 30 || p.a <= 0) back.splice(i, 1);
           }
         },
@@ -41,7 +53,21 @@ export function install(WP) {
           for (const p of back) { g.save(); g.translate(p.x, p.y); g.rotate(p.rot + Math.sin(p.wob) * .08); putEmote(g, p.e, 0, 0, SZ[p.z], AL[p.z] * clamp(p.a, 0, 1)); g.restore(); }
         },
         settled: () => back.length === 0,
-        still(g) { if (!env.E.length) return; for (let i = 0; i < 22; i++) back.push(mk(false, true)); this.draw(g); back.length = 0; },
+        /* The still frame: a curtain. Columns of emotes, each led by a bright one with fainter, smaller ones trailing above
+           it, like a column of falling type. */
+        still(g) {
+          const { W: w, H: h, E } = env, tall = h > w * 1.3, CS = [13, 17, 23];
+          if (!E.length) return;
+          for (let x = 10 + rnd() * 12; x < w - 6; x += 30 + rnd() * 16) {
+            const z = (rnd() * 3) | 0, s = CS[z], n = 3 + ((rnd() * 4) | 0), head = tall && rnd() < .35 ? 10 + rnd() * 16 : s + rnd() * (h - s * 2);
+            for (let k = n; k >= 0; k--) {
+              const y = head - k * (s + 5); if (y < -s) continue;
+              const e = k ? weighted(E, rnd) : E[(rnd() * Math.min(3, E.length)) | 0], a = (k ? .55 / (k + .6) : 1) * (.55 + .2 * z);
+              if (!k) glow(g, x, y, s * 1.4, e.avg, .22);
+              putEmote(g, e, x, y, s * (1 - k * .05), a);
+            }
+          }
+        },
       };
     },
 
@@ -105,31 +131,58 @@ export function install(WP) {
       };
     },
 
-    meteorspike(env) {
-      let m = null; const rnd = mulberry(12);
-      return {
-        step(dt, I, spike, fresh) { if (fresh) m = { t: 0, x0: env.W * (.55 + .4 * rnd()), y0: 4 + rnd() * 10, ang: Math.PI * (.78 + .08 * rnd()), len: 150 + 80 * rnd() }; if (m) { m.t += dt / .8; if (m.t >= 1) m = null; } },
-        draw(g) {
-          if (!m) return; const e = 1 - (1 - m.t) ** 3, dx = Math.cos(m.ang), dy = Math.sin(m.ang), hx = m.x0 + dx * m.len * e, hy = m.y0 + dy * m.len * e * .4, tl = 46 * (1 - m.t * .6), fade = m.t > .75 ? (1 - m.t) / .25 : 1;
-          const gr = g.createLinearGradient(hx - dx * tl, hy - dy * tl * .4, hx, hy); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(1, `rgba(255,255,255,${.95 * fade})`);
-          g.strokeStyle = gr; g.lineWidth = 1.6; g.lineCap = 'round'; g.beginPath(); g.moveTo(hx - dx * tl, hy - dy * tl * .4); g.lineTo(hx, hy); g.stroke(); glow(g, hx, hy, 6, [220, 240, 255], .7 * fade);
-        },
-        /* Between spikes it draws nothing at all, at any chat pace. */
-        settled: () => !m,
-        still() {},
-      };
-    },
   };
+
+  /* A place in the panel's 32 px of open sky, so the picture stands on its own when chat is quiet or motion is off:
+     moonlit snowy peaks with pines, or a city in the rain. Its light runs on behind the header card, which frosts it. */
+  function land(g, C, snow) {
+    const { w, h, rnd, N } = C, t = new Float32Array(w + 2), at = v => Math.min(1, v / h);
+    vgrad(g, w, h, snow ? [[0, '#0b1530'], [at(30), '#36507c'], [at(48), '#121d33'], [at(130), '#080c17'], [1, '#05070d']]
+      : [[0, '#0b1219'], [at(28), '#2a4250'], [at(48), '#111a22'], [at(130), '#080c11'], [1, '#05070b']]);
+    if (snow) { pinStars(g, w, 26, rnd, w / 6, null, [WHITE, COOL], .8); glow(g, w * .7, 24, 120, [180, 205, 250], .16); }
+    for (let j = 0; j < 3; j++) {
+      for (let x = 0; x <= w + 1; x++) t[x] = snow ? [33, 35, 37][j] - [30, 13, 5][j] * N.ridge(x / [62, 48, 40][j] + j * 7.3, j * 2.1, 4) : 0;
+      if (snow) {
+        const lo = [[74, 96, 140], [98, 120, 160], [120, 140, 176]][j], f = g.createLinearGradient(0, 10 + j * 9, 0, 44 + j * 10);
+        f.addColorStop(0, css(mixc(lo, [226, 234, 248], .55 - j * .1))); f.addColorStop(.4, css(lo, .9)); f.addColorStop(1, '#0a1120'); g.fillStyle = f;
+        g.beginPath(); g.moveTo(0, h); for (let x = 0; x <= w + 1; x++) g.lineTo(x, t[x]); g.lineTo(w + 1, h); g.fill();
+        /* Faces turned to the moon (right) catch its light. */
+        for (let x = 1; x <= w; x++) { const k = clamp((t[x - 1] - t[x + 1]) * .9, 0, 1); if (k > .05) { g.fillStyle = css([236, 242, 255], k * (.5 - j * .12)); g.fillRect(x, t[x], 1, Math.max(1 + 3 * k, t[x - 1] - t[x] + 1)); } }
+      } else {
+        /* Towers in three depths, fading into the mist; lit windows, a red light on the tallest. */
+        const col = ['#2c414d', '#19262f', '#0b1117'][j], win = [.3, .55, .85][j];
+        for (let x = -(rnd() * 8 | 0); x < w;) {
+          const tall = j && rnd() < .07, bw = 7 + (rnd() * (12 + j * 4) | 0), top = 12 + j * 7 + rnd() * (16 - j * 2) - (tall ? 9 : 0);
+          g.fillStyle = col; g.fillRect(x, top, bw, h);
+          if (tall) { g.fillRect(x + bw / 2, top - 6, 1, 6); glow(g, x + bw / 2 + .5, top - 6, 2.5, [255, 80, 64], .7); }
+          for (let y = top + 3; y < 64; y += 3) for (let k = x + 2; k < x + bw - 2; k += 2.5) if (rnd() < .2) {
+            const warm = rnd() < .6, c = warm ? [255, 206, 140] : [160, 214, 232];
+            g.fillStyle = css(c, win * (1 - (y - 20) / 50)); g.fillRect(k, y, 1.3, 1.4); if (warm && rnd() < .15) glow(g, k, y, 5, c, .25 * win);
+          }
+          x += bw + (rnd() < .3 ? 2 : 0);
+        }
+        /* Mist over each row's feet; below the nearest, the street sinks into the dark. */
+        const y0 = 20 + j * 8, m = g.createLinearGradient(0, y0, 0, y0 + 40); m.addColorStop(0, 'rgba(60,90,104,0)'); m.addColorStop(1, j < 2 ? 'rgba(60,90,104,.55)' : '#070a0f'); g.fillStyle = m; g.fillRect(0, y0, w, h - y0);
+      }
+    }
+    if (snow) {
+      /* Pines along the nearest ridge, dark against the snow. */
+      g.fillStyle = '#0a1322';
+      for (let x = 2; x < w; x += 3 + rnd() * 4) if (N.n2(x / 26, 4.2) > .45) {
+        const s = 6 + 9 * rnd(), y = t[x | 0] + 2;
+        g.beginPath(); for (let k = 0; k < 3; k++) { const b = y - s * k * .27, r = s * (.3 - k * .07); g.moveTo(x - r, b); g.lineTo(x, b - s * .5); g.lineTo(x + r, b); } g.fill(); g.fillRect(x - .5, y - 1, 1, 3);
+      }
+    }
+  }
 
   /* The sky each one moves over, then its still frame on top unless drawn bare. */
   const OWN = { flat: 1, grain: 0, mv: 1 };
   const recipe = (key, n, d, sky, extra = {}) => ({ ...OWN, ...extra, n, d, p: 'none',
-    draw(g, C) { sky(g, C); if (!C.bare) FX[key]({ W: C.w, H: C.h, sky: C.sky, cards: [], E: C.E }).still(g); } });
+    draw(g, C) { sky(g, C); if (!C.bare) FX[key]({ W: C.w, H: C.h, sky: C.sky, cards: [], E: C.E, rnd: C.rnd }).still(g); } });
   WP.add('moving', {
     emoterain: recipe('emoterain', 'Emote rain', "This stream's emotes fall in three depths behind the cards, more as chat picks up", (g, C) => { skyBase(g, C, '#0e1124', '#090b18'); skyStars(g, C, .5); }, { e: 1 }),
-    rain: recipe('rain', 'Rain', 'Streaks behind the cards that splash on their top edges, heavier as chat picks up', (g, C) => { vgrad(g, C.w, C.h, [[0, '#0b121d'], [.25, '#080d16'], [1, '#05070b']]); pinStars(g, C.w, C.h, C.rnd, 60, (x, y) => y < C.sky ? .5 : .08, [COOL], .5); }),
-    snow: recipe('snow', 'Snow that settles', 'Flakes fall through the gaps and pile up on the cards while chat is busy', (g, C) => { vgrad(g, C.w, C.h, [[0, '#101a30'], [.2, '#0a1122'], [1, '#060912']]); pinStars(g, C.w, C.h, C.rnd, 90, (x, y) => y < C.sky ? .6 : .1, [WHITE, COOL], .6); }),
-    meteorspike: recipe('meteorspike', 'Meteor on a spike', 'A still starry sky; when chat spikes, one meteor crosses it', (g, C) => { skyBase(g, C, '#0a1226', '#070b18'); skyStars(g, C, 1.1); }),
+    rain: recipe('rain', 'Rain', 'A city in the rain; streaks splash on the cards\' top edges, heavier as chat picks up', (g, C) => land(g, C, 0)),
+    snow: recipe('snow', 'Snow that settles', 'Snowy peaks under the moon; flakes fall through the gaps and pile up on the cards while chat is busy', (g, C) => land(g, C, 1)),
   });
 
   /* The cards particles land on: the panel's frosted islands and the Settings sample's cards. */
@@ -181,7 +234,7 @@ export function install(WP) {
       if (t - seen > 400) { seen = t; cards(); if (!env.E.length) env.E = emotes(); }
       const spike = t < spikeUntil;
       fx.step(dt, level, spike, fresh); fresh = false; clear(); fx.draw(g);
-      if (fx.settled() && (key === 'meteorspike' || (!spike && level === 0))) return;
+      if (fx.settled() && !spike && level === 0) return;
       raf = requestAnimationFrame(frame);
     }
     const kick = () => { if (!raf && canRun()) { last = performance.now() - 33; raf = requestAnimationFrame(frame); } };
@@ -204,7 +257,7 @@ export function install(WP) {
     document.addEventListener('scroll', onScroll, { capture: true, passive: true });
     setup(); KICK.set(base, kick);
     return {
-      /* level: chat/min against the stream's usual pace (0 is quiet). spike: a new value starts a 4 s burst (one meteor). */
+      /* level: chat/min against the stream's usual pace (0 is quiet). spike: a new value starts a 4 s burst. */
       pace(next, spike) {
         level = next > .25 ? Math.min(FX[key] ? 2.5 : 4, next) : 0;
         if (spike && spike !== spikeKey) { spikeKey = spike; spikeUntil = performance.now() + 4000; fresh = true; }

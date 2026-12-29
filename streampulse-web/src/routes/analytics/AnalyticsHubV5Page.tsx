@@ -27,7 +27,7 @@ import { AnalyticsFigmaShell } from '../../ui/components/analytics/AnalyticsFigm
 import { HubActivityPanelV5 } from '../../ui/components/analytics/HubActivityPanelV5'
 import { HubBackendSourceBanner } from '../../ui/components/analytics/HubBackendSourceBanner'
 import { HubDataHealthBanner } from '../../ui/components/hub/HubDataHealthBanner'
-import { hubBucketMinutes, pointSpacingMinutes } from '../../ui/components/hub/hubActivitySpModel'
+import { hubActivityGrid, hubBucketMinutes, pointSpacingMinutes } from '../../ui/components/hub/hubActivitySpModel'
 import { HubV5BarCard } from '../../ui/components/hub/v5/HubV5BarCard'
 import { HubV5Busiest } from '../../ui/components/hub/v5/HubV5Busiest'
 import { HubV5PlatformSwitch } from '../../ui/components/hub/v5/HubV5PlatformSwitch'
@@ -219,8 +219,12 @@ export default function AnalyticsHubV5Page() {
     loadSource: hub.loadSource,
   })
   const activitySummary = useMemo(
-    () => summarizeActivity(data.activity.points, servedActivityWindowMinutes, data.poolSize),
-    [data.activity.points, data.poolSize, servedActivityWindowMinutes],
+    () => {
+      const { points, windowMinutes } = selectHubChartActivityInputs(data)
+      const grid = hubActivityGrid(points, windowMinutes, { bucketMinutes: data.activity.bucketMinutes })
+      return summarizeActivity(points, windowMinutes, data.poolSize, undefined, grid)
+    },
+    [data],
   )
   // The health banner and the note under the chart judge "settled" alike: first paint and a read past its deadline are not.
   const hubSettling = loadingInitial || hubUiState === 'loading'

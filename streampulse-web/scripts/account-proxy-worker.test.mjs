@@ -437,6 +437,7 @@ test('_routes.json invokes the Worker only for account and billing paths', () =>
 test('static routes fall through to Pages assets and the prepared pin structurally matches this Worker', async () => {
   assert.equal(await (await worker.fetch(new Request(portal + '/supporter'), env)).text(), 'asset:/supporter')
   const digest = createHash('sha256').update(readFileSync(join(webRoot, 'public/_worker.js'))).digest('hex')
-  const result = assertEdgeFreezeStructural(webRoot, { sourceOnly: true, now: new Date('2026-09-25T12:00:00Z') })
+  // Same fixed clock as check-edge-freeze.test.mjs: within 90 days of the pinned expiry.
+  const result = assertEdgeFreezeStructural(webRoot, { sourceOnly: true, now: new Date('2026-12-20T12:00:00Z') })
   assert.equal(result.admitted.sha256, digest)
 })
