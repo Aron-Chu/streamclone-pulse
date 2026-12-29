@@ -539,7 +539,10 @@ export function emoteWindowThe(data: HubEmoteMapData, win: HubEmoteWindow): stri
 export type EmoteField = 'twitch' | 'seventv' | 'other' | 'bttv' | 'ffz'
 export const EMOTE_FIELDS: readonly EmoteField[] = ['twitch', 'seventv', 'other']
 export const FIELD_NAMES: Record<EmoteField, string> = { twitch: 'Twitch', seventv: '7TV', other: 'BTTV & FFZ', bttv: 'BTTV', ffz: 'FFZ' }
-export const fieldOf = (prov: string): EmoteField => (prov === 'twitch' ? 'twitch' : canonProvider(prov) === 'seventv' ? 'seventv' : 'other')
+export const fieldOf = (prov: string): EmoteField => {
+  const key = canonProvider(prov)
+  return key === 'twitch' || key === 'seventv' ? key : 'other'
+}
 
 /**
  * The Emotes page's provider split: four fields, Twitch, 7TV, BTTV and FFZ, always in that order (each framed
@@ -1532,7 +1535,7 @@ export function conveyorEmotes(points: readonly HubActivityPoint[], limit = 120)
       const k = `${e.name}|${e.imageUrl}`
       const o = m.get(k)
       if (o) o.n += e.count
-      else m.set(k, { url: e.imageUrl, n: e.count, name: e.name, id: emoteMapId(e), provider: e.provider || 'other' })
+      else m.set(k, { url: e.imageUrl, n: e.count, name: e.name, id: emoteMapId(e), provider: canonProvider(e.provider) || 'other' })
     }
   }
   return [...m.values()].sort((a, b) => b.n - a.n).slice(0, limit)
