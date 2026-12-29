@@ -57,20 +57,17 @@
 
 **Guides:** [Find highlights in a Twitch stream](https://streampulse.stream/guides/find-twitch-moments) · [Build a Twitch VOD timestamp link](https://streampulse.stream/guides/twitch-vod-timestamps)
 
-## Settings and chat effects
+## See it on a replay
 
-<p align="center">
-  <a href="docs/readme/settings-tour.mp4">
-    <picture>
-      <source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/settings-still.webp">
-      <img src="docs/readme/settings-preview.webp" width="800" alt="The StreamPulse settings page switches to Japanese and back, then previews the Signal and Bloom looks with sample data. Open the full settings and chat tour.">
-    </picture>
-  </a>
-</p>
+https://github.com/user-attachments/assets/69834076-7779-465e-bdc9-0233dab14694
 
-<p align="center"><sub>Settings, looks and chat effects with sample data · <a href="docs/readme/settings-tour.mp4">Watch the 38-second tour</a></sub></p>
+<p align="center"><sub>The Pulse panel beside a Twitch replay: the stream recap, a pinned game, a zoomed chart and one emote over time, then <b>Jump</b> and <b>Save</b>.</sub></p>
 
-The tour shows the extension’s settings page: change the language, preview looks, try a chat effect, then send one in a sample chat. It ends on **My Moments** and **Updates & help**.
+## Supporter looks
+
+https://github.com/user-attachments/assets/1f1bcd41-759b-44d1-9348-af862460074b
+
+<p align="center"><sub>Wallpapers behind the panel, a painted header, and emote rain when chat spikes. The rain is shown in the Settings preview. Try the looks on Twitch for 14 days in this browser.</sub></p>
 
 ---
 
