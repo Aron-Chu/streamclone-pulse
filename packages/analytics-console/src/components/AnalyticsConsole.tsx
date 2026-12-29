@@ -803,7 +803,8 @@ export function AnalyticsConsole({
       && stagedSyncEnabled,
     ),
     staleTime: 30_000,
-    refetchInterval: syncing ? 2000 : false,
+    refetchInterval: query => (syncing ? 2000
+      : query.state.data && !isTerminalSyncPhase(query.state.data.phase) && !query.state.data.stale ? 30_000 : false),
   })
 
   // (fix, 10-30) CX-2: the Top emotes table, the "Data:" label and the Status
@@ -1040,10 +1041,25 @@ export function AnalyticsConsole({
       await summaryQuery.refetch()
     }
   }, [detailQuery, refetchStreams, summaryQuery, layer2Enabled])
+  // The resume poll below reads the latest refetch through this ref: with the refetch in its deps, every query
+  // state change re-ran it and stacked another poll loop on the last (hundreds of status reads a second).
+  const refetchChartDuringSyncRef = useRef(refetchChartDuringSync)
+  useEffect(() => {
+    refetchChartDuringSyncRef.current = refetchChartDuringSync
+  }, [refetchChartDuringSync])
+
+  // A request that started on another session must never update this session.
+  const syncGeneration = useRef(0)
+  useEffect(() => {
+    setSyncing(false)
+    return () => { syncGeneration.current += 1 }
+  }, [targetQueryStreamId, channelLogin, enableSyncActions])
 
   const handleSync = useCallback(
     async (opts?: { viewersOnly?: boolean; forceChat?: boolean }) => {
       if (!enableSyncActions || !targetQueryStreamId || syncing) return
+      const generation = ++syncGeneration.current
+      const cancelled = () => generation !== syncGeneration.current
       setSyncing(true)
       setSyncError(null)
       setSyncNotice(null)
@@ -1055,15 +1071,18 @@ export function AnalyticsConsole({
           forceChat: opts?.forceChat,
           vodId: detail?.stream?.vodId,
         })) as { accepted?: boolean; status?: SyncStatus }
+        if (cancelled()) return
         if (start.status) setLiveSyncStatus(start.status)
         if (start.accepted === false && start.status && !isTerminalSyncPhase(start.status.phase)) {
           setSyncNotice('Sync already running — showing live progress.')
         }
         const finalStatus = await pollSyncUntilDone(targetQueryStreamId, setLiveSyncStatus, {
+          isCancelled: cancelled,
           onProgress: () => {
             void refetchChartDuringSync()
           },
         })
+        if (cancelled()) return
         if (!finalStatus) {
           setSyncError('Lost sync status — try again or use Refresh data.')
           return
@@ -1078,11 +1097,11 @@ export function AnalyticsConsole({
         }
         setSyncNotice('Sync finished — charts updated.')
         await refetchChartDuringSync()
-        await syncQuery.refetch()
+        if (!cancelled()) await syncQuery.refetch()
       } catch (err: unknown) {
-        setSyncError(err instanceof Error ? err.message : 'Sync failed.')
+        if (!cancelled()) setSyncError(err instanceof Error ? err.message : 'Sync failed.')
       } finally {
-        setSyncing(false)
+        if (!cancelled()) setSyncing(false)
       }
     },
     [
@@ -1099,33 +1118,39 @@ export function AnalyticsConsole({
 
   useEffect(() => {
     if (!enableSyncActions || !layer2Enabled || !targetQueryStreamId || !stagedSyncEnabled) return
-    let cancelled = false
+    const generation = syncGeneration.current
+    let disposed = false
+    const cancelled = () => disposed || generation !== syncGeneration.current
     void (async () => {
-      const status = await getSyncStatus(targetQueryStreamId).catch(() => null)
-      if (cancelled || !status || isTerminalSyncPhase(status.phase) || status.stale) return
+      let status = await getSyncStatus(targetQueryStreamId).catch(() => null)
+      if (!status && !cancelled()) {
+        // Retry once after a transient failure without restarting on every chart read.
+        status = await getSyncStatus(targetQueryStreamId).catch(() => null)
+      }
+      if (cancelled() || !status || isTerminalSyncPhase(status.phase) || status.stale) return
       setSyncing(true)
       setLiveSyncStatus(status)
       setSyncNotice('Sync in progress — resuming live progress.')
       setRightPanelTab('status')
       const finalStatus = await pollSyncUntilDone(targetQueryStreamId, setLiveSyncStatus, {
         onProgress: () => {
-          void refetchChartDuringSync()
+          void refetchChartDuringSyncRef.current()
         },
+        isCancelled: cancelled,
       })
-      if (cancelled) return
+      if (cancelled()) return
       if (finalStatus && !finalStatus.stale && finalStatus.phase !== 'failed') {
-        await refetchChartDuringSync()
+        await refetchChartDuringSyncRef.current()
       }
-      setSyncing(false)
+      if (!cancelled()) setSyncing(false)
     })()
     return () => {
-      cancelled = true
+      disposed = true
     }
   }, [
     enableSyncActions,
     layer2Enabled,
     targetQueryStreamId,
-    refetchChartDuringSync,
     stagedSyncEnabled,
   ])
 

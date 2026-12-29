@@ -70,7 +70,7 @@ describe('the install card’s chat (11-01)', () => {
     const srcs = [...container.querySelectorAll('.hv5-pr-lines img')].map((img) => img.getAttribute('src') ?? '')
     expect(srcs.length).toBeGreaterThan(5)
     // Twitch's CDN serves PogChamp alone; the made-up emotes are bundled (small ones inline as data URLs).
-    for (const src of srcs) expect(src).toMatch(/^https:\/\/static-cdn\.jtvnw\.net\/emoticons\/v2\/305954156\/|^data:image\/svg\+xml|\.svg$/)
+    for (const src of srcs) expect(src).toMatch(/^https:\/\/static-cdn\.jtvnw\.net\/emoticons\/v2\/305954156\/|^data:image\/svg\+xml|^\/(?!\/)[^?#\\]+\.svg$/)
     expect(srcs.some((src) => !src.includes('jtvnw'))).toBe(true)
   })
 })

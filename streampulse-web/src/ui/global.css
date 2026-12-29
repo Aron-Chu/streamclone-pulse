@@ -1288,6 +1288,13 @@ p.recap-archived {
 .analytics-route-fallback__skeleton-chart span:nth-child(5) { height: 60%; }
 .analytics-route-fallback__skeleton-chart span:nth-child(6) { height: 88%; }
 
+@media (prefers-reduced-motion: reduce) {
+  .analytics-route-fallback__skeleton-line,
+  .analytics-route-fallback__skeleton-chart {
+    animation: none;
+  }
+}
+
 @keyframes analytics-route-fallback-shimmer {
   from { background-position: 100% 0; }
   to { background-position: -100% 0; }

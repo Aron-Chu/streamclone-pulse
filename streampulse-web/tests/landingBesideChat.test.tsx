@@ -216,7 +216,7 @@ describe('the demo beside Twitch chat: the stage', () => {
     act(() => { window.dispatchEvent(new Event(DEMO_PLAY_EVENT)) })
     act(() => { vi.advanceTimersByTime(TIMES.loop) })
     expect(stage().dataset.beat).toBe('3')
-    fireEvent.click(screen.getByRole('button', { name: 'Play again' }))
+    expect(screen.queryByRole('button', { name: 'Play again' })).toBeNull()
     act(() => { vi.advanceTimersByTime(TIMES.loop) })
     expect(stage().dataset.beat).toBe('3')
     expect(scene.loads).toBe(0)

@@ -601,9 +601,9 @@ export function maxConnectedGapMs(windowMinutes: number): number {
 }
 
 /** Count corpus gaps where stored rollups are missing between adjacent buckets. */
-export function internalGapCount(points: Pick<HubActivityPoint, 't'>[], windowMinutes: number): number {
+export function internalGapCount(points: Pick<HubActivityPoint, 't'>[], windowMinutes: number, servedMinutes?: number): number {
   if (points.length < 2) return 0
-  const maxGap = maxConnectedGapMs(windowMinutes)
+  const maxGap = servedMinutes ? Math.max(10, servedMinutes * 3) * 60_000 : maxConnectedGapMs(windowMinutes)
   let gaps = 0
   for (let i = 1; i < points.length; i += 1) {
     if ((points[i]?.t ?? 0) - (points[i - 1]?.t ?? 0) > maxGap) gaps += 1
@@ -678,6 +678,7 @@ export function summarizeActivity(
   windowMinutes: number,
   poolSize: number,
   updatedAgo?: string,
+  grid?: { slots: (HubActivityPoint | null)[]; bucketMinutes: number } | null,
 ): ActivitySummary {
   const safeWindow = Math.max(1, windowMinutes)
   // Summaries are consumed beside the rendered chart. Count the same
@@ -685,18 +686,19 @@ export function summarizeActivity(
   // raw API rows. A degraded coarse fallback can contain several minute keys
   // for one bucket; reporting those raw keys produced impossible values such as
   // `161/30 buckets` in the footer.
-  const chartPoints = chartActivityPoints(points, safeWindow)
+  const chartPoints = grid?.slots ?? chartActivityPoints(points, safeWindow)
   // The backend's 30-minute live-pool window ends at the still-open current
   // minute (`trimHubActivityPointsToRecentWindow`). The chart never draws that
   // minute, and its grid ends at the last closed one, so the grid's oldest slot
   // lies before the window. Leave both out instead of reporting "1 missing".
   const openTip = safeWindow <= LIVE_POOL_WINDOW_MINUTES
   const windowPoints = openTip ? chartPoints.slice(1) : chartPoints
-  const pointCount = windowPoints.filter(isMeasuredActivityPoint).length
-  const nonZeroCount = chartPoints.filter(activePoint).length
-  const gapCount = internalGapCount(chartPoints, safeWindow)
-  const bucket = bucketMinutes(windowMinutes)
-  const expectedBuckets = Math.min(HUB_ACTIVITY_MAX_POINTS, Math.ceil(safeWindow / bucket)) - (openTip ? 1 : 0)
+  const measured = windowPoints.filter((p): p is HubActivityPoint => p != null && isMeasuredActivityPoint(p))
+  const pointCount = measured.length
+  const nonZeroCount = chartPoints.filter(p => p && activePoint(p)).length
+  const bucket = grid?.bucketMinutes ?? bucketMinutes(windowMinutes)
+  const gapCount = internalGapCount(grid ? measured : chartPoints.filter((p): p is HubActivityPoint => p != null), safeWindow, grid?.bucketMinutes)
+  const expectedBuckets = (grid?.slots.length ?? Math.min(HUB_ACTIVITY_MAX_POINTS, Math.ceil(safeWindow / bucket))) - (openTip ? 1 : 0)
   const missingBuckets = Math.max(0, expectedBuckets - pointCount)
   const coveragePct = expectedBuckets > 0 ? (pointCount / expectedBuckets) * 100 : 0
   const windowLabel = formatActivityWindowLabel(windowMinutes)

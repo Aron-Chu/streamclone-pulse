@@ -81,15 +81,43 @@ function PanelFrames() {
   const reduce = useMatchMedia('(prefers-reduced-motion: reduce)')
   const [at, setAt] = useState(0)
   const [held, setHeld] = useState(false)
+  const frames = useRef<HTMLDivElement>(null)
+  const advances = useRef(0)
   useEffect(() => {
-    if (!wide || reduce || held) return undefined
-    const id = window.setInterval(() => setAt((n) => (n + 1) % PANEL_FRAMES.length), PANEL_FRAME_MS)
-    return () => window.clearInterval(id)
+    const panel = frames.current
+    const card = panel?.parentElement
+    if (!panel || !card || !wide || reduce || held || typeof IntersectionObserver === 'undefined') return
+    let seen = false
+    let timer = 0
+    const sync = () => {
+      window.clearInterval(timer)
+      if (!seen || document.hidden || card.contains(document.activeElement) || advances.current >= MAX_LOOPS * PANEL_FRAMES.length) return
+      timer = window.setInterval(() => {
+        advances.current += 1
+        setAt(advances.current % PANEL_FRAMES.length)
+        if (advances.current >= MAX_LOOPS * PANEL_FRAMES.length) window.clearInterval(timer)
+      }, PANEL_FRAME_MS)
+    }
+    const io = new IntersectionObserver(([entry]) => {
+      seen = Boolean(entry?.isIntersecting)
+      sync()
+    })
+    io.observe(panel)
+    document.addEventListener('visibilitychange', sync)
+    card.addEventListener('focusin', sync)
+    card.addEventListener('focusout', sync)
+    return () => {
+      window.clearInterval(timer)
+      io.disconnect()
+      document.removeEventListener('visibilitychange', sync)
+      card.removeEventListener('focusin', sync)
+      card.removeEventListener('focusout', sync)
+    }
   }, [wide, reduce, held])
   if (!wide) return null
   const on = reduce ? 0 : at
   return (
-    <div className="hv5-pr-frames" aria-hidden="true" onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)}>
+    <div ref={frames} className="hv5-pr-frames" aria-hidden="true" onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)}>
       {PANEL_FRAMES.map((src, i) => (
         <img key={src} src={src} alt="" width={338} height={188} decoding="async" className={i === on ? 'on' : undefined} />
       ))}

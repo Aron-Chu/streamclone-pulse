@@ -14,6 +14,7 @@
  * window, and a selected emote shows them per interval with its busiest one,
  * whose streams one hub/moments read lists.
  */
+import { providerKey } from '../../../../lib/hubProviderKey'
 import { sanitizeEmoteImageUrl } from '../../../../lib/emoteAssetUrl'
 import type { HubActivityPoint, HubBucketEmote, HubEmote, HubLivePulseMoment } from '../../../../lib/publicHub'
 import { formatHubInt, hubClock, hubClockRange, momentReasonLabel, momentRowsV5 } from './hubV5Model'
@@ -61,7 +62,7 @@ export const PROVIDER_NAMES: Record<string, string> = { twitch: 'Twitch', sevent
 export const providerName = (p: string) => PROVIDER_NAMES[p] || p
 
 /** Provider, picture and name: the same name on two providers is two emotes. */
-export const emoteMapId = (e: Pick<HubBucketEmote, 'provider' | 'imageUrl' | 'name'>) => `${e.provider || ''}|${e.imageUrl || ''}|${e.name}`
+export const emoteMapId = (e: Pick<HubBucketEmote, 'provider' | 'imageUrl' | 'name'>) => `${providerKey(e.provider)}|${e.imageUrl || ''}|${e.name}`
 
 const HOUR = 60 * 60_000
 
@@ -96,7 +97,7 @@ export function emoteMapData(points: readonly HubActivityPoint[], bucketMinutes:
       if (!e || !e.name || !Number.isFinite(e.count) || e.count <= 0) continue
       const id = emoteMapId(e)
       let a = agg.get(id)
-      if (!a) agg.set(id, (a = { id, e, prov: e.provider || 'other', c24: 0, c1h: 0, n: 0, peak: 0, peakT: 0, pace: 0, isNew: false, series: [] }))
+      if (!a) agg.set(id, (a = { id, e, prov: providerKey(e.provider) || 'other', c24: 0, c1h: 0, n: 0, peak: 0, peakT: 0, pace: 0, isNew: false, series: [] }))
       a.c24 += e.count
       a.n += 1
       a.series.push({ t: p.t, c: e.count })
@@ -243,7 +244,7 @@ export function tilePicUrl(url: string | undefined, px: number, play: boolean, a
 }
 
 /** Provider and name: how the hub's top emotes (the ones with an animated flag) match a tile. */
-export const emoteFlagKey = (prov: string | undefined, name: string) => `${prov || 'other'}|${name}`
+export const emoteFlagKey = (prov: string | undefined, name: string) => `${providerKey(prov) || 'other'}|${name}`
 
 const FLAG_SEP = '\n'
 
@@ -473,7 +474,10 @@ export function emoteWindowWords(data: HubEmoteMapData, win: HubEmoteWindow): st
 export type EmoteField = 'twitch' | 'seventv' | 'other'
 export const EMOTE_FIELDS: readonly EmoteField[] = ['twitch', 'seventv', 'other']
 export const FIELD_NAMES: Record<EmoteField, string> = { twitch: 'Twitch', seventv: '7TV', other: 'BTTV & FFZ' }
-export const fieldOf = (prov: string): EmoteField => (prov === 'twitch' ? 'twitch' : prov === 'seventv' ? 'seventv' : 'other')
+export const fieldOf = (prov: string): EmoteField => {
+  const key = providerKey(prov)
+  return key === 'twitch' || key === 'seventv' ? key : 'other'
+}
 
 /**
  * What a tile can hold (r5 C1, kept in r6): xl and l the picture over the name and the
@@ -1168,7 +1172,7 @@ export interface EmoteMomentRowSource {
 
 /** The same emote: provider and name (the name alone merged 7TV and BTTV Clap). */
 export function isSameEmote(e: Pick<HubBucketEmote, 'name' | 'provider'>, a: Pick<HubEmoteAgg, 'e' | 'prov'>): boolean {
-  return e.name === a.e.name && (!e.provider || e.provider === a.prov)
+  return e.name === a.e.name && (!e.provider || providerKey(e.provider) === providerKey(a.prov))
 }
 
 /** Emote spikes whose named top emote is this one, biggest × first, then newest. */
@@ -1229,7 +1233,7 @@ export function conveyorEmotes(points: readonly HubActivityPoint[], limit = 120)
       const k = `${e.name}|${e.imageUrl}`
       const o = m.get(k)
       if (o) o.n += e.count
-      else m.set(k, { url: e.imageUrl, n: e.count, name: e.name, id: emoteMapId(e), provider: e.provider || 'other' })
+      else m.set(k, { url: e.imageUrl, n: e.count, name: e.name, id: emoteMapId(e), provider: providerKey(e.provider) || 'other' })
     }
   }
   return [...m.values()].sort((a, b) => b.n - a.n).slice(0, limit)

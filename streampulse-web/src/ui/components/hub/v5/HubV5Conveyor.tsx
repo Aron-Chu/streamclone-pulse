@@ -229,7 +229,8 @@ export function HubV5Conveyor({ points, refs, animated = NO_FLAGS, spikes = NO_S
     if (!mast || !fx || !host || !canvas || !card || !list.length) return undefined
     const x = canvas.getContext?.('2d')
     if (!x) return undefined
-    const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)')
+    let reduce = !!motion?.matches
     const dpr = Math.min(2, window.devicePixelRatio || 1)
     const cv = { w: 0, h: 0 }
     const fit = () => {
@@ -519,7 +520,7 @@ export function HubV5Conveyor({ points, refs, animated = NO_FLAGS, spikes = NO_S
       cancelAnimationFrame(raf)
       raf = 0
       running = false
-      if (dead || reduce || !ready || !visible) return
+      if (dead || reduce || !ready || !visible || !rows.length) return
       running = true
       let t0 = performance.now()
       const step = (t: number) => {
@@ -531,6 +532,12 @@ export function HubV5Conveyor({ points, refs, animated = NO_FLAGS, spikes = NO_S
       }
       raf = requestAnimationFrame(step)
     }
+    const changeMotion = () => {
+      reduce = !!motion?.matches
+      run()
+      still()
+    }
+    motion?.addEventListener?.('change', changeMotion)
     const refit = () => {
       fit()
       place()
@@ -669,6 +676,7 @@ export function HubV5Conveyor({ points, refs, animated = NO_FLAGS, spikes = NO_S
       cancelAnimationFrame(raf)
       ro?.disconnect()
       io?.disconnect()
+      motion?.removeEventListener?.('change', changeMotion)
       document.removeEventListener('visibilitychange', onVis)
       mast.removeEventListener('pointerdown', onDown)
       mast.removeEventListener('pointerenter', onEnter)

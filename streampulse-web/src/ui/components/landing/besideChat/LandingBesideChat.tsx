@@ -338,7 +338,7 @@ function createRun(els: Elements, rt: Runtime, layout: () => StageLayout, reduce
 
   // Starts once, when most of the stage is on screen; draws only while any of it is.
   const autoplay = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver((entries) => {
-    if (!entries.some((entry) => entry.isIntersecting)) return
+    if (!entries.some((entry) => entry.isIntersecting && entry.intersectionRatio >= 0.45)) return
     autoplay?.disconnect()
     if (rt.started) return
     rt.started = true
@@ -618,10 +618,10 @@ export function LandingBesideChat() {
             </button>
           ))}
         </div>
-        <button type="button" className="es-replay" onClick={() => run.current?.restart()}>
+        {!reduced && <button type="button" className="es-replay" onClick={() => run.current?.restart()}>
           <RotateCcw aria-hidden="true" />
           Play again
-        </button>
+        </button>}
       </div>
       <p className="es-steps-cap">
         <b ref={stepsCapB} />

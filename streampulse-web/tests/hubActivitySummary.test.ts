@@ -1,3 +1,4 @@
+import { hubActivityGrid } from '../src/ui/components/hub/hubActivitySpModel'
 import { describe, expect, it } from 'vitest'
 import {
   activityPointRates,
@@ -492,6 +493,17 @@ describe('summarizeActivity', () => {
       bucketComplete: true,
     }))
   }
+
+  it('counts the same 168 hourly slots as the served seven-day chart', () => {
+    const points = closedMinutes(168).map((p, i) => ({ ...p, t: (i + 1) * 3_600_000 }))
+    const grid = hubActivityGrid(points, 10080, { bucketMinutes: 60 })
+    const summary = summarizeActivity(points, 10080, 2500, undefined, grid)
+    expect(summary.footnote).toContain('168/168 intervals')
+    expect(summary.missingBuckets).toBe(0)
+    points.splice(80, 1)
+    const withGap = hubActivityGrid(points, 10080, { bucketMinutes: 60 })
+    expect(summarizeActivity(points, 10080, 2500, undefined, withGap).missingBuckets).toBe(1)
+  })
 
   it('does not count the open current minute of a 30m window as missing', () => {
     const summary = summarizeActivity(closedMinutes(29), 30, 500)
