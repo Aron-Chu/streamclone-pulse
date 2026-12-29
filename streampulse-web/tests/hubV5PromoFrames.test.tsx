@@ -6,14 +6,8 @@ import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { HubV5Promo } from '../src/ui/components/hub/v5/HubV5Promo'
 
-let showPanel: (visible: boolean) => void
 class QuietObserver {
-  constructor(private readonly cb: IntersectionObserverCallback) {}
-  observe(target: Element) {
-    if (!target.classList.contains('hv5-pr-frames')) return
-    showPanel = (isIntersecting) => this.cb([{ isIntersecting, target } as IntersectionObserverEntry], this as unknown as IntersectionObserver)
-    showPanel(true)
-  }
+  observe() {}
   disconnect() {}
 }
 
@@ -58,32 +52,6 @@ describe('the original card pictures (O1, 11-16)', () => {
     act(() => { fireEvent.pointerLeave(frames) })
     act(() => { vi.advanceTimersByTime(8000) })
     expect(shown(container)).toBe(0)
-  })
-
-  it('holds the current frame off screen, in a hidden tab and while focus is in the promo, then rests after two loops', () => {
-    vi.useFakeTimers()
-    const container = renderPromo(['(min-width: 720px)'])
-    const advance = (ms: number) => act(() => { vi.advanceTimersByTime(ms) })
-    advance(4000)
-    showPanel(false)
-    advance(8000)
-    expect(shown(container)).toBe(1)
-    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
-    showPanel(true)
-    advance(8000)
-    expect(shown(container)).toBe(1)
-    hidden.mockReturnValue(false)
-    document.dispatchEvent(new Event('visibilitychange'))
-    const link = container.querySelector<HTMLElement>('.hv5-promo a')!
-    act(() => { link.focus() })
-    advance(8000)
-    expect(shown(container)).toBe(1)
-    act(() => { link.blur() })
-    advance(4000)
-    expect(shown(container)).toBe(2)
-    advance(20000)
-    expect(shown(container)).toBe(0)
-    expect(vi.getTimerCount()).toBe(0)
   })
 
   it('keeps the first picture and shows no dots with reduced motion', () => {

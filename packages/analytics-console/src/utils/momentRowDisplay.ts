@@ -160,22 +160,8 @@ export function momentRowHms(seconds: number): string {
  */
 export function momentRowMomentClock(
   moment: Pick<PulseRecapMoment, 'offsetSeconds' | 'reactionOnsetOffsetSeconds' | 'precisionSeconds'>,
-  /** The session layout v2: a minute-only moment prints h:mm (minuteFormClock). */
-  minuteTimes = false,
 ): { text: string; approximate: boolean } {
-  const clock = momentClockDisplay(moment)
-  return minuteTimes ? minuteFormClock(clock) : clock
-}
-
-/**
- * The session layout v2's clock (session review ★A, 10 Dec: "Times drop the fake ':00' seconds"). A moment known
- * only to the minute prints h:mm ("1:22"): the form itself says only the minute is known, so it drops the "about".
- * A moment known to the second keeps h:mm:ss.
- */
-export function minuteFormClock(clock: { text: string; approximate: boolean }): { text: string; approximate: boolean } {
-  if (!clock.approximate) return clock
-  const minute = /^(\d+:\d{2}):00$/.exec(clock.text)
-  return minute ? { text: minute[1]!, approximate: false } : clock
+  return momentClockDisplay(moment)
 }
 
 /**

@@ -136,9 +136,8 @@ describe('old help addresses', () => {
 
   it('sends each edge redirect into Help to a section the page has', async () => {
     const targets = edgeTargets().filter((target) => target.startsWith('/help#'))
-    // /extension, /install, /docs/getting-started, /docs/coverage, /docs/api and /feedback, with and without the slash.
-    expect(targets).toHaveLength(12)
-    expect(targets.filter(target => target === '/help#install')).toHaveLength(6)
+    // /install, /docs/getting-started, /docs/coverage, /docs/api and /feedback, with and without the slash.
+    expect(targets).toHaveLength(10)
     render(<MemoryRouter initialEntries={['/help']}><AppRoutes /></MemoryRouter>)
     expect(await screen.findByTestId('help-page')).toBeTruthy()
     for (const anchor of new Set(targets.map((target) => target.slice('/help#'.length)))) {

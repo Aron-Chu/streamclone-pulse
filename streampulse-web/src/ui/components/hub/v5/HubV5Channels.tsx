@@ -105,8 +105,6 @@ export interface HubV5ChannelsProps {
   loading?: boolean
   /** When the saved copy on screen was saved (S1, 10-28): the live count includes the time. */
   savedAt?: number | null
-  /** The live numbers are past the 3-minute rule (14 Dec, call 4A): the count names their minute, "Showing 212 as of 4:39 PM". */
-  staleAt?: string
   /** The page's clock, for the saved time's day. */
   nowMs?: number
   /** The game picked in Where chat is, or null. */
@@ -143,7 +141,7 @@ interface ShownRows {
   figs: Map<string, readonly [string, string]>
 }
 
-export const HubV5Channels = forwardRef<HTMLElement, HubV5ChannelsProps>(function HubV5Channels({ live, poolSize, unavailable = false, loading = false, savedAt = null, staleAt, nowMs, game, onClearGame, sortRequest, windowKey, art, climbing }, ref) {
+export const HubV5Channels = forwardRef<HTMLElement, HubV5ChannelsProps>(function HubV5Channels({ live, poolSize, unavailable = false, loading = false, savedAt = null, nowMs, game, onClearGame, sortRequest, windowKey, art, climbing }, ref) {
   const [q, setQ] = useState('')
   const [sort, setSort] = useState<HubChannelSort>('viewers')
   const [dir, setDir] = useState<1 | -1>(-1)
@@ -297,7 +295,7 @@ export const HubV5Channels = forwardRef<HTMLElement, HubV5ChannelsProps>(functio
   const countLabel = (unavailable || loading) && !live.length ? ''
     : game || q
     ? `${formatHubInt(rows.length)} ${rows.length === 1 ? 'channel' : 'channels'}`
-    : `Showing ${formatHubInt(live.length)}${savedAt == null && staleAt ? ` as of ${staleAt}` : ` live${savedAt != null ? ` ${hubSavedAt(savedAt, nowMs ?? Date.now())}` : ''}`}`
+    : `Showing ${formatHubInt(live.length)} live${savedAt != null ? ` ${hubSavedAt(savedAt, nowMs ?? Date.now())}` : ''}`
 
   return (
     <section
@@ -345,13 +343,6 @@ export const HubV5Channels = forwardRef<HTMLElement, HubV5ChannelsProps>(functio
               value={q}
               onChange={(event) => {
                 setQ(event.target.value.trim() ? event.target.value : '')
-                setN(PER)
-              }}
-              // Escape clears a filter, like the clear button beside a search
-              onKeyDown={(event) => {
-                if (event.key !== 'Escape' || !q) return
-                event.preventDefault()
-                setQ('')
                 setN(PER)
               }}
             />
@@ -465,9 +456,7 @@ export const HubV5Channels = forwardRef<HTMLElement, HubV5ChannelsProps>(functio
               </Fragment>
             )
           }) : loading ? null : (
-            // Spans only the columns this width shows: a span over the phone's hidden ones squeezes the
-            // Channel column under the fixed layout, so "Channel" ran under "Viewers" in the empty state.
-            <tr><td colSpan={shownColumns(phone, Boolean(game))} className="hv5-ch5-none">{unavailable && !live.length ? 'Unavailable right now.' : 'No channels match.'}</td></tr>
+            <tr><td colSpan={COLUMNS} className="hv5-ch5-none">{unavailable && !live.length ? 'Unavailable right now.' : 'No channels match.'}</td></tr>
           )}
         </tbody>
       </table>

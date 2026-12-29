@@ -264,7 +264,7 @@ export function ProgressRow({ label, meta, pct, color }: ProgressRowProps) {
         aria-valuemax={100}
         aria-label={`${label}: ${clamped}%`}
       >
-        <i style={{ transform: `scaleX(${clamped / 100})`, background: color }} />
+        <i style={{ width: `${clamped}%`, background: color }} />
       </div>
     </div>
   )

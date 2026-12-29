@@ -11,7 +11,7 @@ const WAIT_MS = 15_000
 const HELD_WAIT_MS = 35_000
 /** A background tab runs no frames; one frame never counts for more than this. */
 const MAX_FRAME_MS = 1_000
-/** Keep the target aligned briefly while late rows settle above it, and until the page's fonts are in. */
+/** Keep the target aligned briefly while fonts and late rows settle above it. */
 const SETTLE_FRAMES = 60
 /** Wider than the 12 px section reveal, so motion is not mistaken for a layout shift. */
 const DRIFT_PX = 16
@@ -79,21 +79,11 @@ function closedDetails(target: HTMLElement): HTMLDetailsElement[] {
   return closed
 }
 
-/** A link to a fold opens it: the closed <details> hiding the target, and the target itself when it is one. */
-function foldsToOpen(target: HTMLElement): HTMLDetailsElement[] {
-  const folds = closedDetails(target)
-  if (target instanceof HTMLDetailsElement && !target.open) folds.unshift(target)
-  return folds
-}
-
-/** Opens the closed <details> hiding a #target (and the target, when it is a closed fold), leaving the scroll to the browser. */
+/** Opens the closed <details> hiding a #target, leaving the scroll to the browser. */
 export function openFoldsAround(id: string): void {
   const target = document.getElementById(id)
-  if (target) for (const details of foldsToOpen(target)) details.open = true
+  if (target) for (const details of closedDetails(target)) details.open = true
 }
-
-/** Web fonts still loading, which can change the height of the text above a target. */
-const fontsLoading = () => document.fonts?.status === 'loading'
 
 /** Whether the target has moved off its place: `top`, or else its scroll margin. */
 function drifted(target: HTMLElement, top?: number): boolean {
@@ -118,8 +108,6 @@ export function scrollToHashTarget(id: string, { smooth = false, top }: { smooth
   let settled = 0
   let landed = false
   let stopped = false
-  // Where the page and the target stood once the first second was over, to tell a reader's scroll from a layout shift.
-  let rested: [scroll: number, target: number] | undefined
   const stop = () => {
     stopped = true
     cancelAnimationFrame(frame)
@@ -147,25 +135,15 @@ export function scrollToHashTarget(id: string, { smooth = false, top }: { smooth
         if (closedDetails(target).length > 0) return stop()
         if (drifted(target, top)) align(target)
       } else {
-        // Match native fragment navigation, which expands a closed <details> to show its target; a link to the
-        // fold itself ("How this is measured") opens it too.
-        for (const details of foldsToOpen(target)) details.open = true
+        // Match native fragment navigation, which expands a closed <details> to show its target.
+        for (const details of closedDetails(target)) details.open = true
         target.scrollIntoView({ block: 'start', behavior: smooth && !prefersReducedMotion() ? 'smooth' : 'auto' })
         // An animated in-page jump is already final; correcting it would fight the animation.
         if (smooth) return stop()
       }
     } else {
-      const place = (): [number, number] => [window.scrollY, target.getBoundingClientRect().top + window.scrollY]
-      const [scroll, spot] = place()
-      // Dragging the scrollbar or moving by a screen reader fires none of the stop events: the page moved, and not
-      // by as much as the target did, which is how a browser keeps its own place when the text above changes.
-      const scrolled = rested ? scroll - rested[0] : 0
-      if (rested && Math.abs(scrolled) > 1 && Math.abs(scrolled - (spot - rested[1])) > 1) return stop()
       if (drifted(target, top)) align(target)
-      if (++settled >= SETTLE_FRAMES) {
-        if (!fontsLoading() || waited >= WAIT_MS) return stop()
-        rested = place()
-      }
+      if (++settled >= SETTLE_FRAMES) return stop()
     }
     frame = requestAnimationFrame(step)
   }

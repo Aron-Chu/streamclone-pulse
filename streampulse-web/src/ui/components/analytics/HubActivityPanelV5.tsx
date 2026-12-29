@@ -4,9 +4,8 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import type { SpLayer } from "@streampulse/pulse-charts/spchart";
 import {
-  activityCoverageNote,
+  MINUTES_MISSING_NOTE,
   bucketMinutes,
   formatActivityWindowLabel,
 } from "../../../lib/hubActivitySummary";
@@ -65,8 +64,6 @@ export type HubActivityPanelV5Props = FigmaGlobalActivityPanelProps & {
   /** Time this displayed data was loaded or saved, distinct from data age. */
   lastAppliedAgo?: string;
   lastAppliedFromCache?: boolean;
-  /** More plot layers for the chart (the live wire's, VITE_PUBLIC_HUB_WIRE). Keep the array stable. */
-  extraLayers?: readonly SpLayer[];
 };
 
 /** The mockup's measured notes (d3-v5 hub.js measuredBody); the bars line follows the chart zoom. */
@@ -123,7 +120,6 @@ export function HubActivityPanelV5({
   awaitingData = false,
   saved = false,
   minutesMissingNote = false,
-  extraLayers,
 }: HubActivityPanelV5Props) {
   const labels = useCommandCenterLabels();
   const [bars, setBars] = useState<HubActivityBars | null>(null);
@@ -289,11 +285,10 @@ export function HubActivityPanelV5({
           onOpenMeasured={unavailable ? undefined : measuredTarget !== undefined ? onOpenMeasured : openMeasured}
           onBarsChange={setBars}
           saved={saved}
-          extraLayers={extraLayers}
         />
       </div>
       {minutesMissingNote && !awaitingData && !unavailable ? (
-        <p className="figma-global-activity__served-window" data-testid="hub-minutes-missing-note">{activityCoverageNote(activitySummary)}</p>
+        <p className="figma-global-activity__served-window" data-testid="hub-minutes-missing-note">{MINUTES_MISSING_NOTE}</p>
       ) : null}
       {!awaitingData && !unavailable ? (
         <p className="figma-global-activity__served-window" data-testid="hub-data-age">

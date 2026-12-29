@@ -69,7 +69,6 @@ export default defineConfig({
       'scripts/check-edge-freeze.test.mjs',
       'scripts/destination-pages-smoke.test.mjs',
       'scripts/check-switch-routes.test.mjs',
-      'scripts/emotes-page-build.test.mjs',
       'scripts/sitemap-lastmod.test.mjs',
       'scripts/check-sentry-debug-ids.test.mjs',
       'tests/e2e/**',

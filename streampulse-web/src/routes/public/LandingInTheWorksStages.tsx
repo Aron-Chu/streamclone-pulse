@@ -132,12 +132,13 @@ export function BrainChatStage(props: StageProps) {
           </div>
         </div>
         <div className="sl-itw-glass sl-itw-bc__ask">
-          {/* Reserve the answer's own wrapped height, including on narrow screens. */}
-          <div className="sl-itw-bc__ans" data-on={on(answered)}>
-            <span className="sl-itw-bc__k">Keyword rules</span>
-            <p>Chat went off at 41:20, Moment 8: 83 people in 10 s, cheering the last-second save.</p>
-            <div className="sl-itw-bc__src">Answers from fixed rules. Nothing leaves this computer.</div>
-          </div>
+          {answered ? (
+            <div className="sl-itw-bc__ans">
+              <span className="sl-itw-bc__k">Keyword rules</span>
+              <p>Chat went off at 41:20, Moment 8: 83 people in 10 s, cheering the last-second save.</p>
+              <div className="sl-itw-bc__src">Answers from fixed rules. Nothing leaves this computer.</div>
+            </div>
+          ) : null}
           <div className="sl-itw-bc__q" data-typed={on(typing)}>
             {typing ? BC_QUESTION.slice(0, answered ? BC_QUESTION.length : chars) : 'Ask Twitch anything'}
             {typing && !answered ? <span className="sl-itw-bc__caret" /> : null}

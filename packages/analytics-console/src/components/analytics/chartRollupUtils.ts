@@ -160,8 +160,6 @@ export function computeRollupViewerStats(rollups: AnalyticsMinuteRollup[]) {
   if (!values.length) return null
   return {
     current: values[values.length - 1],
-    // The highest plotted value, so the chart can show the card's peak. Counting each minute's own high (viewerMax)
-    // waits on Aron's pick (audit HS-01, decision 3).
     peak: Math.max(...values),
     avg: Math.round(values.reduce((sum, value) => sum + value, 0) / values.length),
   }

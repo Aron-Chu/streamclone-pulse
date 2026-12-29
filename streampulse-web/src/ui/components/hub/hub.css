@@ -210,7 +210,11 @@
     transform: rotate(360deg);
   }
 }
-
+@keyframes hx-shimmer {
+  100% {
+    background-position: -200% 0;
+  }
+}
 
 /* card */
 .hubx .hx-card {
@@ -256,12 +260,14 @@
 /* skeletons */
 .hubx .hx-skel {
   border-radius: var(--radius);
-  --sc-loading-fill: linear-gradient(
+  background: linear-gradient(
     90deg,
     hsl(var(--muted) / 0.55) 0%,
     hsl(var(--muted) / 0.9) 50%,
     hsl(var(--muted) / 0.55) 100%
   );
+  background-size: 200% 100%;
+  animation: hx-shimmer 1.4s ease-in-out infinite;
 }
 
 /* empty state */
@@ -654,12 +660,12 @@
   background: hsl(var(--chart-2) / 0.78);
   opacity: 0;
   transform: translateX(-50%);
-  transition: opacity 120ms ease-out, transform 120ms ease-out, filter 120ms ease-out;
+  transition: opacity 120ms ease-out, width 120ms ease-out, filter 120ms ease-out;
 }
 .hubx .hx-chart-navigator__handle:hover::after,
 .hubx .hx-chart-navigator__handle:focus-visible::after { opacity: 1; }
 .hubx .hx-chart-navigator__handle:focus-visible::after {
-  transform: translateX(-50%) scaleX(1.333333);
+  width: 4px;
   background: hsl(var(--ring));
   filter: drop-shadow(0 0 4px hsl(var(--ring) / 0.78));
 }
@@ -746,8 +752,7 @@
   display: block;
   height: 100%;
   border-radius: 99px;
-  transform-origin: left;
-  transition: transform 0.4s ease;
+  transition: width 0.4s ease;
 }
 
 /* corpus pipeline card (scoped under hubx) */
