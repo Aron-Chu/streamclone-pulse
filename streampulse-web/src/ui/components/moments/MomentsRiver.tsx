@@ -30,6 +30,7 @@ import { GameArt } from '../hub/v5/HubV5Rack'
 import { isExactCategoryBoxArt } from '../../../lib/momentCategoryArtwork'
 import { Segmented } from './Segmented'
 import { MomentPictureFrame, useMomentPicture } from './MomentStreamCard'
+import { useMomentAge } from './useMomentRelativeAge'
 import type { ArchiveCardPhone } from './MomentsArchiveCard'
 import './moments-archive.css'
 import './moments-river.css'
@@ -91,6 +92,17 @@ function cardTime(at: number | undefined, utcDay: string | null, withDay: boolea
   if (!utcDay || localDay(at) === utcDay) return { shown: withDay && utcDay ? `${riverDayLabel(utcDay)} · ${time}` : time, said: utcDay ? `${riverDayLong(utcDay)}, ${time}` : time }
   const zone = zoneName(at)
   return { shown: withDay ? `${LOCAL_LABEL.format(at).replace(',', '')} · ${time}${zone ? ` ${zone}` : ''}` : `${LOCAL_WEEKDAY.format(at)} ${time}`, said: `${LOCAL_LONG.format(at).replace(',', '')}, ${time}${zone ? ` ${zone}` : ''}` }
+}
+/**
+ * A Live now moment's time: how long ago on its card. Its name and its sheet's head add the clock, with the day when it isn't
+ * today's, since a stream can be live since yesterday.
+ */
+function liveTime(at: number | undefined, age: string | null): CardTime | null {
+  const time = clock(at)
+  if (!time || at == null) return null
+  const day = localDay(at)
+  const when = day === viewerDay() ? time : day === riverAddDays(viewerDay(), -1) ? `Yesterday ${time}` : WHEN.format(at)
+  return age ? { shown: age, said: `${age}, ${when}` } : { shown: when, said: when }
 }
 /** The date on the viewer's own clock. Rows are UTC days, so Today and Yesterday are said only while the two agree. */
 const viewerDay = () => localDay(Date.now())
@@ -255,7 +267,8 @@ function LiveCard({ moment, slot, kind, index, motion, onOpen, onPhoto }: {
   onPhoto: (key: string, shown: LiveShown) => void
 }) {
   const pic = useMomentPicture(moment, kind === 'live')
-  const time = kind === 'live' ? cardTime(moment.at, null, false) : cardTime(moment.at, riverMomentDay(moment.at), true)
+  const age = useMomentAge(kind === 'live' ? moment.at : undefined)
+  const time = kind === 'live' ? liveTime(moment.at, age) : cardTime(moment.at, riverMomentDay(moment.at), true)
   const tag = kind === 'live' ? 'live now' : kind === 'featured' ? 'from the featured stream' : 'not confirmed live'
   const photo = pic.picture === 'photo' ? pic.photo : null
   const clip = pic.clip
@@ -801,7 +814,8 @@ function LiveDetail({ moment, list, kind, phone, motion, card, sheet, onMove, on
   const index = list.findIndex(item => item.key === moment.key)
   const previous = index > 0 ? list[index - 1] : undefined
   const next = index >= 0 ? list[index + 1] : undefined
-  const time = kind === 'live' ? cardTime(moment.at, null, false) : cardTime(moment.at, riverMomentDay(moment.at), true)
+  const age = useMomentAge(kind === 'live' ? moment.at : undefined)
+  const time = kind === 'live' ? liveTime(moment.at, age) : cardTime(moment.at, riverMomentDay(moment.at), true)
   const into = momentRowClock(moment.offsetSeconds)
   // The card's nearby clip or live frame leads; with neither, its headline does.
   const photo = card?.photo ?? null
@@ -816,7 +830,7 @@ function LiveDetail({ moment, list, kind, phone, motion, card, sheet, onMove, on
       onKeyDown={event => dialogKeys(event, dialogRef.current, close)}>
       <header className="mac-head mr-live-head">
         <div className="mac-who">
-          <h2>{kind === 'live' ? <><i className="mr-live" aria-hidden="true" />Live · </> : null}{time?.shown ?? (moment.displayName || moment.login)}</h2>
+          <h2>{kind === 'live' ? <><i className="mr-live" aria-hidden="true" />Live · </> : null}{(kind === 'live' ? time?.said : time?.shown) ?? (moment.displayName || moment.login)}</h2>
           <p>{into.approximate ? 'about ' : ''}{into.text} in</p>
         </div>
         <div className="mac-tools">

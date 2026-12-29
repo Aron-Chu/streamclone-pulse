@@ -59,20 +59,35 @@ function relativeAge(at: string | undefined): string | null {
   return timestamp < startOfYesterday(now) ? null : formatAgo(timestamp, now)
 }
 
+/**
+ * How long ago, and only that, for the Live now cards: 'just now', '12 min ago', '18 h ago'. A stream can be live since
+ * yesterday, so a clock time alone can't place its moment. Floored like the Hub's. Null for a time ahead of this device.
+ */
+export function momentAge(at: number | undefined, now: number): string | null {
+  if (at == null || !Number.isFinite(at) || at - now >= 60_000) return null
+  const minutes = Math.max(0, Math.floor((now - at) / 60_000))
+  if (minutes < 1) return 'just now'
+  return minutes < 60 ? `${minutes} min ago` : `${Math.floor(minutes / 60)} h ago`
+}
+
 /** One visible-tab timer; only rows whose displayed label changed rerender. */
-export function useMomentRelativeAge(at: string | undefined): string | null {
+function useAgeText<T extends string | number>(at: T | undefined, read: (at: T | undefined) => string | null): string | null {
   const [, refresh] = useReducer((value: number) => value + 1, 0)
-  const age = relativeAge(at)
   useEffect(() => {
-    if (!at) return
-    let previous = relativeAge(at)
+    if (at == null) return
+    let previous = read(at)
     return subscribe(() => {
-      const next = relativeAge(at)
+      const next = read(at)
       if (next !== previous) {
         previous = next
         refresh()
       }
     })
-  }, [at])
-  return age
+  }, [at, read])
+  return read(at)
 }
+
+export const useMomentRelativeAge = (at: string | undefined): string | null => useAgeText(at, relativeAge)
+
+const ageNow = (at: number | undefined) => momentAge(at, Date.now())
+export const useMomentAge = (at: number | undefined): string | null => useAgeText(at, ageNow)

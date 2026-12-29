@@ -473,6 +473,39 @@ it('keeps the held row’s latest numbers after Live now drops it', async () => 
   }
 })
 
+it('says how long ago a live moment was, and its day once it opens', async () => {
+  // A stream can be live since yesterday: 10:07 PM alone reads as tonight (29 Dec).
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 29, 16, 30) })
+  vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('network disabled in tests') }))
+  vi.spyOn(availabilityTransport, 'fetchRankedAvailability').mockRejectedValue(normalizeApiError(503, { error: 'discovery_unavailable' }))
+  vi.spyOn(discoveryMoments, 'checkMomentSource').mockResolvedValue({ vodHref: null, liveHref: null, pendingArchive: true, reason: 'pending' })
+  const row = (login: string, streamId: string, at: Date) => ({ login, displayName: login, streamId, offsetSeconds: 3600, at: at.getTime(),
+    score: 100, label: 'Chat spike', chatPerMin: 420, topEmotes: [] })
+  const rows = [row('fresh', '1', new Date(2026, 11, 29, 16, 18)), row('today', '2', new Date(2026, 11, 29, 14, 5)),
+    row('overnight', '3', new Date(2026, 11, 28, 22, 7)), row('marathon', '4', new Date(2026, 11, 27, 9, 0))]
+  vi.mocked(publicHub.usePublicHubData).mockImplementation(() => ({ data: { generatedAt: new Date().toISOString(), livePulseMoments: rows }, loading: false, error: null, loadSource: 'full' }) as unknown as publicHub.PublicHubState)
+  const clock = (at: Date) => new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(at)
+  try {
+    renderMoments('/analytics/moments')
+    const card = async (login: string) => (await screen.findByText(login, { selector: '.mr-day-live .mr-sub b' })).closest<HTMLElement>('.mr-card')!
+    const overnight = await card('overnight')
+    expect((await card('fresh')).textContent).toContain('12 min ago')
+    expect((await card('today')).textContent).toContain('2 h ago')
+    expect(overnight.textContent).toContain('18 h ago')
+    expect((await card('marathon')).textContent).toContain('55 h ago')
+    // The card shows the age alone; its name says the day and the clock too.
+    expect(overnight.textContent).not.toContain('Yesterday')
+    expect(overnight.getAttribute('aria-label')).toContain(`live now, 18 h ago, Yesterday ${clock(new Date(2026, 11, 28, 22, 7))}`)
+    expect((await card('today')).getAttribute('aria-label')).toContain(`2 h ago, ${clock(new Date(2026, 11, 29, 14, 5))}`)
+    fireEvent.click(overnight)
+    const sheet = await screen.findByRole('dialog', { name: 'Moment: overnight' })
+    expect(sheet.querySelector('h2')!.textContent).toBe(`Live · 18 h ago, Yesterday ${clock(new Date(2026, 11, 28, 22, 7))}`)
+  } finally {
+    vi.useRealTimers()
+    vi.mocked(publicHub.usePublicHubData).mockImplementation(() => ({ data: null, loading: false }) as unknown as publicHub.PublicHubState)
+  }
+})
+
 it('says Live only while Live now still holds the linked row', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('network disabled in tests') }))
   vi.spyOn(availabilityTransport, 'fetchRankedAvailability').mockRejectedValue(normalizeApiError(503, { error: 'discovery_unavailable' }))
