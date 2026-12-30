@@ -140,6 +140,18 @@ test.describe('hold to move', () => {
         return locator.evaluate(async el => {
           el.scrollIntoView({ block: 'center', behavior: 'instant' })
           await Promise.all(el.getAnimations().map(a => a.finished.catch(() => {})))
+          // A narrower column and edit mode each move the panel for a few frames. Measure once it has held
+          // still, or the press below lands where the button was.
+          for (let y = NaN, still = 0; still < 6;) {
+            await new Promise(requestAnimationFrame)
+            const now = el.getBoundingClientRect().y
+            if (now === y) still += 1
+            else {
+              still = 0
+              el.scrollIntoView({ block: 'center', behavior: 'instant' })
+              y = el.getBoundingClientRect().y
+            }
+          }
           const r = el.getBoundingClientRect()
           const host = el.getRootNode() as ShadowRoot
           const x = r.x + r.width / 2
@@ -150,6 +162,8 @@ test.describe('hold to move', () => {
         })
       }
       const header = root.locator('.pulse-pv-head')
+      // The loading card and the loaded one each draw their own header button.
+      await expect(header).not.toContainText('…')
       const head = await target(header)
       expect(head.size).toBeGreaterThanOrEqual(24)
       expect(head.hits).toEqual([true, true, true, true])
