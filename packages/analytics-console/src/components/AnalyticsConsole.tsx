@@ -775,6 +775,17 @@ export function AnalyticsConsole({
   // (fix, 10-30) GP-3: judged against the channel list, so a superseded stream
   // stops the tail and games polls below.
   const sessionIsLive = resolveChannelActuallyLive(statusMerged, sidebarStreams)
+  // The first 12 rows can take several seconds, and the live picture waited for
+  // them. A live stream whose list has not answered asks for the channel's newest
+  // row alone, which is quick and enough to show that no newer stream replaced it.
+  const newestStreamQuery = useQuery({
+    queryKey: ['analytics-console-newest-stream', channelLogin],
+    queryFn: () => getAnalyticsStreams(channelLogin, 1),
+    enabled: Boolean(channelLogin && sessionIsLive && sidebarStreams.length === 0),
+    staleTime: 30_000,
+    retry: false,
+    refetchOnWindowFocus: false,
+  })
 
   // (fix, 10-30) VOD-1: each tail poll asks after the newest minute already
   // merged and folds its rows into the tail read since the session read, so the
@@ -1428,10 +1439,12 @@ export function AnalyticsConsole({
   const twitchChannel = twitchChannelQuery.data?.state === 'found' ? twitchChannelQuery.data : null
   const streamVodId =resolveAnalyticsVodId(detail, recapForStream?.vodId) ?? fallbackVodId
   // (fix, 10-30) PIC-3: "still recording" only for the channel's current live
-  // stream: live, and no newer stream in the channel's list (which has
-  // answered). The bar picture and the moments reel read this one flag, so
-  // they say the same line; it used to be `isLive && vodId` on the bar only.
-  const recording = sessionIsLive && sidebarStreams.length > 0
+  // stream: live, and no newer stream in the channel's list, or in its newest
+  // row while the list is still out. The bar picture and the moments reel read
+  // this one flag, so they say the same line; it used to be `isLive && vodId` on
+  // the bar only.
+  const listedStreams = sidebarStreams.length > 0 ? sidebarStreams : newestStreamQuery.data?.items ?? []
+  const recording = listedStreams.length > 0 && resolveChannelActuallyLive(statusMerged, listedStreams)
   // The pictures' "No preview frames while live." follows the live stream itself, VOD id or not:
   // a live stream with no VOD id yet used to blame missing frames instead.
   const vodRecording = recording

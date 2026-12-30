@@ -219,3 +219,59 @@ describe('AnalyticsConsole stream list on a tab return (VOD-7)', () => {
     expect(api.getAnalyticsStreams.mock.calls.length).toBe(reads)
   })
 })
+
+describe('AnalyticsConsole live picture while the stream list is out', () => {
+  const minutesAgo = (n: number) => new Date(Date.now() - n * 60_000).toISOString()
+  const livePicture = () => document.querySelector('[data-live-now]')
+  const row = (streamId: string, startedAt: string) => ({ streamId, login: 'xqc', title: `Broadcast ${streamId}`, startedAt })
+
+  function liveSession() {
+    api.getAnalyticsStream.mockImplementation(async (id: string) => ({
+      ...session(id, minutesAgo(60)),
+      state: 'live',
+      stream: { ...row(id, minutesAgo(60)), currentViewers: 100 },
+      rollups: [{ minuteTs: minutesAgo(1), viewerAvg: 100, viewerSamples: 1, chatCount: 10 }],
+    }))
+  }
+
+  // The 12-row list never answers; the newest row answers as given.
+  function newestRow(answer: () => Promise<unknown>) {
+    api.getAnalyticsStreams.mockImplementation((_login: string, limit: number) =>
+      limit === 1 ? answer() : new Promise(() => undefined))
+  }
+
+  it('shows once the newest row names this stream, without the list', async () => {
+    liveSession()
+    newestRow(async () => list([row('500', minutesAgo(60))]))
+    renderConsole('/analytics/xqc/500')
+    await waitFor(() => expect(livePicture()).toBeTruthy())
+    expect(sidebar().dataset.rows).toBe('0')
+  })
+
+  it.each([
+    ['names a newer stream', async () => list([row('501', minutesAgo(5))])],
+    ['names no stream', async () => list([])],
+    ['fails', () => Promise.reject({ kind: 'server', message: 'internal_error', status: 500 })],
+  ])('stays away when the newest row %s', async (_case, answer) => {
+    liveSession()
+    newestRow(answer)
+    renderConsole('/analytics/xqc/500')
+    await waitFor(() => expect(api.getAnalyticsStreams).toHaveBeenCalledWith('xqc', 1))
+    await act(() => new Promise(resolve => setTimeout(resolve, 20)))
+    expect(livePicture()).toBeNull()
+  })
+
+  it('asks for no newest row on an ended stream, or once the list has answered', async () => {
+    newestRow(async () => list([]))
+    renderConsole('/analytics/xqc/500')
+    await screen.findByText('Session 500', { selector: '[data-session-title]' })
+    expect(api.getAnalyticsStreams).not.toHaveBeenCalledWith('xqc', 1)
+    cleanup()
+
+    liveSession()
+    streamsByLimit({ 12: list([row('500', minutesAgo(60))]) })
+    renderConsole('/analytics/xqc/500')
+    await waitFor(() => expect(livePicture()).toBeTruthy())
+    expect(sidebar().dataset.rows).toBe('1')
+  })
+})
