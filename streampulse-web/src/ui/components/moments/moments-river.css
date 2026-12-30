@@ -227,6 +227,8 @@ button.mr-pc:hover { border-color: var(--fma-border-accent); background: var(--f
 .mr-layer[data-phone] .mr-dt { inset: auto 0 0; width: auto; max-height: 88dvh; padding: 14px 16px max(18px, env(safe-area-inset-bottom)); border-width: 1px 0 0; border-radius: 14px 14px 0 0; }
 /* A Live now moment in the archive's sheet (A7): its time, then back, next and close; the picture, else the chart, leads. */
 .mr-live-head { grid-template-columns: minmax(0, 1fr) auto; }
+/* The age, day and time wrap on a phone: cut short, the head would lose the time it is there to say. */
+.mr-live-head h2 { white-space: normal; text-wrap: balance; }
 .mr-live-head h2 .mr-live { width: 6px; height: 6px; }
 .mr-live-photo { position: relative; margin: 12px 0 0; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 12px; background: var(--sp-surface-3); }
 .mr-live-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
