@@ -3,9 +3,9 @@
 [StreamPulse](https://github.com/Aron-Chu/streamclone-pulse) is a public project.
 Forks and pull requests are welcome. For help using the extension, see [Support](SUPPORT.md).
 
-The browser stores offer [0.3.0](https://github.com/Aron-Chu/streamclone-pulse/releases/tag/v0.3.0).
-Version 0.3.1 is a local candidate. Include your browser, version, installation
-source and commit if known when reporting a problem. A feature in source can
+`master` is usually ahead of the version in the browser stores. When you report a
+problem, include your browser, the version its extensions page shows, where you
+installed it, and the commit if you built it yourself. A feature in source can
 still depend on a disabled flag or a separate service rollout.
 
 ## Share a wallpaper idea
