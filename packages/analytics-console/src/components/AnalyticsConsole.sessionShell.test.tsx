@@ -248,7 +248,7 @@ describe('AnalyticsConsole session page shell (d3-v2 session-original)', () => {
     expect(api.getAnalyticsStream.mock.calls.length).toBeGreaterThan(reads)
   })
 
-  it('keeps "Updated" and "Latest viewers" where the lifecycle is unknown, and says nothing of an end', async () => {
+  it('dates an unknown lifecycle by its last measured minute, and says nothing of an end or of now', async () => {
     const base = detail()
     api.getAnalyticsStream.mockResolvedValue({
       ...base,
@@ -257,8 +257,8 @@ describe('AnalyticsConsole session page shell (d3-v2 session-original)', () => {
     renderConsole()
     await screen.findByTestId('analytics-chart')
     await waitFor(() => expect(within(header()).getByRole('link', { name: 'Watch VOD' })).toBeTruthy())
-    expect(sessionUpdatedText()).toMatch(/^Updated /)
-    expect(sessionUpdatedText()).not.toMatch(/Ended/)
+    expect(sessionUpdatedText()).toMatch(/^Last data /)
+    expect(sessionUpdatedText()).not.toMatch(/Ended|Updated/)
     expect(statLabels()[0]).toBe('Latest viewers')
     // Neither Live nor Ended: the badge says only what the data says.
     expect(header().querySelector('[data-session-state]')).toBeNull()

@@ -1,14 +1,23 @@
 import { Link } from 'react-router-dom'
-import { PublicLayout } from '../../ui/components/PublicLayout'
 import { InstallCta } from '../../ui/components/InstallCta'
 import { StreamerChatStats } from '../../ui/components/StreamerChatStats'
 import { SpikeFigure } from './SpikeFigure'
+import { HelpShell } from './guides/HelpShell'
 import './growth-guides.css'
 
+const SECTIONS = [
+  { id: 'coverage-first', label: 'Which streams can I check?' },
+  { id: 'data-details', label: 'Chat activity by the minute' },
+  { id: 'review-moment', label: 'Highlights in a long VOD' },
+  { id: 'save-context', label: 'Save a moment' },
+  { id: 'chat-stats-questions', label: 'Common questions' },
+  { id: 'streamer-chat-stats', label: 'Streamer chat stats' },
+]
+
 export default function FindTwitchMomentsGuide() {
-  return <PublicLayout><article className="panel public-document growth-guide moments-guide">
+  return <HelpShell sections={SECTIONS}><article className="growth-guide moments-guide">
     <h1>Find Twitch VOD highlights with chat spikes</h1>
-    <p className="moments-guide__intro">Look for a jump in messages or emotes, then watch a few seconds before the peak to see what happened.</p>
+    <p className="doc__lede">Look for a jump in messages or emotes, then watch a few seconds before the peak to see what happened.</p>
     <div className="moments-guide__example">
       <div>
         <h2>Where would you start watching?</h2>
@@ -24,7 +33,6 @@ export default function FindTwitchMomentsGuide() {
     </div>
     <p>Use StreamPulse to shortlist reactions in streams it tracked. If you know the exact phrase or emote, search the VOD chat with a transcript tool. To cut a clip, open the replay in an editor. StreamPulse doesn’t edit clips automatically.</p>
     <p><Link to="/#demo">Watch the 20-second demo</Link> with a sample stream, or <Link to="/guides/twitch-vod-timestamps">create a timestamp link</Link> if you already know the time.</p>
-    <nav className="public-toc" aria-label="On this page"><a href="#coverage-first">Which streams can I check?</a><a href="#data-details">Chat activity by the minute</a><a href="#review-moment">Highlights in a long VOD</a><a href="#save-context">Save a moment</a><a href="#chat-stats-questions">Common questions</a><a href="#streamer-chat-stats">Streamer chat stats</a></nav>
     <section id="coverage-first"><h2>Which Twitch streams can I check?</h2>
       <p>Open a Twitch channel or VOD with the StreamPulse extension installed, or look up a streamer in the <Link to="/analytics">public analytics Hub</Link>. Check which minutes StreamPulse tracked and when the counts last updated.</p>
       <p>Installing the extension won’t fill in streams we didn’t measure. You can still note times by hand while you watch a replay.</p>
@@ -54,6 +62,6 @@ export default function FindTwitchMomentsGuide() {
     <StreamerChatStats />
     <div className="public-document__actions"><InstallCta className="btn btn-primary" /><Link className="btn btn-secondary" to="/help#install">Installation guide</Link></div>
     <nav className="growth-guide__related" aria-label="Related tools and guides"><Link to="/guides/twitch-vod-timestamps">Build a Twitch timestamp link</Link><Link to="/analytics">Explore tracked channels in Analytics</Link><Link to="/help">Get help with StreamPulse</Link></nav>
-    <p className="growth-guide__source">Last updated: December 25, 2026.</p>
-  </article></PublicLayout>
+    <p className="doc__meta">Last updated: December 25, 2026.</p>
+  </article></HelpShell>
 }

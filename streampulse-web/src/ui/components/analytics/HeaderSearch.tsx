@@ -1,10 +1,11 @@
 /**
- * The header's search on the analytics pages that have none of their own (a stream, Moments, Emotes). It is a plain
+ * The header's search on every page that has none of its own (a stream, Moments, Emotes, Help, recaps…). It is a plain
  * button drawn as the Hub's docked field until someone uses it; then the real field (HeaderSearchField: the Hub's own
  * box) and the live channels load and take its place, with the cursor in it. What is typed while they load shows in the
  * button and moves to the field, an Enter included. A page view asks for nothing extra.
  */
-import { useCallback, useEffect, useRef, useState, type ComponentType, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ComponentType, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { useSiteChrome } from '../../../lib/siteChrome'
 import { useBarCentre } from '../SiteHeader'
 
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iP(hone|ad|od)/.test(navigator.platform || navigator.userAgent)
@@ -14,9 +15,14 @@ export interface HeaderSearchEarly { value: string; submitted: boolean }
 
 type Field = ComponentType<{ focusRequest: number; early: HeaderSearchEarly }>
 
+const never = () => () => {}
+
 const loadField = () => import('./HeaderSearchField')
 
 export function HeaderSearch() {
+  const { search: words } = useSiteChrome()
+  // The served page can't know the keyboard, so a Mac's key comes once the page is up.
+  const mac = useSyncExternalStore(never, () => IS_MAC, () => false)
   const slotRef = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const loading = useRef(false)
@@ -74,7 +80,7 @@ export function HeaderSearch() {
       <button
         ref={buttonRef}
         type="button"
-        aria-label={failed ? 'Search didn’t load. Try again' : 'Search streamers or games'}
+        aria-label={failed ? words.failed : words.label}
         aria-busy={state === 'loading' || undefined}
         // The field's code starts on its way as someone reaches for it; a failure here is the press's to report.
         onPointerEnter={() => void loadField().catch(() => {})}
@@ -86,8 +92,8 @@ export function HeaderSearch() {
           <circle cx="11" cy="11" r="8" />
           <path d="m21 21-4.3-4.3" />
         </svg>
-        <span className="header-search__words" data-typed={early.value && !failed ? '' : undefined}>{early.value && !failed ? early.value : failed ? 'Search didn’t load. Try again' : 'Streamers or games'}</span>
-        <kbd aria-hidden="true">{IS_MAC ? '⌘K' : 'Ctrl K'}</kbd>
+        <span className="header-search__words" data-typed={early.value && !failed ? '' : undefined}>{early.value && !failed ? early.value : failed ? words.failed : words.words}</span>
+        <kbd aria-hidden="true">{mac ? '⌘K' : 'Ctrl K'}</kbd>
       </button>
     </div>
   )

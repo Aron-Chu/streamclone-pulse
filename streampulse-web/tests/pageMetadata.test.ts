@@ -34,6 +34,10 @@ describe('public page metadata', () => {
     }
   })
 
+  it('names a channel in the tab as it is written', () => {
+    expect(resolvePageMetadata('/analytics/some_channel_').title).toBe('some_channel_ Analytics — StreamPulse')
+  })
+
   it('canonicalizes the legacy session route', () => {
     expect(resolvePageMetadata('/analytics/xqc/s/319455895646')).toMatchObject({
       title: 'xqc Analytics — StreamPulse',

@@ -154,11 +154,11 @@ function Pic({ url, size }: { url: string | undefined; size: number }) {
       {src ? (
         <img
           key={src}
+          loading="lazy"
           src={src}
           alt=""
           width={size}
           height={size}
-          loading="lazy"
           decoding="async"
           referrerPolicy="no-referrer"
           onError={(event) => { event.currentTarget.style.visibility = 'hidden' }}

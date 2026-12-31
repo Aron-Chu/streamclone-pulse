@@ -20,6 +20,8 @@ import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useR
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import type { HubLiveChannel } from '../../../../lib/publicHub'
 import { channelAddress } from '../../../../lib/channelRoute'
+import { looseName, nearestChannels, RECAP_CHANNELS } from '../../../../lib/channelNames'
+import { ENGLISH_CHROME, useSiteChrome } from '../../../../lib/siteChrome'
 import { giveBack, takeEarlySearch } from '../../../../lib/earlySearch'
 import { lookupChannel, lookupLine, readChannelLookup, type ChannelLookup } from '../../../../lib/channelLookup'
 import { sanitizeEmoteImageUrl } from '../../../../lib/emoteAssetUrl'
@@ -33,6 +35,7 @@ import {
   searchChannels,
   searchEmotes,
   searchGames,
+  typedLogin,
   type HubSearchEmote,
   type HubSearchGame,
 } from './hubV5Model'
@@ -41,9 +44,9 @@ import { searchChoice, searchOptions, type SearchListState, type SearchOption } 
 
 export const IS_MAC = typeof navigator !== 'undefined' && /Mac|iP(hone|ad|od)/.test(navigator.platform || navigator.userAgent)
 /** Q1 (11-02): the field says what it finds; its name keeps the verb. */
-export const HUB_SEARCH_PLACEHOLDER = 'Streamers or games'
+export const HUB_SEARCH_PLACEHOLDER = ENGLISH_CHROME.search.words
 /** The field's name for screen readers: the placeholder's words, said as an action. */
-export const HUB_SEARCH_LABEL = 'Search streamers or games'
+export const HUB_SEARCH_LABEL = ENGLISH_CHROME.search.label
 const BLUR_CLOSE_MS = 150
 /** K1 (11-02): the window this much taller than the visual viewport means a phone keyboard is up. */
 const KEYBOARD_MIN_PX = 100
@@ -53,7 +56,7 @@ const NO_GAMES: readonly HubSearchGame[] = []
 const NO_EMOTES: readonly HubSearchEmote[] = []
 const PROVIDERS: Record<string, string> = { twitch: 'Twitch', seventv: '7TV', '7tv': '7TV', bttv: 'BTTV', ffz: 'FFZ' }
 
-const HEADINGS: Record<SearchOption['kind'], string> = { channel: 'Live now', login: 'Channels', page: 'Pages', game: 'Games live now', emote: 'Emotes' }
+const HEADINGS: Record<SearchOption['kind'], string> = { channel: 'Live now', recap: 'Recaps', login: 'Channels', page: 'Pages', game: 'Games live now', emote: 'Emotes' }
 
 /** useLayoutEffect, without its warning where the page is prerendered. */
 const usePaintEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect
@@ -81,6 +84,7 @@ export function HubV5SearchBox({
   list?: SearchListState
 }) {
   const navigate = useNavigate()
+  const { search: words } = useSiteChrome()
   const store = useHubV5SearchStore()
   const value = useHubV5Search((s) => s.value)
   const uid = useId()
@@ -107,8 +111,17 @@ export function HubV5SearchBox({
   // with games or emotes to show, four live rows, so the list stays about as tall as six
   const result = useMemo(() => searchChannels(byViewers, value, gameHits.length || emoteHits.length ? 4 : 6), [byViewers, value, gameHits.length, emoteHits.length])
 
+  // The channels with a recap that the text is part of and the live rows don't already name.
+  const recapHits = useMemo(() => {
+    const key = looseName(typedLogin(value))
+    if (key.length < 2) return []
+    return RECAP_CHANNELS.filter((c) => c.login !== result.openLogin && !result.channels.some((live) => live.login === c.login)
+      && [c.login, c.displayName].some((name) => looseName(name).includes(key))).slice(0, 3)
+  }, [value, result])
+  const hits = result.channels.length + recapHits.length + gameHits.length + emoteHits.length
+
   // A login no live row matches: once typing pauses, StreamPulse's records for it (kept answers show at once).
-  const login = result.openLogin
+  const login = result.openLogin ?? (hits ? null : result.joinedLogin)
   useEffect(() => {
     if (!login || !(open || waiting)) return undefined
     const kept = readChannelLookup(login)
@@ -127,9 +140,15 @@ export function HubV5SearchBox({
   }, [login, open, waiting])
   const lookup = found && found.login === login ? found : null
 
+  // A typo: once the records hold no such login, the nearest names we know.
+  const near = useMemo(
+    () => (hits || !value.trim() || (login && (!lookup || lookup.state === 'recorded')) ? [] : nearestChannels([...byViewers, ...RECAP_CHANNELS], typedLogin(value))),
+    [hits, value, login, lookup, byViewers],
+  )
+
   const options = useMemo(
-    () => searchOptions({ channels: result.channels, login, lookup, games: gameHits, emotes: emoteHits }),
-    [result, login, lookup, gameHits, emoteHits],
+    () => searchOptions({ channels: result.channels, recaps: recapHits, login, lookup, games: gameHits, emotes: emoteHits, near }),
+    [result, recapHits, login, lookup, gameHits, emoteHits, near],
   )
   const typed = value.trim()
   const choice = useMemo(() => searchChoice({ value, options, picked, lookup, list }), [value, options, picked, lookup, list])
@@ -141,7 +160,7 @@ export function HubV5SearchBox({
     : options.length ? null
     : login && channelAddress(login) !== 'channel' ? `“${typed}” is also a page name here, so it can’t open as a channel.`
     : list === 'failed' ? 'Live channels aren’t loading right now. Type a full name to look it up.'
-    : `Nothing live matches “${typed}”.`
+    : `No channel, game or emote matches “${typed}”. Try the name in their Twitch link.`
   const expanded = open && (options.length > 0 || note !== null)
 
   const close = useCallback(() => {
@@ -222,7 +241,10 @@ export function HubV5SearchBox({
       return true
     }
     setOpen(true)
-    if (choice.state === 'none') return false
+    if (choice.state === 'none') {
+      inputRef.current?.select() // nothing to open: the next key starts the name over
+      return false
+    }
     turn.current = true
     setWaiting(true)
     return true
@@ -332,8 +354,8 @@ export function HubV5SearchBox({
           aria-controls={listId}
           aria-autocomplete="list"
           aria-activedescendant={expanded && active >= 0 ? optionId(options[active]!.key) : undefined}
-          aria-label={platform ? `Search ${platform} names or games` : HUB_SEARCH_LABEL}
-          placeholder={platform ? `${platform} names or games` : HUB_SEARCH_PLACEHOLDER}
+          aria-label={platform ? `Search ${platform} names or games` : words.label}
+          placeholder={platform ? `${platform} names or games` : words.words}
           spellCheck={false}
           autoComplete="off"
           value={value}
@@ -372,7 +394,8 @@ export function HubV5SearchBox({
         {options.map((option, i) => {
           // a heading over each group: live channels (or the busiest, before typing), the looked-up login, games, emotes
           const prev = options[i - 1]
-          const group = option.kind === 'login' && prev?.kind === 'channel' ? null : option.kind !== prev?.kind ? (option.kind === 'channel' && !typed ? 'Busiest live channels' : HEADINGS[option.kind]) : null
+          const near = 'near' in option && option.near
+          const group = near ? (prev && 'near' in prev && prev.near ? null : 'Did you mean') : option.kind === 'login' && prev?.kind === 'channel' ? null : option.kind !== prev?.kind ? (option.kind === 'channel' && !typed ? 'Busiest live channels' : HEADINGS[option.kind]) : null
           return (
             <Fragment key={option.key}>
               {group ? <div className="hv5-sg-h" aria-hidden="true">{group}</div> : null}
@@ -421,6 +444,18 @@ function OptionBody({ option }: { option: SearchOption }) {
           <span className="hv5-sg-c">{[handle(c.login, c.displayName), c.category || 'No category'].filter(Boolean).join(' · ')}</span>
         </span>
         <span className="hv5-sg-v">{c.viewers != null ? `${formatHubInt(c.viewers)} viewers` : ''}</span>
+      </>
+    )
+  }
+  if (option.kind === 'recap') {
+    const { login, displayName } = option.channel
+    return (
+      <>
+        <HubV5Avatar login={login} name={displayName} size={32} />
+        <span className="hv5-sg-tx">
+          <span className="hv5-sg-nm">{displayName}</span>
+          <span className="hv5-sg-c">{[handle(login, displayName), 'Stream recap'].filter(Boolean).join(' · ')}</span>
+        </span>
       </>
     )
   }

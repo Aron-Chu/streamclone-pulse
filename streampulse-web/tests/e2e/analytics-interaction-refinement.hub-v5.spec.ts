@@ -206,10 +206,10 @@ test('reduced motion: the hover readout and the bar selection appear without ani
   await expect(page.locator(READOUT)).toHaveAttribute('data-hub-readout-mode', 'hover')
   await page.mouse.click(at(.5).x, at(.5).y)
   await expect(plot).toHaveAttribute('data-selection', '')
-  // The selection is the sliding band (R5-8); under reduced motion it jumps.
-  const selection = plot.locator('.spc-selband')
-  await expect(selection).toHaveCount(1)
-  await expect(selection).not.toHaveAttribute('data-sliding', /.*/)
-  expect(await selection.evaluate(el => getComputedStyle(el).animationName)).toBe('none')
+  await expect(plot.locator('.hub-bar.on')).toHaveCount(1)
+  // The panel under the bar is there at once: no entrance, no rising rows, no growing share bars.
+  const panel = page.locator('[data-hub-bar-card]')
+  await expect(panel).toHaveAttribute('data-hub-bar-chats', 'rows')
+  expect(await panel.evaluate(el => [el, ...el.querySelectorAll('*')].filter(node => getComputedStyle(node).animationName !== 'none').map(node => node.className))).toEqual([])
   expect(await page.locator(READOUT).evaluate(el => getComputedStyle(el).animationName)).toBe('none')
 })

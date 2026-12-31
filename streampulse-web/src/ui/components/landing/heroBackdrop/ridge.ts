@@ -86,11 +86,6 @@ export function mountRidge(canvas: HTMLCanvasElement, stage: HTMLElement, data: 
   const H = stage.clientHeight
   const g = rows.length && COLS >= 2 && W > 0 && H > 0 ? canvas.getContext('2d') : null
   if (!g) return NO_PART
-  const dpr = Math.min(window.devicePixelRatio || 1, 2)
-  canvas.width = Math.round(W * dpr)
-  canvas.height = Math.round(H * dpr)
-  g.setTransform(dpr, 0, 0, dpr, 0, 0)
-
   const phone = W < 760
   const ROWS = rows.length
   const INK = tokenRgb(stage, '--sc-foreground', [250, 250, 250])
@@ -108,8 +103,17 @@ export function mountRidge(canvas: HTMLCanvasElement, stage: HTMLElement, data: 
   // On a desktop the far line follows the copy, so on a short screen the lines start under the trending row
   // instead of behind it; the fade at the top of the canvas moves with it.
   const farY = phone ? H * 0.76 : farAt != null && Number.isFinite(farAt) ? clamp(farAt, H * 0.45, H * 0.75) : H * 0.6
-  canvas.style.setProperty('--sl-ridge-from', `${Math.round(farY - 60)}px`)
-  canvas.style.setProperty('--sl-ridge-to', `${Math.round(farY + 20)}px`)
+  // The canvas starts where the fade does: above it nothing ever shows, and every frame would still pay for it (12-30).
+  // Its top is a multiple of 4, so it sits on whole device pixels at 125%, 150% and 175% too.
+  const top = Math.floor((farY - 60) / 4) * 4
+  const dpr = Math.min(window.devicePixelRatio || 1, 2)
+  canvas.width = Math.round(W * dpr)
+  canvas.height = Math.round((H - top) * dpr)
+  g.setTransform(dpr, 0, 0, dpr, 0, -top * dpr)
+  canvas.style.setProperty('--sl-ridge-top', `${top}px`)
+  canvas.style.setProperty('--sl-ridge-from', `${Math.round(farY - 60) - top}px`)
+  canvas.style.setProperty('--sl-ridge-to', `${Math.round(farY + 20) - top}px`)
+  canvas.style.setProperty('--sl-ridge-out', `${H * 0.86 - top}px`)
   const nearY = H * 1.03
 
   // Far to near: each series line, then the surface lines between it and the next series. A short band gets

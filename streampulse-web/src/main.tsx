@@ -1,7 +1,7 @@
 // Must stay the first import: it strips a Twitch ID token from the callback URL
 // before any other module (Sentry, analytics, the router) is evaluated.
 import './lib/twitchCallbackBoot'
-import { StrictMode, useLayoutEffect } from 'react'
+import { StrictMode, useEffect, useLayoutEffect } from 'react'
 import { createRoot, hydrateRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { BrowserRouter, useLocation } from 'react-router-dom'
@@ -9,7 +9,7 @@ import { AppRoutes, preloadOpeningPage } from './routes/index'
 import {
   clearRemovedSiteKeys,
   clearStaleLocalBackendOverride,
-  isAllowedDevBackendQueryOverride,
+  devBackendQueryOrigin,
   setBackendUrlOverride,
 } from './lib/auth'
 import { initPortalSentry } from './lib/sentry'
@@ -20,9 +20,9 @@ import { ReviewedRecapBoot } from './ui/ReviewedRecapBoot'
 import { RouteScrollManager } from './ui/RouteScrollManager'
 import { shadowStyles } from './ui/theme'
 import { keepPrerenderedRecapSummary } from './ui/reviewedRecapTemplate'
-import './ui/portal-fonts.css'
 import './ui/public-utilities.css'
 import './ui/global.css'
+import './ui/recap-show.css'
 import { captureAccountConfirmation } from './lib/accountConfirmation'
 import { captureAccountDeviceCode } from './lib/accountDeviceCode'
 import { captureAccountRestore, isPrivateSupporterRoute } from './lib/accountRestore'
@@ -33,8 +33,12 @@ import { earlySearchIdle, keepEarlyFields, watchEarlySearch } from './lib/earlyS
 import { keepEarlyFocus, keepEarlyOpenLists } from './lib/earlyFocus'
 import { watchEarlyMenu } from './lib/earlyMenu'
 import { firstFrameShown, worthSeeing } from './lib/firstFrame'
+import { turnOnFullStyles } from './lib/fullStyles'
+import { noteServedPictures } from './lib/servedPictures'
 import { loadUsualClock } from './lib/usualSummary'
 
+// First, so a lazy import finds its sheets already in the page.
+const fullStyles = turnOnFullStyles()
 // Read before the captures: the Twitch follows return leaves its private route for the hub,
 // and a load that started on a private route still gets no diagnostics.
 const privateLoad = isPrivateSupporterRoute(window.location.pathname)
@@ -51,6 +55,15 @@ watchEarlyMenu()
 // the hub's slowest step, and it need not wait for error reporting to start (S1, 11-19).
 primePublicHub()
 if (!privateLoad) initPortalSentry()
+// A followed link starts its page's first read too, once per page: after that the page has its own copy to show.
+const read = new Set([window.location.pathname])
+// Loaded on its own, so the script every page waits for stays small.
+const pageLinks = import('./lib/pageLinks').then(({ loadPageFiles, watchPageLinks }) => watchPageLinks({
+  load: loadPageFiles,
+  followed: (url) => {
+    if (!read.has(url.pathname) && primePublicHub(url) !== null) read.add(url.pathname)
+  },
+}), () => undefined)
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -64,6 +77,7 @@ const queryClient = new QueryClient({
 function ProductAnalyticsRouteObserver() {
   const { pathname } = useLocation()
   useLayoutEffect(() => { setProductAnalyticsRoute() }, [pathname])
+  useEffect(() => { void pageLinks.then((links) => links?.routeShown()) }, [pathname])
   return null
 }
 
@@ -78,7 +92,7 @@ function applyDevBackendQueryOverride(): void {
   if (!import.meta.env.DEV) return
   const requested = new URLSearchParams(window.location.search).get('spBackend')
   if (requested == null) return
-  setBackendUrlOverride(isAllowedDevBackendQueryOverride(requested) ? requested : null)
+  setBackendUrlOverride(devBackendQueryOrigin(requested))
   // Drop the parameter so it does not ride along on shared links or reloads.
   const url = new URL(window.location.href)
   url.searchParams.delete('spBackend')
@@ -97,6 +111,7 @@ async function bootstrap() {
     preloadOpeningPage(window.location.pathname).catch(() => undefined),
     matchMedia('(prefers-reduced-motion: reduce)').matches ? import('./lib/emoteAssetUrl').catch(() => undefined) : undefined,
     document.querySelector('[data-usual]') ? loadUsualClock().catch(() => undefined) : undefined,
+    fullStyles,
   ])
   const style = document.createElement('style')
   style.textContent = shadowStyles
@@ -106,14 +121,17 @@ async function bootstrap() {
   if (!root) throw new Error('Missing #root')
   keepPrerenderedRecapSummary(root)
   still?.keepEmotesStill()
-  // Only the Recaps directory has matching server markup for the route boundary.
-  // Hydrate it in place so focused links, the open legend and the first paint survive startup.
-  const hydrateRecaps = window.location.pathname === '/recaps' && root.hasAttribute('data-prerendered') &&
-    root.querySelector('.recaps-page') !== null
-  if (!hydrateRecaps && worthSeeing(root)) await firstFrameShown()
+  // The build marks a page it rendered as its route does (scripts/prerender.mjs). Hydrate it in place, so focused
+  // links, open lists and the first paint survive startup: the same text drawn anew in Geist, a little larger
+  // than its stand-in, counts as a second, later largest paint. Help's old addresses (?from=) redirect instead.
+  // The mark names the page it was made for: a host that answers another address with it gets a fresh start.
+  const hydrate = root.dataset.hydrate === (window.location.pathname.replace(/\/+$/, '') || '/')
+    && !new URLSearchParams(window.location.search).has('from')
+  if (!hydrate && worthSeeing(root)) await firstFrameShown()
   // An input method part-way through a word finishes it first.
-  if (!hydrateRecaps) await earlySearchIdle()
+  await earlySearchIdle()
   root.removeAttribute('data-prerendered')
+  root.removeAttribute('data-hydrate')
 
   const app = (
     <StrictMode>
@@ -131,8 +149,10 @@ async function bootstrap() {
       </PortalErrorBoundary>
     </StrictMode>
   )
-  if (hydrateRecaps) hydrateRoot(root, app)
-  else {
+  if (hydrate) {
+    noteServedPictures(root)
+    hydrateRoot(root, app)
+  } else {
     keepEarlyFields(root)
     keepEarlyFocus(root)
     keepEarlyOpenLists(root)

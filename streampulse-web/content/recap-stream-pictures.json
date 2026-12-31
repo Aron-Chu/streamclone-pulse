@@ -1,0 +1,56 @@
+{
+  "faces": {
+    "caedrel": "https://static-cdn.jtvnw.net/jtv_user_pictures/483a37ac-58fd-4e2f-8dc3-2c68a0164112-profile_image-300x300.png",
+    "caseoh_": "https://static-cdn.jtvnw.net/jtv_user_pictures/ef28ba12-c8ed-46d4-838b-a4c95ef5b469-profile_image-300x300.png",
+    "hasanabi": "https://static-cdn.jtvnw.net/jtv_user_pictures/0347a9aa-e396-49a5-b0f1-31261704bab8-profile_image-300x300.jpeg",
+    "ishowspeed": "https://static-cdn.jtvnw.net/jtv_user_pictures/46a38d3a-a39c-4c43-ac12-c331b1c469c2-profile_image-300x300.png",
+    "kaicenat": "https://static-cdn.jtvnw.net/jtv_user_pictures/bf6a04cf-3f44-4986-8eed-5c36bfad542b-profile_image-300x300.png",
+    "piratesoftware": "https://static-cdn.jtvnw.net/jtv_user_pictures/9a1edcb1-7d62-48ab-b071-1ef64ab0f629-profile_image-300x300.png",
+    "xqc": "https://static-cdn.jtvnw.net/jtv_user_pictures/xqc-profile_image-9298dca608632101-300x300.jpeg",
+    "zackrawrr": "https://static-cdn.jtvnw.net/jtv_user_pictures/a9ce83ba-c0bd-49cc-83bd-9d17647a211a-profile_image-300x300.png"
+  },
+  "frames": {
+    "2956741889": {
+      "1607": {
+        "sheet": "https://d2vi6trrdongqn.cloudfront.net/50c844e3b26585a77558_kaicenat_321870914400_1797093673/storyboards/2956741889-high-0.jpg",
+        "tile": 32
+      },
+      "2147": {
+        "sheet": "https://d2vi6trrdongqn.cloudfront.net/50c844e3b26585a77558_kaicenat_321870914400_1797093673/storyboards/2956741889-high-0.jpg",
+        "tile": 42
+      },
+      "8567": {
+        "sheet": "https://d2vi6trrdongqn.cloudfront.net/50c844e3b26585a77558_kaicenat_321870914400_1797093673/storyboards/2956741889-high-3.jpg",
+        "tile": 21
+      }
+    },
+    "2960619075": {
+      "502": {
+        "sheet": "https://d2nvs31859zcd8.cloudfront.net/f503badc67b77bb2661a_hasanabi_320291849815_1797451718/storyboards/2960619075-high-0.jpg",
+        "tile": 4
+      },
+      "12802": {
+        "sheet": "https://d2nvs31859zcd8.cloudfront.net/f503badc67b77bb2661a_hasanabi_320291849815_1797451718/storyboards/2960619075-high-2.jpg",
+        "tile": 13
+      },
+      "16222": {
+        "sheet": "https://d2nvs31859zcd8.cloudfront.net/f503badc67b77bb2661a_hasanabi_320291849815_1797451718/storyboards/2960619075-high-2.jpg",
+        "tile": 43
+      }
+    },
+    "2960941087": {
+      "821": {
+        "sheet": "https://d2vi6trrdongqn.cloudfront.net/af8da0e08257145b1866_caseoh__321705377372_1797476599/storyboards/2960941087-high-0.jpg",
+        "tile": 11
+      },
+      "3581": {
+        "sheet": "https://d2vi6trrdongqn.cloudfront.net/af8da0e08257145b1866_caseoh__321705377372_1797476599/storyboards/2960941087-high-0.jpg",
+        "tile": 48
+      },
+      "4961": {
+        "sheet": "https://d2vi6trrdongqn.cloudfront.net/af8da0e08257145b1866_caseoh__321705377372_1797476599/storyboards/2960941087-high-1.jpg",
+        "tile": 16
+      }
+    }
+  }
+}

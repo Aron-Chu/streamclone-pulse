@@ -83,8 +83,14 @@ function safeSignature(deps: TwitchPlaceholderCheckDeps, img: HTMLImageElement):
   }
 }
 
+export interface TwitchPlaceholderCheck {
+  (img: HTMLImageElement): Promise<boolean>
+  /** Loads the placeholder for a size ahead of the first check, so that check has nothing to wait for. */
+  warm(width: number, height: number): void
+}
+
 /** The check with its loader and canvas reader passed in (the tests stub both). */
-export function createTwitchPlaceholderCheck(deps: TwitchPlaceholderCheckDeps): (img: HTMLImageElement) => Promise<boolean> {
+export function createTwitchPlaceholderCheck(deps: TwitchPlaceholderCheckDeps): TwitchPlaceholderCheck {
   // One reference per size; a failed one is dropped so the next check tries again.
   const references = new Map<string, Promise<ArrayLike<number> | null>>()
   const placeholderAt = deps.placeholderUrl ?? twitchPlaceholderBoxArtUrl
@@ -103,7 +109,7 @@ export function createTwitchPlaceholderCheck(deps: TwitchPlaceholderCheckDeps): 
     }
     return pending
   }
-  return async img => {
+  const check = async (img: HTMLImageElement) => {
     const width = img.naturalWidth
     const height = img.naturalHeight
     if (!img.complete || !validSize(width) || !validSize(height)) return false
@@ -112,6 +118,7 @@ export function createTwitchPlaceholderCheck(deps: TwitchPlaceholderCheckDeps): 
     const reference = await referenceFor(width, height)
     return reference ? boxArtSignaturesMatch(own, reference) : false
   }
+  return Object.assign(check, { warm: (width: number, height: number) => { void referenceFor(width, height) } })
 }
 
 function loadCorsImage(url: string): Promise<HTMLImageElement | null> {

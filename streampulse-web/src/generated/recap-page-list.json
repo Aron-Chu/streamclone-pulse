@@ -10,6 +10,13 @@
     "reviewedAt": "2026-12-18T22:44:00Z",
     "archived": false,
     "game": "Just Chatting · Games + Demos · Fear Not: Christmas Night · Shift at Midnight",
+    "tone": "#7a4a1f",
+    "avatarUrl": "https://static-cdn.jtvnw.net/jtv_user_pictures/ef28ba12-c8ed-46d4-838b-a4c95ef5b469-profile_image-300x300.png",
+    "cover": {
+      "code": "caseohDancing",
+      "imageUrl": "https://static-cdn.jtvnw.net/emoticons/v2/emotesv2_6a090bbefd0044a3a1eff01ce41cd966/default/dark/3.0",
+      "of": "minute"
+    },
     "coverage": "partial",
     "measuredMinutes": 247,
     "messages": 119443,
@@ -99,6 +106,13 @@
     "startedAt": "2026-12-17T01:30:37Z",
     "reviewedAt": "2026-12-18T01:50:59Z",
     "archived": false,
+    "tone": "#1f5570",
+    "avatarUrl": "https://static-cdn.jtvnw.net/jtv_user_pictures/xqc-profile_image-9298dca608632101-300x300.jpeg",
+    "cover": {
+      "code": "LOL",
+      "imageUrl": "https://cdn.7tv.app/emote/01JBZXQGFKS1C06WD5NV35XHRE/4x.webp",
+      "of": "stream"
+    },
     "coverage": "partial",
     "measuredMinutes": 491,
     "messages": 157306,
@@ -143,6 +157,13 @@
     "reviewedAt": "2026-12-18T22:44:00Z",
     "archived": false,
     "game": "Just Chatting",
+    "tone": "#7a2f3f",
+    "avatarUrl": "https://static-cdn.jtvnw.net/jtv_user_pictures/0347a9aa-e396-49a5-b0f1-31261704bab8-profile_image-300x300.jpeg",
+    "cover": {
+      "code": "DinoDance",
+      "imageUrl": "https://static-cdn.jtvnw.net/emoticons/v2/emotesv2_dcd06b30a5c24f6eb871e8f5edbd44f7/default/dark/3.0",
+      "of": "minute"
+    },
     "coverage": "partial",
     "measuredMinutes": 371,
     "messages": 109149,
@@ -232,6 +253,13 @@
     "startedAt": "2026-12-16T10:33:55Z",
     "reviewedAt": "2026-12-18T01:50:59Z",
     "archived": false,
+    "tone": "#2f5f3f",
+    "avatarUrl": "https://static-cdn.jtvnw.net/jtv_user_pictures/483a37ac-58fd-4e2f-8dc3-2c68a0164112-profile_image-300x300.png",
+    "cover": {
+      "code": "LO",
+      "imageUrl": "https://cdn.7tv.app/emote/01K6HFRN2B0CJ5NGWHW0SHDPV9/4x.webp",
+      "of": "stream"
+    },
     "coverage": "partial",
     "measuredMinutes": 387,
     "messages": 39962,
@@ -276,6 +304,13 @@
     "reviewedAt": "2026-12-18T22:44:00Z",
     "archived": false,
     "game": "Just Chatting",
+    "tone": "#8a3a1e",
+    "avatarUrl": "https://static-cdn.jtvnw.net/jtv_user_pictures/bf6a04cf-3f44-4986-8eed-5c36bfad542b-profile_image-300x300.png",
+    "cover": {
+      "code": "SON",
+      "imageUrl": "https://cdn.7tv.app/emote/01KAAPA2Y8JX2VNBM7K2ZPW2NG/4x.webp",
+      "of": "minute"
+    },
     "coverage": "partial",
     "measuredMinutes": 161,
     "messages": 138528,
@@ -364,7 +399,14 @@
     "name": "PirateSoftware",
     "startedAt": "2026-11-28T08:24:21Z",
     "reviewedAt": "2026-11-29T05:46:41Z",
-    "archived": false,
+    "archived": true,
+    "tone": "#1c5c5a",
+    "avatarUrl": "https://static-cdn.jtvnw.net/jtv_user_pictures/9a1edcb1-7d62-48ab-b071-1ef64ab0f629-profile_image-300x300.png",
+    "cover": {
+      "code": "YappingDuck",
+      "imageUrl": "https://static-cdn.jtvnw.net/emoticons/v2/emotesv2_bea88a2caa044e409c1b32ee0850b825/default/dark/3.0",
+      "of": "stream"
+    },
     "coverage": "partial",
     "measuredMinutes": 877,
     "messages": 15359,
@@ -408,6 +450,13 @@
     "startedAt": "2026-11-24T17:32:16Z",
     "reviewedAt": "2026-12-18T01:50:59Z",
     "archived": false,
+    "tone": "#75611b",
+    "avatarUrl": "https://static-cdn.jtvnw.net/jtv_user_pictures/46a38d3a-a39c-4c43-ac12-c331b1c469c2-profile_image-300x300.png",
+    "cover": {
+      "code": "WW",
+      "imageUrl": "https://cdn.7tv.app/emote/01F71VQYHR000D3ZZ6Q11NR7TV/4x.webp",
+      "of": "stream"
+    },
     "coverage": "partial",
     "measuredMinutes": 291,
     "messages": 46191,
@@ -452,6 +501,13 @@
     "reviewedAt": "2026-12-04T07:43:00Z",
     "archived": true,
     "game": "League of Legends, World of Warcraft",
+    "tone": "#2f5f3f",
+    "avatarUrl": "https://static-cdn.jtvnw.net/jtv_user_pictures/483a37ac-58fd-4e2f-8dc3-2c68a0164112-profile_image-300x300.png",
+    "cover": {
+      "code": "LO",
+      "imageUrl": "https://cdn.7tv.app/emote/01K6HFRN2B0CJ5NGWHW0SHDPV9/4x.webp",
+      "of": "stream"
+    },
     "coverage": "complete",
     "measuredMinutes": 533,
     "messages": 199662,
@@ -496,6 +552,13 @@
     "reviewedAt": "2026-11-05T18:37:57Z",
     "archived": true,
     "game": "Just Chatting",
+    "tone": "#7a2f3f",
+    "avatarUrl": "https://static-cdn.jtvnw.net/jtv_user_pictures/0347a9aa-e396-49a5-b0f1-31261704bab8-profile_image-300x300.jpeg",
+    "cover": {
+      "code": "KEKW",
+      "imageUrl": "https://cdn.frankerfacez.com/emoticon/408553/4",
+      "of": "stream"
+    },
     "coverage": "partial",
     "measuredMinutes": 457,
     "messages": 99436,
@@ -540,6 +603,13 @@
     "reviewedAt": "2026-11-05T18:37:57Z",
     "archived": true,
     "game": "Just Chatting, World of Warcraft",
+    "tone": "#3b4783",
+    "avatarUrl": "https://static-cdn.jtvnw.net/jtv_user_pictures/a9ce83ba-c0bd-49cc-83bd-9d17647a211a-profile_image-300x300.png",
+    "cover": {
+      "code": "LUL",
+      "imageUrl": "https://static-cdn.jtvnw.net/emoticons/v2/425618/default/dark/3.0",
+      "of": "stream"
+    },
     "coverage": "partial",
     "measuredMinutes": 585,
     "messages": 101856,

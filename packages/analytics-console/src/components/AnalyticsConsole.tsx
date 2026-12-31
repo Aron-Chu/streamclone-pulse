@@ -213,6 +213,8 @@ export interface AnalyticsConsoleProps {
    * can point it straight at its public Discord instead (an outside link).
    */
   suggestChannel?: { href: string; label: string }
+  /** Host's own line on the "hasn't recorded" panel: the channels it has with nearly that name. */
+  renderClosestChannels?: (login: string) => ReactNode
   /** Host-owned actions for an explicitly selected minute on a resolved stream. */
   renderSelectedMomentActions?: (moment: { login: string; streamId: string; offsetSeconds: number; at?: number; chatPerMin?: number; emotesPerMin?: number; category?: string; label?: string }) => ReactNode
   /**
@@ -337,6 +339,7 @@ export function AnalyticsConsole({
   buildSessionPath = defaultSessionPath,
   buildChannelPath = defaultChannelPath,
   suggestChannel,
+  renderClosestChannels,
   renderSelectedMomentActions,
   sessionLayout = 'shipped',
   showChannelUsual = false,
@@ -689,12 +692,15 @@ export function AnalyticsConsole({
     queryKey: ['analytics-console-detail', targetQueryStreamId, channelLogin],
     queryFn: async ({ queryKey }) => {
       if (!targetQueryStreamId) return null
-      const firstRead = queryClient.getQueryData(queryKey) === undefined
+      const previous = queryClient.getQueryData<AnalyticsStreamDetail | null>(queryKey)
+      const firstRead = previous === undefined
       // First load is always full timeline; status polls merge via statusQuery below.
       const session = await getAnalyticsStream(targetQueryStreamId, { sparse: false, channel: channelLogin })
       // The API may ignore `channel` for an explicit stream ID. Never render a
       // different creator's title, measurements, or moments under this URL.
       const owned = session && streamBelongsToChannel(session, channelLogin) ? session : null
+      // A later read whose minutes failed must not blank the chart on screen: keep the last whole read.
+      if (owned?.minutesReadFailed && previous?.rollups?.some(rollupHasMinuteData)) return previous
       // The first answer with a session starts the reads its queries would start once the page
       // has drawn it, so a slow phone is not waiting on that draw. A missing session starts none.
       if (owned && firstRead) {
@@ -775,6 +781,17 @@ export function AnalyticsConsole({
   // (fix, 10-30) GP-3: judged against the channel list, so a superseded stream
   // stops the tail and games polls below.
   const sessionIsLive = resolveChannelActuallyLive(statusMerged, sidebarStreams)
+  // The first 12 rows can take several seconds, and the live picture waited for
+  // them. A live stream whose list has not answered asks for the channel's newest
+  // row alone, which is quick and enough to show that no newer stream replaced it.
+  const newestStreamQuery = useQuery({
+    queryKey: ['analytics-console-newest-stream', channelLogin],
+    queryFn: () => getAnalyticsStreams(channelLogin, 1),
+    enabled: Boolean(channelLogin && sessionIsLive && sidebarStreams.length === 0),
+    staleTime: 30_000,
+    retry: false,
+    refetchOnWindowFocus: false,
+  })
 
   // (fix, 10-30) VOD-1: each tail poll asks after the newest minute already
   // merged and folds its rows into the tail read since the session read, so the
@@ -809,10 +826,10 @@ export function AnalyticsConsole({
   // (fix, 10-30) On a live session "Updated" names the newest merged minute with
   // data, so a stalled feed does not read as fresh: `detail.updatedAt` is the
   // read time, which every poll moves on (and the chart's live edge measures
-  // through). Other sessions keep the read time.
-  const sessionUpdatedAt = sessionIsLive
-    ? newestMeasuredMinuteMs(detail) ?? undefined
-    : detail?.updatedAt || undefined
+  // through). A stream that is not live names that minute too: its server row can
+  // stay open for hours after the last one, and "Updated 1m ago" read as fresh.
+  const newestMeasuredAt = newestMeasuredMinuteMs(detail) ?? undefined
+  const sessionUpdatedAt = sessionIsLive ? newestMeasuredAt : newestMeasuredAt ?? (detail?.updatedAt || undefined)
 
   // The session read is judged like the list: while a failed, never-loaded read is
   // fetched again (a poll, a focus refetch or Refresh data) its error is cleared, so
@@ -1428,10 +1445,12 @@ export function AnalyticsConsole({
   const twitchChannel = twitchChannelQuery.data?.state === 'found' ? twitchChannelQuery.data : null
   const streamVodId =resolveAnalyticsVodId(detail, recapForStream?.vodId) ?? fallbackVodId
   // (fix, 10-30) PIC-3: "still recording" only for the channel's current live
-  // stream: live, and no newer stream in the channel's list (which has
-  // answered). The bar picture and the moments reel read this one flag, so
-  // they say the same line; it used to be `isLive && vodId` on the bar only.
-  const recording = sessionIsLive && sidebarStreams.length > 0
+  // stream: live, and no newer stream in the channel's list, or in its newest
+  // row while the list is still out. The bar picture and the moments reel read
+  // this one flag, so they say the same line; it used to be `isLive && vodId` on
+  // the bar only.
+  const listedStreams = sidebarStreams.length > 0 ? sidebarStreams : newestStreamQuery.data?.items ?? []
+  const recording = listedStreams.length > 0 && resolveChannelActuallyLive(statusMerged, listedStreams)
   // The pictures' "No preview frames while live." follows the live stream itself, VOD id or not:
   // a live stream with no VOD id yet used to blame missing frames instead.
   const vodRecording = recording
@@ -1482,8 +1501,9 @@ export function AnalyticsConsole({
         avgViewers: stream?.avgViewers ?? 0,
         peakViewers: stream?.peakViewers ?? 0,
         rollups: measuredRollups ?? [],
+        minutesReadFailed: detail?.minutesReadFailed,
       }),
-    [detail?.state, measuredRollups, stream?.avgViewers, stream?.peakViewers],
+    [detail?.minutesReadFailed, detail?.state, measuredRollups, stream?.avgViewers, stream?.peakViewers],
   )
   const peakLabel = headerStats.streamPeak != null && !statCardClasses.peak.placeholder ? 'Peak while tracked' : 'Peak viewers'
 
@@ -1535,7 +1555,7 @@ export function AnalyticsConsole({
       peakSub: [
         headerStats.streamPeak != null ? `stream peak ${count(headerStats.streamPeak)}` : null,
         avg !== '-' ? `average ${avg}` : null,
-        current !== '-' && headerStats.streamPeak == null ? (sessionEnded ? `${current} at the end` : `${current} now`) : null,
+        current !== '-' && headerStats.streamPeak == null ? `${current} ${sessionEnded ? 'at the end' : sessionIsLive ? 'now' : 'last seen'}` : null,
       ].filter(Boolean).join(' · ') || null,
       chatSub: busiest ? `busiest minute ${count(busiest.count)} at ${sessionHm(busiest.offsetSeconds)}` : null,
       emoteSub: topEmote ? `most used ${topEmote.name} · ${count(topEmote.count)}` : null,
@@ -2193,7 +2213,7 @@ export function AnalyticsConsole({
                   heatmapPoints={heatmapPoints}
                   streamStartedAt={stream?.startedAt}
                   streamEdges={sessionEdges}
-                  loadFailed={sessionLoadFailed}
+                  loadFailed={sessionLoadFailed || Boolean(detail?.minutesReadFailed)}
                   embedded
                 />
               )}
@@ -2209,7 +2229,7 @@ export function AnalyticsConsole({
               heatmapPoints={layer2Enabled ? heatmapPoints : undefined}
               streamStartedAt={stream?.startedAt}
               streamEdges={sessionEdges}
-              loadFailed={sessionLoadFailed}
+              loadFailed={sessionLoadFailed || Boolean(detail?.minutesReadFailed)}
               embedded
             />
           )
@@ -2373,7 +2393,7 @@ export function AnalyticsConsole({
                       ? <RelativeTimeText prefix="Refreshed" value={lastRefreshedAt} />
                       : sessionEnded
                         ? null
-                        : <RelativeTimeText prefix="Updated" value={sessionUpdatedAt} />}
+                        : <RelativeTimeText prefix={sessionIsLive || newestMeasuredAt == null ? 'Updated' : 'Last data'} value={sessionUpdatedAt} />}
                     <button
                       type="button"
                       className="ssp-rf"
@@ -2502,7 +2522,7 @@ export function AnalyticsConsole({
             </p>
           ) : null}
         </header>
-        {channelNotRecorded ? <ChannelNotRecordedPanel login={channelLogin} suggest={suggestChannel} /> : <>
+        {channelNotRecorded ? <ChannelNotRecordedPanel login={channelLogin} suggest={suggestChannel} closest={renderClosestChannels?.(channelLogin)} /> : <>
 
         {missingSession ? null : layoutV2 ? (
         <section className="ssp-stats ssl-stats grid grid-cols-2 gap-3 lg:grid-cols-4" data-session-stat-row data-session-stats-v2 aria-label="Stream figures">
@@ -2765,7 +2785,8 @@ export function AnalyticsConsole({
                   showLiveRow={SESSION_OWNER_SWITCHES.sidebarLiveRow}
                   buildSessionPath={buildSessionPath}
                   buildChannelPath={buildChannelPath}
-                  activeMinutesUnavailable={activeMinutesUnavailable}
+                  // Minutes that failed to arrive are not minutes this stream never had: the chart says so, with a retry.
+                  activeMinutesUnavailable={activeMinutesUnavailable && !detail?.minutesReadFailed}
                   activeSyncEvidence={activeSyncEvidence}
                   layoutV2={layoutV2}
                 />
@@ -2802,7 +2823,7 @@ export function AnalyticsConsole({
  * One honest panel for a channel StreamPulse has never recorded, in place of
  * the stat grid, stream list and chart (which would all be empty placeholders).
  */
-function ChannelNotRecordedPanel({ login, suggest }: { login: string; suggest?: { href: string; label: string } }) {
+function ChannelNotRecordedPanel({ login, suggest, closest }: { login: string; suggest?: { href: string; label: string }; closest?: ReactNode }) {
   // SRCH-5 (3A, 11-02): Twitch's answer turns the dead end into a next step. Only a
   // real answer says the account exists; a failed read never says it doesn't.
   const twitch = useQuery({
@@ -2814,6 +2835,9 @@ function ChannelNotRecordedPanel({ login, suggest }: { login: string; suggest?: 
   const lookup = twitch.data
   const found = lookup && lookup.state === 'found' ? lookup : null
   return (
+    // The room under the panel keeps the footer off the first screen, where the stream page's skeleton had it, so
+    // neither this panel nor its two late lines (Twitch's answer, the closest names) moves anything in view.
+    <div className="min-h-[calc(100svh-10rem)]">
     <section
       data-channel-not-recorded
       aria-labelledby="channel-not-recorded-title"
@@ -2829,8 +2853,9 @@ function ChannelNotRecordedPanel({ login, suggest }: { login: string; suggest?: 
           How coverage works
         </Link>
       </p>
+      <div className="mt-5 min-h-[4.5rem] sm:min-h-8">
       {found ? (
-        <p data-twitch-lookup="found" className="mt-5 flex items-center gap-3 text-sm font-semibold text-zinc-200">
+        <p data-twitch-lookup="found" className="flex items-center gap-3 text-sm font-semibold text-zinc-200">
           {found.avatar ? (
             <img src={found.avatar} alt="" width={32} height={32} referrerPolicy="no-referrer" className="h-8 w-8 shrink-0 rounded-full bg-white/10" />
           ) : null}
@@ -2839,10 +2864,11 @@ function ChannelNotRecordedPanel({ login, suggest }: { login: string; suggest?: 
           </span>
         </p>
       ) : twitch.isSuccess ? (
-        <p data-twitch-lookup="unknown" className="mt-5 max-w-2xl text-sm font-semibold leading-6 text-zinc-400">
+        <p data-twitch-lookup="unknown" className="max-w-2xl text-sm font-semibold leading-6 text-zinc-400">
           We can&rsquo;t check Twitch for <span className="break-words">{login}</span> right now. Check the spelling, or suggest it.
         </p>
       ) : null}
+      </div>
       <div className="mt-6 flex flex-wrap gap-3">
         <Link
           to="/analytics"
@@ -2869,7 +2895,9 @@ function ChannelNotRecordedPanel({ login, suggest }: { login: string; suggest?: 
           </Link>
         )}
       </div>
+      {closest}
     </section>
+    </div>
   )
 }
 

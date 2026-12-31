@@ -96,7 +96,7 @@ describe('HubV5BarCard top emote names across hub replies (pick 12A)', () => {
     expect(document.querySelector('[data-hub-bar-card]')).not.toBeNull()
     expect(title()).toBe(before)
     expect(screen.queryByText('renrHype2')).toBeNull()
-    expect(emoteLine()).toBe('Top emotes · names not in this update')
+    expect(emoteLine()).toBe('Top emotes: names not in this update')
   })
 
   it('keeps "none named in this bucket" for a bar that counted zero emotes', () => {
@@ -104,6 +104,6 @@ describe('HubV5BarCard top emote names across hub replies (pick 12A)', () => {
     select()
     expect(document.querySelector('[data-hub-bar-card]')).not.toBeNull()
     expect(screen.queryByText('names not in this update')).toBeNull()
-    expect(emoteLine()).toBe('Top emotes · none named in this bucket')
+    expect(emoteLine()).toBe('Top emotes: none named in this bucket')
   })
 })

@@ -10,10 +10,15 @@ export type PublicCta = 'install_extension' | 'open_analytics'
 export const ANALYTICS_PREFERENCE_KEY = 'sp.websiteAnalytics.v4'
 
 const categories: Record<string, PublicPageCategory> = {
-  '/': 'home', '/help': 'help', '/docs': 'docs', '/status': 'status', '/privacy': 'privacy',
+  '/': 'home', '/help': 'help', '/docs': 'docs', '/docs/api': 'docs', '/docs/connector': 'docs', '/status': 'status', '/privacy': 'privacy',
   // The timestamp link builder sits at the top of its guide, so that guide counts as the tool.
   '/tools/twitch-vod-timestamp-link': 'tool', '/guides/twitch-vod-timestamps': 'tool',
   '/guides/find-twitch-moments': 'guide',
+  '/guides': 'guide',
+  '/guides/save-twitch-streams': 'guide',
+  '/guides/watch-old-twitch-streams': 'guide',
+  '/guides/rewind-twitch-stream': 'guide',
+  '/guides/twitch-chat-history': 'guide',
   '/terms': 'terms', '/refunds': 'refunds', '/supporter': 'supporter', '/support': 'support',
 }
 const listeners = new Set<() => void>()

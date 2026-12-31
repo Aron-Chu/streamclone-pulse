@@ -47,7 +47,9 @@ it('opens the Day river at the bare address, with no view tabs and one read of t
   const availability = vi.spyOn(availabilityTransport, 'fetchRankedAvailability').mockRejectedValue(normalizeApiError(404, { error: '404 page not found' }))
   renderMoments('/analytics/moments')
   expect(screen.getByRole('heading', { name: 'Live now' })).toBeTruthy()
-  await findNotice('The archive isn’t on this server yet.')
+  await findNotice('Past days aren’t here yet.')
+  expect(screen.getByText(/To see an older stream, search its streamer/)).toBeTruthy()
+  expect(document.body.textContent).not.toMatch(/server|switched on|sweep/)
   expect(screen.queryAllByRole('tab')).toHaveLength(0)
   expect(screen.getByRole('link', { name: 'Latest moments' }).getAttribute('href')).toBe('/analytics/moments?view=recent')
   expect(screen.queryByText(/Ranked Explore is not deployed/)).toBeNull()
@@ -58,7 +60,7 @@ it('opens the Day river at the bare address, with no view tabs and one read of t
 it('sends a History address to the river, keeping its creator', async () => {
   vi.spyOn(availabilityTransport, 'fetchRankedAvailability').mockRejectedValue(normalizeApiError(404, { error: '404 page not found' }))
   renderMoments('/analytics/moments?collection=history&creator=fixturealpha')
-  await findNotice('The archive isn’t on this server yet.')
+  await findNotice('Past days aren’t here yet.')
   await waitFor(() => expect(currentUrl).toBe('/analytics/moments?creator=fixturealpha&scope=creator'))
   expect(screen.queryAllByRole('tab')).toHaveLength(0)
 })
@@ -66,14 +68,12 @@ it('sends a History address to the river, keeping its creator', async () => {
 it('says the archive isn’t open when it answers unavailable, instead of showing an empty archive, and offers Latest', async () => {
   const availability = vi.spyOn(availabilityTransport, 'fetchRankedAvailability').mockRejectedValue(normalizeApiError(503, { error: 'discovery_unavailable' }))
   renderMoments('/analytics/moments')
-  await findNotice('The archive isn’t open.')
-  expect(screen.getByText(/It may not be switched on yet. Older days show up here once it is./)).toBeTruthy()
+  await findNotice('Past days aren’t here right now.')
+  expect(screen.getByText(/To see an older stream, search its streamer/)).toBeTruthy()
   expect(screen.queryByText(/temporarily unavailable|Try again later/)).toBeNull()
   expect(screen.queryByText(/No moments/)).toBeNull()
   expect(availability).toHaveBeenCalledTimes(1)
-  fireEvent.click(screen.getByRole('button', { name: 'Check again' }))
-  await waitFor(() => expect(availability).toHaveBeenCalledTimes(2))
-  await findNotice('The archive isn’t open.')
+  expect(screen.queryByRole('button', { name: 'Check again' })).toBeNull()
   fireEvent.click(screen.getByRole('link', { name: 'Latest moments' }))
   expect(screen.getByRole('tab', { name: 'Latest' }).getAttribute('aria-selected')).toBe('true')
 })
@@ -81,21 +81,21 @@ it('says the archive isn’t open when it answers unavailable, instead of showin
 it('a shared moment on an archive that isn’t open says so in the same words as the page', async () => {
   vi.spyOn(availabilityTransport, 'fetchRankedAvailability').mockRejectedValue(normalizeApiError(503, { error: 'discovery_unavailable' }))
   renderMoments(`/analytics/moments?day=${daysBefore(1)}&pick=dm_${'1'.repeat(32)}`)
-  await screen.findByText('The archive isn’t open, so this moment can’t be found yet.')
-  expect(screen.queryByText(/dates couldn’t be checked/)).toBeNull()
+  await screen.findByText('Past days aren’t here right now, so this moment can’t be opened.')
+  expect(screen.queryByText(/didn’t load/)).toBeNull()
 })
 
 it('still says the dates couldn’t be checked for any other failure', async () => {
   vi.spyOn(availabilityTransport, 'fetchRankedAvailability').mockRejectedValue(normalizeApiError(500, { error: 'internal' }))
   renderMoments('/analytics/moments')
-  await findNotice('The archive’s dates couldn’t be checked.')
+  await findNotice('Past days didn’t load.')
   expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy()
 })
 
 it('keeps the old words for a 503 with any other code', async () => {
   vi.spyOn(availabilityTransport, 'fetchRankedAvailability').mockRejectedValue(normalizeApiError(503, { error: 'upstream_busy' }))
   renderMoments('/analytics/moments')
-  await findNotice('The archive’s dates couldn’t be checked.')
+  await findNotice('Past days didn’t load.')
   expect(screen.getByText(/archive’s days can’t be read right now/)).toBeTruthy()
 })
 
@@ -202,7 +202,7 @@ it('rechecks once and rebuilds river scopes when the settled-through day moves b
   const link = `/analytics/moments?day=${through}&pick=dm_${'1'.repeat(32)}`
   renderMoments(link)
   await waitFor(() => expect(availability).toHaveBeenCalledTimes(2))
-  await findNotice('Checking the archive…')
+  await findNotice('Looking for past days…')
   await waitFor(() => expect(ranked.mock.calls.every(([, signal]) => signal.aborted)).toBe(true))
   await act(async () => confirmBounds(archiveAvailability(from, through)))
   await screen.findByText(/Settled through/)
@@ -225,13 +225,13 @@ it('offers an explicit availability retry while the archive surfaces keep disagr
   // The first mismatch checks again by itself. The notice can show before that second check starts, so wait for it.
   const settled = async (calls: number) => {
     await waitFor(() => expect(availability).toHaveBeenCalledTimes(calls))
-    await findNotice('The archive’s dates changed.')
+    await findNotice('The list of past days changed.')
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 150)) })
     expect(availability).toHaveBeenCalledTimes(calls)
   }
   await settled(2)
   expect(screen.queryByText(/No moments\.|Settled through/)).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Load again' }))
   await settled(3)
 })
 
@@ -468,6 +468,72 @@ it('keeps the held row’s latest numbers after Live now drops it', async () => 
     expect(sheet.querySelector('.mr-live-body')).toBe(body)
     expect(sheet.textContent).toContain('500 chat a minute')
     expect(sheet.textContent).not.toContain('420 chat a minute')
+  } finally {
+    vi.mocked(publicHub.usePublicHubData).mockImplementation(() => ({ data: null, loading: false }) as unknown as publicHub.PublicHubState)
+  }
+})
+
+it('says how long ago a live moment was, and its day once it opens', async () => {
+  // A stream can be live since yesterday: 10:07 PM alone reads as tonight (29 Dec).
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 29, 16, 30) })
+  vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('network disabled in tests') }))
+  vi.spyOn(availabilityTransport, 'fetchRankedAvailability').mockRejectedValue(normalizeApiError(503, { error: 'discovery_unavailable' }))
+  vi.spyOn(discoveryMoments, 'checkMomentSource').mockResolvedValue({ vodHref: null, liveHref: null, pendingArchive: true, reason: 'pending' })
+  const row = (login: string, streamId: string, at: Date) => ({ login, displayName: login, streamId, offsetSeconds: 3600, at: at.getTime(),
+    score: 100, label: 'Chat spike', chatPerMin: 420, topEmotes: [] })
+  const rows = [row('fresh', '1', new Date(2026, 11, 29, 16, 18)), row('today', '2', new Date(2026, 11, 29, 14, 5)),
+    row('overnight', '3', new Date(2026, 11, 28, 22, 7)), row('marathon', '4', new Date(2026, 11, 27, 9, 0))]
+  vi.mocked(publicHub.usePublicHubData).mockImplementation(() => ({ data: { generatedAt: new Date().toISOString(), livePulseMoments: rows }, loading: false, error: null, loadSource: 'full' }) as unknown as publicHub.PublicHubState)
+  const clock = (at: Date) => new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(at)
+  try {
+    renderMoments('/analytics/moments')
+    const card = async (login: string) => (await screen.findByText(login, { selector: '.mr-day-live .mr-sub b' })).closest<HTMLElement>('.mr-card')!
+    const overnight = await card('overnight')
+    expect((await card('fresh')).textContent).toContain('12 min ago')
+    expect((await card('today')).textContent).toContain('2 h ago')
+    expect(overnight.textContent).toContain('18 h ago')
+    expect((await card('marathon')).textContent).toContain('55 h ago')
+    // The card shows the age alone; its name says the day and the clock too.
+    expect(overnight.textContent).not.toContain('Yesterday')
+    expect(overnight.getAttribute('aria-label')).toContain(`live now, 18 h ago, Yesterday ${clock(new Date(2026, 11, 28, 22, 7))}`)
+    expect((await card('today')).getAttribute('aria-label')).toContain(`2 h ago, ${clock(new Date(2026, 11, 29, 14, 5))}`)
+    fireEvent.click(overnight)
+    const sheet = await screen.findByRole('dialog', { name: 'Moment: overnight' })
+    expect(sheet.querySelector('h2')!.textContent).toBe(`Live · 18 h ago, Yesterday ${clock(new Date(2026, 11, 28, 22, 7))}`)
+  } finally {
+    vi.useRealTimers()
+    vi.mocked(publicHub.usePublicHubData).mockImplementation(() => ({ data: null, loading: false }) as unknown as publicHub.PublicHubState)
+  }
+})
+
+it('puts a live card’s own link in the address, and the link opens it again after Live now has dropped it', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('network disabled in tests') }))
+  vi.spyOn(availabilityTransport, 'fetchRankedAvailability').mockRejectedValue(normalizeApiError(503, { error: 'discovery_unavailable' }))
+  vi.spyOn(discoveryMoments, 'checkMomentSource').mockResolvedValue({ vodHref: null, liveHref: null, pendingArchive: true, reason: 'pending' })
+  const row = (login: string, streamId: string, offsetSeconds: number) => ({ login, displayName: login, streamId, offsetSeconds, at: Date.now() - 60_000,
+    score: 100, label: 'Chat spike', chatPerMin: 420, topEmotes: [] })
+  let rows = [row('typicalgamer', '318788413912', 59964.4)]
+  vi.mocked(publicHub.usePublicHubData).mockImplementation(() => ({ data: { generatedAt: new Date().toISOString(), livePulseMoments: rows }, loading: false, error: null, loadSource: 'full' }) as unknown as publicHub.PublicHubState)
+  try {
+    renderMoments('/analytics/moments?order=newest')
+    const card = (await screen.findByText('typicalgamer', { selector: '.mr-day-live .mr-sub b' })).closest<HTMLElement>('.mr-card')!
+    fireEvent.click(card)
+    const sheet = await screen.findByRole('dialog', { name: 'Moment: typicalgamer' })
+    const link = currentUrl
+    expect(link).toBe('/analytics/moments?order=newest&login=typicalgamer&stream=318788413912&offset=59964')
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(currentUrl).toBe('/analytics/moments?order=newest')
+    cleanup()
+    // Reloaded: the browser keeps the entry's state, and the row has since left Live now.
+    rows = [row('rezonfn', '319494856423', 24226)]
+    render(<MemoryRouter initialEntries={[{ pathname: '/analytics/moments', search: link.slice(link.indexOf('?')),
+      state: { riverLive: JSON.stringify(['typicalgamer', '318788413912', 59964.4]) } }]}><AnalyticsMomentsPage /><UrlProbe /></MemoryRouter>)
+    const again = await screen.findByRole('dialog', { name: 'Moment: typicalgamer' })
+    expect(currentUrl).toBe(link)
+    fireEvent.click(within(again).getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(currentUrl).toBe('/analytics/moments?order=newest')
   } finally {
     vi.mocked(publicHub.usePublicHubData).mockImplementation(() => ({ data: null, loading: false }) as unknown as publicHub.PublicHubState)
   }

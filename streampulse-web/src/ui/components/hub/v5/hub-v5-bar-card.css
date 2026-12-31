@@ -1,15 +1,9 @@
 /*
- * The d3-v5 hub's bar lock (L1, bar-lock board 2026-11-01): the emote lock's
- * list (hv5-el-*) for one chart bar. A hairline, one header row, then the
- * bar's busiest chats in two columns of three and its top emotes on the right.
- * No boxes or tiles, sentence case, no text under 12 px. Every rule sits under
- * .hub-v5 .hv5-bk.
- *
- * The classes are .hbk-* (not the mockup's .bkc-*): the session page's card
- * (sp-session-strip.css) styles .bkc-* globally, and its rules would reach
- * this lock after an in-app move from a session page to the hub.
+ * The panel under a picked bar (L1, picked 30 Dec): one raised surface with a
+ * notch at its bar. Every rule sits under .hub-v5 .hv5-bk; the classes are
+ * .hbk-* because the session page's card styles .bkc-* globally, and its rules
+ * would reach this panel after an in-app move from a session page to the hub.
  */
-
 .hub-v5 .hv5-bk {
   grid-area: intv;
   position: relative;
@@ -17,27 +11,31 @@
   container: hbk / inline-size;
 }
 
-/* ---------- base (the page's resets do not reach the lock) ---------- */
+/* ---------- base (the page's resets do not reach the panel) ---------- */
 .hub-v5 .hv5-bk .hbk {
-  --hbk-dy: -4px;
+  --hbk-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --hbk-bg: #17171a;
   position: relative;
   box-sizing: border-box;
-  margin-top: 12px;
-  padding-top: 10px;
-  border-top: 1px solid var(--sp-line);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 14px 0 18px;
+  padding: 14px 16px 16px;
+  border-radius: 14px;
+  background: var(--hbk-bg);
   color: var(--sp-text-1);
-  font: 400 14px/20px var(--sp-font);
+  font: 400 13px/18px var(--sp-font);
   font-variant-numeric: tabular-nums;
   text-align: left;
-  transition:
-    opacity 120ms cubic-bezier(0.16, 1, 0.3, 1),
-    transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
+  clip-path: inset(-12px 0 0 0);
+  transition: opacity 180ms linear, clip-path 380ms var(--hbk-ease);
 }
-/* resets at zero specificity, so the page's .hv5-ib keeps its size and hover */
 :where(.hub-v5 .hv5-bk .hbk) :where(*, *::before, *::after) { box-sizing: border-box; }
-:where(.hub-v5 .hv5-bk .hbk) :where(p, h2, ol, ul) { margin: 0; }
+:where(.hub-v5 .hv5-bk .hbk) :where(p, h2, h3, ol, ul) { margin: 0; font: inherit; }
 :where(.hub-v5 .hv5-bk .hbk) :where(ol, ul) { list-style: none; padding: 0; }
 :where(.hub-v5 .hv5-bk .hbk) :where(img) { display: block; }
+:where(.hub-v5 .hv5-bk .hbk) :where(b) { font-weight: 700; color: var(--sp-text-1); }
 :where(.hub-v5 .hv5-bk .hbk) :where(button) {
   margin: 0;
   padding: 0;
@@ -48,186 +46,192 @@
   letter-spacing: inherit;
   cursor: pointer;
 }
-.hub-v5 .hv5-bk .hbk.hbk-enter,
-.hub-v5 .hv5-bk .hbk.hbk-leave {
-  opacity: 0;
-  transform: translate(0, var(--hbk-dy));
-}
-.hub-v5 .hv5-bk .hbk.hbk-leave { pointer-events: none; }
-.hub-v5 .hv5-bk .hbk .hv5-ico { width: 16px; height: 16px; }
+.hub-v5 .hv5-bk .hbk.hbk-enter { opacity: 0; clip-path: inset(-12px 0 100% 0); }
+.hub-v5 .hv5-bk .hbk.hbk-leave { opacity: 0; pointer-events: none; transition-duration: 120ms; }
 
-/* the lock mark: a tiny copy of the chart's selected bar (a light bar in the amber band) */
-.hub-v5 .hv5-bk .hbk-mk {
-  display: inline-block;
-  flex: none;
-  width: 7px;
-  height: 13px;
-  border-radius: 2px;
-  background: #b9b8c0;
-  box-shadow: 0 0 0 1.5px #c4861a;
+/* the notch: a corner of the panel turned up at its bar; none while the bar is out of view */
+.hub-v5 .hv5-bk .hbk::before {
+  content: '';
+  position: absolute;
+  top: -7px;
+  left: clamp(20px, var(--hbk-x, 50%), calc(100% - 20px));
+  width: 16px;
+  height: 16px;
+  margin-left: -8px;
+  border-radius: 4px 0 0 0;
+  background: var(--hbk-bg);
+  transform: rotate(45deg);
+  visibility: hidden;
 }
+.hub-v5 .hv5-bk .hbk[data-notch]::before { visibility: visible; }
+.hub-v5 .hv5-bk .hbk[data-slide]:not(.hbk-enter)::before { transition: left 380ms var(--hbk-ease); }
 
-/* ---------- header: mark, time, day and bar size, ‹ ›, then Zoom to bar and Clear ---------- */
-.hub-v5 .hv5-bk .hbk-h {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 10px;
-  min-height: 30px;
-  margin-bottom: 2px;
-  font: 500 12px/16px var(--sp-font);
-  color: var(--sp-text-3);
+/* ---------- header: the time, then copy link, ‹ ›, Zoom in and close ---------- */
+.hub-v5 .hv5-bk .hbk-h { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.hub-v5 .hv5-bk .hbk-t { font: 700 16px/22px var(--sp-font); color: var(--sp-text-1); white-space: nowrap; }
+.hub-v5 .hv5-bk .hbk-day { color: var(--sp-text-2); }
+.hub-v5 .hv5-bk .hbk-act { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: auto; }
+.hub-v5 .hv5-bk .hbk-btn {
+  display: inline-grid;
+  place-items: center;
+  height: 34px;
+  min-width: 34px;
+  border-radius: 8px;
+  background: #2a2a2f;
+  color: var(--sp-text-1);
+  font: 600 13px/18px var(--sp-font);
+  white-space: nowrap;
+  transition: background-color 120ms;
 }
-.hub-v5 .hv5-bk .hbk-ti { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.hub-v5 .hv5-bk .hbk-t { font: 600 14px/20px var(--sp-font); color: var(--sp-text-1); white-space: nowrap; }
-.hub-v5 .hv5-bk .hbk-day { white-space: nowrap; }
-.hub-v5 .hv5-bk .hbk-step { display: inline-flex; align-items: center; }
-.hub-v5 .hv5-bk .hbk-step .hv5-ib { position: relative; width: 28px; height: 28px; }
-.hub-v5 .hv5-bk .hbk-step .hv5-ib::after { content: ""; position: absolute; left: -1px; right: -1px; top: -6px; bottom: -6px; }
-.hub-v5 .hv5-bk .hbk-step .hv5-ib .hv5-ico { width: 18px; height: 18px; }
-.hub-v5 .hv5-bk .hbk-step .hv5-ib[aria-disabled="true"] { opacity: 0.35; cursor: default; }
-.hub-v5 .hv5-bk .hbk-step .hv5-ib[aria-disabled="true"]:hover { background: none; color: var(--sp-text-2); }
-.hub-v5 .hv5-bk .hbk-act { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; }
-.hub-v5 .hv5-bk .hbk-btn,
-.hub-v5 .hv5-bk .hbk-lk {
+.hub-v5 .hv5-bk .hbk-act .hbk-ib[data-act="link"] { order: 0; }
+.hub-v5 .hv5-bk .hbk-zoom { padding: 0 12px; }
+.hub-v5 .hv5-bk .hbk-btn:hover { background: #37373d; }
+.hub-v5 .hv5-bk .hbk-btn[aria-disabled="true"] { color: #6f6f78; background: #202024; cursor: default; }
+.hub-v5 .hv5-bk .hbk-btn[data-done] { color: var(--hv5-accent); }
+.hub-v5 .hv5-bk .hbk-btn .hv5-ico { width: 16px; height: 16px; }
+.hub-v5 .hv5-bk .hbk-said { order: -1; margin-right: 2px; color: var(--sp-text-2); }
+.hub-v5 .hv5-bk .hbk-url {
+  order: -1;
+  width: 240px;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid #55555e;
+  border-radius: 8px;
+  background: #0f0f11;
+  color: var(--sp-text-1);
+  font: 400 13px/18px var(--sp-font);
+}
+.hub-v5 .hv5-bk .hbk :is(a, button, input, h3):focus-visible { outline: 2px solid var(--hv5-accent); outline-offset: 2px; }
+
+/* ---------- the busiest chat, then the next five and everyone else ---------- */
+.hub-v5 .hv5-bk .hbk-g { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 16px 28px; min-height: 189px; }
+.hub-v5 .hv5-bk .hbk-hero { display: flex; align-items: flex-start; gap: 14px; min-width: 0; padding-top: 6px; animation: hbk-rise 420ms var(--hbk-ease) 60ms both; }
+.hub-v5 .hv5-bk .hbk-hero > :is(img, span) { flex: none; display: grid; place-items: center; width: 84px; height: 112px; border-radius: 10px; background: #2a2a2e; object-fit: cover; color: var(--sp-text-2); font-size: 16px; }
+.hub-v5 .hv5-bk .hbk-who { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.hub-v5 .hv5-bk .hbk-name { display: flex; align-items: center; gap: 8px; min-width: 0; font: 400 16px/22px var(--sp-font); }
+.hub-v5 .hv5-bk .hbk-name b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hub-v5 .hv5-bk .hbk-game { overflow: hidden; color: var(--sp-text-2); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.hub-v5 .hv5-bk .hbk-lead { display: flex; align-items: center; gap: 6px; color: var(--sp-text-2); }
+.hub-v5 .hv5-bk .hbk-open {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  height: 26px;
-  padding: 0 7px;
-  border-radius: 4px;
-  color: var(--sp-text-2);
-  font: 500 12px/16px var(--sp-font);
+  align-self: flex-start;
+  gap: 8px;
+  min-height: 34px;
+  margin-top: 3px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: #ededef;
+  color: #09090b;
+  font: 600 13px/18px var(--sp-font);
+  text-decoration: none;
   white-space: nowrap;
+  transition: background-color 120ms;
 }
-.hub-v5 .hv5-bk .hbk-lk { margin-left: 4px; color: var(--hv5-accent); }
-.hub-v5 .hv5-bk :is(.hbk-btn, .hbk-lk):hover { color: var(--sp-text-1); background: var(--sp-raised); }
-.hub-v5 .hv5-bk :is(.hbk-btn, .hbk-lk) .hv5-ico { width: 14px; height: 14px; }
+.hub-v5 .hv5-bk .hbk-open:hover { background: #fff; color: #09090b; text-decoration: none; }
+.hub-v5 .hv5-bk .hbk-open svg { width: 10px; height: 10px; fill: currentColor; }
 
-/* ---------- busiest chats (two columns of three) and top emotes (right) ---------- */
-.hub-v5 .hv5-bk .hbk-g { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); column-gap: 24px; }
-.hub-v5 .hv5-bk .hbk-g--emotes { grid-template-columns: minmax(0, 420px); }
-.hub-v5 .hv5-bk .hbk-sub { margin: 6px 0 2px; font: 500 12px/16px var(--sp-font); color: var(--sp-text-3); }
-.hub-v5 .hv5-bk .hbk-sub:focus { outline: none; }
-.hub-v5 .hv5-bk .hbk-sub:focus-visible { outline: 2px solid var(--hv5-accent); outline-offset: 2px; border-radius: 2px; }
-.hub-v5 .hv5-bk .hbk-sub b { font-weight: 600; color: var(--sp-text-1); }
-.hub-v5 .hv5-bk .hbk-none { padding: 10px 0; font: 500 12px/16px var(--sp-font); color: var(--sp-text-3); }
 .hub-v5 .hv5-bk .hbk-rows {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template: repeat(3, 63px) / minmax(0, 1fr) minmax(0, 1fr);
   grid-auto-flow: column;
-  grid-template-rows: repeat(3, auto);
-  column-gap: 24px;
+  column-gap: 28px;
 }
-/* each row is its own container, so a narrow row (not a narrow lock) drops its top emote */
-.hub-v5 .hv5-bk .hbk-rows > li { min-width: 0; container: hbkr / inline-size; animation: hbk-rise 0.35s both; }
-/* the name keeps 72 px: a long text emote shrinks before it does */
-.hub-v5 .hv5-bk .hbk-r {
-  display: grid;
-  grid-template-columns: 14px 24px minmax(72px, 1fr) minmax(0, auto) auto auto;
-  gap: 8px;
-  align-items: center;
-  width: 100%;
-  min-height: 40px;
-  padding: 4px 0;
-  border-bottom: 1px solid var(--sp-line);
-  color: var(--sp-text-1);
-  font: 500 13px/18px var(--sp-font);
-  text-decoration: none;
+.hub-v5 .hv5-bk .hbk-rows > li { min-width: 0; animation: hbk-rise 380ms var(--hbk-ease) calc(90ms + var(--i, 0) * 45ms) both; }
+.hub-v5 .hv5-bk .hbk-r { display: flex; align-items: center; gap: 10px; height: 100%; min-width: 0; border-radius: 8px; color: var(--sp-text-2); text-decoration: none; }
+.hub-v5 .hv5-bk .hbk-r:hover { color: var(--sp-text-2); text-decoration: none; }
+.hub-v5 .hv5-bk .hbk-r:hover .hbk-l1 .hbk-n { text-decoration: underline; text-underline-offset: 3px; }
+.hub-v5 .hv5-bk .hbk-r:hover .hbk-share { background: #35353a; }
+.hub-v5 .hv5-bk .hbk-rb { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.hub-v5 .hv5-bk :is(.hbk-l1, .hbk-l2) { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.hub-v5 .hv5-bk .hbk-l1 { font-size: 14px; }
+.hub-v5 .hv5-bk .hbk-l1 .hbk-n { font-weight: 600; }
+.hub-v5 .hv5-bk .hbk-n { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hub-v5 .hv5-bk .hbk-v { font-size: 14px; }
+.hub-v5 .hv5-bk .hbk-share { display: block; height: 5px; border-radius: 3px; background: #2a2a2e; overflow: hidden; }
+.hub-v5 .hv5-bk .hbk-share i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: #8f6bf2;
+  transform-origin: 0 50%;
+  animation: hbk-grow 520ms var(--hbk-ease) calc(160ms + var(--i, 0) * 45ms) both;
 }
-.hub-v5 .hv5-bk .hbk-r:hover { color: var(--sp-text-1); text-decoration: none; }
-.hub-v5 .hv5-bk .hbk-r:hover .hbk-n > span { text-decoration: underline; text-underline-offset: 3px; }
-.hub-v5 .hv5-bk .hbk-r:focus-visible { outline: 2px solid var(--hv5-accent); outline-offset: -2px; border-radius: 4px; }
-.hub-v5 .hv5-bk .hbk-i { font-size: 12px; color: var(--sp-text-3); }
-.hub-v5 .hv5-bk .hbk-n { display: grid; min-width: 0; }
-.hub-v5 .hv5-bk .hbk-n > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hub-v5 .hv5-bk .hbk-n small { font: 400 12px/16px var(--sp-font); color: var(--sp-text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* top-aligned, so the dot never makes its line (and its row) a pixel taller */
-.hub-v5 .hv5-bk .hbk-mo { display: inline-flex; align-items: center; gap: 4px; vertical-align: top; color: var(--sp-text-2); }
-.hub-v5 .hv5-bk .hbk-mo::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #ef4444; }
-.hub-v5 .hv5-bk .hbk-te { display: inline-flex; align-items: center; gap: 3px; min-width: 0; overflow: hidden; font-size: 12px; color: var(--sp-text-2); white-space: nowrap; }
-.hub-v5 .hv5-bk .hbk-te img { flex: none; width: 20px; height: 20px; object-fit: contain; }
-.hub-v5 .hv5-bk .hbk-tn { min-width: 0; max-width: 72px; overflow: hidden; text-overflow: ellipsis; }
-.hub-v5 .hv5-bk .hbk-tc { flex: none; }
-.hub-v5 .hv5-bk .hbk-v { font-size: 12px; color: var(--sp-text-2); text-align: right; white-space: nowrap; }
-.hub-v5 .hv5-bk .hbk-at { font-size: 12px; color: var(--hv5-accent); white-space: nowrap; }
-/* loading: six rows hold the list's height, each built like a row (its two lines, 34 px, its padding and its rule) */
-.hub-v5 .hv5-bk .hbk-ph { display: flex; align-items: center; box-sizing: content-box; height: 34px; padding: 4px 0; border-bottom: 1px solid var(--sp-line); }
-.hub-v5 .hv5-bk .hbk-ph::before { content: ""; width: 60%; height: 10px; border-radius: 4px; background: var(--sp-line-strong); animation: hbk-wait 1.2s ease-in-out infinite alternate; }
+.hub-v5 .hv5-bk .hbk-te { flex: none; display: inline-flex; align-items: center; gap: 5px; max-width: 60%; }
+.hub-v5 .hv5-bk .hbk-te img { flex: none; object-fit: contain; }
+.hub-v5 .hv5-bk .hbk-tn { min-width: 0; max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hub-v5 .hv5-bk .hbk-rest { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-left: 44px; color: var(--sp-text-2); }
+
+/* loading holds the rows' own places */
+.hub-v5 .hv5-bk .hbk-ph { position: relative; }
+.hub-v5 .hv5-bk .hbk-ph::before,
+.hub-v5 .hv5-bk .hbk-ph::after,
+.hub-v5 .hv5-bk .hbk-hero--wait i { content: ''; position: absolute; background: #2a2a2e; animation: hbk-wait 1.1s ease-in-out infinite alternate; }
+.hub-v5 .hv5-bk .hbk-ph::before { left: 0; top: 14px; width: 34px; height: 34px; border-radius: 50%; }
+.hub-v5 .hv5-bk .hbk-ph::after { left: 44px; right: 0; top: 29px; height: 5px; border-radius: 3px; }
+.hub-v5 .hv5-bk .hbk-hero--wait i { position: static; width: 84px; height: 112px; border-radius: 10px; }
+.hub-v5 .hv5-bk .hbk-none { color: var(--sp-text-2); }
+.hub-v5 .hv5-bk .hbk-miss { min-height: 28px; margin-top: 8px; font-size: 13px; line-height: 28px; }
+.hub-v5 .hv5-bk .hbk-lk { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; margin-left: 8px; color: var(--hv5-accent); font-weight: 600; }
+.hub-v5 .hv5-bk .hbk-lk:hover { text-decoration: underline; text-underline-offset: 3px; }
+.hub-v5 .hv5-bk .hbk-lk .hv5-ico { width: 14px; height: 14px; }
+
+/* ---------- the bar's top emotes ---------- */
+.hub-v5 .hv5-bk .hbk-emo { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; padding-top: 14px; border-top: 1px solid #2a2a2e; }
+.hub-v5 .hv5-bk .hbk-sub { color: var(--sp-text-2); }
+.hub-v5 .hv5-bk .hbk-erows { display: flex; flex-wrap: wrap; gap: 10px 36px; min-width: 0; }
 .hub-v5 .hv5-bk .hbk-e {
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr) auto;
-  gap: 8px;
+  grid-template-columns: 28px minmax(0, 1fr);
+  column-gap: 9px;
   align-items: center;
-  min-height: 40px;
-  padding: 4px 0;
-  border-bottom: 1px solid var(--sp-line);
-  font: 500 13px/18px var(--sp-font);
+  min-width: 0;
+  max-width: 190px;
+  animation: hbk-rise 380ms var(--hbk-ease) calc(240ms + var(--i, 0) * 45ms) both;
 }
-.hub-v5 .hv5-bk .hbk-e :is(img, .hbk-noimg) { width: 24px; height: 24px; object-fit: contain; }
-.hub-v5 .hv5-bk .hbk-noimg {
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--sp-line-strong);
-  border-radius: 4px;
-  font: 500 12px/16px var(--sp-font);
-  color: var(--sp-text-3);
-}
-.hub-v5 .hv5-bk .hbk-en { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hub-v5 .hv5-bk .hbk-prov { margin-top: 8px; font: 400 12px/16px var(--sp-font); color: var(--sp-text-3); }
-.hub-v5 .hv5-bk .hbk-prov b { font-weight: 600; color: var(--sp-text-2); }
-.hub-v5 .hv5-bk .hbk-notes { margin-top: 8px; font: 400 12px/16px var(--sp-font); color: var(--sp-text-3); }
-.hub-v5 .hv5-bk .hbk-notes li + li { margin-top: 2px; }
+.hub-v5 .hv5-bk .hbk-e :is(img, .hbk-noimg) { grid-row: span 2; width: 28px; height: 28px; object-fit: contain; }
+.hub-v5 .hv5-bk .hbk-noimg { display: grid; place-items: center; border: 1px solid #3a3a40; border-radius: 5px; font-size: 12px; color: var(--sp-text-3); }
+.hub-v5 .hv5-bk .hbk-en { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hub-v5 .hv5-bk .hbk-ev { color: var(--sp-text-2); white-space: nowrap; }
+.hub-v5 .hv5-bk .hbk-prov { margin-left: auto; color: var(--sp-text-2); }
+.hub-v5 .hv5-bk .hbk-notes { color: var(--sp-text-2); }
 
-/* ---------- gap: the chart's hatch, never zeros ---------- */
-.hub-v5 .hv5-bk .hbk-hatch {
-  height: 34px;
-  margin: 8px 0 4px;
-  border-radius: 4px;
-  background: repeating-linear-gradient(135deg, var(--sp-line-strong) 0 5px, transparent 5px 10px);
-}
-.hub-v5 .hv5-bk .hbk-gap .hbk-none { padding-top: 4px; }
+/* ---------- not measured: the graph's hatch, never zeros ---------- */
+.hub-v5 .hv5-bk .hbk-hatch { height: 34px; margin-bottom: 8px; border-radius: 6px; background: repeating-linear-gradient(135deg, #3a3a40 0 1.5px, transparent 1.5px 7px); }
 
-@keyframes hbk-rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
-@keyframes hbk-wait { from { opacity: 0.5; } to { opacity: 1; } }
+@keyframes hbk-rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes hbk-grow { from { transform: scaleX(0); } }
+@keyframes hbk-wait { from { opacity: 0.45; } to { opacity: 1; } }
 
-/* tablet: the emotes go under the chats as three chips */
-@container hbk (max-width: 999px) {
+@container hbk (max-width: 859px) {
   .hub-v5 .hv5-bk .hbk-g { grid-template-columns: minmax(0, 1fr); }
-  .hub-v5 .hv5-bk .hbk-erows { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-  .hub-v5 .hv5-bk .hbk-e { grid-template-columns: 22px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 6px; row-gap: 0; min-height: 0; border: 0; font-size: 12px; line-height: 16px; }
-  .hub-v5 .hv5-bk .hbk-e :is(img, .hbk-noimg) { grid-row: span 2; width: 22px; height: 22px; }
-  .hub-v5 .hv5-bk .hbk-e .hbk-v { text-align: left; }
+  .hub-v5 .hv5-bk .hbk-prov { margin-left: 0; }
 }
-/* phone: one column of chats, a two-line header, no provider split */
-@container hbk (max-width: 699px) {
-  .hub-v5 .hv5-bk .hbk-rows { grid-template-columns: minmax(0, 1fr); grid-auto-flow: row; grid-template-rows: none; }
-  .hub-v5 .hv5-bk .hbk-prov { display: none; }
-  .hub-v5 .hv5-bk .hbk-h {
-    display: grid;
-    grid-template-columns: auto auto auto minmax(0, 1fr) auto;
-    grid-template-areas: "mk time step . clear" "day day day day zoom";
-    column-gap: 6px;
-    row-gap: 0;
-  }
-  .hub-v5 .hv5-bk :is(.hbk-ti, .hbk-act) { display: contents; }
-  .hub-v5 .hv5-bk .hbk-mk { grid-area: mk; }
-  .hub-v5 .hv5-bk .hbk-t { grid-area: time; }
-  .hub-v5 .hv5-bk .hbk-step { grid-area: step; }
-  .hub-v5 .hv5-bk .hbk-day { grid-area: day; white-space: normal; }
-  .hub-v5 .hv5-bk .hbk-zoom { grid-area: zoom; justify-self: end; }
-  .hub-v5 .hv5-bk .hbk-clear { grid-area: clear; justify-self: end; }
-}
-/* a row with no room for its top emote (under 340 px, at any lock width) drops it */
-@container hbkr (max-width: 339px) {
-  .hub-v5 .hv5-bk .hbk-r { grid-template-columns: 14px 24px minmax(0, 1fr) auto auto; }
-  .hub-v5 .hv5-bk .hbk-te { display: none; }
+/* phone: one column of chats, emotes two to a row, small square controls on their own line when the time needs the room */
+@container hbk (max-width: 559px) {
+  .hub-v5 .hv5-bk .hbk-rows { grid-template: none / minmax(0, 1fr); grid-auto-flow: row; grid-auto-rows: 63px; }
+  .hub-v5 .hv5-bk .hbk-rest { padding-left: 44px; }
+  .hub-v5 .hv5-bk .hbk-erows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; width: 100%; }
+  .hub-v5 .hv5-bk .hbk-day { flex: 1; text-align: right; }
+  .hub-v5 .hv5-bk .hbk-act { width: 100%; margin-left: 0; }
+  .hub-v5 .hv5-bk .hbk-btn { height: 40px; min-width: 40px; }
+  .hub-v5 .hv5-bk .hbk-btn[data-act="close"] { margin-left: auto; }
+  .hub-v5 .hv5-bk .hbk-said { order: 1; }
+  .hub-v5 .hv5-bk .hbk-url { width: 100%; height: 40px; }
+  .hub-v5 .hv5-bk .hbk-open { min-height: 40px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hub-v5 .hv5-bk .hbk { transition: none; }
-  .hub-v5 .hv5-bk .hbk.hbk-enter,
-  .hub-v5 .hv5-bk .hbk.hbk-leave { transform: none; }
-  .hub-v5 .hv5-bk .hbk-rows > li,
-  .hub-v5 .hv5-bk .hbk-ph::before { animation: none; }
+  .hub-v5 .hv5-bk .hbk,
+  .hub-v5 .hv5-bk .hbk[data-slide]:not(.hbk-enter)::before { transition: none; }
+  .hub-v5 .hv5-bk :is(.hbk-hero, .hbk-e, .hbk-rows > li, .hbk-share i, .hbk-ph::before, .hbk-ph::after, .hbk-hero--wait i),
+  .hub-v5 .hv5-bk .hbk-ph::before,
+  .hub-v5 .hv5-bk .hbk-ph::after { animation: none; }
+}
+@media (forced-colors: active) {
+  .hub-v5 .hv5-bk .hbk { border: 1px solid CanvasText; }
+  .hub-v5 .hv5-bk .hbk::before { display: none; }
+  .hub-v5 .hv5-bk .hbk-share { border: 1px solid CanvasText; }
+  .hub-v5 .hv5-bk .hbk-share i { forced-color-adjust: none; background: Highlight; }
+  .hub-v5 .hv5-bk .hbk-btn, .hub-v5 .hv5-bk .hbk-open { border: 1px solid ButtonText; }
 }

@@ -1,7 +1,7 @@
 /* /status (board site-pages-30nov, Status ★A, 30 Nov): the answer first, then what each part means,
    then the facts. Plain CSS on the public tokens so a cold route renders before other styles load. */
 
-.status-page { max-width: 780px; margin: 0 auto; padding-top: 1.5rem; }
+.status-page { max-width: 900px; }
 
 /* The verdict: one big word, its line, and when it was checked. */
 .status-verdict { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 18px; align-items: center; padding-bottom: 28px; border-bottom: 1px solid #1f1f24; }
@@ -13,7 +13,7 @@
 .status-verdict--slow .status-verdict__dot i { background: #f5b83d; box-shadow: 0 0 0 6px rgba(245, 184, 61, 0.16); }
 .status-verdict--down .status-verdict__dot { background: rgba(248, 113, 113, 0.12); }
 .status-verdict--down .status-verdict__dot i { background: #f87171; box-shadow: 0 0 0 6px rgba(248, 113, 113, 0.16); }
-.status-verdict h1 { margin: 0; color: #fafafa; font-size: 2.5rem; font-weight: 820; line-height: 1.05; letter-spacing: -0.035em; text-wrap: balance; }
+.status-verdict h1 { margin: 0; color: #fafafa; font-size: 2rem; font-weight: 700; line-height: 1.15; letter-spacing: -0.022em; text-wrap: balance; }
 .status-verdict__text p { margin: 6px 0 0; color: #a1a1aa; }
 .status-verdict__check { display: grid; justify-items: end; gap: 8px; color: #8b8b95; font-size: 0.85rem; text-align: right; }
 .status-verdict__when { display: flex; align-items: center; gap: 0.6rem; margin: 0; }
@@ -37,14 +37,14 @@
 .status-row__state--down i { background: #f87171; }
 
 /* The facts, shown rather than folded. */
-.status-details { margin: 28px 0 0; padding: 18px; border: 1px solid #1f1f24; border-radius: 12px; background: #0e0e14; font-size: 0.85rem; }
+.status-details { margin: 28px 0 0; padding: 18px; border: 1px solid #1f1f24; border-radius: 8px; background: #101012; font-size: 0.85rem; }
 .status-details dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 28px; margin: 0; }
 .status-details dt { color: #8b8b95; }
 .status-details dd { margin: 2px 0 0; color: #d4d4d8; font: 0.78rem var(--font-mono); overflow-wrap: anywhere; }
 .status-details__note { margin: 14px 0 0; color: #a1a1aa; font-size: 0.8rem; }
 
 .status-page__foot { margin: 22px 0 0; color: #a1a1aa; font-size: 0.9rem; }
-.status-page__foot a { color: #c4b5fd; text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: rgba(196, 181, 253, 0.5); text-underline-offset: 0.2em; }
+.status-page__foot a { color: #5eead4; text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: rgba(94, 234, 212, 0.5); text-underline-offset: 0.2em; }
 .status-page__foot a:hover { text-decoration-color: currentColor; }
 .status-page__fine { margin: 10px 0 0; color: #8b8b95; font-size: 0.78rem; }
 
@@ -52,6 +52,6 @@
   .status-page { padding-top: 0.5rem; }
   .status-verdict { grid-template-columns: auto minmax(0, 1fr); }
   .status-verdict__check { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; text-align: left; }
-  .status-verdict h1 { font-size: 2rem; }
+  .status-verdict h1 { font-size: 1.625rem; }
   .status-details dl { grid-template-columns: minmax(0, 1fr); }
 }

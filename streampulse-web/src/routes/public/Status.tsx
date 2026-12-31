@@ -27,7 +27,7 @@ const ROW_MEANING: Readonly<Record<string, Partial<Record<State, string>>>> = {
   'Twitch panel data': { degraded: 'The panel on Twitch may fill in slowly.' },
 }
 
-// 'unchecked' is this browser failing to ask (timeout, no network), not the service being down.
+// 'unchecked' is this browser failing to ask (timeout, no network, asked too often), not the service being down.
 type State = 'operational' | 'degraded' | 'unavailable' | 'unchecked' | 'unknown'
 
 const PORTAL_VERSION_DISPLAY = portalReleaseShort()
@@ -62,7 +62,7 @@ async function probeJson<T>(url: string, signal: AbortSignal): Promise<ProbeResu
     return { data: response.data, error: null }
   } catch (error) {
     const kind = (error as { kind?: unknown } | null)?.kind
-    const unchecked = signal.aborted || kind === 'timeout' || kind === 'unreachable' || kind === 'aborted'
+    const unchecked = signal.aborted || kind === 'timeout' || kind === 'unreachable' || kind === 'aborted' || kind === 'rate_limited'
     return { data: null, error: signal.aborted ? 'Status probe timed out' : error instanceof Error ? error.message : 'Status probe failed', unchecked }
   }
 }
@@ -101,7 +101,9 @@ export default function Status() {
     : probeFailures.length ? 'unchecked'
     : statusProbe.data?.degraded || healthProbe.data?.ok === false || componentStates.includes('degraded') ? 'degraded'
     : statusState === 'operational' && healthProbe.data?.ok === true ? 'operational' : statusState === 'operational' ? 'unknown' : statusState
-  const errors = [statusProbe.error, healthProbe.error].filter(Boolean)
+  // One plain sentence, whatever failed and however often.
+  const problem = !probeFailures.length ? null
+    : probeFailures.some(probe => !probe.unchecked) ? 'StreamPulse answered with an error. Try again in a minute.' : 'We couldn’t check right now. Try again in a minute.'
   // Only coverage or chat tracking is behind while the API and the panel answer: the service is
   // running and some channels are quiet. That reads neutral, not as an outage; amber stays for Down.
   const components = statusProbe.data?.components ?? {}
@@ -111,7 +113,8 @@ export default function Status() {
     (['coverage', 'corpus'] as const).some((key) => normalizedState(components[key]) === 'degraded') &&
     Object.entries(components).every(([key, value]) => key === 'coverage' || key === 'corpus' || normalizedState(value) === 'operational')
   const fromStatus = (value: unknown): State => loading ? 'unknown' : statusProbe.error ? probeState(statusProbe) : normalizedState(value)
-  const websiteState = fromStatus(statusProbe.data?.components?.api ?? statusProbe.data?.api)
+  // This page is the website, so an API that answers with an error leaves it unchecked, never down.
+  const websiteState = !loading && statusProbe.error ? 'unchecked' : fromStatus(statusProbe.data?.components?.api ?? statusProbe.data?.api)
   const chatTrackingState = fromStatus(statusProbe.data?.components?.corpus)
   // What the Twitch panel shows comes from the extension API and the coverage engine behind it.
   const panelState = worstState([
@@ -136,7 +139,7 @@ export default function Status() {
   // The build has no service probes. Name the page without publishing a transient check.
   const word = import.meta.env.SSR ? 'Service status' : loading ? 'Checking systems…' : quietOnly ? QUIET_ONLY_WORD : noAnswer.length ? PARTLY_CHECKED_WORD : stateLabel(overall)
   const line = loading ? null : quietOnly ? QUIET_ONLY_LINE
-    : noAnswer.length ? `No answer yet for ${noAnswer.join(', ').replace(/, ([^,]*)$/, ' and $1')}.` : 'Public service health.'
+    : noAnswer.length ? `No answer yet for ${noAnswer.join(', ').replace(/, ([^,]*)$/, ' and $1')}.` : overall === 'unavailable' || overall === 'unchecked' ? null : 'Public service health.'
   const version = versionLabel(healthProbe.data?.version)
 
   return <PublicLayout><section className="status-page" data-testid="status-page">
@@ -156,7 +159,7 @@ export default function Status() {
           onClick={() => { if (loading) return; setLoading(true); setAttempt(value => value + 1) }}>{loading ? 'Checking…' : 'Check again'}</button>
       </div>
     </header>
-    {errors.length ? <div className="alert alert-error status-page__alert" role="alert">Some checks could not be completed: {errors.join('; ')}</div> : null}
+    {problem ? <div className="alert alert-error status-page__alert" role="alert">{problem}</div> : null}
     {typeof statusProbe.data?.incident === 'string' && statusProbe.data.incident ? <div className="alert alert-warning status-page__alert"><span><strong>Active incident:</strong> {statusProbe.data.incident}</span></div> : null}
     <div className="status-rows">
       {row('Website', websiteState)}

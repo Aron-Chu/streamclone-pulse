@@ -14,7 +14,6 @@ import type { FeedUpRow } from '../src/ui/components/hub/v5/hubV5FeedModel'
 import type { TopRowData } from '../src/ui/components/hub/v5/hubV5TopModel'
 import { HubV5WireStage } from '../src/ui/components/hub/v5/HubV5Wire'
 import { createWireMarkStore, type WireMarkStore } from '../src/ui/components/hub/v5/HubV5WireMarks'
-import { wireFresh } from '../src/ui/components/hub/v5/hubV5WireModel'
 
 const MIN = 60_000
 const NOW = new Date(2026, 11, 10, 15, 0).getTime()
@@ -77,7 +76,7 @@ describe('the live wire', () => {
     expect(rows[2]!.textContent).toContain('30 min ago')
     // the × is the number: no bar repeats it
     expect(document.querySelector('#wire .hw-ruler')).toBeNull()
-    expect(document.querySelector('.hw-asof')!.textContent).toBe(wireFresh(NOW - MIN, NOW))
+    expect(document.querySelector('.hw-asof')!.textContent).toBe('Channels well above their usual')
     expect(screen.getByText('All 3 shown')).toBeTruthy()
     // the 1 h old row says its own time, never “just now”
     expect(document.body.textContent).not.toContain('just now')

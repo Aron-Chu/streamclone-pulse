@@ -54,7 +54,7 @@ export default function Changelog() {
         <header>
           <h1>Changelog</h1>
           <p className="changelog-page__languages">
-            The home page and both Twitch guides are also available in{' '}
+            The home page and two of the guides are also available in{' '}
             {SITE_LOCALES.map(({ code, prefix, name }, index) => (
               <span key={code}>{index > 0 && ' · '}<Link to={prefix} lang={code} hrefLang={code}>{name}</Link></span>
             ))}

@@ -44,9 +44,7 @@ import { feedFreshText, feedStale, feedUp, type FeedUp } from './hubV5FeedModel'
 import { hubCategoryArt, hubSavedAt, hubSavedClock, screenerDown } from './hubV5Model'
 import {
   TOP_KEEP_MS,
-  TOP_MIN_X,
   TOP_READ,
-  TOP_START_MIN,
   busiestFillRows,
   hubTopRows,
   topCount,
@@ -415,7 +413,7 @@ function RowFace({ row, avatar, rank, nowMs, fresh = false }: { row: TopRowData;
           <span className="hv5-tm-nm">{row.name}</span>
           {row.emote ? (
             <span className="hv5-f2-em">
-              {emoteSrc ? <img src={emoteSrc} alt="" width={18} height={18} decoding="async" loading="lazy" referrerPolicy="no-referrer" onError={(event) => { event.currentTarget.style.display = 'none' }} /> : null}
+              {emoteSrc ? <img loading="lazy" src={emoteSrc} alt="" width={18} height={18} decoding="async" referrerPolicy="no-referrer" onError={(event) => { event.currentTarget.style.display = 'none' }} /> : null}
               <span>{row.emote.name}</span>
             </span>
           ) : null}
@@ -434,17 +432,12 @@ function RowFace({ row, avatar, rank, nowMs, fresh = false }: { row: TopRowData;
 
 /* ---------- the words ---------- */
 
-const FEED_TIP = 'The day’s strongest moments, the last 24 hours, from the Moments page’s own list, with its checks: the moments that hold up and rose, '
-  + 'one per burst, strongest first by its score, one row per moment. The × is that minute against the stream’s 15 minutes before it (“6.2× more emotes”). '
-  // ended streams drop out of the list until B1 brings them back (board 04)
-  + 'A game’s count is its moments today that hold up. Streams that have ended drop out.'
+// ended streams drop out of the list until B1 brings them back (board 04)
+const FEED_TIP = 'Minutes in the last 24 hours when chat or emotes jumped far above normal, on streams that are still live. '
+  + '6× means six times that stream’s 15 minutes before.'
 /** A saved copy's streams may have ended since: it says when they were live, and keeps its rows (Q1b, 10-31). */
-const hubTip = (savedAt: string | null) => `The day’s strongest moments, the last 24 hours, on streams ${savedAt ? `that were live ${savedAt}` : 'live today'}: `
-  + 'the hub sends its 10 highest-scoring, from the 12 chattiest live channels. '
-  + `Those at least ${TOP_MIN_X}× the stream’s own average before them come first, strongest × first, one row per moment. `
-  + `A moment from a stream’s first ${TOP_START_MIN} minutes (too soon for its average), or one whose two counts disagree, shows its rate a minute and no ×. `
-  + 'When too few moments stand out, a “Busiest minute” row fills in for other channels: the most chat a minute in the chart’s reads, not a spike. '
-  + 'This browser keeps the moments the hub sent earlier today, so a moment stays after its stream ends.'
+const hubTip = (savedAt: string | null) => `The biggest jumps in chat or emotes in the last 24 hours, on streams ${savedAt ? `that were live ${savedAt}` : 'live today'}. `
+  + '6× means six times that stream’s own average before it.'
 /** Top moments today's "?": the Moments list's words, or the hub's. */
 export const topTip = (v: TopView, nowMs: number) => (isFeed(v) ? FEED_TIP : hubTip(v.source === 'saved' && v.asOf != null ? hubSavedAt(v.asOf, nowMs) : null))
 export const TOP_NONE = 'Unavailable right now.'

@@ -13,17 +13,12 @@ describe('the Hub on the narrowest phones', () => {
     expect(rules).toMatch(/\.c-vs[^{]*\{[^}]*display: none/)
   })
 
-  it('gives the viewers readout the width its longest line needs, and lets a longer one wrap', () => {
-    const rules = inside(read('hub-activity-d3.css'), '@container hubact (max-width: 380px)')
-    expect(rules).toMatch(/grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\) 112px/)
-    expect(rules).toMatch(/\.lv \{ white-space: normal; \}/)
-  })
 })
 
 describe('the Hub and Emotes page in forced colours', () => {
   const forced = (file: string) => inside(read(file), '@media (forced-colors: active)')
   it('keeps the colours that are the only key to a chart', () => {
-    expect(forced('hub-activity-d3.css')).toMatch(/\.sw \{ forced-color-adjust: none; \}/)
+    expect(forced('hub-activity-d3.css')).toMatch(/\.hub-bar rect[^{]*\.hub-key i \{ forced-color-adjust: none; \}/)
     expect(forced('v5/hub-v5-emotes-page.css')).toContain('.hv5-day')
     expect(forced('v5/hub-v5-emotes-graphs.css')).toContain('forced-color-adjust: none')
   })

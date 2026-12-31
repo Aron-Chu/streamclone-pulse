@@ -157,12 +157,12 @@ describe('route change scroll (OP1-FUN-008)', () => {
     expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start', behavior: 'auto' })
   })
 
-  it('opens the closed Developer reference for a /docs/api redirect to #api', async () => {
-    renderApp('/docs/api')
+  it('lands /help#api on the open API section', async () => {
+    renderApp('/help#api')
     await settleMicrotasks()
     const target = document.getElementById('api')
     expect(target).toBeTruthy()
-    expect(target?.closest('details')?.open).toBe(true)
+    expect(target?.closest('details')).toBeNull()
     expect(scrolledElements()).toContain(target)
   })
 
@@ -638,8 +638,8 @@ describe('Back to a #section the reader left (OP1-FUN-001)', () => {
   })
 
   it('does not reopen a <details> the reader closed when Back restores their place', async () => {
-    window.history.replaceState(null, '', '/help#api')
-    const layout = layoutTarget('api')
+    window.history.replaceState(null, '', '/help#coverage')
+    const layout = layoutTarget('coverage')
     render(
       <BrowserRouter>
         <NavigateProbe />
@@ -649,10 +649,10 @@ describe('Back to a #section the reader left (OP1-FUN-001)', () => {
     )
     await settleMicrotasks()
     runFrames(120)
-    const details = () => document.getElementById('api')!.closest('details')!
+    const details = () => document.getElementById('coverage')!.closest('details')!
     expect(details().open).toBe(true)
 
-    // The reader closes the Developer reference, scrolls on, and opens the Changelog from the footer.
+    // The reader closes the answer, scrolls on, and opens the Changelog from the footer.
     act(() => { details().open = false })
     layout.top = -400
     fireEvent.scroll(window)

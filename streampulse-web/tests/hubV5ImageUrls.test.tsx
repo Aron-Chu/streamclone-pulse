@@ -272,9 +272,11 @@ describe('Busiest now faces', () => {
     },
   } as HubLiveChannel]
 
-  it('a face asks for the 150 px rendition and falls back to the original, then the monogram', () => {
+  it('a face under a live picture asks for the caption\'s 70 px file, and for 150 px once there is no picture; then the original, then the monogram', () => {
     const { container } = render(<MemoryRouter><HubV5Busiest live={live(PROFILE)} nowMs={W1} /></MemoryRouter>)
     const face = () => container.querySelector('img.hv5-bzv-fa')
+    expect(face()!.getAttribute('src')).toBe(PROFILE_70)
+    fireEvent.error(container.querySelector('img.hv5-bzv-prev')!)
     expect(face()!.getAttribute('src')).toBe(PROFILE_150)
     fireEvent.error(face()!)
     expect(face()!.getAttribute('src')).toBe(PROFILE)

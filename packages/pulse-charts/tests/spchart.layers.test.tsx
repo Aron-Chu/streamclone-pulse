@@ -153,4 +153,31 @@ describe('SpChart layers', () => {
     expect(seen.stamp!.range).toEqual({ startIndex: 50, endIndex: 149 })
     expect(seen['band-segs']!.xOfMs(START + 50 * MIN)).toBe(0)
   })
+
+  it('lets a layer draw the bars in the bar layer, under the lines', () => {
+    const { store } = fakeStore(195)
+    const bars: SpLayer = { ...layer('stack', 'rates', 'scaled', 'svg', () => <rect className="mine" />), bars: true }
+    act(() => root!.render(<SpChart data={data()} viewport={store} plotHeight={320} width={1068} density="hub" layers={[bars]} />))
+    expect(container.querySelectorAll('.spc-bar').length).toBe(0)
+    expect(container.querySelectorAll('.spc-barlayer .mine').length).toBe(1)
+  })
+
+  it('keeps head room above the tallest bar and leaves the rest bright when asked', () => {
+    const { store } = fakeStore(195)
+    const picked = { startMs: START + 60 * MIN, endMs: START + 90 * MIN }
+    const draw = (extra: object) => {
+      let top = 0
+      const probe = layer('probe', 'rates', 'settle', 'svg', ctx => ((top = ctx.layout.rates!.dataTop - ctx.layout.rates!.y), null))
+      act(() =>
+        root!.render(
+          <SpChart data={data()} viewport={store} plotHeight={320} width={1068} density="hub" layers={[probe]} selSlide={{}} selected={picked as never} {...extra} />,
+        ),
+      )
+      return { top, shade: container.querySelectorAll('.spc-shade').length }
+    }
+    const plain = draw({})
+    const asked = draw({ ratesHead: 88, dimOutside: false })
+    expect(plain.top).toBe(28)
+    expect(asked).toEqual({ top: 88, shade: 0 })
+  })
 })

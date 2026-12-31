@@ -203,11 +203,11 @@ describe('HubV5SearchBox: one box that knows more (3A, 11-02)', () => {
     expect(where).toBe('/analytics?game=Grand%20Theft%20Auto%20V')
   })
 
-  it('says nothing live matches when the text is no login, game or emote', () => {
+  it('says nothing matches when the text is no login, game or emote', () => {
     const { input, list } = renderBox()
     type(input, 'just chatting!!')
     expect(within(list).queryAllByRole('option')).toHaveLength(0)
-    expect(list.textContent).toBe('Nothing live matches “just chatting!!”.')
+    expect(list.textContent).toBe('No channel, game or emote matches “just chatting!!”. Try the name in their Twitch link.')
   })
 })
 

@@ -133,13 +133,14 @@ describe('the highlighted row is the one Enter opens', () => {
     expect(moves).toEqual(['/here', '/analytics/harb/42'])
   })
 
-  it('text that matches nothing opens nothing and says so', () => {
+  it('text no login can be, matching nothing, says so and is ready to be typed over', () => {
     const { input } = show()
     type(input, '!!??')
     expect(highlighted(input)).toBeNull()
     enter(input)
     expect(moves).toEqual(['/here'])
-    expect(screen.getByRole('status').textContent).toBe('Nothing live matches “!!??”.')
+    expect(screen.getByRole('status').textContent).toBe('No channel, game or emote matches “!!??”. Try the name in their Twitch link.')
+    expect([input.selectionStart, input.selectionEnd]).toEqual([0, 4])
   })
 
   it('the arrows and the pointer move the one highlight; typing gives it back', () => {
@@ -164,6 +165,57 @@ describe('the highlighted row is the one Enter opens', () => {
     expect(screen.getByRole('option', { name: /Harbor Light/ }).textContent).toContain('@harborlight')
     type(input, 'zed')
     expect(screen.getByRole('option', { name: /zed/ }).textContent).not.toContain('@')
+  })
+})
+
+describe('a name typed another way', () => {
+  it.each([
+    ['spaces', 'the harbor', '/analytics/theharbor'],
+    ['dots', 'harbor.light', '/analytics/harborlight'],
+    ['underscores', 'harbor_town', '/analytics/harbortown'],
+    ['a channel with a recap that is not live', 'kai cenat', '/analytics/kaicenat'],
+    ['the name people know it by', 'asmongold', '/analytics/zackrawrr/319604372055'],
+  ])('finds it past %s', async (_, words, to) => {
+    lookup.readChannelLookup.mockImplementation((login: string) => ({ state: 'unrecorded', login, profile: null }))
+    const { input } = show()
+    type(input, words)
+    expect(highlighted(input)).toBe(to)
+    enter(input)
+    expect(where).toBe(to)
+  })
+
+  it('takes a missing underscore only once nobody recorded goes by the name as typed', async () => {
+    const answer = answers()
+    const { input } = show()
+    type(input, 'caseoh')
+    expect(screen.getByRole('option', { name: /CaseOh.*@caseoh_ · Stream recap/ })).toBeTruthy()
+    enter(input)
+    expect(where).toBe('/here')
+    await settle()
+    await answer('caseoh', 'unrecorded')
+    expect(moves).toEqual(['/here', '/analytics/caseoh_'])
+  })
+
+  it('looks a spaced name up run together when nothing else matches', () => {
+    const { input } = show()
+    type(input, 'nobody here')
+    expect(highlighted(input)).toBe('/analytics/nobodyhere')
+    enter(input)
+    expect(where).toBe('/analytics/nobodyhere')
+  })
+
+  it('offers the nearest names for a typo, and never swaps one in for what was typed', () => {
+    lookup.readChannelLookup.mockImplementation((login: string) => ({ state: 'unrecorded', login, profile: null }))
+    const { input } = show()
+    type(input, 'habrorlight')
+    const list = document.querySelector('[role="listbox"]')!
+    expect(list.textContent).toContain('Did you mean')
+    expect(screen.getAllByRole('option').map((row) => row.getAttribute('href'))).toEqual(['/analytics/habrorlight', '/analytics/harborlight'])
+    expect(highlighted(input)).toBe('/analytics/habrorlight')
+    type(input, 'kai cennat')
+    expect(screen.getByRole('option', { name: /Kai Cenat/ }).getAttribute('href')).toBe('/analytics/kaicenat')
+    type(input, 'nothingclose')
+    expect(list.textContent).not.toContain('Did you mean')
   })
 })
 

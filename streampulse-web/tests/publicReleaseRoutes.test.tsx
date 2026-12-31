@@ -14,8 +14,8 @@ function renderRoute(node: ReactNode) {
 describe('public release routes', () => {
   it('documents real portal routes and the sections old links open', () => {
     renderRoute(<Help />)
-    expect(screen.getByText('GET https://api.streampulse.stream/v1/portal/analytics/streams/:streamId')).toBeTruthy()
-    // The sections /docs, /support, /feedback and their old anchors open (src/routes/index.tsx).
+    expect(document.querySelector('#api a[href="/docs/api"]')).toBeTruthy()
+    // The sections /support, /feedback and their old anchors open (src/routes/index.tsx).
     for (const id of ['install', 'hub', 'coverage', 'api', 'fix', 'billing-email', 'ask', 'contact', 'security', 'feedback']) expect(document.getElementById(id), id).toBeTruthy()
     expect(document.body.textContent).not.toMatch(/public API.*coming soon/i)
   })
@@ -23,7 +23,7 @@ describe('public release routes', () => {
   it('lists the page sections in reading order, matching the rail', () => {
     renderRoute(<Help />)
     const rail = Array.from(document.querySelectorAll('.doc__rail > ol a')).map((link) => link.getAttribute('href')!)
-    expect(rail).toEqual(['#install', '#hub', '#guides', '#fix', '#switch', '#coverage', '#twitch-access', '#billing-email', '#ask'])
+    expect(rail).toEqual(['#install', '#fix', '#switch', '#coverage', '#twitch-access', '#billing-email', '#hub', '#numbers', '#guides', '#ask', '#api'])
     const targets = rail.map((href) => document.getElementById(href.slice(1))!)
     targets.slice(1).forEach((target, index) => {
       expect(targets[index]!.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING, rail[index + 1]).toBeTruthy()

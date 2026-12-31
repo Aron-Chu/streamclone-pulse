@@ -90,6 +90,7 @@ export default function BillingPage() {
   const lastRead = useRef(Number.NEGATIVE_INFINITY)
   const accountID = useRef<unknown>(undefined)
   const snapshotRef = useRef<Snapshot | null>(null)
+  const confirmedAt = useRef(0)
   const retryUntil = useRef(0)
   const [retrySeconds, setRetrySeconds] = useState(0)
   const step = useRef(0)
@@ -149,6 +150,7 @@ export default function BillingPage() {
       }
       accountID.current = result.accountId
       snapshotRef.current = result as Snapshot
+      confirmedAt.current = Date.now()
       setSnapshot(result as Snapshot)
       setAttemptState(nextAttempt)
       setAttemptMissing(missing)
@@ -170,7 +172,7 @@ export default function BillingPage() {
         return
       }
       // Keep the last confirmed membership visible and say it may be out of date.
-      if (snapshotRef.current) setStale(Date.now())
+      if (snapshotRef.current) setStale(confirmedAt.current)
       else setLoad('error')
     } finally {
       if (readOwner.current === request) {
@@ -329,6 +331,9 @@ export default function BillingPage() {
   // Only an explicit "sandbox" proves test mode; anything else shows no banner.
   const sandbox = snapshot?.environment === 'sandbox'
   const accessUntil = longDate(snapshot?.accessUntil)
+  // A member who already cancelled, or when the next payment is due. Older servers send neither.
+  const endsOn = snapshot?.renewal === 'ends' ? longDate(snapshot.endsOn) : null
+  const renewsOn = snapshot?.renewal === 'auto' ? longDate(snapshot.renewsOn) : null
   const periods = typeof snapshot?.supportPeriods === 'number' && snapshot.supportPeriods > 0 ? snapshot.supportPeriods : 0
   const reference = accountReference(snapshot?.accountId)
   // A welcome belongs to this purchase only: not to a stale or foreign return link.
@@ -355,6 +360,7 @@ export default function BillingPage() {
     state = 'signed-out'
     title = 'Manage your Supporter membership'
     body = <>
+      <p>You’re signed out, so your membership can’t be shown here.</p>
       <p>Supporter sign-ups are not open yet. Free tools work without an account.</p>
       {attempt && !cancelled ? <p>If you just paid, return to the extension that started checkout, or use Tester sign-in for a website account. Don’t start another checkout.</p> : null}
       <p>Bought Supporter without Twitch? In the same browser’s extension, open Supporter and choose <strong>Manage subscription</strong>. Website or tester sign-in does not connect an extension-only membership.</p>
@@ -385,6 +391,11 @@ export default function BillingPage() {
     state = 'welcome'
     title = 'You’re a Supporter'
     body = <p>Thank you. Your Supporter perks unlock in any StreamPulse extension connected to this account, and a connected extension updates by itself.</p>
+    primary = portal('Manage subscription')
+  } else if (status === 'active' && endsOn) {
+    state = 'ending'
+    title = `Supporter ends on ${endsOn}`
+    body = <p>You cancelled, so you won’t be charged again. Your perks stay on until then.</p>
     primary = portal('Manage subscription')
   } else if (status === 'active') {
     state = 'active'
@@ -429,7 +440,8 @@ export default function BillingPage() {
   }
 
   const facts: Array<[string, string]> = []
-  if ((status === 'active' || status === 'grace') && accessUntil) facts.push([status === 'grace' ? 'Access until' : 'Access through', accessUntil])
+  if (status === 'active' && renewsOn) facts.push(['Renews on', renewsOn])
+  else if (((status === 'active' && !endsOn) || status === 'grace') && accessUntil) facts.push([status === 'grace' ? 'Access until' : 'Access through', accessUntil])
   if (periods && status !== 'none') facts.push(['Supported', `${periods} ${periods === 1 ? 'month' : 'months'}`])
   if (reference && load === 'ready') facts.push(['Pulse account', reference])
 
@@ -453,7 +465,7 @@ export default function BillingPage() {
       {reauth && !twitchSignInEnabled() ? <div className="pulse-account-note" role="alert"><p>Changing billing for this website account needs a sign-in from the last 10 minutes. Nothing was charged.</p><Link className="pulse-account-button pulse-account-primary" to={signInHref}>Sign in again</Link></div> : null}
       {!reauth && (primary || secondary) ? <div className="pulse-account-actions">{primary}{secondary}</div> : null}
       {retrySeconds > 0 && <p role="status">Wait {retrySeconds} seconds before checking again.</p>}
-      {status !== 'none' && load === 'ready' && !uncertain ? <p className="pulse-account-meta">Payment details, invoices and cancellation are in the Stripe Customer Portal. Cancellation takes effect at the end of the paid period.</p> : null}
+      {status !== 'none' && load === 'ready' && !uncertain ? <p className="pulse-account-meta">Payment details, invoices and cancellation are in the Stripe Customer Portal.{endsOn ? '' : ' Cancellation takes effect at the end of the paid period.'}</p> : null}
       {!reauth && showRefresh ? <button className="pulse-account-text-button" type="button" disabled={readBusy} onClick={() => void checkAgain()}>{busy ? 'Checking…' : 'Refresh status'}</button> : null}
     </div>
     <p className="pulse-account-links">{load !== 'signed_out' ? <><Link to="/account/link-device">Connect your extension</Link><span aria-hidden="true">·</span></> : null}<Link to={SUPPORTER_TERMS_PATH}>Supporter terms</Link><span aria-hidden="true">·</span><Link to="/refunds">Cancellation and refunds</Link>{supporterWithdrawalEnabled() ? <><span aria-hidden="true">·</span><Link to={SUPPORTER_WITHDRAWAL_PATH}>Withdraw from contract here</Link></> : null}<span aria-hidden="true">·</span><Link to="/help">Help</Link></p>

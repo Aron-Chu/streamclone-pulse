@@ -15,6 +15,21 @@ describe('Help: Use the Hub', () => {
   })
 })
 
+describe('Help: What the numbers mean', () => {
+  it('explains the marks the Hub uses, one short line each, and is in the page’s list', () => {
+    render(<MemoryRouter><Help /></MemoryRouter>)
+    const section = screen.getByRole('heading', { name: 'What the numbers mean' }).closest('section')!
+    const terms = within(section).getAllByRole('listitem')
+    expect(terms.map((item) => item.querySelector('strong')!.textContent)).toEqual([
+      'vs usual:', '6× on a moment:', '≥ or “at least”:', 'Partly counted:', 'Viewers (sample):', 'Not updated since:', 'A dash (—):',
+    ])
+    for (const item of terms) expect(item.textContent!.length).toBeLessThan(140)
+    expect(terms.at(-1)!.textContent).toMatch(/doesn't mean zero/)
+    const rail = screen.getByRole('navigation', { name: 'On this page' })
+    expect(within(rail).getAllByRole('link', { name: 'What the numbers mean' })[0]!.getAttribute('href')).toBe('#numbers')
+  })
+})
+
 describe('Help: access to Twitch and gaps', () => {
   const card = (name: string) => screen.getByRole('heading', { name }).closest('details')!
 

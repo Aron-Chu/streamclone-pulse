@@ -61,7 +61,7 @@ function publicEntryBoundaryPlugin(): Plugin {
       for (const chunk of Object.values(bundle)) {
         if (chunk.type !== 'chunk' || !chunk.isDynamicEntry) continue
         const source = (chunk.facadeModuleId ?? '').replaceAll('\\', '/')
-        if (/\/src\/routes\/public\/[^/]+\.tsx$/.test(source)) visit(chunk.fileName, publicPages)
+        if (/\/src\/routes\/public\/.+\.tsx$/.test(source)) visit(chunk.fileName, publicPages)
         if (source.endsWith('/src/ui/components/landing/heroBackdrop/engine.ts')) visit(chunk.fileName, landingBackdrop)
       }
       // A static import can eliminate the dynamic entry entirely. Check the
@@ -247,7 +247,7 @@ export default defineConfig({
             { name: 'react-core', priority: 3, test: inRepo(/^\/node_modules\/(react|react-dom|scheduler)\/|^\/node_modules\/lucide-react\/dist\/esm\/(createLucideIcon|icons\/(check|x|arrow-right|chevron-down))\.mjs$|^\/streampulse-web\/src\/(lib\/siteChrome\.ts|ui\/components\/BrandMark\.tsx)$/) },
             // Modules already loaded at startup, and the frame every public page is drawn in, so tiny
             // shared files don't each carry a separate production release marker and debug ID.
-            { name: 'portal-core', priority: 2, test: inRepo(/^\/streampulse-web\/src\/(lib\/(channelRoute|routeScroll|portalTimeouts|twitchSignInFlag|pageMetadata|apiClient|auth|accountRestore)\.ts|ui\/(PortalErrorBoundary|components\/PublicLayout)\.tsx)$/) },
+            { name: 'portal-core', priority: 2, test: inRepo(/^\/streampulse-web\/src\/(lib\/(channelRoute|routeScroll|portalTimeouts|twitchSignInFlag|pageMetadata|apiClient|auth|accountRestore|localDay)\.ts|ui\/(PortalErrorBoundary|components\/PublicLayout)\.tsx)$/) },
             // Let the bundler split analytics at the route boundary. Assigning all
             // console modules to one manual chunk pulled lazy UI into public entry.
             { name: 'vendor-charts', priority: 1, test: inRepo(/(node_modules|packages)\/.*(recharts|d3-)/) },

@@ -8,6 +8,7 @@ import { hubCategoryArt, hubSearchEmotes, hubSearchGames, whereChatIs } from '..
 import { searchListState } from '../hub/v5/hubSearchChoice'
 import { createHubV5SearchStore, HubV5SearchContext } from '../hub/v5/hubV5SearchStore'
 import type { HeaderSearchEarly } from './HeaderSearch'
+import '../hub/d3/hub-d3-tokens.css' // the public pages have no Hub to bring these, and the list is see-through without them
 import '../hub/v5/hub-v5.css'
 
 const NO_LIVE: readonly HubLiveChannel[] = []

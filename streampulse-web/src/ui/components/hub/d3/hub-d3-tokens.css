@@ -37,7 +37,7 @@
   --sp-step-4: #2b2b30;
 
   /* Type: the site's Inter (bundled by themes/analytics-hub-fonts.css, 400-700) */
-  --sp-font: "Inter", system-ui, sans-serif;
+  --sp-font: "Inter", "Inter Fallback", "Inter Fallback Roboto", system-ui, sans-serif;
   --sp-serif: var(--sp-font);
   --sp-fs-label: 12px;
   --sp-fs-body: 14px;

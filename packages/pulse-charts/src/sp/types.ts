@@ -298,6 +298,8 @@ export interface SpLayer {
   id: string
   panel: SpLayerPanel
   mode: SpLayerMode
+  /** A scaled layer that draws the bars itself, in the chart's own bar layer: under the lines, and in the level fade. */
+  bars?: boolean
   /** Default 'svg'. An html layer is an absolutely placed div over its panel. */
   surface?: 'svg' | 'html'
   /** Layers ignore the pointer; elements with class "spc-pe" opt in. */
@@ -365,6 +367,10 @@ export interface SpChartProps {
    */
   selSlide?: SpSelSlide | null
   layers?: readonly SpLayer[]
+  /** Px kept clear above the tallest rates bar, for marks that stand on bars (default 28). */
+  ratesHead?: number
+  /** false: a picked bar or range is framed and everything outside it keeps its colour (default true: dimmed). */
+  dimOutside?: boolean
   /** Below the axis (the host renders ChartNavigator). */
   navigator?: ReactNode
   /** Inside div[data-skeleton] while there is no data. */

@@ -27,7 +27,7 @@ import type {
 } from '../apiTypes.ts'
 import type { ReplayHeatmapPoint } from '../types/heatmap.ts'
 import { resolveMomentEmotesForOffset } from './recapEmoteEnrich.ts'
-import { momentMinuteChat, momentRowNamesNotCaptured, resolveMomentRowRollup, resolveRollupDisplayEmotes } from './momentRowDisplay.ts'
+import { minuteEmotesWithSnapshot, momentMinuteChat, momentRowNamesNotCaptured, momentSnapshotFor, resolveMomentRowRollup } from './momentRowDisplay.ts'
 import {
   enrichRecapMomentsFromHeatmap,
   MOMENTS_INITIAL_VISIBLE,
@@ -150,7 +150,8 @@ export interface StripMomentEmote {
  * snapshot. When the measured minute names under a quarter of its emote uses
  * (momentRowNamesNotCaptured) and the recap snapshot names some, the snapshot's
  * names show instead (`fromRecap`), so the row has names rather than "names not
- * in this update".
+ * in this update". A snapshot that counted this same minute only adds the names
+ * the minute left out (minuteEmotesWithSnapshot).
  */
 export function stripMomentEmotes(args: {
   moment: PulseRecapMoment
@@ -175,14 +176,19 @@ export function stripMomentEmotes(args: {
       imageUrl: emote.imageUrl,
     }))
   if (exactRollup) {
-    if (momentRowNamesNotCaptured(exactRollup)) {
+    const stored = momentSnapshotFor(moment, exactRollup, topEmotesCatalog)
+    if (!stored.length && momentRowNamesNotCaptured(exactRollup)) {
       const recap = snapshot()
       if (recap.length > 0) return { exact: true, fromRecap: true, emotes: recap }
     }
     return {
       exact: true,
       fromRecap: false,
-      emotes: resolveRollupDisplayEmotes({ rollup: exactRollup, topEmotesCatalog }).map(
+      emotes: minuteEmotesWithSnapshot({
+        rollup: exactRollup,
+        snapshot: stored,
+        topEmotesCatalog,
+      }).map(
         (emote) => ({
           name: emote.name,
           count: emote.count,

@@ -1,11 +1,11 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
 import { installHubUxMock, type HubUxMockOptions, type HubUxMockServed } from './helpers/hubUxMock'
 
-// The bar lock (L1, bar-lock board 11-01): a bar click locks it, and the lock
-// under the chart reads like the emote lock. One header row (the time, its day
-// and bar size, ‹ ›, Zoom to bar and Clear), the bar's busiest chats from
-// hub/moments in two columns of three, and its top emotes. The readout above
-// the chart holds the locked bar at rest (R1). Every answer here is mocked.
+// The panel under a picked bar (L1, picked 30 Dec): a click on a bar opens it
+// right under the graph, with a notch at the bar. Its header has the time, copy
+// link, ‹ ›, Zoom in and Close; below are the bar's busiest chat, the next five
+// with a share bar each, everyone else, and the bar's top emotes. The numbers
+// over the graph hold the picked bar at rest. Every answer here is mocked.
 const PLOT = '.figma-global-activity__hub-chart svg[data-bench-plot]'
 const CARD = '[data-hub-bar-card]'
 const READOUT = '[data-hub-readout]'
@@ -55,8 +55,26 @@ const answerMoments = (page: Page, answer: (route: Route) => Promise<boolean>) =
   })
 
 const noSideScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
+/** Six chats of falling size for one bar, with the long names and games a real answer has. */
+const SIX = [
+  ['kaicenat', 'KaiCenat', 'Grand Theft Auto V', 4820], ['a_very_long_streamer_name', 'a_very_long_streamer_name', 'The Legend of Zelda: Tears of the Kingdom', 2210],
+  ['xqc', 'xQc', 'Just Chatting', 1904], ['jynxzi', 'Jynxzi', "Tom Clancy's Rainbow Six Siege X", 870], ['caseoh_', 'caseoh_', 'Just Chatting', 412], ['shroud', 'shroud', 'Escape from Tarkov', 64],
+] as const
+const sixChats = (page: Page) => answerMoments(page, async route => {
+  const at = Date.now() - 12 * 60 * 60_000
+  await route.fulfill({
+    json: {
+      status: 'ready',
+      moments: SIX.map(([login, displayName, category, chatPerMin]) => ({
+        login, displayName, category, streamId: `hist-${login}`, offsetSeconds: 600, score: 80, label: 'Chat peak', source: 'corpus',
+        confidence: 90, vodState: 'vod_ready', chatPerMin, at, topEmotes: [{ name: 'KEKW', provider: '7tv', count: 45, sharePct: 18 }],
+      })),
+    },
+  })
+  return true
+})
 const barMinutes = async (page: Page) => Number((await page.locator(`${CARD} .hbk-day`).textContent())!.match(/(\d+)-min bar/)![1])
-const titleText = async (page: Page) => (await page.locator(`${CARD} .hbk-t`).textContent())!.replace(/^Locked bar, /, '')
+const titleText = async (page: Page) => (await page.locator(`${CARD} .hbk-t`).textContent())!.replace(/^Picked bar, /, '')
 
 /** Locks the newest bar from the keyboard: the plot cursor, Enter, then right until the lock stops moving. */
 async function lockNewest(page: Page) {
@@ -77,53 +95,55 @@ async function lockNewest(page: Page) {
   throw new Error('the lock never reached the newest bar')
 }
 
-test('a bar click locks it: the lock lists its busiest chats and the readout holds the bar', async ({ page }) => {
+test('a bar click opens its panel: the busiest chat, the way into its minute, and the numbers hold the bar', async ({ page }) => {
   const { reads } = await openHub(page, 1440, { reduced: false })
-  const { plot, box, at } = await plotArea(page)
+  const { plot, at } = await plotArea(page)
   await expect(page.locator(CARD)).toHaveCount(0)
   await page.mouse.click(at(.5).x, at(.5).y)
   await expect(plot).toHaveAttribute('data-selection', '')
-  const lock = page.getByRole('region', { name: /^Locked bar, / })
+  const lock = page.getByRole('region', { name: /^Picked bar, / })
   await expect(lock).toHaveAttribute('data-hub-bar-card', 'open')
   await expect(lock).toBeInViewport()
-  await expect(lock.locator('.hbk-day')).toHaveText(/^[A-Z][a-z]{2} \d{1,2} · \d+-min bar$/)
-  await expect(lock.getByRole('button', { name: 'Clear' })).toBeVisible()
-  await expect(lock.locator('.hbk-chats .hbk-sub')).toHaveText('Busiest chats · in this bar, by chat a minute')
-  const row = lock.locator('.hbk-rows .hbk-r')
-  await expect(row).toHaveCount(1)
-  await expect(row.locator('.hbk-n > span')).toHaveText('xQc')
-  await expect(row.locator('.hbk-n small')).toHaveText('No category')
-  await expect(row.locator('.hbk-te')).toHaveText('DinoDance ×45')
-  await expect(row.locator('.hbk-v')).toHaveText('220/min')
-  await expect(row.locator('.hbk-at')).toHaveText(/^▶ \d{1,2}:\d{2}/)
-  await expect(row).toHaveAttribute('href', '/analytics/moments?login=xqc&stream=hist-1&offset=600')
-  // The mock's buckets count emotes but send no names: the lock says so instead of inventing a list (pick 12A, 10-30).
-  await expect(lock.locator('.hbk-emo .hbk-sub')).toHaveText('Top emotes · names not in this update')
+  await expect(lock.locator('.hbk-day')).toHaveText(/^[A-Z][a-z]{2} \d{1,2}, \d+-min bar$/)
+  await expect(lock.locator('.hbk-act button')).toHaveCount(5)
+  await expect(lock.getByRole('button', { name: 'Close' })).toBeVisible()
+  await expect(lock.getByRole('heading', { name: 'Busiest chats in this bar' })).toHaveCount(1)
+  const hero = lock.locator('.hbk-hero')
+  await expect(hero.locator('.hbk-name b')).toHaveText('xQc')
+  await expect(hero.locator('.hbk-game')).toHaveText('No category')
+  await expect(hero.locator('.hbk-lead')).toContainText('220 a minute')
+  await expect(hero.getByRole('link', { name: /^Open xQc at \d{1,2}:\d{2}\s[AP]M in Moments$/ })).toHaveAttribute('href', '/analytics/moments?login=xqc&stream=hist-1&offset=600')
+  // The mock's buckets count emotes but send no names: the panel says so instead of inventing a list (pick 12A, 10-30).
+  await expect(lock.locator('.hbk-emo .hbk-sub')).toHaveText('Top emotes: names not in this update')
   // One hub/moments read per server bucket in the bar, at most five, on the window's grid.
   const buckets = Math.min(5, Math.ceil((await barMinutes(page)) / 6))
   await expect.poll(() => reads.length).toBe(buckets)
   for (const read of reads) expect(new URL(read.url).searchParams.get('activityWindow')).toBe('24h')
-  // Under the plot, never over it; the band is the same selection, drawn by the chart.
-  expect((await lock.boundingBox())!.y).toBeGreaterThanOrEqual((await plot.boundingBox())!.y + box.height - 1)
-  await expect(plot.locator('.spc-selband')).toHaveCount(1)
+  // Under the plot, never over it, with its notch under the one bar that stays lit.
+  await expect(plot.locator('.hub-bar.on')).toHaveCount(1)
+  const now = await plotArea(page)
+  const panel = (await lock.boundingBox())!
+  expect(panel.y).toBeGreaterThanOrEqual(now.box.y + now.box.height - 1)
+  await expect(lock).toHaveAttribute('data-notch', '')
+  const bar = (await plot.locator('.hub-bar.on .spc-bar').first().boundingBox())!
+  const notch = await lock.evaluate(el => parseFloat(getComputedStyle(el).getPropertyValue('--hbk-x')))
+  expect(Math.abs(panel.x + notch - (bar.x + bar.width / 2))).toBeLessThanOrEqual(2)
   expect(await noSideScroll(page)).toBe(true)
 
-  // R1: the numbers row holds the locked bar at rest with its mark; hover still previews other bars.
+  // R1: the numbers hold the picked bar at rest; hover still previews other bars.
   const readout = page.locator(READOUT)
+  const under = readout.locator('[data-k="chat"] .hn-s')
   await page.mouse.move(0, 0)
   await expect(readout).toHaveAttribute('data-hub-readout-mode', 'lock')
-  await expect(readout.locator('.tm .mk')).toBeVisible()
-  await expect(readout.locator('.tm .l1')).toHaveText(await titleText(page))
-  await expect(readout.locator('.tm .l2')).toHaveText(/^[A-Z][a-z]{2} \d{1,2} · locked$/)
-  const now = await plotArea(page)
+  await expect(under).toHaveText(await titleText(page))
   await page.mouse.move(now.at(.25).x, now.at(.25).y)
   await expect(readout).toHaveAttribute('data-hub-readout-mode', 'hover')
-  await expect(readout.locator('.tm .mk')).toHaveCount(0)
+  await expect(under).not.toHaveText(await titleText(page))
   await page.mouse.move(0, 0)
   await expect(readout).toHaveAttribute('data-hub-readout-mode', 'lock')
 })
 
-test('‹ › and the plot arrows step bars; Zoom to bar zooms the chart and keeps the lock', async ({ page }) => {
+test('‹ › and the plot arrows step bars; Zoom in zooms the chart and keeps the bar picked', async ({ page }) => {
   await openHub(page, 1262)
   const { plot, at } = await plotArea(page)
   await page.mouse.click(at(.5).x, at(.5).y)
@@ -134,7 +154,7 @@ test('‹ › and the plot arrows step bars; Zoom to bar zooms the chart and kee
   await lock.getByRole('button', { name: 'Next bar' }).click()
   await expect(title).not.toHaveText(first!)
   const second = await title.textContent()
-  await expect(page.locator(`${READOUT} .tm .l1`)).toHaveText(await titleText(page))
+  await expect(page.locator(`${READOUT} [data-k="chat"] .hn-s`)).toHaveText(await titleText(page))
   await lock.getByRole('button', { name: 'Previous bar' }).click()
   await expect(title).toHaveText(first!)
   await plot.focus()
@@ -147,7 +167,7 @@ test('‹ › and the plot arrows step bars; Zoom to bar zooms the chart and kee
 
   const navigator = page.locator('[data-hub-chart-navigator]')
   const full = await navigator.getAttribute('data-hub-chart-navigator-window')
-  await lock.locator('.hbk-h').getByRole('button', { name: 'Zoom to bar' }).click()
+  await lock.locator('.hbk-h').getByRole('button', { name: 'Zoom in' }).click()
   await expect(navigator).not.toHaveAttribute('data-hub-chart-navigator-window', full!)
   await expect(navigator.getByRole('status')).not.toContainText('240 of 240')
   await expect(plot).toHaveAttribute('data-selection', '')
@@ -156,7 +176,7 @@ test('‹ › and the plot arrows step bars; Zoom to bar zooms the chart and kee
   await expect(page.locator(READOUT)).toHaveAttribute('data-hub-readout-mode', 'lock')
 })
 
-test('Clear and Esc unlock, give focus back to the plot, and the readout goes back to Now', async ({ page }) => {
+test('Close and Esc close the panel, give focus back to the plot, and the numbers go back to Now', async ({ page }) => {
   await openHub(page, 1080)
   const { plot, at } = await plotArea(page)
   const lock = page.locator(CARD)
@@ -164,7 +184,7 @@ test('Clear and Esc unlock, give focus back to the plot, and the readout goes ba
 
   await page.mouse.click(at(.5).x, at(.5).y)
   await expect(lock).toHaveAttribute('data-hub-bar-card', 'open')
-  await lock.getByRole('button', { name: 'Clear' }).click()
+  await lock.getByRole('button', { name: 'Close' }).click()
   await expect(lock).toHaveCount(0)
   await expect(plot).not.toHaveAttribute('data-selection', /.*/)
   await expect(plot).toBeFocused()
@@ -183,27 +203,27 @@ test('Clear and Esc unlock, give focus back to the plot, and the readout goes ba
   await expect(readout).toHaveAttribute('data-hub-readout-mode', 'now')
 })
 
-test('the bar holding a hub moment marks its row Top moment, and the row opens that minute in Moments', async ({ page }) => {
-  await openHub(page, 1440)
+test('a listed chat says when it is one of the hub’s top moments, and opens that minute in Moments', async ({ page }) => {
+  // The hub's own moment is xQc's: here a bigger chat leads the bar, so xQc is a row under it.
+  await openHub(page, 1440, { routes: () => sixChats(page) })
   await plotArea(page)
-  // The mock's xQc hub moment is in the second-to-last 6-min bucket: lock the newest bar, then step back.
+  // The mock's xQc hub moment is in the second-to-last 6-min bucket: pick the newest bar, then step back.
   await lockNewest(page)
   const lock = page.locator(CARD)
+  const row = lock.getByRole('link', { name: /^xQc, Just Chatting, 1,904 chat a minute at .+, one of the hub’s top moments\. Opens that minute in Moments\.$/ })
   for (let i = 0; i < 4; i += 1) {
     await expect(lock).toHaveAttribute('data-hub-bar-chats', 'rows')
-    if (await lock.locator('.hbk-mo').count()) break
+    if (await row.count()) break
     const before = await titleText(page)
     await lock.getByRole('button', { name: 'Previous bar' }).click()
     await expect.poll(() => titleText(page)).not.toBe(before)
   }
-  await expect(lock.locator('.hbk-mo')).toHaveText('Top moment')
-  const link = lock.getByRole('link', { name: /^xQc, No category, 220 chat a minute at .+, one of the hub’s top moments\. Opens that minute in Moments\.$/ })
-  await expect(link).toHaveAttribute('href', '/analytics/moments?login=xqc&stream=hist-1&offset=600')
-  await link.click()
-  await expect(page).toHaveURL(/\/analytics\/moments\?login=xqc&stream=hist-1&offset=600$/)
+  await expect(row).toHaveAttribute('href', '/analytics/moments?login=xqc&stream=hist-xqc&offset=600')
+  await row.click()
+  await expect(page).toHaveURL(/\/analytics\/moments\?login=xqc&stream=hist-xqc&offset=600$/)
 })
 
-test('the lock holds six quiet rows while it reads, then says what it listed', async ({ page }) => {
+test('the panel holds quiet places while it reads, then says what it listed', async ({ page }) => {
   let release!: () => void
   const gate = new Promise<void>(resolve => { release = resolve })
   await openHub(page, 1440, { routes: () => answerMoments(page, async () => { await gate; return false }) })
@@ -212,16 +232,18 @@ test('the lock holds six quiet rows while it reads, then says what it listed', a
   const lock = page.locator(CARD)
   const live = page.locator('[data-hub-bar-card-live]')
   await expect(lock).toHaveAttribute('data-hub-bar-chats', 'loading')
-  await expect(lock.locator('.hbk-ph')).toHaveCount(6)
+  await expect(lock.locator('.hbk-ph')).toHaveCount(5)
+  await expect(lock.locator('.hbk-hero--wait')).toHaveCount(1)
   await expect(lock.locator('.hbk-chats')).toHaveAttribute('aria-busy', 'true')
   await expect(lock.locator('.hbk-emo')).toBeVisible()
   await expect(live).toHaveText(/ locked\. Loading the streams for this bar\.$/)
-  const held = await lock.locator('.hbk-ph').first().evaluate(el => el.getBoundingClientRect().height)
+  const held = await lock.evaluate(el => el.getBoundingClientRect().height)
   release()
   await expect(lock).toHaveAttribute('data-hub-bar-chats', 'rows')
   await expect(lock.locator('.hbk-ph')).toHaveCount(0)
-  // A quiet row is as tall as the row it stands for, so nothing below moves when the rows come in.
-  const listed = await lock.locator('.hbk-rows > li').first().evaluate(el => el.getBoundingClientRect().height)
+  await expect(lock.locator('.hbk-hero--wait')).toHaveCount(0)
+  // The quiet places are as tall as what they stand for, so nothing below moves when the chats come in.
+  const listed = await lock.evaluate(el => el.getBoundingClientRect().height)
   expect(Math.abs(listed - held)).toBeLessThanOrEqual(1)
   await expect(lock.locator('.hbk-chats')).not.toHaveAttribute('aria-busy', /.*/)
   await expect(live).toHaveText('1 busiest chat listed.')
@@ -273,15 +295,15 @@ test('a failed read offers Retry, which waits out Retry-After before it reads ag
   failing = false
   await lock.getByRole('button', { name: 'Retry' }).click()
   // Retry leaves with the note, and focus stays in the lock on the list's heading.
-  await expect(lock.locator('.hbk-chats .hbk-sub')).toBeFocused()
-  await expect(lock.locator('.hbk-ph')).toHaveCount(6)
+  await expect(lock.locator('.hbk-chats h3')).toBeFocused()
+  await expect(lock.locator('.hbk-ph')).toHaveCount(5)
   await expect(lock).toHaveAttribute('data-hub-bar-chats', 'rows', { timeout: 10_000 })
   expect(reads.length).toBeGreaterThan(failed)
   // Two seconds after the refused read, never sooner.
   expect(reads[failed]!.at - reads[failed - 1]!.at).toBeGreaterThanOrEqual(1_900)
 })
 
-test('a locked bar a later reply leaves unmeasured shows the hatch and Not measured; ‹ › still step', async ({ page }) => {
+test('a picked bar a later reply leaves unmeasured shows the hatch, never zeros; ‹ › still step', async ({ page }) => {
   await page.clock.install()
   const { served } = await openHub(page, 1440)
   const { at } = await plotArea(page)
@@ -296,15 +318,14 @@ test('a locked bar a later reply leaves unmeasured shows the hatch and Not measu
   await expect(lock).toHaveAttribute('data-gap', '')
   await expect(lock).toHaveAttribute('data-hub-bar-chats', 'gap')
   await expect(lock.locator('.hbk-hatch')).toBeVisible()
-  await expect(lock.locator('.hbk-day')).toHaveText(/ · Not measured$/)
   await expect(lock.locator('.hbk-none')).toHaveText('No chat or emote counts for this bar.')
   await expect(lock.locator('.hbk-chats, .hbk-emo')).toHaveCount(0)
   expect(await titleText(page)).toBe(title)
   const readout = page.locator(READOUT)
   await page.mouse.move(0, 0)
   await expect(readout).toHaveAttribute('data-hub-readout-mode', 'lock')
-  await expect(readout.locator('[data-k="chat"] .fig')).toHaveText('—')
-  await expect(readout.locator('[data-k="viewers"] .l2')).toHaveText('Not measured')
+  await expect(readout.locator('[data-k="chat"] .hn-v')).toHaveText('—')
+  await expect(readout.locator('[data-k="viewers"] .hn-s')).toHaveText('Not measured')
   // ‹ › step on to the measured bar past the gap.
   await lock.getByRole('button', { name: 'Next bar' }).click()
   await expect(lock).not.toHaveAttribute('data-gap', /.*/)
@@ -334,27 +355,24 @@ test('a window longer than 7 days asks for 7 days or less and reads nothing', as
 })
 
 for (const width of [390, 768, 1080, 1440, 1920]) {
-  test(`the lock fits its column and follows its container layout at ${width}px`, async ({ page }) => {
-    await openHub(page, width, { mock: { bucketEmoteDetail: true } })
+  test(`the panel fits its column and follows its container layout at ${width}px`, async ({ page }) => {
+    await openHub(page, width, { mock: { bucketEmoteDetail: true }, routes: () => sixChats(page) })
     const { plot, at } = await plotArea(page)
     await page.mouse.click(at(.5).x, at(.5).y)
     await expect(plot).toHaveAttribute('data-selection', '')
     const lock = page.locator(CARD)
     await expect(lock).toHaveAttribute('data-hub-bar-card', 'open')
     await expect(lock).toHaveAttribute('data-hub-bar-chats', /^(rows|note)$/)
-    // A bar too wide to list zooms first, so every width lays out a row.
-    const zoomNote = lock.locator('.hbk-none').getByRole('button', { name: 'Zoom to bar' })
+    // A bar too wide to list zooms first, so every width lays out its rows.
+    const zoomNote = lock.locator('.hbk-none').getByRole('button', { name: 'Zoom in' })
     if (await zoomNote.count()) await zoomNote.click()
     await expect(lock).toHaveAttribute('data-hub-bar-chats', 'rows', { timeout: 10_000 })
+    await expect(lock.locator('.hbk-r')).toHaveCount(5)
     await expect(lock.locator('.hbk-e')).toHaveCount(3)
     const layout = await lock.evaluate(el => {
       const box = (sel: string) => el.querySelector(sel)!.getBoundingClientRect()
-      const css = (sel: string) => {
-        const node = el.querySelector(sel)
-        return node ? getComputedStyle(node) : null
-      }
       const tracks = (sel: string) => {
-        const style = css(sel)!
+        const style = getComputedStyle(el.querySelector(sel)!)
         return style.display === 'grid' ? style.gridTemplateColumns.split(' ').length : 1
       }
       const shown = [...el.querySelectorAll<HTMLElement>('*')].filter(node =>
@@ -366,71 +384,46 @@ for (const width of [390, 768, 1080, 1440, 1920]) {
         right: card.right,
         grid: tracks('.hbk-g'),
         rows: tracks('.hbk-rows'),
-        chips: tracks('.hbk-erows'),
-        prov: css('.hbk-prov')?.display ?? null,
-        rowFit: [...el.querySelectorAll<HTMLElement>('.hbk-r')].map(row => {
-          const emote = row.querySelector('.hbk-te')
-          return {
-            width: row.getBoundingClientRect().width,
-            over: row.scrollWidth - row.clientWidth,
-            name: row.querySelector('.hbk-n')!.getBoundingClientRect().width,
-            emote: emote ? getComputedStyle(emote).display : null,
-          }
-        }),
-        header: css('.hbk-h')!.display,
+        prov: el.querySelector('.hbk-prov') != null,
+        rowFit: [...el.querySelectorAll<HTMLElement>('.hbk-r')].map(row => ({
+          over: row.scrollWidth - row.clientWidth,
+          name: (name => name.scrollWidth <= name.clientWidth + 1 || name.clientWidth >= 64)(row.querySelector<HTMLElement>('.hbk-n')!),
+          share: row.querySelector('.hbk-share i')!.getBoundingClientRect().width / row.querySelector('.hbk-share')!.getBoundingClientRect().width,
+        })),
         time: box('.hbk-t'),
-        day: box('.hbk-day'),
-        zoom: box('.hbk-zoom'),
-        clear: box('.hbk-clear'),
-        chats: box('.hbk-chats'),
-        emotes: box('.hbk-emo'),
+        act: box('.hbk-act'),
+        buttons: [...el.querySelectorAll<HTMLElement>('.hbk-act button, .hbk-open')].map(b => b.getBoundingClientRect()).map(b => Math.min(b.width, b.height)),
+        hero: box('.hbk-hero'),
+        list: box('.hbk-rows'),
         smallest: Math.min(...shown.map(node => parseFloat(getComputedStyle(node).fontSize))),
       }
     })
     expect(layout.left).toBeGreaterThanOrEqual(0)
     expect(layout.right).toBeLessThanOrEqual(width)
     expect(await noSideScroll(page)).toBe(true)
-    // Nothing under 12 px.
+    // Nothing under 12 px, and the provider split always shows.
     expect(layout.smallest).toBeGreaterThanOrEqual(12)
-    // The provider split shows wherever there is room for it.
-    expect(layout.prov).not.toBeNull()
-    expect(layout.prov === 'none').toBe(layout.host < 700)
-    // Every row fits and its name keeps 64 px or more; a row's top emote gives way only where that row is under 340 px.
-    expect(layout.rowFit.length).toBeGreaterThan(0)
+    expect(layout.prov).toBe(true)
+    // Every row fits and its name shows whole, or at least 64 px of it; the share bars are the row's chat against the busiest one's.
     for (const row of layout.rowFit) {
       expect(row.over).toBeLessThanOrEqual(0)
-      expect(row.name).toBeGreaterThanOrEqual(64)
-      if (row.emote !== null) expect(row.emote === 'none').toBe(row.width <= 339)
+      expect(row.name).toBe(true)
     }
-    if (layout.host >= 1000) {
-      // Chats on the left in two columns of three, the top emotes on the right.
+    layout.rowFit.forEach((row, i) => expect(row.share).toBeCloseTo(Math.max(.01, SIX[i + 1]![3] / SIX[0]![3]), 1))
+    if (layout.host >= 860) {
+      // The busiest chat on the left, the rest beside it in two columns.
       expect(layout.grid).toBe(2)
       expect(layout.rows).toBe(2)
-      expect(layout.chips).toBe(1)
-      expect(layout.emotes.left).toBeGreaterThanOrEqual(layout.chats.right - 1)
-    } else if (layout.host >= 700) {
-      // Tablet: the emotes go under the chats as three chips.
-      expect(layout.grid).toBe(1)
-      expect(layout.rows).toBe(2)
-      expect(layout.chips).toBe(3)
-      expect(layout.emotes.top).toBeGreaterThanOrEqual(layout.chats.bottom - 1)
+      expect(layout.list.left).toBeGreaterThanOrEqual(layout.hero.right - 1)
     } else {
-      // Phone: one column, and a two-line header (Clear on the first line, the day and Zoom on the second).
-      expect(layout.rows).toBe(1)
-      expect(layout.chips).toBe(3)
-      expect(layout.header).toBe('grid')
-      expect(layout.day.top).toBeGreaterThanOrEqual(layout.time.bottom - 1)
-      expect(layout.zoom.top).toBeGreaterThanOrEqual(layout.clear.bottom - 1)
+      expect(layout.grid).toBe(1)
+      expect(layout.list.top).toBeGreaterThanOrEqual(layout.hero.bottom - 1)
+      expect(layout.rows).toBe(layout.host >= 560 ? 2 : 1)
     }
-    // At rest the readout holds the lock (R1): the mark and the time fit the time column. A noon or
-    // midnight bar names both periods and runs wider, so it is left out.
-    await page.mouse.move(0, 0)
-    const readout = page.locator(READOUT)
-    await expect(readout).toHaveAttribute('data-hub-readout-mode', 'lock')
-    const time = await readout.locator('.tm').evaluate(slot => {
-      const held = slot.querySelector('.l1 > span')!
-      return { text: held.textContent!, need: held.getBoundingClientRect().width, room: slot.clientWidth }
-    })
-    if (!/[AP]M.+[AP]M/.test(time.text)) expect(time.need).toBeLessThanOrEqual(time.room)
+    if (layout.host < 560) {
+      // Phone: the controls take their own line, 40 px to a side.
+      expect(layout.act.top).toBeGreaterThanOrEqual(layout.time.bottom - 1)
+      for (const side of layout.buttons) expect(side).toBeGreaterThanOrEqual(40)
+    } else for (const side of layout.buttons) expect(side).toBeGreaterThanOrEqual(24)
   })
 }

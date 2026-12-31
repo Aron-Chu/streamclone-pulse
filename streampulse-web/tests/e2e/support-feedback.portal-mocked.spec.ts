@@ -82,10 +82,13 @@ async function mockNetwork(page: Page, baseURL: string | undefined, replies: Cas
   })
 }
 
+/** The working form: the served page shows a switched-off copy of it until its code runs. */
+const readyForm = (page: Page) => page.locator('[data-testid="support-form"]:not(.feedback-form--shell)')
+
 /** Opens /help; skips the test when the build has no Turnstile site key (no form). */
 async function openConfiguredFeedback(page: Page) {
   await page.goto('/help')
-  const form = page.getByTestId('support-form')
+  const form = readyForm(page)
   const off = page.getByTestId('support-form-unavailable')
   await expect(form.or(off)).toBeVisible()
   test.skip(await off.isVisible(), 'build has no VITE_TURNSTILE_SITE_KEY, so /help shows no form')
@@ -130,7 +133,7 @@ test.describe('any build', () => {
     // A build without the Turnstile site key (CI) cannot take private
     // messages, so the card lists where to ask instead of promising them.
     await expect(page.getByTestId('help-feedback-sub')).toHaveText(/Report a problem or share an idea\.|Post in public, or email the team\./)
-    const form = page.getByTestId('support-form')
+    const form = readyForm(page)
     await expect(form.or(page.getByTestId('support-form-unavailable'))).toBeVisible()
     if (await form.isVisible()) {
       await expect(page.getByTestId('feedback-private-note')).toHaveText('Private. Only the StreamPulse team reads it; nothing here is posted publicly.')
@@ -144,7 +147,7 @@ test.describe('any build', () => {
     await page.addInitScript(() => { (window as { __turnstilePasses?: boolean }).__turnstilePasses = true })
     await mockNetwork(page, baseURL, [{ status: 503, body: { error: 'disabled' } }])
     await page.goto('/help')
-    const form = page.getByTestId('support-form')
+    const form = readyForm(page)
     const off = page.getByTestId('support-form-unavailable')
     await expect(form.or(off)).toBeVisible()
     if (await form.isVisible()) {
@@ -175,7 +178,7 @@ test.describe('any build', () => {
   test('without a private form, Help lists where to ask without reading like an outage', async ({ page, baseURL }) => {
     await mockNetwork(page, baseURL)
     await page.goto('/help')
-    const form = page.getByTestId('support-form')
+    const form = readyForm(page)
     const off = page.getByTestId('support-form-unavailable')
     await expect(form.or(off)).toBeVisible()
     test.skip(await form.isVisible(), 'build has VITE_TURNSTILE_SITE_KEY, so the private form is open')

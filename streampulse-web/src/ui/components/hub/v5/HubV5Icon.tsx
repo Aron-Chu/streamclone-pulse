@@ -33,6 +33,13 @@ const PATHS = {
       <path d="m20 20-4.6-4.6M11 8.5v5M8.5 11h5" />
     </>
   ),
+  link: (
+    <>
+      <path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7" />
+      <path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" />
+    </>
+  ),
+  check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
 } as const
 
 export type HubV5IconName = keyof typeof PATHS

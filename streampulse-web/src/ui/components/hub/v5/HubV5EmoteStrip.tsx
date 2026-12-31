@@ -24,7 +24,7 @@ import { formatHubInt } from './hubV5Model'
 /** Rows in the strip, either list. */
 export const EMOTE_STRIP_COUNT = 8
 /** The picture's height; a wide emote takes up to PIC_W. */
-const PIC_PX = 32
+const PIC_PX = 64
 /** The smaller file a picture falls back to when its own fails (7TV's large files often stall). */
 const SMALL_PX = 28
 const H_ID = 'hw-st-h'
@@ -102,10 +102,10 @@ function StripPic({ name, url }: { name: string; url?: string }) {
         <img
           key={src}
           className="hw-st-pic"
+          loading="lazy"
           src={src}
           alt=""
           height={PIC_PX}
-          loading="lazy"
           decoding="async"
           referrerPolicy="no-referrer"
           onError={() => setStep((s) => s + 1)}
@@ -166,7 +166,7 @@ export function HubV5EmoteStrip({
   const distinct = emoteStripDistinct(data)
   const shareOf = (n: number) => (total > 0 ? emoteSharePct((n / total) * 100) : '0%')
   return (
-    <section id="emotes" className="hv5-sec hw-strip" aria-labelledby={H_ID} aria-busy={loading || undefined} data-hub-emote-strip="">
+    <section id="emotes" className="hv5-sec hw-strip hp-emo" aria-labelledby={H_ID} aria-busy={loading || undefined} data-hub-emote-strip="">
       <div className="hv5-rh">
         {/* a range of days with no hour to tell apart is not "right now" */}
         <h2 id={H_ID}>{!data || data.paceOk || data.t1 - data.t0 <= 60 * 60_000 ? 'Emotes right now' : 'Top emotes'}</h2>
@@ -177,10 +177,6 @@ export function HubV5EmoteStrip({
       </div>
       {items.length && data ? (
         <>
-          {/* one bar of the providers' shares, then its key (the bar's words are the key's) */}
-          <div className="hv5-gs hw-st-bar" aria-hidden="true">
-            {providers.filter((p) => p.w > 0).map((p) => <i key={p.field} data-field={p.field} style={{ flexGrow: p.w }} />)}
-          </div>
           <ul className="hw-st-key" aria-label={`Uses by provider, ${when.toLowerCase()}`}>
             {providers.map((p) => (
               <li key={p.field} data-field={p.field}>{p.name} <b>{p.text === PROVIDER_NOT_COUNTED
@@ -205,7 +201,8 @@ export function HubV5EmoteStrip({
                       <span className="hw-st-rk" aria-hidden="true">{i + 1}</span>
                       <StripPic name={a.e.name} url={a.e.imageUrl} />
                       <span className="hw-st-nm" aria-hidden="true">{a.e.name}<small>{provider}</small></span>
-                      <span className="hw-st-v" aria-hidden="true"><i className="hv5-gr-sw" />{share}</span>
+                      <span className="hw-st-v" aria-hidden="true">{share}</span>
+                      {riseUp.slice(0, 2).some((r) => r.a.id === a.id) ? <span className="hp-rise" aria-hidden="true">rising</span> : null}
                       <span className="hw-st-c" aria-hidden="true">{`${formatHubInt(count)} uses`}</span>
                       <span className="hv5-vh">
                         {`${i + 1}. ${a.e.name}, ${provider}, ${share} of counted uses, at least ${formatHubInt(count)} counted uses in ${span}. Opens it on the Emotes page.`}

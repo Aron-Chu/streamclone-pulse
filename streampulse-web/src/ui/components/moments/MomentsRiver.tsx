@@ -30,6 +30,7 @@ import { GameArt } from '../hub/v5/HubV5Rack'
 import { isExactCategoryBoxArt } from '../../../lib/momentCategoryArtwork'
 import { Segmented } from './Segmented'
 import { MomentPictureFrame, useMomentPicture } from './MomentStreamCard'
+import { useMomentAge } from './useMomentRelativeAge'
 import type { ArchiveCardPhone } from './MomentsArchiveCard'
 import './moments-archive.css'
 import './moments-river.css'
@@ -91,6 +92,17 @@ function cardTime(at: number | undefined, utcDay: string | null, withDay: boolea
   if (!utcDay || localDay(at) === utcDay) return { shown: withDay && utcDay ? `${riverDayLabel(utcDay)} · ${time}` : time, said: utcDay ? `${riverDayLong(utcDay)}, ${time}` : time }
   const zone = zoneName(at)
   return { shown: withDay ? `${LOCAL_LABEL.format(at).replace(',', '')} · ${time}${zone ? ` ${zone}` : ''}` : `${LOCAL_WEEKDAY.format(at)} ${time}`, said: `${LOCAL_LONG.format(at).replace(',', '')}, ${time}${zone ? ` ${zone}` : ''}` }
+}
+/**
+ * A Live now moment's time: how long ago on its card. Its name and its sheet's head add the clock, with the day when it isn't
+ * today's, since a stream can be live since yesterday.
+ */
+function liveTime(at: number | undefined, age: string | null): CardTime | null {
+  const time = clock(at)
+  if (!time || at == null) return null
+  const day = localDay(at)
+  const when = day === viewerDay() ? time : day === riverAddDays(viewerDay(), -1) ? `Yesterday ${time}` : WHEN.format(at)
+  return age ? { shown: age, said: `${age}, ${when}` } : { shown: when, said: when }
 }
 /** The date on the viewer's own clock. Rows are UTC days, so Today and Yesterday are said only while the two agree. */
 const viewerDay = () => localDay(Date.now())
@@ -191,7 +203,7 @@ function CardBody({ moment, line, live = false, time, art, streamId, photo, onPh
   const peak = line ? riverLinePeak(line, 56) : null
   return <>
     <span className="mr-frame" data-photo={photo ? '' : undefined}>
-      {photo ? <img className="mr-photo" src={photo} alt="" width={480} height={270} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={onPhotoError} /> : null}
+      {photo ? <img className="mr-photo" loading="lazy" src={photo} alt="" width={480} height={270} decoding="async" referrerPolicy="no-referrer" onError={onPhotoError} /> : null}
       {/* Live now's cards carry no chat line, so their frame stood empty (live audit, 4 Dec): the game's cover fills it,
           blurred far back, as under a Latest card's line (MomentStreamCard's wash). Nothing shows until the cover is checked. */}
       {!path && moment.category ? <span className="mr-wash" aria-hidden="true"><GameArt url={art} name={moment.category} w={30} h={40} streamIds={[streamId]} /></span> : null}
@@ -255,7 +267,8 @@ function LiveCard({ moment, slot, kind, index, motion, onOpen, onPhoto }: {
   onPhoto: (key: string, shown: LiveShown) => void
 }) {
   const pic = useMomentPicture(moment, kind === 'live')
-  const time = kind === 'live' ? cardTime(moment.at, null, false) : cardTime(moment.at, riverMomentDay(moment.at), true)
+  const age = useMomentAge(kind === 'live' ? moment.at : undefined)
+  const time = kind === 'live' ? liveTime(moment.at, age) : cardTime(moment.at, riverMomentDay(moment.at), true)
   const tag = kind === 'live' ? 'live now' : kind === 'featured' ? 'from the featured stream' : 'not confirmed live'
   const photo = pic.picture === 'photo' ? pic.photo : null
   const clip = pic.clip
@@ -801,7 +814,8 @@ function LiveDetail({ moment, list, kind, phone, motion, card, sheet, onMove, on
   const index = list.findIndex(item => item.key === moment.key)
   const previous = index > 0 ? list[index - 1] : undefined
   const next = index >= 0 ? list[index + 1] : undefined
-  const time = kind === 'live' ? cardTime(moment.at, null, false) : cardTime(moment.at, riverMomentDay(moment.at), true)
+  const age = useMomentAge(kind === 'live' ? moment.at : undefined)
+  const time = kind === 'live' ? liveTime(moment.at, age) : cardTime(moment.at, riverMomentDay(moment.at), true)
   const into = momentRowClock(moment.offsetSeconds)
   // The card's nearby clip or live frame leads; with neither, its headline does.
   const photo = card?.photo ?? null
@@ -816,7 +830,7 @@ function LiveDetail({ moment, list, kind, phone, motion, card, sheet, onMove, on
       onKeyDown={event => dialogKeys(event, dialogRef.current, close)}>
       <header className="mac-head mr-live-head">
         <div className="mac-who">
-          <h2>{kind === 'live' ? <><i className="mr-live" aria-hidden="true" />Live · </> : null}{time?.shown ?? (moment.displayName || moment.login)}</h2>
+          <h2>{kind === 'live' ? <><i className="mr-live" aria-hidden="true" />Live · </> : null}{(kind === 'live' ? time?.said : time?.shown) ?? (moment.displayName || moment.login)}</h2>
           <p>{into.approximate ? 'about ' : ''}{into.text} in</p>
         </div>
         <div className="mac-tools">
@@ -865,10 +879,10 @@ function SharedPick({ store, target, scope, archive, notOpen = false, from, inAr
   if (status === 'found') return null
   const date = riverDayLong(target.day)
   const loaded = read?.items.length ?? 0
-  const message = status === 'checking' ? 'Checking which days the archive holds…'
-    : status === 'archive-failed' ? notOpen ? 'The archive isn’t open, so this moment can’t be found yet.' : 'The archive’s dates couldn’t be checked, so this moment can’t be found yet.'
-      : status === 'empty' ? 'The archive has no settled days yet, so this moment can’t be found yet.'
-      : status === 'unavailable' ? 'This server’s archive can’t list days yet, so this moment can’t be opened here.'
+  const message = status === 'checking' ? 'Looking for past days…'
+    : status === 'archive-failed' ? notOpen ? 'Past days aren’t here right now, so this moment can’t be opened.' : 'Past days didn’t load, so this moment can’t be opened yet.'
+      : status === 'empty' ? 'Past days aren’t here yet, so this moment can’t be opened.'
+      : status === 'unavailable' ? 'Past days aren’t here yet, so this moment can’t be opened.'
         : status === 'outside' ? from && target.day < from ? `${date} is before the archive starts on ${riverDateLong(from)}.`
           : `${date} isn’t in the archive yet. A day joins once it’s over and its streams have ended and settled.`
           : status === 'reading' ? `Finding the shared moment on ${date}…${loaded ? ` Read ${NUMBER.format(loaded)} of the day’s moments so far.` : ''}`
@@ -893,8 +907,11 @@ function SharedPick({ store, target, scope, archive, notOpen = false, from, inAr
   </div>
 }
 
+/** What works when this page has no past days: a stream's own page keeps its moments. */
+const PAST_DAYS_ELSEWHERE = 'To see an older stream, search its streamer at the top of the page.'
+
 /** The archive's state while it isn't open, as one quiet line under Live now (A6): the hatch the calendar uses for days not recorded, what's so, and what you can do. */
-function Notice({ title, body, retry, retryLabel = 'Try again' }: { title: string; body: string; retry?: () => void; retryLabel?: string }) {
+function Notice({ title, body, retry, retryLabel = 'Try again' }: { title: string; body?: string; retry?: () => void; retryLabel?: string }) {
   return <p className="mr-notice" role="status"><span className="mr-hatch" aria-hidden="true" />
     <span><b>{title}</b> {body}</span>
     {retry ? <button type="button" className="mr-link" onClick={retry}>{retryLabel}</button> : null}
@@ -1216,35 +1233,52 @@ export function MomentsRiver({ avatar, liveSheet }: { avatar: Avatar; liveSheet:
     if (day) requestAnimationFrame(() => jumpTo(day))
   }, [target, opened?.key, openedBest, jumpTo])
 
-  // A Live now card's sheet: its moment is the history entry's (state.riverLive), so Back closes it and the address stays the river's.
+  // A Live now card's sheet: its moment is the history entry's (state.riverLive), so Back closes it. The entry's address is the
+  // moment's own link (?login=…&stream=…&offset=…), so a copy or a reload opens that moment again.
   const liveState = (location.state as { riverLive?: unknown } | null)?.riverLive
   const liveKey = typeof liveState === 'string' ? liveState : null
-  const liveMoment = liveKey ? live.shown.find(moment => moment.key === liveKey) ?? live.moments.find(moment => moment.key === liveKey) ?? null : null
+  const liveFound = liveKey ? live.shown.find(moment => moment.key === liveKey) ?? live.moments.find(moment => moment.key === liveKey) ?? null : null
   const liveCards = useRef(new Map<string, LiveShown>())
   const notePhoto = useCallback((key: string, shown: LiveShown) => { liveCards.current.set(key, shown) }, [])
   const liveOpener = useRef<HTMLElement | null>(null)
-  const here = () => `${location.pathname}?${latest.current.toString()}`
+  const riverHref = useCallback((moment: DiscoveryMoment | null) => {
+    const next = new URLSearchParams(latest.current)
+    for (const key of MOMENT_LINK_PARAMS) next.delete(key)
+    if (moment) {
+      next.set('login', moment.login)
+      next.set('stream', moment.streamId)
+      next.set('offset', String(Math.max(0, Math.floor(moment.offsetSeconds))))
+      if (moment.publicMomentId) next.set('moment', moment.publicMomentId)
+    }
+    const query = next.toString()
+    return `${location.pathname}${query ? `?${query}` : ''}`
+  }, [location.pathname])
   const openLive = useCallback<OpenLive>((moment, from) => {
     liveOpener.current = from
-    navigate(`${location.pathname}?${latest.current.toString()}`, { state: { riverLive: moment.key, ...routeScrollState('keep') } })
-  }, [navigate, location.pathname])
+    navigate(riverHref(moment), { state: { riverLive: moment.key, ...routeScrollState('keep') } })
+  }, [navigate, riverHref])
   // Stepping moves the return too: closing goes back to the card of the moment now shown.
   const moveLive = (moment: DiscoveryMoment) => {
     liveOpener.current = null
-    navigate(here(), { replace: true, state: { riverLive: moment.key, ...routeScrollState('keep') } })
+    navigate(riverHref(moment), { replace: true, state: { riverLive: moment.key, ...routeScrollState('keep') } })
   }
   const closeLive = useCallback(() => navigate(-1), [navigate])
   // A link to one moment (?login=…&stream=…&offset=…: the Hub's Top moments, older links) opens its sheet over the river once
   // Live now has answered: the row's moment when it has it, else the moment the link names. It shows that one moment; closing
   // it leaves the river's own address, in place, since the link may have come from another page (5 Dec).
-  const linkSeed = useMemo(() => linkedMoment(params), [params])
+  // A Live now card's own link is its live sheet's while Live now holds the moment. Reloaded after it left, the link opens it.
+  const linkAsked = useMemo(() => linkedMoment(params), [params])
+  const [linkHeld, setLinkHeld] = useState<{ seed: string, moment: DiscoveryMoment } | null>(null)
+  const liveMoment = linkAsked && linkHeld?.seed === linkAsked.key ? null : liveFound
+  const [liveSeen, setLiveSeen] = useState<string | null>(null)
+  useEffect(() => { setLiveSeen(seen => liveMoment ? liveKey : liveKey ? seen : null) }, [liveKey, liveMoment])
+  const linkSeed = liveMoment || (liveKey && liveSeen === liveKey) ? null : linkAsked
   // The Hub's link rounds the offset down; the row keeps the measured one.
   const linkRow = linkSeed ? live.moments.find(moment => moment.login === linkSeed.login && moment.streamId === linkSeed.streamId
     && Math.floor(moment.offsetSeconds) === linkSeed.offsetSeconds) ?? null : null
   // The first moment the sheet shows stays while it is open: a refresh that drops the row, a retry while the Hub is down,
   // or a row arriving after the link's own moment never hides or swaps it (a swap would remount the body and drop focus).
   // The same row keeps its fresh numbers, and the sheet keeps the last of them once the row drops.
-  const [linkHeld, setLinkHeld] = useState<{ seed: string, moment: DiscoveryMoment } | null>(null)
   const held = linkHeld && linkSeed && linkHeld.seed === linkSeed.key ? linkHeld.moment : null
   const linkMoment = !linkSeed ? null : held ? (linkRow?.key === held.key ? linkRow : held)
     : linkRow ?? (live.hub.loading && !live.hub.data ? null : linkSeed)
@@ -1259,12 +1293,8 @@ export function MomentsRiver({ avatar, liveSheet }: { avatar: Avatar; liveSheet:
   const closeLink = useCallback(() => {
     // The link's row, when Live now holds it, is the card to go back to, even while the sheet holds the link's own moment.
     linkClosed.current = linkRow?.key ?? linkMoment?.key ?? null
-    const next = new URLSearchParams(latest.current)
-    for (const key of MOMENT_LINK_PARAMS) next.delete(key)
-    latest.current = next
-    const query = next.toString()
-    navigate(`${location.pathname}${query ? `?${query}` : ''}`, { replace: true, state: routeScrollState('keep') })
-  }, [navigate, location.pathname, linkRow?.key, linkMoment?.key])
+    navigate(riverHref(null), { replace: true, state: routeScrollState('keep') })
+  }, [navigate, riverHref, linkRow?.key, linkMoment?.key])
   // Closed, focus goes to that moment's Live now card when one shows, else to the page's main region.
   useEffect(() => {
     const key = linkClosed.current
@@ -1274,10 +1304,10 @@ export function MomentsRiver({ avatar, liveSheet }: { avatar: Avatar; liveSheet:
     ;(card ?? document.getElementById('analytics-main'))?.focus({ preventScroll: true })
   }, [linkSeed])
   // A moment that has left Live now's answer closes its sheet, in place.
-  const liveGone = Boolean(liveKey && !liveMoment && live.hub.data && !live.hub.loading)
+  const liveGone = Boolean(liveKey && !liveMoment && !linkSeed && live.hub.data && !live.hub.loading)
   useEffect(() => {
-    if (liveGone) navigate(`${location.pathname}?${latest.current.toString()}`, { replace: true, state: routeScrollState('keep') })
-  }, [liveGone, navigate, location.pathname])
+    if (liveGone) navigate(riverHref(null), { replace: true, state: routeScrollState('keep') })
+  }, [liveGone, navigate, riverHref])
   // Once the sheet closes, focus goes back to the card it came from.
   const liveShown = useRef<string | null>(null)
   useEffect(() => {
@@ -1317,15 +1347,13 @@ export function MomentsRiver({ avatar, liveSheet }: { avatar: Avatar; liveSheet:
   const swept = retention.archive?.sweptAt ?? null
   // The archive answered unavailable: switched off, or a read failed. Same rank as any other error, under "dates changed".
   const notOpen = !ready && !archiveChanged && retention.notOpen
-  const notice = retention.notDeployed ? <Notice title="The archive isn’t on this server yet." body="Live now still shows what’s on." />
-    : archiveChanged ? <Notice title="The archive’s dates changed." body="Check again to see which days are settled." retry={invalidateArchive} />
-    : notOpen ? <Notice title="The archive isn’t open." body="It may not be switched on yet. Older days show up here once it is." retry={retention.refresh} retryLabel="Check again" />
-    : !ready && retention.error ? <Notice title="The archive’s dates couldn’t be checked." body={retention.error} retry={retention.refresh} />
-      : !ready && retention.empty ? <Notice title={swept == null ? 'The archive hasn’t been built yet.' : 'No settled days yet.'}
-        body={`${swept == null ? 'Its first sweep hasn’t run. ' : ''}A day joins once it’s over and its streams have ended and settled. Live now shows what’s on.`}
-        retry={retention.refresh} retryLabel="Check again" />
-        : !ready && (retention.loading || !from) ? <><span data-mr-waiting="" hidden /><Notice title="Checking the archive…" body="Checking which days the archive holds." /></>
-          : !ready ? <Notice title="This server’s archive can’t list days yet." body="Live now and Latest still work." /> : null
+  const notice = retention.notDeployed ? <Notice title="Past days aren’t here yet." body={PAST_DAYS_ELSEWHERE} />
+    : archiveChanged ? <Notice title="The list of past days changed." body="Load it again to see them." retry={invalidateArchive} retryLabel="Load again" />
+    : notOpen ? <Notice title="Past days aren’t here right now." body={PAST_DAYS_ELSEWHERE} />
+    : !ready && retention.error ? <Notice title="Past days didn’t load." body={retention.error} retry={retention.refresh} />
+      : !ready && retention.empty ? <Notice title="Past days aren’t here yet." body={PAST_DAYS_ELSEWHERE} />
+        : !ready && (retention.loading || !from) ? <><span data-mr-waiting="" hidden /><Notice title="Looking for past days…" /></>
+          : !ready ? <Notice title="Past days aren’t here yet." body={PAST_DAYS_ELSEWHERE} /> : null
   // Behind or stale: how far the archive has settled, with no promise of when the next day lands (audit 8).
   const behind = ready && through < today
   const stale = ready && retention.archive?.freshness === 'stale'
@@ -1448,7 +1476,7 @@ export function MomentsRiver({ avatar, liveSheet }: { avatar: Avatar; liveSheet:
         filtered={Boolean(categoryId || creator)} phone={phone} onFound={foundPick} onRetryArchive={archiveChanged ? invalidateArchive : retention.refresh} onShowDay={showDay} onClose={closeMoment} /> : null}
     {liveMoment && !target ? <LiveDetail moment={liveMoment} list={live.shown} kind={live.kind} phone={phone} motion={motion} card={liveCards.current.get(liveMoment.key)}
       sheet={liveSheet} onMove={moveLive} onClose={closeLive} />
-      : linkMoment && !target && !liveKey ? <LiveDetail moment={linkMoment} list={linkList} kind={linkKind} phone={phone} motion={motion} card={liveCards.current.get(linkMoment.key)}
+      : linkMoment && !target ? <LiveDetail moment={linkMoment} list={linkList} kind={linkKind} phone={phone} motion={motion} card={liveCards.current.get(linkMoment.key)}
         sheet={liveSheet} onMove={LINK_STAYS} onClose={closeLink} /> : null}
   </div>
 }

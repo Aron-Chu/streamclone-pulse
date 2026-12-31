@@ -34,10 +34,10 @@ describe('the hub’s coverage words (W1, 11-02)', () => {
     expect(screen.queryByRole('link', { name: 'Other stream recap' })).toBeNull()
     expect(screen.queryByRole('navigation', { name: 'Reviewed channel stats' })).toBeNull()
   })
-  it('promises the channels we track, not any channel, in the line under the heading', () => {
+  it('never promises any channel in the line under the heading', () => {
     const { container } = hero()
     expect(container.querySelector('.hv5-hero-sub')!.textContent)
-      .toBe('Search tracked channels for messages per minute, top emotes and chat spikes.')
+      .toBe('See who’s busiest, which emotes are winning and when chat spiked.')
     expect(container.textContent).not.toMatch(/any Twitch channel/i)
   })
 
@@ -47,9 +47,9 @@ describe('the hub’s coverage words (W1, 11-02)', () => {
     expect(field.getAttribute('placeholder')).toBe('Streamers or games')
   })
 
-  it('the hero: what to search for, with no scope line under it (the notes below say what the Hub covers)', () => {
+  it('the hero: what the page answers, with no scope line under it (the notes below say what the Hub covers)', () => {
     const { container } = hero()
-    expect(container.querySelector('.hv5-hero-sub')!.textContent).toBe('Search tracked channels for messages per minute, top emotes and chat spikes.')
+    expect(container.querySelector('.hv5-hero-sub')!.textContent).toBe('See who’s busiest, which emotes are winning and when chat spiked.')
     expect(container.textContent).not.toMatch(/Coverage varies|we follow/i)
   })
 

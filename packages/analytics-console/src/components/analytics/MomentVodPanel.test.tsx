@@ -69,7 +69,7 @@ describe('MomentVodPanel', () => {
       <MomentVodPanel vodId={VOD} playAt={3039} playVerb="Play VOD from" frame={null} subject="moment" leadCaption={{ leadSeconds: 10, alignSeconds: -5 }} />,
     )
     const cap = container.querySelector('.mpl-cap span[title]')
-    expect(cap?.textContent).toBe("On the VOD's clock · , 10 s before the moment")
+    expect(cap?.textContent).toBe('Starts 10 seconds before the moment')
     expect(cap?.getAttribute('title')).toBe(
       'VOD time = stream time − 5 s (the VOD starts 5 s after the stream went live), then 10 s earlier so the moment plays in',
     )

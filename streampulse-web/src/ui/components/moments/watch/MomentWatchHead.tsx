@@ -105,7 +105,7 @@ export function MomentWatchHead({ stream, clip, clipsChecked, offsetSeconds, atS
   } else if (clip) {
     box = (
       <a className="nc-thumb" href={clip.url} target="_blank" rel="noopener noreferrer" aria-label={`${clip.title} (opens on Twitch)`}>
-        {clipThumb ? <img src={clipThumb} alt="" loading="eager" decoding="async" referrerPolicy="no-referrer" onError={() => setFailedThumbUrl(clip.thumbnailUrl ?? null)} /> : null}
+        {clipThumb ? <img loading="eager" src={clipThumb} alt="" decoding="async" referrerPolicy="no-referrer" onError={() => setFailedThumbUrl(clip.thumbnailUrl ?? null)} /> : null}
         <span className="nc-thumb-badge nc-thumb-length">{formatClock(clip.durationSeconds)}</span>
       </a>
     )
@@ -131,7 +131,7 @@ export function MomentWatchHead({ stream, clip, clipsChecked, offsetSeconds, atS
     const line = clipsChecked ? 'No clip of this one yet.' : noPicture ? NO_PICTURE_LINE : null
     const inner = (
       <>
-        {activeArtwork ? <img src={activeArtwork.url} alt="" loading="eager" decoding="async" referrerPolicy="no-referrer" onError={() => { setFailedThumbUrl(activeArtwork.url); picture?.onImageError(activeArtwork.url) }} /> : null}
+        {activeArtwork ? <img loading="eager" src={activeArtwork.url} alt="" decoding="async" referrerPolicy="no-referrer" onError={() => { setFailedThumbUrl(activeArtwork.url); picture?.onImageError(activeArtwork.url) }} /> : null}
         <span className="nc-thumb-gone">
           <span className="mw-gone-text">
             {line ? <strong>{line}</strong> : null}

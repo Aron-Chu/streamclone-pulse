@@ -32,13 +32,13 @@ function barBottom(): number {
 
 /**
  * `animated`: the hub's animated top emotes (animatedFlags), so the conveyor asks 7TV for their stills.
- * `foot`: beside the scope line, under the hero's rule (Show my Twitch follows, 11-01). `games` and `emotes`: what the search offers besides channels (3A).
+ * `games` and `emotes`: what the search offers besides channels (3A).
  * `waiting`: the hub's first answer is still on its way, so the Try row keeps its room and nothing below moves when it lands.
  * `spikes` and `shares`: the conveyor's colour and its card (the Mix, 11-22); a click on an emote opens it in Top emotes, locked.
- * `platformSwitch`: the All / Twitch / Kick switch, only while the hub has Kick rows; it sits at the scope line's end
- * (board pick 2C, 8 Dec). The scope line names no count and no "live" (master, 15 Dec), so it needs no stale time (call 4A).
+ * Search comes first, with the extension as one slim bar under it (Hub parts, 30 Dec). The All / Twitch / Kick switch and
+ * Show my Twitch follows sit in Busiest now's header.
  */
-export function HubV5Hero({ live, platformSwitch, points = NO_POINTS, animated, foot, games, emotes, list, waiting = false, spikes, shares }: { live: readonly HubLiveChannel[]; platformSwitch?: ReactNode; points?: readonly HubActivityPoint[]; animated?: ReadonlySet<string>; foot?: ReactNode; games?: readonly HubSearchGame[]; emotes?: readonly HubSearchEmote[]; list?: SearchListState; waiting?: boolean; spikes?: ReadonlyMap<string, ConveyorSpike>; shares?: ConveyorShares | null }) {
+export function HubV5Hero({ live, platformSwitch, points = NO_POINTS, animated, games, emotes, list, waiting = false, spikes, shares }: { live: readonly HubLiveChannel[]; platformSwitch?: ReactNode; points?: readonly HubActivityPoint[]; animated?: ReadonlySet<string>; games?: readonly HubSearchGame[]; emotes?: readonly HubSearchEmote[]; list?: SearchListState; waiting?: boolean; spikes?: ReadonlyMap<string, ConveyorSpike>; shares?: ConveyorShares | null }) {
   const store = useHubV5SearchStore()
   const openEmote = useCallback((name: string) => store.actions.emote?.(name), [store])
   const mastRef = useRef<HTMLElement>(null)
@@ -108,17 +108,15 @@ export function HubV5Hero({ live, platformSwitch, points = NO_POINTS, animated, 
   const tryChannels = useMemo(() => channelsByViewers(live).slice(0, 5), [live])
 
   return (
-    <header className="hv5-mast" ref={mastRef}>
+    <header className="hv5-mast hp-mast" ref={mastRef}>
       <HubV5Conveyor points={points} refs={conveyorRefs} animated={animated} spikes={spikes} shares={shares} onOpen={openEmote} />
       <HubV5CameFrom onDismiss={() => titleRef.current?.focus()} />
       {/* tabIndex -1: where focus lands when the came-from note above is closed */}
-      <h1 className="hv5-hero-h" ref={titleRef} tabIndex={-1}>Live Twitch chat stats</h1>
-      <p className="hv5-hero-sub">Search tracked channels for messages per minute, top emotes and chat spikes.</p>
+      <h1 className="hv5-hero-h" ref={titleRef} tabIndex={-1}>Live chat stats for Twitch and Kick</h1>
+      <p className="hv5-hero-sub">See who’s busiest, which emotes are winning and when chat spiked.</p>
       <div className="hv5-hero-field" ref={fieldRef}>
         <HubV5SearchBox live={live} variant="hero" games={games} emotes={emotes} list={list} platform={platformSwitch ? 'Twitch' : undefined} />
       </div>
-      {/* What you get, under the search, which stays first (Aron's C1 pick, 10-21; the scene is direction A of the 11-01 board). */}
-      <HubV5Promo ref={getRef} />
       {tryChannels.length ? (
         <p className="hv5-hero-try" ref={tryRef}>
           <span className="hv5-hero-tl">Try</span>
@@ -139,18 +137,10 @@ export function HubV5Hero({ live, platformSwitch, points = NO_POINTS, animated, 
         // Keeps the chips' room while the first answer loads (hub-v5.css), so they land without a shift.
         <p className="hv5-hero-try" ref={tryRef} data-wait="" aria-hidden="true" />
       ) : null}
-      <div className="hv5-hero-foot" ref={footRef}>
-        {platformSwitch ? (
-          <div className="hv5-scope-row">
-            {platformSwitch}
-          </div>
-        ) : null}
-        <nav className="hv5-guide-links" aria-label="Twitch guides">
-          <Link to="/guides/find-twitch-moments">Find VOD highlights</Link>
-          <Link to="/guides/twitch-vod-timestamps">Create a timestamp link</Link>
-        </nav>
-        {foot}
-      </div>
+      {/* What you get, under the search and its channels to try, which stay first (Aron's C1 pick, 10-21; the scene is direction A of the 11-01 board). */}
+      <HubV5Promo ref={getRef} />
+      {/* where the emote conveyor ends */}
+      <div className="hp-foot" ref={footRef} />
     </header>
   )
 }

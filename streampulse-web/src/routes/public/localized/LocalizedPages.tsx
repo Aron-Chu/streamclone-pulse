@@ -7,12 +7,12 @@ import '../growth-guides.css'
 import './localized.css'
 import '../../../lib/localizedPageMetadata'
 import { buttonClass } from '../../../ui/primitives'
-import { usePublicHubData } from '../../../hooks/usePublicHubData'
 import { HeroBackdrop } from '../../../ui/components/landing/HeroBackdrop'
+import { useStillOnLeave } from '../../../ui/components/landing/useStillOnLeave'
 import { EmoteTicker } from '../../../ui/components/landing/EmoteTicker'
 import { buildEmoteTicker, buildMoverTicker } from '../../../ui/components/landing/landingData'
 import { LandingScrollCue } from '../../../ui/components/landing/LandingScrollCue'
-import { DeferredDemo, useHeroButtonsInView, useLiveNowShown } from '../../../ui/components/landing/landingShared'
+import { DeferredDemo, useHeroButtonsInView, useHomeHub, useLiveNowShown } from '../../../ui/components/landing/landingShared'
 import { DesktopInstallLinks, InstallCta } from '../../../ui/components/InstallCta'
 import { PublicLayout } from '../../../ui/components/PublicLayout'
 import { SiteHeader, SiteHeaderStepBack } from '../../../ui/components/SiteHeader'
@@ -74,8 +74,8 @@ function TryChannels({ live, content }: { live: readonly HubLiveChannel[]; conte
 
 export function LocalizedLanding({ content }: { content: LocalizedSiteContent }) {
   const { landing, locale } = content
-  // One bounded snapshot for the backdrop, tickers and channels to try, as on the English home page.
-  const { data, loadSource, hubEndpointOk, error, dataAsOf } = usePublicHubData({ pollMs: 0, activityWindow: '30m', projection: 'tickers' })
+  // The backdrop, tickers and channels to try, as on the English home page.
+  const { data, loadSource, hubEndpointOk, error, dataAsOf } = useHomeHub()
   const emoteItems = useMemo(() => buildEmoteTicker(data), [data])
   const moverItems = useMemo(() => buildMoverTicker(data), [data])
   // Only a Hub answer read just now names who is live, and only for ten minutes, as on the English page.
@@ -83,9 +83,11 @@ export function LocalizedLanding({ content }: { content: LocalizedSiteContent })
   const live = useLiveNowShown(hubFresh, data, dataAsOf) ? data?.liveChannels ?? NO_LIVE : NO_LIVE
   const mainRef = useRef<HTMLElement | null>(null)
   const heroButtons = useHeroButtonsInView(mainRef)
+  const pageRef = useRef<HTMLDivElement>(null)
+  useStillOnLeave(pageRef)
   return (
     <SiteChromeContext.Provider value={content.chrome}>
-      <div className="sp-landing">
+      <div className="sp-landing" ref={pageRef}>
         <HeroBackdrop data={data} pausedLabel={landing.pausedNote} />
         <SiteHeader
           mainId="landing-main"

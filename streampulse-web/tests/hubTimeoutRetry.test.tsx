@@ -27,7 +27,8 @@ vi.mock('../src/lib/publicHub', async () => {
   }
 })
 
-import { HUB_RECENT_VIEW_HEAD_START_MS, HUB_TIMEOUT_MESSAGE, usePublicHubData } from '../src/hooks/usePublicHubData'
+import { HUB_RECENT_VIEW_HEAD_START_MS, usePublicHubData } from '../src/hooks/usePublicHubData'
+import { HUB_TIMEOUT_MESSAGE } from '../src/lib/hubReadWords'
 
 const timeout = { kind: 'timeout', message: 'Request deadline exceeded', status: 0 }
 const rateLimited = { kind: 'rate_limited', message: 'Too many requests', status: 429, retryAfterMs: 120_000 }
@@ -709,7 +710,11 @@ describe('HubDataHealthBanner retry', () => {
     expect(screen.getByText('Live data is unavailable right now.')).toBeTruthy()
     expect(screen.queryByText(/last loaded snapshot/)).toBeNull()
     rerender(<HubDataHealthBanner loadSource="cache" hubEndpointOk={false} activitySummary={activity} liveRosterCount={0} error={HUB_TIMEOUT_MESSAGE} onRetry={vi.fn()} />)
-    expect(screen.getByText('Could not refresh hub data. Showing the last loaded snapshot if available.')).toBeTruthy()
+    expect(screen.getByText('Could not refresh hub data. Showing the last loaded snapshot.')).toBeTruthy()
+    // a server's own words are not for a visitor
+    rerender(<HubDataHealthBanner loadSource="stats-fallback" hubEndpointOk={false} activitySummary={activity} liveRosterCount={0} error="HTTP 503" onRetry={vi.fn()} />)
+    expect(screen.getByText('Live data is unavailable right now.')).toBeTruthy()
+    expect(screen.queryByText(/HTTP 503|snapshot|more/)).toBeNull()
   })
 
   it('offers Try again on the stats-fallback row', () => {

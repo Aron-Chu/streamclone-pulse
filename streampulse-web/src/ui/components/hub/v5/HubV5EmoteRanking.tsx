@@ -56,7 +56,7 @@ function Picture({ emote, size }: { emote: RankedEmote; size: number }) {
   return (
     <span className="hv5-rk-pic" data-field={emote.provider} style={{ width: size, height: size }} aria-hidden="true">
       {src && !failed
-        ? <img src={src} alt="" width={size} height={size} loading="lazy" decoding="async" onError={() => setFailed(true)} />
+        ? <img loading="lazy" src={src} alt="" width={size} height={size} decoding="async" onError={() => setFailed(true)} />
         : emoteInitials(emote.code)}
     </span>
   )

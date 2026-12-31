@@ -26,11 +26,13 @@ export function siteNavItems(emotesPage: boolean): readonly SiteNavItem[] {
 export const SITE_NAV_ITEMS: readonly SiteNavItem[] = siteNavItems(emotesPageEnabled())
 
 /**
- * Site information: the footer's second row, and the phone Menu's second group. Recaps leads it (Aron
+ * Site information: spread over the footer's groups (SiteFooter), and the phone Menu's second group. Recaps leads it (Aron
  * 2026-12-05, board stream-moment-cards ★ R1): reachable from every page without a fourth header link.
  */
 export const SITE_FOOTER_ITEMS: readonly SiteNavItem[] = [
   { label: 'Recaps', to: '/recaps' },
+  { label: 'Guides', to: '/guides' },
+  { label: 'Developers', to: '/docs' },
   { label: 'Status', to: '/status' },
   { label: 'Changelog', to: '/changelog' },
   { label: 'Privacy', to: PRIVACY_PATH },

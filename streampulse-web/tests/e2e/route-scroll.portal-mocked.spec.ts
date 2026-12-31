@@ -112,37 +112,37 @@ test.describe('in-app navigation scroll', () => {
     expect(await topOf(page, '#install')).toBeGreaterThanOrEqual(90)
   })
 
-  test('Back to /help#api leaves the Developer reference the reader closed closed', async ({ page }) => {
-    await page.goto('/help#api')
-    const details = page.locator('details:has(#api)')
+  test('Back to /help#coverage leaves the answer the reader closed closed', async ({ page }) => {
+    await page.goto('/help#coverage')
+    const details = page.locator('details#coverage, details:has(#coverage)').first()
     await expect(details).toHaveAttribute('open', '')
     await details.locator('summary').click()
     await expect(details).not.toHaveAttribute('open', '')
     await scrollToBottom(page)
     await page.getByRole('navigation', { name: 'Footer' }).getByRole('link', { name: 'Privacy', exact: true }).click()
     await expect(page).toHaveURL(/\/privacy$/)
-    // The reader is on Privacy: Help is gone, so Back renders it afresh with the reference closed.
+    // The reader is on Privacy: Help is gone, so Back renders it afresh with the answer closed.
     await expect(page.getByTestId('help-page')).toHaveCount(0)
 
     await page.goBack()
-    await expect(page).toHaveURL(/\/help#api$/)
+    await expect(page).toHaveURL(/\/help#coverage$/)
     await expect(page.getByTestId('help-page')).toBeVisible()
     await page.waitForTimeout(1_200)
     await expect(details).not.toHaveAttribute('open', '')
   })
 
-  // Old /docs links open a section of Help. Production answers /docs/api with an edge 301
-  // straight to /help#api; without the edge (this preview, or a /docs#api link) the app moves it there.
-  for (const path of ['/docs/api', '/docs#api']) {
-    test(`the in-app ${path} redirect opens the collapsed #api section on Help`, async ({ page }) => {
-      await page.goto(path)
-      await expect(page).toHaveURL(/\/help#api$/)
-      await expect(page.locator('details:has(#api)')).toHaveAttribute('open', '')
-      await expect(page.locator('#api')).toBeInViewport()
-      // The card's title lands below the 56px sticky header, not under it (audit PUBLIC-08).
-      await expect.poll(() => topOf(page, 'details:has(#api) > summary')).toBeGreaterThanOrEqual(56)
-    })
-  }
+  test('an old /docs#api link opens the API reference at its top', async ({ page }) => {
+    await page.goto('/docs#api')
+    await expect(page).toHaveURL(/\/docs\/api$/)
+    await expect(page.getByRole('heading', { level: 1, name: 'API reference' })).toBeInViewport()
+  })
+
+  test('a link to one part of the API reference lands below the header', async ({ page }) => {
+    await page.goto('/docs/api#limits')
+    await expect(page.locator('#limits')).toBeInViewport()
+    // Below the 56px sticky header, not under it (audit PUBLIC-08).
+    await expect.poll(() => topOf(page, '#limits')).toBeGreaterThanOrEqual(56)
+  })
 
   test('an old /support#billing-email link lands on that section of Help', async ({ page }) => {
     await page.goto('/support#billing-email')
@@ -166,8 +166,8 @@ test.describe('in-app navigation scroll', () => {
     expect(await topOf(page, '#fix')).toBeGreaterThanOrEqual(90)
   })
 
-  test('an old /docs link opens Help at Install', async ({ page }) => {
-    await page.goto('/docs')
+  test('an old /docs#extension link opens Help at Install', async ({ page }) => {
+    await page.goto('/docs#extension')
     await expect(page).toHaveURL(/\/help#install$/)
     await expect(page.getByTestId('help-page')).toBeVisible()
   })

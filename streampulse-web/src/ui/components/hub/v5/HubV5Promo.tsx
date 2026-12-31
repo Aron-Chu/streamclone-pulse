@@ -11,8 +11,8 @@
  * the title, that it is a free desktop extension, and "See how it works", which opens the panel and the line under it
  * in place and plays it once.
  *
- * Desktop and tablet show the original card again (O1, 11-16; it was C1 10-21 + P2 10-22): the panel's three pictures
- * crossfading beside the title, the line and the button. The stage is the phone card's only.
+ * Desktop and tablet show one slim bar (Hub parts, 30 Dec): a still of the panel, the title, the line and the button.
+ * The stage is the phone card's only.
  *
  * The same synthetic replay and panel as the home page. Never load a real chat or recorded viewer data.
  */
@@ -24,9 +24,6 @@ import jumpResult from '../../../../demo/pictures/beside-vod-jumped.webp'
 import sceneCard from '../../../../demo/pictures/panel-scene-card-2x.webp'
 import sceneChart from '../../../../demo/pictures/panel-scene-chart-2x.webp'
 import sceneMoments from '../../../../demo/pictures/panel-scene-moments-2x.webp'
-import panelChart from '../../../../demo/pictures/panel-chart-2x.webp'
-import panelCard from '../../../../demo/pictures/panel-moment-card-2x.webp'
-import panelMoments from '../../../../demo/pictures/panel-top-moments-2x.webp'
 import lolWave from '../../../../demo/pictures/emotes/lolWave.svg'
 import pulseHype from '../../../../demo/pictures/emotes/pulseHype.svg'
 import wowPop from '../../../../demo/pictures/emotes/wowPop.svg'
@@ -68,63 +65,12 @@ const JUMP = { x: 65.5, y: 357 }
 /** The pictured player's clock, h:mm:ss through pulse-core (K1, 11-13). */
 const clock = (s: number) => formatMomentOffset(s)
 
-/** The original card's pictures (P2, 10-22): whole panel pieces (1A, 12-14) cut from the 0.3.4 scene captures, Top moments
- * first, as reduced motion keeps it. */
-const PANEL_FRAMES = [panelMoments, panelChart, panelCard] as const
-const PANEL_FRAME_MS = 4000
-
-/** Desktop and tablet (O1, 11-16): the panel's three states crossfading every 4 s; hover holds the one on show. Phones
- * render none of it, so their card loads no picture and runs no timer. */
-function PanelFrames() {
-  const wide = useMatchMedia('(min-width: 720px)')
-  const reduce = useMatchMedia('(prefers-reduced-motion: reduce)')
-  const [at, setAt] = useState(0)
-  const [held, setHeld] = useState(false)
-  const frames = useRef<HTMLDivElement>(null)
-  const advances = useRef(0)
-  useEffect(() => {
-    const panel = frames.current
-    const card = panel?.parentElement
-    if (!panel || !card || !wide || reduce || held || typeof IntersectionObserver === 'undefined') return
-    let seen = false
-    let timer = 0
-    const sync = () => {
-      window.clearInterval(timer)
-      if (!seen || document.hidden || card.contains(document.activeElement) || advances.current >= MAX_LOOPS * PANEL_FRAMES.length) return
-      timer = window.setInterval(() => {
-        advances.current += 1
-        setAt(advances.current % PANEL_FRAMES.length)
-        if (advances.current >= MAX_LOOPS * PANEL_FRAMES.length) window.clearInterval(timer)
-      }, PANEL_FRAME_MS)
-    }
-    const io = new IntersectionObserver(([entry]) => {
-      seen = Boolean(entry?.isIntersecting)
-      sync()
-    })
-    io.observe(panel)
-    document.addEventListener('visibilitychange', sync)
-    card.addEventListener('focusin', sync)
-    card.addEventListener('focusout', sync)
-    return () => {
-      window.clearInterval(timer)
-      io.disconnect()
-      document.removeEventListener('visibilitychange', sync)
-      card.removeEventListener('focusin', sync)
-      card.removeEventListener('focusout', sync)
-    }
-  }, [wide, reduce, held])
-  if (!wide) return null
-  const on = reduce ? 0 : at
+/** Desktop and tablet: one still of the panel. Phones render none of it, so their card loads no picture. */
+function PanelStill() {
+  if (!useMatchMedia('(min-width: 720px)')) return null
   return (
-    <div ref={frames} className="hv5-pr-frames" aria-hidden="true" onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)}>
-      {PANEL_FRAMES.map((src, i) => (
-        <img key={src} src={src} alt="" width={338} height={188} decoding="async" className={i === on ? 'on' : undefined} />
-      ))}
-      {reduce ? null : (
-        <span className="hv5-pr-frame-dots">
-          {PANEL_FRAMES.map((src, i) => <i key={src} className={i === on ? 'on' : undefined} />)}
-        </span>
-      )}
+    <div className="hv5-pr-frames" aria-hidden="true">
+      <img {...{ fetchpriority: 'low' }} src={sceneCard} alt="" width={PANEL_W} height={529} decoding="async" />
     </div>
   )
 }
@@ -343,11 +289,11 @@ export const HubV5Promo = forwardRef<HTMLDivElement>(function HubV5Promo(_props,
 
   return (
     <div className="hv5-promo" ref={ref} data-open={open ? '' : undefined}>
-      <PanelFrames />
+      <PanelStill />
       <div className="hv5-pr-stage" id={stageId} ref={stageRef} data-beat={LAST} aria-hidden="true">
         <div className="hv5-pr-player">
-          <img className="hv5-pr-scene" src={catOpener} alt="" width={320} height={180} loading="lazy" decoding="async" />
-          <img className="hv5-pr-scene hv5-pr-cave" src={catSetup} alt="" width={320} height={180} loading="lazy" decoding="async" />
+          <img className="hv5-pr-scene" loading="lazy" src={catOpener} alt="" width={320} height={180} decoding="async" />
+          <img className="hv5-pr-scene hv5-pr-cave" loading="lazy" src={catSetup} alt="" width={320} height={180} decoding="async" />
           <div className="hv5-pr-ptop"><span className="hv5-pr-ch">sample_streamer</span><span className="hv5-pr-rp">REPLAY</span></div>
           <div className="hv5-pr-toast">▶ Jumped to 1:36:55</div>
           <div className="hv5-pr-pbot">
@@ -366,11 +312,11 @@ export const HubV5Promo = forwardRef<HTMLDivElement>(function HubV5Promo(_props,
           </div>
           <div className="hv5-pr-vp">
             <div className="hv5-pr-ly hv5-pr-chat"><div className="hv5-pr-lines" /></div>
-            <div className="hv5-pr-ly hv5-pr-chart"><img src={sceneChart} alt="" width={338} height={312} loading="lazy" decoding="async" /><span className="hv5-pr-hl" /></div>
-            <div className="hv5-pr-ly hv5-pr-mom"><img src={sceneMoments} alt="" width={338} height={289} loading="lazy" decoding="async" /></div>
+            <div className="hv5-pr-ly hv5-pr-chart"><img loading="lazy" src={sceneChart} alt="" width={338} height={312} decoding="async" /><span className="hv5-pr-hl" /></div>
+            <div className="hv5-pr-ly hv5-pr-mom"><img loading="lazy" src={sceneMoments} alt="" width={338} height={289} decoding="async" /></div>
             <div className="hv5-pr-ly hv5-pr-card">
-              <img src={sceneCard} alt="" width={338} height={529} loading="lazy" decoding="async" />
-              <img className="hv5-pr-result" src={jumpResult} alt="" width={340} height={24} loading="lazy" decoding="async" />
+              <img loading="lazy" src={sceneCard} alt="" width={338} height={529} decoding="async" />
+              <img className="hv5-pr-result" loading="lazy" src={jumpResult} alt="" width={340} height={24} decoding="async" />
             </div>
           </div>
         </div>

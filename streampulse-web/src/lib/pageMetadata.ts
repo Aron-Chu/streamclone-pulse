@@ -53,8 +53,7 @@ function channelTitle(pathname: string): string | null {
   try {
     const rawLogin = decodeURIComponent(match[1])
     if (!isChannelRouteLogin(rawLogin)) return null
-    const login = rawLogin.replace(/_/g, ' ').trim()
-    return login ? `${login} Analytics — StreamPulse` : null
+    return `${rawLogin} Analytics — StreamPulse`
   } catch {
     return null
   }
@@ -82,9 +81,8 @@ export function sessionPageTitle(pathname: string, startedAt: string | null | un
   try {
     const rawLogin = decodeURIComponent(match[1])
     if (!isChannelRouteLogin(rawLogin)) return null
-    const login = rawLogin.replace(/_/g, ' ').trim()
     const day = new Date(startMs).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone })
-    return login ? `${login}, ${day} stream — StreamPulse` : null
+    return `${rawLogin}, ${day} stream — StreamPulse`
   } catch {
     return null
   }
@@ -163,10 +161,8 @@ function resolveBasePageMetadata(pathname: string): PageMetadata {
       }
     // The old help pages open a section of Help and point search to it.
     case '/help':
-    case '/docs':
     case '/docs/getting-started':
     case '/docs/coverage':
-    case '/docs/api':
     case '/support':
     case '/feedback':
       return {

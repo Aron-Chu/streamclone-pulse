@@ -1,4 +1,4 @@
-import { render, screen, cleanup } from '@testing-library/react'
+import { render, screen, cleanup, waitFor } from '@testing-library/react'
 import { MemoryRouter, useNavigate } from 'react-router-dom'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -35,8 +35,9 @@ describe('Moment page address with the flag on', () => {
   it('starts the stream and recap reads as the route mounts, beside the page code, once', async () => {
     render(<MemoryRouter initialEntries={['/analytics/moments/9000001/20261114T2031Z']}><AppRoutes /></MemoryRouter>)
     await screen.findByRole('main', { name: 'Moment page' })
-    expect(reads.filter(path => path.includes('/analytics/streams/')).sort())
-      .toEqual(['/v1/portal/analytics/streams/9000001', '/v1/portal/analytics/streams/9000001/recap'])
+    // The warm-up code loads beside the page's own, so its reads can land just after the page shows.
+    await waitFor(() => expect(reads.filter(path => path.includes('/analytics/streams/')).sort())
+      .toEqual(['/v1/portal/analytics/streams/9000001', '/v1/portal/analytics/streams/9000001/recap']))
   })
 
   it('warms once per address: a re-render asks nothing again, the next Moment warms its own', async () => {
@@ -48,7 +49,7 @@ describe('Moment page address with the flag on', () => {
     const { rerender } = render(tree())
     await screen.findByRole('main', { name: 'Moment page' })
     const streamReads = () => reads.filter(path => path.includes('/analytics/streams/')).sort()
-    expect(streamReads()).toEqual(['/v1/portal/analytics/streams/9000001', '/v1/portal/analytics/streams/9000001/recap'])
+    await waitFor(() => expect(streamReads()).toEqual(['/v1/portal/analytics/streams/9000001', '/v1/portal/analytics/streams/9000001/recap']))
     // Forget what the reads hold, so only another warm from the route could ask again.
     resetMomentReads()
     rerender(tree())

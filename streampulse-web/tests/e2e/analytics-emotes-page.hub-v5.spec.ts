@@ -254,7 +254,7 @@ test.describe('without the Emotes page', () => {
     await installHubUxMock(page)
     await page.goto('/analytics/emotes')
     await expect(page).toHaveURL(/\/analytics$/)
-    await expect(page.getByRole('heading', { level: 1, name: 'Live Twitch chat stats' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Live chat stats for Twitch and Kick' })).toBeVisible()
     await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link')).toHaveText(['Hub', 'Moments', 'Help'])
   })
 })

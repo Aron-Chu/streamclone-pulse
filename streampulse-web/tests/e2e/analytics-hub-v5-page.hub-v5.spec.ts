@@ -44,7 +44,7 @@ for (const [label, featuredSession] of [['with', READY_FEATURED_SESSION], ['with
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.setViewportSize({ width: 390, height: 844 })
     await openV5Hub(page, { featuredSession })
-    await expect(page.getByRole('heading', { level: 1, name: 'Live Twitch chat stats' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Live chat stats for Twitch and Kick' })).toBeVisible()
     await expect(page.locator('.hv5-most, #big-moments')).toHaveCount(0)
     await expect(page.getByRole('heading', { name: 'Featured stream' })).toHaveCount(0)
     const order = ['.hv5-mast', '#busiest', '.hv5-emr', '#activity', '#top-moments', '#latest', '#emotes', '#games', '#channels', '#measured']
@@ -104,7 +104,7 @@ test('Busiest now names the featured stream with its live game, as its first row
   // the live row's name and game, never the stored record's (XQC, Grand Theft Auto V)
   const first = page.locator('#busiest li[data-rank="1"]')
   await expect(first).toHaveAttribute('data-login', 'xqc')
-  await expect(first.locator('.hv5-bzt-cat')).toHaveText('Just Chatting')
+  await expect(first.locator('.hp-gm')).toHaveText('Just Chatting')
   await expect(page.locator('#busiest')).not.toContainText('Grand Theft Auto V')
   await noSideScroll(page)
 })
@@ -304,7 +304,7 @@ test('Busiest now ranks by chat, pages with the buttons and moves focus with the
   // 13 channels have a full window; Busiest shows the top 12 by chat/min.
   await expect(tiles).toHaveCount(12)
   await expect(tiles.first()).toHaveAttribute('data-login', 'xqc')
-  await expect(tiles.first().locator('.hv5-bzt-fig')).toContainText('400')
+  await expect(tiles.first().locator('.hp-n')).toContainText('400')
   const track = busiest.locator('.hv5-bzc-track')
   const prev = busiest.getByRole('button', { name: 'Previous channels' })
   const next = busiest.getByRole('button', { name: 'Next channels' })
@@ -477,7 +477,7 @@ async function openHubKeepingBuckets(page: Page, keep: (index: number) => boolea
   await page.setViewportSize({ width: 1440, height: 900 })
   await installHubUxMock(page, { keepActivityBucket: keep, snapshotAgeSeconds: 900 })
   await page.goto('/analytics')
-  await expect(page.locator('.figma-global-activity__hub-chart h2')).toHaveText('Activity · last 24 h')
+  await expect(page.locator('.figma-global-activity__hub-chart h2')).toHaveAccessibleName('Activity · last 24 h')
   await expect(page.getByTestId('hub-data-age')).toHaveText('Updated 15m ago')
 }
 

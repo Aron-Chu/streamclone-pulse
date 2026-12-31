@@ -18,7 +18,7 @@ export interface RiverRead {
 export type RiverReadKind = 'month' | 'day'
 
 export const riverScopeKey = (scope: RankedScope) => JSON.stringify([scope.from, scope.to, scope.sort ?? '', scope.categoryId ?? '', scope.creator, scope.limit ?? 0])
-const failure = (error: unknown) => isApiError(error) && error.status === 404 ? 'The archive isn’t on this server yet.'
+const failure = (error: unknown) => isApiError(error) && error.status === 404 ? 'Past days aren’t here yet.'
   : error === UNCHECKED ? 'These moments didn’t match the archive’s checked dates, so they’re hidden. Try again.' : 'Couldn’t load these moments.'
 const UNCHECKED = new Error('unchecked')
 

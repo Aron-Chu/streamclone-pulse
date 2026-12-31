@@ -274,8 +274,5 @@ export function wireAria(row: WireRow, nowMs: number): string {
 export const wireBigAria = (row: WireRow, nowMs: number) =>
   `Big moment: ${row.name}, ${formatLiftRatio(row.x)} times its usual ${row.kind}, ${wireWhen(row.at, nowMs)}. Shows it on the graph.`
 
-/** The rule under the head, in the wire's own threshold. A pick is judged on chat, a moment on chat or emotes. */
-export const WIRE_RULE = `Channels getting at least ${WIRE_LIST_MIN}× their usual chat or emotes.`
-
 /** The count-up's value at q (0 to 1): 1× to x, easing out. */
 export const wireCountAt = (x: number, q: number) => 1 + (x - 1) * (1 - (1 - Math.max(0, Math.min(1, q))) ** 3)

@@ -3,6 +3,7 @@ import { AlertTriangle, ChevronDown, ChevronRight, Info, RefreshCw } from 'lucid
 import type { PublicHubLoadSource } from '../../../lib/publicHub'
 import { backendSourceCaption, resolveBackendSource } from '../../../lib/backendSource'
 import type { ActivitySummary } from '../../../lib/hubActivitySummary'
+import { HUB_TIMEOUT_MESSAGE } from '../../../lib/hubReadWords'
 import './hub-public-audit.css'
 
 export interface HubDataHealthBannerProps {
@@ -82,22 +83,22 @@ export function HubDataHealthBanner({
   if (error && !slowPending) {
     messages.push({
       tone: 'warn',
-      text: loadSource == null
+      text: loadSource == null || loadSource === 'stats-fallback'
         ? 'Live data is unavailable right now.'
-        : 'Could not refresh hub data. Showing the last loaded snapshot if available.',
-      // The read's own fallback words only repeat the line above.
-      detail: error === 'Public hub unavailable' ? undefined : error,
+        : 'Could not refresh hub data. Showing the last loaded snapshot.',
+      // Only a slow answer adds something for a visitor; a server's own words ("HTTP 503") don't.
+      detail: error === HUB_TIMEOUT_MESSAGE ? error : undefined,
     })
   }
 
-  if (!slowPending && loadSource === 'stats-fallback') {
+  if (!slowPending && loadSource === 'stats-fallback' && !error) {
     // The hub page draws no aggregate stats, so this row never claims to show them. Top today
     // reads its own feed and can still load, so the row names only what the hub read feeds.
     messages.push({
       tone: 'warn',
       text: 'Hub temporarily unavailable — live channels and activity could not load.',
     })
-  } else if (!slowPending && !loading && hubEndpointOk && !chartSaysGaps && activitySummary.pointCount < 2) {
+  } else if (!slowPending && !loading && loadSource !== 'stats-fallback' && hubEndpointOk && !chartSaysGaps && activitySummary.pointCount < 2) {
     messages.push({
       tone: 'info',
       text: 'Hub connected but no activity yet — the chart fills as tracked channels send chat and emotes.',

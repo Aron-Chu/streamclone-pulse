@@ -118,17 +118,10 @@ describe('Busiest now while it waits (F2, 11-19)', () => {
     expect(css).toMatch(/\.hub-v5 \.hv5-bzc-track \{[^}]*padding: 4px;[^}]*grid-auto-columns: calc\(\(100% - \(var\(--per\) - 1\) \* var\(--gap\)\) \/ var\(--per\)\);/)
   })
 
-  it('on a narrow tile, keeps the caption as tall as it is with the small face while the picture is checked', () => {
-    // the narrow tile's caption: 7 px over, the 15 px name, 2 px under; the small face stacks over the name
-    expect(tile).toMatch(/\.hv5-bzt-cap \{\s*padding: 7px 6px 2px;/)
-    expect(tile).toContain('.hv5-bzt-nm { font-size: 12px; line-height: 15px; }')
-    expect(tile).toContain('.hv5-bzt-cap.hf-wait { min-height: calc(var(--hv5-face, 20px) + 24px); align-content: end; }')
-    expect(7 + 15 + 2).toBe(24)
-    // the face is 20 px, 16 px in a strip under 560 px, and the reserve follows it
-    expect(css).toMatch(/\n\.hv5-bzv-av \{[^}]*width: 20px;\s*height: 20px;/)
-    expect(strip559).toContain('.hv5-bzv-av { width: 16px; height: 16px; }')
-    expect(strip559).toContain('.hv5-bzt-cap { padding: 16px 6px 5px; --hv5-face: 16px; }')
-    // only the narrow tile reserves it: a wider caption already holds the face beside the name and category
-    expect(css.split('.hv5-bzt-cap.hf-wait')).toHaveLength(2)
+  it('the cards’ placeholder and held box are as tall as a card: the picture, then the caption’s three lines (Hub parts, 30 Dec)', () => {
+    const parts = readFileSync(resolve(process.cwd(), 'src/ui/components/hub/v5/hub-parts.css'), 'utf8')
+    expect(parts).toMatch(/\.hp-busy :is\(\.hv5-bzs-wait, \.hv5-bzs-held\) \{ height: calc\(\(100cqw - \(var\(--per\) - 1\) \* var\(--gap\)\) \/ var\(--per\) \* 9 \/ 16 \+ 63px\); \}/)
+    expect(parts).toMatch(/\.hp-cap \{[^}]*margin-top: 9px;[^}]*line-height: 18px; \}/)
+    expect(9 + 3 * 18).toBe(63)
   })
 })

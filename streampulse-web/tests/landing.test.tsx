@@ -1,10 +1,14 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { hydrateRoot } from 'react-dom/client'
+import { renderToString } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import Landing from '../src/routes/public/Landing'
 import { prerenderPublicPage } from '../src/prerender'
+import { normalizePublicHub } from '../src/lib/publicHub'
+import { clearPublicHubCacheForTests, flushPublicHubCacheWritesForTests, readPublicHubCacheForCurrentBackend, schedulePublicHubCacheWrite } from '../src/lib/publicHubCache'
 
 // Plain-function mocks (not vi.fn) so the global afterEach restoreAllMocks in
 // tests/setup.ts cannot wipe their implementations between cases.
@@ -71,6 +75,32 @@ function stubWideScreen(wide: boolean, motion = true) {
 }
 
 describe('landing page', () => {
+  it('takes the served page over on a return visit, then shows the numbers saved last time', async () => {
+    const page = <MemoryRouter><Landing /></MemoryRouter>
+    const host = document.body.appendChild(document.createElement('div'))
+    host.innerHTML = renderToString(page)
+    const served = host.querySelector('h1')
+    schedulePublicHubCacheWrite('30m', normalizePublicHub({ generatedAt: new Date().toISOString(), hasHubData: true, topEmotes: [{ name: 'SAVED', provider: '7tv', count: 900, sharePct: 22 }] }), 'tickers')
+    flushPublicHubCacheWritesForTests()
+    expect(readPublicHubCacheForCurrentBackend('30m', 'tickers')).not.toBeNull()
+
+    const problems: unknown[] = []
+    // Without act: it runs every update at once, and the browser takes the page over piece by piece.
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false)
+    const root = hydrateRoot(host, page, { onRecoverableError: (error) => { problems.push(error) } })
+    try {
+      await vi.waitFor(() => expect(host.textContent).toMatch(/SAVED|KEKW/))
+      expect(problems).toEqual([])
+      expect(host.querySelector('h1')).toBe(served)
+    } finally {
+      root.unmount()
+      await new Promise((done) => setTimeout(done))
+      vi.unstubAllGlobals()
+      host.remove()
+      clearPublicHubCacheForTests()
+    }
+  })
+
   it('keeps the search and demo with the requested streamer chat stats links', async () => {
     renderLanding()
     await screen.findByRole('heading', { name: /actually reacted to/i })
@@ -79,6 +109,8 @@ describe('landing page', () => {
     // (11-18), held back until the hero's field has gone up under the header.
     const main = within(screen.getByRole('main'))
     expect(main.getAllByRole('search')).toHaveLength(1)
+    // true of searching and reading; rating a moment asks for a sign-in, so it promises no more than this
+    expect(main.getAllByRole('search')[0]!.closest('.sl-search')!.nextElementSibling!.textContent).toBe('Free to search. No account needed.')
     expect(main.getAllByRole('combobox', { name: /search streamers or games/i })).toHaveLength(1)
     const dock = document.querySelector('.site-header .hv5-dock')
     expect(dock).toBeTruthy()

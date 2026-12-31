@@ -225,6 +225,22 @@ describe('AnalyticsConsole on a superseded open stream (GP-3)', () => {
     }
   }
 
+  it('keeps the chart it has when a later read of the minutes fails', async () => {
+    api.getAnalyticsStreams.mockResolvedValue({ channel: 'yuyuta0702', items: [], sources: [], updatedAt: Date.now() })
+    const whole = staleOpenDetail()
+    api.getAnalyticsStream.mockResolvedValue(whole)
+    const client = renderConsole('/analytics/yuyuta0702/316705728883')
+    await screen.findByTestId('analytics-chart')
+    const kept = () => client.getQueriesData<{ rollups: unknown[] }>({ queryKey: ['analytics-console-detail'] }).map(([, data]) => data?.rollups.length)
+    await waitFor(() => expect(kept()).toEqual([1]))
+
+    const reads = api.getAnalyticsStream.mock.calls.length
+    api.getAnalyticsStream.mockResolvedValue({ ...whole, rollups: [], minutesUnavailable: true, minutesReadFailed: true })
+    await act(() => client.refetchQueries({ queryKey: ['analytics-console-detail'], type: 'active' }))
+    expect(api.getAnalyticsStream.mock.calls.length).toBeGreaterThan(reads)
+    expect(kept()).toEqual([1])
+  })
+
   it('stops the live tail poll when the channel list has a newer stream', async () => {
     api.getAnalyticsStreams.mockResolvedValue({
       channel: 'yuyuta0702',
@@ -240,12 +256,12 @@ describe('AnalyticsConsole on a superseded open stream (GP-3)', () => {
     await screen.findByTestId('analytics-chart')
     await waitFor(() => expect(api.getAnalyticsStreams).toHaveBeenCalled())
     await waitFor(() => expect(api.getAnalyticsStream).toHaveBeenCalled())
-    await waitFor(() => expect(document.querySelector('[data-session-updated]')?.textContent).toMatch(/Updated \d+m ago/))
+    await waitFor(() => expect(document.querySelector('[data-session-updated]')?.textContent).toMatch(/^Last data \d+h ago/))
 
     api.getStreamMinutesTail.mockClear()
     await pollTail(client)
     expect(api.getStreamMinutesTail).not.toHaveBeenCalled()
-    // The header names the read time, not a live minute.
-    expect(document.querySelector('[data-session-updated]')?.textContent).toContain('Updated 1m ago')
+    // The header names the last measured minute, not the time this page was read.
+    expect(document.querySelector('[data-session-updated]')?.textContent).toMatch(/^Last data \d+h ago/)
   })
 })

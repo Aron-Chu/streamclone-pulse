@@ -27,7 +27,7 @@ import {
   selectHubChartActivityInputs,
 } from "../../../lib/hubChartActivityModel";
 import { HubActivityChart, hubActivityWindowLong, type HubActivityBars } from "../hub/HubActivityChartV5";
-import { hubEmoteImageMap } from "../hub/hubActivitySpModel";
+import type { HubFacePerson } from "../hub/HubStackLayers";
 import { measuredFacts } from "../hub/v5/hubV5Model";
 import { ActivityViewerSanityBanner } from "./ActivityViewerSanityBanner";
 import {
@@ -66,6 +66,10 @@ export type HubActivityPanelV5Props = FigmaGlobalActivityPanelProps & {
   lastAppliedFromCache?: boolean;
   /** More plot layers for the chart (the live wire's, VITE_PUBLIC_HUB_WIRE). Keep the array stable. */
   extraLayers?: readonly SpLayer[];
+  /** The streamers who can stand on the graph's bars. */
+  people?: readonly HubFacePerson[];
+  /** Told of the place under the graph where a picked bar's panel opens. */
+  onBarSlot?: (slot: HTMLElement | null) => void;
 };
 
 /** The mockup's measured notes (d3-v5 hub.js measuredBody); the bars line follows the chart zoom. */
@@ -76,6 +80,12 @@ function HubMeasuredNotes({ hub, bars }: { hub: FigmaGlobalActivityPanelProps["h
   return (
     <ul className="hv5-measured" data-testid="hub-v5-measured-notes">
       <li>The Hub covers a selection of <b>live Twitch channels</b>.</li>
+      {hub.activity.kick ? (
+        <li>
+          Kick is counted apart, on <b>{hub.activity.kick.channels}</b> of its channels, and its bars stack under Twitch&apos;s on the same scale.
+          {hub.activity.kick.complete ? null : " Some Kick messages may be missing."} Striped time was not counted.
+        </li>
+      ) : null}
       <li>
         Chat and emotes are counted in each channel&apos;s chat. 7TV counts are complete; Twitch, BTTV and FFZ counts are minimums in{" "}
         <b>{facts.lowerBoundBuckets} of {facts.buckets}</b> intervals.
@@ -124,6 +134,8 @@ export function HubActivityPanelV5({
   saved = false,
   minutesMissingNote = false,
   extraLayers,
+  people,
+  onBarSlot,
 }: HubActivityPanelV5Props) {
   const labels = useCommandCenterLabels();
   const [bars, setBars] = useState<HubActivityBars | null>(null);
@@ -165,7 +177,6 @@ export function HubActivityPanelV5({
       ? `Saved ${lastAppliedAgo}`
       : null;
 
-  const emoteImages = useMemo(() => hubEmoteImageMap(topEmotes), [topEmotes]);
 
   // Chart inputs ignore trust-line / refresh metadata — only activity fields + live pool sum.
   const chartInputs = selectHubChartActivityInputs(hub);
@@ -283,13 +294,16 @@ export function HubActivityPanelV5({
           accentBucketT={selectedBucketT == null ? accentBucketT : null}
           providerTotalsComplete={hub.activity.providerTotalsComplete === true}
           onBucketSelect={chartBucketSelectEnabled ? onBucketSelect : undefined}
-          emoteImages={emoteImages}
           bucketMinutes={hub.activity.bucketMinutes}
           providerCoverage={hub.activity.providerCoverage}
+          kickActivity={hub.activity.kick}
           onOpenMeasured={unavailable ? undefined : measuredTarget !== undefined ? onOpenMeasured : openMeasured}
           onBarsChange={setBars}
           saved={saved}
           extraLayers={extraLayers}
+          people={people}
+          onBarSlot={onBarSlot}
+          usualPoints={hub.activity.usual}
         />
       </div>
       {minutesMissingNote && !awaitingData && !unavailable ? (

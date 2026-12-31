@@ -85,11 +85,11 @@ export function EmoteImg({
     <img
       key={sourceKey}
       className={className}
+      loading="lazy"
       src={safeSrc}
       srcSet={safeSrcSet}
       sizes={`${cssPx}px`}
       alt={alt}
-      loading="lazy"
       decoding="async"
       // React 18 DOM: lowercase custom attribute for fetch priority hint.
       {...{ fetchpriority: fetchPriority }}

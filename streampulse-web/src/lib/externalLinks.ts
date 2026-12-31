@@ -33,7 +33,7 @@ export const REFUNDS_PATH = '/refunds'
 export const SUPPORTER_PATH = '/supporter'
 
 /**
- * The Help page: install, fix problems, ask us. /docs, /support, /feedback and
+ * The Help page: install, fix problems, ask us. /support, /feedback and
  * /install open one of its sections (src/routes/index.tsx).
  */
 export const HELP_PATH = '/help'

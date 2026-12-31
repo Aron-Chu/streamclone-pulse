@@ -72,7 +72,8 @@ describe('landing ticker honesty', () => {
     expect(emotes[0]?.label).toBe('KEKW')
     expect(emotes[0]?.value).toBe('900')
     expect(movers.map((item) => item.label)).toEqual(['xQc', 'ludwig', 'tarik'])
-    expect(movers[0]?.value).toBe('30/min')
+    // The unit is said: a bare "30/min" could be chat (29 Dec).
+    expect(movers[0]?.value).toBe('30 emotes/min')
     expect(movers.every((item) => item.tone === 'up')).toBe(true)
   })
 
@@ -93,7 +94,7 @@ describe('landing ticker honesty', () => {
     })
     const movers = buildMoverTicker(hub)
     expect(movers.map((item) => item.label)).toEqual(['redshell', 'kaicenat', 'jynxzi'])
-    expect(movers.some((item) => item.value === '0/min')).toBe(false)
+    expect(movers.some((item) => item.value.startsWith('0 '))).toBe(false)
     expect(movers.some((item) => item.delta?.startsWith('-'))).toBe(false)
   })
 

@@ -92,7 +92,7 @@ describe('hub early fetch: paths', () => {
   })
 
   // The hook adopts the primed read as its own, which runs on past its deadline.
-  it('primes only /analytics, reading the window like the page', () => {
+  it('primes the Hub, reading the window like the page, and nothing on other pages', () => {
     expect(HUB_READ_HARD_CAP_MS).toBe(90_000)
     expect(primedHubRequestForLocation({ pathname: '/analytics', search: '' })).toEqual({
       path: '/v1/public/hub?activityWindow=24h', activityWindow: '24h', timeoutMs: HUB_READ_HARD_CAP_MS,
@@ -105,6 +105,18 @@ describe('hub early fetch: paths', () => {
     }
     expect(primedHubRequestForLocation(null)).toBeNull()
   })
+
+  it('primes the 30-minute moments read on the Moments page, for the views that make it', () => {
+    const read = { path: '/v1/public/hub?activityWindow=30m&include=livePulseMoments', activityWindow: '30m', timeoutMs: HUB_READ_HARD_CAP_MS }
+    for (const search of ['', '?view=recent', '?login=xqc']) {
+      expect(primedHubRequestForLocation({ pathname: '/analytics/moments', search })).toEqual(read)
+    }
+    expect(primedHubRequestForLocation({ pathname: '/analytics/moments/', search: '' })).toEqual(read)
+    for (const search of ['?view=saved', '?view=clips', '?collection=abc']) {
+      expect(primedHubRequestForLocation({ pathname: '/analytics/moments', search })).toBeNull()
+    }
+    expect(primedHubRequestForLocation({ pathname: '/analytics/moments/123/456', search: '' })).toBeNull()
+  })
 })
 
 describe('hub early fetch: priming and hand-over', () => {
@@ -116,7 +128,7 @@ describe('hub early fetch: priming and hand-over', () => {
     expect(primePublicHub({ pathname: '/analytics', search: '' })).toBeNull()
     expect(api.apiClient).toHaveBeenCalledTimes(1)
     expect(api.apiClient).toHaveBeenCalledWith('/v1/public/hub?activityWindow=7d', {
-      timeoutMs: HUB_READ_HARD_CAP_MS, signal: expect.any(AbortSignal), slowOrigin: true,
+      timeoutMs: HUB_READ_HARD_CAP_MS, signal: expect.any(AbortSignal), slowOrigin: true, early: undefined, onAnswer: expect.any(Function),
     })
     expect(hasPrimedPublicHub()).toBe(true)
   })
@@ -250,6 +262,73 @@ describe('hub early fetch: parity with the first read on mount (plan §2.6)', ()
       unmount()
     })
   }
+})
+
+describe('hub early fetch: the page’s first draw (12-30)', () => {
+  const ready = async (body: unknown, search = '') => {
+    api.apiClient.mockResolvedValue({ data: body, status: 200 })
+    primePublicHub({ pathname: '/analytics', search })
+    await new Promise(resolve => setTimeout(resolve, 0))
+  }
+  /** Every state the hook drew, the first one first. */
+  const draws = (options: Parameters<typeof usePublicHubData>[0]) => {
+    const seen: ReturnType<typeof usePublicHubData>[] = []
+    const view = renderHook(() => { const state = usePublicHubData({ enabled: true, pollMs: 0, ...options }); seen.push(state); return state })
+    return { ...view, seen }
+  }
+
+  it('has the answer that came before the page, and reads it once', async () => {
+    await ready(hubBody(1440))
+    const { seen, result, unmount } = draws({ activityWindow: '24h', startWithAnswer: true })
+    expect(seen[0]).toMatchObject({ loading: false, loadSource: 'full', hubEndpointOk: true, cachedAt: null, hubReadPending: false })
+    expect(seen[0].data?.activity?.points).toHaveLength(1)
+    await waitFor(() => expect(result.current.hubReadRunning).toBe(false))
+    // the same object, not the same numbers worked out a second time
+    expect(result.current.data).toBe(seen[0].data)
+    expect(api.apiClient).toHaveBeenCalledTimes(1)
+    unmount()
+  })
+
+  it('starts with the skeleton unless the page asked for that, or while no usable answer is here', async () => {
+    await ready(hubBody(1440))
+    const plain = draws({ activityWindow: '24h' })
+    expect(plain.seen[0]).toMatchObject({ data: null, loading: true })
+    plain.unmount()
+    resetPrimedPublicHubForTests()
+    clearPublicHubCacheForTests()
+
+    await ready({ nonsense: true })
+    const broken = draws({ activityWindow: '24h', startWithAnswer: true })
+    expect(broken.seen[0]).toMatchObject({ data: null, loading: true })
+    broken.unmount()
+  })
+
+  it('asks for no 30-minute stand-in once the API has answered and its body is on the way', async () => {
+    vi.useFakeTimers()
+    const answered = (path: string, options: { onAnswer?: () => void }) => { if (path.includes('=24h')) options.onAnswer?.(); return new Promise(() => {}) }
+    api.apiClient.mockImplementation(answered)
+    const first = draws({ activityWindow: '24h' })
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(api.apiClient.mock.calls.map(([path]) => path)).toEqual(['/v1/public/hub?activityWindow=24h'])
+    first.unmount()
+
+    // the primed read says so too
+    api.apiClient.mockClear()
+    primePublicHub({ pathname: '/analytics', search: '' })
+    const second = draws({ activityWindow: '24h' })
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(api.apiClient).toHaveBeenCalledTimes(1)
+    second.unmount()
+    resetPrimedPublicHubForTests()
+
+    // no answer yet: the stand-in is asked for as before
+    api.apiClient.mockReset()
+    api.apiClient.mockReturnValue(new Promise(() => {}))
+    const third = draws({ activityWindow: '24h' })
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(api.apiClient.mock.calls.map(([path]) => path)).toEqual(['/v1/public/hub?activityWindow=24h', '/v1/public/hub?activityWindow=30m'])
+    third.unmount()
+  })
 })
 
 describe('hub early fetch: import boundary', () => {

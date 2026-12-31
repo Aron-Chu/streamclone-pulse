@@ -1204,7 +1204,7 @@ export function SelectedMomentCompactCard({
                         <span className="c2-at" data-c2-slide data-c2-starts
                           title={lead ? vodClockNote(lead.alignSeconds, lead.leadSeconds) : undefined}>
                           Starts {formatStripClock(vod.playAt)}
-                          {lead ? <span className="c2-ld"> · {lead.leadSeconds} s lead-in</span> : null}
+                          {lead ? <span className="c2-ld"> · {lead.leadSeconds} seconds before</span> : null}
                         </span>
                       ) : <span />}
                       {vodLink}

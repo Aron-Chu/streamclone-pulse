@@ -98,7 +98,7 @@ describe('SelectedMomentCompactCard (bar strip)', () => {
     const row = container.querySelector('[data-strip-moment="3054"]')
     expect(row?.className).toBe('bkc-mr lk')
     expect(row?.getAttribute('aria-current')).toBe('true')
-    // Play with the 10 s lead-in (alignment verified), and the timed VOD link
+    // Play with the 10 seconds before (alignment verified), and the timed VOD link
     expect(screen.getByRole('button', { name: 'Play VOD from 0:50:39' })).toBeTruthy()
     const link = screen.getByRole('link', { name: 'Open on Twitch at 0:50:39' })
     expect(link.getAttribute('href')).toBe('https://www.twitch.tv/videos/2899924626?t=50m39s')
@@ -536,9 +536,9 @@ describe('SelectedMomentCompactCard ★C2 (session motion, 11 Dec)', () => {
     expect([...container.querySelectorAll('.c2-e')].map((li) => [li.querySelector('.c2-en')?.textContent, li.querySelector('.c2-ec')?.textContent]))
       .toEqual([['HUH', '56/min'], ['LOL', '44/min'], ['LO', '29/min']])
     expect(container.querySelector('[data-c2-moment-line]')?.textContent).toBe('Moment #1 is in this minute')
-    // the locked moment plays from its 10 s lead-in: the foot says when, and how much lead-in
-    expect(container.querySelector('[data-c2-starts]')?.textContent).toBe('Starts 0:50:39 · 10 s lead-in')
-    expect(container.querySelector('.c2-ld')?.textContent).toBe(' · 10 s lead-in')
+    // the locked moment plays from its 10 seconds before: the foot says when, and how much lead-in
+    expect(container.querySelector('[data-c2-starts]')?.textContent).toBe('Starts 0:50:39 · 10 seconds before')
+    expect(container.querySelector('.c2-ld')?.textContent).toBe(' · 10 seconds before')
     expect(screen.getByRole('link', { name: 'Open on Twitch at 0:50:39' })).toBeTruthy()
     // the parts come in order
     const order = ['.c2-h', '.c2-band', '[data-c2-moment-line]', '.c2-pvw', '.c2-pvf']
@@ -611,7 +611,7 @@ describe('SelectedMomentCompactCard ★C2 (session motion, 11 Dec)', () => {
     })
     await act(async () => {})
     expect(container.querySelector('[data-c2-moment-line]')?.textContent).toBe('Moment #4 is in this minute')
-    expect(container.querySelector('[data-c2-starts]')?.textContent).toBe('Starts 0:50:39 · 10 s lead-in')
+    expect(container.querySelector('[data-c2-starts]')?.textContent).toBe('Starts 0:50:39 · 10 seconds before')
   })
 
   it('marks the picture busy while its frame loads', async () => {

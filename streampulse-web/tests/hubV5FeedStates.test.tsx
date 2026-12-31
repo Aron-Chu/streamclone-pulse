@@ -340,7 +340,7 @@ describe('a saved copy on screen (S1, Q1, N1, 10-28)', () => {
     expect(railEl().querySelector('.hv5-tm-q')!.textContent).toMatch(/^Nothing was picking up as of 10:50\sAM\.$/)
     fireEvent.click(tops().getByRole('button', { name: 'About Top moments today' }))
     const tip = document.querySelector('[data-hub-toggletip-pop]')!.textContent!
-    expect(tip).toMatch(/on streams that were live at 10:50\sAM: /)
+    expect(tip).toMatch(/on streams that were live at 10:50\sAM\. /)
     expect(tip).not.toContain('live now')
     // its rows stay as saved: the tip doesn't say ended streams drop out
     expect(tip).not.toContain('drop out')
@@ -383,7 +383,7 @@ describe('a saved copy on screen (S1, Q1, N1, 10-28)', () => {
     const { unmount } = render(page())
     expect(topsEl()!.querySelector('.hv5-fd-quiet')!.textContent).toMatch(/^No standout moments as of yesterday, 11:30\sPM\.$/)
     fireEvent.click(tops().getByRole('button', { name: 'About Top moments today' }))
-    expect(document.querySelector('[data-hub-toggletip-pop]')!.textContent).toMatch(/ on streams that were live yesterday, 11:30\sPM: /)
+    expect(document.querySelector('[data-hub-toggletip-pop]')!.textContent).toMatch(/ on streams that were live yesterday, 11:30\sPM\. /)
     unmount()
     setHub({ data: answered(late), loadSource: 'cache', cachedAt: late, lastUpdated: late, hubReadPending: false })
     render(page())

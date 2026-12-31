@@ -748,8 +748,7 @@
 /* The hub chart host is also `.hubx`. These overrides are compounded on
    `.hubx.figma-global-activity__hub-chart` so they beat hub.css's same-weight
    `.hubx …` rules whichever CSS chunk loads last. */
-.hubx.figma-global-activity__hub-chart .hx-plot-stack__row,
-.hubx.figma-global-activity__hub-chart .hx-provider-lane {
+.hubx.figma-global-activity__hub-chart .hx-plot-stack__row {
   gap: 0.35rem;
 }
 
@@ -928,11 +927,9 @@
   border-radius: 6px;
   background: transparent;
   color: var(--fma-muted);
-  font-family: var(--fma-mono);
+  font-family: inherit;
   font-size: 0.75rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-weight: 600;
   padding: 0.2rem 0.4rem;
   cursor: pointer;
 }

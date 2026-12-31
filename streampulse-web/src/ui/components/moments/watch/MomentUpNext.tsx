@@ -89,7 +89,7 @@ function UpNextThumb({ moment, offsetSeconds, minuteMs, live, liveFrameUrl, artw
   const picture = candidate && candidate !== failedSrc ? candidate : undefined
   return (
     <span ref={ref} className={picture ? 'nc-thumb' : 'nc-thumb nc-thumb-missing'}>
-      {picture ? <img src={picture} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => { setFailedSrc(picture); onImageError(picture) }} /> : null}
+      {picture ? <img loading="lazy" src={picture} alt="" decoding="async" referrerPolicy="no-referrer" onError={() => { setFailedSrc(picture); onImageError(picture) }} /> : null}
       {!frame && picture && artwork ? <MomentPictureLabel preview={artworkPreview(artwork)} quiet /> : null}
       {badge}
     </span>

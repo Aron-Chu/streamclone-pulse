@@ -22,7 +22,7 @@
 .analytics-preferences > summary:focus-visible,
 .analytics-preferences__actions button:focus-visible,
 .analytics-preferences__body a:focus-visible {
-  outline: 2px solid #c4b5fd;
+  outline: 2px solid #5eead4;
   outline-offset: 4px;
 }
 
@@ -80,7 +80,7 @@
 }
 
 .analytics-preferences__body a {
-  color: #ddd6fe;
+  color: #99f6e4;
   text-decoration: underline;
 }
 

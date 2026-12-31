@@ -13,7 +13,7 @@ export type StreamCollectionState = 'live' | 'historical' | 'not_collected' | 's
 export type StatCardKey = 'current' | 'average' | 'peak' | 'chat' | 'emoteUses' | 'duration'
 
 /** Placeholder labels that replace numeric values when data coverage is incomplete. */
-export type StatCardPlaceholder = 'Stats only' | 'Needs sync' | 'Collecting'
+export type StatCardPlaceholder = 'Stats only' | 'Needs sync' | 'Collecting' | '-'
 
 /** Minimal rollup shape needed for classification. */
 export interface StatCardRollup {
@@ -31,6 +31,8 @@ export interface StatCardInput {
   peakViewers?: number
   /** Per-minute rollups for the selected stream. */
   rollups: StatCardRollup[]
+  /** The read of the minutes failed, so nothing is known about them yet. */
+  minutesReadFailed?: boolean
 }
 
 export interface StatCardClassification {
@@ -107,6 +109,13 @@ export function classifyStatCards(input: StatCardInput): StatCardClassifications
   const hasAnyRollupData = rollups.some(hasAnyData)
 
   const cards = allNumeric()
+
+  // The minutes did not arrive: the same dash as a card still loading, not a word about what the stream has.
+  if (input.minutesReadFailed && !hasAnyRollupData) {
+    cards.chat = placeholder('-')
+    cards.emoteUses = placeholder('-')
+    return cards
+  }
 
   // 6.3 Collecting — live stream still warming up (fewer than 2 sampled minutes).
   if (state === 'live' && liveViewerRollupCount < 2) {

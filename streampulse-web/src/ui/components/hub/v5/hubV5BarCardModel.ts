@@ -16,7 +16,7 @@ import { formatHubCardInt, formatHubCardRate, hubCardClockRange, sortHubMomentsB
 
 /** The lock lists this many busiest chats and this many top emotes. */
 export const HUB_V5_BAR_CHATS = 6
-export const HUB_V5_BAR_EMOTES = 3
+export const HUB_V5_BAR_EMOTES = 5
 
 export interface HubV5BarEmote {
   key: string
@@ -47,6 +47,8 @@ export interface HubV5BarCardModel {
   soFar: boolean
   /** The bar reaches the newest closed bucket, so its streams may not be in yet. */
   newest: boolean
+  /** Twitch chat a minute over the bar; null when some of its minutes were not measured. */
+  chatPerMin: number | null
   topEmotes: HubV5BarEmote[]
   /** None of the shown emotes is a minimum. */
   topEmotesExact: boolean
@@ -54,8 +56,8 @@ export interface HubV5BarCardModel {
   topEmotesNote: string | null
   /** 7TV and other (the emotes total minus 7TV), only when every bucket certifies its provider counts. */
   providers: { sevenTv: number; other: number } | null
-  /** Lowercase logins of the hub's own detected moments inside the bar ("Top moment"). */
-  hubMoments: ReadonlySet<string>
+  /** The hub's own detected moments inside the bar, by lowercase login ("Top moment"). */
+  hubMoments: ReadonlyMap<string, HubLivePulseMoment>
   notes: string[]
   /** The gap line. */
   reason: string | null
@@ -149,6 +151,16 @@ export function hubV5BarChats(rows: readonly HubLivePulseMoment[], limit = HUB_V
   return out
 }
 
+/**
+ * What the chats outside the list send, at least: the bar's average minus each listed chat's busiest minute. A listed
+ * chat averages no more than its busiest minute, so the rest is never less than this. Null when nothing can be said.
+ */
+export function hubV5BarRest(chatPerMin: number | null, rows: readonly HubLivePulseMoment[]): number | null {
+  if (chatPerMin == null || !rows.length) return null
+  const rest = chatPerMin - sum(rows.map((row) => row.chatPerMin ?? 0))
+  return rest >= 1 ? rest : null
+}
+
 /** The lock for the bar [t, endT), or null when the bar holds no activity point. */
 export function buildHubV5BarCard(input: HubV5BarCardInput): HubV5BarCardModel | null {
   const { format } = input
@@ -208,10 +220,10 @@ export function buildHubV5BarCard(input: HubV5BarCardInput): HubV5BarCardModel |
   const topEmotesNote = topEmotes.length ? null : emotes === 0 ? 'none named in this bucket' : 'names not in this update'
 
   // The hub's own moments inside the bar mark their channel's row.
-  const hubMoments = new Set(
+  const hubMoments = new Map(
     hubV5ChartMoments(input.points, minutesPerBucket, input.moments)
       .filter((m) => (m.at as number) >= t && (m.at as number) < end)
-      .map((m) => (m.login as string).toLowerCase()),
+      .map((m) => [(m.login as string).toLowerCase(), m] as const),
   )
 
   // The split only when every bucket certifies complete provider counts that stay inside the total.
@@ -227,6 +239,7 @@ export function buildHubV5BarCard(input: HubV5BarCardInput): HubV5BarCardModel |
     : null
 
   const partial = chatRows.length !== expected || emoteRows.length !== expected
+  const chatPerMin = partial ? null : sum(chatRows.map((p) => p.chat as number)) / (chatRows.length * minutesPerBucket)
   const notes = !gap && partial ? ['Some minutes in this bar were not measured. Gaps are not zero.'] : []
 
   // The bar's slot at its level: a bar a poll grows (the newest) or trims (the oldest) keeps its key, so the lock does
@@ -242,6 +255,7 @@ export function buildHubV5BarCard(input: HubV5BarCardInput): HubV5BarCardModel |
     day: dateShort(t, format),
     soFar,
     newest,
+    chatPerMin,
     topEmotes,
     topEmotesExact,
     topEmotesNote,

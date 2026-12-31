@@ -7,7 +7,6 @@ import type { FeedUpRow } from '../src/ui/components/hub/v5/hubV5FeedModel'
 import type { TopRowData } from '../src/ui/components/hub/v5/hubV5TopModel'
 import {
   WIRE_ALL_PICKS,
-  WIRE_RULE,
   wireArrivals,
   wireAria,
   wireAsOf,
@@ -150,10 +149,9 @@ describe('words', () => {
     expect(wireX(6.4)).toBe('6.4×')
   })
 
-  it('reads a row out in words, with its rule in the wire’s own thresholds', () => {
+  it('reads a row out in words', () => {
     const [row] = wireRows({ shown: null, up: [pick('papa', 3.1)], upAsOf: NOW - 2 * MIN })
     expect(wireAria(row!, NOW)).toBe('PAPA, Fortnite, picking up, 3.1 times its usual chat, 74 more messages a minute, 2 min ago. Shows it on the graph.')
-    expect(WIRE_RULE).toBe('Channels getting at least 1.5× their usual chat or emotes.')
     expect(wireFiltered([row!], 'mom')).toEqual([])
   })
 })

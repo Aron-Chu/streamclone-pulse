@@ -101,7 +101,8 @@ describe('DataQualityButton (meta line "Data: <label>")', () => {
 
   it.each([
     ['100% with no gap', { data_coverage_pct: 100 }, {}, 'Data: Complete'],
-    ['100% with a gap the server names', { data_coverage_pct: 100 }, { availability: { missingRanges: [{ fromOffsetSeconds: 0, toOffsetSeconds: 54 }] } }, 'Data: Has gaps'],
+    ['100% whose first 54 seconds were not tracked', { data_coverage_pct: 100 }, { availability: { missingRanges: [{ fromOffsetSeconds: 0, toOffsetSeconds: 54 }] } }, 'Data: Complete'],
+    ['100% with a gap of a minute or more', { data_coverage_pct: 100 }, { availability: { missingRanges: [{ fromOffsetSeconds: 7800, toOffsetSeconds: 8040 }] } }, 'Data: Has gaps'],
     ['81%, still Good, but never "Complete"', { data_coverage_pct: 81 }, {}, 'Data: 81% measured'],
   ])('%s', (_name, metrics, extra, text) => {
     render(<DataQualityButton detail={{ ...goodDetail, ...extra }} summaryMetrics={{ ...metrics, sync_health_state: 'synced' }} />)

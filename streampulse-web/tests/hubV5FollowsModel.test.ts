@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import type { HubLiveChannel } from '../src/lib/publicHub'
 import type { TwitchFollows } from '../src/lib/twitchFollows'
 import { HUB_FOLLOWS_COUNT, followsMeta, followsTip, rankFollows } from '../src/ui/components/hub/v5/hubV5FollowsModel'
-import { BUSIEST_PICTURE_LINE, channelHref, hubClock, hubClockRange, rankBusiest } from '../src/ui/components/hub/v5/hubV5Model'
+import { channelHref, hubClockRange, rankBusiest } from '../src/ui/components/hub/v5/hubV5Model'
 
 const MIN = 60_000
 const END = Date.UTC(2026, 10, 1, 18, 0)
@@ -120,25 +120,17 @@ describe('followsTip', () => {
     const live = Array.from({ length: 62 }, (_, i) => chan(`c${i}`, { rate: i + 1 }))
     const set = rankFollows(live, live.map((c) => c.login), 'five_min')
     const mine = follows(live.map((c) => c.login), { total: 3_200, at: END + 2 * MIN })
-    expect(followsTip(set, mine, 480, 1_000).split('\n')).toEqual([
-      'These are channels you follow that appear on the Hub. Other channels you follow may also be live.',
-      `Ranked like Busiest now: chat messages per minute in the last full 5-minute window (${hubClockRange(END - 5 * MIN, END)}). Channels without that count show viewers and come after.`,
-      'The busiest 60 are shown.',
-      // its tiles are Busiest now's, live picture and all (11-22)
-      BUSIEST_PICTURE_LINE,
-      `Read from Twitch at ${hubClock(END + 2 * MIN)} for Viewer: Twitch lists 3,200 follows and the 62 most recent are used.`,
-      'Only this tab keeps the list, and it is never sent to StreamPulse. Forget clears it.',
+    expect(followsTip(set, mine).split('\n')).toEqual([
+      `Channels Viewer follows that are on the Hub, busiest first by chat over the last 5 full minutes (${hubClockRange(END - 5 * MIN, END)}). Only this tab keeps the list, and it is never sent to StreamPulse.`,
+      // not every follow was looked at
+      'We checked the 62 most recent of 3,200 follows.',
     ])
   })
 
   it('says when the counts are the recent average, or missing', () => {
     const avg = rankFollows([chan('a', { avg: 5 })], ['a'], 'avg_35')
-    expect(followsTip(avg, follows(['a']), 3, 0).split('\n').slice(0, 2)).toEqual([
-      'These are channels you follow that appear on the Hub. Other channels you follow may also be live.',
-      'Ranked like Busiest now: the 5-minute counts did not load, so by recent average chat per minute (up to the last 35 minutes). Channels without one show viewers and come after.',
-    ])
+    expect(followsTip(avg, follows(['a']))).toContain('busiest first by average chat over up to the last 35 minutes.')
     const none = rankFollows([chan('a')], ['a'], 'five_min')
-    expect(followsTip(none, follows(['a']), 3, 1_000).split('\n')[1]).toBe('No channel has a full 5-minute chat count right now, so these show viewers.')
-    expect(followsTip(none, follows(['a']), 3, 1_000).split('\n').slice(2, 4)).toEqual([BUSIEST_PICTURE_LINE, `Read from Twitch at ${hubClock(END)} for Viewer.`])
+    expect(followsTip(none, follows(['a']))).toContain('by viewers, as there are no chat counts for them right now.')
   })
 })

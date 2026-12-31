@@ -52,7 +52,7 @@
     transition-duration: 140ms, 140ms, 140ms, 140ms, 140ms, 70ms, 200ms;
   }
   /* wide targets: feed rows, game rows, top-moment rows, emote rows and tiles, Busiest tiles, lock rows */
-  :where(.hub-v5 :is(.hv5-fd, .hv5-gr, .hv5-tm-row, .hv5-el-r, .hv5-em-t, .hv5-bzt-t, .hbk-r):not(:disabled)):active {
+  :where(.hub-v5 :is(.hv5-fd, .hv5-gr, .hv5-tm-row, .hv5-el-r, .hv5-em-t, a.hp-tile, .hbk-r):not(:disabled)):active {
     scale: .985;
     transition-duration: 140ms, 140ms, 140ms, 140ms, 140ms, 70ms, 200ms;
   }
@@ -65,7 +65,7 @@
   column-gap: 24px;
   /* H1 (11-19): who is hot, which emotes, when it spiked, then the full lists; Top moments today is a still list since
      the carousel left (11-25) */
-  grid-template-areas: "mast" "fol" "busy" "emr" "act" "intv" "tops" "rail" "emo" "lock" "games" "chan" "meas";
+  grid-template-areas: "mast" "fol" "busy" "emr" "act" "intv" "tops" "rail" "emo" "lock" "games" "chan" "guides" "meas";
   color: var(--sp-text-1);
   font: 400 13px/1.4 var(--sp-font);
   font-variant-numeric: tabular-nums;
@@ -161,11 +161,16 @@
 .hv5-dis { grid-area: meas; margin-top: 32px; }
 .hv5-sec { min-width: 0; }
 
+/* The sections under the graph keep their room and cost nothing until they are near the screen (12-30, useFarSections). */
+.hub-v5[data-far-waits] > :is(#emotes, #games, #channels):not([data-near]) { content-visibility: auto; contain-intrinsic-size: auto 520px; }
+.hub-v5[data-far-waits] > #channels:not([data-near]) { contain-intrinsic-height: auto 624px; }
+@media (max-width: 719px) { .hub-v5[data-far-waits] > #channels:not([data-near]) { contain-intrinsic-height: auto 735px; } }
+
 /* B1 (11-11): desktop takes the phone's order, in the two columns 720 px already used; only the emote map and Where chat is share a row */
 @media (min-width: 720px) {
   .hub-v5.hub-d3 {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-areas: "mast mast" "fol fol" "busy busy" "emr emr" "act act" "intv intv" "tops tops" "rail rail" "emo games" "lock lock" "chan chan" "meas meas";
+    grid-template-areas: "mast mast" "fol fol" "busy busy" "emr emr" "act act" "intv intv" "tops tops" "rail rail" "emo games" "lock lock" "chan chan" "guides guides" "meas meas";
   }
 }
 @media (max-width: 719px) {
@@ -908,16 +913,6 @@
   transition: opacity 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 .hub-v5 .hv5-mast .hv5-pr-frames img.on { opacity: 1; }
-.hv5-pr-frame-dots {
-  position: absolute;
-  right: 18px;
-  bottom: 7px;
-  display: flex;
-  justify-content: center;
-  gap: 5px;
-}
-.hv5-pr-frame-dots i { width: 5px; height: 5px; border-radius: 50%; background: rgb(255 255 255 / 0.28); transition: background-color 0.3s; }
-.hv5-pr-frame-dots i.on { background: #fff; }
 @media (prefers-reduced-motion: reduce) {
   .hub-v5 .hv5-mast .hv5-pr-frames img { transition: none; }
 }
@@ -972,18 +967,6 @@
   text-decoration: none;
   background: var(--sp-raised);
   box-shadow: inset 0 0 0 1px #3f3f46;
-}
-.hv5-hero-foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px 16px;
-  width: 100%;
-  margin-top: 26px;
-  padding: 10px 0 2px;
-  border-top: 1px solid var(--sp-line);
-  text-align: left;
 }
 @media (max-width: 1100px) {
   .hub-v5 .hv5-mast .hv5-hero-h { font-size: 34px; line-height: 40px; }
@@ -1044,7 +1027,15 @@
     padding: 0 16px;
   }
   .hv5-hero-try::-webkit-scrollbar { display: none; }
-  .hv5-hero-foot { margin-top: 22px; }
+}
+/* 34 px chips with 44 px tap areas. The row's own padding holds the extra, because the phone's row scrolls and clips. */
+@media (pointer: coarse) {
+  .hub-v5 .hv5-hero-chip { position: relative; }
+  .hub-v5 .hv5-hero-chip::after { content: ''; position: absolute; inset: -5px 0; }
+}
+@media (max-width: 719px) and (pointer: coarse) {
+  .hub-v5 .hv5-mast .hv5-hero-try { margin-block: 9px -5px; padding-block: 5px; }
+  .hv5-hero-try[data-wait] { min-height: 44px; }
 }
 
 /* the conveyor (R5-15, Aron's pick from the hero lab, at Soft; hub-hero.css). Under the title and field, over the glow; it runs
@@ -1078,7 +1069,11 @@
 }
 /* the layer's 0.72 is drawn per picture (HubV5Conveyor LAYER), so a live spike's copies can show at full colour */
 .hv5-hc-conv.hv5-on { opacity: 1; }
-.hv5-hc-conv canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.hv5-hc-conv > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* while nobody points at the belt its rows slide as layers (HubV5Conveyor cruise()) and the canvas rests */
+.hv5-hc-conv[data-cruise] > canvas, .hv5-hc-conv:not([data-cruise]) > .hv5-hc-slides { visibility: hidden; }
+.hv5-hc-slides { position: absolute; inset: 0; }
+.hv5-hc-slides > div, .hv5-hc-slides canvas { position: absolute; top: 0; left: 0; }
 /* the card over the emote under the pointer (the Mix, 11-22): its share or its live spike, in the emote card's look. Beside the
    layer, at the layer's origin, in front of the hero's copy: where it must cover the copy (a phone) it reads like any tooltip */
 .hv5-hc-card {
@@ -1126,9 +1121,9 @@
    sits on the bar's middle, or as near it as that room allows (HubV5TopBar sets --hv5-dock-shift). It rises
    into the bar as the hero's field goes up under it and sinks back out when that field returns; the install
    button does the same with the hero's card (SiteHeaderStepBack, site-header.css).
-   11-24: the bar is the site header (SiteHeader). These rules start with .figma-analytics, so after a visit
-   here they leave the front page's header, which docks the same box its own way (landing.css), alone. */
-.figma-analytics .site-header .hv5-dock {
+   11-24: the bar is the site header (SiteHeader). These rules name the analytics and the
+   public pages' shells, so they leave the front page's header, which docks the same box its own way (landing.css), alone. */
+:is(.figma-analytics, .app-shell) .site-header .hv5-dock {
   position: relative;
   flex: 1 1 0;
   min-width: 0;
@@ -1137,12 +1132,12 @@
   transform: translateY(10px);
   transition: opacity 140ms ease-in, transform 160ms cubic-bezier(.4, 0, 1, 1), visibility 0s linear 160ms;
 }
-.figma-analytics .site-header .hv5-dock[data-shown] { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+:is(.figma-analytics, .app-shell) .site-header .hv5-dock[data-shown] { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
 @media (min-width: 1100px) {
-  .figma-analytics .site-header .hv5-dock > .hv5-search { width: min(100%, 380px); margin-inline: auto; translate: var(--hv5-dock-shift, 0px) 0; }
+  :is(.figma-analytics, .app-shell) .site-header .hv5-dock > .hv5-search { width: min(100%, 380px); margin-inline: auto; translate: var(--hv5-dock-shift, 0px) 0; }
 }
 @media (min-width: 1100px) and (prefers-reduced-motion: no-preference) {
-  .figma-analytics .site-header .hv5-dock[data-shown] { transition: opacity 200ms ease-out, transform 320ms cubic-bezier(.16, 1, .3, 1), visibility 0s; }
+  :is(.figma-analytics, .app-shell) .site-header .hv5-dock[data-shown] { transition: opacity 200ms ease-out, transform 320ms cubic-bezier(.16, 1, .3, 1), visibility 0s; }
 }
 .hv5-dock .hv5-search .hv5-field {
   height: 40px;
@@ -1161,7 +1156,7 @@
   /* The narrow row (2026-11-02). Open, it is a full row under the bar whose height is one grid row (1fr); closed it is
      display none, so the bar never shifts. The clip holds the field inside the row while it grows, then frees the
      suggestion list below it (the motion block under this one sets the timing). */
-  .figma-analytics .site-header .hv5-dock {
+  :is(.figma-analytics, .app-shell) .site-header .hv5-dock {
     order: 10;
     flex: 1 0 100%;
     max-width: none;
@@ -1169,8 +1164,8 @@
     grid-template-rows: 1fr;
     clip-path: inset(0 -100vmax -100vh);
   }
-  .figma-analytics .site-header .hv5-dock > .hv5-search { min-height: 0; }
-  .figma-analytics .site-header .hv5-dock:not([data-open]) {
+  :is(.figma-analytics, .app-shell) .site-header .hv5-dock > .hv5-search { min-height: 0; }
+  :is(.figma-analytics, .app-shell) .site-header .hv5-dock:not([data-open]) {
     display: none;
     opacity: 0;
     transform: translateY(-6px);
@@ -1193,7 +1188,7 @@
     cursor: pointer;
   }
   /* hover as the bar's outline buttons */
-  .hv5-dock-btn:hover { background: var(--fma-dim); color: var(--fma-text); }
+  .hv5-dock-btn:hover { background: var(--fma-dim, rgba(255, 255, 255, 0.06)); color: var(--fma-text, inherit); }
   .hv5-dock-btn[aria-expanded="true"] { border-color: var(--sp-accent, #5eead4); }
   .hv5-dock-btn .hv5-ico { width: 18px; height: 18px; }
   .hv5-dock-btn[hidden] { display: none; }
@@ -1238,12 +1233,12 @@
   }
 }
 @media (max-width: 1099px) and (prefers-reduced-motion: no-preference) {
-  .figma-analytics .site-header .hv5-dock {
+  :is(.figma-analytics, .app-shell) .site-header .hv5-dock {
     transition: opacity 160ms ease, transform 160ms ease, grid-template-rows 160ms cubic-bezier(.22, 1, .36, 1), display 160ms allow-discrete, clip-path 0s linear 160ms;
   }
-  .figma-analytics .site-header .hv5-dock:not([data-open]) { transition-delay: 0s; }
+  :is(.figma-analytics, .app-shell) .site-header .hv5-dock:not([data-open]) { transition-delay: 0s; }
   @starting-style {
-    .figma-analytics .site-header .hv5-dock[data-open] {
+    :is(.figma-analytics, .app-shell) .site-header .hv5-dock[data-open] {
       opacity: 0;
       transform: translateY(-6px);
       grid-template-rows: 0fr;
@@ -1252,7 +1247,7 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .figma-analytics .site-header .hv5-dock { transition: none; }
+  :is(.figma-analytics, .app-shell) .site-header .hv5-dock { transition: none; }
 }
 
 /* ---------- 2. Busiest now: the Strip (busiest-variants.css shared + Tiles + Carousel + Strip) ---------- */
@@ -1325,80 +1320,6 @@
   letter-spacing: 0;
   user-select: none;
 }
-/* a tile: the face top-right, clear of the figure pill (top-left) and the caption (bottom) */
-.hub-v5 .hv5-bzt-t {
-  position: relative;
-  display: block;
-  aspect-ratio: 16 / 9;
-  border-radius: 8px;
-  overflow: hidden;
-  background: var(--sp-raised);
-  color: inherit;
-  text-decoration: none;
-}
-.hub-v5 .hv5-bzt-t:hover { text-decoration: none; }
-.hv5-bzt-t::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
-  pointer-events: none;
-  transition: box-shadow var(--sp-dur-quick);
-}
-.hv5-bzt-t:hover::after { box-shadow: inset 0 0 0 2px rgb(237 237 239 / 0.6); }
-/* a tile that links nowhere (Kick until its pages exist) neither lights up nor presses */
-.hv5-bzt-t[data-nolink]:hover::after { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08); }
-.hub-v5 .hv5-bzt-t[data-nolink]:active { scale: none; }
-.hub-v5 .hv5-bzt-t:focus-visible { outline: 2px solid var(--sp-focus); outline-offset: 2px; border-radius: 8px; }
-.hv5-bzt-t .hv5-bzv-fa { top: 12%; --fa: 40cqh; left: auto; right: 10cqh; margin: 0; }
-.hv5-bzt-fig {
-  position: absolute;
-  top: 6px;
-  left: 6px;
-  display: inline-flex;
-  align-items: baseline;
-  gap: 4px;
-  padding: 3px 7px;
-  border-radius: 6px;
-  background: rgb(9 9 11 / 0.82);
-  font: 500 12px/16px var(--sp-font);
-  color: var(--sp-text-2);
-  white-space: nowrap;
-}
-.hv5-bzt-fig b {
-  font: 700 13px/16px var(--sp-font);
-  color: var(--sp-text-1);
-  font-variant-numeric: tabular-nums;
-}
-.hv5-bzt-cap {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: center;
-  padding: 18px 8px 6px;
-  background: linear-gradient(to top, rgb(9 9 11 / 0.9) 0, rgb(9 9 11 / 0.7) 55%, rgb(9 9 11 / 0) 100%);
-  text-align: left;
-}
-.hv5-bzt-nm {
-  min-width: 0;
-  font: 600 13px/16px var(--sp-font);
-  color: var(--sp-text-1);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.hv5-bzt-cat {
-  min-width: 0;
-  font: 500 12px/15px var(--sp-font);
-  color: var(--sp-text-2);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 /* Twitch's live picture over the face tile (mockup §5): it stays clear until checked, so the face shows meanwhile */
 .hv5-bzv-prev {
   position: absolute;
@@ -1413,8 +1334,7 @@
 .hv5-bzv-prev[data-shown] { opacity: 1; }
 /* the next picture waits under the proven one, fully drawn, so the swap is a cut and never shows the face */
 .hv5-bzv-prev[data-under] { opacity: 1; transition: none; }
-/* over a live picture, the caption's small face (mockup .bzt-cap .bzv-av) */
-.hv5-bzt-cap.hf { grid-template-columns: auto minmax(0, 1fr); column-gap: 6px; }
+/* the caption's small face */
 .hv5-bzv-av {
   grid-row: 1 / 3;
   flex: none;
@@ -1422,26 +1342,6 @@
   height: 20px;
   border-radius: 50%;
   object-fit: cover;
-}
-@container hv5bzv (max-width: 559px) {
-  .hv5-bzt-cap { padding: 16px 6px 5px; --hv5-face: 16px; }
-  .hv5-bzt-cap.hf { column-gap: 5px; }
-  .hv5-bzv-av { width: 16px; height: 16px; }
-  .hv5-bzt-nm { font-size: 12px; line-height: 15px; }
-}
-/* each tile answers its own width: under 180 px the caption keeps only the name on a shorter scrim
-   (the category stays in the link's aria-label) */
-@container hv5bzt (max-width: 179.98px) {
-  .hv5-bzt-fig { top: 4px; left: 4px; gap: 3px; padding: 2px 5px; }
-  .hv5-bzt-cap {
-    padding: 7px 6px 2px;
-    background: linear-gradient(to top, rgb(9 9 11 / 0.9) 0, rgb(9 9 11 / 0.62) 60%, rgb(9 9 11 / 0) 100%);
-  }
-  .hv5-bzt-cat, .hv5-bzv-av { display: none; }
-  .hv5-bzt-cap.hf { grid-template-columns: minmax(0, 1fr); }
-  /* while the live picture is checked, the small face's room (7 + face + 15 + 2), the name already at the foot */
-  .hv5-bzt-cap.hf-wait { min-height: calc(var(--hv5-face, 20px) + 24px); align-content: end; }
-  .hv5-bzt-nm { font-size: 12px; line-height: 15px; }
 }
 /* Twitch and Kick (STR-107 board picks 1B 2C 3A, 8 Dec): drawn only while the hub has Kick rows */
 /* the platform chip rides on the face, bottom right of its ring (board .chip) */
@@ -1464,19 +1364,6 @@
 .hv5-pdot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 2px; }
 .hv5-pdot-t { background: var(--hv5-twitch); }
 .hv5-pdot-k { background: var(--hv5-kick); }
-/* a Kick window with a webhook gap (board pick 3A): under the figure */
-.hv5-bzt-tag {
-  position: absolute;
-  top: 30px;
-  left: 6px;
-  padding: 1px 6px;
-  border: 1px solid color-mix(in srgb, var(--sp-degraded) 35%, transparent);
-  border-radius: 5px;
-  background: rgb(9 9 11 / 0.82);
-  font: 500 12px/16px var(--sp-font);
-  color: var(--sp-degraded);
-  white-space: nowrap;
-}
 /* two strips: each platform's line, then today's strip (board .bz-sh) */
 .hv5-bzp-row + .hv5-bzp-row { margin-top: 10px; }
 .hv5-bzp-sh { display: flex; align-items: center; gap: 10px; min-height: 32px; margin: 0 0 4px; }
@@ -1495,6 +1382,11 @@
   font: 600 12px/16px var(--sp-font);
   white-space: nowrap;
 }
+@media (pointer: coarse) {
+  .hub-v5 .hv5-bzp-all, .hub-v5 .hv5-bzc-pg .hv5-ib { position: relative; }
+  .hub-v5 .hv5-bzc-pg .hv5-ib::after { content: ''; position: absolute; inset: -8px 0 -4px; }
+  .hub-v5 .hv5-bzp-all::after { content: ''; position: absolute; inset: -14px -3px; }
+}
 .hv5-bzp-sm { display: none; }
 .hv5-bzp-sh .hv5-bzc-pg { margin-left: auto; }
 .hv5-bzp-sh .hv5-bzp-all + .hv5-bzc-pg { margin-left: 4px; }
@@ -1503,12 +1395,12 @@
   .hv5-bzp-lg, .hv5-bzp-xl { display: none; }
   .hv5-bzp-sm { display: inline; }
 }
-@container hv5bzt (max-width: 179.98px) {
-  .hv5-bzv-avw { display: none; }
-  .hv5-bzt-tag { top: 26px; left: 4px; padding: 0 5px; }
+/* a line that names its own time needs more room than it has beside the pager: the time takes the next line */
+@container hv5bzv (max-width: 719px) {
+  .hv5-bzp-row[data-period] .hv5-bzp-sh { flex-wrap: wrap; row-gap: 0; }
+  .hv5-bzp-row[data-period] .hv5-bzp-sh .hv5-bzv-cue { order: 11; flex: 0 0 100%; margin-bottom: 4px; }
 }
-/* the hero's All / Twitch / Kick switch (board .pf) */
-.hv5-scope-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+/* Busiest now's All / Twitch / Kick switch (board .pf) */
 .hv5-pf { display: inline-flex; padding: 3px; border: 1px solid var(--sp-line); border-radius: 10px; background: rgb(255 255 255 / 0.04); }
 .hub-v5 .hv5-pf button {
   display: inline-flex;
@@ -1524,6 +1416,10 @@
 }
 .hub-v5 .hv5-pf button[aria-pressed="true"] { background: var(--sp-raised); color: var(--sp-text-1); box-shadow: inset 0 0 0 1px var(--sp-line-strong); }
 .hub-v5 .hv5-pf button:hover { color: var(--sp-text-1); }
+@media (pointer: coarse) {
+  .hub-v5 .hv5-pf button { position: relative; }
+  .hub-v5 .hv5-pf button::after { content: ''; position: absolute; inset: -8px 0; }
+}
 /* the pager: position and ‹ › in the header */
 .hv5-bzc-pg { display: inline-flex; align-items: center; gap: 2px; margin-left: 12px; }
 .hv5-bzc-pos {
@@ -1607,7 +1503,7 @@
   text-align: center;
 }
 @media (prefers-reduced-motion: reduce) {
-  .hv5-bzt-t::after, .hv5-bzv-prev { transition: none; }
+  .hv5-bzv-prev { transition: none; }
 }
 
 /* ---------- 2a. Your follows (Show my Twitch follows, 11-01): the hero foot's button, and Busiest now's strip
@@ -1673,6 +1569,7 @@
 /* An 18 px line of text, given a 26 px tall tap area by an ::after, the way the (i) and zoom buttons
    grow theirs. It grows upward only: on a phone the first Top moments row starts right under the link. */
 .hub-v5 .hv5-mo-all::after { content: ''; position: absolute; inset: -8px 0 0; }
+@media (pointer: coarse) { .hub-v5 .hv5-mo-all::after { inset: -20px 0 -6px; } }
 /* F2's picked game names the link ("Elden Ring moments →"): the name takes the room the age line leaves, then ellipses */
 .hv5-feed .hv5-rh .hv5-end { flex: 1 1 0; justify-content: flex-end; }
 .hv5-mo-all.hv5-mo-game { display: grid; grid-template-columns: minmax(0, max-content) auto; min-width: 0; }
@@ -2391,10 +2288,7 @@
 .hv5-gc-ch > span:nth-child(2) { flex: 1; min-width: 0; color: var(--sp-text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hv5-gc-ch > span:last-child { color: var(--sp-text-3); }
 
-/* ---------- 5. Where chat is: one share bar and 8 to 16 rows (9A, 11-22; it was the ranked rack, R5-22) ---------- */
-/* the shares in one bar, the rows' tones in rank order, the rest of the games last */
-.hv5-gs { display: flex; gap: 2px; height: 24px; margin-top: 4px; border-radius: 6px; overflow: hidden; }
-.hv5-gs i { display: block; flex: 1 1 0; min-width: 2px; height: 100%; }
+/* ---------- 5. Where chat is: tiles (hub-parts.css, 30 Dec) over the older list's base ---------- */
 /* the block fills its grid row like the map beside it, so the two footers sit on one line. The list takes the height
    the row leaves (flex-basis 0px, never its rows' height), and HubV5Rack fills it with as many games as fit (11-29). */
 .hub-v5 .hv5-games .hv5-gr-list { display: flex; flex-direction: column; flex: 1 1 0px; min-height: 392px; margin: 8px 0 0; padding: 0; list-style: none; }
@@ -2876,7 +2770,7 @@
    takes the whole row. The two lists that follow each other, Top moments today and Picking up now, sit side by side
    without changing the DOM order, each filling its own column so no hole opens between them (11-16, 11-25). */
 @media (min-width: 1200px) {
-  .hub-v5.hub-d3 { grid-template-areas: "mast mast" "fol fol" "busy busy" "emr emr" "act act" "intv intv" "tops rail" "emo games" "lock lock" "chan chan" "meas meas"; }
+  .hub-v5.hub-d3 { grid-template-areas: "mast mast" "fol fol" "busy busy" "emr emr" "act act" "intv intv" "tops rail" "emo games" "lock lock" "chan chan" "guides guides" "meas meas"; }
   .hv5-busiest { margin-top: 12px; width: 100%; max-width: none; }
   .hv5-tops, .hv5-latest { width: 100%; max-width: none; }
 }
@@ -2889,7 +2783,7 @@
 @media (min-width: 1536px) {
   .hub-v5.hub-d3 {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 380px;
-    grid-template-areas: "mast mast mast" "fol fol fol" "busy busy tops" "emr emr tops" "act act rail" "intv intv rail" "emo games rail" "lock lock rail" "chan chan rail" "meas meas rail";
+    grid-template-areas: "mast mast mast" "fol fol fol" "busy busy tops" "emr emr tops" "act act rail" "intv intv rail" "emo games rail" "lock lock rail" "chan chan rail" "guides guides rail" "meas meas rail";
   }
   .hv5-tops { align-self: start; margin-top: 12px; }
   .hv5-latest { position: sticky; top: 72px; align-self: start; margin-top: 24px; }
@@ -2968,15 +2862,11 @@
    row, which read as the map growing. */
 .hub-v5 .hv5-busiest .hv5-bzv-down { margin-top: 8px; font: 500 12px/16px var(--sp-font); color: var(--sp-text-2); }
 
-.hv5-guide-links { display: flex; flex-wrap: wrap; justify-content: center; column-gap: 1rem; }
-.hv5-guide-links a { display: inline-flex; align-items: center; min-height: 44px; font-size: .875rem; color: var(--sp-text-2); text-decoration: underline; text-underline-offset: .2em; }
-.hv5-guide-links a:is(:hover, :focus-visible) { color: var(--sp-text-1); }
-
 /* Forced colours drop the fills that show which range, tab or series is picked: a ring says it there. */
 @media (forced-colors: active) {
   .hub-v5 :is([aria-pressed='true'], [aria-selected='true']):not(:focus-visible) { outline: 2px solid Highlight; outline-offset: -2px; }
   /* the bars and their keys are fills too: without them a chart is an empty box */
-  .hub-v5 :is(.hv5-gr-bar, .hv5-gs, .hw-st-bar, .hv5-day-stk, .hv5-day-pin-tr, .hv5-emp-prov, .hv5-em-lg, .hv5-epv-nm) i,
+  .hub-v5 :is(.hv5-gr-bar, .hv5-day-stk, .hv5-day-pin-tr, .hv5-emp-prov, .hv5-em-lg, .hv5-epv-nm) i,
   .hub-v5 :is(.hv5-tr-dot, .hv5-epv-fill, .hv5-gr-sw),
   .hub-v5 .hw-st-key li::before { forced-color-adjust: none; }
   /* the emote map: its tiles are fills and its provider frames are shadows */

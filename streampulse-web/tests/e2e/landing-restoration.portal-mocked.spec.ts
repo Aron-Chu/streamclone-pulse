@@ -117,10 +117,10 @@ for (const early of [
     await field.click()
     await page.keyboard.type(early.text)
     await expect(field).toHaveValue(early.text)
-    // Proof that the page really was replaced while the text was in it.
-    const served = await field.elementHandle()
     release()
-    await expect.poll(() => served!.evaluate(node => node.isConnected), { timeout: 15_000 }).toBe(false)
+    // The app has taken the page over, in place, while the text was in it.
+    await expect(page.locator('#root')).not.toHaveAttribute('data-prerendered', { timeout: 15_000 })
+    await page.waitForLoadState('networkidle')
     await expect(field).toHaveValue(early.text)
     await expect(field).toBeFocused()
   })
@@ -135,6 +135,8 @@ for (const early of [
   { path: '/analytics/caseoh_', tabs: 3 },
 ]) {
   test(`${early.tabs} Tab on ${early.path} before its scripts arrive keeps the reader's place`, async ({ page }) => {
+    // The recap's moment pictures are frames from the replay. They load late, sometimes before this test ends.
+    await page.route(/^https:\/\/[a-z0-9]+\.cloudfront\.net\/.*\/storyboards\//, route => route.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg"/>' }))
     let release = () => {}
     const held = new Promise<void>(resolve => { release = resolve })
     await page.route(url => url.pathname.endsWith('.js'), async route => { await held; await route.fallback() })
@@ -156,20 +158,25 @@ for (const early of [
   })
 }
 
-// Startup moves or replaces the served page. If that happens before its first frame is out, the browser forgets the
-// heading was drawn and counts it at a later paint, although the reader has been looking at it all along.
+// If startup replaces the served page before its first frame is out, the browser forgets the heading was drawn and
+// counts it at a later paint, although the reader has been looking at it all along. So the app keeps the page's own
+// heading, or waits for that frame.
 for (const path of ['/', '/analytics/caseoh_', '/guides/twitch-vod-timestamps']) {
-  test(`the served page at ${path} is on screen before the app takes it over`, async ({ page }) => {
+  test(`the served page at ${path} stays, or is on screen before the app replaces it`, async ({ page }) => {
+    await page.route(/^https:\/\/[a-z0-9]+\.cloudfront\.net\/.*\/storyboards\//, route => route.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg"/>' }))
     await page.addInitScript(() => {
       new MutationObserver((changes, watch) => {
         const root = changes[0]!.target as HTMLElement
         if (root.id !== 'root' || root.hasAttribute('data-prerendered')) return
         watch.disconnect()
         document.documentElement.dataset.shownFirst = String(performance.getEntriesByName('first-contentful-paint').length)
+        root.querySelector('h1')!.dataset.served = ''
       }).observe(document, { subtree: true, attributeFilter: ['data-prerendered'] })
     })
     await page.goto(path)
     await expect(page.locator('html')).toHaveAttribute('data-shown-first')
-    expect(await page.locator('html').getAttribute('data-shown-first')).toBe('1')
+    await page.waitForLoadState('networkidle')
+    const kept = await page.locator('h1[data-served]').count()
+    expect(kept || Number(await page.locator('html').getAttribute('data-shown-first'))).toBe(1)
   })
 }

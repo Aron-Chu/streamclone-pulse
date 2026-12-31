@@ -44,7 +44,7 @@ export function loadedCategories(items: ReadonlyArray<CategoryItem>) {
 function CategoryArtwork({ name, boxArtUrl }: { name: string; boxArtUrl?: string }) {
   const [failedUrl, setFailedUrl] = useState<string>()
   return <span className="moments-category-art" aria-hidden="true">
-    {boxArtUrl && boxArtUrl !== failedUrl ? <img src={boxArtUrl} alt="" loading="lazy" onError={() => setFailedUrl(boxArtUrl)} /> : <span>{name.slice(0, 2)}</span>}
+    {boxArtUrl && boxArtUrl !== failedUrl ? <img loading="lazy" src={boxArtUrl} alt="" onError={() => setFailedUrl(boxArtUrl)} /> : <span>{name.slice(0, 2)}</span>}
   </span>
 }
 

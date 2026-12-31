@@ -84,9 +84,9 @@ export function MomentPictureImage({ preview, onImageError, eager = false }: { p
   if (preview.kind === 'none') return null
   return <img
     className={preview.kind === 'game' ? 'moment-picture-cover' : undefined}
+    loading={eager ? 'eager' : 'lazy'}
     src={preview.imageUrl}
     alt=""
-    loading={eager ? 'eager' : 'lazy'}
     decoding="async"
     referrerPolicy="no-referrer"
     onError={() => onImageError(preview.imageUrl)}

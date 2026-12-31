@@ -8,14 +8,22 @@ export const STATIC_PAGES = [
   ['tools/twitch-vod-timestamp-link.html', 'Twitch VOD Timestamp Link Maker | StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/guides/twitch-vod-timestamps'],
   ['guides/find-twitch-moments.html', 'How to Find the Best Moments in a Twitch VOD | StreamPulse', 'index,follow', 'https://streampulse.stream/guides/find-twitch-moments'],
   ['guides/twitch-vod-timestamps.html', 'Twitch VOD Timestamp Link Maker | StreamPulse', 'index,follow', 'https://streampulse.stream/guides/twitch-vod-timestamps'],
+  ['guides.html', 'Twitch Guides: Save, Rewind and Rewatch Streams | StreamPulse', 'index,follow', 'https://streampulse.stream/guides'],
+  ['guides/save-twitch-streams.html', 'How to Save Streams on Twitch (VODs) | StreamPulse', 'index,follow', 'https://streampulse.stream/guides/save-twitch-streams'],
+  ['guides/watch-old-twitch-streams.html', 'How to Watch Old Twitch Streams and VODs | StreamPulse', 'index,follow', 'https://streampulse.stream/guides/watch-old-twitch-streams'],
+  ['guides/rewind-twitch-stream.html', 'How to Rewind a Twitch Stream While It’s Live | StreamPulse', 'index,follow', 'https://streampulse.stream/guides/rewind-twitch-stream'],
+  ['guides/twitch-chat-history.html', 'Twitch Chat History: How to See Old Chat | StreamPulse', 'index,follow', 'https://streampulse.stream/guides/twitch-chat-history'],
   ['recaps.html', 'Twitch Chat Recaps — StreamPulse', 'index,follow', 'https://streampulse.stream/recaps'],
   ['index.html', 'StreamPulse: Twitch Chat Stats & Top Moments', 'index,follow', 'https://streampulse.stream/'],
   ['analytics-fallback/index.html', 'StreamPulse Analytics', 'noindex,nofollow', 'https://streampulse.stream/analytics-fallback'],
   ['analytics-console-fallback/index.html', 'StreamPulse Analytics', 'noindex,nofollow', 'https://streampulse.stream/analytics-console-fallback'],
+  ['analytics-moments-fallback/index.html', 'StreamPulse Analytics', 'noindex,nofollow', 'https://streampulse.stream/analytics-moments-fallback'],
   ['analytics.html', 'Twitch Chat Analytics: Live Stats & Top Emotes | StreamPulse', 'index,follow', 'https://streampulse.stream/analytics'],
   ['help.html', 'Help — StreamPulse', 'index,follow', 'https://streampulse.stream/help'],
+  ['docs.html', 'Twitch Chat Stats API for Developers | StreamPulse', 'index,follow', 'https://streampulse.stream/docs'],
+  ['docs/api.html', 'API Reference: Live Twitch Chat Counts as JSON | StreamPulse', 'index,follow', 'https://streampulse.stream/docs/api'],
+  ['docs/connector.html', 'AI Connector for Twitch Chat Stats | StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/docs/connector'],
   // The old help pages open a section of Help and point search there.
-  ['docs.html', 'Help — StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/help'],
   ['status.html', 'Service Status — StreamPulse', 'index,follow', 'https://streampulse.stream/status'],
   ['privacy.html', 'Privacy Policy — StreamPulse', 'index,follow', 'https://streampulse.stream/privacy'],
   ['terms.html', 'Terms of Use — StreamPulse', 'index,follow', 'https://streampulse.stream/terms'],
@@ -54,6 +62,6 @@ export const ACCOUNT_SHELLS = {
 }
 
 /** Second copies Vite preview or a rewrite serves, and the Emotes page's two files, which only its switch writes. */
-const COPIES = ['analytics-fallback.html', 'analytics-console-fallback.html', 'analytics/emotes.html', 'analytics-emotes/index.html',
+const COPIES = ['analytics-fallback.html', 'analytics-console-fallback.html', 'analytics-moments-fallback.html', 'analytics/emotes.html', 'analytics-emotes/index.html',
   ...Object.keys(ACCOUNT_SHELLS).flatMap(slug => [`account-fallback/${slug}/index.html`, `account/${slug}.html`])]
 export const STATIC_FILES = new Set([...STATIC_PAGES.map(([file]) => file), ...COPIES])

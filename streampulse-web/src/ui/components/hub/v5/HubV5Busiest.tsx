@@ -5,7 +5,8 @@
  * header, no auto-advance and one roving tab stop (arrow keys, Home, End). An up/down wheel over the strip
  * moves it one tile per notch; at either end the page scrolls as usual.
  * Pictures (mockup §5, Aron 10-31; 11-22): each tile shows Twitch's live
- * picture over its face tile, whatever the numbers' basis (BUSIEST_PICTURE_LINE).
+ * picture over its face tile, whatever the numbers' basis. The picture is
+ * checked against Twitch's offline picture and says nothing about our counts.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
@@ -16,8 +17,9 @@ import type { HubLiveChannel } from '../../../../lib/publicHub'
 import { twitchProfileImageRendition } from '../../../../lib/twitchProfileImage'
 import { ResilientImage } from '../../ResilientImage'
 import { HubToggletip } from '../d3/HubToggletip'
+import { rankKickBusiest } from '../../../../lib/hubBusiest'
 import { HubV5Icon } from './HubV5Icon'
-import { HUB_BUSIEST_COUNT, HUB_CHAT_COUNTS_DOWN, HUB_COUNTS_DOWN_AVG, HUB_COUNTS_DOWN_REST, busiestAria, busiestCue, busiestTip, formatHubInt, hubAvatarTone, hubChatBasis, hubClock, hubCountsPartial, hubSavedClock, hubMonogram, rankBusiest, screenerDown, screenerFailedCount, type HubBusiestRow, type HubBusiestSet } from './hubV5Model'
+import { channelVs, HUB_BUSIEST_COUNT, HUB_CHAT_COUNTS_DOWN, HUB_COUNTS_DOWN_AVG, HUB_COUNTS_DOWN_REST, KICK_AND_TWITCH_APART, KICK_AVERAGE_TIP, busiestAria, busiestCue, busiestTip, formatHubInt, hubAvatarTone, hubChatBasis, hubClock, hubCountsPartial, hubSavedClock, hubMonogram, rankBusiest, screenerDown, screenerFailedCount, type HubBusiestRow, type HubBusiestSet } from './hubV5Model'
 import type { HubPlatform } from './useHubPlatform'
 import { useHubStrip } from './useHubStrip'
 
@@ -29,14 +31,25 @@ const PLATFORM_ROWS = {
   kick: { h: 'hv5-busy-kk-h', track: 'hv5-busy-kk-track', mark: 'k', name: 'Kick' },
 } as const
 type PlatformMark = 't' | 'k'
-/** A tile's face is 40 % of the tile's height (34–70 px from 390 to 2560 wide), so it asks for Twitch's 150 px rendition; the original is the fallback. */
+/** A tile's face is about half the picture's height, so it asks for Twitch's 150 px rendition; the original is the fallback. */
 const FACE_RENDITION = 150
-/** The caption's small face is 16–20 px. */
+/** The caption's small face is 28–36 px. */
 const SMALL_FACE_RENDITION = 70
 
-/** Twitch's live picture size: 440×248, or 640×360 at a pixel ratio of 2 or more (mockup build note, 10-15). */
+/** A phone's tile is about 175 px wide, so 440 is enough there at any pixel ratio. */
+const PHONE = '(max-width: 719px)'
+/** Twitch's live picture size: 440×248, or 640×360 at a pixel ratio of 2 or more on a wider screen (mockup build note, 10-15). */
 const livePictureSize = (): readonly [number, number] =>
-  typeof window !== 'undefined' && window.devicePixelRatio >= 2 ? [640, 360] : [440, 248]
+  typeof window !== 'undefined' && window.devicePixelRatio >= 2 && !window.matchMedia?.(PHONE).matches ? [640, 360] : [440, 248]
+/** The strip's first tiles, on every screen at once: their live pictures come before the faces and the other tiles'. */
+const FIRST_TILES = 2
+const HIGH = { fetchpriority: 'high' }
+const LOW = { fetchpriority: 'low' }
+
+/** Only a real rise is said on a tile; the rest stay quiet. */
+const SAYS_USUAL = 1.25
+/** "12.3K", "1.2M" for the picture's watching line. */
+const short = (n: number) => (n >= 999_500 ? `${(n / 1e6).toFixed(1).replace(/\.0$/, '')}M` : n >= 1000 ? `${(n / 1000).toFixed(n >= 100_000 ? 0 : 1).replace(/\.0$/, '')}K` : formatHubInt(n))
 
 /** The platform chip (board pick 1B): T on Twitch's purple, K on Kick's green, only while the hub shows both. */
 function PlatformChip({ mark, small = false }: { mark: PlatformMark; small?: boolean }) {
@@ -54,11 +67,12 @@ function SmallFaceMark({ mark, children }: { mark?: PlatformMark; children: Reac
  * The URL moves to a new 5-minute bucket (`liveNowPreviewUrl`, as the stream page's Live now tile), and the last
  * proven picture stays up while the next one is checked under it, fully drawn, so the swap never shows the face.
  * A failed or offline picture drops back to the face tile until the next bucket, and a check that ends after its
- * bucket has passed changes nothing. Over a live picture the caption adds the small face, only from a real profile
- * image (one that failed is tried again when the profile image changes). Your follows uses it too: a row with no chat
- * rate Busiest now would count shows its viewers.
+ * bucket has passed changes nothing. Under the picture (Hub parts, 30 Dec) the caption has the channel's face, or its
+ * initials, then the name, the game and chat a minute, with "1.8× usual" (`vs`) only on a real rise. A Kick row is the
+ * caption alone: Kick sends no picture. Your follows uses it too: a row with no chat rate Busiest now would count shows
+ * its viewers.
  */
-export function BusiestTile({ row, total, tab, nowMs, mark }: { row: HubBusiestRow; total: number; tab: boolean; nowMs: number; mark?: PlatformMark }) {
+export function BusiestTile({ row, total, tab, nowMs, mark, first = false, vs, onPicture }: { row: HubBusiestRow; vs?: number | null; total: number; tab: boolean; nowMs: number; mark?: PlatformMark; first?: boolean; onPicture?: () => void }) {
   const [width, height] = livePictureSize()
   // Twitch's live picture is Twitch's: a Kick row keeps its face tile
   const src = row.platform === 'kick' ? null : liveNowPreviewUrl(row.login, nowMs, width, height)
@@ -73,31 +87,33 @@ export function BusiestTile({ row, total, tab, nowMs, mark }: { row: HubBusiestR
   }, [src])
   const settle = (pic: string, ok: boolean) => {
     if (current.current !== pic) return
+    onPicture?.()
     setShown(ok ? pic : null)
     if (!ok) setFailed(pic)
   }
   const visible = src != null ? shown : null
   const checking = src != null && src !== shown && src !== failed ? src : null
-  const smallFace = visible != null && !!row.avatar && failedSmallFace !== row.avatar
-  // while the first picture is checked, the caption keeps the small face's room (only a phone's narrow tile grows for it)
-  const faceDue = !smallFace && checking != null && visible == null && !!row.avatar && failedSmallFace !== row.avatar
+  const kick = row.platform === 'kick'
+  const watching = row.viewers ? `${short(row.viewers)} watching` : null
   const body = (
     <>
+      {kick ? null : (
+      <span className="hp-pic">
       <span className="hv5-bzv-face" style={{ background: `radial-gradient(120% 90% at 50% 40%, ${hubAvatarTone(row.login)} 0%, #101012 100%)` }}>
         <ResilientImage
           className="hv5-bzv-fa"
-          src={twitchProfileImageRendition(row.avatar, FACE_RENDITION)}
+          /* a live picture covers it: the small file the caption already loads is enough */
+          src={twitchProfileImageRendition(row.avatar, checking ?? visible ? SMALL_FACE_RENDITION : FACE_RENDITION)}
           fallbackSrc={row.avatar}
           fallback={<span className="hv5-bzv-fa hv5-bzv-fam" aria-hidden="true">{hubMonogram(row.displayName, row.login)}</span>}
           alt=""
           decoding="async"
           referrerPolicy="no-referrer"
+          {...(src ? LOW : null)}
         />
-        {/* the platform chip rides on the face (board pick 1B); a live picture covers both, and the chip moves to the small face */}
-        {mark ? <PlatformChip mark={mark} /> : null}
       </span>
       {/* the next picture first, so it waits under the proven one; React 18 sets props in this order, so
-          loading, crossOrigin and referrerPolicy come before src (set after it, they restart the request,
+          loading, fetchpriority, crossOrigin and referrerPolicy come before src (set after it, they restart the request,
           and Firefox ignores a late loading="lazy") */}
       {[checking, visible].map((pic) => pic && (
         <img
@@ -107,7 +123,8 @@ export function BusiestTile({ row, total, tab, nowMs, mark }: { row: HubBusiestR
           width={width}
           height={height}
           decoding="async"
-          loading="lazy"
+          loading={first ? 'eager' : 'lazy'}
+          {...(first ? HIGH : null)}
           crossOrigin="anonymous"
           referrerPolicy="no-referrer"
           src={pic}
@@ -121,27 +138,36 @@ export function BusiestTile({ row, total, tab, nowMs, mark }: { row: HubBusiestR
           onError={() => settle(pic, false)}
         />
       ))}
-      <span className="hv5-bzt-fig" aria-hidden="true"><b>{row.fig}</b> {row.viewersOnly ? (row.viewers === 1 ? 'viewer' : 'viewers') : 'chat/min'}</span>
-      {row.partlyCounted ? <span className="hv5-bzt-tag" aria-hidden="true">Partly counted</span> : null}
-      <span className={`hv5-bzt-cap${smallFace ? ' hf' : faceDue ? ' hf-wait' : ''}`} aria-hidden="true">
-        {smallFace ? (
-          <SmallFaceMark mark={mark}>
-            <ResilientImage
-              className="hv5-bzv-av"
-              src={twitchProfileImageRendition(row.avatar, SMALL_FACE_RENDITION)}
-              fallbackSrc={row.avatar}
-              fallback={null}
-              onError={() => setFailedSmallFace(row.avatar)}
-              alt=""
-              width={20}
-              height={20}
-              decoding="async"
-              referrerPolicy="no-referrer"
-            />
+      {watching && !row.viewersOnly ? <span className="hp-watch" aria-hidden="true">{watching}</span> : null}
+      </span>
+      )}
+      <span className="hp-cap" aria-hidden="true">
+        <span className="hp-face">
+          {/* initials carry no chip: it would cover them, and the strip's line names the site */}
+          <SmallFaceMark mark={row.avatar && failedSmallFace !== row.avatar ? mark : undefined}>
+            {row.avatar && failedSmallFace !== row.avatar ? (
+              <ResilientImage
+                className="hv5-bzv-av"
+                src={twitchProfileImageRendition(row.avatar, SMALL_FACE_RENDITION)}
+                fallbackSrc={row.avatar}
+                fallback={null}
+                onError={() => setFailedSmallFace(row.avatar)}
+                alt=""
+                width={36}
+                height={36}
+                decoding="async"
+                referrerPolicy="no-referrer"
+              />
+            ) : <span className="hp-mono" style={{ background: hubAvatarTone(row.login) }}>{hubMonogram(row.displayName, row.login)}</span>}
           </SmallFaceMark>
-        ) : null}
-        <span className="hv5-bzt-nm" title={row.displayName}>{row.displayName}</span>
-        <span className="hv5-bzt-cat" title={row.category || undefined}>{row.category || 'No category'}</span>
+        </span>
+        <span className="hp-nm" title={row.displayName}>{row.displayName}</span>
+        {/* Kick sends no category, so its tile says who is watching */}
+        <span className="hp-gm" title={row.category || undefined}>{row.category || (kick ? watching ?? 'Kick' : 'No category')}</span>
+        <span className="hp-n">
+          <b>{row.fig}</b> {row.viewersOnly ? (row.viewers === 1 ? 'viewer' : 'viewers') : 'chat/min'}
+          {vs != null && vs >= SAYS_USUAL ? <em>{vs.toFixed(1)}× usual</em> : null}
+        </span>
       </span>
       {/* Its words for screen readers, in place of an aria-label the tile's own text would not match (WCAG 2.5.3). */}
       <span className="hv5-vh">{busiestAria(row, total, !!visible)}</span>
@@ -149,12 +175,13 @@ export function BusiestTile({ row, total, tab, nowMs, mark }: { row: HubBusiestR
   )
   // a Kick tile links nowhere until the /kick pages exist (KICK_PAGES_LIVE)
   return row.platform === 'kick' && !KICK_PAGES_LIVE
-    ? <div className="hv5-bzt-t hv5-bzc-c" data-nolink="">{body}</div>
-    : <Link className="hv5-bzt-t hv5-bzc-c" to={row.href} tabIndex={tab ? 0 : -1}>{body}</Link>
+    ? <div className="hp-tile hv5-bzc-c" data-kick="" data-nolink="">{body}</div>
+    : <Link className="hp-tile hv5-bzc-c" data-kick={kick ? '' : undefined} to={row.href} tabIndex={tab ? 0 : -1}>{body}</Link>
 }
 
 /** A strip's cue as the section's header draws it: the recent average, else Live or Not updated since; none without a window. */
 function busiestCueOf(set: HubBusiestSet, nowMs: number): { key: string; cue: 'live' | 'stale'; text: string } | null {
+  if (set.kickAverage) return { key: 'kick-average', cue: 'stale', text: 'Recent average, up to 35 min' }
   if (set.basis === 'avg_35') return { key: 'avg', cue: 'stale', text: '5-min counts unavailable' }
   if (!Number.isFinite(set.windowEnd)) return null
   return busiestCue(set, nowMs) === 'live'
@@ -166,7 +193,7 @@ function busiestCueOf(set: HubBusiestSet, nowMs: number): { key: string; cue: 'l
  * One platform's strip in the two-strip view (board pick 2C): a line with the platform, the channels tracked, a link
  * to all of them and its own ‹ ›, then today's strip with its own ids. Each tile carries its platform's chip.
  */
-function BusiestPlatformRow({ which, set, head, pool, nowMs, none }: { which: keyof typeof PLATFORM_ROWS; set: HubBusiestSet; head: string; pool: number; nowMs: number; none: string }) {
+function BusiestPlatformRow({ which, set, head, pool, nowMs, none, apart = false, vsOf, onPicture }: { vsOf?: ReadonlyMap<string, number | null>; which: keyof typeof PLATFORM_ROWS; set: HubBusiestSet; head: string; pool: number; nowMs: number; none: string; apart?: boolean; onPicture?: () => void }) {
   const ids = PLATFORM_ROWS[which]
   const rows = set.rows
   const N = rows.length
@@ -176,6 +203,8 @@ function BusiestPlatformRow({ which, set, head, pool, nowMs, none }: { which: ke
   // The section's cue speaks for the strip it was read from; a strip whose freshness or basis differs says its own.
   const own = busiestCueOf(set, nowMs)
   const showOwn = own != null && own.key !== head
+  // `apart`: the two strips cover different times, so Twitch's line names its 5 minutes, as Kick's names its average
+  const period = !apart || which === 'kick' || !own ? '' : own.cue === 'live' ? ' · last 5 min' : ' · 5-min counts'
   const all = (
     <>
       <span className="hv5-bzp-lg">All {ids.name} channels</span>
@@ -183,11 +212,12 @@ function BusiestPlatformRow({ which, set, head, pool, nowMs, none }: { which: ke
     </>
   )
   return (
-    <div className="hv5-bzp-row" data-platform={which}>
+    <div className="hv5-bzp-row" data-platform={which} data-period={showOwn && (apart || set.kickAverage) ? '' : undefined}>
       <div className="hv5-bzp-sh">
         <h3 id={ids.h} className="hv5-bzp-pl"><i className={`hv5-pdot hv5-pdot-${ids.mark}`} aria-hidden="true" />{ids.name}</h3>
         {pool > 0 ? <small className="hv5-bzp-n"><b>{formatHubInt(pool)}</b> <span className="hv5-bzp-xl">channels </span>tracked</small> : null}
-        {showOwn ? <span className="hv5-bzv-cue" data-cue={own.cue}><i aria-hidden="true" />{own.text}</span> : null}
+        {showOwn ? <span className="hv5-bzv-cue" data-cue={own.cue}><i aria-hidden="true" />{own.text}{period}</span> : null}
+        {which === 'kick' && rows.some((r) => r.partlyCounted) ? <span className="hp-part">Some Kick messages may be missing from these counts</span> : null}
         {/* Twitch's channels are the Channels list below; Kick's are its own page (SEO plan, 8 Dec), linked once it exists */}
         {which === 'kick'
           ? KICK_PAGES_LIVE ? <Link className="hv5-bzp-all" to="/kick" aria-label="All Kick channels">{all}</Link> : null
@@ -213,7 +243,7 @@ function BusiestPlatformRow({ which, set, head, pool, nowMs, none }: { which: ke
           <ol ref={trackRef} id={ids.track} className="hv5-bzc-track" aria-labelledby={`${H_ID} ${ids.h}`} onKeyDown={onTrackKeyDown}>
             {rows.map((row, i) => (
               <li key={row.login} className="hv5-bzc-it" data-rank={row.rank} data-login={row.login}>
-                <BusiestTile row={row} total={N} tab={i === rove} nowMs={nowMs} mark={ids.mark} />
+                <BusiestTile row={row} total={N} tab={i === rove} nowMs={nowMs} mark={ids.mark} vs={vsOf?.get(row.login)} first={i < FIRST_TILES} onPicture={i < FIRST_TILES ? onPicture : undefined} />
               </li>
             ))}
           </ol>
@@ -233,10 +263,14 @@ function BusiestPlatformRow({ which, set, head, pool, nowMs, none }: { which: ke
  * `countsDown`: the page folded Picking up now and Where chat is for a counts outage (H1, 11-19), so this list says why, once.
  * `kick`: Kick's live rows. With none the section is today's one strip; with some it is a Twitch strip and a Kick
  * strip, and `platform` (the All / Twitch / Kick switch) shows one of them alone (board picks 1B 2C 3A, 8 Dec).
+ * `tools`: the platform switch and Show my Twitch follows, at the header's end (Hub parts, 30 Dec).
+ * `onPicture`: one of the first tiles' live pictures is up, or has turned out not to be there.
  */
-export function HubV5Busiest({ live, kick, poolSize = 0, kickPoolSize = 0, platform = 'all', nowMs, loading = false, unavailable = false, windowKey, countsDown = false }: { live: readonly HubLiveChannel[]; kick?: readonly HubLiveChannel[]; poolSize?: number; kickPoolSize?: number; platform?: HubPlatform; nowMs: number; loading?: boolean; unavailable?: boolean; windowKey?: string; countsDown?: boolean }) {
+export function HubV5Busiest({ live, kick, poolSize = 0, kickPoolSize = 0, platform = 'all', nowMs, loading = false, unavailable = false, windowKey, countsDown = false, tools, onPicture }: { live: readonly HubLiveChannel[]; tools?: ReactNode; kick?: readonly HubLiveChannel[]; poolSize?: number; kickPoolSize?: number; platform?: HubPlatform; nowMs: number; loading?: boolean; unavailable?: boolean; windowKey?: string; countsDown?: boolean; onPicture?: () => void }) {
+  // Twitch's offline picture, which each live one is checked against, loads before the first check asks for it.
+  useEffect(() => { isTwitchOfflinePreview.warm?.(...livePictureSize()) }, [])
   const twitchSet = useMemo(() => rankBusiest(live, HUB_BUSIEST_COUNT, hubChatBasis(live, windowKey)), [live, windowKey])
-  const kickSet = useMemo(() => (kick?.length ? rankBusiest(kick, HUB_BUSIEST_COUNT, hubChatBasis(kick, windowKey)) : null), [kick, windowKey])
+  const kickSet = useMemo(() => (kick?.length ? rankKickBusiest(kick) : null), [kick])
   const split = kickSet != null
   const showTwitch = !split || platform !== 'kick'
   const showKick = split && platform !== 'twitch'
@@ -245,11 +279,15 @@ export function HubV5Busiest({ live, kick, poolSize = 0, kickPoolSize = 0, platf
   // the recent average is never "Live" (candidate, 10-30)
   const avg = set.basis === 'avg_35'
   const cue = busiestCue(set, nowMs)
-  const head = busiestCueOf(set, nowMs)?.key ?? ''
+  // Twitch's 5 minutes over Kick's average: the header speaks for neither, and each strip's line names its own time
+  const apart = showTwitch && showKick && !!kickSet?.kickAverage && !avg
+  const head = apart ? '' : busiestCueOf(set, nowMs)?.key ?? ''
   // Count the full shared window before the tile limit. A 4-of-5 row is not a read failure.
   const ranked = twitchSet.eligible - twitchSet.otherWindow
   const limited = showTwitch && !avg && !countsDown && ranked > 0 && 2 * ranked < twitchSet.synced
   const rows = twitchSet.rows
+  // each channel's chat against its own usual, as the Channels list has it
+  const vsOf = useMemo(() => new Map(live.map((c) => { const v = channelVs(c); return [c.login, 'x' in v ? v.x : null] as const })), [live])
   const N = rows.length
   // The one-strip track exists only without Kick rows. While the two strips show, the hook counts none, so when
   // Kick rows leave the count changes and it binds to the new track, even if Twitch's count is the same (CodeRabbit).
@@ -268,12 +306,17 @@ export function HubV5Busiest({ live, kick, poolSize = 0, kickPoolSize = 0, platf
   const none = <p className="hv5-bzv-none">{twitchNone}</p>
 
   return (
-    <section id="busiest" className="hv5-sec hv5-busiest" aria-labelledby={H_ID} data-cue={hasWindow ? cue : avg ? 'stale' : undefined} data-platforms={split ? 'twitch kick' : undefined}>
+    <section id="busiest" className="hv5-sec hv5-busiest hp-busy" aria-labelledby={H_ID} data-cue={hasWindow ? cue : avg ? 'stale' : undefined} data-platforms={split ? 'twitch kick' : undefined}>
       <div className="hv5-bzv-in">
         <header className="hv5-bzv-rh">
           <h2 id={H_ID}>Busiest now</h2>
-          {hasWindow || avg ? <HubToggletip tip={<span className="hv5-pre">{busiestTip(set, cue)}</span>} label="About Busiest now" /> : null}
-          {avg ? (
+          {hasWindow || avg || apart ? <HubToggletip tip={<span className="hv5-pre">{[
+            // with no Twitch window there is no Twitch number to compare
+            apart && hasWindow ? KICK_AND_TWITCH_APART : null,
+            set.kickAverage || !(hasWindow || avg) ? null : busiestTip(set, cue, showKick && !!kickSet?.kickAverage),
+            showKick && kickSet?.kickAverage ? KICK_AVERAGE_TIP : null,
+          ].filter(Boolean).join('\n\n')}</span>} label="About Busiest now" /> : null}
+          {set.kickAverage || apart ? null : avg ? (
             <span className="hv5-bzv-cue" data-cue="stale">
               <i aria-hidden="true" />
               5-min counts unavailable
@@ -293,7 +336,8 @@ export function HubV5Busiest({ live, kick, poolSize = 0, kickPoolSize = 0, platf
             </>
           ) : null}
           {/* past the live rule the line names its window's end, never "last 5 min" (14 Dec, call 4A) */}
-          <p className="hv5-bzv-meta">{avg ? 'Chat messages per minute · recent average' : hasWindow && cue === 'stale' ? `Chat messages per minute · 5 min to ${hubSavedClock(set.windowEnd, nowMs)}` : 'Chat messages per minute · last 5 min'}</p>
+          <p className="hv5-bzv-meta">{apart ? 'Chat messages per minute' : set.kickAverage ? 'Chat messages per minute · recent average, up to 35 min' : avg ? 'Chat messages per minute · recent average' : hasWindow && cue === 'stale' ? `Chat messages per minute · 5 min to ${hubSavedClock(set.windowEnd, nowMs)}` : 'Chat messages per minute · last 5 min'}</p>
+          {tools ? <span className="hp-tools">{tools}</span> : null}
           {/* two strips page on their own lines */}
           {split ? null : N ? (
             <div className="hv5-bzc-pg">
@@ -316,8 +360,8 @@ export function HubV5Busiest({ live, kick, poolSize = 0, kickPoolSize = 0, platf
         </header>
         {split ? (
           <>
-            {showTwitch ? <BusiestPlatformRow which="twitch" set={twitchSet} head={head} pool={poolSize} nowMs={nowMs} none={twitchNone} /> : null}
-            {showKick && kickSet ? <BusiestPlatformRow which="kick" set={kickSet} head={head} pool={kickPoolSize} nowMs={nowMs} none="No Kick channel has a full 5-minute window right now." /> : null}
+            {showTwitch ? <BusiestPlatformRow vsOf={vsOf} which="twitch" set={twitchSet} head={head} pool={poolSize} nowMs={nowMs} none={twitchNone} apart={apart} onPicture={onPicture} /> : null}
+            {showKick && kickSet ? <BusiestPlatformRow which="kick" set={kickSet} head={head} pool={kickPoolSize} nowMs={nowMs} none="No recent Kick chat counts available." /> : null}
           </>
         ) : N ? (
           // keyed, so the tiles' frame is a new element and not the placeholder moved up 4 px (a layout shift)
@@ -325,7 +369,7 @@ export function HubV5Busiest({ live, kick, poolSize = 0, kickPoolSize = 0, platf
             <ol ref={trackRef} id={TRACK_ID} className="hv5-bzc-track" aria-labelledby={H_ID} onKeyDown={onTrackKeyDown}>
               {rows.map((row, i) => (
                 <li key={row.login} className="hv5-bzc-it" data-rank={row.rank} data-login={row.login}>
-                  <BusiestTile row={row} total={N} tab={i === rove} nowMs={nowMs} />
+                  <BusiestTile row={row} total={N} tab={i === rove} nowMs={nowMs} vs={vsOf.get(row.login)} first={i < FIRST_TILES} onPicture={i < FIRST_TILES ? onPicture : undefined} />
                 </li>
               ))}
             </ol>

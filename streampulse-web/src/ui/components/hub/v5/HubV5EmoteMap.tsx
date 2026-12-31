@@ -973,11 +973,13 @@ function useEmoteWhere(apiWindow: HubApiWindow | undefined): WhereState | null {
   return cached ? { status: 'ready', data: cached } : { status: 'loading' }
 }
 
-const languageNames = typeof Intl !== 'undefined' && 'DisplayNames' in Intl ? new Intl.DisplayNames(['en'], { type: 'language' }) : null
+/** Made for the first name asked for: a weak phone takes a quarter of a second to load the browser's list. */
+let languageNames: Intl.DisplayNames | undefined
 /** "Japanese", "Brazilian Portuguese"; the tag itself where the browser has no name for it. */
 function languageName(code: string): string {
   try {
-    const name = languageNames?.of(code)
+    languageNames ??= new Intl.DisplayNames(['en'], { type: 'language' })
+    const name = languageNames.of(code)
     return name && name.toLowerCase() !== code ? name : code.toUpperCase()
   } catch {
     return code.toUpperCase()

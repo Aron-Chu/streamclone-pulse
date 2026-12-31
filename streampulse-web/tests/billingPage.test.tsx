@@ -221,6 +221,7 @@ describe('billing lifecycle view', () => {
     expect(document.querySelectorAll('.pulse-membership .pulse-account-primary')).toHaveLength(1)
     expect(emailBilling.classList.contains('pulse-account-primary')).toBe(true)
     expect(screen.getByRole('link', { name: 'Tester sign-in' }).classList.contains('pulse-account-primary')).toBe(false)
+    expect(screen.getByText('You’re signed out, so your membership can’t be shown here.')).toBeTruthy()
     expect(screen.getByText(/Website or tester sign-in does not connect an extension-only membership/)).toBeTruthy()
     expect(screen.getByText(/does not restore extension access/)).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Contact billing support' }).getAttribute('href')).toBe('mailto:privacy@streampulse.stream')
@@ -277,6 +278,36 @@ describe('billing lifecycle view', () => {
     expect(screen.getByRole('heading', { name: status === 'active' ? 'Supporter active' : 'Become a Pulse Supporter' })).toBeTruthy()
     expect(document.querySelectorAll('.pulse-membership .pulse-account-primary')).toHaveLength(1)
     expect(screen.queryByRole('button', { name })).toBeNull()
+  })
+
+  it('tells a member who cancelled when Supporter ends, and that nothing more is charged', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(membership('active', false, { accessUntil: '2027-01-20T12:00:00Z', renewal: 'ends', endsOn: '2027-01-20T12:00:00Z' })))
+    render(<MemoryRouter><BillingPage /></MemoryRouter>)
+    expect(await screen.findByRole('heading', { name: /^Supporter ends on .*2027/ })).toBeTruthy()
+    expect(screen.getByText(/you won’t be charged again/)).toBeTruthy()
+    expect(screen.queryByText(/If you cancel/)).toBeNull()
+    expect(screen.queryByText(/Cancellation takes effect/)).toBeNull()
+  })
+
+  it('shows the next renewal date when the server sends it', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(membership('active', false, { accessUntil: '2027-01-20T12:00:00Z', renewal: 'auto', renewsOn: '2027-01-20T12:00:00Z' })))
+    render(<MemoryRouter><BillingPage /></MemoryRouter>)
+    expect(await screen.findByRole('heading', { name: 'Supporter active' })).toBeTruthy()
+    expect(screen.getByText('Renews on').nextElementSibling?.textContent).toContain('2027')
+  })
+
+  it('keeps the time of the last good answer when a refresh fails', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(new Date(2026, 11, 30, 10, 0).getTime())
+    try {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(membership('active')).mockRejectedValue(new TypeError('offline')))
+      render(<MemoryRouter><BillingPage /></MemoryRouter>)
+      const again = await screen.findByRole('button', { name: 'Refresh status' })
+      now.mockReturnValue(new Date(2026, 11, 30, 10, 47).getTime())
+      fireEvent.click(again)
+      const note = await screen.findByTestId('billing-stale')
+      expect(note.textContent).toMatch(/10:00/)
+      expect(note.textContent).not.toMatch(/10:47/)
+    } finally { now.mockRestore() }
   })
 
   it.each(['expired', 'missing'])('keeps current membership manageable for an %s checkout attempt', async state => {

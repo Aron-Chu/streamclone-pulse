@@ -417,8 +417,12 @@ test.describe('the Day river', () => {
     await expect(sheet.locator('.moments-detail > *').first()).toHaveClass(/moments-detail-lede/)
     const cardSaid = (await first.locator('.mr-hl').textContent())!
     await expect(sheet.locator('.moments-detail-lede b')).toHaveText(cardSaid.split(' · ')[0]!)
-    // You stay where you were: the river's address, its page behind.
-    expect(page.url()).toBe(address)
+    // The address is this moment's own link, the river still behind it. Closing gives the river's address back.
+    const link = new URL(page.url())
+    expect(link.pathname).toBe('/analytics/moments')
+    expect(link.searchParams.get('login')).toBe('xqc')
+    expect(link.searchParams.get('stream')).toBeTruthy()
+    expect(link.searchParams.get('offset')).toMatch(/^\d+$/)
     await expect(cards(page, yesterday)).toHaveCount(3)
     // One line of rates; the rest folded under "More about this moment".
     await expect(sheet.locator('.moments-detail-stat')).toHaveText(/^\d[\d,]* chat a minute · \d[\d,]* emotes a minute$/)
@@ -511,17 +515,17 @@ test.describe('the Day river', () => {
   })
 
   // A5, A6 (5 Dec): a closed archive is one quiet line under the row, and its empty rail goes.
-  test('a closed archive: one quiet line with Check again, no rail, and the row takes the width', async ({ page }) => {
+  test('a closed archive: one quiet line that says where to look, no rail, and the row takes the width', async ({ page }) => {
     // At this width the rail leaves room for three cards; without it, four (the board's A5).
     await page.setViewportSize({ width: 1024, height: 900 })
     await serveRiver(page)
     await page.route(url => url.pathname.endsWith('/discovery/ranked/availability'), (route: Route) => route.fulfill({ status: 503, json: { error: 'discovery_unavailable' } }))
     await page.goto('/analytics/moments')
     const notice = page.locator('.mr-notice')
-    await expect(notice.locator('b')).toHaveText('The archive isn’t open.')
-    await expect(notice).toContainText('Older days show up here once it is.')
+    await expect(notice.locator('b')).toHaveText('Past days aren’t here right now.')
+    await expect(notice).toContainText('To see an older stream, search its streamer')
     await expect(notice.getByRole('heading')).toHaveCount(0)
-    await expect(notice.getByRole('button', { name: 'Check again' })).toBeVisible()
+    await expect(notice.getByRole('button', { name: 'Check again' })).toHaveCount(0)
     await expect(page.locator('.mr-rail')).toHaveCount(0)
     await expect(page.locator('.mr-controls').getByRole('button', { name: 'Pick a day' })).toHaveCount(0)
     // With the rail's column gone, four cards fit across at this width, not three.
@@ -893,9 +897,9 @@ test.describe('the Day river', () => {
 
   // Audit 8: unswept, swept with no settled day, and catching up are states, not errors.
   for (const [name, bounds, title] of [
-    ['before its first sweep', { ...archive, from: null, throughExclusive: null, sweptAt: null, freshness: 'stale' }, 'The archive hasn’t been built yet.'],
-    ['swept with no settled day', { ...archive, from: null, throughExclusive: today }, 'No settled days yet.'],
-    ['still settling its first day', { ...archive, from: today, throughExclusive: yesterday }, 'No settled days yet.'],
+    ['before its first sweep', { ...archive, from: null, throughExclusive: null, sweptAt: null, freshness: 'stale' }, 'Past days aren’t here yet.'],
+    ['swept with no settled day', { ...archive, from: null, throughExclusive: today }, 'Past days aren’t here yet.'],
+    ['still settling its first day', { ...archive, from: today, throughExclusive: yesterday }, 'Past days aren’t here yet.'],
   ] as const) {
     test(`an archive ${name} says so, with no error and no time promised`, async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 900 })
@@ -903,8 +907,8 @@ test.describe('the Day river', () => {
       await page.goto('/analytics/moments')
       const notice = page.locator('.mr-notice')
       await expect(notice.locator('b')).toHaveText(title)
-      await expect(notice.getByRole('button', { name: 'Check again' })).toBeVisible()
-      await expect(page.locator('.mr')).not.toContainText('couldn’t be checked')
+      await expect(notice.getByRole('button', { name: 'Check again' })).toHaveCount(0)
+      await expect(page.locator('.mr')).not.toContainText('didn’t load')
       await expect(page.locator('.mr')).not.toContainText('midnight')
       await expect(liveHeading(page)).toHaveText('Live now')
     })

@@ -18,7 +18,7 @@
   padding: 6px var(--site-header-gutter);
   /* The bottom line is drawn inside the padding, so the bar is 56 px: its 44 px row and 6 px above and below. */
   box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.08);
-  background: hsl(var(--sc-background) / 0.97);
+  background: var(--site-header-bg);
   color: hsl(var(--sc-foreground));
   font-family: var(--sc-font, var(--font));
   line-height: 1.25;
@@ -214,7 +214,7 @@
 
 header.site-header :is(a, button):focus-visible,
 .site-menu :is(a, button):focus-visible {
-  outline: 2px solid #c4b5fd;
+  outline: 2px solid #5eead4;
   outline-offset: 2px;
 }
 
@@ -275,7 +275,6 @@ header.site-header :is(a, button):focus-visible,
 @media (max-width: 719px) {
   .site-header {
     --site-header-gutter: 16px;
-    background: var(--site-header-bg);
   }
   /* Help and the legal pages pin their own "On this page" bar at the top of a phone (doc-layout.css). A build
      without the session layout (SiteHeader) keeps the older bar on every page: it scrolls away, and the search

@@ -3,8 +3,8 @@
  *
  * Vite inlines these at build time, and the app silently drops each feature when
  * its value is missing or malformed, so a deploy from a fresh shell would quietly
- * remove error reporting, analytics, the feedback form's bot check or every
- * Discord link. Each one therefore has to be present and well formed, or be
+ * remove error reporting, analytics, the feedback form's bot check, every
+ * Discord link or the current page layouts. Each one therefore has to be present and well formed, or be
  * waived on purpose with its own PAGES_DEPLOY_ALLOW_NO_* flag set to exactly 1.
  *
  * Only variable NAMES are ever reported here; values are never printed.
@@ -37,6 +37,11 @@ function isSentryDsn(value) {
   }
 }
 
+// The page layouts sit behind build switches that are off unless set (src/lib/*Flag.ts read on or 1).
+const lookSwitch = (name, optOut, feature) => ({
+  name, optOut, feature, valid: value => value === 'on' || value === '1', format: 'on or 1',
+})
+
 export const REQUIRED_PRODUCTION_INPUTS = Object.freeze([
   {
     name: 'VITE_SENTRY_DSN',
@@ -67,6 +72,9 @@ export const REQUIRED_PRODUCTION_INPUTS = Object.freeze([
     valid: isDiscordInvite,
     format: 'https://discord.gg/<code> or https://discord.com/invite/<code>',
   },
+  lookSwitch('VITE_PUBLIC_SESSION_LAYOUT', 'PAGES_DEPLOY_ALLOW_NO_SESSION_LAYOUT', 'the current streamer and stream pages'),
+  lookSwitch('VITE_PUBLIC_EMOTES_PAGE', 'PAGES_DEPLOY_ALLOW_NO_EMOTES_PAGE', 'the Emotes page'),
+  lookSwitch('VITE_PUBLIC_HUB_WIRE', 'PAGES_DEPLOY_ALLOW_NO_HUB_WIRE', 'the Hub feed of live moments'),
 ])
 
 /**

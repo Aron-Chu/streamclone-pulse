@@ -38,24 +38,24 @@ try {
   await page.locator('[data-reviewed-recap-mounted]').waitFor({ state: 'visible' })
   assert.equal(await page.title(), 'Fixture Channel reaction recap — StreamPulse')
   assert.equal(await page.locator('meta[name="robots"]').getAttribute('content'), 'index,follow')
-  await page.getByRole('heading', { name: 'Fixture Channel reaction recap — StreamPulse', exact: true }).waitFor()
+  await page.getByRole('heading', { name: 'Fixture Channel reaction recap', exact: true, level: 1 }).waitFor()
   assert.equal(await page.locator('[data-reviewed-recap-mounted]').count(), 1)
   checks.push('Reviewed content, exact metadata, JSON-LD and indexability survive actual app boot')
   await page.screenshot({ path: join(out, 'reviewed-recap-desktop.png'), fullPage: true })
 
   let reachedGuide = false
-  for (let i = 0; i < 20; i += 1) {
+  for (let i = 0; i < 40; i += 1) {
     await page.keyboard.press('Tab')
-    if ((await page.evaluate(() => document.activeElement?.textContent))?.includes('Get StreamPulse for tracked Twitch streams')) {
+    if ((await page.evaluate(() => document.activeElement?.textContent))?.includes('How we find top reactions')) {
       reachedGuide = true
       break
     }
   }
-  assert.ok(reachedGuide, 'Keyboard traversal must reach the real install guide')
+  assert.ok(reachedGuide, 'Keyboard traversal must reach the guide to top reactions')
   await page.keyboard.press('Enter')
-  await page.waitForURL('**/help#install')
-  await page.getByRole('heading', { name: 'Install', exact: true }).waitFor()
-  checks.push('Tab and Enter reach the existing install guide')
+  await page.waitForURL('**/guides/find-twitch-moments')
+  await page.getByRole('heading', { name: 'Find Twitch VOD highlights with chat spikes', exact: true }).waitFor()
+  checks.push('Tab and Enter reach the guide to top reactions')
   await page.goBack()
   await page.locator('[data-reviewed-recap-mounted]').waitFor({ state: 'visible' })
   if (captureProof) {

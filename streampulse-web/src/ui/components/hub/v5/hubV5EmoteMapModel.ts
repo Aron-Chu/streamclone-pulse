@@ -539,7 +539,10 @@ export function emoteWindowThe(data: HubEmoteMapData, win: HubEmoteWindow): stri
 export type EmoteField = 'twitch' | 'seventv' | 'other' | 'bttv' | 'ffz'
 export const EMOTE_FIELDS: readonly EmoteField[] = ['twitch', 'seventv', 'other']
 export const FIELD_NAMES: Record<EmoteField, string> = { twitch: 'Twitch', seventv: '7TV', other: 'BTTV & FFZ', bttv: 'BTTV', ffz: 'FFZ' }
-export const fieldOf = (prov: string): EmoteField => (prov === 'twitch' ? 'twitch' : canonProvider(prov) === 'seventv' ? 'seventv' : 'other')
+export const fieldOf = (prov: string): EmoteField => {
+  const key = canonProvider(prov)
+  return key === 'twitch' || key === 'seventv' ? key : 'other'
+}
 
 /**
  * The Emotes page's provider split: four fields, Twitch, 7TV, BTTV and FFZ, always in that order (each framed
@@ -1216,22 +1219,9 @@ export function emoteMapMeta(data: HubEmoteMapData, layout: MapLayout, win: HubE
 }
 
 export function emoteMapTip(data: HubEmoteMapData, split = false): string {
-  return `The hub sends each ${data.bucketMinutes}-minute interval’s top 10 emotes with their counts (${data.intervals} intervals here). The map adds them up: ${formatHubInt(data.emotes.length)} different emotes made a top 10 in the last ${data.windowLabel}. `
-    + 'Uses outside an emote’s top-10 intervals are not sent, so smaller emotes count low'
-    + (data.cover != null ? `; the lists hold about ${Math.round(data.cover)}% of all emote uses` : '') + '. '
-    + (split
-      ? 'The frames are the providers, each named: Twitch, 7TV, BTTV (a double line) and FFZ (dashed). '
-        + (data.paceOk ? `Color Pace tints a tile by its last hour (the last ${data.lastHourIntervals} intervals) against its own ${data.windowLabel} pace: orange is taking off, blue is cooling, plain is about its pace or under ${PACE_HEAT_MIN_USES} uses. ` : '')
-        + 'Size is counted uses; a share is of all counted uses in the window, also when one provider is shown alone. '
-      : (data.paceOk
-        ? `A tile’s color is its last hour (the last ${data.lastHourIntervals} intervals) against its own ${data.windowLabel} pace, counted the same way: orange is taking off, blue is cooling, plain is about its pace or under ${PACE_HEAT_MIN_USES} uses. In the list, ↗ and ↘ give the same. The frames are the providers (BTTV and FFZ share one). `
-        : 'The three colors are the providers (BTTV and FFZ share one). ')
-        + 'Size is counted uses; the share is of all counted uses on the map. ')
-    + (split
-      ? 'Each provider’s smallest emotes share one “+N more” tile as big as their uses together: open it, or use Find emote, to reach them. Zoom with + and − or scroll over the map, drag to move, double-click to zoom in or out. '
-      : 'Every emote is on it: scroll or pinch over the map to zoom in, drag to move, double-click to zoom in or out. ')
-    + 'The window chips add up only the last intervals of the same lists. '
-    + 'Click an emote to see its uses per interval, the busiest one marked, and the streams in that interval that had it in their top 3.'
+  const colors = split ? `Frames show the provider: Twitch, 7TV, BTTV (a double line) and FFZ (dashed)${data.paceOk ? '. With Color Pace, orange is taking off and blue is cooling' : ''}.`
+    : data.paceOk ? 'Orange is taking off this hour, blue is cooling.' : 'Colors show the provider.'
+  return `A bigger tile was used more in the last ${data.windowLabel}; real totals are higher, as we count each interval’s ten most used. ${colors}`
 }
 
 /* ---------- C1 (10-30 board): a selected emote's spike, and who drove it ---------- */
@@ -1532,7 +1522,7 @@ export function conveyorEmotes(points: readonly HubActivityPoint[], limit = 120)
       const k = `${e.name}|${e.imageUrl}`
       const o = m.get(k)
       if (o) o.n += e.count
-      else m.set(k, { url: e.imageUrl, n: e.count, name: e.name, id: emoteMapId(e), provider: e.provider || 'other' })
+      else m.set(k, { url: e.imageUrl, n: e.count, name: e.name, id: emoteMapId(e), provider: canonProvider(e.provider) || 'other' })
     }
   }
   return [...m.values()].sort((a, b) => b.n - a.n).slice(0, limit)

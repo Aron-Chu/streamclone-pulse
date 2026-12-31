@@ -1,6 +1,6 @@
 /**
  * The VOD panel of the bar strip and the moment player (mockup `.mpl`): the
- * preview tile, Play, and the "On the VOD's clock" caption.
+ * preview tile, Play, and the "Starts 10 seconds before the moment" caption.
  *
  * Nothing loads from Twitch until the viewer presses Play. Play swaps Twitch's
  * player into the box at `playAt` (seconds on the VOD's clock) with
@@ -174,7 +174,7 @@ export interface MomentVodPanelProps extends Omit<MomentPreviewTileProps, 'playe
   playAt: number | null
   /** e.g. "Play VOD from" (a moment, with lead-in) or "Play from" (a bar). */
   playVerb: string
-  /** The lead-in caption under the box, for a moment: "On the VOD's clock · 10 s before the moment". */
+  /** The lead-in caption under the box, for a moment: "Starts 10 seconds before the moment". */
   leadCaption?: { leadSeconds: number; alignSeconds: number } | null
   /** Test hook: the page's hostname. */
   hostname?: () => string
@@ -512,8 +512,7 @@ export function MomentVodPanel({
       {leadCaption && playable ? (
         <p className="mpl-cap">
           <span title={vodClockNote(leadCaption.alignSeconds, leadCaption.leadSeconds)}>
-            On the VOD&apos;s clock<span aria-hidden="true"> · </span><span className="sr-only">, </span>
-            {leadCaption.leadSeconds} s before the moment
+            Starts {leadCaption.leadSeconds} seconds before the moment
           </span>
         </p>
       ) : null}

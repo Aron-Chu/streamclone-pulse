@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { readFileSync } from 'node:fs'
 import { useEffect } from 'react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -7,6 +8,7 @@ const hub = vi.hoisted(() => ({ usePublicHubData: vi.fn() }))
 vi.mock('../src/hooks/usePublicHubData', () => ({ usePublicHubData: hub.usePublicHubData }))
 
 import { AnalyticsFigmaShell } from '../src/ui/components/analytics/AnalyticsFigmaShell'
+import { ENGLISH_CHROME, SiteChromeContext } from '../src/lib/siteChrome'
 import { PublicLayout } from '../src/ui/components/PublicLayout'
 import { HUB_SEARCH_LABEL, HUB_SEARCH_PLACEHOLDER } from '../src/ui/components/hub/v5/HubV5SearchBox'
 
@@ -125,12 +127,33 @@ describe('header search on a stream, Moments and Emotes', () => {
     expect(screen.queryByRole('button', { name: HUB_SEARCH_LABEL })).toBeNull()
   })
 
-  it('is not in the default layout, and not on Help or Privacy, where Ctrl+K stays the browser’s', () => {
+  it('is on Help and the other public pages too, and opens a streamer from there', async () => {
+    render(<MemoryRouter initialEntries={['/help']}><Where /><PublicLayout><div>help</div></PublicLayout></MemoryRouter>)
+    expect(screen.getByRole('button', { name: HUB_SEARCH_LABEL })).toBeTruthy()
+    expect(hub.usePublicHubData).not.toHaveBeenCalled()
+    expect(ctrlK()).toBe(false)
+    const field = await screen.findByRole('combobox', { name: HUB_SEARCH_LABEL })
+    fireEvent.change(field, { target: { value: 'harborlight' } })
+    fireEvent.submit(field.closest('form')!)
+    await waitFor(() => expect(where).toBe('/analytics/harborlight'))
+  })
+
+  // Vitest applies no CSS: on a page without the Hub the list is see-through unless the field brings its own colours.
+  it('brings the colours its list needs', () => {
+    expect(readFileSync('src/ui/components/analytics/HeaderSearchField.tsx', 'utf8')).toContain("import '../hub/d3/hub-d3-tokens.css'")
+  })
+
+  it('speaks the page’s language', () => {
+    const es = { ...ENGLISH_CHROME, search: { label: 'Buscar streamers o juegos', words: 'Streamers o juegos', failed: 'x' } }
+    render(<SiteChromeContext.Provider value={es}><MemoryRouter initialEntries={['/es']}><PublicLayout><div>guía</div></PublicLayout></MemoryRouter></SiteChromeContext.Provider>)
+    expect(screen.getByRole('button', { name: 'Buscar streamers o juegos' }).textContent).toContain('Streamers o juegos')
+  })
+
+  it('is not in the default layout, where Ctrl+K stays the browser’s', () => {
     vi.stubEnv('VITE_PUBLIC_SESSION_LAYOUT', '')
     renderShell()
     expect(screen.queryByRole('button', { name: HUB_SEARCH_LABEL })).toBeNull()
     cleanup()
-    vi.stubEnv('VITE_PUBLIC_SESSION_LAYOUT', 'on')
     render(<MemoryRouter initialEntries={['/help']}><PublicLayout><div>help</div></PublicLayout></MemoryRouter>)
     expect(screen.queryByRole('button', { name: HUB_SEARCH_LABEL })).toBeNull()
     expect(ctrlK()).toBe(true)

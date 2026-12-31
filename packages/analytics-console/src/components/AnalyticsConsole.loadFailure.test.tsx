@@ -349,6 +349,35 @@ describe('AnalyticsConsole data quality chip without data', () => {
     await waitFor(() => expect(screen.getByTestId('moment-review-panel').getAttribute('data-load-failed')).toBe('false'))
   })
 
+  it('tells the Moments panel when the session loaded but its minutes could not be read', async () => {
+    api.getAnalyticsStreams.mockResolvedValue({ channel: 'xqc', items, sources: [], updatedAt: 0 })
+    api.getAnalyticsStream.mockResolvedValue({
+      channel: 'xqc', state: 'historical', stream: items[0], rollups: [], topEmotes: [], sources: [], updatedAt: 0, minutesReadFailed: true,
+    })
+    renderConsole('/analytics/xqc/320567744986')
+
+    await waitFor(() => expect(screen.getByTestId('moment-review-panel').getAttribute('data-load-failed')).toBe('true'))
+  })
+
+  it('says nothing about what a stream has when its minutes could not be read', async () => {
+    const stream = { ...items[0], peakViewers: 5000, avgViewers: 4000, viewerSamples: 90, chatMessages: 1200 }
+    api.getAnalyticsStreams.mockResolvedValue({ channel: 'xqc', items: [stream], sources: [], updatedAt: 0 })
+    const detail = { channel: 'xqc', state: 'historical', stream, rollups: [], topEmotes: [], sources: [], updatedAt: 0, minutesUnavailable: true }
+    api.getAnalyticsStream.mockResolvedValue({ ...detail, minutesReadFailed: true })
+    renderConsole('/analytics/xqc/320567744986')
+    const cards = () => screen.getAllByTestId('stat-card').map(card => card.textContent)
+    await waitFor(() => expect(cards()).toContain('Chat messages: -'))
+    expect(cards().join()).not.toContain('Stats only')
+    expect(screen.queryByText(/No minute chart for this stream/)).toBeNull()
+
+    // A stream that never had minutes still says so.
+    cleanup()
+    api.getAnalyticsStream.mockResolvedValue(detail)
+    renderConsole('/analytics/xqc/320567744986')
+    await waitFor(() => expect(cards().join()).toContain('Stats only'))
+    expect(screen.getAllByText(/No minute chart for this stream/).length).toBeGreaterThan(0)
+  })
+
   it('gives the verdict once the session has loaded', async () => {
     api.getAnalyticsStreams.mockResolvedValue({ channel: 'xqc', items, sources: [], updatedAt: 0 })
     api.getAnalyticsStream.mockResolvedValue({

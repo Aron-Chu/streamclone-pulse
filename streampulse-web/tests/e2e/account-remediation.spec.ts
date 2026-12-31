@@ -17,8 +17,7 @@ for (const width of [320, 390, 1440]) {
   test(`built Help and account fit ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/help')
-    await page.getByText('Developer reference', { exact: true }).click()
-    await expect(page.locator('.public-api-reference')).toBeVisible()
+    await expect(page.locator('#api')).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await page.screenshot({ path: testInfo.outputPath(`help-${width}.png`), fullPage: true })
     await page.goto('/account/settings')
