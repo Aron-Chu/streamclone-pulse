@@ -208,6 +208,12 @@ for (const { label, viewport, deviceScaleFactor } of VIEWPORTS) {
 
     test('A2/A3: a picked bar opens its panel under the graph and moves nothing above it; Esc and a second click close it', async ({ page }) => {
       await installHubUxMock(page)
+      // A bar is several reads; each lands later than the last, so its chats always arrive in parts here.
+      let reads = 0
+      await page.route('**/hub/moments?**', async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 60 * (reads++ % 3)))
+        await route.fallback()
+      })
       await openHub(page)
       await bringCardIntoView(page)
       const plot = page.locator(PLOT)
@@ -225,12 +231,18 @@ for (const { label, viewport, deviceScaleFactor } of VIEWPORTS) {
       await clickBar(page, 0.3)
       await expect(plot).toHaveAttribute('data-selection', '')
       await expect(panel).toHaveAttribute('data-hub-bar-chats', 'rows')
+      const filling = await cardBoxes(page)
+      await expect(panel.locator('[aria-busy="true"]')).toHaveCount(0)
       const open = await cardBoxes(page)
+      // The first chats can land while the rest of the bar is read. Beside the hero, nothing below the list moves for it.
+      if (viewport.width >= 860) expectSameBoxes(filling, open)
       expectSameBoxes(rest, open, above)
       expect(open.navigator!.y).toBeGreaterThan(rest.navigator!.y)
       await clickBar(page, 0.7)
       await expect(plot).toHaveAttribute('data-selection', '')
       await expect(panel).toHaveAttribute('data-hub-bar-chats', 'rows')
+      if (viewport.width >= 860) expectSameBoxes(open, await cardBoxes(page))
+      await expect(panel.locator('[aria-busy="true"]')).toHaveCount(0)
       expectSameBoxes(open, await cardBoxes(page))
       await clickBar(page, 0.7)
       await expect(plot).not.toHaveAttribute('data-selection', /.*/)

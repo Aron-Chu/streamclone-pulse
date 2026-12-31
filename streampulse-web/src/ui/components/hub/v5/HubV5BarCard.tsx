@@ -259,6 +259,9 @@ function ChatRow({ m, i, top, most, avatars }: { m: HubLivePulseMoment; i: numbe
   )
 }
 
+/** Places held for chats still being read, after the `from` that are in, so nothing under the list moves when they land. */
+const heldPlaces = (from: number) => Array.from({ length: Math.max(0, HUB_V5_BAR_CHATS - 1 - from) }, (_, i) => <li key={`wait-${i}`} className="hbk-ph" aria-hidden="true" />)
+
 function Chats({ model, view, onRetry, art, avatars }: { model: HubV5BarCardModel; view: ChatsView; onRetry: () => void; art?: ReadonlyMap<string, string>; avatars?: ReadonlyMap<string, string> }) {
   const subRef = useRef<HTMLHeadingElement>(null)
   if (view.kind === 'none') return null
@@ -276,7 +279,8 @@ function Chats({ model, view, onRetry, art, avatars }: { model: HubV5BarCardMode
         <div className="hbk-g" aria-hidden="true">
           <div className="hbk-hero hbk-hero--wait"><i /></div>
           <ol className="hbk-rows">
-            {Array.from({ length: HUB_V5_BAR_CHATS - 1 }, (_, i) => <li key={i} className="hbk-ph" />)}
+            {heldPlaces(0)}
+            <li />
           </ol>
         </div>
       ) : first ? (
@@ -284,7 +288,15 @@ function Chats({ model, view, onRetry, art, avatars }: { model: HubV5BarCardMode
           <Hero m={first} model={model} art={art} avatars={avatars} />
           <ol className="hbk-rows">
             {others.map((m, i) => <ChatRow key={momentRowKey(m)} m={m} i={i} top={model.hubMoments.has((m.login as string).toLowerCase())} most={Math.max(1, first.chatPerMin ?? 0)} avatars={avatars} />)}
-            {rest != null ? (
+            {view.kind === 'rows' && view.missing ? (
+              <>
+                {view.missing === 'reading' ? heldPlaces(others.length) : null}
+                <li className="hbk-rest hbk-miss">
+                  <span>{view.missing === 'reading' ? 'Loading the missing minutes…' : 'Some minutes are missing.'}</span>
+                  {view.missing === 'failed' ? <button type="button" className="hbk-lk" onClick={keepFocus(onRetry)}>Retry</button> : null}
+                </li>
+              </>
+            ) : rest != null ? (
               <li className="hbk-rest" style={{ '--i': others.length } as CSSProperties}>
                 <span>All other Twitch chats</span><b className="hbk-v" title="At least this much chat a minute">{model.minutes > 1 ? '≥' : ''}{shortCount(rest)}</b>
               </li>
@@ -296,12 +308,6 @@ function Chats({ model, view, onRetry, art, avatars }: { model: HubV5BarCardMode
           {view.note}
           {view.retry ? <button type="button" className="hbk-lk" onClick={keepFocus(onRetry)}>Retry</button> : null}
           {view.zoom ? <button type="button" className="hbk-lk" onClick={keepFocus(() => zoom(model))}><HubV5Icon name="zoom" />Zoom in</button> : null}
-        </p>
-      ) : null}
-      {view.kind === 'rows' && view.missing ? (
-        <p className="hbk-none hbk-miss">
-          {view.missing === 'reading' ? 'Loading the missing minutes…' : 'Some minutes are missing.'}
-          {view.missing === 'failed' ? <button type="button" className="hbk-lk" onClick={keepFocus(onRetry)}>Retry</button> : null}
         </p>
       ) : null}
     </div>

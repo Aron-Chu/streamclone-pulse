@@ -171,7 +171,8 @@
 .hub-v5 .hv5-bk .hbk-ph::after { left: 44px; right: 0; top: 29px; height: 5px; border-radius: 3px; }
 .hub-v5 .hv5-bk .hbk-hero--wait i { position: static; width: 84px; height: 112px; border-radius: 10px; }
 .hub-v5 .hv5-bk .hbk-none { color: var(--sp-text-2); }
-.hub-v5 .hv5-bk .hbk-miss { min-height: 28px; margin-top: 8px; font-size: 13px; line-height: 28px; }
+/* missing minutes are said in the list's last place, so the line never moves what is under it */
+.hub-v5 .hv5-bk .hbk-miss { justify-content: flex-start; font-size: 13px; }
 .hub-v5 .hv5-bk .hbk-lk { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; margin-left: 8px; color: var(--hv5-accent); font-weight: 600; }
 .hub-v5 .hv5-bk .hbk-lk:hover { text-decoration: underline; text-underline-offset: 3px; }
 .hub-v5 .hv5-bk .hbk-lk .hv5-ico { width: 14px; height: 14px; }

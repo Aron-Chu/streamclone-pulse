@@ -310,6 +310,9 @@ describe('HubV5BarCard (L1, bar-lock board 11-01)', () => {
     await waitFor(() => expect(card()!.querySelector('.hbk-miss')?.textContent).toBe('Loading the missing minutes…'))
     expect(names()).toHaveLength(1)
     expect(card()!.querySelector('.hbk-chats')!.getAttribute('aria-busy')).toBe('true')
+    // the line takes the list's last place and the unread chats keep theirs, so nothing under the list moves
+    expect(card()!.querySelectorAll('.hbk-rows > li')).toHaveLength(6)
+    expect(card()!.querySelector('.hbk-rows > li:last-child')!.classList.contains('hbk-miss')).toBe(true)
     await act(async () => finish())
     await waitFor(() => expect(card()!.querySelector('.hbk-miss')).toBeNull())
     expect(names()).toHaveLength(2)
