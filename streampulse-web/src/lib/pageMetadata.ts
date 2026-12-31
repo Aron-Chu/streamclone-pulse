@@ -186,7 +186,7 @@ function resolveBasePageMetadata(pathname: string): PageMetadata {
         robots: 'index,follow',
       }
     case '/supporter':
-      return { title: 'Pulse Supporter — StreamPulse', description: 'Optional monthly membership, cosmetics, pricing, and membership availability.', canonicalPath: normalizedPath, robots: 'index,follow' }
+      return { title: 'Pulse Supporter — StreamPulse', description: 'The optional Pulse Supporter membership: price, renewal, cancellation, and what it includes.', canonicalPath: normalizedPath, robots: 'index,follow' }
     case '/supporter/thanks':
         return { title: 'Return to your extension — StreamPulse', description: 'Return to StreamPulse to check your membership after Checkout.', canonicalPath: normalizedPath, robots: 'noindex,nofollow' }
     case '/terms':
