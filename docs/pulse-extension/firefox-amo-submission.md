@@ -180,6 +180,9 @@ selects a floating Node.js release, not a fixed patch version.
   panel shows a stream recap), `content/settings-window.js` (the panel's
   Settings window, when the pointer or focus first reaches its gear, or a Settings button in the panel is pressed), `content/recap.js` (the
   panel's stream recap views, the first time the panel shows one),
+  `content/recap-best.js` (added just before it: the recap's big picture and
+  best-five tiles, Watch the best 5 with its bar on the player, You missed and
+  the stream's story; nothing is uploaded),
   `content/panel-arrange.js` (Arrange, for moving or removing the live panel's
   islands, the first time the person holds one or presses Arrange; the order is
   kept in this browser, nothing is uploaded), `content/islands.js` (the live

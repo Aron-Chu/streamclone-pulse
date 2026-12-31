@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { CHAT_EFFECTS_SCRIPT } from '../src/background/chatEffectsRuntime.ts'
-import { HOSTED_CHUNK_FILES } from '../src/background/injectChunk.ts'
+import { HOSTED_CHUNK_FILES, RECAP_BEST_FILE } from '../src/background/injectChunk.ts'
 import { manifestEnglishText } from '../scripts/lib/manifest-messages.mjs'
 
 /**
@@ -36,7 +36,17 @@ describe('Chrome Web Store candidate listing', () => {
     // One line may name two files that load together: "content/a.js and content/b.js:".
     const named = [...section('### scripting').matchAll(/^- (content\/[^:]+):/gm)].flatMap(match => match[1].split(' and '))
     expect(named).toHaveLength(new Set(named).size)
-    expect(named.sort()).toEqual([...Object.values(HOSTED_CHUNK_FILES), 'content/chat-badges.js', ...CHAT_EFFECTS_SCRIPT.files, 'content/clip-press.js'].sort())
+    expect(named.sort()).toEqual([...Object.values(HOSTED_CHUNK_FILES), RECAP_BEST_FILE, 'content/chat-badges.js', ...CHAT_EFFECTS_SCRIPT.files, 'content/clip-press.js'].sort())
+  })
+
+  it('keeps a text of at most 1,000 characters for each permission 0.3.4 requests', () => {
+    for (const heading of ['### storage', '### scripting', '### Host permissions (one field)']) {
+      const field = section(heading)
+      const next = field.indexOf('\n### ')
+      const texts = [...field.slice(0, next).matchAll(/```\n([\s\S]*?)\n```/g)].map(match => match[1].length)
+      expect(Math.min(...texts), heading).toBeLessThanOrEqual(1000)
+    }
+    expect(section('### identity').split('\n### ')[0]).toContain('**Not for 0.3.4.**')
   })
 
   it('matches the current listing summary to both package manifests within the store limit', () => {
@@ -158,6 +168,7 @@ describe('Chrome Web Store candidate listing', () => {
     expect(scripting).not.toMatch(/clip-pal|momentsnip|bar's Clip button/i)
     const firefox = readFileSync('docs/pulse-extension/firefox-amo-submission.md', 'utf8')
     expect(firefox).toContain('Clip on Twitch')
+    expect(firefox).toContain(RECAP_BEST_FILE)
     expect(firefox).not.toMatch(/clip-pal|momentsnip|bar's Clip button/i)
     expect(scripting).toContain('channel avatar')
     expect(scripting).toContain('does not need this permission')

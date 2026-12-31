@@ -170,9 +170,13 @@ came from that mocked fixture.
 
 ## Permission justifications (0.3.4 store candidate)
 
-Read the generated manifest inside the exact ZIP. The templates allow for optional features. The published Chrome 0.3.3 archive requests `storage` and `scripting`. This **local Chrome build** adds `identity` for Continue with Twitch. There is no change to the two host patterns. A previous local test build already requested `identity`, so it cannot establish the public permission change.
+Read the generated manifest inside the exact ZIP. The templates allow for optional features. The 0.3.4 store package has Twitch sign-in off and requests `storage` and `scripting`, the same as 0.3.3, with the same two host patterns.
 
-These fields describe `PULSE_EXTENSION_TWITCH_SIGNIN=public` without the separate Twitch follows client. With both features disabled the build removes `identity`. A follows-enabled build instead needs its own description of the read-only Twitch permission and direct Twitch requests. Review each store's ZIP independently, including the authentication redirect for its extension ID. Keep submission on hold until the matching privacy page and localized store answers have been verified.
+**Paste three texts for 0.3.4:** `storage`, `scripting` and the host permissions. Don't paste `identity`: the package doesn't request it. If a dashboard asks for an `identity` reason, stop, because the wrong ZIP was uploaded.
+
+The permission fields may hold only 1,000 characters. That limit isn't confirmed, so look at the counter in the dashboard. `scripting` and the host permissions each have a short version below for that case.
+
+A build with `PULSE_EXTENSION_TWITCH_SIGNIN=public` adds `identity` and needs its own answers. So does a build with the Twitch follows client. Review each store's ZIP independently.
 
 ### storage
 ```
@@ -196,6 +200,7 @@ Only on Twitch tabs, using code packaged in the extension:
 - content/moment-frames.js: small player stills while Moment pictures is on, kept in tab memory; saved moments keep one picture in this browser. No picture is uploaded. With no still or Twitch picture, it can ask the StreamPulse API for one by channel, stream ID and second.
 - content/catch-me-up.js: the top of a stream recap.
 - content/settings-window.js: the panel's Settings window, when the pointer or focus first reaches its gear, or a Settings button in the panel is pressed.
+- content/recap-best.js: the recap's big picture and best-five tiles, Watch the best 5 with its bar on the player, You missed and the stream's story. Added just before content/recap.js; nothing is uploaded.
 - content/recap.js: the panel's stream recap views, the first time the panel shows one.
 - content/panel-arrange.js: Arrange, for moving or removing the live panel's islands, the first time you hold one or press Arrange. The order is kept in this browser; nothing is uploaded.
 - content/one-line.js: the live panel's graph as one line with Chat, Emotes and Viewers tabs, the first time you choose One line. The choice is kept with your chart settings; nothing is uploaded.
@@ -213,7 +218,23 @@ Only on Twitch tabs, using code packaged in the extension:
 The Pulse panel is the declared content script and does not need this permission.
 ```
 
+Short version, under 1,000 characters:
+
+```
+Runs code packaged in the extension, only on Twitch tabs. No remote code.
+1. Reads the stream and VOD ids from the page. If one is missing, asks gql.twitch.tv for it without cookies.
+2. Reads Twitch preview pictures, or a few seconds of low-resolution VOD video, without cookies, for moment pictures.
+3. Adds parts of the panel when they are needed: Settings, stream recap, My Moments, Catch up, wallpaper, extra graphs and widgets.
+4. Adds chat effects and Supporter crests to the chat on screen while those settings are on. They read chat on this computer only; chat is never stored or sent.
+5. Clip on Twitch: after you choose it, opens a Twitch tab, checks the replay and time, and presses Twitch's own Clip button once. You decide whether to publish.
+6. The toolbar popup reads the channel avatar and whether the panel is showing.
+The main panel is a declared content script and does not need this permission.
+```
+
 ### identity
+
+**Not for 0.3.4.** Only a build with Twitch sign-in on requests this. That build's host text must also say that the API verifies the signed Twitch identity proof and issues device credentials.
+
 ```
 Continue with Twitch uses identity.launchWebAuthFlow for optional account sign-in and account checks. The browser opens Twitch’s authorization flow. The extension sends the signed identity proof to the StreamPulse API for verification. A fresh install can check an existing authorization once without a window when the account screen opens. This check cannot create an account. Signing out prevents automatic sign-in. No Twitch password, email or follows list is requested. People can use charts and save moments on this device without an account.
 ```
@@ -221,8 +242,16 @@ Continue with Twitch uses identity.launchWebAuthFlow for optional account sign-i
 ### Host permissions (one field)
 ```
 https://*.twitch.tv/*: runs the bundled content script on Twitch channel and VOD pages to show the Pulse panel and identify the channel, stream or VOD being watched; lets the packaged scripts described under scripting run there, including the cookie-free VOD picture reads; and lets the toolbar popup see which Twitch page the active tab shows. A packaged function may also ask gql.twitch.tv for the live stream's archive VOD id, without cookies. Twitch handles its own sign-in page and clip editor.
-https://api.streampulse.stream/*: fetches aggregate chat and emote activity, Top Moments and coverage for that channel, stream or VOD. If you press Become a Supporter, it registers this install's random key with the API and reads its membership and payment state using private access credentials. For optional account sign-in, the API verifies the signed Twitch identity proof and issues device credentials. Linked bookmarks and explicitly synced watch history use that account.
+https://api.streampulse.stream/*: fetches aggregate chat and emote activity, Top Moments and coverage for that channel, stream or VOD. No account is needed. If this browser is linked to a StreamPulse account, its private access credentials go only to this API, for membership state, linked bookmarks and watch history when sync was turned on.
 Emote, avatar and game images need no host permission. The toolbar popup shows Twitch's own live preview pictures, read without cookies. No remote code is loaded from either host.
+```
+
+Short version, under 1,000 characters:
+
+```
+https://*.twitch.tv/*: runs the packaged content script on Twitch channel and VOD pages to show the Pulse panel and see which channel, stream or VOD is open; lets the packaged scripts described under scripting run there, including VOD id and picture reads made without cookies; and lets the toolbar popup see which Twitch page the active tab shows.
+https://api.streampulse.stream/*: fetches chat and emote counts, Top Moments and coverage for that channel, stream or VOD. No account is needed. If this browser is linked to a StreamPulse account, its access credentials go only to this API, for membership state, linked bookmarks and watch history when sync was turned on.
+No remote code is loaded from either host.
 ```
 
 ### Remote code
@@ -233,6 +262,8 @@ No. All JavaScript is packaged with the extension. No remote JavaScript or WebAs
 ---
 
 ## Privacy practices for the local sign-in candidate
+
+**Not for 0.3.4.** For 0.3.4 use "What data StreamPulse handles (0.3.3)" above.
 
 Review these draft answers against the [Chrome privacy fields](https://developer.chrome.com/docs/webstore/cws-dashboard-privacy) for the exact build. The historical table below does not describe this candidate.
 
