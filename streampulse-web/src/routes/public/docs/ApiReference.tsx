@@ -72,7 +72,7 @@ export default function ApiReference() {
       <section aria-labelledby="first">
         <h2 id="first">Your first request</h2>
         <p>This prints the five busiest chats right now.</p>
-        <Code title="Your first request" samples={FIRST_REQUEST} />
+        <Code title="Five busiest chats" samples={FIRST_REQUEST} />
       </section>
 
       <section aria-labelledby="live">

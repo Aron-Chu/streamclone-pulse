@@ -1,7 +1,6 @@
 import { expect, test, type Page } from './helpers/portalMockedTest'
 import { armHubWheel } from './helpers/chartWheelSurfaces'
 import { installHubUxMock } from './helpers/hubUxMock'
-import { switchOn } from './helpers/momentWatchMock'
 
 // The hub activity card on the shared SpChart core (plan §2.1-§2.3, unit U6):
 // header row (heading, window seg, (i)), the three numbers that switch the bars,
@@ -56,6 +55,17 @@ async function bringCardIntoView(page: Page) {
     window.scrollTo({ top: Math.max(0, card.getBoundingClientRect().top + window.scrollY - stickyBottom - 8), behavior: 'instant' })
   }, CARD)
   await settle(page)
+  // With the live wire off, a phone's top bar scrolls away and its search button stays pinned at the top right:
+  // bring the card out from under it.
+  const moved = await page.evaluate((selector) => {
+    const button = document.querySelector('.hv5-dock-btn[data-docked]')
+    if (!button || getComputedStyle(button).position !== 'fixed') return false
+    const under = button.getBoundingClientRect().bottom + 8 - document.querySelector(selector)!.getBoundingClientRect().top
+    if (under <= 0) return false
+    window.scrollBy({ top: -under, behavior: 'instant' })
+    return true
+  }, CARD)
+  if (moved) await settle(page)
 }
 
 /**
@@ -282,12 +292,10 @@ test('header row: heading follows the window, the seg has 30m / 24h / 7d, and a 
   const week = await (await weekResponse).json()
   await expect(heading).toHaveAccessibleName('Activity · last 7 days')
   await expect(seg.getByRole('button', { name: '7d' })).toHaveAttribute('aria-pressed', 'true')
-  // Bars sit on whole served buckets (never a hard-coded 6). Beside the live wire the card is narrower, so a bar can
-  // hold more than one of them; the note always names what is drawn.
+  // Bars sit on whole served buckets (never a hard-coded 6). Over a week one bar holds several of them, so it stays
+  // wide enough to read.
   const served = week.activity.bucketMinutes
-  if (switchOn('VITE_PUBLIC_HUB_WIRE')) {
-    await expect.poll(async () => Number(await page.locator(PLOT).getAttribute('data-activity-bucket-minutes')) % served).toBe(0)
-  } else await expect(page.locator(PLOT)).toHaveAttribute('data-activity-bucket-minutes', String(served))
+  await expect.poll(async () => Number(await page.locator(PLOT).getAttribute('data-activity-bucket-minutes')) % served).toBe(0)
   const drawn = await page.locator(PLOT).getAttribute('data-activity-bucket-minutes')
   expect(Number(drawn)).toBeGreaterThanOrEqual(served)
 

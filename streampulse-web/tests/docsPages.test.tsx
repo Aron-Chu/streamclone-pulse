@@ -49,7 +49,7 @@ describe('developer docs', () => {
     expect(within(sample).getByRole('button', { name: 'Python' }).getAttribute('aria-pressed')).toBe('true')
     const shown = sample.querySelector('pre')!.textContent
     expect(shown).toContain('import requests')
-    await act(async () => { fireEvent.click(within(sample).getByRole('button', { name: 'Copy: Your first request' })) })
+    await act(async () => { fireEvent.click(within(sample).getByRole('button', { name: 'Copy: Five busiest chats' })) })
     expect(writeText).toHaveBeenCalledWith(shown)
     expect(within(sample).getByRole('button', { name: 'Copied' })).toBeTruthy()
   })

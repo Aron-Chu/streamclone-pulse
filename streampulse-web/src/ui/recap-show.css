@@ -122,6 +122,8 @@
 .recap-show__about summary { width: fit-content; padding: 4px 0; color: var(--text-primary); cursor: pointer; }
 .recap-show .recap-show__links { display: flex; flex-wrap: wrap; gap: 6px 24px; margin-top: 12px; }
 .recap-show__links a, .recap-show__whole p a { color: var(--accent); }
+/* Inside a sentence, colour alone is not enough to see a link (WCAG 1.4.1). */
+.recap-show__whole p a { text-decoration: underline; text-underline-offset: 3px; }
 .recap-show__links a { padding-block: 4px; }
 .recap-show :is(.recap-show__links, .recap-show__whole p) a:hover { text-decoration: underline; text-underline-offset: 3px; }
 

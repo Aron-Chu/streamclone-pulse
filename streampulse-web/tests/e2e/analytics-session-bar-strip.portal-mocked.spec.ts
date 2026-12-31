@@ -260,7 +260,7 @@ test.describe('session bar strip at 1440', () => {
     const vod = strip.getByRole('link', { name: `Open on Twitch at ${PLAY_AT}` })
     await expect(vod).toHaveAttribute('href', `https://www.twitch.tv/videos/${PORTAL_VOD_ID}?t=5m50s`)
     await expect(vod).toHaveAttribute('target', '_blank')
-    await expect(strip.locator('.mpl-cap')).toContainText("On the VOD's clock")
+    await expect(strip.locator('.mpl-cap')).toContainText('Starts 10 seconds before the moment')
 
     // nothing from Twitch until Play
     await expect(strip.locator('iframe')).toHaveCount(0)
