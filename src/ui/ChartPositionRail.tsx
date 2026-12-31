@@ -15,7 +15,6 @@ import {
   viewportDurationSeconds,
   type ChartViewport,
 } from './chartViewport.ts'
-import { theme, tone } from './theme.ts'
 import { prefersReducedMotion } from './motion/useReducedMotion.ts'
 
 export interface ChartPositionRailProps {
@@ -568,7 +567,7 @@ export const ChartPositionRail = memo(function ChartPositionRail({
             ...styles.thumb,
             width: `${geometry.thumbWidth}%`,
             left: `${geometry.thumbX}%`,
-            background: following ? theme.accentStrong : theme.accent,
+            background: 'var(--pulse-user-bar, #8e8e93)',
             cursor: disabled ? 'default' : interacting ? 'grabbing' : 'grab',
             transition: thumbTransition,
           }}
@@ -583,7 +582,7 @@ export const ChartPositionRail = memo(function ChartPositionRail({
           <div
             style={{
               ...styles.resizeHandle,
-              borderLeft: `1px solid ${interacting ? 'rgba(221, 214, 254, 0.95)' : 'rgba(196, 181, 253, 0.55)'}`,
+              borderLeft: `1px solid rgba(0, 0, 0, ${interacting ? 0.6 : 0.3})`,
               // A thin thumb puts its handles just outside it, 1 px clear: at a
               // fractional left a 2 px thumb's pixels snap, and a handle flush
               // against it hit-tested over half of the thumb, so a press at its
@@ -600,7 +599,7 @@ export const ChartPositionRail = memo(function ChartPositionRail({
           <div
             style={{
               ...styles.resizeHandle,
-              borderRight: `1px solid ${interacting ? 'rgba(221, 214, 254, 0.95)' : 'rgba(196, 181, 253, 0.55)'}`,
+              borderRight: `1px solid rgba(0, 0, 0, ${interacting ? 0.6 : 0.3})`,
               ...(geometry.thumbWidth < 13 ? { maxWidth: 'none', left: THIN_HANDLE_GAP } : { right: 0 }),
             }}
             data-chart-rail-resize="end"
@@ -621,8 +620,7 @@ const THIN_HANDLE_GAP = 'calc(100% + 1px)'
 
 const styles: Record<string, CSSProperties> = {
   track: {
-    background: tone('rgba(255, 255, 255, 0.04)'),
-    border: `1px solid ${theme.border}`,
+    background: 'rgba(255, 255, 255, 0.1)',
     borderRadius: 6,
     margin: '6px 0',
     minWidth: 0,

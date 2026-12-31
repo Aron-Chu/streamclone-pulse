@@ -754,7 +754,7 @@ export function TopSlot(props: TopSlotProps) {
       <button key={id} type="button" className="pulse-top-tile" aria-pressed={on} onClick={() => choose(id)}
         aria-label={at >= 0 ? `${NAMES[id]}, in the ${at ? 'right' : 'left'} half. Press to remove` : on ? `${NAMES[id]}, on top` : NAMES[id]}>
         <span className="pulse-top-mf"><span className="pulse-top-l1">{f.l1}</span><span className="pulse-top-l2">{f.l2}</span></span>
-        <span className="pulse-top-gn"><b>{NAMES[id]}</b>{at >= 0 ? <span className="pulse-top-tag"><span>{at ? 'Right' : 'Left'}</span></span> : null}</span>
+        <span className="pulse-top-gn"><b>{NAMES[id]}</b>{on ? <span className="pulse-top-tag"><span>{at < 0 ? 'On' : at ? 'Right' : 'Left'}</span></span> : null}</span>
       </button>
     )
   }

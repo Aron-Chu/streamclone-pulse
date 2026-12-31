@@ -11,6 +11,7 @@ import {
 } from '../shared/momentFramesContract.ts'
 import { vodTile, type VodPictures } from '../shared/vodPictures.ts'
 import type { VodFrame } from '../background/vodFrameInject.ts'
+import { adShowing } from './adShowing.ts'
 import { MomentFrameStore, nearestFrameIndex, type StoredFrame } from './momentFrameStore.ts'
 
 /**
@@ -94,28 +95,11 @@ function useStream(key: string): void {
   views.forEach(render => render())
 }
 
-/** Twitch's ad markers: the "Ad" label and countdown over the player. */
-const AD_MARKERS = [
-  '[data-a-target="video-ad-label"]',
-  '[data-a-target="video-ad-countdown"]',
-  '[data-test-selector="ad-banner-default-text"]',
-].join(',')
-/**
- * Twitch's ad overlay. The player always carries an empty one, ad or not, so it
- * only counts as an ad once something is drawn inside it.
- */
-const AD_OVERLAY = '[data-a-target="ax-overlay"]'
-
-export function adShowing(root: ParentNode = document): boolean {
-  if (root.querySelector(AD_MARKERS) != null) return true
-  for (const overlay of root.querySelectorAll(AD_OVERLAY)) {
-    if (overlay.childElementCount > 0) return true
-  }
-  return false
-}
-
 const canvas = document.createElement('canvas')
 let busy = false
+/** The stream minute on screen, and for how many looks in a row. */
+let watching = -1
+let ticks = 0
 
 function tick(): void {
   const source = sources[sources.length - 1]
@@ -124,7 +108,13 @@ function tick(): void {
   const video = source.video()
   if (!video || video.paused || video.seeking || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return
   const offset = source.offset(video)
-  if (offset == null || !Number.isFinite(offset) || offset < 0 || store.has(offset)) return
+  if (offset == null || !Number.isFinite(offset) || offset < 0) return
+  const minute = Math.floor(offset / 60)
+  if (minute !== watching) ticks = 0
+  watching = minute
+  // Some 20 seconds of it: the worker keeps the minute while My Moments keeps history.
+  if (++ticks === 5) chrome.runtime.sendMessage({ type: 'MOMENT_CAPTURE', action: 'watched', stream: source.key, minute }).catch(() => undefined)
+  if (store.has(offset)) return
   canvas.width = FRAME_WIDTH
   canvas.height = Math.round((FRAME_WIDTH * video.videoHeight) / video.videoWidth)
   try {
@@ -172,7 +162,7 @@ const CSS = `
 .pmf-thumb img,.pmf-pic img{display:block;width:100%;height:100%;object-fit:cover}
 .pmf-stage:not(:empty){margin:0 0 9px}
 .pmf-pic{position:relative;aspect-ratio:16/9;border-radius:6px;overflow:hidden;background:#000;cursor:ew-resize;outline:none;touch-action:pan-y;user-select:none}
-.pmf-pic:focus-visible{box-shadow:0 0 0 2px rgba(var(--pulse-accent-light-rgb,167,139,250),.85)}
+.pmf-pic:focus-visible{box-shadow:0 0 0 2px rgba(var(--pulse-accent-light-rgb, 255, 255, 255),.85)}
 .pmf-chip{position:absolute;left:6px;top:6px;display:flex;align-items:center;gap:5px;padding:3px 7px;border-radius:999px;background:rgba(0,0,0,.62);color:#fff;font-size:12px;font-weight:700;line-height:1}
 .pmf-chip::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--pmf-dot,#34d399)}
 .pmf-time{position:absolute;left:7px;bottom:6px;color:#fff;font-size:11px;font-weight:800;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #000}
@@ -181,11 +171,11 @@ const CSS = `
 .pmf-rail{display:flex;gap:2px;margin:4px 0 0}
 .pmf-rail i{flex:1;height:3px;border-radius:2px;background:rgba(255,255,255,.14)}
 .pmf-rail i[data-peak]{background:rgba(244,63,94,.6)}
-.pmf-rail i[data-on]{background:rgba(var(--pulse-accent-light-rgb,167,139,250),.95)}
+.pmf-rail i[data-on]{background:rgba(var(--pulse-accent-light-rgb, 255, 255, 255),.95)}
 .pmf-tile{position:absolute;inset:0;overflow:hidden}
 .pmf-art{position:absolute;inset:-20px;background:center/cover;filter:blur(14px) saturate(1.2) brightness(.55)}
 .pmf-box{position:absolute;top:14px;left:50%;width:60px;aspect-ratio:3/4;transform:translateX(-50%);border-radius:5px;background:center/cover;box-shadow:0 8px 20px rgba(0,0,0,.6)}
-.pmf-glow{position:absolute;inset:0;background:radial-gradient(60% 70% at 50% 40%,rgba(139,92,246,.35),transparent 72%),#15121f}
+.pmf-glow{position:absolute;inset:0;background:radial-gradient(60% 70% at 50% 40%,rgba(255,255,255,.14),transparent 72%),#161617}
 .pmf-pic .pmf-big{position:absolute;top:18%;left:50%;width:64px;height:64px;transform:translateX(-50%);object-fit:contain;filter:drop-shadow(0 6px 16px rgba(0,0,0,.6))}
 .pmf-stage[data-top]{position:relative;margin:-10px -12px -28px;border-radius:7px 7px 0 0;overflow:hidden}
 .pulse-sel>div:has(>.pulse-sel-game)>.pmf-stage[data-top]{margin-bottom:-46px}

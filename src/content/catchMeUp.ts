@@ -31,9 +31,9 @@ const CSS = `
 .pcu-sum-title{overflow:hidden;color:#fafafc;font-size:12.5px;font-weight:800;text-overflow:ellipsis;white-space:nowrap}
 .pcu-sum-games{display:-webkit-box;overflow:hidden;color:#a3a3a4;font-size:11px;font-weight:700;line-height:1.35;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .pcu-sum-peak{margin-top:2px;color:#cacacb;font-size:11px;font-variant-numeric:tabular-nums}
-.pcu-sum-link{padding:0;border:0;background:none;color:#fda4af;font:inherit;font-weight:800;cursor:pointer}
+.pcu-sum-link{padding:0;border:0;background:none;color:#fff;font:inherit;font-weight:800;cursor:pointer}
 .pcu-sum-link:hover{text-decoration:underline}
-.pcu-sum-link:focus-visible{outline:2px solid rgba(var(--pulse-accent-light-rgb,196,181,253),.95);outline-offset:2px;border-radius:3px}
+.pcu-sum-link:focus-visible{outline:2px solid rgba(var(--pulse-accent-light-rgb, 255, 255, 255),.95);outline-offset:2px;border-radius:3px}
 `
 
 const styledRoots = new WeakSet<Node>()

@@ -6,7 +6,7 @@ import { accountCopyForgotten, owedAccountForgets, settleAccountForget } from '.
 import { MY_MOMENTS_CHANGED, type BookmarksState, type ChannelHistoryItem, type DeviceBookmark, type MyMomentsFirstSignIn, type MyMomentsRecent, type MyMomentsRequest, type MyMomentsSnapshot } from '../shared/myMoments.ts'
 import type { BackgroundResponse, KeptPictureAsk, ListBookmarksMessage, PulseBookmark, RemoveBookmarkMessage, SaveBookmarkMessage } from '../shared/messages.ts'
 import { replayAvailability, type LibraryMoment, type MomentReference } from '../ui/library/model.ts'
-import { addDeviceBookmark, bookmarkIdentity, deletePersonal, importHistory, importSaves, keepReplayDelta, keepSaveGame, linkAccountReplays, linkDeviceReplays, momentIdentity as identity, noteFirstSignIn, personalTransaction, recordWatched, savedVodOriginDelta, type PersonalData } from './myMomentsStore.ts'
+import { addDeviceBookmark, addWatchedMinute, bookmarkIdentity, deletePersonal, importHistory, importSaves, keepReplayDelta, keepSaveGame, linkAccountReplays, linkDeviceReplays, momentIdentity as identity, noteFirstSignIn, personalTransaction, recordWatched, savedVodOriginDelta, type PersonalData } from './myMomentsStore.ts'
 import { findStreamReplays, streamKey, type ReplayLookups } from './bookmarkReplay.ts'
 import { clearAccountHistory, historySyncCheckDue, historySyncView, holdHistoryUploads, refreshHistorySync, setAccountRetention, setHistorySync, syncableKeys, syncHistoryNow, unconfirmedOff } from './historySync.ts'
 import type { BackupMoment } from '../shared/myMomentsBackup.ts'
@@ -664,6 +664,13 @@ export function handleMyMoments(message: MyMomentsRequest, sender: chrome.runtim
         if (message.reference && !held) void wantPicture(sender, pictureMoment(message.reference), scope, identity(message.reference), { owned: false, waitMs: 180_000 }).catch(() => undefined)
         return { type: 'MOMENT_CAPTURE', enabled: data.preferences.captureHistory, epoch: data.epoch }
       }
+      if (message.action === 'watched') {
+        const { stream, minute } = message
+        // Only a replay's own page adds minutes; any Twitch page of the panel may ask.
+        const add = minute !== undefined && !framed && /^\/videos\/\d+\/?$/.test(new URL(sender.tab?.url ?? 'https://invalid/').pathname)
+        const data = await personalTransaction(scope, add ? d => addWatchedMinute(d, stream, minute, Date.now()) : undefined)
+        return { type: 'MOMENT_CAPTURE', enabled: data.preferences.captureHistory, epoch: data.epoch, watched: data.watched?.[stream]?.ranges ?? [] }
+      }
       const ref = message.reference
       // The page the jump was watched on: its channel (any capitals, trailing slash) or the VOD it names.
       const path = new URL(sender.tab?.url ?? 'https://invalid/').pathname.replace(/\/+$/, '').toLowerCase()
@@ -782,7 +789,7 @@ export function handleMyMoments(message: MyMomentsRequest, sender: chrome.runtim
           await assertScope(scope)
         }
         await personalTransaction(scope, data => command.kind === 'clear-history'
-          ? { ...data, epoch: Math.max(Date.now(), data.epoch + 1), history: [], ...(data.accountSync ? { accountSync: { ...data.accountSync, pending: [] } } : {}) }
+          ? { ...data, epoch: Math.max(Date.now(), data.epoch + 1), history: [], watched: undefined, ...(data.accountSync ? { accountSync: { ...data.accountSync, pending: [] } } : {}) }
           : { ...data, preferences: command.value,
             // Only a consent change invalidates an in-flight visit. recordWatched
             // applies the current retention window when playback qualifies.
@@ -791,7 +798,7 @@ export function handleMyMoments(message: MyMomentsRequest, sender: chrome.runtim
             history: data.history.map(m => ({ ...m, historyExpiresAt: Math.min(m.historyExpiresAt!, m.jumpedAt! + command.value.retentionDays * 86400000) })) })
         // History this browser kept before signing in goes too, or Sign out would bring it back.
         if (command.kind === 'clear-history' && account) {
-          await personalTransaction(deviceScope(scope), data => data.history.length ? { ...data, epoch: Math.max(Date.now(), data.epoch + 1), history: [] } : data)
+          await personalTransaction(deviceScope(scope), data => data.history.length || data.watched ? { ...data, epoch: Math.max(Date.now(), data.epoch + 1), history: [], watched: undefined } : data)
         }
       }
     }

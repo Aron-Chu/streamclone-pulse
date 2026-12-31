@@ -15,7 +15,7 @@ export function FeedbackButton({ area = 'general', children }: { area?: Feedback
     frame.title = 'Send feedback'
     frame.src = chrome.runtime.getURL(WINDOW_FRAME_DOCUMENT + '?feedback=' + area)
     dialog.setAttribute('aria-label', frame.title)
-    dialog.style.cssText = 'pointer-events:auto;padding:0;border:1px solid #3a3a3b;border-radius:16px;overflow:hidden;background:#101011'
+    dialog.style.cssText = 'pointer-events:auto;padding:0;border:0;border-radius:20px;overflow:hidden;background:#101011;box-shadow:0 24px 70px rgb(0 0 0/.6)'
     frame.style.cssText = 'display:block;width:min(448px,90vw);height:min(568px,88vh);border:0'
     dialog.append(frame)
     const root = button.getRootNode()

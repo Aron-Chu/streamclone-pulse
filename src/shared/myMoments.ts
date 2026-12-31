@@ -21,6 +21,8 @@ export type MyMomentsRequest =
   /** `reference`: the moment a jump or arrival plays, so its picture can be kept (src/background/momentPictures.ts). */
   | { type: 'MOMENT_CAPTURE'; action: 'status'; reference?: MomentReference }
   /** `game`: the game the panel showed at that second; History keeps it on this device. */
+  /** The minutes of a stream's replay watched here; with `minute`, that one joins them first. Kept only while History is on, only on this browser. */
+  | { type: 'MOMENT_CAPTURE'; action: 'watched'; stream: string; minute?: number }
   | { type: 'MOMENT_CAPTURE'; action: 'record'; epoch: number; reference: MomentReference; watchedSeconds: number; game?: KeptGame }
 export interface MyMomentsFirstSignIn { type: 'MY_MOMENTS_FIRST_SIGN_IN'; ask: boolean; otherAccountSeen: boolean }
 /** The worker tells open extension pages that My Moments changed elsewhere: a watched moment joined History. */
@@ -90,6 +92,12 @@ export function parseMyMoments(raw: Record<string, unknown>): MyMomentsRequest |
   if (raw.type === 'MOMENT_CAPTURE') {
     if (raw.action === 'status' && keys(raw, ['type', 'action'])) return { type: raw.type, action: raw.action }
     if (raw.action === 'status' && keys(raw, ['type', 'action', 'reference']) && validMomentReference(raw.reference)) return { type: raw.type, action: raw.action, reference: raw.reference }
+    if (raw.action === 'watched') {
+      if (!keys(raw, ['type', 'action', 'stream', 'minute']) || typeof raw.stream !== 'string' || !/^\d{6,20}$/.test(raw.stream)) return null
+      if (raw.minute === undefined) return { type: raw.type, action: raw.action, stream: raw.stream }
+      if (!Number.isSafeInteger(raw.minute) || (raw.minute as number) < 0 || (raw.minute as number) > 10_080) return null
+      return { type: raw.type, action: raw.action, stream: raw.stream, minute: raw.minute as number }
+    }
     if (raw.action !== 'record' || !keys(raw, ['type','action','epoch','reference','watchedSeconds','game']) || !validOptionalGame(raw.game)
       || !Number.isSafeInteger(raw.epoch) || !validMomentReference(raw.reference)
       || typeof raw.watchedSeconds !== 'number' || !Number.isFinite(raw.watchedSeconds)

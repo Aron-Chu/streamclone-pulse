@@ -25,6 +25,7 @@ const KNOWN_MESSAGE_TYPES = new Set<string>([
   'AFTERGLOW_SCRIPT',
   'WALLPAPER_SCRIPT',
   'WALLPAPER_CITY_SCRIPT',
+  'WALLPAPER_SCENES_SCRIPT',
   'SUPPORTER_CHAT_BADGE',
   'SUPPORTER_TWITCH_LINK',
   'CHAT_BADGES',
@@ -43,6 +44,10 @@ const KNOWN_MESSAGE_TYPES = new Set<string>([
   'AWAY_CARD_SCRIPT',
   'ONE_LINE_SCRIPT',
   'CHAT_PAGE_SCRIPT',
+  'GLASS_SCRIPT',
+  'LIVE_CARDS_SCRIPT',
+  'THEATRE_CHAT_SCRIPT',
+  'MOTION_SCRIPT',
   'TWITCH_FOLLOWS',
   'GAME_LIVE',
   'SUPPORTER_BILLING',
@@ -374,7 +379,7 @@ export function parseBackgroundRequest(raw: unknown): BackgroundRequest | null {
       // a caller-controlled destination into this content-script-reachable action.
       if ('url' in raw || 'path' in raw || 'target' in raw) return null
       const section =
-        raw.section === 'moments' || raw.section === 'pulse' || raw.section === 'supporter' || raw.section === 'privacy' || raw.section === 'updates' || raw.section === 'help' || raw.section === 'developer' || raw.section === 'wallpapers' || raw.section === 'pulse-background' || raw.section === 'moments-history' || raw.section === 'moments-storage'
+        raw.section === 'moments' || raw.section === 'pulse' || raw.section === 'supporter' || raw.section === 'account' || raw.section === 'privacy' || raw.section === 'updates' || raw.section === 'help' || raw.section === 'developer' || raw.section === 'wallpapers' || raw.section === 'pulse-background' || raw.section === 'moments-history' || raw.section === 'moments-storage'
           ? raw.section
           : raw.section == null ? undefined : null
       if (section === null) return null
@@ -464,6 +469,7 @@ export function parseBackgroundRequest(raw: unknown): BackgroundRequest | null {
     case 'AFTERGLOW_SCRIPT':
     case 'WALLPAPER_SCRIPT':
     case 'WALLPAPER_CITY_SCRIPT':
+    case 'WALLPAPER_SCENES_SCRIPT':
     case 'MOMENT_FRAMES_SCRIPT':
     case 'CATCH_ME_UP_SCRIPT':
     case 'SETTINGS_WINDOW_SCRIPT':
@@ -477,6 +483,10 @@ export function parseBackgroundRequest(raw: unknown): BackgroundRequest | null {
     case 'AWAY_CARD_SCRIPT':
     case 'ONE_LINE_SCRIPT':
     case 'CHAT_PAGE_SCRIPT':
+    case 'GLASS_SCRIPT':
+    case 'LIVE_CARDS_SCRIPT':
+    case 'THEATRE_CHAT_SCRIPT':
+    case 'MOTION_SCRIPT':
       return Object.keys(raw).length === 1 ? { type } : null
     // Exact shapes only: no URL, redirect, scope or token ever comes from a tab.
     case 'TWITCH_FOLLOWS':

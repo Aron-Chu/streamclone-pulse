@@ -41,6 +41,7 @@ export const WALLPAPER_DEPTH_PX = 120
  * M4 Islands rise: when the panel opens or a replay loads (`key` changes to a
  * new value), the islands in view rise 12 px and fade in, 40 ms apart, top
  * first, each in 240 ms. Nothing moves otherwise. Reduced motion: they're just there.
+ * content/motion.js, once it is in, plays the fuller opening instead.
  */
 export function useIslandsRise(shell: HTMLElement | null, key: string | null): void {
   useLayoutEffect(() => {
@@ -52,7 +53,7 @@ export function useIslandsRise(shell: HTMLElement | null, key: string | null): v
       .filter(({ box }) => box.height > 0 && (!view || (box.bottom > view.top && box.top < view.bottom)))
       .sort((a, b) => a.box.top - b.box.top)
       .map(({ island }) => island)
-    const moves = islands.map((island, index) => island.animate(
+    const moves = globalThis.__pulseMotion?.open?.(islands) ?? islands.map((island, index) => island.animate(
       [{ opacity: 0.3, translate: '0 12px' }, { opacity: 1, translate: '0 0' }],
       { duration: 240, delay: index * 40, easing: EASE_EXPO, fill: 'backwards' },
     ))

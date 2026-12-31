@@ -1,3 +1,5 @@
+# OLD: these sources show the July 2026 design. Don't use the output for a new listing;
+# capture from the reviewed build instead (docs/pulse-extension/ui-design-guide.md, section 19).
 # Generates Chrome Web Store screenshot PNGs at 1280x800 from Figma handoff assets.
 # Requires Windows System.Drawing. Run from repo root:
 #   powershell -File scripts/gen-cws-screenshots.ps1

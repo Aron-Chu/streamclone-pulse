@@ -50,6 +50,37 @@ export const ISLAND_ABOUT: Record<PanelIsland, string> = {
   calendar: 'When this channel streamed in the last 30 days, and when it is likely back.',
 }
 
+/** The line under each card in the Add sheet (Aron's pick A, 30 Dec); ISLAND_ABOUT says the rest on hover. */
+export const ISLAND_BRIEF: Record<PanelIsland, string> = {
+  follows: 'Who you follow, and who is live',
+  now: 'Viewers, chat and emotes this minute',
+  chart: '',
+  moments: 'The biggest spikes so far',
+  clips: 'Clips from this stream',
+  streams: 'Earlier streams on this channel',
+  usual: 'This stream against earlier ones',
+  range: 'How busy each minute has been',
+  last: 'Your battery against a usual stream',
+  rising: 'What chat is starting to use',
+  calendar: 'When they usually go live',
+}
+
+/** The Add sheet's filters, in the order it shows them. */
+export const ISLAND_KINDS = ['Numbers', 'Chat', 'Emotes', 'Streams'] as const
+export const ISLAND_KIND: Record<PanelIsland, typeof ISLAND_KINDS[number]> = {
+  follows: 'Streams',
+  now: 'Numbers',
+  chart: 'Numbers',
+  moments: 'Chat',
+  clips: 'Streams',
+  streams: 'Streams',
+  usual: 'Numbers',
+  range: 'Chat',
+  last: 'Numbers',
+  rising: 'Emotes',
+  calendar: 'Streams',
+}
+
 /** Stream activity holds the panel together, so it stays. */
 export const canRemove = (id: PanelIsland): boolean => id !== 'chart'
 

@@ -39,12 +39,22 @@ export interface PersonalData {
    */
   saveGames?: Record<string, KeptGame>
   /**
+   * The minutes of each replay watched here, by stream id, for the recap's
+   * "You missed". Part of History: added to only while it is on, kept as long,
+   * and cleared with it. Never sent anywhere, whether or not the account syncs.
+   */
+  watched?: Record<string, WatchedStream>
+  /**
    * The `|local` scope only: the Twitch accounts that signed in on this
    * browser, oldest first, and each one's answer to the one-time "move this
    * browser's saves" ask. Kept here, where no content script can read it.
    */
   firstSignIn?: { seen: string[]; answered: Record<string, FirstSignInAnswer> }
 }
+/** `ranges`: whole minutes from the stream's start, first and last included, in order. */
+export interface WatchedStream { at: number; ranges: Array<[number, number]> }
+const WATCHED_STREAMS = 60
+const WATCHED_RANGES = 200
 export const emptyPersonalData = (): PersonalData => ({ preferences: { captureHistory: false, retentionDays: 30 }, epoch: 0, history: [], notes: {}, bookmarks: [] })
 type MomentKey = { channel: string; vodId: string | null; streamId?: string; offsetSeconds: number | null }
 /** Channel, stream (or VOD) and whole second, like bookmarks and the account's history keys. */
@@ -77,6 +87,12 @@ export function prunePersonalData(data: PersonalData, now: number): PersonalData
   let current = wholeSecondHistory(data.bookmarks ? data : { ...emptyPersonalData(), ...data })
   if (current.history.length > 1000 || current.history.some(m => !((m.historyExpiresAt ?? 0) > now))) {
     current = { ...current, history: current.history.filter(m => (m.historyExpiresAt ?? 0) > now).slice(-1000) }
+  }
+  if (current.watched) {
+    const keepFrom = now - current.preferences.retentionDays * 86_400_000
+    const all = Object.entries(current.watched)
+    const kept = all.filter(([, seen]) => seen.at > keepFrom)
+    if (kept.length !== all.length) current = { ...current, watched: Object.fromEntries(kept) }
   }
   // A queued identity also reveals what was watched. Remove orphaned keys
   // even when an older version already discarded the corresponding rows.
@@ -189,6 +205,18 @@ export function noteFirstSignIn(data: PersonalData, accountId: string, answer?: 
   const seen = [...current.seen.filter(id => id !== accountId), accountId].slice(-FIRST_SIGN_IN_ACCOUNTS)
   const answered = Object.fromEntries(Object.entries({ ...current.answered, ...(answer ? { [accountId]: answer } : {}) }).filter(([id]) => seen.includes(id)))
   return { ...data, firstSignIn: { seen, answered } }
+}
+/** One more minute of a stream's replay watched; touching minutes join into one range. */
+export function addWatchedMinute(data: PersonalData, stream: string, minute: number, now: number): PersonalData {
+  if (!data.preferences.captureHistory) return data
+  const ranges: Array<[number, number]> = []
+  for (const [from, to] of [...data.watched?.[stream]?.ranges ?? [], [minute, minute] as [number, number]].sort((a, b) => a[0] - b[0])) {
+    const last = ranges[ranges.length - 1]
+    if (last && from <= last[1] + 1) last[1] = Math.max(last[1], to)
+    else ranges.push([from, to])
+  }
+  const others = Object.entries(data.watched ?? {}).filter(([id]) => id !== stream).sort((a, b) => b[1].at - a[1].at).slice(0, WATCHED_STREAMS - 1)
+  return { ...data, watched: { ...Object.fromEntries(others), [stream]: { at: now, ranges: ranges.slice(0, WATCHED_RANGES) } } }
 }
 export function recordWatched(data: PersonalData, moment: LibraryMoment, epoch: number, now: number): PersonalData {
   const next = prunePersonalData(data, now)

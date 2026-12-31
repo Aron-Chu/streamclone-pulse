@@ -4,9 +4,10 @@
  * ~10 s segment of a small rendition that holds the second (MPEG-TS, or
  * fragmented MP4 after its init segment). The segment is read in Range steps
  * only until the frame can be decoded, decoded with WebCodecs and drawn to a
- * JPEG. It works
- * while Twitch is still recording the VOD. Every request of one frame shares a
- * 20 s deadline and no answer is read past its size cap, so a slow or oversized
+ * JPEG. It works while Twitch is still recording the VOD. Many small channels'
+ * VODs come only at full size: a card then shows the keyframe that opens the
+ * nearest segment, up to about 5 s off, for under a megabyte or so, and a row
+ * reads nothing. Every request of one frame shares a 20 s deadline and no answer is read past its size cap, so a slow or oversized
  * answer ends the read. The picture goes back to the asking
  * tab only (src/content/momentFrames.ts); nothing is stored or sent to Pulse.
  */
@@ -24,7 +25,7 @@ export async function vodFrameInPage(vodId: string, seconds: number, minHeight: 
   // Twitch's public web Client-ID, as in gqlDiscoverVodInPage.
   const clientId = 'kimne78kx3ncx6brgo4mv6wki5h1ko'
   // Read on until a frame this far past the second starts: frames can be shown out of decode order.
-  const pastTarget = 0.5
+  let pastTarget = 0.5
   // One deadline for every request of this frame, and a cap on each answer: playlists,
   // the MP4 init segment, and all that is read of the media segment, Range ignored or not.
   const deadline = new AbortController()
@@ -46,6 +47,8 @@ export async function vodFrameInPage(vodId: string, seconds: number, minHeight: 
     fetched: number
     /** The rendition's bytes per second, from its BANDWIDTH. */
     rate: number
+    /** Only a rendition over 480p is offered. */
+    tall?: boolean
     /** Fragmented MP4 init segments, read once each. */
     inits: Map<string, Promise<Track>>
   }
@@ -118,8 +121,10 @@ export async function vodFrameInPage(vodId: string, seconds: number, minHeight: 
       .sort((a, b) => a.height - b.height)
     const variant = variants.find(item => item.height >= minHeight) ?? variants[variants.length - 1]
     if (!variant) throw new Error('no_rendition')
-    // A VOD with only source quality would cost several MB a frame: no frame then.
-    if (variant.height > 480) throw new Error('no_small_rendition')
+    // Reaching a second inside a full-size segment costs several MB: a card takes the
+    // nearest segment's first frame instead, and a list's rows go without.
+    const tall = variant.height > 480
+    if (tall && minHeight < 360) throw new Error('no_small_rendition')
     const variantUrl = safeHlsUrl(variant.uri, masterUrl)
     const media = await text(variantUrl)
     const segments: Segment[] = []
@@ -137,7 +142,7 @@ export async function vodFrameInPage(vodId: string, seconds: number, minHeight: 
         duration = null
       }
     }
-    return { segments, live: !media.includes('#EXT-X-ENDLIST'), fetched: Date.now(), rate: variant.rate, inits: new Map() }
+    return { segments, live: !media.includes('#EXT-X-ENDLIST'), fetched: Date.now(), rate: variant.rate, tall, inits: new Map() }
   }
 
   // ISO BMFF boxes: a 32-bit size (1: a 64-bit one follows the type; 0: to the end) and a 4-letter type.
@@ -191,7 +196,7 @@ export async function vodFrameInPage(vodId: string, seconds: number, minHeight: 
       return {
         id,
         timescale: u32(d, mdhd.start + (d[mdhd.start] === 1 ? 20 : 12)),
-        config: { codec: `avc1.${hex(1)}${hex(2)}${hex(3)}`, description, optimizeForLatency: true, hardwareAcceleration: 'prefer-software' },
+        config: { codec: `avc1.${hex(1)}${hex(2)}${hex(3)}`, description, optimizeForLatency: true },
         lengthSize: (description[4]! & 3) + 1,
         defaultDuration: trex ? u32(d, trex.start + 12) : 0,
         defaultSize: trex ? u32(d, trex.start + 16) : 0,
@@ -217,8 +222,14 @@ export async function vodFrameInPage(vodId: string, seconds: number, minHeight: 
       cache.set(key, asked)
       list = await asked
     }
-    const segment = list.segments.find(item => seconds >= item.start && seconds < item.start + item.duration)
+    const index = list.segments.findIndex(item => seconds >= item.start && seconds < item.start + item.duration)
+    let segment = list.segments[index]
     if (!segment) return { error: list.live ? 'not_recorded_yet' : 'outside_vod' }
+    if (list.tall) {
+      if (seconds - segment.start > segment.duration / 2) segment = list.segments[index + 1] ?? segment
+      seconds = segment.start
+      pastTarget = 0
+    }
     // The page can write to that cache: check a cached segment's addresses again before reading them.
     const segmentUrl = safeHlsUrl(segment.url)
     const initUrl = segment.init ? safeHlsUrl(segment.init) : undefined
@@ -436,37 +447,44 @@ export async function vodFrameInPage(vodId: string, seconds: number, minHeight: 
       if (sps < 0) return { error: 'no_sps' }
       const hex = (n: number) => units[from]!.data[sps + n]!.toString(16).padStart(2, '0')
       // Profile, constraint flags and level: the SPS's first three bytes after its header.
-      // Software decoding: the frames are small, and no GPU decoder is held.
-      config = { codec: `avc1.${hex(0)}${hex(1)}${hex(2)}`, optimizeForLatency: true, hardwareAcceleration: 'prefer-software' }
+      config = { codec: `avc1.${hex(0)}${hex(1)}${hex(2)}`, optimizeForLatency: true }
     }
-    if (!(await VideoDecoder.isConfigSupported(config)).supported) return { error: 'codec_unsupported' }
 
     // From the keyframe at or before the second; the frame nearest the second wins, and only it stays open.
     const micros = (pts: number) => Math.round(((pts - firstPts) * 1e6) / timescale)
     const wanted = micros(target)
     let best: VideoFrame | null = null
-    let failed: string | null = null
-    const decoder = new VideoDecoder({
-      output: frame => {
-        if (!best || Math.abs(frame.timestamp - wanted) < Math.abs(best.timestamp - wanted)) {
-          best?.close()
-          best = frame
-        } else frame.close()
-      },
-      error: error => {
-        failed = error.message
-      },
-    })
-    decoder.configure(config)
-    for (let n = from; n < to; n++) {
-      decoder.decode(new EncodedVideoChunk({ type: n === from ? 'key' : 'delta', timestamp: micros(units[n]!.pts), data: units[n]!.data }))
+    let failed = 'codec_unsupported'
+    // Software first: the frames are few, and no GPU decoder is held. But Chrome's software decoder refuses some streamers' own full-size video that its default one reads.
+    for (const hardwareAcceleration of ['prefer-software', 'no-preference'] as const) {
+      const attempt = { ...config, hardwareAcceleration }
+      if (!(await VideoDecoder.isConfigSupported(attempt)).supported) continue
+      failed = 'no_frame'
+      const decoder = new VideoDecoder({
+        output: frame => {
+          if (!best || Math.abs(frame.timestamp - wanted) < Math.abs(best.timestamp - wanted)) {
+            best?.close()
+            best = frame
+          } else frame.close()
+        },
+        error: error => {
+          failed = error.message
+        },
+      })
+      decoder.configure(attempt)
+      for (let n = from; n < to; n++) {
+        decoder.decode(new EncodedVideoChunk({ type: n === from ? 'key' : 'delta', timestamp: micros(units[n]!.pts), data: units[n]!.data }))
+      }
+      await decoder.flush().catch(() => undefined)
+      if (decoder.state !== 'closed') decoder.close()
+      if (best) break
     }
-    await decoder.flush().catch(() => undefined)
-    if (decoder.state !== 'closed') decoder.close()
     const frame = best as VideoFrame | null
-    if (!frame) return { error: failed ?? 'no_frame' }
-    const canvas = new OffscreenCanvas(frame.displayWidth, frame.displayHeight)
-    canvas.getContext('2d')!.drawImage(frame, 0, 0)
+    if (!frame) return { error: failed }
+    // A full-size frame is drawn at a card's size, so a save can keep it too.
+    const scale = list.tall ? Math.min(1, 360 / frame.displayHeight) : 1
+    const canvas = new OffscreenCanvas(Math.round(frame.displayWidth * scale), Math.round(frame.displayHeight * scale))
+    canvas.getContext('2d')!.drawImage(frame, 0, 0, canvas.width, canvas.height)
     const shown = segment.start + frame.timestamp / 1e6
     frame.close()
     const blob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.82 })

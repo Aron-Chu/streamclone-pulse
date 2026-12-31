@@ -282,7 +282,7 @@ function RecapTopMoments({
                 {expanded ? 'Show less' : `Show ${hiddenCount} more moment${hiddenCount === 1 ? '' : 's'}`}
               </span>
               <span className="pulse-tm-chevron" aria-hidden="true">
-                {expanded ? '▾' : '▸'}
+                ›
               </span>
             </button>
           ) : null}
@@ -408,8 +408,13 @@ function RecapCards({
   }
   useExternalPick(content.externalPoint, selectedKey, select)
   const clear = (): void => select(null)
+  // Checked by shape: a page element with this id can show through window's named access.
+  const best = typeof globalThis.__pulseRecapBest?.RecapCover === 'function' ? globalThis.__pulseRecapBest : null
+  const points = useMemo(() => items.map(item => item.point), [items])
+  const slot = { payload, backendUrl, points, rollups: pickRecapRollups(payload), vodPage: content.vodPage, followVod: content.followVod, onJump }
   return (
     <>
+      {best ? <best.RecapCover {...slot} /> : null}
       <PulseSectionCard title={t(RECAP_TITLE)}>
         {content.spikeNote ? <p className="pulse-sr-state" data-spike-note>{content.spikeNote}</p> : null}
         {content.stats}
@@ -462,6 +467,7 @@ function RecapCards({
         onSelect={key => select(key)}
         onHighlight={setHoveredOffset}
       />
+      {best ? <best.RecapStory {...slot} /> : null}
     </>
   )
 }

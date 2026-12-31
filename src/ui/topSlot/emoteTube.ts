@@ -193,7 +193,7 @@ export function createTube(tube: HTMLElement, track: HTMLElement, reduced: () =>
     limitArt()
     if (reduced() || f.cx - seen(f) / 2 > width()) return
     el.animate([{ scale: SIZE[d] / 2, opacity: 0 }, { scale: SIZE[d], opacity: FADE[d] }], { duration: 240, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' })
-    if (lead) el.animate([{ boxShadow: '0 0 0 0 rgba(var(--pulse-accent-rgb, 139, 92, 246), .8)' }, { boxShadow: '0 0 0 9px rgba(var(--pulse-accent-rgb, 139, 92, 246), 0)' }], { duration: 240, easing: 'ease-out' })
+    if (lead) el.animate([{ boxShadow: '0 0 0 0 rgba(var(--pulse-accent-rgb, 255, 255, 255), .8)' }, { boxShadow: '0 0 0 9px rgba(var(--pulse-accent-rgb, 255, 255, 255), 0)' }], { duration: 240, easing: 'ease-out' })
   }
 
   function count(f: Float, n: number): void {

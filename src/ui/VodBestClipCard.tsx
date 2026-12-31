@@ -74,8 +74,8 @@ const styles: Record<string, CSSProperties> = {
   reason: { color: theme.textMuted, fontSize: 10, fontWeight: 600, lineHeight: 1.35 },
   emotes: { alignItems: 'center', display: 'flex', gap: 4 },
   button: {
-    background: 'rgba(var(--pulse-accent-rgb, 139, 92, 246), 0.22)',
-    border: '1px solid rgba(var(--pulse-accent-light-rgb, 167, 139, 250), 0.45)',
+    background: 'rgba(var(--pulse-accent-rgb, 255, 255, 255), 0.22)',
+    border: '1px solid rgba(var(--pulse-accent-light-rgb, 255, 255, 255), 0.45)',
     borderRadius: 8,
     color: theme.accentInk,
     cursor: 'pointer',

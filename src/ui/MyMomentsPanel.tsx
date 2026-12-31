@@ -137,7 +137,7 @@ function MomentsView({ open, onClose, login, contextVodId, vodId, vodOriginDelta
     if (!open || !view || !bar || !shell) return
     const fit = () => {
       const top = shell.querySelector('.pulse-panel-body')?.getBoundingClientRect().top ?? shell.getBoundingClientRect().top
-      view.style.height = `${Math.max(120, bar.getBoundingClientRect().top - top)}px`
+      view.style.height = `${Math.max(120, bar.getBoundingClientRect().bottom + 14 - top)}px`
     }
     fit()
     view.querySelector<HTMLElement>('.pulse-mm-back')?.focus({ preventScroll: true })
@@ -316,7 +316,7 @@ function MomentsView({ open, onClose, login, contextVodId, vodId, vodOriginDelta
     if (menu?.key === key || !view) { setMenu(null); return }
     const box = view.getBoundingClientRect(), at = opener.getBoundingClientRect()
     const right = box.right - at.right
-    setMenu({ key, row, saved: isSaved, opener, style: at.bottom + 112 > box.bottom ? { bottom: box.bottom - at.top + 4, right } : { top: at.bottom - box.top + 4, right } })
+    setMenu({ key, row, saved: isSaved, opener, style: at.bottom + 190 > box.bottom ? { bottom: box.bottom - at.top + 4, right } : { top: at.bottom - box.top + 4, right } })
   }
 
   /** A menu item: the menu closes, focus goes back to its ···, then the item runs. */

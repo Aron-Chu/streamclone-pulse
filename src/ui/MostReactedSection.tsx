@@ -201,7 +201,7 @@ export function MostReactedSection({
                 : `Show ${hiddenPointCount} more moment${hiddenPointCount === 1 ? '' : 's'}`}
             </span>
             <span className="pulse-tm-chevron" aria-hidden="true">
-              {listExpanded ? '▾' : '▸'}
+              ›
             </span>
           </button>
         ) : null}

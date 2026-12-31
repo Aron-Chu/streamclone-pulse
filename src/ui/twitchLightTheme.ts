@@ -249,7 +249,7 @@ export function lightSelector(selector: string): string | null {
   }
   if (selector.startsWith(':host(')) {
     const end = matchingParen(selector, ':host'.length)
-    return `:host(${selector.slice(':host('.length, end)}${LIGHT_HOST})${selector.slice(end + 1)}`
+    return `:host(${LIGHT_HOST}${selector.slice(':host('.length, end)})${selector.slice(end + 1)}`
   }
   if (/^:host(?![-\w(])/.test(selector)) return `${HOST}${selector.slice(':host'.length)}`
   if (/^:root\b|^html\b|^body\b/.test(selector)) return null

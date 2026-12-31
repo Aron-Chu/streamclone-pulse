@@ -2,6 +2,7 @@ import { startTransition, type ComponentProps } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
 import { Overlay, type SidebarTabChangeSource } from '../ui/Overlay.tsx'
+import type { SettingsAsk } from '../shared/settingsWindowContract.ts'
 import { mergePulsePayload, samePayloadValue } from '../background/pulsePayloadMerge.ts'
 import { resolveOverlayErrorState } from '../shared/pulseError.ts'
 import type { ExtensionCoverageTierResponse, PulsePayload, PulseUpdateMessage } from '../shared/messages.ts'
@@ -23,6 +24,7 @@ import {
   type SidebarTab,
 } from '../shared/storage.ts'
 import { applyAccentTheme } from '../ui/overlayTheme.ts'
+import { hostedChunkLoader } from '../ui/hostedChunk.ts'
 import { PulsePortalContext } from '../ui/pulsePortalContext.ts'
 import { overlayStyles as BASE_STYLE } from '../ui/overlayStyles.ts'
 import { EXIT_MS } from '../ui/useExitPresence.ts'
@@ -55,6 +57,9 @@ import { detectTwitchChannelLive, getPrimaryVideo } from './twitch.ts'
 import { installContentDiagnosticsEmitters } from '../shared/extensionDiagnostics.ts'
 import { EXTENSION_DIAGNOSTICS_INGEST_ENABLED } from '../shared/diagnosticsConsent.ts'
 import type { LivePollController } from './livePoll.ts'
+
+/** The panel's glass bar and Stream light (content/glass.js). */
+const loadGlass = hostedChunkLoader('GLASS_SCRIPT', () => globalThis.__pulseGlass)
 
 const TAB_HOST_ID = 'streamclone-pulse-tabs'
 const PANEL_HOST_ID = 'streamclone-pulse-root'
@@ -208,8 +213,8 @@ let currentSidebarTab: SidebarTab = 'pulse'
  * chose Back to chat. Never saved, so the next channel opens on the reader's tab.
  */
 let autoChat = false
-/** When the toolbar popup's Supporter row last asked for the Settings window at Supporter (board supporter-door ★1C). */
-let supporterAsk = 0
+/** What the toolbar popup last asked the Settings window to open at, and when (board supporter-door ★1C). */
+let settingsAsk: SettingsAsk | undefined
 /** Which channel visit autoChat belongs to (login, VOD and session start). */
 let autoChatVisit = ''
 let currentOverlayMode: OverlayMode = 'expanded'
@@ -739,9 +744,8 @@ function installMountStorageListener(): void {
     chrome.runtime.onMessage.addListener((message: unknown, _sender: unknown, reply: (heard: boolean) => void) => {
       if (message && typeof message === 'object' && 'type' in message && message.type === 'OPEN_PULSE_SIDEBAR') {
         autoChat = false
-        // The popup's Supporter row: the panel opens its Settings window there, and says it heard.
-        const supporter = 'supporter' in message && message.supporter === true
-        if (supporter) supporterAsk = Date.now()
+        // The popup's gear, My Moments and Supporter: the panel opens its Settings window there, and says it heard.
+        if ('settings' in message) settingsAsk = { section: message.settings as SettingsAsk['section'], at: Date.now() }
         currentSidebarTab = 'pulse'
         currentOverlayMode = 'expanded'
         syncSidebarObserver()
@@ -769,7 +773,7 @@ function renderOverlay(payload: PulsePayload | null, error?: string): void {
     pendingTrackPrompt: currentOptions.pendingTrackPrompt ?? false,
     onTrackStarted: currentOptions.onTrackStarted,
     sessionOpenedAtMs: currentOptions.sessionOpenedAtMs ?? null,
-    supporterAsk,
+    settingsAsk,
     coverageTier: currentCoverageTier,
     effectivePlacement,
     sidebarSnapped,
@@ -906,6 +910,7 @@ export function mountOverlay(
     panelHostEl = panel.host
     panelShadowRoot = panel.shadow
     panelRoot = panel.root
+    void loadGlass().then(glass => { if (tabsShadowRoot && panelShadowRoot) glass?.(tabsShadowRoot, panelShadowRoot) })
   }
   installOverlayHostObserver()
   if (!twitchThemeObserver) {

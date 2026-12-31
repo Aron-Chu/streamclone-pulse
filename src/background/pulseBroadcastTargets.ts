@@ -73,6 +73,7 @@ export const MESSAGE_SENDER_SCOPE: Record<BackgroundRequest['type'], MessageSend
   WALLPAPER_SCRIPT: 'twitch-any',
   // The wallpaper engine in a Twitch tab asks for Emote City's drawing in its own frame only.
   WALLPAPER_CITY_SCRIPT: 'twitch-any',
+  WALLPAPER_SCENES_SCRIPT: 'twitch-any',
   SUPPORTER_CHAT_BADGE: 'extension-page',
   SUPPORTER_TWITCH_LINK: 'extension-page',
   CHAT_BADGES: 'twitch-any',
@@ -104,6 +105,10 @@ export const MESSAGE_SENDER_SCOPE: Record<BackgroundRequest['type'], MessageSend
   ONE_LINE_SCRIPT: 'twitch-any',
   // The Settings window's Chat page: its script in the asking frame.
   CHAT_PAGE_SCRIPT: 'twitch-any',
+  GLASS_SCRIPT: 'twitch-any',
+  LIVE_CARDS_SCRIPT: 'twitch-any',
+  THEATRE_CHAT_SCRIPT: 'twitch-any',
+  MOTION_SCRIPT: 'twitch-any',
   GAME_LIVE: 'twitch-any',
   // Your Twitch follows: state, Connect (Twitch's own window) and Disconnect. The token stays in the worker.
   TWITCH_FOLLOWS: 'twitch-any',

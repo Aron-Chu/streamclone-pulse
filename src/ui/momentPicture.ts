@@ -168,14 +168,14 @@ export function gameAtOffset(games: readonly ExtensionGameSegment[] | undefined,
   if (!last && offsetSeconds >= segment.offsetSeconds + segment.durationSeconds) return undefined
   return { name: segment.gameName, art: resolveGameArtCandidates(segment.boxArtUrl, segment.categoryId)[0], ...(segment.categoryId ? { categoryId: segment.categoryId } : {}) }
 }
-/** The box art a card with no picture opens on; Just Chatting's says nothing. */
-export function gameCardArt(game: MomentGame | undefined): string | undefined {
-  return game?.name.toLowerCase() === 'just chatting' ? undefined : game?.art
+/** The box art a card with no picture opens on. Just Chatting's says little, so chat's top emote goes before it. */
+export function gameCardArt(game: MomentGame | undefined, emote: string | undefined): string | undefined {
+  return emote && game?.name.toLowerCase() === 'just chatting' ? undefined : game?.art
 }
 /** Whether a moment's card has something to open on, so its list's other cards keep the same place. */
 export function hasCardStandIn(point: LiveHeatPoint, games: readonly ExtensionGameSegment[] | undefined, backendUrl: string): boolean {
   const emote = point.topEmotes?.[0]
-  return Boolean((emote && extensionEmoteImageUrls(emote, backendUrl)[0]) || gameCardArt(gameAtOffset(games, reactionAnalyticalOffset(point))))
+  return Boolean((emote && extensionEmoteImageUrls(emote, backendUrl)[0]) || gameAtOffset(games, reactionAnalyticalOffset(point))?.art)
 }
 /** The game kept beside a save or a History entry at `offsetSeconds`: its name and category id only. */
 export function keptGameAt(games: readonly ExtensionGameSegment[] | undefined, offsetSeconds: number): KeptGame | undefined {

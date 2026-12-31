@@ -139,6 +139,8 @@ export function applySyncReply(data: PersonalData, started: { epoch: number; rev
   const remoteClear = reply.clearedAt !== undefined && reply.clearedAt > (sync.clearedAt ?? 0)
   return { ...data, epoch: remoteClear ? Math.max(now, data.epoch + 1) : data.epoch, history: kept,
     preferences: { ...data.preferences, retentionDays: days },
+    // Cleared on another device: the minutes watched here before that go too.
+    ...(clearedAt !== undefined && data.watched ? { watched: Object.fromEntries(Object.entries(data.watched).filter(([, seen]) => seen.at > clearedAt)) } : {}),
     accountSync: { ...sync, cursor: reply.cursor, pending: [...pending].filter(key => held.has(key)), clearedAt, syncedAt: now, failed: false, available: true } }
 }
 

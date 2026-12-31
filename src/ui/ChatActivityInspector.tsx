@@ -214,7 +214,7 @@ export function ChatActivityInspector({
 const styles: Record<string, CSSProperties> = {
   panel: {
     background: tone('rgba(25, 25, 26, 0.92)'),
-    border: '1px solid rgba(167, 139, 250, 0.28)',
+    border: '1px solid rgba(255, 255, 255, 0.12)',
     borderRadius: 10,
     marginTop: 8,
     overflow: 'hidden',
@@ -231,7 +231,7 @@ const styles: Record<string, CSSProperties> = {
     zIndex: 2,
   },
   compactAccent: {
-    background: 'rgba(var(--pulse-accent-light-rgb, 167, 139, 250), 0.55)',
+    background: 'rgba(var(--pulse-accent-light-rgb, 255, 255, 255), 0.55)',
     flexShrink: 0,
     width: 2,
   },
@@ -307,7 +307,7 @@ const styles: Record<string, CSSProperties> = {
   panelOverlay: {
     backdropFilter: 'blur(8px)',
     background: tone('rgba(13, 13, 14, 0.94)'),
-    border: '1px solid rgba(167, 139, 250, 0.35)',
+    border: '1px solid transparent',
     borderRadius: 8,
     bottom: 4,
     boxShadow: '0 8px 20px rgba(0, 0, 0, 0.4)',
@@ -396,8 +396,8 @@ const styles: Record<string, CSSProperties> = {
     whiteSpace: 'nowrap',
   },
   overlayActionPrimary: {
-    background: 'rgba(139, 92, 246, 0.18)',
-    border: '1px solid rgba(167, 139, 250, 0.35)',
+    background: 'rgba(255, 255, 255, 0.16)',
+    border: '1px solid transparent',
     borderRadius: 6,
     color: ink('#ddd6fe'),
     cursor: 'pointer',
@@ -465,10 +465,10 @@ const styles: Record<string, CSSProperties> = {
     padding: '8px 10px 10px',
   },
   actionPrimary: {
-    background: 'rgba(139, 92, 246, 0.22)',
-    border: '1px solid rgba(167, 139, 250, 0.45)',
+    background: 'rgba(255, 255, 255, 0.18)',
+    border: '1px solid transparent',
     borderRadius: 8,
-    color: ink('#ede9fe'),
+    color: '#fff',
     cursor: 'pointer',
     fontSize: 11,
     fontWeight: 800,

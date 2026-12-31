@@ -55,18 +55,31 @@ const wallClock = (at: number): string => new Date(at).toLocaleTimeString([], { 
 /** Stream time, as the chart's own clock reads: "1:12:40", "12:40". */
 const streamClock = (s: number) => formatMomentOffset(s).replace(/^0:0?/, '')
 
-/** Past streams' rows: undefined while loading, null when they didn't load. The worker caches them for 5 minutes. */
+/** Past streams' rows: undefined while loading (its retries too), null when they didn't load. The worker caches them for 5 minutes. */
 function usePastRows(login: string, streamId: string | undefined, on: boolean): PastVodRow[] | null | undefined {
-  const key = `${login}\n${streamId ?? ''}`
+  const key = `${login}/${streamId}`
   const [state, setState] = useState<{ key: string; rows: PastVodRow[] | null }>()
   useEffect(() => {
     if (!on || !login) return
     let current = true
-    sendBackgroundMessage({ type: 'LIST_PAST_VODS', login, liveStreamId: streamId, isLive: true }).then(
-      result => { if (current) setState({ key, rows: 'type' in result && result.type === 'PAST_VODS' ? result.items : null }) },
-      () => { if (current) setState({ key, rows: null }) },
-    )
-    return () => { current = false }
+    let timer: number | undefined
+    // Asks again after 2, 6 and 18 s: a worker still starting, or a busy server, answers one of these.
+    let wait = 2_000
+    const ask = (): void => {
+      sendBackgroundMessage({ type: 'LIST_PAST_VODS', login, liveStreamId: streamId, isLive: true }).then(result => {
+        // A failed read carries an empty list with its error: never "no past streams".
+        const { items, error } = result as { items?: PastVodRow[]; error?: string }
+        if (error || !items) throw error
+        if (current) setState({ key, rows: items })
+      }).catch(() => {
+        if (!current) return
+        if (wait > 2e4) return setState({ key, rows: null })
+        timer = window.setTimeout(ask, wait)
+        wait *= 3
+      })
+    }
+    ask()
+    return () => { current = false; window.clearTimeout(timer) }
   }, [on, key])
   return state?.key === key ? state.rows : undefined
 }
@@ -357,19 +370,6 @@ function StreamCalendarIsland({ payload, rows, now }: { payload: PulsePayload; r
   )
 }
 
-const Art = ({ children, box = '0 0 110 46', fit = 'none' }: { children: ReactNode; box?: string; fit?: string }) =>
-  <svg viewBox={box} preserveAspectRatio={fit}>{children}</svg>
-
-/** As on the card: a full bar is twice the usual, so the line in the middle is the usual. */
-function UsualTile(props: UsualProps) {
-  return (
-    <Art>
-      {useUsualFigures(props).map((f, i) => f.ratio != null && <g key={i}><rect y={8 + i * 20} width="110" height="9" rx="4" /><rect y={8 + i * 20} width={Math.min(2, f.ratio) * 55} height="9" rx="4" style={{ fill: f.color }} /></g>)}
-      <path d="M55 3v40" stroke="#fff" strokeWidth="1.5" />
-    </Art>
-  )
-}
-
 const RISE_NOTE = "Off earlier lists, we count the lowest entry to avoid overstating gains. New means absent from all five."
 
 export function Islands({ shown, tiles, payload, liveMetadata, backendUrl, onJump, onHide }: IslandsProps) {
@@ -387,66 +387,46 @@ export function Islands({ shown, tiles, payload, liveMetadata, backendUrl, onJum
   )
   const past = rows ?? []
   const usual = { payload, liveMetadata, viewers: usualOf(past, payload.streamId, row => row.avgViewers), chat: usualOf(past, payload.streamId, chatPerMinute) }
-  /** An extra's tile in the Add sheet: this stream's own figures, or in a few words why there are none yet. */
-  const tile = (id: PanelIsland): ReactNode => {
-    const note = (text: string, n = 0) => <small>{t(text).replace('{n}', `${n}`)}</small>
-    if (!rows && (id === 'usual' || id === 'calendar')) return note(rows === null ? "Past streams didn't load" : 'Loading past streams…')
+  /** One extra's card: on the panel, or in the Add sheet as it will look there. */
+  const card = (id: PanelIsland, tile = false): ReactNode => {
     switch (id) {
-      case 'usual': return !usual.viewers && !usual.chat ? note('Needs {n} past streams', USUAL_MIN_STREAMS) : <UsualTile {...usual} />
+      // In the sheet it looks nobody up.
+      case 'follows': return tile
+        ? island(id, null, <Note>{t('See who you follow is live')}</Note>)
+        : <FollowsIsland key={id} onHide={onHide} />
+      case 'usual': {
+        if (!rows) return island(id, null, <RowsNote rows={rows} />)
+        const { viewers, chat } = usual
+        // E11: one header; with the counts apart it names the smaller, so it never says more than is true.
+        const counted = Math.min(viewers?.streams ?? Infinity, chat?.streams ?? Infinity)
+        return island(id, Number.isFinite(counted) ? `middle of ${counted} past streams` : null,
+          <VersusUsual {...usual} />)
+      }
       case 'range': {
-        const rank = chatRank(rankedMinutes(payload).minutes)
-        return rank.bins ? <Art box="0 17 314 60"><Bars rank={rank} on="xc on" off="xc" /></Art> : note('Needs {n} minutes of chat', RANK_MINUTES)
+        const { minutes, whole } = rankedMinutes(payload)
+        const rank = chatRank(minutes)
+        return island(id, whole ? `this stream, ${rank.minutes} min` : 'last hour', <ChatRange rank={rank} whole={whole} offset={payload.currentOffsetSeconds} onJump={onJump} />)
       }
+      case 'last': return power?.charging
+        ? island(id, 'plugged in', null)
+        : island(id, power ? 'on battery' : null, <WillItLastIsland payload={payload} rows={rows} battery={battery} now={now} />)
+      // ★E1: one row until two 5-minute spans are recorded, then the full card.
       case 'rising': {
-        const rising = compareEmotes(recordedMinutes(rankedMinutes(payload).minutes), 2)
-        if (typeof rising === 'string') return note('Needs {n} minutes of chat', 10)
-        return rising.length ? rising.map(item => (
-          <span key={emoteKey(item.emote)}><PulseEmoteImg emote={item.emote} backendUrl={backendUrl} width={26} height={26} />+{formatNumber(item.gain)}</span>
-        )) : note('Nothing rising right now')
+        const samples = recordedMinutes(rankedMinutes(payload).minutes)
+        const rising = compareEmotes(samples, 6)
+        return island(id, <span title={RISE_NOTE}>last 5 min vs the 5 before</span>, <>
+          {typeof rising === 'string' ? <Note>{rising}</Note> : <RisingEmotes rising={rising} backendUrl={backendUrl} />}
+        </>)
       }
-      case 'calendar': return (
-        <Art fit="xMinYMid">{streamCalendar(streamsOf(payload, past, now), new Date(now)).days.slice(-21).map((day, i) =>
-          <rect key={i} x={(i % 7) * 15} y={Math.floor(i / 7) * 16} width="12" height="12" rx="3" style={day.hours > 0 ? { fill: '#7c5cd6' } : undefined} />)}</Art>
-      )
-      case 'last': return power && <span>{Math.round(power.level * 100)}%</span>
-      default: return note('See who you follow is live')
+      case 'calendar': return island(id, 'last 30 days', <StreamCalendarIsland payload={payload} rows={rows} now={now} />)
+      default: return null
     }
   }
   return (
     <>
-      {tiles?.boxes.map(([id, box]) => tiles.portal(tile(id), box, id))}
+      {tiles?.boxes.map(([id, box]) => tiles.portal(card(id, true), box, id))}
       <style>{shown.includes('follows') ? ISLANDS_CSS + FOLLOWS_CSS : ISLANDS_CSS}</style>
-      {shown.map(id => {
-        switch (id) {
-          case 'follows': return <FollowsIsland key={id} onHide={onHide} />
-          case 'usual': {
-            if (!rows) return island(id, null, <RowsNote rows={rows} />)
-            const { viewers, chat } = usual
-            // E11: one header; with the counts apart it names the smaller, so it never says more than is true.
-            const counted = Math.min(viewers?.streams ?? Infinity, chat?.streams ?? Infinity)
-            return island(id, Number.isFinite(counted) ? `middle of ${counted} past streams` : null,
-              <VersusUsual {...usual} />)
-          }
-          case 'range': {
-            const { minutes, whole } = rankedMinutes(payload)
-            const rank = chatRank(minutes)
-            return island(id, whole ? `this stream, ${rank.minutes} min` : 'last hour', <ChatRange rank={rank} whole={whole} offset={payload.currentOffsetSeconds} onJump={onJump} />)
-          }
-          case 'last': return power?.charging
-            ? island(id, 'plugged in', null)
-            : island(id, power ? 'on battery' : null, <WillItLastIsland payload={payload} rows={rows} battery={battery} now={now} />)
-          // ★E1: one row until two 5-minute spans are recorded, then the full card.
-          case 'rising': {
-            const samples = recordedMinutes(rankedMinutes(payload).minutes)
-            const rising = compareEmotes(samples, 6)
-            return island(id, <span title={RISE_NOTE}>last 5 min vs the 5 before</span>, <>
-              {typeof rising === 'string' ? <Note>{rising}</Note> : <RisingEmotes rising={rising} backendUrl={backendUrl} />}
-            </>)
-          }
-          case 'calendar': return island(id, 'last 30 days', <StreamCalendarIsland payload={payload} rows={rows} now={now} />)
-          default: return null
-        }
-      })}
+      {shown.map(id => card(id))}
     </>
   )
 }
@@ -504,12 +484,12 @@ const ISLANDS_CSS = `
 .pulse-x-island .xcg { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .pulse-x-island .xcg .wd { text-align: center; color: #929293; font-size: 11px; }
 .pulse-x-island .xcg .d { height: 26px; border-radius: 6px; display: grid; place-items: center; font-size: 11px; color: #929293; background: rgb(255 255 255 / .03); font-variant-numeric: tabular-nums; text-decoration: none; }
-.pulse-x-island .xcg .d.on { color: #fff; font-weight: 600; background: rgba(var(--pulse-accent-rgb, 139, 92, 246), var(--a)); }
+.pulse-x-island .xcg .d.on { color: #fff; font-weight: 600; background: rgba(var(--pulse-accent-rgb, 255, 255, 255), var(--a)); }
 .pulse-x-island .xcg a.d:hover { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .35); }
-.pulse-x-island .xcg a.d:focus-visible { outline: 2px solid var(--pulse-accent-soft, #c4b5fd); outline-offset: 1px; }
-.pulse-x-island .xcg .d.today { box-shadow: 0 0 0 1.5px var(--pulse-accent-soft, #c4b5fd); }
+.pulse-x-island .xcg a.d:focus-visible { outline: 2px solid var(--pulse-accent-soft, #fff); outline-offset: 1px; }
+.pulse-x-island .xcg .d.today { box-shadow: 0 0 0 1.5px var(--pulse-accent-soft, #fff); }
 .pulse-x-island .xcg .d.out { background: none; }
-.pulse-x-island .xcg .d.next { outline: 1px dashed var(--pulse-accent-soft, #c4b5fd); outline-offset: -1px; color: #a3a3a4; }
+.pulse-x-island .xcg .d.next { outline: 1px dashed var(--pulse-accent-soft, #fff); outline-offset: -1px; color: #a3a3a4; }
 .pulse-x-island .xhb { margin-top: 9px; font-size: 11.5px; color: #929293; text-wrap: pretty; }
 .pulse-x-island .xhb b { color: #fafafc; font-weight: 600; }
 `

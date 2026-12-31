@@ -198,6 +198,9 @@ const REVEAL_MS = 60_000
 const REVEAL_OPEN_MS = 600
 const REVEAL_STOP = ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const
 
+/** How much of the panel's end the floating bottom bar covers, with the gap over it (theme.ts .pulse-action-bar). */
+export const BAR_ROOM = 74
+
 /**
  * Scroll the panel once so the card opening right after `chip` (an
  * arrival's chip) comes into view down to its actions: only as far as the
@@ -244,7 +247,7 @@ export function revealCardBelow(chip: HTMLElement | (() => HTMLElement | null)):
     // The card's slot follows the chip, or is the first child of what does.
     const next = anchor.nextElementSibling
     const card = (next?.matches(SLOT) ? next : next?.querySelector(`:scope > ${SLOT}`)) ?? anchor
-    const need = card.getBoundingClientRect().bottom + CARD_TOP_PAD - Math.min(scroller.getBoundingClientRect().bottom, innerHeight)
+    const need = card.getBoundingClientRect().bottom + CARD_TOP_PAD - Math.min(scroller.getBoundingClientRect().bottom, innerHeight) + BAR_ROOM
     if (need >= 1) {
       scroller.scrollTop += need
       // Read back: the panel clamps at its end.

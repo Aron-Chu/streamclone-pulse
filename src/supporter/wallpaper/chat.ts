@@ -8,7 +8,7 @@ export function install(WP) {
   const { mixc, css, sstep, WHITE, COOL, vgrad, glow, fieldIn, skyBase, skyStars, putEmote } = WP.H;
   const OWN = { flat: 1, grain: 0, e: 1 };
 
-  /* Emote harbour and Emote reel are drawn for where a wallpaper is seen on Twitch: only a 32 px strip of open sky (T) shows
+  /* Emote harbour is drawn for where a wallpaper is seen on Twitch: only a 32 px strip of open sky (T) shows
      plainly; below it the cards show colour and light, not detail. lit: an emote's colour at full light, its hue kept.
      out: the most used in the middle, the rest alternating outwards from it, the seed choosing the side that starts. */
   const T = 32, lit = c => { const m = Math.max(...c, 1); return c.map(v => v * 235 / m); }, across = (e, H) => H * e.w / e.h;
@@ -71,32 +71,6 @@ export function install(WP) {
         for (const r of row) putEmote(g, r.e, r.x, hz - 1 - r.H / 2, r.H * Math.max(1, r.e.w / r.e.h));
       } },
 
-    ereel: { ...OWN, n: 'Emote reel', d: "This stream's emotes on a strip of film, the top one's light falling down the panel", p: 'none',
-      draw(g, C) {
-        const { w, h, E, rnd } = C, fr = [];
-        vgrad(g, w, h, [[0, '#0c0b0d'], [.4, '#08080a'], [1, '#050506']]);
-        /* One frame per emote, as many as fit (one too wide is passed over), the most used in the middle; the spare
-           frames go last, so out() puts them at the ends: blank, like film leader, so no emote is ever shown twice. */
-        let s = w - 5, x;
-        for (const e of E) { const W = Math.min(64, Math.max(21, across(e, 19) + 4)); if (W + 3 <= s) s -= W + 3, fr.push({ e, W }); }
-        for (x = s / 26 | 0; x--;) fr.push({ W: 23, e: 0 });
-        x = 4 + s % 26 / 2;
-        for (const f of out(fr, rnd)) f.x = x, x += f.W + 3;
-        const top = fr.find(f => f.e === E[0]), c = top ? mixc(lit(top.e.avg), WHITE, .3) : [255, 236, 214];
-        /* The beam: from the top one's frame, widening down the panel in its colour, with dust in it. */
-        const bx = top ? top.x + top.W / 2 : w / 2, bw = top ? top.W / 2 : 12, lean = (rnd() - .5) * w * .35;
-        g.globalCompositeOperation = 'lighter';
-        fieldIn(g, w, h, .25, (x, y, o) => { const t = (y - T) / (h - T); [o[0], o[1], o[2]] = c; o[3] = t < 0 ? 0 : 255 * (1 - sstep(.15, 1, Math.abs(x - bx - lean * t) / (bw + t * w * .6))) * (.45 - .34 * t ** .4); }, T - 2);
-        glow(g, bx, T, 34, c, .22);
-        for (let i = w * h / 2400, t; i-- > 0;) { t = rnd() ** .7; g.fillStyle = css(c, (.15 + .5 * rnd()) * (1 - t * .6)); g.fillRect(bx + lean * t + (rnd() - .5) * 2 * (bw + t * w * .5), T + t * (h - T), 1, 1); }
-        g.globalCompositeOperation = 'source-over';
-        g.fillStyle = '#14110e'; g.fillRect(0, 1, w, 30);
-        g.fillStyle = 'rgba(255,236,214,.2)';
-        for (let x = 2.5; x < w; x += 7) { g.fillRect(x, 2.5, 3.5, 2.4); g.fillRect(x, 26.6, 3.5, 2.4); }
-        for (const f of fr) {
-          g.fillStyle = f.e ? css(mixc([20, 17, 14], lit(f.e.avg), f === top ? .5 : .3)) : '#1a1714'; g.fillRect(f.x, 6.5, f.W, 19);
-          f.e && putEmote(g, f.e, f.x + f.W / 2, 16, 19 * Math.max(1, f.e.w / f.e.h), f === top ? 1 : .82);
-        }
-      } },
+    ereel: WP.scene('ereel', 'The late show', "The view from the projection booth: this stream's emotes on the screen, their colours running back over rows of red seats", ['#5a1a14', '#140708'], .8, { e: 1, mv: 1 }),
   });
 }

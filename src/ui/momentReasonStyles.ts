@@ -27,7 +27,7 @@ export const overlayTextLinkButton: CSSProperties = {
   fontWeight: 700,
   padding: 0,
   textDecoration: 'underline',
-  textDecorationColor: 'rgba(var(--pulse-accent-light-rgb, 167, 139, 250), 0.35)',
+  textDecorationColor: 'rgba(var(--pulse-accent-light-rgb, 255, 255, 255), 0.35)',
   textUnderlineOffset: 2,
 }
 

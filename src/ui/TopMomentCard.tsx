@@ -56,8 +56,11 @@ export function TopMomentCard({ id, point, onClear, moments, ...card }: TopMomen
   // A row listed past the fold only for the pick leaves with it and hands
   // focus on to Show more (PulseMomentRow).
   const clear = (): void => {
-    ref.current?.parentElement?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus()
+    const row = ref.current?.parentElement?.querySelector<HTMLElement>('[aria-pressed="true"]')
+    row?.focus()
     onClear()
+    // Under reduced motion the card's height leaves at once, which can take a row far down the list back out of view.
+    requestAnimationFrame(() => row?.scrollIntoView?.({ block: 'nearest' }))
   }
   return (
     <div

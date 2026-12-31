@@ -4,8 +4,10 @@ import { afterglowSignal } from './PulseBanner.tsx'
 import { useChatRate, useChatSpike } from './useChatSpeed.ts'
 import { extensionEmoteImageUrls } from '../shared/emoteUrl.ts'
 import type { PulsePayload } from '../shared/messages.ts'
-import { DEFAULT_PULSE_WALLPAPER, PULSE_WALLPAPER_KEY, clearPulseWallpaperTrial, getPulseWallpaper, normalizePulseWallpaper, setPulseLastStreamEmotes, type PulseStreamEmote, type PulseWallpaperPreference } from '../shared/storage.ts'
+import { DEFAULT_PULSE_WALLPAPER, PULSE_WALLPAPER_KEY, getPulseWallpaper, normalizePulseWallpaper, setPulseLastStreamEmotes, type PulseStreamEmote, type PulseWallpaperPreference } from '../shared/storage.ts'
 import { WALLPAPER_REPAINT_EVENT, type WallpaperApi } from '../shared/wallpaperContract.ts'
+import type { PanelTryOn } from '../shared/panelTryOn.ts'
+import { PANEL_STILL_EVENT } from '../shared/panelMotion.ts'
 import { useSupporterAppearanceDetails } from './useSupporterAppearance.ts'
 
 /* The engine only, never a page element of the same name (window named access). */
@@ -60,19 +62,20 @@ function saveStreamEmotes(channel: string, emotes: PulseStreamEmote[]) {
  * the panel, with the cards frosted over it (theme.ts). Only with Supporter
  * perks and Twitch's dark theme; it redraws when the panel's size settles.
  * `shown` is true once a picture is actually drawn, so the cards frost only
- * over a real wallpaper. Looks tried in Settings never reach Twitch (A1, 30 Nov
- * notes board): a stored try-on is ignored here; only the equipped look shows.
+ * over a real wallpaper. `tried` is a look being tried in this tab's Settings
+ * window: it shows here, for anyone, until that window closes (panelTryOn.ts).
  * A Moving wallpaper moves with chat only on a live channel page (chat/min
  * against the stream's recent average, and spikes); elsewhere, or set to Still,
  * it shows its still frame. On a live channel page the stream's top emotes are
  * saved on this device for Settings.
  */
-export function usePanelWallpaper(login: string, stream: Stream | null | undefined, backendUrl: string, off = false, channelPage = false) {
+export function usePanelWallpaper(login: string, stream: Stream | null | undefined, backendUrl: string, off = false, channelPage = false, tried?: PanelTryOn | null) {
   const appearance = useSupporterAppearanceDetails()
-  const pref = usePulseWallpaper()
+  const stored = usePulseWallpaper()
+  const pref = tried ?? stored
   // `off` (Twitch's light theme): no key, so nothing loads, no canvas is made and nothing is drawn or frosted until it clears.
-  const wanted = off ? null : appearance?.perks === true ? pref.key : null
-  const paint = appearance?.finish ?? 'none'
+  const wanted = !off && (tried || appearance?.perks === true) ? pref.key : null
+  const paint = (tried ?? appearance)?.finish ?? 'none'
   // A collapsed or mini panel drops its canvas; the one made on expanding is drawn too.
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null)
   const [api, setApi] = useState<WallpaperApi | null>(null)
@@ -131,10 +134,11 @@ export function usePanelWallpaper(login: string, stream: Stream | null | undefin
     // Emote City's drawing arrives after its first paint (only its sky) and the engine paints it in: read that picture for the frost too.
     const repainted = () => { if (live) setPainted(count => count + 1) }
     canvas.addEventListener(WALLPAPER_REPAINT_EVENT, repainted)
-    // Reduced motion switched while the panel is open: the layer stops and the still frame is drawn, or it moves again.
+    // Reduced motion, or Still in Settings > Panel, switched while the panel is open: the layer stops and the still frame is drawn, or it moves again.
     const reduce = moving ? window.matchMedia?.('(prefers-reduced-motion: reduce)') : null
     const restart = () => { running?.stop(); setMotion(running = null); redraw.current?.() }
     reduce?.addEventListener('change', restart)
+    if (moving) window.addEventListener(PANEL_STILL_EVENT, restart)
     const observer = new ResizeObserver(() => {
       // A hidden panel has no size; it keeps its picture for when it shows again.
       if (!canvas.clientWidth || !canvas.clientHeight) return
@@ -176,7 +180,7 @@ export function usePanelWallpaper(login: string, stream: Stream | null | undefin
       if (spritesFor.current !== null) canvas.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height)
       timer = setTimeout(start, 64)
     } else void start()
-    return () => { live = false; redraw.current = undefined; clearTimeout(timer); observer.disconnect(); canvas.removeEventListener(WALLPAPER_REPAINT_EVENT, repainted); reduce?.removeEventListener('change', restart); running?.stop(); setMotion(null) }
+    return () => { live = false; redraw.current = undefined; clearTimeout(timer); observer.disconnect(); canvas.removeEventListener(WALLPAPER_REPAINT_EVENT, repainted); reduce?.removeEventListener('change', restart); window.removeEventListener(PANEL_STILL_EVENT, restart); running?.stop(); setMotion(null) }
   }, [api, canvas, key, paint, pref.seed, pref.winter, usesEmotes, faces, login, moving, chatty])
   // A new minute repaints the picture only; its motion keeps running and draws the new skyline.
   const minutes = chatty ? rollups?.length ?? 0 : 0
@@ -191,6 +195,3 @@ export function usePanelWallpaper(login: string, stream: Stream | null | undefin
 }
 
 const NO_EMOTES: PulseStreamEmote[] = []
-
-/** Stop trying a wallpaper from the panel; Settings sees it go. */
-export const stopWallpaperTrial = () => void clearPulseWallpaperTrial()

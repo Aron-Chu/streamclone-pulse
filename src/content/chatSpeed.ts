@@ -184,6 +184,7 @@ function watch(doc: Document): () => void {
     if (!list) return
     const next: ChatSecond = detector.tick(Date.now())
     next.added = fresh
+    if (next.started) globalThis.__pulseMotion?.spike?.(next.started.leader?.src)
     fresh = []
     for (const listener of seconds) listener(next)
     if (next.perMinute !== state?.perMinute || next.spike !== state?.spike) {

@@ -1090,6 +1090,7 @@ chrome.runtime.onMessage.addListener((rawMessage, sender, sendResponse) => {
         case 'AFTERGLOW_SCRIPT':
         case 'WALLPAPER_SCRIPT':
         case 'WALLPAPER_CITY_SCRIPT':
+        case 'WALLPAPER_SCENES_SCRIPT':
         case 'MOMENT_FRAMES_SCRIPT':
         case 'CATCH_ME_UP_SCRIPT':
         case 'SETTINGS_WINDOW_SCRIPT':
@@ -1102,7 +1103,11 @@ chrome.runtime.onMessage.addListener((rawMessage, sender, sendResponse) => {
         case 'TOP_MORE_SCRIPT':
         case 'AWAY_CARD_SCRIPT':
         case 'ONE_LINE_SCRIPT':
-        case 'CHAT_PAGE_SCRIPT': {
+        case 'CHAT_PAGE_SCRIPT':
+        case 'GLASS_SCRIPT':
+        case 'LIVE_CARDS_SCRIPT':
+        case 'THEATRE_CHAT_SCRIPT':
+        case 'MOTION_SCRIPT': {
           const injected = await injectHostedChunk(chrome.scripting, sender, message.type)
           sendResponse({
             type: message.type,

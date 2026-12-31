@@ -27,6 +27,9 @@ type Engine = {
   /* Emote City's drawing (./retro.ts): handed over by city(), asked for by ask() where that is set. */
   city: NonNullable<WallpaperApi['city']>
   ask?: () => Promise<unknown>
+  /* The six redrawn wallpapers (./scenes.ts), the same way. */
+  scenes: NonNullable<WallpaperApi['scenes']>
+  askScenes?: () => Promise<unknown>
 }
 const WP = engine as unknown as Engine
 
@@ -171,6 +174,7 @@ export const wallpaperApi: WallpaperApi = {
   standInSprites: standInFaces,
   setChat: minutes => WP.setChat(minutes),
   city: make => WP.city(make),
+  scenes: make => WP.scenes(make),
   grid: frostGrid,
   canonical,
   motion: (canvas, key) => {
@@ -186,4 +190,9 @@ export const wallpaperApi: WallpaperApi = {
  */
 export function askForCityWith(ask: () => Promise<unknown>): void {
   WP.ask = ask
+}
+
+/** The same for the six redrawn wallpapers, content/wallpaper-scenes.js. */
+export function askForScenesWith(ask: () => Promise<unknown>): void {
+  WP.askScenes = ask
 }

@@ -16,7 +16,8 @@ import {
 } from '@streampulse/pulse-core'
 import { CollapsedPill } from './CollapsedPill.tsx'
 import { AwayCardSlot } from './AwayCardSlot.tsx'
-import { MiniDock } from './MiniDock.tsx'
+import type { LiveCardsProps } from '../shared/liveCardsContract.ts'
+import { LiveCardsSlot, MiniDockSlot, PlayerCatchUpSlot } from './LiveCardsSlot.tsx'
 import { useNewMoments } from './newMoments.ts'
 import { useAwayNote } from './awayNote.ts'
 import { LiveStatsBand } from './LiveStatsBand.tsx'
@@ -24,7 +25,7 @@ import { MostReactedSection } from './MostReactedSection.tsx'
 import { CoverageCard } from './CoverageCard.tsx'
 import { loadSettingsWindow } from './settingsWindowLoader.ts'
 import { usePulsePortalRoot } from './pulsePortalContext.ts'
-import type { SettingsWindowView } from '../shared/settingsWindowContract.ts'
+import type { SettingsAsk, SettingsWindowView } from '../shared/settingsWindowContract.ts'
 import { loadMyMoments } from './myMomentsLoader.ts'
 import { WINDOW_FRAME_SUPPORTER_DOCUMENT, windowFrameAvailable } from '../windowFrame/frameProtocol.ts'
 import type { MyMomentsPanelView } from '../shared/myMomentsContract.ts'
@@ -33,6 +34,7 @@ import { StreamPulseTitleBlock, streamPulseHeaderChrome, streamPulseHeaderChrome
 import { PulseBannerBackdrop, afterglowSignal, channelBanner, usePulseBanner } from './PulseBanner.tsx'
 import { useReleaseNews } from './useReleaseNews.tsx'
 import { usePanelWallpaper } from './PulseWallpaper.tsx'
+import type { PanelTryOn } from '../shared/panelTryOn.ts'
 import { usePanelFrost } from './panelFrost.ts'
 import { useIslandsRise, useWallpaperDepth } from './motion/panelMotion.ts'
 import { revealCardBelow, useKeepPressedInPlace } from './keepPressedInPlace.ts'
@@ -179,8 +181,8 @@ interface OverlayProps {
   pendingTrackPrompt?: boolean
   onTrackStarted?: () => void
   sessionOpenedAtMs?: number | null
-  /** When the toolbar popup's Supporter row asked for the Settings window at Supporter (mount.tsx; board supporter-door ★1C). */
-  supporterAsk?: number
+  /** The toolbar popup asked for the Settings window: its gear, My Moments or Supporter (mount.tsx; board supporter-door ★1C). */
+  settingsAsk?: SettingsAsk
   coverageTier?: ExtensionCoverageTierResponse | null
   effectivePlacement?: OverlayPlacement
   sidebarSnapped?: boolean
@@ -343,7 +345,7 @@ function OverlayMain({
   pendingTrackPrompt = false,
   onTrackStarted,
   sessionOpenedAtMs = null,
-  supporterAsk = 0,
+  settingsAsk,
   coverageTier = null,
   effectivePlacement,
   sidebarSnapped = false,
@@ -403,7 +405,9 @@ function OverlayMain({
   }, [])
   // Twitch light mode has no wallpaper: it is not loaded, drawn or frosted there, and there is no open sky.
   const twitchLight = useHostTwitchLight(shellEl)
-  const wallpaper = usePanelWallpaper(login, payload, backendUrl, twitchLight, context.kind === 'channel')
+  // A look being tried in this tab's Settings window, worn until it closes (panelTryOn.ts).
+  const [tried, setTried] = useState<PanelTryOn | null>(null)
+  const wallpaper = usePanelWallpaper(login, payload, backendUrl, twitchLight, context.kind === 'channel', tried)
   const [notice, setNotice] = useState<{ kind: NoticeKind; text: string } | null>(null)
   const [trackBusy, setTrackBusy] = useState(false)
   // Only Try now's own request: Track and the other refresh buttons never show "Trying…" here.
@@ -442,14 +446,6 @@ function OverlayMain({
   const [settingsSupporter, setSettingsSupporter] = useState(false)
   // A Supporter's tab reads Your look; the header reports it from the check it already runs.
   const [member, setMember] = useState(false)
-  // The popup's row asked a moment ago; the panel drawn again later doesn't ask again.
-  const supporterAsked = useRef(0)
-  useEffect(() => {
-    if (!supporterAsk || supporterAsk === supporterAsked.current || Date.now() - supporterAsk > 5_000) return
-    supporterAsked.current = supporterAsk
-    openSupporter()
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new ask opens the window
-  }, [supporterAsk])
   const closeMoments = useCallback(() => setMomentsOpen(false), [])
   const [MyMoments, setMyMoments] = useState<MyMomentsPanelView | null>(() => typeof globalThis.__pulseMyMoments === 'function' ? globalThis.__pulseMyMoments : null)
   const momentsRequest = useRef(0)
@@ -1238,6 +1234,17 @@ function OverlayMain({
     momentsRequest.current += 1
     setMomentsOpen(false)
   }, [login])
+  // The popup asked a moment ago; the panel drawn again later doesn't ask again. After the effects above: a panel just drawing must not close what it asked for.
+  const settingsAsked = useRef<SettingsAsk>()
+  useEffect(() => {
+    if (!settingsAsk || settingsAsk === settingsAsked.current || Date.now() - settingsAsk.at > 5_000) return
+    settingsAsked.current = settingsAsk
+    const { section } = settingsAsk
+    if (section === 'supporter') openSupporter()
+    else if (section === 'moments' && !momentsFramed) openSettingsPage(section)
+    else showSettings(false, section === 'moments')
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new ask opens the window
+  }, [settingsAsk])
   // W1 hold to move: the live islands' saved order, the 450 ms hold and the bar's Arrange button.
   // Edit mode loads from content/panel-arrange.js on the first hold or press.
   const arrange = usePanelArrange(shellEl, barShown && liveChartShown && !isVodPage && Boolean(displayPayload))
@@ -2254,7 +2261,7 @@ function OverlayMain({
           : null
     return (
       <section lang={uiLanguage()} className={shellClass} style={sidebarBodyOnly ? styles.miniHost : undefined} aria-label="StreamPulse mini overlay" {...(shellExiting ? EXITING : null)}>
-        <MiniDock
+        <MiniDockSlot
           login={login}
           payload={payload}
           tracking={pulseLiveAccess.state === 'full_live'}
@@ -2274,6 +2281,13 @@ function OverlayMain({
     )
   }
 
+  /** Above the live graph and on the player: Catch up, and the card that reacts (content/live-cards.js). */
+  const liveCards = (shown: PulsePayload): LiveCardsProps => ({
+    login, backendUrl, payload: shown, onReplay: context.kind === 'vod', onJump: jumpMoment,
+    vodId: context.kind === 'vod' ? context.vodId : payload?.vodId ?? liveVodId,
+    points: mostReactedHeat?.points ?? NO_POINTS,
+  })
+
   return (
     <PanelLeavesContext.Provider value={panelLeaves}>
     <FrozenWhileHidden hidden={!bodyShown}>
@@ -2289,7 +2303,7 @@ function OverlayMain({
       aria-label="StreamPulse overlay"
       {...(shellExiting ? EXITING : null)}
     >
-      {wallpaper.key ? <canvas ref={wallpaper.ref} className="pulse-wallpaper" aria-hidden="true" /> : null}
+      {wallpaper.key ? <canvas ref={wallpaper.ref} className="pulse-wallpaper" aria-hidden="true" /> : <canvas key="field" className="pulse-field" width={12} height={20} aria-hidden="true" />}
       {showSidebarTabs ? (
         <div className="pulse-sidebar-tabs-wrap">
           <PulseSidebarTabs active={resolvedSidebarTab} onChange={tab => void persistSidebarTab(tab)} />
@@ -2343,6 +2357,7 @@ function OverlayMain({
       >
       <div className="pulse-sky" data-sky={sky}>
       <StreamPulseHeader
+        tried={tried}
         hubHref={pulseHubHref(backendUrl)}
         personalTitle={banner.value.title}
         // A member can keep a style for one channel; an unresolved VOD placeholder is not a channel.
@@ -2470,6 +2485,8 @@ function OverlayMain({
       {!isVodPage && canRenderPayload && pulseSupported && pulseLiveAccess.state === 'full_live' ? (
         <>
           {displayPayload && (panelSections?.showLiveStatsBand || panelSections?.showMostReacted || panelSections?.showWarming) ? (
+            <>
+            <LiveCardsSlot {...liveCards(displayPayload)} />
             <div className="pulse-live-islands">
               {arrange.follows ? <PanelIslands shown={FOLLOWS_ISLAND} payload={displayPayload} backendUrl={backendUrl} onHide={arrange.hideFollows} /> : null}
               {panelSections?.showLiveStatsBand ? (
@@ -2545,6 +2562,7 @@ function OverlayMain({
                 onJump={!arrange.arranging && payload?.vodId && payload.streamId === displayPayload.streamId ? jumpToOffset : undefined}
               />
             </div>
+            </>
           ) : null}
 
           {payload && pulseLiveAccess.state === 'full_live' && !hostedBackend && shouldShowMissedMomentsBanner(payload) ? (
@@ -2676,6 +2694,7 @@ function OverlayMain({
       ) : null}
     </section>
     </FrozenWhileHidden>
+    {!isVodPage && displayPayload && pulseSupported && pulseLiveAccess.state === 'full_live' ? <PlayerCatchUpSlot {...liveCards(displayPayload)} /> : null}
     {/* The Settings window: a modal dialog straight under Pulse's shadow root, outside the
         panel and its freeze, so the Chat tab, the panel's clip and its blur never touch it. */}
     {SettingsView ? createPortal(
@@ -2686,6 +2705,7 @@ function OverlayMain({
         allMoments={settingsAllMoments}
         supporter={settingsSupporter}
         member={member}
+        onTryLook={twitchLight ? undefined : setTried}
         // An unresolved VOD page has only the internal placeholder, which is not a channel name.
         channel={login.startsWith('__vod__:') ? undefined : {
           login,
@@ -2700,6 +2720,8 @@ function OverlayMain({
     </PanelLeavesContext.Provider>
   )
 }
+
+const NO_POINTS: readonly LiveHeatPoint[] = []
 
 /**
  * Renders its children, then skips its parent's updates while `hidden`: React
@@ -2747,6 +2769,7 @@ function StreamPulseHeader({
   onMember,
   liveLead,
   top,
+  tried,
 }: {
   personalTitle: string
   /** The backdrop style for this channel. It draws behind the header only, and only with Supporter perks. */
@@ -2780,6 +2803,8 @@ function StreamPulseHeader({
   onTrack?: () => void
   onMini: () => void
   onHide: () => void
+  /** The look being tried in Settings: the title wears its colour. */
+  tried?: PanelTryOn | null
   /** Supporter's chip (board supporter-door ★1A); a Supporter, whose crest is already on the title, has none. */
   onSupporter?: () => void
   /** Says whether perks are on, from the check the header already runs. */
@@ -2791,7 +2816,7 @@ function StreamPulseHeader({
 }) {
   const headerStyle = sidebarFill ? streamPulseHeaderChromeSidebar : streamPulseHeaderChrome
   const appearance = useSupporterAppearanceDetails()
-  const finish = appearance?.finish ?? null
+  const finish = (tried ?? appearance)?.finish ?? null
   const perks = appearance?.perks === true
   // Early access lends the perks, not the membership: Settings keeps calling it Supporter.
   const member = perks && appearance?.early !== true
@@ -2854,7 +2879,7 @@ function StreamPulseHeader({
             role="switch"
             aria-checked={autoUpdate}
             className="pulse-auto-update-switch"
-            style={{ background: autoUpdate ? theme.accentStrong : theme.border }}
+            style={{ background: autoUpdate ? '#30b855' : theme.border }}
             onClick={() => onAutoUpdateChange(!autoUpdate)}
           >
             <span className="pulse-auto-update-knob" style={{ left: autoUpdate ? 18 : 2 }} />
@@ -2971,7 +2996,7 @@ function VodPulseStatusCard({
             : state.status === 'error'
               ? ['We couldn’t load this replay', state.message]
               : ['Part of this replay has data', 'Open it in the Hub for the whole stream.']
-  const text = [body && t(body), waiting && t('Try again in a minute.')].filter(Boolean).join(' ')
+  const text = [body && t(body).replace(/[^.!?…。！？]$/, '$&.'), waiting && t('Try again in a minute.')].filter(Boolean).join(' ')
   const support = [vodId && `vod ${vodId}`, vodPulse?.streamId && `stream ${vodPulse.streamId}`, vodPulse?.resolutionState].filter(Boolean).join(' · ')
   // null: not tried; false: the clipboard refused, so the details are shown to select instead.
   const [copied, setCopied] = useState<boolean | null>(null)

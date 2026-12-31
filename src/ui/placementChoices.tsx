@@ -20,11 +20,14 @@ export function PlacementMini({ placement }: { placement: OverlayPlacement }) {
   )
 }
 
+/** The tick on a picked picture. */
+export const PickedTick = () => <svg className="pulse-placement-tick" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 8.5l3.2 3.2L13 4.8" /></svg>
+
 /** The placement options with their drawings, for ChoicePicker's detailed variant. Built once. */
 export const PLACEMENT_CHOICES = PLACEMENT_OPTIONS.map(option => ({
   ...option,
   icon: <>
     <PlacementMini placement={option.value} />
-    <svg className="pulse-placement-tick" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 8.5l3.2 3.2L13 4.8" /></svg>
+    <PickedTick />
   </>,
 }))

@@ -80,7 +80,7 @@ interface MomentBookmarksValue {
   toggle: (target: BookmarkTarget) => void
   toast: BookmarkToast | null
   dismissToast: () => void
-  openSettings: (section: 'moments' | 'moments-history' | 'supporter') => void
+  openSettings: (section: 'moments' | 'moments-history' | 'account') => void
 }
 
 const MomentBookmarksContext = createContext<MomentBookmarksValue | null>(null)
@@ -517,7 +517,7 @@ export function MomentBookmarkToast() {
           {toast.reload ? (
             <button type="button" data-bookmark-toast-action="reload" onClick={() => window.location.reload()}>{t('Reload page')}</button>
           ) : toast.connect ? (
-            <button type="button" data-moment-action="connect-account" onClick={() => bookmarks.openSettings('supporter')}>
+            <button type="button" data-moment-action="connect-account" onClick={() => bookmarks.openSettings('account')}>
               {TWITCH_SIGNIN_ENABLED ? 'Connect' : 'Settings'}
             </button>
           ) : (

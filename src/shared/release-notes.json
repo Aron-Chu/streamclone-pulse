@@ -6,30 +6,43 @@
       "version": "0.3.4",
       "status": "unreleased",
       "releasedAt": null,
-      "title": "A darker panel and more ways to chat",
-      "summary": "A near-black panel, 20 chat frames and one page for every chat effect.",
+      "title": "A new look, better recaps and Catch up",
+      "summary": "A black panel with floating glass, a recap you can watch, Catch up for late joins and 20 chat frames.",
       "preview": [
-        "Put a frame round a chat line with words like fire: or pixel:.",
-        "Find every color, motion and frame in Settings, under Chat.",
-        "Supporter looks are free until Supporter goes on sale."
+        "The panel is black, with a glass bar that floats over it.",
+        "Watch the best minutes of a past stream from its recap.",
+        "Join late? Catch up plays the biggest minutes so far."
       ],
       "new": [
+        "Recaps list a past stream's best minutes. Watch plays them one after another when the replay is available.",
+        "Catch up plays the biggest minutes so far when you join late, then takes you back to live. It needs a replay.",
+        "Stream light: the panel glows with the colors on screen. It is in Settings, under Panel.",
+        "Put chat over the video in theatre mode, as glass or fully clear. It is in Settings, under Chat.",
+        "Turn on a card that shows the picture and the emote when chat spikes. It is off until you choose it.",
         "20 frames and two motions, roll and scroll, join the chat effects.",
         "When chat votes with 1s and 2s, the top of the panel counts both sides.",
         "Choose One line in Settings, under Chart, to see chat, emotes or viewers on their own."
       ],
       "changed": [
-        "The panel is near black, with neutral grays.",
+        "The panel is black, with a glass bar that floats over it.",
+        "The panel opens with motion. Choose Calm, Lively or Still in Settings, under Panel.",
+        "Settings is wider, and a wallpaper you try shows on the panel beside it before you keep it.",
+        "The toolbar popup has a new design.",
         "Chat effects share one page in Settings, with sample lines you can try first.",
         "Clip is on the moment you pick, next to Save. It is no longer in the bottom bar.",
         "Supporter looks no longer stop after 14 days. If yours had stopped, it is back.",
-        "When chat repeats an emote, the panel shows that emote large with its count."
+        "When chat repeats an emote, the panel shows that emote large with its count.",
+        "How long history is kept, Clear and backup moved to My Moments."
       ],
       "improved": [
+        "Spikes on the chart show the emote chat used most.",
+        "A moment you pick opens where you can see it, without scrolling back up.",
         "Add to panel shows each extra with the current stream's own numbers.",
         "Jump moves the player when you are already in the right replay, without opening a new tab."
       ],
       "fixed": [
+        "A click on the chart picks the minute under the pointer.",
+        "Past streams load again on their own after a failed try.",
         "Moments older than your history setting are removed on time, also after you shorten it.",
         "Turning off a synced history stops new uploads, also while a sync is running."
       ],

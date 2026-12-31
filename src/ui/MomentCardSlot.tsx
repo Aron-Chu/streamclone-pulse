@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes } from 'react'
-import { keepInPlaceAnchor, settlePressedRow } from './keepPressedInPlace.ts'
+import { BAR_ROOM, keepInPlaceAnchor, settlePressedRow } from './keepPressedInPlace.ts'
+import { prefersReducedMotion } from './motion/useReducedMotion.ts'
 
 /** Final geometry before paint. The contents fade, the hit boxes do
  * not travel through the moment list. The viewer's own scroll always wins. */
@@ -13,8 +14,16 @@ function openSlot(slot: HTMLElement) {
   }
   const view = scroller.getBoundingClientRect()
   const box = slot.getBoundingClientRect()
-  const by = Math.min(box.bottom + 8 - Math.min(view.bottom, innerHeight), box.top - view.top - 8)
+  const by = Math.min(box.bottom + 8 - Math.min(view.bottom, innerHeight) + BAR_ROOM, box.top - view.top - 8)
   if (by >= 1) scroller.scrollTop += by
+}
+
+/** A pick far down the list has its card above the screen: glide up to it. A card in view moves nothing. */
+function showSlot(slot: HTMLElement) {
+  const scroller = slot.closest<HTMLElement>('.pulse-panel-body')
+  if (!scroller || scroller.hasAttribute('data-card-reveal') || !keepInPlaceAnchor(scroller)) return
+  const top = slot.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 8
+  if (top < -8) scroller.scrollBy({ top, behavior: prefersReducedMotion() ? 'instant' : 'smooth' })
 }
 
 /**
@@ -43,6 +52,7 @@ export function MomentCardSlot({ exiting, momentKey, children, ...rest }: HTMLAt
 
   // Once, when the card opens: a click from one moment to the next keeps the slot.
   useLayoutEffect(() => (slotRef.current ? openSlot(slotRef.current) : undefined), [])
+  useLayoutEffect(() => (slotRef.current ? showSlot(slotRef.current) : undefined), [momentKey])
   const take = useCallback(() => {
     const card = cardRef.current
     if (!card) return

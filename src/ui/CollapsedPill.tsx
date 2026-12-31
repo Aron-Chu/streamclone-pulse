@@ -1,4 +1,4 @@
-import { NewCount, newMomentsLabel } from './MiniDock.tsx'
+import { NewCount, newMomentsLabel } from './newCount.tsx'
 
 export interface CollapsedPillProps {
   tracking: boolean
@@ -20,7 +20,7 @@ export function CollapsedPill({ tracking, sidebarFill = false, onOpen, newCount 
         title={name}
         aria-label={name}
       >
-        <span><span /></span>
+        <b className="pulse-mark" aria-hidden />
         <strong>Pulse<NewCount count={newCount} /></strong>
         <i data-live={tracking || undefined} aria-hidden />
       </button>

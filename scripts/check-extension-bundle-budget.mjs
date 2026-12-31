@@ -220,11 +220,17 @@ export const LAZY_FILE_CAPS = {
   'top-more.js': 4_300, // 3,948; the top's smaller widgets (widget-ideas ★N1-N4): Also in this game, Chant now, While you were away, Next moment, 7 Dec
   'islands.js': 11_800, // 10,718; the Add sheet's extras (★I2-I6): Versus usual, Chat range, Will it last?, Rising emotes, Stream calendar, 8 Dec, and Following above the chart, 24 Dec (was 8,400)
   'wallpaper-city.js': 5_400, // 4,878; Emote City's drawing, moved out of wallpaper.js, asked for the first time a panel draws Emote City, 10 Dec
+  'wallpaper-scenes.js': 8_300, // The six redrawn wallpapers, asked for the first time a panel draws one of them, 30 Dec: 7,520
   'clip-press.js': 820, // Selected replay only. The worker owns the target and handoff.
   'away-card.js': 3_000, // 2,650 (dev build); the Chat tab's While you were away card, opening into its moments (away card board ★E1, 11 Dec)
   'one-line.js': 6_600, // 5,994 (store build); the panel's single graph with its three tabs (Aron's pick, 24 Dec)
   'chat-frames.js': 14_200, // 12,819 (store build); the 20 chat frames, Chants, and the FX picker with its sample line, registered with chat-effects.js, 26 Dec
   'chat-page.js': 21_500, // 19,530 (store build); Settings > Chat with every effect's styles, asked for when the Settings window opens, 26 Dec
+  'glass.js': 2_700, // 2,390 store gzip; the bar's glass edge and Stream light's colours, 29 Dec
+  'live-cards.js': 16_500, // Catch up, the card that reacts to chat and the Mini dock: 14,954 in the store build
+  'motion.js': 4_600, // How the panel moves: 4,146
+  'theatre-chat.js': 2_000, // See-through chat in theatre mode, fetched only when picked: 1,785
+  'recap-best.js': 15_300, // 13,863 store gzip; the recap's big picture and tiles, Watch the best 5 with its bar on the player, You missed, and the stream's story, 30 Dec
 }
 
 export function checkCappedFile(name, cap, dir = resolve(root, 'dist/content')) {

@@ -190,6 +190,8 @@ export function hostedChunkConfig({ entry, fileName, name, contract, plugins = [
           ...sharedOutput,
           entryFileNames: fileName,
           format: 'iife',
+          // Does nothing in a tab that reloaded after the ask: the content script there hasn't set the host yet, and it asks again.
+          banner: `globalThis.${contract.host}&&`,
           inlineDynamicImports: true,
           name,
           globals: Object.fromEntries(

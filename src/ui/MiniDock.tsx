@@ -3,6 +3,7 @@ import { displayMomentReasonLabel, formatMomentClock, momentClockDisplay, type L
 import { chatSeriesFromRollups, chartRollupSeries } from './chatActivityEmotes.ts'
 import type { PulsePayload } from '../shared/messages.ts'
 import { momentReasonLabelStyle } from './momentReasonStyles.ts'
+import { NewCount, newMomentsLabel } from './newCount.tsx'
 import { theme } from './theme.ts'
 import { MomentTime } from './MomentTime.tsx'
 import type { JumpNote, JumpPromise, JumpResult } from './jumpMomentAction.ts'
@@ -172,16 +173,6 @@ export function MiniDock({
   )
 }
 
-/** ', 2 new moments' for a control's name; empty with nothing new. */
-export function newMomentsLabel(count?: number | null): string {
-  return count ? `, ${count} new moment${count === 1 ? '' : 's'}` : ''
-}
-
-/** The small "2 new" beside the dock's title and the pill's name. Keyed by the count, so each new count fades in once. */
-export function NewCount({ count }: { count?: number | null }) {
-  return count ? <span key={count} className="pulse-new-count">{count} new</span> : null
-}
-
 function MiniHeatStrip({ values }: { values: number[] }) {
   const display = values.length > 0 ? values : Array.from({ length: MINI_HEAT_BARS }, () => 0)
   const max = Math.max(1, ...display)
@@ -208,7 +199,7 @@ function MiniHeatStrip({ values }: { values: number[] }) {
               height: `${Math.max(18, Math.round((value / max) * 100))}%`,
               background: hot
                 ? `linear-gradient(180deg, ${theme.rank1}, #fb7185)`
-                : `linear-gradient(180deg, ${theme.accentSoft}, ${theme.accent})`,
+                : `linear-gradient(180deg, #c4b5fd, #8b5cf6)`,
               animationDelay: `${index * 16}ms`,
             }}
           />

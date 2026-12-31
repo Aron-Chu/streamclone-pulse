@@ -1,6 +1,7 @@
 // @ts-nocheck -- ported unchanged in substance from the reviewed looks board
 // (artifacts/extension-polish-audit-20261126/looks). Its typed boundary is
 // src/shared/wallpaperContract.ts, reached only through ./index.ts.
+import { WALLPAPER_REPAINT_EVENT } from '../../shared/wallpaperContract.ts';
 /* Wallpapers: our own, drawn on the device. The engine and its first recipes; each shelf file adds more.
    Any recipe × 4 Paints × any seed, so a variant costs no download. */
 /* A small seeded random source, so a wallpaper and its seed always draw the same picture. */
@@ -68,22 +69,7 @@ export const WP = (() => {
   /* Ordered (Bayer 4×4) dithering: the threshold for a pixel, and a colour picked from a list of stops by it. */
   const BAY = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5], bayer = (x, y) => (BAY[(y & 3) * 4 + (x & 3)] + .5) / 16;
   const dith = (cols, t, x, y) => { const f = Math.max(0, Math.min(.9999, t)) * (cols.length - 1), i = f | 0; return cols[f - i > bayer(x, y) ? i + 1 : i]; };
-  const RECIPES = {
-    topo: { n: 'Contours', d: 'A map of hills, every fifth line heavier', q: .75,
-      px(C) {
-        const { N, P, w, h } = C, H = new Float32Array(w * h), S = P.sky, A = P.a, Bc = P.b, Cc = P.c;
-        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) H[y * w + x] = N.fbm(x / w * 2.2, y / w * 2.2, 5) * 34;
-        return (x, y, o) => {
-          const i = y * w + x, v = H[i], gx = (H[i + (x < w - 1 ? 1 : 0)] - H[i - (x ? 1 : 0)]) * .5, gy = (H[i + (y < h - 1 ? w : 0)] - H[i - (y ? w : 0)]) * .5;
-          const f = v - Math.floor(v), dl = Math.min(f, 1 - f) / (Math.hypot(gx, gy) + 1e-4), major = Math.round(v) % 5 === 0;
-          const ny = y / h, lit = Math.exp(-((x / w - .3) ** 2 + (ny - .1) ** 2 * 2.5) / .12), fade = 1 - .6 * sstep(.25, 1, ny);
-          const line = Math.max(0, 1 - dl / (major ? 1.15 : .65)) * (major ? .75 : .4) * (.45 + .55 * lit) * fade;
-          for (let q = 0; q < 3; q++) { const base = S[q] + (A[q] - S[q]) * (.22 + .6 * lit) * fade; o[q] = base + ((major ? Cc[q] : Bc[q]) - base) * line; }
-        };
-      } },
-
-
-  };
+  const RECIPES = {};
 
   /* Shelves: how the library is sorted. Each recipe also names the Paint it looks best in (p). */
   const SHELVES = [
@@ -93,8 +79,6 @@ export const WP = (() => {
     { k: 'retro', n: 'Pixel & retro', d: 'Pixel art, dithering and old-screen colour.' },
     { k: 'art', n: 'Art & patterns', d: 'Homages to public-domain paintings and prints, and patterns centuries old.' },
   ];
-  const FIRST = { topo: ['art', 'glass'] };
-  for (const k in FIRST) [RECIPES[k].sh, RECIPES[k].p] = FIRST[k];
   /* Kept as the same object, so a recipe may describe itself live (Tonight's moon names tonight's phase). */
   const add = (sh, recipes) => { for (const k in recipes) { recipes[k].sh = sh; RECIPES[k] = recipes[k]; } };
 
@@ -124,7 +108,7 @@ export const WP = (() => {
   let last = null;
   /* winter: a recipe that has a Winter mood (wi) draws it; chat recipes redraw when the chat minutes change (ce). */
   function render(key, paint, seed, w, h, k = Math.min(devicePixelRatio || 1, 2), bare = false, winter = false, sample: HTMLCanvasElement[] | null = null) {
-    const R = RECIPES[key]; w = Math.max(8, Math.round(w)); h = Math.max(8, Math.round(h)); bare = !!(bare && R.mv); winter = !!(winter && R.wi);
+    const R = RECIPES[key]; w = Math.max(8, Math.round(w)); h = Math.max(8, Math.round(h)); bare = !!(bare && R.mv && !R.whole); winter = !!(winter && R.wi);
     const id = [key, paint, seed, w, h, k, sample ? 'sample' : R.e ? api.epoch : '', bare ? 'b' : '', R.chat ? api.ce : '', winter ? 'w' : ''].join('|');
     const hit = cache.get(id);
     if (hit) { cache.delete(id); cache.set(id, hit); return hit; }
@@ -145,6 +129,8 @@ export const WP = (() => {
     if (R.draw) R.draw(g, C);
     out.__hint = C.hint;
     finish(g, C, k, R.grain ?? 1, R.flat);
+    /* A picture still waiting for its drawing (part, below) is never kept: it would answer for the real one. */
+    if (C.hint.wait) return out;
     const area = out.width * out.height;
     if (area <= 1 << 17) {
       while (cache.size >= 48 || pixels + area > 3 * 1024 * 1024) {
@@ -163,7 +149,7 @@ export const WP = (() => {
     const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return null;
     const src = render(key, paint, seed, w, h, undefined, bare, winter); el.width = src.width; el.height = src.height; el.style.imageRendering = RECIPES[key].pixelArt ? 'pixelated' : ''; el.getContext('2d').drawImage(src, 0, 0);
     /* Its arguments stay on it, and a picture still waiting for part of its recipe (Emote City's own script) keeps it in wait,
-       so it paints again when that arrives (./retro.ts). */
+       so it paints again when that arrives (part, below). */
     el.__hint = src.__hint; el.__p = [key, paint, seed, bare, winter]; if (src.__hint.wait) api.wait.add(el); api.repainted?.(el); return src;
   }
   /* The stream's minutes, kept as chat per minute (null: a missing minute), for recipes built from it (Emote City's skyline). */
@@ -223,8 +209,42 @@ export const WP = (() => {
   }
   /* An emote picked at random, the more used ones more often. */
   function weighted(E, rnd) { const tot = E.reduce((s, e) => s + e.n, 0); let r = rnd() * tot; for (const e of E) { r -= e.n; if (r <= 0) return e; } return E[0]; }
+  /* A drawing kept in its own script on Twitch (content/wallpaper-*.js): asked for the first time it draws, and handed over at
+     once by extension pages. Until then its recipe draws a plain sky with C.hint.wait set, and each canvas that drew that
+     paints again when it arrives, and says so, so the panel reads its frost again. */
+  function part(ask) {
+    let own = null, asked = 0;
+    return {
+      get: () => own,
+      want(C) {
+        C.hint.wait = 1; const go = ask(); if (asked || !go) return;
+        asked = 1; Promise.resolve().then(go).catch(() => {}).then(() => { if (!own) asked = 0; });
+      },
+      take(next) {
+        if (own) return; own = next(); api.epoch++;
+        const due = [...api.wait]; api.wait.clear();
+        for (const el of due) if (el.isConnected) try { if (api.paintInto(el, ...el.__p)) el.dispatchEvent(new Event(WALLPAPER_REPAINT_EVENT)); } catch { /* drawn again on its next paint */ }
+      },
+    };
+  }
+  /* The six redrawn wallpapers (./scenes.ts, content/wallpaper-scenes.js). Each one's recipe stays here, with the sky it shows
+     till its drawing arrives; the moving ones keep their whole picture and move on the layer above it. */
+  const scenes = part(() => api.askScenes);
+  function scene(key, n, d, sky, grain, extra = {}) {
+    return { n, d, p: 'none', flat: 1, whole: 1, grain, ...extra,
+      draw(g, C) { const own = scenes.get(); if (own) return own[key].draw(g, C); scenes.want(C); vgrad(g, C.w, C.h, [[0, sky[0]], [.3, sky[1]], [1, '#07090c']]); },
+      /* The busier the chat, the faster it runs; quiet, it slows to a stop where it is. */
+      fx(env) {
+        let f = null, from = null, v = 0;
+        const F = () => { const own = scenes.get(), next = env.base?.__hint?.scene; if (own && next && next !== from) f = own[key].move(env, from = next); return f; };
+        return {
+          step(dt, level, spike) { v += ((level > 0 ? Math.min(3, (.6 + .4 * level) * (spike ? 1.8 : 1)) : 0) - v) * Math.min(1, dt * 3); F()?.step(dt * v); },
+          draw(g) { F()?.draw(g); }, settled: () => !f || v < .03, still() {},
+        };
+      } };
+  }
   const api = {
-    RECIPES, WPAL, SHELVES, add, render, paintInto, brightest, setChat, epoch: 0, sprites: null, counts: [], chat: null, ce: 0, wait: new Set(),
+    part, scene, scenes: make => scenes.take(() => make(api)), RECIPES, WPAL, SHELVES, add, render, paintInto, brightest, setChat, epoch: 0, sprites: null, counts: [], chat: null, ce: 0, wait: new Set(),
     H: { cv, rgb, mixc, css, sstep, makeNoise, field, stars, darkFoot, pix, bayer, dith, TAU, clamp, WHITE, WARM, COOL, vgrad, glow, fieldIn, pinStars, skyBase, skyStars, putEmote, weighted, mulberry },
     get keys() { return Object.keys(RECIPES); },
     shelf: k => Object.keys(RECIPES).filter(r => RECIPES[r].sh === k),

@@ -1,7 +1,7 @@
 // @ts-nocheck -- ported unchanged in substance from the reviewed looks board
 // (artifacts/extension-polish-audit-20261126/looks). Its typed boundary is
 // src/shared/wallpaperContract.ts, reached only through ./index.ts.
-/* ---------- Shelf: Art & patterns. Our own drawings after public-domain paintings and prints, and patterns centuries old (Contours and Silk are in wallpapers.js). Ported from the reviewed looks board. ---------- */
+/* ---------- Shelf: Art & patterns. Our own drawings after public-domain paintings and prints, and patterns centuries old (Relief map, Paper sea and Mosaic dome are drawn in ./scenes.ts). Ported from the reviewed looks board. ---------- */
 export function install(WP) {
   const { mixc, css, sstep, darkFoot } = WP.H;
   const WHITE = [255, 255, 255], BLACK = [0, 0, 0], WARMY = [250, 214, 120];
@@ -12,6 +12,8 @@ export function install(WP) {
   const dab = (g, x, y, len, wid, ang, col, a) => { const c = Math.cos(ang) * len / 2, s = Math.sin(ang) * len / 2; g.strokeStyle = css(col, a); g.lineWidth = Math.max(.8, wid); g.beginPath(); g.moveTo(x - c, y - s); g.lineTo(x + c, y + s); g.stroke(); };
 
   WP.add('art', {
+    topo: WP.scene('topo', 'Relief map', 'A mountain valley under a low evening sun, with thin contour lines and a river running down the panel', ['#4a4a34', '#2c3428'], .8),
+
     /* A harbour in morning fog, all brush dabs: a small orange sun high up, where the panel's top glass sits, so it glows
        through the glass; its broken reflection runs down between the cards. Cranes and masts faint behind, three boats. From the
        glass-islands board (gi-monet.js). ./index.ts puts it first in every list. */
@@ -162,33 +164,7 @@ export function install(WP) {
         darkFoot(g, C, .42, .78);
       } },
 
-    seigaiha: { n: 'Seigaiha', d: 'The blue-wave pattern from Japan, centuries old', p: 'glass', grain: .7,
-      draw(g, C) {
-        const { w, h, P, N } = C, R = Math.max(18, w / 7);
-        g.fillStyle = css(P.sky); g.fillRect(0, 0, w, h);
-        for (let j = -1; j < h / (R / 2) + 2; j++) for (let i = -1; i <= w / (2 * R) + 1; i++) {
-          const cx = i * 2 * R + (j & 1 ? R : 0), cy = j * R / 2, v = N.fbm(cx / w * 2, cy / w * 2, 3), base = mixc(P.a, P.b, .15 + .7 * v), line = mixc(base, P.c, .42);
-          disc(g, cx, cy, R, base); g.strokeStyle = css(line); g.lineWidth = R * .07;
-          for (const k of [.82, .64, .46, .28]) { g.beginPath(); g.arc(cx, cy, R * k, Math.PI, 0); g.stroke(); }
-          disc(g, cx, cy, R * .12, line); g.strokeStyle = css(P.sky); g.lineWidth = 1.6; g.beginPath(); g.arc(cx, cy, R, Math.PI, 0); g.stroke();
-        }
-        darkFoot(g, C, .42, .75);
-      } },
-
-    terrazzo: { n: 'Terrazzo', d: 'Stone chips set in a polished floor', p: 'halo', grain: .9,
-      draw(g, C) {
-        const { w, h, P, rnd } = C, BG = mixc(P.sky, P.a, .45), INK = [P.h[0], P.h[1], P.h[3], P.c, mixc(P.b, WHITE, .2), mixc(P.sky, P.a, .1)], cell = Math.max(16, w / 14);
-        g.fillStyle = css(BG); g.fillRect(0, 0, w, h);
-        for (let i = 0; i < w * h / 30; i++) { g.fillStyle = css(rnd() < .5 ? P.c : P.sky, .12 + .2 * rnd()); g.fillRect(rnd() * w, rnd() * h, 1, 1); }
-        for (let y = -cell; y < h + cell; y += cell) for (let x = -cell; x < w + cell; x += cell) {
-          if (rnd() < .22) continue;
-          const big = rnd() < .1, r = cell * (big ? .95 : .2 + .24 * rnd()), cx = x + rnd() * cell, cy = y + rnd() * cell, col = INK[(rnd() * INK.length) | 0], n = 4 + ((rnd() * 4) | 0), rot = rnd() * 6.28, sq = .65 + .35 * rnd(), pts = [];
-          for (let k = 0; k < n; k++) { const a = rot + k / n * 6.28 + (rnd() - .5) * .8, q = r * (.55 + .45 * rnd()); pts.push([cx + Math.cos(a) * q, cy + Math.sin(a) * q * sq]); }
-          g.fillStyle = css(col, .94); g.beginPath(); pts.forEach(([a, b], k) => k ? g.lineTo(a, b) : g.moveTo(a, b)); g.closePath(); g.fill();
-          g.strokeStyle = css(WHITE, .1); g.lineWidth = 1; g.beginPath(); g.moveTo(...pts[0]); g.lineTo(...pts[1]); g.stroke();
-        }
-        const sh = g.createLinearGradient(0, 0, w, h * .6); sh.addColorStop(0, 'rgba(255,255,255,.06)'); sh.addColorStop(.5, 'rgba(255,255,255,0)'); g.fillStyle = sh; g.fillRect(0, 0, w, h);
-        darkFoot(g, C, .42, .78);
-      } },
+    seigaiha: WP.scene('seigaiha', 'Paper sea', 'The old wave pattern built from stacked cut paper, running out to a paper sun', ['#5f7078', '#1c5a72'], 1.3),
+    terrazzo: WP.scene('terrazzo', 'Mosaic dome', 'Looking up into a dome of lapis and gold glass, thousands of small tiles catching the light', ['#4a3a1c', '#141f3c'], .5),
   });
 }

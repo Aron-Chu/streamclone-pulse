@@ -85,7 +85,7 @@ export function PulseActionBar({ backendUrl, onOpenSettings, onSettingsIntent, m
       ) : null}
       {hubInChart ? null : (
       <a
-        className="pulse-primary-btn pulse-analytics-hub-cta"
+        className="pulse-icon-btn pulse-analytics-hub-cta"
         data-pulse-hub-cta="true"
         href={hub}
         target="_blank"
@@ -93,10 +93,9 @@ export function PulseActionBar({ backendUrl, onOpenSettings, onSettingsIntent, m
         aria-label={t('Open the Hub')}
         title="Browse full stream history, tracked channels, and deeper analytics"
       >
+        {/* The popup's Hub mark: three bars, on the bar's own glass. */}
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19v-6M12 19V5M19 19V9" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
         <span>Hub</span>
-        <svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true">
-          <path d="M4 2h6v6M10 2 3 9" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
       </a>
       )}
       {children}

@@ -153,27 +153,23 @@ export interface LiveStatsBandProps {
 
 const CONFIDENCE_STYLES: Record<
   LiveConfidenceState,
-  { background: string; border: string; color: string }
+  { background: string; color: string }
 > = {
   Synced: {
     background: 'rgba(16, 185, 129, 0.15)',
-    border: 'rgba(52, 211, 153, 0.3)',
     color: ink('#6ee7b7'),
   },
   Collecting: {
-    background: 'rgba(139, 92, 246, 0.15)',
-    border: 'rgba(167, 139, 250, 0.3)',
+    background: 'rgba(255, 255, 255, 0.12)',
     color: ink('#c4b5fd'),
   },
   'Waiting for first minute': {
     background: 'rgba(245, 158, 11, 0.15)',
-    border: 'rgba(251, 191, 36, 0.3)',
     color: ink('#fcd34d'),
   },
   'Stats only': {
     background: tone('rgba(113, 113, 122, 0.15)'),
-    border: tone('rgba(161, 161, 170, 0.3)'),
-    color: ink('#a78bfa'),
+    color: '#d2d2d4',
   },
 }
 
@@ -1456,7 +1452,7 @@ export function LiveStatsBand({
       className="pulse-now-badge"
       style={{
         background: confidenceStyle.background,
-        border: `1px solid ${confidenceStyle.border}`,
+        border: '1px solid transparent',
         color: confidenceStyle.color,
       }}
       data-chart-confidence={stats.confidence}

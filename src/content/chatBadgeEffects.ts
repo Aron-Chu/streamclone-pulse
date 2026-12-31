@@ -1,4 +1,4 @@
-import { BRAND_PEAK } from '../shared/brandPeak.ts'
+import { CHORUS_LINE } from '../shared/brandPeak.ts'
 import type { ChatNameEffectsMode } from '../shared/chatBadges.ts'
 import { CHAT_LINE, type ChatStyle } from './chatLines.ts'
 
@@ -74,28 +74,28 @@ function seeded(seed: number): () => number {
 const px = (value: number) => `${value.toFixed(1)}px`
 const ms = (value: number) => `${Math.round(value)}ms`
 
-/** The Peak's points, 6 px tall, centred at x0 on a foot at y. */
-function peak(x0: number, foot: number): string {
-  const scale = 6 / 44
+/** The logo's three bars, 7 px tall, centred at x0 on a foot at y. */
+function bars(x0: number, foot: number): string {
+  const scale = 7 / 44
   // The shared path uses absolute M and L coordinate pairs.
-  return Array.from(BRAND_PEAK.matchAll(/([\d.]+) ([\d.]+)/g), ([, x, y]) =>
+  return Array.from(CHORUS_LINE.matchAll(/([\d.]+) ([\d.]+)/g), ([, x, y]) =>
     `${(x0 + (Number(x) - 32) * scale).toFixed(2)} ${(foot - (49 - Number(y)) * scale).toFixed(2)}`
   ).join(' L')
 }
 
-/** The Peak at 40% of the name, on a line along the row's foot. */
+/** The logo at 40% of the name, on a line along the row's foot. */
 function trailPath(width: number): string {
-  return `M0 8.5 L${peak(0.4 * width, 8.5)} L${width.toFixed(1)} 8.5`
+  return `M0 8.5 L${bars(0.4 * width, 8.5)} L${width.toFixed(1)} 8.5`
 }
 
 /**
  * All the way round a w×h line: from under the name (at x, n wide), through
- * the Peak, along the foot, up the end, back along the top and down, home.
+ * the logo, along the foot, up the end, back along the top and down, home.
  */
 function roundPath(w: number, h: number, x: number, n: number): string {
   const r = Math.min(7, h / 2 - 1.5)
   const f = (v: number) => v.toFixed(1)
-  return `M${f(x)} ${f(h - 1.5)} L${peak(x + 0.4 * n, h - 1.5)} H${f(w - 1.5 - r)} q${f(r)} 0 ${f(r)} ${f(-r)} V${f(1.5 + r)} q0 ${f(-r)} ${f(-r)} ${f(-r)}`
+  return `M${f(x)} ${f(h - 1.5)} L${bars(x + 0.4 * n, h - 1.5)} H${f(w - 1.5 - r)} q${f(r)} 0 ${f(r)} ${f(-r)} V${f(1.5 + r)} q0 ${f(-r)} ${f(-r)} ${f(-r)}`
     + ` H${f(1.5 + r)} q${f(-r)} 0 ${f(-r)} ${f(r)} V${f(h - 1.5 - r)} q0 ${f(r)} ${f(r)} ${f(r)} H${f(x)}`
 }
 
@@ -174,7 +174,7 @@ function build(doc: Document, effect: NameEffect, text: string, calm: boolean): 
       }
       break
     case 'trail': {
-      // The Peak draws under the name, then fades.
+      // The logo draws under the name, then fades.
       const id = `sp-ne-g${++gradients}`
       const svg = doc.createElementNS(SVG, 'svg')
       svg.setAttribute('class', 'sp-ne-tr')

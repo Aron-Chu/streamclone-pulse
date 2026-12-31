@@ -85,9 +85,9 @@ export function MomentSelectionCard({
   const [note, setNote] = useState<JumpNote & { key?: string } | null>(null)
   const shownNote = note?.key === contentKey ? note : null
   // With no picture of the moment the card opens on the game's box art, or on
-  // chat's top emote for Just Chatting (its box art says nothing).
-  const art = gameCardArt(game)
+  // chat's top emote for Just Chatting, whose box art says little.
   const emote = topEmotes[0] ? extensionEmoteImageUrls(topEmotes[0], backendUrl)[0] : undefined
+  const art = gameCardArt(game, emote)
   const pictureRef = useMomentPicture<HTMLDivElement>(picture && { ...picture, art, emote })
   const shownKeyRef = useRef(contentKey)
   // The first selection fades in with the card itself; a swap restarts the
