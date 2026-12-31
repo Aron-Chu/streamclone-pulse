@@ -63,6 +63,11 @@
   .hub-v5.hub-d3 .hp-cap { --face: 28px; column-gap: 8px; font-size: 12px; }
   .hub-v5.hub-d3 .hp-cap .hp-mono { font-size: 12px; }
   .hub-v5.hub-d3 .hp-n b { font-size: 13px; }
+  /* "2.7× usual" gets its own line, kept for every card so the row's height never moves */
+  .hub-v5.hub-d3 .hp-cap { min-height: 72px; }
+  .hub-v5.hub-d3 .hp-tile[data-kick] .hp-cap { min-height: 0; }
+  .hub-v5.hub-d3 .hp-n em { display: block; margin-left: 0; }
+  .hub-v5.hub-d3 .hp-busy :is(.hv5-bzs-wait, .hv5-bzs-held) { height: calc((100cqw - (var(--per) - 1) * var(--gap)) / var(--per) * 9 / 16 + 81px); }
 }
 
 /* ---- graph header: the window picker sits at its right ---- */
@@ -137,6 +142,11 @@
 /* where the panel is one column the link has its own row, clear of the counts under the grid */
 @media (max-width: 1023px) {
   .hub-v5.hub-d3 .hp-emo { padding-bottom: 32px; }
+  /* a long name takes a second line: two names cut at the same letters read as one emote */
+  .hub-v5.hub-d3 .hp-emo ol.hw-st-rows .hw-st-nm { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 16px; white-space: normal; overflow-wrap: anywhere; }
+  .hub-v5.hub-d3 .hp-emo ol.hw-st-rows > li:first-child .hw-st-nm { line-height: 22px; }
+  /* three across, then four: seven tiles left the smallest game alone on a row, as the widest */
+  .hub-v5.hub-d3 .hp-games .hv5-gr-list > li:nth-child(n+4) { flex: 1 1 22%; }
 }
 /* the switch would cover the end of the title and its info button */
 @media (max-width: 359px) {
@@ -160,12 +170,13 @@
   .hub-v5.hub-d3 .hp-tools { width: 100%; margin: 0; }
   .hub-v5.hub-d3 .hp-busy :is(.hv5-bzc-track, .hv5-bzs-wait, .hv5-bzs-held) { --per: 1.7; }
   .hub-v5.hub-d3 .hub-act .lr button.slot { padding: 4px 6px; margin: 0; }
-  .hub-v5.hub-d3 .hp-emo ol.hw-st-rows { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 104px; }
+  .hub-v5.hub-d3 .hp-emo ol.hw-st-rows { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 118px; }
   .hub-v5.hub-d3 .hp-emo ol.hw-st-rows > li:nth-child(n+6) { display: none; }
   .hub-v5.hub-d3 .hp-emo ol.hw-st-rows :is(.hw-st-pw, .hw-st-pic) { height: 40px; }
   .hub-v5.hub-d3 .hp-emo ol.hw-st-rows > li:first-child :is(.hw-st-pw, .hw-st-pic) { height: 96px; }
   .hub-v5.hub-d3 .hp-emo .hp-rise { display: none; }
-  .hub-v5.hub-d3 .hp-games .hv5-gr-list > li:nth-child(n) { flex-basis: 30%; height: 112px; }
+  .hub-v5.hub-d3 .hp-games .hv5-gr-list > li:nth-child(n) { flex: 1 1 30%; height: 112px; }
+  .hub-v5.hub-d3 .hp-games .hv5-gr-list > li:first-child { flex-basis: 100%; }
   .hub-v5.hub-d3 .hp-games .hv5-gr-list > li:nth-child(-n+3) .hv5-gr-v { font-size: 19px; line-height: 24px; }
   .hub-v5.hub-d3 .hp-vb { display: none; }
   .hub-v5.hub-d3 .hp-ch .k-vs { width: 64px; }

@@ -173,12 +173,13 @@ export function hubReadoutView(model: HubActivitySpModel, bar: SpBar | null, sav
 
 /**
  * The newest bar against the same bar an hour before it, in percent; null when either was not counted, or when Kick was
- * counted at only one of the two times (the change would be Kick starting or stopping, not chat).
+ * counted at only one of the two times (the change would be Kick starting or stopping, not chat). A 7-day bar is 42
+ * minutes, so no bar sits an hour back.
  */
 export function hubHourAgoPct(model: HubActivitySpModel, key: HubBarKey, kick: HubActivitySpModel | null = null): number | null {
   const latest = model.latest
-  if (!latest || model.bucketMinutes > 60) return null
-  const back = latest.index - Math.round(60 / model.bucketMinutes)
+  if (!latest || 60 % model.bucketMinutes) return null
+  const back = latest.index - 60 / model.bucketMinutes
   if (kick && key !== 'viewers' && (kick.data.coverage[back] === 2) !== (kick.data.coverage[latest.index] === 2)) return null
   const was = Number(model.data[key]?.[back])
   const now = Number(latest[key] ?? NaN)
@@ -249,7 +250,9 @@ export function HubActivityReadout({ model, kick = null, hover, bars, onBars, no
   }
   const under = (key: HubBarKey) => {
     if (key === 'viewers' && noViewers) return 'Twitch only'
-    const against = againstUsual(key)
+    // A saved or late copy says when it is from before it compares anything.
+    const old = view.mode === 'now' && view.time !== 'Now'
+    const against = old ? '' : againstUsual(key)
     // Watching adds up a few dozen channels, not every live one, so it says how many over any bar and at any age.
     // The other two numbers carry the bar's time; a count read earlier than their bar gives its own.
     const channels = key === 'viewers' && view.viewers !== '—' ? inChannels(view) : ''
@@ -259,8 +262,7 @@ export function HubActivityReadout({ model, kick = null, hover, bars, onBars, no
     }
     if (against) return against
     if (view.mode === 'now') {
-      // a saved or late copy says when it is from before it compares anything
-      if (view.time !== 'Now') return saved ? `saved, ${view.time2}` : view.time
+      if (old) return saved ? `saved, ${view.time2}` : view.time
       if (key === 'viewers' && view.viewersAt) return `at ${view.viewersAt}`
       const pct = hubHourAgoPct(model, key, kick)
       const peak = key === 'chat' ? view.chatPeak : key === 'emotes' ? view.emotesPeak : null

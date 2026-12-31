@@ -10,9 +10,8 @@ interface FeaturedStreamer {
   handleLabel?: string
 }
 
-/** Curated channels with measured history. Alphabetical, not a search-volume ranking. */
+/** Curated channels with measured history (npm run check:featured-streamers). Alphabetical, not a search-volume ranking. */
 const STREAMERS: readonly FeaturedStreamer[] = [
-  { name: 'AdinRoss', login: 'adinross' },
   { name: 'Asmongold', login: 'zackrawrr', handleLabel: 'zackrawrr' },
   { name: 'Auronplay', login: 'auronplay' },
   { name: 'Caedrel', login: 'caedrel' },

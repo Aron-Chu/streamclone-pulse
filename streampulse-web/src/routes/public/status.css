@@ -46,7 +46,6 @@
 .status-page__foot { margin: 22px 0 0; color: #a1a1aa; font-size: 0.9rem; }
 .status-page__foot a { color: #5eead4; text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: rgba(94, 234, 212, 0.5); text-underline-offset: 0.2em; }
 .status-page__foot a:hover { text-decoration-color: currentColor; }
-.status-page__fine { margin: 10px 0 0; color: #8b8b95; font-size: 0.78rem; }
 
 @media (max-width: 640px) {
   .status-page { padding-top: 0.5rem; }

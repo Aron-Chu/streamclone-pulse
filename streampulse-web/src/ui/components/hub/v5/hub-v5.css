@@ -2460,7 +2460,7 @@
   .hv5-ch5-f { flex: 1; width: auto; }
   .hv5-ch5 col.k-gm,
   .hv5-ch5 .c-gm { display: none; }
-  .hv5-ch5-g2 { display: block; }
+  .hv5-ch5-g2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
   .hv5-ch5 col.k-vw { width: 64px; }
   .hv5-ch5 col.k-ct { width: 64px; }
   .hv5-ch5 col.k-vs { width: 60px; }

@@ -2849,7 +2849,7 @@ function ChannelNotRecordedPanel({ login, suggest, closest }: { login: string; s
       <p className="mt-3 max-w-2xl text-sm font-semibold leading-6 text-zinc-400">
         StreamPulse measures a list of tracked Twitch channels, and this one has no recorded streams, so
         there are no viewers, chat or moments to show.{' '}
-        <Link to="/docs#coverage" className="text-violet-300 underline underline-offset-2 hover:text-violet-200">
+        <Link to="/docs#coverage" className="text-teal-300 underline underline-offset-2 hover:text-teal-200">
           How coverage works
         </Link>
       </p>
@@ -2872,7 +2872,7 @@ function ChannelNotRecordedPanel({ login, suggest, closest }: { login: string; s
       <div className="mt-6 flex flex-wrap gap-3">
         <Link
           to="/analytics"
-          className="inline-flex min-h-11 items-center rounded border border-violet-400/40 bg-violet-500/15 px-4 py-2 text-sm font-black text-violet-100 transition hover:bg-violet-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
+          className="inline-flex min-h-11 items-center rounded border border-teal-300/40 bg-teal-400/15 px-4 py-2 text-sm font-black text-teal-100 transition hover:bg-teal-400/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-300"
         >
           Search tracked channels
         </Link>
@@ -2882,14 +2882,14 @@ function ChannelNotRecordedPanel({ login, suggest, closest }: { login: string; s
             target="_blank"
             rel="noopener noreferrer"
             aria-label={`${suggest.label} (opens in a new tab)`}
-            className="inline-flex min-h-11 items-center rounded border border-white/15 bg-white/[0.05] px-4 py-2 text-sm font-black text-zinc-200 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
+            className="inline-flex min-h-11 items-center rounded border border-white/15 bg-white/[0.05] px-4 py-2 text-sm font-black text-zinc-200 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-300"
           >
             {suggest.label}
           </a>
         ) : (
           <Link
             to="/feedback"
-            className="inline-flex min-h-11 items-center rounded border border-white/15 bg-white/[0.05] px-4 py-2 text-sm font-black text-zinc-200 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
+            className="inline-flex min-h-11 items-center rounded border border-white/15 bg-white/[0.05] px-4 py-2 text-sm font-black text-zinc-200 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-300"
           >
             {found ? `Suggest ${login}` : 'Suggest a channel'}
           </Link>

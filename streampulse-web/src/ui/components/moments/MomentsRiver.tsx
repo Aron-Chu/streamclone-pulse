@@ -1440,8 +1440,8 @@ export function MomentsRiver({ avatar, liveSheet }: { avatar: Avatar; liveSheet:
           {months.map(month => <button key={month} type="button" aria-pressed={month === currentMonth} onClick={() => jumpTo(month)}>{riverMonthName(month, true)}</button>)}
         </div>
         <span className="mr-mbar-day">{mark === 'live' ? liveName : riverMarkLabel(mark, today, viewerDay())}</span>
-        <button ref={pickButton} type="button" className="mr-pick mr-pick-icon" aria-haspopup="dialog" aria-expanded={picking} aria-label="Pick a day" disabled={!ready}
-          onClick={event => openPicker(event.currentTarget)}><CalendarDays size={16} aria-hidden="true" /></button>
+        {ready ? <button ref={pickButton} type="button" className="mr-pick mr-pick-icon" aria-haspopup="dialog" aria-expanded={picking} aria-label="Pick a day"
+          onClick={event => openPicker(event.currentTarget)}><CalendarDays size={16} aria-hidden="true" /></button> : null}
       </div>
       <div className="mr-main" ref={mainRef}>{body}</div>
     </> : <>

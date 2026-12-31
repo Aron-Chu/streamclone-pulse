@@ -147,6 +147,7 @@ describe('HubActivityChart: the d3 activity card on SpChart', () => {
   })
 
   it('offers the usual line only when the server sends it for every site in the bars', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: END + 7 * MIN })
     const usual = day().map((p) => ({ t: p.t, chat: 600, emotes: 240, viewers: 180_000 }))
     const offered = (props: Partial<Parameters<typeof HubActivityChart>[0]>) => {
       const view = draw24(props)

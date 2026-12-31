@@ -24,3 +24,41 @@
   early.response.catch(function () {})
   window.__spHubEarly = early
 })()
+
+/*
+ * The Hub's buttons are on screen before the page's code runs, and React draws them anew when it takes over, so a press
+ * in between did nothing. The last one is kept here and passed to the same button once React has drawn it.
+ */
+;(function () {
+  if (!document.addEventListener || !window.MutationObserver || !/^\/analytics\/*$/.test(location.pathname)) return
+  var kept, watch, giveUp
+  // React marks every element it draws with a key of its own
+  function live(el) { return Object.keys(el).some(function (key) { return key.indexOf('__react') === 0 }) }
+  function name(button) {
+    return [button.className, button.getAttribute('data-hub-window'), button.getAttribute('data-sort'), button.getAttribute('aria-label'), button.textContent].join('|')
+  }
+  function stop() {
+    document.removeEventListener('click', press, true)
+    clearTimeout(giveUp)
+    if (watch) watch.disconnect()
+  }
+  function pass() {
+    var drawn = [].filter.call(document.querySelectorAll('#root button'), live)
+    var same = drawn.filter(function (button) { return name(button) === kept })[0]
+    if (same) { stop(); same.click() } else if (drawn.length && !giveUp) giveUp = setTimeout(stop, 3000)
+  }
+  function press(event) {
+    var button = event.target.closest && event.target.closest('#root button')
+    // a submit or a menu works, or is kept, without this
+    if (!button || button.type === 'submit' || button.hasAttribute('popovertarget')) return
+    if (live(button)) { stop(); return }
+    kept = name(button)
+    if (button.hasAttribute('data-hub-window')) {
+      [].forEach.call(button.parentNode.querySelectorAll('[data-hub-window]'), function (each) { each.setAttribute('aria-pressed', String(each === button)) })
+    }
+    if (watch) return
+    watch = new MutationObserver(pass)
+    watch.observe(document.documentElement, { childList: true, subtree: true })
+  }
+  document.addEventListener('click', press, true)
+})()

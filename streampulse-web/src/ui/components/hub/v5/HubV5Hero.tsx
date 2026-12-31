@@ -31,14 +31,13 @@ function barBottom(): number {
 }
 
 /**
- * `animated`: the hub's animated top emotes (animatedFlags), so the conveyor asks 7TV for their stills.
  * `games` and `emotes`: what the search offers besides channels (3A).
  * `waiting`: the hub's first answer is still on its way, so the Try row keeps its room and nothing below moves when it lands.
  * `spikes` and `shares`: the conveyor's colour and its card (the Mix, 11-22); a click on an emote opens it in Top emotes, locked.
  * Search comes first, with the extension as one slim bar under it (Hub parts, 30 Dec). The All / Twitch / Kick switch and
  * Show my Twitch follows sit in Busiest now's header.
  */
-export function HubV5Hero({ live, platformSwitch, points = NO_POINTS, animated, games, emotes, list, waiting = false, spikes, shares }: { live: readonly HubLiveChannel[]; platformSwitch?: ReactNode; points?: readonly HubActivityPoint[]; animated?: ReadonlySet<string>; games?: readonly HubSearchGame[]; emotes?: readonly HubSearchEmote[]; list?: SearchListState; waiting?: boolean; spikes?: ReadonlyMap<string, ConveyorSpike>; shares?: ConveyorShares | null }) {
+export function HubV5Hero({ live, platformSwitch, points = NO_POINTS, games, emotes, list, waiting = false, spikes, shares }: { live: readonly HubLiveChannel[]; platformSwitch?: ReactNode; points?: readonly HubActivityPoint[]; games?: readonly HubSearchGame[]; emotes?: readonly HubSearchEmote[]; list?: SearchListState; waiting?: boolean; spikes?: ReadonlyMap<string, ConveyorSpike>; shares?: ConveyorShares | null }) {
   const store = useHubV5SearchStore()
   const openEmote = useCallback((name: string) => store.actions.emote?.(name), [store])
   const mastRef = useRef<HTMLElement>(null)
@@ -109,7 +108,7 @@ export function HubV5Hero({ live, platformSwitch, points = NO_POINTS, animated, 
 
   return (
     <header className="hv5-mast hp-mast" ref={mastRef}>
-      <HubV5Conveyor points={points} refs={conveyorRefs} animated={animated} spikes={spikes} shares={shares} onOpen={openEmote} />
+      <HubV5Conveyor points={points} refs={conveyorRefs} spikes={spikes} shares={shares} onOpen={openEmote} />
       <HubV5CameFrom onDismiss={() => titleRef.current?.focus()} />
       {/* tabIndex -1: where focus lands when the came-from note above is closed */}
       <h1 className="hv5-hero-h" ref={titleRef} tabIndex={-1}>Live chat stats for Twitch and Kick</h1>

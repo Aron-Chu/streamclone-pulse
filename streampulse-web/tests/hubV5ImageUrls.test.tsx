@@ -234,7 +234,7 @@ describe('Conveyor pictures', () => {
   }
 
   it('asks for the small still of an allowlisted picture, and only once the page is idle', () => {
-    const SMALL = 'https://cdn.7tv.app/emote/01HXYZ/2x.webp'
+    const SMALL = 'https://cdn.7tv.app/emote/01HXYZ/2x_static.webp'
     const TW = 'https://static-cdn.jtvnw.net/emoticons/v2/25/default/dark/3.0'
     const TW_STILL = 'https://static-cdn.jtvnw.net/emoticons/v2/25/static/dark/2.0'
     const got = loads([SAFE, TW])
@@ -243,7 +243,7 @@ describe('Conveyor pictures', () => {
   })
 
   it('leaves out every picture the allowlist rejects', () => {
-    expect(loads([SAFE, ...REJECTED.map(([, url]) => url)]).urls).toEqual(['https://cdn.7tv.app/emote/01HXYZ/2x.webp'])
+    expect(loads([SAFE, ...REJECTED.map(([, url]) => url)]).urls).toEqual(['https://cdn.7tv.app/emote/01HXYZ/2x_static.webp'])
   })
 })
 

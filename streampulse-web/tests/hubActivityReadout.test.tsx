@@ -178,6 +178,8 @@ describe('hubHourAgoPct', () => {
     const gap = buildHubActivitySpModel(points().filter((_, index) => index !== 9), 120, { bucketMinutes: 6 })!
     expect(hubHourAgoPct(gap, 'chat')).toBeNull()
     expect(hubHourAgoPct({ ...model, bucketMinutes: 180 }, 'chat')).toBeNull()
+    // 7 days draws 42-minute bars: no bar stands an hour back, so none is called that
+    expect(hubHourAgoPct({ ...model, bucketMinutes: 42 }, 'chat')).toBeNull()
   })
 
   it('says nothing when Kick was counted at only one of the two times', () => {
@@ -301,6 +303,8 @@ describe('HubActivityReadout', () => {
     expect(under('emotes')).toContain('vs an hour ago')
     const watched = new Float64Array(model.data.chat.length).fill(model.latest!.viewers! * 2)
     expect(show({ usual: watched, bars: 'viewers' }).under('viewers')).toBe('in 109 channels, 50% below usual')
+    // a saved copy says its age, not a comparison with now's usual
+    expect(show({ usual, saved: true }).under('chat')).toMatch(/^saved, /)
   })
 
   it('says when the bar being read has no Kick count', () => {

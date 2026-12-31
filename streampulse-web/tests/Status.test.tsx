@@ -218,7 +218,7 @@ describe('public Status', () => {
     expect(within(details).getByText('Website build')).toBeTruthy()
     expect(within(details).getByText('v1.2.3')).toBeTruthy()
     expect(within(details).getByText('api.streampulse.stream · v0.2.41')).toBeTruthy()
-    expect(screen.getByText('Public status does not expose fleet counts or packet loss')).toBeTruthy()
+    expect(screen.queryByText(/fleet|packet loss/i)).toBeNull()
   })
 
   it('keeps an active incident in view, outside the details panel', async () => {
@@ -249,7 +249,7 @@ describe('public Status', () => {
     expect(rows()).toEqual({ 'Website': 'Working', 'Live chat tracking': 'Unknown', 'Twitch panel data': 'Unknown' })
     expect(screen.getByText('api.streampulse.stream · v0.2.41')).toBeTruthy()
     expect(screen.getAllByText('Unknown').length).toBeGreaterThanOrEqual(2)
-    expect(screen.getByText('Public status does not expose fleet counts or packet loss')).toBeTruthy()
+    expect(screen.queryByText(/fleet|packet loss/i)).toBeNull()
     expect(screen.queryByText(/500\/500|0% packet loss/i)).toBeNull()
     expect(screen.getByText('Unknown', { selector: 'dd' })).toBeTruthy()
   })

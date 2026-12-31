@@ -11,6 +11,7 @@ import { discordInviteUrl } from '../../lib/discord'
 import { HEADER_LINKS_ID, takeEarlyMenu } from '../../lib/earlyMenu'
 import { capturePublicCta } from '../../lib/productAnalytics'
 import { EMOTES_PATH } from '../../lib/emotesPageFlag'
+import { HELP_PATH } from '../../lib/externalLinks'
 import { SITE_FOOTER_ITEMS, SITE_NAV_ITEMS, type SiteNavItem } from '../../lib/siteNav'
 import { navLabel, useSiteChrome } from '../../lib/siteChrome'
 import { hubLinkState } from '../../lib/siteLocales'
@@ -43,8 +44,13 @@ export function siteNavCurrent(item: SiteNavItem, pathname: string, items: reado
     const emotes = items.some((other) => other.to === EMOTES_PATH) && (path === EMOTES_PATH || path.startsWith(`${EMOTES_PATH}/`))
     return path.startsWith('/analytics/') && !path.startsWith('/analytics/moments') && !emotes ? 'true' : undefined
   }
+  // Guides and Developers are part of Help, and light it where the list has no link of their own (the bar, not the phone Menu).
+  if (item.to === HELP_PATH && /^\/(?:guides|docs)(?:\/|$)/.test(path) && !items.some((other) => other.to === '/guides')) return 'true'
   return path.startsWith(`${item.to}/`) ? 'true' : undefined
 }
+
+/** Everything the phone Menu lists. */
+const MENU_ITEMS = [...SITE_NAV_ITEMS, ...SITE_FOOTER_ITEMS]
 
 /** The Hub link from a translated page tells the Hub which language page the visitor came from (board 6 Dec ★H1). */
 function navLinkState(item: SiteNavItem, pathname: string) {
@@ -293,7 +299,7 @@ function SiteMenu({ discord, pathname }: { discord: string | null; pathname: str
                       key={item.to}
                       to={item.to}
                       state={navLinkState(item, pathname)}
-                      aria-current={siteNavCurrent(item, pathname)}
+                      aria-current={siteNavCurrent(item, pathname, MENU_ITEMS)}
                       onClick={() => {
                         onNavClick(item, pathname)
                         closeLink(item)

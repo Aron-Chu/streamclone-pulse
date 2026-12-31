@@ -19,9 +19,9 @@
  * at low priority, once the page is idle, and its frame loop stops while it is
  * off screen or the tab is hidden instead of ticking on.
  *
- * An emote the hub flags as animated asks 7TV for its 2x still (_static), the
- * first frame the canvas would have drawn anyway, instead of the moving file;
- * if that still fails to load, it tries the moving file once.
+ * Every 7TV and BetterTTV emote is asked for as its still, the first frame the
+ * canvas would have drawn anyway, instead of the moving file; an emote with no
+ * still (it never moved), or one that fails to load, tries the plain file once.
  *
  * The Mix (round 4 hero board, Aron's pick 11-22) adds four things, each from
  * a person or the answer, never a timer:
@@ -36,19 +36,17 @@
  * search finds every emote by keyboard.
  */
 import { useEffect, useRef, useState, type RefObject } from 'react'
-import { sanitizeEmoteImageUrl } from '../../../../lib/emoteAssetUrl'
+import { sanitizeEmoteImageUrl, stillEmoteUrl } from '../../../../lib/emoteAssetUrl'
 import { hubBeltFpsCap } from '../../../../lib/hubBeltFps'
 import { weakDevice } from '../../../../lib/weakDevice'
 import type { HubActivityPoint } from '../../../../lib/publicHub'
 import {
-  CONVEYOR_SEP, conveyorCardWords, conveyorEmotes, conveyorPicKey, conveyorRng, emoteFlagKey, tilePicUrl,
+  CONVEYOR_SEP, conveyorCardWords, conveyorEmotes, conveyorPicKey, conveyorRng, tilePicUrl,
   type ConveyorEmote, type ConveyorShares, type ConveyorSpike,
 } from './hubV5EmoteMapModel'
 
 /** A conveyor picture, and the moving file to try once if its still fails. */
 type ConveyorPic = ConveyorEmote & { moving?: string }
-
-const NO_FLAGS: ReadonlySet<string> = new Set()
 
 const TILT = -0.12
 const SZ = 32
@@ -182,11 +180,9 @@ function bake(list: readonly ConveyorPic[]): { items: Sprite[]; total: number; r
   return S
 }
 
-export function HubV5Conveyor({ points, refs, animated = NO_FLAGS, spikes = NO_SPIKES, shares = null, onOpen }: {
+export function HubV5Conveyor({ points, refs, spikes = NO_SPIKES, shares = null, onOpen }: {
   points: readonly HubActivityPoint[]
   refs: HubV5ConveyorRefs
-  /** The hub's animated top emotes by emoteFlagKey (animatedFlags). */
-  animated?: ReadonlySet<string>
   /** Live emote spikes by picture (conveyorSpikes); none on a saved copy. */
   spikes?: ReadonlyMap<string, ConveyorSpike>
   /** The emote map's shares (conveyorShares), for the card. */
@@ -212,16 +208,17 @@ export function HubV5Conveyor({ points, refs, animated = NO_FLAGS, spikes = NO_S
   // made of the first poll that lists emotes, so later polls never re-bake it
   useEffect(() => {
     if (list.length) return
-    // the small still: Twitch's static picture; 7TV's 2x still (_static) for an emote the hub flags as animated,
-    // else its 2x (a still emote's _static is a 404, and the bucket emotes carry no animated flag of their own)
+    // the small still, asked for first: the belt draws one frame, and the moving files were 4 MB of a first visit.
+    // Bucket emotes carry no animated flag, and 7TV and BetterTTV keep no still of an emote that never moved (a small
+    // 404), so the plain file stands by for those (bake).
     const next = conveyorEmotes(points).flatMap((e): ConveyorPic[] => {
       const moving = sanitizeEmoteImageUrl(tilePicUrl(e.url, SZ, false, false, 1.5))
       if (!moving) return []
-      const still = e.name && animated.has(emoteFlagKey(e.provider, e.name)) ? sanitizeEmoteImageUrl(tilePicUrl(e.url, SZ, false, true, 1.5)) : null
-      return [still && still !== moving ? { ...e, url: still, moving } : { ...e, url: moving }]
+      const still = sanitizeEmoteImageUrl(stillEmoteUrl(moving))
+      return [still ? { ...e, url: still, moving } : { ...e, url: moving }]
     })
     if (next.length) setList(next)
-  }, [points, animated, list.length])
+  }, [points, list.length])
 
   // the layer runs from the top of the hero to the line under it
   useEffect(() => {

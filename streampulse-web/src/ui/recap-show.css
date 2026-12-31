@@ -138,6 +138,14 @@
   .recap-show__here + .btn { background: var(--accent); border-color: transparent; color: var(--accent-ink); }
 }
 @media (scripting: none) { .recap-show__here { display: none; } }
+/* No room for them beside the sentence: the emotes sit above it, small. */
+@media (max-width: 1023px) {
+  .recap-show__hero .recap-show__burst { top: 16px; bottom: auto; }
+  .recap-show__hero .recap-show__burst img:nth-child(1) { width: 92px; }
+  .recap-show__hero .recap-show__burst img:nth-child(2) { width: 56px; }
+  .recap-show__hero .recap-show__burst img:nth-child(3) { width: 40px; }
+  .recap-show__more ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 719px) {
   #root > .recap-show, #root > [data-reviewed-recap-mounted] > div > .recap-show { margin-inline: 16px; }
   .recap-show__hero { min-height: 560px; padding: 160px 0 16px; }
@@ -150,10 +158,6 @@
   .recap-show__lead .recap-show__face { width: 48px; height: 48px; font-size: 1rem; }
   .recap-show h1 { font-size: 1.625rem; }
   .recap-show .recap-show__headline { margin: 14px 0 6px; font-size: 2rem; }
-  .recap-show__hero .recap-show__burst { top: 16px; bottom: auto; }
-  .recap-show__hero .recap-show__burst img:nth-child(1) { width: 92px; }
-  .recap-show__hero .recap-show__burst img:nth-child(2) { width: 56px; }
-  .recap-show__hero .recap-show__burst img:nth-child(3) { width: 40px; }
   .recap-show__row { grid-template-columns: minmax(0, 1fr); margin-top: 12px; }
   .recap-show__card { min-height: 0; }
   .recap-show__card--still { min-height: 88px; }
@@ -161,7 +165,6 @@
   .recap-show__pin--wide { display: none; }
   .recap-show__used ol { gap: 20px 24px; }
   .recap-show__used img { width: calc(var(--scale) * 92px); max-height: 92px; }
-  .recap-show__more ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .recap-show__poster b { left: 10px; bottom: 7px; font-size: 1.0625rem; }
   .recap-show__who { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 0 8px; }
   .recap-show__who .recap-show__face { grid-row: span 2; }

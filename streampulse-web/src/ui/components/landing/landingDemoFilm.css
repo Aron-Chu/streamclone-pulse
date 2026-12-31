@@ -31,6 +31,6 @@
   cursor: pointer;
 }
 .sl-film__btn:hover { border-color: rgb(255 255 255 / 0.3); }
-.sl-film__btn:focus-visible { outline: 2px solid #c4b5fd; outline-offset: 2px; }
+.sl-film__btn:focus-visible { outline: 2px solid #5eead4; outline-offset: 2px; }
 @media (max-width: 647px) { .sl-film__video { border-radius: .625rem; } }
 @media (pointer: coarse) { .sl-film__btn { height: 44px; } }

@@ -1,0 +1,6 @@
+# How to report a security problem privately. Renew Expires before that day.
+Contact: https://github.com/Aron-Chu/streamclone-pulse/security/advisories/new
+Expires: 2027-11-30T00:00:00Z
+Preferred-Languages: en
+Canonical: https://streampulse.stream/.well-known/security.txt
+Policy: https://github.com/Aron-Chu/streamclone-pulse/blob/master/SECURITY.md

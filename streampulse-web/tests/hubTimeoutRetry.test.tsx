@@ -717,6 +717,13 @@ describe('HubDataHealthBanner retry', () => {
     expect(screen.queryByText(/HTTP 503|snapshot|more/)).toBeNull()
   })
 
+  it('says it tries again by itself while the server asked for a pause', () => {
+    render(<HubDataHealthBanner hubEndpointOk={false} activitySummary={activity} liveRosterCount={0} error="HTTP 429" retryPaused />)
+    expect(screen.getByText('Live data is unavailable right now.')).toBeTruthy()
+    expect(screen.getByText('This page tries again by itself soon.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+  })
+
   it('offers Try again on the stats-fallback row', () => {
     render(<HubDataHealthBanner loadSource="stats-fallback" hubEndpointOk={false} activitySummary={activity} liveRosterCount={0} onRetry={vi.fn()} />)
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy()
