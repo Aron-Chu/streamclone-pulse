@@ -43,6 +43,6 @@ describe('the Channels table on a narrow window', () => {
     const width = /const NO_GAME_COLUMN = '(\(max-width: \d+px\))'/.exec(read('src/ui/components/hub/v5/HubV5Channels.tsx'))?.[1]
     expect(width).toBe('(max-width: 859px)')
     const block = css.slice(css.indexOf(`@media ${width} {`))
-    expect(block.slice(0, block.indexOf('\n}'))).toMatch(/\.hv5-ch5 col\.k-gm,\s*\.hv5-ch5 \.c-gm \{ display: none; \}\s*\.hv5-ch5-g2 \{ display: block; \}/)
+    expect(block.slice(0, block.indexOf('\n}'))).toMatch(/\.hv5-ch5 col\.k-gm,\s*\.hv5-ch5 \.c-gm \{ display: none; \}\s*\.hv5-ch5-g2 \{ display: -webkit-box;/)
   })
 })

@@ -41,7 +41,6 @@ import { HubV5PlatformSwitch } from '../../ui/components/hub/v5/HubV5PlatformSwi
 import { useHubPlatform } from '../../ui/components/hub/v5/useHubPlatform'
 import { HubV5Channels } from '../../ui/components/hub/v5/HubV5Channels'
 import { HubV5EmoteMap } from '../../ui/components/hub/v5/HubV5EmoteMap'
-import { animatedFlagsFromKey, animatedFlagsKey } from '../../ui/components/hub/v5/hubV5EmoteMapModel'
 import { HubV5EmoteRow } from '../../ui/components/hub/v5/HubV5EmoteRow'
 import { HubV5EmoteStrip } from '../../ui/components/hub/v5/HubV5EmoteStrip'
 import { HubV5WireStage } from '../../ui/components/hub/v5/HubV5Wire'
@@ -446,9 +445,6 @@ export default function AnalyticsHubV5Page() {
   // What the search offers besides channels (3A): the games the filter can list and the emotes the map has.
   const searchGames = useMemo(() => hubSearchGames(games, gameArt), [games, gameArt])
   const searchEmotes = useMemo(() => hubSearchEmotes(chartActivity.points), [chartActivity.points])
-  // the hub's animated top emotes, one set while the flags stay the same: the conveyor asks 7TV for their stills
-  const animatedKey = useMemo(() => animatedFlagsKey(data.topEmotes), [data.topEmotes])
-  const animatedEmotes = useMemo(() => animatedFlagsFromKey(animatedKey), [animatedKey])
   // A picked emote is found on the map; ?emote= (from the front page's search) asks once, on open.
   const [emoteFind, setEmoteFind] = useState<{ name: string; n: number } | null>(() => {
     const name = searchParams.get('emote')
@@ -573,7 +569,7 @@ export default function AnalyticsHubV5Page() {
           <HubBackendSourceBanner />
 
           <div ref={pageRef} className="hub-v5 hub-d3" data-hub-v5-page="" data-far-waits={farWaits ? '' : undefined} data-counts-down={countsDown ? '' : undefined} data-hub-wire={wireOn ? '' : undefined}>
-            <Hero live={data.liveChannels} platformSwitch={platformSwitch} points={data.activity.points} animated={animatedEmotes} games={searchGames} emotes={searchEmotes} list={searchList} waiting={measurementsWaiting} spikes={conveyorSpikeMap} shares={conveyorShareMap} />
+            <Hero live={data.liveChannels} platformSwitch={platformSwitch} points={data.activity.points} games={searchGames} emotes={searchEmotes} list={searchList} waiting={measurementsWaiting} spikes={conveyorSpikeMap} shares={conveyorShareMap} />
             {/* Without scripts the cards never fill, so the prerendered page names the tracked channels for readers and
                 crawlers that do not run them. React renders a noscript's children only on the server. */}
             <noscript>
