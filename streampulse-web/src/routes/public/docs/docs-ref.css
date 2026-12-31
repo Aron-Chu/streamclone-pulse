@@ -1,0 +1,29 @@
+/* Reference pages: the help section's greys, with an address bar, tables of names and code. */
+.docs .ref-url, .docs .ref-code { max-width: none; margin: 14px 0 18px; border: 1px solid #242427; border-radius: 8px; background: #101012; }
+.docs .ref-url { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 4px 6px 4px 14px; }
+.docs .ref-url b { color: #ededef; font: 600 0.8125rem/1 var(--font-mono); }
+.docs .doc__main .ref-url code { flex: 1; min-width: 0; padding: 0; background: none; font-size: 0.875rem; }
+.docs .ref-copy, .docs .ref-code figcaption button { min-height: 36px; padding: 0 10px; border: 0; border-radius: 6px; background: none; color: #a0a0a8; font-family: inherit; font-size: 0.8125rem; font-weight: 500; line-height: 1; cursor: pointer; }
+.docs .ref-copy:hover, .docs .ref-code figcaption button:hover { color: #fff; background: #1c1c1f; }
+.docs .ref-code figcaption { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; padding: 4px 6px; border-bottom: 1px solid #242427; color: #a0a0a8; font-size: 0.8125rem; }
+.docs .ref-code figcaption > span:not([role]) { padding-left: 8px; }
+.docs .ref-code figcaption [role] button[aria-pressed='true'] { background: #242427; color: #fff; }
+.docs .ref-code pre { margin: 0; padding: 14px; overflow-x: auto; scrollbar-width: thin; scrollbar-color: #34343a transparent; background: none; border: 0; }
+.docs .ref-code pre:focus-visible { outline: 2px solid #ededef; outline-offset: -2px; border-radius: 0 0 8px 8px; }
+.docs .doc__main .ref-code pre code { display: block; padding: 0; background: none; color: #d6d6da; font-size: 0.8438rem; line-height: 1.65; white-space: pre; overflow-wrap: normal; }
+.docs .ref-table { width: 100%; margin: 6px 0 18px; border-collapse: collapse; font-size: 0.9375rem; line-height: 1.5; }
+.docs .ref-table :is(th, td) { padding: 10px 16px 10px 0; border-bottom: 1px solid #1d1d1f; color: #c9c9cf; font-weight: 400; text-align: left; vertical-align: top; }
+.docs .ref-table thead th { color: #8e8e96; font-size: 0.8125rem; font-weight: 600; }
+.docs .ref-table tbody th { width: 38%; } .docs .ref-table td:nth-child(2) { width: 84px; color: #8e8e96; white-space: nowrap; }
+.docs .doc__main .docs-note { margin-top: 20px; }
+.docs .doc__main .ref-table tbody th code { padding: 0; background: none; color: #fff; font-size: 0.8438rem; }
+.docs .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.docs .docs-rows em { margin-left: 8px; color: #8e8e96; font-size: 0.8125rem; font-style: normal; }
+.docs .docs-rows b { color: #c9c9cf; font-weight: 600; }
+@media (max-width: 600px) {
+  .docs .ref-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .docs .ref-table, .docs .ref-table tbody { display: block; }
+  .docs .ref-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; padding: 10px 0; border-bottom: 1px solid #1d1d1f; }
+  .docs .ref-table tbody :is(th, td) { width: auto !important; padding: 0; border: 0; }
+  .docs .ref-table td:last-child { grid-column: 1 / -1; }
+}

@@ -1,24 +1,18 @@
-.public-api-reference {
-  min-width: 0;
-  max-width: 100%;
-  overflow-wrap: anywhere;
-}
-.public-api-reference code { white-space: normal; }
 .pulse-account { min-width: 0; overflow-wrap: anywhere; }
 .pulse-account button { max-width: 100%; gap: 8px; white-space: normal; }
 .pulse-account li { padding-block: 12px; border-bottom: 1px solid #3f3f50; }
 
 :root {
   --bg-base: #09090b;
-  --bg-surface: #0e0e14;
-  --bg-elevated: #151520;
+  --bg-surface: #101012;
+  --bg-elevated: #151517;
   --bg-card: rgba(255, 255, 255, 0.028);
   --bg-card-hover: rgba(255, 255, 255, 0.05);
-  --violet-500: #8b5cf6;
-  --purple-600: #7c3aed;
-  --accent: #8b5cf6;
-  --accent-dim: rgba(139, 92, 246, 0.12);
-  --accent-border: rgba(139, 92, 246, 0.35);
+  /* The one link and button colour, with its text (one look, 29 Dec). */
+  --accent: #5eead4;
+  --accent-ink: #04211d;
+  --accent-dim: rgba(94, 234, 212, 0.12);
+  --accent-border: rgba(94, 234, 212, 0.35);
   --heat-low: #4c1d95;
   --heat-mid: #a855f7;
   --heat-peak: #f97316;
@@ -28,11 +22,11 @@
   --emerald-dim: rgba(52, 211, 153, 0.12);
   --amber-400: #fbbf24;
   --amber-dim: rgba(251, 191, 36, 0.12);
-  --text-primary: #f4f4f7;
-  --text-muted: #9494a6;
-  --border: rgba(255, 255, 255, 0.08);
+  --text-primary: #ededef;
+  --text-muted: #a1a1aa;
+  --border: #1d1d1f;
   --border-subtle: rgba(255, 255, 255, 0.04);
-  --radius-panel: 14px;
+  --radius-panel: 8px;
   --radius-button: 8px;
   --font: 'Geist Variable', 'Geist', 'Geist Fallback', 'Geist Fallback Roboto', Inter, ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -60,23 +54,23 @@ body {
 }
 
 a {
-  color: var(--violet-500);
+  color: var(--accent);
   text-decoration: none;
   transition: color 0.15s ease;
 }
 
 a:hover {
-  color: #a78bfa;
+  color: #99f6e4;
   text-decoration: none;
 }
 
 /* Links in running text: colour alone is not enough (WCAG 1.4.1). */
 .public-document :is(p:not(.public-document__back), li) a:not(.btn, .sc-btn),
 a.public-inline-link {
-  color: #a78bfa;
+  color: #5eead4;
   text-decoration: underline;
   text-decoration-thickness: 1px;
-  text-decoration-color: rgba(167, 139, 250, 0.55);
+  text-decoration-color: rgba(94, 234, 212, 0.55);
   text-underline-offset: 0.2em;
 }
 
@@ -100,9 +94,8 @@ select {
 
 .app-main {
   flex: 1;
-  width: min(1040px, 100%);
-  margin: 0 auto;
-  padding: 2.5rem 1.5rem 4rem;
+  width: 100%;
+  padding: 32px 24px 72px;
 }
 
 /* The Chrome mark on Add to Chrome buttons (top bars, hub hero). */
@@ -128,8 +121,7 @@ select {
   background: var(--bg-surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-panel);
-  padding: 2rem;
-  box-shadow: 0 4px 24px -2px rgba(0, 0, 0, 0.4);
+  padding: 24px;
 }
 
 .panel--elevated {
@@ -143,7 +135,14 @@ select {
 }
 
 .public-document {
-  line-height: 1.65;
+  line-height: 1.6;
+}
+
+/* A page is not a card: its words sit on the page. (A "usual times" draft keeps its card for now.) */
+.panel.public-document:not([data-usual]) {
+  padding: 0;
+  border: 0;
+  background: none;
 }
 
 [data-testid="supporter-offer"] a {
@@ -171,20 +170,20 @@ select {
 .public-document h1,
 h1.public-title {
   margin-top: 0;
-  font-size: clamp(1.875rem, 1.45rem + 1.2vw, 2.25rem);
-  font-weight: 800;
+  font-size: 2rem;
+  font-weight: 700;
   line-height: 1.15;
-  letter-spacing: -0.03em;
-  color: #fff;
+  letter-spacing: -0.022em;
+  color: #ededef;
 }
 
 .public-document h2 {
   margin: 2.25rem 0 0.75rem;
   font-size: 1.25rem;
-  font-weight: 700;
-  line-height: 1.25;
-  letter-spacing: -0.02em;
-  color: #f4f4f7;
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -0.012em;
+  color: #ededef;
 }
 
 :is(.public-document, .public-title) :is(h1, h2, h3),
@@ -210,8 +209,8 @@ h1.public-title {
 
 .public-document p,
 .public-document li {
-  max-width: 34em;
-  color: #d1d1db;
+  max-width: 68ch;
+  color: #b4b4bb;
   font-size: 0.95rem;
 }
 
@@ -225,7 +224,7 @@ h1.public-title {
   font-weight: 600;
 }
 
-/* Reviewed recap pages (scripts/recap-pilot.mjs): the breadcrumb sits where the
+/* "Usual times" pages (scripts/usual-page.mjs), drafts only. A recap has its own sheet, recap-show.css. The breadcrumb sits where the
    "StreamPulse" link was, in the policy pages' back-link grey, and takes the same
    one 1.65rem line, so the heading does not move. A long
    title ends in an ellipsis rather than wrapping. Its links keep a 24px tap
@@ -239,51 +238,36 @@ h1.public-title {
   white-space: nowrap;
 }
 
-.channel-stats-metrics {
-  display: grid;
-  max-width: 48rem;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
-  gap: 0.85rem 1.25rem;
-  margin: 0.9rem 0 1rem;
-  padding: 0.85rem 0;
-  border-top: 1px solid rgb(255 255 255 / 0.08);
-  border-bottom: 1px solid rgb(255 255 255 / 0.08);
-}
-
-.channel-stats-metrics dt { font-size: 0.78rem; color: #a1a1aa; }
-.channel-stats-metrics dd { margin: 0.15rem 0 0; font-size: clamp(1.3rem, 3.8vw, 1.65rem); font-weight: 650; color: #f4f4f7; font-variant-numeric: tabular-nums; line-height: 1.15; }
-.channel-stats-metrics dd.recap-metric-sub { margin-top: 0.2rem; font-size: 0.75rem; font-weight: 450; color: #a1a1aa; }
-
-[data-recap-summary] {
+[data-usual] {
   max-width: 52rem;
   margin-inline: auto;
 }
 
-/* Until the hub loads, a reviewed recap's summary (the prerendered copy, then the boot copy) keeps the side gutter
+/* Until the hub loads, the page's summary (the prerendered copy, then the boot copy) keeps the side gutter
    of the hub frame it moves into (figma-analytics.css --fa-gutter: 24px, 16px under 720px). The copies then paint
    at the same size, so the browser does not report the hub copy as a new, larger paint (a later LCP). */
-#root > [data-recap-summary],
-#root > [data-reviewed-recap-mounted] > div > [data-recap-summary] {
+#root > [data-usual],
+#root > [data-reviewed-recap-mounted] > div > [data-usual] {
   margin-inline: max(24px, calc((100% - 52rem) / 2));
 }
 
 @media (max-width: 719px) {
-  #root > [data-recap-summary],
-  #root > [data-reviewed-recap-mounted] > div > [data-recap-summary] {
+  #root > [data-usual],
+  #root > [data-reviewed-recap-mounted] > div > [data-usual] {
     margin-inline: 16px;
   }
 }
 
-[data-recap-summary] a:not(.btn):not(.recap-breadcrumb a):not(.recap-chart__jump):not(.recap-replay-btn) {
-  color: #c4b5fd;
+[data-usual] a:not(.btn):not(.recap-breadcrumb a):not(.recap-replay-btn) {
+  color: #5eead4;
 }
 
-[data-recap-summary] a:not(.btn):not(.recap-breadcrumb a):not(.recap-chart__jump):not(.recap-replay-btn):hover {
-  color: #ddd6fe;
+[data-usual] a:not(.btn):not(.recap-breadcrumb a):not(.recap-replay-btn):hover {
+  color: #99f6e4;
 }
 
-[data-recap-summary] a:focus-visible,
-[data-recap-summary] summary:focus-visible {
+[data-usual] a:focus-visible,
+[data-usual] summary:focus-visible {
   outline: 2px solid #22d3ee;
   outline-offset: 2px;
   border-radius: 0.25rem;
@@ -332,140 +316,7 @@ h1.public-title {
   font-size: 0;
 }
 
-.recap-meta {
-  margin: 0.55rem 0 0;
-}
-
-.recap-meta p {
-  margin: 0;
-  max-width: none;
-  font-size: 0.84rem;
-  color: #a1a1aa;
-}
-
-.recap-meta__links {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.45rem 0.75rem;
-  margin-top: 0.4rem;
-  font-size: 0.85rem;
-}
-
 /* The channel link sits alone on its line, so it gets the 24px tap height (WCAG 2.5.8) itself. */
-.recap-meta__links > a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 24px;
-}
-
-.recap-meta__pill {
-  display: inline-block;
-  padding: 0.14rem 0.55rem;
-  border-radius: 999px;
-  background: rgb(255 255 255 / 0.06);
-  border: 1px solid rgb(255 255 255 / 0.11);
-  color: #d1d1db;
-  font-size: 0.76rem;
-  max-width: 100%;
-  overflow-wrap: anywhere;
-}
-
-.recap-meta__more {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.35rem;
-  font-size: 0.76rem;
-  color: #a1a1aa;
-}
-
-.recap-meta__more summary {
-  cursor: pointer;
-  color: #c4b5fd;
-  padding: 0.14rem 0.5rem;
-  border-radius: 999px;
-  border: 1px solid rgb(167 139 250 / 0.3);
-  list-style: none;
-}
-
-.recap-meta__more summary::-webkit-details-marker {
-  display: none;
-}
-
-.recap-meta__more-list {
-  color: #d1d1db;
-}
-
-.recap-spotlight {
-  margin: 1rem 0;
-  padding: 0.9rem 1rem;
-  border-radius: 0.65rem;
-  border: 1px solid rgb(251 113 133 / 0.28);
-  background: linear-gradient(135deg, rgb(251 113 133 / 0.08), rgb(167 139 250 / 0.06));
-  max-width: 48rem;
-}
-
-.recap-spotlight__eyebrow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.recap-spotlight__title {
-  font-size: 0.92rem;
-  font-weight: 650;
-  color: #f4f4f7;
-}
-
-.recap-spotlight__clock {
-  flex-basis: 100%;
-  font-size: 0.84rem;
-  color: #d4d4dc;
-  font-variant-numeric: tabular-nums;
-}
-
-.recap-actions.recap-actions--primary {
-  margin-top: 0.6rem;
-}
-
-.recap-spotlight__stats {
-  margin: 0.6rem 0 0 !important;
-  font-size: 0.88rem;
-  color: #e4e4e9;
-  max-width: none !important;
-  overflow-wrap: anywhere;
-}
-
-.recap-spotlight__emotes {
-  margin: 0.2rem 0 0 !important;
-  font-size: 0.82rem !important;
-  color: #a1a1aa !important;
-  max-width: none !important;
-  overflow-wrap: anywhere;
-}
-
-.recap-spotlight__note {
-  margin: 0.55rem 0 0 !important;
-  font-size: 0.78rem !important;
-  color: #a1a1aa !important;
-  max-width: none !important;
-}
-
-.recap-lead {
-  margin: 0.9rem 0 1.25rem;
-  padding: 0.75rem 0.95rem;
-  border: 1px solid rgb(167 139 250 / 0.28);
-  background: rgb(167 139 250 / 0.06);
-  border-radius: 0.5rem;
-  max-width: 48rem;
-}
-
-.recap-lead p {
-  margin: 0;
-  max-width: 44rem;
-}
 
 .recap-actions {
   display: flex;
@@ -489,258 +340,11 @@ h1.public-title {
   text-wrap: pretty;
 }
 
-.recap-activity {
-  margin: 1.5rem 0;
-  max-width: 48rem;
-}
-
-.recap-chart {
-  margin-top: 0.75rem;
-  padding: 0.85rem 0.85rem 0.7rem;
-  border-radius: 0.65rem;
-  background: rgb(255 255 255 / 0.025);
-  border: 1px solid rgb(255 255 255 / 0.09);
-}
-
-.recap-chart__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem 0.9rem;
-  font-size: 0.78rem;
-  color: #d1d1db;
-  margin-bottom: 0.45rem;
-}
-
-.recap-chart__legend {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-}
-
-.recap-chart__swatch {
-  width: 10px;
-  height: 10px;
-  border-radius: 2px;
-  display: inline-block;
-}
-
-.recap-chart__swatch--cyan {
-  background: hsl(189 94% 55% / 0.85);
-}
-
-.recap-chart__swatch--violet {
-  background: hsl(258 90% 70% / 0.95);
-}
-
-.recap-chart__scale {
-  margin-left: auto;
-  color: #a1a1aa;
-  font-size: 0.76rem;
-}
-
-.recap-chart__plot {
-  position: relative;
-}
-
 /* Numbered pins: each stem stands on its reaction's measured minute. Labels that would touch sit on
    a higher level (worked out at build time for the narrowest chart); a label near an edge slides
    inward, its stem never moves. */
-.recap-chart__pins {
-  --pin-step: 20px;
-  --rows: var(--levels, 1);
-  position: relative;
-  z-index: 1;
-  height: calc(var(--rows) * var(--pin-step) + 2px);
-}
-
-.recap-chart__pin {
-  --lv: var(--level, 0);
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
-.recap-chart__pin::before {
-  content: "";
-  position: absolute;
-  left: var(--x);
-  bottom: -10px;
-  width: 1px;
-  height: calc(var(--lv) * var(--pin-step) + 12px);
-  background: hsl(347 89% 65% / 0.75);
-}
-
-.recap-chart__pin-label {
-  position: absolute;
-  left: clamp(14px, var(--x), calc(100% - 14px));
-  bottom: calc(var(--lv) * var(--pin-step) + 2px);
-  transform: translateX(-50%);
-  display: inline-grid;
-  place-items: center;
-  width: 28px;
-  height: 18px;
-  border-radius: 999px;
-  background: hsl(347 89% 65%);
-  color: #09090b;
-  font-size: 0.7rem;
-  font-weight: 750;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-
-@media (min-width: 720px) {
-  .recap-chart__pins {
-    --rows: var(--levels-wide, 1);
-  }
-  .recap-chart__pin {
-    --lv: var(--level-wide, 0);
-  }
-}
-
-.recap-chart__jumps {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin: 0.65rem 0 0;
-  padding: 0;
-  list-style: none;
-}
 
 /* Inside a list item, so it must outrank the shared in-text link rule (.public-document li a). */
-[data-recap-summary] .recap-chart .recap-chart__jumps a.recap-chart__jump {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  min-height: 36px;
-  padding: 0.2rem 0.75rem 0.2rem 0.3rem;
-  border-radius: 999px;
-  border: 1px solid rgb(251 113 133 / 0.32);
-  background: rgb(251 113 133 / 0.08);
-  color: #fde7ec;
-  font-size: 0.8rem;
-  font-weight: 600;
-  text-decoration: none;
-}
-
-[data-recap-summary] .recap-chart .recap-chart__jumps a.recap-chart__jump:hover {
-  background: rgb(251 113 133 / 0.18);
-  color: #ffffff;
-}
-
-.recap-chart__jump-rank {
-  display: inline-grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 999px;
-  background: hsl(347 89% 65%);
-  color: #09090b;
-  font-size: 0.75rem;
-  font-weight: 750;
-}
-
-.recap-activity__svg {
-  display: block;
-  width: 100%;
-  height: 136px;
-}
-
-.recap-chart__axis {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 0.5rem;
-  margin-top: 0.45rem;
-  font-size: 0.75rem;
-  color: #d1d1db;
-}
-
-.recap-chart__axis > span {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.25;
-}
-
-.recap-chart__axis > span:nth-child(2) {
-  text-align: center;
-}
-
-.recap-chart__axis > span:last-child {
-  text-align: right;
-}
-
-.recap-chart__axis strong {
-  font-weight: 600;
-  color: #e4e4e9;
-}
-
-.recap-chart__axis em {
-  font-style: normal;
-  color: #a1a1aa;
-  font-size: 0.72rem;
-}
-
-.recap-chart__data {
-  margin-top: 0.65rem;
-  border: 1px solid rgb(255 255 255 / 0.08);
-  border-radius: 0.5rem;
-  padding: 0.45rem 0.75rem;
-  background: rgb(255 255 255 / 0.015);
-}
-
-.recap-chart__data summary {
-  cursor: pointer;
-  font-size: 0.82rem;
-  font-weight: 550;
-  color: #c4b5fd;
-  min-height: 36px;
-  display: flex;
-  align-items: center;
-}
-
-.recap-chart__table-wrap {
-  margin-top: 0.5rem;
-}
-
-.recap-chart__table {
-  width: 100%;
-  table-layout: fixed;
-  border-collapse: collapse;
-  font-size: 0.78rem;
-  color: #d1d1db;
-}
-
-.recap-chart__table th,
-.recap-chart__table td {
-  padding: 0.35rem 0.4rem;
-  text-align: left;
-  vertical-align: top;
-  border-bottom: 1px solid rgb(255 255 255 / 0.06);
-}
-
-.recap-chart__table th:first-child {
-  width: 42%;
-}
-
-.recap-chart__table th:nth-child(2) {
-  width: 31%;
-}
-
-.recap-chart__table th {
-  color: #a1a1aa;
-  font-weight: 600;
-}
-
-.recap-chart__cell-main,
-.recap-chart__cell-sub {
-  display: block;
-}
-
-.recap-chart__cell-sub {
-  color: #a1a1aa;
-  font-size: 0.72rem;
-}
 
 .recap-moments {
   list-style: none;
@@ -762,21 +366,6 @@ h1.public-title {
 
 .recap-moments li.recap-moment:first-child {
   border-top: 1px solid rgb(255 255 255 / 0.08);
-}
-
-.recap-moment__rank {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 1.85rem;
-  height: 1.5rem;
-  border-radius: 0.35rem;
-  background: rgb(251 113 133 / 0.16);
-  color: #fda4af;
-  font-size: 0.78rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
 }
 
 .recap-moment__body {
@@ -803,9 +392,9 @@ h1.public-title {
   margin-top: 0.55rem;
   padding: 0.5rem 0.9rem;
   border-radius: 0.45rem;
-  border: 1px solid rgb(196 181 253 / 0.35);
-  background: rgb(167 139 250 / 0.12);
-  color: #ede9fe;
+  border: 1px solid rgb(94 234 212 / 0.35);
+  background: rgb(94 234 212 / 0.12);
+  color: #ccfbf1;
   font-size: 0.86rem;
   font-weight: 600;
   text-decoration: none;
@@ -813,16 +402,8 @@ h1.public-title {
 }
 
 .recap-replay-btn:hover {
-  background: rgb(167 139 250 / 0.22);
+  background: rgb(94 234 212 / 0.22);
   color: #ffffff;
-}
-
-.recap-moment__emotes {
-  display: block;
-  margin-top: 0.25rem;
-  font-size: 0.84rem;
-  color: #a1a1aa;
-  overflow-wrap: anywhere;
 }
 
 .recap-emotes {
@@ -872,10 +453,6 @@ h1.public-title {
   font-size: 0.88rem;
 }
 
-.recap-emote__share {
-  color: #a1a1aa;
-}
-
 .recap-emote__bar {
   margin-top: 0.35rem;
   height: 6px;
@@ -894,7 +471,7 @@ h1.public-title {
 .recap-emote__code img { width: auto; min-width: 28px; object-fit: contain; }
 
 /* The streamer page that says what is usual (scripts/usual-page.mjs). Cyan is a stream or a rate, violet the
-   usual one, as in the recap chart. The four lanes of a day are its last four streams, oldest on top. */
+   usual one. The four lanes of a day are its last four streams, oldest on top. */
 .usual-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .public-document .usual-answer { max-width: none; text-wrap: balance; margin: 1.1rem 0 0; font-size: clamp(1.15rem, 1rem + 0.7vw, 1.4rem); line-height: 1.4; color: #e4e4e9; }
 .usual-answer strong { color: #fff; font-weight: 700; }
@@ -912,7 +489,7 @@ h1.public-title {
 .usual-key--bar { background: #22d3ee; }
 .usual-key--off { background: #8b8b96; }
 .usual-key--cut { width: 22px; background: linear-gradient(90deg, #22d3ee, transparent); }
-.usual-key--band { height: 14px; background: rgb(167 139 250 / 0.3); }
+.usual-key--band { height: 14px; background: rgb(94 234 212 / 0.3); }
 .usual-week { --day: 2.75rem; --count: 6.5rem; margin: 0.75rem 0; }
 .usual-week__axis { padding: 0 var(--count) 0 var(--day); }
 .usual-week__ticks { position: relative; display: block; height: 1.25rem; font-size: 0.75rem; line-height: 1rem; color: #a1a1aa; font-variant-numeric: tabular-nums; }
@@ -921,7 +498,7 @@ h1.public-title {
 .public-document .usual-week__row { position: relative; display: grid; grid-template-columns: var(--day) minmax(0, 1fr) var(--count); align-items: center; max-width: none; margin: 0; border-top: 1px solid rgb(255 255 255 / 0.08); font-size: 0.875rem; line-height: 1.25rem; }
 .usual-week__day { font-weight: 600; color: #f4f4f7; }
 .usual-week__track { position: relative; height: 2.5rem; overflow: hidden; background: repeating-linear-gradient(90deg, rgb(255 255 255 / 0.1) 0 1px, transparent 1px 25%); }
-.usual-week__band { position: absolute; inset-block: 0; background: rgb(167 139 250 / 0.2); }
+.usual-week__band { position: absolute; inset-block: 0; background: rgb(94 234 212 / 0.2); }
 .usual-week__bar { position: absolute; top: calc(6px + var(--lane) * 8px); height: 4px; border-radius: 2px; background: #22d3ee; }
 .usual-week__bar--off { background: #8b8b96; }
 .usual-week__bar--cut { border-radius: 2px 0 0 2px; mask-image: linear-gradient(90deg, #000 35%, transparent); }
@@ -1016,22 +593,6 @@ h1.public-title {
   border-bottom: none;
 }
 
-.recap-table tr.recap-recent__featured {
-  background: rgb(167 139 250 / 0.07);
-}
-
-.recap-recent__badge {
-  display: inline-block;
-  margin-left: 0.4rem;
-  padding: 0.08rem 0.42rem;
-  border-radius: 999px;
-  background: rgb(167 139 250 / 0.2);
-  color: #ddd6fe;
-  font-size: 0.7rem;
-  font-weight: 650;
-  vertical-align: middle;
-}
-
 .recap-recent__link {
   display: inline-flex;
   align-items: center;
@@ -1039,33 +600,12 @@ h1.public-title {
   min-height: 36px;
 }
 
-.recap-crosslink {
-  margin: 1.25rem 0;
-  padding: 0.7rem 0.9rem;
-  border-radius: 0.5rem;
-  border: 1px solid rgb(167 139 250 / 0.28);
-  background: rgb(167 139 250 / 0.06);
-  max-width: 48rem !important;
-}
-
-[data-recap-summary] ul:not(.recap-emotes) li a {
+[data-usual] ul:not(.recap-emotes) li a {
   display: inline-block;
   padding-block: 0.35rem;
 }
 
-.recap-footer-links {
-  margin-top: 1.75rem;
-  padding-top: 1rem;
-  border-top: 1px solid rgb(255 255 255 / 0.08);
-  max-width: 48rem !important;
-  line-height: 2;
-}
-
 @media (max-width: 639px) {
-  .channel-stats-metrics {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.75rem 0.9rem;
-  }
   .recap-hero {
     align-items: flex-start;
   }
@@ -1074,10 +614,6 @@ h1.public-title {
     align-items: stretch;
   }
   .recap-replay-btn {
-    width: 100%;
-  }
-  .recap-chart__scale {
-    margin-left: 0;
     width: 100%;
   }
   .recap-table-wrap {
@@ -1110,10 +646,6 @@ h1.public-title {
     border-radius: 0.55rem;
     background: rgb(255 255 255 / 0.02);
   }
-  .recap-table tr.recap-recent__featured {
-    border-color: rgb(167 139 250 / 0.35);
-    background: rgb(167 139 250 / 0.08);
-  }
   .recap-table tr:last-child {
     margin-bottom: 0;
   }
@@ -1139,9 +671,6 @@ h1.public-title {
     min-height: 44px;
     width: 100%;
   }
-  .recap-chart__table {
-    font-size: 0.74rem;
-  }
   /* A stream is two lines here, not a card: the date and its length, then the start and the messages. */
   [data-usual] .recap-table tr { display: grid; grid-template-columns: 1fr auto; gap: 0 1rem; margin: 0; padding: 0.5rem 0; border: 0; border-top: 1px solid rgb(255 255 255 / 0.08); border-radius: 0; background: none; }
   [data-usual] .recap-table td { width: auto; margin: 0; padding: 0; border: 0; font-size: 0.85rem; }
@@ -1150,14 +679,10 @@ h1.public-title {
   [data-usual] .recap-table td:nth-child(3) { grid-area: 1 / 2; align-self: center; text-align: right !important; }
   [data-usual] .recap-table td:nth-child(4) { grid-area: 2 / 2; text-align: right !important; }
   [data-usual] .recap-table td:not(:first-child)::before { content: attr(data-label) " "; }
-  .recap-chart__table th,
-  .recap-chart__table td {
-    padding: 0.3rem 0.25rem;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-recap-summary] * {
+  [data-usual] * {
     scroll-behavior: auto !important;
     transition: none !important;
   }
@@ -1165,10 +690,8 @@ h1.public-title {
 
 /* The separators and the current crumb share the links' grey; `nav.` outranks `.muted`, which comes later.
    The size is set here too (the analytics stylesheet's `.muted` also gives 0.75rem), so the one line
-   stays 1.65rem tall whichever stylesheet loads last. An archived recap's "Archived snapshot" line under
-   the heading takes the same grey and size, for the same reason. */
-nav.recap-breadcrumb,
-p.recap-archived {
+   stays 1.65rem tall whichever stylesheet loads last. */
+nav.recap-breadcrumb {
   color: #a1a1aa;
   font-size: 0.75rem;
 }
@@ -1210,7 +733,7 @@ p.recap-archived {
 }
 
 .public-toc a {
-  color: #c4b5fd;
+  color: #5eead4;
   text-decoration: none;
 }
 
@@ -1259,25 +782,25 @@ p.recap-archived {
 }
 
 .btn-primary {
-  background: #7c3aed;
-  color: #fff;
-  box-shadow: 0 2px 10px rgba(124, 58, 237, 0.25);
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: #6d28d9;
-  box-shadow: 0 4px 16px rgba(109, 40, 217, 0.4);
+  background: #99f6e4;
+  color: var(--accent-ink);
 }
 
 .btn-secondary {
-  background: rgba(255, 255, 255, 0.04);
-  border-color: var(--border);
+  background: #151517;
+  border-color: #272728;
   color: var(--text-primary);
 }
 
 .btn-secondary:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(255, 255, 255, 0.18);
+  background: #1d1d1f;
+  border-color: #34343a;
+  color: var(--text-primary);
 }
 
 /* Alerts */
@@ -1325,6 +848,12 @@ p.recap-archived {
   border-radius: 50%;
   animation: analytics-route-fallback-spin 0.8s linear infinite;
 }
+
+/* A followed link shows the tap was taken until its page is on screen (src/lib/pageLinks.ts). */
+[data-opening] { opacity: .6; cursor: progress; }
+
+/* The page that replaces the outline under the header is at least a screen tall, so the outline is too. */
+.app-shell[data-analytics-route-skeleton] > .app-main { display: flex; flex-direction: column; gap: 1rem; }
 
 .analytics-route-fallback__skeleton {
   width: min(100%, 72rem);
@@ -1422,20 +951,15 @@ p.recap-archived {
 /* Footer Styling */
 .app-footer {
   border-top: 1px solid var(--border);
-  padding: 2.5rem 1.5rem;
-  background: rgba(9, 9, 11, 0.95);
-  font-size: 0.85rem;
+  padding: 40px 24px 48px;
+  font-size: 0.875rem;
   color: var(--text-muted);
 }
 
 .app-footer__inner {
-  max-width: 1040px;
-  margin: 0 auto;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1.5rem;
+  display: grid;
+  grid-template-columns: minmax(220px, 1.6fr) minmax(0, 4fr);
+  gap: 32px;
 }
 
 /* The brand row, with the language button under it (board 6 Dec ★A). */
@@ -1462,6 +986,7 @@ p.recap-archived {
 }
 
 .app-footer__name {
+  white-space: nowrap;
   font-weight: 700;
   color: #d4d4d8;
 }
@@ -1478,25 +1003,56 @@ p.recap-archived {
 
 .app-footer__nav {
   display: grid;
-  gap: 0.7rem;
-  justify-items: start;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 32px;
+  min-width: 0;
+}
+
+.app-footer__title {
+  margin: 0 0 6px;
+  color: #a1a1aa;
+  font-size: 0.8125rem;
+  font-weight: 600;
 }
 
 .app-footer__links {
   display: flex;
-  gap: 1.25rem;
-  flex-wrap: wrap;
+  flex-direction: column;
   /* Top-aligned, so an open Analytics preferences panel moves no other link. */
   align-items: flex-start;
 }
 
 .app-footer__links a {
-  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  color: #d4d4d8;
   transition: color 0.15s ease;
 }
 
 .app-footer__links a:hover {
   color: #fff;
+}
+
+/* The last column is narrow and near the page's end, so the choice opens over the footer. */
+.app-footer .analytics-preferences { position: relative; font-size: inherit; }
+.app-footer .analytics-preferences__body {
+  position: absolute;
+  z-index: 2;
+  right: 0;
+  bottom: 100%;
+  width: min(32rem, calc(100vw - 32px));
+  margin: 0 0 6px;
+  border-color: #34343a;
+  border-radius: 8px;
+  background: #151517;
+}
+
+@media (max-width: 1000px) {
+  .app-footer__inner { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 720px) {
+  .app-footer__nav { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 16px; }
 }
 
 @media (max-width: 560px) {
@@ -1528,7 +1084,7 @@ p.recap-archived {
 .app-shell code { overflow-wrap: anywhere; }
 .app-shell input, .app-shell textarea, .app-shell select { max-width: 100%; }
 .app-shell :is(a, button, input, textarea, select, summary):focus-visible {
-  outline: 2px solid #c4b5fd;
+  outline: 2px solid #5eead4;
   outline-offset: 3px;
 }
 /* .sc-btn draws its own focus ring (primitives.css, outline: none); the rule above outranks that,
@@ -1541,8 +1097,9 @@ p.recap-archived {
 .moment-handoff-actions :is(small, [role="status"]) { flex-basis: 100%; overflow-wrap: anywhere; color: #b5adbf; }
 
 @media (max-width: 560px) {
-  .app-main { padding: 1.5rem .75rem 3rem; }
-  .app-shell .panel { padding: 1.1rem; }
+  .app-main { padding: 20px 16px 48px; }
+  .app-shell .panel:not(.public-document), .app-shell [data-usual].panel { padding: 1.1rem; }
+  .public-document h1, h1.public-title { font-size: 1.625rem; }
   .app-footer { padding-inline: 1rem; }
   .app-footer__lead { flex-wrap: wrap; }
 }
@@ -1568,12 +1125,10 @@ p.recap-archived {
   .sp-landing .sl-try__chip, .site-menu :is(a,button) { min-block-size: 44px; }
 }
 
-.app-footer__calm { font: inherit; min-height: 44px; padding: 0 4px; color: inherit; background: transparent; border: 0; cursor: pointer; }
-/* Stacked in the phone column, the button's text lines up with the links above and below it. */
-@media (max-width: 560px) { .app-footer__calm { padding-inline: 0; } }
-/* Match the preferences summary on single-line desktop rows. On touch, centre all 44px targets. */
+.app-footer__calm { font: inherit; min-height: 44px; padding: 0; color: inherit; background: transparent; border: 0; cursor: pointer; }
+/* Match the links' 30px rows with a mouse. On touch, every target is 44px. */
 @media (min-width: 561px) and (pointer: fine) {
-  .app-footer__calm { margin-block: calc((1lh - 44px) / 2); }
+  .app-footer__calm, .app-footer__links .analytics-preferences > summary { min-height: 30px; margin-block: 0; }
 }
 @media (max-width: 560px), (pointer: coarse) {
   .app-footer__links a { display: inline-flex; align-items: center; }

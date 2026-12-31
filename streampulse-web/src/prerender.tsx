@@ -1,5 +1,13 @@
 import FindTwitchMomentsGuide from './routes/public/FindTwitchMomentsGuide'
 import TwitchVodTimestampsGuide from './routes/public/TwitchVodTimestampsGuide'
+import GuidesIndex from './routes/public/guides/GuidesIndex'
+import SaveTwitchStreamsGuide from './routes/public/guides/SaveTwitchStreamsGuide'
+import WatchOldTwitchStreamsGuide from './routes/public/guides/WatchOldTwitchStreamsGuide'
+import RewindTwitchStreamGuide from './routes/public/guides/RewindTwitchStreamGuide'
+import TwitchChatHistoryGuide from './routes/public/guides/TwitchChatHistoryGuide'
+import DocsHome from './routes/public/docs/DocsHome'
+import ApiReference from './routes/public/docs/ApiReference'
+import Connector from './routes/public/docs/Connector'
 import { Suspense } from 'react'
 import Recaps from './routes/public/Recaps'
 export { GROWTH_PAGES } from './lib/growthPages'
@@ -45,15 +53,26 @@ function localizedPage(path: string) {
     : null
 }
 
+/** The loading shells, and the address each is drawn for: "-" is no channel, so that one names no page and lights Hub. */
+const waitsAt: Record<string, string> = { '/analytics-fallback': '/analytics/-', '/analytics-moments-fallback': '/analytics/moments' }
+
 /** Render the actual public components, without a network request or private state. */
 export function prerenderPublicPage(path: string): string {
   // The builder's old address shows the guide it moved into; the old help pages show Help. Both point search to the new page.
   const data = DATA_PAGES.find((candidate) => candidate.path === path)
   const page = data ? <DataPage page={data} /> : localizedPage(path) ?? (path === '/guides/twitch-vod-timestamps' || path === '/tools/twitch-vod-timestamp-link' ? <TwitchVodTimestampsGuide />
     : path === '/guides/find-twitch-moments' ? <FindTwitchMomentsGuide />
-    : path === '/recaps' ? <Suspense fallback={null}><Recaps /></Suspense>
+    : path === '/guides' ? <GuidesIndex />
+    : path === '/guides/save-twitch-streams' ? <SaveTwitchStreamsGuide />
+    : path === '/guides/watch-old-twitch-streams' ? <WatchOldTwitchStreamsGuide />
+    : path === '/guides/rewind-twitch-stream' ? <RewindTwitchStreamGuide />
+    : path === '/guides/twitch-chat-history' ? <TwitchChatHistoryGuide />
+    : path === '/recaps' ? <Recaps />
     : path === '/' ? <Landing />
-    : ['/help', '/docs', '/support', '/feedback'].includes(path) || path.startsWith('/docs/') ? <Help />
+    : path === '/docs' ? <DocsHome />
+    : path === '/docs/api' ? <ApiReference />
+    : path === '/docs/connector' ? <Connector />
+    : ['/help', '/support', '/feedback'].includes(path) || path.startsWith('/docs/') ? <Help />
     : path === '/privacy' ? <Privacy />
     : path === '/terms' ? <Terms />
     : path === '/refunds' ? <Refunds />
@@ -69,13 +88,15 @@ export function prerenderPublicPage(path: string): string {
     // The Emotes page the same way; scripts/prerender.mjs asks for it only in a build with the page (VITE_PUBLIC_EMOTES_PAGE).
     : path === '/analytics/emotes' ? <QueryClientProvider client={new QueryClient()}><AnalyticsEmotesPage /></QueryClientProvider>
     // Stream, channel and recap documents keep the loading shell: their pages load after the first render.
-    : path === '/analytics-fallback'
+    : waitsAt[path]
       ? <><AnalyticsRouteFallback /><noscript><style>{'[data-analytics-route-skeleton]{display:none}'}</style><PublicLayout><article className="panel public-document"><h1>StreamPulse Analytics</h1>
         <p>Explore aggregate Twitch activity, timestamped moments, emotes, and tracked channels.</p>
         <p>Live measurements load when JavaScript is available. Coverage and freshness are shown with the data.</p>
         <a href="/help#hub">Read how the Hub works</a></article></PublicLayout></noscript></>
       : <NotFound />)
-  if (path !== '/analytics' && path !== '/analytics/emotes') return renderToString(<StaticRouter location={path}>{page}</StaticRouter>)
+  // In the boundary the routes draw every page in (src/routes/index.tsx), so main.tsx can hydrate the markup.
+  const routed = <StaticRouter location={waitsAt[path] ?? path}><Suspense fallback={null}>{page}</Suspense></StaticRouter>
+  if (path !== '/analytics' && path !== '/analytics/emotes') return renderToString(routed)
   // The hub (and the emote map on its own page) measures itself in layout effects, which run once it mounts in the browser. On the server
   // React warns, once per component, that they do nothing; that is expected here, so it is not printed.
   const error = console.error
@@ -83,7 +104,7 @@ export function prerenderPublicPage(path: string): string {
     if (!(typeof args[0] === 'string' && args[0].startsWith('Warning: useLayoutEffect does nothing on the server'))) error(...args)
   }
   try {
-    return renderToString(<StaticRouter location={path}>{page}</StaticRouter>)
+    return renderToString(routed)
   } finally {
     console.error = error
   }

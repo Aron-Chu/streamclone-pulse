@@ -60,11 +60,11 @@ function StreamGameCover({ name, categoryId }: SidebarGame) {
   return (
     <img
       key={src}
+      loading="lazy"
       src={src}
       alt=""
       width={size.width}
       height={size.height}
-      loading="lazy"
       decoding="async"
       referrerPolicy="no-referrer"
       crossOrigin="anonymous"

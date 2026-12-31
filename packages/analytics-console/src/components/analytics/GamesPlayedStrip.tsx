@@ -342,11 +342,11 @@ function GameArt({
   return (
     <img
       key={resolved}
+      loading="lazy"
       src={resolved}
       alt=""
       width={artWidth}
       height={size}
-      loading="lazy"
       decoding="async"
       referrerPolicy="no-referrer"
       crossOrigin={checkArt ? 'anonymous' : undefined}

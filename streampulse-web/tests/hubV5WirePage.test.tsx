@@ -5,6 +5,8 @@
  * emote, or ?emote= on open, goes to the Emotes page. The hub hook is mocked: no live API.
  */
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { flushSync } from 'react-dom'
+import { createRoot } from 'react-dom/client'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { hubWireEnabled } from '../src/lib/hubWireFlag'
@@ -77,6 +79,59 @@ describe('hubWireEnabled', () => {
   })
 })
 
+describe('a new answer', () => {
+  it('reaches Busiest now at once, and the rest of the page after it', async () => {
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+    const before = env.IS_REACT_ACT_ENVIRONMENT
+    env.IS_REACT_ACT_ENVIRONMENT = false
+    const host = document.body.appendChild(document.createElement('div'))
+    const app = createRoot(host)
+    const alpha = (id: string) => document.getElementById(id)!.querySelector('a[href^="/analytics/alpha"]')
+    try {
+      hubState.value = { ...hubState.value, data: null, loading: true, loadSource: null, hubReadPending: true }
+      flushSync(() => app.render(page()))
+      expect(alpha('busiest')).toBeNull()
+      setHub()
+      const end = NOW - MIN
+      hubState.value.data = { ...answered(), liveChannels: [{
+        ...channel('alpha'),
+        screenerV1: {
+          version: 1, measuredAt: end, baselineKind: 'current_stream_measured_average', state: 'ready',
+          currentWindow: { start: end - 5 * MIN, end, expectedMinutes: 5, measuredMinutes: 5, coveragePct: 100 },
+          baselineWindow: null, baselineMeasuredMinutes: 40, emotes: null,
+          chat: { state: 'ready', currentPerMin: 120, baselinePerMin: 60, multiplier: 2, baselineMeasuredMinutes: 40 },
+        },
+      } as HubLiveChannel] }
+      flushSync(() => app.render(page()))
+      expect(alpha('busiest')).not.toBeNull()
+      expect(alpha('channels')).toBeNull()
+      await vi.waitFor(() => expect(alpha('channels')).not.toBeNull())
+    } finally {
+      app.unmount()
+      host.remove()
+      env.IS_REACT_ACT_ENVIRONMENT = before
+    }
+  })
+})
+
+describe('the sections under the graph', () => {
+  it('wait on a first load, not on a link to one of them or a return further down', () => {
+    render(page())
+    expect(root().hasAttribute('data-far-waits')).toBe(true)
+    cleanup()
+    render(page('/analytics#channels'))
+    expect(root().hasAttribute('data-far-waits')).toBe(false)
+    // leaves this history entry 900 px down, then comes back to it
+    cleanup()
+    const { unmount } = render(page())
+    vi.stubGlobal('scrollY', 900)
+    unmount()
+    render(page())
+    expect(root().hasAttribute('data-far-waits')).toBe(false)
+    vi.stubGlobal('scrollY', 0)
+  })
+})
+
 describe('the Hub and its live wire', () => {
   it('shares an explicit platform without losing the time window or changing the saved choice on open', () => {
     const key = 'sp:hubPlatform:v1'
@@ -84,7 +139,7 @@ describe('the Hub and its live wire', () => {
     try {
       hubState.value.data = { ...answered(), kickLiveChannels: [{ ...channel('bravo'), platform: 'kick' }] }
       render(page('/analytics?window=24h&platform=kick'))
-      expect(screen.getByText('Search tracked channels for messages per minute, top emotes and chat spikes.')).toBeTruthy()
+      expect(screen.getByText('See who’s busiest, which emotes are winning and when chat spiked.')).toBeTruthy()
       expect(screen.getAllByPlaceholderText('Twitch names or games').length).toBeGreaterThan(0)
       const group = within(screen.getByRole('group', { name: 'Platform' }))
       expect(group.getByRole('button', { name: 'Kick' }).getAttribute('aria-pressed')).toBe('true')

@@ -88,7 +88,7 @@ function Picture({ url, code, size, eager, label }: { url: string; code: string;
   // Beside its own name a missing picture needs no stand-in; `label` is for where the picture stands alone.
   if (failed) return label ? <span className="data-emote data-emote--missing">{code}</span> : null
   // An emote is drawn by its height; its own width can be more than a square.
-  return <img className="data-emote" src={small} srcSet={emoteSrcSet(url, size)} alt={label ? code : ''} height={size} style={{ height: size, minWidth: size }} loading={eager ? 'eager' : 'lazy'} decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
+  return <img className="data-emote" loading={eager ? 'eager' : 'lazy'} src={small} srcSet={emoteSrcSet(url, size)} alt={label ? code : ''} height={size} style={{ height: size, minWidth: size }} decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
 }
 
 /** A number with its bar, so the table is also the chart. */

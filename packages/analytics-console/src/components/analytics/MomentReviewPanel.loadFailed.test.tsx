@@ -14,10 +14,10 @@ const props = { rollups: [], selectedRollup: null, onSelectRollup: vi.fn(), embe
 it('says the moments could not load when the session read failed', () => {
   render(<MomentReviewPanel {...props} loadFailed />)
   expect(screen.getByText("Moments couldn't load. Refresh to try again.")).toBeTruthy()
-  expect(screen.queryByText(/live minute buckets/)).toBeNull()
+  expect(screen.queryByText(/first few minutes of chat/)).toBeNull()
 })
 
 it('keeps the waiting text when nothing failed', () => {
   render(<MomentReviewPanel {...props} />)
-  expect(screen.getByText('Ranked moments appear once live minute buckets land.')).toBeTruthy()
+  expect(screen.getByText('Moments show up after the first few minutes of chat.')).toBeTruthy()
 })

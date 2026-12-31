@@ -126,8 +126,11 @@ describe('hub interval moments: loading', () => {
     await flush()
     expect(transport.inFlight).toBe(HUB_INTERVAL_MAX_IN_FLIGHT)
     expect(hubIntervalInFlightForTests()).toMatchObject({ active: 2, queued: 3 })
-    await transport.answer(2)
     await transport.answer(0)
+    expect(progress.at(-1)).toEqual({ status: 'loading', bucketsRead: 1, bucketsTotal: 5 })
+    // The first rows are shown as they come in, never held back for the last bucket.
+    await transport.answer(2)
+    expect(progress.at(-1)).toMatchObject({ status: 'ready', total: 2, totalLabel: '2+', missing: 'reading' })
     await transport.answer(HUB_INTERVAL_MOMENT_LIMIT)
     await transport.answer(1)
     await transport.answer(0)
@@ -137,7 +140,8 @@ describe('hub interval moments: loading', () => {
     expect(hubIntervalInFlightForTests().peak).toBe(2)
     expect(requestHubBucketMoments.mock.calls.every(([options]) => options.includeAdjacent === false)).toBe(true)
     expect(progress[0]).toEqual({ status: 'loading', bucketsRead: 0, bucketsTotal: 5 })
-    expect(progress.at(-1)).toEqual({ status: 'loading', bucketsRead: 5, bucketsTotal: 5 })
+    expect(progress.at(-1)).toMatchObject({ status: 'ready', total: 13, missing: 'reading' })
+    expect(state).not.toHaveProperty('missing')
     expect(state).toMatchObject({ status: 'ready', total: 13, atLimit: true, totalLabel: '13+', bucketsTotal: 5 })
   })
 
@@ -184,13 +188,50 @@ describe('hub interval moments: loading', () => {
       if (bucketT === T0) throw limited
       return response(bucketT, 2)
     })
+    // One bucket refused with a wait: the other's rows stay, and it is not asked again before the wait.
+    requestHubBucketMoments.mockClear()
     await expect(loadHubIntervalMoments({ t: T0, endT: T0 + 12 * MIN, activityWindow: '24h', bucketMinutes: 6 }))
-      .resolves.toEqual({ status: 'error', error: limited, retryAfterMs: 4_000, bucketsRead: 1, bucketsTotal: 2 })
+      .resolves.toMatchObject({ status: 'ready', total: 2, totalLabel: '2+', missing: 'failed', retryAfterMs: 4_000 })
+    expect(requestHubBucketMoments).toHaveBeenCalledTimes(2)
+    requestHubBucketMoments.mockRejectedValue(limited)
+    clearBucketMomentsCache()
+    await expect(loadHubIntervalMoments({ t: T0, endT: T0 + 12 * MIN, activityWindow: '24h', bucketMinutes: 6 }))
+      .resolves.toEqual({ status: 'error', error: limited, retryAfterMs: 4_000, bucketsRead: 0, bucketsTotal: 2 })
     expect(HUB_INTERVAL_TEXT).toMatchObject({
       loading: 'Loading moments…',
       error: "Moments didn't load · Retry",
       empty: 'No moments in this bucket',
     })
+  })
+
+  it('asks a failed bucket once more, with the other rows already shown', async () => {
+    let tries = 0
+    requestHubBucketMoments.mockImplementation(async ({ bucketT }: { bucketT: number }) => {
+      if (bucketT === T0 && (tries += 1) === 1) throw new Error('HTTP 503')
+      return response(bucketT, 2)
+    })
+    const request = { t: T0, endT: T0 + 12 * MIN, activityWindow: '24h' as const, bucketMinutes: 6 }
+    const seen: HubIntervalMomentsState[] = []
+    const done = await loadHubIntervalMoments(request, { onProgress: (state) => seen.push(state) })
+    expect(seen).toContainEqual(expect.objectContaining({ status: 'ready', total: 2, totalLabel: '2+', missing: 'reading' }))
+    expect(done).toMatchObject({ status: 'ready', total: 4, totalLabel: '4' })
+    expect(done).not.toHaveProperty('missing')
+
+    // It fails again: the rows stay, marked as short, and Retry asks for that bucket alone.
+    clearBucketMomentsCache()
+    requestHubBucketMoments.mockClear()
+    requestHubBucketMoments.mockImplementation(async ({ bucketT }: { bucketT: number }) => {
+      if (bucketT === T0) throw new Error('HTTP 503')
+      const got = response(bucketT, 2)
+      writeBucketMomentsCache(bucketT, '24h', [], got)
+      return got
+    })
+    await expect(loadHubIntervalMoments(request)).resolves.toMatchObject({ status: 'ready', total: 2, missing: 'failed', retryAfterMs: null })
+    expect(requestHubBucketMoments).toHaveBeenCalledTimes(3)
+    requestHubBucketMoments.mockClear()
+    requestHubBucketMoments.mockImplementation(async ({ bucketT }: { bucketT: number }) => response(bucketT, 1))
+    await expect(loadHubIntervalMoments(request)).resolves.toMatchObject({ status: 'ready', total: 3, totalLabel: '3' })
+    expect(requestHubBucketMoments).toHaveBeenCalledTimes(1)
   })
 
   it('reads cached buckets without a call, and renders them on the first frame', async () => {
@@ -256,6 +297,43 @@ describe('hub interval moments: hover prefetch', () => {
     expect(transport.peak).toBe(2)
     expect(prefetchHubIntervalMoments({ t: T0, activityWindow: '1y', bucketMinutes: 1440 })).toBe(0)
     expect(prefetchHubIntervalMoments({ t: T0, endT: T0 + 60 * MIN, activityWindow: '24h', bucketMinutes: 6 })).toBe(0)
+  })
+
+  it('a pick joins the reads its own pre-read started and asks for no bucket twice', async () => {
+    const transport = deferredTransport()
+    const bar = { t: T0, endT: T0 + 30 * MIN, activityWindow: '24h' as const, bucketMinutes: 6 }
+    // the real transport keeps every answer in the session cache
+    const answer = () => transport.answer((bucketT) => {
+      const value = response(bucketT, 1)
+      writeBucketMomentsCache(bucketT, '24h', value.moments, value)
+      return value
+    })
+    prefetchHubIntervalMoments(bar)
+    await flush()
+    const onProgress = vi.fn()
+    const picked = loadHubIntervalMoments(bar, { onProgress })
+    await flush()
+    // The first answer belongs to the pre-read's call, and the pick shows its row at once.
+    await answer()
+    expect(onProgress).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'ready', total: 1, missing: 'reading' }))
+    for (let i = 0; i < 4; i += 1) await answer()
+    await expect(picked).resolves.toMatchObject({ status: 'ready', total: 5 })
+    await flush()
+    expect(requestHubBucketMoments.mock.calls.map(([call]) => call.bucketT)).toEqual([0, 1, 2, 3, 4].map(i => T0 + i * B))
+    expect(transport.peak).toBe(2)
+    expect(hubIntervalInFlightForTests()).toMatchObject({ active: 0, queued: 0 })
+  })
+
+  it('a picked bar goes ahead of the bars someone only rested on', async () => {
+    const transport = deferredTransport()
+    prefetchHubIntervalMoments({ t: T0, endT: T0 + 30 * MIN, activityWindow: '24h', bucketMinutes: 6 })
+    const other = T0 + 10 * B
+    const picked = loadHubIntervalMoments({ t: other, activityWindow: '24h', bucketMinutes: 6 })
+    await flush()
+    await transport.answer(1)
+    expect(transport.pending.map(call => call.bucketT)).toEqual([T0 + B, other])
+    for (let i = 0; i < 5; i += 1) await transport.answer(1)
+    await expect(picked).resolves.toMatchObject({ status: 'ready', total: 1 })
   })
 
   it('skips buckets already in the session cache', () => {

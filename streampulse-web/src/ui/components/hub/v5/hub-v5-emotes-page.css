@@ -46,6 +46,8 @@
   color: var(--sp-text-2);
 }
 
+.hv5-emp .hv5-emp-saved { color: var(--fma-accent-text, #5eead4); }
+
 /* ---------- the map and the side column ---------- */
 .hv5-emp .hv5-emotes { margin-top: 20px; }
 .hv5-emp-side { grid-area: side; min-width: 0; margin-top: 32px; }

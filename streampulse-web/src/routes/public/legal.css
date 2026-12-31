@@ -3,7 +3,7 @@
    Plain CSS on the public tokens so a cold route renders before other styles load. */
 
 /* Privacy: what stays, what leaves, how sync stops and the limits, in one panel before anything else. */
-.legal-lead { margin: 1.75rem 0 0; border: 1px solid #27272a; border-radius: 12px; background: #0e0e14; font-size: 0.9375rem; line-height: 1.55; }
+.legal-lead { margin: 1.75rem 0 0; border: 1px solid #27272a; border-radius: 8px; background: #101012; font-size: 0.9375rem; line-height: 1.55; }
 .legal-lead > div { display: grid; grid-template-columns: 11.5rem minmax(0, 1fr); gap: 4px 20px; padding: 14px 18px; }
 .legal-lead > div + div { border-top: 1px solid #27272a; }
 .legal-lead dt { margin: 0; color: #f4f4f5; font-weight: 700; }
@@ -16,8 +16,8 @@
   margin: 0;
   padding: 14px 14px 14px 42px;
   border: 1px solid #27272a;
-  border-radius: 12px;
-  background: #0e0e14;
+  border-radius: 8px;
+  background: #101012;
   color: #d4d4d8;
   font-size: 0.906rem;
   line-height: 1.5;
@@ -46,7 +46,7 @@
 .doc__main .legal-glance { max-width: none; }
 
 /* Terms: the summary in a panel. */
-.legal-sum { margin: 1.5rem 0 0; padding: 18px 20px; border: 1px solid #27272a; border-radius: 12px; background: #0e0e14; color: #e4e4e7; font-size: 1.03rem; line-height: 1.6; }
+.legal-sum { margin: 1.5rem 0 0; padding: 18px 20px; border: 1px solid #27272a; border-radius: 8px; background: #101012; color: #e4e4e7; font-size: 1.03rem; line-height: 1.6; }
 
 /* A # beside each heading, for copying a link to it: shown on hover and on keyboard focus, and always,
    a little dimmer, on touch screens. The heading keeps its spacing; the row carries it. */
@@ -54,7 +54,7 @@
 .doc__main .legal-head > h2 { margin: 0; }
 .legal-hash { flex: none; padding: 0.25rem 0.375rem; border-radius: 6px; color: #8b8b95; font-size: 1.25rem; font-weight: 500; line-height: 1; text-decoration: none; opacity: 0; transition: opacity 0.2s; }
 .legal-head:hover .legal-hash, .legal-hash:hover, .legal-hash:focus-visible { opacity: 1; }
-.legal-hash:hover { color: #c4b5fd; }
+.legal-hash:hover { color: #5eead4; }
 @media (hover: none) { .legal-hash { opacity: 0.6; } }
 @media (pointer: coarse) {
   .legal-hash { position: relative; }

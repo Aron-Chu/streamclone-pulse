@@ -11,11 +11,11 @@ import { SiteFooter } from '../src/ui/components/SiteFooter'
 import { SiteHeader } from '../src/ui/components/SiteHeader'
 
 const NAV = [['Hub', '/analytics'], ['Moments', '/analytics/moments'], ['Help', '/help']]
-const FOOTER = [['Recaps', '/recaps'], ['Status', '/status'], ['Changelog', '/changelog'], ['Privacy', '/privacy'], ['Terms', '/terms']]
+const FOOTER = [['Recaps', '/recaps'], ['Guides', '/guides'], ['Developers', '/docs'], ['Status', '/status'], ['Changelog', '/changelog'], ['Privacy', '/privacy'], ['Terms', '/terms']]
 
 /** The site's own links that sit directly in a row: not the store button, not the analytics choice's policy link. */
 function links(container: HTMLElement) {
-  return within(container).getAllByRole('link')
+  return within(container).queryAllByRole('link')
     .filter((a) => a.getAttribute('href')?.startsWith('/') && !a.closest('.analytics-preferences'))
     .map((a) => [a.textContent, a.getAttribute('href')])
 }
@@ -34,15 +34,20 @@ describe('shared site navigation', () => {
     expect(links(screen.getByRole('navigation', { name: 'Main' }))).toEqual(NAV)
   })
 
-  it('puts the destinations, then the site information, in the shared footer', () => {
+  it('groups every destination under a heading in the shared footer', () => {
     render(<MemoryRouter><PublicLayout><p>page</p></PublicLayout></MemoryRouter>)
     const rows = [...screen.getByRole('navigation', { name: 'Footer' }).querySelectorAll<HTMLElement>('.app-footer__links')]
-    expect(rows).toHaveLength(2)
-    expect(links(rows[0])).toEqual(NAV)
-    expect(links(rows[1])).toEqual(FOOTER)
+    expect([...document.querySelectorAll('.app-footer__title')].map((title) => title.textContent)).toEqual(['Explore', 'Extension', 'Help', 'Legal and settings'])
+    expect(rows.map(links)).toEqual([
+      [['Hub', '/analytics'], ['Moments', '/analytics/moments'], ['Recaps', '/recaps']],
+      [],
+      [['Help', '/help'], ['Guides', '/guides'], ['Developers', '/docs'], ['Changelog', '/changelog'], ['Status', '/status']],
+      [['Privacy', '/privacy'], ['Terms', '/terms']],
+    ])
+    expect(within(rows[1]).getAllByRole('link').map((link) => link.textContent)).toEqual(['Chrome', 'Edge', 'Firefox'])
     // Off the menus, still reachable by their own addresses.
     const footer = document.querySelector('footer')!
-    for (const gone of ['/supporter', '/refunds', '/account', '/docs', '/support', '/feedback']) {
+    for (const gone of ['/supporter', '/refunds', '/account', '/support', '/feedback']) {
       expect(footer.querySelector(`a[href="${gone}"]`), gone).toBeNull()
     }
   })
@@ -78,15 +83,12 @@ function Where() {
 
 describe('old help addresses', () => {
   it.each([
-    ['/docs', '/help#install'],
     ['/docs#extension', '/help#install'],
     ['/docs#analytics', '/help#hub'],
     ['/docs#coverage', '/help#coverage'],
-    ['/docs#api', '/help#api'],
     ['/docs#help', '/help#ask'],
     ['/docs/getting-started', '/help#install'],
     ['/docs/coverage', '/help#coverage'],
-    ['/docs/api', '/help#api'],
     ['/install?utm_source=store', '/help?utm_source=store#install'],
     ['/support', '/help#fix'],
     ['/support#install', '/help#install'],
@@ -96,7 +98,7 @@ describe('old help addresses', () => {
     ['/support#security', '/help#security'],
     ['/feedback', '/help#feedback'],
     ['/support#constructor', '/help#fix'],
-    // Where the edge sends /docs and /support, with the anchor the browser carried over.
+    // Where the edge sends /support, and sent /docs while it was a help page, with the anchor the browser carried over.
     ['/help?from=docs', '/help#install'],
     ['/help?from=docs#analytics', '/help#hub'],
     ['/help?from=support', '/help#fix'],
@@ -108,6 +110,12 @@ describe('old help addresses', () => {
     expect(await screen.findByTestId('help-page')).toBeTruthy()
     expect(screen.getByTestId('where').textContent).toBe(to)
     expect(document.getElementById(to.split('#')[1]), to).toBeTruthy()
+  })
+
+  it.each([['/docs', '/docs', 'docs-home'], ['/docs#start', '/docs#start', 'docs-home'], ['/docs#api', '/docs/api', 'docs-api'], ['/docs/api', '/docs/api', 'docs-api'], ['/docs/connector', '/docs/connector', 'docs-connector']])('opens %s at %s, a page of its own', async (from, to, page) => {
+    render(<MemoryRouter initialEntries={[from]}><Where /><AppRoutes /></MemoryRouter>)
+    expect(await screen.findByTestId(page)).toBeTruthy()
+    expect(screen.getByTestId('where').textContent).toBe(to)
   })
 
   it('leaves Help as it is for a from it does not know', async () => {
@@ -122,8 +130,8 @@ describe('old help addresses', () => {
 
   it('lands each edge redirect that names its old page on a section of Help', async () => {
     const targets = edgeTargets().filter((target) => target.startsWith('/help?from='))
-    // /docs and /support, with and without the slash.
-    expect(targets).toHaveLength(4)
+    // /support, with and without the slash.
+    expect(targets).toHaveLength(2)
     for (const target of new Set(targets)) {
       const view = render(<MemoryRouter initialEntries={[target]}><Where /><AppRoutes /></MemoryRouter>)
       expect(await screen.findByTestId('help-page')).toBeTruthy()
@@ -136,8 +144,8 @@ describe('old help addresses', () => {
 
   it('sends each edge redirect into Help to a section the page has', async () => {
     const targets = edgeTargets().filter((target) => target.startsWith('/help#'))
-    // /extension, /install, /docs/getting-started, /docs/coverage, /docs/api and /feedback, with and without the slash.
-    expect(targets).toHaveLength(12)
+    // /extension, /install, /docs/getting-started, /docs/coverage and /feedback, with and without the slash.
+    expect(targets).toHaveLength(10)
     expect(targets.filter(target => target === '/help#install')).toHaveLength(6)
     render(<MemoryRouter initialEntries={['/help']}><AppRoutes /></MemoryRouter>)
     expect(await screen.findByTestId('help-page')).toBeTruthy()
@@ -163,7 +171,7 @@ describe('old help addresses', () => {
 describe('Help page metadata and sitemap', () => {
   it('indexes /help and points the old help addresses at it', () => {
     expect(resolvePageMetadata('/help')).toMatchObject({ title: 'Help — StreamPulse', canonicalPath: '/help', robots: 'index,follow' })
-    for (const old of ['/docs', '/docs/coverage', '/support', '/feedback']) {
+    for (const old of ['/docs/getting-started', '/docs/coverage', '/support', '/feedback']) {
       expect(resolvePageMetadata(old), old).toMatchObject({ canonicalPath: '/help', robots: 'noindex,nofollow' })
     }
   })
@@ -172,8 +180,11 @@ describe('Help page metadata and sitemap', () => {
     const sitemap = readFileSync(resolve(process.cwd(), 'public/sitemap.xml'), 'utf8')
     const urls = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => new URL(match[1]).pathname)
     expect(urls).toContain('/help')
+    expect(urls).toContain('/docs')
+    expect(urls).toContain('/docs/api')
+    expect(urls).not.toContain('/docs/connector')
     expect(urls).toContain('/guides/twitch-vod-timestamps')
-    for (const gone of ['/docs', '/support', '/feedback', '/install', '/tools/twitch-vod-timestamp-link']) {
+    for (const gone of ['/support', '/feedback', '/install', '/tools/twitch-vod-timestamp-link']) {
       expect(urls, gone).not.toContain(gone)
     }
   })

@@ -13,6 +13,7 @@ import { SaveMomentButton } from '../../ui/components/moments/SaveMomentButton'
 import type { AnalyticsConsole } from '@streampulse/analytics-console'
 // Same cascade position as when the console module imported it: before portal styles.
 import '@streampulse/analytics-console/session-signal-tape.css'
+import { ClosestChannels } from '../../ui/components/analytics/ClosestChannels'
 import { HubBackendSourceBanner } from '../../ui/components/analytics/HubBackendSourceBanner'
 import { ChannelHubStatusShell } from '../../ui/components/analytics/ChannelHubStatusShell'
 import { settleThemeFade, useAnalyticsMotionEnabled } from '../../ui/motion/motionEnabled'
@@ -122,13 +123,13 @@ function LiveDataGate({ streamId, children }: { streamId: string; children: Reac
  */
 function RecapCheck({ streamId, children }: { streamId: string | null; children: ReactElement }) {
   if (!streamId) return children
-  return <Suspense fallback={<AnalyticsRouteFallback />}><LiveDataGate streamId={streamId}>{children}</LiveDataGate></Suspense>
+  return <Suspense fallback={<AnalyticsRouteFallback variant="part" />}><LiveDataGate streamId={streamId}>{children}</LiveDataGate></Suspense>
 }
 
 /**
  * Streamclone analytics console (default channel view) inside the portal shell. On a reviewed recap
  * whose live data has expired it shows the expired notice without loading the console. A reviewed
- * recap's summary sits under the site header and the back link. A channel page with a reviewed summary
+ * recap's summary sits right under the site header, and the back link under it. A channel page with a reviewed summary
  * is a stats page: it shows the summary alone, without the console, whose channel route would move it
  * to the latest stream.
  */
@@ -195,6 +196,8 @@ export default function ConsoleChannelView() {
       mainClassName="figma-analytics__main hub-sec--console"
     >
       <HubBackendSourceBanner />
+      {/* The recap opens the page, as it was served; the way back leads the stream's own chart below it. */}
+      {reviewedRecapShown ? <PlacedReviewedRecapSummary /> : null}
       <nav className="broadcast-return" aria-label="Stream navigation">
         {jumpToList ? (
           // one of the two shows at a time (analytics-console.css, 1280 px)
@@ -208,7 +211,6 @@ export default function ConsoleChannelView() {
         {/* d3-v2 session-original: the session page shows only the back link here. */}
         {streamId ? null : <span>{displayChannel} · Streams</span>}
       </nav>
-      {reviewedRecapShown ? <PlacedReviewedRecapSummary /> : null}
       <div ref={consoleRef} className="sc-analytics-console">
         <RecapCheck streamId={recapCheck}><LazyAnalyticsConsole
           mode="public"
@@ -220,6 +222,7 @@ export default function ConsoleChannelView() {
           layer2LoadMode="staged"
           buildSessionPath={(channel, id) => broadcastTimelineHref(channel, id, returnTo || undefined)}
           suggestChannel={suggestChannelLink()}
+          renderClosestChannels={(name) => <ClosestChannels login={name} />}
           sessionLayout={sessionLayout ? 'v2' : undefined}
           showChannelUsual={channelUsualEnabled()}
           onSessionStream={sessionLayout ? onSessionStream : undefined}

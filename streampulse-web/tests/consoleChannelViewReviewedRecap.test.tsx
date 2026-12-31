@@ -93,7 +93,7 @@ describe('ConsoleChannelView on a reviewed recap page', () => {
     expect(loads.api).toBe(1)
   })
 
-  it('shows the back link and then the summary at once, while only the console waits for the check', async () => {
+  it('shows the summary and then the back link at once, while only the console waits for the check', async () => {
     template()
     let answer: (value: unknown) => void = () => {}
     request.mockReturnValue(new Promise(resolve => { answer = resolve }))
@@ -103,13 +103,13 @@ describe('ConsoleChannelView on a reviewed recap page', () => {
       .filter(part => part !== 'other')
     // While the page asks whether live data still exists, the page is laid out and the console's place loads.
     expect(screen.queryByText('Loading the page')).toBeNull()
-    expect(order()).toEqual(['back', 'summary', 'console'])
+    expect(order()).toEqual(['summary', 'back', 'console'])
     expect(summaries()).toHaveLength(1)
     expect(container.querySelector('.sc-analytics-console [data-analytics-route-skeleton]')).toBeTruthy()
     answer({ data: { stream: { streamId: '123', login: 'fixturechan' } }, status: 200 })
     expect(await screen.findByTestId('analytics-console')).toBeTruthy()
     expect(summaries()).toHaveLength(1)
-    expect(order()).toEqual(['back', 'summary', 'console'])
+    expect(order()).toEqual(['summary', 'back', 'console'])
   })
 
   it('keeps the summary on screen while the page code loads, then hands it to the page', async () => {

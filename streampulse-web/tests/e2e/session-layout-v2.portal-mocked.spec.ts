@@ -158,8 +158,11 @@ for (const height of [360, 440]) {
     await page.keyboard.press('End')
     await expect(pin).toHaveAttribute('data-pinned-timeline', 'on')
     expect(await plotBottom()).toBeLessThanOrEqual(56)
-    await page.keyboard.press('Home')
-    await expect(pin).toHaveAttribute('data-pinned-timeline', 'off')
+    // Chromium drops a Home that lands on the last frame of End's own smooth scroll, so press it again if it did.
+    await expect(async () => {
+      await page.keyboard.press('Home')
+      await expect(pin).toHaveAttribute('data-pinned-timeline', 'off', { timeout: 1_000 })
+    }).toPass()
     await page.mouse.move(5, height - 5) // the page's edge, so the wheel scrolls and does not zoom the graph
     for (let turn = 0; turn < 12; turn += 1) await page.mouse.wheel(0, 400)
     await expect(pin).toHaveAttribute('data-pinned-timeline', 'on')

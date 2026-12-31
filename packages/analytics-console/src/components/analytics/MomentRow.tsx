@@ -574,9 +574,7 @@ export function SessionMomentPlayer({
       <p className="ssr-pl-cap">
         {start == null ? null : (
           <span title={vodClockNote(typeof vodAlignSeconds === 'number' ? vodAlignSeconds : 0)}>
-            On the VOD&rsquo;s clock<span aria-hidden="true"> · </span>
-            <span className="ssr-vh">, </span>
-            {MOMENT_ROW_VOD_LEAD_SECONDS} s before the moment
+            Starts {MOMENT_ROW_VOD_LEAD_SECONDS} seconds before the moment
           </span>
         )}
         {start != null && vodId ? (

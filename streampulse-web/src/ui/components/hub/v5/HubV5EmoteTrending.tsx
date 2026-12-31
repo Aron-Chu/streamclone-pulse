@@ -83,12 +83,12 @@ function TrendPic({ name, url }: { name: string; url: string | undefined }) {
   if (!src || failed === src) return <span className="hv5-tr-ph">{emoteInitials(name)}</span>
   return (
     <img
+      loading="lazy"
       src={src}
       srcSet={src2x && src2x !== src ? `${src2x} 2x` : undefined}
       alt=""
       width={PIC}
       height={PIC}
-      loading="lazy"
       decoding="async"
       referrerPolicy="no-referrer"
       onError={() => setFailed(src)}

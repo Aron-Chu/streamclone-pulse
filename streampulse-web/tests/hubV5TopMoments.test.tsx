@@ -116,11 +116,10 @@ describe('Top moments today from the Moments list (the still list, H1)', () => {
     const chips = within(within(tops()).getByRole('group', { name: 'Show one game' })).getAllByRole('button').slice(1)
     // The accessible name, from the hidden text: the visible parts are aria-hidden (WCAG 2.5.3).
     expect(snap.categories!.map((g) => within(tops()).getByRole('button', { name: `${g.name}, ${g.moments} ${g.moments === 1 ? 'moment' : 'moments'} that hold up today` }))).toEqual(chips)
-    // the list's (i): ended streams drop out of the list too, until B1
+    // the list's (i): ended streams drop out of the list too, until B1, so it says these are still live
     fireEvent.click(screen.getByRole('button', { name: 'About Top moments today' }))
     const tip = document.querySelector('[data-hub-toggletip-pop]')!.textContent!
-    expect(tip).toContain('from the Moments page’s own list')
-    expect(tip).toContain('Streams that have ended drop out.')
+    expect(tip).toContain('on streams that are still live. 6× means six times that stream’s 15 minutes before.')
     fireEvent.click(screen.getByRole('button', { name: 'About Top moments today' }))
     // five rows, each a link that opens its moment (no carousel to scroll down to)
     expect(topRows()).toHaveLength(TOP_LIST_ROWS)
@@ -426,17 +425,13 @@ describe('Top moments today’s fallbacks', () => {
     expect(topRows()).toHaveLength(TOP_LIST_ROWS)
   })
 
-  it('describes the hub’s list in its (i): its 10 highest-scoring, one row per moment, a busiest minute when too few stand out', async () => {
+  it('describes the hub’s list in its (i): the jumps, the streams and what 6× means', async () => {
     feed.load.mockImplementation(() => Promise.reject(normalizeApiError(404, {})))
     render(view({ attempt: 1, hub: capture }))
     await waitFor(() => expect(ids()).toEqual(hubRows))
     fireEvent.click(screen.getByRole('button', { name: 'About Top moments today' }))
     const tip = document.querySelector('[data-hub-toggletip-pop]')!.textContent!
-    expect(tip).toContain('the hub sends its 10 highest-scoring, from the 12 chattiest live channels.')
-    expect(tip).toContain('strongest × first, one row per moment.')
-    // no count: the list shows 5, or 7 beside Picking up now (12-04)
-    expect(tip).toContain('When too few moments stand out, a “Busiest minute” row fills in for other channels')
-    expect(tip).not.toMatch(/Under \d/)
+    expect(tip).toContain('on streams live today. 6× means six times that stream’s own average before it.')
     expect(tip).not.toMatch(/card|carousel|latest 10/)
   })
 

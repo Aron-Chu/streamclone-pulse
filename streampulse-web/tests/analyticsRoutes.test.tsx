@@ -63,7 +63,7 @@ describe('public channel analytics routes', () => {
 
   it.each(['xqc', 'ishowspeed', 'caedrel'])('keeps the reviewed %s profile on its own URL', async login => {
     renderPath('/analytics/' + login)
-    const link = await screen.findByRole('link', { name: 'Open the latest broadcast in Analytics' })
+    const link = await screen.findByRole('link', { name: 'Latest stream' })
     expect(link.getAttribute('href')).toBe('/analytics/' + login + '?view=latest')
     expect(screen.getByTestId('pathname').textContent).toBe('/analytics/' + login)
     expect(screen.queryByTestId('console-mode')).toBeNull()

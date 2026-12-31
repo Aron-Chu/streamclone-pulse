@@ -352,6 +352,23 @@ describe('a second time shared for the stream already open', () => {
   })
 })
 
+describe('the address of a picked minute', () => {
+  afterEach(() => window.history.replaceState(null, '', '/'))
+
+  it('is the stream’s own link, in place, and goes when the pick does', async () => {
+    const path = `/analytics/fixturechan/${streamId}`
+    window.history.replaceState(null, '', path)
+    renderConsole(path, { sessionLayout: 'v2' })
+    await waitFor(() => expect(seen.props.at(-1)?.ranked).toBe(true))
+    const entries = window.history.length
+    act(() => seen.pick?.(300))
+    expect(window.location.pathname + window.location.hash).toBe(`${path}#t=300`)
+    act(() => seen.pick?.(300))
+    expect(window.location.pathname + window.location.hash).toBe(path)
+    expect(window.history.length).toBe(entries)
+  })
+})
+
 describe('a stream with a stored end', () => {
   const END = 125
   const short = () => ({ ...detail(3), stream: { ...detail(3).stream, isLive: false, endedAt: new Date(startMs + END * 1000).toISOString() } })

@@ -124,6 +124,25 @@ describe('public Status', () => {
     expect(document.body.textContent).not.toMatch(/\bDown\b/)
   })
 
+  it('says once, in plain words, that the service answered with an error, and never calls the website itself down', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(response({}, 500))))
+    render(<MemoryRouter><Status /></MemoryRouter>)
+    await waitFor(() => expect(overall()).toBe('Down'))
+    expect(rows()).toEqual({ 'Website': 'Couldn\'t check', 'Live chat tracking': 'Down', 'Twitch panel data': 'Down' })
+    expect(screen.getByRole('alert').textContent).toBe('StreamPulse answered with an error. Try again in a minute.')
+    expect(verdictLine()).toBeUndefined()
+  })
+
+  it('reads "too many requests" as "Couldn\'t check", not an outage', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(response({}, 429))))
+    render(<MemoryRouter><Status /></MemoryRouter>)
+    await screen.findByRole('button', { name: 'Check again' })
+    expect(overall()).toBe('Couldn\'t check')
+    expect(Object.values(rows())).toEqual(['Couldn\'t check', 'Couldn\'t check', 'Couldn\'t check'])
+    expect(screen.getByRole('alert').textContent).toBe('We couldn’t check right now. Try again in a minute.')
+    expect(document.body.textContent).not.toMatch(/\bDown\b/)
+  })
+
   it('keeps keyboard focus on Check again through a re-check, and ignores presses while it runs', async () => {
     const answers: Array<(value: Response) => void> = []
     const fetch = vi.fn(() => new Promise<Response>(resolve => { answers.push(resolve) }))

@@ -109,22 +109,20 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     const landed = page.waitForResponse(r => r.url().includes('activityWindow=7d'))
     await card.locator('[data-hub-window-seg]').getByRole('button', { name: '7d' }).click()
     await landed
-    await expect(card.locator('h2')).toHaveText('Activity · last 7 days')
+    await expect(card.locator('h2')).toHaveAccessibleName('Activity · last 7 days')
     // the chart leaves the page until the 7-day data lands, and a scroll or drag made in that gap is lost
     await expect(card.locator('[data-hub-chart-navigator]')).toContainText('1008 of 1008')
     await expect(plot).toBeVisible()
     await plot.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
     await page.waitForTimeout(500)
     await drag(page, plot, 0.2, 0.7)
-    const day = /[A-Z][a-z]{2} \d+, \d+:\d\d\s[AP]M/
+    const day = /[A-Z][a-z]{2} \d+, \d+(?::\d\d)?\s[AP]M/
     for (const name of ['Picked time, start', 'Picked time, end']) {
       await expect(card.getByRole('slider', { name })).toHaveAttribute('aria-valuetext', day)
     }
     await expect(card.locator('[data-chart-pick-status]')).toHaveText(new RegExp(`^Picked ${day.source} to ${day.source}, \\d+d`))
     await page.mouse.move(2, 2)
-    const time = card.locator('[data-hub-readout] .tm')
-    await expect(time.locator('.l1')).toHaveText(day)
-    await expect(time.locator('.l2')).toHaveText(new RegExp(`^to ${day.source}$`))
+    await expect(card.locator('[data-hub-readout] [data-k=chat] .hn-s')).toHaveText(/^[A-Z][a-z]{2} \d+ to [A-Z][a-z]{2} \d+$/)
     await info.attach('picked', { body: await card.screenshot({ path: info.outputPath('picked-7d.png') }), contentType: 'image/png' })
     // both ends of the readout, its Clear and the frame's labels keep clear of each other and of the card's edge
     const boxes = await card.evaluate(el => {
@@ -137,7 +135,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
       const edge = el.getBoundingClientRect()
       return {
         edge: { left: edge.left, right: edge.right },
-        row: ['.tm .l1', '.tm .l2', '.lr-clear', '[data-k=chat] .l1', '[data-k=viewers] .l1'].map(s => text(`[data-hub-readout] ${s}`)),
+        row: ['[data-hub-readout-clear]', '[data-k=chat] .hn-s', '[data-k=emotes] .hn-s', '[data-k=viewers] .hn-s'].map(s => text(`[data-hub-readout] ${s}`)),
         labels: [...el.querySelectorAll<HTMLElement>('.spc-trim .spc-tl')].filter(x => x.style.visibility !== 'hidden').map(x => {
           const b = x.firstElementChild!.getBoundingClientRect()
           return { left: b.left, right: b.right, top: b.top, bottom: b.bottom }

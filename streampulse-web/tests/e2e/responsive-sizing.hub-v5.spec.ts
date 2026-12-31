@@ -59,20 +59,20 @@ test('the landing demo keeps the video shape as the window changes', async ({ pa
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
 })
 
-test('analytics uses one readable chip per series and the design plot height', async ({ page }) => {
+test('analytics uses one readable number per series and the design plot height', async ({ page }) => {
   await installHubUxMock(page)
   for (const width of [1440, 1024, 768, 375]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/analytics')
     const plot = page.locator('.figma-global-activity__hub-chart svg[data-bench-plot]')
     await expect(plot).toBeVisible()
-    const chips = page.locator('.figma-global-activity__hub-chart [data-hub-series-chip]')
-    await expect(chips).toHaveText(['Chat/min', 'Emotes/min', 'Viewers (sample)'])
+    const chips = page.locator('.figma-global-activity__hub-chart [data-hub-readout] button[data-k]')
+    await expect(chips.locator('.hn-n')).toHaveText(['Chat a minute', 'Emotes a minute', 'Watching'])
     for (const chip of await chips.all()) {
       expect(await chip.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().height >= 24)).toBe(true)
     }
-    // d3 design: 420 px plot from 720 px up, 300 px on a phone (hub.html @media (max-width:719px)).
-    expect(Math.round((await plot.boundingBox())!.height)).toBe(width < 720 ? 300 : 420)
+    // L1 (30 Dec): a 320 px plot from 720 px up, 270 px on a phone.
+    expect(Math.round((await plot.boundingBox())!.height)).toBe(width < 720 ? 270 : 320)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
   }
 })

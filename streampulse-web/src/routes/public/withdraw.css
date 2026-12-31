@@ -1,8 +1,8 @@
-.withdraw-page { width: min(100%, 46rem); margin: 0 auto; padding: 2rem 1rem 4rem; line-height: 1.6; }
-.withdraw-page h1 { font-size: clamp(1.9rem, 5vw, 2.8rem); line-height: 1.15; }
+.withdraw-page { width: min(100%, 46rem); line-height: 1.6; }
+.withdraw-page h1 { margin: 0 0 12px; font-size: 2rem; font-weight: 700; line-height: 1.15; letter-spacing: -0.022em; }
 .withdraw-page a { text-decoration: underline; }
-.withdraw-kicker { color: #c4b5fd; font-weight: 700; }
-.withdraw-card, .withdraw-message { margin: 1.5rem 0; padding: 1.25rem; border: 1px solid #6d5b9b; border-radius: 0.75rem; background: #181425; }
+.withdraw-kicker { color: #5eead4; font-weight: 700; }
+.withdraw-card, .withdraw-message { margin: 1.5rem 0; padding: 1.25rem; border: 1px solid #1d1d1f; border-radius: 8px; background: #101012; }
 .withdraw-card .feedback-field { display: grid; gap: 0.4rem; margin: 1rem 0; }
 .withdraw-card dl { display: grid; gap: 0.2rem; overflow-wrap: anywhere; }
 .withdraw-card dt { margin-top: 0.7rem; font-weight: 700; }

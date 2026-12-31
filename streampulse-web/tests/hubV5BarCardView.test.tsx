@@ -95,7 +95,7 @@ const press = (el: Element, type: string, button = 0) => fireEvent(el, new Mouse
 const tap = (el: Element, button = 0) => { press(el, 'pointerdown', button); press(el, 'pointerup', button) }
 /** A touch that turns into a page scroll: the browser cancels it. */
 const scrollFrom = (el: Element) => { press(el, 'pointerdown'); press(el, 'pointercancel') }
-const names = () => [...card()!.querySelectorAll('.hbk-rows .hbk-n > span')].map((n) => n.textContent)
+const names = () => [...card()!.querySelectorAll('.hbk-name b, .hbk-l1 .hbk-n')].map((n) => n.textContent)
 const note = () => card()!.querySelector('.hbk-none')?.textContent ?? null
 const live = () => document.querySelector('[data-hub-bar-card-live]')!.textContent
 
@@ -124,25 +124,79 @@ describe('HubV5BarCard (L1, bar-lock board 11-01)', () => {
     renderLock()
     expect(card()).toBeNull()
     select(0)
-    const region = screen.getByRole('region', { name: /^Locked bar, / })
+    const region = screen.getByRole('region', { name: /^Picked bar, / })
     expect(region.getAttribute('data-hub-bar-card')).not.toBe('leave')
-    expect(region.querySelector('.hbk-day')!.textContent).toMatch(/ · 6-min bar$/)
+    expect(region.querySelector('.hbk-day')!.textContent).toMatch(/^Oct 19, 6-min bar$/)
     await waitFor(() => expect(names()).toEqual(['xQc', 'soda']))
     expect(requestHubBucketMoments).toHaveBeenCalledTimes(1)
     expect(requestHubBucketMoments).toHaveBeenCalledWith(expect.objectContaining({ bucketT: T0, activityWindow: '24h' }))
-    expect(region.querySelector('.hbk-chats .hbk-sub')!.textContent).toBe('Busiest chats · in this bar, by chat a minute')
-    const [xqc, soda] = [...region.querySelectorAll<HTMLAnchorElement>('.hbk-rows a')]
-    expect(xqc!.getAttribute('href')).toBe('/analytics/moments?login=xqc&stream=s-xqc&offset=120')
-    expect(xqc!.querySelector('.hbk-n small')!.textContent).toBe('Just Chatting · Top moment')
-    expect(soda!.querySelector('.hbk-mo')).toBeNull()
-    expect(xqc!.querySelector('.hbk-te')!.textContent).toBe('DinoDance ×45')
-    expect(xqc!.querySelector('.hbk-v')!.textContent).toBe('220/min')
-    expect(xqc!.querySelector('.hbk-at')!.textContent).toMatch(/^▶ \d/)
+    expect(screen.getByRole('heading', { name: 'Busiest chats in this bar' })).toBeTruthy()
+    // the busiest chat leads, with its game and the way into its minute
+    const hero = region.querySelector('.hbk-hero')!
+    expect(hero.querySelector('.hbk-game')!.textContent).toBe('Just Chatting')
+    expect(hero.querySelector('.hbk-lead')!.textContent).toBe('220 a minuteDinoDance')
+    expect(screen.getByRole('link', { name: /^Open xQc at .+ in Moments$/ }).getAttribute('href')).toBe('/analytics/moments?login=xqc&stream=s-xqc&offset=120')
+    // the rest share its bar: 100 of 220
+    const soda = region.querySelector<HTMLAnchorElement>('.hbk-rows a')!
+    expect(soda.querySelector('.hbk-v')!.textContent).toBe('100')
+    expect(soda.querySelector<HTMLElement>('.hbk-share i')!.style.width).toMatch(/^45\.4/)
     // The name screen readers hear, from the row's hidden text rather than an aria-label (WCAG 2.5.3).
-    expect(screen.getByRole('link', { name: /^xQc, Just Chatting, 220 chat a minute at .+, one of the hub’s top moments\. Opens that minute in Moments\.$/ })).toBe(xqc)
+    expect(screen.getByRole('link', { name: /^soda, Just Chatting, 100 chat a minute at .+\. Opens that minute in Moments\.$/ })).toBe(soda)
+    // 100 chats a minute over the bar, less than the two busiest minutes: nothing to say about the rest
+    expect(region.querySelector('.hbk-rest')).toBeNull()
     // The top emotes come from the hub's own data.
-    expect(region.querySelector('.hbk-emo .hbk-sub')!.textContent).toBe('Top emotes · a minute')
-    expect([...region.querySelectorAll('.hbk-e')].map((e) => [e.querySelector('.hbk-en')!.textContent, e.querySelector('.hbk-v')!.textContent])).toEqual([['KEKW', '5']])
+    expect(region.querySelector('.hbk-emo .hbk-sub')!.textContent).toBe('Top emotes')
+    expect([...region.querySelectorAll('.hbk-e')].map((e) => [e.querySelector('.hbk-en')!.textContent, e.querySelector('.hbk-ev')!.textContent])).toEqual([['KEKW', '5 a minute']])
+  })
+
+  it('says how far over usual the busiest chat is, and what every other chat adds at least', async () => {
+    requestHubBucketMoments.mockResolvedValue(answer(T0 + 3 * BUCKET, [
+      row('xqc', 120, T0 + 19 * MIN, { comparison: { chat: { state: 'ready', multiplier: 5.8, currentPerMin: 120 } } as never }),
+      row('soda', 80, T0 + 20 * MIN),
+    ]))
+    setHubChartBridge(bridge())
+    renderLock()
+    select(3)
+    await waitFor(() => expect(names()).toEqual(['xQc', 'soda']))
+    expect(card()!.querySelector('.hbk-lead b')!.textContent).toBe('5.8× its usual')
+    // the bar sent 400 a minute; the two listed chats at most 200 of it
+    expect(card()!.querySelector('.hbk-rest')!.textContent).toBe('All other Twitch chats≥200')
+  })
+
+  it('copies a link to the bar, and shows the link where the browser refuses the clipboard', async () => {
+    const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('denied'))
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText } }))
+    try {
+      setHubChartBridge(bridge())
+      renderLock()
+      select(1)
+      const copy = screen.getByRole('button', { name: 'Copy a link to this bar' })
+      fireEvent.click(copy)
+      await waitFor(() => expect(screen.getByText('Link copied')).toBeTruthy())
+      expect(writeText.mock.calls[0]![0]).toContain(`bar=${(T0 + BUCKET) / 1000}`)
+      fireEvent.click(copy)
+      const field = await screen.findByRole<HTMLInputElement>('textbox', { name: 'Link to this bar' })
+      expect(field.value).toBe(writeText.mock.calls[1]![0])
+      // another bar: the old link goes
+      select(2)
+      expect(screen.queryByRole('textbox', { name: 'Link to this bar' })).toBeNull()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('stands its notch under the bar, and takes it away when the bar is out of view', () => {
+    let x: number | null = 312
+    const frames: (() => void)[] = []
+    setHubChartBridge(bridge({ xOfMs: () => x, subscribeFrame: (fn) => { frames.push(fn as () => void); return () => {} } }))
+    renderLock()
+    select(1)
+    const panel = card() as HTMLElement
+    expect(panel.style.getPropertyValue('--hbk-x')).toBe('312px')
+    expect(panel.hasAttribute('data-notch')).toBe(true)
+    x = null
+    act(() => frames.forEach((frame) => frame()))
+    expect(panel.hasAttribute('data-notch')).toBe(false)
   })
 
   it('steps with ‹ › through the chart bridge and zooms to the bar', () => {
@@ -155,16 +209,16 @@ describe('HubV5BarCard (L1, bar-lock board 11-01)', () => {
     expect(getHubBucketSelectionSnapshot().selection).toMatchObject({ t: T0 + 2 * BUCKET, source: 'bar' })
     fireEvent.click(screen.getByRole('button', { name: 'Previous bar' }))
     expect(getHubBucketSelectionSnapshot().selection!.t).toBe(T0 + BUCKET)
-    fireEvent.click(screen.getByRole('button', { name: 'Zoom to bar' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }))
     expect(b.zoomToMs).toHaveBeenCalledWith(T0 + BUCKET, T0 + 2 * BUCKET)
   })
 
-  it('unlocks on Clear and gives focus back to the plot', () => {
+  it('unlocks on Close and gives focus back to the plot', () => {
     const b = bridge()
     setHubChartBridge(b)
     renderLock()
     select(0)
-    const clear = screen.getByRole('button', { name: 'Clear' })
+    const clear = screen.getByRole('button', { name: 'Close' })
     clear.focus()
     fireEvent.click(clear)
     expect(getHubBucketSelectionSnapshot().selection).toBeNull()
@@ -223,12 +277,12 @@ describe('HubV5BarCard (L1, bar-lock board 11-01)', () => {
     await waitFor(() => expect(live()).toBe('1 busiest chat listed.'))
   })
 
-  it('holds six rows while it reads, then offers Retry on a failed read that waits out Retry-After', async () => {
+  it('holds the busiest chat’s place and five rows while it reads, then offers Retry on a failed read that waits out Retry-After', async () => {
     requestHubBucketMoments.mockRejectedValueOnce(Object.assign(new Error('rate limited'), { retryAfterMs: 400 }))
     setHubChartBridge(bridge())
     renderLock()
     select(1)
-    expect(card()!.querySelectorAll('.hbk-ph')).toHaveLength(6)
+    expect(card()!.querySelectorAll('.hbk-hero--wait, .hbk-ph')).toHaveLength(6)
     expect(card()!.querySelector('.hbk-chats')!.getAttribute('aria-busy')).toBe('true')
     await waitFor(() => expect(card()!.querySelector('.hbk-none')!.textContent).toBe('Couldn’t load the streams for this bar.Retry'))
     expect(card()!.getAttribute('data-hub-bar-chats')).toBe('note')
@@ -237,11 +291,68 @@ describe('HubV5BarCard (L1, bar-lock board 11-01)', () => {
 
     requestHubBucketMoments.mockResolvedValueOnce(answer(T0 + BUCKET, [row('xqc', 220, T0 + 8 * MIN)]))
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
-    expect(card()!.querySelectorAll('.hbk-ph')).toHaveLength(6)
+    expect(card()!.querySelectorAll('.hbk-hero--wait, .hbk-ph')).toHaveLength(6)
     await act(() => new Promise((r) => setTimeout(r, 150)))
     expect(requestHubBucketMoments).toHaveBeenCalledTimes(1)
     await waitFor(() => expect(names()).toEqual(['xQc']))
     expect(requestHubBucketMoments).toHaveBeenCalledTimes(2)
+  })
+
+  it('lists the first chats while the rest of the bar is still being read', async () => {
+    let finish: () => void = () => {}
+    requestHubBucketMoments.mockImplementation(({ bucketT }: { bucketT: number }) => {
+      const got = answer(bucketT, [row(bucketT === T0 ? 'lirik' : 'xqc', bucketT === T0 ? 90 : 220, bucketT + MIN)])
+      return bucketT === T0 ? Promise.resolve(got) : new Promise((resolve) => { finish = () => resolve(got) })
+    })
+    setHubChartBridge(bridge())
+    renderLock()
+    act(() => selectHubBucket({ t: T0, endT: T0 + 2 * BUCKET, barMinutes: 12, source: 'bar' }))
+    await waitFor(() => expect(card()!.querySelector('.hbk-miss')?.textContent).toBe('Loading the missing minutes…'))
+    expect(names()).toHaveLength(1)
+    expect(card()!.querySelector('.hbk-chats')!.getAttribute('aria-busy')).toBe('true')
+    await act(async () => finish())
+    await waitFor(() => expect(card()!.querySelector('.hbk-miss')).toBeNull())
+    expect(names()).toHaveLength(2)
+    expect(names()[0]).toBe('xQc') // the busier one goes first once it is in
+    expect(card()!.querySelector('.hbk-chats')!.getAttribute('aria-busy')).toBeNull()
+  })
+
+  it('keeps the chats it has when part of the bar didn’t load, says so, and Retry reads only that part', async () => {
+    let down = true
+    requestHubBucketMoments.mockImplementation(async ({ bucketT }: { bucketT: number }) => {
+      if (bucketT === T0 && down) throw Object.assign(new Error('rate limited'), { retryAfterMs: 0 })
+      const got = answer(bucketT, [row(bucketT === T0 ? 'lirik' : 'xqc', 220, bucketT + MIN)])
+      writeBucketMomentsCache(bucketT, '24h', [], got)
+      return got
+    })
+    setHubChartBridge(bridge())
+    renderLock()
+    act(() => selectHubBucket({ t: T0, endT: T0 + 2 * BUCKET, barMinutes: 12, source: 'bar' }))
+    await waitFor(() => expect(card()!.querySelector('.hbk-miss')!.textContent).toBe('Some minutes are missing.Retry'))
+    expect(names()).toEqual(['xQc'])
+    down = false
+    requestHubBucketMoments.mockClear()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(card()!.querySelector('.hbk-miss')!.textContent).toBe('Loading the missing minutes…')
+    expect(names()).toEqual(['xQc'])
+    await waitFor(() => expect(card()!.querySelector('.hbk-miss')).toBeNull())
+    expect(names()).toHaveLength(2)
+    expect(requestHubBucketMoments).toHaveBeenCalledTimes(1)
+  })
+
+  it('turns Zoom in off while the graph is as close as it goes', () => {
+    let near = false
+    let moved = () => {}
+    const zoomToMs = vi.fn(() => { near = true; moved() })
+    setHubChartBridge(bridge({ zoomToMs, canZoomToMs: () => !near, subscribeFrame: (listener) => { moved = listener; return () => {} } }))
+    renderLock()
+    select(1)
+    const zoom = card()!.querySelector<HTMLButtonElement>('[data-act="zoom"]')!
+    expect(zoom.getAttribute('aria-disabled')).toBe('false')
+    fireEvent.click(zoom)
+    expect(zoom.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(zoom)
+    expect(zoomToMs).toHaveBeenCalledTimes(1)
   })
 
   it('says no streams were listed, or that the streams aren’t in yet for the newest bar or behind history', async () => {
@@ -272,8 +383,8 @@ describe('HubV5BarCard (L1, bar-lock board 11-01)', () => {
     setHubChartBridge(b)
     renderLock()
     act(() => selectHubBucket({ t: T0, endT: T0 + 6 * BUCKET, barMinutes: 36, source: 'bar' }))
-    expect(card()!.querySelector('.hbk-none')!.textContent).toBe('Zoom in to list streams.Zoom to bar')
-    const zooms = screen.getAllByRole('button', { name: 'Zoom to bar' })
+    expect(card()!.querySelector('.hbk-none')!.textContent).toBe('Zoom in to list streams.Zoom in')
+    const zooms = screen.getAllByRole('button', { name: 'Zoom in' })
     expect(zooms).toHaveLength(2)
     fireEvent.click(zooms[1]!)
     expect(b.zoomToMs).toHaveBeenCalledWith(T0, T0 + 6 * BUCKET)
@@ -289,13 +400,13 @@ describe('HubV5BarCard (L1, bar-lock board 11-01)', () => {
     expect(requestHubBucketMoments).not.toHaveBeenCalled()
   })
 
-  it('shows the hatch and Not measured for a bar with no counts, and reads nothing', () => {
+  it('shows the hatch and says so for a bar with no counts, and reads nothing', () => {
     setHubChartBridge(bridge())
     renderLock({ points: points.map((p, i) => (i === 1 ? { ...p, hasChatRollup: false } : p)) })
     select(1)
     expect(card()!.hasAttribute('data-gap')).toBe(true)
     expect(card()!.querySelector('.hbk-hatch')).not.toBeNull()
-    expect(card()!.querySelector('.hbk-day')!.textContent).toMatch(/ · 6-min bar · Not measured$/)
+    expect(card()!.querySelector('.hbk-day')!.textContent).toMatch(/, 6-min bar$/)
     expect(card()!.querySelector('.hbk-none')!.textContent).toBe('No chat or emote counts for this bar.')
     expect(card()!.querySelector('.hbk-chats, .hbk-emo')).toBeNull()
     expect(requestHubBucketMoments).not.toHaveBeenCalled()
@@ -418,7 +529,8 @@ describe('HubV5BarCard read edges (review, 11-01)', () => {
   })
 
   it('keeps focus in the lock when Retry takes its button away', async () => {
-    requestHubBucketMoments.mockRejectedValueOnce(new Error('server'))
+    // the first failure is asked again without a word
+    requestHubBucketMoments.mockRejectedValueOnce(new Error('server')).mockRejectedValueOnce(new Error('server'))
     setHubChartBridge(bridge())
     renderLock()
     select(1)
@@ -426,19 +538,19 @@ describe('HubV5BarCard read edges (review, 11-01)', () => {
     retry.focus()
     fireEvent.click(retry)
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
-    expect(document.activeElement).toBe(card()!.querySelector('.hbk-chats .hbk-sub'))
+    expect(document.activeElement).toBe(card()!.querySelector('.hbk-chats h3'))
   })
 
-  it('keeps focus in the lock when the note’s Zoom to bar re-locks a narrower bar', () => {
+  it('keeps focus in the lock when the note’s Zoom in re-locks a narrower bar', () => {
     // The chart re-selects the bar at the finer level it zooms to.
     setHubChartBridge(bridge({ zoomToMs: vi.fn(() => selectHubBucket({ t: T0, endT: T0 + BUCKET, barMinutes: 6, source: 'bar' })) }))
     renderLock()
     act(() => selectHubBucket({ t: T0, endT: T0 + 6 * BUCKET, barMinutes: 36, source: 'bar' }))
-    const zoom = screen.getAllByRole('button', { name: 'Zoom to bar' })[1]!
+    const zoom = screen.getAllByRole('button', { name: 'Zoom in' })[1]!
     zoom.focus()
     fireEvent.click(zoom)
     expect(note()).toBeNull()
-    expect(document.activeElement).toBe(card()!.querySelector('.hbk-chats .hbk-sub'))
+    expect(document.activeElement).toBe(card()!.querySelector('.hbk-chats h3'))
   })
 
   it('says ‹ or › is off at either end of the chart, where a press keeps the lock', () => {
@@ -469,6 +581,7 @@ describe('HubV5BarCard images', () => {
   async function renderImages(imageUrl: string) {
     const withImages = points.map((p) => ({ ...p, topEmotes: [{ name: 'KEKW', provider: 'twitch', count: 30, imageUrl }] }))
     requestHubBucketMoments.mockResolvedValue(answer(T0, [
+      row('soda', 900, T0 + MIN),
       row('xqc', 220, T0 + 2 * MIN, { profileImageUrl: PROFILE, topEmotes: [{ name: 'KEKW', count: 44, sharePct: 10, imageUrl }] }),
     ]))
     setHubChartBridge(bridge())
@@ -490,6 +603,13 @@ describe('HubV5BarCard images', () => {
     expect(emotes.querySelector('img')).toBeNull()
     expect(emotes.querySelector('.hbk-noimg')!.textContent).toBe('KE')
     expect(r.querySelector('.hbk-te img')).toBeNull()
-    expect(r.querySelector('.hbk-te')!.textContent).toBe('KEKW ×44')
+    expect(r.querySelector('.hbk-te')!.textContent).toBe('KEKW×44')
+  })
+
+  it('names the emote when its picture does not load', async () => {
+    const { row: r } = await renderImages(SAFE)
+    fireEvent.error(r.querySelector('.hbk-te img')!)
+    expect(r.querySelector('.hbk-te img')).toBeNull()
+    expect(r.querySelector('.hbk-te')!.textContent).toBe('KEKW×44')
   })
 })

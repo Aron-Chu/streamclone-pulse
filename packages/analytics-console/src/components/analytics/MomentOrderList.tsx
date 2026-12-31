@@ -128,11 +128,11 @@ export function MomentOrderList({
               <li key={`c${item.chapter.fromSeconds}:${item.chapter.name}`} className="ssr-ord-ch" data-moment-order-chapter>
                 {art ? (
                   <img
+                    loading="lazy"
                     src={boxArtAtSize(art, 30, 40)}
                     alt=""
                     aria-hidden="true"
                     decoding="async"
-                    loading="lazy"
                     referrerPolicy="no-referrer"
                     onError={() => onArtError(art)}
                   />

@@ -57,7 +57,7 @@ export default function Privacy() {
         <header>
           <h1>Privacy Policy</h1>
           <p className="doc__meta">
-            Last updated: December 25, 2026 · Applies to <code>streampulse.stream</code> and the StreamPulse browser extension (Chrome, Brave, Edge and Firefox).
+            Last updated: December 31, 2026 · Applies to <code>streampulse.stream</code> and the StreamPulse browser extension (Chrome, Brave, Edge and Firefox).
           </p>
         </header>
 

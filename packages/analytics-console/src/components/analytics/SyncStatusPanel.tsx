@@ -2,7 +2,7 @@ import type { AnalyticsStreamDetail, SyncStatus } from '../../apiTypes.ts'
 import { formatCoveragePercent } from '@streampulse/pulse-core'
 import { formatDateTime, relativeTime } from '../../utils/consoleFormat.ts'
 import type { StreamSummaryMetrics } from '../../utils/streamQuality.ts'
-import { DataQualityWarnIcon, deriveSessionDataQuality, SourcePills } from './ConsoleBits.tsx'
+import { DataQualityWarnIcon, deriveSessionDataQuality, missingWords, SourcePills } from './ConsoleBits.tsx'
 
 function phaseLabel(phase: string): string {
   switch (phase) {
@@ -45,6 +45,8 @@ export function SyncStatusPanel({
   const coverage = detail?.chatCoverage
   const chatPct = quality.chatPct
   const sources = detail?.sources ?? []
+  // A server "100%" beside a named gap would say two things, so the row says what is left out instead.
+  const gapMinutes = Math.ceil(quality.gaps.reduce((sum, gap) => sum + gap.toSec - gap.fromSec, 0) / 60)
   const recordingNow = live && syncStatus?.phase === 'completed'
 
   return (
@@ -87,9 +89,16 @@ export function SyncStatusPanel({
         <div className="flex items-baseline justify-between gap-3">
           <dt className="font-semibold text-zinc-400">Chat coverage</dt>
           <dd className="m-0 text-right font-semibold text-zinc-100">
-            {chatPct != null && Number.isFinite(chatPct) ? `${formatCoveragePercent(chatPct)} of stream minutes` : '-'}
+            {gapMinutes > 0 && chatPct != null && chatPct >= 100 ? `All but ${gapMinutes.toLocaleString('en-US')} min`
+              : chatPct != null && Number.isFinite(chatPct) ? `${formatCoveragePercent(chatPct)} of stream minutes` : '-'}
           </dd>
         </div>
+        {quality.gaps.length ? (
+          <div className="flex items-baseline justify-between gap-3" data-data-gaps>
+            <dt className="font-semibold text-zinc-400">Missing</dt>
+            <dd className="m-0 text-right font-semibold tabular-nums text-zinc-100">{missingWords(quality.gaps)}</dd>
+          </div>
+        ) : null}
         <div className="flex items-baseline justify-between gap-3">
           <dt className="font-semibold text-zinc-400">Viewer samples</dt>
           <dd className="m-0 text-right font-semibold text-zinc-100">

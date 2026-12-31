@@ -39,14 +39,14 @@ export default function Supporter() {
         </p>
         <header className="mb-6 border-b border-white/[0.08] pb-6">
           <div className="flex flex-wrap items-center gap-2 mb-2">
-            <span className="inline-flex items-center gap-1.5 rounded bg-violet-500/10 px-2.5 py-1 text-xs font-bold text-violet-300">
-              <span className="h-1.5 w-1.5 rounded-full bg-violet-400" />
+            <span className="inline-flex items-center gap-1.5 rounded bg-teal-300/10 px-2.5 py-1 text-xs font-bold text-teal-300">
+              <span className="h-1.5 w-1.5 rounded-full bg-teal-300" />
               Optional membership
             </span>
           </div>
           <h1 className="text-3xl font-black tracking-tight text-white lg:text-4xl">Pulse Supporter</h1>
           <p className="mt-2 text-sm text-zinc-400">
-            Support StreamPulse and get four looks for your Pulse panel. All analytics stay free.
+            Support StreamPulse and get extra looks for your Pulse panel. All analytics stay free.
           </p>
         </header>
 
@@ -59,7 +59,7 @@ export default function Supporter() {
         {/* Seen in chat copy only once VITE_SUPPORTER_CHAT_BADGES is on (launch day). */}
         <p>
           {supporterOnlyYou()}
-          {chatBadges ? null : <> There&rsquo;s no public chat badge.</>} That&rsquo;s everything Supporter adds.
+          {chatBadges ? null : <> There&rsquo;s no public chat badge.</>}
         </p>
         {chatBadges ? <><SupporterSeenInChat /><SupporterNoTwitchChatBadge /></> : null}
 

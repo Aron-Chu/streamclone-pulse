@@ -69,7 +69,7 @@ test.describe('public surface audit', () => {
     const context = await browser.newContext({ javaScriptEnabled: false })
     const page = await context.newPage()
     await page.goto(`${baseURL}/analytics`)
-    await expect(page.getByRole('heading', { level: 1, name: 'Live Twitch chat stats', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Live chat stats for Twitch and Kick', exact: true })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Twitch chat stats by streamer' })).toBeVisible()
     await expect(page.getByRole('link', { name: /^HasanAbi/ })).toHaveAttribute('href', '/analytics/hasanabi')
     await expect(page.getByRole('link', { name: 'How the stats are measured' })).toHaveAttribute('href', '/guides/find-twitch-moments#data-details')
@@ -111,7 +111,9 @@ test.describe('public surface audit', () => {
     const expected = [
       ['/', 'Find the Twitch moments people'],
       ['/help', '>Help</h1>'],
-      ['/docs', '>Help</h1>'],
+      ['/docs', '>StreamPulse for developers</h1>'],
+      ['/docs/api', '>API reference</h1>'],
+      ['/docs/connector', '>AI connector</h1>'],
       ['/feedback', '>Help</h1>'],
     ] as const
     for (const [route, heading] of expected) {
@@ -193,7 +195,8 @@ test.describe('public surface audit', () => {
       await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible()
       await page.evaluate(() => document.fonts.ready)
       const extra = path === '/' ? budget.landingBackdropJavaScript : []
-      expect([...javascript].filter(file => !allowed.has(file) && !extra.includes(file)), path).toEqual([])
+      // Every page also loads the small link helper and its weak-device check, after its own code (main.tsx).
+      expect([...javascript].filter(file => !allowed.has(file) && !extra.includes(file) && !/^assets\/(?:pageLinks|weakDevice)-/.test(file)), path).toEqual([])
       expect(fonts.size).toBeLessThanOrEqual(2)
       receipt.push({ path, javascript: [...javascript], fonts: [...fonts] })
       page.off('request', onRequest)
@@ -300,7 +303,8 @@ test.describe('public surface audit', () => {
     expect(order).toEqual([...order].sort((a, b) => a - b))
     const top = await rail.locator(':scope > ol > li > a').evaluateAll((links) => links.map((link) => link.getAttribute('href')!.slice(1)))
     const sections = await page.getByTestId('help-page').locator('section[id]').evaluateAll((list) => list.map((section) => section.id))
-    expect(sections.slice(0, top.length)).toEqual(top)
+    // Ask us holds parts with no line of their own.
+    expect(sections.filter((id) => !['contact', 'security', 'feedback'].includes(id)).slice(0, top.length)).toEqual(top)
   })
 
   test('old documentation addresses open Help while unknown documentation routes retain not-found metadata', async ({ page }) => {
@@ -316,11 +320,12 @@ test.describe('public surface audit', () => {
     await page.route('**/v1/public/status', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: '{}' }))
     await page.route('**/v1/extension/health', (route) => route.fulfill({ status: 502, contentType: 'application/json', body: '{}' }))
     await page.goto('/status')
-    await expect(page.getByRole('alert')).toContainText(/could not be completed/i)
+    await expect(page.getByRole('alert')).toHaveText('StreamPulse answered with an error. Try again in a minute.')
     await expect(page.getByText('All Systems Operational')).toHaveCount(0)
     await expect(page.getByText('Reported Services Operational')).toHaveCount(0)
     await expect(page.getByTestId('status-overall').locator('.status-verdict__word')).toHaveText('Down')
-    await expect(page.getByText('Down', { exact: true })).toHaveCount(4)
+    // the overall word and the two services; this page is the website, so its own row is not called down
+    await expect(page.getByText('Down', { exact: true })).toHaveCount(3)
     await expect(page.getByText('Working', { exact: true })).toHaveCount(0)
   })
 })

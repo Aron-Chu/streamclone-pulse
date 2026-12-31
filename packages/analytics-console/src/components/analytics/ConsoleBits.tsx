@@ -2,11 +2,12 @@ import { useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefO
 import { formatCoveragePercent } from '@streampulse/pulse-core'
 import type { AnalyticsStreamDetail, SourceStatus } from '../../apiTypes.ts'
 import { emoteProviderLabel, emoteProviderTone } from '../../emoteUtils.ts'
-import { formatDateTime, sourceTone } from '../../utils/consoleFormat.ts'
+import { formatDateTime, rollupOffsetSeconds, sourceTone } from '../../utils/consoleFormat.ts'
+import { rollupHasMinuteData } from './chartRollupUtils.ts'
 import { useConsoleMotion } from '../../hooks/useConsoleMotion.ts'
 import { mapViewerSourceBadge, viewerSourceBadgeClass } from '../../utils/sourceBadge.ts'
 import { resolveAnalyticsVodId } from '../../utils/twitchVodUrl.ts'
-import { untrackedLeadSeconds } from '../../utils/untrackedRanges.ts'
+import { untrackedLeadSeconds, untrackedRanges, type UntrackedRange } from '../../utils/untrackedRanges.ts'
 import {
   analyticsQualityChipClass,
   deriveAnalyticsQualityLabel,
@@ -95,16 +96,41 @@ export interface SessionDataQuality {
   vodState: string
   /** The label as a visitor reads it. */
   text: string
+  /** The stretches of a minute or more that were not tracked, in order. */
+  gaps: UntrackedRange[]
+}
+
+/** Under a minute is the start-up of tracking, which the header already names ("First 54s not tracked"). */
+const NAMED_GAP_SECONDS = 60
+
+function namedGaps(detail?: AnalyticsStreamDetail): UntrackedRange[] {
+  return untrackedRanges({
+    coverageStartOffsetSeconds: detail?.coverageStartOffsetSeconds,
+    missingRanges: detail?.availability?.missingRanges,
+    measuredOffsets: detail?.rollups?.filter(rollupHasMinuteData).map(row => rollupOffsetSeconds(row, detail.stream?.startedAt)),
+  }).filter(gap => gap.toSec - gap.fromSec >= NAMED_GAP_SECONDS).sort((a, b) => a.fromSec - b.fromSec)
+}
+
+/** 7,800 s as "2:10". A gap is known to the minute, so its start rounds down and its end up. */
+function gapClock(seconds: number, round: (minutes: number) => number): string {
+  const minutes = round(seconds / 60)
+  return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`
+}
+
+const GAPS_NAMED = 3
+
+/** "2:10 to 2:14, 3:05 to 3:11": where the gaps are, the first three by name. */
+export function missingWords(gaps: readonly UntrackedRange[]): string {
+  const named = gaps.slice(0, GAPS_NAMED).map(gap => `${gapClock(gap.fromSec, Math.floor)} to ${gapClock(gap.toSec, Math.ceil)}`).join(', ')
+  return gaps.length > GAPS_NAMED ? `${named} and ${gaps.length - GAPS_NAMED} more` : named
 }
 
 /**
  * "Good" starts at 80 % of the stream's minutes, so it says how much was measured, and "Complete" only for a stream
- * with every minute and no gap. The other labels say what they are.
+ * with every minute and no gap of a minute or more. The other labels say what they are.
  */
-function dataQualityText(label: AnalyticsQualityLabel, chatPct: number | undefined, detail?: AnalyticsStreamDetail): string {
+function dataQualityText(label: AnalyticsQualityLabel, chatPct: number | undefined, gaps: boolean): string {
   if (label !== 'Good') return label
-  const missingRanges = detail?.availability?.missingRanges
-  const gaps = Boolean(missingRanges?.length) || resolveCoverageLeadSeconds(detail?.coverageStartOffsetSeconds, missingRanges) != null
   if (chatPct == null || !(chatPct >= GOOD_COVERAGE_PCT)) return 'Measured'
   if (chatPct >= 100) return gaps ? 'Has gaps' : 'Complete'
   return `${formatCoveragePercent(chatPct)} measured`
@@ -118,9 +144,11 @@ export function deriveSessionDataQuality(
   const vodState = (detail?.availability?.vodState ?? '').toLowerCase()
   const hasVod = Boolean(resolveAnalyticsVodId(detail))
   const chatPct = detail?.chatCoveragePct ?? detail?.chatCoverage?.coveragePct ?? summaryMetrics?.data_coverage_pct
+  const gaps = namedGaps(detail)
   return {
     label,
-    text: dataQualityText(label, chatPct, detail),
+    text: dataQualityText(label, chatPct, gaps.length > 0),
+    gaps,
     chatPct,
     chatSpanMinutes: detail?.chatCoverage?.chatSpanMinutes,
     streamSpanMinutes: detail?.chatCoverage?.streamSpanMinutes,

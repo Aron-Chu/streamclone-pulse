@@ -169,6 +169,8 @@ export interface AnalyticsStreamDetail {
   coverageStartOffsetSeconds?: number;
   /** Hosted portal: detail loaded but /minutes fetch failed or returned empty. */
   minutesUnavailable?: boolean;
+  /** The /minutes read itself failed (an error or a timeout), so nothing is known about the stream's minutes. */
+  minutesReadFailed?: boolean;
   /** Independent quality / coverage / VOD / corpus facts from the BFF. */
   availability?: SessionAvailability;
   /** Backend-authored per-metric freshness watermarks; omitted until the BFF emits them. */

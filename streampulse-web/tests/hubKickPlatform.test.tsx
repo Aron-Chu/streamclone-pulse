@@ -2,7 +2,7 @@
  * Twitch and Kick on the hub (STR-107 board picks 1B 2C 3A, 8 Dec). The wire's Kick rows leave `liveChannels` for
  * `kickLiveChannels`, so every other list stays Twitch only. With no Kick row nothing changes: one Busiest strip, no
  * chips, no switch. With Kick rows Busiest now is a Twitch strip and a Kick strip with their own ids, each tile has
- * its platform's chip, a partly counted Kick window is tagged, and the All / Twitch / Kick choice is kept on the device.
+ * its platform's chip, a line says when Kick counts may be partly missing, and the All / Twitch / Kick choice is kept on the device.
  */
 import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
@@ -104,6 +104,9 @@ describe('the hub answer with Kick rows', () => {
   })
 })
 
+/** Said once for the Kick strip, when any of its rows is partly counted. */
+const PARTLY = 'Some Kick messages may be missing from these counts'
+
 const TWITCH = [row('xqc', 300), row('pokimane', 120)]
 const KICK = [row('kaizenkid', 200, { platform: 'kick' } as Partial<HubLiveChannel>), row('rookroost', 90, { platform: 'kick', partlyCounted: true } as Partial<HubLiveChannel>)]
 
@@ -122,7 +125,8 @@ describe('Busiest now with Kick rows', () => {
     const tiles = strip.querySelectorAll('[data-login]')
     expect(tiles).toHaveLength(9)
     expect(tiles[0].getAttribute('data-login')).toBe('fixture8')
-    expect(strip.querySelectorAll('.hv5-bzt-tag')).toHaveLength(8)
+    // one line for the strip, not a tag on each tile (Hub parts, 30 Dec)
+    expect([...strip.querySelectorAll('.hp-part')].map((el) => el.textContent)).toEqual([PARTLY])
     expect(strip.textContent).toMatch(/recent average/i)
     expect(tiles[0].querySelector('.hv5-vh')?.textContent).toContain('recent average, up to 35 minutes, partly counted')
     expect(strip.querySelector('a')).toBeNull()
@@ -136,11 +140,8 @@ describe('Busiest now with Kick rows', () => {
     const tip = document.querySelector('.hv5-pre')!.textContent!.split('\n\n')
     // not comparing them comes first, then each platform's own rule under its own name
     expect(tip[0]).toBe('Twitch and Kick cover different times here, so don’t compare their numbers.')
-    expect(tip[1]).toMatch(/^Twitch channels are ranked by chat messages per minute in the last full 5-minute window/)
-    expect(tip[1]).toContain('synced Twitch channel')
-    expect(tip[1]).toContain('Each Twitch tile shows')
-    expect(tip[2]).toMatch(/^Kick channels are ranked by average .* up to the last 35 finished minutes/)
-    expect(tip[2]).toContain('may have just gone offline')
+    expect(tip[1]).toMatch(/^Twitch: chat per minute over the last 5 full minutes \(.+\)\.$/)
+    expect(tip[2]).toBe('Kick: each channel’s average chat per minute, over up to the last 35 minutes. Some may have just gone offline.')
     expect(tip).toHaveLength(3)
   })
 
@@ -149,17 +150,18 @@ describe('Busiest now with Kick rows', () => {
     const { container } = busiest({ kick, live: [] })
     expect(container.querySelector('.hv5-bzv-meta')?.textContent).toBe('Chat messages per minute')
     fireEvent.click(screen.getByRole('button', { name: 'About Busiest now' }))
-    expect(document.querySelector('.hv5-pre')!.textContent).toMatch(/^Kick channels are ranked by average/)
+    expect(document.querySelector('.hv5-pre')!.textContent).toMatch(/^Kick: each channel’s average chat per minute/)
   })
 
   it('leaves a category and a picture out of a Kick tile that was sent neither', () => {
     const kick = normalizePublicHub(hubInput([{ login: 'plain', platform: 'kick', chatPerMin: 3, coverageState: 'partial_tracking', partlyCounted: true }])).kickLiveChannels
     const { container } = busiest({ kick, live: [row('xqc', 300, { category: '' })] })
     const tile = container.querySelector('[data-login="plain"]')!
-    expect(tile.querySelector('.hv5-bzt-cat')).toBeNull()
+    expect(tile.querySelector('.hp-gm')?.textContent).toBe('Kick')
+    expect(tile.querySelector('.hp-pic')).toBeNull()
     expect(tile.querySelector('.hv5-vh')?.textContent).toBe('plain, 3.0 chat messages per minute, recent average, up to 35 minutes, partly counted, rank 1 of 1.')
     // a Twitch tile still says so
-    expect(container.querySelector('[data-login="xqc"] .hv5-bzt-cat')?.textContent).toBe('No category')
+    expect(container.querySelector('[data-login="xqc"] .hp-gm')?.textContent).toBe('No category')
   })
 
   it('keeps the 5-minute line on Twitch alone, beside Kick averages', () => {
@@ -185,13 +187,13 @@ describe('Busiest now with Kick rows', () => {
   })
 
 
-  it('is today\'s one strip with no Kick row: its ids, no chips, no tag', () => {
+  it('is today\'s one strip with no Kick row: its ids, no chips, no note', () => {
     const { container } = busiest()
     expect(container.querySelector('#hv5-busy-track')).not.toBeNull()
-    expect(container.querySelector('.hv5-bzt-nm')?.getAttribute('title')).toBe('xqc')
-    expect(container.querySelector('.hv5-bzt-cat')?.getAttribute('title')).toBe('Just Chatting')
+    expect(container.querySelector('.hp-nm')?.getAttribute('title')).toBe('xqc')
+    expect(container.querySelector('.hp-gm')?.getAttribute('title')).toBe('Just Chatting')
     expect(container.querySelectorAll('.hv5-bzc-track')).toHaveLength(1)
-    expect(container.querySelector('.hv5-pchip, .hv5-bzt-tag, .hv5-bzp-row')).toBeNull()
+    expect(container.querySelector('.hv5-pchip, .hp-part, .hv5-bzp-row')).toBeNull()
     expect(screen.getByRole('button', { name: 'Next channels' })).toBeTruthy()
   })
 
@@ -232,22 +234,27 @@ describe('Busiest now with Kick rows', () => {
     // each strip pages on its own line; the section's header has no pager
     expect(container.querySelector('.hv5-bzv-rh .hv5-bzc-pg')).toBeNull()
     expect(within(kick).getByRole('button', { name: 'Next Kick channels' }).getAttribute('aria-controls')).toBe('hv5-busy-kk-track')
-    expect([...twitch.querySelectorAll('.hv5-bzv-face .hv5-pchip')].map((c) => c.textContent)).toEqual(['T', 'T'])
-    expect([...kick.querySelectorAll('.hv5-bzv-face .hv5-pchip')].map((c) => c.textContent)).toEqual(['K', 'K'])
+    // initials carry no chip: it would cover them, and the strip's line names the site
+    expect(container.querySelector('.hv5-pchip')).toBeNull()
+    expect(kick.querySelectorAll('.hp-face .hp-mono')).toHaveLength(2)
+    cleanup()
+    const profileImageUrl = 'https://static-cdn.jtvnw.net/jtv_user_pictures/abc-profile_image-300x300.png'
+    const faces = busiest({ live: TWITCH.map((r) => ({ ...r, profileImageUrl })), kick: KICK }).container
+    expect([...faces.querySelectorAll('[data-platform="twitch"] .hp-face .hv5-pchip')].map((c) => c.textContent)).toEqual(['T', 'T'])
   })
 
-  it('keeps a Kick tile unlinked until the Kick pages exist, with no Twitch picture, and tags a partly counted window', () => {
+  it('keeps a Kick tile unlinked until the Kick pages exist, with no Twitch picture, and says once that counts may be partly missing', () => {
     const { container } = busiest({ kick: KICK, kickPoolSize: 25 })
     const kick = container.querySelector<HTMLElement>('[data-platform="kick"]')!
-    const tiles = [...kick.querySelectorAll<HTMLElement>('.hv5-bzt-t')]
+    const tiles = [...kick.querySelectorAll<HTMLElement>('.hp-tile')]
     expect(tiles.map((t) => [t.tagName, t.hasAttribute('data-nolink')])).toEqual([['DIV', true], ['DIV', true]])
     expect(kick.querySelector('a')).toBeNull()
     // Twitch tiles stay links to their pages
     const twitch = container.querySelector<HTMLElement>('[data-platform="twitch"]')!
-    expect([...twitch.querySelectorAll('.hv5-bzt-t')].every((t) => t.tagName === 'A' && t.getAttribute('href')?.startsWith('/analytics/'))).toBe(true)
+    expect([...twitch.querySelectorAll('.hp-tile')].every((t) => t.tagName === 'A' && t.getAttribute('href')?.startsWith('/analytics/'))).toBe(true)
     expect(kick.querySelector('img.hv5-bzv-prev')).toBeNull()
-    expect(tiles[0].querySelector('.hv5-bzt-tag')).toBeNull()
-    expect(tiles[1].querySelector('.hv5-bzt-tag')?.textContent).toBe('Partly counted')
+    expect(kick.querySelector('.hv5-bzp-sh .hp-part')?.textContent).toBe(PARTLY)
+    expect(tiles.map((t) => t.querySelector('.hp-gm')?.textContent)).toEqual(['Just Chatting', 'Just Chatting'])
     expect(tiles[1].querySelector('.hv5-vh')?.textContent).toContain('chat messages per minute, partly counted,')
   })
 

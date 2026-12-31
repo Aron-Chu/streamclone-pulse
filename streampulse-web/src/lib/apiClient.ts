@@ -16,8 +16,14 @@ export interface ApiClientOptions extends Omit<RequestInit, 'body'> {
    * once 30 s have passed in this read.
    */
   slowOrigin?: boolean
+  /** The first attempt's answer, when the document asked for this address before the page's code ran (scripts/hub-early.js). */
+  early?: EarlyRead
+  /** Called when a good answer's headers arrive, before its body is read. */
+  onAnswer?: () => void
   body?: BodyInit | Record<string, unknown> | null
 }
+/** A read under way: its body is already being read, as text. */
+export interface EarlyRead { url: string; receivedAt: number; response: Promise<Response>; text?: Promise<string>; abort(): void }
 export interface ApiClientResult<T> { data: T; cache?: 'HIT' | 'MISS' | 'BYPASS'; status: number; receivedAt?: number; hubCopyAge?: string | null; responseAge?: string | null; responseDate?: string | null; responseCacheControl?: string | null }
 
 const DEFAULT_TIMEOUT_MS = 8_000
@@ -90,7 +96,9 @@ async function readBody(res: Response, signal: AbortSignal, maxBytes: number): P
   const combined = new Uint8Array(received)
   let offset = 0
   for (const chunk of chunks) { combined.set(chunk, offset); offset += chunk.byteLength }
-  const text = new TextDecoder().decode(combined)
+  return parseBody(new TextDecoder().decode(combined), res)
+}
+function parseBody(text: string, res: Response): unknown {
   if (!text) return null
   try { return JSON.parse(text) as unknown } catch {
     if (res.ok) {
@@ -98,6 +106,13 @@ async function readBody(res: Response, signal: AbortSignal, maxBytes: number): P
     }
     return { error: text }
   }
+}
+
+/** The early read's body: cut off with `signal`, and held to the same size. */
+async function readEarlyBody(early: EarlyRead, res: Response, maxBytes: number): Promise<unknown> {
+  const text = await (early.text ?? res.text())
+  if (text.length > maxBytes) throw { kind: 'response_too_large', message: 'API response exceeds the allowed size', status: res.status } satisfies ApiError
+  return parseBody(text, res)
 }
 
 export function normalizeApiError(status: number, body: unknown, retryAfterHeader?: string | null): ApiError {
@@ -123,7 +138,7 @@ function parseCacheHeader(value: string | null): ApiClientResult<unknown>['cache
 export function isApiError(value: unknown): value is ApiError { return typeof value === 'object' && value !== null && 'kind' in value && typeof (value as ApiError).kind === 'string' }
 
 export async function apiClient<T = unknown>(path: string, options: ApiClientOptions = {}): Promise<ApiClientResult<T>> {
-  const { gated = false, sensitive = false, timeoutMs = DEFAULT_TIMEOUT_MS, maxResponseBytes = DEFAULT_MAX_RESPONSE_BYTES, idempotencyKey, slowOrigin = false, headers, body, signal: callerSignal, ...rest } = options
+  const { gated = false, sensitive = false, timeoutMs = DEFAULT_TIMEOUT_MS, maxResponseBytes = DEFAULT_MAX_RESPONSE_BYTES, idempotencyKey, slowOrigin = false, early, onAnswer, headers, body, signal: callerSignal, ...rest } = options
   const url = buildUrl(path)
   const requestHeaders = new Headers(headers)
   // A caller-supplied credential must obey the same boundary as a gated call.
@@ -141,14 +156,19 @@ export async function apiClient<T = unknown>(path: string, options: ApiClientOpt
   // per attempt. Credential-bearing redirects fail closed at the fetch boundary.
   const deadline = deadlineSignal(callerSignal, timeoutMs)
   const startedAt = Date.now()
+  // the early read ends with this one
+  const endEarly = () => early?.abort()
+  if (deadline.signal.aborted) endEarly(); else if (early) deadline.signal.addEventListener('abort', endEarly, { once: true })
   const slowOriginRetries = () => !slowOrigin || Date.now() - startedAt < SLOW_ORIGIN_RETRY_WINDOW_MS
   try {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      const response = await fetch(url, { ...rest, redirect: credentialBearing ? 'error' : rest.redirect, headers: requestHeaders, body: requestBody, cache: rest.cache ?? 'no-store', signal: deadline.signal })
+      const taken = attempt === 0 && early?.url === url ? early : null
+      const response = taken ? await taken.response : await fetch(url, { ...rest, redirect: credentialBearing ? 'error' : rest.redirect, headers: requestHeaders, body: requestBody, cache: rest.cache ?? 'no-store', signal: deadline.signal })
       // Capture at headers, so body transfer and adoption of a primed request count toward age.
-      const receivedAt = Date.now()
-      const payload = await readBody(response, deadline.signal, maxResponseBytes)
+      const receivedAt = taken?.receivedAt || Date.now()
+      if (response.ok) onAnswer?.()
+      const payload = taken ? await readEarlyBody(taken, response, maxResponseBytes) : await readBody(response, deadline.signal, maxResponseBytes)
       const cache = parseCacheHeader(response.headers.get('X-Cache'))
       if (!response.ok) {
         const error = normalizeApiError(response.status, payload, response.headers.get('Retry-After'))
@@ -174,5 +194,5 @@ export async function apiClient<T = unknown>(path: string, options: ApiClientOpt
     if (deadline.timedOut()) throw { kind: 'timeout', message: 'Request deadline exceeded', status: 0 } satisfies ApiError
     if (callerSignal?.aborted) throw { kind: 'aborted', message: 'Request was cancelled', status: 0 } satisfies ApiError
     throw error
-  } finally { deadline.dispose() }
+  } finally { if (early) deadline.signal.removeEventListener('abort', endEarly); deadline.dispose() }
 }

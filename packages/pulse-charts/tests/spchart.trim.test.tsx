@@ -187,8 +187,8 @@ describe('Trimmer', () => {
     expect(said()).toMatch(/^Picked Oct 11, 11:10\sPM to Oct 12, 12:25\sAM, 1h 15m$/)
     // a span that ends at midnight stays on its day
     drag(50, 98)
-    expect(text()[1]).toMatch(/^12:00\sAM, 50m picked$/)
-    expect(said()).toMatch(/^Picked 11:10\sPM to 12:00\sAM, 50m$/)
+    expect(text()[1]).toMatch(/^12\sAM, 50m picked$/)
+    expect(said()).toMatch(/^Picked 11:10\sPM to 12\sAM, 50m$/)
     // a session counts from its start: no dates
     show(still(), { density: 'session', data: data(N, midnight - 100 * MIN) })
     drag(50, 120)

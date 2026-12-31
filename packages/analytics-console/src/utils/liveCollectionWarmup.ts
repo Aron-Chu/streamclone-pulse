@@ -25,12 +25,12 @@ export function liveChartWarmupProgress(rollupCount: number): LiveChartWarmupPro
 
 export function liveWarmupStatusLine(progress: LiveChartWarmupProgress): string {
   if (progress.readyMinutes === 0) {
-    return 'Waiting for the first completed minute bucket (viewers + chat + emotes).'
+    return 'Counting the first minute of viewers, chat and emotes.'
   }
   if (progress.readyMinutes < progress.targetMinutes) {
-    return `${progress.readyMinutes} of ${progress.targetMinutes} minute buckets ready — chart opens on the next boundary.`
+    return `${progress.readyMinutes} of ${progress.targetMinutes} minutes counted. The chart opens after the next one.`
   }
-  return 'Minute buckets ready — chart should appear on the next refresh.'
+  return 'The first minutes are in. The chart opens on the next refresh.'
 }
 
 export function liveWarmupHintLine(opts?: {
@@ -41,7 +41,7 @@ export function liveWarmupHintLine(opts?: {
   const chat = opts?.chatMessages ?? 0
   if (viewers <= 0 && chat <= 0) return null
   const parts: string[] = []
-  if (viewers > 0) parts.push('viewer samples arriving')
-  if (chat > 0) parts.push('chat being counted')
-  return `Heads-up: ${parts.join(' and ')} — rolling up into chart minutes now.`
+  if (viewers > 0) parts.push('viewers are coming in')
+  if (chat > 0) parts.push('chat is being counted')
+  return `So far: ${parts.join(' and ')}.`
 }

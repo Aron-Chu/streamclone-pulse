@@ -4,12 +4,12 @@ import { installHubUxMock } from './helpers/hubUxMock'
 import { switchOn } from './helpers/momentWatchMock'
 
 // The hub activity card on the shared SpChart core (plan §2.1-§2.3, unit U6):
-// header row (heading, window seg, series chips, bars note, (i)), the Now/hover
-// readout, the plot, the time axis, the d3 navigator and the provider lanes.
+// header row (heading, window seg, (i)), the three numbers that switch the bars,
+// the line picker, the plot, the time axis and the d3 navigator (L1, 30 Dec).
 // A-common (plan §3) at the three review viewports: the wheel zooms over the
-// graph with the page still, and over the header, readout and lanes the page
-// keeps it (A4, owner 2026-10-15), nothing moves when a bar is picked,
-// swapped or released (A2), Esc and a second click release it (A3), no in-page
+// graph with the page still, and over the header and readout the page
+// keeps it (A4, owner 2026-10-15), nothing above the picked bar's panel moves
+// when a bar is picked, swapped or released (A2), Esc and a second click release it (A3), no in-page
 // scrollbars (A5) and no sideways page scroll (A6).
 
 const CARD = '.hub-act[data-bench-chart-card]'
@@ -91,7 +91,6 @@ async function cardBoxes(page: Page) {
       plot: card.querySelector('svg[data-bench-plot]'),
       axis: card.querySelector('[data-bench-axis]'),
       navigator: card.querySelector('[data-hub-chart-navigator]'),
-      lanes: card.querySelector('[data-hub-provider-lanes]'),
     }
     return Object.fromEntries(Object.entries(parts).map(([name, element]) => {
       const rect = element!.getBoundingClientRect()
@@ -100,8 +99,9 @@ async function cardBoxes(page: Page) {
   }, CARD)
 }
 
-function expectSameBoxes(before: Record<string, unknown>, after: Record<string, unknown>) {
-  for (const [name, box] of Object.entries(before)) {
+function expectSameBoxes(before: Record<string, unknown>, after: Record<string, unknown>, names = Object.keys(before)) {
+  for (const name of names) {
+    const box = before[name]
     const a = box as { x: number; y: number; w: number; h: number }
     const b = after[name] as typeof a
     for (const key of ['x', 'y', 'w', 'h'] as const) expect(Math.abs(a[key] - b[key]), `${name}.${key}`).toBeLessThanOrEqual(0.5)
@@ -111,7 +111,6 @@ function expectSameBoxes(before: Record<string, unknown>, after: Record<string, 
 async function clickBar(page: Page, fraction: number) {
   const box = (await page.locator(PLOT).boundingBox())!
   const plotWidth = await page.locator(`${CARD} [data-hub-plot-box]`).evaluate((el) => el.getBoundingClientRect().width)
-  // Bars live in the upper (rates) panel; the lower quarter is the viewer panel.
   await page.mouse.click(box.x + plotWidth * fraction, box.y + box.height * 0.55)
 }
 
@@ -122,7 +121,7 @@ async function navigatorWindow(page: Page) {
 /** The sweep rows inside the graph (plot, time axis, navigator); the others are the page's (owner, 2026-10-15). */
 const GRAPH_ROWS = new Set(['plot', 'axis', 'track', 'controls'])
 
-/** The 36 sweep points (page coordinates in the viewport) over the card's rows, edge to edge. */
+/** The 31 sweep points (page coordinates in the viewport) over the card's rows, edge to edge. */
 async function sweepPoints(page: Page) {
   return page.evaluate((selector) => {
     const card = document.querySelector(selector)!
@@ -134,7 +133,6 @@ async function sweepPoints(page: Page) {
       ['axis', '[data-bench-axis]', 5],
       ['track', '.hx-chart-navigator__track', 5],
       ['controls', '.hx-chart-navigator__actions', 5],
-      ['lanes', '[data-hub-provider-lanes]', 5],
     ]
     const points: Array<{ row: string; x: number; y: number; inside: boolean }> = []
     for (const [row, rowSelector, count] of rows) {
@@ -154,14 +152,14 @@ for (const { label, viewport, deviceScaleFactor } of VIEWPORTS) {
   test.describe(`hub activity card at ${label}`, () => {
     test.use({ viewport, deviceScaleFactor })
 
-    test('A4: a wheel notch over the graph zooms with the page still; over the header, readout and lanes the page keeps it', async ({ page }) => {
+    test('A4: a wheel notch over the graph zooms with the page still; over the header and readout the page keeps it', async ({ page }) => {
       await installHubUxMock(page)
       await openHub(page)
       await bringCardIntoView(page)
       const full = await navigatorWindow(page)
       expect(full).toBe('0:239')
       const points = await sweepPoints(page)
-      expect(points).toHaveLength(36)
+      expect(points).toHaveLength(31)
       expect(points.filter((point) => !point.inside).map((point) => point.row)).toEqual([])
       let zoomed = 0
       for (const point of points.filter((point) => GRAPH_ROWS.has(point.row))) {
@@ -195,10 +193,10 @@ for (const { label, viewport, deviceScaleFactor } of VIEWPORTS) {
         if (scrollY > 0) await expect.poll(() => page.evaluate(() => window.scrollY), { message: `${point.row} at ${Math.round(point.x)} scrolls the page` }).toBeLessThan(scrollY)
         expect(await navigatorWindow(page), `${point.row} at ${Math.round(point.x)}`).toBe(full)
       }
-      expect(await page.evaluate(() => (window as unknown as { wheelPrevented: boolean[] }).wheelPrevented)).toEqual(Array(15).fill(false))
+      expect(await page.evaluate(() => (window as unknown as { wheelPrevented: boolean[] }).wheelPrevented)).toEqual(Array(10).fill(false))
     })
 
-    test('A2/A3: picking, swapping and releasing a bar moves nothing; Esc and a second click release it', async ({ page }) => {
+    test('A2/A3: a picked bar opens its panel under the graph and moves nothing above it; Esc and a second click close it', async ({ page }) => {
       await installHubUxMock(page)
       await openHub(page)
       await bringCardIntoView(page)
@@ -211,23 +209,31 @@ for (const { label, viewport, deviceScaleFactor } of VIEWPORTS) {
       await plot.focus()
       await expect(plot).not.toHaveAttribute('data-selection', /.*/)
       expectSameBoxes(rest, await cardBoxes(page))
-      // Open, swap, close with a second click.
+      // Open, swap, close with a second click. The panel opens under the times: only what is below it moves.
+      const above = ['header', 'readout', 'plot', 'axis']
+      const panel = page.locator(`${CARD} [data-hub-bar-card]`)
       await clickBar(page, 0.3)
       await expect(plot).toHaveAttribute('data-selection', '')
-      expectSameBoxes(rest, await cardBoxes(page))
+      await expect(panel).toHaveAttribute('data-hub-bar-chats', 'rows')
+      const open = await cardBoxes(page)
+      expectSameBoxes(rest, open, above)
+      expect(open.navigator!.y).toBeGreaterThan(rest.navigator!.y)
       await clickBar(page, 0.7)
       await expect(plot).toHaveAttribute('data-selection', '')
-      expectSameBoxes(rest, await cardBoxes(page))
+      await expect(panel).toHaveAttribute('data-hub-bar-chats', 'rows')
+      expectSameBoxes(open, await cardBoxes(page))
       await clickBar(page, 0.7)
       await expect(plot).not.toHaveAttribute('data-selection', /.*/)
+      await expect(panel).toHaveCount(0)
       expectSameBoxes(rest, await cardBoxes(page))
-      // Esc releases it and focus stays on the plot.
+      // Esc closes it and focus stays on the plot.
       await clickBar(page, 0.5)
       await expect(plot).toHaveAttribute('data-selection', '')
       await plot.focus()
       await page.keyboard.press('Escape')
       await expect(plot).not.toHaveAttribute('data-selection', /.*/)
       await expect(plot).toBeFocused()
+      await expect(panel).toHaveCount(0)
       expectSameBoxes(rest, await cardBoxes(page))
     })
 
@@ -267,14 +273,14 @@ test('header row: heading follows the window, the seg has 30m / 24h / 7d, and a 
   await openHub(page)
   const seg = page.locator(`${CARD} [data-hub-window-seg]`)
   const heading = page.locator(`${CARD} [data-hub-activity-header] h2`)
-  await expect(heading).toHaveText('Activity · last 24 h')
+  await expect(heading).toHaveAccessibleName('Activity · last 24 h')
   await expect(seg.getByRole('button')).toHaveText(['30m', '24h', '7d'])
   await expect(seg.getByRole('button', { name: '24h' })).toHaveAttribute('aria-pressed', 'true')
 
   const weekResponse = page.waitForResponse((response) => new URL(response.url()).searchParams.get('activityWindow') === '7d' && response.ok())
   await seg.getByRole('button', { name: '7d' }).click()
   const week = await (await weekResponse).json()
-  await expect(heading).toHaveText('Activity · last 7 days')
+  await expect(heading).toHaveAccessibleName('Activity · last 7 days')
   await expect(seg.getByRole('button', { name: '7d' })).toHaveAttribute('aria-pressed', 'true')
   // Bars sit on whole served buckets (never a hard-coded 6). Beside the live wire the card is narrower, so a bar can
   // hold more than one of them; the note always names what is drawn.
@@ -284,64 +290,80 @@ test('header row: heading follows the window, the seg has 30m / 24h / 7d, and a 
   } else await expect(page.locator(PLOT)).toHaveAttribute('data-activity-bucket-minutes', String(served))
   const drawn = await page.locator(PLOT).getAttribute('data-activity-bucket-minutes')
   expect(Number(drawn)).toBeGreaterThanOrEqual(served)
-  await expect(page.locator(`${CARD} [data-hub-bars-note]`)).toHaveText(`bars ${drawn}-min avg`)
 
   await openHub(page, '/analytics?window=3m')
-  await expect(heading).toHaveText('Activity · last 90 days')
+  await expect(heading).toHaveAccessibleName('Activity · last 90 days')
   await expect(seg.getByRole('button')).toHaveText(['30m', '24h', '7d', '3mo'])
   const urlOnly = seg.getByRole('button', { name: '3mo' })
   await expect(urlOnly).toHaveAttribute('aria-pressed', 'true')
   await expect(urlOnly).toHaveAttribute('data-hub-window-url-only', '')
 })
 
-test('series chips switch series on and off and keep at least one on', async ({ page }) => {
+test('each number puts its own bars on the graph, one at a time, and the line over them is picked apart', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await installHubUxMock(page)
   await openHub(page)
-  const chips = page.locator(`${CARD} [data-hub-series-chip]`)
-  await expect(chips).toHaveText(['Chat/min', 'Emotes/min', 'Viewers (sample)'])
-  await expect(page.locator(`${CARD} .spc-bar`)).not.toHaveCount(0)
-  await chips.nth(0).click()
-  await expect(chips.nth(0)).toHaveAttribute('aria-pressed', 'false')
-  await expect(page.locator(`${CARD} .spc-bar`)).toHaveCount(0)
-  await expect(page.locator(`${CARD} [data-hub-readout] [data-k="chat"]`)).toHaveClass(/\boff\b/)
-  await chips.nth(1).click()
-  await chips.nth(2).click()
-  // The last series on stays on.
-  await expect(chips.nth(2)).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.locator(`${CARD} .spc-line-viewers`)).not.toHaveCount(0)
-  await chips.nth(0).click()
-  await expect(page.locator(`${CARD} .spc-bar`)).not.toHaveCount(0)
+  const numbers = page.locator(`${CARD} [data-hub-readout] button[data-k]`)
+  await expect(numbers.locator('.hn-n')).toHaveText(['Chat a minute', 'Emotes a minute', 'Watching'])
+  const bars = page.locator(`${CARD} .hub-bar`)
+  const heights = () => page.locator(`${CARD} .spc-bar`).evaluateAll((nodes) => nodes.map((node) => Math.round(node.getBoundingClientRect().height)).join())
+  const count = await bars.count()
+  expect(count).toBeGreaterThan(0)
+  const seen = [await heights()]
+  for (const i of [1, 2]) {
+    await numbers.nth(i).click()
+    await expect(numbers.nth(i)).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator(`${CARD} [data-hub-readout] button[aria-pressed="true"]`)).toHaveCount(1)
+    await expect(bars).toHaveCount(count)
+    await expect.poll(heights).not.toBe(seen.at(-1))
+    seen.push(await heights())
+  }
+  await numbers.nth(0).click()
+  await expect(numbers.nth(0)).toHaveAttribute('aria-pressed', 'true')
+
+  const picker = page.getByRole('group', { name: 'Line over the bars' })
+  const line = page.locator(`${CARD} .spc-line-overlay path`)
+  await expect(picker.getByRole('button', { name: 'Watching' })).toHaveAttribute('aria-pressed', 'true')
+  const watching = await line.first().getAttribute('d')
+  await picker.getByRole('button', { name: 'Emotes' }).click()
+  await expect(line.first()).not.toHaveAttribute('d', watching!)
+  await picker.getByRole('button', { name: 'Off' }).click()
+  await expect(line).toHaveCount(0)
+  await expect(bars).toHaveCount(count)
 })
 
-test('the readout shows Now at rest, the hovered bar, and a locked bar until Esc, and never moves', async ({ page }) => {
+test('the numbers show the newest bar at rest, the bar under the pointer, and a picked bar until Esc, and never move', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await installHubUxMock(page)
   await openHub(page)
   await bringCardIntoView(page)
   const readout = page.locator(`${CARD} [data-hub-readout]`)
+  const time = readout.locator('[data-k="chat"] .hn-s')
   await expect(readout).toHaveAttribute('data-hub-readout-mode', 'now')
-  await expect(readout.locator('.tm .l1')).toHaveText('Now')
-  const rest = await readout.boundingBox()
+  await expect(time).toHaveText(/an hour ago$/)
+  const place = async () => (await cardBoxes(page)).readout
+  const rest = await place()
   const box = (await page.locator(PLOT).boundingBox())!
   for (const fraction of [0.1, 0.5, 0.9]) {
     await page.mouse.move(box.x + box.width * fraction, box.y + box.height * 0.5)
     await expect(readout).toHaveAttribute('data-hub-readout-mode', 'hover')
-    await expect(readout.locator('.tm .l1')).not.toHaveText('Now')
-    expect(await readout.boundingBox()).toEqual(rest)
+    await expect(time).toHaveText(/^\d.*[AP]M$/)
+    expect(await place()).toEqual(rest)
   }
-  // A locked bar holds the readout at rest, in the same place (R1, bar-lock board 11-01); Esc goes back to Now.
+  // No box covers the bars, and the other bars keep their colour while one is read.
+  await expect(page.locator(`${CARD} .spc-tip, ${CARD} .tip`)).toHaveCount(0)
+  // A picked bar holds the numbers at rest, in the same place (R1, bar-lock board 11-01); Esc goes back to the newest.
   await clickBar(page, 0.5)
   await page.mouse.move(2, 2)
   await expect(readout).toHaveAttribute('data-hub-readout-mode', 'lock')
-  await expect(readout.locator('.tm .l2')).toHaveText(/ · locked$/)
-  expect(await readout.boundingBox()).toEqual(rest)
+  await expect(time).toHaveText(/^\d.*[AP]M$/)
+  expect(await place()).toEqual(rest)
   await page.keyboard.press('Escape')
   await expect(readout).toHaveAttribute('data-hub-readout-mode', 'now')
-  await expect(readout.locator('.tm .l1')).toHaveText('Now')
+  await expect(time).toHaveText(/an hour ago$/)
 })
 
-test('plot, axis, lanes and navigator: viewers in the lower quarter, no peak caps, rows on the plot edges', async ({ page }) => {
+test('plot, axis and navigator: bars from the base with one line over them, no peak caps, rows on the plot edges', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await installHubUxMock(page)
   await openHub(page)
@@ -349,50 +371,47 @@ test('plot, axis, lanes and navigator: viewers in the lower quarter, no peak cap
     const plot = card.querySelector('svg[data-bench-plot]')!.getBoundingClientRect()
     const surface = card.querySelector('[data-hub-plot-box]')!.getBoundingClientRect()
     const bars = Array.from(card.querySelectorAll('.spc-bar')).map((bar) => bar.getBoundingClientRect())
-    const viewers = card.querySelector('.spc-line-viewers')!.getBoundingClientRect()
+    const line = card.querySelector('.spc-line-overlay')!.getBoundingClientRect()
     const rows = Object.fromEntries(['[data-bench-axis]', '.hx-chart-navigator__track-shell', '.hx-chart-navigator__actions'].map((selector) => {
       const rect = card.querySelector(selector)!.getBoundingClientRect()
       return [selector, { left: rect.left, right: rect.right }]
     }))
-    const lanes = card.querySelector('[data-hub-provider-lanes] svg')!.getBoundingClientRect()
     return {
       plot: { top: plot.top, height: plot.height, left: plot.left },
       surface: { left: surface.left, right: surface.right },
       barsBottom: Math.max(...bars.map((bar) => bar.bottom)),
       barCount: bars.length,
-      viewers: { top: viewers.top, bottom: viewers.bottom },
+      line: { top: line.top, bottom: line.bottom },
       rows,
-      lanes: { left: lanes.left, right: lanes.right },
       peakMarks: card.querySelectorAll('svg[data-bench-plot] [class*="peak"], svg[data-bench-plot] [class*="cap"]').length,
     }
   })
-  expect(Math.round(geometry.plot.height)).toBe(420)
+  expect(Math.round(geometry.plot.height)).toBe(320)
   expect(geometry.barCount).toBeGreaterThan(0)
   expect(geometry.peakMarks).toBe(0)
-  // Viewers draw in the lower panel (the bottom quarter), under every bar.
-  expect(geometry.viewers.top).toBeGreaterThanOrEqual(geometry.barsBottom - 0.5)
-  expect(geometry.viewers.top - geometry.plot.top).toBeGreaterThanOrEqual(geometry.plot.height * 0.7)
+  // One plot: the line runs over the bars, inside it.
+  expect(geometry.line.top).toBeGreaterThanOrEqual(geometry.plot.top - 1)
+  expect(geometry.line.top).toBeLessThan(geometry.barsBottom)
+  expect(geometry.line.bottom).toBeLessThanOrEqual(geometry.barsBottom + 1)
   for (const [selector, row] of Object.entries(geometry.rows)) {
     expect(Math.abs(row.left - geometry.surface.left), selector).toBeLessThanOrEqual(1)
     expect(Math.abs(row.right - geometry.surface.right), selector).toBeLessThanOrEqual(1)
   }
-  expect(Math.abs(geometry.lanes.left - geometry.surface.left)).toBeLessThanOrEqual(1)
   await expect(page.locator(`${NAVIGATOR}`)).toHaveAttribute('data-chart-navigator-variant', 'd3')
-  // Beside the live wire the graph is narrower, so its bars may merge: always onto the served 6 minutes.
+  // A bar aims for about 22 px, so a day draws as half hours: always whole served buckets.
   const drawnMinutes = Number(await page.locator(PLOT).getAttribute('data-activity-bucket-minutes'))
   expect(drawnMinutes % 6).toBe(0)
-  if (!switchOn('VITE_PUBLIC_HUB_WIRE')) expect(drawnMinutes).toBe(6)
+  expect(drawnMinutes).toBe(30)
   await expect(page.locator(`${NAVIGATOR} .hx-chart-navigator__bucket-count`)).toHaveText(', 240 of 240 6-minute intervals in view')
   await expect(page.locator(`${NAVIGATOR} .hx-chart-navigator__readout strong`)).toHaveText('Last 24 hours')
-  await expect(page.locator(`${CARD} [data-hub-provider-lanes] .nm`)).toHaveText(['7TV', 'other'])
 })
 
-test('at phone width the plot is 300 px and bars merge on the served floor', async ({ page }) => {
+test('at phone width the plot is 270 px and bars merge on the served floor', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await installHubUxMock(page)
   await openHub(page)
   const plot = page.locator(PLOT)
-  expect(Math.round((await plot.boundingBox())!.height)).toBe(300)
+  expect(Math.round((await plot.boundingBox())!.height)).toBe(270)
   const minutes = Number(await plot.getAttribute('data-activity-bucket-minutes'))
   expect(minutes % 6).toBe(0)
   expect(minutes).toBeGreaterThan(6)

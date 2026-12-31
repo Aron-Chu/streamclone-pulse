@@ -1,13 +1,14 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronDown, Lock, TriangleAlert } from 'lucide-react'
-import { PublicLayout } from '../../ui/components/PublicLayout'
-import { DocPage, DocRail, type DocRailItem } from '../../ui/components/DocRail'
+import { ChevronDown, Lock } from 'lucide-react'
+import type { DocRailItem } from '../../ui/components/DocRail'
 import { InstallCta } from '../../ui/components/InstallCta'
 import { discordInviteUrl } from '../../lib/discord'
 import { SECURITY_REPORT_URL } from '../../lib/externalLinks'
 import { feedbackSiteKey, supportFormAvailability } from '../../lib/supportForm'
 import { FeedbackFormSlot, PublicAlternatives, type FeedbackPhase } from './FeedbackForm'
+import { GuideRows, HelpShell } from './guides/HelpShell'
+import { GUIDES } from './guides/guideList'
 import './support.css'
 
 const OPEN_SUB = 'Report a problem or share an idea. No account needed.'
@@ -17,8 +18,6 @@ const NO_FORM_SUB = 'Post in public, or email the team.'
 
 const RAIL: ReadonlyArray<DocRailItem> = [
   { id: 'install', label: 'Install' },
-  { id: 'hub', label: 'Use the Hub' },
-  { id: 'guides', label: 'Guides' },
   {
     id: 'fix',
     label: 'Fix problems',
@@ -29,10 +28,14 @@ const RAIL: ReadonlyArray<DocRailItem> = [
       { id: 'billing-email', label: 'Billing email' },
     ],
   },
+  { id: 'hub', label: 'Use the Hub' },
+  { id: 'numbers', label: 'What the numbers mean' },
+  { id: 'guides', label: 'Guides' },
   { id: 'ask', label: 'Ask us' },
+  { id: 'api', label: 'API' },
 ]
 
-/** One problem as a card that opens and closes; its heading carries the old section id, so a link to it opens the card. */
+/** One problem as a row that opens and closes; its heading carries the old section id, so a link to it opens the card. */
 function Issue({ id, title, open = false, children }: { id: string; title: string; open?: boolean; children: ReactNode }) {
   return (
     <details className="help-issue" open={open} data-issue={id}>
@@ -56,8 +59,8 @@ function Issue({ id, title, open = false, children }: { id: string; title: strin
  * twice. In the prerender of a configured build they hide without JavaScript,
  * where the card falls back to that list too.
  *
- * Layout: board site-pages-30nov, Help ★A (30 Nov): a rail of the sections
- * beside one column, the problems as cards with the first one open.
+ * Layout: the plain docs shell the guides use (guides/HelpShell; Aron, 29 Dec):
+ * greys only, the problems as rows with the first one open.
  */
 export default function Help() {
   const formReady = supportFormAvailability(feedbackSiteKey()) === 'ready'
@@ -67,8 +70,7 @@ export default function Help() {
   const discord = discordInviteUrl() !== null
   const publicPlaces = discord ? 'Discord or GitHub' : 'GitHub'
   return (
-    <PublicLayout>
-      <DocPage testId="help-page" rail={<DocRail title="On this page" items={RAIL} />}>
+    <HelpShell testId="help-page" sections={RAIL}>
         <header>
           <h1>Help</h1>
           <p className="doc__lede">Install StreamPulse, fix a problem, or ask us.</p>
@@ -80,53 +82,24 @@ export default function Help() {
         <section id="install" aria-labelledby="install-title">
           <h2 id="install-title">Install</h2>
           <p>
-            StreamPulse is a free extension for Chrome, Brave, Edge and Firefox on a computer. Install it, open a
-            Twitch channel or VOD, and use the <strong>Chat / Pulse</strong> switch at the top of chat.
-          </p>
-          <p className="help-page__aside">
-            On a phone or tablet? Open this page on your computer.
+            StreamPulse is a free extension for Chrome, Brave, Edge and Firefox on a computer, not a phone.
+            Install it, open a Twitch channel or VOD, and use the <strong>Chat / Pulse</strong> switch at the top of chat.
           </p>
           <div className="help-stores">
-            <InstallCta store="chrome" label="short" className="help-store help-store--main" data-cta="chrome-install-help"
-              icon={<><b aria-hidden="true">Chrome</b><span aria-hidden="true">Also Brave</span></>} />
-            <InstallCta store="edge" label="short" className="help-store" data-cta="edge-install-help"
-              icon={<><b aria-hidden="true">Edge</b><span aria-hidden="true">Edge Add-ons</span></>} />
-            <InstallCta store="firefox" label="short" className="help-store" data-cta="firefox-install-help"
-              icon={<><b aria-hidden="true">Firefox</b><span aria-hidden="true">Desktop only</span></>} />
+            <InstallCta store="chrome" label="short" className="help-store help-store--main" data-cta="chrome-install-help" />
+            <InstallCta store="edge" label="short" className="help-store" data-cta="edge-install-help" />
+            <InstallCta store="firefox" label="short" className="help-store" data-cta="firefox-install-help" />
           </div>
-          <p className="alert alert-warning">
-            <TriangleAlert aria-hidden="true" />
-            <span>
-              <strong>Only install from the stores:</strong> the Chrome Web Store, Edge Add-ons or Firefox Add-ons.
-              Never install StreamPulse from a download site.
-            </span>
+          <p>
+            <strong>Only install from the stores:</strong> the Chrome Web Store, Edge Add-ons or Firefox Add-ons.
+            Never install StreamPulse from a download site.
           </p>
-
-          <section id="hub" aria-labelledby="hub-title">
-            <h3 id="hub-title">Use the Hub</h3>
-            <p>
-              The <Link to="/analytics">Hub</Link> shows chat stats, top emotes and reaction moments for the channels
-              we track. It never shows raw chat or who said what.
-            </p>
-            <ol className="help-steps">
-              <li>Search a channel, or pick one under Busiest now.</li>
-              <li>Open a moment to see its stream time. The video may be pending or gone even when the stats are there.</li>
-            </ol>
-          </section>
-
-          <section id="guides" aria-labelledby="guides-title">
-            <h3 id="guides-title">Guides</h3>
-            <ul>
-              <li><Link to="/guides/twitch-vod-timestamps">Make a Twitch VOD timestamp link</Link> and check the replay before you share it.</li>
-              <li><Link to="/guides/find-twitch-moments">Find and bookmark reaction moments</Link> in the streams we track.</li>
-            </ul>
-          </section>
         </section>
 
         <section id="fix" aria-labelledby="fix-title">
           <h2 id="fix-title">Fix problems</h2>
           <Issue id="switch" title="The Chat / Pulse switch is missing" open>
-            <ol className="help-steps">
+            <ol>
               <li>
                 Check that StreamPulse is on in your browser's extensions page: Chrome or Brave{' '}
                 <code>chrome://extensions</code>, Edge <code>edge://extensions</code>, Firefox <code>about:addons</code>.
@@ -181,6 +154,36 @@ export default function Help() {
           </Issue>
         </section>
 
+        <section id="hub" aria-labelledby="hub-title">
+          <h2 id="hub-title">Use the Hub</h2>
+          <p>
+            The <Link to="/analytics">Hub</Link> shows chat stats, top emotes and reaction moments for the channels
+            we track. It never shows raw chat or who said what.
+          </p>
+          <ol>
+            <li>Search a channel, or pick one under Busiest now.</li>
+            <li>Open a moment to see its stream time. The video may be pending or gone even when the stats are there.</li>
+          </ol>
+        </section>
+
+        <section id="numbers" aria-labelledby="numbers-title">
+          <h2 id="numbers-title">What the numbers mean</h2>
+          <ul>
+            <li><strong>vs usual:</strong> chat in the last 5 minutes next to that stream's own average so far. 2× is twice its usual.</li>
+            <li><strong>6× on a moment:</strong> chat or emotes ran at six times what that stream was doing just before.</li>
+            <li><strong>≥ or “at least”:</strong> we counted this many, and the real number may be higher.</li>
+            <li><strong>Partly counted:</strong> some messages may be missing, so the number may be low.</li>
+            <li><strong>Viewers (sample):</strong> viewers added up across the live channels we checked, not all of Twitch.</li>
+            <li><strong>Not updated since:</strong> the numbers stopped at that time. Chat may be different now.</li>
+            <li><strong>A dash (—):</strong> not measured. It doesn't mean zero.</li>
+          </ul>
+        </section>
+
+        <section id="guides" aria-labelledby="guides-title">
+          <h2 id="guides-title">Guides</h2>
+          <GuideRows guides={GUIDES} />
+        </section>
+
         <section id="ask" aria-labelledby="ask-title">
           <h2 id="ask-title">Ask us</h2>
           <p data-testid="help-ask-intro">
@@ -217,11 +220,8 @@ export default function Help() {
             <li>The Twitch channel or VOD.</li>
             <li>The exact error, and whether the Chat / Pulse switch shows.</li>
           </ul>
-          <p className="alert alert-warning">
-            <TriangleAlert aria-hidden="true" />
-            <span>
-              <strong>Don’t send:</strong> Twitch cookies, authorization headers, raw chat exports, passwords, access keys, or screenshots that show any of them.
-            </span>
+          <p className="docs-note">
+            <strong>Don’t send:</strong> Twitch cookies, authorization headers, raw chat exports, passwords, access keys, or screenshots that show any of them.
           </p>
         </section>
 
@@ -244,21 +244,10 @@ export default function Help() {
           />
         </section>
 
-        {/* #api sits inside the card, so an old /docs#api link opens it (lib/routeScroll). */}
-        <details className="help-issue help-dev">
-          <summary>
-            <span className="help-issue__title">Developer reference</span>
-            <ChevronDown aria-hidden="true" />
-          </summary>
-          <div id="api" className="help-issue__body">
-            <p>These read-only aggregate endpoints power the site. Respect rate limits and cache responses; public analytics grant no media access or creator permissions.</p>
-            <div className="public-api-reference help-api">
-              <p><code>GET https://api.streampulse.stream/v1/public/hub?activityWindow=30m</code></p>
-              <p><code>GET https://api.streampulse.stream/v1/portal/analytics/streams/:streamId</code></p>
-            </div>
-          </div>
-        </details>
-      </DocPage>
-    </PublicLayout>
+        <section id="api" aria-labelledby="api-title">
+          <h2 id="api-title">API</h2>
+          <p>You can read the same chat counts from your own script. It’s free and needs no key: see the <Link to="/docs/api">API reference</Link>.</p>
+        </section>
+    </HelpShell>
   )
 }

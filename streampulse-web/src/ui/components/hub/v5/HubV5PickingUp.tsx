@@ -30,7 +30,7 @@ import '../d3/hub-d3-tokens.css'
 import { HubV5Avatar } from './HubV5Avatar'
 import { GameArt } from './HubV5Rack'
 import type { TopToday } from './HubV5TopMoments'
-import { FEED_ADD_MIN, FEED_NOW_MIN, FEED_UP_MIN, feedClockFloor, feedFreshText, feedMore, feedPct, feedStale, type FeedClimbRow, type FeedUpRow } from './hubV5FeedModel'
+import { FEED_UP_MIN, feedClockFloor, feedFreshText, feedMore, feedPct, feedStale, type FeedClimbRow, type FeedUpRow } from './hubV5FeedModel'
 import { channelHref, hubSavedClock } from './hubV5Model'
 import { TOP_KEEP_MS } from './hubV5TopModel'
 
@@ -40,8 +40,7 @@ const C_ID = 'hv5-up-climb-h'
 export const UP_FIRST = 6
 const SEP = <span className="hv5-fd-sep" aria-hidden="true">·</span>
 
-export const UP_TIP = `Live channels whose chat over the last 5 minutes ran at least ${FEED_UP_MIN}× their own usual, `
-  + `at least ${FEED_NOW_MIN} messages a minute and ${FEED_ADD_MIN} more than usual. Strongest × first; the figure beside it is how many more messages a minute.`
+export const UP_TIP = `Live channels with at least ${FEED_UP_MIN}× their usual chat over the last 5 minutes. The number beside the × is how many more messages a minute that is.`
 export const UP_NONE = 'Nothing is picking up right now.'
 export const upSavedNone = (clock: string) => `Nothing was picking up as of ${clock}.`
 export const UP_UNAVAILABLE = 'Unavailable right now.'
@@ -55,9 +54,7 @@ export const upOld = (clock: string) => `Can't tell right now — last known at 
 
 const upAria = (x: FeedUpRow) => `${x.name}, ${formatLiftRatio(x.x)} times more chat, ${feedMore(x.add)} more messages a minute${x.cat ? `, ${x.cat}` : ''}. Opens the stream page.`
 
-export const CLIMB_TIP = 'While Picking up can’t tell: live channels whose chat and emotes over the last 5 minutes ran at least 60% above '
-  + 'the 5 minutes before, with at least 30 chat messages (or 8 7TV emotes) a minute. Biggest rise first. A shorter, rougher '
-  + 'comparison than Picking up’s, which measures each channel against its own usual.'
+export const CLIMB_TIP = 'Live channels whose chat and emotes are at least 60% above the 5 minutes before. It’s a rougher check, for when we can’t compare a channel with its usual.'
 const climbAria = (x: FeedClimbRow) => `${x.name}, ${Math.round(x.pct)}% busier than the 5 minutes before${x.cat ? `, ${x.cat}` : ''}. Opens the stream page.`
 
 function ClimbItem({ x, art }: { x: FeedClimbRow; art: string | null }) {

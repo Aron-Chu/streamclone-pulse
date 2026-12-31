@@ -13,7 +13,7 @@ const PHOENIX = 'America/Phoenix'
 describe('session layout v2: the session tab names its stream date', () => {
   it('titles an unreviewed session page with the login and the stream date', () => {
     expect(sessionPageTitle('/analytics/zackrawrr/319604372099', STARTED, PHOENIX)).toBe('zackrawrr, Dec 9 stream — StreamPulse')
-    expect(sessionPageTitle('/analytics/some_channel/s/42/', STARTED, PHOENIX)).toBe('some channel, Dec 9 stream — StreamPulse')
+    expect(sessionPageTitle('/analytics/some_channel/s/42/', STARTED, PHOENIX)).toBe('some_channel, Dec 9 stream — StreamPulse')
   })
 
   it('leaves reviewed recaps, channel pages and unread streams alone', () => {

@@ -28,7 +28,7 @@ const panel = (awaitingData: boolean) => render(<MemoryRouter>
 describe('HubActivityPanelV5 while the first hub reply is loading', () => {
   it('heads the chart with the range picked, not the empty payload\'s 30 min', () => {
     const { container } = panel(true)
-    expect(container.querySelector('h2')!.textContent).toBe('Activity · last 24 h')
+    expect(container.querySelector('h2')!.getAttribute('aria-label')).toBe('Activity · last 24 h')
     expect(container.querySelector('[data-hub-activity-state]')!.getAttribute('data-hub-activity-state')).toBe('loading')
   })
 
@@ -39,7 +39,7 @@ describe('HubActivityPanelV5 while the first hub reply is loading', () => {
 
   it('keeps the served window once data has landed (a range refresh)', () => {
     const { container } = panel(false)
-    expect(container.querySelector('h2')!.textContent).toBe('Activity · last 30 min')
+    expect(container.querySelector('h2')!.getAttribute('aria-label')).toBe('Activity · last 30 min')
   })
 })
 
@@ -160,7 +160,7 @@ describe('HubActivityPanelV5 wheel zone', () => {
     // Ctrl+wheel stays the browser's page zoom, as on the session chart.
     expect(wheel(surface, { ctrlKey: true }).defaultPrevented).toBe(false)
     expect(navigatorWindow()).toBe('0:239')
-    for (const selector of ['[data-hub-activity-header] h2', '[data-hub-window-seg] button', '[data-hub-series-chip]', '[data-hub-readout]', '[data-hub-provider-lanes]', '.hub-act']) {
+    for (const selector of ['[data-hub-activity-header] h2', '[data-hub-window-seg] button', '[data-hub-readout] button', '[data-hub-readout]', '.hub-act']) {
       expect(wheel(selector).defaultPrevented, selector).toBe(false)
       expect(navigatorWindow(), selector).toBe('0:239')
     }

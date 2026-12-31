@@ -113,7 +113,9 @@ describe('Supporter legal copy', () => {
     expect(terms).toContain('Stripe handles payment and shows the total, including any tax, before you pay.')
     const body = screen.getByTestId('supporter-offer').textContent ?? ''
     expect(body.match(/US\$4\.99/g)).toHaveLength(1)
-    expect(body).toMatch(/There’s no public chat badge\. That’s everything Supporter adds\./)
+    expect(body).toMatch(/There’s no public chat badge\./)
+    // The extension also advertises Supporter wallpapers, so the page counts nothing and calls no list complete (12-31).
+    expect(body).not.toMatch(/four looks|everything Supporter adds/)
     expect(body).not.toMatch(/at no extra cost/i)
     // Grace, refunds, disputes and the renewal window are in the linked Terms and refund policy.
     expect(screen.getByRole('link', { name: 'Cancellation & refunds' }).getAttribute('href')).toBe('/refunds')

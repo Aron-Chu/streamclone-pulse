@@ -11,12 +11,14 @@
  * (one column on phones; from 1200 px Top moments today and Picking up now share
  * a row, and from 1536 px Picking up now runs down the side of the page).
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom'
+import { memo, startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom'
 import { emotesPageEnabled, EMOTES_PATH } from '../../lib/emotesPageFlag'
 import { hubWireEnabled } from '../../lib/hubWireFlag'
 import { optionsForBoundedActivityFallback } from '../../lib/activityRangeCapabilities'
-import { usePublicHubData } from '../../hooks/usePublicHubData'
+import { useFarSections } from '../../hooks/useFarSections'
+import { useHubAfterPicture } from '../../hooks/useHubAfterPicture'
+import { usePublicHubData, type PublicHubState } from '../../hooks/usePublicHubData'
 import { getBackendUrl } from '../../lib/apiClient'
 import { hubActivityBehindWords } from '../../lib/hubActivityFallbackLine'
 import { activityBucketMs, formatActivityWindowLabel, showsMinutesMissingNote, summarizeActivity } from '../../lib/hubActivitySummary'
@@ -29,8 +31,11 @@ import { AnalyticsFigmaShell } from '../../ui/components/analytics/AnalyticsFigm
 import { HubActivityPanelV5 } from '../../ui/components/analytics/HubActivityPanelV5'
 import { HubBackendSourceBanner } from '../../ui/components/analytics/HubBackendSourceBanner'
 import { HubDataHealthBanner } from '../../ui/components/hub/HubDataHealthBanner'
+import { hubPeople } from '../../ui/components/hub/hubPeople'
 import { hubActivityGrid, hubBucketMinutes } from '../../ui/components/hub/hubActivitySpModel'
 import { HubV5BarCard } from '../../ui/components/hub/v5/HubV5BarCard'
+import type { HubUrlWindow } from '../../lib/hubWindows'
+import { useLinkedBar } from '../../ui/components/hub/v5/hubBarLink'
 import { HubV5Busiest } from '../../ui/components/hub/v5/HubV5Busiest'
 import { HubV5PlatformSwitch } from '../../ui/components/hub/v5/HubV5PlatformSwitch'
 import { useHubPlatform } from '../../ui/components/hub/v5/useHubPlatform'
@@ -60,6 +65,7 @@ import { StreamerChatStats } from '../../ui/components/StreamerChatStats'
 import '../../ui/components/analytics/figma-analytics.css'
 import '../../ui/components/hub/d3/hub-d3-tokens.css'
 import '../../ui/components/hub/v5/hub-v5.css'
+import '../../ui/components/hub/v5/hub-parts.css'
 
 const ACTIVITY_WINDOW_OPTIONS: HubActivityRangeOption[] = [
   { key: '30m', label: '30m' },
@@ -105,6 +111,9 @@ export function formatCachedSnapshotNotice(cachedAt: number, nowMs: number): str
 
 const reducedMotion = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
+/** No Kick row in a fresh answer: nobody may be live or Kick's counts may have stopped, so the line says only what is so. */
+const NO_KICK = 'No Kick numbers right now.'
+
 /** The reader's place on each Hub history entry (HUB-LIVE-2). */
 const hubScroll = new Map<string, number>()
 const HUB_RESTORE_FRAMES = 120
@@ -149,11 +158,27 @@ function useHubReturnScroll() {
   }, [key])
 }
 
-/** The clock the "Live" cues read: every 10 s while the tab is visible, and on return. */
+// Each part of the page draws again only when what it shows changes, not with every clock tick or state change here (12-30).
+const Hero = memo(HubV5Hero)
+const Busiest = memo(HubV5Busiest)
+const EmoteRow = memo(HubV5EmoteRow)
+const ActivityPanel = memo(HubActivityPanelV5)
+const BarCard = memo(HubV5BarCard)
+const EmoteStrip = memo(HubV5EmoteStrip)
+const EmoteMap = memo(HubV5EmoteMap)
+const Rack = memo(HubV5Rack)
+const Channels = memo(HubV5Channels)
+const FOLLOWS_BUTTON = <HubV5FollowsButton />
+const BAR_INSTALL = <HubV5BarInstall />
+const NO_SUGGESTIONS: [] = []
+/** The sections under the graph: laid out once they are near the screen (hub-v5.css, data-far-waits). */
+const FAR_SECTIONS = '#emotes, #games, #channels'
+
+/** The clock the "Live" cues read: every 10 s while the tab is visible, and on return. A tick gives way to the reader. */
 function useFreshnessClock(): number {
   const [nowMs, setNowMs] = useState(() => Date.now())
   useEffect(() => {
-    const tick = () => { if (!document.hidden) setNowMs(Date.now()) }
+    const tick = () => { if (!document.hidden) startTransition(() => setNowMs(Date.now())) }
     const timer = window.setInterval(tick, 10_000)
     document.addEventListener('visibilitychange', tick)
     return () => {
@@ -162,6 +187,31 @@ function useFreshnessClock(): number {
     }
   }, [])
   return nowMs
+}
+
+/** The range an answer was read for. While a new range loads the old answer stays up, so this follows the answer, not the tab. */
+const answerRange = (activity: typeof EMPTY_PUBLIC_HUB.activity) => Object.keys(ACTIVITY_WINDOW_MINUTES)
+  .find((key) => ACTIVITY_WINDOW_MINUTES[key] === (activity.requestedWindowMinutes ?? activity.windowMinutes))
+
+/**
+ * What the live lists show, from an answer as it lands. They are what people come for, so they don't wait for the rest of
+ * the page to be drawn (12-30). A saved copy's rows are no longer now: the lists wait for fresh ones.
+ */
+function liveListState(hub: PublicHubState) {
+  const data = hub.data ?? EMPTY_PUBLIC_HUB
+  const measured = Boolean(hub.data && hub.loadSource !== 'stats-fallback')
+  const saved = Boolean(hub.data && hub.loadSource === 'cache' && hub.cachedAt != null)
+  const gaveUp = !(measured && hub.loadSource !== 'cache') && !(hub.loading || hub.refreshing || hub.hubReadPending)
+  return {
+    live: saved ? EMPTY_PUBLIC_HUB.liveChannels : data.liveChannels,
+    kick: saved ? undefined : data.kickLiveChannels,
+    poolSize: data.poolSize,
+    kickPoolSize: data.kickPoolSize,
+    loading: (!measured || saved) && !gaveUp,
+    unavailable: (!measured || saved) && gaveUp,
+    windowKey: answerRange(data.activity),
+    countsDown: measured && hub.loadSource !== 'cache' && !saved && screenerDown(data.liveChannels),
+  }
 }
 
 export default function AnalyticsHubV5Page() {
@@ -173,7 +223,16 @@ export default function AnalyticsHubV5Page() {
     ? (rawWindow as PublicHubActivityWindow)
     : '24h'
   const nowMs = useFreshnessClock()
-  const hub = usePublicHubData({ enabled: true, activityWindow })
+  // A new answer redraws the whole page: deferred, the browser does it in short steps between the reader's taps and
+  // scrolls, not in one long one (12-30).
+  // The live lists take it at once, and on a phone the first one waits for their first picture.
+  const newest = usePublicHubData({ enabled: true, activityWindow, startWithAnswer: true })
+  const { hash, key: visit } = useLocation()
+  // A link to a section, or a way back to a place further down, needs every height at once. (A first load is a POP too, with no place kept.)
+  const [farWaits] = useState(() => !hash && !hubScroll.get(visit))
+  const { hub: rest, onPicture } = useHubAfterPicture(newest, !farWaits)
+  const hub = useDeferredValue(rest)
+  const lists = useMemo(() => liveListState(newest), [newest])
   // With no measured reply (still loading, an outage, or the stats-only fallback) the activity card names the range picked, not the empty payload's 30 min.
   const data = useMemo(() => {
     const base = hub.data ?? EMPTY_PUBLIC_HUB
@@ -204,6 +263,8 @@ export default function AnalyticsHubV5Page() {
   // A #channels link lands once the sections have their real heights, not on the skeleton.
   useHashScrollHold(loadingInitial)
   useHubReturnScroll()
+  const pageRef = useRef<HTMLDivElement>(null)
+  useFarSections(pageRef, FAR_SECTIONS, !loadingInitial)
   const measurementAvailable = Boolean(hub.data && hub.loadSource !== 'stats-fallback')
   // A hub answer is on screen: not totals only, not a saved copy.
   const hubAnswered = measurementAvailable && hub.loadSource !== 'cache'
@@ -245,8 +306,7 @@ export default function AnalyticsHubV5Page() {
 
   // The window the answer on screen was read for. While a new range loads the old answer stays up, so the chat basis
   // follows the answer, not the tab: a 1y answer's long averages are never called recent (review 10-30).
-  const answerWindow = Object.keys(ACTIVITY_WINDOW_MINUTES)
-    .find((key) => ACTIVITY_WINDOW_MINUTES[key] === (data.activity.requestedWindowMinutes ?? data.activity.windowMinutes))
+  const answerWindow = answerRange(data.activity)
   // The emote map's interval read (C1, 10-30) and the bar lock's busiest chats (L1, 11-01) ask on the bucket grid the
   // answer uses: 30m on the live-pool fallback.
   const emoteBucketMinutes = data.activity.bucketMinutes ?? chartActivity.bucketMinutes
@@ -279,10 +339,14 @@ export default function AnalyticsHubV5Page() {
   }, [hubAnswered, savedAt, data])
   // The hero conveyor's colour and card (the Mix, 11-22): this answer's live emote spikes (none on a saved copy, whose
   // spikes are no longer now) and the emote map's own shares, read from the points and grid the map reads.
-  const conveyorSpikeMap = useMemo(
+  const conveyorSpikesNow = useMemo(
     () => (hubAnswered && savedAt == null ? conveyorSpikes(data.livePulseMoments, data.liveChannels, nowMs) : undefined),
     [hubAnswered, savedAt, data.livePulseMoments, data.liveChannels, nowMs],
   )
+  // one map while its spikes stay the same: the clock reads them again every 10 s
+  const spikesKey = conveyorSpikesNow && JSON.stringify([...conveyorSpikesNow])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const conveyorSpikeMap = useMemo(() => conveyorSpikesNow, [spikesKey])
   const conveyorShareMap = useMemo(
     () => conveyorShares(emoteMapData(chartActivity.points, emoteBucketMinutes)),
     [chartActivity.points, emoteBucketMinutes],
@@ -313,27 +377,36 @@ export default function AnalyticsHubV5Page() {
     for (const c of data.liveChannels) if (c.profileImageUrl) map.set(c.login, c.profileImageUrl)
     return map
   }, [data.liveChannels])
-  // While Busiest now holds its place for an answer, it waits. The featured stream's card under it is folded into it
-  // (H1, 11-19): the stream is one of its tiles, and its strongest moment is in Top moments today.
-  const busiestWaiting = measurementsWaiting || (savedAt != null && !hubGaveUp)
   // A counts outage on a fresh answer (H1, 11-19): Busiest now says so once, and Where chat is, which ranks by the same
   // counts, steps aside until they are back. Picking up now stays: its Climbing list is for that state (11-21).
   const countsDown = hubAnswered && savedAt == null && screenerDown(data.liveChannels)
   // Kick's live rows (STR-107 board picks 1B 2C 3A, 8 Dec), from a fresh answer only, as Busiest now's own rows are.
-  // With none, nothing on the hub changes: no switch, one strip, no chips.
-  const kickLive = savedAt == null ? data.kickLiveChannels : undefined
-  const [platform, savePlatform] = useHubPlatform(!!kickLive?.length, searchParams.get('platform'))
-  const choosePlatform = (next: typeof platform) => {
-    savePlatform(next)
-    const params = new URLSearchParams(searchParams)
-    // Even All must override the recipient's saved preference when sharing this link.
-    params.set('platform', next)
-    setSearchParams(params, { replace: true, preventScrollReset: true })
-  }
+  // With none there is no switch, one strip and no chips, and one line where the switch goes says so.
+  const kickRows = !!lists.kick?.length
+  const [platform, savePlatform] = useHubPlatform(kickRows, searchParams.get('platform'))
+  const platformSwitch = useMemo(() => {
+    if (!kickRows) return undefined
+    const choosePlatform = (next: typeof platform) => {
+      savePlatform(next)
+      setSearchParams((prev) => {
+        const params = new URLSearchParams(prev)
+        // Even All must override the recipient's saved preference when sharing this link.
+        params.set('platform', next)
+        return params
+      }, { replace: true, preventScrollReset: true })
+    }
+    return <HubV5PlatformSwitch value={platform} onChange={choosePlatform} />
+  }, [kickRows, platform, savePlatform, setSearchParams])
+  const saysNoKick = hubAnswered && savedAt == null
+  const busiestTools = useMemo(
+    () => <>{platformSwitch ?? (saysNoKick ? <p className="hp-part">{NO_KICK}</p> : null)}{FOLLOWS_BUTTON}</>,
+    [platformSwitch, saysNoKick],
+  )
 
   // The game filter lives in the link (?game=, 3A), so the front page's search can open the hub on a game; any game a
   // live channel is counted in can be picked from the search, not only the rack's top 16.
   const game = searchParams.get('game') || null
+  const [barSlot, setBarSlot] = useState<HTMLElement | null>(null)
   const [lockSlot, setLockSlot] = useState<HTMLDivElement | null>(null)
   const channelsRef = useRef<HTMLElement>(null)
   const writeGame = useCallback((next: string | null) => {
@@ -348,6 +421,7 @@ export default function AnalyticsHubV5Page() {
   useEffect(() => {
     if (game && hubAnswered && !games.all.some((g) => g.name === game)) writeGame(null)
   }, [game, games, hubAnswered, writeGame])
+  const clearGame = useCallback(() => writeGame(null), [writeGame])
   /** The filtered table comes into view only when it is off screen. */
   const showChannels = useCallback(() => {
     const section = channelsRef.current
@@ -420,6 +494,16 @@ export default function AnalyticsHubV5Page() {
     }, { replace: true })
   }, [setSearchParams])
   const widenWindow = useCallback(() => setWindow('24h'), [setWindow])
+  const rangeControl = useMemo(
+    () => ({ active: activityWindow, options: activityRangeOptions, onSelect: setWindow }),
+    [activityWindow, activityRangeOptions, setWindow],
+  )
+
+  // Who stands on the graph: the live wire's moments, and the busiest bars' as their reads land.
+  const people = useMemo(() => hubPeople([...busiest, ...data.livePulseMoments], avatars), [busiest, data.livePulseMoments, avatars])
+
+  // A copied link to one bar opens it once its points are drawn.
+  useLinkedBar(activityWindow as HubUrlWindow, chartActivity.points)
 
   const activityBlock = (
     <div id="activity" className="hv5-sec hv5-activity">
@@ -428,11 +512,11 @@ export default function AnalyticsHubV5Page() {
           Could not load {activityWindow} activity. Retaining the last {formatActivityWindowLabel(servedActivityWindowMinutes)} snapshot.
         </p>
       ) : null}
-      <HubActivityPanelV5
+      <ActivityPanel
         unavailable={measurementsUnavailable}
         hub={data}
         activitySummary={activitySummary}
-        suggestions={[]}
+        suggestions={NO_SUGGESTIONS}
         topEmotes={data.topEmotes}
         loading={measurementsWaiting || hub.activityRefreshing}
         awaitingData={measurementsWaiting}
@@ -440,17 +524,15 @@ export default function AnalyticsHubV5Page() {
         updatedAgo={formatUpdatedAgo(hub.dataAsOf, nowMs)}
         lastAppliedAgo={formatUpdatedAgo(hub.displayedSnapshotAt, nowMs)}
         lastAppliedFromCache={hub.loadSource === 'cache'}
-        rangeControl={{
-          active: activityWindow,
-          options: activityRangeOptions,
-          onSelect: setWindow,
-        }}
+        rangeControl={rangeControl}
         activityWindowKey={activityWindow}
         measuredTarget={measuredBody}
         onOpenMeasured={openMeasured}
         saved={savedAt != null}
         minutesMissingNote={minutesMissingNote}
         extraLayers={wireOn ? wireMarks.layers : undefined}
+        people={people}
+        onBarSlot={setBarSlot}
       />
       {chartGaps > 0 ? (
         <p className="figma-global-activity__served-window" data-testid="hub-gap-note" role="status">
@@ -462,7 +544,7 @@ export default function AnalyticsHubV5Page() {
 
   return (
     <HubV5SearchContext.Provider value={searchStore}>
-      <AnalyticsFigmaShell hideSidebar topNavDock={<HubV5DockSearch live={data.liveChannels} games={searchGames} emotes={searchEmotes} list={searchList} />} topNavInstall={<HubV5BarInstall />}>
+      <AnalyticsFigmaShell hideSidebar topNavDock={<HubV5DockSearch live={data.liveChannels} games={searchGames} emotes={searchEmotes} list={searchList} />} topNavInstall={BAR_INSTALL}>
         <main className="figma-analytics__main" aria-label="StreamPulse analytics" data-hub-state={hubUiState}>
           <div id="analytics-main" tabIndex={-1} className="analytics-focus-target">Analytics content</div>
           {/* A saved copy can be hours old: it names its time, and its day when that is not today (N1), for as long as it is on screen, never reading as live. */}
@@ -489,8 +571,8 @@ export default function AnalyticsHubV5Page() {
           />
           <HubBackendSourceBanner />
 
-          <div className="hub-v5 hub-d3" data-hub-v5-page="" data-counts-down={countsDown ? '' : undefined} data-hub-wire={wireOn ? '' : undefined}>
-            <HubV5Hero live={data.liveChannels} platformSwitch={kickLive?.length ? <HubV5PlatformSwitch value={platform} onChange={choosePlatform} /> : undefined} points={data.activity.points} animated={animatedEmotes} foot={<HubV5FollowsButton />} games={searchGames} emotes={searchEmotes} list={searchList} waiting={measurementsWaiting} spikes={conveyorSpikeMap} shares={conveyorShareMap} />
+          <div ref={pageRef} className="hub-v5 hub-d3" data-hub-v5-page="" data-far-waits={farWaits ? '' : undefined} data-counts-down={countsDown ? '' : undefined} data-hub-wire={wireOn ? '' : undefined}>
+            <Hero live={data.liveChannels} platformSwitch={platformSwitch} points={data.activity.points} animated={animatedEmotes} games={searchGames} emotes={searchEmotes} list={searchList} waiting={measurementsWaiting} spikes={conveyorSpikeMap} shares={conveyorShareMap} />
             {/* Without scripts the cards never fill, so the prerendered page names the tracked channels for readers and
                 crawlers that do not run them. React renders a noscript's children only on the server. */}
             <noscript>
@@ -500,32 +582,35 @@ export default function AnalyticsHubV5Page() {
 
             {/* The viewer's own live follows, on Busiest now's live list and rate (Show my Twitch follows, 11-01). */}
             <HubV5Follows
-              live={savedAt != null ? EMPTY_PUBLIC_HUB.liveChannels : data.liveChannels}
+              live={lists.live}
               nowMs={nowMs}
-              loading={busiestWaiting}
-              unavailable={measurementsUnavailable || (savedAt != null && hubGaveUp)}
-              windowKey={answerWindow}
-              poolSize={data.poolSize}
+              loading={lists.loading}
+              unavailable={lists.unavailable}
+              windowKey={lists.windowKey}
+              poolSize={lists.poolSize}
             />
 
-            <HubV5Busiest
-              live={savedAt != null ? EMPTY_PUBLIC_HUB.liveChannels : data.liveChannels}
-              kick={kickLive}
-              poolSize={data.poolSize}
-              kickPoolSize={data.kickPoolSize}
+            {/* The featured stream is one of these tiles, and its strongest moment is in Top moments today (H1, 11-19). */}
+            <Busiest
+              live={lists.live}
+              kick={lists.kick}
+              poolSize={lists.poolSize}
+              kickPoolSize={lists.kickPoolSize}
               platform={platform}
               nowMs={nowMs}
-              loading={busiestWaiting}
-              unavailable={measurementsUnavailable || (savedAt != null && hubGaveUp)}
-              windowKey={answerWindow}
-              countsDown={countsDown}
+              loading={lists.loading}
+              unavailable={lists.unavailable}
+              windowKey={lists.windowKey}
+              countsDown={lists.countsDown}
+              tools={busiestTools}
+              onPicture={onPicture}
             />
 
             {/* Which emotes, before the chart (H1, 11-19): a chip finds its emote on the emote map below. The row is the
                 answer's recent emote pool, not the chart's range: it names the window the backend stamps on that
                 pool, else "Recent window" (11-19). While the strip has the map's place it says the same with pictures,
                 so the row steps out and the Hub ranks emotes once (board call 29). */}
-            {stripOn ? null : <HubV5EmoteRow emotes={data.topEmotes} windowMinutes={data.emoteIntel.windowMinutes} loading={measurementsWaiting} unavailable={measurementsUnavailable} />}
+            {stripOn ? null : <EmoteRow emotes={data.topEmotes} windowMinutes={data.emoteIntel.windowMinutes} loading={measurementsWaiting} unavailable={measurementsUnavailable} />}
 
             {wireOn ? (
               <HubV5WireStage top={top} nowMs={nowMs} marks={wireMarks.store} points={chartActivity.points} windowKey={activityWindow} onWider={widenWindow}>
@@ -535,7 +620,7 @@ export default function AnalyticsHubV5Page() {
 
             {/* Mounted while the hub read runs, so its place is kept for the answer. */}
             {measurementsUnavailable ? null : (
-              <HubV5BarCard
+              <BarCard
                 points={chartActivity.points}
                 bucketMinutes={chartActivity.bucketMinutes}
                 moments={data.livePulseMoments}
@@ -543,6 +628,8 @@ export default function AnalyticsHubV5Page() {
                 intervalWindow={emoteIntervalWindow}
                 intervalBucketMinutes={emoteBucketMinutes}
                 historyBehind={historyBehind}
+                art={gameArt}
+                slot={barSlot}
               />
             )}
 
@@ -554,8 +641,8 @@ export default function AnalyticsHubV5Page() {
             {wireOn ? null : <HubV5PickingUp top={top} nowMs={nowMs} climbing={climbing} />}
 
             {stripOn ? (
-              <HubV5EmoteStrip points={chartActivity.points} bucketMinutes={emoteBucketMinutes} loading={measurementsWaiting} unavailable={measurementsUnavailable} />
-            ) : <HubV5EmoteMap
+              <EmoteStrip points={chartActivity.points} bucketMinutes={emoteBucketMinutes} loading={measurementsWaiting} unavailable={measurementsUnavailable} />
+            ) : <EmoteMap
               points={chartActivity.points}
               bucketMinutes={emoteBucketMinutes}
               loading={measurementsWaiting}
@@ -577,9 +664,9 @@ export default function AnalyticsHubV5Page() {
             <div className="hv5-lock" ref={setLockSlot} />
 
             {/* stays through a counts outage, on the recent average when there is one (11-29; H1 had folded it) */}
-            <HubV5Rack games={games} game={game} onGame={setGame} art={gameArt} avatars={avatars} loading={measurementsWaiting} unavailable={measurementsUnavailable} staleAt={staleAt} />
+            <Rack games={games} game={game} onGame={setGame} art={gameArt} avatars={avatars} loading={measurementsWaiting} unavailable={measurementsUnavailable} staleAt={staleAt} />
 
-            <HubV5Channels
+            <Channels
               ref={channelsRef}
               live={data.liveChannels}
               poolSize={data.poolSize}
@@ -587,13 +674,20 @@ export default function AnalyticsHubV5Page() {
               loading={measurementsWaiting}
               savedAt={savedAt}
               staleAt={staleAt}
-              nowMs={nowMs}
+              nowMs={savedAt != null ? nowMs : undefined}
               game={game}
-              onClearGame={() => writeGame(null)}
+              onClearGame={clearGame}
               windowKey={answerWindow}
               art={gameArt}
               climbing={climbMarks}
             />
+
+            <nav className="hp-guides" aria-label="Guides">
+              <b>Guides</b>
+              <Link to="/guides/find-twitch-moments">Find VOD highlights</Link>
+              <Link to="/guides/twitch-vod-timestamps">Create a timestamp link</Link>
+              <Link to="/docs">For developers</Link>
+            </nav>
 
             <details id="measured" className="hv5-sec hv5-dis" ref={measuredRef}>
               <summary><HubV5Icon name="right" />How this is measured</summary>

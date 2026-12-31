@@ -16,7 +16,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { emoteDisplaySrc } from '../../../../lib/emoteAssetUrl'
-import { getHubChartBridge, toggleHubBucket, type HubBucketSelectionValue } from '../../../../lib/hubBucketSelection'
+import { getHubChartBridge, toggleHubBucket, wireBarFor } from '../../../../lib/hubBucketSelection'
 import { useMatchMedia } from '../../../hooks/useMatchMedia'
 import './hub-v5-wire.css'
 import { HubV5Avatar } from './HubV5Avatar'
@@ -27,7 +27,6 @@ import type { WireMarkStore } from './HubV5WireMarks'
 import {
   WIRE_BIG_MS,
   WIRE_FILL_TO,
-  WIRE_RULE,
   wireAdd,
   wireAria,
   wireArrivals,
@@ -76,20 +75,6 @@ const reduced = () => typeof window !== 'undefined' && typeof window.matchMedia 
 /** A row the list shows: one of the wire's, or a moment with no × after them. */
 type Listed = WireRow | WireOlderRow
 const domId = (row: Pick<Listed, 'id'>) => `hw-${row.id.replace(/[^A-Za-z0-9_-]/g, '_')}`
-
-/**
- * The chart's bar holding `ms` at its settled level, from the chart's own stepper (the bar after it, one back;
- * or at the end the bar before it, one on). A pick's time can sit just past the newest bar: it takes the newest.
- */
-export function wireBarFor(ms: number, pick: boolean): Pick<HubBucketSelectionValue, 't' | 'endT' | 'barMinutes'> | null {
-  const bridge = getHubChartBridge()
-  if (!bridge?.stepBar) return null
-  const after = bridge.stepBar(ms, 1)
-  if (after) return bridge.stepBar(after.t, -1)
-  const before = bridge.stepBar(ms, -1)
-  const bar = before ? bridge.stepBar(before.t, 1) : null
-  return bar ?? (pick ? before : null)
-}
 
 interface Big { row: WireRow; key: number; out: boolean }
 
@@ -368,12 +353,11 @@ export function HubV5WireStage({ top, nowMs, marks, points, windowKey, onWider, 
           </div>
         </div>
         <div className="hw-sub">
-          <p className="hw-asof">{freshLine}</p>
+          <p className="hw-asof">{stale ? freshLine : 'Channels well above their usual'}</p>
           <button className="hv5-qb hw-pause" type="button" aria-pressed={paused} onClick={onPause} data-hub-wire-pause="">
             {paused ? (held ? `Resume · ${held} new` : 'Resume') : 'Pause'}
           </button>
         </div>
-        <p className="hw-rule">{WIRE_RULE}</p>
         {waiting ? (
           <>
             <ol ref={listRef} className="hw-list hw-wait" aria-hidden="true" style={{ height: fit * WIRE_ROW_PX }}>
@@ -403,16 +387,15 @@ export function HubV5WireStage({ top, nowMs, marks, points, windowKey, onWider, 
                     onFocus={() => setHover(row)}
                     onClick={() => lockRow(row)}
                   >
-                    <span className="hw-av" aria-hidden="true"><HubV5Avatar login={row.login} name={row.name} src={row.avatar} size={28} /></span>
-                    <span className="hw-l1" aria-hidden="true">
+                    <span className="hp-w-av" aria-hidden="true"><HubV5Avatar login={row.login} name={row.name} src={row.avatar} size={36} /></span>
+                    <span className="hp-w-tx" aria-hidden="true">
                       <b>{row.name}</b>
-                      <span className="hw-when">{wireWhen(row.at, nowMs)}</span>
+                      <span>{wireWhen(row.at, nowMs)}{row.game ? <>{SEP}{row.game}</> : null}</span>
                     </span>
-                    <span className="hw-l2" aria-hidden="true">
-                      {row.emote?.imageUrl ? <img className="hw-emo" src={emoteDisplaySrc(row.emote.imageUrl, 18)} alt="" width={18} height={18} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={hideBroken} /> : null}
-                      <span className="hw-what"><b className="hw-x" data-hw-count={row.id}>{wireX(row.x)}</b> {wireWhat(row)}</span>
-                      {add ? <>{SEP}<span className="hw-add">{add}</span></> : null}
-                      {row.game ? <>{SEP}<span className="hw-game">{row.game}</span></> : null}
+                    {row.emote?.imageUrl ? <img className="hp-w-em" loading="lazy" src={emoteDisplaySrc(row.emote.imageUrl, 28)} alt="" width={28} height={28} decoding="async" referrerPolicy="no-referrer" onError={hideBroken} /> : null}
+                    <span className="hp-w-x" data-kind={row.kind} aria-hidden="true">
+                      <b data-hw-count={row.id}>{wireX(row.x)}</b>
+                      <span>{wireWhat(row)}{add ? ` ${add}` : ''}</span>
                     </span>
                     <span className="hv5-vh">{`${fresh.has(row.id) ? 'New. ' : ''}${wireAria(row, nowMs)}`}</span>
                   </button>

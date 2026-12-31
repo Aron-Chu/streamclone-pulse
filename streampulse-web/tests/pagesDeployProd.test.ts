@@ -108,17 +108,21 @@ describe('Cloudflare Pages production deployment hygiene', () => {
       expect(redirects.split(/\r?\n/).find(line => line.startsWith(`${path} `))).toBe(`${path} /analytics/moments?view=recent 301`)
     }
     // An Explorer broadcast must reach the SPA (rewrite, not 301) so the client
-    // can map its id onto the stream page. Moments keeps the plain shell too.
+    // can map its id onto the stream page.
     // A clip and an old Newsroom story have two segments but are not stream
     // pages, so they keep the plain shell and download no console code.
     const plainShell = [
-      '/analytics/explore/:broadcastId', '/analytics/explore/:broadcastId/', '/analytics/moments', '/analytics/moments/',
+      '/analytics/explore/:broadcastId', '/analytics/explore/:broadcastId/',
       '/analytics/clips/:clipId', '/analytics/clips/:clipId/', '/analytics/newsroom/:storyId', '/analytics/newsroom/:storyId/',
     ]
     for (const path of plainShell) {
       // Pages must serve the separate noindexed fallback while retaining the
       // requested URL; an .html target produces a browser redirect instead.
       expect(redirects.split(/\r?\n/).find(line => line.startsWith(`${path} `))).toBe(`${path} /analytics-fallback/ 200`)
+    }
+    // The Moments list gets the same shell with its own code and styles in the document.
+    for (const path of ['/analytics/moments', '/analytics/moments/']) {
+      expect(redirects.split(/\r?\n/).find(line => line.startsWith(`${path} `))).toBe(`${path} /analytics-moments-fallback/ 200`)
     }
     // Stream and channel pages get the same shell with the console's code preloaded.
     for (const path of [
@@ -136,7 +140,8 @@ describe('Cloudflare Pages production deployment hygiene', () => {
       expect(lines.indexOf(`${path} /analytics-fallback/ 200`), path).toBeGreaterThan(-1)
       expect(lines.indexOf(`${path} /analytics-fallback/ 200`), path).toBeLessThan(firstChannelRule)
     }
-    expect(firstRewrite(lines, '/analytics/moments')).toBe('/analytics-fallback/')
+    expect(firstRewrite(lines, '/analytics/moments')).toBe('/analytics-moments-fallback/')
+    expect(firstRewrite(lines, '/analytics/moments/')).toBe('/analytics-moments-fallback/')
     expect(firstRewrite(lines, '/analytics/clips/AwkwardHelplessSalamander')).toBe('/analytics-fallback/')
     expect(firstRewrite(lines, '/analytics/clips/AwkwardHelplessSalamander/')).toBe('/analytics-fallback/')
     expect(firstRewrite(lines, '/analytics/newsroom/story-1')).toBe('/analytics-fallback/')
@@ -153,18 +158,17 @@ describe('Cloudflare Pages production deployment hygiene', () => {
 
   it('sends the old documentation aliases straight to their section of Help', () => {
     const redirects = readFileSync(resolve(webRoot, 'public/_redirects'), 'utf8').split(/\r?\n/)
-    for (const [path, target] of [['/docs/getting-started', '/help#install'], ['/docs/coverage', '/help#coverage'], ['/docs/api', '/help#api']]) {
+    for (const [path, target] of [['/docs/getting-started', '/help#install'], ['/docs/coverage', '/help#coverage']]) {
       expect(redirects).toContain(`${path} ${target} 301`)
       expect(redirects).toContain(`${path}/ ${target} 301`)
     }
-    // No edge rule stops at /docs, which is now itself a redirect into Help.
-    expect(redirects.filter(line => /^\/\S+ \/docs[#\s]/.test(line))).toEqual([])
+    // /docs and its pages are pages again, so no edge rule may catch them first.
+    for (const page of ['/docs', '/docs/api', '/docs/connector']) expect(firstRewrite(redirects, page), page).toBeFalsy()
   })
 
   it('moves the old Help pages and the timestamp builder for good at the edge', () => {
     const redirects = readFileSync(resolve(webRoot, 'public/_redirects'), 'utf8').split(/\r?\n/)
     for (const [path, target] of [
-      ['/docs', '/help?from=docs'],
       ['/support', '/help?from=support'],
       ['/feedback', '/help#feedback'],
       ['/tools/twitch-vod-timestamp-link', '/guides/twitch-vod-timestamps'],

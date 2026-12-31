@@ -61,16 +61,12 @@
 /docs/getting-started/ /help#install 301
 /docs/coverage /help#coverage 301
 /docs/coverage/ /help#coverage 301
-/docs/api /help#api 301
-/docs/api/ /help#api 301
-# The old Docs, Support and Feedback pages are Help now, and the extension links
+# The old Support and Feedback pages are Help now, and the extension links
 # /support, /support#billing-email and /feedback. A browser keeps a link's
-# #anchor over a 301 whose target has none, but Pages never sees it, so /docs
-# and /support name themselves in ?from= and Help maps the anchor, or opens
-# their old section when there is none (HelpEntry in src/routes/index.tsx).
+# #anchor over a 301 whose target has none, but Pages never sees it, so
+# /support names itself in ?from= and Help maps the anchor, or opens
+# its old section when there is none (HelpEntry in src/routes/index.tsx).
 # That query replaces the request's own, which no shipped link carries.
-/docs /help?from=docs 301
-/docs/ /help?from=docs 301
 /support /help?from=support 301
 /support/ /help?from=support 301
 /feedback /help#feedback 301
@@ -92,8 +88,9 @@
 /analytics/explore/:broadcastId /analytics-fallback/ 200
 /analytics/explore/:broadcastId/ /analytics-fallback/ 200
 # The Moments list and a Moment's own page keep their own lines above /analytics/:login, so a rule for channel pages never applies to them.
-/analytics/moments /analytics-fallback/ 200
-/analytics/moments/ /analytics-fallback/ 200
+# The list's shell is the same one, with the Moments page's code and styles in the document.
+/analytics/moments /analytics-moments-fallback/ 200
+/analytics/moments/ /analytics-moments-fallback/ 200
 /analytics/moments/:streamId/:momentAt /analytics-fallback/ 200
 /analytics/moments/:streamId/:momentAt/ /analytics-fallback/ 200
 

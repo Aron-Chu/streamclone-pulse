@@ -23,7 +23,8 @@ describe('hub cards while the hub request has failed (INT-02)', () => {
   it('keep their own empty lines when the hub answered with nothing', () => {
     cards(false)
     expect(screen.getByText('No synced channel has a full 5-minute window right now.')).toBeTruthy()
-    expect(screen.getByText('No channels match.')).toBeTruthy()
+    expect(screen.getByText('No live channels right now.')).toBeTruthy()
+    expect(screen.queryByText('No channels match.')).toBeNull()
     expect(screen.getByText('Showing 0 live')).toBeTruthy()
   })
 })

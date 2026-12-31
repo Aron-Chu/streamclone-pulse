@@ -41,7 +41,7 @@
   --sp-chart-fill-opacity: 0.12;
   --sp-chart-stroke-width: 1.5;
 
-  --fma-font: Inter, system-ui, sans-serif;
+  --fma-font: Inter, 'Inter Fallback', 'Inter Fallback Roboto', system-ui, sans-serif;
   --fma-mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Code', monospace;
 
   --fma-bg: var(--sp-bg);

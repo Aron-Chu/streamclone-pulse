@@ -231,10 +231,21 @@
    shows as the page scrolls. */
 .sl-ridge {
   position: absolute;
-  inset: 0;
+  /* moved down with a transform, not top: the move comes after first paint, and top would count as a page jump */
+  inset: 0 0 auto;
   width: 100%;
-  height: 100%;
-  mask-image: linear-gradient(to bottom, transparent var(--sl-ridge-from, 48%), rgb(0 0 0 / 1) var(--sl-ridge-to, 61%), rgb(0 0 0 / 1) 86%, transparent 100%);
+  height: calc(100% - var(--sl-ridge-top, 0px));
+  transform: translateY(var(--sl-ridge-top, 0));
+  mask-image: linear-gradient(to bottom, transparent var(--sl-ridge-from, 48%), rgb(0 0 0 / 1) var(--sl-ridge-to, 61%), rgb(0 0 0 / 1) var(--sl-ridge-out, 86%), transparent 100%);
+}
+
+/* The lines stop short of the words over them, wherever a screen's size puts the two: a line through a sentence
+   reads as struck out. The page's own colour, so nothing else shows. */
+.sl-cue__label,
+.sl-stage > p.sl-hero__desk,
+#demo .sl-section-head > :is(h2, p) {
+  background: hsl(var(--sc-background));
+  box-shadow: 0 0 6px 5px hsl(var(--sc-background));
 }
 
 /* A hover or moment label in the background layers. */
@@ -308,9 +319,9 @@
   }
 }
 
-/* The reacted-to phrase: one solid accent, not gradient text (impeccable polish, 11-11). */
+/* The reacted-to phrase: one solid accent, the site's link colour. */
 .sl-accent {
-  color: hsl(var(--sc-chart-2));
+  color: #5eead4;
 }
 
 .sl-stage > p {
@@ -333,6 +344,7 @@
 /* P1 (11-02): a phone leads with Open the Hub, filled as the default button, and a line that the extension is for
    desktop; the install button goes there, as on the hub. Wider screens keep both buttons as they are. */
 .sl-stage > p.sl-hero__desk {
+  width: fit-content;
   margin: 0.6rem auto 0;
   font-size: 0.875rem;
   line-height: 1.75;
@@ -345,6 +357,8 @@
 .sp-landing .sl-hero__desk a:is(:hover, :focus-visible) { color: hsl(var(--sc-foreground)); }
 .sl-hero__desk a:focus-visible { outline: 2px solid hsl(var(--sc-chart-2)); outline-offset: 2px; }
 .sl-stage > p.sl-hero__hub-note { display: none; }
+/* clear glass otherwise: the lines and their labels showed through its words */
+.sl-hero__actions .sc-btn.sl-hero__hub:not(:hover) { background: hsl(var(--sc-background)); }
 
 @media (max-width: 719px) {
   .sl-hero__actions [data-cta="chrome-install-hero"] { display: none; }
@@ -352,6 +366,9 @@
     border-color: transparent;
     background: hsl(var(--sc-primary));
     color: hsl(var(--sc-primary-foreground));
+  }
+  .sl-hero__actions .sc-btn.sl-hero__hub:not(:hover) {
+    background: hsl(var(--sc-primary));
   }
   .sl-hero__actions .sc-btn.sl-hero__hub:hover:not(:disabled) {
     background: hsl(var(--sc-primary) / 0.9);
@@ -604,6 +621,9 @@
   font-weight: 600;
 }
 
+/* Under the search: what it costs. */
+.sp-landing p.sl-search__free { margin: 0.75rem 0 0; color: hsl(var(--sc-muted-foreground)); font-size: 13px; line-height: 18px; }
+
 /* Five live channels to try, busiest first. */
 .sl-try {
   display: flex;
@@ -670,6 +690,9 @@
   }
   .sl-try::-webkit-scrollbar { display: none; }
 }
+
+/* touch makes the chips 44 px (global.css), so the empty row keeps that much */
+@media (pointer: coarse) { .sl-try { min-height: 44px; } }
 
 @media (prefers-reduced-motion: reduce) {
   .sl-search .hv5-field,

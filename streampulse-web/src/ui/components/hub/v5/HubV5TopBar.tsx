@@ -30,7 +30,8 @@ export function HubV5DockSearch({ live, games, emotes, list, alone = false }: {
   const docked = useHubV5Search((s) => s.docked)
   const [open, setOpen] = useState(false)
   const [focused, setFocused] = useState(false)
-  const [phone, setPhone] = useState(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 719px)').matches)
+  // Starts as the served page has it (the effect below reads the real width): React keeps served attributes that differ.
+  const [phone, setPhone] = useState(false)
   const fieldRef = useRef<HTMLDivElement>(null)
   const blurTimer = useRef<number | undefined>(undefined)
   const shown = docked || focused

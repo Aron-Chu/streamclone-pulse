@@ -121,7 +121,9 @@ describe('public timestamp tool', () => {
 
 describe('public growth page content and metadata', () => {
   it('gives the real pages unique indexable self-canonicals', () => {
-    for (const page of GROWTH_PAGES) expect(resolvePageMetadata(page.canonicalPath)).toMatchObject({ title: page.title, canonicalPath: page.canonicalPath, robots: 'index,follow' })
+    for (const page of GROWTH_PAGES) expect(resolvePageMetadata(page.canonicalPath)).toMatchObject({ title: page.title, canonicalPath: page.canonicalPath, robots: page.robots })
+    // The connector isn't open yet; every other page is for search.
+    expect(GROWTH_PAGES.filter(page => page.robots !== 'index,follow').map(page => page.canonicalPath)).toEqual(['/docs/connector'])
     expect(new Set(GROWTH_PAGES.map(page => page.title)).size).toBe(GROWTH_PAGES.length)
     expect(resolvePageMetadata('/tools/nonexistent').robots).toBe('noindex,nofollow')
   })

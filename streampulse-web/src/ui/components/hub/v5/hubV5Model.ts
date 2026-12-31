@@ -12,6 +12,7 @@ import type { HubActivityPoint, HubEmote, HubLiveChannel, HubLivePulseMoment, Pu
 import type { LiveWireMetricComparison } from '../../../../lib/liveWire'
 import { screenerMetricMultiplier, type HubScreenerMetric } from '../../../../lib/channelScreenerContract'
 import { channelHref, formatHubInt, formatHubRate, hasChatAverage, hasFullChatWindow, HUB_BUSIEST_COUNT, hubChannelName as nameOf, hubChatNow as chatNow, rankBusiest, sharedChatWindow, type HubBusiestRow, type HubBusiestSet, type HubChatBasis } from '../../../../lib/hubBusiest'
+import { looseName } from '../../../../lib/channelNames'
 import { opensChannel } from '../../../../lib/channelRoute'
 import { isPlausibleTwitchLogin } from '../../../../lib/normalizeTwitchLogin'
 import { momentPageHref } from '../../../../lib/momentPageFlag'
@@ -73,7 +74,7 @@ export function hubSavedAt(t: number, nowMs: number): string {
 
 /** "10:45–10:50 AM" (one day period when both share it). */
 export function hubClockRange(a: number, b: number): string {
-  const parts = (t: number) => new Intl.DateTimeFormat('en-US', CLOCK).formatToParts(nearestMinute(t))
+  const parts = (t: number) => (clockFormat ??= new Intl.DateTimeFormat('en-US', CLOCK)).formatToParts(nearestMinute(t))
   const period = (p: Intl.DateTimeFormatPart[]) => p.find((x) => x.type === 'dayPeriod')?.value
   const pa = parts(a)
   const pb = parts(b)
@@ -187,48 +188,21 @@ export function hubStaleAt(set: Pick<HubBusiestSet, 'windowEnd'>, nowMs: number)
   return finite(set.windowEnd) && busiestCue(set, nowMs) === 'stale' ? set.windowEnd : null
 }
 
-/**
- * Every tile tries Twitch's live picture, whatever the numbers' basis (11-22): the picture is Twitch's, checked against
- * Twitch's offline picture, and says nothing about our counts. Until 11-22 it showed only beside live 5-minute numbers
- * (mockup §5, 10-31), so the screener's outages left the strip on faces.
- */
-export const BUSIEST_PICTURE_LINE = 'Each tile shows Twitch’s live picture, which can be a few minutes old; a channel Twitch has no picture for, or shows as offline, shows its profile picture.'
-
-/** Only Twitch tiles have a live picture, so beside Kick's strip the line says whose. */
-const pictureLine = (beside: boolean) => (beside ? BUSIEST_PICTURE_LINE.replace('Each tile', 'Each Twitch tile') : BUSIEST_PICTURE_LINE)
-
-const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
-
-/** The (i): one paragraph per line. `beside`: Kick's average is explained under it, so these lines say they are Twitch's. */
+/** The (i). `beside`: Kick's average is explained under it, so this says it is Twitch's. */
 export function busiestTip(set: HubBusiestSet, cue: HubBusiestCue, beside = false): string {
-  if (set.basis === 'avg_35') return busiestAverageTip(set, beside)
-  const synced = beside ? 'synced Twitch channels' : 'synced channels'
-  const lines: string[] = []
-  if (cue === 'stale' && finite(set.windowEnd)) lines.push(`${beside ? 'Twitch counts not' : 'Not'} updated since ${hubClock(set.windowEnd)}.`)
-  if (finite(set.windowStart)) lines.push(`${beside ? 'Twitch channels are ranked' : 'Ranked'} by chat messages per minute in the last full 5-minute window (${hubClockRange(set.windowStart, set.windowEnd)}); ties go to more viewers.`)
-  lines.push(set.noWindow > 0
-    ? `${set.eligible} of ${set.synced} ${synced} have that full window; ${set.noWindow}${set.noWindow === 1 ? ' doesn’t yet and is left out.' : ' don’t yet and are left out.'}`
-    : `All ${set.synced} ${synced} have that full window.`)
-  if (set.otherWindow > 0) lines.push(`${count(set.otherWindow, 'channel', 'channels')} reported a different window and ${set.otherWindow === 1 ? 'is' : 'are'} left out.`)
-  lines.push('Live means numbers under 3 minutes old.')
-  lines.push(pictureLine(beside))
-  return lines.join('\n')
+  if (set.basis === 'avg_35') {
+    return beside ? 'Twitch: each channel’s average chat per minute, over up to the last 35 minutes.'
+      : 'Ranked by each channel’s average chat per minute, over up to the last 35 minutes. The 5-minute counts aren’t in right now.'
+  }
+  const range = finite(set.windowStart) ? ` (${hubClockRange(set.windowStart, set.windowEnd)})` : ''
+  if (beside) return `Twitch: chat per minute over the last 5 full minutes${range}.`
+  return `Ranked by chat per minute over ${cue === 'stale' ? '5 minutes' : 'the last 5 full minutes'}${range}. ${cue === 'stale' && finite(set.windowEnd)
+    ? `These numbers stopped at ${hubClock(set.windowEnd)}, so chat may be different now.`
+    : '“Live” means the numbers are under 3 minutes old.'}`
 }
 
-/** The (i) while Busiest ranks by the recent average (up to 35 min) (candidate, 10-30). */
-function busiestAverageTip(set: HubBusiestSet, beside: boolean): string {
-  const synced = beside ? 'synced Twitch channels' : 'synced channels'
-  return [
-    (beside ? 'Twitch’s 5-minute counts did not load, so this ranks its channels by' : 'The 5-minute counts did not load, so this ranks channels by') + ' recent average chat per minute: up to the last 35 minutes, counting only minutes with data and the current unfinished minute, so it can cover much less; ties go to more viewers.',
-    set.noWindow > 0
-      ? `${set.eligible} of ${set.synced} ${synced} have a chat average; ${set.noWindow}${set.noWindow === 1 ? ' doesn’t and is left out.' : ' don’t and are left out.'}`
-      : `All ${set.synced} ${synced} have a chat average.`,
-    pictureLine(beside),
-  ].join('\n')
-}
-
-/** Kick's strip while its rows are an average: the period and what it leaves out. The wire does not say how many minutes each row has. */
-export const KICK_AVERAGE_TIP = 'Kick channels are ranked by average chat messages per minute, using up to the last 35 finished minutes. Only minutes with data count, so the average can cover less time. Partly counted channels may be missing messages. We don’t know when a Kick stream ends, so a channel here may have just gone offline.'
+/** Kick's strip while its rows are an average. The wire does not say how many minutes each row has, nor when a Kick stream ends. */
+export const KICK_AVERAGE_TIP = 'Kick: each channel’s average chat per minute, over up to the last 35 minutes. Some may have just gone offline.'
 /** First in the (i) while Twitch's strip counts 5 minutes. */
 export const KICK_AND_TWITCH_APART = 'Twitch and Kick cover different times here, so don’t compare their numbers.'
 
@@ -302,19 +276,8 @@ export function whereChatIs(live: readonly HubLiveChannel[], limit = 10, windowK
 }
 
 /** `shown`: the rows on screen, so the tip's "other games" match the footer (11-29); else the answer's own top. */
-export function whereChatIsTip(games: HubWhereChatIs, shown = games.top.length): string {
-  const others = games.all.slice(shown)
-  const rest = others.reduce((sum, g) => sum + g.chatShare, 0)
-  // the recent average says what it is and why (candidate, 10-30)
-  const lead = games.basis === 'avg_35'
-    ? `The 5-minute counts did not load, so this is each game’s share of recent average chat messages per minute (each channel’s average over up to the last 35 minutes, minutes with data only, so it can cover much less), across the ${formatHubInt(games.counted)} synced channels with a chat average among the 500 biggest live channels we track`
-      + (games.noWindow > 0 ? ` (${games.noWindow} more ${games.noWindow === 1 ? 'has' : 'have'} none)` : '')
-    : `Each game’s share of chat messages per minute over the last 5 closed minutes, across the ${formatHubInt(games.counted)} channels with a full 5-minute window among the 500 biggest live channels we track`
-      + (games.noWindow > 0 ? ` (${games.noWindow} more ${games.noWindow === 1 ? 'has' : 'have'} none yet)` : '')
-  return lead
-    + '. It is not a share of all of Twitch: Twitch has tens of thousands of live channels and no one counts chat on all of them, so a Twitch-wide figure would be a guess. The game is each channel’s current category. '
-    + (others.length ? `The other ${others.length} games share ${rest.toFixed(1)}%. ` : '')
-    + 'Click a game to list its channels below.'
+export function whereChatIsTip(games: HubWhereChatIs): string {
+  return `Each game’s share of chat in the biggest live channels we track, ${games.basis === 'avg_35' ? 'averaged over up to the last 35 minutes' : 'over the last 5 minutes'}. It isn’t a share of all of Twitch.`
 }
 
 export function gameAria(game: HubGameShare, pressed: boolean, basis: HubChatBasis = 'five_min'): string {
@@ -324,29 +287,13 @@ export function gameAria(game: HubGameShare, pressed: boolean, basis: HubChatBas
   return `${game.name}: ${game.chatShare.toFixed(1)}% of chat${avg}, ${n} ${n === 1 ? 'channel' : 'channels'}. ${pressed ? 'Show all channels again' : 'Show these channels in Channels'}`
 }
 
-/* ---------- Where chat is as a ranked rack (R5-22, mockup hub-rack.js) ---------- */
+/* ---------- Where chat is ---------- */
 
-/** Rows the rack holds at least: eight under one share bar, at every width (9A, 11-22; it was 10, or 16 in two columns). */
-export const HUB_RACK_ROWS = 8
-/** Rows the rack holds at most, when the emote map beside it makes the row tall (11-29). */
-export const HUB_RACK_MAX_ROWS = 16
-/** The smallest row the list fills with; rows grow to 60 px, so a list of this many fills its height (11-29). */
-const RACK_ROW_MIN_PX = 52
-
-/**
- * How many games fill a list `height` px tall (11-29, Aron: Where chat is should "fill to the bottom" beside the emote
- * map): eight at least, sixteen at most, each row 52 to 60 px.
- */
-export function rackRowsFor(height: number): number {
-  if (!Number.isFinite(height) || height <= 0) return HUB_RACK_ROWS
-  return Math.min(HUB_RACK_MAX_ROWS, Math.max(HUB_RACK_ROWS, Math.floor(height / RACK_ROW_MIN_PX)))
-}
-
-/** "The other 12 games: 8.4% of chat" under the first `shown` rows; nothing when every game has a row. */
+/** "The other 12 games: 8.4% of chat" after the first `shown` games; nothing when every game is shown. */
 export function rackFoot(games: Pick<HubWhereChatIs, 'all'>, shown: number): string | null {
   const rest = games.all.slice(shown)
   const cs = rest.reduce((sum, g) => sum + g.chatShare, 0)
-  return rest.length ? `The other ${rest.length} games: ${cs.toFixed(1)}% of chat` : null
+  return rest.length ? `${rest.length === 1 ? '1 other game' : `The other ${rest.length} games`}: ${cs.toFixed(1)}% of chat` : null
 }
 
 /** "GT" for "Grand Theft Auto V": the first letters of the first two words. */
@@ -454,8 +401,8 @@ export function channelEmotesWhy(c: HubLiveChannel, basis: HubChatBasis = 'five_
  * recent minutes against the same number of minutes before, from the minutes the reply has: up to 5 against 5, fewer
  * when the stream has fewer; 0 under 4 minutes; 100 when activity starts from zero; held to -100…500. Null for a row
  * with no chat count at all (a viewers-only channel's 0 says nothing), and for a row under HUB_TREND_MIN_CHAT chat
- * a minute, where one message swings it and "100% from nothing" would top Picking up (the review, 29 Nov: hosted had
- * 12 rows at exactly 100% on 0.03–0.91 chat/min).
+ * a minute, where a few messages swing it and would top Picking up (the review, 29 Nov: hosted had 12 rows at exactly
+ * 100% on 0.03–0.91 chat/min; the release audit, 31 Dec: "▲ 500%" on 1.4 chat/min was first).
  */
 export function channelTrend(c: HubLiveChannel, basis: HubChatBasis = 'five_min'): number | null {
   const chat = trendChat(c, basis)
@@ -464,7 +411,7 @@ export function channelTrend(c: HubLiveChannel, basis: HubChatBasis = 'five_min'
 }
 
 /** Chat a minute under which Activity change is a dash: a handful of messages can't show a change. */
-export const HUB_TREND_MIN_CHAT = 1
+export const HUB_TREND_MIN_CHAT = 10
 
 /**
  * The chat figure Activity change is judged on: the Chat/min the row shows beside it, so the two never disagree (the
@@ -488,15 +435,20 @@ export function channelTrendWhy(c: HubLiveChannel, basis: HubChatBasis = 'five_m
   return 'not measured'
 }
 
-/** "▲ 34%", "▼ 3%", "0%" (board C1). */
+/** The server holds the change to this, so a figure at it says "or more". */
+const HUB_TREND_MOST = 500
+
+/** "▲ 34%", "▼ 3%", "0%" (board C1); "▲ 500%+" at the server's limit. */
 export function formatHubTrend(pct: number): string {
   const n = Math.round(pct)
+  if (n >= HUB_TREND_MOST) return `▲ ${HUB_TREND_MOST}%+`
   return n === 0 ? '0%' : `${n > 0 ? '▲' : '▼'} ${Math.abs(n)}%`
 }
 
 /** The same figure in words, for screen readers. */
 export function hubTrendWords(pct: number): string {
   const n = Math.round(pct)
+  if (n >= HUB_TREND_MOST) return `activity up ${HUB_TREND_MOST}% or more`
   return n === 0 ? 'activity change 0%' : `activity ${n > 0 ? 'up' : 'down'} ${Math.abs(n)}%`
 }
 
@@ -504,7 +456,7 @@ export function hubTrendWords(pct: number): string {
 export const isHubTrendUp = (pct: number) => Math.round(pct) >= 10
 
 /** What Activity change covers, said before anyone reads it as a five-minute change (the audit, 29 Nov). */
-export const HUB_TREND_COVERS = 'Activity change is chat messages plus emote uses in the most recent minutes against the same number of minutes before: up to 5 against 5, fewer when there are fewer minutes. It reads 0% when there are under 4 minutes, and 100% when activity starts from nothing. It is held between −100% and +500%, and shows a dash when Chat/min is under 1. When a channel’s 5-minute count is unavailable, it is judged on the channel’s recent average instead.'
+export const HUB_TREND_COVERS = 'Activity change compares chat and emotes in the last 5 minutes with the 5 minutes before. A new stream reads 0% until it has 4 minutes, and a dash means under 10 messages a minute.'
 
 export type HubChannelVs = { x: number } | { why: string }
 
@@ -567,17 +519,12 @@ export function channelRows(live: readonly HubLiveChannel[], query: HubChannelQu
   return rows
 }
 
-export function channelsTip(liveCount: number, _poolSize: number, basis: HubChatBasis = 'five_min'): string {
-  // the recent average says what it is and why (candidate, 10-30)
-  if (basis === 'avg_35') {
-    return `Live channels shown here (${formatHubInt(liveCount)}). The 5-minute counts did not load, so Chat/min and Emotes/min are each channel’s recent average: up to the last 35 minutes, counting only minutes with data and the current unfinished minute, so it can cover much less. vs usual has nothing to compare. `
-      + `${HUB_TREND_COVERS} `
-      + 'A dash means not measured: viewers-only channels have no chat count. Click a channel to open its stream page, or the arrow beside it for its last 30 minutes.'
-  }
-  return `Live channels shown here (${formatHubInt(liveCount)}). Chat/min and Emotes/min are the last 5 closed minutes. `
-    + `${HUB_TREND_COVERS} `
-    + 'vs usual compares the 5 minutes of chat with the stream’s own measured average so far, shown only when that average is ready and built from at least 10 measured minutes. '
-    + 'A dash means not measured: viewers-only channels have no chat count, and young streams have no average yet. Click a channel to open its stream page, or the arrow beside it for its last 30 minutes.'
+/** What the Channels list compares, for the order it is in. */
+export function channelsTip(basis: HubChatBasis = 'five_min', sort?: HubChannelSort): string {
+  if (sort === 'trend') return HUB_TREND_COVERS
+  return basis === 'avg_35'
+    ? 'Chat and emotes here are averages over up to the last 35 minutes. A dash means not measured.'
+    : '“vs usual” compares the last 5 minutes of chat with that stream’s own average so far. A dash means not measured.'
 }
 
 /* ---------- Moments (R5-2) ---------- */
@@ -753,22 +700,28 @@ export interface HubSearchResult {
   channels: HubLiveChannel[]
   /** A plausible login no live row matches: "Open analytics for <login>". */
   openLogin: string | null
+  /** The login a name typed with spaces or dots makes when run together ("kai cenat"), for when nothing else matches. */
+  joinedLogin: string | null
   empty: boolean
 }
 
 export function searchChannels(byViewers: readonly HubLiveChannel[], raw: string, limit = 6): HubSearchResult {
   const t = typedLogin(raw)
-  // The exact name first, then names the text starts, then names it is only part of; the busiest first within each.
-  const rank = (c: HubLiveChannel) => (c.login === t ? 0 : c.login.startsWith(t) || nameOf(c).toLowerCase().startsWith(t) ? 1 : 2)
+  const key = looseName(t) || t
+  const names = (c: HubLiveChannel) => [looseName(c.login) || c.login, looseName(nameOf(c))]
+  // The exact name first, then the same name spaced another way, then names the text starts, then names it is only part of; the busiest first within each.
+  const rank = (c: HubLiveChannel) => (c.login === t ? 0 : names(c).includes(key) ? 1 : names(c).some((name) => name.startsWith(key)) ? 2 : 3)
   // A channel whose link would open a page of the site instead ("moments", with no stream named) is not offered.
   const channels = (t
-    ? byViewers.filter((c) => c.platform === 'kick' || opensChannel(c.login, c.streamId)).filter((c) => nameOf(c).toLowerCase().includes(t) || c.login.includes(t)).sort((a, b) => rank(a) - rank(b))
+    ? byViewers.filter((c) => c.platform === 'kick' || opensChannel(c.login, c.streamId)).filter((c) => names(c).some((name) => name.includes(key))).sort((a, b) => rank(a) - rank(b))
     : byViewers).slice(0, limit)
   const openLogin = t && isPlausibleTwitchLogin(t) && !channels.some((c) => c.login === t) ? t : null
+  const joinedLogin = !openLogin && t !== key && isPlausibleTwitchLogin(key) ? key : null
   return {
     heading: channels.length ? (t ? 'Live now' : 'Busiest live channels') : null,
     channels,
     openLogin,
+    joinedLogin,
     empty: Boolean(t) && !channels.length && !openLogin,
   }
 }
@@ -810,13 +763,15 @@ export function hubSearchEmotes(points: readonly Pick<HubActivityPoint, 'topEmot
   return [...byKey.values()].sort((a, b) => b.uses - a.uses)
 }
 
-/** Name matches from 2 letters: the whole name first, then names that start with it, then the rest; the bigger first within each. */
+/** Name matches from 2 letters, spaces, dots and dashes aside: the whole name first, then names that start with it, then the rest; the bigger first within each. */
 function matchByName<T extends { name: string }>(rows: readonly T[], raw: string, size: (row: T) => number, limit: number): T[] {
   const exact = raw.trim()
   const t = exact.toLowerCase()
   if (t.length < 2) return []
+  const key = looseName(t) || t
+  const loose = (name: string) => looseName(name) || name.toLowerCase()
   // the spelling as typed first: emote names are case sensitive ("KEKW", "kekw")
-  const rank = (name: string) => (name === exact ? 0 : name.toLowerCase() === t ? 1 : name.toLowerCase().startsWith(t) ? 2 : name.toLowerCase().includes(t) ? 3 : 4)
+  const rank = (name: string) => (name === exact ? 0 : name.toLowerCase() === t ? 1 : loose(name).startsWith(key) ? 2 : loose(name).includes(key) ? 3 : 4)
   return rows
     .map((row) => ({ row, r: rank(row.name) }))
     .filter((x) => x.r < 4)

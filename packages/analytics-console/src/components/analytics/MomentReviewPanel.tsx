@@ -10,7 +10,6 @@ import {
   normalizeMinuteBucket,
   rollupFallbackMomentCandidates,
   streamEdgeLabel,
-  topEmotesFromRollup,
   type RollupEmoteHit,
   type StreamEdgeKind,
   type StreamEdges,
@@ -20,6 +19,7 @@ import type { AnalyticsMinuteRollup, AnalyticsTopEmote } from '../../apiTypes.ts
 import type { ReplayHeatmapPoint } from '../../types/heatmap.ts'
 import { minuteEmoteTotal, rollupHasMinuteData } from './chartRollupUtils.ts'
 import { count, rollupOffsetSeconds } from '../../utils/consoleFormat.ts'
+import { minuteEmotesWithSnapshot } from '../../utils/momentRowDisplay.ts'
 import { useConsoleMotion } from '../../hooks/useConsoleMotion.ts'
 import { MomentListLegend, MomentRow, type MomentRowModel } from './MomentRow.tsx'
 
@@ -28,20 +28,17 @@ function momentRowEmotes(
   catalog: AnalyticsTopEmote[] | undefined,
   heatmapPoints: ReplayHeatmapPoint[] | undefined,
 ): RollupEmoteHit[] {
-  const fromRollup = topEmotesFromRollup(rollup, 3, catalog)
-  if (fromRollup.length > 0) return fromRollup
-  if (!heatmapPoints?.length) return []
   const bucket = normalizeMinuteBucket(rollup.minuteTs)
-  const point = heatmapPoints.find(
+  const point = heatmapPoints?.find(
     (entry) =>
       entry.minuteTs === rollup.minuteTs
       || normalizeMinuteBucket(entry.minuteTs) === bucket,
   )
-  if (!point?.topEmotes?.length) return []
-  return point.topEmotes
-    .slice(0, 3)
+  const snapshot = (point?.topEmotes ?? [])
     .map((emote) => heatmapEmoteToRollupHit(emote, catalog))
     .filter((emote): emote is RollupEmoteHit => Boolean(emote))
+  const fromMinute = minuteEmotesWithSnapshot({ rollup, snapshot, topEmotesCatalog: catalog })
+  return fromMinute.length > 0 ? fromMinute : snapshot.slice(0, 3)
 }
 
 export function MomentReviewPanel({
@@ -196,8 +193,8 @@ export function MomentReviewPanel({
         {loadFailed
           ? "Moments couldn't load. Refresh to try again."
           : rollups.some(rollupHasMinuteData)
-          ? 'Not enough peaks yet — wait for more minutes.'
-          : 'Ranked moments appear once live minute buckets land.'}
+          ? 'Not enough moments yet. Check back in a few minutes.'
+          : 'Moments show up after the first few minutes of chat.'}
       </div>
     )
   }

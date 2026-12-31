@@ -136,7 +136,7 @@ function MomentRow({ save }: { save: AccountSave }) {
   const game = useGame(save)
   return <li className="account-home__moment">
     {game?.boxArtUrl
-      ? <img src={game.boxArtUrl} alt="" width={27} height={36} loading="lazy" referrerPolicy="no-referrer" />
+      ? <img loading="lazy" src={game.boxArtUrl} alt="" width={27} height={36} referrerPolicy="no-referrer" />
       : <span className="account-home__thumb" aria-hidden="true">{save.login.slice(0, 2).toUpperCase()}</span>}
     <div className="account-home__moment-text">
       <span><b>{clock(save)}</b> · {game?.name ?? save.login}</span>

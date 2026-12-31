@@ -289,13 +289,13 @@ for (const [name, open] of Object.entries(CHART_SURFACES)) {
       })
     } else {
       // On the hub the wheel zooms over the graph only (owner, 2026-10-15).
-      test('outside the graph the page keeps the wheel: the header rows above it and the lanes below', async ({ page }) => {
+      test('outside the graph the page keeps the wheel: the header rows above it', async ({ page }) => {
         const surface = await open(page)
         await resetZoom(surface)
-        // The hub's hover readout and summary line, its window seg and series chips
-        // in the header row, and the provider lanes below the navigator.
-        const selectors = ['.hx-chart-header__readout', '.hx-chart-summary',
-          '[data-hub-window-seg] button', '[data-hub-series-chip]', '[data-hub-provider-lanes]']
+        // The hub's summary line, its window seg in the header row, the numbers
+        // that switch the bars, and the row under them (sites and the line).
+        const selectors = ['.hx-chart-summary', '[data-hub-window-seg] button',
+          '[data-hub-readout] button[data-k]', '.hub-key']
           .map(selector => `.figma-global-activity__hub-chart ${selector}`)
         const zone = await zoneOf(page, surface)
         for (const selector of selectors) {

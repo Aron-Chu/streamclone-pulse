@@ -1044,6 +1044,7 @@ function portalDetailToAnalytics(
     viewerSource: detail.viewerSource,
     coverageStartOffsetSeconds: minutes?.coverageStartOffsetSeconds,
     minutesUnavailable,
+    ...(opts?.includeMinutes && opts.minutesFetchFailed ? { minutesReadFailed: true } : {}),
     availability: detail.availability
       ? {
           version: detail.availability.version,

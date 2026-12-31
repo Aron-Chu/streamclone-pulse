@@ -123,7 +123,7 @@ for (const [relativePath, title, robots, canonical] of expected) {
   if (canonical ? !html.includes(`<link rel="canonical" href="${canonical}" />`) : /<link\s+rel="canonical"/i.test(html)) failures.push(`${relativePath}: incorrect canonical URL`)
   // A prerendered page's trailing-slash twin redirects to it (scripts/prerender.mjs slashRedirects),
   // or, where the edge 301s the page itself elsewhere (an old help address), to the same place.
-  const page = /^(?!_recap-pages\/|analytics-fallback\/|analytics-console-fallback\/|account-fallback\/)(.+?)(?:\/index)?\.html$/.exec(relativePath)?.[1]
+  const page = /^(?!_recap-pages\/|analytics-fallback\/|analytics-console-fallback\/|analytics-moments-fallback\/|account-fallback\/)(.+?)(?:\/index)?\.html$/.exec(relativePath)?.[1]
   const folder = page === 'index' || page === '404' ? undefined : page
   if (folder && existsSync(join(dist, '_redirects'))) {
     const rules = readFileSync(join(dist, '_redirects'), 'utf8').split(/\r?\n/)
@@ -263,12 +263,11 @@ if (existsSync(join(dist, '_redirects'))) {
     '/atlas /analytics 301',
     '/docs/getting-started /help#install 301',
     '/docs/coverage /help#coverage 301',
-    '/docs/api /help#api 301',
     '/analytics/clips/:clipId /analytics-fallback/ 200',
     '/analytics/newsroom/:storyId /analytics-fallback/ 200',
     '/analytics/:login/:streamId /analytics-console-fallback/ 200',
     '/s/:login /analytics-console-fallback/ 200',
-    '/analytics/moments /analytics-fallback/ 200',
+    '/analytics/moments /analytics-moments-fallback/ 200',
     '/account/sign-in /account-fallback/sign-in/ 200',
   ]) {
     if (!redirects.includes(rule)) failures.push(`_redirects: missing ${rule}`)

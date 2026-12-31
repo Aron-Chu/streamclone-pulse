@@ -245,9 +245,9 @@ export const SpChart = forwardRef<SpChartHandle, SpChartProps>(function SpChart(
       W > 0
         ? lanesIn
           ? laneLayout({ width: W, height: H, tickColumn: tickCol, band: p.band ?? !hub, topPx, gap: laneGap, lanes: lanesIn, raw: laneRaw ?? [], scale: laneScale, fit: p.laneFit })
-          : spLayout({ width: W, height: H, tickColumn: tickCol, band: p.band ?? !hub, topPx, rates: showRates, viewers: sV, viewersCaption: !!caps?.viewers, ratesMax, viewersMax: maxes[3]! })
+          : spLayout({ width: W, height: H, tickColumn: tickCol, band: p.band ?? !hub, topPx, rates: showRates, viewers: sV, viewersCaption: !!caps?.viewers, ratesMax, viewersMax: maxes[3]!, ratesHead: p.ratesHead })
         : null,
-    [W, H, tickCol, p.band, hub, topPx, showRates, sV, !!caps?.viewers, ratesMax, maxes, lanesIn, laneRaw, laneScale, laneGap, p.laneFit],
+    [W, H, tickCol, p.band, hub, topPx, showRates, sV, !!caps?.viewers, ratesMax, maxes, p.ratesHead, lanesIn, laneRaw, laneScale, laneGap, p.laneFit],
   )
   const LB = layout?.lanes ?? null
   const PW = layout?.plotWidth ?? 0
@@ -357,8 +357,10 @@ export const SpChart = forwardRef<SpChartHandle, SpChartProps>(function SpChart(
   }, [picked, m])
   const curRef = useRef<TrimCursorHandle>(null)
 
+  // a layer that draws the bars itself (a stacked bar, say) takes the chart's own bars' place
+  const ownBars = !!p.layers?.some(l => l.bars)
   const bars = useMemo(() => {
-    if (!level || !win || !R || !sChat || lanesIn) return null
+    if (!level || !win || !R || !sChat || lanesIn || ownBars) return null
     const gap = gapPx(level.step * sxS) / sxS
     const pw = barRule === 'prod' ? barWidthPx(level.step * sxS, barRule) / sxS : 0
     return level.buckets.slice(win.from, win.to).map(b => {
@@ -376,7 +378,7 @@ export const SpChart = forwardRef<SpChartHandle, SpChartProps>(function SpChart(
       )
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [level, win, R, sChat, sxS, selBar, selU?.[0], selU?.[1], lanesIn, barRule])
+  }, [level, win, R, sChat, sxS, selBar, selU?.[0], selU?.[1], lanesIn, barRule, ownBars])
 
   // laneFit: each lane clips to its box, and a group inside the clip takes the lane's y-scale (fitApply)
   const fitOn = !!p.laneFit
@@ -787,6 +789,36 @@ export const SpChart = forwardRef<SpChartHandle, SpChartProps>(function SpChart(
     curRef.current?.draw()
   }
 
+  // Before the commit below: it is remade on every render, and a frame listener asks it for positions during the commit.
+  useImperativeHandle(ref, () => ({
+    hitTest: clientX => hitX(plotX(clientX), 'pointer'),
+    barAnchor: index => {
+      const L = m.live, dd = L.d, lv = L.level, lay = L.layout
+      const b = dd && lv && lay && barBucketAt(lv, dd.startMs + index * dd.stepMs)
+      if (!b) return null
+      const x0 = frame.xOfIndex(b.from), g = gapPx(lv!.step * frame.scale), r = lay!.rates
+      const pw = L.p.barOptions?.rule === 'prod' ? barWidthPx(lv!.step * frame.scale, 'prod') : 0
+      return {
+        x: pw ? (x0 + frame.xOfIndex(b.to)) / 2 - pw / 2 : x0 + g / 2,
+        width: pw || Math.max(0.6, frame.xOfIndex(b.to) - x0 - g),
+        // lanes: the top of the first lane (rates spans every lane)
+        top: r ? (lay!.lanes ? r.y : panelY(r, b.avg[0]!)) : L.top,
+        bottom: r ? r.y + r.height : L.H,
+        colTop: L.top,
+        colBottom: L.H,
+      }
+    },
+    plotElement: () => svgRef.current,
+    xOfMs: ms => frame.xOfMs(ms),
+    level: () => m.live.info,
+    frame: () => frame,
+    layout: () => m.live.layout,
+    clearRange: () => {
+      m.stop?.()
+      setPick(null)
+    },
+  }))
+
   useLayoutEffect(() => {
     const before = m.live?.level?.step
     m.live = { d, n, layout, level, info, win, fine, ticks, minGap, originMs, p, top, H, sx: sxS, alignMs }
@@ -867,39 +899,10 @@ export const SpChart = forwardRef<SpChartHandle, SpChartProps>(function SpChart(
   }, [])
 
   // sp:chart-ready at the first rAF after the first commit with bars
-  const hasRects = !!bars?.length || !!laneRects?.some(g => g != null)
+  const hasRects = !!bars?.length || (ownBars && !!level && !!win) || !!laneRects?.some(g => g != null)
   useLayoutEffect(() => {
     if (hasRects) requestAnimationFrame(() => spMark('sp:chart-ready'))
   }, [hasRects])
-
-  useImperativeHandle(ref, () => ({
-    hitTest: clientX => hitX(plotX(clientX), 'pointer'),
-    barAnchor: index => {
-      const L = m.live, dd = L.d, lv = L.level, lay = L.layout
-      const b = dd && lv && lay && barBucketAt(lv, dd.startMs + index * dd.stepMs)
-      if (!b) return null
-      const x0 = frame.xOfIndex(b.from), g = gapPx(lv!.step * frame.scale), r = lay!.rates
-      const pw = L.p.barOptions?.rule === 'prod' ? barWidthPx(lv!.step * frame.scale, 'prod') : 0
-      return {
-        x: pw ? (x0 + frame.xOfIndex(b.to)) / 2 - pw / 2 : x0 + g / 2,
-        width: pw || Math.max(0.6, frame.xOfIndex(b.to) - x0 - g),
-        // lanes: the top of the first lane (rates spans every lane)
-        top: r ? (lay!.lanes ? r.y : panelY(r, b.avg[0]!)) : L.top,
-        bottom: r ? r.y + r.height : L.H,
-        colTop: L.top,
-        colBottom: L.H,
-      }
-    },
-    plotElement: () => svgRef.current,
-    xOfMs: ms => frame.xOfMs(ms),
-    level: () => m.live.info,
-    frame: () => frame,
-    layout: () => m.live.layout,
-    clearRange: () => {
-      m.stop?.()
-      setPick(null)
-    },
-  }))
 
   // ---- the range pick ----
   const msOf = (u: number) => (d ? d.startMs + u * d.stepMs : 0)
@@ -1128,6 +1131,7 @@ export const SpChart = forwardRef<SpChartHandle, SpChartProps>(function SpChart(
                   {hatch && <path className="spc-hatch" d={hatch} fill={'url(#' + uid + ')'} />}
                   <g ref={barLayerRef} className="spc-barlayer">
                     <g className="spc-bars">{bars}</g>
+                    {lay(PANELS, 'bars')}
                     {laneRects}
                   </g>
                   {lanePathsAll && laneLines(lanePathsAll)}
@@ -1138,7 +1142,7 @@ export const SpChart = forwardRef<SpChartHandle, SpChartProps>(function SpChart(
                   {hl && <path className="spc-hl-dim" d={boxPath(-n, hl[0]!, top, H) + boxPath(hl[1]!, 2 * n, top, H)} />}
                   {hl && !LB && line('spc-hl-edge', rule(hl[0]!, top, H) + rule(hl[1]!, top, H))}
                   {selS && R
-                    ? <TrimShade key={level!.step} sel={selS} n={n} y0={R.y} y1={R.y + R.height} sx={sxS} settleMs={slide?.settleMs} still={still || picked} />
+                    ? p.dimOutside !== false && <TrimShade key={level!.step} sel={selS} n={n} y0={R.y} y1={R.y + R.height} sx={sxS} settleMs={slide?.settleMs} still={still || picked} />
                     : selU && R && line('spc-sel', selBar ? boxPath(selU[0]!, selU[1]!, R.y, R.y + R.height) : rule((selU[0]! + selU[1]!) / 2, top, H))}
                   <path ref={crossRef} className="spc-cross" vectorEffect="non-scaling-stroke" />
                   {liveU != null && line('spc-live-rule', rule(liveU, top, H))}

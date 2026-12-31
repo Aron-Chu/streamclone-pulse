@@ -1,5 +1,5 @@
-import { lazy, Suspense, useRef, useState, type ComponentType, type ReactNode } from 'react'
-import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
+import { lazy, startTransition, Suspense, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
+import { Navigate, NavigationType, Route, Routes, useLocation, useNavigate, useNavigationType, useParams } from 'react-router-dom'
 import { AnalyticsRouteFallback } from './AnalyticsRouteFallback'
 // The home page loads on demand like the other public pages. The tokens it
 // brought stay first in the first stylesheet: every page's styles read them.
@@ -13,12 +13,13 @@ import './public/growth-guides.css'
 import NotFound from './public/NotFound'
 import { PageErrorBoundary } from '../ui/PortalErrorBoundary'
 import { PublicLayout } from '../ui/components/PublicLayout'
+import { useHashScrollHold } from '../ui/RouteScrollManager'
 import { retiredExplorerPath } from '../lib/momentsNavigation'
 import { routeScrollState } from '../lib/routeScroll'
 import { twitchSignInEnabled } from '../lib/twitchSignInFlag'
 import { accountMomentsEnabled } from '../lib/accountMoments'
-import { warmMomentPage } from '../lib/momentPageFlag'
-import { parseMomentAtKey } from '../lib/momentFeedback'
+import { pageKind } from '../lib/openingPage'
+import { retellFailedPictures } from '../lib/servedPictures'
 
 // On demand like the public pages: /analytics is prerendered as the hub's first render, which main.tsx loads before its own.
 const AnalyticsHubV5Page = onDemandPage(() => import('./analytics/AnalyticsHubV5Page'))
@@ -43,7 +44,11 @@ function MomentWatchRoute() {
   const warmed = useRef('')
   if (warmed.current !== `${streamId}/${momentAt}`) {
     warmed.current = `${streamId}/${momentAt}`
-    warmMomentPage({ streamId, at: parseMomentAtKey(momentAt) })
+    // Loaded here, so a build without the page keeps this code out of the script every page waits for.
+    if (momentPageRouteOn) {
+      void Promise.all([import('../lib/momentPageFlag'), import('../lib/momentFeedback')]).then(
+        ([{ warmMomentPage }, { parseMomentAtKey }]) => warmMomentPage({ streamId, at: parseMomentAtKey(momentAt) }), () => {})
+    }
   }
   return MomentWatchPage ? <MomentWatchPage /> : null
 }
@@ -90,6 +95,14 @@ const Landing = onDemandPage(async () => {
 })
 const FindTwitchMomentsGuide = onDemandPage(() => import('./public/FindTwitchMomentsGuide'))
 const TwitchVodTimestampsGuide = onDemandPage(() => import('./public/TwitchVodTimestampsGuide'))
+const GuidesIndex = onDemandPage(() => import('./public/guides/GuidesIndex'))
+const SaveTwitchStreamsGuide = onDemandPage(() => import('./public/guides/SaveTwitchStreamsGuide'))
+const WatchOldTwitchStreamsGuide = onDemandPage(() => import('./public/guides/WatchOldTwitchStreamsGuide'))
+const RewindTwitchStreamGuide = onDemandPage(() => import('./public/guides/RewindTwitchStreamGuide'))
+const TwitchChatHistoryGuide = onDemandPage(() => import('./public/guides/TwitchChatHistoryGuide'))
+const DocsHome = onDemandPage(() => import('./public/docs/DocsHome'))
+const ApiReference = onDemandPage(() => import('./public/docs/ApiReference'))
+const Connector = onDemandPage(() => import('./public/docs/Connector'))
 const Recaps = onDemandPage(() => import('./public/Recaps'))
 
 const Help = onDemandPage(() => import('./public/Help'))
@@ -152,10 +165,17 @@ const OPENING_PAGES: Record<string, { preload: () => Promise<void> }> = {
   '/tools/twitch-vod-timestamp-link': TwitchVodTimestampsGuide,
   '/guides/find-twitch-moments': FindTwitchMomentsGuide,
   '/guides/twitch-vod-timestamps': TwitchVodTimestampsGuide,
+  '/guides': GuidesIndex,
+  '/guides/save-twitch-streams': SaveTwitchStreamsGuide,
+  '/guides/watch-old-twitch-streams': WatchOldTwitchStreamsGuide,
+  '/guides/rewind-twitch-stream': RewindTwitchStreamGuide,
+  '/guides/twitch-chat-history': TwitchChatHistoryGuide,
   '/recaps': Recaps,
   '/help': Help,
+  '/docs': DocsHome,
+  '/docs/api': ApiReference,
+  '/docs/connector': Connector,
   // The old help pages open a section of Help.
-  '/docs': Help,
   '/support': Help,
   '/feedback': Help,
   '/status': Status,
@@ -238,12 +258,24 @@ function helpSection(hash: string, section: string, anchors: Record<string, stri
   return Object.prototype.hasOwnProperty.call(anchors, anchor) ? anchors[anchor] : section
 }
 
+/** /docs was a help page once: an old link that names one of its sections goes on to where that section is now. */
+function DocsEntry() {
+  const { search, hash } = useLocation()
+  const navigate = useNavigate()
+  const anchor = hash.slice(1)
+  const moved = Object.prototype.hasOwnProperty.call(DOCS_ANCHORS, anchor)
+    ? anchor === 'api' ? `/docs/api${search}` : `/help${search}#${DOCS_ANCHORS[anchor as keyof typeof DOCS_ANCHORS]}` : null
+  // An effect, not a <Navigate>: the served page is this one, so the first render has to match it.
+  useEffect(() => { if (moved) navigate(moved, { replace: true, state: routeScrollState('top') }) }, [moved, navigate])
+  return <DocsHome />
+}
+
 const DOCS_ANCHORS = { extension: 'install', analytics: 'hub', coverage: 'coverage', api: 'api', help: 'ask' }
 const SUPPORT_ANCHORS = { install: 'install', 'send-feedback': 'feedback', 'billing-email': 'billing-email', contact: 'contact', security: 'security' }
 
 /**
- * The edge 301s /docs and /support to /help?from=docs and ?from=support
- * (public/_redirects). The browser carries the link's anchor over, and Help
+ * The edge 301s /support to /help?from=support (public/_redirects), and sent
+ * /docs to /help?from=docs until it was a page again, which browsers remember. The browser carries the link's anchor over, and Help
  * maps it as HelpRedirect does, then drops the from.
  */
 const EDGE_HELP_ALIASES: Record<string, { section: string; anchors: Record<string, string> }> = {
@@ -303,26 +335,77 @@ export function AppRoutes() {
   )
 }
 
+/** The page's outline on screen first, then the page, which can take a slow phone seconds to draw. */
+function Arrive({ outline, children }: { outline: boolean; children: ReactNode }) {
+  const [drawPage, setDrawPage] = useState(!outline)
+  // A link to a #section waits for the page that has it.
+  useHashScrollHold(!drawPage)
+  useEffect(retellFailedPictures, [])
+  useEffect(() => {
+    if (drawPage) return undefined
+    // After the frame that shows the outline; a hidden tab has no frames, so a timer stands in.
+    let timer = window.setTimeout(draw, 250)
+    const frame = requestAnimationFrame(() => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(draw, 0)
+    })
+    function draw() {
+      cancelAnimationFrame(frame)
+      startTransition(() => setDrawPage(true))
+    }
+    return () => {
+      window.clearTimeout(timer)
+      cancelAnimationFrame(frame)
+    }
+  }, [drawPage])
+  return drawPage ? children : <AnalyticsRouteFallback />
+}
+
+/**
+ * Counts the moves to a big page (the Hub, Moments, Emotes, a stream). The router keeps the page a reader
+ * is leaving on screen until the next one is ready, so a tap looks ignored for as long as that takes; a
+ * new count gives the next page a boundary of its own, whose outline shows at once. Back and Forward
+ * keep the old way: the browser puts the reader back in their place, which an outline is too short for.
+ */
+function useArrivals(): number {
+  const { pathname } = useLocation()
+  const back = useNavigationType() === NavigationType.Pop
+  const kind = pageKind(pathname)
+  const [seen, setSeen] = useState({ kind, arrivals: 0 })
+  if (seen.kind === kind) return seen.arrivals
+  const arrivals = kind === 'other' || back ? seen.arrivals : seen.arrivals + 1
+  setSeen({ kind, arrivals })
+  return arrivals
+}
+
 function PortalRoutes() {
+  const arrivals = useArrivals()
   return (
-    <Suspense fallback={<AnalyticsRouteFallback />}>
+    <Suspense key={arrivals} fallback={<AnalyticsRouteFallback />}>
+      <Arrive outline={arrivals > 0}>
       <Routes>
         <Route path="/" element={<Landing />} />
         <Route path="/setup" element={<AnalyticsAliasRedirect />} />
         {/* The timestamp builder now sits at the top of its guide. */}
         <Route path="/tools/twitch-vod-timestamp-link" element={<TimestampToolRedirect />} />
+        <Route path="/guides" element={<GuidesIndex />} />
+        <Route path="/guides/save-twitch-streams" element={<SaveTwitchStreamsGuide />} />
+        <Route path="/guides/watch-old-twitch-streams" element={<WatchOldTwitchStreamsGuide />} />
+        <Route path="/guides/rewind-twitch-stream" element={<RewindTwitchStreamGuide />} />
+        <Route path="/guides/twitch-chat-history" element={<TwitchChatHistoryGuide />} />
         <Route path="/guides/find-twitch-moments" element={<FindTwitchMomentsGuide />} />
         <Route path="/guides/twitch-vod-timestamps" element={<TwitchVodTimestampsGuide />} />
         <Route path="/recaps" element={<Recaps />} />
         {DATA_PAGES_BUILT && ['/emotes', '/emotes/:slug', '/stream-times', '/chat-report'].map((path) => <Route key={path} path={path} element={<DataPageRoute />} />)}
         {LOCALIZED_ROUTES.map(([path, Page]) => <Route key={path} path={path} element={<Page />} />)}
         <Route path="/help" element={<HelpEntry />} />
-        {/* Install, the docs, Support and Feedback are sections of Help. */}
-        <Route path="/docs" element={<HelpRedirect section="install" anchors={DOCS_ANCHORS} />} />
+        {/* Install, Support and Feedback are sections of Help. */}
+        <Route path="/docs" element={<DocsEntry />} />
+        <Route path="/docs/api" element={<ApiReference />} />
+        <Route path="/docs/connector" element={<Connector />} />
         <Route path="/install" element={<HelpRedirect section="install" />} />
         <Route path="/docs/getting-started" element={<HelpRedirect section="install" />} />
         <Route path="/docs/coverage" element={<HelpRedirect section="coverage" />} />
-        <Route path="/docs/api" element={<HelpRedirect section="api" />} />
         <Route path="/docs/*" element={<NotFound />} />
         <Route path="/status" element={<Status />} />
         <Route path="/privacy" element={<Privacy />} />
@@ -399,6 +482,7 @@ function PortalRoutes() {
 
         <Route path="*" element={<NotFound />} />
       </Routes>
+      </Arrive>
     </Suspense>
   )
 }

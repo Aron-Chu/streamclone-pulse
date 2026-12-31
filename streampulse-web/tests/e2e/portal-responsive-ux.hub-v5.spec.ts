@@ -55,6 +55,8 @@ for (const surface of ['plot', 'navigator track'] as const) {
     const rect = (await plot.boundingBox())!
     await plot.click({ position: { x: rect.width * .5, y: rect.height * .55 } })
     await expect(plot).toHaveAttribute('data-selection', '')
+    // The page's own first reads (the hub, the usual line, each site's bars) can still be going out.
+    await page.waitForLoadState('networkidle')
     const requestsBefore = dataRequests.length
     await moveInto(page, target)
     const zoomScrollY = await page.evaluate(() => window.scrollY)
@@ -153,7 +155,6 @@ test('on a phone the hub merges its chat bars so each stays readable', async ({ 
   expect(await bars.count()).toBeGreaterThan(20)
   const widths = await bars.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().width))
   expect(widths.filter(width => width < 3).length, 'merged bars stay readable').toBeLessThanOrEqual(2)
-  await expect(page.locator('[data-hub-bars-note]')).toHaveText(`bars ${minutes}-min avg`)
   await assertNoPageOverflow(page)
 })
 

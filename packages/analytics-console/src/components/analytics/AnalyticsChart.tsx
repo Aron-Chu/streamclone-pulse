@@ -1290,6 +1290,27 @@ function AnalyticsChart({
         </div>
       )
     }
+    // A failed read says nothing about the stream, so it never reads as "none recorded".
+    if (detail?.minutesReadFailed) {
+      return (
+        <div className="grid min-h-80 place-items-center rounded border border-white/10 bg-[#0d0d12]/50 backdrop-blur-md px-4 text-center">
+          <div data-chart-read-failed>
+            <p role="alert" className="text-base font-bold text-zinc-100">Couldn’t load this stream’s chart.</p>
+            <p className="mt-1 max-w-md text-sm text-zinc-400">Its minute by minute numbers didn’t arrive. The rest of the page is fine.</p>
+            <button
+              type="button"
+              onClick={() => { if (!refreshing) onRefresh() }}
+              aria-disabled={refreshing || undefined}
+              aria-busy={refreshing || undefined}
+              className="mt-4 min-h-11 rounded-md border border-white/20 px-4 text-sm font-semibold text-zinc-100 transition hover:border-white/40"
+            >
+              {refreshing ? 'Trying again…' : 'Try again'}
+            </button>
+            {emptyStateGames}
+          </div>
+        </div>
+      )
+    }
     if (isLive && liveHasRichHistory) {
       return (
         <div className="grid min-h-80 place-items-center rounded border border-white/10 bg-[#0d0d12]/50 backdrop-blur-md px-4 text-center">

@@ -411,6 +411,7 @@ describe('streamcloneAnalytics adapter', () => {
       expect(detail.rollups).toHaveLength(1)
       expect(detail.rollups[0]?.chatCount).toBe(5)
       expect(detail.minutesUnavailable).toBe(false)
+      expect(detail.minutesReadFailed).toBeUndefined()
       expect(apiClientMock).toHaveBeenCalledTimes(2)
     })
 
@@ -450,6 +451,7 @@ describe('streamcloneAnalytics adapter', () => {
 
       const detail = await portalAnalyticsApi.getAnalyticsStream('s1', { sparse: false, channel: 'xqc' }) as AnalyticsStreamDetail
       expect(detail.minutesUnavailable).toBe(true)
+      expect(detail.minutesReadFailed).toBe(true)
       expect(detail.rollups).toEqual([])
       expect(warn.mock.calls.filter(([line]) => String(line).includes('portal minutes unavailable'))).toHaveLength(1)
       warn.mockRestore()

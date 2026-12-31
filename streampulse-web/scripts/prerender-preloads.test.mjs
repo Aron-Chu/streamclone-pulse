@@ -55,6 +55,25 @@ describe.skipIf(!fresh)('prerendered documents (dist/)', () => {
     expect(root(read('analytics-console-fallback/index.html'))).toBe(root(read('analytics-fallback/index.html')))
   })
 
+  it('only the Hub document asks for the live numbers before the page’s code', () => {
+    const tag = /<script async src="\/(assets\/hub-early-[0-9a-f]{8}\.js)" data-api="(https:[^"]+)"><\/script>/
+    const [, file, api] = read('analytics.html').match(tag) ?? []
+    expect(read(file)).toBe(readFileSync(join(webRoot, 'scripts', 'hub-early.js'), 'utf8').replace(/^\/\*[\s\S]*?\*\/\s*/, ''))
+    // the connection it uses is the one the page opens
+    expect(head(read('analytics.html'))).toContain(`<link rel="preconnect" href="${api}" crossorigin`)
+    expect(htmlFiles(dist).filter((path) => readFileSync(path, 'utf8').includes('hub-early-'))).toEqual([join(dist, 'analytics.html')])
+  })
+
+  it('the Moments document preloads its page and says it is opening', () => {
+    const doc = head(read('analytics-moments-fallback/index.html'))
+    const { file, css } = chunk('src/routes/analytics/AnalyticsMomentsPage.tsx')
+    expect(doc).toContain(modulepreload(file))
+    for (const sheet of css) expect(doc).toMatch(new RegExp(`<link rel="stylesheet"[^>]* href="/${sheet}">`))
+    expect(root(read('analytics-moments-fallback/index.html'))).toContain('Opening Moments')
+    expect(root(read('analytics-fallback/index.html'))).toContain('Opening the page')
+    expect(head(read('analytics-fallback/index.html'))).not.toContain(modulepreload(file))
+  })
+
   it.skipIf(!fresh || !existsSync(join(dist, 'emotes.html')))('the month\'s emote page names every stylesheet before its first script, in the order it had', () => {
     const doc = head(read('emotes.html'))
     const order = [...doc.matchAll(/<(link rel="stylesheet"|script type="module")[^>]*?(?:href|src)="([^"]+)"/g)].map(([, kind, file]) => [kind.startsWith('script') ? 'script' : 'style', file])
@@ -67,7 +86,7 @@ describe.skipIf(!fresh)('prerendered documents (dist/)', () => {
   })
 
   it('only the analytics documents open the picture hosts, without crossorigin', () => {
-    for (const path of ['analytics.html', 'analytics-fallback/index.html', 'analytics-console-fallback/index.html']) {
+    for (const path of ['analytics.html', 'analytics-fallback/index.html', 'analytics-console-fallback/index.html', 'analytics-moments-fallback/index.html']) {
       const doc = head(read(path))
       for (const host of imageHosts) expect(doc, `${path} opens ${host}`).toContain(`<link rel="preconnect" href="${host}" />`)
     }

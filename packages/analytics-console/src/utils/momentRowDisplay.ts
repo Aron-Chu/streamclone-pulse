@@ -86,6 +86,41 @@ export function resolveMomentRowStats(args: {
   return { viewers, chatPerMin, emotesPerMin }
 }
 
+/**
+ * A minute's emotes, most used first. The stored minute names only the stream's most-used emotes, so one that
+ * spiked in this minute alone can be missing from it, although the detection's snapshot has it. Such a name joins
+ * only when the uses the minute counted without a name have room for it; a name both have keeps the minute's count.
+ */
+export function minuteEmotesWithSnapshot(args: {
+  rollup: AnalyticsMinuteRollup
+  snapshot?: RollupEmoteHit[]
+  topEmotesCatalog?: AnalyticsTopEmote[]
+  limit?: number
+}): RollupEmoteHit[] {
+  const { rollup, snapshot, topEmotesCatalog, limit = 3 } = args
+  if (!snapshot?.length) return topEmotesFromRollup(rollup, limit, topEmotesCatalog)
+  const hits = topEmotesFromRollup(rollup, Infinity, topEmotesCatalog)
+  const names = new Set(hits.map(hit => hit.name))
+  let unnamed = (rollup.totalEmoteCount ?? 0) - hits.reduce((sum, hit) => sum + Math.max(0, hit.count), 0)
+  for (const hit of [...snapshot].sort((a, b) => b.count - a.count)) {
+    if (names.has(hit.name) || !(hit.count > 0) || hit.count > unnamed) continue
+    names.add(hit.name)
+    hits.push(hit)
+    unnamed -= hit.count
+  }
+  return hits.sort((a, b) => b.count - a.count).slice(0, limit)
+}
+
+/** What the detection stored for a moment, when it counted the same minute: an older count of it says nothing now. */
+export function momentSnapshotFor(
+  moment: PulseRecapMoment,
+  rollup: AnalyticsMinuteRollup,
+  topEmotesCatalog?: AnalyticsTopEmote[],
+): RollupEmoteHit[] {
+  if (!moment.topEmotes?.length || moment.emoteCount !== rollup.totalEmoteCount) return []
+  return recapEmotesToRollupHits(moment.topEmotes, topEmotesCatalog)
+}
+
 /** Rollup → heatmap point → recap topEmotes for display chips. */
 export function resolveRollupDisplayEmotes(args: {
   rollup: AnalyticsMinuteRollup

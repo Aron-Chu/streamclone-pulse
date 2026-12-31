@@ -46,8 +46,8 @@ export const formatElapsed = (ms: number, originMs: number): string => {
   return Math.floor(min / 60) + ':' + String(min % 60).padStart(2, '0')
 }
 
-/** Local clock; with day ticks (multi-day windows) the date instead. */
+/** Local clock; with day ticks (multi-day windows) the date instead. A whole hour is "4 PM", not "4:00 PM" (24-hour clocks keep their ":00"). */
 export const formatClock = (ms: number, days = false): string =>
   days
     ? new Date(ms).toLocaleDateString([], { month: 'short', day: 'numeric' })
-    : new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+    : new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/:00(?=\s?[AP]\.?M)/i, '')

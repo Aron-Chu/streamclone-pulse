@@ -6,8 +6,8 @@ import '../../ui/tokens.css'
 import '../../ui/components/landing/landing.css'
 import './growth-guides.css'
 import { buttonClass } from '../../ui/primitives'
-import { usePublicHubData } from '../../hooks/usePublicHubData'
 import { HeroBackdrop } from '../../ui/components/landing/HeroBackdrop'
+import { useStillOnLeave } from '../../ui/components/landing/useStillOnLeave'
 import { EmoteTicker } from '../../ui/components/landing/EmoteTicker'
 import { buildEmoteTicker, buildMoverTicker } from '../../ui/components/landing/landingData'
 import { DesktopInstallLinks, InstallCta } from '../../ui/components/InstallCta'
@@ -26,7 +26,7 @@ import { createHubV5SearchStore, HubV5SearchContext, useHubV5SearchStore } from 
 
 import { LandingScrollCue } from '../../ui/components/landing/LandingScrollCue'
 import { LandingInTheWorks } from './LandingInTheWorks'
-import { DeferredDemo, useHeroButtonsInView, useLiveNowShown } from '../../ui/components/landing/landingShared'
+import { DeferredDemo, useHeroButtonsInView, useHomeHub, useLiveNowShown } from '../../ui/components/landing/landingShared'
 
 const replayHome = import.meta.env.VITE_PUBLIC_REPLAY_HOME === 'on'
 // Use the same grid, media aspect ratio and timeline in the initial document and on navigation.
@@ -143,6 +143,9 @@ function LandingHeader({ heroButtons, live, games, emotes, list }: { heroButtons
   )
 }
 
+/** Only searching and reading are promised here: rating and commenting on a moment ask for a sign-in. */
+const SEARCH_IS_FREE = 'Free to search. No account needed.'
+
 /** Five live channels to try, busiest first, as on the hub. */
 function TryChannels({ live }: { live: readonly HubLiveChannel[] }) {
   const channels = useMemo(() => channelsByViewers(live).slice(0, 5), [live])
@@ -223,6 +226,7 @@ function Hero({
       <div className="sl-search" ref={searchRef}>
         <HubV5SearchBox live={live} variant="hero" games={games} emotes={emotes} list={list} />
       </div>
+      <p className="sl-search__free">{SEARCH_IS_FREE}</p>
       <TryChannels live={live} />
     </section>
   </>
@@ -236,6 +240,7 @@ function Hero({
         <div className="sl-search" ref={searchRef}>
           <HubV5SearchBox live={live} variant="hero" games={games} emotes={emotes} list={list} />
         </div>
+        <p className="sl-search__free">{SEARCH_IS_FREE}</p>
         <TryChannels live={live} />
         <div className="sl-tickwrap" role="group" aria-label="Latest available emote and channel snapshot">
           <EmoteTicker variant="a" label="Trending emotes" items={emoteItems} />
@@ -261,8 +266,7 @@ function Hero({
 }
 
 export default function Landing() {
-  // Marketing needs one bounded snapshot, not a full analytics poll loop.
-  const hub = usePublicHubData({ pollMs: 0, activityWindow: '30m', projection: 'tickers' })
+  const hub = useHomeHub()
   const { data, loadSource, hubEndpointOk, error, dataAsOf } = hub
   const list = searchListState(hub)
   const emoteItems = useMemo(() => buildEmoteTicker(data), [data])
@@ -277,6 +281,8 @@ export default function Landing() {
   const [searchStore] = useState(createHubV5SearchStore)
   const mainRef = useRef<HTMLElement | null>(null)
   const heroButtons = useHeroButtonsInView(mainRef)
+  const pageRef = useRef<HTMLDivElement>(null)
+  useStillOnLeave(pageRef)
 
   useEffect(() => {
     const root = mainRef.current
@@ -303,7 +309,7 @@ export default function Landing() {
 
   return (
     <HubV5SearchContext.Provider value={searchStore}>
-      <div className="sp-landing">
+      <div className="sp-landing" ref={pageRef}>
         {!replayHome && <HeroBackdrop data={data} />}
         <LandingHeader heroButtons={heroButtons} live={live} games={searchGames} emotes={searchEmotes} list={list} />
         <SiteLanguageSuggestion />

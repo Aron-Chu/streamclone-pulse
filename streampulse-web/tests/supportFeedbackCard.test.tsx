@@ -808,7 +808,7 @@ describe('page outline', () => {
     expect(document.querySelectorAll('h1')).toHaveLength(1)
     // "Private" only while the form can take a message.
     expect([...document.querySelectorAll('h2')].map((heading) => heading.textContent))
-      .toEqual(['Install', 'Fix problems', 'Ask us', key ? 'Send private feedback' : 'Ask a question'])
+      .toEqual(['Install', 'Fix problems', 'Use the Hub', 'What the numbers mean', 'Guides', 'Ask us', key ? 'Send private feedback' : 'Ask a question', 'API'])
     expect(document.getElementById('feedback')!.getAttribute('aria-labelledby')).toBe('feedback-title')
     // The extension is also built for Edge and Firefox, so the title area does not say Chrome.
     expect(screen.getByTestId('help-page').querySelector('header')!.textContent).not.toContain('Chrome')
@@ -825,7 +825,7 @@ describe('/help sections', () => {
     const status = screen.getByTestId('help-status')
     expect(within(status).getByRole('link', { name: 'Service status' }).getAttribute('href')).toBe('/status')
     expect([...screen.getByRole('navigation', { name: 'On this page' }).querySelectorAll(':scope > ol a')].map((link) => link.getAttribute('href')))
-      .toEqual(['#install', '#hub', '#guides', '#fix', '#switch', '#coverage', '#twitch-access', '#billing-email', '#ask'])
+      .toEqual(['#install', '#fix', '#switch', '#coverage', '#twitch-access', '#billing-email', '#hub', '#numbers', '#guides', '#ask', '#api'])
   })
 
   it('keeps the developer reference out of the problems, at the foot of the page', () => {

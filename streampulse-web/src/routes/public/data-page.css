@@ -13,8 +13,8 @@
 .data-measure { display: flex; align-items: center; gap: 0.6rem; min-width: 15rem; font-variant-numeric: tabular-nums; }
 .data-measure__bar { flex: none; width: calc(var(--share) * 0.76); height: 0.7rem; border-radius: 2px; background: hsl(var(--sc-chart-1) / 0.8); }
 .data-more { margin: 0.5rem 0 0; }
-.data-more summary { width: fit-content; padding: 0.6rem 0; color: #c4b5fd; cursor: pointer; }
-.data-more summary:hover { color: #ddd6fe; }
+.data-more summary { width: fit-content; padding: 0.6rem 0; color: #5eead4; cursor: pointer; }
+.data-more summary:hover { color: #99f6e4; }
 
 .data-table__rate { color: #a1a1aa; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .public-document .data-sample { display: flex; flex-wrap: wrap; gap: 0 1.25rem; max-width: none; margin: 0; padding: 0; list-style: none; }
@@ -43,7 +43,7 @@
 .data-table td.is-number:nth-child(n), .data-table td.is-nowrap:nth-child(n) { white-space: nowrap; }
 .data-table tbody th { background: none; font-size: 0.9rem; color: #f4f4f7; overflow-wrap: normal; }
 .data-table tr:last-child th { border-bottom: none; }
-.data-table a { color: #c4b5fd; text-decoration: underline; text-decoration-color: rgb(196 181 253 / 0.4); text-underline-offset: 3px; }
+.data-table a { color: #5eead4; text-decoration: underline; text-decoration-color: rgb(94 234 212 / 0.4); text-underline-offset: 3px; }
 .data-table a:hover { text-decoration-color: currentColor; }
 /* A taller target in the same row height. */
 .data-table a { display: inline-block; margin-block: -0.4rem; padding-block: 0.4rem; }
@@ -59,7 +59,7 @@
 .data-detail summary::-webkit-details-marker { display: none; }
 .data-detail summary::before { content: ''; flex: none; align-self: center; width: 0.45rem; height: 0.45rem; margin: 0 0.15rem; border: solid #a1a1aa; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
 .data-detail[open] summary::before { transform: rotate(45deg); }
-.data-detail summary:hover h3 { color: #c4b5fd; }
+.data-detail summary:hover h3 { color: #5eead4; }
 .public-document .data-detail h3 { margin: 0; font-size: 1rem; color: #f4f4f7; }
 .data-detail__body { padding: 0 0 1rem 1.65rem; }
 .public-document .data-detail__body p { margin: 0.6rem 0 0; font-size: 0.95rem; }

@@ -8,7 +8,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { dataPageStructuredData, filesUnder, isDocument, readDataPages } from './data-pages.mjs'
 import { STATIC_FILES } from './public-page-list.mjs'
-import { recapFile, renderRecapSummary } from './recap-pilot.mjs'
+import { readRecapPictures, recapFile, renderRecapSummary } from './recap-pilot.mjs'
 
 const RECORD = '.vite/pages.json'
 const digest = bytes => createHash('sha256').update(bytes).digest('hex')
@@ -30,7 +30,7 @@ const PUBLIC_FILES = new Set(['_headers', '_redirects', '_routes.json', '_worker
   'samples/snip.svg', 'samples/tiltup/fonts/Archivo-OFL.txt', 'samples/tiltup/media/NOTICE.txt'])
 const PUBLIC_MEDIA = /^samples\/tiltup\/(?:fonts\/[\w-]+\.woff2|media\/[\w-]+\.mp4|stills\/[\w-]+\.webp)$/
 /** The data files a build writes for itself. Every other one is a record nobody approved. */
-const BUILD_DATA = new Set(['_routes.json', 'public-entry-budget.json', '.vite/manifest.json', RECORD])
+const BUILD_DATA = new Set(['_routes.json', 'page-files.json', 'public-entry-budget.json', '.vite/manifest.json', RECORD])
 const MEDIA = /\.(?:avif|gif|ico|jpe?g|mp4|png|webm|webp|woff2?)$/i
 
 function isData(name, file) {
@@ -77,8 +77,9 @@ export function builtPageBlockers(root, { recaps = [], emotePages = {} } = {}) {
     const name = `${page.path.slice(1)}.html`
     if (!html(name).includes(structuredDataTag(page))) blockers.push(`dist/${name} does not carry its approved structured data`)
   }
+  const pictures = readRecapPictures(root)
   for (const page of recaps) {
-    if (!html(recapFile(page)).includes(renderRecapSummary(page, recaps, emotePages))) blockers.push(`dist/${recapFile(page)} does not show its approved summary`)
+    if (!html(recapFile(page)).includes(renderRecapSummary(page, recaps, emotePages, pictures))) blockers.push(`dist/${recapFile(page)} does not show its approved summary`)
   }
   return blockers
 }

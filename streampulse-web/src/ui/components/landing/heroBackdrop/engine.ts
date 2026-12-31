@@ -1,6 +1,8 @@
 import type { HubActivityPoint, HubLiveChannel, HubLivePulseMoment } from '../../../../lib/publicHub'
+import { weakDevice } from '../../../../lib/weakDevice'
 import { sceneBusy } from '../backdropPace'
 import { chatSources, heroMoments, ridgeRows, type HeroMoment } from '../heroBackdropModel'
+import { frontPageLeaving, onFrontPageLeaving } from '../useStillOnLeave'
 import { mountChatColumns } from './chatColumns'
 import { mountEmoteRain } from './emoteRain'
 import { mountRidge } from './ridge'
@@ -16,7 +18,8 @@ import type { Part, Pointer, SearchEvent } from './shared'
  * something quick is on: the pointer over the background, a live moment's burst, the lines rising (11-23: an idle hero
  * kept a laptop-class main thread 95 % busy). Between drawn frames it waits on a timer, not on the display: every
  * display frame asked for costs the page a full update (style, prepaint, commit), drawn or not, and a 240 Hz display
- * would ask 240 times a second.
+ * would ask 240 times a second. A weak device draws 20, and 30 for something quick (12-30). It all stops once a link
+ * away is pressed (useStillOnLeave).
  */
 
 export interface StageHosts {
@@ -78,6 +81,7 @@ export function createHeroBackdrop({ isSearchInput }: { isSearchInput: (target: 
   let moments: HeroMoment[] = []
   let momentTurn = 0
   let stageVisible = true
+  const weak = weakDevice()
   let pointer: Pointer | null = null
   let pointerDirty = false
   let frame = 0
@@ -159,12 +163,12 @@ export function createHeroBackdrop({ isSearchInput }: { isSearchInput: (target: 
   }
 
   function nextBeat() {
-    if (stageVisible && !document.hidden) playMoment()
+    if (stageVisible && !document.hidden && !frontPageLeaving()) playMoment()
     beat = window.setTimeout(nextBeat, BEAT_MIN_MS + Math.random() * BEAT_SPREAD_MS)
   }
 
   function paceAt(now: number) {
-    const scene = sceneBusy(now)
+    const scene = sceneBusy(now) || weak
     return now < quickUntil ? (scene ? FRAME_MS : QUICK_FRAME_MS) : scene ? SCENE_FRAME_MS : FRAME_MS
   }
 
@@ -233,7 +237,7 @@ export function createHeroBackdrop({ isSearchInput }: { isSearchInput: (target: 
 
   let disposed = false
 
-  const running = () => !disposed && stageVisible && !document.hidden && !!(rain || stageParts.length)
+  const running = () => !disposed && stageVisible && !document.hidden && !frontPageLeaving() && !!(rain || stageParts.length)
 
   /** A display frame now, whatever the pace: the pointer moved, the tab came back, the loop starts. */
   function start() {
@@ -299,6 +303,12 @@ export function createHeroBackdrop({ isSearchInput }: { isSearchInput: (target: 
     for (const p of parts()) p.resume?.()
     start()
   }
+  const offLeaving = onFrontPageLeaving(() => {
+    rain?.setVisible?.(stageVisible && !frontPageLeaving())
+    if (frontPageLeaving()) return stop()
+    for (const p of parts()) p.resume?.()
+    start()
+  })
   const onSearch = (e: Event) => {
     if (!isSearchInput(e.target)) return
     const ev: SearchEvent = e.type === 'focusin' ? 'focus' : e.type === 'focusout' ? 'blur' : 'input'
@@ -346,6 +356,7 @@ export function createHeroBackdrop({ isSearchInput }: { isSearchInput: (target: 
     dispose() {
       disposed = true
       stop()
+      offLeaving()
       rainHost = null
       stageHosts = null
       window.clearTimeout(beat)

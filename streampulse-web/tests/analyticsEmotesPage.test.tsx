@@ -132,6 +132,25 @@ describe('the Emotes page', () => {
     expect(document.querySelector('.hv5-mast, #busiest, #activity, #channels')).toBeNull()
   })
 
+  it('waits, as on a first visit, on a saved copy: it keeps no emotes, so there is nothing of it to show', () => {
+    const copy = hub()
+    copy.activity.points = copy.activity.points.map(({ topEmotes: _none, ...point }) => point)
+    const saved: PublicHubState = { ...waiting, data: copy, loading: false, refreshing: true, loadSource: 'cache', cachedAt: END - 90 * MIN }
+    renderPage(waiting)
+    const first = [...page().querySelectorAll('*')].map((el) => el.className)
+    cleanup()
+    renderPage(saved)
+    // the same places held, and nothing above them that live numbers would take away again
+    expect([...page().querySelectorAll('*')].map((el) => el.className)).toEqual(first)
+    expect(document.querySelector('.figma-hub-fallback-banner')).toBeNull()
+    cleanup()
+    // a copy that does hold emotes is shown, and says how old it is in the line under the heading
+    renderPage({ ...saved, data: hub() })
+    expect(tiles().length).toBeGreaterThan(0)
+    expect(document.querySelector('.hv5-emp-saved')!.textContent).toMatch(/^Cached snapshot · Saved /)
+    expect(document.querySelector('.figma-hub-fallback-banner')).toBeNull()
+  })
+
   it('says both panels are unavailable once the hub read gave up', () => {
     renderPage(gaveUp)
     expect(within(map()).getByText('Unavailable right now.')).toBeTruthy()

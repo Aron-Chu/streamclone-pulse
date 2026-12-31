@@ -54,10 +54,14 @@ test('desktop: the new columns, Picking up, and a row that opens under its chann
   const { channels, reads } = await openHub(page)
   const heads = await channels.locator('thead th').allTextContents()
   expect(heads.slice(2)).toEqual(['Viewers', 'Chat/min', 'Emotes/min', 'Activity change', 'vs usual(the channel’s own average)'])
-  await expect(channels.getByRole('button', { name: 'Activity change' })).toHaveAccessibleDescription(/chat messages plus emote uses/)
+  // one change column at a time: vs usual at rest, Activity change once the table is sorted by it
+  await expect(channels.locator('th.c-vs')).toBeVisible()
+  await expect(channels.locator('th.c-trend')).toBeHidden()
 
   await channels.getByRole('button', { name: 'Picking up' }).click()
   await expect(channels.getByRole('button', { name: 'Picking up' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(channels.locator('th.c-vs')).toBeHidden()
+  await expect(channels.getByRole('button', { name: 'Activity change' })).toHaveAccessibleDescription(/compares chat and emotes in the last 5 minutes/)
   const first = channels.locator('tbody tr[data-login]').first()
   await expect(first).toHaveAttribute('data-login', 'channel3')
   await expect(first.locator('.hv5-ch5-tr.up [aria-hidden="true"]')).toHaveText('▲ 210%')

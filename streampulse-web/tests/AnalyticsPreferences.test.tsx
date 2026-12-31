@@ -158,7 +158,7 @@ describe('website analytics privacy disclosure', () => {
   it('discloses voluntary US processing, event limits, withdrawal limits and separate extension plans', () => {
     render(<MemoryRouter><Privacy /></MemoryRouter>)
     const policy = screen.getByTestId('privacy-policy').textContent ?? ''
-    expect(policy).toContain('Last updated: December 25, 2026')
+    expect(policy).toContain('Last updated: December 31, 2026')
     expect(policy).toContain('never your entered link, timestamp or generated URL')
     expect(policy).toMatch(/All three include the tool category and the survey's identifier\. Submitting adds your Yes or Not yet answer\s+and the question/)
     expect(policy).toContain('no person profile, persistent survey history or free-text answer is created')

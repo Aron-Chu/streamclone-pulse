@@ -12,6 +12,8 @@ export interface SiteChrome {
   /** Where the StreamPulse name in the header and footer goes. */
   homePath: string
   skipLink: string
+  /** The bar's search: its name, the words in the field, and what it says when it couldn't load. */
+  search: { label: string; words: string; failed: string }
   homeLabel: string
   tagline: string
   discordLabel: string
@@ -45,6 +47,8 @@ export interface SiteChrome {
     policy: string
   }
   /** Link names by destination (siteNav.ts); a destination not here keeps its English name. */
+  /** The headings over the footer's link groups. */
+  footerGroups: Readonly<Record<'explore' | 'extension' | 'help' | 'legal', string>>
   navLabels: Readonly<Record<string, string>>
   /** "Add StreamPulse to Chrome" and "Add to Chrome", for the visitor's browser's store. */
   installLong: (store: string) => string
@@ -55,6 +59,7 @@ export const ENGLISH_CHROME: SiteChrome = {
   locale: 'en',
   homePath: '/',
   skipLink: 'Skip to main content',
+  search: { label: 'Search streamers or games', words: 'Streamers or games', failed: 'Search didn’t load. Try again' },
   homeLabel: 'StreamPulse home',
   tagline: 'Free Twitch chat and emote stats. Not affiliated with Twitch.',
   discordLabel: 'Join the StreamPulse Discord (opens in a new tab)',
@@ -65,6 +70,7 @@ export const ENGLISH_CHROME: SiteChrome = {
   menuPagesLabel: 'Pages',
   menuInfoLabel: 'Site information',
   footerNavLabel: 'Footer',
+  footerGroups: { explore: 'Explore', extension: 'Extension', help: 'Help', legal: 'Legal and settings' },
   navLabels: {},
   installLong: store => `Add StreamPulse to ${store}`,
   installShort: store => `Add to ${store}`,

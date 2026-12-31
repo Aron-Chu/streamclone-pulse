@@ -120,11 +120,16 @@ export default function AnalyticsEmotesPage() {
   const emoteIntervalWindow = HUB_WINDOWS.find((option) => activityBucketMs(option.minutes) === emoteBucketMinutes * 60_000)?.key
   const historyBehind = hubActivityBehindWords(data.activity)
   // Under the map it affects, not over the page's heading; real faults (an outage, limited coverage) stay on top.
-  const gapNote = !hubSettling && activitySummary.gapCount > 0
+  const gapNote = !hubSettling && hub.loadSource !== 'cache' && activitySummary.gapCount > 0
     ? `We missed some minutes here (${activitySummary.gapCount} gap${activitySummary.gapCount === 1 ? '' : 's'}). Chat may still have been active then.`
     : null
   // Trending reads the aggregates the map reads, from the same points and grid.
   const emoteData = useMemo(() => emoteMapData(chartActivity.points, emoteBucketMinutes), [chartActivity.points, emoteBucketMinutes])
+  // A saved copy keeps no emotes (publicHubCache), so it has nothing to put on this page. The page waits as on a first
+  // visit: drawing it empty folded every section up, then pushed them down again once live numbers landed.
+  const savedBlank = hub.loadSource === 'cache' && !chartActivity.points.some((point) => point.topEmotes?.length)
+  const emotesWaiting = measurementsWaiting || (savedBlank && !hubGaveUp)
+  const emotesUnavailable = measurementsUnavailable || (savedBlank && hubGaveUp)
   const avatars = useMemo(() => {
     const map = new Map<string, string>()
     for (const c of data.liveChannels) if (c.profileImageUrl) map.set(c.login, c.profileImageUrl)
@@ -250,15 +255,17 @@ export default function AnalyticsEmotesPage() {
     return () => observer.disconnect()
   }, [lockSlot])
 
+  // A saved copy can be hours old: it names its time for as long as it is on screen, never reading as live. It stands in
+  // for the coverage line, so the map under it stays put when live numbers land.
+  const scope = hub.loadSource === 'cache' && hub.cachedAt != null && !savedBlank ? (
+    <span className="hv5-emp-saved" role="status">
+      {`Cached snapshot · Saved ${hubSavedAt(hub.cachedAt, nowMs)}`}{hub.refreshing || hub.hubReadPending ? ' · refreshing...' : ''}
+    </span>
+  ) : 'Twitch, 7TV, BTTV and FFZ · coverage varies by channel'
+
   return (
     <AnalyticsFigmaShell hideSidebar>
       <main id="analytics-main" className="figma-analytics__main" tabIndex={-1} aria-label="StreamPulse emotes" data-hub-state={hubUiState}>
-        {/* A saved copy can be hours old: it names its time for as long as it is on screen, never reading as live. */}
-        {hub.loadSource === 'cache' && hub.cachedAt != null ? (
-          <div className="figma-hub-fallback-banner figma-hub-fallback-banner--info" role="status">
-            {`Cached snapshot · Saved ${hubSavedAt(hub.cachedAt, nowMs)}`}{hub.refreshing || hub.hubReadPending ? ' · refreshing...' : ''}
-          </div>
-        ) : null}
         <HubDataHealthBanner
           loadSource={hub.loadSource}
           hubEndpointOk={hub.hubEndpointOk}
@@ -284,7 +291,7 @@ export default function AnalyticsEmotesPage() {
               {EMOTE_SNAPSHOT ? <HubV5EmoteRankingLead snapshot={EMOTE_SNAPSHOT} /> : null}
               {/* P6 (14 Dec): what the page covers, fixed from the first render, so the map under it never moves. No
                   channel count. */}
-              {EMOTE_SNAPSHOT ? null : <p className="hv5-emp-scope">Twitch, 7TV, BTTV and FFZ · coverage varies by channel</p>}
+              {EMOTE_SNAPSHOT ? null : <p className="hv5-emp-scope">{scope}</p>}
               {/* Without scripts the map never fills. React renders a noscript's children only on the server. */}
               <noscript>
                 <p>The emote map loads when JavaScript is available. Coverage and freshness are shown with the data.</p>
@@ -297,7 +304,7 @@ export default function AnalyticsEmotesPage() {
               <HubV5EmoteRanking snapshot={EMOTE_SNAPSHOT} />
               <div className="hv5-emp-live">
                 <h2>Live: the last 24 hours</h2>
-                <p>Twitch, 7TV, BTTV and FFZ · coverage varies by channel</p>
+                <p>{scope}</p>
               </div>
             </>
           ) : null}
@@ -305,8 +312,8 @@ export default function AnalyticsEmotesPage() {
           <HubV5EmoteMap
             points={chartActivity.points}
             bucketMinutes={emoteBucketMinutes}
-            loading={measurementsWaiting}
-            unavailable={measurementsUnavailable}
+            loading={emotesWaiting}
+            unavailable={emotesUnavailable}
             moments={data.livePulseMoments}
             avatars={avatars}
             nowMs={nowMs}
@@ -335,21 +342,21 @@ export default function AnalyticsEmotesPage() {
               <HubV5EmoteTrending
                 data={emoteData}
                 nowMs={nowMs}
-                loading={measurementsWaiting}
-                unavailable={measurementsUnavailable}
+                loading={emotesWaiting}
+                unavailable={emotesUnavailable}
                 saved={savedAt != null}
                 historyBehind={historyBehind}
                 onPick={pickEmote}
                 onHint={hint}
               />
-              <HubV5EmoteProviders data={emoteData} loading={measurementsWaiting} provider={mapProvider} onPick={askProvider} />
+              <HubV5EmoteProviders data={emoteData} loading={emotesWaiting} provider={mapProvider} onPick={askProvider} />
             </div>
           </div>
 
           <HubV5EmoteDay
             data={emoteData}
-            loading={measurementsWaiting}
-            unavailable={measurementsUnavailable}
+            loading={emotesWaiting}
+            unavailable={emotesUnavailable}
             pinned={dayRange?.from ?? null}
             onPin={setDayRange}
             barSlot={hourSlot}
@@ -359,8 +366,8 @@ export default function AnalyticsEmotesPage() {
           <div className="hv5-emp-graphs">
             <HubV5EmoteGraphs
               data={emoteData}
-              loading={measurementsWaiting}
-              unavailable={measurementsUnavailable}
+              loading={emotesWaiting}
+              unavailable={emotesUnavailable}
               onPick={pickEmote}
               onHint={hint}
               hintId={hintId}

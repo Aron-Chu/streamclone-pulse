@@ -67,6 +67,7 @@ export function ConsoleEmoteImg({
   }
   return (
     <img
+      loading="lazy"
       src={imageSrc}
       srcSet={imageSrcSet}
       alt=""
@@ -75,7 +76,6 @@ export function ConsoleEmoteImg({
       width={width}
       height={height}
       key={`${normalizedSrc}:${attempt}`}
-      loading="lazy"
       decoding="async"
       referrerPolicy="no-referrer"
       onError={() => setFailure(current => ({

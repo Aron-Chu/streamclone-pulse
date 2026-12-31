@@ -39,6 +39,8 @@
 .mr-search:has(input:focus-visible) { outline: 2px solid var(--fma-accent-text); outline-offset: 3px; }
 .mr .mr-search input { flex: 1; min-width: 0; height: auto; padding: 0; border: 0; border-radius: 0; background: none; color: var(--fma-text); font: inherit; font-size: 14px; box-shadow: none; }
 .mr .mr-search input:focus-visible { outline: none; }
+/* An iPhone zooms the page into a field whose words are smaller than 16px. */
+@media (pointer: coarse) { .mr .mr-search input { font-size: 16px; } }
 .mr-controls-phone .mr-search { max-width: none; flex: none; }
 .mr-creator { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px 0 12px; border: 1px solid var(--fma-accent); border-radius: 999px; background: var(--fma-accent-bg); color: var(--fma-text); font: inherit; font-size: 13px; cursor: pointer; justify-self: start; }
 .mr-saved { margin-left: auto; color: var(--fma-text); font-size: 13px; text-decoration: none; white-space: nowrap; }

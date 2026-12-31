@@ -20,15 +20,20 @@ const complete = {
   VITE_POSTHOG_PROJECT_TOKEN: 'phc_placeholder123',
   VITE_TURNSTILE_SITE_KEY: TURNSTILE_TEST_SITE_KEY,
   VITE_PUBLIC_DISCORD_INVITE_URL: 'https://discord.gg/placeholder',
+  VITE_PUBLIC_SESSION_LAYOUT: 'on',
+  VITE_PUBLIC_EMOTES_PAGE: 'on',
+  VITE_PUBLIC_HUB_WIRE: 'on',
 }
 
 describe('production deploy build inputs', () => {
-  it('guards the Sentry, PostHog, Turnstile and Discord names, each with its own waiver', () => {
+  it('guards the Sentry, PostHog, Turnstile, Discord and page layout names, each with its own waiver', () => {
     expect(inputs.map((input) => input.name)).toEqual([
       'VITE_SENTRY_DSN', 'VITE_POSTHOG_PROJECT_TOKEN', 'VITE_TURNSTILE_SITE_KEY', 'VITE_PUBLIC_DISCORD_INVITE_URL',
+      'VITE_PUBLIC_SESSION_LAYOUT', 'VITE_PUBLIC_EMOTES_PAGE', 'VITE_PUBLIC_HUB_WIRE',
     ])
     expect(inputs.map((input) => input.optOut)).toEqual([
       'PAGES_DEPLOY_ALLOW_NO_SENTRY', 'PAGES_DEPLOY_ALLOW_NO_POSTHOG', 'PAGES_DEPLOY_ALLOW_NO_TURNSTILE', 'PAGES_DEPLOY_ALLOW_NO_DISCORD',
+      'PAGES_DEPLOY_ALLOW_NO_SESSION_LAYOUT', 'PAGES_DEPLOY_ALLOW_NO_EMOTES_PAGE', 'PAGES_DEPLOY_ALLOW_NO_HUB_WIRE',
     ])
   })
 
@@ -39,7 +44,7 @@ describe('production deploy build inputs', () => {
   it('refuses a fresh shell and names every missing input without printing values', () => {
     const { errors, waived } = checkProductionBuildEnv({})
     expect(waived).toEqual([])
-    expect(errors).toHaveLength(4)
+    expect(errors).toHaveLength(7)
     for (const input of inputs) expect(errors.join('\n')).toContain(`${input.name} is not set`)
     for (const input of inputs) expect(errors.join('\n')).toContain(`${input.optOut}=1`)
   })
@@ -56,9 +61,12 @@ describe('production deploy build inputs', () => {
       VITE_POSTHOG_PROJECT_TOKEN: 'token-secret-value',
       VITE_TURNSTILE_SITE_KEY: 'bad key secret value',
       VITE_PUBLIC_DISCORD_INVITE_URL: 'https://discord.gg/abc?secret-value',
+      VITE_PUBLIC_SESSION_LAYOUT: 'true-secret-value',
+      VITE_PUBLIC_EMOTES_PAGE: 'ON-secret-value',
+      VITE_PUBLIC_HUB_WIRE: 'yes-secret-value',
     }
     const { errors } = checkProductionBuildEnv({ ...complete, ...malformed })
-    expect(errors).toHaveLength(4)
+    expect(errors).toHaveLength(7)
     for (const value of Object.values(malformed)) expect(errors.join('\n')).not.toContain(value)
     expect(errors.join('\n')).not.toContain('placeholder')
   })

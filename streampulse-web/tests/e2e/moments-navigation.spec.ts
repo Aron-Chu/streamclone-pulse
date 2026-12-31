@@ -142,7 +142,7 @@ test('Latest and Saved hide undeployed ranked views without an availability read
   await expect(tabs).toHaveText(['Latest', /^Saved/])
   // A History bookmark opens the Day river, which says the archive isn't here and offers Latest.
   await page.goto('/analytics/moments?view=history')
-  await expect(page.locator('.mr-notice b')).toHaveText('The archive isn’t on this server yet.')
+  await expect(page.locator('.mr-notice b')).toHaveText('Past days aren’t here yet.')
   await expect(tabs).toHaveCount(0)
   await page.screenshot({ path: testInfo.outputPath('moments-bookmarked-history.png') })
   await page.getByRole('navigation', { name: 'More activity' }).getByRole('link', { name: 'Latest moments' }).click()
@@ -186,11 +186,11 @@ test('legacy session links resolve the authoritative broadcast and keep exact of
 test('a History failure keeps the creator scope and offers Latest', async ({ page }) => {
   await page.route('**/v1/**', route => route.fulfill({ status: 503, json: { error: 'discovery_unavailable' } }))
   await page.goto('/analytics/moments?view=history&scope=creator&creator=forsen&year=2026')
-  await expect(page.locator('.mr-notice b')).toHaveText('The archive isn’t open.')
+  await expect(page.locator('.mr-notice b')).toHaveText('Past days aren’t here right now.')
   await expect(page).toHaveURL(/[?&]scope=creator/)
   await expect(page).toHaveURL(/[?&]creator=forsen/)
   await expect(page.locator('[data-mark]:not([data-mark="live"])')).toHaveCount(0)
   const notice = page.locator('.mr-notice')
-  await expect(notice.getByRole('button', { name: 'Check again' })).toBeVisible()
+  await expect(notice).toContainText('To see an older stream, search its streamer')
   await expect(page.getByRole('navigation', { name: 'More activity' }).getByRole('link', { name: 'Latest moments' })).toHaveAttribute('href', '/analytics/moments?view=recent')
 })
