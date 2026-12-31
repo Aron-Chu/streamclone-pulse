@@ -41,7 +41,8 @@ export interface HubLive {
 }
 
 const TOP_EMOTES = 12
-const TOP_CHANNELS = 3
+/** One for the popup's picture and three rows under it. */
+const TOP_CHANNELS = 4
 
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
 const count = (value: unknown): number | null => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null
