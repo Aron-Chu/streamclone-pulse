@@ -38,7 +38,7 @@ describe('the header', () => {
       { minuteTs: '2026-12-09T20:05:00Z', chatCount: 0, missing: true },
       { minuteTs: '2026-12-10T03:50:00Z', chatCount: 300 },
     ] as AnalyticsMinuteRollup[]
-    expect(busiestChatMinute(rollups, start)).toEqual({ count: 719, offsetSeconds: 4920 })
+    expect(busiestChatMinute(rollups, start)).toMatchObject({ count: 719, offsetSeconds: 4920 })
     expect(sessionHm(4971)).toBe('1:22')
     expect(newestMinuteMs(rollups)).toBe(Date.parse('2026-12-10T03:50:00Z'))
     expect(sessionLengthLabel(9 * 3600_000 + 11 * 60_000)).toBe('9h 11m')

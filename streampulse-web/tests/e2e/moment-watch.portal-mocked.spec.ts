@@ -207,15 +207,16 @@ test.describe('Moment page switched off', () => {
   // CI's mocked build: VITE_PUBLIC_MOMENT_PAGE unset.
   test.skip(pageOn, 'the build has VITE_PUBLIC_MOMENT_PAGE on')
 
-  test('a Moment address is the 404 page and reads nothing', async ({ page }) => {
+  test('a Moment address is the 404 page and reads nothing about the Moment', async ({ page }) => {
     const served = await serveMomentWatch(page)
     await page.goto(PAGE_PATH)
-    await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'There’s no page here' })).toBeVisible()
     await expect(page).toHaveTitle('Page not found — StreamPulse')
     expect(served.streamCalls).toBe(0)
     expect(served.recapCalls).toBe(0)
     expect(served.accountCalls).toEqual([])
     expect(served.feedCalls).toEqual([])
-    expect(served.unmatched).toEqual([])
+    // Only the Hub's list, for Live now.
+    expect(served.unmatched).toEqual(['GET /v1/public/hub'])
   })
 })

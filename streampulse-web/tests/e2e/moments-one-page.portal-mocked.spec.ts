@@ -86,7 +86,7 @@ test.describe('one Moments page', () => {
   test('a clip address is a 404 page while clips are off, never a channel named "clips"', async ({ page }) => {
     await installHubUxMock(page)
     await page.goto('/analytics/clips/abc123')
-    await expect(page.getByRole('heading', { name: 'Page not found', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'There’s no page here', exact: true })).toBeVisible()
     await expect(page).toHaveTitle('Page not found — StreamPulse')
   })
 })

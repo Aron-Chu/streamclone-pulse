@@ -514,18 +514,18 @@ test.describe('the Day river', () => {
     await expect(first).toBeFocused()
   })
 
-  // A5, A6 (5 Dec): a closed archive is one quiet line under the row, and its empty rail goes.
-  test('a closed archive: one quiet line that says where to look, no rail, and the row takes the width', async ({ page }) => {
+  // A5, A6 (5 Dec): a closed archive's empty rail goes. 4A (31 Dec): the newest recaps take the space under the row.
+  test('a closed archive: one quiet line over the recent recaps, no rail, and the row takes the width', async ({ page }) => {
     // At this width the rail leaves room for three cards; without it, four (the board's A5).
     await page.setViewportSize({ width: 1024, height: 900 })
     await serveRiver(page)
     await page.route(url => url.pathname.endsWith('/discovery/ranked/availability'), (route: Route) => route.fulfill({ status: 503, json: { error: 'discovery_unavailable' } }))
     await page.goto('/analytics/moments')
-    const notice = page.locator('.mr-notice')
-    await expect(notice.locator('b')).toHaveText('Past days aren’t here right now.')
-    await expect(notice).toContainText('To see an older stream, search its streamer')
-    await expect(notice.getByRole('heading')).toHaveCount(0)
-    await expect(notice.getByRole('button', { name: 'Check again' })).toHaveCount(0)
+    const recaps = page.getByRole('region', { name: 'Recent recaps' })
+    await expect(recaps.getByRole('status')).toHaveText('The big moments from past days are off for now. These streams are ready to read.')
+    await expect(recaps.getByRole('listitem')).toHaveCount(4)
+    await expect(page.locator('.mr-notice')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Check again' })).toHaveCount(0)
     await expect(page.locator('.mr-rail')).toHaveCount(0)
     await expect(page.locator('.mr-controls').getByRole('button', { name: 'Pick a day' })).toHaveCount(0)
     // With the rail's column gone, four cards fit across at this width, not three.
@@ -896,18 +896,18 @@ test.describe('the Day river', () => {
   })
 
   // Audit 8: unswept, swept with no settled day, and catching up are states, not errors.
-  for (const [name, bounds, title] of [
-    ['before its first sweep', { ...archive, from: null, throughExclusive: null, sweptAt: null, freshness: 'stale' }, 'Past days aren’t here yet.'],
-    ['swept with no settled day', { ...archive, from: null, throughExclusive: today }, 'Past days aren’t here yet.'],
-    ['still settling its first day', { ...archive, from: today, throughExclusive: yesterday }, 'Past days aren’t here yet.'],
+  for (const [name, bounds] of [
+    ['before its first sweep', { ...archive, from: null, throughExclusive: null, sweptAt: null, freshness: 'stale' }],
+    ['swept with no settled day', { ...archive, from: null, throughExclusive: today }],
+    ['still settling its first day', { ...archive, from: today, throughExclusive: yesterday }],
   ] as const) {
     test(`an archive ${name} says so, with no error and no time promised`, async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 900 })
       await serveRiver(page, [], { bounds })
       await page.goto('/analytics/moments')
-      const notice = page.locator('.mr-notice')
-      await expect(notice.locator('b')).toHaveText(title)
-      await expect(notice.getByRole('button', { name: 'Check again' })).toHaveCount(0)
+      await expect(page.locator('.mr-rr [role="status"]')).toHaveText('The big moments from past days aren’t here yet. These streams are ready to read.')
+      await expect(page.locator('.mr-notice')).toHaveCount(0)
+      await expect(page.locator('.mr').getByRole('button', { name: 'Check again' })).toHaveCount(0)
       await expect(page.locator('.mr')).not.toContainText('didn’t load')
       await expect(page.locator('.mr')).not.toContainText('midnight')
       await expect(liveHeading(page)).toHaveText('Live now')

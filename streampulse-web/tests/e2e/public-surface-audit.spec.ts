@@ -312,7 +312,7 @@ test.describe('public surface audit', () => {
     await expect(page).toHaveURL(/\/help#install$/)
     await expect(page.getByRole('heading', { level: 1, name: 'Help' })).toBeVisible()
     await page.goto('/docs/unknown-audit-route')
-    await expect(page.getByRole('heading', { level: 1, name: /Page not found/i })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'There’s no page here' })).toBeVisible()
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/i)
   })
 

@@ -101,7 +101,7 @@ import { SyncStatusPanel } from './analytics/SyncStatusPanel.tsx'
 import { lookupTwitchChannel } from '../twitchChannelLookup.ts'
 import { StreamQualityBanner } from './analytics/StreamQualityBanner.tsx'
 import { diagnoseStreamQuality, sessionDataQualityLabel } from '../utils/streamQuality.ts'
-import { sessionIsEnded, sessionStreamedLine, sessionVodLine } from '../utils/sessionState.ts'
+import { sessionCanPlay, sessionIsEnded, sessionStreamedLine, sessionVodLine } from '../utils/sessionState.ts'
 import { isTerminalSyncPhase, pollSyncUntilDone } from '../utils/syncPolling.ts'
 import { buildSessionSignals } from '../signals/buildSessionSignals.ts'
 import { SessionSignalTape } from './signals/SessionSignalTape.tsx'
@@ -116,17 +116,17 @@ import { sessionStreamEdges, sessionStripMoments, stripHasReactionCoverage } fro
 import { bestMomentInSpan, momentsInBar, nearestMomentToBar } from '../utils/sessionBarStrip.ts'
 import { SESSION_OWNER_SWITCHES } from '../sessionOwnerSwitches.ts'
 import {
-  busiestChatMinute,
   momentLinkHref,
   mostUsedEmote,
   newestMinuteMs,
   sessionHeadingDate,
-  sessionHm,
   sessionLengthLabel,
   sessionTimeRange,
   type SessionLayout,
 } from '../utils/sessionLayout.ts'
 import { CopyMomentLink } from './analytics/CopyMomentLink.tsx'
+import { BusiestMinute } from './analytics/BusiestMinute.tsx'
+import { sessionBusiestMinute } from '../utils/sessionBusiestMinute.ts'
 // Signal tape styles ship as `@streampulse/analytics-console/session-signal-tape.css`:
 // package modules stay CSS-free so plain Node ESM consumers can import them.
 
@@ -1542,33 +1542,33 @@ export function AnalyticsConsole({
       const name = segment.gameName?.trim()
       if (name && games[games.length - 1] !== name) games.push(name)
     }
-    const busiest = busiestChatMinute(measuredRollups, startedAt)
     const topEmote = mostUsedEmote(detailForRender?.topEmotes)
     const lead = resolveCoverageLeadSeconds(detail?.coverageStartOffsetSeconds, detail?.availability?.missingRanges,
       measuredRollups?.map(row => rollupOffsetSeconds(row, startedAt)))
     const avg = count(headerStats.avg)
     const current = count(headerStats.current)
+    // One short fact, so a tile a fifth of the row wide keeps it on one line: what is missing, else the stream's length.
+    const timeSub = lead != null ? `first ${formatCoverageLead(lead)} not tracked`
+      // the card already says a stream tracked to its end
+      : lengthMs != null && sessionLengthLabel(lengthMs) !== measuredSpanValue ? `of ${sessionLengthLabel(lengthMs)}` : null
     return {
       date: sessionHeadingDate(startedAt),
       range: sessionTimeRange({ startedAt, endMs, ended: sessionEnded }),
       games: games.length > 1 ? games.join(' → ') : games[0] ?? null,
       gameNames: games,
-      // With the stream's own peak first, the end figure gives way: one line holds two figures.
+      // The figure at the end is the chart's own first line; here it stands in only for a missing average (2A, 31 Dec).
       peakSub: [
         headerStats.streamPeak != null ? `stream peak ${count(headerStats.streamPeak)}` : null,
         avg !== '-' ? `average ${avg}` : null,
-        current !== '-' && headerStats.streamPeak == null ? `${current} ${sessionEnded ? 'at the end' : sessionIsLive ? 'now' : 'last seen'}` : null,
+        current !== '-' && avg === '-' && headerStats.streamPeak == null ? `${current} ${sessionEnded ? 'at the end' : sessionIsLive ? 'now' : 'last seen'}` : null,
       ].filter(Boolean).join(' · ') || null,
-      chatSub: busiest ? `busiest minute ${count(busiest.count)} at ${sessionHm(busiest.offsetSeconds)}` : null,
-      emoteSub: topEmote ? `most used ${topEmote.name} · ${count(topEmote.count)}` : null,
-      timeSub: [
-        // the card already says a stream tracked to its end
-        lengthMs != null && sessionLengthLabel(lengthMs) !== measuredSpanValue ? `of ${sessionLengthLabel(lengthMs)}` : null,
-        lead != null ? `first ${formatCoverageLead(lead)} not tracked` : null,
-      ].filter(Boolean).join(' · ') || null,
+      // What the total covers: a stream with untracked time doesn't claim all of it.
+      chatSub: count(headerStats.chat) === '-' ? null : sessionIsLive ? 'so far' : timeSub ? 'in the time tracked' : 'all stream',
+      emoteSub: topEmote ? `most used ${topEmote.name}` : null,
+      timeSub,
     }
   }, [layoutV2, stream?.startedAt, confirmedEndAt, measuredRollups, chartGames, detailForRender?.topEmotes,
-    detail?.coverageStartOffsetSeconds, detail?.availability?.missingRanges, headerStats.avg, headerStats.current, headerStats.streamPeak,
+    detail?.coverageStartOffsetSeconds, detail?.availability?.missingRanges, headerStats.avg, headerStats.current, headerStats.streamPeak, headerStats.chat,
     sessionEnded, sessionIsLive, measuredSpanValue])
   // The host titles its page from the stream's date (session layout v2's SEO step).
   const sessionStreamId = stream?.streamId
@@ -1893,6 +1893,17 @@ export function AnalyticsConsole({
     })
   }, [recapMomentsAvailable, recapForStream, heatmapPoints, stream?.startedAt, detailForRender?.topEmotes, sessionEdges, sessionRollups, layoutV2])
   const stripMomentCount = stripMoments.length
+  // Choices board (31 Dec) 2A: the stats row opens with the busiest minute. Its button does what a moment card's Play does.
+  const busiestMinute = useMemo(
+    () => (layoutV2 ? sessionBusiestMinute({ rollups: measuredRollups, startedAt: stream?.startedAt, moments: stripMoments, topEmotesCatalog: detailForRender?.topEmotes }) : null),
+    [layoutV2, measuredRollups, stream?.startedAt, stripMoments, detailForRender?.topEmotes],
+  )
+  const busiestCanPlay = vodLinkState.status === 'linked' && sessionCanPlay({ vodId: streamVodId, vodAlignSeconds: detail?.vodAlignSeconds })
+  const watchBusiest = () => {
+    if (!busiestMinute) return
+    handleJumpToRecapOffset(busiestMinute.offsetSeconds)
+    handlePlayRecapOffset(busiestMinute.offsetSeconds)
+  }
   // Expand (B2, 2026-10-21) moves the side columns under the chart, so there is no column to fill: off while it is on.
   const [chartExpanded, setChartExpanded] = useState(false)
   const oneColumnLayout = useOneColumnLayout()
@@ -2527,7 +2538,10 @@ export function AnalyticsConsole({
         {channelNotRecorded ? <ChannelNotRecordedPanel login={channelLogin} suggest={suggestChannel} closest={renderClosestChannels?.(channelLogin)} /> : <>
 
         {missingSession ? null : layoutV2 ? (
-        <section className="ssp-stats ssl-stats grid grid-cols-2 gap-3 lg:grid-cols-4" data-session-stat-row data-session-stats-v2 aria-label="Stream figures">
+        <section className="ssp-stats ssl-stats" data-session-stat-row data-session-stats-v2 data-no-busiest={!statCardsPending && !busiestMinute ? '' : undefined} aria-label="Stream figures">
+          {statCardsPending || busiestMinute
+            ? <BusiestMinute minute={statCardsPending ? null : busiestMinute} onWatch={busiestCanPlay ? watchBusiest : undefined} />
+            : null}
           <StatCard
             label={peakLabel}
             value={statCardsPending ? '-' : statCardClasses.peak.placeholder ?? count(headerStats.peak)}
@@ -2541,7 +2555,7 @@ export function AnalyticsConsole({
             value={statCardsPending ? '-' : statCardClasses.chat.placeholder ?? count(headerStats.chat)}
             tone={statCardClasses.chat.muted ? STAT_PLACEHOLDER_MUTED_CLASS : 'text-violet-300/90'}
             line={cardLine('chat')}
-            sub={statCardsPending ? null : headerV2?.chatSub}
+            sub={statCardsPending || statCardClasses.chat.placeholder ? null : headerV2?.chatSub}
             subSlot
           />
           <StatCard
@@ -2549,7 +2563,7 @@ export function AnalyticsConsole({
             value={statCardsPending ? '-' : statCardClasses.emoteUses.placeholder ?? count(headerStats.emotes)}
             tone={statCardClasses.emoteUses.muted ? STAT_PLACEHOLDER_MUTED_CLASS : 'text-emerald-300/90'}
             line={cardLine('emotes')}
-            sub={statCardsPending ? null : headerV2?.emoteSub}
+            sub={statCardsPending || statCardClasses.emoteUses.placeholder ? null : headerV2?.emoteSub}
             subSlot
           />
           <StatCard

@@ -87,20 +87,20 @@ export function sessionLengthLabel(ms: number): string {
   return h ? `${h}h ${m}m` : `${m}m`
 }
 
-/** The busiest measured chat minute: its count and where it sits in the stream. */
+/** The busiest measured chat minute: its count, where it sits in the stream, and its row. */
 export function busiestChatMinute(
   rollups: readonly AnalyticsMinuteRollup[] | null | undefined,
   startedAt: string | null | undefined,
-): { count: number; offsetSeconds: number } | null {
+): { count: number; offsetSeconds: number; row: AnalyticsMinuteRollup } | null {
   const start = validMs(startedAt)
   if (start == null) return null
-  let best: { count: number; offsetSeconds: number } | null = null
+  let best: { count: number; offsetSeconds: number; row: AnalyticsMinuteRollup } | null = null
   for (const row of rollups ?? []) {
     if (row.missing) continue
     const chat = row.chatCount ?? 0
     const ms = Date.parse(row.minuteTs)
     if (!(chat > 0) || !Number.isFinite(ms)) continue
-    if (!best || chat > best.count) best = { count: chat, offsetSeconds: Math.max(0, Math.round((ms - start) / 1000)) }
+    if (!best || chat > best.count) best = { count: chat, offsetSeconds: Math.max(0, Math.round((ms - start) / 1000)), row }
   }
   return best
 }

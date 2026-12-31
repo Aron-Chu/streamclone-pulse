@@ -1,13 +1,16 @@
 import { expect, test, type Page } from './helpers/portalMockedTest'
 import {
   assertNoUnexpected,
+  buildDetail,
   buildMinutes,
   buildRecap,
+  buildStatus,
   buildStreamRecord,
   installPortalAcceptanceHarness,
   openAnalyticsSession,
   PORTAL_LOGIN,
   PORTAL_STARTED_AT,
+  PORTAL_VOD_ID,
 } from './helpers/portalAcceptanceHarness'
 
 test.skip(!['on', '1'].includes(process.env.VITE_PUBLIC_SESSION_LAYOUT ?? ''), 'Session layout v2 only')
@@ -266,4 +269,32 @@ test('the game sequence keeps one row of space before live status arrives', asyn
   })
   expect(sizes.pending).toBe(sizes.before)
   await assertNoUnexpected(harness)
+})
+
+test('the busiest minute comes first in the numbers, and Watch it plays that minute (2A, 31 Dec)', async ({ page }) => {
+  const harness = await installPortalAcceptanceHarness(page)
+  // An ended stream whose replay is found and timed: a moment card offers Play here too.
+  const replay = {
+    state: 'ended',
+    vodId: PORTAL_VOD_ID,
+    vodAlignSeconds: 0,
+    vodDurationSeconds: 7_200,
+    vodTiming: { state: 'verified' },
+    availability: { liveDvrState: 'ended', vodState: 'linked', vodId: PORTAL_VOD_ID, chartState: 'usable', chartUsable: true },
+    stream: buildStreamRecord({ endedAt: '2026-07-26T04:00:00.000Z', vodId: PORTAL_VOD_ID }),
+  }
+  harness.detail.setFallback({ kind: 'json', body: buildDetail(replay) })
+  harness.status.setFallback({ kind: 'json', body: buildStatus(replay) })
+  await openAnalyticsSession(page)
+  const row = page.locator('[data-session-stat-row]')
+  const busiest = row.locator('> :first-child')
+  await expect(busiest).toHaveAttribute('data-busiest-minute', /^\d+$/)
+  await expect(busiest.locator('.ssl-busy-v')).toHaveText(/^(\d+h )?\d+m in$/)
+  await expect(busiest.locator('.ssl-busy-s')).toHaveText(/^[\d,]+ chat/)
+  await expect(page.locator('iframe[src*="player.twitch.tv"]')).toHaveCount(0)
+  await busiest.getByRole('button', { name: /^Watch it: the busiest minute, / }).click()
+  await settle(page)
+  await expect(page.locator('iframe[src*="player.twitch.tv"]')).toHaveCount(1)
+  // The only outside request is Twitch's player, at the minute the figure names.
+  expect(harness.unexpected).toEqual([expect.stringMatching(new RegExp(`^https://player\\.twitch\\.tv/\\?video=v${PORTAL_VOD_ID}&time=23m0s&`))])
 })

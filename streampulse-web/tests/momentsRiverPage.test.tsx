@@ -22,6 +22,8 @@ function UrlProbe() {
 }
 /** The archive's notice: one quiet line under the row, its title in bold (A6, 5 Dec). */
 const findNotice = (title: string) => screen.findByText(title, { selector: '.mr-notice b' })
+/** Without its past days the page offers the newest recaps instead (4A, 31 Dec). */
+const findRecaps = async () => within((await screen.findByRole('heading', { level: 2, name: 'Recent recaps' })).closest('section')!)
 const renderMoments = (url: string) => render(<MemoryRouter initialEntries={[url]}><AnalyticsMomentsPage /><UrlProbe /></MemoryRouter>)
 const today = () => new Date().toISOString().slice(0, 10)
 const daysBefore = (days: number) => new Date(Date.parse(today()) - days * 86_400_000).toISOString().slice(0, 10)
@@ -47,8 +49,9 @@ it('opens the Day river at the bare address, with no view tabs and one read of t
   const availability = vi.spyOn(availabilityTransport, 'fetchRankedAvailability').mockRejectedValue(normalizeApiError(404, { error: '404 page not found' }))
   renderMoments('/analytics/moments')
   expect(screen.getByRole('heading', { name: 'Live now' })).toBeTruthy()
-  await findNotice('Past days aren’t here yet.')
-  expect(screen.getByText(/To see an older stream, search its streamer/)).toBeTruthy()
+  const recaps = await findRecaps()
+  expect(recaps.getByRole('status').textContent).toBe('The big moments from past days aren’t here yet. These streams are ready to read.')
+  expect(screen.queryByText('Past days aren’t here yet.')).toBeNull()
   expect(document.body.textContent).not.toMatch(/server|switched on|sweep/)
   expect(screen.queryAllByRole('tab')).toHaveLength(0)
   expect(screen.getByRole('link', { name: 'Latest moments' }).getAttribute('href')).toBe('/analytics/moments?view=recent')
@@ -68,8 +71,12 @@ it('sends a History address to the river, keeping its creator', async () => {
 it('says the archive isn’t open when it answers unavailable, instead of showing an empty archive, and offers Latest', async () => {
   const availability = vi.spyOn(availabilityTransport, 'fetchRankedAvailability').mockRejectedValue(normalizeApiError(503, { error: 'discovery_unavailable' }))
   renderMoments('/analytics/moments')
-  await findNotice('Past days aren’t here right now.')
-  expect(screen.getByText(/To see an older stream, search its streamer/)).toBeTruthy()
+  const recaps = await findRecaps()
+  expect(recaps.getByRole('status').textContent).toBe('The big moments from past days are off for now. These streams are ready to read.')
+  const links = recaps.getAllByRole('link').map(link => link.getAttribute('href')!)
+  expect(links.length).toBeGreaterThan(0)
+  expect(links.length).toBeLessThanOrEqual(4)
+  expect(new Set(links).size).toBe(links.length)
   expect(screen.queryByText(/temporarily unavailable|Try again later/)).toBeNull()
   expect(screen.queryByText(/No moments/)).toBeNull()
   expect(availability).toHaveBeenCalledTimes(1)
@@ -90,6 +97,31 @@ it('still says the dates couldn’t be checked for any other failure', async () 
   renderMoments('/analytics/moments')
   await findNotice('Past days didn’t load.')
   expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy()
+  expect((await findRecaps()).getByRole('status').textContent).toBe('These streams are ready to read.')
+})
+
+it.each([['unavailable', 503, 'discovery_unavailable'], ['failing', 500, 'internal']] as const)('keeps the recaps in place while an %s archive is asked again', async (_, status, code) => {
+  const failure = normalizeApiError(status, { error: code })
+  const availability = vi.spyOn(availabilityTransport, 'fetchRankedAvailability').mockRejectedValue(failure)
+  renderMoments('/analytics/moments')
+  const recaps = await findRecaps()
+  const link = recaps.getAllByRole('link')[0]!
+  link.focus()
+  // Coming back to the tab asks again; the answer is held back so the wait itself can be looked at.
+  let answer = () => {}
+  availability.mockImplementation(() => new Promise((_, reject) => { answer = () => reject(failure) }))
+  await act(async () => { window.dispatchEvent(new Event('focus')) })
+  expect(availability).toHaveBeenCalledTimes(2)
+  expect(document.activeElement).toBe(link)
+  await act(async () => answer())
+  expect(document.activeElement).toBe(link)
+  const again = screen.queryByRole('button', { name: 'Try again' })
+  if (status === 500) {
+    fireEvent.click(again!)
+    await waitFor(() => expect(availability).toHaveBeenCalledTimes(3))
+    expect(screen.getByText('Looking for past days…')).toBeTruthy()
+    expect(document.body.contains(link)).toBe(true)
+  }
 })
 
 it('keeps the old words for a 503 with any other code', async () => {

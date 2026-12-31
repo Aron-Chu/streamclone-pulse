@@ -1,55 +1,20 @@
 import { useState } from 'react'
 import { Play } from 'lucide-react'
-import list from '../../generated/recap-page-list.json'
 import { useLocalDay } from '../../lib/localDay'
 import { DATA_PAGE_LINKS as across } from '../../lib/dataPageLinks'
 import { PublicLayout } from '../../ui/components/PublicLayout'
+import { Face, RECAPS, initials, newestFirst, span, streamer, type RecapEntry } from '../../ui/components/recaps/recapParts'
 import { formatStreamOffset as clock } from '../../lib/formatStreamOffset'
-import { twitchProfileImageRendition } from '../../lib/twitchProfileImage'
 import { useMomentProfiles } from '../../hooks/useMomentProfiles'
 import { Link } from 'react-router-dom'
 import { guide } from './guides/guideList'
 import './recaps.css'
 
-/** One reviewed page, as scripts/recap-pilot.mjs recapIndex writes it at build time. */
-type RecapEntry = {
-  path: string; heading: string; tone: string
-  kind: 'channel' | 'stream'; login: string; name: string
-  startedAt: string
-  strip: { lengthSeconds: number; recordedSeconds: number | null }
-  moments: { offsetSeconds: number }[]
-  avatarUrl?: string
-  /** The emote on its poster: from the minute that stood out most, or from the whole stream where that is all we kept. */
-  cover?: { code: string; imageUrl: string; of: 'minute' | 'stream' }
-  replay?: { url: string; vodSeconds: number }
-}
-
-// Nearest minute, the convention the recap pages use (shortDuration in scripts/recap-pilot.mjs).
-function span(seconds: number) {
-  const total = Math.round(seconds / 60)
-  const hours = Math.floor(total / 60)
-  const minutes = total % 60
-  return hours ? `${hours}h ${minutes}m` : `${minutes}m`
-}
-/** Whose stream it was. A channel can be named unlike its streamer (zackrawrr is Asmongold), and a recap's heading has the name people know. */
-const streamer = (recap: RecapEntry) => recap.kind === 'stream' ? recap.heading.match(/^(.+?)(?::| Twitch )/)?.[1] ?? recap.name : recap.name
-function initials(name: string) {
-  const capitals = name.replace(/[^A-Z]/g, '')
-  return capitals.length >= 2 ? capitals.slice(0, 2) : name.slice(0, 2).toUpperCase()
-}
-
 const NUMBERS = ['None', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten']
 
 // The ones you can still watch lead, then the newest.
-const recaps = [...(list as RecapEntry[])].sort((a, b) => Number(Boolean(b.replay)) - Number(Boolean(a.replay)) || Date.parse(b.startedAt) - Date.parse(a.startedAt))
+const recaps = [...RECAPS].sort((a, b) => Number(Boolean(b.replay)) - Number(Boolean(a.replay)) || newestFirst(a, b))
 const faces = recaps.map((recap) => ({ login: recap.login, profileImageUrl: recap.avatarUrl }))
-
-function Face({ name, src, className }: { name: string; src?: string; className: string }) {
-  const [failed, setFailed] = useState<string>()
-  return src && failed !== src
-    ? <img className={className} src={twitchProfileImageRendition(src, 70)} alt="" width="36" height="36" decoding="async" onError={() => setFailed(src)} />
-    : <span className={className} aria-hidden="true">{initials(name)}</span>
-}
 
 /** One stream: the emote chat used, the time it stood out most, whose it was. The poster opens the recap; Watch opens Twitch. */
 function Poster({ recap, face }: { recap: RecapEntry; face?: string }) {

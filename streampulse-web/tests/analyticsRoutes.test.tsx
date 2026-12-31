@@ -111,6 +111,6 @@ describe('public channel analytics routes', () => {
 
   it('keeps unknown paths on NotFound', async () => {
     renderPath('/definitely-missing-path')
-    expect(await screen.findByText(/not found/i)).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'There’s no page here' })).toBeTruthy()
   })
 })

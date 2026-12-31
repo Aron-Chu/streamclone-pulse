@@ -48,6 +48,8 @@ function showFocusedCard({ target, currentTarget }: FocusEvent<HTMLElement>): vo
 
 // The detail card is the archive's (kept, as Aron asked); it loads when a moment opens.
 const MomentsArchiveCard = lazy(() => import('./MomentsArchiveCard').then(module => ({ default: module.MomentsArchiveCard })))
+// Only a page without its past days shows this; if it can't load, the plain line stands.
+const RecentRecaps = lazy(() => import('./RecentRecaps').then(module => ({ default: module.RecentRecaps }), () => ({ default: ({ fallback }: { lead?: string; fallback: ReactNode }) => <>{fallback}</> })))
 
 type Avatar = (moment: Pick<RankedMoment, 'login' | 'displayName' | 'profileImageUrl'>) => ReactNode
 type Order = 'biggest' | 'newest'
@@ -1347,13 +1349,26 @@ export function MomentsRiver({ avatar, liveSheet }: { avatar: Avatar; liveSheet:
   const swept = retention.archive?.sweptAt ?? null
   // The archive answered unavailable: switched off, or a read failed. Same rank as any other error, under "dates changed".
   const notOpen = !ready && !archiveChanged && retention.notOpen
-  const notice = retention.notDeployed ? <Notice title="Past days aren’t here yet." body={PAST_DAYS_ELSEWHERE} />
+  const plainNotice = retention.notDeployed ? <Notice title="Past days aren’t here yet." body={PAST_DAYS_ELSEWHERE} />
     : archiveChanged ? <Notice title="The list of past days changed." body="Load it again to see them." retry={invalidateArchive} retryLabel="Load again" />
     : notOpen ? <Notice title="Past days aren’t here right now." body={PAST_DAYS_ELSEWHERE} />
     : !ready && retention.error ? <Notice title="Past days didn’t load." body={retention.error} retry={retention.refresh} />
       : !ready && retention.empty ? <Notice title="Past days aren’t here yet." body={PAST_DAYS_ELSEWHERE} />
         : !ready && (retention.loading || !from) ? <><span data-mr-waiting="" hidden /><Notice title="Looking for past days…" /></>
           : !ready ? <Notice title="Past days aren’t here yet." body={PAST_DAYS_ELSEWHERE} /> : null
+  // Without the past days the newest recaps take the space (4A, 31 Dec). A state you can retry keeps its line above them;
+  // a search, a game or one streamer asked for something recaps don't answer, so those keep the line alone.
+  // "Try again" keeps the recaps where they are while the answer is out.
+  const recapsUp = useRef(false)
+  recapsUp.current = archive !== 'ready' && (archive !== 'checking' || recapsUp.current)
+  const retryable = (archive === 'failed' && !notOpen) || archive === 'checking'
+  const recapsLead = notOpen ? 'The big moments from past days are off for now.' : 'The big moments from past days aren’t here yet.'
+  const notice = !recapsUp.current || query || creator || categoryId ? plainNotice : <>
+    {retryable ? plainNotice : null}
+    <Suspense fallback={retryable ? null : <><span data-mr-waiting="" hidden /><Notice title="Looking for past days…" /></>}>
+      <RecentRecaps lead={retryable ? undefined : recapsLead} fallback={retryable ? null : plainNotice} />
+    </Suspense>
+  </>
   // Behind or stale: how far the archive has settled, with no promise of when the next day lands (audit 8).
   const behind = ready && through < today
   const stale = ready && retention.archive?.freshness === 'stale'

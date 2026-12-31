@@ -36,7 +36,7 @@ test('built account/legal routes render without granting payment on return', asy
   for (const path of ['/account/sign-in', '/account/confirm', '/account/link-device', '/account/billing', '/account/billing/return?success=true', '/terms', '/refunds', '/privacy']) {
     await page.goto(path)
     await expect(page.locator('h1')).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Page not found' })).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'There’s no page here' })).toHaveCount(0)
   }
 })
 

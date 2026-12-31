@@ -403,6 +403,16 @@ describe('SelectedMomentCompactCard (bar strip)', () => {
       .toBe(`https://player.twitch.tv/?video=v${VOD}&time=50m39s&parent=localhost&autoplay=true`)
   })
 
+  it('plays a picked minute that holds no moment, for Watch it on the busiest one, and no other', async () => {
+    const plain = { barMoments: [], lockedMomentOffsetSeconds: null }
+    const { container, rerender } = renderStrip({ ...plain, playRequest: { offsetSeconds: 3120, token: 1 } })
+    await act(async () => {})
+    expect(container.querySelector('iframe')).toBeNull()
+    rerender(stripEl({ ...plain, playRequest: { offsetSeconds: 3054, token: 2 } }))
+    await act(async () => {})
+    expect(container.querySelectorAll('iframe')).toHaveLength(1)
+  })
+
   it('enters with motion only, and scrolls only so far that the plot stays in view', async () => {
     const scrollBy = vi.fn()
     vi.stubGlobal('scrollBy', scrollBy)

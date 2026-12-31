@@ -142,7 +142,7 @@ test('Latest and Saved hide undeployed ranked views without an availability read
   await expect(tabs).toHaveText(['Latest', /^Saved/])
   // A History bookmark opens the Day river, which says the archive isn't here and offers Latest.
   await page.goto('/analytics/moments?view=history')
-  await expect(page.locator('.mr-notice b')).toHaveText('Past days aren’t here yet.')
+  await expect(page.locator('.mr-rr [role="status"]')).toHaveText('The big moments from past days aren’t here yet. These streams are ready to read.')
   await expect(tabs).toHaveCount(0)
   await page.screenshot({ path: testInfo.outputPath('moments-bookmarked-history.png') })
   await page.getByRole('navigation', { name: 'More activity' }).getByRole('link', { name: 'Latest moments' }).click()
