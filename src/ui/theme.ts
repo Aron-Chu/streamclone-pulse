@@ -1353,7 +1353,7 @@ ${themedSelectCss}
   :host([data-look="light"]:not([data-twitch-theme="light"])) .pulse-sidebar-tabs { background: rgb(0 0 0 / .42); }
   :host([data-look="light"][data-pulse-accent="white"]:not([data-twitch-theme="light"])) .pulse-sidebar-tabs { --pulse-user-accent: rgb(255 255 255 / .2); }
   :host([data-look="light"]) .pulse-personal-panel:not([data-glass]) .pulse-mm { background: none; }
-  :host([data-look="light"]) .pulse-personal-panel:not([data-glass]) :is(.pulse-metric-label, .pulse-lgk, .pulse-lg-top, .pulse-games-label, .pulse-metric-meta, .pulse-cov, .pulse-cov *, .pulse-mr-counts, .pulse-mr-counts *, .pulse-top-mut, .pulse-mr-offset > :not(strong, b), .pulse-state-text, .pulse-pv-sub, .pulse-pv-empty-text, .pulse-personal-banner p, .pulse-personal-banner p *) { color: rgb(255 255 255 / .82) !important; }
+  :host([data-look="light"]) .pulse-personal-panel:not([data-glass]) :is(.pulse-metric-label, .pulse-lgk, .pulse-lg-top, .pulse-games-label, .pulse-metric-meta, .pulse-cov, .pulse-cov *, .pulse-mr-counts, .pulse-mr-counts *, .pulse-top-mut, .pulse-mr-offset > :not(strong, b), .pulse-state-text, .pulse-pv-sub, .pulse-pv-empty-text, .pulse-personal-banner p, .pulse-personal-banner p *, .pulse-sel-link) { color: rgb(255 255 255 / .82) !important; }
   /* The first-run tip is an island too, so it reads over a wallpaper (wallpaper rehaul, 11 Dec). */
   .pulse-personal-panel .pulse-workspace :is(.pulse-section-card, .pulse-clips-section, [data-pulse-first-run]) {
     background: #141415 !important; border: 0 !important; border-radius: 24px !important; corner-shape: superellipse(1.4);

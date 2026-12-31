@@ -32,6 +32,8 @@ const FILL = 'rgb(255 255 255 / 0.12)'
 const FILL_HI = 'rgb(255 255 255 / 0.2)'
 /** Quiet text: white on glass, so it holds over any picture behind the window. */
 const SOFT = 'rgb(255 255 255 / 0.72)'
+/** An option you can pick sits on a second layer of glass, which over a white page is too pale for SOFT (4.02:1). */
+const CHOICE = 'rgb(255 255 255 / 0.86)'
 const SQUIRCLE = 'corner-shape: superellipse(1.4);'
 const LIVE = ':not(:disabled, [aria-disabled="true"], [aria-busy="true"])'
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace'
@@ -54,7 +56,7 @@ ${scope} .pulse-settings-toggle { background: rgb(255 255 255 / 0.24); height: 2
 ${scope} .pulse-settings-toggle:checked { background: #30b855; }
 ${scope} .pulse-settings-toggle::after { height: 25px; left: 2px; top: 2px; width: 25px; }
 ${scope} .pulse-settings-toggle:checked::after { background: #fff; transform: translateX(19px); }
-${scope} .pulse-settings-choice-card { background: ${HOVER}; border-color: transparent; border-radius: 14px; color: rgb(255 255 255 / 0.86); }
+${scope} .pulse-settings-choice-card { background: ${HOVER}; border-color: transparent; border-radius: 14px; color: ${CHOICE}; }
 ${scope} .pulse-settings-choice-card:hover { background: ${FILL}; border-color: transparent; }
 ${scope} .pulse-settings-choice-grid:not([data-kind="accent"], [data-kind="density"], [data-kind="placement"], [data-kind="tile"]) .pulse-settings-choice-card-active.pulse-settings-choice-card-active { background: ${FILL_HI}; border-color: transparent; color: #fff; }
 /* Pictures to pick from (★ Lift, 30 Dec): the others sit back, the one picked comes forward with a white tick. */
@@ -66,7 +68,7 @@ ${scope} :is(.pulse-placement-mini, .pulse-look-mini) { border-radius: 16px; fil
 ${scope} .pulse-settings-choice-card:hover > :is(.pulse-placement-mini, .pulse-look-mini) { filter: brightness(1.1); }
 ${scope} .pulse-settings-choice-card.pulse-settings-choice-card-active > :is(.pulse-placement-mini, .pulse-look-mini) { box-shadow: 0 8px 30px rgb(255 255 255 / 0.13); filter: none; scale: 1.02; }
 ${scope} .pulse-settings-choice-grid[data-kind="accent"] { flex-wrap: wrap; gap: 8px; }
-${scope} .pulse-settings-choice-grid[data-kind="accent"] .pulse-settings-choice-card.pulse-settings-choice-card { background: ${HOVER}; border: 0; border-radius: 99px; color: ${SOFT}; gap: 9px; height: 40px; padding: 0 16px 0 10px; transform: none; width: auto; }
+${scope} .pulse-settings-choice-grid[data-kind="accent"] .pulse-settings-choice-card.pulse-settings-choice-card { background: ${HOVER}; border: 0; border-radius: 99px; color: ${CHOICE}; gap: 9px; height: 40px; padding: 0 16px 0 10px; transform: none; width: auto; }
 ${scope} .pulse-settings-choice-grid[data-kind="accent"] .pulse-settings-choice-card.pulse-settings-choice-card:hover { background: ${FILL}; color: #fff; }
 ${scope} .pulse-settings-choice-grid[data-kind="accent"] .pulse-settings-choice-card.pulse-settings-choice-card-active { background: #fff; color: #0b0b0c; }
 ${scope} .pulse-settings-choice-grid[data-kind="accent"] strong { clip: auto; font-weight: 600; height: auto; overflow: visible; position: static; width: auto; }
@@ -74,7 +76,7 @@ ${scope} .pulse-settings-choice-grid[data-kind="accent"] .pulse-settings-choice-
 ${scope} .pulse-settings-choice-card[aria-checked="true"] > .pulse-settings-choice-swatch { box-shadow: 0 0 0 1px rgb(0 0 0 / 0.25); }
 ${scope} .pulse-settings-choice-grid[data-kind="density"] { background: ${HOVER}; border: 0; border-radius: 99px; }
 ${scope} .pulse-settings-choice-grid[data-kind="density"]::before { background: ${FILL_HI}; border: 0; border-radius: 99px; }
-${scope} .pulse-settings-choice-grid[data-kind="density"] .pulse-settings-choice-card { background: none; border-radius: 99px; color: ${SOFT}; }
+${scope} .pulse-settings-choice-grid[data-kind="density"] .pulse-settings-choice-card { background: none; border-radius: 99px; color: ${CHOICE}; }
 ${scope} .pulse-settings-choice-grid[data-kind="density"] .pulse-settings-choice-card-active { color: #fff; }
 ${scope} .pulse-settings-toggle-row > .pulse-settings-choice-grid { flex: none; }
 ${scope} .pulse-settings-title-input { background-color: ${FILL}; border: 0; border-radius: 99px; color: #fff; min-height: 36px; padding: 0 14px; }
