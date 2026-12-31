@@ -15,15 +15,20 @@ import postcss from 'postcss'
 /** Attributes the browser itself sets on served markup before the app starts. */
 const LIVE_ATTRIBUTES = ['open', 'value', 'checked']
 
+/** One pass over the escapes, so an escaped escape stays text. */
+const ESCAPES = { '&amp;': '&', '&quot;': '"', '&gt;': '>', '&lt;': '<' }
+const decoded = (value) => value.replace(/&(?:amp|quot|gt|lt);/g, (escape) => ESCAPES[escape])
+
 /** The tag names, classes, ids and attribute names a document uses. */
 export function markupTokens(html) {
   const tokens = { tags: new Set(['html', 'head', 'body']), classes: new Set(), ids: new Set(), attributes: new Set(LIVE_ATTRIBUTES) }
-  const markup = html.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, '')
-  for (const [, tag, rest] of markup.matchAll(/<([a-z][\w:-]*)((?:\s+[^\s=>/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?)*)\s*\/?>/gi)) {
+  // a script or style is matched whole and passed over, so nothing inside it counts as markup
+  for (const [, skipped, tag, rest] of html.matchAll(/<(script|style)\b[\s\S]*?<\/\1[^>]*>|<([a-z][\w:-]*)((?:"[^"]*"|'[^']*'|[^'">])*)>/gi)) {
+    if (skipped) continue
     tokens.tags.add(tag.toLowerCase())
     for (const [, name, double, single, bare] of rest.matchAll(/([^\s=>/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g)) {
       const attribute = name.toLowerCase()
-      const value = (double ?? single ?? bare ?? '').replaceAll('&amp;', '&').replaceAll('&quot;', '"').replaceAll('&gt;', '>').replaceAll('&lt;', '<')
+      const value = decoded(double ?? single ?? bare ?? '')
       tokens.attributes.add(attribute)
       if (attribute === 'class') for (const part of value.split(/\s+/)) tokens.classes.add(part)
       if (attribute === 'id') tokens.ids.add(value)

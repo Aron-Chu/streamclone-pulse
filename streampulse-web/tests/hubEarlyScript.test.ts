@@ -2,7 +2,7 @@
  * The Hub document's own first read (scripts/hub-early.js, 12-30): it asks for the live numbers before the page's code
  * has downloaded, and the app takes the answer over. Asking for another address than the app would mean two reads.
  */
-import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiClient, type EarlyRead } from '../src/lib/apiClient'
@@ -159,17 +159,20 @@ describe('picture order', () => {
   it('writes every picture’s loading before its address', () => {
     const roots = [resolve(__dirname, '../src'), resolve(__dirname, '../../packages')]
     const wrong: string[] = []
-    const visit = (path: string) => {
-      if (statSync(path).isDirectory()) {
-        if (!/node_modules|dist|tests?$|__tests__/.test(path)) for (const name of readdirSync(path)) visit(join(path, name))
-        return
-      }
-      if (!path.endsWith('.tsx')) return
-      const source = readFileSync(path, 'utf8')
-      for (const { 0: tag, index } of source.matchAll(/<img\b[\s\S]*?\/>/g)) {
-        const src = tag.search(/\ssrc=/)
-        const loading = tag.search(/\sloading=/)
-        if (src >= 0 && loading > src) wrong.push(`${path}:${source.slice(0, index).split('\n').length}`)
+    const visit = (folder: string) => {
+      for (const entry of readdirSync(folder, { withFileTypes: true })) {
+        const path = join(folder, entry.name)
+        if (entry.isDirectory()) {
+          if (!/node_modules|dist|tests?$|__tests__/.test(path)) visit(path)
+          continue
+        }
+        if (!path.endsWith('.tsx')) continue
+        const source = readFileSync(path, 'utf8')
+        for (const { 0: tag, index } of source.matchAll(/<img\b[\s\S]*?\/>/g)) {
+          const src = tag.search(/\ssrc=/)
+          const loading = tag.search(/\sloading=/)
+          if (src >= 0 && loading > src) wrong.push(`${path}:${source.slice(0, index).split('\n').length}`)
+        }
       }
     }
     roots.forEach(visit)

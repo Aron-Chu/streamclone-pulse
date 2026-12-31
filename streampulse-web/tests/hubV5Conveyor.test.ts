@@ -1,6 +1,6 @@
 import { createElement } from 'react'
 import { act, cleanup, render } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HubActivityPoint } from '../src/lib/publicHub'
 import { HubV5Conveyor, type HubV5ConveyorRefs } from '../src/ui/components/hub/v5/HubV5Conveyor'
 import { conveyorPicKey, emoteFlagKey } from '../src/ui/components/hub/v5/hubV5EmoteMapModel'
@@ -10,6 +10,9 @@ vi.mock('../src/lib/apiClient', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/apiClient')>()),
   getBackendUrl: () => 'https://api.streampulse.stream',
 }))
+
+// a machine with few cores counts as a weak device, which draws the belt 30 times a second
+beforeEach(() => { vi.spyOn(navigator, 'hardwareConcurrency', 'get').mockReturnValue(8) })
 
 afterEach(() => {
   cleanup()

@@ -9,7 +9,7 @@ import { AppRoutes, preloadOpeningPage } from './routes/index'
 import {
   clearRemovedSiteKeys,
   clearStaleLocalBackendOverride,
-  isAllowedDevBackendQueryOverride,
+  devBackendQueryOrigin,
   setBackendUrlOverride,
 } from './lib/auth'
 import { initPortalSentry } from './lib/sentry'
@@ -92,7 +92,7 @@ function applyDevBackendQueryOverride(): void {
   if (!import.meta.env.DEV) return
   const requested = new URLSearchParams(window.location.search).get('spBackend')
   if (requested == null) return
-  setBackendUrlOverride(isAllowedDevBackendQueryOverride(requested) ? requested : null)
+  setBackendUrlOverride(devBackendQueryOrigin(requested))
   // Drop the parameter so it does not ride along on shared links or reloads.
   const url = new URL(window.location.href)
   url.searchParams.delete('spBackend')
