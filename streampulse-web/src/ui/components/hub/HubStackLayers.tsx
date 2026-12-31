@@ -2,6 +2,7 @@
  * The marks on the hub graph (L1, picked 30 Dec), as SpChart layers:
  *
  * - the bars: Twitch stacked on Kick, 2 px apart, in the chart's own bar layer;
+ * - a Kick trace on the bars' count scale, broken at unmeasured samples;
  * - a hatched foot under the bars Kick was not counted on;
  * - the streamers behind the busiest bars, standing on them;
  * - the line's dot, lead and figure, at the pointed, locked or newest bar.
@@ -62,12 +63,26 @@ export function hubBarsLayer({ levels, kick, sites, bars, picked, people }: Bars
       const base = panel.y + panel.height
       const both = bars !== 'viewers' && sites.twitch && sites.kick && kick
       const top = bars === 'viewers' ? 'v' : sites.twitch ? 't' : 'k'
+      // Trace the measured Kick rate on the bars' axis. Never connect
+      // across an omitted slot or a zoom bucket with incomplete coverage.
+      let trace = ''
+      let previousEnd = -1
       const loud = picked ? [] : placeFaces(people, centres(level, ctx), level.slotMs, ctx.width).map((f) => f.person.at)
       return (
         <g className="hub-bars" data-picked={picked ? '' : undefined} style={{ '--hub-base': `${base}px` } as CSSProperties}>
           {windowed(level, ctx.range).map((b, i) => {
             const y = panelY(panel, b.avg[0]!)
-            const share = (both ? kickPart(kick, kick.data[bars], ctx.data.coverage, b.from, b.to)?.value : null) ?? 0
+            const part = kick && sites.kick && bars !== 'viewers'
+              ? kickPart(kick, kick.data[bars], ctx.data.coverage, b.from, b.to)
+              : null
+            if (part && !part.partial && b.observed === b.expected) {
+              const x = r4((b.from + b.to) / 2)
+              const yKick = r1(panelY(panel, part.value))
+              // A round zero-length stroke keeps an isolated reading visible.
+              trace += previousEnd === b.startMs ? `L${x} ${yKick}` : `M${x} ${yKick}h0`
+              previousEnd = b.startMs + level.slotMs
+            }
+            const share = both ? part?.value ?? 0 : 0
             const kickY = share > 0 ? Math.max(y, panelY(panel, share)) : base
             const end = b.startMs + level.slotMs
             const on = picked ? b.startMs < picked.endMs && end > picked.startMs : loud.some((ms) => ms >= b.startMs && ms < end)
@@ -82,6 +97,12 @@ export function hubBarsLayer({ levels, kick, sites, bars, picked, people }: Bars
               </g>
             )
           })}
+          {trace && (
+            <g className="hub-kick-trace" fill="none" strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" aria-hidden="true">
+              <path d={trace} vectorEffect="non-scaling-stroke" className="hub-kick-outline" />
+              <path d={trace} vectorEffect="non-scaling-stroke" data-hub-kick-line={bars} />
+            </g>
+          )}
         </g>
       )
     },
