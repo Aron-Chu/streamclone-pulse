@@ -176,6 +176,5 @@ export default function Status() {
       {backendSource !== 'hosted' ? <p className="status-details__note">Local or custom API — status reflects that backend, not necessarily production.</p> : null}
     </section>
     <p className="status-page__foot">Only broken for you? Try <Link to="/help#fix">Help → Fix problems</Link>. For coverage of a channel, open the <Link to="/analytics">Hub</Link>.</p>
-    <p className="status-page__fine">Public status does not expose fleet counts or packet loss</p>
   </section></PublicLayout>
 }
