@@ -40,6 +40,7 @@
     "check:edge-freeze": "node scripts/check-edge-freeze.mjs",
     "check:backend-url": "node scripts/check-backend-url.mjs",
     "check:switch-routes": "node scripts/check-switch-routes.mjs",
+    "check:featured-streamers": "node scripts/check-featured-streamers.mjs",
     "status:hosted": "node scripts/hosted-status.mjs",
     "pages:deploy:prod": "node scripts/pages-deploy-prod.mjs",
     "predev": "node scripts/prepare-recap-pilot.mjs",
