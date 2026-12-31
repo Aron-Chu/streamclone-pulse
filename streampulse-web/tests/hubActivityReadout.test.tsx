@@ -216,7 +216,23 @@ describe('HubActivityReadout', () => {
     const late = buildHubActivitySpModel(points().map((point, index) => (index === 19 ? { ...point, viewers: Number.NaN } : point)), 120, { bucketMinutes: 6 })!
     const { figure, under } = show({ model: late })
     expect(figure('viewers')).toBe('300,180')
-    expect(under('viewers')).toBe(`at ${hubCardClock(model.data.startMs + 18 * model.bucketMs)}`)
+    expect(under('viewers')).toBe(`in 108 channels, ${hubCardClock(model.data.startMs + 18 * model.bucketMs)}`)
+  })
+
+  it('keeps the channel count on Watching at any age, over any bar and on a saved copy', () => {
+    const { hover, row, under } = show()
+    act(() => { vi.advanceTimersByTime(20 * MIN) })
+    expect(under('chat')).toBe('22 min ago')
+    expect(under('viewers')).toBe('in 109 channels')
+    act(() => hover.set({ ...hit(bar(5, 6)), source: 'keyboard' }))
+    expect(under('viewers')).toBe('in 95 channels')
+    expect(row.querySelector('[aria-atomic]')!.textContent).toContain('301,234 watching in 95 channels')
+    act(() => hover.set(hit(bar(2, 4))))
+    expect(under('viewers')).toBe('in about 93 channels')
+    act(() => hover.set(hit(bar(3, 4, { viewers: null }))))
+    expect(under('viewers')).toBe('Not a full sample')
+    expect(show({ saved: true }).under('viewers')).toBe('in 109 channels')
+    expect(show({ locked: lockOn(bar(5, 6)) }).under('viewers')).toBe('in 95 channels')
   })
 
   it('ages the newest bar while the page sits open with no new numbers', () => {
@@ -283,6 +299,8 @@ describe('HubActivityReadout', () => {
     const { under } = show({ usual })
     expect(under('chat')).toBe('19% above usual')
     expect(under('emotes')).toContain('vs an hour ago')
+    const watched = new Float64Array(model.data.chat.length).fill(model.latest!.viewers! * 2)
+    expect(show({ usual: watched, bars: 'viewers' }).under('viewers')).toBe('in 109 channels, 50% below usual')
   })
 
   it('says when the bar being read has no Kick count', () => {

@@ -272,8 +272,15 @@
   .hub-act .rh { flex-wrap: wrap; row-gap: 6px; }
   .hub-act .hk-line { margin-left: 0; }
 }
+@container hubact (max-width: 640px) {
+  /* Watching says how many channels and, at times, when: two lines, always kept, so the graph never moves */
+  .hub-act .hub-nums { min-height: 103px; }
+  .hub-act .hub-num[data-k="viewers"] .hn-s { height: 32px; white-space: normal; }
+  .hub-act .hn-c { display: none; }
+  .hub-act .hn-more { display: block; overflow: hidden; text-overflow: ellipsis; }
+}
 @container hubact (max-width: 540px) {
-  .hub-act .hub-nums { min-height: 75px; }
+  .hub-act .hub-nums { min-height: 91px; }
   .hub-act .hub-num { padding-right: 8px; padding-bottom: 10px; }
   .hub-act .hub-num[aria-pressed="true"]::after { right: 8px; }
   .hub-act .hn-n { font-size: 12px; line-height: 18px; }

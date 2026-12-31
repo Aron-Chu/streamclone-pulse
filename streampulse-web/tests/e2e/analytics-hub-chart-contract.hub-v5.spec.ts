@@ -83,7 +83,9 @@ test('the numbers read the bar under the pointer and return to the newest one', 
   const box = (await plot.boundingBox())!
   await page.mouse.move(box.x + box.width * 0.55, box.y + box.height * 0.5)
   await expect(readout).toHaveAttribute('data-hub-readout-mode', 'hover')
-  await expect(readout.locator('[data-k="viewers"] .hn-s')).toHaveText(/^\d.*[AP]M$/)
+  await expect(readout.locator('[data-k="chat"] .hn-s')).toHaveText(/^\d.*[AP]M$/)
+  // Watching keeps saying how many channels it adds up, over a bar too.
+  await expect(readout.locator('[data-k="viewers"] .hn-s')).toHaveText(/^in (about )?\d+ channels$/)
   await page.mouse.move(4, 4)
   await expect(readout).toHaveAttribute('data-hub-readout-mode', 'now')
 })

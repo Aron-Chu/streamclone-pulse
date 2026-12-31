@@ -36,8 +36,9 @@ export interface HubReadoutView {
    *  up, not every live channel the hub tracks. */
   live: string
   viewers2: string
-  /** At rest: how many channels the viewer figure adds up. */
+  /** How many channels the viewer figure adds up, and whether that is a mean over several buckets. */
   viewerChannels?: number | null
+  viewerChannelsAbout?: boolean
   /** At rest, when the newest bar has no viewer count: the time of the older bar the figure is from. */
   viewersAt?: string
 }
@@ -87,6 +88,8 @@ function barView(model: HubActivitySpModel, bar: SpBar, mode: 'hover' | 'lock', 
     emotes2: bar.observed ? '' : 'Not measured',
     viewers: formatHubCardInt(bar.viewers),
     live: channels ? liveText(channels.live, channels.members > 1) : '',
+    viewerChannels: channels?.live ?? null,
+    viewerChannelsAbout: (channels?.members ?? 0) > 1,
     viewers2: bar.viewers == null ? (bar.observed ? 'Not a full sample' : 'Not measured') : '',
   }
 }
@@ -193,6 +196,12 @@ function Change({ pct, than }: { pct: number; than: string }) {
   )
 }
 
+/** "in 41 channels", "in about 41 channels" over several buckets; '' when the server did not say. */
+function inChannels(view: HubReadoutView): string {
+  const n = view.viewerChannels
+  return n ? `in ${view.viewerChannelsAbout ? 'about ' : ''}${formatHubCardInt(n)} channel${n === 1 ? '' : 's'}` : ''
+}
+
 const NAMES: Record<HubBarKey, string> = { chat: 'Chat a minute', emotes: 'Emotes a minute', viewers: 'Watching' }
 const KEYS: readonly HubBarKey[] = ['chat', 'emotes', 'viewers']
 
@@ -229,22 +238,30 @@ export function HubActivityReadout({ model, kick = null, hover, bars, onBars, no
   const to = bar?.toIndex ?? from + 1
   const kickMissing = kick != null && !Number.isFinite(sampleMean(kick.data.chat, kick.data.coverage, from, to))
   const figures: Record<HubBarKey, string> = { chat: view.chat, emotes: view.emotes, viewers: view.viewers }
+  /** "19% above usual" for the bars' own measure while the usual line is up, else ''. */
+  const againstUsual = (key: HubBarKey): string => {
+    if (key !== bars || !usual) return ''
+    const was = sampleMean(usual, model.data.coverage, from, to)
+    const now = key === 'chat' ? bar?.chat ?? model.latest?.chat : key === 'emotes' ? bar?.emotes ?? model.latest?.emotes : bar?.viewers ?? model.latest?.viewers
+    if (!(was > 0) || now == null) return ''
+    const pct = Math.round((now / was - 1) * 100)
+    return pct === 0 ? 'as usual' : `${Math.abs(pct)}% ${pct > 0 ? 'above' : 'below'} usual`
+  }
   const under = (key: HubBarKey) => {
     if (key === 'viewers' && noViewers) return 'Twitch only'
-    if (key === bars && usual) {
-      const was = sampleMean(usual, model.data.coverage, from, to)
-      const now = key === 'chat' ? bar?.chat ?? model.latest?.chat : key === 'emotes' ? bar?.emotes ?? model.latest?.emotes : bar?.viewers ?? model.latest?.viewers
-      if (was > 0 && now != null) {
-        const pct = Math.round((now / was - 1) * 100)
-        return pct === 0 ? 'as usual' : `${Math.abs(pct)}% ${pct > 0 ? 'above' : 'below'} usual`
-      }
+    const against = againstUsual(key)
+    // Watching adds up a few dozen channels, not every live one, so it says how many over any bar and at any age.
+    // The other two numbers carry the bar's time; a count read earlier than their bar gives its own.
+    const channels = key === 'viewers' && view.viewers !== '—' ? inChannels(view) : ''
+    if (channels) {
+      const more = view.viewersAt ?? against
+      return more ? <>{channels}<span className="hn-c">, </span><span className="hn-more">{more}</span></> : channels
     }
+    if (against) return against
     if (view.mode === 'now') {
       // a saved or late copy says when it is from before it compares anything
       if (view.time !== 'Now') return saved ? `saved, ${view.time2}` : view.time
-      // the total follows how many channels were counted, so it says that, not a change against an hour ago
       if (key === 'viewers' && view.viewersAt) return `at ${view.viewersAt}`
-      if (key === 'viewers' && view.viewerChannels) return `in ${formatHubCardInt(view.viewerChannels)} channel${view.viewerChannels === 1 ? '' : 's'}`
       const pct = hubHourAgoPct(model, key, kick)
       const peak = key === 'chat' ? view.chatPeak : key === 'emotes' ? view.emotesPeak : null
       return pct != null ? <Change pct={pct} than="an hour ago" /> : peak ? `peak ${peak.value}, ${peak.at}` : view.time2
@@ -274,7 +291,7 @@ export function HubActivityReadout({ model, kick = null, hover, bars, onBars, no
       })}
       {kickMissing && view.mode !== 'now' ? <p className="hub-nums-note">Kick was not counted here</p> : null}
       <p className="hv5-vh" aria-live={view.mode === 'hover' && hit?.source === 'keyboard' ? 'polite' : 'off'} aria-atomic="true">
-        {view.mode === 'hover' ? `${view.time}: ${view.chat} chat a minute, ${view.emotes} emotes a minute, ${view.viewers} watching${kickMissing ? ', Kick not counted' : ''}` : ''}
+        {view.mode === 'hover' ? `${view.time}: ${view.chat} chat a minute, ${view.emotes} emotes a minute, ${[view.viewers, 'watching', inChannels(view)].filter(Boolean).join(' ')}${kickMissing ? ', Kick not counted' : ''}` : ''}
       </p>
       {locked?.range && onClearRange ? (
         <button type="button" className="hub-nums-clear" title="Clear the picked time (Esc)" data-hub-readout-clear="" onClick={onClearRange}>Clear</button>
