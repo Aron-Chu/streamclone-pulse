@@ -170,6 +170,9 @@
 .hub-act .hk-site[aria-disabled] { cursor: default; }
 .hub-act .hk-site > i { width: 10px; height: 10px; border-radius: 3px; background: #8f6bf2; forced-color-adjust: none; }
 .hub-act .hk-site.kick > i { background: #45b81f; }
+.hub-act .hk-site.kick[aria-pressed="true"][data-trace] > i { width: 16px; height: 3px; }
+.hub-act .spc .hub-kick-trace { stroke: #45b81f; stroke-width: 2.5; }
+.hub-act .spc .hub-kick-outline { stroke: var(--sp-bg, #09090b); stroke-width: 5; }
 .hub-act .hk-site b { font-weight: 700; }
 .hub-act .hk-site :is(small, em) { color: var(--ha-text-3); font-size: 12px; font-style: normal; }
 .hub-act .hk-site[aria-pressed="false"] { opacity: 0.6; }

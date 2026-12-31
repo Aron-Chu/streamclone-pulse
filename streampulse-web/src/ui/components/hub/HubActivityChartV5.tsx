@@ -819,7 +819,7 @@ function HubActivityReady({ model, twitch, kick, sites, onSites, people, usualFo
           density="hub"
           tickColumnPx={tickColumn}
           alignMs={0}
-          ariaLabel={`${kickOnly ? 'Kick. ' : ''}${hubActivityAriaLabel(windowMinutes)}`}
+          ariaLabel={`${kickOnly ? 'Kick. ' : ''}${hubActivityAriaLabel(windowMinutes)}${sites.kick && kick && bars !== 'viewers' ? ` Green line shows Kick ${bars === 'chat' ? 'messages' : 'emotes'} per minute.` : ''}`}
           selected={selected}
           selSlide={SEL_SLIDE}
           layers={layers}

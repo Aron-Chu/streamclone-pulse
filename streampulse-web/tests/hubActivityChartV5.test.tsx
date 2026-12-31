@@ -330,9 +330,35 @@ describe('Kick on the graph (Hub parts, 30 Dec)', () => {
       const { container, unmount } = draw(kick)
       expect(container.querySelector('.hk-sites')).toBeNull()
       expect(container.querySelector('.hb-k')).toBeNull()
+      expect(container.querySelector('[data-hub-kick-line]')).toBeNull()
       expect(number(container, 'chat').querySelector('.hn-v')!.textContent).toBe(String(last))
       unmount()
     }
+  })
+
+  it('plots Kick on its own scale-matched trace and leaves the missing stretch open', () => {
+    const { container } = draw(kickOf())
+    const trace = () => container.querySelector('[data-hub-kick-line]')
+    expect(trace()?.getAttribute('data-hub-kick-line')).toBe('chat')
+    expect(container.querySelector('svg[data-bench-plot]')?.getAttribute('aria-label')).toContain('Kick messages per minute')
+    const path = trace()!.getAttribute('d')!
+    expect(path.match(/M/g)).toHaveLength(2)
+    expect(path).not.toMatch(/NaN|Infinity/)
+    // Constant Kick is flat, even while the Twitch rate varies.
+    const ys = [...path.matchAll(/[ML][\d.]+ ([\d.]+)/g)].map((m) => Number(m[1]))
+    expect(ys.length).toBeGreaterThan(2)
+    expect(new Set(ys).size).toBe(1)
+    expect(ys[0]).toBeCloseTo(Number(container.querySelector('.hb-k')!.getAttribute('y')), 1)
+    fireEvent.click(site(container, 'kick')!)
+    expect(trace()).toBeNull()
+    fireEvent.click(site(container, 'kick')!)
+    fireEvent.click(number(container, 'emotes'))
+    expect(trace()?.getAttribute('data-hub-kick-line')).toBe('emotes')
+    fireEvent.click(number(container, 'viewers'))
+    expect(trace()).toBeNull()
+    fireEvent.click(number(container, 'chat'))
+    fireEvent.click(site(container, 'twitch')!)
+    expect(trace()?.getAttribute('d')?.match(/M/g)).toHaveLength(2)
   })
 
   it('stacks Kick under Twitch, adds the numbers up, and says each site’s part', () => {
