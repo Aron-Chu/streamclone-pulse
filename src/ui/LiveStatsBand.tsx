@@ -1187,7 +1187,8 @@ export function LiveStatsBand({
   const emoteMetaLine = (() => {
     if (stats.hasProviderSplit) {
       return stats.emoteProviderRates
-        .map(rate => `${rate.provider === 'Other' ? t('Other') : rate.provider} ${formatNumber(rate.perMinute)}`)
+        // A no-break space, so a second line starts at a name and never at its number.
+        .map(rate => `${rate.provider === 'Other' ? t('Other') : rate.provider}\u00a0${formatNumber(rate.perMinute)}`)
         .join(' · ')
     }
     // The same metric as the headline (all emotes), so no "7TV" next to a number ("17TV").

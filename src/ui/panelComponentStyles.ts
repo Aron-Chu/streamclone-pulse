@@ -166,10 +166,11 @@ export function panelComponentCss(): string {
 
   /* Coverage (O1): a dot and one line of words; the dot's colour is the state. */
   .pulse-cov { align-items: center; color: ${theme.textMuted}; display: flex; font-size: 11.5px; gap: 6px; line-height: 14px; margin-top: 2px; min-width: 0; }
-  .pulse-cov > i { background: ${theme.live}; border-radius: 50%; flex: none; height: 6px; width: 6px; }
+  .pulse-cov > i { align-self: flex-start; background: ${theme.live}; border-radius: 50%; flex: none; height: 6px; margin-top: 4px; width: 6px; }
   .pulse-cov[data-tone="warn"] > i { background: ${theme.warning}; }
   .pulse-cov[data-tone="done"] > i { background: ${theme.textMuted}; }
-  .pulse-cov-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Two lines before it is cut: at 340 px one line lost "need VOD replay". */
+  .pulse-cov-t { -webkit-box-orient: vertical; -webkit-line-clamp: 2; display: -webkit-box; min-width: 0; overflow: hidden; }
   .pulse-cov > button { flex: none; }
   /* In the chart island the Plot on chart row keeps to the island's own 6 px gap. */
   .pulse-chart-island .pulse-seven-tv-panel { margin-top: 0; }
