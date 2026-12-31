@@ -33,11 +33,14 @@ import { SupporterMotionField, useSavedLooks, useSupporterPaintStyle } from './S
 import { SupporterIslandsField } from './SupporterIslandsField.tsx'
 import { NoSavedEmotes, SupporterWallpaperLibrary, TitleColourField, wallpaperCount, WallpaperCanvas, usePaintFollows, wallpaperRecipe } from './SupporterWallpaperField.tsx'
 import { PillRange } from './PillRange.tsx'
+import { setPanelTryOn, usePanelBeside } from '../shared/panelTryOn.ts'
 
 /** Under the preview where nothing can be put on Twitch: what trying a look here does. */
 /** Under Use on Twitch while nothing is on sale, before and after it is pressed (27 Dec). */
 export const FREE_UNTIL_SALE = 'Free until Supporter goes on sale.'
 export const TRYING_HERE_ONLY = "Only here. Your Twitch panel doesn't change."
+/** The same line in the Settings window beside the panel, which wears the look until the window closes. */
+export const TRYING_ON_PANEL = 'Trying it on your panel until you close Settings.'
 
 type Finish = SupporterCosmetics['finish']
 /** Where anyone who isn't a Supporter starts: Swirling stars, with the title in the colour it looks best in. */
@@ -77,6 +80,10 @@ function useEarlyLook(enabled: boolean): EarlyLook | undefined {
  * Motion, Cards, Title colour, the picture's own row and Save look are one
  * press away in Fine-tune. Your looks shows over the pictures once one is
  * saved. Nothing saves until Use on Twitch is pressed.
+ *
+ * In the Settings window beside the panel (★ Wide, 30 Dec) there is no sample:
+ * the panel wears the look being tried until the window closes, and Use on
+ * Twitch sits in a bar over the foot of the page.
  *
  * Use on Twitch, by who presses it:
  * - A Supporter: the title colour goes to the server (when it changed), then
@@ -174,6 +181,8 @@ export function SupporterCosmeticControls({ entitlement, unavailable = false, on
   }, [accessKey])
   // Use on Twitch before free looks are on: the look to put on once it has.
   const [wanted, setWanted] = useState<WantedLook | null>(null)
+  // The look shown when free looks were turned off: it stays in the preview, ready to go back on.
+  const kept = useRef<WantedLook | null>(null)
   // A finish chosen before the first answer arrives.
   const chosenWhileChecking = useRef(false)
   useEffect(() => {
@@ -197,16 +206,19 @@ export function SupporterCosmeticControls({ entitlement, unavailable = false, on
     // that, a change to access or the applied finish replaces the draft.
     // Without perks the try-on starts on the board's look (START_LOOK).
     // Free looks turned on from Use on Twitch keep the look that button was pressed on.
-    if (wanted) {
-      setFinish(wanted.finish)
-      setExtrasDraft(wanted.extras)
-      setWallpaperDraft(wanted.wallpaper)
+    const keep = wanted ?? (allowed ? null : kept.current)
+    kept.current = null
+    if (keep) {
+      setFinish(keep.finish)
+      setExtrasDraft(keep.extras)
+      setWallpaperDraft(keep.wallpaper)
     } else {
       if (!(firstAnswer && chosenWhileChecking.current)) setFinish(allowed && !earlyFresh ? activeFinish : START_LOOK.finish)
       setExtrasDraft(earlyFresh ? START_EXTRAS : null)
       setWallpaperDraft(earlyFresh ? START_WALLPAPER : null)
     }
-    setNotice('')
+    // A kept look has its own message: turning it off says so.
+    if (!keep) setNotice('')
   }, [appliedKey])
   // A save in flight belongs to this view only.
   useEffect(() => () => { generation.current++ }, [])
@@ -292,8 +304,6 @@ export function SupporterCosmeticControls({ entitlement, unavailable = false, on
   // Play sample: a wallpaper that moves plays its sample pace again.
   const [samplePlays, setSamplePlays] = useState(0)
   const playSample = useCallback(() => setSamplePlays(count => count + 1), [])
-  // Hold to see glass (call 4 ★B): the sample's cards show glass while it is held.
-  const [peekGlass, setPeekGlass] = useState(false)
 
   const studio = useRef<HTMLDivElement>(null)
   const useButton = useRef<HTMLButtonElement>(null)
@@ -409,6 +419,18 @@ export function SupporterCosmeticControls({ entitlement, unavailable = false, on
     setNotice('')
     void trial.start()
   }
+  /** Turns free looks off: the look leaves Twitch at once and stays here. */
+  async function turnOff() {
+    if (busy || wanted || trial.pending) return
+    kept.current = { finish, extras, wallpaper }
+    if (await trial.stop()) {
+      setNotice(t('Your look is off Twitch. It stays here if you want it back.'))
+      useButton.current?.focus()
+    } else {
+      kept.current = null
+      setNotice(t('Could not turn your look off. Please try again.'))
+    }
+  }
   useEffect(() => {
     if (!wanted || trial.pending) return
     if (allowed) {
@@ -469,23 +491,25 @@ export function SupporterCosmeticControls({ entitlement, unavailable = false, on
   const usable = reading || wanted !== null || allowed || claims
   const working = wanted !== null || busy
   const idle = !working && allowed && !dirty
+  // Beside the panel, the panel wears the look being tried and Use on Twitch floats over the page's foot.
+  const beside = usePanelBeside()
   const line: { text: ReactNode; trial?: string } | null =
     wanted ? { text: t(FREE_UNTIL_SALE), trial: 'starting' }
       : entitlement === null ? { text: t(unavailable ? 'Supporter status unavailable' : 'Checking Supporter status…') }
       : trialActive ? { trial: 'active', text: t(FREE_UNTIL_SALE) }
       : trialApplies && trial.failed ? { trial: 'error', text: t('Could not put your look on Twitch. Reopen Supporter and try again.') }
       : claims ? { trial: 'available', text: t(FREE_UNTIL_SALE) }
-      : tryOnly && !reading ? { text: t(TRYING_HERE_ONLY) }
+      : tryOnly && !reading ? { text: t(beside ? TRYING_ON_PANEL : TRYING_HERE_ONLY) }
       : null
   const chosen = finish !== null && finish === intent && !extrasChanged
   // The start look needs no choice (A, 1 Dec): the offer waits for a colour or look tried.
   const choosable = finish !== null && !chosen && (finish !== startFinish || extrasChanged)
-  const useBox = <div className="pulse-supporter-use" data-looks-trial={line?.trial}>
-    {usable ? <button ref={useButton} type="button" className="pulse-journey-primary" data-supporter-use=""
+  const useIt = usable ? <button ref={useButton} type="button" className="pulse-journey-primary" data-supporter-use=""
       disabled={reading} aria-busy={working || undefined} aria-disabled={working || idle || (allowed && !banner.ready) || undefined}
       onClick={() => { if (working || idle) return; if (allowed) void equip(); else if (claims) startAndUse() }}>
       {t(wanted ? 'Starting…' : busy ? 'Saving...' : idle ? 'On Twitch now' : 'Use on Twitch')}
-    </button> : null}
+    </button> : null
+  const useLines = <>
     {allowed && dirty && !earlyFresh && !wanted ? <SupporterActionButton type="button" className="pulse-journey-inline-link" disabled={busy} onClick={revert}>{t('Revert')}</SupporterActionButton> : null}
     {!allowed && !unknown && !tryOnly ? <>
       {choosable ? <SupporterActionButton type="button" disabled={intentBusy} aria-busy={intentBusy} onClick={() => void chooseForLater(finish)}>
@@ -499,14 +523,20 @@ export function SupporterCosmeticControls({ entitlement, unavailable = false, on
       </p>
     </> : null}
     {line ? <p className="pulse-supporter-use-line" role="status">{line.text}</p> : null}
+    {trialActive && !wanted && !earlyFresh ? <SupporterActionButton type="button" className="pulse-journey-inline-link" data-supporter-turn-off="" disabled={busy || trial.pending} onClick={() => void turnOff()}>{t('Turn off my look')}</SupporterActionButton> : null}
     {tryOnly && savedEarlier ? <p className="pulse-supporter-use-line" data-supporter-finish-intent={intent ?? 'none'}>
       Saved earlier: a {savedEarlier.label.toLowerCase()} title, until {savedEarlier.date}.{' '}
       <SupporterActionButton aria-busy={intentBusy || undefined} className="pulse-supporter-remove-intent" type="button" disabled={intentBusy} onClick={() => void chooseForLater(null)}>{t('Remove')}</SupporterActionButton>
     </p> : null}
     <p className={quiet || !notice ? 'pulse-supporter-save-status pulse-visually-hidden' : 'pulse-supporter-save-status pulse-supporter-use-line'} role="status">{notice}</p>
-  </div>
+  </>
 
   const paused = busy || unknown || wanted !== null
+  const wallpaperKey = JSON.stringify(wallpaper)
+  useEffect(() => {
+    if (beside && !unknown) void setPanelTryOn(beside, { ...wallpaper, finish }).catch(() => undefined)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [beside, unknown, finish, wallpaperKey])
   return <>
     {card?.({ early: earlyPreview, trial: trial.on !== undefined || trial.failed })}
     <div ref={studio} className="pulse-supporter-studio" data-preview-finish={finish ?? 'default'} data-supporter-perks={unknown ? 'pending' : allowed ? 'on' : 'locked'}>
@@ -526,11 +556,13 @@ export function SupporterCosmeticControls({ entitlement, unavailable = false, on
             </span>)}
           </div>
         </fieldset> : undefined}
-        preview={<WallpaperLivePreview recipe={wornWallpaper} wallpaper={wallpaper} finish={finish} paint={preview.paint} tenure={tenure} shown={shown} plays={samplePlays} peekGlass={peekGlass}>{useBox}</WallpaperLivePreview>}
+        preview={beside ? undefined : <WallpaperLivePreview recipe={wornWallpaper} wallpaper={wallpaper} finish={finish} paint={preview.paint} tenure={tenure} shown={shown} plays={samplePlays}>
+          <div className="pulse-supporter-use" data-looks-trial={line?.trial}>{useIt}{useLines}</div>
+        </WallpaperLivePreview>}
         rest={pictureRow => <FineTune>
           {pictureRow}
           <SupporterMotionField motion={extras.motion} finish={finish} moving={wornWallpaper?.moving ? wornWallpaper : null} wallpaperStill={wallpaper.still === true} disabled={paused} onChoose={chooseMotion} onPlaySample={playSample} />
-          <SupporterIslandsField wallpaper={wallpaper} worn={wornWallpaper !== null} disabled={paused} onShade={chooseShade} onAdapt={adaptIslands} onPeek={setPeekGlass} />
+          <SupporterIslandsField wallpaper={wallpaper} worn={wornWallpaper !== null} disabled={paused} onShade={chooseShade} onAdapt={adaptIslands} />
           <TitleColourField finish={finish} wallpaper={wornWallpaper} follows={follows} disabled={paused} onChange={(next, follow) => { selectFinish(next); if (follow !== undefined) setFollows(follow) }} />
           {member ? <fieldset className="pulse-supporter-backdrop" disabled={paused}>
             <label className="pulse-settings-toggle-row">
@@ -549,6 +581,11 @@ export function SupporterCosmeticControls({ entitlement, unavailable = false, on
       {banner.loadError ? <PulseBannerLoadError onRetry={() => void banner.reload()} /> : null}
       {member || unknown ? null : <SupporterGets trial={trialApplies && trial.on !== undefined} />}
     </div>
+    {beside ? <div className="pulse-supporter-use pulse-supporter-use-bar" data-looks-trial={line?.trial}>
+      <div className="pulse-supporter-use-say"><b>{wornWallpaper?.name ?? t('No wallpaper')}</b>{useLines}</div>
+      {wornWallpaper ? <PillRange className="pulse-supporter-use-shade" label="Shade" min={40} max={95} step={5} value={wallpaper.scrim} disabled={paused} ariaLabel={`Card darkness, at least ${wallpaper.scrim}%`} onChange={chooseShade} /> : null}
+      {useIt}
+    </div> : null}
   </>
 }
 
@@ -655,7 +692,7 @@ export function useSampleFrost(stage: HTMLElement | null, canvas: HTMLCanvasElem
  * wallpaper being tried, frosted as the panel's cards are. `children` is Use
  * on Twitch and the line under it. On a narrow window it sits over the pictures.
  */
-function WallpaperLivePreview({ recipe, wallpaper, finish, paint, tenure, shown, plays, peekGlass, children }: {
+function WallpaperLivePreview({ recipe, wallpaper, finish, paint, tenure, shown, plays, children }: {
   recipe: ReturnType<typeof wallpaperRecipe>
   wallpaper: PulseWallpaperPreference
   finish: Finish | null
@@ -663,7 +700,6 @@ function WallpaperLivePreview({ recipe, wallpaper, finish, paint, tenure, shown,
   tenure: SupporterTenure
   shown?: 'own' | 'sample' | 'trying'
   plays: number
-  peekGlass: boolean
   children: ReactNode
 }) {
   const [stage, setStage] = useState<HTMLDivElement | null>(null)
@@ -675,7 +711,7 @@ function WallpaperLivePreview({ recipe, wallpaper, finish, paint, tenure, shown,
   return <aside className="pulse-wallpaper-aside" aria-label={t('Live preview')}>
     <div className="pulse-wallpaper-preview" data-supporter-wallpaper={recipe?.key} style={{ '--pulse-scrim': wallpaper.scrim / 100 } as CSSProperties}>
       {recipe ? <WallpaperCanvas className="pulse-wallpaper-preview-art" recipe={recipe} paint={finish ?? 'none'} seed={wallpaper.seed} onPaint={onPaint} play={moves && !reduced ? plays : undefined} winter={wallpaper.winter === true} /> : null}
-      <div ref={setStage} className="pulse-supporter-sample-stage" data-frost={wallpaper.frost ?? 'adapt'} data-peek-glass={peekGlass ? '' : undefined}>
+      <div ref={setStage} className="pulse-supporter-sample-stage" data-frost={wallpaper.frost ?? 'adapt'}>
         <SupporterLookPreview finish={finish} paint={paint} tenure={tenure} shown={shown} />
         <NoSavedEmotes recipe={recipe} line />
       </div>

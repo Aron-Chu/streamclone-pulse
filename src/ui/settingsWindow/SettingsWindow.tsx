@@ -8,22 +8,23 @@ import { useSettingsHostOpener } from '../OpenAllSettingsButton.tsx'
 import type { PulsePanelSurfaceState } from '../pulsePanelLayout.ts'
 import { usePulseHealth } from '../usePulseHealth.ts'
 import { usePulsePreferences } from '../usePulsePreferences.ts'
-import { theme } from '../theme.ts'
 import { GLIDE_ID } from '../motion/curves.ts'
 import { placeWindow, type Box, type Placement } from './placement.ts'
 import { CLOSE, DONE, FIND, Icon, ON, OUT, REDO, SectionBody, usePanelUndo, type PageParts } from './sections.tsx'
-import { ROWS, SECTIONS, searchRows, type RowId, type SectionId, type SettingsRow } from './settingsIndex.ts'
+import { ACCOUNT_PAGE, ROWS, SECTIONS, searchRows, type RowId, type SectionId, type SettingsRow } from './settingsIndex.ts'
 import { SETTINGS_WINDOW_CSS } from './settingsWindowCss.ts'
 import { WINDOW_FRAME_CLOSE, WINDOW_FRAME_DOCUMENT, WINDOW_FRAME_SUPPORTER_DOCUMENT, windowFrameAvailable, windowFrameHash } from '../../windowFrame/frameProtocol.ts'
+import { besidePanelHash, clearPanelTryOn, panelTryOnFrom, type PanelTryOn } from '../../shared/panelTryOn.ts'
 import { useChatPage } from '../ChatPageSlot.tsx'
 import { CrestIcon } from '../CrestIcon.tsx'
 
 /**
  * The panel's Settings window (board settings-window, ★B): one window over
- * Twitch, opened from the bar's gear. It sits 820 wide beside the panel, as
- * tall as it (board settings-roomy, ★1B; src/ui/settingsWindow/placement.ts),
- * or centred when there is no room. On Panel and Chart the dim lifts off the
- * panel and a violet ring goes round it, brightening once per change (★2A). It replaces Quick settings and
+ * Twitch, opened from the bar's gear. It fills the room beside the panel, as
+ * tall as it (bigger Settings, ★ Wide, 30 Dec; src/ui/settingsWindow/placement.ts),
+ * or sits centred when there is no room. On Panel, Chart and Supporter the dim
+ * lifts off the panel, which shows each change, and wears the look being tried
+ * in Supporter until the window closes (panelTryOn.ts). It replaces Quick settings and
  * ships in content/settings-window.js (src/content/settingsWindow.ts), never
  * in content/twitch.js; the worker injects it when the pointer or focus first
  * reaches the gear, or a Settings button in the panel is pressed
@@ -44,13 +45,13 @@ import { CrestIcon } from '../CrestIcon.tsx'
  * can't read it; a build that can't frame it (Firefox) links the page instead.
  * Supporter is the first tab, framed the same way (board supporter-door ★2A),
  * where the panel header's chip and the toolbar popup's row open the window;
- * Account & sign-in stays a ↗ row.
+ * What has no tab here stays a ↗ row.
  *
  * The StreamPulse page (options/index.html) shows the same window as the page
  * itself (SettingsPage, page mode): no dialog and no ✕, the section follows the
  * address, and the ↗ rows work in place through parts the page builds
  * (PageParts), so page-only code never ships in this chunk. Its sidebar adds
- * the page's own sections (Account & sign-in, My Moments, Developer), whose
+ * the page's own sections (Supporter, My Moments, Account, Developer), whose
  * components bring their own heading.
  */
 
@@ -88,7 +89,7 @@ function shiftOf(el: Element | null | undefined): [number, number] {
  * Mounts the window the first time it opens and keeps it, closed, after that,
  * so a second opening waits on nothing.
  */
-export function SettingsWindow({ open, onClose, channel, anchor, allMoments, supporter, member }: {
+export function SettingsWindow({ open, onClose, channel, anchor, allMoments, supporter, member, onTryLook }: {
   open: boolean
   onClose: () => void
   channel?: SettingsWindowChannel
@@ -100,14 +101,16 @@ export function SettingsWindow({ open, onClose, channel, anchor, allMoments, sup
   supporter?: boolean
   /** A Supporter: their tab reads Your look. */
   member?: boolean
+  /** The panel wears the look being tried in Supporter; null takes it off again. Left out where no wallpaper draws (Twitch's light theme). */
+  onTryLook?: (look: PanelTryOn | null) => void
 }) {
   const [seen, setSeen] = useState(open)
   if (open && !seen) setSeen(true)
-  return seen ? <Window open={open} onClose={onClose} channel={channel} anchor={anchor} allMoments={allMoments} supporter={supporter} member={member} /> : null
+  return seen ? <Window open={open} onClose={onClose} channel={channel} anchor={anchor} allMoments={allMoments} supporter={supporter} member={member} onTryLook={onTryLook} /> : null
 }
 
 /** A section beyond the window's own: the StreamPulse page's. */
-export type PageSectionId = 'supporter' | 'moments' | 'developer'
+export type PageSectionId = 'supporter' | 'moments' | 'account' | 'developer'
 export type PageSection = SectionId | PageSectionId
 
 /** What the StreamPulse page hands the window it shows. */
@@ -134,12 +137,14 @@ export function SettingsPage(page: PageFrame) {
   return <Window open onClose={noop} page={page} />
 }
 const noop = () => {}
-/** Over Twitch, My Moments' tab: after the window's own sections, as the page's are. */
+/** Over Twitch, My Moments' and Account's tabs: after the window's own sections, as the page's are. */
 const MOMENTS_TAB = { id: 'moments', name: 'My Moments' } as const
+const ACCOUNT_TAB = { id: 'account', name: 'Account' } as const
+const PAGE_LINKS = [{ id: 'supporter', name: 'Supporter' } as const, MOMENTS_TAB, ...(ACCOUNT_PAGE ? [ACCOUNT_TAB] : [])]
 
-function Window({ open, onClose, channel, anchor, page, allMoments, supporter, member }: {
+function Window({ open, onClose, channel, anchor, page, allMoments, supporter, member, onTryLook }: {
   open: boolean; onClose: () => void; channel?: SettingsWindowChannel; anchor?: HTMLElement | null; page?: PageFrame; allMoments?: boolean
-  supporter?: boolean; member?: boolean
+  supporter?: boolean; member?: boolean; onTryLook?: (look: PanelTryOn | null) => void
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const frameRef = useRef<HTMLDivElement>(null)
@@ -163,7 +168,7 @@ function Window({ open, onClose, channel, anchor, page, allMoments, supporter, m
   // The framed My Moments opens on the window's channel, or on every channel from the panel's All channels.
   const [frameAll, setFrameAll] = useState(false)
   const momentsRef = useRef<HTMLIFrameElement>(null)
-  // Supporter's tab, first over Twitch (board supporter-door ★2A): our own page, framed the same way.
+  // Supporter's tab, first over Twitch (board supporter-door ★2A), and Account's, last: our own page, framed the same way.
   const [supporterDocument] = useState(() => {
     if (page || !windowFrameAvailable(WINDOW_FRAME_SUPPORTER_DOCUMENT)) return null
     try { return chrome.runtime.getURL(WINDOW_FRAME_SUPPORTER_DOCUMENT) } catch { return null }
@@ -173,7 +178,12 @@ function Window({ open, onClose, channel, anchor, page, allMoments, supporter, m
   const section: PageSection = page ? page.section : ownSection
   const setSection = (id: PageSection) => page ? page.onSection(id) : setOwnSection(id)
   const showingFrame = framed && section === 'moments'
-  const ownFrame = section === 'supporter' ? supporterDocument : null
+  // Beside a panel that can wear a wallpaper, Supporter's page shows no sample of its own: the panel is the preview.
+  const [windowName] = useState(() => Math.random().toString(36).slice(2, 10).padEnd(4, '0'))
+  const [placed, setPlaced] = useState<Placement & { panel?: Box; radius?: string } | null>(null)
+  const tryLook = supporterDocument && placed?.panel ? onTryLook : undefined
+  const trying = open && section === 'supporter' && !!tryLook
+  const ownFrame = section === 'supporter' ? supporterDocument && supporterDocument + (tryLook ? besidePanelHash(windowName) : '') : section === 'account' && supporterDocument ? `${supporterDocument}#account` : null
   // Settings > Chat, asked for as the window opens so it is there by the time it is picked. The page has its own.
   const chatPage = useChatPage(!page)
   const [query, setQuery] = useState('')
@@ -300,8 +310,23 @@ function Window({ open, onClose, channel, anchor, page, allMoments, supporter, m
     return () => window.removeEventListener('message', onMessage)
   }, [open, showingFrame, ownFrame])
 
-  // ★1B: beside the panel, measured while open: on resize and when the panel changes size.
-  const [placed, setPlaced] = useState<Placement & { panel?: Box; radius?: string } | null>(null)
+  // The panel wears what this window's Supporter page is trying, until the tab, the window or the panel goes.
+  useEffect(() => {
+    const changes = globalThis.chrome?.storage?.onChanged
+    if (!trying || !tryLook || !changes) return
+    const listener = (items: Record<string, chrome.storage.StorageChange>, area: string) => {
+      const look = panelTryOnFrom(items, area, windowName)
+      if (look) tryLook(look)
+    }
+    changes.addListener(listener)
+    return () => {
+      changes.removeListener(listener)
+      tryLook(null)
+      void clearPanelTryOn().catch(() => undefined)
+    }
+  }, [trying, tryLook, windowName])
+
+  // Beside the panel, measured while open: on resize and when the panel changes size.
   useLayoutEffect(() => {
     if (page || !open) return
     const owner = anchor?.getRootNode()
@@ -346,8 +371,8 @@ function Window({ open, onClose, channel, anchor, page, allMoments, supporter, m
       moves?.disconnect()
     }
   }, [open, page, anchor])
-  // ★2A: on Panel and Chart the panel is lit, and each change brightens its ring once.
-  const lit = !!placed?.panel && (section === 'panel' || section === 'chart')
+  // On Panel, Chart and Supporter the panel is lit: it shows each change.
+  const lit = !!placed?.panel && (section === 'panel' || section === 'chart' || trying)
   const spotRef = useRef<HTMLDivElement>(null)
   const windowRef = useRef<HTMLDivElement>(null)
   // The panel gliding to a new spot (Panel > Where Pulse sits): its dim hole and this
@@ -377,38 +402,6 @@ function Window({ open, onClose, channel, anchor, page, allMoments, supporter, m
     const dy = Math.round(was.box.top - placed.box.top)
     if (dx || dy) follow(windowRef.current, [{ translate: `${dx}px ${dy}px` }, { translate: '0 0' }])
   }, [placed, anchor])
-  useEffect(() => {
-    const body = pageRef.current
-    if (!lit || !body) return
-    // Only a change the viewer just made: a card that finishes loading picked stays quiet.
-    // A native change event only ever comes from the viewer, however long they took.
-    let touched = 0
-    let rung = 0
-    const touch = () => { touched = performance.now() }
-    const ring = (theirs = false) => {
-      const spot = spotRef.current
-      const now = performance.now()
-      if (!spot?.animate || (!theirs && now - touched > 1_500) || now - rung < 120 || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
-      rung = now
-      spot.animate([{ offset: 0.5, outlineColor: theme.accentSoft }], { duration: 240, easing: 'ease-out' })
-    }
-    // A picked card (aria-checked) or a changed switch, colour or field.
-    const picks = typeof MutationObserver === 'undefined' ? null : new MutationObserver(records => {
-      if (records.some(record => (record.target as Element).getAttribute('aria-checked') === 'true')) ring()
-    })
-    picks?.observe(body, { attributes: true, attributeFilter: ['aria-checked'], subtree: true })
-    body.addEventListener('pointerdown', touch)
-    body.addEventListener('keydown', touch)
-    const changed = () => ring(true)
-    body.addEventListener('change', changed)
-    return () => {
-      picks?.disconnect()
-      body.removeEventListener('pointerdown', touch)
-      body.removeEventListener('keydown', touch)
-      body.removeEventListener('change', changed)
-    }
-  }, [lit])
-
   // Another section starts at its top.
   useLayoutEffect(() => { pageRef.current?.scrollTo?.(0, 0) }, [section])
 
@@ -444,7 +437,7 @@ function Window({ open, onClose, channel, anchor, page, allMoments, supporter, m
   const reachable = health?.ok === true
   // An orphaned tab (the extension updated or reloaded): every row here goes
   // through the dead connection, so a reload is all the window offers. The page
-  // keeps its sections (Account & sign-in and My Moments work on this device),
+  // keeps its sections (Supporter and My Moments work on this device),
   // and Test gives way to Reload page in the bar.
   const disconnected = connectionError === EXTENSION_RECONNECT_MESSAGE
   // The body and Test give way to Reload page: focus goes there, not nowhere.
@@ -483,22 +476,32 @@ function Window({ open, onClose, channel, anchor, page, allMoments, supporter, m
     return () => window.clearTimeout(timer)
   }, [testPassed])
 
-  // Cards is a row only while a wallpaper is saved.
-  const results = searchRows(query, !!page).filter(id => id !== 'cards' || page?.parts.islandShade)
+  const results = searchRows(query, !!page)
   const searching = query.trim() !== ''
+  // A picked result goes with the search. Where it named no row to land on, focus goes to its tab, not nowhere.
+  const searched = useRef(false)
+  useEffect(() => {
+    const picked = searched.current && !searching
+    searched.current = searching
+    const root = pageRef.current?.getRootNode() as Document | ShadowRoot | undefined
+    if (!picked || !root || (root.activeElement && root.activeElement !== document.body)) return
+    frame()?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true })
+  }, [searching])
 
-  /** Opens a row: its section with the row lit, or its page when it has no section. */
+  /** The tab a row without a section opens, when this window has it. */
+  function tabFor(id: RowId) {
+    const { section: own, opens }: SettingsRow = ROWS[id]
+    return own ? undefined : tabs.find(item => item.id === (opens === 'moments-storage' ? 'moments' : opens))
+  }
+
+  /** Opens a row: its section with the row lit, its tab, or its place on the StreamPulse page. */
   function go(id: RowId) {
     const row: SettingsRow = ROWS[id]
     setQuery('')
-    if (!row.section) {
-      // On the page, Account & sign-in and My Moments are its own sections.
-      if (page) { if (row.opens === 'supporter' || row.opens === 'moments') setSection(row.opens) }
-      else if (framed && row.opens === 'moments') choose('moments')
-      else if (row.opens) void openOnPage(row.opens)
-      return
-    }
-    setSection(row.section)
+    const tab = tabFor(id)
+    if (tab) choose(tab.id)
+    else if (row.section) setSection(row.section)
+    else { if (row.opens) void openOnPage(row.opens); return }
     quietFind.current = false
     setFound(id)
   }
@@ -546,19 +549,19 @@ function Window({ open, onClose, channel, anchor, page, allMoments, supporter, m
     hits[Math.min(hits.length - 1, at + step)]?.focus()
   }
 
-  // Over Twitch, Supporter leads (★2A) and My Moments follows the window's own sections, a hairline before each group.
+  // Over Twitch, Supporter leads (★2A), and My Moments and Account follow the window's own sections, one plain list.
   const ownTabs = supporterDocument ? [{ id: 'supporter', name: member ? 'Your look' : 'Supporter' } as const] : []
-  const tabs: ReadonlyArray<{ id: PageSection; name: string }> = page ? [...SECTIONS, ...page.tabs] : [...ownTabs, ...SECTIONS, ...(framed ? [MOMENTS_TAB] : [])]
-  const gaps = page ? [SECTIONS.length] : [ownTabs.length || -1, ownTabs.length + SECTIONS.length]
+  const tabs: ReadonlyArray<{ id: PageSection; name: string }> = page ? [...SECTIONS, ...page.tabs] : [...ownTabs, ...SECTIONS, ...(framed ? [MOMENTS_TAB] : []), ...(supporterDocument && ACCOUNT_PAGE ? [ACCOUNT_TAB] : [])]
   const term = query.trim().toLowerCase()
   const destination = searching && tabs.find(item => item.name.toLowerCase() === term || t(item.name).toLowerCase() === term || item.id === term)
   const tabName = t(tabs.find(item => item.id === section)?.name ?? '')
   // A section of the window's own (the page's sections bring their own heading).
   const current = SECTIONS.find(item => item.id === section)
   const sectionName = (id: SectionId | null) => SECTIONS.find(item => item.id === id)?.name ?? (page ? '' : 'StreamPulse page')
-  // Where a search result goes: its section, or the StreamPulse page; My Moments' own tab needs no name.
-  const hitPlace = (id: RowId) => framed && id === 'moments' ? '' : sectionName(ROWS[id].section)
-  const pageLinks: ReadonlyArray<'account' | 'moments'> = framed ? ['account'] : ['account', 'moments']
+  // Where a search result goes: its section, its tab, or the StreamPulse page; a tab's own result needs no name.
+  const hitPlace = (id: RowId) => { const tab = tabFor(id); return !tab ? sectionName(ROWS[id].section) : tab.id === id ? '' : tab.name }
+  // What this window has no tab for opens on the StreamPulse page.
+  const pageLinks = PAGE_LINKS.filter(link => !tabs.some(item => item.id === link.id))
   // The page is the window, so its title is the page's heading.
   const Title = page ? 'h1' : 'h2'
   const Heading = page ? 'h2' : 'h3'
@@ -619,7 +622,7 @@ function Window({ open, onClose, channel, anchor, page, allMoments, supporter, m
                     <span>{t(destination.name)}</span>
                   </button>
                 ) : null}
-                {results.length || destination ? results.map(id => (
+                {results.length || destination ? results.filter(id => !destination || id !== destination.id).map(id => (
                   <button key={id} type="button" className="pulse-sw-nav pulse-sw-hit" onClick={() => go(id)}>
                     <span>{t(ROWS[id].label)}</span>{hitPlace(id) ? <small>{t(hitPlace(id))}</small> : null}
                   </button>
@@ -627,23 +630,23 @@ function Window({ open, onClose, channel, anchor, page, allMoments, supporter, m
               </div>
             ) : <>
               <div className="pulse-sw-tabs" role="tablist" aria-orientation="vertical" aria-label={t('Settings sections')} onKeyDown={onTabKey}>
-                {tabs.map((item, index) => (
-                  <button key={item.id} id={tabId(item.id)} type="button" role="tab" className={gaps.includes(index) ? 'pulse-sw-nav pulse-sw-nav-gap' : 'pulse-sw-nav'} data-sw-section={item.id}
+                {tabs.map(item => (
+                  <button key={item.id} id={tabId(item.id)} type="button" role="tab" className="pulse-sw-nav" data-sw-section={item.id}
                     aria-selected={item.id === section} aria-controls={panelId} tabIndex={item.id === section ? 0 : -1}
                     onClick={() => choose(item.id)}>
                     {!page && item.id === 'supporter' ? <CrestIcon size={15} className="pulse-crest" /> : null}{t(item.name)}
                   </button>
                 ))}
               </div>
-              {page ? null : <>
+              {pageLinks.length ? <>
                 <hr className="pulse-sw-sep" />
                 <p className="pulse-sw-grp">{t('On the StreamPulse page')}</p>
-                {pageLinks.map(id => (
-                  <button key={id} type="button" className="pulse-sw-nav" data-settings-host-cta={ROWS[id].opens} disabled={opening} onClick={() => void openOnPage(ROWS[id].opens)}>
-                    {t(ROWS[id].label)}<Icon d={OUT} />
+                {pageLinks.map(({ id, name }) => (
+                  <button key={id} type="button" className="pulse-sw-nav" data-settings-host-cta={id} disabled={opening} onClick={() => void openOnPage(id)}>
+                    {t(name)}<Icon d={OUT} />
                   </button>
                 ))}
-              </>}
+              </> : null}
             </>}
           </nav>
           <Main className="pulse-sw-main" id={page ? 'settings-content' : undefined} tabIndex={page ? -1 : undefined}>
@@ -658,14 +661,15 @@ function Window({ open, onClose, channel, anchor, page, allMoments, supporter, m
                   {lit ? <span className="pulse-sw-onpanel">{t('Changes show on your panel')}<Icon d={ON} /></span> : null}
                 </div>
                 <SectionBody section={current.id} preferences={preferences} openOnPage={target => void openOnPage(target)} opening={opening} parts={page?.parts} ChatPage={chatPage} member={member} panelUndo={panelUndo}
-                  openMoments={framed ? () => choose('moments') : undefined} />
+                  momentsTab={framed} />
               </> : null}
               {showingFrame ? (
                 <iframe ref={momentsRef} className="pulse-sw-frame" title={t('My Moments')} allow="clipboard-write"
                   src={frameDocument + windowFrameHash({ login: channel?.login ?? null, all: frameAll || !channel?.login })} />
               ) : null}
+              {/* Keyed: Supporter and Account are one page, and a changed hash alone would not reload it. */}
               {open && ownFrame ? (
-                <iframe ref={ownRef} className="pulse-sw-frame" title={tabName} src={ownFrame} />
+                <iframe key={section} ref={ownRef} className="pulse-sw-frame" title={tabName} src={ownFrame} />
               ) : null}
               {page?.children}
               {page?.after}
@@ -692,7 +696,7 @@ function Window({ open, onClose, channel, anchor, page, allMoments, supporter, m
         tabIndex={-1}
         data-sw-side={placed?.panel ? placed.side ?? undefined : undefined}
       >
-        {/* The dim, with a hole where the panel is; lit, the hole clears and rings the panel. */}
+        {/* The dim, with a hole where the panel is; lit, the hole clears. */}
         {placed?.panel ? <div ref={spotRef} className="pulse-sw-spot" data-lit={lit || undefined}
           style={{ left: placed.panel.left, top: placed.panel.top, width: placed.panel.width, height: placed.panel.height, borderRadius: placed.radius }} /> : null}
         <div ref={windowRef} className="pulse-sw" lang={uiLanguage()} data-sw-surface="twitch" data-overlay-settings-panel="true" style={placed ? { inset: 'auto', margin: 0, ...placed.box } : undefined}>

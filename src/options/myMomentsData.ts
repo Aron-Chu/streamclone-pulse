@@ -34,8 +34,11 @@ export function myMomentsProblem(raw: unknown, change: boolean): string {
   if (/reach StreamPulse|extension_api_|fetch|network|timeout|account_temporarily_unavailable|\b5\d\d\b/i.test(text)) return 'Couldn’t reach StreamPulse. Your saves on this browser are safe.'
   return change ? 'Couldn’t save that. Try again.' : 'Couldn’t load your moments. Try again.'
 }
+/** The My Moments parts open on this page. A change in one (Clear history, the History switch) is read again by the others. */
+const openParts = new Set<() => void>()
 export function createMyMomentsRepository(): LibraryRepository {
   let scope: string | undefined
+  let own: (() => void) | undefined
   async function request(command?: LibraryCommand): Promise<MyMomentsSnapshot> {
     if (command && (!scope || ['interaction', 'create-collection'].includes(command.kind))) throw new Error('This action is unavailable.')
     if (command?.kind === 'save' || command?.kind === 'remove-visit') command = { ...command, reference: reference(command.reference) }
@@ -48,6 +51,7 @@ export function createMyMomentsRepository(): LibraryRepository {
     } catch (error) { throw new Error(myMomentsProblem(error, !!command)) }
     if (result?.type !== 'MY_MOMENTS' || !result.snapshot?.production) throw new Error(myMomentsProblem(result?.error, !!command))
     scope = result.snapshot.scope
+    if (command) for (const changed of [...openParts]) if (changed !== own) changed()
     return result.snapshot
   }
   return {
@@ -58,8 +62,10 @@ export function createMyMomentsRepository(): LibraryRepository {
       const heard = (message: unknown, sender: chrome.runtime.MessageSender) => {
         if ((message as { type?: unknown } | null)?.type === MY_MOMENTS_CHANGED && !sender.tab) onChange()
       }
+      own = onChange
+      openParts.add(onChange)
       chrome.runtime.onMessage.addListener(heard)
-      return () => chrome.runtime.onMessage.removeListener(heard)
+      return () => { openParts.delete(onChange); chrome.runtime.onMessage.removeListener(heard) }
     },
     export: async () => {
       const snapshot = await request()

@@ -1,5 +1,6 @@
 import { t, uiLanguage } from './uiText.ts'
 import { FeedbackButton } from './FeedbackButton.tsx'
+import { PulseThemedSelect } from './PulseThemedSelect.tsx'
 import * as react from 'react'
 import * as jsx from 'react/jsx-runtime'
 import { sendBackgroundMessage } from '../content/bridge.ts'
@@ -14,7 +15,7 @@ export function settingsWindowHost(): SettingsWindowHost {
     react,
     jsx,
     t, uiLanguage,
-    feedback: FeedbackButton, send: sendBackgroundMessage,
+    feedback: FeedbackButton, select: PulseThemedSelect, send: sendBackgroundMessage,
     analyticsIngest: EXTENSION_ANALYTICS_INGEST_ENABLED,
     diagnosticsIngest: EXTENSION_DIAGNOSTICS_INGEST_ENABLED,
   }

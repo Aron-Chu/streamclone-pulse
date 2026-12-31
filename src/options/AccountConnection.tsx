@@ -20,7 +20,7 @@ const unavailable: Record<Extract<SupporterAccountState, { state: 'unavailable' 
 const unrenewed = 'This extension is still connected, but the account service is temporarily unavailable. Your free tools still work; check again in a moment.'
 
 /**
- * Not mounted. The Account & Supporter page signs in through SupporterJourney,
+ * Not mounted. The Account page signs in through SupporterJourney,
  * which carries Continue with Twitch (PULSE_EXTENSION_TWITCH_SIGNIN tester or
  * public) and the invited-tester device link itself.
  *

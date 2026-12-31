@@ -28,3 +28,8 @@ export async function startLooksTrial(): Promise<void> {
     if (!await readLooksOn()) throw new Error('Free looks could not be confirmed')
   })
 }
+
+/** Takes the free look off Twitch. The look itself stays saved, so one press puts it back. */
+export async function stopLooksTrial(): Promise<void> {
+  return navigator.locks.request(LOOKS_TRIAL_KEY, () => chrome.storage.local.remove(LOOKS_TRIAL_KEY))
+}

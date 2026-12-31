@@ -10,7 +10,7 @@ import type { KeyboardEvent, ReactNode } from 'react'
  * Each picker is a radio group: one tab stop (the chosen option), arrow keys
  * move and choose, Home and End jump to the first and last option.
  */
-export type ChoicePickerKind = 'accent' | 'density' | 'placement' | 'look'
+export type ChoicePickerKind = 'accent' | 'density' | 'placement' | 'look' | 'tile'
 
 export interface ChoiceOption<T extends string> {
   value: T

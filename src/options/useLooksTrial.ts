@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { LOOKS_TRIAL_KEY, readLooksOn, startLooksTrial } from '../shared/supporterLooksTrial.ts'
+import { LOOKS_TRIAL_KEY, readLooksOn, startLooksTrial, stopLooksTrial } from '../shared/supporterLooksTrial.ts'
 
 /** Whether free looks are on (undefined until read). Keeps both settings surfaces in sync without a polling timer. */
 export function useLooksTrial(eligible: boolean) {
@@ -38,5 +38,13 @@ export function useLooksTrial(eligible: boolean) {
     catch { setOn(undefined); setFailed(true) }
     finally { setPending(false) }
   }
-  return { on: eligible ? on : undefined, start, pending, failed: eligible && failed }
+  /** Resolves false when the look is still on. */
+  const stop = async (): Promise<boolean> => {
+    if (!eligible || pending || on !== true) return false
+    setPending(true)
+    try { await stopLooksTrial(); setOn(false); return true }
+    catch { return false }
+    finally { setPending(false) }
+  }
+  return { on: eligible ? on : undefined, start, stop, pending, failed: eligible && failed }
 }

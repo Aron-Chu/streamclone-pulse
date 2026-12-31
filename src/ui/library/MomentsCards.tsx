@@ -231,7 +231,7 @@ export function MomentsCards({ snapshot, clock, busy, contexts, presentations, l
       <section className="pl-mm-section" aria-labelledby={`${id}-history`}>
         <div ref={historyHead} className="pulse-mm-h pl-mm-history-head"><h3 id={`${id}-history`}>{t('History')}</h3>
           <span id={`${id}-history-help`}>played 10 s or more, {syncing ? 'synced to your account' : 'on this browser only'}</span>
-          {/* History's only on/off switch (★H1); Privacy & data keeps how long it is kept, and sync. */}
+          {/* History's only on/off switch (★H1); My Moments history, below, has how long it is kept, and sync. */}
           <button type="button" role="switch" className="pl-switch" aria-checked={capture} aria-labelledby={`${id}-history`} aria-describedby={`${id}-history-help`}
             disabled={busy} onClick={onHistorySwitch} /></div>
         {!capture && pastAll.length ? <p className="pulse-mm-hint pl-mm-paused">History is off. What it kept stays until it expires.</p> : null}

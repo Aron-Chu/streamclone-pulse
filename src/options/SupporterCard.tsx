@@ -2,8 +2,8 @@ import { t } from '../ui/uiText.ts'
 import { useId, type ReactNode } from 'react'
 import type { SupporterStatus } from '../shared/supporterAccount.ts'
 import type { SupporterPaintStyle, SupporterTenure } from '../shared/supporterPaint.ts'
+import { CHORUS_CENTER, CHORUS_SIDES } from '../shared/brandPeak.ts'
 import { CrestIcon } from '../ui/CrestIcon.tsx'
-import { PeakMark } from '../ui/PeakMark.tsx'
 import type { SupporterFinishId } from '../ui/supporterFinish.ts'
 
 /**
@@ -148,7 +148,7 @@ function CardAvatar({ identity }: { identity: CardIdentity }) {
   return (
     <span className="pulse-supporter-card-avatar" data-identity={identity.kind} aria-hidden="true">
       {identity.kind !== 'twitch' || !identity.displayName
-        ? <PeakMark size={20} strokeWidth={1.8} stroke="currentColor" />
+        ? <svg width="24" height="24" viewBox="0 0 64 64"><path fill="#2dd4bf" d={CHORUS_SIDES} /><path fill="#d0ff54" d={CHORUS_CENTER} /></svg>
         : identity.picture
           ? <img src={identity.picture} alt="" referrerPolicy="no-referrer" />
           : identity.displayName.charAt(0).toUpperCase()}

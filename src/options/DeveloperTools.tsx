@@ -22,6 +22,7 @@ import { PulseSectionCard } from '../ui/PulseSectionCard.tsx'
 import { DEVICE_LINK_ENABLED } from '../shared/deviceLink.ts'
 import { deviceLinkWithCode } from '../shared/portalLinks.ts'
 import type { SupporterAccountState } from '../shared/supporterAccount.ts'
+import { ACCOUNT_PAGE } from '../ui/settingsWindow/settingsIndex.ts'
 import { openPortal } from './openPortal.ts'
 import { useAccountConnection } from './useAccountConnection.ts'
 import { usePortalOrigin } from './usePortalOrigin.ts'
@@ -140,7 +141,7 @@ export function DeveloperTools() {
 function testerLine(account: SupporterAccountState | null): string | null {
   if (!account) return 'Checking the connection…'
   switch (account.state) {
-    case 'linked': return 'This extension is connected. Sign out from Account & Supporter.'
+    case 'linked': return `This extension is connected. Sign out from ${ACCOUNT_PAGE ? 'Account' : 'Supporter'}.`
     case 'pending': return `Finish on streampulse.stream. If it asks for a code, it is ${account.code}.`
     case 'denied': return 'The last request was declined. You can start again.'
     case 'expired': return 'The last code expired before it was approved. Start again for a new one.'
@@ -154,7 +155,7 @@ function testerLine(account: SupporterAccountState | null): string | null {
 /**
  * Invited testers connect this extension to a StreamPulse account with a
  * one-time code approved on streampulse.stream. It is never a purchase, so it
- * sits here, not on the Supporter offer. Account & Supporter shows the same
+ * sits here, not on the Supporter offer. Supporter shows the same
  * pending code and the connection once it is approved.
  */
 function TesterAccount() {

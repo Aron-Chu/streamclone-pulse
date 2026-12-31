@@ -181,7 +181,8 @@ export function ChatPage({ mode, children }: ChatPageProps) {
   const tile = (word: string, say?: string, wake?: number) =>
     <Tile key={word} word={word} name={effectName(word)} say={say} on={pick[tab] === word} wake={wake} still={still} framed={tab === 'a'} />
 
-  return <>
+  // Its own box: the message pinned at the top leaves with the maker, so it never covers the settings after it.
+  return <div>
     <style>{css}</style>
     <div className="pulse-cp-stick" data-chat-page>
       <Lines text={prefix + 'GG'} mode={mode} plays={plays} still={still} />
@@ -231,5 +232,5 @@ export function ChatPage({ mode, children }: ChatPageProps) {
       </div>
       <p className="pulse-sw-hint">{t('The FX button in Twitch chat adds the prefix for you.')}</p>
     </div>
-  </>
+  </div>
 }

@@ -1,5 +1,6 @@
 import { t } from '../ui/uiText.ts'
 import { useCallback, useState } from 'react'
+import { ACCOUNT_PAGE } from '../ui/settingsWindow/settingsIndex.ts'
 import { supporterPerksAllowed, type SupporterCosmetics, type SupporterEntitlement } from '../shared/supporterAccount.ts'
 import { supporterEarlyAccess } from '../shared/supporterEarlyAccess.ts'
 import { supporterTenureForMonths } from '../shared/supporterPaint.ts'
@@ -10,21 +11,23 @@ import { SupporterJourney, type FramedSupporter } from './SupporterJourney.tsx'
 import { SupporterChatBadgeControls } from './SupporterChatBadgeControls.tsx'
 
 /**
- * Account & Supporter, direction B "Your card" of the 2026-10-07 redesign:
+ * Supporter and Account, direction B "Your card" of the 2026-10-07 redesign:
  * your card (who you are, your membership, the crest ladder, and the one
  * action that matters now), the Your look studio (only you), Seen in chat
- * (public), then the account.
+ * (public). The account has a page of its own.
  *
  * A Supporter's card wears what they have equipped; everyone else's wears the
  * sample. Since 27 Dec the page is one offer, one preview and one button: the
- * offer's words, the pictures with the preview beside them, then the account. Nothing here grants anything: membership comes from
- * the worker's server-checked projection.
+ * offer's words, then the pictures with the preview beside them. Nothing here
+ * grants anything: membership comes from the worker's server-checked projection.
  *
- * Framed in the Settings window over Twitch (board supporter-door ★2A), it is
- * the window's Supporter tab: its heading, the card and Your look. Seen in
- * chat and the account stay on the StreamPulse page.
+ * `view` picks the half: `looks` is the Supporter tab, `account` the Account
+ * tab (28 Dec). Both are framed in the Settings window over Twitch (board
+ * supporter-door ★2A); Seen in chat stays on the StreamPulse page.
  */
-export function SupporterAccountSection({ framed }: { framed?: FramedSupporter } = {}) {
+export function SupporterAccountSection({ framed, view = 'looks' }: { framed?: FramedSupporter; view?: 'looks' | 'account' } = {}) {
+  // Under the page's h1, or the window's h2.
+  const Heading = framed ? 'h3' : 'h2'
   // `entitlement` is fresh, for the paid controls; `shown` is the last confirmed
   // membership on screen, which keeps the look through a failed refresh.
   const [entitlement, setEntitlement] = useState<SupporterEntitlement | null>(null)
@@ -55,11 +58,10 @@ export function SupporterAccountSection({ framed }: { framed?: FramedSupporter }
     <section className="pulse-settings-page-section">
     <div className="pulse-supporter-settings">
       {/* Framed, the offer's own heading (Make Pulse yours) is the page's; a Supporter's page is named. */}
-      {framed ? perks ? <div className="pulse-sw-head"><div><h3 className="pulse-sw-h">{t('Your look')}</h3></div></div> : null : <div className="pulse-settings-workspace-heading">
-        <h2>{t('Account & Supporter')}</h2>
-        {/* Billing is promised only where there is billing to show. */}
-        <p>{t(perks || onSale ? 'Your look on Twitch, your StreamPulse account, and billing.' : 'Supporter looks and your StreamPulse account.')}</p>
-      </div>}
+      {view === 'account' ? <div className="pulse-sw-head"><div>
+        <Heading className="pulse-sw-h">{t('Account')}</Heading>
+        <p className="pulse-sw-intro">{t('Your StreamPulse sign-in. Everything on the panel works without one.')}</p>
+      </div></div> : perks ? <div className="pulse-sw-head"><div><Heading className="pulse-sw-h">{t('Your look')}</Heading></div></div> : null}
       <SupporterJourney
         onEntitlement={setEntitlement}
         onShown={setShown}
@@ -67,6 +69,8 @@ export function SupporterAccountSection({ framed }: { framed?: FramedSupporter }
         look={{ finish: worn, paint: paint.style }}
         publicCard={framed ? undefined : link => <SupporterChatBadgeControls entitlement={entitlement} unavailable={unavailable} look={chatLook} link={link} />}
         framed={framed}
+        // With no Account page, a connection made another way (the tester link) still has its card here.
+        view={!ACCOUNT_PAGE && !framed ? undefined : view}
       >
         {(card, offerTrial) => <SupporterCosmeticControls entitlement={looksEntitlement} unavailable={unavailable} onSale={onSale} tenure={tenure} onSaved={savedCosmetics} card={card} offerTrial={offerTrial} />}
       </SupporterJourney>

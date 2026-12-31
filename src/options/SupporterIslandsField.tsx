@@ -1,9 +1,7 @@
 import { t } from '../ui/uiText.ts'
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
-import { setPulseWallpaper, type PulseWallpaperPreference } from '../shared/storage.ts'
+import type { PulseWallpaperPreference } from '../shared/storage.ts'
 import { useReducedMotion } from '../ui/motion/useReducedMotion.ts'
-import { usePulseWallpaper } from '../ui/PulseWallpaper.tsx'
-import { SAVE_FAILED } from '../ui/SaveStatus.tsx'
 import { ROWS } from '../ui/settingsWindow/settingsIndex.ts'
 import { PillRange } from './PillRange.tsx'
 import { SOLID_CARDS_NOTE, onWindows, useReducedTransparency } from './reducedTransparency.ts'
@@ -50,54 +48,7 @@ function CardDarknessStrip({ wallpaper, scrim }: { wallpaper: PulseWallpaperPref
   </div>
 }
 
-/**
- * Call 4 ★B (wallpaper rehaul, 11 Dec): while the computer asks for no
- * transparency, the one sentence for it (SOLID_CARDS_NOTE), beside Cards in
- * Fine-tune and in Settings › Panel; on Windows the path to its
- * switch follows. Elsewhere the sentence stands alone (SEARCH-PROMPT.md Q5
- * asks for the macOS and ChromeOS paths). Nothing shows while transparency is on.
- * Under a hint that already says it (`pathOnly`), only the path shows,
- * so the fact is never said twice.
- */
-export function TransparencyNote({ pathOnly = false }: { pathOnly?: boolean }) {
-  const solid = useReducedTransparency()
-  if (!solid) return null
-  const windows = onWindows()
-  if (pathOnly && !windows) return null
-  return <p className="pulse-supporter-detail" data-supporter-transparency-note={windows ? 'windows' : 'other'}>
-    {pathOnly ? `${t('Turn transparency on in')} ${t(WINDOWS_SWITCH)}.` : <>{t(SOLID_CARDS_NOTE)}{windows ? ` ${t('Turn them on in')} ${t(WINDOWS_SWITCH)}.` : null}</>}
-  </p>
-}
-
 const WINDOWS_SWITCH = 'Windows Settings › Accessibility › Visual effects › Transparency effects'
-
-/**
- * Hold to see glass (call 4 ★B): while it is held (pointer, or Space or Enter
- * from the keyboard), the preview shows its islands as glass; letting go puts
- * them back. A press-and-hold, not a switch. Only the preview: the panel
- * keeps following the computer's setting.
- */
-function HoldToSeeGlass({ onPeek }: { onPeek: (held: boolean) => void }) {
-  const [held, setHeld] = useState(false)
-  const peek = useRef(onPeek)
-  peek.current = onPeek
-  const hold = (next: boolean) => { setHeld(next); peek.current(next) }
-  // Leaving the page section while held lets go too.
-  useEffect(() => () => peek.current(false), [])
-  return <button
-    type="button"
-    className="pulse-secondary-btn pulse-supporter-peek"
-    data-held={held ? '' : undefined}
-    onPointerDown={event => { if (event.button === 0) hold(true) }}
-    onPointerUp={() => hold(false)}
-    onPointerLeave={() => { if (held) hold(false) }}
-    onPointerCancel={() => hold(false)}
-    onKeyDown={event => { if ((event.key === ' ' || event.key === 'Enter') && !event.repeat) { event.preventDefault(); hold(true) } }}
-    onKeyUp={event => { if (event.key === ' ' || event.key === 'Enter') hold(false) }}
-    onBlur={() => { if (held) hold(false) }}
-    onContextMenu={event => event.preventDefault()}
-  >Hold to see glass</button>
-}
 
 /**
  * Cards in Fine-tune (Islands until 27 Dec; call 3 ★B, 11 Dec), only with a
@@ -105,9 +56,12 @@ function HoldToSeeGlass({ onPeek }: { onPeek: (held: boolean) => void }) {
  * the look until Use on Twitch. The cards are glass over a wallpaper and plain
  * black without one, so there is no Solid · Glass choice (27 Dec). Glass always
  * adapts to the picture behind each island: Steady is no longer offered, and
- * one saved earlier is kept, said here, with a way back.
+ * one saved earlier is kept, said here, with a way back. While the computer asks
+ * for no transparency the shade changes nothing, so one sentence stands in for
+ * it, with the path to the switch on Windows (SEARCH-PROMPT.md Q5 asks for the
+ * macOS and ChromeOS paths).
  */
-export function SupporterIslandsField({ wallpaper, worn, disabled, onShade, onAdapt, onPeek }: {
+export function SupporterIslandsField({ wallpaper, worn, disabled, onShade, onAdapt }: {
   /** The wallpaper being tried. */
   wallpaper: PulseWallpaperPreference
   /** A wallpaper is on (a key this build draws); without one there is nothing to darken and no row. */
@@ -117,52 +71,22 @@ export function SupporterIslandsField({ wallpaper, worn, disabled, onShade, onAd
   onShade: (scrim: number) => void
   /** Drops a Steady saved before this row, so the islands adapt again. */
   onAdapt: () => void
-  /** The sample shows glass while Hold to see glass is held. */
-  onPeek?: (held: boolean) => void
 }) {
   const solidSystem = useReducedTransparency()
   const hint = useId()
   if (!worn) return null
   return <fieldset className="pulse-supporter-look-row pulse-supporter-seg-row pulse-supporter-islands" aria-describedby={hint}>
     <legend>{t(ROWS.cards.label)}</legend>
-    <span className="pulse-supporter-row-hint" id={hint}>{t(solidSystem ? SOLID_CARDS_NOTE : ROWS.cards.hint)}</span>
-    <TransparencyNote pathOnly />
-    <PillRange className="pulse-wallpaper-shade pulse-supporter-island-shade" label={SHADE.label} min={SHADE.min} max={SHADE.max} step={SHADE.step} value={wallpaper.scrim} disabled={disabled || solidSystem} ariaLabel={shadeLabel(wallpaper.scrim)} onChange={onShade} />
-    {!solidSystem ? <CardDarknessStrip wallpaper={wallpaper} scrim={wallpaper.scrim} /> : null}
-    {solidSystem && onPeek ? <div className="pulse-supporter-peek-hold"><HoldToSeeGlass onPeek={onPeek} /></div> : null}
+    {solidSystem ? (
+      <p className="pulse-supporter-row-hint pulse-supporter-solid-note" id={hint}>{t(SOLID_CARDS_NOTE)}{onWindows() ? ` ${t('Turn them on in')} ${t(WINDOWS_SWITCH)}.` : null}</p>
+    ) : <>
+      <span className="pulse-supporter-row-hint" id={hint}>{t(ROWS.cards.hint)}</span>
+      <PillRange className="pulse-wallpaper-shade pulse-supporter-island-shade" label={SHADE.label} min={SHADE.min} max={SHADE.max} step={SHADE.step} value={wallpaper.scrim} disabled={disabled} ariaLabel={shadeLabel(wallpaper.scrim)} onChange={onShade} />
+      <CardDarknessStrip wallpaper={wallpaper} scrim={wallpaper.scrim} />
+    </>}
     {wallpaper.frost === 'steady' ? <p className="pulse-supporter-detail pulse-supporter-row-note" data-supporter-steady="">
       Your cards keep one shade for this wallpaper (Steady, set earlier).{' '}
       <button type="button" className="pulse-link-btn" disabled={disabled} onClick={onAdapt}>Let them adapt</button>
     </p> : null}
   </fieldset>
-}
-
-/**
- * The StreamPulse page's Cards row in Settings › Panel (call 3 ★B), shown only
- * while a wallpaper is saved (settingsPage.tsx): Card darkness, written at once
- * like the rows around it, and the transparency note. The Twitch tab's settings
- * window has no room for it under its size cap; there Looks keeps the shade.
- */
-export function IslandShadeSetting() {
-  const stored = usePulseWallpaper()
-  const solidSystem = useReducedTransparency()
-  const [failed, setFailed] = useState(false)
-  // The value being saved, shown until storage reports it.
-  const [draft, setDraft] = useState<number | null>(null)
-  useEffect(() => { setDraft(null) }, [stored.scrim])
-  const scrim = draft ?? stored.scrim
-  function save(next: number) {
-    setDraft(next)
-    setFailed(false)
-    void setPulseWallpaper({ ...stored, scrim: next }).catch(() => { setDraft(null); setFailed(true) })
-  }
-  return <>
-    <div className="pulse-island-shade-field" data-island-shade="">
-      <PillRange className="pulse-wallpaper-shade pulse-supporter-island-shade" label={SHADE.label} min={SHADE.min} max={SHADE.max} step={SHADE.step} value={scrim} disabled={solidSystem} ariaLabel={shadeLabel(scrim)} onChange={save} />
-      <span className="pulse-sw-hint">{t(ROWS.cards.hint)}</span>
-      {solidSystem ? null : <CardDarknessStrip wallpaper={stored} scrim={scrim} />}
-      {failed ? <span className="pulse-sw-hint pulse-save-failure" role="alert">{t(SAVE_FAILED)}</span> : null}
-    </div>
-    <TransparencyNote />
-  </>
 }
