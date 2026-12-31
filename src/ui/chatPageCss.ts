@@ -57,7 +57,10 @@ export const CHAT_PAGE_CSS = `
 .pulse-cp-type input.pulse-settings-title-input{width:100%;box-sizing:border-box}
 .pulse-cp-stick .pulse-cp-line:first-child,.pulse-cp-type label{display:none}
 .pulse-cp-family .pulse-cp-tiles>button{flex-basis:40%}
-.pulse-cp-slots button{padding:8px 10px}
+.pulse-cp-head{flex-wrap:wrap}
+.pulse-cp-slots button{padding:8px;font-size:12px}
+.pulse-cp-slots span{overflow:hidden;text-overflow:ellipsis}
+.pulse-cp-slots b{font-size:14px}
 .pulse-cp-four{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 `

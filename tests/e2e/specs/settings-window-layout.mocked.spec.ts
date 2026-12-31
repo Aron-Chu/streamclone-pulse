@@ -217,3 +217,32 @@ test('Chat over Twitch: the page loads in the window, a frame plays in your line
     await page.screenshot({ path: info.outputPath(`chat-over-twitch-${width}.png`), animations: 'disabled' })
   }
 })
+
+// 320 px is also what a 1280 px window is at 400% zoom. Spanish has some of the longest labels.
+for (const language of ['en', 'es']) test(`Every Settings page fits a narrow window (${language})`, async ({ extension, prepare }) => {
+  await prepare({ scenario: 'live-ready', twitchKind: 'live', storage: { overlayPlacement: 'sidebar', sidebarTab: 'pulse', overlayMode: 'expanded' } })
+  await openTwitchChannel(extension.page)
+  await waitForPulseRoot(extension.page)
+  const page = extension.page
+  const root = page.locator('#streamclone-pulse-root')
+  await root.getByRole('button', { name: 'Open settings', exact: true }).click()
+  await extension.serviceWorker.evaluate(uiLanguage => chrome.storage.sync.set({ uiLanguage }), language)
+  const win = root.locator('.pulse-sw')
+  await expect(win.getByRole('tab').nth(1)).toHaveText('Panel')
+  await expect(win.getByRole('tab').nth(2)).toHaveText(language === 'es' ? 'Gráfico' : 'Chart')
+  // Supporter to Updates & help; after them come framed pages with layouts of their own.
+  for (let tab = 0; tab < 7; tab++) {
+    await win.getByRole('tab').nth(tab).click()
+    await expect(win.getByRole('tab').nth(tab)).toHaveAttribute('aria-selected', 'true')
+    if (tab === 4) await expect(win.locator('.pulse-cp-tile')).toHaveCount(20)
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 900 })
+      await expect.poll(() => win.locator('.pulse-sw-page').evaluate(el => [
+        ...(el.scrollWidth > el.clientWidth ? [`the page scrolls sideways by ${el.scrollWidth - el.clientWidth}`] : []),
+        ...[...el.querySelectorAll<HTMLElement>('.pulse-sw-card button')]
+          .filter(button => button.getBoundingClientRect().right > button.closest('.pulse-sw-card')!.getBoundingClientRect().right + 0.5)
+          .map(button => `"${button.textContent}" runs past its card`),
+      ]), `tab ${tab} at ${width}`).toEqual([])
+    }
+  }
+})

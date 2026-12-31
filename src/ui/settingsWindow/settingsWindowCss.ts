@@ -288,6 +288,7 @@ ${roomyPageRules(ROOMY)}
 }
 @media (max-width: 640px) {
   .pulse-sw-set { flex-wrap: wrap; gap: 6px; padding: 10px 0; }
+  .pulse-sw-set .pulse-settings-choice-grid { flex: 1 1 100%; min-width: 0; }
   .pulse-sw .pulse-settings-toggle-row:has(> [data-kind="density"]) { flex-wrap: wrap; padding: 8px 0; }
   .pulse-sw-title { display: none; }
   .pulse-sw-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
@@ -300,6 +301,12 @@ ${roomyPageRules(ROOMY)}
 /* Three across cuts "Colorblind" on a phone-width page. */
 @media (max-width: 480px) {
   .pulse-sw-field [data-kind="look"]:has(> :nth-child(6)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pulse-sw-field .pulse-settings-choice-grid[data-kind="tile"]:has(> :nth-child(3)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* Each part is as wide as its words and moves to a second row when it must; the picked one carries the fill the sliding thumb had. */
+  .pulse-sw-page [data-kind="density"][data-kind] { border-radius: 21px; display: flex; flex-wrap: wrap; max-width: 100%; }
+  .pulse-sw-page [data-kind="density"][data-kind]::before { content: none; }
+  .pulse-sw-page [data-kind="density"][data-kind] > button { flex: 1 1 auto; padding-inline: 10px; white-space: nowrap; width: auto; }
+  .pulse-sw-page [data-kind="density"][data-kind] > [aria-checked="true"] { background: ${FILL_HI}; }
 }
 @media (prefers-reduced-motion: no-preference) {
   /* The parts fade, not the layer: a see-through layer would cut the glass off from the stream until it ended. */
