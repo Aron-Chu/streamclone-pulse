@@ -149,4 +149,26 @@ describe('chart readout while pointing', () => {
     key(scrubber, 'Escape')
     expect(readout.getAttribute('data-chart-readout-state')).toBe('idle')
   })
+
+  it('Past streams: a minute with no record reads "—", never 0 chat', async () => {
+    await act(async () => {
+      root!.render(
+        <RecapTimelineChart
+          payload={makePayload({ isLive: false, vodId: 'vod-1', rollups: rollups.filter((_, index) => index !== 5) })}
+          backendUrl="https://api.example.test"
+          peakOffsets={[]}
+          catalog={[]}
+          onSelectPoint={() => undefined}
+        />,
+      )
+    })
+    const scrubber = host!.querySelector<SVGElement>('[data-chart-scrubber="true"]')!
+    const figures = () => [...host!.querySelectorAll('.pulse-rb-value')].map(node => node.textContent)
+    scrubber.focus()
+    key(scrubber, 'Home')
+    expect(figures().slice(1)).toEqual(['20', '4'])
+    for (let step = 0; step < 5; step += 1) key(scrubber, 'ArrowRight')
+    expect(host!.querySelector('.pulse-rb-time')?.textContent).toBe('0:05:00')
+    expect(figures().slice(1)).toEqual(['—', '—'])
+  })
 })

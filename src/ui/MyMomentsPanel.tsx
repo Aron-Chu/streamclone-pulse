@@ -393,7 +393,7 @@ function MomentsView({ open, onClose, login, contextVodId, vodId, vodOriginDelta
             {state === 'loading' ? <ul className="pulse-mm-strip" aria-hidden="true">{[0, 1, 2].map(n => <li key={n} className="pulse-mm-card pulse-mm-wait"><i /><span /></li>)}</ul>
               : saved.length ? <ul ref={strip} className="pulse-mm-strip" data-more={ends[1] || undefined} onKeyDown={onStripKey}>
                 {saved.map(row => <Card key={row.id} row={row} minute={minuteOf(row, minutes)} shot={shotOf(row, pictures)} more={more} onOpen={openPanelMomentReplay} />)}</ul>
-                : <div className="pulse-mm-note"><p>Nothing saved on this channel yet.</p><p className="pulse-mm-hint">Press the bookmark on a moment and it shows here.</p></div>}
+                : <div className="pulse-mm-note"><p>Nothing saved on this channel yet.</p><p className="pulse-mm-hint">Press Save on a moment and it shows here.</p></div>}
             {ready?.more ? <p className="pulse-mm-hint pulse-mm-more-hint">The newest {LIMIT} are here; the full page has the rest.</p> : null}
           </>}
           {watched.length ? <>

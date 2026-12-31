@@ -9,7 +9,7 @@ export const RECAP_CSS = `
 .prb p,.prb ol{margin:0;padding:0;list-style:none}
 .prb-h{margin:0;color:${theme.textPrimary};font-size:15px;font-weight:700;line-height:1.35}
 .prb-mut{color:${theme.textSecondary};font-size:13px;line-height:1.4;font-variant-numeric:tabular-nums}
-.prb-shot{display:block;overflow:hidden;aspect-ratio:16/9;border-radius:9px;background:rgb(127 127 140/.18)}
+.prb-shot{position:relative;display:block;overflow:hidden;aspect-ratio:16/9;border-radius:9px;background:rgb(127 127 140/.18)}
 .prb-shot>*{height:100%}
 .prb-shot img:not(.pmf-tile img,.pmf-big){display:block;width:100%;height:100%;object-fit:cover}
 .prb :is(.pmf-chip,.pmf-time,.pmf-peak,.pmf-rail){display:none!important}

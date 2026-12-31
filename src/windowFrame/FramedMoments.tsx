@@ -328,7 +328,7 @@ export function FramedMoments({ view }: { view: FrameView }) {
             : saved.length ? <ul ref={strip} className="pulse-mm-strip" data-more={ends[1] || undefined} onKeyDown={onStripKey}>
               {saved.map(row => <Card key={row.id} row={row} minute={minuteFor(row)} shot={shotFor(row)} more={more} channel={all} onOpen={openPanelMomentReplay} />)}</ul>
               : <div className="pulse-mm-note"><p>{all ? 'Nothing saved yet.' : 'Nothing saved on this channel yet.'}</p>
-                <p className="pulse-mm-hint">Press the bookmark on a moment and it shows here.</p></div>}
+                <p className="pulse-mm-hint">Press Save on a moment and it shows here.</p></div>}
           {deviceOnly ? <p className="pulse-mm-hint">{moments(deviceOnly)} saved on this browser only {deviceOnly === 1 ? 'is' : 'are'} on the StreamPulse page.</p> : null}
           {editing ? <div className="pulse-wf-note">
             <label htmlFor="pulse-wf-note-text">Note · {editing.row.title}</label>

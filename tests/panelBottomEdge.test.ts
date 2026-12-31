@@ -14,6 +14,11 @@ const rule = (selector: string) => {
 }
 
 describe('panel bottom edge', () => {
+  it('never lets the page scroll the panel sideways to its closed My Moments slide', () => {
+    // Hidden can still be scrolled by focus or a script; the closed slide waits 24 px to the right.
+    expect(rule('.placement-sidebar.pulse-sidebar-panel.pulse-shell')).toContain('overflow: clip;')
+  })
+
   it('runs the cards on under the floating bar with no line, fading only behind it', () => {
     const body = rule('.placement-sidebar.pulse-sidebar-panel .pulse-panel-body')
     expect(body).not.toContain('mask-image')

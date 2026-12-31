@@ -1207,7 +1207,7 @@ ${themedSelectCss}
   .placement-sidebar.pulse-sidebar-panel.pulse-shell {
     animation: none;
     backdrop-filter: none;
-    overflow: hidden;
+    overflow: clip;
   }
   .placement-sidebar.pulse-sidebar-panel .pulse-panel-body {
     flex: 1;

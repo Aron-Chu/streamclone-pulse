@@ -28,7 +28,7 @@ import {
   toggleEmotePlotKeys,
   type ChartTimelineWindow,
 } from './chatActivityEmotes.ts'
-import { minuteEmoteTotal } from './chartRollupUtils.ts'
+import { isUnrecordedMinute, minuteEmoteTotal } from './chartRollupUtils.ts'
 import { nearestRollupIndex } from './extensionChartPoints.ts'
 import { chartHighlightedGameKey, extensionGamesForOverviewChart, extensionRollupViewerCount } from './extensionChartAdapter.ts'
 import { GamesPlayedStrip, isRenderableGameName } from './GamesPlayedStrip.tsx'
@@ -782,6 +782,8 @@ function RecapReadout({
     [chartHoverOffsetSeconds, minuteRollups],
   )
   const readoutRollup = hoveredRollup ?? pinRollup ?? previewRollup ?? playheadRollup
+  // Before tracking began, or in a gap, chat reads "—": its 0 was never counted.
+  const recorded = readoutRollup && !isUnrecordedMinute(readoutRollup) ? readoutRollup : undefined
 
   const minuteReadoutEmotes = readoutRollup?.topEmotes?.filter(emote => (emote.count ?? 0) > 0) ?? []
   const canShowStreamEmoteFallback = Boolean(
@@ -813,8 +815,8 @@ function RecapReadout({
       mode={mode}
       offsetSeconds={readoutRollup?.offsetSeconds ?? pinOffsetSeconds}
       viewerValue={readoutRollup ? extensionRollupViewerCount(readoutRollup) : null}
-      chatValue={readoutRollup?.chatCount}
-      emoteValue={readoutRollup ? minuteEmoteTotal(readoutRollup) : null}
+      chatValue={recorded?.chatCount}
+      emoteValue={recorded ? minuteEmoteTotal(recorded) : null}
       viewerVisible={viewerVisible}
       topEmotes={readoutEmotes}
       backendUrl={backendUrl}

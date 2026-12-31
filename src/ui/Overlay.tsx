@@ -3097,6 +3097,7 @@ function StreamClipCarousel({ clips, backendUrl, state, onRetry, onSelect }: { c
 
 export function ClipSpikeCard({ clip, backendUrl, onSelect }: { clip: ExtensionClip; backendUrl: string; onSelect?: (clip: ExtensionClip) => void }) {
   const duration = formatClipDuration(clip.durationSeconds)
+  const views = `${formatNumber(clip.viewCount ?? 0)} view${clip.viewCount === 1 ? '' : 's'}`
   const clipUrl = safeTwitchNavigationUrl(clip.url)
   const thumbnailUrl = safeImageUrl(clip.thumbnailUrl, backendUrl)
   if (!clipUrl) return null
@@ -3109,7 +3110,7 @@ export function ClipSpikeCard({ clip, backendUrl, onSelect }: { clip: ExtensionC
         target="_blank"
         rel="noopener noreferrer"
         referrerPolicy="no-referrer"
-        aria-label={`${clip.title}, ${formatNumber(clip.viewCount ?? 0)} views, opens on Twitch`}
+        aria-label={`${clip.title}, ${views}, opens on Twitch`}
       >
         <div className="pulse-clip-thumb">
           {thumbnailUrl ? (
@@ -3127,7 +3128,7 @@ export function ClipSpikeCard({ clip, backendUrl, onSelect }: { clip: ExtensionC
         </div>
         <div className="pulse-clip-body">
           <strong className="pulse-clip-title">{clip.title}</strong>
-          <span className="pulse-clip-views">{formatNumber(clip.viewCount ?? 0)} views</span>
+          <span className="pulse-clip-views">{views}</span>
         </div>
       </a>
   )

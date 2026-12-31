@@ -8,6 +8,7 @@ import type { ExtensionRollup, PulsePayload } from '../src/shared/messages.ts'
 import { bestPoints, figureOf, formatSpan, lastLive, sawMinute, storyRows, strongestPoints, tourMinutes, tourStops } from '../src/ui/recapBest/bestMoments.ts'
 import { RecapCover } from '../src/ui/recapBest/RecapCover.tsx'
 import { RecapStory } from '../src/ui/recapBest/RecapStory.tsx'
+import { RECAP_CSS } from '../src/ui/recapBest/recapBestCss.ts'
 import { BRIEF_SECONDS } from '../src/ui/recapBest/watchedBrief.ts'
 import { leaveTourNote, takeTourNote } from '../src/ui/recapBest/tourNote.ts'
 
@@ -25,6 +26,14 @@ const rollups = Array.from({ length: 240 }, (_, minute) => rollup(minute, minute
 const ranked = [point(17), point(94), point(220), point(23), point(90), point(150)]
 const payload = { login: 'fixture', streamId: '322042621792', vodId: '2967923651', isLive: false, rollups, durationSeconds: 14_400, startedAt: '2026-12-28T10:00:00Z', endedAt: '2026-12-28T14:00:00Z' } as unknown as PulsePayload
 const props = (extra = {}) => ({ payload, backendUrl: 'https://api.example.test', points: ranked, rollups, vodPage: true, followVod: true, onJump: vi.fn(async () => ({ ok: true, text: '' })), ...extra })
+
+describe('a row’s picture', () => {
+  it('holds its layers: they lie over their nearest placed box, and without one they covered the panel', () => {
+    const shot = /\.prb-shot\{([^}]*)\}/.exec(RECAP_CSS)![1]
+    expect(shot).toContain('position:relative')
+    expect(shot).toContain('overflow:hidden')
+  })
+})
 
 describe('the best five', () => {
   it('leads with chat’s busiest minute even when the ranking left it out', () => {

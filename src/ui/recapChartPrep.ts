@@ -104,16 +104,19 @@ export function zeroFillRollupsForRecap(
       off >= range.fromOffsetSeconds && off <= range.toOffsetSeconds
     ))
     const existing = byOffset.get(off)
+    const missing = off < missingBeforeOffset || explicitlyMissing
     out.push(existing
       ? {
           ...existing,
-          missing: Boolean(existing.missing || off < missingBeforeOffset || explicitlyMissing),
+          missing: Boolean(existing.missing || missing),
         }
       : {
         offsetSeconds: off,
         chatCount: 0,
         sevenTvEmoteCount: 0,
-        missing: off < missingBeforeOffset || explicitlyMissing,
+        missing,
+        // As on live: a minute filled in here had no record, so its 0 was never counted.
+        ...(missing ? {} : { unrecorded: true }),
       })
   }
   return out
