@@ -121,29 +121,30 @@ test.describe('chart preview/lock interactions', () => {
       .poll(async () => (await probeChart(extension.page)).svg, { timeout: 20_000 })
       .not.toBeNull()
 
-    // The panel settles about 3 px sideways just after the chart mounts. Measure
-    // once it stops, or the second click can land on the neighbouring bucket.
-    let lastX = Number.NaN
-    await expect
-      .poll(
-        async () => {
-          const x = (await probeChart(extension.page)).svg?.x ?? Number.NaN
-          const settled = x === lastX
-          lastX = x
-          return settled
-        },
-        { timeout: 5_000, intervals: [150] },
-      )
-      .toBe(true)
-
-    const probe = await probeChart(extension.page)
-    expect(probe.svg).not.toBeNull()
-    const box = probe.svg!
-    const midX = box.x + box.width * 0.5
-    const midY = box.y + box.height * 0.5
+    // Press the middle of the graph where it is now. The panel settles about 3 px
+    // sideways just after the chart mounts, and a pick scrolls it up until the
+    // card clears the bottom bar, so measure once it stops or the press can land
+    // on a neighbouring bucket or below the graph.
+    const pressMiddle = async () => {
+      let last = ''
+      await expect
+        .poll(
+          async () => {
+            const svg = (await probeChart(extension.page)).svg
+            const place = svg ? `${svg.x},${svg.y}` : ''
+            const settled = place !== '' && place === last
+            last = place
+            return settled
+          },
+          { timeout: 5_000, intervals: [150] },
+        )
+        .toBe(true)
+      const box = (await probeChart(extension.page)).svg!
+      await extension.page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.5)
+    }
 
     // Click → lock appears.
-    await extension.page.mouse.click(midX, midY)
+    await pressMiddle()
     await expect
       .poll(async () => (await probeChart(extension.page)).lockedIndex, { timeout: 5_000 })
       .not.toBeNull()
@@ -152,13 +153,13 @@ test.describe('chart preview/lock interactions', () => {
     expect(locked.activeOffset).toBeTruthy()
 
     // Second click on the same bucket releases the lock.
-    await extension.page.mouse.click(midX, midY)
+    await pressMiddle()
     await expect
       .poll(async () => (await probeChart(extension.page)).lockedIndex, { timeout: 5_000 })
       .toBeNull()
 
     // Click again to lock, then Escape releases it.
-    await extension.page.mouse.click(midX, midY)
+    await pressMiddle()
     await expect
       .poll(async () => (await probeChart(extension.page)).lockedIndex, { timeout: 5_000 })
       .not.toBeNull()

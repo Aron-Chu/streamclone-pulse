@@ -93,6 +93,7 @@ export async function launchExtensionContext(
     recordVideo: { dir: videoDir, size: viewport },
   })
 
+  await showSeeThroughLook(context)
   if (loadViaCdp) await loadUnpackedExtensionViaCdp(context)
 
   const serviceWorker = await waitForExtensionServiceWorker(context)
@@ -100,6 +101,22 @@ export async function launchExtensionContext(
   const page = context.pages()[0] ?? (await context.newPage())
 
   return { context, page, userDataDir, extensionId, serviceWorker, videoDir }
+}
+
+/**
+ * With Windows' transparency switched off, Chrome asks pages for their solid
+ * look, so a run on such a PC never sees the see-through one that GitHub's
+ * runner and most viewers get. Every page asks for the see-through look here; a
+ * spec that wants the solid one sets the feature again on its own CDP session.
+ */
+async function showSeeThroughLook(context: BrowserContext): Promise<void> {
+  const show = async (page: Page) => {
+    const session = await context.newCDPSession(page)
+    await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-transparency', value: 'no-preference' }] })
+  }
+  // A page can close before the session opens.
+  context.on('page', page => void show(page).catch(() => undefined))
+  await Promise.all(context.pages().map(show))
 }
 
 /**
