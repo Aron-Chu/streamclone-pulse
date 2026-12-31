@@ -50,7 +50,7 @@ export function HubActivityKey({ twitch, kick, sites, onSites, bars, line, lines
     const on = sites[key]
     const last = on && !sites[key === 'twitch' ? 'kick' : 'twitch']
     return (
-      <button type="button" className={`hk-site ${key}`} aria-pressed={on} title={last ? `${name} is the only site shown` : `${on ? 'Hide' : 'Show'} ${name}`} aria-disabled={last || undefined}
+      <button type="button" className={`hk-site ${key}`} aria-pressed={on} data-trace={key === 'kick' && bars !== 'viewers' ? '' : undefined} title={last ? `${name} is the only site shown` : `${on ? 'Hide' : 'Show'} ${name}`} aria-disabled={last || undefined}
         onClick={() => { if (!last) onSites({ ...sites, [key]: !on }) }}>
         <i aria-hidden="true" />
         <span>{name}</span>
