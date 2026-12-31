@@ -26,7 +26,7 @@ const sourceDigest = root => digest(JSON.stringify(digests(join(root, 'src', 'ge
  * What public/ may hold. Vite copies that folder into dist as it stands, git-ignored files included, so a saved
  * record left there would be published without anyone approving it. A new public file has to be named here.
  */
-const PUBLIC_FILES = new Set(['_headers', '_redirects', '_routes.json', '_worker.js', 'apple-touch-icon.png', 'brand-peak.svg', 'favicon.ico', 'favicon.svg', 'og-default.png', 'robots.txt', 'sitemap.xml',
+const PUBLIC_FILES = new Set(['.well-known/security.txt', '_headers', '_redirects', '_routes.json', '_worker.js', 'apple-touch-icon.png', 'brand-peak.svg', 'favicon.ico', 'favicon.svg', 'og-default.png', 'robots.txt', 'sitemap.xml',
   'samples/snip.svg', 'samples/tiltup/fonts/Archivo-OFL.txt', 'samples/tiltup/media/NOTICE.txt'])
 const PUBLIC_MEDIA = /^samples\/tiltup\/(?:fonts\/[\w-]+\.woff2|media\/[\w-]+\.mp4|stills\/[\w-]+\.webp)$/
 /** The data files a build writes for itself. Every other one is a record nobody approved. */
